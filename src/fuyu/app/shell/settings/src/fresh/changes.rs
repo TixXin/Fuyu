@@ -6,7 +6,7 @@ use fuyu_api::{BlockKind, SettingKind};
 use futures::FutureExt;
 use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
 
-use super::{FreshSettings, SIZES, pages};
+use super::{FreshSettings, SIZES, notices, pages};
 use crate::{
     Source, Word, option_load::{OptionForm, OptionLoad}, pages as old, spec,
     view_mount::{ViewForm, ViewMount}, window::writes::Write,
@@ -194,7 +194,7 @@ impl FreshSettings {
 
     pub(super) fn hear(&mut self, form: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         if form != &self.form { return; }
-        if self.at == old::NOTICES {
+        if pages::is_notices(&self.at) {
             self.page_heard(event);
             self.notice_event(event, window, cx);
         } else if pages::plugin_of(&self.at).is_none() {
@@ -261,9 +261,9 @@ impl FreshSettings {
                 section.title = SharedString::default();
             }
             self.plugin_fields(&mut made, lang);
-        } else if self.at == old::NOTICES {
+        } else if pages::is_notices(&self.at) {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
-            made.sections = self.notices.sections(&self.known.notices, lang);
+            made.sections = notices::on_page(self.notices.sections(&self.known.notices, lang), &self.at, lang);
         } else if let Some(spec) = self.body_spec(lang) {
             made = spec;
         }

@@ -10,8 +10,8 @@ use fuyu_api::PluginRuntime;
 use gpui::{AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use super::{Attempt, Change, FreshSettings, Issue, MODE, NOTICES, NoticeReceipt, NoticeSaveError, NoticeSeconds,
-    NoticeSourceState, NoticeValue, Page, RELOAD, RESOLVE, SECONDS, Setting, Snapshot, Word, editor, reload_section, sections};
+use super::{Attempt, Change, FreshSettings, Issue, MODE, NoticeReceipt, NoticeSaveError, NoticeSeconds,
+    NoticeSourceState, NoticeValue, Page, RELOAD, RESOLVE, SECONDS, Setting, Snapshot, Word, editor, pages, reload_section, sections};
 use crate::fresh::undo::UndoOf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -394,7 +394,7 @@ impl FreshSettings {
     }
 
     pub(super) fn decide_notice(&mut self, key: &SharedString, action: Action, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at != NOTICES || self.notices.reading {
+        if !pages::is_notices(&self.at) || self.notices.reading {
             return;
         }
         if action == Action::Undo {

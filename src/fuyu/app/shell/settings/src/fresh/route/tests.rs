@@ -32,10 +32,15 @@ fn a_setting_keeps_its_name_on_the_page_it_moved_to() {
     for key in ["look/font", "look/font_scale"] {
         assert_eq!(field(LOOK, None, key), (pages::TEXT.to_owned(), Some(key.to_owned())));
     }
+    for (key, page) in [
+        ("look/opacity", pages::MATERIAL), ("look/base", pages::COLORS), ("look/fade_floor", pages::FADE), ("look/material", LOOK),
+    ] {
+        assert_eq!(field(LOOK, None, key), (page.to_owned(), Some(key.to_owned())));
+    }
     assert_eq!(field("bar", None, "island/screen"), (pages::BEHAVIOR.to_owned(), Some("island/screen".to_owned())));
     assert_eq!(field("opening", None, "island/collapse_by_page.a").0, pages::CLOSING);
     assert_eq!(field(PLUGINS, Some("a/b"), "size"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "size").to_string())));
-    assert_eq!(field(SHORTCUTS, Some("a/b"), "open"), (SHORTCUTS.to_owned(), Some(commands::key("a/b", "open").to_string())));
+    assert_eq!(field(SHORTCUTS, Some("a/b"), "open"), (pages::PLUGIN_KEYS.to_owned(), Some(commands::key("a/b", "open").to_string())));
     assert_eq!(field(PLUGINS, Some("a/b"), "").1, None);
 }
 

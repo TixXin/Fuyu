@@ -10,6 +10,7 @@ mod command_keys;
 mod general;
 mod ground;
 mod home;
+mod inside;
 mod keys;
 mod kept;
 mod known;
@@ -211,7 +212,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | crate::pages::LAYOUT))
+                    && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | pages::SOURCES | crate::pages::LAYOUT))
                 {
                     this.reload(cx);
                 }
@@ -368,10 +369,15 @@ impl FreshSettings {
             self.pending_scroll = None;
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
+            let goes_in = pages::above(&to, &self.known.facts.cards) == Some(self.at.as_ref());
+            let offset = self.trail.hold(&self.at, &to, self.scroll.offset().y, goes_in);
+            let is_deep = [&self.at, &to].into_iter().any(|page| pages::is_deep(page));
             let left = std::mem::replace(&mut self.at, to);
+            if !stays || is_deep {
+                self.trail.left((left, origin));
+            }
             if !stays {
                 self.worn.clear();
-                self.trail.left((left, origin));
                 self.left_page();
             }
             self.restoration_page(cx);
@@ -382,12 +388,15 @@ impl FreshSettings {
             }
             self.stage.stays = stays;
             self.scroll = ScrollHandle::new();
+            if let Some(offset) = offset {
+                self.scroll.set_offset(point(px(0.0), offset));
+            }
             if self.at == pages::HOME {
                 self.sync_home(window, cx);
             }
             self.fill(window, cx);
             self.watch_topic(window, cx);
-            if self.loaded && (self.at == crate::pages::NOTICES || pages::is_look(&self.at)) {
+            if self.loaded && (pages::is_notices(&self.at) || pages::is_look(&self.at)) {
                 self.reload(cx);
             }
             cx.notify();
@@ -433,7 +442,7 @@ impl FreshSettings {
     }
 
     fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(above) = self.parent().filter(|_| !pages::is_tab(&self.at)) {
+        if let Some(above) = self.parent().filter(|_| pages::has_above(&self.at)) {
             self.enter(above.into(), window, cx);
             cx.stop_propagation();
         }

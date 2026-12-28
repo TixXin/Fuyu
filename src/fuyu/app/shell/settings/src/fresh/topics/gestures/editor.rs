@@ -60,16 +60,16 @@ pub(in crate::fresh) fn changed_rows(groups: &mut Vec<NavSection>, known: &Known
         if trigger(&field.key).is_some_and(|(name, _)| part.get(name).is_some())
             && binding(snapshot, &field.key).is_err() && !field.changed()
         {
-            extra.push(NavItem::new(format!("{}|{}", pages::BEHAVIOR, field.key), title(&field.key, lang)));
+            extra.push(NavItem::new(format!("{}|{}", pages::GESTURES, field.key), title(&field.key, lang)));
         }
     }
     if extra.is_empty() {
         return;
     }
-    if let Some(group) = groups.iter_mut().find(|section| section.items.iter().any(|row| pages::page_of(&row.id) == pages::BEHAVIOR)) {
+    if let Some(group) = groups.iter_mut().find(|section| section.items.iter().any(|row| pages::page_of(&row.id) == pages::GESTURES)) {
         group.items.extend(extra);
     } else {
-        groups.push(NavSection::new(extra).titled(Word::TabBehavior.shared(lang)));
+        groups.push(NavSection::new(extra).titled(Word::TabGestures.shared(lang)));
     }
 }
 

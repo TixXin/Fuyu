@@ -21,7 +21,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, before::{Again, Before}, known::Known, marks, pages, topics::{docks, gestures}};
-use crate::{Word, pages::NOTICES};
+use crate::Word;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Panel {
@@ -156,7 +156,7 @@ impl Panels {
             let this = cx.entity().downgrade();
             cx.defer(move |cx| {
                 let _ = this.update(cx, |this, cx| {
-                    if this.at == NOTICES && this.reading.get() == jump.request && this.changes == jump.changes
+                    if pages::is_notices(&this.at) && this.reading.get() == jump.request && this.changes == jump.changes
                         && this.panels.selected(jump.panel, &jump.id, cx)
                     {
                         this.point_field(jump.panel, &jump.id, cx);
@@ -181,6 +181,10 @@ impl Panels {
 
     pub(super) fn fields(&self) -> Vec<String> {
         self.index.keys()
+    }
+
+    pub(super) fn changed_on<'a>(&'a self, page: &'a str) -> impl Iterator<Item = &'a str> {
+        self.changes.iter().flat_map(|group| &group.items).filter(move |row| pages::page_of(&row.id) == page).filter_map(|row| pages::field_of(&row.id))
     }
 
     pub(super) fn found(&mut self, query: &str, known: &Known) -> Vec<NavSection> {
@@ -218,7 +222,7 @@ impl Panels {
     }
 
     pub(super) fn point(&mut self, page: &str, top: &SharedString, cx: &mut App) {
-        if page != NOTICES {
+        if !pages::is_notices(page) {
             self.after_read = None;
         }
         let top = SharedString::from(pages::top_of(top).to_owned());
@@ -453,7 +457,7 @@ impl FreshSettings {
             self.show_stage(key.ends_with(pages::TABS), window, cx);
         }
         let waiting = self.panels.after_read.take().is_some();
-        if self.loaded && page == NOTICES && pages::field_of(id).is_some() && (entering || waiting) {
+        if self.loaded && pages::is_notices(page) && pages::field_of(id).is_some() && (entering || waiting) {
             self.panels.after_read = Some(Jump {
                 id: id.clone(), panel, request: self.reading.get(), changes: self.changes,
             });

@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, backup, pages};
-use crate::pages::{GENERAL, LAYOUT, MARKET, NOTICES, TROUBLE};
+use crate::pages::{GENERAL, LAYOUT, MARKET, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 920.0;
 
@@ -72,6 +72,7 @@ impl FreshSettings {
 
     fn special(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match self.at.as_ref() {
+            pages::WINDOW_KEYS => self.keys_card(theme),
             MARKET => self.market_page(theme, cx),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
@@ -92,10 +93,12 @@ impl FreshSettings {
         let mut latest = None;
         if self.loaded {
             let links = self.topic_links(theme, cx);
-            column = column.children(links).children(special);
+            let (above, below) = if self.at == crate::pages::NOTICES { (None, links) } else { (links, None) };
+            column = column.children(above).children(special);
             if !self.bare {
                 column = column.child(Form::in_scroll(&self.form, &self.scroll));
             }
+            column = column.children(below);
             if self.at == pages::ABOUT_ID {
                 column = column.child(self.about_links(theme.lang));
             }
@@ -105,10 +108,7 @@ impl FreshSettings {
                 latest = notices.pop();
                 column = column.children(notices);
             } else {
-                if self.at == crate::pages::SHORTCUTS && !self.form.read(cx).is_searching() {
-                    column = column.child(self.keys_card(theme));
-                }
-                latest = if self.at == NOTICES { self.notices_feedback(theme, cx) } else { self.topic_feedback(theme, cx) };
+                latest = if pages::is_notices(&self.at) { self.notices_feedback(theme, cx) } else { self.topic_feedback(theme, cx) };
             }
         } else {
             column = column.child(Empty::new("loading", EmptyKind::Loading, "").rows(3));

@@ -8,7 +8,7 @@ use serde_json::json;
 use super::*;
 use super::feedback::Action;
 use crate::NoticeReceipt::{Rejected, Unchanged, Unknown, Written};
-use crate::{Desk, NoticeEdit, NoticeSourceEdit, fresh::OpenFresh, pages::GENERAL, tests::words};
+use crate::{Desk, NoticeEdit, NoticeSourceEdit, fresh::OpenFresh, pages::{GENERAL, NOTICES}, tests::words};
 
 fn offer(key: &str) -> Offer {
     Offer {

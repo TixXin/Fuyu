@@ -66,12 +66,31 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx:
     assert_eq!(press(beside, main, &kept, cx), (false, false));
 }
 
+#[gpui::test]
+fn a_page_inside_a_tab_leads_back_to_where_it_was_opened(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, cx) = opened(folder.path(), cx);
+    let view = cx.update(|window, _| window.root::<FreshSettings>().flatten().unwrap());
+    let at = |cx: &VisualTestContext| view.read_with(cx, |view, _| view.at.to_string());
+    view.update_in(cx, |view, window, cx| {
+        view.go("look".into(), window, cx);
+        view.enter("look-fade".into(), window, cx);
+    });
+    assert_eq!(at(cx), "look-fade");
+    view.update_in(cx, |view, window, cx| view.up(window, cx));
+    assert_eq!(at(cx), "look");
+    view.update_in(cx, |view, window, cx| view.step(true, window, cx));
+    assert_eq!(at(cx), "look-fade");
+}
+
 #[test]
 fn a_plugin_is_one_level_below_the_page_that_lists_it() {
     let page = plugin_page("someone/unknown");
     assert_eq!(above("look", &[]), Some("home"));
     assert_eq!(above("tuck", &[]), Some("behavior"));
     assert_eq!(above("motion", &[]), Some("home"));
+    let inner: Vec<_> = trail("look-colors", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
+    assert_eq!(inner, ["home", "home", "look", "look-colors"]);
     let inner: Vec<_> = trail("motion", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
     assert_eq!(inner, ["home", "home"]);
     let inner: Vec<_> = trail("tuck", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
@@ -135,11 +154,12 @@ fn rearranging_the_menu_keeps_search_and_breadcrumbs_on_the_same_page() {
 fn what_is_not_a_look_moved_to_the_page_about_behavior() {
     use super::pages::{home_of_field, is_same_place};
     for (page, key, home) in [
-        ("bar", "island/gestures.double_click", "behavior"), ("bar", "island/screen", "behavior"),
+        ("bar", "island/gestures.double_click", "gestures"), ("bar", "island/screen", "behavior"),
         ("bar", "island/shows_text", "home"), ("bar", "island/bar_height", "bar"),
-        ("look", "island/corner_radius", "panel"), ("shortcuts", "island/swipe", "behavior"),
+        ("look", "island/corner_radius", "panel"), ("shortcuts", "island/swipe", "gestures"),
     ] {
         assert_eq!(home_of_field(page, key), Some(home), "{key}");
     }
     assert!(is_same_place("home", "behavior") && !is_same_place("home", "tuck"));
+    assert!(is_same_place("look", "look-fade") && !is_same_place("behavior", "gestures"));
 }

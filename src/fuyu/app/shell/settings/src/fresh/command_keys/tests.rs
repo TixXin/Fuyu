@@ -7,7 +7,7 @@ use gpui::TestAppContext;
 use tokio::{runtime::Runtime, sync::Notify, time::timeout};
 
 use super::*;
-use crate::{Desk, fresh::OpenFresh, pages::SHORTCUTS};
+use crate::{Desk, fresh::OpenFresh};
 
 const PLUGIN: &str = "@one/keys";
 const OPEN: &str = "open-island";
@@ -89,7 +89,7 @@ fn a_shortcut_that_was_changed_elsewhere_is_not_written_over(cx: &mut TestAppCon
     let given = OpenFresh { source: desk, kept, island: None };
     let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
     cx.run_until_parked();
-    view.update_in(cx, |view, window, cx| view.go(SHORTCUTS.into(), window, cx));
+    view.update_in(cx, |view, window, cx| view.go(crate::fresh::pages::PLUGIN_KEYS.into(), window, cx));
     let key = commands::key(PLUGIN, OPEN);
     let kept_keys = || kernel.key_snapshot(PLUGIN, OPEN).unwrap().override_key().map(str::to_owned);
     let change = |to: &'static str, cx: &mut gpui::VisualTestContext| {

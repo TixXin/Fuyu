@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use app_kit::{
     Lang, Look, Size, Spec, Theme, Tone,
+    button::Button,
     look_card::{Colors, LookCard, LookWall, Pane},
     side_shell::SideShell,
     text::Text,
@@ -9,10 +10,9 @@ use app_kit::{
 use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset};
 use gpui::{AnyElement, App, Context, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
 
-use super::{FreshSettings, kept::read, undo::UndoOf};
+use super::{FreshSettings, pages, kept::read, undo::UndoOf};
 use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
-const FADE_TITLE: Say = ("渐透", "Fade");
 const FADE_TIP: Say = ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out");
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
@@ -157,25 +157,46 @@ impl FreshSettings {
         cx.notify();
     }
 
+    fn colors(&self, most: usize, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
+        let look = &self.known.look.shown;
+        let worn = PRESETS.iter().position(|preset| look.wears(preset));
+        let mut shown: Vec<_> = PRESETS.iter().enumerate().take(most).collect();
+        if let Some(at) = worn.filter(|at| *at >= most) && let Some(last) = shown.last_mut() {
+            *last = (at, &PRESETS[at]);
+        }
+        let cards = shown.into_iter().map(|(at, preset)| {
+            let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
+            Self::dressing(LookCard::new(preset.id, say(preset.name, theme.lang), colors).picked(worn == Some(at)), Dress::Colors(preset), cx)
+        });
+        LookWall::new("theme-cards", Word::Themes.shared(theme.lang), columns(window)).cards(cards)
+    }
+
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let look = &self.known.look.shown;
-        let worn = PRESETS.iter().find(|preset| look.wears(preset));
-        let cards = PRESETS.iter().map(|preset| {
-            let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
-            let card = LookCard::new(preset.id, say(preset.name, lang), colors).picked(worn.is_some_and(|worn| worn.id == preset.id));
-            Self::dressing(card, Dress::Colors(preset), cx)
+        let is_worn = PRESETS.iter().any(|preset| look.wears(preset));
+        let is_faded = FadePreset::ALL.into_iter().any(|preset| look.fades_like(preset));
+        let parts = [
+            (pages::MATERIAL, Word::Materials, Word::MaterialsTip.shared(lang)),
+            (pages::COLORS, Word::Themes, if is_worn { Word::ThemesTip } else { Word::ThemesOwn }.shared(lang)),
+            (pages::FADE, Word::TabFade, if is_faded { say(FADE_TIP, lang) } else { Word::ThemesOwn.shared(lang) }),
+        ];
+        let is_deep = pages::is_deep(&self.at);
+        let most = if is_deep { PRESETS.len() } else { columns(window).into() };
+        let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, title, tip)| {
+            let wall = match page {
+                pages::MATERIAL => self.materials(theme, window, cx),
+                pages::COLORS => self.colors(most, theme, window, cx),
+                _ => self.fades(theme, window, cx),
+            };
+            let title = title.shared(lang);
+            let head = if is_deep { self.deep_head(title, tip, theme, cx) } else {
+                let more = self.more(page, &title, lang, cx);
+                head(page, title, tip, more, theme).into_any_element()
+            };
+            div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head).child(wall)
         });
-        let tip = if worn.is_none() { Word::ThemesOwn } else { Word::ThemesTip };
-        let (materials, fades) = (self.materials(theme, window, cx), self.fades(theme, window, cx));
-        let own = !FadePreset::ALL.into_iter().any(|preset| look.fades_like(preset));
-        let fade_tip = if own { Word::ThemesOwn.shared(lang) } else { say(FADE_TIP, lang) };
-        div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
-            .child(head("materials", Word::Materials.shared(lang), Word::MaterialsTip.shared(lang), theme)).child(div().w_full().pb(theme.space(Size::M)).child(materials))
-            .child(head("themes", Word::Themes.shared(lang), tip.shared(lang), theme))
-            .child(div().w_full().pb(theme.space(Size::M)).child(LookWall::new("theme-cards", Word::Themes.shared(lang), columns(window)).cards(cards)))
-            .child(head("fades", say(FADE_TITLE, lang), fade_tip, theme)).child(fades)
-            .into_any_element()
+        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children(parts).into_any_element()
     }
 
     fn dressing(card: LookCard, dress: Dress, cx: &Context<Self>) -> LookCard {
@@ -209,7 +230,7 @@ impl FreshSettings {
             let id = format!("fade-{}", preset.id());
             Self::dressing(LookCard::new(id, dress.name(theme.lang), colors).picked(dress.is_on(look)).pane(pane), dress, cx)
         });
-        LookWall::new("fade-cards", say(FADE_TITLE, theme.lang), if columns(window) >= 4 { 4 } else { 2 }).cards(cards)
+        LookWall::new("fade-cards", Word::TabFade.shared(theme.lang), if columns(window) >= 4 { 4 } else { 2 }).cards(cards)
     }
 
     fn materials(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
@@ -231,8 +252,9 @@ impl FreshSettings {
     }
 }
 
-fn head(id: &'static str, title: SharedString, tip: SharedString, theme: &Theme) -> impl IntoElement {
+fn head(id: &'static str, title: SharedString, tip: SharedString, more: Button, theme: &Theme) -> impl IntoElement {
     div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
         .child(Text::plain(id, title).size(Size::S).bold(true))
         .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))
+        .child(div().flex_none().child(more))
 }
