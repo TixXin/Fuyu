@@ -5,7 +5,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, Context, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder};
 
-use super::{FreshSettings, body::headed};
+use super::FreshSettings;
 use crate::Word;
 
 pub(super) const FIND: &str = "Ctrl+F";
@@ -70,8 +70,7 @@ impl FreshSettings {
                 .child(div().flex_1().min_w_0().child(word.shared(lang)))
                 .child(div().flex_none().flex().items_center().gap(theme.space(Size::S)).children(keys))
         });
-        let card = div().w_full().flex().flex_col().rounded(theme.radius(Radius::Large)).bg(theme.colors.card).children(rows);
-        headed(Word::KeysHere.shared(lang), card, theme)
+        div().w_full().flex().flex_col().rounded(theme.radius(Radius::Large)).bg(theme.colors.card).children(rows).into_any_element()
     }
 }
 

@@ -83,6 +83,16 @@ words! {
     TabText: "文字", "Text";
     TabSize: "大小", "Size";
     TabGroup: "浮屿的设置", "Settings of Fuyu";
+    TabFade: "渐透", "Fade";
+    TabGestures: "手势与翻页", "Gestures and paging";
+    NoteGestures: "双击、滚轮、滑动", "Clicks and swipes";
+    TabPluginKeys: "插件的快捷键", "Plugin shortcuts";
+    NotePluginKeys: "{} 个命令可以设键", "Commands that take keys: {}";
+    NoteWindowKeys: "搜索、翻页、撤销", "Search, pages and undo";
+    NoteSources: "{} 个来源，各自开关", "Sources to turn on or off: {}";
+    MoreAll: "全部 {} 套", "All {}";
+    MoreChanged: "已改 {} 项", "Changed: {}";
+    FadeFirst: "先选一种渐透", "Pick a fade first";
     LookColors: "岛的颜色", "Island colors";
     LookShade: "岛的明暗", "Island theme";
     LookGround: "设置窗口的底色可在右上角另选", "Choose a separate background for Settings in the top right";
@@ -191,7 +201,7 @@ words! {
     SearchTotal: "共 {} 项", "{} results";
     Uninstalled: "已卸载 {}", "{} was uninstalled";
     SearchCommon: "常找的", "Often looked for";
-    KeysHere: "在这个窗口里", "In this window";
+    KeysHere: "设置窗口的按键", "Keys in Settings";
     KeysFind: "搜索设置", "Search settings";
     KeysPages: "去侧栏第几页", "Go to a page in the sidebar";
     KeysTo: "到", "to";

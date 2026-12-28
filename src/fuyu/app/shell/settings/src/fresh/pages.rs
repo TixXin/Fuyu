@@ -10,7 +10,7 @@ use super::SettingsLayout;
 #[cfg(test)]
 use super::known::Known;
 use crate::{
-    Card, Word,
+    Card, Word, look,
     pages::{
         DESKTOP, DEVELOPER, GENERAL, LAYOUT, LOOK, MARKET, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
         PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE, UPDATES, WINGS,
@@ -24,6 +24,13 @@ pub(super) const HOME: &str = "home";
 pub(super) const TEXT: &str = "text";
 pub(super) const BAR: &str = "bar";
 pub(super) const MOTION: &str = "motion";
+pub(super) const MATERIAL: &str = "look-material";
+pub(super) const COLORS: &str = "look-colors";
+pub(super) const FADE: &str = "look-fade";
+pub(super) const GESTURES: &str = "gestures";
+pub(super) const SOURCES: &str = "notice-sources";
+pub(super) const PLUGIN_KEYS: &str = "plugin-keys";
+pub(super) const WINDOW_KEYS: &str = "window-keys";
 const PLUGIN: &str = "plugin:";
 pub(super) const CORE: &str = "core-plugins";
 pub(super) const OTHER: &str = "other-plugins";
@@ -46,16 +53,23 @@ pub(super) const PAGES: [Page; 15] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 10] = [
+pub(super) const INSIDE: [(&str, Page); 17] = [
     (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
     (HOME, (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"])),
+    (LOOK, (MATERIAL, "layers", Word::Materials, &[])),
+    (LOOK, (COLORS, "palette", Word::Themes, &[])),
+    (LOOK, (FADE, "blend", Word::TabFade, &[])),
+    (BEHAVIOR, (GESTURES, "hand", Word::TabGestures, &[])),
     (BEHAVIOR, ("tuck", "panel-top-close", Word::TabTuck, &["tuck"])),
     (BEHAVIOR, ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
     (BEHAVIOR, (CLOSING, "chevrons-down-up", Word::TabClosing, &["opening"])),
+    (NOTICES, (SOURCES, "bell-ring", Word::NoticeSources, &[NOTICES])),
+    (SHORTCUTS, (PLUGIN_KEYS, "blocks", Word::TabPluginKeys, &[SHORTCUTS])),
+    (SHORTCUTS, (WINDOW_KEYS, "app-window", Word::KeysHere, &[])),
     (OTHER, (MARKET, "package", Word::TabMarket, &[MARKET])),
 ];
 pub(super) const ABOUT_ID: &str = "about";
@@ -70,7 +84,7 @@ fn listed(id: &str) -> Option<Page> {
 }
 
 pub(super) fn inside(page: &str) -> impl Iterator<Item = Page> + use<'_> {
-    INSIDE.iter().filter(move |(above, inner)| *above == page && inner.0 != MARKET).map(|(_, inner)| *inner)
+    INSIDE.iter().filter(move |(above, inner)| *above == page && inner.0 != MARKET && !is_deep(inner.0)).map(|(_, inner)| *inner)
 }
 
 fn known(id: &str) -> Option<Page> {
@@ -94,25 +108,53 @@ pub(super) fn is_text(key: &str) -> bool {
 }
 
 pub(super) fn is_look(page: &str) -> bool {
-    matches!(page, LOOK | TEXT)
+    matches!(page, LOOK | TEXT) || is_deep(page)
+}
+
+pub(super) fn is_deep(page: &str) -> bool {
+    matches!(page, MATERIAL | COLORS | FADE)
+}
+
+pub(super) fn is_notices(page: &str) -> bool {
+    matches!(page, NOTICES | SOURCES)
+}
+
+pub(super) fn is_shortcuts(page: &str) -> bool {
+    matches!(page, SHORTCUTS | PLUGIN_KEYS)
+}
+
+pub(super) fn has_above(page: &str) -> bool {
+    !is_tab(page) || is_deep(page)
 }
 
 pub(super) fn moved(key: &str) -> Option<&'static str> {
     if is_text(key) {
         return Some(TEXT);
     }
+    if key.starts_with(look::PREFIX) {
+        return Some(match key {
+            look::MATERIAL | look::FADE => LOOK,
+            "look/opacity" | "look/island_opacity" | "look/idle_dim" | "look/idle_dim_seconds" | "look/idle_dim_opacity" => MATERIAL,
+            _ if key.starts_with(look::FADE) => FADE,
+            _ => COLORS,
+        });
+    }
+    if key.starts_with("mac/hover_haptic") {
+        return Some(GESTURES);
+    }
     let field = key.strip_prefix(crate::row::PREFIX)?;
     Some(match field {
         "corner_radius" => OPEN_PANEL,
         "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
-        "arrows" | "swipe" | "screen" => BEHAVIOR,
-        _ if field.starts_with("gestures.") => BEHAVIOR,
+        "screen" => BEHAVIOR,
+        "arrows" | "swipe" => GESTURES,
+        _ if field.starts_with("gestures.") => GESTURES,
         _ => return None,
     })
 }
 
 pub(super) fn is_tab(page: &str) -> bool {
-    page == HOME || INSIDE.iter().any(|(above, inner)| *above == HOME && inner.0 == page)
+    page == HOME || is_deep(page) || INSIDE.iter().any(|(above, inner)| *above == HOME && inner.0 == page)
 }
 
 pub(super) fn top_of(page: &str) -> &str {
@@ -124,7 +166,10 @@ pub(super) fn is_same_place(one: &str, other: &str) -> bool {
 }
 
 pub(super) fn stays(page: &str, key: &str) -> bool {
+    let of_a_plugin = crate::commands::parts(key).is_some_and(|(plugin, _)| plugin != crate::island_keys::OWNER);
     key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("collapse_by_page.")) == (page == CLOSING)
+        && of_a_plugin == (page == PLUGIN_KEYS)
+        && key.starts_with(super::notices::SOURCE) == (page == SOURCES)
 }
 
 pub(super) const OPEN_PANEL: &str = "panel";
@@ -180,7 +225,7 @@ pub(super) fn above(page: &str, cards: &[Card]) -> Option<&'static str> {
 }
 
 pub(super) fn trail(page: &str, cards: &[Card], lang: Lang, layout: &SettingsLayout) -> Vec<(SharedString, SharedString)> {
-    let page = if is_tab(page) { HOME } else { page };
+    let page = if has_above(page) { page } else { HOME };
     let mut trail = vec![(HOME.into(), layout.label("settings", Word::Settings, lang))];
     if let Some(above) = above(page, cards) {
         if is_tab(above) {

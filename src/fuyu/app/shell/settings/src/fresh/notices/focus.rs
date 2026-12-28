@@ -7,7 +7,7 @@ use gpui::{
     Window, canvas, point, px,
 };
 
-use super::{FreshSettings, NOTICES, RESOLVE};
+use super::{FreshSettings, RESOLVE, pages};
 
 #[derive(Default)]
 pub(super) struct Attention {
@@ -72,7 +72,7 @@ impl Intent {
         if self.interrupted.get() || self.pointer != view.notices.focus.pointer.get()
             || self.change != view.changes || self.reading != view.reading.get()
             || self.offset != view.scroll.offset() || self.active != window.is_window_active()
-            || view.at != NOTICES || view.notices.reading || view.is_drawer_out
+            || !pages::is_notices(&view.at) || view.notices.reading || view.is_drawer_out
             || window.has_active_prompt() || window.has_pending_keystrokes()
         {
             return false;

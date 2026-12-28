@@ -4,13 +4,10 @@ pub(super) mod gestures;
 use std::{collections::HashMap, time::Duration};
 
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Lang, Theme, Tone,
     button::Button,
     empty::{Empty, EmptyKind},
-    entry::Entry,
     form::{Control, Field, FormEvent, FormSpec, FormTyped, Section, Value},
-    icon::Icon,
-    stack::{Fill, Stack},
     unit,
 };
 use futures::{StreamExt, channel::mpsc::unbounded};
@@ -76,15 +73,6 @@ pub(super) struct Topics {
     watching: Option<(Watching, Task<()>)>,
 }
 
-fn note(page: &str) -> Option<Word> {
-    Some(match page {
-        pages::CLOSING => Word::NoteClosing,
-        "tuck" => Word::NoteTuck,
-        "yielding" => Word::NoteApps,
-        _ => return None,
-    })
-}
-
 fn spread(field: &mut Field) {
     if let Control::Select { options, value, .. } = &field.control {
         field.control = Control::Choice { options: options.clone(), value: value.clone(), cards: false };
@@ -116,6 +104,7 @@ impl FreshSettings {
         match self.at.as_ref() {
             pages::OPEN_PANEL => sections.extend(self.moved_sections(old::LOOK, lang)),
             pages::BEHAVIOR => sections.extend(["bar", SHORTCUTS].into_iter().flat_map(|from| self.moved_sections(from, lang))),
+            pages::GESTURES => sections.extend(["bar", SHORTCUTS, "opening"].into_iter().flat_map(|from| self.moved_sections(from, lang))),
             _ => {}
         }
         sections.retain(|section| !section.fields.is_empty());
@@ -139,7 +128,7 @@ impl FreshSettings {
         if self.at == super::open_apps::PAGE {
             self.offer_apps(&mut sections, lang);
         }
-        if self.at == SHORTCUTS {
+        if pages::is_shortcuts(&self.at) {
             let is_habit = |section: &Section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_)));
             for section in sections.iter_mut().filter(|section| is_habit(section)) {
                 section.title = Word::KeysArrows.shared(lang);
@@ -184,11 +173,11 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {
-        if pages::sources(&self.at).is_empty() {
+        if pages::sources(&self.at).is_empty() && self.at != pages::GESTURES {
             return None;
         }
         let mut sections = self.topic_sections(lang);
-        if self.at == pages::BEHAVIOR {
+        if self.at == pages::GESTURES {
             self.bind_gestures(&mut sections, lang);
         } else if self.at == old::WINGS {
             self.bind_docks(&mut sections, lang);
@@ -198,7 +187,7 @@ impl FreshSettings {
         Some(FormSpec {
             name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
             sections,
-            search: self.at == SHORTCUTS || grows && rows > if self.at == old::TRAY { MANY / 2 } else { MANY },
+            search: self.at == pages::PLUGIN_KEYS || grows && rows > if self.at == old::TRAY { MANY / 2 } else { MANY },
         })
     }
 
@@ -483,7 +472,7 @@ impl FreshSettings {
         if self.at == old::WINGS && self.topics.docks.waiting() {
             return false;
         }
-        if pages::is_tab(&self.at) && self.gesture_blocks_undo() {
+        if self.at == pages::GESTURES && self.gesture_blocks_undo() {
             return false;
         }
         self.topics.done.as_ref().is_some_and(|done| pages::is_same_place(&done.page, &self.at) && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
@@ -495,12 +484,11 @@ impl FreshSettings {
         Some(format!("{} · {}", done.title, word.text(lang)).into())
     }
 
-    pub(super) fn gesture_news(&self, theme: &Theme) -> Option<AnyElement> {
-        self.gesture_feedback(theme)
-    }
-
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         if self.at == old::WINGS && let Some(feedback) = self.dock_feedback(theme) {
+            return Some(feedback);
+        }
+        if self.at == pages::GESTURES && let Some(feedback) = self.gesture_feedback(theme) {
             return Some(feedback);
         }
         let lang = theme.lang;
@@ -514,25 +502,6 @@ impl FreshSettings {
             })
         });
         Some(said("topic-feedback", message, undo, theme))
-    }
-
-    pub(super) fn topic_links(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let mut rows = pages::inside(&self.at).peekable();
-        rows.peek()?;
-        let lang = theme.lang;
-        let links = rows.map(|(id, icon, word, _)| {
-            let this = cx.weak_entity();
-            Entry::new(id, word.shared(lang))
-                .icon(icon)
-                .note(note(id).map(|note| note.shared(lang)).unwrap_or_default())
-                .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
-                .on_press(move |window, cx| {
-                    let _ = this.update(cx, |this, cx| this.enter(id.into(), window, cx));
-                })
-                .into_any_element()
-        });
-        let tiles = links.enumerate().map(|(at, link)| div().flex_1().min_w(unit(200.0)).child(Stack::new(("inside", at)).fill(Fill::Card).child(link)));
-        Some(div().w_full().flex().flex_wrap().gap(theme.space(Size::M)).children(tiles).into_any_element())
     }
 
     pub(super) fn topic_empty(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {

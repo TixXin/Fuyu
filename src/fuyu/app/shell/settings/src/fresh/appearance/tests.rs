@@ -51,8 +51,9 @@ fn both_indexes_point_to_the_switch_until_the_saved_choice_is_editable() {
             for (query, row, parent) in [
                 ("手动强调色", ACCENT, FOLLOW), ("Idle delay", SECONDS, IDLE),
             ] {
+                let page = pages::moved(row).unwrap();
                 let expected = if blocked { parent } else { row };
-                let id = format!("look|{row}");
+                let id = format!("{page}|{row}");
                 assert!(changes.iter().flat_map(|group| &group.items).any(|item| item.id == id));
                 assert_eq!(index.changed_target(&id), Some(expected));
                 let results = index.search(query, &known, lang);
@@ -60,7 +61,7 @@ fn both_indexes_point_to_the_switch_until_the_saved_choice_is_editable() {
                 assert_eq!(index.target(&id), Some(expected));
             }
             let motion = index.search("animation", &known, lang);
-            assert!(!motion.iter().flat_map(|group| &group.items).any(|item| item.id.starts_with("look|")));
+            assert!(!motion.iter().flat_map(|group| &group.items).any(|item| item.id.starts_with("look")));
         }
     }
 }

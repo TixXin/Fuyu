@@ -3,7 +3,7 @@ use gpui::{Context, SharedString, Window};
 
 use super::{FreshSettings, pages, panels::Panel};
 use crate::{
-    Target, Word, commands, deputy,
+    Target, Word, commands, deputy, island_keys, look,
     pages::{CHANGED, MARKET, PLUGINS, PROVIDERS, SHORTCUTS},
     spec::{self, said},
     window::redirect,
@@ -42,7 +42,7 @@ fn stop(target: &Target) -> Stop {
         Some(plugin) if page == SHORTCUTS => {
             let name = commands::parts(key).map_or(key, |(_, name)| name);
             let key = (!name.is_empty()).then(|| commands::key(plugin, name));
-            Stop { page: or_home(pages::home_of(page), page), key }
+            Stop { page: if plugin == island_keys::OWNER { SHORTCUTS } else { pages::PLUGIN_KEYS }.to_owned(), key }
         }
         Some(_) if page == PROVIDERS || page == MARKET => Stop { page: or_home(pages::home_of(page), page), key: kept() },
         Some(plugin) => {
@@ -131,6 +131,13 @@ impl FreshSettings {
     fn point_wanted(&mut self, cx: &mut Context<Self>) {
         let Some(key) = self.wanted.take() else { return };
         let lang = Theme::of(cx).lang;
+        if matches!(key.as_ref(), look::MATERIAL | look::FADE) {
+            return;
+        }
+        if self.at == pages::FADE && !self.known.look.shown.fade {
+            self.say_note(Word::FadeFirst.shared(lang), Word::TurnOnFirstHint, cx);
+            return;
+        }
         let find = |key: &str| self.rows.iter().find(|row| row.as_ref() == key || row.split_once('/').is_some_and(|(_, path)| path == key)).cloned();
         let row = find(&key).or_else(|| {
             let parent = redirect(&key, &self.known.now(lang))?;

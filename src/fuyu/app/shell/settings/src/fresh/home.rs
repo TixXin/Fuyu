@@ -269,7 +269,11 @@ impl FreshSettings {
         let lang = theme.lang;
         let this = cx.weak_entity();
         let is_open = self.stage.is_open(cx);
-        let picked = if self.at == pages::OPEN_PANEL { pages::BAR.into() } else { self.at.clone() };
+        let picked = match self.at.as_ref() {
+            pages::OPEN_PANEL => pages::BAR.into(),
+            page if pages::is_deep(page) => crate::pages::LOOK.into(),
+            _ => self.at.clone(),
+        };
         let (with_icons, with_words) = if lang == Lang::Zh { (500.0, 350.0) } else { (620.0, 460.0) };
         let grown = theme.font_scale.max(1.0);
         move |room, _, _| {
@@ -305,15 +309,12 @@ impl FreshSettings {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(3).into_any_element();
         }
-        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children((self.at == crate::pages::LOOK).then(|| self.themes(theme, window, cx)))
+        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children((self.at == crate::pages::LOOK || pages::is_deep(&self.at)).then(|| self.themes(theme, window, cx)))
             .children(self.topic_links(theme, cx))
             .children((!self.bare).then(|| self.form.clone())).into_any_element()
     }
 
     fn tab_trouble(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        if self.at == pages::BEHAVIOR {
-            return self.gesture_news(theme).map(super::body::docked);
-        }
         if !pages::is_look(&self.at) || !self.appearance.has_trouble() {
             return None;
         }

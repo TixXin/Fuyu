@@ -21,9 +21,9 @@ use gpui::{Context, SharedString, Window};
 pub(super) use self::setting::{BELL, MODE, PAUSED, SECONDS, SOURCE};
 use self::receipt::{Issue, Outcome};
 use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
-use super::FreshSettings;
+use super::{FreshSettings, pages};
 use crate::{NoticeReceipt, NoticeSave, NoticeSaveError, NoticeSeconds, NoticeSnapshot, NoticeSourceState, NoticeValue,
-    Offer, Source, Word, pages::NOTICES};
+    Offer, Source, Word};
 
 const RELOAD: &str = "notices/reload";
 const RESOLVE: &str = "resolve/";
@@ -49,6 +49,10 @@ impl Snapshot {
             return Vec::new();
         }
         make_sections(self, lang, true)
+    }
+
+    pub(super) fn source_count(&self) -> usize {
+        self.sources.len()
     }
 
     fn problem(&self) -> Option<Word> {
@@ -110,6 +114,19 @@ impl Snapshot {
         }
         Ok(())
     }
+}
+
+pub(super) fn on_page(mut sections: Vec<Section>, page: &str, lang: Lang) -> Vec<Section> {
+    let title = Word::NoticeSources.shared(lang);
+    sections.retain(|section| {
+        let is_reload = section.fields.len() == 1 && section.fields[0].key == RELOAD;
+        let of_sources = section.title == title || section.fields.first().is_some_and(|field| field.key.contains(SOURCE));
+        is_reload || of_sources == (page == pages::SOURCES)
+    });
+    for section in sections.iter_mut().filter(|section| section.title == title) {
+        section.title = SharedString::default();
+    }
+    sections
 }
 
 fn reload_section(reason: Word, reading: bool, lang: Lang) -> Section {
@@ -320,7 +337,7 @@ impl Page {
 
 impl FreshSettings {
     pub(super) fn notice_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.loaded || self.at != NOTICES || self.notices.reading {
+        if !self.loaded || !pages::is_notices(&self.at) || self.notices.reading {
             return;
         }
         match event {
@@ -345,7 +362,7 @@ impl FreshSettings {
         &mut self, key: SharedString, from: Arc<NoticeSnapshot>, target: Setting,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
-        if !self.loaded || self.at != NOTICES || self.notices.reading {
+        if !self.loaded || !pages::is_notices(&self.at) || self.notices.reading {
             return;
         }
         let change = Change { from, target, undo: false };
@@ -396,7 +413,7 @@ impl FreshSettings {
             move |this, (result, latest), window, cx| {
                 this.notices.finish(&key, result, &latest);
                 this.known.notices = latest;
-                if this.at == NOTICES {
+                if pages::is_notices(&this.at) {
                     this.show_notice(&key, window, cx);
                 } else {
                     this.notices.focus.cancel();

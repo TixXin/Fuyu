@@ -6,7 +6,7 @@ use app_shell_core::settings::Material;
 use gpui::SharedString;
 
 use super::{Lang, Page, Snapshot, Word, ACCENT, FONT, FOLLOW, IDLE, RELOAD, SECONDS, TARGET, blocked_by};
-use crate::{fresh::pages::{TEXT, is_text}, LookError, LookSnapshot, look, row::say};
+use crate::{fresh::pages::moved, LookError, LookSnapshot, look, row::say};
 
 const SCALE: &str = "look/font_scale";
 const SHADE: &str = "look/shade";
@@ -75,7 +75,7 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
 
 fn on_page(mut groups: Vec<Section>, page: &str) -> Vec<Section> {
     for group in &mut groups {
-        group.fields.retain(|field| is_text(&field.key) == (page == TEXT));
+        group.fields.retain(|field| moved(&field.key) == Some(page));
     }
     groups.retain(|group| !group.fields.is_empty());
     groups
@@ -204,6 +204,7 @@ impl Page {
                 }
             }
         }
+        groups.retain(|group| !group.fields.is_empty());
         groups
     }
 }

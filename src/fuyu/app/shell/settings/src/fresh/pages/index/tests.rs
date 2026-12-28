@@ -126,9 +126,9 @@ fn match_static_metadata_and_shortcuts_without_searching_private_values() {
     assert!(results(&known, Lang::Zh, "private-").is_empty());
     assert_eq!(results(&known, Lang::En, "node device")[0].id, "plugin:sample|sample device");
     assert!(results(&known, Lang::Zh, "rust device").is_empty());
-    assert_eq!(results(&known, Lang::Zh, "Ctrl+Shift+W")[0].id, "shortcuts|command/first launch");
+    assert_eq!(results(&known, Lang::Zh, "Ctrl+Shift+W")[0].id, "plugin-keys|command/first launch");
     let displayed = if cfg!(target_os = "macos") { "⌘K" } else { "Win+K" };
-    assert_eq!(results(&known, Lang::En, displayed)[0].id, "shortcuts|command/first send");
+    assert_eq!(results(&known, Lang::En, displayed)[0].id, "plugin-keys|command/first send");
 }
 
 #[test]

@@ -123,7 +123,10 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     if shot.page == "secrets" {
         return Ok("plugin:demo/more-10".to_owned());
     }
-    if shot.page.starts_with("look") {
+    if let Some(part) = shot.page.strip_prefix("in-").filter(|part| *part != "back") {
+        return Ok(format!("look-{part}"));
+    }
+    if shot.page.starts_with("look") || shot.page == "in-back" {
         return Ok("look".to_owned());
     }
     let runtime = match shot.page {
@@ -152,7 +155,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     }
     let samples = if shot.page.starts_with("home") {
         items::setup(&mut source, shot.page, &bar)
-    } else if shot.page.starts_with("look") || matches!(shot.page, "text" | "bar" | "panel" | "motion" | "behavior") {
+    } else if shot.page.starts_with("look") || shot.page.starts_with("in-") || matches!(shot.page, "text" | "bar" | "panel" | "motion" | "behavior") {
         items::setup(&mut source, "rich", &bar)
     } else {
         Vec::new()
@@ -163,6 +166,11 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             Some(material) => look.put_on(material),
             None => look.fade_like(FadePreset::Airy),
         }
+        source.set_look(&look)?;
+    }
+    if shot.page == "in-fade" {
+        let mut look = source.look().0;
+        look.fade_like(FadePreset::Airy);
         source.set_look(&look)?;
     }
     let source = Arc::new(source);
@@ -259,6 +267,27 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
         }
         for _ in 0..3 {
             cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
+    }
+    if shot.page == "in-back" {
+        for round in 0..4 {
+            cx.update(|cx| {
+                draw(shown, cx)?;
+                cx.update_window(shown.into(), |_, window, cx| {
+                    if round < 2 {
+                        let event = gpui::ScrollEvent { position: gpui::point(px(600.0), px(620.0)), delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-60.0))), ..Default::default() };
+                        window.dispatch_event(event.to_platform_input(), cx);
+                    }
+                    if round == 3 {
+                        window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+                    }
+                })?;
+                if round == 2 {
+                    shown.update(cx, |view, window, cx| view.go("look-fade".into(), window, cx))?;
+                }
+                Done::Ok(())
+            })?;
             cx.background_executor().timer(frame).await;
         }
     }

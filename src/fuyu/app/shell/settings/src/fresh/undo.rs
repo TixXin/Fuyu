@@ -42,7 +42,7 @@ impl FreshSettings {
 
     pub(super) fn page_heard(&mut self, event: &FormEvent) {
         let FormEvent::Change { key, .. } = event else { return };
-        if !matches!(self.at.as_ref(), GENERAL | NOTICES) && !pages::is_look(&self.at) {
+        if !matches!(self.at.as_ref(), GENERAL | NOTICES | pages::SOURCES) && !pages::is_look(&self.at) {
             return;
         }
         if DRESS.contains(&key.as_ref()) {
@@ -71,7 +71,7 @@ impl FreshSettings {
     fn page_waits(&self) -> bool {
         match self.at.as_ref() {
             GENERAL => self.general.has_undo(),
-            NOTICES => self.notices.has_undo(),
+            NOTICES | pages::SOURCES => self.notices.has_undo(),
             page => pages::is_tab(page) && self.appearance.has_undo(&self.known.look),
         }
     }

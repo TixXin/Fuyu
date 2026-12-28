@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{AppContext, Context, SharedString, Window};
 
-use super::{Attempt, Change, FreshSettings, NOTICES, NoticeSave, NoticeSaveError, Snapshot};
+use super::{Attempt, Change, FreshSettings, NoticeSave, NoticeSaveError, Snapshot, pages};
 
 impl FreshSettings {
     pub(super) fn check_selection(
@@ -42,7 +42,7 @@ impl FreshSettings {
                 } else {
                     this.notices.reconcile(current);
                 }
-                if this.at == NOTICES {
+                if pages::is_notices(&this.at) {
                     if this.changes == request && focus == window.focused(cx) {
                         this.show_notice(&key, window, cx);
                     } else {
