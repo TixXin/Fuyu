@@ -6,6 +6,7 @@ pub enum Sdk {
     Workspace,
     Path(PathBuf),
     Version(String),
+    Repository,
 }
 
 struct Template {
@@ -117,6 +118,7 @@ fn dependency(sdk: &Sdk, name: &str, folder: &str) -> String {
         Sdk::Workspace => format!("{name}.workspace = true"),
         Sdk::Path(path) => format!("{name} = {{ path = {} }}", toml::Value::String(path.join(folder).to_string_lossy().replace('\\', "/"))),
         Sdk::Version(version) => format!("{name} = \"{version}\""),
+        Sdk::Repository => format!("{name} = {{ git = \"https://github.com/TixXin/fuyu\" }}"),
     }
 }
 

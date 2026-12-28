@@ -21,6 +21,14 @@ Start in an empty directory outside the repository. Put the new `fuyu` CLI on PA
 
 Use shell variables `SDK` and `APP` in Bash or macOS Terminal, or `$SDK` and `$APP` in PowerShell. Set the variables in each terminal that needs them. For Rust, start the app in a separate terminal with safe mode off. The Node preview can run without the app.
 
+**Without a source checkout**, a Rust author can install the CLI like this (Rust required; the SDK is not on crates.io yet):
+
+```sh
+cargo install --git https://github.com/TixXin/fuyu fuyu-command --locked
+```
+
+Then run `fuyu plugin new` without `--sdk`: the project takes the SDK straight from this repository, and `Cargo.lock` records the version, so commit it. You can drop `--sdk "$SDK"` from the commands below. The Node SDK is not published yet, so it still needs the source tree and `--sdk`.
+
 ## Rust plugin
 
 ```sh
