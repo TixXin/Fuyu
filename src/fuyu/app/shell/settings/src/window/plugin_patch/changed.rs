@@ -3,13 +3,18 @@ use std::{borrow::Cow, collections::{BTreeMap, BTreeSet}};
 use app_kit::form::{Control, Field, Form, FormSpec, Section};
 use gpui::{AppContext, Context, Entity, Subscription, Window};
 
-use super::{Entry, Lang, Owner, SettingsWindow, ordinary, pages, spec};
+use super::{BlockKind, Entry, Lang, Owner, SettingKind, SettingsWindow, ordinary, pages, spec};
+
+mod tables;
+pub(super) use tables::Tables;
 
 #[cfg(test)]
 mod tests;
 
 pub(in crate::window) struct ChangedForm {
     regular: Entity<Form>,
+    detail: Option<String>,
+    next_visit: u64,
     _heard: [Subscription; 5],
 }
 
@@ -17,13 +22,25 @@ impl SettingsWindow {
     pub(in crate::window) fn leave_changed_form(&mut self) {
         if let Some(changed) = self.plugin_views.changed.take() {
             self.forms.record_resets.clear();
+            self.forms.tables.clear();
             self.forms.path_form = Default::default();
             self.form = changed.regular;
         }
     }
 
-    pub(super) fn enter_changed_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.plugin_views.changed.is_some() { return; }
+    pub(super) fn select_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.forms.tables.resuming() && self.plugin_form_visible(window) {
+            self.leave_changed_form();
+            self.forms.tables.clear();
+        }
+        let detail = self.chosen.as_deref().filter(|_| self.page == pages::PLUGINS);
+        let separate = self.loaded && self.writes.kernel().is_some() && (self.page == pages::CHANGED
+            || detail.is_some_and(|plugin| self.separate_table_form(plugin)));
+        if !separate || self.plugin_views.changed.as_ref().is_some_and(|old| old.detail.as_deref() != detail) {
+            self.leave_changed_form();
+        }
+        if !separate || self.plugin_views.changed.is_some() { return; }
+        self.forms.tables.clear();
         self.forms.path_form = Default::default();
         self.plugin_views.mount.respec(&self.form, FormSpec::default(), &self.facts.entries, self.lang, window, cx);
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
@@ -36,8 +53,21 @@ impl SettingsWindow {
         ];
         self.plugin_views.changed = Some(ChangedForm {
             regular: std::mem::replace(&mut self.form, form),
+            detail: self.chosen.clone().filter(|_| self.page == pages::PLUGINS),
+            next_visit: 0,
             _heard: heard,
         });
+    }
+
+    fn separate_table_form(&self, plugin: &str) -> bool {
+        let Some(entry) = self.plugin_entry(plugin) else { return false };
+        entry.settings.iter().any(spec::table::is_table)
+            && !entry.settings.iter().any(|field| field.kind == SettingKind::Password
+                || field.extra.contains_key("options_from"))
+            && !self.facts.entries.iter().any(|owner| owner.values.blocks.iter().any(|block| {
+                matches!(block.kind, BlockKind::View | BlockKind::Preview)
+                    && (owner.plugin == plugin || block.extra.get("target").and_then(|target| target.as_str()) == Some(plugin))
+            }))
     }
 
     pub(in crate::window) fn changed_sections(&self) -> Vec<Section> {

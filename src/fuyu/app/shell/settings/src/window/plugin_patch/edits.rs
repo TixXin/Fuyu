@@ -4,7 +4,7 @@ use app_kit::form::{Form, FormTyped, RecordEdit, Value};
 use fuyu_api::SettingKind;
 use gpui::{Context, Entity, SharedString, Window};
 
-use super::{Edits, Issue, Json, Patch, SettingsWindow, ordinary, records, spec};
+use super::{Edits, Issue, Json, Patch, SettingsWindow, editable, records, spec};
 use crate::Entry;
 
 pub(super) enum Input {
@@ -60,10 +60,8 @@ pub(super) fn apply(entry: &mut Entry, inputs: &[Input]) -> Result<Edits, Issue>
 
 fn stage(entry: &mut Entry, input: &Input, edits: &mut Edits, tables: &mut Edits) -> Result<(), Issue> {
     let (plugin, name) = spec::parts(input.key()).ok_or(Issue::Invalid)?;
-    let field = entry.settings.iter().find(|s| s.key == name).ok_or(Issue::Invalid)?;
-    if plugin != entry.plugin || !ordinary(field) || !entry.editable(field) || !entry.values.contains_key(name) {
-        return Err(Issue::Invalid);
-    }
+    if plugin != entry.plugin { return Err(Issue::Invalid); }
+    let field = editable(entry, name).ok_or(Issue::Invalid)?;
     let path = matches!(field.kind, SettingKind::File | SettingKind::Folder);
     let edit = match input {
         Input::Clear(_) if path => None,
@@ -131,26 +129,34 @@ impl SettingsWindow {
         &mut self, form: &Entity<Form>, event: &FormTyped, cx: &mut Context<Self>,
     ) -> bool {
         let Some(value) = &event.value else {
+            if let Some(Input::Row(_, RecordEdit::Cell { value, .. })) = self.forms.typing.get(event.key.as_ref())
+                && form.read(cx).cell_edit(&event.key, value)
+                    .and_then(|(action, edit)| self.table_key(&action, &edit))
+                    .is_none_or(|key| !self.table_installed(&key))
+            {
+                return true;
+            }
             self.forms.typing.remove(event.key.as_ref());
             self.half_typed.remove(&event.key);
             return true;
         };
-        let input = if let Some((key, edit)) = form.read(cx).cell_edit(&event.key, value) {
-            Input::Row(key, edit)
-        } else if self.plugin_key(&event.key) {
-            Input::Field(event.key.clone(), value.clone())
-        } else {
-            return false;
-        };
-        if self.editable_plugin_field(input.key()).is_none() {
+        if let Some((action, edit)) = form.read(cx).cell_edit(&event.key, value) {
+            if let Some(key) = self.table_key(&action, &edit) && self.table_installed(&key) {
+                let input = Input::Row(key, edit);
+                self.forms.typing.retain(|_, old| !input.supersedes(old));
+                self.forms.typing.insert(event.key.to_string(), input);
+            }
+            return true;
+        }
+        if event.key.starts_with("record ") { return true; }
+        if !self.plugin_key(&event.key) { return false; }
+        if self.editable_plugin_field(&event.key).is_none() {
             self.unavailable();
             cx.notify();
             return true;
         }
-        if matches!(input, Input::Field(..)) {
-            self.half_typed.insert(event.key.clone(), value.clone());
-        }
-        self.forms.typing.insert(event.key.to_string(), input);
+        self.half_typed.insert(event.key.clone(), value.clone());
+        self.forms.typing.insert(event.key.to_string(), Input::Field(event.key.clone(), value.clone()));
         true
     }
 
@@ -249,8 +255,13 @@ impl SettingsWindow {
     }
 
     pub(in crate::window) fn change_row(&mut self, key: &SharedString, edit: &RecordEdit, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(edit, RecordEdit::Reset) && !self.allow_record_reset(key, window, cx) { return; }
-        self.submit(Input::Row(key.clone(), edit.clone()), window, cx);
+        if !self.plugin_form_visible(window) { return; }
+        let target = self.table_key(key, edit);
+        let reset = matches!(edit, RecordEdit::Reset);
+        if reset && !self.allow_record_reset(target.as_ref().unwrap_or(key), window, cx) { return; }
+        let Some(key) = target else { return };
+        if !reset && !self.table_installed(&key) { return; }
+        self.submit(Input::Row(key, edit.clone()), window, cx);
     }
 
     pub(in crate::window) fn clear_paths(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {

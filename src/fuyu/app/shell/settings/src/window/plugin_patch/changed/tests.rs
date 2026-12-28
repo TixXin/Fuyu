@@ -16,6 +16,7 @@ use super::*;
 use crate::{Target, tests::source::Told};
 
 mod boundaries;
+mod events;
 
 const RUST: &str = "@demo/alpha";
 const NODE: &str = "@demo/beta";
@@ -174,16 +175,20 @@ fn count(cx: &mut VisualTestContext, name: &str) -> usize {
         .filter(|(_, node)| matches!(node.role(), Role::Button | Role::Status) && node.label() == Some(name)).count())
 }
 
-fn press(cx: &mut VisualTestContext, role: Role, name: &str) {
+fn position(cx: &mut VisualTestContext, role: Role, name: &str) -> gpui::Point<gpui::Pixels> {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    let middle = cx.update(|window, _| {
+    cx.update(|window, _| {
         let tree = window.last_a11y_tree_update().unwrap();
         let bounds = tree.nodes.iter().filter(|(_, n)| n.role() == role && n.label() == Some(name))
             .filter_map(|(_, node)| node.bounds()).min_by(|a, b| a.y0.total_cmp(&b.y0)).unwrap();
         let scale = f64::from(window.scale_factor());
         point(px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32))
-    });
+    })
+}
+
+fn press(cx: &mut VisualTestContext, role: Role, name: &str) {
+    let middle = position(cx, role, name);
     cx.simulate_click(middle, Modifiers::default());
     cx.run_until_parked();
 }
