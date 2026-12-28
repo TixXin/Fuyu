@@ -89,7 +89,7 @@ pub fn rim(outline: Outline) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, (), window: &mut Window, _| {
-            for (thick, light) in [(5.0, 0.16), (1.5, 0.6)] {
+            for (thick, light) in [(4.0, 0.08), (1.0, 0.4)] {
                 if let Some(path) = path(&outline, bounds.origin, PathBuilder::stroke(px(thick))) {
                     let from = linear_color_stop(white().opacity(0.0), 0.0);
                     window.paint_path(path, linear_gradient(180.0, from, linear_color_stop(white().opacity(light), 1.0)));
@@ -99,4 +99,24 @@ pub fn rim(outline: Outline) -> impl IntoElement {
     )
     .absolute()
     .size_full()
+}
+
+pub fn shoulder(outline: &Outline, origin: Point<Pixels>, is_right: bool) -> Option<Path> {
+    let reach = outline.shoulder;
+    if reach <= 0.0 {
+        return None;
+    }
+    let (inside, outside) = if is_right {
+        (outline.left + outline.width, outline.left + outline.width + reach)
+    } else {
+        (outline.left, outline.left - reach)
+    };
+    let at = |x: f32, y: f32| origin + point(px(x), px(y));
+    let mut path = PathBuilder::fill();
+    path.move_to(at(outside, outline.top));
+    path.line_to(at(inside, outline.top));
+    path.line_to(at(inside, outline.top + reach));
+    path.arc_to(point(px(reach), px(reach)), px(0.0), false, is_right, at(outside, outline.top));
+    path.close();
+    path.build().ok()
 }

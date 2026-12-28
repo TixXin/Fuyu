@@ -108,7 +108,7 @@ async fn start(lang: Lang, position: Option<Position>, cx: &mut AsyncApp) -> Don
 }
 
 const ASIDE: i32 = 60;
-const DOWN: i32 = 260;
+const DOWN: i32 = 0;
 const HOLD: Duration = Duration::from_secs(2);
 
 pub async fn materials(lang: Lang, cx: &mut AsyncApp) -> Done<()> {
