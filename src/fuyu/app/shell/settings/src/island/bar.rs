@@ -215,7 +215,6 @@ pub const PARTS: &[Part] = &[
         .help("岛还可以直接拖着换位置", "You can also drag the island to move it")
         .when(|now| now.form != IslandForm::Notch)
         .item(),
-        #[cfg(target_os = "macos")]
         row(
             "menu_bar_placement",
             ("和菜单栏怎么放", "With the menu bar"),

@@ -63,6 +63,8 @@ const fn of(id: &'static str, title: Say, parts: &'static [Part]) -> Page {
     Page { id, title, parts }
 }
 
+const MAC_ONLY: &str = "island/menu_bar_placement";
+
 pub const GROUPS: &[Group] = &[
     Group {
         title: ("首页", "Home"),
@@ -232,6 +234,11 @@ impl Page {
                 .filter_map(|part| made(part, now))
                 .collect(),
         };
+        if !now.is_mac {
+            for section in &mut sections {
+                section.fields.retain(|field| field.key != MAC_ONLY);
+            }
+        }
         sections.extend(mac::sections(self.id, now.mac, now.is_mac, now.lang));
         sections
     }

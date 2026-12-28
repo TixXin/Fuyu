@@ -22,6 +22,8 @@ const CARD: (f32, f32) = (0.46, 0.4);
 const BAR: (f32, f32) = (0.36, 0.22);
 const TRY: Say = ("鼠标停上去看上面演一遍，点一下重新演", "Point at one to watch it above, click to play it again");
 
+type Move = (&'static str, Say, Say, (f32, f32), Act);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Shown {
     Notice,
@@ -112,7 +114,7 @@ fn does(gesture: &Gesture) -> Does {
 }
 
 impl FreshSettings {
-    fn moves(&self) -> Vec<(&'static str, Say, Say, (f32, f32), Act)> {
+    fn moves(&self) -> Vec<Move> {
         let all = &self.known.island.gestures;
         vec![
             ("hover", ("停上去打开", "Point to open"), ("鼠标停上去就展开", "Opens when you point at it"), PANEL, Act::Open(Trigger::Hover)),
