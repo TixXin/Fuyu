@@ -163,10 +163,13 @@ impl FreshSettings {
         self.writing = cx.spawn(async move |this, cx| {
             before.await;
             let written = cx.background_spawn(async move { writes.next(source.as_ref()) }).await;
-            let Err(why) = written else { return };
-            let _ = this.update(cx, |this, cx| {
-                this.say_problem(Word::NotSaved, &why, cx);
-                this.reload(cx);
+            let _ = this.update(cx, |this, cx| match written {
+                Ok(None) => {}
+                Ok(Some(aside)) => this.say_problem(Word::SetAside, &aside.display().to_string(), cx),
+                Err(why) => {
+                    this.say_problem(Word::NotSaved, &why, cx);
+                    this.reload(cx);
+                }
             });
         }).shared();
     }

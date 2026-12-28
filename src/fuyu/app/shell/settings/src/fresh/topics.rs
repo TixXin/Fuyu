@@ -1,6 +1,7 @@
 pub(super) mod docks;
 pub(super) mod gestures;
 
+use std::path::PathBuf;
 use std::{collections::HashMap, time::Duration};
 
 use app_kit::{
@@ -226,10 +227,10 @@ impl FreshSettings {
         self.topics.watching = Some((watching, follow));
     }
 
-    pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<(), String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
         self.changes += 1;
         self.problem = None;
-        self.send(Box::new(move |source| write(source).map(|()| None)), cx);
+        self.send(Box::new(write), cx);
         self.fill(window, cx);
         self.panels.look_again(&self.known, cx);
     }
@@ -245,7 +246,7 @@ impl FreshSettings {
                 self.take_topic_typed();
                 match self.known.save_proxy() {
                     Ok(write) => {
-                        self.tell(move |source| write(source).map(|_| ()), window, cx);
+                        self.tell(write, window, cx);
                         self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
                     }
                     Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
@@ -385,7 +386,7 @@ impl FreshSettings {
             if let Some(news) = &mut self.known.facts.updates {
                 news.beta = beta;
             }
-            self.tell(move |source| source.take_beta_updates(beta), window, cx);
+            self.tell(move |source| source.take_beta_updates(beta).map(|()| None), window, cx);
         } else if key == deputy::KEY {
             self.choose_deputy(text().filter(|id| !id.is_empty()), window, cx);
         } else if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
@@ -393,18 +394,18 @@ impl FreshSettings {
             if let Some(hook) = self.known.facts.hooks.iter_mut().find(|hook| hook.agent == agent) {
                 hook.taker = Some(chosen.clone());
             }
-            self.tell(move |source| source.choose_hooks(&agent, &chosen), window, cx);
+            self.tell(move |source| source.choose_hooks(&agent, &chosen).map(|()| None), window, cx);
         } else if let Some(public) = key.strip_prefix(phones::PREFIX) {
             let (Value::Flag(may), public) = (value.clone(), public.to_owned()) else { return false };
             if let Some(phone) = self.known.facts.phones.iter_mut().find(|phone| phone.public == public) {
                 phone.may_allow = may;
             }
-            self.tell(move |source| source.let_phone_allow(&public, may), window, cx);
+            self.tell(move |source| source.let_phone_allow(&public, may).map(|()| None), window, cx);
         } else if commands::parts(key).is_some() {
             let Some(keys) = text() else { return false };
             return self.set_keys(key, keys, window, cx);
         } else if let Some(write) = self.written(key, value) {
-            self.tell(move |source| write(source).map(|_| ()), window, cx);
+            self.tell(write, window, cx);
             if key.starts_with(desktop::PREFIX) {
                 self.reload(cx);
             }
@@ -422,7 +423,7 @@ impl FreshSettings {
     fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.known.facts.deputy.chosen.clone_from(&chosen);
         self.known.facts.deputy.lapsed = None;
-        self.tell(move |source| source.choose_deputy(chosen.as_deref()), window, cx);
+        self.tell(move |source| source.choose_deputy(chosen.as_deref()).map(|()| None), window, cx);
     }
 
     pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -434,7 +435,7 @@ impl FreshSettings {
         };
         self.tell(move |source| {
             source.pick_update(version);
-            Ok(())
+            Ok(None)
         }, window, cx);
         self.reload(cx);
     }

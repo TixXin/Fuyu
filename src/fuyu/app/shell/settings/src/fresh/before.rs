@@ -47,7 +47,7 @@ impl FreshSettings {
         let Some(write) = self.known.put_widgets(key, &widgets) else { return true };
         let (sent, answer) = oneshot::channel();
         self.tell(move |source| {
-            let result = write(source).map(|_| ());
+            let result = write(source);
             let _ = sent.send(result.is_ok());
             result
         }, window, cx);
@@ -102,7 +102,7 @@ impl FreshSettings {
             }
             Before::Widgets(widgets) => return self.put_widgets_back(key, widgets, Again::Page, window, cx),
         };
-        self.tell(move |source| write(source).map(|_| ()), window, cx);
+        self.tell(write, window, cx);
         self.reload(cx);
         true
     }
