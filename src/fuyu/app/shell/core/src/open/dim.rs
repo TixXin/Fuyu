@@ -11,6 +11,7 @@ pub struct SeeThrough {
     pub material: Material,
     pub fade: Option<Fade>,
     pub ground: f64,
+    pub closed: Option<(Material, f64)>,
     pub island: f64,
     pub idle: Option<Fading>,
 }
@@ -21,6 +22,7 @@ impl Default for SeeThrough {
             material: Material::Solid,
             fade: None,
             ground: 1.0,
+            closed: None,
             island: 1.0,
             idle: None,
         }
@@ -33,6 +35,22 @@ impl SeeThrough {
             idle: self.idle,
             ..Self::default()
         }
+    }
+
+    pub fn worn(&self, opened: f64) -> (Material, f64, f64) {
+        match self.closed {
+            None => (self.material, self.ground, 1.0),
+            Some((Material::Solid, _)) => (self.material, self.ground, opened),
+            Some((closed, ground)) if self.material == Material::Solid => (closed, ground, 1.0 - opened),
+            Some((closed, ground)) => {
+                let now = if opened < 0.5 { closed } else { self.material };
+                (now, (self.ground - ground).mul_add(opened, ground), 1.0)
+            }
+        }
+    }
+
+    pub fn wears(&self, material: Material) -> bool {
+        self.material == material || self.closed.is_some_and(|(closed, _)| closed == material)
     }
 
     pub fn opacity(&self, is_dim: bool) -> f64 {

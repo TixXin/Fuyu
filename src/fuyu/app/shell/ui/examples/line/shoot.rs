@@ -117,6 +117,7 @@ fn clear(
         material: app_shell_core::settings::Material::Clear,
         fade: None,
         ground,
+        closed: None,
         island: whole,
         idle: None,
     };

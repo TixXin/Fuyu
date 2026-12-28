@@ -4,6 +4,7 @@ const LOOK: SeeThrough = SeeThrough {
     material: Material::Clear,
     fade: None,
     ground: 0.8,
+    closed: None,
     island: 0.9,
     idle: Some(Fading {
         after_ms: 30_000.0,

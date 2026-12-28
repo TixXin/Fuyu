@@ -62,6 +62,7 @@ pub struct LookSettings {
     pub custom_font: Option<String>,
     pub font_scale: f64,
     pub material: Option<Material>,
+    pub closed_material: Option<Material>,
     pub opacity: f64,
     pub island_opacity: f64,
     pub fade: bool,
@@ -90,6 +91,7 @@ impl Default for LookSettings {
             custom_font: None,
             font_scale: 1.0,
             material: None,
+            closed_material: None,
             opacity: 1.0,
             island_opacity: 1.0,
             fade: false,
@@ -128,6 +130,7 @@ impl LookSettings {
             custom_font: named(self.custom_font),
             font_scale: held(self.font_scale, usual.font_scale, FONT_SCALE_RANGE),
             material: self.material,
+            closed_material: self.closed_material,
             opacity: held(self.opacity, usual.opacity, OPACITY_RANGE),
             island_opacity: held(
                 self.island_opacity,
@@ -170,6 +173,9 @@ impl LookSettings {
             material: if self.fade && self.material() == Material::Solid { Material::Frosted } else { self.material() },
             fade: self.fading(),
             ground: if self.material() == Material::Solid { 1.0 } else { self.opacity },
+            closed: self.closed_material.filter(|closed| *closed != self.material()).map(|closed| {
+                (closed, if closed == Material::Solid { 1.0 } else { closed.usual_opacity() })
+            }),
             island: self.island_opacity,
             idle: self.idle_dim.then_some(Fading {
                 after_ms: self.idle_dim_seconds * 1e3,

@@ -70,6 +70,7 @@ pub(super) struct Stage {
     acting: Option<act::Acting>,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
+    pub(super) closed_side: bool,
     drawn_open: bool,
     idle: Vec<String>,
 }
@@ -145,6 +146,7 @@ impl Stage {
             acting: None,
             pulling: None,
             stays: false,
+            closed_side: false,
             drawn_open: false,
             idle: Vec::new(),
         }
@@ -198,7 +200,7 @@ impl FreshSettings {
         let is_open = island.read(cx).is_open();
         let drawn = island.clone();
         let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
-        let mist = self.stage.mist(seen.material);
+        let mist = self.stage.mist(seen.worn(if is_open { 1.0 } else { 0.0 }).0);
         let foot = DeskCard::FOOT * f32::from(window.rem_size()) / 16.0;
         let tucks = self.stage.acting.as_ref().and_then(|acting| acting.tucks(&self.known.island.tuck));
         card = card.picture(self.picture_theme(cx), move |size, window, cx| {
@@ -264,7 +266,7 @@ impl FreshSettings {
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
         let open = match self.at.as_ref() {
             pages::OPEN_PANEL => true,
-            pages::BAR | pages::DEMO => false,
+            pages::BAR | pages::PLACE | pages::DEMO => false,
             page if pages::is_tab(page) && !self.stage.stays => true,
             _ => return,
         };
@@ -285,7 +287,7 @@ impl FreshSettings {
             pages::OPEN_PANEL => pages::BAR.into(),
             page => pages::tab_of(page).to_owned().into(),
         };
-        let (with_icons, with_words) = if lang == Lang::Zh { (580.0, 410.0) } else { (720.0, 540.0) };
+        let (with_icons, with_words) = if lang == Lang::Zh { (660.0, 470.0) } else { (820.0, 620.0) };
         let grown = theme.font_scale.max(1.0);
         move |room, _, _| {
             TabPill::new("home-tabs", Word::TabGroup.shared(lang)).icons(room >= with_icons * grown).words(room >= with_words * grown)
@@ -294,6 +296,7 @@ impl FreshSettings {
                 .tab(pages::MOTION, Word::TabMotion.shared(lang), "sparkles")
                 .tab(pages::HOME, Word::TabItems.shared(lang), "layout-grid")
                 .tab(pages::BAR, Word::TabSize.shared(lang), "scaling")
+                .tab(pages::PLACE, Word::TabPlace.shared(lang), "move")
                 .tab(pages::TEXT, Word::TabText.shared(lang), "type")
                 .tab(pages::DEMO, Word::TabDemo.shared(lang), "play")
                 .picked(picked)

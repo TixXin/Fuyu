@@ -152,7 +152,7 @@ impl Island {
     }
 
     pub(super) fn read_wallpaper(&mut self, cx: &mut Context<Self>) {
-        if self.picture.is_some() || self.dim.look.material != Material::Matte {
+        if self.picture.is_some() || !self.dim.look.wears(Material::Matte) {
             if let Some((_, image)) = self.dim.glaze.matte.take() {
                 cx.drop_image(image, None);
             }
@@ -190,12 +190,14 @@ impl Island {
         if std::mem::replace(&mut self.dim.glaze.was_open, is_open) != is_open && is_open {
             self.read_wallpaper(cx);
         }
-        let material = self.dim.look.material;
         let is_real = self.picture.is_none();
         let opened = expanded.clamp(0.0, 1.0) as f32;
+        let (material, worn, cover) = self.dim.look.worn(f64::from(opened));
+        let (ground, cover) = (if self.dim.look.closed.is_some() { worn as f32 } else { ground }, cover as f32);
         let fade = self.dim.look.fade.map(|fade| (fade, if fade.bar { 1.0 } else { opened })).filter(|(_, share)| *share > 0.0);
         let behind_notch = is_real && self.lines.notch().is_some();
         let share = if behind_notch || (ground >= 1.0 && self.dim.look.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
+        let share = share.min(cover);
         let is_on = material != Material::Solid && share > 0.0 && !self.is_hidden();
         let theme: Rc<Theme> = Self::theme(cx);
         if is_real {
