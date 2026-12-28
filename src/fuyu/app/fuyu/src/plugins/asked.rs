@@ -1,3 +1,4 @@
+use app_kernel::OpenTarget;
 use app_shell_core::{arbiter::attention::Cause, open::session::OpenedBy, pages::layout::Dock};
 use app_shell_ui::Island;
 use fuyu_api::Point;
@@ -35,11 +36,14 @@ impl Bridge {
         home != Dock::Top && !layout.is_hidden(key) && layout.dock(key, sides) == home
     }
 
-    pub(super) fn fold_requested(&self, plugin: Option<&str>, by_user: bool, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+    pub(super) fn fold_requested(
+        &self, plugin: Option<&str>, by_user: impl FnOnce() -> bool,
+        island: &mut Island, window: &mut Window, cx: &mut Context<Island>,
+    ) {
         if !island.is_open() || plugin.is_some_and(|plugin| !self.accepts_request(plugin)) {
             return;
         }
-        if !by_user {
+        if !by_user() {
             if island.is_hidden() || self.sync_home_hold(island, cx) {
                 return;
             }
@@ -51,11 +55,19 @@ impl Bridge {
         island.fold(window, cx);
     }
 
-    pub(super) fn open(&self, plugin: &str, page: &str, by_user: bool, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        if !self.accepts_request(plugin) {
-            return;
-        }
-        let key = convert::key(plugin, page);
+    pub(super) fn open(&self, plugin: &str, page: &OpenTarget, by_user: bool, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        let _guard = if page.is_bound() {
+            let Some(kernel) = self.kernel() else { return };
+            let Some(guard) = page.try_enter(&kernel, plugin, Point::IslandPage) else { return };
+            Some(guard)
+        } else {
+            if !self.accepts_request(plugin) {
+                return;
+            }
+            None
+        };
+        let key = convert::key(plugin, page.as_str());
+        let by_user = by_user && !page.action_expired();
         if island.is_hidden() && !by_user {
             return log::debug!("plugins: {plugin} may not open an island that is switched off");
         }
@@ -110,6 +122,8 @@ impl Bridge {
 
 #[cfg(test)]
 mod tests {
+    mod queued;
+
     use std::rc::Rc;
 
     use app_kernel::{News, Why};
@@ -134,6 +148,11 @@ mod tests {
             world.up(PLUGIN).await;
             world
         });
+        let (bridge, island) = show_home(cx, &world);
+        (runtime, world, bridge, island)
+    }
+
+    fn show_home(cx: &mut TestAppContext, world: &World) -> (Rc<Bridge>, WindowHandle<Island>) {
         cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
         let (bridge, teller) = Bridge::new(true);
         let host = bridge.clone();
@@ -146,7 +165,7 @@ mod tests {
         cx.run_until_parked();
         island.update(cx, |island, window, cx| bridge.open_home(island, window, cx)).unwrap();
         cx.run_until_parked();
-        (runtime, world, bridge, island)
+        (bridge, island)
     }
 
     fn open(by_user: bool) -> Msg {

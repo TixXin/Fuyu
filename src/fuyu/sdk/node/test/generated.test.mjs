@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { HttpServerV1, IslandV1, ProcessV1 } from '@fuyu/plugin'
+import { HttpServerV1, IslandV1, ProcessV1, SocketsV1 } from '@fuyu/plugin'
 import { decode, encode } from '../codec.mjs'
 
 test('开发包的类型和消息表与现有 Rust 契约重新生成的结果一致', () => {
@@ -11,6 +11,7 @@ test('开发包的类型和消息表与现有 Rust 契约重新生成的结果�
   assert.equal(HttpServerV1.methods.pending.split, 'pending_parts')
   assert.equal(IslandV1.name, 'island/v1')
   assert.equal(decode('api.Closed', 'future-reason'), 'unknown')
+  assert.equal(decode('system.sound.audio.OutputKind', 'future-kind'), 'other')
   assert.equal(decode('api.Point', 'future/v1'), 'unknown')
   assert.equal(decode('api.Edit', { future: 42 }), 'unknown')
   assert.equal(decode('api.Edit', { clear: null }), 'clear')
@@ -18,4 +19,18 @@ test('开发包的类型和消息表与现有 Rust 契约重新生成的结果�
   assert.throws(() => decode('api.Edit', { set: 42 }))
   assert.throws(() => encode('api.Edit', { future: 42 }))
   assert.deepEqual(decode('api.LiveValue', [1, 2]), [1, 2])
+})
+
+test('常驻进程的标准输入、字节块和监听端口按契约编解码', () => {
+  assert.equal(ProcessV1.methods.write_stdin.input, 'system.machine.process.WriteStdin')
+  assert.equal(ProcessV1.methods.close_stdin.input, 'system.machine.process.KeptId')
+  assert.equal(SocketsV1.methods.listening_of.input, 'u32')
+  assert.deepEqual(
+    encode('system.machine.process.WriteStdin', { id: 'ssh', run: 3n, data: new Uint8Array([0, 255]) }),
+    { id: 'ssh', run: 3n, data: 'AP8=' }
+  )
+  assert.deepEqual(
+    decode('system.machine.process.Said', { seq: 1n, line: '', bytes: 'AP8=', error: false, ended: null }),
+    { seq: 1n, line: '', bytes: new Uint8Array([0, 255]), error: false, ended: null }
+  )
 })

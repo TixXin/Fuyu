@@ -41,10 +41,16 @@ impl Bye {
 
 pub type Until = Option<(Instant, String)>;
 
+#[derive(Debug, Clone)]
+pub enum Frame {
+    Text(String),
+    Binary(Vec<u8>),
+}
+
 struct Link {
     owner: String,
     way: Way,
-    out: mpsc::Sender<String>,
+    out: mpsc::Sender<Frame>,
     until: watch::Sender<Until>,
     kept: Arc<AtomicBool>,
     bye: Arc<Mutex<Bye>>,
@@ -52,7 +58,7 @@ struct Link {
 
 pub struct Ends {
     pub id: u64,
-    pub out: mpsc::Receiver<String>,
+    pub out: mpsc::Receiver<Frame>,
     pub until: watch::Receiver<Until>,
     pub kept: Arc<AtomicBool>,
     pub bye: Arc<Mutex<Bye>>,
@@ -176,7 +182,7 @@ impl Book {
         mine.map(|(id, _)| *id).collect()
     }
 
-    pub fn sender(&self, owner: &str, id: u64) -> Result<mpsc::Sender<String>> {
+    pub fn sender(&self, owner: &str, id: u64) -> Result<mpsc::Sender<Frame>> {
         let state = self.state();
         let link = state.links.get(&id).filter(|link| link.owner == owner);
         link.map(|link| link.out.clone()).ok_or_else(gone)
@@ -275,7 +281,8 @@ impl Book {
             hears.as_mut().enable();
             if let Happened::Accepted { link, .. }
                 | Happened::Dialed { link, .. }
-                | Happened::Message { link, .. } = happened
+                | Happened::Message { link, .. }
+                | Happened::Binary { link, .. } = happened
                 && !self.is_open(*link)
             {
                 return;

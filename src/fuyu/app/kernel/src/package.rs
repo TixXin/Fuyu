@@ -182,8 +182,10 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
         if sizes.is_some_and(|sizes| !sizes.as_array().is_some_and(|sizes| sizes.iter().all(sized))) {
             found.push(format!("sizes of {} has to be a list of s, m, l and w", entry.id));
         }
-        if entry.extra.get("settings").is_some_and(|settings| !settings.is_boolean()) {
-            found.push(format!("settings of {} has to be true or false", entry.id));
+        for key in ["settings", "card_settings"] {
+            if entry.extra.get(key).is_some_and(|value| !value.is_boolean()) {
+                found.push(format!("{key} of {} has to be true or false", entry.id));
+            }
         }
     }
     if let Some(key) = twice(manifest.settings.iter().map(|setting| setting.key.as_str())) {

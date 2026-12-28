@@ -1,0 +1,113 @@
+use std::sync::Arc;
+
+use app_kernel::Preferences;
+use app_kit::{Spec, Theme, form::{FormEvent, FormTyped, Value}};
+use gpui::{Entity, TestAppContext, VisualTestContext};
+
+use super::*;
+use crate::{
+    fresh::OpenFresh,
+    pages::{LOOK, NETWORK},
+    proxy,
+    tests::{lock, source::{Said, Told, facts}},
+};
+
+fn field(page: &'static str, plugin: Option<&str>, key: &str) -> (String, Option<String>) {
+    let Stop { page, key } = stop(&Target::Field { page, plugin: plugin.map(str::to_owned), key: key.into() });
+    (page, key.map(|key| key.to_string()))
+}
+
+#[test]
+fn an_old_page_is_turned_into_the_page_that_took_it_over() {
+    assert_eq!(stop(&Target::Overview).page, pages::HOME);
+    assert_eq!(stop(&Target::Page(LOOK)).page, LOOK);
+    assert_eq!(stop(&Target::Page("theme")).page, LOOK);
+    assert_eq!(stop(&Target::Page("no such page")).page, pages::HOME);
+    assert_eq!(stop(&Target::Plugin("a/b".into())).page, pages::plugin_page("a/b"));
+    assert_eq!(stop(&Target::Plugin(deputy::KEY.into())).page, PROVIDERS);
+}
+
+#[test]
+fn a_setting_keeps_its_name_on_the_page_it_moved_to() {
+    for key in ["look/font", "look/font_scale"] {
+        assert_eq!(field(LOOK, None, key), (pages::TEXT.to_owned(), Some(key.to_owned())));
+    }
+    for (key, page) in [
+        ("look/opacity", pages::MATERIAL), ("look/base", pages::COLORS), ("look/fade_floor", pages::FADE), ("look/material", LOOK),
+    ] {
+        assert_eq!(field(LOOK, None, key), (page.to_owned(), Some(key.to_owned())));
+    }
+    assert_eq!(field("bar", None, "island/screen"), (pages::BEHAVIOR.to_owned(), Some("island/screen".to_owned())));
+    assert_eq!(field("opening", None, "island/collapse_by_page.a").0, pages::CLOSING);
+    assert_eq!(field(PLUGINS, Some("a/b"), "size"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "size").to_string())));
+    assert_eq!(field(SHORTCUTS, Some("a/b"), "open"), (pages::PLUGIN_KEYS.to_owned(), Some(commands::key("a/b", "open").to_string())));
+    assert_eq!(field(PLUGINS, Some("a/b"), "").1, None);
+}
+
+#[test]
+fn only_a_page_that_needs_a_plugin_waits_for_one() {
+    assert_eq!(needs_plugin(&Target::Plugin("a/b".into())), Some("a/b"));
+    assert_eq!(needs_plugin(&Target::Plugin(deputy::KEY.into())), None);
+    assert_eq!(needs_plugin(&Target::Field { page: MARKET, plugin: Some("a/b".into()), key: String::new() }), None);
+    assert_eq!(needs_plugin(&Target::Page(SHORTCUTS)), None);
+}
+
+type Shown<'a> = (Arc<Told>, Entity<FreshSettings>, &'a mut VisualTestContext);
+
+fn opened<'a>(folder: &std::path::Path, cx: &'a mut TestAppContext) -> Shown<'a> {
+    let source = Arc::new(Told::default());
+    *lock(&source.facts) = facts();
+    let given = OpenFresh { source: source.clone(), kept: Preferences::open(folder.join("settings.json")).0, island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
+    cx.run_until_parked();
+    (source, view, cx)
+}
+
+fn asked(view: &Entity<FreshSettings>, target: Target, cx: &mut VisualTestContext) -> (String, Option<String>) {
+    view.update_in(cx, |view, window, cx| view.visit(target, window, cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        let note = view.problem.as_ref().inspect(|problem| assert!(problem.is_note));
+        (view.at.to_string(), note.map(|note| note.what.to_string()))
+    })
+}
+
+#[gpui::test]
+fn a_plugin_that_is_not_there_leads_to_the_market_and_says_so(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, view, cx) = opened(folder.path(), cx);
+    let lang = view.update(cx, |_, cx| Theme::of(cx).lang);
+    assert_eq!(asked(&view, Target::Plugin("first".into()), cx), (pages::plugin_page("first"), None));
+    assert_eq!(asked(&view, Target::Plugin("gone".into()), cx), (MARKET.to_owned(), Some(Word::NoSuchPlugin.text(lang).to_owned())));
+}
+
+#[gpui::test]
+fn a_setting_that_waits_for_another_one_leads_to_that_one(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, view, cx) = opened(folder.path(), cx);
+    let lang = view.update(cx, |_, cx| Theme::of(cx).lang);
+    let field = |key: &str| Target::Field { page: NETWORK, plugin: None, key: key.into() };
+    assert_eq!(asked(&view, field("proxy/mode"), cx), (NETWORK.to_owned(), None));
+    assert_eq!(asked(&view, field("proxy/port"), cx), (NETWORK.to_owned(), Some(Word::TurnOnFirst.text(lang).to_owned())));
+    assert_eq!(asked(&view, field("nothing/like/this"), cx).1, Some(Word::NotShown.text(lang).to_owned()));
+}
+
+#[gpui::test]
+fn what_is_still_being_typed_is_part_of_the_proxy_that_is_saved(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (source, view, cx) = opened(folder.path(), cx);
+    asked(&view, Target::Page(NETWORK), cx);
+    view.update_in(cx, |view, window, cx| {
+        view.topic_event(&FormEvent::Change { key: "proxy/mode".into(), value: Value::Text("manual".into()) }, window, cx);
+        view.topic_event(&FormEvent::Change { key: "proxy/host".into(), value: Value::Text("127.0.0.1".into()) }, window, cx);
+        let form = view.form.clone();
+        view.note_typed(&form, &FormTyped { key: "proxy/port".into(), value: Some(Value::Text("1234".into())) }, window, cx);
+        view.go(LOOK.into(), window, cx);
+        view.go(NETWORK.into(), window, cx);
+        view.topic_event(&FormEvent::Press(proxy::SAVE.into()), window, cx);
+    });
+    cx.run_until_parked();
+    let saved = source.take().into_iter().find_map(|said| if let Said::Proxy(proxy) = said { Some(proxy) } else { None }).unwrap();
+    assert_eq!((saved.host.as_str(), saved.port), ("127.0.0.1", Some(1234)));
+}

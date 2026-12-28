@@ -1,5 +1,5 @@
 use fuyu_api::Surface;
-use fuyu_view::{Calendar, Chart, List, Moved, Node, Resized, Sort, Table, TimedNow, TimedText};
+use fuyu_view::{Calendar, Chart, List, Moved, Node, Resized, ROWS_PER_ASK, Sort, Table, TimedNow, TimedText};
 use serde_json::{Value, json};
 
 use super::Fake;
@@ -46,6 +46,35 @@ impl<P: Plugin> Fake<P> {
         let loaded = made.rows.iter().take(made.total as usize).any(|item| item.id == row);
         assert!(loaded, "列表 {list} 里没有已加载的行 {row}");
         self.send_action(surface, made.on_files, Some(list), Some(row), Some(json!(paths)));
+    }
+
+    /// 双击列表或宫格的一行：行上有 `on` 先发 `on`，再发 `on_double`，和主程序里一样。
+    /// 长列表里没加载的行会按范围去要。行上没有 `on_double` 或找不到行时会 panic。
+    pub fn double_tap(&mut self, surface: &Surface, row_id: &str) {
+        let lists = self.nodes(surface, |node| if let Node::List(made) = node { Some((**made).clone()) } else { None });
+        let mut hit = None;
+        for list in lists {
+            let mut row = list.rows.iter().find(|row| row.id == row_id).cloned();
+            let mut from = 0;
+            while row.is_none() && list.total as usize > list.rows.len() && from < list.total {
+                let rows = self.rows(surface, &list.id, from, from + ROWS_PER_ASK);
+                if rows.is_empty() {
+                    break;
+                }
+                from += ROWS_PER_ASK;
+                row = rows.into_iter().find(|row| row.id == row_id);
+            }
+            if let Some(row) = row {
+                hit = Some((list.id, row));
+                break;
+            }
+        }
+        let (list, row) = hit.unwrap_or_else(|| panic!("没有行 {row_id}"));
+        assert!(!row.on_double.is_empty(), "行 {row_id} 没有双击动作");
+        if !row.on.is_empty() {
+            self.send_action(surface, row.on, Some(&list), Some(row_id), None);
+        }
+        self.send_action(surface, row.on_double, Some(&list), Some(row_id), None);
     }
 
     /// 把一行拖到某一组里 `before` 这行前面，`None` 是拖到这一组末尾。没开 `crosses` 的列表只能在原来那组里挪。

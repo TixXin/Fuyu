@@ -7,6 +7,7 @@ use app_system_base::{
     Code, Error,
     flow::{Heard, begin},
 };
+use fuyu_system_machine::device::PeripheralKind;
 use serde_json::{Value, json};
 
 use super::*;
@@ -18,6 +19,8 @@ struct State {
     in_use: InUse,
     report: Option<Report>,
     refuse: bool,
+    found: Vec<Found>,
+    looked: usize,
 }
 
 #[derive(Default, Clone)]
@@ -30,6 +33,12 @@ impl Fake {
 }
 
 impl Sensors for Fake {
+    fn peripherals(&self) -> Result<Vec<Found>> {
+        let mut state = self.state();
+        state.looked += 1;
+        Ok(state.found.clone())
+    }
+
     fn in_use(&self) -> Result<InUse> {
         let state = self.state();
         if state.refuse {
@@ -180,4 +189,85 @@ fn the_real_readers_answer_and_stop_watching() {
     assert!(take.recv_timeout(Duration::from_secs(10)).is_ok());
     drop(watch);
     assert!(take.recv_timeout(Duration::from_secs(5)).is_err());
+}
+
+fn seen(key: &str, name: &str, percent: Option<u8>) -> Found {
+    Found {
+        key: key.into(),
+        name: name.into(),
+        percent,
+        ..Found::default()
+    }
+}
+
+#[test]
+fn nothing_is_looked_at_until_somebody_asks() {
+    let fake = Fake::default();
+    let (devices, poller) = devices(&fake);
+    assert_eq!(fake.state().looked, 0);
+    assert!(!poller.is_running());
+    devices.peripherals().unwrap();
+    devices.peripherals().unwrap();
+    assert_eq!(fake.state().looked, 1);
+}
+
+#[test]
+fn addresses_never_reach_a_plugin_and_an_unread_charge_stays_unread() {
+    let fake = Fake::default();
+    fake.state().found = vec![
+        seen("aabbccddeeff", "Bluetooth AA:BB:CC:DD:EE:FF", None),
+        seen("001122334455", "Mouse", Some(200)),
+        seen("001122334455", "", Some(40)),
+    ];
+    let (devices, _) = devices(&fake);
+    let list = devices.peripherals().unwrap();
+    let written = serde_json::to_string(&list).unwrap().to_lowercase();
+    assert!(!written.contains("aabbccddeeff") && !written.contains("aa:bb"));
+    assert!(!written.contains("001122334455"));
+    assert_eq!(list.len(), 2);
+    assert_eq!((list[0].name.as_str(), list[0].percent), ("", None));
+    assert_eq!((list[1].name.as_str(), list[1].percent), ("Mouse", None));
+}
+
+#[test]
+fn a_subscriber_hears_the_peripherals_at_once() {
+    let fake = Fake::default();
+    fake.state().found = vec![seen("001122334455", "Mouse", Some(70))];
+    let (devices, _) = devices(&fake);
+    let heard = Heard::default();
+    let mut flow = devices.watch_peripherals(heard.out());
+    assert!(begin(&mut flow).is_pending());
+    let told = wait_for(&heard);
+    assert_eq!(told[0][0]["percent"], json!(70));
+    drop(flow);
+}
+
+#[test]
+fn the_list_of_macos_is_read_without_guessing() {
+    let profile = r#"{"SPBluetoothDataType":[{"device_connected":[
+        {"Buds":{"device_address":"AA:BB:CC:DD:EE:FF","device_minorType":"Headphones",
+            "device_batteryLevelLeft":"80%","device_batteryLevelCase":"15 %"}}],
+        "device_not_connected":[{"Old":{"device_batteryLevelMain":"3%"}}]}]}"#;
+    let listed = reported::profiled(profile).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].key, "aabbccddeeff");
+    assert_eq!(listed[0].kind, PeripheralKind::Headphones);
+    assert_eq!((listed[0].percent, listed[0].left, listed[0].case), (None, Some(80), Some(15)));
+    let registry = r#"+-o AppleDeviceManagementHIDEventService  <class X>
+    {
+      "Product" = "Magic Mouse"
+      "DeviceAddress" = "11-22-33-44-55-66"
+      "BatteryPercent" = 55
+    }
++-o AppleDeviceManagementHIDEventService  <class X>
+    {
+      "Product" = "Apple Internal Keyboard"
+    }
+"#;
+    let registered = reported::registered(registry);
+    assert_eq!(registered.len(), 1);
+    assert_eq!(registered[0].key, "112233445566");
+    assert_eq!(registered[0].kind, PeripheralKind::Mouse);
+    assert_eq!(reported::joined(listed, registered).len(), 2);
+    assert!(reported::profiled("{}").is_err());
 }

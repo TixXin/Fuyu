@@ -9,7 +9,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::opened;
+use super::{
+    frozen::{self, Still},
+    opened,
+};
 use app_system_base::{Error, Result, clock, files};
 use fuyu_system_data::db::{Changes, Page, Statement, TableChange, Value};
 use rusqlite::{
@@ -45,6 +48,7 @@ pub struct Store {
     pending: Arc<Mutex<Pending>>,
     limit: Arc<Mutex<Limit>>,
     expired: Arc<AtomicBool>,
+    frozen: Option<(PathBuf, Still)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -68,6 +72,9 @@ pub fn open(path: Option<&Path>, access: Access) -> Result<Store> {
     if own {
         flags |= OpenFlags::SQLITE_OPEN_NOFOLLOW;
     }
+    if access == Access::ReadOnly {
+        return read(path, flags);
+    }
     let connection = Connection::open_with_flags(path, flags).map_err(sql_error)?;
     if own {
         opened::confirm(&connection, path)?;
@@ -77,6 +84,20 @@ pub fn open(path: Option<&Path>, access: Access) -> Result<Store> {
     if own {
         opened::confirm_sides(path)?;
     }
+    Ok(store)
+}
+
+fn read(path: &Path, flags: OpenFlags) -> Result<Store> {
+    let still = frozen::still(path)?;
+    let connection = if still.is_some() {
+        let real = files::real(path).unwrap_or_else(|_| path.to_path_buf());
+        let uri = frozen::uri(&real, "immutable=1");
+        Connection::open_with_flags(uri, flags | OpenFlags::SQLITE_OPEN_URI)
+    } else {
+        Connection::open_with_flags(path, flags)
+    };
+    let mut store = prepare(connection.map_err(sql_error)?, Access::ReadOnly)?;
+    store.frozen = still.map(|still| (path.to_path_buf(), still));
     Ok(store)
 }
 
@@ -153,10 +174,25 @@ fn prepare(mut connection: Connection, access: Access) -> Result<Store> {
         pending,
         limit,
         expired,
+        frozen: None,
     })
 }
 
 impl Store {
+    pub fn refresh(&mut self) -> Result<()> {
+        let Some((path, held)) = &self.frozen else {
+            return Ok(());
+        };
+        let now = frozen::still(path)?;
+        if now.as_ref() != Some(held) {
+            *self = read(
+                path,
+                OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )?;
+        }
+        Ok(())
+    }
+
     pub fn limit(&self, budget: Duration, cancelled: impl Fn() -> bool + Send + 'static) {
         self.expired.store(false, Ordering::SeqCst);
         *lock(&self.limit) = Limit {

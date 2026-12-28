@@ -23,6 +23,30 @@ pub struct Command {
     pub not_free: Option<NoKeys>,
 }
 
+impl Command {
+    pub(crate) fn from_parts(
+        plugin: &str,
+        plugin_title: Words,
+        command: &fuyu_api::Command,
+        key: Option<&str>,
+        usual: Option<&str>,
+        held_by: Option<&Words>,
+        refused: &[NotFree],
+    ) -> Self {
+        Self {
+            plugin: plugin.to_owned(),
+            plugin_title,
+            id: command.id.clone(),
+            title: command.title.clone(),
+            hint: crate::island_keys::hint(plugin, &command.id),
+            key: key.unwrap_or_default().to_owned(),
+            usual: usual.unwrap_or_default().to_owned(),
+            held_by: held_by.cloned(),
+            not_free: key.and_then(|key| not_free(refused, plugin, &command.id, key)),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoKeys {
     Taken,

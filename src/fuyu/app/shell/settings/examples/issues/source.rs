@@ -1,6 +1,6 @@
 use std::{
     path::PathBuf,
-    sync::{Mutex, atomic::{AtomicUsize, Ordering}, mpsc},
+    sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}, mpsc},
     time::Duration,
 };
 
@@ -14,24 +14,55 @@ use app_shell_settings::{
     Act, AtLogin, Desk, Doing, Facts, GeneralSave, Offer, Place, Proxy, Reopen, Reporting,
     SaveIssues, Searching, Source, Step, Tell, Trouble, Watching,
 };
+use futures::channel::oneshot;
 
 pub struct Sample {
-    desk: Desk,
+    pub desk: Arc<Desk>,
+    stored: Preferences,
     responses: Mutex<mpsc::Receiver<bool>>,
     pub answer: mpsc::Sender<bool>,
     requests: [AtomicUsize; 4],
-    written: AtomicUsize,
+    written: Arc<AtomicUsize>,
+    reads: [AtomicUsize; 4],
+    pub strict: bool,
+    pub login: Mutex<Option<AtLogin>>,
+    stop: Mutex<Option<Stop>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Facts,
+    Tray,
+    Confirm,
+}
+
+struct Stop {
+    stage: Stage,
+    reached: oneshot::Sender<()>,
+    resume: mpsc::Receiver<()>,
 }
 
 impl Sample {
     pub fn new(kept: Preferences) -> Self {
         let (answer, receive) = mpsc::channel();
+        let written = Arc::new(AtomicUsize::new(0));
+        let count = written.clone();
+        kept.on_change(move |key| {
+            if matches!(key, "language" | "island_off") {
+                count.fetch_add(1, Ordering::SeqCst);
+            }
+        });
         Self {
-            desk: Desk::new(kept),
+            desk: Arc::new(Desk::new(kept.clone())),
+            stored: kept,
             responses: Mutex::new(receive),
             answer,
             requests: Default::default(),
-            written: AtomicUsize::default(),
+            written,
+            reads: Default::default(),
+            strict: true,
+            login: Mutex::new(Some(AtLogin::Off)),
+            stop: Mutex::default(),
         }
     }
 
@@ -41,8 +72,10 @@ impl Sample {
         let list: Vec<_> = shown.entries.iter().map(|entry| {
             (entry.id.window(), entry.id.number(), &entry.target, entry.outcome)
         }).collect();
-        println!("{step} | 请求累计 [语言, 显隐, 登录, 旧窗] {counts:?} | 写入 {} | 语言 {:?} | {list:?}",
-            self.written.load(Ordering::SeqCst), self.language().0);
+        let reads = self.reads.each_ref().map(|counter| counter.load(Ordering::SeqCst));
+        let raw = |key| self.stored.get::<serde_json::Value>(key).unwrap();
+        println!("{step} | 请求 [语言, 显隐, 登录, 旧窗] {counts:?} | 写入 {} | 来源调用 [语言, 显隐, 资料, 核对入口] {reads:?} | 语言 {:?} 隐藏 {:?} | 清单 #{} {list:?}",
+            self.written.load(Ordering::SeqCst), raw("language"), raw("island_off"), shown.revision);
     }
 
     fn accept(&self, field: usize) -> bool {
@@ -50,8 +83,34 @@ impl Sample {
         self.responses.lock().unwrap().recv_timeout(Duration::from_secs(15)).unwrap_or(false)
     }
 
-    fn count(&self) {
-        self.written.fetch_add(1, Ordering::SeqCst);
+    pub fn pause(&self, stage: Stage) -> (oneshot::Receiver<()>, mpsc::Sender<()>) {
+        let (reached, wait) = oneshot::channel();
+        let (send, resume) = mpsc::channel();
+        *self.stop.lock().unwrap() = Some(Stop { stage, reached, resume });
+        (wait, send)
+    }
+
+    fn signal(&self, stage: Stage) {
+        let stop = self.stop.lock().unwrap().take_if(|stop| stop.stage == stage);
+        if let Some(stop) = stop {
+            let _ = stop.reached.send(());
+            let _ = stop.resume.recv();
+        }
+    }
+}
+
+pub struct Login(pub std::sync::Weak<Sample>);
+
+impl app_shell_settings::LoginItem for Login {
+    fn now(&self) -> Option<AtLogin> {
+        let source = self.0.upgrade()?;
+        source.reads[2].fetch_add(1, Ordering::SeqCst);
+        source.signal(Stage::Facts);
+        Some(AtLogin::Off)
+    }
+
+    fn set(&self, _: bool) -> Result<(), String> {
+        Err(String::new())
     }
 }
 
@@ -60,29 +119,31 @@ impl Source for Sample {
         self.desk.save_issues()
     }
 
+    fn review_desk(&self) -> Option<&Desk> {
+        self.reads[3].fetch_add(1, Ordering::SeqCst);
+        self.signal(Stage::Confirm);
+        self.strict.then_some(&self.desk)
+    }
+
     fn language(&self) -> (Language, Option<String>) {
+        self.reads[0].fetch_add(1, Ordering::SeqCst);
         self.desk.language()
     }
 
     fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {
         self.requests[3].fetch_add(1, Ordering::SeqCst);
-        let saved = self.desk.set_language(language)?;
-        self.count();
-        Ok(saved)
+        self.desk.set_language(language)
     }
 
     fn set_language_from(&self, original: Language, proposed: Language) -> GeneralSave<Language> {
         if !self.accept(0) {
             return GeneralSave::Failed(Some(self.language().0));
         }
-        let result = self.desk.set_language_from(original, proposed);
-        if result == GeneralSave::Saved {
-            self.count();
-        }
-        result
+        self.desk.set_language_from(original, proposed)
     }
 
     fn island_off(&self) -> bool {
+        self.reads[1].fetch_add(1, Ordering::SeqCst);
         self.desk.island_off()
     }
 
@@ -90,16 +151,14 @@ impl Source for Sample {
         if !self.accept(1) {
             return GeneralSave::Failed(Some(!self.island_off()));
         }
-        let result = self.desk.set_island_shown_from(original, proposed);
-        if result == GeneralSave::Saved {
-            self.count();
-        }
-        result
+        self.desk.set_island_shown_from(original, proposed)
     }
 
     fn facts(&self) -> Facts {
+        self.reads[2].fetch_add(1, Ordering::SeqCst);
+        self.signal(Stage::Facts);
         Facts {
-            at_login: Some(AtLogin::Off),
+            at_login: *self.login.lock().unwrap(),
             trouble: Trouble { is_running: true, ..Trouble::default() },
             ..Facts::default()
         }
@@ -113,7 +172,10 @@ impl Source for Sample {
     fn island(&self) -> (IslandSettings, Option<String>) { Default::default() }
     fn look(&self) -> (LookSettings, Option<String>) { Default::default() }
     fn desktop(&self) -> (Saved, Option<String>) { Default::default() }
-    fn tray(&self) -> (TraySettings, Option<String>) { Default::default() }
+    fn tray(&self) -> (TraySettings, Option<String>) {
+        self.signal(Stage::Tray);
+        Default::default()
+    }
     fn tray_cards(&self) -> Vec<Offer> { Vec::new() }
     fn proxy(&self) -> (Proxy, Option<String>) { Default::default() }
     fn set_island(&self, _: &IslandSettings) -> Result<Option<PathBuf>, String> { Err(String::new()) }

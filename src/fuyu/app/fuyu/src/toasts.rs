@@ -75,6 +75,8 @@ pub struct Cover {
 }
 
 impl Cover {
+    const UNKNOWN: Self = Self { locked: true, hides: true };
+
     fn now() -> Option<Self> {
         let locked = power::is_locked().inspect_err(|error| log::debug!("whether the screen is locked is not known: {error}")).ok()?;
         Some(Self { locked, hides: locked && !shows_words_when_locked(places::NAME) })
@@ -190,6 +192,10 @@ impl Slips {
         lock(&self.sounding)
     }
 
+    fn cover(&self) -> Cover {
+        (self.covered)().unwrap_or(Cover::UNKNOWN)
+    }
+
     fn draw(&self) {
         self.drawn.call_once(|| {
             let there = fs::metadata(&self.picture).is_ok_and(|about| about.len() == PICTURE.len() as u64);
@@ -274,7 +280,7 @@ impl Slips {
             Errand::Show(banner) | Errand::PutBack(banner) if banner.is_request() => log::error!("{} asked something that only the island can ask", banner.plugin),
             Errand::Show(_) | Errand::PutBack(_) | Errand::More { .. } => {
                 self.draw();
-                let cover = (self.covered)().unwrap_or_default();
+                let cover = self.cover();
                 if !self.current(retired.as_deref()) {
                     return false;
                 }
@@ -362,11 +368,14 @@ impl Slips {
         self.swept.call_once(|| self.sweep());
         if !is_quiet {
             self.lift_covers(now);
+            if let Some(desk) = self.direct.get() {
+                desk.lift();
+            }
         }
     }
 
     fn lift_covers(&self, now: Instant) {
-        if self.over.load(Ordering::SeqCst) || lock(&self.under_cover).is_empty() || (self.covered)().is_none_or(|cover| cover.locked) {
+        if self.over.load(Ordering::SeqCst) || lock(&self.under_cover).is_empty() || self.cover().locked {
             return;
         }
         let mut covered = std::mem::take(&mut *lock(&self.under_cover));

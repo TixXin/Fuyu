@@ -1,4 +1,6 @@
+pub mod json_offer;
 pub mod ledger;
+pub mod open_with;
 pub mod plan;
 pub mod registry;
 pub mod shell_open;

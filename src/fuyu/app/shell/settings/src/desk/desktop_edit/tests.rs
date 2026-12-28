@@ -191,3 +191,30 @@ fn a_failed_write_leaves_the_snapshot_and_notification_stream_untouched() {
     assert_eq!(desk.set_desktop_from(&Saved::default(), &proposed), Ok(DesktopSave::Saved));
     assert_eq!(desk.desktop().0, proposed);
 }
+
+fn card(saved: &Saved, plugin: &str) -> Saved {
+    let mut next = saved.clone();
+    next.cards.add(plugin, "card", Home::default(), Frame::new(40.0, 56.0, 208.0, 144.0)).unwrap();
+    next
+}
+
+#[test]
+fn an_undo_puts_back_a_card_where_it_was_and_takes_only_the_one_named() {
+    let empty = Saved::default();
+    let placed = card(&empty, "tea");
+    assert!(matches!(super::WidgetEdit::undoing(&empty, &placed), Some(super::WidgetEdit::Back(cards)) if cards == placed.cards.items));
+    let two = card(&placed, "tea");
+    let mut one = two.clone();
+    one.cards.remove("2");
+    assert!(matches!(super::WidgetEdit::undoing(&two, &one), Some(super::WidgetEdit::Take(card)) if card.id == "2"));
+    assert!(super::WidgetEdit::undoing(&placed, &two).is_none());
+}
+
+#[test]
+fn an_undo_refuses_a_widget_that_was_put_back_elsewhere() {
+    let empty = Saved::default();
+    let proposed = card(&empty, "tea");
+    let edit = super::WidgetEdit::undoing(&empty, &proposed).unwrap();
+    assert!(edit.accepts(&empty, &empty, None));
+    assert!(!edit.accepts(&empty, &proposed, None));
+}

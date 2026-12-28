@@ -364,6 +364,15 @@ pub struct BatteryInfo {
     pub charging: bool,
     /// Whether the computer is on mains power; a full battery is not charging then.
     pub plugged_in: bool,
+    /// Minutes until it is empty; none on mains power or while the system does not know.
+    pub remaining_minutes: Option<u32>,
+    /// Minutes until it is full; none when it is not charging or while the system does not know.
+    /// On Windows worked out from the charge still missing and the present rate.
+    pub time_to_full_minutes: Option<u32>,
+    /// The power into the battery in milliwatts, negative while it drains; none when not known.
+    pub rate_mw: Option<i32>,
+    /// What it can still hold of what it held when new, 0 to 100; none when not known.
+    pub health_percent: Option<f64>,
 }
 
 impl BatteryInfo {
@@ -376,6 +385,10 @@ fuyu_api::setters!(BatteryInfo {
     with_percent => percent: f64,
     with_charging => charging: bool,
     with_plugged_in => plugged_in: bool,
+    with_remaining_minutes => remaining_minutes: Option<u32>,
+    with_time_to_full_minutes => time_to_full_minutes: Option<u32>,
+    with_rate_mw => rate_mw: Option<i32>,
+    with_health_percent => health_percent: Option<f64>,
 });
 
 /// Whether anybody can see the screens.

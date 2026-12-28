@@ -205,6 +205,7 @@ impl Board {
 impl Board {
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.bind_window(window, cx);
+        self.track_cards(window, cx);
         let theme = Theme::of(cx);
         let lang = theme.lang;
         let scene = self.scene(cx);
@@ -227,6 +228,7 @@ impl Board {
                 .border_color(theme.colors.accent)
                 .bg(theme.wash(app_kit::Tone::Accent))
         });
+        let watch = self.watch_cards(&scene, &theme, window, cx);
         let cells: Vec<_> = scene
             .cells
             .iter()
@@ -237,15 +239,19 @@ impl Board {
             .as_ref()
             .map(|drawn| self.cell(drawn, &scene, is_walked, &theme, window, cx));
         let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
+        self.check_painted_menu(window, cx);
         let page = div()
+            .when_some(watch.as_ref(), |page, watch| watch.measure(page))
             .id("widgets")
             .role(Role::List)
             .aria_label(Word::Board.text(lang))
             .absolute()
             .size_full()
             .children(cells)
-            .with_animation(("page", self.turned), fade, |page, share| {
-                page.opacity(share)
+            .with_animation(("page", self.turned), fade, move |page, share| {
+                page.opacity(share).when_some(watch.as_ref(), |page, watch| {
+                    page.child(watch.finish(share))
+                })
             });
         let is_cut = self.deepest() > 0.0;
         let window_on_page = div()
@@ -262,7 +268,7 @@ impl Board {
                     made.child(page)
                 }
             });
-        let is_plain = is_walked && !self.is_editing;
+        let is_plain = is_walked && (!self.is_editing || self.at.is_none());
         let board = lettered(&theme)
             .id("board")
             .role(Role::Group)

@@ -2,7 +2,7 @@ use app_kit::{
     Lang, Size,
     button::{Button, ButtonStyle},
 };
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div};
 
 use super::{FreshSettings, keys, pages};
 use crate::{Facts, Word};
@@ -16,6 +16,7 @@ pub(super) struct Trail {
     past: Vec<Stop>,
     ahead: Vec<Stop>,
     is_walking: bool,
+    held: Option<(SharedString, Pixels)>,
 }
 
 impl Trail {
@@ -28,6 +29,14 @@ impl Trail {
         if self.past.len() > MOST {
             self.past.remove(0);
         }
+    }
+
+    pub(super) fn hold(&mut self, from: &SharedString, to: &str, offset: Pixels, goes_in: bool) -> Option<Pixels> {
+        if goes_in {
+            self.held = Some((from.clone(), offset));
+            return None;
+        }
+        self.held.take().filter(|(page, _)| page == to).map(|(_, offset)| offset)
     }
 
     fn next(&mut self, back: bool, stands: impl Fn(&str) -> bool) -> Option<Stop> {
@@ -73,7 +82,7 @@ impl FreshSettings {
     pub(super) fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         let (at, facts) = ((self.at.clone(), self.origin), &self.known.facts);
         let to = self.trail.next(back, |page| stands(page, &at.0, facts));
-        let Some((to, origin)) = to.or_else(|| Some((self.parent().filter(|_| back)?.into(), None))) else { return };
+        let Some((to, origin)) = to.or_else(|| Some((self.parent().filter(|_| back && pages::has_above(&self.at))?.into(), None))) else { return };
         self.walk(to, window, cx);
         if let Some(origin) = origin {
             self.origin = Some(origin);

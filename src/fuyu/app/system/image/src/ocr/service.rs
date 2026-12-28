@@ -5,7 +5,7 @@ use app_system_base::{
     reply::{owner, reply, within_time},
     subscription::Subscription,
 };
-use fuyu_system_image::ocr::{Codes, Look, Ocr as Contract, Recognized};
+use fuyu_system_image::ocr::{Codes, Languages, Look, Ocr as Contract, Recognized};
 
 use super::{Reader, TEXT};
 
@@ -38,5 +38,15 @@ impl Contract for OcrService {
     fn read_qr(&self, caller: Caller, request: Look) -> Answer<'_, Codes> {
         let (reader, who) = (Arc::clone(&self.0), owner(&caller).to_owned());
         within_time(CODES, move || reader.read_qr(&who, request))
+    }
+
+    fn languages(&self, _: Caller, _: ()) -> Answer<'_, Languages> {
+        let reader = Arc::clone(&self.0);
+        within_time(CODES, move || reader.languages())
+    }
+
+    fn open_language_settings(&self, _: Caller, _: ()) -> Answer<'_, ()> {
+        let reader = Arc::clone(&self.0);
+        within_time(CODES, move || reader.open_language_settings())
     }
 }

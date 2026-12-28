@@ -1,4 +1,4 @@
-use std::cell::OnceCell;
+use std::{cell::OnceCell, rc::Rc};
 
 use app_kit::{Radius, Size, Theme, stack::{Align, Stack}};
 use gpui::{
@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use super::{Island, More, Press};
-use crate::{TrailEntry, bar::contents, island::trail::{Bindings, Drawn, Slot, accessible_press}};
+use crate::{TrailEntry, bar::contents, island::trail::{Bindings, Drawn, Slot}};
 
 struct Row {
     entry: TrailEntry,
@@ -58,7 +58,7 @@ impl Rows {
 
 impl More {
     pub(super) fn row(
-        &self,
+        self: &Rc<Self>,
         at: usize,
         island: &WeakEntity<Island>,
         theme: &Theme,
@@ -113,7 +113,6 @@ impl More {
             .child(title)
             .child(contents(entry, theme).max_w(relative(0.56)).min_w_0().overflow_hidden());
         let made = div()
-            .id(SharedString::from(format!("more {}", entry.key)))
             .w_full()
             .h(height)
             .flex_none()
@@ -125,22 +124,26 @@ impl More {
             .when(theme.contrast, |made| made.border_2())
             .border_color(transparent_black())
             .child(body);
-        let Some(cursor) = cursor else { return made.into_any_element() };
+        let Some(cursor) = cursor else {
+            return made.id(("more-exit", at)).into_any_element();
+        };
         let current = cursor.read(cx);
-        let Some(target) = self.rows.target(at).cloned() else { return made.into_any_element() };
-        let selected = current.at == at && current.current == target;
+        let Some(target) = self.rows.target(at) else { return made.into_any_element() };
+        let selected = current.at == at && current.current == *target;
         let here = selected && current.focus.is_focused(window);
         let ring = here && window.last_input_was_keyboard();
-        if selected {
-            current.drawn.set(true);
-        }
-        let down = cursor.clone();
-        let up = cursor.clone();
-        let pressed = target.clone();
-        let accessible = accessible_press(island.clone(), target.clone());
+        let node = current.display.node(cursor.entity_id(), at, target);
+        let down = self.clone();
+        let up = self.clone();
+        let accessible = self.clone();
+        let pressed = node.clone();
+        let released = node.clone();
         let on_down = island.clone();
         let on_up = island.clone();
-        made.role(Role::Button)
+        let on_action = island.clone();
+        made.id(node.id.clone())
+            .child(current.display.mark(node.clone()))
+            .role(Role::Button)
             .aria_label(label)
             .aria_position_in_set(at + 1)
             .aria_size_of_set(self.rows.entries.len())
@@ -153,31 +156,23 @@ impl More {
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 drop(on_down.update(cx, |island, cx| {
-                    if !island.accepts_more(window) || down.read(cx).scrolled {
-                        return;
-                    }
-                    down.update(cx, |cursor, _| {
-                        cursor.at = at;
-                        cursor.current = pressed.clone();
-                        cursor.pressed = Some(Press::Mouse);
-                    });
-                    island.hold_trail(&pressed, Press::Mouse, Some(event.position), window, cx);
+                    down.activate_row(island, &pressed, Some(event.position), window, cx);
                 }));
             })
             .on_click(move |click, window, cx| {
                 cx.stop_propagation();
                 let ClickEvent::Mouse(mouse) = click else { return };
-                let same = up.update(cx, |cursor, _| {
-                    cursor.pressed.take() == Some(Press::Mouse)
-                        && cursor.at == at && cursor.current == target
-                });
-                if same && mouse.up.button == MouseButton::Left {
+                if mouse.up.button == MouseButton::Left {
                     drop(on_up.update(cx, |island, cx| {
-                        island.release_trail(&target, Press::Mouse, Some(mouse.up.position), window, cx);
+                        up.finish(island, Press::Mouse, Some((&released, mouse.up.position)), window, cx);
                     }));
                 }
             })
-            .on_a11y_action(AccessibleAction::Click, accessible)
+            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                drop(on_action.update(cx, |island, cx| {
+                    accessible.activate_row(island, &node, None, window, cx);
+                }));
+            })
             .into_any_element()
     }
 }

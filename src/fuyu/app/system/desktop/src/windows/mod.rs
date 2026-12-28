@@ -11,7 +11,7 @@ mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::System;
 #[cfg(target_os = "macos")]
-pub(crate) use mac::first_other_pid;
+pub(crate) use mac::{first_other_pid, window_in_sight};
 
 use std::{
     sync::Arc,
@@ -27,7 +27,7 @@ use app_system_base::{
 };
 use fuyu_system_desktop::{
     apps::App,
-    windows::{Bounds, Place, Window},
+    windows::{Bounds, Place, SetState, Window, WindowState},
 };
 
 pub use service::WindowsService;
@@ -45,6 +45,7 @@ pub trait Desk: Send + Sync + 'static {
     fn focus(&self, id: u64) -> Result<()>;
     fn owner(&self, id: u64) -> Option<u32>;
     fn place(&self, id: u64, bounds: Bounds) -> Result<Bounds>;
+    fn set_state(&self, id: u64, state: WindowState) -> Result<()>;
     fn watch_flashes(&self, told: flash::Told) -> Result<Subscription>;
 }
 
@@ -88,11 +89,22 @@ impl Windows {
         {
             return Err(Error::invalid("a window cannot have that size and place"));
         }
+        self.another_program_has(id)?;
+        self.desk.place(id, bounds)
+    }
+
+    pub fn set_state(&self, request: SetState) -> Result<()> {
+        let SetState { id, state, .. } = request;
+        self.another_program_has(id)?;
+        self.desk.set_state(id, state)
+    }
+
+    fn another_program_has(&self, id: u64) -> Result<()> {
         let owner = self.desk.owner(id).ok_or_else(|| Error::gone("there is no such window"))?;
         if owner == std::process::id() {
-            return Err(Error::protected("Fuyu places its own windows itself"));
+            return Err(Error::protected("Fuyu handles its own windows itself"));
         }
-        self.desk.place(id, bounds)
+        Ok(())
     }
 
     pub fn watch_front(&self, out: Out<Option<Window>>) -> Flow {

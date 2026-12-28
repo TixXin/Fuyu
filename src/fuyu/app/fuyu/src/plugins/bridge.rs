@@ -8,8 +8,10 @@ use std::{
 
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
+use app_shell_core::arbiter::banner::Closed as BannerClosed;
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
+use app_shell_ui::{AnswerCard, AnswerReceipt, AnswerReply, AnswerRequest};
 use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
@@ -29,6 +31,8 @@ use super::{
     takes::Takes,
     wings::Wings,
 };
+
+pub(super) mod answer;
 
 type Keeping = (PathBuf, home::OldLayout);
 type OpenSettings = Box<dyn Fn(Selection)>;
@@ -80,12 +84,17 @@ impl At {
 pub struct Teller {
     inbox: UnboundedSender<Msg>,
     pub windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
+    secrets: Arc<OnceLock<app_system_machine::secrets::Secrets>>,
 }
 
 impl Teller {
     #[cfg_attr(test, allow(dead_code))]
     pub fn stores(&self, blobs: Blobs, data: PathBuf) {
         drop(self.inbox.unbounded_send(Msg::Stores { blobs, data }));
+    }
+
+    pub fn secrets(&self, secrets: app_system_machine::secrets::Secrets) {
+        drop(self.secrets.set(secrets));
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
@@ -155,7 +164,8 @@ pub struct Bridge {
 impl Bridge {
     pub fn new(chinese: bool) -> (Rc<Self>, Teller) {
         let (inbox, messages) = unbounded();
-        let teller = Teller { inbox: inbox.clone(), windows: Arc::default() };
+        let secrets = Arc::default();
+        let teller = Teller { inbox: inbox.clone(), windows: Arc::default(), secrets: Arc::clone(&secrets) };
         let bridge = Rc::new_cyclic(|me| Self {
             kernel: RefCell::default(),
             inbox,
@@ -196,7 +206,7 @@ impl Bridge {
             desktop: RefCell::default(),
             keeping: RefCell::default(),
             settings: RefCell::default(),
-            settings_views: super::settings_view::Views::default(),
+            settings_views: super::settings_view::Views::new(secrets),
             wanted: RefCell::default(),
             tray_card: RefCell::default(),
             tray_window: Cell::default(),
@@ -320,13 +330,17 @@ impl Bridge {
     }
 
     pub(super) fn release_banner(&self, at: &At, cx: &mut App) {
-        self.failed.borrow_mut().remove(at);
-        self.mark_read(at.clone(), false, cx);
-        self.drawn.borrow_mut().remove(at);
         let pending = self.pending_banners.borrow().get(at).copied();
         if pending.is_some() && pending != self.kernel().and_then(|kernel| kernel.banner_revision(&at.plugin, &at.surface.id)) {
             self.pending_banners.borrow_mut().remove(at);
         }
+        self.release_drawn_banner(at, cx);
+    }
+
+    fn release_drawn_banner(&self, at: &At, cx: &mut App) {
+        self.failed.borrow_mut().remove(at);
+        self.mark_read(at.clone(), false, cx);
+        self.drawn.borrow_mut().remove(at);
         self.views.borrow_mut().remove(at);
         self.refresh.borrow_mut().cancel(at);
         self.pictures.forget(at, cx);
@@ -421,8 +435,24 @@ impl Host for Bridge {
         div().w_full().children(inside).into_any_element()
     }
 
+    fn plugin_banner(&self, plugin: &str) -> bool {
+        !plugin.is_empty() && plugin != crate::ring::FUYU
+    }
+
     fn inspect_banner(&self, banner: &app_shell_core::arbiter::banner::Banner, action: &str, _: &mut App) -> bool {
         self.inspect(banner, action)
+    }
+
+    fn submit_answer(&self, request: &AnswerRequest, cx: &mut App) -> AnswerReply {
+        self.submit_request(request, cx)
+    }
+
+    fn answer_status(&self, request: &AnswerRequest, _: &mut App) -> AnswerReceipt {
+        request.receipt(self.request_status(request))
+    }
+
+    fn request_closed(&self, card: &AnswerCard, why: BannerClosed, cx: &mut App) {
+        self.close_request(card, why, cx);
     }
 
     fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
@@ -444,7 +474,7 @@ impl Host for Bridge {
 
     fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
         if entry.key == home::ADJUST {
-            return self.adjust_button();
+            return self.adjust_button(window, cx);
         }
         if super::preview::in_settings(window) {
             let inside = self.preview_content(Point::Header, &entry.key, &entry.plugin, window, cx);
@@ -480,12 +510,17 @@ impl Host for Bridge {
     }
 
     fn try_trail(&self, target: &TrailTarget, _: &mut App) -> TrailReply {
-        let Some((at, action)) = self.checked_trail(target) else { return TrailReply::Rejected };
+        let Some((at, action, owner)) = self.checked_trail(target) else { return TrailReply::Rejected };
         if action.is_empty() {
             return target.page().cloned().map_or(TrailReply::Rejected, TrailReply::Open);
         }
-        self.dispatch_bar(at, action);
-        TrailReply::Accepted
+        if self.retry_failed(&at, &action)
+            || self.kernel().is_some_and(|kernel| kernel.press_trail(&at.plugin, &owner, at.surface, action))
+        {
+            TrailReply::Accepted
+        } else {
+            TrailReply::Rejected
+        }
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
@@ -527,18 +562,28 @@ impl Host for Bridge {
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
                 let at = At::new(&plugin, Point::Banner, &id);
-                let revision = self.drawn_revision(&at);
-                if let (Some(kernel), Some(revision)) = (self.kernel(), revision)
-                    && kernel.take_banner_action(&plugin, &id, revision)
-                {
-                    self.forget_inspection(&at);
+                let revision = self.legacy_press_revision(&at);
+                if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
+                    use app_kernel::AnswerOutcome;
                     let (action, seal) = convert::unpacked(action);
-                    self.act(&at, action, seal);
+                    let ticket = kernel.press_banner(&plugin, &id, revision, action, seal);
+                    if matches!(ticket.outcome(), AnswerOutcome::Unknown | AnswerOutcome::Queued) {
+                        self.forget_inspection(&at);
+                    }
+                    cx.background_executor().spawn(async move {
+                        let outcome = ticket.wait().await;
+                        if outcome != AnswerOutcome::Queued {
+                            log::warn!("plugins: banner reply for {plugin} revision {revision}: {outcome:?}");
+                        }
+                    }).detach();
                 }
             }
             Deed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             Deed::BannerClosed { plugin, id, why } => {
                 let at = At::new(&plugin, Point::Banner, &id);
+                if !self.accepts_legacy_close(&at, why) {
+                    return;
+                }
                 let revision = self.drawn_revision(&at);
                 if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
                     kernel.finish_banner(&plugin, &id, revision, convert::closed(why));

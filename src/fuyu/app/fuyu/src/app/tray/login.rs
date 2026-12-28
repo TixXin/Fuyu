@@ -53,17 +53,18 @@ impl Sample {
 struct Save {
     request: LoginRequest,
     from: AtLogin,
-    target: bool,
     done: OnceLock<(LoginReceipt, Sample)>,
 }
 
 impl Save {
+    fn write(&self, saves: &LoginSaves, changes: &Changes) -> (LoginReceipt, Sample) {
+        let receipt = saves.save(&self.request);
+        let sample = Sample { now: receipt.now, read_at: Instant::now(), revision: changes.revision() };
+        (receipt, sample)
+    }
+
     fn run(&self, saves: &LoginSaves, changes: &Changes) {
-        self.done.get_or_init(|| {
-            let receipt = saves.save(&self.request);
-            let sample = Sample { now: receipt.now, read_at: Instant::now(), revision: changes.revision() };
-            (receipt, sample)
-        });
+        self.done.get_or_init(|| self.write(saves, changes));
     }
 
     fn take(&self, saves: &LoginSaves) -> Option<(&LoginReceipt, &Sample)> {
@@ -128,30 +129,24 @@ impl State {
 
     fn begin(&mut self, saves: &LoginSaves, target: bool, at: Instant, revision: u64) -> Option<Arc<Save>> {
         let shown = self.shown.as_ref()?;
-        let mut from = shown.now?;
+        let from = shown.now?;
         let on = shown.switch()?;
-        if let Some(last) = &self.pending {
-            if last.target == target || !saves.is_current(&last.request) {
+        let request = if let Some(last) = &self.pending {
+            let fresh = match last.done.get() {
+                Some((_, sample)) => sample.fresh(at, revision),
+                None => at.saturating_duration_since(shown.read_at) < VALID_FOR,
+            };
+            if !fresh {
                 return None;
             }
-            if let Some((receipt, sample)) = last.done.get() {
-                if !matches!(receipt.result, LoginOutcome::Saved | LoginOutcome::Unchanged)
-                    || sample.switch() != Some(last.target) || !sample.fresh(at, revision)
-                {
-                    return None;
-                }
-                let (_, confirmed) = last.take(saves)?;
-                from = confirmed.now?;
-            } else if at.saturating_duration_since(shown.read_at) >= VALID_FOR {
+            saves.begin_after(&last.request, target)?
+        } else {
+            if on == target || !shown.fresh(at, revision) {
                 return None;
-            } else {
-                from = last.from;
             }
-        } else if on == target || !shown.fresh(at, revision) {
-            return None;
-        }
-        let request = saves.begin(from, target);
-        let save = Arc::new(Save { request, from, target, done: OnceLock::new() });
+            saves.begin(from, target)
+        };
+        let save = Arc::new(Save { request, from, done: OnceLock::new() });
         self.pending = Some(save.clone());
         Some(save)
     }

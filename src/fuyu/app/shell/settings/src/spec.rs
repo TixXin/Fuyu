@@ -426,6 +426,10 @@ fn picked(setting: &Setting, chosen: &str) -> Option<Json> {
         .find(|value| id(value) == chosen).cloned()
 }
 
+pub(crate) fn choice_ids(items: &[Json]) -> Vec<SharedString> {
+    items.iter().map(|item| dynamic::key(item.get("value").unwrap_or(item)).into()).collect()
+}
+
 fn options(entry: &Entry, s: &Setting, lang: Lang) -> Vec<Opt> {
     let dynamic = s.extra.contains_key("options_from");
     if dynamic && !entry.ready(s) { return Vec::new(); }

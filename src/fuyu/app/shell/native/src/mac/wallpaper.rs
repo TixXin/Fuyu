@@ -1,11 +1,14 @@
 use std::{ffi::c_void, os::unix::ffi::OsStrExt, path::{Path, PathBuf}, ptr::null};
 
-use objc2::{MainThreadMarker, runtime::AnyObject};
+use objc2::{AnyThread, MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{NSScreen, NSWorkspace};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::{NSDictionary, NSNumber, NSString};
+use objc2_foundation::{
+    NSArray, NSData, NSDataBase64DecodingOptions, NSDictionary, NSNumber, NSPropertyListMutabilityOptions, NSPropertyListSerialization,
+    NSString, NSUserDefaults, ns_string,
+};
 
-use crate::wallpaper::Picture;
+use crate::{rules::sky::{Sun, latest, nearest}, wallpaper::Picture};
 
 const FIRST_ALPHA_LITTLE_ENDIAN: u32 = 2 | (2 << 12);
 
@@ -15,6 +18,7 @@ unsafe extern "C" {
     static kCGImageSourceCreateThumbnailWithTransform: &'static NSString;
     static kCGImageSourceThumbnailMaxPixelSize: &'static NSString;
     fn CGImageSourceCreateWithURL(url: *const c_void, options: *const c_void) -> *const c_void;
+    fn CGImageSourceCopyMetadataAtIndex(source: *const c_void, index: usize, options: *const c_void) -> *const c_void;
     fn CGImageSourceCreateThumbnailAtIndex(source: *const c_void, index: usize, options: *const c_void) -> *const c_void;
 }
 
@@ -32,6 +36,11 @@ unsafe extern "C" {
 unsafe extern "C" {
     fn CFURLCreateFromFileSystemRepresentation(allocator: *const c_void, bytes: *const u8, length: isize, is_directory: bool) -> *const c_void;
     fn CFRelease(cf: *const c_void);
+}
+
+#[link(name = "ImageIO", kind = "framework")]
+unsafe extern "C" {
+    fn CGImageMetadataCopyStringValueWithPath(metadata: *const c_void, parent: *const c_void, path: *const c_void) -> *const c_void;
 }
 
 struct Held(*const c_void);
@@ -54,18 +63,90 @@ pub fn wallpaper_file() -> Option<PathBuf> {
     Some(PathBuf::from(url.path()?.to_string()))
 }
 
-pub fn wallpaper_picture(file: &Path, longest: u32) -> Option<Picture> {
+fn opened(file: &Path) -> Option<Held> {
     let path = file.as_os_str().as_bytes();
     let length = isize::try_from(path.len()).ok()?;
+    unsafe {
+        let url = Held::new(CFURLCreateFromFileSystemRepresentation(null(), path.as_ptr(), length, false))?;
+        Held::new(CGImageSourceCreateWithURL(url.0, null()))
+    }
+}
+
+type Told = NSDictionary<NSString, AnyObject>;
+
+fn told(source: &Held, name: &str) -> Option<Retained<Told>> {
+    let path = NSString::from_str(&format!("apple_desktop:{name}"));
+    let text = unsafe {
+        let metadata = Held::new(CGImageSourceCopyMetadataAtIndex(source.0, 0, null()))?;
+        Held::new(CGImageMetadataCopyStringValueWithPath(metadata.0, null(), std::ptr::from_ref(&*path).cast()))?
+    };
+    let text = unsafe { &*text.0.cast::<NSString>() };
+    let data = NSData::initWithBase64EncodedString_options(NSData::alloc(), text, NSDataBase64DecodingOptions::empty())?;
+    let read = unsafe {
+        NSPropertyListSerialization::propertyListWithData_options_format_error(&data, NSPropertyListMutabilityOptions::empty(), std::ptr::null_mut())
+    };
+    let read = read.ok()?.downcast::<NSDictionary>().ok()?;
+    Some(unsafe { Retained::cast_unchecked(read) })
+}
+
+fn number(from: &Told, name: &str) -> Option<f64> {
+    let value = from.objectForKey(&NSString::from_str(name))?;
+    value.downcast_ref::<NSNumber>().map(NSNumber::doubleValue)
+        .or_else(|| value.downcast_ref::<NSString>().map(NSString::doubleValue))
+}
+
+fn each<T>(from: &Told, name: &str, read: impl Fn(&Told) -> Option<T>) -> Vec<T> {
+    let Some(list) = from.objectForKey(&NSString::from_str(name)).and_then(|list| list.downcast::<NSArray>().ok()) else { return Vec::new() };
+    list.iter().filter_map(|entry| {
+        let entry = entry.downcast::<NSDictionary>().ok()?;
+        read(unsafe { &*std::ptr::from_ref(&*entry).cast::<Told>() })
+    }).collect()
+}
+
+fn now() -> Option<(f64, f64)> {
+    let mut local = unsafe { std::mem::zeroed::<libc::tm>() };
+    let now = unsafe { libc::time(std::ptr::null_mut()) };
+    if unsafe { libc::localtime_r(&now, &mut local) }.is_null() {
+        return None;
+    }
+    Some((f64::from(local.tm_yday) + 1.0, f64::from(local.tm_hour) + f64::from(local.tm_min) / 60.0))
+}
+
+fn frame_of(source: &Held) -> Option<usize> {
+    let (day, hour) = now()?;
+    let index = |entry: &Told| number(entry, "i").map(|at| at as usize);
+    if let Some(solar) = told(source, "solar") {
+        let frames = each(&solar, "si", |entry| Some((index(entry)?, Sun { high: number(entry, "a")?, around: number(entry, "z")? })));
+        if let Some(frame) = nearest(Sun::at(day, hour), &frames) {
+            return Some(frame);
+        }
+    }
+    if let Some(clock) = told(source, "h24") {
+        let frames = each(&clock, "ti", |entry| Some((index(entry)?, number(entry, "t")?)));
+        if let Some(frame) = latest(hour / 24.0, &frames) {
+            return Some(frame);
+        }
+    }
+    let looks = told(source, "apr")?;
+    let style = NSUserDefaults::standardUserDefaults().stringForKey(ns_string!("AppleInterfaceStyle"));
+    number(&looks, if style.is_some() { "d" } else { "l" }).map(|at| at as usize)
+}
+
+pub fn wallpaper_frame(file: &Path) -> usize {
+    opened(file).and_then(|source| frame_of(&source)).unwrap_or(0)
+}
+
+pub fn wallpaper_picture(file: &Path, longest: u32) -> Option<Picture> {
+    let source = opened(file)?;
+    let frame = frame_of(&source).unwrap_or(0);
     let (yes, most) = (NSNumber::new_bool(true), NSNumber::new_u32(longest));
     let keys = unsafe { [kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize] };
     let values: [&AnyObject; 3] = [&yes, &yes, &most];
     let options = NSDictionary::from_slices(&keys, &values);
     let options = std::ptr::from_ref(&*options).cast::<c_void>();
     let (image, space) = unsafe {
-        let url = Held::new(CFURLCreateFromFileSystemRepresentation(null(), path.as_ptr(), length, false))?;
-        let source = Held::new(CGImageSourceCreateWithURL(url.0, null()))?;
-        let image = Held::new(CGImageSourceCreateThumbnailAtIndex(source.0, 0, options))?;
+        let image = CGImageSourceCreateThumbnailAtIndex(source.0, frame, options);
+        let image = Held::new(image).or_else(|| Held::new(CGImageSourceCreateThumbnailAtIndex(source.0, 0, options)))?;
         (image, Held::new(CGColorSpaceCreateWithName(kCGColorSpaceSRGB))?)
     };
     let (width, height) = unsafe { (CGImageGetWidth(image.0), CGImageGetHeight(image.0)) };

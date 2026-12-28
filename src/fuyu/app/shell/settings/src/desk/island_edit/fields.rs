@@ -145,6 +145,15 @@ impl Draft<'_> {
 }
 
 impl Patch {
+    pub(super) fn gesture(name: &str, before: Option<&str>, after: Option<&str>) -> Self {
+        let field = Field {
+            path: vec!["gestures".into(), name.into()],
+            before: before.map(Value::from),
+            after: after.map(Value::from),
+        };
+        Self { fields: vec![field], behavior: None }
+    }
+
     pub(super) fn new(
         raw: &Value,
         shown: &IslandSettings,

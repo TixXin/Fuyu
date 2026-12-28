@@ -24,7 +24,7 @@ impl Bridge {
     }
 
     pub fn set_tray_layout(&self, layout: PageLayout, cx: &mut App) {
-        *self.tray_layout.borrow_mut() = layout;
+        *self.tray_layout.borrow_mut() = layout.cleaned();
         self.sync_wings(cx);
         self.sync_tray(cx);
     }

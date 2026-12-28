@@ -18,7 +18,7 @@ use std::{
 };
 
 use fuyu_api::{
-    Caller, Click, Closed, Contract, Edit, Failure, Inbound, MESSAGE_LIMIT, Outbound, Parts, Point, Start, Surface, UserAct, Wire, raw, read_batch,
+    Caller, Click, Closed, Contract, Edit, Failure, Inbound, MESSAGE_LIMIT, Outbound, Parts, Point, Start, Surface, UserAct, Wire, raw, read_batch, WingAction,
 };
 use fuyu_view::{Action, Banner, Button, Hover, Line, List, Node, Row, Rows, SendWhen, Trail, check_rows, column, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
@@ -297,7 +297,7 @@ impl<P: Plugin> Fake<P> {
             Outbound::Unwatch { id } => drop(self.watches.remove(&id)),
             Outbound::Put { surface, content } => {
                 if let Some(points) = &self.points {
-                    let declared = points.contains(&(surface.point, surface.id.clone()));
+                    let declared = surface.point == Point::SideDock || points.contains(&(surface.point, surface.id.clone()));
                     assert!(declared, "清单的 points 里没有 {} {}", surface.point.name(), surface.id);
                 }
                 self.placed.insert(surface, value(&content));
@@ -389,6 +389,13 @@ impl<P: Plugin> Fake<P> {
     pub fn command_with(&mut self, command: &str, input: &impl Serialize) {
         let input = serde_json::to_value(input).unwrap_or_else(|error| panic!("命令的输入写不成 JSON：{error}"));
         self.run_command(command, Some(input));
+    }
+
+    /// 按一下会回文字的命令，拿回它用 `cx.answer` 给的文字。要等宿主回话的结果这里拿不到。
+    pub fn command_answer(&mut self, command: &str, input: &impl Serialize) -> String {
+        let command = command.to_owned();
+        let input = serde_json::to_value(input).unwrap_or_else(|error| panic!("命令的输入写不成 JSON：{error}"));
+        self.ask(|id| Inbound::Command { id, command, input: Some(input) })
     }
 
     pub fn act(&mut self, surface: &Surface, act: UserAct) {
@@ -646,6 +653,15 @@ impl<P: Plugin> Fake<P> {
         &self.calls
     }
 
+    /// 像别的插件那样调这个插件提供的服务，把答复读回来。插件还在等别的东西、没有答复时返回 `None`。
+    pub fn call_service(&mut self, service: &str, method: &str, request: &impl Serialize) -> Option<Result<Value, Failure>> {
+        let id = self.id();
+        let body = raw(request).expect("request");
+        let caller = vec!["@test/plugin".to_owned()];
+        self.send(Inbound::Call { id, service: service.to_owned(), method: method.to_owned(), body, caller });
+        self.answers.remove(&id)
+    }
+
     pub fn trail(&self, id: &str) -> Option<Trail> {
         self.placed_at(Point::Collapsed, id)
     }
@@ -656,6 +672,17 @@ impl<P: Plugin> Fake<P> {
 
     pub fn hover(&self, id: &str) -> Option<Hover> {
         self.placed_at(Point::Hover, id)
+    }
+
+    pub fn wing_action(&self, id: &str) -> Option<WingAction> {
+        self.placed_at(Point::SideDock, id)
+    }
+
+    /// 在 `edge`（`left` 或 `right`）按一下放上去的侧翼按钮。
+    pub fn press_wing(&mut self, id: &str, edge: &str) {
+        let action = self.wing_action(id).filter(|action| !action.hidden).unwrap_or_else(|| panic!("侧翼上没有按钮 {id}"));
+        assert!(!action.command.is_empty(), "{id} 没写 command，清单按钮请用 command_with");
+        self.command_with(&action.command, &serde_json::json!({ "edge": edge, "id": id }));
     }
 
     pub fn banner(&self, id: &str) -> Option<Banner> {

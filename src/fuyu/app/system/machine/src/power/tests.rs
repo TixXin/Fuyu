@@ -1,17 +1,33 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{
+    sync::{Mutex, MutexGuard, PoisonError},
+    thread,
+};
 
 use app_system_base::{
     Code, Error,
+    contract::{Caller, Failure},
     flow::{Heard, begin},
+    oneshot,
 };
+use fuyu_system_machine::power::Power as Contract;
 use serde_json::{Value, json};
 
 use super::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Acted {
+    LockScreen,
+    Sleep,
+    DisplayOff,
+}
+
 #[derive(Default)]
 struct State {
     locked: Option<bool>,
+    idle_ms: Option<u64>,
     battery: bool,
+    refuse_actions: Option<Code>,
+    acted: Vec<Acted>,
     report: Option<Report>,
     watches: usize,
 }
@@ -23,6 +39,18 @@ impl Fake {
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn record_action(&self, acted: Acted) -> Result<()> {
+        let mut state = self.state();
+        if let Some(code) = state.refuse_actions {
+            return Err(Error::new(code, "cannot perform power action"));
+        }
+        if acted == Acted::LockScreen {
+            state.locked = Some(true);
+        }
+        state.acted.push(acted);
+        Ok(())
+    }
 }
 
 impl Session for Fake {
@@ -32,8 +60,26 @@ impl Session for Fake {
             .ok_or_else(|| Error::unsupported("cannot tell"))
     }
 
+    fn idle_millis(&self) -> Result<u64> {
+        self.state()
+            .idle_ms
+            .ok_or_else(|| Error::unsupported("cannot tell"))
+    }
+
     fn on_battery(&self) -> Result<bool> {
         Ok(self.state().battery)
+    }
+
+    fn lock_screen(&self) -> Result<()> {
+        self.record_action(Acted::LockScreen)
+    }
+
+    fn sleep(&self) -> Result<()> {
+        self.record_action(Acted::Sleep)
+    }
+
+    fn display_off(&self) -> Result<()> {
+        self.record_action(Acted::DisplayOff)
     }
 
     fn watch(&self, report: Report) -> Result<Subscription> {
@@ -49,6 +95,17 @@ impl Session for Fake {
             drop(report);
         }))
     }
+}
+
+fn wait_for(heard: &Heard) -> Vec<Value> {
+    for _ in 0..500 {
+        let seen = heard.take();
+        if !seen.is_empty() {
+            return seen;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    Vec::new()
 }
 
 #[test]
@@ -113,4 +170,84 @@ fn the_charger_is_told_at_first_and_whenever_it_changes() {
     assert!(heard.take().is_empty());
     report(Change::Wake);
     assert_eq!(heard.take(), [json!({ "battery": false })]);
+}
+
+#[test]
+fn idle_time_is_read_and_polled_only_while_watched() {
+    let fake = Fake::default();
+    let poller = Poller::default();
+    let power = PowerEvents::with_poller(Arc::new(fake.clone()), poller.clone());
+    assert_eq!(power.idle().unwrap_err().code, Code::Unsupported);
+
+    let mut zero = power.watch_idle(IdleAfter::new(0), Heard::default().out());
+    let std::task::Poll::Ready(Err(failure)) = begin(&mut zero) else {
+        panic!("expected invalid threshold");
+    };
+    assert_eq!(failure.code, Failure::BAD_PARAMS);
+
+    let mut unsupported = power.watch_idle(IdleAfter::new(5), Heard::default().out());
+    let std::task::Poll::Ready(Err(failure)) = begin(&mut unsupported) else {
+        panic!("expected unsupported");
+    };
+    assert_eq!(failure.code, Failure::UNSUPPORTED);
+    assert!(!poller.is_running());
+
+    fake.state().idle_ms = Some(900);
+    assert_eq!(power.idle(), Ok(Idle::from_millis(900)));
+
+    let heard = Heard::default();
+    let mut flow = power.watch_idle(IdleAfter::new(1), heard.out());
+    assert!(!poller.is_running());
+    assert!(begin(&mut flow).is_pending());
+    assert!(poller.is_running());
+    assert_eq!(heard.take(), [json!({ "idle": false })]);
+
+    fake.state().idle_ms = Some(1_500);
+    assert_eq!(wait_for(&heard), [json!({ "idle": true })]);
+    fake.state().idle_ms = Some(4_000);
+    thread::sleep(Duration::from_millis(120));
+    assert!(heard.take().is_empty());
+
+    fake.state().idle_ms = Some(20);
+    assert_eq!(wait_for(&heard), [json!({ "idle": false })]);
+
+    drop(flow);
+    for _ in 0..500 {
+        if !poller.is_running() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    panic!("the poll thread did not stop");
+}
+
+#[test]
+fn power_actions_require_a_user_action_and_preserve_error_codes() {
+    let fake = Fake::default();
+    let events = Arc::new(PowerEvents::new(Arc::new(fake.clone())));
+    let service = PowerService(events);
+    let background = Caller::of(&Arc::from("@a/one"));
+    for call in [
+        service.lock_screen(background.clone(), ()),
+        service.sleep(background.clone(), ()),
+        service.display_off(background, ()),
+    ] {
+        let failure = oneshot::wait(call).expect_err("background call must fail");
+        assert_eq!(failure.code, Failure::UNSUPPORTED);
+    }
+    assert!(fake.state().acted.is_empty());
+
+    let user = Caller::of(&Arc::from("@a/one")).with_by_user(true);
+    assert_eq!(oneshot::wait(service.display_off(user.clone(), ())), Ok(()));
+    assert_eq!(oneshot::wait(service.lock_screen(user.clone(), ())), Ok(()));
+    assert_eq!(oneshot::wait(service.sleep(user.clone(), ())), Ok(()));
+    assert_eq!(
+        fake.state().acted,
+        [Acted::DisplayOff, Acted::LockScreen, Acted::Sleep]
+    );
+    assert_eq!(fake.state().locked, Some(true));
+
+    fake.state().refuse_actions = Some(Code::Unsupported);
+    let refused = oneshot::wait(service.sleep(user, ())).expect_err("unsupported sleep");
+    assert_eq!(refused.code, Failure::UNSUPPORTED);
 }

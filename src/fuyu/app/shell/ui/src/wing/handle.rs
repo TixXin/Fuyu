@@ -1,4 +1,4 @@
-use app_kit::{Theme, stage};
+use app_kit::{Paint, Theme, Tone, stage};
 use app_shell_core::wing::WingEdge;
 use gpui::{
     Context, DragMoveEvent, Entity, ExternalPaths, InteractiveElement, IntoElement, MouseButton,
@@ -41,11 +41,12 @@ impl Render for Handle {
         let (edge, settings, held) = (wing.edge, &wing.settings, wing.grab.is_some());
         let (width, height) = (settings.handle_width as f32, settings.handle_height as f32);
         let faint = (settings.handle_opacity / 100.0) as f32;
+        let mark = theme.paint(Paint::from(wing.mark().unwrap_or(Tone::Accent)));
         let dot = settings.handle_dot.then(|| {
             div()
                 .size(px(DOT.min(width - 2.0)))
                 .rounded_full()
-                .bg(theme.colors.accent)
+                .bg(mark)
         });
         let round = px(width / 2.0);
         let over = theme.colors.edge_over;

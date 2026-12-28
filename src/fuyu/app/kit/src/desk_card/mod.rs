@@ -1,4 +1,6 @@
 mod dock;
+mod foot;
+mod grips;
 mod shine;
 mod wall;
 
@@ -9,8 +11,11 @@ use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, 
 use crate::{control::{Choose, Press, Tip}, popup::{notify_later, watch_bounds}, theme::{Theme, scope, unit}, tween::Tween};
 
 use dock::Dock;
+use foot::{Foot, Hint, OnFoot};
+use grips::{Grips, OnPull};
 use shine::Shine;
 
+pub use grips::Pull;
 pub use shine::Glow;
 pub use wall::Wall;
 
@@ -69,6 +74,9 @@ pub struct DeskCard {
     picture: Option<Picture>,
     spot: Option<Spot>,
     marks: Vec<Mark>,
+    pulls: Option<(Bounds<Pixels>, OnPull)>,
+    foot: Option<OnFoot>,
+    hint: Option<Hint>,
     glow: Option<(Bounds<Pixels>, Glow)>,
     options: Vec<(SharedString, SharedString)>,
     picked: SharedString,
@@ -77,9 +85,10 @@ pub struct DeskCard {
 
 impl DeskCard {
     pub const DOCK: f32 = dock::HIGH + 10.0;
+    pub const FOOT: f32 = foot::HIGH + foot::GAP * 2.0;
 
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
-        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
+        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, hint: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
     }
 
     pub fn wall(mut self, wall: Wall) -> Self {
@@ -111,6 +120,21 @@ impl DeskCard {
         self
     }
 
+    pub fn pulls(mut self, at: Bounds<Pixels>, pull: impl Fn(Pull, &mut Window, &mut App) + 'static) -> Self {
+        self.pulls = Some((at, Rc::new(pull)));
+        self
+    }
+
+    pub fn foot(mut self, draw: impl FnOnce(f32, &mut Window, &mut App) -> AnyElement + 'static) -> Self {
+        self.foot = Some(Box::new(draw));
+        self
+    }
+
+    pub fn hint(mut self, text: impl Into<SharedString>, held: bool) -> Self {
+        self.hint = Some(Hint { text: text.into(), held });
+        self
+    }
+
     pub fn glow(mut self, glow: Option<(Bounds<Pixels>, Glow)>) -> Self {
         self.glow = glow;
         self
@@ -134,7 +158,7 @@ impl DeskCard {
 
 impl RenderOnce for DeskCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, tall, wall, theme, picture, spot, marks, glow, options, picked, on_pick } = self;
+        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, hint, glow, options, picked, on_pick } = self;
         let around = Theme::of(cx);
         let seen = window.use_keyed_state((id.clone(), "size"), cx, |_, _| None::<Size<Pixels>>);
         let size = *seen.read(cx);
@@ -205,7 +229,9 @@ impl RenderOnce for DeskCard {
             .child(shine)
             .children(spot)
             .children(marks)
+            .children(pulls.map(|(at, on_pull)| Grips { at, on_pull }))
             .children(dock)
+            .children(size.filter(|_| foot.is_some() || hint.is_some()).map(|size| Foot { wide: size.width, foot, hint }))
     }
 }
 

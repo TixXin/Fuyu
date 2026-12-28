@@ -60,15 +60,12 @@ impl Island {
 
     pub fn notify_user(
         &mut self,
-        mut notice: Notice,
+        notice: Notice,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Reply {
-        crate::banner::distinguish(&mut notice.banner);
-        let cleaned = Notice {
-            banner: notice.banner.cleaned(),
-            ..notice
-        };
+        let display = crate::banner::for_display(notice);
+        let cleaned = crate::banner::actions(&display);
         let banner = cleaned.banner.clone();
         if self.desk.banners().position(&banner.plugin, &banner.id).is_none()
             && self.reminders.duplicate(&cleaned, now(cx))
@@ -84,21 +81,24 @@ impl Island {
         if matches!(reply, Reply::Shown | Reply::Queued { .. }) {
             if !self.is_hidden() && self.desk.may_light(&banner.plugin)
                 && (matches!(reply, Reply::Queued { .. }) || place.is_some())
-                && place.is_none_or(|index| self.notices[index] != cleaned)
+                && place.is_none_or(|index| crate::banner::actions(&self.notices[index]) != cleaned)
             {
                 self.lights.offer(&cleaned, &self.reminders.settings, now(cx));
             }
             match place {
                 Some(at) => {
+                    let previous = &self.notices[at];
                     if self.shown.is_card(&banner)
-                        && ((banner.revision == 0 && self.notices[at].banner != banner)
-                            || self.notices[at].on != cleaned.on)
+                        && ((banner.revision == 0 && previous.banner != display.banner)
+                            || previous.on != display.on
+                            || previous.banner.buttons.iter().map(|b| &b.label)
+                                .ne(display.banner.buttons.iter().map(|b| &b.label)))
                     {
                         self.reset_card(cx);
                     }
-                    self.notices[at] = cleaned;
+                    self.notices[at] = display;
                 }
-                None => self.notices.push(cleaned),
+                None => self.notices.push(display),
             }
             let key = (banner.plugin.clone(), banner.id.clone());
             self.banner_notes.retain(|(known, _)| *known != key);
@@ -365,7 +365,7 @@ impl Island {
                     self.lights.close(&banner, why);
                     let gone = at.map(|at| self.notices.remove(at));
                     if let Some(notice) = &gone {
-                        self.reminders.closed(notice, now(cx));
+                        self.reminders.closed(&crate::banner::actions(notice), now(cx));
                     }
                     if self.shown.is_card(&banner) && self.face != super::Face::Bar {
                         self.leaving = gone;

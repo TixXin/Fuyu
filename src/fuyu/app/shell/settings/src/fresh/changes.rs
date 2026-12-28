@@ -6,7 +6,7 @@ use fuyu_api::{BlockKind, SettingKind};
 use futures::FutureExt;
 use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
 
-use super::{FreshSettings, SIZES, pages};
+use super::{FreshSettings, SIZES, notices, pages};
 use crate::{
     Source, Word, option_load::{OptionForm, OptionLoad}, pages as old, spec,
     view_mount::{ViewForm, ViewMount}, window::writes::Write,
@@ -14,10 +14,12 @@ use crate::{
 
 pub(super) struct PluginForm {
     mount: ViewMount,
-    options: OptionLoad,
-    kernel: Option<Arc<Kernel>>,
+    pub(super) options: OptionLoad,
+    pub(super) kernel: Option<Arc<Kernel>>,
     typed: HashMap<SharedString, Value>,
     _run: Subscription,
+    _reset: Subscription,
+    _listening: Subscription,
 }
 
 impl PluginForm {
@@ -30,7 +32,8 @@ impl PluginForm {
         });
         let options = OptionLoad::subscribe(form, window, cx, |this, _| {
             let plugin = pages::plugin_of(&this.at).filter(|_| this.loaded)?;
-            OptionForm::new(&this.form, &mut this.known.facts.entries, plugin)
+            let installed = this.option_problem(plugin).is_none();
+            Some(OptionForm::new(&this.form, &mut this.known.facts.entries, plugin)?.installed(installed))
         }, FreshSettings::fill);
         if let Some(kernel) = &kernel {
             options.connect_kernel(Arc::clone(kernel), cx);
@@ -38,6 +41,8 @@ impl PluginForm {
         Self {
             mount, options, kernel, typed: HashMap::new(),
             _run: cx.subscribe_in(form, window, FreshSettings::run_plugin_action),
+            _reset: cx.subscribe_in(form, window, FreshSettings::form_reset),
+            _listening: cx.subscribe_in(form, window, FreshSettings::keys_listening),
         }
     }
 
@@ -49,6 +54,7 @@ impl PluginForm {
 pub(super) struct Problem {
     pub what: SharedString,
     pub why: SharedString,
+    pub is_note: bool,
 }
 
 fn in_words(why: &str) -> Option<Word> {
@@ -87,7 +93,15 @@ impl FreshSettings {
             self.reload(cx);
         } else if let Some(id) = name.strip_prefix(spec::BLOCK) {
             self.run_block(plugin.to_owned(), id.to_owned(), window, cx);
+        } else if let Some(command) = self.command_of(plugin, name) {
+            self.point_command(plugin, &command, window, cx);
         }
+    }
+
+    fn command_of(&self, plugin: &str, name: &str) -> Option<String> {
+        let entry = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin)?;
+        let field = entry.settings.iter().find(|field| field.key == name && field.kind == SettingKind::Hotkey)?;
+        field.details().ok().map(|details| details.command.clone()).filter(|command| !command.is_empty())
     }
 
     fn run_block(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -132,7 +146,13 @@ impl FreshSettings {
         self.problem = Some(Problem {
             what: if name.is_empty() { what.into() } else { format!("{name} · {what}").into() },
             why: in_words(why).map_or_else(|| why.trim().to_owned().into(), |word| word.shared(lang)),
+            is_note: false,
         });
+        cx.notify();
+    }
+
+    pub(super) fn say_note(&mut self, what: SharedString, why: Word, cx: &mut Context<Self>) {
+        self.problem = Some(Problem { what, why: why.shared(app_kit::Theme::of(cx).lang), is_note: true });
         cx.notify();
     }
 
@@ -174,7 +194,7 @@ impl FreshSettings {
 
     pub(super) fn hear(&mut self, form: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         if form != &self.form { return; }
-        if self.at == old::NOTICES {
+        if pages::is_notices(&self.at) {
             self.page_heard(event);
             self.notice_event(event, window, cx);
         } else if pages::plugin_of(&self.at).is_none() {
@@ -182,34 +202,41 @@ impl FreshSettings {
         } else {
             if let FormEvent::Change { key, .. } = event {
                 self.plugin_form.typed.remove(key);
-                self.problem = None;
             }
             self.plugin_event(event, window, cx);
         }
     }
 
-    pub(super) fn note_typed(&mut self, form: Entity<Form>, event: &FormTyped, cx: &mut Context<Self>) {
-        if form != self.form { return; }
+    pub(super) fn note_typed(&mut self, form: &Entity<Form>, event: &FormTyped, window: &mut Window, cx: &mut Context<Self>) {
+        if form != &self.form { return; }
         if event.key == super::appearance::SECONDS {
-            if self.at == old::LOOK {
+            if pages::is_look(&self.at) {
                 self.appearance.typed(event, &self.known.look);
             }
             return;
         }
-        if pages::plugin_of(&self.at).is_some() {
-            if self.table_typed(&form, event, cx) { return; }
-            match &event.value {
-                Some(value) => self.plugin_form.typed.insert(event.key.clone(), value.clone()),
-                None => self.plugin_form.typed.remove(&event.key),
-            };
-            self.plugin_typed(event);
+        if self.at == old::NETWORK {
+            self.note_topic_typed(event);
+        } else if pages::plugin_of(&self.at).is_some() {
+            let before = self.plugin_edit.has_input(&event.key);
+            if !self.table_typed(form, event, cx) {
+                match &event.value {
+                    Some(value) => self.plugin_form.typed.insert(event.key.clone(), value.clone()),
+                    None => self.plugin_form.typed.remove(&event.key),
+                };
+                self.plugin_typed(event, cx);
+            }
+            if before != self.plugin_edit.has_input(&event.key) && self.options_watch(&event.key) {
+                self.fill(window, cx);
+            }
         }
     }
 
     pub(super) fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at == old::LOOK {
+        if pages::is_look(&self.at) {
             self.send_look_typed(window, cx);
         }
+        self.take_topic_typed();
         self.send_plugin_typed(window, cx);
     }
 
@@ -220,6 +247,7 @@ impl FreshSettings {
             self.plugin_form.mount.close(cx);
             let kernel = self.plugin_form.kernel.take();
             self.plugin_form = PluginForm::new(&self.form, kernel, window, cx);
+            self.resume_option_writes();
         }
         self.check_tables();
         self.show_tables();
@@ -233,15 +261,16 @@ impl FreshSettings {
                 section.title = SharedString::default();
             }
             self.plugin_fields(&mut made, lang);
-        } else if self.at == old::NOTICES {
+        } else if pages::is_notices(&self.at) {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
-            made.sections = self.notices.sections(&self.known.notices, lang);
+            made.sections = notices::on_page(self.notices.sections(&self.known.notices, lang), &self.at, lang);
         } else if let Some(spec) = self.body_spec(lang) {
             made = spec;
         }
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
         self.plugin_form.mount.respec(&self.form, made, &self.known.facts.entries, lang, window, cx);
+        self.register_form_resets(window, cx);
         self.show_places(cx);
         self.show_beside(window, cx);
         if pages::plugin_of(&self.at).is_some() {

@@ -97,45 +97,93 @@ impl Hunt {
 
 impl Shared {
     async fn pause_only(self: &Arc<Self>, paused: &[String]) -> Result<(), String> {
+        let which = *lock(&self.started);
+        let safe_paused = |entry: &crate::roster::Entry| {
+            entry.off.is_none()
+                && match which {
+                    Which::All => false,
+                    Which::Official | Which::OfficialBefore => !entry.official,
+                    Which::Nothing => true,
+                }
+        };
         let (stop, resume) = {
-            let mut book = lock(&self.book);
+            let book = lock(&self.book);
+            let before = &book.roster.paused;
             let mut next: BTreeSet<String> = paused.iter().cloned().collect();
-            if *lock(&self.started) != Which::All {
-                next.extend(book.roster.paused.iter().cloned());
+            for (id, entry) in &book.roster.plugins {
+                if (entry.updating.is_some() && before.contains(id)) || safe_paused(entry) {
+                    next.insert(id.clone());
+                }
             }
-            let before = std::mem::replace(&mut book.roster.paused, next);
-            let now = &book.roster.paused;
-            let stop: Vec<Arc<str>> = now
-                .difference(&before)
+            let stop: Vec<Arc<str>> = next
+                .difference(before)
                 .map(|id| id.as_str().into())
                 .collect();
             let resume: Vec<Arc<str>> = before
-                .difference(now)
-                .filter(|id| book.roster.enabled(id))
+                .difference(&next)
                 .map(|id| id.as_str().into())
                 .collect();
             (stop, resume)
         };
-        for id in stop {
-            let Some(unit) = self.unit(&id) else { continue };
-            let _one_at_a_time = unit.gate.lock_owned().await;
-            self.ask_unit(&id, |done| Msg::Off {
-                why: Some(Why::Paused),
-                done,
-            })
-            .await??;
-        }
-        for id in resume {
-            let Some(unit) = self.unit(&id) else { continue };
-            let _one_at_a_time = unit.gate.lock_owned().await;
-            let off = matches!(self.status(&id), Some(Status::Off { .. }));
-            if off && lock(&self.book).roster.enabled(&id) {
-                self.wake(&id);
+        let finish = async || -> Result<(), String> {
+            for id in stop {
+                loop {
+                    let unit = {
+                        let mut book = lock(&self.book);
+                        if !book.roster.plugins.get(&*id).is_some_and(|e| e.off.is_none()) {
+                            break;
+                        }
+                        match book.units.get(&id).cloned() {
+                            Some(unit) => unit,
+                            None => {
+                                book.roster.paused.insert(id.to_string());
+                                break;
+                            }
+                        }
+                    };
+                    let _one_at_a_time = unit.gate.lock_owned().await;
+                    if !self.same_unit(&id, &unit) {
+                        continue;
+                    }
+                    if !lock(&self.book).roster.plugins.get(&*id).is_some_and(|e| e.off.is_none()) {
+                        break;
+                    }
+                    self.ask_unit(&id, |done| Msg::Off {
+                        why: Some(Why::Paused),
+                        done,
+                    })
+                    .await??;
+                    lock(&self.book).roster.paused.insert(id.to_string());
+                    break;
+                }
             }
-        }
+            for id in resume {
+                loop {
+                    let Some(unit) = lock(&self.book).units.get(&id).cloned() else {
+                        lock(&self.book).roster.paused.remove(&*id);
+                        break;
+                    };
+                    let _one_at_a_time = unit.gate.lock_owned().await;
+                    if !self.same_unit(&id, &unit) {
+                        continue;
+                    }
+                    let wake = {
+                        let mut book = lock(&self.book);
+                        book.roster.paused.remove(&*id);
+                        book.roster.enabled(&id)
+                    };
+                    if wake && matches!(self.status(&id), Some(Status::Off { .. })) {
+                        self.wake(&id);
+                    }
+                    break;
+                }
+            }
+            Ok(())
+        };
+        let result = finish().await;
         self.holder_changed();
         self.tell(News::Plugins);
-        Ok(())
+        result
     }
 
     async fn answer_hunt(self: &Arc<Self>, still_bad: bool) -> Result<Verdict, String> {
@@ -169,11 +217,18 @@ impl Kernel {
     pub async fn begin_hunt(&self) -> Result<Hunt, String> {
         self.steadily(|shared| async move {
             let _one_at_a_time = shared.hunting.lock().await;
+            let which = *lock(&shared.started);
+            let allowed = |entry: &crate::roster::Entry| match which {
+                Which::All | Which::Nothing => true,
+                Which::Official | Which::OfficialBefore => entry.official,
+            };
             let hunt = {
                 let mut book = lock(&shared.book);
                 let on = book.roster.plugins.iter();
                 let suspects: Vec<String> = on
-                    .filter(|(_, entry)| entry.off.is_none() && crate::supports_runtime(entry.runtime))
+                    .filter(|(_, entry)| {
+                        entry.off.is_none() && allowed(entry) && crate::supports_runtime(entry.runtime)
+                    })
                     .map(|(id, _)| id.clone())
                     .collect();
                 if suspects.is_empty() {

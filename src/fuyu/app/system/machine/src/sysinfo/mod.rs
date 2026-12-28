@@ -242,6 +242,37 @@ impl Sysinfo {
     }
 }
 
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Cells {
+    pub rate_mw: Option<i32>,
+    pub now_mwh: Option<i32>,
+    pub full_mwh: Option<i32>,
+    pub design_mwh: Option<i32>,
+}
+
+#[cfg(any(windows, test))]
+pub fn detailed(info: BatteryInfo, cells: Cells) -> BatteryInfo {
+    let to_full = match (cells.rate_mw, cells.full_mwh, cells.now_mwh) {
+        (Some(rate), Some(full), Some(now)) if info.charging && rate > 0 && full > now => {
+            let minutes = (f64::from(full) - f64::from(now)) * 60.0 / f64::from(rate);
+            Some(minutes.ceil() as u32)
+        }
+        _ => None,
+    };
+    let health = match (cells.full_mwh, cells.design_mwh) {
+        (Some(full), Some(design)) => health(f64::from(full), f64::from(design)),
+        _ => None,
+    };
+    info.with_rate_mw(cells.rate_mw)
+        .with_time_to_full_minutes(to_full)
+        .with_health_percent(health)
+}
+
+pub fn health(full: f64, design: f64) -> Option<f64> {
+    (full > 0.0 && design > 0.0).then(|| (full / design * 100.0).min(100.0))
+}
+
 fn busy(old: &[Core], new: &[Core]) -> Vec<f64> {
     let share = |(at, now): (usize, &Core)| {
         let before = old.get(at).copied().unwrap_or_default();

@@ -1,0 +1,26 @@
+[package]
+name = "rust-tally"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+serde = { version = "1", features = ["derive"] }
+
+[workspace]
+
+[package.metadata.fuyu]
+id = "@demo/rust-tally"
+runtime = "rust"
+title = { zh = "Rust 记数", en = "Rust tally" }
+summary = { zh = "提供自己的记数服务，也调用 Node 那份。", en = "Serves its own tally and calls the Node one." }
+icon = "assets/icon.svg"
+categories = ["tools"]
+provides = ["@demo/rust-tally/v1"]
+uses = ["@demo/node-tally/v1"]
+points = [{ kind = "island.page/v2", id = "main", title = { zh = "Rust 记数", en = "Rust tally" } }]

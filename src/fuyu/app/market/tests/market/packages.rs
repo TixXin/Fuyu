@@ -1,6 +1,8 @@
+use std::{sync::Arc, time::Duration};
+
 use fuyu_api::PluginRuntime;
 
-use super::{B, Bench, Ordering, Pen, Stuck, by, official, packed, pressed};
+use super::{B, Bench, Ordering, Pen, Status, Stuck, Why, by, json, lock, official, packed, pressed};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_author_and_the_package_must_agree_with_the_listed_runtime() {
@@ -71,4 +73,70 @@ async fn a_package_that_is_not_the_listed_one_is_never_installed() {
     assert!(matches!(pressed(&market, B).await, Err(Stuck::Damaged(_))));
     assert_eq!(bench.world.kernel.plugins().len(), 0);
     bench.shop.put("b-1.0.0.fuyu", good);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disabled_plugin_is_marked_revoked_and_local_files_respect_revocations() {
+    let bench = Bench::new();
+    let id = "@ann/b";
+    let local = "@ann/c";
+    bench.world.install(id, "quiet", "").await;
+    bench.world.kernel.turn_off(id, Why::User).await.unwrap();
+    bench.shop.list(1, &[]);
+    let entry = json!([{
+        "id": "one", "name": local, "version": "1.0.0", "level": "disable",
+        "reason": { "zh": "恶意包", "en": "malicious" },
+    }]);
+    bench.shop.revoke_and(2, &entry, "1.0.1");
+    let market = bench.market();
+    market.refresh().await.unwrap();
+    assert!(matches!(bench.world.kernel.status(id), Some(Status::Off { why: Some(Why::Revoked { .. }) })));
+    assert!(bench.world.kernel.turn_on(id).await.is_err());
+    let revoked_file = bench.world.package(local, "1.0.0", "quiet", "");
+    assert_eq!(market.install_file(revoked_file, false).await, Err(Stuck::Withdrawn("恶意包".into())));
+    assert_eq!(bench.version(local), None);
+    let blocked_by_host = bench.world.package("@ann/d", "1.0.0", "quiet", "");
+    assert!(matches!(market.install_file(blocked_by_host, false).await, Err(Stuck::Withdrawn(_))));
+    assert_eq!(bench.version("@ann/d"), None);
+    bench.shop.revoke_and(3, &entry, "1.0.0");
+    market.refresh().await.unwrap();
+    assert_eq!(bench.world.kernel.status(id), Some(Status::Off { why: Some(Why::User) }));
+    bench.shop.revoke_and(4, &entry, "1.0.1");
+    market.refresh().await.unwrap();
+    bench.world.kernel.uninstall(id, false).await.unwrap();
+    bench.shop.revoke_and(5, &entry, "1.0.0");
+    market.refresh().await.unwrap();
+    let fresh = bench.world.package(id, "1.0.1", "quiet", "");
+    assert_eq!(market.install_file(fresh, false).await, Ok(false));
+    bench.world.up(id).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_install_during_an_in_flight_refresh_waits_and_succeeds() {
+    let bench = Bench::new();
+    bench.shop.list(1, &[official(B, &[bench.release(B, "1.0.0")])]);
+    let (arrived, waiting) = tokio::sync::oneshot::channel();
+    let (resume, paused) = std::sync::mpsc::channel();
+    lock(&bench.shop.shelves).pause_list = Some((arrived, paused));
+    let market = bench.market();
+    let checking = {
+        let market = Arc::clone(&market);
+        tokio::spawn(async move { market.refresh().await })
+    };
+    tokio::time::timeout(Duration::from_secs(30), waiting).await.unwrap().unwrap();
+    let before = bench.told.load(Ordering::SeqCst);
+    let installing = {
+        let market = Arc::clone(&market);
+        tokio::spawn(async move { pressed(&market, B).await })
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while bench.told.load(Ordering::SeqCst) == before {
+            tokio::task::yield_now().await;
+        }
+    }).await.unwrap();
+    tokio::task::yield_now().await;
+    resume.send(()).unwrap();
+    checking.await.unwrap().unwrap();
+    assert_eq!(installing.await.unwrap(), Ok("1.0.0".into()));
+    assert!(market.shelf().items[0].stuck.is_none());
 }

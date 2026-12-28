@@ -712,3 +712,44 @@ fn an_update_list_can_require_companion_versions_without_changing_old_lists() {
     doc["companions"] = serde_json::json!({"@example/one":"bad"});
     assert!(manifest::offer(&doc.to_string(), &PLATFORMS).is_err());
 }
+
+#[test]
+fn a_beta_user_receives_a_newer_stable_release_when_the_beta_list_stays_behind() {
+    let mut web = Web::default();
+    web.lists.insert("beta", list("1.2.0-beta.2", URL));
+    web.lists.insert("stable", list("1.2.0", URL));
+    let endpoints = Endpoints { stable: vec!["stable".into()], beta: vec!["beta".into()], mirrors: Vec::new() };
+    let found = check(&web, &endpoints, Channel::Beta, &version("1.2.0-beta.2"), &PLATFORMS).unwrap();
+    assert_eq!(found.map(|offer| offer.version), Some(version("1.2.0")));
+}
+
+#[test]
+fn preflight_reserves_room_for_checkpoint_rollback_copy_and_restore_staging() {
+    let (folder, plan, _) = updating(true, Seen::Gone);
+    put(folder.path().join("engine/settings.json"), &"x".repeat(1024));
+    put(plan.installer.clone(), "installer");
+    let old_size = super::kept::bytes(&plan).unwrap();
+    let installer = std::fs::metadata(&plan.installer).unwrap().len();
+    let install = old_size.max(installer);
+    let base = old_size + install + crate::backup::store::SPARE;
+    assert!(matches!(preflight(&plan, &|_| Ok(base + 1024 * 2)), Err(Trouble::NoRoom { .. })));
+    assert!(preflight(&plan, &|_| Ok(base + 1024 * 4)).is_ok());
+    checkpoint(&plan, &|_| Ok(base + 1024 * 4)).unwrap();
+    assert!(preflight(&plan, &|_| Ok(base + 1024 * 3)).is_ok());
+}
+
+#[test]
+fn an_interrupted_install_with_a_checkpoint_does_not_roll_back_data_or_blacklist_the_version() {
+    let (folder, plan, _) = updating(true, Seen::Still);
+    let note = folder.path().join("engine/settings.json");
+    put(note.clone(), "before");
+    put(plan.installer.clone(), "installer");
+    checkpoint(&plan, &|_| Ok(u64::MAX)).unwrap();
+    put(note.clone(), "still-old-version");
+    assert_eq!(resume(&plan.work, "1.1.0", &plan.install, 1, 7), Resume::Open);
+    assert!(failed_version(&plan.work).is_none());
+    assert_eq!(copies_of_newer_data(&plan), 0);
+    assert!(!folder.path().join("backups/wanted.json").exists());
+    assert!(!plan.work.join(CHECKPOINT).exists());
+    assert_eq!(read(note).as_deref(), Some("still-old-version"));
+}

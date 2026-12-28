@@ -129,8 +129,12 @@ impl FreshSettings {
         if let Some(id) = what.strip_prefix("pill:") {
             return Some(self.stage.order.read(cx).drawn_at(&id.to_owned().into())?.center());
         }
-        let picture = self.linked(cx)?;
         let origin = self.stage.desk_at.get().origin;
+        if what == "edge" {
+            let at = self.stage.island.as_ref()?.read(cx).outline_drawn()?;
+            return Some(point(at.right(), at.center().y) + origin);
+        }
+        let picture = self.linked(cx)?;
         let at = match what {
             "left" | "center" | "right" => thirds(picture.outline, picture.vertical).into_iter().find(|(zone, _)| *zone == what)?.1,
             _ => picture.spots.items.iter().find(|(key, _)| key == what)?.1,

@@ -40,7 +40,11 @@ export default definePlugin<{ count: number }, 'add'>({
 
 Put `count = "已点 {n} 次"` in `text/zh.toml` and `count = "Clicks: {n}"` in `text/en.toml`. Both tables need matching keys and support one section level. `initial` runs only without a saved state. State and `cx.remember` each have a 1 MiB limit. Use JSON values and store large integers as decimal strings. `stateSaved` receives save failures. Clear volatile memory with `cx.remember(null)`.
 
-`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。开发包有哪些构造方法，看 `@fuyu/plugin` 导出的 `nodes`，例如 `view.timeText({ clock: { ago: 1000n } })`。每棵树最多 500 个节点、12 层、256 KiB。`rows(state, surface, list, from, to, env)` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.onlyRowsChanged(surface, list)`。
+`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。开发包有哪些构造方法，看 `@fuyu/plugin` 导出的 `nodes`，例如 `view.timeText({ clock: { ago: 1000n } })`。每棵树最多 500 个节点、12 层、256 KiB。
+
+显示几点几分用 `view.timeText({ clock: { at: { at: 毫秒时刻 } } })`：主程序按系统的 12 / 24 小时制和时区画，系统里改了约 10 秒内跟着变。自己拼的字符串不会跟着变，插件也读不到系统的时制。
+
+`rows(state, surface, list, from, to, env)` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.onlyRowsChanged(surface, list)`。
 
 Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Check the exported `nodes` for SDK builders. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.onlyRowsChanged(surface, list)` for a list-only refresh.
 
@@ -198,6 +202,27 @@ Keep user preferences in `state`. The counter, pending requests and messages sta
 - 系统框不保证挂在发起窗口。关窗或停用后它可能还开着，关掉前其他请求仍可能报 `busy`。别自动重试，也别把旧答复交给新实例。
 - 返回绝对路径。Windows 保留盘符和网络路径开头的双斜杠，如 `C:/照片/甲.png`、`//nas/共享/甲.png`。Mac 能否选文件包由系统决定，返回的 `.app` 路径不展开。超过 256 项或路径合计超过 512 KiB（UTF-8）整批报 `too-large`。对照 [Node 签名](generated/services.d.ts#L237-L240)和 [Rust 写法](../GUIDE.md#用按钮打开系统文件选择框)。
 
+### 把文件拖出去
+
+列表的行、宫格的格子带了 `files` 就能直接拖走，放到别的程序里以后叫一次 `on_dragged`，`cx.value` 是这些行的 id。
+
+要从别处拖（画布上画的卡片、缩略图），在左键还按着的时候调 `DragV1`。`package.json` 的 `fuyu` 里写 `"uses": ["drag/v1"]`。
+
+```ts
+import { DragV1 } from '@fuyu/plugin'
+
+// act 里，画布的 on 是 view.action('pull')
+if (act === 'pull' && cx.value?.phase === 'start') {
+  cx.run(cx.service(DragV1).start({ files: [state.shot] }),
+    outcome => ({ pulled: outcome }),
+    e => ({ pulled: String(e) }))
+}
+```
+
+- 只有 `'dropped'` 算拖成功：别的程序收下了。是复制还是只要了路径不知道，所以别删用户的文件。
+- `'cancelled'`：按了 Esc、松在不收文件的地方或浮屿自己的窗口上。`'not-held'`：左键没按在浮屿的窗口上。`'busy'`：上一次拖还没完。
+- 路径要完整且存在，有一个不对就整次失败。只支持 Windows 和 macOS。画布在 `'click'`（松手以后）调就晚了。
+
 ### 拖入文件
 
 普通列表和宫格都在 `view.list` 里写 `takes: true, on_files: action('dock-files')`。从 `@fuyu/plugin` 导入 `action`。多个列表可以共用一个动作，见[两个宫格的示例](../examples/drop-target/README.md)。
@@ -207,6 +232,39 @@ Keep user preferences in `state`. The counter, pending requests and messages sta
 - 先检查 `Array.isArray(cx.value)` 和 `cx.value.every(path => typeof path === 'string')`。Windows 和 macOS 都交完整路径数组，保留分隔符、顺序和重复项。主程序不替插件读文件。
 
 **假主程序**用 `host.dropFilesOn(bar, 'dock', 'editor', paths)` 指定行，用 `host.dropFiles(bar, 'dock', paths)` 模拟没有行号。这里的 `bar` 是示例里的窗口，`paths` 是完整路径数组。指定行时只查本次渲染里该列表自带的行，行号为空、目标不存在或不收文件会抛错。它不拉取或缓存分页，不判断旧画面、鼠标坐标或系统路径是否有效。
+
+### 插件改自己的设置 / Change your own settings
+
+`cx.patchSettings({ unit: 'cup', goal: null })` 把 `unit` 写成 `cup`，`goal` 恢复默认值。打包时会自动在 `uses` 记上 `own-settings/v1`。
+
+```ts
+cx.run(cx.patchSettings({ unit: 'cup' }), () => ({ saved: true }), error => ({ failed: (error as Failure).code }))
+```
+
+- 规则和 [Rust 写法](../GUIDE.md#插件改自己的设置)一样：只能改自己的，整批写或整批不写，`password` 项和没声明的键是 `bad-params`。
+- 以调用时 `cx.env.settings` 里的值为准。用户这期间改过就是 `conflict`，不盖掉。
+- 成功后照常走 `settingsChanged`。假主程序配上 `new FakeBus(host)` 就能真的写进去，`host.applySettings(...)` 可以直接模拟一次写入。
+
+`cx.patchSettings` writes or resets (`null`) this plugin's own ordinary settings. It rejects with `conflict` if a value changed since the plugin last saw it, and with `bad-params` for passwords and undeclared keys. The whole batch is written or nothing is.
+
+#### 下拉打字联想 / Type-ahead choices
+
+项上写了 `options_from` 和 `searchable: true` 时，用户打字后 `settingsOptions` 会再被问一次，`query.query` 是打的字。为空给整份候选，并把 `cx.env.settings` 里现在选中的值放进去；不为空只给匹配项，浮屿把它们并进现有候选。只在旧设置窗口接了。
+
+For a `searchable` setting with `options_from`, `settingsOptions` is asked again while the user types, with `query.query` set. Return the full list (including the current value) when it is empty, and only the matches otherwise.
+
+### 双击一行
+
+行里写 `on_double: action('open')`，写法和 `on` 一样，`cx.list`、`cx.row` 也一样。宫格的格子同样。
+
+- 第一下照单击处理（选中、多选时打勾、`on`），第二下只发 `on_double`，单击的事不会再做一遍。单击不会为了等第二下而变慢。
+- 多选列表里双击，会打开，同时那一行的勾变一次。`on` 和 `on_double` 都写时，先 `on` 再 `on_double`。
+- 行上没有 `on` 时，回车也发 `on_double`。带 Ctrl、Shift 的点击不算双击。表格和时间线的行没有双击。
+- **假主程序**用 `host.doubleTap(surface, '行 id')`，没有 `on_double` 会抛错。
+
+### 桌面组件整张收文件
+
+桌面组件里有 `takes: true` 的列表或宫格时，文件拖到卡片任何地方松手都收得到。松在行上照旧带行号，松在别处交给卡里第一个收文件的列表，`cx.row == null`。里面的控件自己收文件时以它们为准。没有要列的东西时放一个 `total: 0` 的列表，用 `empty` 写提示。清单不用改。开了鼠标穿透的卡和还没起来的插件收不到。假主程序用上面的 `host.dropFiles` 就能模拟。
 
 ### 自画设置块
 
@@ -293,7 +351,7 @@ export default definePlugin<object, 'toggle'>({
 })
 ```
 
-`env.settings.caption` 是已生效的值。宿主校验并保存普通表单。插件收到设置变更时走 `settingsChanged(state, cx)`。**插件收不到草稿**。`WeakSet` 里的试色不会存进插件状态。自画块没有写回普通设置或丢弃表单草稿的接口。
+`env.settings.caption` 是已生效的值。宿主校验并保存普通表单。插件收到设置变更时走 `settingsChanged(state, cx)`。**插件收不到草稿**。`WeakSet` 里的试色不会存进插件状态。自画块可以用 `cx.patchSettings` 写回已生效的普通设置，没有丢弃表单草稿的接口。
 
 旧窗拿到树后，只在本地把 `watch` 里当前可编辑、校验通过的字符串填到同名 `form` 行的 `control.status.text`。颜色、普通文本节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不转成文字。
 
@@ -356,11 +414,57 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 - `methods`、`states`、`events` 互相独立。`cx.service(TimerV1).now()` 也能调用方法。`cx.watch` 返回撤销函数，接收事件的回调第二个参数有 `watch` 和 `seq`。 / Queries, state and events have separate namespaces. `watch` returns an unsubscribe function. Callbacks get the subscription and sequence numbers.
 - `cx.watch` 的第四个参数是失败回调 `(failure, { watch, retrying }) => 动作`。`retrying` 为 `true` 时主程序会重连，保留原订阅。为 `false` 时订阅已结束。单条消息解码失败时没有这个字段，订阅仍在。
 - 第五个参数是缺失事件的回调 `({ watch, from, to }) => 动作`。缺失范围包含两端。可以重新读取当前数据，后续事件仍会送达。两个回调都可以省略，或返回 `undefined` 跳过动作。
-- 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。流式方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。用 `cx.publish` 发布无参数的状态或事件。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publishing currently accepts unfiltered signals only.
+- 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。流式方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。无参信号用 `cx.publish(信号, 值)`，带参信号用 `cx.publish([信号, 参数], 值)`。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publish unfiltered signals with `cx.publish(signal, value)` and filtered signals with `cx.publish([signal, param], value)`.
 - `ProcessV1.run` 和 `HttpServerV1.pending` 按普通方法调用。答复较大时，开发包会收齐各段并核对段数。直接 `await` 就能拿到完整结果。
 - 64 位字段和编号都用 `bigint`。数据库的 `1n` 是整数，`1` 是浮点数。图片和二进制用 `Uint8Array`。`await cx.blobs.read({ blob: id }, { release: true })` 分段读完并释放自己持有的 blob，默认限 64 MiB。借来的不要释放。 / Use `bigint` for 64-bit fields and ids. SQL distinguishes integer `1n` from real `1`. Use `Uint8Array` for binary data. The blob reader fetches chunks and optionally releases owned blobs, even on failure. Its default limit is 64 MiB. Keep release off for borrowed blobs.
 
 同时拿到多个自己的 blob，用 `cx.blobs.withOwned(ids, async () => ...)` 包住整个任务。任务失败也会逐个释放。借来的编号不放进去。读剪贴板历史的大记录用 `HistoryV1.methods.get_part` 对应的客户端方法。文字和 HTML 分开读，`offset` 从 `0n` 开始，下次传答复里的 `next`。没有下一段就结束。
+
+### 自己定义服务 / Your own service
+
+别的插件（Rust 或 Node）能调你的方法、订阅你的状态和事件。服务名写成 `@作者/名字/v1`，提供方写进 `fuyu.provides`，调用方写进 `fuyu.uses`。用 `defineService` 声明。Windows 和 macOS 都支持。
+
+Declare a service that Rust and Node plugins can share. Name it `@author/name/v1`, list it in `fuyu.provides` or `fuyu.uses`, and declare it with `defineService`. Works on Windows and macOS.
+
+```ts
+import { defineService } from '@fuyu/plugin'
+
+type Room = {
+  methods: { add: [{ by: number }, { total: number }], tail: [{ since: number }, string, true] }
+  states: { total: [null, { total: number }] }
+  events: { moved: [{ room: string }, boolean] }
+}
+export const RoomV1 = defineService<Room>('@demo/room/v1', {
+  methods: { add: {}, tail: { stream: true, budgetMs: 120000 } },
+  states: { total: {} },
+  events: { moved: { param: true } }
+})
+```
+
+- 类型里方法写 `[参数, 返回]`，流式方法再加一个 `true`。状态和事件写 `[订阅参数, 值]`。没有就写 `null`。第二个实参把名字列给运行时，漏写或多写会过不了类型检查。/ Methods are `[request, answer]`, plus `true` for streams. Signals are `[param, value]`. The second argument repeats the names for the runtime.
+- 之后和系统服务一样：`cx.provide(RoomV1, 实现)`、`cx.service(RoomV1).add({ by: 1 })`、`cx.watch(RoomV1.states.total, null, …)`、`cx.publish(RoomV1.states.total, 值)`。
+- 数据按 JSON 原样传，不做字段检查，收到别人的参数要自己核对。对方是 Rust 时字段名按它的结构体写（通常是下划线小写）。不要放值为 `undefined` 的字段。/ Values travel as plain JSON without field checks, so validate what you receive and avoid `undefined` fields.
+- 超过 2^53 的整数收到时是 `bigint`。带参订阅按参数的 JSON 文本匹配，别用小数。
+- 在实现里改了状态，再 `cx.post(动作)` 一下，画面和存档才会更新。/ After changing state inside a provider, post an action so the view and saved state update.
+- 提供方停用或没装，调用回 `not-ready`。两个插件提供同一个名字时只认排在前面的那个（一般是先装的）。/ A missing or disabled provider yields `not-ready`. With two providers, the earlier one wins.
+- 打包时会提示「请核对动态调用的 uses」，确认 `fuyu.uses` 写全了就行。
+
+完整的两插件互调见[示例](../examples/service-call/README.md)。测试里用 `host.serve(RoomV1, 实现)` 扮演提供方，用 `host.emit` 发信号。
+
+### 带参信号与 AI 会话实时流 / Filtered signals and live AI streams
+
+`TranscriptV1`（`agents.transcript/v1`）和 `ControlV1`（`agents.control/v1`）在 Windows 和 macOS 上完全一致，没有平台不支持的项。运行期需要会话提供方插件已启用；提供方未启用报 `not-ready`，旧提供方未实现新方法报 `unsupported`。
+
+- **订阅实时流与读工具输出**：按 `{ agent, id }` 订阅单个会话的 `TranscriptV1.events.stream`（流式片段 `Piece`：`phase` 为 `'delta' | 'done' | 'abort'`，`replace` 为真时整段替换）和 `TranscriptV1.events.appended`（新落盘的 `Entry`），离开会话时调用撤销函数退订。单条工具输出调 `cx.service(TranscriptV1).tool_output({ agent, id, callId, maxBytes })`。
+- **新建会话**：先调 `cx.service(ControlV1).new_session_options({ device })` 取可选目录 `dirs`、代理 `agents` 和限流 `limits`，再调 `start_session({ agent, dirId, text, permissionMode, effort, clientId })`。
+- **发送带参信号**：提供方插件发带参状态或事件时传元组 `cx.publish([TranscriptV1.events.stream, { agent, id }], piece)`（也可传 `{ ...TranscriptV1.events.stream, param: { agent, id } }`）；缺参数或参数字段不符会当场抛 `bad-params`。假主程序用 `host.serve(TranscriptV1, ...)`、`host.serve(ControlV1, ...)` 模拟方法，用 `host.emit(TranscriptV1.events.stream, piece, { agent, id })` 按参数投递事件。
+
+```ts
+const key = { agent: 'claudeCode', id: 'sess-1' }
+const off = cx.watch(TranscriptV1.events.stream, key, piece => ({ piece }))
+cx.onDispose(off)
+cx.run(cx.service(TranscriptV1).tool_output({ ...key, callId: 'call-1', maxBytes: 65536 }), out => ({ out }))
+```
 
 ### 窗口可见时每秒读一次 / Sample while visible
 
@@ -530,7 +634,33 @@ export default definePlugin<{ status: string }, Act>({
 
 开窗时 `window` 只填清单 id。画窗口时用 `surface.id` 区分 `doc` 和 `doc#two`。只关第二扇用 `island.close_window({ window: 'doc#two' })`，隐藏用 `island.update_window({ id: 'doc#two', visible: false })`。同样用 `cx.run` 接结果。
 
-示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开窗、恢复显示和开启点穿需要用户操作。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
+示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开抢焦点的窗、恢复显示和开启点穿需要用户操作，后台开小窗见下一段。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
+
+#### 不让截屏、录屏和投屏拍到
+
+放密码、验证码的窗口或桌面卡，在 `points` 的那一项上加 `"hide_from_capture": true`（只对 `plugin-window/v1` 和 `widget/v2` 有效）。已经开着的窗也能改：
+
+```ts
+const island = cx.service(IslandV1)
+cx.run(island.update_window({ id: 'code', hide_from_capture: true }), () => ({ hidden: true }), () => ({ hidden: false }))
+```
+
+系统做不到或设置失败时不会装作生效：带键的窗口开窗报 `unsupported`，`update_window` 报 `unsupported`，带键的桌面卡不画内容且 `list_widgets` 里 `hide_from_capture_failed` 为真。macOS 15 起一律做不到。想在那里也能开窗，清单别写键，成功之后才画真内容。假主程序里自己写的 `update_window` 实现想模拟做不到，就抛 `unsupported`。
+
+它挡不住相机翻拍、采集卡、镜像到电视或投影仪的画面等，完整清单见 [Rust 指南的同一节](../GUIDE.md#不让截屏录屏和投屏拍到)。
+
+`hide_from_capture` is `unsupported` on macOS 15 and later.
+
+#### 后台开不抢焦点的小窗
+
+定时器到点、前台软件变化、划词这些回调里照样调 `island.open_window`。没有用户操作时浮屿只开窗，不抢键盘焦点；用户点进去才接管。清单里的窗口要写 `"window": "small"`（留到用户处理）或 `"popup"`（切到别的窗口就收起）。
+
+```ts
+const island = cx.service(IslandV1)
+cx.run(island.open_window({ window: 'ring' }), () => undefined, e => ({ error: String(e) }))
+```
+
+每个插件同时最多一扇，60 秒内最多 12 次，勿扰、全屏挡住岛或用户关掉打断开关时不开，这几种都报 `busy`。其他窗口种类报 `unsupported`。完整规则见 [Rust 指南的同一节](../GUIDE.md#后台开不抢焦点的小窗)。
 
 #### 点 Mac 菜单栏项目打开弹窗
 
@@ -586,12 +716,156 @@ icon = "hash"
 
 Windows 忽略 `mac_menu_item` 和 `mac_menu_anchor`，仍可用普通命令。`in_tray` 单独控制托盘菜单。菜单栏点击不需要绑定快捷键。要给命令加默认快捷键用 `key`，Mac 优先用 `mac_key`。用户自己设的键优先。
 
+### 插件自己把组件放上桌面、拿下来
+
+`fuyu.uses` 里写 `island/v1`，`points` 里声明 `widget/v2`。在按钮的 `act` 里调。
+
+```ts
+const island = cx.service(IslandV1)
+cx.run(island.add_widget({ widget: 'cups' }), card => ({ added: card.instance }), e => ({ failed: String(e) }))
+cx.run(island.list_widgets(), cards => ({ cards }), e => ({ failed: String(e) }))
+cx.run(island.remove_widget({ instance: 'desktop/3' }), () => ({ removed: true }), e => ({ failed: String(e) }))
+```
+
+- 只看得到、动得了自己的组件。`instance` 和组件画面里的实例名是同一个。`configured` 为真表示卡上有改过的设置。
+- 增加和移除要用户刚点过，否则回 `unsupported`。有设置的卡，移除前浮屿弹窗问用户，不同意回 `cancelled`。超时后用户再点同意仍会移除。
+- 总开关关着时增加回 `not-ready`，满 48 张回 `too-large`，正在问用户时回 `busy`。首页卡片不归它管，没有变化事件。
+- 测试里用 `host.serve(IslandV1, { list_widgets, add_widget, remove_widget })` 自己写假实现。
+
+`island/v1` lets a plugin list, add and remove its own desktop cards. Adding and removing need a user press.
+
+### 每张组件卡单独设置
+
+清单的 `widget/v2` 上同时写 `settings = true` 和 `card_settings = true`，卡片菜单的「组件设置」就打开一个只管这一张卡的小窗，不再跳插件设置页。首页卡和桌面卡都一样。
+
+小窗画的是 `point` 为 `points.Settings`、`id` 为组件 id、带实例号的那一块。`env.frame.widget` 是这张卡的配置和版本，保存照旧用 `cx.updateWidget`。
+
+```ts
+view(state, surface, env) {
+  const widget = env.frame.widget
+  if (surface.point === points.Settings && widget) {
+    const city = String(widget.config.city ?? '')
+    return view.input({ key: 'city', name: '城市', value: city, submit: view.action('city') })
+  }
+  return view.text('…')
+},
+act(state, event, cx) {
+  const widget = cx.env.frame.widget
+  if (event === 'city' && widget && typeof cx.value === 'string') {
+    cx.updateWidget(widget.instance, widget.revision, { city: cx.value })
+  }
+}
+```
+
+- 配置一变小窗自动重画；卡被删掉、桌面组件关掉或插件被停用、换包时小窗自己关掉。
+- 浮屿版本太旧时仍打开插件设置页。旧版开发包画不出这一页，加这个键前先升级。
+- 测试用 `host.render(surface(points.Settings, 'cups', 'desktop/1'), { width: 388, height: 488, dark: false, widget })`，`widget.instance` 要和界面实例号一致。
+
+Set `settings = true` and `card_settings = true` on a `widget/v2` point to give each card its own settings window. It renders `points.Settings` with the widget id and the card instance; `env.frame.widget` holds that card's config.
+
 ### 投递和回执
 
+- 要把改好的文字拿回来：接收方给命令写 `answers: true`（可加 `max_chars`，超过这么多字就不列出），在 `command` 里叫一次 `cx.answer(字符串或 Promise)`，别给它配快捷键（别处按到时最多等 10 秒）。发起方先 `cx.service(IntentsV1).answering({ text })`，选中后 `call({ target, payload: { text } })`，拿到 `{ plugin, command, text }`。最多等 120 秒：超时回 `timeout`，对方停用或不见了回 `peer-gone` 等，没给结果回 `unsupported`。浮屿不替你粘贴。测试用 `bus.setAnswering([...])` 和 `await host.commandAnswer(name, { text })`。Windows 和 Mac 一样。
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
 - 先订阅 `ServicesV1.events.changed`，再用 `cx.service(ServicesV1).resolve(names)` 取快照。只对 `ready` 开按钮。收到空名字列表、修订号跳过或 `eventsMissed` 时重新取全量。
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
 - 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
+- 锁屏时系统通知照常送达，回 `shown`，插件不用改。浮屿按系统锁屏设置遮住内容（Mac 一律遮住），拿掉按钮，确认解锁后静默换回；判断不出是否锁屏时按锁着处理。锁着时 `acted` 只收点正文。测试里设 `bus.locked = true`。
+- 要三个按钮或配图用 `NotifyV1`（`fuyu.uses` 写 `notify/v1`）：先 `cx.watch(NotifyV1.events.pressed, null, ({ id, button }) => ({ id, button }))`，再 `cx.service(NotifyV1).show({ id, title, body, buttons: [{ id: 'copy', label: 'Copy' }], image, silent })`。点正文时 `button` 为 `null`。按钮至多三个；`image` 是 PNG、JPEG 或 GIF 的本机绝对路径，只在用户操作时能传，Mac 上限 8 MiB。Windows 和 Mac 都支持。
+- `NotifyV1` 的点击在插件休眠时照样送到并叫醒它（订阅要写在启动时）；插件换过包后旧通知点了作废；浮屿退出前发的通知，重开后点了收不到。锁屏时照常送达，拿掉按钮，系统不让显示内容时连标题、正文和图一起换掉，解锁后静默换回。
+- 假主程序里用 `host.serve(NotifyV1, { show: post => null })` 看发了什么，用 `host.emit(NotifyV1.events.pressed, { id: 'report', button: 'copy' })` 模拟点击。
+
+### 键鼠空闲与锁屏睡眠
+
+从 `@fuyu/plugin` 导入 `PowerV1`，在 `fuyu.uses` 写入 `power/v1`。`power.idle()` 返回 `{ seconds, millis }`（`seconds` 为 `number`，`millis` 为 `bigint`），只给键鼠空闲时长，不给按键内容。订阅 `PowerV1.states.idle` 传 `{ seconds }`（至少 `1` 秒，`0` 报 `bad-params`），先收到当前 `{ idle }`，之后只在跨过阈值和重新操作时各推一次；无人订阅时不轮询。
+
+`power.lock_screen()`、`power.sleep()`、`power.display_off()` 分别锁屏、睡眠和关闭显示器。三项都必须在用户点击按钮或执行命令后的 10 秒内发起（`by_user`），后台自动调用报 `unsupported`。Windows 和 macOS 都支持；无交互桌面或机器不支持睡眠时报 `unsupported`。
+
+```ts
+const power = cx.service(PowerV1)
+const off = cx.watch(PowerV1.states.idle, { seconds: 300 }, ({ idle }) => ({ away: idle }))
+cx.onDispose(off)
+cx.run(power.lock_screen(), () => undefined, err => ({ problem: String(err) }))
+```
+
+假主程序里用 `host.serve(PowerV1, { idle: () => ({ seconds: 15, millis: 15000n }), lock_screen: () => null })` 模拟调用，用 `host.emit(PowerV1.states.idle, { idle: true }, { seconds: 300 })` 推送空闲状态变化。
+
+### 蓝牙外设电量与电池剩余时间
+
+清单的 `uses` 里加 `"device/v1"`。`cx.service(DeviceV1).methods.peripherals()` 返回连着的蓝牙设备；订阅在连上、断开或电量变了时再来一次。只在有人订阅时才查（Windows 约 10 秒、macOS 约 30 秒一次）。
+
+```ts
+const off = cx.watch(DeviceV1.states.peripherals, null, list => ({ low: list.filter(one => (one.percent ?? 101) <= 20) }))
+cx.onDispose(off)
+```
+
+每项是 `{ id, name, kind, percent, leftPercent, rightPercent, casePercent }`。`id` 在浮屿退出前不变；地址和序列号不给。读不到的电量是 `null` 或没有这一项，不要当成 0。左右耳和充电盒只有 macOS 分得出。用厂商自家接收器连的键鼠不在里面。
+
+`SysinfoV1` 的 `battery` 另带 `remainingMinutes`、`timeToFullMinutes`、`rateMw`（放电为负）、`healthPercent`，系统不知道时为 `null` 或没有。假主程序用 `host.serve(DeviceV1, { peripherals: () => list })` 和 `host.emit(DeviceV1.states.peripherals, list)`。
+
+### WebSocket 与局域网设备发现
+
+从 `@fuyu/plugin` 导入 `LinksV1`、`LanV1`，按需把 `"links/v1"`、`"lan/v1"` 写入 `fuyu.uses`。
+
+```ts
+const links = cx.service(LinksV1)
+cx.onDispose(cx.watch(LinksV1.events.happened, null, ev => ({ linkEvent: ev })))
+cx.run(links.dial({
+  name: 'ha',
+  url: 'ws://192.168.1.10:8123/api/websocket',
+  headers: [['Authorization', 'Bearer token']],
+  protocols: ['ha.v1'],
+  proxy: { type: 'direct' }
+}), () => undefined)
+```
+
+- `dial` 支持自定义握手头 `headers`（不能覆盖 `Host`、`Upgrade`、`Connection`、`Sec-WebSocket-*`）、子协议 `protocols`（填了之后对方必须选中其中一个，否则连不上）和 `proxy`（默认 `{ type: 'user' }`，局域网设备直连用 `{ type: 'direct' }`，指定代理用 `{ type: 'url', url }`；本机回环始终直连）。
+- 收到 `{ kind: 'dialed', link, name }` 并完成握手后，调用 `links.hold({ link, forMs: 0 })` 可把重连退避重置回 1 秒；停止重拨调用 `links.hang_up({ name: 'ha' })`。
+- 发文字用 `links.send({ link, text })`，发二进制帧用 `links.send({ link, binary: new Uint8Array([1, 2]) })`（两者只填其一，单帧最多 512 KiB）。收到的文字是 `{ kind: 'message', link, text }`，二进制帧是 `{ kind: 'binary', link, data }`（`data` 为 `Uint8Array`）。`listen` 接进来的连接一样收发二进制帧；以前收到二进制帧会以 1003 断开，现在改为交给插件。
+- 搜索局域网 mDNS 设备用 `cx.watch(LanV1.events.discovered, { service: '_hap._tcp' }, found => ({ found }))`，支持 `_服务._tcp`、`_服务._udp` 与 `_子类型._sub._服务._tcp`。`found` 含 `{ name, host, addresses, port, txt, gone }`，设备下线或过期时 `gone` 为 `true`；退订即停，不留常驻轮询。一个插件最多同时搜 16 种服务。假主程序测试用 `host.emit(LanV1.events.discovered, found, { service: '_hap._tcp' })`。
+- **平台支持**：Windows 和 macOS 均支持 `links/v1` 与 `lan/v1`，没有不支持的平台（调试版未设 `FUYU_NEXT_LAN=1` 时 `lan/v1` 只走本机回环，正式版走局域网网卡）。
+
+### 别的程序的窗口、带文件打开和唤起
+
+从 `@fuyu/plugin` 导入 `WindowsV1`、`AppsV1`，在 `fuyu.uses` 写入 `windows/v1`、`apps/v1`。下面三样只能在用户点按钮或执行命令后的 10 秒内调，要直接在 `act` 里发起；定时器和订阅回调里调回 `unsupported`。
+
+```ts
+const windows = cx.service(WindowsV1)
+const apps = cx.service(AppsV1)
+await windows.set_state({ id, state: 'minimized' })
+await apps.launch({ path: program, files: [file] })
+await apps.activate({ path: program })
+```
+
+- `set_state` 的 `id` 是 `windows.list(null)` 里的 `id`（`bigint`，放进按钮数据要先转成字符串）。`state` 是 `'minimized'`、`'maximized'` 或 `'restored'`，`restored` 同时取消最小化和最大化。浮屿自己的窗口回 `protected`，窗口没了回 `gone`，程序不让改或没有那个按钮回 `failed`。Mac 要「辅助功能」权限，没有回 `os-permission`；Mac 不支持 `maximized`。
+- `launch` 的 `files` 是完整路径，最多 64 个，合计不超过 16 KiB。相对路径回 `bad-params`，文件不在回 `not-found`，这个程序收不了文件回 `unsupported`。不带 `files` 时和以前一样，后台也能调。
+- `activate` 把运行中的程序带到最前面。只剩托盘或菜单栏图标的会再开一次让它亮出窗口，能多开的程序会因此多开一个。没在运行回 `gone`，认不出窗口（比如带启动参数的快捷方式）回 `unsupported`，没亮出窗口回 `failed`。
+- 假主程序用 `host.serve(AppsV1, { activate: ({ path }) => null })` 接管。它不检查是不是用户点的，这一条要在真机上看。
+
+### 鼠标热区和划词
+
+从 `@fuyu/plugin` 导入 `PointerMonitorV1`、`SelectionV1`，在 `fuyu.uses` 写入要用的 `pointer-monitor/v1`、`selection/v1`：
+
+```ts
+const pointer = cx.service(PointerMonitorV1)
+const offRegion = cx.watch(PointerMonitorV1.events.region, null, crossed => ({ crossed }))
+cx.onDispose(offRegion)
+cx.run(
+  pointer.methods.set_regions({ regions: [{ id: 'top', x: 760, y: 0, width: 400, height: 4, enterDelayMs: 200 }] }),
+  () => ({ watching: true }),
+  err => ({ problem: String(err) })
+)
+const offPicked = cx.watch(SelectionV1.events.picked, null, picked => ({ picked }))
+cx.onDispose(offPicked)
+```
+
+- `region` 来 `{ id, entered, x, y, leftDown }`，进一次、出一次。`set_regions` 整批替换，空数组是清掉；最多 32 个，`id` 不能重复，宽高大于 0，否则报 `bad-params`。
+- `PointerMonitorV1.events.moved` 传 `{ throttleMs }`（25 到 2000，`0` 是 25），来 `{ x, y, leftDown }`。
+- `picked` 来 `{ selection, at: { x, y, bounds }, app }`。拖选、双击或三击选中文字后触发。只靠辅助功能读，不碰剪贴板；读不出选区的程序、密码框、密码管理器和浮屿自己的窗口不来（macOS 上浮屿不抢焦点的窗口不一定认得出）。macOS 要先给浮屿辅助功能权限。拖窗口时程序里留着旧选区且不给外框，可能多来一次。
+- 坐标单位和 `windows/v1` 的 `Bounds` 相同：Windows 是物理像素，macOS 是点。锁屏时、鼠标在全屏盖住的屏幕上时不算进热区，`moved` 也不来。没有订阅时不读鼠标。
+- Windows 和 macOS 都支持。
+
+假主程序里用 `host.serve(PointerMonitorV1, { set_regions: () => null })` 模拟调用，用 `host.emit(PointerMonitorV1.events.region, { id: 'top', entered: true, x: 800, y: 0, leftDown: false })` 推事件。
 
 ### 启动外部程序
 
@@ -604,11 +878,200 @@ const processes = cx.service(ProcessV1)
 cx.run(processes.keep({ id: 'worker', program }), job => String(job.pid), err => String(err))
 ```
 
-单次任务用 `processes.run({ program, args: [] })`。常驻程序会跨休眠、插件重启和更新保留。主程序在插件停用或自己退出时清理。要提前结束，调用 `processes.let_go({ id: 'worker' })`。接口见 `sdk/system/machine/src/process.rs:481–509`。
+单次任务用 `processes.run({ program, args: [] })`。常驻程序会跨休眠、插件重启和更新保留。主程序在插件停用或自己退出时清理。要提前结束，调用 `processes.let_go({ id: 'worker' })`。接口见 `sdk/system/machine/src/process.rs`。
+
+要持续往常驻程序写标准输入，或按原始字节块收输出（Windows 和 macOS 都支持），启动时传 `keepStdin: true` 和 `outputMode: 'chunks'`：
+
+```ts
+const encoder = new TextEncoder()
+const kept = await processes.keep({ id: 'ssh', program: 'ssh', args: ['host', 'sh -s'], keepStdin: true, outputMode: 'chunks' })
+await processes.write_stdin({ id: 'ssh', run: kept.run, data: encoder.encode('echo ok\n') })
+await processes.close_stdin({ id: 'ssh' })
+```
+
+- `outputMode` 默认 `'lines'`，事件 `ProcessV1.events.said` 填 `line`；设为 `'chunks'` 时不等换行、不解码，原始字节放在 `said.bytes`（`Uint8Array`，单块最多 8 KiB，`line` 为空串），结束那一条 `said.ended` 非空。
+- `write_stdin` 单次最多 1 MiB，多次调用按先后写，排队超过 16 个报 `busy`；`close_stdin` 等排在前面的写完再关。传入 `run: kept.run` 可防止写进同名重启后的新进程；未开 `keepStdin` 报 `bad-params`，程序已退出或已调 `close_stdin` 报 `gone`。
+- `processes.info({ pid })` 返回的 `args` 会把令牌、密钥、密码值遮成 `***`，`--csrf_token` 这类令牌也遮。名字像、其实不是的保留原值：`--max-tokens 4096` 这类纯数字的上限，`--key-file /路径`，`--hotkey`、`--keymap`。
+
+### 查看本机监听端口
+
+从 `@fuyu/plugin` 导入 `SocketsV1`，在 `fuyu.uses` 写入 `sockets/v1`：
+
+```ts
+const sockets = cx.service(SocketsV1)
+const endpoints = await sockets.listening_of(pid)
+const loopback = endpoints.filter(e => e.address === '127.0.0.1' || e.address === '0.0.0.0' || e.address === '::1' || e.address === '::')
+```
+
+- `listening_of(pid)` 返回 `{ address: string; port: number }[]`（含 IPv4 和 IPv6，已排序去重）。Windows 和 macOS 都支持；进程不存在、没监听 TCP 端口，或 macOS 上属于其他用户时返回空数组。
+- `listeners(port)` 按 IPv4 端口反查 `{ pid, address }[]`，只在 Windows 支持，macOS 报 `unsupported`。
 
 Node 插件共用一个进程。停用或崩溃只结束当前 Worker 时，直接用 `node:child_process` 启动的程序可能还在运行。长期任务请交给主程序。文件路径用 `cx.env.dataDir` 或 `import.meta.url` 拼出绝对路径，不依赖当前工作目录。
 
 `memory_mb` 限制每个 Worker 的 V8 老生代。Buffer 等外部内存仍占用整个进程的内存。进程耗尽内存或被回收时，同进程的其他 Node 插件也会中断。读大文件要分块，限制同时处理的份数。内联字节和 blob 都受 `cx.blobs.read` 的 `limit` 和 `signal` 约束。
+
+### 打字、按键和向指定窗口粘贴
+
+从 `@fuyu/plugin` 导入 `KeyboardV1`、`PasteV1`，在 `fuyu.uses` 写入 `keyboard/v1`、`paste/v1`。`type_text`、`key_tap`、`paste_to`、`send_key` 都要用户刚点了按钮或触发了命令（`by_user`），定时器或订阅里直接调会报 `unsupported`。
+
+```ts
+const keyboard = cx.service(KeyboardV1)
+cx.run(keyboard.type_text({ text: '直接敲字，不占剪贴板', enter: true }), () => 'typed', err => String(err))
+cx.run(keyboard.key_tap({ key: 'k', modifiers: ['meta'] }), () => 'tapped', err => String(err))
+
+const paste = cx.service(PasteV1)
+const ask = { window: windowId, text: '继续刚才的任务', submit: 'command-enter' as const }
+cx.run(paste.paste_to(ask), outcome => outcome, err => String(err))
+cx.run(paste.send_key({ window: windowId }), outcome => outcome, err => String(err))
+```
+
+- `type_text` 限 1 到 2000 个字符，`\n` 和 `\r\n` 按回车，`\t` 按 Tab，不改剪贴板。目标框禁止粘贴时（终端、远程桌面、虚拟机）用它。
+- `window` 填 `WindowsV1` 返回的窗口编号（`bigint`）。`preserveClipboard` 默认 `true`：先存下原剪贴板，临时写入不进剪贴板历史，贴完还原。`submit` 是 `'none'`、`'enter'` 或 `'command-enter'`，最后一种在 Windows 发 `Ctrl+Enter`，在 Mac 发 `Command+Enter`。`send_key` 现在只发 `Escape`。
+- `KeyboardV1` 用错误说明原因：密码框和管理员窗口是 `protected`，锁屏或焦点切走是 `gone`。`PasteV1` 用返回值：`'sent'`、`'elevated'`、`'unpermitted'`、`'no-target'`、`'protected'`、`'unsaved'`。
+- `paste.paste({ enter: false })` 把键盘交回刚才的窗口再发粘贴快捷键（先用 `ClipboardV1` 写好内容）。弹窗、岛页、侧翼、托盘卡、桌面卡里点按钮都能用；插件没开弹窗时要用户刚点过或触发过命令（`by_user`）。原窗口关了或键盘没回去，返回 `'no-target'`，不会贴进别的程序。Mac 上按程序认原窗口，同一程序里换了窗口认不出。
+- 浮屿不监听用户在别的程序里按的键。做顺序粘贴队列时，收到 `'sent'` 再推进下一条。
+- Mac 要「辅助功能」权限，缺少时 `KeyboardV1` 报 `os-permission`，`PasteV1` 返回 `'unpermitted'`。Mac 没有 `Insert`、`PrintScreen`、`Pause` 和 `F21`–`F24`，按这些键报 `unsupported`。
+
+### 列出和切换音频输出设备
+
+从 `@fuyu/plugin` 导入 `AudioV1`，在 `fuyu.uses` 写入 `audio/v1`。单次读取调 `cx.service(AudioV1).outputs()`，跟进耳机插拔和系统默认设备变化用 `cx.watch(AudioV1.states.outputs, null, list => …)`（退订后主程序自动停掉底层监听）。每项是 `{ id, name, kind, isDefault }`，当前默认输出排在最前；`kind` 为 `'speaker' | 'headphones' | 'headset' | 'bluetooth' | 'monitor' | 'usb' | 'other'`。
+
+```ts
+import { AudioV1, definePlugin, view, type System } from '@fuyu/plugin'
+
+type Output = System.SoundAudioOutput
+type Act = { outputs: Output[] } | { pick: string } | { failed: string }
+
+export default definePlugin<{ outputs: Output[]; problem: string }, Act>({
+  initial: () => ({ outputs: [], problem: '' }),
+  start(_, cx) {
+    cx.onDispose(cx.watch(AudioV1.states.outputs, null, outputs => ({ outputs })))
+  },
+  view: state => view.column(state.outputs.map(item =>
+    view.button(item.isDefault ? `● ${item.name}` : item.name, { pick: item.id })
+  )),
+  act(state, act, cx) {
+    if ('outputs' in act) { state.outputs = act.outputs; state.problem = ''; return }
+    if ('failed' in act) { state.problem = act.failed; return }
+    cx.run(cx.service(AudioV1).set_output({ id: act.pick }), () => undefined,
+      e => ({ failed: e instanceof Error && 'code' in e ? String(e.code) : 'failed' }))
+  }
+})
+```
+
+- **必须在用户动作里切换**。`set_output({ id })` 只能由按钮点击等 10 秒内的用户操作触发（`by_user`），后台定时或事件回调直接调用会收到 `unsupported`。
+- **平台支持与错误码**。Windows 和 macOS 都支持列举、监听插拔与外部切换及改默认输出；系统不允许切换时回 `unsupported`，设备已断开或 `id` 不存在回 `not-found`，空 `id` 回 `bad-params`。其他平台没有桌面宿主实现，调用回 `unsupported`。
+- **假主程序测试**。用 `host.serve(AudioV1, { outputs: () => list, set_output: ({ id }) => { … } })` 接管调用，用 `host.emit(AudioV1.states.outputs, list)` 推送插拔或外部切换后的新列表。
+
+### 单个窗口截图和识别语言
+
+`fuyu.uses` 按需写 `screen/v1`、`screen-pick/v1`、`ocr/v1`。
+
+```ts
+const screen = cx.service(ScreenV1)
+await screen.capture({ source: { window: id }, to: path, windowShadow: false })
+await cx.service(ScreenPickV1).open({ isolateWindow: true })
+const { installed, addable } = await cx.service(OcrV1).languages(null)
+if (!installed.length && addable) await cx.service(OcrV1).open_language_settings(null)
+```
+
+- `capture` 的 `window` 来源只截那一个窗口；不许被截屏的窗口回 `failed`，Mac 没有录屏权限回 `os-permission`。`windowShadow` 只有 macOS 支持，Windows 回 `unsupported`。
+- `isolateWindow` 让框选时点中的单个窗口不带遮挡。回来的 `shot.isolated` 说明有没有做到：画过东西、抓不到或窗口跨出屏幕时没有。
+- `installed` 为空时认字回 `unsupported`。`open_language_settings` 只有 Windows 支持，macOS 回 `unsupported`。
+- Windows 上带 `Shift` 的数字快捷键按小键盘数字也会触发。
+- 假主程序用 `host.serve(OcrV1, { languages: () => ({ installed: [], addable: true }), open_language_settings: () => null })` 接管。
+
+### 放声音和 Windows N / KN 版
+
+Windows N / KN 版没装「媒体功能包」时，`AudioV1` 的 `play` 只能放 PCM 的 WAV（浮屿自带提示音就是这种）；放 mp3 这类别的格式回 `unsupported`。要在所有机器上都响，音频文件用 16 位 PCM 的 WAV。
+
+### 本机小服务和网页钩子
+
+从 `@fuyu/plugin` 导入 `HttpServerV1`，在 `fuyu.uses` 写入 `http-server/v1`。服务只监听本机 `127.0.0.1`，始终拒绝带 `Origin` 或 `Host` 不匹配的请求（回 `403`），并且不能关掉口令校验。Windows 和 macOS 均支持。
+
+```ts
+const http = cx.service(HttpServerV1)
+cx.onDispose(cx.watch(HttpServerV1.events.request, null, req => ({ req })))
+cx.run(http.mount({
+  path: '/hooks',
+  fallback: { status: 504 },
+  auth: { type: 'hmac', header: 'x-hub-signature-256', secret, prefix: 'sha256=' }
+}), mounted => ({ url: mounted.url }), err => ({ error: err.code }))
+```
+
+- **口令写法**。省略 `auth`（或 `{ type: 'session' }`）时由主程序生成会话 `Bearer` 令牌。自定义口令或密钥至少 16 字节，过短、空白或使用 `Host`、`Content-Type` 等常规头会报 `bad-params`：
+  - `{ type: 'bearer', token }`：验 `Authorization: Bearer <token>`。
+  - `{ type: 'header', name: 'x-webhook-token', token, prefix? }`：验自定义请求头，转发给插件时剥掉该头。
+  - `{ type: 'path', token }`：验挂载路径后紧跟的 `/<token>` 段，`mounted.url` 已包含 `/<token>`，`req.path` 已去掉该段。
+  - `{ type: 'hmac', header, secret, prefix?, encoding?, parts? }`：验 HMAC-SHA-256 签名。`encoding` 默认 `'hex'`，可设 `'base64'`；`parts` 省略时签原始请求体，填写时可组合 `{ type: 'text', text }`、`{ type: 'header', name }`、`{ type: 'method' }`、`{ type: 'path' }`、`{ type: 'query' }`、`{ type: 'body' }`、`{ type: 'bodySha256' }`（必须含 `body` 或 `bodySha256`）。`mounted.token` 为空串。
+- **应答与恢复**。启动时调 `await http.pending()` 接回仍在等待的请求（大列表由 SDK 自动合并分段），收到请求后调 `await http.respond({ id: req.id, response: { status: 200 } })`。对端提前断开会收到 `HttpServerV1.events.gone`。测试用 `host.serve(HttpServerV1, { mount, respond, pending })` 与 `host.emit(HttpServerV1.events.request, req)` 模拟。
+
+### 弹出外部磁盘
+
+`volumes/v1` 写进 `fuyu.uses`。`external()` 列出插着的 U 盘、存储卡和 USB 硬盘，`eject({ root })` 安全弹出一个，返回成功就能拔了。
+
+```ts
+const volumes = cx.service(VolumesV1)
+cx.run(volumes.eject({ root: volume.root }), () => ({ ejected: volume.root }), err => ({ failed: err.code }))
+```
+
+只能在用户动作里调，否则回 `unsupported`。还有程序占着回 `busy`，系统盘和内置盘回 `protected`，那里没有盘回 `not-found`。Windows 和 macOS 都支持。测试用 `host.serve(VolumesV1, { external: () => list, eject: ({ root }) => { … } })`。
+
+`eject` removes an external drive safely and only works from a user action. It fails with `busy`, `protected` for the system or an internal drive, or `not-found`.
+
+### 复制和跨盘搬移文件
+
+`fs/v1` 写进 `fuyu.uses`。`transfer` 复制文件或文件夹，`deleteSource: true` 是搬移，可以跨盘。进度走 `onPart`，字节数是 `bigint`。
+
+```ts
+const fs = cx.service(FsV1)
+const stop = new AbortController()
+await fs.methods.transfer(
+  { from, to, deleteSource: true },
+  { signal: stop.signal, onPart: p => report(p.phase, p.bytes ?? 0n, p.ofBytes ?? 0n) }
+)
+```
+
+`to` 处已经有东西就回 `bad-params`，从不覆盖。跨盘时先拷、逐字节核对、改名到位，搬移到这时才删原文件；失败或取消时原文件原样留着。`phase` 是 `'copying' | 'checking' | 'removing' | 'done'`。原文件中途变了、或者有删不掉的回 `busy`。链接不复制。最多 10 万项、同时 4 个、一次 4 小时。细节同 Rust 指南的“复制和跨盘搬移文件”。测试用 `host.serve(FsV1, { transfer: (input, cx) => cx.part({ phase: 'done' }) })`。
+
+`transfer` never overwrites `to`. Across drives it copies, compares, renames into place and only then removes the source of a move.
+
+### 从上次的位置读大日志
+
+`ScanV1` 的 `stream_lines` 读完整个文件，下次从上次停下的地方继续；`lines` 只看开头 4 MiB。在 `fuyu.uses` 写入 `scan/v1`。Windows 和 macOS 都支持。偏移是 `bigint`。
+
+```ts
+const scan = cx.service(ScanV1)
+async function added(saved: Record<string, bigint>) {
+  const found: string[] = []
+  let offsets = saved
+  await scan.methods.stream_lines(
+    { files: ['/logs/agent.jsonl'], offsets: saved, zstd: true },
+    { onPart: page => {
+      for (const hit of page.found ?? []) found.push(hit.line.text ?? '')
+      if (page.offsets) offsets = page.offsets
+    } }
+  )
+  return { found, offsets }
+}
+```
+
+调用成功后才保存 `offsets`、采用 `found`；失败时都丢掉。最后一段的 `more` 为真就带着新偏移再调一次。`restarted` 里是变短、已从头重读的文件序号，之前攒的数要丢掉。`per_file` 限制每个文件一次给几条。`zstd` 解开 `.zst`，偏移按解开后的字节算。还在写的日志不要开 `unfinished`。测试用 `host.serve(ScanV1, { stream_lines: (input, cx) => cx.part(page) })`。
+
+Use `stream_lines` to read whole files and resume later; `lines` stops after 4 MiB. Keep the new offsets and the matches only when the call succeeds. Call again while `more` is true. Forget old totals for files listed in `restarted`.
+
+`db.open` 的只读方式不会在别的程序的库旁边建文件。有 `-wal` 内容却没有 `-shm` 的库打不开。 / A read-only `db.open` makes no file beside another program's database. A database with a non-empty `-wal` and no `-shm` is refused.
+
+### 侧翼快捷按钮 / Side wing buttons
+
+```js
+cx.wingAction('timer', { name: 'Pause', icon: 'pause', command: 'toggle', tone: 'good', active: true })
+cx.removeWingAction('timer')
+```
+
+用清单里的 `id` 是改那个按钮（空字段照清单，`hidden: true` 收起它）；新的 `id` 是新增，要填 `name` 和清单里声明过的 `command`。每个插件最多 4 个，重启后要重新放。命令收到 `{ edge: 'left' | 'right', id }`。按着时按钮被换掉或撤掉，松手不触发。假宿主用 `host.wingAction(id)` 和 `host.pressWing(id, 'left')`。Windows 和 Mac 一样，Mac 版还没在真机上看过。
+
+Use a manifest `id` to change that button (empty fields keep the manifest values, `hidden: true` removes it), or a new `id` to add one, which needs `name` and a `command` declared in the manifest. At most 4 ids per plugin; put them again after a restart. The command receives `{ edge, id }`. A button replaced or removed while held does nothing on release. Same on Windows and macOS; macOS is not verified on real hardware.
 
 ## 4. 测试和打包 / Test and bundle
 

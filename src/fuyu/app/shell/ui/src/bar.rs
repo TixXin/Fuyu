@@ -1,3 +1,4 @@
+mod focus;
 mod press;
 mod spots;
 
@@ -26,9 +27,9 @@ use app_shell_core::{
     settings::{BarTextAlign, IslandSettings},
 };
 use gpui::{
-    AnyElement, App, AvailableSpace, BoxShadow, Context, FontWeight, Hsla, InteractiveElement,
+    AnyElement, App, AvailableSpace, Context, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, canvas, div, point, prelude::FluentBuilder, px, size,
+    Window, canvas, div, prelude::FluentBuilder, px, size,
 };
 
 use crate::{
@@ -64,16 +65,6 @@ pub struct BarFrame {
     pub width: f64,
     pub notch: Option<Notch>,
     pub notch_space: f64,
-}
-
-fn outlined(color: Hsla) -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color,
-        offset: point(px(0.0), px(0.0)),
-        blur_radius: px(0.0),
-        spread_radius: px(1.0),
-        inset: false,
-    }]
 }
 
 fn entry_text(entry: &TrailEntry) -> SharedString {
@@ -117,7 +108,7 @@ fn item_contents(entry: &TrailEntry, theme: &Theme, live: bool, says: bool) -> g
                 tone
             };
             let amount = if live { amount } else { Amount::Value(0.0) };
-            Progress::new(id("progress"), entry.name.clone(), amount)
+            Progress::new(id("progress"), entry.name_or_text(&text, theme.lang), amount)
                 .style(ProgressStyle::Ring)
                 .size(Size::Xs)
                 .paint(paint)
@@ -193,11 +184,33 @@ fn shows_name(settings: &IslandSettings, notch: Option<Notch>) -> bool {
 }
 
 impl TrailEntry {
-    pub(crate) fn label(&self, lang: Lang) -> SharedString {
-        if self.text.is_empty() || self.text == self.name {
-            self.name.clone()
+    fn name_or_text(&self, text: &SharedString, lang: Lang) -> SharedString {
+        if !self.name.trim().is_empty() {
+            return self.name.clone();
+        }
+        if !text.trim().is_empty() {
+            return text.clone();
+        }
+        let part = |s: &str| {
+            s.starts_with(char::is_alphanumeric)
+                && s.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        };
+        let source = self.plugin.trim();
+        let scoped = source.strip_prefix('@').and_then(|s| s.split_once('/'));
+        if part(source) || scoped.is_some_and(|(author, plugin)| part(author) && part(plugin)) {
+            self.plugin.clone()
         } else {
-            named(&self.name, &self.text, lang)
+            Word::Island.shared(lang)
+        }
+    }
+
+    pub(crate) fn label(&self, lang: Lang) -> SharedString {
+        let text = entry_text(self);
+        let name = self.name_or_text(&text, lang);
+        if text.trim().is_empty() || text.trim() == name.trim() {
+            name
+        } else {
+            named(&name, &text, lang)
         }
     }
 }
@@ -305,17 +318,20 @@ impl Bar<'_> {
         let item = |(at, index): (usize, &usize)| {
             let entry = &self.trail[*index];
             let target = self.routes.drawn(entry, Slot::Bar(side, at));
-            let ring = theme.colors.focus;
             let made = item_contents(entry, theme, true, self.settings.shows_text)
                 .id(entry.key.clone())
-                .when(lively(cx), |made| made.role(Role::Button).aria_label(entry.label(theme.lang)))
-                .tab_index(0).tab_stop(lively(cx))
+                .when(lively(cx), |made| {
+                    made.role(Role::Button).aria_label(entry.label(theme.lang))
+                })
                 .rounded(theme.radius(Radius::Small))
-                .focus_visible(move |style| style.shadow(outlined(ring)))
                 .cursor_pointer()
                 .child(self.spot(entry.key.clone()))
                 .when(entry.page.is_none(), |made| made.child(self.place()));
-            press::button(made, target, cx)
+            focus::Item {
+                key: entry.key.clone(),
+                button: press::button(made, target, cx),
+                vertical: false,
+            }
         };
         let says = |index: &usize| says(&self.trail[*index], self.settings.shows_text);
         let at = zone.iter().position(says);
@@ -422,14 +438,14 @@ impl Bar<'_> {
 
     fn more(&self, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
         let count = self.plan.more.len();
-        let ring = theme.colors.focus;
+        let ring = focus::more(theme);
         (count > 0).then(|| {
             div()
                 .id("more")
                 .relative()
                 .when(lively(cx), |made| made.role(Role::Button).aria_label(hidden_items(count, theme.lang)))
                 .tab_index(0).tab_stop(lively(cx))
-                .focus_visible(move |style| style.shadow(outlined(ring)))
+                .focus_visible(move |style| style.border_color(ring.color).shadow(vec![ring]))
                 .cursor_pointer()
                 .child(self.place())
                 .on_click(cx.listener(|island, _, window, cx| {
@@ -464,12 +480,15 @@ impl Bar<'_> {
             );
             let made = div().id(entry.key.clone()).relative()
                 .when(lively(cx), |made| made.role(Role::Button).aria_label(entry.label(theme.lang)))
-                .tab_index(0).tab_stop(lively(cx))
                 .size(unit(app_shell_core::bar::column::ROW_HEIGHT as f32))
                 .flex().flex_none().items_center().justify_center().cursor_pointer()
                 .child(icon).child(self.spot(entry.key.clone()))
                 .when(entry.page.is_none(), |made| made.child(self.place()));
-            press::button(made, target, cx)
+            focus::Item {
+                key: entry.key.clone(),
+                button: press::button(made, target, cx),
+                vertical: true,
+            }
         });
         lettered(theme).w(unit(app_shell_core::place::SIDE_COLUMN_WIDTH as f32))
             .h(px(self.height as f32)).flex().flex_col().gap(unit(6.0))

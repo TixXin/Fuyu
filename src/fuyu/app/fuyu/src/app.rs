@@ -17,33 +17,30 @@ use app_shell_ui::{IslandRoute, IslandWindows, board::welcome::{Action, Welcome}
 use futures::{StreamExt, channel::{mpsc::{UnboundedReceiver, UnboundedSender}, oneshot}};
 #[cfg(target_os = "macos")]
 use gpui::WindowingRequest;
-use gpui::{App, AppContext, AsyncApp, Entity, QuitMode};
+use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, Task};
 
 use crate::{
     again::Again,
-    autostart,
+    autostart, beside, old, old_desktop, pins,
     backup::Said,
-    beside,
     card_keys::CardKeys,
     chime::Chime,
-    dress::{dress, see_through},
+    dress::{carry_out, dress, see_through},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, ending, say_and_see_it_end},
     greeting::{about_backup, about_update, greeting},
     handed::{self, Hander},
     helper::Help,
     offer::{self, Offers, Told},
-    old, old_desktop,
     permissions::Grants,
     phones::Allowed,
     pick::{self, Picking},
-    pins,
     places::{self, Places},
     plugins::Bridge,
     plugin_secrets::Keychain,
     proxy::Password,
     revival::Mood,
-    ring::{self, Bells, Desktop, FUYU, Ring},
+    ring::{self, Bells, Desktop, Ring},
     settings::Settings,
     start::Asks,
     tastes::Tastes,
@@ -82,6 +79,7 @@ pub enum Event {
     UpdatePicked(String),
     UpdateProbe(mpsc::Sender<()>),
     TrayDeed(Deed),
+    WingPressed { plugin: String, command: String, input: Option<serde_json::Value> },
     TrayMenu,
     TraySettings,
     Desktop,
@@ -123,12 +121,14 @@ pub enum Event {
     WidgetSettings(Box<app_shell_settings::widget_target::Pending>),
     Overview,
     FreshSettings,
+    PageOrder,
     Trouble,
     Reopen(Reopen),
     CardKey(app_shell_ui::CardKeyTarget, Instant),
     IslandKey(String),
     Popup { plugin: String, id: String },
-    Leave { plugin: String, answer: oneshot::Sender<bool> },
+    Leave { plugin: String, by_user: bool, answer: oneshot::Sender<bool> },
+    Drag { files: Vec<std::path::PathBuf>, answer: oneshot::Sender<fuyu_system_input::drag::DragOutcome> },
     Work(Box<dyn FnOnce() + Send>),
 }
 
@@ -163,8 +163,10 @@ struct Front {
     spaces: app_shell_native::space::Spaces,
     settings: widget_settings::Host,
     plugins: Rc<Bridge>,
+    wing_saves: beside::WingSaves,
     offers: RefCell<Offers>,
     handed: RefCell<Hander>,
+    pending_notices: RefCell<files::StagedNotices>,
     handed_armed: Cell<Option<Instant>>,
     picking: Picking,
     dialogs: crate::dialog::files::Dialogs,
@@ -230,20 +232,6 @@ impl Front {
         self.list_in_tray();
     }
 
-    fn list_in_tray(&self) {
-        let kernel = self.engine.get().map(Engine::kernel);
-        let update = self.updates.as_ref().map(Updates::state);
-        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(kernel.as_deref(), self.shown.get(), update.as_ref())) {
-            log::warn!("the tray menu stays as it was: {error}");
-        }
-    }
-
-    fn pick_update(&self, version: Option<String>) {
-        if let Some(updates) = &self.updates {
-            updates.pick(version);
-        }
-    }
-
     fn updated(&self, said: Updated, cx: &mut AsyncApp) {
         if said == Updated::Leaving {
             return self.hear(Event::TrayDeed(Deed::Quit), cx);
@@ -268,6 +256,8 @@ impl Front {
         self.plugins.stop_recording();
         drop(self.tray.take());
         self.offers.borrow_mut().stop();
+        self.drop_pending_notices();
+        self.queued.hush_all(&self.slips);
         self.dialogs.disconnect();
         self.slips.stop();
         drop(self.island().update(cx, |island, window, cx| island.close_up(window, cx)));
@@ -316,6 +306,11 @@ impl Front {
                 _ => log::warn!("no menu has a row called {id}"),
             },
             Event::TrayDeed(deed) => self.tray_deed(deed, cx),
+            Event::WingPressed { plugin, command, input } => {
+                if let Some(engine) = self.engine.get() {
+                    engine.press_with(&plugin, &command, input);
+                }
+            }
             Event::Update(said) => self.updated(said, cx),
             Event::UpdatePicked(version) => self.pick_update(Some(version)),
             Event::UpdateProbe(reply) => {
@@ -358,6 +353,7 @@ impl Front {
                 let desk = self.settings.desk();
                 drop(self.island().update(cx, |island, window, cx| {
                     self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx));
+                    ring::refresh_notices(&self.queued, &self.slips, island, window, cx);
                 }));
                 cx.update(|cx| self.settings.reload(cx));
             }
@@ -368,6 +364,7 @@ impl Front {
                 drop(self.island().update(cx, |island, window, cx| {
                     island.set_settings(settings, cx);
                     self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(notices, demotions, window, cx));
+                    ring::refresh_notices(&self.queued, &self.slips, island, window, cx);
                 }));
                 cx.update(|cx| {
                     self.plugins.set_tray_layout(layout, cx);
@@ -378,8 +375,16 @@ impl Front {
             }
             Event::Wings => {
                 let settings = self.tastes.wings();
-                cx.update(|cx| self.plugins.set_wings(settings, cx));
-                beside::follow(&self.plugins, self.island(), cx);
+                let changed = cx.update(|cx| {
+                    let changed = self.wing_saves.heard(settings, &self.plugins, cx);
+                    if changed {
+                        self.settings.reload(cx);
+                    }
+                    changed
+                });
+                if changed {
+                    beside::follow(&self.plugins, self.island(), cx);
+                }
             }
             Event::ChooseWings => cx.update(|cx| self.settings.show(Target::Page(WINGS), cx)),
             Event::Look => cx.update(|cx| self.redress(cx)),
@@ -420,11 +425,8 @@ impl Front {
             Event::FileDialog(request) => if !self.leaving.get() { self.dialogs.show(request, self.island.relay().window_id(), cx); },
             Event::PluginsFailed => cx.update(|cx| self.plugins.welcome(Welcome::Failed, cx)),
             Event::Welcome(card) => {
-                let reveal = matches!(card, Welcome::Hello | Welcome::Changes(_));
-                cx.update(|cx| self.plugins.welcome(card, cx));
-                if reveal && self.shown.get() == IslandNow::Shown && !self.off.get() {
-                    drop(self.island().update(cx, |island, window, cx| self.plugins.open_home(island, window, cx)));
-                }
+                let shown = self.shown.get() == IslandNow::Shown && !self.off.get() && self.windows.attached();
+                cx.update(|cx| self.plugins.receive_welcome(card, shown.then(|| self.island()), cx));
             }
             Event::Guide(action) => self.guide(action, cx),
             Event::IslandOff(result) => {
@@ -462,18 +464,26 @@ impl Front {
             Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, *request, cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
+            Event::PageOrder => cx.update(|cx| self.settings.show(Target::Field {
+                page: "panel", plugin: None, key: "island/layout.pages".into(),
+            }, cx)),
             Event::CardKey(target, pressed_at) => {
                 drop(self.island().update(cx, |island, window, cx| island.press_card_hit(&target, pressed_at, window, cx)));
             }
             Event::IslandKey(command) => self.island_key(&command, cx),
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
-            Event::Leave { plugin, answer } => {
-                let left = cx.update(|cx| self.plugins.leave(&plugin, cx));
+            Event::Drag { files, answer } => cx.update(|cx| carry_out(files, answer, cx)),
+            Event::Leave { plugin, by_user, answer } => {
+                let island = |cx: &mut App| {
+                    self.island().update(cx, |island, window, cx| island.hand_back(window, cx)).unwrap_or_else(|_| Task::ready(Ok(())))
+                };
+                let left = cx.update(|cx| self.plugins.leave(&plugin, by_user, island, cx));
                 cx.spawn(async move |_| _ = answer.send(left.await)).detach();
             }
             Event::Trouble => cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx)),
             Event::IslandLost => {
                 log::warn!(target: "app_island_visibility", "window lost");
+                self.drop_pending_notices();
                 self.windows.lost(cx);
                 self.offers.borrow_mut().lost(self.island(), cx);
                 self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
@@ -498,53 +508,31 @@ impl Front {
         if self.leaving.get() {
             return;
         }
-        if self.off.get() && matches!(told, Told::Read(_) | Told::Unread { .. }) {
-            self.step(IslandStep::Show { focused: true }, cx);
-        }
-        let notice = match told {
-            Told::Files { files, lang, engine } => return self.offers.borrow_mut().read_files(files, lang, engine, self.events.clone(), cx),
-            Told::Read(offer) => {
-                let now = self.engine.get().and_then(|engine| engine.version_of(&offer.id));
-                return self.offers.borrow_mut().present(offer, now.as_deref(), self.lang.get(), |notice| {
-                    offer::notify(self.island(), notice, cx)
-                });
-            }
+        match told {
+            Told::Files { files, lang, engine } => self.offers.borrow_mut().read_files(files, lang, engine, self.events.clone(), cx),
+            Told::Read(offer) => self.present_offer(offer, cx),
             Told::Unread { file, why } => {
                 log::warn!("{file} cannot be installed: {}", why.detail);
-                offer::unread(&file, &why, self.lang.get())
+                self.show_host_notice(offer::unread(&file, &why, self.lang.get()), cx);
             }
             Told::Pressed { key, action } => {
                 let wanted = self.offers.borrow_mut().answered(&key, &action);
                 if let (Some(offer), Some(engine)) = (wanted, self.engine.get()) {
                     engine.put_in(offer, self.events.clone());
                 }
-                return;
             }
             Told::Installed { title, well, off } => {
                 if well {
                     self.first.plugins();
                 }
-                offer::installed(&title, well, off, self.lang.get())
+                self.show_host_notice(offer::installed(&title, well, off, self.lang.get()), cx);
             }
-        };
-        _ = offer::notify(self.island(), notice, cx);
+        }
     }
 
     fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
-        drop(self.island().update(cx, |island, window, cx| match ring {
-            Ring::Rang { owner, id, notice, ticket } => self.queued.offer(ring::key(&owner, &id), ticket, || {
-                let shown = ring::banner(&owner, &id, &notice, self.lang.get());
-                self.slips.sounds_by_itself(FUYU, &shown.banner.id, notice.sound.is_some());
-                let answer = island.notify_user(shown, window, cx);
-                log::info!("a timer of {owner} rang: {answer:?}");
-                answer
-            }),
-            Ring::Over { owner, id } => {
-                let key = ring::key(&owner, &id);
-                self.queued.forget(&key);
-                self.slips.sounds_by_itself(FUYU, &key, false);
-                island.withdraw(FUYU, &key, window, cx);
-            }
+        drop(self.island().update(cx, |island, window, cx| {
+            ring::deliver(&self.queued, &self.slips, ring, self.lang.get(), island, window, cx);
         }));
     }
 }
@@ -613,11 +601,13 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
     beside::windows(&bridge, &tastes);
-    beside::wings(&bridge, &tastes, events.clone(), cx);
+    let reload_wings = settings.clone();
+    let wing_saves = beside::wings(&bridge, &tastes, events.clone(), move |cx| reload_wings.reload(cx), cx);
     let last_page = tastes.last_page();
     let begins_at = last_page.read();
     let (pins, pinned) = pins::wire();
     cx.update(|cx| pins::run(pinned, cx));
+    let queued = ring::Queued::with_chime(Arc::clone(&chime));
     let setup = Setup {
         places, lang, safe: mood.level(), asks: asks.clone(),
         sandbox: Arc::clone(&sandbox), teller, slips: Some(Arc::clone(&slips)),
@@ -640,14 +630,13 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         last.hear(moment);
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
-    let queued = ring::Queued::default();
     let notices = settings.desk().notices().0;
     let demotions = settings.desk().notice_demotions();
     let open = async {
         let host = Rc::new(Desktop {
             notices: settings.desk(), plugins: bridge.clone(), engine: Arc::clone(&engine),
             events: events.clone(), card_keys, last_page, position: tastes.position(),
-            sizes: island::sizes(tastes.kept(), cx), slips: Arc::clone(&slips), queued: queued.clone(),
+            sizes: island::sizes(tastes.kept(), events.clone(), cx), slips: Arc::clone(&slips), queued: queued.clone(),
         });
         let desk = Desk::new(notices.wishes.clone(), demotions.clone());
         IslandWindows::start(host, tastes.island(), desk, told, cx).await
@@ -662,6 +651,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             return rescue.run(why, cx).await;
         }
     };
+    settings.use_island(mood.level().is_none().then(|| windows.route.clone()));
     let settings = widget_settings::Host::new(settings, &bridge, events.clone());
     let island = windows.route.relay();
     let route = windows.route.clone();
@@ -675,6 +665,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let initial_mac = tastes.mac();
     #[cfg(target_os = "macos")]
     mac::apply(island, initial_mac, cx);
+    beside::interrupting(&bridge, windows.route.clone());
     let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {
         cx.on_window_closed(move |_, id| {
@@ -734,8 +725,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         mac: Cell::new(initial_mac),
         #[cfg(target_os = "macos")]
         spaces: app_shell_native::space::Spaces::now(),
-        settings, plugins: bridge, offers: RefCell::default(),
-        handed: RefCell::new(handed), handed_armed: Cell::new(None),
+        settings, plugins: bridge, wing_saves, offers: RefCell::default(),
+        handed: RefCell::new(handed), pending_notices: RefCell::default(),
+        handed_armed: Cell::new(None),
         picking: Picking::default(), pins, events,
         dialogs: Default::default(),
         tray: RefCell::new(tray), tray_card, login, quiet,
@@ -762,6 +754,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     }
     front.watch_island(cx);
     while let Some(event) = inbox.next().await {
+        if tray::ask_quit(&event, &front.settings, cx) {
+            continue;
+        }
         front.hear(event, cx);
         if !front.leaving.get() {
             let showing = front.shown.get().is_shown();

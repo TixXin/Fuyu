@@ -31,6 +31,22 @@ mod offer {
     pub(crate) use crate::fake;
 }
 
+mod dialog {
+    pub fn confirm(_: &str, _: bool) -> bool {
+        false
+    }
+}
+
+mod ring {
+    use super::{Host, Path, Rc};
+
+    pub const FUYU: &str = "fuyu";
+
+    pub fn answer_host(_: &Path, plugins: Rc<dyn Host>) -> Rc<dyn Host> {
+        plugins
+    }
+}
+
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
@@ -179,8 +195,10 @@ fn without_an_open_pop_up_nothing_leaves_and_nothing_opens(cx: &mut TestAppConte
     cx.update(|cx| bridge.press_popup("@me/gone", "popup", cx));
     cx.run_until_parked();
     assert_eq!(cx.windows().len(), 1);
-    let left = cx.update(|cx| bridge.leave("@me/gone", cx));
+    let left = cx.update(|cx| bridge.leave("@me/gone", true, |_| gpui::Task::ready(Ok(())), cx));
     assert!(!cx.foreground_executor().block_test(left));
+    let unshown = cx.update(|cx| bridge.leave("@me/none", true, |_| gpui::Task::ready(Ok(())), cx));
+    assert!(!cx.foreground_executor().block_test(unshown), "a plugin with nothing on screen has nowhere to paste from");
 }
 
 #[gpui::test]

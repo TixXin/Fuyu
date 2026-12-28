@@ -12,12 +12,12 @@ use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitte
 
 use gpui_base::input::Escape;
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use fed::Fed;
 use glide::{Glide, Rest};
-use pick::{How, Picks};
+use pick::{How, Picks, Tap};
 pub use row_acts::{RowFiles, RowMenu};
 use row_acts::Acts;
 use rows::{Held, Item, items};
@@ -40,6 +40,7 @@ pub struct Row {
     pub trail: Vec<Draw>,
     pub buttons: Vec<Draw>,
     pub presses: bool,
+    pub doubles: bool,
     pub inside: Option<Draw>,
 }
 
@@ -94,6 +95,7 @@ pub enum ListDone {
     Menu { rows: Vec<SharedString>, item: SharedString },
     Rename { id: SharedString, name: SharedString },
     Peek { id: SharedString, on: bool },
+    Double(SharedString),
     Files(Vec<std::path::PathBuf>),
     FilesOn { id: SharedString, revision: u64, paths: Vec<std::path::PathBuf> },
     Dragged(Vec<SharedString>),
@@ -375,7 +377,9 @@ impl List {
                 return true;
             }
             "enter" | "space" => {
-                self.act(self.at, How::Plain, cx);
+                if key != "enter" || !self.open_here(cx) {
+                    self.act(self.at, How::Plain, cx);
+                }
                 return true;
             }
             "right" | "left" => {
@@ -440,7 +444,8 @@ impl List {
         let picked = if self.ways.many { self.picks.ids.contains(&row.id) } else { self.picked.as_ref() == Some(&row.id) };
         let open = self.opened.contains(&row.id);
         let folds = row.inside.is_some();
-        let acts = row.presses || folds || self.spec.picks || self.ways.many;
+        let doubles = row.doubles;
+        let acts = row.presses || doubles || folds || self.spec.picks || self.ways.many;
         let name = row.name();
         let renaming = self.acts.renaming.as_ref().filter(|renaming| renaming.id == row.id).map(|renaming| renaming.input.clone());
         let off = self.off_by(&row.id, cx);
@@ -555,10 +560,9 @@ impl List {
                         made.external_drag_payload(move |_: &Carried, window, cx| {
                             let payload = outside(files(&about, window, cx))?;
                             let (list, rows) = (list.clone(), about.clone());
-                            leave(window, cx, move |cx| {
+                            hand_over(payload, window, cx, move |cx| {
                                 let _ = list.update(cx, |_, cx| cx.emit(ListDone::Dragged(rows.clone())));
-                            });
-                            Some(payload)
+                            })
                         })
                     }
                     None => made,
@@ -584,7 +588,12 @@ impl List {
                 let id = row.id;
                 made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if let Some(item) = this.clicked(&id, window, cx) {
-                        this.act(item, How::from(event.modifiers(), cx), cx);
+                        let how = How::from(event.modifiers(), cx);
+                        match this.picks.tap(&id, event.click_count()) {
+                            Tap::Double if doubles && how == How::Plain => cx.emit(ListDone::Double(id.clone())),
+                            Tap::Spare if doubles && how == How::Plain => {}
+                            _ => this.act(item, how, cx),
+                        }
                     }
                 }))
             })

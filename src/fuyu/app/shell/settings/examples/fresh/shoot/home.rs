@@ -74,6 +74,27 @@ fn spot(view: View, what: &str, cx: &App) -> Done<Point<Pixels>> {
     Ok(found.ok_or_else(|| format!("岛上找不到 / nothing on the island at {what}"))?)
 }
 
+async fn pull(view: View, undone: bool, cx: &mut AsyncApp) -> Done<()> {
+    let visit = |page: &'static str, cx: &mut AsyncApp| cx.update(|cx| view.update(cx, |view, window, cx| view.go(page.into(), window, cx)));
+    visit("panel", cx)?;
+    frames(view, 6, cx).await?;
+    cx.update(|cx| {
+        let edge = spot(view, "edge", cx)?;
+        down(view, edge, cx)?;
+        hold(view, edge + point(px(20.0), px(0.0)), cx)?;
+        hold(view, edge + point(px(40.0), px(0.0)), cx)?;
+        up(view, edge + point(px(40.0), px(0.0)), cx)
+    })?;
+    frames(view, 8, cx).await?;
+    if undone {
+        visit("look", cx)?;
+        frames(view, 6, cx).await?;
+        cx.update(|cx| key(view, if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" }, cx))?;
+        frames(view, 8, cx).await?;
+    }
+    Ok(())
+}
+
 fn hold(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
     pointer(view, PlatformInput::MouseMove(MouseMoveEvent {
         position, pressed_button: Some(MouseButton::Left), ..Default::default()
@@ -111,9 +132,8 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
     let area = cx.update_window(view.into(), |_, window, _| window.viewport_size())?;
     let sheet = f32::from(area.height) - 52.0;
     let narrow = shot.size.0 == 600;
-    let reserve = 298.0;
     let bottom = 52.0 + if narrow { 12.0 } else { 24.0 }
-        + (sheet * 0.62).min(sheet - reserve).clamp(128.0, 392.0);
+        + (sheet * 0.42).clamp(128.0, 360.0) + 48.0;
     let left = if shot.side == "left-open" { 280.0 } else { 34.0 };
     let right = f32::from(area.width) - if shot.side == "right-open" { 280.0 } else { 34.0 };
     if matches!(shot.page, "home-open" | "close") {
@@ -166,6 +186,9 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
 pub(super) async fn prepare(view: View, shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<()> {
     if items::sequence(shot.page).is_some() {
         return sequence(shot, kept, cx).await;
+    }
+    if shot.page.starts_with("home-pull") {
+        return pull(view, shot.page == "home-pull-undo", cx).await;
     }
     if shot.page.starts_with("home-") && shot.page != "home-open" {
         fold(view, cx).await?;

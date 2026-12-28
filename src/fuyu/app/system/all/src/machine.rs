@@ -21,19 +21,29 @@ pub fn machine(kernel: &Kernel) -> Result<(), String> {
     #[cfg(windows)]
     {
         let messages = Arc::default();
-        busyness(kernel, sysinfo::System::new(Arc::clone(&messages), poller))?;
+        busyness(
+            kernel,
+            sysinfo::System::new(Arc::clone(&messages), poller.clone()),
+        )?;
         power_events(
             kernel,
             power::System {
                 messages: Arc::clone(&messages),
             },
+            poller,
         )?;
         drives(kernel, Arc::new(volumes::System { messages }))
     }
     #[cfg(target_os = "macos")]
     {
         busyness(kernel, sysinfo::System)?;
-        power_events(kernel, power::System { poller })?;
+        power_events(
+            kernel,
+            power::System {
+                poller: poller.clone(),
+            },
+            poller,
+        )?;
         drives(kernel, Arc::new(volumes::System))
     }
 }
@@ -92,7 +102,11 @@ fn devices(kernel: &Kernel, poller: Poller) -> Result<(), String> {
         |_| {},
         move |ctx| {
             let (in_use, caps, num) = (devices.clone(), devices.clone(), devices.clone());
+            let peripherals = devices.clone();
             ctx.provide::<DeviceV1>(Arc::new(DeviceService(devices)))
+                .state(DeviceV1::peripherals(), move |_, (), out| {
+                    peripherals.watch_peripherals(out)
+                })
                 .state(DeviceV1::in_use(), move |_, (), out| {
                     in_use.watch_in_use(out)
                 })
@@ -109,8 +123,8 @@ fn devices(kernel: &Kernel, poller: Poller) -> Result<(), String> {
     )
 }
 
-fn power_events(kernel: &Kernel, session: power::System) -> Result<(), String> {
-    let events = Arc::new(PowerEvents::new(Arc::new(session)));
+fn power_events(kernel: &Kernel, session: power::System, poller: Poller) -> Result<(), String> {
+    let events = Arc::new(PowerEvents::with_poller(Arc::new(session), poller));
     let awakes = Awakes::new(Arc::new(power::Requests));
     kernel.system(
         "power",
@@ -127,9 +141,13 @@ fn power_events(kernel: &Kernel, session: power::System) -> Result<(), String> {
                 let events = Arc::clone(&events);
                 provided = provided.event(signal, move |_, (), out| events.watch(change, out));
             }
+            let idle = Arc::clone(&events);
             provided
                 .own(PowerV1::awake(), move |caller, wish, out| {
                     awakes.watch(&caller, wish, out)
+                })
+                .state(PowerV1::idle(), move |_, after, out| {
+                    idle.watch_idle(after, out)
                 })
                 .state(PowerV1::source(), move |_, (), out| events.watch_source(out));
             Ok(())

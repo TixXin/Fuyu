@@ -1,22 +1,216 @@
+use std::borrow::Cow;
+
 use app_shell_core::arbiter::{
-    banner::Banner,
+    banner::{Banner, Button},
     limits::{BUTTON_MAX, BUTTONS_MAX, REQUEST_BUTTONS_MAX, cut},
 };
 use gpui::{FallbackFontClass, MissingGlyph};
 
-const LABEL_CELLS: usize = 22;
+use crate::host::Notice;
 
-pub(super) fn abbreviated(name: &str) -> bool {
-    name.split_once('…').is_some_and(|(head, tail)| !head.is_empty() && !tail.is_empty())
+const DISPLAY_MAX: usize = BUTTON_MAX * 5;
+const GAP: &str = "… │ …";
+
+fn flat(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.split_whitespace().flat_map(|word| word.chars().chain([' ']))
 }
 
-pub(crate) fn distinguish(banner: &mut Banner) {
+fn section(text: &str, start: usize, end: usize, length: usize) -> String {
+    let from = start.saturating_sub(1);
+    let source: String = flat(text).skip(from).take(end + 1 - from).collect();
+    let glyphs = clusters(&source);
+    let first = usize::from(start > 0);
+    let last = glyphs.len().saturating_sub(usize::from(end < length));
+    let mut slice = &glyphs[first..last.max(first)];
+    let word = |glyph: &MissingGlyph| glyph.grapheme().starts_with(letter);
+    if first > 0 && word(&glyphs[0])
+        && let Some(at) = slice.iter().take(12).position(|glyph| !word(glyph))
+    {
+        slice = &slice[at..];
+    }
+    if last < glyphs.len() && word(&glyphs[last])
+        && let Some(at) = slice.iter().rev().take(12).position(|glyph| !word(glyph))
+    {
+        slice = &slice[..slice.len() - at];
+    }
+    slice.iter().map(MissingGlyph::grapheme).collect()
+}
+
+fn bounded(text: &str, buttons: &[Button]) -> String {
+    let mut letters = flat(text);
+    let start: String = letters.by_ref().take(DISPLAY_MAX + 1).collect();
+    if letters.next().is_none() {
+        return start.trim_end().to_owned();
+    }
+    let length = flat(text).count() - 1;
+    let difference = buttons.iter().filter(|b| b.label != text)
+        .map(|b| flat(text).zip(flat(&b.label)).take_while(|(a, b)| a == b).count())
+        .max().unwrap_or(length);
+    let edge = 32;
+    let middle = DISPLAY_MAX - 2 * edge - 2 * GAP.chars().count();
+    let at = difference.saturating_sub(middle / 2).clamp(edge, length - edge - middle);
+    let end = at + middle;
+    let mut parts = Vec::new();
+    let mut from = 0;
+    for (to, next) in [(edge, at), (end, length - edge), (length, length + 1)] {
+        if to < next {
+            parts.push(section(text, from, to, length));
+            from = next;
+        }
+    }
+    parts.iter().map(|s| s.trim()).collect::<Vec<_>>().join("\n")
+}
+
+pub(super) fn name(button: &Button) -> String {
+    button.label.replace('\n', GAP)
+}
+
+pub(super) fn complete(button: &Button) -> bool {
+    !button.label.contains('\n')
+}
+
+pub(crate) fn for_display(mut notice: Notice) -> Notice {
+    let buttons = &notice.banner.buttons[..visible(&notice.banner)];
+    let mut names = Vec::new();
+    for (index, button) in buttons.iter().enumerate() {
+        if button.label.chars().nth(BUTTON_MAX).is_some() {
+            names.push((index, bounded(&button.label, buttons)));
+        }
+    }
+    for &(index, _) in &names {
+        notice.banner.buttons[index].label.clear();
+    }
+    notice.banner = notice.banner.cleaned();
+    for (index, name) in names {
+        notice.banner.buttons[index].label = name;
+    }
+    notice
+}
+
+pub(crate) fn actions(notice: &Notice) -> Cow<'_, Notice> {
+    if notice.banner.buttons.iter().all(|b| complete(b) && b.label.chars().nth(BUTTON_MAX).is_none()) {
+        return Cow::Borrowed(notice);
+    }
+    let mut queued = notice.clone();
+    for button in &mut queued.banner.buttons {
+        if !complete(button) {
+            button.label = name(button);
+        }
+    }
+    distinguish(&mut queued.banner);
+    for button in &mut queued.banner.buttons {
+        button.label = cut(&button.label, BUTTON_MAX);
+    }
+    Cow::Owned(queued)
+}
+
+fn clusters(name: &str) -> Vec<MissingGlyph> {
+    let starts = name.char_indices().map(|(i, _)| i);
+    MissingGlyph::for_text_indices(name, &[], starts, |_| FallbackFontClass::Proportional)
+}
+
+pub(super) fn excerpt(index: usize, buttons: &[Button], mut fits: impl FnMut(&str) -> bool) -> String {
+    let name = &buttons[index].label;
+    let glyphs = clusters(name);
+    let mut offsets = vec![0];
+    for glyph in &glyphs {
+        offsets.push(offsets.last().unwrap() + glyph.grapheme().len());
+    }
+    let peers = || buttons.iter().filter(|b| b.label != *name);
+    let protected = negatives(name);
+    let parts = |count: usize| {
+        let mut left = count / 2;
+        let mut right = glyphs.len() - count.div_ceil(2);
+        while left > 0 && splits_word(name, offsets[left]) {
+            left -= 1;
+        }
+        while right < glyphs.len() && splits_word(name, offsets[right]) {
+            right += 1;
+        }
+        let head = name[..offsets[left]].trim_end();
+        let tail = name[offsets[right]..].trim_start();
+        if head.is_empty() || tail.is_empty() || head.contains('\n') || tail.contains('\n')
+            || protected.iter().any(|word| word.end > head.len() && word.start < name.len() - tail.len())
+            || peers().any(|b| b.label.starts_with(head) && b.label.ends_with(tail))
+        {
+            return None;
+        }
+        let text = format!("“{head}…”  “…{tail}”");
+        (!peers().any(|b| b.label == text)).then_some(text)
+    };
+    let mut best = None;
+    let mut lo = 2;
+    let first = glyphs.iter().take_while(|g| g.grapheme() != "\n").count();
+    let last = glyphs.iter().rev().take_while(|g| g.grapheme() != "\n").count();
+    let mut hi = glyphs.len().min(2 * first + 2).min(2 * last + 1);
+    while lo < hi {
+        let n = (lo + hi) / 2;
+        if let Some(text) = parts(n) {
+            if !fits(&text) {
+                hi = n;
+                continue;
+            }
+            best = Some(text);
+        }
+        lo = n + 1;
+    }
+    if let Some(text) = best {
+        return text;
+    }
+    let different = peers().map(|other| {
+        name.bytes().zip(other.label.bytes()).take_while(|(a, b)| a == b).count()
+    }).max().unwrap_or(0);
+    let around = |byte: usize, radius: usize| {
+        let middle = offsets.partition_point(|&at| at <= byte).saturating_sub(1);
+        let pivot = offsets[middle];
+        let from = name[..pivot].rfind('\n').map_or(0, |at| at + 1);
+        let to = name[pivot..].find('\n').map_or(name.len(), |at| pivot + at);
+        let left = middle.saturating_sub(radius);
+        let right = (middle + radius).min(glyphs.len());
+        let left = (left..middle).find(|&i| !splits_word(name, offsets[i])).unwrap_or(left);
+        let right = (middle + 1..=right).rev().find(|&i| !splits_word(name, offsets[i])).unwrap_or(right);
+        offsets[left].max(from)..offsets[right].min(to)
+    };
+    let quote = |range: std::ops::Range<usize>| {
+        let before = if range.start > 0 { "…" } else { "" };
+        let after = if range.end < name.len() { "…" } else { "" };
+        format!("“{before}{}{after}”", name[range].trim())
+    };
+    for radius in (1..=BUTTON_MAX).rev() {
+        let piece = around(different, radius);
+        if name[piece.clone()].trim().is_empty() {
+            continue;
+        }
+        let mut excerpt = quote(piece.clone());
+        if let Some(word) = protected.iter().find(|w| w.start < piece.start || w.end > piece.end) {
+            let context = around(word.start, radius.clamp(7, 16));
+            if context.end <= piece.start {
+                excerpt = format!("{}  {excerpt}", quote(context));
+            } else if context.start >= piece.end {
+                excerpt = format!("{excerpt}  {}", quote(context));
+            } else {
+                excerpt = quote(context.start.min(piece.start)..context.end.max(piece.end));
+            }
+        }
+        let text = format!("{}  {excerpt}", index + 1);
+        if fits(&text) {
+            return text;
+        }
+    }
+    format!("{}  …", index + 1)
+}
+
+fn visible(banner: &Banner) -> usize {
     let limit = if banner.sealed || (banner.stays() && banner.has_view) {
         REQUEST_BUTTONS_MAX
     } else {
         BUTTONS_MAX
     };
-    let count = limit.min(banner.buttons.len());
+    limit.min(banner.buttons.len())
+}
+
+fn distinguish(banner: &mut Banner) {
+    let count = visible(banner);
     let buttons = &mut banner.buttons[..count];
     if count < 2 || !buttons.iter().any(|b| b.label.chars().nth(BUTTON_MAX).is_some()) {
         return;
@@ -26,7 +220,7 @@ pub(crate) fn distinguish(banner: &mut Banner) {
     if !short.iter().enumerate().any(|(i, name)| short[..i].contains(name)) {
         return;
     }
-    let original: Vec<_> = buttons.iter().map(|b| cut(&b.label, usize::MAX)).collect();
+    let original: Vec<_> = buttons.iter().map(|b| cut(&b.label, DISPLAY_MAX)).collect();
     for (index, name) in original.iter().enumerate() {
         if name == &short[index] || original.iter().filter(|other| *other == name).count() > 1 {
             continue;
@@ -38,9 +232,16 @@ pub(crate) fn distinguish(banner: &mut Banner) {
         if peers.is_empty() {
             continue;
         }
-        if let Some(label) = abbreviate(name, &peers, |candidate| {
+        let available = |candidate: &str| {
             !short.iter().any(|s| s == candidate) && !buttons[..index].iter().any(|b| b.label == candidate)
-        }) {
+        };
+        let label = abbreviate(name, &peers, available).or_else(|| {
+            lengths(clusters(name).iter()).into_iter().rev()
+                .filter(|head| head.chars + 5 <= BUTTON_MAX && !splits_word(name, head.bytes))
+                .map(|head| format!("{} “{}…”", index + 1, name[..head.bytes].trim_end()))
+                .find(|text| available(text))
+        });
+        if let Some(label) = label {
             buttons[index].label = label;
         }
     }
@@ -50,7 +251,6 @@ pub(crate) fn distinguish(banner: &mut Banner) {
 struct Length {
     bytes: usize,
     chars: usize,
-    cells: usize,
 }
 
 fn lengths<'a>(glyphs: impl Iterator<Item = &'a MissingGlyph>) -> Vec<Length> {
@@ -63,14 +263,16 @@ fn lengths<'a>(glyphs: impl Iterator<Item = &'a MissingGlyph>) -> Vec<Length> {
             break;
         }
         length.bytes += cluster.len();
-        length.cells += if cluster.is_ascii() { 1 } else { 2 };
         ends.push(length);
     }
     ends
 }
 
+fn letter(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '\'' | '’')
+}
+
 fn splits_word(text: &str, at: usize) -> bool {
-    let letter = |c: char| c.is_ascii_alphanumeric() || matches!(c, '\'' | '’');
     text[..at].ends_with(letter) && text[at..].starts_with(letter)
 }
 
@@ -123,20 +325,19 @@ fn abbreviate(name: &str, peers: &[&str], available: impl Fn(&str) -> bool) -> O
         }
         for head in &heads {
             let first = &name[..head.bytes];
-            if first.ends_with(' ') || head.chars + tail.chars >= BUTTON_MAX
-                || head.cells + tail.cells >= LABEL_CELLS
+            if first.ends_with(' ') || head.chars + tail.chars + GAP.chars().count() > BUTTON_MAX
                 || protected.iter().any(|word| word.end > head.bytes && word.start < start)
             {
                 continue;
             }
             let score = (
                 !splits_word(name, head.bytes) && !splits_word(name, start),
-                head.cells.min(tail.cells),
-                head.cells + tail.cells,
-                head.cells,
+                head.chars.min(2 * tail.chars),
+                head.chars + tail.chars,
+                head.chars,
             );
             if best.as_ref().is_none_or(|(rank, _)| score > *rank) {
-                let candidate = format!("{first}…{end}");
+                let candidate = format!("{first}{GAP}{end}");
                 if available(&candidate) {
                     best = Some((score, candidate));
                 }

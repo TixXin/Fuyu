@@ -4,19 +4,20 @@ use app_kit::form::{Form, FormTyped, RecordEdit, Value};
 use fuyu_api::SettingKind;
 use gpui::{Context, Entity, SharedString, Window};
 
-use super::{Edits, Issue, Json, Patch, SettingsWindow, ordinary, spec};
+use super::{Edits, Issue, Json, Patch, SettingsWindow, editable, records, spec};
 use crate::Entry;
 
 pub(super) enum Input {
     Field(SharedString, Value),
     Row(SharedString, RecordEdit),
     Clear(SharedString),
+    Reset(SharedString),
 }
 
 impl Input {
     fn key(&self) -> &SharedString {
         match self {
-            Self::Field(key, _) | Self::Row(key, _) | Self::Clear(key) => key,
+            Self::Field(key, _) | Self::Row(key, _) | Self::Clear(key) | Self::Reset(key) => key,
         }
     }
 
@@ -46,16 +47,26 @@ impl Input {
     }
 }
 
-pub(super) fn apply(entry: &mut Entry, input: &Input, edits: &mut Edits) -> Result<(), Issue> {
-    let (plugin, name) = spec::parts(input.key()).ok_or(Issue::Invalid)?;
-    let field = entry.settings.iter().find(|s| s.key == name).ok_or(Issue::Invalid)?;
-    if plugin != entry.plugin || !ordinary(field) || !entry.editable(field) || !entry.values.contains_key(name) {
-        return Err(Issue::Invalid);
+pub(super) fn apply(entry: &mut Entry, inputs: &[Input]) -> Result<Edits, Issue> {
+    let mut tables = Edits::new();
+    let mut edits = Edits::new();
+    let row = |input: &&Input| matches!(input, Input::Row(..));
+    for input in inputs.iter().filter(row).chain(inputs.iter().filter(|input| !row(input))) {
+        stage(entry, input, &mut edits, &mut tables)?;
     }
+    records::finish(entry, tables, &mut edits)?;
+    Ok(edits)
+}
+
+fn stage(entry: &mut Entry, input: &Input, edits: &mut Edits, tables: &mut Edits) -> Result<(), Issue> {
+    let (plugin, name) = spec::parts(input.key()).ok_or(Issue::Invalid)?;
+    if plugin != entry.plugin { return Err(Issue::Invalid); }
+    let field = editable(entry, name).ok_or(Issue::Invalid)?;
     let path = matches!(field.kind, SettingKind::File | SettingKind::Folder);
     let edit = match input {
         Input::Clear(_) if path => None,
-        Input::Clear(_) => return Err(Issue::Invalid),
+        Input::Reset(_) if super::reset::resettable(field) => None,
+        Input::Clear(_) | Input::Reset(_) => return Err(Issue::Invalid),
         Input::Field(_, Value::Text(text)) if path && text.is_empty()
             && field.details().is_ok_and(|details| !details.multiple) => None,
         Input::Field(_, value) if field.kind == SettingKind::Multi && field.extra.contains_key("options_from") => {
@@ -63,16 +74,7 @@ pub(super) fn apply(entry: &mut Entry, input: &Input, edits: &mut Edits) -> Resu
             Some(value)
         }
         Input::Field(_, value) => Some(spec::stored(field, value).ok_or(Issue::Invalid)?),
-        Input::Row(_, RecordEdit::Reset) if field.kind == SettingKind::List && field.extra.contains_key("item_fields") => None,
-        Input::Row(_, edit) => {
-            let value = spec::edit_records(entry, field, edit).ok_or(Issue::Invalid)?;
-            if !field.accepts(&value) {
-                entry.values.drafts.insert(name.to_owned(), value);
-                edits.remove(name);
-                return Ok(());
-            }
-            Some(value)
-        }
+        Input::Row(_, edit) => return records::stage(entry, field, edit, tables),
     };
     let value = edit.as_ref().unwrap_or(&field.default).clone();
     entry.values.drafts.remove(name);
@@ -87,6 +89,11 @@ impl SettingsWindow {
         if !self.review.is_empty() {
             message.push_str(&spec::text(self.lang, " 未保存的草稿：", " Unsaved drafts: "));
             for (key, draft) in &self.review {
+                if key.starts_with("record ") || draft.as_ref().and_then(Json::as_array)
+                    .is_some_and(|rows| rows.iter().any(Json::is_object)) {
+                    message.push_str(&spec::text(self.lang, " 列表", " List"));
+                    continue;
+                }
                 let text = match draft {
                     Some(value) => value.to_string(),
                     None => spec::text(self.lang, "恢复默认", "Reset to default").to_string(),
@@ -122,26 +129,34 @@ impl SettingsWindow {
         &mut self, form: &Entity<Form>, event: &FormTyped, cx: &mut Context<Self>,
     ) -> bool {
         let Some(value) = &event.value else {
+            if let Some(Input::Row(_, RecordEdit::Cell { value, .. })) = self.forms.typing.get(event.key.as_ref())
+                && form.read(cx).cell_edit(&event.key, value)
+                    .and_then(|(action, edit)| self.table_key(&action, &edit))
+                    .is_none_or(|key| !self.table_installed(&key))
+            {
+                return true;
+            }
             self.forms.typing.remove(event.key.as_ref());
             self.half_typed.remove(&event.key);
             return true;
         };
-        let input = if let Some((key, edit)) = form.read(cx).cell_edit(&event.key, value) {
-            Input::Row(key, edit)
-        } else if self.plugin_key(&event.key) {
-            Input::Field(event.key.clone(), value.clone())
-        } else {
-            return false;
-        };
-        if self.editable_plugin_field(input.key()).is_none() {
+        if let Some((action, edit)) = form.read(cx).cell_edit(&event.key, value) {
+            if let Some(key) = self.table_key(&action, &edit) && self.table_installed(&key) {
+                let input = Input::Row(key, edit);
+                self.forms.typing.retain(|_, old| !input.supersedes(old));
+                self.forms.typing.insert(event.key.to_string(), input);
+            }
+            return true;
+        }
+        if event.key.starts_with("record ") { return true; }
+        if !self.plugin_key(&event.key) { return false; }
+        if self.editable_plugin_field(&event.key).is_none() {
             self.unavailable();
             cx.notify();
             return true;
         }
-        if matches!(input, Input::Field(..)) {
-            self.half_typed.insert(event.key.clone(), value.clone());
-        }
-        self.forms.typing.insert(event.key.to_string(), input);
+        self.half_typed.insert(event.key.clone(), value.clone());
+        self.forms.typing.insert(event.key.to_string(), Input::Field(event.key.clone(), value.clone()));
         true
     }
 
@@ -160,9 +175,17 @@ impl SettingsWindow {
         };
         let mut shown = entry.clone();
         owner.project(&mut shown);
-        let mut edits = Edits::new();
-        for input in &inputs {
-            if let Err(why) = apply(&mut shown, input, &mut edits) {
+        let has_rows = inputs.iter().any(|input| matches!(input, Input::Row(..)));
+        let edits = match apply(&mut shown, &inputs) {
+            Ok(edits) => edits,
+            Err(why) if has_rows => {
+                if matches!(why, Issue::Blocked) {
+                    entry.values.drafts = shown.values.drafts;
+                }
+                self.problem = Some(why.message(self.lang));
+                return None;
+            }
+            Err(why) => {
                 for draft in &inputs {
                     if self.editable_plugin_field(draft.key()).is_some() && let Some(value) = draft.draft() {
                         self.review.insert(draft.key().to_string(), Some(value));
@@ -171,12 +194,25 @@ impl SettingsWindow {
                 self.show_review(why.message(self.lang));
                 return None;
             }
-        }
+        };
         entry.values.drafts = shown.values.drafts;
-        if !entry.values.drafts.is_empty() {
-            self.problem = Some(spec::text(self.lang, "检查列表的数量、格式和重复值", "Check the list size, format and duplicate values."));
+        if has_rows {
+            let invalid = spec::text(self.lang, "检查列表的数量、格式和重复值", "Check the list size, format and duplicate values.");
+            let blocked = Issue::Blocked.message(self.lang);
+            if !entry.values.drafts.is_empty() {
+                let held = entry.settings.iter().any(|s| entry.values.drafts.get(&s.key).is_some_and(|value| s.accepts(value)));
+                self.problem = Some(if held { blocked } else { invalid });
+            } else if self.problem.as_ref().is_some_and(|why| *why == invalid || *why == blocked) {
+                self.problem = None;
+            }
         }
         if edits.is_empty() { return None; }
+        if let [Input::Row(key, RecordEdit::Reset)] = inputs.as_slice()
+            && let Some((_, name)) = spec::parts(key)
+            && !owner.overridden(name)
+        {
+            return None;
+        }
         if let Some(Err(why)) = owner.tail.get() {
             let message = why.message(self.lang);
             for (name, value) in edits {
@@ -199,7 +235,7 @@ impl SettingsWindow {
         groups.into_iter().filter_map(|(plugin, inputs)| self.batch(&plugin, inputs)).collect()
     }
 
-    fn submit(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn submit(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
         let Some((plugin, _)) = spec::parts(input.key()) else { return };
         let plugin = plugin.to_owned();
         self.forms.typing.retain(|key, previous| {
@@ -219,7 +255,13 @@ impl SettingsWindow {
     }
 
     pub(in crate::window) fn change_row(&mut self, key: &SharedString, edit: &RecordEdit, window: &mut Window, cx: &mut Context<Self>) {
-        self.submit(Input::Row(key.clone(), edit.clone()), window, cx);
+        if !self.plugin_form_visible(window) { return; }
+        let target = self.table_key(key, edit);
+        let reset = matches!(edit, RecordEdit::Reset);
+        if reset && !self.allow_record_reset(target.as_ref().unwrap_or(key), window, cx) { return; }
+        let Some(key) = target else { return };
+        if !reset && !self.table_installed(&key) { return; }
+        self.submit(Input::Row(key, edit.clone()), window, cx);
     }
 
     pub(in crate::window) fn clear_paths(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {

@@ -5,12 +5,13 @@ use std::{
     sync::Arc,
 };
 
-use app_kernel::{Kernel, Status};
+use app_kernel::{Kernel, PluginRecord, PluginState, Status};
 use app_kit::{Draw, form::{Form, Request}};
-use fuyu_api::{Manifest, Surface, view::Node};
+use fuyu_api::{Frame, Manifest, Point, SettingsBlock, Surface, view::Node};
 use gpui::{AnyWindowHandle, App, Entity, EntityId, Global, SharedString, Task, WeakEntity, Window, WindowId};
 
-use super::Draft;
+use super::{Draft, decode};
+use crate::store::ReadOwner;
 
 type Mount = dyn Fn(&Rc<ViewSlot>, Node, Option<Draft>, &mut Window, &mut App) -> Option<Draw>;
 
@@ -28,6 +29,49 @@ struct Host {
     seen: RefCell<HashSet<(String, Surface)>>,
 }
 
+#[derive(Clone)]
+pub(super) struct Installation {
+    host: Option<Weak<Host>>,
+    pub(super) owner: ReadOwner,
+}
+
+impl Installation {
+    pub(super) fn new(owner: &ReadOwner) -> Self {
+        Self { host: None, owner: owner.clone() }
+    }
+
+    pub(super) fn bound(&self) -> bool {
+        self.host.is_some()
+    }
+
+    pub(super) fn bind(&mut self, host: &ViewHost) {
+        self.host.get_or_insert_with(|| Rc::downgrade(&host.0));
+    }
+
+    pub(super) fn same(&self, other: &Self) -> bool {
+        self.owner == other.owner && match (&self.host, &other.host) {
+            (Some(a), Some(b)) => a.ptr_eq(b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    pub(super) fn manifest(&self, host: &ViewHost) -> Option<Arc<Manifest>> {
+        if !self.host.as_ref()?.ptr_eq(&Rc::downgrade(&host.0)) { return None; }
+        self.owner.upgrade()
+    }
+}
+
+fn available(state: &PluginState) -> bool {
+    state.saved_on() && !state.paused && !state.runtime_blocked && !state.update_pending
+        && matches!(state.status, Some(Status::Running | Status::Idle | Status::Starting))
+}
+
+fn checked(state: &PluginState, manifest: &Arc<Manifest>) -> bool {
+    available(state) && state.runtime == manifest.runtime
+        && state.version.as_deref() == Some(manifest.version.as_str()) && state.matches_manifest(manifest) == Some(true)
+}
+
 pub struct ViewSlot {
     host: ViewHost,
     pub window: AnyWindowHandle,
@@ -35,9 +79,11 @@ pub struct ViewSlot {
     pub key: SharedString,
     pub plugin: String,
     pub surface: Surface,
+    block: SettingsBlock,
     manifest: std::sync::Weak<Manifest>,
     pub(super) task: RefCell<Option<Task<()>>>,
-    pub(super) request: Cell<Request>,
+    request: Cell<Request>,
+    dispatch: Cell<Option<Arc<()>>>,
     active: Cell<bool>,
     editable: Cell<bool>,
 }
@@ -71,7 +117,7 @@ impl ViewHost {
         let mut first = true;
         for other in self.slots() {
             if other.plugin == slot.plugin && other.surface == slot.surface {
-                first = false;
+                if other.manifest.ptr_eq(&slot.manifest) { first = false; }
                 other.editable.set(false);
             }
         }
@@ -93,19 +139,18 @@ impl ViewHost {
 
     pub fn forget(&self, plugin: &str, cx: &mut App) {
         for slot in self.slots() {
-            if slot.plugin == plugin { slot.retry(cx); }
+            if slot.plugin == plugin && slot.render_owner().is_none() { slot.reject(slot.request(), cx); }
         }
     }
 
     pub fn prune(&self, cx: &mut App) {
         let slots = self.slots();
         if slots.is_empty() { return; }
-        let plugins = self.kernel().plugins();
+        let states = self.kernel().plugin_states();
         for slot in slots {
-            if !plugins.iter().any(|plugin| *plugin.id == *slot.plugin
-                && matches!(plugin.status, Status::Running | Status::Idle | Status::Starting)
-                && plugin.manifest.as_ref().is_some_and(|manifest| slot.belongs_to(manifest))) {
-                slot.retry(cx);
+            if !matches!(states.get(&slot.plugin), Some(PluginRecord::Installed(state))
+                if slot.manifest.upgrade().is_some_and(|manifest| checked(state, &manifest))) {
+                slot.reject(slot.request(), cx);
             }
         }
     }
@@ -120,11 +165,13 @@ impl ViewHost {
 impl ViewSlot {
     pub(super) fn new(
         host: ViewHost, window: AnyWindowHandle, form: &Entity<Form>, key: SharedString,
-        surface: Surface, manifest: &Arc<Manifest>, request: Request,
+        block: &SettingsBlock, manifest: &Arc<Manifest>, request: Request,
     ) -> Rc<Self> {
         Rc::new(Self {
-            host, window, form: form.downgrade(), key, plugin: manifest.id.clone(), surface,
+            host, window, form: form.downgrade(), key, plugin: manifest.id.clone(),
+            surface: Surface::new(Point::Settings, block.view_id.clone()), block: block.clone(),
             manifest: Arc::downgrade(manifest), task: RefCell::default(), request: Cell::new(request),
+            dispatch: Cell::default(),
             active: Cell::new(false), editable: Cell::new(false),
         })
     }
@@ -149,18 +196,62 @@ impl ViewSlot {
         self.host.kernel()
     }
 
+    pub(super) fn owner(&self) -> Option<PluginState> {
+        let manifest = self.manifest.upgrade()?;
+        let PluginRecord::Installed(state) = self.kernel().plugin_states().remove(&self.plugin)? else { return None };
+        checked(&state, &manifest).then_some(state)
+    }
+
+    pub fn render_owner(&self) -> Option<PluginState> {
+        if !self.active() { return None; }
+        self.owner()
+    }
+
     pub fn running(&self) -> bool {
-        self.kernel().plugins().iter().any(|plugin| *plugin.id == *self.plugin
-            && matches!(plugin.status, Status::Running)
-            && plugin.manifest.as_ref().is_some_and(|manifest| self.belongs_to(manifest)))
+        self.render_owner().is_some_and(|state| matches!(state.status, Some(Status::Running)))
     }
 
-    fn belongs_to(&self, manifest: &Arc<Manifest>) -> bool {
-        self.manifest.ptr_eq(&Arc::downgrade(manifest))
+    pub(super) fn hosted_by(&self, host: &ViewHost) -> bool {
+        Rc::ptr_eq(&self.host.0, &host.0)
     }
 
-    pub(super) fn matches(&self, host: &ViewHost, surface: &Surface, manifest: &Arc<Manifest>) -> bool {
-        Rc::ptr_eq(&self.host.0, &host.0) && self.surface == *surface && self.belongs_to(manifest)
+    pub(super) fn matches(&self, host: &ViewHost, block: &SettingsBlock, manifest: &Arc<Manifest>) -> bool {
+        self.hosted_by(host) && self.block == *block && self.manifest.ptr_eq(&Arc::downgrade(manifest))
+    }
+
+    pub(super) fn replace_request(&self, request: Request) {
+        self.dispatch.take();
+        self.task.take();
+        self.request.set(request);
+    }
+
+    pub(super) fn render(&self) -> Option<impl Future<Output = Option<Node>> + Send + 'static + use<>> {
+        let owner = self.render_owner()?;
+        let request = self.request();
+        let frame = Frame::new(request.width, request.height, request.dark);
+        let render = self.kernel().render_for(&self.plugin, &owner, self.surface.clone(), frame);
+        let kernel = self.kernel().downgrade();
+        let plugin = self.plugin.clone();
+        let ticket = Arc::new(());
+        let pending = Arc::downgrade(&ticket);
+        self.dispatch.set(Some(ticket));
+        Some(async move {
+            let PluginRecord::Installed(now) = kernel.upgrade()?.plugin_states().remove(&plugin)? else { return None };
+            if !available(&now) || owner.same_package(&now) != Some(true) || pending.upgrade().is_none() { return None; }
+            decode(&render.await.ok()?)
+        })
+    }
+
+    pub(super) fn pending(&self, request: Request, cx: &App) -> bool {
+        self.active.get() && self.request() == request
+            && self.form.upgrade().is_some_and(|form| form.read(cx).current(&self.key, request))
+    }
+
+    pub(super) fn reject(&self, request: Request, cx: &mut App) {
+        if self.active.get() && self.request() == request
+            && self.form.update(cx, |form, cx| form.loaded(&self.key, request, None, cx)).is_err() {
+            self.leave();
+        }
     }
 
     pub(super) fn mount(self: &Rc<Self>, tree: Node, draft: Option<Draft>, window: &mut Window, cx: &mut App) -> Option<Draw> {
@@ -169,6 +260,7 @@ impl ViewSlot {
 
     pub fn redraw(&self, cx: &mut App) {
         if self.active() {
+            self.dispatch.take();
             let _ = self.form.update(cx, |form, cx| form.redraw(&self.key, cx));
         }
     }
@@ -182,9 +274,11 @@ impl ViewSlot {
 
     pub(super) fn leave(&self) {
         if !self.active.replace(false) { return; }
+        self.dispatch.take();
         self.task.take();
         self.host.0.slots.borrow_mut().retain(|slot| slot.strong_count() != 0 && !std::ptr::eq(slot.as_ptr(), self));
-        if !self.host.slots().iter().any(|other| other.plugin == self.plugin && other.surface == self.surface) {
+        if !self.host.slots().iter().any(|other| other.plugin == self.plugin && other.surface == self.surface
+            && (self.manifest.ptr_eq(&other.manifest) || other.render_owner().is_some())) && self.owner().is_some() {
             self.kernel().visible(&self.plugin, self.surface.clone(), false);
         }
     }

@@ -1,4 +1,5 @@
 mod query;
+mod search;
 #[cfg(test)]
 mod tests;
 
@@ -10,7 +11,7 @@ use std::{
 };
 
 use app_kernel::Kernel;
-use app_kit::form::{Form, FormAction, Request};
+use app_kit::form::{Form, FormAction, FormSearched, Request};
 use fuyu_api::{BoxFuture, Failure, SettingsOptions, SettingsQuery};
 use gpui::{App, Context, Entity, SharedString, Subscription, Task, WeakEntity, Window, WindowId};
 
@@ -48,6 +49,7 @@ struct State {
     form: WeakEntity<Form>,
     source: RefCell<Option<Rc<Source>>>,
     jobs: RefCell<HashMap<SharedString, Job>>,
+    typing: RefCell<Option<Task<()>>>,
     before_write: RefCell<Vec<Observed>>,
     check_write: Cell<bool>,
     writes: Cell<usize>,
@@ -67,7 +69,7 @@ impl OptionLoad {
     ) -> Self {
         let state = Rc::new(State {
             owner: window.window_handle().window_id(), form: form.downgrade(),
-            source: RefCell::default(), jobs: RefCell::default(),
+            source: RefCell::default(), jobs: RefCell::default(), typing: RefCell::default(),
             before_write: RefCell::default(), check_write: Cell::new(false),
             writes: Cell::new(0), failed: Cell::new(false), closed: Cell::new(false),
         });
@@ -89,6 +91,10 @@ impl OptionLoad {
             if !now.installed {
                 active.finish(key, cx);
                 return;
+            }
+            if now.entry.suggests(field) {
+                let name = spec::key(plugin, field);
+                form.update(cx, |form, cx| form.suggests(name, cx));
             }
             active.check_dependencies(now.entry);
             let Some(source) = active.ready() else {
@@ -125,6 +131,10 @@ impl OptionLoad {
                 job.pending = Some((wait, task));
             }
         });
+        let active = state.clone();
+        let searched = cx.subscribe_in(form, window, move |this, _, event: &FormSearched, window, cx| {
+            active.search(this, read, refresh, event, window, cx);
+        });
         let watch = state.clone();
         let changed = cx.observe_in(&cx.entity(), window, move |this, _, window, cx| {
             watch.check_page(this, read, window, cx);
@@ -142,7 +152,7 @@ impl OptionLoad {
             closing.close();
             async {}
         });
-        Self { state, _heard: vec![load, changed, resized, closed, quit] }
+        Self { state, _heard: vec![load, searched, changed, resized, closed, quit] }
     }
 
     pub fn window_id(&self) -> WindowId {
@@ -293,6 +303,7 @@ impl State {
     fn close(&self) {
         self.closed.set(true);
         self.jobs.borrow_mut().clear();
+        self.typing.take();
         self.forget_write();
         self.source.take();
     }

@@ -131,6 +131,8 @@ fn bench_on(edge: WingEdge, settings: WingSettings, cx: &mut TestAppContext) -> 
                 key: "new".into(),
                 name: "new".into(),
                 icon: "plus".into(),
+                tone: None,
+                active: false,
             };
             wing.set_pages(vec![page("notes"), page("todo")], vec![button], cx);
             wing.set_settings(settings, true, cx);

@@ -17,8 +17,8 @@ use fuyu_system_net::links::{
 use tokio::{sync::watch, time::Instant};
 
 use crate::{Net, Tls};
-use book::{Book, Bye, Dialing, Port};
-use dial::{Address, Line};
+use book::{Book, Bye, Dialing, Frame, Port};
+use dial::{Handshake, Line};
 use listen::{Rules, bind, is_path, serve};
 
 const USUAL_BYTES: u32 = 256 * 1024;
@@ -104,14 +104,14 @@ impl Links {
         if owner.is_empty() || !fits {
             return Err(Error::invalid("not something a plugin can dial").into());
         }
-        let address = Address::of(&dial.url)?;
+        let handshake = Handshake::of(&dial)?;
         let runtime = self.net.runtime()?;
         let (stop, stopped) = watch::channel(());
         let line = Line {
             book: Arc::clone(&self.book),
             tls: self.tls.clone(),
             owner: owner.to_owned(),
-            address,
+            handshake,
             ping: ping(dial.ping_ms, USUAL_DIAL_PING_MS),
             max_bytes: bytes(dial.max_bytes),
             dial: dial.clone(),
@@ -128,12 +128,27 @@ impl Links {
     }
 
     pub async fn send(&self, owner: &str, send: Send) -> Result<(), Failure> {
-        if send.text.len() > MAX_MESSAGE as usize {
-            let most = format!("a message has at most {MAX_MESSAGE} bytes");
-            return Err(Error::invalid(most).into());
-        }
+        let frame = match send.binary {
+            Some(_) if !send.text.is_empty() => {
+                return Err(Error::invalid("a message is either text or binary").into());
+            }
+            Some(data) => {
+                if data.0.len() > MAX_MESSAGE as usize {
+                    let most = format!("a message has at most {MAX_MESSAGE} bytes");
+                    return Err(Error::invalid(most).into());
+                }
+                Frame::Binary(data.0)
+            }
+            None => {
+                if send.text.len() > MAX_MESSAGE as usize {
+                    let most = format!("a message has at most {MAX_MESSAGE} bytes");
+                    return Err(Error::invalid(most).into());
+                }
+                Frame::Text(send.text)
+            }
+        };
         let out = self.book.sender(owner, send.link)?;
-        let sent = out.send(send.text).await;
+        let sent = out.send(frame).await;
         sent.map_err(|_| Error::gone("the link is closed").into())
     }
 

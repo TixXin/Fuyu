@@ -1,12 +1,16 @@
+mod card;
+
 use std::collections::BTreeSet;
 
 use app_kernel::{Kernel, PluginState, Preferences};
-use app_shell_core::desktop::{cards::Card, edit::merge, frame::Frame, settings::Saved};
+use app_shell_core::desktop::{MOST, cards::Card, edit::merge, frame::Frame, settings::Saved};
 use futures::FutureExt;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::DESKTOP;
+use crate::Desk;
+pub(super) use card::save_card;
 
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,14 +133,62 @@ pub(super) fn save(
     commit(kept, original, proposed, None)
 }
 
+fn numbered(raw: Option<&Value>, id: &str) -> bool {
+    raw.and_then(|value| value.get("items")).and_then(Value::as_array)
+        .is_some_and(|list| list.iter().any(|v| v["id"] == id))
+}
+
+fn same_instance(before: &Card, now: &Card) -> bool {
+    now.plugin == before.plugin
+        && now.widget == before.widget
+        && (now.revision > before.revision
+            || (now.revision == before.revision && now.settings == before.settings))
+}
+
 #[derive(Clone, Copy)]
 enum WidgetEdit<'a> {
     Add(&'a Card),
     Remove(&'a Card),
     Switch(&'a Card),
+    Take(&'a Card),
+    Back(&'a [Card]),
 }
 
 impl<'a> WidgetEdit<'a> {
+    fn undoing(original: &'a Saved, proposed: &'a Saved) -> Option<Self> {
+        if proposed.settings != original.settings {
+            return None;
+        }
+        let kept = original.cards.items.len();
+        if proposed.cards.items.len() <= kept {
+            let card = original.cards.items.iter().find(|&c| proposed.cards.get(&c.id).is_none())?;
+            let mut check = original.clone();
+            check.cards.remove(&card.id);
+            return (check == *proposed).then_some(Self::Take(card));
+        }
+        let (before, back) = proposed.cards.items.split_at(kept);
+        let first = back.first()?;
+        let mut last = original.cards.made;
+        for card in back {
+            let number = card.id.parse::<u64>().ok().filter(|number| *number > last)?;
+            if card.plugin != first.plugin || card.widget != first.widget {
+                return None;
+            }
+            last = number;
+        }
+        (before == original.cards.items
+            && proposed.cards.made == last
+            && !original.cards.has(&first.plugin, &first.widget))
+        .then_some(Self::Back(back))
+    }
+
+    fn card(self) -> Option<&'a Card> {
+        match self {
+            Self::Add(card) | Self::Remove(card) | Self::Switch(card) | Self::Take(card) => Some(card),
+            Self::Back(cards) => cards.first(),
+        }
+    }
+
     fn between(original: &'a Saved, proposed: &'a Saved) -> Option<Self> {
         let mut check = original.clone();
         let cards = &mut check.cards;
@@ -162,23 +214,22 @@ impl<'a> WidgetEdit<'a> {
 
     fn accepts(self, original: &Saved, current: &Saved, raw: Option<&Value>) -> bool {
         let cards = &current.cards;
-        let numbered = |id: &str| {
-            raw.and_then(|value| value.get("items")).and_then(Value::as_array)
-                .is_some_and(|list| list.iter().any(|v| v["id"] == id))
-        };
         match self {
             Self::Add(card) => !cards.has(&card.plugin, &card.widget) && cards.get(&card.id).is_none(),
             Self::Switch(before) => {
                 let Some(now) = cards.get(&before.id) else { return false };
-                numbered(&before.id)
-                    && now.plugin == before.plugin
-                    && now.widget == before.widget
-                    && (now.revision > before.revision
-                        || (now.revision == before.revision && now.settings == before.settings))
+                numbered(raw, &before.id) && same_instance(before, now)
             }
+            Self::Take(before) => cards.get(&before.id)
+                .is_none_or(|now| numbered(raw, &before.id) && same_instance(before, now)),
+            Self::Back(back) => cards.items.len() + back.len() <= MOST
+                && back.iter().all(|card| {
+                    !cards.has(&card.plugin, &card.widget)
+                        && card.id.parse::<u64>().is_ok_and(|number| number > cards.made)
+                }),
             Self::Remove(group) => original.cards.items.iter()
                 .filter(|card| card.plugin == group.plugin && card.widget == group.widget)
-                .all(|card| cards.get(&card.id).is_none() || numbered(&card.id)),
+                .all(|card| cards.get(&card.id).is_none() || numbered(raw, &card.id)),
         }
     }
 }
@@ -193,8 +244,31 @@ pub(super) fn save_widget(
     let Some(edit) = WidgetEdit::between(original, proposed) else {
         return Ok(DesktopSave::Conflict);
     };
-    let card = match edit {
-        WidgetEdit::Add(card) | WidgetEdit::Remove(card) | WidgetEdit::Switch(card) => card,
+    guarded(kept, kernel, original, proposed, expected, edit)
+}
+
+pub(super) fn save_undo(
+    desk: &Desk,
+    original: &Saved,
+    proposed: &Saved,
+    expected: &PluginState,
+) -> Result<DesktopSave, String> {
+    let (Some(edit), Some(kernel)) = (WidgetEdit::undoing(original, proposed), desk.plugin_kernel()) else {
+        return Ok(DesktopSave::Conflict);
+    };
+    guarded(&desk.kept, &kernel, original, proposed, Some(expected), edit)
+}
+
+fn guarded(
+    kept: &Preferences,
+    kernel: &Kernel,
+    original: &Saved,
+    proposed: &Saved,
+    expected: Option<&PluginState>,
+    edit: WidgetEdit<'_>,
+) -> Result<DesktopSave, String> {
+    let Some(card) = edit.card() else {
+        return Ok(DesktopSave::Conflict);
     };
     let restoring = matches!(edit, WidgetEdit::Switch(before) if before.click_through);
     kernel.with_desktop_widget(&card.plugin, &card.widget, expected, restoring, || {

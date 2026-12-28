@@ -1,5 +1,6 @@
 import { indicatorDuration, indicatorFrames, type IndicatorSpan, type SwitchAxis } from "../../lib/theme/pageSwitch";
 import type { PageSwitchIndicator } from "../../lib/settings/types";
+import { releaseAnimation } from "../../lib/theme/releaseAnimation";
 
 export const ARRIVING_CLASS = "settings-switch-arriving";
 
@@ -66,7 +67,7 @@ export function glideIndicator({ container, from, to, axis, mode, speed, ghostCl
     settled = true;
     withoutTransition(to, () => to.classList.remove(ARRIVING_CLASS));
     ghost.remove();
-    animation.cancel();
+    releaseAnimation(animation);
   };
   void animation.finished.then(settle, settle);
   return settle;

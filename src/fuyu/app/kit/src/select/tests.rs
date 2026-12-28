@@ -151,7 +151,7 @@ fn choosing_a_candidate_does_not_pick_or_close_a_select(cx: &mut TestAppContext)
             open: false, at: 0, target: Bounds::default(), handle: cx.focus_handle(),
             scroll: ScrollHandle::new(), search: None, _heard: None,
         });
-        let hand = Hand { state, options: Rc::new(tongues()), shown: Rc::new(tongues()), value: "zh".into(), search: true, on_pick: None };
+        let hand = Hand { state, options: Rc::new(tongues()), shown: Rc::new(tongues()), value: "zh".into(), search: true, on_pick: None, on_query: None };
         hand.open(window, cx);
         let search = hand.state.read(cx).search.clone().unwrap();
         search.update(cx, |search, cx| search.replace_and_mark_text_in_range(None, "ni", None, window, cx));

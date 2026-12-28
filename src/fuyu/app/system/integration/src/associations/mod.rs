@@ -1,5 +1,7 @@
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(any(windows, test))]
+mod open_with;
 #[cfg(windows)]
 mod win;
 
@@ -40,6 +42,9 @@ impl Offer {
                     ext.make_ascii_lowercase();
                     if crate::open::executable_extension(&ext[1..]) {
                         return Err(Error::invalid("cannot register executable files"));
+                    }
+                    if ext == ".json" {
+                        return Err(Error::invalid("cannot register .json files"));
                     }
                 }
                 types.sort();
@@ -116,6 +121,22 @@ impl Shell {
             let _ = command;
             Ok(())
         }
+    }
+
+    pub fn withdraw_unfit_association(&self, ext: &str) -> Result<bool> {
+        let state = self
+            .associations
+            .as_ref()
+            .ok_or_else(|| Error::unsupported("no registration"))?;
+        let _guard = state.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        real_desktop()?;
+        if !valid_types(&[ext.to_owned()]) {
+            return Err(Error::invalid("invalid association receipt"));
+        }
+        #[cfg(windows)]
+        return win::withdraw_unfit(ext);
+        #[cfg(target_os = "macos")]
+        Ok(false)
     }
 }
 

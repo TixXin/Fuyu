@@ -34,6 +34,15 @@ test("an unknown balance is a reason in words, never a zero", () => {
       assert.ok(view.full && view.brief && !/\d/.test(view.full + view.brief), `${state}: ${view.full}`);
     }
   }
+  for (const [text, open] of [[zh, /打开|没开/], [en, /Open WorkBuddy|closed/]]) {
+    const view = balanceView({ ...nothing, state: "notConnected" }, text);
+    assert.doesNotMatch(`${view.brief}\n${view.full}`, open, "an open WorkBuddy is not called closed");
+  }
+  const kept = balanceView({ ...ready, parts: null, state: "saved", updatedAt: Date.now() }, zh);
+  assert.match(kept.brief, /^[^/]*\d{2}:\d{2}.* 的结果 · 还没刷新$/, "a number kept from before a restart says when it was read");
+  const yesterday = Date.now() - 25 * 3_600_000;
+  const day = new Date(yesterday).toLocaleDateString([], { month: "numeric", day: "numeric" });
+  assert.ok(balanceView({ ...ready, state: "saved", updatedAt: yesterday }, zh).brief.startsWith(day), "a number from another day also says which day");
   assert.equal(balanceView({ ...ready, remaining: 0 }, zh).value, "0", "a real zero is still a zero");
   assert.equal(balanceView({ ...nothing, unlimited: true }, zh).value, "不限额");
   assert.match(balanceView({ ...ready, state: "rateLimited" }, zh).full, /^可用积分 3,394 · 已用 606 · .+ 的结果 · 稍后再查 · 基础 500 · 奖励 2,894$/);

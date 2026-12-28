@@ -19,7 +19,7 @@ use windows::Win32::{
 
 use super::{desktop, front, fullscreen, glass::Glass, order, screens::PLAIN_DPI, taskbar};
 use crate::{
-    panel::{Kind, Moment, Tint, Told},
+    panel::{Kind, Moment, Glazing, Told},
     rules::{
         focus::{Borrowed, Reason},
         front::FrontApp,
@@ -47,9 +47,15 @@ struct Inner {
     brink: Cell<Option<Outline>>,
     cut: RefCell<Option<Vec<Pixels>>>,
     glass: RefCell<Option<Glass>>,
+    glazed: Cell<(Option<Outline>, f32)>,
     borrowed: RefCell<Borrowed>,
     guard: RefCell<Guard>,
     waiting: RefCell<VecDeque<Work>>,
+}
+
+#[must_use]
+pub const fn keeps_out_of_pictures() -> bool {
+    true
 }
 
 struct Held(Rc<Inner>);
@@ -159,11 +165,6 @@ impl Inner {
 
     fn cut_for(&self, scale: f32) {
         let Some(scaled) = self.outlines.borrow().as_ref().map(|outlines| outlines.iter().chain(self.brink.get().as_ref()).map(|outline| outline.scaled(scale)).collect::<Vec<_>>()) else { return };
-        if let (Some(first), Ok(glass)) = (scaled.first(), self.glass.try_borrow())
-            && let Some(glass) = glass.as_ref()
-        {
-            drop(glass.fit(*first));
-        }
         let (client, outer) = (self.client(), order::frame(self.window).unwrap_or_default());
         let (right, down) = (client.left - outer.left, client.top - outer.top);
         let rows = rows(&scaled).iter().map(|row| Pixels { left: row.left + right, top: row.top + down, right: row.right + right, bottom: row.bottom + down }).collect::<Vec<_>>();
@@ -177,7 +178,11 @@ impl Inner {
         if let Ok(glass) = self.glass.try_borrow()
             && let Some(glass) = glass.as_ref()
         {
-            drop(glass.follow(self.window, self.client(), self.visible()));
+            let (glazed, opacity) = self.glazed.get();
+            if let Some(outline) = glazed {
+                drop(glass.fit(outline.scaled(self.scale()), opacity));
+            }
+            drop(glass.follow(self.window, self.client(), glazed.is_some() && self.visible()));
         }
     }
 }
@@ -233,6 +238,7 @@ impl Panel {
             brink: Cell::new(None),
             cut: RefCell::default(),
             glass: RefCell::default(),
+            glazed: Cell::default(),
             borrowed: RefCell::default(),
             guard: RefCell::default(),
             waiting: RefCell::default(),
@@ -353,8 +359,9 @@ impl Panel {
         self.0.0.cut();
     }
 
-    pub fn keep_out_of_pictures(&self) {
-        drop(unsafe { SetWindowDisplayAffinity(self.0.0.window, WDA_EXCLUDEFROMCAPTURE) });
+    pub fn keep_out_of_pictures(&self, on: bool) -> bool {
+        let affinity = if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+        self.alive() && unsafe { SetWindowDisplayAffinity(self.0.0.window, affinity) }.is_ok()
     }
 
     pub fn pass_through(&self, on: bool) {
@@ -397,19 +404,23 @@ impl Panel {
         step.note
     }
 
-    pub fn glass(&self, tint: Option<Tint>) -> bool {
-        let Some(tint) = tint else {
+    pub fn glass(&self, wanted: Option<Glazing>) -> bool {
+        if wanted.is_none() {
             self.0.0.glass.replace(None);
             return true;
-        };
-        if let Some(glass) = self.0.0.glass.borrow().as_ref() {
-            return glass.paint(tint).is_ok();
         }
-        let Ok(glass) = Glass::under(tint) else { return false };
+        if self.0.0.glass.borrow().is_some() {
+            return true;
+        }
+        let Ok(glass) = Glass::under() else { return false };
         self.0.0.glass.replace(Some(glass));
-        self.0.0.cut();
         self.0.0.glass_follows();
         true
+    }
+
+    pub fn glaze(&self, outline: Option<Outline>, opacity: f32) {
+        self.0.0.glazed.set((outline, opacity));
+        self.0.0.glass_follows();
     }
 
     pub fn take_keyboard(&self, why: Reason) -> bool {
@@ -427,6 +438,16 @@ impl Panel {
         self.0.0.borrowed.borrow_mut().note(why, previous.map(|front| front.0 as isize));
         drop(unsafe { SetFocus(Some(window)) });
         true
+    }
+
+    #[must_use]
+    pub fn lender(&self) -> Option<isize> {
+        self.0.0.borrowed.borrow().lender()
+    }
+
+    #[must_use]
+    pub fn came_back(&self, lender: isize) -> bool {
+        order::front() == Some(HWND(lender as *mut _))
     }
 
     pub fn give_back_keyboard(&self, why: Reason) {

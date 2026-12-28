@@ -1,4 +1,4 @@
-use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step};
+use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge};
 use gpui::{
     AnyElement, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Render,
@@ -225,6 +225,7 @@ impl Render for Island {
             None => shape,
         };
         self.cut_window(shape);
+        let (seen, under) = self.glaze(shape, frame.expanded, (ground_opacity, opacity), window, cx);
         self.put_down(window, cx);
         self.keep_moving(window, cx);
         if self.is_hidden() && self.said.is_none() {
@@ -271,12 +272,14 @@ impl Render for Island {
             let inside = scaled(self.settings.collapsed_scale, bar.draw(&theme, cx));
             layer(self.plan.width as f32, frame.collapsed, inside)
         });
+        let mut drawer = None;
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
                 Face::Peek => {
-                    let (width, _) = self.peek_size();
-                    let inside = self.draw_peek(&theme, cx);
-                    Some(layer(width as f32, frame.expanded, inside))
+                    let (inside, cards) = self.draw_peek(&theme, cx);
+                    let width = cards.width;
+                    drawer = Some(cards);
+                    Some(layer(width, frame.expanded, inside))
                 }
                 Face::Card => {
                     let width = WIDTH.max(self.bare_width) as f32;
@@ -305,6 +308,7 @@ impl Render for Island {
             .size_full()
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scrolled))
+            .children(self.live_frame(frame, opacity, drawer))
             .children(expanded)
             .children({
                 let presses = matches!(self.face, Face::Bar | Face::Strip | Face::Peek);
@@ -362,7 +366,7 @@ impl Render for Island {
             .children(self.grips(&theme, shape, cx))
             .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
-        let color = color.opacity(ground_opacity);
+        let color = seen.stops(color, self.put.stage().attached_edge == Some(Edge::Bottom));
         let guides = self.size_guides(&theme, shape).or_else(|| self.bar_guides(&theme, shape, window, cx));
         let island = div()
             .absolute()
@@ -376,6 +380,7 @@ impl Render for Island {
                 .size_full()
                 .opacity(opacity)
                 .children(self.picture_anchor())
+                .children(under)
                 .child(ground(shape, color))
                 .child(island)
                 .into_any_element();
@@ -386,6 +391,7 @@ impl Render for Island {
             .capture_key_down(cx.listener(|island, event: &KeyDownEvent, window, cx| {
                 if !event.is_held {
                     island.cancel_trail();
+                    island.cancel_line();
                 }
                 if event.keystroke.key != "escape" {
                     island.take_over_panel();
@@ -397,6 +403,7 @@ impl Render for Island {
             }))
             .capture_any_mouse_down(cx.listener(|island, event: &MouseDownEvent, window, cx| {
                 island.cancel_trail();
+                island.cancel_line();
                 island.peek.item_spots.borrow_mut().input.mouse = false;
                 island.take_over_panel();
                 if island.size_press(event, window, cx) {
@@ -409,12 +416,14 @@ impl Render for Island {
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(|island, _, window, cx| {
                 island.watch_trail_focus(window, cx);
+                island.watch_line_focus(window, cx);
             }))
             .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
                 if island.peek.item_spots.borrow().input.mouse {
                     cx.defer_in(window, |island, _, _| {
                         island.peek.item_spots.borrow_mut().input.mouse = false;
                         island.cancel_trail();
+                        island.cancel_line();
                     });
                 }
                 island.files_let_go(window, cx);
@@ -439,12 +448,14 @@ impl Render for Island {
             .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
                 island.trail_moved(event);
+                island.line_moved(event);
                 island.hears_alt(event.modifiers.alt, window, cx);
                 if !island.files.take_seen() {
                     island.pointer_seen(Some(spot(event)), window, cx);
                 }
             }))
             .child(hand(cx))
+            .children(under)
             .child(ground(shape, color))
             .child(island)
             .children(guides)

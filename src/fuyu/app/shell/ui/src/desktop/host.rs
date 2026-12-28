@@ -1,5 +1,10 @@
-use app_shell_core::desktop::{cards::Cards, settings::DesktopSettings};
-use gpui::{AnyElement, App, SharedString, Window};
+use std::path::PathBuf;
+
+use app_shell_core::{
+    board::size::WidgetSize,
+    desktop::{cards::Cards, settings::DesktopSettings},
+};
+use gpui::{AnyElement, App, EntityId, SharedString, Window};
 
 use crate::board::Piece;
 
@@ -12,8 +17,31 @@ pub enum DesktopDeed {
     Settings { id: SharedString },
 }
 
+pub enum MenuAction {
+    Size(WidgetSize),
+    Add { plugin: SharedString, widget: SharedString },
+    Lock(bool),
+    Through(bool),
+    Settings,
+    Remove,
+}
+
+pub type MenuGuard = Box<dyn Fn(&MenuAction) -> bool>;
+
 pub trait DesktopHost {
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement;
 
+    fn menu_guard(&self, desktop: EntityId, plugin: &str, widget: &str, listed: bool) -> Option<MenuGuard>;
+
+    fn hides_from_capture(&self, _plugin: &str, _widget: &str) -> bool {
+        false
+    }
+
     fn told(&self, _deed: DesktopDeed, _cx: &mut App) {}
+
+    fn takes_files(&self, _piece: &Piece, _cx: &App) -> bool {
+        false
+    }
+
+    fn files_dropped(&self, _piece: &Piece, _paths: Vec<PathBuf>, _cx: &mut App) {}
 }

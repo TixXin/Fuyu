@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, thread, time::Duration};
 
 use app_system_base::{
     Error, OsResultExt, Result,
@@ -7,22 +7,27 @@ use app_system_base::{
 };
 use windows::{
     Win32::{
-        Foundation::HANDLE,
+        Foundation::{HANDLE, LPARAM, WPARAM},
         System::Power::{
-            GetSystemPowerStatus, PowerCreateRequest, PowerRequestDisplayRequired,
-            PowerRequestSystemRequired, PowerSetRequest, SYSTEM_POWER_STATUS,
+            GetPwrCapabilities, GetSystemPowerStatus, PowerCreateRequest,
+            PowerRequestDisplayRequired, PowerRequestSystemRequired, PowerSetRequest,
+            SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS, SetSuspendState,
         },
         System::RemoteDesktop::{
             NOTIFY_FOR_THIS_SESSION, WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSFreeMemory,
             WTSINFOEXW, WTSQuerySessionInformationW, WTSRegisterSessionNotification,
             WTSSessionInfoEx, WTSUnRegisterSessionNotification,
         },
+        System::Shutdown::LockWorkStation,
+        System::SystemInformation::GetTickCount,
         System::Threading::{
             POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0,
         },
+        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
         UI::WindowsAndMessaging::{
-            PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, WM_POWERBROADCAST,
-            WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+            HWND_BROADCAST, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+            PostMessageW, SC_MONITORPOWER, WM_POWERBROADCAST, WM_SYSCOMMAND, WM_WTSSESSION_CHANGE,
+            WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
         },
     },
     core::{Owned, PWSTR},
@@ -35,6 +40,9 @@ const LOCKED: i32 = 0;
 const UNPLUGGED: u8 = 0;
 const NO_BATTERY: u8 = 128;
 const UNKNOWN: u8 = 255;
+const INPUT_AHEAD_MS: u32 = 60_000;
+const SLEEP_DELAY: Duration = Duration::from_millis(500);
+const MONITOR_OFF: isize = 2;
 
 pub struct Requests;
 
@@ -137,15 +145,88 @@ fn listen(
     })
 }
 
+fn idle_millis_between(last_input: u32, now: u32) -> u64 {
+    if last_input.wrapping_sub(now) < INPUT_AHEAD_MS {
+        return 0;
+    }
+    u64::from(now.wrapping_sub(last_input))
+}
+
+fn idle_millis() -> Result<u64> {
+    let mut info = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
+        return Err(Error::unsupported(
+            "Windows cannot tell how long input has been idle",
+        ));
+    }
+    Ok(idle_millis_between(info.dwTime, unsafe { GetTickCount() }))
+}
+
+fn sleep_supported(caps: &SYSTEM_POWER_CAPABILITIES) -> bool {
+    caps.SystemS1 || caps.SystemS2 || caps.SystemS3 || caps.AoAc
+}
+
+fn lock_screen() -> Result<()> {
+    unsafe { LockWorkStation() }.os()
+}
+
+fn sleep_system() -> Result<()> {
+    let mut caps = SYSTEM_POWER_CAPABILITIES::default();
+    if unsafe { GetPwrCapabilities(&mut caps) } && !sleep_supported(&caps) {
+        return Err(Error::unsupported(
+            "Windows does not support sleep on this computer",
+        ));
+    }
+    thread::Builder::new()
+        .name("fuyu-power-sleep".into())
+        .spawn(|| {
+            thread::sleep(SLEEP_DELAY);
+            let _ = unsafe { SetSuspendState(false, false, false) };
+        })
+        .map_err(|error| Error::failed(error.to_string()))?;
+    Ok(())
+}
+
+fn display_off() -> Result<()> {
+    unsafe {
+        PostMessageW(
+            Some(HWND_BROADCAST),
+            WM_SYSCOMMAND,
+            WPARAM(SC_MONITORPOWER as usize),
+            LPARAM(MONITOR_OFF),
+        )
+    }
+    .os()
+}
+
 impl Session for System {
     fn is_locked(&self) -> Result<bool> {
         session_locked()
+    }
+
+    fn idle_millis(&self) -> Result<u64> {
+        idle_millis()
     }
 
     fn on_battery(&self) -> Result<bool> {
         let mut status = SYSTEM_POWER_STATUS::default();
         unsafe { GetSystemPowerStatus(&mut status) }.os()?;
         Ok(uses_battery(&status))
+    }
+
+    fn lock_screen(&self) -> Result<()> {
+        lock_screen()
+    }
+
+    fn sleep(&self) -> Result<()> {
+        sleep_system()
+    }
+
+    fn display_off(&self) -> Result<()> {
+        display_off()
     }
 
     fn watch(&self, report: Report) -> Result<Subscription> {
@@ -239,11 +320,25 @@ mod tests {
     }
 
     #[test]
+    fn input_arriving_around_the_tick_read_is_not_treated_as_a_49_day_absence() {
+        assert_eq!(idle_millis_between(10_000, 9_984), 0);
+        assert_eq!(idle_millis_between(5, u32::MAX), 0);
+        assert_eq!(idle_millis_between(u32::MAX - 999, 1_000), 2_000);
+        assert_eq!(idle_millis_between(1_000, 61_500), 60_500);
+        assert_eq!(idle_millis_between(0, 40 * 86_400_000), 40 * 86_400_000);
+        let mut caps = SYSTEM_POWER_CAPABILITIES::default();
+        assert!(!sleep_supported(&caps));
+        caps.SystemS3 = true;
+        assert!(sleep_supported(&caps));
+    }
+
+    #[test]
     fn windows_takes_a_request_with_and_without_the_display() {
         let _system = Requests.keep(false, "Fuyu test").expect("保持系统唤醒");
         if !crate::desktop::available("保持显示器唤醒") {
             return;
         }
+        assert!(idle_millis().is_ok());
         let _display = Requests.keep(true, "Fuyu test").expect("保持显示器唤醒");
     }
 }

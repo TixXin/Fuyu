@@ -106,7 +106,7 @@ export function notifyUpdate(version: string, title: string, body: string) {
   return invoke<boolean>("updater_notify", { version, title, body });
 }
 
-export type UpdateDiagnostics = { osVersion: string; architecture: string };
+export type UpdateDiagnostics = { osVersion: string; architecture: string; workbuddyCredits: string | null };
 export function getUpdateDiagnostics() {
   return invoke<UpdateDiagnostics>("updater_diagnostics");
 }

@@ -1,17 +1,20 @@
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+use std::{collections::{HashMap, HashSet}, rc::Rc, sync::Arc};
 
-use app_kernel::{Kernel, News, Placed, PluginRecord, PluginState, PluginStates, Status};
+use app_kernel::{Kernel, News, Placed, PluginRecord, PluginState, PluginStates, Status, TrailStamp};
 use app_shell_ui::{Island, TrailEntry, TrailId, TrailTarget};
 use fuyu_api::Point;
 use fuyu_view::{Action, Line, Trail};
 use gpui::{Context, SharedString};
+use serde_json::value::RawValue;
 
-use super::{At, Bridge, convert, decode, first_page, said};
+use super::{At, Bridge, convert, decode, first_page, refresh::{Refresh, TrailOwner}, said};
 
 #[derive(Default)]
 pub(in crate::plugins) struct Presses {
     trails: HashMap<SharedString, BoundTrail>,
     trail_plugins: HashSet<Arc<str>>,
+    pub(super) refresh: Refresh,
+    pub(super) retired: Vec<At>,
     lines: HashMap<SharedString, Target>,
     conflicts: HashSet<Point>,
     pub(in crate::plugins) seen: Option<SharedString>,
@@ -25,8 +28,11 @@ pub(in crate::plugins) enum LinePress {
 
 struct BoundTrail {
     id: TrailId,
-    owner: PluginState,
+    entry: TrailEntry,
+    owner: TrailOwner,
+    content: Arc<RawValue>,
     target: Target,
+    preview: bool,
     pending: Option<Placed>,
 }
 
@@ -37,8 +43,10 @@ pub(super) fn trail_owner<'a>(states: &'a PluginStates, plugin: &str) -> Option<
 }
 
 impl BoundTrail {
-    fn continues(&self, owner: &PluginState, next: &Target) -> bool {
-        self.owner.same_package(owner) == Some(true)
+    fn continues(&self, owner: &TrailOwner, next: &Target) -> bool {
+        !self.preview && self.owner.package.same_package(&owner.package) == Some(true)
+            && self.owner.stamp.same_presence(&owner.stamp)
+            && (next.failed || self.owner.stamp.same_action(&owner.stamp))
             && self.target.at == next.at
             && self.target.action == next.action
             && self.target.page == next.page
@@ -46,16 +54,22 @@ impl BoundTrail {
             && (!next.failed || self.target.revision == next.revision)
     }
 
-    fn observe(&mut self, one: &Placed) -> bool {
-        if !self.target.owns(one) {
+    fn observe(&mut self, one: &Placed, stamp: &TrailStamp) -> bool {
+        if !self.target.owns(one)
+            || !self.owner.stamp.same_presence(stamp)
+            || (!self.preview && !self.target.failed && !self.owner.stamp.same_action(stamp))
+            || (self.target.failed && one.revision != self.target.revision)
+            || one.revision < self.target.revision
+            || (one.revision == self.target.revision && !Arc::ptr_eq(&self.content, &one.content))
+        {
             return false;
         }
         if let Some(pending) = &self.pending {
-            if pending.revision == one.revision {
-                return true;
-            }
-            if !self.target.same_action(pending) {
+            if one.revision < pending.revision {
                 return false;
+            }
+            if pending.revision == one.revision {
+                return Arc::ptr_eq(&pending.content, &one.content);
             }
         }
         self.pending = (one.revision != self.target.revision).then(|| one.clone());
@@ -72,7 +86,7 @@ pub(super) struct Target {
     revoked: bool,
 }
 
-fn key(placed: &Placed) -> SharedString {
+pub(super) fn key(placed: &Placed) -> SharedString {
     convert::key(&placed.plugin, &placed.surface.id)
 }
 
@@ -114,24 +128,28 @@ impl Target {
     }
 }
 
+fn grouped<T>(items: impl ExactSizeIterator<Item = (SharedString, T)>) -> HashMap<SharedString, Option<T>> {
+    let mut by_key = HashMap::with_capacity(items.len());
+    for (key, one) in items {
+        by_key.entry(key).and_modify(|target| *target = None).or_insert(Some(one));
+    }
+    by_key
+}
+
 impl Presses {
     pub(super) fn observe(&mut self, point: Point, placed: &[Placed]) -> HashSet<SharedString> {
-        let mut by_key = HashMap::with_capacity(placed.len());
-        for one in placed {
-            by_key.entry(key(one)).and_modify(|target| *target = None).or_insert(Some(one));
-        }
-        let live = |key: &SharedString| by_key.get(key).copied().flatten();
-        if point == Point::Collapsed {
-            self.trail_plugins.clear();
-            self.trail_plugins.extend(placed.iter().map(|one| one.plugin.clone()));
-            self.trails.retain(|key, bound| live(key).is_some_and(|one| bound.observe(one)));
-        } else if point == Point::Line {
+        let by_key = grouped(placed.iter().map(|one| (key(one), one)));
+        if point == Point::Line {
             for (key, target) in &mut self.lines {
-                if !live(key).is_some_and(|one| target.owns(one)) {
+                if !by_key.get(key).copied().flatten().is_some_and(|one| target.owns(one)) {
                     target.revoked = true;
                 }
             }
         }
+        self.ambiguous(point, by_key)
+    }
+
+    fn ambiguous<T>(&mut self, point: Point, by_key: HashMap<SharedString, Option<T>>) -> HashSet<SharedString> {
         let ambiguous: HashSet<_> = by_key.into_iter().filter_map(|(key, one)| one.is_none().then_some(key)).collect();
         if ambiguous.is_empty() {
             self.conflicts.remove(&point);
@@ -148,16 +166,74 @@ impl Presses {
         }
     }
 
-    pub(super) fn bind_trails(&mut self, items: Vec<(TrailEntry, PluginState, Target)>) -> Vec<(TrailEntry, TrailId)> {
-        let mut before = std::mem::take(&mut self.trails);
-        items.into_iter().map(|(entry, owner, target)| {
-            let id = before.remove(&entry.key)
+    fn retain_trails(&mut self, mut keep: impl FnMut(&SharedString, &mut BoundTrail) -> bool) {
+        self.trails.retain(|key, bound| {
+            if keep(key, bound) {
+                return true;
+            }
+            self.retired.push(bound.target.at.clone());
+            false
+        });
+    }
+
+    pub(super) fn reset_trails(&mut self) {
+        self.retain_trails(|_, _| false);
+        self.refresh.clear();
+    }
+
+    pub(super) fn observe_trails(&mut self, mut placed: Vec<(Placed, TrailStamp)>, states: &PluginStates) {
+        self.trail_plugins.clear();
+        self.trail_plugins.extend(placed.iter().map(|(one, _)| one.plugin.clone()));
+        let by_key = grouped(placed.iter().map(|pair| (key(&pair.0), pair)));
+        self.retain_trails(|key, bound| {
+            let Some((one, stamp)) = by_key.get(key).copied().flatten() else { return false };
+            stamp.is_unique() && bound.observe(one, stamp)
+                && trail_owner(states, &one.plugin).is_some_and(|owner| bound.owner.package.same_package(owner) == Some(true))
+        });
+        let ambiguous = self.ambiguous(Point::Collapsed, by_key);
+        if !ambiguous.is_empty() {
+            placed.retain(|(one, _)| !ambiguous.contains(&key(one)));
+        }
+        self.refresh.observe(placed, states);
+    }
+
+    pub(super) fn request_trails(&mut self, at: Option<&At>) {
+        let trails = &self.trails;
+        self.refresh.request(|key| {
+            trails.get(key).is_none_or(|bound| {
+                bound.pending.is_some() || (bound.target.failed && at.is_none_or(|at| at == &bound.target.at))
+            })
+        });
+    }
+
+    pub(super) fn can_preview(&self, key: &SharedString) -> bool {
+        self.trails.get(key).is_none_or(|bound| bound.preview)
+    }
+
+    pub(super) fn bind_trail(&mut self, mut entry: TrailEntry, owner: TrailOwner, content: Arc<RawValue>, mut target: Target) {
+        let key = entry.key.clone();
+        let pending = self.refresh.newer(&key, target.revision).cloned();
+        let preview = pending.is_some();
+        let id = if preview {
+            entry.page = None;
+            target.page = None;
+            target.action = Action::default();
+            TrailId::for_entry(false)
+        } else {
+            self.trails.remove(&key)
                 .filter(|old| old.continues(&owner, &target))
                 .map(|old| old.id)
-                .unwrap_or_default();
-            let bound = BoundTrail { id: id.clone(), owner, target, pending: None };
-            self.trails.insert(entry.key.clone(), bound);
-            (entry, id)
+                .unwrap_or_else(|| TrailId::for_entry(!target.action.is_empty() || target.page.is_some()))
+        };
+        self.trails.insert(key, BoundTrail { id, entry, owner, content, target, preview, pending });
+    }
+
+    pub(super) fn trail_entries(&self) -> Vec<(TrailEntry, TrailId)> {
+        self.refresh.order.iter().enumerate().filter_map(|(rank, key)| {
+            let bound = self.trails.get(key)?;
+            let mut entry = bound.entry.clone();
+            entry.rank = rank as u32;
+            Some((entry, bound.id.clone()))
         }).collect()
     }
 
@@ -191,7 +267,11 @@ impl Bridge {
     pub(in crate::plugins) fn refresh_trails(&self, news: &News, cx: &mut Context<Island>) {
         let refresh = match news {
             News::Status { plugin, status } if !matches!(status, Status::Running | Status::Idle) => {
-                self.presses.borrow_mut().trails.retain(|_, bound| bound.target.at.plugin != *plugin);
+                let mut presses = self.presses.borrow_mut();
+                presses.retain_trails(|_, bound| bound.target.at.plugin != *plugin);
+                presses.refresh.stop(plugin);
+                drop(presses);
+                self.repaint_trails(Self::trails, cx);
                 false
             }
             News::Status { plugin, .. } => self.presses.borrow().trail_plugins.contains(plugin),
@@ -203,29 +283,36 @@ impl Bridge {
         }
     }
 
-    pub(in crate::plugins) fn checked_trail(&self, pressed: &TrailTarget) -> Option<(At, Action)> {
+    pub(in crate::plugins) fn checked_trail(&self, pressed: &TrailTarget) -> Option<(At, Action, Rc<PluginState>)> {
         let kernel = self.kernel()?;
         let plugin = pressed.plugin().as_ref();
-        let page = pressed.page().and_then(|_| first_page(&kernel, plugin));
         let accepts = kernel.accepts_ui_requests(plugin);
-        let current = kernel.placed(Point::Collapsed);
+        let current = kernel.placed_trails();
         let states = kernel.plugin_states();
         let mut presses = self.presses.borrow_mut();
-        presses.observe(Point::Collapsed, &current);
+        if !presses.refresh.uses(&kernel) {
+            presses.reset_trails();
+            return None;
+        }
+        presses.observe_trails(current, &states);
         let bound = presses.trails.get(pressed.key())?;
         let target = &bound.target;
-        if pressed.id() != &bound.id || plugin != target.at.plugin.as_ref() || pressed.page() != target.page.as_ref() {
+        if bound.preview || pressed.id() != &bound.id
+            || plugin != target.at.plugin.as_ref() || pressed.page() != target.page.as_ref()
+        {
             return None;
         }
-        if !accepts || !trail_owner(&states, plugin).is_some_and(|now| bound.owner.same_package(now) == Some(true))
+        if !accepts || !trail_owner(&states, plugin).is_some_and(|now| bound.owner.package.same_package(now) == Some(true))
             || target.failed != self.failed.borrow().contains(&target.at)
             || bound.pending.as_ref().is_some_and(|one| !target.same_action(one))
-            || (target.action.is_empty() && (page.is_none() || page != target.page))
+            || (target.action.is_empty() && first_page(&kernel, plugin) != target.page)
         {
-            presses.trails.remove(pressed.key());
+            if let Some(old) = presses.trails.remove(pressed.key()) {
+                presses.retired.push(old.target.at);
+            }
             return None;
         }
-        Some((target.at.clone(), target.action.clone()))
+        bound.id.interactive().then(|| (target.at.clone(), target.action.clone(), bound.owner.package.clone()))
     }
 
     pub(in crate::plugins) fn line_press(&self, key: &SharedString) -> LinePress {

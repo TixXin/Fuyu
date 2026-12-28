@@ -1,7 +1,7 @@
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use app_shell_settings::{AtLogin, LoginItem};
@@ -155,7 +155,7 @@ impl Autostart {
             exe,
             identity,
             store,
-            Box::new(Path::exists),
+            Box::new(|path| path.try_exists().unwrap_or(true)),
             Box::new(|name| std::env::var(name).ok()),
         )
     }
@@ -208,6 +208,11 @@ impl Autostart {
 }
 
 impl WinAutostart {
+    fn commit_guard() -> MutexGuard<'static, ()> {
+        static WRITER: Mutex<()> = Mutex::new(());
+        WRITER.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn standing(&self) -> io::Result<Standing> {
         let Some(raw) = self.store.read_string(Key::Run, &self.name)? else {
             return Ok(Standing::Off);
@@ -227,10 +232,15 @@ impl WinAutostart {
     }
 
     fn set(&self, on: bool) -> io::Result<Standing> {
+        let _commit = Self::commit_guard();
         if on {
             let command = format_windows_command(&self.exe)?;
-            self.store.write_string(Key::Run, &self.name, &command)?;
-            if self.is_blocked()? {
+            let current = self.store.read_string(Key::Run, &self.name)?;
+            let blocked = self.is_blocked()?;
+            if current.as_deref() != Some(command.as_str()) {
+                self.store.write_string(Key::Run, &self.name, &command)?;
+            }
+            if blocked {
                 self.store.delete(Key::Approved, &self.name)?;
             }
             let verified = self.standing()?;
@@ -252,7 +262,7 @@ impl WinAutostart {
             && let Some(parsed) = parse_windows_command(&raw, self.env.as_ref())
         {
             let ours = same_windows_path(&parsed.exe, &self.exe);
-            if !ours && (self.exists)(&parsed.exe) {
+            if !ours && !self.stale_copy(&parsed.exe) {
                 return Ok(Standing::Elsewhere(parsed.exe));
             }
             self.store.delete(Key::Run, &self.name)?;
@@ -264,13 +274,7 @@ impl WinAutostart {
         let Some(raw) = self.store.read_string(Key::Run, &self.name)? else {
             return Ok(false);
         };
-        let Some(parsed) = parse_windows_command(&raw, self.env.as_ref()) else {
-            return Ok(false);
-        };
-        let ours = same_windows_path(&parsed.exe, &self.exe);
-        let stale = !ours && !(self.exists)(&parsed.exe);
-        let legacy = ours && !parsed.autostart;
-        if !stale && !legacy {
+        if !self.needs_repair(&raw) {
             return Ok(false);
         }
         let Ok(next) = format_windows_command(&self.exe) else {
@@ -279,8 +283,36 @@ impl WinAutostart {
         if next == raw {
             return Ok(false);
         }
+        let _commit = Self::commit_guard();
+        if self.store.read_string(Key::Run, &self.name)?.as_deref() != Some(raw.as_str())
+            || !self.needs_repair(&raw)
+        {
+            return Ok(false);
+        }
         self.store.write_string(Key::Run, &self.name, &next)?;
         Ok(true)
+    }
+
+    fn needs_repair(&self, raw: &str) -> bool {
+        let expanded = expand_win_env(raw, self.env.as_ref());
+        let Some((exe, args)) = windows_command_parts(&expanded) else {
+            return false;
+        };
+        let exe = Path::new(exe);
+        if same_windows_path(exe, &self.exe) {
+            return args.trim().is_empty();
+        }
+        matches!(args.trim(), "" | AUTOSTART) && self.stale_copy(exe)
+    }
+
+    fn stale_copy(&self, exe: &Path) -> bool {
+        let path = normalize_windows_path(exe);
+        let absolute = path.starts_with(r"\\")
+            || matches!(path.as_bytes(), [b'a'..=b'z', b':', b'\\', ..]);
+        absolute
+            && !path.contains('%')
+            && path.rsplit('\\').next() == normalize_windows_path(&self.exe).rsplit('\\').next()
+            && !(self.exists)(exe)
     }
 
     fn is_blocked(&self) -> io::Result<bool> {
@@ -331,6 +363,15 @@ pub(crate) fn parse_windows_command(
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Option<RunCommand> {
     let expanded = expand_win_env(raw, env);
+    let (exe, rest) = windows_command_parts(&expanded)?;
+    let autostart = rest.split_whitespace().any(|arg| arg == AUTOSTART);
+    Some(RunCommand {
+        exe: PathBuf::from(exe),
+        autostart,
+    })
+}
+
+fn windows_command_parts(expanded: &str) -> Option<(&str, &str)> {
     let value = expanded.trim();
     if value.is_empty() {
         return None;
@@ -345,11 +386,7 @@ pub(crate) fn parse_windows_command(
     if exe.is_empty() {
         return None;
     }
-    let autostart = rest.split_whitespace().any(|arg| arg == AUTOSTART);
-    Some(RunCommand {
-        exe: PathBuf::from(exe),
-        autostart,
-    })
+    Some((exe, rest))
 }
 
 fn split_unquoted_windows_command(value: &str) -> (&str, &str) {

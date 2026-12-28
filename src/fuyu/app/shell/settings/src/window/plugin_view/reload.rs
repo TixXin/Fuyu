@@ -120,6 +120,7 @@ async fn reload_reads_the_installed_screen_after_writes_and_keeps_unsubmitted_te
     settle(&view, cx).await;
     let query = |screen| SettingsQuery {
         key: "layout".into(), options_from: "layouts".into(), values: [("screen".into(), json!(screen))].into(),
+        query: String::new(),
     };
     assert_eq!(*calls.borrow(), [query("wide")]);
     let old = pending.borrow_mut().pop().unwrap();

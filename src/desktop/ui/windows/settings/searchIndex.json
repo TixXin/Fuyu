@@ -7120,12 +7120,12 @@
       "zh-CN": {
         "group": "系统右键与打开方式",
         "title": "让插件处理系统里的文件",
-        "description": "打开后，浮屿会把插件声明能处理的文件类型登记进系统的「打开方式」列表，并在右键菜单里加一项「用浮屿处理…」，点了以后由你选用哪个插件。只写当前用户的注册表，不改任何文件类型的默认程序；关掉、卸载插件或卸载浮屿时全部清掉。"
+        "description": "打开后，插件能处理的文件右键菜单里会多一项「用浮屿处理…」，点了以后由你选用哪个插件。你选过默认程序、或者至少有两个别的程序能打开的文件类型，还会在系统的「打开方式」里列出浮屿；其他类型不列，免得影响默认程序。只写当前用户的注册表，不改任何文件类型的默认程序；关掉、卸载插件或卸载浮屿时全部清掉。"
       },
       "en": {
         "group": "System context menu and Open with",
         "title": "Let plugins handle files from the system",
-        "description": "When on, Fuyu adds the file types plugins declare to the system Open with list and puts one \"Handle with Fuyu…\" entry in the right-click menu; you then pick the plugin. It only writes the current user's registry and never changes the default program of a file type. Turning it off, removing a plugin or uninstalling Fuyu clears every entry."
+        "description": "When on, files that plugins can handle get one \"Handle with Fuyu…\" entry in the right-click menu; you then pick the plugin. File types where you chose a default program, or that at least two other programs can open, also list Fuyu under Open with; other types do not, so their default stays as it is. It only writes the current user's registry and never changes the default program of a file type. Turning it off, removing a plugin or uninstalling Fuyu clears every entry."
       }
     },
     {

@@ -166,6 +166,7 @@ fn depends_on(key: &str, now: &Now) -> Option<&'static str> {
         "island/fixed_page" => "island/start",
         "island/peek_auto_expand_ms" => "island/trigger",
         "mac/hover_haptic_strength" => "mac/hover_haptic",
+        "look/idle_dim_seconds" | "look/idle_dim_opacity" => "look/idle_dim",
         "island/tuck.lip_height" | "island/tuck.narrow" => "island/tuck.style",
         "proxy/password" | "proxy/save" => return None,
         key if key.starts_with("proxy/") => "proxy/mode",
@@ -224,7 +225,7 @@ pub(super) fn additional(
     found
 }
 
-pub(super) fn redirect(key: &str, now: &Now) -> Option<SharedString> {
+pub(crate) fn redirect(key: &str, now: &Now) -> Option<SharedString> {
     if let Some((id, name)) = spec::parts(key) {
         let entry = now.facts.entries.iter().find(|entry| entry.plugin == id)?;
         let setting = entry.settings.iter().find(|setting| setting.key == name)?;

@@ -6,14 +6,23 @@ use fuyu_api::{PluginRuntime, SettingsOptions};
 use gpui::{Task, TestAppContext};
 use serde_json::json;
 
-use super::{edits::{Input, apply}, *};
+use super::{edits::Input, *};
 use crate::{
     Target,
     tests::{entry, lock, setting, source::{Told, facts}},
     window::writes::{WindowWrites, Work},
 };
 
+mod lists;
+mod reset;
+
 const ID: &str = "@demo/forms";
+
+fn apply(entry: &mut Entry, input: &Input, changes: &mut Edits) -> Result<(), Issue> {
+    changes.extend(edits::apply(entry, std::slice::from_ref(input))?);
+    Ok(())
+}
+
 const FIELDS: &str = r#"
 id = "@demo/forms"
 version = "1.0.0"
@@ -22,6 +31,18 @@ icon = "icon.svg"
 title = { zh = "表单", en = "Forms" }
 summary = { zh = "示例", en = "Sample" }
 settings = [
+  { key = "limit", kind = "number", default = 1, title = { zh = "限制", en = "Limit" } },
+  { key = "items", kind = "list", id_key = "uid", unique_by = "short", sortable = true, disabled_if = { key = "limit", is = 2 }, title = { zh = "项目", en = "Items" }, default = [
+    { uid = "a", short = "A", mark = "kept", on = true }, { uid = "b", short = "B", on = true }
+  ], item_fields = [
+    { key = "uid", kind = "text", title = { zh = "编号", en = "ID" } },
+    { key = "on", kind = "toggle", default = true, title = { zh = "启用", en = "Enabled" } },
+    { key = "short", kind = "text", default = "", disabled_if = { key = "on", is = false }, title = { zh = "简称", en = "Short name" } },
+    { key = "mark", kind = "text", default = "", show_if = { key = "on" }, title = { zh = "标记", en = "Mark" } },
+    { key = "fee", kind = "number", default = 1, disabled_if = { key = "rate", is = 2 }, title = { zh = "费用", en = "Fee" } },
+    { key = "rate", kind = "number", default = 1, title = { zh = "档位", en = "Rate" } },
+    { key = "score", kind = "number", default = 1, show_if = { key = "rate", is = [1, 3] }, title = { zh = "分数", en = "Score" } }
+  ] },
   { key = "title", kind = "text", default = "old", title = { zh = "标题", en = "Title" } },
   { key = "sound", kind = "toggle", default = true, title = { zh = "声音", en = "Sound" } },
   { key = "file", kind = "file", default = "", must_exist = true, title = { zh = "文件", en = "File" } },
@@ -51,11 +72,15 @@ struct Example {
 
 impl Example {
     async fn new(runtime: &str) -> Self {
+        Self::with_runner(runtime, Arc::new(Off), Arc::new(|_| {})).await
+    }
+
+    async fn with_runner(runtime: &str, runner: Arc<dyn Runner>, tells: app_kernel::Tells) -> Self {
         let home = tempfile::tempdir().unwrap();
         let kernel = Arc::new(Kernel::new(Options {
             home: home.path().join("engine"),
-            runner: Arc::new(Off),
-            tells: Arc::new(|_| {}),
+            runner,
+            tells,
             locale: "zh-CN".into(),
             utc_offset_min: Box::new(|| 0),
             fallback: Default::default(),
@@ -68,9 +93,13 @@ impl Example {
     }
 
     async fn install(&self, runtime: &str) {
+        self.install_fields(runtime, FIELDS).await;
+    }
+
+    async fn install_fields(&self, runtime: &str, fields: &str) {
         let folder = self.home.path().join("sample");
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("plugin.toml"), format!("runtime = \"{runtime}\"\n{FIELDS}")).unwrap();
+        fs::write(folder.join("plugin.toml"), format!("runtime = \"{runtime}\"\n{fields}")).unwrap();
         let code = if runtime == "rust" { "plugin.wasm" } else { "plugin.mjs" };
         fs::write(folder.join(code), b"unused").unwrap();
         self.kernel.install_local(folder, Source::File, Patience::User, true).await.unwrap();
@@ -301,6 +330,9 @@ fn only_the_editable_owner_can_change_a_field() {
         field("marked", Value::Text("ignored".into())),
         Input::Field("@demo/host sound".into(), Value::Flag(false)),
         Input::Clear(spec::key(ID, "sound")),
+        Input::Reset(spec::key(ID, "hidden")),
+        Input::Reset(spec::key(ID, "marked")),
+        Input::Reset("@demo/host sound".into()),
     ] {
         assert!(apply(&mut shown, &input, &mut edits).is_err());
     }

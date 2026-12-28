@@ -11,11 +11,11 @@ export declare const ApprovalsV1: Service<"agents.approvals/v1",
   {  },
   { arrived: Signal<null, import('./contracts.js').AgentsApprovalsApproval, "event">; closed: Signal<null, import('./contracts.js').AgentsApprovalsClosed, "event"> }>
 export declare const ControlV1: Service<"agents.control/v1",
-  { can: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsControlCan, false>; send: Method<import('./contracts.js').AgentsControlSay, import('./contracts.js').AgentsControlOutcome, false>; interrupt: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsControlOutcome, false>; archive: Method<import('./contracts.js').AgentsControlMark, null, false>; pin: Method<import('./contracts.js').AgentsControlMark, null, false>; seen: Method<import('./contracts.js').AgentsAgentsKey, null, false> },
+  { can: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsControlCan, false>; send: Method<import('./contracts.js').AgentsControlSay, import('./contracts.js').AgentsControlOutcome, false>; interrupt: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsControlOutcome, false>; new_session_options: Method<import('./contracts.js').AgentsControlNewSessionAsk, import('./contracts.js').AgentsControlNewSessionOptions, false>; start_session: Method<import('./contracts.js').AgentsControlStartSession, import('./contracts.js').AgentsControlStartedSession, false>; archive: Method<import('./contracts.js').AgentsControlMark, null, false>; pin: Method<import('./contracts.js').AgentsControlMark, null, false>; seen: Method<import('./contracts.js').AgentsAgentsKey, null, false> },
   {  },
   {  }>
 export declare const HarnessV1: Service<"agents.harness/v1",
-  { put: Method<Array<import('./contracts.js').AgentsSession>, null, false>; seen: Method<Array<import('./contracts.js').AgentsAgentsKey>, null, false>; approvals: Method<Array<import('./contracts.js').AgentsApprovalsApproval>, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
+  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
   {  },
   { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; wanted: Signal<null, null, "event"> }>
 export declare const TerminalsV1: Service<"terminals/v1",
@@ -27,9 +27,9 @@ export declare const KeepAwakeV1: Service<"keep-awake/v1",
   { status: Signal<null, import('./contracts.js').AgentsKeepAwakeStatus, "state"> },
   {  }>
 export declare const TranscriptV1: Service<"agents.transcript/v1",
-  { page: Method<import('./contracts.js').AgentsTranscriptAsk, import('./contracts.js').AgentsTranscriptPage, false> },
+  { page: Method<import('./contracts.js').AgentsTranscriptAsk, import('./contracts.js').AgentsTranscriptPage, false>; tool_output: Method<import('./contracts.js').AgentsTranscriptToolAsk, import('./contracts.js').AgentsTranscriptToolOutput, false> },
   {  },
-  {  }>
+  { appended: Signal<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsTranscriptEntry, "event">; stream: Signal<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsTranscriptPiece, "event"> }>
 export declare const AiV1: Service<"ai/v1",
   { ask: Method<import('./contracts.js').AiAiAsk, import('./contracts.js').AiAiPiece, true>; status: Method<import('./contracts.js').AiAiWhich, import('./contracts.js').AiAiStatus, false> },
   {  },
@@ -79,7 +79,7 @@ export declare const SnippetsV1: Service<"snippets/v1",
   {  },
   { changed: Signal<null, import('./contracts.js').ClipboardSnippetsChanged, "event"> }>
 export declare const IslandV1: Service<"island/v1",
-  { open: Method<import('./contracts.js').IslandOpen, null, false>; close: Method<null, null, false>; settings: Method<import('./contracts.js').IslandSettings, null, false>; open_window: Method<import('./contracts.js').IslandWindowsOpenInstance, null, false>; close_window: Method<import('./contracts.js').IslandCloseWindow, null, false>; hold: Method<import('./contracts.js').IslandHold, null, false>; stay: Method<import('./contracts.js').IslandStay, null, false>; update_window: Method<import('./contracts.js').IslandWindowsUpdateWindow, null, false>; windows: Method<null, Array<import('./contracts.js').IslandWindowsWindowInfo>, false> },
+  { open: Method<import('./contracts.js').IslandOpen, null, false>; close: Method<null, null, false>; settings: Method<import('./contracts.js').IslandSettings, null, false>; open_window: Method<import('./contracts.js').IslandWindowsOpenInstance, null, false>; close_window: Method<import('./contracts.js').IslandCloseWindow, null, false>; hold: Method<import('./contracts.js').IslandHold, null, false>; stay: Method<import('./contracts.js').IslandStay, null, false>; update_window: Method<import('./contracts.js').IslandWindowsUpdateWindow, null, false>; windows: Method<null, Array<import('./contracts.js').IslandWindowsWindowInfo>, false>; list_widgets: Method<null, Array<import('./contracts.js').IslandDesktopWidget>, false>; add_widget: Method<import('./contracts.js').IslandAddWidget, import('./contracts.js').IslandDesktopWidget, false>; remove_widget: Method<import('./contracts.js').IslandRemoveWidget, null, false> },
   {  },
   { window_changed: Signal<null, import('./contracts.js').IslandWindowsWindowInfo, "event"> }>
 export declare const LyricsV1: Service<"lyrics/v1",
@@ -127,13 +127,17 @@ export declare const CommandsV1: Service<"commands/v1",
   {  },
   { changed: Signal<null, null, "event"> }>
 export declare const IntentsV1: Service<"intents/v1",
-  { find: Method<import('./contracts.js').PluginsIntentsFind, Array<import('./contracts.js').PluginsIntentsTarget>, false>; dispatch: Method<import('./contracts.js').PluginsIntentsDispatch, import('./contracts.js').PluginsIntentsReceipt, false> },
+  { find: Method<import('./contracts.js').PluginsIntentsFind, Array<import('./contracts.js').PluginsIntentsTarget>, false>; dispatch: Method<import('./contracts.js').PluginsIntentsDispatch, import('./contracts.js').PluginsIntentsReceipt, false>; answering: Method<import('./contracts.js').PluginsIntentsPayload, Array<import('./contracts.js').PluginsIntentsTarget>, false>; call: Method<import('./contracts.js').PluginsIntentsDispatch, import('./contracts.js').PluginsIntentsAnswered, false> },
   {  },
   {  }>
 export declare const NotificationsV1: Service<"notifications/v1",
   { show: Method<import('./contracts.js').PluginsNotificationsShow, import('./contracts.js').PluginsNotificationsDelivery, false>; close: Method<string, null, false> },
   {  },
   { acted: Signal<null, import('./contracts.js').PluginsNotificationsActed, "event"> }>
+export declare const OwnSettingsV1: Service<"own-settings/v1",
+  { patch: Method<import('./contracts.js').PluginsOwnSettingsPatch, null, false> },
+  {  },
+  {  }>
 export declare const ServicesV1: Service<"services/v1",
   { resolve: Method<Array<string>, Array<import('./contracts.js').PluginsServicesServiceStatus>, false> },
   {  },
@@ -179,11 +183,11 @@ export declare const DbV1: Service<"db/v1",
   {  },
   { changed: Signal<import('./system.js').DataDbWatch, import('./system.js').DataDbChanged, "event"> }>
 export declare const FsV1: Service<"fs/v1",
-  { read: Method<import('./system.js').DataFsRead, import('./system.js').DataFsContents, false>; write: Method<import('./system.js').DataFsPut, null, false>; edit: Method<import('./system.js').DataFsEditEdit, null, false>; undo: Method<import('./system.js').DataFsAt, boolean, false>; append: Method<import('./system.js').DataFsPut, null, false>; list: Method<import('./system.js').DataFsAt, import('./system.js').DataFsListing, false>; stat: Method<import('./system.js').DataFsStat, Array<import('./system.js').DataFsStatus>, false>; create_dir: Method<import('./system.js').DataFsAt, null, false>; rename: Method<import('./system.js').DataFsRename, null, false>; remove: Method<import('./system.js').DataFsRemove, null, false>; trash: Method<import('./system.js').DataFsAt, null, false>; known_dirs: Method<null, import('./system.js').DataFsKnownDirs, false> },
+  { read: Method<import('./system.js').DataFsRead, import('./system.js').DataFsContents, false>; write: Method<import('./system.js').DataFsPut, null, false>; edit: Method<import('./system.js').DataFsEditEdit, null, false>; undo: Method<import('./system.js').DataFsAt, boolean, false>; append: Method<import('./system.js').DataFsPut, null, false>; list: Method<import('./system.js').DataFsAt, import('./system.js').DataFsListing, false>; stat: Method<import('./system.js').DataFsStat, Array<import('./system.js').DataFsStatus>, false>; create_dir: Method<import('./system.js').DataFsAt, null, false>; rename: Method<import('./system.js').DataFsRename, null, false>; transfer: Method<import('./system.js').DataFsTransferTransfer, import('./system.js').DataFsTransferTransferProgress, true>; remove: Method<import('./system.js').DataFsRemove, null, false>; trash: Method<import('./system.js').DataFsAt, null, false>; known_dirs: Method<null, import('./system.js').DataFsKnownDirs, false> },
   {  },
   { changed: Signal<import('./system.js').DataFsWatch, import('./system.js').DataFsChanged, "event"> }>
 export declare const ScanV1: Service<"scan/v1",
-  { tree: Method<import('./system.js').DataScanTree, import('./system.js').DataScanTreePage, true>; lines: Method<import('./system.js').DataScanLines, import('./system.js').DataScanLinesPage, true> },
+  { tree: Method<import('./system.js').DataScanTree, import('./system.js').DataScanTreePage, true>; lines: Method<import('./system.js').DataScanLines, import('./system.js').DataScanLinesPage, true>; stream_lines: Method<import('./system.js').DataScanStreamLines, import('./system.js').DataScanStreamLinesPage, true> },
   {  },
   { tail: Signal<import('./system.js').DataScanTail, import('./system.js').DataScanGrown, "event"> }>
 export declare const TextV1: Service<"text/v1",
@@ -195,7 +199,7 @@ export declare const AccessibilityV1: Service<"accessibility/v1",
   { focused: Signal<null, import('./system.js').DesktopAccessibilityFocused | null, "state"> },
   {  }>
 export declare const AppsV1: Service<"apps/v1",
-  { front: Method<null, import('./system.js').DesktopAppsApp | null, false>; installed: Method<null, Array<import('./system.js').DesktopAppsInstalled>, false>; launch: Method<import('./system.js').DesktopAppsLaunch, null, false>; info: Method<string, import('./system.js').DesktopAppsInfo, false> },
+  { front: Method<null, import('./system.js').DesktopAppsApp | null, false>; installed: Method<null, Array<import('./system.js').DesktopAppsInstalled>, false>; launch: Method<import('./system.js').DesktopAppsLaunch, null, false>; info: Method<string, import('./system.js').DesktopAppsInfo, false>; activate: Method<import('./system.js').DesktopAppsActivate, null, false> },
   { front: Signal<null, import('./system.js').DesktopAppsApp | null, "state"> },
   { changed: Signal<null, null, "event"> }>
 export declare const OsPermissionV1: Service<"os-permission/v1",
@@ -203,7 +207,7 @@ export declare const OsPermissionV1: Service<"os-permission/v1",
   {  },
   { changed: Signal<null, import('./system.js').DesktopPermissionChanged, "event"> }>
 export declare const WindowsV1: Service<"windows/v1",
-  { list: Method<null, Array<import('./system.js').DesktopWindowsWindow>, false>; front: Method<null, import('./system.js').DesktopWindowsWindow | null, false>; focus: Method<import('./system.js').DesktopWindowsFocus, null, false>; place: Method<import('./system.js').DesktopWindowsPlace, import('./system.js').DesktopWindowsBounds, false>; covered: Method<null, Array<import('./system.js').DesktopWindowsBounds>, false> },
+  { list: Method<null, Array<import('./system.js').DesktopWindowsWindow>, false>; front: Method<null, import('./system.js').DesktopWindowsWindow | null, false>; focus: Method<import('./system.js').DesktopWindowsFocus, null, false>; place: Method<import('./system.js').DesktopWindowsPlace, import('./system.js').DesktopWindowsBounds, false>; set_state: Method<import('./system.js').DesktopWindowsSetState, null, false>; covered: Method<null, Array<import('./system.js').DesktopWindowsBounds>, false> },
   { front: Signal<null, import('./system.js').DesktopWindowsWindow | null, "state">; covered: Signal<null, Array<import('./system.js').DesktopWindowsBounds>, "state"> },
   { flashed: Signal<null, import('./system.js').DesktopWindowsWindow, "event"> }>
 export declare const ImageV1: Service<"image/v1",
@@ -211,25 +215,37 @@ export declare const ImageV1: Service<"image/v1",
   {  },
   {  }>
 export declare const OcrV1: Service<"ocr/v1",
-  { recognize: Method<import('./system.js').ImageOcrLook, import('./system.js').ImageOcrRecognized, false>; read_qr: Method<import('./system.js').ImageOcrLook, import('./system.js').ImageOcrCodes, false> },
+  { recognize: Method<import('./system.js').ImageOcrLook, import('./system.js').ImageOcrRecognized, false>; read_qr: Method<import('./system.js').ImageOcrLook, import('./system.js').ImageOcrCodes, false>; languages: Method<null, import('./system.js').ImageOcrLanguages, false>; open_language_settings: Method<null, null, false> },
   {  },
   {  }>
 export declare const ClipboardV1: Service<"clipboard/v1",
   { read: Method<import('./system.js').InputClipboardRead, import('./system.js').InputClipboardCurrent, false>; write: Method<import('./system.js').InputClipboardWrite, null, false>; formats: Method<null, import('./system.js').InputClipboardFormats, false>; owner: Method<null, import('./system.js').InputClipboardOwner, false>; borrow: Method<import('./system.js').InputClipboardBorrow, import('./system.js').InputClipboardBorrowed, false>; give_back: Method<import('./system.js').InputClipboardGiveBack, null, false> },
   {  },
   { watch: Signal<import('./system.js').InputClipboardWatch, import('./system.js').InputClipboardChange, "event"> }>
+export declare const DragV1: Service<"drag/v1",
+  { start: Method<import('./system.js').InputDragDragFiles, import('./system.js').InputDragDragOutcome, false> },
+  {  },
+  {  }>
 export declare const HotkeyV1: Service<"hotkey/v1",
   { register: Method<import('./system.js').InputHotkeyRegister, null, false>; unregister: Method<import('./system.js').InputHotkeyUnregister, null, false>; conflicts: Method<import('./system.js').InputHotkeyCheck, import('./system.js').InputHotkeyConflicts, false>; record: Method<null, null, false>; stop_recording: Method<null, null, false>; grab: Method<import('./system.js').InputHotkeyGrab, null, false> },
   {  },
   { pressed: Signal<null, import('./system.js').InputHotkeyHit, "event">; released: Signal<null, import('./system.js').InputHotkeyHit, "event">; recorded: Signal<null, import('./system.js').InputHotkeyRecorded, "event"> }>
-export declare const PasteV1: Service<"paste/v1",
-  { paste: Method<import('./system.js').InputPastePaste, import('./system.js').InputPastePasted, false>; target: Method<null, import('./system.js').DesktopAppsApp | null, false> },
+export declare const KeyboardV1: Service<"keyboard/v1",
+  { type_text: Method<import('./system.js').InputKeyboardTypeText, null, false>; key_tap: Method<import('./system.js').InputKeyboardKeyTap, null, false> },
   {  },
   {  }>
+export declare const PasteV1: Service<"paste/v1",
+  { paste: Method<import('./system.js').InputPastePaste, import('./system.js').InputPastePasted, false>; target: Method<null, import('./system.js').DesktopAppsApp | null, false>; paste_to: Method<import('./system.js').InputPastePasteTo, import('./system.js').InputPastePasted, false>; send_key: Method<import('./system.js').InputPasteWindowKey, import('./system.js').InputPastePasted, false> },
+  {  },
+  {  }>
+export declare const PointerMonitorV1: Service<"pointer-monitor/v1",
+  { set_regions: Method<import('./system.js').InputPointerSetRegions, null, false> },
+  {  },
+  { region: Signal<null, import('./system.js').InputPointerRegionCrossed, "event">; moved: Signal<import('./system.js').InputPointerMoveWatch, import('./system.js').InputPointerPointerAt, "event"> }>
 export declare const SelectionV1: Service<"selection/v1",
   { get: Method<null, import('./system.js').InputSelectionSelection, false> },
   {  },
-  {  }>
+  { picked: Signal<null, import('./system.js').InputSelectionPicked, "event"> }>
 export declare const AppearanceV1: Service<"appearance/v1",
   { current: Method<null, import('./system.js').IntegrationAppearanceLook, false>; theme: Method<null, import('./system.js').IntegrationAppearanceTheme, false>; accent: Method<null, number | null, false>; locale: Method<null, string, false> },
   { changed: Signal<null, import('./system.js').IntegrationAppearanceLook, "state"> },
@@ -255,15 +271,15 @@ export declare const CryptoV1: Service<"crypto/v1",
   {  },
   {  }>
 export declare const DeviceV1: Service<"device/v1",
-  { in_use: Method<null, import('./system.js').MachineDeviceInUse, false>; caps_lock: Method<null, import('./system.js').MachineDeviceLockState, false>; num_lock: Method<null, import('./system.js').MachineDeviceLockState, false>; set_caps_lock: Method<import('./system.js').MachineDeviceSetLock, null, false> },
-  { in_use: Signal<null, import('./system.js').MachineDeviceInUse, "state">; caps_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state">; num_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state"> },
+  { in_use: Method<null, import('./system.js').MachineDeviceInUse, false>; caps_lock: Method<null, import('./system.js').MachineDeviceLockState, false>; num_lock: Method<null, import('./system.js').MachineDeviceLockState, false>; set_caps_lock: Method<import('./system.js').MachineDeviceSetLock, null, false>; peripherals: Method<null, Array<import('./system.js').MachineDevicePeripheral>, false> },
+  { in_use: Signal<null, import('./system.js').MachineDeviceInUse, "state">; caps_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state">; num_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state">; peripherals: Signal<null, Array<import('./system.js').MachineDevicePeripheral>, "state"> },
   {  }>
 export declare const PowerV1: Service<"power/v1",
-  { is_locked: Method<null, import('./system.js').MachinePowerLocked, false>; source: Method<null, import('./system.js').MachinePowerSource, false> },
-  { awake: Signal<import('./system.js').MachinePowerKeepAwake, import('./system.js').MachinePowerAwake, "state">; source: Signal<null, import('./system.js').MachinePowerSource, "state"> },
+  { is_locked: Method<null, import('./system.js').MachinePowerLocked, false>; idle: Method<null, import('./system.js').MachinePowerIdle, false>; source: Method<null, import('./system.js').MachinePowerSource, false>; lock_screen: Method<null, null, false>; sleep: Method<null, null, false>; display_off: Method<null, null, false> },
+  { awake: Signal<import('./system.js').MachinePowerKeepAwake, import('./system.js').MachinePowerAwake, "state">; idle: Signal<import('./system.js').MachinePowerIdleAfter, import('./system.js').MachinePowerIdleState, "state">; source: Signal<null, import('./system.js').MachinePowerSource, "state"> },
   { sleep: Signal<null, null, "event">; wake: Signal<null, null, "event">; lock: Signal<null, null, "event">; unlock: Signal<null, null, "event"> }>
 export declare const ProcessV1: Service<"process/v1",
-  { run: Method<import('./system.js').MachineProcessRun, import('./system.js').MachineProcessOutput, false> & { readonly split: "output_parts" }; which: Method<import('./system.js').MachineProcessWhich, string | null, false>; login_env: Method<null, Record<string, string>, false>; list: Method<null, Array<import('./system.js').MachineProcessEntry>, false>; info: Method<import('./system.js').MachineProcessPid, import('./system.js').MachineProcessInfo, false>; info_env: Method<import('./system.js').MachineProcessNamed, import('./system.js').MachineProcessInfo, false>; keep: Method<import('./system.js').MachineProcessKeep, import('./system.js').MachineProcessKept, false>; kept: Method<null, Array<import('./system.js').MachineProcessKept>, false>; let_go: Method<import('./system.js').MachineProcessKeptId, boolean, false>; lines: Method<import('./system.js').MachineProcessFollow, Array<import('./system.js').MachineProcessSaid>, false> },
+  { run: Method<import('./system.js').MachineProcessRun, import('./system.js').MachineProcessOutput, false> & { readonly split: "output_parts" }; which: Method<import('./system.js').MachineProcessWhich, string | null, false>; login_env: Method<null, Record<string, string>, false>; list: Method<null, Array<import('./system.js').MachineProcessEntry>, false>; info: Method<import('./system.js').MachineProcessPid, import('./system.js').MachineProcessInfo, false>; info_env: Method<import('./system.js').MachineProcessNamed, import('./system.js').MachineProcessInfo, false>; keep: Method<import('./system.js').MachineProcessKeep, import('./system.js').MachineProcessKept, false>; kept: Method<null, Array<import('./system.js').MachineProcessKept>, false>; let_go: Method<import('./system.js').MachineProcessKeptId, boolean, false>; write_stdin: Method<import('./system.js').MachineProcessWriteStdin, null, false>; close_stdin: Method<import('./system.js').MachineProcessKeptId, null, false>; lines: Method<import('./system.js').MachineProcessFollow, Array<import('./system.js').MachineProcessSaid>, false> },
   {  },
   { said: Signal<import('./system.js').MachineProcessFollow, import('./system.js').MachineProcessSaid, "event">; exit: Signal<import('./system.js').MachineProcessWatch, import('./system.js').MachineProcessExit, "event"> }>
 export declare const SecretsV1: Service<"secrets/v1",
@@ -275,7 +291,7 @@ export declare const SysinfoV1: Service<"sysinfo/v1",
   { displays_awake: Signal<null, import('./system.js').MachineSysinfoDisplaysAwake, "state"> },
   {  }>
 export declare const VolumesV1: Service<"volumes/v1",
-  { external: Method<null, Array<import('./system.js').MachineVolumesVolume>, false> },
+  { external: Method<null, Array<import('./system.js').MachineVolumesVolume>, false>; eject: Method<import('./system.js').MachineVolumesEject, null, false> },
   {  },
   { changed: Signal<null, null, "event"> }>
 export declare const CharsetV1: Service<"charset/v1",
@@ -289,7 +305,7 @@ export declare const HttpServerV1: Service<"http-server/v1",
 export declare const LanV1: Service<"lan/v1",
   { announce: Method<import('./system.js').NetLanAnnounce, null, false>; quiet: Method<null, null, false> },
   { here: Signal<null, import('./system.js').NetLanHere, "state"> },
-  {  }>
+  { discovered: Signal<import('./system.js').NetLanBrowse, import('./system.js').NetLanFound, "event"> }>
 export declare const LinksV1: Service<"links/v1",
   { listen: Method<import('./system.js').NetLinksListen, import('./system.js').NetLinksListening, false>; unlisten: Method<null, null, false>; dial: Method<import('./system.js').NetLinksDial, null, false>; hang_up: Method<import('./system.js').NetLinksHangUp, null, false>; send: Method<import('./system.js').NetLinksSend, null, false>; hold: Method<import('./system.js').NetLinksHold, null, false>; close: Method<import('./system.js').NetLinksClose, null, false>; list: Method<null, Array<bigint>, false> },
   {  },
@@ -299,7 +315,7 @@ export declare const NetV1: Service<"net/v1",
   { status: Signal<null, import('./system.js').NetNetStatus, "state"> },
   {  }>
 export declare const SocketsV1: Service<"sockets/v1",
-  { listeners: Method<number, Array<import('./system.js').NetSocketsListener>, false> },
+  { listeners: Method<number, Array<import('./system.js').NetSocketsListener>, false>; listening_of: Method<number, Array<import('./system.js').NetSocketsListening>, false> },
   {  },
   {  }>
 export declare const TcpV1: Service<"tcp/v1",
@@ -315,8 +331,8 @@ export declare const RelayV1: Service<"relay/v1",
   {  },
   { asked: Signal<null, import('./system.js').RelayAsked, "event">; told: Signal<null, import('./system.js').RelayTold, "event">; gone: Signal<null, import('./system.js').RelayGone, "event">; holders: Signal<null, null, "event"> }>
 export declare const AudioV1: Service<"audio/v1",
-  { play: Method<import('./system.js').SoundAudioPlay, null, false>; stop: Method<import('./system.js').SoundAudioStop, null, false>; volume: Method<null, import('./system.js').SoundAudioVolume, false>; set_volume: Method<import('./system.js').SoundAudioSetVolume, null, false>; mute: Method<import('./system.js').SoundAudioMute, null, false> },
-  { volume: Signal<null, import('./system.js').SoundAudioVolume, "state"> },
+  { play: Method<import('./system.js').SoundAudioPlay, null, false>; stop: Method<import('./system.js').SoundAudioStop, null, false>; volume: Method<null, import('./system.js').SoundAudioVolume, false>; set_volume: Method<import('./system.js').SoundAudioSetVolume, null, false>; mute: Method<import('./system.js').SoundAudioMute, null, false>; outputs: Method<null, Array<import('./system.js').SoundAudioOutput>, false>; set_output: Method<import('./system.js').SoundAudioSetOutput, null, false> },
+  { volume: Signal<null, import('./system.js').SoundAudioVolume, "state">; outputs: Signal<null, Array<import('./system.js').SoundAudioOutput>, "state"> },
   {  }>
 export declare const MediaSessionV1: Service<"media-session/v1",
   { sessions: Method<null, import('./system.js').SoundMediaSessionSessions, false>; sounding: Method<null, Array<import('./system.js').SoundMediaSessionSounding>, false>; artwork: Method<import('./system.js').SoundMediaSessionTarget, import('./system.js').SoundMediaSessionArtwork | null, false>; play_pause: Method<import('./system.js').SoundMediaSessionTarget, null, false>; next: Method<import('./system.js').SoundMediaSessionTarget, null, false>; previous: Method<import('./system.js').SoundMediaSessionTarget, null, false>; seek: Method<import('./system.js').SoundMediaSessionSeek, null, false>; shuffle: Method<import('./system.js').SoundMediaSessionSetShuffle, null, false>; repeat: Method<import('./system.js').SoundMediaSessionSetRepeat, null, false>; press: Method<import('./system.js').SoundMediaSessionPress, null, false> },

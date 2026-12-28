@@ -1,8 +1,12 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+};
 
 use app_render::Page;
 use fuyu_view::{ChartKind, Columns, List, Node, Row, SendWhen, button, chart, column, input, list, row_item, series, text, toggle};
-use gpui::{Entity, Modifiers, MouseButton, Role, TestAppContext, VisualTestContext, point, px};
+use gpui::{Entity, Modifiers, MouseButton, Role, Task, TestAppContext, VisualTestContext, point, px};
 use serde_json::json;
 
 use crate::support::{Seen, act, set, show};
@@ -284,6 +288,38 @@ fn rows_dragged_to_another_program_are_told_only_when_they_landed(cx: &mut TestA
         landed.set(false);
         carry(cx);
         assert!(told.take().is_empty());
+    }
+}
+
+#[gpui::test]
+fn a_drag_the_system_carries_is_told_only_when_another_program_took_the_files(cx: &mut TestAppContext) {
+    let here = std::env::current_dir().expect("a folder");
+    let tree = List::of("shelf", [row_item("a", "甲").files([here.to_string_lossy().into_owned()])]).name("文件").on_dragged("gone");
+    let (_, told, cx) = show(cx, tree);
+    let taken = Rc::new(Cell::new(false));
+    let carried = Rc::new(RefCell::new(Vec::<PathBuf>::new()));
+    cx.update(|window, cx| {
+        let (taken, carried) = (Rc::clone(&taken), Rc::clone(&carried));
+        app_kit::DragOut::drive(
+            move |files, _, _| {
+                carried.borrow_mut().extend(files);
+                Some(Task::ready(taken.get()))
+            },
+            cx,
+        );
+        window.refresh();
+    });
+    for landed in [false, true] {
+        taken.set(landed);
+        let from = cx.middle(Role::ListItem, "甲");
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(from + point(px(20.0), px(0.0)), MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(point(px(-30.0), px(-30.0)), MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(point(px(-30.0), px(-30.0)), MouseButton::Left, Modifiers::default());
+        assert!(!cx.update(|_, cx| app_kit::DragOut::is_on(cx)));
+        assert_eq!(carried.take(), std::slice::from_ref(&here));
+        let expected = if landed { vec![json!({ "action": "\"gone\"", "list": "shelf", "value": ["a"] })] } else { Vec::new() };
+        assert_eq!(told.take(), expected);
     }
 }
 

@@ -4,7 +4,7 @@ use app_kit::{
     Lang, Size, Theme, Tone,
     button::Button,
     empty::{Empty, EmptyKind},
-    form::{FormEvent, FormSpec},
+    form::{Form, FormEvent, FormSpec},
     side_shell::SideShell,
     text::Text,
     toggle::Toggle,
@@ -15,8 +15,8 @@ use gpui::{
     Styled, Window, div,
 };
 
-use super::{FreshSettings, backup, pages, undo::UndoOf};
-use crate::pages::{GENERAL, LAYOUT, LOOK, MARKET, NOTICES, TROUBLE};
+use super::{FreshSettings, backup, pages};
+use crate::pages::{GENERAL, LAYOUT, MARKET, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 920.0;
 
@@ -49,7 +49,7 @@ impl FreshSettings {
     pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
-            LOOK => self.appearance.sections(&self.known.look, lang),
+            page if pages::is_look(page) => self.appearance.sections(&self.known.look, page, lang),
             _ => return self.topic_spec(lang),
         };
         Some(FormSpec {
@@ -63,17 +63,16 @@ impl FreshSettings {
         self.page_heard(event);
         if self.loaded && self.at == GENERAL {
             self.general_event(event, window, cx);
-        } else if self.loaded && self.at == LOOK {
+        } else if self.loaded && pages::is_look(&self.at) {
             self.appearance_event(event, window, cx);
         } else if self.loaded {
             self.topic_event(event, window, cx);
         }
     }
 
-    fn special(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+    fn special(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match self.at.as_ref() {
-            LOOK => self.themes(theme, window, cx),
-            "panel" => self.to_tabs(theme, cx),
+            pages::WINDOW_KEYS => self.keys_card(theme),
             MARKET => self.market_page(theme, cx),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
@@ -86,7 +85,7 @@ impl FreshSettings {
         if self.at == LAYOUT {
             return self.places_page(theme, cx);
         }
-        let special = self.loaded.then(|| self.special(theme, window, cx)).flatten();
+        let special = self.loaded.then(|| self.special(theme, cx)).flatten();
         if self.bare && self.loaded && special.is_none() {
             return self.topic_empty(theme.lang, cx);
         }
@@ -94,26 +93,22 @@ impl FreshSettings {
         let mut latest = None;
         if self.loaded {
             let links = self.topic_links(theme, cx);
-            column = if self.at == LOOK { column.children(special).children(links) } else { column.children(links).children(special) };
+            let (above, below) = if self.at == crate::pages::NOTICES { (None, links) } else { (links, None) };
+            column = column.children(above).children(special);
             if !self.bare {
-                column = column.child(self.form.clone());
+                column = column.child(Form::in_scroll(&self.form, &self.scroll));
             }
+            column = column.children(below);
             if self.at == pages::ABOUT_ID {
                 column = column.child(self.about_links(theme.lang));
             }
             if self.at == GENERAL {
+                column = column.children(self.restoration_entry(theme, cx));
                 let mut notices = self.general_feedback(theme, cx);
                 latest = notices.pop();
                 column = column.children(notices);
-            } else if self.at == LOOK {
-                let mut feedback = self.appearance.feedback(&self.known.look, self.undo_keys(UndoOf::Page, cx), theme, cx);
-                latest = self.theme_feedback(theme, cx).or_else(|| feedback.pop());
-                column = column.children(feedback);
             } else {
-                if self.at == crate::pages::SHORTCUTS && !self.form.read(cx).is_searching() {
-                    column = column.child(self.keys_card(theme));
-                }
-                latest = if self.at == NOTICES { self.notices_feedback(theme, cx) } else { self.topic_feedback(theme, cx) };
+                latest = if pages::is_notices(&self.at) { self.notices_feedback(theme, cx) } else { self.topic_feedback(theme, cx) };
             }
         } else {
             column = column.child(Empty::new("loading", EmptyKind::Loading, "").rows(3));
@@ -133,6 +128,6 @@ impl FreshSettings {
                     .pb(bottom)
                     .child(column),
             );
-        div().size_full().flex().flex_col().children(self.stage_strip(theme, window, cx)).child(scroll).children(latest.map(docked)).into_any_element()
+        div().size_full().flex().flex_col().children((self.at == "tuck").then(|| self.tuck_strip(theme, window, cx)).flatten()).child(scroll).children(latest.map(docked)).into_any_element()
     }
 }

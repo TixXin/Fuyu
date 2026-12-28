@@ -8,9 +8,12 @@ use objc2_core_foundation::{
 };
 use fuyu_system_machine::sysinfo::{BatteryInfo, SharedGpu};
 
+use super::super::health;
+
 type Facts = CFDictionary<CFString, CFType>;
 
 const ACCELERATOR: &CStr = c"IOAccelerator";
+const SMART_BATTERY: &CStr = c"AppleSmartBattery";
 const LOOK_ABOVE: u32 = 1 | 2;
 const SERVICES: &CStr = c"IOService";
 
@@ -135,10 +138,43 @@ fn battery_in(facts: &Facts) -> Option<BatteryInfo> {
     if most <= 0.0 {
         return None;
     }
+    let charging = flag(facts, "Is Charging") == Some(true);
+    let plugged_in = text(facts, "Power Source State").as_deref() == Some("AC Power");
+    let minutes = |key: &str| {
+        number(facts, key)
+            .filter(|minutes| *minutes > 0.0)
+            .map(|minutes| minutes as u32)
+    };
     Some(BatteryInfo::new()
         .with_percent((now / most * 100.0).clamp(0.0, 100.0))
-        .with_charging(flag(facts, "Is Charging") == Some(true))
-        .with_plugged_in(text(facts, "Power Source State").as_deref() == Some("AC Power")))
+        .with_charging(charging)
+        .with_plugged_in(plugged_in)
+        .with_remaining_minutes(minutes("Time to Empty").filter(|_| !plugged_in))
+        .with_time_to_full_minutes(minutes("Time to Full Charge").filter(|_| charging)))
+}
+
+fn with_cells(info: BatteryInfo) -> BatteryInfo {
+    let mut iterator = 0;
+    let status = unsafe {
+        IOServiceGetMatchingServices(0, IOServiceMatching(SMART_BATTERY.as_ptr()), &mut iterator)
+    };
+    if status != 0 || iterator == 0 {
+        return info;
+    }
+    let iterator = Object(iterator);
+    let next = unsafe { IOIteratorNext(iterator.0) };
+    if next == 0 {
+        return info;
+    }
+    let cell = Object(next);
+    let read = |key: &str| cell.property(key)?.downcast_ref::<CFNumber>()?.as_f64();
+    let rate = read("Voltage")
+        .zip(read("Amperage"))
+        .map(|(millivolts, milliamps)| (millivolts * milliamps / 1000.0).round() as i32);
+    let health = read("AppleRawMaxCapacity")
+        .zip(read("DesignCapacity"))
+        .and_then(|(full, design)| health(full, design));
+    info.with_rate_mw(rate).with_health_percent(health)
 }
 
 pub(super) fn battery() -> Option<BatteryInfo> {
@@ -146,8 +182,9 @@ pub(super) fn battery() -> Option<BatteryInfo> {
     let told = unsafe { CFRetained::from_raw(told) };
     let sources = NonNull::new(unsafe { IOPSCopyPowerSourcesList(&*told) })?;
     let sources = unsafe { CFRetained::from_raw(sources) };
-    sources.iter().find_map(|source| {
+    let found = sources.iter().find_map(|source| {
         let facts = unsafe { IOPSGetPowerSourceDescription(&*told, &*source).as_ref() };
         battery_in(facts?)
-    })
+    });
+    found.map(with_cells)
 }

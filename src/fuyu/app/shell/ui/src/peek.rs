@@ -113,14 +113,39 @@ fn leading(card: &HoverEntry, index: usize, theme: &Theme) -> Option<AnyElement>
     Some(made.into_any_element())
 }
 
+struct ConfirmationSession {
+    generation: u64,
+    _activation: gpui::Subscription,
+}
+
+impl ConfirmationSession {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self {
+            generation: 0,
+            _activation: cx.observe_window_activation(window, |session, window, cx| {
+                if !window.is_window_active() {
+                    session.generation += 1;
+                    cx.notify();
+                }
+            }),
+        }
+    }
+}
+
 fn action_button(
     target: Option<u64>,
     at: usize,
     spec: &HoverButton,
     fit: Action,
     island: WeakEntity<Island>,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Div {
-    let id = SharedString::from(format!("peek-btn-{at}-{}", target.unwrap_or_default()));
+    let mut id = SharedString::from(format!("peek-btn-{at}-{}", target.unwrap_or_default()));
+    if target.is_some() && spec.confirm.is_some() && window.focused(cx).is_some() {
+        let session = window.use_keyed_state(id.clone(), cx, ConfirmationSession::new);
+        id = format!("{id}-{}", session.read(cx).generation).into();
+    }
     let made = match (&spec.icon, fit.bare) {
         (Some(icon), true) => Button::icon_only(id, icon.clone(), fit.name),
         _ => Button::new(id, fit.label)
@@ -138,6 +163,10 @@ fn action_button(
             button.shortcut(spec.shortcut.clone())
         })
         .when_some(spec.confirm.clone(), Button::confirm)
+        .when_some(fit.confirm_name, Button::confirm_name)
+        .when(spec.confirm.is_some() && !fit.tip.is_empty(), |button| {
+            button.without_tooltip()
+        })
         .delay(Duration::from_secs_f64(f64::from(spec.delay_ms) / 1000.0))
         .on_press(move |window, cx| {
             if let Some(id) = target {
@@ -189,6 +218,8 @@ impl RenderOnce for Card {
                 &card.buttons[at],
                 action,
                 self.island.clone(),
+                window,
+                cx,
             )
         });
         div()

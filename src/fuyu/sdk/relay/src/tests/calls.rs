@@ -56,3 +56,32 @@ fn a_connection_that_held_for_a_while_gets_the_whole_time_to_return() {
     assert_eq!(client.send(&request("ls")), Outcome::Answer(b"ok".to_vec()));
     std::fs::remove_dir_all(home).ok();
 }
+
+#[test]
+fn a_transient_stranger_during_reconnect_does_not_drop_a_waiting_request() {
+    let home = std::env::temp_dir().join(format!("fuyu-relay-test-{}", new_id().unwrap()));
+    let endpoint = Endpoint::new(&home);
+    endpoint.record_program(&std::env::current_exe().unwrap()).unwrap();
+    let mut listener = os::Listener::bind(&endpoint).unwrap();
+    let watched_home = home.clone();
+    let server = thread::spawn(move || {
+        let first = hear(&mut listener);
+        let wrong = serde_json::json!({ "program": std::env::temp_dir().join("not-fuyu.exe") }).to_string();
+        std::fs::write(watched_home.join("relay.json"), wrong).unwrap();
+        drop(first);
+        let rejected = listener
+            .accept()
+            .and_then(|mut stream| stream.within(LONG, frame::read_request));
+        assert!(rejected.is_err());
+        Endpoint::new(&watched_home).record_program(&std::env::current_exe().unwrap()).unwrap();
+        let (mut stream, asked) = hear(&mut listener);
+        let head = serde_json::to_vec(&ReplyHead { id: asked.id, answered: true }).unwrap();
+        frame::write(&mut stream, &head, b"ok").unwrap();
+        stream.wait_for_ack(LONG);
+    });
+    let mut client = Client::new(endpoint);
+    client.reconnect = Duration::from_secs(3);
+    assert_eq!(client.send(&request("ls")), Outcome::Answer(b"ok".to_vec()));
+    server.join().unwrap();
+    std::fs::remove_dir_all(home).ok();
+}

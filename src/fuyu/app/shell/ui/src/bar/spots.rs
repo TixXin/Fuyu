@@ -106,21 +106,21 @@ impl BarSpots {
         if self.live_order.is_empty() || trail.is_empty() {
             return Vec::new();
         }
-        let mut current: HashMap<&str, Option<&TrailEntry>> = HashMap::with_capacity(trail.len());
-        for entry in trail {
-            current
-                .entry(entry.key.as_ref())
-                .and_modify(|found| *found = None)
-                .or_insert(Some(entry));
+        let mut current: HashMap<&str, Option<&TrailEntry>> = HashMap::with_capacity(self.bounds.len());
+        for (key, bounds) in &self.bounds {
+            if !bounds.is_empty() {
+                current.insert(key.as_ref(), None);
+            }
         }
         for item in &settings.bar_items {
-            if item.hidden || (item.in_more && !settings.shows_more) {
+            if !item.on_bar() {
                 current.remove(item.id.as_str());
             }
         }
-        if !settings.shows_more {
-            for key in &self.frame.more {
-                current.remove(key.as_ref());
+        for entry in trail {
+            let key = entry.key.as_ref();
+            if let Some(found) = current.get_mut(key) && found.replace(entry).is_some() {
+                current.remove(key);
             }
         }
         self.live_order
@@ -128,7 +128,8 @@ impl BarSpots {
             .filter_map(|&at| {
                 let drawn = &self.entries[at];
                 let entry = current.get(drawn.key.as_ref()).copied().flatten()?;
-                (drawn.plugin == entry.plugin && drawn.page.is_some() && drawn.page == entry.page)
+                let page = drawn.page.as_deref()?;
+                (!page.is_empty() && drawn.plugin == entry.plugin && entry.page.as_deref() == Some(page))
                     .then_some(entry)
             })
             .collect()
@@ -180,7 +181,7 @@ impl Bar<'_> {
         }
         spots.entries.clear();
         spots.entries.extend(self.trail.iter().map(BarItem::from));
-        let order = [&self.plan.center, &self.plan.left, &self.plan.right, &self.plan.more];
+        let order = [&self.plan.center, &self.plan.left, &self.plan.right];
         spots.live_order.clear();
         spots.live_order.extend(order.into_iter().flatten().copied());
         let keys = |target: &mut Vec<SharedString>, indices: &[usize]| {

@@ -6,6 +6,7 @@ import { MOTION_ARCHIVING } from "./useListMotion";
 import "./ArchiveDissolve.css";
 import type { AgentArchiveMotion } from "./agentSettings";
 import { MOTION_BASE_MS, MOTION_EASE, MOTION_MEDIUM_MS, MOTION_SLOW_MS } from "../../lib/theme/motionTokens";
+import { releaseAnimation, releaseWhenDone } from "../../lib/theme/releaseAnimation";
 
 const LEAVE_MS = 260;
 const RETURN_MS = MOTION_MEDIUM_MS;
@@ -51,15 +52,15 @@ export function useArchiveMotion(list: HTMLElement | null, removal: SessionRemov
     if (element && !reducedMotion()) {
       const height = element.offsetHeight;
       element.style.overflow = "hidden";
-      element
-        .animate(
-          [
-            { opacity: 0, transform: `translateX(${SLIDE_PX}px)`, height: "0px" },
-            { opacity: 0, transform: `translateX(${SLIDE_PX}px)`, height: `${height}px`, offset: 0.45 },
-            { opacity: 1, transform: "translateX(0)", height: `${height}px` },
-          ],
-          { duration: RETURN_MS, easing: EASING },
-        )
+      const animation = element.animate(
+        [
+          { opacity: 0, transform: `translateX(${SLIDE_PX}px)`, height: "0px" },
+          { opacity: 0, transform: `translateX(${SLIDE_PX}px)`, height: `${height}px`, offset: 0.45 },
+          { opacity: 1, transform: "translateX(0)", height: `${height}px` },
+        ],
+        { duration: RETURN_MS, easing: EASING },
+      );
+      void releaseWhenDone(animation)
         .finished.finally(() => element.style.removeProperty("overflow"))
         .catch(() => undefined);
     }
@@ -72,7 +73,7 @@ export function useArchiveMotion(list: HTMLElement | null, removal: SessionRemov
       .finally(() => {
         removal?.remove(session);
         requestAnimationFrame(() => {
-          animation.cancel();
+          releaseAnimation(animation);
           cleanup?.();
           element.style.removeProperty("overflow");
           element.style.removeProperty("pointer-events");

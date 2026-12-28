@@ -2,17 +2,15 @@ mod placement;
 
 use std::{
     cell::{Cell, RefCell},
+    path::PathBuf,
     sync::Mutex,
 };
 
 use app_kit::{Lang, Spec, Theme, icon::IconSource, install};
-use app_shell_core::desktop::{
-    ground::Home,
-    resize::{Grip, Side},
-};
+use app_shell_core::desktop::{ground::Home, resize::{Grip, Side}};
 use app_shell_native::{Point, Row, Screen};
 use gpui::{
-    AnyElement, AppContext, Entity, FocusHandle, InteractiveElement, IntoElement, Modifiers, MouseButton, Styled, TestAppContext,
+    AnyElement, AppContext, Entity, ExternalPaths, FileDropEvent, FocusHandle, InteractiveElement, IntoElement, Modifiers, MouseButton, Styled, TestAppContext,
     VisualTestContext, Window, div, point, px,
 };
 
@@ -24,25 +22,38 @@ struct Heard {
     deeds: RefCell<Vec<DesktopDeed>>,
     drawn: RefCell<Vec<Piece>>,
     texts: RefCell<BTreeMap<String, FocusHandle>>,
+    takes: Cell<bool>,
+    dropped: RefCell<Vec<(String, Vec<PathBuf>)>>,
+    hides: Cell<bool>,
 }
 
 impl DesktopHost for Heard {
     fn widget(&self, piece: &Piece, _: &mut Window, cx: &mut App) -> AnyElement {
         self.drawn.borrow_mut().push(piece.clone());
         let mut texts = self.texts.borrow_mut();
-        let focus = texts
-            .entry(piece.id.to_string())
-            .or_insert_with(|| cx.focus_handle());
-        let text = div()
-            .key_context("Input")
-            .track_focus(focus)
-            .w(px(120.0))
-            .h(px(40.0));
+        let focus = texts.entry(piece.id.to_string()).or_insert_with(|| cx.focus_handle());
+        let text = div().key_context("Input").track_focus(focus).w(px(120.0)).h(px(40.0));
         text.into_any_element()
+    }
+
+    fn menu_guard(&self, _: gpui::EntityId, _: &str, _: &str, _: bool) -> Option<MenuGuard> {
+        Some(Box::new(|_| true))
+    }
+
+    fn hides_from_capture(&self, _: &str, _: &str) -> bool {
+        self.hides.get()
     }
 
     fn told(&self, deed: DesktopDeed, _: &mut App) {
         self.deeds.borrow_mut().push(deed);
+    }
+
+    fn takes_files(&self, _: &Piece, _: &App) -> bool {
+        self.takes.get()
+    }
+
+    fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, _: &mut App) {
+        self.dropped.borrow_mut().push((piece.id.to_string(), paths));
     }
 }
 
@@ -57,14 +68,7 @@ struct Bench<'a> {
 
 fn desk(id: &str, area: Pixels, scale: f32, primary: bool) -> Desk {
     Desk {
-        screen: Screen {
-            id: id.to_owned(),
-            area,
-            work: area,
-            scale,
-            primary,
-            notch: None,
-        },
+        screen: Screen { id: id.to_owned(), area, work: area, scale, primary, notch: None },
         seen: Seen::Open,
     }
 }
@@ -106,23 +110,13 @@ fn bench(cx: &mut TestAppContext) -> Bench<'_> {
         install(Theme::new(&Spec::default()), cx);
         cx.new(|cx| Desktop::new(host, eyes, cx))
     });
-    let mut bench = Bench {
-        desktop,
-        heard,
-        desks,
-        cursor,
-        menus,
-        cx,
-    };
+    let mut bench = Bench { desktop, heard, desks, cursor, menus, cx };
     bench.does(|desktop, cx| desktop.set_kinds(vec![kind("sun", Standing::Ready)], cx));
     bench
 }
 
 fn on() -> DesktopSettings {
-    DesktopSettings {
-        on: true,
-        locked: false,
-    }
+    DesktopSettings { on: true, locked: false }
 }
 
 fn frame(left: f64, top: f64) -> Frame {
@@ -132,10 +126,7 @@ fn frame(left: f64, top: f64) -> Frame {
 fn cards(frames: &[(&str, Frame)]) -> Cards {
     let mut cards = Cards::default();
     for (screen, frame) in frames {
-        let home = Home {
-            id: (*screen).to_owned(),
-            key: String::new(),
-        };
+        let home = Home { id: (*screen).to_owned(), key: String::new() };
         cards.add("@a/daily", "sun", home, *frame);
     }
     cards
@@ -178,14 +169,36 @@ impl Bench<'_> {
     }
 
     fn drag(&mut self, card: &str, act: Act, from: (i32, i32), to: (i32, i32)) {
-        self.cursor.set(Point {
-            x: from.0,
-            y: from.1,
-        });
+        self.cursor.set(Point { x: from.0, y: from.1 });
         self.does(|desktop, cx| desktop.grab(card, act, cx));
         self.cursor.set(Point { x: to.0, y: to.1 });
         self.does(Desktop::carry);
     }
+
+    fn drop_file(&mut self) {
+        let mut visual = VisualTestContext::from_window(self.window("1"), self.cx);
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        let position = point(px(40.0), px(20.0));
+        let paths = ExternalPaths(vec!["甲.txt".into()].into());
+        visual.simulate_event(FileDropEvent::Entered { position, paths });
+        visual.simulate_event(FileDropEvent::Pending { position });
+        visual.simulate_event(FileDropEvent::Submit { position });
+        visual.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn a_card_that_must_be_hidden_draws_nothing_until_its_window_is_kept_out(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.heard.hides.set(true);
+    bench.put(&[("main", frame(16.0, 16.0))]);
+    bench.heard.takes.set(true);
+    bench.drop_file();
+    assert!(bench.heard.dropped.borrow().is_empty());
+    assert_eq!(bench.windows(), 1);
+    assert!(bench.heard.drawn.borrow().is_empty());
+    assert!(!bench.cx.read(|cx| bench.desktop.read(cx).capture_refused("1")));
 }
 
 #[gpui::test]
@@ -246,7 +259,9 @@ fn a_locked_or_unmoved_card_changes_nothing(cx: &mut TestAppContext) {
     bench.drag("1", Act::Move, (54, 54), (54, 54));
     bench.does(Desktop::drop_it);
     assert!(bench.heard.deeds.take().is_empty());
-    bench.does(|desktop, cx| assert!(desktop.picked("desktop|1|lock", cx)));
+    let lock = bench.choice("1", "锁定位置");
+    bench.pick(&lock);
+    bench.pick(&lock);
     bench.drag("1", Act::Move, (54, 54), (900, 700));
     bench.does(Desktop::drop_it);
     assert_eq!(bench.stored("1").1, frame(16.0, 16.0));
@@ -271,39 +286,50 @@ fn pulling_an_edge_gives_the_plugin_another_room(cx: &mut TestAppContext) {
     assert_eq!(shown, Some(WidgetSize::L));
 }
 
-fn ids(rows: &[Row]) -> Vec<String> {
-    let id = |row: &Row| match row {
-        Row::Command { id, .. } => vec![id.clone()],
-        Row::More { rows, .. } => ids(rows),
-        Row::Line => Vec::new(),
-    };
-    rows.iter().flat_map(id).collect()
+fn commands(rows: &[Row]) -> Vec<(&str, &str)> {
+    rows.iter().flat_map(|row| match row {
+        Row::Command { label, id, enabled: true, .. } => vec![(label.as_str(), id.as_str())],
+        Row::More { rows, .. } => commands(rows),
+        _ => Vec::new(),
+    }).collect()
+}
+
+fn command(rows: &[Row], name: &str) -> String {
+    commands(rows).into_iter().find(|(label, _)| label.starts_with(name)).unwrap().1.to_owned()
+}
+
+impl Bench<'_> {
+    fn menu(&mut self, card: &str) -> Vec<Row> {
+        let window = self.window(card);
+        self.cx.update(|cx| self.desktop.update(cx, |desktop, cx| desktop.rows(card, window, Lang::Zh, cx)))
+    }
+
+    fn choice(&mut self, card: &str, label: &str) -> String {
+        command(&self.menu(card), label)
+    }
+
+    fn pick(&mut self, id: &str) {
+        self.does(|desktop, cx| assert!(desktop.picked(id, cx)));
+    }
 }
 
 #[gpui::test]
 fn the_menu_changes_the_size_adds_locks_and_removes(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.put(&[("main", frame(16.0, 16.0))]);
-    let mut rows = Vec::new();
-    bench.does(|desktop, _| rows = ids(&desktop.rows("1", Lang::Zh)));
-    assert_eq!(
-        rows,
-        [
-            "desktop|1|size|s",
-            "desktop|1|size|m",
-            "desktop|1|size|l",
-            "desktop|1|size|w",
-            "desktop|1|add|@a/daily|sun",
-            "desktop|1|lock",
-            "desktop|1|settings",
-            "desktop|1|remove",
-        ]
-    );
-    bench.does(|desktop, cx| assert!(desktop.picked("desktop|1|size|w", cx)));
+    let rows = bench.menu("1");
+    let labels = commands(&rows).into_iter().map(|(label, _)| label).collect::<Vec<_>>();
+    assert_eq!(labels, ["小", "中", "大", "宽", "天气", "锁定位置", "组件设置", "移除"]);
+    bench.pick(&command(&rows, "宽"));
     assert_eq!(bench.stored("1").1, Frame::new(16.0, 16.0, 480.0, 160.0));
-    bench.does(|desktop, cx| assert!(desktop.picked("desktop|1|add|@a/daily|sun", cx)));
+    bench.pick(&command(&rows, "移除"));
+    assert_eq!(bench.windows(), 1);
+    let add = bench.choice("1", "天气");
+    bench.pick(&add);
+    bench.pick(&add);
     assert_eq!((bench.windows(), bench.stored("2").0.as_str()), (2, "main"));
-    bench.does(|desktop, cx| assert!(desktop.picked("desktop|1|remove", cx)));
+    let remove = bench.choice("1", "移除");
+    bench.pick(&remove);
     assert_eq!(bench.windows(), 1);
     bench.does(|desktop, cx| {
         assert!(!desktop.picked("quit", cx) && !desktop.picked("desktop|2|fly", cx));
@@ -385,22 +411,17 @@ impl Bench<'_> {
     }
 
     fn window(&mut self, card: &str) -> AnyWindowHandle {
-        self.desktop
-            .read_with(self.cx, |desktop, _| desktop.window_of(card))
-            .unwrap()
+        self.desktop.read_with(self.cx, |desktop, _| desktop.window_of(card)).unwrap()
     }
 
     fn writing(&mut self) -> Option<String> {
-        self.desktop
-            .read_with(self.cx, |desktop, _| desktop.writing.clone())
+        self.desktop.read_with(self.cx, |desktop, _| desktop.writing.clone())
     }
 
     fn has_focus(&mut self, card: &str) -> bool {
         let focus = self.heard.texts.borrow()[card].clone();
         let window = self.window(card);
-        window
-            .update(self.cx, |_, window, _| focus.is_focused(window))
-            .unwrap()
+        window.update(self.cx, |_, window, _| focus.is_focused(window)).unwrap()
     }
 }
 
@@ -484,23 +505,19 @@ fn choosing_text_does_not_carry_the_card(cx: &mut TestAppContext) {
 fn a_size_pick_belongs_to_the_opening_copy_and_its_current_offers(cx: &mut TestAppContext) {
     let mut bench = two_cards(cx);
     let original = (bench.stored("1"), bench.stored("2"));
-    let mut wide = String::new();
+    let other = bench.choice("2", "宽");
+    let wide = bench.choice("1", "宽");
+    bench.pick(&other);
     bench.does(|desktop, cx| {
-        wide = ids(&desktop.rows("1", Lang::Zh))
-            .into_iter()
-            .find(|id| id.ends_with("|size|w"))
-            .unwrap();
-        assert!(desktop.picked("desktop|2|size|w", cx));
-        desktop.rows("1", Lang::Zh);
         let mut sun = kind("sun", Standing::Ready);
         sun.sizes = vec![WidgetSize::S, WidgetSize::M];
         desktop.set_kinds(vec![sun], cx);
         assert!(desktop.picked(&wide, cx));
     });
     assert_eq!((bench.stored("1"), bench.stored("2")), original);
+    bench.does(|desktop, cx| desktop.set_kinds(vec![kind("sun", Standing::Ready)], cx));
+    let wide = bench.choice("1", "宽");
     bench.does(|desktop, cx| {
-        desktop.set_kinds(vec![kind("sun", Standing::Ready)], cx);
-        desktop.rows("1", Lang::En);
         desktop.set(
             DesktopSettings {
                 locked: true,
@@ -510,10 +527,10 @@ fn a_size_pick_belongs_to_the_opening_copy_and_its_current_offers(cx: &mut TestA
             cx,
         );
         assert!(desktop.picked(&wide, cx));
-        let rows = ids(&desktop.rows("2", Lang::En));
-        assert!(!rows.iter().any(|id| id.contains("|size|")));
-        assert!(rows.contains(&"desktop|2|lock".to_owned()));
     });
+    let locked = bench.menu("2");
+    assert!(!locked.iter().any(|row| matches!(row, Row::More { label, .. } if label == "大小")));
+    let unlock = command(&locked, "锁定位置");
     bench.click("2", TEXT);
     assert_eq!(bench.writing().as_deref(), Some("2"));
     assert_eq!((bench.stored("1"), bench.stored("2")), original);
@@ -525,13 +542,80 @@ fn a_size_pick_belongs_to_the_opening_copy_and_its_current_offers(cx: &mut TestA
             .iter()
             .any(|deed| matches!(deed, DesktopDeed::Changed(_)))
     );
-    bench.does(|desktop, cx| {
-        assert!(desktop.picked("desktop|2|lock", cx));
-        desktop.rows("1", Lang::En);
-        assert!(desktop.picked(&wide, cx));
-    });
+    bench.pick(&unlock);
+    let fresh = bench.choice("1", "宽");
+    bench.pick(&wide);
+    assert_eq!(bench.stored("1"), original.0);
+    bench.pick(&fresh);
     assert_eq!(bench.stored("1").1.width, 480.0);
     assert_eq!(bench.stored("2"), original.1);
+}
+
+#[gpui::test]
+fn only_the_last_menu_can_act_once_even_back_on_the_first_card(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    let old = bench.choice("1", "移除");
+    let other = bench.choice("2", "移除");
+    let rows = bench.menu("1");
+    let settings = command(&rows, "组件设置");
+    let wrong = bench.window("2");
+    bench.does(|desktop, cx| {
+        assert!(desktop.rows("1", wrong, Lang::Zh, cx).is_empty());
+        assert!(!desktop.picked("desktop|1|remove", cx));
+        assert!(!desktop.picked("desktop|1|settings", cx));
+        assert!(!desktop.picked("bar|settings", cx));
+    });
+    bench.pick(&old);
+    bench.pick(&other);
+    bench.pick(&format!("{settings}|extra"));
+    bench.does(|desktop, cx| {
+        let mut cards = desktop.cards().clone();
+        cards.items[0].frame.left += 32.0;
+        cards.items[1].revision += 1;
+        cards.items[1].click_through = true;
+        desktop.set(on(), cards, cx);
+    });
+    bench.pick(&settings);
+    bench.pick(&settings);
+    bench.pick(&command(&rows, "移除"));
+    assert_eq!(bench.windows(), 2);
+    let heard = bench.heard.deeds.take();
+    let settings: Vec<_> = heard.iter().filter_map(|deed| match deed {
+        DesktopDeed::Settings { id } => Some(id.as_ref()),
+        _ => None,
+    }).collect();
+    assert_eq!(settings, ["1"]);
+}
+
+#[gpui::test]
+fn size_lock_and_settings_changes_or_an_expired_menu_cancel_the_choice(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    let wide = bench.choice("1", "宽");
+    bench.does(|desktop, cx| {
+        let mut cards = desktop.cards().clone();
+        cards.items[0].frame.width = 352.0;
+        desktop.set(on(), cards, cx);
+    });
+    bench.pick(&wide);
+    assert_eq!(bench.stored("1").1.width, 352.0);
+    let lock = bench.choice("1", "锁定位置");
+    bench.does(|desktop, cx| {
+        desktop.set(DesktopSettings { locked: true, ..on() }, desktop.cards().clone(), cx);
+    });
+    bench.pick(&lock);
+    bench.does(|desktop, _| assert!(desktop.settings().locked));
+    let settings = bench.choice("1", "组件设置");
+    bench.does(|desktop, cx| {
+        assert!(desktop.picked(&settings, cx));
+        let mut cards = desktop.cards().clone();
+        cards.items[0].revision += 1;
+        desktop.set(desktop.settings(), cards, cx);
+    });
+    assert!(!bench.heard.deeds.take().iter().any(|d| matches!(d, DesktopDeed::Settings { .. })));
+    let remove = bench.choice("1", "移除");
+    bench.cx.executor().advance_clock(Duration::from_secs(121));
+    bench.pick(&remove);
+    assert_eq!(bench.windows(), 2);
 }
 
 #[gpui::test]
@@ -539,8 +623,8 @@ fn a_reused_card_id_does_not_inherit_an_old_size_menu(cx: &mut TestAppContext) {
     let mut bench = two_cards(cx);
     let first = bench.window("1");
     let second = bench.window("2");
+    let wide = bench.choice("1", "宽");
     bench.does(|desktop, cx| {
-        desktop.rows("1", Lang::Zh);
         let mut cards = desktop.cards().clone();
         cards.items[0].widget = "moon".into();
         desktop.set_kinds(
@@ -551,7 +635,7 @@ fn a_reused_card_id_does_not_inherit_an_old_size_menu(cx: &mut TestAppContext) {
     });
     assert_ne!(bench.window("1"), first);
     assert_eq!(bench.window("2"), second);
-    bench.does(|desktop, cx| assert!(desktop.picked("desktop|1|size|w", cx)));
+    bench.pick(&wide);
     assert_eq!(bench.stored("1").1, frame(16.0, 16.0));
 }
 
@@ -588,24 +672,23 @@ fn locked_copies_keep_their_recovery_actions_when_native_adoption_fails(cx: &mut
     }
     bench.does(Desktop::look);
     assert_eq!((bench.windows(), bench.showing()), (2, 2));
-    bench.does(|desktop, cx| {
-        for id in ["1", "2"] {
-            let rows = ids(&desktop.rows(id, Lang::Zh));
-            let restore = format!("desktop|{id}|through|off");
-            assert!(rows.contains(&restore));
-            assert!(!rows.iter().any(|id| id.contains("|size|")));
-            assert!(desktop.picked(&restore, cx));
-            assert!(both.set_click_through(id, false));
+    for id in ["1", "2"] {
+        let rows = bench.menu(id);
+        assert!(!rows.iter().any(|row| matches!(row, Row::More { label, .. } if label == "大小")));
+        bench.pick(&command(&rows, &format!("点穿此组件 #{id} ")));
+        assert!(both.set_click_through(id, false));
+        bench.does(|desktop, _| {
             assert_eq!(desktop.cards(), &both);
-        }
-        assert!(desktop.settings().locked);
-    });
+            assert!(desktop.settings().locked);
+        });
+    }
 }
 
 #[gpui::test]
 fn a_lost_window_releases_only_its_own_input_and_visibility(cx: &mut TestAppContext) {
     let mut bench = two_cards(cx);
     bench.click("1", TEXT);
+    let remove = bench.choice("1", "移除");
     let first = bench.window("1");
     let second = bench.window("2");
     first
@@ -621,6 +704,7 @@ fn a_lost_window_releases_only_its_own_input_and_visibility(cx: &mut TestAppCont
     bench.does(Desktop::look);
     assert_ne!(bench.window("1"), first);
     assert_eq!(bench.window("2"), second);
+    bench.pick(&remove);
     assert_eq!((bench.windows(), bench.showing()), (2, 2));
 }
 
@@ -703,4 +787,13 @@ fn the_desktop_can_be_released_with_an_unfinished_open(cx: &mut TestAppContext) 
             .iter()
             .any(|deed| matches!(deed, DesktopDeed::Showing(pieces) if !pieces.is_empty()))
     );
+}
+
+#[gpui::test]
+fn files_dropped_anywhere_on_a_card_that_takes_them_reach_the_host(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.put(&[("main", frame(16.0, 16.0))]);
+    bench.heard.takes.set(true);
+    bench.drop_file();
+    assert_eq!(bench.heard.dropped.take(), [("1".to_owned(), vec![PathBuf::from("甲.txt")])]);
 }

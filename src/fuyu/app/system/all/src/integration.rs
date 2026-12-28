@@ -54,3 +54,13 @@ pub fn integration(kernel: &Kernel, data_dir: PathBuf) -> Result<Shell, String> 
     )?;
     Ok(shell)
 }
+
+pub fn withdraw_unfit_associations(kernel: &Kernel, shell: &Shell) -> Result<(), String> {
+    let book = kernel.ledger();
+    for (plugin, ext) in book.owing(NAME) {
+        if shell.withdraw_unfit_association(&ext).is_ok_and(|withdrawn| withdrawn) {
+            book.settle(&plugin, NAME, &ext).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}

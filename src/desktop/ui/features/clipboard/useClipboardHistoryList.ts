@@ -3,6 +3,7 @@ import type { ClipboardHistoryItem } from "./api";
 import { loadPinyin, matchesPopupQuery, parsePopupQuery } from "./popupQuery";
 import { showsImage } from "./fileEntry";
 import { MOTION_EASE } from "../../lib/theme/motionTokens";
+import { releaseWhenDone } from "../../lib/theme/releaseAnimation";
 
 export type ClipboardView = "all" | "favorites" | "images" | "files";
 
@@ -90,15 +91,17 @@ export function useClipboardHistoryList(items: ClipboardHistoryItem[]) {
       }
 
       element.getAnimations().forEach((animation) => animation.cancel());
-      element.animate(
-        [
-          { transform: `translate(${deltaX}px, ${deltaY}px)` },
-          { transform: "translate(0, 0)" },
-        ],
-        {
-          duration: 280,
-          easing: MOTION_EASE,
-        },
+      releaseWhenDone(
+        element.animate(
+          [
+            { transform: `translate(${deltaX}px, ${deltaY}px)` },
+            { transform: "translate(0, 0)" },
+          ],
+          {
+            duration: 280,
+            easing: MOTION_EASE,
+          },
+        ),
       );
     }
 

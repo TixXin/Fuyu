@@ -58,9 +58,9 @@ type Parents = HashMap<usize, SharedString>;
 fn path(pages: &[NavItem], parents: &Parents, at: usize) -> SharedString {
     let page = &pages[at];
     let above = INSIDE.iter().find(|(_, inner)| inner.0 == page.id.as_ref())
-        .and_then(|(above, _)| pages.iter().find(|page| page.id.as_ref() == *above))
-        .map(|above| &above.label)
-        .or_else(|| parents.get(&at));
+        .and_then(|(above, _)| pages.iter().position(|page| page.id.as_ref() == *above))
+        .map(|above| path(pages, parents, above))
+        .or_else(|| parents.get(&at).cloned());
     above.map_or_else(|| page.label.clone(), |above| format!("{above} › {}", page.label).into())
 }
 
@@ -85,8 +85,12 @@ impl Changes {
     fn finish(self, pages: &[NavItem], parents: &Parents) -> Vec<NavSection> {
         let mut items: Vec<_> = self.items.into_iter().collect();
         items.sort_by_key(|&(at, _)| {
-            let above = INSIDE.iter().find(|(_, inner)| inner.0 == pages[at].id.as_ref()).map(|(above, _)| above);
-            (above.and_then(|above| pages.iter().position(|page| page.id == *above)).unwrap_or(at), at)
+            let above = |page: &str| INSIDE.iter().find(|(_, inner)| inner.0 == page).map(|(above, _)| *above);
+            let mut top = pages[at].id.as_ref();
+            while let Some(next) = above(top) {
+                top = next;
+            }
+            (pages.iter().position(|page| page.id == top).unwrap_or(at), at)
         });
         items.into_iter().map(|(at, items)| {
             let page = &pages[at];
@@ -235,6 +239,7 @@ impl Index {
         let now = known.now(lang);
         let mut index = Self { lang, ..Self::default() };
         let mut changes = Changes::default();
+        let mut moved = Vec::new();
         let plugins = plugin_pages(now.facts, lang);
         let menu = layout.menu.iter().chain(&layout.more).filter_map(|id| listed(id));
         for page @ (id, _, word, sources) in menu.chain([ABOUT]).chain(INSIDE.into_iter().map(|(_, page)| page)) {
@@ -244,9 +249,13 @@ impl Index {
             index.names.push((at, names));
             if id == super::OPEN_PANEL && let Some(look) = old::find(old::LOOK) {
                 for mut section in look.sections(&now) {
-                    section.fields.retain(|field| super::is_corner(&field.key));
+                    section.fields.retain(|field| super::moved(&field.key) == Some(id));
                     index.rows(old::LOOK, at, section, &mut changes);
                 }
+            }
+            if super::is_look(id) {
+                let sections = [Lang::Zh, Lang::En].map(|lang| known.look.index_sections(id, lang));
+                index.ordinary_rows(old::LOOK, at, sections, lang, &mut changes);
             }
             if id == old::MARKET && let Some(shop) = &now.facts.shop {
                 let by_itself = Field::new(crate::fresh::market::BY_ITSELF, Word::ShopByItself.shared(lang), Control::Toggle(shop.by_itself)).help(Word::ShopByItselfHelp.shared(lang));
@@ -258,10 +267,6 @@ impl Index {
                 }
                 index.sources.entry(source.id).or_default().push(at);
                 if id == old::LOOK {
-                    if source.id == old::LOOK {
-                        let sections = [Lang::Zh, Lang::En].map(|lang| known.look.index_sections(lang));
-                        index.ordinary_rows(source.id, at, sections, lang, &mut changes);
-                    }
                     continue;
                 }
                 if source.id == PLUGINS {
@@ -274,7 +279,10 @@ impl Index {
                     }
                     continue;
                 }
-                if let Some(sections) = ordinary::sections(source.id, known) {
+                if let Some(mut sections) = ordinary::sections(source.id, known) {
+                    for section in sections.iter_mut().flatten() {
+                        section.fields.retain(|field| super::stays(id, &field.key));
+                    }
                     index.ordinary_rows(source.id, at, sections, lang, &mut changes);
                     continue;
                 }
@@ -285,12 +293,17 @@ impl Index {
                     if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
                         index.rows(source.id, home, at_home, &mut changes);
                     }
-                    let paging = Section { title: section.title.clone(), fields: section.fields.extract_if(.., |field| super::is_paging(&field.key)).collect(), ..Section::default() };
-                    if let Some(behavior) = index.pages.iter().position(|page| page.id == super::BEHAVIOR) {
-                        index.rows(source.id, behavior, paging, &mut changes);
+                    for (to, title) in [(super::HOME, Word::BarLooks.shared(lang)), (super::BEHAVIOR, section.title.clone()), (super::GESTURES, section.title.clone())] {
+                        let fields = section.fields.extract_if(.., |field| super::moved(&field.key) == Some(to)).collect();
+                        moved.push((source.id, to, Section { title, fields, ..Section::default() }));
                     }
                     index.rows(source.id, at, section, &mut changes);
                 }
+            }
+        }
+        for (source, to, section) in moved {
+            if let Some(at) = index.pages.iter().position(|page| page.id == to) {
+                index.rows(source, at, section, &mut changes);
             }
         }
         for (plugin, section) in spec::sections(&now.facts.entries, lang) {

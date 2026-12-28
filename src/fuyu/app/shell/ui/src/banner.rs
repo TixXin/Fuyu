@@ -2,7 +2,7 @@ mod intent;
 mod labels;
 mod layout;
 
-pub(crate) use labels::distinguish;
+pub(crate) use labels::{actions, for_display};
 
 use intent::{Hovered, Reason, close_name};
 use layout::Layout;
@@ -80,6 +80,7 @@ impl CardScroll {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Card<'a> {
     pub notice: &'a Notice,
     pub more: usize,
@@ -124,7 +125,7 @@ impl Card<'_> {
 
     fn reading(
         &self,
-        layout: Layout,
+        layout: &Layout,
         body: Option<Div>,
         view: Option<AnyElement>,
         foot: Option<Div>,
@@ -157,7 +158,7 @@ impl Card<'_> {
 
     fn draw(
         &self,
-        layout: Layout,
+        layout: &Layout,
         host: Option<&dyn Host>,
         theme: &Theme,
         window: &mut Window,
@@ -195,8 +196,8 @@ impl Card<'_> {
         .top_0()
         .left_0()
         .size_full();
-        let action = host.and_then(|host| host.dismiss_action(banner));
-        let close_label = close_name(&banner.buttons, action.as_deref(), theme.lang);
+        let action = layout.close_action.clone();
+        let close_label = &layout.close_name;
         let guidance = window.use_keyed_state(
             SharedString::from(format!("guidance {key}")),
             cx,
@@ -207,7 +208,7 @@ impl Card<'_> {
         let show_close = if keyboard {
             close_focus.contains_focused(window, cx)
         } else {
-            action.is_some() && hovered == Some(Hovered::Close)
+            layout.close_detail.is_some() && hovered == Some(Hovered::Close)
         };
         let track = |target| {
             let guidance = guidance.clone();
@@ -225,19 +226,19 @@ impl Card<'_> {
             let (plugin, id) = (plugin.clone(), id.clone());
             let answers = action.is_some();
             let name = SharedString::from(format!("dismiss {key} {action:?}"));
-            let button = Button::icon_only(name, "x", close_label.clone())
-                .size(Size::S)
-                .on_press(move |window, cx| {
-                    drop(island.update(cx, |island, cx| {
-                        if !island.matches_banner(&plugin, &id, revision, serial) {
-                            return;
-                        }
-                        match &action {
-                            Some(action) => island.answer(&plugin, &id, action, window, cx),
-                            None => island.dismiss(&plugin, &id, window, cx),
-                        }
-                    }));
-                });
+            let button = Button::icon_only(name, "x", close_label.clone()).size(Size::S);
+            let button = if layout.close_detail.is_some() { button.without_tooltip() } else { button };
+            let button = button.on_press(move |window, cx| {
+                drop(island.update(cx, |island, cx| {
+                    if !island.matches_banner(&plugin, &id, revision, serial) {
+                        return;
+                    }
+                    match &action {
+                        Some(action) => island.answer(&plugin, &id, action, window, cx),
+                        None => island.dismiss(&plugin, &id, window, cx),
+                    }
+                }));
+            });
             div()
                 .id("close")
                 .track_focus(&close_focus)
@@ -255,6 +256,7 @@ impl Card<'_> {
         };
         let one_is_primary = banner.buttons.iter().any(|button| button.primary);
         let mut hints = Vec::new();
+        let mut preview = None;
         let buttons: Vec<AnyElement> = banner
             .buttons
             .iter()
@@ -278,9 +280,22 @@ impl Card<'_> {
                     Tone::Plain
                 };
                 let name = SharedString::from(format!("answer {key} {action} {locked}"));
-                let label = if asking { &button.confirm } else { &button.label };
+                let choice = &layout.answers[index];
+                let focus = choice.preview.as_ref().map(|detail| {
+                    let id = SharedString::from(format!("answer detail {key} {index}"));
+                    let state = window.use_keyed_state(id, cx, |_, cx| cx.focus_handle());
+                    let focus = state.read(cx).clone();
+                    if keyboard && self.asking.is_none() && focus.contains_focused(window, cx) {
+                        preview = Some(detail);
+                    }
+                    focus
+                });
+                let label = if asking && !choice.question_above { &button.confirm } else { &choice.label };
+                let spoken = if asking { &button.confirm } else { &choice.name };
                 let offered = button.clone();
                 let answer = answer_button((name, index), button, label)
+                    .name(spoken.clone())
+                    .wide(choice.width.is_some())
                     .style(style)
                     .tone(tone)
                     .disabled(locked)
@@ -300,14 +315,12 @@ impl Card<'_> {
                     .flex()
                     .flex_none()
                     .max_w_full()
+                    .when_some(focus.as_ref(), |item, focus| item.track_focus(focus))
+                    .when_some(choice.width, |item, width| item.w(px(width)))
                     .when_some(reason.filter(|why| *why != Reason::Busy), |item, reason| {
-                        let subject = if asking && labels::abbreviated(&button.label) {
-                            &button.label
-                        } else {
-                            label
-                        };
                         item.role(Role::Group)
-                            .aria_description(named(subject, reason.text(theme.lang), theme.lang))
+                            .when(asking, |group| group.aria_label(choice.name.clone()))
+                            .aria_description(named(spoken, reason.text(theme.lang), theme.lang))
                     })
                     .on_hover(track(Hovered::Answer(index)))
                     .child(answer)
@@ -315,16 +328,27 @@ impl Card<'_> {
             })
             .collect();
         let caption = if show_close {
-            Some(Layout::caption("", close_label, theme))
+            Some(match &layout.close_detail {
+                Some(detail) => detail.draw(theme),
+                None => Layout::caption("", close_label.clone(), theme),
+            })
+        } else if let Some(detail) = preview.filter(|_| hints.is_empty()) {
+            Some(detail.draw(theme))
         } else {
             let hovered = match hovered {
                 Some(Hovered::Answer(index)) if !keyboard => Some(index),
                 _ => None,
             };
-            self.hint(&hints, hovered).map(|(label, reason)| {
-                let brief = (reason == Reason::Confirm && labels::abbreviated(label))
-                    || (layout.icon_hint && hovered.is_none()
-                        && matches!(reason, Reason::Read | Reason::AtEnd));
+            self.hint(&hints, hovered).map(|(index, reason)| {
+                let choice = index.map(|index| &layout.answers[index]);
+                if reason == Reason::Confirm
+                    && let Some(detail) = choice.and_then(|choice| choice.confirmation.as_ref())
+                {
+                    return detail.draw(theme);
+                }
+                let label = choice.map_or("", |choice| choice.label.as_str());
+                let brief = layout.icon_hint && hovered.is_none()
+                    && matches!(reason, Reason::Read | Reason::AtEnd);
                 Layout::caption(if brief { "" } else { label }, reason.text(theme.lang).into(), theme)
             })
         };
@@ -342,6 +366,7 @@ impl Card<'_> {
             .items_center()
             .gap(theme.space(if layout.compact { Size::Xs } else { Size::M }))
             .when(has_text || layout.scroll_buttons, |row| row.h(theme.control_height(Size::Xs)))
+            .when(layout.tall, |row| row.h(theme.line_height(Size::Xs) * 2.0))
             .child(title)
             .when(self.has_more, |row| row.child(self.next_page(theme, icon_hint, cx)))
             .children(caption);

@@ -17,12 +17,12 @@ type Register = fn(&Kernel) -> Result<(), String>;
 
 #[cfg(windows)]
 fn keys(kernel: &Kernel) -> Result<(), String> {
-    input(kernel, Arc::new(|_, _, _| {}), None).map(drop)
+    input(kernel, Arc::new(|_, _, _| {}), None, None).map(drop)
 }
 
 #[cfg(target_os = "macos")]
 fn keys(kernel: &Kernel) -> Result<(), String> {
-    input(kernel, Arc::new(|_| {}), Arc::new(|_, _, _| {}), None).map(drop)
+    input(kernel, Arc::new(|_| {}), Arc::new(|_, _, _| {}), None, None).map(drop)
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -44,7 +44,7 @@ fn every_group_registers_once() {
         runtime: runtime.handle().clone(),
     });
     let tones: Register = |kernel| sound(kernel, &Default::default()).map(drop);
-    let pasting: Register = |kernel| paste(kernel, Arc::new(|_| Box::pin(async { true })));
+    let pasting: Register = |kernel| paste(kernel, Arc::new(|_, _| Box::pin(async { true })), None);
     let granting: Register = |kernel| permission(kernel, permissions(Arc::new(|work| work())));
     let groups: [Register; 7] = [tones, screen, machine, keys, desktop, pasting, granting];
     for register in groups {

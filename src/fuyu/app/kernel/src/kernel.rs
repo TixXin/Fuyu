@@ -1,3 +1,4 @@
+mod render_owner;
 mod settings_options;
 pub(crate) mod settings_patch;
 
@@ -43,7 +44,7 @@ use crate::{
     store::Store,
     system::{Ctx, Systems},
     trail::{Trace, Trail},
-    unit::{Ask, Msg, Question, Status},
+    unit::{Ask, Msg, Question, RenderOwner, Status},
     within::within,
 };
 
@@ -124,6 +125,7 @@ impl Wire for Wired {
             deadline: Some(Instant::now() + budget),
             by_user: user_at(caller.by_user),
             click: caller.click,
+            window: None,
         };
         let call = self.shared.call(cause, self.service, method, body, parts);
         Box::pin(within(&runtime, call))
@@ -175,6 +177,7 @@ impl Kernel {
             board: Board::default(),
             store,
             changes: Arc::default(),
+            closing: AtomicBool::new(false),
             trail,
             ledger,
             records: AtomicBool::new(false),
@@ -226,6 +229,7 @@ impl Kernel {
     }
 
     async fn start_all(&self, which: Which) {
+        self.0.closing.store(false, Ordering::SeqCst);
         *lock(&self.0.started) = which;
         self.0.finish_interrupted().await;
         self.0.put_back(None, Undo::UntilStopped).await;
@@ -311,9 +315,11 @@ impl Kernel {
     }
 
     async fn close_all(&self) {
+        self.0.closing.store(true, Ordering::SeqCst);
         let units = lock(&self.0.book).units.clone();
         let mut resting = Vec::new();
         for (id, unit) in &units {
+            unit.gate.cancel_background();
             let (done, rested) = oneshot::channel();
             if unit.tx.send(Msg::Close { done }).is_ok() {
                 resting.push((Arc::clone(id), rested));
@@ -329,8 +335,16 @@ impl Kernel {
             }
             let _ = tokio::time::timeout(self.0.limits.stop, all_of(&mut resting)).await;
         }
+        let _closing = self.0.changes.write().await;
+        let units = lock(&self.0.book).units.clone();
         for unit in units.values() {
             let _ = unit.tx.send(Msg::Quit);
+        }
+        for unit in units.values() {
+            let task = lock(&unit.task).take();
+            if let Some(task) = task {
+                let _ = task.await;
+            }
         }
         for id in units.keys() {
             self.0.runner.wait_stopped(id).await;
@@ -493,9 +507,15 @@ impl Kernel {
     }
 
     pub fn choose(&self, thing: &str, plugin: &str) -> Result<(), String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         let chosen = lock(&self.0.book)
             .roster
             .change(|roster| roster.choose(thing, plugin));
+        drop(changing);
         if !chosen.map_err(|error| error.to_string())? {
             return Err(format!("{plugin} cannot stand in for {thing}"));
         }
@@ -598,12 +618,18 @@ impl Kernel {
     }
 
     pub fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         if let Some(key) = key.filter(|key| !key.is_empty())
             && same_key(key).is_none()
         {
             return Err(format!("{key} is not a shortcut"));
         }
         let set = lock(&self.0.book).keys.set(plugin, command, key);
+        drop(changing);
         set.map_err(|error| error.to_string())?;
         self.0.commands_changed();
         Ok(())
@@ -614,13 +640,24 @@ impl Kernel {
     }
 
     pub fn bring_keys(&self, old: &[Brought]) -> Result<usize, String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         let moved = lock(&self.0.book).keys.bring(old);
+        drop(changing);
         let moved = moved.map_err(|error| error.to_string())?;
         self.0.commands_changed();
         Ok(moved)
     }
 
     pub fn prefer_key(&self, plugin: &str, command: &str) -> Result<(), String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         let all = self.commands();
         let of = |listed: &&Listed| &*listed.plugin == plugin && listed.command.id == command;
         let key = all.iter().find(of).and_then(|listed| listed.key.as_deref());
@@ -628,6 +665,7 @@ impl Kernel {
             .and_then(same_key)
             .ok_or_else(|| format!("{plugin} {command} has no shortcut"))?;
         let chosen = lock(&self.0.book).keys.choose(key, plugin, command);
+        drop(changing);
         chosen.map_err(|error| error.to_string())?;
         self.0.commands_changed();
         Ok(())
@@ -638,20 +676,28 @@ impl Kernel {
     }
 
     pub(crate) async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
+        self.question_within(plugin, question, self.0.limits.ask).await
+    }
+
+    pub(crate) async fn question_within(&self, plugin: &str, question: Question, limit: Duration) -> Result<Vec<u8>, Failure> {
+        let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
+        let unit = match question.render_owner() {
+            Some(owner) => owner.current(&lock(&self.0.book), plugin)?.tx.clone(),
+            None => self.question_target(plugin, &question)?.ok_or_else(missing)?,
+        };
         let (reply, answer) = oneshot::channel();
         let ticket = self.0.tickets.fetch_add(1, Ordering::Relaxed);
-        let unit = self.question_target(plugin, &question)?;
-        let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
-        let unit = unit.ok_or_else(missing)?;
         unit.send(Msg::Ask(Ask {
             ticket,
             question,
             reply,
             since: Instant::now(),
         }))
-        .map_err(|_| missing())?;
+        .map_err(|error| match error.0 {
+            Msg::Ask(ask) if ask.question.render_owner().is_some() => RenderOwner::stale(),
+            _ => missing(),
+        })?;
         let mut cancel = CancelOnDrop::new(unit, ticket);
-        let limit = self.0.limits.ask;
         let answer = async { tokio::time::timeout(limit, answer).await };
         match within(&self.0.runtime, answer).await {
             Ok(answer) => {
@@ -670,42 +716,34 @@ impl Kernel {
         }
     }
 
-    pub async fn render(
+    pub fn render(
         &self,
         plugin: &str,
         surface: Surface,
         frame: Frame,
-    ) -> Result<Vec<u8>, Failure> {
-        self.question(plugin, Question::Render { surface, frame, widget: None })
-            .await
+    ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+        self.render_request(plugin, None, |owner| Question::Render { owner, surface, frame, widget: None })
     }
 
-    pub async fn render_widget(&self, plugin: &str, surface: Surface, frame: Frame, widget: Box<fuyu_api::WidgetContext>) -> Result<Vec<u8>, Failure> {
-        self.question(plugin, Question::Render { surface, frame, widget: Some(widget) }).await
+    pub fn render_widget(
+        &self, plugin: &str, surface: Surface, frame: Frame, widget: Box<fuyu_api::WidgetContext>,
+    ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+        self.render_request(plugin, None, |owner| Question::Render { owner, surface, frame, widget: Some(widget) })
     }
 
     pub fn drive(&self, plugin: &str, name: String, value: f64, final_value: bool) {
         self.0.send(plugin, Msg::Drive { name, value, final_value });
     }
 
-    pub async fn rows(
+    pub fn rows(
         &self,
         plugin: &str,
         surface: Surface,
         list: String,
         from: u32,
         to: u32,
-    ) -> Result<Vec<u8>, Failure> {
-        self.question(
-            plugin,
-            Question::Rows {
-                surface,
-                list,
-                from,
-                to,
-            },
-        )
-        .await
+    ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+        self.render_request(plugin, None, |owner| Question::Rows { owner, surface, list, from, to })
     }
 
     pub fn act(&self, plugin: &str, surface: Surface, act: UserAct) {
@@ -713,7 +751,17 @@ impl Kernel {
     }
 
     pub fn press(&self, plugin: &str, surface: Surface, act: UserAct, seal: String) {
-        self.0.send(plugin, Msg::Act { surface, act, seal });
+        self.0.send(plugin, Msg::Act { surface, act, seal, origin: None });
+    }
+
+    pub fn act_from(&self, plugin: &str, surface: Surface, act: UserAct, source: crate::WindowSource) {
+        self.press_from(plugin, surface, act, String::new(), source);
+    }
+
+    pub fn press_from(
+        &self, plugin: &str, surface: Surface, act: UserAct, seal: String, source: crate::WindowSource,
+    ) {
+        self.0.press_from(plugin, surface, act, seal, source);
     }
 
     pub fn answer_ticket(&self, plugin: &str, id: &str, revision: u64, index: usize) -> crate::AnswerTicket {
@@ -744,41 +792,5 @@ impl Kernel {
 
     pub fn adopt(&self, plugin: &str, key: &str, value: Value) -> Result<bool, String> {
         self.change(plugin, key, Some(value), true)
-    }
-
-    fn change(&self, plugin: &str, key: &str, value: Option<Value>, adopting: bool) -> Result<bool, String> {
-        let (package, recipient) = self.settings_recipient(plugin);
-        let package = package.ok_or_else(|| format!("{plugin} is not installed"))?;
-        let declared = package.manifest.settings.iter().find(|setting| setting.key == key);
-        let Some(declared) = declared else {
-            return if adopting { Ok(false) } else { Err(format!("{plugin} has no setting {key}")) };
-        };
-        {
-            let _one_at_a_time = lock(&self.0.setting);
-            let (paper, mut set) = self.0.settings_paper(plugin).map_err(|error| {
-                format!("its settings cannot be read, so they are not overwritten: {error}")
-            })?;
-            let fits = |value: &Value| std::mem::discriminant(value) == std::mem::discriminant(&declared.default);
-            if adopting && (set.contains_key(key) || !value.as_ref().is_some_and(fits)) {
-                return Ok(false);
-            }
-            match value {
-                Some(value) => drop(set.insert(key.to_owned(), value)),
-                None => drop(set.remove(key)),
-            }
-            let bytes = serde_json::to_vec_pretty(&set).map_err(|error| error.to_string())?;
-            if bytes.len() > SETTINGS_LIMIT {
-                return Err(format!(
-                    "its settings would be {} bytes, the limit is {SETTINGS_LIMIT}",
-                    bytes.len()
-                ));
-            }
-            paper.save(&bytes).map_err(|error| error.to_string())?;
-            if let Some(unit) = recipient {
-                unit.settings_changed(package.settings(&set));
-            }
-        }
-        self.settings_saved(&package, |name| name == key);
-        Ok(true)
     }
 }

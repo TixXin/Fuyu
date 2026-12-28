@@ -2,11 +2,12 @@ use app_system_base::{
     flow::{Heard, begin},
     trace::silent as unseen,
 };
+use fuyu_system_base::Caller;
 use serde::Deserialize;
 use tokio::{net::UdpSocket, time::Instant};
 
 use super::{
-    dns::{PTR, Query, Question, read_query},
+    dns::{BrowseTarget, IncomingData, PTR, Query, Question, read_query, read_response},
     *,
 };
 use crate::{DataFolder, OsProxy, PacSource, SystemSource};
@@ -291,5 +292,142 @@ fn the_cards_of_this_computer_can_be_read() {
             "{}",
             card.mac.len()
         );
+    }
+}
+
+#[test]
+fn responses_and_browse_targets_are_parsed_and_bad_ones_are_refused() {
+    let (samples, _) = samples();
+    let announced = unhex(&samples.announced);
+    assert_eq!(read_response(&unhex(&samples.queries[0].query)), None);
+    for length in 0..16 {
+        assert_eq!(read_response(&announced[..length]), None);
+    }
+    let records = read_response(&announced).expect("valid announcement");
+    assert!(records.iter().any(|r| matches!(&r.data, IncomingData::Ptr(_)) && r.ttl > 0));
+    assert!(records.iter().any(|r| matches!(&r.data, IncomingData::Srv { port, .. } if *port == samples.service.port)));
+    let addrs = records
+        .iter()
+        .filter(|r| matches!(&r.data, IncomingData::Addr(_)))
+        .count();
+    assert_eq!(addrs, samples.service.addresses.len());
+
+    let goodbye = read_response(&unhex(&samples.goodbye)).expect("valid goodbye");
+    assert!(goodbye.iter().all(|r| r.ttl == 0));
+
+    for valid in [
+        "_hap._tcp",
+        "_hap._tcp.local",
+        "_hap._tcp.local.",
+        "_home-assistant._tcp",
+        "_light._sub._hap._tcp",
+        "_I1234._sub._matterc._udp.local.",
+    ] {
+        assert!(BrowseTarget::parse(valid).is_some(), "{valid}");
+    }
+    for invalid in [
+        "",
+        "hap._tcp",
+        "_hap",
+        "_hap._http",
+        "_hap._tcp.evil.com",
+        "_-bad._tcp",
+        "_bad-._udp",
+        "_a b._tcp",
+    ] {
+        assert!(BrowseTarget::parse(invalid).is_none(), "{invalid}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn discovered_finds_updates_and_says_goodbye_and_cleans_up_socket() {
+    let reading: Reading = Arc::new(|| {
+        Ok(vec![
+            card("Wi-Fi", "192.168.1.5"),
+            card("Ethernet", "10.0.0.7"),
+        ])
+    });
+    let lan = Lan::reading(net(), Reach::ThisComputer, reading);
+    let service = LanService(lan.clone());
+    let caller = Caller::of(&Arc::from(PHONES));
+
+    let bad = service
+        .discovered(&caller, Browse::new("not-a-service"), Heard::default().out())
+        .await
+        .unwrap_err();
+    assert_eq!(bad.code, Failure::BAD_PARAMS);
+
+    let lamp = Announce::new()
+        .with_service("_hap._tcp".into())
+        .with_name("desk-lamp".into())
+        .with_port(8123)
+        .with_txt(vec!["id=1".into(), "room=study".into()]);
+    lan.announce("@fuyu/lamp", lamp.clone()).await.unwrap();
+
+    let heard = Heard::default();
+    let flow = service.discovered(&caller, Browse::new("_hap._tcp"), heard.out());
+    let task = tokio::spawn(flow);
+
+    let next_found = || async {
+        let until = Instant::now() + LONG;
+        loop {
+            let items = heard.take();
+            if let Some(first) = items.into_iter().next() {
+                return serde_json::from_value::<Found>(first).unwrap();
+            }
+            assert!(Instant::now() < until, "timed out waiting for Found");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+
+    let first = next_found().await;
+    assert_eq!(first.name, "desk-lamp");
+    assert_eq!(first.host, "desk-lamp.local");
+    assert_eq!(first.addresses, vec!["10.0.0.7", "192.168.1.5"]);
+    assert_eq!(first.port, 8123);
+    assert_eq!(first.txt, vec!["id=1", "room=study"]);
+    assert!(!first.gone);
+
+    let browse_port = lan
+        .inner
+        .browsing
+        .lock()
+        .unwrap()
+        .first()
+        .map(|b| b.port)
+        .expect("browser registered");
+
+    let updated = Announce::new()
+        .with_service("_hap._tcp".into())
+        .with_name("desk-lamp".into())
+        .with_port(8124)
+        .with_txt(vec!["id=1".into(), "room=bedroom".into()]);
+    lan.announce("@fuyu/lamp", updated).await.unwrap();
+
+    let mut seen_updated = false;
+    let until = Instant::now() + LONG;
+    while !seen_updated {
+        for raw in heard.take() {
+            let item: Found = serde_json::from_value(raw).unwrap();
+            if !item.gone && item.port == 8124 && item.txt == vec!["id=1", "room=bedroom"] {
+                seen_updated = true;
+            }
+        }
+        assert!(Instant::now() < until, "did not receive updated Found");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    lan.quiet("@fuyu/lamp").await;
+    let departed = next_found().await;
+    assert_eq!(departed.name, "desk-lamp");
+    assert!(departed.gone);
+
+    task.abort();
+    let _ = task.await;
+    let until = Instant::now() + LONG;
+    while !lan.inner.browsing.lock().unwrap().is_empty()
+        || UdpSocket::bind((Ipv4Addr::LOCALHOST, browse_port)).await.is_err()
+    {
+        assert!(Instant::now() < until, "browser socket was not released");
+        tokio::time::sleep(Duration::from_millis(15)).await;
     }
 }

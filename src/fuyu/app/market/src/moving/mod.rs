@@ -413,6 +413,14 @@ impl Moves<'_> {
                 .tempfile_in(to)
                 .map_err(at(to))?;
             let seen = files::copy_into(&source, || passing.as_file().try_clone()).map_err(at(&source))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = fs::symlink_metadata(&source).map_err(at(&source))?.permissions().mode();
+                if mode & 0o111 != 0 {
+                    passing.as_file().set_permissions(fs::Permissions::from_mode(0o700)).map_err(at(&target))?;
+                }
+            }
             if let Some(parent) = target.parent() {
                 files::folder(parent).map_err(at(parent))?;
             }

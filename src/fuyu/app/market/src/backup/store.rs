@@ -155,6 +155,10 @@ impl Backups<'_> {
         Ok(())
     }
 
+    pub(crate) fn unkept_bytes(&self, scene: &Scene) -> Result<u64, Trouble> {
+        Ok(self.plan(scene, false)?.1)
+    }
+
     fn plan(&self, scene: &Scene, alive: bool) -> Result<(Vec<Plan>, u64), Trouble> {
         let mut databases = Vec::new();
         for path in scene.files.keys().filter(|path| alive && !path.starts_with("engine/packages/")) {
@@ -361,7 +365,16 @@ impl Backups<'_> {
 
     fn prune(&self, keep: &[Option<&str>]) {
         let Ok(names) = self.names() else { return };
-        let kept = |name: &str| keep.contains(&Some(name));
+        let wanted = self.wanted_name();
+        let checkpoint = files::read::<(i64, String, String)>(&self.data.join("update").join(crate::update::CHECKPOINT))
+            .ok()
+            .flatten()
+            .map(|(_, _, name)| name);
+        let kept = |name: &str| {
+            keep.contains(&Some(name))
+                || wanted.as_deref() == Some(name)
+                || checkpoint.as_deref() == Some(name)
+        };
         let mut left = 0;
         for name in names.iter().rev() {
             let is_young = || {

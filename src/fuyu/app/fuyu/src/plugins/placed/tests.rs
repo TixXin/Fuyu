@@ -70,6 +70,10 @@ fn saved() -> Vec<Placement> {
     ]
 }
 
+fn without_page() -> String {
+    MANIFEST.lines().filter(|line| !line.contains("island.page/v2")).collect::<Vec<_>>().join("\n")
+}
+
 struct Rig {
     bridge: Rc<Bridge>,
     island: WindowHandle<Island>,
@@ -79,13 +83,17 @@ struct Rig {
 
 impl Rig {
     fn new(cx: &mut TestAppContext) -> Self {
+        Self::with_manifest(cx, MANIFEST)
+    }
+
+    fn with_manifest(cx: &mut TestAppContext, manifest: &str) -> Self {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async {
             let world = fake::World::new();
             world.fakes.script("slots", script);
-            world.install(RUST, "slots", MANIFEST).await;
+            world.install(RUST, "slots", manifest).await;
             world.fakes.node.store(true, Ordering::SeqCst);
-            let folder = world.package(NODE, "1.0.0", "slots", &format!("runtime = \"node\"\n{MANIFEST}"));
+            let folder = world.package(NODE, "1.0.0", "slots", &format!("runtime = \"node\"\n{manifest}"));
             std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
             world.kernel.install(folder, false, Patience::User).await.unwrap();
             world.up(RUST).await;
@@ -193,6 +201,52 @@ fn the_same_id_on_the_bar_in_more_and_on_a_line_keeps_each_owner(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn a_pageless_trail_changes_its_hint_and_binding_with_the_action(cx: &mut TestAppContext) {
+    let rig = Rig::with_manifest(cx, &without_page());
+    let point = Point::Collapsed;
+    let surface = slot(point, "");
+    let show = |cx: &mut TestAppContext, action: &str| {
+        rig.change(RUST, &surface, view(point, "same", action));
+        rig.draw(cx);
+        let target = rig.held(cx, BASIC);
+        assert_eq!(target.page(), None);
+        target
+    };
+
+    let display = show(cx, "");
+    assert!(!display.id().interactive());
+    rig.change(NODE, &slot(point, "one"), view(point, "other", ""));
+    rig.draw(cx);
+    let other = rig.held(cx, MULTI);
+    for (plugin, target) in [(RUST, &display), (NODE, &other)] {
+        assert!(!target.id().interactive());
+        assert_eq!(target.page(), None);
+        assert_eq!(rig.release(cx, target), TrailReply::Rejected);
+        rig.draw(cx);
+        assert_eq!(&rig.held(cx, target.key().as_ref()), target);
+        assert!(rig.acts(plugin).is_empty());
+    }
+    let button = show(cx, "go");
+    assert!(button.id().interactive());
+    assert_ne!(button.id(), display.id());
+    assert_eq!(rig.release(cx, &display), TrailReply::Rejected);
+    let plain = show(cx, "");
+    assert!(!plain.id().interactive());
+    assert_ne!(plain.id(), button.id());
+    assert_ne!(plain.id(), display.id());
+    assert_eq!(rig.release(cx, &button), TrailReply::Rejected);
+    assert_eq!(rig.release(cx, &plain), TrailReply::Rejected);
+    let current = show(cx, "go");
+    assert!(current.id().interactive());
+    assert_eq!(rig.release(cx, &button), TrailReply::Rejected);
+    assert!(rig.acts(RUST).is_empty());
+    assert!(rig.retries().is_empty());
+    assert_eq!(rig.release(cx, &current), TrailReply::Accepted);
+    assert_eq!(rig.acts(RUST), [(surface, Action::of(&"go"))]);
+    rig.finish(cx);
+}
+
+#[gpui::test]
 fn a_held_trail_survives_the_clock_but_not_a_round_trip_between_actions_or_instances(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
     let point = Point::Collapsed;
@@ -202,12 +256,15 @@ fn a_held_trail_survives_the_clock_but_not_a_round_trip_between_actions_or_insta
     rig.change(NODE, &a, original.clone());
     rig.draw(cx);
     let held = rig.held(cx, MULTI);
+    assert!(held.id().interactive());
+    assert_eq!(held.page(), None);
     let mut tick = view(point, "second", "go");
     tick["time"] = json!(fuyu_view::Clock::Held(500));
     tick["progress"] = json!(fuyu_view::Amount::Value(0.5));
     rig.change(NODE, &a, tick);
     rig.draw(cx);
     assert_eq!(rig.held(cx, MULTI), held);
+    assert!(rig.acts(NODE).is_empty());
     assert_eq!(rig.release(cx, &held), TrailReply::Accepted);
     for next in [view(point, "first", "other"), view(point, "first", "")] {
         let before = rig.held(cx, MULTI);
@@ -297,6 +354,7 @@ fn only_the_new_binding_can_open_a_changed_default_page(cx: &mut TestAppContext)
     put();
     rig.draw(cx);
     let held = rig.held(cx, BASIC);
+    assert!(held.id().interactive());
     assert_eq!(held.page().unwrap().as_ref(), "@a/basic#main");
     let changed = MANIFEST.replace("id = \"main\"", "id = \"second\"");
     rig.runtime.block_on(rig.world.install(RUST, "slots", &changed));
@@ -304,9 +362,19 @@ fn only_the_new_binding_can_open_a_changed_default_page(cx: &mut TestAppContext)
     put();
     rig.draw(cx);
     let current = rig.held(cx, BASIC);
+    assert!(current.id().interactive());
     assert_ne!(current.id(), held.id());
     assert_eq!(rig.release(cx, &held), TrailReply::Rejected);
     assert_eq!(rig.release(cx, &current), TrailReply::Open("@a/basic#second".into()));
+    rig.runtime.block_on(rig.world.install(RUST, "slots", &without_page()));
+    rig.runtime.block_on(rig.world.up(RUST));
+    put();
+    assert_eq!(rig.release(cx, &current), TrailReply::Rejected);
+    rig.draw(cx);
+    let plain = rig.held(cx, BASIC);
+    assert!(!plain.id().interactive());
+    assert_eq!(plain.page(), None);
+    assert_eq!(rig.release(cx, &current), TrailReply::Rejected);
     assert!(rig.acts(RUST).is_empty());
     rig.finish(cx);
 }
@@ -440,6 +508,100 @@ fn an_observed_conflict_revokes_the_old_click_even_when_its_redraw_is_superseded
         rig.press(cx, point, MULTI);
     }
     assert_eq!(rig.acts(NODE), POINTS.map(|point| (slot(point, "a"), Action::of(&"go"))));
+    rig.finish(cx);
+}
+
+#[path = "refresh/frames.rs"]
+mod frames;
+
+#[path = "tests/continuity.rs"]
+mod continuity;
+
+#[gpui::test]
+fn a_stable_trail_returns_while_the_other_plugin_outpaces_every_decode(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let point = Point::Collapsed;
+    let a = slot(point, "one#two");
+    let conflict = slot(point, "other");
+    let clock = slot(point, "");
+    let tick = |n: u32| {
+        let mut next = view(point, &n.to_string(), "clock");
+        next["progress"] = json!(fuyu_view::Amount::Value(f64::from(n) / 100.0));
+        rig.change(RUST, &clock, next);
+    };
+    let refresh = |cx: &mut TestAppContext, n: u32| {
+        rig.island.update(cx, |island, window, cx| {
+            tick(n);
+            let at = At { plugin: RUST.into(), surface: clock.clone() };
+            rig.bridge.placed(&at, island, window, cx);
+            tick(n + 1);
+        }).unwrap();
+        cx.run_until_parked();
+    };
+    rig.change(NODE, &a, view(point, "first", "go"));
+    tick(0);
+    rig.draw(cx);
+    let old = rig.held(cx, MULTI);
+    let other = rig.held(cx, BASIC);
+    rig.change(NODE, &conflict, view(point, "second", "wrong"));
+    refresh(cx, 1);
+    assert!(rig.island.update(cx, |island, _, _| island.trail_target(MULTI)).unwrap().is_none());
+    assert_eq!(rig.held(cx, BASIC), other);
+    rig.change(NODE, &conflict, Value::Null);
+    refresh(cx, 3);
+    let current = rig.held(cx, MULTI);
+    assert!(current.id().interactive());
+    assert_eq!(current.page(), None);
+    assert_ne!(current.id(), old.id());
+    let entries = rig.island.update(cx, |island, _, _| island.bar_originals()).unwrap();
+    let order: Vec<_> = entries.iter().map(|entry| (entry.id.as_str(), entry.rank)).collect();
+    assert_eq!(order, [(BASIC, 0), (MULTI, 1)]);
+    for n in (5..25).step_by(2) {
+        refresh(cx, n);
+        assert_eq!(rig.held(cx, MULTI), current);
+        assert_eq!(rig.held(cx, BASIC), other);
+    }
+    assert_eq!(rig.release(cx, &old), TrailReply::Rejected);
+    assert_eq!(rig.release(cx, &current), TrailReply::Accepted);
+    assert_eq!(rig.release(cx, &other), TrailReply::Accepted);
+    assert_eq!(rig.acts(NODE), [(a, Action::of(&"go"))]);
+    assert_eq!(rig.acts(RUST), [(clock, Action::of(&"clock"))]);
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn a_trail_retry_and_its_replacement_stay_separate_during_unrelated_changes(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let point = Point::Collapsed;
+    let a = slot(point, "one");
+    let clock = slot(point, "");
+    let refresh = |cx: &mut TestAppContext, content, tick: &str| {
+        rig.change(NODE, &a, content);
+        rig.island.update(cx, |_, _, cx| {
+            rig.bridge.read_all(point, Bridge::trails, cx);
+            rig.change(RUST, &clock, view(point, tick, "clock"));
+        }).unwrap();
+        cx.run_until_parked();
+    };
+    rig.change(RUST, &clock, view(point, "0", "clock"));
+    rig.draw(cx);
+    let held = rig.held(cx, BASIC);
+    refresh(cx, json!(7), "1");
+    let retry = rig.held(cx, MULTI);
+    assert!(retry.id().interactive());
+    assert_eq!(retry.page(), None);
+    assert!(rig.retries().is_empty());
+    assert_eq!(rig.release(cx, &retry), TrailReply::Accepted);
+    assert_eq!(rig.retries(), [At { plugin: NODE.into(), surface: a.clone() }]);
+    refresh(cx, view(point, "fixed", "retry-view"), "2");
+    let current = rig.held(cx, MULTI);
+    assert!(current.id().interactive());
+    assert_ne!(current.id(), retry.id());
+    assert_eq!(rig.release(cx, &retry), TrailReply::Rejected);
+    assert_eq!(rig.release(cx, &current), TrailReply::Accepted);
+    assert_eq!(rig.acts(NODE), [(a, Action::of(&"retry-view"))]);
+    assert!(rig.retries().is_empty());
+    assert_eq!(rig.held(cx, BASIC), held);
     rig.finish(cx);
 }
 

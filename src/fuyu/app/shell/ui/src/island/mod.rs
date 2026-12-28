@@ -5,6 +5,8 @@ mod beside;
 mod column;
 mod dim;
 mod events;
+mod face;
+pub use face::{Face, Room};
 mod files;
 mod gestures;
 mod guides;
@@ -13,6 +15,7 @@ mod input;
 mod layer;
 mod lights;
 mod lines;
+mod live;
 mod look;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
@@ -24,7 +27,7 @@ mod page_return;
 mod peek;
 mod paging;
 mod picture;
-pub use picture::PictureSpots;
+pub use picture::{Backing, PictureSize, PictureSpots, material_picture, wear_size};
 mod reading;
 mod resize;
 mod said;
@@ -69,21 +72,6 @@ use crate::{
     panel::Pulse,
     timing,
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Face {
-    Strip,
-    Bar,
-    Peek,
-    Card,
-    Panel,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Room {
-    pub width: f64,
-    pub height: f64,
-}
 
 pub(crate) struct Seat {
     pub panel: Panel,
@@ -152,13 +140,14 @@ pub struct Island {
     away: away::Away,
     aiming: aiming::Aiming,
     listing: bool,
-    follows_presses: bool,
+    outside: events::OutsidePresses,
     files: files::Files,
     gestures: gestures::Gestures,
     shown: reading::Shown,
     said: Option<said::Said>,
     headers: headers::Headers,
     lines: lines::Lines,
+    live: live::Live,
     dim: dim::Dim,
     layer: layer::Layer,
     #[cfg(target_os = "macos")]
@@ -251,13 +240,14 @@ impl Island {
             away: away::Away::default(),
             aiming: aiming::Aiming::default(),
             listing: false,
-            follows_presses: false,
+            outside: Default::default(),
             files: files::Files::default(),
             gestures: gestures::Gestures::default(),
             shown: reading::Shown::default(),
             said: None,
             headers: headers::Headers::default(),
             lines: lines::Lines::default(),
+            live: live::Live::default(),
             dim: dim::Dim::default(),
             layer: layer::Layer::default(),
             #[cfg(target_os = "macos")]
@@ -286,6 +276,7 @@ impl Island {
         if self.is_open() && self.active.as_deref().is_none_or(|key| !self.book().is_shown(key)) {
             self.active = self.first_page();
         }
+        self.check_size_menu();
         self.peek_sync(now(cx));
         self.report_hovers(cx);
         if home {
@@ -324,6 +315,7 @@ impl Island {
     }
 
     pub fn set_pages(&mut self, pages: Vec<PageEntry>, cx: &mut Context<Self>) {
+        self.live.borrow_mut().retain_pages(&self.pages, &pages);
         self.holds.retain(|key| pages.iter().any(|page| page.key == key));
         self.book = pages
             .iter()
@@ -337,6 +329,7 @@ impl Island {
             self.active = self.first_page();
             self.refresh_waits(cx);
         }
+        self.check_size_menu();
         self.report_page(cx);
         cx.notify();
     }
@@ -436,20 +429,19 @@ impl Island {
 
     fn report_page(&mut self, cx: &mut App) {
         self.report_headers(cx);
-        let showing = self
-            .active
-            .clone()
-            .filter(|key| !self.is_hidden() && self.session.is_open() && self.entry(key).is_some());
+        let showing = self.showing_page().map(|page| page.key.clone());
         if self.is_hidden() || showing != self.seen {
             self.cancel_page_waits();
         }
-        if showing == self.seen {
+        let previous = std::mem::replace(&mut self.seen, showing);
+        self.follow_presses();
+        if self.seen == previous {
             return;
         }
-        if let Some(key) = std::mem::replace(&mut self.seen, showing.clone()) {
+        if let Some(key) = previous {
             self.tell(Deed::PageSeen { key, seen: false }, cx);
         }
-        if let Some(key) = showing {
+        if let Some(key) = self.seen.clone() {
             self.tell(Deed::PageSeen { key, seen: true }, cx);
         }
     }
@@ -458,7 +450,7 @@ impl Island {
         self.settings.expanded_scale * f64::from(self.picture_share())
     }
 
-    pub(crate) fn panel_size(&self) -> PanelSize {
+    fn panel_wanted(&self) -> PanelSize {
         let shared_with = self.settings.same_size_everywhere.then(|| self.size_key());
         let sizes = PageSizes {
             panel: self.settings.panel,
@@ -466,7 +458,11 @@ impl Island {
             shared_with: shared_with.as_deref(),
         };
         let declared = self.active_entry().and_then(|page| page.height);
-        let wanted = sizes.of(self.active.as_deref().unwrap_or_default(), declared);
+        sizes.of(self.active.as_deref().unwrap_or_default(), declared)
+    }
+
+    pub(crate) fn panel_size(&self) -> PanelSize {
+        let wanted = self.panel_wanted();
         let scale = self.panel_scale();
         PanelSize {
             width: (wanted.width * scale)
@@ -604,7 +600,8 @@ impl Island {
     }
 
     pub(crate) fn unseat(&mut self) {
-        self.follows_presses = false;
+        self.live = Default::default();
+        self.outside = Default::default();
         if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {
             signals.follow_presses(false);
         }
@@ -644,6 +641,7 @@ impl Island {
     }
 
     pub(crate) fn sit_in(&mut self, seat: Seat) {
+        self.live = Default::default();
         if self.seat.is_some() {
             self.unseat();
         }
@@ -654,7 +652,7 @@ impl Island {
             self.set_hidden(true);
         }
         self.seat = Some(seat);
-        self.follows_presses = false;
+        self.outside = Default::default();
     }
 
     pub(crate) fn host(&self) -> &dyn Host {

@@ -5,11 +5,11 @@ use serde_json::value::RawValue;
 use tokio::time::Instant;
 
 use super::{
-    After, AnswerOrigin, Ask, Incoming, Phase, Question, Queued, Status, Turn, Unit, Waiting,
+    ActOrigin, After, Ask, Incoming, Phase, Question, Queued, Status, Turn, Unit, Waiting,
     is_fresh, not_ready,
 };
 use crate::{
-    AnswerOutcome, board::AnswerClaim, cause::Cause, hub::Content, lock, news::News,
+    AnswerOutcome, board::{self, AnswerChoice, AnswerClaim}, cause::Cause, hub::Content, lock, news::News,
     runner::BATCH_LIMIT,
 };
 
@@ -82,7 +82,7 @@ impl Unit {
         surface: Surface,
         act: UserAct,
         seal: String,
-        origin: Option<AnswerOrigin>,
+        origin: Option<ActOrigin>,
     ) -> bool {
         if matches!(self.phase, Phase::Off) || self.queue.len() >= self.shared.limits.queued {
             return false;
@@ -91,19 +91,20 @@ impl Unit {
         true
     }
 
-    fn answer_button(&self, claim: &AnswerClaim) -> Option<view::Button> {
+    fn answer_action(&self, claim: &AnswerClaim) -> Option<(view::Action, String)> {
+        let index = match claim.choice() {
+            AnswerChoice::Pressed(press) => return Some(press.clone()),
+            AnswerChoice::Button(index) => *index,
+        };
         let content = claim.content(&self.shared.board)?;
         if content.get().len() > view::BYTE_LIMIT {
             return None;
         }
         let banner: view::Banner = serde_json::from_str(content.get()).ok()?;
-        let request = (banner.level == view::Level::Urgent && banner.content.is_some())
-            || banner.buttons.iter().any(|button| !button.seal.is_empty());
-        if !request {
+        if !board::is_request(&banner) {
             return None;
         }
-        banner.buttons.into_iter().nth(claim.index())
-            .filter(|button| !button.disabled && !button.busy && !button.on.is_empty())
+        banner.buttons.into_iter().nth(index).and_then(board::button_action)
     }
 
     fn taking_answers(&self) -> bool {
@@ -122,7 +123,7 @@ impl Unit {
         if claim.plugin() != self.id.as_ref() {
             return Stale;
         }
-        let Some(button) = self.answer_button(&claim) else { return Stale };
+        let Some((action, seal)) = self.answer_action(&claim) else { return Stale };
         let shared = Arc::clone(&self.shared);
         let book = lock(&shared.book);
         let Some(admission) = claim.admission(&shared.board) else { return Stale };
@@ -139,9 +140,9 @@ impl Unit {
         {
             return Stale;
         }
-        let origin = AnswerOrigin { owner: claim.owner.clone(), pressed: claim.pressed };
+        let origin = ActOrigin { owner: claim.owner.clone(), pressed: Some(claim.pressed), window: None };
         if package.code.is_none()
-            || !self.user(claim.surface().clone(), UserAct::new(button.on), button.seal, Some(origin))
+            || !self.user(claim.surface().clone(), UserAct::new(action), seal, Some(origin))
         {
             return NotQueued;
         }
@@ -149,6 +150,25 @@ impl Unit {
         self.user_at = self.user_at.max(Some(claim.pressed));
         self.unopened = false;
         Queued
+    }
+
+    pub(super) fn discard_replaced_answers(&mut self) {
+        let before = self.queue.len();
+        self.queue.retain(|queued| {
+            let Queued::User(surface, _, _, Some(origin)) = queued else { return true };
+            if surface.point != fuyu_api::Point::Banner || origin.window.is_some()
+                || self.package.as_ref().is_some_and(|now| origin.owner.ptr_eq(&Arc::downgrade(now)))
+            {
+                return true;
+            }
+            if self.user_at == origin.pressed {
+                self.user_at = None;
+            }
+            false
+        });
+        if self.queue.len() != before {
+            self.log("pending banner replies were discarded because the plugin was replaced");
+        }
     }
 
     fn refusal(&self) -> Option<Failure> {
@@ -189,11 +209,15 @@ impl Unit {
     }
 
     pub(super) fn asked(&mut self, ask: Ask) {
+        if let Err(failure) = self.check_render(&ask) {
+            let _ = ask.reply.send(Err(failure));
+            return;
+        }
         if let Question::Command { intent: Some(intent), cause, .. } = &ask.question {
             if ask.reply.is_closed() {
                 return;
             }
-            if self.closing || matches!(self.phase, Phase::Off) {
+            if self.is_closing() || matches!(self.phase, Phase::Off) {
                 let _ = ask.reply.send(Err(Failure::new(Failure::PEER_GONE, "the target went away")));
                 return;
             }
@@ -375,14 +399,16 @@ impl Unit {
             let (text, space, request) = match queued {
                 Queued::Raw((text, space)) => (text, space, None),
                 Queued::User(surface, act, seal, origin) => {
-                    if let Some(origin) = &origin
-                        && !self.package.as_ref().is_some_and(|now| origin.owner.ptr_eq(&Arc::downgrade(now)))
-                    {
+                    if let Some(origin) = &origin && !self.owns_press(&surface, origin) {
                         continue;
                     }
+                    let trail = origin.as_ref().is_some_and(|origin| origin.is_trail(&surface));
                     let seq = self.number();
-                    let answer = match origin {
-                        Some(origin) => Some((origin, seal)),
+                    let bound = match origin {
+                        Some(mut origin) => {
+                            origin.pressed.get_or_insert_with(Instant::now);
+                            Some((origin, seal))
+                        }
                         None => {
                             self.causes.remember(seq, Cause::by_a_press(seal));
                             None
@@ -396,22 +422,27 @@ impl Unit {
                         self.log(too_large("the request", text.len()).to_string());
                         continue;
                     }
-                    if let Some((origin, seal)) = answer {
+                    if let Some((origin, seal)) = bound {
                         if size > 0 && size + text.len() > LARGEST {
                             let Inbound::Act { surface, act, .. } = message else { unreachable!() };
                             kept.push_back(Queued::User(surface, act, seal, Some(origin)));
                             break;
                         }
+                        if trail {
+                            self.user_at = self.user_at.max(origin.pressed);
+                            self.unopened = false;
+                        }
                         self.causes.remember(seq, Cause {
-                            by_user: Some(origin.pressed),
+                            by_user: origin.pressed,
+                            window: origin.window,
                             ..Cause::by_a_press(seal)
                         });
                     }
                     (text, None, None)
                 }
                 request => {
-                    let id = self.number();
-                    let text = match request.encode(id, self.package.as_ref()) {
+                    let id = self.next + 1;
+                    let text = match request.encode(id, self) {
                         Ok(Some(text)) => text,
                         Ok(None) => continue,
                         Err(failure) => {
@@ -434,6 +465,7 @@ impl Unit {
                     request.refuse(&failure);
                     continue;
                 }
+                self.next = id;
                 self.sent(id, request);
             }
             size += text.len() + 1;
@@ -504,9 +536,10 @@ impl Unit {
         let Question::Command { command, cause, intent: Some(intent), .. } = &ask.question else {
             return Ok(());
         };
-        if self.closing || ask.reply.is_closed() {
+        if self.is_closing() || ask.reply.is_closed() {
             return Err(Failure::new(Failure::PEER_GONE, "the command was cancelled"));
         }
+        intent.check_active(self.package.as_ref())?;
         intent.check(&self.shared, &self.id, cause)?;
         intent.prepare()?;
         if cause.is_by_user() && let Some(package) = &self.package {
@@ -545,7 +578,7 @@ impl Unit {
 }
 
 impl Queued {
-    fn encode(&self, id: u64, active: Option<&Arc<super::Package>>) -> Result<Option<String>, Failure> {
+    fn encode(&self, id: u64, unit: &Unit) -> Result<Option<String>, Failure> {
         let message = match self {
             Self::Call(incoming) => {
                 if incoming.reply.is_closed() {
@@ -568,15 +601,18 @@ impl Queued {
                 if ask.reply.is_closed() {
                     return Ok(None);
                 }
-                if let Question::Command { intent: Some(intent), .. } = &ask.question {
+                unit.check_render(ask)?;
+                let active = unit.package.as_ref();
+                if let Question::Command { intent: Some(intent), cause, .. } = &ask.question {
                     intent.check_active(active)?;
+                    intent.check(&unit.shared, &unit.id, cause)?;
                 }
                 match ask.question.clone() {
-                    Question::Render { surface, frame, widget: None } => Inbound::Render { id, surface, frame },
-                    Question::Render { surface, frame, widget } => Inbound::RenderWidget {
+                    Question::Render { surface, frame, widget: None, .. } => Inbound::Render { id, surface, frame },
+                    Question::Render { surface, frame, widget, .. } => Inbound::RenderWidget {
                         id, surface, frame: fuyu_api::ViewFrame { area: frame, widget },
                     },
-                    Question::Rows { surface, list, from, to } => Inbound::Rows {
+                    Question::Rows { surface, list, from, to, .. } => Inbound::Rows {
                         id, surface, list, from, to,
                     },
                     Question::SettingsOptions { package, query } => {
@@ -600,7 +636,7 @@ impl Queued {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::{Msg, UnitHandle, UnitSeed};
     use super::{Arc, Inbound, Instant, Phase, Status, Surface, Unit, lock, view};
     use crate::{AnswerOutcome::*, AnswerTicket, Hears, Kernel, Launch, Launching, Limits, Options, Package, Runner, Running};
@@ -625,7 +661,7 @@ mod tests {
         }
     }
 
-    fn setup(runtime: PluginRuntime) -> (Kernel, Unit, mpsc::UnboundedReceiver<Msg>) {
+    pub(in crate::unit) fn setup(runtime: PluginRuntime) -> (Kernel, Unit, mpsc::UnboundedReceiver<Msg>) {
         let home = tempfile::tempdir().unwrap();
         let kernel = Kernel::new(Options {
             home: home.path().to_owned(), runner: Arc::new(Host), tells: Arc::new(drop),
@@ -649,7 +685,7 @@ mod tests {
         let entry = serde_json::json!({"version":"1","folder":"a","runtime":runtime,"since":1});
         book.roster.plugins.insert(ID.into(), serde_json::from_value(entry).unwrap());
         book.packages.insert(seed.id.clone(), package);
-        book.units.insert(seed.id, UnitHandle { tx: seed.tx, slowed: seed.slowed, status: seed.status, gate: Arc::default() });
+        book.units.insert(seed.id, UnitHandle { tx: seed.tx, slowed: seed.slowed, status: seed.status, gate: Arc::default(), task: Arc::default() });
         drop(book);
         (kernel, unit, rx)
     }

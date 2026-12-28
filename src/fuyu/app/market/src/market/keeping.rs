@@ -39,12 +39,22 @@ fn is_better<T: Document>(this: &Result<Came<T>, Stuck>, than: &Result<Came<T>, 
     }
 }
 
-struct Checking<'a>(&'a Market);
+struct Checking<'a> {
+    market: &'a Market,
+    done: Option<Result<(), Stuck>>,
+}
 
 impl Drop for Checking<'_> {
     fn drop(&mut self) {
-        self.0.now().is_checking = false;
-        (self.0.tell)();
+        let tx = {
+            let mut now = self.market.now();
+            now.is_checking = false;
+            now.checking.take()
+        };
+        if let (Some(tx), Some(done)) = (tx, self.done.take()) {
+            let _ = tx.send(Some(done));
+        }
+        (self.market.tell)();
     }
 }
 
@@ -142,32 +152,69 @@ impl Market {
     }
 
     pub async fn refresh(&self) -> Result<(), Stuck> {
-        {
-            let mut now = self.now();
-            if std::mem::replace(&mut now.is_checking, true) {
-                return Ok(());
+        loop {
+            let mut waiting = {
+                let mut now = self.now();
+                if let Some(tx) = &now.checking {
+                    Some(tx.subscribe())
+                } else {
+                    now.is_checking = true;
+                    now.checking = Some(tokio::sync::watch::channel(None).0);
+                    None
+                }
+            };
+            if let Some(rx) = &mut waiting {
+                if let Some(done) = rx.borrow_and_update().clone() {
+                    return done;
+                }
+                let _ = rx.changed().await;
+                if let Some(done) = rx.borrow_and_update().clone() {
+                    return done;
+                }
+                continue;
             }
+            let mut checking = Checking { market: self, done: None };
+            (self.tell)();
+            let revoked = self.fetch_revoked().await;
+            let index = self.fetch_index().await;
+            let revoked = match revoked {
+                Ok(()) => self.fetch_missing_revoked().await,
+                Err(why) => Err(why),
+            };
+            self.apply_revoked().await;
+            let whole = index.and(revoked);
+            if whole.is_ok()
+                && let Some(index) = self.now().index.clone()
+            {
+                let all = index.listings.iter().flat_map(|listing| &listing.releases);
+                let listed: Vec<&str> = all.map(|release| release.sha256.as_str()).collect();
+                self.kept.drop_parts(|name| listed.contains(&name));
+            }
+            self.now().trouble = whole.clone().err();
+            checking.done = Some(whole.clone());
+            drop(checking);
+            return whole;
         }
-        let checking = Checking(self);
-        (self.tell)();
-        let revoked = self.fetch_revoked().await;
-        let index = self.fetch_index().await;
-        let revoked = match revoked {
-            Ok(()) => self.fetch_missing_revoked().await,
-            Err(why) => Err(why),
+    }
+
+    pub(super) async fn clear_revoked(&self, id: &str) -> Result<(), String> {
+        let is_revoked = matches!(self.kernel.status(id), Some(Status::Off { why: Some(Why::Revoked { .. }) }));
+        if !is_revoked {
+            if self.now().known.get(id).is_some_and(|known| known.off_before_revoked) {
+                self.remember(id, |known| known.off_before_revoked = false);
+            }
+            return Ok(());
+        }
+        let keep_off = self.now().known.get(id).is_some_and(|known| known.off_before_revoked);
+        let done = if keep_off {
+            self.kernel.turn_off(id, Why::User).await
+        } else {
+            self.kernel.no_longer_revoked(id).await
         };
-        self.apply_revoked().await;
-        let whole = index.and(revoked);
-        if whole.is_ok()
-            && let Some(index) = self.now().index.clone()
-        {
-            let all = index.listings.iter().flat_map(|listing| &listing.releases);
-            let listed: Vec<&str> = all.map(|release| release.sha256.as_str()).collect();
-            self.kept.drop_parts(|name| listed.contains(&name));
+        if done.is_ok() {
+            self.remember(id, |known| known.off_before_revoked = false);
         }
-        self.now().trouble = whole.clone().err();
-        drop(checking);
-        whole
+        done
     }
 
     pub async fn apply_revoked(&self) {
@@ -182,17 +229,26 @@ impl Market {
             let entry = revoked.stops(&plugin.id, &plugin.version);
             let too_old = plugin.source != Source::Official && revoked.others_need_more_than(&self.version);
             let was = matches!(plugin.status, Status::Off { why: Some(Why::Revoked { .. }) });
+            let user_off = matches!(plugin.status, Status::Off { why: Some(Why::User) });
             let done = match (entry, was) {
-                (Some(entry), false) if !matches!(plugin.status, Status::Off { .. }) => {
+                (Some(entry), false) => {
                     let detail = entry.reason.get(&(self.locale)()).to_owned();
-                    self.kernel.turn_off(&plugin.id, Why::Revoked { detail }).await
+                    let done = self.kernel.turn_off(&plugin.id, Why::Revoked { detail }).await;
+                    if done.is_ok() {
+                        self.remember(&plugin.id, |known| known.off_before_revoked = user_off);
+                    }
+                    done
                 }
-                (None, false) if too_old && !matches!(plugin.status, Status::Off { .. }) => {
+                (None, false) if too_old => {
                     let zh = (self.locale)().starts_with("zh");
                     let detail = if zh { "先更新浮屿，才能再用别人做的插件" } else { "Update Fuyu to use plugins from others again" };
-                    self.kernel.turn_off(&plugin.id, Why::Revoked { detail: detail.into() }).await
+                    let done = self.kernel.turn_off(&plugin.id, Why::Revoked { detail: detail.into() }).await;
+                    if done.is_ok() {
+                        self.remember(&plugin.id, |known| known.off_before_revoked = user_off);
+                    }
+                    done
                 }
-                (None, true) if !too_old && is_known => self.kernel.no_longer_revoked(&plugin.id).await,
+                (None, true) if !too_old && is_known => self.clear_revoked(&plugin.id).await,
                 _ => Ok(()),
             };
             if let Err(error) = done {
@@ -202,6 +258,7 @@ impl Market {
     }
 
     pub async fn keep_up(&self) {
+        self.ensure_node().await;
         for plugin in self.kernel.plugins() {
             if !self.now().chosen.by_itself {
                 return;

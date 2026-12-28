@@ -86,7 +86,7 @@ pub(super) struct Faces {
 }
 
 impl Faces {
-    fn showing(&self) -> impl Iterator<Item = &Piece> {
+    pub(super) fn showing(&self) -> impl Iterator<Item = &Piece> {
         self.home.iter().chain(&self.desktop)
     }
 
@@ -197,6 +197,10 @@ impl Bridge {
 
     pub(super) fn face_of(&self, piece: &str) -> Option<Entity<Page>> {
         self.faces.borrow().faces.get(piece).map(|face| face.page.clone())
+    }
+
+    pub(super) fn face_at(&self, piece: &str) -> Option<At> {
+        self.faces.borrow().faces.get(piece).map(|face| face.at.clone())
     }
 
     pub(super) fn keep_faces(&self, place: Place, is_there: impl Fn(&str) -> bool) {

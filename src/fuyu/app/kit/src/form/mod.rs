@@ -5,14 +5,17 @@ mod order;
 mod picks;
 mod point;
 mod reset;
+mod reveal;
+mod search;
 mod spec;
 
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::{HashMap, HashSet}, rc::Rc};
 
 use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
 pub use blocks::{FormAction, Record, RecordEdit, Request};
 pub use reset::FormReset;
+pub use search::{FormSearched, SEARCH_SETTLES};
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
 use crate::{badge::Badge, button::{Button, ButtonStyle}, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
@@ -63,6 +66,7 @@ pub struct Form {
     sliders: HashMap<SharedString, Entity<gpui::FocusHandle>>,
     listening: Option<Listening>,
     pointed: Option<Pointed>,
+    reveal: Option<reveal::Rows>,
     unsent: HashMap<SharedString, Value>,
     reset_keys: HashMap<SharedString, bool>,
     reset_revision: usize,
@@ -70,6 +74,8 @@ pub struct Form {
     sounds: Option<Sounds>,
     is_stale: bool,
     search_lang: Option<Lang>,
+    suggesting: HashSet<SharedString>,
+    matched: HashMap<SharedString, (SharedString, Vec<SharedString>)>,
 }
 
 impl EventEmitter<FormEvent> for Form {}
@@ -86,7 +92,7 @@ impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None }
+        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, reveal: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None, suggesting: HashSet::new(), matched: HashMap::new() }
     }
 
     pub fn sounding(mut self, sounds: Sounds) -> Self {
@@ -453,12 +459,14 @@ impl Form {
                 let chosen = options.iter().filter(|opt| values.contains(&opt.id)).cloned().collect::<Vec<_>>();
                 let available = options.iter().filter(|opt| !values.contains(&opt.id)).cloned().collect::<Vec<_>>();
                 let before = values.clone();
-                let add = Select::new("add", name.clone(), available).search(true).disabled(off || options.len() == values.len())
+                let used_up = options.len() == values.len() && !self.suggesting.contains(&field.key);
+                let add = Select::new("add", name.clone(), available).search(true).disabled(off || used_up)
                     .on_pick(move |pick, _, cx| {
                         let mut next = before.clone();
                         next.push(pick);
                         tell(Value::Many(next), cx);
                     });
+                let add = self.searching(add, &field.key, cx);
                 let selected = (!chosen.is_empty()).then(|| {
                     Choice::new("selected", name, chosen).picked(values.clone()).multiple(true).disabled(off)
                         .on_pick(move |picks, _, cx| {
@@ -471,7 +479,8 @@ impl Form {
                 Choice::new("control", name, options.clone()).picked(values.clone()).multiple(true).disabled(off).on_pick(move |picks, _, cx| tell(Value::Many(picks), cx)).into_any_element()
             }
             Control::Select { options, value, search } => {
-                Select::new("control", name, options.clone()).value(value.clone()).search(*search).disabled(off).on_pick(move |pick, _, cx| tell(Value::Text(pick), cx)).into_any_element()
+                let select = Select::new("control", name, options.clone()).value(value.clone()).search(*search).disabled(off).on_pick(move |pick, _, cx| tell(Value::Text(pick), cx));
+                self.searching(select, &field.key, cx).into_any_element()
             }
             Control::Items { items, most, .. } | Control::Strings { items, most, .. } => {
                 let (min, sortable) = match field.control {
@@ -508,7 +517,7 @@ impl Form {
                 }
                 .into_any_element()
             }
-            Control::Custom(draw) => draw(window, cx),
+            Control::Custom(draw) | Control::CustomEditor { draw, .. } => draw(window, cx),
         }
     }
 
@@ -517,11 +526,12 @@ impl Form {
         let off = !field.blocked.is_empty();
         let changed = field.changed() && !off;
         let control = self.control(field, theme, window, cx);
+        let row = reveal::row(&field.key, self.reveal.as_ref());
         if matches!(field.control, Control::Group { .. }) {
-            return div().id(field.key.clone()).w_full().py(theme.space(Size::S)).child(control).into_any_element();
+            return row.id(field.key.clone()).w_full().py(theme.space(Size::S)).child(control).into_any_element();
         }
         let reset = self.reset_button(field, theme, window, cx);
-        let title = div()
+        let title = reveal::title(&field.key, self.reveal.as_ref(), reset.is_some())
             .flex()
             .items_center()
             .gap(theme.space(Size::S))
@@ -546,14 +556,14 @@ impl Form {
             Control::Select { options, .. } => Some(spec::select_width(options)),
             Control::Text { .. } => Some(180.0),
             Control::Number { .. } | Control::Time { .. } => Some(132.0),
-            Control::Custom(_) if field.beside => Some(200.0),
+            Control::Custom(_) | Control::CustomEditor { .. } if field.beside => Some(200.0),
             _ => None,
         };
         let holder = div().max_w_full().map(|made| match wide {
             Some(width) => made.w(unit(width)),
             None => made.flex_none(),
         });
-        div()
+        row
             .id(SharedString::from(format!("field-{}", field.key)))
             .w_full()
             .when(matches!(field.control, Control::Button { .. } | Control::Status { .. }), |made| {
@@ -627,6 +637,7 @@ impl Render for Form {
             .flex()
             .flex_col()
             .gap(theme.space(Size::Xl))
+            .children(self.reveal.as_ref().map(reveal::Rows::watch_wheel))
             .children(search)
             .children(sections)
             .when(nothing, |made| made.child(Empty::new("none", EmptyKind::NoMatch, "")))

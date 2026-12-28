@@ -4,6 +4,17 @@ use serde::{Deserialize, Serialize};
 use crate::{OpenWindow, WindowAt};
 
 /// 开一个已声明的窗口。省略 instance 时，重复打开会唤起同一扇窗口。
+///
+/// 调用带用户操作时照常开窗并接管键盘。不带用户操作时（定时器到点、前台软件变化等）只开
+/// 不抢焦点的小窗，并受这些限制：
+///
+/// - 只能开 `popup` 和不贴边的 `small`，其他种类报 `unsupported`。
+/// - 每个插件同时最多一扇这样的窗，隐藏的也算。再开另一扇报 `busy`。
+/// - 60 秒内最多开 12 次，超过报 `busy`。
+/// - 勿扰、全屏挡住岛或用户关掉了该插件的打断开关时报 `busy`。
+/// - 目标窗口已经开着时直接成功，不移动也不抢焦点。用 update_window 隐藏过的报 `unsupported`。
+///
+/// 用户点进这扇窗以后，它照常接管键盘。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OpenInstance {
@@ -101,6 +112,11 @@ pub struct UpdateWindow {
     pub click_through: Option<bool>,
     /// 隐藏后仍占一个名额。释放要用 close_window。
     pub visible: Option<bool>,
+    /// 要不要让截屏、录屏和投屏拍不到这扇窗。系统做不到或设置失败时整个请求报 `unsupported`。
+    ///
+    /// 清单里的 `hide_from_capture` 是开窗时的初值。运行时改过的值在窗口关掉后作废。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hide_from_capture: Option<bool>,
 }
 
 /// 一扇窗口的当前状态，也用于 window_changed 事件。
@@ -122,6 +138,9 @@ pub struct WindowInfo {
     pub visible: bool,
     /// 窗口已销毁，只会在事件里为真。
     pub closed: bool,
+    /// 是否已经要求系统不让截屏、录屏和投屏拍到。系统做不到时不会为真。
+    #[serde(default)]
+    pub hide_from_capture: bool,
 }
 
 impl WindowInfo {
@@ -134,6 +153,7 @@ impl WindowInfo {
         };
         let topmost = flag("topmost", kind != WindowKind::Normal)?;
         let click_through = flag("click_through", false)?;
+        let hide_from_capture = flag("hide_from_capture", false)?;
         if kind == WindowKind::Taskbar && (!topmost || click_through) {
             return Err(Failure::new(Failure::UNSUPPORTED, "the taskbar controls the strip"));
         }
@@ -146,6 +166,7 @@ impl WindowInfo {
             click_through,
             visible: false,
             closed: false,
+            hide_from_capture,
         })
     }
 
@@ -185,6 +206,7 @@ impl WindowInfo {
         }
         next.topmost = request.topmost.unwrap_or(self.topmost);
         next.click_through = request.click_through.unwrap_or(self.click_through);
+        next.hide_from_capture = request.hide_from_capture.unwrap_or(self.hide_from_capture);
         Ok(next)
     }
 }
@@ -211,5 +233,20 @@ mod tests {
         assert!(IslandV1::METHODS.contains(&"update_window"));
         assert!(IslandV1::METHODS.contains(&"windows"));
         assert!(IslandV1::EVENTS.contains(&"window_changed"));
+    }
+
+    #[test]
+    fn hiding_from_capture_is_declared_changed_and_left_off_the_wire_when_unset() {
+        let declared = r#"{"kind":"plugin-window/v1","id":"code","window":"popup","title":{"zh":"码","en":"Code"},"hide_from_capture":true}"#;
+        let point: PointEntry = decode(declared.as_bytes()).unwrap();
+        let info = WindowInfo::declared(&point, "code".into(), "en", 300, 240).unwrap();
+        assert!(info.hide_from_capture);
+        let keep = UpdateWindow { id: "code".into(), ..UpdateWindow::default() };
+        assert!(info.updated(&keep, false).unwrap().hide_from_capture);
+        let off = UpdateWindow { hide_from_capture: Some(false), ..keep.clone() };
+        assert!(!info.updated(&off, false).unwrap().hide_from_capture);
+        assert!(!String::from_utf8_lossy(&encode(&keep).unwrap()).contains("hide_from_capture"));
+        let back: UpdateWindow = decode(&encode(&off).unwrap()).unwrap();
+        assert_eq!(back, off);
     }
 }

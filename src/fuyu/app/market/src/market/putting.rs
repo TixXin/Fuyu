@@ -7,8 +7,14 @@ use std::{
 use app_kernel::{InstallError, Package, Patience, Plugin, Source};
 use fuyu_api::PluginRuntime;
 
-use super::{BatchItem, BatchMode, Doing, Market, Stuck, author, fetch::Wanted, index::{Listing, Release}, kept::Known};
+use super::{
+    BatchItem, BatchMode, Doing, Market, Offer, OfferError, Stuck, author,
+    fetch::Wanted, index::{Listing, Release}, kept::Known,
+};
 use crate::package::unpack_bytes;
+
+#[cfg(test)]
+mod tests;
 
 const TOLD_EVERY: u64 = 64 << 10;
 
@@ -48,7 +54,17 @@ impl From<Stuck> for PutError {
     }
 }
 
-struct Busy<'a> {
+impl From<PutError> for OfferError {
+    fn from(why: PutError) -> Self {
+        match why {
+            PutError::Stuck(Stuck::NothingNewer | Stuck::Expired) | PutError::NeedsConfirmation => Self::Stale,
+            PutError::Stuck(Stuck::Moved(moved)) => Self::NeedsConfirmation(moved),
+            PutError::Stuck(why) => Self::Failed(why),
+        }
+    }
+}
+
+pub(super) struct Busy<'a> {
     market: &'a Market,
     id: &'a str,
 }
@@ -69,7 +85,7 @@ impl Market {
         self.now().previous.insert(id.to_owned(), super::Previous { on, settings });
     }
 
-    fn busy<'a>(&'a self, id: &'a str) -> Result<Busy<'a>, Stuck> {
+    pub(super) fn busy<'a>(&'a self, id: &'a str) -> Result<Busy<'a>, Stuck> {
         let mut now = self.now();
         if now.doing.contains_key(id) {
             return Err(Stuck::Busy);
@@ -97,10 +113,17 @@ impl Market {
         agreed: Agreed,
         installed: Option<&Plugin>,
         expected: Option<PluginRuntime>,
+        offer: Option<&Offer>,
     ) -> Result<&'l Release, PutError> {
-        let (_, revoked) = self.index()?;
+        let (index, revoked) = self.index()?;
         let (beta, known) = {
             let now = self.now();
+            if offer.is_some() && (!now.index.as_ref().is_some_and(|active| Arc::ptr_eq(active, &index))
+                || !Arc::ptr_eq(&revoked, &now.revoked)
+                || index.get(&listing.id) != Some(listing))
+            {
+                return Err(Stuck::NothingNewer.into());
+            }
             (now.chosen.beta.contains(&listing.id), now.known.get(&listing.id).cloned())
         };
         let choice = self.choice(listing, &revoked, installed, beta);
@@ -118,7 +141,11 @@ impl Market {
             return Err(Stuck::NothingNewer.into());
         }
         let pin = known.as_ref().map(|known| &known.pin).filter(|pin| !pin.repository.is_empty());
-        match author::moved(listing, release, pin.filter(|_| installed.is_some())) {
+        let moved = author::moved(listing, release, pin.filter(|_| installed.is_some()));
+        if let Some(offer) = offer {
+            offer.check(listing, release, beta, known.as_ref(), moved)?;
+        }
+        match moved {
             Some(moved) if agreed != Agreed::AlsoMoved => Err(Stuck::Moved(moved).into()),
             _ => Ok(release),
         }
@@ -131,6 +158,51 @@ impl Market {
         })
     }
 
+    fn review_offer(&self, offer: &Offer) -> Result<(), PutError> {
+        let installed = offer.original(self)?;
+        let (index, _) = self.index()?;
+        let listing = index.get(offer.id()).ok_or(Stuck::NothingNewer)?;
+        self.wanted(listing, offer.agreed(), installed.as_ref(), None, Some(offer))?;
+        Ok(())
+    }
+
+    fn before_unpack(
+        &self,
+        id: &str,
+        bytes: Result<Vec<u8>, Stuck>,
+        stopped: bool,
+        offer: Option<&Offer>,
+    ) -> Result<Vec<u8>, PutError> {
+        if let Some(offer) = offer {
+            self.review_offer(offer)?;
+        }
+        let bytes = bytes?;
+        if stopped {
+            return Err(Stuck::NothingNewer.into());
+        }
+        self.does(id, Doing::Installing);
+        if let Some(offer) = offer {
+            self.review_offer(offer)?;
+        }
+        Ok(bytes)
+    }
+
+    pub async fn put_offer(&self, offer: &Offer) -> Result<String, OfferError> {
+        self.review_offer(offer)?;
+        let id = offer.id();
+        let _busy = self.busy(id).map_err(OfferError::Failed)?;
+        let result = self.put_in(id, Patience::User, offer.agreed(), None, None, Some(offer)).await
+            .map_err(OfferError::from);
+        match &result {
+            Err(OfferError::Failed(why)) => self.report(id, why),
+            Err(OfferError::Stale) => {
+                self.now().node_failures.remove(id);
+            }
+            _ => {}
+        }
+        result
+    }
+
     pub(super) async fn put_one(
         &self,
         id: &str,
@@ -140,7 +212,7 @@ impl Market {
         expected: Option<PluginRuntime>,
     ) -> Result<String, PutError> {
         let _busy = self.busy(id)?;
-        let done = self.put_in(id, patience, agreed, batch, expected).await;
+        let done = self.put_in(id, patience, agreed, batch, expected, None).await;
         match &done {
             Err(PutError::Stuck(why)) => self.report(id, why),
             Err(PutError::NeedsConfirmation) => {
@@ -151,10 +223,29 @@ impl Market {
         done
     }
 
-    fn report(&self, id: &str, why: &Stuck) {
-        if !matches!(why, Stuck::NothingNewer) {
+    pub(super) fn report(&self, id: &str, why: &Stuck) {
+        if !matches!(why, Stuck::NothingNewer | Stuck::Busy) {
             self.now().stuck.insert(id.to_owned(), why.clone());
         }
+    }
+
+    fn allows_local(&self, id: &str, version: &str) -> Result<(), Stuck> {
+        let revoked = Arc::clone(&self.now().revoked);
+        if let Some(entry) = revoked.stops(id, version) {
+            return Err(Stuck::Withdrawn(entry.reason.get(&(self.locale)()).to_owned()));
+        }
+        if revoked.others_need_more_than(&self.version) {
+            let zh = (self.locale)().starts_with("zh");
+            let detail = if zh { "先更新浮屿，才能再用别人做的插件" } else { "Update Fuyu to use plugins from others again" };
+            return Err(Stuck::Withdrawn(detail.into()));
+        }
+        Ok(())
+    }
+
+    pub(super) fn allows_installed(&self, plugin: &Plugin) -> bool {
+        !matches!(plugin.status, app_kernel::Status::Off { why: Some(app_kernel::Why::Revoked { .. }) })
+            && self.now().revoked.stops(&plugin.id, &plugin.version).is_none()
+            && (plugin.source == Source::Official || !self.now().revoked.others_need_more_than(&self.version))
     }
 
     async fn put_in(
@@ -164,26 +255,47 @@ impl Market {
         agreed: Agreed,
         batch: Option<(&BatchItem, &AtomicBool)>,
         expected: Option<PluginRuntime>,
+        offer: Option<&Offer>,
     ) -> Result<String, PutError> {
         let stop = batch.map(|(_, stop)| stop);
         let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire));
-        if self.index().is_err() && agreed != Agreed::OnlyByItself {
+        if offer.is_none() && self.index().is_err() && agreed != Agreed::OnlyByItself {
             while_wanted(stop, self.refresh()).await?;
-            if self.now().is_checking {
-                return Err(Stuck::Busy.into());
-            }
         }
         let (index, _) = self.index()?;
         let listing = index.get(id).ok_or(Stuck::NothingNewer)?;
-        let installed = self.installed(id);
+        let installed = match offer {
+            Some(offer) => offer.original(self)?,
+            None => self.installed(id),
+        };
         if let Some((item, _)) = batch
             && (stopped() || item.official_only && !listing.official
                 || item.mode != BatchMode::Stage && (installed.is_some() || self.was_installed(id)))
         {
             return Err(Stuck::NothingNewer.into());
         }
-        let release = self.wanted(listing, agreed, installed.as_ref(), expected)?;
+        let release = match self.wanted(listing, agreed, installed.as_ref(), expected, offer) {
+            Ok(release) => release,
+            Err(PutError::Stuck(Stuck::NothingNewer))
+                if !stopped()
+                    && offer.is_none()
+                    && batch.is_none()
+                    && agreed != Agreed::OnlyByItself
+                    && let Some(plugin) = installed.as_ref().filter(|plugin| plugin.runtime == PluginRuntime::Node)
+                    && expected.is_none_or(|runtime| runtime == PluginRuntime::Node)
+                    && self.node_program().is_none()
+                    && self.allows_installed(plugin) =>
+            {
+                while_wanted(stop, self.prepare_node(id)).await?;
+                self.wake_node_plugins().await;
+                return Ok(plugin.version.clone());
+            }
+            Err(why) => return Err(why),
+        };
         let recheck = || -> Result<(), PutError> {
+            if let Some(offer) = offer {
+                return self.review_offer(offer);
+            }
             if stopped() || installed.is_none() && (self.installed(id).is_some() || batch.is_some() && self.was_installed(id)) {
                 return Err(Stuck::NothingNewer.into());
             }
@@ -192,7 +304,7 @@ impl Market {
             if batch.is_some_and(|(item, _)| item.official_only && !candidate.official) {
                 return Err(Stuck::NothingNewer.into());
             }
-            if self.wanted(candidate, agreed, installed.as_ref(), expected)? != release {
+            if self.wanted(candidate, agreed, installed.as_ref(), expected, None)? != release {
                 return Err(Stuck::NothingNewer.into());
             }
             Ok(())
@@ -201,12 +313,11 @@ impl Market {
         if expected.is_some() {
             recheck()?;
         }
-        let bytes = bytes?;
-        if stopped() {
-            return Err(Stuck::NothingNewer.into());
-        }
-        self.does(id, Doing::Installing);
+        let bytes = self.before_unpack(id, bytes, stopped(), offer)?;
         let checked = Self::unpack(id, release, bytes).await;
+        if offer.is_some() && checked.is_err() {
+            recheck()?;
+        }
         let (folder, package) = match checked {
             Ok(found) => found,
             Err(why) => {
@@ -218,11 +329,12 @@ impl Market {
             return Ok(release.version_text().to_owned());
         }
         if release.runtime == PluginRuntime::Node && !stopped() {
-            if expected.is_some() {
+            let guarded = expected.is_some() || offer.is_some();
+            if guarded {
                 recheck()?;
             }
             let prepared = while_wanted(stop, self.prepare_node(id)).await;
-            if expected.is_some() && prepared.is_err() {
+            if guarded && prepared.is_err() {
                 recheck()?;
             }
             prepared?;
@@ -257,9 +369,12 @@ impl Market {
             drop(folder);
         }).await;
         if self.now().revoked.stops(id, release.version_text()).is_none()
-            && let Err(error) = self.kernel.no_longer_revoked(id).await
+            && let Err(error) = self.clear_revoked(id).await
         {
             log::warn!("{id}: {error}");
+        }
+        if release.runtime == PluginRuntime::Node {
+            self.wake_node_plugins().await;
         }
         Ok(release.version_text().to_owned())
     }
@@ -304,18 +419,28 @@ impl Market {
             if !package.runs_here() {
                 return Err(Stuck::Refused(format!("{id} does not run on this system")));
             }
-            if package.manifest.runtime == PluginRuntime::Node {
-                self.prepare_node(id).await?;
-            }
             if official {
                 self.allows(id, &package.manifest.version)?;
                 if self.installed(id).is_some_and(|was| super::is_older(&package.manifest.version, &was.version)) {
                     return Err(Stuck::NothingNewer);
                 }
+            } else {
+                self.allows_local(id, &package.manifest.version)?;
+            }
+            if package.manifest.runtime == PluginRuntime::Node {
+                self.prepare_node(id).await?;
             }
             self.does(id, Doing::Installing);
             self.install(folder, source, Patience::User, installed, false).await?;
             self.remember(id, |known| known.installed_once = true);
+            if self.now().revoked.stops(id, &package.manifest.version).is_none()
+                && let Err(error) = self.clear_revoked(id).await
+            {
+                log::warn!("{id}: {error}");
+            }
+            if package.manifest.runtime == PluginRuntime::Node {
+                self.wake_node_plugins().await;
+            }
             Ok(matches!(self.kernel.status(id), Some(app_kernel::Status::Off { why: Some(_) })))
         }.await;
         if let Err(why) = &result {
@@ -324,7 +449,7 @@ impl Market {
         result
     }
 
-    fn remember(&self, id: &str, change: impl FnOnce(&mut Known)) {
+    pub(super) fn remember(&self, id: &str, change: impl FnOnce(&mut Known)) {
         let mut now = self.now();
         change(now.known.entry(id.to_owned()).or_default());
         if let Err(error) = self.kept.know(&now.known) {

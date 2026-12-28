@@ -155,7 +155,7 @@ impl Bridge {
                 }
             }
             News::Live { plugin, name, seq, value } => self.live_put(plugin, name, seq, value, cx),
-            News::WidgetUpdate { plugin, instance, expected_revision, patch } => self.update_widget(&plugin, &instance, expected_revision, patch, cx),
+            News::WidgetUpdate { plugin, instance, expected_revision, patch } => self.receive_widget_update(&plugin, &instance, expected_revision, patch, cx),
             News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),
             News::Stay { plugin, on } => island.set_busy(&plugin, on, window, cx),
             News::Plugins => self.book(island, cx),
@@ -192,8 +192,13 @@ impl Bridge {
             }
             News::Open { plugin, page, by_user } => self.open(&plugin, &page, by_user, island, window, cx),
             News::Fold => island.fold(window, cx),
-            News::FoldRequested { plugin, by_user } => self.fold_requested(plugin.as_deref(), by_user, island, window, cx),
-            News::OpenWindow { plugin, window: id, at } => self.open_popup(&plugin, &id, at, cx),
+            News::FoldRequested { plugin, by_user } => self.fold_requested(plugin.as_deref(), || by_user, island, window, cx),
+            News::FoldByUser { plugin, action } => self.fold_requested(plugin.as_deref(), || action.is_recent(), island, window, cx),
+            News::OpenWindow { plugin, window: id, at } => {
+                if !id.action_expired() {
+                    self.open_popup(&plugin, id, at, cx);
+                }
+            }
             News::CloseWindow { plugin, window: id } => self.close_popup(&plugin, &id, cx),
             News::Settings { .. } => {}
             News::Commands => self.sync_tray(cx),
@@ -235,7 +240,7 @@ impl Bridge {
                 })
                 .detach();
             }
-            Event::Drive { channel, value, final_value } => self.drive(&at, channel, value, final_value, cx),
+            Event::Drive { channel: writer, value, final_value } => self.drive(&at, writer, value, final_value, cx),
             Event::Link(url) if opens(&url) => cx.open_url(&url),
             Event::Link(_) => log::warn!("plugins: {} linked to an address that is not opened", at.plugin),
         }
@@ -247,6 +252,7 @@ impl Bridge {
             self.render(at, cx);
         }
         self.redraw_all_widgets(cx);
+        self.redraw_card_pages(cx);
     }
 
     pub(super) fn render(&self, at: At, cx: &mut App) {
@@ -288,6 +294,7 @@ impl Bridge {
     pub(super) fn page_seen(&self, key: SharedString, seen: bool) {
         if !seen && let Some(at) = At::of(Point::IslandPage, &key) && self.wings.window_of(&at).is_none() {
             self.refresh.borrow_mut().cancel(&at);
+            self.dropped.borrow_mut().remove(&at);
         }
         drop(self.inbox.unbounded_send(Msg::Seen { key, seen }));
     }
@@ -315,6 +322,7 @@ impl Bridge {
             self.render(at.clone(), cx);
         } else {
             self.shown.borrow_mut().remove(at);
+            self.dropped.borrow_mut().remove(at);
             self.refresh.borrow_mut().cancel(at);
             self.pictures.forget(at, cx);
             self.unbind(at, cx);
@@ -458,8 +466,11 @@ commands = [
             let news = lock(&world.news);
             assert!(news.iter().any(|n| matches!(n, News::Open { plugin, page, by_user: user }
                 if &**plugin == TARGET && page == "main" && *user == by_user)));
-            assert!(news.iter().any(|n| matches!(n, News::FoldRequested { plugin: Some(plugin), by_user: user }
-                if &**plugin == TARGET && *user == by_user)));
+            assert!(news.iter().any(|n| match n {
+                News::FoldByUser { plugin: Some(plugin), .. } => &**plugin == TARGET && by_user,
+                News::FoldRequested { plugin: Some(plugin), by_user: false } => &**plugin == TARGET && !by_user,
+                _ => false,
+            }));
             assert_eq!(news.iter().any(|n| matches!(n, News::OpenWindow { .. })), by_user);
         }
         let deep = source().with_path(vec![SOURCE.into(), "@c/one".into(), "@c/two".into()]);

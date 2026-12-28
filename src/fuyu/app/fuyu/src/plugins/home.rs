@@ -1,4 +1,7 @@
 mod adjust;
+#[cfg(test)]
+mod adjust_button;
+mod reveal;
 mod save;
 
 use std::{
@@ -8,7 +11,7 @@ use std::{
 };
 
 use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
-use app_kit::{button::Button, icon::IconSource};
+use app_kit::icon::IconSource;
 use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
 use app_shell_settings::widget_target::Place as WidgetPlace;
 use app_shell_ui::{
@@ -84,6 +87,7 @@ pub(super) struct Home {
     old: Option<String>,
     chosen: bool,
     seen: bool,
+    may_open_welcome: bool,
 }
 
 struct Shelf(Weak<Bridge>, EntityId, sync::Weak<()>);
@@ -180,13 +184,14 @@ impl Bridge {
             board
         });
         let save = save::State::new(board.entity_id());
-        Home { board, _owner: owner, save, old: None, chosen: false, seen: false }
+        Home { board, _owner: owner, save, old: None, chosen: false, seen: false, may_open_welcome: false }
     }
 
     #[cfg_attr(test, allow(dead_code))]
     pub fn begin_home(&self, send: impl Fn(Action) + 'static, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let home = self.new_home(window, cx);
+        let mut home = self.new_home(window, cx);
         home.board.update(cx, |board, _| board.on_welcome(send));
+        home.may_open_welcome = true;
         *self.home.borrow_mut() = Some(home);
         island.set_pages(vec![self.home_entry()], cx);
     }
@@ -200,6 +205,7 @@ impl Bridge {
 
     #[cfg_attr(test, allow(dead_code))]
     pub fn open_home(&self, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        self.take_welcome_open();
         island.open_at(Some(HOME), app_shell_core::open::session::OpenedBy::Click, window, cx);
     }
 
@@ -247,6 +253,7 @@ impl Bridge {
 
     pub(super) fn furnish(&self, kernel: &Kernel, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
         let kinds = self.kinds(kernel, plugins);
+        self.note_hidden_widgets(plugins);
         self.furnish_desktop(&kinds, cx);
         let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.ready()));
         let Some((board, chosen, old, ready)) = found else { return };
@@ -298,10 +305,10 @@ impl Bridge {
         }
     }
 
-    pub(super) fn adjust_button(&self) -> AnyElement {
-        let name = if self.chinese.get() { "调整布局" } else { "Edit layout" };
-        let button = Button::icon_only("fuyu-adjust", IconSource::Name("layout-grid".into()), name).on_press(adjust::press(self));
-        div().child(button).into_any_element()
+    pub(super) fn adjust_button(&self, window: &Window, cx: &App) -> AnyElement {
+        let preview = super::preview::in_settings(window)
+            || self.faces.borrow().previews.contains(&window.window_handle().window_id());
+        Board::adjust_button("fuyu-adjust", self.board().as_ref(), preview, adjust::press(self), cx)
     }
 
     pub(super) fn board_told(&self, deed: BoardDeed, cx: &mut App) {
@@ -313,6 +320,7 @@ impl Bridge {
                     home.chosen = true;
                     home.save.change(layout, &self.inbox, cx);
                 }
+                self.check_card_pages(cx);
             }
             BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),
             BoardDeed::Editing(editing) => drop(self.inbox.unbounded_send(Msg::Editing(editing))),

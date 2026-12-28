@@ -368,6 +368,16 @@ fn a_revocation_that_is_not_understood_is_taken_at_its_strictest() {
 }
 
 #[test]
+fn an_existing_revocation_can_escalate_from_warn_to_disable() {
+    let entry = |level: &str| json!({ "id": "one", "name": "@fuyu/b", "version": "1.0.0", "level": level, "reason": { "zh": "坏", "en": "bad" } });
+    let mut revoked = Revoked::default();
+    revoked.add(list(1, &json!([entry("warn")]), &json!([])));
+    assert!(revoked.stops("@fuyu/b", "1.0.0").is_none() && revoked.of("@fuyu/b", "1.0.0").is_some());
+    revoked.add(list(2, &json!([entry("disable")]), &json!([])));
+    assert!(revoked.stops("@fuyu/b", "1.0.0").is_some());
+}
+
+#[test]
 fn nothing_is_read_before_its_signature() {
     let unread = unseal::<Index>(b"not json", TEXT.as_bytes(), &[seven()], 0, Hosts::Any);
     assert_eq!(unread.unwrap_err(), Unsealed::NotSigned);

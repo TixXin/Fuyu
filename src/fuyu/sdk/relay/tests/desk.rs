@@ -196,7 +196,8 @@ fn another_program_holding_the_name_gets_nothing() {
     let endpoint = home.endpoint();
     let (desk, events) = Desk::open(&endpoint, NEVER).unwrap();
     assert!(Desk::open(&endpoint, NEVER).is_err());
-    endpoint.record_program(&std::env::temp_dir().join("not-fuyu.exe")).unwrap();
+    let stranger = serde_json::json!({ "program": std::env::temp_dir().join("not-fuyu.exe") }).to_string();
+    std::fs::write(home.0.join("relay.json"), stranger).unwrap();
     assert_eq!(end(&send(&endpoint, &request("ls", true))), Outcome::Stranger);
     let known = request("pwd", true);
     let outcome = send(&home.endpoint(), &known);
@@ -204,6 +205,44 @@ fn another_program_holding_the_name_gets_nothing() {
     assert_eq!(first_card.request.id, known.id);
     hand_back(&desk, &first_card);
     assert_eq!(end(&outcome), Outcome::HandBack);
+}
+
+#[test]
+fn a_short_path_or_an_alias_reaches_the_same_desk() {
+    let root = Home::new();
+    let spaced = root.0.join("fuyu space home");
+    std::fs::create_dir_all(spaced.join("sub")).unwrap();
+    let endpoint = Endpoint::new(&spaced);
+    endpoint.record_program(&std::env::current_exe().unwrap()).unwrap();
+    let (desk, events) = Desk::open(&endpoint, NEVER).unwrap();
+    let mut aliases = vec![spaced.join("sub").join("..")];
+    if let Some(short) = fuyu_relay::short_path(&spaced) {
+        aliases.push(PathBuf::from(short));
+    }
+    for alias in aliases {
+        let outcome = send(&Endpoint::new(alias), &request("ls", true));
+        let waiting = card(&events);
+        allow(&desk, &waiting).unwrap();
+        assert_eq!(end(&outcome), Outcome::Answer(b"allow".to_vec()));
+    }
+}
+
+#[test]
+fn the_app_stays_trusted_after_its_executable_is_renamed_while_running() {
+    let home = Home::new();
+    let endpoint = home.endpoint();
+    let (desk, events) = Desk::open(&endpoint, NEVER).unwrap();
+    let moved = home.0.join("moved-fuyu.exe");
+    endpoint.record_program(&moved).unwrap();
+    let outcome = send(&endpoint, &request("ls", true));
+    let waiting = card(&events);
+    allow(&desk, &waiting).unwrap();
+    assert_eq!(end(&outcome), Outcome::Answer(b"allow".to_vec()));
+    let mut record: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(home.0.join("relay.json")).unwrap()).unwrap();
+    record["started"] = serde_json::Value::from(record["started"].as_u64().unwrap() + 1);
+    std::fs::write(home.0.join("relay.json"), record.to_string()).unwrap();
+    assert_eq!(end(&send(&endpoint, &request("ls", true))), Outcome::Stranger);
 }
 
 #[test]

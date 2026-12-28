@@ -216,7 +216,6 @@ impl Page {
 
     pub fn sections(&self, now: &Now) -> Vec<Section> {
         let mut sections = match self.id {
-            CHANGED => return changed(now),
             LOOK => {
                 let mut sections = look::sections(now.look, &now.facts.fonts, now.lang);
                 sections.extend(self.parts.iter().filter_map(|part| made(part, now)));
@@ -300,23 +299,27 @@ pub fn by_plugin(now: &Now) -> Vec<(String, Section)> {
         .collect()
 }
 
-fn changed(now: &Now) -> Vec<Section> {
-    let pages = all().filter(|page| page.id != CHANGED);
-    let sections = pages.flat_map(|page| {
+pub(crate) fn changed(now: &Now, mut plugins: Vec<Section>) -> Vec<Section> {
+    let mut changed = Vec::new();
+    for page in all().filter(|page| page.id != CHANGED) {
         let title = page.title(now.lang);
-        page.sections(now).into_iter().map(move |section| Section {
-            title: if section.title.is_empty() {
+        let sections = if page.id == PLUGINS {
+            std::mem::take(&mut plugins)
+        } else {
+            page.sections(now)
+        };
+        for mut section in sections {
+            if page.id != PLUGINS {
+                section.fields.retain(Field::changed);
+            }
+            if section.fields.is_empty() { continue; }
+            section.title = if section.title.is_empty() {
                 title.clone()
             } else {
                 format!("{title} · {}", section.title).into()
-            },
-            ..section
-        })
-    });
-    sections
-        .filter_map(|mut section| {
-            section.fields.retain(Field::changed);
-            (!section.fields.is_empty()).then_some(section)
-        })
-        .collect()
+            };
+            changed.push(section);
+        }
+    }
+    changed
 }

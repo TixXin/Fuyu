@@ -1,7 +1,9 @@
+mod activate;
 mod rows;
 
-use std::{cell::Cell, rc::Rc};
+use std::rc::Rc;
 
+use activate::{Display, Visibility};
 pub(super) use rows::Rows;
 use app_kit::{Size, Theme, unit};
 use gpui::{
@@ -15,7 +17,7 @@ use crate::{banner::below_notch, host::TrailEntry, letters::lettered, words::Wor
 
 const ROW: f32 = 34.0;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Layout {
     row: Pixels,
     above: Pixels,
@@ -31,7 +33,7 @@ struct Cursor {
     focus: FocusHandle,
     at: usize,
     current: Drawn,
-    drawn: Cell<bool>,
+    display: Display,
     pressed: Option<Press>,
     scrolled: bool,
     entering: bool,
@@ -69,6 +71,11 @@ impl More {
             let focus = cx.focus_handle().tab_stop(true);
             cx.on_blur(&focus, window, |cursor, _, _| cursor.pressed = None)
                 .detach();
+            cx.observe_window_display(window, |cursor, _, _| {
+                cursor.pressed = None;
+                cursor.display.invalidate();
+            })
+            .detach();
             cx.observe_window_activation(window, |cursor, window, _| {
                 if !window.is_window_active() {
                     cursor.pressed = None;
@@ -79,7 +86,7 @@ impl More {
                 focus,
                 at: 0,
                 current: first,
-                drawn: Cell::new(false),
+                display: Display::default(),
                 pressed: None,
                 scrolled: false,
                 entering: window.is_window_active(),
@@ -124,7 +131,6 @@ impl More {
                 cursor.current = target.clone();
                 cursor.at = at;
             }
-            cursor.drawn.set(false);
             let scrolled = std::mem::take(&mut cursor.scrolled);
             if reset || resized {
                 let start = layout.row * top.item_ix as f32 + top.offset_in_item;
@@ -146,21 +152,6 @@ impl More {
         });
     }
 
-    fn visible(&self, cursor: &Cursor, island: &Island, window: &Window) -> bool {
-        if cursor.scrolled || !cursor.drawn.get() || self.layout.view < self.layout.row {
-            return false;
-        }
-        let Some(row) = self.scroll.bounds_for_item(cursor.at) else { return false };
-        let Some(card) = island.outline_drawn() else { return false };
-        let view = self.scroll.viewport_bounds();
-        let visible = window.fully_visible_bounds();
-        let top = view.top().max(card.top()).max(visible.top());
-        let bottom = view.bottom().min(card.bottom()).min(visible.bottom());
-        window.pixel_snap(row.top()) >= window.pixel_snap(top)
-            && window.pixel_snap(row.bottom()) <= window.pixel_snap(bottom)
-            && window.pixel_snap(row.size.height) >= self.layout.row
-    }
-
     pub(super) fn navigate(
         &self,
         island: &Island,
@@ -169,6 +160,9 @@ impl More {
         cx: &mut Context<Island>,
     ) {
         let Some(cursor) = &self.cursor else { return };
+        if !self.owns_list(island) {
+            return;
+        }
         let held = cursor.update(cx, |cursor, _| {
             cursor.pressed = None;
             cursor.entering = false;
@@ -179,10 +173,13 @@ impl More {
                 "up" => cursor.at.saturating_sub(1),
                 "down" => (cursor.at + 1).min(last),
                 "enter" | "space" => {
-                    if !self.visible(cursor, island, window) {
-                        self.scroll.scroll_to_reveal_item(cursor.at);
-                        cursor.drawn.set(false);
-                        return None;
+                    match self.visibility(cursor, None, island, window) {
+                        Visibility::Stale => return None,
+                        Visibility::Clipped => {
+                            self.reveal(cursor);
+                            return None;
+                        }
+                        Visibility::Whole => {}
                     }
                     let source = if key == "enter" { Press::Enter } else { Press::Space };
                     cursor.pressed = Some(source);
@@ -193,8 +190,7 @@ impl More {
             let target = self.rows.target(at)?;
             cursor.at = at;
             cursor.current = target.clone();
-            cursor.drawn.set(false);
-            self.scroll.scroll_to_reveal_item(at);
+            self.reveal(cursor);
             None
         });
         window.focus(&cursor.read(cx).focus.clone(), cx);
@@ -219,21 +215,13 @@ impl More {
         window: &mut Window,
         cx: &mut Context<Island>,
     ) {
-        let Some(cursor) = &self.cursor else { return };
-        let target = cursor.update(cx, |cursor, _| {
-            (cursor.pressed.take() == Some(press)
-                && cursor.focus.is_focused(window)
-                && self.visible(cursor, island, window))
-                .then(|| cursor.current.clone())
-        });
-        if let Some(target) = target {
-            island.release_trail(&target, press, None, window, cx);
-        } else {
-            island.cancel_trail();
-        }
+        self.finish(island, press, None, window, cx);
     }
 
     pub(super) fn escape(&self, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        if !self.owns_list(island) {
+            return;
+        }
         self.cancel_press(cx);
         island.listing = false;
         island.changed(window, cx);
@@ -269,6 +257,7 @@ impl Island {
         }
         self.session.stand_down();
         self.leaving = None;
+        self.peek.item_spots.borrow_mut().input.more = Default::default();
         self.listing = true;
         self.changed(window, cx);
     }
@@ -354,13 +343,20 @@ impl Island {
                 return Some(more.clone());
             }
             let layout = self.more_layout(window, &Self::theme(cx));
-            if let Some(more) = held.as_mut().filter(|more| more.cursor.is_some()) {
+            if let Some(more) = held.as_mut().filter(|more| more.cursor.is_some() && more.owns_list(self)) {
                 more.sync(self, layout, cx);
             } else {
                 let rows = Rc::new(Rows::new(self));
                 let first = rows.target(0)?.clone();
-                *held = Some(More::new(rows, first, self.plan.more.len(), layout, window, cx));
+                let mut more = More::new(rows, first, self.plan.more.len(), layout, window, cx);
+                if let Some(old) = held.as_ref()
+                    && old.cursor.as_ref().is_some_and(|c| c.read(cx).focus.is_focused(window))
+                {
+                    more.before = old.before.clone();
+                }
+                *held = Some(more);
             }
+            self.peek.item_spots.borrow_mut().input.more = Rc::downgrade(&held.as_ref()?.rows);
             held.clone()
         })
     }
@@ -373,18 +369,22 @@ impl Island {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let more = more?;
-        self.peek.item_spots.borrow_mut().input.more = Rc::downgrade(&more.rows);
         let theme = Self::theme(cx);
         let island = cx.weak_entity();
         let cursor = more.cursor.clone();
         let layout = more.layout;
         let active = cursor.as_ref().map(|cursor| {
-            let focus = cursor.read(cx).focus.clone();
-            if cursor.read(cx).entering {
-                cursor.update(cx, |cursor, _| cursor.entering = false);
+            let (focus, entering) = cursor.update(cx, |cursor, _| {
+                more.begin_frame(cursor, self, window);
+                (cursor.focus.clone(), std::mem::take(&mut cursor.entering))
+            });
+            if entering {
                 let handle = focus.clone();
+                let owner = Rc::downgrade(&more.rows);
                 cx.defer_in(window, move |island, window, cx| {
-                    if island.accepts_more(window) && window.is_window_active() && handle.is_rendered(window) {
+                    if owner.ptr_eq(&island.peek.item_spots.borrow().input.more)
+                        && island.accepts_more(window) && window.is_window_active() && handle.is_rendered(window)
+                    {
                         window.focus(&handle, cx);
                     }
                 });
@@ -392,11 +392,17 @@ impl Island {
             focus
         });
         let paint = theme.clone();
-        let drawn = more.clone();
+        let drawn = Rc::new(more.clone());
+        let scroll = more.scroll.clone();
         let rows = list(more.scroll.clone(), move |at, window, cx| {
             drawn.row(at, &island, &paint, window, cx)
         }).w_full().h(layout.view);
         let made = lettered(&theme)
+            .on_children_prepainted(move |_, _, cx| {
+                if let Some(cursor) = &cursor {
+                    cursor.read(cx).display.offset.set(scroll.logical_scroll_top());
+                }
+            })
             .id("more-items")
             .w(px(width))
             .h(px(more.height() as f32))

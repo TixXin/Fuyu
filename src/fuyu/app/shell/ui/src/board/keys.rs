@@ -1,4 +1,7 @@
-use app_kit::{Size, Theme};
+use app_kit::{
+    Theme,
+    input::{EditorFocus, editor_focus},
+};
 use app_shell_core::{
     board::plan::Way,
     pages::{
@@ -10,7 +13,7 @@ use gpui::{
     Bounds, Context, KeyDownEvent, Pixels, ScrollDelta, ScrollEvent, Window, point, px, size,
 };
 
-use super::Board;
+use super::{Board, Mode};
 use crate::island::now;
 
 const REST_MS: f64 = 420.0;
@@ -37,7 +40,13 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.menu().is_none_or(|menu| menu.read(cx).is_open()) {
+        if !self.is_shown
+            || !matches!(&self.mode, Mode::Island { bound, .. } if *bound == window.window_handle())
+            || self.menu().is_none_or(|menu| menu.read(cx).is_open())
+            || event.prefer_character_input
+            || window.default_prevented()
+            || !matches!(editor_focus(window, cx), EditorFocus::Control | EditorFocus::Floor)
+        {
             return;
         }
         if self.key(event, window, cx) {
@@ -54,11 +63,25 @@ impl Board {
             return self.is_editing && self.focus.is_focused(window);
         }
         if self.hand.carry.is_some() {
+            if is_bare && key == "escape" {
+                self.await_paint(window, cx);
+            }
             return is_bare && self.carrying_key(key, cx);
         }
         let asks = key == "f10" && held.shift || matches!(key, "menu" | "contextmenu" | "apps");
-        if is_bare && asks {
-            self.keyboard_menu(window, cx);
+        if is_bare && asks && !event.is_held {
+            if self.focus.is_focused(window) {
+                self.keyboard_menu(window, cx);
+                return true;
+            }
+            let Some(target) = self.focused_card(window, cx) else {
+                return false;
+            };
+            if !target.current(self) || !self.card_visible(target.index(), window, cx) {
+                return false;
+            }
+            let place = target.place(self);
+            self.open_menu(Some(target), place, window, cx);
             return true;
         }
         if is_bare && matches!(key, "pageup" | "pagedown") {
@@ -108,6 +131,9 @@ impl Board {
         let key = stroke.key.as_str();
         let is_undo = held.secondary(cx) && !held.shift && !held.alt && key == "z";
         if is_undo {
+            if !self.past.is_empty() {
+                self.await_paint(window, cx);
+            }
             self.undo(cx);
             return true;
         }
@@ -142,9 +168,10 @@ impl Board {
                         if self.key_target(&id, window, cx).is_some_and(|card| card.was_visible) {
                             self.remove(&id, cx);
                         }
+                        self.await_paint(window, cx);
                     }
                     ("space", false) if !event.is_held => self.next_size(&id, cx),
-                    ("enter", false) => self.keyboard_menu(window, cx),
+                    ("enter", false) if !event.is_held => self.keyboard_menu(window, cx),
                     _ => return false,
                 }
             }
@@ -156,31 +183,23 @@ impl Board {
         let index = self.layout.index(id)?;
         let plan = self.plan();
         let view = self.view_height();
-        if plan.page_of(index) != self.page || self.room.width <= 0.0 || view <= 0.0 {
+        let here = plan.page_of(index) == self.page && self.room.width > 0.0 && view > 0.0;
+        let was_visible = here && self.selection_visible(&plan, index, window, cx);
+        if !was_visible {
+            if here {
+                self.reveal(&plan, index, cx);
+            }
+            self.glides.stop();
+            self.spots.clear();
+            self.said = self.describe_in(&self.layout, id, Theme::of(cx).lang);
+            cx.notify();
+        }
+        if !here {
             return None;
         }
         let frame = plan.frame(index);
         let top = frame.top * plan.grid.scale;
         let height = frame.height * plan.grid.scale;
-        let theme = Theme::of(cx);
-        let pixels = |rem: gpui::Rems| f64::from(f32::from(rem.to_pixels(window.rem_size())));
-        let inset = pixels(theme.space(Size::Xs));
-        let title = inset + pixels(theme.control_height(Size::Xs));
-        let needed = title.max((height * 2.0 / 3.0).min(view));
-        let clear = |y: f64| y + inset >= self.down && y + needed <= self.down + view + 0.5;
-        let drawn = self.spots.get(id).map_or(top, |spot| {
-            spot.top + self.glides.offset(id, self.length(cx), now(cx)).1
-        });
-        let was_visible = self.deepest() == 0.0 || (clear(top) && clear(drawn));
-        if !was_visible {
-            self.reveal(&plan, index, cx);
-            if drawn != top {
-                self.glides.stop();
-                self.spots.clear();
-            }
-            self.said = self.describe_in(&self.layout, id, theme.lang);
-            cx.notify();
-        }
         let left = self.margin() + frame.left * plan.grid.scale;
         let y = (top - self.down).max(0.0);
         let bottom = (top + height - self.down).min(view);
@@ -192,9 +211,9 @@ impl Board {
     }
 
     fn keyboard_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let id = self.at.clone();
-        let place = if let Some(id) = &id {
-            let Some(card) = self.key_target(id, window, cx) else {
+        let target = self.at.as_deref().and_then(|id| self.menu_target(id));
+        let place = if let Some(target) = &target {
+            let Some(card) = self.key_target(target.id(), window, cx) else {
                 return;
             };
             card.place
@@ -202,7 +221,7 @@ impl Board {
             let middle = point(px(self.room.width as f32 / 2.0), px(self.room.height as f32 / 2.0));
             Bounds::new(self.origin + middle, size(px(1.0), px(1.0)))
         };
-        self.open_menu(id.as_deref(), place, window, cx);
+        self.open_menu(target, place, window, cx);
     }
 
     pub(super) fn scrolled(

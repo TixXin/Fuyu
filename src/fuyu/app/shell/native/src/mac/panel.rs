@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidWakeNotification,
 };
-use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint};
+use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSProcessInfo};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
@@ -25,7 +25,7 @@ use super::{
     taskbar,
 };
 use crate::{
-    panel::{Kind, Moment, Tint, Told},
+    panel::{Glazing, Kind, Moment, Told},
     rules::{
         focus::{Borrowed, Reason},
         front::FrontApp,
@@ -57,6 +57,7 @@ struct Inner {
     on_brink: Cell<bool>,
     ears: RefCell<Option<Ears>>,
     glass: RefCell<Option<Glass>>,
+    glazed: Cell<(Option<Outline>, f32)>,
     borrowed: RefCell<Borrowed>,
     keyboard: Rc<Keyboard>,
     space: RefCell<Option<TopSpace>>,
@@ -64,6 +65,11 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct Panel(Rc<Held>);
+
+#[must_use]
+pub fn keeps_out_of_pictures() -> bool {
+    NSProcessInfo::processInfo().operatingSystemVersion().majorVersion < 15
+}
 
 struct Held {
     inner: Rc<Inner>,
@@ -77,8 +83,8 @@ impl Inner {
 
     fn sync_glass(&self) {
         if let Some(glass) = self.glass.borrow().as_ref() {
-            let outlines = self.outlines.borrow();
-            glass.follow(outlines.as_deref().and_then(|shapes| shapes.first()));
+            let (outline, opacity) = self.glazed.get();
+            glass.follow(outline.as_ref(), opacity);
         }
     }
 
@@ -221,6 +227,7 @@ impl Panel {
             on_brink: Cell::new(false),
             ears: RefCell::default(),
             glass: RefCell::default(),
+            glazed: Cell::default(),
             borrowed: RefCell::default(),
             keyboard: Keyboard::follow(marker),
             space: RefCell::new(space),
@@ -291,10 +298,12 @@ impl Panel {
         taskbar::sit_on(bar);
     }
 
-    pub fn keep_out_of_pictures(&self) {
-        if self.alive() {
-            self.0.inner.window.setSharingType(NSWindowSharingType::None);
+    pub fn keep_out_of_pictures(&self, on: bool) -> bool {
+        if !self.alive() {
+            return false;
         }
+        self.0.inner.window.setSharingType(if on { NSWindowSharingType::None } else { NSWindowSharingType::ReadOnly });
+        !on || keeps_out_of_pictures()
     }
 
     pub fn settle(&self) -> bool {
@@ -336,7 +345,6 @@ impl Panel {
         }
         self.0.inner.placed.set(Some(area));
         order::place_frame(&self.0.inner.window, area, ground(self.0.inner.marker));
-        self.0.inner.sync_glass();
         self.0.inner.follow_pointer();
     }
 
@@ -435,24 +443,24 @@ impl Panel {
         None
     }
 
-    pub fn glass(&self, tint: Option<Tint>) -> bool {
-        let Some(tint) = tint else {
-            self.0.inner.glass.replace(None);
-            return true;
+    pub fn glass(&self, wanted: Option<Glazing>) -> bool {
+        let inner = &self.0.inner;
+        let Some(wanted) = wanted.filter(|_| self.alive() && !reduce_transparency()) else {
+            inner.glass.replace(None);
+            return wanted.is_none();
         };
-        if !self.alive() || reduce_transparency() {
-            self.0.inner.glass.replace(None);
-            return false;
-        }
-        if let Some(glass) = self.0.inner.glass.borrow().as_ref() {
-            glass.paint(tint);
+        if inner.glass.borrow().as_ref().is_some_and(|glass| glass.is(wanted)) {
             return true;
         }
-        let Some(glass) = Glass::under(&self.0.inner.window, tint, self.0.inner.marker) else { return false };
-        let outlines = self.0.inner.outlines.borrow();
-        glass.follow(outlines.as_deref().and_then(|shapes| shapes.first()));
-        self.0.inner.glass.replace(Some(glass));
-        true
+        inner.glass.replace(None);
+        inner.glass.replace(Glass::under(&inner.window, wanted, inner.marker));
+        inner.sync_glass();
+        inner.glass.borrow().is_some()
+    }
+
+    pub fn glaze(&self, outline: Option<Outline>, opacity: f32) {
+        self.0.inner.glazed.set((outline, opacity));
+        self.0.inner.sync_glass();
     }
 
     pub fn take_keyboard(&self, why: Reason) -> bool {
@@ -468,6 +476,16 @@ impl Panel {
             self.0.inner.borrowed.borrow_mut().note(why, previous);
         }
         taken
+    }
+
+    #[must_use]
+    pub fn lender(&self) -> Option<isize> {
+        self.0.inner.borrowed.borrow().lender()
+    }
+
+    #[must_use]
+    pub fn came_back(&self, lender: isize) -> bool {
+        !self.in_front() && order::external_front() == Some(lender)
     }
 
     pub fn give_back_keyboard(&self, why: Reason) {

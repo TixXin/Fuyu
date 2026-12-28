@@ -235,6 +235,7 @@ Badge::of(BadgeKind::Count(12))
 ```
 
 - `Clock` 有 `Countdown(到点时刻)`、`Elapsed(开始时刻)`、`Ago(时刻)`、`At { at, zone }`、`Now { zone }`、`Held(时长)`。都是毫秒。主程序自己走字，插件不用每秒醒。
+- 几点几分（`At`、`Now`，时间线左边的时间也是）按系统的 12 / 24 小时制和时区画，系统里改了约 10 秒内跟着变，插件不用管。自己用 `format!` 拼的时间不会跟着变，而且插件读不到系统的时制，所以要显示时刻就用 `time_text`。
 - 带链接、加粗混排用 `Text::rich([Span::new("看"), Span::new("这里").link("https://…")])`。
 - 图标名是 [Lucide](https://lucide.dev/icons/) 的名字。写错了不报错，只是画不出来。要放自己的图或 `IconSource` 的其他来源，用 `Icon::of(IconSource::Asset("blob:7".into()))`，按钮、菜单项、提示条、选项上接 `.icon_of(…)`：`IconSource::Asset` 里没有前缀、以 `.svg` 结尾的是包里的 SVG，跟着文字颜色走；其余的（包里的 png/jpg/webp/gif/bmp、`"data:…"`、`"blob:7"`）当图片画，用它自己的颜色，动图只画第一帧。
 
@@ -532,6 +533,31 @@ List::of("todos", self.todos.iter().map(|todo| {
 - 行上的 `.files([完整路径])` 让这一行能拖到别的程序里（资源管理器、聊天窗口），带走这些文件；相对路径和磁盘上没有的不带。多选时拖一行选中的，选中行的文件一起带走（按行要数据的长列表只算已经给过的行）。宫格的格子一样。
 - `.on_dragged(Act::Gone)` 在带文件的行拖到别的程序里放下以后叫一次，`cx.value::<Vec<String>>()` 是这些行的 id。按 Esc 取消、放回浮屿自己的窗口、说不准放没放成，都不叫。对方是复制还是只要了路径不知道，所以别去删用户的文件。
 - `.keys_from("search")` 让同一页上 `key` 是 `search` 的输入框带着这个列表走：光标留在框里，↑ ↓、翻页键和回车归列表（回车等于点那一行，框的 `.submit` 收不到），框空着时开了的数字键、按住空格看，还有 Home、End、Delete 也归列表，字一变回到第一行。这个框要写 `.send(SendWhen::Every)`：用停手交字时，字还没交出去就按的回车归框，不选行。宫格没有这个。
+
+**双击一行**
+
+```rust
+row_item(file.id.as_str(), file.name.as_str()).on_double(Act::Open(file.id.clone()))
+```
+
+- `.on_double` 是双击整行（宫格是一格）做的事。`cx.list()`、`cx.row()` 和点整行时一样。
+- 第一下照单击处理：选中、多选时打勾、行上的 `.on`。第二下只发 `on_double`，单击的事不会再做一遍；接着连点第三下不做事。单击那一下不会为了等第二下而变慢。
+- 所以多选列表里双击一行，会打开它，同时它的勾变一次。`.on` 和 `.on_double` 都写时，双击是先 `on` 再 `on_double`。
+- 行上没有 `.on` 时，回车也发 `on_double`；空格照旧是选中。带 Ctrl、Shift 的点击不算双击。
+- 表格和时间线的行没有双击。
+- **假主程序**用 `fake.double_tap(&page, "行 id")`：有 `on` 先发 `on`，再发 `on_double`。
+
+**桌面组件整张收文件**
+
+卡里有 `.takes(…)` 的列表或宫格时，文件拖到卡片任何地方松手（标题、留白、空状态）都收得到，卡片边框会亮起来。松在列表的某一行上照旧带行号；松在别处交给卡里第一个收文件的列表，不带行号。里面的控件自己收文件时（收图的多行框、表单里的选文件项）以它们为准。
+
+卡里没有要列的东西时也放一个空列表，用 `.empty(…)` 写提示：
+
+```rust
+list("drop", 0).takes(Act::Dropped).empty(text("把文件拖到这里"))
+```
+
+清单不用改。Windows 和 macOS 一样；锁定的卡也收，开了鼠标穿透的卡收不到。卡片还在启动或插件没起来时不收。
 
 **宫格**：同一种列表，一格一格地排。
 
@@ -902,6 +928,26 @@ cx.put_line("peek", &line);
 { kind = "side-dock.action/v2", id = "drink", title = { zh = "喝一杯", en = "Drink" }, icon = "droplet", command = "drink" }
 ```
 
+#### 运行中增减和换样子
+
+```rust
+use fuyu_api::WingAction;
+use fuyu_view::Tone;
+
+cx.wing_action("timer", &WingAction::new("暂停", "pause", "toggle").with_active(true).with_tone(Tone::Good));
+cx.remove_wing_action("timer");
+```
+
+- `id` 和清单里那条相同是改它，空着的 `name`、`icon`、`command` 照清单；`with_hidden(true)` 把清单里那个收起来。`remove_wing_action` 只撤掉你放的这一层。
+- 清单里没有的 `id` 是新增，清单里不用写接入点。`command` 仍要在清单 `commands` 里，`name` 要填，`icon` 空着用插件图标。
+- 每个插件最多放 4 个 `id`，侧翼上每个插件仍最多显示 4 个、一共 6 个。清单里的在前，新增的按 `id` 排。
+- 插件重启后要在 `start` 里重新放。插件停用或坏了，按钮一起消失。
+- `tone` 给图标上色；收起的把手上那个点跟着最急的一个走（`Danger`、`Warn`、`Info`、`Good`、`Accent`）。
+- 按下时命令用 `cx.value()` 读到 `{"edge": "left" 或 "right", "id": "timer"}`。没用过 `wing_action` 的清单按钮和以前一样没有值；想要值就在那条 `points` 里加 `edge = true`。命令是开独立窗口的（`command` 对应一个窗口）收不到这个值。
+- 用户按着的时候按钮被换了图标、名字或命令，或被撤掉，松手什么都不做。只改 `tone`、`active` 不算换。
+- Windows 和 Mac 一样；Mac 版还没在真机上看过。
+- 假宿主：`host.wing_action(id)` 看放了什么，`host.press_wing(id, "left")` 按一下。
+
 ### 首页组件
 
 首页和桌面上用户自己摆的小卡片，两处画的是同一个组件。桌面上的卡片平时不抢键盘，用户点到输入框才拿，点别处、按 Esc 或切到别的程序就还回去；`autofocus` 只在用户刚点过这张卡片时管用。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
@@ -914,6 +960,70 @@ cx.put_line("peek", &line);
 - `settings = true` 时组件的菜单里有「组件设置」，打开插件的设置页。
 - `env.frame()` 的宽高是卡片里面能画的大小（1×1 是 96×98），整体缩放由主程序做。放不下的部分被裁掉。
 - 同一组件摆多份时，用 `env.widget_instance()` 分清每一份。`env.frame().widget` 里有 `instance`、`place`、`size`、`config` 和 `revision`。改这份配置用 `cx.update_widget(instance, revision, patch)`。版本对不上就不写。
+
+#### 每张卡单独设置
+
+清单里在 `settings = true` 旁边再加 `card_settings = true`，卡片菜单的「组件设置」就打开一个只管这一张卡的小窗，不再跳插件设置页。首页卡和桌面卡都一样。
+
+```toml
+{ kind = "widget/v2", id = "cups", title = { zh = "杯数", en = "Cups" }, settings = true, card_settings = true }
+```
+
+小窗画的是 `point` 为 `Point::Settings`、`id` 为组件 id、带实例号的那一块。和插件设置页里的画面靠有没有实例号区分。`env.frame().widget` 是这张卡的配置和版本，保存照旧用 `cx.update_widget`：
+
+```rust
+fn view(&self, surface: &Surface, env: &Env) -> Node {
+    if surface.point == Point::Settings && surface.instance.is_some() {
+        let Some(widget) = env.frame().widget else { return text("—").into() };
+        let city = widget.config.get("city").and_then(|city| city.as_str()).unwrap_or_default();
+        return input("city", "城市").value(city).submit(Act::City).into();
+    }
+    text("…").into()
+}
+
+fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+    match act {
+        Act::City => {
+            let Some(widget) = cx.frame().widget else { return };
+            let city = cx.value::<String>().unwrap_or_default();
+            cx.update_widget(&widget.instance, widget.revision, [("city".to_owned(), city.into())].into());
+        }
+    }
+}
+```
+
+- 页面、按钮、列表取行、`cx.redraw` 和插件设置页一样用。
+- 配置一变小窗自动重画；卡被删掉、桌面组件关掉或插件被停用、换包时小窗自己关掉。
+- 浮屿版本太旧时这个键没人认，仍打开插件设置页。旧版 SDK 编的插件画不出这一页，加这个键前先升级 SDK。
+- 测试用 `render_with_frame`，界面写 `Surface::new(Point::Settings, "cups").with_instance(Some("desktop/1".into()))`，`frame.widget` 的 `instance` 要对得上。
+
+#### 插件自己把组件放上桌面、拿下来
+
+插件的设置页里放「添加到桌面」按钮，或在页面上列出自己摆了哪几张卡，用 `island/v1` 的三个方法。`fuyu.uses` 里要有 `island/v1`。
+
+在按钮的 `act` 里调，结果用 `Act::Cards` 带回来。
+
+```rust
+use fuyu_contracts_island::{AddWidget, IslandV1, RemoveWidget};
+
+let island = cx.service::<IslandV1>();
+cx.run(async move {
+    island.add_widget(Caller::default(), AddWidget::new("cups".into())).await?;
+    island.list_widgets(Caller::default(), ()).await
+}, Act::Cards);
+```
+
+拿掉一张用 `island.remove_widget(Caller::default(), RemoveWidget::new(card.instance))`，`card` 是 `list_widgets` 给的那一张。
+
+- 只看得到、动得了自己的组件。`widget` 填清单里 `widget/v2` 的 id。
+- `instance` 就是组件画面的 `env.widget_instance()`（形如 `desktop/3`），两边对得上。`configured` 为真表示这张卡上有改过的设置（含点穿）。
+- 增加和移除都要用户刚点过，否则回 `unsupported`。在按钮的 `act` 里发起。
+- 有设置的卡，移除前浮屿会弹窗问用户，用户不同意回 `cancelled`。调用最多等 30 秒，用户想久了先收到超时，之后点同意仍会移除，拿 `list_widgets` 对一下。弹着一个框时再移除回 `busy`。
+- 桌面组件总开关关着时增加回 `not-ready`，先让用户去打开。桌面最多 48 张卡，满了回 `too-large`。
+- 只管桌面，首页上的卡片不在这里。没有「变了」事件，要跟踪就重新 `list_widgets`。
+- 测试里 `FakeIsland` 能模拟：`configure_widget(instance)` 当作用户改过设置，`keep_widgets()` 让假用户不同意。
+
+Plugins can list, add and remove their own desktop cards with `island/v1`. Adding and removing need a user press; Fuyu asks the user before removing a card that has settings.
 
 ## 6. 命令和快捷键
 
@@ -1026,9 +1136,67 @@ cx.run(openBoth(), () => undefined)
 
 完整的按钮、错误处理和查询见 [window-control](examples/window-control/) 的 [Rust 入口](examples/window-control/src/lib.rs) 和 [Node 入口](examples/window-control/src/index.ts)。Rust 的 `FakeIsland` 可以用 `windows_asked()` 和 `closed()` 看请求。界面可用 `fake.show(&Surface::new(Point::Window, "doc#two"))`。
 
+#### 后台开不抢焦点的小窗
+
+闹钟响铃、跟着前台软件出现的浮窗、划词条这类窗，不用等用户点。在定时器或订阅的回调里照样调 `open_window`，浮屿发现这次调用不带用户操作，就只开窗、不抢键盘焦点。写法和上面一样，没有另外的方法或参数。用户点进窗里以后，它才接管键盘。
+
+```toml
+uses = ["island/v1", "timer/v1"]
+points = [
+  { kind = "plugin-window/v1", id = "ring", title = { zh = "响铃", en = "Ringing" }, window = "small", width = 320, height = 200 },
+]
+```
+
+- 只能开 `popup` 和不贴边的 `small`。普通窗口、侧预览、任务栏小条和贴边小窗报 `unsupported`。
+- 要一直留到用户处理的用 `small`。`popup` 在用户切到别的窗口时自己收起，适合划词条。要过几秒自动消失，自己定时调 `close_window`。
+- 每个插件同时最多一扇这样的窗，隐藏的也算，要换一扇先关掉。60 秒内最多开 12 次。超过都报 `busy`。
+- 勿扰、静音的应用场景、全屏程序挡住岛，或用户关掉了这个插件的打断开关时，报 `busy`，不排队补开。这些只在开窗时判断，已经开着的窗不会因此收起。需要别漏掉的事，同时发一条通知或记在岛页里。
+- 目标窗口已经开着时直接成功，位置和焦点都不动。用 `update_window` 隐藏过的窗报 `unsupported`，关掉再开。
+- Windows 和 macOS 同一套规则。macOS 上的焦点行为还没有真机核对。
+- 假主程序默认不加限制。测试里先调 `FakeIsland::limit_background()` 看同时一扇，`hush(true)` 模拟勿扰；种类和次数限制它不检查。
+
+#### 不让截屏、录屏和投屏拍到
+
+放密码、验证码的窗口或桌面卡，在接入点上加 `hide_from_capture`。它只对 `plugin-window/v1` 和 `widget/v2` 有效，不写就是不隐藏。
+
+```toml
+points = [
+  { kind = "plugin-window/v1", id = "code", title = { zh = "验证码", en = "Code" }, window = "popup", hide_from_capture = true },
+  { kind = "widget/v2", id = "codes", title = { zh = "验证码", en = "Codes" }, hide_from_capture = true },
+]
+```
+
+已经开着的窗也能改。Rust 写 `UpdateWindow { id: "code".into(), hide_from_capture: Some(true), ..Default::default() }`，Node 写 `await island.update_window({ id: 'code', hide_from_capture: true })`。不需要用户操作。运行时改的值在窗口关掉后作废，下次打开回到清单的值；弹窗点别处就关了，这类窗写在清单里。`WindowInfo.hide_from_capture` 为真表示已经向系统要到了隐藏。
+
+系统做不到或设置失败时不会装作生效：
+
+- 清单写了这个键的窗口打不开，开窗报 `unsupported`。
+- `update_window` 报 `unsupported`，这次请求里别的改动也不做。
+- 清单写了这个键的桌面卡不画你的内容，卡上写「无法对录屏隐藏」，`list_widgets` 里这张卡的 `hide_from_capture_failed` 为真。系统根本做不到时 `add_widget` 直接报 `unsupported`。
+
+平台：
+
+- Windows 10 2004 起，软件截图、录屏和会议里的屏幕共享看不到这扇窗（按系统文档，没有真机核对）。更早的版本按系统说明只会拍成黑块，没验证。
+- macOS 14 及以前有效，没有真机核对。macOS 15 起系统的录屏接口不理会这个设置，也没有别的公开办法，所以一律当作做不到。
+- 想在做不到的系统上也能开窗，清单就别写键：开窗后先画遮住的内容，`update_window` 成功了再画真内容。
+
+它挡不住这些，敏感内容别只靠它：
+
+- 拿手机、相机对着屏幕拍。
+- 采集卡和硬件录屏。把画面镜像或扩展到电视、投影仪（含无线投屏、隔空播放）时，对方是当显示器用的，别指望看不见。
+- 远程桌面和远程控制软件（没验证）；浮屿跑在虚拟机里时，宿主机的截图。
+- 能读无障碍信息的程序，它可以直接读到文字；有管理员权限的恶意软件。
+- 同样的内容放在别处：岛上的页、首页组件、收起条、横幅、通知、剪贴板、设置页都照样能拍到。只管带键的那一扇窗、那张桌面卡。
+- 窗口标题可能出现在别的程序的窗口列表里，标题别放敏感内容。
+- 反过来，用户自己截图、长截图也拍不到它。
+
+测试里调 `FakeIsland::cannot_hide_from_capture()`，之后要求隐藏的 `update_window` 报 `unsupported`；假主程序不读清单里的键。
+
+`hide_from_capture` keeps a plugin window or desktop card out of software screenshots, recordings and screen sharing on Windows and macOS 14 or earlier. Where the system cannot do it, the call is `unsupported` or the card withholds your content. It does not stop cameras, capture cards or mirrored displays.
+
 #### 什么时候算生效
 
-- 开窗、传 `visible: true` 或 `click_through: true` 要由用户操作触发。主程序判断来源，后台请求可能得到 `unsupported`。开启点穿前，在岛页留一个恢复按钮。也可以按住 Shift 或再次唤起这扇窗恢复点击。
+- 抢焦点的开窗、传 `visible: true` 或 `click_through: true` 要由用户操作触发。主程序判断来源，后台请求可能得到 `unsupported`；后台开窗见上一节。开启点穿前，在岛页留一个恢复按钮。也可以按住 Shift 或再次唤起这扇窗恢复点击。
 - 接入窗口管理器时，开窗和恢复隐藏窗口会等到显示才回成功。更新成功只说明请求已处理，位置还可能变化。看 `window_changed` 里最新的 `WindowInfo.bounds`，刚移动就查可能还是旧值。只想移动时，先取最近的宽高，传完整的 `bounds`。
 - `windows` 只列自己的实例，包含隐藏的。`visible` 回调告诉你界面是否可见。事件里 `visible = false` 不一定关了，`closed = true` 才能从列表删掉。隐藏仍占名额，关闭才释放。当前每个插件最多 8 扇，全局最多 24 扇，满了会报 `busy`。
 - 取消等待不会撤销已执行的操作。Rust 丢弃等待中的调用会发出取消请求。Node 可在第二个参数传 `{ signal }`，重查时别复用已取消的信号。遇到 `cancelled`、超时或漏事件（Rust 的 `events_missed`、Node 的 `eventsMissed`），重新调 `windows`，按完整编号核对后再决定要不要重试。
@@ -1152,6 +1320,41 @@ if let Some(target) = targets.get(selected_index).cloned() {
 - 每次查询的所有候选共用一张票。每个发送者只保留最近 32 组非空候选。选过、目标停用或票过期后不能再投。只确认交到了哪个命令。超时或收到 `peer-gone` 时别自动重发。
 - 接收方在 `command` 里读 `cx.value::<Payload>()`。图片只传自己的 blob 编号。用 `cx.run` 在这次命令里读完。命令结束、超时或取消就收回借用。接收方不释放原图。
 - Node 插件从 `@fuyu/plugin` 引入 `IntentsV1`。用 `cx.service(IntentsV1).find({ kind: 'files', count: paths.length })` 和 `dispatch({ target, payload: { files: paths } })`。接收方的 `cx.value` 只有一个键，分别为 `text`、`files`、`image` 或 `url`。图片编号是 `bigint`。
+
+### 改好文字再拿回来
+
+划词或剪贴板面板要“改写后填回去”时用这一套。改写方单独写一条命令，清单里加 `answers = true` 和 `accepts`。`max_chars = 4000` 表示超过这么多字就不列出来（按文字或链接的字数算）。这种命令不要配快捷键：别处按到时结果没人要，还最多只等 10 秒。
+
+```toml
+commands = [{ id = "tidy", title = { zh = "整理 JSON", en = "Tidy JSON" }, accepts = ["text"], answers = true }]
+```
+
+接收方在 `command` 里叫一次 `cx.answer`，可以等异步的事做完再给：
+
+```rust
+fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
+    if command == "tidy" && let Some(Payload::Text(text)) = cx.value::<Payload>() {
+        cx.answer(async move { tidy(&text).ok_or_else(|| Failure::new(Failure::BAD_PARAMS, "不是 JSON")) });
+    }
+}
+```
+
+发起方用 `answering` 按选中的内容列按钮（列不出就隐藏），点了再 `call`：
+
+```rust
+let payload = Payload::Text(selected);
+let targets = intents.answering(Caller::default(), payload.clone()).await?;
+if let Some(target) = targets.first().cloned() {
+    let done = intents.call(Caller::default(), Dispatch { target, payload }).await?;
+    eprintln!("{}", done.text);
+}
+```
+
+- `find` 和 `dispatch` 不列、不接这种命令；`call` 也只接 `answering` 给的那一项。选择只能用一次，规矩同上。
+- 最多等 120 秒，超时回 `timeout`，对方会收到取消。对方停用、换包、崩了回失败（`peer-gone` 等）。对方没叫 `cx.answer` 回 `unsupported`。发起方插件停掉时这次调用一起取消。
+- 每次调用的结果只回到发起它的那一次。同一个插件连着发几次时，在动作里带上自己的序号，旧序号的结果丢掉。
+- 文字只回给发起方，浮屿不替你粘贴。图片投递时要在给出结果前读完。
+- 测试：发起方用 `FakeIntents::set_answering`，接收方用 `Fake::command_answer`。Windows 和 Mac 一样。
 
 ### 接链接和文件
 
@@ -1306,6 +1509,39 @@ settings = [
 ```
 
 `key` 是同一个插件里的另一项。`is` 可以是数组，对上一个就算；那一项是 `multi`、`list`、`weekday` 时，值里有一个对上就算；不写 `is` 等于 `is = true`。几个条件要同时成立就写成数组 `show_if = [{ … }, { … }]`。那一项自己没显示，这一项也不显示。藏起来的项值还在，插件照样读得到。写错了打包时会报，已经装上的则照样显示。
+
+#### 插件改自己的设置
+
+导入备份、撤销一次改错、在自己画的页面里改选项，都用 `own-settings/v1`。在 `uses` 加 `"own-settings/v1"`，依赖 `fuyu-contracts-plugins`。
+
+```rust
+use fuyu_contracts_plugins::own_settings::{OwnSettingsV1, Patch};
+
+let patch = Patch::new()
+    .put(cx.settings(), "unit", "cup")
+    .reset(cx.settings(), "goal");
+let own = cx.service::<OwnSettingsV1>();
+cx.run(async move { own.patch(Caller::default(), patch).await }, Act::Saved);
+```
+
+- 只能改调用者自己的设置。整批一起写，有一项不对就什么都不写。
+- 校验和设置窗口一样。`password` 项和清单里没有的键回 `bad-params`。文件和文件夹项还要过路径检查。密钥仍放 `password` 项，别写进普通设置。
+- `put` 和 `reset` 会记下你改之前看到的值。用户这期间改过那一项，整批回 `conflict`，不盖掉。重新读 `cx.settings()` 再决定要不要改。
+- 成功后照常收到 `settings_changed`，自己写的也一样，别在里面无条件再写。要接着改同一项，等上一次回来再改。
+- 正在备份或插件正在更新时回 `not-ready`，读写文件失败回 `io`。
+- 开着的设置窗口不一定当场刷新。用户在旧值上接着改会按冲突拒掉，不会盖掉你写的值。
+- 测试用 `FakeOwnSettings`：`set_current` 模拟用户刚改过，`patches()` 查写了什么。它不认清单，恢复默认值在假实现里就是删掉。
+
+Node 写法见 [node/GUIDE.md](node/GUIDE.md#插件改自己的设置--change-your-own-settings)。
+
+#### 下拉打字联想
+
+`select`、`choice`、`multi` 项同时写 `options_from` 和 `searchable = true`，用户在下拉里打字停约四分之一秒后，浮屿用同一个 `settings_options` 再问一次，`query.query` 是打的字。只在旧设置窗口接了。
+
+- `query.query` 为空：照常给整份候选。**把现在选中的值也放进去**（`cx.settings()` 能读），不然重开设置窗后它会显示成失效的选择。
+- 不为空：只给匹配的项。它们并进现有候选，按拼音、别名匹配到的也会显示。
+- 候选的写法和平时一样。整份候选可以是空的，下拉照样能打字。
+- 不写 `searchable` 的项收不到带字的查询。
 
 ### 自画设置块
 
@@ -1563,6 +1799,9 @@ let notice = Notice::new(cx.t("remind.title").to_owned())
 | `db/v1`、`fs/v1`、`blob/v1` | 支持 | 支持 | 0.1.0 | 文件、SQLite 和大数据。单条消息上限 4 MiB |
 | `timer/v1`、`net/v1`、`http-server/v1` | 支持 | 支持 | 0.1.0 | 网络请求按段收，`pending` 的分段由 SDK 合并 |
 | `clipboard/v1`、`selection/v1`、`apps/v1`、`accessibility/v1` | 支持 | 支持 | 0.1.0 | 可用范围受系统授权和前台程序限制 |
+| `paste/v1`、`keyboard/v1` | 支持 | 支持 | 0.1.0 | 打字、按键和向指定窗口粘贴要求用户刚触发（`by_user`），密码框和密码管理器一律拒绝。Mac 要「辅助功能」权限 |
+
+| `pointer-monitor/v1` | 支持 | 支持 | 0.1.0 | 屏幕热区和鼠标移动。`selection/v1` 的 `picked` 事件在 macOS 上要有辅助功能权限 |
 
 Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(CommandsV1.events.changed, null, ...)` 订阅。方法、状态、事件分别在 `methods`、`states`、`events`，名称相同也互不覆盖。别从 Rust 字段名猜 JSON，按生成的 TypeScript 类型写。
 
@@ -1591,21 +1830,55 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 系统通知 | `integration`（`notify`） | `NotifyV1` | `FakeNotify` 的 `set_quiet`、`posted()` |
 | 系统外观 | `integration`（`appearance`） | `AppearanceV1` | `FakeAppearance` 的 `set` |
 | SQLite | `data`（`db`） | `DbV1` | `FakeDb`：`answer(Page)`、`ran()` |
+| 找文件、读大日志 | `data`（`scan`） | `ScanV1` | `FakeScan`：`answer_tree`、`answer_lines`、`answer_stream_lines`、`asked_stream_lines()` |
 | 打开网址和文件、登记打开方式 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()`、`registered()` |
-| 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
+| 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`set_outputs(Vec<Output>)`、`for_clicks()`、`default_output()`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
-| 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
+| 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)`、`set_peripherals(Vec<Peripheral>)` |
 | 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
-| 睡眠、锁屏、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)`、`set_battery(bool)` |
+| 睡眠、锁屏、空闲、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked`、`set_battery`、`set_idle_seconds`、`set_idle_millis`、`for_clicks()`、`actions()` |
 | 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
-| 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`refuse_places(…)` |
-| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`launched()` |
+| 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`states()`、`refuse_places(…)` |
+| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`set_running(…)`、`launched()`、`launches()`、`activated()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
+| 粘贴、向指定窗口粘贴和打断 | `input`（`paste`） | `PasteV1` | `FakePasting`：`for_clicks()`、`answer(Pasted)`、`aim`、`asked()`、`pasted_to()`、`keys_sent()` |
+| 逐字打字和发按键 | `input`（`keyboard`） | `KeyboardV1` | `FakeKeyboard`：`for_clicks()`、`for_macos()`、`answer`、`typed()`、`tapped()` |
+
+| 屏幕热区、鼠标移动 | `input`（`pointer`） | `PointerMonitorV1` | `FakePointerMonitor`：`regions()`、`regions_of(插件)`、`refuse(…)` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
 类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
+
+### 自己定义服务，给别的插件用
+
+别的插件（Rust 或 Node 写的都行）能调你的方法、订阅你的状态和事件。服务名写成 `@作者/名字/v1`，名字只用小写字母、数字和连字符。不带 `@` 的名字留给浮屿自带的服务，打包时会拒绝认不出的名字。提供方在清单写 `provides`，调用方写 `uses`。Windows 和 macOS 都支持。
+
+用 `fuyu_plugin::service!` 声明契约。调用方要用同一个插件外的契约时，照着抄一份声明即可，对得上的是服务名、方法名和 JSON 字段。
+
+```rust
+#[derive(Serialize, Deserialize)]
+pub struct Add { pub by: u32 }
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct Tally { pub total: u32 }
+
+fuyu_plugin::service! {
+    pub trait RustTally as RustTallyV1 = "@demo/rust-tally/v1" {
+        async fn add(Add) -> Tally;
+        state total -> Tally;
+    }
+}
+```
+
+提供方在 `start` 里 `cx.provide::<RustTallyV1>(…)`，调用方 `cx.service::<RustTallyV1>()`，写法和系统服务一样。对方是 Node 插件时：
+
+- 字段名按写出来的样子上线，两边要一字不差。没有参数或返回值写 `()`，Node 那边是 `null`。
+- 超过 2^53 的整数到了 Node 是 `bigint`。带参订阅按参数的 JSON 文本匹配，参数里别用小数。
+- 慢方法两边都要写时限：这边 `, within 120`，Node 那边 `budgetMs: 120000`。
+- 提供方停用或没装，调用回 `not-ready`。两个插件提供同一个名字时只认排在前面的那个（一般是先装的），设置里目前没有切换的地方，所以名字里的作者段写自己的。
+
+完整的两插件互调见[示例](examples/service-call/README.md)。测试里用 `fake.call_service("@demo/rust-tally/v1", "add", &json!({ "by": 1 }))` 扮演调用方，拿回答复。
 
 ### 先查服务，再决定要不要显示按钮
 
@@ -1623,6 +1896,15 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 
 `changed` 带 `revision` 和可能变化的 `names`。空列表、跳号或漏事件时重取整个快照。旧快照晚到就丢掉。查询不会唤醒目标。真正调用时仍要处理 `not-ready`、目标离开和方法缺失，主页面照常打开。
 
+### AI 会话流、工具输出和新建会话
+
+AI 会话契约在 `fuyu-contracts-agents`（清单写 `agents.transcript/v1`、`agents.control/v1`），Windows 和 macOS 共用同一套契约，没有平台不支持的项。运行期由会话插件提供：提供方未启用时回 `not-ready`，旧提供方还没实现某个新方法时回 `unsupported`。
+
+- **实时流与追加记录**（`TranscriptV1`）：按会话 `Key::new(agent, id)` 定向订阅，只收这一个会话的消息。`cx.watch(TranscriptV1::stream(), key.clone(), Act::Piece)` 收正在生成的 `Piece`（`stream_id`、`seq`、`phase` 为 `Delta` / `Done` / `Abort`、`text`、`thinking`；`replace` 为真时替换本轮已显示内容，否则往后接）；`cx.watch(TranscriptV1::appended(), key.clone(), Act::Entry)` 收落盘的 `Entry`。不看这个会话时用 `cx.unwatch` 退订。
+- **工具输出**（`TranscriptV1`）：调 `transcripts.tool_output(Caller::default(), ToolAsk::new().with_agent(agent).with_id(id).with_call_id(call_id).with_max_bytes(65_536))`，返回 `ToolOutput`（`found`、`output`、`total_bytes`、`cut`、`missing`）。
+- **新建会话**（`ControlV1`）：先调 `control.new_session_options(Caller::default(), NewSessionAsk::new())` 取可选目录 `dirs`、可用代理 `agents`（含 `permission_modes`、`effort_options`）与限流 `limits`；再调 `control.start_session(Caller::default(), StartSession::new().with_agent(agent).with_dir_id(dir_id).with_text(prompt))` 启动会话，返回 `StartedSession`。
+- **发带参信号与假实现**：提供服务的插件在 Rust 用 `cx.publish_for(TranscriptV1::stream(), key, &piece)`，在 Node 用 `cx.publish([TranscriptV1.events.stream, key], piece)`。测试挂 `FakeTranscripts`（`set_tool_output`、`tool_asked`）和 `FakeControl`（`set_new_session_options`、`answer_start_session`、`options_asked`、`started_sessions`），带参事件用 `fake.emit_for(TranscriptV1::stream(), key, &piece)` 触发。
+
 ### 通知和消息
 
 `fuyu-system-integration` 的 `notify/v1` 可以查看通知访问状态、列来源和订阅其他程序的通知。发送原生通知见本节的「系统通知」。用 `FUYU plugin docs notify` 看参数。要把消息交给浮屿的消息插件，用 `messages/v1` 的 `post(Post)`。定时弹横幅见第 8 节。
@@ -1639,7 +1921,8 @@ cx.run(notices.show({
 ```
 
 - 每次最多两个按钮。`replace` 默认关，同名仍在就回 `conflict`。开了会先撤旧通知。关闭自己的通知用 `close(Caller::default(), id)` 或 `notices.close(id)`。
-- 系统确认后回 `shown`。勿扰、关了打扰、锁屏、无法确认锁屏状态、系统拒绝或迟迟没有回音时回 `unavailable`。同一插件的同一 id 同时只走一个出口。每个插件最多保留 50 条活动通知和待确认点击，合计到上限时先关闭不用的通知。岛内仍用 `cx.banner`。普通定时继续用 `timer.due` 和 `timer.acted`。
+- 系统确认后回 `shown`。勿扰、关了打扰、系统拒绝或迟迟没有回音时回 `unavailable`。锁屏不算，见下一条。同一插件的同一 id 同时只走一个出口。每个插件最多保留 50 条活动通知和待确认点击，合计到上限时先关闭不用的通知。岛内仍用 `cx.banner`。普通定时继续用 `timer.due` 和 `timer.acted`。
+- 锁屏时照常送达，回 `shown`。无法确认锁没锁屏时按锁着处理。锁着时没有按钮；系统设置不让锁屏显示内容时，标题只剩插件名，正文换成浮屿自己的一句话。Mac 一律按不让显示处理。确认解锁后，浮屿把原来的文字和按钮静默换回去，不再弹出。锁着时只收点正文，按钮的点击丢弃。插件不用做任何事。测试用 `fake.set_locked(true)`。
 - `acted` 只给原插件。点正文时 `action` 为空，按钮给原来的动作名。`seq` 对应回执的 `revision`。晚到的旧按钮会被丢弃。插件没收完就退出，下次订阅时补送。要跨崩溃去重，请随业务状态记下已处理的 `seq`。
 - Rust 测试挂 `FakeServices`、`FakeIntents`、`FakeNotifications`，用 `fake.emit` 发变化和点击。Node 测试用 `const bus = new FakeBus(host)`，在 `host.start()` 前设置 `bus.targets` 和 `bus.setService(...)`，用 `bus.press(id, seq, action)` 模拟点击。
 
@@ -1801,6 +2084,36 @@ host.hide(&b);
 - 系统框不保证挂在发起窗口。关窗或停用后它可能还开着，关掉前其他请求仍可能报 `busy`。别自动重试，也别把旧答复交给新实例。
 - 返回绝对路径。Windows 保留盘符和网络路径开头的双斜杠，如 `C:/照片/甲.png`、`//nas/共享/甲.png`。Mac 能否选文件包由系统决定，返回的 `.app` 路径不展开。超过 256 项或路径合计超过 512 KiB（UTF-8）整批报 `too-large`。对照 [Rust 契约](system/integration/src/dialog.rs)和 [Node 写法](node/GUIDE.md#用按钮打开系统文件选择框)。
 
+### 把文件拖出去 `DragV1`
+
+列表的行、宫格的格子带了 `.files(..)` 就能直接拖走，不用这个服务。要从别处拖（画布上画的卡片、缩略图），在左键还按着的时候调它。清单里写 `uses = ["drag/v1"]`，依赖加 `fuyu-system-input = { path = "<sdk>/system/input" }`。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `start` | `DragFiles::new([完整路径])`：文件或文件夹。有一个是相对路径或不存在就整次失败（`bad-params`），什么都不拖 | 拖完才答 `DragOutcome` |
+
+- `Dropped`：别的程序收下了。是复制还是只要了路径不知道，所以别删用户的文件。
+- `Cancelled`：没送到。按了 Esc、松在不收文件的地方、松在浮屿自己的窗口上。
+- `NotHeld`：左键没按在浮屿的窗口上，没开始拖。`Busy`：上一次拖还没完。
+- 只支持 Windows 和 macOS。最多等 600 秒。
+
+```rust
+use fuyu_system_input::drag::{DragFiles, DragOutcome, DragV1, Dragging};
+use fuyu_view::{CanvasPhase, CanvasPoint};
+
+Act::Pull => {
+    if cx.value::<CanvasPoint>().is_some_and(|point| point.phase == CanvasPhase::Start) {
+        let drag = cx.service::<DragV1>();
+        let files = DragFiles::new([self.shot.clone()]);
+        cx.run(async move { drag.start(Caller::default(), files).await }, Act::Pulled);
+    }
+}
+```
+
+`Act::Pulled` 带回 `Result<DragOutcome, Failure>`，只有 `Ok(DragOutcome::Dropped)` 算拖成功。画布在点击时（松手以后）调就晚了。
+
+**假主程序**用 `FakeDragging`：`answer(DragOutcome::Dropped)` 排一个答复，`asked()` 看要拖过哪些文件，没排答复时答 `Cancelled`。
+
 ### 打开网址和文件 `ShellIntegrationV1`
 
 | 方法 | 参数 | 返回 |
@@ -1826,7 +2139,15 @@ cx.send(async move {
 });
 ```
 
-浮屿只接 `fuyu` 协议。文件后缀要带点，一次最多 16 个。插件必须是内核实际会交给的接收方。登记只把浮屿列为打开方式，不改用户的默认选择。Windows 需要这份浮屿已经登记为正式版，新增的打开方式随插件停用撤销。Mac 只能重新登记当前应用包声明过的协议和文件类型。系统不支持、没声明或调用来自后台都回 `unsupported`。测试用 `FakeShellIntegration::registered()` 看记录。
+浮屿只接 `fuyu` 协议。文件后缀要带点，一次最多 16 个。`.json` 和能运行的文件不能登记，回 `invalid`。插件必须是内核实际会交给的接收方。登记只把浮屿列为打开方式，不改默认程序。Windows 需要这份浮屿已经登记为正式版，新增的打开方式随插件停用撤销。Mac 只能重新登记当前应用包声明过的协议和文件类型。系统不支持、没声明、调用来自后台或会改掉默认程序，都回 `unsupported`。测试用 `FakeShellIntegration::registered()` 看记录。
+
+Windows 上哪些后缀能登记：
+
+- 用户给这种文件选过默认程序，或者除浮屿外至少有两个程序能打开它，才能登记。没有别的程序时列上浮屿，浮屿会变成默认程序；只有一个时列上，那个程序就不再是默认程序。
+- 一次登记几个后缀，有一个不能登记就全部不登记。
+- 插件自己专有的后缀没有例外，浮屿分不出它和「这台电脑没装能打开它的程序」。这类文件可以让用户拖进岛上收文件的页。
+- `.fuyuaction` 是浮屿自己的格式：已经由浮屿打开时直接算成功，没有程序能打开时也能登记。
+- 每次启动重新判断，不再符合的会撤掉。
 
 ### 系统外观
 
@@ -1856,9 +2177,15 @@ async fn remind(notify: &dyn Notify, title: String, label: String) -> Result<(),
 }
 ```
 
-`quiet_state(Caller::default(), ())` 只查发送权限、勿扰和锁屏隐藏状态。留空表示系统没告诉浮屿。`access` 和 `ask` 管的是读别人的通知。Mac 也能用 `os-permission/v1` 查 `notifications`。只有用户操作触发的首次 `show` 才会申请授权。收到 `os-permission` 时，在用户操作后提示去系统设置的通知页。
+`quiet_state(Caller::default(), ())` 只查发送权限、勿扰和锁屏隐藏状态。留空表示系统没告诉浮屿。`access` 和 `ask` 管的是读别人的通知。Mac 也能用 `os-permission/v1` 查 `notifications`。只有用户操作触发的首次 `show` 才会申请授权。收到 `os-permission` 时，在用户操作后提示用户，并用 `os-permission/v1` 的 `open_settings` 打开系统设置的通知页（Windows 和 Mac 都支持）。
 
-同一编号再发会替换。用 `update` 传整条新内容，找不到回 `not-found`。用 `close(Caller::default(), "report".into())` 撤掉。停用时会撤掉本插件的通知。每个插件最多保留 64 条，每条最多三个按钮。图片只在用户操作时传本机绝对路径，Mac 上限 8 MiB。测试可用 `FakeNotify::set_quiet`、`posted()` 和 `fake.emit(NotifyV1::pressed(), &pressed)`。
+同一编号再发会替换。用 `update` 传整条新内容，找不到回 `not-found`。用 `close(Caller::default(), "report".into())` 撤掉。停用时会撤掉本插件的通知。每个插件最多保留 64 条，每条最多三个按钮。图片只在用户操作时传本机绝对路径，用 PNG、JPEG 或 GIF，Mac 上限 8 MiB。测试可用 `FakeNotify::set_quiet`、`set_locked`、`posted()` 和 `fake.emit(NotifyV1::pressed(), &pressed)`。
+
+要三个按钮或配图就用 `notify/v1`；`notifications/v1` 最多两个按钮、不带图。
+
+- **休眠后点击**：在 `start` 里订阅 `pressed`。插件休眠时点了通知，照样送到并叫醒它。浮屿退出前发的通知，重开后点了收不到。
+- **换包作废**：点击只送给发这条通知的那次安装。插件更新或重装后，旧通知点了就撤掉，不送给新包。
+- **锁屏**：锁着或读不到锁屏状态时照常送达，但没有按钮。系统设置不让锁屏显示内容时（Mac 一律不让），标题换成插件名、正文换成浮屿的一句话，不带图。确认解锁后静默换回原内容。锁着时只收点正文。
 
 ### 摘要、签消息和随机字节
 
@@ -1892,6 +2219,8 @@ async fn example(crypto: &dyn Crypto) -> Result<(), Failure> {
 | `query` | `Query { db, statement, page_rows: u32 }`：每段行数，0 是 200，最多 2000 | 分段的 `Page { columns: Vec<String>, rows: Vec<Vec<Value>> }`，像联网那样用 `collect` 收 |
 | `close` | `Close { db }` | `()` |
 
+只读打开别的程序的库，不会在它旁边建 `-wal` 或 `-shm`。一个 WAL 模式的库没人开着时，按不变的文件读，文件变了会自动重开。对方刚开始写的那一刻查询可能出错或少行，再查一次。有 `-wal` 内容却没有 `-shm` 的库打不开。
+
 `Value` 是 `Null`、`Integer(i64)`、`Real(f64)`、`Text(String)`、`Blob(Vec<u8>)`。最多同时开 16 个库。订阅 `changed()`，订阅参数 `Watch { db }`，来的是 `Changed { db, tables: Vec<TableChange> }`，`TableChange { table: String, rows: Vec<i64>, truncated: bool }`。
 
 ```rust
@@ -1909,6 +2238,32 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
 }
 ```
 
+### 从上次的位置读大日志 `ScanV1::stream_lines`
+
+`lines` 只看每个文件开头，最多 4 MiB。要读完整个文件、下次只读新增的部分，用 `stream_lines`。Windows 和 macOS 都支持。
+
+| 参数 `StreamLines` | 含义 |
+|---|---|
+| `files`、`rules` | 同 `lines`。最多 1000 个文件 |
+| `offsets` | 每个文件从第几字节开始，键是 `files` 里的原样写法；没写的从头读。把上次最后一段的 `offsets` 原样传回 |
+| `per_file` | 每个文件最多给几条，0 是不限。大文件建议给个数，下次接着读 |
+| `zstd` | 解开 `.zst`（看扩展名或文件开头）。偏移按解开后的字节算 |
+| `unfinished` | 连没有换行的最后一行也给。还在写的日志不要开 |
+
+最后一段带 `offsets`、`restarted`（文件变短、已从头重读的序号，之前攒的数要丢掉）和 `more`（时间到了，拿着 `offsets` 再调一次）。调用中途失败或取消时，这次收到的行都丢掉，仍用原来的 `offsets`。读不了的文件在 `unread` 里，它的偏移停在读到的地方。被换成更长文件的情况认不出来。压缩文件每次续读都要从头解压。
+
+```rust
+async fn added(scan: Arc<dyn Scan>, offsets: BTreeMap<String, u64>) -> Result<Vec<StreamLinesPage>, Failure> {
+    let request = StreamLines::new()
+        .with_files(vec!["/logs/agent.jsonl".into()])
+        .with_offsets(offsets)
+        .with_zstd(true);
+    let (out, heard) = collect::<StreamLinesPage>();
+    scan.stream_lines(Caller::default(), request, out).await?;
+    Ok(heard.take()?)
+}
+```
+
 ### 音量和声音 `AudioV1`
 
 | 方法 | 参数 | 返回 |
@@ -1918,8 +2273,30 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
 | `volume` | `()` | `Volume { level: f32, muted: bool }` |
 | `set_volume` | `SetVolume { level: f32, from: Option<f32> }`：`from` 只在拖滑条时填拖之前的值，平时 `None` | `()` |
 | `mute` | `Mute { muted: bool }` | `()` |
+| `outputs` | `()` | `Vec<Output>`：`Output { id: String, name: String, kind: OutputKind, is_default: bool }`，当前默认输出排在最前 |
+| `set_output` | `SetOutput { id: String }`：填 `Output.id`，必须由用户点击等直接动作发起（`Caller::by_user`） | `()` |
 
-订阅 `volume()`，来 `Volume`。最多同时放 8 个，单个文件 32 MiB。
+订阅 `volume()`，来 `Volume`；订阅 `outputs()`，连接时先送一次当前列表，之后插拔设备、改名或系统设置里切了默认输出都会再送一份 `Vec<Output>`。最多同时放 8 个，单个文件 32 MiB。
+
+Windows N / KN 版没装「媒体功能包」时，只能放 PCM 的 WAV（浮屿自带提示音就是这种）；放 mp3 这类别的格式，`play` 返回 `unsupported`。要在所有机器上都响，音频文件用 16 位 PCM 的 WAV。
+
+#### 列出和切换输出设备
+
+`OutputKind` 有 `Speaker`、`Headphones`、`Headset`、`Bluetooth`、`Monitor`、`Usb`、`Other`（未知新枚举自动落回 `Other`），方便插件选图标。Windows 和 macOS 都支持列举、监听设备变化与切换默认输出（Windows 走 WASAPI 与 `IPolicyConfig`，macOS 走 CoreAudio 默认输出属性）；若系统拒绝改默认设备或调用不是用户点击触发（`!caller.by_user`），返回 `unsupported`；设备已拔掉或 `id` 不存在返回 `not-found`；空 `id` 返回 `bad-params`。没人订阅 `outputs()` 时主程序不留监听线程。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_sound::audio::{AudioV1, Output, SetOutput};
+
+let watch = cx.watch(AudioV1::outputs(), (), Act::Outputs);
+
+let audio = cx.service::<AudioV1>();
+cx.run(async move {
+    audio.set_output(Caller::default(), SetOutput::new(chosen_id)).await
+}, Act::Switched);
+```
+
+测试里用 `FakeAudio::set_outputs(vec![…])` 预置列表、用 `fake.emit(AudioV1::outputs(), &list)` 模拟插拔或外部切换；若通过 `fuyu_plugin::fake::Fake` 的 `host.click(…)` 测按钮切设备，用 `FakeAudio::for_clicks()` 构造假服务，再用 `audio.default_output()` 断言切到了哪个 `id`。
 
 到点响铃交给到点单（`timer/v1` 的 `Notice.sound` 直接填 `chime::COMPLETE` 等名字，不用 `own`）；插件自己放一声浮屿自带的提示音（例如待办勾掉时「叮」一声），用 `audio.play` 配 `chime::own(COMPLETE)`。十个自带提示音常量都在 `fuyu_system_sound::audio::chime` 里（`ACK`、`APPROVAL`、`COMPACT`、`COMPLETE`、`ERROR`、`IDLE`、`QUESTION`、`QUOTA_LOW`、`QUOTA_RESET`、`START`）：
 
@@ -1956,6 +2333,14 @@ cx.send(async move {
 
 `Rect { x: i32, y: i32, width: i32, height: i32 }`，物理像素。订阅 `displays()` 来 `Displays`；`brightness()` 来 `BrightnessState { now: Option<Brightness>, problem: Option<String> }`。这里的 `Point` 和界面的 `fuyu_plugin::Point` 重名。
 
+### 单个窗口和识别语言
+
+- **只截一个窗口**：`capture` 传 `Source::Window(id)` 就不带遮挡。声明了不许被截屏的窗口报 `failed`，不会给黑图；Mac 没给录屏权限报 `os-permission`。
+- **窗口阴影**：`Capture::new(Source::Window(id)).with_window_shadow(true)`，只有 macOS 支持，Windows 报 `unsupported`。图比 `area` 大出阴影那一圈，`area` 仍是窗口本身。
+- **框选时点单个窗口**：`ScreenPickV1::open` 传 `Open::new().with_isolate_window(true)`。用户点中一个窗口、没画任何东西时，单独抓那个窗口（抓的是点下去那一刻），回来的 `Shot.isolated` 是 `true`。画过东西、抓不到、窗口跨出屏幕时仍给冻结画面上裁的图，`isolated` 是 `false`。
+- **装了哪些识别语言**：`ocr/v1` 的 `languages` 返回 `Languages { installed: Vec<String>, addable: bool }`。`installed` 为空时 `recognize` 报 `unsupported`。`addable` 为真（只有 Windows）时可以调 `open_language_settings` 打开系统的语言设置；macOS 的识别语言是系统自带的，调它报 `unsupported`。测试里用 `FakeOcr::set_languages`、`opened_settings()`。
+- **小键盘数字**：Windows 上带 `Shift` 的数字快捷键（如 `Ctrl+Shift+1`）按小键盘的数字也会触发。
+
 ### 摄像头麦克风、大写键 `DeviceV1`
 
 | 方法 | 参数 | 返回 |
@@ -1966,26 +2351,68 @@ cx.send(async move {
 
 订阅 `in_use()`、`caps_lock()`、`num_lock()`，来的类型同上。
 
+#### 蓝牙耳机、键鼠的电量
+
+`peripherals(())` 返回连着的蓝牙设备 `Vec<Peripheral>`，按名字排。订阅 `peripherals()` 在设备连上、断开或电量变了时再来一次。只在有人订阅时才查，Windows 约 10 秒一次，macOS 约 30 秒一次，所以会晚一点。清单的 `uses` 里加 `"device/v1"`。
+
+| 字段 | 内容 |
+|---|---|
+| `id` | 浮屿没退出时同一台设备不变，用它分辨设备；和设备本身无关。地址和序列号不给 |
+| `name` | 系统里的名字，可能是空串 |
+| `kind` | `Headphones`、`Speaker`、`Keyboard`、`Mouse`、`Trackpad`、`Gamepad`、`Other` |
+| `percent` | `Option<u8>`，0 到 100。系统读不到就是 `None`，不要当成 0 |
+| `left_percent`、`right_percent`、`case_percent` | 耳机左右和充电盒。只有 macOS 分得出 |
+
+只看蓝牙设备。用自家接收器（如罗技的 USB 接收器）连的键鼠、手柄的 XInput 电量格数都不在里面。Windows 上有些经典蓝牙设备不上报电量。低电提醒和“连上了”的提示要自己比前后两次。
+
+```rust
+let watch = cx.watch(DeviceV1::peripherals(), (), Act::Peripherals);
+```
+
+测试里 `FakeDevice::set_peripherals(vec![Peripheral::new().with_id("p1".into()).with_percent(Some(15))])` 管 `peripherals` 的答复；订阅的新值用假主程序的 `emit` 推。
+
 ### 一直开着的程序 `ProcessV1`
 
-跑完就给结果的用 `run`。要一直开着的（隧道、监听）用下面几样：
+跑完就给结果的用 `run`。要一直开着的（隧道、监听、长连接脚本）用下面几样：
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `keep` | `Keep { id, program, args, cwd, env, env_remove, input }`：`id` 是你自己起的名字；`input` 可以不填，填了就在启动后写进标准输入再关掉，最长 1 MB，不留底、不进日志 | `Kept { id, pid, run, started_ms, ended }`。同名、同命令的已经开着就直接给那一个；命令不同先停旧的。填了 `input` 而同名的还在跑，回 `busy`，不动正在跑的 |
+| `keep` | `Keep { id, program, args, cwd, env, env_remove, input, keep_stdin, output_mode }`：`id` 是你自己起的名字；`input` 可以不填，填了就在启动后写进标准输入，最长 1 MB，不留底、不进日志；`keep_stdin` 默认 `false`，写完就关掉标准输入，设 `true` 就一直开着；`output_mode` 默认 `OutputMode::Lines`，设 `OutputMode::Chunks` 按原始字节块回传 | `Kept { id, pid, run, started_ms, ended }`。同名、同命令的已经开着就直接给那一个；命令不同先停旧的。填了 `input` 而同名的还在跑，回 `busy`，不动正在跑的 |
+| `write_stdin` | `WriteStdin { id, run, data }`：往开了 `keep_stdin` 的程序写字节，单次最多 1 MB；写 UTF-8 文本用 `WriteStdin::text(id, "…\n")`；填 `run` 能防止写进同名重开的新进程 | `()`，写进去了才回来，多次调用按先后写。名字或 `run` 不对回 `not-found`，没开 `keep_stdin` 或超长回 `bad-params`，程序已退或输入已关回 `gone`，排队超过 16 个回 `busy` |
+| `close_stdin` | `KeptId { id }`：排在前面的写完后关掉标准输入，对方读到 EOF，程序继续跑；已经关了也算成功 | `()`。没有这个名字回 `not-found` |
 | `kept` | `()` | `Vec<Kept>`：你开着的，和自己退出了还没放手的 |
 | `let_go` | `KeptId { id }` | `bool`：连它起的程序一起停掉，停完才返回；没有这个名字是 `false` |
-| `lines` | `Follow { id, run, after }` | `Vec<Said>`：`after` 之后还记着的行，最多 500 行 |
+| `lines` | `Follow { id, run, after }` | `Vec<Said>`：`after` 之后还记着的行或字节块，最多 500 条 |
 
-订阅 `said()`，参数也是 `Follow`，来的是 `Said { seq, line, error, ended }`，一行一次；最后一条 `ended` 有值：`Ended { code, truncated }`，`truncated` 为 `true` 是结尾没收全，要告诉用户。`seq` 一个不漏地加一，跳了几个就是中间少了几行（插件太久没来取，或者 `lines` 记不下了：最多 500 行、合计 256 KB）。插件重启不影响程序：`start` 里用同样的 `Keep` 再调一次 `keep`，拿到的还是那一个；再用 `lines` 从 `after: 0` 取旧行，最后拿最后一行的 `seq` 去订阅 `said`。直接从 `after: 0` 重新订阅，只会接着上次收到的往下送，补不到旧行。停用插件、浮屿退出或崩溃，程序都会结束。
+订阅 `said()`，参数也是 `Follow`，来的是 `Said { seq, line, bytes, error, ended }`。`Lines` 下一行一次，内容在 `line`（不带换行）；`Chunks` 下不等换行、不转码，读到的原始字节在 `bytes`（`Option<Bytes>`，一块最多 8 KB，`line` 是空串）。最后一条 `ended` 有值：`Ended { code, truncated }`，`truncated` 为 `true` 是结尾没收全，要告诉用户。`seq` 一个不漏地加一，跳了几个就是中间少了几条（插件太久没来取，或者 `lines` 记不下了：最多 500 行、合计 256 KB）。插件重启不影响程序：`start` 里用同样的 `Keep` 再调一次 `keep`，拿到的还是那一个，开着的标准输入也还在（用 `close_stdin` 关过的不会重开，要先 `let_go`）；再用 `lines` 从 `after: 0` 取旧行，最后拿最后一行的 `seq` 去订阅 `said`。直接从 `after: 0` 重新订阅，只会接着上次收到的往下送，补不到旧行。停用插件、浮屿退出或崩溃，程序都会结束。
 
-### 睡眠、锁屏和电源 `PowerV1`
+对方一直不读输入时，`write_stdin` 按默认时限超时，排进去的数据仍在队里，要放弃就 `let_go`。测试用 `FakeProcess::stdin_writes(id)` 和 `stdin_closed(id)` 核对写了什么、关没关。
+
+`info(Pid::new(pid))` 给出的命令行参数里，令牌、密钥、密码和网址里的登录口令会遮成 `***`，`--csrf_token` 这类令牌也遮。名字像、其实不是的保留原值：`--max-tokens 4096` 这类纯数字的上限，`--key-file /路径`，`--hotkey`、`--keymap`。
+
+### 睡眠、锁屏、键鼠空闲和电源 `PowerV1`
 
 `is_locked(())` 返回 `Locked { locked: bool }`。订阅 `sleep()`、`wake()`、`lock()`、`unlock()`，来的是 `()`，动作变体写成 `Act::Woke` 时订阅写 `cx.watch(PowerV1::wake(), (), |()| Act::Woke)`。
+
+`idle(())` 返回键鼠已有多久没动：`Idle { seconds: u32, millis: u64 }`，只给时长，不给任何按键或鼠标内容。订阅 `PowerV1::idle()` 传 `IdleAfter::new(秒数)`（至少 `1` 秒，`0` 回 `bad-params`），来的是 `IdleState { idle: bool }`：先给当前是否已满阈值，之后只在跨过阈值和重新有输入时各发一次。无人订阅时不轮询、不留线程或钩子。Windows 和 macOS 都支持；没有交互桌面的会话回 `unsupported`。
+
+`lock_screen(())`、`sleep(())`、`display_off(())` 分别锁屏、让电脑睡眠、只关屏幕（不锁屏不睡眠）。三项都只能由用户刚点的按钮或命令触发（10 秒内的 `by_user`），后台定时或订阅里调用回 `unsupported`。Windows 和 macOS 都支持；机器不支持睡眠或会话无桌面时回 `unsupported`。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_machine::power::{IdleAfter, Power, PowerV1};
+
+let watch = cx.watch(PowerV1::idle(), IdleAfter::new(300), |s| Act::Away(s.idle));
+
+let power = cx.client::<PowerV1>();
+cx.send(async move { power.lock_screen(Caller::default(), ()).await });
+```
 
 `source(())` 返回 `Source { battery: bool }`，订阅 `source()` 在插拔电源时再来一次。
 
 不让电脑睡：订阅 `awake()`，参数 `KeepAwake { display: bool, reason: String }`，来的是 `Awake { held, since_ms, problem }`。订着就是拿着，取消订阅就放开。插件停用、卸载、一直起不来，或者浮屿退出、崩溃，都会放开；插件只是重启时会留着，`start` 里要用同样的参数再订一次。
+
+测试用 `FakePower`：`set_idle_seconds` / `set_idle_millis` 设空闲读数，`set_idle_unsupported(true)` 模拟不支持；挂在 `fuyu_plugin::fake::Fake` 上测点击锁屏、睡眠、关屏时用 `FakePower::for_clicks()`，用 `actions()` 核对执行过的 `PowerAction`；模拟阈值状态用 `fake.emit_for(PowerV1::idle(), IdleAfter::new(300), &IdleState::new(true))`。
 
 ### 处理器、内存、显卡、网速 `SysinfoV1`
 
@@ -1995,6 +2422,15 @@ cx.send(async move {
 | `gpu` | `GpuRequest { detail, memory }` | `GpuSource`：Windows 填 `adapters`（每张卡的各引擎）和 `nvidia`，Mac 填 `shared`；`pending` 时过一秒再问 |
 | `top_programs` | `TopProgramsRequest { limit }` | `Vec<ProgramUse>`：最占处理器的和最占内存的各 `limit` 个，合在一起、不重复、不排序；一个程序的多个进程合成一行 |
 | `disk`、`battery` | `()` | 系统盘 `Option<DiskInfo>`、电池 `Option<BatteryInfo>`，没有就是 `None` |
+
+`BatteryInfo` 有 `percent`、`charging`、`plugged_in`，以及下面四项。系统不知道就是 `None`，刚插拔电源时常常如此。
+
+| 字段 | 内容 |
+|---|---|
+| `remaining_minutes` | 还能用几分钟。接着电源时为 `None` |
+| `time_to_full_minutes` | 几分钟充满。没在充时为 `None`。Windows 上是按还差的电量和当前功率算的 |
+| `rate_mw` | 进电池的功率，毫瓦，放电时是负数 |
+| `health_percent` | 现在最多能装的电量占出厂时的百分比 |
 
 在 `[package.metadata.fuyu]` 的 `uses` 里加 `"sysinfo/v1"`。在 `[dependencies]` 里加 `fuyu-system-machine = { path = "<sdk>/system/machine" }`，把 `<sdk>` 换成开发包路径。表里的请求也有 `#[non_exhaustive]`。包外这样构造，`let` 放在函数里。
 
@@ -2171,6 +2607,46 @@ SDK 先更新可见性再调 `visible`。`act` 默认让所有可见页重画。
 
 Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`serial` 是卷的 UUID，打开的磁盘映像（`.dmg`）和网络盘不列。
 
+`eject(Eject::new(root))` 安全弹出一个盘，`root` 用 `external` 给的那个。返回成功就能拔了；同一个物理盘上的别的分区一起弹出。只在用户刚点过按钮或执行过命令时能用，要直接在那次动作里调，否则回 `unsupported`。
+
+```rust
+let volumes = cx.service::<VolumesV1>();
+let root = volume.root.clone();
+cx.run(async move { volumes.eject(Caller::default(), Eject::new(root)).await }, Act::Ejected);
+```
+
+| 错误 | 意思 |
+|---|---|
+| `busy` | 还有程序占着盘上的文件；Windows 的说明里尽量带上是谁 |
+| `protected` | 系统所在的盘，或者不是外部盘 |
+| `not-found` | 那里没有盘 |
+
+Windows 上 U 盘和 USB 硬盘走“安全删除硬件”（读卡器会整个移除，重插才回来），机器自带的卡槽只弹出卡。Mac 上走“推出”。测试用 `FakeVolumes::for_clicks()` 把每次调用都当成用户点的，`ejected()` 看弹过哪些，`refuse_eject` 装一次失败。
+
+### 复制和跨盘搬移文件
+
+`FsV1` 的 `transfer` 复制一个文件或文件夹，带分段进度；`delete_source` 为真是搬移，可以跨盘（`rename` 跨盘搬不了文件夹）。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller, each};
+use fuyu_system_data::fs::{Fs, Transfer, TransferProgress};
+
+async fn carry(fs: &dyn Fs, from: String, to: String) -> Result<(), Failure> {
+    let (out, handled) = each(|p: TransferProgress| println!("{:?} {} / {}", p.phase, p.bytes, p.of_bytes));
+    fs.transfer(Caller::default(), Transfer::new(from, to).with_delete_source(true), out).await?;
+    handled.done()
+}
+```
+
+- `to` 是新的完整名字，它的文件夹要先有。那里已经有东西就回 `bad-params`，从不覆盖。
+- 跨盘时先拷到 `to` 旁边的 `.fuyu-*.part`，逐字节核对，再改名到位；搬移到这时才删原文件。失败或取消时原文件原样留着，半份副本删掉；断电可能留下 `.part`。
+- 同一个盘上的搬移就是改名，只报一次 `done`。
+- `phase` 依次是 `copying`、`checking`、`removing`、`done`，每换一步计数从零开始。进度大约一秒几次。
+- 复制时原文件变了回 `busy`，什么也不动。删原文件时有删不掉的也回 `busy`：`to` 里是全的，说明里写着原处剩几项。
+- 链接和快捷方式式的目录连接不复制：里面有就整个回 `bad-params`。一次最多 10 万个文件和文件夹；同时最多 4 个，多了回 `busy`；一次最长 4 小时。丢掉这个调用或停用插件就取消，进了 `removing` 会删完。
+- 文件夹本身的时间和属性不带过去。Windows 带文件的时间、属性和备用数据流；Mac 带时间、权限和扩展属性。
+- 测试用 `FakeFs`：内存里照样复制和搬移。
+
 ### 别的程序的窗口 `WindowsV1`
 
 | 方法 | 参数 | 返回 |
@@ -2178,9 +2654,25 @@ Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`seria
 | `list`、`front` | `()` | `Vec<Window>`、最前面的 `Option<Window>`。`bounds` 是看得见的边框，Windows 上是物理像素，Mac 上是点 |
 | `focus` | `Focus { id }` | `()`：带到最前面 |
 | `place` | `Place { id, bounds }` | `Bounds`：摆完真正落在哪。最小化、最大化的先还原，不抢焦点。浮屿自己的窗口回 `protected`，窗口没了回 `gone`，Mac 没有「辅助功能」权限回 `os-permission` |
+| `set_state` | `SetState { id, state }` | `()`：`WindowState::Minimized`、`Maximized`、`Restored` |
 | `covered` | `()` | 被全屏程序占满的屏 `Vec<Bounds>` |
 
 订阅 `front()`、`covered()`，和 `flashed()`（任务栏闪了，只在 Windows）。
+
+#### 最小化、最大化、还原
+
+只在用户刚点过按钮或执行过命令时能用，要直接在那次动作里调；定时器、订阅回调里调回 `unsupported`。
+
+```rust
+let windows = cx.service::<WindowsV1>();
+let ask = SetState::new(id, WindowState::Minimized);
+cx.run(async move { windows.set_state(Caller::default(), ask).await }, Act::Turned);
+```
+
+- `Restored` 是回到平常大小：最小化、最大化都取消。
+- 浮屿自己的窗口回 `protected`，窗口没了回 `gone`。程序不让改、窗口本来没有那个按钮回 `failed`。
+- Mac 要「辅助功能」权限，没有回 `os-permission`。Mac 不支持 `Maximized`，回 `unsupported`。
+- 测试用 `FakeWindows::for_clicks()` 把每次调用都当成用户点的，用 `states()` 看调过什么。`FakeWindows::default()` 只认 `by_user`。
 
 ### 前台程序和焦点控件 `AppsV1`、`AccessibilityV1`
 
@@ -2191,7 +2683,31 @@ Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`seria
 
 订阅 `AppsV1::front()` 来 `Option<App>`，`AccessibilityV1::focused()` 来 `Option<Focused>`。
 
-`AppsV1::installed(())` 返回装着的程序 `Vec<Installed>`，要一两秒，所以留着用，先订 `changed()` 再取，来了再取一次。按 `name` 和 `aliases` 找，记住和打开都用 `path`：`launch(Launch { path })`，图标拿它问 `image/v1` 的 `icon_of`。
+`AppsV1::installed(())` 返回装着的程序 `Vec<Installed>`，要一两秒，所以留着用，先订 `changed()` 再取，来了再取一次。按 `name` 和 `aliases` 找，记住和打开都用 `path`：`launch(Launch::new(path))`，图标拿它问 `image/v1` 的 `icon_of`。
+
+### 带文件打开，唤起收进托盘的软件
+
+这两样都只在用户刚点过按钮或执行过命令时能用，其余时候回 `unsupported`。
+
+```rust
+let apps = cx.service::<AppsV1>();
+let open = Launch::new(program).with_files(vec![file]);
+cx.run(async move { apps.launch(Caller::default(), open).await }, Act::Opened);
+
+let apps = cx.service::<AppsV1>();
+let show = Activate::new(program);
+cx.run(async move { apps.activate(Caller::default(), show).await }, Act::Shown);
+```
+
+**带文件打开**。`files` 是完整路径，最多 64 个，合计不超过 16 KiB。相对路径回 `bad-params`，文件不在回 `not-found`。程序认不认这些文件由它自己定。`.url`、`.appref-ms` 快捷方式和指向非 `.exe` 的快捷方式不收文件，回 `unsupported`。商店应用只收它登记过的文件类型，别的回 `failed`；浮屿以管理员运行时回 `unsupported`。Mac 等同 `open -a 程序 文件…`。
+
+**唤起**。`activate` 的 `path` 填 `App.path` 或 `Installed.path`。
+
+- 程序有窗口，直接带到最前面。
+- 只剩托盘图标（Mac 是菜单栏图标或没开窗口），按 `launch` 的办法再开一次，等它亮出窗口，最多 4 秒。只能开一个的程序会把原窗口亮出来；**能多开的程序会多开一个**。
+- 没在运行回 `gone`，要开它就改用 `launch`。一直没亮出窗口回 `failed`。
+- 认不出它的窗口回 `unsupported`，比如带启动参数的快捷方式（浏览器装的网页应用、有些自动更新的程序）。这时可以问用户，或直接 `launch`。
+- 测试用 `FakeApps::for_clicks()`，`set_running(…)` 说哪些在运行，`activated()` 和 `launches()` 看调过什么。
 
 ### 查看一个程序的信息
 
@@ -2207,6 +2723,106 @@ cx.run(async move { apps.info(Caller::default(), path).await }, Act::GotInfo);
 ### 选中的文字 `SelectionV1`
 
 `get(())` 返回 `Selection`（见第 6 节，多一个 `Busy`：上一次还没取完）。
+
+### 粘贴、向指定窗口粘贴和打断 `PasteV1`
+
+清单 `uses` 加 `"paste/v1"`，依赖 `fuyu-system-input`，类型在 `fuyu_system_input::paste`。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `paste` | `Paste { enter: bool }`：把键盘交回刚才的窗口并发粘贴快捷键，可选再按回车 | `Pasted` |
+| `target` | `()`：粘贴会落到的程序 | `Option<App>` |
+| `paste_to` | `PasteTo { window: u64, text: String, submit: SubmitKey, preserve_clipboard: bool }`：聚焦指定窗口、写入并粘贴文本，可选按提交键并还原原剪贴板 | `Pasted` |
+| `send_key` | `WindowKey { window: u64, key: Key }`：聚焦指定窗口并发送控制键（现支持 `Key::Escape`） | `Pasted` |
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_input::paste::{PasteTo, PasteV1, Pasting, SubmitKey, WindowKey};
+
+let paste = cx.client::<PasteV1>();
+cx.run(async move {
+    let ask = PasteTo::new(window_id, "请继续").with_submit(SubmitKey::CommandEnter);
+    paste.paste_to(Caller::default(), ask).await
+}, Act::Pasted);
+
+let interrupt = cx.client::<PasteV1>();
+cx.send(async move {
+    interrupt.send_key(Caller::default(), WindowKey::new(window_id)).await.map(|_| ())
+});
+```
+
+- `paste_to`、`send_key` 只在用户刚点了按钮或触发命令后可用（`by_user`），后台自行调用失败并回 `unsupported`。`paste_to` 的 `text` 为空或含 NUL 回 `bad-params`。目标框禁止粘贴时改用下面的 `KeyboardV1`。
+- `Pasted` 有 `Sent`、`Elevated`、`Unpermitted`、`NoTarget`、`Protected`、`Unsaved`。用 `pasted.is_sent()` 判断是否送出。`paste_to` 和 `send_key` 碰到密码框、密码管理器回 `Protected`，碰到管理员窗口回 `Elevated`。
+- `paste_to` 的 `window` 填 `WindowsV1` 查到的窗口 `id`。`preserve_clipboard` 默认 `true`：先快照全格式剪贴板，临时写入标为不进剪贴板历史，粘贴前和按 `submit` 前两次核对未锁屏且前台仍是 `window`，最后在剪贴板未被他人改写时还原；快照或写剪贴板失败时什么都不按，回 `Unsaved`。`SubmitKey::CommandEnter` 在 Windows 发 `Ctrl+Enter`，在 Mac 发 `Command+Enter`。
+- 在弹窗、岛页、侧翼、托盘卡、桌面卡里点按钮都能调 `paste`：先写 `ClipboardV1`，再调它。弹窗会收起（常驻的小窗只交还键盘）；岛、侧翼和桌面卡交还键盘，没钉住的岛和侧翼顺手收起，托盘卡收起。插件没开弹窗时，只有用户刚点过或触发过命令（`by_user`）才会贴。原窗口已经关了、键盘没回到原窗口，回 `Pasted::NoTarget`，不会贴进别的程序。`keyboard/v1` 打字走同一套。Mac 上按程序认原窗口，同一个程序里原窗口关了、别的窗口顶上来的情况认不出。
+- 浮屿不监听用户在别的程序里按下的键。做顺序粘贴队列时，由用户在插件里触发下一条，收到 `Pasted::Sent` 回执后再把队列往前推一格。`Sent` 只表示按键发出去了，不保证目标程序接收了内容。
+- Mac 发按键和核对焦点需要系统「辅助功能」权限，未授权回 `Pasted::Unpermitted`。测试里 `fuyu_plugin::fake::Fake` 默认不带 `by_user`，测点击流程用 `FakePasting::for_clicks()`，单测无用户动作拦截用 `FakePasting::default()`。
+
+### 逐字打字和发按键 `KeyboardV1`
+
+清单 `uses` 加 `"keyboard/v1"`，依赖 `fuyu-system-input`，类型在 `fuyu_system_input::keyboard`。适合语音听写直接敲字、远程桌面禁粘贴输入框和按键动作。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `type_text` | `TypeText { text: String, enter: bool }`：收起调用方打开的弹窗，向当前焦点窗口逐字输入 1 到 2000 个字符（`\n` 和 `\r\n` 按回车，`\t` 按 Tab），不动剪贴板 | `()` |
+| `key_tap` | `KeyTap { key: String, modifiers: Vec<Modifier> }`：收起调用方打开的弹窗，按一次单键或组合键，`Modifier` 为 `Ctrl`、`Alt`、`Shift`、`Meta` | `()` |
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_input::keyboard::{KeyTap, Keyboard, KeyboardV1, Modifier, TypeText};
+
+let keyboard = cx.client::<KeyboardV1>();
+cx.send(async move {
+    keyboard.type_text(Caller::default(), TypeText::new("你好").with_enter(true)).await?;
+    let chord = KeyTap::new("k").with_modifiers(vec![Modifier::Ctrl]);
+    keyboard.key_tap(Caller::default(), chord).await
+});
+```
+
+- 两个方法都要求近期用户操作（`by_user`），否则回 `unsupported`。在收起弹窗前先校验参数：空串、超过 2000 个字符、含其他控制字符或未知键名回 `bad-params`。
+- 密码框、密码管理器和管理员窗口回 `protected`。锁屏、没有别的程序窗口在前台、或打字途中焦点切走回 `gone`。没人调用时不挂全局钩子、不开常驻线程。
+- 键名大小写不敏感：支持 `"a"`..`"z"`、`"0"`..`"9"`、`"f1"`..`"f24"`、`"enter"`、`"tab"`、`"space"`、`"escape"`、`"backspace"`、`"delete"`、`"insert"`、`"home"`、`"end"`、`"pageUp"`、`"pageDown"`、`"up"`、`"down"`、`"left"`、`"right"`、`"printScreen"`、`"pause"`，以及美式标点（`"-"`、`"="`、`"["`、`"]"`、`"\\"`、`";"`、``"`"``、`","`、`"."`、`"/"`、`"'"`）。`Modifier::Meta` 在 Windows 是 `Win`，在 Mac 是 `Command`。
+- **平台限制**：Mac 需要系统「辅助功能」权限，缺少时回 `os-permission`（`permission` 为 `"accessibility"`）。Mac 没有 `Insert`、`PrintScreen`、`Pause` 和 `F21`–`F24`，调用这些键回 `unsupported`。测试用 `FakeKeyboard::for_clicks()` 模拟点击后的调用，加 `.for_macos()` 可在任意机器上检查 Mac 不支持的键。
+
+要在用户划词的当下就知道，订阅 `picked` 事件。用户在别的程序里拖选，或双击、三击选中文字后来一条 `Picked { selection, at, app }`：
+
+```rust
+cx.watch(SelectionV1::picked(), (), Act::Picked);
+```
+
+- `selection` 是 `Selection::Text`。`app` 是划词时前台的程序，认不出时为空。
+- `at.x`、`at.y` 是松开鼠标的位置，`at.bounds` 是选中文字的外框，程序不告诉时为空。单位和 `windows/v1` 的 `Bounds` 相同：Windows 是物理像素，macOS 是点，主屏左上角为 `(0, 0)`。
+- 只靠系统的辅助功能读，不碰剪贴板，也不替用户按复制键。读不出选区的程序（不少终端、游戏、自绘界面）不来事件，这时仍可用带 `takes_selection` 的快捷键。
+- 密码框、密码管理器和浮屿自己的窗口不来事件（macOS 上浮屿不抢焦点的窗口不一定认得出）。Windows 上以管理员身份运行的窗口读不到。macOS 要先在系统设置里给浮屿辅助功能权限。
+- 只是尽力判断：拖的是窗口或滚动条、程序里又留着旧选区且不给外框时，可能多来一次。
+- 没有插件订阅时不读鼠标。测试里用 `fake.emit(SelectionV1::picked(), &picked)` 推一条。
+
+### 鼠标热区 `PointerMonitorV1`
+
+做屏幕边缘触发条、角落热区用它。`Cargo.toml` 的 `uses` 写 `pointer-monitor/v1`，依赖 `fuyu-system-input`。
+
+```rust
+use fuyu_system_input::pointer::{PointerMonitorV1, Region, SetRegions};
+
+cx.watch(PointerMonitorV1::region(), (), Act::Crossed);
+let pointer = cx.service::<PointerMonitorV1>();
+let edge = Region::new("top".into(), 760, 0, 400, 4).with_enter_delay_ms(200);
+cx.run(
+    async move { pointer.set_regions(Caller::default(), SetRegions::new(vec![edge])).await },
+    Act::Watching,
+);
+```
+
+| 成员 | 说明 |
+|---|---|
+| `set_regions(SetRegions { regions })` | 整批换掉本插件的热区，空列表是清掉。最多 32 个，`id` 不重复、不超过 128 字节，宽高大于 0，否则报 `bad-params` |
+| 事件 `region` | `RegionCrossed { id, entered, x, y, left_down }`：进一次、出一次。`enter_delay_ms`、`leave_delay_ms` 是要停够多久才算，最多 5000 |
+| 事件 `moved(MoveWatch { throttle_ms })` | `PointerAt { x, y, left_down }`：鼠标动了。间隔 25 到 2000 毫秒，`0` 是 25 |
+
+- 坐标单位和 `windows/v1` 的 `Bounds` 相同。屏幕的位置和大小从 `screen/v1` 的 `displays` 拿。
+- 浮屿每 25 毫秒看一次鼠标，只在有插件订阅了 `moved`，或既登记了热区又订阅了 `region` 时才看。很快划过热区可能看不到。
+- 锁屏时，以及鼠标在被全屏程序盖住的屏幕上时，算作不在任何热区里，`moved` 也不来。
+- 插件停用后热区自动撤掉。
 
 ### 全局快捷键 `HotkeyV1`
 
@@ -2296,6 +2912,92 @@ async fn fetch(net: &dyn Net, urls: Vec<String>, sha256: String) -> Result<(), F
 给一到四个同一文件的地址。主程序用最先返回有效数据的那个，沿用用户代理和系统证书。路径相对插件数据目录，父目录要先建好。`size` 是估计的字节数，超过两倍就停。`sha256` 用可信来源给的 64 位十六进制摘要。只有 `done` 为真时才替换好了目标文件。校验不符回 `damaged`，丢弃坏数据。
 
 点取消按钮时调 `net.cancel_download(Caller::default(), "map.bin".into()).await`，原调用回 `gone`。也可以直接丢掉下载 future。停用插件或超过一小时也会停。下次用同一路径和摘要会尝试续传，服务器不支持就从零开始。测试用 `FakeNet::answer_download` 排好进度或错误，`downloads()` 看下载记录，`fake.emit(NetV1::status(), &status)` 模拟断网。
+
+### 本机小服务和网页钩子
+
+清单写 `http-server/v1`，类型在 `fuyu_system_net::http_server`。主程序只在回环地址 `127.0.0.1` 监听，固定拦截带 `Origin` 的网页请求和 `Host` 不符的请求（回 `403`）。每个挂载点都必须验口令，不能关掉鉴权；不填 `auth` 时由主程序生成当前会话的随机 `Bearer` 令牌，也可以通过 `Mount::with_auth` 换成插件自己的请求头、路径口令或 HMAC-SHA-256 签名校验。Windows 和 macOS 均支持，无平台差异。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_net::http_server::{Auth, HttpServer, Mount, Mounted, Response};
+
+async fn mount_hook(http: &dyn HttpServer, secret: String) -> Result<Mounted, Failure> {
+    let fallback = Response::new().with_status(504);
+    let auth = Auth::hmac("x-hub-signature-256", secret).with_prefix("sha256=");
+    http.mount(Caller::default(), Mount::new("/hooks".into(), fallback).with_auth(auth)).await
+}
+```
+
+- **四种自定义口令**。口令或签名密钥至少 16 字节（`MIN_SECRET_LEN`），空白、过短或把凭证放在 `Host`、`Content-Type` 等常规头里会直接回 `bad-params`：
+  - `Auth::bearer(token)`：验 `Authorization: Bearer <token>`，`Mounted.token` 原样返回该令牌，转发给插件时自动剥掉 `Authorization` 头。
+  - `Auth::header(name, token)`（可接 `.with_prefix("Token ")`）：验指定请求头，转发时剥掉该请求头。
+  - `Auth::path(token)`：验挂载路径下的第一段 `/<token>`；`Mounted.url` 已拼好 `/<token>`，交给插件的 `Request.path` 已去掉这一段。
+  - `Auth::hmac(header, secret)`：验请求头里的 HMAC-SHA-256 签名（默认 64 位十六进制，`.with_encoding(DigestEncoding::Base64)` 切 Base64；默认签原始请求体，`.with_parts(...)` 可按顺序拼接 `Text`、`Header`、`Method`、`Path`、`Query`、`Body`、`BodySha256`，非空时必须含 `Body` 或 `BodySha256`）。`Mounted.token` 为空串。
+- **收请求和重启恢复**。在 `start` 里订阅 `HttpServerV1::request()` 和 `HttpServerV1::gone()`，再调 `pending(())` 接回还在等待的请求，用 `respond(Respond::new(id, response))` 回答。超时、插件停用或卸载时自动回 `fallback`。
+- **假宿主模拟**。测试里挂 `FakeHttpServer`，用 `http.send(port, "POST", "/hooks/push", &[("x-hub-signature-256", &sig)], body)` 模拟本机请求（校验 `Host`/`Origin` 和四种 `Auth`，返回 `Result<Request, u16>`），通过后再 `fake.emit(HttpServerV1::request(), &req)` 送进插件。
+
+### 查本机监听端口 `SocketsV1`
+
+清单 `uses` 加 `"sockets/v1"`，接口在 `fuyu_system_net::sockets`：
+
+| 方法 | 参数 | 返回与平台 |
+|---|---|---|
+| `listening_of` | 进程号 `u32` | `Vec<Listening { address, port }>`，IPv4 和 IPv6 都有，排好序、不重复。Windows 和 macOS 支持；进程不在、没监听，或 macOS 上是别的用户的进程，回空 |
+| `listeners` | IPv4 端口 `u16` | `Vec<Listener { pid, address }>`。只有 Windows 支持，macOS 回 `unsupported` |
+
+```rust
+use fuyu_plugin::api::{Caller, Failure};
+use fuyu_system_net::sockets::Sockets;
+
+async fn local_ports(sockets: &dyn Sockets, pid: u32) -> Result<Vec<u16>, Failure> {
+    let all = sockets.listening_of(Caller::default(), pid).await?;
+    Ok(all.into_iter().filter(|at| at.address == "127.0.0.1").map(|at| at.port).collect())
+}
+```
+
+测试用 `FakeSockets::set_of(pid, …)` 排 `listening_of` 的回答，用 `set(port, …)` 排 `listeners` 的。
+
+### WebSocket 长连接和局域网设备发现
+
+WebSocket 用 `fuyu_system_net::links` 的 `LinksV1`，清单 `uses` 加 `"links/v1"`。连接由主程序持有，插件空闲收起或重载期间不断开，消息按连接顺序暂存。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::Bytes;
+use fuyu_system_net::{
+    links::{Dial, Happened, Hold, Links, LinksV1, Send},
+    net::ProxyChoice,
+};
+
+let watch = cx.watch(LinksV1::happened(), (), Act::Link);
+let links = cx.service::<LinksV1>();
+cx.send(async move {
+    let dial = Dial::new()
+        .with_name("ha".into())
+        .with_url("ws://192.168.1.10:8123/api/websocket".into())
+        .with_headers(vec![("Authorization".into(), "Bearer token".into())])
+        .with_protocols(vec!["ha.v1".into()])
+        .with_proxy(ProxyChoice::Direct);
+    links.dial(Caller::default(), dial).await
+});
+```
+
+- `Dial` 的 `headers` 填额外握手头，不能覆盖 `Host`、`Upgrade`、`Connection` 和 `Sec-WebSocket-*`；子协议用 `protocols`，填了之后对方必须选中其中一个，否则连不上。请求头最多 32 条、合计 8 KiB，只能用可见 ASCII 字符。`proxy` 默认走用户代理（`ProxyChoice::User`），直连局域网设备设 `ProxyChoice::Direct`，指定代理设 `ProxyChoice::Url { url }`；回环地址始终直连。
+- 拨通来 `Happened::Dialed { link, name, .. }`。设备握手通过后调 `links.hold(Caller::default(), Hold::new().with_link(link))`（`for_ms` 为 `0`），断线重拨的退避时长就会重置回 1 秒。停拨调 `hang_up`。
+- 发文字用 `Send::new(link, text)`，发二进制帧用 `Send::binary(link, Bytes::new(bytes))`。同一帧只能填一种，单帧最多 512 KiB。收文字来 `Happened::Message { link, text, .. }`，收二进制来 `Happened::Binary { link, data, .. }`。`listen` 接进来的连接一样收发二进制帧；以前收到二进制帧会以 1003 断开，现在改为交给插件。
+- 测试用 `FakeLinks`：`seen().dials`、`seen().sent`、`seen().sent_binary` 查看记录，用 `fake.emit(LinksV1::happened(), &Happened::binary(link, Bytes::new(vec![1, 2])))` 送入事件。
+
+局域网 mDNS 浏览用 `fuyu_system_net::lan` 的 `LanV1`，清单 `uses` 加 `"lan/v1"`：
+
+```rust
+use fuyu_system_net::lan::{Browse, LanV1};
+
+let watch = cx.watch(LanV1::discovered(), Browse::new("_hap._tcp"), Act::Found);
+```
+
+- `service` 填 `_hap._tcp`、`_http._tcp` 或带子类型的 `_light._sub._hap._tcp`（末尾带 `.local` 也认）。
+- 收到 `Found { name, host, addresses, port, txt, gone, .. }`。新发现或地址、端口、`TXT` 变化时 `gone` 为 `false`；设备发告别包或记录过期时 `gone` 为 `true`。退订或停用插件立即释放套接字，不留后台轮询。一个插件最多同时搜 16 种服务。测试用 `fake.emit_for(LanV1::discovered(), Browse::new("_hap._tcp"), &found)`。
+- **平台支持**：Windows 和 macOS 均支持 `links/v1` 与 `lan/v1`，没有不支持的平台。调试版未设 `FUYU_NEXT_LAN=1` 时 `lan/v1` 默认只走本机回环以免弹系统防火墙框，正式版直接在局域网网卡收发。
 
 ## 11. 文案
 
@@ -2549,8 +3251,8 @@ cx.run(async move {
 
 ## 16. 现在还没有的
 
-- 旧设置窗已接入[自画设置块](#自画设置块)。新窗和 `options_from` 动态选项的支持范围还没核定。中心图案和引导页也没查到主程序展示入口。
+- 旧设置窗已接入[自画设置块](#自画设置块)、`options_from` 动态选项和打字联想。新设置窗没接动态选项。中心图案和引导页也没查到主程序展示入口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
-- 旧设置窗口不能改 `password`（新窗口可以），要在旧窗口也能填，就在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
+- 旧设置窗口不能改 `password`（新窗口可以），要在旧窗口也能填，就在自己的页面用表单的 `Secret`。插件改自己的设置见[插件改自己的设置](#插件改自己的设置)，别的插件的设置改不了。

@@ -11,7 +11,7 @@ use app_shell_settings::{PLUGIN_SETTINGS, Target, island_keys};
 use app_shell_ui::{board::welcome::Action, tray::Feature};
 use gpui::AsyncApp;
 
-use super::{Event, Front};
+use super::{Engine, Event, Front, Updates};
 use crate::words::Lang;
 pub(super) use login::Login;
 pub use login::LoginEvent;
@@ -22,7 +22,33 @@ pub(super) const OFF: &str = "island_off";
 const GUIDE: &str = "guide";
 const BACKGROUND: &str = "background";
 
+pub(super) fn ask_quit(event: &Event, settings: &crate::settings::Settings, cx: &mut AsyncApp) -> bool {
+    let quit = match event {
+        Event::TrayDeed(Deed::Quit) => true,
+        Event::Tray(super::TrayTold::Picked(id)) => matches!(super::MenuPick::read(id), Some(super::MenuPick::Quit)),
+        _ => false,
+    };
+    if quit {
+        cx.update(|cx| settings.ask_quit(cx));
+    }
+    quit
+}
+
 impl Front {
+    pub(super) fn list_in_tray(&self) {
+        let kernel = self.engine.get().map(Engine::kernel);
+        let update = self.updates.as_ref().map(Updates::state);
+        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(kernel.as_deref(), self.shown.get(), update.as_ref())) {
+            log::warn!("the tray menu stays as it was: {error}");
+        }
+    }
+
+    pub(super) fn pick_update(&self, version: Option<String>) {
+        if let Some(updates) = &self.updates {
+            updates.pick(version);
+        }
+    }
+
     pub(super) fn tray_actions(&self, cx: &mut AsyncApp) {
         let zh = self.lang.get() == Lang::Zh;
         let feature = |id: &'static str, icon: &'static str, cn: &'static str, en: &'static str| Feature {

@@ -34,7 +34,16 @@ const ROWS: &[Row] = &[
     Row { name: "ink", differs: |a, b| a.ink != b.ink },
     Row { name: FONT, differs: |a, b| a.font != b.font || a.face != b.face },
     Row { name: "font_scale", differs: |a, b| a.font_scale != b.font_scale },
+    Row { name: "material", differs: |a, b| a.material() != b.material() },
     Row { name: "opacity", differs: |a, b| a.opacity != b.opacity },
+    Row { name: "fade", differs: |a, b| a.fade != b.fade },
+    Row { name: "fade_start", differs: |a, b| a.fade_start != b.fade_start },
+    Row { name: "fade_end", differs: |a, b| a.fade_end != b.fade_end },
+    Row { name: "fade_floor", differs: |a, b| a.fade_floor != b.fade_floor },
+    Row { name: "fade_curve", differs: |a, b| a.fade_curve != b.fade_curve },
+    Row { name: "fade_toward", differs: |a, b| a.fade_toward != b.fade_toward },
+    Row { name: "fade_color", differs: |a, b| a.fade_color != b.fade_color },
+    Row { name: "fade_bar", differs: |a, b| a.fade_bar != b.fade_bar },
     Row { name: "island_opacity", differs: |a, b| a.island_opacity != b.island_opacity },
     Row { name: "idle_dim", differs: |a, b| a.idle_dim != b.idle_dim },
     Row { name: "idle_dim_seconds", differs: |a, b| a.idle_dim_seconds != b.idle_dim_seconds },
@@ -52,7 +61,7 @@ pub(super) fn selected(fields: &Fields, name: &str) -> Fields {
 }
 
 pub(super) fn decode(raw: &Value) -> Result<LookSettings, LookError> {
-    if ["shade", FACE].iter().any(|name| raw.get(*name).is_some_and(|v| !v.is_string())) {
+    if ["shade", "material", "fade_curve", "fade_toward", FACE].iter().any(|name| raw.get(*name).is_some_and(|v| !v.is_string())) {
         return Err(InvalidData);
     }
     let settings = LookSettings::deserialize(raw).map_err(|_| InvalidData)?;
@@ -75,6 +84,7 @@ type FormValues = HashMap<SharedString, FormValue>;
 pub(super) enum Condition {
     ManualAccent,
     IdleDim,
+    Fade,
 }
 
 impl Condition {
@@ -82,6 +92,7 @@ impl Condition {
         match key {
             "look/accent" => Some(Self::ManualAccent),
             "look/idle_dim_seconds" | "look/idle_dim_opacity" => Some(Self::IdleDim),
+            _ if key.starts_with("look/fade_") => Some(Self::Fade),
             _ => None,
         }
     }
@@ -90,6 +101,7 @@ impl Condition {
         match self {
             Self::ManualAccent => ("look/accent_from_system", false),
             Self::IdleDim => ("look/idle_dim", true),
+            Self::Fade => ("look/fade", true),
         }
     }
 
@@ -100,6 +112,7 @@ impl Condition {
             None => match self {
                 Self::ManualAccent => LookSettings::default().accent_from_system,
                 Self::IdleDim => LookSettings::default().idle_dim,
+                Self::Fade => LookSettings::default().fade,
             },
             Some(Value::Bool(value)) => *value,
             Some(_) => return Err(InvalidData),

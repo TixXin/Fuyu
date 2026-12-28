@@ -1,5 +1,9 @@
 use app_system_base::{Error, Result, main_thread::MainThread};
-use fuyu_system_desktop::permission::State;
+use fuyu_system_desktop::permission::{NOTIFICATIONS, State};
+use windows::{
+    Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+    core::{HSTRING, PCWSTR, w},
+};
 
 use super::{Grants, Turn};
 
@@ -16,12 +20,24 @@ impl Grants for System {
         Some(State::NotNeeded)
     }
 
-    fn page(&self, _: &str) -> Option<&'static str> {
-        None
+    fn page(&self, name: &str) -> Option<&'static str> {
+        (name == NOTIFICATIONS).then_some("ms-settings:notifications")
     }
 
-    fn open(&self, _: &str) -> Result<()> {
-        Err(Error::unsupported("this system has no such settings"))
+    fn open(&self, page: &str) -> Result<()> {
+        let opened = unsafe {
+            ShellExecuteW(
+                None,
+                w!("open"),
+                &HSTRING::from(page),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        (opened.0 as usize > 32)
+            .then_some(())
+            .ok_or_else(|| Error::failed("the system settings did not open"))
     }
 }
 
@@ -36,13 +52,15 @@ mod tests {
     use crate::permission::Permissions;
 
     #[test]
-    fn windows_needs_none_of_them_and_has_no_page_to_open() {
+    fn windows_needs_none_of_them_and_has_a_page_for_notifications_only() {
         let system = System::new(Arc::new(|work| work()), Arc::new(|| None));
         let permissions = Arc::new(Permissions::new(Arc::new(system), Poller::default()));
         for name in NAMES {
             assert_eq!(permissions.state(name, None), Ok(State::NotNeeded));
-            let refused = permissions.open_settings(name).map_err(|error| error.code);
-            assert_eq!(refused, Err(Code::Unsupported));
+            if name != NOTIFICATIONS {
+                let refused = permissions.open_settings(name).map_err(|error| error.code);
+                assert_eq!(refused, Err(Code::Unsupported));
+            }
         }
     }
 }

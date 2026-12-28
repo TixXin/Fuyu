@@ -1,41 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import { setImmediate } from 'node:timers/promises'
 import { decode, encode, error, failure, messageLimit, size, stringifyWire } from './codec.mjs'
-import { IntentsV1, NotificationsV1, ServicesV1, points, protocol } from './generated/services.mjs'
+import { IntentsV1, NotificationsV1, OwnSettingsV1, ServicesV1, points, protocol } from './generated/services.mjs'
+import { controls, frameEvent } from './fake-controls.mjs'
+import { FakeIntents } from './fake-intents.mjs'
 import { Services } from './service.mjs'
 import { createRuntime } from './runtime.mjs'
 import { page, surface } from './view.mjs'
 import { declarationKey, keyOf, Surfaces } from './widgets.mjs'
-
-function tryDecode(type, value) {
-  try { return decode(type, value) }
-  catch { return }
-}
-
-function frameEvent(message) {
-  if (!message?.start && !message?.stop && !message?.render && !message?.visible && !message?.closed) return
-  const event = tryDecode('api.Inbound', message)
-  if (event || !message.render || Object.keys(message).length !== 1) return event
-  return { invalidRender: tryDecode('api.Surface', message.render.surface) }
-}
-
-function* controls(value, location = {}) {
-  if (!value || typeof value !== 'object') return
-  for (const [kind, item] of Object.entries(value)) {
-    if (!item || typeof item !== 'object') continue
-    yield { kind, item, location }
-    if (kind === 'buttons') {
-      for (const b of item) yield { kind: 'button', item: b, location }
-    } else if (kind === 'list' || kind === 'table') {
-      for (const r of item.rows ?? []) {
-        const at = { list: item.id, row: r.id }
-        yield { kind: 'row', item: r, location: at }
-        yield* controls(r, at)
-      }
-      yield* controls(item.empty, location)
-    } else yield* controls(item, location)
-  }
-}
 
 export class Fake {
   #id = 0n
@@ -48,6 +20,7 @@ export class Fake {
   #queue = []
   #taking = false
   #slots = new Map()
+  #defaults = {}
   #frames
   #widgetUpdates = []
   #calls = new Map()
@@ -73,7 +46,9 @@ export class Fake {
     this.#points = new Set((manifest.points ?? []).map(p => declarationKey(surface(decode('api.Point', p.kind), p.id))))
     this.#provides = new Set(manifest.provides ?? [])
     for (const field of manifest.settings ?? []) {
-      if (Object.hasOwn(field, 'default') && !Object.hasOwn(this.#start.settings, field.key)) this.setting(field.key, field.default)
+      if (!Object.hasOwn(field, 'default')) continue
+      this.#defaults[field.key] = field.default
+      if (!Object.hasOwn(this.#start.settings, field.key)) this.setting(field.key, field.default)
     }
     return this
   }
@@ -99,6 +74,12 @@ export class Fake {
   banner(id, instance) { return this.#slots.get(keyOf(surface(points.Banner, id, instance))) }
   line(id, instance) { return this.#slots.get(keyOf(surface(points.Line, id, instance))) }
   hover(id, instance) { return this.#slots.get(keyOf(surface(points.Hover, id, instance))) }
+  wingAction(id) { return this.#slots.get(keyOf(surface(points.SideDock, id))) }
+  pressWing(id, edge) {
+    const action = this.wingAction(id)
+    if (!action || action.hidden || !action.command) throw Error('Wing action missing: ' + id)
+    this.command(action.command, { edge, id })
+  }
 
   start() {
     this.#saved = this.#start.state
@@ -159,7 +140,7 @@ export class Fake {
           case 'widget.update': this.#widgetUpdates.push(m); break
           case 'afresh': this.#afresh = m.wanted; break
           case 'put':
-            if (this.#points && !this.#points.has(declarationKey(m.surface))) throw Error('Undeclared surface: ' + m.surface.id)
+            if (this.#points && m.surface.point !== points.SideDock && !this.#points.has(declarationKey(m.surface))) throw Error('Undeclared surface: ' + m.surface.id)
             this.#slots.set(keyOf(m.surface), m.content)
             break
           case 'remove':
@@ -226,9 +207,32 @@ export class Fake {
     this.act(s, act)
   }
   command(command, input) { this.#ask('command', input === undefined ? { command } : { command, input }) }
+  async commandAnswer(command, input) {
+    const id = ++this.#id
+    this.send({ command: { command, input, id } })
+    for (let turn = 0; turn < 100; turn++) {
+      const reply = this.messages.find(m => m.done?.id === id || m.failed?.id === id)
+      if (reply?.failed) throw error(reply.failed.failure.code, reply.failed.failure.message)
+      if (reply) return reply.done.body; await setImmediate()
+    }
+    throw Error('Missing reply to command')
+  }
   changeSettings(values) {
     this.#start.settings = { ...this.#start.settings, ...values }
     this.send({ settings: { values: this.#start.settings } })
+  }
+  applySettings({ set = {}, clear = [], seen = {} }) {
+    const now = this.#start.settings
+    if ([...Object.keys(set), ...clear].some(key => !isDeepStrictEqual(now[key], seen[key]))) {
+      throw error('conflict', 'The setting has changed')
+    }
+    const next = { ...now, ...set }
+    for (const key of clear) {
+      if (Object.hasOwn(this.#defaults, key)) next[key] = this.#defaults[key]
+      else delete next[key]
+    }
+    this.#start.settings = next
+    this.send({ settings: { values: next } })
   }
   deliverBanner(id, revision, state, instance) {
     this.send({ delivery: { surface: surface(points.Banner, id, instance), revision, state } })
@@ -257,6 +261,26 @@ export class Fake {
         if (!rows.length) break
         const found = rows.find(row => row.id === id)
         if (found) return this.act(s, { list: item.id, row: id, action: found.on })
+      }
+    }
+    throw Error('Row missing: ' + id)
+  }
+  doubleTap(s, id) {
+    const press = (list, row) => {
+      if (!row.on_double) throw Error('Row has no double action: ' + id)
+      if (row.on) this.act(s, { list, row: id, action: row.on })
+      this.act(s, { list, row: id, action: row.on_double })
+    }
+    for (const { kind, item } of controls(this.render(s))) {
+      if (kind !== 'list') continue
+      const loaded = item.rows?.find(row => row.id === id)
+      if (loaded) return press(item.id, loaded)
+      if (item.total <= (item.rows?.length ?? 0)) continue
+      for (let from = 0; from < item.total; from += 60) {
+        const rows = this.rows(s, item.id, from, Math.min(item.total, from + 60))
+        if (!rows.length) break
+        const found = rows.find(row => row.id === id)
+        if (found) return press(item.id, found)
       }
     }
     throw Error('Row missing: ' + id)
@@ -302,46 +326,22 @@ export class FakeBus {
   #revision = 0n
   #ticket = 0n
   #services = new Map()
-  #offers = new Map()
+  #intents = new FakeIntents(() => ++this.#ticket)
   #notices = new Map()
   #host
-  targets = []
   sent = []
   delivery = 'shown'
+  locked = false
 
-  constructor(host) {
+  constructor(host, caller) {
     this.#host = host
     host.serve(ServicesV1, {
       resolve: names => names.map(name => ({
         name, provider: null, phase: 'missing', revision: this.#revision, methods: 'unknown', ...this.#services.get(name)
       }))
     })
-    host.serve(IntentsV1, {
-      find: ({ kind, count }) => {
-        if (count < 1 || count > (kind === 'files' ? 256 : 1)) throw error('bad-params', 'Invalid count')
-        const ticket = ++this.#ticket
-        const found = this.targets.filter(t => t.kind === kind)
-          .map(({ plugin, command, title }) => ({ plugin, command, title, ticket }))
-        if (found.length && this.#offers.size >= 32) this.#offers.delete(this.#offers.keys().next().value)
-        if (found.length) this.#offers.set(ticket, { kind, count, found })
-        return found
-      },
-      dispatch: ({ target, payload }) => {
-        const { ticket, plugin, command } = target
-        const offer = this.#offers.get(ticket)
-        if (!offer) throw error('peer-gone', 'Expired choice')
-        const { kind, count, found } = offer
-        if (!Object.hasOwn(payload, kind) || (kind === 'files' && (payload.files.length !== count || payload.files.includes(''))) ||
-          (kind === 'url' && !/^[a-z][a-z0-9+.\-]*:[^\s\p{Cc}]+$/iu.test(payload.url)) ||
-          !found.some(t => isDeepStrictEqual(t, target))) throw error('bad-params', 'Wrong target or payload')
-        this.#offers.delete(ticket)
-        if (!this.targets.some(t => t.plugin === plugin && t.command === command && t.kind === kind)) {
-          throw error('peer-gone', 'Target went away')
-        }
-        this.sent.push({ target, payload })
-        return { plugin, command }
-      }
-    })
+    this.serveIntents(host, caller)
+    host.serve(OwnSettingsV1, { patch: patch => host.applySettings(patch) })
     host.serve(NotificationsV1, {
       show: ({ id, title, actions = [], replace }) => {
         if (!id.trim() || !title.trim() || actions.length > 2 || actions.some(a => !a.action.trim() || !a.label.trim()) ||
@@ -356,6 +356,31 @@ export class FakeBus {
     })
   }
 
+  get targets() { return this.#intents.targets }
+  set targets(targets) { this.set(targets) }
+  set(targets) { this.#intents.set(targets) }
+  setAnswering(targets) { this.#intents.setAnswering(targets) }
+  reinstall(plugin) { this.#intents.reinstall(plugin) }
+  setEnabled(plugin, enabled) { this.#intents.setEnabled(plugin, enabled) }
+
+  serveIntents(host, caller) {
+    const path = typeof caller === 'string' ? [caller] : caller?.slice()
+    host.serve(IntentsV1, {
+      find: (query, cx) => this.#intents.find(path ?? cx.caller, query),
+      answering: (payload, cx) => this.#intents.answeringFor(path ?? cx.caller, payload),
+      call: (request, cx) => {
+        const answered = this.#intents.call(path ?? cx.caller, request)
+        this.sent.push(request)
+        return answered
+      },
+      dispatch: (request, cx) => {
+        const receipt = this.#intents.dispatch(path ?? cx.caller, request)
+        this.sent.push(request)
+        return receipt
+      }
+    })
+  }
+
   setService(name, provider, phase) {
     this.#services.set(name, { provider, phase })
     this.#host.emit(ServicesV1.events.changed, { revision: ++this.#revision, names: [name] })
@@ -363,6 +388,7 @@ export class FakeBus {
 
   press(id, seq, action = null) {
     const notice = this.#notices.get(id)
+    if (this.locked && action !== null) return false
     if (!notice || notice.revision !== seq || (action !== null && !notice.actions.some(a => a.action === action))) return false
     this.#notices.delete(id)
     this.#host.emit(NotificationsV1.events.acted, { id, seq, action })

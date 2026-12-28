@@ -2,7 +2,7 @@ use app_kit::{
     Lang,
     form::{Control, Field, Value},
 };
-use app_shell_core::settings::{Face, LookSettings, Shade};
+use app_shell_core::settings::{Face, FadeCurve, FadeToward, LookSettings, Material, Shade};
 
 use crate::look::{listed, sections, store};
 
@@ -34,6 +34,15 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         ("look/ink", color(0xFF_FFFF)),
         ("look/font", text("Consolas")),
         ("look/font_scale", Value::Number(115.0)),
+        ("look/fade", Value::Flag(true)),
+        ("look/fade_start", Value::Number(30.0)),
+        ("look/fade_end", Value::Number(80.0)),
+        ("look/fade_floor", Value::Number(25.0)),
+        ("look/fade_curve", text("late")),
+        ("look/fade_toward", text("up")),
+        ("look/fade_color", color(0x33_6699)),
+        ("look/fade_bar", Value::Flag(true)),
+        ("look/material", text("frosted")),
         ("look/opacity", Value::Number(80.0)),
         ("look/island_opacity", Value::Number(60.0)),
         ("look/idle_dim", Value::Flag(true)),
@@ -51,6 +60,15 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         ink: Some(0xFF_FFFF),
         font: Some("Consolas".into()),
         font_scale: 1.15,
+        fade: true,
+        fade_start: 0.3,
+        fade_end: 0.8,
+        fade_floor: 0.25,
+        fade_curve: FadeCurve::Late,
+        fade_toward: FadeToward::Up,
+        fade_color: Some(0x33_6699),
+        fade_bar: true,
+        material: Some(Material::Frosted),
         opacity: 0.8,
         island_opacity: 0.6,
         idle_dim: true,
@@ -69,7 +87,11 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         let usual = field.control.value().expect("a value");
         assert!(store(&mut look, &field.key, &usual));
     }
-    assert_eq!(look, LookSettings::default());
+    let put_back = LookSettings {
+        material: Some(Material::Solid),
+        ..LookSettings::default()
+    };
+    assert_eq!(look, put_back);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
+use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc, time::Duration};
 
 use gpui_base::input::{InputBaseState, InputModeKind};
 use gpui::{App, Context, Entity, EntityId, FocusHandle, Focusable, Global, KeyContext, KeyDownEvent, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
@@ -29,6 +29,8 @@ pub(crate) type Shortcut = (SharedString, Keystroke);
 #[derive(Default)]
 struct Room {
     floor: Option<FocusHandle>,
+    layer: Option<EntityId>,
+    layer_keys: HashSet<String>,
     buttons: Vec<WeakEntity<Pressing>>,
     asking: Vec<WeakEntity<Pressing>>,
     escape_held: bool,
@@ -39,6 +41,16 @@ struct Room {
 }
 
 impl Room {
+    fn layer_repeat(&mut self, key: &str) -> bool {
+        if self.layer_keys.contains(key) {
+            return true;
+        }
+        if self.layer.is_some() {
+            self.layer_keys.insert(key.to_owned());
+        }
+        false
+    }
+
     fn latest(&mut self, cx: &App) -> Option<Entity<Pressing>> {
         while let Some(last) = self.asking.last() {
             if let Some(button) = last.upgrade().filter(|button| button.read(cx).asking()) {
@@ -81,7 +93,14 @@ fn within<R>(window: &Window, cx: &App, work: impl FnOnce(&mut Room) -> R) -> Op
 }
 
 pub(crate) fn floor(handle: &FocusHandle, window: &Window, cx: &App) {
-    within(window, cx, |room| room.floor = Some(handle.clone()));
+    within(window, cx, |room| {
+        room.floor = Some(handle.clone());
+        room.layer = None;
+    });
+}
+
+pub(crate) fn show_layer(id: EntityId, window: &Window, cx: &App) {
+    within(window, cx, |room| room.layer = Some(id));
 }
 
 pub(crate) fn on_floor(window: &Window, cx: &App) -> bool {
@@ -106,14 +125,30 @@ fn bare_escape(key: &Keystroke) -> bool {
     key.key == "escape" && !key.modifiers.modified()
 }
 
+pub fn on_escape_after_confirmation(cx: &App, back: crate::Press) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + use<> {
+    let popups = crate::theme::popups(cx);
+    move |event, window, cx| {
+        if !popups.as_ref().is_some_and(|stack| stack.is_open()) {
+            handle_escape(event, window, cx, Some(&back));
+        }
+    }
+}
+
 pub(crate) fn cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
+    handle_escape(event, window, cx, None);
+}
+
+fn handle_escape(event: &KeyDownEvent, window: &mut Window, cx: &mut App, back: Option<&crate::Press>) {
     if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
+        return;
+    }
+    if back.is_some() && editor_focus(window, cx) != EditorFocus::Control {
         return;
     }
     let Some((held, latest)) = within(window, cx, |room| (room.escape_held, room.latest(cx))) else {
         return;
     };
-    if held || event.is_held && latest.is_some() {
+    if held || event.is_held && (latest.is_some() || back.is_some()) {
         cx.stop_propagation();
     } else if let Some(button) = latest && editor_focus(window, cx) != EditorFocus::Composing {
         within(window, cx, |room| {
@@ -122,11 +157,18 @@ pub(crate) fn cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx:
         });
         button.update(cx, Pressing::cancel);
         cx.stop_propagation();
+    } else if let Some(back) = back {
+        within(window, cx, |room| room.escape_held = true);
+        back(window, cx);
+        cx.stop_propagation();
     }
 }
 
 pub(crate) fn release_escape(window: &Window, cx: &App) {
-    within(window, cx, |room| room.escape_held = false);
+    within(window, cx, |room| {
+        room.escape_held = false;
+        room.layer_keys.clear();
+    });
 }
 
 pub(crate) fn is_measuring(window: &Window, cx: &App) -> bool {
@@ -200,6 +242,9 @@ pub(crate) fn catch(owner: EntityId, catch: Option<Catch>, window: &Window, cx: 
 
 pub(crate) fn lifted(key: &Keystroke, window: &Window, cx: &App) {
     within(window, cx, |room| {
+        if !room.layer_keys.is_empty() {
+            room.layer_keys.remove(&with_digit(key, cx).key);
+        }
         if key.key == "escape" {
             room.escape_held = false;
         }
@@ -479,14 +524,18 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
     if bare_escape(pressed) && within(window, cx, |room| room.escape_held || room.latest(cx).is_some()) == Some(true) {
         return false;
     }
-    let Some((floor, buttons)) = within(window, cx, |room| {
+    let digit = with_digit(pressed, cx);
+    let Some((floor, layer, buttons, repeated)) = within(window, cx, |room| {
         room.buttons.retain(|kept| kept.upgrade().is_some());
-        (room.floor.clone(), room.buttons.clone())
+        let repeated = !pressed.is_modifier_key() && room.layer_repeat(&digit.key);
+        (room.floor.clone(), room.layer, room.buttons.clone(), repeated)
     }) else {
         return false;
     };
-    let digit = with_digit(pressed, cx);
-    let mut meant = buttons.iter().filter_map(WeakEntity::upgrade).filter(|state| state.read(cx).shortcut.as_ref().is_some_and(|(_, keys)| same(keys, pressed) || same(keys, &digit)));
+    let mut meant = buttons.iter().filter_map(WeakEntity::upgrade).filter(|state| {
+        let button = state.read(cx);
+        button.shortcut_layer == layer && button.shortcut.as_ref().is_some_and(|(_, keys)| same(keys, pressed) || same(keys, &digit))
+    });
     let (Some(one), None) = (meant.next(), meant.next()) else {
         return false;
     };
@@ -494,10 +543,15 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
     if belongs_elsewhere(pressed, contexts, on_floor) || editor_focus(window, cx) == EditorFocus::Composing {
         return false;
     }
+    if repeated {
+        return true;
+    }
     let now = clock(cx);
     let held = within(window, cx, |room| {
         let held = room.held.as_ref().is_some_and(|(keys, at)| same(keys, pressed) && now.saturating_sub(*at) < STUCK);
-        room.held = Some((pressed.clone(), now));
+        if room.layer.is_none() {
+            room.held = Some((pressed.clone(), now));
+        }
         held
     });
     if held != Some(true) && let Some(press) = one.read(cx).press.clone() {

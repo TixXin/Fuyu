@@ -1,24 +1,26 @@
 mod host;
+#[cfg(test)]
+mod tests;
 
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap},
     hash::{DefaultHasher, Hash, Hasher},
     rc::{Rc, Weak},
+    time::Instant,
 };
 
-use app_kernel::Status;
 use app_kit::{Draw, Lang, form::{Control, Form, FormAction, FormSpec, FormTyped, Request, Value}};
-use fuyu_api::{BlockKind, Frame, Manifest, Point, SettingKind, SettingsBlock, Surface, view::{self, Node}};
-use gpui::{App, AppContext, Context, ElementId, Entity, IntoElement, SharedString, Subscription, Window, div};
+use fuyu_api::{BlockKind, Manifest, Point, SettingKind, SettingsBlock, view::{self, Node}};
+use gpui::{App, AppContext, Context, ElementId, Entity, EntityId, IntoElement, SharedString, Subscription, Window, WindowId, div};
 use serde_json::Value as Json;
 
 use crate::{Entry, spec};
 
 pub use host::{ViewHost, ViewSlot};
+use host::Installation;
 
 type Draft = BTreeMap<String, Json>;
-type Slots = Rc<RefCell<HashMap<SharedString, Rc<ViewSlot>>>>;
 type Read<V> = for<'a> fn(&'a V, &Window) -> Option<ViewForm<'a>>;
 
 pub struct ViewForm<'a> {
@@ -74,10 +76,22 @@ fn declared(manifest: &Manifest, entry: &Entry, block: &SettingsBlock) -> bool {
 }
 
 struct Displayed {
+    window: WindowId,
+    form: EntityId,
+    read_at: Option<Instant>,
+    installation: Installation,
     block: SettingsBlock,
     version: String,
     revision: u64,
     inputs: u64,
+}
+
+impl Displayed {
+    fn belongs_to(&self, form: &Entity<Form>, window: &Window, entry: &Entry) -> bool {
+        self.form == form.entity_id() && self.window == window.window_handle().window_id()
+            && self.read_at == entry.values.read_at && self.version == entry.values.version
+            && self.installation.owner == entry.values.read_owner
+    }
 }
 
 fn inputs(entry: &Entry, block: &SettingsBlock, lang: Lang) -> u64 {
@@ -94,9 +108,21 @@ fn inputs(entry: &Entry, block: &SettingsBlock, lang: Lang) -> u64 {
 }
 
 #[derive(Default)]
+struct Mounts {
+    slots: RefCell<HashMap<SharedString, Rc<ViewSlot>>>,
+    displayed: RefCell<HashMap<SharedString, Displayed>>,
+    host: Option<ViewHost>,
+}
+
+impl Mounts {
+    fn source(&self, window: &Window, cx: &App) -> Option<ViewHost> {
+        self.host.clone().or_else(|| ViewHost::for_window(window.window_handle().window_id(), cx))
+    }
+}
+
+#[derive(Default)]
 pub struct ViewMount {
-    slots: Slots,
-    displayed: HashMap<SharedString, Displayed>,
+    mounts: Rc<Mounts>,
     heard: Option<[Subscription; 2]>,
 }
 
@@ -112,39 +138,43 @@ impl ViewMount {
     ) {
         self.abandon(cx);
         let owner = window.window_handle().window_id();
-        let slots = self.slots.clone();
+        self.mounts = Rc::new(Mounts {
+            host, displayed: RefCell::new(self.mounts.displayed.take()), slots: RefCell::default(),
+        });
+        let mounts = self.mounts.clone();
         let load = cx.subscribe_in(form, window, move |this, form, event: &FormAction, window, cx| {
             let FormAction::Load { key, request } = event else { return };
             if window.window_handle().window_id() != owner
                 || !spec::parts(key).is_some_and(|(_, name)| name.starts_with(spec::BLOCK))
                 || !form.read(cx).current(key, *request) { return; }
-            let Some(now) = read(this, window).filter(|now| now.form.entity_id() == form.entity_id()) else {
-                form.update(cx, |form, cx| form.retry(key, cx));
-                return;
-            };
-            let host = host.clone().or_else(|| ViewHost::for_window(owner, cx));
-            let slot = host.and_then(|host| now.begin(&slots, host, key, *request, window, cx));
+            if mounts.slots.borrow().get(key).is_some_and(|slot| slot.active() && slot.form_id() == form.entity_id()
+                && slot.window.window_id() == owner && slot.request() == *request) { return; }
+            let slot = read(this, window).filter(|now| now.form.entity_id() == form.entity_id())
+                .and_then(|now| now.begin(&mounts, key, *request, window, cx));
             let Some(slot) = slot else {
                 form.update(cx, |form, cx| form.loaded(key, *request, None, cx));
                 return;
             };
-            load_view(&slot, read, window, cx);
+            load_view(&slot, &mounts, read, window, cx);
         });
-        let slots = self.slots.clone();
+        let mounts = self.mounts.clone();
         let typed = cx.subscribe_in(form, window, move |this, form, event: &FormTyped, window, cx| {
+            if window.window_handle().window_id() != owner { return; }
             let Some(now) = read(this, window).filter(|now| now.form.entity_id() == form.entity_id()) else { return };
             let Some((plugin, name)) = spec::parts(&event.key) else { return };
             let Some(entry) = now.entries.iter().find(|entry| entry.plugin == plugin && !entry.values.failed) else { return };
             for (key, block) in entry.plugin_views() {
                 if block.kind != BlockKind::Preview || !block.watch.iter().any(|watched| watched == name) { continue; }
-                let slot = slots.borrow().get(&key).cloned();
-                if let Some(slot) = slot { slot.redraw(cx); }
+                let slot = mounts.slots.borrow().get(&key).cloned();
+                if let Some(slot) = slot && slot.form_id() == form.entity_id() && slot.window.window_id() == owner {
+                    slot.redraw(cx);
+                }
             }
         });
         self.heard = Some([load, typed]);
-        if !self.displayed.is_empty() {
+        if !self.mounts.displayed.borrow().is_empty() {
             form.update(cx, |form, cx| {
-                for key in self.displayed.keys() { form.retry(key, cx); }
+                for key in self.mounts.displayed.borrow().keys() { form.retry(key, cx); }
             });
         }
     }
@@ -152,7 +182,8 @@ impl ViewMount {
     pub fn respec(
         &mut self, form: &Entity<Form>, mut made: FormSpec, entries: &[Entry], lang: Lang, window: &mut Window, cx: &mut App,
     ) {
-        let previous = std::mem::take(&mut self.displayed);
+        let previous = self.mounts.displayed.take();
+        let mut displayed = HashMap::new();
         let mut redraw = Vec::new();
         let mut retry = Vec::new();
         for field in made.sections.iter_mut().flat_map(|s| &mut s.fields) {
@@ -162,123 +193,197 @@ impl ViewMount {
                 continue;
             };
             let current = inputs(entry, block, lang);
-            if let Some(old) = previous.get(&field.key) && self.active(&field.key) {
-                if old.block == *block && old.version == entry.values.version {
-                    *revision = old.revision;
-                    if old.inputs != current { redraw.push(field.key.clone()); }
+            let old = previous.get(&field.key);
+            let mut installation = match old.filter(|old| old.belongs_to(form, window, entry)) {
+                Some(old) => old.installation.clone(),
+                None => Installation::new(&entry.values.read_owner),
+            };
+            if !installation.bound() && let Some(host) = self.mounts.source(window, cx) {
+                installation.bind(&host);
+            }
+            if let Some(old) = old {
+                if old.form == form.entity_id() && old.window == window.window_handle().window_id()
+                    && old.block == *block && old.version == entry.values.version
+                    && old.installation.same(&installation) {
+                    if let Some(slot) = self.mounts.slots.borrow().get(&field.key).filter(|slot| slot.active()) {
+                        *revision = old.revision;
+                        if old.inputs != current { redraw.push(slot.clone()); }
+                    }
                 } else {
                     retry.push(field.key.clone());
                 }
             }
-            self.displayed.insert(field.key.clone(), Displayed {
+            displayed.insert(field.key.clone(), Displayed {
+                form: form.entity_id(), window: window.window_handle().window_id(), read_at: entry.values.read_at, installation,
                 block: block.clone(), version: entry.values.version.clone(), revision: *revision, inputs: current,
             });
         }
+        self.mounts.displayed.replace(displayed);
         form.update(cx, |form, cx| {
             for key in retry { form.retry(&key, cx); }
             form.respec(made, window, cx);
-            for key in redraw { form.redraw(&key, cx); }
         });
+        for slot in redraw { slot.redraw(cx); }
     }
 
     fn active(&self, key: &SharedString) -> bool {
-        self.slots.borrow().get(key).is_some_and(|slot| slot.active())
+        self.mounts.slots.borrow().get(key).is_some_and(|slot| slot.active())
     }
 
     pub fn redraw(&self, plugin: &str, view: &str, cx: &mut App) {
-        let slots: Vec<_> = self.slots.borrow().values()
+        let slots: Vec<_> = self.mounts.slots.borrow().values()
             .filter(|slot| slot.plugin == plugin && slot.surface.id == view).cloned().collect();
         for slot in slots { slot.redraw(cx); }
     }
 
     pub fn abandon(&self, cx: &mut App) {
-        let slots: Vec<_> = self.slots.borrow().values().cloned().collect();
+        let slots: Vec<_> = self.mounts.slots.borrow().values().cloned().collect();
         for slot in slots { slot.retry(cx); }
     }
 
     pub fn close(&mut self, cx: &mut App) {
         self.heard = None;
         self.abandon(cx);
-        self.displayed.clear();
+        self.mounts = Rc::default();
     }
 }
 
 impl ViewForm<'_> {
     fn begin(
-        &self, slots: &Slots, host: ViewHost, key: &SharedString, request: Request, window: &Window, cx: &mut App,
+        &self, mounts: &Rc<Mounts>, key: &SharedString, request: Request, window: &Window, cx: &mut App,
     ) -> Option<Rc<ViewSlot>> {
         let (entry, block) = find(self.entries, key)?;
-        let plugin = host.kernel().plugins().into_iter().find(|one| *one.id == *entry.plugin)?;
-        if !matches!(plugin.status, Status::Running | Status::Idle | Status::Starting) { return None; }
-        let manifest = plugin.manifest?;
+        let host = mounts.source(window, cx)?;
+        let manifest = {
+            let mut displayed = mounts.displayed.borrow_mut();
+            let shown = displayed.get_mut(key)?;
+            if !shown.belongs_to(self.form, window, entry) || shown.block != *block { return None; }
+            shown.installation.bind(&host);
+            shown.installation.manifest(&host)?
+        };
         if !declared(&manifest, entry, block) { return None; }
-        let surface = Surface::new(Point::Settings, block.view_id.clone());
-        if let Some(slot) = slots.borrow().get(key).cloned() {
-            if slot.form_id() != self.form.entity_id() || slot.window.window_id() != window.window_handle().window_id()
-                || !slot.matches(&host, &surface, &manifest) { return None; }
-            slot.request.set(request);
+        if let Some(slot) = mounts.slots.borrow().get(key).cloned() {
+            if !slot.active() || slot.form_id() != self.form.entity_id()
+                || slot.window.window_id() != window.window_handle().window_id()
+                || !slot.matches(&host, block, &manifest) { return None; }
+            slot.render_owner()?;
+            slot.replace_request(request);
             return Some(slot);
         }
-        let slot = ViewSlot::new(host.clone(), window.window_handle(), self.form, key.clone(), surface, &manifest, request);
-        let (weak, saved) = (Rc::downgrade(&slot), Rc::downgrade(slots));
+        let slot = ViewSlot::new(host.clone(), window.window_handle(), self.form, key.clone(), block, &manifest, request);
+        slot.owner()?;
+        let (weak, saved) = (Rc::downgrade(&slot), Rc::downgrade(mounts));
         let joined = self.form.update(cx, |form, _| form.on_leave(key, request, move || {
             let Some(slot) = weak.upgrade() else { return };
             slot.leave();
-            if let Some(slots) = saved.upgrade() {
-                let mut slots = slots.borrow_mut();
+            if let Some(mounts) = saved.upgrade() {
+                let mut slots = mounts.slots.borrow_mut();
                 if slots.get(&slot.key).is_some_and(|now| Rc::ptr_eq(now, &slot)) {
                     slots.remove(&slot.key);
                 }
             }
         }));
         if !joined { return None; }
-        slots.borrow_mut().insert(key.clone(), slot.clone());
+        mounts.slots.borrow_mut().insert(key.clone(), slot.clone());
         host.join(&slot);
         Some(slot)
     }
 }
 
-fn load_view<V: 'static>(slot: &Rc<ViewSlot>, read: Read<V>, window: &mut Window, cx: &mut Context<V>) {
-    let (request, active) = (slot.request(), Rc::downgrade(slot));
-    let (kernel, plugin, surface) = (slot.kernel().clone(), slot.plugin.clone(), slot.surface.clone());
-    let frame = Frame::new(request.width, request.height, request.dark);
-    slot.task.replace(Some(cx.spawn_in(window, async move |this, cx| {
-        let node = cx.background_spawn(async move {
-            let bytes = kernel.render(&plugin, surface, frame).await.ok()?;
-            decode(&bytes)
-        }).await;
-        let Some(slot) = active.upgrade().filter(|slot| slot.active() && slot.request() == request) else { return };
-        let _ = this.update_in(cx, |this, window, cx| {
-            let Some(now) = read(this, window) else { return slot.retry(cx) };
-            if window.window_handle().window_id() != slot.window.window_id() || now.form.entity_id() != slot.form_id() {
-                return slot.retry(cx);
-            }
-            if !now.form.read(cx).current(&slot.key, request) { return; }
-            let draw = node.and_then(|node| {
-                let (entry, block) = find(now.entries, &slot.key)?;
-                if block.view_id != slot.surface.id || !slot.running() { return None; }
-                slot.mount(node, now.preview(entry, block), window, cx)
-            }).map(|draw| while_shown(draw, active));
-            now.form.update(cx, |form, cx| form.loaded(&slot.key, request, draw, cx));
-        });
-    })));
+#[derive(Clone)]
+struct Load {
+    mounts: Weak<Mounts>,
+    slot: Weak<ViewSlot>,
+    request: Request,
 }
 
-fn while_shown(draw: Draw, active: Weak<ViewSlot>) -> Draw {
-    Rc::new(move |window, cx| {
-        let Some(slot) = active.upgrade().filter(|slot| slot.active() && slot.window.window_id() == window.window_handle().window_id()) else {
-            return div().into_any_element();
-        };
-        let id = ElementId::from(("settings-view", slot.form_id()));
-        let marker = window.use_keyed_state((id, slot.key.clone()), cx, |_, cx| {
-            cx.on_release(move |slot: &mut Weak<ViewSlot>, cx| {
-                if let Some(slot) = slot.upgrade() { slot.retry(cx); }
-            }).detach();
-            Weak::new()
+impl Load {
+    fn new(slot: &Rc<ViewSlot>, mounts: &Rc<Mounts>) -> Self {
+        Self { mounts: Rc::downgrade(mounts), slot: Rc::downgrade(slot), request: slot.request() }
+    }
+
+    fn current<'a>(
+        &self, now: Option<&ViewForm<'a>>, window: &Window, cx: &mut App,
+    ) -> Option<(Rc<ViewSlot>, &'a Entry, &'a SettingsBlock)> {
+        let slot = self.slot.upgrade()?;
+        if !slot.pending(self.request, cx) { return None; }
+        let field = self.mounts.upgrade().and_then(|mounts| {
+            if slot.window.window_id() != window.window_handle().window_id()
+                || !mounts.slots.borrow().get(&slot.key).is_some_and(|live| Rc::ptr_eq(live, &slot)) { return None; }
+            let now = now.filter(|now| now.form.entity_id() == slot.form_id())?;
+            let (entry, block) = find(now.entries, &slot.key)?;
+            let host = mounts.source(window, cx)?;
+            let displayed = mounts.displayed.borrow();
+            let shown = displayed.get(&slot.key)?;
+            let manifest = shown.installation.manifest(&host)?;
+            (shown.belongs_to(now.form, window, entry) && shown.block == *block
+                && slot.matches(&host, block, &manifest) && declared(&manifest, entry, block)).then_some((entry, block))
         });
-        marker.update(cx, |slot, _| *slot = active.clone());
-        draw(window, cx)
-    })
+        let Some((entry, block)) = field else {
+            slot.reject(self.request, cx);
+            return None;
+        };
+        Some((slot, entry, block))
+    }
+
+    fn finish(&self, now: Option<ViewForm<'_>>, node: Option<Node>, window: &mut Window, cx: &mut App) {
+        let Some((slot, entry, block)) = self.current(now.as_ref(), window, cx) else { return };
+        let Some(now) = now else { return };
+        let draw = node.and_then(|node| {
+            let draft = now.preview(entry, block);
+            if !slot.running() { return None; }
+            slot.mount(node, draft, window, cx)
+        });
+        if self.current(Some(&now), window, cx).is_none() { return; }
+        let draw = draw.filter(|_| slot.running()).map(|draw| self.while_shown(draw));
+        now.form.update(cx, |form, cx| form.loaded(&slot.key, self.request, draw, cx));
+    }
+
+    fn while_shown(&self, draw: Draw) -> Draw {
+        let load = self.clone();
+        Rc::new(move |window, cx| {
+            let Some(slot) = load.slot.upgrade().filter(|slot| slot.active()
+                && slot.request() == load.request && slot.window.window_id() == window.window_handle().window_id()) else {
+                return div().into_any_element();
+            };
+            let id = ElementId::from(("settings-view", slot.form_id()));
+            let marker = window.use_keyed_state((id, slot.key.clone()), cx, |_, cx| {
+                cx.on_release(move |last: &mut Option<Load>, cx| {
+                    let Some(last) = last.take() else { return };
+                    if let Some(slot) = last.slot.upgrade() && slot.request() == last.request { slot.retry(cx); }
+                }).detach();
+                None
+            });
+            if !load.mounts.upgrade().and_then(|mounts| mounts.source(window, cx)).is_some_and(|host| slot.hosted_by(&host))
+                || slot.render_owner().is_none() {
+                marker.update(cx, |last, _| *last = None);
+                let stale = load.clone();
+                cx.defer(move |cx| {
+                    if let Some(slot) = stale.slot.upgrade() { slot.reject(stale.request, cx); }
+                });
+                return div().into_any_element();
+            }
+            marker.update(cx, |last, _| *last = Some(load.clone()));
+            draw(window, cx)
+        })
+    }
+}
+
+fn load_view<V: 'static>(
+    slot: &Rc<ViewSlot>, mounts: &Rc<Mounts>, read: Read<V>, window: &mut Window, cx: &mut Context<V>,
+) {
+    let load = Load::new(slot, mounts);
+    let Some(render) = slot.render() else { return slot.reject(load.request, cx) };
+    slot.task.replace(Some(cx.spawn_in(window, async move |this, cx| {
+        let ready = this.update_in(cx, |this, window, cx| {
+            load.current(read(this, window).as_ref(), window, cx).is_some()
+        });
+        if !ready.unwrap_or(false) { return; }
+        let node = cx.background_spawn(render).await;
+        let _ = this.update_in(cx, |this, window, cx| {
+            load.finish(read(this, window), node, window, cx);
+        });
+    })));
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> Option<Node> {

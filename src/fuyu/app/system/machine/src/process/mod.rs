@@ -34,7 +34,7 @@ use app_system_base::{
     trace::{Tracer, What, record},
 };
 use fuyu_system_machine::process::{
-    Entry, Exit, Follow, Info, Keep, Kept, Named, Output, Run, Said, Watch,
+    Entry, Exit, Follow, Info, Keep, Kept, Named, Output, Run, Said, Watch, WriteStdin,
 };
 
 pub use service::ProcessService;
@@ -115,6 +115,22 @@ impl Processes {
         let owner = plugin.to_owned();
         let turn = residents.turn(plugin);
         in_background(move || residents.let_go(&owner, turn, &id))
+    }
+
+    pub fn write_stdin(&self, plugin: &str, request: WriteStdin) -> Answer<'static, ()> {
+        let queued = self.residents.write_stdin(plugin, request);
+        Box::pin(async move {
+            let written = match queued {
+                Ok(written) => written.await.unwrap_or_else(|| Err(keep::input_closed())),
+                Err(error) => Err(error),
+            };
+            written.map_err(Into::into)
+        })
+    }
+
+    pub fn close_stdin(&self, plugin: &str, id: String) -> Answer<'static, ()> {
+        let closed = self.residents.close_stdin(plugin, id);
+        Box::pin(std::future::ready(closed.map_err(Into::into)))
     }
 
     pub fn follow(&self, plugin: &str, follow: Follow, out: Out<Said>) -> Flow {

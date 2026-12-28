@@ -5,6 +5,7 @@ words! {
     Board: "首页组件", "Home widgets";
     Edit: "调整布局", "Edit layout";
     Done: "完成", "Done";
+    FinishEditing: "完成调整", "Finish editing layout";
     Add: "添加组件", "Add widget";
     Undo: "撤回", "Undo";
     Remove: "拿掉", "Remove";
@@ -27,6 +28,22 @@ words! {
     Undone: "撤回了", "Undone";
     Keys: "方向键选组件，Alt 加方向键挪动，空格换大小，回车看更多，Delete 拿掉，Ctrl 加 Z 撤回", "Arrow keys choose a widget, Alt with arrows moves it, Space resizes, Enter shows more, Delete removes, Ctrl with Z undoes";
     NewPage: "放到新的一页", "Goes on a new page";
+    Restore: "以前用过的插件", "Previously used plugins";
+    Review: "查看名单", "View list";
+    Less: "收起名单", "Hide list";
+    Manual: "查看详情", "View details";
+    HideDetails: "收起详情", "Hide details";
+    RustPlugin: "Rust 插件", "Rust plugin";
+    NodePlugin: "Node 插件", "Node plugin";
+    SkipRestore: "跳过，不再提醒", "Skip and stop reminders";
+    SkipPrompt: "跳过后，浮屿不会再提醒你补装这些插件。", "If you skip, Fuyu won't remind you about these plugins again.";
+    ConfirmSkip: "确认跳过", "Confirm skip";
+    ConfirmRestore: "确认补装", "Confirm install";
+    Cancel: "取消", "Cancel";
+    AwaitReply: "正在等待处理结果", "Waiting for a response";
+    AwaitMarket: "正在等待插件市场提供名单", "Waiting for the plugin catalog";
+    RestoreStorage: "无法读写补装记录", "Couldn't read or save the installation record";
+    RestoreDamaged: "无法读取以前的插件设置", "Couldn't read your previous plugin settings";
 }
 
 pub fn keys(lang: Lang) -> String {

@@ -56,6 +56,7 @@ impl Island {
     pub(crate) fn set_hidden(&mut self, hidden: bool) {
         self.away.hidden = hidden;
         if hidden {
+            self.live = Default::default();
             self.gestures = Default::default();
         }
     }
@@ -135,6 +136,7 @@ impl Island {
     }
 
     pub(super) fn look_where(&mut self, cx: &mut Context<Self>) {
+        self.sync_quiet_button(cx);
         let (at, room) = (now(cx), self.where_it_is());
         let quiet = self.away.paused || self.away.yielding.quiet;
         let mut told = Vec::new();
@@ -167,6 +169,7 @@ impl Island {
             self.closed(window, cx);
         }
         log::info!(target: "app_island_visibility", "tuck {by:?}");
+        self.live = Default::default();
         self.away.tuck.tuck(by, back_after);
     }
 

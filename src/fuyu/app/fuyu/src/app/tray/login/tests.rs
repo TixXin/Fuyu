@@ -81,6 +81,16 @@ impl Bench {
         self.state.begin(&self.saves, target, Instant::now(), self.changes.revision())
     }
 
+    fn before_publish<T>(&mut self, save: &Save, click: impl FnOnce(&mut Self) -> T) -> T {
+        let mut next = None;
+        save.done.get_or_init(|| {
+            let done = save.write(&self.saves, &self.changes);
+            next = Some(click(self));
+            done
+        });
+        next.unwrap()
+    }
+
     fn accept(&mut self, report: Report) -> Option<Notice> {
         self.state.accept(&self.saves, report, Instant::now(), self.changes.revision())
     }
@@ -134,26 +144,118 @@ fn a_completed_write_is_confirmed_before_the_next_click_even_if_its_event_is_lat
 }
 
 #[test]
-fn a_click_during_the_write_uses_the_original_until_the_shared_queue_confirms_it() {
+fn reversing_after_the_queue_finishes_does_not_need_the_published_receipt() {
+    for (initial, on, changed) in [(Off, true, On), (On, false, Off)] {
+        let mut bench = Bench::new(Some(initial));
+        bench.open();
+        let first = bench.begin(on).unwrap();
+        bench.item.counts(1, &[]);
+        let last = bench.before_publish(&first, |bench| {
+            assert_eq!(*bench.item.value.lock().unwrap(), Some(changed));
+            assert!(bench.written().is_none());
+            bench.begin(!on).unwrap()
+        });
+        bench.item.counts(3, &[on]);
+        last.run(&bench.saves, &bench.changes);
+        let notice = bench.finish(last);
+        assert!(notice.reload && notice.warning.is_none());
+        assert!(bench.accept(Report::Saved(first)).is_none());
+        assert!(bench.written().is_none());
+        assert_eq!(*bench.item.value.lock().unwrap(), Some(initial));
+        assert_eq!(bench.state.shown.unwrap().switch(), Some(!on));
+        bench.item.counts(5, &[on, !on]);
+    }
+}
+
+#[test]
+fn on_off_on_skips_a_queued_disable_and_reverses_a_completed_one() {
+    for completed in [false, true] {
+        let mut bench = Bench::new(Some(Off));
+        bench.open();
+        let first = bench.begin(true).unwrap();
+        let second = bench.before_publish(&first, |bench| bench.begin(false).unwrap());
+        bench.item.counts(3, &[true]);
+        let last = if completed {
+            let last = bench.before_publish(&second, |bench| bench.begin(true).unwrap());
+            bench.item.counts(5, &[true, false]);
+            last
+        } else {
+            let last = bench.begin(true).unwrap();
+            second.run(&bench.saves, &bench.changes);
+            bench.item.counts(4, &[true]);
+            last
+        };
+        assert!(bench.accept(Report::Saved(second)).is_none());
+        last.run(&bench.saves, &bench.changes);
+        let notice = bench.finish(last);
+        assert!(notice.reload && notice.warning.is_none());
+        assert!(bench.accept(Report::Saved(first)).is_none());
+        assert_eq!(*bench.item.value.lock().unwrap(), Some(On));
+        assert_eq!(bench.state.shown.unwrap().switch(), Some(true));
+        if completed {
+            bench.item.counts(7, &[true, false, true]);
+        } else {
+            bench.item.counts(5, &[true]);
+        }
+    }
+}
+
+#[test]
+fn an_expired_switch_cannot_replace_a_finished_request_during_publication() {
     let mut bench = Bench::new(Some(Off));
     bench.open();
     let enable = bench.begin(true).unwrap();
-    let (send, receive) = mpsc::channel();
-    let mut state = std::mem::take(&mut bench.state);
-    let (saves, changes) = (bench.saves.clone(), bench.changes.clone());
-    *bench.item.after.lock().unwrap() = Some(Box::new(move |_| {
-        let disable = state.begin(&saves, false, Instant::now(), changes.revision()).unwrap();
-        send.send((state, disable)).unwrap();
-        Ok(())
-    }));
-    enable.run(&bench.saves, &bench.changes);
-    let (state, disable) = receive.try_recv().unwrap();
-    bench.state = state;
-    assert!(bench.accept(Report::Saved(enable)).is_none());
-    disable.run(&bench.saves, &bench.changes);
-    assert!(bench.finish(disable).reload);
-    assert_eq!(bench.state.shown.unwrap().now, Some(Off));
-    bench.item.counts(5, &[true, false]);
+    bench.before_publish(&enable, |bench| {
+        let expired = bench.state.shown.unwrap().read_at + VALID_FOR;
+        assert!(bench.state.begin(&bench.saves, false, expired, bench.changes.revision()).is_none());
+    });
+    let expired = enable.done.get().unwrap().1.read_at + VALID_FOR;
+    assert!(bench.state.begin(&bench.saves, false, expired, bench.changes.revision()).is_none());
+    let notice = bench.state.accept(&bench.saves, Report::Saved(enable), expired, bench.changes.revision()).unwrap();
+    assert!(notice.reload && notice.warning.is_none());
+    assert!(bench.state.shown.is_none());
+    assert_eq!(*bench.item.value.lock().unwrap(), Some(On));
+    bench.item.counts(3, &[true]);
+}
+
+#[test]
+fn a_click_during_the_write_uses_the_original_until_the_shared_queue_confirms_it() {
+    let pending = if cfg!(target_os = "macos") { Word::LoginPendingMac } else { Word::LoginPending };
+    let failed = if cfg!(target_os = "macos") { Word::LoginFailedMac } else { Word::LoginFailed };
+    for (after, refused, warning) in [
+        (Some(On), false, None), (Some(Blocked), false, Some(pending)),
+        (Some(Off), true, Some(failed)), (Some(On), true, Some(failed)),
+        (Some(Elsewhere), false, Some(Word::SaveConflict)), (None, false, Some(Word::LoginUnknown)),
+    ] {
+        let mut bench = Bench::new(Some(Off));
+        bench.open();
+        let enable = bench.begin(true).unwrap();
+        let (send, receive) = mpsc::channel();
+        let mut state = std::mem::take(&mut bench.state);
+        let (saves, changes) = (bench.saves.clone(), bench.changes.clone());
+        *bench.item.after.lock().unwrap() = Some(Box::new(move |item| {
+            let disable = state.begin(&saves, false, Instant::now(), changes.revision()).unwrap();
+            send.send((state, disable)).unwrap();
+            item.put(after);
+            if refused { Err("refused".into()) } else { Ok(()) }
+        }));
+        enable.run(&bench.saves, &bench.changes);
+        let (state, disable) = receive.try_recv().unwrap();
+        bench.state = state;
+        assert!(bench.accept(Report::Saved(enable)).is_none());
+        disable.run(&bench.saves, &bench.changes);
+        let notice = bench.finish(disable);
+        assert_eq!(notice.warning, warning);
+        let final_value = if warning.is_none() { Some(Off) } else { after };
+        assert_eq!(*bench.item.value.lock().unwrap(), final_value);
+        assert_eq!(bench.state.shown.unwrap().now, final_value);
+        if warning.is_none() {
+            assert!(notice.reload);
+            bench.item.counts(5, &[true, false]);
+        } else {
+            bench.item.counts(3, &[true]);
+        }
+    }
 }
 
 #[test]
@@ -197,7 +299,7 @@ fn the_system_can_block_or_redirect_startup_between_drawing_and_saving() {
 fn pending_approval_or_a_failed_write_reports_the_actual_readback_once() {
     for (after, failed, visible) in [
         (Some(Blocked), false, None), (Some(Off), true, Some(false)),
-        (Some(On), true, Some(true)), (None, true, None),
+        (Some(On), true, Some(true)), (None, true, None), (Some(Blocked), true, None),
     ] {
         let mut bench = Bench::new(Some(Off));
         bench.open();
@@ -206,7 +308,8 @@ fn pending_approval_or_a_failed_write_reports_the_actual_readback_once() {
             if failed { Err("refused".into()) } else { Ok(()) }
         }));
         let save = bench.begin(true).unwrap();
-        save.run(&bench.saves, &bench.changes);
+        assert!(bench.before_publish(&save, |bench| bench.begin(false)).is_none());
+        assert!(bench.begin(false).is_none());
         assert!(bench.written().is_none());
         let notice = bench.finish(save);
         let expected = match (failed, cfg!(target_os = "macos")) {
@@ -227,11 +330,13 @@ fn undo_in_another_window_owns_its_receipt_and_the_tray_only_refreshes() {
     let mut bench = Bench::new(Some(Off));
     bench.open();
     let enable = bench.begin(true).unwrap();
-    enable.run(&bench.saves, &bench.changes);
-    let undo = bench.saves.begin_checked(On, false);
-    assert!(bench.begin(false).is_none());
-    let receipt = bench.saves.save(&undo);
+    let receipt = bench.before_publish(&enable, |bench| {
+        let undo = bench.saves.begin_checked(On, false);
+        assert!(bench.begin(false).is_none());
+        bench.saves.save(&undo)
+    });
     assert_eq!(receipt.result, LoginOutcome::Saved);
+    assert!(bench.begin(false).is_none());
     let stale = bench.finish(enable);
     assert!(!stale.reload && stale.warning.is_none());
     assert!(bench.state.shown.is_none());

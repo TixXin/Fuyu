@@ -1,3 +1,7 @@
+mod outside;
+
+pub(super) use outside::OutsidePresses;
+
 use app_kit::DragOut;
 use app_shell_core::{
     arbiter::{
@@ -12,12 +16,12 @@ use app_shell_core::{
     },
     pages::start::{Opening, StartPage, active_page},
 };
-use app_shell_native::Reason;
+use app_shell_native::{Panel, Reason};
 use futures::channel::oneshot;
-use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Window, px};
+use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Task, Window, px};
 
 use super::{Face, Island, now, trail::{Drawn, Slot, TrailRoute}};
-use crate::{TrailReply, drag::is_beyond, host::Deed, panel::Pulse};
+use crate::{NotBack, TrailReply, back, drag::is_beyond, host::Deed, panel::Pulse};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
@@ -88,7 +92,6 @@ impl Island {
         self.peek_sync(now(cx));
         self.note_tuck(cx);
         self.check_trail_layer(window, cx);
-        self.follow_presses();
         self.turn_lines(cx);
         self.watch_quiet(now(cx));
         self.report_page(cx);
@@ -98,44 +101,21 @@ impl Island {
         cx.notify();
     }
 
-    fn wants_presses(&self) -> bool {
-        let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
-        !self.is_hidden() && (self.is_open() || self.lists_more() || self.shows_peek() || passes)
-    }
-
-    pub(crate) fn accepts_presses(&self, window: &Window) -> bool {
-        self.follows_presses
-            && self.wants_presses()
-            && self.window.get() == Some(window.window_handle())
-            && self.relay != Some(window.window_handle())
-            && self.drawn.is_some()
-    }
-
-    pub(crate) fn follow_presses(&mut self) {
-        let wanted = self.wants_presses();
-        if wanted != self.follows_presses
-            && let Some(signals) = self.seat.as_ref().and_then(|seat| seat.signals.as_ref())
-        {
-            self.follows_presses = signals.follow_presses(wanted) && wanted;
-        }
-    }
-
-    fn live_page(&self) -> Option<SharedString> {
-        if self.settings.start != StartPage::Active {
+    fn live_page(&self, window: &Window, cx: &Context<Self>) -> Option<SharedString> {
+        if self.settings.start != StartPage::Active || self.picture.is_some() || self.is_hidden() {
             return None;
         }
-        let line = self.line_page();
-        let mut live = self
-            .peek
-            .item_spots
-            .borrow()
-            .live_entries(&self.trail, &self.settings);
+        let frame = self.painted(window)?;
+        let line = frame.line.as_ref().map(|line| line.page.as_ref());
+        let mut live = if frame.bar {
+            self.peek.item_spots.borrow().live_entries(&self.trail, &self.settings)
+        } else {
+            Vec::new()
+        };
         live.sort_by_key(|entry| std::cmp::Reverse(self.desk.lane(&entry.plugin, entry.lane)));
-        let live = live
-            .into_iter()
-            .map(|entry| entry.page.as_deref())
-            .chain(self.peek_live_pages());
-        let page = active_page(&self.book(), [line.as_deref()], live, []);
+        let live = live.into_iter().map(|entry| entry.page.as_deref());
+        let cards = self.live_hover_pages(&frame, now(cx));
+        let page = active_page(&self.book(), [line], live, cards);
         page.map(|page| SharedString::from(page.to_owned()))
     }
 
@@ -207,7 +187,7 @@ impl Island {
         }
     }
 
-    pub(super) fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn opened(&mut self, page: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         self.visit.opened();
         self.pace.turned(true, now(cx));
         self.paging.changed(now(cx));
@@ -225,12 +205,14 @@ impl Island {
                     .map(|page| page.key.to_string())
             });
         let urgent = urgent.or_else(|| self.line_leads_to());
-        let live = self.live_page();
+        let live = self.live_page(window, cx);
         let book = self.book();
-        let first = book.order().first().copied();
         let chosen = Opening {
             start: self.settings.start,
-            home: first,
+            home: self
+                .entry("fuyu#home")
+                .filter(|page| page.plugin.is_empty())
+                .map(|page| page.key.as_ref()),
             fixed: self.settings.fixed_page.as_deref(),
             active: live.as_deref(),
             urgent: page.or(urgent.as_deref()),
@@ -250,10 +232,11 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.outside.page_ended();
         self.pace.turned(false, now(cx));
         self.close_notice_panel(cx);
         self.end_resize(cx);
-        self.resize.menu = false;
+        self.resize.close_menu();
         self.paging = Default::default();
         self.popups.close_all(window, cx);
         self.shown.asking = None;
@@ -286,6 +269,7 @@ impl Island {
         if self.is_open() && self.active.as_ref() != Some(&key) {
             self.take_over_panel();
             self.paging.changed(now(cx));
+            self.resize.close_menu();
             self.popups.close_all(window, cx);
             self.turned = true;
             self.scroll = ScrollHandle::new();
@@ -583,6 +567,22 @@ impl Island {
         }
     }
 
+    pub fn hand_back(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), NotBack>> {
+        let Some(panel) = self.seat().map(|seat| seat.panel.clone()).filter(Panel::in_front) else {
+            return Task::ready(Ok(()));
+        };
+        let back = back::hand_back(&panel, cx);
+        if self.is_open() && self.collapse_rules().on_blur() {
+            self.fold(window, cx);
+        }
+        self.release_keyboard(window, cx);
+        back
+    }
+
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.cancel_trail();
         if self.is_hidden() || self.back_one_layer(window, cx) {
@@ -684,7 +684,9 @@ impl Island {
     }
 
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.resize.plugin_stopped(plugin);
         if self.active_entry().is_some_and(|page| page.plugin == plugin) {
+            self.outside.page_ended();
             self.cancel_page_waits();
         }
         for page in self.pages.iter().filter(|page| page.plugin == plugin) {

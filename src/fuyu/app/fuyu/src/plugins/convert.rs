@@ -45,6 +45,10 @@ fn tone(tone: view::Tone) -> Tone {
     }
 }
 
+pub(super) fn marked(shade: view::Tone) -> Option<Tone> {
+    Some(tone(shade)).filter(|tone| !matches!(tone, Tone::Plain | Tone::Dim))
+}
+
 fn lane(level: view::Level) -> Lane {
     match level {
         view::Level::Ambient => Lane::Ambient,
@@ -109,12 +113,17 @@ pub(super) fn banner_base(banner: &view::Banner, user_at: Option<f64>) -> Banner
     }
 }
 
-fn packed(button: &view::Button) -> String {
-    if button.seal.is_empty() { button.on.0.clone() } else { format!("{SEALED}{}\n{}", button.seal, button.on.0) }
+fn packed(action: &view::Action, seal: &str) -> String {
+    if seal.is_empty() && !action.0.starts_with(SEALED) {
+        return action.0.clone();
+    }
+    format!("{SEALED}{}:{seal}{}", seal.len(), action.0)
 }
 
 pub fn unpacked(action: String) -> (view::Action, String) {
-    let sealed = action.strip_prefix(SEALED).and_then(|rest| rest.split_once('\n'));
+    let sealed = action.strip_prefix(SEALED)
+        .and_then(|rest| rest.split_once(':'))
+        .and_then(|(len, body)| body.split_at_checked(len.parse().ok()?));
     match sealed {
         Some((seal, action)) => (view::Action::new(action.to_owned()), seal.to_owned()),
         None => (view::Action::new(action), String::new()),
@@ -133,7 +142,7 @@ pub fn closed(why: Closed) -> fuyu_api::Closed {
 
 pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<SharedString>, arrival: Arrival, assets: Assets) -> Notice {
     let button = |button: &view::Button| Button {
-        action: packed(button),
+        action: packed(&button.on, &button.seal),
         label: banner_label::text(button),
         delay_ms: button.waits_ms(),
         danger: button.tone == view::Tone::Danger,
@@ -157,7 +166,7 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<Shared
         },
         icon: banner.icon.as_ref().and_then(|source| icon(source, assets)),
         tone: tone(banner.tone),
-        on: banner.on.0.clone(),
+        on: packed(&banner.on, ""),
         page: page.filter(|_| banner.on.is_empty()),
     }
 }
@@ -285,7 +294,7 @@ fn hover_button(button: &view::Button, assets: Assets) -> HoverButton {
     let short = cut(visible, BUTTON_MAX);
     let name = if name.is_empty() { label } else { name };
     HoverButton {
-        action: packed(button),
+        action: packed(&button.on, &button.seal),
         label: short.into(),
         name: name.into(),
         icon,
@@ -383,24 +392,27 @@ mod tests {
 
     #[test]
     fn encoded_empty_string_false_zero_and_null_are_distinct_answers() {
-        let mut custom = view::button("E");
-        custom.on = view::Action::new(r#"{ "id": 7 }"#.into());
+        let object = " \n{ \"id\": 7, \"text\": \"a\\nb\" }\t";
+        let mut custom = view::button("E").seals("印\n记:🚀");
+        custom.on = view::Action::new(object.into());
         let rust = view::Banner::new().with_title("Draft".into()).with_buttons(vec![
             view::button("A").on("").seals("draft"), view::button("B").on(false),
-            view::button("C").on(0), view::button("D").on(()), custom,
+            view::button("C").on(0), view::button("D").on(()), custom, view::button("F").on([1, 2]),
         ]);
         let rust = fuyu_api::raw(&rust).unwrap();
         let node = r#"{"title":"Draft","buttons":[
             {"label":"A","seal":"draft","on":"\"\""},{"label":"B","on":"false"},
-            {"label":"C","on":"0"},{"label":"D","on":"null"},{"label":"E","on":"{ \"id\": 7 }"}
+            {"label":"C","on":"0"},{"label":"D","on":"null"},
+            {"label":"E","seal":"印\n记:🚀","on":" \n{ \"id\": 7, \"text\": \"a\\nb\" }\t"},
+            {"label":"F","on":"[1,2]"}
         ]}"#;
         for payload in [rust.get(), node] {
             let card = crate::plugins::placed::decode::<view::Banner>(payload.as_bytes()).unwrap();
             let made = notice("@a/b", "c", &card, None, Arrival { by_user: true, at: 5.0 }, NONE).banner.cleaned();
             assert!(made.is_request());
-            let actions: Vec<_> = made.buttons.into_iter().map(|b| unpacked(b.action).0).collect();
-            let expected = ["\"\"", "false", "0", "null", r#"{ "id": 7 }"#];
-            assert_eq!(actions, expected.map(|encoded| view::Action::new(encoded.into())));
+            let actions: Vec<_> = made.buttons.into_iter().map(|b| unpacked(b.action)).collect();
+            let expected = [("\"\"", "draft"), ("false", ""), ("0", ""), ("null", ""), (object, "印\n记:🚀"), ("[1,2]", "")];
+            assert_eq!(actions, expected.map(|(on, seal)| (view::Action::new(on.into()), seal.to_owned())));
         }
     }
 

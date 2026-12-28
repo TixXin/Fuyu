@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::{Preferences, Status};
 use app_kit::Lang;
@@ -19,18 +19,23 @@ use crate::{
 #[derive(Default)]
 pub(super) struct Known {
     pub(super) facts: Facts,
+    pub(super) switches: crate::PluginSwitches,
+    pub(super) keys: crate::CommandKeys,
     pub(super) plugins: BTreeMap<String, Result<super::plugin_edit::Owner, PluginPatchError>>,
     pub(super) notices: super::notices::Snapshot,
     pub(super) island: IslandSettings,
+    pub(super) gestures: Option<Arc<crate::IslandSnapshot>>,
     pub(super) look: super::appearance::Snapshot,
     pub(super) language: Language,
     pub(super) language_error: Option<String>,
     pub(super) island_off: bool,
     pub(super) visibility_error: Option<String>,
     pub(super) desktop: Saved,
+    pub(super) providers: super::kept::Providers,
     pub(super) tray: TraySettings,
     pub(super) tray_cards: Vec<Offer>,
     pub(super) wings: WingSettings,
+    pub(super) wings_unread: bool,
     pub(super) mac: MacSettings,
     pub(super) proxy: Proxy,
     pub(super) draft: Draft,
@@ -46,8 +51,12 @@ impl Known {
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
         let (language, language_error) = source.language();
-        let FreshFacts { mut facts, snapshots } = source.fresh_facts();
+        let states = source.plugin_states();
+        let (FreshFacts { mut facts, snapshots }, switches, keys) = source.fresh_facts_with_commands();
         let desktop = source.desktop().0;
+        let island = source.island_snapshot();
+        let (wings, wings_error) = source.wings();
+        let providers = super::kept::providers(states, source.plugin_states(), &facts, &desktop);
         without_idle_widgets(&mut facts, &desktop);
         let plugins = snapshots.into_iter().map(|(id, snapshot)| {
             let owner = snapshot.and_then(|saved| super::plugin_edit::Owner::open(&facts, &id, saved));
@@ -55,18 +64,23 @@ impl Known {
         }).collect();
         Self {
             facts,
+            switches,
+            keys,
             plugins,
             notices: super::notices::Snapshot::read(source),
-            island: source.island().0,
+            island: island.shown.clone(),
+            gestures: Some(Arc::new(island)),
             look: source.read_look().into(),
             language,
             language_error,
             island_off: source.island_off(),
             visibility_error: None,
             desktop,
+            providers,
             tray: source.tray().0,
             tray_cards: source.tray_cards(),
-            wings: source.wings().0,
+            wings,
+            wings_unread: wings_error.is_some(),
             mac: source.mac().0,
             draft: Draft::of(&proxy),
             proxy,

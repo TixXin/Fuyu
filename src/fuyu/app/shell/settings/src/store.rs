@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use app_kernel::{Kernel, Plugin, SettingIssue, Status};
+use app_kernel::{Kernel, Plugin, SettingIssue, Status, paths_fit};
 use fuyu_api::{
     BlockKind, Manifest, Point, Setting, SettingKind, SettingsBlock, SettingsGroup, SettingsOptions,
     SettingsQuery, Words, conditions_hold, is_wanted,
@@ -16,8 +16,12 @@ use serde_json::Value;
 
 use crate::{Deputy, Hook, PluginPatchError};
 
+mod read_owner;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use read_owner::ReadOwner;
+use read_owner::ManifestSource;
 
 const ANSWERS_THROUGH: &str = "relay/v1";
 
@@ -32,6 +36,7 @@ pub struct Entry {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FormValues {
     current: BTreeMap<String, Value>,
+    pub(crate) read_owner: ReadOwner,
     pub(crate) groups: Vec<SettingsGroup>,
     pub(crate) blocks: Vec<SettingsBlock>,
     pub(crate) running: bool,
@@ -105,16 +110,21 @@ fn blocks(manifest: &Manifest) -> Vec<SettingsBlock> {
 }
 
 impl Entry {
-    pub fn from_manifest(manifest: &Manifest, values: Result<BTreeMap<String, Value>, String>, running: bool) -> Self {
-        Self::with_blocks(manifest, values.ok(), running, blocks(manifest))
+    pub fn from_manifest<'a>(
+        manifest: impl Into<ManifestSource<'a>>, values: Result<BTreeMap<String, Value>, String>, running: bool,
+    ) -> Self {
+        let source = manifest.into();
+        let blocks = blocks(source.manifest);
+        Self::with_blocks(source, values.ok(), running, blocks)
     }
 
     fn with_blocks(
-        manifest: &Manifest,
+        source: ManifestSource<'_>,
         values: Option<BTreeMap<String, Value>>,
         running: bool,
         blocks: Vec<SettingsBlock>,
     ) -> Self {
+        let ManifestSource { manifest, owner } = source;
         let failed = values.is_none();
         let mut settings = if failed { Vec::new() } else { manifest.settings.clone() };
         let mut current = values.unwrap_or_default();
@@ -128,7 +138,7 @@ impl Entry {
             plugin: manifest.id.clone(), title: manifest.title.clone(), settings,
             values: FormValues {
                 current, read_at: Some(std::time::Instant::now()), groups: manifest.settings_groups.clone(), blocks, running, failed,
-                version: manifest.version.clone(), ..FormValues::default()
+                read_owner: owner, version: manifest.version.clone(), ..FormValues::default()
             },
         }
     }
@@ -183,7 +193,10 @@ impl Entry {
         let details = s.details().ok()?;
         if !self.values.running || self.values.failed || details.options_from.is_empty()
             || !matches!(s.kind, SettingKind::Choice | SettingKind::Select | SettingKind::Multi) { return None; }
-        Some(SettingsQuery { key: key.into(), options_from: details.options_from, values: self.watching(&details.depends_on)? })
+        Some(SettingsQuery {
+            key: key.into(), options_from: details.options_from,
+            values: self.watching(&details.depends_on)?, query: String::new(),
+        })
     }
 
     pub(crate) fn ready(&self, s: &Setting) -> bool {
@@ -201,6 +214,28 @@ impl Entry {
             }
         }
         self.values.insert(key.to_owned(), value);
+    }
+
+    pub(crate) fn suggests(&self, key: &str) -> bool {
+        self.settings.iter().find(|s| s.key == key)
+            .is_some_and(|s| s.details().is_ok_and(|d| d.searchable && !d.options_from.is_empty()))
+    }
+
+    pub(crate) fn add_options(&mut self, key: &str, items: &[Value]) {
+        const KEPT: usize = 500;
+        let Some(s) = self.settings.iter_mut().find(|s| s.key == key) else { return };
+        if s.options.len() + items.len() > KEPT {
+            let now = self.values.get(key).unwrap_or(&s.default);
+            let held = now.as_array().map_or_else(|| std::slice::from_ref(now), Vec::as_slice);
+            s.options.retain(|item| held.contains(item.get("value").unwrap_or(item)));
+        }
+        for item in items {
+            let value = item.get("value").unwrap_or(item);
+            match s.options.iter_mut().find(|old| old.get("value").unwrap_or(old) == value) {
+                Some(old) => old.clone_from(item),
+                None => s.options.push(item.clone()),
+            }
+        }
     }
 
     pub fn receive_options(&mut self, query: SettingsQuery, answer: SettingsOptions) -> bool {
@@ -241,7 +276,7 @@ impl Declaration<'_> {
     pub fn entry(self, values: Option<BTreeMap<String, Value>>) -> Entry {
         let running = crate::desk::available(self.plugin)
             && matches!(self.plugin.status, Status::Running | Status::Idle | Status::Starting);
-        let mut entry = Entry::with_blocks(self.manifest, values, running, self.blocks);
+        let mut entry = Entry::with_blocks(self.manifest.into(), values, running, self.blocks);
         entry.values.previews = previews(&self.plugin.folder, self.manifest);
         entry
     }
@@ -307,24 +342,6 @@ pub(crate) fn settings_pages(entries: &[Entry]) -> BTreeSet<String> {
         }
     }
     pages
-}
-
-fn paths_fit(field: &Setting, value: &Value) -> bool {
-    if !matches!(field.kind, SettingKind::File | SettingKind::Folder) { return true; }
-    let Ok(details) = field.details() else { return false };
-    let fits = |item: &Value| {
-        let Some(text) = item.as_str() else { return false };
-        if text.is_empty() { return true; }
-        let path = Path::new(text);
-        match path.metadata() {
-            Ok(meta) => {
-                let bundle = cfg!(target_os = "macos") && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app"));
-                if field.kind == SettingKind::Folder { meta.is_dir() && !bundle } else { meta.is_file() || bundle }
-            }
-            Err(why) => !details.must_exist && why.kind() == std::io::ErrorKind::NotFound,
-        }
-    };
-    if details.multiple { value.as_array().is_some_and(|paths| paths.iter().all(fits)) } else { fits(value) }
 }
 
 fn check_write(plugins: &[Plugin], plugin: &str, key: &str, value: Option<&Value>) -> Result<(), &'static str> {

@@ -23,7 +23,7 @@ use std::{
 use app_system_base::{Error, Result};
 use fuyu_system_image::{
     Rect,
-    ocr::{Codes, Look, Recognized},
+    ocr::{Codes, Languages, Look, Recognized},
 };
 use image::{RgbaImage, imageops};
 
@@ -63,6 +63,14 @@ pub struct Reading {
 
 pub trait Engine: Send + Sync {
     fn read(&self, picture: RgbaImage) -> Result<Reading>;
+
+    fn languages(&self) -> Result<Languages> {
+        Err(Error::unsupported("this system cannot read text"))
+    }
+
+    fn open_language_settings(&self) -> Result<()> {
+        Err(Error::unsupported("languages cannot be added here"))
+    }
 }
 
 struct System;
@@ -81,6 +89,21 @@ impl Engine for System {
     #[cfg(not(any(windows, target_os = "macos")))]
     fn read(&self, _: RgbaImage) -> Result<Reading> {
         Err(Error::unsupported("this system cannot read text"))
+    }
+
+    #[cfg(windows)]
+    fn languages(&self) -> Result<Languages> {
+        win::languages()
+    }
+
+    #[cfg(windows)]
+    fn open_language_settings(&self) -> Result<()> {
+        win::open_language_settings()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn languages(&self) -> Result<Languages> {
+        mac::languages()
     }
 }
 
@@ -125,6 +148,21 @@ impl Reader {
 
     pub fn with_engine(loader: Loader, engine: Box<dyn Engine>) -> Self {
         Self { engine: Some(engine), ..Self::new(loader) }
+    }
+
+    fn engine(&self) -> &dyn Engine {
+        match &self.engine {
+            Some(engine) => engine.as_ref(),
+            None => &System,
+        }
+    }
+
+    pub fn languages(&self) -> Result<Languages> {
+        self.engine().languages()
+    }
+
+    pub fn open_language_settings(&self) -> Result<()> {
+        self.engine().open_language_settings()
     }
 
     fn reserve(&self, owner: &str) -> Result<Arc<Job>> {

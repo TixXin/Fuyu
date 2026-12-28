@@ -13,10 +13,10 @@ fn ask(runtime: &mut Runtime<Demo>, id: u64, screen: Option<&str>) -> u64 {
     let query = match screen {
         Some(screen) => SettingsQuery {
             key: "layout".into(), options_from: "layouts".into(),
-            values: [("screen".into(), json!(screen))].into(),
+            values: [("screen".into(), json!(screen))].into(), query: String::new(),
         },
         None => SettingsQuery {
-            key: "screen".into(), options_from: "screens".into(), values: Default::default(),
+            key: "screen".into(), options_from: "screens".into(), values: Default::default(), query: String::new(),
         },
     };
     let batch = runtime.turn(vec![Ok(Inbound::settings_options(id, &query).unwrap())]);

@@ -1,11 +1,11 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
 
 use super::{
-    ledger,
+    json_offer, ledger,
     plan::{self, SyncRequest, MENU_KEY, PROG_ID, PROG_ID_KEY},
     registry::{self, Registry},
     shell_open,
@@ -20,6 +20,10 @@ struct Fake {
 }
 
 impl Registry for Fake {
+    fn read_string(&mut self, key: &str, name: &str) -> Option<String> {
+        self.values.get(&(key.to_string(), name.to_string())).cloned()
+    }
+
     fn set_string(&mut self, key: &str, name: &str, data: &str) -> Result<(), String> {
         self.values.insert((key.to_string(), name.to_string()), data.to_string());
         Ok(())
@@ -46,6 +50,55 @@ impl Registry for Fake {
     fn extension_keys(&mut self) -> Vec<String> {
         self.extension_classes.clone()
     }
+
+    fn class_default(&mut self, class: &str) -> Option<String> {
+        self.read_string(&format!(r"Software\Classes\{class}"), "")
+    }
+
+    fn class_values(&mut self, class: &str) -> Vec<String> {
+        let key = format!(r"Software\Classes\{class}");
+        self.values.keys().filter(|(path, name)| *path == key && !name.is_empty()).map(|(_, name)| name.clone()).collect()
+    }
+
+    fn class_subkeys(&mut self, class: &str) -> Vec<String> {
+        let prefix = format!(r"Software\Classes\{class}\");
+        let names: BTreeSet<&str> = self.values.keys().filter_map(|(path, _)| path.strip_prefix(&prefix)?.split('\\').next()).collect();
+        names.into_iter().map(ToString::to_string).collect()
+    }
+}
+
+impl Fake {
+    fn install(&mut self, prog_id: &str) {
+        self.set_string(&format!(r"Software\Classes\{prog_id}\shell\open\command"), "", r#""C:\other.exe" "%1""#).unwrap();
+    }
+
+    fn offer(&mut self, extension: &str, prog_id: &str) {
+        self.set_string(&open_with_key(extension), prog_id, "").unwrap();
+    }
+
+    fn choose(&mut self, extension: &str, prog_id: &str) {
+        let key = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.{extension}\UserChoice");
+        self.set_string(&key, "ProgId", prog_id).unwrap();
+    }
+
+    fn offers_fuyu(&self, extension: &str) -> bool {
+        self.values.contains_key(&(open_with_key(extension), PROG_ID.to_string()))
+    }
+}
+
+fn open_with_key(extension: &str) -> String {
+    format!(r"Software\Classes\.{extension}\OpenWithProgids")
+}
+
+fn opened_by_two_programs(extensions: &[&str]) -> Fake {
+    let mut fake = Fake::default();
+    for prog_id in ["Other.Program", "Another.Program"] {
+        fake.install(prog_id);
+        for extension in extensions {
+            fake.offer(extension, prog_id);
+        }
+    }
+    fake
 }
 
 fn temp_dir(label: &str) -> PathBuf {
@@ -71,15 +124,15 @@ fn extensions_are_lowercased_deduplicated_and_never_programs() {
 
 #[test]
 fn turned_off_or_without_extensions_wants_nothing() {
-    assert_eq!(plan::desired(EXE, &request(false, &["png"])).unwrap(), plan::Desired::default());
-    assert_eq!(plan::desired(EXE, &request(true, &["exe"])).unwrap(), plan::Desired::default());
-    assert!(plan::desired("", &request(true, &["png"])).is_err());
-    assert!(plan::desired(r#"C:\a"b\fuyu.exe"#, &request(true, &["png"])).is_err());
+    assert_eq!(plan::desired(EXE, &request(false, &["png"]), &mut |_| true).unwrap(), plan::Desired::default());
+    assert_eq!(plan::desired(EXE, &request(true, &["exe"]), &mut |_| true).unwrap(), plan::Desired::default());
+    assert!(plan::desired("", &request(true, &["png"]), &mut |_| true).is_err());
+    assert!(plan::desired(r#"C:\a"b\fuyu.exe"#, &request(true, &["png"]), &mut |_| true).is_err());
 }
 
 #[test]
 fn turned_on_registers_one_open_with_entry_and_one_fixed_menu_entry_under_hkcu() {
-    let wanted = plan::desired(EXE, &request(true, &["png", "jpg"])).unwrap();
+    let wanted = plan::desired(EXE, &request(true, &["png", "jpg"]), &mut |_| true).unwrap();
     assert_eq!(wanted.trees, vec![PROG_ID_KEY.to_string(), MENU_KEY.to_string()]);
     assert_eq!(wanted.extensions, vec!["jpg", "png"]);
     assert!(wanted.writes.iter().all(|item| item.key.starts_with(r"Software\Classes\")));
@@ -104,8 +157,7 @@ fn menu_labels_are_cleaned_and_fall_back_to_english() {
 fn syncing_writes_then_a_shorter_list_removes_what_is_no_longer_wanted() {
     let dir = temp_dir("sync");
     let path = dir.join(ledger::FILE_NAME);
-    let mut fake = Fake::default();
-    fake.values.insert((r"Software\Classes\.png\OpenWithProgids".to_string(), "Other.Program".to_string()), String::new());
+    let mut fake = opened_by_two_programs(&["png", "jpg"]);
 
     let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["png", "jpg"])).unwrap();
     assert_eq!(report.extensions, vec!["jpg", "png"]);
@@ -133,16 +185,99 @@ fn syncing_writes_then_a_shorter_list_removes_what_is_no_longer_wanted() {
 fn what_cannot_be_deleted_stays_in_the_ledger_for_the_next_try() {
     let dir = temp_dir("retry");
     let path = dir.join(ledger::FILE_NAME);
-    let mut fake = Fake::default();
+    let mut fake = opened_by_two_programs(&["png", "jpg"]);
     registry::reconcile(&mut fake, &path, EXE, &request(true, &["png", "jpg"])).unwrap();
     fake.refuse_deletes = true;
     let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["png"])).unwrap();
-    assert_eq!(report.leftovers, 1);
+    assert_eq!((report.leftovers, report.withdrawn), (1, false));
     assert_eq!(ledger::load(&path).values.len(), 2);
     fake.refuse_deletes = false;
     let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["png"])).unwrap();
-    assert_eq!(report.leftovers, 0);
+    assert_eq!((report.leftovers, report.withdrawn), (0, true));
     assert_eq!(ledger::load(&path).values.len(), 1);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fuyu_joins_open_with_only_where_windows_keeps_opening_the_file_the_same_way() {
+    type Setup = fn(&mut Fake);
+    let dir = temp_dir("join");
+    let cases: [(&str, bool, Setup); 12] = [
+        ("nothing else opens it", false, |_| {}),
+        ("one program is offered", false, |fake| fake.offer("md", "Editor")),
+        ("one program is the default", false, |fake| fake.set_string(r"Software\Classes\.md", "", "Editor").unwrap()),
+        ("the default is offered too", false, |fake| {
+            fake.set_string(r"Software\Classes\.md", "", "Editor").unwrap();
+            fake.offer("md", "editor");
+        }),
+        ("two programs are offered", true, |fake| {
+            fake.offer("md", "Editor");
+            fake.offer("md", "Viewer");
+        }),
+        ("a default and another program", true, |fake| {
+            fake.set_string(r"Software\Classes\.md", "", "Editor").unwrap();
+            fake.offer("md", "Viewer");
+        }),
+        ("the second program is gone", false, |fake| {
+            fake.offer("md", "Editor");
+            fake.offer("md", "Uninstalled");
+        }),
+        ("the second program never becomes the default", false, |fake| {
+            fake.set_string(r"Software\Classes\Viewer", "AllowSilentDefaultTakeOver", "").unwrap();
+            fake.offer("md", "Editor");
+            fake.offer("md", "Viewer");
+        }),
+        ("the second program is an old Fuyu entry", false, |fake| {
+            fake.install(json_offer::PROG_ID);
+            fake.offer("md", "Editor");
+            fake.offer("md", json_offer::PROG_ID);
+        }),
+        ("the user chose a program", true, |fake| fake.choose("md", "Editor")),
+        ("the chosen program is gone", false, |fake| {
+            fake.choose("md", "Uninstalled");
+            fake.offer("md", "Editor");
+        }),
+        ("the user chose Fuyu", true, |fake| fake.choose("md", PROG_ID)),
+    ];
+    for (at, (name, joins, setup)) in cases.into_iter().enumerate() {
+        let mut fake = Fake::default();
+        fake.install("Editor");
+        fake.install("Viewer");
+        setup(&mut fake);
+        let before = fake.values.clone();
+        let path = dir.join(format!("{at}.json"));
+        for _ in 0..2 {
+            let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["md"])).unwrap();
+            assert_eq!((fake.offers_fuyu("md"), report.withdrawn), (joins, false), "{name}");
+        }
+        assert_eq!(fake.values[&(MENU_KEY.to_string(), "AppliesTo".to_string())], r#"System.FileExtension:=".md""#, "{name}");
+        assert!(before.iter().all(|(value, data)| fake.values.get(value) == Some(data)), "{name}");
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_earlier_entry_is_withdrawn_when_too_few_programs_are_left() {
+    let dir = temp_dir("withdraw");
+    let path = dir.join(ledger::FILE_NAME);
+    let mut fake = opened_by_two_programs(&["md", "png"]);
+    registry::reconcile(&mut fake, &path, EXE, &request(true, &["md", "png"])).unwrap();
+    assert!(fake.offers_fuyu("md") && fake.offers_fuyu("png"));
+
+    fake.delete_value(&open_with_key("md"), "Another.Program").unwrap();
+    let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["md", "png"])).unwrap();
+    assert!(report.withdrawn);
+    assert_eq!(report.extensions, vec!["md", "png"]);
+    assert!(!fake.offers_fuyu("md") && fake.offers_fuyu("png"));
+    assert!(fake.values.contains_key(&(open_with_key("md"), "Other.Program".to_string())));
+    assert_eq!(
+        fake.values[&(MENU_KEY.to_string(), "AppliesTo".to_string())],
+        r#"System.FileExtension:=".md" OR System.FileExtension:=".png""#
+    );
+    assert_eq!(ledger::load(&path).values.len(), 1);
+
+    let report = registry::reconcile(&mut fake, &path, EXE, &request(true, &["md", "png"])).unwrap();
+    assert!(!report.withdrawn);
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -151,7 +286,9 @@ fn uninstalling_removes_the_fixed_keys_and_sweeps_every_extension_even_without_a
     let dir = temp_dir("uninstall");
     let path = dir.join(ledger::FILE_NAME);
     let mut fake = Fake::default();
+    fake.choose("png", PROG_ID);
     registry::reconcile(&mut fake, &path, EXE, &request(true, &["png"])).unwrap();
+    assert!(fake.offers_fuyu("png"));
     fs::remove_file(&path).unwrap();
     fake.extension_classes = vec![r"Software\Classes\.png".to_string(), r"Software\Classes\.txt".to_string()];
     fake.values.insert((r"Software\Classes\.txt\OpenWithProgids".to_string(), PROG_ID.to_string()), String::new());
@@ -159,9 +296,54 @@ fn uninstalling_removes_the_fixed_keys_and_sweeps_every_extension_even_without_a
 
     assert_eq!(registry::remove_all(&mut fake, &path), 0);
     assert!(fake.deleted_trees.contains(&PROG_ID_KEY.to_string()) && fake.deleted_trees.contains(&MENU_KEY.to_string()));
-    assert_eq!(fake.values.keys().cloned().collect::<Vec<_>>(), vec![(r"Software\Classes\.txt\OpenWithProgids".to_string(), "Keep.Me".to_string())]);
+    let classes: Vec<_> = fake.values.keys().filter(|(key, _)| key.starts_with(r"Software\Classes\")).cloned().collect();
+    assert_eq!(classes, vec![(open_with_key("txt"), "Keep.Me".to_string())]);
     assert!(!path.exists());
     let _ = fs::remove_dir_all(&dir);
+}
+
+fn with_the_old_json_offer(others: &[(&str, &str, &str)]) -> Fake {
+    let mut fake = Fake::default();
+    let command = format!(r"{}\shell\open\command", json_offer::PROG_ID_KEY);
+    let ours = [(json_offer::OFFER_KEY, json_offer::PROG_ID, ""), (json_offer::PROG_ID_KEY, "", "Fuyu Action"), (command.as_str(), "", EXE)];
+    for (key, name, data) in ours.iter().chain(others) {
+        fake.set_string(key, name, data).unwrap();
+    }
+    fake
+}
+
+#[test]
+fn starting_takes_fuyu_off_json_files_and_leaves_every_other_program_there() {
+    let others = [
+        (r"Software\Classes\.fuyuaction", "", "Fuyu Action"),
+        (r"Software\Classes\.json", "", "VSCode.json"),
+        (json_offer::OFFER_KEY, "VSCode.json", ""),
+        (r"Software\Classes\Fuyu Action\shell\open\command", "", EXE),
+        (json_offer::CHOICE_KEYS[0], "ProgId", "VSCode.json"),
+    ];
+    let mut fake = with_the_old_json_offer(&others);
+    assert_eq!(json_offer::withdraw(&mut fake), Ok(true));
+    let mut kept = Fake::default();
+    for (key, name, data) in others {
+        kept.set_string(key, name, data).unwrap();
+    }
+    assert_eq!(fake.values, kept.values);
+    assert_eq!(json_offer::withdraw(&mut fake), Ok(false));
+    assert_eq!(fake.values, kept.values);
+}
+
+#[test]
+fn someone_who_chose_fuyu_for_json_files_keeps_that_until_fuyu_is_uninstalled() {
+    for choice in json_offer::CHOICE_KEYS {
+        let mut fake = with_the_old_json_offer(&[(choice, "ProgId", json_offer::PROG_ID)]);
+        assert_eq!(json_offer::withdraw(&mut fake), Ok(true));
+        assert_eq!(fake.read_string(json_offer::OFFER_KEY, json_offer::PROG_ID), None);
+        assert_eq!(fake.read_string(json_offer::PROG_ID_KEY, "").as_deref(), Some("Fuyu Action"));
+        assert_eq!(json_offer::withdraw(&mut fake), Ok(false));
+
+        assert_eq!(json_offer::remove(&mut fake), Ok(()));
+        assert_eq!(fake.values.keys().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), [choice]);
+    }
 }
 
 #[test]

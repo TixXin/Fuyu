@@ -3,7 +3,7 @@ use std::{collections::HashMap, mem::discriminant};
 use gpui::{AnyElement, App, AppContext, Context, EventEmitter, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString, Styled, Window, div};
 
 use super::{Control, Field, Form, FormAction, RecordEdit, Value, typed};
-use crate::{Size, Theme, Word, button::Button, input::{EditorFocus, editor_focus}, shortcut, theme::lively};
+use crate::{Press, Size, Theme, Word, button::Button, input::{EditorFocus, editor_focus}, shortcut, theme::lively};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormReset {
@@ -35,6 +35,7 @@ impl Form {
         if !field.blocked.is_empty() { return false; }
         match &field.control {
             Control::Records { changed, .. } => return *changed,
+            Control::CustomEditor { .. } => return field.changed(),
             Control::Slider { bound: Some(live), .. } if live.read(cx).read_only => return false,
             _ => {}
         }
@@ -49,11 +50,13 @@ impl Form {
         let (this, key, revision) = (cx.entity().downgrade(), field.key.clone(), self.reset_revision);
         let name = format!("{} {}", Word::Reset.text(theme.lang), field.title);
         let button = Button::icon_only(("reset", revision), "rotate-ccw", name).explain(field.turn(theme.lang).unwrap_or_default()).size(Size::Xs).on_press(move |window, cx| {
-            let _ = this.update(cx, |this, cx| {
-                if this.reset_revision == revision {
-                    this.reset(&key, window, cx);
-                }
+            let action = this.update(cx, |this, cx| {
+                if this.reset_revision != revision { return None; }
+                this.reset(&key, window, cx)
             });
+            if let Ok(Some(reset)) = action {
+                reset(window, cx);
+            }
         });
         if !lively(cx) || shortcut::is_measuring(window, cx) || matches!(field.control, Control::Records { .. }) {
             return Some(button.into_any_element());
@@ -90,17 +93,23 @@ impl Form {
         }
     }
 
-    fn reset(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+    fn reset(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) -> Option<Press> {
         self.reset_press.take_if(|press| press.key == *key);
-        let Some(field) = self.field(key).filter(|field| self.can_reset(field, cx)) else { return };
+        let field = self.field(key).filter(|field| self.can_reset(field, cx))?;
+        if let Control::CustomEditor { reset, .. } = &field.control {
+            if window.last_input_was_keyboard() {
+                window.focus_next(cx);
+            }
+            return Some(reset.clone());
+        }
         if matches!(field.control, Control::Records { .. }) {
             cx.emit(FormAction::Record { key: key.clone(), edit: RecordEdit::Reset });
-            return;
+            return None;
         }
-        let Some(value) = field.default.clone() else { return };
+        let value = field.default.clone()?;
         let slider = matches!(field.control, Control::Slider { .. });
         let separate = if let Some(overridden) = self.reset_keys.get_mut(key) {
-            let Some(field) = self.spec.sections.iter_mut().flat_map(|section| &mut section.fields).find(|field| field.key == *key) else { return };
+            let field = self.spec.sections.iter_mut().flat_map(|section| &mut section.fields).find(|field| field.key == *key)?;
             *overridden = false;
             field.control.set(&value);
             true
@@ -134,5 +143,6 @@ impl Form {
             cx.emit(FormReset { key: key.clone() });
             cx.notify();
         }
+        None
     }
 }

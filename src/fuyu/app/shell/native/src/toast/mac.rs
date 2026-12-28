@@ -10,7 +10,8 @@ use block2::{DynBlock, RcBlock};
 use objc2::{
     AnyThread, DefinedClass, available, define_class, msg_send,
     rc::{Retained, autoreleasepool},
-    runtime::{Bool, ProtocolObject},
+    runtime::{Bool, ProtocolObject, Sel},
+    sel,
 };
 use objc2_foundation::{NSArray, NSBundle, NSError, NSObject, NSObjectProtocol, NSSet, NSString};
 use objc2_user_notifications::{
@@ -22,14 +23,18 @@ use objc2_user_notifications::{
 
 use super::{
     Answer, BackendEvent, EventSink, ToastBackend, ToastButton, ToastIdentity, ToastPermission,
-    text::{PreparedToast, category_key, decode_action_arg, encode_action_arg},
+    text::{PreparedToast, TAG_PREFIX, category_key, decode_action_arg, encode_action_arg},
 };
 
 const MAX_WAITING: usize = 8;
 const SEND_WAIT: Duration = Duration::from_secs(5);
+const GUESTS: &str = "plugin-";
+
+type Other = Retained<ProtocolObject<dyn UNUserNotificationCenterDelegate>>;
 
 struct DelegateIvars {
     emit: EventSink,
+    previous: Mutex<Option<Other>>,
 }
 
 struct Complete<'a>(&'a DynBlock<dyn Fn()>);
@@ -51,10 +56,16 @@ define_class!(
         #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
         fn will_present(
             &self,
-            _center: &UNUserNotificationCenter,
+            center: &UNUserNotificationCenter,
             notification: &UNNotification,
             completion_handler: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
         ) {
+            let id = notification.request().identifier().to_string();
+            let asked = sel!(userNotificationCenter:willPresentNotification:withCompletionHandler:);
+            if let Some(other) = self.guest(&id, asked) {
+                other.userNotificationCenter_willPresentNotification_withCompletionHandler(center, notification, completion_handler);
+                return;
+            }
             let is_passive = available!(macos = 12.0) && notification.request().content().interruptionLevel() == UNNotificationInterruptionLevel::Passive;
             let mut options = UNNotificationPresentationOptions::List;
             if !is_passive {
@@ -66,12 +77,17 @@ define_class!(
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
         fn did_receive_response(
             &self,
-            _center: &UNUserNotificationCenter,
+            center: &UNUserNotificationCenter,
             response: &UNNotificationResponse,
             completion_handler: &DynBlock<dyn Fn()>,
         ) {
-            let _finish = Complete(completion_handler);
             let tag = response.notification().request().identifier().to_string();
+            let asked = sel!(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:);
+            if let Some(other) = self.guest(&tag, asked) {
+                other.userNotificationCenter_didReceiveNotificationResponse_withCompletionHandler(center, response, completion_handler);
+                return;
+            }
+            let _finish = Complete(completion_handler);
             let raw = response.actionIdentifier().to_string();
             let dismiss = unsafe { UNNotificationDismissActionIdentifier }.to_string();
             if tag.is_empty() || raw == dismiss {
@@ -86,8 +102,19 @@ define_class!(
 
 impl ToastDelegate {
     fn new(emit: EventSink) -> Retained<Self> {
-        let this = Self::alloc().set_ivars(DelegateIvars { emit });
+        let this = Self::alloc().set_ivars(DelegateIvars { emit, previous: Mutex::default() });
         unsafe { msg_send![super(this), init] }
+    }
+
+    fn previous(&self) -> Option<Other> {
+        lock(&self.ivars().previous).clone()
+    }
+
+    fn guest(&self, id: &str, asked: Sel) -> Option<Other> {
+        if !id.starts_with(GUESTS) {
+            return None;
+        }
+        self.previous().filter(|other| other.respondsToSelector(asked))
     }
 }
 
@@ -273,6 +300,33 @@ fn take_back(center: &UNUserNotificationCenter, tag: &str) {
     center.removePendingNotificationRequestsWithIdentifiers(&ids);
 }
 
+fn delivered_ids(center: &UNUserNotificationCenter) -> Vec<String> {
+    let (tx, rx) = mpsc::channel();
+    let handler = RcBlock::new(move |delivered: NonNull<NSArray<UNNotification>>| {
+        let notifications = unsafe { delivered.as_ref() }.to_vec();
+        let ids = notifications.iter().map(|one| one.request().identifier().to_string());
+        let _ = tx.send(ids.collect::<Vec<_>>());
+    });
+    center.getDeliveredNotificationsWithCompletionHandler(&handler);
+    rx.recv_timeout(SEND_WAIT).unwrap_or_default()
+}
+
+fn pending_ids(center: &UNUserNotificationCenter) -> Vec<String> {
+    let (tx, rx) = mpsc::channel();
+    let handler = RcBlock::new(move |pending: NonNull<NSArray<UNNotificationRequest>>| {
+        let requests = unsafe { pending.as_ref() }.to_vec();
+        let ids = requests.iter().map(|one| one.identifier().to_string());
+        let _ = tx.send(ids.collect::<Vec<_>>());
+    });
+    center.getPendingNotificationRequestsWithCompletionHandler(&handler);
+    rx.recv_timeout(SEND_WAIT).unwrap_or_default()
+}
+
+fn own_ids(ids: Vec<String>) -> Retained<NSArray<NSString>> {
+    let own: Vec<_> = ids.iter().filter(|id| id.starts_with(TAG_PREFIX)).map(|id| NSString::from_str(id)).collect();
+    NSArray::from_retained_slice(&own)
+}
+
 fn next_waiting(pending: &Mutex<PendingAuth>) -> Option<PreparedToast> {
     let mut pending = lock(pending);
     let next = match &mut *pending {
@@ -369,6 +423,7 @@ impl MacBackend {
             return;
         }
         let delegate = ToastDelegate::new(Arc::clone(&self.shared.emit));
+        *lock(&delegate.ivars().previous) = center.delegate();
         center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         self.delegate = Some(delegate);
     }
@@ -408,18 +463,21 @@ impl ToastBackend for MacBackend {
             let Some(center) = current_center() else {
                 return;
             };
-            center.removeAllDeliveredNotifications();
-            center.removeAllPendingNotificationRequests();
+            center.removeDeliveredNotificationsWithIdentifiers(&own_ids(delivered_ids(&center)));
+            center.removePendingNotificationRequestsWithIdentifiers(&own_ids(pending_ids(&center)));
         });
     }
 }
 
 impl Drop for MacBackend {
     fn drop(&mut self) {
-        if self.delegate.is_some() {
+        if let Some(mine) = &self.delegate {
             autoreleasepool(|_| {
                 if let Some(center) = current_center() {
-                    center.setDelegate(None);
+                    let wanted = ProtocolObject::from_ref(&**mine);
+                    if center.delegate().is_some_and(|now| std::ptr::eq(&*now, wanted)) {
+                        center.setDelegate(mine.previous().as_deref());
+                    }
                 }
             });
         }

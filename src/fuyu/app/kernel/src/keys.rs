@@ -1,3 +1,7 @@
+mod guard;
+
+pub use guard::{KeyError, KeyOutcome, KeySnapshot};
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io,
@@ -18,6 +22,24 @@ pub struct Listed {
     pub key: Option<String>,
     pub holds_key: bool,
     pub on_win_v: bool,
+}
+
+struct Resolved {
+    rows: Vec<Listed>,
+    held: HashMap<String, usize>,
+}
+
+impl Resolved {
+    fn holder(&self, key: &str) -> Option<&Listed> {
+        let index = self.held.get(&same_key(key)?)?;
+        self.rows.get(*index)
+    }
+
+    fn plugin_rows(&self, own: usize) -> impl Iterator<Item = (usize, &Listed)> {
+        self.rows[own..]
+            .chunk_by(|a, b| a.plugin == b.plugin)
+            .flat_map(|group| group.iter().enumerate())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +67,50 @@ impl Written for Set {
     }
 }
 
+impl Set {
+    fn override_key(&self, plugin: &str, command: &str) -> Option<&str> {
+        self.keys.get(plugin)?.get(command).map(String::as_str)
+    }
+
+    fn preferred(&self, rows: &[Listed]) -> HashMap<String, usize> {
+        let mut preferred = HashMap::new();
+        if self.chosen.is_empty() {
+            return preferred;
+        }
+        let bindings: HashMap<_, _> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(at, row)| {
+                let key = same_key(row.key.as_deref()?)?;
+                Some(((row.plugin.as_ref(), row.command.id.as_str(), key), at))
+            })
+            .collect();
+        for (written, (plugin, command)) in &self.chosen {
+            let Some(key) = same_key(written) else { continue };
+            let binding = (plugin.as_str(), command.as_str(), key);
+            let Some(&at) = bindings.get(&binding) else { continue };
+            let key = binding.2;
+            if key == *written {
+                preferred.insert(key, at);
+            } else {
+                preferred.entry(key).or_insert(at);
+            }
+        }
+        preferred
+    }
+
+    fn assign(&mut self, plugin: &str, command: &str, key: Option<&str>) {
+        let of = self.keys.entry(plugin.to_owned()).or_default();
+        match key {
+            Some(key) => drop(of.insert(command.to_owned(), key.to_owned())),
+            None => drop(of.remove(command)),
+        }
+        if of.is_empty() {
+            self.keys.remove(plugin);
+        }
+    }
+}
+
 fn mark(plugin: &str, command: &str) -> String {
     format!("{plugin} {command}")
 }
@@ -60,6 +126,7 @@ pub(crate) struct Keys {
     paper: Paper,
     set: Set,
     usual: Option<fn(&str) -> String>,
+    revisions: HashMap<(Arc<str>, String), Arc<()>>,
 }
 
 fn modifier(part: &str) -> Option<usize> {
@@ -70,6 +137,30 @@ fn modifier(part: &str) -> Option<usize> {
         "win" | "windows" | "meta" | "cmd" | "command" | "super" => 3,
         _ => return None,
     })
+}
+
+fn main_key(key: String) -> String {
+    if let Some(number) = key.strip_prefix("f0").and_then(|rest| rest.parse::<u32>().ok())
+        && (1..=24).contains(&number)
+    {
+        return format!("f{number}");
+    }
+    let name = match key.as_str() {
+        "escape" => "esc",
+        "return" => "enter",
+        "del" => "delete",
+        "ins" => "insert",
+        "page up" => "pageup",
+        "page down" => "pagedown",
+        "arrowup" => "up",
+        "arrowdown" => "down",
+        "arrowleft" => "left",
+        "arrowright" => "right",
+        "print screen" | "prtsc" | "prtscr" | "snapshot" => "printscreen",
+        "pausebreak" => "pause",
+        _ => return key,
+    };
+    name.to_owned()
 }
 
 pub fn same_key(key: &str) -> Option<String> {
@@ -85,15 +176,15 @@ pub fn same_key(key: &str) -> Option<String> {
     let names = ["ctrl", "alt", "shift", "win"];
     let on = names.iter().zip(held).filter(|(_, held)| *held);
     let mut parts: Vec<String> = on.map(|(name, _)| (*name).to_owned()).collect();
-    parts.push(last?);
+    parts.push(main_key(last?));
     Some(parts.join("+"))
 }
 
 impl Keys {
     pub fn load(path: PathBuf) -> (Self, Loaded) {
         let (paper, set, loaded) = Paper::open(path);
-        let usual = None;
-        (Self { paper, set, usual }, loaded)
+        let keys = Self { paper, set, ..Self::default() };
+        (keys, loaded)
     }
 
     pub fn usual(&mut self, usual: fn(&str) -> String) {
@@ -104,17 +195,17 @@ impl Keys {
         let mut next = self.set.clone();
         change(&mut next);
         self.paper.save(&serde_json::to_vec_pretty(&next)?)?;
+        self.revisions.retain(|(plugin, command), revision| {
+            Arc::weak_count(revision) > 0
+                && self.set.override_key(plugin, command) == next.override_key(plugin, command)
+        });
         self.set = next;
         Ok(())
     }
 
     pub fn set(&mut self, plugin: &str, command: &str, key: Option<&str>) -> io::Result<()> {
         self.change(|set| {
-            let of = set.keys.entry(plugin.to_owned()).or_default();
-            match key {
-                Some(key) => drop(of.insert(command.to_owned(), key.to_owned())),
-                None => drop(of.remove(command)),
-            }
+            set.assign(plugin, command, key);
             set.keys.retain(|_, of| !of.is_empty());
         })
     }
@@ -163,17 +254,19 @@ impl Keys {
     }
 
     pub fn list(&self, commands: impl Iterator<Item = (Arc<str>, Command)>) -> Vec<Listed> {
+        self.resolve(commands).rows
+    }
+
+    fn resolve(&self, commands: impl Iterator<Item = (Arc<str>, Command)>) -> Resolved {
         let mut all: Vec<Listed> = commands
             .map(|(plugin, command)| {
                 let mut command = on_this_system(command, cfg!(target_os = "macos"));
                 if let Some(usual) = self.usual {
                     command.key = command.key.as_deref().map(usual);
                 }
-                let own = self.set.keys.get(&*plugin);
-                let set = own.and_then(|own| own.get(&command.id));
-                let key = set.or(command.key.as_ref()).cloned();
+                let set = self.set.override_key(&plugin, &command.id);
                 Listed {
-                    key: key.filter(|key| same_key(key).is_some()),
+                    key: set.or(command.key.as_deref()).map(str::to_owned),
                     plugin,
                     command,
                     holds_key: false,
@@ -181,22 +274,18 @@ impl Keys {
                 }
             })
             .collect();
-        let mut held: HashMap<String, usize> = HashMap::new();
-        for (at, listed) in all.iter().enumerate() {
-            let Some(key) = listed.key.as_deref().and_then(same_key) else {
-                continue;
-            };
-            let chosen = self.set.chosen.get(&key).is_some_and(|(plugin, command)| {
-                *plugin == *listed.plugin && *command == listed.command.id
-            });
-            if chosen || !held.contains_key(&key) {
-                held.insert(key, at);
+        let mut held = self.set.preferred(&all);
+        for (at, listed) in all.iter_mut().enumerate() {
+            if let Some(key) = listed.key.as_deref().and_then(same_key) {
+                held.entry(key).or_insert(at);
+            } else {
+                listed.key = None;
             }
         }
-        for at in held.into_values() {
+        for &at in held.values() {
             all[at].holds_key = true;
         }
-        all
+        Resolved { rows: all, held }
     }
 }
 

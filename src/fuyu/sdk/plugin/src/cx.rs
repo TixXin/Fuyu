@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Client, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
+use fuyu_api::{BoxFuture, Client, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, WingAction, Wire, raw};
 use fuyu_view::{Banner, Hover, Line, Trail};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
@@ -75,6 +75,7 @@ pub(crate) struct Core<A> {
     pub posted: Handle<A>,
     pub delivery_revision: Option<u64>,
     pub user: Option<(Option<Surface>, UserAct)>,
+    pub command: Option<u64>,
 }
 
 impl<A> Default for Core<A> {
@@ -90,6 +91,7 @@ impl<A> Default for Core<A> {
             served: SmallMap::default(),
             delivery_revision: None,
             user: None,
+            command: None,
         }
     }
 }
@@ -137,6 +139,29 @@ impl<A: Movable + 'static> Cx<'_, A> {
             }
             None
         }));
+    }
+
+    /// 把改好的文字交给用 `intents/v1` 的 `call` 找上门的一方。命令要在清单里写 `answers = true`。
+    /// 只能在 [`crate::Plugin::command`] 里叫一次，结果可以等异步的事做完再给。
+    /// 回 `Err` 时对方收到这个失败。对方取消或超时后，这件事会被丢掉。
+    /// 从快捷键等别处按到这条命令时结果没人要，还最多等 10 秒，所以别给这种命令配快捷键。
+    pub fn answer<F>(&mut self, future: F)
+    where
+        F: Future<Output = Result<String, Failure>> + Movable + 'static,
+    {
+        let Some(id) = self.core.command.take() else {
+            eprintln!("answer works once, inside command");
+            return;
+        };
+        let link = self.core.link.clone();
+        let future = Box::pin(async move {
+            link.push(match future.await.and_then(|text| raw(&text)) {
+                Ok(body) => Outbound::Done { id, body },
+                Err(failure) => Outbound::Failed { id, failure },
+            });
+            None
+        });
+        self.core.tasks.push(Task { serves: Some(id), during: Some(id), future });
     }
 
     fn task(&mut self, future: BoxFuture<'static, Option<A>>) {
@@ -257,6 +282,16 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     pub fn hide_hover(&mut self, id: &str) {
         self.remove(Point::Hover, id);
+    }
+
+    /// 放上或改掉一个侧翼快捷按钮，见 [`WingAction`]。每个插件最多放 4 个 `id`。重启后要重新放。
+    pub fn wing_action(&mut self, id: &str, action: &WingAction) {
+        self.put(Surface::new(Point::SideDock, id), action);
+    }
+
+    /// 撤掉放上去的那一个。清单里同一个 `id` 的按钮回到清单写的样子。
+    pub fn remove_wing_action(&mut self, id: &str) {
+        self.remove(Point::SideDock, id);
     }
 
     /// 收横幅回执时，返回主程序给这次提交的修订号。

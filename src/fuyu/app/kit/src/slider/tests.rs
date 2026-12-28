@@ -150,3 +150,245 @@ fn a_blocked_one_says_so(cx: &mut TestAppContext) {
     let cx = show(cx, |_, _| Slider::new("volume", "音量", 0.0, 100.0, 40.0).disabled(true));
     assert!(cx.need(Role::Slider, "音量").is_disabled());
 }
+
+#[gpui::test]
+fn escape_cancels_an_active_drag_once_and_lets_later_escape_and_drags_through(cx: &mut TestAppContext) {
+    let (log, escapes) = (Log::default(), Log::default());
+    let (given, outer) = (log.clone(), escapes.clone());
+    let saved = std::rc::Rc::new(std::cell::Cell::new(20.0));
+    let shown = std::rc::Rc::clone(&saved);
+    let cx = show(cx, move |_, _| {
+        let (moved, changed, outer, kept) = (given.clone(), given.clone(), outer.clone(), std::rc::Rc::clone(&shown));
+        let slider = Slider::new("volume", "音量", 0.0, 100.0, kept.get())
+            .step(5.0)
+            .unit("%")
+            .reading(true)
+            .on_move(move |value, _, _| moved.add(Told::Move(value)))
+            .on_change(move |value, _, _| {
+                kept.set(value);
+                changed.add(Told::Change(value));
+            });
+        div()
+            .size_full()
+            .on_key_down(move |event: &KeyDownEvent, _, _| {
+                if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                    outer.add(event.is_held);
+                }
+            })
+            .child(slider)
+    });
+
+    let (p40, p70, p85, p50, p80) = (place(cx, "音量", 0.4), place(cx, "音量", 0.7), place(cx, "音量", 0.85), place(cx, "音量", 0.5), place(cx, "音量", 0.8));
+    cx.simulate_mouse_down(p40, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(p70, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let dragged = cx.need(Role::Slider, "音量").numeric_value().expect("dragged");
+    assert!(dragged > 20.0 && dragged < 100.0);
+    let moved = log.take();
+    assert_eq!(moved.last(), Some(&Told::Move(dragged)));
+    assert!(!moved.iter().any(|told| matches!(told, Told::Change(_))));
+
+    let escape = gpui::Keystroke::parse("escape").expect("escape");
+    cx.simulate_event(KeyDownEvent { keystroke: escape.clone(), is_held: false, prefer_character_input: false });
+    for _ in 0..2 {
+        cx.simulate_event(KeyDownEvent { keystroke: escape.clone(), is_held: true, prefer_character_input: false });
+    }
+    cx.simulate_event(gpui::KeyUpEvent { keystroke: escape });
+    cx.run_until_parked();
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(20.0));
+    assert!(escapes.take().is_empty());
+    assert!(log.take().is_empty());
+
+    cx.simulate_mouse_move(p85, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(p85, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(20.0));
+    assert!(log.take().is_empty());
+
+    cx.keys("escape");
+    assert_eq!(escapes.take(), [false]);
+
+    cx.simulate_mouse_down(p50, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(p80, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(p80, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let told = log.take();
+    let committed = cx.need(Role::Slider, "音量").numeric_value().expect("committed");
+    assert!(committed > 20.0 && committed < 100.0);
+    assert_eq!(told.last(), Some(&Told::Change(committed)));
+    assert_eq!(saved.get(), committed);
+}
+
+#[gpui::test]
+fn pre_redraw_cancel_and_pre_redraw_release_stay_consistent(cx: &mut TestAppContext) {
+    let (log, escapes) = (Log::default(), Log::default());
+    let (given, outer) = (log.clone(), escapes.clone());
+    let saved = std::rc::Rc::new(std::cell::Cell::new(30.0));
+    let shown = std::rc::Rc::clone(&saved);
+    let cx = show(cx, move |_, _| {
+        let (moved, changed, outer, kept) = (given.clone(), given.clone(), outer.clone(), std::rc::Rc::clone(&shown));
+        div()
+            .size_full()
+            .on_key_down(move |event: &KeyDownEvent, _, _| {
+                if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() && !event.is_held {
+                    outer.add(());
+                }
+            })
+            .child(
+                Slider::new("volume", "音量", 0.0, 100.0, kept.get())
+                    .step(5.0)
+                    .reading(true)
+                    .on_move(move |value, _, _| moved.add(Told::Move(value)))
+                    .on_change(move |value, _, _| {
+                        kept.set(value);
+                        changed.add(Told::Change(value));
+                    }),
+            )
+    });
+
+    let (p50, p60, p80, p65) = (place(cx, "音量", 0.5), place(cx, "音量", 0.6), place(cx, "音量", 0.8), place(cx, "音量", 0.65));
+    let escape = gpui::Keystroke::parse("escape").expect("escape");
+    cx.simulate_mouse_down(p50, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(p60, MouseButton::Left, Modifiers::default());
+    cx.simulate_event(KeyDownEvent {
+        keystroke: escape.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    cx.simulate_event(gpui::KeyUpEvent { keystroke: escape });
+    cx.simulate_mouse_move(p80, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(p80, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(30.0));
+    let moved = log.take();
+    assert_eq!(moved.len(), 2);
+    assert!(moved.iter().all(|told| matches!(told, Told::Move(_))));
+    assert!(escapes.take().is_empty());
+
+    cx.simulate_mouse_down(p50, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(p65, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(p65, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let told = log.take();
+    let committed = cx.need(Role::Slider, "音量").numeric_value().expect("committed");
+    assert!(committed > 30.0 && committed < 100.0);
+    assert_eq!(told.last(), Some(&Told::Change(committed)));
+    assert_eq!(saved.get(), committed);
+    cx.keys("escape");
+    assert_eq!(escapes.take().len(), 1);
+}
+
+#[gpui::test]
+fn cancelling_after_an_external_change_shows_the_new_value_without_writing_back(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let external = std::rc::Rc::new(std::cell::Cell::new(40.0));
+    let shown = std::rc::Rc::clone(&external);
+    let (view, cx) = crate::testing::show_as(cx, &crate::Spec::default(), move |_, _| {
+        let (moved, changed) = (given.clone(), given.clone());
+        Slider::new("volume", "音量", 0.0, 100.0, shown.get())
+            .step(5.0)
+            .reading(true)
+            .on_move(move |value, _, _| moved.add(Told::Move(value)))
+            .on_change(move |value, _, _| changed.add(Told::Change(value)))
+    });
+
+    let at = place(cx, "音量", 0.7);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    log.take();
+    let dragged = cx.need(Role::Slider, "音量").numeric_value().expect("dragged");
+    assert!(dragged > 55.0);
+
+    external.set(55.0);
+    cx.update(|_, cx| view.update(cx, |_, cx| cx.notify()));
+    cx.redraw();
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(dragged));
+
+    cx.keys("escape");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(55.0));
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn cancelling_a_live_bound_slider_neither_fakes_an_undo_nor_sends_a_final_change(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let live = cx.new(|_| Live::number(30.0));
+    let bound = live.clone();
+    let cx = show(cx, move |_, _| {
+        let (moved, changed) = (given.clone(), given.clone());
+        Slider::new("volume", "音量", 0.0, 100.0, 0.0)
+            .step(5.0)
+            .bound(bound.clone())
+            .reading(true)
+            .on_move(move |value, _, _| moved.add(Told::Move(value)))
+            .on_change(move |value, _, _| changed.add(Told::Change(value)))
+    });
+
+    let at = place(cx, "音量", 0.7);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let dragged = cx.need(Role::Slider, "音量").numeric_value().expect("dragged");
+    assert!(dragged > 45.0);
+    assert_eq!(log.take(), [Told::Move(dragged)]);
+    live.update(cx, |live, cx| {
+        live.value = Some(45.0);
+        cx.notify();
+    });
+    cx.redraw();
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(dragged));
+
+    cx.keys("escape");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(log.take().is_empty());
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(45.0));
+}
+
+#[gpui::test]
+fn modified_keys_tab_and_context_menus_are_not_blocked_while_dragging(cx: &mut TestAppContext) {
+    use crate::{button::Button, context_menu::{ContextMenu, MenuGroup, MenuItem, MenuSpec}};
+
+    let outer = Log::default();
+    let heard = outer.clone();
+    let cx = show(cx, move |_, _| {
+        let heard = heard.clone();
+        let menu = |_: &mut Window, _: &mut App| MenuSpec::new("更多", vec![MenuGroup::new(vec![MenuItem::new("reset", "重置")])]);
+        div()
+            .size_full()
+            .on_key_down(move |event: &KeyDownEvent, _, _| {
+                heard.add((event.keystroke.key.clone(), event.keystroke.modifiers));
+            })
+            .child(ContextMenu::new("menu", menu, Slider::new("volume", "音量", 0.0, 100.0, 40.0).step(5.0)))
+            .child(Button::new("next", "下一项"))
+    });
+
+    let at = place(cx, "音量", 0.7);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let dragged = cx.need(Role::Slider, "音量").numeric_value().expect("dragged");
+    assert!(dragged > 40.0);
+
+    cx.keys("shift-escape alt-left cmd-[");
+    let keys = outer.take();
+    assert!(keys.iter().any(|(key, held)| key == "escape" && held.shift));
+    assert!(keys.iter().any(|(key, held)| key == "left" && held.alt));
+    assert!(keys.iter().any(|(key, held)| key == "[" && held.platform));
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(dragged));
+
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.node(Role::Menu, "更多").is_some());
+    cx.keys("escape");
+    assert!(cx.node(Role::Menu, "更多").is_none());
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(dragged));
+
+    cx.keys("tab");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+}

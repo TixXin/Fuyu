@@ -78,6 +78,9 @@ impl Market {
     pub async fn import_node(&self, archive: &Path) -> Result<Program, Failure> {
         let result = self.import_archive(archive).await;
         (self.tell)();
+        if result.is_ok() {
+            self.wake_node_plugins().await;
+        }
         result
     }
 
@@ -152,8 +155,64 @@ impl Market {
             return Err(Stuck::Refused("Node 宿主未连接 / Node host not connected".into()));
         }
         self.does(id, Doing::Waiting);
-        self.follow_node(node, Some(id), node.prepare()).await
-            .map(drop).map_err(|why| self.node_error(id, &why))
+        let done = self.follow_node(node, Some(id), node.prepare()).await
+            .map(drop).map_err(|why| self.node_error(id, &why));
+        if done.is_ok() {
+            self.now().using_node.remove(id);
+            (self.tell)();
+        }
+        done
+    }
+
+    pub(super) async fn wake_node_plugins(&self) {
+        let mut changed = {
+            let mut now = self.now();
+            let had = !now.node_failures.is_empty();
+            now.node_failures.clear();
+            had
+        };
+        for plugin in self.kernel.plugins() {
+            if plugin.runtime == PluginRuntime::Node
+                && matches!(&plugin.status, app_kernel::Status::Broken { why } if why == app_kernel::Status::NODE_UNAVAILABLE)
+                && self.allows_installed(&plugin)
+            {
+                match self.kernel.turn_on(&plugin.id).await {
+                    Ok(()) => {
+                        changed |= self.now().stuck.remove(&*plugin.id).is_some();
+                    }
+                    Err(error) => log::warn!("{}: {error}", plugin.id),
+                }
+            }
+        }
+        if changed {
+            (self.tell)();
+        }
+    }
+
+    pub(super) async fn ensure_node(&self) {
+        if self.node_program().is_some() || self.node_running.get().is_none() {
+            return;
+        }
+        let eligible: Vec<_> = self.kernel.plugins().into_iter().filter(|plugin| {
+            plugin.runtime == PluginRuntime::Node
+                && !matches!(plugin.status, app_kernel::Status::Off { why: Some(_) })
+                && !matches!(plugin.source, app_kernel::Source::Developer(_))
+                && self.allows_installed(plugin)
+        }).collect();
+        let needed = eligible.iter().find(|plugin| {
+            matches!(&plugin.status, app_kernel::Status::Broken { why } if why == app_kernel::Status::NODE_UNAVAILABLE)
+        }).or_else(|| eligible.first());
+        let Some(plugin) = needed else { return };
+        let Ok(busy) = self.busy(&plugin.id) else { return };
+        let prepared = self.prepare_node(&plugin.id).await;
+        if let Err(why) = &prepared {
+            self.report(&plugin.id, why);
+            log::warn!("Node was not prepared for {}: {why}", plugin.id);
+        }
+        drop(busy);
+        if prepared.is_ok() {
+            self.wake_node_plugins().await;
+        }
     }
 
     async fn follow_node(

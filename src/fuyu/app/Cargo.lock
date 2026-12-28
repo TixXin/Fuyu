@@ -512,6 +512,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "pinyin_pro",
  "rusqlite",
+ "ruzstd",
  "serde",
  "serde_json",
  "tempfile",
@@ -570,6 +571,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "tempfile",
@@ -581,6 +583,7 @@ name = "app-system-integration"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
+ "app-system-machine",
  "block2 0.6.2",
  "fuyu-system-base",
  "fuyu-system-integration",
@@ -674,6 +677,7 @@ dependencies = [
  "fuyu-system-sound",
  "objc2 0.6.5",
  "objc2-core-audio",
+ "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "serde_json",
  "windows",

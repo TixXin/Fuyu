@@ -20,6 +20,8 @@ pub const PROVIDER: &str = "workbuddy";
 const DIRS: [&str; 2] = [".workbuddy", ".workbuddy-ai"];
 #[cfg(not(target_os = "macos"))]
 pub const EXES: [&str; 5] = ["WorkBuddy.exe", "WorkBuddy-app.exe", "WorkBuddyAI.exe", "WorkBuddyAI-app.exe", "WorkBuddy AI.exe"];
+#[cfg(not(target_os = "macos"))]
+const CHINA_EXES: [&str; 2] = ["WorkBuddy.exe", "WorkBuddy-app.exe"];
 #[cfg(target_os = "macos")]
 const BUNDLES: [(&str, &str); 4] = [
     ("com.workbuddy.workbuddy-ai", "workbuddy ai"),
@@ -27,6 +29,8 @@ const BUNDLES: [(&str, &str); 4] = [
     ("com.tencent.workbuddy", "workbuddy"),
     ("com.workbuddy.workbuddy", "workbuddy"),
 ];
+#[cfg(target_os = "macos")]
+const CHINA_APP: &str = "workbuddy";
 const INTERRUPTED: &str = "Interrupted by user";
 
 pub const HARNESS: Harness = Harness {
@@ -176,6 +180,19 @@ pub fn app_running() -> bool {
 pub fn running_app() -> Option<String> {
     let path = fuyu_platform::platform::process::running_executable(&EXES)?;
     Path::new(&path).file_stem().map(|stem| stem.to_string_lossy().to_lowercase())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn china_app_running() -> bool {
+    fuyu_platform::platform::process::running_executable(&CHINA_EXES).is_some()
+}
+
+#[cfg(target_os = "macos")]
+pub fn china_app_running() -> bool {
+    BUNDLES
+        .iter()
+        .filter(|(_, app)| *app == CHINA_APP)
+        .any(|(bundle_id, _)| fuyu_platform::platform::process::app_bundle_running(bundle_id))
 }
 
 #[cfg(target_os = "macos")]

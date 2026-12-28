@@ -1,5 +1,5 @@
 use std::{
-    cell::{OnceCell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     path::PathBuf,
     rc::Rc,
     sync::Arc,
@@ -21,6 +21,7 @@ use app_kit::{
     toggle::Toggle,
 };
 use app_shell_core::{
+    place::Position,
     arbiter::{
         attention::Cause,
         banner::{Banner, Button as Answer},
@@ -43,6 +44,7 @@ pub struct Fake {
     pub lang: Lang,
     pub now: u64,
     pub home: OnceCell<crate::home::Home>,
+    pub position: Cell<Option<Position>>,
     pub issues: Entity<List>,
     pub heard: RefCell<Vec<Deed>>,
 }
@@ -74,6 +76,7 @@ impl Fake {
             lang,
             now,
             issues,
+            position: Cell::default(),
             home: OnceCell::new(),
             heard: RefCell::default(),
         })
@@ -593,6 +596,10 @@ impl Fake {
 }
 
 impl Host for Fake {
+    fn position_kept(&self, _: &App) -> Option<Position> {
+        self.position.get()
+    }
+
     fn utc_offset_minutes(&self) -> i32 {
         480
     }
@@ -622,9 +629,13 @@ impl Host for Fake {
         Progress::new("level", self.say("音量", "Volume"), Amount::Value(0.62)).into_any_element()
     }
 
-    fn header(&self, entry: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
-        if let Some(home) = self.home.get() {
-            return home.edit_button(self);
+    fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
+        page == "fuyu#home" && self.home.get().is_some_and(|home| home.finish_editing(cx))
+    }
+
+    fn header(&self, entry: &HeaderEntry, _: &mut Window, cx: &mut App) -> AnyElement {
+        if let Some(home) = self.home.get() && *entry == crate::home::adjust() {
+            return home.edit_button(cx);
         }
         if let Some(action) = self.action(entry) {
             return action;

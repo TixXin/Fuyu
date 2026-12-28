@@ -4,20 +4,21 @@ mod tests;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     rc::{Rc, Weak},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use app_kernel::{Kernel, News, Status};
 use app_kit::{Draw, form::Request};
 use app_render::{Event, Page};
 use app_shell_settings::{SettingsWindow, view_mount::{ViewHost, ViewSlot}};
+use app_system_machine::secrets::Secrets;
 use fuyu_api::Point;
 use fuyu_view::{Control, Node, Row, Rows};
 use gpui::{
-    App, AppContext, AsyncApp, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Styled, Task, Window, WindowId, div,
+    App, AppContext, AsyncApp, Context, Entity, EntityId, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, Styled, Task, Window, WindowId, div,
 };
 use serde_json::Value;
 
@@ -26,11 +27,13 @@ use super::{bridge::{At, Bridge, Msg}, pictures, placed::decode, refresh::Range}
 type Draft = BTreeMap<String, Value>;
 type RowJobs = HashMap<(String, u32), Task<()>>;
 
-#[derive(Default)]
 pub(super) struct Views {
     host: RefCell<Option<ViewHost>>,
+    secrets: Arc<OnceLock<Secrets>>,
+    secret_windows: RefCell<HashSet<(WindowId, EntityId)>>,
     serial: Cell<u64>,
     blocks: RefCell<HashMap<At, Weak<Block>>>,
+    pub(in crate::plugins) cards: RefCell<Vec<super::widget_target::OpenCard>>,
 }
 
 struct Block {
@@ -57,6 +60,17 @@ impl Block {
 }
 
 impl Views {
+    pub(super) fn new(secrets: Arc<OnceLock<Secrets>>) -> Self {
+        Self {
+            host: RefCell::default(),
+            secrets,
+            secret_windows: RefCell::default(),
+            serial: Cell::new(0),
+            blocks: RefCell::default(),
+            cards: RefCell::default(),
+        }
+    }
+
     fn host(&self) -> Option<ViewHost> {
         self.host.borrow().clone()
     }
@@ -97,8 +111,38 @@ impl Bridge {
         window: &mut Window,
         cx: &mut Context<SettingsWindow>,
     ) {
+        let mut secrets_attached = false;
+        let owner = (window.window_handle().window_id(), cx.entity_id());
+        if let Some(secrets) = self.settings_views.secrets.get()
+            && self.settings_views.secret_windows.borrow_mut().insert(owner)
+        {
+            let listed = secrets.clone();
+            let written = secrets.clone();
+            settings.connect_plugin_secrets(
+                move |plugin, secret| {
+                    listed
+                        .list(plugin, None)
+                        .map(|names| names.iter().any(|name| name == secret))
+                        .map_err(|error| error.message)
+                },
+                move |plugin, secret, value| {
+                    match value {
+                        Some(value) => written.set(plugin, secret, value),
+                        None => written.remove(plugin, secret),
+                    }
+                    .map_err(|error| error.message)
+                },
+                window,
+                cx,
+            );
+            secrets_attached = true;
+        }
+        let had_host = self.settings_views.host().is_some_and(|host| Arc::ptr_eq(host.kernel(), &kernel));
         settings.connect_view_host(self.settings_host(kernel.clone()), window, cx);
         settings.connect_plugin_options(move |plugin, query| kernel.settings_options(plugin, query), window, cx);
+        if secrets_attached && had_host {
+            settings.reload(window, cx);
+        }
     }
 
     pub(crate) fn settings_host(&self, kernel: Arc<Kernel>) -> ViewHost {
@@ -114,6 +158,7 @@ impl Bridge {
     }
 
     pub fn settings_closed(&self, id: WindowId, cx: &mut App) {
+        self.settings_views.secret_windows.borrow_mut().retain(|(window, _)| *window != id);
         if let Some(host) = self.settings_views.host() { host.close(id, cx); }
         self.release_inactive(cx);
     }

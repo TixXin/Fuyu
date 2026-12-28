@@ -1,8 +1,8 @@
-//! `lan/v1`: this computer on the local network. Which addresses it has, and a service it lets
-//! others there find by multicast DNS.
+//! `lan/v1`: this computer on the local network. Which addresses it has, services it announces,
+//! and services it discovers on the local network by multicast DNS.
 //!
 //! What is announced can be read by everyone on the same network. It ends with `quiet`, and when
-//! the plugin is turned off.
+//! the plugin is turned off. Browsing runs only while `discovered` is watched.
 
 mod fake;
 
@@ -96,6 +96,61 @@ fuyu_api::setters!(Announce {
     with_txt => txt: Vec<String>,
 });
 
+/// Which multicast DNS service to browse on the local network.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct Browse {
+    /// Such as `_hap._tcp` or `_http._tcp`.
+    pub service: String,
+}
+
+impl Browse {
+    /// Look for `service`, such as `_hap._tcp`.
+    pub fn new(service: impl Into<String>) -> Self {
+        Self {
+            service: service.into(),
+        }
+    }
+}
+
+fuyu_api::setters!(Browse { with_service => service: String });
+
+/// A service instance discovered (or lost) on the local network.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct Found {
+    /// The instance name, without `.<service>.local`.
+    pub name: String,
+    /// The target host name, such as `lamp.local`.
+    pub host: String,
+    /// Resolved IP addresses of the host.
+    pub addresses: Vec<String>,
+    /// The port it listens on.
+    pub port: u16,
+    /// Entries from its `TXT` record, such as `v=1`.
+    pub txt: Vec<String>,
+    /// `true` when the service sent a goodbye packet or its record expired.
+    pub gone: bool,
+}
+
+impl Found {
+    /// An empty record.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Found {
+    with_name => name: String,
+    with_host => host: String,
+    with_addresses => addresses: Vec<String>,
+    with_port => port: u16,
+    with_txt => txt: Vec<String>,
+    with_gone => gone: bool,
+});
+
 service! {
     /// This computer on the local network.
     pub trait Lan as LanV1 = "lan/v1" {
@@ -106,5 +161,10 @@ service! {
         async fn quiet(()) -> ();
         /// The addresses of this computer. A change is told within half a minute.
         state here -> Here;
+        /// Multicast DNS services of the requested type discovered on the local network.
+        event discovered(Browse) -> Found;
     }
 }
+
+#[cfg(test)]
+mod tests;

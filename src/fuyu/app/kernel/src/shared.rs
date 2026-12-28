@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use fuyu_api::{BoxFuture, Caller, Command, Failure, Parts, SignalKind, Wire};
+use fuyu_api::{BoxFuture, Caller, Command, Failure, Parts, SignalKind, Surface, UserAct, Wire};
 use serde_json::{Value, value::RawValue};
 use tokio::{
     runtime::Handle,
@@ -21,7 +21,7 @@ use crate::{
     ahead::Ahead,
     board::Board,
     caught::caught,
-    cause::{Cause, SYSTEM_USER_AT},
+    cause::Cause,
     hub::{Hub, Key, Publish},
     hunt::Hunting,
     kernel::Which,
@@ -37,7 +37,7 @@ use crate::{
     store::{Store, Turns},
     system::{Sourced, Systems},
     trail::Trail,
-    unit::{Incoming, Msg},
+    unit::{ActOrigin, Incoming, Msg},
 };
 
 pub(crate) const SYSTEM: &str = "";
@@ -59,6 +59,7 @@ pub(crate) struct UnitHandle {
     pub status: Arc<Mutex<Status>>,
     pub slowed: Arc<AtomicBool>,
     pub gate: Arc<crate::install::Gate>,
+    pub task: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
 }
 
 pub(crate) struct Shared {
@@ -73,6 +74,7 @@ pub(crate) struct Shared {
     pub board: Board,
     pub store: Arc<Store>,
     pub changes: Arc<tokio::sync::RwLock<()>>,
+    pub closing: AtomicBool,
     pub trail: Trail,
     pub ledger: Ledger,
     pub records: AtomicBool,
@@ -272,8 +274,8 @@ impl Shared {
             let work: BoxFuture<'static, Result<Vec<u8>, Failure>> = match provider {
                 Provider::System(wire) => {
                     let named = service.clone();
-                    let work = SYSTEM_USER_AT.scope(cause.by_user, async move {
-                        wire.call(cause.caller(), &method, body, parts).await
+                    let work = cause.in_system(move |caller| async move {
+                        wire.call(caller, &method, body, parts).await
                     });
                     Box::pin(async move {
                         caught(work).await.unwrap_or_else(|panic| {
@@ -288,7 +290,7 @@ impl Shared {
                         service: service.clone(),
                         method,
                         body,
-                        cause,
+                        cause: Cause { window: None, ..cause },
                         parts,
                         reply,
                         since: Instant::now(),
@@ -333,6 +335,19 @@ impl Shared {
             .units
             .get(plugin)
             .is_some_and(|unit| unit.tx.send(msg).is_ok())
+    }
+
+    pub fn press_from(
+        &self, plugin: &str, surface: Surface, act: UserAct, seal: String, source: crate::WindowSource,
+    ) {
+        let book = lock(&self.book);
+        let Some(unit) = book.units.get(plugin) else { return };
+        let Some(package) = book.packages.get(plugin) else { return };
+        if !book.roster.on(plugin) {
+            return;
+        }
+        let origin = ActOrigin::window(package, source);
+        let _ = unit.tx.send(Msg::Act { surface, act, seal, origin: Some(origin) });
     }
 
     pub fn send_answer(&self, plugin: &str, pending: crate::board::PendingAnswer) {
@@ -517,5 +532,142 @@ impl Shared {
 
     pub fn signal_kind(sourced: Option<&Sourced>, asked: SignalKind) -> SignalKind {
         sourced.map_or(asked, |sourced| sourced.kind)
+    }
+
+    pub fn same_unit(&self, id: &str, unit: &UnitHandle) -> bool {
+        lock(&self.book)
+            .units
+            .get(id)
+            .is_some_and(|now| now.tx.same_channel(&unit.tx))
+    }
+
+    pub fn should_try(&self, id: &str, target: &Package, was_updating: bool, keep_off: bool) -> bool {
+        if keep_off {
+            return false;
+        }
+        if was_updating {
+            return true;
+        }
+        let can_enable = {
+            let book = lock(&self.book);
+            !book.roster.paused.contains(id)
+                && book.roster.plugins.get(id).is_some_and(|entry| {
+                    entry.off.is_none() || matches!(entry.off, Some(crate::roster::Why::Faults { .. }))
+                })
+                && !(book.roster.missing_runtime.contains(id)
+                    && target.code.is_some()
+                    && !self.runner.available(target.manifest.runtime))
+        };
+        can_enable && self.is_needed(target)
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+    use crate::{KernelRef, Patience, WindowIdentity, WindowSource, fake::{World, plain, quiet}};
+    use fuyu_api::{Frame, Inbound, service, view::Action};
+    use tokio::time::timeout;
+
+    const FROM: &str = "@sample/source";
+    const TO: &str = "@sample/target";
+    const LIMIT: Duration = Duration::from_secs(5);
+
+    #[tokio::test]
+    async fn a_queued_action_cannot_cross_packages_but_a_closed_window_still_delivers_its_action() {
+        let world = World::new();
+        world.fakes.script("quiet", quiet);
+        world.install(FROM, "quiet", "").await;
+        world.up(FROM).await;
+        let (stopping, stopped) = oneshot::channel();
+        let (resume, wait) = oneshot::channel();
+        *lock(&world.fakes.stopping) = Some(Box::pin(async move {
+            stopping.send(()).unwrap();
+            wait.await.unwrap();
+        }));
+        let folder = world.package(FROM, "2.0.0", "quiet", "");
+        let window = WindowIdentity::new();
+        let press = |name: &str| world.kernel.act_from(
+            FROM, Surface::page("p"), UserAct::new(Action::of(&name)), window.source(),
+        );
+        let update = world.kernel.install(folder, false, Patience::User);
+        let during = async {
+            timeout(LIMIT, stopped).await.unwrap().unwrap();
+            press("previous");
+            resume.send(()).unwrap();
+        };
+        let (updated, ()) = tokio::join!(update, during);
+        updated.unwrap();
+        world.up(FROM).await;
+        press("current");
+        drop(window);
+        world.kernel.render(FROM, Surface::page("p"), Frame::default()).await.unwrap();
+        assert_eq!(world.heard(FROM, "previous"), 0);
+        assert_eq!(world.heard(FROM, "current"), 1);
+        world.kernel.close().await;
+    }
+
+    service! {
+        trait Relay as RelayV1 = "relay/v1" {
+            async fn forward(()) -> ();
+            async fn record(()) -> ();
+        }
+    }
+
+    struct RelayHost(KernelRef, mpsc::UnboundedSender<(Caller, Option<WindowSource>)>);
+
+    impl Relay for RelayHost {
+        fn forward(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<(), Failure>> {
+            Box::pin(async move {
+                self.0.upgrade().unwrap().command_from(TO, "accept", caller).await
+            })
+        }
+
+        fn record(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<(), Failure>> {
+            self.1.send((caller, WindowSource::current())).unwrap();
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn forwarded_services_commands_and_menu_items_have_no_direct_window() {
+        let world = World::new();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        world.kernel.system("relay", |_| {}, |ctx| {
+            ctx.provide::<RelayV1>(Arc::new(RelayHost(world.kernel.downgrade(), tx)));
+            Ok(())
+        }).unwrap();
+        world.fakes.script("source", || plain(&[], |message, out| {
+            if let Inbound::Act { seq, .. } = message {
+                out.call("target/v1", "accept", Value::Null, Some(*seq));
+                out.call("relay/v1", "forward", Value::Null, Some(*seq));
+            }
+            Ok(())
+        }));
+        world.fakes.script("target", || plain(&["target/v1"], |message, out| {
+            if let Inbound::Command { id, .. } | Inbound::Call { id, .. } = message {
+                out.call("relay/v1", "record", Value::Null, Some(*id));
+                out.done(*id, Value::Null);
+            }
+            Ok(())
+        }));
+        let target = r#"provides = ["target/v1"]
+commands = [{ id = "accept", title = { zh = "接收", en = "Accept" } }]"#;
+        world.install(TO, "target", target).await;
+        world.install(FROM, "source", "").await;
+        world.up(FROM).await;
+        world.up(TO).await;
+        let window = WindowIdentity::new();
+        world.kernel.press_from(FROM, Surface::page("p"), UserAct::default(), "pick".into(), window.source());
+        for _ in 0..2 {
+            let (caller, source) = timeout(LIMIT, rx.recv()).await.unwrap().unwrap();
+            assert_eq!(caller.path, [Arc::<str>::from(FROM), Arc::from(TO)]);
+            assert!(caller.by_user && caller.click.is_none() && source.is_none());
+        }
+        world.kernel.command(TO, "accept", None).await.unwrap();
+        let (caller, source) = timeout(LIMIT, rx.recv()).await.unwrap().unwrap();
+        assert_eq!(caller.path, [Arc::<str>::from(TO)]);
+        assert!(caller.by_user && caller.click.is_none() && source.is_none());
+        world.kernel.close().await;
     }
 }

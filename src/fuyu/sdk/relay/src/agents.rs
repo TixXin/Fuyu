@@ -36,6 +36,7 @@ pub(crate) enum Format {
     PreToolUse,
     Dsh,
     Behavior,
+    Reply,
 }
 
 #[derive(Debug, Clone)]
@@ -53,6 +54,7 @@ fn format_of(agent: &str) -> Option<Format> {
         "trae" | "traeCn" | "droid" => Some(Format::PreToolUse),
         "dsh" => Some(Format::Dsh),
         "copilot" => Some(Format::Behavior),
+        "opencode" | "mimo" => Some(Format::Reply),
         _ => None,
     }
 }
@@ -159,12 +161,14 @@ pub(crate) fn allow(request: &Request) -> Option<Vec<u8>> {
         Format::PreToolUse => json!({ "hookSpecificOutput": pre_tool("allow", None) }),
         Format::Dsh => json!({ "outcome": "allowed-once", "hookSpecificOutput": pre_tool("allow", None) }),
         Format::Behavior => json!({ "behavior": "allow" }),
+        Format::Reply => json!({ "reply": "once" }),
     };
     Some(answer.to_string().into_bytes())
 }
 
 pub(crate) fn deny(request: &Request, reason: Option<&str>) -> Option<Vec<u8>> {
-    let reason = reason.map(str::trim).filter(|text| !text.is_empty()).unwrap_or(DENIED);
+    let trimmed = reason.map(str::trim).filter(|text| !text.is_empty());
+    let reason = trimmed.unwrap_or(DENIED);
     let answer = match format(request)? {
         Format::PermissionRequest => json!({ "hookSpecificOutput": {
             "hookEventName": "PermissionRequest",
@@ -177,6 +181,7 @@ pub(crate) fn deny(request: &Request, reason: Option<&str>) -> Option<Vec<u8>> {
             "hookSpecificOutput": pre_tool("deny", Some(reason)),
         }),
         Format::Behavior => json!({ "behavior": "deny", "message": reason, "interrupt": false }),
+        Format::Reply => json!({ "reply": "reject", "message": trimmed.unwrap_or_default() }),
     };
     Some(answer.to_string().into_bytes())
 }

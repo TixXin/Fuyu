@@ -1,13 +1,13 @@
-use std::time::Duration;
+pub(super) mod docks;
+pub(super) mod gestures;
+
+use std::{collections::HashMap, time::Duration};
 
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Lang, Theme, Tone,
     button::Button,
     empty::{Empty, EmptyKind},
-    entry::Entry,
-    form::{Control, Field, FormEvent, FormSpec, Section, Value},
-    icon::Icon,
-    stack::{Fill, Stack},
+    form::{Control, Field, FormEvent, FormSpec, FormTyped, Section, Value},
     unit,
 };
 use futures::{StreamExt, channel::mpsc::unbounded};
@@ -46,6 +46,8 @@ struct Done {
     key: SharedString,
     title: SharedString,
     from: Option<Before>,
+    gesture: Option<gestures::Saved>,
+    dock: Option<docks::Saved>,
     undone: bool,
     stage: Stage,
 }
@@ -58,49 +60,52 @@ impl Done {
 
 const MANY: usize = 16;
 const HOME_PAGE: &str = "fuyu#home";
-const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", "island/wing_page/", "island/collapse_by_page."];
+const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", docks::PREFIX, "island/collapse_by_page."];
 
 #[derive(Default)]
 pub(super) struct Topics {
+    docks: docks::State,
+    gestures: gestures::State,
     done: Option<Done>,
     older: Vec<Done>,
+    typed: HashMap<SharedString, Value>,
     replay: Option<Task<()>>,
     watching: Option<(Watching, Task<()>)>,
 }
 
-fn note(page: &str) -> Option<Word> {
-    Some(match page {
-        "bar" => Word::NoteClosed,
-        "panel" => Word::NotePanel,
-        "motion" => Word::NoteMotion,
-        pages::CLOSING => Word::NoteClosing,
-        "tuck" => Word::NoteTuck,
-        "yielding" => Word::NoteApps,
-        _ => return None,
-    })
+fn spread(field: &mut Field) {
+    if let Control::Select { options, value, .. } = &field.control {
+        field.control = Control::Choice { options: options.clone(), value: value.clone(), cards: false };
+    }
 }
 
 impl FreshSettings {
     fn topic_sections(&self, lang: Lang) -> Vec<Section> {
         if self.at == pages::HOME {
-            return self.idle_sections(lang);
+            let mut sections = self.idle_sections(lang);
+            sections.extend(self.moved_sections("bar", lang).map(|section| Section { title: Word::BarLooks.shared(lang), ..section }));
+            return sections;
         }
         let now = self.known.now(lang);
         let mut sections: Vec<_> = pages::sources(&self.at).iter().filter_map(|id| old::find(id)).flat_map(|page| page.sections(&now)).collect();
         for section in &mut sections {
-            section.fields.retain(|field| pages::stays(&self.at, &field.key) && !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key) && (self.at != SHORTCUTS || !pages::is_paging(&field.key)));
+            section.fields.retain(|field| pages::stays(&self.at, &field.key) && !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key) && pages::moved(&field.key).is_none());
         }
-        if self.at == pages::OPEN_PANEL && let Some(look) = old::find(old::LOOK) {
-            sections.extend(look.sections(&now).into_iter().map(|mut section| {
-                section.fields.retain(|field| pages::is_corner(&field.key));
-                section
-            }));
+        sections.retain(|section| !section.fields.is_empty());
+        match self.at.as_ref() {
+            pages::BAR | pages::OPEN_PANEL => {
+                if let Some(first) = sections.first_mut() {
+                    first.title = pages::title(&self.at, &[], lang, &self.panels.layout);
+                }
+            }
+            pages::MOTION => sections.iter_mut().flat_map(|section| &mut section.fields).filter(|field| field.key == "island/motion.preset").for_each(spread),
+            _ => {}
         }
-        if self.at == pages::BEHAVIOR && let Some(keys) = old::find(SHORTCUTS) {
-            sections.extend(keys.sections(&now).into_iter().map(|mut section| {
-                section.fields.retain(|field| pages::is_paging(&field.key));
-                section
-            }));
+        match self.at.as_ref() {
+            pages::OPEN_PANEL => sections.extend(self.moved_sections(old::LOOK, lang)),
+            pages::BEHAVIOR => sections.extend(["bar", SHORTCUTS].into_iter().flat_map(|from| self.moved_sections(from, lang))),
+            pages::GESTURES => sections.extend(["bar", SHORTCUTS, "opening"].into_iter().flat_map(|from| self.moved_sections(from, lang))),
+            _ => {}
         }
         sections.retain(|section| !section.fields.is_empty());
         if self.at == PROVIDERS && !sections.is_empty() && !self.known.facts.hooks.iter().any(|hook| hook.able.len() > 1) {
@@ -123,14 +128,23 @@ impl FreshSettings {
         if self.at == super::open_apps::PAGE {
             self.offer_apps(&mut sections, lang);
         }
-        if self.at == SHORTCUTS {
+        if pages::is_shortcuts(&self.at) {
             let is_habit = |section: &Section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_)));
             for section in sections.iter_mut().filter(|section| is_habit(section)) {
                 section.title = Word::KeysArrows.shared(lang);
             }
             sections.sort_by_key(is_habit);
+            self.known.lock_keys(sections.iter_mut().flat_map(|section| &mut section.fields), lang);
         }
         sections
+    }
+
+    fn moved_sections(&self, from: &str, lang: Lang) -> impl Iterator<Item = Section> + use<'_> {
+        let made = old::find(from).map(|page| page.sections(&self.known.now(lang))).unwrap_or_default();
+        made.into_iter().filter_map(|mut section| {
+            section.fields.retain(|field| pages::moved(&field.key) == Some(self.at.as_ref()));
+            (!section.fields.is_empty()).then_some(section)
+        })
     }
 
     fn tidy_plugins(&self, section: &mut Section, lang: Lang) {
@@ -138,32 +152,51 @@ impl FreshSettings {
         if section.fields.is_empty() || !section.fields.iter().all(|field| place(field).is_some()) {
             return;
         }
+        section.fields.sort_by_cached_key(|field| {
+            let home = match field.key.strip_prefix(docks::PREFIX) {
+                Some(page) => page == HOME_PAGE,
+                None => field.key.ends_with(HOME_PAGE),
+            };
+            (!home, self.order_of(&field.title, lang))
+        });
         let facts = &self.known.facts;
         for field in &mut section.fields {
+            if docks::handles(&field.key) {
+                field.title = docks::label(facts, &field.key, &field.title, lang);
+                continue;
+            }
             let owner = place(field).map(|key| super::places::rows::owner(&key, &facts.cards)).unwrap_or_default();
             if field.help.is_empty() && let Some(apart) = facts.card(&owner).and_then(|card| facts.told_apart(card, |_| true, lang)) {
                 field.help = apart;
             }
         }
-        section.fields.sort_by_cached_key(|field| (!field.key.ends_with(HOME_PAGE), self.order_of(&field.title, lang)));
     }
 
     pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {
-        if pages::sources(&self.at).is_empty() {
+        if pages::sources(&self.at).is_empty() && self.at != pages::GESTURES {
             return None;
         }
-        let sections = self.topic_sections(lang);
+        let mut sections = self.topic_sections(lang);
+        if self.at == pages::GESTURES {
+            self.bind_gestures(&mut sections, lang);
+        } else if self.at == old::WINGS {
+            self.bind_docks(&mut sections, lang);
+        }
         let grows = matches!(self.at.as_ref(), pages::CLOSING | old::DESKTOP | old::WINGS | old::TRAY);
         let rows: usize = sections.iter().map(|section| section.fields.len()).sum();
         Some(FormSpec {
             name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
             sections,
-            search: self.at == SHORTCUTS || grows && rows > if self.at == old::TRAY { MANY / 2 } else { MANY },
+            search: self.at == pages::PLUGIN_KEYS || grows && rows > if self.at == old::TRAY { MANY / 2 } else { MANY },
         })
     }
 
-    pub(super) fn leave_topic(&mut self) {
-        self.forget_topic();
+    pub(super) fn leave_topic(&mut self, stays: bool) {
+        if !stays {
+            self.forget_topic();
+            self.topics.gestures.leave();
+        }
+        self.topics.docks.leave();
         self.topics.watching = None;
         self.topics.replay = None;
     }
@@ -206,13 +239,16 @@ impl FreshSettings {
         };
         match event {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose_deputy(None, window, cx),
-            FormEvent::Press(key) if key.as_ref() == proxy::SAVE => match self.known.save_proxy() {
-                Ok(write) => {
-                    self.tell(move |source| write(source).map(|_| ()), window, cx);
-                    self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
+            FormEvent::Press(key) if key.as_ref() == proxy::SAVE => {
+                self.take_topic_typed();
+                match self.known.save_proxy() {
+                    Ok(write) => {
+                        self.tell(move |source| write(source).map(|_| ()), window, cx);
+                        self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
+                    }
+                    Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
                 }
-                Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
-            },
+            }
             FormEvent::Press(key) => {
                 if key.as_ref() == updates::CHECK {
                     self.pick_update(window, cx);
@@ -221,6 +257,7 @@ impl FreshSettings {
                     self.open_permission(name.to_owned(), cx);
                 }
             }
+            FormEvent::Change { key, value } if docks::handles(key) => self.choose_dock(key, value, window, cx),
             FormEvent::Change { key, value } => {
                 let lang = Theme::of(cx).lang;
                 let sections = self.topic_sections(lang);
@@ -241,11 +278,12 @@ impl FreshSettings {
     }
 
     fn replay(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.at != "motion" {
+        if self.at != pages::MOTION {
             return;
         }
+        let was_open = self.stage.is_open(cx);
         self.topics.replay = Some(cx.spawn_in(window, async move |this, cx| {
-            for (open, wait) in [(true, 160), (false, 1400)] {
+            for (open, wait) in [(!was_open, 160), (was_open, 1400)] {
                 cx.background_executor().timer(Duration::from_millis(wait)).await;
                 let _ = this.update_in(cx, |this, window, cx| this.show_stage(open, window, cx));
             }
@@ -255,6 +293,37 @@ impl FreshSettings {
     pub(super) fn forget_topic(&mut self) {
         self.topics.done = None;
         self.topics.older.clear();
+    }
+
+    pub(super) fn forget_change(&mut self, key: &str) {
+        let topics = &mut self.topics;
+        if topics.done.as_ref().is_some_and(|done| done.key == key) {
+            topics.done = topics.older.pop();
+        } else if let Some(at) = topics.older.iter().rposition(|done| done.key == key) {
+            topics.older.remove(at);
+        } else {
+            return;
+        }
+        self.undid(UndoOf::Topic);
+    }
+
+    pub(super) fn note_topic_typed(&mut self, event: &FormTyped) {
+        let typed = &mut self.topics.typed;
+        match &event.value {
+            Some(value) => drop(typed.insert(event.key.clone(), value.clone())),
+            None => drop(typed.remove(&event.key)),
+        }
+    }
+
+    pub(super) fn take_topic_typed(&mut self) {
+        for (key, value) in std::mem::take(&mut self.topics.typed) {
+            self.known.draft.take(&key, &value);
+        }
+    }
+
+    pub(super) fn forget_bar_topics(&mut self) {
+        self.topics.older.retain(|done| !pages::is_on_bar(&done.key));
+        self.topics.done.take_if(|done| pages::is_on_bar(&done.key));
     }
 
     pub(super) fn saved_up_to(&mut self, plugin: &str, serial: u64) {
@@ -281,14 +350,16 @@ impl FreshSettings {
     }
 
     pub(super) fn remember_as(&mut self, key: SharedString, title: SharedString, from: Option<Before>, stage: Stage, cx: &mut Context<Self>) {
-        self.forget_bar_undo();
-        if let Some(prior) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone && done.from.is_some()) {
+        if pages::is_on_bar(&key) {
+            self.forget_bar_undo();
+        }
+        if let Some(prior) = self.topics.done.take().filter(|done| pages::is_same_place(&done.page, &self.at) && !done.undone && done.from.is_some()) {
             if self.topics.older.len() >= MOST {
                 self.topics.older.remove(0);
             }
             self.topics.older.push(prior);
         }
-        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false, stage });
+        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage });
         if self.has_topic_undo() {
             self.can_undo(UndoOf::Topic);
         }
@@ -296,13 +367,17 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if docks::handles(key) {
+            self.choose_dock(key, value, window, cx);
+            return false;
+        }
+        if gestures::handles(key) {
+            return false;
+        }
         let text = || if let Value::Text(text) = value { Some(text.to_string()) } else { None };
         if key == startup::KEY {
-            if let Value::Flag(on) = *value {
-                self.known.facts.at_login = Some(if on { crate::AtLogin::On } else { crate::AtLogin::Off });
-                self.tell(move |source| source.set_at_login(on), window, cx);
-                self.reload(cx);
-            }
+            self.restore_login(value, window, cx);
+            return false;
         } else if key == updates::CHANNEL {
             let beta = text().as_deref() == Some("beta");
             if let Some(news) = &mut self.known.facts.updates {
@@ -323,9 +398,9 @@ impl FreshSettings {
                 phone.may_allow = may;
             }
             self.tell(move |source| source.let_phone_allow(&public, may), window, cx);
-        } else if let Some((plugin, command)) = commands::parts(key) {
+        } else if commands::parts(key).is_some() {
             let Some(keys) = text() else { return false };
-            return self.set_keys(plugin.to_owned(), command.to_owned(), keys, window, cx);
+            return self.set_keys(key, keys, window, cx);
         } else if let Some(write) = self.written(key, value) {
             self.tell(move |source| write(source).map(|_| ()), window, cx);
             if key.starts_with(desktop::PREFIX) {
@@ -346,17 +421,6 @@ impl FreshSettings {
         self.known.facts.deputy.chosen.clone_from(&chosen);
         self.known.facts.deputy.lapsed = None;
         self.tell(move |source| source.choose_deputy(chosen.as_deref()), window, cx);
-    }
-
-    fn set_keys(&mut self, plugin: String, command: String, keys: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let mut all = self.known.facts.commands.iter_mut();
-        let Some(known) = all.find(|one| one.plugin == plugin && one.id == command) else { return false };
-        known.key.clone_from(&keys);
-        known.not_free = None;
-        let kept = (keys != known.usual).then_some(keys);
-        self.tell(move |source| source.set_key(&plugin, &command, kept.as_deref()), window, cx);
-        self.reload(cx);
-        true
     }
 
     pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -389,27 +453,47 @@ impl FreshSettings {
         if !self.has_topic_undo() {
             return;
         }
+        if self.undo_dock(window, cx) || self.undo_gesture(window, cx) {
+            return;
+        }
         let latest = self.topics.done.take().filter(|done| !done.undone);
         let Some(mut done) = latest.or_else(|| self.topics.older.pop()) else { return };
         let Some(from) = done.from.take() else { return };
         self.undid(UndoOf::Topic);
         let undone = self.return_to(&done.key, from, window, cx);
         self.topics.done = undone.then(|| Done { undone, ..done });
-        if !undone {
+        if !undone && self.problem.is_none() {
             self.say_problem(Word::UndoFailed, "", cx);
         }
         cx.notify();
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
-        self.topics.done.as_ref().is_some_and(|done| done.page == self.at && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
+        if self.at == old::WINGS && self.topics.docks.waiting() {
+            return false;
+        }
+        if self.at == pages::GESTURES && self.gesture_blocks_undo() {
+            return false;
+        }
+        self.topics.done.as_ref().is_some_and(|done| pages::is_same_place(&done.page, &self.at) && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
+    }
+
+    pub(super) fn topic_said(&self, lang: Lang) -> Option<SharedString> {
+        let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && self.problem.is_none())?;
+        let word = if done.undone { Word::UndoneSetting } else { done.stage.word() };
+        Some(format!("{} · {}", done.title, word.text(lang)).into())
     }
 
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let done = self.topics.done.as_ref().filter(|done| done.page == self.at && self.problem.is_none())?;
+        if self.at == old::WINGS && let Some(feedback) = self.dock_feedback(theme) {
+            return Some(feedback);
+        }
+        if self.at == pages::GESTURES && let Some(feedback) = self.gesture_feedback(theme) {
+            return Some(feedback);
+        }
         let lang = theme.lang;
-        let word = if done.undone { Word::UndoneSetting } else { done.stage.word() };
-        let message: SharedString = format!("{} · {}", done.title, word.text(lang)).into();
+        let message = self.topic_said(lang)?;
+        let done = self.topics.done.as_ref()?;
         let this = cx.weak_entity();
         let undo = self.has_topic_undo().then(|| {
             let label = if done.undone { Word::UndoMore } else { Word::UndoSetting };
@@ -418,38 +502,6 @@ impl FreshSettings {
             })
         });
         Some(said("topic-feedback", message, undo, theme))
-    }
-
-    pub(super) fn topic_links(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let mut rows = pages::inside(&self.at).peekable();
-        rows.peek()?;
-        let lang = theme.lang;
-        let links = rows.map(|(id, icon, word, _)| {
-            let this = cx.weak_entity();
-            Entry::new(id, word.shared(lang))
-                .icon(icon)
-                .note(note(id).map(|note| note.shared(lang)).unwrap_or_default())
-                .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
-                .on_press(move |window, cx| {
-                    let _ = this.update(cx, |this, cx| this.enter(id.into(), window, cx));
-                })
-                .into_any_element()
-        });
-        let tiles = links.enumerate().map(|(at, link)| div().flex_1().min_w(unit(200.0)).child(Stack::new(("inside", at)).fill(Fill::Card).child(link)));
-        Some(div().w_full().flex().flex_wrap().gap(theme.space(Size::M)).children(tiles).into_any_element())
-    }
-
-    pub(super) fn to_tabs(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let this = cx.weak_entity();
-        let entry = Entry::new("to-tabs", Word::TabsTitle.shared(theme.lang)).icon("house").note(Word::TabsAtHome.shared(theme.lang))
-            .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
-            .on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.enter(pages::HOME.into(), window, cx);
-                    this.show_stage(true, window, cx);
-                });
-            });
-        Stack::new("to-tabs").fill(Fill::Card).child(entry).into_any_element()
     }
 
     pub(super) fn topic_empty(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {

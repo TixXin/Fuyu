@@ -192,12 +192,20 @@ pub enum GeneralSave<T> {
     Failed(Option<T>),
 }
 
+pub(crate) fn unsaved_language((now, error): (Language, Option<String>)) -> GeneralSave<Language> {
+    if error.is_some() { GeneralSave::Unread } else { GeneralSave::Failed(Some(now)) }
+}
+
 pub trait Source: Send + Sync + 'static {
     fn restoration(&self) -> Option<app_shell_ui::restoration::Subscription> {
         None
     }
 
     fn save_issues(&self) -> Option<crate::SaveIssues> {
+        None
+    }
+
+    fn review_desk(&self) -> Option<&crate::Desk> {
         None
     }
 
@@ -239,6 +247,14 @@ pub trait Source: Send + Sync + 'static {
         _edit: &NoticeEdit,
     ) -> Result<NoticeSave, NoticeSaveError> {
         Err(NoticeSaveError::Unavailable)
+    }
+
+    fn edit_notices_with_receipt(
+        &self,
+        original: &crate::NoticeSnapshot,
+        edit: &NoticeEdit,
+    ) -> crate::NoticeReceipt {
+        self.edit_notices_from(original, edit).into()
     }
 
     fn notice_demotions(&self) -> Demotions {
@@ -365,6 +381,25 @@ pub trait Source: Send + Sync + 'static {
         Ok(crate::DesktopSave::Conflict)
     }
 
+    fn undo_desktop_widget_from(
+        &self,
+        _original: &Saved,
+        _proposed: &Saved,
+        _expected: &app_kernel::PluginState,
+    ) -> Result<crate::DesktopSave, String> {
+        Ok(crate::DesktopSave::Conflict)
+    }
+
+    fn set_desktop_card_from(
+        &self,
+        _original: &Saved,
+        _proposed: &Saved,
+        _id: &str,
+        _expected: &app_kernel::PluginStates,
+    ) -> Result<crate::DesktopSave, String> {
+        Err("desktop card editing unavailable".to_owned())
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>);
 
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;
@@ -412,10 +447,7 @@ pub trait Source: Send + Sync + 'static {
     fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String>;
 
     fn set_language_from(&self, _original: Language, _proposed: Language) -> GeneralSave<Language> {
-        match self.language() {
-            (now, None) => GeneralSave::Failed(Some(now)),
-            (_, Some(_)) => GeneralSave::Unread,
-        }
+        unsaved_language(self.language())
     }
 
     fn proxy(&self) -> (Proxy, Option<String>);
@@ -442,6 +474,24 @@ pub trait Source: Send + Sync + 'static {
 
     fn fresh_facts(&self) -> crate::FreshFacts {
         crate::FreshFacts::read_only(self.facts())
+    }
+
+    fn fresh_facts_with_switches(&self) -> (crate::FreshFacts, crate::PluginSwitches) {
+        (self.fresh_facts(), crate::PluginSwitches::default())
+    }
+
+    fn fresh_facts_with_commands(&self) -> (crate::FreshFacts, crate::PluginSwitches, crate::CommandKeys) {
+        let (fresh, switches) = self.fresh_facts_with_switches();
+        let keys = crate::CommandKeys::read_only(&fresh.facts.commands);
+        (fresh, switches, keys)
+    }
+
+    fn apply_plugin_switch(
+        &self,
+        _expected: &app_kernel::SwitchSnapshot,
+        _action: app_kernel::SwitchAction,
+    ) -> crate::SwitchTask {
+        Box::pin(async { Err(app_kernel::SwitchError::Unavailable) })
     }
 
     fn patch_plugin(
@@ -478,7 +528,19 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String>;
 
+    fn set_command_key(
+        &self,
+        _original: &crate::CommandKey,
+        _key: Option<&str>,
+    ) -> Result<app_kernel::KeyOutcome, app_kernel::KeyError> {
+        Err(app_kernel::KeyError::Unavailable)
+    }
+
     fn act(&self, plugin: &str, act: Act) -> Doing;
+
+    fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
+        None
+    }
 
     fn node_manager(&self) -> Option<std::sync::Arc<dyn crate::NodeManager>> {
         None
@@ -507,6 +569,10 @@ pub trait Source: Send + Sync + 'static {
     fn report(&self, touched: bool) -> Reporting;
 
     fn copy_unrecorded(&self, text: &str) -> bool;
+
+    fn request_quit(&self) -> bool {
+        false
+    }
 
     fn reopen(&self, how: Reopen) -> Result<(), String>;
 }

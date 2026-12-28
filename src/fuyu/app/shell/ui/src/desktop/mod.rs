@@ -27,7 +27,7 @@ use app_shell_native::{Desk, Moment, Panel, Pixels, Seen};
 use gpui::{AnyWindowHandle, App, AppContext, Context, Task, WindowHandle, size};
 
 pub use eyes::{Desks, Eyes, Menu};
-pub use host::{DesktopDeed, DesktopHost};
+pub use host::{DesktopDeed, DesktopHost, MenuAction, MenuGuard};
 pub use words::Word;
 
 use crate::board::{Piece, WidgetKind};
@@ -35,7 +35,7 @@ pub(crate) use eyes::pop_up;
 use eyes::{ground, pixels};
 use hand::Hold;
 use keys::close;
-use sheet::{Sheet, Shown};
+use sheet::{Hiding, Sheet, Shown};
 use window::Made;
 
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
@@ -53,12 +53,15 @@ struct Seat {
     put: Option<Pixels>,
     drawn: Option<Shown>,
     through: bool,
+    hiding: Hiding,
 }
 
 pub struct Desktop {
     host: Rc<dyn DesktopHost>,
     eyes: Eyes,
     needs_panel: bool,
+    menu_round: u64,
+    menu: Option<menu::Open>,
     size_for: Option<AnyWindowHandle>,
     settings: DesktopSettings,
     cards: Cards,
@@ -90,6 +93,8 @@ impl Desktop {
             host,
             eyes,
             needs_panel: !cx.is_test(),
+            menu_round: 0,
+            menu: None,
             size_for: None,
             settings: DesktopSettings::default(),
             cards: Cards::default(),
@@ -125,13 +130,8 @@ impl Desktop {
         if self.settings == settings && self.cards == cards {
             return;
         }
-        let held_changed = self.hold.as_ref().is_some_and(|hold| {
-            self.cards.get(&hold.now.id) != cards.get(&hold.now.id)
-        });
-        if settings.locked || held_changed {
-            self.hold = None;
-        }
         if settings.locked {
+            self.hold = None;
             self.size_for = None;
         }
         (self.settings, self.cards) = (settings, cards);
@@ -168,6 +168,10 @@ impl Desktop {
             self.hold = None;
             self.changed(cx);
         }
+    }
+
+    pub fn capture_refused(&self, card: &str) -> bool {
+        self.seats.get(card).is_some_and(|seat| seat.hiding == Hiding::Refused)
     }
 
     pub fn window_of(&self, card: &str) -> Option<AnyWindowHandle> {
@@ -311,6 +315,7 @@ impl Desktop {
             is_carried: self.carried() == Some(&spot.id),
             is_locked: self.settings.locked,
             temporary: self.temporary.as_ref() == Some(&spot.id),
+            hiding: if self.host.hides_from_capture(&card.plugin, &card.widget) { Hiding::Pending } else { Hiding::Unasked },
         })
     }
 
@@ -325,8 +330,12 @@ impl Desktop {
             self.report(cx);
             return;
         }
+        if self.hold.as_ref().is_some_and(|hold| hold.current_card(self).is_none()) {
+            self.hold = None;
+        }
         self.place_new(cx);
         let spots = plan(&self.cards, &self.grounds);
+        self.hold.take_if(|hold| !spots.contains(&hold.start));
         let gone: Vec<String> = self
             .seats
             .keys()
@@ -348,6 +357,7 @@ impl Desktop {
             self.sit(&spot.id, shown, is_seen.then_some(at), through, cx);
         }
         self.spots = spots;
+        self.expire_menu(cx);
         self.report(cx);
     }
 
@@ -375,7 +385,8 @@ impl Desktop {
             Self::make(id, shown.clone(), self.host.clone(), self.needs_panel, opening, cx);
         }
         seat.at = at.filter(|_| seat.window.is_some());
-        Self::draw(seat, shown, cx);
+        let hiding = seat.keep_hidden(shown.hiding != Hiding::Unasked);
+        Self::draw(seat, Shown { hiding, ..shown }, cx);
         Self::place(id, seat, through, cx);
     }
 
@@ -390,6 +401,7 @@ impl Desktop {
     }
 
     fn close_all(&mut self, cx: &mut App) {
+        self.menu = None;
         self.size_for = None;
         self.hold = None;
         self.writing = None;

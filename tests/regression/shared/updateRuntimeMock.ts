@@ -31,7 +31,7 @@ export async function updateRuntimeMock(command: string, args: Record<string, un
     await update({ stage: "ready" });
     return null;
   }
-  if (command === "updater_diagnostics") return { osVersion: "Windows build 26100.1", architecture: "x86_64" };
+  if (command === "updater_diagnostics") return { osVersion: "Windows build 26100.1", architecture: "x86_64", workbuddyCredits: null };
   if (command === "updater_check") {
     if (["checking", "downloading", "installing"].includes(snapshot.stage)) throw { code: "updater.busy", message: "busy" };
     await update({ stage: "checking", operation: "upgrade", lastAttemptAt: Date.now(), detail: "", errorKind: null });

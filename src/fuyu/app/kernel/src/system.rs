@@ -242,7 +242,6 @@ impl Shared {
                 }
             };
             let detail = format!("{}: {error}", step.name);
-            step.best_effort = false;
             steps.push(step);
             self.trouble(Some(id), &detail);
             errors.push(detail);
@@ -383,5 +382,156 @@ impl<C: Contract> Provided<'_, C> {
         );
         self.last = Some(signal.name);
         self
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use std::{sync::{Arc, Mutex, atomic::Ordering}, time::Duration};
+
+    use fuyu_api::{BoxFuture, Caller, Failure, Inbound, Outbound, Point, Surface, UserAct, service};
+    use tokio::{sync::{mpsc, oneshot}, time::timeout};
+
+    use crate::{KernelRef, Patience, Why, WindowIdentity, WindowSource, fake::{World, plain}, lock};
+
+    const ID: &str = "@sample/windows";
+
+    service! {
+        trait Probe as ProbeV1 = "probe/v1" {
+            async fn observe(()) -> ();
+            async fn nested(()) -> bool;
+        }
+    }
+
+    struct Request {
+        caller: Caller,
+        source: Option<WindowSource>,
+        resume: oneshot::Sender<()>,
+        result: oneshot::Receiver<(Option<WindowSource>, bool)>,
+    }
+
+    impl Request {
+        async fn finish(self) -> Caller {
+            self.resume.send(()).unwrap();
+            assert_eq!(self.result.await.unwrap(), (self.source, true));
+            self.caller
+        }
+    }
+
+    struct Service(KernelRef, mpsc::UnboundedSender<Request>);
+
+    impl Probe for Service {
+        fn observe(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<(), Failure>> {
+            let source = WindowSource::current();
+            Box::pin(async move {
+                let (resume, wait) = oneshot::channel();
+                let (answer, result) = oneshot::channel();
+                self.1.send(Request { caller: caller.clone(), source, resume, result }).unwrap();
+                wait.await.unwrap();
+                let proxy = self.0.upgrade().unwrap().service::<ProbeV1>();
+                let hidden = proxy.nested(caller, ()).await?;
+                let _ = answer.send((WindowSource::current(), hidden));
+                Ok(())
+            })
+        }
+
+        fn nested(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<bool, Failure>> {
+            Box::pin(async { Ok(WindowSource::current().is_none()) })
+        }
+    }
+
+    async fn setup(node: bool) -> (World, mpsc::UnboundedReceiver<Request>) {
+        let world = World::new();
+        let (tx, rx) = mpsc::unbounded_channel();
+        world.kernel.system("probe", |_| {}, |ctx| {
+            ctx.provide::<ProbeV1>(Arc::new(Service(world.kernel.downgrade(), tx)));
+            Ok(())
+        }).unwrap();
+        let actions = Arc::new(Mutex::new(Vec::new()));
+        world.fakes.script("windows", move || {
+            let actions = actions.clone();
+            let mut last = 0;
+            plain(&[], move |message, out| {
+                match message {
+                    Inbound::Act { seq, .. } => lock(&actions).push(*seq),
+                    Inbound::Drive { name, .. } if name == "cancel" => out.said.push(Outbound::Cancel { id: last }),
+                    Inbound::Drive { name, .. } => {
+                        let during = lock(&actions).get(name.parse::<usize>().unwrap()).copied();
+                        last = out.call("probe/v1", "observe", serde_json::Value::Null, during);
+                    }
+                    _ => {}
+                }
+                Ok(())
+            })
+        });
+        if node {
+            world.fakes.node.store(true, Ordering::SeqCst);
+            let folder = world.package(ID, "1.0.0", "windows", "runtime = \"node\"");
+            std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+            world.kernel.install(folder, false, Patience::User).await.unwrap();
+        } else {
+            world.install(ID, "windows", "").await;
+        }
+        world.up(ID).await;
+        (world, rx)
+    }
+
+    async fn request(world: &World, rx: &mut mpsc::UnboundedReceiver<Request>, index: usize) -> Request {
+        world.kernel.drive(ID, index.to_string(), 0.0, true);
+        timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn delayed_calls_from_identical_surfaces_keep_their_own_window_and_share_only_their_click() {
+        for node in [false, true] {
+            let (world, mut rx) = setup(node).await;
+            let at = Surface::new(Point::Window, "same");
+            let (left, right) = (WindowIdentity::new(), WindowIdentity::new());
+            let original = left.source();
+            world.kernel.press_from(ID, at.clone(), UserAct::default(), "pick".into(), left.source());
+            world.kernel.act_from(ID, at.clone(), UserAct::default(), right.source());
+            let second = request(&world, &mut rx, 1).await;
+            let first = request(&world, &mut rx, 0).await;
+            assert_eq!(second.source, Some(right.source()));
+            assert_eq!(first.source, Some(left.source()));
+            drop(left);
+            let reopened = WindowIdentity::new();
+            world.kernel.act_from(ID, at.clone(), UserAct::default(), reopened.source());
+            assert!(!original.is_alive());
+            assert_ne!(original, reopened.source());
+            assert!(first.finish().await.click.unwrap().take("pick"));
+            assert!(second.finish().await.click.is_none());
+            let late = request(&world, &mut rx, 0).await;
+            assert_eq!(late.source, Some(original));
+            assert!(!late.finish().await.click.unwrap().take("pick"));
+            let new = request(&world, &mut rx, 2).await;
+            assert_eq!(new.source, Some(reopened.source()));
+            assert!(new.finish().await.by_user);
+            world.kernel.act(ID, at, UserAct::default());
+            let plain = request(&world, &mut rx, 3).await;
+            assert!(plain.source.is_none() && plain.finish().await.by_user);
+            let background = request(&world, &mut rx, 4).await;
+            assert!(background.source.is_none() && !background.finish().await.by_user);
+            world.kernel.close().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn aborting_or_stopping_never_lends_a_window_to_the_next_request() {
+        let (world, mut rx) = setup(true).await;
+        let window = WindowIdentity::new();
+        world.kernel.act_from(ID, Surface::page("p"), UserAct::default(), window.source());
+        let aborted = request(&world, &mut rx, 0).await;
+        world.kernel.drive(ID, "cancel".into(), 0.0, true);
+        assert!(timeout(Duration::from_secs(1), aborted.result).await.unwrap().is_err());
+        let stopped = request(&world, &mut rx, 0).await;
+        assert_eq!(stopped.source, Some(window.source()));
+        world.kernel.turn_off(ID, Why::User).await.unwrap();
+        assert!(stopped.result.await.is_err());
+        world.kernel.turn_on(ID).await.unwrap();
+        world.up(ID).await;
+        let old = request(&world, &mut rx, 0).await;
+        assert!(old.source.is_none() && !old.finish().await.by_user);
+        world.kernel.close().await;
     }
 }

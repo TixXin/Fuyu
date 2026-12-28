@@ -1,11 +1,12 @@
 use app_kit::{
-    Lang, Tone,
-    form::{Control, Field, Section, Value},
+    Tone,
+    form::{Control, Field, Section},
 };
+use app_shell_core::settings::Material;
 use gpui::SharedString;
 
-use super::{Page, Snapshot, Word, ACCENT, FONT, FOLLOW, IDLE, RELOAD, SECONDS, TARGET, prerequisite};
-use crate::{LookError, LookSnapshot};
+use super::{Lang, Page, Snapshot, Word, ACCENT, FONT, FOLLOW, IDLE, RELOAD, SECONDS, TARGET, blocked_by};
+use crate::{fresh::pages::moved, LookError, LookSnapshot, look, row::say};
 
 const SCALE: &str = "look/font_scale";
 const SHADE: &str = "look/shade";
@@ -26,6 +27,7 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
         hint: Word::LookGround.shared(lang),
         ..Section::default()
     };
+    let mut fade = Section { title: say(("渐透细调", "Fine-tune the fade"), lang), ..Section::default() };
     let mut opacity = Section { title: Word::LookOpacity.shared(lang), ..Section::default() };
     for group in snapshot.sections(fonts, lang) {
         for mut field in group.fields {
@@ -54,7 +56,8 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
                     }
                     colors.fields.push(field);
                 }
-                "look/opacity" | "look/island_opacity" | IDLE | SECONDS | TARGET => {
+                _ if key.starts_with(look::FADE) => fade.fields.push(field),
+                "look/material" | "look/opacity" | "look/island_opacity" | IDLE | SECONDS | TARGET => {
                     match key.as_ref() {
                         SECONDS => field.title = Word::LookDelay.shared(lang),
                         TARGET => field.title = Word::LookTarget.shared(lang),
@@ -67,28 +70,49 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
         }
     }
     text.fields.sort_by_key(|field| field.key != SCALE);
-    vec![text, colors, opacity]
+    vec![fade, colors, text, opacity]
+}
+
+fn on_page(mut groups: Vec<Section>, page: &str) -> Vec<Section> {
+    for group in &mut groups {
+        group.fields.retain(|field| moved(&field.key) == Some(page));
+    }
+    groups.retain(|group| !group.fields.is_empty());
+    groups
 }
 
 fn gate(field: &mut Field, snapshot: &LookSnapshot, lang: Lang) {
-    if let Some(key) = prerequisite(&field.key) {
-        match snapshot.value(key) {
-            Ok(Value::Flag(true)) if key == FOLLOW => field.blocked = Word::LookAccentFirst.shared(lang),
-            Ok(Value::Flag(false)) if key == IDLE => field.blocked = Word::LookIdleFirst.shared(lang),
-            Err(_) => field.blocked = Word::ReadFailed.shared(lang),
-            _ => {}
-        }
+    match blocked_by(snapshot, &field.key) {
+        Ok(None) => {}
+        Ok(Some(FOLLOW)) => field.blocked = Word::LookAccentFirst.shared(lang),
+        Ok(Some(look::FADE)) => field.blocked = say(("先选一种渐透", "Pick a fade first"), lang),
+        Ok(Some(_)) => field.blocked = Word::LookIdleFirst.shared(lang),
+        Err(_) => field.blocked = Word::ReadFailed.shared(lang),
     }
 }
 
-fn fold_idle(group: &mut Section, lang: Lang) {
+fn idle_details(group: &mut Section, snapshot: &LookSnapshot, lang: Lang) {
     let control = |key: &str| group.fields.iter()
         .find(|field| field.key == key && field.blocked.is_empty()).map(|field| &field.control);
-    let (Some(Control::Toggle(false)), Some(Control::Number { value: seconds, .. }),
-        Some(Control::Slider { value, unit, .. })) = (control(IDLE), control(SECONDS), control(TARGET))
+    let (Some(Control::Toggle(on)), Some(Control::Number { .. }),
+        Some(Control::Slider { unit, .. })) = (control(IDLE), control(SECONDS), control(TARGET))
     else { return };
-    let delay = format!("{seconds}{}", Word::NoticeSeconds.text(lang));
-    let target = format!("{value}{unit}");
+    let settings = snapshot.settings();
+    let delay = format!("{}{}", settings.idle_dim_seconds, Word::NoticeSeconds.text(lang));
+    let ratio = settings.idle_dim_opacity;
+    let places = ratio.to_string().split_once('.').map_or(0, |(_, digits)| digits.len().saturating_sub(2));
+    let target = format!("{:.*}{unit}", places, ratio * 100.0);
+    if *on {
+        for field in &mut group.fields {
+            let exact = match field.key.as_ref() {
+                SECONDS if settings.idle_dim_seconds.fract() != 0.0 => &delay,
+                TARGET if places > 0 => &target,
+                _ => continue,
+            };
+            field.help = Word::CurrentSetting.text(lang).replace("{}", exact).into();
+        }
+        return;
+    }
     group.fields.retain(|field| !matches!(field.key.as_ref(), SECONDS | TARGET));
     if let Some(idle) = group.fields.iter_mut().find(|field| field.key == IDLE) {
         idle.help = Word::LookIdleOff.text(lang).replacen("{}", &delay, 1).replace("{}", &target).into();
@@ -96,9 +120,9 @@ fn fold_idle(group: &mut Section, lang: Lang) {
 }
 
 impl Snapshot {
-    pub(in crate::fresh) fn index_sections(&self, lang: Lang) -> Vec<Section> {
+    pub(in crate::fresh) fn index_sections(&self, page: &str, lang: Lang) -> Vec<Section> {
         let Ok(snapshot) = &self.raw else { return Vec::new() };
-        let mut groups = grouped(snapshot, &[], lang);
+        let mut groups = on_page(grouped(snapshot, &[], lang), page);
         for group in &mut groups {
             group.fields.retain_mut(|field| {
                 if !field.blocked.is_empty() {
@@ -118,38 +142,46 @@ impl Snapshot {
 }
 
 impl Page {
-    pub(in crate::fresh) fn sections(&self, look: &Snapshot, lang: Lang) -> Vec<Section> {
-        let snapshot = match &look.raw {
+    pub(in crate::fresh) fn sections(&self, shown: &Snapshot, page: &str, lang: Lang) -> Vec<Section> {
+        let snapshot = match &shown.raw {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 let title = match error {
                     LookError::Unavailable => Word::LookUnavailable,
                     _ => Word::LookUnread,
                 };
-                let field = reload(RELOAD.into(), title.shared(lang), lang, self.reading);
+                let field = reload(RELOAD.into(), title.shared(lang), lang, self.reading.get());
                 return vec![Section { fields: vec![field], ..Section::default() }];
             }
         };
         let fonts = self.fonts.as_deref().unwrap_or_default();
-        let mut groups = grouped(snapshot, fonts, lang);
+        let mut groups = on_page(grouped(snapshot, fonts, lang), page);
+        let now = snapshot.settings();
+        let is_solid = now.material() == Material::Solid || (now.fade && now.fade_bar);
         for group in &mut groups {
-            fold_idle(group, lang);
+            group.fields.retain(|field| match field.key.as_ref() {
+                look::MATERIAL | look::FADE => false,
+                key if key.starts_with(look::FADE) => now.fade || !field.blocked.is_empty(),
+                "look/opacity" => !is_solid || !field.blocked.is_empty(),
+                _ => true,
+            });
+            idle_details(group, snapshot, lang);
             for field in &mut group.fields {
                 if !field.blocked.is_empty() {
-                    *field = reload(field.key.clone(), field.title.clone(), lang, self.reading)
+                    *field = reload(field.key.clone(), field.title.clone(), lang, self.reading.get())
                         .help(Word::LookInvalid.shared(lang));
                     continue;
                 }
                 gate(field, snapshot, lang);
                 match field.key.as_ref() {
-                    SHADE if look.shown.base.is_some() => field.help = Word::LookOverride.shared(lang),
+                    SHADE if shown.shown.base.is_some() => field.help = Word::LookOverride.shared(lang),
                     FONT if self.fonts.is_none() => field.blocked = Word::ReadingSetting.shared(lang),
                     FONT => {
-                        if let Some(name) = &look.shown.font && !fonts.contains(name) {
+                        if let Some(name) = &shown.shown.font && !fonts.contains(name) {
                             field.help = Word::LookFontMissing.text(lang).replace("{}", name).into();
                         }
                     }
-                    FOLLOW if look.shown.accent_from_system && self.comfort.is_some_and(|c| c.accent.is_none()) => {
+                    FOLLOW if shown.shown.accent_from_system && self.comfort.is_some_and(|c| c.accent.is_none()) => {
                         field.help = Word::LookAccentFallback.shared(lang);
                     }
                     "look/opacity" if self.comfort.is_some_and(|c| c.less_see_through) => {
@@ -157,11 +189,22 @@ impl Page {
                     }
                     _ => {}
                 }
-                if self.pending.contains(&field.key) || prerequisite(&field.key).is_some_and(|key| self.pending.contains(key)) {
+                if self.reading.get() {
+                    field.blocked = Word::ReadingSetting.shared(lang);
+                } else if self.pending_change(&field.key) {
                     field.blocked = Word::SavingSetting.shared(lang);
+                }
+                let at_default = match field.key.as_ref() {
+                    SECONDS | TARGET => snapshot.changed(&field.key) == Ok(false),
+                    _ => !field.changed(),
+                };
+                if field.blocked.is_empty() && at_default && snapshot.is_explicit(&field.key) == Ok(true) {
+                    let hint = say(("已指定此值。还原后跟随默认设置。", "Value set manually. Reset to follow the default."), lang);
+                    field.help = if field.help.is_empty() { hint } else { format!("{}\n{hint}", field.help).into() };
                 }
             }
         }
+        groups.retain(|group| !group.fields.is_empty());
         groups
     }
 }

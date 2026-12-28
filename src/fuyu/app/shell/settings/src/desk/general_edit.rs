@@ -36,21 +36,27 @@ fn save<T: Copy + Eq>(
     }
 }
 
-pub(super) fn language(kept: &Preferences, original: Language, proposed: Language) -> GeneralSave<Language> {
-    let read = |raw: Option<&Value>| match raw {
+pub(super) fn read_language(raw: Option<&Value>) -> Option<Language> {
+    match raw {
         None => Some(Language::System),
         Some(value) if value.is_string() => Language::deserialize(value).ok(),
         Some(_) => None,
-    };
-    save(kept, LANGUAGE, original, proposed, read, |lang| json!(lang))
+    }
+}
+
+pub(super) fn read_visibility(raw: Option<&Value>) -> Option<bool> {
+    match raw {
+        None => Some(true),
+        Some(value) => value.as_bool().map(|off| !off),
+    }
+}
+
+pub(super) fn language(kept: &Preferences, original: Language, proposed: Language) -> GeneralSave<Language> {
+    save(kept, LANGUAGE, original, proposed, read_language, |lang| json!(lang))
 }
 
 pub(super) fn visibility(kept: &Preferences, original: bool, proposed: bool) -> GeneralSave<bool> {
-    let read = |raw: Option<&Value>| match raw {
-        None => Some(true),
-        Some(value) => value.as_bool().map(|off| !off),
-    };
-    save(kept, "island_off", original, proposed, read, |shown| Value::Bool(!shown))
+    save(kept, "island_off", original, proposed, read_visibility, |shown| Value::Bool(!shown))
 }
 
 #[cfg(test)]

@@ -83,12 +83,22 @@ impl Review {
                 Lang::En => format!("Now: {current}  ·  Previous choice not recorded"),
             }
         };
+        let warning = self.login_warning.as_ref()
+            .filter(|(id, value, _)| *id == entry.id && *value == now)
+            .map(|(_, _, word)| *word);
         let status = if self.checking {
             Word::ReadingSetting.shared(lang)
         } else if field(&entry.target).is_some_and(|key| pending(&self.shown, key)) {
             Word::SavingSetting.shared(lang)
         } else if now.is_none() {
             text(lang, "请重新读取", "Reload to check")
+        } else if let Some(word) = warning {
+            match word {
+                Word::LoginPendingMac => text(lang, "等待允许", "Awaiting approval"),
+                Word::LoginPending => text(lang, "Windows 未启用", "Disabled by Windows"),
+                Word::LoginFailed | Word::LoginFailedMac | Word::LoginPathLong | Word::LoginPathInvalid => Word::NotApplied.shared(lang),
+                _ => word.shared(lang),
+            }
         } else if change.is_some_and(|change| Some(change.to) == now) {
             text(lang, "已是所选值，无需再改", "Already set as chosen")
         } else if self.changed.contains(&entry.id.number()) {
@@ -99,6 +109,9 @@ impl Review {
             text(lang, "结果待核对", "Check the result")
         };
         let hint = match entry.target {
+            SaveTarget::AtLogin if let Some(word @ (Word::LoginPathLong | Word::LoginPathInvalid)) = warning => {
+                word.shared(lang)
+            }
             SaveTarget::Language { .. } => Word::AppLanguageHelp.shared(lang),
             SaveTarget::IslandShown { .. } if cfg!(target_os = "macos") => {
                 text(lang, "隐藏后浮屿仍在运行，可从菜单栏找回岛", "Fuyu keeps running. Restore the island from the menu bar")

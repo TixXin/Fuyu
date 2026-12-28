@@ -1,3 +1,5 @@
+#[cfg(any(windows, test))]
+mod numpad;
 mod parse;
 mod press;
 mod rule;

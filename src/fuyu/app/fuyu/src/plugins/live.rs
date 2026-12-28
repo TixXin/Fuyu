@@ -68,11 +68,12 @@ struct Source {
 }
 
 impl Source {
-    fn watch(&mut self, at: &At, page: &Entity<Page>, binding: u64) {
+    fn watch(&mut self, at: &At, page: &Entity<Page>, binding: u64) -> bool {
         if self.watchers.get(at).is_some_and(|watcher| watcher.page.entity_id() == page.entity_id()) {
-            return;
+            return false;
         }
         self.watchers.insert(at.clone(), Watcher { page: page.downgrade(), binding });
+        true
     }
 
     fn writable(&self) -> Option<&Live> {
@@ -152,7 +153,7 @@ impl Bridge {
             bindings.clock += 1;
             let generation = bindings.clock;
             let source = bindings.channels.entry(channel).or_default();
-            source.watch(at, page, generation);
+            let rebound = source.watch(at, page, generation);
             if source.listening.is_none() && matches!(name.as_str(), AUDIO | SCREEN) {
                 source.generation = generation;
                 let inbox = self.inbox.clone();
@@ -170,8 +171,12 @@ impl Bridge {
                 }.ok();
             }
             let live = source.now.clone().unwrap_or_else(unknown);
-            page.update(cx, |page, cx| page.set_live(&name, live, cx));
+            page.update(cx, |page, cx| page.bind_live(&name, live, rebound, cx));
         }
+        let writers = page.read(cx).writers();
+        bindings.pending.retain(|_, queue| {
+            queue.retain(|input| input.finished || input.at != *at || writers.accepts(&input.writer))
+        });
     }
 
     pub(super) fn unbind(&self, at: &At, _: &mut App) {
@@ -231,13 +236,13 @@ impl Bridge {
         bindings.changed(&channel, cx);
     }
 
-    pub(super) fn drive(&self, at: &At, name: String, value: f64, final_value: bool, cx: &mut App) {
+    pub(super) fn drive(&self, at: &At, writer: Arc<str>, value: f64, final_value: bool, cx: &mut App) {
         let Some(kernel) = self.kernel().filter(|_| value.is_finite()) else { return };
-        let channel = key(&at.plugin, &name);
-        let Some(input) = self.input(at, &channel, value, final_value, cx) else { return };
+        let channel = key(&at.plugin, &writer);
+        let Some(input) = self.input(at, &channel, writer, value, final_value, cx) else { return };
         if final_value && !channel.0.is_empty() {
             self.bindings.borrow_mut().pending.remove(&channel);
-            kernel.drive(&at.plugin, name, value, true);
+            kernel.drive(&at.plugin, channel.1, value, true);
             return;
         }
         let kernel = Arc::downgrade(&kernel);

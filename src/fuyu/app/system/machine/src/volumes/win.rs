@@ -31,6 +31,8 @@ use windows::{
 
 use super::{Bays, Report};
 
+mod eject;
+
 const REMOVABLE: u32 = 2;
 const FIXED: u32 = 3;
 const LONGEST: usize = 261;
@@ -53,6 +55,10 @@ impl Bays for System {
             })
             .collect();
         Ok(found)
+    }
+
+    fn eject(&self, root: &str) -> Result<()> {
+        eject::eject(root)
     }
 
     fn watch(&self, report: Report) -> Result<Subscription> {

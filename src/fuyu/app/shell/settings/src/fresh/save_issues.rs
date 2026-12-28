@@ -1,4 +1,5 @@
 mod copy;
+mod keep;
 mod panel;
 
 use std::{
@@ -16,7 +17,7 @@ use super::{
 };
 use crate::{
     SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveSnapshot, SaveTarget,
-    SaveWindow, language, pages::GENERAL, startup,
+    SaveWindow, Word, language, pages::GENERAL, startup,
 };
 
 const PER_PAGE: usize = 2;
@@ -46,9 +47,12 @@ pub(super) struct Review {
     shown: Arc<SaveSnapshot>,
     completed: u64,
     local: HashMap<&'static str, (SaveId, Change)>,
+    pub(super) login_warning: Option<(SaveId, Option<Setting>, Word)>,
     changed: HashSet<u64>,
     checking: bool,
-    keeping: Option<(Arc<SaveSnapshot>, SaveId, Setting)>,
+    keeping: Option<keep::Pending>,
+    feedback: HashMap<u64, keep::Problem>,
+    generation: u64,
     open: bool,
     done: bool,
     start: usize,
@@ -59,7 +63,7 @@ pub(super) struct Review {
 }
 
 impl Review {
-    pub(super) fn register(&mut self, change: Change, retry: Option<&SaveId>) -> Option<SaveRequest> {
+    pub(super) fn register(&mut self, change: Change, retry: Option<&SaveId>, replacing: Option<&SaveId>) -> Option<SaveRequest> {
         let target = change.target()?;
         let key = change.to.key();
         let request = if let Some(id) = retry {
@@ -72,7 +76,14 @@ impl Review {
             }
             self.owner.claim_retry(&self.shown, id)?.1
         } else {
-            if pending(&self.log.view(), key) {
+            let shown = self.log.view();
+            if let Some(previous) = replacing {
+                if target != SaveTarget::AtLogin || shown.omitted_pending > 0
+                    || !self.current(previous, change)
+                {
+                    return None;
+                }
+            } else if pending(&shown, key) {
                 return None;
             }
             self.owner.begin(target)
@@ -127,16 +138,12 @@ impl Review {
     }
 
     pub(super) fn read(&mut self, known: &Known) {
-        self.checking = false;
+        self.checked_keep(known);
+        self.login_warning.take_if(|(_, value, _)| *value != known.facts.at_login.map(Setting::Login));
         for entry in self.shown.entries.iter().filter(attention) {
             if let Some(change) = self.change(entry) && change.from.current(known) != Some(change.from) {
                 self.changed.insert(entry.id.number());
             }
-        }
-        if let Some((shown, id, value)) = self.keeping.take()
-            && self.open && value.current(known) == Some(value) && !pending(&shown, value.key())
-        {
-            self.log.acknowledge_shown(&shown, &id);
         }
     }
 
@@ -145,11 +152,15 @@ impl Review {
     }
 
     fn update(&mut self, shown: Arc<SaveSnapshot>, window: &mut Window, cx: &mut Context<FreshSettings>) {
+        if !Arc::ptr_eq(&self.shown, &shown) {
+            self.cancel_keep();
+        }
         let focused = self.rows.iter().position(|row| row.contains_focused(window, cx));
         let before = focused.and_then(|slot| self.shown.entries.iter().filter(attention).nth(self.start + slot));
         let remaining = shown.entries.iter().filter(attention).count();
         let moved = before.is_some_and(|old| !shown.entries.iter().any(|entry| entry.id == old.id));
         self.changed.retain(|number| shown.entries.iter().any(|entry| entry.id.number() == *number));
+        self.feedback.retain(|number, _| shown.entries.iter().any(|entry| entry.id.number() == *number));
         self.local.retain(|_, (id, _)| shown.entries.iter().any(|entry| *id == entry.id));
         self.start = self.start.min(remaining.saturating_sub(1) / PER_PAGE * PER_PAGE);
         self.shown = shown;
@@ -213,9 +224,12 @@ impl FreshSettings {
             shown,
             completed,
             local: HashMap::new(),
+            login_warning: None,
             changed: HashSet::new(),
             checking: true,
             keeping: None,
+            feedback: HashMap::new(),
+            generation: 0,
             open: false,
             done: false,
             start: 0,
@@ -229,11 +243,12 @@ impl FreshSettings {
     }
 
     pub(super) fn close_review(&mut self, cx: &mut Context<Self>) {
+        self.general.dismiss_login();
         if let Some(review) = &mut self.issues {
             review.open = false;
             review.done = false;
             review.start = 0;
-            review.keeping = None;
+            review.cancel_keep();
             cx.notify();
         }
     }

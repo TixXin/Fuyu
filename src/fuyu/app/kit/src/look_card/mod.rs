@@ -1,14 +1,19 @@
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
+use gpui::{App, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rgb, size, transparent_black};
 
-use crate::{control::{Cut, Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
 const TALL: f32 = 58.0;
 const AROUND: f32 = 4.0;
 const EDGE: f32 = 1.5;
+const SHARE: f32 = 0.76;
+const HIGH: f32 = 34.0;
+const DEEP_HIGH: f32 = 50.0;
+const DEEP: u32 = 0x24_4a80;
+const PALE: u32 = 0xc8_d5e8;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colors {
@@ -23,6 +28,15 @@ impl Colors {
     }
 }
 
+#[derive(Clone)]
+pub struct Pane {
+    pub wall: Option<Arc<RenderImage>>,
+    pub behind: Option<Arc<RenderImage>>,
+    pub opacity: f32,
+    pub rim: bool,
+    pub fade: Vec<(f32, Hsla)>,
+}
+
 type Hover = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
@@ -32,6 +46,7 @@ pub struct LookCard {
     colors: Colors,
     family: Option<SharedString>,
     radius: f32,
+    pane: Option<Pane>,
     picked: bool,
     focus: Option<FocusHandle>,
     place: Option<(usize, usize)>,
@@ -41,7 +56,7 @@ pub struct LookCard {
 
 impl LookCard {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, colors: Colors) -> Self {
-        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, focus: None, place: None, on_press: None, on_hover: None }
+        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, pane: None, picked: false, focus: None, place: None, on_press: None, on_hover: None }
     }
 
     pub fn family(mut self, family: Option<impl Into<SharedString>>) -> Self {
@@ -51,6 +66,11 @@ impl LookCard {
 
     pub fn radius(mut self, radius: f32) -> Self {
         self.radius = radius;
+        self
+    }
+
+    pub fn pane(mut self, pane: Pane) -> Self {
+        self.pane = Some(pane);
         self
     }
 
@@ -70,9 +90,31 @@ impl LookCard {
     }
 }
 
+fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
+    let night = linear_gradient(135.0, linear_color_stop(rgb(DEEP), 0.3), linear_color_stop(rgb(PALE), 0.7));
+    div().absolute().inset_0().rounded(round).when(pane.wall.is_none(), |made| made.bg(night)).child(canvas(|_, _, _| {}, move |at, (), window, _| {
+        let one = window.rem_size();
+        let wide = at.size.width * SHARE;
+        let island = Bounds::new(at.origin + point((at.size.width - wide) * 0.5, px(0.0)), size(wide, unit(if pane.fade.is_empty() { HIGH } else { DEEP_HIGH }).to_pixels(one)));
+        let low = low.to_pixels(one);
+        let corners = Corners { bottom_left: low, bottom_right: low, ..Corners::default() };
+        if let Some(wall) = pane.wall {
+            let whole = ObjectFit::Cover.get_bounds(at, wall.size(0));
+            drop(window.paint_image(at, whole, Corners::all(round.to_pixels(one)), wall, 0, false));
+            if let Some(behind) = pane.behind {
+                drop(window.paint_image(island, whole, corners, behind, 0, false));
+            }
+        }
+        if pane.rim {
+            paint_rim(island, px(0.0), low, window);
+        }
+        paint_fade(island, &pane.fade, window, |color, window| window.paint_quad(fill(island, color).corner_radii(corners)));
+    }).size_full())
+}
+
 impl RenderOnce for LookCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, colors, family, radius, picked, focus: held, place, on_press, on_hover } = self;
+        let Self { id, name, colors, family, radius, pane, picked, focus: held, place, on_press, on_hover } = self;
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
         lit.update(cx, |lit, cx| lit.aim(f32::from(u8::from(picked)), cx));
@@ -80,11 +122,11 @@ impl RenderOnce for LookCard {
         let (accent, ink) = (rgb(colors.accent), rgb(colors.ink()));
         let low = unit((radius * 0.5).clamp(6.0, 17.0));
         let island = div()
-            .w(gpui::relative(0.76))
-            .h(unit(34.0))
+            .w(gpui::relative(SHARE))
+            .h(unit(HIGH))
             .rounded_bl(low)
             .rounded_br(low)
-            .bg(rgb(colors.base))
+            .bg(rgb(colors.base).opacity(pane.as_ref().map_or(1.0, |pane| if pane.fade.is_empty() { pane.opacity } else { 0.0 })))
             .px(unit(9.0))
             .flex()
             .items_center()
@@ -102,6 +144,7 @@ impl RenderOnce for LookCard {
             .rounded(theme.radius(Radius::Medium))
             .overflow_hidden()
             .bg(theme.colors.press)
+            .children(pane.map(|pane| hung(pane, theme.radius(Radius::Medium), low)))
             .flex()
             .justify_center()
             .items_start()

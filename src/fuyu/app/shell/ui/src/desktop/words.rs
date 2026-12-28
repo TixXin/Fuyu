@@ -12,4 +12,5 @@ words! {
     Settings: "组件设置", "Widget settings";
     Remove: "移除", "Remove";
     Gone: "插件没装或关着", "Plugin missing or off";
+    Exposed: "无法对录屏隐藏", "Can't hide from capture";
 }

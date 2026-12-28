@@ -72,6 +72,7 @@ for (const file of program.getSourceFiles()) {
   function visit(node) {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const method = node.expression.name.text
+      if (method === 'patchSettings') uses.add(names.OwnSettingsV1)
       if (method === 'watch' || method === 'service') {
         let arg = node.arguments[0]
         while (arg && ts.isPropertyAccessExpression(arg)) arg = arg.expression

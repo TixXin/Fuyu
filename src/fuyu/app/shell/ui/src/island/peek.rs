@@ -1,3 +1,4 @@
+mod expand;
 mod targets;
 
 use std::collections::HashMap;
@@ -34,6 +35,7 @@ pub(super) struct PeekState {
     pub(super) opening: Option<HoverWait>,
     close_at: Option<f64>,
     expand_at: Option<f64>,
+    expand_delay_ms: f64,
     rotate_from: f64,
     paused_elapsed: Option<f64>,
     manual_turn: Option<usize>,
@@ -55,6 +57,7 @@ impl Default for PeekState {
             opening: None,
             close_at: None,
             expand_at: None,
+            expand_delay_ms: 0.0,
             rotate_from: 0.0,
             paused_elapsed: None,
             manual_turn: None,
@@ -66,6 +69,7 @@ struct Chosen<'a> {
     ordered: Vec<Peek>,
     dots: Vec<Dot>,
     entries: Vec<&'a HoverEntry>,
+    matched: bool,
 }
 
 impl Island {
@@ -100,6 +104,8 @@ impl Island {
     }
 
     pub(super) fn drop_hovers(&mut self, plugin: &str, cx: &mut Context<Self>) {
+        let at = now(cx);
+        let before = self.peek_due_at(at);
         self.peek.entries.retain(|entry| entry.plugin != plugin);
         let kept: Vec<_> = self
             .peek
@@ -108,7 +114,10 @@ impl Island {
             .map(|entry| entry.key.clone())
             .collect();
         self.peek.since.retain(|key, _| kept.contains(key));
-        self.peek_sync(now(cx));
+        self.peek_sync(at);
+        if self.peek_due_at(at) != before {
+            self.refresh_waits(cx);
+        }
         self.report_hovers(cx);
     }
 
@@ -220,6 +229,7 @@ impl Island {
             .and_then(|item| peek::for_item(&candidates, item, &self.settings.peek))
             .cloned();
 
+        let has_match = matched.is_some();
         let (shown, active_turn) = if let Some(first) = matched {
             let index = ordered
                 .iter()
@@ -295,6 +305,7 @@ impl Island {
             ordered,
             dots,
             entries,
+            matched: has_match,
         }
     }
 
@@ -359,6 +370,7 @@ impl Island {
         self.peek.paused_elapsed = None;
         self.peek.manual_turn = None;
         self.peek.expand_at = None;
+        self.peek.expand_delay_ms = 0.0;
     }
 
     pub(super) fn close_peek(&mut self, disarm: bool) {
@@ -367,6 +379,7 @@ impl Island {
         self.peek.opening = None;
         self.peek.close_at = None;
         self.peek.expand_at = None;
+        self.peek.expand_delay_ms = 0.0;
         self.peek.card_hovered = false;
         self.peek.paused_elapsed = None;
         self.peek.manual_turn = None;
@@ -429,33 +442,11 @@ impl Island {
         }
     }
 
-    fn should_expand_peek(&self) -> bool {
-        self.settings.peek_auto_expand_ms > 0.0
-            && self.peek.open
-            && self.wanted_face() == Face::Peek
-            && self.session.is_hovering()
-            && !self.hover_blocked()
-            && self.spot.is_some()
-            && !self.rests_on_button()
-    }
-
-    pub(super) fn peek_expand_changed(&self) -> bool {
-        self.should_expand_peek() != self.peek.expand_at.is_some()
-    }
-
-    pub(super) fn sync_peek_expand(&mut self, at: f64) -> bool {
-        let expand = self.should_expand_peek();
-        if expand == self.peek.expand_at.is_some() {
-            return false;
-        }
-        self.peek.expand_at = expand.then_some(at + self.settings.peek_auto_expand_ms);
-        true
-    }
-
     pub(super) fn peek_hover(&mut self, inside: bool, at: f64) {
         if !inside {
             self.peek.opening = None;
             self.peek.expand_at = None;
+            self.peek.expand_delay_ms = 0.0;
             self.peek.card_hovered = false;
             self.peek.paused_elapsed = None;
             self.peek.hovered_item = None;
@@ -472,18 +463,7 @@ impl Island {
     pub(super) fn peek_moved(&mut self, spot: Option<(f64, f64)>, inside: bool, at: f64) -> bool {
         let in_drawer =
             inside && self.shows_peek() && spot.is_some_and(|spot| self.in_peek_drawer_spot(spot));
-        let mut changed = inside && self.sync_peek_expand(at);
-        if in_drawer && !self.peek.card_hovered {
-            self.peek.card_hovered = true;
-            self.peek.paused_elapsed = Some((at - self.peek.rotate_from).max(0.0));
-            changed = true;
-        } else if !in_drawer && self.peek.card_hovered {
-            self.peek.card_hovered = false;
-            if let Some(elapsed) = self.peek.paused_elapsed.take() {
-                self.peek.rotate_from = at - elapsed;
-            }
-            changed = true;
-        }
+        let mut changed = self.set_peek_card_hovered(in_drawer, at);
         if !inside {
             if self.peek.hovered_item.take().is_some() {
                 changed = true;
@@ -498,37 +478,10 @@ impl Island {
                 changed = true;
             }
         }
-        changed
-    }
-
-    fn bar_item_at(&self, spot: (f64, f64)) -> Option<SharedString> {
-        let spots = self.peek.item_spots.borrow();
-        spots
-            .iter()
-            .find(|(_, bounds)| bounds.contains(spot))
-            .map(|(key, _)| key.clone())
-    }
-
-    pub(crate) fn in_peek_drawer(&self, at: Point<Pixels>) -> bool {
-        self.in_peek_drawer_spot((f64::from(f32::from(at.x)), f64::from(f32::from(at.y))))
-    }
-
-    pub(super) fn in_peek_drawer_spot(&self, (x, y): (f64, f64)) -> bool {
-        if !self.shows_peek() {
-            return false;
+        if inside && self.session.is_hovering() && self.sync_peek_expand(at) {
+            changed = true;
         }
-        let Some(drawn) = self.drawn else {
-            return false;
-        };
-        let (peek_width, peek_height) = self.peek_size();
-        let drawer_height = peek::DRAWER.min(peek_height);
-        let center_x = f64::from(drawn.left) + f64::from(drawn.width) / 2.0;
-        let width = peek_width.max(f64::from(drawn.width));
-        let left = center_x - width / 2.0;
-        let right = center_x + width / 2.0;
-        let drawer_top = f64::from(drawn.top) + (peek_height - drawer_height).max(0.0);
-        let bottom = f64::from(drawn.top) + peek_height.max(f64::from(drawn.height));
-        (left..=right).contains(&x) && (drawer_top..=bottom).contains(&y)
+        changed
     }
 
     pub(super) fn peek_mouse_down(
@@ -639,7 +592,7 @@ impl Island {
                 && self.settings.peek.rotates
                 && !urgent
                 && !self.peek.card_hovered
-                && self.peek.hovered_item.is_none()
+                && !chosen.matched
                 && self.peek.manual_turn.is_none()
             {
                 let elapsed = (at - self.peek.rotate_from).max(0.0);

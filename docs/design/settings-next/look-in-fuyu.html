@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>外观并进浮屿页 · 预览</title>
+<style>
+:root{--ground:#262628;--sheet:#1e1e1f;--card:#2f2f30;--ctl:#434345;--line:#ffffff14;--ink:#f3f3f4;--dim:#a9a9ad;--hover:#ffffff0d;--on:#ffffff17;--acc:#74d6ff;--accink:#05212e;--wash:#74d6ff33;--page:#141415;--desk:#ffffff1c;--shadow:0 24px 80px #0009}
+.light{--ground:#f0f0f2;--sheet:#fff;--card:#f4f4f6;--ctl:#e3e3e7;--line:#0000001a;--ink:#1b1b1f;--dim:#66666d;--hover:#0000000a;--on:#00000014;--acc:#0a6c9c;--accink:#fff;--wash:#0a6c9c22;--page:#d9d9de;--desk:#00000012;--shadow:0 24px 70px #0003}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:500 13px/1.45 -apple-system,"SF Pro Text","PingFang SC","Segoe UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{width:16px;height:16px;flex:none;display:block}
+.top,.notes{max-width:1120px;margin:0 auto;padding:20px 0}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top h1{font-size:16px;margin:0}
+.top p{margin:0;color:var(--dim);flex:1;min-width:220px}
+.pick{display:flex;background:var(--ground);border-radius:99px;padding:3px}
+.pick button{padding:5px 13px;border-radius:99px;color:var(--dim)}
+.pick .on{background:var(--ctl);color:var(--ink)}
+.win{width:1120px;height:760px;margin:0 auto;background:var(--ground);border-radius:14px;box-shadow:var(--shadow);display:grid;grid-template:52px 1fr/252px 1fr;overflow:hidden;position:relative}
+.bar1{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding-right:16px;color:var(--dim)}
+.caps{display:flex;background:var(--hover);border-radius:99px;padding:2px}
+.caps span{width:36px;height:34px;display:grid;place-items:center;border-radius:99px}
+.caps span:first-child{background:var(--on);color:var(--ink)}
+.bar2{display:flex;align-items:center;gap:16px;padding:0 16px 0 28px;color:var(--dim)}
+.bar2 b{color:var(--ink);font-weight:650}
+.bar2 i{flex:1}
+.side{padding:6px 8px 8px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.side button{display:flex;align-items:center;gap:9px;height:30px;padding:0 10px;border-radius:8px;text-align:left;flex:none;color:var(--ink)}
+.side button svg{color:var(--dim)}
+.side button:hover{background:var(--hover)}
+.side .on{background:var(--on)}
+.side hr{width:calc(100% - 20px);border:0;border-top:1px solid var(--line);margin:5px 10px;flex:none}
+.side .in{margin-left:18px;padding-left:16px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:2px;flex:none}
+.side s{flex:1}
+.badge{margin-left:auto;min-width:18px;height:18px;border-radius:9px;background:#e25b5b44;color:#ff9c9c;font-size:11px;display:grid;place-items:center}
+.light .badge{color:#b02a2a}
+.sheet{background:var(--sheet);border:1px solid var(--line);border-radius:14px;margin:0 6px 6px 0;overflow:hidden;display:flex;flex-direction:column;min-width:0;position:relative}
+.head{padding:24px 28px 0;flex:none}
+.wide{max-width:920px;margin:0 auto}
+.desk{position:relative;height:300px;border-radius:20px;overflow:hidden;background:radial-gradient(90% 120% at 12% 100%,#e98a6b,transparent 58%),radial-gradient(80% 110% at 88% 95%,#6f5bb5,transparent 60%),radial-gradient(70% 90% at 50% 0,#2c5f91,transparent 70%),linear-gradient(#1d3c66,#8a6a92)}
+.desk:after{content:"";position:absolute;inset:0;border-radius:20px;box-shadow:inset 0 0 0 1px #ffffff1a;pointer-events:none}
+.isle{position:absolute;top:0;left:50%;transform:translateX(-50%);cursor:pointer;color:var(--iink);transition:width var(--t) var(--ez),height var(--t) var(--ez),opacity .25s;font-family:var(--face);filter:none}
+.isle.still{transition:none}
+.isle .bg{position:absolute;inset:0;background:var(--ibase);opacity:var(--bgo);border-radius:0 0 var(--r) var(--r);transition:background .25s,border-radius .25s}
+.isle .bg:before,.isle .bg:after{content:"";position:absolute;top:0;width:12px;height:12px;background:radial-gradient(circle at 0 100%,transparent 11.5px,var(--ibase) 12px);left:-12px}
+.isle .bg:after{left:auto;right:-12px;background:radial-gradient(circle at 100% 100%,transparent 11.5px,var(--ibase) 12px)}
+.clip{position:absolute;inset:0;overflow:hidden;border-radius:0 0 var(--r) var(--r)}
+.row0{position:absolute;inset:0;display:flex;align-items:center;gap:12px;padding:0 15px;font-weight:600;transition:opacity .16s;white-space:nowrap;font-size:calc(13px*var(--fs))}
+.row0 .z{display:flex;gap:12px;align-items:center;flex:1}
+.row0 .z:nth-child(2){justify-content:center;flex:0 1 auto}
+.row0 .z:nth-child(3){justify-content:flex-end}
+.row0.mid .z{flex:0 1 auto}.row0.mid{justify-content:center}
+.it{display:flex;gap:5px;align-items:center}
+.it svg{width:15px;height:15px}
+.more{background:color-mix(in srgb,var(--iink) 15%,transparent);border-radius:99px;padding:3px 9px;font-size:.85em}
+.ring{width:16px;height:16px;border-radius:50%;background:conic-gradient(from 0deg,var(--iacc) 55%,color-mix(in srgb,var(--iink) 22%,transparent) 0);-webkit-mask:radial-gradient(closest-side,transparent 68%,#000 72%);mask:radial-gradient(closest-side,transparent 68%,#000 72%)}
+.pan{position:absolute;top:0;left:0;transform-origin:0 0;padding:12px 18px;display:flex;flex-direction:column;transition:opacity .2s;font-size:calc(15px*var(--fs))}
+.ptop{display:flex;gap:8px;align-items:center}
+.ptop span{width:30px;height:30px;border-radius:50%;display:grid;place-items:center}
+.ptop .on,.dot{background:color-mix(in srgb,var(--iink) 14%,transparent)}
+.ptop .on{color:var(--iacc)}
+.ptop i,.pend i{flex:1}
+.pmid{flex:1;display:flex;align-items:center;gap:26px;min-height:0;padding:0 6px}
+.pmid .ring{width:130px;height:130px;-webkit-mask:radial-gradient(closest-side,transparent 86%,#000 87%);mask:radial-gradient(closest-side,transparent 86%,#000 87%)}
+.pmid strong{font-size:2em;display:block;line-height:1.2}
+.pbtn{display:flex;gap:9px;margin-top:12px}
+.pbtn span{padding:6px 14px;border-radius:10px;background:color-mix(in srgb,var(--iink) 14%,transparent);font-size:.88em}
+.pbtn span:first-child{background:var(--iacc);color:var(--ibase)}
+.isle.closed .pan,.isle.open .row0{opacity:0;pointer-events:none}
+.grip{position:absolute;display:none;z-index:3}
+.sizing .grip{display:block}
+.grip:after{content:"";position:absolute;background:#fff;border-radius:9px;box-shadow:0 1px 5px #0008}
+.gx{top:0;bottom:14px;width:18px;cursor:ew-resize;touch-action:none}
+.gx.l{left:-9px}.gx.e{right:-9px}
+.gx:after{width:5px;height:min(34px,70%);left:6.5px;top:50%;transform:translateY(-40%)}
+.gy{left:14px;right:14px;height:18px;bottom:-9px;cursor:ns-resize;touch-action:none}
+.gy:after{height:5px;width:44px;top:6.5px;left:50%;transform:translateX(-50%)}
+.say{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#0009;color:#fff;border-radius:99px;padding:5px 13px;font-size:12px;white-space:nowrap;pointer-events:none}
+.tabs{display:flex;align-items:center;gap:12px;margin-top:14px;height:36px}
+.seg{position:relative;display:flex;background:var(--card);border-radius:99px;padding:3px}
+.seg button{position:relative;z-index:1;display:flex;align-items:center;gap:6px;height:30px;padding:0 14px;border-radius:99px;color:var(--dim);white-space:nowrap;transition:color .2s}
+.seg button:hover,.seg .on{color:var(--ink)}
+.seg em{position:absolute;top:3px;height:30px;border-radius:99px;background:var(--ctl);transition:left .28s cubic-bezier(.3,1.2,.4,1),width .28s cubic-bezier(.3,1.2,.4,1)}
+.saved{margin-left:auto;color:var(--dim);display:flex;gap:10px;align-items:center;white-space:nowrap}
+.saved button{color:var(--acc)}
+.body{flex:1;overflow:auto;padding:14px 28px 28px;min-height:0;scrollbar-width:thin;scrollbar-color:var(--ctl) transparent}
+.h{display:flex;align-items:baseline;gap:12px;min-height:24px;margin:0 4px 6px;color:var(--dim)}
+.h b{color:var(--ink);font-weight:650;white-space:nowrap}
+.sec{scroll-margin-top:14px}
+.sec+.sec{margin-top:18px}
+.big>.h b{font-size:15px}
+.card{background:var(--card);border-radius:12px}
+.r{display:flex;align-items:center;gap:14px;min-height:46px;padding:8px 12px;border-top:1px solid var(--line)}
+.r:first-child{border-top:0}
+.r>div:first-child{flex:1;min-width:0}
+.r small{display:block;color:var(--dim);font-size:12px;font-weight:450}
+.r.off{opacity:.45}
+.sw{width:34px;height:20px;border-radius:99px;background:var(--ctl);position:relative;transition:background .2s;flex:none}
+.sw:after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .2s}
+.sw[aria-checked=true]{background:var(--acc)}.sw[aria-checked=true]:after{left:16px;background:var(--accink)}
+.ps{display:flex;gap:6px;flex-wrap:wrap}
+.ps button{background:var(--ctl);border-radius:99px;padding:5px 12px}
+.ps .on{background:var(--wash);color:var(--acc)}
+input[type=range]{width:160px;accent-color:var(--acc);flex:none}
+.val{width:66px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+select{font:inherit;color:inherit;background:var(--ctl);border:0;border-radius:8px;padding:6px 10px;width:180px}
+.col{display:flex;align-items:center;gap:8px}
+.col input{width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:8px;background:none}
+.col button{background:var(--ctl);border-radius:8px;padding:4px 10px}
+.zones{display:grid;grid-template-columns:repeat(3,1fr)}
+.zone{padding:10px 12px 12px;min-height:84px;border-left:1px solid var(--line)}
+.zone:first-child{border-left:0}
+.zone.line{border-left:0;border-top:1px solid var(--line);min-height:0}
+.zone.over{background:var(--wash)}
+.zone h4{margin:0 0 8px;font-size:12.5px;font-weight:650}.zone h4 span{color:var(--dim);margin-left:5px;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:7px;min-height:32px}
+.chip{display:flex;align-items:center;gap:7px;height:32px;padding:0 6px 0 11px;border-radius:99px;background:var(--ctl);cursor:grab}
+.chip svg{color:var(--acc)}
+.chip button{width:20px;height:20px;border-radius:50%;color:var(--dim);display:grid;place-items:center}
+.chip button:hover{background:var(--on);color:var(--ink)}
+.none{color:var(--dim);line-height:32px}
+.wall{display:grid;grid-template-columns:repeat(6,1fr);gap:8px 10px}
+.th{border-radius:12px;padding:4px 4px 6px;text-align:center;color:var(--dim)}
+.th.on{background:var(--wash);color:var(--acc)}
+.th div{height:58px;background:var(--desk);border-radius:10px;overflow:hidden;margin-bottom:5px}
+.th p{margin:0 auto;width:76%;height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 9px;font-weight:650;transition:height .2s}
+.th:hover p{height:39px}
+.th u{width:11px;height:11px;border-radius:50%;border:2.5px solid}
+.th q{width:10px;height:4px;border-radius:2px;quotes:none}
+.notes h2{font-size:15px;margin:14px 0 8px}
+.notes table{border-collapse:collapse;width:100%;background:var(--ground);border-radius:12px;overflow:hidden}
+.notes td,.notes th{padding:9px 14px;text-align:left;border-top:1px solid var(--line);vertical-align:top;font-weight:500}
+.notes th{color:var(--dim)}
+.win.small{width:600px;height:420px;grid-template-columns:0 1fr}
+.small .side,.small .bar1{visibility:hidden}
+.small .sheet{margin-left:6px;overflow:auto;display:block}
+.small .head{padding:12px 28px 0;display:contents}
+.small .deskbox{padding:12px 28px 0}
+.small .desk{height:150px}
+.small .tabbox{position:sticky;top:0;background:var(--sheet);z-index:5;padding:0 28px 8px}
+.small .tabs{margin-top:8px;height:auto;flex-wrap:wrap;gap:4px 12px}
+.small .seg button svg{display:none}.small .seg button{padding:0 12px}
+.small .body{overflow:visible;padding-top:4px}
+.small .wall{grid-template-columns:repeat(4,1fr)}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+@media (max-width:1140px){.top,.notes{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body>
+<div class="top"><h1>外观并进浮屿页</h1><p>窗口里的东西都能点。点岛换展开和收起。</p>
+<div class="pick" id="plan"><button data-v="a">A 分页签</button><button data-v="b">B 一页到底</button></div>
+<div class="pick" id="size"><button data-v="n">默认窗口</button><button data-v="s">最小窗口</button></div></div>
+<div class="win" id="win">
+<div class="bar1"><div class="caps"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 21h8"/><path d="m15 5 4 4"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg></span></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></div>
+<div class="bar2"><span>设置</span><span>/</span><b>浮屿</b><i></i><button id="mode" aria-label="换深浅色"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg></button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></div>
+<nav class="side" id="side"></nav>
+<main class="sheet">
+<div class="head"><div class="deskbox"><div class="wide"><div class="desk" id="desk"><div class="isle" id="isle" role="button" tabindex="0"><div class="bg"></div><div class="clip"><div class="row0" id="row0"></div><div class="pan" id="pan"></div></div><span class="grip gx l"></span><span class="grip gx e"></span><span class="grip gy"></span></div><div class="say" id="say"></div></div></div></div>
+<div class="tabbox"><div class="wide tabs"><div class="seg" id="seg" role="tablist"></div><div class="saved" id="saved" aria-live="polite"></div></div></div></div>
+<div class="body" id="body"><div class="wide" id="panel"></div></div>
+</main></div>
+<section class="notes">
+<h2>原来的每一项去哪了</h2>
+<table>
+<tr><th>原来在哪</th><th>现在在哪</th></tr>
+<tr><td>浮屿页：收起时的组件、展开时的页面</td><td>「组件」。上面的岛收着就排组件，展开就排页面</td></tr>
+<tr><td>外观：12 个主题</td><td>「主题」</td></tr>
+<tr><td>外观：字号、字体、明暗、强调色、底色、字色、透明、闲置变淡</td><td>「颜色和文字」</td></tr>
+<tr><td>外观 / 收起的岛：收进「更多」、显示文字、显示名字、对齐</td><td>「组件」，排在组件下面</td></tr>
+<tr><td>外观 / 收起的岛：宽度、厚度；外观 / 展开面板：宽、高、圆角</td><td>「大小」。跟着上面的岛切换，也能直接拖岛的边</td></tr>
+<tr><td>外观 / 动画：全部</td><td>「动画」。选一个，上面的岛马上演一遍</td></tr>
+<tr><td>外观 / 收起的岛：双击、中键、滚轮手势，显示在哪块屏</td><td>搬到「行为」页，它们不是长相</td></tr>
+</table>
+</section>
+<script>
+const I={"timer":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line x1=\"10\" x2=\"14\" y1=\"2\" y2=\"2\"/><line x1=\"12\" x2=\"15\" y1=\"14\" y2=\"11\"/><circle cx=\"12\" cy=\"14\" r=\"8\"/></svg>","list-checks":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M13 5h8\"/><path d=\"M13 12h8\"/><path d=\"M13 19h8\"/><path d=\"m3 17 2 2 4-4\"/><path d=\"m3 7 2 2 4-4\"/></svg>","globe":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/></svg>","cloud-sun":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 2v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"M20 12h2\"/><path d=\"m19.07 4.93-1.41 1.41\"/><path d=\"M15.947 12.65a4 4 0 0 0-5.925-4.128\"/><path d=\"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z\"/></svg>","calendar-days":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/><path d=\"M8 14h.01\"/><path d=\"M12 14h.01\"/><path d=\"M16 14h.01\"/><path d=\"M8 18h.01\"/><path d=\"M12 18h.01\"/><path d=\"M16 18h.01\"/></svg>","music":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/></svg>","clipboard":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/></svg>","bot":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/></svg>","message-square":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\"/></svg>","folder-down":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/><path d=\"M12 10v6\"/><path d=\"m15 13-3 3-3-3\"/></svg>","layout-grid":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/></svg>","palette":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\"/><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/></svg>","type":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4v16\"/><path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\"/><path d=\"M9 20h6\"/></svg>","scaling":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M14 15H9v-5\"/><path d=\"M16 3h5v5\"/><path d=\"M21 3 9 15\"/></svg>","sparkles":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\"/><path d=\"M20 2v4\"/><path d=\"M22 4h-4\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/></svg>","arrow-up-to-line":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 3h14\"/><path d=\"m18 13-6-6-6 6\"/><path d=\"M12 7v14\"/></svg>","chevron-up":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m18 15-6-6-6 6\"/></svg>","sliders-horizontal":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 5H3\"/><path d=\"M12 19H3\"/><path d=\"M14 3v4\"/><path d=\"M16 17v4\"/><path d=\"M21 12h-9\"/><path d=\"M21 19h-5\"/><path d=\"M21 5h-7\"/><path d=\"M8 10v4\"/><path d=\"M8 12H3\"/></svg>","settings":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>","plus":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>","minus":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg>","house":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></svg>","mouse-pointer-click":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14 4.1 12 6\"/><path d=\"m5.1 8-2.9-.8\"/><path d=\"m6 12-1.9 2\"/><path d=\"M7.2 2.2 8 5.1\"/><path d=\"M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z\"/></svg>","bell":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/></svg>","keyboard":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 8h.01\"/><path d=\"M12 12h.01\"/><path d=\"M14 8h.01\"/><path d=\"M16 12h.01\"/><path d=\"M18 8h.01\"/><path d=\"M6 8h.01\"/><path d=\"M7 16h10\"/><path d=\"M8 12h.01\"/><rect width=\"20\" height=\"16\" x=\"2\" y=\"4\" rx=\"2\"/></svg>","blocks":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2\"/><rect x=\"14\" y=\"2\" width=\"8\" height=\"8\" rx=\"1\"/></svg>","puzzle":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z\"/></svg>","ellipsis":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/></svg>","layout-panel-left":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"7\" height=\"18\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/></svg>","panel-right":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M15 3v18\"/></svg>","panel-bottom":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 15h18\"/></svg>","arrow-left-right":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 3 4 7l4 4\"/><path d=\"M4 7h16\"/><path d=\"m16 21 4-4-4-4\"/><path d=\"M20 17H4\"/></svg>","shield-check":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12 2 2 4-4\"/></svg>","archive":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/></svg>","life-buoy":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m4.93 4.93 4.24 4.24\"/><path d=\"m14.83 9.17 4.24-4.24\"/><path d=\"m14.83 14.83 4.24 4.24\"/><path d=\"m9.17 14.83-4.24 4.24\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/></svg>","info":"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/></svg>"};
+const P=[["obsidian","曜石默认",0,"",24,null,null],["chalk","素灰陶瓷",1,"",18,"#e6e8ec","#c8431b"],["frost","透冰磨砂",1,"",26,"#f4f8fd","#03649e"],["paper","暖纸书页",1,"serif",20,"#f6efe2","#b84f1d"],["indigo","午夜星蓝",0,"round",30,"#0d182e","#5eb4ff"],["pixel","复古像素",0,"pixel",16,"#0c130f","#6cff6b"],["aurora","流彩极光",0,"round",32,"#0a1320","#6ce5ff"],["terminal","极客终端",0,"mono",16,"#121520","#7aa2f7"],["vinyl","黑胶琥珀",0,"serif",22,"#15100d","#f5b041"],["sakura","樱雾云朵",1,"round",34,"#fcf0f5","#c22764"],["moss","松林苔藓",0,"",26,"#0f1c16","#57d996"],["mica","云母浅霜",1,"",24,"#f4f6f9","#2267cc"]];
+const FACE={"":"inherit",round:'ui-rounded,"SF Pro Rounded","PingFang SC",sans-serif',serif:'ui-serif,"New York",Georgia,"Songti SC",serif',mono:'ui-monospace,"SF Mono",Menlo,Consolas,monospace',pixel:'"Press Start 2P","Courier New",monospace'};
+const IT={timer:["计时器","timer","12:00"],todo:["待办","list-checks","3"],clock:["世界时钟","globe",""],weather:["天气","cloud-sun","23°"],cal:["日历","calendar-days","周日"],music:["音乐","music","晴天"],clip:["剪贴板历史","clipboard","12"],ai:["AI 会话","bot","2"],msg:["消息","message-square","5"],file:["文件中转","folder-down","1"]};
+const TABS=[["items","组件","layout-grid"],["theme","主题","palette"],["paint","颜色和文字","type"],["size","大小","scaling"],["motion","动画","sparkles"]];
+const MOVES={unified:["一体弹",420,"cubic-bezier(.3,1.35,.4,1)"],pop:["弹开",340,"cubic-bezier(.2,1.6,.4,1)"],lively:["灵动",460,"cubic-bezier(.25,1.45,.35,1)"],spring:["弹性",520,"cubic-bezier(.2,1.5,.3,1)"],snappy:["利落",240,"cubic-bezier(.2,.9,.2,1)"],soft:["柔弹",620,"cubic-bezier(.35,1.2,.4,1)"],unfold:["先横后竖",460,"cubic-bezier(.3,1,.3,1)"],smooth:["平滑",420,"cubic-bezier(.4,0,.2,1)"],fast:["快速",160,"ease-out"],bouncy:["Q 弹",600,"cubic-bezier(.2,1.9,.35,1)"],still:["无动画",0,"linear"]};
+let s={z:{left:["timer"],center:["todo"],right:["clock","weather"],more:["cal"],off:["music","clip","ai","msg","file"]},pg:["timer","todo","weather"],pgoff:[],theme:"obsidian",shade:"dark",sys:false,acc:null,base:null,ink:null,face:"",radius:24,fs:100,bgo:100,op:100,idle:false,idleS:8,idleO:40,over:true,text:true,name:false,align:"left",wm:"auto",adj:0,fix:420,strip:60,thick:38,pw:800,ph:320,same:false,less:false,move:"spring",speed:1.5,sweep:true,desk:true};
+const q=location.hash.slice(1).split(",");
+let ui={open:!q.includes("closed"),tab:TABS.some(t=>t[0]==q[0])?q[0]:"items",plan:q.includes("b")?"b":"a",small:q.includes("small"),light:q.includes("light"),tried:null,undo:[],note:""},hold=null;
+const $=id=>document.getElementById(id),ic=n=>I[n]||"";
+function snap(){ui.undo.push(JSON.stringify(s));if(ui.undo.length>40)ui.undo.shift();ui.note="已保存"}
+function change(f){snap();f();draw()}
+const wears=p=>s.theme==p[0]&&!s.sys;
+function lum(h){const n=parseInt(h.slice(1),16);return(n>>16)*.299+(n>>8&255)*.587+(n&255)*.114}
+function looks(){const p=ui.tried;const dark=s.shade!="light";let base=p?p[5]:s.base,acc=p?p[6]:s.sys?"#3b82f6":s.acc,face=p?p[3]:s.face,r=p?p[4]:s.radius;
+base=base||((p?!p[2]:dark)?"#030303":"#f7f7f9");acc=acc||(lum(base)>140?"#0a6c9c":"#74d6ff");const ink=!p&&s.ink||(lum(base)>140?"#18181e":"#f8f6f0");return{base,acc,face,r,ink}}
+function stage(still){
+const k=looks(),e=$("isle"),D=$("desk"),W=D.clientWidth,H=D.clientHeight,m=MOVES[s.less?"smooth":s.move];
+const f=Math.min(.72,(W-70)/s.pw,(H-(ui.small?16:56))/s.ph);
+const auto=measure()+s.adj;const cw=s.wm=="auto"?auto:s.wm=="fixed"?s.fix:W*s.strip/100;
+const w=ui.open?s.pw*f:Math.min(W-40,Math.max(90,cw)),h=ui.open?s.ph*f:s.thick;
+e.className="isle "+(ui.open?"open":"closed")+(still?" still":"")+(ui.tab=="size"?" sizing":"");
+const st=e.style;st.setProperty("--t",m[1]/s.speed*1.5+"ms");st.setProperty("--ez",m[2]);
+st.setProperty("--ibase",k.base);st.setProperty("--iacc",k.acc);st.setProperty("--iink",k.ink);st.setProperty("--face",FACE[k.face]);st.setProperty("--fs",s.fs/100);st.setProperty("--bgo",s.bgo/100);
+st.setProperty("--r",(ui.open?k.r*f:Math.min(k.r,s.thick/2))+"px");st.opacity=s.op/100;st.width=w+"px";st.height=h+"px";
+e.setAttribute("aria-label",ui.open?"点一下收起":"点一下展开");
+$("row0").className="row0"+(s.align=="center"?" mid":"");$("row0").innerHTML=bar();
+const p=$("pan");p.style.width=s.pw+"px";p.style.height=s.ph+"px";p.style.transform=`scale(${f})`;
+const first=s.pg[0]||"timer";
+p.innerHTML=`<div class="ptop">${s.pg.map((x,i)=>`<span class="${i?"":"on"}">${ic(IT[x][1])}</span>`).join("")}<i></i><span class="dot">${ic("arrow-up-to-line")}</span><span class="dot">${ic("chevron-up")}</span></div><div class="pmid">${first=="timer"?'<div class="ring"></div>':""}<div>${first=="timer"?"专注":IT[first][0]}<strong>${first=="timer"?"12:00":first=="todo"?"还有 3 件":"23° 多云"}</strong><div class="pbtn"><span>${first=="timer"?"暂停":"查看"}</span><span>${first=="timer"?"结束":"更多"}</span></div></div></div><div class="ptop pend"><i></i><span class="dot">${ic("sliders-horizontal")}</span><span class="dot">${ic("settings")}</span></div>`;
+$("say").textContent=ui.tab=="size"?(ui.open?`${s.pw} × ${s.ph} · 拖边改大小，点岛收起`:`宽 ${Math.round(cw)} · 厚 ${s.thick} · 拖边改大小，点岛展开`):ui.tried?`试穿：${ui.tried[1]}`:ui.open?"点岛收起":"点岛展开";
+ui.f=f;ui.cw=cw}
+function one(x){const t=IT[x];const txt=s.text||x=="timer"?t[2]:"";return`<span class="it">${x=="timer"?'<span class="ring"></span>':ic(t[1])}${txt}</span>`}
+function bar(){const z=s.z;return`<div class="z">${s.name?"浮屿":""}${z.left.map(one).join("")}</div><div class="z">${z.center.map(one).join("")}</div><div class="z">${z.right.map(one).join("")}${s.over&&z.more.length?`<span class="more">+${z.more.length}</span>`:""}</div>`}
+function measure(){const n=[...s.z.left,...s.z.center,...s.z.right];let w=70;n.forEach(x=>w+=33+(s.text||x=="timer"?IT[x][2].length*8.5*s.fs/100:0));if(s.over&&s.z.more.length)w+=44;if(s.name)w+=42;return Math.round(w)}
+const sec=(t,h,b)=>`<div class="sec">${t?`<div class="h"><b>${t}</b><span>${h||""}</span></div>`:""}${b}</div>`;
+const card=a=>`<div class="card">${a.join("")}</div>`;
+const row=(t,h,c,off)=>`<div class="r${off?" off":""}"${off?" inert":""}><div>${t}${h?`<small>${h}</small>`:""}</div>${c}</div>`;
+const sw=(k,t,h)=>row(t,h,`<button class="sw" role="switch" aria-label="${t}" aria-checked="${s[k]}" data-sw="${k}"></button>`);
+const sl=(k,t,h,a,b,st,u,off)=>row(t,h,`<input type="range" aria-label="${t}" data-sl="${k}" data-u="${u}" min="${a}" max="${b}" step="${st}" value="${s[k]}"><span class="val">${s[k]}${u}</span>`,off);
+const pk=(k,t,h,o)=>row(t,h,`<div class="ps">${o.map(([v,l])=>`<button data-pk="${k}" data-v="${v}" class="${s[k]==v?"on":""}" aria-pressed="${s[k]==v}">${l}</button>`).join("")}</div>`);
+const co=(k,t,off)=>row(t,"",`<div class="col"><input type="color" aria-label="${t}" data-co="${k}" value="${s[k]||looks()[k]}"><button data-clear="${k}">${s[k]?"改回自动":"自动"}</button></div>`,off);
+const chip=(x,z)=>`<span class="chip" draggable="true" data-x="${x}">${ic(IT[x][1])}${IT[x][0]}<button aria-label="${z=="off"?"放上":"拿下来"} ${IT[x][0]}" data-${z=="off"?"add":"cut"}="${x}">${ic(z=="off"?"plus":"minus")}</button></span>`;
+const zone=(z,t,c)=>{const l=z=="pg"||z=="pgoff"?s[z]:s.z[z];return`<div class="zone ${c||""}" data-z="${z}"><h4>${t}<span>${l.length}</span></h4><div class="chips">${l.map(x=>chip(x,z.endsWith("off")?"off":z)).join("")||'<span class="none">拖到这里</span>'}</div></div>`};
+const V={
+items(){return ui.open?sec("展开时的页面","拖着换先后。点上面的岛，换成收起时的组件",`<div class="card">${zone("pg","页签，从左到右")}${zone("pgoff","没显示","line")}</div>`)
+:sec("收起时的组件","拖着换位置。点上面的岛，换成展开时的页面",`<div class="card"><div class="zones">${zone("left","左")}${zone("center","中")}${zone("right","右")}</div>${zone("more","收进「更多」","line")}${zone("off","还没放上","line")}</div>`)+sec("怎么显示","",card([sw("over","放不下的收进「更多」","关掉后放不下的不显示"),sw("text","显示文字","关掉后只留图标、进度和时间，提醒照常出现"),sw("name","显示「浮屿」这个名字"),pk("align","文字对齐","",[["left","靠左"],["center","居中"]])]))},
+theme(){return sec("主题",P.some(wears)?"鼠标停上去先试穿，点一下换上":"现在是你自己调的",`<div class="wall">${P.map(p=>{const b=p[5]||"#030303",a=p[6]||"#74d6ff",i=lum(b)>140?"#18181e":"#f8f6f0";return`<button class="th ${wears(p)?"on":""}" aria-pressed="${wears(p)}" data-th="${p[0]}"><div><p style="background:${b};color:${i};border-radius:0 0 ${p[4]/2.2}px ${p[4]/2.2}px;font-family:${FACE[p[3]].replace(/"/g,"'")}"><u style="border-color:${a}"></u>09:41<q style="background:${a}"></q></p></div>${wears(p)?"✓ ":""}${p[1]}</button>`}).join("")}</div>`)},
+paint(){return sec("颜色","只管岛，设置窗口的深浅在右上角换",card([pk("shade","明暗","",[["dark","深色"],["light","浅色"],["system","跟随系统"]]),sw("sys","强调色跟随系统"),co("acc","强调色",s.sys),co("base","底色"),co("ink","字的颜色")]))
++sec("文字","",card([sl("fs","字号","",80,160,5,"%"),row("字体","",`<select aria-label="字体" data-se="face">${[["","自带的字体"],["round","圆体"],["serif","衬线"],["mono","等宽"],["pixel","像素"]].map(([v,l])=>`<option value="${v}" ${s.face==v?"selected":""}>${l}</option>`).join("")}</select>`)]))
++sec("透明","",card([sl("bgo","底色不透明度","只淡底色，字和图标照常",20,100,5,"%"),sl("op","整体不透明度","连字和图标一起淡",20,100,5,"%"),sw("idle","闲置时变淡",s.idle?"鼠标移上去就恢复":`打开后，闲置 ${s.idleS} 秒淡到 ${s.idleO}%`),...(s.idle?[sl("idleS","闲置多少秒后","",3,60,1," 秒"),sl("idleO","变淡到","",10,90,5,"%")]:[])]))},
+size(){return ui.open?sec("展开时的大小","点上面的岛，换成收起时的大小",card([sl("pw","宽度","",480,1920,10," 像素"),sl("ph","高度","",320,1200,10," 像素"),sl("radius","圆角","换主题时会跟着主题变",0,48,1," 像素"),sw("same","所有页面一样大","关掉后，各页恢复原先保存的尺寸")]))
+:sec("收起时的大小","点上面的岛，换成展开时的大小",card([pk("wm","宽度","",[["auto","跟着内容"],["fixed","固定"],["strip","顶部长条"]]),s.wm=="auto"?sl("adj","宽度微调","在跟着内容变的宽度上加宽或收窄",-60,400,2," 像素"):s.wm=="fixed"?sl("fix","固定成多宽","",160,1920,10," 像素"):sl("strip","占屏幕多宽","",30,100,1,"%"),sl("thick","厚度","",30,44,1," 像素")]))},
+motion(){return sec("展开和收起","选一个，上面的岛会演一遍",card([`<div class="r"><div class="ps">${Object.entries(MOVES).map(([v,m])=>`<button data-mv="${v}" class="${s.move==v?"on":""}" aria-pressed="${s.move==v}">${m[0]}</button>`).join("")}</div></div>`,sl("speed","速度","",.5,2,.05," 倍"),sw("less","减少动画","只淡入淡出，不弹、不滑")]))
++sec("切换桌面","",card([sw("sweep","切换桌面时刘海扫光","往右切时光从左扫到右，往左切反过来"),sw("desk","切换桌面时显示是第几个","在刘海下面短暂显示「桌面 2」")]))}};
+function panel(){$("panel").innerHTML=ui.plan=="a"?V[ui.tab]():TABS.map(t=>`<div class="sec" id="s-${t[0]}">${V[t[0]]()}</div>`).join("")}
+function seg(){const g=$("seg");if(!g.children.length)g.innerHTML="<em></em>"+TABS.map(t=>`<button role="tab" data-t="${t[0]}">${ic(t[2])}${t[1]}</button>`).join("");
+g.querySelectorAll("button").forEach(b=>{const on=b.dataset.t==ui.tab;b.className=on?"on":"";b.setAttribute("aria-selected",on);if(on){g.firstChild.style.left=b.offsetLeft+"px";g.firstChild.style.width=b.offsetWidth+"px"}})}
+function draw(still){document.body.className=ui.light?"light":"";$("win").className="win"+(ui.small?" small":"");
+for(const[id,v]of[["plan",ui.plan],["size",ui.small?"s":"n"]])$(id).querySelectorAll("button").forEach(b=>b.className=b.dataset.v==v?"on":"");
+seg();stage(still);panel();$("saved").innerHTML=ui.undo.length?`${ui.note}<button id="undo">撤销</button>`:""}
+$("side").innerHTML=[["house","浮屿"],["sliders-horizontal","通用"],["mouse-pointer-click","行为"],["bell","通知"],["keyboard","快捷键"],["blocks","核心插件",1],["puzzle","第三方插件",1]].map((x,i)=>`<button class="${i?"":"on"}">${ic(x[0])}${x[1]}${x[2]?`<span class="badge">${x[2]}</span>`:""}</button>`).join("")+`<hr><button>${ic("ellipsis")}更多</button><div class="in">${[["layout-panel-left","界面布局"],["panel-right","侧边翼"],["layout-grid","桌面组件"],["panel-bottom","菜单栏"],["globe","网络"],["arrow-left-right","代答与默认插件"],["shield-check","系统权限"],["archive","备份"],["life-buoy","故障排查"]].map(x=>`<button>${ic(x[0])}${x[1]}</button>`).join("")}</div><s></s><hr><button>${ic("info")}关于</button>`;
+function lift(x){for(const k in s.z)s.z[k]=s.z[k].filter(y=>y!=x);if(ui.open){s.pg=s.pg.filter(y=>y!=x);s.pgoff=s.pgoff.filter(y=>y!=x)}}
+function liftFor(x,page){if(page){s.pg=s.pg.filter(y=>y!=x);s.pgoff=s.pgoff.filter(y=>y!=x)}else for(const k in s.z)s.z[k]=s.z[k].filter(y=>y!=x)}
+let playing=0;
+function play(){clearTimeout(playing);ui.open=!ui.open;draw();playing=setTimeout(()=>{ui.open=!ui.open;draw()},650)}
+document.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;const d=b.dataset;
+if(b.closest("#plan")){ui.plan=d.v;ui.tab="items";$("body").scrollTop=0;draw()}
+else if(b.closest("#size")){ui.small=d.v=="s";draw(1);seg()}
+else if(b.id=="mode"){ui.light=!ui.light;draw()}
+else if(b.id=="undo"){s=JSON.parse(ui.undo.pop());ui.note="已撤销";draw()}
+else if(d.t){ui.tab=d.t;ui.tried=null;if(ui.plan=="b"){seg();stage();$("s-"+d.t).scrollIntoView({behavior:"smooth",block:"start"})}else{if(!ui.small)$("body").scrollTop=0;draw()}}
+else if(d.sw)change(()=>s[d.sw]=!s[d.sw])
+else if(d.pk)change(()=>{s[d.pk]=d.v;if(d.pk=="shade"){s.base=null;s.ink=null;s.theme=d.v!="light"&&!s.acc&&!s.face&&s.radius==24?"obsidian":"own"}})
+else if(d.clear)change(()=>{s[d.clear]=null})
+else if(d.mv){change(()=>s.move=d.mv);play()}
+else if(d.th){const p=P.find(p=>p[0]==d.th);ui.tried=null;change(()=>Object.assign(s,{theme:p[0],shade:p[2]?"light":"dark",base:p[5],acc:p[6],ink:null,sys:false,face:p[3],radius:p[4]}))}
+else if(d.add||d.cut){const x=d.add||d.cut,z=b.closest(".zone").dataset.z,page=z.startsWith("pg");change(()=>{liftFor(x,page);if(page)s[d.add?"pg":"pgoff"].push(x);else s.z[d.add?"right":"off"].push(x)})}});
+$("panel").addEventListener("mouseover",e=>{const t=e.target.closest(".th"),n=t?P.find(p=>p[0]==t.dataset.th):null;if(n!=ui.tried){ui.tried=n;stage()}});
+$("panel").addEventListener("mouseleave",()=>{if(ui.tried){ui.tried=null;stage()}});
+$("panel").addEventListener("input",e=>{const d=e.target.dataset;if(!d.sl&&!d.co)return;if(!hold){snap();hold=1}
+if(d.sl){s[d.sl]=+e.target.value;e.target.nextElementSibling.textContent=s[d.sl]+d.u;if(d.sl=="radius")s.theme="own"}else{s[d.co]=e.target.value;s.theme="own"}stage(1)});
+$("panel").addEventListener("change",e=>{hold=null;if(e.target.dataset.se)return change(()=>{s.face=e.target.value;s.theme="own"});draw()});
+let dragged=null;
+$("panel").addEventListener("dragstart",e=>{const c=e.target.closest(".chip");if(c){dragged=c.dataset.x;e.dataTransfer.setData("text",dragged)}});
+$("panel").addEventListener("dragover",e=>{const z=e.target.closest(".zone");document.querySelectorAll(".over").forEach(x=>x!=z&&x.classList.remove("over"));if(z&&dragged){e.preventDefault();z.classList.add("over")}});
+$("panel").addEventListener("drop",e=>{const z=e.target.closest(".zone");if(!z||!dragged)return;e.preventDefault();const x=dragged,k=z.dataset.z,page=k.startsWith("pg");dragged=null;const before=[...z.querySelectorAll(".chip")].find(c=>c.dataset.x!=x&&e.clientY<c.getBoundingClientRect().bottom&&e.clientX<c.getBoundingClientRect().left+c.offsetWidth/2)?.dataset.x;change(()=>{liftFor(x,page);const l=page?s[k]:s.z[k];l.splice(before?l.indexOf(before):l.length,0,x)})});
+let moved=false;
+$("isle").addEventListener("click",()=>{if(moved){moved=false;return}ui.open=!ui.open;draw()});
+$("isle").addEventListener("keydown",e=>{if(e.key=="Enter"||e.key==" "){e.preventDefault();ui.open=!ui.open;draw()}});
+document.querySelectorAll(".grip").forEach(g=>g.addEventListener("pointerdown",e=>{e.preventDefault();g.setPointerCapture(e.pointerId);const x=e.clientX,y=e.clientY,o={...s,cw:ui.cw,f:ui.f},side=g.classList.contains("l")?-1:1,up=g.classList.contains("gy");moved=false;
+const lim=(v,a,b,t)=>Math.max(a,Math.min(b,Math.round(v/t)*t));
+g.onpointermove=m=>{const dx=(m.clientX-x)*side*2,dy=m.clientY-y;if(!moved&&Math.abs(dx)+Math.abs(dy)<3)return;if(!moved){snap();moved=true}
+if(ui.open){if(up)s.ph=lim(o.ph+dy/o.f,320,1200,10);else s.pw=lim(o.pw+dx/o.f,480,1920,10)}
+else if(up)s.thick=lim(o.thick+dy,30,44,1);else if(s.wm=="auto")s.adj=lim(o.adj+dx,-60,400,2);else if(s.wm=="fixed")s.fix=lim(o.fix+dx,160,1920,10);else s.strip=lim(o.strip+dx/$("desk").clientWidth*100,30,100,1);
+stage(1)};
+g.onpointerup=()=>{g.onpointermove=null;if(moved){draw(1);setTimeout(()=>moved=false,50)}}}));
+$("body").addEventListener("scroll",()=>{if(ui.plan!="b")return;const top=$("body").getBoundingClientRect().top+40;let now="items";for(const t of TABS)if($("s-"+t[0])?.getBoundingClientRect().top<=top)now=t[0];if($("body").scrollTop+$("body").clientHeight>=$("body").scrollHeight-2)now="motion";if(now!=ui.tab){ui.tab=now;seg();stage()}});
+draw(1);
+</script>
+</body></html>

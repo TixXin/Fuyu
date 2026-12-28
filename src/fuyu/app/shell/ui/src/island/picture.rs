@@ -8,6 +8,7 @@ use app_shell_core::{
 };
 use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedString, Size, Styled, Window, canvas, point, px, size};
 
+pub use super::dim::{Backing, material_picture};
 use super::{Face, Island, Room};
 use crate::{
     bar::{BarLayout, offer, original},
@@ -18,6 +19,8 @@ use crate::{
 const MARGIN: f64 = 32.0;
 const WHOLE: f32 = 1080.0;
 const SMALLEST: f32 = 0.5;
+const LEAST: f32 = 0.15;
+const AIR: (f32, f32) = (56.0, 20.0);
 
 #[derive(Default)]
 pub(super) struct Picture {
@@ -25,12 +28,31 @@ pub(super) struct Picture {
     zoom: f32,
     saved_bar_items: Option<Vec<Placement>>,
     saved_corner: Option<f64>,
+    saved_size: Option<Box<IslandSettings>>,
     at: Rc<Cell<Point<Pixels>>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PictureSpots {
     pub items: Vec<(SharedString, Bounds<Pixels>)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PictureSize {
+    pub width: f64,
+    pub height: f64,
+    pub share: f32,
+    pub own: Option<String>,
+}
+
+pub fn wear_size(settings: &mut IslandSettings, from: &IslandSettings) {
+    settings.panel = from.panel;
+    settings.page_sizes.clone_from(&from.page_sizes);
+    settings.bar_mode = from.bar_mode;
+    settings.bar_width_extra = from.bar_width_extra;
+    settings.bar_fixed_width = from.bar_fixed_width;
+    settings.bar_strip_percent = from.bar_strip_percent;
+    settings.bar_height = from.bar_height;
 }
 
 struct Quiet(Rc<dyn Host>);
@@ -89,6 +111,10 @@ impl Island {
         }
         if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_corner.as_mut()) {
             *saved = std::mem::replace(&mut settings.corner_radius, self.settings.corner_radius);
+        }
+        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_size.as_mut()) {
+            wear_size(saved, &settings);
+            wear_size(&mut settings, &self.settings);
         }
         self.settings = settings;
         let notch = real.lines.notch();
@@ -188,6 +214,29 @@ impl Island {
         }
     }
 
+    pub fn try_picture_size(&mut self, size: Option<&IslandSettings>, cx: &mut Context<Self>) {
+        let Some(picture) = &mut self.picture else { return };
+        if let Some(size) = size {
+            picture.saved_size.get_or_insert_with(|| Box::new(self.settings.clone()));
+            wear_size(&mut self.settings, size);
+        } else {
+            let Some(saved) = picture.saved_size.take() else { return };
+            wear_size(&mut self.settings, &saved);
+        }
+        cx.notify();
+    }
+
+    pub fn picture_size(&self) -> PictureSize {
+        let wanted = self.panel_wanted();
+        let key = self.size_key();
+        PictureSize {
+            width: wanted.width,
+            height: wanted.height,
+            share: self.panel_scale() as f32,
+            own: self.settings.page_sizes.contains_key(&key).then_some(key),
+        }
+    }
+
     pub fn zoom_picture(&mut self, zoom: f32, cx: &mut Context<Self>) {
         let Some(picture) = &mut self.picture else { return };
         if (std::mem::replace(&mut picture.zoom, zoom) - zoom).abs() > f32::EPSILON {
@@ -196,7 +245,12 @@ impl Island {
     }
 
     pub(super) fn picture_share(&self) -> f32 {
-        self.picture.as_ref().map_or(1.0, |picture| (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0) * picture.zoom)
+        let Some(picture) = &self.picture else { return 1.0 };
+        let share = (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0) * picture.zoom;
+        let wanted = self.panel_wanted();
+        let scale = self.settings.expanded_scale as f32;
+        let fit = |room: f32, air: f32, whole: f64| (room - air) / (whole as f32 * scale).max(1.0);
+        share.min(fit(picture.size.0, AIR.0, wanted.width)).min(fit(picture.size.1, AIR.1, wanted.height)).max(LEAST)
     }
 
     pub fn draw_picture_in(&mut self, (width, height): (f32, f32), cx: &mut Context<Self>) {

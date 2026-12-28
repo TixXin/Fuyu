@@ -4,7 +4,7 @@ mod tests;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{Arc, PoisonError},
+    sync::Arc,
     thread,
 };
 
@@ -12,7 +12,7 @@ use app_kernel::{Kernel, Plugin, SettingIssue, SettingsError, SettingsSnapshot, 
 use fuyu_api::{Manifest, Point, SettingKind};
 use serde_json::Value;
 
-use super::{Desk, card, commands, home, offers, pages};
+use super::{Desk, card, home, offers, pages};
 use crate::{Entry, Facts, Trouble, desktop, store};
 pub use snapshot::{PluginEdits, PluginSnapshot};
 use PluginPatchError::{Busy, Conflict, Invalid, NotInstalled, ReadFailed, Unavailable};
@@ -66,6 +66,14 @@ impl Desk {
         &self,
         read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
     ) -> Facts {
+        self.facts_from(Kernel::plugins, read)
+    }
+
+    fn facts_from(
+        &self,
+        list: impl FnOnce(&Kernel) -> Vec<Plugin>,
+        read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
+    ) -> Facts {
         let proxy_password = self.password().map(|password| password.is_kept());
         let at_login = self.login().and_then(|item| item.now());
         let permissions = self.granted();
@@ -89,14 +97,9 @@ impl Desk {
                 ..Facts::default()
             };
         };
-        let plugins = kernel.plugins();
+        let plugins = list(&kernel);
         let entries = read(&kernel, &plugins);
         let settings = store::settings_pages(&entries);
-        let refused = self
-            .not_free
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
         Facts {
             entries,
             deputy: store::deputy(&kernel, &plugins),
@@ -105,7 +108,7 @@ impl Desk {
                 .phones()
                 .map(|phones| phones.list())
                 .unwrap_or_default(),
-            commands: commands(&kernel, &plugins, &refused),
+            commands: self.commands(&kernel, &plugins),
             pages: pages(&plugins),
             bar: offers(&plugins, Point::Collapsed),
             widgets: offers(&plugins, Point::Widget),
@@ -172,8 +175,12 @@ fn load_all(
 }
 
 pub(super) fn read(desk: &Desk) -> FreshFacts {
+    read_with(desk, Kernel::plugins)
+}
+
+pub(super) fn read_with(desk: &Desk, list: impl FnOnce(&Kernel) -> Vec<Plugin>) -> FreshFacts {
     let mut snapshots = BTreeMap::new();
-    let facts = desk.facts_with(|kernel, plugins| {
+    let facts = desk.facts_from(list, |kernel, plugins| {
         for plugin in plugins.iter().filter(|plugin| plugin.manifest.is_none()) {
             let reason = if matches!(plugin.status, Status::Updating) { Busy } else { ReadFailed };
             snapshots.insert(plugin.id.to_string(), Err(reason));

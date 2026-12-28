@@ -6,9 +6,11 @@ mod body;
 mod capture;
 mod carry;
 mod changes;
+mod command_keys;
 mod general;
 mod ground;
 mod home;
+mod inside;
 mod keys;
 mod kept;
 mod known;
@@ -25,6 +27,7 @@ mod plugin_about;
 mod plugin_beside;
 mod plugin_edit;
 mod plugins;
+mod route;
 mod save_issues;
 mod size;
 mod themes;
@@ -35,6 +38,7 @@ mod undo;
 #[cfg(test)]
 mod tests;
 
+pub use about::quit_prompt;
 pub use layout::SettingsLayout;
 pub use place::SettingsPlace;
 
@@ -70,7 +74,7 @@ use gpui::{
 use serde::{Deserialize, Serialize};
 
 use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
-use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
+use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
@@ -124,15 +128,17 @@ pub struct FreshSettings {
     places: places::Places,
     form: Entity<Form>,
     plugin_form: changes::PluginForm,
+    command_keys: command_keys::State,
     beside: plugin_beside::Beside,
     rows: Vec<SharedString>,
     bare: bool,
     scroll: ScrollHandle,
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
+    later: Option<Target>,
     traced: Option<String>,
     worn: Vec<themes::Worn>,
-    tried: Option<&'static app_shell_core::settings::Preset>,
+    tried: Option<themes::Dress>,
     open_apps: Vec<app_shell_native::OpenApp>,
     busy: HashMap<String, bool>,
     problem: Option<changes::Problem>,
@@ -144,6 +150,7 @@ pub struct FreshSettings {
     ground: Ground,
     sides: Entity<Sides>,
     is_drawer_out: bool,
+    asking_quit: bool,
     sizes: Sizes,
     heading: Option<Heading>,
     glider: Option<app_shell_native::Glider>,
@@ -205,7 +212,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::LOOK | crate::pages::NOTICES | crate::pages::LAYOUT)
+                    && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | pages::SOURCES | crate::pages::LAYOUT))
                 {
                     this.reload(cx);
                 }
@@ -247,12 +254,14 @@ impl FreshSettings {
             places: places::Places::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
             beside: plugin_beside::Beside::new(window, cx),
+            command_keys: command_keys::State::default(),
             form,
             rows: Vec::new(),
             bare: true,
             scroll: ScrollHandle::new(),
             pending_scroll: None,
             wanted: None,
+            later: None,
             traced: None,
             worn: Vec::new(),
             tried: None,
@@ -271,6 +280,7 @@ impl FreshSettings {
             kept,
             sides,
             is_drawer_out: false,
+            asking_quit: false,
             sizes,
             heading: None,
             glider: None,
@@ -278,6 +288,7 @@ impl FreshSettings {
         };
         if !hidden {
             made.observe_saves(window, cx);
+            made.observe_restoration(window, cx);
         }
         made.turn_stage(window, cx);
         made.reload(cx);
@@ -294,6 +305,7 @@ impl FreshSettings {
         let writing = self.writing.clone();
         let request = self.reading.get() + 1;
         self.reading.set(request);
+        self.appearance.begin_read();
         cx.spawn(async move |this, cx| {
             writing.await;
             let (known, bar_error) = cx.background_spawn(async move {
@@ -325,7 +337,7 @@ impl FreshSettings {
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
-                    this.point_wanted(cx);
+                    this.arrive_at_target(window, cx);
                 })
             });
         })
@@ -336,37 +348,55 @@ impl FreshSettings {
     }
 
     pub fn go(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.later = None;
         let (from, origin) = (self.parent(), self.origin);
         let before = from.map_or_else(|| self.at.clone(), SharedString::from);
         let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
         let after = parent.map_or_else(|| to.clone(), SharedString::from);
+        let stays = pages::is_tab(&self.at) && pages::is_tab(&to);
         if self.at != to {
             self.close_review(cx);
             if self.at == pages::HOME {
                 self.leave_home(window, cx);
             }
-            let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
+            let depth = |page: &str, top: &str| f32::from(u8::from(!pages::is_tab(page) && page != top));
+            let deeper = depth(&to, &after) - depth(&self.at, &before);
             self.send_typed(window, cx);
             self.appearance.leave();
-            self.worn.clear();
             self.show_tried(None, cx);
-            self.leave_topic();
+            self.leave_topic(stays);
+            self.stage.drop_pull(cx);
             self.pending_scroll = None;
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
+            let goes_in = pages::above(&to, &self.known.facts.cards) == Some(self.at.as_ref());
+            let offset = self.trail.hold(&self.at, &to, self.scroll.offset().y, goes_in);
+            let is_deep = [&self.at, &to].into_iter().any(|page| pages::is_deep(page));
             let left = std::mem::replace(&mut self.at, to);
-            self.trail.left((left, origin));
-            self.left_page();
+            if !stays || is_deep {
+                self.trail.left((left, origin));
+            }
+            if !stays {
+                self.worn.clear();
+                self.left_page();
+            }
+            self.restoration_page(cx);
             self.look_at_apps();
             self.problem = None;
-            self.arrive.start(deeper, cx);
+            if !stays {
+                self.arrive.start(deeper, cx);
+            }
+            self.stage.stays = stays;
             self.scroll = ScrollHandle::new();
+            if let Some(offset) = offset {
+                self.scroll.set_offset(point(px(0.0), offset));
+            }
             if self.at == pages::HOME {
                 self.sync_home(window, cx);
             }
             self.fill(window, cx);
             self.watch_topic(window, cx);
-            if self.loaded && matches!(self.at.as_ref(), crate::pages::NOTICES | crate::pages::LOOK) {
+            if self.loaded && (pages::is_notices(&self.at) || pages::is_look(&self.at)) {
                 self.reload(cx);
             }
             cx.notify();
@@ -412,7 +442,7 @@ impl FreshSettings {
     }
 
     fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(above) = self.parent() {
+        if let Some(above) = self.parent().filter(|_| pages::has_above(&self.at)) {
             self.enter(above.into(), window, cx);
             cx.stop_propagation();
         }
@@ -482,7 +512,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
-            pages::HOME => return self.home(theme, window, cx),
+            page if pages::is_tab(page) => return self.home(theme, window, cx),
             pages::CORE => return self.plugin_list(true, lang, window, cx),
             pages::OTHER => return self.plugin_list(false, lang, window, cx),
             _ => {}
@@ -526,6 +556,7 @@ impl FreshSettings {
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
+        self.prepare_restoration(theme.lang, window, cx);
         if self.panels.speak(&self.known, window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
@@ -537,9 +568,10 @@ impl Render for FreshSettings {
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         self.panels.undo_keys = self.undo_keys(undo::UndoOf::Restore, cx);
         let sidebar = self.panels.sidebar(window, cx);
+        let rail = self.panels.rail(&self.sides, cx);
         let this = cx.entity().downgrade();
         let mut trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
-        if let Some(origin) = self.origin && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
+        if let Some(origin) = self.origin.filter(|origin| !pages::is_tab(origin)) && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
             *parent = (origin.into(), pages::title(origin, &self.known.facts.cards, theme.lang, &self.panels.layout));
         }
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
@@ -549,7 +581,7 @@ impl Render for FreshSettings {
         let (close, lang) = (cx.entity().downgrade(), theme.lang);
         let problem = self.problem.as_ref().map(|problem| {
             let words = Stack::new("words").gap(Size::Xs)
-                .child(Text::plain("problem", problem.what.clone()).paint(Tone::Danger).bold(true))
+                .child(Text::plain("problem", problem.what.clone()).paint(if problem.is_note { Tone::Plain } else { Tone::Danger }).bold(true))
                 .child(Text::plain("why", problem.why.clone()).size(Size::S).paint(Tone::Dim).lines(3).selectable(true));
             let said = format!("{}. {}", problem.what, problem.why);
             let dismiss = Button::icon_only("dismiss", "x", Word::BarClose.shared(lang)).size(Size::S).style(ButtonStyle::Ghost).on_press(move |_, cx| {
@@ -558,7 +590,7 @@ impl Render for FreshSettings {
                     cx.notify();
                 });
             });
-            div().id("problem").role(Role::Alert).aria_label(said).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
+            div().id("problem").role(if problem.is_note { Role::Status } else { Role::Alert }).aria_label(said).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
                 .flex().items_center().gap(theme.space(Size::S)).child(div().flex_1().min_w_0().child(words)).child(dismiss)
         }).or_else(|| self.plugin_feedback(lang, cx).map(|message| {
             let words = message.size(Size::S).paint(Tone::Danger).lines(3);
@@ -569,7 +601,7 @@ impl Render for FreshSettings {
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {
-            let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));
+            let made = read.update(cx, |this, cx| this.size_menu(lang, window, cx));
             made.unwrap_or_default()
         };
         let sizes = MenuButton::new("size", menu)
@@ -593,7 +625,8 @@ impl Render for FreshSettings {
             .trail(div().flex().items_center().min_w_0().children(self.steps(theme.lang, cx)).child(trail))
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
-            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page));
+            .rail(rail)
+            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page).child(self.quit_dialog(lang, cx)));
         div()
             .id("fresh-settings")
             .size_full()

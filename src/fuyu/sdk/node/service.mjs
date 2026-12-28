@@ -1,11 +1,29 @@
 import { decode, encode, error, failure, size } from './codec.mjs'
-import { BlobV1 } from './generated/services.mjs'
+import { BlobV1, OwnSettingsV1 } from './generated/services.mjs'
 
 const cancelled = () => error('cancelled', 'Cancelled')
 const route = ({ service, signal, kind }) => ({ service, signal, kind })
 const cause = during => during === undefined ? {} : { during }
 const maxOutputBytes = 3 * (4 << 20)
 const maxWaiting = 64
+const customName = /^@[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{0,63}\/v[1-9][0-9]*$/
+const nothing = (spec, value) => spec === 'json' && value === undefined ? null : value
+
+export function defineService(name, { methods = {}, states = {}, events = {} } = {}) {
+  if (typeof name !== 'string' || !customName.test(name)) throw TypeError('Expected a service name like @author/name/v1')
+  const map = (source, build) => Object.fromEntries(Object.entries(source).map(([key, options]) => [key, build(key, options)]))
+  const signals = (source, kind) => map(source, (signal, { param = false }) =>
+    ({ service: name, signal, kind, input: param ? 'json' : '()', output: 'json' }))
+  return {
+    name,
+    methods: map(methods, (method, { stream = false, budgetMs = 30000 }) => {
+      if (!Number.isInteger(budgetMs) || budgetMs < 1 || budgetMs > 0xffffffff) throw TypeError('Bad budgetMs: ' + method)
+      return { input: 'json', output: 'json', stream, budget_ms: budgetMs }
+    }),
+    states: signals(states, 'state'),
+    events: signals(events, 'event')
+  }
+}
 
 function collect(job, body) {
   const parts = job.parts ??= { count: 0 }
@@ -75,7 +93,7 @@ export class Services {
     const done = value => {
       if (!active()) return
       try {
-        const answer = spec.stream ? null : encode(spec.output, value)
+        const answer = spec.stream ? null : encode(spec.output, nothing(spec.output, value))
         this.send({ done: { id, body: answer } })
         this.#serving.delete(id)
       } catch (e) { reject(e) }
@@ -112,7 +130,7 @@ export class Services {
       if (spec.stream && typeof onPart !== 'function') throw error('bad-params', 'Expected onPart for a stream')
       const id = ++this.#next
       let body
-      try { body = encode(spec.input, input) }
+      try { body = encode(spec.input, nothing(spec.input, input)) }
       catch (e) { throw error('bad-params', e.message) }
       const abort = (reason = cancelled()) => {
         if (!this.#pending.has(id)) return
@@ -213,9 +231,39 @@ export class Services {
     if (act !== undefined) this.post(act, seq)
   }
 
-  publish(spec, value, during) {
-    if (spec.input !== '()') throw error('unsupported', 'Publishing filtered signals is not supported')
-    this.send({ publish: { ...route(spec), body: encode(spec.output, value), ...cause(during) } })
+  publish(target, value, during) {
+    let spec = target, param, hasParam = false
+    if (Array.isArray(target)) {
+      if (target.length !== 2) throw error('bad-params', 'Expected [signal, param]')
+      ;[spec, param] = target
+      hasParam = true
+    } else if (target && typeof target === 'object' && Object.hasOwn(target, 'param')) {
+      param = target.param
+      hasParam = true
+    }
+    if (!spec || typeof spec !== 'object' || typeof spec.service !== 'string' || typeof spec.signal !== 'string'
+      || (spec.kind !== 'state' && spec.kind !== 'event')) {
+      throw error('bad-params', 'Invalid signal')
+    }
+    if (spec.input !== '()' && !hasParam) {
+      throw error('bad-params', 'Missing parameter for filtered signal')
+    }
+    let encodedParam, body
+    try {
+      encodedParam = encode(spec.input, param)
+      body = encode(spec.output, value)
+    } catch (e) {
+      if (e?.code) throw e
+      throw error('bad-params', e.message)
+    }
+    this.send({
+      publish: {
+        ...route(spec),
+        ...(encodedParam !== null && { param: encodedParam }),
+        body,
+        ...cause(during)
+      }
+    })
   }
 
   dispose() {
@@ -227,6 +275,18 @@ export class Services {
     }
     this.#watching.clear()
     this.#providers.clear()
+  }
+}
+
+export function settingsWriter(cx) {
+  return changes => {
+    const patch = { set: {}, clear: [], seen: {} }
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) patch.clear.push(key)
+      else patch.set[key] = value
+      if (Object.hasOwn(cx.env.settings, key)) patch.seen[key] = cx.env.settings[key]
+    }
+    return cx.service(OwnSettingsV1).patch(patch)
   }
 }
 

@@ -1,3 +1,4 @@
+use fuyu_plugin::api::{Frame, ViewFrame, WidgetContext};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::{
     Broken, Control, Field, List, Section, Selection, button, check, code, column, diff, form, image, input, markdown, menu, menu_item, popover, row_item,
@@ -202,4 +203,32 @@ fn a_text_area_and_an_input_cannot_share_a_key() {
     assert_eq!(check(&tree), Err(Broken::DuplicateId("same".into())));
     assert_eq!(check(&textarea("k", "").into()), Err(Broken::Unnamed("输入框")));
     assert_eq!(check(&viewer("a.png", "").into()), Err(Broken::Unnamed("看图框")));
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Card;
+
+impl Plugin for Card {
+    type Act = Act;
+
+    fn view(&self, _: &Surface, env: &Env) -> Node {
+        let widget = env.frame().widget;
+        let city = widget.as_ref().and_then(|widget| widget.config.get("city")).and_then(|city| city.as_str());
+        text(city.unwrap_or("-")).into()
+    }
+
+    fn act(&mut self, _: Act, _: &mut Cx<Act>) {}
+}
+
+#[test]
+fn a_settings_surface_with_an_instance_sees_that_cards_config() {
+    let mut fake = Fake::<Card>::new().start();
+    let surface = Surface::new(Point::Settings, "cups").with_instance(Some("desktop/2".into()));
+    let widget = WidgetContext {
+        instance: "desktop/2".into(), place: "desktop".into(), size: "s".into(),
+        config: [("city".to_owned(), "Lima".into())].into(), revision: 7,
+    };
+    let frame = ViewFrame { area: Frame::new(388, 488, false), widget: Some(Box::new(widget)) };
+    let drawn = serde_json::to_string(&fake.render_with_frame(&surface, frame)).unwrap();
+    assert!(drawn.contains("Lima"), "{drawn}");
 }

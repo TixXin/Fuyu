@@ -152,6 +152,24 @@ impl Codes {
     }
 }
 
+/// The recognition languages of this computer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct Languages {
+    /// Language tags such as `zh-Hans-CN`. Empty means [`Ocr::recognize`] fails with
+    /// `unsupported`.
+    pub installed: Vec<String>,
+    /// Whether the user can add more with [`Ocr::open_language_settings`].
+    pub addable: bool,
+}
+
+impl Languages {
+    pub const fn new(installed: Vec<String>, addable: bool) -> Self {
+        Self { installed, addable }
+    }
+}
+
 service! {
     /// Read pictures.
     pub trait Ocr as OcrV1 = "ocr/v1" {
@@ -159,5 +177,10 @@ service! {
         async fn recognize(Look) -> Recognized;
         /// The QR codes.
         async fn read_qr(Look) -> Codes;
+        /// The installed recognition languages.
+        async fn languages(()) -> Languages;
+        /// Show the system's page where languages are added. Windows only; elsewhere it fails
+        /// with `unsupported`, as the system brings its languages with it.
+        async fn open_language_settings(()) -> ();
     }
 }

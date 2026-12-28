@@ -1,3 +1,5 @@
+use std::{collections::BTreeMap, time::{Duration, Instant}};
+
 use app_kit::Lang;
 use app_shell_core::{
     board::size::WidgetSize,
@@ -11,13 +13,13 @@ use app_shell_core::{
     },
 };
 use app_shell_native::Row;
-use gpui::Context;
+use gpui::{AnyWindowHandle, App, Context};
 
-use super::{Desktop, DesktopDeed, words::Word};
+use super::{Desktop, DesktopDeed, MenuAction, MenuGuard, words::Word};
 use crate::board::WidgetKind;
 
-const OURS: &str = "desktop";
-const SPLIT: char = '|';
+const OURS: &str = "desktop|menu|";
+const MENU_LIFETIME: Duration = Duration::from_secs(120);
 
 const fn size_name(size: WidgetSize) -> Word {
     match size {
@@ -28,136 +30,240 @@ const fn size_name(size: WidgetSize) -> Word {
     }
 }
 
-fn id(card: &str, act: &[&str]) -> String {
-    let mut made = format!("{OURS}{SPLIT}{card}");
-    for part in act {
-        made.push(SPLIT);
-        made.push_str(part);
-    }
-    made
+#[derive(Default)]
+struct Commands {
+    prefix: String,
+    actions: BTreeMap<String, MenuAction>,
 }
 
-fn row(id: String, label: String, on: Option<bool>) -> Row {
-    Row::Command {
-        id,
-        label,
-        on,
-        enabled: true,
+impl Commands {
+    fn row(&mut self, action: MenuAction, label: String, on: Option<bool>) -> Row {
+        let id = format!("{}|{}", self.prefix, self.actions.len());
+        self.actions.insert(id.clone(), action);
+        Row::Command { id, label, on, enabled: true }
+    }
+
+    fn through_row(
+        &mut self,
+        card: &Card,
+        can_enable: bool,
+        guard: &dyn Fn(&MenuAction) -> bool,
+        lang: Lang,
+    ) -> Option<Row> {
+        if !can_enable && !card.click_through {
+            return None;
+        }
+        let action = MenuAction::Through(!card.click_through);
+        if !guard(&action) {
+            return None;
+        }
+        let title = Word::ClickThrough.text(lang);
+        let help = Word::HoldShift.text(lang);
+        Some(self.row(
+            action,
+            format!("{title} #{} ({help})", card.id),
+            Some(card.click_through),
+        ))
     }
 }
 
-fn through_row(card: &Card, supported: bool, lang: Lang) -> Option<Row> {
-    if !supported && !card.click_through {
-        return None;
+pub(super) struct Open {
+    round: u64,
+    window: AnyWindowHandle,
+    card: Card,
+    listed: bool,
+    locked: bool,
+    expires: Instant,
+    guard: MenuGuard,
+    commands: Commands,
+}
+
+impl Open {
+    fn current(&self, desktop: &Desktop, cx: &App) -> bool {
+        let original = &self.card;
+        let Some(card) = desktop.cards.get(&original.id) else { return false };
+        self.round == desktop.menu_round
+            && cx.background_executor().now() < self.expires
+            && desktop.is_awake()
+            && desktop.window_of(&card.id) == Some(self.window)
+            && desktop.settings.locked == self.locked
+            && original.plugin == card.plugin
+            && original.widget == card.widget
+            && original.revision == card.revision
+            && original.settings == card.settings
+            && original.click_through == card.click_through
+            && original.frame.width == card.frame.width
+            && original.frame.height == card.frame.height
     }
-    let title = Word::ClickThrough.text(lang);
-    let help = Word::HoldShift.text(lang);
-    let action = if card.click_through { "off" } else { "on" };
-    Some(row(
-        id(&card.id, &["through", action]),
-        format!("{title} #{} ({help})", card.id),
-        Some(card.click_through),
-    ))
+
+    fn accepts(&self, desktop: &Desktop, action: &MenuAction, cx: &App) -> bool {
+        if !self.current(desktop, cx) || !cx.windows().contains(&self.window) {
+            return false;
+        }
+        let kind = desktop.kind(&self.card.plugin, &self.card.widget);
+        if self.listed != kind.is_some() && !(self.listed && matches!(action, MenuAction::Through(false))) {
+            return false;
+        }
+        let offered = match action {
+            MenuAction::Size(size) => {
+                !self.locked && desktop.size_for == Some(self.window)
+                    && kind.is_some_and(|k| k.offered().contains(size))
+            }
+            MenuAction::Add { plugin, widget } => {
+                !desktop.cards.is_full() && desktop.kind(plugin, widget).is_some()
+            }
+            MenuAction::Through(true) => kind.is_some() && desktop.can_pass_through(&self.card.id),
+            MenuAction::Settings => kind.is_some_and(|k| k.settings),
+            MenuAction::Through(false) | MenuAction::Lock(_) | MenuAction::Remove => true,
+        };
+        offered && (self.guard)(action)
+    }
+
+    fn settings(self, cx: &mut Context<Desktop>) {
+        let desktop = cx.weak_entity();
+        cx.defer(move |cx| {
+            let Some(desktop) = desktop.upgrade() else { return };
+            let desktop = desktop.read(cx);
+            if self.accepts(desktop, &MenuAction::Settings, cx) {
+                let host = desktop.host.clone();
+                host.told(DesktopDeed::Settings { id: self.card.id.into() }, cx);
+            }
+        });
+    }
 }
 
 impl Desktop {
-    pub(super) fn rows(&mut self, card: &str, lang: Lang) -> Vec<Row> {
+    pub(super) fn expire_menu(&mut self, cx: &App) {
+        if self.menu.as_ref().is_some_and(|open| !open.current(self, cx)) {
+            self.menu = None;
+            self.size_for = None;
+        }
+    }
+
+    pub(super) fn rows(
+        &mut self,
+        card: &str,
+        window: AnyWindowHandle,
+        lang: Lang,
+        cx: &Context<Self>,
+    ) -> Vec<Row> {
+        if !self.is_awake() || self.window_of(card) != Some(window) {
+            return Vec::new();
+        }
+        self.hold.take_if(|hold| hold.now.id == card);
+        self.menu = None;
         self.size_for = None;
-        let Some(found) = self.cards.get(card) else {
+        let Some(round) = self.menu_round.checked_add(1) else { return Vec::new() };
+        self.menu_round = round;
+        let Some(found) = self.cards.get(card) else { return Vec::new() };
+        let kind = self.kind(&found.plugin, &found.widget);
+        let owner = cx.entity_id();
+        let Some(guard) = self.host.menu_guard(owner, &found.plugin, &found.widget, kind.is_some()) else {
             return Vec::new();
         };
-        let kind = self.kind(&found.plugin, &found.widget);
+        let mut commands = Commands {
+            prefix: format!("{OURS}{}|{round}", owner.as_u64()),
+            actions: BTreeMap::new(),
+        };
+        let lock = MenuAction::Lock(!self.settings.locked);
+        let editable = guard(&lock);
+        let editable_kind = kind.filter(|_| editable);
         let mut rows = Vec::new();
-        let target = self.window_of(card).filter(|_| !self.settings.locked && kind.is_some());
-        if let Some(kind) = kind.filter(|_| target.is_some()) {
+        let resizable = editable_kind.filter(|_| !self.settings.locked);
+        if let Some(kind) = resizable {
             let now = fit(&found.frame, kind.offered()).size;
             let sizes = kind.offered().iter().map(|size| {
                 let is_now = *size == now && usual(now) == (found.frame.width, found.frame.height);
                 let label = size_name(*size).text(lang).to_owned();
-                row(id(card, &["size", size.name()]), label, Some(is_now))
+                commands.row(MenuAction::Size(*size), label, Some(is_now))
             });
             rows.push(Row::More {
                 label: Word::Size.text(lang).to_owned(),
                 rows: sizes.collect(),
             });
         }
-        let is_full = self.cards.is_full();
-        let adds = self.kinds.iter().filter(|_| !is_full).map(|kind| {
-            row(
-                id(card, &["add", &kind.plugin, &kind.widget]),
-                kind.title.to_string(),
-                None,
-            )
-        });
-        rows.push(Row::More {
-            label: Word::Add.text(lang).to_owned(),
-            rows: adds.collect(),
-        });
-        rows.push(Row::Line);
-        rows.push(row(
-            id(card, &["lock"]),
-            Word::Lock.text(lang).to_owned(),
-            Some(self.settings.locked),
-        ));
-        rows.extend(through_row(found, self.can_pass_through(card), lang));
-        if kind.is_some_and(|kind| kind.settings) {
-            let label = Word::Settings.text(lang).to_owned();
-            rows.push(row(id(card, &["settings"]), label, None));
+        if editable && !self.cards.is_full() && !self.kinds.is_empty() {
+            let adds = self.kinds.iter().map(|kind| {
+                let action = MenuAction::Add { plugin: kind.plugin.clone(), widget: kind.widget.clone() };
+                commands.row(action, kind.title.to_string(), None)
+            });
+            rows.push(Row::More {
+                label: Word::Add.text(lang).to_owned(),
+                rows: adds.collect(),
+            });
         }
-        rows.push(Row::Line);
-        let label = Word::Remove.text(lang).to_owned();
-        rows.push(row(id(card, &["remove"]), label, None));
+        if editable {
+            if !rows.is_empty() {
+                rows.push(Row::Line);
+            }
+            rows.push(commands.row(lock, Word::Lock.text(lang).to_owned(), Some(self.settings.locked)));
+        }
+        let can_enable = kind.is_some() && self.can_pass_through(card);
+        rows.extend(commands.through_row(found, can_enable, guard.as_ref(), lang));
+        if editable_kind.is_some_and(|kind| kind.settings) {
+            let label = Word::Settings.text(lang).to_owned();
+            rows.push(commands.row(MenuAction::Settings, label, None));
+        }
+        if guard(&MenuAction::Remove) {
+            if !rows.is_empty() {
+                rows.push(Row::Line);
+            }
+            let label = Word::Remove.text(lang).to_owned();
+            rows.push(commands.row(MenuAction::Remove, label, None));
+        }
+        if rows.is_empty() {
+            return rows;
+        }
+        let target = resizable.map(|_| window);
+        self.menu = Some(Open {
+            round,
+            window,
+            card: found.clone(),
+            listed: kind.is_some(),
+            locked: self.settings.locked,
+            expires: cx.background_executor().now() + MENU_LIFETIME,
+            guard,
+            commands,
+        });
         self.size_for = target;
         rows
     }
 
     pub fn picked(&mut self, row: &str, cx: &mut Context<Self>) -> bool {
-        let parts: Vec<&str> = row.split(SPLIT).collect();
-        let [OURS, card, act @ ..] = parts.as_slice() else {
+        if !row.starts_with(OURS) {
             return false;
+        }
+        let Some(action) = self.menu.as_mut().and_then(|open| open.commands.actions.remove(row)) else {
+            return true;
         };
-        match act {
-            ["size", size] => {
-                if let Some(size) = WidgetSize::named(size) {
-                    self.resize(card, size, cx);
+        let Some(open) = self.menu.take() else { return true };
+        let accepted = open.accepts(self, &action, cx);
+        self.size_for = None;
+        if !accepted {
+            return true;
+        }
+        let card = &open.card.id;
+        match action {
+            MenuAction::Size(size) => self.resize(card, size, cx),
+            MenuAction::Add { plugin, widget } => {
+                if let Some(spot) = self.spots.iter().find(|spot| spot.id == *card) {
+                    self.add(&plugin, &widget, Some(spot.ground), cx);
                 }
             }
-            ["add", plugin, widget] => {
-                let beside = self.spots.iter().find(|spot| spot.id == *card);
-                let ground = beside.map(|spot| spot.ground);
-                self.add(plugin, widget, ground, cx);
-            }
-            ["lock"] => {
-                self.size_for = None;
-                self.settings.locked = !self.settings.locked;
+            MenuAction::Lock(locked) => {
+                self.settings.locked = locked;
                 self.hold = None;
                 self.tell(DesktopDeed::Set(self.settings), cx);
                 self.sync(cx);
             }
-            ["through", "on"] if self.can_pass_through(card) => {
-                self.click_through(card, true, cx);
-            }
-            ["through", "off"] => self.click_through(card, false, cx),
-            ["settings"] => {
-                let id = (*card).to_owned().into();
-                self.tell(DesktopDeed::Settings { id }, cx);
-            }
-            ["remove"] => self.remove(card, cx),
-            _ => return false,
+            MenuAction::Through(on) => self.click_through(card, on, cx),
+            MenuAction::Settings => open.settings(cx),
+            MenuAction::Remove => self.remove(card, cx),
         }
         true
     }
 
     fn resize(&mut self, card: &str, size: WidgetSize, cx: &mut Context<Self>) {
-        let Some(window) = self.size_for.take() else { return };
-        if self.settings.locked || !self.is_awake() || self.window_of(card) != Some(window) {
-            return;
-        }
-        let Some(found) = self.cards.get(card) else { return };
-        let Some(kind) = self.kind(&found.plugin, &found.widget) else { return };
-        if !kind.offered().contains(&size) {
-            return;
-        }
         let Some(spot) = self.spots.iter().find(|spot| spot.id == card) else {
             return;
         };
@@ -181,25 +287,4 @@ impl Desktop {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_missing_panel_prevents_enabling_but_never_prevents_restoring() {
-        let mut card = Card { id: "42".into(), ..Card::default() };
-        assert!(through_row(&card, false, Lang::Zh).is_none());
-        assert!(matches!(
-            through_row(&card, true, Lang::En),
-            Some(Row::Command { label, on: Some(false), enabled: true, .. })
-                if label.contains("#42") && label.contains("Shift")
-        ));
-        card.click_through = true;
-        for supported in [false, true] {
-            assert!(matches!(
-                through_row(&card, supported, Lang::Zh),
-                Some(Row::Command { label, on: Some(true), enabled: true, .. })
-                    if label.contains("#42") && label.contains("点穿")
-            ));
-        }
-    }
-}
+mod tests;

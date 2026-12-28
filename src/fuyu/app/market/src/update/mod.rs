@@ -15,6 +15,7 @@ pub use signed::{check_comment, verify};
 #[cfg(target_os = "macos")]
 pub use kept::copy_tree;
 pub use kept::{INSTALLED, PREVIOUS, cancel_handoff, keep_previous, restore};
+pub(crate) use preflight::CHECKPOINT;
 pub use preflight::{checkpoint, preflight};
 pub use resume::{Resume, TurnBack, confirm, pending, resume, safe_to_change, turn_back, waits_to_be_confirmed};
 pub use swap::{

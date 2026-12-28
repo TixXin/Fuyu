@@ -54,13 +54,22 @@ fn climbs(entry: &str) -> bool {
     entry.split(['/', '\\']).any(|part| part == "..")
 }
 
+fn is_drive_place(entry: &str) -> bool {
+    matches!(
+        entry.as_bytes(),
+        [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic()
+    )
+}
+
 fn is_place(entry: &str) -> bool {
     let named = entry.strip_prefix('$').is_none_or(|named| {
         let name = named.split('/').next().unwrap_or_default();
         !name.is_empty() && name.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
     });
     let rooted = ["~/", "{config}/", "$"].iter().any(|start| entry.starts_with(start));
-    named && !climbs(entry) && (rooted || Path::new(entry).is_absolute() || entry.starts_with('/'))
+    named
+        && !climbs(entry)
+        && (rooted || Path::new(entry).is_absolute() || entry.starts_with('/') || is_drive_place(entry))
 }
 
 pub fn problems(manifest: &Manifest) -> Vec<String> {
@@ -108,6 +117,9 @@ impl Shared {
         for id in self.not_needed() {
             let Some(unit) = self.unit(&id) else { return };
             let _one_at_a_time = unit.gate.lock_owned().await;
+            if !self.same_unit(&id, &unit) {
+                continue;
+            }
             let package = lock(&self.book).packages.get(&id).cloned();
             if self.not_needed().contains(&id) && package.is_some_and(|package| self.is_needed(&package)) {
                 self.wake(&id);
@@ -181,5 +193,14 @@ mod tests {
         assert_eq!(place("~/.tea"), Some(base.join("home").join(".tea")));
         assert_eq!(place("$PART"), None);
         assert_eq!(place("$NOT_SET/in"), None);
+    }
+
+    #[test]
+    fn windows_drive_and_unix_paths_in_start_if_are_accepted_on_every_host() {
+        let valid = r#"start_if = ["C:/Program Files/App", "D:\\Tools\\App", "/Applications/App.app"]"#;
+        assert!(found(valid).is_empty());
+        for odd in ["\"C:App\"", "\"1:/App\"", "\"C:/App/../Other\""] {
+            assert_eq!(found(&format!("start_if = {odd}")).len(), 1, "{odd}");
+        }
     }
 }

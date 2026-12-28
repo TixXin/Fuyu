@@ -4,6 +4,8 @@ mod pace;
 mod parts;
 mod phase;
 mod pump;
+mod render_owner;
+mod trail_press;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
@@ -33,6 +35,7 @@ use crate::{
     trail::{Did, Trail},
 };
 use pace::Pace;
+pub(crate) use render_owner::RenderOwner;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -64,11 +67,13 @@ pub(crate) struct Incoming {
 #[derive(Clone)]
 pub(crate) enum Question {
     Render {
+        owner: RenderOwner,
         surface: Surface,
         frame: Frame,
         widget: Option<Box<fuyu_api::WidgetContext>>,
     },
     Rows {
+        owner: RenderOwner,
         surface: Surface,
         list: String,
         from: u32,
@@ -105,6 +110,7 @@ pub(crate) enum Msg {
         surface: Surface,
         act: UserAct,
         seal: String,
+        origin: Option<ActOrigin>,
     },
     BannerAnswer(crate::board::PendingAnswer),
     Visible {
@@ -181,23 +187,31 @@ pub(crate) enum Msg {
         done: Told<Result<(), String>>,
     },
     Back {
-        package: Arc<Package>,
+        package: Option<Arc<Package>>,
         state: State,
+        restore: Option<Status>,
         done: Told<()>,
     },
     Saved(bool),
     Quit,
 }
 
-struct AnswerOrigin {
+pub(crate) struct ActOrigin {
     owner: Weak<Package>,
-    pressed: Instant,
+    pressed: Option<Instant>,
+    window: Option<crate::WindowSource>,
+}
+
+impl ActOrigin {
+    pub fn window(owner: &Arc<Package>, source: crate::WindowSource) -> Self {
+        Self { owner: Arc::downgrade(owner), pressed: None, window: Some(source) }
+    }
 }
 
 enum Queued {
     Call(Incoming),
     Ask(Ask),
-    User(Surface, UserAct, String, Option<AnswerOrigin>),
+    User(Surface, UserAct, String, Option<ActOrigin>),
     Raw((String, Option<parts::Space>)),
 }
 
@@ -394,12 +408,13 @@ impl Unit {
             status: Arc::clone(&status),
             slowed: Arc::clone(&slowed),
         };
-        tokio::spawn(unit.live(rx));
+        let task = tokio::spawn(unit.live(rx));
         UnitHandle {
             tx,
             status,
             slowed,
             gate: Arc::default(),
+            task: Arc::new(Mutex::new(Some(task))),
         }
     }
 
@@ -439,7 +454,7 @@ impl Unit {
             pace: Pace::new(Instant::now()),
             slowed: Arc::clone(&seed.slowed),
             rest: None,
-            closing: false,
+            closing: seed.shared.closing.load(std::sync::atomic::Ordering::SeqCst),
             trial: None,
             look_by: None,
             held: None,
@@ -450,6 +465,10 @@ impl Unit {
             language: String::new(),
             reword: None,
         }
+    }
+
+    pub(super) fn is_closing(&self) -> bool {
+        self.closing || self.shared.closing.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn show(&self, status: Status) {
@@ -498,10 +517,15 @@ impl Unit {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
                 }
             }
-            Msg::Act { surface, act, seal } => {
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_trail(&surface) => {
+                if self.owns_press(&surface, &origin) {
+                    self.user(surface, act, seal, Some(origin));
+                }
+            }
+            Msg::Act { surface, act, seal, origin } => {
                 self.user_at = Some(Instant::now());
                 self.unopened = false;
-                self.user(surface, act, seal, None);
+                self.user(surface, act, seal, origin);
             }
             Msg::BannerAnswer(pending) => {
                 let (claim, reply) = pending.receive();
@@ -604,11 +628,12 @@ impl Unit {
                 done,
             } => self.try_out(package, source, state, forgets, done),
             Msg::Accept { target, done } => {
-                let result = if self.closing || self.held.is_none() {
+                let result = if self.is_closing() || self.held.is_none() {
                     Err("it stopped just after it was started".into())
                 } else {
-                    let committed = self.shared.commit(&self.id, &target);
+                    let committed = self.shared.commit(&self.id, &target).map(drop);
                     if committed.is_ok() {
+                        self.discard_replaced_renders();
                         self.accept();
                     }
                     committed
@@ -618,8 +643,9 @@ impl Unit {
             Msg::Back {
                 package,
                 state,
+                restore,
                 done,
-            } => self.go_back(package, state, done).await,
+            } => self.go_back(package, state, restore, done).await,
             Msg::Saved(saved) => {
                 self.unsaved.on_disk = !saved;
                 self.tell_saved();

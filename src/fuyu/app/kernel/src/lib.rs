@@ -38,10 +38,18 @@ mod unit;
 mod version;
 mod within;
 
+#[cfg(test)]
+extern crate self as app_kernel;
+#[cfg(test)]
+#[path = "../tests/fake/mod.rs"]
+mod fake;
+
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
 pub use board::{AnswerOutcome, AnswerTicket};
+pub use board::TrailStamp;
+pub use cause::{WindowIdentity, WindowSource};
 pub use chosen::{Deputies, Hooked};
 pub use copy::Launched;
 pub use diagnostics::About;
@@ -49,13 +57,16 @@ pub use discovery::{Service, ServicePhase};
 pub use files::reach_disk;
 pub use hunt::{Hunt, Verdict};
 pub use install::{Patience, Snapshot};
-pub use kernel::settings_patch::{SettingIssue, SettingsError, SettingsSnapshot};
+pub use kernel::settings_patch::{SettingIssue, SettingsError, SettingsSnapshot, paths_fit};
 pub use kernel::{Kernel, Listening, Options, Plugin, Which};
 pub use keys::{Brought, Listed, same_key};
+pub use keys::{KeyError, KeyOutcome, KeySnapshot};
 pub use ledger::Ledger;
 pub use limits::Limits;
 pub use names::{is_plugin_id, is_version};
 pub use news::{News, Tells, WindowAt};
+pub use news::{OpenGuard, OpenTarget};
+pub use news::{WidgetOwner, WidgetPatch};
 pub use opening::KernelRef;
 pub use package::{CODE, MANIFEST, Package, problems};
 pub use plugin_state::{PluginRecord, PluginState, PluginStates};

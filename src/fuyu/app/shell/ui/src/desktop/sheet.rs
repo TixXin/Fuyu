@@ -14,7 +14,7 @@ use app_shell_core::{
     },
 };
 use gpui::{
-    AnyElement, Context, CursorStyle, DispatchPhase, Div, InteractiveElement, IntoElement,
+    AnyElement, Context, CursorStyle, DispatchPhase, Div, ExternalPaths, InteractiveElement, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Render, Role,
     StatefulInteractiveElement, Styled, WeakEntity, Window, canvas, div, prelude::FluentBuilder,
     px,
@@ -41,6 +41,16 @@ pub(super) struct Shown {
     pub(super) is_carried: bool,
     pub(super) is_locked: bool,
     pub(super) temporary: bool,
+    pub(super) hiding: Hiding,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Hiding {
+    #[default]
+    Unasked,
+    Pending,
+    Done,
+    Refused,
 }
 
 impl Shown {
@@ -53,6 +63,10 @@ impl Shown {
 
     pub(super) fn is_drawn(&self) -> bool {
         self.kind.is_some()
+    }
+
+    fn said(&self, lang: Lang) -> Option<&'static str> {
+        said(self.standing(), lang).or_else(|| (self.hiding == Hiding::Refused).then(|| Word::Exposed.text(lang)))
     }
 }
 
@@ -130,11 +144,11 @@ impl Sheet {
     fn ask_menu(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let (id, lang) = (self.shown.piece.id.clone(), Theme::of(cx).lang);
-        let asked = self.desktop.update(cx, |desktop, _| {
-            desktop.hold.take_if(|hold| hold.now.id == id.as_ref());
-            (desktop.rows(&id, lang), Rc::clone(&desktop.eyes.menu))
+        let asked = self.desktop.update(cx, |desktop, cx| {
+            let rows = desktop.rows(&id, window.window_handle(), lang, cx);
+            (rows, Rc::clone(&desktop.eyes.menu))
         });
-        if let Ok((rows, menu)) = asked {
+        if let Ok((rows, menu)) = asked && !rows.is_empty() {
             menu(rows, window, cx);
         }
     }
@@ -161,7 +175,10 @@ impl Sheet {
 
     fn content(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let standing = self.shown.standing();
-        let Some(text) = said(standing, theme.lang) else {
+        let Some(text) = self.shown.said(theme.lang) else {
+            if self.shown.hiding == Hiding::Pending {
+                return div().into_any_element();
+            }
             let (piece, scale) = (&self.shown.piece, f64::from(self.shown.piece.scale));
             let inside = app_kit::smaller(piece.scale, self.host.widget(piece, window, cx));
             let (wide, tall) = (piece.room.width, piece.room.height);
@@ -287,7 +304,10 @@ impl Render for Sheet {
                 .block_mouse_except_scroll()
                 .cursor_grabbing()
         };
-        let state = said(self.shown.standing(), theme.lang);
+        let state = self.shown.said(theme.lang);
+        let takes = state.is_none()
+            && self.shown.hiding != Hiding::Pending
+            && self.host.takes_files(&self.shown.piece, cx);
         let content = self.content(&theme, window, cx);
         let grips = self.grips(cx);
         let card = lettered(&theme)
@@ -306,6 +326,13 @@ impl Render for Sheet {
             .capture_key_down(cx.listener(Self::key))
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_down(MouseButton::Right, cx.listener(Self::ask_menu))
+            .when(takes, |made| {
+                let accent = colors.accent;
+                made.drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(accent))
+                    .on_drop(cx.listener(|sheet, paths: &ExternalPaths, _, cx| {
+                        sheet.host.files_dropped(&sheet.shown.piece, paths.paths().to_vec(), cx);
+                    }))
+            })
             .child(content)
             .children(grips)
             .when(is_carried, |made| made.child(shield()))

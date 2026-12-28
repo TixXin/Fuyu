@@ -4,4 +4,5 @@ pub mod backup;
 pub mod commands;
 pub mod intents;
 pub mod notifications;
+pub mod own_settings;
 pub mod services;

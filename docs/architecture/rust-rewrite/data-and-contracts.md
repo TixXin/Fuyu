@@ -301,9 +301,10 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 | `native-osd-state.json` | `{ active, records }`：系统音量浮层被藏时的恢复记录 | **别删** |
 | `home-migration.json`（直接写）、`rename-migration.json`、`dev-copy.json` | 搬家、改名、开发版复制做到哪。搬家时旧目录里有 `todos.json`、`settings.json`、`plugins`、`clipboard-history.json` 之一就算有数据，要复制（最后一个从 0.4.2-beta.2 起算，0.2.x 只写它）。改名复制时旧文件还被占着，每 250 毫秒重来一次，最多等 10 秒；还不行就弹窗写明旧文件夹在哪，让用户选：「重试」现在再复制；「继续」用空的开始，以后不再复制，旧文件夹不删；「取消」退出，什么都不建，下次启动接着复制。旧文件夹在时，启动先占命名互斥量 `com.tixxin.fuyu.rename-copy` 到进程结束；没占到的那个等前一个进到单实例检查（`com.tixxin.fuyu-sim` 出现）或退出，最多 15 秒，前一个还没忙完就自己退出，不会两个一起复制（0.4.2-beta.2 起） | 别删 |
 | `calendar-background.json`、`messages-background.json` | `{ eveReminded, healthDismissed }`、`{ healthDismissed }`：节假日前一天提醒过哪天、关掉过哪些连接提示；坏了当空 | 能，可能重复提醒一次 |
+| `workbuddy-credits.json` | `{ remaining, total, used, unlimited, readAt }`：上次读到的 WorkBuddy 可用积分，重启后先显示；超过 24 小时、没登录或关掉开关就删 | 能 |
 | `macos-widgets-bindings.json`（只有 Mac） | Mac 小组件的绑定 | 没核实 |
 | 用户目录的 `.fuyu/editor-bridges/`（家目录换了也在这里） | 编辑器扩展写的 `{ pid, port, bearer }`，浮屿只读，单个 ≤16 KiB，最多看 32 个 | 能，扩展重写 |
-| `crash.log`、`frontend-errors.log`、`island-frames.log`、`webview-crashes.log`、`plugin-host-errors.log`、`island-zorder.log`、`island-visibility.log`、`window-open-trace.log`、`clipboard-open-trace.log`、`agent-focus.log` | 有上限的日志，超了删旧的一半；写进去前去掉密钥、令牌、邮箱，**用户名和路径还在原文里**，只在生成给用户复制的诊断信息时才去掉；`window-open-trace.log`、`clipboard-open-trace.log` 只在设了环境变量 `FUYU_WINDOW_TRACE=1`、`FUYU_CLIPBOARD_TRACE=1` 时才写 | 能 |
+| `crash.log`、`frontend-errors.log`、`island-frames.log`、`webview-crashes.log`、`plugin-host-errors.log`、`island-zorder.log`、`island-visibility.log`、`workbuddy-credits.log`、`window-open-trace.log`、`clipboard-open-trace.log`、`agent-focus.log` | 有上限的日志，超了删旧的一半；写进去前去掉密钥、令牌、邮箱，**用户名和路径还在原文里**，只在生成给用户复制的诊断信息时才去掉；`window-open-trace.log`、`clipboard-open-trace.log` 只在设了环境变量 `FUYU_WINDOW_TRACE=1`、`FUYU_CLIPBOARD_TRACE=1` 时才写 | 能 |
 | `lyrics-cache/`（≤2000）、`theme-market-copy.json`、`tray-mark.bin`、`models/`、`runtime/`、`updates/staged/`（单个 ≤300 MB） | 缓存、下载的模型和 Node、待装的更新包 | 能，会重下 |
 | `wechat-gate/` | `gate-cache.json` 是缓存；`gate-on.json` 记着异常退出后怎么把微信里改过的开关还原 | `gate-cache.json` 能；`gate-on.json` 别删 |
 | `startup-trace.json`、`startup-trace.enabled`、`island-lab.json`、`dev-priority.json` | 开发和排查用 | 能 |
@@ -402,8 +403,8 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 | `…\Explorer\StartupApproved\Run` | 只读；首字节是奇数＝用户在任务管理器里关了，开关旁写明原因 | 系统；真卸载时卸载器删掉里面的 `Fuyu`，升级和重装不删 |
 | `Software\Classes\fuyu` | `fuyu://` 协议，命令 `"<exe>" "%1"` | 应用每次启动时，开发版不写；安装器不写，所以装完没开过时链接打不开 |
 | `.fuyu`（`Fuyu Plugin Package`）、`.fuyuaction`（`Fuyu Action`） | 双击装插件、导入动作 | 安装器 |
-| `.json` 的打开方式（`Fuyu.ActionFile`） | 只加进「打开方式」，不抢默认；给旧的 `.fuyu-action.json` 用 | 应用每次启动时，开发版不写 |
-| `Software\Classes\Fuyu.File.Open`、`*\shell\Fuyu`、`.<扩展名>\OpenWithProgids` | 系统右键「浮屿」和打开方式，`fuyu-shell-integration` 开了才写；命令 `"<exe>" --shell-open "%1"`，右键的多带 `--context-menu`；扩展名 ≤128 个，可执行类扩展名不许 | 应用；台账 `shell-integration.json` |
+| `.json` 的打开方式（`Fuyu.ActionFile`） | 只清不写（D299）：唯一的候选会被 Windows 当成默认程序。旧版连 `Fuyu.ActionFile` 键一起删，用户把 `.json` 默认选成浮屿的留到卸载；新版留着这个键，插件登记文件类型要用，但不许登记 `.json`；别的后缀和旧版的 `Fuyu.File.Open` 守同一条规则，每次启动按还原单复查，不该留的撤掉（D301） | 应用每次启动时，开发版不动 |
+| `Software\Classes\Fuyu.File.Open`、`*\shell\Fuyu`、`.<扩展名>\OpenWithProgids` | 系统右键「浮屿」和打开方式，`fuyu-shell-integration` 开了才写；命令 `"<exe>" --shell-open "%1"`，右键的多带 `--context-menu`；扩展名 ≤128 个，可执行类扩展名不许；`OpenWithProgids` 只写用户选过默认程序、或已有至少两个别的程序的扩展名（D300），别的写了会改掉默认程序 | 应用；台账 `shell-integration.json` |
 
 - 旧值 `FocuSD Island` 换成新的后删掉。
 - Run 里记的 exe 已经不在了，或就是当前 exe 但没带 `--autostart`：启动后在后台改对；旧 exe 还在就不动；自启拉起的、商店版、开发版不改。
@@ -716,7 +717,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 
 - 表里写着「没核实」的格子。
 - 用户在应用里移除钩子后，靠什么记住不再自动装；- 检查更新的「20 秒」是每个地址各算，还是合起来算。
-- msi 安装包和商店版的安装范围、卸载行为；卸载后 `Software\Classes\fuyu` 和 `Fuyu.ActionFile` 会不会留下。
+- msi 安装包和商店版的安装范围、卸载行为；卸载后 `Software\Classes\fuyu` 会不会留下。
 - `fuyu-settings` 每个字段的默认值和取值范围不在这份里，这次只核了它们的同步方式。
 - `agent-*` 状态类小文件坏了当空，是看读文件的代码得出的，没逐个试。
 - 商店版（MSIX）里注册表和应用数据的重定向会不会改变上面的路径。

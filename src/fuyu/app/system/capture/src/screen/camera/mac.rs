@@ -376,13 +376,36 @@ fn only(mut taken: impl Iterator<Item = Result<Picture>>) -> Result<Picture> {
     taken.next().unwrap_or_else(|| Err(Error::failed("the screen could not be read")))
 }
 
-fn cg_capture_window(id: u32, bounds: Rect) -> Result<(Rect, Picture)> {
+fn capturable(window: &str) -> Result<(u32, Rect)> {
+    let id: u32 = window.parse().map_err(|_| Error::invalid("not a window id"))?;
+    if id == 0 {
+        return Err(Error::gone("the window is closed"));
+    }
+    let entry = window_entries(INCLUDING_WINDOW, id)
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| Error::gone("the window is closed"))?;
+    let bounds = rect_from_cg(entry.area);
+    if bounds.width <= 0 || bounds.height <= 0 {
+        return Err(Error::gone("the window is closed"));
+    }
+    if entry.sharing == 0 {
+        return Err(Error::failed("this window cannot be captured"));
+    }
+    if !entry.on_screen {
+        return Err(Error::failed("the window is minimized or hidden"));
+    }
+    allowed()?;
+    Ok((id, bounds))
+}
+
+fn cg_capture_window(id: u32, bounds: Rect, framing: u32) -> Result<(Rect, Picture)> {
     let image = Owned(unsafe {
         CGWindowListCreateImage(
             CGRectNull,
             INCLUDING_WINDOW,
             id,
-            IGNORE_FRAMING | BEST_RESOLUTION,
+            framing | BEST_RESOLUTION,
         )
     });
     let picture = draw_cg_image(image.0, None, false)
@@ -411,31 +434,16 @@ impl Camera for System {
     }
 
     fn window(&self, window: &str) -> Result<(Rect, Picture)> {
-        let id: u32 = window
-            .parse()
-            .map_err(|_| Error::invalid("not a window id"))?;
-        if id == 0 {
-            return Err(Error::gone("the window is closed"));
-        }
-        let entry = window_entries(INCLUDING_WINDOW, id)
-            .into_iter()
-            .find(|entry| entry.id == id)
-            .ok_or_else(|| Error::gone("the window is closed"))?;
-        let bounds = rect_from_cg(entry.area);
-        if bounds.width <= 0 || bounds.height <= 0 {
-            return Err(Error::gone("the window is closed"));
-        }
-        if entry.sharing == 0 {
-            return Err(Error::failed("this window cannot be captured"));
-        }
-        if !entry.on_screen {
-            return Err(Error::failed("the window is minimized or hidden"));
-        }
-        allowed()?;
+        let (id, bounds) = capturable(window)?;
         let displays = mac::display_geometries();
         let scale = scale_for_window(bounds, &displays);
         let answer = sck::capture_window(&PATIENCE, id, scale, bounds);
-        or_older(answer, || cg_capture_window(id, bounds))
+        or_older(answer, || cg_capture_window(id, bounds, IGNORE_FRAMING))
+    }
+
+    fn shadowed_window(&self, window: &str) -> Result<(Rect, Picture)> {
+        let (id, bounds) = capturable(window)?;
+        cg_capture_window(id, bounds, 0)
     }
 
     fn windows(&self) -> Result<Vec<(String, Rect)>> {

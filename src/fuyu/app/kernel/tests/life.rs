@@ -1,4 +1,6 @@
 mod fake;
+#[path = "life/fault.rs"]
+mod fault;
 
 use std::{sync::atomic::Ordering, time::Duration};
 

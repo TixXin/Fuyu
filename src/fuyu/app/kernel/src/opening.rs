@@ -6,13 +6,13 @@ use std::{
 
 use fuyu_api::{Caller, Command, Failure, Manifest, Point, PointEntry};
 use serde_json::Value;
-use tokio::time::Instant;
+use tokio::time::{Duration, Instant};
 
 use crate::{
     Kernel, Package, Status,
     cause::{Cause, recent, user_at},
     lock,
-    news::{News, WindowAt},
+    news::{News, OpenTarget, UserAction, WindowAt},
     shared::{Book, Shared},
     unit::{Msg, Question},
 };
@@ -46,6 +46,55 @@ fn reserved_file(lower_name: &str) -> bool {
 }
 
 #[derive(Clone)]
+enum Association {
+    File(String),
+    Link(String),
+}
+
+impl Association {
+    fn file(name: &str) -> Option<Self> {
+        let lower = Path::new(name).file_name()?.to_str()?.to_lowercase();
+        (!reserved_file(&lower)).then_some(Self::File(lower))
+    }
+
+    fn handed(input: &Value) -> Option<Self> {
+        match input.get("handed")?.as_str()? {
+            "link" => {
+                let link = input.get("link")?.as_str()?;
+                if link.len() > Kernel::HANDED_LINK_LIMIT {
+                    return None;
+                }
+                link_target(link).map(Self::Link)
+            }
+            "file" => {
+                let name = input.get("name")?.as_str()?;
+                if input.get("text")?.as_str()?.len() > Kernel::HANDED_FILE_LIMIT
+                    || Path::new(name).file_name()?.to_str()? != name
+                {
+                    return None;
+                }
+                Self::file(name)
+            }
+            _ => None,
+        }
+    }
+
+    fn matches(&self, command: &Command) -> bool {
+        match self {
+            Self::Link(wanted) => command.opens_links.iter().any(|pattern| {
+                pattern.trim_end_matches('/').to_lowercase() == *wanted
+            }),
+            Self::File(lower) => command.opens_files.iter().any(|suffix| {
+                let suffix = suffix.to_lowercase();
+                !RESERVED_FILES.contains(&suffix.as_str())
+                    && lower.len() > suffix.len()
+                    && lower.ends_with(&suffix)
+            }),
+        }
+    }
+}
+
+#[derive(Clone)]
 pub struct KernelRef(Weak<Shared>);
 
 impl KernelRef {
@@ -56,6 +105,12 @@ impl KernelRef {
 
 fn available(status: &Status) -> bool {
     matches!(status, Status::Idle | Status::Starting | Status::Running | Status::Off { why: None })
+}
+
+fn current_handler(book: &Book, plugin: &str, expected: &Weak<Package>) -> bool {
+    book.roster.on(plugin)
+        && book.packages.get(plugin).is_some_and(|now| expected.ptr_eq(&Arc::downgrade(now)))
+        && book.units.get(plugin).is_some_and(|unit| !unit.tx.is_closed() && available(&lock(&unit.status)))
 }
 
 fn missing(what: String) -> Failure {
@@ -73,6 +128,28 @@ fn command_cause(plugin: &str, caller: Caller, depth: usize) -> Result<Cause, Fa
     })
 }
 
+type Prepare = Arc<dyn Fn() -> Result<(), Failure> + Send + Sync>;
+
+const ANSWER_LIMIT: Duration = Duration::from_secs(120);
+
+fn transfer<'a>(
+    (plugin, package): (&'a str, Weak<Package>),
+    command: &str,
+    (kind, input): (&'static str, Value),
+    (caller, source): (Caller, Option<Weak<Package>>),
+    prepare: Prepare,
+    depth: usize,
+) -> Result<(&'a str, Question), Failure> {
+    let cause = command_cause(plugin, caller, depth)?;
+    let delivery = Delivery::Transfer { source, kind, prepare };
+    Ok((plugin, Question::Command {
+        command: command.to_owned(),
+        input: Some(input),
+        cause,
+        intent: Some(Intent { package, delivery }),
+    }))
+}
+
 fn gone() -> Failure {
     Failure::new(Failure::PEER_GONE, "this target is no longer available")
 }
@@ -82,25 +159,68 @@ fn view<'a>(manifest: &'a Manifest, command: &Command, chosen: Option<&str>) -> 
     chosen.and_then(find).or_else(|| find(command.extra.get("view")?.as_str()?))
 }
 
+fn page_in(plugin: &str, manifest: &Manifest, page: &str) -> Result<String, Failure> {
+    manifest.points.iter()
+        .find(|point| point.kind == Point::IslandPage && (page.is_empty() || point.id == page))
+        .map(|point| point.id.clone())
+        .ok_or_else(|| missing(format!("{plugin} has no page {page}")))
+}
+
+enum CommandView<'a> {
+    Window(&'a str),
+    Page(&'a str),
+}
+
+fn command_view<'a>(known: &'a Command, view: Option<&'a PointEntry>) -> Option<CommandView<'a>> {
+    match view {
+        Some(view) if view.kind == Point::Window => Some(CommandView::Window(&view.id)),
+        _ if known.opens_island => {
+            let said = known.extra.get("view").and_then(Value::as_str);
+            Some(CommandView::Page(view.map(|view| view.id.as_str()).or(said).unwrap_or_default()))
+        }
+        _ => None,
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Intent {
     package: Weak<Package>,
-    source: Option<Weak<Package>>,
-    kind: &'static str,
-    prepare: Arc<dyn Fn() -> Result<(), Failure> + Send + Sync>,
+    delivery: Delivery,
+}
+
+#[derive(Clone)]
+enum Delivery {
+    Transfer {
+        source: Option<Weak<Package>>,
+        kind: &'static str,
+        prepare: Prepare,
+    },
+    Handed(Association),
 }
 
 impl Intent {
+    fn declared(&self, command: &Command) -> bool {
+        match &self.delivery {
+            Delivery::Transfer { kind, .. } => command.accepts.iter().any(|item| item == *kind),
+            Delivery::Handed(association) => association.matches(command),
+        }
+    }
+
     fn matches(&self, book: &Book, plugin: &str, cause: &Cause) -> bool {
+        let Delivery::Transfer { source, .. } = &self.delivery else {
+            return cause.path.is_empty() && current_handler(book, plugin, &self.package);
+        };
+        if !book.roster.on(plugin) || !self.same_package(book.packages.get(plugin)) {
+            return false;
+        }
         let sender = cause.path.last().and_then(|id| book.packages.get(id));
-        let same_source = match (&self.source, sender) {
+        match (source, sender) {
             (Some(expected), Some(now)) => {
                 expected.ptr_eq(&Arc::downgrade(now)) && book.roster.on(&now.id)
             }
             (None, None) => true,
             _ => false,
-        };
-        same_source && book.roster.on(plugin) && self.same_package(book.packages.get(plugin))
+        }
     }
 
     pub(crate) fn check(&self, shared: &Shared, plugin: &str, cause: &Cause) -> Result<(), Failure> {
@@ -116,7 +236,10 @@ impl Intent {
     }
 
     pub(crate) fn prepare(&self) -> Result<(), Failure> {
-        (self.prepare)()
+        match &self.delivery {
+            Delivery::Transfer { prepare, .. } => prepare(),
+            Delivery::Handed(_) => Ok(()),
+        }
     }
 }
 
@@ -154,14 +277,8 @@ impl Kernel {
         let (plugin, manifest) = self
             .manifest_of(plugin)
             .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
-        let mut pages = manifest
-            .points
-            .iter()
-            .filter(|point| point.kind == Point::IslandPage);
-        let page = pages
-            .find(|point| page.is_empty() || point.id == page)
-            .ok_or_else(|| missing(format!("{plugin} has no page {page}")))?;
-        Ok((plugin, page.id.clone()))
+        let page = page_in(&plugin, &manifest, page)?;
+        Ok((plugin, page))
     }
 
     pub fn open_page(&self, plugin: &str, page: &str, by_user: bool) -> Result<(), Failure> {
@@ -170,11 +287,7 @@ impl Kernel {
 
     fn request_page(&self, plugin: &str, page: &str, by_user: Option<Instant>) -> Result<(), Failure> {
         let (plugin, page) = self.page_of(plugin, page)?;
-        self.0.tell(News::Open {
-            plugin,
-            page,
-            by_user: recent(by_user),
-        });
+        self.0.tell(News::open_page(plugin, page.into(), by_user));
         Ok(())
     }
 
@@ -197,9 +310,10 @@ impl Kernel {
     }
 
     pub fn fold_from(&self, caller: Caller) {
-        self.0.tell(News::FoldRequested {
-            plugin: caller.path.last().cloned(),
-            by_user: recent(user_at(caller.by_user)),
+        let plugin = caller.path.last().cloned();
+        self.0.tell(match UserAction::from_time(user_at(caller.by_user)) {
+            Some(action) => News::FoldByUser { plugin, action },
+            None => News::FoldRequested { plugin, by_user: false },
         });
     }
 
@@ -270,16 +384,7 @@ impl Kernel {
         at: Option<WindowAt>,
         by_user: bool,
     ) -> Result<(), Failure> {
-        self.request_window(plugin, window, at, user_at(by_user))
-    }
-
-    fn request_window(
-        &self,
-        plugin: &str,
-        window: &str,
-        at: Option<WindowAt>,
-        by_user: Option<Instant>,
-    ) -> Result<(), Failure> {
+        let by_user = user_at(by_user);
         let plugin = self.window_of(plugin, window)?;
         if !recent(by_user) {
             let refused = "a window opens only when the user asked for it";
@@ -287,7 +392,7 @@ impl Kernel {
         }
         self.0.tell(News::OpenWindow {
             plugin,
-            window: window.to_owned(),
+            window: window.into(),
             at,
         });
         Ok(())
@@ -350,11 +455,15 @@ impl Kernel {
     }
 
     pub fn receivers(&self, accepts: impl Fn(&Command) -> bool) -> Vec<(Arc<str>, Command)> {
+        self.handlers(accepts).into_iter().map(|(package, command)| (package.id.clone(), command)).collect()
+    }
+
+    fn handlers(&self, accepts: impl Fn(&Command) -> bool) -> Vec<(Arc<Package>, Command)> {
         let mut matches = Vec::new();
         for package in self.receiver_packages() {
             for command in &package.manifest.commands {
                 if accepts(command) {
-                    matches.push((package.id.clone(), command.clone()));
+                    matches.push((package.clone(), command.clone()));
                 }
             }
         }
@@ -363,19 +472,51 @@ impl Kernel {
 
     pub async fn dispatch(
         &self,
-        (plugin, package): (&str, Weak<Package>),
+        target: (&str, Weak<Package>),
         command: &str,
         kind: &'static str,
         input: Value,
-        (caller, source): (Caller, Option<Weak<Package>>),
+        from: (Caller, Option<Weak<Package>>),
         prepare: impl Fn() -> Result<(), Failure> + Send + Sync + 'static,
     ) -> Result<(), Failure> {
-        let cause = command_cause(plugin, caller, self.0.limits.depth)?;
+        let (plugin, question) =
+            transfer(target, command, (kind, input), from, Arc::new(prepare), self.0.limits.depth)?;
+        self.question(plugin, question).await.map(drop)
+    }
+
+    pub async fn dispatch_answered(
+        &self,
+        target: (&str, Weak<Package>),
+        command: &str,
+        kind: &'static str,
+        input: Value,
+        from: (Caller, Option<Weak<Package>>),
+        prepare: impl Fn() -> Result<(), Failure> + Send + Sync + 'static,
+    ) -> Result<Vec<u8>, Failure> {
+        let (plugin, question) =
+            transfer(target, command, (kind, input), from, Arc::new(prepare), self.0.limits.depth)?;
+        self.question_within(plugin, question, ANSWER_LIMIT).await
+    }
+
+    pub const HANDED_FILE_LIMIT: usize = 64 * 1024;
+    pub const HANDED_LINK_LIMIT: usize = 8 * 1024;
+
+    pub fn is_current_handler(&self, plugin: &str, expected: &Weak<Package>) -> bool {
+        current_handler(&lock(&self.0.book), plugin, expected)
+    }
+
+    pub async fn dispatch_handed(
+        &self,
+        (plugin, package): (&str, Weak<Package>),
+        command: &str,
+        input: Value,
+    ) -> Result<(), Failure> {
+        let association = Association::handed(&input).ok_or_else(gone)?;
         self.question(plugin, Question::Command {
             command: command.to_owned(),
             input: Some(input),
-            cause,
-            intent: Some(Intent { package, source, kind, prepare: Arc::new(prepare) }),
+            cause: Cause::by_the_user(),
+            intent: Some(Intent { package, delivery: Delivery::Handed(association) }),
         }).await.map(drop)
     }
 
@@ -398,8 +539,7 @@ impl Kernel {
                     .and_then(|package| package.manifest.commands.iter().find(|c| c.id == *command))
                     .ok_or_else(gone)?;
                 if let Some(intent) = intent
-                    && (!intent.matches(&book, plugin, cause)
-                        || !known.accepts.iter().any(|kind| kind == intent.kind))
+                    && (!intent.matches(&book, plugin, cause) || !intent.declared(known))
                 {
                     return Err(gone());
                 }
@@ -420,7 +560,7 @@ impl Kernel {
 
     pub(crate) fn open_intent(
         &self,
-        package: &Package,
+        package: &Arc<Package>,
         command: &str,
         settings: &BTreeMap<String, Value>,
         by_user: Option<Instant>,
@@ -429,31 +569,48 @@ impl Kernel {
         let Some(known) = manifest.commands.iter().find(|known| known.id == command) else { return };
         let chosen = known.extra.get("view_setting").and_then(Value::as_str)
             .and_then(|key| settings.get(key)).and_then(Value::as_str);
-        self.open_view(&package.id, known, view(manifest, known, chosen), by_user);
+        let plugin = &package.id;
+        let news = match command_view(known, view(manifest, known, chosen)) {
+            Some(CommandView::Window(window)) => {
+                let Some(action) = UserAction::from_time(by_user) else { return };
+                let target = OpenTarget::received(package, Point::Window, window.to_owned());
+                News::command_window(plugin.clone(), target, action)
+            }
+            Some(CommandView::Page(page)) => match page_in(plugin, manifest, page) {
+                Ok(page) => {
+                    let target = OpenTarget::received(package, Point::IslandPage, page);
+                    News::open_page(plugin.clone(), target, by_user)
+                }
+                Err(failure) => return self.0.trouble(None, failure.message),
+            },
+            None => return,
+        };
+        self.0.tell(news);
     }
 
     fn open_view(&self, plugin: &str, known: &Command, view: Option<&PointEntry>, by_user: Option<Instant>) {
-        let opened = match view {
-            Some(view) if view.kind == Point::Window => {
-                recent(by_user).then(|| self.request_window(plugin, &view.id, None, by_user))
+        let opened = match command_view(known, view) {
+            Some(CommandView::Window(window)) => {
+                let Some(action) = UserAction::from_time(by_user) else { return };
+                self.window_of(plugin, window).map(|plugin| {
+                    self.0.tell(News::command_window(plugin, window.into(), action));
+                })
             }
-            _ if known.opens_island => {
-                let said = known.extra.get("view").and_then(Value::as_str);
-                let page = view.map(|view| view.id.as_str()).or(said);
-                Some(self.request_page(plugin, page.unwrap_or_default(), by_user))
-            }
-            _ => None,
+            Some(CommandView::Page(page)) => self.request_page(plugin, page, by_user),
+            None => return,
         };
-        if let Some(Err(failure)) = opened {
+        if let Err(failure) = opened {
             self.0.trouble(None, failure.message);
         }
     }
 
     pub fn command_for_link(&self, link: &str) -> Option<(Arc<str>, String)> {
-        let wanted = link_target(link)?;
-        self.receivers(|command| {
-            command.opens_links.iter().any(|pattern| pattern.trim_end_matches('/').to_lowercase() == wanted)
-        }).into_iter().next().map(|(plugin, command)| (plugin, command.id))
+        self.link_handler(link).map(|(package, command)| (package.id.clone(), command.id))
+    }
+
+    pub fn link_handler(&self, link: &str) -> Option<(Arc<Package>, Command)> {
+        let association = Association::Link(link_target(link)?);
+        self.handlers(|command| association.matches(command)).into_iter().next()
     }
 
     pub fn command_for_file(&self, name: &str) -> Option<(Arc<str>, String)> {
@@ -461,21 +618,12 @@ impl Kernel {
     }
 
     pub fn commands_for_file(&self, name: &str) -> Vec<(Arc<str>, String)> {
-        let Some(file_name) = Path::new(name).file_name().and_then(|part| part.to_str()) else {
-            return Vec::new();
-        };
-        let lower = file_name.to_lowercase();
-        if reserved_file(&lower) {
-            return Vec::new();
-        }
-        self.receivers(|command| {
-            command.opens_files.iter().any(|suffix| {
-                let suffix = suffix.to_lowercase();
-                !RESERVED_FILES.contains(&suffix.as_str())
-                    && lower.len() > suffix.len()
-                    && lower.ends_with(&suffix)
-            })
-        }).into_iter().map(|(plugin, command)| (plugin, command.id)).collect()
+        self.file_handlers(name).into_iter().map(|(package, command)| (package.id.clone(), command.id)).collect()
+    }
+
+    pub fn file_handlers(&self, name: &str) -> Vec<(Arc<Package>, Command)> {
+        let Some(association) = Association::file(name) else { return Vec::new() };
+        self.handlers(|command| association.matches(command))
     }
 }
 
@@ -485,6 +633,131 @@ mod intent_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        Patience, Refusal, Why,
+        fake::{World, plain},
+    };
+    use fuyu_api::{Inbound, PluginRuntime::{self, Node, Rust}};
+    use serde_json::json;
+    use std::sync::atomic::Ordering::SeqCst;
+
+    const SOURCE: &str = "@a/sender";
+    const TARGET: &str = "@b/receiver";
+    const VIEWS: &str = r#"
+points = [
+    { kind = "plugin-window/v1", id = "doc", title = { zh = "窗", en = "Window" }, window = "normal" },
+    { kind = "island.page/v2", id = "first", title = { zh = "页", en = "Page" } },
+]
+commands = [
+    { id = "receive", title = { zh = "收", en = "Receive" }, view = "doc", accepts = ["files"] },
+    { id = "visit", title = { zh = "看", en = "Visit" }, opens_island = true, opens_links = ["visit"] },
+]
+"#;
+
+    fn package(world: &World, plugin: &str, script: &str, runtime: PluginRuntime) -> std::path::PathBuf {
+        world.fakes.node.store(true, SeqCst);
+        world.fakes.script(script, || plain(&[], |message, out| {
+            if let Inbound::Command { id, .. } = message {
+                out.done(*id, Value::Null);
+            }
+            Ok(())
+        }));
+        let extra = if plugin == TARGET { VIEWS } else { "" };
+        let folder = world.package(plugin, "1.0.0", script, &format!("runtime = \"{}\"\n{extra}", runtime.as_str()));
+        if runtime == Node {
+            std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+        }
+        folder
+    }
+
+    async fn received(world: &World) -> [OpenTarget; 2] {
+        let kernel = &world.kernel;
+        let owner = |id: &str| Arc::downgrade(&kernel.receiver_packages().find(|p| &*p.id == id).unwrap());
+        let caller = Caller::of(&SOURCE.into()).with_by_user(true);
+        lock(&world.news).clear();
+        kernel.dispatch(
+            (TARGET, owner(TARGET)), "receive", "files", json!({"files":["example.txt"]}),
+            (caller, Some(owner(SOURCE))), || Ok(()),
+        ).await.unwrap();
+        kernel.dispatch_handed(
+            (TARGET, owner(TARGET)), "visit", json!({"handed":"link", "link":"fuyu://visit"}),
+        ).await.unwrap();
+        let mut requests = std::mem::take(&mut *lock(&world.news)).into_iter().filter_map(|news| match news {
+            News::OpenWindow { window, at: None, .. } => Some(window),
+            News::Open { page, by_user: true, .. } => Some(page),
+            _ => None,
+        });
+        let targets = [requests.next().unwrap(), requests.next().unwrap()];
+        assert!(requests.next().is_none());
+        assert_eq!(targets[0], "doc");
+        assert_eq!(targets[1], "first");
+        check(kernel, &targets, true);
+        targets
+    }
+
+    fn check(kernel: &Kernel, targets: &[OpenTarget; 2], current: bool) {
+        for (target, kind) in targets.iter().zip([Point::Window, Point::IslandPage]) {
+            assert!(target.is_bound());
+            assert!(target.try_enter(kernel, SOURCE, kind).is_none());
+            assert!(target.try_enter(kernel, TARGET, Point::Widget).is_none());
+            assert_eq!(target.try_enter(kernel, TARGET, kind).is_some(), current);
+        }
+    }
+
+    #[tokio::test]
+    async fn delivered_commands_do_not_open_replacements_or_reinstalled_snapshots() {
+        for (sender, receiver, next) in [(Rust, Node, Node), (Node, Rust, Rust), (Rust, Node, Rust), (Node, Rust, Node)] {
+            let world = World::new();
+            let k = &world.kernel;
+            k.install(package(&world, SOURCE, "sender", sender), false, Patience::User).await.unwrap();
+            k.install(package(&world, TARGET, "old", receiver), false, Patience::User).await.unwrap();
+            let old = received(&world).await;
+            let original = k.receiver_packages().find(|p| &*p.id == TARGET).unwrap();
+            k.install(package(&world, TARGET, "new", next), false, Patience::User).await.unwrap();
+            check(k, &old, false);
+            let replaced = received(&world).await;
+            let snapshot = k.snapshots(TARGET).remove(0);
+            k.go_back_to(TARGET, &snapshot.name).await.unwrap();
+            assert_eq!(k.receiver_packages().find(|p| &*p.id == TARGET).unwrap().folder, original.folder);
+            check(k, &old, false);
+            check(k, &replaced, false);
+            let restored = received(&world).await;
+            if next == receiver {
+                k.turn_off(TARGET, Why::User).await.unwrap();
+            } else {
+                k.uninstall(TARGET, false).await.unwrap();
+            }
+            check(k, &restored, false);
+            assert_eq!(world.heard(TARGET, r#""command":"receive""#), 3);
+            k.close().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn delayed_views_survive_a_restart_and_a_failed_trial_of_another_installation() {
+        let world = World::new();
+        let k = &world.kernel;
+        k.install(package(&world, SOURCE, "sender", Rust), false, Patience::User).await.unwrap();
+        k.install(package(&world, TARGET, "old", Node), false, Patience::User).await.unwrap();
+        let targets = received(&world).await;
+        assert!(targets.iter().all(|target| !target.action_expired()));
+        tokio::time::advance(std::time::Duration::from_millis(10_300)).await;
+        assert!(targets.iter().all(OpenTarget::action_expired));
+        world.until(|w| w.kernel.status(TARGET) == Some(Status::Idle)).await;
+        check(k, &targets, true);
+        k.command(TARGET, "receive", None).await.unwrap();
+        check(k, &targets, true);
+        let launches = world.fakes.launches.load(SeqCst);
+        k.set_locale("en-US");
+        world.until(|w| w.fakes.launches.load(SeqCst) > launches && w.kernel.status(TARGET) == Some(Status::Running)).await;
+        check(k, &targets, true);
+        lock(&world.fakes.refuse).push(Refusal::Failed("trial refused".into()));
+        let result = k.install(package(&world, TARGET, "bad", Rust), false, Patience::User).await;
+        assert!(result.unwrap_err().contains("trial refused"));
+        world.up(TARGET).await;
+        check(k, &targets, true);
+        k.close().await;
+    }
 
     #[tokio::test(start_paused = true)]
     async fn forwarding_keeps_the_path_but_never_the_seal_or_an_expired_press() {

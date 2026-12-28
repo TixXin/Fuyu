@@ -205,8 +205,14 @@ impl Inner {
 
     fn prepare(&self, action: &Action, report: &Reporter) -> Answer {
         report.interested()?;
+        let replaceable = *action != Action::Update && !(self.usage)().running;
         let selection = match self.selection() {
-            Err(Failure::InvalidTable) if *action != Action::Update && !(self.usage)().running => None,
+            Ok(Some(selected))
+                if replaceable && self.pin(&selected.active).and_then(|pin| self.allowed(pin)).is_err() =>
+            {
+                None
+            }
+            Err(Failure::InvalidTable) if replaceable => None,
             result => result?,
         };
         if *action == Action::Update && (self.usage)().installed == 0 {
@@ -284,7 +290,8 @@ impl Inner {
         if usage.running || usage.installing {
             return Err(Failure::Busy);
         }
-        self.choose(&ready, selected.map(|value| value.active))?;
+        let previous = selected.map(|value| value.active).filter(|old| self.pin(old).is_ok());
+        self.choose(&ready, previous)?;
         let answer = Ok(ready);
         self.show(&answer);
         answer

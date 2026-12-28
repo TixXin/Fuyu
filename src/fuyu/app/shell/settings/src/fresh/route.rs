@@ -1,0 +1,158 @@
+use app_kit::Theme;
+use gpui::{Context, SharedString, Window};
+
+use super::{FreshSettings, pages, panels::Panel};
+use crate::{
+    Target, Word, commands, deputy, island_keys, look,
+    pages::{CHANGED, MARKET, PLUGINS, PROVIDERS, SHORTCUTS},
+    spec::{self, said},
+    window::redirect,
+};
+
+struct Stop {
+    page: String,
+    key: Option<SharedString>,
+}
+
+fn old_id(page: &str) -> &str {
+    crate::pages::find(page).map_or(page, |page| page.id)
+}
+
+fn or_home(found: Option<&'static str>, old: &str) -> String {
+    found.map_or_else(|| {
+        log::warn!("the new settings window has no page for {old}");
+        pages::HOME.to_owned()
+    }, str::to_owned)
+}
+
+fn stop(target: &Target) -> Stop {
+    let (page, plugin, key) = match target {
+        Target::Overview => return Stop { page: pages::HOME.to_owned(), key: None },
+        Target::Plugin(plugin) if plugin == deputy::KEY => return Stop { page: PROVIDERS.to_owned(), key: None },
+        Target::Plugin(plugin) => return Stop { page: pages::plugin_page(plugin), key: None },
+        Target::Page(page) => return Stop { page: or_home(pages::home_of(page), page), key: None },
+        Target::Field { page, plugin, key } => (old_id(page), plugin.as_deref(), key.as_str()),
+    };
+    let named = |key: SharedString| (!key.is_empty()).then_some(key);
+    let kept = || named(SharedString::from(key.to_owned()));
+    match plugin {
+        None if !key.is_empty() && pages::stays(pages::CLOSING, key) => Stop { page: pages::CLOSING.to_owned(), key: kept() },
+        None => Stop { page: or_home(pages::home_of_field(page, key), page), key: kept() },
+        Some(deputy::KEY) if page == PLUGINS => Stop { page: PROVIDERS.to_owned(), key: kept() },
+        Some(plugin) if page == SHORTCUTS => {
+            let name = commands::parts(key).map_or(key, |(_, name)| name);
+            let key = (!name.is_empty()).then(|| commands::key(plugin, name));
+            Stop { page: if plugin == island_keys::OWNER { SHORTCUTS } else { pages::PLUGIN_KEYS }.to_owned(), key }
+        }
+        Some(_) if page == PROVIDERS || page == MARKET => Stop { page: or_home(pages::home_of(page), page), key: kept() },
+        Some(plugin) => {
+            let name = spec::parts(key).map_or(key, |(_, name)| name);
+            let key = (!name.is_empty()).then(|| spec::key(plugin, name));
+            Stop { page: pages::plugin_page(plugin), key }
+        }
+    }
+}
+
+fn needs_plugin(target: &Target) -> Option<&str> {
+    let plugin = match target {
+        Target::Plugin(plugin) => plugin,
+        Target::Field { page, plugin: Some(plugin), .. } if old_id(page) != MARKET => plugin,
+        _ => return None,
+    };
+    (plugin != deputy::KEY).then_some(plugin.as_str())
+}
+
+impl FreshSettings {
+    pub fn visit(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        self.later = None;
+        self.wanted = None;
+        self.land(window, cx);
+        let is_missing = needs_plugin(&target).is_some_and(|plugin| !self.loaded || !self.known.facts.has_plugin(plugin));
+        if is_missing {
+            self.later = Some(target);
+        } else {
+            self.turn_to(&target, window, cx);
+        }
+        self.reload(cx);
+    }
+
+    fn turn_to(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(target, Target::Page(page) | Target::Field { page, plugin: None, .. } if *page == CHANGED) {
+            self.sides.update(cx, |sides, cx| {
+                if !sides.is_open() {
+                    sides.toggle(cx);
+                }
+            });
+            self.show(Panel::Changed, window, cx);
+            return;
+        }
+        let Stop { page, key } = stop(target);
+        let on_stage = key.as_ref().filter(|key| page == pages::HOME && pages::is_placed_at_home(key));
+        let shows_tabs = on_stage.map(|key| key.ends_with(pages::TABS));
+        self.go(page.into(), window, cx);
+        if !self.loaded {
+            self.trail = super::trail::Trail::default();
+        }
+        match shows_tabs {
+            Some(tabs) => self.show_stage(tabs, window, cx),
+            None => self.wanted = key,
+        }
+        cx.notify();
+    }
+
+    pub(super) fn arrive_at_target(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target) = self.later.take() else {
+            self.point_wanted(cx);
+            return;
+        };
+        if needs_plugin(&target).is_none_or(|plugin| self.known.facts.has_plugin(plugin)) {
+            self.turn_to(&target, window, cx);
+            self.reload(cx);
+        } else if !self.known.facts.trouble.is_running || self.plugin_form.kernel.is_none() && self.known.facts.cards.is_empty() {
+            self.later = Some(target);
+        } else {
+            self.offer_plugin(needs_plugin(&target).unwrap_or_default(), window, cx);
+        }
+    }
+
+    fn offer_plugin(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let lang = Theme::of(cx).lang;
+        let good = self.known.facts.shop.iter().flat_map(|shop| &shop.goods).find(|good| good.id == plugin);
+        let title = good.map(|good| said(&good.title, lang));
+        self.go(MARKET.into(), window, cx);
+        let (what, why) = match &title {
+            Some(title) => (Word::NotInstalled.text(lang).replace("{}", title).into(), Word::NotInstalledHint),
+            None => (Word::NoSuchPlugin.shared(lang), Word::NoSuchPluginHint),
+        };
+        self.market.look_for(title.unwrap_or_default(), window, cx);
+        self.say_note(what, why, cx);
+    }
+
+    fn point_wanted(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.wanted.take() else { return };
+        let lang = Theme::of(cx).lang;
+        if matches!(key.as_ref(), look::MATERIAL | look::FADE) {
+            return;
+        }
+        if self.at == pages::FADE && !self.known.look.shown.fade {
+            self.say_note(Word::FadeFirst.shared(lang), Word::TurnOnFirstHint, cx);
+            return;
+        }
+        let find = |key: &str| self.rows.iter().find(|row| row.as_ref() == key || row.split_once('/').is_some_and(|(_, path)| path == key)).cloned();
+        let row = find(&key).or_else(|| {
+            let parent = redirect(&key, &self.known.now(lang))?;
+            find(&parent)
+        });
+        let is_there = row.as_ref().is_some_and(|row| find(&key).as_ref() == Some(row));
+        if !is_there {
+            let (what, why) = if row.is_some() { (Word::TurnOnFirst, Word::TurnOnFirstHint) } else { (Word::NotShown, Word::NotShownHint) };
+            self.say_note(what.shared(lang), why, cx);
+        }
+        let Some(row) = row else { return };
+        let scroll = self.scroll.clone();
+        self.form.update(cx, |form, cx| form.point(row, Some(scroll), cx));
+    }
+}
+
+#[cfg(test)]
+mod tests;

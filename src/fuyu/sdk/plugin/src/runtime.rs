@@ -12,11 +12,16 @@ use crate::Plugin;
 
 const ROUNDS: usize = 32;
 
-/// 查询动态选项时可用的服务。设置依赖只从本次 SettingsQuery 取。
+/// 查询动态选项时可用的服务和现在的设置。`depends_on` 指名的值以 SettingsQuery 里的为准。
 #[non_exhaustive]
 pub struct SettingsContext<'a, A>(Cx<'a, A>);
 
 impl<A: crate::Movable + 'static> SettingsContext<'_, A> {
+    /// 现在存着的普通设置。可搜索的下拉用它把已选的值放进答复。
+    pub fn settings(&self) -> &std::collections::BTreeMap<String, serde_json::Value> {
+        self.0.settings()
+    }
+
     /// 先取出客户端，再带进异步任务。
     pub fn service<C: fuyu_api::Contract>(&self) -> std::sync::Arc<C::Api> {
         self.0.service::<C>()
@@ -227,15 +232,17 @@ impl<P: Plugin> Runtime<P> {
                     .is_some_and(|fields| fields.len() == 1 && fields.get("image").is_some_and(|id| id.is_u64()));
                 let act = UserAct::default().with_value(input);
                 self.core.user = Some((None, act));
+                self.core.command = Some(id);
                 let (plugin, mut cx) = self.cx();
                 plugin.command(&command, &mut cx);
                 self.core.user = None;
+                let answered = self.core.command.take().is_none();
                 self.changed();
                 self.dirty = true;
-                if image {
-                    self.images.push(id);
-                } else {
-                    self.done(id, &());
+                match (answered, image) {
+                    (true, _) => {}
+                    (false, true) => self.images.push(id),
+                    (false, false) => self.done(id, &()),
                 }
             }
             Inbound::Stop { id } => {
@@ -255,7 +262,7 @@ impl<P: Plugin> Runtime<P> {
 
     fn render(&mut self, id: u64, surface: &Surface, frame: ViewFrame) {
         if let Some(widget) = &frame.widget
-            && (surface.point != Point::Widget || surface.instance.as_deref() != Some(widget.instance.as_str()))
+            && (!matches!(surface.point, Point::Widget | Point::Settings) || surface.instance.as_deref() != Some(widget.instance.as_str()))
         {
             self.core.env.frames.remove(surface);
             return self.failed(id, Failure::new(Failure::BAD_PARAMS, "widget frame does not match its surface"));
@@ -486,7 +493,7 @@ mod tests {
     fn ask() -> Inbound {
         Inbound::settings_options(67, &SettingsQuery {
             key: "layout".into(), options_from: "layouts".into(),
-            values: [("screen".into(), json!("left"))].into(),
+            values: [("screen".into(), json!("left"))].into(), query: String::new(),
         }).unwrap()
     }
 

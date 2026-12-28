@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPackages } from "../check/cargo-manifest.mjs";
@@ -317,12 +317,29 @@ export function mainTargets(main = mainCheckout(), here = currentCheckout()) {
   ];
 }
 
-export function pruneMainTarget(options = {}) {
+const SCAN_MARK = ".fuyu-pruned";
+
+export function scannedLately(target, { now = Date.now(), free = freeBytes(target) } = {}) {
+  const age = now - mtime(path.join(target, SCAN_MARK));
+  return free >= LOW_FREE_BYTES && age >= 0 && age < RECENT_MS;
+}
+
+function markScanned(target) {
   try {
-    for (const { workspace, name, target } of mainTargets()) {
+    writeFileSync(path.join(target, SCAN_MARK), "");
+  } catch {
+    return;
+  }
+}
+
+export function pruneMainTarget({ onlyWhenDue = false, targets = mainTargets, ...options } = {}) {
+  try {
+    for (const { workspace, name, target } of targets()) {
       const desktop = workspace === RUST_WORKSPACES[0];
       if (!desktop && !existsSync(target)) continue;
+      if (onlyWhenDue && scannedLately(target)) continue;
       const result = prune(target, { ...options, crates: crateNames(workspace) });
+      if (!options.dryRun) markScanned(target);
       if (options.quiet && !result.bytes && !result.failed) continue;
       console.log(`[prune] ${desktop ? "" : `${name}: `}${summary(result, options.dryRun)}`);
     }

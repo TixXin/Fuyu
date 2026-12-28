@@ -214,12 +214,12 @@ fn abandoned_events_cannot_open_a_picker(cx: &mut TestAppContext) {
 fn losing_the_window_fails_the_call_even_before_the_panel_returns(cx: &mut TestAppContext) {
     let (files, mut inbox) = service();
     let dialogs = Dialogs::default();
-    let relay = window(cx).window_id();
-    let window = window(cx);
+    let relay_window = window(cx);
+    let relay = relay_window.window_id();
     let mut first = files.open_folder(user("a"), ());
     assert!(first.as_mut().now_or_never().is_none());
     dialogs.show(request(&mut inbox), relay, &mut cx.to_async());
-    window.update(cx, |_, window, _| window.remove_window()).unwrap();
+    relay_window.update(cx, |_, window, _| window.remove_window()).unwrap();
     cx.run_until_parked();
     assert!(first.now_or_never().unwrap().unwrap_err().is("not-ready"));
     cx.simulate_path_prompt_response(|_| Some(vec![path("旧")]));
@@ -229,6 +229,32 @@ fn losing_the_window_fails_the_call_even_before_the_panel_returns(cx: &mut TestA
     dialogs.show(request(&mut inbox), relay, &mut cx.to_async());
     assert!(next.now_or_never().unwrap().unwrap_err().is("not-ready"));
     assert!(!cx.did_prompt_for_paths());
+}
+
+#[gpui::test]
+fn relay_alone_can_prompt_and_closing_an_auto_hide_popup_keeps_the_selection(cx: &mut TestAppContext) {
+    let (files, mut inbox) = service();
+    let dialogs = Dialogs::default();
+    let relay = window(cx).window_id();
+    assert_eq!(cx.windows().len(), 1);
+    let mut background = files.open_folder(user("a"), ());
+    assert!(background.as_mut().now_or_never().is_none());
+    dialogs.show(request(&mut inbox), relay, &mut cx.to_async());
+    cx.simulate_path_prompt_response(|_| Some(vec![path("后台")]));
+    cx.run_until_parked();
+    assert_eq!(background.now_or_never().unwrap(), Ok(Some(expected("后台"))));
+
+    let popup = window(cx);
+    popup.update(cx, |_, window, _| window.activate_window()).unwrap();
+    let mut from_popup = files.open_files(user("a"), OpenFiles::new());
+    assert!(from_popup.as_mut().now_or_never().is_none());
+    dialogs.show(request(&mut inbox), relay, &mut cx.to_async());
+    popup.update(cx, |_, window, _| window.remove_window()).unwrap();
+    cx.run_until_parked();
+    assert!(from_popup.as_mut().now_or_never().is_none());
+    cx.simulate_path_prompt_response(|_| Some(vec![path("弹窗文件.txt")]));
+    cx.run_until_parked();
+    assert_eq!(from_popup.now_or_never().unwrap(), Ok(Some(vec![expected("弹窗文件.txt")])));
 }
 
 #[test]

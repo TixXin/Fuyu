@@ -118,6 +118,8 @@ impl Text {
 }
 
 /// 会自己走的时间。时刻都是从 1970 年起的毫秒数，主程序自己走字，插件不用醒。
+/// 几点几分按用户系统的 12 / 24 小时制写；时区空着时跟系统的时区和夏令时走。
+/// 系统里改了这两项，已经显示的字大约 10 秒内跟着变。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]

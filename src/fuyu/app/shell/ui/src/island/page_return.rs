@@ -22,7 +22,7 @@ impl Island {
         if !keep {
             self.active = self.first_page();
             self.scroll = ScrollHandle::new();
-            self.resize.menu = false;
+            self.resize.close_menu();
             self.report_page(cx);
             self.refresh_waits(cx);
         }

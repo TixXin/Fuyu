@@ -1,0 +1,280 @@
+use std::{
+    path::PathBuf,
+    sync::{Mutex, atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst}},
+};
+
+use app_kernel::{News, Patience, PluginRecord, PluginState, PluginStates, Preferences};
+use app_shell_core::{settings::{IslandSettings, Language, LookSettings}, tray::TraySettings};
+use app_shell_settings::{
+    Act, Desk, Doing, Facts, Offer, Place, Proxy, Reopen, Reporting, Searching, Step, Tell, Watching,
+};
+use app_shell_ui::desktop::{DesktopDeed, Eyes};
+use fuyu_api::{Inbound, Outbound, PluginRuntime};
+use serde_json::{Value, json};
+use tokio::runtime::{Builder, Runtime};
+
+use super::{App, Arc, Bridge, DesktopSave, Node, PLUGIN, Rc, Saved, Source, TestAppContext, pair, snapshot};
+use crate::offer::fake;
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Call {
+    Layout,
+    Card(u64, u64),
+}
+
+type Receipt = (Call, Result<DesktopSave, String>);
+
+struct Store {
+    desk: Desk,
+    calls: Mutex<Vec<Receipt>>,
+    writes: Arc<AtomicUsize>,
+    fail: AtomicBool,
+    reads: AtomicUsize,
+    unreadable: Mutex<std::ops::Range<usize>>,
+    fail_layout: AtomicBool,
+}
+
+impl Source for Store {
+    fn desktop(&self) -> (Saved, Option<String>) {
+        let read = self.reads.fetch_add(1, SeqCst);
+        if fake::lock(&self.unreadable).contains(&read) {
+            return (Saved::default(), Some("unreadable".into()));
+        }
+        self.desk.desktop()
+    }
+
+    fn desktop_before_cleanup(&self) -> (Saved, Option<String>) {
+        self.desk.desktop_before_cleanup()
+    }
+
+    fn set_desktop_from(&self, original: &Saved, proposed: &Saved) -> Result<DesktopSave, String> {
+        for card in &proposed.cards.items {
+            if let Some(old) = original.cards.get(&card.id) {
+                assert_eq!((&card.settings, card.revision), (&old.settings, old.revision));
+            } else {
+                assert!(card.settings.is_empty() && card.revision == 0);
+            }
+        }
+        let result = if self.fail_layout.swap(false, SeqCst) {
+            Err("disk full".into())
+        } else {
+            self.desk.set_desktop_from(original, proposed)
+        };
+        fake::lock(&self.calls).push((Call::Layout, result.clone()));
+        result
+    }
+
+    fn set_desktop_card_from(
+        &self,
+        original: &Saved,
+        proposed: &Saved,
+        id: &str,
+        expected: &PluginStates,
+    ) -> Result<DesktopSave, String> {
+        let mut only = original.clone();
+        let target = only.cards.items.iter_mut().find(|card| card.id == id).unwrap();
+        target.settings.clone_from(&proposed.cards.get(id).unwrap().settings);
+        target.revision += 1;
+        let call = Call::Card(id.parse().unwrap(), target.revision);
+        assert!(matches!(expected.get(&target.plugin), Some(PluginRecord::Installed(_))));
+        assert_eq!(&only, proposed);
+        let result = if self.fail.swap(false, SeqCst) {
+            Err("disk full".into())
+        } else {
+            self.desk.set_desktop_card_from(original, proposed, id, expected)
+        };
+        fake::lock(&self.calls).push((call, result.clone()));
+        result
+    }
+
+    fn set_desktop(&self, _: &Saved) -> Result<Option<PathBuf>, String> { unreachable!() }
+    fn island(&self) -> (IslandSettings, Option<String>) { unreachable!() }
+    fn set_island(&self, _: &IslandSettings) -> Result<Option<PathBuf>, String> { unreachable!() }
+    fn look(&self) -> (LookSettings, Option<String>) { unreachable!() }
+    fn set_look(&self, _: &LookSettings) -> Result<Option<PathBuf>, String> { unreachable!() }
+    fn tray(&self) -> (TraySettings, Option<String>) { unreachable!() }
+    fn set_tray(&self, _: &TraySettings) -> Result<Option<PathBuf>, String> { unreachable!() }
+    fn tray_cards(&self) -> Vec<Offer> { unreachable!() }
+    fn language(&self) -> (Language, Option<String>) { unreachable!() }
+    fn set_language(&self, _: Language) -> Result<Option<PathBuf>, String> { unreachable!() }
+    fn proxy(&self) -> (Proxy, Option<String>) { unreachable!() }
+    fn set_proxy(&self, _: &Proxy) -> Result<Option<PathBuf>, String> { unreachable!() }
+    fn set_proxy_password(&self, _: Option<&str>) -> Result<(), String> { unreachable!() }
+    fn set_at_login(&self, _: bool) -> Result<(), String> { unreachable!() }
+    fn open_permission(&self, _: &str) -> Result<(), String> { unreachable!() }
+    fn watch_permissions(&self, _: Tell) -> Option<Watching> { unreachable!() }
+    fn place(&self) -> Option<Place> { unreachable!() }
+    fn set_place(&self, _: Place) { unreachable!() }
+    fn facts(&self) -> Facts { unreachable!() }
+    fn set(&self, _: &str, _: &str, _: Option<Value>) -> Result<(), String> { unreachable!() }
+    fn choose_deputy(&self, _: Option<&str>) -> Result<(), String> { unreachable!() }
+    fn choose_hooks(&self, _: &str, _: &str) -> Result<(), String> { unreachable!() }
+    fn set_key(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), String> { unreachable!() }
+    fn act(&self, _: &str, _: Act) -> Doing { unreachable!() }
+    fn search(&self, _: Step) -> Searching { unreachable!() }
+    fn report(&self, _: bool) -> Reporting { unreachable!() }
+    fn copy_unrecorded(&self, _: &str) -> bool { unreachable!() }
+    fn reopen(&self, _: Reopen) -> Result<(), String> { unreachable!() }
+}
+
+pub(super) struct Host {
+    world: fake::World,
+    runtime: Runtime,
+    kind: PluginRuntime,
+    store: Arc<Store>,
+    pub(super) bridge: Rc<Bridge>,
+}
+
+impl Host {
+    pub(super) fn new(kind: PluginRuntime, cx: &mut TestAppContext) -> Self {
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        let world = runtime.block_on(async { fake::World::new() });
+        world.fakes.node.store(true, SeqCst);
+        let (bridge, _) = Bridge::new(false);
+        *bridge.kernel.borrow_mut() = Some(world.kernel.clone());
+        let kept = Preferences::open(world.home.path().join("settings.json")).0;
+        let desk = Desk::new(kept.clone());
+        desk.ready(world.kernel.clone());
+        desk.set_desktop(&pair()).unwrap();
+        let writes = Arc::new(AtomicUsize::new(0));
+        let count = writes.clone();
+        kept.on_change(move |part| {
+            assert_eq!(part, "desktop");
+            count.fetch_add(1, SeqCst);
+        });
+        let store = Arc::new(Store {
+            desk, writes, calls: Mutex::default(), fail: AtomicBool::new(false),
+            reads: AtomicUsize::new(0), unreadable: Mutex::new(0..0), fail_layout: AtomicBool::new(false),
+        });
+        let host = Self { world, runtime, kind, store, bridge };
+        host.install("first");
+        cx.update(|cx| host.attach(pair(), cx));
+        host
+    }
+
+    pub(super) fn attach(&self, saved: Saved, cx: &mut App) {
+        let eyes = Eyes { desks: Arc::new(Vec::new), points: false, ..Eyes::default() };
+        self.bridge.keeps_desktop_from(eyes, self.store.clone(), cx);
+        self.bridge.set_desktop(saved, cx);
+    }
+
+    pub(super) fn install(&self, script: &str) {
+        self.world.fakes.script(script, || fake::plain(&[], |message, out| {
+            if let Inbound::Command { id, input: Some(input), .. } = message {
+                let (instance, expected_revision, name): (String, u64, String) = serde_json::from_value(input.clone()).unwrap();
+                out.said.push(Outbound::WidgetUpdate {
+                    instance,
+                    expected_revision,
+                    patch: [("city".to_owned(), json!(name))].into(),
+                });
+                out.done(*id, Value::Null);
+            }
+            Ok(())
+        }));
+        let manifest = format!(r#"runtime = "{}"
+points = [{{ kind = "widget/v2", id = "clock", title = {{ zh = "城市", en = "City" }} }}]"#, self.kind.as_str());
+        let folder = self.world.package(PLUGIN, "1.0.0", script, &manifest);
+        if self.kind == Node {
+            std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+        }
+        self.runtime.block_on(self.world.kernel.install(folder, false, Patience::User)).unwrap();
+        self.runtime.block_on(self.world.up(PLUGIN));
+    }
+
+    pub(super) fn owner(&self) -> PluginState {
+        let PluginRecord::Installed(owner) = self.world.kernel.plugin_states().remove(PLUGIN).unwrap() else {
+            panic!("missing test package")
+        };
+        assert_eq!(owner.runtime, self.kind);
+        owner
+    }
+
+    pub(super) fn pause(&self) {
+        self.runtime.block_on(self.world.kernel.begin_hunt()).unwrap();
+    }
+
+    pub(super) fn busy(&self, run: impl FnOnce()) {
+        self.world.kernel.try_with_installed_providers([PLUGIN].into(), run).unwrap();
+    }
+
+    pub(super) fn patch(&self, id: u64, revision: u64, name: &str, cx: &mut App) {
+        let input = json!([format!("desktop/{id}"), revision, name]);
+        self.runtime.block_on(self.world.kernel.command(PLUGIN, "change", Some(input))).unwrap();
+        let message = {
+            let mut news = fake::lock(&self.world.news);
+            let index = news.iter().position(|item| matches!(item, News::WidgetUpdate { .. })).unwrap();
+            news.remove(index)
+        };
+        let News::WidgetUpdate { plugin, instance, expected_revision, patch } = message else { unreachable!() };
+        self.bridge.receive_widget_update(&plugin, &instance, expected_revision, patch, cx);
+    }
+
+    pub(super) fn layout(&self, cx: &mut App, edit: impl FnOnce(&mut Saved)) {
+        let desktop = self.bridge.desktop().unwrap();
+        let mut visible = snapshot(&desktop, cx);
+        edit(&mut visible);
+        let deed = if desktop.read(cx).cards() == &visible.cards {
+            DesktopDeed::Set(visible.settings)
+        } else {
+            DesktopDeed::Changed(visible.cards.clone())
+        };
+        desktop.update(cx, |desk, cx| desk.set(visible.settings, visible.cards, cx));
+        self.bridge.desktop_told(deed, cx);
+    }
+
+    pub(super) fn visible(&self, cx: &App) -> Saved {
+        snapshot(&self.bridge.desktop().unwrap(), cx)
+    }
+
+    pub(super) fn confirmed(&self) -> Saved {
+        self.bridge.desktop.borrow().as_ref().unwrap().state.confirmed.clone().unwrap()
+    }
+
+    pub(super) fn external_edit(&self, before: &Saved, saved: &Saved) {
+        assert_eq!(self.store.desk.set_desktop_from(before, saved), Ok(DesktopSave::Saved));
+        assert_eq!(self.store.writes.swap(0, SeqCst), 1);
+    }
+
+    pub(super) fn external(&self, saved: &Saved) {
+        self.store.desk.set_desktop(saved).unwrap();
+        assert_eq!(self.store.writes.swap(0, SeqCst), 1);
+    }
+
+    pub(super) fn fail_next(&self) {
+        self.store.fail.store(true, SeqCst);
+    }
+
+    pub(super) fn fail_read(&self) {
+        self.fail_reads(0, 1);
+    }
+
+    pub(super) fn fail_layout(&self) {
+        self.store.fail_layout.store(true, SeqCst);
+    }
+
+    pub(super) fn fail_reads(&self, after: usize, count: usize) {
+        let start = self.reads() + after;
+        *fake::lock(&self.store.unreadable) = start..start + count;
+    }
+
+    pub(super) fn reads(&self) -> usize {
+        self.store.reads.load(SeqCst)
+    }
+
+    pub(super) fn stored(&self, calls: &[Receipt], writes: usize, expected: &Saved) {
+        assert_eq!(std::mem::take(&mut *fake::lock(&self.store.calls)), calls);
+        assert_eq!(self.store.writes.swap(0, SeqCst), writes);
+        let again = Preferences::open(self.world.home.path().join("settings.json")).0;
+        assert_eq!(Desk::new(again).desktop(), (expected.clone(), None));
+    }
+
+    pub(super) fn check(&self, cx: &mut TestAppContext, calls: &[Receipt], writes: usize, expected: &Saved) {
+        cx.run_until_parked();
+        self.stored(calls, writes, expected);
+        assert_eq!(&cx.read(|cx| self.visible(cx)), expected);
+    }
+
+    pub(super) fn close(self) {
+        self.runtime.block_on(self.world.kernel.close());
+    }
+}

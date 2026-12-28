@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, GENERAL, Known, PER_PAGE, Review, Setting, attention, copy, field, pending};
-use crate::{SaveId, SaveIssue, SaveSnapshot, Word, spec::text};
+use crate::{SaveId, SaveIssue, SaveSnapshot, SaveTarget, Word, spec::text};
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -45,6 +45,7 @@ impl FreshSettings {
             }).ok().flatten().unwrap_or_else(|| div().into_any_element())
         })
         .in_the_middle()
+        .own_shortcuts()
         .width(536.0)
         .name(summary.label)
         .open(review.open)
@@ -58,6 +59,7 @@ impl FreshSettings {
                     this.close_review(cx);
                     return;
                 }
+                review.cancel_keep();
                 review.open = true;
                 review.checking = true;
                 this.reload(cx);
@@ -79,6 +81,7 @@ impl FreshSettings {
 
     fn review_action(
         &mut self,
+        generation: u64,
         shown: &Arc<SaveSnapshot>,
         id: &SaveId,
         action: Action,
@@ -87,7 +90,7 @@ impl FreshSettings {
     ) {
         let Some(review) = &mut self.issues else { return };
         let gap = Theme::of(cx).motion.press_gap;
-        if !review.open || review.checking || !Arc::ptr_eq(shown, &review.shown)
+        if !review.open || review.checking || generation != review.generation || !Arc::ptr_eq(shown, &review.shown)
             || !Arc::ptr_eq(shown, &review.log.view()) || review.last.is_some_and(|last| last.elapsed() < gap)
         {
             return;
@@ -99,16 +102,13 @@ impl FreshSettings {
         if self.general.saving(key) || pending(shown, key) {
             return;
         }
+        if let Action::Keep(value) = action && review.value(entry, &self.known) != Some(value) {
+            return;
+        }
         review.last = Some(Instant::now());
         window.focus(&review.rows[slot], cx);
         match action {
-            Action::Keep(value) => {
-                if review.value(entry, &self.known) == Some(value) {
-                    review.keeping = Some((shown.clone(), id.clone(), value));
-                    review.checking = true;
-                    self.reload(cx);
-                }
-            }
+            Action::Keep(value) => self.keep_current(shown.clone(), id.clone(), value, window, cx),
             Action::Retry => {
                 if let Some(change) = review.retry(entry, &self.known) {
                     self.submit_general(change, Some(id), window, cx);
@@ -147,6 +147,7 @@ impl Review {
                     .on_press(move |window, cx| {
                         let _ = view.update(cx, |this, cx| {
                             let Some(review) = &mut this.issues else { return };
+                            review.cancel_keep();
                             let count = review.shown.entries.iter().filter(attention).count();
                             if next && review.start + PER_PAGE < count {
                                 review.start += PER_PAGE;
@@ -166,6 +167,8 @@ impl Review {
                     let _ = reload.update(cx, |this, cx| {
                         let Some(review) = &mut this.issues else { return };
                         if review.open && !review.checking {
+                            review.generation += 1;
+                            review.feedback.clear();
                             review.checking = true;
                             this.reload(cx);
                             cx.notify();
@@ -202,9 +205,21 @@ impl Review {
     ) -> AnyElement {
         let lang = theme.lang;
         let now = self.value(entry, known);
-        let words = self.words(entry, now, lang);
-        let name = format!("{} · {} · {}", words.title, words.values, words.status);
+        let mut words = self.words(entry, now, lang);
         let available = !self.checking && field(&entry.target).is_some_and(|key| !pending(&self.shown, key));
+        let name = if available && let Some(problem) = self.feedback.get(&entry.id.number()) {
+            let (status, hint) = problem.words(lang);
+            words.status = status;
+            words.hint = if entry.target == SaveTarget::AtLogin {
+                format!("{hint} {}", words.hint).into()
+            } else {
+                hint
+            };
+            format!("{} · {} · {} · {}", words.title, words.values, words.status, words.hint)
+        } else {
+            format!("{} · {} · {}", words.title, words.values, words.status)
+        };
+        let generation = self.generation;
         let button = |key: &'static str, label: gpui::SharedString, action| {
             let (id, shown, view) = (entry.id.clone(), self.shown.clone(), view.clone());
             Button::new(key, label.clone())
@@ -212,7 +227,7 @@ impl Review {
                 .size(Size::S)
                 .disabled(!available)
                 .on_press(move |window, cx| {
-                    let _ = view.update(cx, |this, cx| this.review_action(&shown, &id, action, window, cx));
+                    let _ = view.update(cx, |this, cx| this.review_action(generation, &shown, &id, action, window, cx));
                 })
         };
         let retry = self.retry(entry, known).map(|change| {

@@ -91,17 +91,17 @@ fn register() -> Result<()> {
     }
 }
 
-fn hide_locked() -> Option<bool> {
-    let path = HSTRING::from(format!(
-        r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{ID}"
-    ));
+const SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+const PUSH: &str = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
+
+fn number(path: &str, name: PCWSTR) -> Option<u32> {
     let mut value = 0u32;
     let mut size = size_of::<u32>() as u32;
     unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
-            &path,
-            w!("AllowToastsAboveLock"),
+            &HSTRING::from(path),
+            name,
             RRF_RT_REG_DWORD,
             None,
             Some((&raw mut value).cast()),
@@ -109,7 +109,21 @@ fn hide_locked() -> Option<bool> {
         )
     }
     .is_ok()
-    .then_some(value == 0)
+    .then_some(value)
+}
+
+fn own_above_lock() -> Option<u32> {
+    number(&format!(r"{SETTINGS}\{ID}"), w!("AllowToastsAboveLock"))
+}
+
+fn hide_locked() -> Option<bool> {
+    own_above_lock().map(|value| value == 0)
+}
+
+fn words_allowed_when_locked() -> bool {
+    let all = number(SETTINGS, w!("NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK"));
+    let push = number(PUSH, w!("LockScreenToastEnabled"));
+    ![own_above_lock(), all, push].contains(&Some(0))
 }
 
 fn escape(text: &str) -> String {
@@ -175,12 +189,23 @@ impl Native for System {
         Ok(false)
     }
 
-    fn show(&self, tag: &str, post: &Post) -> Result<()> {
+    fn locked(&self) -> Option<bool> {
+        app_system_machine::power::is_locked().ok()
+    }
+
+    fn words_when_locked(&self) -> bool {
+        words_allowed_when_locked()
+    }
+
+    fn show(&self, tag: &str, post: &Post, passive: bool) -> Result<()> {
         let doc = XmlDocument::new().os()?;
         doc.LoadXml(&HSTRING::from(xml(post)?)).os()?;
         let item = ToastNotification::CreateToastNotification(&doc).os()?;
         item.SetTag(&HSTRING::from(tag)).os()?;
         item.SetGroup(&HSTRING::from(GROUP)).os()?;
+        if passive {
+            item.SetSuppressPopup(true).os()?;
+        }
         let (clicked, name) = (self.click.clone(), tag.to_owned());
         let kept = Arc::downgrade(&self.kept);
         item.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(

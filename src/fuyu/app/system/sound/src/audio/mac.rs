@@ -11,7 +11,7 @@ use std::{
 
 use app_system_base::{Error, Result, subscription::Subscription};
 use block2::RcBlock;
-use fuyu_system_sound::audio::{MAX_SOUND_BYTES, Volume};
+use fuyu_system_sound::audio::{MAX_SOUND_BYTES, Output, Volume};
 use objc2::{
     msg_send,
     rc::{Allocated, Retained, autoreleasepool},
@@ -27,7 +27,7 @@ use objc2_core_audio::{
 };
 use objc2_foundation::NSString;
 
-use super::{Device, Finished, Report};
+use super::{Device, Finished, OutputsReport, Report, outputs};
 
 #[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
@@ -59,9 +59,9 @@ const LEFT: u32 = 1;
 const RIGHT: u32 = 2;
 const PLAYING_CHECK: Duration = Duration::from_millis(200);
 const POLL_WITHOUT_EVENTS: Duration = Duration::from_millis(100);
-const REOPEN_WITHOUT_DEVICE: Duration = Duration::from_secs(5);
+pub(super) const REOPEN_WITHOUT_DEVICE: Duration = Duration::from_secs(5);
 
-const fn address(selector: u32, scope: u32, element: u32) -> AudioObjectPropertyAddress {
+pub(super) const fn address(selector: u32, scope: u32, element: u32) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress {
         mSelector: selector,
         mScope: scope,
@@ -69,17 +69,17 @@ const fn address(selector: u32, scope: u32, element: u32) -> AudioObjectProperty
     }
 }
 
-const fn output(selector: u32, element: u32) -> AudioObjectPropertyAddress {
+pub(super) const fn output(selector: u32, element: u32) -> AudioObjectPropertyAddress {
     address(selector, kAudioObjectPropertyScopeOutput, element)
 }
 
-const DEFAULT_OUTPUT: AudioObjectPropertyAddress = address(
+pub(super) const DEFAULT_OUTPUT: AudioObjectPropertyAddress = address(
     kAudioHardwarePropertyDefaultOutputDevice,
     kAudioObjectPropertyScopeGlobal,
     kAudioObjectPropertyElementMain,
 );
 
-const DEVICE_ALIVE: AudioObjectPropertyAddress = address(
+pub(super) const DEVICE_ALIVE: AudioObjectPropertyAddress = address(
     kAudioDevicePropertyDeviceIsAlive,
     kAudioObjectPropertyScopeGlobal,
     kAudioObjectPropertyElementMain,
@@ -104,7 +104,7 @@ fn watched_addresses(channels: [u32; 2]) -> [AudioObjectPropertyAddress; 8] {
     ]
 }
 
-fn system_object() -> AudioObjectID {
+pub(super) fn system_object() -> AudioObjectID {
     kAudioObjectSystemObject as AudioObjectID
 }
 
@@ -112,7 +112,7 @@ fn has_property(object: AudioObjectID, mut at: AudioObjectPropertyAddress) -> bo
     unsafe { AudioObjectHasProperty(object, NonNull::from(&mut at)) }
 }
 
-fn is_settable(object: AudioObjectID, mut at: AudioObjectPropertyAddress) -> bool {
+pub(super) fn is_settable(object: AudioObjectID, mut at: AudioObjectPropertyAddress) -> bool {
     let mut settable: u8 = 0;
     let status = unsafe {
         AudioObjectIsPropertySettable(
@@ -124,7 +124,10 @@ fn is_settable(object: AudioObjectID, mut at: AudioObjectPropertyAddress) -> boo
     status == 0 && settable != 0
 }
 
-fn get<T: Copy + Default>(object: AudioObjectID, mut at: AudioObjectPropertyAddress) -> Option<T> {
+pub(super) fn get<T: Copy + Default>(
+    object: AudioObjectID,
+    mut at: AudioObjectPropertyAddress,
+) -> Option<T> {
     let mut value = T::default();
     let mut size = size_of::<T>() as u32;
     let status = unsafe {
@@ -140,7 +143,7 @@ fn get<T: Copy + Default>(object: AudioObjectID, mut at: AudioObjectPropertyAddr
     (status == 0 && size as usize == size_of::<T>()).then_some(value)
 }
 
-fn put<T>(object: AudioObjectID, mut at: AudioObjectPropertyAddress, value: T) -> bool {
+pub(super) fn put<T>(object: AudioObjectID, mut at: AudioObjectPropertyAddress, value: T) -> bool {
     if !is_settable(object, at) {
         return false;
     }
@@ -157,7 +160,7 @@ fn put<T>(object: AudioObjectID, mut at: AudioObjectPropertyAddress, value: T) -
     status == 0
 }
 
-fn default_output() -> Result<AudioObjectID> {
+pub(super) fn default_output() -> Result<AudioObjectID> {
     get::<AudioObjectID>(system_object(), DEFAULT_OUTPUT)
         .filter(|&device| device != 0)
         .ok_or_else(|| Error::not_found("there is no output device"))
@@ -229,7 +232,7 @@ fn volume_of(device: AudioObjectID) -> Result<Volume> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Message {
+pub(super) enum Message {
     Volume,
     Device,
     Stop,
@@ -251,7 +254,7 @@ fn classify_addresses(addresses: &[AudioObjectPropertyAddress]) -> Message {
 
 type ListenerBlock = RcBlock<dyn Fn(u32, *const c_void)>;
 
-struct Listener {
+pub(super) struct Listener {
     object: AudioObjectID,
     addresses: Vec<AudioObjectPropertyAddress>,
     queue: *mut c_void,
@@ -259,7 +262,7 @@ struct Listener {
 }
 
 impl Listener {
-    fn new(
+    pub(super) fn new(
         object: AudioObjectID,
         wanted: &[AudioObjectPropertyAddress],
         messages: Sender<Message>,
@@ -308,7 +311,7 @@ impl Listener {
         }
     }
 
-    fn watches(&self, selector: u32) -> bool {
+    pub(super) fn watches(&self, selector: u32) -> bool {
         self.addresses.iter().any(|at| at.mSelector == selector)
     }
 }
@@ -651,7 +654,7 @@ impl Drop for Sound {
 
 pub struct System;
 
-fn stopper(stop: impl FnOnce() + Send + 'static, thread: JoinHandle<()>) -> Subscription {
+pub(super) fn stopper(stop: impl FnOnce() + Send + 'static, thread: JoinHandle<()>) -> Subscription {
     Subscription::new(move || {
         stop();
         if thread.thread().id() != thread::current().id() {
@@ -717,6 +720,18 @@ impl Device for System {
 
     fn watch(&self, report: Report) -> Result<Subscription> {
         spawn_watch(CoreAudioBackend, WatchPace::default(), report)
+    }
+
+    fn outputs(&self) -> Result<Vec<Output>> {
+        outputs::mac::outputs()
+    }
+
+    fn set_output(&self, id: &str) -> Result<()> {
+        outputs::mac::set_output(id)
+    }
+
+    fn watch_outputs(&self, report: OutputsReport) -> Result<Subscription> {
+        outputs::mac::watch_outputs(report)
     }
 
     fn play(

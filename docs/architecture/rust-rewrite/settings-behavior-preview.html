@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>「行为」重新设计</title>
+<style>
+:root{--bg:#1c1c1e;--card:#2b2b2e;--hi:#3a3a3e;--line:#3d3d41;--dim:#a2a2a8;--ac:#74d6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f2f2f4;font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
+main{max-width:920px;margin:24px auto 80px;padding:0 20px}
+.desk{position:relative;height:300px;border-radius:22px;overflow:hidden;background:linear-gradient(170deg,#7c97c4,#2f5390 45%,#0f2549)}
+.isle{position:absolute;top:0;left:50%;transform:translateX(-50%);width:200px;height:34px;background:#030303;border-radius:0 0 17px 17px;transition:all .38s cubic-bezier(.2,.9,.25,1);overflow:hidden;display:flex;justify-content:space-between;padding:7px 14px;font-weight:600;font-size:13px}
+.isle.open{width:520px;height:190px;border-radius:0 0 26px 26px}.isle.peek{width:280px;height:84px;border-radius:0 0 22px 22px}.isle.tuck{height:5px;width:150px;padding:0;color:transparent}
+.dot{width:12px;height:12px;border:3px solid var(--ac);border-radius:50%;margin-top:4px}
+.ptr{position:absolute;left:0;top:0;width:22px;height:22px;transition:transform .6s cubic-bezier(.4,0,.2,1);z-index:3;filter:drop-shadow(0 1px 2px #0008)}
+.ptr.hit::after{content:"";position:absolute;left:-10px;top:-10px;width:26px;height:26px;border:2px solid #fff;border-radius:50%;animation:p .5s}@keyframes p{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
+.say{position:absolute;bottom:60px;left:0;right:0;text-align:center;font-size:13px;text-shadow:0 1px 4px #000a}
+.tabs{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;background:#232327e6;border-radius:20px;padding:3px}.tabs span{padding:5px 13px;border-radius:16px;color:#c9c9ce;white-space:nowrap}.tabs .on{background:#434349;color:#fff}
+.h{display:flex;align-items:center;gap:10px;margin:22px 4px 8px}.h b{font-size:14px}.h i{font-style:normal;color:var(--dim);font-size:13px;flex:1}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:8px;padding:3px 8px}button:hover{background:var(--hi)}button:focus-visible,.c:focus-visible{outline:2px solid var(--ac)}
+.wall{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.c{padding:5px 5px 8px;border-radius:14px;text-align:center;cursor:pointer}.c.on{background:#24333b;color:var(--ac)}
+.art{height:74px;border-radius:10px;background:linear-gradient(120deg,#264a80,#8fa9cf);position:relative;overflow:hidden;margin-bottom:6px}.art u{position:absolute;top:0;left:50%;transform:translateX(-50%);background:#030303;border-radius:0 0 9px 9px}.art svg{position:absolute;width:17px}
+.c small{display:block;color:var(--dim);font-size:12px}
+.box{background:var(--card);border-radius:14px;margin-top:10px}.r{display:flex;align-items:center;gap:14px;padding:11px 16px;min-height:48px}.r+.r{border-top:1px solid var(--line)}.r div{flex:1}.r small{display:block;color:var(--dim)}.r output{color:var(--dim);min-width:64px;text-align:right}
+input[type=range]{accent-color:var(--ac);width:170px}input[type=checkbox]{accent-color:var(--ac);width:20px;height:20px}select{font:inherit;color:inherit;background:var(--hi);border:0;border-radius:8px;padding:6px 10px}
+.chips label{background:var(--hi);border-radius:16px;padding:5px 12px;margin-left:6px}.go{cursor:pointer}.go:hover{background:#333337}.go:first-child{border-radius:14px 14px 0 0}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}.g .box{margin:0;padding:14px 16px;display:flex;gap:14px;align-items:center}.g svg{width:34px;flex:none}.g .box>div{flex:1}[hidden]{display:none!important}
+</style><main>
+<div class="desk" id="desk"><div class="isle" id="isle"><span class="dot"></span><span>09:41</span></div>
+<svg class="ptr" id="ptr" viewBox="0 0 24 24"><path d="M5 3l14 9-6.5 1.5L9 20z" fill="#fff" stroke="#000"/></svg><div class="say" id="say"></div>
+<div class="tabs"><span>组件</span><span>外观</span><span>文字</span><span>大小</span><span>动画</span><span class="on">行为</span></div></div><div id="page"></div></main>
+<script>
+const P='<path d="M5 3l14 9-6.5 1.5L9 20z" fill="#fff" stroke="#000"/>',q=s=>document.querySelector(s),st={open:'hover',close:'leave',tuck:'scenes'};let run=0;
+const W={open:{t:'怎么打开',tip:'鼠标停在卡片上，看上面演一遍',more:'open',c:[['hover','悬停','停上去就打开',[84,30],[60,22]],['preview','先看一眼','停上去出小卡，再点打开',[64,24],[58,18]],['click','点击','点一下才打开',[44,11],[56,6]]]},
+close:{t:'怎么收起',tip:'',more:'close',c:[['leave','鼠标离开','移开就收',[84,30],[88,44]],['outside','点别处','点岛外面才收',[84,30],[20,46]],['manual','我来收','只认收起按钮和快捷键',[84,30],[84,4]]]},
+tuck:{t:'自动贴边隐藏',tip:'',more:'tuck',c:[['never','不隐藏','一直在顶上',[44,11]],['scenes','特定时候','全屏、最大化等',[44,5]],['idle','闲着就藏','一会儿没事就收进去',[34,3]]]}};
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),I=c=>q('#isle').className='isle '+c;
+function mv(x,y,hit){const d=q('#desk'),p=q('#ptr');p.style.transform=`translate(${d.clientWidth*x}px,${y}px)`;p.classList.toggle('hit',false);if(hit)setTimeout(()=>p.classList.add('hit'),620)}
+async function demo(k,v){const me=++run,go=async(f,ms)=>{if(me!==run)return;f();await wait(ms)},say=t=>q('#say').textContent=t;
+ if(k=='open'){await go(()=>{I('');mv(.75,200);say('')},650);await go(()=>{mv(.5,14,v=='click');say({hover:'停上去，直接打开',preview:'停上去，先出一张小卡',click:'停着不动，点一下才打开'}[v])},v=='click'?800:650);
+  if(v=='preview'){await go(()=>I('peek'),1100);await go(()=>{mv(.5,40,1);say('点小卡，打开整个面板')},750)}await go(()=>I('open'),1200)}
+ if(k=='close'){await go(()=>{I('open');mv(.5,90);say('')},700);await go(()=>{mv(.86,180,v=='outside');say({leave:'鼠标移开，马上收起',outside:'移开还开着，点一下别处才收',manual:'移开、点别处都不收'}[v])},v=='outside'?900:700);
+  if(v=='manual'){await go(()=>{mv(.74,8,1);say('按右上角的收起按钮')},800)}await go(()=>I(''),900)}
+ if(k=='tuck'){await go(()=>{I('');mv(.8,190);say({never:'岛一直在',scenes:'有程序全屏时，自动藏进顶边',idle:'一会儿没有新动静，自动藏进顶边'}[v])},900);if(v!='never'){await go(()=>I('tuck'),1100);await go(()=>{mv(.5,2);say('鼠标推到顶边，它就回来')},700);await go(()=>I(''),700)}}}
+const art=(a,p)=>`<div class="art"><u style="width:${a[0]}%;height:${a[1]*1.7}px"></u>${p?`<svg viewBox="0 0 24 24" style="left:${p[0]}%;top:${p[1]}px">${P}</svg>`:''}</div>`;
+const wall=k=>`<div class="wall">${W[k].c.map(c=>`<div class="c ${st[k]==c[0]?'on':''}" tabindex="0" data-k="${k}" data-v="${c[0]}">${art(c[3],c[4])}${st[k]==c[0]?'✓ ':''}${c[1]}<small>${c[2]}</small></div>`).join('')}</div>`;
+const sl=(n,h,v,m,u)=>`<div class="r"><div>${n}${h?`<small>${h}</small>`:''}</div><input type="range" max="${m}" value="${v}" oninput="this.nextElementSibling.value=this.value+'${u}'"><output>${v}${u}</output></div>`;
+const tg=(n,h,on)=>`<div class="r"><div>${n}${h?`<small>${h}</small>`:''}</div><input type="checkbox" ${on?'checked':''}></div>`;
+const se=(n,h,o)=>`<div class="r"><div>${n}${h?`<small>${h}</small>`:''}</div><select>${o.map(x=>`<option>${x}`).join('')}</select></div>`;
+const go=(n,h,p)=>`<div class="r go" data-go="${p}"><div>${n}<small>${h}</small></div>›</div>`,box=(...x)=>`<div class="box">${x.join('')}</div>`;
+const back=(t,h='')=>`<div class="h"><button data-go="home">‹ 行为</button><b>${t}</b><i>${h}</i></div>`,sec=t=>`<div class="h"><b>${t}</b></div>`;
+const sum={open:()=>st.open=='click'?'更多 ›':'停 0 毫秒 · 更多 ›',close:()=>st.close=='manual'?'2 个页面例外 ›':'等 0 毫秒 · 2 个例外 ›',tuck:()=>st.tuck=='never'?'更多 ›':'露细边 · 更多 ›'};
+const acts=['什么都不做','展开或收起','播放或暂停','音量加','音量减'],G=[['双击','选了以后，单击会慢一点点','M8 4h8v16H8zM12 7v3'],['中键点','','M7 3h10v18H7zM12 5v6'],['往上滚','','M12 20V5M6 11l6-6 6 6'],['往下滚','','M12 4v15M6 13l6 6 6-6']];
+const pages={home:()=>['open','close','tuck'].map(k=>`<div class="h"><b>${W[k].t}</b><i>${W[k].tip}</i><button data-go="${k}">${sum[k]()}</button></div>${wall(k)}`).join('')+sec('其他')+box(go('手势与翻页','双击：什么都不做 · 滚轮：没设','gest'),go('全屏与软件','游戏勿扰开着 · 名单里 2 个软件','apps'),se('显示在哪块屏','',['主显示器','鼠标所在的显示器','正在用的窗口所在的显示器'])),
+open:()=>back('怎么打开')+wall('open')+(st.open=='click'?'':box(sl('停多久才打开','调大一点，路过时不会误开',0,1000,' 毫秒')))+(st.open=='preview'?sec('小卡')+box(se('一次看几张','',['一张','两张并排']),tg('自动换下一张','鼠标停在卡上就先不换',1),tg('停在哪个组件，就看哪个的卡','',1),se('没有内容时','',['今日概览','只显示时间','不弹出']),se('一直停着就打开面板','',['不打开','1 秒后','1.5 秒后','2.5 秒后'])):'')+sec('打开以后')+box(se('先看到哪一页','',['上次停留的页','首页','跟着岛上正在显示的内容','指定一页']),tg('拖文件过来时自动打开','',1)),
+close:()=>back('怎么收起')+wall('close')+(st.close=='manual'?'':box(sl('移开后等一会儿再收','',0,2000,' 毫秒')))+sec('例外的页面')+box(se('AI 会话','',['我来收','鼠标离开','点别处','和上面一样']),se('便签','',['点别处','和上面一样']),`<div class="r go"><div>＋ 添加一个页面<small>没列出来的，都照上面的来</small></div></div>`),
+tuck:()=>back('自动贴边隐藏')+wall('tuck')+(st.tuck=='never'?'':sec('什么时候藏')+box(...(st.tuck=='idle'?[sl('闲多久','',60,600,' 秒'),tg('插件有事时先不藏','比如正在放歌',1)]:[]),`<div class="r"><div>这些时候也藏</div><span class="chips"><label><input type="checkbox" checked> 全屏</label><label><input type="checkbox"> 最大化</label><label><input type="checkbox"> 浏览器</label><label><input type="checkbox"> 名单里的软件</label></span></div>`)+sec('藏起来的样子')+`<div class="wall">${[['露一条边',[44,4]],['一根细线',[34,1.5]],['完全不露',[0,0]]].map((x,i)=>`<div class="c ${i?'':'on'}">${art(x[1])}${i?'':'✓ '}${x[0]}</div>`).join('')}</div>`+sec('怎么回来')+box(se('鼠标推到顶边','',['露出岛','直接打开面板']),sl('停多久才出来','擦过屏幕边不会弹出',100,1000,' 毫秒'),tg('有新消息时露出来','',1),tg('移开后再藏回去','',1))),
+gest:()=>back('手势与翻页','在收起的岛上')+`<div class="g">${G.map(g=>`<div class="box"><svg viewBox="0 0 24 24" fill="none" stroke="#74d6ff" stroke-width="1.6"><path d="${g[2]}"/></svg><div>${g[0]}${g[1]?`<small style="display:block;color:var(--dim)">${g[1]}</small>`:''}</div><select>${acts.map(a=>`<option>${a}`).join('')}</select></div>`).join('')}</div>`+sec('翻页')+box(tg('两侧显示翻页箭头','靠近左右两边才出现',1),tg('触控板左右滑动翻页','',1),tg('鼠标进岛时轻震一下','',0)),
+apps:()=>back('全屏与软件')+box(tg('全屏时别打扰','不展开、不抢键盘、不弹预览，消息照收',1))+sec('按软件单独定')+box(se('Steam','',['隐藏岛','贴边隐藏','只是不打扰']),se('Keynote','',['只是不打扰','隐藏岛']),`<div class="r go"><div>＋ 从正在开着的程序里选</div></div>`)+sec('不算全屏的软件')+box(`<div class="r go"><div>＋ 添加<small>它们全屏时，岛照常工作</small></div></div>`)};
+let at='home';function show(p){at=p;q('#page').innerHTML=pages[p]();q('#desk').hidden=p=='gest'||p=='apps'}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]'),c=e.target.closest('[data-k]');if(g){show(g.dataset.go);scrollTo(0,0)}else if(c){st[c.dataset.k]=c.dataset.v;show(at);demo(c.dataset.k,c.dataset.v)}});
+document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset.k)e.target.click();if(e.key=='Escape')show('home')});
+let over='';document.addEventListener('mouseover',e=>{const c=e.target.closest('[data-k]'),id=c?c.dataset.k+c.dataset.v:'';if(id&&id!=over)demo(c.dataset.k,c.dataset.v);over=id});
+show(new URLSearchParams(location.search).get('p')||'home');mv(.75,200);
+</script></html>

@@ -1,0 +1,3 @@
+mine = "Mine: {count}"
+theirs = "Rust: {count}"
+press = "Add one on Rust"

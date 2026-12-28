@@ -49,6 +49,8 @@ impl Failure {
     pub const TIMEOUT: &str = "timeout";
     pub const CANCELLED: &str = "cancelled";
     pub const NOT_FOUND: &str = "not-found";
+    /// 要改的东西在你看过之后又变了。重新读一遍再决定要不要改。
+    pub const CONFLICT: &str = "conflict";
     /// 一条消息装不下，见 [`MESSAGE_LIMIT`](crate::MESSAGE_LIMIT)。
     pub const TOO_LARGE: &str = "too-large";
 

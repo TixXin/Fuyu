@@ -1,6 +1,7 @@
 mod access;
 mod ears;
 mod remote;
+mod transfer;
 mod trash;
 
 use std::{
@@ -15,6 +16,7 @@ use fuyu_system_data::fs::KnownDirs;
 pub(super) use access::others_can_write;
 pub(super) use ears::{Ears, Stop};
 pub(super) use remote::{link, network_places, shortcut_targets};
+pub(super) use transfer::{commit, copy_file, same_volume, settle, unlock};
 pub(super) use trash::trash;
 
 pub(super) fn known_dirs() -> KnownDirs {

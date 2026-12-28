@@ -1,4 +1,5 @@
 mod connection;
+mod frozen;
 mod opened;
 mod service;
 
@@ -286,6 +287,7 @@ impl Db {
             }
             let give = Arc::new(Mutex::new(Some(give)));
             let watched = Arc::clone(&give);
+            let fresh = store.refresh();
             store.limit(budget, move || {
                 watched
                     .lock()
@@ -293,7 +295,7 @@ impl Db {
                     .as_ref()
                     .is_none_or(oneshot::Sender::is_abandoned)
             });
-            let result = work(store);
+            let result = fresh.and_then(|()| work(store));
             let (result, changes) = store.finish(result);
             tell(&changes);
             let give = give.lock().unwrap_or_else(PoisonError::into_inner).take();

@@ -1,6 +1,6 @@
 use std::{cell::{Cell, RefCell}, rc::Rc};
 
-use gpui::{AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Point, Window};
+use gpui::{AnyElement, App, Bounds, Element, ElementId, EntityId, Global, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Point, Window};
 
 use super::{Spec, Theme};
 
@@ -53,6 +53,7 @@ struct Here {
     theme: Rc<Theme>,
     area: Option<Area>,
     layer: u32,
+    shortcut_layer: Option<EntityId>,
     popups: Option<PopupStack>,
     still: bool,
     circles: bool,
@@ -105,13 +106,14 @@ pub(crate) fn pressed_layer(cx: &App) -> Rc<Cell<u32>> {
 }
 
 pub fn scope(theme: Rc<Theme>, child: impl IntoElement) -> Scope {
-    Scope { theme, area: None, popups: None, raised: false, still: false, circles: false, child: child.into_any_element() }
+    Scope { theme, area: None, popups: None, shortcut_layer: None, raised: false, still: false, circles: false, child: child.into_any_element() }
 }
 
 pub struct Scope {
     theme: Rc<Theme>,
     area: Option<Area>,
     raised: bool,
+    shortcut_layer: Option<EntityId>,
     popups: Option<PopupStack>,
     still: bool,
     circles: bool,
@@ -119,6 +121,15 @@ pub struct Scope {
 }
 
 impl Scope {
+    pub(crate) fn shortcut_layer(mut self, id: EntityId) -> Self {
+        self.shortcut_layer = Some(id);
+        self
+    }
+
+    pub(crate) fn current_shortcut_layer(cx: &App) -> Option<EntityId> {
+        here(cx)?.shortcut_layer
+    }
+
     pub fn track_popups(mut self, popups: Option<PopupStack>) -> Self {
         self.popups = popups;
         self
@@ -154,8 +165,9 @@ impl Scope {
         let still = self.still || outer.as_ref().is_some_and(|outer| outer.still);
         let circles = self.circles || !self.raised && outer.as_ref().is_some_and(|outer| outer.circles);
         let popups = self.popups.clone().or_else(|| outer.as_ref()?.popups.clone());
+        let shortcut_layer = self.shortcut_layer.or_else(|| outer.as_ref()?.shortcut_layer);
         let layer = outer.map_or(0, |outer| outer.layer) + u32::from(self.raised);
-        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer, popups, still, circles });
+        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer, shortcut_layer, popups, still, circles });
         let made = work(&mut self.child, cx);
         inner.borrow_mut().pop();
         made
@@ -185,6 +197,9 @@ impl Element for Scope {
     }
 
     fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, (): &mut (), (): &mut (), window: &mut Window, cx: &mut App) {
+        if let Some(id) = self.shortcut_layer {
+            crate::shortcut::show_layer(id, window, cx);
+        }
         self.within(cx, |child, cx| child.paint(window, cx));
     }
 }

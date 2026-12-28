@@ -48,6 +48,7 @@ pub enum Said {
 
 #[derive(Default)]
 pub struct Told {
+    pub saves_no_language: std::sync::atomic::AtomicBool,
     pub facts: Mutex<Facts>,
     pub island: Mutex<IslandSettings>,
     pub island_raw: Mutex<Option<Value>>,
@@ -273,6 +274,21 @@ impl Source for Told {
         self.note(Said::Language(language))?;
         *lock(&self.language) = language;
         Ok(None)
+    }
+
+    fn set_language_from(&self, original: Language, proposed: Language) -> crate::GeneralSave<Language> {
+        if self.saves_no_language.load(std::sync::atomic::Ordering::Relaxed) {
+            return crate::source::unsaved_language(self.language());
+        }
+        let mut current = lock(&self.language);
+        if *current != original || *current == proposed {
+            return crate::GeneralSave::Changed(*current);
+        }
+        if self.note(Said::Language(proposed)).is_err() {
+            return crate::GeneralSave::Failed(Some(*current));
+        }
+        *current = proposed;
+        crate::GeneralSave::Saved
     }
 
     fn proxy(&self) -> (Proxy, Option<String>) {

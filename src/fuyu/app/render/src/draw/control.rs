@@ -74,19 +74,19 @@ pub(super) fn select(made: &view::Select, id: SharedString, at: &At) -> AnyEleme
         .into_any_element()
 }
 
-fn slider_of(slider: Slider, channel: &str, live: bool, at: &At, tell: impl Fn(f64) + Clone + 'static) -> Slider {
+fn slider_of(slider: Slider, made: &view::Slider, slot: Option<SharedString>, at: &At, tell: impl Fn(f64) + Clone + 'static) -> Slider {
     let mut slider = slider;
-    if let Some(bound) = at.live(channel) {
+    if let Some(bound) = at.live(&made.bind) {
         slider = slider.bound(bound);
     }
-    let live = live && channel.is_empty();
-    let driven = (!channel.is_empty()).then(|| (at.clone(), channel.to_owned()));
+    let live = made.live && made.bind.is_empty();
+    let driven = slot.map(|slot| (at.clone(), slot));
     let finish = driven.clone();
     let moved = live.then(|| tell.clone());
     if driven.is_some() || moved.is_some() {
         slider = slider.on_move(move |value, _, _| {
-            if let Some((at, channel)) = &driven {
-                at.drive(channel, value, false);
+            if let Some((at, slot)) = &driven {
+                at.drive(slot, value, false);
             }
             if let Some(tell) = &moved {
                 tell(value);
@@ -95,8 +95,8 @@ fn slider_of(slider: Slider, channel: &str, live: bool, at: &At, tell: impl Fn(f
     }
     if !live || finish.is_some() {
         slider = slider.on_change(move |value, _, _| {
-            if let Some((at, channel)) = &finish {
-                at.drive(channel, value, true);
+            if let Some((at, slot)) = &finish {
+                at.drive(slot, value, true);
             }
             if !live {
                 tell(value);
@@ -107,12 +107,14 @@ fn slider_of(slider: Slider, channel: &str, live: bool, at: &At, tell: impl Fn(f
 }
 
 pub(super) fn slider(made: &view::Slider, id: SharedString, at: &At) -> AnyElement {
+    let slot = if at.still { None } else { at.shared.drawn.borrow().writers.slider(made, &at.row, &id) };
+    let id = slot.clone().unwrap_or(id);
     let mut slider = Slider::new(id, made.name.clone(), made.min, made.max, made.value).step(made.step).clock(made.clock).reading(made.clock).wheel_step(made.wheel);
     if let Some(runs) = made.runs {
         slider = slider.runs(runs.from, runs.rate);
     }
     let (from, on) = (at.clone(), made.on.clone());
-    slider_of(slider, &made.bind, made.live, at, move |value| from.act(&on, Some(Value::from(value)))).into_any_element()
+    slider_of(slider, made, slot, at, move |value| from.act(&on, Some(Value::from(value)))).into_any_element()
 }
 
 fn tabs_name(name: &str, cx: &App) -> SharedString {

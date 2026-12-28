@@ -6,11 +6,11 @@ use std::{
 use fuyu_system_net::http_server::Request;
 use tokio::sync::oneshot;
 
-use super::{listen::Listening, reply::Reply};
+use super::{gate::Gate, listen::Listening, reply::Reply};
 
 pub(super) struct Mounting {
     pub owner: String,
-    pub token: String,
+    pub gate: Gate,
     pub hold: Duration,
     pub fallback: Reply,
 }

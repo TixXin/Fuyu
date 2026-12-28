@@ -2,14 +2,18 @@
 //!
 //! Paths cross this contract with forward slashes.
 
+mod fake;
+
 use std::{
     collections::BTreeMap,
     fmt,
-    sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, service};
+use fuyu_api::{Failure, service};
+use fuyu_system_base::Bytes;
 use serde::{Deserialize, Serialize};
+
+pub use fake::FakeProcess;
 
 /// The service name.
 pub const SERVICE: &str = "process/v1";
@@ -259,16 +263,38 @@ pub const MAX_KEPT: usize = 40;
 pub const KEPT_LINES: usize = 500;
 /// The longest line passed on, in bytes; the rest of a longer one is left out.
 pub const MAX_LINE: usize = 8 * 1024;
+/// The longest byte chunk passed on in [`OutputMode::Chunks`], in bytes.
+pub const MAX_CHUNK: usize = 8 * 1024;
 
-/// The most lines passed on in a second; a program that prints faster has to wait.
+/// The most lines or chunks passed on in a second; a program that prints faster has to wait.
 pub const MAX_LINES_A_SECOND: usize = 500;
 
-/// The longest text for the input of a kept program, in bytes.
+/// The longest input written in one [`Keep::input`] or [`Process::write_stdin`], in bytes.
 pub const MAX_INPUT: usize = 1024 * 1024;
+
+/// How a kept program's output is handed over.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub enum OutputMode {
+    /// Split on line breaks into [`Said::line`], at most [`MAX_LINE`] bytes each.
+    #[default]
+    Lines,
+    /// Raw byte chunks in [`Said::bytes`], at most [`MAX_CHUNK`] bytes each, without waiting for
+    /// a line break or decoding text.
+    Chunks,
+}
+
+impl OutputMode {
+    const fn is_lines(&self) -> bool {
+        matches!(self, Self::Lines)
+    }
+}
 
 /// A program to keep running.
 ///
-/// Found and started as [`Run`] is. Its input is empty unless [`Keep::input`] is given.
+/// Found and started as [`Run`] is. Its input is empty unless [`Keep::input`] or
+/// [`Keep::keep_stdin`] is given.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -290,11 +316,20 @@ pub struct Keep {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub env_remove: Vec<String>,
     /// Text written to the program's input once it runs, as UTF-8, at most [`MAX_INPUT`] bytes.
-    /// The input is closed after it. The text is not kept, printed or logged. While a program of
-    /// this name runs, [`Process::keep`] with a text fails with `busy` and leaves that one alone,
-    /// so that no text is lost and no answer is cut off.
+    /// The input is closed after it unless [`Keep::keep_stdin`] is set. The text is not kept,
+    /// printed or logged. While a program of this name runs, [`Process::keep`] with a text fails
+    /// with `busy` and leaves that one alone, so that no text is lost and no answer is cut off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<String>,
+    /// Keep standard input open (after writing [`Keep::input`], when given) so
+    /// [`Process::write_stdin`] can send further bytes until [`Process::close_stdin`] is called or
+    /// the program ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_stdin: bool,
+    /// Whether output arrives line by line in [`Said::line`] or as raw byte chunks in
+    /// [`Said::bytes`].
+    #[serde(default, skip_serializing_if = "OutputMode::is_lines")]
+    pub output_mode: OutputMode,
 }
 
 impl Keep {
@@ -310,6 +345,8 @@ fuyu_api::setters!(Keep {
     with_env => env: BTreeMap<String, String>,
     with_env_remove => env_remove: Vec<String>,
     with_input => input: Option<String>,
+    with_keep_stdin => keep_stdin: bool,
+    with_output_mode => output_mode: OutputMode,
 });
 
 impl fmt::Debug for Keep {
@@ -322,6 +359,47 @@ impl fmt::Debug for Keep {
             .field("env", &self.env)
             .field("env_remove", &self.env_remove)
             .field("input_bytes", &self.input.as_ref().map(String::len))
+            .field("keep_stdin", &self.keep_stdin)
+            .field("output_mode", &self.output_mode)
+            .finish()
+    }
+}
+
+/// Bytes to write to the open input of a kept program started with [`Keep::keep_stdin`].
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct WriteStdin {
+    /// [`Keep::id`].
+    pub id: String,
+    /// [`Kept::run`], when the write must not go to a later start under the same name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<u64>,
+    /// Bytes to write, at most [`MAX_INPUT`] bytes. Not kept, printed or logged.
+    pub data: Bytes,
+}
+
+impl WriteStdin {
+    pub const fn new(id: String, data: Bytes) -> Self {
+        Self { id, run: None, data }
+    }
+
+    pub fn text(id: String, text: impl Into<String>) -> Self {
+        Self::new(id, Bytes::new(text.into().into_bytes()))
+    }
+}
+
+fuyu_api::setters!(WriteStdin {
+    with_run => run: Option<u64>,
+    with_data => data: Bytes,
+});
+
+impl fmt::Debug for WriteStdin {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("WriteStdin")
+            .field("id", &self.id)
+            .field("run", &self.run)
+            .field("data_bytes", &self.data.0.len())
             .finish()
     }
 }
@@ -415,26 +493,38 @@ fuyu_api::setters!(Follow { with_run => run: u64, with_after => after: u64 });
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct Said {
-    /// Counts up from one within a run and leaves out no number. When it jumps, as many lines are
+    /// Counts up from one within a run and leaves out no number. When it jumps, as many items are
     /// gone as numbers are missing: only so many wait for a plugin that does not listen, and only
     /// so many are remembered.
     pub seq: u64,
-    /// The line, without its line break. Text that is not UTF-8 is read in the system's code
-    /// page.
+    /// The line, without its line break, in [`OutputMode::Lines`]; empty in [`OutputMode::Chunks`]
+    /// and in the closing [`Said::ended`] item. Text that is not UTF-8 is read in the system's
+    /// code page.
     pub line: String,
+    /// Raw bytes in [`OutputMode::Chunks`]; none in [`OutputMode::Lines`] or in the closing
+    /// [`Said::ended`] item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<Bytes>,
     /// Whether it went to the error stream.
     pub error: bool,
-    /// Set in the last one, which has no line: the program ended.
+    /// Set in the last one, which carries no output: the program ended.
     pub ended: Option<Ended>,
 }
 
 impl Said {
     pub fn new(seq: u64, line: String, error: bool) -> Self {
-        Self { seq, line, error, ended: None }
+        Self { seq, line, bytes: None, error, ended: None }
+    }
+
+    pub const fn chunk(seq: u64, bytes: Bytes, error: bool) -> Self {
+        Self { seq, line: String::new(), bytes: Some(bytes), error, ended: None }
     }
 }
 
-fuyu_api::setters!(Said { with_ended => ended: Option<Ended> });
+fuyu_api::setters!(Said {
+    with_bytes => bytes: Option<Bytes>,
+    with_ended => ended: Option<Ended>,
+});
 
 mod output_parts {
     use super::{Failure, MAX_OUTPUT, Output};
@@ -507,203 +597,24 @@ service! {
         async fn kept(()) -> Vec<Kept>;
         /// 按 [`Process::run`] 的规则结束并忘掉这个程序。没有这个名字时返回 `false`。
         async fn let_go(KeptId) -> bool;
-        /// The remembered lines after a number, at most [`KEPT_LINES`]. A new instance of the
-        /// plugin reads these first and then listens to `said` from the last one, because a
+        /// 向以 [`Keep::keep_stdin`] 启动的常驻程序标准输入写入字节并刷新。程序或指定 `run`
+        /// 不存在返回 `not-found`，未开启 `keep_stdin` 或超过 [`MAX_INPUT`] 返回 `bad-params`，
+        /// 程序已结束或标准输入已关闭返回 `gone`，排队过多返回 `busy`，超时未读走返回 `timeout`。
+        async fn write_stdin(WriteStdin) -> ();
+        /// 关闭常驻程序的标准输入，使其读到 EOF，程序本身继续运行。已关闭时仍成功返回；
+        /// 没有这个名字时返回 `not-found`。
+        async fn close_stdin(KeptId) -> ();
+        /// The remembered lines or chunks after a number, at most [`KEPT_LINES`]. A new instance
+        /// of the plugin reads these first and then listens to `said` from the last one, because a
         /// subscription goes on where the instance before it stopped. `not-found` when that run
         /// was let go of or replaced.
         async fn lines(Follow) -> Vec<Said>;
-        /// What a kept program of this plugin prints, line by line, and at last its end. Ends
-        /// with `not-found` when that run was let go of or replaced.
+        /// What a kept program of this plugin prints, line by line or chunk by chunk according to
+        /// [`Keep::output_mode`], and at last its end. Ends with `not-found` when that run was let
+        /// go of or replaced.
         event said(Follow) -> Said;
         /// A process ended; sent once. A process that is not running counts as ended.
         event exit(Watch) -> Exit;
-    }
-}
-
-/// A process service for plugin tests: it runs nothing and answers what the test put in.
-#[derive(Default)]
-pub struct FakeProcess {
-    state: Mutex<FakeState>,
-}
-
-#[derive(Default)]
-struct FakeState {
-    outputs: BTreeMap<String, Output>,
-    runs: Vec<Run>,
-    running: BTreeMap<u32, Info>,
-    login_env: Option<BTreeMap<String, String>>,
-    kept: Vec<(Kept, Keep)>,
-    keeps: Vec<Keep>,
-    let_go: Vec<String>,
-    said: BTreeMap<u64, Vec<Said>>,
-}
-
-impl FakeProcess {
-    /// The kept programs that were started so far, those that ended included.
-    pub fn keeps(&self) -> Vec<Keep> {
-        self.lock().keeps.clone()
-    }
-
-    /// The names [`Process::let_go`] was asked with so far.
-    pub fn let_go_of(&self) -> Vec<String> {
-        self.lock().let_go.clone()
-    }
-
-    /// The kept program printed this; `lines` gives it. Send it with the fake host as well for
-    /// a plugin that listens already.
-    pub fn say(&self, run: u64, said: Said) {
-        self.lock().said.entry(run).or_default().push(said);
-    }
-
-    /// The kept program ends on its own. Send the last [`Said`] with the fake host.
-    pub fn end_kept(&self, id: &str, code: Option<i32>) {
-        let mut state = self.lock();
-        let found = state.kept.iter_mut().find(|(kept, _)| kept.id == id);
-        if let Some((kept, _)) = found {
-            kept.ended = Some(Ended { code, truncated: false });
-        }
-    }
-
-    /// What running this program answers from here on; `which` then finds it too.
-    pub fn set_output(&self, program: impl Into<String>, output: Output) {
-        self.lock().outputs.insert(program.into(), output);
-    }
-
-    /// The runs asked for so far.
-    pub fn runs(&self) -> Vec<Run> {
-        self.lock().runs.clone()
-    }
-
-    /// Add a running process.
-    pub fn add_process(&self, info: Info) {
-        self.lock().running.insert(info.pid, info);
-    }
-
-    /// What `login_env` answers from here on.
-    pub fn set_login_env(&self, env: BTreeMap<String, String>) {
-        self.lock().login_env = Some(env);
-    }
-
-    fn lock(&self) -> MutexGuard<'_, FakeState> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-fn answer<'a, T: Send + 'a>(result: Result<T, Failure>) -> BoxFuture<'a, Result<T, Failure>> {
-    Box::pin(async move { result })
-}
-
-impl Process for FakeProcess {
-    fn run(&self, _caller: Caller, request: Run) -> BoxFuture<'_, Result<Output, Failure>> {
-        let mut state = self.lock();
-        let output = state.outputs.get(&request.program).cloned();
-        state.runs.push(request);
-        answer(output.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "no such program")))
-    }
-
-    fn which(
-        &self,
-        _caller: Caller,
-        request: Which,
-    ) -> BoxFuture<'_, Result<Option<String>, Failure>> {
-        let found = self.lock().outputs.contains_key(&request.name);
-        answer(Ok(found.then_some(request.name)))
-    }
-
-    fn login_env(
-        &self,
-        _caller: Caller,
-        _request: (),
-    ) -> BoxFuture<'_, Result<BTreeMap<String, String>, Failure>> {
-        let env = self.lock().login_env.clone();
-        answer(env.ok_or_else(|| Failure::new(Failure::UNSUPPORTED, "only macOS has this")))
-    }
-
-    fn keep(&self, _caller: Caller, request: Keep) -> BoxFuture<'_, Result<Kept, Failure>> {
-        let mut state = self.lock();
-        let without = Keep { input: None, ..request.clone() };
-        let running = state
-            .kept
-            .iter()
-            .find(|(kept, _)| kept.id == request.id && kept.ended.is_none())
-            .cloned();
-        if let Some((kept, keep)) = running {
-            if request.input.is_some() {
-                return answer(Err(Failure::new("busy", "that program still runs")));
-            }
-            if keep == without {
-                return answer(Ok(kept));
-            }
-        }
-        state.keeps.push(request.clone());
-        let run = state.keeps.len() as u64;
-        let kept = Kept {
-            id: request.id.clone(),
-            pid: 10_000 + run as u32,
-            run,
-            started_ms: 0,
-            ended: None,
-        };
-        state.kept.retain(|(kept, _)| kept.id != request.id);
-        state.kept.push((kept.clone(), without));
-        answer(Ok(kept))
-    }
-
-    fn kept(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Kept>, Failure>> {
-        let kept: Vec<Kept> = self.lock().kept.iter().map(|(kept, _)| kept.clone()).collect();
-        answer(Ok(kept))
-    }
-
-    fn let_go(&self, _caller: Caller, request: KeptId) -> BoxFuture<'_, Result<bool, Failure>> {
-        let mut state = self.lock();
-        let before = state.kept.len();
-        state.kept.retain(|(kept, _)| kept.id != request.id);
-        let found = state.kept.len() < before;
-        state.let_go.push(request.id);
-        answer(Ok(found))
-    }
-
-    fn lines(&self, _caller: Caller, request: Follow) -> BoxFuture<'_, Result<Vec<Said>, Failure>> {
-        let state = self.lock();
-        let is_kept = |(kept, _): &(Kept, Keep)| kept.id == request.id && kept.run == request.run;
-        if !state.kept.iter().any(is_kept) {
-            return answer(Err(Failure::new(Failure::NOT_FOUND, "that program is not kept")));
-        }
-        let mut lines = state.said.get(&request.run).cloned().unwrap_or_default();
-        lines.retain(|said| said.seq > request.after);
-        answer(Ok(lines))
-    }
-
-    fn list(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Entry>, Failure>> {
-        let entry = |info: &Info| Entry {
-            pid: info.pid,
-            parent: info.parent,
-            name: info.name.clone(),
-        };
-        let entries: Vec<Entry> = self.lock().running.values().map(entry).collect();
-        answer(Ok(entries))
-    }
-
-    fn info(&self, _caller: Caller, request: Pid) -> BoxFuture<'_, Result<Info, Failure>> {
-        let info = self.lock().running.get(&request.pid).cloned().map(|mut info| {
-            info.env.clear();
-            info
-        });
-        answer(info.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "not running")))
-    }
-
-    fn info_env(&self, _caller: Caller, request: Named) -> BoxFuture<'_, Result<Info, Failure>> {
-        let info = self.lock().running.get(&request.pid).cloned().map(|mut info| {
-            info.env.retain(|name, _| {
-                let upper = name.to_ascii_uppercase();
-                let secret = ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD"]
-                    .iter()
-                    .any(|mark| upper.contains(mark));
-                !secret && request.env.iter().any(|wanted| wanted == name)
-            });
-            info
-        });
-        answer(info.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "not running")))
     }
 }
 
@@ -714,6 +625,8 @@ mod tests {
         pin::pin,
         task::{Context, Poll, Waker},
     };
+
+    use fuyu_api::Caller;
 
     use super::*;
 
@@ -764,5 +677,42 @@ mod tests {
         let texts: Vec<_> = fake.keeps().into_iter().map(|keep| keep.input.unwrap()).collect();
         assert_eq!(texts, ["hello", "again"]);
         assert!(!format!("{:?}", keep(Some("hello"))).contains("hello"));
+    }
+
+    #[test]
+    fn the_fake_tracks_open_stdin_writes_closing_and_raw_chunks() {
+        let fake = FakeProcess::default();
+        let closed_keep = Keep::new("closed".into(), "ssh".into());
+        let closed_kept = now(fake.keep(Caller::default(), closed_keep)).unwrap();
+        let err = now(fake.write_stdin(Caller::default(), WriteStdin::text("closed".into(), "hi")))
+            .unwrap_err();
+        assert_eq!(err.code, Failure::BAD_PARAMS);
+        assert!(fake.stdin_closed(&closed_kept.id));
+
+        let open_keep = Keep::new("ssh".into(), "ssh".into())
+            .with_keep_stdin(true)
+            .with_output_mode(OutputMode::Chunks);
+        let kept = now(fake.keep(Caller::default(), open_keep)).unwrap();
+        assert!(!fake.stdin_closed("ssh"));
+        let first = WriteStdin::text("ssh".into(), "secret-cmd\n").with_run(Some(kept.run));
+        assert!(!format!("{first:?}").contains("secret-cmd"));
+        now(fake.write_stdin(Caller::default(), first)).unwrap();
+        let wrong_run = WriteStdin::text("ssh".into(), "stale").with_run(Some(kept.run + 1));
+        assert_eq!(
+            now(fake.write_stdin(Caller::default(), wrong_run)).unwrap_err().code,
+            Failure::NOT_FOUND
+        );
+        assert_eq!(fake.stdin_writes("ssh"), [Bytes::new(b"secret-cmd\n".to_vec())]);
+
+        fake.say(kept.run, Said::chunk(1, Bytes::new(vec![0, 255, b'a']), false));
+        let chunks = now(fake.lines(Caller::default(), Follow::new("ssh".into(), kept.run))).unwrap();
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].bytes, Some(Bytes::new(vec![0, 255, b'a'])));
+
+        now(fake.close_stdin(Caller::default(), KeptId::new("ssh".into()))).unwrap();
+        assert!(fake.stdin_closed("ssh"));
+        let after_close = now(fake.write_stdin(Caller::default(), WriteStdin::text("ssh".into(), "more")))
+            .unwrap_err();
+        assert_eq!(after_close.code, "gone");
     }
 }

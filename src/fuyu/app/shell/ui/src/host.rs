@@ -17,10 +17,13 @@ use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div
 
 mod answer;
 mod card_keys;
+mod pause;
 mod trail;
 pub use crate::island::trail::TrailTarget;
 pub use answer::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use card_keys::CardKeyTarget;
+pub use card_keys::{CardKeyChanges, CardKeyStatus};
+pub use pause::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use trail::{TrailId, TrailReply};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -215,6 +218,12 @@ pub enum SizeChange {
     Bar(f64),
     BarFits,
     BarItems(Vec<app_shell_core::bar::items::Placement>),
+    BarVisibility {
+        id: String,
+        original: Vec<app_shell_core::bar::items::Placement>,
+        offered: Vec<app_shell_core::bar::items::Offered>,
+        proposed: Vec<app_shell_core::bar::items::Placement>,
+    },
 }
 
 pub trait Host {
@@ -274,6 +283,14 @@ pub trait Host {
 
     fn toggle_notices(&self, _cx: &mut App) {}
 
+    fn read_notices_paused(&self, _cx: &mut App) -> gpui::Task<Option<bool>> {
+        gpui::Task::ready(None)
+    }
+
+    fn set_notices_paused(&self, request: PauseRequest, _cx: &mut App) -> PauseReply {
+        request.unavailable()
+    }
+
     fn demoted(&self, _plugin: String, _demotion: app_shell_core::arbiter::attention::Demotion, _cx: &mut App) {}
 
     fn plugin_banner(&self, plugin: &str) -> bool {
@@ -283,6 +300,10 @@ pub trait Host {
     fn settings_wanted(&self, _cx: &mut App) {}
 
     fn fresh_settings_wanted(&self, _cx: &mut App) {}
+
+    fn page_order_wanted(&self, cx: &mut App) {
+        self.settings_wanted(cx);
+    }
 
     fn header(&self, _entry: &HeaderEntry, _window: &mut Window, _cx: &mut App) -> AnyElement {
         div().into_any_element()
@@ -317,6 +338,14 @@ pub trait Host {
             let keys = targets.iter().map(|target| target.key().to_owned()).collect::<Vec<_>>();
             self.card_keys(&keys, cx);
         }
+    }
+
+    fn card_key_status(&self, _target: &CardKeyTarget) -> Option<CardKeyStatus> {
+        None
+    }
+
+    fn card_key_changes(&self) -> CardKeyChanges {
+        Box::pin(futures::stream::empty())
     }
 
     fn bar_gesture(&self, _gesture: &Gesture, _cx: &mut App) {}

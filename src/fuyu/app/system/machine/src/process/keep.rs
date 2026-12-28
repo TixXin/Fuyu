@@ -1,11 +1,12 @@
 use std::{
     collections::{HashMap, VecDeque},
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     path::PathBuf,
     process::{Child, ChildStdin, Stdio},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc,
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -13,19 +14,21 @@ use std::{
 
 use app_system_base::{
     Error, Result,
-    contract::{Failure, Out},
+    contract::{Bytes, Failure, Out},
     flow::Flow,
     oneshot,
     subscription::Subscription,
 };
 use fuyu_system_machine::process::{
-    Ended, Follow, KEPT_LINES, Keep, Kept, MAX_INPUT, MAX_KEPT, MAX_LINE, MAX_LINES_A_SECOND, Said,
+    Ended, Follow, KEPT_LINES, Keep, Kept, MAX_CHUNK, MAX_INPUT, MAX_KEPT, MAX_LINE,
+    MAX_LINES_A_SECOND, OutputMode, Said, WriteStdin,
 };
 
 use super::{pipes::Pipes, run, system, which::Search};
 
 const LONGEST_NAME: usize = 128;
 const REMEMBERED_BYTES: usize = 256 * 1024;
+const MAX_WAITING_WRITES: usize = 16;
 const QUIET: Duration = Duration::from_secs(2);
 const LONGEST_REST: Duration = Duration::from_secs(60);
 #[cfg(unix)]
@@ -49,10 +52,16 @@ struct Told {
     next_ear: u64,
 }
 
+struct Queued {
+    data: Vec<u8>,
+    done: oneshot::Sender<Result<()>>,
+}
+
 struct Resident {
     keep: Keep,
     tree: system::Tree,
     told: Mutex<Told>,
+    stdin: Mutex<Option<mpsc::SyncSender<Queued>>>,
     pace: Mutex<Pace>,
     ended: Condvar,
     let_go: AtomicBool,
@@ -122,16 +131,26 @@ impl Residents {
             env: &keep.env,
             env_remove: &keep.env_remove,
         };
-        let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
+        let stdin = if input.is_some() || keep.keep_stdin {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        };
         let allowed = || self.current(plugin, turn).map(drop);
         let (mut child, tree) = run::launch(&what, &search(), stdin, starting, allowed)?;
-        if let Some((text, pipe)) = input.zip(child.stdin.take())
-            && let Err(error) = tell(text, pipe)
-        {
-            tree.kill();
-            return Err(error);
-        }
-        let resident = Resident::start(keep.clone(), child, tree, self.next_run())?;
+        let input = match input {
+            Some(text) if !keep.keep_stdin => {
+                if let Some(pipe) = child.stdin.take()
+                    && let Err(error) = tell(text, pipe)
+                {
+                    tree.kill();
+                    return Err(error);
+                }
+                None
+            }
+            input => input,
+        };
+        let resident = Resident::start(keep.clone(), input, child, tree, self.next_run())?;
         let _turns = match self.current(plugin, turn) {
             Ok(turns) => turns,
             Err(error) => {
@@ -162,6 +181,27 @@ impl Residents {
             resident.end();
         }
         Ok(removed.is_some())
+    }
+
+    pub(super) fn write_stdin(
+        &self,
+        plugin: &str,
+        request: WriteStdin,
+    ) -> Result<oneshot::Receiver<Result<()>>> {
+        if request.data.0.len() > MAX_INPUT {
+            return Err(Error::invalid("the text for the input is too long"));
+        }
+        let found = lock(&self.all).get(&(plugin.to_owned(), request.id)).cloned();
+        let resident = found
+            .filter(|resident| request.run.is_none_or(|run| lock(&resident.told).kept.run == run))
+            .ok_or_else(gone)?;
+        resident.write(request.data.0)
+    }
+
+    pub(super) fn close_stdin(&self, plugin: &str, id: String) -> Result<()> {
+        let found = lock(&self.all).get(&(plugin.to_owned(), id)).cloned();
+        found.ok_or_else(gone)?.close_stdin();
+        Ok(())
     }
 
     pub(super) fn release(&self, plugin: &str) {
@@ -214,7 +254,13 @@ impl Residents {
 }
 
 impl Resident {
-    fn start(keep: Keep, mut child: Child, tree: system::Tree, run: u64) -> Result<Arc<Self>> {
+    fn start(
+        keep: Keep,
+        input: Option<String>,
+        mut child: Child,
+        tree: system::Tree,
+        run: u64,
+    ) -> Result<Arc<Self>> {
         let kept = Kept::new(keep.id.clone(), child.id(), run, now_ms()).with_ended(None);
         let told = Told {
             kept,
@@ -224,14 +270,30 @@ impl Resident {
             ears: HashMap::new(),
             next_ear: 0,
         };
+        let (stdin, feeding) = match keep.keep_stdin.then(|| child.stdin.take()).flatten() {
+            Some(pipe) => {
+                let (queue, queued) = mpsc::sync_channel(MAX_WAITING_WRITES);
+                (Some(queue), Some((pipe, queued)))
+            }
+            None => (None, None),
+        };
         let resident = Arc::new(Self {
             keep,
             tree,
             told: Mutex::new(told),
+            stdin: Mutex::new(stdin),
             pace: Mutex::default(),
             ended: Condvar::new(),
             let_go: AtomicBool::new(false),
         });
+        if let Some((pipe, queued)) = feeding {
+            let theirs = Arc::clone(&resident);
+            let started = small("fuyu-kept-input", move || theirs.feed(pipe, input, queued));
+            if let Err(error) = started {
+                resident.tree.kill();
+                return Err(error);
+            }
+        }
         let pipes = Pipes::default();
         let (printed, complained) = (child.stdout.take(), child.stderr.take());
         let theirs = Arc::clone(&resident);
@@ -243,10 +305,60 @@ impl Resident {
                 small("fuyu-kept", move || theirs.see_out(child, &pipes))
             });
         if let Err(error) = started {
+            resident.close_stdin();
             resident.tree.kill();
             return Err(error);
         }
         Ok(resident)
+    }
+
+    fn write(&self, data: Vec<u8>) -> Result<oneshot::Receiver<Result<()>>> {
+        if lock(&self.told).kept.ended.is_some() {
+            return Err(input_closed());
+        }
+        if !self.keep.keep_stdin {
+            return Err(Error::invalid("the program was not started with keepStdin"));
+        }
+        let (done, written) = oneshot::channel();
+        let stdin = lock(&self.stdin);
+        let queue = stdin.as_ref().ok_or_else(input_closed)?;
+        match queue.try_send(Queued { data, done }) {
+            Ok(()) => Ok(written),
+            Err(mpsc::TrySendError::Full(_)) => {
+                Err(Error::busy("too many writes are waiting for this program"))
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => Err(input_closed()),
+        }
+    }
+
+    fn feed(&self, mut pipe: ChildStdin, first: Option<String>, queued: mpsc::Receiver<Queued>) {
+        let mut push = |data: &[u8]| {
+            if self.let_go.load(Ordering::SeqCst) {
+                return Err(input_closed());
+            }
+            pipe.write_all(data).and_then(|()| pipe.flush()).map_err(|error| match error.kind() {
+                ErrorKind::BrokenPipe => input_closed(),
+                _ => Error::failed(error.to_string()),
+            })
+        };
+        if let Some(text) = first
+            && push(text.as_bytes()).is_err()
+        {
+            return;
+        }
+        for write in queued {
+            let written = push(&write.data);
+            let broken = written.is_err();
+            write.done.send(written);
+            if broken {
+                break;
+            }
+        }
+    }
+
+    fn close_stdin(&self) {
+        let queue = lock(&self.stdin).take();
+        drop(queue);
     }
 
     fn hear(
@@ -258,23 +370,31 @@ impl Resident {
         let Some(pipe) = pipe else { return Ok(()) };
         let mut pipe = pipes.add(pipe);
         let resident = Arc::clone(self);
+        let mode = self.keep.output_mode;
         small("fuyu-kept-output", move || {
-            let mut lines = Lines::default();
-            let say = |pipe: &super::pipes::Pipe<_>, line| {
+            let send = |pipe: &super::pipes::Pipe<_>, said| {
                 while !pipe.stopped() {
                     let wait = lock(&resident.pace).take(Instant::now());
                     if wait.is_zero() {
-                        resident.say(line, error);
+                        resident.emit(said);
                         return;
                     }
                     pipe.pause(wait);
                 }
             };
-            let mut piece = [0u8; 8 * 1024];
-            while let Ok(read @ 1..) = pipe.next(&mut piece) {
-                lines.take(&piece[..read], |line| say(&pipe, line));
+            let mut piece = [0u8; MAX_CHUNK];
+            if mode == OutputMode::Chunks {
+                while let Ok(read @ 1..) = pipe.next(&mut piece) {
+                    let chunk = Bytes::new(piece[..read].to_vec());
+                    send(&pipe, Said::chunk(0, chunk, error));
+                }
+                return;
             }
-            lines.finish(|line| say(&pipe, line));
+            let mut lines = Lines::default();
+            while let Ok(read @ 1..) = pipe.next(&mut piece) {
+                lines.take(&piece[..read], |line| send(&pipe, Said::new(0, line, error)));
+            }
+            lines.finish(|line| send(&pipe, Said::new(0, line, error)));
         })
     }
 
@@ -284,6 +404,7 @@ impl Resident {
         #[cfg(target_os = "macos")]
         let status = self.tree.wait(&mut child);
         let code = status.ok().and_then(|status| status.code());
+        self.close_stdin();
         self.tree.kill();
         let longest = || if self.let_go.load(Ordering::SeqCst) { QUIET } else { LONGEST_REST };
         let is_whole = pipes.wait_until_empty(QUIET, longest);
@@ -295,10 +416,10 @@ impl Resident {
         self.ended.notify_all();
     }
 
-    fn say(&self, line: String, error: bool) {
+    fn emit(&self, said: Said) {
         let mut told = lock(&self.told);
         if told.kept.ended.is_none() {
-            told.say(Said::new(0, line, error).with_ended(None));
+            told.say(said);
         }
     }
 
@@ -322,6 +443,7 @@ impl Resident {
 
     fn end(&self) {
         self.let_go.store(true, Ordering::SeqCst);
+        self.close_stdin();
         #[cfg(unix)]
         {
             self.tree.ask();
@@ -341,6 +463,10 @@ impl Resident {
     }
 }
 
+fn said_bytes(said: &Said) -> usize {
+    said.line.len() + said.bytes.as_ref().map_or(0, |bytes| bytes.0.len())
+}
+
 impl Told {
     fn say(&mut self, mut said: Said) {
         self.seq += 1;
@@ -348,11 +474,11 @@ impl Told {
         for ear in self.ears.values() {
             let _ = ear.out.send(&said);
         }
-        self.bytes += said.line.len();
+        self.bytes += said_bytes(&said);
         self.lines.push_back(said);
         while self.lines.len() > KEPT_LINES || self.bytes > REMEMBERED_BYTES {
             let Some(oldest) = self.lines.pop_front() else { break };
-            self.bytes -= oldest.line.len();
+            self.bytes -= said_bytes(&oldest);
         }
     }
 }
@@ -427,6 +553,10 @@ fn small(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
 
 fn gone() -> Error {
     Error::not_found("that program is not kept any more")
+}
+
+pub(super) fn input_closed() -> Error {
+    Error::gone("the program's input is closed")
 }
 
 fn now_ms() -> u64 {

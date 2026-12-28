@@ -16,13 +16,20 @@ pub fn links(kernel: &Kernel, net: &Net, host: Ipv4Addr) -> Result<(), String> {
             lan.release(plugin);
         },
         move |ctx| {
-            let (telling, here) = (Arc::clone(&linking), Arc::clone(&around));
+            let (telling, here, discovered) = (
+                Arc::clone(&linking),
+                Arc::clone(&around),
+                Arc::clone(&around),
+            );
             ctx.provide::<LinksV1>(linking)
                 .own(LinksV1::happened(), move |caller, (), out| {
                     telling.happened(&caller, out)
                 });
             ctx.provide::<LanV1>(around)
-                .state(LanV1::here(), move |_, (), out| here.here(out));
+                .state(LanV1::here(), move |_, (), out| here.here(out))
+                .own(LanV1::discovered(), move |caller, browse, out| {
+                    discovered.discovered(&caller, browse, out)
+                });
             Ok(())
         },
     )

@@ -1,4 +1,6 @@
 mod fake;
+#[path = "settings_patch/records.rs"]
+mod records;
 
 use std::{
     collections::BTreeMap,
@@ -38,9 +40,18 @@ fn values(value: Value) -> BTreeMap<String, Value> {
 }
 
 async fn running(runtime: &str) -> World {
+    running_with(runtime, FIELDS).await
+}
+
+async fn running_with(runtime: &str, fields: &str) -> World {
     let world = World::new();
     world.fakes.script("echo", echo);
-    let manifest = format!("runtime = \"{runtime}\"\n{FIELDS}");
+    install(&world, runtime, fields).await;
+    world
+}
+
+async fn install(world: &World, runtime: &str, fields: &str) {
+    let manifest = format!("runtime = \"{runtime}\"\n{fields}");
     let folder = world.package(ID, "1.0.0", "echo", &manifest);
     if runtime == "node" {
         world.fakes.node.store(true, Ordering::SeqCst);
@@ -53,7 +64,6 @@ async fn running(runtime: &str) -> World {
         .unwrap();
     world.up(ID).await;
     lock(&world.news).clear();
-    world
 }
 
 async fn notifications(world: &World) -> Vec<Value> {
@@ -119,6 +129,37 @@ async fn both_runtimes_receive_one_whole_batch_and_no_empty_changes() {
         assert_eq!(kernel.settings(ID).unwrap(), *saved.values());
         kernel.close().await;
     }
+}
+
+#[tokio::test]
+async fn a_plugin_writes_only_over_the_values_it_has_seen() {
+    let world = running("rust").await;
+    let kernel = &world.kernel;
+    let write = |seen: Value, set: Value| {
+        kernel.patch_own_settings(ID, values(seen), values(set), Default::default())
+    };
+    write(json!({"screen":"main", "size":null}), json!({"screen":"left", "size":2})).await.unwrap();
+    assert_eq!(stored(&world), json!({"screen":"left", "size":2}));
+    for seen in [json!({"screen":"main"}), json!({})] {
+        let refused = write(seen, json!({"screen":"right"})).await;
+        assert_eq!(refused.unwrap_err(), SettingsError::Conflict);
+    }
+    let refused = write(json!({"size":2.0}), json!({"size":9})).await;
+    assert_eq!(
+        refused.unwrap_err(),
+        SettingsError::Invalid { key: "size".into(), reason: SettingIssue::InvalidValue }
+    );
+    let refused = write(json!({}), json!({"nothing":1})).await;
+    assert_eq!(
+        refused.unwrap_err(),
+        SettingsError::Invalid { key: "nothing".into(), reason: SettingIssue::Undeclared }
+    );
+    kernel
+        .patch_own_settings(ID, values(json!({"size":2.0})), BTreeMap::new(), ["size".into()].into())
+        .await
+        .unwrap();
+    assert_eq!(stored(&world), json!({"screen":"left"}));
+    kernel.close().await;
 }
 
 #[tokio::test]
@@ -502,29 +543,34 @@ async fn a_damaged_or_unreadable_file_is_never_replaced_with_a_backup_or_default
 async fn a_readable_file_held_against_replacement_can_be_retried_without_a_false_success() {
     use std::os::windows::fs::OpenOptionsExt;
 
-    let world = running("rust").await;
-    let path = world.inside(FILE);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, br#"{"size":1}"#).unwrap();
-    let held = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(&path)
-        .unwrap();
-    let before = world.kernel.settings_snapshot(ID).await.unwrap();
-    let edits = json!({"take":true, "size":3});
-    assert_eq!(
-        save(&world, &before, edits.clone()).await.unwrap_err(),
-        SettingsError::SaveFailed
-    );
-    assert_eq!(stored(&world), json!({"size":1}));
-    assert_eq!(shortcuts(&world), 0);
-    assert!(notifications(&world).await.is_empty());
-    drop(held);
-    let after = save(&world, &before, edits.clone()).await.unwrap();
-    assert_eq!(stored(&world), edits);
-    assert_eq!(notifications(&world).await, [json!(after.values())]);
-    assert_eq!(shortcuts(&world), 1);
+    for runtime in ["rust", "node"] {
+        let world = running(runtime).await;
+        let path = world.inside(FILE);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let raw = json!({"size":1, "rules":[{"id":"a","name":"One","width":1,"legacy":null}]});
+        fs::write(&path, serde_json::to_vec(&raw).unwrap()).unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&path)
+            .unwrap();
+        let before = world.kernel.settings_snapshot(ID).await.unwrap();
+        let mut edits = json!({"take":true, "size":3, "rules":[{"id":"a","name":"One","width":2}]});
+        assert_eq!(
+            save(&world, &before, edits.clone()).await.unwrap_err(),
+            SettingsError::SaveFailed
+        );
+        assert_eq!(stored(&world), raw);
+        assert_eq!(shortcuts(&world), 0);
+        assert!(notifications(&world).await.is_empty());
+        drop(held);
+        let after = save(&world, &before, edits.clone()).await.unwrap();
+        edits["rules"][0]["legacy"] = Value::Null;
+        assert_eq!(stored(&world), edits);
+        assert_eq!(after.values()["rules"], edits["rules"]);
+        assert_eq!(notifications(&world).await, [json!(after.values())]);
+        assert_eq!(shortcuts(&world), 1);
+    }
 }
 
 #[tokio::test]
@@ -555,4 +601,68 @@ async fn same_timestamp_and_same_display_cannot_hide_a_change_to_an_existing_fil
     assert_eq!(fs::read(&path).unwrap(), changed);
     assert!(notifications(&world).await.is_empty());
     assert_eq!(shortcuts(&world), 0);
+}
+
+#[tokio::test]
+async fn direct_set_and_adopt_enforce_validation_and_respect_backup_and_update_locks() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    let (finish, ready) = oneshot::channel();
+    let (waiting, waits) = oneshot::channel();
+    *lock(&world.fakes.leaving) = Some(Box::pin(async move {
+        waiting.send(()).unwrap();
+        ready.await.unwrap();
+    }));
+    let manifest = r#"
+provides = ["echo/v1"]
+commands = [
+  { id = "open", title = { zh = "开", en = "Open" }, win_v_setting = "take" }
+]
+settings = [
+  { key = "screen", kind = "text", default = "main", title = { zh = "屏", en = "S" } },
+  { key = "size", kind = "number", min = 1, max = 4, title = { zh = "大", en = "Z" } },
+  { key = "take", kind = "toggle", default = false, title = { zh = "接", en = "T" } },
+  { key = "secret", kind = "password", secret_id = "s1", title = { zh = "密", en = "P" } },
+  { key = "marked", kind = "text", secret_id = "s2", title = { zh = "标", en = "M" } }
+]
+"#;
+    world.install(ID, "echo", manifest).await;
+    world.up(ID).await;
+    let k = &world.kernel;
+
+    for (key, bad) in [
+        ("secret", json!("pw")),
+        ("marked", json!("pw")),
+        ("size", json!(9)),
+        ("size", json!("2")),
+        ("screen", json!(false)),
+    ] {
+        assert!(k.set(ID, key, Some(bad.clone())).is_err(), "{key}");
+        assert!(!k.adopt(ID, key, bad).unwrap(), "{key}");
+    }
+    assert!(k.set(ID, "secret", None).is_err());
+    assert!(k.set(ID, "marked", None).is_err());
+    assert!(!world.inside(FILE).exists());
+
+    assert!(k.adopt(ID, "size", json!(3)).unwrap());
+    assert_eq!(stored(&world), json!({"size": 3}));
+
+    let backup = k.prepare_backup().await.unwrap().unwrap();
+    assert!(k.set(ID, "size", Some(json!(2))).is_err());
+    assert!(k.adopt(ID, "screen", json!("left")).is_err());
+    assert!(k.set_key(ID, "open", Some("Ctrl+K")).is_err());
+    assert!(k.choose("echo/v1", ID).is_err());
+    assert!(k.choose_deputy(Some(ID)).is_err());
+    drop(backup);
+
+    let folder = world.package(ID, "2.0.0", "echo", manifest);
+    let updating = Arc::clone(k);
+    let update = tokio::spawn(async move { updating.install(folder, false, Patience::User).await });
+    timeout(Duration::from_secs(5), waits).await.unwrap().unwrap();
+    assert!(k.set(ID, "size", Some(json!(2))).is_err());
+    assert!(k.adopt(ID, "screen", json!("left")).is_err());
+    finish.send(()).unwrap();
+    update.await.unwrap().unwrap();
+    assert_eq!(stored(&world), json!({"size": 3}));
+    k.close().await;
 }

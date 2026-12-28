@@ -1,4 +1,4 @@
-use app_kit::{Size, Tone, button::{Button, ButtonStyle}, stack::{Fill, Stack}, text::Text};
+use app_kit::{Keys, Size, Tone, button::{Button, ButtonStyle}, stack::{Fill, Stack}, text::Text};
 use gpui::{App, ParentElement, Window};
 
 use super::{State, say, state};
@@ -21,11 +21,16 @@ pub fn states(_: &mut Window, _: &mut App) -> Vec<State> {
         }),
         state("asks first", |_, cx| row([Button::new("clear", say(cx, "清空历史", "Clear history")).icon("trash-2").tone(Tone::Danger).confirm(say(cx, "真的清空？", "Really clear?"))])),
         state("Esc", |_, cx| {
-            let a = Button::new("clear-a", say(cx, "清空甲", "Clear A")).shortcut("Ctrl+K").confirm(say(cx, "清空甲？", "Clear A?"));
-            let b = Button::new("remove-b", say(cx, "移除乙", "Remove B")).confirm(say(cx, "移除乙？", "Remove B?"));
+            let keep = say(cx, "保留", "Keep");
+            let prompt = say(cx, "确认保留", "Keep it?");
+            let a = Button::new("keep-a", keep.clone()).name(say(cx, "保留，来源甲", "Keep from source A")).shortcut("Ctrl+K")
+                .confirm(prompt.clone()).confirm_name(say(cx, "确认保留，来源甲", "Confirm keeping the item from source A"));
+            let b = Button::new("keep-b", keep).name(say(cx, "保留，来源乙", "Keep from source B"))
+                .shortcut_hint(Keys::system_wide("Ctrl+J").shown())
+                .confirm(prompt).confirm_name(say(cx, "确认保留，来源乙", "Confirm keeping the item from source B"));
             Stack::new("cards").gap(Size::S)
-                .child(Stack::new("a").fill(Fill::Card).padded(Size::Xs).child(a))
-                .child(Stack::new("b").fill(Fill::Card).padded(Size::Xs).child(b))
+                .child(Stack::new("a").fill(Fill::Card).padded(Size::Xs).child(Text::plain("from-a", say(cx, "来源甲", "Source A"))).child(a))
+                .child(Stack::new("b").fill(Fill::Card).padded(Size::Xs).child(Text::plain("from-b", say(cx, "来源乙 · 系统键仅作展示", "Source B · System shortcut preview"))).child(b))
         }),
         state("wide, long words", |_, cx| Button::new("wide", say(cx, "这个按钮上的字特别特别长，放不下的时候省略，不会撑破外面的框", "The words on this button are far too long, so they end with an ellipsis instead of breaking the frame")).wide(true)),
         state("inline help", |_, cx| {

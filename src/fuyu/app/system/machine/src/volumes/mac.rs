@@ -7,7 +7,9 @@ use std::{
 
 use app_system_base::{Error, Result, subscription::Subscription};
 use fuyu_system_machine::volumes::Volume;
+use objc2_app_kit::NSWorkspace;
 use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFRetained, CFString, CFType};
+use objc2_foundation::{NSString, NSURL};
 
 use super::{Bays, Report};
 
@@ -272,7 +274,46 @@ impl Watch {
 
 pub struct System;
 
+fn whole_disk(mount: &libc::statfs) -> Option<String> {
+    let device = unsafe { CStr::from_ptr(mount.f_mntfromname.as_ptr()) };
+    let name = device.to_bytes().strip_prefix(DEVICE.to_bytes())?;
+    let digits = name.strip_prefix(b"disk")?;
+    let count = digits.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    (count > 0).then(|| String::from_utf8_lossy(&name[..b"disk".len() + count]).into_owned())
+}
+
+fn holds_the_system(mount: &libc::statfs, all: &[libc::statfs]) -> Result<bool> {
+    let system = all
+        .iter()
+        .find(|one| root(one) == Path::new("/"))
+        .and_then(whole_disk)
+        .ok_or_else(|| Error::failed("macOS does not tell which disk it runs on"))?;
+    Ok(root(mount) == Path::new("/") || whole_disk(mount).is_some_and(|disk| disk == system))
+}
+
 impl Bays for System {
+    fn eject(&self, wanted: &str) -> Result<()> {
+        let trimmed = wanted.trim_end_matches('/');
+        let wanted = Path::new(if trimmed.is_empty() { "/" } else { trimmed });
+        let session = session()?;
+        let all = mounted()?;
+        let mount = all
+            .iter()
+            .find(|mount| root(mount) == wanted)
+            .ok_or_else(|| Error::not_found("no external drive is there"))?;
+        if holds_the_system(mount, &all)? {
+            return Err(Error::protected("the drive macOS runs on is not taken out"));
+        }
+        let external = is_shown(wanted, mount.f_flags)
+            && disk_facts(&session, mount).is_some_and(|facts| facts.is_external());
+        let text = wanted.to_str().filter(|_| external);
+        let text = text.ok_or_else(|| Error::protected("that is not an external drive"))?;
+        let url = NSURL::fileURLWithPath(&NSString::from_str(text));
+        NSWorkspace::sharedWorkspace()
+            .unmountAndEjectDeviceAtURL_error(&url)
+            .map_err(|error| Error::busy(error.localizedDescription().to_string()))
+    }
+
     fn external(&self) -> Result<Vec<Volume>> {
         let session = session()?;
         let one = |mount: &libc::statfs| {

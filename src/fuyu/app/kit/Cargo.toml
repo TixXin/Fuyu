@@ -19,8 +19,10 @@ windows = { workspace = true, features = [
   "Win32_Graphics_Direct2D_Common",
   "Win32_Graphics_DirectWrite",
   "Win32_Graphics_Dxgi_Common",
+  "Win32_Globalization",
   "Win32_Graphics_Imaging",
   "Win32_System_Com",
+  "Win32_System_Time",
 ] }
 windows-numerics.workspace = true
 

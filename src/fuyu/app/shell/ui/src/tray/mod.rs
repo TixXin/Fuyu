@@ -21,7 +21,7 @@ use app_shell_core::{
 use app_shell_native::{Pixels, cursor, screens};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, IntoElement, SharedString, Size,
-    WeakEntity, Window, div, size,
+    Task, WeakEntity, Window, div, size,
 };
 
 pub use menu::menu_rows;
@@ -29,7 +29,10 @@ pub use state::{Card, Choice, Feature, Page, Switch, TrayState};
 use walk::Walk;
 use words::Word;
 
-use crate::popup::{Fitted, Looked, Popup, PopupDeed, PopupHost, PopupSpec, Stays};
+use crate::{
+    NotBack,
+    popup::{Fitted, Looked, Popup, PopupDeed, PopupHost, PopupSpec, Stays},
+};
 
 const WIDTH: f32 = 344.0;
 const FIRST_HEIGHT: f32 = 480.0;
@@ -263,6 +266,16 @@ impl TrayCard {
             Click::Menu => self.want_menu(cx),
             Click::Nothing => {}
         }
+    }
+
+    pub fn hand_back(&mut self, cx: &mut Context<Self>) -> Task<Result<(), NotBack>> {
+        self.popup.update(cx, |popup, cx| {
+            if popup.is_open() && popup.in_front() {
+                popup.leave(cx)
+            } else {
+                Task::ready(Ok(()))
+            }
+        })
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {

@@ -16,7 +16,7 @@ use app_system_base::{
 };
 use fuyu_system_capture::{
     pick::{Finish, MAX_BUTTONS, MAX_PATCH_CHARS, MAX_PATCHES, MAX_REDACTIONS, Open, Opened, Patch, Patching, Picked, Redact, Shot, Style, Then, What},
-    screen::{Display, Rect},
+    screen::{Display, Rect, Source},
 };
 
 use crate::{
@@ -55,6 +55,7 @@ pub struct Selection {
     pub screen: u64,
     pub area: Rect,
     pub window: Option<u64>,
+    pub marked: bool,
     pub picture: Picture,
 }
 
@@ -74,6 +75,7 @@ struct Active {
     owner: String,
     displays: Vec<(u64, Display, f64)>,
     windows: Vec<String>,
+    isolate: bool,
     waiting: bool,
     delivered: Option<Rect>,
     wants_escape: bool,
@@ -151,6 +153,7 @@ impl Picks {
                 return Ok(Opened::new(session));
             };
             active.displays = displays.clone();
+            active.isolate = open.isolate_window;
             active.windows = outlines.iter().map(|(window, _)| window.clone()).collect();
             let ear = self.ear(session);
             self.stage.order(Order::Open { session, open: Box::new(open), screens: frozen.screens, ear });
@@ -268,7 +271,9 @@ impl Picks {
 
     fn deliver(&self, session: u64, selection: Selection) {
         let Some(owner) = self.lock().of(session).map(|active| active.owner.clone()) else { return };
-        let blob = encode(&selection.picture).and_then(|png| self.blobs.put(&owner, png));
+        let alone = self.alone(session, &selection);
+        let isolated = alone.is_some();
+        let blob = encode(alone.as_ref().unwrap_or(&selection.picture)).and_then(|png| self.blobs.put(&owner, png));
         let blob = match blob {
             Ok(blob) => blob,
             Err(error) => return self.fail(session, &error.message),
@@ -278,7 +283,7 @@ impl Picks {
             let (_, display, ratio) = active.displays.iter().find(|(screen, _, _)| *screen == selection.screen)?;
             let area = frozen::desktop(selection.area, display.bounds, *ratio);
             let window = selection.window.and_then(|id| active.windows.get(usize::try_from(id).ok()?).cloned());
-            let shot = Shot::new(blob, area, display.id.clone()).with_window(window);
+            let shot = Shot::new(blob, area, display.id.clone()).with_window(window).with_isolated(isolated);
             if selection.button.is_some() {
                 active.delivered = Some(selection.area);
             }
@@ -294,6 +299,20 @@ impl Picks {
             None => What::Done(shot),
         };
         self.tell(&owner, session, what);
+    }
+
+    fn alone(&self, session: u64, selection: &Selection) -> Option<Picture> {
+        if selection.marked {
+            return None;
+        }
+        let window = {
+            let mut state = self.lock();
+            let active = state.of(session).filter(|active| active.isolate)?;
+            active.windows.get(usize::try_from(selection.window?).ok()?)?.clone()
+        };
+        let (_, picture) = self.screens.take(&Source::Window(window)).ok()?;
+        let wanted = (selection.picture.width, selection.picture.height);
+        ((picture.width, picture.height) == wanted).then_some(picture)
     }
 
     fn fail(&self, session: u64, reason: &str) {
@@ -380,6 +399,7 @@ impl Picks {
             owner: owner.to_owned(),
             displays: Vec::new(),
             windows: Vec::new(),
+            isolate: false,
             waiting: false,
             delivered: None,
             wants_escape: false,

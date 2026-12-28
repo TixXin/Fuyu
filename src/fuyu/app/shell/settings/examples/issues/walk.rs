@@ -14,6 +14,14 @@ pub struct Walk<'a, T: Render> {
 }
 
 impl<T: Render + 'static> Walk<'_, T> {
+    pub fn record(&self, step: &str, cx: &mut AsyncApp) -> Done<()> {
+        cx.update(|cx| cx.update_window(self.view.into(), |_, window, cx| {
+            println!("{step} · 焦点 {:?} {:?}", editor_focus(window, cx), window.focused(cx));
+        }))?;
+        self.case.source.record(step);
+        Ok(())
+    }
+
     pub async fn frames(&self, n: usize, cx: &mut AsyncApp) -> Done<()> {
         let frame = cx.update(|cx| Theme::of(cx).motion.frame);
         for _ in 0..n {
@@ -35,7 +43,7 @@ impl<T: Render + 'static> Walk<'_, T> {
             }))?;
             self.frames(2, cx).await?;
         }
-        self.case.source.record(&keys.join(" → "));
+        self.record(&keys.join(" → "), cx)?;
         Ok(())
     }
 
@@ -59,7 +67,7 @@ impl<T: Render + 'static> Walk<'_, T> {
             }
         }
         self.frames(4, cx).await?;
-        self.case.source.record(&format!("点击 {x},{y} × {n}"));
+        self.record(&format!("点击 {x},{y} × {n}"), cx)?;
         Ok(())
     }
 

@@ -9,8 +9,10 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use app_shell_core::settings::Language;
 use tokio::sync::watch;
 
+use super::{Desk, LANGUAGE, general_edit};
 pub use super::notice_edit::NoticeValue;
 pub use notice::{NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest};
 pub use plugin::{PluginCompletion, PluginRequest, PluginSaveRecord};
@@ -179,6 +181,15 @@ struct State {
 }
 
 impl State {
+    fn acknowledge(&mut self, id: &SaveId) -> bool {
+        let entries = &self.view.snapshot.entries;
+        let Some(index) = entries.iter().position(|entry| &entry.id == id && entry.outcome.is_some()) else {
+            return false;
+        };
+        self.revise().entries.remove(index);
+        true
+    }
+
     fn revise(&mut self) -> &mut SaveSnapshot {
         let snapshot = Arc::make_mut(&mut self.view.snapshot);
         snapshot.revision += 1;
@@ -246,6 +257,10 @@ impl Shared {
 
     fn publish(&self, state: MutexGuard<'_, State>) {
         drop(state);
+        self.notify();
+    }
+
+    fn notify(&self) {
         self.changes.send_replace(());
     }
 }
@@ -302,11 +317,9 @@ impl SaveIssues {
     }
 
     fn acknowledge_locked(&self, mut state: MutexGuard<'_, State>, id: &SaveId) -> bool {
-        let entries = &state.view.snapshot.entries;
-        let Some(index) = entries.iter().position(|entry| &entry.id == id && entry.outcome.is_some()) else {
+        if !state.acknowledge(id) {
             return false;
-        };
-        state.revise().entries.remove(index);
+        }
         self.0.publish(state);
         true
     }
@@ -319,6 +332,64 @@ impl SaveIssues {
         state.revise().omitted = 0;
         self.0.publish(state);
         true
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Preference {
+    Language(Language),
+    IslandShown(bool),
+}
+
+pub(crate) enum KeepResult {
+    Confirmed,
+    Changed(Preference),
+    Unread,
+    Stale,
+}
+
+impl Desk {
+    pub(crate) fn keep_shown(
+        &self,
+        shown: &Arc<SaveSnapshot>,
+        id: &SaveId,
+        expected: Preference,
+        active: &AtomicBool,
+    ) -> KeepResult {
+        let Some(entry) = shown.entries.iter().find(|entry| &entry.id == id) else {
+            return KeepResult::Stale;
+        };
+        if !active.load(Ordering::Acquire) || !entry.outcome.is_some_and(SaveOutcome::needs_attention)
+            || shown.omitted_pending > 0
+            || shown.entries.iter().any(|other| other.outcome.is_none() && entry.target.same_field(&other.target))
+        {
+            return KeepResult::Stale;
+        }
+        let log = &self.save_issues.0;
+        let result = self.kept.edit(|parts| {
+            let current = match (expected, &entry.target) {
+                (Preference::Language(_), SaveTarget::Language { .. }) => {
+                    general_edit::read_language(parts.get(LANGUAGE)).map(Preference::Language)
+                }
+                (Preference::IslandShown(_), SaveTarget::IslandShown { .. }) => {
+                    general_edit::read_visibility(parts.get("island_off")).map(Preference::IslandShown)
+                }
+                _ => return Ok(KeepResult::Stale),
+            };
+            let Some(mut state) = log.lock_shown(shown) else { return Ok(KeepResult::Stale) };
+            let Some(current) = current else { return Ok(KeepResult::Unread) };
+            if current != expected {
+                return Ok(KeepResult::Changed(current));
+            }
+            if !active.swap(false, Ordering::AcqRel) || !state.acknowledge(id) {
+                return Ok(KeepResult::Stale);
+            }
+            Ok(KeepResult::Confirmed)
+        }).unwrap_or(KeepResult::Unread);
+        if matches!(result, KeepResult::Confirmed) {
+            log.notify();
+        }
+        result
     }
 }
 

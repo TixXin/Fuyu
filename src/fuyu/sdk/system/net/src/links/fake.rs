@@ -1,6 +1,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use fuyu_api::{BoxFuture, Caller, Failure};
+use fuyu_system_base::Bytes;
 
 use super::{Close, Dial, HangUp, Hold, Links, Listen, Listening, Send};
 
@@ -23,6 +24,8 @@ pub struct Seen {
     pub open: Vec<u64>,
     /// What it sent.
     pub sent: Vec<(u64, String)>,
+    /// Binary frames it sent.
+    pub sent_binary: Vec<(u64, Bytes)>,
     /// How long it holds which link.
     pub holds: Vec<(u64, u32)>,
     /// The links it closed.
@@ -76,11 +79,31 @@ impl Links for FakeLinks {
     }
 
     fn send(&self, _: Caller, send: Send) -> Reply<'_, ()> {
+        if send.binary.is_some() && !send.text.is_empty() {
+            return ready(Err(Failure::new(
+                Failure::BAD_PARAMS,
+                "a message is either text or binary",
+            )));
+        }
+        let size = send
+            .binary
+            .as_ref()
+            .map_or(send.text.len(), |bytes| bytes.0.len());
+        if size > super::MAX_MESSAGE as usize {
+            return ready(Err(Failure::new(
+                Failure::BAD_PARAMS,
+                "a message is too large",
+            )));
+        }
         let mut seen = self.seen();
         if !seen.open.contains(&send.link) {
             return ready(Err(Failure::new("gone", "the link is closed")));
         }
-        seen.sent.push((send.link, send.text));
+        if let Some(data) = send.binary {
+            seen.sent_binary.push((send.link, data));
+        } else {
+            seen.sent.push((send.link, send.text));
+        }
         ready(Ok(()))
     }
 

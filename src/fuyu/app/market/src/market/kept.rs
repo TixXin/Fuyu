@@ -33,6 +33,8 @@ pub struct Known {
     pub pin: Pin,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub installed_once: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_before_revoked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
 }

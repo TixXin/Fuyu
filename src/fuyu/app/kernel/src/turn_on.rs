@@ -16,11 +16,10 @@ impl Shared {
         let unit = self.unit(id).ok_or("Fuyu is closing")?;
         let _one_at_a_time = unit.gate.lock_owned().await;
         let prior = {
-            let book = lock(&self.book);
-            if !book.units.get(id).is_some_and(|now| now.tx.same_channel(&unit.tx)) {
+            if !self.same_unit(id, &unit) {
                 return Err(format!("{id} was uninstalled"));
             }
-            book.roster.plugins.get(&**id).and_then(|entry| entry.off.clone())
+            lock(&self.book).roster.plugins.get(&**id).and_then(|entry| entry.off.clone())
         };
         let why = if matches!(why, Why::Faults { .. }) { prior.unwrap_or(why) } else { why };
         self.turn_off_locked(id, why).await
@@ -58,6 +57,9 @@ impl Kernel {
         self.steadily(move |shared| async move {
             let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
             let _one_at_a_time = unit.gate.lock_owned().await;
+            if !shared.same_unit(&id, &unit) {
+                return Err(format!("{id} was uninstalled"));
+            }
             let hunted = |hunt: &Hunt| hunt.paused.iter().any(|paused| **paused == *id);
             if lock(&shared.book).hunting.now().is_some_and(hunted) {
                 return Err(format!("{id} is off while the bad plugin is searched"));

@@ -34,6 +34,7 @@ pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
+pub use desk::command_edit::{CommandKey, CommandKeys};
 pub use desk::island_edit::{IslandEdit, IslandError, IslandFailures, IslandSnapshot};
 pub use desk::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
@@ -42,6 +43,7 @@ pub use desk::{NoticeSnapshot, NoticeSourceState};
 pub use desk::{NoticeReceipt, NoticeSeconds};
 pub use desk::{PluginSecrets, SecretError};
 pub use desk::plugin_patch::{FreshFacts, PluginEdits, PluginPatchError, PluginSnapshot};
+pub use desk::plugin_switch::{PluginSwitches, SwitchTask};
 pub use desk::save_issues::{
     LookField, PluginLocation, SaveChanges, SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest,
     SaveSnapshot, SaveTarget, SaveWindow,
@@ -50,7 +52,7 @@ pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
 pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
-pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
+pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh, quit_prompt};
 pub use mac::MacSettings;
 pub use pages::{
     DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
@@ -62,6 +64,7 @@ pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
 pub use shop::node::{NodeCache, NodeFailure, NodeManager, NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask};
+pub use shop::offer::{OfferedShop, PutError, PutTask, ShopListing, ShopOffer, ShopReader, ShopRow};
 pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source};
 pub use source::BarMoveSave;
 pub use source::GeneralSave;

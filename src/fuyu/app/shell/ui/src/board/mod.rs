@@ -6,7 +6,10 @@ mod hand;
 mod history;
 mod host;
 mod keys;
+mod menu_source;
 mod view;
+#[path = "menu_focus.rs"]
+mod visibility;
 pub mod welcome;
 mod words;
 
@@ -34,7 +37,7 @@ use gpui::{
     Subscription, Window, size,
 };
 
-pub use host::{BoardDeed, BoardHost, Piece, WidgetKind};
+pub use host::{BoardDeed, BoardHost, Piece, WidgetKind, WidgetSource};
 pub use words::Word;
 
 use crate::host::Standing;
@@ -64,9 +67,11 @@ enum Mode {
 
 pub struct Board {
     arrival: Option<welcome::Arrival>,
+    restoration: Option<welcome::Restoration>,
     host: Rc<dyn BoardHost>,
     layout: Layout,
     kinds: Vec<WidgetKind>,
+    menu_sources: menu_source::Sources,
     is_ready: bool,
     room: Room,
     is_shown: bool,
@@ -85,6 +90,8 @@ pub struct Board {
     glides: Glides,
     spots: BTreeMap<String, Spot>,
     drawn_at: (f64, f64),
+    visibility: Option<visibility::Visibility>,
+    painted: visibility::Cards,
     origin: Point<Pixels>,
     wheel: Wheel,
     showing: Vec<Piece>,
@@ -104,15 +111,19 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Self {
         let mode = Self::island(window, cx);
-        Self::make(host, layout.cleaned(), mode, cx)
+        let mut board = Self::make(host, layout.cleaned(), mode, cx);
+        board.connect_restoration(window, cx);
+        board
     }
 
     fn make(host: Rc<dyn BoardHost>, layout: Layout, mode: Mode, cx: &Context<Self>) -> Self {
         Self {
             arrival: None,
+            restoration: None,
             host,
             layout,
             kinds: Vec::new(),
+            menu_sources: menu_source::Sources::default(),
             is_ready: false,
             room: Room::default(),
             is_shown: matches!(mode, Mode::Island { .. }),
@@ -131,6 +142,8 @@ impl Board {
             glides: Glides::default(),
             spots: BTreeMap::new(),
             drawn_at: (0.0, 0.0),
+            visibility: None,
+            painted: visibility::Cards::default(),
             origin: Point::default(),
             wheel: Wheel::default(),
             showing: Vec::new(),
@@ -156,9 +169,11 @@ impl Board {
         let Mode::Island { menu, bound, .. } = &self.mode else {
             return;
         };
+        self.menu_sources.paint();
         if *bound != window.window_handle() {
             self.dismiss_menu(cx);
             self.mode = Self::island(window, cx);
+            self.bind_restoration(window, cx);
         } else if !self.focus.is_rendered(window) {
             self.dismiss_menu(cx);
         } else if let Some(owner) = &mut self.menu_for
@@ -167,6 +182,7 @@ impl Board {
             owner.rem = window.rem_size();
             self.check_menu(cx);
         }
+        self.follow_review_focus(window, cx);
     }
 
     fn start_menu(
@@ -295,9 +311,16 @@ impl Board {
     }
 
     pub fn set_kinds(&mut self, kinds: Vec<WidgetKind>, cx: &mut Context<Self>) {
-        self.is_ready = true;
-        self.kinds = kinds;
-        self.settle(cx);
+        self.receive_kinds(kinds, None, cx);
+    }
+
+    pub fn set_kinds_checked(
+        &mut self,
+        kinds: Vec<WidgetKind>,
+        check: impl Fn(&str, &str, bool) -> WidgetSource + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.receive_kinds(kinds, Some(Rc::new(check)), cx);
     }
 
     pub fn set_room(&mut self, room: Size<f32>, cx: &mut Context<Self>) {
@@ -318,6 +341,7 @@ impl Board {
         }
         self.is_shown = shown;
         if !shown {
+            self.close_review();
             self.dismiss_menu(cx);
             self.edit(false, cx);
             self.glides.stop();
@@ -332,6 +356,7 @@ impl Board {
         }
         self.dismiss_menu(cx);
         self.is_editing = editing;
+        self.close_review();
         self.hand = Hand::default();
         self.past.clear();
         self.said = SharedString::default();
@@ -353,6 +378,7 @@ impl Board {
     }
 
     fn show_page(&mut self, page: usize) {
+        self.turn_review_page();
         self.page = page;
         if let Some(carry) = &mut self.hand.carry {
             carry.pointer.1 -= self.down;

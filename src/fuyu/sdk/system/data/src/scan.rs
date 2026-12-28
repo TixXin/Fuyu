@@ -1,7 +1,7 @@
 //! `scan/v1`: go through files in the main program and hand a plugin only what it asked for.
 
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     sync::{Mutex, PoisonError},
 };
 
@@ -317,6 +317,81 @@ impl LinesPage {
 
 fuyu_api::setters!(LinesPage { with_found => found: Vec<Found>, with_unread => unread: Vec<Unread> });
 
+/// Go through whole files from where an earlier call stopped. There is no
+/// [`MAX_HEAD_BYTES`] here.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct StreamLines {
+    /// Files to go through, at most [`MAX_FILES`], in this order. Relative to the plugin's data
+    /// folder, or absolute.
+    pub files: Vec<String>,
+    /// A line is given for the first rule it fits; every line when there is none. A rule looks at
+    /// the first MiB of a line.
+    pub rules: Vec<Rule>,
+    /// Where to start in a file, by its path as written in [`StreamLines::files`]; a file that is
+    /// not here starts at 0. A file that is now shorter than this starts at 0 again. A file that
+    /// was replaced by a longer one is not noticed.
+    pub offsets: BTreeMap<String, u64>,
+    /// Stop a file after this many matches; 0 means no limit. The next call goes on after them.
+    pub per_file: u32,
+    /// Unpack files that are compressed with Zstandard, by their `.zst` name or their first bytes.
+    /// The other files are read as they are. Offsets in a compressed file count unpacked bytes.
+    pub zstd: bool,
+    /// Also give a last line that has no line end. Leave it off for a file that is still written
+    /// to: the line then waits, and comes whole in a later call.
+    pub unfinished: bool,
+}
+
+impl StreamLines {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(StreamLines {
+    with_files => files: Vec<String>,
+    with_rules => rules: Vec<Rule>,
+    with_offsets => offsets: BTreeMap<String, u64>,
+    with_per_file => per_file: u32,
+    with_zstd => zstd: bool,
+    with_unfinished => unfinished: bool,
+});
+
+/// Some of the matches of [`Scan::stream_lines`]. There is always at least one page, and only the
+/// last one says where to go on: when the call fails or is dropped, drop what it gave.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct StreamLinesPage {
+    /// File by file, in order. [`Found::number`] counts from 1 at where this call started.
+    pub found: Vec<Found>,
+    /// Files that could not be read, or not to the end.
+    pub unread: Vec<Unread>,
+    /// On the last page: where each file of the request stands now, to pass as
+    /// [`StreamLines::offsets`] next time.
+    pub offsets: BTreeMap<String, u64>,
+    /// On the last page: the files, by their place in [`StreamLines::files`], that started at 0
+    /// again because they got shorter. Forget what you had from them.
+    pub restarted: Vec<u32>,
+    /// On the last page: the time ran out. Call again with the offsets to go on.
+    pub more: bool,
+}
+
+impl StreamLinesPage {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(StreamLinesPage {
+    with_found => found: Vec<Found>,
+    with_unread => unread: Vec<Unread>,
+    with_offsets => offsets: BTreeMap<String, u64>,
+    with_restarted => restarted: Vec<u32>,
+    with_more => more: bool,
+});
+
 service! {
     /// Go through files without loading them into the plugin.
     pub trait Scan as ScanV1 = "scan/v1" {
@@ -324,19 +399,24 @@ service! {
         stream fn tree(Tree) -> TreePage;
         /// Find lines near the beginning of files. Dropping the call stops it.
         stream fn lines(Lines) -> LinesPage;
+        /// Find lines in whole files, from where an earlier call stopped. Dropping the call stops
+        /// it.
+        stream fn stream_lines(StreamLines) -> StreamLinesPage, within 300;
         /// Lines added to a file.
         event tail(Tail) -> Grown;
     }
 }
 
 /// Scanning for plugin tests: it records what was asked and answers with the pages queued by
-/// [`FakeScan::answer_tree`] and [`FakeScan::answer_lines`].
+/// [`FakeScan::answer_tree`], [`FakeScan::answer_lines`] and [`FakeScan::answer_stream_lines`].
 #[derive(Default)]
 pub struct FakeScan {
     trees: Mutex<Vec<Tree>>,
     lines: Mutex<Vec<Lines>>,
+    stream_lines: Mutex<Vec<StreamLines>>,
     tree_pages: Mutex<VecDeque<TreePage>>,
     line_pages: Mutex<VecDeque<LinesPage>>,
+    stream_line_pages: Mutex<VecDeque<Vec<StreamLinesPage>>>,
 }
 
 impl FakeScan {
@@ -356,6 +436,24 @@ impl FakeScan {
             .push_back(page);
     }
 
+    /// Queue a single-page answer for the next [`Scan::stream_lines`] call.
+    pub fn answer_stream_lines(&self, page: StreamLinesPage) {
+        self.answer_stream_lines_pages(vec![page]);
+    }
+
+    /// Queue a multi-page answer for the next [`Scan::stream_lines`] call.
+    pub fn answer_stream_lines_pages(&self, pages: Vec<StreamLinesPage>) {
+        let pages = if pages.is_empty() {
+            vec![StreamLinesPage::default()]
+        } else {
+            pages
+        };
+        self.stream_line_pages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(pages);
+    }
+
     /// Every tree asked for so far.
     pub fn asked_trees(&self) -> Vec<Tree> {
         self.trees
@@ -367,6 +465,14 @@ impl FakeScan {
     /// Every search for lines so far.
     pub fn asked_lines(&self) -> Vec<Lines> {
         self.lines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Every [`Scan::stream_lines`] request asked for so far.
+    pub fn asked_stream_lines(&self) -> Vec<StreamLines> {
+        self.stream_lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -412,5 +518,101 @@ impl Scan for FakeScan {
                 .pop_front();
             out.send(&page.unwrap_or_default())
         })
+    }
+
+    fn stream_lines(
+        &self,
+        _caller: Caller,
+        request: StreamLines,
+        out: Out<StreamLinesPage>,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            if request.files.len() > MAX_FILES {
+                return Err(Failure::new(
+                    Failure::BAD_PARAMS,
+                    format!("one search takes at most {MAX_FILES} files"),
+                ));
+            }
+            self.stream_lines
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(request);
+            let pages = self
+                .stream_line_pages
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front()
+                .unwrap_or_else(|| vec![StreamLinesPage::default()]);
+            for page in pages {
+                out.send(&page)?;
+            }
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        future::Future,
+        pin::pin,
+        sync::Arc,
+        task::{Context, Poll, Waker},
+    };
+
+    use fuyu_api::Parts;
+
+    use super::*;
+
+    fn now<T>(future: impl Future<Output = T>) -> T {
+        match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(value) => value,
+            Poll::Pending => panic!("the fake answers at once"),
+        }
+    }
+
+    #[test]
+    fn stream_lines_wire_format_and_fake_queue_round_trip() {
+        let mut offsets = BTreeMap::new();
+        offsets.insert("a.jsonl".to_owned(), 128);
+        let request = StreamLines::new()
+            .with_files(vec!["a.jsonl".into()])
+            .with_offsets(offsets.clone())
+            .with_per_file(50)
+            .with_zstd(true)
+            .with_unfinished(true);
+        let json = serde_json::to_value(&request).unwrap();
+        assert_eq!(json["perFile"], 50);
+        assert_eq!(json["zstd"], true);
+        assert_eq!(json["unfinished"], true);
+        assert_eq!(json["offsets"]["a.jsonl"], 128);
+        assert_eq!(
+            serde_json::from_value::<StreamLines>(json).unwrap(),
+            request
+        );
+
+        let fake = FakeScan::default();
+        let first = StreamLinesPage::new().with_found(vec![Found::new(
+            0,
+            0,
+            1,
+            128,
+            Line::new().with_text("ok".into()).with_bytes(2),
+        )]);
+        let second = StreamLinesPage::new()
+            .with_offsets(offsets)
+            .with_restarted(vec![0]);
+        fake.answer_stream_lines_pages(vec![first.clone(), second.clone()]);
+
+        let received: Arc<Mutex<Vec<StreamLinesPage>>> = Arc::default();
+        let sink = Arc::clone(&received);
+        let out = Out::new(Parts::new(Arc::new(move |body: Vec<u8>| {
+            sink.lock()
+                .unwrap()
+                .push(serde_json::from_slice(&body).unwrap());
+        })));
+        now(fake.stream_lines(Caller::default(), request.clone(), out)).unwrap();
+        assert_eq!(fake.asked_stream_lines(), vec![request]);
+        assert_eq!(*received.lock().unwrap(), vec![first, second]);
     }
 }

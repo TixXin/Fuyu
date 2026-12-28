@@ -3,13 +3,33 @@ use gpui::{Keystroke, Modifiers, SharedString};
 use crate::{icon::IconSource, shortcut};
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuShortcut {
+    keys: SharedString,
+    page_only: bool,
+}
+
+impl<T: Into<SharedString>> From<T> for MenuShortcut {
+    fn from(keys: T) -> Self {
+        Self { keys: keys.into(), page_only: false }
+    }
+}
+
+impl std::ops::Deref for MenuShortcut {
+    type Target = SharedString;
+
+    fn deref(&self) -> &Self::Target {
+        &self.keys
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MenuItem {
     pub id: SharedString,
     pub label: SharedString,
     pub hint: SharedString,
     pub note: SharedString,
     pub icon: Option<IconSource>,
-    pub shortcut: SharedString,
+    pub shortcut: MenuShortcut,
     pub checked: Option<bool>,
     pub stays: bool,
     pub danger: bool,
@@ -67,8 +87,22 @@ impl MenuItem {
     }
 
     pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
-        self.shortcut = shortcut.into();
+        self.shortcut.keys = shortcut.into();
         self
+    }
+
+    pub fn limit_shortcut_to_page(mut self) -> Self {
+        self.shortcut.page_only = true;
+        self
+    }
+
+    pub(super) fn page_shortcut(&self) -> bool {
+        self.danger || self.shortcut.page_only
+    }
+
+    pub(super) fn matches_query(&self, query: &str) -> bool {
+        let query = query.trim();
+        query.is_empty() || fits(self, &query.to_lowercase())
     }
 
     pub fn checked(mut self, checked: bool) -> Self {
@@ -132,6 +166,17 @@ impl MenuSpec {
         }
     }
 
+    pub(super) fn reserve_page_keys(&self, keys: &mut Vec<Keystroke>) {
+        visit(&self.groups, false, &mut |item, _| {
+            if item.shortcut.page_only && item.inside.is_empty()
+                && let Some(key) = shortcut::read(&item.shortcut)
+                && !keys.iter().any(|old| shortcut::same(old, &key))
+            {
+                keys.push(key);
+            }
+        });
+    }
+
     pub(super) fn binding(&self, pressed: &Keystroke, mac: bool, page: &[MenuGroup]) -> Binding<'_> {
         let bound = self.bound(pressed, page);
         if matches!(bound, Binding::Miss) && mac && pressed.key == "backspace" && pressed.modifiers == Modifiers::command() {
@@ -148,14 +193,14 @@ impl MenuSpec {
             if !item.inside.is_empty() || item.shortcut.is_empty() || !shortcut::read(&item.shortcut).is_some_and(|keys| shortcut::same(&keys, pressed)) {
                 return;
             }
-            if disabled || item.danger && !page.iter().flat_map(|group| &group.items).any(|row| std::ptr::eq(row, item)) {
+            if disabled || item.page_shortcut() && !page.iter().flat_map(|group| &group.items).any(|row| std::ptr::eq(row, item)) {
                 blocked = true;
             } else if matched.replace(item).is_some() {
                 conflict = true;
             }
         });
         match matched {
-            Some(item) if !conflict && self.identifiable(item) => Binding::Hit(item),
+            Some(item) if !conflict && self.identifiable(item) && (!item.shortcut.page_only || !item.id.trim().is_empty()) => Binding::Hit(item),
             None if !blocked => Binding::Miss,
             _ => Binding::Blocked,
         }

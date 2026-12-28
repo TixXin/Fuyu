@@ -74,6 +74,8 @@ impl Env {
     }
 
     /// 本地比 UTC 快几分钟。收到 timer/v1 的 clock 事件或 now 答复时更新。
+    /// 没订阅时，改时区和跨夏令时后它还是旧的。只是把时间显示出来的，用 `time_text(Clock::at(…))`：
+    /// 主程序按系统的时区和 12 / 24 小时制画，不用插件算。
     pub fn utc_offset_minutes(&self) -> i32 {
         self.clock.minutes()
     }

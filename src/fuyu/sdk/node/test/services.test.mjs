@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  AccessibilityV1, AgentsV1, AppsV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, ProcessV1, SelectionV1, TimerV1,
+  AccessibilityV1, AgentsV1, AppsV1, AudioV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, PowerV1, ProcessV1, SelectionV1, TimerV1,
   action, base64, bytes, definePlugin, page, stringifyWire, view
 } from '@fuyu/plugin'
 import { Fake } from '@fuyu/plugin/fake'
@@ -82,6 +82,53 @@ test('split system replies resolve once per call and reject missing or oversized
   assert.equal(tooMany.reason.code, 'too-large')
   assert.equal(tooLarge.reason.code, 'too-large')
   assert.deepEqual(host.messages.filter(m => m.cancel).map(m => m.cancel.id), [crowded.id, oversized.id])
+})
+
+test('http-server mount encodes custom header, path and HMAC auth variants and rejects unknown modes', async () => {
+  const seen = []
+  let results
+  let invalid
+  const host = new Fake(plugin({
+    start(_, cx) {
+      const http = cx.service(HttpServerV1)
+      const fallback = { status: 504 }
+      results = Promise.all([
+        http.mount({ path: '/default', fallback }),
+        http.mount({ path: '/bearer', fallback, auth: { type: 'bearer', token: '0123456789abcdef' } }),
+        http.mount({ path: '/header', fallback, auth: { type: 'header', name: 'x-webhook-token', token: '0123456789abcdef', prefix: 'Token ' } }),
+        http.mount({ path: '/path', fallback, auth: { type: 'path', token: '0123456789abcdef' } }),
+        http.mount({
+          path: '/hmac',
+          fallback,
+          auth: {
+            type: 'hmac',
+            header: 'x-hub-signature-256',
+            secret: '0123456789abcdef',
+            prefix: 'sha256=',
+            encoding: 'hex',
+            parts: [{ type: 'header', name: 'x-time' }, { type: 'text', text: '.' }, { type: 'bodySha256' }]
+          }
+        })
+      ])
+      invalid = http.mount({ path: '/none', fallback, auth: { type: 'none' } })
+    }
+  })).serve(HttpServerV1, {
+    mount(input) {
+      seen.push(input)
+      const token = input.auth?.type === 'hmac' ? '' : (input.auth?.token ?? 'session-token')
+      const suffix = input.auth?.type === 'path' ? '/' + input.auth.token : ''
+      return { url: 'http://127.0.0.1:39271' + input.path + suffix, port: 39271, token }
+    }
+  }).start()
+  await assert.rejects(invalid, { code: 'bad-params' })
+  const mounted = await results
+  assert.equal(seen.length, 5)
+  assert.equal(seen[0].auth, undefined)
+  assert.equal(seen[2].auth.prefix, 'Token ')
+  assert.deepEqual(seen[4].auth.parts, [{ type: 'header', name: 'x-time' }, { type: 'text', text: '.' }, { type: 'bodySha256' }])
+  assert.equal(mounted[3].url, 'http://127.0.0.1:39271/path/0123456789abcdef')
+  assert.equal(mounted[4].token, '')
+  host.stop()
 })
 
 test('SQLite values keep signed integers, integral reals, nulls and bytes through both directions', () => {
@@ -168,6 +215,81 @@ test('watch ids share no names with queries, filter parameters and handle replac
   cancel[0]()
   cancel[1]()
   assert.deepEqual(host.send({ signal: { watch: 2n, seq: 4n, body: {} } }), [{ unwatch: { id: 1n } }])
+})
+
+test('audio outputs list, watch state and switch default output through fake host', async () => {
+  let chosen = 'spk'
+  const list = () => [
+    { id: 'spk', name: 'Speakers', kind: 'speaker', isDefault: chosen === 'spk' },
+    { id: 'pods', name: 'AirPods', kind: 'bluetooth', isDefault: chosen === 'pods' }
+  ]
+  const host = new Fake(definePlugin({
+    initial: () => ({ ids: [], err: '' }),
+    start(_, cx) {
+      cx.watch(AudioV1.states.outputs, null, outputs => ({ outputs }))
+    },
+    view: state => view.column(state.ids.map(id => view.button(id, { pick: id }))),
+    act(state, act, cx) {
+      if ('outputs' in act) { state.ids = act.outputs.map(o => `${o.id}:${o.kind}:${o.isDefault}`); return }
+      if ('err' in act) { state.err = act.err; return }
+      cx.run(cx.service(AudioV1).set_output({ id: act.pick }), () => ({ outputs: list() }), e => ({ err: e.code }))
+    }
+  })).serve(AudioV1, {
+    outputs: () => list(),
+    set_output({ id }) { chosen = id }
+  }).start()
+  assert.equal(host.emit(AudioV1.states.outputs, [
+    ...list(),
+    { id: 'vr', name: 'VR Headset', kind: 'future-kind', isDefault: false }
+  ]), 1)
+  assert.deepEqual(host.saved().ids, ['spk:speaker:true', 'pods:bluetooth:false', 'vr:other:false'])
+  host.show(page())
+  host.click(page(), 'pods:bluetooth:false')
+  await host.settle()
+  assert.equal(chosen, 'pods')
+  assert.deepEqual(host.saved().ids, ['spk:speaker:false', 'pods:bluetooth:true'])
+})
+
+test('power/v1 exposes idle duration, parameterized idle state and power actions', async () => {
+  assert.equal(PowerV1.methods.idle.stream, false)
+  assert.equal(PowerV1.states.idle.kind, 'state')
+  assert.equal(PowerV1.methods.sleep.stream, false)
+  assert.equal(PowerV1.events.sleep.kind, 'event')
+  const acted = []
+  const host = new Fake(plugin({
+    start(_, cx) {
+      cx.watch(PowerV1.states.idle, { seconds: 300 }, ({ idle }) => idle ? 'away' : 'here')
+      cx.run(cx.service(PowerV1).idle(), ({ seconds, millis }) => `${seconds}:${millis}`)
+    },
+    view: () => view.row([
+      view.button('Lock', 'lock'),
+      view.button('Sleep', 'sleep'),
+      view.button('Off', 'off')
+    ]),
+    act(state, act, cx) {
+      if (act === 'lock') cx.run(cx.service(PowerV1).lock_screen(), () => 'locked')
+      else if (act === 'sleep') cx.run(cx.service(PowerV1).sleep(), () => 'slept')
+      else if (act === 'off') cx.run(cx.service(PowerV1).display_off(), () => 'dark')
+      else state.last = act
+    }
+  })).serve(PowerV1, {
+    idle: () => ({ seconds: 12, millis: 12500n }),
+    lock_screen: () => { acted.push('lock') },
+    sleep: () => { acted.push('sleep') },
+    display_off: () => { acted.push('off') }
+  }).start()
+  await host.settle()
+  assert.equal(host.saved().last, '12:12500')
+  assert.equal(host.emit(PowerV1.states.idle, { idle: true }, { seconds: 60 }), 0)
+  assert.equal(host.emit(PowerV1.states.idle, { idle: true }, { seconds: 300 }), 1)
+  assert.equal(host.saved().last, 'away')
+  host.show(page())
+  host.click(page(), 'Lock')
+  host.click(page(), 'Sleep')
+  host.click(page(), 'Off')
+  await host.settle()
+  assert.deepEqual(acted, ['lock', 'sleep', 'off'])
+  assert.equal(host.saved().last, 'dark')
 })
 
 test('the clock uses one sample and picks up a new offset from timer/v1', async () => {

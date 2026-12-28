@@ -1,10 +1,11 @@
 mod glide;
 mod persist;
+mod slots;
 
 use std::rc::Rc;
 
 use app_kit::{
-    Lang,
+    Lang, Theme,
     context_menu::{MenuGroup, MenuItem, MenuSpec},
 };
 use gpui::{App, Bounds, Context, DisplayId, Pixels, PlatformDisplay, SharedString, Size, Window, WindowBounds, point, px, size};
@@ -24,10 +25,9 @@ const BUILT_IN: [(Word, (f32, f32)); 4] = [
     (Word::SizeHuge, (1600.0, 1000.0)),
 ];
 const MOST: usize = 8;
+const SHARE: Dimensions = (0.8, 0.9);
 const NEAR: f32 = 1.0;
 const TO: &str = "to ";
-const DROP: &str = "drop ";
-const SAVE: &str = "save";
 const STAY: &str = "stay";
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -50,6 +50,7 @@ pub(super) struct Sizes {
     stay: bool,
     spot: Option<Spot>,
     record: persist::Record,
+    slots: slots::Slots,
     opened: Geometry,
     changed: Geometry,
     remember_here: bool,
@@ -60,6 +61,7 @@ impl Default for Sizes {
         Self {
             last: None, saved: Vec::new(), stay: true, spot: None,
             record: persist::Record::default(), opened: Geometry::default(), changed: Geometry::default(),
+            slots: slots::Slots::default(),
             remember_here: false,
         }
     }
@@ -70,11 +72,11 @@ fn same(one: (f32, f32), other: (f32, f32)) -> bool {
 }
 
 fn shown((wide, high): (f32, f32)) -> SharedString {
-    format!("{wide:.0} × {high:.0}").into()
+    format!("{wide} × {high}").into()
 }
 
 fn key(before: &str, (wide, high): (f32, f32)) -> SharedString {
-    format!("{before}{wide:.0} {high:.0}").into()
+    format!("{before}{wide} {high}").into()
 }
 
 fn read(sides: &str) -> Option<(f32, f32)> {
@@ -107,6 +109,12 @@ fn hung(now: Bounds<Pixels>, to: (f32, f32), area: Option<Bounds<Pixels>>) -> Bo
 
 fn fits((wide, high): (f32, f32), room: Option<(f32, f32)>) -> bool {
     room.is_none_or(|room| wide <= room.0 && high <= room.1)
+}
+
+fn suited(room: Dimensions) -> Dimensions {
+    let within = (room.0 * SHARE.0, room.1 * SHARE.1);
+    let largest = BUILT_IN.iter().rev().find(|(_, one)| fits(*one, Some(within)));
+    largest.unwrap_or(&BUILT_IN[0]).1
 }
 
 fn name(display: &Rc<dyn PlatformDisplay>) -> Option<String> {
@@ -171,11 +179,11 @@ impl Sizes {
             let screen = cx.displays().into_iter().find(|display| name(display).as_ref() == Some(&spot.screen))?;
             Some((spot.at, screen))
         });
-        let (mut wide, mut high) = self.last.filter(|size| valid(*size)).unwrap_or(USUAL);
         let screen = there.as_ref().map(|(_, screen)| screen.clone()).or_else(|| cx.primary_display());
-        if let Some(screen) = screen {
-            let room = screen.visible_bounds().size;
-            (wide, high) = (wide.min(room.width.into()), high.min(room.height.into()));
+        let room = screen.map(|screen| sides(screen.visible_bounds().size));
+        let (mut wide, mut high) = self.last.filter(|size| valid(*size)).unwrap_or_else(|| room.map_or(USUAL, suited));
+        if let Some(room) = room {
+            (wide, high) = (wide.min(room.0), high.min(room.1));
         }
         let size = size(px(wide.max(LEAST.0)), px(high.max(LEAST.1)));
         match there {
@@ -201,9 +209,48 @@ impl Sizes {
         all.get(next).or_else(|| all.first()).copied().filter(|one| !same(*one, now))
     }
 
-    fn menu(&self, now: (f32, f32), room: Option<(f32, f32)>, is_full: bool, lang: Lang) -> MenuSpec {
-        let to = |label: SharedString, sides: (f32, f32)| {
-            let made = MenuItem::new(key(TO, sides), label).checked(!is_full && same(now, sides));
+    fn targets(&self, new: Option<Dimensions>, lang: Lang) -> Vec<MenuGroup> {
+        let items = self.saved.iter().enumerate().map(|(at, &old)| {
+            let action = if new.is_some() { "replace" } else { "drop" };
+            let id = self.slots.target(action, at, old);
+            if self.ambiguous(old) {
+                let label = format!("{} · {}", shown(old), Word::SizeDuplicate.text(lang));
+                MenuItem::new(id, label).disabled(true)
+            } else if let Some(new) = new {
+                MenuItem::new(id, slots::replacement(old, new)).danger()
+            } else {
+                MenuItem::new(id, shown(old)).icon("trash-2").danger()
+            }
+        });
+        vec![MenuGroup::new(items.collect())]
+    }
+
+    fn save_item(&self, now: Dimensions, full: bool, lang: Lang) -> MenuItem {
+        let listed = self.listed(now);
+        let save = MenuItem::new(self.slots.id("save"), Word::SizeSave.shared(lang)).note(shown(listed.unwrap_or(now)));
+        let reason = if full {
+            Word::SizeFull
+        } else if !self.record.readable() || !valid(now) {
+            Word::ReadFailed
+        } else if self.slots.saving {
+            Word::BarSaving
+        } else if listed.is_some() {
+            Word::SizeListed
+        } else if self.saved.len() > MOST {
+            Word::SizeOverLimit
+        } else if self.saved.len() == MOST {
+            return MenuItem::new("replace", Word::SizeReplace.shared(lang))
+                .hint(Word::SizeLimit.text(lang).replace("{}", &shown(now)))
+                .inside(self.targets(Some(now), lang));
+        } else {
+            return save;
+        };
+        save.disabled(true).hint(reason.shared(lang))
+    }
+
+    fn menu(&self, now: Dimensions, room: Option<Dimensions>, is_full: bool, lang: Lang) -> MenuSpec {
+        let to = |id: SharedString, label: SharedString, sides: Dimensions| {
+            let made = MenuItem::new(id, label).checked(!is_full && same(now, sides));
             if is_full {
                 made.disabled(true)
             } else if !fits(sides, room) {
@@ -212,25 +259,26 @@ impl Sizes {
                 made
             }
         };
-        let built_in = BUILT_IN.map(|(word, sides)| to(word.shared(lang), sides).note(shown(sides)));
+        let built_in = BUILT_IN.map(|(word, sides)| to(key(TO, sides), word.shared(lang), sides).note(shown(sides)));
         let mut groups = vec![MenuGroup::new(built_in.into())];
         if !self.saved.is_empty() {
-            let saved = self.saved.iter().map(|sides| to(shown(*sides), *sides));
+            let saved = self.saved.iter().enumerate().map(|(at, &sides)| {
+                if self.ambiguous(sides) || BUILT_IN.iter().any(|(_, size)| *size == sides) {
+                    return MenuItem::new(self.slots.target("duplicate", at, sides), shown(sides))
+                        .disabled(true).hint(Word::SizeDuplicate.shared(lang));
+                }
+                to(key(TO, sides), shown(sides), sides)
+            });
             groups.push(MenuGroup::titled(Word::SizeMine.shared(lang), saved.collect()));
         }
-        let listed = self.listed(now);
-        let save = MenuItem::new(SAVE, Word::SizeSave.shared(lang)).note(shown(listed.unwrap_or(now)));
-        let mut last = vec![if is_full {
-            save.disabled(true).hint(Word::SizeFull.shared(lang))
-        } else if listed.is_some() {
-            save.disabled(true).hint(Word::SizeListed.shared(lang))
-        } else {
-            save
-        }];
+        let mut last = vec![self.save_item(now, is_full, lang)];
         if !self.saved.is_empty() {
-            let drop = self.saved.iter().map(|sides| MenuItem::new(key(DROP, *sides), shown(*sides)).icon("trash-2").danger());
-            let drop = vec![MenuGroup::new(drop.collect())];
-            last.push(MenuItem::new("drop", Word::SizeDrop.shared(lang)).inside(drop));
+            last.push(MenuItem::new("drop", Word::SizeDrop.shared(lang))
+                .disabled(self.slots.saving).inside(self.targets(None, lang)));
+        }
+        if !self.slots.saving && let Some(undo) = &self.slots.undo {
+            let (word, object) = undo.description();
+            last.push(MenuItem::new(self.slots.id("undo"), word.shared(lang)).hint(object));
         }
         groups.push(MenuGroup::new(last));
         groups.push(MenuGroup::new(vec![MenuItem::new(STAY, Word::SizeStay.shared(lang)).checked(self.stay).stays()]));
@@ -239,9 +287,16 @@ impl Sizes {
 }
 
 impl FreshSettings {
-    pub(super) fn size_menu(&self, lang: Lang, window: &Window, cx: &App) -> MenuSpec {
+    pub(super) fn size_menu(&mut self, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> MenuSpec {
+        if !self.sizes.slots.focus.as_ref().is_some_and(|focus| focus.is_focused(window)) {
+            let now = sides(self.stands(window).size);
+            self.sizes.slots.open(&self.sizes.saved, now);
+            cx.defer_in(window, |this, window, cx| {
+                this.sizes.slots.focus = window.focused(cx);
+            });
+        }
         let room = window.display(cx).map(|display| sides(display.visible_bounds().size));
-        self.sizes.menu(sides(self.stands(window).size), room, window.is_fullscreen(), lang)
+        self.sizes.menu(self.sizes.slots.now, room, window.is_fullscreen(), lang)
     }
 
     pub(super) fn size_tip(&self, lang: Lang, window: &Window) -> SharedString {
@@ -264,25 +319,18 @@ impl FreshSettings {
     pub(super) fn size_picked(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(to) = id.strip_prefix(TO).and_then(read) {
             let area = window.display(cx).map(|display| display.visible_bounds());
-            self.glide_to(moved(self.stands(window), to, area), window, cx);
-        } else if let Some(gone) = id.strip_prefix(DROP).and_then(read) {
-            let original = self.sizes.saved.clone();
-            let mut proposed = original.clone();
-            proposed.retain(|one| !same(*one, gone));
-            self.save_sizes(&original, proposed, window, cx);
-        } else if id == SAVE {
-            let now = sides(self.stands(window).size);
-            if self.sizes.listed(now).is_none() {
-                let original = self.sizes.saved.clone();
-                let mut proposed = original.clone();
-                proposed.push(now);
-                let extra = proposed.len().saturating_sub(MOST);
-                proposed.drain(..extra);
-                self.save_sizes(&original, proposed, window, cx);
+            if !window.is_fullscreen() && self.sizes.all().any(|size| size == to) && fits(to, area.map(|area| sides(area.size))) {
+                self.glide_to(moved(self.stands(window), to, area), window, cx);
             }
         } else if id == STAY {
             self.toggle_stay(window, cx);
             cx.notify();
+        } else {
+            let now = sides(self.stands(window).size);
+            match self.sizes.change(id, now, window.is_fullscreen()) {
+                Ok(change) => self.save_sizes(change, window, cx),
+                Err(reason) => self.say_problem(Word::SizeNotSaved, reason.text(Theme::of(cx).lang), cx),
+            }
         }
     }
 
@@ -312,11 +360,14 @@ mod tests {
 
     #[test]
     fn a_saved_size_is_listed_and_can_be_deleted() {
-        let sizes = Sizes { saved: vec![(900.0, 700.0)], ..Sizes::default() };
+        let folder = tempfile::tempdir().unwrap();
+        let kept = app_kernel::Preferences::open(folder.path().join("settings.json")).0;
+        kept.set(crate::fresh::SIZES, &serde_json::json!({"saved":[[900,700]]})).unwrap();
+        let sizes = Sizes::load(&kept);
         let menu = sizes.menu((903.0, 640.0), None, false, Lang::Zh);
         assert_eq!(labels(&menu, 1), [("to 900 700".to_owned(), false, false)]);
         assert!(!menu.groups[2].items[0].disabled);
-        assert_eq!(menu.groups[2].items[1].inside[0].items[0].id, "drop 900 700");
+        assert_eq!(menu.groups[2].items[1].inside[0].items[0].label, "900 × 700");
         assert_eq!(read("900 700"), Some((900.0, 700.0)));
         let menu = sizes.menu((901.0, 700.0), None, false, Lang::Zh);
         assert_eq!(menu.groups[2].items[0].note, "900 × 700");
@@ -342,6 +393,19 @@ mod tests {
         let screen = Some(at(0.0, 30.0, 1500.0, 900.0));
         assert_eq!(hung(at(500.0, 100.0, 900.0, 600.0), (1000.0, 700.0), screen), at(400.0, 100.0, 1000.0, 700.0));
         assert_eq!(hung(at(100.0, 400.0, 600.0, 400.0), (1000.0, 700.0), screen), at(0.0, 230.0, 1000.0, 700.0));
+    }
+
+    #[test]
+    fn a_window_never_sized_takes_the_largest_size_with_room_around_it() {
+        for (room, expected) in [
+            ((1366.0, 728.0), (840.0, 580.0)),
+            ((1440.0, 875.0), USUAL),
+            ((1920.0, 1040.0), (1360.0, 900.0)),
+            ((2560.0, 1400.0), (1600.0, 1000.0)),
+            ((800.0, 560.0), (840.0, 580.0)),
+        ] {
+            assert_eq!(suited(room), expected);
+        }
     }
 
     #[test]

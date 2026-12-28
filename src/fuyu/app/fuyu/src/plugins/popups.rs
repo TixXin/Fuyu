@@ -1,26 +1,27 @@
 mod edge;
 mod menu_anchor;
+mod quiet;
 mod reconcile;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     rc::{Rc, Weak},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use app_kernel::{Kernel, WindowAt};
+use app_kernel::{Kernel, OpenTarget, WindowAt};
 use app_shell_core::{
     place::Rect,
     popup::{Anchor, Refusal, admit},
     taskbar::{SLOT_WIDTH_RANGE, State, TaskbarSettings},
 };
-use app_shell_ui::{Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHost, StripSpec}};
+use app_shell_ui::{NotBack, Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHost, StripSpec}};
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
-    CloseWindow, EdgeWindow, OpenInstance, UpdateWindow, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
+    CloseWindow, EdgeWindow, OpenInstance, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
 };
 use futures::{StreamExt, channel::{mpsc, oneshot}};
 use gpui::{
@@ -39,7 +40,7 @@ const KEPT: Duration = Duration::from_secs(60);
 
 type Keep = Rc<dyn Fn(Put, &mut App)>;
 pub type Put = BTreeMap<String, (i32, i32)>;
-type Answer<T> = oneshot::Sender<Result<T, Failure>>;
+pub(super) type Answer<T> = oneshot::Sender<Result<T, Failure>>;
 type Order = Box<dyn FnOnce(&Bridge, &mut App) + Send>;
 
 #[derive(Default)]
@@ -49,9 +50,11 @@ pub(super) struct Places {
     taskbar: RefCell<TaskbarSettings>,
     changes: PerPlugin<WindowInfo>,
     pub(super) connected: Cell<bool>,
+    gate: RefCell<Option<quiet::Gate>>,
+    opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
 }
 
-struct Orders {
+pub(super) struct Orders {
     sender: mpsc::UnboundedSender<Order>,
     changes: PerPlugin<WindowInfo>,
 }
@@ -69,7 +72,7 @@ fn busy() -> Failure {
 }
 
 impl Orders {
-    fn ask<T: Send + 'static>(
+    pub(super) fn ask<T: Send + 'static>(
         &self, caller: Caller, work: impl FnOnce(&Bridge, &str, &mut App, Answer<T>) + Send + 'static,
     ) -> BoxFuture<'static, Result<T, Failure>> {
         let sender = self.sender.clone();
@@ -88,12 +91,19 @@ impl Orders {
 }
 
 impl WindowHost for Orders {
+    fn widget_host(&self) -> Option<&dyn WidgetHost> {
+        Some(self)
+    }
+
     fn open_window(&self, caller: Caller, request: OpenInstance) -> BoxFuture<'_, Result<(), Failure>> {
-        if !caller.by_user {
-            return Box::pin(async { Err(unsupported()) });
-        }
+        let by_user = caller.by_user;
         self.ask(caller, move |bridge, plugin, cx, send| {
-            match bridge.show_window(plugin, request, false, cx) {
+            let shown = if by_user {
+                bridge.show_window(plugin, request, false, cx)
+            } else {
+                bridge.show_quietly(plugin, request, cx)
+            };
+            match shown {
                 Ok(host) => host.answer_when_shown(send),
                 Err(error) => _ = send.send(Err(error)),
             }
@@ -213,17 +223,13 @@ struct Inside {
     parent: Option<At>,
     info: RefCell<WindowInfo>,
     hidden: Cell<bool>,
+    quiet: Cell<bool>,
     ready: Cell<bool>,
+    opening: RefCell<Option<OpenTarget>>,
     pending: RefCell<Vec<Answer<()>>>,
 }
 
 impl Inside {
-    fn bridge(&self) -> Option<Rc<Bridge>> {
-        self.bridge.upgrade().filter(|bridge| {
-            bridge.popups.borrow().get(&self.at).is_some_and(|held| std::ptr::eq(self, &*held.host))
-        })
-    }
-
     fn answer_when_shown(&self, send: Answer<()>) {
         if self.info.borrow().closed {
             _ = send.send(Err(reconcile::closed()));
@@ -241,7 +247,12 @@ impl Inside {
     }
 
     fn fail(&self, error: Failure, cx: &mut App) {
-        let Some(bridge) = self.bridge() else { return };
+        let Some(bridge) = self.callback(cx) else { return };
+        self.reject(&bridge, error, cx);
+    }
+
+    fn reject(&self, bridge: &Bridge, error: Failure, cx: &mut App) {
+        self.opening.take();
         self.answered(Err(error.clone()));
         bridge.refused(&self.at, error);
         bridge.remove_window(&self.at, cx);
@@ -249,6 +260,9 @@ impl Inside {
 
     fn seen(&self, bridge: &Bridge, own: Option<AnyWindowHandle>, cx: &mut App) {
         let seen = own.is_some();
+        if seen {
+            self.opening.take();
+        }
         self.window.set(own);
         let changed = self.info.borrow().visible != seen;
         self.info.borrow_mut().visible = seen;
@@ -293,7 +307,7 @@ impl StripHost for Inside {
     }
 
     fn placed(&self, state: State, shown: Option<(AnyWindowHandle, Rect)>, cx: &mut App) {
-        let Some(bridge) = self.bridge() else { return };
+        let Some(bridge) = self.callback(cx) else { return };
         if let Some((window, frame)) = shown.filter(|_| !self.hidden.get()) {
             self.frame(&bridge, frame, false, cx);
             bridge.measured(&self.at, (frame.width as u32, frame.height as u32), cx);
@@ -301,7 +315,7 @@ impl StripHost for Inside {
             drop(window.update(cx, |_, window, _| window.refresh()));
         } else if !self.ready.get() && !self.hidden.get() {
             let why = if matches!(state, State::Upright | State::NoBar) { unsupported() } else { busy() };
-            self.fail(why, cx);
+            self.reject(&bridge, why, cx);
         } else {
             self.answered(Err(busy()));
             self.seen(&bridge, None, cx);
@@ -323,7 +337,7 @@ impl PopupHost for Inside {
     }
 
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
-        let Some(bridge) = self.bridge() else { return };
+        let Some(bridge) = self.callback(cx) else { return };
         match deed {
             PopupDeed::Pinned(place) if self.stays != Stays::UntilClosed => bridge.put_down(&self.at, place, cx),
             PopupDeed::Pinned(_) => {}
@@ -401,21 +415,29 @@ impl Bridge {
     }
 
     pub fn press_popup(&self, plugin: &str, id: &str, cx: &mut App) {
-        self.request_window(plugin, id, None, true, cx);
+        self.request_window(plugin, id.into(), None, true, cx);
     }
 
-    pub(super) fn open_popup(&self, plugin: &str, id: &str, at: Option<WindowAt>, cx: &mut App) {
+    pub(super) fn open_popup(&self, plugin: &str, id: impl Into<OpenTarget>, at: Option<WindowAt>, cx: &mut App) {
         let at = at.map(|at| match at {
             WindowAt::Pointer => AskedAt::Pointer,
             WindowAt::Center => AskedAt::Center,
         });
-        self.request_window(plugin, id, at, false, cx);
+        self.request_window(plugin, id.into(), at, false, cx);
     }
 
-    fn request_window(&self, plugin: &str, id: &str, at: Option<AskedAt>, press: bool, cx: &mut App) {
-        let request = OpenInstance { window: id.to_owned(), instance: None, at };
-        if let Err(error) = self.show_window(plugin, request, press, cx) {
-            self.refused(&At::new(plugin, Point::Window, id), error);
+    fn request_window(&self, plugin: &str, id: OpenTarget, at: Option<AskedAt>, press: bool, cx: &mut App) {
+        let _guard = if id.is_bound() {
+            let Some(kernel) = self.kernel() else { return };
+            let Some(guard) = id.try_enter(&kernel, plugin, Point::Window) else { return };
+            Some(guard)
+        } else {
+            None
+        };
+        let request = OpenInstance { window: id.as_str().to_owned(), instance: None, at };
+        let opening = id.is_bound().then_some(&id);
+        if let Err(error) = self.present_window(plugin, request, press, None, opening, cx) {
+            self.refused(&At::new(plugin, Point::Window, id.as_str()), error);
         }
     }
 
@@ -426,9 +448,17 @@ impl Bridge {
     fn show_window_from(
         &self, plugin: &str, request: OpenInstance, press: bool, menu: Option<menu_anchor::Click<'_>>, cx: &mut App,
     ) -> Result<Rc<Inside>, Failure> {
+        self.present_window(plugin, request, press, menu, None, cx)
+    }
+
+    fn present_window(
+        &self, plugin: &str, request: OpenInstance, press: bool, menu: Option<menu_anchor::Click<'_>>,
+        opening: Option<&OpenTarget>, cx: &mut App,
+    ) -> Result<Rc<Inside>, Failure> {
         request.validate()?;
         let at = At::new(plugin, Point::Window, &request.id());
-        let checked = self.check_window(at, menu.as_ref(), cx)?;
+        let mut checked = self.check_window(at, menu.as_ref(), cx)?;
+        checked.opening = opening.cloned();
         self.show_checked(checked, request.at, press, menu, None, cx)
     }
 
@@ -436,7 +466,7 @@ impl Bridge {
         &self, checked: reconcile::Checked, position: Option<AskedAt>, press: bool,
         menu: Option<menu_anchor::Click<'_>>, restore: Option<(&UpdateWindow, bool)>, cx: &mut App,
     ) -> Result<Rc<Inside>, Failure> {
-        let reconcile::Checked { at, point, edge, existing, .. } = checked;
+        let reconcile::Checked { at, point, edge, existing, quiet, .. } = checked;
         let kernel = self.kernel().ok_or_else(missing)?;
         let plan = edge::Plan::new(&point, position, |stays| anchor(&kernel, &at.plugin, &point, stays))?;
         let (width, height) = plan.size(&point);
@@ -461,7 +491,9 @@ impl Bridge {
             None => self.make_window(&at, &point, edge, info, plan, cx)?,
         };
         let host = held.host;
+        host.opening.replace(checked.opening.filter(|_| !host.info.borrow().visible));
         let hidden = host.hidden.replace(false);
+        host.quiet.set(quiet);
         self.hold_parent(&host, cx);
         match held.native {
             Native::Popup(popup) => {
@@ -474,7 +506,9 @@ impl Bridge {
                     if let Some(frame) = restore.and_then(|(update, _)| requested_frame(update)) {
                         popup.move_resize(frame, cx);
                     }
-                    if press {
+                    if quiet {
+                        popup.open_quietly(asked, cx);
+                    } else if press {
                         menu_anchor::press(popup, once, aim, cx);
                     } else {
                         popup.open_at(asked, cx);
@@ -520,7 +554,7 @@ impl Bridge {
         let host = Rc::new(Inside {
             bridge: self.me.clone(), at: at.clone(), edge, window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
-            hidden: Cell::default(), ready: Cell::default(), pending: RefCell::default(),
+            hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
         });
         let native = if strip {
             Native::Strip(taskbar::create(point, host.clone(), cx)?)
@@ -572,6 +606,9 @@ impl Bridge {
             return Err(Failure::new("busy", "window is opening"));
         }
         let hide = request.visible == Some(false);
+        if next.hide_from_capture != current.hide_from_capture {
+            held.native.hide_from_capture(next.hide_from_capture, cx)?;
+        }
         match held.native {
             Native::Popup(popup) => {
                 popup.update(cx, |popup, cx| {
@@ -666,16 +703,38 @@ impl Bridge {
         self.rooms.borrow().get(at).copied().filter(|_| at.surface.point == Point::Window)
     }
 
-    pub fn leave(&self, plugin: &str, cx: &mut App) -> Task<bool> {
+    pub fn leave(&self, plugin: &str, by_user: bool, island: impl FnOnce(&mut App) -> Task<Result<(), NotBack>>, cx: &mut App) -> Task<bool> {
         let open = self.popups.borrow().iter().filter(|(at, _)| &*at.plugin == plugin)
             .filter_map(|(_, held)| held.popup()).filter(|popup| popup.read(cx).is_open())
             .max_by_key(|popup| popup.read(cx).in_front());
-        let Some(popup) = open else { return Task::ready(false) };
+        let Some(popup) = open else { return self.leave_surfaces(plugin, by_user, island, cx) };
         let (left, plugin) = (popup.update(cx, Popup::leave), plugin.to_owned());
         cx.spawn(async move |_| {
             let result = left.await.inspect_err(|why| log::info!("the window under the pop-up of {plugin} did not come back: {why:?}")).is_ok();
             drop(popup);
             result
+        })
+    }
+
+    fn leave_surfaces(&self, plugin: &str, by_user: bool, island: impl FnOnce(&mut App) -> Task<Result<(), NotBack>>, cx: &mut App) -> Task<bool> {
+        let showing = by_user && self.shown.borrow().iter().any(|at| &*at.plugin == plugin && !matches!(at.surface.point, Point::Window | Point::Settings));
+        if !showing {
+            return Task::ready(false);
+        }
+        let mut ways = vec![island(cx)];
+        ways.extend(self.wings.all().into_iter().map(|wing| wing.update(cx, |wing, cx| wing.hand_back(cx))));
+        let tray = self.tray_card.borrow().clone();
+        ways.extend(tray.map(|card| card.update(cx, |card, cx| card.hand_back(cx))));
+        ways.extend(self.desktop().map(|desktop| desktop.update(cx, |desktop, cx| desktop.hand_back(cx))));
+        let plugin = plugin.to_owned();
+        cx.spawn(async move |_| {
+            for way in ways {
+                if let Err(why) = way.await {
+                    log::info!("the window under the surface of {plugin} did not come back: {why:?}");
+                    return false;
+                }
+            }
+            true
         })
     }
 

@@ -1,6 +1,8 @@
-use crate::open::dim::{Fading, Quiet, SeeThrough};
+use crate::{open::dim::{Fading, Quiet, SeeThrough}, settings::Material};
 
 const LOOK: SeeThrough = SeeThrough {
+    material: Material::Clear,
+    fade: None,
     ground: 0.8,
     island: 0.9,
     idle: Some(Fading {
