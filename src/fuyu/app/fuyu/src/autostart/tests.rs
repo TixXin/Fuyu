@@ -19,6 +19,12 @@ struct FakeData {
     drop_deletes: bool,
     keep_approved: bool,
     strip_autostart_on_write: bool,
+    after_read: Option<Box<dyn FnOnce() + Send>>,
+    before_write: Option<Box<dyn FnOnce() + Send>>,
+    fail_read: bool,
+    fail_write: bool,
+    writes: usize,
+    deletes: usize,
 }
 
 #[derive(Clone, Default)]
@@ -54,12 +60,31 @@ impl FakeRegistry {
     fn run_keys(&self) -> Vec<String> {
         self.data.lock().unwrap().run.keys().cloned().collect()
     }
+
+    fn after_read(&self, action: impl FnOnce() + Send + 'static) {
+        self.data.lock().unwrap().after_read = Some(Box::new(action));
+    }
+
+    fn attempts(&self) -> (usize, usize) {
+        let data = self.data.lock().unwrap();
+        (data.writes, data.deletes)
+    }
 }
 
 impl Registry for FakeRegistry {
     fn read_string(&self, key: Key, name: &str) -> io::Result<Option<String>> {
         assert_eq!(key, Key::Run);
-        Ok(self.data.lock().unwrap().run.get(name).cloned())
+        let (value, action) = {
+            let mut data = self.data.lock().unwrap();
+            if data.fail_read {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            (data.run.get(name).cloned(), data.after_read.take())
+        };
+        if let Some(action) = action {
+            action();
+        }
+        Ok(value)
     }
 
     fn read_bytes(&self, key: Key, name: &str) -> io::Result<Option<Vec<u8>>> {
@@ -69,7 +94,15 @@ impl Registry for FakeRegistry {
 
     fn write_string(&self, key: Key, name: &str, value: &str) -> io::Result<()> {
         assert_eq!(key, Key::Run);
+        let action = self.data.lock().unwrap().before_write.take();
+        if let Some(action) = action {
+            action();
+        }
         let mut data = self.data.lock().unwrap();
+        data.writes += 1;
+        if data.fail_write {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         if data.drop_writes {
             return Ok(());
         }
@@ -84,6 +117,7 @@ impl Registry for FakeRegistry {
 
     fn delete(&self, key: Key, name: &str) -> io::Result<()> {
         let mut data = self.data.lock().unwrap();
+        data.deletes += 1;
         match key {
             Key::Run => {
                 if !data.drop_deletes {
@@ -306,6 +340,7 @@ fn windows_set_true_clears_block_and_reads_back() {
         Some(r#""D:\Apps\Fuyu\fuyu.exe" --autostart"#)
     );
     assert_eq!(store.approved_value("Fuyu"), None);
+    assert_eq!(store.attempts(), (0, 1));
 
     store.data.lock().unwrap().drop_writes = true;
     store.data.lock().unwrap().run.clear();
@@ -317,6 +352,7 @@ fn windows_set_true_clears_block_and_reads_back() {
     assert_eq!(auto.set(true).unwrap(), Standing::Blocked);
 
     store.data.lock().unwrap().keep_approved = false;
+    store.set_run("Fuyu", exe);
     store.data.lock().unwrap().strip_autostart_on_write = true;
     assert!(auto.set(true).is_err());
 }
@@ -378,6 +414,7 @@ fn windows_repair_rewrites_only_stale_or_legacy_and_never_clears_block() {
     assert_eq!(auto.standing().unwrap(), Standing::Blocked);
 
     assert!(!auto.repair().unwrap());
+    assert_eq!(store.attempts(), (1, 0));
 
     store.set_run("Fuyu", r#""d:\apps\fuyu\FUYU.EXE""#);
     assert!(auto.repair().unwrap());
@@ -386,6 +423,128 @@ fn windows_repair_rewrites_only_stale_or_legacy_and_never_clears_block() {
         Some(r#""D:\Apps\Fuyu\fuyu.exe" --autostart"#)
     );
     assert_eq!(store.approved_value("Fuyu").as_deref(), Some(&[3, 0, 0, 0][..]));
+    assert_eq!(store.attempts(), (2, 0));
+}
+
+#[test]
+fn turning_login_off_wins_during_the_initial_read_and_during_the_write() {
+    use std::{sync::mpsc, thread, time::Duration};
+
+    let exe = r"C:\Fuyu\fuyu.exe";
+    let limit = Duration::from_secs(5);
+    for committing in [false, true] {
+        let store = FakeRegistry::default();
+        store.set_run(RELEASE_VALUE, exe);
+        let maintenance = win_autostart(exe, RELEASE_NAME, store.clone(), &[exe], &[]);
+        let user = win_autostart(exe, RELEASE_NAME, store.clone(), &[exe], &[]);
+        let (reached, paused) = mpsc::channel();
+        let (resume, proceed) = mpsc::channel();
+        let pause = move || {
+            reached.send(()).unwrap();
+            proceed.recv_timeout(limit).unwrap();
+        };
+        if committing {
+            store.data.lock().unwrap().before_write = Some(Box::new(pause));
+        } else {
+            store.after_read(pause);
+        }
+        thread::scope(|scope| {
+            let repair = scope.spawn(|| maintenance.repair().unwrap());
+            paused.recv_timeout(limit).unwrap();
+            assert_eq!(user.now(), Some(AtLogin::On));
+            if committing {
+                resume.send(()).unwrap();
+            }
+            LoginItem::set(&user, false).unwrap();
+            if !committing {
+                resume.send(()).unwrap();
+            }
+            assert_eq!(repair.join().unwrap(), committing);
+        });
+        assert_eq!(store.run_value(RELEASE_VALUE), None);
+        assert_eq!(store.attempts(), (usize::from(committing), 1));
+    }
+}
+
+#[test]
+fn disabling_before_or_after_maintenance_leaves_no_login_item() {
+    let exe = r"C:\Fuyu\fuyu.exe";
+    for repair_first in [false, true] {
+        let store = FakeRegistry::default();
+        store.set_run(RELEASE_VALUE, exe);
+        let maintenance = win_autostart(exe, RELEASE_NAME, store.clone(), &[exe], &[]);
+        let user = win_autostart(exe, RELEASE_NAME, store.clone(), &[exe], &[]);
+        if repair_first {
+            assert!(maintenance.repair().unwrap());
+            LoginItem::set(&user, true).unwrap();
+        }
+        LoginItem::set(&user, false).unwrap();
+        assert!(!maintenance.repair().unwrap());
+        assert_eq!(store.run_value(RELEASE_VALUE), None);
+        assert_eq!(store.attempts(), (usize::from(repair_first), 1));
+    }
+}
+
+#[test]
+fn maintenance_leaves_a_replacement_even_if_it_also_looks_repairable() {
+    let exe = r"C:\Fuyu\fuyu.exe";
+    let other = r"D:\Other\fuyu.exe";
+    for replacement in [other, r#""%APP%\fuyu.exe""#, r"C:\Old\fuyu.exe"] {
+        let store = FakeRegistry::default();
+        store.set_run(RELEASE_VALUE, exe);
+        let auto = win_autostart(exe, RELEASE_NAME, store.clone(), &[exe, other], &[("APP", r"C:\Fuyu")]);
+        let external = store.clone();
+        store.after_read(move || external.set_run(RELEASE_VALUE, replacement));
+        assert!(!auto.repair().unwrap());
+        assert_eq!(store.run_value(RELEASE_VALUE).as_deref(), Some(replacement));
+        assert_eq!(store.attempts(), (0, 0));
+    }
+}
+
+#[test]
+fn the_old_program_must_still_be_missing_at_commit() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let store = FakeRegistry::default();
+    let old = r#""C:\Old\fuyu.exe" --autostart"#;
+    store.set_run(RELEASE_VALUE, old);
+    let restored = AtomicBool::new(false);
+    let auto = Autostart::windows_with(
+        PathBuf::from(r"C:\Fuyu\fuyu.exe"),
+        RELEASE_NAME,
+        Box::new(store.clone()),
+        Box::new(move |_| restored.swap(true, Ordering::Relaxed)),
+        Box::new(|_| None),
+    );
+    assert!(!auto.repair().unwrap());
+    assert_eq!(store.run_value(RELEASE_VALUE).as_deref(), Some(old));
+    assert_eq!(store.attempts(), (0, 0));
+}
+
+#[test]
+fn maintenance_skips_unknown_commands_and_stops_on_registry_errors() {
+    let exe = r"C:\Fuyu\fuyu.exe";
+    let store = FakeRegistry::default();
+    let auto = win_autostart(exe, RELEASE_NAME, store.clone(), &[exe], &[]);
+    for raw in [
+        "", "unrecognized", "\"unterminated", r"C:\Gone\other.exe", r"%MISSING%\fuyu.exe",
+        r"C:\Fuyu\fuyu.exe --other", r"C:\Old\fuyu.exe --other",
+    ] {
+        store.set_run(RELEASE_VALUE, raw);
+        assert!(!auto.repair().unwrap());
+        assert_eq!(store.run_value(RELEASE_VALUE).as_deref(), Some(raw));
+    }
+    store.set_run(RELEASE_VALUE, exe);
+    let external = store.clone();
+    store.after_read(move || external.data.lock().unwrap().fail_read = true);
+    assert_eq!(auto.repair().unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    assert!(LoginItem::set(&auto, false).is_err());
+    assert_eq!(store.attempts(), (0, 0));
+    store.data.lock().unwrap().fail_read = false;
+    store.data.lock().unwrap().fail_write = true;
+    assert_eq!(auto.repair().unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(store.run_value(RELEASE_VALUE).as_deref(), Some(exe));
+    assert_eq!(store.attempts(), (1, 0));
 }
 
 #[test]
