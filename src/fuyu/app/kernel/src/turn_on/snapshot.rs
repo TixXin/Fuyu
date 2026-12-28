@@ -199,7 +199,7 @@ impl SwitchSnapshot {
         self.needed(SwitchAction::Retry) == Ok(true)
     }
 
-    pub(super) fn target(&self, shared: &Shared, book: &Book) -> Result<UnitHandle, SwitchError> {
+    fn original_unit<'a>(&self, book: &'a Book) -> Result<(&'a Entry, &'a UnitHandle), SwitchError> {
         let original = &self.0.installation;
         let id = self.id();
         let Some(entry) = book.roster.plugins.get(id) else {
@@ -216,25 +216,46 @@ impl SwitchSnapshot {
         if original.channel.is_none() || unit.tx.is_closed() {
             return Err(SwitchError::Unavailable);
         }
-        if !original.same(&Installation::capture(book, &original.id, entry))
-            || self.0.off != entry.off
+        if !original.same(&Installation::capture(book, &original.id, entry)) {
+            return Err(SwitchError::Conflict);
+        }
+        Ok((entry, unit))
+    }
+
+    pub(crate) fn uninstall_target(&self, shared: &Shared) -> Result<UnitHandle, SwitchError> {
+        let book = lock(&shared.book);
+        let (entry, unit) = self.original_unit(&book)?;
+        let id = self.id();
+        let unconfirmed = self.0.installation.package.is_none()
+            && !self.0.failed && self.saved_on() && !self.paused();
+        if shared.closing.load(std::sync::atomic::Ordering::SeqCst)
+            || unconfirmed
+            || !crate::is_plugin_id(id)
+            || !crate::supports_runtime(entry.runtime)
+            || !self.0.installation.valid(shared, book.packages.get(id).map(AsRef::as_ref))
+        {
+            return Err(SwitchError::Unavailable);
+        }
+        self.check_package_status(&lock(&unit.status))?;
+        Ok(unit.clone())
+    }
+
+    pub(super) fn target(&self, shared: &Shared, book: &Book) -> Result<UnitHandle, SwitchError> {
+        let (entry, unit) = self.original_unit(book)?;
+        let id = self.id();
+        if self.0.off != entry.off
             || self.paused() != book.roster.paused.contains(id)
             || self.hunted() != hunted(book, id)
         {
             return Err(SwitchError::Conflict);
         }
-        if !original.valid(shared, book.packages.get(id).map(AsRef::as_ref)) {
+        if !self.0.installation.valid(shared, book.packages.get(id).map(AsRef::as_ref)) {
             return Err(SwitchError::Unavailable);
         }
         Ok(unit.clone())
     }
 
-    pub(super) fn check_status(
-        &self,
-        book: &Book,
-        status: &Status,
-        action: SwitchAction,
-    ) -> Result<(), SwitchError> {
+    fn check_package_status(&self, status: &Status) -> Result<(), SwitchError> {
         if matches!(status, Status::Updating) {
             return Err(SwitchError::Busy);
         }
@@ -243,6 +264,16 @@ impl SwitchSnapshot {
         {
             return Err(SwitchError::Unavailable);
         }
+        Ok(())
+    }
+
+    pub(super) fn check_status(
+        &self,
+        book: &Book,
+        status: &Status,
+        action: SwitchAction,
+    ) -> Result<(), SwitchError> {
+        self.check_package_status(status)?;
         if action == SwitchAction::Retry
             && (self.runtime_blocked() != book.roster.missing_runtime.contains(self.id())
                 || self.0.failed != failed(status, self.runtime_blocked()))

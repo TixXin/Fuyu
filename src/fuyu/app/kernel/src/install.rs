@@ -1,5 +1,6 @@
 mod providers;
 mod snapshot;
+mod uninstall;
 
 use std::{
     collections::BTreeSet,
@@ -15,7 +16,6 @@ use tokio::sync::{OwnedMutexGuard, oneshot, watch};
 
 use crate::{
     files,
-    ledger::Undo,
     lock,
     news::News,
     package::Package,
@@ -708,74 +708,6 @@ impl Shared {
                 let _ = files::discard(&folder.path(), &self.trash());
             }
         }
-    }
-
-    pub async fn uninstall(&self, id: &Arc<str>, keep_data: bool) -> Result<(), String> {
-        let _changing = self.changes.read().await;
-        let unit = self.unit(id).ok_or(GONE)?;
-        let _one_at_a_time = unit.gate.lock_owned().await;
-        if !self.same_unit(id, &unit) {
-            return Err(format!("{id} was uninstalled"));
-        }
-        if keep_data {
-            self.may_update(id)?;
-        }
-        if !lock(&self.book).roster.plugins.contains_key(&**id) {
-            if lock(&self.systems).forgetting(id) {
-                return self.finish_cleanup(id).await.map(drop);
-            }
-            return Err(format!("{id} is not installed"));
-        }
-        self.ask_unit(id, |done| Msg::Off { why: None, done })
-            .await??;
-        self.close_files(id).await?;
-        self.put_back(Some(id), Undo::Everything).await;
-        let removed = {
-            let mut book = lock(&self.book);
-            let written = book.roster.change(|roster| {
-                roster.plugins.remove(&**id);
-                roster.leave(id, &|thing| self.falls_back(thing));
-            });
-            written.map_err(described)?;
-            book.roster.missing_runtime.remove(&**id);
-            let _ = unit.tx.send(Msg::Quit);
-            book.packages.remove(id)
-        };
-        let mut folders = vec![self.packages().join(&**id), self.tapes(id)];
-        let mut forgotten_elsewhere = Ok(());
-        if keep_data {
-            self.store.flush().await;
-        } else {
-            let forgotten = lock(&self.book).keys.forget(id);
-            if let Err(error) = forgotten {
-                self.trouble(Some(id), format!("its shortcuts were left behind: {error}"));
-            }
-            forgotten_elsewhere = self.forget_elsewhere(id).await;
-            self.store.forget(&self.kept(id, "")).await;
-            folders.extend([self.data(id), self.kept(id, ""), self.snapshots(id)]);
-            let log = self.log_of(id);
-            for path in [log.with_extension("old.log"), log] {
-                self.store.forget(&path).await;
-                folders.push(path);
-            }
-        }
-        let trash = self.trash();
-        let left = blocking(move || {
-            let failed = folders.iter().filter_map(|folder| {
-                files::discard(folder, &trash)
-                    .err()
-                    .map(|error| format!("{}: {error}", folder.display()))
-            });
-            Ok(failed.collect::<Vec<_>>())
-        })
-        .await;
-        lock(&self.book).units.remove(id);
-        for trouble in left? {
-            self.trouble(Some(id), format!("something was left behind: {trouble}"));
-        }
-        self.holder_changed_after(removed.as_ref().map_or(&[], |p| p.manifest.provides.as_slice()));
-        self.tell(News::Plugins);
-        forgotten_elsewhere
     }
 
     pub fn status(&self, id: &str) -> Option<Status> {
