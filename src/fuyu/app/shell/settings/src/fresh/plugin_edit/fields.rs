@@ -166,6 +166,10 @@ impl FreshSettings {
 
     pub(in crate::fresh) fn plugin_fields(&mut self, made: &mut FormSpec, lang: Lang) {
         let mut errors = self.plugin_errors();
+        let blocked = self.option_blocks(lang, &mut errors);
+        if !blocked.is_empty() && pages::plugin_of(&self.at).is_some_and(|plugin| errors.contains_key(plugin)) {
+            self.forget_topic();
+        }
         let state = &mut self.plugin_edit;
         state.lang = lang;
         state.fields.clear();
@@ -173,6 +177,13 @@ impl FreshSettings {
             let mut last_known = false;
             section.fields.retain_mut(|row| {
                 let Some((plugin, key)) = spec::parts(&row.key) else { return true };
+                if let Some(reason) = blocked.get(&row.key) {
+                    row.default = None;
+                    row.blocked = reason.clone();
+                    if matches!(row.control, Control::Refresh { .. }) {
+                        return true;
+                    }
+                }
                 if key == spec::RETRY && errors.contains_key(plugin) {
                     return false;
                 }
