@@ -18,6 +18,7 @@ pub(super) struct PluginForm {
     kernel: Option<Arc<Kernel>>,
     typed: HashMap<SharedString, Value>,
     _run: Subscription,
+    _reset: Subscription,
 }
 
 impl PluginForm {
@@ -38,6 +39,7 @@ impl PluginForm {
         Self {
             mount, options, kernel, typed: HashMap::new(),
             _run: cx.subscribe_in(form, window, FreshSettings::run_plugin_action),
+            _reset: cx.subscribe_in(form, window, FreshSettings::look_reset),
         }
     }
 
@@ -242,6 +244,7 @@ impl FreshSettings {
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
         self.plugin_form.mount.respec(&self.form, made, &self.known.facts.entries, lang, window, cx);
+        self.register_look_resets(window, cx);
         self.show_places(cx);
         self.show_beside(window, cx);
         if pages::plugin_of(&self.at).is_some() {

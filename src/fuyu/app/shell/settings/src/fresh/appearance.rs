@@ -1,16 +1,17 @@
 mod copy;
 mod feedback;
+mod reset;
 mod rows;
 mod values;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+use std::{cell::Cell, collections::{HashMap, HashSet}, sync::Arc};
 
 use app_kit::{Lang, form::{Form, FormEvent, FormMoved, FormTyped, Value}};
 use app_shell_core::settings::LookSettings;
 use app_shell_native::Comfort;
-use gpui::{AppContext, Context, Entity, SharedString, Window};
+use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 
 use self::feedback::{Notice, Outcome};
 use self::values::Intent;
@@ -68,9 +69,10 @@ impl Edit {
     }
 
     fn run(&self, source: &dyn Source) -> LookReceipt {
+        let original = self.original.requiring_enabled();
         match &self.value {
-            Some(value) => source.edit_look(&self.original, &self.key, value),
-            None => source.reset_look(&self.original, &self.key),
+            Some(value) => source.edit_look(&original, &self.key, value),
+            None => source.reset_look(&original, &self.key),
         }
     }
 }
@@ -128,7 +130,10 @@ pub(super) struct Page {
     fonts: Option<Vec<String>>,
     listing: bool,
     comfort: Option<Comfort>,
-    reading: bool,
+    reading: Cell<bool>,
+    rechecking: bool,
+    registered: HashMap<SharedString, Arc<LookSnapshot>>,
+    release_seconds: Option<Subscription>,
     pending: HashSet<SharedString>,
     reveal: Option<u64>,
     moving: HashMap<SharedString, LookSnapshot>,
@@ -144,13 +149,20 @@ impl Page {
 
     pub(super) fn leave(&mut self) {
         self.reveal = None;
+        self.registered.clear();
+        self.release_seconds = None;
         self.moving.clear();
         self.typed = None;
     }
 
+    pub(super) fn begin_read(&self) {
+        self.reading.set(true);
+    }
+
     pub(super) fn reloaded(&mut self, look: &Snapshot) {
-        self.reconcile(look, self.reading);
-        self.reading = false;
+        self.reading.set(false);
+        self.reconcile(look, self.rechecking);
+        self.rechecking = false;
         if self.notices.is_empty() && let Some(at) = self.next_undo(look) {
             self.notices.push(self.older.remove(at));
         }
@@ -179,7 +191,7 @@ impl Page {
 
     fn editable(&self, key: &str, look: &Snapshot) -> bool {
         let Ok(snapshot) = &look.raw else { return false };
-        if self.pending.contains(key) || snapshot.value(key).is_err() || key == FONT && self.fonts.is_none() {
+        if self.reading.get() || self.pending.contains(key) || snapshot.value(key).is_err() || key == FONT && self.fonts.is_none() {
             return false;
         }
         enabled(snapshot, key) && prerequisite(key).is_none_or(|parent| !self.pending.contains(parent))
@@ -195,8 +207,8 @@ impl Page {
         };
         if let Some(draft) = &mut self.typed {
             draft.value = Some(value);
-        } else if self.editable(SECONDS, look) && let Ok(original) = &look.raw {
-            self.typed = Some(Edit { original: original.clone(), key: event.key.clone(), value: Some(value) });
+        } else if self.editable(SECONDS, look) && let Some(original) = self.registered.get(SECONDS) {
+            self.typed = Some(Edit { original: original.as_ref().clone(), key: event.key.clone(), value: Some(value) });
         }
     }
 
@@ -282,7 +294,7 @@ impl FreshSettings {
     }
 
     pub(super) fn look_moved(&mut self, form: Entity<Form>, event: &FormMoved, cx: &mut Context<Self>) {
-        if self.at == LOOK && let Ok(snapshot) = &self.known.look.raw {
+        if form == self.form && self.at == LOOK && let Some(snapshot) = self.appearance.registered.get(&event.key) {
             let value = Value::Number(event.value);
             if form.read(cx).value(&event.key).as_ref() == Some(&value)
                 && self.appearance.moving.get(&event.key).is_some_and(|start| {
@@ -291,7 +303,7 @@ impl FreshSettings {
             {
                 self.appearance.moving.remove(&event.key);
             } else {
-                self.appearance.moving.entry(event.key.clone()).or_insert_with(|| snapshot.clone());
+                self.appearance.moving.entry(event.key.clone()).or_insert_with(|| snapshot.as_ref().clone());
             }
         }
     }
@@ -305,37 +317,24 @@ impl FreshSettings {
     pub(super) fn appearance_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             FormEvent::Press(key) if self.rows.contains(key) => self.reload_look(window, cx),
-            FormEvent::Change { key, value } if self.rows.contains(key) => {
-                let look = &self.known.look;
-                let Ok(snapshot) = &look.raw else { return };
-                let original = if key == SECONDS {
-                    self.appearance.typed.take().map(|draft| draft.original)
-                } else {
-                    self.appearance.moving.remove(key)
-                };
-                let default = look.field(key, Lang::Zh).and_then(|field| field.default);
-                let edit = Edit {
-                    original: original.unwrap_or_else(|| snapshot.clone()),
-                    key: key.clone(),
-                    value: (default.as_ref() != Some(value)).then(|| value.clone()),
-                };
-                self.save_look(Request::Edit(edit), window, cx);
+            FormEvent::Change { key, value } => {
+                self.apply_look(key, Some(value.clone()), window, cx);
             }
             _ => {}
         }
     }
 
     fn reload_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at == LOOK && !self.appearance.reading {
-            self.appearance.reading = true;
-            self.fill(window, cx);
+        if self.at == LOOK && !self.appearance.reading.get() && self.appearance.pending.is_empty() {
+            self.appearance.rechecking = true;
             self.reload(cx);
+            self.fill(window, cx);
         }
     }
 
     fn save_look(&mut self, mut request: Request, window: &mut Window, cx: &mut Context<Self>) {
         let key = request.key();
-        if self.at != LOOK || !self.loaded || self.appearance.pending.contains(key) {
+        if self.at != LOOK || !self.loaded || self.appearance.reading.get() || self.appearance.pending.contains(key) {
             return;
         }
         self.changes += 1;
@@ -350,8 +349,7 @@ impl FreshSettings {
             || !self.known.look.raw.as_ref().is_ok_and(|snapshot| request.applies(snapshot))
         {
             let (receipt, edit) = request.rejected(self.known.look.raw.clone());
-            self.appearance.receive(notice, receipt, edit, &mut self.known.look);
-            self.fill(window, cx);
+            self.receive_look(notice, receipt, edit, window, cx);
             cx.notify();
             return;
         }
@@ -365,14 +363,11 @@ impl FreshSettings {
             move |this, (receipt, edit), window, cx| {
                 let reveal = receipt.result.is_ok() && this.appearance.reveal == Some(serial) && this.scroll.offset() == offset;
                 let row = notice.key.clone();
-                this.appearance.receive(notice, receipt, edit, &mut this.known.look);
-                if this.at == LOOK {
-                    this.fill(window, cx);
-                    if reveal && this.known.look.shown.idle_dim {
-                        let key = if row == IDLE { SECONDS.into() } else { row };
-                        let scroll = this.scroll.clone();
-                        this.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
-                    }
+                this.receive_look(notice, receipt, edit, window, cx);
+                if this.at == LOOK && reveal && this.known.look.shown.idle_dim {
+                    let key = if row == IDLE { SECONDS.into() } else { row };
+                    let scroll = this.scroll.clone();
+                    this.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
                 }
                 this.panels.look_again(&this.known, cx);
             },

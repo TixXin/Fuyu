@@ -1,11 +1,11 @@
 use app_kit::{
-    Lang, Tone,
+    Tone,
     form::{Control, Field, Section, Value},
 };
 use gpui::SharedString;
 
-use super::{Page, Snapshot, Word, ACCENT, FONT, FOLLOW, IDLE, RELOAD, SECONDS, TARGET, prerequisite};
-use crate::{LookError, LookSnapshot};
+use super::{Lang, Page, Snapshot, Word, ACCENT, FONT, FOLLOW, IDLE, RELOAD, SECONDS, TARGET, prerequisite};
+use crate::{LookError, LookSnapshot, row::say};
 
 const SCALE: &str = "look/font_scale";
 const SHADE: &str = "look/shade";
@@ -126,7 +126,7 @@ impl Page {
                     LookError::Unavailable => Word::LookUnavailable,
                     _ => Word::LookUnread,
                 };
-                let field = reload(RELOAD.into(), title.shared(lang), lang, self.reading);
+                let field = reload(RELOAD.into(), title.shared(lang), lang, self.reading.get());
                 return vec![Section { fields: vec![field], ..Section::default() }];
             }
         };
@@ -136,7 +136,7 @@ impl Page {
             fold_idle(group, lang);
             for field in &mut group.fields {
                 if !field.blocked.is_empty() {
-                    *field = reload(field.key.clone(), field.title.clone(), lang, self.reading)
+                    *field = reload(field.key.clone(), field.title.clone(), lang, self.reading.get())
                         .help(Word::LookInvalid.shared(lang));
                     continue;
                 }
@@ -157,8 +157,14 @@ impl Page {
                     }
                     _ => {}
                 }
-                if self.pending.contains(&field.key) || prerequisite(&field.key).is_some_and(|key| self.pending.contains(key)) {
+                if self.reading.get() {
+                    field.blocked = Word::ReadingSetting.shared(lang);
+                } else if self.pending.contains(&field.key) || prerequisite(&field.key).is_some_and(|key| self.pending.contains(key)) {
                     field.blocked = Word::SavingSetting.shared(lang);
+                }
+                if field.blocked.is_empty() && !field.changed() && snapshot.is_explicit(&field.key) == Ok(true) {
+                    let hint = say(("已指定此值。还原后跟随默认设置。", "Value set manually. Reset to follow the default."), lang);
+                    field.help = if field.help.is_empty() { hint } else { format!("{}\n{hint}", field.help).into() };
                 }
             }
         }
