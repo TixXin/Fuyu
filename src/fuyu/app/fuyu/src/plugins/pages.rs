@@ -193,7 +193,7 @@ impl Bridge {
             News::Open { plugin, page, by_user } => self.open(&plugin, &page, by_user, island, window, cx),
             News::Fold => island.fold(window, cx),
             News::FoldRequested { plugin, by_user } => self.fold_requested(plugin.as_deref(), by_user, island, window, cx),
-            News::OpenWindow { plugin, window: id, at } => self.open_popup(&plugin, &id, at, cx),
+            News::OpenWindow { plugin, window: id, at } => self.open_popup(&plugin, id, at, cx),
             News::CloseWindow { plugin, window: id } => self.close_popup(&plugin, &id, cx),
             News::Settings { .. } => {}
             News::Commands => self.sync_tray(cx),

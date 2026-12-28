@@ -65,6 +65,7 @@ pub use ledger::Ledger;
 pub use limits::Limits;
 pub use names::{is_plugin_id, is_version};
 pub use news::{News, Tells, WindowAt};
+pub use news::{OpenGuard, OpenTarget};
 pub use news::{WidgetOwner, WidgetPatch};
 pub use opening::KernelRef;
 pub use package::{CODE, MANIFEST, Package, problems};

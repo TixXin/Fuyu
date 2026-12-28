@@ -12,7 +12,7 @@ use crate::{
     Kernel, Package, Status,
     cause::{Cause, recent, user_at},
     lock,
-    news::{News, WindowAt},
+    news::{News, OpenTarget, WindowAt},
     shared::{Book, Shared},
     unit::{Msg, Question},
 };
@@ -267,7 +267,7 @@ impl Kernel {
         let (plugin, page) = self.page_of(plugin, page)?;
         self.0.tell(News::Open {
             plugin,
-            page,
+            page: page.into(),
             by_user: recent(by_user),
         });
         Ok(())
@@ -382,7 +382,7 @@ impl Kernel {
         }
         self.0.tell(News::OpenWindow {
             plugin,
-            window: window.to_owned(),
+            window: window.into(),
             at,
         });
         Ok(())
@@ -541,7 +541,7 @@ impl Kernel {
 
     pub(crate) fn open_intent(
         &self,
-        package: &Package,
+        package: &Arc<Package>,
         command: &str,
         settings: &BTreeMap<String, Value>,
         by_user: Option<Instant>,
@@ -553,10 +553,16 @@ impl Kernel {
         let plugin = &package.id;
         let news = match command_view(known, view(manifest, known, chosen)) {
             Some(CommandView::Window(window)) if recent(by_user) => News::OpenWindow {
-                plugin: plugin.clone(), window: window.to_owned(), at: None,
+                plugin: plugin.clone(),
+                window: OpenTarget::received(package, Point::Window, window.to_owned()),
+                at: None,
             },
             Some(CommandView::Page(page)) => match page_in(plugin, manifest, page) {
-                Ok(page) => News::Open { plugin: plugin.clone(), page, by_user: recent(by_user) },
+                Ok(page) => News::Open {
+                    plugin: plugin.clone(),
+                    page: OpenTarget::received(package, Point::IslandPage, page),
+                    by_user: recent(by_user),
+                },
                 Err(failure) => return self.0.trouble(None, failure.message),
             },
             _ => return,
@@ -606,6 +612,128 @@ mod intent_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        Patience, Refusal, Why,
+        fake::{World, plain},
+    };
+    use fuyu_api::{Inbound, PluginRuntime::{self, Node, Rust}};
+    use serde_json::json;
+    use std::sync::atomic::Ordering::SeqCst;
+
+    const SOURCE: &str = "@a/sender";
+    const TARGET: &str = "@b/receiver";
+    const VIEWS: &str = r#"
+points = [
+    { kind = "plugin-window/v1", id = "doc", title = { zh = "窗", en = "Window" }, window = "normal" },
+    { kind = "island.page/v2", id = "first", title = { zh = "页", en = "Page" } },
+]
+commands = [
+    { id = "receive", title = { zh = "收", en = "Receive" }, view = "doc", accepts = ["files"] },
+    { id = "visit", title = { zh = "看", en = "Visit" }, opens_island = true, opens_links = ["visit"] },
+]
+"#;
+
+    fn package(world: &World, plugin: &str, script: &str, runtime: PluginRuntime) -> std::path::PathBuf {
+        world.fakes.node.store(true, SeqCst);
+        world.fakes.script(script, || plain(&[], |message, out| {
+            if let Inbound::Command { id, .. } = message {
+                out.done(*id, Value::Null);
+            }
+            Ok(())
+        }));
+        let extra = if plugin == TARGET { VIEWS } else { "" };
+        let folder = world.package(plugin, "1.0.0", script, &format!("runtime = \"{}\"\n{extra}", runtime.as_str()));
+        if runtime == Node {
+            std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+        }
+        folder
+    }
+
+    async fn received(world: &World) -> [OpenTarget; 2] {
+        let kernel = &world.kernel;
+        let owner = |id: &str| Arc::downgrade(&kernel.receiver_packages().find(|p| &*p.id == id).unwrap());
+        let caller = Caller::of(&SOURCE.into()).with_by_user(true);
+        lock(&world.news).clear();
+        kernel.dispatch(
+            (TARGET, owner(TARGET)), "receive", "files", json!({"files":["example.txt"]}),
+            (caller, Some(owner(SOURCE))), || Ok(()),
+        ).await.unwrap();
+        kernel.dispatch_handed(
+            (TARGET, owner(TARGET)), "visit", json!({"handed":"link", "link":"fuyu://visit"}),
+        ).await.unwrap();
+        let mut requests = std::mem::take(&mut *lock(&world.news)).into_iter().filter_map(|news| match news {
+            News::OpenWindow { window, at: None, .. } => Some(window),
+            News::Open { page, by_user: true, .. } => Some(page),
+            _ => None,
+        });
+        let targets = [requests.next().unwrap(), requests.next().unwrap()];
+        assert!(requests.next().is_none());
+        assert_eq!(targets[0], "doc");
+        assert_eq!(targets[1], "first");
+        check(kernel, &targets, true);
+        targets
+    }
+
+    fn check(kernel: &Kernel, targets: &[OpenTarget; 2], current: bool) {
+        for (target, kind) in targets.iter().zip([Point::Window, Point::IslandPage]) {
+            assert!(target.is_bound());
+            assert!(target.try_enter(kernel, SOURCE, kind).is_none());
+            assert!(target.try_enter(kernel, TARGET, Point::Widget).is_none());
+            assert_eq!(target.try_enter(kernel, TARGET, kind).is_some(), current);
+        }
+    }
+
+    #[tokio::test]
+    async fn delivered_commands_do_not_open_replacements_or_reinstalled_snapshots() {
+        for (sender, receiver, next) in [(Rust, Node, Node), (Node, Rust, Rust), (Rust, Node, Rust), (Node, Rust, Node)] {
+            let world = World::new();
+            let k = &world.kernel;
+            k.install(package(&world, SOURCE, "sender", sender), false, Patience::User).await.unwrap();
+            k.install(package(&world, TARGET, "old", receiver), false, Patience::User).await.unwrap();
+            let old = received(&world).await;
+            let original = k.receiver_packages().find(|p| &*p.id == TARGET).unwrap();
+            k.install(package(&world, TARGET, "new", next), false, Patience::User).await.unwrap();
+            check(k, &old, false);
+            let replaced = received(&world).await;
+            let snapshot = k.snapshots(TARGET).remove(0);
+            k.go_back_to(TARGET, &snapshot.name).await.unwrap();
+            assert_eq!(k.receiver_packages().find(|p| &*p.id == TARGET).unwrap().folder, original.folder);
+            check(k, &old, false);
+            check(k, &replaced, false);
+            let restored = received(&world).await;
+            if next == receiver {
+                k.turn_off(TARGET, Why::User).await.unwrap();
+            } else {
+                k.uninstall(TARGET, false).await.unwrap();
+            }
+            check(k, &restored, false);
+            assert_eq!(world.heard(TARGET, r#""command":"receive""#), 3);
+            k.close().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn delayed_views_survive_a_restart_and_a_failed_trial_of_another_installation() {
+        let world = World::new();
+        let k = &world.kernel;
+        k.install(package(&world, SOURCE, "sender", Rust), false, Patience::User).await.unwrap();
+        k.install(package(&world, TARGET, "old", Node), false, Patience::User).await.unwrap();
+        let targets = received(&world).await;
+        world.until(|w| w.kernel.status(TARGET) == Some(Status::Idle)).await;
+        check(k, &targets, true);
+        k.command(TARGET, "receive", None).await.unwrap();
+        check(k, &targets, true);
+        let launches = world.fakes.launches.load(SeqCst);
+        k.set_locale("en-US");
+        world.until(|w| w.fakes.launches.load(SeqCst) > launches && w.kernel.status(TARGET) == Some(Status::Running)).await;
+        check(k, &targets, true);
+        lock(&world.fakes.refuse).push(Refusal::Failed("trial refused".into()));
+        let result = k.install(package(&world, TARGET, "bad", Rust), false, Patience::User).await;
+        assert!(result.unwrap_err().contains("trial refused"));
+        world.up(TARGET).await;
+        check(k, &targets, true);
+        k.close().await;
+    }
 
     #[tokio::test(start_paused = true)]
     async fn forwarding_keeps_the_path_but_never_the_seal_or_an_expired_press() {

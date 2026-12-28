@@ -6,8 +6,131 @@ use std::{
 
 use fuyu_api::{Edit, Point, Surface};
 use serde_json::Value;
+use tokio::sync::{OwnedMutexGuard, OwnedRwLockReadGuard};
 
-use crate::{Kernel, Package, Status};
+use crate::{Kernel, Package, Plugin, Status};
+
+#[must_use]
+pub struct OpenGuard {
+    _gate: OwnedMutexGuard<()>,
+    _changing: OwnedRwLockReadGuard<()>,
+}
+
+fn guard_point(
+    kernel: &Kernel,
+    owner: &Weak<Package>,
+    plugin: &str,
+    kind: Point,
+    id: &str,
+) -> Option<OpenGuard> {
+    let shared = &kernel.0;
+    let changing = Arc::clone(&shared.changes).try_read_owned().ok()?;
+    let book = shared.book.try_lock().ok()?;
+    let unit = book.units.get(plugin)?;
+    let gate = Arc::clone(&unit.gate.serial).try_lock_owned().ok()?;
+    let entry = book.roster.plugins.get(plugin)?;
+    let package = book.packages.get(plugin)?;
+    let manifest = &package.manifest;
+    let usable = match *unit.status.try_lock().ok()? {
+        Status::Running | Status::Idle => true,
+        Status::Starting => matches!(kind, Point::Window | Point::IslandPage),
+        _ => false,
+    };
+    if shared.closing.load(Ordering::SeqCst)
+        || !owner.ptr_eq(&Arc::downgrade(package))
+        || !book.roster.on(plugin)
+        || entry.updating.is_some()
+        || unit.tx.is_closed()
+        || !usable
+        || package.id.as_ref() != plugin
+        || manifest.id != plugin
+        || manifest.version != entry.version
+        || manifest.runtime != entry.runtime
+        || package.folder != shared.packages().join(&entry.folder)
+        || !manifest.points.iter().any(|point| point.kind == kind && point.id == id)
+    {
+        return None;
+    }
+    Some(OpenGuard { _gate: gate, _changing: changing })
+}
+
+#[derive(Clone)]
+pub struct OpenTarget {
+    id: String,
+    origin: Option<(Weak<Package>, Point)>,
+}
+
+impl OpenTarget {
+    pub(crate) fn received(package: &Arc<Package>, kind: Point, id: String) -> Self {
+        Self { id, origin: Some((Arc::downgrade(package), kind)) }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.id
+    }
+
+    pub fn is_bound(&self) -> bool {
+        self.origin.is_some()
+    }
+
+    pub fn try_enter(&self, kernel: &Kernel, plugin: &str, kind: Point) -> Option<OpenGuard> {
+        let (owner, expected) = self.origin.as_ref()?;
+        if *expected != kind {
+            return None;
+        }
+        guard_point(kernel, owner, plugin, kind, &self.id)
+    }
+
+    pub fn belongs_to(&self, plugin: &Plugin) -> bool {
+        let Some((owner, _)) = &self.origin else { return false };
+        owner.upgrade().is_some_and(|package| {
+            package.id == plugin.id
+                && plugin.manifest.as_ref().is_some_and(|now| Arc::ptr_eq(now, &package.manifest))
+        })
+    }
+}
+
+impl From<String> for OpenTarget {
+    fn from(id: String) -> Self {
+        Self { id, origin: None }
+    }
+}
+
+impl From<&str> for OpenTarget {
+    fn from(id: &str) -> Self {
+        id.to_owned().into()
+    }
+}
+
+impl fmt::Display for OpenTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.id, f)
+    }
+}
+
+impl fmt::Debug for OpenTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.id, f)
+    }
+}
+
+impl PartialEq for OpenTarget {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl PartialEq<str> for OpenTarget {
+    fn eq(&self, other: &str) -> bool {
+        self.id == other
+    }
+}
+
+impl PartialEq<&str> for OpenTarget {
+    fn eq(&self, other: &&str) -> bool {
+        self.id == *other
+    }
+}
 
 #[derive(Clone)]
 pub struct WidgetOwner(Weak<Package>);
@@ -20,31 +143,7 @@ impl WidgetOwner {
         widget: &str,
         apply: impl FnOnce() -> T,
     ) -> Option<T> {
-        let shared = &kernel.0;
-        let _changing = shared.changes.try_read().ok()?;
-        let _gate = {
-            let book = shared.book.try_lock().ok()?;
-            let unit = book.units.get(plugin)?;
-            let gate = Arc::clone(&unit.gate.serial).try_lock_owned().ok()?;
-            let entry = book.roster.plugins.get(plugin)?;
-            let package = book.packages.get(plugin)?;
-            let manifest = &package.manifest;
-            if shared.closing.load(Ordering::SeqCst)
-                || !self.0.ptr_eq(&Arc::downgrade(package))
-                || !book.roster.on(plugin)
-                || entry.updating.is_some()
-                || unit.tx.is_closed()
-                || !matches!(*unit.status.try_lock().ok()?, Status::Running | Status::Idle)
-                || manifest.id != plugin
-                || manifest.version != entry.version
-                || manifest.runtime != entry.runtime
-                || package.folder != shared.packages().join(&entry.folder)
-                || !manifest.points.iter().any(|point| point.kind == Point::Widget && point.id == widget)
-            {
-                return None;
-            }
-            gate
-        };
+        let _guard = guard_point(kernel, &self.0, plugin, Point::Widget, widget)?;
         Some(apply())
     }
 }
@@ -78,7 +177,7 @@ pub enum News {
     Commands,
     Open {
         plugin: Arc<str>,
-        page: String,
+        page: OpenTarget,
         by_user: bool,
     },
     Fold,
@@ -91,7 +190,7 @@ pub enum News {
     },
     OpenWindow {
         plugin: Arc<str>,
-        window: String,
+        window: OpenTarget,
         at: Option<WindowAt>,
     },
     CloseWindow {

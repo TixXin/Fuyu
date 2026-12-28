@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use app_kernel::{Plugin, Status};
+use app_kernel::{OpenGuard, OpenTarget, Plugin, Status};
 use app_shell_ui::{Popup, Stays};
 use fuyu_api::{Failure, Point, PointEntry};
 use fuyu_contracts_island::{EdgeWindow, UpdateWindow, WindowKind};
@@ -13,6 +13,7 @@ pub(super) struct Checked {
     pub(super) point: PointEntry,
     pub(super) edge: Option<EdgeWindow>,
     pub(super) existing: Option<Held>,
+    pub(super) opening: Option<OpenTarget>,
     replaced_hidden: bool,
 }
 
@@ -58,14 +59,54 @@ pub(super) fn closed() -> Failure {
     Failure::new(Failure::CANCELLED, "window closed")
 }
 
+pub(super) struct ActiveBridge {
+    bridge: Rc<Bridge>,
+    _guard: Option<OpenGuard>,
+}
+
+impl std::ops::Deref for ActiveBridge {
+    type Target = Bridge;
+
+    fn deref(&self) -> &Bridge {
+        &self.bridge
+    }
+}
+
 impl Inside {
+    fn registered(&self) -> Option<Rc<Bridge>> {
+        self.bridge.upgrade().filter(|bridge| {
+            bridge.popups.borrow().get(&self.at).is_some_and(|held| std::ptr::eq(self, &*held.host))
+        })
+    }
+
+    pub(super) fn callback(&self, cx: &mut App) -> Option<ActiveBridge> {
+        let active = self.bridge();
+        if active.is_none() && let Some(bridge) = self.registered() {
+            bridge.remove_window(&self.at, cx);
+        }
+        active
+    }
+
+    pub(super) fn bridge(&self) -> Option<ActiveBridge> {
+        let bridge = self.registered()?;
+        let guard = match &*self.opening.borrow() {
+            Some(target) => Some(target.try_enter(bridge.kernel()?.as_ref(), &self.at.plugin, Point::Window)?),
+            None => None,
+        };
+        Some(ActiveBridge { bridge, _guard: guard })
+    }
+
+    fn replaced_while_opening(&self, owner: Option<&Plugin>) -> bool {
+        self.opening.borrow().as_ref().is_some_and(|target| !owner.is_some_and(|owner| target.belongs_to(owner)))
+    }
+
     fn matches(&self, declared: &Declaration<'_>) -> bool {
         declared.as_ref().is_ok_and(|(_, edge)| *edge == self.edge)
     }
 
     fn stale(&self, plugins: &[Plugin]) -> bool {
         let owner = plugins.iter().find(|plugin| plugin.id == self.at.plugin);
-        !owner.is_some_and(changing) && !self.matches(&declaration(owner, &self.at))
+        self.replaced_while_opening(owner) || (!owner.is_some_and(changing) && !self.matches(&declaration(owner, &self.at)))
     }
 
     pub(super) fn confirm_popup(&self, bridge: &Bridge, cx: &mut App) -> bool {
@@ -117,7 +158,7 @@ impl Bridge {
         let declared = declaration(owner, &at);
         let mut existing = self.popups.borrow().get(&at).cloned();
         let mut replaced_hidden = false;
-        if let Some(held) = &existing && !held.host.matches(&declared) {
+        if let Some(held) = &existing && (held.host.replaced_while_opening(owner) || !held.host.matches(&declared)) {
             if owner.is_some_and(changing) {
                 return Err(Failure::new(Failure::NOT_READY, "插件还没准备好，请稍后再试 / Plugin not ready. Try again shortly."));
             }
@@ -126,7 +167,7 @@ impl Bridge {
             existing = None;
         }
         let (point, edge) = declared?;
-        Ok(Checked { at, point: point.clone(), edge, existing, replaced_hidden })
+        Ok(Checked { at, point: point.clone(), edge, existing, opening: None, replaced_hidden })
     }
 
     pub(super) fn restore_replaced(
@@ -145,8 +186,9 @@ impl Bridge {
         let Some(held) = self.popups.borrow_mut().remove(at) else { return };
         self.close_previews(at, cx);
         let host = held.host;
+        let opening = host.opening.borrow().is_some();
         if let Native::Popup(popup) = held.native {
-            if host.stays == Stays::UntilClosedWhereItWasPut && popup.read(cx).is_open()
+            if !opening && host.stays == Stays::UntilClosedWhereItWasPut && popup.read(cx).is_open()
                 && let Some(frame) = popup.read(cx).frame_on_screen()
             {
                 self.put_down(at, Some((frame.left, frame.top)), cx);
@@ -160,7 +202,9 @@ impl Bridge {
             host.seen(self, None, cx);
         } else {
             self.rooms.borrow_mut().remove(at);
-            host.publish(self);
+            if !opening {
+                host.publish(self);
+            }
         }
         self.views.borrow_mut().remove(at);
         self.failed.borrow_mut().remove(at);
@@ -172,3 +216,151 @@ impl Bridge {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod received {
+    use std::{cell::Cell, rc::Rc, sync::Arc};
+
+    use app_kernel::News;
+    use app_shell_core::arbiter::desk::Desk;
+    use app_shell_ui::{Deed, Host, Island, PageEntry, PopupHost, Room};
+    use fuyu_api::{Caller, Inbound, Point};
+    use fuyu_contracts_island::{OpenInstance, UpdateWindow};
+    use gpui::{AnyElement, App, Empty, IntoElement, Pixels, Size, TestAppContext, Window};
+    use serde_json::json;
+    use tokio::runtime::{Builder, Runtime};
+
+    use super::{At, Bridge};
+    use crate::offer::fake::{World, lock, plain};
+
+    const ID: &str = "@a/document";
+    const VIEWS: &str = r#"
+points = [
+    { kind = "island.page/v2", id = "first", title = { zh = "页", en = "Page" } },
+    { kind = "plugin-window/v1", id = "doc", title = { zh = "窗", en = "Document" }, window = "small" },
+    { kind = "plugin-window/v1", id = "peek", title = { zh = "侧", en = "Preview" }, window = "side", beside = "doc" },
+]
+commands = [
+    { id = "page", title = { zh = "页", en = "Page" }, opens_island = true, accepts = ["files"] },
+    { id = "window", title = { zh = "开", en = "Open" }, view = "doc", accepts = ["files"] },
+    { id = "side", title = { zh = "侧", en = "Preview" }, view = "peek", accepts = ["files"] },
+    { id = "sync", title = { zh = "同步", en = "Sync" } },
+]
+"#;
+
+    struct Wing(Cell<usize>);
+    impl Host for Wing {
+        fn page(&self, _: &PageEntry, _: Size<Pixels>, _: &mut Window, _: &mut App) -> AnyElement { Empty.into_any_element() }
+        fn banner(&self, _: &str, _: &str, _: &mut Window, _: &mut App) -> AnyElement { Empty.into_any_element() }
+        fn told(&self, _: Deed, _: &mut App) {}
+        fn utc_offset_minutes(&self) -> i32 { 0 }
+        fn opens_beside(&self, page: &str, by_user: bool, _: &mut App) -> bool {
+            assert!(by_user && page == "@a/document#first");
+            self.0.set(self.0.get() + 1);
+            self.0.get() == 1
+        }
+    }
+
+    fn setup(cx: &mut TestAppContext) -> (Runtime, World) {
+        cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        let world = runtime.block_on(async {
+            let world = World::new();
+            world.fakes.script("views", || plain(&[], |message, out| {
+                if let Inbound::Command { id, .. } = message { out.done(*id, json!(null)); }
+                Ok(())
+            }));
+            world.install(ID, "views", VIEWS).await;
+            world.up(ID).await;
+            world
+        });
+        (runtime, world)
+    }
+
+    async fn receive(world: &World, command: &str) -> News {
+        let package = world.kernel.receiver_packages().next().unwrap();
+        lock(&world.news).clear();
+        world.kernel.dispatch(
+            (ID, Arc::downgrade(&package)), command, "files", json!({"files":["sample.txt"]}),
+            (Caller::new().with_by_user(true), None), || Ok(()),
+        ).await.unwrap();
+        lock(&world.news).drain(..).find(|n| matches!(n, News::Open { .. } | News::OpenWindow { .. })).unwrap()
+    }
+
+    #[gpui::test]
+    fn delayed_requests_leave_the_hidden_island_and_the_replacements_window_alone(cx: &mut TestAppContext) {
+        let (runtime, world) = setup(cx);
+        let (bridge, teller) = Bridge::new(false);
+        let wanted = Rc::new(Cell::new(false));
+        let calls = wanted.clone();
+        bridge.on_wanted(move || calls.set(true));
+        let wing = Rc::new(Wing(Cell::new(0)));
+        let host = wing.clone();
+        let island = cx.add_window(move |_, _| {
+            Island::new(host, Default::default(), Desk::default(), Room { width: 1000.0, height: 700.0 })
+        });
+        island.update(cx, |island, window, cx| island.show(false, window, cx)).unwrap();
+        bridge.kernel.replace(Some(world.kernel.clone()));
+        teller.ready(world.kernel.clone());
+        for command in ["page", "side", "window"] {
+            teller.news(runtime.block_on(receive(&world, command)));
+        }
+        runtime.block_on(world.install(ID, "views", VIEWS));
+        let request = OpenInstance { window: "doc".into(), ..Default::default() };
+        let current = cx.update(|cx| bridge.show_window(ID, request, false, cx)).unwrap();
+        cx.run_until_parked();
+        assert!(current.info.borrow().visible);
+        let hide = UpdateWindow { id: "doc".into(), visible: Some(false), ..Default::default() };
+        cx.update(|cx| bridge.change_window(ID, hide, true, cx)).unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| bridge.feed(island, cx));
+        cx.run_until_parked();
+        assert!(!wanted.get() && wing.0.get() == 0);
+        island.update(cx, |island, _, _| assert!(!island.is_open())).unwrap();
+        assert!(current.bridge().is_some() && current.hidden.get() && !current.info.borrow().visible);
+        assert_eq!(bridge.popups.borrow().len(), 1);
+        runtime.block_on(world.kernel.command(ID, "sync", None)).unwrap();
+        assert_eq!(world.heard(ID, "handed-back"), 0);
+        teller.news(runtime.block_on(receive(&world, "page")));
+        cx.run_until_parked();
+        assert!(wanted.get() && wing.0.get() == 1);
+        island.update(cx, |island, _, _| assert!(!island.is_open())).unwrap();
+        teller.news(runtime.block_on(receive(&world, "page")));
+        teller.news(runtime.block_on(receive(&world, "side")));
+        cx.run_until_parked();
+        assert_eq!(wing.0.get(), 2);
+        island.update(cx, |island, _, _| assert_eq!(island.active_page().unwrap().as_ref(), "@a/document#first")).unwrap();
+        runtime.block_on(world.kernel.command(ID, "sync", None)).unwrap();
+        assert_eq!(world.heard(ID, "handed-back"), 1);
+        cx.update(|cx| bridge.close_popup(ID, "doc", cx));
+        runtime.block_on(world.kernel.close());
+    }
+
+    #[gpui::test]
+    fn a_late_failure_before_first_show_cannot_reach_a_replacement(cx: &mut TestAppContext) {
+        let (runtime, world) = setup(cx);
+        let (bridge, _) = Bridge::new(false);
+        bridge.kernel.replace(Some(world.kernel.clone()));
+        let News::OpenWindow { plugin, window, at } = runtime.block_on(receive(&world, "window")) else { panic!() };
+        let key = At::new(ID, Point::Window, "doc");
+        let pending = cx.update(|cx| {
+            bridge.open_popup(&plugin, window, at, cx);
+            bridge.popups.borrow()[&key].host.clone()
+        });
+        runtime.block_on(world.install(ID, "views", VIEWS));
+        cx.update(|cx| PopupHost::failed(&*pending, cx));
+        cx.run_until_parked();
+        assert!(!bridge.active(&key));
+        assert!(bridge.popups.borrow().is_empty());
+        let News::OpenWindow { window, .. } = runtime.block_on(receive(&world, "window")) else { panic!() };
+        cx.update(|cx| bridge.open_popup(ID, window, None, cx));
+        cx.run_until_parked();
+        assert!(bridge.active(&key));
+        cx.update(|cx| PopupHost::failed(&*pending, cx));
+        assert!(bridge.active(&key));
+        cx.update(|cx| bridge.close_popup(ID, "doc", cx));
+        runtime.block_on(world.kernel.command(ID, "sync", None)).unwrap();
+        assert_eq!(world.heard(ID, "handed-back"), 0);
+        runtime.block_on(world.kernel.close());
+    }
+}
