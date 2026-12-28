@@ -104,7 +104,7 @@ async fn both_runtimes_keep_the_displayed_install_and_update_across_progress_and
             let world = if installed { roster("first", runtime).await } else { World::new() };
             let market = market(&world, runtime);
             let (item, offer) = shown(&market);
-            assert_eq!(market.shelf().items, [item.clone()]);
+            assert_eq!(market.shelf().items.as_slice(), std::slice::from_ref(&item));
             assert_eq!(item.installed.as_deref(), installed.then_some("1.0.0"));
             assert_eq!(item.can_update, installed);
             assert_eq!((item.version.as_str(), item.runtime), ("2.0.0", runtime));
