@@ -27,6 +27,7 @@ pub struct Button {
     shortcut: SharedString,
     unseen: bool,
     confirm: Option<SharedString>,
+    confirm_name: Option<SharedString>,
     delay: Duration,
     name: SharedString,
     tooltip: bool,
@@ -41,6 +42,7 @@ struct Question {
     label: SharedString,
     name: SharedString,
     prompt: SharedString,
+    confirm_name: Option<SharedString>,
     shortcut: SharedString,
 }
 
@@ -88,6 +90,7 @@ impl Button {
             shortcut: SharedString::default(),
             unseen: false,
             confirm: None,
+            confirm_name: None,
             delay: Duration::ZERO,
             name: SharedString::default(),
             tooltip: true,
@@ -150,6 +153,12 @@ impl Button {
 
     pub fn confirm(mut self, label: impl Into<SharedString>) -> Self {
         self.confirm = Some(label.into());
+        self
+    }
+
+    pub fn confirm_name(mut self, name: impl Into<SharedString>) -> Self {
+        let name = name.into();
+        self.confirm_name = (!name.trim().is_empty()).then_some(name);
         self
     }
 
@@ -242,6 +251,7 @@ impl Button {
                 label: self.label.clone(),
                 name: self.name.clone(),
                 prompt: prompt.clone(),
+                confirm_name: self.confirm_name.clone(),
                 shortcut: self.shortcut.clone(),
             });
             if state.asking() && (!live || state.question != question) {
@@ -300,7 +310,8 @@ impl RenderOnce for Button {
         } else {
             self.label.clone()
         };
-        let said = if asking || self.name.is_empty() { label.clone() } else { self.name.clone() };
+        let name = if self.name.is_empty() { &self.label } else { &self.name };
+        let said = if asking { self.confirm_name.as_ref().unwrap_or(&label) } else { name };
         let height = theme.control_height(if circle { Size::M } else { self.size });
         let letters = match self.size {
             Size::Xs | Size::S => Size::S,
@@ -318,12 +329,12 @@ impl RenderOnce for Button {
             Size::L => Size::M,
             Size::Xl => Size::L,
         }));
-        let tip = if bare { said.clone() } else if self.name != self.label { self.name.clone() } else { SharedString::default() };
+        let tip = if bare { name.clone() } else if self.name != self.label { self.name.clone() } else { SharedString::default() };
         let tip = if self.more.is_empty() { tip } else { format!("{tip}\n{}", self.more).into() };
 
         div()
             .id(self.id)
-            .when(interactive, |made| made.role(Role::Button).aria_label(said))
+            .when(interactive, |made| made.role(Role::Button).aria_label(said.clone()))
             .when(asking, |made| made.a11y_synthetic_children(|tree| tree.parent_node().set_live(Live::Polite)))
             .aria_disabled(off)
             .when(self.busy, |made| made.aria_description(Word::Busy.shared(theme.lang)))
