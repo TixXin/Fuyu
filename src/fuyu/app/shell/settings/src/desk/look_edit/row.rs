@@ -238,7 +238,7 @@ impl LookSnapshot {
 
 pub(super) enum Proposal {
     Reset,
-    Edit { settings: LookSettings, same_form_value: bool },
+    Edit { settings: Box<LookSettings>, same_form_value: bool },
 }
 
 impl Proposal {
@@ -289,5 +289,5 @@ pub(super) fn proposal(
     if !look::store(&mut settings, key, value) {
         return Err(InvalidInput);
     }
-    Ok(Proposal::Edit { settings, same_form_value: field.control.value().as_ref() == Some(value) })
+    Ok(Proposal::Edit { settings: Box::new(settings), same_form_value: field.control.value().as_ref() == Some(value) })
 }

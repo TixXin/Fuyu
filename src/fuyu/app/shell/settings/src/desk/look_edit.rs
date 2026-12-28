@@ -125,7 +125,7 @@ impl Request<'_> {
                 }
                 let now = row::decode(&Value::Object(before.clone()))?;
                 if let row::Proposal::Edit { settings, same_form_value } = proposed
-                    && (*same_form_value || now == *settings)
+                    && (*same_form_value || now == **settings)
                 {
                     return Ok(None);
                 }

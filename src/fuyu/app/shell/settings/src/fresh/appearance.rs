@@ -273,7 +273,7 @@ impl Page {
             Ok(LookSave::Saved(undo)) => Outcome::Saved(undo),
             Ok(LookSave::Unchanged) => Outcome::Unchanged,
             Ok(LookSave::Undone) => Outcome::Undone,
-            Err(LookError::WriteFailed) => edit.map_or(Outcome::UndoFailed, Outcome::Failed),
+            Err(LookError::WriteFailed) => edit.map_or(Outcome::UndoFailed, |edit| Outcome::Failed(Box::new(edit))),
             Err(error) => Outcome::Error(error),
         };
         notice.review(look, false, self.fonts.is_some());

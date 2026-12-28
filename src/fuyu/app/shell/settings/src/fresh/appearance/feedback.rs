@@ -15,7 +15,7 @@ pub(super) enum Outcome {
     Unchanged,
     Undone,
     Unconfirmed,
-    Failed(Edit),
+    Failed(Box<Edit>),
     UndoFailed,
     Checked,
     Error(LookError),
@@ -296,7 +296,7 @@ impl FreshSettings {
             }
             Action::Retry => {
                 if let Outcome::Failed(edit) = page.notices.remove(index).outcome {
-                    self.save_look(Request::Retry(edit), window, cx);
+                    self.save_look(Request::Retry(*edit), window, cx);
                 }
             }
             Action::Keep => {
