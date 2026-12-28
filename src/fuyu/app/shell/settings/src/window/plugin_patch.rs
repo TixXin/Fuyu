@@ -135,6 +135,7 @@ impl Owner {
 pub(super) struct Forms {
     owners: BTreeMap<String, Owner>,
     typing: BTreeMap<String, edits::Input>,
+    tables: changed::Tables,
     record_resets: BTreeSet<SharedString>,
     path_form: Arc<()>,
 }
@@ -257,6 +258,11 @@ fn ordinary(s: &Setting) -> bool {
         && !matches!(s.kind, SettingKind::Hotkey if s.details().is_ok_and(|d| !d.command.is_empty()))
 }
 
+fn editable<'a>(entry: &'a Entry, name: &str) -> Option<&'a Setting> {
+    entry.settings.iter().find(|field| field.key == name)
+        .filter(|field| ordinary(field) && entry.values.contains_key(name) && entry.editable(field))
+}
+
 impl SettingsWindow {
     pub(super) fn plugin_key(&self, key: &str) -> bool {
         spec::parts(key).is_some_and(|(plugin, _)| {
@@ -268,10 +274,7 @@ impl SettingsWindow {
         let (plugin, name) = spec::parts(key)?;
         let owner = self.forms.owners.get(plugin)?;
         let entry = owner.projected(self.plugin_entry(plugin)?);
-        let field = entry.settings.iter().find(|field| field.key == name)?;
-        if !ordinary(field) || !entry.editable(field) || !entry.values.contains_key(name) {
-            return None;
-        }
+        let field = editable(&entry, name)?;
         Some((field.clone(), entry.now(field).clone()))
     }
 
@@ -290,7 +293,7 @@ impl SettingsWindow {
         &self.facts.entries
     }
 
-    pub(super) fn replace_forms(&mut self, forms: Forms, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn replace_forms(&mut self, mut forms: Forms, window: &mut Window, cx: &mut Context<Self>) {
         self.retire_inputs();
         for (plugin, old) in &self.forms.owners {
             if !forms.owners.get(plugin).is_some_and(|now| Arc::ptr_eq(&old.opened.manifest, &now.opened.manifest)) {
@@ -308,12 +311,16 @@ impl SettingsWindow {
             self.plugin_views.mount.respec(&self.form, old, &self.facts.entries, self.lang, window, cx);
         }
         self.leave_changed_form();
+        forms.tables = self.forms.tables.retire();
         self.forms = forms;
     }
 
     pub(super) fn display_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.forms.record_resets.clear();
-        if self.page != pages::CHANGED { self.leave_changed_form(); }
+        if !matches!(self.page, pages::PLUGINS | pages::CHANGED) {
+            self.leave_changed_form();
+            self.forms.tables.clear();
+        }
         let mut saved = Vec::new();
         for (index, entry) in self.facts.entries.iter_mut().enumerate() {
             if let Some(owner) = self.forms.owners.get(&entry.plugin) && !owner.pending.is_empty() {
@@ -328,10 +335,8 @@ impl SettingsWindow {
             return;
         }
         let mut made = self.form_with_plugin_views(self.chosen.as_deref());
+        self.select_form(window, cx);
         let resets = self.plugin_resets(&mut made);
-        if self.page == pages::CHANGED && (!resets.is_empty() || !self.forms.record_resets.is_empty()) {
-            self.enter_changed_form(window, cx);
-        }
         if drafts {
             for field in made.sections.iter_mut().flat_map(|section| &mut section.fields) {
                 if field.wrong.is_empty() && matches!(field.control, app_kit::form::Control::Records { .. })
@@ -342,6 +347,7 @@ impl SettingsWindow {
                 }
             }
         }
+        self.bind_tables(&mut made, window, cx);
         self.look_up(cx);
         for (index, values) in saved {
             self.facts.entries[index].values = values;
