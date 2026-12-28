@@ -40,7 +40,7 @@ impl PluginForm {
         Self {
             mount, options, kernel, typed: HashMap::new(),
             _run: cx.subscribe_in(form, window, FreshSettings::run_plugin_action),
-            _reset: cx.subscribe_in(form, window, FreshSettings::look_reset),
+            _reset: cx.subscribe_in(form, window, FreshSettings::form_reset),
         }
     }
 
@@ -205,7 +205,7 @@ impl FreshSettings {
                     Some(value) => self.plugin_form.typed.insert(event.key.clone(), value.clone()),
                     None => self.plugin_form.typed.remove(&event.key),
                 };
-                self.plugin_typed(event);
+                self.plugin_typed(event, cx);
             }
             if before != self.plugin_edit.has_input(&event.key) && self.options_watch(&event.key) {
                 self.fill(window, cx);
@@ -250,7 +250,7 @@ impl FreshSettings {
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
         self.plugin_form.mount.respec(&self.form, made, &self.known.facts.entries, lang, window, cx);
-        self.register_look_resets(window, cx);
+        self.register_form_resets(window, cx);
         self.show_places(cx);
         self.show_beside(window, cx);
         if pages::plugin_of(&self.at).is_some() {

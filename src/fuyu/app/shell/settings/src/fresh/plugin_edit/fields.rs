@@ -47,6 +47,7 @@ fn display(control: &mut Control, input: &Given) {
 
 enum Content {
     Hidden,
+    Reset,
     Control(Box<Control>),
     Table(Box<Setting>, Json),
 }
@@ -62,6 +63,7 @@ impl From<Input> for Draft {
         let target = input.target;
         let (page, title) = (target.page.clone(), target.field.title.clone());
         let content = match input.value {
+            Given::Reset => Content::Reset,
             Given::Table(table) => Content::Table(Box::new(target.field), table),
             Given::Plain(_) if target.path() => Content::Hidden,
             value => {
@@ -111,6 +113,7 @@ fn table_read_only(field: &Setting, table: &Json, lang: Lang, tone: Tone) -> Con
 impl Draft {
     fn row(&self, key: &str, lang: Lang) -> Field {
         let control = match &self.content {
+            Content::Reset => Control::Status { text: Word::RestoreOne.shared(lang), tone: Tone::Warn },
             Content::Hidden => read_only(None, lang, Tone::Warn),
             Content::Control(control) => read_only(Some(control), lang, Tone::Warn),
             Content::Table(field, table) => table_read_only(field, table, lang, Tone::Warn),
@@ -225,7 +228,9 @@ impl FreshSettings {
                 } else if row.blocked.is_empty() && entry.editable(field) {
                     state.fields.insert(row.key.clone(), row.clone());
                     if let Some(pending) = state.pending.get(&row.key) {
-                        display(&mut row.control, &pending.input.value);
+                        if !super::options::dynamic(field) {
+                            display(&mut row.control, &pending.input.value);
+                        }
                         row.help = if row.help.is_empty() { Word::SavingSetting.shared(lang) }
                             else { format!("{} · {}", Word::SavingSetting.text(lang), row.help).into() };
                     }
