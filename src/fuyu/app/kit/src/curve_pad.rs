@@ -20,6 +20,7 @@ pub struct CurvePad {
     points: [f64; 4],
     range: (f64, f64),
     trace: Vec<f64>,
+    reference: Vec<f64>,
     send: Option<Choose<[f64; 4]>>,
 }
 
@@ -31,7 +32,12 @@ struct Held {
 
 impl CurvePad {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, points: [f64; 4], range: (f64, f64)) -> Self {
-        Self { id: id.into(), name: name.into(), points, range, trace: Vec::new(), send: None }
+        Self { id: id.into(), name: name.into(), points, range, trace: Vec::new(), reference: Vec::new(), send: None }
+    }
+
+    pub fn reference(mut self, values: Vec<f64>) -> Self {
+        self.reference = values;
+        self
     }
 
     pub fn trace(mut self, values: Vec<f64>) -> Self {
@@ -119,7 +125,13 @@ impl RenderOnce for CurvePad {
         let trace = if draft.is_some() { Vec::new() } else { self.trace };
         let shown = draft.unwrap_or(saved);
         let send = self.send;
-        Canvas::new(self.id, self.name, SIDE, TALL, plot.ops(shown, &trace)).on_point(move |(phase, at), window, cx| {
+        let mut ops = plot.ops(shown, &trace);
+        if self.reference.len() > 1 {
+            let last = (self.reference.len() - 1) as f64;
+            let path = self.reference.into_iter().enumerate().map(|(at, value)| plot.spot(at as f64 / last, value.clamp(plot.low, plot.high))).collect();
+            ops.insert(0, Op::Path(path, 1.0, Tone::Dim));
+        }
+        Canvas::new(self.id, self.name, SIDE, TALL, ops).on_point(move |(phase, at), window, cx| {
             let done = matches!(phase, Phase::Click | Phase::End);
             let points = held.update(cx, |held, cx| {
                 let mut points = held.draft.unwrap_or(saved);

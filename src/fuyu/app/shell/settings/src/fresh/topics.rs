@@ -192,7 +192,8 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {
+    pub(super) fn topic_spec(&self, theme: &Theme) -> Option<FormSpec> {
+        let lang = theme.lang;
         if pages::sources(&self.at).is_empty() && !pages::gathers(&self.at) {
             return None;
         }
@@ -205,7 +206,7 @@ impl FreshSettings {
             sections.retain(|section| !section.fields.is_empty());
         }
         if self.at == pages::MOTION {
-            motion::beside_cards(&mut sections);
+            motion::beside_cards(&mut sections, self.curves_open, theme, self.known.island.motion);
         }
         if self.at == pages::GESTURES {
             self.bind_gestures(&mut sections, lang);
@@ -350,6 +351,14 @@ impl FreshSettings {
             FormEvent::Change { key, value } if docks::handles(key) => self.choose_dock(key, value, window, cx),
             FormEvent::Change { key, value } => {
                 let lang = Theme::of(cx).lang;
+                if self.at == pages::MOTION {
+                    self.stop_sample(window, cx);
+                    if !motion::valid_points(key, value) {
+                        let why = crate::row::say(("请填写四个坐标，x 在 0 到 1 之间，y 在 -0.3 到 1.3 之间", "Enter four coordinates with X from 0 to 1 and Y from -0.3 to 1.3."), lang);
+                        self.say_problem(Word::NotSaved, &why, cx);
+                        return;
+                    }
+                }
                 let sections = self.topic_sections(lang);
                 let field = sections.iter().flat_map(|section| &section.fields).find(|field| field.key == *key);
                 let before = field.map(|field| (field.title.clone(), field.control.value()));

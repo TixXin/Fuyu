@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Size, Theme, Tone,
     button::Button,
     empty::{Empty, EmptyKind},
     form::{Form, FormEvent, FormSpec},
@@ -46,7 +46,8 @@ pub(super) fn said(id: &'static str, message: SharedString, undo: Option<Button>
 }
 
 impl FreshSettings {
-    pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
+    pub(super) fn body_spec(&self, theme: &Theme) -> Option<FormSpec> {
+        let lang = theme.lang;
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
             page if pages::is_look(page) => {
@@ -59,7 +60,7 @@ impl FreshSettings {
                 }
                 sections
             }
-            _ => return self.topic_spec(lang),
+            _ => return self.topic_spec(theme),
         };
         Some(FormSpec {
             name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),

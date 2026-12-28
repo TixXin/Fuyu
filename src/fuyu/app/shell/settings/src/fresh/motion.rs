@@ -2,6 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use app_kit::{
     Motion, Radius, Size, Theme, Tone,
+    button::Button,
     curve_pad::CurvePad,
     form::{Control, Field, FormEvent, Section, Value},
     look_card::{Beat, LookCard, LookWall, Playing, Reel, Scene},
@@ -47,15 +48,46 @@ pub(super) fn is_card(key: &str) -> bool {
     key == OPENS_LIKE || SIDED.iter().any(|ends| key.ends_with(ends)) || key.ends_with(SWEEP) || key.ends_with(NUMBER)
 }
 
-pub(super) fn beside_cards(sections: &mut Vec<Section>) {
+pub(super) fn scaled(mut set: MotionSettings, rate: f64) -> MotionSettings {
+    set.speed *= rate;
+    set.close_speed *= rate;
+    set
+}
+
+pub(super) fn beside_cards(sections: &mut Vec<Section>, points: bool, theme: &Theme, set: MotionSettings) {
     for section in sections.iter_mut() {
-        section.fields.retain(|field| !is_card(&field.key));
+        section.fields.retain_mut(|field| {
+            let direction = if field.key.ends_with(OPEN_BEND) { Some(Direction::Open) }
+                else if field.key.ends_with(CLOSE_BEND) { Some(Direction::Close) } else { None };
+            if points && let Some(direction) = direction {
+                let curve = app_shell_ui::opening_timing(&set, &theme.motion, direction).height.curve;
+                field.control = Control::Text { value: fitted(curve).written().into(), placeholder: "0.22, 1, 0.36, 1".into() };
+                field.help = say(("输入 x1, y1, x2, y2。横坐标 0 到 1，纵坐标 -0.3 到 1.3", "Enter x1, y1, x2, y2. X ranges from 0 to 1, Y from -0.3 to 1.3."), theme.lang);
+                return true;
+            }
+            !is_card(&field.key)
+        });
         section.fields.sort_by_key(|field| field.key.ends_with("motion.reduced") || field.key.ends_with("power_mode"));
     }
     if let Some(first) = sections.first_mut() {
         first.title = SharedString::default();
     }
     sections.retain(|section| !section.fields.is_empty());
+}
+
+pub(super) fn valid_points(key: &str, value: &Value) -> bool {
+    if !key.ends_with(OPEN_BEND) && !key.ends_with(CLOSE_BEND) {
+        return true;
+    }
+    let Value::Text(text) = value else { return false };
+    let text = text.split_once(' ').and_then(|(first, rest)| {
+        app_shell_core::motion::pace::Pace::ALL.iter().any(|pace| pace.id() == first).then_some(rest)
+    }).unwrap_or(text.as_ref());
+    let values: Vec<_> = text.split([',', ' ']).filter(|s| !s.is_empty()).collect();
+    values.len() == 4 && values.iter().enumerate().all(|(index, part)| {
+        let range = if index % 2 == 0 { 0.0..=1.0 } else { BEND_LOW..=BEND_HIGH };
+        part.parse::<f64>().is_ok_and(|value| range.contains(&value))
+    })
 }
 
 fn millis(ms: f64) -> Duration {
@@ -143,15 +175,15 @@ fn preset(id: &str) -> Option<Preset> {
 }
 
 impl FreshSettings {
-    fn motion_field(&self, ends: &str, theme: &Theme) -> Option<(SharedString, Field)> {
-        self.topic_sections(theme.lang).into_iter().find_map(|section| {
-            let field = section.fields.into_iter().find(|field| field.key.ends_with(ends))?;
-            Some((section.title, field))
+    fn motion_field(fields: &[Section], ends: &str) -> Option<(SharedString, Field)> {
+        fields.iter().find_map(|section| {
+            let field = section.fields.iter().find(|field| field.key.ends_with(ends))?;
+            Some((section.title.clone(), field.clone()))
         })
     }
 
-    pub(super) fn openings(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let (title, field) = self.motion_field(OPENS_LIKE, theme)?;
+    pub(super) fn openings(&self, fields: &[Section], narrow: bool, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let (title, field) = Self::motion_field(fields, OPENS_LIKE)?;
         let (Control::Choice { options, value, .. } | Control::Select { options, value, .. }) = field.control else { return None };
         let colors = island_colors(&self.known.look.shown, theme);
         let cards = options.into_iter().filter_map(|option| {
@@ -173,11 +205,11 @@ impl FreshSettings {
                     let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
                 }))
         }).collect::<Vec<_>>();
-        let wall = LookWall::new(OPENS_LIKE, field.title, COLUMNS).cards(cards);
+        let wall = LookWall::new(OPENS_LIKE, field.title, if narrow { 2 } else { COLUMNS }).cards(cards);
         Some(headed(title, div().w_full().child(wall), theme))
     }
 
-    pub(super) fn sides(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn sides(&self, fields: &[Section], narrow: bool, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         if self.at != pages::MOTION {
             return None;
         }
@@ -188,16 +220,76 @@ impl FreshSettings {
         let columns = sides.into_iter().filter_map(|(title, direction, speed, pace, bend)| {
             let card = div().w_full().flex().flex_col().gap(theme.space(Size::M)).p(theme.space(Size::L))
                 .rounded(theme.radius(Radius::Large)).bg(theme.colors.card)
-                .child(self.speed_row(speed, theme, cx)?)
-                .child(self.pace_row(pace, theme, cx)?)
-                .child(self.curve_row(bend, direction, theme, cx)?);
-            Some(div().flex_1().min_w_0().child(headed(say(title, theme.lang), card, theme)))
+                .child(self.speed_row(fields, speed, theme, cx)?)
+                .child(self.pace_row(fields, pace, theme, cx)?)
+                .child(self.curve_row(fields, bend, direction, theme, cx)?);
+            let pane = if narrow { div().w_full() } else { div().flex_1().min_w_0() };
+            Some(pane.child(headed(say(title, theme.lang), card, theme)))
         }).collect::<Vec<_>>();
-        (!columns.is_empty()).then(|| div().w_full().flex().items_start().gap(theme.space(Size::L)).children(columns).into_any_element())
+        let row = div().w_full().flex().items_start().gap(theme.space(Size::L));
+        let row = if narrow { row.flex_col() } else { row };
+        (!columns.is_empty()).then(|| div().w_full().flex().flex_col().gap(theme.space(Size::M))
+            .child(self.motion_controls(theme, cx)).child(row.children(columns)).into_any_element())
     }
 
-    fn speed_row(&self, ends: &str, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let (_, field) = self.motion_field(ends, theme)?;
+    fn motion_controls(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        let rate = self.stage.rate;
+        let blocked = self.quiet_preview(cx) || !self.stage.can_play();
+        let buttons = [
+            ("sample-open", ("展开一次", "Open once"), Some(Direction::Open)),
+            ("sample-close", ("收起一次", "Close once"), Some(Direction::Close)),
+            ("sample-loop", ("循环", "Loop"), None),
+        ].map(|(id, name, direction)| {
+            let this = cx.weak_entity();
+            Button::new(id, say(name, lang)).size(Size::S).disabled(blocked).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.act_again(Act::Sample(direction, rate), window, cx));
+            })
+        });
+        let (stop, speed, sync) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        let speeds = [("1", "1×"), ("0.5", "0.5×"), ("0.25", "0.25×")].map(|(id, title)| app_kit::Opt::new(id, title));
+        let speed = Select::new("sample-rate", say(("预览速度", "Playback rate"), lang), speeds)
+            .value(rate.to_string()).disabled(blocked).on_pick(move |id, window, cx| {
+                let _ = speed.update(cx, |this, cx| {
+                    this.stop_sample(window, cx);
+                    this.stage.rate = id.parse().unwrap_or(1.0);
+                    cx.notify();
+                });
+            });
+        let stop = Button::new("sample-stop", say(("停止", "Stop"), lang)).size(Size::S)
+            .on_press(move |window, cx| {
+                let _ = stop.update(cx, |this, cx| {
+                    this.stop_replay();
+                    this.end_act(window, cx);
+                    this.turn_stage(window, cx);
+                });
+            });
+        let copy = Button::new("copy-opening", say(("复制展开参数到收起", "Copy opening to closing"), lang)).size(Size::S)
+            .on_press(move |window, cx| {
+                let _ = sync.update(cx, |this, cx| {
+                    let set = this.known.island.motion;
+                    if set.speed != set.close_speed {
+                        this.topic_event(&FormEvent::Change { key: "island/motion.close_speed".into(), value: Value::Number(set.speed) }, window, cx);
+                    }
+                    if (set.open_pace, set.open_bend) != (set.close_pace, set.close_bend) {
+                        let value = Value::Text(format!("{} {}", set.open_pace.id(), set.open_bend.written()).into());
+                        this.topic_event(&FormEvent::Change { key: crate::row::key(CLOSE_BEND), value }, window, cx);
+                    }
+                });
+            });
+        let controls = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
+            .children(buttons).child(stop).child(div().w(unit(90.0)).child(speed)).child(copy);
+        let hint = if blocked {
+            Some(("减少动画、省电或无法显示横向岛时，暂停播放", "Playback pauses with reduced motion, power saving or no horizontal island."))
+        } else if self.curves_open {
+            Some(("细线是默认曲线。下方可输入精确坐标", "The thin line shows the default curve. Enter exact points below."))
+        } else { None };
+        div().w_full().flex().flex_col().gap(theme.space(Size::S)).child(controls)
+            .children(hint.map(|words| Text::plain("curve-guide", say(words, lang)).paint(Tone::Dim).size(Size::S).lines(2))).into_any_element()
+    }
+
+    fn speed_row(&self, fields: &[Section], ends: &str, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let (_, field) = Self::motion_field(fields, ends)?;
         let Control::Slider { value, limits, unit: told, .. } = field.control else { return None };
         let (key, picked) = (field.key.clone(), cx.weak_entity());
         let slider = Slider::new(SharedString::from(format!("motion-{ends}")), field.title, limits.min, limits.max, value)
@@ -212,8 +304,8 @@ impl FreshSettings {
         Some(labelled(say(("速度", "Speed"), theme.lang), slider, theme))
     }
 
-    fn pace_row(&self, ends: &str, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let (_, field) = self.motion_field(ends, theme)?;
+    fn pace_row(&self, fields: &[Section], ends: &str, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let (_, field) = Self::motion_field(fields, ends)?;
         let Control::Select { options, value, .. } = field.control else { return None };
         let (key, picked) = (field.key.clone(), cx.weak_entity());
         let select = Select::new(SharedString::from(format!("motion-{ends}")), field.title, options)
@@ -225,8 +317,11 @@ impl FreshSettings {
         Some(labelled(say(("曲线", "Curve"), theme.lang), select, theme))
     }
 
-    fn curve_row(&self, ends: &str, direction: Direction, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let (_, field) = self.motion_field(ends, theme)?;
+    fn curve_row(&self, fields: &[Section], ends: &str, direction: Direction, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let (_, field) = Self::motion_field(fields, ends)?;
+        if !self.curves_open {
+            return Some(self.curves_fold(ends, theme, cx));
+        }
         let curve = app_shell_ui::opening_timing(&self.known.island.motion, &theme.motion, direction).height.curve;
         let trace = if matches!(curve, Curve::Bezier(..)) {
             Vec::new()
@@ -236,15 +331,26 @@ impl FreshSettings {
         let [x1, y1, x2, y2] = fitted(curve).0;
         let (key, picked) = (field.key.clone(), cx.weak_entity());
         let pad = CurvePad::new(SharedString::from(format!("motion-{ends}")), field.title, [x1, y1, x2, y2], (BEND_LOW, BEND_HIGH))
+            .reference({
+                let original = app_shell_ui::opening_timing(&MotionSettings::default(), &theme.motion, direction).height.curve;
+                (0..=TRACED).map(|step| original.at(f64::from(step) / f64::from(TRACED))).collect()
+            })
             .trace(trace)
             .on_change(move |points, window, cx| {
                 let event = FormEvent::Change { key: key.clone(), value: Value::Text(Bend(points).written().into()) };
                 let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
             });
+        let restore = cx.weak_entity();
+        let restore_key = field.key.clone();
+        let reset = Button::new(SharedString::from(format!("reset-{ends}")), say(("恢复默认曲线", "Reset curve"), theme.lang))
+            .size(Size::S).on_press(move |window, cx| {
+                let event = FormEvent::Change { key: restore_key.clone(), value: Value::Text(format!("preset {}", Bend::default().written()).into()) };
+                let _ = restore.update(cx, |this, cx| this.topic_event(&event, window, cx));
+            });
         let numbers = SharedString::from(format!("({x1:.2}, {y1:.2})  ({x2:.2}, {y2:.2})"));
         let shown = self.curves_open.then(|| div().w_full().flex().flex_col().items_center().gap(theme.space(Size::Xs))
             .child(div().w_full().max_w(unit(PAD)).child(pad))
-            .child(Text::plain(SharedString::from(format!("motion-{ends}-points")), numbers).size(Size::S).paint(Tone::Dim)));
+            .child(Text::plain(SharedString::from(format!("motion-{ends}-points")), numbers).size(Size::S).paint(Tone::Dim)).child(reset));
         Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
             .child(self.curves_fold(ends, theme, cx))
             .children(shown)
@@ -261,9 +367,10 @@ impl FreshSettings {
             .align(Align::Between)
             .padded(Size::S)
             .name(say(told, theme.lang))
-            .on_press(move |_, cx| {
+            .on_press(move |window, cx| {
                 let _ = folding.update(cx, |this, cx| {
                     this.curves_open = !this.curves_open;
+                    this.fill(window, cx);
                     cx.notify();
                 });
             })
@@ -272,7 +379,7 @@ impl FreshSettings {
         div().mx(-theme.space(Size::S)).mb(-theme.space(Size::S)).child(line).into_any_element()
     }
 
-    pub(super) fn switching(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn switching(&self, fields: &[Section], theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         if self.at != pages::MOTION {
             return None;
         }
@@ -284,7 +391,7 @@ impl FreshSettings {
         let numbered = numbering(since(Act::Number));
         let parts = [(SWEEP, Act::Sweep, sweep, SharedString::default()), (NUMBER, Act::Number, numbered, number)];
         let cards = parts.into_iter().filter_map(|(ends, act, reel, tag)| {
-            let (part, field) = self.motion_field(ends, theme)?;
+            let (part, field) = Self::motion_field(fields, ends)?;
             title = Some(part);
             let Control::Toggle(is_on) = field.control else { return None };
             let (key, shown, picked) = (field.key.clone(), cx.weak_entity(), cx.weak_entity());

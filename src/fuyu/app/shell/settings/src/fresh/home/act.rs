@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use app_kit::{Lang, Motion, look_card::Playing, pointer::Pointer};
-use app_shell_core::{motion::preset::{MotionSettings, Preset}, open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
+use app_shell_core::{motion::preset::{Direction, MotionSettings, Preset}, open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
 use gpui::{Context, Task, Window};
 
 use super::super::{FreshSettings, demo::{self, Shown}, motion, pages};
@@ -26,6 +26,7 @@ pub(in crate::fresh) enum Act {
     Poke(Poke, Does),
     Show(Shown),
     Move(Preset),
+    Sample(Option<Direction>, f64),
     Sweep,
     Number,
 }
@@ -122,7 +123,7 @@ fn script(act: Act, set: &IslandSettings) -> Vec<Step> {
             steps
         }
         Act::Show(shown) => vec![Fold, Show, Unpoint, Put(shown), Step::Say(shown.words())],
-        Act::Move(_) => Vec::new(),
+        Act::Move(_) | Act::Sample(..) => Vec::new(),
         Act::Sweep => vec![Wait(motion::SWEEPS)],
         Act::Number => vec![Wait(motion::NUMBERS)],
     }
@@ -171,7 +172,7 @@ impl Acting {
             Act::Tuck(_) => Some((*saved, !self.is_hidden)),
             Act::Edge(style) if style == saved.style => Some((*saved, !self.is_hidden)),
             Act::Edge(style) => Some((TuckSettings { style, lip_height: 0.0, ..*saved }, !self.is_hidden)),
-            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Poke(..) | Act::Show(_) | Act::Move(_) | Act::Sweep | Act::Number => None,
+            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Poke(..) | Act::Show(_) | Act::Move(_) | Act::Sample(..) | Act::Sweep | Act::Number => None,
         }
     }
 }
@@ -203,6 +204,12 @@ impl FreshSettings {
 
     pub(in crate::fresh) fn act_again(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         self.start_act(act, window, cx);
+    }
+
+    pub(in crate::fresh) fn stop_sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.stage.acting.as_ref().is_some_and(|a| matches!(a.act, Act::Sample(..))) {
+            self.end_act(window, cx);
+        }
     }
 
     pub(in crate::fresh) fn quiet_preview(&self, cx: &gpui::App) -> bool {
@@ -243,6 +250,14 @@ impl FreshSettings {
         let set = &self.known.island;
         let theme = app_kit::Theme::of(cx).motion;
         let steps = |act| match act {
+            Act::Sample(direction, rate) if !still => {
+                let (shown, shut, opens) = motion::timetable(motion::scaled(set.motion, rate), theme);
+                match direction {
+                    Some(Direction::Open) => vec![Unpoint, Fold, Wait(shut), Open, Wait(opens)],
+                    Some(Direction::Close) => vec![Unpoint, Open, Wait(opens), Fold, Wait(shut)],
+                    None => vec![Unpoint, Fold, Wait(shut), Open, Wait(opens + shown)],
+                }
+            }
             Act::Move(preset) if !still => {
                 let (shown, shut, opens) = motion::timetable(MotionSettings { preset, ..set.motion }, theme);
                 vec![Show, Unpoint, Open, Wait(shown), Fold, Wait(shut), Open, Wait(opens)]
@@ -284,6 +299,11 @@ impl FreshSettings {
                     if still {
                         return;
                     }
+                    if matches!(act, Act::Sample(Some(_), _)) {
+                        cx.background_executor().timer(REST).await;
+                        let _ = this.update_in(cx, |this, window, cx| this.end_act(window, cx));
+                        return;
+                    }
                     if keeps_time(*act) {
                         continue;
                     }
@@ -322,6 +342,7 @@ impl FreshSettings {
         });
         let Some(acting) = &mut self.stage.acting else { return };
         let tried = match acting.act {
+            Act::Sample(_, rate) => Some(motion::scaled(self.known.island.motion, rate)),
             Act::Move(preset) => Some(MotionSettings { preset, ..self.known.island.motion }),
             _ => None,
         };

@@ -274,7 +274,7 @@ impl FreshSettings {
         } else if pages::is_notices(&self.at) {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
             made.sections = notices::on_page(self.notices.sections(&self.known.notices, lang), &self.at, lang);
-        } else if let Some(spec) = self.body_spec(lang) {
+        } else if let Some(spec) = self.body_spec(&app_kit::Theme::of(cx)) {
             made = spec;
             self.show_worn_colors(&mut made.sections, cx);
         }

@@ -75,6 +75,7 @@ pub(super) struct Stage {
     aim: Option<SharedString>,
     desk_at: Rc<Cell<Bounds<Pixels>>>,
     acting: Option<act::Acting>,
+    pub(super) rate: f64,
     pub(super) tour_off: bool,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
@@ -170,6 +171,7 @@ impl Stage {
             aim: None,
             desk_at: Rc::default(),
             acting: None,
+            rate: 1.0,
             tour_off: false,
             pulling: None,
             stays: false,
@@ -432,16 +434,18 @@ impl FreshSettings {
             return self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
                 .children(self.sample(theme, cx)).child(beside).into_any_element();
         }
+        let motion = (self.at == pages::MOTION).then(|| self.topic_sections(theme.lang));
+        let narrow = super::themes::room(window) < 600.0 * theme.font_scale.max(1.0);
         self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(head)
             .children(self.sample(theme, cx))
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
             .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
-            .children((self.at == pages::MOTION).then(|| self.openings(theme, cx)).flatten())
-            .children(self.sides(theme, cx))
+            .children(motion.as_deref().and_then(|fields| self.openings(fields, narrow, theme, cx)))
+            .children(motion.as_deref().and_then(|fields| self.sides(fields, narrow, theme, cx)))
             .children(self.topic_links(theme, cx))
             .children((!self.bare).then(|| self.form.clone()))
-            .children(self.switching(theme, cx)).into_any_element()
+            .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx))).into_any_element()
     }
 
     fn tab_trouble(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
