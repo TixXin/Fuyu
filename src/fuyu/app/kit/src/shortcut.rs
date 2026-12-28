@@ -106,14 +106,30 @@ fn bare_escape(key: &Keystroke) -> bool {
     key.key == "escape" && !key.modifiers.modified()
 }
 
+pub fn on_escape_after_confirmation(cx: &App, back: crate::Press) -> impl Fn(&KeyDownEvent, &mut Window, &mut App) + use<> {
+    let popups = crate::theme::popups(cx);
+    move |event, window, cx| {
+        if !popups.as_ref().is_some_and(|stack| stack.is_open()) {
+            handle_escape(event, window, cx, Some(&back));
+        }
+    }
+}
+
 pub(crate) fn cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
+    handle_escape(event, window, cx, None);
+}
+
+fn handle_escape(event: &KeyDownEvent, window: &mut Window, cx: &mut App, back: Option<&crate::Press>) {
     if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
+        return;
+    }
+    if back.is_some() && editor_focus(window, cx) != EditorFocus::Control {
         return;
     }
     let Some((held, latest)) = within(window, cx, |room| (room.escape_held, room.latest(cx))) else {
         return;
     };
-    if held || event.is_held && latest.is_some() {
+    if held || event.is_held && (latest.is_some() || back.is_some()) {
         cx.stop_propagation();
     } else if let Some(button) = latest && editor_focus(window, cx) != EditorFocus::Composing {
         within(window, cx, |room| {
@@ -121,6 +137,10 @@ pub(crate) fn cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx:
             room.escape_held = true;
         });
         button.update(cx, Pressing::cancel);
+        cx.stop_propagation();
+    } else if let Some(back) = back {
+        within(window, cx, |room| room.escape_held = true);
+        back(window, cx);
         cx.stop_propagation();
     }
 }
