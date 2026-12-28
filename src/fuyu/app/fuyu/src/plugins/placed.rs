@@ -67,10 +67,19 @@ impl Reply for Banner {
                 return Err(invalid(Broken::Unnamed("按钮")));
             }
         }
-        if let Some(index) = self.buttons.iter().position(|button| !button.disabled && !button.busy && button.on.is_empty())
-            && convert::banner_base(self, None).is_request()
-        {
-            return Err(format!("审批横幅的第 {} 个按钮没有动作", index + 1));
+        if !convert::banner_base(self, None).is_request() {
+            return Ok(());
+        }
+        for (index, button) in self.buttons.iter().enumerate() {
+            if button.disabled || button.busy {
+                continue;
+            }
+            if button.on.is_empty() {
+                return Err(format!("审批横幅的第 {} 个按钮没有动作", index + 1));
+            }
+            if button.on.read::<serde::de::IgnoredAny>().is_none() {
+                return Err(format!("审批横幅的第 {} 个按钮的动作不是完整的 JSON 值", index + 1));
+            }
         }
         Ok(())
     }
@@ -390,6 +399,9 @@ impl Bridge {
 }
 
 #[cfg(test)]
+mod answers;
+
+#[cfg(test)]
 mod tests {
     use app_shell_ui::{Deed, Host};
     use gpui::AppContext;
@@ -437,14 +449,20 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_answer_rejects_the_whole_rust_or_node_request_before_packing() {
-        let allow = Button::icon_only("check", "允许").seals("draft");
-        let deny = button("拒绝").shortcut("Ctrl+N").confirm("确认拒绝？").with_delay_ms(600).after_reading();
+    fn a_missing_or_invalid_answer_rejects_the_whole_rust_or_node_request_before_packing() {
+        let mut allow = Button::icon_only("check", "允许").seals("draft");
+        let mut deny = button("拒绝").shortcut("Ctrl+N").confirm("确认拒绝？").with_delay_ms(600).after_reading();
         let card = Banner::new().with_title("Draft".into()).with_body("Private".into()).with_on(fuyu_view::Action::of(&"inspect"));
-        for (buttons, yes, no, index) in [
-            (vec![allow.clone(), deny.clone().on(false)], "", "false", 1),
-            (vec![allow.on(true), deny], "true", "", 2),
+        for (yes, no, index) in [
+            ("", "false", 1), ("true", "", 2),
+            (" \r\n\t", "false", 1), ("true", r#"{"id":"unfinished"#, 2),
+            ("true", "false\nnull", 2), ("not-json", "false", 1),
+            ("true", r#""bad\q""#, 2), ("true", "[1,]", 2),
+            ("01", "false", 1), ("true", "0\u{a0}", 2),
         ] {
+            allow.on = fuyu_view::Action::new(yes.into());
+            deny.on = fuyu_view::Action::new(no.into());
+            let buttons = vec![allow.clone(), deny.clone()];
             let rust = fuyu_api::raw(&card.clone().with_buttons(buttons)).unwrap();
             let node = serde_json::json!({"title":"Draft","body":"Private","on":"\"inspect\"","buttons":[
                 {"icon":{"name":"check"},"style":"ghost","name":"允许","seal":"draft","on":yes},
@@ -452,7 +470,8 @@ mod tests {
             ]}).to_string();
             for payload in [rust.get(), node.as_str()] {
                 let error = decode::<Banner>(payload.as_bytes()).unwrap_err();
-                assert_eq!(error, format!("审批横幅的第 {index} 个按钮没有动作"));
+                let problem = if yes.is_empty() || no.is_empty() { "没有动作" } else { "的动作不是完整的 JSON 值" };
+                assert_eq!(error, format!("审批横幅的第 {index} 个按钮{problem}"));
             }
         }
     }
