@@ -1,16 +1,19 @@
 use gpui::{AnyElement, App, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, transparent_black};
 
-use super::stuck::{SHOULDER, stuck};
+use super::stuck::stuck;
 use crate::{control::{Lettered, by_keyboard}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 pub(super) const HIGH: f32 = 34.0;
 pub(super) const GAP: f32 = 12.0;
-const BESIDE: f32 = 8.0;
-const BACK: f32 = 100.0;
+const CAPSULE: f32 = 28.0;
+const APART: f32 = 10.0;
+const NAMED_BACK: f32 = 96.0;
 const ROUND: f32 = 20.0;
 const ROUND_ABOVE: f32 = 16.0;
 
 pub(super) type OnFoot = Box<dyn FnOnce(f32, &mut Window, &mut App) -> AnyElement>;
+
+pub(super) type OnBack = Box<dyn FnOnce(bool) -> AnyElement>;
 
 pub(super) struct Hint {
     pub(super) text: SharedString,
@@ -23,7 +26,7 @@ pub(super) struct Foot {
     pub(super) foot: Option<OnFoot>,
     pub(super) above: Option<AnyElement>,
     pub(super) hint: Option<Hint>,
-    pub(super) back: Option<AnyElement>,
+    pub(super) back: Option<OnBack>,
 }
 
 struct Unfold {
@@ -37,20 +40,31 @@ impl RenderOnce for Foot {
         let Self { wide, foot, above, hint, back } = self;
         let theme = Theme::of(cx);
         let one = f32::from(window.rem_size()) / 16.0;
-        let side = match (&back, &hint) {
-            (Some(_), _) => BACK + SHOULDER * 2.0 + BESIDE,
-            (None, Some(_)) => HIGH + SHOULDER * 2.0 + BESIDE,
-            (None, None) => 0.0,
-        };
+        let side = if back.is_some() || hint.is_some() { CAPSULE + APART } else { 0.0 };
         let room = f32::from(wide) / one - GAP * 2.0 - side * 2.0;
-        let ground = theme.thin(theme.colors.base, 0.92);
+        let ground = theme.colors.base;
+        let rim = theme.sheet_rim();
         let foot = foot.map(|draw| stuck(draw(room, window, cx), ROUND, ground));
         let above = above.map(|child| stuck(div().pt(unit(2.0)).px(unit(2.0)).child(child), ROUND_ABOVE, ground));
-        let hint = hint.map(|hint| {
-            div().absolute().left(unit(GAP + SHOULDER)).bottom_0().child(stuck(unfolding(hint, window, cx), ROUND_ABOVE, ground))
+        let middle = window.use_keyed_state("middle", cx, |_, _| px(0.0));
+        let across = *middle.read(cx);
+        let watched = middle.clone();
+        let measure = watch_bounds(move |bounds, cx| watched.update(cx, |across, cx| {
+            if *across != bounds.size.width {
+                *across = bounds.size.width;
+                notify_later(cx);
+            }
+        }));
+        let edge = (f32::from(wide) - f32::from(across)) / one * 0.5;
+        let capsule = || div().absolute().bottom(unit((HIGH - CAPSULE) * 0.5)).h(unit(CAPSULE)).rounded_full().occlude().bg(ground).shadow(vec![rim.clone()]);
+        let hint = hint.filter(|_| across > px(0.0)).map(|hint| {
+            capsule().left(unit((edge - APART - CAPSULE).max(GAP))).child(unfolding(hint, window, cx))
         });
-        let back = back.map(|back| {
-            div().absolute().right(unit(GAP + SHOULDER)).bottom_0().child(stuck(div().h(unit(HIGH)).flex().items_center().px(unit(4.0)).child(back), ROUND_ABOVE, ground))
+        let back = back.filter(|_| across > px(0.0)).map(|draw| {
+            let is_named = edge - APART - GAP >= NAMED_BACK;
+            let widest = if is_named { NAMED_BACK } else { CAPSULE };
+            let at = (f32::from(wide) / one - edge + APART).min(f32::from(wide) / one - GAP - widest);
+            capsule().left(unit(at)).min_w(unit(CAPSULE)).flex().items_center().justify_center().child(draw(is_named))
         });
         div()
             .absolute()
@@ -58,7 +72,7 @@ impl RenderOnce for Foot {
             .child(
                 div().absolute().bottom_0().left(unit(GAP)).right(unit(GAP)).flex().items_end()
                     .child(div().flex_1().min_w(unit(side)))
-                    .child(div().flex_none().flex().flex_col().items_center().children(above).children(foot))
+                    .child(div().flex_none().relative().flex().flex_col().items_center().child(measure).children(above).children(foot))
                     .child(div().flex_1().min_w(unit(side))),
             )
             .children(hint)
@@ -101,7 +115,7 @@ fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> im
         .occlude()
         .flex_none()
         .h_full()
-        .w(unit(HIGH - 3.0))
+        .w(unit(CAPSULE - 3.0))
         .flex()
         .items_center()
         .justify_center()
@@ -114,7 +128,7 @@ fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> im
         })
         .child(Icon::new("info").size(Size::M).paint(if shown > 0.5 { Tone::Plain } else { Tone::Dim }));
     div()
-        .h(unit(HIGH))
+        .h_full()
         .flex()
         .rounded_full()
         .overflow_hidden()

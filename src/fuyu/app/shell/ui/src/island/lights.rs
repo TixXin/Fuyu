@@ -176,6 +176,9 @@ impl Island {
         let at = now(cx);
         let (glow, tint) = self.lights.signals.colors(&self.desk, at);
         let ground = tint.map_or(base, |tone| over(theme.wash(kit(tone)), base));
+        if self.picture.is_some() {
+            return (ground, None);
+        }
         let still = self.settings.motion.reduced || cx.reduce_motion();
         let pulse = self.lights.pulse.as_ref().and_then(|lit| {
             let phase = (at - lit.since) / (theme.motion.slow.as_secs_f64() * 1000.0).max(1.0);

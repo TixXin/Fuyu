@@ -87,12 +87,13 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    pub(super) fn back_up(&self, theme: &Theme, cx: &Context<Self>) -> Button {
+    pub(super) fn back_up(&self, is_named: bool, theme: &Theme, cx: &Context<Self>) -> Button {
         let this = cx.weak_entity();
         let to = pages::tab_of(&self.at).to_owned();
         let above = pages::title(&to, &[], theme.lang, &self.panels.layout);
         let name = format!("{} · {above}", Word::StepBack.text(theme.lang));
-        Button::new("back", above).name(name).icon("chevron-left").style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
+        let button = if is_named { Button::new("back", above).name(name).icon("chevron-left") } else { Button::icon_only("back", "chevron-left", name) };
+        button.style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
             let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
         })
     }

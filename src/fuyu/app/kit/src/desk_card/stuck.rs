@@ -2,7 +2,7 @@ use gpui::{Hsla, InteractiveElement, IntoElement, ParentElement, PathBuilder, St
 
 use crate::theme::unit;
 
-pub(super) const SHOULDER: f32 = 14.0;
+const SHOULDER: f32 = 14.0;
 
 fn shoulder(ground: Hsla, is_right: bool) -> impl IntoElement {
     let made = div().absolute().bottom_0().size(unit(SHOULDER));

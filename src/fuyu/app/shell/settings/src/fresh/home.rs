@@ -203,7 +203,8 @@ impl FreshSettings {
         let lang = theme.lang;
         let mut card = self.bare_desk(tall, cx).foot(self.tab_row(theme, cx));
         if pages::is_deep(&self.at) {
-            card = card.back(self.back_up(theme, cx));
+            let (named, bare) = (self.back_up(true, theme, cx), self.back_up(false, theme, cx));
+            card = card.back(move |is_named| if is_named { named } else { bare }.into_any_element());
         }
         let Some(island) = &self.stage.island else { return card };
         let is_open = island.read(cx).is_open();
@@ -322,7 +323,7 @@ impl FreshSettings {
             pages::OPEN_PANEL => pages::BAR.into(),
             page => pages::tab_of(page).to_owned().into(),
         };
-        let (with_icons, with_words) = if lang == Lang::Zh { (660.0, 470.0) } else { (820.0, 620.0) };
+        let (with_icons, with_words) = if lang == Lang::Zh { (600.0, 470.0) } else { (820.0, 620.0) };
         let grown = theme.font_scale.max(1.0);
         move |room, _, _| {
             TabPill::new("home-tabs", Word::TabGroup.shared(lang)).bare().icons(room >= with_icons * grown).words(room >= with_words * grown)
@@ -362,7 +363,9 @@ impl FreshSettings {
         if self.at == pages::DEMO {
             return self.filled.dress(window, cx)(div()).w_full().child(self.demo(theme, cx)).into_any_element();
         }
+        let head = pages::is_linked(&self.at).then(|| self.deep_head(pages::title(&self.at, &[], theme.lang, &self.panels.layout), theme));
         self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
+            .children(head)
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
             .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
             .children(self.topic_links(theme, cx))
