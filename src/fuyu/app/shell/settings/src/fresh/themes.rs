@@ -7,6 +7,7 @@ use app_kit::{
     side_shell::SideShell,
     text::Text,
     tab_pill::TabPill,
+    unit,
 };
 use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset, Side};
 use app_kit::form::{Section, Value};
@@ -227,8 +228,9 @@ impl FreshSettings {
 
     pub(super) fn beside_colors(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         split(window).filter(|_| self.at == pages::COLORS)?;
+        let wall = div().w_full().mt(unit(-LookCard::INSET)).child(self.colors(PRESETS.len(), theme, window, cx));
         Some(div().w_full().flex().items_start().gap(theme.space(Size::L))
-            .child(div().flex_none().w(relative(0.45)).child(self.themes(theme, window, cx)))
+            .child(div().flex_none().w(relative(0.45)).child(super::body::headed(Word::Themes.shared(theme.lang), wall, theme)))
             .child(div().flex_1().min_w_0().children((!self.bare).then(|| self.form.clone())))
             .into_any_element())
     }

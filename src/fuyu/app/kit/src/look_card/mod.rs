@@ -72,6 +72,8 @@ pub struct LookCard {
 }
 
 impl LookCard {
+    pub const INSET: f32 = AROUND + EDGE;
+
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, colors: Colors) -> Self {
         Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, pane: None, scene: None, reel: None, tag: SharedString::default(), playing: None, is_switch: false, note: SharedString::default(), picked: false, focus: None, place: None, on_press: None, on_hover: None }
     }
