@@ -1,12 +1,17 @@
 use std::time::Duration;
 
+use app_kernel::Preferences;
 use app_shell_core::tray::IslandNow;
-use app_shell_settings::{TROUBLE, Target};
-use app_shell_ui::Island;
+use app_shell_settings::{BarItemsSave, Desk, TROUBLE, Target};
+use app_shell_ui::{Island, SizeChange};
+use futures::{StreamExt, channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded}};
 use gpui::{AsyncApp, WindowHandle};
+use serde_json::{Map, Value, json};
 
 use super::{Front, moments::look_above};
 use crate::beside;
+
+mod bar_visibility;
 
 impl Front {
     pub(super) fn island(&self) -> WindowHandle<Island> {
@@ -74,55 +79,62 @@ impl Front {
     }
 }
 
-pub(super) fn sizes(kept: app_kernel::Preferences, cx: &AsyncApp) -> futures::channel::mpsc::UnboundedSender<app_shell_ui::SizeChange> {
-    use app_shell_ui::SizeChange;
-    use futures::StreamExt;
-    use serde_json::json;
-
-    let (send, mut changes) = futures::channel::mpsc::unbounded();
-    cx.background_executor().spawn(async move {
-        while let Some(change) = changes.next().await {
-            let result = kept.edit(|all| {
-                let island = all.entry(crate::tastes::ISLAND).or_insert_with(|| json!({}));
-                let fields = island.as_object_mut().ok_or("invalid island settings")?;
-                match change {
-                    SizeChange::Page(key, size) => {
-                        let pages = fields.entry("page_sizes").or_insert_with(|| json!({}));
-                        let pages = pages.as_object_mut().ok_or("invalid page sizes")?;
-                        pages.insert(key, json!(size));
-                    }
-                    SizeChange::Panel(size) => {
-                        fields.insert("panel".to_owned(), json!(size));
-                    }
-                    SizeChange::Bar(width) => {
-                        fields.insert("bar_mode".to_owned(), json!("fixed"));
-                        fields.insert("bar_fixed_width".to_owned(), json!(width));
-                    }
-                    SizeChange::BarFits => {
-                        fields.insert("bar_mode".to_owned(), json!("auto"));
-                    }
-                    SizeChange::BarItems(items) => {
-                        let stored = fields.get("bar_items").and_then(|stored| stored.as_array()).cloned().unwrap_or_default();
-                        let kept = items.iter().map(|item| {
-                            let mut one = json!(item);
-                            let before = stored.iter().find(|before| before["id"] == item.id.as_str()).and_then(|before| before.as_object());
-                            for (key, value) in before.into_iter().flatten() {
-                                if one.get(key).is_none() {
-                                    one[key] = value.clone();
-                                }
-                            }
-                            one
-                        });
-                        let kept: Vec<_> = kept.collect();
-                        fields.insert("bar_items".to_owned(), json!(kept));
-                    }
-                }
-                Ok(())
-            });
-            if let Err(error) = result {
-                log::warn!("island size was not saved: {error}");
-            }
-        }
-    }).detach();
+pub(super) fn sizes(kept: Preferences, cx: &AsyncApp) -> UnboundedSender<SizeChange> {
+    let (send, changes) = unbounded();
+    let worker = save_sizes(kept, changes, |result| match result {
+        Ok(BarItemsSave::Saved | BarItemsSave::Unchanged) => {}
+        Ok(BarItemsSave::Conflict) => log::warn!("bar items changed before the menu choice was saved"),
+        Err(_) => log::warn!("bar item visibility was not saved"),
+    });
+    cx.background_executor().spawn(worker).detach();
     send
+}
+
+async fn save_sizes(
+    kept: Preferences,
+    mut changes: UnboundedReceiver<SizeChange>,
+    mut report: impl FnMut(Result<BarItemsSave, String>),
+) {
+    let desk = Desk::new(kept.clone());
+    while let Some(change) = changes.next().await {
+        let result = match change {
+            SizeChange::BarVisibility { id, original, offered, proposed } => {
+                report(bar_visibility::save(&desk, &id, &original, &offered, &proposed));
+                continue;
+            }
+            SizeChange::BarItems(items) => edit(&kept, |fields| bar_visibility::legacy(fields, &items)),
+            SizeChange::Page(key, size) => edit(&kept, |fields| {
+                let pages = fields.entry("page_sizes").or_insert_with(|| json!({}));
+                let pages = pages.as_object_mut().ok_or("invalid page sizes")?;
+                pages.insert(key, json!(size));
+                Ok(())
+            }),
+            SizeChange::Panel(size) => edit(&kept, |fields| {
+                fields.insert("panel".to_owned(), json!(size));
+                Ok(())
+            }),
+            SizeChange::Bar(width) => edit(&kept, |fields| {
+                fields.insert("bar_mode".to_owned(), json!("fixed"));
+                fields.insert("bar_fixed_width".to_owned(), json!(width));
+                Ok(())
+            }),
+            SizeChange::BarFits => edit(&kept, |fields| {
+                fields.insert("bar_mode".to_owned(), json!("auto"));
+                Ok(())
+            }),
+        };
+        if let Err(error) = result {
+            log::warn!("island size was not saved: {error}");
+        }
+    }
+}
+
+fn edit(
+    kept: &Preferences,
+    update: impl FnOnce(&mut Map<String, Value>) -> Result<(), String>,
+) -> Result<(), String> {
+    kept.edit(|all| {
+        let island = all.entry(crate::tastes::ISLAND).or_insert_with(|| json!({}));
+        update(island.as_object_mut().ok_or("invalid island settings")?)
+    })
 }
