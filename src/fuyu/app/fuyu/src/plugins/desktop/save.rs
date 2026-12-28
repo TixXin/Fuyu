@@ -1,4 +1,5 @@
 mod configuration;
+mod moves;
 
 use std::{rc::Rc, sync::Arc};
 
@@ -6,10 +7,12 @@ use app_kernel::Kernel;
 use app_shell_core::desktop::{edit::merge, settings::Saved};
 use app_shell_settings::{DesktopSave, Source};
 use app_shell_ui::desktop::Desktop;
+use futures::channel::oneshot;
 use gpui::{App, Entity};
 
 use super::Bridge;
 use configuration::{Configuration, Queue, layout_only};
+use moves::Moves;
 
 pub(super) enum Write {
     Source(Arc<dyn Source>),
@@ -18,8 +21,9 @@ pub(super) enum Write {
 
 enum Edit {
     Card(Arc<Configuration>),
-    Layout(Saved),
+    Layout(Saved, Moves),
     Read,
+    Recover(Option<oneshot::Receiver<()>>),
 }
 
 struct Job {
@@ -27,19 +31,24 @@ struct Job {
     edit: Edit,
 }
 
+struct Failure {
+    shown: Saved,
+    unreadable: Option<Arc<dyn Source>>,
+}
+
 impl Job {
     fn layout(&self) -> &Saved {
         match &self.edit {
-            Edit::Layout(submitted) => submitted,
+            Edit::Layout(submitted, _) => submitted,
             _ => &self.original,
         }
     }
 
-    fn commit(&self, store: &dyn Source) -> Result<DesktopSave, String> {
+    fn commit(&self, store: &dyn Source, kernel: Option<&Kernel>) -> Result<DesktopSave, String> {
         match &self.edit {
             Edit::Card(card) => card.commit(store, &self.original),
-            Edit::Layout(layout) => store.set_desktop_from(&self.original, layout),
-            Edit::Read => Ok(DesktopSave::Unchanged),
+            Edit::Layout(layout, moves) => moves.commit(store, kernel, &self.original, layout),
+            Edit::Read | Edit::Recover(_) => Ok(DesktopSave::Unchanged),
         }
     }
 }
@@ -49,51 +58,102 @@ pub(super) struct State {
     confirmed: Option<Saved>,
     observed: Option<Saved>,
     cards: Queue,
+    moves: Moves,
+    wake: Option<oneshot::Sender<()>>,
     writing: bool,
-    failed_layout: Option<Saved>,
+    failure: Option<Failure>,
 }
 
 impl State {
+    fn wake(&mut self) {
+        if let Some(wake) = self.wake.take() {
+            let _ = wake.send(());
+        }
+    }
+
     pub(super) fn receive(&mut self, saved: &Saved) -> bool {
+        self.wake();
         if self.writing || self.confirmed.as_ref() == Some(saved) {
             return false;
         }
+        if let Some(store) = self.failure.as_ref().and_then(|failure| failure.unreadable.as_ref()) {
+            let (current, trouble) = store.desktop();
+            if trouble.is_some() || current != *saved {
+                return false;
+            }
+        }
         self.confirmed = Some(saved.clone());
         self.observed = None;
-        self.failed_layout = None;
+        self.moves = Moves::default();
+        self.failure = None;
         true
     }
 
     fn observe(&mut self, visible: Saved, store: &dyn Source, kernel: Option<&Kernel>) -> Option<Job> {
+        let refresh = self.failure.as_ref().is_some_and(|failure| {
+            failure.unreadable.is_some() && failure.shown != visible
+        });
         if let Some(confirmed) = &self.confirmed {
             let previous = self.observed.as_ref().unwrap_or(confirmed);
             self.cards.observe(confirmed, previous, &visible, store, kernel);
+            if self.writing || refresh || self.cards.front().is_some() {
+                self.moves.observe(confirmed, previous, &visible, store, kernel);
+            }
+            if previous != &visible {
+                self.wake();
+            }
         }
-        let next = self.next(&visible, false);
+        let next = if refresh && self.confirmed.as_ref().is_some_and(|base| Moves::changed(base, &visible)) {
+            self.recover(false)
+        } else if refresh {
+            self.begin(&visible).map(|original| Job { original, edit: Edit::Read })
+        } else {
+            self.next(&visible, None)
+        };
         self.observed = Some(visible);
         next
     }
 
+    fn recover(&mut self, wait: bool) -> Option<Job> {
+        if self.writing {
+            return None;
+        }
+        let original = self.confirmed.clone()?;
+        self.writing = true;
+        self.failure = None;
+        let signal = wait.then(|| {
+            let (send, receive) = oneshot::channel();
+            self.wake = Some(send);
+            receive
+        });
+        Some(Job { original, edit: Edit::Recover(signal) })
+    }
+
     fn begin(&mut self, proposed: &Saved) -> Option<Saved> {
         let original = self.confirmed.as_ref()?;
-        if self.writing || original == proposed || self.failed_layout.as_ref() == Some(proposed) {
+        if self.writing || original == proposed || self.failure.as_ref().is_some_and(|f| f.shown == *proposed) {
             return None;
         }
         self.writing = true;
-        self.failed_layout = None;
+        self.failure = None;
         Some(original.clone())
     }
 
-    fn next(&mut self, visible: &Saved, layout_first: bool) -> Option<Job> {
+    fn next(&mut self, visible: &Saved, after: Option<&Edit>) -> Option<Job> {
         if self.confirmed.is_none() && !self.writing {
             self.writing = true;
             return Some(Job { original: visible.clone(), edit: Edit::Read });
         }
         let original = self.begin(visible)?;
         let layout = layout_only(&original, visible);
+        let recovered = matches!(after, Some(Edit::Recover(_)));
+        let layout_first = recovered || matches!(after, Some(Edit::Card(_)));
         let edit = match self.cards.front() {
             Some(card) if !layout_first || layout == original => Edit::Card(card),
-            _ if layout != original => Edit::Layout(layout),
+            _ if layout != original => {
+                let pending = std::mem::take(&mut self.moves);
+                Edit::Layout(layout, if recovered { pending } else { Moves::default() })
+            }
             _ => Edit::Read,
         };
         Some(Job { original, edit })
@@ -140,6 +200,9 @@ impl State {
                 }
             }
         };
+        if let Some(confirmed) = &self.confirmed {
+            self.moves.retain_pending(confirmed, &show, result.is_err());
+        }
         self.display(show)
     }
 
@@ -147,6 +210,30 @@ impl State {
         self.cards.overlay(&mut show);
         self.observed = (self.confirmed.as_ref() != Some(&show)).then(|| show.clone());
         show
+    }
+
+    fn unreadable(
+        &mut self,
+        job: &Job,
+        visible: &Saved,
+        write_failed: bool,
+        kernel: Option<&Kernel>,
+    ) -> Option<(Saved, Option<Job>)> {
+        self.writing = false;
+        let mut show = self.confirmed.clone()?;
+        let recovering = matches!(job.edit, Edit::Recover(_));
+        if !recovering {
+            let base = if write_failed { &job.original } else { job.layout() };
+            self.moves.retain_pending(base, visible, write_failed);
+        }
+        self.moves.preview(&mut show, visible, kernel);
+        let show = self.display(show);
+        let next = if self.moves.is_empty() && self.cards.front().is_none() {
+            None
+        } else {
+            self.recover(recovering)
+        };
+        Some((show, next))
     }
 }
 
@@ -178,15 +265,24 @@ impl Bridge {
         self.dispatch_desktop(desktop, job, store, cx);
     }
 
-    fn dispatch_desktop(&self, desktop: &Entity<Desktop>, job: Job, store: Arc<dyn Source>, cx: &mut App) {
+    fn dispatch_desktop(&self, desktop: &Entity<Desktop>, mut job: Job, store: Arc<dyn Source>, cx: &mut App) {
         let (me, desktop) = (self.me.clone(), desktop.clone());
         cx.spawn(async move |cx| {
+            if let Edit::Recover(signal) = &mut job.edit {
+                if let Some(wait) = signal.take() && wait.await.is_err() {
+                    return;
+                }
+                let Some(bridge) = me.upgrade() else { return };
+                cx.update(|cx| bridge.desktop_saved(&desktop, &job, Ok(DesktopSave::Unchanged), cx));
+                return;
+            }
             let current = me.upgrade().and_then(|bridge| bridge.desktop());
             if current.is_none_or(|now| now.entity_id() != desktop.entity_id()) {
                 return;
             }
+            let kernel = me.upgrade().and_then(|bridge| bridge.kernel());
             let (job, result) = cx.background_executor().spawn(async move {
-                let result = job.commit(store.as_ref())
+                let result = job.commit(store.as_ref(), kernel.as_deref())
                     .inspect_err(|error| log::warn!("desktop was not saved: {error}"));
                 (job, result)
             }).await;
@@ -203,40 +299,68 @@ impl Bridge {
         result: Result<DesktopSave, String>,
         cx: &mut App,
     ) {
-        let (show, next, failed) = {
+        let (show, next, failed, unreadable) = {
             let mut desk = self.desktop.borrow_mut();
             let Some(desk) = desk.as_mut() else { return };
             if desk.desktop.entity_id() != desktop.entity_id() {
                 return;
             }
             let Write::Source(source) = &desk.write else { return };
-            let (latest, trouble) = source.desktop();
-            let failed = result.is_err() || trouble.is_some();
             let state = &mut desk.state;
+            let visible = snapshot(desktop, cx);
+            let recovering = matches!(job.edit, Edit::Recover(_));
+            let (latest, mut trouble) = source.desktop();
+            let raw = if recovering && trouble.is_none() && !state.moves.is_empty() {
+                let (raw, error) = source.desktop_before_cleanup();
+                trouble = error;
+                Some(raw)
+            } else {
+                None
+            };
+            let unreadable = trouble.is_some();
+            let failed = result.is_err() || unreadable;
             let sent_card = matches!(job.edit, Edit::Card(_));
             if sent_card {
                 let accepted = trouble.is_none() && matches!(result, Ok(DesktopSave::Saved | DesktopSave::Unchanged));
                 state.cards.settle(accepted.then_some(&latest));
             }
-            let show = if let Some(error) = trouble {
+            let (show, next) = if let Some(error) = trouble {
                 log::warn!("desktop could not be fully read: {error}");
-                state.writing = false;
-                let Some(confirmed) = state.confirmed.clone() else { return };
-                state.display(confirmed)
+                let Some(outcome) = state.unreadable(job, &visible, result.is_err(), self.kernel().as_deref()) else { return };
+                outcome
             } else {
-                state.finish(job.layout(), &snapshot(desktop, cx), latest, result)
+                let show = if recovering {
+                    let mut base = job.original.clone();
+                    let proposed = state.moves.proposal(
+                        &mut base, &visible, &latest, raw.as_ref().unwrap_or(&latest), self.kernel().as_deref(),
+                    );
+                    state.finish(&base, &proposed, latest, result)
+                } else {
+                    state.finish(job.layout(), &visible, latest, result)
+                };
+                let next = state.next(&show, Some(&job.edit));
+                (show, next)
             };
-            let next = state.next(&show, sent_card).map(|job| (job, Arc::clone(source)));
-            (show, next, failed)
+            (show, next.map(|job| (job, Arc::clone(source))), failed, unreadable)
         };
         self.show_desktop(desktop, show, cx);
         if let Some((job, store)) = next {
+            if matches!(job.edit, Edit::Recover(Some(_)))
+                && let Some(desk) = self.desktop.borrow_mut().as_mut()
+                && desk.desktop.entity_id() == desktop.entity_id()
+            {
+                desk.state.observed = Some(snapshot(desktop, cx));
+            }
             self.dispatch_desktop(desktop, job, store, cx);
         } else if failed {
             if let Some(desk) = self.desktop.borrow_mut().as_mut()
                 && desk.desktop.entity_id() == desktop.entity_id()
+                && let Write::Source(source) = &desk.write
             {
-                desk.state.failed_layout = Some(snapshot(desktop, cx));
+                desk.state.failure = Some(Failure {
+                    shown: snapshot(desktop, cx),
+                    unreadable: unreadable.then(|| Arc::clone(source)),
+                });
             }
         } else {
             self.first_cards(cx);
