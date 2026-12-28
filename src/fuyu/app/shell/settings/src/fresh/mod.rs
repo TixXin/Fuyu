@@ -357,6 +357,7 @@ impl FreshSettings {
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
                     this.arrive_at_target(window, cx);
+                    this.read_permissions(request, window, cx);
                 })
             });
         })

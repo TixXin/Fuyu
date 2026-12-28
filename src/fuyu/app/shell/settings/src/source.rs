@@ -463,6 +463,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn watch_permissions(&self, tell: Tell) -> Option<Watching>;
 
+    fn slow_permissions(&self) -> Option<Vec<(&'static str, State)>> {
+        None
+    }
+
     fn facts(&self) -> Facts;
 
     fn fresh_facts(&self) -> crate::FreshFacts {
