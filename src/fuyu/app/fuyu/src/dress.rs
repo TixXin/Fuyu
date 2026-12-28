@@ -1,7 +1,12 @@
-use app_kit::{Look, Spec, Theme};
+use std::path::PathBuf;
+
+use app_kit::{DragOut, Look, Spec, Theme};
 use app_shell_core::{open::dim::SeeThrough, settings::{Face, LookSettings}};
 use app_shell_native::{Comfort, comfort};
-use gpui::{App, WindowAppearance};
+use app_system_input::drag;
+use futures::channel::oneshot;
+use fuyu_system_input::drag::DragOutcome;
+use gpui::{App, AppContext, Task, Window, WindowAppearance};
 
 use crate::words::Lang;
 
@@ -36,9 +41,44 @@ pub fn dress(look: LookSettings, lang: Lang, cx: &mut App) {
         _ => cx.text_system().all_font_names(),
     };
     app_kit::install(Theme::new(&spec(look, dark, comfort, &installed, lang)), cx);
+    DragOut::drive(carry, cx);
     #[cfg(target_os = "macos")]
     crate::menu::follow(lang, cx);
     cx.refresh_windows();
+}
+
+fn carry(files: Vec<PathBuf>, window: &mut Window, cx: &mut App) -> Option<Task<bool>> {
+    let (done, landed) = oneshot::channel();
+    let tell = Box::new(move |taken| {
+        let _ = done.send(taken);
+    });
+    drag::start(window, files, tell).then(|| cx.background_spawn(async move { landed.await.unwrap_or(false) }))
+}
+
+pub fn carry_out(files: Vec<PathBuf>, answer: oneshot::Sender<DragOutcome>, cx: &mut App) {
+    if DragOut::is_busy(cx) {
+        let _ = answer.send(DragOutcome::Busy);
+        return;
+    }
+    let pressed = cx.windows().into_iter().find(|window| {
+        window.update(cx, |_, window, _| drag::is_held_over(window)).unwrap_or(false)
+    });
+    let (done, landed) = oneshot::channel();
+    let started = pressed.is_some_and(|pressed| {
+        let tell = move |taken, _: &mut App| {
+            let _ = done.send(taken);
+        };
+        pressed.update(cx, |_, window, cx| DragOut::send(files, window, cx, tell)).unwrap_or(false)
+    });
+    if !started {
+        let _ = answer.send(DragOutcome::NotHeld);
+        return;
+    }
+    cx.background_spawn(async move {
+        let taken = landed.await.unwrap_or(false);
+        let _ = answer.send(if taken { DragOutcome::Dropped } else { DragOutcome::Cancelled });
+    })
+    .detach();
 }
 
 #[cfg(test)]

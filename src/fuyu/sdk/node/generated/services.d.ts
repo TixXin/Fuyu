@@ -218,6 +218,10 @@ export declare const ClipboardV1: Service<"clipboard/v1",
   { read: Method<import('./system.js').InputClipboardRead, import('./system.js').InputClipboardCurrent, false>; write: Method<import('./system.js').InputClipboardWrite, null, false>; formats: Method<null, import('./system.js').InputClipboardFormats, false>; owner: Method<null, import('./system.js').InputClipboardOwner, false>; borrow: Method<import('./system.js').InputClipboardBorrow, import('./system.js').InputClipboardBorrowed, false>; give_back: Method<import('./system.js').InputClipboardGiveBack, null, false> },
   {  },
   { watch: Signal<import('./system.js').InputClipboardWatch, import('./system.js').InputClipboardChange, "event"> }>
+export declare const DragV1: Service<"drag/v1",
+  { start: Method<import('./system.js').InputDragDragFiles, import('./system.js').InputDragDragOutcome, false> },
+  {  },
+  {  }>
 export declare const HotkeyV1: Service<"hotkey/v1",
   { register: Method<import('./system.js').InputHotkeyRegister, null, false>; unregister: Method<import('./system.js').InputHotkeyUnregister, null, false>; conflicts: Method<import('./system.js').InputHotkeyCheck, import('./system.js').InputHotkeyConflicts, false>; record: Method<null, null, false>; stop_recording: Method<null, null, false>; grab: Method<import('./system.js').InputHotkeyGrab, null, false> },
   {  },

@@ -12,7 +12,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitte
 
 use gpui_base::input::Escape;
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use fed::Fed;
@@ -555,10 +555,9 @@ impl List {
                         made.external_drag_payload(move |_: &Carried, window, cx| {
                             let payload = outside(files(&about, window, cx))?;
                             let (list, rows) = (list.clone(), about.clone());
-                            leave(window, cx, move |cx| {
+                            hand_over(payload, window, cx, move |cx| {
                                 let _ = list.update(cx, |_, cx| cx.emit(ListDone::Dragged(rows.clone())));
-                            });
-                            Some(payload)
+                            })
                         })
                     }
                     None => made,

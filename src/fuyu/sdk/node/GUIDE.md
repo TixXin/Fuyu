@@ -198,6 +198,27 @@ Keep user preferences in `state`. The counter, pending requests and messages sta
 - 系统框不保证挂在发起窗口。关窗或停用后它可能还开着，关掉前其他请求仍可能报 `busy`。别自动重试，也别把旧答复交给新实例。
 - 返回绝对路径。Windows 保留盘符和网络路径开头的双斜杠，如 `C:/照片/甲.png`、`//nas/共享/甲.png`。Mac 能否选文件包由系统决定，返回的 `.app` 路径不展开。超过 256 项或路径合计超过 512 KiB（UTF-8）整批报 `too-large`。对照 [Node 签名](generated/services.d.ts#L237-L240)和 [Rust 写法](../GUIDE.md#用按钮打开系统文件选择框)。
 
+### 把文件拖出去
+
+列表的行、宫格的格子带了 `files` 就能直接拖走，放到别的程序里以后叫一次 `on_dragged`，`cx.value` 是这些行的 id。
+
+要从别处拖（画布上画的卡片、缩略图），在左键还按着的时候调 `DragV1`。`package.json` 的 `fuyu` 里写 `"uses": ["drag/v1"]`。
+
+```ts
+import { DragV1 } from '@fuyu/plugin'
+
+// act 里，画布的 on 是 view.action('pull')
+if (act === 'pull' && cx.value?.phase === 'start') {
+  cx.run(cx.service(DragV1).start({ files: [state.shot] }),
+    outcome => ({ pulled: outcome }),
+    e => ({ pulled: String(e) }))
+}
+```
+
+- 只有 `'dropped'` 算拖成功：别的程序收下了。是复制还是只要了路径不知道，所以别删用户的文件。
+- `'cancelled'`：按了 Esc、松在不收文件的地方或浮屿自己的窗口上。`'not-held'`：左键没按在浮屿的窗口上。`'busy'`：上一次拖还没完。
+- 路径要完整且存在，有一个不对就整次失败。只支持 Windows 和 macOS。画布在 `'click'`（松手以后）调就晚了。
+
 ### 拖入文件
 
 普通列表和宫格都在 `view.list` 里写 `takes: true, on_files: action('dock-files')`。从 `@fuyu/plugin` 导入 `action`。多个列表可以共用一个动作，见[两个宫格的示例](../examples/drop-target/README.md)。

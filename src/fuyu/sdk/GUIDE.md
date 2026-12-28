@@ -1895,6 +1895,36 @@ host.hide(&b);
 - 系统框不保证挂在发起窗口。关窗或停用后它可能还开着，关掉前其他请求仍可能报 `busy`。别自动重试，也别把旧答复交给新实例。
 - 返回绝对路径。Windows 保留盘符和网络路径开头的双斜杠，如 `C:/照片/甲.png`、`//nas/共享/甲.png`。Mac 能否选文件包由系统决定，返回的 `.app` 路径不展开。超过 256 项或路径合计超过 512 KiB（UTF-8）整批报 `too-large`。对照 [Rust 契约](system/integration/src/dialog.rs)和 [Node 写法](node/GUIDE.md#用按钮打开系统文件选择框)。
 
+### 把文件拖出去 `DragV1`
+
+列表的行、宫格的格子带了 `.files(..)` 就能直接拖走，不用这个服务。要从别处拖（画布上画的卡片、缩略图），在左键还按着的时候调它。清单里写 `uses = ["drag/v1"]`，依赖加 `fuyu-system-input = { path = "<sdk>/system/input" }`。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `start` | `DragFiles::new([完整路径])`：文件或文件夹。有一个是相对路径或不存在就整次失败（`bad-params`），什么都不拖 | 拖完才答 `DragOutcome` |
+
+- `Dropped`：别的程序收下了。是复制还是只要了路径不知道，所以别删用户的文件。
+- `Cancelled`：没送到。按了 Esc、松在不收文件的地方、松在浮屿自己的窗口上。
+- `NotHeld`：左键没按在浮屿的窗口上，没开始拖。`Busy`：上一次拖还没完。
+- 只支持 Windows 和 macOS。最多等 600 秒。
+
+```rust
+use fuyu_system_input::drag::{DragFiles, DragOutcome, DragV1, Dragging};
+use fuyu_view::{CanvasPhase, CanvasPoint};
+
+Act::Pull => {
+    if cx.value::<CanvasPoint>().is_some_and(|point| point.phase == CanvasPhase::Start) {
+        let drag = cx.service::<DragV1>();
+        let files = DragFiles::new([self.shot.clone()]);
+        cx.run(async move { drag.start(Caller::default(), files).await }, Act::Pulled);
+    }
+}
+```
+
+`Act::Pulled` 带回 `Result<DragOutcome, Failure>`，只有 `Ok(DragOutcome::Dropped)` 算拖成功。画布在点击时（松手以后）调就晚了。
+
+**假主程序**用 `FakeDragging`：`answer(DragOutcome::Dropped)` 排一个答复，`asked()` 看要拖过哪些文件，没排答复时答 `Cancelled`。
+
 ### 打开网址和文件 `ShellIntegrationV1`
 
 | 方法 | 参数 | 返回 |
