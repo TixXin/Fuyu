@@ -3,7 +3,7 @@ use app_shell_core::{bar::items::Placement, pages::layout::{Dock, PageLayout}, s
 
 use super::{FreshSettings, known::Known};
 use crate::{
-    Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, spec, tray, window::writes::Write, wings,
+    Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray, window::writes::Write, wings,
 };
 
 pub(super) fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> {
@@ -95,8 +95,7 @@ impl Known {
             self.language = picked;
             return Some(Box::new(move |source| source.set_language(picked)));
         }
-        let (plugin, name, kept) = spec::change(&mut self.facts.entries, key, value)?;
-        Some(Box::new(move |source| source.set(&plugin, &name, kept).map(|()| None)))
+        None
     }
 
     pub(super) fn keep_size(&mut self, size: IslandSettings) -> Write {
