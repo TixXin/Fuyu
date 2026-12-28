@@ -199,6 +199,10 @@ impl Bridge {
         self.faces.borrow().faces.get(piece).map(|face| face.page.clone())
     }
 
+    pub(super) fn face_at(&self, piece: &str) -> Option<At> {
+        self.faces.borrow().faces.get(piece).map(|face| face.at.clone())
+    }
+
     pub(super) fn keep_faces(&self, place: Place, is_there: impl Fn(&str) -> bool) {
         self.faces.borrow_mut().faces.retain(|id, _| match (place, id.strip_prefix(DESKTOP)) {
             (Place::Home, None) => is_there(id),

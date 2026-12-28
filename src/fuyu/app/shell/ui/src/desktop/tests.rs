@@ -2,6 +2,7 @@ mod placement;
 
 use std::{
     cell::{Cell, RefCell},
+    path::PathBuf,
     sync::Mutex,
 };
 
@@ -12,7 +13,7 @@ use app_shell_core::desktop::{
 };
 use app_shell_native::{Point, Row, Screen};
 use gpui::{
-    AnyElement, AppContext, Entity, FocusHandle, InteractiveElement, IntoElement, Modifiers, MouseButton, Styled, TestAppContext,
+    AnyElement, AppContext, Entity, ExternalPaths, FileDropEvent, FocusHandle, InteractiveElement, IntoElement, Modifiers, MouseButton, Styled, TestAppContext,
     VisualTestContext, Window, div, point, px,
 };
 
@@ -24,6 +25,8 @@ struct Heard {
     deeds: RefCell<Vec<DesktopDeed>>,
     drawn: RefCell<Vec<Piece>>,
     texts: RefCell<BTreeMap<String, FocusHandle>>,
+    takes: Cell<bool>,
+    dropped: RefCell<Vec<(String, Vec<PathBuf>)>>,
 }
 
 impl DesktopHost for Heard {
@@ -47,6 +50,14 @@ impl DesktopHost for Heard {
 
     fn told(&self, deed: DesktopDeed, _: &mut App) {
         self.deeds.borrow_mut().push(deed);
+    }
+
+    fn takes_files(&self, _: &Piece, _: &App) -> bool {
+        self.takes.get()
+    }
+
+    fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, _: &mut App) {
+        self.dropped.borrow_mut().push((piece.id.to_string(), paths));
     }
 }
 
@@ -783,4 +794,21 @@ fn the_desktop_can_be_released_with_an_unfinished_open(cx: &mut TestAppContext) 
             .iter()
             .any(|deed| matches!(deed, DesktopDeed::Showing(pieces) if !pieces.is_empty()))
     );
+}
+
+#[gpui::test]
+fn files_dropped_anywhere_on_a_card_that_takes_them_reach_the_host(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.put(&[("main", frame(16.0, 16.0))]);
+    bench.heard.takes.set(true);
+    let window = bench.cx.read(|cx| bench.desktop.read(cx).window_of("1")).unwrap();
+    let mut visual = VisualTestContext::from_window(window, bench.cx);
+    visual.update(|window, _| window.refresh());
+    visual.run_until_parked();
+    let position = point(px(40.0), px(20.0));
+    let paths = ExternalPaths(vec!["甲.txt".into()].into());
+    visual.simulate_event(FileDropEvent::Entered { position, paths });
+    visual.simulate_event(FileDropEvent::Submit { position });
+    visual.run_until_parked();
+    assert_eq!(bench.heard.dropped.take(), [("1".to_owned(), vec![PathBuf::from("甲.txt")])]);
 }

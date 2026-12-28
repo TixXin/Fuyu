@@ -208,6 +208,19 @@ Keep user preferences in `state`. The counter, pending requests and messages sta
 
 **假主程序**用 `host.dropFilesOn(bar, 'dock', 'editor', paths)` 指定行，用 `host.dropFiles(bar, 'dock', paths)` 模拟没有行号。这里的 `bar` 是示例里的窗口，`paths` 是完整路径数组。指定行时只查本次渲染里该列表自带的行，行号为空、目标不存在或不收文件会抛错。它不拉取或缓存分页，不判断旧画面、鼠标坐标或系统路径是否有效。
 
+### 双击一行
+
+行里写 `on_double: action('open')`，写法和 `on` 一样，`cx.list`、`cx.row` 也一样。宫格的格子同样。
+
+- 第一下照单击处理（选中、多选时打勾、`on`），第二下只发 `on_double`，单击的事不会再做一遍。单击不会为了等第二下而变慢。
+- 多选列表里双击，会打开，同时那一行的勾变一次。`on` 和 `on_double` 都写时，先 `on` 再 `on_double`。
+- 行上没有 `on` 时，回车也发 `on_double`。带 Ctrl、Shift 的点击不算双击。表格和时间线的行没有双击。
+- **假主程序**用 `host.doubleTap(surface, '行 id')`，没有 `on_double` 会抛错。
+
+### 桌面组件整张收文件
+
+桌面组件里有 `takes: true` 的列表或宫格时，文件拖到卡片任何地方松手都收得到。松在行上照旧带行号，松在别处交给卡里第一个收文件的列表，`cx.row == null`。里面的控件自己收文件时以它们为准。没有要列的东西时放一个 `total: 0` 的列表，用 `empty` 写提示。清单不用改。开了鼠标穿透的卡和还没起来的插件收不到。假主程序用上面的 `host.dropFiles` 就能模拟。
+
 ### 自画设置块
 
 在旧设置窗打开「插件」，选「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。

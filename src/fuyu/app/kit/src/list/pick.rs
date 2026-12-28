@@ -4,7 +4,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, InteractiveElement, IntoElement
 
 use crate::{control::mark, theme::Theme};
 
-use super::{List, ListDone, rows::{Held, Item}};
+use super::{List, ListDone, ListEvent, rows::{Held, Item}};
 
 #[derive(Default)]
 pub(crate) struct Picks {
@@ -13,6 +13,14 @@ pub(crate) struct Picks {
     root: Option<SharedString>,
     sweep: Option<Range<usize>>,
     next: usize,
+    tapped: Option<SharedString>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tap {
+    Single,
+    Double,
+    Spare,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +43,18 @@ impl How {
 }
 
 impl Picks {
+    pub(crate) fn tap(&mut self, id: &SharedString, count: usize) -> Tap {
+        let again = self.tapped.as_ref() == Some(id);
+        match count {
+            2 if again => Tap::Double,
+            3.. if again => Tap::Spare,
+            _ => {
+                self.tapped = Some(id.clone());
+                Tap::Single
+            }
+        }
+    }
+
     pub fn set(&mut self, ids: Vec<SharedString>) {
         self.sweep = None;
         self.ids = ids;
@@ -154,6 +174,22 @@ impl List {
         let done = if how == How::Reach { self.picks.reach(at, &mut self.held, self.spec.total) } else { self.picks.toggle(at, &self.held) };
         self.tell_picks(done, cx);
         self.ask_later(cx);
+    }
+
+    pub(super) fn open_here(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(&Item::Row(at)) = self.items.get(self.at) else {
+            return false;
+        };
+        let Some(id) = self.held.current(at).filter(|row| row.doubles && !row.presses).map(|row| row.id.clone()) else {
+            return false;
+        };
+        if self.spec.picks && self.picked.as_ref() != Some(&id) {
+            self.picked = Some(id.clone());
+            cx.emit(ListEvent::Pick { id: id.clone(), at });
+        }
+        cx.emit(ListDone::Double(id));
+        cx.notify();
+        true
     }
 
     pub(super) fn finish_picks(&mut self, cx: &mut Context<Self>) {

@@ -141,7 +141,7 @@ impl List {
             "home" if empty => self.walk(false, usize::MAX, cx),
             "end" if empty => self.walk(true, usize::MAX, cx),
             "enter" if !unsent && matches!(self.items.get(self.at), Some(Item::Row(_))) => {
-                if self.id_here().is_some() {
+                if self.id_here().is_some() && !self.open_here(cx) {
                     self.act(self.at, super::pick::How::Plain, cx);
                 }
             }

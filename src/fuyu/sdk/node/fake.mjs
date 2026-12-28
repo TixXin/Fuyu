@@ -262,6 +262,26 @@ export class Fake {
     }
     throw Error('Row missing: ' + id)
   }
+  doubleTap(s, id) {
+    const press = (list, row) => {
+      if (!row.on_double) throw Error('Row has no double action: ' + id)
+      if (row.on) this.act(s, { list, row: id, action: row.on })
+      this.act(s, { list, row: id, action: row.on_double })
+    }
+    for (const { kind, item } of controls(this.render(s))) {
+      if (kind !== 'list') continue
+      const loaded = item.rows?.find(row => row.id === id)
+      if (loaded) return press(item.id, loaded)
+      if (item.total <= (item.rows?.length ?? 0)) continue
+      for (let from = 0; from < item.total; from += 60) {
+        const rows = this.rows(s, item.id, from, Math.min(item.total, from + 60))
+        if (!rows.length) break
+        const found = rows.find(row => row.id === id)
+        if (found) return press(item.id, found)
+      }
+    }
+    throw Error('Row missing: ' + id)
+  }
   toggle(s, label, value) {
     const { item, location } = this.#find(s, (k, x) => k === 'toggle' && x.label === label)
     this.act(s, { ...location, action: item.on, value })

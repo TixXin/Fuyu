@@ -157,7 +157,7 @@ pub fn check_rows(rows: &[Row]) -> Result<(), Broken> {
 impl Row {
     /// 收到分页时，按所在列表能否选中行补查读屏名字。
     pub fn check_title(&self, selectable: bool) -> Result<(), Broken> {
-        if (selectable || !self.on.is_empty() || !self.children.is_empty()) && self.title.iter().all(|span| span.text.trim().is_empty()) {
+        if (selectable || !self.on.is_empty() || !self.on_double.is_empty() || !self.children.is_empty()) && self.title.iter().all(|span| span.text.trim().is_empty()) {
             return Err(Broken::Unnamed("行"));
         }
         Ok(())
