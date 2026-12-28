@@ -95,7 +95,7 @@ impl Limits {
                 now: now(cx),
             };
             let secrets = cx.service::<SecretsV1>();
-            let read = plan::read(host(cx), secrets, facts, options, state.clone());
+            let read = plan::read(host(cx, self.files.clone()), secrets, facts, options, state.clone());
             cx.run(read, move |state| {
                 if kimi {
                     Act::Kimi(Box::new(state))
@@ -128,7 +128,7 @@ impl Limits {
             now: at,
         };
         let secrets = cx.service::<SecretsV1>();
-        let task = relay::read(host(cx), secrets, facts, options, snapshot);
+        let task = relay::read(host(cx, self.files.clone()), secrets, facts, options, snapshot);
         cx.run(task, move |state| Act::Relay(relay, Box::new(state)));
     }
 
@@ -170,7 +170,7 @@ impl Limits {
                 manual,
                 now: at,
             };
-            let read = claude::read(host(cx), facts.clone(), options, self.claude.clone());
+            let read = claude::read(host(cx, self.files.clone()), facts.clone(), options, self.claude.clone());
             cx.run(read, |state| Act::Claude(Box::new(state)));
         }
         if !cx.setting::<bool>("codex") {
@@ -184,7 +184,7 @@ impl Limits {
                 manual,
                 now: at,
             };
-            let read = codex::read(host(cx), facts.clone(), options, self.codex.clone());
+            let read = codex::read(host(cx, self.files.clone()), facts.clone(), options, self.codex.clone());
             cx.run(read, |state| Act::Codex(Box::new(state)));
         }
         if !cx.setting::<bool>("antigravity") {
@@ -199,7 +199,7 @@ impl Limits {
                 now: at,
             };
             let read =
-                antigravity::read(host(cx), facts.clone(), options, self.antigravity.clone());
+                antigravity::read(host(cx, self.files.clone()), facts.clone(), options, self.antigravity.clone());
             cx.run(read, |state| Act::Antigravity(Box::new(state)));
         }
         if !cx.setting::<bool>("dsh") {
@@ -213,7 +213,7 @@ impl Limits {
                 manual,
                 now: at,
             };
-            let read = dsh::read(host(cx), facts.clone(), options, self.dsh.clone());
+            let read = dsh::read(host(cx, self.files.clone()), facts.clone(), options, self.dsh.clone());
             cx.run(read, |state| Act::Dsh(Box::new(state)));
         }
         if !cx.setting::<bool>("cursor") {
@@ -227,7 +227,7 @@ impl Limits {
                 now: at,
             };
             let db = cx.service::<DbV1>();
-            let read = cursor::read(host(cx), db, facts.clone(), options, self.cursor.clone());
+            let read = cursor::read(host(cx, self.files.clone()), db, facts.clone(), options, self.cursor.clone());
             cx.run(read, |state| Act::Cursor(Box::new(state)));
         }
         if !cx.setting::<bool>("workbuddy") {
@@ -241,7 +241,7 @@ impl Limits {
                 now: at,
                 local_now: local_now(cx),
             };
-            let read = workbuddy::read(host(cx), facts.clone(), options, self.workbuddy.clone());
+            let read = workbuddy::read(host(cx, self.files.clone()), facts.clone(), options, self.workbuddy.clone());
             cx.run(read, |state| Act::Workbuddy(Box::new(state)));
         }
         if cx.setting::<bool>("officialReset") && !self.busy.reset_feed {
@@ -254,7 +254,7 @@ impl Limits {
                 manual,
                 now: at,
             };
-            let read = reset_feed::read(host(cx), facts, options, self.reset_feed.clone());
+            let read = reset_feed::read(host(cx, self.files.clone()), facts, options, self.reset_feed.clone());
             cx.run(read, |(state, fresh)| {
                 Act::ResetFeed(Box::new(state), fresh)
             });
@@ -272,7 +272,7 @@ impl Limits {
             manual: false,
             now: now(cx),
         };
-        let asked = antigravity::week(host(cx), facts, options, self.antigravity.clone());
+        let asked = antigravity::week(host(cx, self.files.clone()), facts, options, self.antigravity.clone());
         cx.run(asked, |state| Act::Antigravity(Box::new(state)));
     }
 }

@@ -485,6 +485,7 @@ words! {
     PluginDetails: "详情", "Details";
     PluginSettingsOpen: "它的设置", "Its settings";
     Trail: "它碰过什么", "What it touched";
+    TrailSince: "次数累计自", "Counted since";
     TrailNothing: "还没有碰过自己以外的东西", "It has not touched anything outside itself";
     PluginNew: "有新版本 {}", "Version {} is out";
     PluginPlaces: "显示在哪", "Where it shows";

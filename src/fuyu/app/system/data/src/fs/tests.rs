@@ -277,7 +277,7 @@ fn the_trail_tells_reading_writing_and_deleting_apart() {
     fs.read("a", &range(&out("one"))).unwrap();
     fs.stat("a", &[out("one")]).unwrap();
     fs.list("a", folder.trim_end_matches('/')).unwrap();
-    assert_eq!(noted(), ["read one", "read one", "read out"]);
+    assert_eq!(noted(), ["read one", "read out"]);
     fs.create_dir("a", &out("made")).unwrap();
     assert_eq!(noted(), ["write made"]);
 

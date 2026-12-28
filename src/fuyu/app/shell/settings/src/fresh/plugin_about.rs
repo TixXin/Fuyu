@@ -154,8 +154,14 @@ impl FreshSettings {
         });
         let home = std::env::home_dir();
         let nothing = traces.is_empty().then(|| Text::plain("nothing", Word::TrailNothing.shared(lang)).size(Size::S).paint(Tone::Dim));
+        let since = traces.iter().map(|trace| trace.first).min().map(|first| {
+            div().flex().items_baseline().gap(theme.space(Size::Xs))
+                .child(Text::plain("since", Word::TrailSince.shared(lang)).size(Size::S).paint(Tone::Dim))
+                .child(TimeText::new("since-time", Clock::Ago(first)).size(Size::S).paint(Tone::Dim))
+        });
         let trail = Stack::new("trail").fill(Fill::Card).padded(Size::L).gap(Size::S)
             .children(nothing)
+            .children(since)
             .children(traces[..shown].iter().enumerate().map(|(at, trace)| row(at, trace, home.as_deref(), theme)))
             .children(more.map(|more| div().child(more)));
         headed(Word::Trail.shared(lang), trail, theme)
