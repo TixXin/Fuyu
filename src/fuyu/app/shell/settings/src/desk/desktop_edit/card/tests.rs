@@ -52,7 +52,10 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let home = tempfile::tempdir().unwrap();
+        Self::open(tempfile::tempdir().unwrap())
+    }
+
+    fn open(home: tempfile::TempDir) -> Self {
         let running = Arc::new(Notify::new());
         let started = running.clone();
         let kernel = Arc::new(Kernel::new(Options {
@@ -85,29 +88,65 @@ impl Fixture {
     }
 
     async fn install(&self, runtime: &str) -> PluginStates {
+        self.install_widget(runtime, "1.0", "clock").await
+    }
+
+    async fn install_widget(&self, runtime: &str, version: &str, widget: &str) -> PluginStates {
         let folder = self.home.path().join(runtime);
         fs::create_dir_all(&folder).unwrap();
         let entry = if runtime == "node" { "plugin.mjs" } else { "plugin.wasm" };
         fs::write(folder.join(entry), "").unwrap();
         fs::write(folder.join("plugin.toml"), format!(r#"
 id = "{ID}"
-version = "1.0"
+version = "{version}"
 runtime = "{runtime}"
 license = "MIT"
 icon = "clock"
 title = {{ zh = "时钟", en = "Clock" }}
 summary = {{ zh = "", en = "" }}
-points = [{{ kind = "widget/v2", id = "clock", title = {{ zh = "时钟", en = "Clock" }} }}]
+points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "时钟", en = "Clock" }} }}]
 "#)).unwrap();
         self.kernel.install(folder, false, Patience::User).await.unwrap();
         timeout(Duration::from_secs(5), self.running.notified()).await.unwrap();
-        self.desk.plugin_states().unwrap()
+        let states = self.desk.plugin_states().unwrap();
+        let owner = installed(&states);
+        assert_eq!(owner.runtime.as_str(), runtime);
+        assert_eq!(owner.version.as_deref(), Some(version));
+        assert_eq!(owner.declares_widget(widget), Some(true));
+        states
+    }
+
+    async fn without_clock(&self, runtime: &str) -> PluginStates {
+        let states = self.install_widget(runtime, "2.0", "timer").await;
+        assert_eq!(installed(&states).declares_widget("clock"), Some(false));
+        states
+    }
+
+    fn reject_recovery(&self, before: &Saved, owners: &PluginStates) {
+        for draft in [switch(before, "2"), remove(before, "2")] {
+            assert_eq!(self.desk.set_desktop_card_from(before, &draft, "2", owners), Ok(Conflict));
+        }
+    }
+
+    fn watch_writes(&self) -> mpsc::Receiver<Result<(), SettingsError>> {
+        let kernel = self.kernel.clone();
+        let (send, heard) = mpsc::channel();
+        self.kept.on_change(move |part| {
+            assert_eq!(part, DESKTOP);
+            send.send(kernel.try_with_installed_providers([ID].into(), || ())).unwrap();
+        });
+        heard
     }
 
     fn stored(&self) -> Value {
         let kept = Preferences::open(self.home.path().join("settings.json")).0;
         kept.get(DESKTOP).unwrap().unwrap()
     }
+}
+
+fn installed(states: &PluginStates) -> &PluginState {
+    let PluginRecord::Installed(owner) = &states[ID] else { panic!() };
+    owner
 }
 
 fn configure(before: &Saved) -> Saved {
@@ -142,11 +181,7 @@ async fn independent_changes_keep_both_drags_order_and_unknown_fields_under_the_
         disk["items"][1]["top"] = json!(96);
         disk["items"].as_array_mut().unwrap().reverse();
         f.kept.set(DESKTOP, &disk).unwrap();
-        let kernel = f.kernel.clone();
-        let (send, heard) = mpsc::channel();
-        f.kept.on_change(move |_| {
-            send.send(kernel.try_with_installed_providers([ID].into(), || ())).unwrap();
-        });
+        let heard = f.watch_writes();
         for draft in [configure(&before), switch(&before, "1")] {
             let save = || f.desk.set_desktop_card_from(&before, &draft, "1", &owners);
             assert_eq!(save(), Ok(Written));
@@ -319,4 +354,231 @@ async fn only_recovery_survives_disable_or_confirmed_absence_and_neither_can_cro
     assert_eq!(clear(&missing), Ok(Written));
     assert_eq!(f.desk.desktop().0, remove(&restore, "1"));
     f.kernel.close().await;
+}
+
+#[tokio::test]
+async fn a_withdrawn_widget_can_restore_clicks_then_remove_just_that_copy_once() {
+    for runtime in ["rust", "node"] {
+        let f = Fixture::new();
+        let old = f.install(runtime).await;
+        let original = f.desk.desktop().0;
+        let owners = f.without_clock(runtime).await;
+        assert_eq!(installed(&old).declares_widget("clock"), Some(true));
+        assert_eq!(installed(&old).same_package(installed(&owners)), Some(false));
+        let (before, trouble) = f.desk.desktop();
+        assert_eq!(trouble, None);
+        assert_eq!(before, original);
+
+        let mut disk = f.stored();
+        disk["items"][0]["left"] = json!(80);
+        disk["items"][0]["home"]["extra"] = json!({"screen": 3});
+        disk["items"].as_array_mut().unwrap().reverse();
+        f.kept.set(DESKTOP, &disk).unwrap();
+        let heard = f.watch_writes();
+        let restored = switch(&before, "2");
+        let restore = || f.desk.set_desktop_card_from(&before, &restored, "2", &owners);
+        assert_eq!(restore(), Ok(Written));
+        assert_eq!(restore(), Ok(Unchanged));
+        assert_eq!(heard.try_recv(), Ok(Err(SettingsError::Busy)));
+        assert!(heard.try_recv().is_err());
+        disk["items"][0].as_object_mut().unwrap().remove("click_through");
+        assert_eq!(f.stored(), disk);
+
+        let removed = remove(&restored, "2");
+        let clear = || f.desk.set_desktop_card_from(&restored, &removed, "2", &owners);
+        assert_eq!(clear(), Ok(Written));
+        assert_eq!(clear(), Ok(Unchanged));
+        assert_eq!(heard.try_recv(), Ok(Err(SettingsError::Busy)));
+        assert!(heard.try_recv().is_err());
+        disk["items"].as_array_mut().unwrap().remove(0);
+        assert_eq!(f.stored(), disk);
+        f.kernel.close().await;
+    }
+}
+
+#[tokio::test]
+async fn recovery_cannot_follow_a_change_of_declaration_package_or_runtime() {
+    for (runtime, other) in [("rust", "node"), ("node", "rust")] {
+        let f = Fixture::new();
+        let absent = f.kernel.plugin_states();
+        let old = f.install(runtime).await;
+        let owners = f.without_clock(runtime).await;
+        let before = f.desk.desktop().0;
+        let disk = f.stored();
+        let heard = f.watch_writes();
+        f.reject_recovery(&before, &old);
+        f.reject_recovery(&before, &absent);
+        f.kernel.try_with_installed_providers([ID].into(), || {
+            f.reject_recovery(&before, &owners);
+        }).unwrap();
+
+        let again = f.without_clock(runtime).await;
+        assert_eq!(installed(&again).since, installed(&owners).since);
+        assert_eq!(installed(&again).same_package(installed(&owners)), Some(false));
+        f.reject_recovery(&before, &owners);
+        let swapped = f.without_clock(other).await;
+        f.reject_recovery(&before, &again);
+        f.install_widget(other, "2.0", "clock").await;
+        f.reject_recovery(&before, &swapped);
+        let withdrawn = f.without_clock(other).await;
+        f.kernel.uninstall(ID, true).await.unwrap();
+        f.reject_recovery(&before, &withdrawn);
+        f.without_clock(other).await;
+        f.reject_recovery(&before, &withdrawn);
+        assert!(heard.try_recv().is_err());
+        assert_eq!(f.stored(), disk);
+        f.kernel.close().await;
+    }
+}
+
+#[tokio::test]
+async fn withdrawn_cards_reject_updates_and_incomplete_or_changed_installation_details() {
+    let f = Fixture::new();
+    let owners = f.without_clock("rust").await;
+    let before = f.desk.desktop().0;
+    let disk = f.stored();
+    let heard = f.watch_writes();
+    for change in [
+        (|owner: &mut PluginState| owner.update_pending = true) as fn(&mut PluginState),
+        |owner| owner.status = Some(Status::Updating),
+        |owner| owner.status = None,
+        |owner| owner.version = None,
+        |owner| owner.version = Some("1.0".into()),
+        |owner| owner.since += 1,
+        |owner| owner.runtime = PluginRuntime::Node,
+    ] {
+        let mut stale = owners.clone();
+        let Some(PluginRecord::Installed(owner)) = stale.get_mut(ID) else { panic!() };
+        change(owner);
+        f.reject_recovery(&before, &stale);
+    }
+    assert!(heard.try_recv().is_err());
+    assert_eq!(f.stored(), disk);
+    f.kernel.close().await;
+}
+
+#[tokio::test]
+async fn a_missing_install_time_or_mismatched_manifest_cannot_prove_withdrawal() {
+    for missing_time in [true, false] {
+        let original = Fixture::new();
+        original.without_clock("node").await;
+        original.kernel.close().await;
+        let path = original.home.path().join("engine/roster.json");
+        let mut roster: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let entry = &mut roster["plugins"][ID];
+        if missing_time {
+            entry.as_object_mut().unwrap().remove("since");
+        } else {
+            entry["version"] = json!("3.0");
+        }
+        fs::write(path, serde_json::to_vec(&roster).unwrap()).unwrap();
+        let f = Fixture::open(original.home);
+        let before = f.desk.desktop().0;
+        let disk = f.stored();
+        let heard = f.watch_writes();
+        let cold = f.desk.plugin_states().unwrap();
+        assert_eq!(installed(&cold).declares_widget("clock"), None);
+        assert_eq!(f.kernel.try_with_installed_providers([ID].into(), || ()), Err(SettingsError::Unavailable));
+        f.reject_recovery(&before, &cold);
+        f.kernel.start(app_kernel::Which::Nothing).await;
+        assert_eq!(f.kernel.try_with_installed_providers([ID].into(), || ()), Ok(()));
+        let owners = f.desk.plugin_states().unwrap();
+        let owner = installed(&owners);
+        if missing_time {
+            assert_eq!(owner.since, 0);
+            assert_eq!(owner.declares_widget("clock"), Some(false));
+        } else {
+            assert_eq!(owner.declares_widget("clock"), None);
+        }
+        f.reject_recovery(&before, &owners);
+        assert!(heard.try_recv().is_err());
+        assert_eq!(f.stored(), disk);
+        f.kernel.close().await;
+    }
+}
+
+#[tokio::test]
+async fn withdrawal_does_not_authorize_configuration_enabling_click_through_or_extra_edits() {
+    for runtime in ["rust", "node"] {
+        let f = Fixture::new();
+        let owners = f.without_clock(runtime).await;
+        let before = f.desk.desktop().0;
+        let disk = f.stored();
+        let heard = f.watch_writes();
+        let restored = switch(&before, "2");
+        let mut reordered = restored.clone();
+        reordered.cards.items.reverse();
+        let removed = remove(&before, "2");
+        for (id, draft) in [
+            ("1", configure(&before)),
+            ("1", switch(&before, "1")),
+            ("2", switch(&restored, "1")),
+            ("2", configure(&restored)),
+            ("2", reordered),
+            ("2", switch(&removed, "1")),
+            ("2", remove(&removed, "1")),
+        ] {
+            assert_eq!(f.desk.set_desktop_card_from(&before, &draft, id, &owners), Ok(Conflict));
+        }
+        assert!(heard.try_recv().is_err());
+        assert_eq!(f.stored(), disk);
+        f.kernel.close().await;
+    }
+}
+
+#[tokio::test]
+async fn recovery_rechecks_the_stored_copy_and_never_numbers_a_sibling_on_removal() {
+    for runtime in ["rust", "node"] {
+        let f = Fixture::new();
+        let owners = f.without_clock(runtime).await;
+        let before = f.desk.desktop().0;
+        let disk = f.stored();
+        let heard = f.watch_writes();
+        let replace = |raw: &Value| {
+            f.kept.set(DESKTOP, raw).unwrap();
+            assert_eq!(heard.try_recv(), Ok(Ok(())));
+        };
+        let remove_one = remove(&before, "2");
+        let clear = || f.desk.set_desktop_card_from(&before, &remove_one, "2", &owners);
+        let reject_removal = |raw: &Value| {
+            replace(raw);
+            assert_eq!(clear(), Ok(Conflict));
+            assert!(heard.try_recv().is_err());
+            assert_eq!(&f.stored(), raw);
+        };
+
+        let mut changed = disk.clone();
+        changed["items"][1]["settings"]["city"] = json!("Tokyo");
+        replace(&changed);
+        f.reject_recovery(&before, &owners);
+        assert!(heard.try_recv().is_err());
+        assert_eq!(f.stored(), changed);
+        changed["items"][1]["revision"] = json!(2);
+        reject_removal(&changed);
+
+        let mut moved = disk.clone();
+        moved["items"][1]["top"] = json!(80);
+        reject_removal(&moved);
+
+        let mut sibling = disk.clone();
+        sibling["items"][0].as_object_mut().unwrap().remove("id");
+        reject_removal(&sibling);
+
+        let mut unnumbered = disk.clone();
+        unnumbered["made"] = json!(1);
+        unnumbered["items"][1].as_object_mut().unwrap().remove("id");
+        replace(&unnumbered);
+        assert_eq!(f.desk.desktop().0, before);
+        f.reject_recovery(&before, &owners);
+        assert!(heard.try_recv().is_err());
+        assert_eq!(f.stored(), unnumbered);
+
+        let mut broken = disk;
+        broken["items"][1]["click_through"] = json!("bad");
+        replace(&broken);
+        assert!(clear().is_err());
+        assert!(heard.try_recv().is_err());
+        assert_eq!(f.stored(), broken);
+        f.kernel.close().await;
+    }
 }
