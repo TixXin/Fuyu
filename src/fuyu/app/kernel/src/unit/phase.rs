@@ -648,8 +648,11 @@ impl Unit {
             if let Some(state) = self.state.clone() {
                 self.keep_state(state);
             }
+            let mut seen_lines = std::collections::BTreeSet::new();
             for message in held.messages() {
-                if !self.shows_it_already(&message) {
+                let first_line_put = matches!(&message, Outbound::Put { surface, .. }
+                    if surface.point == Point::Line && seen_lines.insert(surface.clone()));
+                if first_line_put || !self.shows_it_already(&message) {
                     self.obey(message);
                 }
             }
