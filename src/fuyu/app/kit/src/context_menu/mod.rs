@@ -8,7 +8,8 @@ use gpui_base::input::{Input as Editor, InputEvent, InputState};
 
 use crate::{button::Button, control::{Choose, Cut, FADED, Lettered, Outlined, Press, plain_key}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
-pub use spec::{MenuGroup, MenuItem, MenuSpec};
+pub use spec::{MenuGroup, MenuItem, MenuShortcut, MenuSpec};
+use keys::KeyPass;
 use spec::{Binding, found};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -21,6 +22,8 @@ struct Open {
     path: Vec<SharedString>,
     at: Option<usize>,
     reselect: bool,
+    reserved: Vec<Keystroke>,
+    release_keys: Option<Subscription>,
     search: Option<Entity<InputState>>,
     before: Option<FocusHandle>,
     button: Option<Bounds<Pixels>>,
@@ -78,7 +81,7 @@ impl Menu {
             self.close(window, cx);
             return;
         }
-        let before = self.open.take().map_or_else(|| window.focused(cx), |open| open.before);
+        let before = self.take_open(window, cx).map_or_else(|| window.focused(cx), |open| open.before);
         let mut heard = vec![cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
                 this.close(window, cx);
@@ -98,7 +101,9 @@ impl Menu {
             window.focus(&self.handle, cx);
         }
         let at = (search.is_some() || window.last_input_was_keyboard()).then_some(0);
-        self.open = Some(Open { spec, original: None, place, path: Vec::new(), at, reselect: false, search, before, button: None, _heard: heard });
+        let mut reserved = Vec::new();
+        spec.reserve_page_keys(&mut reserved);
+        self.open = Some(Open { spec, original: None, place, path: Vec::new(), at, reselect: false, reserved, release_keys: None, search, before, button: None, _heard: heard });
         self.new_rows(cx);
     }
 
@@ -122,6 +127,7 @@ impl Menu {
         }
         let selected = open.at.and_then(|at| open.shown(cx).into_iter().nth(at));
         let lost = !open.retain_path(&spec) || open.spec.name != spec.name;
+        spec.reserve_page_keys(&mut open.reserved);
         open.spec = spec;
         open.original = None;
         let at = selected.as_ref().filter(|_| !lost).and_then(|old| open.shown(cx).iter().position(|row| row == old));
@@ -140,7 +146,7 @@ impl Menu {
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = self.open.take() else {
+        let Some(open) = self.take_open(window, cx) else {
             return;
         };
         let inside = self.handle.contains_focused(window, cx) || open.search.as_ref().is_some_and(|search| search.focus_handle(cx).is_focused(window));
@@ -251,26 +257,29 @@ impl Menu {
     }
 
     pub fn key(&mut self, stroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.handle_key(stroke, false, window, cx)
+        self.handle_key(stroke, KeyPass::Down { repeated: false }, window, cx)
     }
 
-    fn handle_key(&mut self, stroke: &Keystroke, repeated: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn handle_key(&mut self, stroke: &Keystroke, pass: KeyPass, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(open) = &self.open else {
             return false;
         };
+        let before_buttons = matches!(pass, KeyPass::BeforeButtons);
+        let repeated = matches!(pass, KeyPass::Down { repeated: true });
+        if before_buttons && !open.reserves(stroke) {
+            return false;
+        }
         if open.search.as_ref().is_some_and(|search| search.read(cx).is_composing()) {
             return false;
         }
         let searching = open.search.as_ref().is_some_and(|search| search.focus_handle(cx).is_focused(window));
-        if !searching && !self.handle.is_focused(window) {
+        if !searching && !self.handle.is_focused(window) || searching && before_buttons && stroke.key_char.is_some() {
             return false;
         }
         let at = open.at;
         if !searching || !keys::editing(stroke) {
-            let Some((page, _)) = open.spec.page(&open.path) else {
-                return true;
-            };
-            match open.spec.binding(stroke, cfg!(target_os = "macos"), page) {
+            match open.binding(stroke, cx) {
+                Binding::Hit(item) if before_buttons && item.danger => return false,
                 Binding::Hit(item) => {
                     if !repeated || !item.danger {
                         let at = if item.danger { open.shown(cx).iter().position(|(_, row)| row == item) } else { None };
@@ -283,7 +292,7 @@ impl Menu {
             }
         }
         let held = stroke.modifiers;
-        if held.control || held.alt || held.platform || held.function {
+        if before_buttons || held.control || held.alt || held.platform || held.function {
             return false;
         }
         match stroke.key.as_str() {
@@ -422,6 +431,7 @@ fn enabled<'a>(groups: &'a mut [MenuGroup], id: &SharedString) -> Option<&'a mut
 
 impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.reserve_shortcuts(window, cx);
         let Some(open) = &self.open else {
             return div();
         };
@@ -505,7 +515,7 @@ impl Render for Menu {
                 }
             }))
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if !event.prefer_character_input && this.handle_key(&event.keystroke, event.is_held, window, cx) {
+                if !event.prefer_character_input && this.handle_key(&event.keystroke, KeyPass::Down { repeated: event.is_held }, window, cx) {
                     cx.stop_propagation();
                 }
             }))
