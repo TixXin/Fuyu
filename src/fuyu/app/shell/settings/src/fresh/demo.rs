@@ -215,12 +215,13 @@ impl FreshSettings {
         } else {
             None
         };
-        let all = Toggle::new("demo-all", say(ALL, lang), reason.is_none() && !self.stage.tour_off).disabled(reason.is_some()).on_change(move |on, window, cx| {
+        let looping = self.stage.touring().is_some() && !self.playing_now().is_some_and(|(_, paused)| paused);
+        let all = Toggle::new("demo-all", say(ALL, lang), reason.is_none() && looping).disabled(reason.is_some()).on_change(move |on, window, cx| {
             let _ = this.update(cx, |this, cx| this.set_tour(on, window, cx));
         });
         let part = |id: &'static str, title: Say, after: Option<AnyElement>, wall: LookWall| {
             div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
-                .child(div().id(id).w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
+                .child(div().id(id).w_full().min_h(theme.control_height(Size::S)).flex().flex_wrap().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
                     .child(Text::plain("title", say(title, lang)).size(Size::S).bold(true))
                     .child(div().flex_1())
                     .children(after.map(|after| div().flex_none().child(after))))

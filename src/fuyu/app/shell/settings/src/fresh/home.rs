@@ -391,21 +391,30 @@ impl FreshSettings {
         let (with_icons, with_words) = if lang == Lang::Zh { (600.0, 470.0) } else { (820.0, 620.0) };
         let grown = theme.font_scale.max(1.0);
         move |room, _, _| {
-            TabPill::new("home-tabs", Word::TabGroup.shared(lang)).bare().icons(room >= with_icons * grown).words(room >= with_words * grown)
-                .tab(crate::pages::LOOK, Word::TabLook.shared(lang), "palette")
-                .tab(pages::BEHAVIOR, Word::TabBehavior.shared(lang), "mouse-pointer-click")
-                .tab(pages::MOTION, Word::TabMotion.shared(lang), "sparkles")
-                .tab(pages::HOME, Word::TabItems.shared(lang), "layout-grid")
-                .tab(pages::BAR, Word::TabSize.shared(lang), "scaling")
-                .tab(pages::PLACE, Word::TabPlace.shared(lang), "move")
-                .tab(pages::TEXT, Word::TabText.shared(lang), "type")
-                .tab(pages::DEMO, Word::TabDemo.shared(lang), "play")
-                .picked(picked)
-                .on_pick(move |id, window, cx| {
-                    let to = if id == pages::BAR { pages::size_of(side).into() } else { id };
-                    let _ = this.update(cx, |this, cx| this.slide_to(to, window, cx));
-                })
-                .into_any_element()
+            let choices = [
+                (crate::pages::LOOK, Word::TabLook, "palette"),
+                (pages::BEHAVIOR, Word::TabBehavior, "mouse-pointer-click"),
+                (pages::MOTION, Word::TabMotion, "sparkles"),
+                (pages::HOME, Word::TabItems, "layout-grid"),
+                (pages::BAR, Word::TabSize, "scaling"),
+                (pages::PLACE, Word::TabPlace, "move"),
+                (pages::TEXT, Word::TabText, "type"),
+                (pages::DEMO, Word::TabDemo, "play"),
+            ];
+            let pick = move |id: SharedString, window: &mut Window, cx: &mut App| {
+                let to = if id == pages::BAR { pages::size_of(side).into() } else { id };
+                let _ = this.update(cx, |this, cx| this.slide_to(to, window, cx));
+            };
+            if room < 330.0 * grown {
+                let options = choices.map(|(id, title, icon)| app_kit::Opt::new(id, title.shared(lang)).icon(icon.into()));
+                let menu = app_kit::select::Select::new("home-compact", Word::TabGroup.shared(lang), options)
+                    .value(picked).on_pick(pick);
+                return div().w(unit(room.clamp(110.0, 200.0))).child(menu).into_any_element();
+            }
+            let pill = TabPill::new("home-tabs", Word::TabGroup.shared(lang)).bare()
+                .icons(room >= with_icons * grown).words(room >= with_words * grown);
+            choices.into_iter().fold(pill, |pill, (id, title, icon)| pill.tab(id, title.shared(lang), icon))
+                .picked(picked).on_pick(pick).into_any_element()
         }
     }
 

@@ -164,7 +164,7 @@ impl Acting {
     }
 
     pub(in crate::fresh) fn playing(&self, act: Act) -> Option<Playing> {
-        (!self.paused && self.act == act).then_some(Playing { since: self.since, lasts: self.lasts })
+        (!self.paused && !self.lasts.is_zero() && self.act == act).then_some(Playing { since: self.since, lasts: self.lasts })
     }
 
     pub(super) fn drawn(&self, lang: Lang, told: bool) -> Pointer {
@@ -277,6 +277,9 @@ impl FreshSettings {
 
     fn play_all(&mut self, acts: Vec<Act>, is_tour: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(&first) = acts.first() else { return };
+        if self.turning.is_some() {
+            return;
+        }
         if !self.stage.can_play(cx) {
             return;
         }

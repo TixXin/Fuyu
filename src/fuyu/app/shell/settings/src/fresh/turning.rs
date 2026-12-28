@@ -26,6 +26,11 @@ fn way(from: &str, to: &str) -> f32 {
 impl FreshSettings {
     pub(super) fn turned(&mut self, to: &str, cx: &Context<Self>) {
         self.turning = None;
+        self.turn_wait = None;
+        if self.quiet_preview(cx) {
+            self.turn = Arrive::default();
+            return;
+        }
         match way(&self.at, to) {
             0.0 => self.turn = Arrive::default(),
             toward => self.turn.start(toward, cx),
@@ -35,28 +40,34 @@ impl FreshSettings {
     pub(super) fn slide_to(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if to == self.at {
             if self.turning.take().is_some() {
+                self.turn_wait = None;
                 self.turn.start(0.0, cx);
                 cx.notify();
             }
             return;
         }
         let toward = way(&self.at, &to);
-        if toward == 0.0 {
+        if toward == 0.0 || self.quiet_preview(cx) {
             return self.enter(to, window, cx);
         }
-        if self.turning.replace(to).is_some() {
-            cx.notify();
-            return;
+        if let Some(previous) = self.turning.replace(to) {
+            if way(&self.at, &previous) == toward {
+                cx.notify();
+                return;
+            }
+            self.turn_wait = None;
         }
+        self.stop_replay();
+        self.end_act(window, cx);
         let wait = self.turn.leave(toward, cx);
-        cx.spawn_in(window, async move |this, cx| {
+        self.turn_wait = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(wait).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Some(to) = this.turning.take() {
                     this.go(to, window, cx);
                 }
             });
-        }).detach();
+        }));
         cx.notify();
     }
 }

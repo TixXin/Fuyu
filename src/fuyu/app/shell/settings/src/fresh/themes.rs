@@ -173,7 +173,7 @@ impl FreshSettings {
         self.stage.opacity = None;
         self.stage.dimmed = false;
         self.stage.side = side;
-        self.scroll = gpui::ScrollHandle::new();
+        self.scroll.set_offset(Default::default());
         if pages::is_size(&self.at) && self.at != pages::size_of(side) {
             self.go(pages::size_of(side).into(), window, cx);
         } else {
