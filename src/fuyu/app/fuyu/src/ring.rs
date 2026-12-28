@@ -17,7 +17,7 @@ use app_shell_core::{
     place::Position,
 };
 use app_shell_ui::{
-    Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply,
+    CenterEntry, Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply,
     TrailTarget,
 };
 use app_shell_ui::{PauseReply, PauseRequest};
@@ -396,6 +396,14 @@ impl Host for Desktop {
 
     fn headers_seen(&self, keys: &[SharedString], cx: &mut App) {
         self.plugins.headers_seen(keys, cx);
+    }
+
+    fn center(&self, entry: &CenterEntry, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        self.plugins.center(entry, window, cx)
+    }
+
+    fn center_seen(&self, key: Option<&SharedString>, cx: &mut App) {
+        self.plugins.center_seen(key, cx);
     }
 
     fn line(&self, key: &SharedString, centered: bool, window: &mut Window, cx: &mut App) -> Option<AnyElement> {

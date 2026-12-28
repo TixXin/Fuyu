@@ -10,9 +10,10 @@ use gpui::{App, AppContext, Context, EntityId, SharedString, Window};
 
 use super::pictures;
 use super::{
-    convert, headers,
+    centers, convert, headers,
     bridge::{At, Bridge, Msg},
     home::HOME,
+    onboarding,
     placed::decode,
     refresh::{Range, Request},
 };
@@ -68,6 +69,7 @@ impl Bridge {
                 }
             }
             Msg::Headers { keys } => self.headers_now(&keys, cx),
+            Msg::Center { key } => self.center_now(key.as_ref(), cx),
             Msg::TrayCards { plugins } => self.tray_cards_now(&plugins, cx),
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
             Msg::HomeSaveResult(report) => self.home_save_result(report, island, window, cx),
@@ -263,6 +265,8 @@ impl Bridge {
         let measured = self.rooms.borrow().get(&at).copied();
         let (width, height) = match at.surface.point {
             Point::Header => (measured.map_or(640, |room| room.0), headers::ROW),
+            Point::Center => centers::FRAME,
+            Point::Onboarding => (self.board().map_or(560, |board| board.read(cx).step_width() as u32), onboarding::HEIGHT),
             Point::Tray => app_shell_ui::tray::CARD_ROOM,
             _ => {
                 let Some(room) = self.wings.room_of(&at).or(measured) else { return };
@@ -361,6 +365,7 @@ impl Bridge {
         self.furnish(&kernel, &plugins, &mut pages, &mut headers, cx);
         island.set_pages(pages, cx);
         island.set_headers(headers, cx);
+        island.set_center(centers::entry(&plugins), cx);
         self.sync_windows(cx);
         self.sync_wings(cx);
         island.set_sides(self.wing_sides(), cx);

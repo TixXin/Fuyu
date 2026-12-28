@@ -46,6 +46,7 @@ impl Island {
         self.plan.left = shown;
         self.plan.right.clear();
         self.plan.center.clear();
+        self.plan.held = None;
         if !self.settings.shows_more {
             more.clear();
         }
@@ -61,6 +62,7 @@ impl Island {
             height: self.column_height,
             notch: None,
             line: None,
+            middle: None,
             buttons: &self.aiming.buttons,
             items: &self.peek.item_spots,
             routes: self.trail_routes(),

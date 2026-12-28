@@ -33,7 +33,7 @@ pub use drag::Ground;
 pub use host::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use host::CardKeyTarget;
 pub use host::{CardKeyChanges, CardKeyStatus};
-pub use host::{Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};
+pub use host::{CenterEntry, Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};
 pub use host::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use host::{TrailId, TrailReply, TrailTarget};
 pub use island::{Backing, Face, Island, PictureSize, PictureSpots, Room, material_picture, wear_size};

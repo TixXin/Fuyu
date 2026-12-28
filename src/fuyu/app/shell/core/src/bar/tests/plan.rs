@@ -144,3 +144,17 @@ fn a_lead_takes_room_at_the_left_and_never_goes_behind_the_chip() {
     assert_eq!((full.right.len(), full.more.len()), (3, 5));
     assert!(full.width <= RULES.cap);
 }
+
+#[test]
+fn a_held_item_leaves_its_zone_and_one_that_did_not_fit_is_not_held() {
+    let items = [item("a", Zone::Left, 0, 40.0), item("b", Zone::Center, 1, 60.0)];
+    let mut made = plan(&items, &[], RULES);
+    assert!(made.hold(1));
+    assert_eq!(made.held, Some(Zone::Center));
+    assert!(made.center.is_empty());
+    assert!(!made.is_empty());
+    let mut full = plan(&many(8), &[], RULES);
+    let away = full.more[0];
+    assert!(!full.hold(away));
+    assert_eq!(full.held, None);
+}

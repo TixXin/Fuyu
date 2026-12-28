@@ -152,8 +152,9 @@ impl Island {
             width: notch.width / scale, ..notch
         });
         let room = (self.room.width / scale, notch);
+        self.measure_center(window, cx);
         self.measure_natural(room, line, &theme, window, cx);
-        let plans = measured_plan(&self.trail, &self.settings, room, line, &theme, window, cx);
+        let plans = measured_plan(&self.trail, &self.settings, room, (line, self.center.width), &theme, window, cx);
         self.plan = plans.with_line;
         self.plan.width *= scale;
         self.plan.line *= scale;
@@ -256,7 +257,9 @@ impl Render for Island {
             let space_line: Option<AnyElement> = None;
             let space_line = space_line.filter(|_| !self.desk.banners().shown().is_some_and(|banner| self.previews(banner)));
             let show_line = self.face != Face::Peek || self.lines.notch().is_none();
+            let middle = self.plan.held.and_then(|_| self.draw_center(window, cx));
             let bar = Bar {
+                middle,
                 trail: &self.trail,
                 plan: &self.plan,
                 settings: &self.settings,

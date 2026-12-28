@@ -700,6 +700,7 @@ impl Island {
         self.trail.retain(|entry| entry.plugin != plugin);
         self.recheck_trail();
         self.drop_headers(plugin);
+        self.drop_center(plugin, cx);
         self.drop_lines(plugin, cx);
         self.drop_hovers(plugin, cx);
         self.changed(window, cx);

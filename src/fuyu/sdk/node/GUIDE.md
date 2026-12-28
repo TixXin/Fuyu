@@ -1073,6 +1073,31 @@ cx.removeWingAction('timer')
 
 Use a manifest `id` to change that button (empty fields keep the manifest values, `hidden: true` removes it), or a new `id` to add one, which needs `name` and a `command` declared in the manifest. At most 4 ids per plugin; put them again after a restart. The command receives `{ edge, id }`. A button replaced or removed while held does nothing on release. Same on Windows and macOS; macOS is not verified on real hardware.
 
+### 收起条正中和引导步骤 / Centre of the closed bar and setup steps
+
+清单里声明，内容都由 `view` 画。 / Declare them in the manifest; `view` draws both.
+
+```toml
+points = [
+  { kind = "island.center/v2", id = "center", title = { zh = "读数", en = "Count" } },
+  { kind = "onboarding.step/v1", id = "setup", title = { zh = "连接账号", en = "Connect" } },
+]
+```
+
+```js
+view(state, surface) {
+  if (surface.point === 'island.center/v2') return view.text(String(state.count))
+  if (surface.point === 'onboarding.step/v1') return view.button('连接', { connect: true })
+  return view.text('')
+}
+```
+
+- 正中：每个插件 1 个，几个插件都声明时只取排在最前的一个。最高 26，宽过 200 的裁掉。放不下或岛竖着贴边时不显示。
+- 引导步骤：每个插件 2 步。内置引导走完后在首页逐张出现，点过“下一步 / 完成”就记住。没有单独的完成回调，离开屏幕时 `visible` 收到 `false`。
+- Windows 和 Mac 一样，Mac 版还没在真机上看过。假宿主用 `host.render({ point: 'island.center/v2', id: 'center' })`。
+
+The centre takes one plugin, the first that declares it; at most 26 high and 200 wide, and it gives way when the bar is full or docked at a side. Setup steps (two per plugin) appear on Home after the built-in guide; the host owns the Next / Done button and there is no completion callback beyond `visible` turning `false`. Same on Windows and macOS; macOS is not verified on real hardware.
+
 ## 4. 测试和打包 / Test and bundle
 
 在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。

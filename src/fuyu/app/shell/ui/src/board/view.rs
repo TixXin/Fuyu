@@ -305,7 +305,7 @@ impl Board {
                 made.child(ring.border_2().border_color(theme.colors.focus))
             })
             .children(self.menu().cloned());
-        self.greeted(board.into_any_element(), &theme)
+        self.greeted(board.into_any_element(), &theme, window, cx)
     }
 }
 

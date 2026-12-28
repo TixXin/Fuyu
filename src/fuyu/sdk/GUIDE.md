@@ -948,6 +948,52 @@ cx.remove_wing_action("timer");
 - Windows 和 Mac 一样；Mac 版还没在真机上看过。
 - 假宿主：`host.wing_action(id)` 看放了什么，`host.press_wing(id, "left")` 按一下。
 
+### 收起条正中
+
+收起的岛中间放一小块自己画的东西，例如图案或一个小读数。只用来看。`points` 里写一条，每个插件最多 1 条：
+
+```toml
+points = [{ kind = "island.center/v2", id = "center", title = { zh = "中心图案", en = "Center pattern" } }]
+```
+
+内容和页一样由 `view` 画，看 `surface.point == Point::Center` 分开画。状态变了主程序会重新要。
+
+```rust
+if surface.point == Point::Center {
+    return text(self.count.to_string()).into();
+}
+```
+
+- 最高 26，宽过 200 的裁掉。返回空的 `row([])` 就不占位置。
+- 几个插件都声明了时只取排在最前的一个，其余的不会调 `view`。
+- 放不下时让位，不会把用户的收起条项目挤进“更多”。旁边有浮条或屏幕有刘海时，会按收起条的规矩挪到右边。
+- 岛竖着贴在屏幕侧边时不显示。Windows 和 Mac 一样，Mac 版还没在真机上看过。
+- 假宿主：`fake.render(&Surface::new(Point::Center, "center"))`。
+
+### 引导步骤
+
+插件装好后要用户先做一件事（连账号、装钩子），在首页放一步。内置引导走完、默认插件装完后，首页逐张显示还没点过的步骤。`points` 里写，每个插件最多 2 条：
+
+```toml
+points = [{ kind = "onboarding.step/v1", id = "setup", title = { zh = "连接邮箱", en = "Connect mail" } }]
+```
+
+```rust
+if surface.point == Point::Onboarding {
+    return column([
+        Node::from(text("填上账号就能收信")),
+        button("连接").on(Act::Connect).into(),
+    ])
+    .into();
+}
+```
+
+- 卡片的标题用清单里的 `title`，下面是插件名，再下面是你画的内容，最高 360。
+- “下一步 / 完成”按钮是主程序的。用户点过就记住，重装插件也不再出现。
+- 没有单独的完成回调。这一步离开屏幕时 `visible` 收到 `false`，切走首页也一样。
+- 已经装了插件的老用户，新版本里新出现的步骤也会看到一次。
+- 假宿主：`fake.render(&Surface::new(Point::Onboarding, "setup"))`，按钮照常用 `fake.click`。
+
 ### 首页组件
 
 首页和桌面上用户自己摆的小卡片，两处画的是同一个组件。桌面上的卡片平时不抢键盘，用户点到输入框才拿，点别处、按 Esc 或切到别的程序就还回去；`autofocus` 只在用户刚点过这张卡片时管用。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
@@ -3251,7 +3297,6 @@ cx.run(async move {
 
 ## 16. 现在还没有的
 
-- 中心图案和引导页没查到主程序展示入口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。

@@ -1,6 +1,7 @@
 mod asked;
 mod assets;
 mod bridge;
+mod centers;
 mod convert;
 mod decode;
 mod desktop;
@@ -12,6 +13,7 @@ mod home;
 mod hovers;
 mod inspect;
 mod live;
+mod onboarding;
 mod pages;
 mod pictures;
 mod placed;

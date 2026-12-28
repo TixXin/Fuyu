@@ -2,6 +2,7 @@ mod aiming;
 mod away;
 mod banners;
 mod beside;
+mod center;
 mod column;
 mod dim;
 mod events;
@@ -146,6 +147,7 @@ pub struct Island {
     shown: reading::Shown,
     said: Option<said::Said>,
     headers: headers::Headers,
+    center: center::Center,
     lines: lines::Lines,
     live: live::Live,
     dim: dim::Dim,
@@ -246,6 +248,7 @@ impl Island {
             shown: reading::Shown::default(),
             said: None,
             headers: headers::Headers::default(),
+            center: center::Center::default(),
             lines: lines::Lines::default(),
             live: live::Live::default(),
             dim: dim::Dim::default(),

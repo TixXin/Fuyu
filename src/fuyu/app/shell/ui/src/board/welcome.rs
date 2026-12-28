@@ -6,14 +6,16 @@ use app_kit::{
 };
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 use super::{Board, Word};
 use crate::letters::lettered;
 
 mod restore;
+mod step;
 pub(super) use restore::Restoration;
+pub use step::Step;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -118,16 +120,20 @@ impl Board {
         }
     }
 
-    pub(super) fn greeted(&mut self, board: AnyElement, theme: &Theme) -> AnyElement {
+    pub(super) fn greeted(&mut self, board: AnyElement, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.is_editing {
             return board;
         }
-        let card = self.arrival.as_ref().and_then(|here| {
-            here.card(theme.lang, self.layout.items.is_empty(), !self.kinds.is_empty())
-                .map(|card| (here, card))
-        });
-        let together = card.as_ref().is_none_or(|(_, card)| card.above_board);
-        let body = card.map(|(here, card)| here.body(card, theme));
+        let empty = self.layout.items.is_empty();
+        let (together, body) = if let Some(step) = self.step_card(theme, window, cx) {
+            (!empty, Some(step))
+        } else {
+            let card = self.arrival.as_ref().and_then(|here| {
+                here.card(theme.lang, empty, !self.kinds.is_empty()).map(|card| (here, card))
+            });
+            let together = card.as_ref().is_none_or(|(_, card)| card.above_board);
+            (together, card.map(|(here, card)| here.body(card, theme)))
+        };
         let room = (px(self.room.width as f32), px(self.room.height as f32));
         if self.can_review()
             && let Some(review) = &mut self.restoration

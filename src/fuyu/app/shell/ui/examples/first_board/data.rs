@@ -2,7 +2,7 @@ use app_kit::Lang;
 use app_shell_core::board::layout::Layout;
 use app_shell_ui::board::{
     Board,
-    welcome::{Inventory, Stage, Welcome},
+    welcome::{Inventory, Stage, Step, Welcome},
 };
 use gpui::Context;
 
@@ -32,6 +32,8 @@ pub enum Case {
     ChangesWithWidgets,
     PendingWithWidgets,
     PendingWithWidgetsSmall,
+    PluginStep,
+    PluginStepWithWidgets,
 }
 
 fn profiles(lang: Lang) -> Vec<String> {
@@ -129,7 +131,23 @@ pub fn apply(case: Case, lang: Lang, fake: &samples::Fake, board: &mut Board, cx
         board.set_layout(Layout::default(), cx);
         board.inventory(inventory, chosen, cx);
     };
+    let step = |left: usize| Step {
+        key: "mail#setup".into(),
+        title: if lang == Lang::Zh { "连接邮箱" } else { "Connect mail" }.into(),
+        maker: if lang == Lang::Zh { "邮件" } else { "Mail" }.into(),
+        left,
+    };
     match case {
+        Case::PluginStep => {
+            bare(board, Inventory::Active, true, cx);
+            board.welcome(Welcome::Idle, cx);
+            board.set_step(Some(step(2)), cx);
+        }
+        Case::PluginStepWithWidgets => {
+            with_widgets(board, cx);
+            board.welcome(Welcome::Idle, cx);
+            board.set_step(Some(step(1)), cx);
+        }
         Case::HelloNew => {
             bare(board, Inventory::None, false, cx);
             board.welcome(Welcome::Hello, cx);
