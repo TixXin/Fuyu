@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use app_kernel::WidgetPatch;
 use app_shell_core::board::layout::Settings;
 use app_shell_ui::board::{BoardDeed, Piece};
 use fuyu_api::{Point, WidgetContext};
@@ -60,7 +61,43 @@ impl Bridge {
         }
     }
 
-    pub(super) fn update_widget(&self, plugin: &str, instance: &str, expected: u64, patch: BTreeMap<String, Value>, cx: &mut App) {
+    fn widget_for_update(&self, plugin: &str, instance: &str, cx: &App) -> Option<String> {
+        if instance.is_empty() {
+            return None;
+        }
+        let board = self.board();
+        let layout = board.as_ref().map(|board| board.read(cx).layout());
+        if let Some(id) = instance.strip_prefix("desktop/") {
+            if id.is_empty() || layout.is_some_and(|layout| layout.item(instance).is_some()) {
+                return None;
+            }
+            let desktop = self.desktop()?;
+            let mut found = desktop.read(cx).cards().items.iter().filter(|card| card.id == id);
+            let card = found.next()?;
+            (found.next().is_none() && card.plugin == plugin).then(|| card.widget.clone())
+        } else {
+            let mut found = layout?.items.iter().filter(|item| item.id == instance);
+            let item = found.next()?;
+            (found.next().is_none() && item.plugin == plugin).then(|| item.widget.clone())
+        }
+    }
+
+    pub(super) fn receive_widget_update(
+        &self,
+        plugin: &str,
+        instance: &str,
+        expected: u64,
+        patch: WidgetPatch,
+        cx: &mut App,
+    ) {
+        let Some(kernel) = self.kernel() else { return };
+        let Some(widget) = self.widget_for_update(plugin, instance, cx) else { return };
+        patch.owner.try_with_current(&kernel, plugin, &widget, || {
+            self.apply_widget(plugin, instance, expected, patch.values, cx);
+        });
+    }
+
+    fn apply_widget(&self, plugin: &str, instance: &str, expected: u64, patch: BTreeMap<String, Value>, cx: &mut App) {
         let widget = if let Some(id) = instance.strip_prefix("desktop/") {
             let Some(desktop) = self.desktop() else { return };
             let mut cards = desktop.read(cx).cards().clone();
@@ -93,6 +130,12 @@ impl Bridge {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Bridge {
+        pub(in crate::plugins) fn update_widget(&self, plugin: &str, instance: &str, expected: u64, patch: BTreeMap<String, Value>, cx: &mut App) {
+            self.apply_widget(plugin, instance, expected, patch, cx);
+        }
+    }
 
     #[test]
     fn an_old_update_cannot_replace_a_new_city_or_another_card() {
