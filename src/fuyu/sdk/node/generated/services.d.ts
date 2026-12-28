@@ -267,8 +267,8 @@ export declare const CryptoV1: Service<"crypto/v1",
   {  },
   {  }>
 export declare const DeviceV1: Service<"device/v1",
-  { in_use: Method<null, import('./system.js').MachineDeviceInUse, false>; caps_lock: Method<null, import('./system.js').MachineDeviceLockState, false>; num_lock: Method<null, import('./system.js').MachineDeviceLockState, false>; set_caps_lock: Method<import('./system.js').MachineDeviceSetLock, null, false> },
-  { in_use: Signal<null, import('./system.js').MachineDeviceInUse, "state">; caps_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state">; num_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state"> },
+  { in_use: Method<null, import('./system.js').MachineDeviceInUse, false>; caps_lock: Method<null, import('./system.js').MachineDeviceLockState, false>; num_lock: Method<null, import('./system.js').MachineDeviceLockState, false>; set_caps_lock: Method<import('./system.js').MachineDeviceSetLock, null, false>; peripherals: Method<null, Array<import('./system.js').MachineDevicePeripheral>, false> },
+  { in_use: Signal<null, import('./system.js').MachineDeviceInUse, "state">; caps_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state">; num_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state">; peripherals: Signal<null, Array<import('./system.js').MachineDevicePeripheral>, "state"> },
   {  }>
 export declare const PowerV1: Service<"power/v1",
   { is_locked: Method<null, import('./system.js').MachinePowerLocked, false>; idle: Method<null, import('./system.js').MachinePowerIdle, false>; source: Method<null, import('./system.js').MachinePowerSource, false>; lock_screen: Method<null, null, false>; sleep: Method<null, null, false>; display_off: Method<null, null, false> },

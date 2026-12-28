@@ -1,14 +1,21 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use app_system_base::contract::{BoxFuture, Caller, Failure};
-use app_system_base::reply::reply;
-use fuyu_system_machine::device::{Device as Contract, InUse, LockState, SetLock};
+use app_system_base::reply::{reply, within_time};
+use fuyu_system_machine::device::{Device as Contract, InUse, LockState, Peripheral, SetLock};
 
 use super::Devices;
+
+const PATIENCE: Duration = Duration::from_secs(20);
 
 pub struct DeviceService(pub Arc<Devices>);
 
 impl Contract for DeviceService {
+    fn peripherals(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Vec<Peripheral>, Failure>> {
+        let devices = Arc::clone(&self.0);
+        within_time(PATIENCE, move || devices.peripherals())
+    }
+
     fn in_use(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<InUse, Failure>> {
         reply(self.0.in_use())
     }

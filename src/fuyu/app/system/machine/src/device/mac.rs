@@ -8,7 +8,9 @@ use std::{
 use app_system_base::{Error, Result, subscription::Subscription};
 use fuyu_system_machine::device::InUse;
 
-use super::{Report, Sensors, rule::sorted};
+use super::{Found, Report, Sensors, rule::sorted};
+
+mod bluetooth;
 
 const SYSTEM_OBJECT: u32 = 1;
 const ELEMENT_MAIN: u32 = 0;
@@ -285,6 +287,10 @@ fn set_modifier_lock(on: bool) -> Result<()> {
 }
 
 impl Sensors for System {
+    fn peripherals(&self) -> Result<Vec<Found>> {
+        bluetooth::connected()
+    }
+
     fn in_use(&self) -> Result<InUse> {
         Ok(read_in_use())
     }

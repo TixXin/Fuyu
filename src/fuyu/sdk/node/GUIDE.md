@@ -705,6 +705,19 @@ cx.run(power.lock_screen(), () => undefined, err => ({ problem: String(err) }))
 
 假主程序里用 `host.serve(PowerV1, { idle: () => ({ seconds: 15, millis: 15000n }), lock_screen: () => null })` 模拟调用，用 `host.emit(PowerV1.states.idle, { idle: true }, { seconds: 300 })` 推送空闲状态变化。
 
+### 蓝牙外设电量与电池剩余时间
+
+清单的 `uses` 里加 `"device/v1"`。`cx.service(DeviceV1).methods.peripherals()` 返回连着的蓝牙设备；订阅在连上、断开或电量变了时再来一次。只在有人订阅时才查（Windows 约 10 秒、macOS 约 30 秒一次）。
+
+```ts
+const off = cx.watch(DeviceV1.states.peripherals, null, list => ({ low: list.filter(one => (one.percent ?? 101) <= 20) }))
+cx.onDispose(off)
+```
+
+每项是 `{ id, name, kind, percent, leftPercent, rightPercent, casePercent }`。`id` 在浮屿退出前不变；地址和序列号不给。读不到的电量是 `null` 或没有这一项，不要当成 0。左右耳和充电盒只有 macOS 分得出。用厂商自家接收器连的键鼠不在里面。
+
+`SysinfoV1` 的 `battery` 另带 `remainingMinutes`、`timeToFullMinutes`、`rateMw`（放电为负）、`healthPercent`，系统不知道时为 `null` 或没有。假主程序用 `host.serve(DeviceV1, { peripherals: () => list })` 和 `host.emit(DeviceV1.states.peripherals, list)`。
+
 ### WebSocket 与局域网设备发现
 
 从 `@fuyu/plugin` 导入 `LinksV1`、`LanV1`，按需把 `"links/v1"`、`"lan/v1"` 写入 `fuyu.uses`。
