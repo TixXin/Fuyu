@@ -12,6 +12,7 @@ use gpui::{AnyElement, IntoElement, Pixels, Size, TestAppContext, Window, Window
 use super::*;
 
 mod desktop;
+mod registration;
 use desktop::Feedback;
 
 const YES: &str = "Ctrl+Alt+Y";
@@ -331,7 +332,7 @@ fn a_missing_release_does_not_keep_a_global_key_or_rearm_it(cx: &mut TestAppCont
     assert!(released.try_recv().is_err());
 }
 
-fn pending_claim(cards: &Cards) -> (OnPress, impl FnOnce(Result<()>)) {
+fn pending_claim(cards: &Cards) -> (OnPress, impl FnOnce(Result<()>) + use<>) {
     let (give, take) = mpsc::channel();
     let (finish, wait) = mpsc::channel();
     *cards.keyboard.next.lock().unwrap() = Some(Box::new(move |on| {
