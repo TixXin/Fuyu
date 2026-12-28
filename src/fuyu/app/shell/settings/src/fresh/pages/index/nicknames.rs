@@ -24,7 +24,7 @@ pub(super) const NICKNAMES: &[(&str, &[&str])] = &[
     ("tuck", &["自动隐藏", "藏起来", "收起来", "贴边", "挡住", "挡着", "auto hide", "in the way"]),
     ("bar", &["岛的宽度", "岛的高度", "收起的岛"]),
     ("home|island/text_align", &["居中"]),
-    ("behavior|island/screen", &["位置", "显示器", "哪个屏幕", "副屏", "外接屏", "monitor", "position", "display"]),
+    ("place|island/screen", &["位置", "显示器", "哪个屏幕", "副屏", "外接屏", "monitor", "position", "display"]),
     ("gestures|island/gestures.double_click", &["双击", "中键", "滚轮", "手势", "double click", "middle click", "gesture"]),
     ("panel", &["展开面板", "面板大小", "面板太小", "展开大小", "panel size"]),
     ("home", &["图标", "排序", "顺序", "拖动", "组件顺序", "添加组件", "reorder", "order", "items"]),

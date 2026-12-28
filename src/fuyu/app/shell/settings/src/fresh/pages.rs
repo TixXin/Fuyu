@@ -23,6 +23,7 @@ pub(super) use index::{Index, asks_to_reset};
 pub(super) const HOME: &str = "home";
 pub(super) const ENTRY: &str = LOOK;
 pub(super) const TEXT: &str = "text";
+pub(super) const PLACE: &str = "place";
 pub(super) const DEMO: &str = "demo";
 pub(super) const BAR: &str = "bar";
 pub(super) const MOTION: &str = "motion";
@@ -57,9 +58,10 @@ pub(super) const PAGES: [Page; 15] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 19] = [
+pub(super) const INSIDE: [(&str, Page); 20] = [
     (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
+    (HOME, (PLACE, "move", Word::TabPlace, &[])),
     (HOME, (DEMO, "play", Word::TabDemo, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
@@ -126,7 +128,7 @@ pub(super) fn has_ways(page: &str) -> bool {
 }
 
 pub(super) fn gathers(page: &str) -> bool {
-    has_ways(page) || page == GESTURES
+    has_ways(page) || matches!(page, GESTURES | PLACE)
 }
 
 pub(super) fn is_card(key: &str) -> bool {
@@ -177,7 +179,8 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
     Some(match field {
         "corner_radius" => OPEN_PANEL,
         "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
-        "trigger" | "collapse" | "scenes.when" | "screen" => BEHAVIOR,
+        "trigger" | "collapse" | "scenes.when" => BEHAVIOR,
+        "screen" | "form" | "margin_y" | "menu_bar_placement" => PLACE,
         "open_delay_ms" | "opens_for_files" | "start" | "fixed_page" | "peek_auto_expand_ms" => OPENING,
         "close_delay_ms" => CLOSING,
         "scenes.tucks_in" => TUCK,

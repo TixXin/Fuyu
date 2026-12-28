@@ -81,6 +81,7 @@ words! {
     TabItems: "组件", "Items";
     TabText: "文字", "Text";
     TabDemo: "演示", "Demo";
+    TabPlace: "位置", "Place";
     TabSize: "尺寸", "Size";
     TabGroup: "浮屿的设置", "Settings of Fuyu";
     TabFade: "渐透", "Fade";

@@ -43,7 +43,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         tuck.shows_messages tuck.retracts tuck.retract_delay_ms
         scenes.quiet_in_fullscreen scenes.never_fullscreen scenes.apps
         bar_items.first#bar shows_more shows_text shows_name text_align bar_mode bar_height
-        gestures.double_click gestures.middle_click gestures.wheel_up gestures.wheel_down screen
+        gestures.double_click gestures.middle_click gestures.wheel_up gestures.wheel_down screen form margin_y
         arrows arrow_keys hover_takes_keyboard swipe digits next previous
         wing_page/first#a wing_page/first#b wing_page/second#c");
     add("wings", "right.on left.on hides_in_fullscreen opens hover_delay_ms leave_delay_ms strip
@@ -63,6 +63,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
     if is_mac {
         add("permission", "accessibility");
         add("mac", "space_sweep space_number hover_haptic");
+        add("island", "menu_bar_placement");
         if mode != WidthMode::Auto {
             add("mac", "hover_haptic_strength");
         }
