@@ -1,3 +1,4 @@
+pub(super) mod docks;
 pub(super) mod gestures;
 
 use std::time::Duration;
@@ -49,6 +50,7 @@ struct Done {
     title: SharedString,
     from: Option<Before>,
     gesture: Option<gestures::Saved>,
+    dock: Option<docks::Saved>,
     undone: bool,
     stage: Stage,
 }
@@ -61,10 +63,11 @@ impl Done {
 
 const MANY: usize = 16;
 const HOME_PAGE: &str = "fuyu#home";
-const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", "island/wing_page/", "island/collapse_by_page."];
+const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", docks::PREFIX, "island/collapse_by_page."];
 
 #[derive(Default)]
 pub(super) struct Topics {
+    docks: docks::State,
     gestures: gestures::State,
     done: Option<Done>,
     older: Vec<Done>,
@@ -158,14 +161,24 @@ impl FreshSettings {
         if section.fields.is_empty() || !section.fields.iter().all(|field| place(field).is_some()) {
             return;
         }
+        section.fields.sort_by_cached_key(|field| {
+            let home = match field.key.strip_prefix(docks::PREFIX) {
+                Some(page) => page == HOME_PAGE,
+                None => field.key.ends_with(HOME_PAGE),
+            };
+            (!home, self.order_of(&field.title, lang))
+        });
         let facts = &self.known.facts;
         for field in &mut section.fields {
+            if docks::handles(&field.key) {
+                field.title = docks::label(facts, &field.key, &field.title, lang);
+                continue;
+            }
             let owner = place(field).map(|key| super::places::rows::owner(&key, &facts.cards)).unwrap_or_default();
             if field.help.is_empty() && let Some(apart) = facts.card(&owner).and_then(|card| facts.told_apart(card, |_| true, lang)) {
                 field.help = apart;
             }
         }
-        section.fields.sort_by_cached_key(|field| (!field.key.ends_with(HOME_PAGE), self.order_of(&field.title, lang)));
     }
 
     pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {
@@ -175,6 +188,8 @@ impl FreshSettings {
         let mut sections = self.topic_sections(lang);
         if self.at == pages::BEHAVIOR {
             self.bind_gestures(&mut sections, lang);
+        } else if self.at == old::WINGS {
+            self.bind_docks(&mut sections, lang);
         }
         let grows = matches!(self.at.as_ref(), pages::CLOSING | old::DESKTOP | old::WINGS | old::TRAY);
         let rows: usize = sections.iter().map(|section| section.fields.len()).sum();
@@ -190,6 +205,7 @@ impl FreshSettings {
             self.forget_topic();
         }
         self.topics.gestures.leave();
+        self.topics.docks.leave();
         self.topics.watching = None;
         self.topics.replay = None;
     }
@@ -247,6 +263,7 @@ impl FreshSettings {
                     self.open_permission(name.to_owned(), cx);
                 }
             }
+            FormEvent::Change { key, value } if docks::handles(key) => self.choose_dock(key, value, window, cx),
             FormEvent::Change { key, value } => {
                 let lang = Theme::of(cx).lang;
                 let sections = self.topic_sections(lang);
@@ -322,7 +339,7 @@ impl FreshSettings {
             }
             self.topics.older.push(prior);
         }
-        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, gesture: None, undone: false, stage });
+        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage });
         if self.has_topic_undo() {
             self.can_undo(UndoOf::Topic);
         }
@@ -330,6 +347,10 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if docks::handles(key) {
+            self.choose_dock(key, value, window, cx);
+            return false;
+        }
         if gestures::handles(key) {
             return false;
         }
@@ -423,7 +444,7 @@ impl FreshSettings {
         if !self.has_topic_undo() {
             return;
         }
-        if self.undo_gesture(window, cx) {
+        if self.undo_dock(window, cx) || self.undo_gesture(window, cx) {
             return;
         }
         let latest = self.topics.done.take().filter(|done| !done.undone);
@@ -439,6 +460,9 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
+        if self.at == old::WINGS && self.topics.docks.waiting() {
+            return false;
+        }
         if self.at == pages::BEHAVIOR && self.gesture_blocks_undo() {
             return false;
         }
@@ -452,6 +476,9 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.at == old::WINGS && let Some(feedback) = self.dock_feedback(theme) {
+            return Some(feedback);
+        }
         if self.at == pages::BEHAVIOR && let Some(feedback) = self.gesture_feedback(theme) {
             return Some(feedback);
         }

@@ -19,6 +19,7 @@ use crate::{
 #[derive(Default)]
 pub(super) struct Known {
     pub(super) facts: Facts,
+    pub(super) switches: crate::PluginSwitches,
     pub(super) plugins: BTreeMap<String, Result<super::plugin_edit::Owner, PluginPatchError>>,
     pub(super) notices: super::notices::Snapshot,
     pub(super) island: IslandSettings,
@@ -32,6 +33,7 @@ pub(super) struct Known {
     pub(super) tray: TraySettings,
     pub(super) tray_cards: Vec<Offer>,
     pub(super) wings: WingSettings,
+    pub(super) wings_unread: bool,
     pub(super) mac: MacSettings,
     pub(super) proxy: Proxy,
     pub(super) draft: Draft,
@@ -47,9 +49,10 @@ impl Known {
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
         let (language, language_error) = source.language();
-        let FreshFacts { mut facts, snapshots } = source.fresh_facts();
+        let (FreshFacts { mut facts, snapshots }, switches) = source.fresh_facts_with_switches();
         let desktop = source.desktop().0;
         let island = source.island_snapshot();
+        let (wings, wings_error) = source.wings();
         without_idle_widgets(&mut facts, &desktop);
         let plugins = snapshots.into_iter().map(|(id, snapshot)| {
             let owner = snapshot.and_then(|saved| super::plugin_edit::Owner::open(&facts, &id, saved));
@@ -57,6 +60,7 @@ impl Known {
         }).collect();
         Self {
             facts,
+            switches,
             plugins,
             notices: super::notices::Snapshot::read(source),
             island: island.shown.clone(),
@@ -69,7 +73,8 @@ impl Known {
             desktop,
             tray: source.tray().0,
             tray_cards: source.tray_cards(),
-            wings: source.wings().0,
+            wings,
+            wings_unread: wings_error.is_some(),
             mac: source.mac().0,
             draft: Draft::of(&proxy),
             proxy,
