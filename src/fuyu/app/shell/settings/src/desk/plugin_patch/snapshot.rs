@@ -75,6 +75,12 @@ impl PluginSnapshot {
         })
     }
 
+    pub(crate) fn matches_state(&self, state: &app_kernel::PluginState) -> bool {
+        self.installed_parts().is_some_and(|(manifest, snapshot)| {
+            state.matches_manifest(manifest) == Some(true) && snapshot.matches_manifest(manifest)
+        })
+    }
+
     pub(crate) fn same_owner(&self, other: &Self) -> bool {
         match (self.0.as_ref(), other.0.as_ref()) {
             (Origin::Installed { manifest: a, .. }, Origin::Installed { manifest: b, .. }) => Arc::ptr_eq(a, b),

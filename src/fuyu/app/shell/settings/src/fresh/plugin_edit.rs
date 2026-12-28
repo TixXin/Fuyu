@@ -1,5 +1,6 @@
 mod condition;
 mod fields;
+mod options;
 mod paths;
 mod secrets;
 mod tables;
@@ -32,6 +33,7 @@ pub(super) struct Owner {
     stopped: Arc<OnceLock<Error>>,
     issued: u64,
     answered: u64,
+    writing: BTreeMap<u64, EntityId>,
 }
 
 impl Owner {
@@ -63,6 +65,7 @@ impl Owner {
             stopped: Arc::default(),
             issued: 0,
             answered: 0,
+            writing: BTreeMap::new(),
         })
     }
 }
@@ -199,7 +202,7 @@ impl State {
             cx.subscribe(form, FreshSettings::look_moved),
             cx.subscribe_in(form, window, FreshSettings::browse),
             cx.subscribe_in(form, window, FreshSettings::plugin_action),
-            cx.subscribe(form, FreshSettings::note_typed),
+            cx.subscribe_in(form, window, FreshSettings::note_typed),
         ]
     }
 
@@ -266,6 +269,9 @@ impl FreshSettings {
         if !entry.editable(field) || !ordinary(field) || !owner.confirmed.values().contains_key(name) {
             return None;
         }
+        if options::dynamic(field) && !self.choice_available(entry, field) {
+            return None;
+        }
         Some(Target {
             page: self.at.clone(),
             form: self.form.entity_id(),
@@ -294,7 +300,8 @@ impl FreshSettings {
         };
         if let Some(input) = typing.get_mut(&event.key) {
             input.value = value.clone().into();
-        } else if let Some(target) = self.plugin_target(&event.key) {
+        } else if let Some(target) = self.plugin_target(&event.key)
+            && !options::dynamic(&target.field) {
             self.plugin_edit.typing.insert(event.key.clone(), Input { target, value: value.clone().into() });
         }
     }
@@ -305,9 +312,11 @@ impl FreshSettings {
                 let target = self.plugin_edit.typing.remove(key).map(|input| input.target)
                     .or_else(|| self.plugin_target(key));
                 if let Some(target) = target {
+                    self.problem = None;
                     self.submit_plugin(Input { target, value: value.clone().into() }, window, cx);
                 } else {
                     self.fill(window, cx);
+                    cx.notify();
                 }
             }
             FormEvent::Press(key) => {
@@ -320,10 +329,11 @@ impl FreshSettings {
 
     pub(super) fn return_plugin(&mut self, key: &str, value: Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(target) = self.plugin_target(&key.to_owned().into()) else { return false };
+        let dynamic = options::dynamic(&target.field);
         let before = self.changes;
         self.submit_plugin(Input { target, value: value.into() }, window, cx);
         self.plugin_edit.returning = (self.changes != before).then_some(self.changes);
-        true
+        !dynamic || self.changes != before
     }
 
     fn prepare_plugin(&mut self, input: Input) -> Option<(Ticket, Patch)> {
@@ -333,10 +343,14 @@ impl FreshSettings {
             return None;
         }
         let plugin = target.plugin().to_owned();
-        let owner = self.known.plugins.get_mut(&plugin)?.as_mut().ok()?;
         let key = target.row.key.clone();
         let entry = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin)?;
         let stored = target.stored(entry, &input.value);
+        if options::dynamic(&target.field)
+            && (stored.is_err() || !self.choice_available(entry, &target.field)) {
+            return None;
+        }
+        let owner = self.known.plugins.get_mut(&plugin)?.as_mut().ok()?;
         let name = &target.field.key;
         let unchanged = match self.plugin_edit.pending.get(&key) {
             Some(previous) => previous.stored == stored && stored.is_ok(),
@@ -367,6 +381,7 @@ impl FreshSettings {
     fn submit_plugin(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
         self.plugin_edit.picker = None;
         if let Some((ticket, patch)) = self.prepare_plugin(input) {
+            self.start_option_write(&ticket);
             self.save(move |source| patch.write(source), move |this, result, window, cx| {
                 this.plugin_reply(ticket, result, window, cx);
             }, window, cx);
@@ -382,12 +397,25 @@ impl FreshSettings {
             || serial <= owner.answered || serial > owner.issued {
             return;
         }
+        let Some(form) = owner.writing.remove(&serial) else { return };
         owner.answered = serial;
+        let saved = saved.and_then(|snapshot| {
+            let (_, name) = spec::parts(&key).ok_or(Error::Conflict)?;
+            let entry = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin)
+                .ok_or(Error::Unavailable)?;
+            if !snapshot.values().contains_key(name) || !entry.settings.iter().any(|field| field.key == name) {
+                return Err(Error::Conflict);
+            }
+            for (name, value) in snapshot.values() {
+                if entry.values.get(name) != Some(value) {
+                    entry.set_current(name, value.clone());
+                }
+            }
+            Ok(snapshot)
+        });
+        let success = saved.is_ok();
         match saved {
             Ok(snapshot) => {
-                if let Some(entry) = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) {
-                    entry.values.extend(snapshot.values().clone());
-                }
                 owner.confirmed = snapshot;
                 self.saved_up_to(&plugin, serial);
                 if self.plugin_edit.pending.get(&key).is_some_and(|pending| pending.serial == serial)
@@ -402,11 +430,15 @@ impl FreshSettings {
                 self.panels.look_again(&self.known, cx);
             }
             Err(error) => {
+                let _ = owner.stopped.set(error);
                 self.plugin_edit.stop(&plugin, error);
                 self.forget_unsaved(&plugin);
             }
         }
-        if pages::plugin_of(&self.at).is_some() {
+        if self.form.entity_id() == form {
+            self.plugin_form.options.written(success, cx);
+        }
+        if pages::plugin_of(&self.at) == Some(&plugin) {
             self.fill(window, cx);
         }
         cx.notify();

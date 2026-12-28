@@ -14,8 +14,8 @@ use crate::{
 
 pub(super) struct PluginForm {
     mount: ViewMount,
-    options: OptionLoad,
-    kernel: Option<Arc<Kernel>>,
+    pub(super) options: OptionLoad,
+    pub(super) kernel: Option<Arc<Kernel>>,
     typed: HashMap<SharedString, Value>,
     _run: Subscription,
     _reset: Subscription,
@@ -31,7 +31,8 @@ impl PluginForm {
         });
         let options = OptionLoad::subscribe(form, window, cx, |this, _| {
             let plugin = pages::plugin_of(&this.at).filter(|_| this.loaded)?;
-            OptionForm::new(&this.form, &mut this.known.facts.entries, plugin)
+            let installed = this.option_problem(plugin).is_none();
+            Some(OptionForm::new(&this.form, &mut this.known.facts.entries, plugin)?.installed(installed))
         }, FreshSettings::fill);
         if let Some(kernel) = &kernel {
             options.connect_kernel(Arc::clone(kernel), cx);
@@ -184,14 +185,13 @@ impl FreshSettings {
         } else {
             if let FormEvent::Change { key, .. } = event {
                 self.plugin_form.typed.remove(key);
-                self.problem = None;
             }
             self.plugin_event(event, window, cx);
         }
     }
 
-    pub(super) fn note_typed(&mut self, form: Entity<Form>, event: &FormTyped, cx: &mut Context<Self>) {
-        if form != self.form { return; }
+    pub(super) fn note_typed(&mut self, form: &Entity<Form>, event: &FormTyped, window: &mut Window, cx: &mut Context<Self>) {
+        if form != &self.form { return; }
         if event.key == super::appearance::SECONDS {
             if self.at == old::LOOK {
                 self.appearance.typed(event, &self.known.look);
@@ -199,12 +199,17 @@ impl FreshSettings {
             return;
         }
         if pages::plugin_of(&self.at).is_some() {
-            if self.table_typed(&form, event, cx) { return; }
-            match &event.value {
-                Some(value) => self.plugin_form.typed.insert(event.key.clone(), value.clone()),
-                None => self.plugin_form.typed.remove(&event.key),
-            };
-            self.plugin_typed(event);
+            let before = self.plugin_edit.has_input(&event.key);
+            if !self.table_typed(form, event, cx) {
+                match &event.value {
+                    Some(value) => self.plugin_form.typed.insert(event.key.clone(), value.clone()),
+                    None => self.plugin_form.typed.remove(&event.key),
+                };
+                self.plugin_typed(event);
+            }
+            if before != self.plugin_edit.has_input(&event.key) && self.options_watch(&event.key) {
+                self.fill(window, cx);
+            }
         }
     }
 
@@ -222,6 +227,7 @@ impl FreshSettings {
             self.plugin_form.mount.close(cx);
             let kernel = self.plugin_form.kernel.take();
             self.plugin_form = PluginForm::new(&self.form, kernel, window, cx);
+            self.resume_option_writes();
         }
         self.check_tables();
         self.show_tables();
