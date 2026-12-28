@@ -20,7 +20,6 @@ const PANEL: (f32, f32) = (0.7, 0.62);
 const CARD: (f32, f32) = (0.46, 0.4);
 const BAR: (f32, f32) = (0.36, 0.22);
 
-const TRY: Say = ("鼠标停上去，看上面演一遍", "Point at one and watch it play above");
 const EXCEPT: Say = ("没列出来的页，都照上面的来", "Pages not listed here do what is chosen above");
 const ADD: Say = ("添加一个页面", "Add a page");
 const PICK: Say = ("选一个", "Choose one");
@@ -28,7 +27,6 @@ const ADD_HINT: Say = ("选「点别处」时，悬停展开后没点过岛的�
 
 struct Way {
     act: Act,
-    note: Say,
     scene: Scene,
 }
 
@@ -37,22 +35,22 @@ fn scene((wide, high): (f32, f32), pointer: Option<(f32, f32)>) -> Scene {
 }
 
 fn way(key: &str, id: &str) -> Option<Way> {
-    let (act, note, scene) = match (key, id) {
-        (OPENS, "hover") => (Act::Open(Trigger::Hover), ("停上去就打开", "Opens when you point at it"), scene(PANEL, Some((0.6, 0.3)))),
-        (OPENS, "preview") => (Act::Open(Trigger::Preview), ("先出小卡，点它再打开", "A small card, then click"), scene(CARD, Some((0.56, 0.22)))),
-        (OPENS, "click") => (Act::Open(Trigger::Click), ("点一下才打开", "Opens only when clicked"), scene(BAR, Some((0.56, 0.12)))),
-        (CLOSES, "leave") => (Act::Close(CollapseMode::Leave), ("移开就收", "Closes when you move away"), scene(PANEL, Some((0.89, 0.66)))),
-        (CLOSES, "outside") => (Act::Close(CollapseMode::Outside), ("点岛外面才收", "Closes on a click outside"), scene(PANEL, Some((0.2, 0.74)))),
-        (CLOSES, "manual") => (Act::Close(CollapseMode::Manual), ("只认收起按钮和快捷键", "Only the button or a shortcut"), scene(PANEL, Some((0.79, 0.07)))),
-        (TUCKS, "never") => (Act::Tuck(When::Never), ("一直在", "Always there"), scene(BAR, None)),
-        (TUCKS, "scenes") => (Act::Tuck(When::Scenes), ("比如有程序全屏时", "In full screen, for example"), scene((0.36, 0.08), None)),
-        (TUCKS, "idle") => (Act::Tuck(When::Idle), ("一会儿没动静就藏", "After a quiet while"), scene((0.28, 0.06), None)),
-        (EDGE, "edge") => (Act::Edge(TuckStyle::Edge), ("看得清，也好点", "Easy to see and to hit"), scene((0.36, 0.1), None)),
-        (EDGE, "line") => (Act::Edge(TuckStyle::Line), ("几乎不占地方", "Takes almost no room"), scene((0.36, 0.04), None)),
-        (EDGE, "hidden") => (Act::Edge(TuckStyle::Hidden), ("推到屏幕边照样出来", "The screen edge still wakes it"), scene((0.0, 0.0), None)),
+    let (act, scene) = match (key, id) {
+        (OPENS, "hover") => (Act::Open(Trigger::Hover), scene(PANEL, Some((0.6, 0.3)))),
+        (OPENS, "preview") => (Act::Open(Trigger::Preview), scene(CARD, Some((0.56, 0.22)))),
+        (OPENS, "click") => (Act::Open(Trigger::Click), scene(BAR, Some((0.56, 0.12)))),
+        (CLOSES, "leave") => (Act::Close(CollapseMode::Leave), scene(PANEL, Some((0.89, 0.66)))),
+        (CLOSES, "outside") => (Act::Close(CollapseMode::Outside), scene(PANEL, Some((0.2, 0.74)))),
+        (CLOSES, "manual") => (Act::Close(CollapseMode::Manual), scene(PANEL, Some((0.79, 0.07)))),
+        (TUCKS, "never") => (Act::Tuck(When::Never), scene(BAR, None)),
+        (TUCKS, "scenes") => (Act::Tuck(When::Scenes), scene((0.36, 0.08), None)),
+        (TUCKS, "idle") => (Act::Tuck(When::Idle), scene((0.28, 0.06), None)),
+        (EDGE, "edge") => (Act::Edge(TuckStyle::Edge), scene((0.36, 0.1), None)),
+        (EDGE, "line") => (Act::Edge(TuckStyle::Line), scene((0.36, 0.04), None)),
+        (EDGE, "hidden") => (Act::Edge(TuckStyle::Hidden), scene((0.0, 0.0), None)),
         _ => return None,
     };
-    Some(Way { act, note, scene })
+    Some(Way { act, scene })
 }
 
 fn counted((zh, en): Say, count: impl std::fmt::Display, lang: Lang) -> String {
@@ -132,12 +130,11 @@ impl FreshSettings {
         let (title, options, value) = self.choices(key, theme.lang)?;
         let colors = island_colors(&self.known.look.shown, theme);
         let cards = options.into_iter().filter_map(|option| {
-            let Way { act, note, scene } = way(key, &option.id)?;
+            let Way { act, scene } = way(key, &option.id)?;
             let (shown, picked) = (cx.weak_entity(), cx.weak_entity());
             let id = option.id.clone();
             Some(LookCard::new(SharedString::from(format!("{key}-{}", option.id)), option.label, colors)
                 .scene(scene, self.stage.wall_picture())
-                .note(say(note, theme.lang))
                 .picked(option.id == value)
                 .on_hover(move |over, window, cx| {
                     let _ = shown.update(cx, |this, cx| this.act(act, over, window, cx));
@@ -156,10 +153,9 @@ impl FreshSettings {
         let parts = [(pages::OPENING, OPENS, Word::TabOpening), (pages::CLOSING, CLOSES, Word::TabClosing), (pages::TUCK, TUCKS, Word::TabTuck)];
         let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, key, title)| {
             let title = title.shared(lang);
-            let tip = if is_deep || page == pages::OPENING { say(TRY, lang) } else { SharedString::default() };
-            let head = if is_deep { self.deep_head(title, tip, theme, cx) } else {
+            let head = if is_deep { self.deep_head(title, theme, cx) } else {
                 let more = self.more(page, &title, lang, cx);
-                head(page, title, tip, more, theme).into_any_element()
+                head(page, title, more, theme).into_any_element()
             };
             div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head).children(self.way_wall(key, theme, cx))
         });

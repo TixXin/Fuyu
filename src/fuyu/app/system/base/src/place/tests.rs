@@ -63,6 +63,10 @@ fn only_what_is_outside_the_data_folder_is_written_down() {
     assert!(!full.outside);
     assert!(seen.lock().unwrap().is_empty());
 
+    fs::write(other.join("y"), "").unwrap();
+    let absent = places.reach("a", "../../other/none", Touch::Read).unwrap();
+    assert!(absent.outside);
+    assert!(seen.lock().unwrap().is_empty());
     let climbed = places.reach("a", "../../other/y", Touch::Read).unwrap();
     assert!(climbed.outside, "{climbed:?}");
     let theirs = places.reach("a", "../b/z", Touch::Write).unwrap();
@@ -147,6 +151,7 @@ fn a_confined_place_reads_anything_and_changes_only_its_own() {
     );
     let places = places.confined(confine);
 
+    fs::write(other.join("settings.json"), "").unwrap();
     places.reach("one", &theirs, Touch::Read).expect("read");
     for touch in [Touch::Write, Touch::Delete] {
         let refused = places.reach("one", &theirs, touch).expect_err("theirs");

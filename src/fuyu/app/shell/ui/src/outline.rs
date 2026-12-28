@@ -1,4 +1,4 @@
-use app_kit::{fade::paint_fade, rim::paint_rim};
+use app_kit::{corner::turn, fade::paint_fade, rim::paint_rim};
 use app_shell_core::{motion::shape::Shape, place::Notch};
 use app_shell_native::Outline;
 use gpui::{
@@ -7,7 +7,7 @@ use gpui::{
 
 pub const SHOULDER: f32 = 12.0;
 
-pub fn outline(shape: Shape, (left, top): (f64, f64), hugs_the_top: bool) -> Outline {
+pub fn outline(shape: Shape, (left, top): (f64, f64), hugs_the_top: bool, exponent: f32) -> Outline {
     let (width, height) = (shape.width as f32, shape.height as f32);
     let radius = (shape.radius as f32).min(height / 2.0).min(width / 2.0);
     let radius = radius.max(0.0);
@@ -24,6 +24,7 @@ pub fn outline(shape: Shape, (left, top): (f64, f64), hugs_the_top: bool) -> Out
         top_radius,
         bottom_radius: radius,
         shoulder,
+        exponent,
     }
 }
 
@@ -40,7 +41,7 @@ fn path(outline: &Outline, origin: Point<Pixels>, mut path: PathBuilder) -> Opti
     let round = |radius: f32| point(px(radius), px(radius));
     let (left, top) = (outline.left, outline.top);
     let (right, bottom) = (left + outline.width, top + outline.height);
-    let (shoulder, below) = (outline.shoulder, outline.bottom_radius);
+    let (shoulder, below, exponent) = (outline.shoulder, outline.bottom_radius, outline.exponent);
     let floats = outline.top_radius > 0.0;
     let (corner, reach) = if floats {
         (outline.top_radius, -outline.top_radius)
@@ -49,25 +50,21 @@ fn path(outline: &Outline, origin: Point<Pixels>, mut path: PathBuilder) -> Opti
     };
     path.move_to(at(left - reach, top));
     path.line_to(at(right + reach, top));
-    path.arc_to(
-        round(corner),
-        px(0.0),
-        false,
-        floats,
-        at(right, top + corner),
-    );
+    if floats {
+        turn(&mut path, at(right + reach, top), at(right, top), at(right, top + corner), exponent);
+    } else {
+        path.arc_to(round(corner), px(0.0), false, false, at(right, top + corner));
+    }
     path.line_to(at(right, bottom - below));
-    path.arc_to(
-        round(below),
-        px(0.0),
-        false,
-        true,
-        at(right - below, bottom),
-    );
+    turn(&mut path, at(right, bottom - below), at(right, bottom), at(right - below, bottom), exponent);
     path.line_to(at(left + below, bottom));
-    path.arc_to(round(below), px(0.0), false, true, at(left, bottom - below));
+    turn(&mut path, at(left + below, bottom), at(left, bottom), at(left, bottom - below), exponent);
     path.line_to(at(left, top + corner));
-    path.arc_to(round(corner), px(0.0), false, floats, at(left - reach, top));
+    if floats {
+        turn(&mut path, at(left, top + corner), at(left, top), at(left - reach, top), exponent);
+    } else {
+        path.arc_to(round(corner), px(0.0), false, false, at(left - reach, top));
+    }
     path.close();
     path.build().ok()
 }
@@ -99,7 +96,7 @@ pub fn rim(outline: Outline) -> impl IntoElement {
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, (), window: &mut Window, _| {
             let at = Bounds::new(bounds.origin + point(px(outline.left), px(outline.top)), size(px(outline.width), px(outline.height)));
-            paint_rim(at, px(outline.top_radius.max(outline.shoulder)), px(outline.bottom_radius), window);
+            paint_rim(at, px(outline.top_radius.max(outline.shoulder)), px(outline.bottom_radius), outline.exponent, window);
         },
     )
     .absolute()

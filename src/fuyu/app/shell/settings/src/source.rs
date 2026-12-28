@@ -121,6 +121,7 @@ pub enum Act {
     TurnOff,
     Uninstall { keep_data: bool },
     Put { also_moved: bool },
+    ClearTrail,
 }
 
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
@@ -461,6 +462,10 @@ pub trait Source: Send + Sync + 'static {
     fn open_permission(&self, name: &str) -> Result<(), String>;
 
     fn watch_permissions(&self, tell: Tell) -> Option<Watching>;
+
+    fn slow_permissions(&self) -> Option<Vec<(&'static str, State)>> {
+        None
+    }
 
     fn facts(&self) -> Facts;
 

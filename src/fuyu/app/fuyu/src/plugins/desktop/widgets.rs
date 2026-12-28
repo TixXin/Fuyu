@@ -78,7 +78,7 @@ impl World {
     fn says(&self, yes: bool) -> Arc<std::sync::Mutex<Vec<String>>> {
         let asked: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
         let heard = asked.clone();
-        self.bridge.desktop.borrow_mut().as_mut().unwrap().confirm = Arc::new(move |text, _| {
+        self.bridge.desktop.borrow_mut().as_mut().unwrap().confirm = Arc::new(move |text, _, _| {
             heard.lock().unwrap().push(text.to_owned());
             yes
         });
@@ -113,6 +113,23 @@ fn a_switched_off_desktop_refuses_to_add(cx: &mut TestAppContext) {
     let refused = answer(cx, host.add_widget(by(TWO, true), AddWidget::new("clock".into())));
     assert!(refused.unwrap_err().is(Failure::NOT_READY));
     assert_eq!(world.count(TWO, cx), 0);
+}
+
+#[gpui::test]
+fn a_yes_after_the_call_is_over_keeps_the_card(cx: &mut TestAppContext) {
+    let world = world(true, cx);
+    let host: &'static Arc<dyn WindowHost> = Box::leak(Box::new(world.host.clone()));
+    let mut asking = host.widget_host().unwrap().remove_widget(by(ONE, true), RemoveWidget::new("desktop/1".into()));
+    assert!((&mut asking).now_or_never().is_none());
+    let waiting = Arc::new(std::sync::Mutex::new(Some(asking)));
+    let caller = waiting.clone();
+    world.bridge.desktop.borrow_mut().as_mut().unwrap().confirm = Arc::new(move |_, _, _| {
+        drop(caller.lock().unwrap().take());
+        true
+    });
+    cx.run_until_parked();
+    assert!(waiting.lock().unwrap().is_none());
+    assert_eq!(world.count(ONE, cx), 1);
 }
 
 #[gpui::test]

@@ -51,6 +51,7 @@ pub struct Good {
     pub official: bool,
     pub version: String,
     pub size: u64,
+    pub needs: Vec<String>,
     pub installed: Option<String>,
     pub can_update: bool,
     pub moved: Option<Moved>,

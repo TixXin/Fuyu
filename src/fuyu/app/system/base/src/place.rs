@@ -99,8 +99,12 @@ impl Places {
         self.allowed(owner, path, touch)
     }
 
+    pub fn peek(&self, owner: &str, written: &str) -> Result<PathBuf> {
+        self.full(owner, written)
+    }
+
     pub fn note(&self, owner: &str, place: &Place, touch: Touch) {
-        if place.outside {
+        if place.outside && (touch != Touch::Read || place.path.exists()) {
             record_file(&self.trace, owner, touch, &to_slash(&place.path));
         }
     }

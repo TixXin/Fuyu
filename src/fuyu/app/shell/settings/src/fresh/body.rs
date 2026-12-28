@@ -50,11 +50,13 @@ impl FreshSettings {
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
             page if pages::is_look(page) => {
-                let mut sections = self.appearance.sections(&self.known.look, page, lang);
-                for section in &mut sections {
-                    section.fields.retain(|field| !pages::is_card(&field.key));
+                let mut sections = self.appearance.sections(&self.known.look.on(self.side_shown()), page, lang);
+                if pages::is_tab(page) {
+                    for section in &mut sections {
+                        section.hint = SharedString::default();
+                        section.fields.iter_mut().for_each(|field| field.help = SharedString::default());
+                    }
                 }
-                sections.retain(|section| !section.fields.is_empty());
                 sections
             }
             _ => return self.topic_spec(lang),
@@ -118,7 +120,7 @@ impl FreshSettings {
                 latest = if pages::is_notices(&self.at) { self.notices_feedback(theme, cx) } else { self.topic_feedback(theme, cx) };
             }
         } else {
-            column = column.child(Empty::new("loading", EmptyKind::Loading, "").rows(3));
+            column = column.child(Empty::new("loading", EmptyKind::Loading, "").rows(3).carded());
         }
         let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };
         let scroll = div()

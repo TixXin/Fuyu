@@ -66,6 +66,10 @@ impl Theme {
         unit(size.pick([28.0, 22.0, 24.0, 28.0, 32.0, 36.0]) * self.font_scale.max(1.0))
     }
 
+    pub fn around(&self, inner: Radius, gap: Rems) -> Rems {
+        self.radius(inner) + gap
+    }
+
     pub fn radius(&self, radius: Radius) -> Rems {
         let onyx = self.skin == Skin::Onyx;
         unit(match radius {

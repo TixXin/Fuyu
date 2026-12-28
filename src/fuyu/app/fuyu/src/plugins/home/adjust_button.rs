@@ -102,7 +102,7 @@ impl Rig {
         for plugin in [RUST, NODE] {
             layout.add(plugin, "meter", WidgetSize::S).unwrap();
         }
-        let kept = Kept { layout: Some(layout), old: None, store: self.store.clone() };
+        let kept = Kept { layout: Some(layout), old: None, done: Default::default(), store: self.store.clone() };
         self.view.update(|window, cx| self.island.update(cx, |island, cx| {
             self.bridge.begin_home(|_| {}, island, window, cx);
             self.bridge.kept(kept, island, window, cx);

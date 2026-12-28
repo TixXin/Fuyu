@@ -121,6 +121,26 @@ use ThemeKind::*;
 
 pub const ALL: &[Shot] = &[
     Shot {
+        group: "step",
+        scene: "plugin-step",
+        lang: Zh,
+        theme: Dark,
+        room: Usual,
+        scale_pct: 100,
+        case: PluginStep,
+        focus: None,
+    },
+    Shot {
+        group: "step",
+        scene: "plugin-step-widgets",
+        lang: En,
+        theme: Light,
+        room: Wide,
+        scale_pct: 100,
+        case: PluginStepWithWidgets,
+        focus: None,
+    },
+    Shot {
         group: "hello",
         scene: "hello",
         lang: Zh,

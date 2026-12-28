@@ -35,6 +35,7 @@ pub(in crate::island) struct Glaze {
     grain: Option<Arc<RenderImage>>,
     reading: Option<Task<()>>,
     was_open: bool,
+    peeked: bool,
     sent: Option<(Option<Glazing>, Option<Outline>, f32)>,
     missing: Rc<Cell<bool>>,
 }
@@ -64,7 +65,7 @@ fn grain() -> Option<Arc<RenderImage>> {
 }
 
 fn corners(shape: Outline) -> Corners<Pixels> {
-    let (above, below) = (px(shape.top_radius), px(shape.bottom_radius));
+    let (above, below) = (px(shape.circled(shape.top_radius)), px(shape.circled(shape.bottom_radius)));
     Corners { top_left: above, top_right: above, bottom_right: below, bottom_left: below }
 }
 
@@ -114,6 +115,12 @@ fn screen_behind(window: &Window, cx: &App) -> Option<Bounds<Pixels>> {
     Some(Bounds::new(screen.origin - window.bounds().origin, screen.size))
 }
 
+impl Glaze {
+    pub(super) fn peeked(&self) -> bool {
+        self.peeked
+    }
+}
+
 pub(in crate::island) struct Seen {
     ground: f32,
     fade: Option<(Fade, f32)>,
@@ -142,6 +149,11 @@ impl Seen {
 }
 
 impl Island {
+    pub fn picture_material(&self) -> Material {
+        let shown = self.shows_peek() || self.is_open();
+        self.dim.look.worn(if shown { 1.0 } else { 0.0 }, self.shows_peek()).0.material
+    }
+
     pub fn wear_picture(&mut self, look: SeeThrough, backing: Option<Backing>, cx: &mut Context<Self>) {
         if self.picture.is_none() || (self.dim.look == look && self.dim.glaze.given == backing) {
             return;
@@ -152,7 +164,7 @@ impl Island {
     }
 
     pub(super) fn read_wallpaper(&mut self, cx: &mut Context<Self>) {
-        if self.picture.is_some() || self.dim.look.material != Material::Matte {
+        if self.picture.is_some() || !self.dim.look.wears(Material::Matte) {
             if let Some((_, image)) = self.dim.glaze.matte.take() {
                 cx.drop_image(image, None);
             }
@@ -184,18 +196,25 @@ impl Island {
     }
 
     pub(in crate::island) fn glaze(
-        &mut self, shape: Outline, expanded: f64, (ground, opacity): (f32, f32), window: &Window, cx: &mut Context<Self>,
+        &mut self, shape: Outline, expanded: f64, opacity: f32, window: &Window, cx: &mut Context<Self>,
     ) -> (Seen, Option<AnyElement>) {
         let is_open = self.is_open();
         if std::mem::replace(&mut self.dim.glaze.was_open, is_open) != is_open && is_open {
             self.read_wallpaper(cx);
         }
-        let material = self.dim.look.material;
         let is_real = self.picture.is_none();
         let opened = expanded.clamp(0.0, 1.0) as f32;
-        let fade = self.dim.look.fade.map(|fade| (fade, if fade.bar { 1.0 } else { opened })).filter(|(_, share)| *share > 0.0);
+        if self.shows_peek() {
+            self.dim.glaze.peeked = true;
+        } else if is_open || opened <= 0.0 {
+            self.dim.glaze.peeked = false;
+        }
+        let (worn, cover, fade) = self.dim.look.worn(f64::from(opened), self.dim.glaze.peeked);
+        let (material, ground, cover) = (worn.material, worn.ground as f32, cover as f32);
+        let fade = fade.map(|(fade, share)| (fade, if fade.bar { share as f32 } else { opened })).filter(|(_, share)| *share > 0.0);
         let behind_notch = is_real && self.lines.notch().is_some();
-        let share = if behind_notch || (ground >= 1.0 && self.dim.look.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
+        let share = if behind_notch || (ground >= 1.0 && worn.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
+        let share = share.min(cover);
         let is_on = material != Material::Solid && share > 0.0 && !self.is_hidden();
         let theme: Rc<Theme> = Self::theme(cx);
         if is_real {

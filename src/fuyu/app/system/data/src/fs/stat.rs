@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_system_base::{Error, Result, path::to_slash, subscription::Subscription, trace::Touch};
+use app_system_base::{Error, Result, path::to_slash, subscription::Subscription};
 use fuyu_system_data::fs::{MAX_STAT, State, Status};
 
 use super::{
@@ -64,8 +64,8 @@ impl Fs {
         let (places, owner) = (self.inner.places.clone(), owner.to_owned());
         let look: Look =
             Arc::new(
-                move |path| match places.reach(&owner, &to_slash(path), Touch::Read) {
-                    Ok(place) => look(&place.path),
+                move |path| match places.peek(&owner, &to_slash(path)) {
+                    Ok(path) => look(&path),
                     Err(_) => unknown(State::Unreachable),
                 },
             );

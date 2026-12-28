@@ -1,3 +1,5 @@
+use std::rc::Rc;
+use app_kit::Theme;
 mod glaze;
 
 use app_kit::Motion;
@@ -33,6 +35,8 @@ impl Fade {
 #[derive(Default)]
 pub(super) struct Dim {
     look: SeeThrough,
+    closed_theme: Option<Rc<Theme>>,
+    peek_theme: Option<Rc<Theme>>,
     quiet: Quiet,
     fade: Option<Fade>,
     shown: Option<f64>,
@@ -79,6 +83,24 @@ impl Island {
         self.dim.look = look;
         self.read_wallpaper(cx);
         self.changed(window, cx);
+    }
+
+    pub fn set_side_themes(&mut self, closed: Option<Rc<Theme>>, peek: Option<Rc<Theme>>, cx: &mut Context<Self>) {
+        let same = |one: &Option<Rc<Theme>>, other: &Option<Rc<Theme>>| {
+            one.as_ref().map(|theme| &theme.colors) == other.as_ref().map(|theme| &theme.colors)
+        };
+        if same(&self.dim.closed_theme, &closed) && same(&self.dim.peek_theme, &peek) {
+            return;
+        }
+        (self.dim.closed_theme, self.dim.peek_theme) = (closed, peek);
+        cx.notify();
+    }
+
+    pub(super) fn side_themes(&self, main: &Rc<Theme>) -> (Rc<Theme>, Rc<Theme>) {
+        let peeking = self.dim.glaze.peeked();
+        let open = self.dim.peek_theme.clone().filter(|_| peeking).unwrap_or_else(|| Rc::clone(main));
+        let closed = if peeking { Rc::clone(&open) } else { self.dim.closed_theme.clone().unwrap_or_else(|| Rc::clone(main)) };
+        (closed, open)
     }
 
     #[cfg(test)]

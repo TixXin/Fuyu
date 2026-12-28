@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod probe;
+mod abilities;
 mod about;
 mod appearance;
 mod backup;
@@ -9,6 +10,7 @@ mod capture;
 mod carry;
 mod changes;
 mod command_keys;
+mod demo;
 mod general;
 mod ground;
 mod home;
@@ -27,6 +29,7 @@ mod panels;
 mod places;
 mod plugin_about;
 mod plugin_beside;
+mod plugin_trail;
 mod plugin_edit;
 mod plugins;
 mod route;
@@ -55,6 +58,7 @@ use std::{
 use app_kernel::Preferences;
 use app_shell_ui::Island;
 use app_kit::{
+    table::{Table, TableSpec},
     Arrive, DragOut, Ground, Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     context_menu::MenuButton,
@@ -126,6 +130,7 @@ pub struct FreshSettings {
     trail: trail::Trail,
     undos: Vec<undo::UndoOf>,
     arrive: Arrive,
+    filled: Arrive,
     stage: Stage,
     shelf: Shelf,
     places: places::Places,
@@ -139,7 +144,7 @@ pub struct FreshSettings {
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
     later: Option<Target>,
-    traced: Option<String>,
+    touched: Entity<Table>,
     worn: Vec<themes::Worn>,
     tried: Option<themes::Dress>,
     open_apps: Vec<app_shell_native::OpenApp>,
@@ -252,6 +257,7 @@ impl FreshSettings {
             trail: trail::Trail::default(),
             undos: Vec::new(),
             arrive: Arrive::default(),
+            filled: Arrive::default(),
             stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
@@ -265,7 +271,7 @@ impl FreshSettings {
             pending_scroll: None,
             wanted: None,
             later: None,
-            traced: None,
+            touched: cx.new(|cx| Table::new(TableSpec { sort: plugin_trail::sorted_first(), ..TableSpec::default() }, cx)),
             worn: Vec::new(),
             tried: None,
             open_apps: Vec::new(),
@@ -332,15 +338,19 @@ impl FreshSettings {
                     this.plugin_edit.reloaded(request);
                     let before = std::mem::replace(&mut this.known, known);
                     this.known.same_draft(&before);
-                    this.loaded = true;
+                    if !std::mem::replace(&mut this.loaded, true) {
+                        this.filled.start(0.0, cx);
+                    }
                     this.plugin_form.reloaded(cx);
                     this.leave_gone_plugin(window, cx);
                     this.home_reloaded(bar_error, window, cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
+                    this.fill_trail(cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
                     this.arrive_at_target(window, cx);
+                    this.read_permissions(request, window, cx);
                 })
             });
         })
@@ -399,6 +409,7 @@ impl FreshSettings {
                 self.sync_home(window, cx);
             }
             self.fill(window, cx);
+            self.fill_trail(cx);
             self.watch_topic(window, cx);
             if self.loaded && (pages::is_notices(&self.at) || pages::is_look(&self.at)) {
                 self.reload(cx);
@@ -568,6 +579,7 @@ impl Render for FreshSettings {
             self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);
             self.fill(window, cx);
+            self.fill_trail(cx);
         }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         self.panels.undo_keys = self.undo_keys(undo::UndoOf::Restore, cx);
@@ -602,7 +614,12 @@ impl Render for FreshSettings {
             div().id("plugin-feedback").flex_none().px(unit(SideShell::INSET)).pt(theme.space(Size::L)).child(words)
         }));
         let sheet = Rc::new(theme.on_sheet(self.ground));
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&sheet, window, cx));
+        let is_tab = pages::is_tab(&self.at);
+        let mut content = self.page(&sheet, window, cx);
+        if !is_tab {
+            content = self.filled.dress(window, cx)(div()).size_full().child(content).into_any_element();
+        }
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {

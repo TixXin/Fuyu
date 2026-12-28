@@ -17,7 +17,7 @@ Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. 
 | `fuyu.points` | 例如 `{"kind":"island.page/v2","id":"main","title":{"zh":"计数","en":"Count"}}`。 / Register each surface with its kind, id and title. |
 | `fuyu.commands`、`fuyu.settings` | 用 Rust 清单的键名，例如 `opens_files`、`show_if`。 / Keep the Rust manifest spelling. |
 | `fuyu.settings_groups`、`fuyu.settings_blocks` | 和 `fuyu.points` 一起声明[自画设置块](#自画设置块)。 / Use with `fuyu.points` for custom settings blocks. |
-| `fuyu.provides`、`fuyu.uses` | 写完整服务名。工具补充能识别的调用。动态调用请手填。 / Use versioned service names. Add dynamic dependencies explicitly. |
+| `fuyu.provides`、`fuyu.uses` | 写完整服务名。打包时自动补进认得出的调用，动态调用请手填；主程序拒绝清单外的调用。 / Use versioned service names. The build adds the calls it can see; list dynamic ones yourself. Undeclared calls are refused. |
 | `fuyu.systems`、`fuyu.memory_mb` | 系统可填 `windows`、`macos`，省略表示两端。Worker 老生代堆上限默认 64 MiB，可填 1–512，进程总内存另计。 / Omit platforms for both systems. The worker old-generation heap limit defaults to 64 MiB (1–512). Total process memory can be higher. |
 
 ## 2. 写状态和界面 / State and views
@@ -391,6 +391,10 @@ Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up t
 
 ## 3. 调用和订阅 / Calls and subscriptions
 
+打包时从源码认出 `cx.service`、`cx.watch` 和 `cx.patchSettings` 用到的服务，补进打包的清单。手写的保留，只补不删。服务名是运行时拼出来的，或订阅写在依赖包里，就要自己写进 `fuyu.uses`。主程序拒绝调用和订阅清单外的服务，错误码是 `undeclared`，说明里写着该补哪个名字。自己 `provides` 的服务、`own-settings/v1` 和 `services/v1` 不用声明。这不是权限，没有弹窗。
+
+The build adds the services it sees in `cx.service`, `cx.watch` and `cx.patchSettings` to the packed manifest and keeps what you wrote. Add names chosen at run time, or used inside dependencies, to `fuyu.uses`. Fuyu refuses calls and subscriptions to anything else with the code `undeclared`, naming what to add. Your own `provides`, `own-settings/v1` and `services/v1` need no entry. This is not a permission prompt.
+
 ```ts
 import { definePlugin, TimerV1, view } from '@fuyu/plugin'
 
@@ -447,7 +451,7 @@ export const RoomV1 = defineService<Room>('@demo/room/v1', {
 - 超过 2^53 的整数收到时是 `bigint`。带参订阅按参数的 JSON 文本匹配，别用小数。
 - 在实现里改了状态，再 `cx.post(动作)` 一下，画面和存档才会更新。/ After changing state inside a provider, post an action so the view and saved state update.
 - 提供方停用或没装，调用回 `not-ready`。两个插件提供同一个名字时只认排在前面的那个（一般是先装的）。/ A missing or disabled provider yields `not-ready`. With two providers, the earlier one wins.
-- 打包时会提示「请核对动态调用的 uses」，确认 `fuyu.uses` 写全了就行。
+- 打包时会提示「认不出动态调用的服务」，确认 `fuyu.uses` 写全了就行。
 
 完整的两插件互调见[示例](../examples/service-call/README.md)。测试里用 `host.serve(RoomV1, 实现)` 扮演提供方，用 `host.emit` 发信号。
 
@@ -728,7 +732,7 @@ cx.run(island.remove_widget({ instance: 'desktop/3' }), () => ({ removed: true }
 ```
 
 - 只看得到、动得了自己的组件。`instance` 和组件画面里的实例名是同一个。`configured` 为真表示卡上有改过的设置。
-- 增加和移除要用户刚点过，否则回 `unsupported`。有设置的卡，移除前浮屿弹窗问用户，不同意回 `cancelled`。超时后用户再点同意仍会移除。
+- 增加和移除要用户刚点过，否则回 `unsupported`。有设置的卡，移除前浮屿弹窗问用户，不同意回 `cancelled`。框里默认选「否」。调用超时后框自己收起，卡保持原样。
 - 总开关关着时增加回 `not-ready`，满 48 张回 `too-large`，正在问用户时回 `busy`。首页卡片不归它管，没有变化事件。
 - 测试里用 `host.serve(IslandV1, { list_widgets, add_widget, remove_widget })` 自己写假实现。
 
@@ -1072,6 +1076,31 @@ cx.removeWingAction('timer')
 用清单里的 `id` 是改那个按钮（空字段照清单，`hidden: true` 收起它）；新的 `id` 是新增，要填 `name` 和清单里声明过的 `command`。每个插件最多 4 个，重启后要重新放。命令收到 `{ edge: 'left' | 'right', id }`。按着时按钮被换掉或撤掉，松手不触发。假宿主用 `host.wingAction(id)` 和 `host.pressWing(id, 'left')`。Windows 和 Mac 一样，Mac 版还没在真机上看过。
 
 Use a manifest `id` to change that button (empty fields keep the manifest values, `hidden: true` removes it), or a new `id` to add one, which needs `name` and a `command` declared in the manifest. At most 4 ids per plugin; put them again after a restart. The command receives `{ edge, id }`. A button replaced or removed while held does nothing on release. Same on Windows and macOS; macOS is not verified on real hardware.
+
+### 收起条正中和引导步骤 / Centre of the closed bar and setup steps
+
+清单里声明，内容都由 `view` 画。 / Declare them in the manifest; `view` draws both.
+
+```toml
+points = [
+  { kind = "island.center/v2", id = "center", title = { zh = "读数", en = "Count" } },
+  { kind = "onboarding.step/v1", id = "setup", title = { zh = "连接账号", en = "Connect" } },
+]
+```
+
+```js
+view(state, surface) {
+  if (surface.point === 'island.center/v2') return view.text(String(state.count))
+  if (surface.point === 'onboarding.step/v1') return view.button('连接', { connect: true })
+  return view.text('')
+}
+```
+
+- 正中：每个插件 1 个，几个插件都声明时只取排在最前的一个。最高 26，宽过 200 的裁掉。放不下或岛竖着贴边时不显示。
+- 引导步骤：每个插件 2 步。内置引导走完后在首页逐张出现，点过“下一步 / 完成”就记住。没有单独的完成回调，离开屏幕时 `visible` 收到 `false`。
+- Windows 和 Mac 一样，Mac 版还没在真机上看过。假宿主用 `host.render({ point: 'island.center/v2', id: 'center' })`。
+
+The centre takes one plugin, the first that declares it; at most 26 high and 200 wide, and it gives way when the bar is full or docked at a side. Setup steps (two per plugin) appear on Home after the built-in guide; the host owns the Next / Done button and there is no completion callback beyond `visible` turning `false`. Same on Windows and macOS; macOS is not verified on real hardware.
 
 ## 4. 测试和打包 / Test and bundle
 

@@ -29,6 +29,8 @@ points! {
     Header = "island.header/v2",
     /// 收起条项目。
     Collapsed = "island.collapsed/v2",
+    /// 收起条正中的一小块，内容由 `view` 画。最高 26，宽过 200 的裁掉。
+    /// 几个插件都声明了时只取排在最前的一个。
     Center = "island.center/v2",
     Line = "island.line/v2",
     Hover = "island.hover/v2",
@@ -38,6 +40,7 @@ points! {
     Tray = "tray.card/v2",
     Window = "plugin-window/v1",
     Settings = "settings.page/v2",
+    /// 首页引导里插件自己的一步，内容由 `view` 画。每个插件最多 2 步，用户点过就不再出现。
     Onboarding = "onboarding.step/v1",
 }
 

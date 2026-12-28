@@ -24,6 +24,7 @@ pub struct Item {
     pub version: String,
     pub notes: Words,
     pub size: u64,
+    pub needs: Vec<String>,
     pub installed: Option<String>,
     pub can_update: bool,
     pub moved: Option<Moved>,
@@ -90,7 +91,7 @@ impl Market {
             }
             let beta = now.chosen.beta.contains(id);
             let installed = plugin.map(|plugin| plugin.version.clone());
-            let choice = self.choice(listing, &revoked, plugin, beta);
+            let choice = self.choice(&index, listing, &revoked, plugin, beta);
             let offered = choice.install.or(choice.update);
             let current = || listing.releases.iter().find(|release| Some(release.version_text()) == installed.as_deref());
             let Some(shown) = offered.or_else(current).or_else(|| listing.releases.first().filter(|_| plugin.is_some())) else {
@@ -121,6 +122,7 @@ impl Market {
                 version: shown.version_text().to_owned(),
                 notes: shown.notes.clone(),
                 size: shown.size,
+                needs: shown.needs.clone(),
                 can_update: choice.update.is_some(),
                 moved: choice.update.and_then(|release| author::moved(listing, release, pin)),
                 installed,

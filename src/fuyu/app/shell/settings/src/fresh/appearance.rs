@@ -15,6 +15,7 @@ use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 
 use self::feedback::{Notice, Outcome};
 use self::values::Intent;
+use app_shell_core::settings::Side;
 use super::{FreshSettings, pages::{is_look, is_tab}, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
@@ -46,6 +47,16 @@ fn enabled(snapshot: &LookSnapshot, key: &str) -> bool {
 pub(super) struct Snapshot {
     raw: Result<LookSnapshot, LookError>,
     pub(super) shown: LookSettings,
+}
+
+impl Snapshot {
+    pub(super) fn on(&self, side: Side) -> Self {
+        let raw = match &self.raw {
+            Ok(raw) => Ok(raw.on(side)),
+            Err(error) => Err(*error),
+        };
+        Self { raw, shown: self.shown.on(side) }
+    }
 }
 
 impl Default for Snapshot {
@@ -262,7 +273,7 @@ impl Page {
             Ok(LookSave::Saved(undo)) => Outcome::Saved(undo),
             Ok(LookSave::Unchanged) => Outcome::Unchanged,
             Ok(LookSave::Undone) => Outcome::Undone,
-            Err(LookError::WriteFailed) => edit.map_or(Outcome::UndoFailed, Outcome::Failed),
+            Err(LookError::WriteFailed) => edit.map_or(Outcome::UndoFailed, |edit| Outcome::Failed(Box::new(edit))),
             Err(error) => Outcome::Error(error),
         };
         notice.review(look, false, self.fonts.is_some());

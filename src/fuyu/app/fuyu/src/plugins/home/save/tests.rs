@@ -85,7 +85,7 @@ fn only_the_latest_attempt_of_this_board_can_settle_its_changes(cx: &mut TestApp
     let folder = tempfile::tempdir().unwrap();
     let (bridge, _, island) = host(cx);
     let store = Preferences::open(folder.path().join("board.json")).0;
-    let kept = Kept { store, layout: None, old: None };
+    let kept = Kept { store, layout: None, old: None, done: Default::default() };
     island.update(cx, |island, window, cx| bridge.kept(kept, island, window, cx)).unwrap();
     let owner = bridge.board().unwrap().entity_id();
     let other = cx.new(|_| ());
@@ -155,7 +155,7 @@ fn edits_before_loading_and_undo_are_written_in_order_including_the_last_removal
     cx.run_until_parked();
     assert!(bridge.home_save_pending());
     assert!(writes.try_recv().is_err());
-    let kept = Kept { store, layout: Some(original), old: None };
+    let kept = Kept { store, layout: Some(original), old: None, done: Default::default() };
     island.update(cx, |island, window, cx| bridge.kept(kept, island, window, cx)).unwrap();
     cx.run_until_parked();
     let order: Vec<_> = writes.try_iter().map(|layout| {

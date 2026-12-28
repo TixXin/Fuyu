@@ -249,7 +249,7 @@ fn prepare(dir: &Path) -> Result<(Manifest, String, String), Failed> {
         }
     }
     if bundle.dynamic {
-        eprintln!("请核对动态调用的 uses / check dynamic dependencies in fuyu.uses");
+        eprintln!("认不出动态调用的服务，请写进 fuyu.uses，清单外的调用会被拒绝 / list dynamically chosen services in fuyu.uses, undeclared calls are refused");
     }
     let written = to_toml(&manifest)?;
     Ok((manifest, written, bundle.code))

@@ -111,7 +111,7 @@ fn a_plugin_is_one_level_below_the_page_that_lists_it() {
     assert_eq!(above("tuck", &[]), Some("behavior"));
     assert_eq!(above("motion", &[]), Some("home"));
     let inner: Vec<_> = trail("look-colors", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
-    assert_eq!(inner, ["home", "home"]);
+    assert_eq!(inner, ["home", "home", "look", "look-colors"]);
     let inner: Vec<_> = trail("motion", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
     assert_eq!(inner, ["home", "home"]);
     let inner: Vec<_> = trail("tuck", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
@@ -175,7 +175,7 @@ fn rearranging_the_menu_keeps_search_and_breadcrumbs_on_the_same_page() {
 fn what_is_not_a_look_moved_to_the_page_about_behavior() {
     use super::pages::{home_of_field, is_same_place};
     for (page, key, home) in [
-        ("bar", "island/gestures.double_click", "gestures"), ("bar", "island/screen", "behavior"),
+        ("bar", "island/gestures.double_click", "gestures"), ("bar", "island/screen", "place"),
         ("opening", "island/trigger", "behavior"), ("opening", "island/close_delay_ms", "closing"), ("tuck", "island/scenes.when", "behavior"),
         ("bar", "island/shows_text", "home"), ("bar", "island/bar_height", "bar"),
         ("look", "island/corner_radius", "panel"), ("shortcuts", "island/swipe", "gestures"),

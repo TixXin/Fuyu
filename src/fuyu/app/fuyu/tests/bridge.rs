@@ -32,7 +32,7 @@ mod offer {
 }
 
 mod dialog {
-    pub fn confirm(_: &str, _: bool) -> bool {
+    pub fn confirm_removal(_: &str, _: bool, _: &std::sync::atomic::AtomicBool) -> bool {
         false
     }
 }

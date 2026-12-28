@@ -1,10 +1,13 @@
 use gpui::{AnyElement, App, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, transparent_black};
 
+use super::stuck::stuck;
 use crate::{control::{Lettered, by_keyboard}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 pub(super) const HIGH: f32 = 34.0;
 pub(super) const GAP: f32 = 12.0;
 const BESIDE: f32 = 8.0;
+const ROUND: f32 = 20.0;
+const ROUND_ABOVE: f32 = 16.0;
 
 pub(super) type OnFoot = Box<dyn FnOnce(f32, &mut Window, &mut App) -> AnyElement>;
 
@@ -17,6 +20,7 @@ pub(super) struct Hint {
 pub(super) struct Foot {
     pub(super) wide: Pixels,
     pub(super) foot: Option<OnFoot>,
+    pub(super) above: Option<AnyElement>,
     pub(super) hint: Option<Hint>,
 }
 
@@ -28,28 +32,25 @@ struct Unfold {
 
 impl RenderOnce for Foot {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { wide, foot, hint } = self;
+        let Self { wide, foot, above, hint } = self;
         let theme = Theme::of(cx);
         let one = f32::from(window.rem_size()) / 16.0;
         let beside = if hint.is_some() { HIGH + BESIDE } else { 0.0 };
         let room = f32::from(wide) / one - GAP * 2.0 - beside;
-        let ground = theme.thin(theme.colors.base, 0.88);
-        let foot = foot.map(|draw| {
-            let inside = draw(room, window, cx);
-            div().flex_none().occlude().rounded_full().bg(ground).shadow(vec![theme.sheet_rim()]).child(inside)
-        });
+        let ground = theme.thin(theme.colors.base, 0.92);
+        let foot = foot.map(|draw| stuck(draw(room, window, cx), ROUND, ground));
+        let above = above.map(|child| stuck(div().pt(unit(2.0)).px(unit(2.0)).child(child), ROUND_ABOVE, ground));
+        let hint = hint.map(|hint| div().absolute().right(unit(GAP)).bottom(unit(GAP)).h(unit(HIGH)).w(unit(HIGH)).child(unfolding(hint, window, cx)));
         div()
             .absolute()
-            .bottom(unit(GAP))
-            .left(unit(GAP))
-            .right(unit(GAP))
-            .h(unit(HIGH))
-            .flex()
-            .items_center()
-            .child(div().flex_1().min_w_0())
-            .children(foot)
-            .child(div().flex_1().min_w(unit(beside)))
-            .children(hint.map(|hint| unfolding(hint, window, cx)))
+            .inset_0()
+            .child(
+                div().absolute().bottom_0().left(unit(GAP)).right(unit(GAP)).flex().items_end()
+                    .child(div().flex_1().min_w_0())
+                    .child(div().flex_none().flex().flex_col().items_center().children(above).children(foot))
+                    .child(div().flex_1().min_w(unit(beside))),
+            )
+            .children(hint)
     }
 }
 

@@ -474,7 +474,7 @@ async fn a_plugin_that_talks_nonsense_hurts_nobody() {
         .act("@a/mad", Surface::page("p"), UserAct::default());
     world
         .until(|world| {
-            world.heard("@a/mad", "too-large") == 1 && world.heard("@a/mad", "not-ready") == 1
+            world.heard("@a/mad", "too-large") == 1 && world.heard("@a/mad", "undeclared") == 1
         })
         .await;
     assert!(world.call("echo/v1", "say", json!(1)).await.is_ok());

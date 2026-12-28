@@ -7,7 +7,7 @@ use app_shell_core::{
         items::{Placement, Zone},
         room::{MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode},
     },
-    settings::IslandSettings,
+    settings::{IslandForm, IslandSettings, MAX_BAR_CORNER_RADIUS},
 };
 use gpui::SharedString;
 
@@ -142,6 +142,17 @@ pub const PARTS: &[Part] = &[
                 },
             )
             .item(),
+            row(
+                "bar_corner_radius",
+                ("收起的岛圆角", "Collapsed island corners"),
+                Kind::Slide {
+                    min: 0.0,
+                    max: MAX_BAR_CORNER_RADIUS,
+                    step: 1.0,
+                    unit: PIXELS,
+                },
+            )
+            .item(),
         ],
     },
     Part {
@@ -179,7 +190,38 @@ pub const PARTS: &[Part] = &[
     },
     Part {
         title: ("位置", "Place"),
-        items: &[row(
+        items: &[
+        row(
+            "form",
+            ("岛的样子", "Island shape"),
+            Kind::Pick(&[
+                ("auto", "跟随机型", "Match the computer"),
+                ("top", "贴着顶边", "On the top edge"),
+                ("pill", "悬浮胶囊", "Floating pill"),
+                ("notch", "刘海", "Notch"),
+            ]),
+        )
+        .item(),
+        row(
+            "margin_y",
+            ("离顶边多远", "Distance from the top"),
+            Kind::Slide {
+                min: 0.0,
+                max: 160.0,
+                step: 2.0,
+                unit: PIXELS,
+            },
+        )
+        .help("岛还可以直接拖着换位置", "You can also drag the island to move it")
+        .when(|now| now.form != IslandForm::Notch)
+        .item(),
+        row(
+            "menu_bar_placement",
+            ("和菜单栏怎么放", "With the menu bar"),
+            Kind::Pick(&[("below", "放在菜单栏下面", "Below it"), ("notch", "盖在菜单栏上", "Over it")]),
+        )
+        .item(),
+        row(
             "screen",
             ("显示在", "Show on"),
             Kind::Drop(&[
@@ -192,7 +234,8 @@ pub const PARTS: &[Part] = &[
                 ),
             ]),
         )
-        .item()],
+        .item(),
+        ],
     },
 ];
 

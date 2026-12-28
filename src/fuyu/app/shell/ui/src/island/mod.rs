@@ -2,6 +2,7 @@ mod aiming;
 mod away;
 mod banners;
 mod beside;
+mod center;
 mod column;
 mod dim;
 mod events;
@@ -146,6 +147,7 @@ pub struct Island {
     shown: reading::Shown,
     said: Option<said::Said>,
     headers: headers::Headers,
+    center: center::Center,
     lines: lines::Lines,
     live: live::Live,
     dim: dim::Dim,
@@ -246,6 +248,7 @@ impl Island {
             shown: reading::Shown::default(),
             said: None,
             headers: headers::Headers::default(),
+            center: center::Center::default(),
             lines: lines::Lines::default(),
             live: live::Live::default(),
             dim: dim::Dim::default(),
@@ -494,10 +497,10 @@ impl Island {
         now: f64,
     ) -> Frame {
         let face = self.wanted_face();
-        let radius = self.settings.corner_radius * if face == Face::Panel {
-            self.panel_scale()
+        let radius = if face == Face::Panel {
+            self.settings.corner_radius * self.panel_scale()
         } else {
-            self.settings.collapsed_scale
+            self.settings.bar_corner_radius * self.settings.collapsed_scale
         };
         let bar_height = self.bar_height();
         let (width, height) = self.bar_size();

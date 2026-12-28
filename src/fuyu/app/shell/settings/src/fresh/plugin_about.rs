@@ -1,52 +1,17 @@
-use std::path::Path;
-
-use app_kernel::{Did, ServicePhase, Status, Trace};
+use app_kernel::{ServicePhase, Status};
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     icon::Icon,
     stack::{Fill, Stack},
     text::Text,
-    time_text::{Clock, TimeText},
     toast::Toast,
-    unit,
 };
-use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div};
 
-use super::{FreshSettings, body::headed, pages};
-use crate::{Act, Card, Word, spec::said, card_state::did};
-
-const FIRST: usize = 5;
-
-fn short(what: &str, home: Option<&Path>) -> String {
-    let plain = |path: &str| path.replace('\\', "/");
-    let home = home.map(|home| plain(&home.to_string_lossy())).filter(|home| home.len() > 1);
-    match home.and_then(|home| plain(what).strip_prefix(&home).map(str::to_owned)) {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
-        _ => what.to_owned(),
-    }
-}
-
-fn told(trace: &Trace, home: Option<&Path>, lang: Lang) -> SharedString {
-    match (trace.did, trace.what.as_ref()) {
-        (Did::Clipboard, "borrowed it") => Word::ClipBorrowed.shared(lang),
-        (Did::Clipboard, "read content marked not to be recorded") => Word::ClipPrivate.shared(lang),
-        (_, what) => short(what, home).into(),
-    }
-}
-
-fn row(at: usize, trace: &Trace, home: Option<&Path>, theme: &Theme) -> AnyElement {
-    let lang = theme.lang;
-    let text = |id: &'static str, words: SharedString| Text::plain((id, at), words).size(Size::S);
-    div().w_full().flex().items_baseline().gap(theme.space(Size::M))
-        .child(div().flex_none().w(unit(132.0)).child(text("did", did(trace.did).shared(lang)).paint(Tone::Dim).lines(1)))
-        .child(div().flex_1().min_w_0().child(text("what", told(trace, home, lang)).lines(2).selectable(true)))
-        .child(div().flex_none().flex().gap(theme.space(Size::S))
-            .child(text("times", format!("{} {}", trace.times, Word::Times.text(lang)).into()).paint(Tone::Dim))
-            .child(TimeText::new(("last", at), Clock::Ago(trace.last)).size(Size::S).paint(Tone::Dim)))
-        .into_any_element()
-}
+use super::{FreshSettings, abilities, body::headed, pages};
+use crate::{Act, Card, Word, spec::said};
 
 impl FreshSettings {
     fn uninstall(&mut self, plugin: String, keep_data: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -135,32 +100,6 @@ impl FreshSettings {
         (!rows.is_empty()).then(|| headed(Word::PluginNeeds.shared(lang), Stack::new("services").fill(Fill::Card).padded(Size::L).gap(Size::M).children(rows), theme))
     }
 
-    fn plugin_traces(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let lang = theme.lang;
-        let mut traces: Vec<_> = card.traces.iter().collect();
-        traces.sort_by_key(|trace| std::cmp::Reverse(trace.last));
-        let is_open = self.traced.as_deref() == Some(card.plugin.as_str());
-        let shown = if is_open { traces.len() } else { FIRST.min(traces.len()) };
-        let more = (traces.len() > FIRST).then(|| {
-            let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-            let label = if is_open { Word::ShowFewer.shared(lang) } else { Word::ShowAll.text(lang).replace("{}", &traces.len().to_string()).into() };
-            Button::new("more", label).style(ButtonStyle::Ghost).size(Size::S).expanded(is_open).on_press(move |_, cx| {
-                let plugin = plugin.clone();
-                let _ = this.update(cx, |this, cx| {
-                    this.traced = (!is_open).then_some(plugin);
-                    cx.notify();
-                });
-            })
-        });
-        let home = std::env::home_dir();
-        let nothing = traces.is_empty().then(|| Text::plain("nothing", Word::TrailNothing.shared(lang)).size(Size::S).paint(Tone::Dim));
-        let trail = Stack::new("trail").fill(Fill::Card).padded(Size::L).gap(Size::S)
-            .children(nothing)
-            .children(traces[..shown].iter().enumerate().map(|(at, trace)| row(at, trace, home.as_deref(), theme)))
-            .children(more.map(|more| div().child(more)));
-        headed(Word::Trail.shared(lang), trail, theme)
-    }
-
     fn plugin_away(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let button = |id: &'static str, word: Word, ask: Word, keep_data: bool| {
@@ -181,6 +120,8 @@ impl FreshSettings {
     pub(super) fn plugin_about(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(self.plugin_services(card, theme, cx))
+            .children(abilities::listed(card.services.iter().map(|service| service.name.as_str()), card.runtime, theme.lang)
+                .map(|lines| headed(Word::Abilities.shared(theme.lang), lines, theme)))
             .child(self.plugin_traces(card, theme, cx))
             .child(self.plugin_away(card, theme, cx))
             .into_any_element()
@@ -197,21 +138,5 @@ impl FreshSettings {
 
     pub(super) fn plugin_news(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         self.plugin_update(card, theme, cx)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_path_in_the_home_folder_is_shown_without_it() {
-        let shown = |what: &str| short(what, Some(Path::new("/Users/me")));
-        assert_eq!(shown("/Users/me/Library/Notes"), "~/Library/Notes");
-        assert_eq!(shown("/Users/me"), "~");
-        assert_eq!(shown("/Users/meg/Notes"), "/Users/meg/Notes");
-        assert_eq!(shown("api.github.com"), "api.github.com");
-        assert_eq!(short("/Users/me/x", None), "/Users/me/x");
-        assert_eq!(short("C:/Users/me/Notes", Some(Path::new("C:\\Users\\me"))), "~/Notes");
     }
 }

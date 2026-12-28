@@ -1,7 +1,7 @@
 pub(super) mod docks;
 pub(super) mod gestures;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 use std::{collections::HashMap, time::Duration};
 
 use app_kit::{
@@ -127,6 +127,12 @@ impl FreshSettings {
         for section in &mut sections {
             self.tidy_plugins(section, lang);
         }
+        if pages::is_tab(&self.at) {
+            for section in &mut sections {
+                section.hint = SharedString::default();
+                section.fields.iter_mut().for_each(|field| field.help = SharedString::default());
+            }
+        }
         if self.at == old::WINGS && !crate::wings::is_on(&self.known.wings) && let Some(section) = sections.first_mut() {
             section.hint = Word::WingsOffHint.text(lang).replace("{}", &self.known.facts.pages.len().to_string()).into();
         }
@@ -234,6 +240,24 @@ impl FreshSettings {
             }
         });
         self.topics.watching = Some((watching, follow));
+    }
+
+    pub(super) fn read_permissions(&self, request: u64, window: &Window, cx: &mut Context<Self>) {
+        let source = Arc::clone(&self.source);
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(now) = cx.background_spawn(async move { source.slow_permissions() }).await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                if request != this.reading.get() || now == this.known.facts.permissions {
+                    return;
+                }
+                this.known.facts.permissions = now;
+                if this.at == PERMISSIONS {
+                    this.fill(window, cx);
+                }
+                this.panels.look_again(&this.known, cx);
+                cx.notify();
+            });
+        }).detach();
     }
 
     pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {

@@ -7,6 +7,7 @@ use app_shell_core::{
     },
 };
 use app_shell_native::Outline;
+use app_kit::corner::turn;
 use gpui::{
     AnyElement, Bounds, Context, Div, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, SharedString, Styled, Task, Window, canvas, div,
     point, px, size,
@@ -245,17 +246,16 @@ impl Mark {
                 }, window);
             }
             Shape::Whole => line(&|path| {
-                let round = |radius: Pixels| point(radius, radius);
                 path.move_to(point(left, top + above));
                 path.line_to(point(left, bottom - below));
-                path.arc_to(round(below), px(0.0), false, false, point(left + below, bottom));
+                turn(path, point(left, bottom - below), point(left, bottom), point(left + below, bottom), island.exponent);
                 path.line_to(point(right - below, bottom));
-                path.arc_to(round(below), px(0.0), false, false, point(right, bottom - below));
+                turn(path, point(right - below, bottom), point(right, bottom), point(right, bottom - below), island.exponent);
                 path.line_to(point(right, top + above));
                 if above > px(0.0) {
-                    path.arc_to(round(above), px(0.0), false, false, point(right - above, top));
+                    turn(path, point(right, top + above), point(right, top), point(right - above, top), island.exponent);
                     path.line_to(point(left + above, top));
-                    path.arc_to(round(above), px(0.0), false, false, point(left, top + above));
+                    turn(path, point(left + above, top), point(left, top), point(left, top + above), island.exponent);
                 }
             }, window),
         }

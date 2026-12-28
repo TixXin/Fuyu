@@ -123,7 +123,7 @@ impl Island {
     ) {
         if self.pulls_bar() {
             let fitting = IslandSettings { bar_mode: WidthMode::Auto, ..self.settings.clone() };
-            self.resize.natural = Some(measured_plan(&self.trail, &fitting, room, line, theme, window, cx).with_line.width);
+            self.resize.natural = Some(measured_plan(&self.trail, &fitting, room, (line, self.center.width), theme, window, cx).with_line.width);
         }
     }
 

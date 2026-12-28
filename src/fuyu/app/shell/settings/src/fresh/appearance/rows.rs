@@ -157,7 +157,7 @@ impl Page {
         let fonts = self.fonts.as_deref().unwrap_or_default();
         let mut groups = on_page(grouped(snapshot, fonts, lang), page);
         let now = snapshot.settings();
-        let is_solid = now.material() == Material::Solid || (now.fade && now.fade_bar);
+        let is_solid = now.material() == Material::Solid;
         for group in &mut groups {
             group.fields.retain(|field| match field.key.as_ref() {
                 look::MATERIAL | look::FADE => false,

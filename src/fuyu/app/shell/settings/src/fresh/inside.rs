@@ -18,7 +18,7 @@ fn is_own(look: &LookSettings, key: &str) -> bool {
         "look/opacity" => (look.opacity - look.material().usual_opacity()).abs() > f64::EPSILON,
         "look/shade" | "look/base" | "look/ink" | "look/accent" | "look/accent_from_system" => !PRESETS.iter().any(|preset| look.wears(preset)),
         "look/fade_start" | "look/fade_end" | "look/fade_floor" | "look/fade_curve" => look.fade && !FadePreset::ALL.into_iter().any(|preset| look.fades_like(preset)),
-        "look/fade_toward" | "look/fade_color" | "look/fade_bar" => look.fade,
+        "look/fade_toward" | "look/fade_color" => look.fade,
         _ => true,
     }
 }
@@ -66,8 +66,13 @@ impl FreshSettings {
     }
 
     pub(super) fn more(&self, page: &'static str, title: &SharedString, lang: Lang, cx: &Context<Self>) -> Button {
-        let now = pages::has_ways(page).then(|| self.way_now(page, lang).map(|now| format!("{now} · {}", Word::GroupMore.text(lang)))).flatten();
-        let words = now.or_else(|| self.changed_words(page, lang).filter(|_| !pages::has_ways(page))).unwrap_or_else(|| Word::GroupMore.text(lang).to_owned());
+        let note = if pages::has_ways(page) {
+            self.way_now(page, lang)
+        } else {
+            self.changed_words(page, lang).or_else(|| (page == pages::COLORS).then(|| Word::MoreAll.text(lang).replace("{}", &PRESETS.len().to_string())))
+        };
+        let more = Word::GroupMore.text(lang);
+        let words = note.map_or_else(|| more.to_owned(), |note| format!("{note} · {more}"));
         let this = cx.weak_entity();
         Button::new(SharedString::from(format!("more-{page}")), format!("{words} ›"))
             .name(format!("{title} · {words}")).style(ButtonStyle::Ghost).size(Size::S)
@@ -76,7 +81,7 @@ impl FreshSettings {
             })
     }
 
-    pub(super) fn deep_head(&self, title: SharedString, tip: SharedString, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn deep_head(&self, title: SharedString, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let this = cx.weak_entity();
         let to = pages::tab_of(&self.at).to_owned();
         let above = pages::title(&to, &[], theme.lang, &self.panels.layout);
@@ -86,7 +91,6 @@ impl FreshSettings {
                 let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
             }))
             .child(Text::plain("title", title).size(Size::S).bold(true))
-            .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))
             .into_any_element()
     }
 }

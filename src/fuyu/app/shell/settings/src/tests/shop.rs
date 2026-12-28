@@ -25,6 +25,7 @@ fn good(id: &str, installed: Option<&str>) -> Good {
         official: false,
         version: "2.0.0".into(),
         size: 700_000,
+        needs: Vec::new(),
         installed: installed.map(str::to_owned),
         can_update: installed.is_some_and(|version| version != "2.0.0"),
         moved: None,

@@ -11,7 +11,7 @@ use app_shell_core::{
     place::Notch,
     settings::{BarTextAlign, IslandSettings},
 };
-use app_shell_ui::{Island, Room, TrailEntry};
+use app_shell_ui::{CenterEntry, Island, Room, TrailEntry};
 use gpui::{
     AppContext, AsyncApp, Bounds, Context, QuitMode, Window, WindowBackgroundAppearance,
     WindowBounds, WindowHandle, WindowOptions, point, px, size,
@@ -87,6 +87,11 @@ const STATES: &[(&str, Set)] = &[
         }
         island.set_trail(trail, cx);
     }),
+    ("plugin-middle", |island, _, _, cx| plugin_middle(island, cx)),
+    ("plugin-middle-lyrics", |island, fake, _, cx| {
+        song(island, fake, cx);
+        plugin_middle(island, cx);
+    }),
     ("words-center", |island, fake, _, cx| {
         wide(island, fake, BarTextAlign::Center, cx)
     }),
@@ -112,6 +117,8 @@ fn clear(
         material: app_shell_core::settings::Material::Clear,
         fade: None,
         ground,
+        closed: None,
+        peek: None,
         island: whole,
         idle: None,
     };
@@ -139,6 +146,11 @@ fn wide(island: &mut Island, fake: &Rc<Fake>, align: BarTextAlign, cx: &mut Cont
         settings.shows_name = true;
         settings.text_align = align;
     });
+}
+
+fn plugin_middle(island: &mut Island, cx: &mut Context<Island>) {
+    let entry = CenterEntry { key: "pattern#center".into(), plugin: "pattern".into() };
+    island.set_center(Some(entry), cx);
 }
 
 fn filled<T: Default>(

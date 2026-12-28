@@ -67,6 +67,7 @@ enum Mode {
 
 pub struct Board {
     arrival: Option<welcome::Arrival>,
+    step: Option<welcome::Step>,
     restoration: Option<welcome::Restoration>,
     host: Rc<dyn BoardHost>,
     layout: Layout,
@@ -119,6 +120,7 @@ impl Board {
     fn make(host: Rc<dyn BoardHost>, layout: Layout, mode: Mode, cx: &Context<Self>) -> Self {
         Self {
             arrival: None,
+            step: None,
             restoration: None,
             host,
             layout,

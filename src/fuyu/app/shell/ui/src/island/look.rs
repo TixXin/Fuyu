@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge};
 use gpui::{
     AnyElement, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
@@ -152,8 +153,9 @@ impl Island {
             width: notch.width / scale, ..notch
         });
         let room = (self.room.width / scale, notch);
+        self.measure_center(window, cx);
         self.measure_natural(room, line, &theme, window, cx);
-        let plans = measured_plan(&self.trail, &self.settings, room, line, &theme, window, cx);
+        let plans = measured_plan(&self.trail, &self.settings, room, (line, self.center.width), &theme, window, cx);
         self.plan = plans.with_line;
         self.plan.width *= scale;
         self.plan.line *= scale;
@@ -210,7 +212,7 @@ impl Render for Island {
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, card, more) = self.frame(window, cx);
-        let (ground_opacity, opacity) = self.see_through(window, cx);
+        let (_, opacity) = self.see_through(window, cx);
         if self.picture.is_none() {
             let stage = window.viewport_size();
             self.put.drawn_in(stage.width.into(), stage.height.into());
@@ -219,13 +221,19 @@ impl Render for Island {
         if frame.expanded > 0.0 && let Some(more) = &more {
             corner.1 = more.fit_top(corner.1, frame.shape.height);
         }
-        let shape = outline(frame.shape, corner, self.put.hugs_the_top());
+        let shape = outline(frame.shape, corner, self.put.hugs_the_top(), self.settings.corner_exponent());
         let shape = match self.lines.notch() {
             Some(notch) => behind(notch, shape),
             None => shape,
         };
         self.cut_window(shape);
-        let (seen, under) = self.glaze(shape, frame.expanded, (ground_opacity, opacity), window, cx);
+        let (seen, under) = self.glaze(shape, frame.expanded, opacity, window, cx);
+        let (closed_theme, open_theme) = self.side_themes(&theme);
+        let apart = closed_theme.colors != open_theme.colors || open_theme.colors != theme.colors;
+        let blend = if apart { Rc::new(closed_theme.between(&open_theme, frame.expanded.clamp(0.0, 1.0) as f32)) } else { Rc::clone(&theme) };
+        let dressed = |worn: &Rc<app_kit::Theme>, child: AnyElement| {
+            if apart { app_kit::scope(Rc::clone(worn), child).into_any_element() } else { child }
+        };
         self.put_down(window, cx);
         self.keep_moving(window, cx);
         if self.is_hidden() && self.said.is_none() {
@@ -241,13 +249,14 @@ impl Render for Island {
         };
         let scaled = |scale: f64, child: AnyElement| app_kit::smaller(scale as f32, child).into_any_element();
         let collapsed = (frame.collapsed > 0.0).then(|| {
+            let theme = Rc::clone(&closed_theme);
             if let Some(inside) = self.draw_flash(&theme, cx) {
-                let inside = scaled(self.settings.collapsed_scale, inside);
+                let inside = dressed(&theme, scaled(self.settings.collapsed_scale, inside));
                 return layer(self.plan.width as f32, frame.collapsed, inside);
             }
             if self.shows_column() {
                 let column = self.draw_column(&theme, cx);
-                let inside = scaled(self.settings.collapsed_scale, column);
+                let inside = dressed(&theme, scaled(self.settings.collapsed_scale, column));
                 return layer(self.bar_size().0 as f32, frame.collapsed, inside);
             }
             #[cfg(target_os = "macos")]
@@ -256,7 +265,9 @@ impl Render for Island {
             let space_line: Option<AnyElement> = None;
             let space_line = space_line.filter(|_| !self.desk.banners().shown().is_some_and(|banner| self.previews(banner)));
             let show_line = self.face != Face::Peek || self.lines.notch().is_none();
+            let middle = self.plan.held.and_then(|_| self.draw_center(window, cx));
             let bar = Bar {
+                middle,
                 trail: &self.trail,
                 plan: &self.plan,
                 settings: &self.settings,
@@ -269,27 +280,27 @@ impl Render for Island {
                 items: &self.peek.item_spots,
                 routes: self.trail_routes(),
             };
-            let inside = scaled(self.settings.collapsed_scale, bar.draw(&theme, cx));
+            let inside = dressed(&theme, scaled(self.settings.collapsed_scale, bar.draw(&theme, cx)));
             layer(self.plan.width as f32, frame.collapsed, inside)
         });
         let mut drawer = None;
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
                 Face::Peek => {
-                    let (inside, cards) = self.draw_peek(&theme, cx);
+                    let (inside, cards) = self.draw_peek(&open_theme, cx);
                     let width = cards.width;
                     drawer = Some(cards);
-                    Some(layer(width, frame.expanded, inside))
+                    Some(layer(width, frame.expanded, dressed(&open_theme, inside)))
                 }
                 Face::Card => {
                     let width = WIDTH.max(self.bare_width) as f32;
                     let inside = card.or_else(|| self.more_card(width, more.as_ref(), window, cx));
-                    inside.map(|inside| layer(width, frame.expanded, inside))
+                    inside.map(|inside| layer(width, frame.expanded, dressed(&open_theme, inside)))
                 }
                 Face::Panel => {
                     let width = self.panel_size().width as f32;
                     let inside = scaled(self.panel_scale(), self.panel(window, cx));
-                    Some(layer(width, frame.expanded, inside))
+                    Some(layer(width, frame.expanded, dressed(&open_theme, inside)))
                 }
                 _ => None,
             })
@@ -298,7 +309,7 @@ impl Render for Island {
         let sweep = self.draw_mac_sweep(&theme, (shape.width, shape.height), cx);
         #[cfg(not(target_os = "macos"))]
         let sweep: Option<AnyElement> = None;
-        let (color, lights) = self.draw_lights(&theme, shape, window, cx);
+        let (color, lights) = self.draw_lights(&blend, shape, window, cx);
         self.check_trail_layer(window, cx);
         let island = div()
             .id("island")
@@ -331,8 +342,8 @@ impl Render for Island {
                         .left_0()
                         .w_full()
                         .h(height)
-                        .rounded_t(px(shape.top_radius))
-                        .when(!bar_only, |made| made.rounded_b(px(shape.bottom_radius)))
+                        .rounded_t(px(shape.circled(shape.top_radius)))
+                        .when(!bar_only, |made| made.rounded_b(px(shape.circled(shape.bottom_radius))))
                         .border_1()
                         .border_color(transparent_black())
                         .focus_visible(move |style| style.border_color(ring))
@@ -356,7 +367,7 @@ impl Render for Island {
                 made.child(ring(
                     &theme,
                     (shape.width, shape.height),
-                    shape.bottom_radius,
+                    shape.circled(shape.bottom_radius),
                 ))
             })
             .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {

@@ -21,6 +21,8 @@ pub struct TabPill {
     picked: SharedString,
     icons: bool,
     words: bool,
+    small: bool,
+    bare: bool,
     on_pick: Option<Choose<SharedString>>,
 }
 
@@ -58,7 +60,7 @@ impl Measured {
 
 impl TabPill {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), name: name.into(), parts: Vec::new(), picked: SharedString::default(), icons: true, words: true, on_pick: None }
+        Self { id: id.into(), name: name.into(), parts: Vec::new(), picked: SharedString::default(), icons: true, words: true, small: false, bare: false, on_pick: None }
     }
 
     pub fn tab(mut self, id: impl Into<SharedString>, label: impl Into<SharedString>, icon: &'static str) -> Self {
@@ -81,6 +83,16 @@ impl TabPill {
         self
     }
 
+    pub const fn small(mut self) -> Self {
+        self.small = true;
+        self
+    }
+
+    pub const fn bare(mut self) -> Self {
+        self.bare = true;
+        self
+    }
+
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(pick));
         self
@@ -89,7 +101,8 @@ impl TabPill {
 
 impl RenderOnce for TabPill {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, parts, picked, icons, words, on_pick } = self;
+        let Self { id, name, parts, picked, icons, words, small, bare, on_pick } = self;
+        let size = if small { Size::S } else { Size::M };
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let count = parts.len();
@@ -123,7 +136,7 @@ impl RenderOnce for TabPill {
             .flex_none()
             .p(around)
             .rounded_full()
-            .bg(theme.glass_bed())
+            .when(!bare, |made| made.bg(theme.glass_bed()))
             .flex()
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if held.is_focused(window)
@@ -148,7 +161,7 @@ impl RenderOnce for TabPill {
                     .aria_size_of_set(count)
                     .relative()
                     .flex_none()
-                    .h(theme.control_height(Size::M))
+                    .h(theme.control_height(size))
                     .px(unit(if icons { 13.0 } else { 11.0 }))
                     .flex()
                     .items_center()
@@ -156,7 +169,7 @@ impl RenderOnce for TabPill {
                     .rounded_full()
                     .whitespace_nowrap()
                     .cursor_pointer()
-                    .sized(&theme, Size::M)
+                    .sized(&theme, size)
                     .when(!on, |made| made.text_color(colors.dim).hover(move |style| style.text_color(colors.text)))
                     .child(watch_bounds(move |bounds, cx| seen.update(cx, |seen, cx| seen.saw(index, bounds.size.width, cx))))
                     .children((icons || !words).then(|| Icon::new(part.icon).size(Size::S).paint(if on { Tone::Plain } else { Tone::Dim })))

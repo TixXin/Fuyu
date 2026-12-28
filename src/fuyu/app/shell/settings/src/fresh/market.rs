@@ -20,7 +20,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
-use super::{FreshSettings, before::Before, pages, panels::looks};
+use super::{FreshSettings, abilities, before::Before, pages, panels::looks};
 use crate::{
     Act, Doing, Source, Word,
     shop::{Going, Good, Hitch, Moved, Shop, Stock},
@@ -217,7 +217,7 @@ impl FreshSettings {
         goods.sort_by_cached_key(|good| (!good.can_update, good.installed.is_some(), !good.official, self.order_of(&said(&good.title, lang), lang)));
         let nothing = goods.is_empty().then(|| match (shop.stock, shop.is_checking, shop.goods.is_empty()) {
             (_, _, false) => Empty::new("none", EmptyKind::NoMatch, Word::ShopNoMatch.shared(lang)),
-            (Stock::Never, true, _) => Empty::new("loading", EmptyKind::Loading, "").rows(3),
+            (Stock::Never, true, _) => Empty::new("loading", EmptyKind::Loading, "").rows(3).carded(),
             (Stock::Ready, ..) => Empty::new("none", EmptyKind::Nothing, Word::ShopNothing.shared(lang)),
             _ => Empty::new("none", EmptyKind::Nothing, Word::ShopNotRead.shared(lang)).hint(Word::ShopNotReadHint.shared(lang)),
         });
@@ -335,8 +335,11 @@ impl FreshSettings {
                 });
             })
         });
+        let uses = abilities::listed(good.needs.iter().map(String::as_str), good.runtime, lang)
+            .map(|lines| Stack::new("uses").gap(Size::Xs).child(Text::plain("heading", Word::Abilities.shared(lang)).size(Size::S).bold(true)).child(lines));
         Stack::new("more").gap(Size::M)
             .child(Text::plain("size", size).size(Size::S).paint(Tone::Dim).selectable(true))
+            .children(uses)
             .children((!notes.is_empty()).then(|| Stack::new("notes").title(Word::ShopNotes.shared(lang)).fill(Fill::Sunken).padded(Size::L)
                 .child(Text::plain("notes", notes).size(Size::S))))
             .children(betas.map(super::body::flush))

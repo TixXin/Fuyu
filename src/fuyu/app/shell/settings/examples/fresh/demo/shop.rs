@@ -12,6 +12,7 @@ fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<
         official: true,
         version: "1.2.0".into(),
         size: 640_000,
+        needs: Vec::new(),
         installed: installed.map(str::to_owned),
         can_update: installed.is_some_and(|version| version != "1.2.0"),
         moved: None,

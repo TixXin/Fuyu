@@ -12,7 +12,7 @@ use app_shell_core::arbiter::banner::Closed as BannerClosed;
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
 use app_shell_ui::{AnswerCard, AnswerReceipt, AnswerReply, AnswerRequest};
-use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
+use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -45,6 +45,7 @@ pub(super) enum Msg {
     Told { at: At, source: EntityId, version: u64, event: Event },
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
+    Center { key: Option<SharedString> },
     TrayCards { plugins: Vec<SharedString> },
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
     Recovery(super::recovery::Reply),
@@ -479,6 +480,18 @@ impl Host for Bridge {
 
     fn headers_seen(&self, keys: &[SharedString], _: &mut App) {
         drop(self.inbox.unbounded_send(Msg::Headers { keys: keys.to_vec() }));
+    }
+
+    fn center(&self, entry: &CenterEntry, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        let at = At::of(Point::Center, &entry.key)?;
+        if self.failed.borrow().contains(&at) {
+            return None;
+        }
+        self.element(&at).map(IntoElement::into_any_element)
+    }
+
+    fn center_seen(&self, key: Option<&SharedString>, _: &mut App) {
+        drop(self.inbox.unbounded_send(Msg::Center { key: key.cloned() }));
     }
 
     fn line_seen(&self, key: Option<&SharedString>, _: &mut App) {

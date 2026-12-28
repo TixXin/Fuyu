@@ -112,6 +112,7 @@ export function releaseOf({ bytes, manifest, icon }, { packagesUrl, commit, now,
     commit,
     ...(about.minFuyu ? { minFuyu: about.minFuyu } : {}),
     needs: [...new Set([...(manifest.uses ?? []), ...kinds])].sort(),
+    provides: [...new Set(manifest.provides ?? [])].sort(),
     systems: about.systems ?? [],
     url: `${packagesUrl.replace(/\/+$/, "")}/${file}`,
     sha256: sha256Hex(bytes),
@@ -183,7 +184,7 @@ export function build({ from, out, packagesUrl, indexKey, revocationKey, release
 export function revoke({ out, indexKey, revocationKey, add, takeBack, othersNeed, now = Date.now() }) {
   const revoked = revokedAfter(read(join(out, REVOKED)), { now, add, takeBack, othersNeed });
   const old = read(join(out, INDEX));
-  if (!old) throw new Error("还没有目录，先跑 build");
+  if (indexKey && !old) throw new Error("还没有目录，先跑 build");
   seal(out, REVOKED, revoked, revocationKey);
   if (indexKey) seal(out, INDEX, indexAfter(old, { now, revokedSerial: revoked.serial, plugins: old.plugins }), indexKey);
   return revoked;

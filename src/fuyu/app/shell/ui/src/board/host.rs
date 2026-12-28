@@ -40,6 +40,7 @@ pub enum BoardDeed {
     Editing(bool),
     Retry { plugin: SharedString },
     Settings { id: SharedString },
+    StepDone { key: SharedString },
 }
 
 pub trait BoardHost {
@@ -50,6 +51,10 @@ pub trait BoardHost {
     }
 
     fn told(&self, _deed: BoardDeed, _cx: &mut App) {}
+
+    fn step(&self, _key: &SharedString, _window: &mut Window, _cx: &mut App) -> AnyElement {
+        gpui::IntoElement::into_any_element(gpui::div())
+    }
 }
 
 impl WidgetKind {

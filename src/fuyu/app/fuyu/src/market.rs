@@ -99,6 +99,7 @@ fn good(item: Item) -> Good {
         version: item.version,
         runtime: item.runtime,
         size: item.size,
+        needs: item.needs,
         installed: item.installed,
         can_update: item.can_update,
         beta: item.beta,

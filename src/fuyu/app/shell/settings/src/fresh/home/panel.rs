@@ -16,12 +16,10 @@ impl FreshSettings {
         let revision = stage.revision;
         let title = Word::BarItems.shared(lang);
         let is_usable = self.loaded && !stage.unreadable && !board.invalid;
-        let can_move = is_usable && board.items.iter().any(|item| board.editable(&item.id));
         let mut head = div().w_full().min_w_0().min_h(theme.control_height(Size::M)).flex().items_center().gap(theme.space(Size::S))
             .child(div().id("items-title").role(Role::Heading).aria_label(title.clone()).flex_none()
                 .child(Text::plain("title", title).size(Size::L).bold(true)))
-            .child(div().flex_1().min_w_0().pl(theme.space(Size::S))
-                .children(can_move.then(|| Text::plain("tip", Word::BarTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1))));
+            .child(div().flex_1());
         if !is_usable || stage.busy || stage.island.is_none() {
             return head.into_any_element();
         }

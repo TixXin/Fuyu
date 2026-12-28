@@ -116,6 +116,7 @@ impl Island {
     }
 
     pub(super) fn report_headers(&mut self, cx: &mut App) {
+        self.report_center(cx);
         if !self.is_open() || self.is_hidden() || self.headers_here().len() <= self.visible_slots() {
             self.headers.expanded = false;
         }

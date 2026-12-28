@@ -244,11 +244,16 @@ impl Market {
         self.kernel.plugins().into_iter().find(|plugin| *plugin.id == *id)
     }
 
-    fn choice<'l>(&self, listing: &'l Listing, revoked: &Revoked, installed: Option<&app_kernel::Plugin>, beta: bool) -> Choice<'l> {
+    fn choice<'l>(&self, index: &Index, listing: &'l Listing, revoked: &Revoked, installed: Option<&app_kernel::Plugin>, beta: bool) -> Choice<'l> {
+        let plugins = self.kernel.plugins();
+        let provided = |contract: &str| {
+            index.provides(contract)
+                || plugins.iter().filter_map(|plugin| plugin.manifest.as_ref()).any(|manifest| manifest.provides.iter().any(|name| name == contract))
+        };
         let host = Host {
             version: &self.version,
             system: SYSTEM,
-            offers: &|contract| self.kernel.offers(contract),
+            offers: &|contract| self.kernel.offers(contract) || provided(contract),
         };
         let version = installed.map(|plugin| Version::parse(&plugin.version).map(|v| (v, plugin.runtime))).transpose();
         let Ok(version) = version else {

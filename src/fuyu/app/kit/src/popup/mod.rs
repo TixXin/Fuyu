@@ -74,7 +74,7 @@ pub(crate) fn sheet(theme: &Theme) -> Div {
 
 pub(crate) fn paper(theme: &Theme) -> Div {
     frame(theme)
-        .rounded(theme.radius(Radius::Medium))
+        .rounded(theme.around(Radius::Small, unit(5.0)))
         .bg(theme.colors.popup)
         .border_1()
         .border_color(theme.colors.line_strong)

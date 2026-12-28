@@ -23,6 +23,8 @@ pub(super) use index::{Index, asks_to_reset};
 pub(super) const HOME: &str = "home";
 pub(super) const ENTRY: &str = LOOK;
 pub(super) const TEXT: &str = "text";
+pub(super) const PLACE: &str = "place";
+pub(super) const DEMO: &str = "demo";
 pub(super) const BAR: &str = "bar";
 pub(super) const MOTION: &str = "motion";
 pub(super) const MATERIAL: &str = "look-material";
@@ -56,15 +58,17 @@ pub(super) const PAGES: [Page; 15] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 18] = [
-    (HOME, (LOOK, "layers", Word::TabLook, &[LOOK])),
+pub(super) const INSIDE: [(&str, Page); 20] = [
+    (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
-    (HOME, (COLORS, "palette", Word::TabColors, &[])),
+    (HOME, (PLACE, "move", Word::TabPlace, &[])),
+    (HOME, (DEMO, "play", Word::TabDemo, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
     (HOME, (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"])),
     (LOOK, (MATERIAL, "layers", Word::Materials, &[])),
+    (LOOK, (COLORS, "palette", Word::Themes, &[])),
     (LOOK, (FADE, "blend", Word::TabFade, &[])),
     (BEHAVIOR, (GESTURES, "hand", Word::TabGestures, &[])),
     (BEHAVIOR, ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
@@ -116,7 +120,7 @@ pub(super) fn is_look(page: &str) -> bool {
 }
 
 pub(super) fn is_deep(page: &str) -> bool {
-    matches!(page, MATERIAL | FADE | OPENING | CLOSING | TUCK)
+    matches!(page, MATERIAL | COLORS | FADE | OPENING | CLOSING | TUCK)
 }
 
 pub(super) fn has_ways(page: &str) -> bool {
@@ -124,11 +128,11 @@ pub(super) fn has_ways(page: &str) -> bool {
 }
 
 pub(super) fn gathers(page: &str) -> bool {
-    has_ways(page) || page == GESTURES
+    has_ways(page) || matches!(page, GESTURES | PLACE)
 }
 
 pub(super) fn is_card(key: &str) -> bool {
-    matches!(key, look::SHADE | look::MATERIAL | look::FADE | ways::OPENS | ways::CLOSES | ways::TUCKS | ways::EDGE)
+    matches!(key, look::MATERIAL | look::FADE | ways::OPENS | ways::CLOSES | ways::TUCKS | ways::EDGE)
 }
 
 pub(super) fn card_of(page: &str) -> Option<&'static str> {
@@ -173,9 +177,10 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
     }
     let field = key.strip_prefix(crate::row::PREFIX)?;
     Some(match field {
-        "corner_radius" => OPEN_PANEL,
+        "corner_radius" | "corner_smoothing" => OPEN_PANEL,
         "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
-        "trigger" | "collapse" | "scenes.when" | "screen" => BEHAVIOR,
+        "trigger" | "collapse" | "scenes.when" => BEHAVIOR,
+        "screen" | "form" | "margin_y" | "menu_bar_placement" => PLACE,
         "open_delay_ms" | "opens_for_files" | "start" | "fixed_page" | "peek_auto_expand_ms" => OPENING,
         "close_delay_ms" => CLOSING,
         "scenes.tucks_in" => TUCK,

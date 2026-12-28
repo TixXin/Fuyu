@@ -15,6 +15,7 @@ const STATE_LIMIT: usize = 1 << 20;
 const UNSAID: Duration = Duration::from_secs(30);
 const HELD_MESSAGES: usize = 1024;
 const HELD_BYTES: usize = 8 << 20;
+const UNDECLARED: [&str; 2] = ["own-settings/v1", "services/v1"];
 
 #[derive(Default)]
 pub(super) struct Held {
@@ -323,6 +324,9 @@ impl Unit {
         if let Some(old) = self.outgoing.remove(&id) {
             old.abort();
         }
+        if let Some(failure) = self.undeclared(service) {
+            return self.say(&Inbound::Failed { id, failure });
+        }
         if self.shared.is_system(service) {
             self.asked_at.insert(service.to_owned(), Instant::now());
         }
@@ -375,6 +379,19 @@ impl Unit {
         self.outgoing.insert(id, Outgoing { task, _alive: live });
     }
 
+    fn undeclared(&self, service: &str) -> Option<Failure> {
+        let manifest = &self.package.as_ref()?.manifest;
+        let named = |list: &[String]| list.iter().any(|name| name == service);
+        if UNDECLARED.contains(&service) || named(&manifest.uses) || named(&manifest.provides) {
+            return None;
+        }
+        let why = format!(
+            "{service} is not declared: add \"{service}\" to uses in [package.metadata.fuyu] (Rust) or fuyu.uses in package.json (Node)"
+        );
+        self.log(why.clone());
+        Some(Failure::new("undeclared", why))
+    }
+
     fn unwatch(&mut self, id: u64) {
         if let Some(key) = self.watches.remove(&id) {
             self.shared.hub.unwatch(&self.id, id, &key);
@@ -394,6 +411,9 @@ impl Unit {
             return self.say(&Inbound::WatchFailed { watch: id, failure, retrying: false });
         }
         self.unwatch(id);
+        if let Some(failure) = self.undeclared(service) {
+            return self.say(&Inbound::WatchFailed { watch: id, failure, retrying: false });
+        }
         match self
             .shared
             .key(Some(&self.id), service, signal, param.get())

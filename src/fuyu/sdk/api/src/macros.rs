@@ -25,6 +25,15 @@ macro_rules! service {
 
 #[doc(hidden)]
 #[macro_export]
+macro_rules! __named {
+    ($name:literal) => {{
+        let (_, marked) = concat!("fuyu-use\x01", $name, "\x01").split_at(9);
+        marked.split_at($name.len()).0
+    }};
+}
+
+#[doc(hidden)]
+#[macro_export]
 macro_rules! __service {
     (@call $wire:expr, $caller:expr, $method:ident, $body:expr, [items]) => {{
         let answer = $wire.call($caller, stringify!($method), $body, $crate::Parts::default()).await?;
@@ -98,10 +107,10 @@ macro_rules! __service {
 
         impl $contract {
             $($($state_doc)* pub const fn $state() -> $crate::Signal<$state_param, $state_value> {
-                $crate::Signal::new($name, stringify!($state), $crate::SignalKind::State)$(.with_reader($crate::$read))?
+                $crate::Signal::new($crate::__named!($name), stringify!($state), $crate::SignalKind::State)$(.with_reader($crate::$read))?
             })*
             $($($event_doc)* pub const fn $event() -> $crate::Signal<$event_param, $event_value> {
-                $crate::Signal::new($name, stringify!($event), $crate::SignalKind::Event)
+                $crate::Signal::new($crate::__named!($name), stringify!($event), $crate::SignalKind::Event)
             })*
         }
 
@@ -142,7 +151,7 @@ macro_rules! __service {
             }
 
             impl $crate::Contract for $contract {
-                const NAME: &'static str = $name;
+                const NAME: &'static str = $crate::__named!($name);
                 const METHODS: &'static [&'static str] = &[$(stringify!($method),)* $(stringify!($flow),)*];
                 const STATES: &'static [&'static str] = &[$(stringify!($state),)*];
                 const EVENTS: &'static [&'static str] = &[$(stringify!($event),)*];

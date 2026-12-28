@@ -438,7 +438,6 @@ impl Island {
 
     pub(super) fn hover_blocked(&self) -> bool {
         self.is_hidden()
-            || self.picture.is_some()
             || self.resize.blocks_hover()
             || self.over_bar_grip()
             || self.holds_back()
@@ -700,6 +699,7 @@ impl Island {
         self.trail.retain(|entry| entry.plugin != plugin);
         self.recheck_trail();
         self.drop_headers(plugin);
+        self.drop_center(plugin, cx);
         self.drop_lines(plugin, cx);
         self.drop_hovers(plugin, cx);
         self.changed(window, cx);
