@@ -22,6 +22,7 @@ pub struct TabPill {
     icons: bool,
     words: bool,
     small: bool,
+    bare: bool,
     on_pick: Option<Choose<SharedString>>,
 }
 
@@ -59,7 +60,7 @@ impl Measured {
 
 impl TabPill {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), name: name.into(), parts: Vec::new(), picked: SharedString::default(), icons: true, words: true, small: false, on_pick: None }
+        Self { id: id.into(), name: name.into(), parts: Vec::new(), picked: SharedString::default(), icons: true, words: true, small: false, bare: false, on_pick: None }
     }
 
     pub fn tab(mut self, id: impl Into<SharedString>, label: impl Into<SharedString>, icon: &'static str) -> Self {
@@ -87,6 +88,11 @@ impl TabPill {
         self
     }
 
+    pub const fn bare(mut self) -> Self {
+        self.bare = true;
+        self
+    }
+
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(pick));
         self
@@ -95,7 +101,7 @@ impl TabPill {
 
 impl RenderOnce for TabPill {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, parts, picked, icons, words, small, on_pick } = self;
+        let Self { id, name, parts, picked, icons, words, small, bare, on_pick } = self;
         let size = if small { Size::S } else { Size::M };
         let theme = Theme::of(cx);
         let colors = theme.colors;
@@ -130,7 +136,7 @@ impl RenderOnce for TabPill {
             .flex_none()
             .p(around)
             .rounded_full()
-            .bg(theme.glass_bed())
+            .when(!bare, |made| made.bg(theme.glass_bed()))
             .flex()
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if held.is_focused(window)

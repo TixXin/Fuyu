@@ -135,8 +135,8 @@ pub(in crate::fresh) struct Acting {
 }
 
 impl Acting {
-    pub(super) fn drawn(&self, lang: Lang) -> Pointer {
-        let words = self.words.map(|words| say(words, lang)).unwrap_or_default();
+    pub(super) fn drawn(&self, lang: Lang, told: bool) -> Pointer {
+        let words = self.words.filter(|_| told).map(|words| say(words, lang)).unwrap_or_default();
         Pointer::new("act-pointer", self.pointer, self.presses).says(words)
     }
 

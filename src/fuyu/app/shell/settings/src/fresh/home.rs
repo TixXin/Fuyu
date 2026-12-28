@@ -35,10 +35,10 @@ use super::{FreshSettings, pages, undo::KEYS as UNDO_KEYS};
 use self::{board::Board, edit::Drag, save::{Feedback, Undo}};
 use crate::Word;
 
-const TALLEST: f32 = 360.0;
+const TALLEST: f32 = 300.0;
 const SHORTEST: f32 = 176.0;
 const BARE: f32 = 128.0;
-const SHARE: f32 = 0.45;
+const SHARE: f32 = 0.38;
 const LOW: f32 = 450.0;
 const WIDEST: f32 = super::body::FORM_WIDTH;
 const LONGEST: u32 = 2048;
@@ -315,7 +315,7 @@ impl FreshSettings {
         let (with_icons, with_words) = if lang == Lang::Zh { (660.0, 470.0) } else { (820.0, 620.0) };
         let grown = theme.font_scale.max(1.0);
         move |room, _, _| {
-            TabPill::new("home-tabs", Word::TabGroup.shared(lang)).icons(room >= with_icons * grown).words(room >= with_words * grown)
+            TabPill::new("home-tabs", Word::TabGroup.shared(lang)).bare().icons(room >= with_icons * grown).words(room >= with_words * grown)
                 .tab(crate::pages::LOOK, Word::TabLook.shared(lang), "palette")
                 .tab(pages::BEHAVIOR, Word::TabBehavior.shared(lang), "mouse-pointer-click")
                 .tab(pages::MOTION, Word::TabMotion.shared(lang), "sparkles")
@@ -388,7 +388,7 @@ impl FreshSettings {
             });
         let desk = div().relative().flex_none().px(unit(SideShell::INSET))
             .pt(unit(if sheet < LOW { 12.0 } else { 24.0 }))
-            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang)))).child(wheel);
+            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang, !self.has_sides())))).child(wheel);
         let bottom = if sheet < LOW { theme.space(Size::M) } else { unit(SideShell::INSET) };
         let (above, along) = if sheet < LOW { (None, Some(desk)) } else { (Some(desk), None) };
         let editor = div().id("home-items").when(along.is_none(), |made| made.mt(theme.space(Size::S))).flex_1().min_h_0().w_full()

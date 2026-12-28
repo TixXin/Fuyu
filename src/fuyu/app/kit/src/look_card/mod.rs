@@ -6,7 +6,8 @@ use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Letter
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
-const TALL: f32 = 58.0;
+const TALL: f32 = 76.0;
+const NAMED: f32 = 20.0;
 const AROUND: f32 = 4.0;
 const EDGE: f32 = 1.5;
 const SHARE: f32 = 0.76;
@@ -194,17 +195,22 @@ impl RenderOnce for LookCard {
                 None => made.child(island),
             });
         let label = div()
-            .w_full()
+            .max_w_full()
+            .min_w_0()
+            .h(unit(NAMED))
+            .px(unit(9.0))
+            .rounded_full()
+            .bg(theme.thin(theme.colors.base, 0.92))
+            .shadow(vec![theme.sheet_rim()])
             .flex()
             .items_center()
-            .justify_center()
             .gap(unit(4.0))
             .sized(&theme, Size::S)
-            .text_color(if picked { theme.colors.accent } else { theme.colors.dim })
+            .text_color(if picked { theme.colors.accent } else { theme.colors.text })
             .when(picked, |made| made.child(Icon::new("check").size(Size::Xs)))
             .child(div().min_w_0().cut().child(name.clone()));
+        let art = art.child(div().absolute().left(unit(AROUND)).right(unit(AROUND)).bottom(unit(AROUND)).flex().justify_center().child(label));
         let spoken = if note.is_empty() { name } else { format!("{name}, {note}").into() };
-        let note = (!note.is_empty()).then(|| div().w_full().min_w_0().text_center().cut().sized(&theme, Size::Xs).text_color(theme.colors.dim).child(note));
         div()
             .id(id)
             .role(Role::RadioButton)
@@ -220,7 +226,6 @@ impl RenderOnce for LookCard {
             .bg(around)
             .flex()
             .flex_col()
-            .gap(theme.space(Size::S))
             .cursor_pointer()
             .map(|made| match held {
                 Some(handle) => made.track_focus(&handle),
@@ -235,7 +240,6 @@ impl RenderOnce for LookCard {
             .when_some(on_hover, |made, hover| made.on_hover(move |over, window, cx| hover(*over, window, cx)))
             .when_some(on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
             .child(art)
-            .child(div().w_full().min_w_0().flex().flex_col().gap(unit(1.0)).child(label).children(note))
     }
 }
 

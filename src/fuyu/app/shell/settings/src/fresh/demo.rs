@@ -20,7 +20,6 @@ const COLUMNS: u16 = 3;
 const PANEL: (f32, f32) = (0.7, 0.62);
 const CARD: (f32, f32) = (0.46, 0.4);
 const BAR: (f32, f32) = (0.36, 0.22);
-const TRY: Say = ("鼠标停上去看上面演一遍，点一下重新演", "Point at one to watch it above, click to play it again");
 
 type Move = (&'static str, Say, Say, (f32, f32), Act);
 
@@ -154,8 +153,7 @@ impl FreshSettings {
         let part = |id: &'static str, title: Say, wall: LookWall| {
             div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
                 .child(div().id(id).w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
-                    .child(Text::plain("title", say(title, lang)).size(Size::S).bold(true))
-                    .child(div().flex_1().min_w_0().child(Text::plain("tip", say(TRY, lang)).size(Size::S).paint(Tone::Dim).lines(1))))
+                    .child(Text::plain("title", say(title, lang)).size(Size::S).bold(true)))
                 .child(wall)
         };
         let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), COLUMNS).cards(moves);

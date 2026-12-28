@@ -43,11 +43,12 @@ pub const MATERIALS: [(Material, Say); 5] = [
     (Material::Liquid, ("液态玻璃", "Liquid glass")),
 ];
 
-pub const FADES: [(FadePreset, Say); 4] = [
+pub const FADES: [(FadePreset, Say); 5] = [
     (FadePreset::Off, ("不渐透", "No fade")),
     (FadePreset::Light, ("轻", "Light")),
     (FadePreset::Medium, ("中", "Medium")),
     (FadePreset::Airy, ("通透", "Airy")),
+    (FadePreset::Sheer, ("极透", "Sheer")),
 ];
 pub const FADE: &str = "look/fade";
 const CURVES: [(FadeCurve, Choice); 4] = [

@@ -21,9 +21,9 @@ const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
 pub(super) struct Worn(LookSettings);
 
 const SIDES: [(Side, &str, Say); 3] = [
-    (Side::Open, "open", ("展开后", "When open")),
+    (Side::Open, "open", ("展开", "Open")),
     (Side::Peek, "peek", ("小卡片", "Small card")),
-    (Side::Closed, "closed", ("收起时", "When closed")),
+    (Side::Closed, "closed", ("收起", "Closed")),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,6 +87,13 @@ fn put_back(now: &mut LookSettings, before: &LookSettings) {
     now.fade_end = before.fade_end;
     now.fade_floor = before.fade_floor;
     now.fade_curve = before.fade_curve;
+}
+
+fn walled(window: &Window) -> u16 {
+    match columns(window) {
+        6 => 5,
+        other => other.min(3),
+    }
 }
 
 fn columns(window: &Window) -> u16 {
@@ -226,7 +233,7 @@ impl FreshSettings {
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
             Self::dressing(LookCard::new(preset.id, say(preset.name, theme.lang), colors).picked(worn == Some(at)), Dress::Colors(preset), cx)
         });
-        LookWall::new("theme-cards", Word::Themes.shared(theme.lang), columns(window)).cards(cards)
+        LookWall::new("theme-cards", Word::Themes.shared(theme.lang), walled(window)).cards(cards)
     }
 
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -237,7 +244,7 @@ impl FreshSettings {
             (pages::FADE, Word::TabFade),
         ];
         let is_deep = pages::is_deep(&self.at);
-        let most = if is_deep { PRESETS.len() } else { columns(window).into() };
+        let most = if is_deep { PRESETS.len() } else { walled(window).into() };
         let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, title)| {
             let wall = match page {
                 pages::MATERIAL => self.materials(theme, window, cx),
@@ -279,7 +286,7 @@ impl FreshSettings {
             let id = format!("fade-{}", preset.id());
             Self::dressing(LookCard::new(id, dress.name(theme.lang), colors).picked(dress.is_on(look)).pane(pane), dress, cx)
         });
-        LookWall::new("fade-cards", Word::TabFade.shared(theme.lang), if columns(window) >= 4 { 4 } else { 2 }).cards(cards)
+        LookWall::new("fade-cards", Word::TabFade.shared(theme.lang), walled(window)).cards(cards)
     }
 
     fn materials(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -298,8 +305,7 @@ impl FreshSettings {
             });
             Self::dressing(card, dress, cx)
         });
-        let columns = columns(window);
-        let wall = LookWall::new("material-cards", Word::Materials.shared(lang), if columns >= 6 { 5 } else { columns.min(3) }).cards(cards);
+        let wall = LookWall::new("material-cards", Word::Materials.shared(lang), walled(window)).cards(cards);
         wall.into_any_element()
     }
 
@@ -307,7 +313,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let this = cx.weak_entity();
         let side = self.side_shown();
-        let mut pill = TabPill::new("material-side", Word::Materials.shared(lang)).icons(false).small();
+        let mut pill = TabPill::new("material-side", Word::Materials.shared(lang)).icons(false).small().bare();
         for (one, id, name) in SIDES {
             if one == Side::Peek && !self.has_peek() {
                 continue;

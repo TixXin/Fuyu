@@ -2,6 +2,7 @@ mod dock;
 mod foot;
 mod grips;
 mod shine;
+mod stuck;
 mod wall;
 
 use std::rc::Rc;
@@ -20,7 +21,6 @@ pub use shine::Glow;
 pub use wall::Wall;
 
 const ROUND: f32 = 20.0;
-const ABOVE_GAP: f32 = 6.0;
 
 type Picture = Box<dyn Fn(Size<Pixels>, &mut Window, &mut App) -> AnyElement>;
 
@@ -87,7 +87,7 @@ pub struct DeskCard {
 
 impl DeskCard {
     pub const DOCK: f32 = dock::HIGH + 10.0;
-    pub const FOOT: f32 = foot::HIGH + foot::GAP * 2.0;
+    pub const FOOT: f32 = foot::HIGH + foot::GAP;
     pub const ABOVE: f32 = 30.0;
 
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
@@ -239,12 +239,7 @@ impl RenderOnce for DeskCard {
             .children(marks)
             .children(pulls.map(|(at, on_pull)| Grips { at, on_pull }))
             .children(dock)
-            .children(above.map(|child| {
-                let ground = around.thin(around.colors.base, 0.88);
-                div().absolute().left_0().right_0().bottom(unit(foot::GAP + foot::HIGH + ABOVE_GAP)).flex().justify_center()
-                    .child(div().occlude().rounded_full().bg(ground).shadow(vec![around.sheet_rim()]).child(child))
-            }))
-            .children(size.filter(|_| foot.is_some() || hint.is_some()).map(|size| Foot { wide: size.width, foot, hint }))
+            .children(size.filter(|_| foot.is_some() || above.is_some() || hint.is_some()).map(|size| Foot { wide: size.width, foot, above, hint }))
     }
 }
 
