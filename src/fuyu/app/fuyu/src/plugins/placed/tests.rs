@@ -70,6 +70,10 @@ fn saved() -> Vec<Placement> {
     ]
 }
 
+fn without_page() -> String {
+    MANIFEST.lines().filter(|line| !line.contains("island.page/v2")).collect::<Vec<_>>().join("\n")
+}
+
 struct Rig {
     bridge: Rc<Bridge>,
     island: WindowHandle<Island>,
@@ -79,13 +83,17 @@ struct Rig {
 
 impl Rig {
     fn new(cx: &mut TestAppContext) -> Self {
+        Self::with_manifest(cx, MANIFEST)
+    }
+
+    fn with_manifest(cx: &mut TestAppContext, manifest: &str) -> Self {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async {
             let world = fake::World::new();
             world.fakes.script("slots", script);
-            world.install(RUST, "slots", MANIFEST).await;
+            world.install(RUST, "slots", manifest).await;
             world.fakes.node.store(true, Ordering::SeqCst);
-            let folder = world.package(NODE, "1.0.0", "slots", &format!("runtime = \"node\"\n{MANIFEST}"));
+            let folder = world.package(NODE, "1.0.0", "slots", &format!("runtime = \"node\"\n{manifest}"));
             std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
             world.kernel.install(folder, false, Patience::User).await.unwrap();
             world.up(RUST).await;
@@ -194,10 +202,7 @@ fn the_same_id_on_the_bar_in_more_and_on_a_line_keeps_each_owner(cx: &mut TestAp
 
 #[gpui::test]
 fn a_pageless_trail_changes_its_hint_and_binding_with_the_action(cx: &mut TestAppContext) {
-    let rig = Rig::new(cx);
-    let manifest = MANIFEST.lines().filter(|line| !line.contains("island.page/v2")).collect::<Vec<_>>().join("\n");
-    rig.runtime.block_on(rig.world.install(RUST, "slots", &manifest));
-    rig.runtime.block_on(rig.world.up(RUST));
+    let rig = Rig::with_manifest(cx, &without_page());
     let point = Point::Collapsed;
     let surface = slot(point, "");
     let show = |cx: &mut TestAppContext, action: &str| {
@@ -210,6 +215,17 @@ fn a_pageless_trail_changes_its_hint_and_binding_with_the_action(cx: &mut TestAp
 
     let display = show(cx, "");
     assert!(!display.id().interactive());
+    rig.change(NODE, &slot(point, "one"), view(point, "other", ""));
+    rig.draw(cx);
+    let other = rig.held(cx, MULTI);
+    for (plugin, target) in [(RUST, &display), (NODE, &other)] {
+        assert!(!target.id().interactive());
+        assert_eq!(target.page(), None);
+        assert_eq!(rig.release(cx, target), TrailReply::Rejected);
+        rig.draw(cx);
+        assert_eq!(&rig.held(cx, target.key().as_ref()), target);
+        assert!(rig.acts(plugin).is_empty());
+    }
     let button = show(cx, "go");
     assert!(button.id().interactive());
     assert_ne!(button.id(), display.id());
@@ -350,6 +366,15 @@ fn only_the_new_binding_can_open_a_changed_default_page(cx: &mut TestAppContext)
     assert_ne!(current.id(), held.id());
     assert_eq!(rig.release(cx, &held), TrailReply::Rejected);
     assert_eq!(rig.release(cx, &current), TrailReply::Open("@a/basic#second".into()));
+    rig.runtime.block_on(rig.world.install(RUST, "slots", &without_page()));
+    rig.runtime.block_on(rig.world.up(RUST));
+    put();
+    assert_eq!(rig.release(cx, &current), TrailReply::Rejected);
+    rig.draw(cx);
+    let plain = rig.held(cx, BASIC);
+    assert!(!plain.id().interactive());
+    assert_eq!(plain.page(), None);
+    assert_eq!(rig.release(cx, &current), TrailReply::Rejected);
     assert!(rig.acts(RUST).is_empty());
     rig.finish(cx);
 }
@@ -485,6 +510,9 @@ fn an_observed_conflict_revokes_the_old_click_even_when_its_redraw_is_superseded
     assert_eq!(rig.acts(NODE), POINTS.map(|point| (slot(point, "a"), Action::of(&"go"))));
     rig.finish(cx);
 }
+
+#[path = "refresh/frames.rs"]
+mod frames;
 
 #[gpui::test]
 fn a_stable_trail_returns_while_the_other_plugin_outpaces_every_decode(cx: &mut TestAppContext) {
