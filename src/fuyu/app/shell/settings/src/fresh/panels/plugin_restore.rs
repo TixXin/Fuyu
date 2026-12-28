@@ -260,6 +260,12 @@ impl FreshSettings {
         self.start_restore(batch, window, cx);
     }
 
+    pub(in crate::fresh) fn miss_restore_undo(&mut self, key: SharedString, before: Before, cx: &mut Context<Self>) {
+        let done = &mut self.panels.restore.report.done;
+        *done = done.saturating_sub(1);
+        self.keep_restore_undo(key, before, cx);
+    }
+
     pub(in crate::fresh) fn keep_restore_undo(&mut self, key: SharedString, before: Before, cx: &mut Context<Self>) {
         self.panels.restore.past.host.push((key, before));
         self.can_undo(UndoOf::Restore);

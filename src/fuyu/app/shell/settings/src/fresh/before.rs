@@ -4,7 +4,7 @@ use futures::channel::oneshot;
 use gpui::{Context, SharedString, Window};
 use serde_json::Value as Json;
 
-use super::{FreshSettings, kept::{Widgets, read}, pages};
+use super::{FreshSettings, kept::{Widgets, read}, pages, topics::Stage};
 use crate::{Proxy, Source, desktop, proxy, spec, tray, writes::Write};
 
 #[derive(Clone, Copy)]
@@ -63,9 +63,9 @@ impl FreshSettings {
                     let title = this.known.facts.widgets.iter()
                         .find(|offer| desktop::card_key(&offer.key) == key)
                         .map_or_else(|| key.clone(), |offer| offer.name(lang));
-                    this.remember(key, title, Some(Before::Widgets(widgets)), cx);
+                    this.remember_as(key, title, Some(Before::Widgets(widgets)), Stage::Missed, cx);
                 }
-                Again::Restore => this.keep_restore_undo(key, Before::Widgets(widgets), cx),
+                Again::Restore => this.miss_restore_undo(key, Before::Widgets(widgets), cx),
             });
         }).detach();
         true

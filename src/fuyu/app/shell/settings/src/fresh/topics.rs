@@ -28,6 +28,7 @@ pub(super) enum Stage {
     Saving(u64),
     Waiting,
     Cleared,
+    Missed,
 }
 
 impl Stage {
@@ -37,6 +38,7 @@ impl Stage {
             Self::Saving(_) => Word::SavingSetting,
             Self::Waiting => Word::TableWaits,
             Self::Cleared => Word::SecretCleared,
+            Self::Missed => Word::UndoFailed,
         }
     }
 }
@@ -479,7 +481,7 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_said(&self, lang: Lang) -> Option<SharedString> {
-        let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && self.problem.is_none())?;
+        let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && (self.problem.is_none() || done.stage == Stage::Missed))?;
         let word = if done.undone { Word::UndoneSetting } else { done.stage.word() };
         Some(format!("{} · {}", done.title, word.text(lang)).into())
     }
