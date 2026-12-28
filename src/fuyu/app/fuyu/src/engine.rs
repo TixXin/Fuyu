@@ -378,6 +378,9 @@ impl Engine {
         let covering = asked_on(Arc::clone(&setup.main));
         usable("windows and programs", system::desktop_with(&kernel, Some(covering.clone())));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
+        if let Some(shell) = &shell {
+            usable("checking file types again", system::withdraw_unfit_associations(&kernel, shell));
+        }
         if let Some(shell) = shell.clone().filter(|_| cfg!(windows)) {
             usable("hiding the volume flyout again", levels.hide_with(shell).map_err(|error| error.to_string()));
         }
