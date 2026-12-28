@@ -106,7 +106,7 @@ fn a_window_without_an_outline_stays_whole_on_a_screen_with_another_scale() {
     window.send(WM_DPICHANGED, 0);
     assert!(window.is_whole());
     assert_eq!(*heard.borrow(), [Moment::Rescaled(panel.scale())]);
-    panel.glass(Some(Tint { red: 10, green: 10, blue: 12, alpha: 120 }));
+    panel.glass(Some(Glazing { liquid: false, dark: true }));
     assert!(window.is_whole());
 }
 
@@ -165,9 +165,9 @@ fn passing_clicks_through_can_be_turned_off_again() {
 fn glass_comes_and_goes_with_the_panel() {
     let window = Window::open();
     let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
-    let tint = Tint { red: 10, green: 10, blue: 12, alpha: 120 };
-    if panel.glass(Some(tint)) {
-        assert!(panel.glass(Some(Tint { alpha: 200, ..tint })));
+    let glazing = Glazing { liquid: false, dark: true };
+    if panel.glass(Some(glazing)) {
+        assert!(panel.glass(Some(Glazing { dark: false, ..glazing })));
         assert!(panel.0.0.glass.borrow().is_some());
     }
     assert!(panel.glass(None));

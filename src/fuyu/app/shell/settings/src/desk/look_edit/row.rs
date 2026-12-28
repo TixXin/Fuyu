@@ -34,6 +34,7 @@ const ROWS: &[Row] = &[
     Row { name: "ink", differs: |a, b| a.ink != b.ink },
     Row { name: FONT, differs: |a, b| a.font != b.font || a.face != b.face },
     Row { name: "font_scale", differs: |a, b| a.font_scale != b.font_scale },
+    Row { name: "material", differs: |a, b| a.material() != b.material() },
     Row { name: "opacity", differs: |a, b| a.opacity != b.opacity },
     Row { name: "island_opacity", differs: |a, b| a.island_opacity != b.island_opacity },
     Row { name: "idle_dim", differs: |a, b| a.idle_dim != b.idle_dim },
@@ -52,7 +53,7 @@ pub(super) fn selected(fields: &Fields, name: &str) -> Fields {
 }
 
 pub(super) fn decode(raw: &Value) -> Result<LookSettings, LookError> {
-    if ["shade", FACE].iter().any(|name| raw.get(*name).is_some_and(|v| !v.is_string())) {
+    if ["shade", "material", FACE].iter().any(|name| raw.get(*name).is_some_and(|v| !v.is_string())) {
         return Err(InvalidData);
     }
     let settings = LookSettings::deserialize(raw).map_err(|_| InvalidData)?;

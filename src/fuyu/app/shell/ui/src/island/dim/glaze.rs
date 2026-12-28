@@ -1,0 +1,165 @@
+use std::{cell::Cell, path::{Path as File, PathBuf}, rc::Rc, sync::Arc, time::{Duration, SystemTime}};
+
+use app_kit::{Look, Theme};
+use app_shell_core::{open::dim::SeeThrough, settings::Material};
+use app_shell_native::{Glazing, Outline, wallpaper};
+use gpui::{
+    AnyElement, App, AppContext, Bounds, Context, Corners, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels,
+    RenderImage, Styled, Task, Window, canvas, div, point, px, size,
+};
+
+use super::Island;
+use crate::outline::rim;
+
+#[derive(Clone)]
+pub struct Backing {
+    pub image: Arc<RenderImage>,
+    pub whole: Bounds<Pixels>,
+}
+
+impl PartialEq for Backing {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.image, &other.image) && self.whole == other.whole
+    }
+}
+
+type Stamp = (PathBuf, Option<SystemTime>);
+
+#[derive(Default)]
+pub(in crate::island) struct Glaze {
+    given: Option<Backing>,
+    matte: Option<(Stamp, Arc<RenderImage>)>,
+    reading: Option<Task<()>>,
+    was_open: bool,
+    sent: Option<(Option<Glazing>, Option<Outline>, f32)>,
+    missing: Rc<Cell<bool>>,
+}
+
+pub fn material_picture(file: &File, material: Material) -> Option<Arc<RenderImage>> {
+    let picture = match material {
+        Material::Solid | Material::Clear => return None,
+        Material::Matte => wallpaper::read(file, 160)?.misted(6, 1.2).grained(1_280),
+        Material::Frosted => wallpaper::read(file, 480)?.misted(6, 1.5),
+        Material::Liquid => wallpaper::read(file, 960)?.misted(2, 1.3),
+    };
+    let frame = ImageFrame::from_bgra(picture.width, picture.height, picture.bgra, Duration::ZERO).ok()?;
+    Some(Arc::new(RenderImage::from_frames([frame])))
+}
+
+fn sheet(shape: Outline, backing: Backing) -> impl IntoElement {
+    canvas(|_, _, _| (), move |bounds, (), window, _| {
+        let Backing { image, whole } = backing;
+        let at = Bounds::new(bounds.origin + point(px(shape.left), px(shape.top)), size(px(shape.width), px(shape.height)));
+        let whole = ObjectFit::Cover.get_bounds(Bounds::new(bounds.origin + whole.origin, whole.size), image.size(0));
+        let (above, below) = (px(shape.top_radius), px(shape.bottom_radius));
+        let corners = Corners { top_left: above, top_right: above, bottom_right: below, bottom_left: below };
+        drop(window.paint_image(at, whole, corners, image, 0, false));
+    }).absolute().size_full()
+}
+
+fn screen_behind(window: &Window, cx: &App) -> Option<Bounds<Pixels>> {
+    let screen = window.display(cx)?.bounds();
+    Some(Bounds::new(screen.origin - window.bounds().origin, screen.size))
+}
+
+impl Island {
+    pub fn wear_picture(&mut self, look: SeeThrough, backing: Option<Backing>, cx: &mut Context<Self>) {
+        if self.picture.is_none() || (self.dim.look == look && self.dim.glaze.given == backing) {
+            return;
+        }
+        self.dim.look = look;
+        self.dim.glaze.given = backing;
+        cx.notify();
+    }
+
+    pub(super) fn read_wallpaper(&mut self, cx: &mut Context<Self>) {
+        if self.picture.is_some() || self.dim.look.material != Material::Matte {
+            if let Some((_, image)) = self.dim.glaze.matte.take() {
+                cx.drop_image(image, None);
+            }
+            self.dim.glaze.reading = None;
+            return;
+        }
+        let Some(file) = wallpaper::file() else { return };
+        let had = self.dim.glaze.matte.as_ref().map(|(stamp, _)| stamp.clone());
+        self.dim.glaze.reading = Some(cx.spawn(async move |island, cx| {
+            let read = cx.background_spawn(async move {
+                let changed = std::fs::metadata(&file).and_then(|facts| facts.modified()).ok();
+                let stamp = (file, changed);
+                if had.as_ref() == Some(&stamp) {
+                    return None;
+                }
+                let image = material_picture(&stamp.0, Material::Matte)?;
+                Some((stamp, image))
+            }).await;
+            drop(island.update(cx, |island, cx| {
+                if let Some(read) = read {
+                    if let Some((_, old)) = island.dim.glaze.matte.replace(read) {
+                        cx.drop_image(old, None);
+                    }
+                    cx.notify();
+                }
+            }));
+        }));
+    }
+
+    pub(in crate::island) fn glaze(
+        &mut self, shape: Outline, expanded: f64, (ground, opacity): (f32, f32), window: &Window, cx: &mut Context<Self>,
+    ) -> (f32, Option<AnyElement>) {
+        let is_open = self.is_open();
+        if std::mem::replace(&mut self.dim.glaze.was_open, is_open) != is_open && is_open {
+            self.read_wallpaper(cx);
+        }
+        let material = self.dim.look.material;
+        let is_real = self.picture.is_none();
+        let share = if is_real && self.lines.notch().is_some() { expanded.clamp(0.0, 1.0) as f32 } else { 1.0 };
+        let is_on = material != Material::Solid && share > 0.0 && !self.is_hidden();
+        let theme: Rc<Theme> = Self::theme(cx);
+        if is_real {
+            let glazing = Glazing { liquid: material == Material::Liquid, dark: theme.look == Look::Dark };
+            self.send_glass(material.shows_windows().then_some(glazing), is_on.then_some(shape), opacity * share);
+        }
+        if !is_on {
+            return (1.0, None);
+        }
+        let backing = if is_real {
+            let image = self.dim.glaze.matte.as_ref().map(|(_, image)| Arc::clone(image)).filter(|_| material == Material::Matte);
+            image.zip(screen_behind(window, cx)).map(|(image, whole)| Backing { image, whole })
+        } else {
+            self.dim.glaze.given.clone()
+        };
+        let is_bare = is_real && match material {
+            Material::Matte => backing.is_none(),
+            Material::Frosted | Material::Liquid => self.dim.glaze.missing.get(),
+            Material::Solid | Material::Clear => false,
+        };
+        if is_bare {
+            return (1.0, None);
+        }
+        let shines = material == Material::Liquid && !(is_real && cfg!(target_os = "macos"));
+        let under = div().absolute().size_full().opacity(share)
+            .children(backing.map(|backing| sheet(shape, backing)))
+            .children(shines.then(|| rim(shape)));
+        (1.0 - (1.0 - ground) * share, Some(under.into_any_element()))
+    }
+
+    fn send_glass(&mut self, glazing: Option<Glazing>, shape: Option<Outline>, opacity: f32) {
+        let Some(seat) = &self.seat else {
+            self.dim.glaze.sent = None;
+            return;
+        };
+        let wanted = (glazing, shape.filter(|_| glazing.is_some()), opacity);
+        let before = self.dim.glaze.sent.replace(wanted);
+        if before == Some(wanted) || (before.is_none() && glazing.is_none()) {
+            return;
+        }
+        let missing = Rc::clone(&self.dim.glaze.missing);
+        let is_new = before.is_none_or(|before| before.0 != glazing);
+        seat.panel.soon(move |panel| {
+            if is_new {
+                missing.set(!panel.glass(glazing));
+            }
+            panel.glaze(wanted.1, opacity);
+        });
+    }
+}
