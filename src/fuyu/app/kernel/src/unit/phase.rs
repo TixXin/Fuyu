@@ -1,3 +1,5 @@
+mod fault;
+
 use std::sync::{Arc, atomic::Ordering};
 
 use fuyu_api::{Failure, Frame, Inbound, Outbound, Point, Ready, Start, Surface};
@@ -13,7 +15,6 @@ use crate::{
     news::News,
     package::Package,
     paper,
-    roster::Why,
     runner::{Ending, Launch, Refusal},
     shared::STATE,
     tapes,
@@ -448,31 +449,7 @@ impl Unit {
             let wait = (self.faults.len() > 1).then(|| Duration::from_secs(1));
             return self.again(wait, true).await;
         }
-        let why = Why::Faults { detail };
-        let saved = lock(&self.shared.book).roster.change(|roster| {
-            roster.turn_off(&self.id, why.clone());
-        });
-        if let Err(error) = saved {
-            self.shared.trouble(
-                Some(&self.id),
-                format!("it is off, but that could not be written down: {error}"),
-            );
-        }
-        self.end_run(true).await;
-        let then = std::mem::replace(&mut self.phase, Phase::Off);
-        let result = self.off(Some(why)).await;
-        self.shared.holder_changed();
-        if let Phase::Stopping { then, .. } = then {
-            self.after_off(then, result);
-        }
-    }
-
-    fn after_off(&mut self, then: After, result: Result<(), String>) {
-        match then {
-            After::Idle | After::Afresh => {}
-            After::Off { done, .. } => drop(done.send(result)),
-            After::Rest { done } => drop(done.send(self.state.clone())),
-        }
+        self.stop_after_faults(detail).await;
     }
 
     async fn again(&mut self, wait: Option<Duration>, by_itself: bool) {
