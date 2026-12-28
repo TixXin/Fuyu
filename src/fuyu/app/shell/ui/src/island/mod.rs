@@ -13,6 +13,7 @@ mod input;
 mod layer;
 mod lights;
 mod lines;
+mod live;
 mod look;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
@@ -159,6 +160,7 @@ pub struct Island {
     said: Option<said::Said>,
     headers: headers::Headers,
     lines: lines::Lines,
+    live: live::Live,
     dim: dim::Dim,
     layer: layer::Layer,
     #[cfg(target_os = "macos")]
@@ -258,6 +260,7 @@ impl Island {
             said: None,
             headers: headers::Headers::default(),
             lines: lines::Lines::default(),
+            live: live::Live::default(),
             dim: dim::Dim::default(),
             layer: layer::Layer::default(),
             #[cfg(target_os = "macos")]
@@ -324,6 +327,7 @@ impl Island {
     }
 
     pub fn set_pages(&mut self, pages: Vec<PageEntry>, cx: &mut Context<Self>) {
+        self.live.borrow_mut().retain_pages(&self.pages, &pages);
         self.holds.retain(|key| pages.iter().any(|page| page.key == key));
         self.book = pages
             .iter()
@@ -603,6 +607,7 @@ impl Island {
     }
 
     pub(crate) fn unseat(&mut self) {
+        self.live = Default::default();
         self.outside = Default::default();
         if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {
             signals.follow_presses(false);
@@ -643,6 +648,7 @@ impl Island {
     }
 
     pub(crate) fn sit_in(&mut self, seat: Seat) {
+        self.live = Default::default();
         if self.seat.is_some() {
             self.unseat();
         }

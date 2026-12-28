@@ -271,12 +271,14 @@ impl Render for Island {
             let inside = scaled(self.settings.collapsed_scale, bar.draw(&theme, cx));
             layer(self.plan.width as f32, frame.collapsed, inside)
         });
+        let mut drawer = None;
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
                 Face::Peek => {
-                    let (width, _) = self.peek_size();
-                    let inside = self.draw_peek(&theme, cx);
-                    Some(layer(width as f32, frame.expanded, inside))
+                    let (inside, cards) = self.draw_peek(&theme, cx);
+                    let width = cards.width;
+                    drawer = Some(cards);
+                    Some(layer(width, frame.expanded, inside))
                 }
                 Face::Card => {
                     let width = WIDTH.max(self.bare_width) as f32;
@@ -305,6 +307,7 @@ impl Render for Island {
             .size_full()
             .overflow_hidden()
             .on_scroll(cx.listener(Self::scrolled))
+            .children(self.live_frame(frame, opacity, drawer))
             .children(expanded)
             .children({
                 let presses = matches!(self.face, Face::Bar | Face::Strip | Face::Peek);

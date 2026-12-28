@@ -22,7 +22,7 @@ use gpui::{
     px, size,
 };
 
-use super::{Face, Island, now};
+use super::{Face, Island, live::Source, now};
 use crate::{host::LineEntry, letters::lettered, words::named};
 
 #[derive(Clone, Copy, Debug)]
@@ -39,6 +39,7 @@ pub(super) struct Lines {
     preview: Option<LineEntry>,
     book: Book,
     drawn: Option<LineEntry>,
+    retired: bool,
     fade: Option<Fade>,
     opacity: f64,
     natural: f64,
@@ -136,6 +137,7 @@ impl Lines {
         let next = self.preview.as_ref().or_else(|| self.front()).cloned();
         if still || self.preview.is_some() || self.drawn.as_ref().is_some_and(|item| item.key.starts_with("notice ")) {
             (self.drawn, self.fade, self.opacity) = (next, None, 1.0);
+            self.retired = false;
             return;
         }
         let begin = |leaves: bool, from: f64| {
@@ -152,12 +154,14 @@ impl Lines {
         let key = |line: &Option<LineEntry>| line.as_ref().map(|line| line.key.clone());
         if key(&self.drawn) == key(&next) {
             self.drawn = next;
+            self.retired = false;
             if leaving.is_some() {
                 self.fade = Some(begin(false, opacity));
             }
         } else if self.drawn.is_none() || leaving.is_some_and(|fade| fade.is_done(now)) {
             self.fade = next.is_some().then(|| begin(false, 0.0));
             self.drawn = next;
+            self.retired = false;
         } else if leaving.is_none() {
             self.fade = Some(begin(true, opacity));
         }
@@ -227,6 +231,21 @@ impl Island {
         let desk = &self.desk;
         let lane_of = |plugin: &str, lane| desk.lane(plugin, lane);
         let ended = self.lines.book.turn(visible, desk.order(), lane_of, at);
+        let valid = |key: &SharedString, plugin: &SharedString, page: Option<&SharedString>| {
+            let matches = |line: &LineEntry| line.key == *key && line.plugin == *plugin && line.page.as_ref() == page;
+            if key.starts_with("notice ") {
+                self.lines.preview.as_ref().is_some_and(matches)
+            } else {
+                !ended.iter().any(|over| over.key == key.as_ref())
+                    && self.lines.entries.iter().any(matches)
+            }
+        };
+        if let Some(line) = &self.lines.drawn {
+            self.lines.retired |= !valid(&line.key, &line.plugin, line.page.as_ref());
+        }
+        self.live.borrow_mut().line.take_if(|line| {
+            !valid(&line.key, &line.plugin, Some(&line.page))
+        });
         self.lines.wake = self.lines.book.due_at(at).map(|due| {
             let wait = Duration::from_secs_f64((due - at).max(0.0) / 1000.0);
             cx.spawn(async move |island, cx| {
@@ -259,8 +278,27 @@ impl Island {
         self.line_showing().is_some_and(|line| line.page.is_none())
     }
 
-    pub(super) fn line_page(&self) -> Option<SharedString> {
-        self.lines.preview.as_ref().or_else(|| self.lines.front())?.page.clone()
+    fn line_marker(&self, entry: &LineEntry) -> Option<AnyElement> {
+        if self.picture.is_some() || self.lines.retired || self.lines.opacity as f32 <= 0.0
+            || (self.lines.notch.is_none() && self.plan.line <= 0.0)
+        {
+            return None;
+        }
+        let source = Source {
+            key: entry.key.clone(),
+            plugin: entry.plugin.clone(),
+            page: entry.page.clone().filter(|page| !page.is_empty())?,
+        };
+        let live = self.live.clone();
+        Some(gpui::canvas(
+            |_, _, _| (),
+            move |bounds, (), window, _| {
+                let mut frame = live.borrow_mut();
+                if frame.bar && !bounds.intersect(&window.content_mask().bounds).is_empty() {
+                    frame.line = Some(source);
+                }
+            },
+        ).absolute().top_0().left_0().size_full().into_any_element())
     }
 
     pub(super) fn line_leads_to(&self) -> Option<String> {
@@ -344,6 +382,7 @@ impl Island {
                 }
             }))
             .children(icon(entry))
+            .children(self.line_marker(entry))
             .when_some(width, |made, width| made.w(width))
             .child(
                 div()
