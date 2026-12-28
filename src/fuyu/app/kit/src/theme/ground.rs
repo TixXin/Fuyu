@@ -71,7 +71,7 @@ impl Theme {
         self.over(ground.look(), ground.sheet())
     }
 
-    pub(crate) fn between(&self, other: &Self, part: f32) -> Self {
+    pub fn between(&self, other: &Self, part: f32) -> Self {
         let nearer = if part < 0.5 { self } else { other };
         Self { colors: self.colors.between(&other.colors, part), ..nearer.clone() }
     }

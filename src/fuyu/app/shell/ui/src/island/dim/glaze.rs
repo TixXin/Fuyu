@@ -115,6 +115,12 @@ fn screen_behind(window: &Window, cx: &App) -> Option<Bounds<Pixels>> {
     Some(Bounds::new(screen.origin - window.bounds().origin, screen.size))
 }
 
+impl Glaze {
+    pub(super) fn peeked(&self) -> bool {
+        self.peeked
+    }
+}
+
 pub(in crate::island) struct Seen {
     ground: f32,
     fade: Option<(Fade, f32)>,
@@ -145,7 +151,7 @@ impl Seen {
 impl Island {
     pub fn picture_material(&self) -> Material {
         let shown = self.shows_peek() || self.is_open();
-        self.dim.look.worn(if shown { 1.0 } else { 0.0 }, self.shows_peek()).0
+        self.dim.look.worn(if shown { 1.0 } else { 0.0 }, self.shows_peek()).0.material
     }
 
     pub fn wear_picture(&mut self, look: SeeThrough, backing: Option<Backing>, cx: &mut Context<Self>) {
@@ -203,11 +209,11 @@ impl Island {
         } else if is_open || opened <= 0.0 {
             self.dim.glaze.peeked = false;
         }
-        let (material, ground, cover) = self.dim.look.worn(f64::from(opened), self.dim.glaze.peeked);
-        let (ground, cover) = (ground as f32, cover as f32);
-        let fade = self.dim.look.fade.map(|fade| (fade, if fade.bar { 1.0 } else { opened })).filter(|(_, share)| *share > 0.0);
+        let (worn, cover, fade) = self.dim.look.worn(f64::from(opened), self.dim.glaze.peeked);
+        let (material, ground, cover) = (worn.material, worn.ground as f32, cover as f32);
+        let fade = fade.map(|(fade, share)| (fade, if fade.bar { share as f32 } else { opened })).filter(|(_, share)| *share > 0.0);
         let behind_notch = is_real && self.lines.notch().is_some();
-        let share = if behind_notch || (ground >= 1.0 && self.dim.look.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
+        let share = if behind_notch || (ground >= 1.0 && worn.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
         let share = share.min(cover);
         let is_on = material != Material::Solid && share > 0.0 && !self.is_hidden();
         let theme: Rc<Theme> = Self::theme(cx);

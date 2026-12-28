@@ -7,7 +7,7 @@ use app_kit::{
     Lang,
     form::{Control, Field, Section, Value as FormValue},
 };
-use app_shell_core::settings::LookSettings;
+use app_shell_core::settings::{APART, LookSettings, Side};
 use gpui::SharedString;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -35,8 +35,8 @@ const ROWS: &[Row] = &[
     Row { name: FONT, differs: |a, b| a.font != b.font || a.face != b.face },
     Row { name: "font_scale", differs: |a, b| a.font_scale != b.font_scale },
     Row { name: "material", differs: |a, b| a.material() != b.material() },
-    Row { name: "closed_material", differs: |a, b| a.closed_material != b.closed_material },
-    Row { name: "peek_material", differs: |a, b| a.peek_material != b.peek_material },
+    Row { name: "when_closed", differs: |a, b| a.when_closed != b.when_closed },
+    Row { name: "when_peek", differs: |a, b| a.when_peek != b.when_peek },
     Row { name: "opacity", differs: |a, b| a.opacity != b.opacity },
     Row { name: "fade", differs: |a, b| a.fade != b.fade },
     Row { name: "fade_start", differs: |a, b| a.fade_start != b.fade_start },
@@ -163,6 +163,15 @@ impl LookSnapshot {
 
     pub(super) fn enabled_by(&self, condition: Condition) -> Result<bool, LookError> {
         condition.allows(&self.raw)
+    }
+
+    pub fn on(&self, side: Side) -> Self {
+        let settings = self.settings.on(side);
+        let mut raw = self.raw.clone();
+        if let (Ok(Value::Object(mine)), Ok(Value::Object(usual))) = (serde_json::to_value(&settings), serde_json::to_value(&self.settings)) {
+            raw.extend(APART.iter().filter(|name| mine.get(**name) != usual.get(**name)).filter_map(|name| Some(((*name).to_owned(), mine.get(*name)?.clone()))));
+        }
+        Self { raw, settings, values: Arc::default(), ..self.clone() }
     }
 
     pub fn settings(&self) -> &LookSettings {

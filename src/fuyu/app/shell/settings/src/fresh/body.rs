@@ -49,7 +49,16 @@ impl FreshSettings {
     pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
-            page if pages::is_look(page) => self.appearance.sections(&self.known.look, page, lang),
+            page if pages::is_look(page) => {
+                let mut sections = self.appearance.sections(&self.known.look.on(self.side_shown()), page, lang);
+                if pages::is_tab(page) {
+                    for section in &mut sections {
+                        section.hint = SharedString::default();
+                        section.fields.iter_mut().for_each(|field| field.help = SharedString::default());
+                    }
+                }
+                sections
+            }
             _ => return self.topic_spec(lang),
         };
         Some(FormSpec {

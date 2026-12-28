@@ -24,7 +24,6 @@ impl Data {
             "look/fade_curve" => Self::Picked(look::curve_said(settings.fade_curve)),
             "look/fade_toward" => Self::Picked(look::toward_said(settings.fade_toward)),
             "look/fade_color" => Self::Color(settings.fade_color),
-            "look/fade_bar" => Self::Switch(settings.fade_bar),
             "look/island_opacity" => Self::Ratio(settings.island_opacity),
             TARGET => Self::Ratio(settings.idle_dim_opacity),
             SECONDS => Self::Seconds(settings.idle_dim_seconds),

@@ -2,6 +2,7 @@ mod fade;
 mod language;
 mod look;
 mod material;
+mod sides;
 mod themes;
 mod tuck;
 
@@ -35,6 +36,7 @@ use crate::{
 pub use fade::{FADE_END_RANGE, FADE_FLOOR_RANGE, FADE_START_RANGE, Fade, FadeCurve, FadePreset, FadeToward};
 pub use language::Language;
 pub use material::Material;
+pub use sides::{APART, Side};
 pub use themes::{PRESETS, Preset};
 pub use look::{
     DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,

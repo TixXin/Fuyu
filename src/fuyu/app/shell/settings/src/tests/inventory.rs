@@ -34,7 +34,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         fields.extend(names.split_whitespace().map(|name| format!("{prefix}/{name}")));
     };
     add("look", "shade accent_from_system accent base ink font font_scale
-        material fade fade_start fade_end fade_floor fade_curve fade_toward fade_color fade_bar opacity island_opacity idle_dim idle_dim_seconds idle_dim_opacity");
+        material fade fade_start fade_end fade_floor fade_curve fade_toward fade_color opacity island_opacity idle_dim idle_dim_seconds idle_dim_opacity");
     add("island", "panel.width panel.height same_size_everywhere corner_radius corner_smoothing layout.pages
         trigger open_delay_ms opens_for_files start collapse close_delay_ms
         collapse_by_page.first#a collapse_by_page.first#b collapse_by_page.second#c

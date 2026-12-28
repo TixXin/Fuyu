@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
-use super::{FADE_END_RANGE, FADE_FLOOR_RANGE, FADE_START_RANGE, FadeCurve, FadeToward, Material, within};
+use super::{FADE_END_RANGE, FADE_FLOOR_RANGE, FADE_START_RANGE, FadeCurve, FadeToward, Material, Side, within};
 use crate::open::dim::{Fading, SeeThrough};
 
 pub const FONT_SCALE_RANGE: (f64, f64) = (0.85, 1.25);
@@ -62,8 +63,8 @@ pub struct LookSettings {
     pub custom_font: Option<String>,
     pub font_scale: f64,
     pub material: Option<Material>,
-    pub closed_material: Option<Material>,
-    pub peek_material: Option<Material>,
+    pub when_closed: Map<String, Value>,
+    pub when_peek: Map<String, Value>,
     pub opacity: f64,
     pub island_opacity: f64,
     pub fade: bool,
@@ -92,8 +93,8 @@ impl Default for LookSettings {
             custom_font: None,
             font_scale: 1.0,
             material: None,
-            closed_material: None,
-            peek_material: None,
+            when_closed: Map::new(),
+            when_peek: Map::new(),
             opacity: 1.0,
             island_opacity: 1.0,
             fade: false,
@@ -132,8 +133,8 @@ impl LookSettings {
             custom_font: named(self.custom_font),
             font_scale: held(self.font_scale, usual.font_scale, FONT_SCALE_RANGE),
             material: self.material,
-            closed_material: self.closed_material,
-            peek_material: self.peek_material,
+            when_closed: self.when_closed,
+            when_peek: self.when_peek,
             opacity: held(self.opacity, usual.opacity, OPACITY_RANGE),
             island_opacity: held(
                 self.island_opacity,
@@ -171,19 +172,15 @@ impl LookSettings {
         self.opacity = material.usual_opacity();
     }
 
-    fn apart(&self, chosen: Option<Material>) -> Option<(Material, f64)> {
-        chosen.filter(|chosen| *chosen != self.material()).map(|chosen| {
-            (chosen, if chosen == Material::Solid { 1.0 } else { chosen.usual_opacity() })
-        })
-    }
-
     pub fn see_through(&self) -> SeeThrough {
+        let open = self.on(Side::Open).worn();
+        let apart = |side| Some(self.on(side).worn()).filter(|worn| *worn != open);
         SeeThrough {
-            material: if self.fade && self.material() == Material::Solid { Material::Frosted } else { self.material() },
-            fade: self.fading(),
-            ground: if self.material() == Material::Solid { 1.0 } else { self.opacity },
-            closed: self.apart(self.closed_material),
-            peek: self.apart(self.peek_material),
+            material: open.material,
+            fade: open.fade,
+            ground: open.ground,
+            closed: apart(Side::Closed),
+            peek: apart(Side::Peek),
             island: self.island_opacity,
             idle: self.idle_dim.then_some(Fading {
                 after_ms: self.idle_dim_seconds * 1e3,

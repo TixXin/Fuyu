@@ -18,7 +18,7 @@ fn is_own(look: &LookSettings, key: &str) -> bool {
         "look/opacity" => (look.opacity - look.material().usual_opacity()).abs() > f64::EPSILON,
         "look/shade" | "look/base" | "look/ink" | "look/accent" | "look/accent_from_system" => !PRESETS.iter().any(|preset| look.wears(preset)),
         "look/fade_start" | "look/fade_end" | "look/fade_floor" | "look/fade_curve" => look.fade && !FadePreset::ALL.into_iter().any(|preset| look.fades_like(preset)),
-        "look/fade_toward" | "look/fade_color" | "look/fade_bar" => look.fade,
+        "look/fade_toward" | "look/fade_color" => look.fade,
         _ => true,
     }
 }

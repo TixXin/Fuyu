@@ -23,7 +23,7 @@ use app_kit::{
     unit,
 };
 use app_shell_native::wallpaper::{self, Picture};
-use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::{IslandSettings, Material}, open::collapse::Trigger};
+use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::{IslandSettings, Material, Side}, open::collapse::Trigger};
 use app_shell_ui::{Backing, BarFrame, Island, material_picture};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
@@ -31,7 +31,7 @@ use gpui::{
     canvas, prelude::FluentBuilder, div, px,
 };
 
-use super::{themes, FreshSettings, pages, undo::KEYS as UNDO_KEYS};
+use super::{FreshSettings, pages, undo::KEYS as UNDO_KEYS};
 use self::{board::Board, edit::Drag, save::{Feedback, Undo}};
 use crate::Word;
 
@@ -69,7 +69,7 @@ pub(super) struct Stage {
     acting: Option<act::Acting>,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
-    pub(super) side: themes::Side,
+    pub(super) side: Side,
     drawn_open: bool,
     idle: Vec<String>,
 }
@@ -145,7 +145,7 @@ impl Stage {
             acting: None,
             pulling: None,
             stays: false,
-            side: themes::Side::default(),
+            side: Side::default(),
             drawn_open: false,
             idle: Vec::new(),
         }
@@ -207,10 +207,12 @@ impl FreshSettings {
         let under = DeskCard::FOOT + if has_sides { DeskCard::ABOVE } else { 0.0 };
         let foot = under * f32::from(window.rem_size()) / 16.0;
         let tucks = self.stage.acting.as_ref().and_then(|acting| acting.tucks(&self.known.island.tuck));
+        let (closed_theme, peek_theme) = self.picture_side_themes(cx);
         card = card.picture(self.picture_theme(cx), move |size, window, cx| {
             let room = (f32::from(size.width), (f32::from(size.height) - foot).max(0.0));
             let backing = mist.clone().map(|image| Backing { image, whole: Bounds::new(Point::default(), size) });
             drawn.update(cx, |island, cx| {
+                island.set_side_themes(closed_theme.clone(), peek_theme.clone(), cx);
                 island.wear_picture(seen, backing, cx);
                 island.draw_picture_in(room, cx);
             });
@@ -253,11 +255,11 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn side_shown(&self) -> themes::Side {
+    pub(super) fn side_shown(&self) -> Side {
         match (self.at.as_ref(), self.stage.side) {
-            (pages::BAR, _) => themes::Side::Closed,
-            (pages::OPEN_PANEL, _) => themes::Side::Open,
-            (_, themes::Side::Peek) if !self.has_peek() => themes::Side::Open,
+            (pages::BAR, _) => Side::Closed,
+            (pages::OPEN_PANEL, _) => Side::Open,
+            (_, Side::Peek) if !self.has_peek() => Side::Open,
             (_, side) => side,
         }
     }
@@ -275,8 +277,8 @@ impl FreshSettings {
             self.stage_to(false, window, cx);
         } else if pages::is_tab(&self.at) || self.at == pages::OPEN_PANEL || self.at == pages::BAR {
             let side = self.side_shown();
-            self.stage_to(side == themes::Side::Open, window, cx);
-            if side == themes::Side::Peek {
+            self.stage_to(side == Side::Open, window, cx);
+            if side == Side::Peek {
                 self.show_stage_peek(window, cx);
             }
         }
@@ -289,7 +291,7 @@ impl FreshSettings {
     }
 
     pub(super) fn show_stage(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.stage.side = if open { themes::Side::Open } else { themes::Side::Closed };
+        self.stage.side = if open { Side::Open } else { Side::Closed };
         self.stage_to(open, window, cx);
     }
 
@@ -305,7 +307,7 @@ impl FreshSettings {
     fn tab_row(&self, theme: &Theme, cx: &Context<Self>) -> impl FnOnce(f32, &mut Window, &mut App) -> AnyElement + 'static {
         let lang = theme.lang;
         let this = cx.weak_entity();
-        let is_open = self.side_shown() == themes::Side::Open;
+        let is_open = self.side_shown() == Side::Open;
         let picked: SharedString = match self.at.as_ref() {
             pages::OPEN_PANEL => pages::BAR.into(),
             page => pages::tab_of(page).to_owned().into(),

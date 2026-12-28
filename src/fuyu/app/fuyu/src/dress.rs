@@ -1,7 +1,7 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 use app_kit::{DragOut, Look, Spec, Theme};
-use app_shell_core::{open::dim::SeeThrough, settings::{Face, LookSettings}};
+use app_shell_core::{open::dim::SeeThrough, settings::{Face, LookSettings, Side}};
 use app_shell_native::{Comfort, comfort};
 use app_system_input::drag;
 use futures::channel::oneshot;
@@ -25,6 +25,18 @@ fn spec(look: LookSettings, system_is_dark: bool, comfort: Comfort, installed: &
         contrast: comfort.more_contrast,
         ..Spec::default()
     }
+}
+
+pub fn side_themes(look: &LookSettings, lang: Lang, cx: &mut App) -> (Option<Rc<Theme>>, Option<Rc<Theme>>) {
+    let look = look.clone().cleaned();
+    let dark = matches!(cx.window_appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
+    let comfort = comfort();
+    let installed = match look.face {
+        Face::Usual => Vec::new(),
+        _ => cx.text_system().all_font_names(),
+    };
+    let themed = |side| look.colored_apart(side).map(|own| Rc::new(Theme::new(&spec(own, dark, comfort, &installed, lang))));
+    (themed(Side::Closed), themed(Side::Peek))
 }
 
 pub fn see_through(look: &LookSettings, less: bool) -> SeeThrough {

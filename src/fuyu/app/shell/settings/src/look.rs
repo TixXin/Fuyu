@@ -248,7 +248,6 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
                 field("fade_curve", ("怎么过渡", "How it changes"), ("", ""), one_of(&CURVES, now.fade_curve, lang), Value::Text("smooth".into())),
                 field("fade_toward", ("往哪边淡", "Direction"), ("自动时从靠边的一头往外淡", "Automatic goes away from the screen edge"), one_of(&TOWARDS, now.fade_toward, lang), Value::Text("auto".into())),
                 painted("fade_color", ("淡出处的颜色", "Color where it fades"), ("不选就跟岛的底色", "Uses the background color when none is picked"), now.fade_color),
-                field("fade_bar", ("收起时也渐透", "Also when closed"), ("收起的岛很矮，渐透会比较急", "The closed island is low, so the change is quick"), Control::Toggle(now.fade_bar), Value::Flag(true)),
             ],
         ),
         section(
@@ -334,10 +333,6 @@ pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
         }
         (Some("fade"), Value::Flag(on)) => {
             settings.fade = *on;
-            Some(())
-        }
-        (Some("fade_bar"), Value::Flag(on)) => {
-            settings.fade_bar = *on;
             Some(())
         }
         (Some("fade_start"), Value::Number(percent)) => {
