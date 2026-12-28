@@ -80,8 +80,6 @@ words! {
     TabLook: "外观", "Appearance";
     TabItems: "组件", "Items";
     TabText: "文字", "Text";
-    TabColors: "颜色", "Colors";
-    Shade: "深浅", "Dark or light";
     TabSize: "尺寸", "Size";
     TabGroup: "浮屿的设置", "Settings of Fuyu";
     TabFade: "渐透", "Fade";
@@ -91,6 +89,7 @@ words! {
     NotePluginKeys: "{} 个命令可以设键", "Commands that take keys: {}";
     NoteWindowKeys: "搜索、翻页、撤销", "Search, pages and undo";
     NoteSources: "{} 个来源，各自开关", "Sources to turn on or off: {}";
+    MoreAll: "全部 {} 套", "All {}";
     MoreChanged: "已改 {} 项", "Changed: {}";
     FadeFirst: "先选一种渐透", "Pick a fade first";
     LookColors: "岛的颜色", "Island colors";

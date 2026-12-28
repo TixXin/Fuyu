@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use app_kernel::{Preferences, Status};
 use app_kit::{Lang, Spec, Theme, form::Value, install};
 use fuyu_api::Manifest;
+use app_shell_core::settings::Shade;
 use gpui::{Entity, Role, TestAppContext, VisualTestContext, accesskit, px, size};
 use serde_json::json;
 
@@ -227,14 +228,14 @@ fn a_look_is_kept_apart_from_the_island(cx: &mut TestAppContext) {
     };
     let (shown, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(opened, window, cx));
     cx.run_until_parked();
-    cx.update(|window, cx| shown.update(cx, |shown, cx| shown.visit(Target::Field { page: "look", plugin: None, key: "look/accent_from_system".into() }, window, cx)));
+    cx.update(|window, cx| shown.update(cx, |shown, cx| shown.visit(Target::Field { page: "look", plugin: None, key: "look/shade".into() }, window, cx)));
     cx.run_until_parked();
-    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.change("look/accent_from_system", Value::Flag(true), cx)));
+    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.change("look/shade", Value::Text("light".into()), cx)));
     cx.run_until_parked();
-    assert!(desk.look().0.accent_from_system);
+    assert_eq!(desk.look().0.shade, Shade::Light);
     assert_eq!(desk.island().0, island);
     let found = cx.update(|_, cx| shown.update(cx, |shown, _| shown.listed()));
-    assert!(found.iter().any(|row| row.ends_with("look/accent_from_system")), "{found:?}");
+    assert!(found.iter().any(|row| row.ends_with("look/shade")), "{found:?}");
 }
 
 #[gpui::test]

@@ -14,8 +14,7 @@ use crate::row::{Choice, PERCENT, Say, say};
 
 pub const PREFIX: &str = "look/";
 const WHOLE: f64 = 100.0;
-const SHADE_NAME: &str = "shade";
-pub const SHADE: &str = "look/shade";
+const SHADE: &str = "shade";
 const ACCENT_FROM_SYSTEM: &str = "accent_from_system";
 const ACCENT: &str = "accent";
 const BASE: &str = "base";
@@ -71,7 +70,7 @@ fn one_of<T: Copy + PartialEq>(all: &[(T, Choice)], now: T, lang: Lang) -> Contr
     }
 }
 
-pub const SHADES: [(Shade, Choice); 3] = [
+const SHADES: [(Shade, Choice); 3] = [
     (Shade::Dark, ("dark", "深色", "Dark")),
     (Shade::Light, ("light", "浅色", "Light")),
     (Shade::System, ("system", "跟随系统", "Follow the system")),
@@ -164,7 +163,7 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
             ("颜色", "Colors"),
             vec![
                 field(
-                    SHADE_NAME,
+                    SHADE,
                     ("深浅", "Dark or light"),
                     ("", ""),
                     shade(now.shade, lang),
@@ -321,7 +320,7 @@ fn read_color(text: &str) -> Option<Option<u32>> {
 
 pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
     let changed = match (key.strip_prefix(PREFIX), value) {
-        (Some(SHADE_NAME), Value::Text(id)) => {
+        (Some(SHADE), Value::Text(id)) => {
             let picked = SHADES.iter().find(|(_, (one, ..))| *one == id.as_ref());
             picked.map(|(shade, _)| settings.shade = *shade)
         }

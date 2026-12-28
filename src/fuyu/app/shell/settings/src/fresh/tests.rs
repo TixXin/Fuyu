@@ -111,7 +111,7 @@ fn a_plugin_is_one_level_below_the_page_that_lists_it() {
     assert_eq!(above("tuck", &[]), Some("behavior"));
     assert_eq!(above("motion", &[]), Some("home"));
     let inner: Vec<_> = trail("look-colors", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
-    assert_eq!(inner, ["home", "home"]);
+    assert_eq!(inner, ["home", "home", "look", "look-colors"]);
     let inner: Vec<_> = trail("motion", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
     assert_eq!(inner, ["home", "home"]);
     let inner: Vec<_> = trail("tuck", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
