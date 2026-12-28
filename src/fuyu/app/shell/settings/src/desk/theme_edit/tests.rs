@@ -95,7 +95,7 @@ fn both_sections_are_on_disk_at_the_first_notification_and_only_theme_fields_cha
     assert_eq!(stored(&kept), initial);
     let events: Vec<_> = heard.try_iter().collect();
     assert_eq!(events.len(), 4);
-    for (pair, state) in events.chunks_exact(2).zip([expected, initial]) {
+    for (pair, state) in events.as_chunks::<2>().0.iter().zip([expected, initial]) {
         let mut parts = [pair[0].0.as_str(), pair[1].0.as_str()];
         parts.sort();
         assert_eq!(parts, ["island", "look"]);
