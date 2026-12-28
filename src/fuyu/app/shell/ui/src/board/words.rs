@@ -36,14 +36,14 @@ words! {
     RustPlugin: "Rust 插件", "Rust plugin";
     NodePlugin: "Node 插件", "Node plugin";
     SkipRestore: "跳过，不再提醒", "Skip and stop reminders";
-    SkipPrompt: "跳过后，浮屿不会再提醒你补装这些插件。", "If you skip, Fuyu won’t remind you about these plugins again.";
+    SkipPrompt: "跳过后，浮屿不会再提醒你补装这些插件。", "If you skip, Fuyu won't remind you about these plugins again.";
     ConfirmSkip: "确认跳过", "Confirm skip";
     ConfirmRestore: "确认补装", "Confirm install";
     Cancel: "取消", "Cancel";
     AwaitReply: "正在等待处理结果", "Waiting for a response";
     AwaitMarket: "正在等待插件市场提供名单", "Waiting for the plugin catalog";
-    RestoreStorage: "无法读写补装记录", "Couldn’t read or save the installation record";
-    RestoreDamaged: "无法读取以前的插件设置", "Couldn’t read your previous plugin settings";
+    RestoreStorage: "无法读写补装记录", "Couldn't read or save the installation record";
+    RestoreDamaged: "无法读取以前的插件设置", "Couldn't read your previous plugin settings";
 }
 
 pub fn keys(lang: Lang) -> String {

@@ -214,6 +214,7 @@ fn everything_the_mouse_does_can_be_done_from_the_keyboard(cx: &mut TestAppConte
     );
     bench.keys("space");
     assert_eq!(bench.sizes(), "lmm");
+    bench.wait(1000);
     bench.keys("delete");
     assert_eq!(
         (bench.order(), bench.here()),
@@ -252,7 +253,9 @@ fn enter_opens_the_menu_of_the_widget_the_arrows_are_on(cx: &mut TestAppContext)
 fn every_change_is_handed_out_to_be_saved(cx: &mut TestAppContext) {
     let mut bench = bench(cx, THREE);
     bench.edit();
-    bench.keys("space delete secondary-z");
+    bench.keys("space");
+    bench.wait(1000);
+    bench.keys("delete secondary-z");
     let saved = bench.saved();
     assert_eq!(saved.len(), 3);
     let last = bench.ask(|board, _| board.layout().clone());
@@ -408,6 +411,7 @@ fn restoring_a_removed_copy_keeps_the_page_break_and_the_other_update(cx: &mut T
     bench.keys("alt-pagedown");
     assert_eq!(bench.page(), 1);
     update(&mut bench, |next| city(next, "1", "Lima", 1));
+    bench.wait(1000);
     bench.keys("delete");
     assert_eq!(bench.saved().len(), 2);
     update(&mut bench, |next| city(next, "2", "Kyoto", 1));
