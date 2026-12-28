@@ -261,7 +261,7 @@ impl FreshSettings {
 
     pub(super) fn plugin_list(&mut self, official: bool, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.loaded {
-            return Empty::new("loading", EmptyKind::Loading, "").rows(6).into_any_element();
+            return Empty::new("loading", EmptyKind::Loading, "").rows(6).carded().into_any_element();
         }
         let facts = &self.known.facts;
         let mut cards: Vec<_> = facts.cards.iter().enumerate().filter(|(_, card)| card.official == official).collect();

@@ -243,7 +243,7 @@ impl FreshSettings {
     pub(super) fn places_page(&self, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         if !self.loaded {
-            return Empty::new("loading", EmptyKind::Loading, "").rows(6).into_any_element();
+            return Empty::new("loading", EmptyKind::Loading, "").rows(6).carded().into_any_element();
         }
         let table = self.places.table.clone();
         let search = div()

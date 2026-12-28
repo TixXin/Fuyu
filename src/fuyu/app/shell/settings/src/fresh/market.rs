@@ -217,7 +217,7 @@ impl FreshSettings {
         goods.sort_by_cached_key(|good| (!good.can_update, good.installed.is_some(), !good.official, self.order_of(&said(&good.title, lang), lang)));
         let nothing = goods.is_empty().then(|| match (shop.stock, shop.is_checking, shop.goods.is_empty()) {
             (_, _, false) => Empty::new("none", EmptyKind::NoMatch, Word::ShopNoMatch.shared(lang)),
-            (Stock::Never, true, _) => Empty::new("loading", EmptyKind::Loading, "").rows(3),
+            (Stock::Never, true, _) => Empty::new("loading", EmptyKind::Loading, "").rows(3).carded(),
             (Stock::Ready, ..) => Empty::new("none", EmptyKind::Nothing, Word::ShopNothing.shared(lang)),
             _ => Empty::new("none", EmptyKind::Nothing, Word::ShopNotRead.shared(lang)).hint(Word::ShopNotReadHint.shared(lang)),
         });

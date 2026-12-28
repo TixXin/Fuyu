@@ -52,6 +52,7 @@ use std::{
     collections::HashMap,
     rc::Rc,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 use app_kernel::Preferences;
@@ -82,6 +83,7 @@ use serde::{Deserialize, Serialize};
 use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
 use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, writes::Writes};
 
+const SLOW_READ: Duration = Duration::from_millis(200);
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
 const SIZES: &str = "settings-size";
@@ -129,6 +131,7 @@ pub struct FreshSettings {
     trail: trail::Trail,
     undos: Vec<undo::UndoOf>,
     arrive: Arrive,
+    filled: Arrive,
     stage: Stage,
     shelf: Shelf,
     places: places::Places,
@@ -255,6 +258,7 @@ impl FreshSettings {
             trail: trail::Trail::default(),
             undos: Vec::new(),
             arrive: Arrive::default(),
+            filled: Arrive::default(),
             stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
@@ -315,7 +319,13 @@ impl FreshSettings {
         cx.spawn(async move |this, cx| {
             writing.await;
             let (known, bar_error) = cx.background_spawn(async move {
-                (Known::read(&*source).checked(&kept), source.island().1.is_some())
+                let began = Instant::now();
+                let read = (Known::read(&*source).checked(&kept), source.island().1.is_some());
+                let took = began.elapsed();
+                if took > SLOW_READ {
+                    log::warn!("the settings took {took:?} to read");
+                }
+                read
             }).await;
             let _ = window.update(cx, |_, window, cx| {
                 this.update(cx, |this, cx| {
@@ -335,7 +345,9 @@ impl FreshSettings {
                     this.plugin_edit.reloaded(request);
                     let before = std::mem::replace(&mut this.known, known);
                     this.known.same_draft(&before);
-                    this.loaded = true;
+                    if !std::mem::replace(&mut this.loaded, true) {
+                        this.filled.start(0.0, cx);
+                    }
                     this.plugin_form.reloaded(cx);
                     this.leave_gone_plugin(window, cx);
                     this.home_reloaded(bar_error, window, cx);
@@ -608,7 +620,12 @@ impl Render for FreshSettings {
             div().id("plugin-feedback").flex_none().px(unit(SideShell::INSET)).pt(theme.space(Size::L)).child(words)
         }));
         let sheet = Rc::new(theme.on_sheet(self.ground));
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&sheet, window, cx));
+        let is_tab = pages::is_tab(&self.at);
+        let mut content = self.page(&sheet, window, cx);
+        if !is_tab {
+            content = self.filled.dress(window, cx)(div()).size_full().child(content).into_any_element();
+        }
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {

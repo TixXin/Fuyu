@@ -308,12 +308,12 @@ impl FreshSettings {
             return if self.stage.is_open(cx) { self.tabs_panel(theme) } else { self.items_panel(theme, cx) };
         }
         if !self.loaded {
-            return Empty::new("loading", EmptyKind::Loading, "").rows(3).into_any_element();
+            return Empty::new("loading", EmptyKind::Loading, "").rows(3).carded().into_any_element();
         }
         if self.at == pages::DEMO {
-            return self.demo(theme, cx);
+            return self.filled.dress(window, cx)(div()).w_full().child(self.demo(theme, cx)).into_any_element();
         }
-        div().w_full().flex().flex_col().gap(theme.space(Size::L))
+        self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
             .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
             .children(self.topic_links(theme, cx))

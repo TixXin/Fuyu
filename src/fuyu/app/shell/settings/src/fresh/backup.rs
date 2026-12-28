@@ -175,7 +175,7 @@ impl FreshSettings {
                 .into_any_element()
         }).collect::<Vec<_>>();
         let list = if !safe.is_read {
-            Empty::new("loading", EmptyKind::Loading, "").rows(3).into_any_element()
+            Empty::new("loading", EmptyKind::Loading, "").rows(3).carded().into_any_element()
         } else if rows.is_empty() {
             Empty::new("none", EmptyKind::Nothing, Word::BackupNone.shared(lang)).icon("archive").into_any_element()
         } else {

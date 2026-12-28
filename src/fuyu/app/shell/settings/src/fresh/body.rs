@@ -111,7 +111,7 @@ impl FreshSettings {
                 latest = if pages::is_notices(&self.at) { self.notices_feedback(theme, cx) } else { self.topic_feedback(theme, cx) };
             }
         } else {
-            column = column.child(Empty::new("loading", EmptyKind::Loading, "").rows(3));
+            column = column.child(Empty::new("loading", EmptyKind::Loading, "").rows(3).carded());
         }
         let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };
         let scroll = div()
