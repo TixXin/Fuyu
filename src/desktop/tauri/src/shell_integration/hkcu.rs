@@ -22,4 +22,16 @@ impl Registry for Hkcu {
     fn extension_keys(&mut self) -> Vec<String> {
         crate::win32::shell_registry::extension_class_keys()
     }
+
+    fn class_default(&mut self, class: &str) -> Option<String> {
+        crate::win32::shell_registry::class_default(class)
+    }
+
+    fn class_values(&mut self, class: &str) -> Vec<String> {
+        crate::win32::shell_registry::class_values(class)
+    }
+
+    fn class_subkeys(&mut self, class: &str) -> Vec<String> {
+        crate::win32::shell_registry::class_subkeys(class)
+    }
 }
