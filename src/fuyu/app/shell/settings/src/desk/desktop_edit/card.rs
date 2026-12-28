@@ -40,25 +40,33 @@ impl Change {
         (check == *proposed && !id.trim().is_empty()).then_some((before, change))
     }
 
+    fn recovery(self) -> bool {
+        matches!(self, Self::Through(false) | Self::Remove)
+    }
+
     fn permits(self, first: &PluginState, last: &PluginState, widget: &str) -> bool {
-        let known = |owner: &PluginState| {
-            owner.declares_widget(widget) == Some(true)
-                && !owner.update_pending
-                && !matches!(owner.status, None | Some(Status::Updating))
+        let declared = |owner: &PluginState| {
+            if owner.update_pending || matches!(owner.status, None | Some(Status::Updating)) {
+                return None;
+            }
+            owner.declares_widget(widget)
         };
         let enabled = |owner: &PluginState| {
             owner.saved_on() && !owner.paused && !owner.runtime_blocked
                 && !matches!(owner.status, Some(Status::Off { .. } | Status::NotNeeded))
         };
-        known(first) && known(last)
-            && first.same_package(last) == Some(true)
+        first.same_package(last) == Some(true)
             && first.runtime == last.runtime
             && first.since == last.since
             && first.version.is_some() && first.version == last.version
-            && match self {
-                Self::Through(false) => true,
-                Self::Remove => enabled(first) == enabled(last),
-                Self::Through(true) | Self::Configure => enabled(first) && enabled(last),
+            && match (declared(first), declared(last)) {
+                (Some(false), Some(false)) => first.since != 0 && self.recovery(),
+                (Some(true), Some(true)) => match self {
+                    Self::Through(false) => true,
+                    Self::Remove => enabled(first) == enabled(last),
+                    Self::Through(true) | Self::Configure => enabled(first) && enabled(last),
+                },
+                _ => false,
             }
     }
 }
@@ -107,7 +115,7 @@ pub(in crate::desk) fn save_card(
     match owner {
         Some(PluginRecord::Installed(_)) => kernel.try_with_installed_providers([plugin].into(), commit)
             .unwrap_or(Ok(Conflict)),
-        None if matches!(change, Change::Through(false) | Change::Remove) => {
+        None if change.recovery() => {
             kernel.with_desktop_widget(plugin, &before.widget, None, true, commit)
                 .now_or_never().flatten().unwrap_or(Ok(Conflict))
         }
