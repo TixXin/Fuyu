@@ -1,3 +1,4 @@
+use app_kernel::OpenTarget;
 use app_shell_core::{arbiter::attention::Cause, open::session::OpenedBy, pages::layout::Dock};
 use app_shell_ui::Island;
 use fuyu_api::Point;
@@ -51,11 +52,18 @@ impl Bridge {
         island.fold(window, cx);
     }
 
-    pub(super) fn open(&self, plugin: &str, page: &str, by_user: bool, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        if !self.accepts_request(plugin) {
-            return;
-        }
-        let key = convert::key(plugin, page);
+    pub(super) fn open(&self, plugin: &str, page: &OpenTarget, by_user: bool, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        let _guard = if page.is_bound() {
+            let Some(kernel) = self.kernel() else { return };
+            let Some(guard) = page.try_enter(&kernel, plugin, Point::IslandPage) else { return };
+            Some(guard)
+        } else {
+            if !self.accepts_request(plugin) {
+                return;
+            }
+            None
+        };
+        let key = convert::key(plugin, page.as_str());
         if island.is_hidden() && !by_user {
             return log::debug!("plugins: {plugin} may not open an island that is switched off");
         }

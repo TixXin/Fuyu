@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use app_kernel::{Kernel, WindowAt};
+use app_kernel::{Kernel, OpenTarget, WindowAt};
 use app_shell_core::{
     place::Rect,
     popup::{Anchor, Refusal, admit},
@@ -214,16 +214,11 @@ struct Inside {
     info: RefCell<WindowInfo>,
     hidden: Cell<bool>,
     ready: Cell<bool>,
+    opening: RefCell<Option<OpenTarget>>,
     pending: RefCell<Vec<Answer<()>>>,
 }
 
 impl Inside {
-    fn bridge(&self) -> Option<Rc<Bridge>> {
-        self.bridge.upgrade().filter(|bridge| {
-            bridge.popups.borrow().get(&self.at).is_some_and(|held| std::ptr::eq(self, &*held.host))
-        })
-    }
-
     fn answer_when_shown(&self, send: Answer<()>) {
         if self.info.borrow().closed {
             _ = send.send(Err(reconcile::closed()));
@@ -241,7 +236,12 @@ impl Inside {
     }
 
     fn fail(&self, error: Failure, cx: &mut App) {
-        let Some(bridge) = self.bridge() else { return };
+        let Some(bridge) = self.callback(cx) else { return };
+        self.reject(&bridge, error, cx);
+    }
+
+    fn reject(&self, bridge: &Bridge, error: Failure, cx: &mut App) {
+        self.opening.take();
         self.answered(Err(error.clone()));
         bridge.refused(&self.at, error);
         bridge.remove_window(&self.at, cx);
@@ -249,6 +249,9 @@ impl Inside {
 
     fn seen(&self, bridge: &Bridge, own: Option<AnyWindowHandle>, cx: &mut App) {
         let seen = own.is_some();
+        if seen {
+            self.opening.take();
+        }
         self.window.set(own);
         let changed = self.info.borrow().visible != seen;
         self.info.borrow_mut().visible = seen;
@@ -293,7 +296,7 @@ impl StripHost for Inside {
     }
 
     fn placed(&self, state: State, shown: Option<(AnyWindowHandle, Rect)>, cx: &mut App) {
-        let Some(bridge) = self.bridge() else { return };
+        let Some(bridge) = self.callback(cx) else { return };
         if let Some((window, frame)) = shown.filter(|_| !self.hidden.get()) {
             self.frame(&bridge, frame, false, cx);
             bridge.measured(&self.at, (frame.width as u32, frame.height as u32), cx);
@@ -301,7 +304,7 @@ impl StripHost for Inside {
             drop(window.update(cx, |_, window, _| window.refresh()));
         } else if !self.ready.get() && !self.hidden.get() {
             let why = if matches!(state, State::Upright | State::NoBar) { unsupported() } else { busy() };
-            self.fail(why, cx);
+            self.reject(&bridge, why, cx);
         } else {
             self.answered(Err(busy()));
             self.seen(&bridge, None, cx);
@@ -323,7 +326,7 @@ impl PopupHost for Inside {
     }
 
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
-        let Some(bridge) = self.bridge() else { return };
+        let Some(bridge) = self.callback(cx) else { return };
         match deed {
             PopupDeed::Pinned(place) if self.stays != Stays::UntilClosed => bridge.put_down(&self.at, place, cx),
             PopupDeed::Pinned(_) => {}
@@ -401,21 +404,29 @@ impl Bridge {
     }
 
     pub fn press_popup(&self, plugin: &str, id: &str, cx: &mut App) {
-        self.request_window(plugin, id, None, true, cx);
+        self.request_window(plugin, id.into(), None, true, cx);
     }
 
-    pub(super) fn open_popup(&self, plugin: &str, id: &str, at: Option<WindowAt>, cx: &mut App) {
+    pub(super) fn open_popup(&self, plugin: &str, id: impl Into<OpenTarget>, at: Option<WindowAt>, cx: &mut App) {
         let at = at.map(|at| match at {
             WindowAt::Pointer => AskedAt::Pointer,
             WindowAt::Center => AskedAt::Center,
         });
-        self.request_window(plugin, id, at, false, cx);
+        self.request_window(plugin, id.into(), at, false, cx);
     }
 
-    fn request_window(&self, plugin: &str, id: &str, at: Option<AskedAt>, press: bool, cx: &mut App) {
-        let request = OpenInstance { window: id.to_owned(), instance: None, at };
-        if let Err(error) = self.show_window(plugin, request, press, cx) {
-            self.refused(&At::new(plugin, Point::Window, id), error);
+    fn request_window(&self, plugin: &str, id: OpenTarget, at: Option<AskedAt>, press: bool, cx: &mut App) {
+        let _guard = if id.is_bound() {
+            let Some(kernel) = self.kernel() else { return };
+            let Some(guard) = id.try_enter(&kernel, plugin, Point::Window) else { return };
+            Some(guard)
+        } else {
+            None
+        };
+        let request = OpenInstance { window: id.as_str().to_owned(), instance: None, at };
+        let opening = id.is_bound().then_some(&id);
+        if let Err(error) = self.present_window(plugin, request, press, None, opening, cx) {
+            self.refused(&At::new(plugin, Point::Window, id.as_str()), error);
         }
     }
 
@@ -426,9 +437,17 @@ impl Bridge {
     fn show_window_from(
         &self, plugin: &str, request: OpenInstance, press: bool, menu: Option<menu_anchor::Click<'_>>, cx: &mut App,
     ) -> Result<Rc<Inside>, Failure> {
+        self.present_window(plugin, request, press, menu, None, cx)
+    }
+
+    fn present_window(
+        &self, plugin: &str, request: OpenInstance, press: bool, menu: Option<menu_anchor::Click<'_>>,
+        opening: Option<&OpenTarget>, cx: &mut App,
+    ) -> Result<Rc<Inside>, Failure> {
         request.validate()?;
         let at = At::new(plugin, Point::Window, &request.id());
-        let checked = self.check_window(at, menu.as_ref(), cx)?;
+        let mut checked = self.check_window(at, menu.as_ref(), cx)?;
+        checked.opening = opening.cloned();
         self.show_checked(checked, request.at, press, menu, None, cx)
     }
 
@@ -461,6 +480,7 @@ impl Bridge {
             None => self.make_window(&at, &point, edge, info, plan, cx)?,
         };
         let host = held.host;
+        host.opening.replace(checked.opening.filter(|_| !host.info.borrow().visible));
         let hidden = host.hidden.replace(false);
         self.hold_parent(&host, cx);
         match held.native {
@@ -520,7 +540,7 @@ impl Bridge {
         let host = Rc::new(Inside {
             bridge: self.me.clone(), at: at.clone(), edge, window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
-            hidden: Cell::default(), ready: Cell::default(), pending: RefCell::default(),
+            hidden: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
         });
         let native = if strip {
             Native::Strip(taskbar::create(point, host.clone(), cx)?)
