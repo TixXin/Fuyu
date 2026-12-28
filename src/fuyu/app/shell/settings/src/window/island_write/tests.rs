@@ -450,3 +450,182 @@ fn a_write_after_the_save_before_delivery_is_read_back_instead_of_the_stale_repl
         });
     });
 }
+
+const PRESET: &str = "island/motion.preset";
+const SPEED: &str = "island/motion.speed";
+
+fn motion(view: &mut SettingsWindow, preset: &'static str, speed: f64) -> [Box<Pending>; 2] {
+    [(PRESET, Text(preset.into())), (SPEED, Number(speed))].map(|(key, value)| {
+        view.plugin_views.options.writing();
+        let Work::Island(work) = view.island_work(key, &value) else { panic!() };
+        work
+    })
+}
+
+fn close(shown: Entity<SettingsWindow>, cx: &mut VisualTestContext) {
+    cx.update(move |window, _| {
+        drop(shown);
+        window.remove_window();
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn two_failed_presets_list_speed_once_until_speed_is_saved(cx: &mut TestAppContext) {
+    let (home, kept, desk) = setup();
+    let path = home.path().join("settings.json");
+    let (shown, first) = open(cx, desk.clone(), Lang::Zh);
+    fs::create_dir(&path).unwrap();
+    let mut writes = 0;
+    for (preset, speed) in [("pop", 1.25), ("soft", 1.5)] {
+        let pair = first.update(|_, cx| shown.update(cx, |view, _| motion(view, preset, speed)));
+        for work in pair {
+            let reply = work.save(|edit| {
+                writes += 1;
+                desk.edit_island(edit)
+            });
+            first.update(|window, cx| shown.update(cx, |view, cx| view.receive_island(reply, window, cx)));
+        }
+        first.run_until_parked();
+        shown.read_with(first, |view, _| {
+            let message = view.problem.as_ref().unwrap();
+            assert_eq!(message.matches("开合动画 · 写入失败").count(), 1);
+            assert_eq!(message.matches("动画速度").count(), 1);
+            assert_eq!(message.matches("未提交").count(), 1);
+            assert_eq!(view.island.motion, IslandSettings::default().motion);
+        });
+    }
+    assert_eq!(writes, 2);
+    assert_eq!(kept.get::<Json>("island").unwrap(), None);
+    fs::remove_dir(path).unwrap();
+    first.update(|window, cx| shown.update(cx, |view, cx| {
+        view.change(SPEED, &Number(1.75), window, cx);
+    }));
+    first.run_until_parked();
+    shown.read_with(first, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert!(message.contains("开合动画 · 写入失败") && !message.contains("未提交"));
+        assert_eq!(view.island.motion.speed, 1.75);
+    });
+    close(shown, first);
+    let (shown, next) = open(cx, desk.clone(), Lang::En);
+    shown.read_with(next, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert_eq!(message.matches("Animation · Write failed").count(), 1);
+        assert!(!message.contains("Speed"));
+    });
+    close(shown, next);
+    let (shown, last) = open(cx, desk, Lang::Zh);
+    shown.read_with(last, |view, _| assert!(view.problem.is_none()));
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"motion":{"speed":1.75}})));
+}
+
+#[gpui::test]
+fn a_late_speed_receipt_survives_closing_the_window_that_read_the_preset(cx: &mut TestAppContext) {
+    let (home, kept, desk) = setup();
+    let path = home.path().join("settings.json");
+    let (shown, first) = open(cx, desk.clone(), Lang::Zh);
+    let [parent, child] = first.update(|_, cx| shown.update(cx, |view, _| motion(view, "pop", 1.25)));
+    close(shown, first);
+    fs::create_dir(&path).unwrap();
+    drop(parent.save(|edit| desk.edit_island(edit)));
+    fs::remove_dir(path).unwrap();
+    let (shown, next) = open(cx, desk.clone(), Lang::Zh);
+    shown.read_with(next, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert_eq!(message.matches("开合动画 · 写入失败").count(), 1);
+        assert!(!message.contains("动画速度"));
+    });
+    close(shown, next);
+    let late = child.save(|_| panic!("speed was submitted"));
+    let duplicate = late.result.as_ref().unwrap_err().clone();
+    drop(late);
+    let (shown, again) = open(cx, desk.clone(), Lang::En);
+    shown.read_with(again, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert_eq!(message.matches("Speed · Not submitted").count(), 1);
+        assert!(!message.contains("Animation") && !message.contains("Write failed"));
+    });
+    close(shown, again);
+    desk.island_failures().unwrap().publish([duplicate]);
+    let (shown, last) = open(cx, desk, Lang::Zh);
+    shown.read_with(last, |view, _| assert!(view.problem.is_none()));
+    assert_eq!(kept.get::<Json>("island").unwrap(), None);
+}
+
+#[gpui::test]
+fn the_open_window_merges_late_speed_and_discards_receipts_older_than_a_save(cx: &mut TestAppContext) {
+    let (home, kept, desk) = setup();
+    let path = home.path().join("settings.json");
+    let (shown, first) = open(cx, desk.clone(), Lang::Zh);
+    let ([parent, child], later) = first.update(|_, cx| shown.update(cx, |view, _| {
+        let pair = motion(view, "pop", 1.25);
+        view.plugin_views.options.writing();
+        let Work::Island(later) = view.island_work(SPEED, &Number(1.35)) else { panic!() };
+        (pair, later)
+    }));
+    close(shown, first);
+    fs::create_dir(&path).unwrap();
+    drop(parent.save(|edit| desk.edit_island(edit)));
+    fs::remove_dir(path).unwrap();
+    let (shown, next) = open(cx, desk.clone(), Lang::En);
+    shown.read_with(next, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert!(message.contains("Animation") && !message.contains("Speed"));
+    });
+    drop(child.save(|_| panic!("speed was submitted")));
+    next.run_until_parked();
+    shown.read_with(next, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert_eq!(message.matches("Animation · Write failed").count(), 1);
+        assert_eq!(message.matches("Speed · Not submitted").count(), 1);
+    });
+    next.update(|window, cx| shown.update(cx, |view, cx| {
+        view.change(PRESET, &Text("soft".into()), window, cx);
+    }));
+    next.run_until_parked();
+    shown.read_with(next, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert!(message.contains("Speed") && !message.contains("Animation"));
+    });
+    let stale = later.save(|_| panic!("the later speed was submitted"));
+    next.update(|window, cx| shown.update(cx, |view, cx| {
+        view.change(SPEED, &Number(1.75), window, cx);
+    }));
+    next.run_until_parked();
+    drop(stale);
+    next.run_until_parked();
+    shown.read_with(next, |view, _| {
+        assert!(view.problem.is_none());
+        assert_eq!(view.island.motion.speed, 1.75);
+    });
+    close(shown, next);
+    let (shown, last) = open(cx, desk, Lang::Zh);
+    shown.read_with(last, |view, _| assert!(view.problem.is_none()));
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"motion":{"preset":"soft","speed":1.75}})));
+}
+
+#[test]
+fn a_late_repeat_of_the_same_field_keeps_the_original_conflict_in_one_line() {
+    let (_home, kept, desk) = setup();
+    let mut edits = Edits { mailbox: desk.island_failures().unwrap(), ..Edits::default() };
+    let (mut shown, _) = edits.loaded(desk.island_snapshot());
+    let [first, second] = [200.0, 450.0].map(|ms| {
+        edits.plan(&mut shown, &Facts::default(), DELAY, &Number(ms), [false; 2])
+    });
+    kept.set("island", &json!({"open_delay_ms":350})).unwrap();
+    drop(first.save(|edit| desk.edit_island(edit)));
+    let read = edits.mailbox.take();
+    let message = read.values().next().unwrap().message(Lang::Zh, true);
+    assert!(message.contains("冲突") && !message.contains("未提交"));
+    drop(second.save(|_| panic!("the later value was submitted")));
+    edits.mailbox.publish(read.into_values());
+    let late = edits.mailbox.take();
+    assert_eq!(late.len(), 1);
+    let message = late.values().next().unwrap().message(Lang::En, true);
+    assert_eq!(message.matches("Hover time").count(), 1);
+    assert!(message.contains("Conflicting") && message.contains("not submitted"));
+    edits.mailbox.publish(late.into_values());
+    assert!(edits.mailbox.take().is_empty());
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"open_delay_ms":350})));
+}

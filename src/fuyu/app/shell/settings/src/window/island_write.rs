@@ -39,6 +39,7 @@ pub(super) struct Pending {
     ticket: Ticket,
     number: u64,
     latest: Arc<AtomicU64>,
+    latest_blocked: Arc<AtomicU64>,
     title: [String; 2],
     mailbox: Option<IslandFailures>,
 }
@@ -56,7 +57,7 @@ impl Pending {
             .filter_map(|ticket| ticket.get()?.as_ref().err())
             .min_by_key(|failure| failure.number())
         {
-            first.block(self.number, self.latest.clone(), self.title.clone());
+            first.block_edit(self.number, self.latest.clone(), self.title.clone(), self.latest_blocked.clone());
             Err(first.clone())
         } else {
             let saved = self.edit.as_ref().map_err(Clone::clone).and_then(write);
@@ -151,7 +152,7 @@ impl Edits {
             zh.as_ref().map_or_else(|| "岛屿设置".into(), |f| f.title.to_string()),
             en.as_ref().map_or_else(|| "Island setting".into(), |f| f.title.to_string()),
         ];
-        let (number, latest) = self.mailbox.begin(key);
+        let (number, latest, latest_blocked) = self.mailbox.begin_edit(key);
         let ticket = Ticket::default();
         let mut prior = Vec::new();
         let edit = (|| {
@@ -181,7 +182,7 @@ impl Edits {
             Ok(edit)
         })();
         self.last = Some(ticket.clone());
-        Pending { edit, prior, ticket, number, latest, title, mailbox: Some(self.mailbox.clone()) }
+        Pending { edit, prior, ticket, number, latest, latest_blocked, title, mailbox: Some(self.mailbox.clone()) }
     }
 
     pub(super) fn closing(&mut self) {
@@ -209,7 +210,7 @@ impl SettingsWindow {
         self.island_edits.listener = Some(cx.spawn_in(window, async move |this, cx| {
             while changes.changed().await.is_ok() {
                 if this.update_in(cx, |this, window, cx| {
-                    this.island_edits.failures.extend(mailbox.take());
+                    Failure::extend(&mut this.island_edits.failures, mailbox.take().into_values());
                     if this.island_edits.last.is_none() {
                         this.island = this.island_edits.loaded(this.source.island_snapshot()).0;
                         this.rebuild(window, cx);
@@ -258,7 +259,7 @@ impl SettingsWindow {
         }
         match &reply.result {
             Err(failure) => {
-                self.island_edits.failures.insert(failure.number(), failure.clone());
+                Failure::extend(&mut self.island_edits.failures, [failure.clone()]);
             }
             Ok(Some(aside)) if reply.pending.latest.load(Ordering::Relaxed) == reply.pending.number => {
                 self.say_problem(Word::SetAside, &aside.display().to_string());
