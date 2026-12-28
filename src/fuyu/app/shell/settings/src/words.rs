@@ -80,7 +80,7 @@ words! {
     TabGeneral: "通用", "General";
     TabLook: "外观", "Appearance";
     TabItems: "组件", "Items";
-    TabPaint: "颜色和文字", "Colors and text";
+    TabText: "文字", "Text";
     TabSize: "大小", "Size";
     TabGroup: "浮屿的设置", "Settings of Fuyu";
     LookColors: "岛的颜色", "Island colors";
@@ -210,7 +210,7 @@ words! {
     ServiceOpen: "去看看", "Open";
     PartnerOff: "停着。打开它，两个就能一起用", "Off. Turn it on to use them together";
     PartnerNone: "还没装能提供它的插件", "No installed plugin provides it";
-    Themes: "主题", "Themes";
+    Themes: "配色", "Colors";
     ThemesTip: "鼠标停上去先试穿，点一下换上", "Point at one to try it on, click to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";

@@ -87,7 +87,7 @@ async fn pull(view: View, undone: bool, cx: &mut AsyncApp) -> Done<()> {
     })?;
     frames(view, 8, cx).await?;
     if undone {
-        visit("themes", cx)?;
+        visit("look", cx)?;
         frames(view, 6, cx).await?;
         cx.update(|cx| key(view, if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" }, cx))?;
         frames(view, 8, cx).await?;

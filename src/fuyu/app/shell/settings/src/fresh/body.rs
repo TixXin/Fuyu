@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, backup, pages};
-use crate::pages::{GENERAL, LAYOUT, LOOK, MARKET, NOTICES, TROUBLE};
+use crate::pages::{GENERAL, LAYOUT, MARKET, NOTICES, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 920.0;
 
@@ -49,7 +49,7 @@ impl FreshSettings {
     pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
-            LOOK => self.appearance.sections(&self.known.look, lang),
+            page if pages::is_look(page) => self.appearance.sections(&self.known.look, page, lang),
             _ => return self.topic_spec(lang),
         };
         Some(FormSpec {
@@ -63,7 +63,7 @@ impl FreshSettings {
         self.page_heard(event);
         if self.loaded && self.at == GENERAL {
             self.general_event(event, window, cx);
-        } else if self.loaded && self.at == LOOK {
+        } else if self.loaded && pages::is_look(&self.at) {
             self.appearance_event(event, window, cx);
         } else if self.loaded {
             self.topic_event(event, window, cx);

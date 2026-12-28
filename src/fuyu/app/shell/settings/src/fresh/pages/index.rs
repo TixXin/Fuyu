@@ -253,6 +253,10 @@ impl Index {
                     index.rows(old::LOOK, at, section, &mut changes);
                 }
             }
+            if super::is_look(id) {
+                let sections = [Lang::Zh, Lang::En].map(|lang| known.look.index_sections(id, lang));
+                index.ordinary_rows(old::LOOK, at, sections, lang, &mut changes);
+            }
             if id == old::MARKET && let Some(shop) = &now.facts.shop {
                 let by_itself = Field::new(crate::fresh::market::BY_ITSELF, Word::ShopByItself.shared(lang), Control::Toggle(shop.by_itself)).help(Word::ShopByItselfHelp.shared(lang));
                 index.rows(old::MARKET, at, Section { fields: vec![by_itself], ..Section::default() }, &mut changes);
@@ -263,10 +267,6 @@ impl Index {
                 }
                 index.sources.entry(source.id).or_default().push(at);
                 if id == old::LOOK {
-                    if source.id == old::LOOK {
-                        let sections = [Lang::Zh, Lang::En].map(|lang| known.look.index_sections(lang));
-                        index.ordinary_rows(source.id, at, sections, lang, &mut changes);
-                    }
                     continue;
                 }
                 if source.id == PLUGINS {

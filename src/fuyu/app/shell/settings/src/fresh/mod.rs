@@ -380,7 +380,7 @@ impl FreshSettings {
             }
             self.fill(window, cx);
             self.watch_topic(window, cx);
-            if self.loaded && matches!(self.at.as_ref(), crate::pages::NOTICES | crate::pages::LOOK) {
+            if self.loaded && (self.at == crate::pages::NOTICES || pages::is_look(&self.at)) {
                 self.reload(cx);
             }
             cx.notify();
