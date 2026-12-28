@@ -81,8 +81,11 @@ impl Camera for Glass {
         Ok(picture(display.bounds.width, display.bounds.height))
     }
 
-    fn window(&self, _: &str) -> Result<(Rect, Picture)> {
-        Err(Error::gone("the window is closed"))
+    fn window(&self, window: &str) -> Result<(Rect, Picture)> {
+        if window != "70" || !lock(&self.broken).iter().any(|id| id == "alone") {
+            return Err(Error::gone("the window is closed"));
+        }
+        Ok((rect(1, 1, 4, 3), picture(4, 3)))
     }
 
     fn windows(&self) -> Result<Vec<(String, Rect)>> {
@@ -201,7 +204,7 @@ impl Rig {
     }
 
     fn pick(&self, session: u64, button: Option<&str>) {
-        let selection = Selection { button: button.map(str::to_owned), screen: 2, area: rect(1, 1, 4, 3), window: Some(0), picture: picture(4, 3) };
+        let selection = Selection { button: button.map(str::to_owned), screen: 2, area: rect(1, 1, 4, 3), window: Some(0), marked: false, picture: picture(4, 3) };
         self.picks.heard(session, Heard::Picked(Box::new(selection)));
     }
 }
@@ -430,4 +433,19 @@ fn a_long_picture_is_given_up_with_escape_and_when_the_area_cannot_be_read() {
     assert_eq!(rig.event()["what"]["failed"]["open"], false);
     assert!(rig.picks.open("@a/b", quiet()).is_ok(), "the screen is free again");
     assert_eq!(rig.picks.long("@a/b", LongShot::new(rect(0, 0, 4, 4))).unwrap_err().code, Code::Invalid);
+}
+
+#[test]
+fn a_picked_window_is_taken_alone_only_when_asked_and_the_system_can() {
+    for (wanted, works, isolated) in [(true, true, true), (false, true, false), (true, false, false)] {
+        let rig = rig();
+        if works {
+            lock(&rig.camera.broken).push("alone".to_owned());
+        }
+        let (session, _) = rig.open(quiet().with_isolate_window(wanted));
+        rig.pick(session, None);
+        let event = rig.event();
+        assert_eq!(event["what"], "done");
+        assert_eq!(event.to_string().contains("\"isolated\":true"), isolated, "{event}");
+    }
 }

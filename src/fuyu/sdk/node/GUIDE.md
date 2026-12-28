@@ -897,6 +897,24 @@ export default definePlugin<{ outputs: Output[]; problem: string }, Act>({
 - **平台支持与错误码**。Windows 和 macOS 都支持列举、监听插拔与外部切换及改默认输出；系统不允许切换时回 `unsupported`，设备已断开或 `id` 不存在回 `not-found`，空 `id` 回 `bad-params`。其他平台没有桌面宿主实现，调用回 `unsupported`。
 - **假主程序测试**。用 `host.serve(AudioV1, { outputs: () => list, set_output: ({ id }) => { … } })` 接管调用，用 `host.emit(AudioV1.states.outputs, list)` 推送插拔或外部切换后的新列表。
 
+### 单个窗口截图和识别语言
+
+`fuyu.uses` 按需写 `screen/v1`、`screen-pick/v1`、`ocr/v1`。
+
+```ts
+const screen = cx.service(ScreenV1)
+await screen.capture({ source: { window: id }, to: path, windowShadow: false })
+await cx.service(ScreenPickV1).open({ isolateWindow: true })
+const { installed, addable } = await cx.service(OcrV1).languages(null)
+if (!installed.length && addable) await cx.service(OcrV1).open_language_settings(null)
+```
+
+- `capture` 的 `window` 来源只截那一个窗口；不许被截屏的窗口回 `failed`，Mac 没有录屏权限回 `os-permission`。`windowShadow` 只有 macOS 支持，Windows 回 `unsupported`。
+- `isolateWindow` 让框选时点中的单个窗口不带遮挡。回来的 `shot.isolated` 说明有没有做到：画过东西、抓不到或窗口跨出屏幕时没有。
+- `installed` 为空时认字回 `unsupported`。`open_language_settings` 只有 Windows 支持，macOS 回 `unsupported`。
+- Windows 上带 `Shift` 的数字快捷键按小键盘数字也会触发。
+- 假主程序用 `host.serve(OcrV1, { languages: () => ({ installed: [], addable: true }), open_language_settings: () => null })` 接管。
+
 ### 放声音和 Windows N / KN 版
 
 Windows N / KN 版没装「媒体功能包」时，`AudioV1` 的 `play` 只能放 PCM 的 WAV（浮屿自带提示音就是这种）；放 mp3 这类别的格式回 `unsupported`。要在所有机器上都响，音频文件用 16 位 PCM 的 WAV。

@@ -493,3 +493,17 @@ fn lines_across_the_tiles_of_a_wide_picture_stay_whole_and_blocks_stay_apart() {
         }
     }
 }
+
+#[test]
+fn an_engine_without_a_language_list_says_it_cannot_instead_of_answering_an_empty_one() {
+    struct Mute;
+    impl Engine for Mute {
+        fn read(&self, _: RgbaImage) -> app_system_base::Result<Reading> {
+            Ok(Reading::default())
+        }
+    }
+    let dir = TestDir::new("ocr-languages");
+    let reader = Reader::with_engine(loader(&dir), Box::new(Mute));
+    assert_eq!(reader.languages().unwrap_err().code, Code::Unsupported);
+    assert_eq!(reader.open_language_settings().unwrap_err().code, Code::Unsupported);
+}

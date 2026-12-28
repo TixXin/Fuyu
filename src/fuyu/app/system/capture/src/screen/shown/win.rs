@@ -8,7 +8,7 @@ use windows::{
         Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
         UI::WindowsAndMessaging::{
             EnumWindows, GetWindowDisplayAffinity, GetWindowRect, IsIconic, IsWindow,
-            IsWindowVisible, WDA_EXCLUDEFROMCAPTURE,
+            IsWindowVisible, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
         },
     },
     core::BOOL,
@@ -68,6 +68,11 @@ fn cloaked(window: HWND) -> bool {
     let size = size_of::<u32>() as u32;
     unsafe { DwmGetWindowAttribute(window, DWMWA_CLOAKED, (&raw mut value).cast(), size) }.is_ok()
         && value != 0
+}
+
+pub fn barred(window: HWND) -> bool {
+    let mut affinity = 0u32;
+    unsafe { GetWindowDisplayAffinity(window, &mut affinity) }.is_ok() && affinity != WDA_NONE.0
 }
 
 fn left_out(window: HWND) -> bool {

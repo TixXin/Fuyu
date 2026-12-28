@@ -20,7 +20,7 @@ use windows::Win32::{
         },
         WindowsAndMessaging::{
             CallNextHookEx, GetForegroundWindow, GetWindowThreadProcessId, HC_ACTION, HHOOK,
-            KBDLLHOOKSTRUCT, LLKHF_INJECTED, PostMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
+            KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, PostMessageW, SetWindowsHookExW, UnhookWindowsHookEx,
             WH_KEYBOARD_LL, WM_APP, WM_KEYDOWN, WM_SYSKEYDOWN,
         },
     },
@@ -28,6 +28,7 @@ use windows::Win32::{
 
 use super::{
     Accelerator, OnPress, OnRecorded,
+    numpad::{Event, Numpad},
     parse::{ALT, CONTROL, SHIFT, WIN},
     rule::{Keys, Out, Step},
 };
@@ -38,6 +39,7 @@ const MASK_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 #[derive(Default)]
 struct State {
     keys: Keys,
+    numpad: Numpad,
     claims: Vec<(u64, OnPress)>,
     recorder: Option<(u64, OnRecorded)>,
     outbox: VecDeque<Out>,
@@ -220,10 +222,19 @@ fn key_input(flags: KEYBD_EVENT_FLAGS) -> INPUT {
     }
 }
 
-fn handle(shared: &Shared, key: u32, pressed: bool) -> bool {
-    let step: Step = lock(&shared.state)
-        .keys
-        .step(key, pressed, modifiers(), in_front());
+fn handle(shared: &Shared, event: &Event) -> bool {
+    let step: Step = {
+        let mut state = lock(&shared.state);
+        let State { keys, numpad, .. } = &mut *state;
+        let held = modifiers();
+        let translated = numpad.translate(event, |key| {
+            !keys.recording && keys.claims.iter().any(|(_, claim)| claim.key == key && claim.modifiers == held | SHIFT)
+        });
+        match translated {
+            Some(key) => keys.step(key, event.pressed, held | SHIFT, in_front()),
+            None => keys.step(event.key, event.pressed, held, in_front()),
+        }
+    };
     if step.mask {
         let inputs = [key_input(KEYBD_EVENT_FLAGS(0)), key_input(KEYEVENTF_KEYUP)];
         unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
@@ -240,10 +251,15 @@ unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) ->
     if code == HC_ACTION as i32 {
         let event = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         let injected = event.flags.0 & LLKHF_INJECTED.0 != 0;
-        let pressed = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+        let seen = Event {
+            key: event.vkCode,
+            scan: event.scanCode,
+            extended: event.flags.0 & LLKHF_EXTENDED.0 != 0,
+            pressed: matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN),
+        };
         if !injected {
             let shared = CURRENT.with(|current| current.borrow().clone());
-            if shared.is_some_and(|shared| handle(&shared, event.vkCode, pressed)) {
+            if shared.is_some_and(|shared| handle(&shared, &seen)) {
                 return LRESULT(1);
             }
         }

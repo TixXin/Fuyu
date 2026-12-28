@@ -2,16 +2,20 @@ use std::{marker::PhantomData, os::windows::process::CommandExt, process::Comman
 
 use app_system_base::{Error, Result};
 use image::{RgbaImage, imageops};
+use fuyu_system_image::ocr::Languages;
 use windows::{
     Globalization::Language,
     Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap},
     Media::Ocr::OcrEngine,
     Storage::Streams::DataWriter,
-    Win32::System::{
-        Threading::CREATE_NO_WINDOW,
-        WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
+    Win32::{
+        System::{
+            Threading::CREATE_NO_WINDOW,
+            WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
+        },
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
     },
-    core::HSTRING,
+    core::{HSTRING, w},
 };
 
 use super::{
@@ -52,6 +56,25 @@ fn installed() -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+pub(super) fn languages() -> Result<Languages> {
+    let _apartment = Apartment::enter()?;
+    let found = OcrEngine::AvailableRecognizerLanguages().map_err(failed)?;
+    let mut installed = Vec::new();
+    for language in found {
+        installed.push(language.LanguageTag().map_err(failed)?.to_string_lossy());
+    }
+    Ok(Languages::new(installed, true))
+}
+
+pub(super) fn open_language_settings() -> Result<()> {
+    let started = unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:regionlanguage"), None, None, SW_SHOWNORMAL) };
+    if started.0 as usize > 32 {
+        Ok(())
+    } else {
+        Err(Error::failed("the language settings could not be opened"))
+    }
 }
 
 fn engine_for(tag: &str) -> Option<OcrEngine> {

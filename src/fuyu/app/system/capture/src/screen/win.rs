@@ -131,6 +131,9 @@ impl Camera for System {
     fn window(&self, window: &str) -> Result<(Rect, Picture)> {
         let window = shown::parse(window)?;
         let _physical = gdi::Physical::enter();
+        if shown::barred(window) {
+            return Err(Error::failed("this window cannot be captured"));
+        }
         if shown::minimized(window) {
             return Err(Error::failed("the window is minimized"));
         }

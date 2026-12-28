@@ -2163,6 +2163,14 @@ cx.send(async move {
 
 `Rect { x: i32, y: i32, width: i32, height: i32 }`，物理像素。订阅 `displays()` 来 `Displays`；`brightness()` 来 `BrightnessState { now: Option<Brightness>, problem: Option<String> }`。这里的 `Point` 和界面的 `fuyu_plugin::Point` 重名。
 
+### 单个窗口和识别语言
+
+- **只截一个窗口**：`capture` 传 `Source::Window(id)` 就不带遮挡。声明了不许被截屏的窗口报 `failed`，不会给黑图；Mac 没给录屏权限报 `os-permission`。
+- **窗口阴影**：`Capture::new(Source::Window(id)).with_window_shadow(true)`，只有 macOS 支持，Windows 报 `unsupported`。图比 `area` 大出阴影那一圈，`area` 仍是窗口本身。
+- **框选时点单个窗口**：`ScreenPickV1::open` 传 `Open::new().with_isolate_window(true)`。用户点中一个窗口、没画任何东西时，单独抓那个窗口（抓的是点下去那一刻），回来的 `Shot.isolated` 是 `true`。画过东西、抓不到、窗口跨出屏幕时仍给冻结画面上裁的图，`isolated` 是 `false`。
+- **装了哪些识别语言**：`ocr/v1` 的 `languages` 返回 `Languages { installed: Vec<String>, addable: bool }`。`installed` 为空时 `recognize` 报 `unsupported`。`addable` 为真（只有 Windows）时可以调 `open_language_settings` 打开系统的语言设置；macOS 的识别语言是系统自带的，调它报 `unsupported`。测试里用 `FakeOcr::set_languages`、`opened_settings()`。
+- **小键盘数字**：Windows 上带 `Shift` 的数字快捷键（如 `Ctrl+Shift+1`）按小键盘的数字也会触发。
+
 ### 摄像头麦克风、大写键 `DeviceV1`
 
 | 方法 | 参数 | 返回 |
