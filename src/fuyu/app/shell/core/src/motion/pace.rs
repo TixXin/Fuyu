@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use super::curve::{Curve, EASE_IN_OUT, EASE_OUT, EASE_OUT_EXPO, OVERSHOOT};
 
-pub const BEND_LOW: f64 = -0.4;
-pub const BEND_HIGH: f64 = 1.4;
+pub const BEND_LOW: f64 = -0.3;
+pub const BEND_HIGH: f64 = 1.3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

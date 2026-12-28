@@ -6,8 +6,9 @@ use app_kit::{
     form::{Control, Field, FormEvent, Section, Value},
     look_card::{Beat, LookCard, LookWall, Playing, Reel, Scene},
     select::Select,
+    icon::Icon,
     slider::Slider,
-    stack::Stack,
+    stack::{Align, Stack},
     text::Text,
     unit,
 };
@@ -185,7 +186,7 @@ impl FreshSettings {
             (("收起", "Closing"), Direction::Close, "motion.close_speed", "motion.close_pace", CLOSE_BEND),
         ];
         let columns = sides.into_iter().filter_map(|(title, direction, speed, pace, bend)| {
-            let card = div().w_full().flex().flex_col().gap(theme.space(Size::S)).p(theme.space(Size::M))
+            let card = div().w_full().flex().flex_col().gap(theme.space(Size::M)).p(theme.space(Size::L))
                 .rounded(theme.radius(Radius::Large)).bg(theme.colors.card)
                 .child(self.speed_row(speed, theme, cx)?)
                 .child(self.pace_row(pace, theme, cx)?)
@@ -241,13 +242,34 @@ impl FreshSettings {
                 let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
             });
         let numbers = SharedString::from(format!("({x1:.2}, {y1:.2})  ({x2:.2}, {y2:.2})"));
-        let shown = div().w_full().flex().flex_col().items_center()
+        let shown = self.curves_open.then(|| div().w_full().flex().flex_col().items_center().gap(theme.space(Size::Xs))
             .child(div().w_full().max_w(unit(PAD)).child(pad))
-            .child(Text::plain(SharedString::from(format!("motion-{ends}-points")), numbers).size(Size::S).paint(Tone::Dim));
-        let fold = Stack::new(SharedString::from(format!("motion-{ends}-fold")))
-            .title(say(("曲线控制点", "Curve points"), theme.lang))
-            .open(false);
-        Some(fold.child(shown).into_any_element())
+            .child(Text::plain(SharedString::from(format!("motion-{ends}-points")), numbers).size(Size::S).paint(Tone::Dim)));
+        Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
+            .child(self.curves_fold(ends, theme, cx))
+            .children(shown)
+            .into_any_element())
+    }
+
+    fn curves_fold(&self, ends: &str, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let open = self.curves_open;
+        let title = say(("曲线控制点", "Curve points"), theme.lang);
+        let told = if open { ("收起曲线控制点", "Hide curve points") } else { ("展开曲线控制点", "Show curve points") };
+        let folding = cx.weak_entity();
+        let line = Stack::new(SharedString::from(format!("motion-{ends}-fold")))
+            .across()
+            .align(Align::Between)
+            .padded(Size::S)
+            .name(say(told, theme.lang))
+            .on_press(move |_, cx| {
+                let _ = folding.update(cx, |this, cx| {
+                    this.curves_open = !this.curves_open;
+                    cx.notify();
+                });
+            })
+            .child(Text::plain(SharedString::from(format!("motion-{ends}-fold-title")), title))
+            .child(Icon::new(if open { "chevron-up" } else { "chevron-down" }).size(Size::S).paint(Tone::Dim));
+        div().mx(-theme.space(Size::S)).mb(-theme.space(Size::S)).child(line).into_any_element()
     }
 
     pub(super) fn switching(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {

@@ -8,7 +8,9 @@ use crate::{
 };
 
 const SIDE: u16 = 220;
+const TALL: u16 = 188;
 const PAD: f32 = 14.0;
+const EDGE: f32 = 8.0;
 const STEPS: u16 = 48;
 
 #[derive(IntoElement)]
@@ -54,15 +56,19 @@ impl Plot {
         f32::from(SIDE) - PAD * 2.0
     }
 
+    fn rise() -> f32 {
+        f32::from(TALL) - EDGE * 2.0
+    }
+
     fn spot(self, x: f64, y: f64) -> Spot {
         let up = (self.high - y) / (self.high - self.low);
-        (PAD + x as f32 * Self::span(), PAD + up as f32 * Self::span())
+        (PAD + x as f32 * Self::span(), EDGE + up as f32 * Self::rise())
     }
 
     fn value(self, (x, y): Spot) -> (f64, f64) {
         let round = |value: f64| (value * 100.0).round() / 100.0;
         let across = f64::from((x - PAD) / Self::span()).clamp(0.0, 1.0);
-        let up = f64::from((y - PAD) / Self::span());
+        let up = f64::from((y - EDGE) / Self::rise());
         (round(across), round((self.high - up * (self.high - self.low)).clamp(self.low, self.high)))
     }
 
@@ -113,7 +119,7 @@ impl RenderOnce for CurvePad {
         let trace = if draft.is_some() { Vec::new() } else { self.trace };
         let shown = draft.unwrap_or(saved);
         let send = self.send;
-        Canvas::new(self.id, self.name, SIDE, SIDE, plot.ops(shown, &trace)).on_point(move |(phase, at), window, cx| {
+        Canvas::new(self.id, self.name, SIDE, TALL, plot.ops(shown, &trace)).on_point(move |(phase, at), window, cx| {
             let done = matches!(phase, Phase::Click | Phase::End);
             let points = held.update(cx, |held, cx| {
                 let mut points = held.draft.unwrap_or(saved);
