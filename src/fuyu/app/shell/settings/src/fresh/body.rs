@@ -102,6 +102,7 @@ impl FreshSettings {
                 column = column.child(self.about_links(theme.lang));
             }
             if self.at == GENERAL {
+                column = column.children(self.restoration_entry(theme, cx));
                 let mut notices = self.general_feedback(theme, cx);
                 latest = notices.pop();
                 column = column.children(notices);

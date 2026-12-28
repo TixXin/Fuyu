@@ -278,6 +278,7 @@ impl FreshSettings {
         };
         if !hidden {
             made.observe_saves(window, cx);
+            made.observe_restoration(window, cx);
         }
         made.turn_stage(window, cx);
         made.reload(cx);
@@ -357,6 +358,7 @@ impl FreshSettings {
             let left = std::mem::replace(&mut self.at, to);
             self.trail.left((left, origin));
             self.left_page();
+            self.restoration_page(cx);
             self.look_at_apps();
             self.problem = None;
             self.arrive.start(deeper, cx);
@@ -526,6 +528,7 @@ impl FreshSettings {
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
+        self.prepare_restoration(theme.lang, window, cx);
         if self.panels.speak(&self.known, window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
