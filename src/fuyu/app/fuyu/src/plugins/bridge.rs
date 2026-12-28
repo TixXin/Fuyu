@@ -8,8 +8,10 @@ use std::{
 
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
+use app_shell_core::arbiter::banner::Closed as BannerClosed;
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
+use app_shell_ui::{AnswerCard, AnswerReceipt, AnswerReply, AnswerRequest};
 use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
@@ -29,6 +31,8 @@ use super::{
     takes::Takes,
     wings::Wings,
 };
+
+pub(super) mod answer;
 
 type Keeping = (PathBuf, home::OldLayout);
 type OpenSettings = Box<dyn Fn(Selection)>;
@@ -326,13 +330,17 @@ impl Bridge {
     }
 
     pub(super) fn release_banner(&self, at: &At, cx: &mut App) {
-        self.failed.borrow_mut().remove(at);
-        self.mark_read(at.clone(), false, cx);
-        self.drawn.borrow_mut().remove(at);
         let pending = self.pending_banners.borrow().get(at).copied();
         if pending.is_some() && pending != self.kernel().and_then(|kernel| kernel.banner_revision(&at.plugin, &at.surface.id)) {
             self.pending_banners.borrow_mut().remove(at);
         }
+        self.release_drawn_banner(at, cx);
+    }
+
+    fn release_drawn_banner(&self, at: &At, cx: &mut App) {
+        self.failed.borrow_mut().remove(at);
+        self.mark_read(at.clone(), false, cx);
+        self.drawn.borrow_mut().remove(at);
         self.views.borrow_mut().remove(at);
         self.refresh.borrow_mut().cancel(at);
         self.pictures.forget(at, cx);
@@ -429,6 +437,18 @@ impl Host for Bridge {
 
     fn inspect_banner(&self, banner: &app_shell_core::arbiter::banner::Banner, action: &str, _: &mut App) -> bool {
         self.inspect(banner, action)
+    }
+
+    fn submit_answer(&self, request: &AnswerRequest, cx: &mut App) -> AnswerReply {
+        self.submit_request(request, cx)
+    }
+
+    fn answer_status(&self, request: &AnswerRequest, _: &mut App) -> AnswerReceipt {
+        request.receipt(self.request_status(request))
+    }
+
+    fn request_closed(&self, card: &AnswerCard, why: BannerClosed, cx: &mut App) {
+        self.close_request(card, why, cx);
     }
 
     fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
@@ -533,7 +553,7 @@ impl Host for Bridge {
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
                 let at = At::new(&plugin, Point::Banner, &id);
-                let revision = self.drawn_revision(&at);
+                let revision = self.legacy_press_revision(&at);
                 if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
                     use app_kernel::AnswerOutcome;
                     let (action, seal) = convert::unpacked(action);
@@ -552,6 +572,9 @@ impl Host for Bridge {
             Deed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             Deed::BannerClosed { plugin, id, why } => {
                 let at = At::new(&plugin, Point::Banner, &id);
+                if !self.accepts_legacy_close(&at, why) {
+                    return;
+                }
                 let revision = self.drawn_revision(&at);
                 if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
                     kernel.finish_banner(&plugin, &id, revision, convert::closed(why));

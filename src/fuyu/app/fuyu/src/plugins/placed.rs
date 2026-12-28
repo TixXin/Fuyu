@@ -283,6 +283,9 @@ impl Bridge {
                 log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
                 match reply {
                     Reply::Shown | Reply::Queued { .. } => {
+                        if request {
+                            bridge.offer_answers(&at, island, &kernel);
+                        }
                         bridge.offer_inspection(&at, island, banner.on);
                         bridge.views.borrow_mut().remove(&at);
                         bridge.refresh.borrow_mut().cancel(&at);

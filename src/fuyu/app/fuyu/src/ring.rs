@@ -21,6 +21,7 @@ use app_shell_ui::{
     TrailTarget,
 };
 use app_shell_ui::{PauseReply, PauseRequest};
+use app_shell_ui::{AnswerCard, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest};
 use app_system_base::timer::{DueSink, Presentation, Timer};
 use fuyu_system_base::timer::{Due, Notice};
 use futures::channel::mpsc::UnboundedSender;
@@ -341,6 +342,26 @@ impl Host for Desktop {
 
     fn inspect_banner(&self, banner: &Banner, action: &str, cx: &mut App) -> bool {
         self.plugin_banner(&banner.plugin) && self.plugins.inspect_banner(banner, action, cx)
+    }
+
+    fn submit_answer(&self, request: &AnswerRequest, cx: &mut App) -> AnswerReply {
+        if !self.plugin_banner(request.card().plugin()) {
+            return AnswerReply::Unsupported;
+        }
+        self.plugins.submit_answer(request, cx)
+    }
+
+    fn answer_status(&self, request: &AnswerRequest, cx: &mut App) -> AnswerReceipt {
+        if !self.plugin_banner(request.card().plugin()) {
+            return request.receipt(AnswerOutcome::Unknown);
+        }
+        self.plugins.answer_status(request, cx)
+    }
+
+    fn request_closed(&self, card: &AnswerCard, why: Closed, cx: &mut App) {
+        if self.plugin_banner(card.plugin()) {
+            self.plugins.request_closed(card, why, cx);
+        }
     }
 
     fn dismiss_action(&self, banner: &Banner) -> Option<String> {
