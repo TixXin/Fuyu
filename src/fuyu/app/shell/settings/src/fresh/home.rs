@@ -48,6 +48,7 @@ const LONGEST: u32 = 2048;
 pub(super) use act::{Act, Does, Poke};
 
 pub(super) struct Stage {
+    real: Option<gpui::WeakEntity<Island>>,
     island: Option<Entity<Island>>,
     wall: Wall,
     mists: Vec<(Material, Arc<RenderImage>)>,
@@ -151,6 +152,7 @@ impl Stage {
             (Wall::Coming, Self::wallpaper(cx))
         };
         Self {
+            real: real.map(Entity::downgrade),
             island, wall, mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
             board: Board::default(),
             processing: None,

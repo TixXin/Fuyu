@@ -4,12 +4,34 @@ use app_shell_core::{
     place::MonitorFollow,
     settings::IslandForm,
 };
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, relative};
+use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, relative, prelude::FluentBuilder};
 
 use super::{FreshSettings, pages};
 use crate::row::say;
 
+#[derive(Clone)]
+struct Moving;
+
+impl Render for Moving {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().w(unit(42.0)).h(unit(12.0)).rounded_full().bg(Theme::of(cx).colors.accent)
+    }
+}
+
 impl FreshSettings {
+    fn real(&self) -> Option<gpui::Entity<app_shell_ui::Island>> {
+        self.stage.real.as_ref()?.upgrade()
+    }
+
+    fn move_island(&mut self, screen: &app_shell_native::Screen, cx: &mut Context<Self>) {
+        let Some(real) = self.real() else { return };
+        let moved = real.update(cx, |island, cx| island.place_on_display(screen, cx));
+        if !moved {
+            self.say_problem(crate::Word::NotDone, "conflict", cx);
+        }
+        cx.notify();
+    }
+
     fn behavior_summary(&self, lang: Lang) -> String {
         let set = &self.known.island;
         let zh = lang == Lang::Zh;
@@ -49,25 +71,46 @@ impl FreshSettings {
     }
 
     fn display_map(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let displays = cx.displays();
-        let bounds = displays.iter().map(|screen| screen.bounds()).reduce(|a, b| a.union(&b))?;
-        let primary = cx.primary_display().map(|screen| screen.id());
+        let real = self.real()?;
+        let displays = real.read(cx).island_displays();
+        let left = displays.iter().map(|(display, _)| display.area.left).min()?;
+        let top = displays.iter().map(|(display, _)| display.area.top).min()?;
+        let wide = (displays.iter().map(|(display, _)| display.area.right).max()? - left).max(1) as f32;
+        let tall = (displays.iter().map(|(display, _)| display.area.bottom).max()? - top).max(1) as f32;
         let set = &self.known.island;
-        let (wide, tall) = (f32::from(bounds.size.width).max(1.0), f32::from(bounds.size.height).max(1.0));
-        let map = div().relative().w_full().max_w(unit((116.0 * wide / tall).clamp(100.0, 620.0))).mx_auto().h(unit(116.0));
-        let monitors = displays.iter().enumerate().map(|(index, screen)| {
-            let at = screen.bounds();
-            let main = Some(screen.id()) == primary;
-            let label = if main { say(("主屏", "Main"), theme.lang).to_string() } else { (index + 1).to_string() };
-            div().absolute().left(relative(f32::from(at.left() - bounds.left()) / wide))
-                .top(relative(f32::from(at.top() - bounds.top()) / tall))
-                .w(relative(f32::from(at.size.width) / wide)).h(relative(f32::from(at.size.height) / tall))
-                .p(unit(2.0)).child(div().size_full().rounded_md().overflow_hidden()
-                    .bg(theme.colors.sunken).border_1().border_color(if main { theme.colors.accent } else { theme.colors.line })
-                    .flex().items_center().justify_center().child(label))
+        let manual = set.screen == MonitorFollow::Primary;
+        let map = div().relative().w_full().max_w(unit((136.0 * wide / tall).clamp(100.0, 620.0))).mx_auto().h(unit(136.0));
+        let monitors = displays.iter().enumerate().map(|(index, (screen, here))| {
+            let at = screen.area;
+            let label = if screen.primary { say(("主屏", "Main"), theme.lang).to_string() } else { (index + 1).to_string() };
+            let (click, drop_at) = (cx.weak_entity(), cx.weak_entity());
+            let (target, landing) = (screen.clone(), screen.clone());
+            let accent = theme.colors.accent;
+            let height = at.height().max(1) as f32;
+            let marker = (*here).then(|| div().id("island-marker").absolute().top(unit(3.0)).w(relative(0.25)).h(unit(9.0))
+                .rounded_full().bg(accent).when(manual, |made| made.cursor_pointer().on_drag(Moving, |_, _, _, cx| cx.new(|_| Moving))));
+            let work = div().absolute().left(relative((screen.work.left - at.left) as f32 / at.width().max(1) as f32))
+                .top(relative((screen.work.top - at.top) as f32 / height))
+                .w(relative(screen.work.width() as f32 / at.width().max(1) as f32))
+                .h(relative(screen.work.height() as f32 / height)).bg(theme.colors.surface);
+            let notch = screen.notch.map(|cut| div().absolute().top_0()
+                .w(relative(cut.width() as f32 / at.width().max(1) as f32)).h(relative(cut.height() as f32 / height)).bg(theme.colors.text));
+            div().absolute().left(relative((at.left - left) as f32 / wide)).top(relative((at.top - top) as f32 / tall))
+                .w(relative(at.width() as f32 / wide)).h(relative(height / tall)).p(unit(2.0))
+                .child(div().id(("display", index)).relative().size_full().rounded_md().overflow_hidden()
+                    .bg(theme.colors.line_strong).border_1().border_color(if *here { accent } else { theme.colors.line })
+                    .flex().items_center().justify_center().child(work).children(notch).children(marker)
+                    .child(div().relative().child(label))
+                    .when(manual, |made| made.cursor_pointer().drag_over::<Moving>(move |style, _, _, _| style.border_color(accent))
+                        .on_drop(move |_: &Moving, _, cx| {
+                            let _ = drop_at.update(cx, |this, cx| this.move_island(&landing, cx));
+                        })
+                        .on_click(move |_, _, cx| {
+                            let _ = click.update(cx, |this, cx| this.move_island(&target, cx));
+                        })))
         });
         let follow = match set.screen {
-            MonitorFollow::Primary => ("主屏", "Main display"),
+            MonitorFollow::Primary => ("拖动岛或点选屏幕", "Drag the island or pick a display"),
             MonitorFollow::Cursor => ("跟随鼠标", "Follows pointer"),
             MonitorFollow::Foreground => ("跟随前台窗口", "Follows front window"),
         };
@@ -77,11 +120,18 @@ impl FreshSettings {
         }
         let reset = cx.weak_entity();
         let back = Button::new("primary-display", say(("切回主屏", "Use main display"), theme.lang)).size(Size::S)
-            .disabled(set.screen == MonitorFollow::Primary)
             .on_press(move |window, cx| {
-                let _ = reset.update(cx, |this, cx| this.topic_event(&app_kit::form::FormEvent::Change {
-                    key: "island/screen".into(), value: app_kit::form::Value::Text("primary".into()),
-                }, window, cx));
+                let _ = reset.update(cx, |this, cx| {
+                    if this.known.island.screen != MonitorFollow::Primary {
+                        this.topic_event(&app_kit::form::FormEvent::Change {
+                            key: "island/screen".into(), value: app_kit::form::Value::Text("primary".into()),
+                        }, window, cx);
+                    }
+                    if let Some(island) = this.real() {
+                        island.update(cx, |island, cx| island.send_home(cx));
+                    }
+                    cx.notify();
+                });
             });
         Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
             .child(map.children(monitors))
