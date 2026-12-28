@@ -32,7 +32,8 @@ const MARK_TAIL: f32 = 4.0;
 pub(super) struct Resize {
     pull: Option<Drag>,
     controls: Vec<Bounds<Pixels>>,
-    guarded_side: Option<Bounds<Pixels>>,
+    guarded_control: Option<Bounds<Pixels>>,
+    control_origin: Option<(i32, i32, f64)>,
     at: Option<(f64, f64)>,
     hover: Hover,
     wait: Option<Task<()>>,
@@ -95,7 +96,7 @@ impl Drag {
 impl Resize {
     fn clear_hover(&mut self) {
         self.at = None;
-        self.guarded_side = None;
+        self.guarded_control = None;
         self.hover = Hover::default();
         self.wait = None;
         self.fade = None;
@@ -286,8 +287,8 @@ impl Island {
         let zone = panel_zone(at, size, grips.flipped());
         let position = point(px(x as f32), px(y as f32));
         let handle = grips.hit(at, size).filter(|handle| {
-            if matches!(handle, Handle::Left | Handle::Right)
-                && self.resize.guarded_side.is_some_and(|area| area.contains(&position))
+            if (handle.is_corner() || matches!(handle, Handle::Left | Handle::Right))
+                && self.resize.guarded_control.is_some_and(|area| area.contains(&position))
             {
                 return false;
             }
@@ -336,10 +337,10 @@ impl Island {
             return;
         }
         self.resize.at = spot;
-        if let Some(area) = self.resize.guarded_side
+        if let Some(area) = self.resize.guarded_control
             && !spot.is_some_and(|(x, y)| area.contains(&point(px(x as f32), px(y as f32))))
         {
-            self.resize.guarded_side = None;
+            self.resize.guarded_control = None;
         }
         self.refresh_grip(cx);
     }
@@ -421,15 +422,17 @@ impl Island {
             self.resize.natural = (self.settings.bar_mode == WidthMode::Auto).then_some(start.width);
         }
         let hold = bar && self.settings.bar_resize == BarResize::Hold;
-        let after = now(cx) + if hold { DRAG_HOLD.as_secs_f64() * 1000.0 } else { 0.0 };
+        let pressed = now(cx);
+        let after = pressed + if hold { DRAG_HOLD.as_secs_f64() * 1000.0 } else { 0.0 };
         let reset = (handle == Handle::Grab && event.click_count == 2).then(|| self.default_size(&key));
         self.resize.at = Some(at);
+        self.resize.guarded_control = None;
         let lift = self.put.layout().filter(|_| handle.lifts()).and_then(|layout| self.lift(shape, &layout));
         self.resize.pull = Some(Drag {
             held: handle, fits: bar && event.click_count == 2, lift, pull, grips, start, original: self.stored_size(&key), key, usual: self.settings.panel,
             reset, moved: false, after, change: None,
         });
-        self.reset_page_gestures();
+        self.interrupt_page_gestures(pressed);
         self.session.stand_down();
         self.forget_click();
         self.close_peek(true);
@@ -699,11 +702,13 @@ impl Island {
     }
 
     pub(super) fn grips(&mut self, theme: &Theme, shape: Outline, cx: &Context<Self>) -> Vec<AnyElement> {
-        if let Some((x, y)) = self.resize.at && !self.resizing() {
+        let window = self.put.window();
+        let origin = (window.left, window.top, self.put.scale());
+        if self.resize.control_origin.replace(origin) != Some(origin) || self.face != Face::Panel {
+            self.resize.guarded_control = None;
+        } else if let Some((x, y)) = self.resize.at && !self.resizing() && self.resize.guarded_control.is_none() {
             let at = point(px(x as f32), px(y as f32));
-            if let Some(control) = self.resize.controls.iter().find(|area| area.contains(&at)) {
-                self.resize.guarded_side = Some(*control);
-            }
+            self.resize.guarded_control = self.resize.controls.iter().find(|area| area.contains(&at)).copied();
         }
         self.resize.controls.clear();
         let alt = self.resize.alt && !self.resizing();
