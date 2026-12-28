@@ -80,7 +80,7 @@ fn put_back(now: &mut LookSettings, before: &LookSettings) {
 fn columns(window: &Window) -> u16 {
     let one = f32::from(window.rem_size()) / 16.0;
     let wide = f32::from(window.viewport_size().width) / one;
-    let sheet = if wide < 712.0 { wide } else { wide - SideShell::SIDE };
+    let sheet = if wide < 712.0 { wide - SideShell::RAIL } else { wide - SideShell::SIDE };
     match (sheet - SideShell::INSET * 2.0).min(super::body::FORM_WIDTH) {
         wide if wide >= 660.0 => 6,
         wide if wide >= 460.0 => 4,

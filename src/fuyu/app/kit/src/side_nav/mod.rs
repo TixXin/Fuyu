@@ -1,3 +1,4 @@
+mod rail;
 mod state;
 
 use std::rc::Rc;
@@ -6,6 +7,7 @@ use gpui::{AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, 
 
 use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
+pub use rail::NavRail;
 pub use state::{NavPicked, NavState};
 
 pub(crate) const ROW: f32 = 30.0;

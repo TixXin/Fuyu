@@ -9,7 +9,8 @@ use app_kit::{
     empty::{Empty, EmptyKind},
     icon::Icon,
     input::{EditorFocus, Input, InputSent, InputSpec, SendWhen, draw, editor_focus},
-    side_nav::{NavItem, NavPicked, NavSection, NavState, SideNav},
+    side_nav::{NavItem, NavPicked, NavRail, NavSection, NavState, SideNav},
+    side_shell::Sides,
     text::{Span, Text},
     unit,
 };
@@ -268,6 +269,25 @@ impl Panels {
 
     pub(super) fn wide() -> f32 {
         Capsule::wide(3)
+    }
+
+    pub(super) fn rail(&self, sides: &Entity<Sides>, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
+        let mut groups = pages::menu(self.lang, &self.layout);
+        for row in groups.iter_mut().flat_map(|group| &mut group.items) {
+            row.mark = marks::of(&self.marks, &row.id);
+        }
+        let about = pages::about(self.lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
+        let (menu, sides, back) = (self.menu.clone(), sides.clone(), self.back.clone());
+        let picked = menu.read(cx).picked().clone();
+        move |on_right, _, cx| {
+            let (menu, open) = (menu.clone(), sides.clone());
+            let rail = NavRail::new(("rail-pages", usize::from(on_right)), picked.clone())
+                .foot(about.clone())
+                .foot_action(super::about::quit_button(back.clone(), cx))
+                .on_pick(move |id, _, cx| menu.update(cx, |menu, cx| menu.pick(&id, cx)))
+                .on_group(move |_, cx| open.update(cx, Sides::toggle));
+            groups.iter().cloned().fold(rail, NavRail::section).into_any_element()
+        }
     }
 
     pub(super) fn sidebar(&self, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
