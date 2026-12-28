@@ -45,6 +45,7 @@ impl Island {
     }
 
     pub(super) fn bar_item_at(&self, spot: (f64, f64)) -> Option<SharedString> {
+        let spot = self.in_window(spot);
         let spots = self.peek.item_spots.borrow();
         spots
             .iter()

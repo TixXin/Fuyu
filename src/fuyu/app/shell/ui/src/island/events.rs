@@ -438,7 +438,6 @@ impl Island {
 
     pub(super) fn hover_blocked(&self) -> bool {
         self.is_hidden()
-            || self.picture.is_some()
             || self.resize.blocks_hover()
             || self.over_bar_grip()
             || self.holds_back()

@@ -3,6 +3,7 @@ mod board;
 mod edit;
 mod idle;
 mod link;
+mod live;
 mod panel;
 mod pull;
 mod save;
@@ -69,6 +70,7 @@ pub(super) struct Stage {
     acting: Option<act::Acting>,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
+    drawn_open: bool,
     idle: Vec<String>,
 }
 
@@ -110,6 +112,10 @@ impl Stage {
         if let Some(picture) = &island {
             cx.observe_in(picture, window, |this, _, window, cx| {
                 this.picture_changed(window, cx);
+                let is_open = this.stage.is_open(cx);
+                if std::mem::replace(&mut this.stage.drawn_open, is_open) != is_open {
+                    cx.notify();
+                }
             }).detach();
         }
         let order = cx.new(|cx| GroupOrder::new(OrderSpec::default(), window, cx));
@@ -139,6 +145,7 @@ impl Stage {
             acting: None,
             pulling: None,
             stays: false,
+            drawn_open: false,
             idle: Vec::new(),
         }
     }
@@ -220,9 +227,13 @@ impl FreshSettings {
         };
         let (pressed, pulled) = (cx.weak_entity(), cx.weak_entity());
         let is_telling = self.tried.is_some() || self.stage.pulling.is_some();
-        let card = card.hint(caption, is_telling).spot(at, word.shared(lang), move |window, cx| {
-            let _ = pressed.update(cx, |this, cx| this.turn_island(!is_open, window, cx));
-        });
+        let card = if is_open && self.stage_listens() {
+            card
+        } else {
+            card.hint(caption, is_telling).spot(at, word.shared(lang), move |window, cx| {
+                let _ = pressed.update(cx, |this, cx| this.turn_island(!is_open, window, cx));
+            })
+        };
         let is_middle = (at.center().x - self.stage.desk_at.get().size.width * 0.5).abs() < px(3.0);
         if !is_sizing || self.stage.is_vertical() || !is_middle {
             return card;
@@ -349,7 +360,7 @@ impl FreshSettings {
             });
         let desk = div().relative().flex_none().px(unit(SideShell::INSET))
             .pt(unit(if sheet < LOW { 12.0 } else { 24.0 }))
-            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang)))).child(wheel);
+            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.pointer_watch()).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang)))).child(wheel);
         let bottom = if sheet < LOW { theme.space(Size::M) } else { unit(SideShell::INSET) };
         let (above, along) = if sheet < LOW { (None, Some(desk)) } else { (Some(desk), None) };
         let editor = div().id("home-items").when(along.is_none(), |made| made.mt(theme.space(Size::S))).flex_1().min_h_0().w_full()
