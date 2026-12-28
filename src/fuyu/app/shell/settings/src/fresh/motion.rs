@@ -7,6 +7,7 @@ use app_kit::{
     look_card::{Beat, LookCard, LookWall, Playing, Reel, Scene},
     select::Select,
     slider::Slider,
+    stack::Stack,
     text::Text,
     unit,
 };
@@ -240,10 +241,13 @@ impl FreshSettings {
                 let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
             });
         let numbers = SharedString::from(format!("({x1:.2}, {y1:.2})  ({x2:.2}, {y2:.2})"));
-        Some(div().w_full().flex().flex_col().items_center()
+        let shown = div().w_full().flex().flex_col().items_center()
             .child(div().w_full().max_w(unit(PAD)).child(pad))
-            .child(Text::plain(SharedString::from(format!("motion-{ends}-points")), numbers).size(Size::S).paint(Tone::Dim))
-            .into_any_element())
+            .child(Text::plain(SharedString::from(format!("motion-{ends}-points")), numbers).size(Size::S).paint(Tone::Dim));
+        let fold = Stack::new(SharedString::from(format!("motion-{ends}-fold")))
+            .title(say(("曲线控制点", "Curve points"), theme.lang))
+            .open(false);
+        Some(fold.child(shown).into_any_element())
     }
 
     pub(super) fn switching(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
