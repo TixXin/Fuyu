@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use app_kernel::{Kernel, Placed, PluginState, PluginStates};
+use app_kernel::{Kernel, Placed, PluginState, PluginStates, TrailStamp};
 use app_shell_ui::Island;
 use fuyu_api::Point;
 use gpui::{Context, SharedString, WeakEntity};
@@ -18,9 +18,15 @@ const DECODERS: usize = 4;
 
 type Show<T> = fn(&Bridge, PlacedItems<T>, &mut Island, &mut Context<Island>);
 
+#[derive(Clone)]
+pub(super) struct TrailOwner {
+    pub(super) package: Rc<PluginState>,
+    pub(super) stamp: TrailStamp,
+}
+
 struct Source {
     placed: Placed,
-    owner: Rc<PluginState>,
+    owner: TrailOwner,
 }
 
 struct Decoded<T> {
@@ -30,18 +36,22 @@ struct Decoded<T> {
 }
 
 impl Source {
-    fn observe(before: Option<Rc<Self>>, placed: Placed, owner: &PluginState) -> Rc<Self> {
-        if let Some(old) = before && old.owner.same_package(owner) == Some(true) {
+    fn observe(before: Option<Rc<Self>>, placed: Placed, stamp: TrailStamp, package: &PluginState) -> Rc<Self> {
+        if let Some(old) = before && old.owner.package.same_package(package) == Some(true)
+            && old.owner.stamp.same_presence(&stamp)
+        {
             if old.matches(&placed) {
                 return old;
             }
             if old.placed.plugin == placed.plugin && old.placed.surface == placed.surface
                 && old.placed.revision < placed.revision
             {
-                return Rc::new(Self { placed, owner: old.owner.clone() });
+                let owner = TrailOwner { package: old.owner.package.clone(), stamp };
+                return Rc::new(Self { placed, owner });
             }
         }
-        Rc::new(Self { placed, owner: Rc::new(owner.clone()) })
+        let owner = TrailOwner { package: Rc::new(package.clone()), stamp };
+        Rc::new(Self { placed, owner })
     }
 
     fn matches(&self, one: &Placed) -> bool {
@@ -52,7 +62,9 @@ impl Source {
     }
 
     fn follows(&self, previous: &Self) -> bool {
-        Rc::ptr_eq(&self.owner, &previous.owner) && self.placed.revision > previous.placed.revision
+        Rc::ptr_eq(&self.owner.package, &previous.owner.package)
+            && self.owner.stamp.same_presence(&previous.owner.stamp)
+            && self.placed.revision > previous.placed.revision
     }
 }
 
@@ -64,7 +76,7 @@ pub(super) struct Refresh {
     current: HashMap<SharedString, Rc<Source>>,
     waiting: VecDeque<SharedString>,
     running: HashMap<SharedString, Rc<Source>>,
-    preview: Option<Rc<Source>>,
+    presenting: Option<Rc<Source>>,
     repaint: bool,
     reordered: bool,
 }
@@ -76,7 +88,7 @@ impl Refresh {
 
     pub(super) fn clear(&mut self) {
         self.reordered = true;
-        self.preview = None;
+        self.presenting = None;
         self.current.clear();
         self.order.clear();
         self.waiting.clear();
@@ -88,13 +100,16 @@ impl Refresh {
         self.waiting.retain(|key| self.current.contains_key(key));
     }
 
-    pub(super) fn observe(&mut self, placed: Vec<Placed>, states: &PluginStates) {
+    pub(super) fn observe(&mut self, placed: Vec<(Placed, TrailStamp)>, states: &PluginStates) {
         let mut before = std::mem::take(&mut self.current);
         let order = std::mem::take(&mut self.order);
-        for one in placed {
+        for (one, stamp) in placed {
+            if !stamp.is_unique() {
+                continue;
+            }
             let Some(owner) = trail_owner(states, &one.plugin) else { continue };
             let key = key(&one);
-            let source = Source::observe(before.remove(&key), one, owner);
+            let source = Source::observe(before.remove(&key), one, stamp, owner);
             self.order.push(key.clone());
             self.current.insert(key, source);
         }
@@ -102,13 +117,10 @@ impl Refresh {
         self.waiting.retain(|key| self.current.contains_key(key));
     }
 
-    pub(super) fn owner(&self, one: &Placed) -> Option<&PluginState> {
+    pub(super) fn owner(&self, one: &Placed) -> Option<&TrailOwner> {
+        let job = self.presenting.as_ref().filter(|job| job.matches(one))?;
         let now = self.current.get(&key(one))?;
-        if now.matches(one) {
-            return Some(now.owner.as_ref());
-        }
-        let preview = self.preview.as_ref()?;
-        (preview.matches(one) && now.follows(preview)).then_some(preview.owner.as_ref())
+        (Rc::ptr_eq(now, job) || now.follows(job)).then_some(&job.owner)
     }
 
     pub(super) fn newer(&self, key: &SharedString, revision: u64) -> Option<&Placed> {
@@ -141,28 +153,29 @@ impl Refresh {
         self.current.get(&key(&job.placed)).is_some_and(|now| Rc::ptr_eq(now, job))
     }
 
-    fn queue_successor(&mut self, job: &Source) -> bool {
+    fn queue_successor(&mut self, job: &Rc<Source>) -> Option<&Source> {
         let key = key(&job.placed);
-        let Some(now) = self.current.get(&key) else { return false };
-        if !now.follows(job) {
-            return false;
+        let now = self.current.get(&key)?;
+        if Rc::ptr_eq(now, job) {
+            return None;
         }
         if !self.waiting.contains(&key) {
             self.waiting.push_back(key);
         }
-        true
+        Some(now)
     }
 
     fn ready<T>(&mut self, result: Decoded<T>) -> Option<(Placed, Option<T>)> {
         let Decoded { job, can_preview, value } = result;
-        if self.accepts(&job) {
-            return Some((job.placed.clone(), value));
-        }
-        if !self.queue_successor(&job) || !can_preview || value.is_none() {
-            return None;
+        let value = value.filter(|_| job.owner.stamp.same_action(&job.owner.stamp));
+        if !self.accepts(&job) {
+            let next = self.queue_successor(&job)?;
+            if !can_preview || value.is_none() || !next.follows(&job) {
+                return None;
+            }
         }
         let placed = job.placed.clone();
-        self.preview = Some(job);
+        self.presenting = Some(job);
         Some((placed, value))
     }
 
@@ -192,7 +205,7 @@ impl Bridge {
             presses.refresh.kernel = Arc::downgrade(&kernel);
             presses.refresh.island = Some(cx.weak_entity());
         }
-        presses.observe_trails(kernel.placed(Point::Collapsed), &kernel.plugin_states());
+        presses.observe_trails(kernel.placed_trails(), &kernel.plugin_states());
         presses.request_trails(at);
         drop(presses);
         self.repaint_trails(show, cx);
@@ -263,7 +276,7 @@ impl Bridge {
         if !presses.refresh.uses(&kernel) {
             return;
         }
-        presses.observe_trails(kernel.placed(Point::Collapsed), &kernel.plugin_states());
+        presses.observe_trails(kernel.placed_trails(), &kernel.plugin_states());
         let redraw = std::mem::take(&mut presses.refresh.reordered) || !presses.retired.is_empty();
         let mut failed = self.failed.borrow_mut();
         for at in presses.retired.drain(..) {
@@ -291,7 +304,7 @@ impl Bridge {
         drop(presses);
         if redraw || !updates.is_empty() {
             show(self, updates, island, cx);
-            self.presses.borrow_mut().refresh.preview = None;
+            self.presses.borrow_mut().refresh.presenting = None;
         }
         self.decode_trails(show, cx);
     }

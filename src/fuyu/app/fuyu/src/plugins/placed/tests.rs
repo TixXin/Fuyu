@@ -514,6 +514,9 @@ fn an_observed_conflict_revokes_the_old_click_even_when_its_redraw_is_superseded
 #[path = "refresh/frames.rs"]
 mod frames;
 
+#[path = "tests/continuity.rs"]
+mod continuity;
+
 #[gpui::test]
 fn a_stable_trail_returns_while_the_other_plugin_outpaces_every_decode(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
