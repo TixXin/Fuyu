@@ -9,7 +9,7 @@ use fuyu_api::{BlockKind, SettingKind, SettingsBlock};
 use gpui::{Context, Entity, SharedString, Task, WeakEntity, Window};
 use serde_json::Value;
 
-use super::{SettingsWindow, plugin_patch::{Edits, Stamp}};
+use super::{SettingsWindow, plugin_patch::{ChangedForm, Edits, Stamp}};
 use crate::option_load::{OptionForm, OptionLoad};
 use crate::{Entry, pages::PLUGINS, spec, view_mount::ViewMount};
 
@@ -21,6 +21,7 @@ pub(super) struct Views {
     revision: Cell<usize>,
     has_options: Cell<bool>,
     drafts: Edits,
+    pub(super) changed: Option<ChangedForm>,
 }
 
 impl Views {
@@ -36,6 +37,7 @@ impl Views {
         Self {
             mount: ViewMount::default(), options, kernel: Default::default(), waiting: false,
             revision: Cell::new(0), has_options: Cell::new(false), drafts: Edits::new(),
+            changed: None,
         }
     }
 }
@@ -169,6 +171,9 @@ impl SettingsWindow {
     }
 
     fn plugin_form_spec(&self, plugin: Option<&str>) -> FormSpec {
+        if self.page == crate::pages::CHANGED {
+            return FormSpec { name: self.shown().title(self.lang), sections: self.changed_sections(), search: false };
+        }
         if self.page != PLUGINS || plugin.is_none() || !self.facts.entries.iter().any(|entry| {
             entry.values.blocks.iter().any(|block| block.extra.contains_key("target"))
         }) {
@@ -192,6 +197,7 @@ impl SettingsWindow {
     pub(super) fn begin_plugin_pages(&mut self, kernel: &Arc<Kernel>) -> bool {
         let next = Arc::downgrade(kernel);
         if self.plugin_views.kernel.ptr_eq(&next) { return false; }
+        self.leave_changed_form();
         self.plugin_views.kernel = next;
         true
     }

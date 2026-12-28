@@ -52,10 +52,7 @@ impl SettingsWindow {
             .filter(|card| app_kernel::supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. }))
             .count();
         let troubled = cards.iter().filter(|card| in_trouble(&card.status)).count();
-        let changed = pages::find(CHANGED).map_or(0, |page| {
-            let sections = page.sections(&self.now());
-            sections.iter().map(|section| section.fields.len()).sum()
-        });
+        let changed = self.changed_sections().iter().map(|section| section.fields.len()).sum();
         let mut tiles = Vec::new();
         if troubled > 0 {
             let count = Some((troubled, Tone::Danger));
