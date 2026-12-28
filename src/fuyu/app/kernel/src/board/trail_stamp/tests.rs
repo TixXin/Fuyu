@@ -252,7 +252,7 @@ fn host_cleanup_starts_a_new_binding_for_either_survivor_of_a_conflict() {
         let (_, held) = at(&board, NODE, &plain);
         board.put(&plugin, &named, item.clone(), 1, false).unwrap();
         assert!(board.still(&plugin, survivor, &item, 2, None));
-        assert_eq!(board.drop_older(NODE, 2, &|_| false), [dropped.clone()]);
+        assert_eq!(board.drop_older(NODE, 2, &|_| false), std::slice::from_ref(dropped));
         let (_, fresh) = at(&board, NODE, survivor);
         assert!(fresh.is_unique());
         interrupted(&held, &fresh);
