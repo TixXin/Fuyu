@@ -4,6 +4,13 @@ use gpui::{AnyElement, App, SharedString, Size, Window};
 
 use crate::host::Standing;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WidgetSource {
+    SamePackage,
+    Missing,
+    Unknown,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetKind {
     pub plugin: SharedString,

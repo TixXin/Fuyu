@@ -6,6 +6,7 @@ mod hand;
 mod history;
 mod host;
 mod keys;
+mod menu_source;
 mod view;
 #[path = "menu_focus.rs"]
 mod visibility;
@@ -36,7 +37,7 @@ use gpui::{
     Subscription, Window, size,
 };
 
-pub use host::{BoardDeed, BoardHost, Piece, WidgetKind};
+pub use host::{BoardDeed, BoardHost, Piece, WidgetKind, WidgetSource};
 pub use words::Word;
 
 use crate::host::Standing;
@@ -70,6 +71,7 @@ pub struct Board {
     host: Rc<dyn BoardHost>,
     layout: Layout,
     kinds: Vec<WidgetKind>,
+    menu_sources: menu_source::Sources,
     is_ready: bool,
     room: Room,
     is_shown: bool,
@@ -121,6 +123,7 @@ impl Board {
             host,
             layout,
             kinds: Vec::new(),
+            menu_sources: menu_source::Sources::default(),
             is_ready: false,
             room: Room::default(),
             is_shown: matches!(mode, Mode::Island { .. }),
@@ -166,6 +169,7 @@ impl Board {
         let Mode::Island { menu, bound, .. } = &self.mode else {
             return;
         };
+        self.menu_sources.paint();
         if *bound != window.window_handle() {
             self.dismiss_menu(cx);
             self.mode = Self::island(window, cx);
@@ -307,9 +311,16 @@ impl Board {
     }
 
     pub fn set_kinds(&mut self, kinds: Vec<WidgetKind>, cx: &mut Context<Self>) {
-        self.is_ready = true;
-        self.kinds = kinds;
-        self.settle(cx);
+        self.receive_kinds(kinds, None, cx);
+    }
+
+    pub fn set_kinds_checked(
+        &mut self,
+        kinds: Vec<WidgetKind>,
+        check: impl Fn(&str, &str, bool) -> WidgetSource + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.receive_kinds(kinds, Some(Rc::new(check)), cx);
     }
 
     pub fn set_room(&mut self, room: Size<f32>, cx: &mut Context<Self>) {
