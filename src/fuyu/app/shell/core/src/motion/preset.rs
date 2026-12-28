@@ -17,10 +17,10 @@ const USUAL_CLOSE_SPEED: f64 = 1.0;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Preset {
+    #[default]
     Unified,
     Pop,
     Lively,
-    #[default]
     Spring,
     Snappy,
     Soft,

@@ -172,7 +172,7 @@ pub struct IslandSettings {
 impl Default for IslandSettings {
     fn default() -> Self {
         Self {
-            trigger: Trigger::Hover,
+            trigger: Trigger::Preview,
             open_delay_ms: 0.0,
             close_delay_ms: 0.0,
             peek: PeekSettings::default(),
@@ -195,9 +195,9 @@ impl Default for IslandSettings {
             expanded_scale: 1.0,
             bar_resize: BarResize::Alt,
             side_height: crate::bar::column::ColumnHeight::Panel,
-            bar_mode: WidthMode::Auto,
+            bar_mode: WidthMode::Fixed,
             bar_width_extra: 0.0,
-            bar_fixed_width: 480.0,
+            bar_fixed_width: 220.0,
             bar_strip_percent: 85.0,
             bar_items: Vec::new(),
             gestures: BarGestures::default(),

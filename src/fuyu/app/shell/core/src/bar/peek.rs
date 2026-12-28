@@ -26,8 +26,8 @@ pub enum PeekLayout {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WhenEmpty {
-    #[default]
     Summary,
+    #[default]
     Clock,
     Hide,
 }

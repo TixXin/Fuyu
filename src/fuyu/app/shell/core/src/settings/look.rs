@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::{FADE_END_RANGE, FADE_FLOOR_RANGE, FADE_START_RANGE, FadeCurve, FadeToward, Material, Side, within};
 use crate::open::dim::{Fading, SeeThrough};
@@ -92,12 +92,15 @@ impl Default for LookSettings {
             font: None,
             custom_font: None,
             font_scale: 1.0,
-            material: None,
-            when_closed: Map::new(),
+            material: Some(Material::Liquid),
+            when_closed: [("material", json!(Material::Solid)), ("opacity", json!(1.0)), ("fade", json!(false))]
+                .map(|(name, value)| (name.to_owned(), value))
+                .into_iter()
+                .collect(),
             when_peek: Map::new(),
-            opacity: 1.0,
+            opacity: Material::Liquid.usual_opacity(),
             island_opacity: 1.0,
-            fade: false,
+            fade: true,
             fade_start: 0.45,
             fade_end: 0.95,
             fade_floor: 0.4,
