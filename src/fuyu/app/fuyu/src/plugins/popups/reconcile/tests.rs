@@ -399,3 +399,42 @@ fn setting_visible_on_an_open_auto_hide_bar_is_not_a_request_for_a_new_window(cx
     assert!(changes[0].closed && !changes[0].visible);
     rig.finish(cx);
 }
+
+#[gpui::test]
+fn without_a_user_action_a_plugin_gets_one_small_window_and_respects_do_not_disturb(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx, PLAIN);
+    let quietly = |cx: &mut TestAppContext, instance: Option<&str>| {
+        cx.update(|cx| rig.bridge.show_quietly(ONE, bar(instance), cx))
+    };
+    assert!(quietly(cx, None).err().unwrap().is("busy"));
+    rig.bridge.keeps_quiet_from(|_, _| false);
+    assert!(quietly(cx, None).err().unwrap().is("busy"));
+    assert!(rig.bridge.popups.borrow().is_empty());
+    rig.bridge.keeps_quiet_from(|_, _| true);
+    let first = quietly(cx, None).ok().unwrap();
+    let mut shown = receipt(&first);
+    cx.run_until_parked();
+    assert_eq!(shown.try_recv().unwrap(), Some(Ok(())));
+    assert!(first.quiet.get());
+    assert!(Rc::ptr_eq(&first, &quietly(cx, None).ok().unwrap()));
+    assert!(quietly(cx, Some("two")).err().unwrap().is("busy"));
+    rig.hide(cx, "bar");
+    assert!(quietly(cx, None).err().unwrap().is(Failure::UNSUPPORTED));
+    assert!(quietly(cx, Some("two")).err().unwrap().is("busy"));
+    cx.update(|cx| rig.bridge.close_popup(ONE, "bar", cx));
+    cx.run_until_parked();
+    assert!(quietly(cx, Some("two")).is_ok());
+    let pressed = rig.open(cx, ONE, bar(Some("two")));
+    assert!(!pressed.quiet.get());
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn an_edge_bar_never_opens_without_a_user_action(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx, BAR);
+    rig.bridge.keeps_quiet_from(|_, _| true);
+    let denied = cx.update(|cx| rig.bridge.show_quietly(ONE, bar(None), cx));
+    assert!(denied.err().unwrap().is(Failure::UNSUPPORTED));
+    assert!(rig.bridge.popups.borrow().is_empty());
+    rig.finish(cx);
+}

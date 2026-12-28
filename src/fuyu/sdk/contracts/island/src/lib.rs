@@ -1,6 +1,6 @@
 //! The island itself, provided by the main program.
 
-use std::{collections::BTreeMap, sync::{Mutex, MutexGuard, PoisonError}};
+use std::{collections::{BTreeMap, BTreeSet}, sync::{Mutex, MutexGuard, PoisonError}};
 
 use fuyu_api::{BoxFuture, Caller, Failure};
 use serde::{Deserialize, Serialize};
@@ -182,6 +182,9 @@ struct Asked {
     closed: Vec<String>,
     held: Vec<Hold>,
     stays: Vec<bool>,
+    limited: bool,
+    hushed: bool,
+    quiet: BTreeSet<(String, String)>,
 }
 
 impl FakeIsland {
@@ -215,6 +218,22 @@ impl FakeIsland {
         self.lock().stays.clone()
     }
 
+    /// From now on, treats a window opened without a user action as the real main program does:
+    /// one such window per plugin, and asking for a hidden one is `unsupported`. Off by default,
+    /// because calls made in tests usually carry no user action. The kind of the window and how
+    /// often one is opened are not checked here.
+    pub fn limit_background(&self) {
+        self.lock().limited = true;
+    }
+
+    /// Plays do-not-disturb or a full-screen program: while on, a window that is not open yet and
+    /// is asked for without a user action is `busy`. Also does what `limit_background` does.
+    pub fn hush(&self, on: bool) {
+        let mut asked = self.lock();
+        asked.limited = true;
+        asked.hushed = on;
+    }
+
     fn lock(&self) -> MutexGuard<'_, Asked> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -246,6 +265,20 @@ impl Island for FakeIsland {
             let id = request.id();
             let key = (caller.plugin().unwrap_or_default().to_owned(), id.clone());
             let mut asked = self.lock();
+            if caller.by_user {
+                asked.quiet.remove(&key);
+            } else if asked.limited {
+                if let Some(open) = asked.live.get(&key) {
+                    return match open.visible {
+                        true => Ok(()),
+                        false => Err(Failure::new(Failure::UNSUPPORTED, "showing a hidden window requires a user action")),
+                    };
+                }
+                if asked.hushed || asked.quiet.iter().any(|(plugin, _)| *plugin == key.0) {
+                    return Err(Failure::new("busy", "no window without a user action right now"));
+                }
+                asked.quiet.insert(key.clone());
+            }
             asked.windows.push(OpenWindow { window: id.clone(), at: request.at });
             let info = asked.live.entry(key).or_insert_with(|| WindowInfo {
                 title: request.window,
@@ -265,7 +298,9 @@ impl Island for FakeIsland {
 
     fn close_window(&self, caller: Caller, request: CloseWindow) -> BoxFuture<'_, Result<(), Failure>> {
         let mut asked = self.lock();
-        asked.live.remove(&(caller.plugin().unwrap_or_default().to_owned(), request.window.clone()));
+        let key = (caller.plugin().unwrap_or_default().to_owned(), request.window.clone());
+        asked.quiet.remove(&key);
+        asked.live.remove(&key);
         asked.closed.push(request.window);
         Box::pin(std::future::ready(Ok(())))
     }
@@ -303,6 +338,32 @@ mod tests {
     use fuyu_api::{decode, encode};
 
     use super::*;
+
+    fn now<T>(mut future: BoxFuture<'_, Result<T, Failure>>) -> Result<T, Failure> {
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        match future.as_mut().poll(&mut context) {
+            std::task::Poll::Ready(result) => result,
+            std::task::Poll::Pending => panic!("the fake should answer immediately"),
+        }
+    }
+
+    #[test]
+    fn the_fake_can_limit_windows_opened_without_a_user_action() {
+        let island = FakeIsland::default();
+        let background = || Caller::of(&"one".into());
+        let named = |name: &str| OpenInstance { window: name.into(), ..OpenInstance::default() };
+        island.hush(true);
+        assert!(now(island.open_instance(background(), named("ring"))).unwrap_err().is("busy"));
+        assert!(island.windows_asked().is_empty());
+        island.hush(false);
+        now(island.open_instance(background(), named("ring"))).unwrap();
+        now(island.open_instance(background(), named("ring"))).unwrap();
+        assert!(now(island.open_instance(background(), named("bar"))).unwrap_err().is("busy"));
+        now(island.open_instance(background().with_by_user(true), named("bar"))).unwrap();
+        now(island.close_window(background(), CloseWindow::new("ring".into()))).unwrap();
+        now(island.open_instance(background(), named("note"))).unwrap();
+        assert_eq!(island.windows_asked().len(), 3);
+    }
 
     #[test]
     fn handed_values_use_the_handed_tag_on_the_wire() {

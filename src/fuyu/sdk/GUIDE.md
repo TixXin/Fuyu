@@ -1026,9 +1026,28 @@ cx.run(openBoth(), () => undefined)
 
 完整的按钮、错误处理和查询见 [window-control](examples/window-control/) 的 [Rust 入口](examples/window-control/src/lib.rs) 和 [Node 入口](examples/window-control/src/index.ts)。Rust 的 `FakeIsland` 可以用 `windows_asked()` 和 `closed()` 看请求。界面可用 `fake.show(&Surface::new(Point::Window, "doc#two"))`。
 
+#### 后台开不抢焦点的小窗
+
+闹钟响铃、跟着前台软件出现的浮窗、划词条这类窗，不用等用户点。在定时器或订阅的回调里照样调 `open_window`，浮屿发现这次调用不带用户操作，就只开窗、不抢键盘焦点。写法和上面一样，没有另外的方法或参数。用户点进窗里以后，它才接管键盘。
+
+```toml
+uses = ["island/v1", "timer/v1"]
+points = [
+  { kind = "plugin-window/v1", id = "ring", title = { zh = "响铃", en = "Ringing" }, window = "small", width = 320, height = 200 },
+]
+```
+
+- 只能开 `popup` 和不贴边的 `small`。普通窗口、侧预览、任务栏小条和贴边小窗报 `unsupported`。
+- 要一直留到用户处理的用 `small`。`popup` 在用户切到别的窗口时自己收起，适合划词条。要过几秒自动消失，自己定时调 `close_window`。
+- 每个插件同时最多一扇这样的窗，隐藏的也算，要换一扇先关掉。60 秒内最多开 12 次。超过都报 `busy`。
+- 勿扰、静音的应用场景、全屏程序挡住岛，或用户关掉了这个插件的打断开关时，报 `busy`，不排队补开。这些只在开窗时判断，已经开着的窗不会因此收起。需要别漏掉的事，同时发一条通知或记在岛页里。
+- 目标窗口已经开着时直接成功，位置和焦点都不动。用 `update_window` 隐藏过的窗报 `unsupported`，关掉再开。
+- Windows 和 macOS 同一套规则。macOS 上的焦点行为还没有真机核对。
+- 假主程序默认不加限制。测试里先调 `FakeIsland::limit_background()` 看同时一扇，`hush(true)` 模拟勿扰；种类和次数限制它不检查。
+
 #### 什么时候算生效
 
-- 开窗、传 `visible: true` 或 `click_through: true` 要由用户操作触发。主程序判断来源，后台请求可能得到 `unsupported`。开启点穿前，在岛页留一个恢复按钮。也可以按住 Shift 或再次唤起这扇窗恢复点击。
+- 抢焦点的开窗、传 `visible: true` 或 `click_through: true` 要由用户操作触发。主程序判断来源，后台请求可能得到 `unsupported`；后台开窗见上一节。开启点穿前，在岛页留一个恢复按钮。也可以按住 Shift 或再次唤起这扇窗恢复点击。
 - 接入窗口管理器时，开窗和恢复隐藏窗口会等到显示才回成功。更新成功只说明请求已处理，位置还可能变化。看 `window_changed` 里最新的 `WindowInfo.bounds`，刚移动就查可能还是旧值。只想移动时，先取最近的宽高，传完整的 `bounds`。
 - `windows` 只列自己的实例，包含隐藏的。`visible` 回调告诉你界面是否可见。事件里 `visible = false` 不一定关了，`closed = true` 才能从列表删掉。隐藏仍占名额，关闭才释放。当前每个插件最多 8 扇，全局最多 24 扇，满了会报 `busy`。
 - 取消等待不会撤销已执行的操作。Rust 丢弃等待中的调用会发出取消请求。Node 可在第二个参数传 `{ signal }`，重查时别复用已取消的信号。遇到 `cancelled`、超时或漏事件（Rust 的 `events_missed`、Node 的 `eventsMissed`），重新调 `windows`，按完整编号核对后再决定要不要重试。

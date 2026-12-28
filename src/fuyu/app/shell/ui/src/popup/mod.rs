@@ -84,6 +84,7 @@ pub struct Popup {
     hold: Option<Hold>,
     at: Option<Rect>,
     held_open: bool,
+    quiet: bool,
     hiding: Rc<Cell<bool>>,
     style: Option<WindowStyle>,
     parent: Option<Rect>,
@@ -120,6 +121,7 @@ impl Popup {
             hold: None,
             at: None,
             held_open: false,
+            quiet: false,
             hiding: Rc::default(),
             style: None,
             parent: None,
@@ -171,16 +173,31 @@ impl Popup {
     }
 
     pub fn open_at(&mut self, anchor: Option<Anchor>, cx: &mut Context<Self>) {
+        self.aim_next(anchor);
+        self.open(cx);
+    }
+
+    pub fn open_quietly(&mut self, anchor: Option<Anchor>, cx: &mut Context<Self>) {
+        if self.is_open() {
+            return;
+        }
+        self.aim_next(anchor);
+        self.quiet = true;
+        let seen = (self.eyes)();
+        self.begin(Hold::Without { window: seen.window }, &seen, cx);
+    }
+
+    fn aim_next(&mut self, anchor: Option<Anchor>) {
         if let Some(anchor) = anchor.filter(|_| !self.is_open()) {
             self.spec.anchor = anchor;
             if self.spec.stays != Stays::WhileUsed {
                 self.spec.pinned = None;
             }
         }
-        self.open(cx);
     }
 
     pub fn press(&mut self, cx: &mut Context<Self>) {
+        self.quiet = false;
         if self.showing.is_some() {
             return;
         }
@@ -217,6 +234,7 @@ impl Popup {
     }
 
     pub fn open(&mut self, cx: &mut Context<Self>) {
+        self.quiet = false;
         if !self.is_open() {
             return self.press(cx);
         }
@@ -347,7 +365,7 @@ impl Popup {
         self.showing = None;
         self.report(cx);
         self.tell(PopupDeed::Seen(true), cx);
-        if !self.is_edge() && !self.through() && matches!(self.hold, Some(Hold::Without { .. })) {
+        if !self.quiet && !self.is_edge() && !self.through() && matches!(self.hold, Some(Hold::Without { .. })) {
             self.take_keyboard(cx);
         } else {
             self.keep_looking(cx);

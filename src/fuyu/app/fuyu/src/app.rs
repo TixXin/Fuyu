@@ -670,6 +670,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let initial_mac = tastes.mac();
     #[cfg(target_os = "macos")]
     mac::apply(island, initial_mac, cx);
+    beside::interrupting(&bridge, windows.route.clone());
     let (gone, shaded) = (events.clone(), events.clone());
     cx.update(|cx| {
         cx.on_window_closed(move |_, id| {
