@@ -171,10 +171,12 @@ impl Board {
         };
         self.menu_sources.paint();
         if *bound != window.window_handle() {
+            self.hand.cancel_press();
             self.dismiss_menu(cx);
             self.mode = Self::island(window, cx);
             self.bind_restoration(window, cx);
         } else if !self.focus.is_rendered(window) {
+            self.hand.cancel_press();
             self.dismiss_menu(cx);
         } else if let Some(owner) = &mut self.menu_for
             && menu.read(cx).is_open()
@@ -378,6 +380,7 @@ impl Board {
     }
 
     fn show_page(&mut self, page: usize) {
+        self.hand.cancel_press();
         self.turn_review_page();
         self.page = page;
         if let Some(carry) = &mut self.hand.carry {
