@@ -6,7 +6,7 @@ use gpui::{
 
 use super::{
     Edit, FONT, FreshSettings, Intent, LOOK, LookError, LookUndo, Page, Request, Snapshot, Word,
-    copy::{Detail, Lines}, enabled, prerequisite, values::Reading,
+    blocked_by, copy::{Detail, Lines}, enabled, values::Reading,
 };
 use crate::fresh::undo::UndoOf;
 
@@ -78,8 +78,7 @@ impl Notice {
     }
 
     fn blocked(&self, look: &Snapshot) -> Option<&'static str> {
-        let snapshot = look.raw.as_ref().ok()?;
-        prerequisite(&self.key).filter(|key| snapshot.value(key).is_ok() && !enabled(snapshot, &self.key))
+        blocked_by(look.raw.as_ref().ok()?, &self.key).ok().flatten()
     }
 
     pub(super) fn review(&mut self, look: &Snapshot, rechecking: bool, fonts_ready: bool) {
@@ -88,9 +87,16 @@ impl Notice {
             return;
         };
         self.last_known = Some(current.clone());
-        if prerequisite(&self.key).is_some_and(|parent| snapshot.value(parent).is_err()) {
-            self.outcome = Outcome::Error(LookError::InvalidData);
-            return;
+        match blocked_by(snapshot, &self.key) {
+            Ok(None) => {}
+            Ok(Some(_)) => {
+                self.outcome = Outcome::Error(LookError::Conflict);
+                return;
+            }
+            Err(_) => {
+                self.outcome = Outcome::Error(LookError::InvalidData);
+                return;
+            }
         }
         if matches!(self.outcome, Outcome::Unconfirmed)
             || rechecking && matches!(self.outcome, Outcome::UndoFailed | Outcome::Error(LookError::InvalidData | LookError::Unavailable))
@@ -100,8 +106,7 @@ impl Notice {
         }
         let reached = self.intent.reached(Some(&current));
         let stale = match &self.outcome {
-            Outcome::Saved(undo) => !reached || self.intent.before.is_none()
-                || self.key != undo.key() || !undo.is_current(snapshot) || !enabled(snapshot, &self.key),
+            Outcome::Saved(_) => !reached || self.intent.before.is_none() || !self.can_undo(look),
             Outcome::Failed(edit) => {
                 self.raw_difference = self.intent.before.as_ref() == Some(&current)
                     && snapshot.same_raw(&edit.key, &edit.original) == Ok(false);
@@ -144,14 +149,13 @@ impl Page {
         match &notice.outcome {
             Outcome::Unconfirmed | Outcome::UndoFailed
             | Outcome::Error(LookError::Unavailable | LookError::InvalidData) => vec![Action::Reload],
-            Outcome::Saved(undo) if writable && key == undo.key()
-                && look.raw.as_ref().is_ok_and(|snapshot| undo.is_current(snapshot)) => vec![Action::Undo],
+            _ if notice.current(look).is_none() => vec![Action::Reload],
+            _ if notice.blocked(look).is_some() => vec![Action::Keep, Action::Parent],
+            Outcome::Saved(_) if writable && notice.can_undo(look) => vec![Action::Undo],
             Outcome::Failed(edit) if writable && key == edit.key.as_ref()
                 && look.raw.as_ref().is_ok_and(|snapshot| edit.applies(snapshot)) => vec![Action::Retry, Action::Keep],
             Outcome::Undone if self.pending.is_empty() && !self.reading.get() && self.next_undo(look).is_some() => vec![Action::Undo],
             Outcome::Undone | Outcome::Unchanged => Vec::new(),
-            _ if notice.current(look).is_none() => vec![Action::Reload],
-            _ if notice.blocked(look).is_some() => vec![Action::Keep, Action::Parent],
             _ if !writable => Vec::new(),
             _ => vec![Action::Keep, Action::Edit],
         }
@@ -161,12 +165,14 @@ impl Page {
         let this = cx.entity().downgrade();
         let serial = notice.serial;
         let is_more = action == Action::Undo && !notice.is_saved();
+        let earlier = if is_more { self.next_undo(look).map(|at| &self.older[at]) } else { None };
+        let expected = earlier.map(|prior| prior.serial);
         let label = if is_more { Word::UndoMore.shared(lang) } else if action == Action::Undo { Word::UndoSetting.shared(lang) } else { action.label(lang, self.notices.len(), lines) };
         let name = if action == Action::Next {
             let next = &self.notices[0];
             format!("{label} · {} · {}", next.title(lang), next.target_label(lang))
-        } else if is_more {
-            self.next_undo(look).map_or_else(String::new, |at| format!("{label} · {}", self.older[at].title(lang)))
+        } else if let Some(prior) = earlier {
+            format!("{label} · {}", prior.title(lang))
         } else {
             action.name(&label, notice.title(lang), lines)
         };
@@ -175,7 +181,7 @@ impl Page {
             .size(Size::S)
             .disabled(self.reading.get() || !self.pending.is_empty())
             .on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.look_action(serial, action, window, cx));
+                let _ = this.update(cx, |this, cx| this.look_action(serial, action, expected, window, cx));
             });
         match action {
             Action::Undo => button.icon("undo-2").style(ButtonStyle::Ghost),
@@ -232,7 +238,7 @@ impl Page {
 }
 
 impl FreshSettings {
-    fn look_action(&mut self, serial: u64, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+    fn look_action(&mut self, serial: u64, action: Action, expected: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
         if self.at != LOOK || !self.loaded {
             return;
         }
@@ -254,10 +260,18 @@ impl FreshSettings {
         }
         match action {
             Action::Undo => {
-                let notice = page.notices.remove(index);
-                let notice = if notice.is_saved() { Some(notice) } else { page.next_undo(look).map(|at| page.older.remove(at)) };
-                self.undid(UndoOf::Page);
-                if let Some(notice) = notice && let Outcome::Saved(undo) = notice.outcome {
+                let notice = if page.notices[index].is_saved() {
+                    page.notices.remove(index)
+                } else {
+                    let Some(at) = page.next_undo(look) else { return };
+                    if Some(page.older[at].serial) != expected {
+                        return;
+                    }
+                    page.notices.remove(index);
+                    page.older.remove(at)
+                };
+                if let Outcome::Saved(undo) = notice.outcome {
+                    self.undid(UndoOf::Page);
                     self.save_look(Request::Undo(undo, notice.intent.undo()), window, cx);
                 }
             }
