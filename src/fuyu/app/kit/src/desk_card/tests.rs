@@ -1,6 +1,6 @@
 use gpui::{TestAppContext, point, px, size};
 
-use super::*;
+use super::{*, grips::Edge};
 use crate::testing::{Log, Seen, show};
 
 #[gpui::test]
@@ -47,4 +47,12 @@ fn the_picture_gets_its_new_room_without_another_reason_to_draw(cx: &mut TestApp
     assert_ne!(after, before);
     cx.redraw();
     assert_eq!(log.take().last().cloned(), after);
+}
+
+#[test]
+fn a_side_moves_twice_as_far_because_the_picture_stays_in_the_middle() {
+    let (from, to) = (point(px(100.0), px(50.0)), point(px(110.0), px(70.0)));
+    assert_eq!(Edge::Right.pulled(from, to), Pull::By { wide: 20.0, tall: 0.0 });
+    assert_eq!(Edge::Left.pulled(from, to), Pull::By { wide: -20.0, tall: 0.0 });
+    assert_eq!(Edge::Bottom.pulled(from, to), Pull::By { wide: 0.0, tall: 20.0 });
 }
