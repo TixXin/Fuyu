@@ -7,6 +7,7 @@ mod history;
 mod host;
 mod keys;
 mod view;
+#[path = "menu_focus.rs"]
 mod visibility;
 pub mod welcome;
 mod words;
@@ -88,6 +89,7 @@ pub struct Board {
     spots: BTreeMap<String, Spot>,
     drawn_at: (f64, f64),
     visibility: Option<visibility::Visibility>,
+    painted: visibility::Cards,
     origin: Point<Pixels>,
     wheel: Wheel,
     showing: Vec<Piece>,
@@ -138,6 +140,7 @@ impl Board {
             spots: BTreeMap::new(),
             drawn_at: (0.0, 0.0),
             visibility: None,
+            painted: visibility::Cards::default(),
             origin: Point::default(),
             wheel: Wheel::default(),
             showing: Vec::new(),

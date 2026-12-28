@@ -50,6 +50,11 @@ impl Board {
             .unwrap_or_default();
         let cells = (size_now.columns(), size_now.rows());
         let name = self.name_of(id);
+        let target = self.menu_target(id);
+        let key = target.as_ref().map_or_else(
+            || SharedString::from(format!("cell-{id}")),
+            |target| target.key.clone(),
+        );
         let is_here = self.is_editing && self.at.as_deref() == Some(id);
         let standing = self.standing(id);
         let border = match (is_carried, is_here) {
@@ -58,7 +63,7 @@ impl Board {
             _ => colors.line,
         };
         placed(drawn)
-            .id(SharedString::from(format!("cell-{id}")))
+            .id(key)
             .role(Role::ListItem)
             .aria_label(place(&name, drawn.index + 1, count, cells, lang))
             .aria_position_in_set(drawn.index + 1)
@@ -69,18 +74,15 @@ impl Board {
             .when(is_here, |made| {
                 made.aria_active_descendant().aria_selected(true)
             })
-            .when(!self.is_picture(), |made| {
-                let acted = id.to_owned();
+            .when_some(target, |made, target| {
                 let board = cx.entity().downgrade();
-                let bounds = Bounds::new(
-                    self.origin + gpui::point(px(drawn.left as f32), px(drawn.top as f32)),
-                    size(px(drawn.width as f32), px(drawn.height as f32)),
-                );
-                made.on_a11y_action(accesskit::Action::Click, move |_, window, cx| {
-                    drop(board.update(cx, |board, cx| {
-                        board.open_menu(Some(&acted), bounds, window, cx);
-                    }));
-                })
+                made.key_context(target.context())
+                    .on_a11y_action(accesskit::Action::Click, move |_, window, cx| {
+                        drop(board.update(cx, |board, cx| {
+                            let place = target.place(board);
+                            board.open_menu(Some(target.clone()), place, window, cx);
+                        }));
+                    })
             })
             .rounded(theme.radius(Radius::Large))
             .overflow_hidden()
@@ -125,12 +127,13 @@ impl Board {
         id: &str,
         cx: &Context<Self>,
     ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + use<> {
-        let (board, id) = (cx.entity().downgrade(), id.to_owned());
+        let (board, target) = (cx.entity().downgrade(), self.menu_target(id));
         move |event, window, cx| {
+            let Some(target) = &target else { return };
             cx.stop_propagation();
             let place = Bounds::new(event.position, size(px(1.0), px(1.0)));
             drop(board.update(cx, |board, cx| {
-                board.open_menu(Some(&id), place, window, cx);
+                board.open_menu(Some(target.clone()), place, window, cx);
             }));
         }
     }
@@ -301,12 +304,13 @@ impl Board {
         }
     }
 
-    fn pill(theme: &Theme) -> Div {
+    fn pill(&self, id: &str, theme: &Theme, cx: &Context<Self>) -> Div {
         div()
             .flex()
             .items_center()
             .min_w_0()
             .block_mouse_except_scroll()
+            .on_mouse_down(MouseButton::Right, self.asks(id, cx))
             .rounded(theme.radius(Radius::Medium))
             .bg(theme.colors.popup)
             .border_1()
@@ -323,7 +327,7 @@ impl Board {
         let remove = Button::icon_only("remove", "x", about(Word::Remove, name, theme.lang))
             .size(Size::Xs)
             .on_press(self.act(id, cx, |board, id, cx| board.remove(id, cx)));
-        let words = Self::pill(theme)
+        let words = self.pill(id, theme, cx)
             .flex_1()
             .h(theme.control_height(Size::Xs))
             .px(theme.space(Size::S))
@@ -340,7 +344,7 @@ impl Board {
             .justify_between()
             .gap(theme.space(Size::Xs))
             .child(words)
-            .child(Self::pill(theme).flex_none().child(remove))
+            .child(self.pill(id, theme, cx).flex_none().child(remove))
             .into_any_element()
     }
 
@@ -383,7 +387,7 @@ impl Board {
             .size(Size::Xs)
             .disabled(!can_resize)
             .on_press(self.act(id, cx, |board, id, cx| board.next_size(id, cx)));
-        let strip = Self::pill(theme)
+        let strip = self.pill(id, theme, cx)
             .flex_1()
             .justify_between()
             .child(step(false, cx))
