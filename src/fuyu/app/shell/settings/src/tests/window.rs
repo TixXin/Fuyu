@@ -92,7 +92,7 @@ fn a_narrow_window_returns_to_the_same_plugin_list(cx: &mut TestAppContext) {
         press(cx, Role::Button, "Its settings · second");
         assert!(has(cx, "count") && !has(cx, "sound"));
         press(cx, Role::Button, if cfg!(target_os = "macos") { "Back ⌘[" } else { "Back Alt+Left" });
-        assert_eq!(page(&shown, cx), "core-plugins");
+        assert_eq!(page(&shown, cx), "plugin-list");
         assert!(has(cx, "Enabled · first") && has(cx, "Enabled · second"));
     }
 }

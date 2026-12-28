@@ -40,16 +40,15 @@ pub(super) const SOURCES: &str = "notice-sources";
 pub(super) const PLUGIN_KEYS: &str = "plugin-keys";
 pub(super) const WINDOW_KEYS: &str = "window-keys";
 const PLUGIN: &str = "plugin:";
-pub(super) const CORE: &str = "core-plugins";
-pub(super) const OTHER: &str = "other-plugins";
+pub(super) const PLUGIN_LIST: &str = "plugin-list";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
 pub(super) const PAGES: [Page; 15] = [
     (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
     (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
-    (CORE, "blocks", Word::TabCorePlugins, &[PLUGINS]),
-    (OTHER, "puzzle", Word::TabOtherPlugins, &[PLUGINS]),
+    (PLUGIN_LIST, "blocks", Word::TabPlugins, &[PLUGINS]),
+    (MARKET, "package", Word::TabMarket, &[MARKET]),
     (LAYOUT, "layout-panel-left", Word::TabLayout, &[LAYOUT]),
     (WINGS, "panel-right", Word::TabWings, &[WINGS]),
     (DESKTOP, "layout-grid", Word::TabDesktop, &[DESKTOP]),
@@ -61,7 +60,7 @@ pub(super) const PAGES: [Page; 15] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 21] = [
+pub(super) const INSIDE: [(&str, Page); 20] = [
     (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
     (HOME, (PLACE, "move", Word::TabPlace, &[])),
@@ -82,7 +81,6 @@ pub(super) const INSIDE: [(&str, Page); 21] = [
     (NOTICES, (SOURCES, "bell-ring", Word::NoticeSources, &[NOTICES])),
     (SHORTCUTS, (PLUGIN_KEYS, "blocks", Word::TabPluginKeys, &[SHORTCUTS])),
     (SHORTCUTS, (WINDOW_KEYS, "app-window", Word::KeysHere, &[])),
-    (OTHER, (MARKET, "package", Word::TabMarket, &[MARKET])),
 ];
 pub(super) const ABOUT_ID: &str = "about";
 pub(super) const ABOUT: Page = (ABOUT_ID, "info", Word::TabAbout, &[UPDATES]);
@@ -96,7 +94,7 @@ fn listed(id: &str) -> Option<Page> {
 }
 
 pub(super) fn inside(page: &str) -> impl Iterator<Item = Page> + use<'_> {
-    INSIDE.iter().filter(move |(above, inner)| *above == page && inner.0 != MARKET && (!is_deep(inner.0) || is_linked(inner.0))).map(|(_, inner)| *inner)
+    INSIDE.iter().filter(move |(above, inner)| *above == page && (!is_deep(inner.0) || is_linked(inner.0))).map(|(_, inner)| *inner)
 }
 
 fn known(id: &str) -> Option<Page> {
@@ -270,23 +268,17 @@ pub(super) fn plugin_of(page: &str) -> Option<&str> {
     page.strip_prefix(PLUGIN)
 }
 
-fn category(card: Option<&Card>) -> &'static str {
-    if card.is_some_and(|card| card.official) { CORE } else { OTHER }
-}
-
-pub(super) fn above(page: &str, cards: &[Card]) -> Option<&'static str> {
+pub(super) fn above(page: &str) -> Option<&'static str> {
     if let Some((above, _)) = INSIDE.iter().find(|(_, inner)| inner.0 == page) {
         return Some(above);
     }
-    let plugin = plugin_of(page)?;
-    let card = cards.iter().find(|card| card.plugin == plugin);
-    Some(category(card))
+    plugin_of(page).map(|_| PLUGIN_LIST)
 }
 
 pub(super) fn trail(page: &str, cards: &[Card], lang: Lang, layout: &SettingsLayout) -> Vec<(SharedString, SharedString)> {
     let page = if has_above(page) { page } else { HOME };
     let mut trail = vec![(HOME.into(), layout.label("settings", Word::Settings, lang))];
-    if let Some(above) = above(page, cards) {
+    if let Some(above) = above(page) {
         if is_tab(above) {
             trail.push((HOME.into(), title(HOME, cards, lang, layout)));
         }

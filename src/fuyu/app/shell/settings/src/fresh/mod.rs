@@ -366,14 +366,14 @@ impl FreshSettings {
     }
 
     fn parent(&self) -> Option<&'static str> {
-        self.origin.or_else(|| pages::above(&self.at, &self.known.facts.cards))
+        self.origin.or_else(|| pages::above(&self.at))
     }
 
     pub fn go(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         self.later = None;
         let (from, origin) = (self.parent(), self.origin);
         let before = from.map_or_else(|| self.at.clone(), SharedString::from);
-        let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
+        let parent = if self.at == to { from } else { pages::above(&to) };
         let after = parent.map_or_else(|| to.clone(), SharedString::from);
         let stays = pages::is_tab(&self.at) && pages::is_tab(&to);
         if self.at != to {
@@ -394,7 +394,7 @@ impl FreshSettings {
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.turned(&to, cx);
-            let goes_in = pages::above(&to, &self.known.facts.cards) == Some(self.at.as_ref());
+            let goes_in = pages::above(&to) == Some(self.at.as_ref());
             let offset = self.trail.hold(&self.at, &to, self.scroll.offset().y, goes_in);
             let is_deep = [&self.at, &to].into_iter().any(|page| pages::is_deep(page));
             let left = std::mem::replace(&mut self.at, to);
@@ -540,8 +540,7 @@ impl FreshSettings {
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
             page if pages::is_tab(page) => return self.home(theme, window, cx),
-            pages::CORE => return self.plugin_list(true, lang, window, cx),
-            pages::OTHER => return self.plugin_list(false, lang, window, cx),
+            pages::PLUGIN_LIST => return self.plugin_list(lang, window, cx),
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {

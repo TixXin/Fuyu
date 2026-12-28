@@ -61,10 +61,10 @@ impl FreshSettings {
             if !cards.iter().any(|card| card.plugin == plugin) {
                 return;
             }
-            if let Some(top) = pages::above(&self.at, cards) {
+            if let Some(top) = pages::above(&self.at) {
                 self.panels.point(&self.at, &top.into(), cx);
             }
-        } else if matches!(self.at.as_ref(), pages::CORE | pages::OTHER) && cards.is_empty() {
+        } else if matches!(self.at.as_ref(), pages::PLUGIN_LIST) && cards.is_empty() {
             return;
         }
         if let Some((scroll, list)) = self.pending_scroll.take() {

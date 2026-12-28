@@ -23,6 +23,8 @@ pub(super) struct Row {
     title: SharedString,
     runtime: Word,
     brief: &'static str,
+    official: bool,
+    is_node: bool,
     summary: SharedString,
     twin: Option<SharedString>,
     icon: IconSource,
@@ -42,8 +44,10 @@ impl Row {
             title: said(&card.title, lang),
             runtime: Word::runtime(card.runtime),
             brief: Word::runtime_brief(card.runtime),
+            official: card.official,
+            is_node: Word::runtime(card.runtime) == Word::NodePlugin,
             summary: said(&card.summary, lang),
-            twin: view.known.facts.told_apart(card, |other| other.official == card.official, lang),
+            twin: view.known.facts.told_apart(card, |_| true, lang),
             icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
             status: if status == Word::StateBroken { Word::PluginFailed } else { status },
             tone,
@@ -93,15 +97,21 @@ impl Row {
             (None, true) => self.plugin.clone(),
             _ => self.summary.to_string(),
         };
-        let kind = if room == Room::Narrow { self.brief.into() } else { self.runtime.shared(lang) };
-        let name = format!("{} · {} · {note} · {}", self.title, self.runtime.text(lang), self.label(Room::Narrow).text(lang));
+        let source = (!self.official).then(|| format!(" · {}", Word::ShownCommunity.text(lang))).unwrap_or_default();
+        let name = format!("{} · {}{source} · {note} · {}", self.title, self.runtime.text(lang), self.label(Room::Narrow).text(lang));
         let tip = format!("{}\n{}\n{}", self.title, self.plugin, self.status.text(lang));
         let mut entry = Entry::new(SharedString::from(self.plugin.clone()), self.title.clone())
             .name(name)
             .focus(focus)
             .note(note)
-            .badge(kind, Tone::Dim)
             .on_press(open.clone());
+        if !self.official {
+            entry = entry.badge(Word::ShownCommunity.shared(lang), Tone::Accent);
+        }
+        if self.is_node {
+            let kind = if room == Room::Narrow { self.brief.into() } else { self.runtime.shared(lang) };
+            entry = entry.badge(kind, Tone::Dim);
+        }
         if !matches!(self.status, Word::StateRunning | Word::StateIdle | Word::StateOff) {
             entry = entry.badge(self.label(room).shared(lang), self.tone);
         }

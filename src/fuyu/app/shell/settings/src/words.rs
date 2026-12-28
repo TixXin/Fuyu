@@ -120,8 +120,8 @@ words! {
     TabBehavior: "行为", "Behavior";
     TabNotices: "通知", "Notifications";
     TabShortcuts: "快捷键", "Shortcuts";
-    TabCorePlugins: "核心插件", "Core plugins";
-    TabOtherPlugins: "第三方插件", "Community plugins";
+    TabPlugins: "插件", "Plugins";
+    ShownCommunity: "第三方", "Community";
     GroupMore: "更多", "More";
     MoreEmpty: "暂无选项", "No options yet";
     TabWings: "侧边翼", "Side panels";
@@ -221,11 +221,10 @@ words! {
     Themes: "配色", "Colors";
     Materials: "材质", "Material";
     MaterialsTip: "岛的底是实的，还是透出后面", "Whether the island is solid or shows what is behind it";
-    ThemesTip: "鼠标停上去先试穿，点一下换上", "Point at one to try it on, click to wear it";
+    ThemesTip: "停在左上角的播放键上先试穿，点卡片换上", "Rest on a play key to try it on, click the card to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
     ShownWhich: "只看哪些", "Which ones to show";
-    MarketHelp: "找新插件，看哪些能更新", "Find new plugins and see which have updates";
     MarkTrouble: "{} 个出了问题", "Needs attention: {}";
     MarkUpdate: "新版本 {} 能装了", "Version {} is ready";
     MarketUpdates: "{} 个可更新", "Updates: {}";
@@ -705,8 +704,6 @@ words! {
     PluginEnabled: "允许启用", "Enabled";
     PluginRetry: "重试", "Retry";
     PluginReset: "清空搜索和筛选", "Clear search and filters";
-    NoCorePlugins: "还没有装核心插件", "No core plugins installed";
-    NoOtherPlugins: "还没有装第三方插件", "No community plugins installed";
     PluginNeedsNode: "缺少 Node", "Needs Node";
     PluginNeedsApp: "缺少应用", "App missing";
     PluginWaiting: "等待依赖", "Waiting";

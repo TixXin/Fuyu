@@ -58,7 +58,7 @@ impl FreshSettings {
         Rc::new(move |_, _| {
             let this = this.clone();
             Button::new("to-plugins", Word::ToPlugins.shared(lang)).icon("blocks").on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(pages::CORE.into(), window, cx));
+                let _ = this.update(cx, |this, cx| this.enter(pages::PLUGIN_LIST.into(), window, cx));
             }).into_any_element()
         })
     }

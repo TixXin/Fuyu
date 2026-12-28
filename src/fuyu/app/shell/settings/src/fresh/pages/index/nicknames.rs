@@ -44,8 +44,7 @@ pub(super) const NICKNAMES: &[(&str, &[&str])] = &[
     ("providers", &["配对", "手机审批", "手机允许", "代答", "默认应用", "phone", "approve"]),
     ("about", &["官网", "反馈", "提意见", "报告问题", "升级", "更新", "检查更新", "源代码", "开源", "客服", "帮助", "website", "feedback", "upgrade", "check for updates", "github", "help"]),
     ("market", &["插件商店", "应用商店", "商店", "下载插件", "安装插件", "装插件", "扩展", "更多功能", "store", "extensions", "add-ons"]),
-    ("other-plugins", &["卸载", "删除插件", "卸载插件", "uninstall", "remove plugin"]),
-    ("core-plugins", &["卸载", "关闭插件", "停用插件", "打开插件", "功能开关", "uninstall", "turn off"]),
+    ("plugin-list", &["卸载", "删除插件", "卸载插件", "关闭插件", "停用插件", "打开插件", "功能开关", "uninstall", "remove plugin", "turn off"]),
 ];
 
 const RESETS: &[&str] = &["重置", "恢复默认", "恢复出厂", "初始化", "改回去", "改乱了", "还原设置", "默认设置", "reset", "factory", "defaults", "restore defaults"];

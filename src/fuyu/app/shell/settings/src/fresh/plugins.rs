@@ -4,16 +4,14 @@ use std::{cell::RefCell, collections::{HashMap, HashSet, hash_map::Entry as Slot
 
 use app_kernel::{Status, supports_runtime};
 use app_kit::{
-    Lang, Opt, Size, Theme, Tone,
+    Lang, Opt, Theme, Tone,
     button::Button,
     choice::Choice,
     empty::{Empty, EmptyKind},
     entry::Entry,
-    icon::Icon,
     input::{Input, InputSent},
     select::Select,
     side_shell::SideShell,
-    stack::{Fill, Stack},
     unit,
 };
 use gpui::{
@@ -36,14 +34,16 @@ pub(super) enum Shown {
     Settings,
     Off,
     Trouble,
+    Community,
 }
 
 impl Shown {
-    const EVERY: [(Self, &str, Word); 5] = [
+    const EVERY: [(Self, &str, Word); 6] = [
         (Self::All, "all", Word::ShownAll),
         (Self::On, "on", Word::ShownOn),
         (Self::Off, "off", Word::StateOff),
         (Self::Settings, "settings", Word::ShownSettings),
+        (Self::Community, "community", Word::ShownCommunity),
         (Self::Trouble, "trouble", Word::ShownTrouble),
     ];
 
@@ -54,6 +54,7 @@ impl Shown {
             Self::Off => matches!(card.status, Status::Off { .. }),
             Self::Settings => card.settings,
             Self::Trouble => needs_care(card),
+            Self::Community => !card.official,
         }
     }
 }
@@ -163,9 +164,14 @@ impl Shelf {
         self.clear(window, cx);
     }
 
-    fn filter(&self, lang: Lang, troubled: usize, cx: &Context<FreshSettings>) -> AnyElement {
-        let options: Vec<_> = Shown::EVERY.iter().filter(|(shown, ..)| *shown != Shown::Trouble || troubled > 0 || self.shown == *shown).map(|(shown, id, word)| {
-            if *shown == Shown::Trouble { Opt::new(*id, format!("{} {troubled}", word.text(lang))) } else { Opt::new(*id, word.shared(lang)) }
+    fn filter(&self, lang: Lang, troubled: usize, community: usize, cx: &Context<FreshSettings>) -> AnyElement {
+        let options: Vec<_> = Shown::EVERY.iter().filter_map(|&(shown, id, word)| {
+            let count = match shown {
+                Shown::Trouble => troubled,
+                Shown::Community => community,
+                _ => return Some(Opt::new(id, word.shared(lang))),
+            };
+            (count > 0 || self.shown == shown).then(|| Opt::new(id, format!("{} {count}", word.text(lang))))
         }).collect();
         let value = Shown::EVERY.iter().find(|one| one.0 == self.shown).map_or("all", |one| one.1);
         let name = Word::ShownName.shared(lang);
@@ -194,14 +200,15 @@ impl Shelf {
             .into_any_element()
     }
 
-    fn toolbar(&self, lang: Lang, troubled: usize, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
+    fn toolbar(&self, lang: Lang, troubled: usize, community: usize, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
         let (this, room) = (cx.entity().downgrade(), self.room);
+        let wide = if community > 0 { 700.0 } else { 620.0 };
         let measure = canvas(move |bounds, window, cx| {
             let width = bounds.size.width / window.rem_size() * 16.0;
             let scale = Theme::of(cx).font_scale.max(1.0);
             let next = if width < 360.0 * scale {
                 Room::Narrow
-            } else if width < 620.0 * scale {
+            } else if width < wide * scale {
                 Room::Medium
             } else {
                 Room::Wide
@@ -233,7 +240,7 @@ impl Shelf {
             .when(narrow, |made| made.flex_col())
             .child(measure)
             .child(search)
-            .child(self.filter(lang, troubled, cx))
+            .child(self.filter(lang, troubled, community, cx))
     }
 }
 
@@ -259,12 +266,12 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    pub(super) fn plugin_list(&mut self, official: bool, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn plugin_list(&mut self, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(6).carded().into_any_element();
         }
         let facts = &self.known.facts;
-        let mut cards: Vec<_> = facts.cards.iter().enumerate().filter(|(_, card)| card.official == official).collect();
+        let mut cards: Vec<_> = facts.cards.iter().enumerate().collect();
         let empty = if !facts.trouble.is_running && facts.cards.is_empty() {
             let this = cx.entity().downgrade();
             Some(Empty::new("error", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)).hint(Word::PluginsNotRunningHint.shared(lang))
@@ -272,19 +279,17 @@ impl FreshSettings {
                     let _ = this.update(cx, |this, cx| this.enter(crate::pages::TROUBLE.into(), window, cx));
                 })))
         } else if cards.is_empty() {
-            let title = if facts.cards.is_empty() {
-                Word::PluginsNothing
-            } else if official {
-                Word::NoCorePlugins
-            } else {
-                Word::NoOtherPlugins
-            };
-            Some(Empty::new("nothing", EmptyKind::Nothing, title.shared(lang)).hint(Word::PluginsHint.shared(lang)))
+            let this = cx.entity().downgrade();
+            Some(Empty::new("nothing", EmptyKind::Nothing, Word::PluginsNothing.shared(lang)).hint(Word::PluginsHint.shared(lang))
+                .action(Button::new("market", Word::BrowseMarket.shared(lang)).icon("package").on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.enter(crate::pages::MARKET.into(), window, cx));
+                })))
         } else {
             None
         };
         let is_bare = empty.is_some();
         let troubled = cards.iter().filter(|(_, card)| needs_care(card)).count();
+        let community = cards.iter().filter(|(_, card)| !card.official).count();
         let mut initials = self.shelf.initials.borrow_mut();
         let mut query = Query::new(&self.shelf.query, &mut initials, true);
         cards.retain(|(_, card)| (self.shelf.shown.takes(card) || self.shelf.held.contains(&card.plugin)) && query.as_mut().is_none_or(|query| matches(card, query)));
@@ -322,31 +327,9 @@ impl FreshSettings {
             .px(unit(SideShell::INSET))
             .pt(unit(super::body::TOP))
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
-            .children((!is_bare).then(|| self.shelf.toolbar(lang, troubled, cx)))
-            .children((facts.trouble.is_running && self.shelf.query.is_empty()).then(|| self.market_row(official, lang, cx)))
+            .children((!is_bare).then(|| self.shelf.toolbar(lang, troubled, community, cx)))
             .child(div().flex_1().min_h_0().w_full().pb(unit(SideShell::INSET)).child(list)))
             .into_any_element()
-    }
-
-    fn market_row(&self, official: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let updates = self.known.facts.shop.as_ref().map_or(0, |shop| shop.goods.iter().filter(|good| good.can_update && good.installed.is_some() && good.official == official).count());
-        let this = cx.entity().downgrade();
-        let mut entry = Entry::new("market", Word::TabMarket.shared(lang))
-            .icon("package")
-            .note(Word::MarketHelp.shared(lang))
-            .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
-            .on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.enter(crate::pages::MARKET.into(), window, cx);
-                    if official {
-                        this.origin = Some(super::pages::CORE);
-                    }
-                });
-            });
-        if updates > 0 {
-            entry = entry.badge(Word::MarketUpdates.text(lang).replace("{}", &updates.to_string()), Tone::Accent);
-        }
-        div().flex_none().pb(unit(10.0)).child(Stack::new("to-market").fill(Fill::Card).child(entry)).into_any_element()
     }
 
     pub(super) fn turn(&mut self, plugin: String, on: bool, cx: &mut Context<Self>) {
@@ -356,7 +339,7 @@ impl FreshSettings {
         }
         let Slot::Vacant(slot) = self.busy.entry(plugin.clone()) else { return };
         slot.insert(on);
-        if matches!(self.at.as_ref(), super::pages::CORE | super::pages::OTHER) {
+        if matches!(self.at.as_ref(), super::pages::PLUGIN_LIST) {
             self.shelf.held.insert(plugin.clone());
         }
         if super::pages::plugin_of(&self.at) == Some(plugin.as_str()) {
