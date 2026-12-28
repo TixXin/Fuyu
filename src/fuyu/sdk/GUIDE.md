@@ -235,6 +235,7 @@ Badge::of(BadgeKind::Count(12))
 ```
 
 - `Clock` 有 `Countdown(到点时刻)`、`Elapsed(开始时刻)`、`Ago(时刻)`、`At { at, zone }`、`Now { zone }`、`Held(时长)`。都是毫秒。主程序自己走字，插件不用每秒醒。
+- 几点几分（`At`、`Now`，时间线左边的时间也是）按系统的 12 / 24 小时制和时区画，系统里改了约 10 秒内跟着变，插件不用管。自己用 `format!` 拼的时间不会跟着变，而且插件读不到系统的时制，所以要显示时刻就用 `time_text`。
 - 带链接、加粗混排用 `Text::rich([Span::new("看"), Span::new("这里").link("https://…")])`。
 - 图标名是 [Lucide](https://lucide.dev/icons/) 的名字。写错了不报错，只是画不出来。要放自己的图或 `IconSource` 的其他来源，用 `Icon::of(IconSource::Asset("blob:7".into()))`，按钮、菜单项、提示条、选项上接 `.icon_of(…)`：`IconSource::Asset` 里没有前缀、以 `.svg` 结尾的是包里的 SVG，跟着文字颜色走；其余的（包里的 png/jpg/webp/gif/bmp、`"data:…"`、`"blob:7"`）当图片画，用它自己的颜色，动图只画第一帧。
 

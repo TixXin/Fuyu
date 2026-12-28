@@ -40,7 +40,11 @@ export default definePlugin<{ count: number }, 'add'>({
 
 Put `count = "已点 {n} 次"` in `text/zh.toml` and `count = "Clicks: {n}"` in `text/en.toml`. Both tables need matching keys and support one section level. `initial` runs only without a saved state. State and `cx.remember` each have a 1 MiB limit. Use JSON values and store large integers as decimal strings. `stateSaved` receives save failures. Clear volatile memory with `cx.remember(null)`.
 
-`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。开发包有哪些构造方法，看 `@fuyu/plugin` 导出的 `nodes`，例如 `view.timeText({ clock: { ago: 1000n } })`。每棵树最多 500 个节点、12 层、256 KiB。`rows(state, surface, list, from, to, env)` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.onlyRowsChanged(surface, list)`。
+`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。开发包有哪些构造方法，看 `@fuyu/plugin` 导出的 `nodes`，例如 `view.timeText({ clock: { ago: 1000n } })`。每棵树最多 500 个节点、12 层、256 KiB。
+
+显示几点几分用 `view.timeText({ clock: { at: { at: 毫秒时刻 } } })`：主程序按系统的 12 / 24 小时制和时区画，系统里改了约 10 秒内跟着变。自己拼的字符串不会跟着变，插件也读不到系统的时制。
+
+`rows(state, surface, list, from, to, env)` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.onlyRowsChanged(surface, list)`。
 
 Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Check the exported `nodes` for SDK builders. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.onlyRowsChanged(surface, list)` for a list-only refresh.
 
