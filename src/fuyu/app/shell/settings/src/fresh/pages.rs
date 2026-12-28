@@ -21,6 +21,7 @@ use crate::{
 pub(super) use index::{Index, asks_to_reset};
 
 pub(super) const HOME: &str = "home";
+pub(super) const ENTRY: &str = LOOK;
 pub(super) const TEXT: &str = "text";
 pub(super) const BAR: &str = "bar";
 pub(super) const MOTION: &str = "motion";

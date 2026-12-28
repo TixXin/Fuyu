@@ -20,7 +20,7 @@ fn page(shown: &Entity<FreshSettings>, cx: &VisualTestContext) -> String {
 #[gpui::test]
 fn a_page_nobody_knows_is_the_overview(cx: &mut TestAppContext) {
     let (_, shown, cx) = show(cx, Target::Page("nowhere"), 980.0);
-    assert_eq!(page(&shown, cx), "home");
+    assert_eq!(page(&shown, cx), "look");
 }
 
 #[gpui::test]

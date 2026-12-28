@@ -21,13 +21,13 @@ fn old_id(page: &str) -> &str {
 fn or_home(found: Option<&'static str>, old: &str) -> String {
     found.map_or_else(|| {
         log::warn!("the new settings window has no page for {old}");
-        pages::HOME.to_owned()
+        pages::ENTRY.to_owned()
     }, str::to_owned)
 }
 
 fn stop(target: &Target) -> Stop {
     let (page, plugin, key) = match target {
-        Target::Overview => return Stop { page: pages::HOME.to_owned(), key: None },
+        Target::Overview => return Stop { page: pages::ENTRY.to_owned(), key: None },
         Target::Plugin(plugin) if plugin == deputy::KEY => return Stop { page: PROVIDERS.to_owned(), key: None },
         Target::Plugin(plugin) => return Stop { page: pages::plugin_page(plugin), key: None },
         Target::Page(page) => return Stop { page: or_home(pages::home_of(page), page), key: None },

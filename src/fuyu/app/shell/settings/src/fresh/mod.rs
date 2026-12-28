@@ -247,7 +247,7 @@ impl FreshSettings {
             reading: Cell::new(0),
             loaded: false,
             panels: Panels::new(window, cx),
-            at: pages::HOME.into(),
+            at: pages::ENTRY.into(),
             origin: None,
             trail: trail::Trail::default(),
             undos: Vec::new(),
@@ -580,6 +580,7 @@ impl Render for FreshSettings {
         }
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
         let trail = trail.on_pick(move |id, window, cx| {
+            let id = if id == pages::HOME { pages::ENTRY.into() } else { id };
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
         });
         let (close, lang) = (cx.entity().downgrade(), theme.lang);
