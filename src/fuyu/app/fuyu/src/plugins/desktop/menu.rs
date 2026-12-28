@@ -6,12 +6,26 @@ use gpui::EntityId;
 
 use super::Bridge;
 
-fn installed<'a>(states: &'a PluginStates, plugin: &str, widget: &str) -> Option<&'a PluginState> {
-    let PluginRecord::Installed(owner) = states.get(plugin)? else { return None };
-    (!owner.update_pending
-        && !matches!(owner.status, Some(Status::Updating))
-        && owner.declares_widget(widget) == Some(true))
-        .then_some(owner)
+enum Widget<'a> {
+    Declared(&'a PluginState),
+    Withdrawn(&'a PluginState),
+    MissingPackage,
+}
+
+fn widget_state<'a>(states: &'a PluginStates, plugin: &str, widget: &str) -> Option<Widget<'a>> {
+    let owner = match states.get(plugin) {
+        None => return Some(Widget::MissingPackage),
+        Some(PluginRecord::Unknown) => return None,
+        Some(PluginRecord::Installed(owner)) => owner,
+    };
+    if owner.update_pending || matches!(owner.status, Some(Status::Updating)) {
+        return None;
+    }
+    Some(if owner.declares_widget(widget)? {
+        Widget::Declared(owner)
+    } else {
+        Widget::Withdrawn(owner)
+    })
 }
 
 fn enabled(owner: &PluginState) -> bool {
@@ -26,8 +40,14 @@ fn same_widget(
     widget: &str,
     recovery: bool,
 ) -> bool {
-    let Some(first) = installed(before, plugin, widget) else { return false };
-    let Some(last) = installed(after, plugin, widget) else { return false };
+    let first = widget_state(before, plugin, widget);
+    let last = widget_state(after, plugin, widget);
+    let (first, last) = match (first, last) {
+        (Some(Widget::Declared(a)), Some(Widget::Declared(b))) => (a, b),
+        (Some(Widget::Withdrawn(a)), Some(Widget::Withdrawn(b))) if recovery => (a, b),
+        (Some(Widget::MissingPackage), Some(Widget::MissingPackage)) => return recovery,
+        _ => return false,
+    };
     first.runtime == last.runtime
         && first.same_package(last) == Some(true)
         && (recovery || (enabled(first) && enabled(last)))
@@ -46,9 +66,9 @@ pub(super) fn guard(
     }
     let kernel = current.kernel()?;
     let before = kernel.plugin_states();
-    let missing = !listed && !before.contains_key(plugin);
-    if !missing {
-        installed(&before, plugin, widget)?;
+    let source = widget_state(&before, plugin, widget)?;
+    if listed && !matches!(source, Widget::Declared(_)) {
+        return None;
     }
     let original = Arc::downgrade(&kernel);
     let (bridge, plugin, widget) = (bridge.clone(), plugin.to_owned(), widget.to_owned());
@@ -61,10 +81,8 @@ pub(super) fn guard(
             return false;
         }
         let after = kernel.plugin_states();
-        let recovery = matches!(action, MenuAction::Through(false)) || (!listed && matches!(action, MenuAction::Remove));
-        if missing {
-            return recovery && !after.contains_key(&plugin);
-        }
+        let recovery = matches!(action, MenuAction::Through(false))
+            || (!listed && matches!(action, MenuAction::Remove));
         if !same_widget(&before, &after, &plugin, &widget, recovery) {
             return false;
         }
