@@ -79,7 +79,7 @@ struct Displayed {
     window: WindowId,
     form: EntityId,
     read_at: Option<Instant>,
-    installation: Option<Installation>,
+    installation: Installation,
     block: SettingsBlock,
     version: String,
     revision: u64,
@@ -90,6 +90,7 @@ impl Displayed {
     fn belongs_to(&self, form: &Entity<Form>, window: &Window, entry: &Entry) -> bool {
         self.form == form.entity_id() && self.window == window.window_handle().window_id()
             && self.read_at == entry.values.read_at && self.version == entry.values.version
+            && self.installation.owner == entry.values.read_owner
     }
 }
 
@@ -193,17 +194,21 @@ impl ViewMount {
             };
             let current = inputs(entry, block, lang);
             let old = previous.get(&field.key);
-            let installation = match old.filter(|old| old.belongs_to(form, window, entry)) {
+            let mut installation = match old.filter(|old| old.belongs_to(form, window, entry)) {
                 Some(old) => old.installation.clone(),
-                None => self.mounts.source(window, cx)
-                    .map(|host| Installation::capture(&host, &entry.plugin)),
+                None => Installation::new(&entry.values.read_owner),
             };
-            if let Some(old) = old && let Some(slot) = self.mounts.slots.borrow().get(&field.key).filter(|slot| slot.active()) {
+            if !installation.bound() && let Some(host) = self.mounts.source(window, cx) {
+                installation.bind(&host);
+            }
+            if let Some(old) = old {
                 if old.form == form.entity_id() && old.window == window.window_handle().window_id()
                     && old.block == *block && old.version == entry.values.version
-                    && old.installation.as_ref().zip(installation.as_ref()).is_some_and(|(a, b)| a.same(b)) {
-                    *revision = old.revision;
-                    if old.inputs != current { redraw.push(slot.clone()); }
+                    && old.installation.same(&installation) {
+                    if let Some(slot) = self.mounts.slots.borrow().get(&field.key).filter(|slot| slot.active()) {
+                        *revision = old.revision;
+                        if old.inputs != current { redraw.push(slot.clone()); }
+                    }
                 } else {
                     retry.push(field.key.clone());
                 }
@@ -253,14 +258,15 @@ impl ViewForm<'_> {
             let mut displayed = mounts.displayed.borrow_mut();
             let shown = displayed.get_mut(key)?;
             if !shown.belongs_to(self.form, window, entry) || shown.block != *block { return None; }
-            let installation = shown.installation.get_or_insert_with(|| Installation::capture(&host, &entry.plugin));
-            installation.manifest(&host)?
+            shown.installation.bind(&host);
+            shown.installation.manifest(&host)?
         };
         if !declared(&manifest, entry, block) { return None; }
         if let Some(slot) = mounts.slots.borrow().get(key).cloned() {
             if !slot.active() || slot.form_id() != self.form.entity_id()
                 || slot.window.window_id() != window.window_handle().window_id()
                 || !slot.matches(&host, block, &manifest) { return None; }
+            slot.render_owner()?;
             slot.replace_request(request);
             return Some(slot);
         }
@@ -309,7 +315,7 @@ impl Load {
             let host = mounts.source(window, cx)?;
             let displayed = mounts.displayed.borrow();
             let shown = displayed.get(&slot.key)?;
-            let manifest = shown.installation.as_ref()?.manifest(&host)?;
+            let manifest = shown.installation.manifest(&host)?;
             (shown.belongs_to(now.form, window, entry) && shown.block == *block
                 && slot.matches(&host, block, &manifest) && declared(&manifest, entry, block)).then_some((entry, block))
         });
