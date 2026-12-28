@@ -3,11 +3,19 @@ use std::sync::Arc;
 use gpui::SharedString;
 
 #[derive(Clone, Debug)]
-pub struct TrailId(Arc<()>);
+pub struct TrailId(Arc<bool>);
 
 impl TrailId {
     pub fn new() -> Self {
-        Self(Arc::new(()))
+        Self::for_entry(true)
+    }
+
+    pub fn for_entry(interactive: bool) -> Self {
+        Self(Arc::new(interactive))
+    }
+
+    pub fn interactive(&self) -> bool {
+        *self.0
     }
 }
 
@@ -30,4 +38,23 @@ pub enum TrailReply {
     Rejected,
     Accepted,
     Open(SharedString),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TrailId;
+
+    #[test]
+    fn existing_constructors_keep_distinct_interactive_bindings() {
+        let id = TrailId::new();
+        let other = TrailId::default();
+        assert!(id.interactive());
+        assert!(other.interactive());
+        assert_ne!(id, other);
+        let display = TrailId::for_entry(false);
+        let held = display.clone();
+        assert_eq!(display, held);
+        assert!(!held.interactive());
+        assert_ne!(held, TrailId::for_entry(false));
+    }
 }

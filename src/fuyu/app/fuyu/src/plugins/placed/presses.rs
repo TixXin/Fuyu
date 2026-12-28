@@ -203,7 +203,7 @@ impl Presses {
         let id = self.trails.remove(&entry.key)
             .filter(|old| old.continues(&owner, &target))
             .map(|old| old.id)
-            .unwrap_or_default();
+            .unwrap_or_else(|| TrailId::for_entry(!target.action.is_empty() || target.page.is_some()));
         let key = entry.key.clone();
         self.trails.insert(key, BoundTrail { id, entry, owner, content, target, pending: None });
     }

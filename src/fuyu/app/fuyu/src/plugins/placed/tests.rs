@@ -193,6 +193,44 @@ fn the_same_id_on_the_bar_in_more_and_on_a_line_keeps_each_owner(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn a_pageless_trail_changes_its_hint_and_binding_with_the_action(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let manifest = MANIFEST.lines().filter(|line| !line.contains("island.page/v2")).collect::<Vec<_>>().join("\n");
+    rig.runtime.block_on(rig.world.install(RUST, "slots", &manifest));
+    rig.runtime.block_on(rig.world.up(RUST));
+    let point = Point::Collapsed;
+    let surface = slot(point, "");
+    let show = |cx: &mut TestAppContext, action: &str| {
+        rig.change(RUST, &surface, view(point, "same", action));
+        rig.draw(cx);
+        let target = rig.held(cx, BASIC);
+        assert_eq!(target.page(), None);
+        target
+    };
+
+    let display = show(cx, "");
+    assert!(!display.id().interactive());
+    let button = show(cx, "go");
+    assert!(button.id().interactive());
+    assert_ne!(button.id(), display.id());
+    assert_eq!(rig.release(cx, &display), TrailReply::Rejected);
+    let plain = show(cx, "");
+    assert!(!plain.id().interactive());
+    assert_ne!(plain.id(), button.id());
+    assert_ne!(plain.id(), display.id());
+    assert_eq!(rig.release(cx, &button), TrailReply::Rejected);
+    assert_eq!(rig.release(cx, &plain), TrailReply::Rejected);
+    let current = show(cx, "go");
+    assert!(current.id().interactive());
+    assert_eq!(rig.release(cx, &button), TrailReply::Rejected);
+    assert!(rig.acts(RUST).is_empty());
+    assert!(rig.retries().is_empty());
+    assert_eq!(rig.release(cx, &current), TrailReply::Accepted);
+    assert_eq!(rig.acts(RUST), [(surface, Action::of(&"go"))]);
+    rig.finish(cx);
+}
+
+#[gpui::test]
 fn a_held_trail_survives_the_clock_but_not_a_round_trip_between_actions_or_instances(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
     let point = Point::Collapsed;
@@ -202,12 +240,15 @@ fn a_held_trail_survives_the_clock_but_not_a_round_trip_between_actions_or_insta
     rig.change(NODE, &a, original.clone());
     rig.draw(cx);
     let held = rig.held(cx, MULTI);
+    assert!(held.id().interactive());
+    assert_eq!(held.page(), None);
     let mut tick = view(point, "second", "go");
     tick["time"] = json!(fuyu_view::Clock::Held(500));
     tick["progress"] = json!(fuyu_view::Amount::Value(0.5));
     rig.change(NODE, &a, tick);
     rig.draw(cx);
     assert_eq!(rig.held(cx, MULTI), held);
+    assert!(rig.acts(NODE).is_empty());
     assert_eq!(rig.release(cx, &held), TrailReply::Accepted);
     for next in [view(point, "first", "other"), view(point, "first", "")] {
         let before = rig.held(cx, MULTI);
@@ -297,6 +338,7 @@ fn only_the_new_binding_can_open_a_changed_default_page(cx: &mut TestAppContext)
     put();
     rig.draw(cx);
     let held = rig.held(cx, BASIC);
+    assert!(held.id().interactive());
     assert_eq!(held.page().unwrap().as_ref(), "@a/basic#main");
     let changed = MANIFEST.replace("id = \"main\"", "id = \"second\"");
     rig.runtime.block_on(rig.world.install(RUST, "slots", &changed));
@@ -304,6 +346,7 @@ fn only_the_new_binding_can_open_a_changed_default_page(cx: &mut TestAppContext)
     put();
     rig.draw(cx);
     let current = rig.held(cx, BASIC);
+    assert!(current.id().interactive());
     assert_ne!(current.id(), held.id());
     assert_eq!(rig.release(cx, &held), TrailReply::Rejected);
     assert_eq!(rig.release(cx, &current), TrailReply::Open("@a/basic#second".into()));
@@ -476,6 +519,8 @@ fn a_stable_trail_returns_while_the_other_plugin_outpaces_every_decode(cx: &mut 
     rig.change(NODE, &conflict, Value::Null);
     refresh(cx, 3);
     let current = rig.held(cx, MULTI);
+    assert!(current.id().interactive());
+    assert_eq!(current.page(), None);
     assert_ne!(current.id(), old.id());
     let entries = rig.island.update(cx, |island, _, _| island.bar_originals()).unwrap();
     let order: Vec<_> = entries.iter().map(|entry| (entry.id.as_str(), entry.rank)).collect();
@@ -512,10 +557,15 @@ fn a_trail_retry_and_its_replacement_stay_separate_during_unrelated_changes(cx: 
     let held = rig.held(cx, BASIC);
     refresh(cx, json!(7), "1");
     let retry = rig.held(cx, MULTI);
+    assert!(retry.id().interactive());
+    assert_eq!(retry.page(), None);
+    assert!(rig.retries().is_empty());
     assert_eq!(rig.release(cx, &retry), TrailReply::Accepted);
     assert_eq!(rig.retries(), [At { plugin: NODE.into(), surface: a.clone() }]);
     refresh(cx, view(point, "fixed", "retry-view"), "2");
     let current = rig.held(cx, MULTI);
+    assert!(current.id().interactive());
+    assert_ne!(current.id(), retry.id());
     assert_eq!(rig.release(cx, &retry), TrailReply::Rejected);
     assert_eq!(rig.release(cx, &current), TrailReply::Accepted);
     assert_eq!(rig.acts(NODE), [(a, Action::of(&"retry-view"))]);
