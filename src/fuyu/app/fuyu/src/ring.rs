@@ -363,6 +363,10 @@ impl Host for Desktop {
         drop(self.events.unbounded_send(Event::FreshSettings));
     }
 
+    fn page_order_wanted(&self, _: &mut App) {
+        drop(self.events.unbounded_send(Event::PageOrder));
+    }
+
     fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.header(entry, window, cx)
     }
