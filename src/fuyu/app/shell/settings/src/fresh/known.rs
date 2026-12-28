@@ -30,6 +30,7 @@ pub(super) struct Known {
     pub(super) island_off: bool,
     pub(super) visibility_error: Option<String>,
     pub(super) desktop: Saved,
+    pub(super) providers: super::kept::Providers,
     pub(super) tray: TraySettings,
     pub(super) tray_cards: Vec<Offer>,
     pub(super) wings: WingSettings,
@@ -49,10 +50,12 @@ impl Known {
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
         let (language, language_error) = source.language();
+        let states = source.plugin_states();
         let (FreshFacts { mut facts, snapshots }, switches) = source.fresh_facts_with_switches();
         let desktop = source.desktop().0;
         let island = source.island_snapshot();
         let (wings, wings_error) = source.wings();
+        let providers = super::kept::providers(states, source.plugin_states(), &facts, &desktop);
         without_idle_widgets(&mut facts, &desktop);
         let plugins = snapshots.into_iter().map(|(id, snapshot)| {
             let owner = snapshot.and_then(|saved| super::plugin_edit::Owner::open(&facts, &id, saved));
@@ -71,6 +74,7 @@ impl Known {
             island_off: source.island_off(),
             visibility_error: None,
             desktop,
+            providers,
             tray: source.tray().0,
             tray_cards: source.tray_cards(),
             wings,
