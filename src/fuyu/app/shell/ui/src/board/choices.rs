@@ -11,6 +11,7 @@ use gpui::{App, Bounds, Context, Focusable, Pixels, SharedString, Window};
 
 use super::{
     Board, BoardDeed, Mode,
+    menu_source::Source,
     visibility::Target,
     words::{Word, size},
 };
@@ -19,11 +20,18 @@ const SEARCH_FROM: usize = 9;
 
 pub(super) struct Owner {
     target: Target,
+    source: Option<Source>,
     pub(super) rem: Pixels,
     actions: Vec<MenuGroup>,
 }
 
 impl Owner {
+    fn source_current(&self, board: &Board) -> bool {
+        self.source
+            .as_ref()
+            .is_some_and(|source| source.current(board, &self.target))
+    }
+
     fn visible(&self, board: &mut Board, window: &Window, cx: &App) -> bool {
         self.rem == window.rem_size()
             && self.target.current(board)
@@ -136,21 +144,33 @@ impl Board {
     }
 
     fn disable_card_actions(&mut self, cx: &mut Context<Self>) {
-        let Some(menu) = self.menu().filter(|menu| menu.read(cx).is_open()).cloned() else {
+        let menu = self.menu().filter(|menu| menu.read(cx).is_open()).cloned();
+        let Some(owner) = &mut self.menu_for else { return };
+        owner.source = None;
+        if owner.actions.is_empty() {
+            return;
+        }
+        let Some(menu) = menu else {
+            owner.actions.clear();
             return;
         };
-        let Some(owner) = &mut self.menu_for else { return };
-        let mut actions = std::mem::take(&mut owner.actions);
-        if actions.is_empty() {
-            return;
-        }
-        for item in actions.iter_mut().flat_map(|group| &mut group.items) {
+        for item in owner.actions.iter_mut().flat_map(|group| &mut group.items) {
             item.disabled = true;
         }
+        let actions = owner.actions.clone();
         let lang = Theme::of(cx).lang;
         let spec = self.menu_spec(Word::Board.shared(lang), actions, lang);
         menu.update(cx, |menu, cx| menu.respec(spec, cx));
         cx.notify();
+    }
+
+    pub(super) fn check_menu_source(&mut self, cx: &mut Context<Self>) {
+        if let Some(owner) = &self.menu_for
+            && !owner.actions.is_empty()
+            && (!owner.target.current(self) || !owner.source_current(self))
+        {
+            self.disable_card_actions(cx);
+        }
     }
 
     pub(super) fn check_menu(&mut self, cx: &mut Context<Self>) {
@@ -158,7 +178,9 @@ impl Board {
             && self.menu_for.as_ref().is_none_or(|owner| !owner.target.current(self))
         {
             self.at = None;
-            self.disable_card_actions(cx);
+            if self.menu_for.as_ref().is_some_and(|owner| owner.source.is_some()) {
+                self.disable_card_actions(cx);
+            }
         }
     }
 
@@ -166,7 +188,9 @@ impl Board {
         let Some(menu) = self.menu().filter(|menu| menu.read(cx).is_open()).cloned() else {
             return;
         };
-        if self.menu_for.as_ref().is_none_or(|owner| owner.actions.is_empty()) {
+        if self.menu_for.as_ref().is_none_or(|owner| {
+            owner.source.is_none() || owner.actions.is_empty()
+        }) {
             return;
         }
         let board = cx.weak_entity();
@@ -210,11 +234,12 @@ impl Board {
                 .map_or_else(|| Word::GoneShort.shared(lang), |kind| kind.title.clone());
             let actions = self.for_widget(target.index(), &name, lang);
             let owner = Owner {
+                source: self.painted_source(&target),
                 target,
                 rem: window.rem_size(),
                 actions: actions.clone(),
             };
-            valid = owner.visible(self, window, cx);
+            valid = owner.visible(self, window, cx) && owner.source_current(self);
             self.menu_for = Some(owner);
             self.menu_spec(name, actions, lang)
         } else {
@@ -279,6 +304,7 @@ impl Board {
         if !owner.visible(self, window, cx)
             || !owner.actions.iter().flat_map(|group| &group.items)
                 .any(|item| item.id == *picked && !item.disabled)
+            || !owner.source_current(self)
         {
             self.at = None;
             cx.notify();
