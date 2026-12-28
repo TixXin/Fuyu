@@ -151,20 +151,17 @@ impl Page {
                 .w_full().flex().flex_wrap().gap(Theme::of(cx).space(Size::S))
                 .child(keep())
                 .children(apply.as_ref().map(|button| button()))
-                .on_key_down({
-                    let cancel = Rc::clone(&cancel);
-                    move |event, window, cx| {
-                        if event.keystroke.modifiers.modified() {
-                            return;
-                        }
-                        match event.keystroke.key.as_str() {
-                            "left" | "up" => window.focus_prev(cx),
-                            "right" | "down" => window.focus_next(cx),
-                            "escape" => cancel(window, cx),
-                            _ => return,
-                        }
-                        cx.stop_propagation();
+                .on_key_down(app_kit::on_escape_after_confirmation(cx, Rc::clone(&cancel)))
+                .on_key_down(|event, window, cx| {
+                    if event.keystroke.modifiers.modified() {
+                        return;
                     }
+                    match event.keystroke.key.as_str() {
+                        "left" | "up" => window.focus_prev(cx),
+                        "right" | "down" => window.focus_next(cx),
+                        _ => return,
+                    }
+                    cx.stop_propagation();
                 })
                 .into_any_element()
         }));
