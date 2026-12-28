@@ -573,7 +573,7 @@ impl Render for FreshSettings {
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {
-            let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));
+            let made = read.update(cx, |this, cx| this.size_menu(lang, window, cx));
             made.unwrap_or_default()
         };
         let sizes = MenuButton::new("size", menu)
