@@ -22,7 +22,7 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-const USES: [&str; 35] = [
+const USES: [&str; 38] = [
     "added/v1",
     "af/v1",
     "ask/v1",
@@ -58,6 +58,9 @@ const USES: [&str; 35] = [
     "unknown/v1",
     "echo/v2",
     "same/v2",
+    "probe/v1",
+    "relay/v1",
+    "target/v1",
 ];
 
 pub type Heard = Result<(), Ending>;
