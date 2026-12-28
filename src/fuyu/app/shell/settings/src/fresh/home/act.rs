@@ -23,6 +23,7 @@ pub(in crate::fresh) enum Act {
     Tuck(When),
     Edge(TuckStyle),
     Turn,
+    Burst,
     Poke(Poke, Does),
     Show(Shown),
     Move(Preset),
@@ -103,6 +104,8 @@ fn script(act: Act, set: &IslandSettings) -> Vec<Step> {
             &[Wait(900), Hide, Wait(1300), told("鼠标推到顶边，它就回来", "Push the pointer to the edge to bring it back"), Point((0.5, 0.01)), Wait(560), Show],
         ),
         Act::Edge(_) => from_outside(told("藏起来就是这样", "This is how it looks when tucked"), &[Hide]),
+        Act::Burst => vec![Fold, Show, Unpoint, told("连续收到三条提醒", "Three reminders in a row"),
+            Put(Shown::Notice), Wait(1200), Put(Shown::Alarm), Wait(1200), Put(Shown::Ask)],
         Act::Turn => from_inside(told("点两侧箭头，或左右滑，换一页", "Use the side arrows or swipe to change pages"), &[Point((0.68, 0.36)), Wait(500), Press, Wait(200), Turn, Wait(1200), Press, Wait(200), Turn]),
         Act::Poke(poke, does) => {
             let words = match poke {
@@ -148,6 +151,8 @@ pub(in crate::fresh) struct Acting {
     words: Option<Say>,
     is_hidden: bool,
     is_tour: bool,
+    paused: bool,
+    pinned: bool,
     since: Duration,
     lasts: Duration,
     _playing: Task<()>,
@@ -159,7 +164,7 @@ impl Acting {
     }
 
     pub(in crate::fresh) fn playing(&self, act: Act) -> Option<Playing> {
-        (self.act == act).then_some(Playing { since: self.since, lasts: self.lasts })
+        (!self.paused && self.act == act).then_some(Playing { since: self.since, lasts: self.lasts })
     }
 
     pub(super) fn drawn(&self, lang: Lang, told: bool) -> Pointer {
@@ -172,13 +177,16 @@ impl Acting {
             Act::Tuck(_) => Some((*saved, !self.is_hidden)),
             Act::Edge(style) if style == saved.style => Some((*saved, !self.is_hidden)),
             Act::Edge(style) => Some((TuckSettings { style, lip_height: 0.0, ..*saved }, !self.is_hidden)),
-            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Poke(..) | Act::Show(_) | Act::Move(_) | Act::Sample(..) | Act::Sweep | Act::Number => None,
+            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Burst | Act::Poke(..) | Act::Show(_) | Act::Move(_) | Act::Sample(..) | Act::Sweep | Act::Number => None,
         }
     }
 }
 
 impl FreshSettings {
     pub(in crate::fresh) fn act(&mut self, act: Act, over: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.stage.acting.as_ref().is_some_and(|acting| acting.paused || acting.pinned) {
+            return;
+        }
         let Some((before, is_tour)) = self.stage.acting.as_ref().map(|acting| (acting.act, acting.is_tour)) else {
             if over {
                 self.start_act(act, window, cx);
@@ -204,6 +212,33 @@ impl FreshSettings {
 
     pub(in crate::fresh) fn act_again(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         self.start_act(act, window, cx);
+        if let Some(acting) = &mut self.stage.acting {
+            acting.pinned = true;
+        }
+    }
+
+    pub(in crate::fresh) fn playing_now(&self) -> Option<(Act, bool)> {
+        self.stage.acting.as_ref().map(|a| (a.act, a.paused))
+    }
+
+    pub(in crate::fresh) fn pause_demo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(acting) = &mut self.stage.acting else { return };
+        if acting.paused {
+            let act = acting.act;
+            if acting.is_tour {
+                let mut acts = self.touring_acts();
+                if let Some(i) = acts.iter().position(|a| *a == act) {
+                    acts.rotate_left(i);
+                }
+                self.play_all(acts, true, window, cx);
+            } else {
+                self.act_again(act, window, cx);
+            }
+        } else {
+            acting.paused = true;
+            acting._playing = Task::ready(());
+            cx.notify();
+        }
     }
 
     pub(in crate::fresh) fn stop_sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -229,7 +264,7 @@ impl FreshSettings {
         if on {
             self.end_act(window, cx);
             self.tour(window, cx);
-        } else if self.stage.acting.as_ref().is_some_and(|acting| acting.is_tour) {
+        } else {
             self.end_act(window, cx);
         }
         cx.notify();
@@ -242,7 +277,7 @@ impl FreshSettings {
 
     fn play_all(&mut self, acts: Vec<Act>, is_tour: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(&first) = acts.first() else { return };
-        if !self.stage.can_play() {
+        if !self.stage.can_play(cx) {
             return;
         }
         self.show_shown(None, window, cx);
@@ -316,7 +351,7 @@ impl FreshSettings {
             }
         });
         let (pointer, presses) = self.stage.acting.as_ref().map_or((None, 0), |before| (before.pointer, before.presses));
-        self.stage.acting = Some(Acting { act: first, pointer, presses, words: None, is_hidden: false, is_tour, since, lasts, _playing: playing });
+        self.stage.acting = Some(Acting { act: first, pointer, presses, words: None, is_hidden: false, is_tour, paused: false, pinned: false, since, lasts, _playing: playing });
         cx.notify();
     }
 

@@ -104,8 +104,8 @@ impl Stage {
         }
     }
 
-    pub(in crate::fresh) fn can_play(&self) -> bool {
-        self.island.is_some() && !self.is_vertical()
+    pub(in crate::fresh) fn can_play(&self, cx: &App) -> bool {
+        self.island.as_ref().is_some_and(|picture| !picture.read(cx).picture_is_vertical())
     }
 
     pub(super) fn is_vertical(&self) -> bool {
@@ -315,7 +315,7 @@ impl FreshSettings {
         let card = self.link_desk(card, theme, window, cx);
         let is_sizing = pages::is_size(&self.at);
         let is_middle = (at.center().x - self.stage.desk_at.get().size.width * 0.5).abs() < px(3.0);
-        if !is_sizing || self.stage.is_vertical() || !is_middle {
+        if !is_sizing || !self.stage.can_play(cx) || !is_middle {
             return card;
         }
         let pulled = cx.weak_entity();

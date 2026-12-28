@@ -306,6 +306,10 @@ impl Island {
         }
     }
 
+    pub fn picture_is_vertical(&self) -> bool {
+        self.put.stage().side().is_some()
+    }
+
     pub fn picture_size(&self) -> PictureSize {
         let wanted = self.panel_wanted();
         let key = self.size_key();

@@ -34,6 +34,7 @@ pub(super) enum Shown {
     Music,
     Countdown,
     Download,
+    Long,
 }
 
 pub(super) fn now_ms(cx: &App) -> u64 {
@@ -42,13 +43,14 @@ pub(super) fn now_ms(cx: &App) -> u64 {
 }
 
 impl Shown {
-    const ALL: [Self; 6] = [Self::Notice, Self::Ask, Self::Alarm, Self::Music, Self::Countdown, Self::Download];
+    const ALL: [Self; 7] = [Self::Notice, Self::Ask, Self::Alarm, Self::Music, Self::Countdown, Self::Download, Self::Long];
 
     const fn name(self) -> (&'static str, Say, Say, (f32, f32)) {
         match self {
             Self::Notice => ("notice", ("收到通知", "A notice"), ("弹一张卡片，过一会儿收回", "A card that goes away"), CARD),
             Self::Ask => ("ask", ("要你回答", "A question"), ("带按钮，等你点", "Waits for your answer"), CARD),
             Self::Alarm => ("alarm", ("计时到点", "Time is up"), ("一定让你看到", "Always reaches you"), CARD),
+            Self::Long => ("long", ("长内容", "Long text"), ("检查插件内容如何截断", "Check item truncation"), BAR),
             Self::Music => ("music", ("正在放歌", "Music playing"), ("歌名留在岛上", "The song stays on the island"), BAR),
             Self::Countdown => ("countdown", ("倒计时", "Countdown"), ("剩多久一直看得到", "Time left stays in sight"), BAR),
             Self::Download => ("download", ("下载进度", "Download"), ("边下边走进度", "Progress as it goes"), BAR),
@@ -61,6 +63,7 @@ impl Shown {
 
     pub(super) fn trail(self, lang: Lang, now: u64) -> Option<TrailEntry> {
         let (icon, text, time, progress) = match self {
+            Self::Long => ("file", ("正在同步项目资料与会议记录 · 128 个文件，剩余时间约 12 分钟", "Syncing project materials and meeting notes · 128 files, about 12 minutes left"), None, None),
             Self::Music => ("music", ("晚风 · 演示歌曲", "Evening breeze · demo song"), None, Some(Amount::Value(0.35))),
             Self::Countdown => ("timer", ("专注", "Focus"), Some(Clock::Countdown(now + 25 * 60 * 1000)), None),
             Self::Download => ("download", ("正在下载 62%", "Downloading 62%"), None, Some(Amount::Value(0.62))),
@@ -90,7 +93,7 @@ impl Shown {
             Self::Notice => (Cause::UserEvent { at: now as f64 }, ("周会还有 10 分钟", "Meeting in 10 minutes"), ("这是一条演示通知", "This is a demo notice"), Vec::new()),
             Self::Ask => (Cause::NeedsAnswer, ("要运行这条命令吗？", "Run this command?"), ("演示用，点了也不会执行", "A demo. Nothing runs"), vec![button("deny", ("拒绝", "Deny"), false), button("allow", ("允许", "Allow"), true)]),
             Self::Alarm => (Cause::Timer, ("番茄钟结束", "Focus time is over"), ("起来活动一下", "Stand up and stretch"), Vec::new()),
-            Self::Music | Self::Countdown | Self::Download => return None,
+            Self::Music | Self::Countdown | Self::Download | Self::Long => return None,
         };
         let lane = if self == Self::Ask { Lane::NeedsYou } else { Lane::Ongoing };
         Some(Notice {
@@ -119,6 +122,9 @@ impl FreshSettings {
     fn moves(&self) -> Vec<Move> {
         let all = &self.known.island.gestures;
         vec![
+            ("glance", ("浮笺", "Glance"), ("悬停时先看摘要", "Preview before opening"), CARD, Act::Open(app_shell_core::open::collapse::Trigger::Preview)),
+            ("fullscreen", ("全屏避让", "Full screen"), ("模拟藏进屏幕边缘", "Simulated tuck at the edge"), BAR, Act::Tuck(app_shell_core::open::scenes::When::Scenes)),
+            ("burst", ("连续提醒", "Back-to-back alerts"), ("依次显示三种提醒", "Preview three alerts in order"), CARD, Act::Burst),
             ("turn", ("翻页", "Change pages"), ("展开后左右换页", "Move between pages when open"), PANEL, Act::Turn),
             ("double", ("双击", "Double-click"), ("在收起的岛上双击", "On the closed island"), BAR, Act::Poke(Poke::Double, does(&all.double_click))),
             ("middle", ("中键", "Middle-click"), ("在收起的岛上点中键", "On the closed island"), BAR, Act::Poke(Poke::Middle, does(&all.middle_click))),
@@ -131,10 +137,56 @@ impl FreshSettings {
         moves.chain(Shown::ALL.into_iter().map(Act::Show)).collect()
     }
 
+    fn demo_controls(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        use app_kit::button::Button as Action;
+        use super::pages;
+        let lang = theme.lang;
+        let (pause, play, link, stop) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        let active = self.playing_now();
+        let paused = active.is_some_and(|(_, paused)| paused);
+        let pause = Action::new("pause-demo", say(if paused { ("从本段重播", "Restart scene") } else { ("暂停轮播", "Pause playback") }, lang))
+            .size(Size::S).disabled(active.is_none() || self.quiet_preview(cx)).on_press(move |window, cx| {
+                let _ = pause.update(cx, |this, cx| this.pause_demo(window, cx));
+            });
+        let replay = Action::new("replay-demo", say(("重新演示", "Replay"), lang)).size(Size::S)
+            .disabled(!self.stage.can_play(cx)).on_press(move |window, cx| {
+                let _ = play.update(cx, |this, cx| {
+                    let act = this.playing_now().map_or(Act::Show(Shown::Notice), |(act, _)| act);
+                    this.act_again(act, window, cx);
+                });
+            });
+        let stop = Action::new("end-demo", say(("结束单项演示", "End solo preview"), lang)).size(Size::S)
+            .disabled(active.is_none() || self.stage.touring().is_some()).on_press(move |window, cx| {
+                let _ = stop.update(cx, |this, cx| {
+                    this.end_act(window, cx);
+                    this.tour(window, cx);
+                });
+            });
+        let to = match active.map(|(act, _)| act) {
+            Some(Act::Tuck(_)) => pages::TUCK,
+            Some(Act::Open(_)) => pages::OPENING,
+            Some(Act::Show(Shown::Notice | Shown::Alarm | Shown::Ask) | Act::Burst) => crate::pages::NOTICES,
+            Some(Act::Show(_)) => pages::HOME,
+            _ => pages::GESTURES,
+        };
+        let title = pages::title(to, &[], lang, &self.panels.layout);
+        let link = Action::new("demo-settings", format!("{} · {title}", say(("调整", "Edit"), lang))).size(Size::S)
+            .on_press(move |window, cx| {
+                let _ = link.update(cx, |this, cx| {
+                    this.enter(to.into(), window, cx);
+                    if to == pages::HOME {
+                        this.show_stage(false, window, cx);
+                    }
+                });
+            });
+        div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
+            .child(pause).child(replay).child(stop).child(link).into_any_element()
+    }
+
     pub(super) fn demo(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let colors = island_colors(&self.known.look.shown, theme);
-        let playing = self.stage.touring();
+        let playing = self.playing_now().map(|(act, _)| act);
         let card = |id: &'static str, name: Say, note: Say, (wide, high): (f32, f32), act: Act| {
             let (shown, pressed) = (cx.weak_entity(), cx.weak_entity());
             LookCard::new(SharedString::from(format!("demo-{id}")), say(name, lang), colors)
@@ -156,7 +208,7 @@ impl FreshSettings {
         });
         let this = cx.weak_entity();
         let quiet = self.quiet_preview(cx);
-        let reason = if !self.stage.can_play() {
+        let reason = if !self.stage.can_play(cx) {
             Some(("需要横向浮屿才能演示", "Preview requires a horizontal island"))
         } else if quiet {
             Some(("减少动画或省电时只展示结果", "Reduced motion or power saving shows only the result"))
@@ -177,6 +229,7 @@ impl FreshSettings {
         let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), MOVES).cards(moves);
         let states = LookWall::new("demo-states", say(("岛上会出现什么", "What the island shows"), lang), COLUMNS).cards(states);
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
+            .child(self.demo_controls(theme, cx))
             .children(reason.map(|message| Text::plain("demo-reason", say(message, lang)).size(Size::S).paint(Tone::Dim)))
             .child(part("demo-moves-head", ("怎么操作", "What you can do"), Some(all.into_any_element()), moves))
             .child(part("demo-states-head", ("岛上会出现什么", "What the island shows"), None, states))

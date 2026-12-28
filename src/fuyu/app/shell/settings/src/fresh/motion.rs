@@ -235,7 +235,7 @@ impl FreshSettings {
     fn motion_controls(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let rate = self.stage.rate;
-        let blocked = self.quiet_preview(cx) || !self.stage.can_play();
+        let blocked = self.quiet_preview(cx) || !self.stage.can_play(cx);
         let buttons = [
             ("sample-open", ("展开一次", "Open once"), Some(Direction::Open)),
             ("sample-close", ("收起一次", "Close once"), Some(Direction::Close)),
