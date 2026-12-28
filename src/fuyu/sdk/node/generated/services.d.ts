@@ -222,8 +222,12 @@ export declare const HotkeyV1: Service<"hotkey/v1",
   { register: Method<import('./system.js').InputHotkeyRegister, null, false>; unregister: Method<import('./system.js').InputHotkeyUnregister, null, false>; conflicts: Method<import('./system.js').InputHotkeyCheck, import('./system.js').InputHotkeyConflicts, false>; record: Method<null, null, false>; stop_recording: Method<null, null, false>; grab: Method<import('./system.js').InputHotkeyGrab, null, false> },
   {  },
   { pressed: Signal<null, import('./system.js').InputHotkeyHit, "event">; released: Signal<null, import('./system.js').InputHotkeyHit, "event">; recorded: Signal<null, import('./system.js').InputHotkeyRecorded, "event"> }>
+export declare const KeyboardV1: Service<"keyboard/v1",
+  { type_text: Method<import('./system.js').InputKeyboardTypeText, null, false>; key_tap: Method<import('./system.js').InputKeyboardKeyTap, null, false> },
+  {  },
+  {  }>
 export declare const PasteV1: Service<"paste/v1",
-  { paste: Method<import('./system.js').InputPastePaste, import('./system.js').InputPastePasted, false>; target: Method<null, import('./system.js').DesktopAppsApp | null, false> },
+  { paste: Method<import('./system.js').InputPastePaste, import('./system.js').InputPastePasted, false>; target: Method<null, import('./system.js').DesktopAppsApp | null, false>; paste_to: Method<import('./system.js').InputPastePasteTo, import('./system.js').InputPastePasted, false>; send_key: Method<import('./system.js').InputPasteWindowKey, import('./system.js').InputPastePasted, false> },
   {  },
   {  }>
 export declare const SelectionV1: Service<"selection/v1",

@@ -666,6 +666,27 @@ Node 插件共用一个进程。停用或崩溃只结束当前 Worker 时，直�
 
 `memory_mb` 限制每个 Worker 的 V8 老生代。Buffer 等外部内存仍占用整个进程的内存。进程耗尽内存或被回收时，同进程的其他 Node 插件也会中断。读大文件要分块，限制同时处理的份数。内联字节和 blob 都受 `cx.blobs.read` 的 `limit` 和 `signal` 约束。
 
+### 打字、按键和向指定窗口粘贴
+
+从 `@fuyu/plugin` 导入 `KeyboardV1`、`PasteV1`，在 `fuyu.uses` 写入 `keyboard/v1`、`paste/v1`。`type_text`、`key_tap`、`paste_to`、`send_key` 都要用户刚点了按钮或触发了命令（`by_user`），定时器或订阅里直接调会报 `unsupported`。
+
+```ts
+const keyboard = cx.service(KeyboardV1)
+cx.run(keyboard.type_text({ text: '直接敲字，不占剪贴板', enter: true }), () => 'typed', err => String(err))
+cx.run(keyboard.key_tap({ key: 'k', modifiers: ['meta'] }), () => 'tapped', err => String(err))
+
+const paste = cx.service(PasteV1)
+const ask = { window: windowId, text: '继续刚才的任务', submit: 'command-enter' as const }
+cx.run(paste.paste_to(ask), outcome => outcome, err => String(err))
+cx.run(paste.send_key({ window: windowId }), outcome => outcome, err => String(err))
+```
+
+- `type_text` 限 1 到 2000 个字符，`\n` 和 `\r\n` 按回车，`\t` 按 Tab，不改剪贴板。目标框禁止粘贴时（终端、远程桌面、虚拟机）用它。
+- `window` 填 `WindowsV1` 返回的窗口编号（`bigint`）。`preserveClipboard` 默认 `true`：先存下原剪贴板，临时写入不进剪贴板历史，贴完还原。`submit` 是 `'none'`、`'enter'` 或 `'command-enter'`，最后一种在 Windows 发 `Ctrl+Enter`，在 Mac 发 `Command+Enter`。`send_key` 现在只发 `Escape`。
+- `KeyboardV1` 用错误说明原因：密码框和管理员窗口是 `protected`，锁屏或焦点切走是 `gone`。`PasteV1` 用返回值：`'sent'`、`'elevated'`、`'unpermitted'`、`'no-target'`、`'protected'`、`'unsaved'`。
+- 浮屿不监听用户在别的程序里按的键。做顺序粘贴队列时，收到 `'sent'` 再推进下一条。
+- Mac 要「辅助功能」权限，缺少时 `KeyboardV1` 报 `os-permission`，`PasteV1` 返回 `'unpermitted'`。Mac 没有 `Insert`、`PrintScreen`、`Pause` 和 `F21`–`F24`，按这些键报 `unsupported`。
+
 ### 列出和切换音频输出设备
 
 从 `@fuyu/plugin` 导入 `AudioV1`，在 `fuyu.uses` 写入 `audio/v1`。单次读取调 `cx.service(AudioV1).outputs()`，跟进耳机插拔和系统默认设备变化用 `cx.watch(AudioV1.states.outputs, null, list => …)`（退订后主程序自动停掉底层监听）。每项是 `{ id, name, kind, isDefault }`，当前默认输出排在最前；`kind` 为 `'speaker' | 'headphones' | 'headset' | 'bluetooth' | 'monitor' | 'usb' | 'other'`。
