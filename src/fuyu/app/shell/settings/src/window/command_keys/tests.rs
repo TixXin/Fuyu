@@ -14,8 +14,19 @@ use crate::{
 mod fixture;
 use fixture::{COMMANDS, Fixture, NODE, OPEN, RUST, USUAL, button, key, pause, press, settle, turn};
 
+fn listen(cx: &mut VisualTestContext, from: &str) {
+    let name = format!("Open, {from}");
+    for _ in 0..20 {
+        press(cx, &name);
+        if button(cx, &name).is_none() {
+            return;
+        }
+    }
+    panic!("{name} 一直没开始录");
+}
+
 fn record(cx: &mut VisualTestContext, from: &str, input: &'static str) {
-    press(cx, &format!("Open, {from}"));
+    listen(cx, from);
     key(cx, input);
 }
 
@@ -234,7 +245,7 @@ async fn leaving_blurring_and_reloading_discard_old_capture_and_reset_events(cx:
     settle(&view, cx).await;
     let (before, old) = view.read_with(cx, |view, _| (view.changes, view.form.clone()));
     for blur in [false, true] {
-        press(cx, &format!("Open, {USUAL}"));
+        listen(cx, USUAL);
         if blur {
             cx.update(|window, cx| window.focus(&view.read(cx).handle.clone(), cx));
             cx.run_until_parked();
@@ -247,14 +258,14 @@ async fn leaving_blurring_and_reloading_discard_old_capture_and_reset_events(cx:
         cx.run_until_parked();
         assert_eq!(view.read_with(cx, |view, _| view.changes), before);
     }
-    press(cx, &format!("Open, {USUAL}"));
+    listen(cx, USUAL);
     turn(&view, cx, CHANGED);
     replay(&view, cx, &old, RUST);
     turn(&view, cx, OVERVIEW);
     turn(&view, cx, SHORTCUTS);
     replay(&view, cx, &old, RUST);
     let previous = view.read_with(cx, |view, _| view.form.clone());
-    press(cx, &format!("Open, {USUAL}"));
+    listen(cx, USUAL);
     cx.update(|window, cx| view.update(cx, |view, cx| view.reload(window, cx)));
     settle(&view, cx).await;
     replay(&view, cx, &previous, RUST);
