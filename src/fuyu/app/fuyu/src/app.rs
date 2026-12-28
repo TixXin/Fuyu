@@ -435,11 +435,8 @@ impl Front {
             Event::FileDialog(request) => if !self.leaving.get() { self.dialogs.show(request, self.island.relay().window_id(), cx); },
             Event::PluginsFailed => cx.update(|cx| self.plugins.welcome(Welcome::Failed, cx)),
             Event::Welcome(card) => {
-                let reveal = matches!(card, Welcome::Hello | Welcome::Changes(_));
-                cx.update(|cx| self.plugins.welcome(card, cx));
-                if reveal && self.shown.get() == IslandNow::Shown && !self.off.get() {
-                    drop(self.island().update(cx, |island, window, cx| self.plugins.open_home(island, window, cx)));
-                }
+                let shown = self.shown.get() == IslandNow::Shown && !self.off.get() && self.windows.attached();
+                cx.update(|cx| self.plugins.receive_welcome(card, shown.then(|| self.island()), cx));
             }
             Event::Guide(action) => self.guide(action, cx),
             Event::IslandOff(result) => {

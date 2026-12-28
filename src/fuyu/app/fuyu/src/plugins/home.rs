@@ -1,4 +1,5 @@
 mod adjust;
+mod reveal;
 mod save;
 
 use std::{
@@ -84,6 +85,7 @@ pub(super) struct Home {
     old: Option<String>,
     chosen: bool,
     seen: bool,
+    may_open_welcome: bool,
 }
 
 struct Shelf(Weak<Bridge>, EntityId, sync::Weak<()>);
@@ -180,13 +182,14 @@ impl Bridge {
             board
         });
         let save = save::State::new(board.entity_id());
-        Home { board, _owner: owner, save, old: None, chosen: false, seen: false }
+        Home { board, _owner: owner, save, old: None, chosen: false, seen: false, may_open_welcome: false }
     }
 
     #[cfg_attr(test, allow(dead_code))]
     pub fn begin_home(&self, send: impl Fn(Action) + 'static, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let home = self.new_home(window, cx);
+        let mut home = self.new_home(window, cx);
         home.board.update(cx, |board, _| board.on_welcome(send));
+        home.may_open_welcome = true;
         *self.home.borrow_mut() = Some(home);
         island.set_pages(vec![self.home_entry()], cx);
     }
@@ -200,6 +203,7 @@ impl Bridge {
 
     #[cfg_attr(test, allow(dead_code))]
     pub fn open_home(&self, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        self.take_welcome_open();
         island.open_at(Some(HOME), app_shell_core::open::session::OpenedBy::Click, window, cx);
     }
 
