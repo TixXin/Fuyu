@@ -11,7 +11,7 @@ use std::{
 use app_kernel::{
     Brought, KeyError,
     KeyOutcome::{Saved, Unchanged},
-    KeySnapshot, News, Patience, Why,
+    KeySnapshot, News, Patience, Why, same_key,
 };
 use fake::{World, lock, quiet};
 use fuyu_api::{
@@ -65,6 +65,205 @@ fn notices(world: &World) -> usize {
 
 fn saved(world: &World) -> Value {
     serde_json::from_slice(&fs::read(world.inside("keys.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn only_equivalent_main_keys_share_a_shortcut() {
+    for (name, alias) in [
+        ("Enter", "Return"),
+        ("Esc", "Escape"),
+        ("Delete", "Del"),
+        ("Insert", "Ins"),
+        ("PageUp", "Page Up"),
+        ("PageDown", "Page Down"),
+        ("Up", "ArrowUp"),
+        ("Down", "ArrowDown"),
+        ("Left", "ArrowLeft"),
+        ("Right", "ArrowRight"),
+        ("PrintScreen", "Print Screen"),
+        ("PrintScreen", "PrtSc"),
+        ("PrintScreen", "PrtScr"),
+        ("PrintScreen", "Snapshot"),
+        ("Pause", "PauseBreak"),
+        ("F1", "f01"),
+        ("F24", "F0024"),
+    ] {
+        let key = same_key(&format!("Ctrl+Shift+{name}")).unwrap();
+        let other = format!(" sHiFt + CONTROL + {alias} ");
+        assert_eq!(same_key(&other), Some(key), "{alias}");
+    }
+    for (left, right) in [
+        ("Ctrl+Enter", "Cmd+Return"),
+        ("Ctrl+Backspace", "Ctrl+Del"),
+        ("Ctrl+Left", "Ctrl+ArrowRight"),
+        ("Ctrl+Page Up", "Ctrl+Up"),
+        ("Ctrl+Y", "Ctrl+Z"),
+        ("Ctrl+Spacebar", "Ctrl+Space"),
+        ("Ctrl+F025", "Ctrl+F25"),
+        ("Ctrl+V", "Win+V"),
+    ] {
+        assert_ne!(same_key(left).unwrap(), same_key(right).unwrap(), "{left}");
+    }
+    assert_eq!(same_key("Command + v").as_deref(), Some("win+v"));
+    assert_eq!(same_key("Ctrl++Return"), None);
+    assert_eq!(same_key("Enter+Return"), None);
+}
+
+async fn alias_pair(first: PluginRuntime) -> World {
+    let world = World::new();
+    let second = if first == Rust { Node } else { Rust };
+    for (plugin, runtime) in [(A, first), (B, second)] {
+        let key = if runtime == Rust { "+Enter" } else { "+Return" };
+        install(&world, plugin, runtime, &COMMANDS.replace("+K", key)).await;
+    }
+    world
+}
+
+fn only_holder(world: &World, plugin: &str) {
+    let listed = world.kernel.commands();
+    let held = listed.iter().filter(|row| row.holds_key);
+    let owners: Vec<_> = held.map(|row| (&*row.plugin, row.command.id.as_str())).collect();
+    assert_eq!(owners, [(plugin, "open")]);
+    let snapshots = world.kernel.key_snapshots();
+    let held = snapshots.iter().filter(|row| row.holds_key());
+    let owners: Vec<_> = held.map(|row| (row.plugin(), row.command().id.as_str())).collect();
+    assert_eq!(owners, [(plugin, "open")]);
+}
+
+#[tokio::test]
+async fn alias_conflicts_follow_the_platform_default_and_release_on_disable() {
+    let (enter, return_key, manual) = if cfg!(target_os = "macos") {
+        ("Shift+Cmd+Enter", "Shift+Cmd+Return", " command + SHIFT + reTurn ")
+    } else {
+        ("Shift+Ctrl+Enter", "Shift+Ctrl+Return", " control + SHIFT + reTurn ")
+    };
+    for first in [Rust, Node] {
+        let world = alias_pair(first).await;
+        let k = &world.kernel;
+        k.set_usual_keys(|key| format!("Shift+{key}"));
+        lock(&world.news).clear();
+        let a = open(&world);
+        let b = k.key_snapshot(B, "open").unwrap();
+        let (one, two) = if first == Rust { (enter, return_key) } else { (return_key, enter) };
+        assert_eq!(a.plugin_title(), b.plugin_title());
+        assert_eq!(a.command().title, b.command().title);
+        assert_eq!((a.default_key(), b.default_key()), (Some(one), Some(two)));
+        assert_eq!((a.override_key(), b.override_key()), (None, None));
+        let listed = k.commands();
+        let keys: Vec<_> = listed.iter().filter_map(|row| row.key.as_deref()).collect();
+        assert_eq!(keys, [one, two]);
+        assert_eq!(b.held_by(), Some(&a.command().title));
+        only_holder(&world, A);
+        let occupied = |plugin: &str| KeyError::Occupied {
+            plugin: plugin.into(),
+            command: "open".into(),
+        };
+        assert_eq!(k.set_key_if(&b, Some(manual)), Err(occupied(A)));
+        assert!(!world.inside("keys.json").exists());
+        assert_eq!(notices(&world), 0);
+
+        assert_eq!(k.set_key_if(&a, Some("")), Ok(Saved));
+        only_holder(&world, B);
+        let off = open(&world);
+        assert_eq!(off.override_key(), Some(""));
+        assert_eq!(off.key(), None);
+        assert_eq!(k.set_key_if(&off, None), Err(occupied(B)));
+        assert_eq!(saved(&world)["keys"], json!({ (A): { "open": "" } }));
+        assert_eq!(notices(&world), 1);
+
+        assert_eq!(k.set_key_if(&b, Some(manual)), Ok(Saved));
+        assert_eq!(k.set_key_if(&b, Some(manual)), Ok(Unchanged));
+        assert_eq!(k.set_key_if(&b, Some(two)), Err(KeyError::Conflict));
+        let picked = k.key_snapshot(B, "open").unwrap();
+        assert_eq!((picked.key(), picked.override_key()), (Some(manual), Some(manual)));
+        assert_eq!(saved(&world)["keys"][B]["open"], manual);
+        assert_eq!(notices(&world), 2);
+        assert_eq!(k.set_key_if(&picked, Some(two)), Ok(Saved));
+        assert_eq!(saved(&world)["keys"][B]["open"], two);
+        assert_eq!(k.set_key_if(&picked, None), Err(KeyError::Conflict));
+        assert_eq!(notices(&world), 3);
+        assert_eq!(k.set_key_if(&k.key_snapshot(B, "open").unwrap(), None), Ok(Saved));
+        assert!(saved(&world)["keys"].get(B).is_none());
+        only_holder(&world, B);
+        assert_eq!(notices(&world), 4);
+    }
+}
+
+#[tokio::test]
+async fn an_old_alias_yields_to_an_explicit_choice_even_after_reloading() {
+    let (old, standard) = if cfg!(target_os = "macos") {
+        ("win+return", "win+enter")
+    } else {
+        ("ctrl+return", "ctrl+enter")
+    };
+    let world = alias_pair(Node).await;
+    let mut stored = json!({
+        "keys": { "@other/keys": { "open": " Control + Esc " } },
+        "chosen": { (old): [B, "open"], "win+v": ["@other/keys", "paste"] },
+        "moved": ["@other/keys open"],
+        "future": { "flag": true }
+    });
+    fs::write(world.inside("keys.json"), stored.to_string()).unwrap();
+    let world = world.again().await;
+    lock(&world.news).clear();
+    only_holder(&world, B);
+    let previous = world.kernel.key_snapshot(B, "open").unwrap();
+    assert_eq!(saved(&world), stored);
+    assert_eq!(notices(&world), 0);
+    world.kernel.prefer_key(A, "open").unwrap();
+    assert_eq!(
+        world.kernel.set_key_if(&previous, previous.default_key()),
+        Err(KeyError::Occupied { plugin: A.into(), command: "open".into() })
+    );
+    stored["chosen"][standard] = json!([A, "open"]);
+    assert_eq!(saved(&world), stored);
+    only_holder(&world, A);
+    assert_eq!(notices(&world), 1);
+
+    let world = world.again().await;
+    only_holder(&world, A);
+    lock(&world.news).clear();
+    world.kernel.prefer_key(B, "open").unwrap();
+    stored["chosen"][standard] = json!([B, "open"]);
+    assert_eq!(saved(&world), stored);
+    assert_eq!(notices(&world), 1);
+    let world = world.again().await;
+    only_holder(&world, B);
+}
+
+#[tokio::test]
+async fn merged_choices_fall_back_to_the_first_live_alias_then_the_first_command() {
+    let world = alias_pair(Rust).await;
+    let mut stored = json!({
+        "keys": { (A): { "open": "Snapshot" }, (B): { "open": "Print Screen" } },
+        "chosen": {
+            "snapshot": [A, "open"],
+            "print screen": [B, "open"],
+            "printscreen": [A, "list"]
+        }
+    });
+    fs::write(world.inside("keys.json"), stored.to_string()).unwrap();
+    let world = world.again().await;
+    let k = &world.kernel;
+    let mut host = Command::new("open".into(), Words::default());
+    host.key = Some("PrtSc".into());
+    k.set_own_commands("host", vec![host]);
+    lock(&world.news).clear();
+    only_holder(&world, B);
+    k.prefer_key(A, "open").unwrap();
+    stored["chosen"]["printscreen"] = json!([A, "open"]);
+    assert_eq!(saved(&world), stored);
+    only_holder(&world, A);
+    assert_eq!(k.set_key_if(&open(&world), Some("")), Ok(Saved));
+    only_holder(&world, B);
+    let b = k.key_snapshot(B, "open").unwrap();
+    assert_eq!(k.set_key_if(&b, Some("")), Ok(Saved));
+    let listed = k.commands();
+    let held = listed.iter().filter(|row| row.holds_key);
+    assert_eq!(held.map(|row| &*row.plugin).collect::<Vec<_>>(), ["host"]);
+    assert!(k.key_snapshots().iter().all(|row| !row.holds_key()));
+    assert_eq!(saved(&world)["chosen"], stored["chosen"]);
+    assert_eq!(notices(&world), 3);
 }
 
 #[tokio::test]
