@@ -144,6 +144,7 @@ pub struct FreshSettings {
     ground: Ground,
     sides: Entity<Sides>,
     is_drawer_out: bool,
+    asking_quit: bool,
     sizes: Sizes,
     heading: Option<Heading>,
     glider: Option<app_shell_native::Glider>,
@@ -271,6 +272,7 @@ impl FreshSettings {
             kept,
             sides,
             is_drawer_out: false,
+            asking_quit: false,
             sizes,
             heading: None,
             glider: None,
@@ -605,7 +607,7 @@ impl Render for FreshSettings {
             .trail(div().flex().items_center().min_w_0().children(self.steps(theme.lang, cx)).child(trail))
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
-            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page));
+            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page).child(self.quit_dialog(lang, cx)));
         div()
             .id("fresh-settings")
             .size_full()

@@ -249,6 +249,7 @@ words! {
     BackupFailed: "没有做成", "It did not work";
     TabAbout: "关于", "About";
     QuitAsk: "确定退出浮屿吗？", "Quit Fuyu?";
+    QuitConfirm: "确认退出", "Confirm Quit";
     QuitCancel: "取消", "Cancel";
     QuitFuyu: "退出浮屿", "Quit Fuyu";
     QuitUnavailable: "暂时无法退出浮屿，请稍后重试", "Couldn’t quit Fuyu. Try again later.";
