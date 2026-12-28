@@ -6,9 +6,11 @@ use fuyu_view::Action;
 use serde_json::json;
 
 use super::bridge::{At, Bridge};
+use super::bridge::answer::Answers;
 
 pub(super) struct DrawnBanner {
     pub(super) revision: u64,
+    pub(super) answers: Option<Box<Answers>>,
     body: Option<Body>,
 }
 
@@ -19,7 +21,7 @@ struct Body {
 
 impl DrawnBanner {
     pub(super) fn new(revision: u64) -> Self {
-        Self { revision, body: None }
+        Self { revision, answers: None, body: None }
     }
 }
 
