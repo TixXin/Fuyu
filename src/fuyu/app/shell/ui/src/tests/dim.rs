@@ -13,6 +13,7 @@ use crate::{TrailEntry, host::LineEntry};
 
 const LOOK: SeeThrough = SeeThrough {
     material: Material::Clear,
+    fade: None,
     ground: 0.8,
     island: 0.9,
     idle: Some(Fading {

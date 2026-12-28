@@ -1,3 +1,4 @@
+mod fade;
 mod language;
 mod look;
 mod material;
@@ -31,6 +32,7 @@ use crate::{
     place::MonitorFollow,
 };
 
+pub use fade::{FADE_END_RANGE, FADE_FLOOR_RANGE, FADE_START_RANGE, Fade, FadeCurve, FadePreset, FadeToward};
 pub use language::Language;
 pub use material::Material;
 pub use themes::{PRESETS, Preset};

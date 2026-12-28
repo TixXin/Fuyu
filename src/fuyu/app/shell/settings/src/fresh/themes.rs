@@ -6,12 +6,14 @@ use app_kit::{
     side_shell::SideShell,
     text::Text,
 };
-use app_shell_core::settings::{LookSettings, Material, PRESETS, Preset};
-use gpui::{AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset};
+use gpui::{AnyElement, App, Context, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
 
 use super::{FreshSettings, kept::read, undo::UndoOf};
-use crate::{Source, Word, look::MATERIALS, row::say};
+use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
+const FADE_TITLE: Say = ("渐透", "Fade");
+const FADE_TIP: Say = ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out");
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
 
@@ -21,6 +23,7 @@ pub(super) struct Worn(LookSettings);
 pub(super) enum Dress {
     Colors(&'static Preset),
     Material(Material),
+    Fade(FadePreset),
 }
 
 impl Dress {
@@ -28,6 +31,7 @@ impl Dress {
         match self {
             Self::Colors(preset) => look.wear(preset),
             Self::Material(material) => look.put_on(material),
+            Self::Fade(preset) => look.fade_like(preset),
         }
     }
 
@@ -35,20 +39,22 @@ impl Dress {
         match self {
             Self::Colors(preset) => look.wears(preset),
             Self::Material(material) => look.material() == material,
+            Self::Fade(preset) => look.fades_like(preset),
         }
     }
 
     pub(super) fn name(self, lang: Lang) -> SharedString {
         match self {
             Self::Colors(preset) => say(preset.name, lang),
-            Self::Material(material) => {
-                let name = MATERIALS.iter().find(|(one, _)| *one == material);
-                name.map_or_else(SharedString::default, |(_, name)| say(*name, lang))
-            }
+            Self::Material(material) => named(&MATERIALS, material, lang),
+            Self::Fade(preset) => named(&FADES, preset, lang),
         }
     }
 }
 
+fn named<T: Copy + PartialEq>(all: &[(T, Say)], one: T, lang: Lang) -> SharedString {
+    all.iter().find(|(id, _)| *id == one).map_or_else(SharedString::default, |(_, name)| say(*name, lang))
+}
 
 fn write(source: &dyn Source, look: impl FnOnce(&mut LookSettings)) -> Result<(), String> {
     let mut now = read(source.look())?;
@@ -64,6 +70,11 @@ fn put_back(now: &mut LookSettings, before: &LookSettings) {
     now.ink = before.ink;
     now.material = before.material;
     now.opacity = before.opacity;
+    now.fade = before.fade;
+    now.fade_start = before.fade_start;
+    now.fade_end = before.fade_end;
+    now.fade_floor = before.fade_floor;
+    now.fade_curve = before.fade_curve;
 }
 
 fn columns(window: &Window) -> u16 {
@@ -156,11 +167,14 @@ impl FreshSettings {
             Self::dressing(card, Dress::Colors(preset), cx)
         });
         let tip = if worn.is_none() { Word::ThemesOwn } else { Word::ThemesTip };
-        let materials = self.materials(theme, window, cx);
+        let (materials, fades) = (self.materials(theme, window, cx), self.fades(theme, window, cx));
+        let own = !FadePreset::ALL.into_iter().any(|preset| look.fades_like(preset));
+        let fade_tip = if own { Word::ThemesOwn.shared(lang) } else { say(FADE_TIP, lang) };
         div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
-            .child(head("materials", Word::Materials, Word::MaterialsTip, theme)).child(div().w_full().pb(theme.space(Size::M)).child(materials))
-            .child(head("themes", Word::Themes, tip, theme))
-            .child(LookWall::new("theme-cards", Word::Themes.shared(lang), columns(window)).cards(cards))
+            .child(head("materials", Word::Materials.shared(lang), Word::MaterialsTip.shared(lang), theme)).child(div().w_full().pb(theme.space(Size::M)).child(materials))
+            .child(head("themes", Word::Themes.shared(lang), tip.shared(lang), theme))
+            .child(div().w_full().pb(theme.space(Size::M)).child(LookWall::new("theme-cards", Word::Themes.shared(lang), columns(window)).cards(cards)))
+            .child(head("fades", say(FADE_TITLE, lang), fade_tip, theme)).child(fades)
             .into_any_element()
     }
 
@@ -173,11 +187,34 @@ impl FreshSettings {
         })
     }
 
-    fn materials(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
+    fn island_colors(&self, theme: &Theme) -> Colors {
         let look = &self.known.look.shown;
         let usual = if look.is_dark(theme.look == Look::Dark) { USUAL.base } else { LIGHT };
-        let colors = Colors { base: look.base.unwrap_or(usual), accent: look.accent.unwrap_or(USUAL.accent) };
-        let now = look.material();
+        Colors { base: look.base.unwrap_or(usual), accent: look.accent.unwrap_or(USUAL.accent) }
+    }
+
+    fn fades(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
+        let look = &self.known.look.shown;
+        let colors = self.island_colors(theme);
+        let cards = FadePreset::ALL.into_iter().map(|preset| {
+            let dress = Dress::Fade(preset);
+            let mut tried = look.clone();
+            tried.fade_like(preset);
+            let seen = tried.see_through();
+            let base: Hsla = rgb(colors.base).into();
+            let fade = seen.fade.map_or_else(|| vec![(0.0, base.opacity(seen.ground as f32)), (1.0, base.opacity(seen.ground as f32))], |fade| {
+                fade.stops().into_iter().map(|(at, faded)| (at as f32, base.opacity(fade.opacity(faded) as f32))).collect()
+            });
+            let pane = Pane { wall: self.stage.wall_picture(), behind: self.stage.mist(seen.material), opacity: 1.0, rim: false, fade };
+            let id = format!("fade-{}", preset.id());
+            Self::dressing(LookCard::new(id, dress.name(theme.lang), colors).picked(dress.is_on(look)).pane(pane), dress, cx)
+        });
+        LookWall::new("fade-cards", say(FADE_TITLE, theme.lang), if columns(window) >= 4 { 4 } else { 2 }).cards(cards)
+    }
+
+    fn materials(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
+        let colors = self.island_colors(theme);
+        let now = self.known.look.shown.material();
         let cards = Material::ALL.into_iter().map(|material| {
             let dress = Dress::Material(material);
             let card = LookCard::new(material.id(), dress.name(theme.lang), colors).picked(material == now).pane(Pane {
@@ -185,6 +222,7 @@ impl FreshSettings {
                 behind: self.stage.mist(material),
                 opacity: material.usual_opacity() as f32,
                 rim: material == Material::Liquid,
+                fade: Vec::new(),
             });
             Self::dressing(card, dress, cx)
         });
@@ -193,8 +231,8 @@ impl FreshSettings {
     }
 }
 
-fn head(id: &'static str, title: Word, tip: Word, theme: &Theme) -> impl IntoElement {
+fn head(id: &'static str, title: SharedString, tip: SharedString, theme: &Theme) -> impl IntoElement {
     div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
-        .child(Text::plain(id, title.shared(theme.lang)).size(Size::S).bold(true))
-        .child(div().flex_1().min_w_0().child(Text::plain("tip", tip.shared(theme.lang)).size(Size::S).paint(Tone::Dim).lines(1)))
+        .child(Text::plain(id, title).size(Size::S).bold(true))
+        .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))
 }

@@ -27,6 +27,7 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
         hint: Word::LookGround.shared(lang),
         ..Section::default()
     };
+    let mut fade = Section { title: say(("渐透细调", "Fine-tune the fade"), lang), ..Section::default() };
     let mut opacity = Section { title: Word::LookOpacity.shared(lang), ..Section::default() };
     for group in snapshot.sections(fonts, lang) {
         for mut field in group.fields {
@@ -55,6 +56,7 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
                     }
                     colors.fields.push(field);
                 }
+                _ if key.starts_with(look::FADE) => fade.fields.push(field),
                 "look/material" | "look/opacity" | "look/island_opacity" | IDLE | SECONDS | TARGET => {
                     match key.as_ref() {
                         SECONDS => field.title = Word::LookDelay.shared(lang),
@@ -68,7 +70,7 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
         }
     }
     text.fields.sort_by_key(|field| field.key != SCALE);
-    vec![colors, text, opacity]
+    vec![fade, colors, text, opacity]
 }
 
 fn on_page(mut groups: Vec<Section>, page: &str) -> Vec<Section> {
@@ -83,6 +85,7 @@ fn gate(field: &mut Field, snapshot: &LookSnapshot, lang: Lang) {
     match blocked_by(snapshot, &field.key) {
         Ok(None) => {}
         Ok(Some(FOLLOW)) => field.blocked = Word::LookAccentFirst.shared(lang),
+        Ok(Some(look::FADE)) => field.blocked = say(("先选一种渐透", "Pick a fade first"), lang),
         Ok(Some(_)) => field.blocked = Word::LookIdleFirst.shared(lang),
         Err(_) => field.blocked = Word::ReadFailed.shared(lang),
     }
@@ -153,10 +156,12 @@ impl Page {
         };
         let fonts = self.fonts.as_deref().unwrap_or_default();
         let mut groups = on_page(grouped(snapshot, fonts, lang), page);
-        let is_solid = snapshot.settings().material() == Material::Solid;
+        let now = snapshot.settings();
+        let is_solid = now.material() == Material::Solid || (now.fade && now.fade_bar);
         for group in &mut groups {
             group.fields.retain(|field| match field.key.as_ref() {
-                look::MATERIAL => false,
+                look::MATERIAL | look::FADE => false,
+                key if key.starts_with(look::FADE) => now.fade || !field.blocked.is_empty(),
                 "look/opacity" => !is_solid || !field.blocked.is_empty(),
                 _ => true,
             });
