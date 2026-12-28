@@ -657,6 +657,23 @@ cx.run(links.dial({
 - 搜索局域网 mDNS 设备用 `cx.watch(LanV1.events.discovered, { service: '_hap._tcp' }, found => ({ found }))`，支持 `_服务._tcp`、`_服务._udp` 与 `_子类型._sub._服务._tcp`。`found` 含 `{ name, host, addresses, port, txt, gone }`，设备下线或过期时 `gone` 为 `true`；退订即停，不留常驻轮询。一个插件最多同时搜 16 种服务。假主程序测试用 `host.emit(LanV1.events.discovered, found, { service: '_hap._tcp' })`。
 - **平台支持**：Windows 和 macOS 均支持 `links/v1` 与 `lan/v1`，没有不支持的平台（调试版未设 `FUYU_NEXT_LAN=1` 时 `lan/v1` 只走本机回环，正式版走局域网网卡）。
 
+### 别的程序的窗口、带文件打开和唤起
+
+从 `@fuyu/plugin` 导入 `WindowsV1`、`AppsV1`，在 `fuyu.uses` 写入 `windows/v1`、`apps/v1`。下面三样只能在用户点按钮或执行命令后的 10 秒内调，要直接在 `act` 里发起；定时器和订阅回调里调回 `unsupported`。
+
+```ts
+const windows = cx.service(WindowsV1)
+const apps = cx.service(AppsV1)
+await windows.set_state({ id, state: 'minimized' })
+await apps.launch({ path: program, files: [file] })
+await apps.activate({ path: program })
+```
+
+- `set_state` 的 `id` 是 `windows.list(null)` 里的 `id`（`bigint`，放进按钮数据要先转成字符串）。`state` 是 `'minimized'`、`'maximized'` 或 `'restored'`，`restored` 同时取消最小化和最大化。浮屿自己的窗口回 `protected`，窗口没了回 `gone`，程序不让改或没有那个按钮回 `failed`。Mac 要「辅助功能」权限，没有回 `os-permission`；Mac 不支持 `maximized`。
+- `launch` 的 `files` 是完整路径，最多 64 个，合计不超过 16 KiB。相对路径回 `bad-params`，文件不在回 `not-found`，这个程序收不了文件回 `unsupported`。不带 `files` 时和以前一样，后台也能调。
+- `activate` 把运行中的程序带到最前面。只剩托盘或菜单栏图标的会再开一次让它亮出窗口，能多开的程序会因此多开一个。没在运行回 `gone`，认不出窗口（比如带启动参数的快捷方式）回 `unsupported`，没亮出窗口回 `failed`。
+- 假主程序用 `host.serve(AppsV1, { activate: ({ path }) => null })` 接管。它不检查是不是用户点的，这一条要在真机上看。
+
 ### 启动外部程序
 
 从 `@fuyu/plugin` 导入 `ProcessV1`，在 `fuyu.uses` 写入 `process/v1`。在 `start`、`act` 等同步回调里用 `cx.run` 接结果。不要给这些回调、`stop` 或 `cx.onDispose` 的清理函数加 `async`。宿主不会等异步清理结束。

@@ -1,5 +1,6 @@
-use std::mem::size_of;
+use std::{collections::BTreeSet, mem::size_of};
 
+use app_system_base::{OsResultExt, Result};
 use fuyu_system_desktop::apps::App;
 use windows::{
     Win32::{
@@ -53,6 +54,16 @@ pub(crate) fn program_of(window: HWND) -> Option<App> {
     }
     let inside = children(window).into_iter().find(|child| *child != process);
     inside.and_then(app_of).or(Some(app))
+}
+
+pub(crate) fn any_window_of(wanted: impl Fn(&App) -> bool) -> Result<bool> {
+    unsafe extern "system" fn visit(window: HWND, found: LPARAM) -> BOOL {
+        unsafe { &mut *(found.0 as *mut BTreeSet<u32>) }.insert(process_of(window));
+        true.into()
+    }
+    let mut found: BTreeSet<u32> = BTreeSet::new();
+    unsafe { EnumWindows(Some(visit), LPARAM(&raw mut found as isize)) }.os()?;
+    Ok(found.into_iter().filter_map(app_of).any(|app| wanted(&app)))
 }
 
 fn first_below(own: u32) -> Option<HWND> {

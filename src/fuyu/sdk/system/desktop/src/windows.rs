@@ -94,6 +94,36 @@ impl Place {
     }
 }
 
+/// What [`Windows::set_state`] makes of a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub enum WindowState {
+    /// Down to the taskbar or the Dock.
+    Minimized,
+    /// Filling its screen. Windows only.
+    Maximized,
+    /// Up again, at its ordinary size.
+    Restored,
+}
+
+/// The window to minimize, maximize or restore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SetState {
+    /// [`Window::id`].
+    pub id: u64,
+    /// What to make of it.
+    pub state: WindowState,
+}
+
+impl SetState {
+    pub const fn new(id: u64, state: WindowState) -> Self {
+        Self { id, state }
+    }
+}
+
 service! {
     /// The windows of other programs.
     pub trait Windows as WindowsV1 = "windows/v1" {
@@ -115,6 +145,13 @@ service! {
         /// Accessibility permission and `failed` when the system or the program refuses, as it
         /// does for a window in a full screen space of macOS.
         async fn place(Place) -> Bounds;
+        /// Minimize, maximize or restore a window. Only right after the user clicked or pressed
+        /// something ([`Caller::by_user`]); at any other time it fails with `unsupported`. Fails
+        /// with `gone` when there is no such window, `protected` when it is one of Fuyu's own,
+        /// `os-permission` on macOS without the Accessibility permission and `failed` when the
+        /// system or the program refuses, as it does for a window that has no such button.
+        /// Maximizing is `unsupported` on macOS.
+        async fn set_state(SetState) -> ();
         /// The bounds of the screens that a program covers full screen. A maximized window does
         /// not count.
         async fn covered(()) -> Vec<Bounds>;
@@ -133,6 +170,7 @@ service! {
 #[derive(Default)]
 pub struct FakeWindows {
     state: Mutex<FakeState>,
+    simulate_click: bool,
 }
 
 #[derive(Default)]
@@ -140,10 +178,22 @@ struct FakeState {
     windows: Vec<Window>,
     covered: Vec<Bounds>,
     places: Vec<Place>,
+    states: Vec<SetState>,
     refusal: Option<Failure>,
 }
 
 impl FakeWindows {
+    /// For simulated hosts that do not fill [`Caller::by_user`]: treats every call as a user
+    /// action.
+    pub fn for_clicks() -> Self {
+        Self { simulate_click: true, ..Self::default() }
+    }
+
+    /// The windows that were minimized, maximized or restored so far.
+    pub fn states(&self) -> Vec<SetState> {
+        self.lock().states.clone()
+    }
+
     /// The open windows from here on, the frontmost first.
     pub fn set_windows(&self, windows: Vec<Window>) {
         self.lock().windows = windows;
@@ -210,6 +260,20 @@ impl Windows for FakeWindows {
         window.maximized = false;
         state.places.push(request);
         answer(Ok(request.bounds))
+    }
+
+    fn set_state(&self, caller: Caller, request: SetState) -> BoxFuture<'_, Result<(), Failure>> {
+        if !self.simulate_click && !caller.by_user {
+            return answer(Err(Failure::new(Failure::UNSUPPORTED, "a user action is required")));
+        }
+        let mut state = self.lock();
+        let Some(window) = state.windows.iter_mut().find(|one| one.id == request.id) else {
+            return answer(Err(Failure::new("gone", "no such window")));
+        };
+        window.minimized = request.state == WindowState::Minimized;
+        window.maximized = request.state == WindowState::Maximized;
+        state.states.push(request);
+        answer(Ok(()))
     }
 
     fn covered(

@@ -195,7 +195,7 @@ export declare const AccessibilityV1: Service<"accessibility/v1",
   { focused: Signal<null, import('./system.js').DesktopAccessibilityFocused | null, "state"> },
   {  }>
 export declare const AppsV1: Service<"apps/v1",
-  { front: Method<null, import('./system.js').DesktopAppsApp | null, false>; installed: Method<null, Array<import('./system.js').DesktopAppsInstalled>, false>; launch: Method<import('./system.js').DesktopAppsLaunch, null, false>; info: Method<string, import('./system.js').DesktopAppsInfo, false> },
+  { front: Method<null, import('./system.js').DesktopAppsApp | null, false>; installed: Method<null, Array<import('./system.js').DesktopAppsInstalled>, false>; launch: Method<import('./system.js').DesktopAppsLaunch, null, false>; info: Method<string, import('./system.js').DesktopAppsInfo, false>; activate: Method<import('./system.js').DesktopAppsActivate, null, false> },
   { front: Signal<null, import('./system.js').DesktopAppsApp | null, "state"> },
   { changed: Signal<null, null, "event"> }>
 export declare const OsPermissionV1: Service<"os-permission/v1",
@@ -203,7 +203,7 @@ export declare const OsPermissionV1: Service<"os-permission/v1",
   {  },
   { changed: Signal<null, import('./system.js').DesktopPermissionChanged, "event"> }>
 export declare const WindowsV1: Service<"windows/v1",
-  { list: Method<null, Array<import('./system.js').DesktopWindowsWindow>, false>; front: Method<null, import('./system.js').DesktopWindowsWindow | null, false>; focus: Method<import('./system.js').DesktopWindowsFocus, null, false>; place: Method<import('./system.js').DesktopWindowsPlace, import('./system.js').DesktopWindowsBounds, false>; covered: Method<null, Array<import('./system.js').DesktopWindowsBounds>, false> },
+  { list: Method<null, Array<import('./system.js').DesktopWindowsWindow>, false>; front: Method<null, import('./system.js').DesktopWindowsWindow | null, false>; focus: Method<import('./system.js').DesktopWindowsFocus, null, false>; place: Method<import('./system.js').DesktopWindowsPlace, import('./system.js').DesktopWindowsBounds, false>; set_state: Method<import('./system.js').DesktopWindowsSetState, null, false>; covered: Method<null, Array<import('./system.js').DesktopWindowsBounds>, false> },
   { front: Signal<null, import('./system.js').DesktopWindowsWindow | null, "state">; covered: Signal<null, Array<import('./system.js').DesktopWindowsBounds>, "state"> },
   { flashed: Signal<null, import('./system.js').DesktopWindowsWindow, "event"> }>
 export declare const ImageV1: Service<"image/v1",

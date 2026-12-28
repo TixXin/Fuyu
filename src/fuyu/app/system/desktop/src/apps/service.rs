@@ -1,10 +1,11 @@
 use std::{sync::Arc, time::Duration};
 
 use app_system_base::{
+    Error,
     contract::{BoxFuture, Caller, Failure},
     reply::{owner, reply, within_time},
 };
-use fuyu_system_desktop::apps::{App, Apps as Contract, Info, Installed, Launch};
+use fuyu_system_desktop::apps::{Activate, App, Apps as Contract, Info, Installed, Launch};
 
 use super::{Apps, installed::Library};
 
@@ -39,8 +40,20 @@ impl Contract for AppsService {
     }
 
     fn launch(&self, caller: Caller, request: Launch) -> BoxFuture<'_, Result<(), Failure>> {
+        if !request.files.is_empty() && !caller.by_user {
+            return reply(Err(Error::unsupported("opening files needs a user action")));
+        }
         let library = Arc::clone(&self.library);
         let who = owner(&caller).to_owned();
-        within_time(STARTING, move || library.launch(&who, &request.path))
+        within_time(STARTING, move || library.launch(&who, &request.path, &request.files))
+    }
+
+    fn activate(&self, caller: Caller, request: Activate) -> BoxFuture<'_, Result<(), Failure>> {
+        if !caller.by_user {
+            return reply(Err(Error::unsupported("a user action is required")));
+        }
+        let library = Arc::clone(&self.library);
+        let who = owner(&caller).to_owned();
+        within_time(STARTING, move || library.activate(&who, &request.path))
     }
 }

@@ -51,10 +51,15 @@ use windows::{
 };
 
 use super::{
-    Found, Ring, STORE, Shelf, Target, start,
+    Found, Ring, STORE, Seen, Shelf, Target, start,
     tidy::{Walked, extension_of, walk},
 };
-use crate::apps::System;
+use crate::{
+    apps::System,
+    windows::{Desk, System as Screen},
+};
+
+mod seek;
 
 const SHORTCUTS: [&str; 3] = ["lnk", "url", "appref-ms"];
 const AT_ONCE: usize = 64;
@@ -89,8 +94,24 @@ impl Shelf for System {
         bytes.take(written).collect()
     }
 
-    fn launch(&self, target: &Target) -> Result<()> {
-        apart(|| start::start(&start::System, target))
+    fn launch(&self, target: &Target, files: &[PathBuf]) -> Result<()> {
+        apart(|| {
+            if let Target::File(path) = target
+                && !files.is_empty()
+                && !takes_files(path)
+            {
+                return Err(Error::unsupported("this shortcut cannot be handed files"));
+            }
+            start::start(&start::System, target, files)
+        })
+    }
+
+    fn seek(&self, target: &Target) -> Result<Seen> {
+        seek::seek(target)
+    }
+
+    fn raise(&self, window: u64) -> Result<()> {
+        Screen.focus(window)
     }
 
     fn watch(&self, ring: Ring) -> Box<dyn Any> {
@@ -234,6 +255,13 @@ fn shortcut(walked: Walked, name: Option<String>) -> Found {
         program,
         same,
     }
+}
+
+fn takes_files(path: &Path) -> bool {
+    if extension_of(&path.to_string_lossy(), &["exe"]).is_some() {
+        return true;
+    }
+    Link::read(path).is_some_and(|link| extension_of(&link.target, &["exe"]).is_some())
 }
 
 #[derive(Default)]

@@ -38,16 +38,7 @@ impl Drop for Dpi {
 
 pub(super) fn place(window: HWND, wanted: Bounds) -> Result<Bounds> {
     let _physical = Dpi::physical();
-    let class = class(window);
-    if unsafe { GetAncestor(window, GA_ROOT) } != window
-        || DESKTOP_CLASSES.contains(&class.as_str())
-        || SHELL_PARTS.contains(&class.as_str())
-    {
-        return Err(Error::failed("that is not a window of a program"));
-    }
-    if unsafe { IsHungAppWindow(window) }.as_bool() {
-        return Err(Error::failed("the program does not answer"));
-    }
+    reachable(window)?;
     restore(window)?;
     let mut before = None;
     for turn in 0..TRIES {
@@ -79,7 +70,21 @@ pub(super) fn place(window: HWND, wanted: Bounds) -> Result<Bounds> {
     Ok(bounds_of(window, false))
 }
 
-fn restore(window: HWND) -> Result<()> {
+pub(super) fn reachable(window: HWND) -> Result<()> {
+    let class = class(window);
+    if unsafe { GetAncestor(window, GA_ROOT) } != window
+        || DESKTOP_CLASSES.contains(&class.as_str())
+        || SHELL_PARTS.contains(&class.as_str())
+    {
+        return Err(Error::failed("that is not a window of a program"));
+    }
+    if unsafe { IsHungAppWindow(window) }.as_bool() {
+        return Err(Error::failed("the program does not answer"));
+    }
+    Ok(())
+}
+
+pub(super) fn restore(window: HWND) -> Result<()> {
     let changed = || unsafe { IsIconic(window).as_bool() || IsZoomed(window).as_bool() };
     if !changed() {
         return Ok(());

@@ -13,10 +13,13 @@ use objc2_foundation::{
 };
 
 use super::{
-    Found, Ring, Shelf, Target,
+    Found, Ring, Seen, Shelf, Target,
     tidy::{extension_of, walk},
 };
-use crate::apps::System;
+use crate::{
+    apps::{System, running_from},
+    windows::{Desk, System as Screen, window_in_sight},
+};
 
 const BUNDLE: [&str; 1] = ["app"];
 const LOOK_EVERY: Duration = Duration::from_secs(30);
@@ -60,13 +63,14 @@ impl Shelf for System {
         natural_key(&plain)
     }
 
-    fn launch(&self, target: &Target) -> Result<()> {
+    fn launch(&self, target: &Target, files: &[PathBuf]) -> Result<()> {
         let Target::File(path) = target else {
             return Err(Error::invalid("macOS starts programs by their path"));
         };
         let done = Command::new("/usr/bin/open")
             .arg("-a")
             .arg(path)
+            .args(files)
             .stdin(Stdio::null())
             .output()
             .map_err(|error| Error::failed(error.to_string()))?;
@@ -79,6 +83,21 @@ impl Shelf for System {
         } else {
             message
         }))
+    }
+
+    fn seek(&self, target: &Target) -> Result<Seen> {
+        let Target::File(path) = target else {
+            return Err(Error::invalid("macOS knows programs by their path"));
+        };
+        let running = running_from(path);
+        if running.is_empty() {
+            return Ok(Seen::Gone);
+        }
+        Ok(window_in_sight(&running).map_or(Seen::Hidden, Seen::Window))
+    }
+
+    fn raise(&self, window: u64) -> Result<()> {
+        Screen.focus(window)
     }
 
     fn watch(&self, ring: Ring) -> Box<dyn Any> {
@@ -187,7 +206,7 @@ mod tests {
     #[test]
     fn store_targets_are_refused_on_macos() {
         let error = System
-            .launch(&Target::App("Calc_1!App".into()))
+            .launch(&Target::App("Calc_1!App".into()), &[])
             .unwrap_err();
         assert_eq!(error.code, app_system_base::Code::Invalid);
     }

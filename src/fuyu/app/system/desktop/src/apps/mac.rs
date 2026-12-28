@@ -1,4 +1,7 @@
-use std::ffi::{c_int, c_void};
+use std::{
+    ffi::{c_int, c_void},
+    path::Path,
+};
 
 pub(crate) use app_system_base::front::process as front_process;
 use fuyu_system_desktop::apps::App;
@@ -67,6 +70,30 @@ fn running_app_path(process: c_int) -> Option<String> {
         let path: Option<Retained<AnyObject>> = unsafe { msg_send![&*url, path] };
         let path = path?.downcast::<NSString>().ok()?.to_string();
         (!path.is_empty()).then_some(path)
+    })
+}
+
+pub(crate) fn running_from(bundle: &Path) -> Vec<u32> {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let wanted = real(bundle);
+    autoreleasepool(|_| {
+        let Some(cls) = AnyClass::get(c"NSWorkspace") else {
+            return Vec::new();
+        };
+        let workspace: Retained<AnyObject> = unsafe { msg_send![cls, sharedWorkspace] };
+        let running: Retained<AnyObject> = unsafe { msg_send![&*workspace, runningApplications] };
+        let count: usize = unsafe { msg_send![&*running, count] };
+        (0..count)
+            .filter_map(|at| {
+                let app: Retained<AnyObject> = unsafe { msg_send![&*running, objectAtIndex: at] };
+                let process: c_int = unsafe { msg_send![&*app, processIdentifier] };
+                let path = running_app_path(process)?;
+                if real(Path::new(&path)) != wanted {
+                    return None;
+                }
+                u32::try_from(process).ok()
+            })
+            .collect()
     })
 }
 

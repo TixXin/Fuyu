@@ -1,3 +1,5 @@
+use std::{ffi::OsString, path::PathBuf};
+
 use app_system_base::{Error, OsResultExt, Result, os_error};
 use windows::{
     Win32::{
@@ -6,7 +8,7 @@ use windows::{
         System::{
             Com::{
                 CLSCTX_ALL, CLSCTX_LOCAL_SERVER, CoAllowSetForegroundWindow, CoCreateInstance,
-                IDispatch, IServiceProvider,
+                CoTaskMemFree, IDispatch, IServiceProvider,
             },
             Threading::{GetCurrentProcess, OpenProcessToken},
             Variant::VARIANT,
@@ -16,7 +18,9 @@ use windows::{
                 AO_NONE, ApplicationActivationManager, IApplicationActivationManager,
                 IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows,
                 SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SID_STopLevelBrowser,
-                SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellExecuteExW, ShellWindows,
+                SHCreateShellItemArrayFromIDLists, SHParseDisplayName, SVGIO_BACKGROUND,
+                SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellExecuteExW, ShellWindows,
+                Common::ITEMIDLIST,
             },
             WindowsAndMessaging::{
                 AllowSetForegroundWindow, GetShellWindow, GetWindowThreadProcessId, SW_SHOWNORMAL,
@@ -52,7 +56,8 @@ impl Ways for System {
 
     fn directly(&self, order: &Order) -> Result<()> {
         match &order.package {
-            Some(id) => activate(id),
+            Some(id) if order.files.is_empty() => activate(id),
+            Some(id) => activate_for_files(id, &order.files),
             None => execute(order),
         }
     }
@@ -75,11 +80,14 @@ impl Ways for System {
                 VARIANT::from(folder.to_string_lossy().as_ref())
             });
         let nothing = VARIANT::default();
+        let arguments = arguments(&order.files).map_or_else(VARIANT::default, |line| {
+            VARIANT::from(line.to_string_lossy().as_ref())
+        });
         let shown = VARIANT::from(SW_SHOWNORMAL.0);
         unsafe {
             shell.ShellExecute(
                 &BSTR::from(what.as_ref()),
-                &nothing,
+                &arguments,
                 &folder,
                 &nothing,
                 &shown,
@@ -120,13 +128,65 @@ fn activate(id: &str) -> Result<()> {
     let _ = unsafe { CoAllowSetForegroundWindow(&manager, None) };
     let started =
         unsafe { manager.ActivateApplication(&HSTRING::from(id), PCWSTR::null(), AO_NONE) };
-    started.map(drop).map_err(|error| {
-        if error.code() == HRESULT::from_win32(ERROR_NOT_FOUND.0) {
-            Error::not_found(format!("{id} is not installed"))
-        } else {
-            os_error(error)
+    started.map(drop).map_err(|error| refused(id, error))
+}
+
+fn activate_for_files(id: &str, files: &[PathBuf]) -> Result<()> {
+    let manager: IApplicationActivationManager =
+        unsafe { CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL) }.os()?;
+    let _ = unsafe { CoAllowSetForegroundWindow(&manager, None) };
+    let places = Places::of(files)?;
+    let items = unsafe { SHCreateShellItemArrayFromIDLists(&places.0) }.os()?;
+    let started = unsafe {
+        manager.ActivateForFile(&HSTRING::from(id), &items, &HSTRING::from("open"))
+    };
+    started.map(drop).map_err(|error| refused(id, error))
+}
+
+fn refused(id: &str, error: windows::core::Error) -> Error {
+    if error.code() == HRESULT::from_win32(ERROR_NOT_FOUND.0) {
+        Error::not_found(format!("{id} is not installed"))
+    } else {
+        os_error(error)
+    }
+}
+
+struct Places(Vec<*const ITEMIDLIST>);
+
+impl Places {
+    fn of(files: &[PathBuf]) -> Result<Self> {
+        let mut places = Self(Vec::with_capacity(files.len()));
+        for file in files {
+            let mut place = std::ptr::null_mut();
+            let name = HSTRING::from(file.as_os_str());
+            unsafe { SHParseDisplayName(&name, None, &mut place, 0, None) }.os()?;
+            places.0.push(place.cast_const());
         }
-    })
+        Ok(places)
+    }
+}
+
+impl Drop for Places {
+    fn drop(&mut self) {
+        for place in &self.0 {
+            unsafe { CoTaskMemFree(Some(place.cast())) };
+        }
+    }
+}
+
+fn arguments(files: &[PathBuf]) -> Option<OsString> {
+    let mut line = OsString::new();
+    for file in files {
+        if !line.is_empty() {
+            line.push(" ");
+        }
+        line.push("\"");
+        line.push(file.as_os_str());
+        let slashes = file.to_string_lossy().chars().rev().take_while(|one| *one == '\\').count();
+        line.push("\\".repeat(slashes));
+        line.push("\"");
+    }
+    (!line.is_empty()).then_some(line)
 }
 
 fn execute(order: &Order) -> Result<()> {
@@ -135,10 +195,14 @@ fn execute(order: &Order) -> Result<()> {
         .folder
         .as_ref()
         .map(|folder| HSTRING::from(folder.as_os_str()));
+    let arguments = arguments(&order.files).map(|line| HSTRING::from(line.as_os_str()));
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
         lpFile: PCWSTR(what.as_ptr()),
+        lpParameters: arguments
+            .as_ref()
+            .map_or(PCWSTR::null(), |line| PCWSTR(line.as_ptr())),
         lpDirectory: folder
             .as_ref()
             .map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())),
@@ -153,6 +217,14 @@ mod tests {
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 
     use super::*;
+
+    #[test]
+    fn files_are_quoted_one_by_one() {
+        let files = [r"C:\a b\c.txt", r"D:\folder\"].map(PathBuf::from);
+        let line = arguments(&files).unwrap();
+        assert_eq!(line.to_string_lossy(), r#""C:\a b\c.txt" "D:\folder\\""#);
+        assert_eq!(arguments(&[]), None);
+    }
 
     #[test]
     fn it_is_known_whether_this_process_is_elevated() {

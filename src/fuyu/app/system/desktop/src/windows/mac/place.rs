@@ -4,7 +4,7 @@ use std::{
 };
 
 use app_system_base::{Error, Result};
-use fuyu_system_desktop::windows::Bounds;
+use fuyu_system_desktop::windows::{Bounds, WindowState};
 
 const ROUNDS: usize = 4;
 const SETTLE: Duration = Duration::from_millis(60);
@@ -14,6 +14,7 @@ pub(super) trait Movable {
     fn is_full_screen(&self) -> bool;
     fn is_minimized(&self) -> bool;
     fn unminimize(&self) -> bool;
+    fn minimize(&self) -> bool;
     fn move_to(&self, x: i32, y: i32) -> bool;
     fn resize_to(&self, width: i32, height: i32) -> bool;
     fn bounds(&self) -> Option<Bounds>;
@@ -28,6 +29,29 @@ fn bring_up(window: &impl Movable) -> Result<()> {
     while window.is_minimized() {
         if Instant::now() >= until {
             return Err(Error::failed("the window stays minimized"));
+        }
+        thread::sleep(SETTLE);
+    }
+    Ok(())
+}
+
+pub(super) fn turn(window: &impl Movable, state: WindowState) -> Result<()> {
+    if window.is_full_screen() {
+        return Err(Error::failed("the window is full screen"));
+    }
+    if state != WindowState::Minimized {
+        return bring_up(window);
+    }
+    if window.is_minimized() {
+        return Ok(());
+    }
+    if !window.minimize() {
+        return Err(Error::failed("the program does not let its window be minimized"));
+    }
+    let until = Instant::now() + COMES_UP;
+    while !window.is_minimized() {
+        if Instant::now() >= until {
+            return Err(Error::failed("the window did not minimize"));
         }
         thread::sleep(SETTLE);
     }
@@ -130,6 +154,12 @@ mod tests {
             true
         }
 
+        fn minimize(&self) -> bool {
+            self.steps.borrow_mut().push("down");
+            self.minimized.set(!self.refuses);
+            !self.refuses
+        }
+
         fn move_to(&self, x: i32, y: i32) -> bool {
             self.step("move", |now| (now.x, now.y) = (x, y))
         }
@@ -152,6 +182,18 @@ mod tests {
         window.minimized.set(true);
         assert_eq!(put(&window, WANTED).unwrap(), WANTED);
         assert_eq!(*window.steps.borrow(), ["up", "move", "size", "move"]);
+    }
+
+    #[test]
+    fn a_window_goes_down_and_comes_up_and_a_refusal_is_told() {
+        let window = fake();
+        turn(&window, WindowState::Minimized).unwrap();
+        turn(&window, WindowState::Minimized).unwrap();
+        turn(&window, WindowState::Restored).unwrap();
+        assert_eq!(*window.steps.borrow(), ["down", "up"]);
+        let fixed = Fake { refuses: true, ..fake() };
+        let refused = turn(&fixed, WindowState::Minimized).unwrap_err();
+        assert_eq!(refused.code, Code::Failed);
     }
 
     #[test]
