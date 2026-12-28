@@ -8,7 +8,7 @@ use app_system_base::{
     test_dir::TestDir,
     trace::{Trace, silent},
 };
-use fuyu_system_desktop::apps::{Apps as Contract, Launch, Source};
+use fuyu_system_desktop::apps::{Activate, Apps as Contract, Launch, Source};
 
 use super::{tidy::walk, *};
 use crate::apps::{Apps, AppsService, System};
@@ -16,6 +16,8 @@ use crate::apps::{Apps, AppsService, System};
 const FAST: Pace = Pace {
     quiet: Duration::from_millis(40),
     longest: Duration::from_millis(400),
+    shows: Duration::from_millis(200),
+    look: Duration::from_millis(5),
 };
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -25,6 +27,9 @@ struct Fake {
     ring: Mutex<Option<Ring>>,
     listed: AtomicUsize,
     launched: Mutex<Vec<Target>>,
+    handed: Mutex<Vec<PathBuf>>,
+    seen: Mutex<Vec<Seen>>,
+    raised: Mutex<Vec<u64>>,
 }
 
 struct Unwatched(Arc<Fake>);
@@ -47,8 +52,19 @@ impl Shelf for Shared {
         name.to_lowercase().into_bytes()
     }
 
-    fn launch(&self, target: &Target) -> Result<()> {
+    fn launch(&self, target: &Target, files: &[PathBuf]) -> Result<()> {
         self.0.launched.lock().unwrap().push(target.clone());
+        self.0.handed.lock().unwrap().extend_from_slice(files);
+        Ok(())
+    }
+
+    fn seek(&self, _: &Target) -> Result<Seen> {
+        let mut seen = self.0.seen.lock().unwrap();
+        Ok(if seen.len() > 1 { seen.remove(0) } else { seen[0] })
+    }
+
+    fn raise(&self, window: u64) -> Result<()> {
+        self.0.raised.lock().unwrap().push(window);
         Ok(())
     }
 
@@ -294,7 +310,7 @@ fn only_programs_are_started_and_each_start_is_noted() {
     let library = fake.library(Arc::new(move |trace| notes.lock().unwrap().push(trace)));
     let path = to_slash(&program);
     let gone = to_slash(&dir.join(&format!("gone.{kind}")));
-    let failed = |path: &str| library.launch("a", path).map_err(|error| error.code);
+    let failed = |path: &str| library.launch("a", path, &[]).map_err(|error| error.code);
     for wrong in [
         "",
         "Foo.lnk",
@@ -325,6 +341,64 @@ fn only_programs_are_started_and_each_start_is_noted() {
             .all(|one| one.plugin == "a" && one.what == What::Program)
     );
     assert_eq!(noted[0].detail, path);
+}
+
+#[test]
+fn only_files_that_are_there_are_handed_over() {
+    let dir = TestDir::new("apps-files");
+    let program = dir.join(&format!("Foo.{}", PROGRAMS[0]));
+    let note = dir.join("a note.txt");
+    std::fs::write(&program, "").unwrap();
+    std::fs::write(&note, "").unwrap();
+    let fake = Arc::new(Fake::default());
+    let library = fake.library(silent());
+    let open = |file: String| {
+        let done = library.launch("a", &to_slash(&program), &[file]);
+        done.map_err(|error| error.code)
+    };
+    assert_eq!(open("a note.txt".into()), Err(Code::Invalid));
+    assert_eq!(open(to_slash(&dir.join("gone.txt"))), Err(Code::NotFound));
+    assert!(fake.launched.lock().unwrap().is_empty());
+    assert_eq!(open(to_slash(&note)), Ok(()));
+    assert_eq!(*fake.handed.lock().unwrap(), [note]);
+}
+
+#[test]
+fn a_program_in_the_tray_is_started_again_and_one_that_is_not_running_is_not() {
+    let dir = TestDir::new("apps-activate");
+    let program = dir.join(&format!("Foo.{}", PROGRAMS[0]));
+    std::fs::write(&program, "").unwrap();
+    let path = to_slash(&program);
+    let cases = [
+        (vec![Seen::Window(7)], Ok(()), 0, vec![7]),
+        (vec![Seen::Gone], Err(Code::Gone), 0, vec![]),
+        (vec![Seen::Hidden, Seen::Hidden, Seen::Window(9)], Ok(()), 1, vec![9]),
+        (vec![Seen::Hidden], Err(Code::Failed), 1, vec![]),
+    ];
+    for (seen, wanted, starts, raised) in cases {
+        let fake = Arc::new(Fake::default());
+        *fake.seen.lock().unwrap() = seen;
+        let done = fake.library(silent()).activate("a", &path);
+        assert_eq!(done.map_err(|error| error.code), wanted);
+        assert_eq!(fake.launched.lock().unwrap().len(), starts);
+        assert_eq!(*fake.raised.lock().unwrap(), raised);
+    }
+}
+
+#[test]
+fn files_and_activation_need_the_user() {
+    let fake = Arc::new(Fake::default());
+    let service = AppsService {
+        apps: Arc::new(Apps::new(Arc::new(System), Default::default())),
+        library: fake.library(silent()),
+    };
+    let open = Launch::new("b".into()).with_files(vec!["c".into()]);
+    let refused = oneshot::wait(service.launch(Caller::default(), open)).unwrap_err();
+    assert_eq!(refused.code, Failure::UNSUPPORTED);
+    let show = Activate::new("b".into());
+    let refused = oneshot::wait(service.activate(Caller::default(), show)).unwrap_err();
+    assert_eq!(refused.code, Failure::UNSUPPORTED);
+    assert!(fake.launched.lock().unwrap().is_empty());
 }
 
 #[test]

@@ -35,6 +35,8 @@ use tidy::{extension_of, tidy};
 
 const STORE: &str = r"shell:AppsFolder\";
 const MAX_PATH_BYTES: usize = 8192;
+const MAX_FILES: usize = 64;
+const MAX_FILES_BYTES: usize = 16 * 1024;
 const PROGRAMS: &[&str] = if cfg!(windows) {
     &["lnk", "url", "exe", "appref-ms"]
 } else {
@@ -43,6 +45,8 @@ const PROGRAMS: &[&str] = if cfg!(windows) {
 const PACE: Pace = Pace {
     quiet: Duration::from_secs(2),
     longest: Duration::from_secs(30),
+    shows: Duration::from_secs(4),
+    look: Duration::from_millis(100),
 };
 
 pub type Ring = Arc<dyn Fn() + Send + Sync>;
@@ -50,7 +54,9 @@ pub type Ring = Arc<dyn Fn() + Send + Sync>;
 pub trait Shelf: Send + Sync + 'static {
     fn found(&self) -> Result<Vec<Found>>;
     fn order(&self, name: &str) -> Vec<u8>;
-    fn launch(&self, target: &Target) -> Result<()>;
+    fn launch(&self, target: &Target, files: &[PathBuf]) -> Result<()>;
+    fn seek(&self, target: &Target) -> Result<Seen>;
+    fn raise(&self, window: u64) -> Result<()>;
     fn watch(&self, ring: Ring) -> Box<dyn Any>;
 }
 
@@ -60,10 +66,19 @@ pub enum Target {
     File(PathBuf),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seen {
+    Window(u64),
+    Hidden,
+    Gone,
+}
+
 #[derive(Clone, Copy)]
 struct Pace {
     quiet: Duration,
     longest: Duration,
+    shows: Duration,
+    look: Duration,
 }
 
 #[derive(PartialEq)]
@@ -101,10 +116,34 @@ impl Library {
         Ok(tidy(found, |name| self.shelf.order(name)))
     }
 
-    pub fn launch(&self, owner: &str, path: &str) -> Result<()> {
+    pub fn launch(&self, owner: &str, path: &str, files: &[String]) -> Result<()> {
         let target = parse(path)?;
-        self.shelf.launch(&target)?;
-        let name = match &target {
+        let files = documents(files)?;
+        self.start(owner, &target, &files)
+    }
+
+    pub fn activate(&self, owner: &str, path: &str) -> Result<()> {
+        let target = parse(path)?;
+        match self.shelf.seek(&target)? {
+            Seen::Window(window) => return self.shelf.raise(window),
+            Seen::Gone => return Err(Error::gone("the program is not running")),
+            Seen::Hidden => self.start(owner, &target, &[])?,
+        }
+        let until = Instant::now() + self.pace.shows;
+        loop {
+            if let Seen::Window(window) = self.shelf.seek(&target)? {
+                return self.shelf.raise(window);
+            }
+            if Instant::now() >= until {
+                return Err(Error::failed("the program did not show a window"));
+            }
+            thread::sleep(self.pace.look);
+        }
+    }
+
+    fn start(&self, owner: &str, target: &Target, files: &[PathBuf]) -> Result<()> {
+        self.shelf.launch(target, files)?;
+        let name = match target {
             Target::App(id) => format!("{STORE}{id}"),
             Target::File(path) => to_slash(path),
         };
@@ -214,6 +253,27 @@ fn parse(path: &str) -> Result<Target> {
         return Err(Error::not_found(format!("{path} does not exist")));
     }
     Ok(Target::File(file))
+}
+
+fn documents(files: &[String]) -> Result<Vec<PathBuf>> {
+    if files.len() > MAX_FILES || files.iter().map(String::len).sum::<usize>() > MAX_FILES_BYTES {
+        return Err(Error::invalid("too many files to hand over at once"));
+    }
+    files
+        .iter()
+        .map(|path| {
+            let file = from_slash(path);
+            if path.chars().any(|letter| letter.is_control() || (cfg!(windows) && letter == '"'))
+                || !file.is_absolute()
+            {
+                return Err(Error::invalid("not the full path of a file"));
+            }
+            if !file.exists() {
+                return Err(Error::not_found("a file to open does not exist"));
+            }
+            Ok(file)
+        })
+        .collect()
 }
 
 fn store_id(path: &str) -> Option<&str> {

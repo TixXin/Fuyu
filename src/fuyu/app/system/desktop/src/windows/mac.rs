@@ -6,7 +6,7 @@ use std::{
 };
 
 use app_system_base::{Error, Result, subscription::Subscription};
-use fuyu_system_desktop::windows::{Bounds, Window};
+use fuyu_system_desktop::windows::{Bounds, Window, WindowState};
 use objc2::{
     msg_send,
     rc::{Retained, autoreleasepool},
@@ -25,7 +25,7 @@ mod tests;
 
 use self::{
     forward::{Reach, WindowStep, activate_window, bring_forward, lift_window, may_reopen},
-    place::{Movable, put},
+    place::{Movable, put, turn},
     sight::{Found, Known, in_order, in_sight, out_of_sight},
 };
 use super::{Desk, flash::Told};
@@ -187,6 +187,10 @@ impl Movable for Element {
         WindowStep::unminimize(self)
     }
 
+    fn minimize(&self) -> bool {
+        self.set("AXMinimized", true)
+    }
+
     fn move_to(&self, x: i32, y: i32) -> bool {
         self.set_pair("AXPosition", POINT, [x, y])
     }
@@ -307,6 +311,13 @@ fn away(seen: &[Window]) -> Vec<Window> {
     })
 }
 
+pub(crate) fn window_in_sight(pids: &[u32]) -> Option<u64> {
+    on_screen()
+        .into_iter()
+        .find(|window| pids.contains(&window.pid))
+        .map(|window| window.id)
+}
+
 pub(crate) fn first_other_pid() -> Option<c_int> {
     let own = std::process::id();
     on_screen()
@@ -420,6 +431,20 @@ impl Reach for Target {
     }
 }
 
+fn reach(id: u64) -> Result<(u32, Element)> {
+    let (pid, _) = owner(id)?;
+    if !trusted() {
+        return Err(Error::os_permission(
+            "accessibility",
+            "macOS needs it to move windows",
+        ));
+    }
+    let window = element(pid, id)
+        .ok_or_else(|| Error::failed("the program does not let its window be reached"))?;
+    unsafe { AXUIElementSetMessagingTimeout(&*window.0, MOVE_SECONDS) };
+    Ok((pid, window))
+}
+
 #[derive(Default)]
 pub struct System;
 
@@ -461,18 +486,17 @@ impl Desk for System {
     }
 
     fn place(&self, id: u64, bounds: Bounds) -> Result<Bounds> {
-        let (pid, _) = owner(id)?;
-        if !trusted() {
-            return Err(Error::os_permission(
-                "accessibility",
-                "macOS needs it to move windows",
-            ));
-        }
-        let window = element(pid, id)
-            .ok_or_else(|| Error::failed("the program does not let its window be reached"))?;
-        unsafe { AXUIElementSetMessagingTimeout(&*window.0, MOVE_SECONDS) };
+        let (pid, window) = reach(id)?;
         let _plain = Plain::of(pid);
         put(&window, bounds)
+    }
+
+    fn set_state(&self, id: u64, state: WindowState) -> Result<()> {
+        if !matches!(state, WindowState::Minimized | WindowState::Restored) {
+            return Err(Error::unsupported("macOS does not tell whether a window is maximized"));
+        }
+        let (_, window) = reach(id)?;
+        turn(&window, state)
     }
 
     fn watch_flashes(&self, _: Told) -> Result<Subscription> {

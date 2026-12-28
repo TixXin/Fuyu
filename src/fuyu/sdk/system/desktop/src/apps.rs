@@ -110,9 +110,32 @@ pub struct Launch {
     /// The [`Installed::path`] of the program, or the full path of another program, shortcut or
     /// bundle.
     pub path: String,
+    /// Full paths of files for the program to open, at most 64. Only right after the user clicked
+    /// or pressed something ([`Caller::by_user`]); at any other time a launch with files fails
+    /// with `unsupported`. It also does when the program cannot be handed files, such as a `.url`
+    /// shortcut.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }
 
 impl Launch {
+    pub const fn new(path: String) -> Self {
+        Self { path, files: Vec::new() }
+    }
+}
+
+fuyu_api::setters!(Launch { with_files => files: Vec<String> });
+
+/// The program to bring to the front.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct Activate {
+    /// [`App::path`], or what [`Launch::path`] takes.
+    pub path: String,
+}
+
+impl Activate {
     pub const fn new(path: String) -> Self {
         Self { path }
     }
@@ -148,6 +171,15 @@ fuyu_system_base::compatible_service! {
             async fn launch(Launch) -> ();
             /// 传入已装程序的路径或完整程序路径。不会启动它。
             async fn info(String) -> Info => optional;
+            /// Bring a running program to the front, one that keeps only a tray or menu bar icon
+            /// included: it is started again the way [`Apps::launch`] starts it, which makes a
+            /// program that runs once show its window. A program that may run twice opens a second
+            /// one instead. Answers once a window of it is in front. Only right after the user
+            /// clicked or pressed something ([`Caller::by_user`]); at any other time it fails with
+            /// `unsupported`. It also does when the windows of the program cannot be told, as for a
+            /// shortcut that starts it with arguments. Fails with `gone` when it is not running,
+            /// `not-found` and `bad-params` as `launch` does, and `failed` when no window showed.
+            async fn activate(Activate) -> () => optional;
         }
         streams {}
         /// Sent again when another program comes to the front.
@@ -162,6 +194,7 @@ fuyu_system_base::compatible_service! {
 #[derive(Default)]
 pub struct FakeApps {
     state: Mutex<FakeState>,
+    simulate_click: bool,
 }
 
 #[derive(Default)]
@@ -170,9 +203,39 @@ struct FakeState {
     front: Option<App>,
     installed: Vec<Installed>,
     launched: Vec<String>,
+    launches: Vec<Launch>,
+    running: Vec<String>,
+    activated: Vec<String>,
 }
 
 impl FakeApps {
+    /// For simulated hosts that do not fill [`Caller::by_user`]: treats every call as a user
+    /// action.
+    pub fn for_clicks() -> Self {
+        Self { simulate_click: true, ..Self::default() }
+    }
+
+    /// The paths of the programs that count as running from here on.
+    pub fn set_running(&self, paths: Vec<String>) {
+        self.lock().running = paths;
+    }
+
+    /// Every launch so far, with the files it was handed.
+    pub fn launches(&self) -> Vec<Launch> {
+        self.lock().launches.clone()
+    }
+
+    /// The path of every program brought to the front so far.
+    pub fn activated(&self) -> Vec<String> {
+        self.lock().activated.clone()
+    }
+
+    fn pressed(&self, caller: &Caller) -> Result<(), Failure> {
+        (self.simulate_click || caller.by_user)
+            .then_some(())
+            .ok_or_else(|| Failure::new(Failure::UNSUPPORTED, "a user action is required"))
+    }
+
     /// 指定某个路径返回的名称、版本和图标。
     pub fn set_info(&self, info: Info) {
         self.lock().info.insert(info.path.clone(), info);
@@ -225,17 +288,30 @@ impl Apps for FakeApps {
         Box::pin(async move { Ok(installed) })
     }
 
-    fn launch(&self, _caller: Caller, request: Launch) -> BoxFuture<'_, Result<(), Failure>> {
-        let mut state = self.lock();
-        let known = state.installed.iter().any(|one| one.path == request.path);
-        if known {
-            state.launched.push(request.path);
-        }
-        Box::pin(async move {
-            known
-                .then_some(())
-                .ok_or_else(|| Failure::new(Failure::NOT_FOUND, "no such program"))
-        })
+    fn launch(&self, caller: Caller, request: Launch) -> BoxFuture<'_, Result<(), Failure>> {
+        let pressed = if request.files.is_empty() { Ok(()) } else { self.pressed(&caller) };
+        let done = pressed.and_then(|()| {
+            let mut state = self.lock();
+            if !state.installed.iter().any(|one| one.path == request.path) {
+                return Err(Failure::new(Failure::NOT_FOUND, "no such program"));
+            }
+            state.launched.push(request.path.clone());
+            state.launches.push(request);
+            Ok(())
+        });
+        Box::pin(async move { done })
+    }
+
+    fn activate(&self, caller: Caller, request: Activate) -> BoxFuture<'_, Result<(), Failure>> {
+        let done = self.pressed(&caller).and_then(|()| {
+            let mut state = self.lock();
+            if !state.running.contains(&request.path) {
+                return Err(Failure::new("gone", "the program is not running"));
+            }
+            state.activated.push(request.path);
+            Ok(())
+        });
+        Box::pin(async move { done })
     }
 }
 
@@ -284,11 +360,31 @@ mod tests {
         let listed = now(fake.installed(Caller::default(), ()));
         assert_eq!(listed, Ok(vec![paint.clone()]));
         let start = |path: &str| {
-            let request = Launch { path: path.into() };
+            let request = Launch::new(path.into());
             now(fake.launch(Caller::default(), request)).map_err(|failure| failure.code)
         };
         assert_eq!(start(&paint.path), Ok(()));
         assert_eq!(start("C:/gone.lnk"), Err("not-found".to_owned()));
         assert_eq!(fake.launched(), [paint.path]);
+    }
+
+    #[test]
+    fn the_fake_hands_files_over_and_activates_only_for_the_user() {
+        let fake = FakeApps::default();
+        fake.set_installed(vec![Installed::new("A".into(), "a".into(), Source::Store)]);
+        fake.set_running(vec!["a".into()]);
+        let user = Caller::default().with_by_user(true);
+        let open = Launch::new("a".into()).with_files(vec!["b".into()]);
+        let code = |done: Result<(), Failure>| done.map_err(|failure| failure.code);
+        let unsupported = Err(Failure::UNSUPPORTED.to_owned());
+        assert_eq!(code(now(fake.launch(Caller::default(), open.clone()))), unsupported);
+        let show = Activate::new("a".into());
+        assert_eq!(code(now(fake.activate(Caller::default(), show.clone()))), unsupported);
+        assert_eq!(code(now(fake.launch(user.clone(), open.clone()))), Ok(()));
+        assert_eq!(code(now(fake.activate(user.clone(), show))), Ok(()));
+        let other = Activate::new("c".into());
+        assert_eq!(code(now(fake.activate(user, other))), Err("gone".to_owned()));
+        assert_eq!(fake.launches(), [open]);
+        assert_eq!(fake.activated(), ["a"]);
     }
 }

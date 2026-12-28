@@ -10,7 +10,7 @@ use app_system_base::{
     flow::{Heard, begin},
     oneshot,
 };
-use fuyu_system_desktop::windows::{Focus, Windows as Contract};
+use fuyu_system_desktop::windows::{Focus, SetState, WindowState, Windows as Contract};
 use serde_json::Value;
 
 use super::*;
@@ -46,6 +46,13 @@ impl Desk for Fake {
         Ok(bounds)
     }
 
+    fn set_state(&self, id: u64, state: WindowState) -> Result<()> {
+        for window in self.windows().iter_mut().filter(|window| window.id == id) {
+            window.minimized = state == WindowState::Minimized;
+        }
+        Ok(())
+    }
+
     fn watch_flashes(&self, told: flash::Told) -> Result<Subscription> {
         for window in self.windows().iter() {
             told(window.clone());
@@ -71,6 +78,27 @@ fn a_window_is_placed_unless_it_is_gone_is_one_of_ours_or_the_size_is_nonsense()
     let refusals = [(3, 7), (2, 7), (1, 0), (1, i32::MAX)].map(|(id, width)| place(id, width));
     let codes = refusals.map(|refusal| refusal.unwrap_err().code);
     assert_eq!(codes, [Code::Gone, Code::Protected, Code::Invalid, Code::Invalid]);
+}
+
+#[test]
+fn a_window_is_minimized_only_for_the_user_and_never_one_of_ours() {
+    let fake = Arc::new(Fake::default());
+    let mut own = window(2, "own");
+    own.pid = std::process::id();
+    *fake.windows() = vec![window(1, "one"), own];
+    let service = WindowsService(Arc::new(Windows::new(fake.clone(), None, Poller::default())));
+    let user = Caller::default().with_by_user(true);
+    let ask = |caller: &Caller, id| {
+        let request = SetState::new(id, WindowState::Minimized);
+        let done = oneshot::wait(service.set_state(caller.clone(), request));
+        done.map_err(|failure| failure.code)
+    };
+    assert_eq!(ask(&Caller::default(), 1), Err("unsupported".to_owned()));
+    assert!(!fake.windows()[0].minimized);
+    assert_eq!(ask(&user, 1), Ok(()));
+    assert!(fake.windows()[0].minimized);
+    assert_eq!(ask(&user, 2), Err("protected".to_owned()));
+    assert_eq!(ask(&user, 3), Err("gone".to_owned()));
 }
 
 fn wait_for(heard: &Heard) -> Vec<Value> {

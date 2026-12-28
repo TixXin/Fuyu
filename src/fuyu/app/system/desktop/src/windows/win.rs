@@ -5,7 +5,7 @@ use app_system_base::{
     subscription::Subscription,
     window::{Messages, Window as Listener},
 };
-use fuyu_system_desktop::windows::{Bounds, Window};
+use fuyu_system_desktop::windows::{Bounds, Window, WindowState};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, RECT},
@@ -24,9 +24,11 @@ use windows::{
 };
 
 mod place;
+mod state;
 
 use super::{Desk, flash::Told};
 use place::place;
+use state::set_state;
 use crate::apps::{cloaked, process_of, program_of};
 
 const DESKTOP_CLASSES: [&str; 4] = [
@@ -86,6 +88,10 @@ impl Desk for System {
 
     fn place(&self, id: u64, bounds: Bounds) -> Result<Bounds> {
         place(HWND(id as usize as *mut _), bounds)
+    }
+
+    fn set_state(&self, id: u64, state: WindowState) -> Result<()> {
+        set_state(HWND(id as usize as *mut _), state)
     }
 
     fn watch_flashes(&self, told: Told) -> Result<Subscription> {

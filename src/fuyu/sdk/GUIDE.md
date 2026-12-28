@@ -1600,8 +1600,8 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
-| 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`refuse_places(…)` |
-| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`launched()` |
+| 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`states()`、`refuse_places(…)` |
+| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`set_running(…)`、`launched()`、`launches()`、`activated()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
@@ -2229,9 +2229,25 @@ Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`seria
 | `list`、`front` | `()` | `Vec<Window>`、最前面的 `Option<Window>`。`bounds` 是看得见的边框，Windows 上是物理像素，Mac 上是点 |
 | `focus` | `Focus { id }` | `()`：带到最前面 |
 | `place` | `Place { id, bounds }` | `Bounds`：摆完真正落在哪。最小化、最大化的先还原，不抢焦点。浮屿自己的窗口回 `protected`，窗口没了回 `gone`，Mac 没有「辅助功能」权限回 `os-permission` |
+| `set_state` | `SetState { id, state }` | `()`：`WindowState::Minimized`、`Maximized`、`Restored` |
 | `covered` | `()` | 被全屏程序占满的屏 `Vec<Bounds>` |
 
 订阅 `front()`、`covered()`，和 `flashed()`（任务栏闪了，只在 Windows）。
+
+#### 最小化、最大化、还原
+
+只在用户刚点过按钮或执行过命令时能用，要直接在那次动作里调；定时器、订阅回调里调回 `unsupported`。
+
+```rust
+let windows = cx.service::<WindowsV1>();
+let ask = SetState::new(id, WindowState::Minimized);
+cx.run(async move { windows.set_state(Caller::default(), ask).await }, Act::Turned);
+```
+
+- `Restored` 是回到平常大小：最小化、最大化都取消。
+- 浮屿自己的窗口回 `protected`，窗口没了回 `gone`。程序不让改、窗口本来没有那个按钮回 `failed`。
+- Mac 要「辅助功能」权限，没有回 `os-permission`。Mac 不支持 `Maximized`，回 `unsupported`。
+- 测试用 `FakeWindows::for_clicks()` 把每次调用都当成用户点的，用 `states()` 看调过什么。`FakeWindows::default()` 只认 `by_user`。
 
 ### 前台程序和焦点控件 `AppsV1`、`AccessibilityV1`
 
@@ -2242,7 +2258,31 @@ Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`seria
 
 订阅 `AppsV1::front()` 来 `Option<App>`，`AccessibilityV1::focused()` 来 `Option<Focused>`。
 
-`AppsV1::installed(())` 返回装着的程序 `Vec<Installed>`，要一两秒，所以留着用，先订 `changed()` 再取，来了再取一次。按 `name` 和 `aliases` 找，记住和打开都用 `path`：`launch(Launch { path })`，图标拿它问 `image/v1` 的 `icon_of`。
+`AppsV1::installed(())` 返回装着的程序 `Vec<Installed>`，要一两秒，所以留着用，先订 `changed()` 再取，来了再取一次。按 `name` 和 `aliases` 找，记住和打开都用 `path`：`launch(Launch::new(path))`，图标拿它问 `image/v1` 的 `icon_of`。
+
+### 带文件打开，唤起收进托盘的软件
+
+这两样都只在用户刚点过按钮或执行过命令时能用，其余时候回 `unsupported`。
+
+```rust
+let apps = cx.service::<AppsV1>();
+let open = Launch::new(program).with_files(vec![file]);
+cx.run(async move { apps.launch(Caller::default(), open).await }, Act::Opened);
+
+let apps = cx.service::<AppsV1>();
+let show = Activate::new(program);
+cx.run(async move { apps.activate(Caller::default(), show).await }, Act::Shown);
+```
+
+**带文件打开**。`files` 是完整路径，最多 64 个，合计不超过 16 KiB。相对路径回 `bad-params`，文件不在回 `not-found`。程序认不认这些文件由它自己定。`.url`、`.appref-ms` 快捷方式和指向非 `.exe` 的快捷方式不收文件，回 `unsupported`。商店应用只收它登记过的文件类型，别的回 `failed`；浮屿以管理员运行时回 `unsupported`。Mac 等同 `open -a 程序 文件…`。
+
+**唤起**。`activate` 的 `path` 填 `App.path` 或 `Installed.path`。
+
+- 程序有窗口，直接带到最前面。
+- 只剩托盘图标（Mac 是菜单栏图标或没开窗口），按 `launch` 的办法再开一次，等它亮出窗口，最多 4 秒。只能开一个的程序会把原窗口亮出来；**能多开的程序会多开一个**。
+- 没在运行回 `gone`，要开它就改用 `launch`。一直没亮出窗口回 `failed`。
+- 认不出它的窗口回 `unsupported`，比如带启动参数的快捷方式（浏览器装的网页应用、有些自动更新的程序）。这时可以问用户，或直接 `launch`。
+- 测试用 `FakeApps::for_clicks()`，`set_running(…)` 说哪些在运行，`activated()` 和 `launches()` 看调过什么。
 
 ### 查看一个程序的信息
 
