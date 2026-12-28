@@ -59,6 +59,7 @@ pub use install::{Patience, Snapshot};
 pub use kernel::settings_patch::{SettingIssue, SettingsError, SettingsSnapshot};
 pub use kernel::{Kernel, Listening, Options, Plugin, Which};
 pub use keys::{Brought, Listed, same_key};
+pub use keys::{KeyError, KeyOutcome, KeySnapshot};
 pub use ledger::Ledger;
 pub use limits::Limits;
 pub use names::{is_plugin_id, is_version};

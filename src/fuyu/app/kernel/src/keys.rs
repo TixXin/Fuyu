@@ -1,3 +1,7 @@
+mod guard;
+
+pub use guard::{KeyError, KeyOutcome, KeySnapshot};
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io,
@@ -18,6 +22,24 @@ pub struct Listed {
     pub key: Option<String>,
     pub holds_key: bool,
     pub on_win_v: bool,
+}
+
+struct Resolved {
+    rows: Vec<Listed>,
+    held: HashMap<String, usize>,
+}
+
+impl Resolved {
+    fn holder(&self, key: &str) -> Option<&Listed> {
+        let index = self.held.get(&same_key(key)?)?;
+        self.rows.get(*index)
+    }
+
+    fn plugin_rows(&self, own: usize) -> impl Iterator<Item = (usize, &Listed)> {
+        self.rows[own..]
+            .chunk_by(|a, b| a.plugin == b.plugin)
+            .flat_map(|group| group.iter().enumerate())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +67,23 @@ impl Written for Set {
     }
 }
 
+impl Set {
+    fn override_key(&self, plugin: &str, command: &str) -> Option<&str> {
+        self.keys.get(plugin)?.get(command).map(String::as_str)
+    }
+
+    fn assign(&mut self, plugin: &str, command: &str, key: Option<&str>) {
+        let of = self.keys.entry(plugin.to_owned()).or_default();
+        match key {
+            Some(key) => drop(of.insert(command.to_owned(), key.to_owned())),
+            None => drop(of.remove(command)),
+        }
+        if of.is_empty() {
+            self.keys.remove(plugin);
+        }
+    }
+}
+
 fn mark(plugin: &str, command: &str) -> String {
     format!("{plugin} {command}")
 }
@@ -60,6 +99,7 @@ pub(crate) struct Keys {
     paper: Paper,
     set: Set,
     usual: Option<fn(&str) -> String>,
+    revisions: HashMap<(Arc<str>, String), Arc<()>>,
 }
 
 fn modifier(part: &str) -> Option<usize> {
@@ -92,8 +132,8 @@ pub fn same_key(key: &str) -> Option<String> {
 impl Keys {
     pub fn load(path: PathBuf) -> (Self, Loaded) {
         let (paper, set, loaded) = Paper::open(path);
-        let usual = None;
-        (Self { paper, set, usual }, loaded)
+        let keys = Self { paper, set, ..Self::default() };
+        (keys, loaded)
     }
 
     pub fn usual(&mut self, usual: fn(&str) -> String) {
@@ -104,17 +144,17 @@ impl Keys {
         let mut next = self.set.clone();
         change(&mut next);
         self.paper.save(&serde_json::to_vec_pretty(&next)?)?;
+        self.revisions.retain(|(plugin, command), revision| {
+            Arc::weak_count(revision) > 0
+                && self.set.override_key(plugin, command) == next.override_key(plugin, command)
+        });
         self.set = next;
         Ok(())
     }
 
     pub fn set(&mut self, plugin: &str, command: &str, key: Option<&str>) -> io::Result<()> {
         self.change(|set| {
-            let of = set.keys.entry(plugin.to_owned()).or_default();
-            match key {
-                Some(key) => drop(of.insert(command.to_owned(), key.to_owned())),
-                None => drop(of.remove(command)),
-            }
+            set.assign(plugin, command, key);
             set.keys.retain(|_, of| !of.is_empty());
         })
     }
@@ -163,15 +203,18 @@ impl Keys {
     }
 
     pub fn list(&self, commands: impl Iterator<Item = (Arc<str>, Command)>) -> Vec<Listed> {
+        self.resolve(commands).rows
+    }
+
+    fn resolve(&self, commands: impl Iterator<Item = (Arc<str>, Command)>) -> Resolved {
         let mut all: Vec<Listed> = commands
             .map(|(plugin, command)| {
                 let mut command = on_this_system(command, cfg!(target_os = "macos"));
                 if let Some(usual) = self.usual {
                     command.key = command.key.as_deref().map(usual);
                 }
-                let own = self.set.keys.get(&*plugin);
-                let set = own.and_then(|own| own.get(&command.id));
-                let key = set.or(command.key.as_ref()).cloned();
+                let set = self.set.override_key(&plugin, &command.id);
+                let key = set.or(command.key.as_deref()).map(str::to_owned);
                 Listed {
                     key: key.filter(|key| same_key(key).is_some()),
                     plugin,
@@ -193,10 +236,10 @@ impl Keys {
                 held.insert(key, at);
             }
         }
-        for at in held.into_values() {
+        for &at in held.values() {
             all[at].holds_key = true;
         }
-        all
+        Resolved { rows: all, held }
     }
 }
 
