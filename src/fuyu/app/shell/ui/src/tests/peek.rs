@@ -111,7 +111,6 @@ fn hovering_waits_out_the_delay_keeps_words_still_and_waits_the_close_delay(
     bench.wait(300);
     assert_eq!(bench.face(), Face::Bar);
     assert!(bench.deeds().is_empty());
-
     bench.move_to(BAR);
     bench.wait(210);
     assert_eq!(bench.face(), Face::Peek);
