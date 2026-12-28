@@ -43,7 +43,7 @@ fn to_settings_map(settings: &Settings) -> BTreeMap<String, Value> {
 }
 
 pub async fn fetch(
-    legacy: Arc<dyn Legacy>,
+    legacy: impl Legacy,
     fs: Arc<dyn Fs>,
     timer: Arc<dyn Timer>,
 ) -> Result<Option<Old>, Failure> {
