@@ -1,7 +1,7 @@
 mod apps;
 mod bar;
 mod keys;
-mod motion;
+pub(crate) mod motion;
 mod opening;
 mod panel;
 mod peek;

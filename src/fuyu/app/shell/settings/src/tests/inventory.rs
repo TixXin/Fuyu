@@ -38,7 +38,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
     add("island", "panel.width panel.height same_size_everywhere corner_radius corner_smoothing layout.pages
         trigger open_delay_ms opens_for_files start collapse close_delay_ms
         collapse_by_page.first#a collapse_by_page.first#b collapse_by_page.second#c
-        motion.reduced motion.preset motion.speed scenes.when scenes.tucks_in
+        motion.reduced motion.preset motion.speed motion.close_speed motion.open_pace motion.close_pace scenes.when scenes.tucks_in
         tuck.style tuck.lip_height tuck.narrow tuck.touched tuck.touch_delay_ms
         tuck.shows_messages tuck.retracts tuck.retract_delay_ms
         scenes.quiet_in_fullscreen scenes.never_fullscreen scenes.apps

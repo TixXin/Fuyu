@@ -1,6 +1,63 @@
-use app_shell_core::motion::preset::{MAX_SPEED, MIN_SPEED, Preset};
+use app_kit::{
+    Lang,
+    form::{Control, Field, Value},
+};
+use app_shell_core::{
+    motion::{
+        pace::{Bend, Pace},
+        preset::{MAX_SPEED, MIN_SPEED, Preset},
+    },
+    settings::IslandSettings,
+};
+use gpui::SharedString;
 
-use crate::row::{Kind, Part, row};
+use crate::{
+    Facts,
+    row::{Choice, Item, Kind, Own, Part, key, row, say},
+};
+
+pub const OPEN_BEND: &str = "motion.open_bend";
+pub const CLOSE_BEND: &str = "motion.close_bend";
+
+const PACES: &[Choice] = &[
+    ("preset", "跟随开合动画", "As the animation"),
+    ("even", "匀速", "Even"),
+    ("ease-out", "先快后慢", "Ease out"),
+    ("ease-in-out", "两头慢中间快", "Ease in and out"),
+    ("long-tail", "快起长收尾", "Long tail"),
+    ("overshoot", "冲过头再回来", "Overshoot"),
+    ("custom", "自定义", "Custom"),
+];
+
+fn moves(now: &IslandSettings) -> bool {
+    !now.motion.reduced && now.motion.preset != Preset::Still
+}
+
+fn bends(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
+    let motion = now.motion;
+    [
+        (OPEN_BEND, ("展开曲线控制点", "Opening curve points"), motion.open_pace, motion.open_bend),
+        (CLOSE_BEND, ("收起曲线控制点", "Closing curve points"), motion.close_pace, motion.close_bend),
+    ]
+    .into_iter()
+    .filter(|(_, _, pace, _)| moves(now) && *pace == Pace::Custom)
+    .map(|(path, title, _, bend)| {
+        let control = Control::Text { value: bend.written().into(), placeholder: SharedString::default() };
+        Field::new(key(path), say(title, lang), control).default(Value::Text(Bend::default().written().into()))
+    })
+    .collect()
+}
+
+fn store_bend(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) -> bool {
+    let Value::Text(text) = value else { return false };
+    let Some(bend) = Bend::read(text) else { return false };
+    match path {
+        OPEN_BEND => now.motion.open_bend = bend,
+        CLOSE_BEND => now.motion.close_bend = bend,
+        _ => return false,
+    }
+    true
+}
 
 pub const PARTS: &[Part] = &[Part {
     title: ("展开和收起的动画", "Opening and closing"),
@@ -47,7 +104,7 @@ pub const PARTS: &[Part] = &[Part {
         .item(),
         row(
             "motion.speed",
-            ("动画速度", "Speed"),
+            ("展开速度", "Opening speed"),
             Kind::Slide {
                 min: MIN_SPEED,
                 max: MAX_SPEED,
@@ -55,8 +112,30 @@ pub const PARTS: &[Part] = &[Part {
                 unit: (" 倍", "×"),
             },
         )
-        .when(|now| !now.motion.reduced && now.motion.preset != Preset::Still)
+        .when(moves)
         .item(),
+        row(
+            "motion.close_speed",
+            ("收起速度", "Closing speed"),
+            Kind::Slide {
+                min: MIN_SPEED,
+                max: MAX_SPEED,
+                step: 0.05,
+                unit: (" 倍", "×"),
+            },
+        )
+        .when(moves)
+        .item(),
+        row("motion.open_pace", ("展开速度曲线", "Opening curve"), Kind::Drop(PACES))
+            .when(moves)
+            .item(),
+        row("motion.close_pace", ("收起速度曲线", "Closing curve"), Kind::Drop(PACES))
+            .when(moves)
+            .item(),
+        Item::Own(Own {
+            fields: bends,
+            store: store_bend,
+        }),
         row(
             "power_mode",
             ("省电", "Power saving"),

@@ -4,13 +4,15 @@ use super::{
     bounce::Bounce,
     curve::{Curve, EASE_OUT},
     lengths::{Calm, Lengths},
+    pace::{Bend, Pace},
     table,
 };
 use crate::number::round_half_up;
 
-pub const MIN_SPEED: f64 = 0.5;
-pub const MAX_SPEED: f64 = 2.0;
+pub const MIN_SPEED: f64 = 0.25;
+pub const MAX_SPEED: f64 = 3.0;
 const USUAL_SPEED: f64 = 1.5;
+const USUAL_CLOSE_SPEED: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -59,6 +61,11 @@ pub struct MotionSettings {
     pub preset: Preset,
     pub bounce: Bounce,
     pub speed: f64,
+    pub close_speed: f64,
+    pub open_pace: Pace,
+    pub open_bend: Bend,
+    pub close_pace: Pace,
+    pub close_bend: Bend,
     pub reduced: bool,
 }
 
@@ -68,6 +75,11 @@ impl Default for MotionSettings {
             preset: Preset::default(),
             bounce: Bounce::default(),
             speed: USUAL_SPEED,
+            close_speed: USUAL_CLOSE_SPEED,
+            open_pace: Pace::default(),
+            open_bend: Bend::default(),
+            close_pace: Pace::default(),
+            close_bend: Bend::default(),
             reduced: false,
         }
     }
@@ -119,7 +131,11 @@ impl MotionSettings {
         if self.reduced {
             timing.calmed(direction, calm)
         } else {
-            timing.at_speed(self.speed)
+            let (speed, curve) = match direction {
+                Direction::Open => (self.speed, self.open_pace.curve(self.open_bend)),
+                Direction::Close => (self.close_speed, self.close_pace.curve(self.close_bend)),
+            };
+            timing.bent(curve).at_speed(speed)
         }
     }
 
@@ -147,6 +163,17 @@ impl MotionSettings {
 }
 
 impl Timing {
+    fn bent(self, curve: Option<Curve>) -> Self {
+        let Some(curve) = curve else { return self };
+        let track = |track: Track| Track { curve, ..track };
+        Self {
+            width: track(self.width),
+            height: track(self.height),
+            radius: track(self.radius),
+            ..self
+        }
+    }
+
     fn at_speed(self, speed: f64) -> Self {
         let speed = clamp_speed(speed);
         let ms = |value: f64| round_half_up(value / speed);

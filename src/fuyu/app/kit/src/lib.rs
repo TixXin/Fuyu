@@ -10,6 +10,7 @@ pub mod code;
 pub mod context_menu;
 pub mod corner;
 pub mod crumbs;
+pub mod curve_pad;
 pub mod desk_card;
 pub mod diff;
 pub mod empty;

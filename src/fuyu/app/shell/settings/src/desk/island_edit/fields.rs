@@ -88,7 +88,9 @@ fn dependencies(path: &str) -> &'static [&'static str] {
         "shows_name" | "text_align" => &["shows_text"],
         "bar_width_extra" | "bar_fixed_width" | "bar_strip_percent" => &["bar_mode"],
         "motion.preset" => &["motion.reduced"],
-        "motion.bounce" | "motion.speed" => &["motion.reduced", "motion.preset"],
+        "motion.bounce" | "motion.speed" | "motion.close_speed" | "motion.open_pace" | "motion.close_pace" => &["motion.reduced", "motion.preset"],
+        "motion.open_bend" => &["motion.reduced", "motion.preset", "motion.open_pace"],
+        "motion.close_bend" => &["motion.reduced", "motion.preset", "motion.close_pace"],
         "tuck.idle_seconds" | "tuck.waits" => &["scenes.when_idle"],
         "tuck.lip_height" | "tuck.narrow" | "tuck.lip_width" => &["tuck.style"],
         "tuck.retract_delay_ms" => &["tuck.retracts"],
@@ -97,7 +99,7 @@ fn dependencies(path: &str) -> &'static [&'static str] {
 }
 
 fn represents(path: &[&str], saved: &Value, shown: &Value) -> bool {
-    if path == ["motion", "speed"] && !saved.as_f64().is_some_and(|s| (MIN_SPEED..=MAX_SPEED).contains(&s)) {
+    if (path == ["motion", "speed"] || path == ["motion", "close_speed"]) && !saved.as_f64().is_some_and(|s| (MIN_SPEED..=MAX_SPEED).contains(&s)) {
         return false;
     }
     if matches!(path, ["scenes", "kept" | "tucks_in"])

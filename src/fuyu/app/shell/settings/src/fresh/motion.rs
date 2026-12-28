@@ -1,21 +1,30 @@
 use std::{rc::Rc, time::Duration};
 
 use app_kit::{
-    Motion, Theme,
+    Motion, Radius, Size, Theme,
+    curve_pad::CurvePad,
     form::{Control, Field, FormEvent, Section, Value},
     look_card::{Beat, LookCard, LookWall, Playing, Reel, Scene},
+    unit,
 };
-use app_shell_core::motion::preset::{Direction, MotionSettings, Preset, Timing, Track};
-use gpui::{AnyElement, Context, ParentElement, SharedString, Styled, div};
+use app_shell_core::motion::{
+    pace::{BEND_HIGH, BEND_LOW, Bend},
+    preset::{Direction, MotionSettings, Preset, Timing, Track},
+};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
 use serde::{Deserialize, de::value::{Error, StrDeserializer}};
 
 use super::{FreshSettings, body::headed, home::Act, pages, themes::island_colors};
-use crate::row::say;
+use crate::{
+    island::motion::{CLOSE_BEND, OPEN_BEND},
+    row::say,
+};
 
 const OPENS_LIKE: &str = "island/motion.preset";
 const SWEEP: &str = "space_sweep";
 const NUMBER: &str = "space_number";
 const COLUMNS: u16 = 4;
+const PAD: f32 = 220.0;
 const PAIR: u16 = 2;
 const SHUT: (f32, f32) = (0.3, 0.2);
 const WIDE_OPEN: (f32, f32) = (0.7, 0.58);
@@ -27,7 +36,7 @@ pub(super) const SWEEPS: u64 = (RESTS * 2.0 + SWEPT) as u64;
 pub(super) const NUMBERS: u64 = NUMBERED.0 + NUMBERED.1 * 2 + NUMBERED.2 * 2;
 
 pub(super) fn is_card(key: &str) -> bool {
-    key == OPENS_LIKE || key.ends_with(SWEEP) || key.ends_with(NUMBER)
+    key == OPENS_LIKE || key.ends_with(OPEN_BEND) || key.ends_with(CLOSE_BEND) || key.ends_with(SWEEP) || key.ends_with(NUMBER)
 }
 
 pub(super) fn beside_cards(sections: &mut Vec<Section>) {
@@ -151,6 +160,26 @@ impl FreshSettings {
         }).collect::<Vec<_>>();
         let wall = LookWall::new(OPENS_LIKE, field.title, COLUMNS).cards(cards);
         Some(headed(title, div().w_full().child(wall), theme))
+    }
+
+    pub(super) fn paces(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.at != pages::MOTION {
+            return None;
+        }
+        let pads = [OPEN_BEND, CLOSE_BEND].into_iter().filter_map(|ends| {
+            let (_, field) = self.motion_field(ends, theme)?;
+            let Control::Text { value, .. } = field.control else { return None };
+            let bend = Bend::read(&value)?;
+            let (key, picked) = (field.key.clone(), cx.weak_entity());
+            let pad = CurvePad::new(SharedString::from(format!("motion-{ends}")), field.title.clone(), bend.0, (BEND_LOW, BEND_HIGH))
+                .on_change(move |points, window, cx| {
+                    let event = FormEvent::Change { key: key.clone(), value: Value::Text(Bend(points).written().into()) };
+                    let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
+                });
+            let card = div().w_full().flex().justify_center().py(theme.space(Size::S)).rounded(theme.radius(Radius::Large)).bg(theme.colors.card).child(div().w_full().max_w(unit(PAD)).child(pad));
+            Some(div().flex_1().min_w_0().child(headed(field.title, card, theme)))
+        }).collect::<Vec<_>>();
+        (!pads.is_empty()).then(|| div().w_full().flex().gap(theme.space(Size::L)).children(pads).into_any_element())
     }
 
     pub(super) fn switching(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
