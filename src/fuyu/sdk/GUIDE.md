@@ -1073,6 +1073,45 @@ points = [
 - Windows 和 macOS 同一套规则。macOS 上的焦点行为还没有真机核对。
 - 假主程序默认不加限制。测试里先调 `FakeIsland::limit_background()` 看同时一扇，`hush(true)` 模拟勿扰；种类和次数限制它不检查。
 
+#### 不让截屏、录屏和投屏拍到
+
+放密码、验证码的窗口或桌面卡，在接入点上加 `hide_from_capture`。它只对 `plugin-window/v1` 和 `widget/v2` 有效，不写就是不隐藏。
+
+```toml
+points = [
+  { kind = "plugin-window/v1", id = "code", title = { zh = "验证码", en = "Code" }, window = "popup", hide_from_capture = true },
+  { kind = "widget/v2", id = "codes", title = { zh = "验证码", en = "Codes" }, hide_from_capture = true },
+]
+```
+
+已经开着的窗也能改。Rust 写 `UpdateWindow { id: "code".into(), hide_from_capture: Some(true), ..Default::default() }`，Node 写 `await island.update_window({ id: 'code', hide_from_capture: true })`。不需要用户操作。运行时改的值在窗口关掉后作废，下次打开回到清单的值；弹窗点别处就关了，这类窗写在清单里。`WindowInfo.hide_from_capture` 为真表示已经向系统要到了隐藏。
+
+系统做不到或设置失败时不会装作生效：
+
+- 清单写了这个键的窗口打不开，开窗报 `unsupported`。
+- `update_window` 报 `unsupported`，这次请求里别的改动也不做。
+- 清单写了这个键的桌面卡不画你的内容，卡上写「无法对录屏隐藏」，`list_widgets` 里这张卡的 `hide_from_capture_failed` 为真。系统根本做不到时 `add_widget` 直接报 `unsupported`。
+
+平台：
+
+- Windows 10 2004 起，软件截图、录屏和会议里的屏幕共享看不到这扇窗（按系统文档，没有真机核对）。更早的版本按系统说明只会拍成黑块，没验证。
+- macOS 14 及以前有效，没有真机核对。macOS 15 起系统的录屏接口不理会这个设置，也没有别的公开办法，所以一律当作做不到。
+- 想在做不到的系统上也能开窗，清单就别写键：开窗后先画遮住的内容，`update_window` 成功了再画真内容。
+
+它挡不住这些，敏感内容别只靠它：
+
+- 拿手机、相机对着屏幕拍。
+- 采集卡和硬件录屏。把画面镜像或扩展到电视、投影仪（含无线投屏、隔空播放）时，对方是当显示器用的，别指望看不见。
+- 远程桌面和远程控制软件（没验证）；浮屿跑在虚拟机里时，宿主机的截图。
+- 能读无障碍信息的程序，它可以直接读到文字；有管理员权限的恶意软件。
+- 同样的内容放在别处：岛上的页、首页组件、收起条、横幅、通知、剪贴板、设置页都照样能拍到。只管带键的那一扇窗、那张桌面卡。
+- 窗口标题可能出现在别的程序的窗口列表里，标题别放敏感内容。
+- 反过来，用户自己截图、长截图也拍不到它。
+
+测试里调 `FakeIsland::cannot_hide_from_capture()`，之后要求隐藏的 `update_window` 报 `unsupported`；假主程序不读清单里的键。
+
+`hide_from_capture` keeps a plugin window or desktop card out of software screenshots, recordings and screen sharing on Windows and macOS 14 or earlier. Where the system cannot do it, the call is `unsupported` or the card withholds your content. It does not stop cameras, capture cards or mirrored displays.
+
 #### 什么时候算生效
 
 - 抢焦点的开窗、传 `visible: true` 或 `click_through: true` 要由用户操作触发。主程序判断来源，后台请求可能得到 `unsupported`；后台开窗见上一节。开启点穿前，在岛页留一个恢复按钮。也可以按住 Shift 或再次唤起这扇窗恢复点击。

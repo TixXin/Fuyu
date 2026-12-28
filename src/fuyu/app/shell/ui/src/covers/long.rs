@@ -178,7 +178,7 @@ impl Longs {
             let kept = Kept { window: window.into(), panel: panel.borrow_mut().take() };
             if let Some(panel) = &kept.panel {
                 panel.soon(move |panel| {
-                    panel.keep_out_of_pictures();
+                    panel.keep_out_of_pictures(true);
                     panel.pass_through(true);
                     panel.fit(pixels(around));
                     panel.show(true);
@@ -215,7 +215,7 @@ impl Longs {
             let kept = Kept { window: window.into(), panel: panel.borrow_mut().take() };
             if let Some(panel) = &kept.panel {
                 panel.soon(move |panel| {
-                    panel.keep_out_of_pictures();
+                    panel.keep_out_of_pictures(true);
                     panel.fit(pixels(at));
                     panel.show(true);
                     panel.take_keyboard(Reason::Asked);

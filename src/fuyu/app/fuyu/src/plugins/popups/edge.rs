@@ -3,6 +3,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 use app_kernel::{Kernel, Status};
 use app_kit::{Size as Step, Theme, scope};
 use app_shell_core::{place::{Edge, Rect}, popup::{Anchor, EdgeBar, EdgeOwner, WindowStyle}};
+use app_shell_native::keeps_out_of_pictures;
 use app_shell_ui::{Popup, PopupSpec, Stays};
 use fuyu_api::{Caller, Failure, PointEntry, Signal, SignalKind};
 use fuyu_contracts_island::{EdgeSide, EdgeWindow, WindowAt, WindowKind};
@@ -62,6 +63,10 @@ impl Plan {
         self, bridge: &Bridge, host: &Rc<Inside>, parent: Option<(At, Entity<Popup>)>, cx: &mut App,
     ) -> Result<Entity<Popup>, Failure> {
         let info = host.info.borrow();
+        let private = info.hide_from_capture;
+        if private && !keeps_out_of_pictures() {
+            return Err(unsupported());
+        }
         let style = WindowStyle { normal: info.kind == WindowKind::Normal, topmost: info.topmost, click_through: info.click_through };
         let pinned = bridge.places.put.borrow().get(&host.at.name()).copied().filter(|_| self.stays != Stays::UntilClosed);
         let spec = PopupSpec {
@@ -73,7 +78,8 @@ impl Plan {
         let native = bridge.places.connected.get();
         let dock = self.edge.map(|bar| bridge.kernel().map(|kernel| (bar, kernel)).ok_or_else(missing)).transpose()?;
         let popup = cx.new(|cx| {
-            let popup = Popup::new(spec, host.clone(), cx).managed(style, native);
+            let mut popup = Popup::new(spec, host.clone(), cx).managed(style, native);
+            popup.hide_from_capture(private);
             let Some((bar, kernel)) = dock else { return popup };
             let mut popup = popup.on_edge(bar, self.display.is_some());
             if self.auto_hide || self.resizable {

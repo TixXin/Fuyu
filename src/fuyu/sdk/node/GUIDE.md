@@ -578,6 +578,21 @@ export default definePlugin<{ status: string }, Act>({
 
 示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开抢焦点的窗、恢复显示和开启点穿需要用户操作，后台开小窗见下一段。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
 
+#### 不让截屏、录屏和投屏拍到
+
+放密码、验证码的窗口或桌面卡，在 `points` 的那一项上加 `"hide_from_capture": true`（只对 `plugin-window/v1` 和 `widget/v2` 有效）。已经开着的窗也能改：
+
+```ts
+const island = cx.service(IslandV1)
+cx.run(island.update_window({ id: 'code', hide_from_capture: true }), () => ({ hidden: true }), () => ({ hidden: false }))
+```
+
+系统做不到或设置失败时不会装作生效：带键的窗口开窗报 `unsupported`，`update_window` 报 `unsupported`，带键的桌面卡不画内容且 `list_widgets` 里 `hide_from_capture_failed` 为真。macOS 15 起一律做不到。想在那里也能开窗，清单别写键，成功之后才画真内容。假主程序里自己写的 `update_window` 实现想模拟做不到，就抛 `unsupported`。
+
+它挡不住相机翻拍、采集卡、镜像到电视或投影仪的画面等，完整清单见 [Rust 指南的同一节](../GUIDE.md#不让截屏录屏和投屏拍到)。
+
+`hide_from_capture` is `unsupported` on macOS 15 and later.
+
 #### 后台开不抢焦点的小窗
 
 定时器到点、前台软件变化、划词这些回调里照样调 `island.open_window`。没有用户操作时浮屿只开窗，不抢键盘焦点；用户点进去才接管。清单里的窗口要写 `"window": "small"`（留到用户处理）或 `"popup"`（切到别的窗口就收起）。

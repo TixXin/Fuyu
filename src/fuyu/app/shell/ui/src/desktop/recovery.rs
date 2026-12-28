@@ -7,7 +7,7 @@ use futures::{
 };
 use gpui::{AnyWindowHandle, App, Context};
 
-use super::{Desktop, DesktopDeed, Made, Seat, close};
+use super::{Desktop, DesktopDeed, Hiding, Made, Seat, close};
 use crate::host::Standing;
 
 pub(super) const DELIVERY_LIMIT: Duration = Duration::from_secs(3);
@@ -75,6 +75,20 @@ impl Seat {
                 .panel
                 .as_ref()
                 .is_none_or(|panel| panel.alive() && panel.visible())
+    }
+
+    pub(super) fn keep_hidden(&mut self, wanted: bool) -> Hiding {
+        let Some(panel) = &self.panel else {
+            return if wanted { Hiding::Pending } else { Hiding::Unasked };
+        };
+        if wanted == (self.hiding == Hiding::Unasked) {
+            self.hiding = match (panel.keep_out_of_pictures(wanted), wanted) {
+                (_, false) => Hiding::Unasked,
+                (true, true) => Hiding::Done,
+                (false, true) => Hiding::Refused,
+            };
+        }
+        self.hiding
     }
 
     pub(super) fn owns(&self, window: AnyWindowHandle) -> bool {

@@ -24,6 +24,7 @@ struct Heard {
     deeds: RefCell<Vec<DesktopDeed>>,
     drawn: RefCell<Vec<Piece>>,
     texts: RefCell<BTreeMap<String, FocusHandle>>,
+    hides: Cell<bool>,
 }
 
 impl DesktopHost for Heard {
@@ -43,6 +44,10 @@ impl DesktopHost for Heard {
 
     fn menu_guard(&self, _: gpui::EntityId, _: &str, _: &str, _: bool) -> Option<MenuGuard> {
         Some(Box::new(|_| true))
+    }
+
+    fn hides_from_capture(&self, _: &str, _: &str) -> bool {
+        self.hides.get()
     }
 
     fn told(&self, deed: DesktopDeed, _: &mut App) {
@@ -190,6 +195,16 @@ impl Bench<'_> {
         self.cursor.set(Point { x: to.0, y: to.1 });
         self.does(Desktop::carry);
     }
+}
+
+#[gpui::test]
+fn a_card_that_must_be_hidden_draws_nothing_until_its_window_is_kept_out(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.heard.hides.set(true);
+    bench.put(&[("main", frame(16.0, 16.0))]);
+    assert_eq!(bench.windows(), 1);
+    assert!(bench.heard.drawn.borrow().is_empty());
+    assert!(!bench.cx.read(|cx| bench.desktop.read(cx).capture_refused("1")));
 }
 
 #[gpui::test]

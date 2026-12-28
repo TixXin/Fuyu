@@ -41,6 +41,16 @@ pub(super) struct Shown {
     pub(super) is_carried: bool,
     pub(super) is_locked: bool,
     pub(super) temporary: bool,
+    pub(super) hiding: Hiding,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Hiding {
+    #[default]
+    Unasked,
+    Pending,
+    Done,
+    Refused,
 }
 
 impl Shown {
@@ -53,6 +63,10 @@ impl Shown {
 
     pub(super) fn is_drawn(&self) -> bool {
         self.kind.is_some()
+    }
+
+    fn said(&self, lang: Lang) -> Option<&'static str> {
+        said(self.standing(), lang).or_else(|| (self.hiding == Hiding::Refused).then(|| Word::Exposed.text(lang)))
     }
 }
 
@@ -161,7 +175,10 @@ impl Sheet {
 
     fn content(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let standing = self.shown.standing();
-        let Some(text) = said(standing, theme.lang) else {
+        let Some(text) = self.shown.said(theme.lang) else {
+            if self.shown.hiding == Hiding::Pending {
+                return div().into_any_element();
+            }
             let (piece, scale) = (&self.shown.piece, f64::from(self.shown.piece.scale));
             let inside = app_kit::smaller(piece.scale, self.host.widget(piece, window, cx));
             let (wide, tall) = (piece.room.width, piece.room.height);
@@ -287,7 +304,7 @@ impl Render for Sheet {
                 .block_mouse_except_scroll()
                 .cursor_grabbing()
         };
-        let state = said(self.shown.standing(), theme.lang);
+        let state = self.shown.said(theme.lang);
         let content = self.content(&theme, window, cx);
         let grips = self.grips(cx);
         let card = lettered(&theme)

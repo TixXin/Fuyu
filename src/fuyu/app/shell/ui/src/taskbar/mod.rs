@@ -9,7 +9,7 @@ use app_shell_core::{
     place::Rect,
     taskbar::{Bar, LEAVES_AFTER_MS, LOOK_AGAIN_MS, Seat, State, Want, seat},
 };
-use app_shell_native::Panel;
+use app_shell_native::{Panel, keeps_out_of_pictures};
 use futures::channel::oneshot;
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Context, SharedString, Task, Window, WindowHandle};
 
@@ -50,6 +50,7 @@ pub struct Strip {
     panel: Option<Panel>,
     making: Option<Rc<()>>,
     hidden: bool,
+    private: bool,
     inspected: bool,
     needs_panel: bool,
     leaving: Option<Task<()>>,
@@ -82,6 +83,7 @@ impl Strip {
             panel: None,
             making: None,
             hidden: false,
+            private: false,
             inspected: false,
             needs_panel: false,
             leaving: None,
@@ -116,6 +118,17 @@ impl Strip {
             self.following = None;
             self.start(cx);
         }
+    }
+
+    pub fn hide_from_capture(&mut self, on: bool) -> bool {
+        let done = match &self.panel {
+            Some(panel) if panel.alive() => panel.keep_out_of_pictures(on),
+            _ => !on || keeps_out_of_pictures(),
+        };
+        if done {
+            self.private = on;
+        }
+        done
     }
 
     fn stop(&mut self, cx: &mut App) {
@@ -304,6 +317,7 @@ impl Strip {
         let Some(panel) = &self.panel else { return };
         let seat = self.seat;
         let placement = Rc::downgrade(&self.placement);
+        let private = self.private;
         panel.soon(move |panel| {
             if placement.upgrade().is_none() {
                 return;
@@ -315,6 +329,9 @@ impl Strip {
             panel.sit_on(seat.bar);
             panel.fit(at);
             if !panel.visible() {
+                if private && !panel.keep_out_of_pictures(true) {
+                    return;
+                }
                 panel.show(true);
             }
         });

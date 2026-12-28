@@ -180,15 +180,21 @@ pub struct DesktopWidget {
     pub widget: String,
     /// `true` when the card has settings of its own that the user would lose with it.
     pub configured: bool,
+    /// `true` when the widget declares `hide_from_capture` but the system refused to keep this
+    /// card out of screenshots and recordings. The card then does not show your content.
+    pub hide_from_capture_failed: bool,
 }
 
 impl DesktopWidget {
     pub const fn new(instance: String, widget: String) -> Self {
-        Self { instance, widget, configured: false }
+        Self { instance, widget, configured: false, hide_from_capture_failed: false }
     }
 }
 
-fuyu_api::setters!(DesktopWidget { with_configured => configured: bool });
+fuyu_api::setters!(DesktopWidget {
+    with_configured => configured: bool,
+    with_hide_from_capture_failed => hide_from_capture_failed: bool,
+});
 
 /// Which of your widgets to put on the desktop.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,6 +243,7 @@ struct Asked {
     widgets: Vec<(String, DesktopWidget)>,
     made: u64,
     keeps_widgets: bool,
+    cannot_hide: bool,
 }
 
 impl FakeIsland {
@@ -284,6 +291,13 @@ impl FakeIsland {
         let mut asked = self.lock();
         asked.limited = true;
         asked.hushed = on;
+    }
+
+    /// Plays a system that cannot keep windows out of screenshots: from now on, asking
+    /// `update_window` to hide one is `unsupported`. The `hide_from_capture` key of a manifest is
+    /// not read here.
+    pub fn cannot_hide_from_capture(&self) {
+        self.lock().cannot_hide = true;
     }
 
     /// Pretends the user changed the settings of a card, so that taking it off asks them first.
@@ -354,6 +368,7 @@ impl Island for FakeIsland {
                 click_through: false,
                 visible: true,
                 closed: false,
+                hide_from_capture: false,
             });
             info.visible = true;
             info.click_through = false;
@@ -374,7 +389,11 @@ impl Island for FakeIsland {
         Box::pin(async move {
             let key = (caller.plugin().unwrap_or_default().to_owned(), request.id.clone());
             let mut asked = self.lock();
+            let cannot_hide = asked.cannot_hide;
             let info = asked.live.get_mut(&key).ok_or_else(|| Failure::new(Failure::NOT_FOUND, "window not found"))?;
+            if cannot_hide && request.hide_from_capture == Some(true) {
+                return Err(Failure::new(Failure::UNSUPPORTED, "this system cannot hide windows from capture"));
+            }
             *info = info.updated(&request, caller.by_user)?;
             info.visible = request.visible.unwrap_or(info.visible);
             Ok(())
@@ -496,6 +515,21 @@ mod tests {
         assert!(remove(by("one", false)).unwrap_err().is(Failure::UNSUPPORTED));
         remove(by("one", true)).unwrap();
         assert!(list(by("one", true)).is_empty());
+    }
+
+    #[test]
+    fn the_fake_refuses_to_hide_windows_where_the_system_cannot() {
+        let island = FakeIsland::default();
+        let caller = || Caller::of(&"one".into());
+        let named = OpenInstance { window: "code".into(), ..OpenInstance::default() };
+        answer(island.open_instance(caller().with_by_user(true), named)).unwrap();
+        let hide = UpdateWindow { id: "code".into(), hide_from_capture: Some(true), ..UpdateWindow::default() };
+        answer(island.update_window(caller(), hide.clone())).unwrap();
+        assert!(answer(island.windows(caller(), ())).unwrap()[0].hide_from_capture);
+        answer(island.update_window(caller(), UpdateWindow { hide_from_capture: Some(false), ..hide.clone() })).unwrap();
+        island.cannot_hide_from_capture();
+        assert!(answer(island.update_window(caller(), hide)).unwrap_err().is(Failure::UNSUPPORTED));
+        assert!(!answer(island.windows(caller(), ())).unwrap()[0].hide_from_capture);
     }
 
     #[test]
