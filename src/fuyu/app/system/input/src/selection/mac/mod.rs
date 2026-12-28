@@ -1,3 +1,5 @@
+mod bounds;
+
 use std::{
     ffi::{c_char, c_int, c_void},
     ptr,
@@ -14,6 +16,8 @@ use objc2::{
 };
 use objc2_app_kit::{NSPasteboard, NSRunningApplication};
 use objc2_foundation::{NSArray, NSString};
+
+use fuyu_system_input::selection::Bounds;
 
 use crate::clipboard::{Aside, Clipboard};
 
@@ -173,7 +177,13 @@ impl Desk for System {
     }
 
     fn accessible(&self) -> Accessible {
-        autoreleasepool(|_| read_focused())
+        autoreleasepool(|_| read_focused(None))
+    }
+
+    fn highlighted(&self) -> (Accessible, Option<Bounds>) {
+        let mut area = None;
+        let seen = autoreleasepool(|_| read_focused(Some(&mut area)));
+        (seen, area)
     }
 
     fn clipboard(&self, _: Front, _: bool) -> SystemClipboard {
@@ -337,7 +347,7 @@ fn is_ours(element: &Held) -> bool {
     error == 0 && u32::try_from(process) == Ok(std::process::id())
 }
 
-fn read_focused() -> Accessible {
+fn read_focused(area: Option<&mut Option<Bounds>>) -> Accessible {
     if !can_read_focus() {
         return Accessible::Missing;
     }
@@ -366,7 +376,12 @@ fn read_focused() -> Accessible {
         return Accessible::Protected;
     }
     match attribute(&focused, "AXSelectedText").and_then(|value| text_of(&value)) {
-        Some(text) if !text.trim().is_empty() => Accessible::Text(text),
+        Some(text) if !text.trim().is_empty() => {
+            if let Some(area) = area {
+                *area = bounds::of_selection(&focused);
+            }
+            Accessible::Text(text)
+        }
         Some(_) => Accessible::Empty,
         None => Accessible::Missing,
     }

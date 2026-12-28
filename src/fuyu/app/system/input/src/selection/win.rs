@@ -12,13 +12,17 @@ use windows::{
         System::{
             Com::{
                 CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-                CoUninitialize,
+                CoUninitialize, SAFEARRAY,
             },
             DataExchange::{
                 CountClipboardFormats, GetClipboardData, GetClipboardOwner,
                 IsClipboardFormatAvailable, RegisterClipboardFormatW,
             },
             Memory::{GlobalLock, GlobalSize, GlobalUnlock},
+            Ole::{
+                SafeArrayAccessData, SafeArrayDestroy, SafeArrayGetLBound, SafeArrayGetUBound,
+                SafeArrayUnaccessData,
+            },
             Threading::{
                 OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
                 PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
@@ -26,7 +30,8 @@ use windows::{
         },
         UI::{
             Accessibility::{
-                CUIAutomation8, IUIAutomation2, IUIAutomationTextPattern, UIA_TextPatternId,
+                CUIAutomation8, IUIAutomation2, IUIAutomationTextPattern, IUIAutomationTextRange,
+                UIA_TextPatternId,
             },
             Input::KeyboardAndMouse::{
                 GetAsyncKeyState, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
@@ -42,12 +47,15 @@ use windows::{
     core::{BOOL, PCWSTR, PWSTR, w},
 };
 
+use fuyu_system_input::selection::Bounds;
+
 use crate::clipboard::Clipboard;
 
 use super::{
     Accessible, Desk,
     clipboard::SystemClipboard,
     copy::wait_for_release,
+    enclosing,
     target::{CopyKeys, Front, Owners, Program, Reach, is_same_program, reach_of},
 };
 
@@ -96,12 +104,11 @@ impl Desk for System {
     }
 
     fn accessible(&self) -> Accessible {
-        let ready = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let seen = read_focused().unwrap_or(Accessible::Missing);
-        if ready.is_ok() {
-            unsafe { CoUninitialize() };
-        }
-        seen
+        ask_automation(false).0
+    }
+
+    fn highlighted(&self) -> (Accessible, Option<Bounds>) {
+        ask_automation(true)
     }
 
     fn clipboard(&self, front: Front, takes_unrecorded: bool) -> SystemClipboard {
@@ -352,7 +359,41 @@ pub fn is_only_kept_out_of_history<G>(open: impl FnOnce() -> Option<G>) -> bool 
     !is_marked_hidden() && history_mark(open) == Some(Some(0))
 }
 
-fn read_focused() -> windows::core::Result<Accessible> {
+fn ask_automation(bounded: bool) -> (Accessible, Option<Bounds>) {
+    let ready = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let seen = read_focused(bounded).unwrap_or((Accessible::Missing, None));
+    if ready.is_ok() {
+        unsafe { CoUninitialize() };
+    }
+    seen
+}
+
+struct Rectangles(*mut SAFEARRAY);
+
+impl Drop for Rectangles {
+    fn drop(&mut self) {
+        let _ = unsafe { SafeArrayDestroy(self.0) };
+    }
+}
+
+fn add_rectangles(range: &IUIAutomationTextRange, found: &mut Vec<f64>) -> windows::core::Result<()> {
+    let array = unsafe { range.GetBoundingRectangles() }?;
+    if array.is_null() {
+        return Ok(());
+    }
+    let array = Rectangles(array);
+    let first = unsafe { SafeArrayGetLBound(array.0, 1) }?;
+    let last = unsafe { SafeArrayGetUBound(array.0, 1) }?;
+    let count = usize::try_from(i64::from(last) - i64::from(first) + 1).unwrap_or(0);
+    let mut data = std::ptr::null_mut();
+    unsafe { SafeArrayAccessData(array.0, &mut data) }?;
+    if !data.is_null() {
+        found.extend_from_slice(unsafe { std::slice::from_raw_parts(data.cast::<f64>(), count) });
+    }
+    unsafe { SafeArrayUnaccessData(array.0) }
+}
+
+fn read_focused(bounded: bool) -> windows::core::Result<(Accessible, Option<Bounds>)> {
     unsafe {
         let automation: IUIAutomation2 =
             CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
@@ -360,13 +401,18 @@ fn read_focused() -> windows::core::Result<Accessible> {
         automation.SetTransactionTimeout(UIA_TIMEOUT_MS)?;
         let focused = automation.GetFocusedElement()?;
         if focused.CurrentIsPassword().is_ok_and(|flag| flag.as_bool()) {
-            return Ok(Accessible::Protected);
+            return Ok((Accessible::Protected, None));
         }
         let pattern: IUIAutomationTextPattern = focused.GetCurrentPatternAs(UIA_TextPatternId)?;
         let ranges = pattern.GetSelection()?;
         let mut text = String::new();
+        let mut rectangles = Vec::new();
         for index in 0..ranges.Length()? {
-            let piece = ranges.GetElement(index)?.GetText(RANGE_UNITS)?.to_string();
+            let range = ranges.GetElement(index)?;
+            let piece = range.GetText(RANGE_UNITS)?.to_string();
+            if bounded {
+                let _ = add_rectangles(&range, &mut rectangles);
+            }
             if !text.is_empty() && !piece.is_empty() {
                 text.push('\n');
             }
@@ -376,9 +422,9 @@ fn read_focused() -> windows::core::Result<Accessible> {
             }
         }
         Ok(if text.trim().is_empty() {
-            Accessible::Empty
+            (Accessible::Empty, None)
         } else {
-            Accessible::Text(text)
+            (Accessible::Text(text), enclosing(&rectangles))
         })
     }
 }

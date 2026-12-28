@@ -623,6 +623,31 @@ cx.run(power.lock_screen(), () => undefined, err => ({ problem: String(err) }))
 
 假主程序里用 `host.serve(PowerV1, { idle: () => ({ seconds: 15, millis: 15000n }), lock_screen: () => null })` 模拟调用，用 `host.emit(PowerV1.states.idle, { idle: true }, { seconds: 300 })` 推送空闲状态变化。
 
+### 鼠标热区和划词
+
+从 `@fuyu/plugin` 导入 `PointerMonitorV1`、`SelectionV1`，在 `fuyu.uses` 写入要用的 `pointer-monitor/v1`、`selection/v1`：
+
+```ts
+const pointer = cx.service(PointerMonitorV1)
+const offRegion = cx.watch(PointerMonitorV1.events.region, null, crossed => ({ crossed }))
+cx.onDispose(offRegion)
+cx.run(
+  pointer.methods.set_regions({ regions: [{ id: 'top', x: 760, y: 0, width: 400, height: 4, enterDelayMs: 200 }] }),
+  () => ({ watching: true }),
+  err => ({ problem: String(err) })
+)
+const offPicked = cx.watch(SelectionV1.events.picked, null, picked => ({ picked }))
+cx.onDispose(offPicked)
+```
+
+- `region` 来 `{ id, entered, x, y, leftDown }`，进一次、出一次。`set_regions` 整批替换，空数组是清掉；最多 32 个，`id` 不能重复，宽高大于 0，否则报 `bad-params`。
+- `PointerMonitorV1.events.moved` 传 `{ throttleMs }`（25 到 2000，`0` 是 25），来 `{ x, y, leftDown }`。
+- `picked` 来 `{ selection, at: { x, y, bounds }, app }`。拖选、双击或三击选中文字后触发。只靠辅助功能读，不碰剪贴板；读不出选区的程序、密码框、密码管理器和浮屿自己的窗口不来（macOS 上浮屿不抢焦点的窗口不一定认得出）。macOS 要先给浮屿辅助功能权限。拖窗口时程序里留着旧选区且不给外框，可能多来一次。
+- 坐标单位和 `windows/v1` 的 `Bounds` 相同：Windows 是物理像素，macOS 是点。锁屏时、鼠标在全屏盖住的屏幕上时不算进热区，`moved` 也不来。没有订阅时不读鼠标。
+- Windows 和 macOS 都支持。
+
+假主程序里用 `host.serve(PointerMonitorV1, { set_regions: () => null })` 模拟调用，用 `host.emit(PointerMonitorV1.events.region, { id: 'top', entered: true, x: 800, y: 0, leftDown: false })` 推事件。
+
 ### 启动外部程序
 
 从 `@fuyu/plugin` 导入 `ProcessV1`，在 `fuyu.uses` 写入 `process/v1`。在 `start`、`act` 等同步回调里用 `cx.run` 接结果。不要给这些回调、`stop` 或 `cx.onDispose` 的清理函数加 `async`。宿主不会等异步清理结束。

@@ -1563,6 +1563,7 @@ let notice = Notice::new(cx.t("remind.title").to_owned())
 | `db/v1`、`fs/v1`、`blob/v1` | 支持 | 支持 | 0.1.0 | 文件、SQLite 和大数据。单条消息上限 4 MiB |
 | `timer/v1`、`net/v1`、`http-server/v1` | 支持 | 支持 | 0.1.0 | 网络请求按段收，`pending` 的分段由 SDK 合并 |
 | `clipboard/v1`、`selection/v1`、`apps/v1`、`accessibility/v1` | 支持 | 支持 | 0.1.0 | 可用范围受系统授权和前台程序限制 |
+| `pointer-monitor/v1` | 支持 | 支持 | 0.1.0 | 屏幕热区和鼠标移动。`selection/v1` 的 `picked` 事件在 macOS 上要有辅助功能权限 |
 
 Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(CommandsV1.events.changed, null, ...)` 订阅。方法、状态、事件分别在 `methods`、`states`、`events`，名称相同也互不覆盖。别从 Rust 字段名猜 JSON，按生成的 TypeScript 类型写。
 
@@ -1603,6 +1604,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`refuse_places(…)` |
 | 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`launched()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
+| 屏幕热区、鼠标移动 | `input`（`pointer`） | `PointerMonitorV1` | `FakePointerMonitor`：`regions()`、`regions_of(插件)`、`refuse(…)` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
 类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
@@ -2258,6 +2260,46 @@ cx.run(async move { apps.info(Caller::default(), path).await }, Act::GotInfo);
 ### 选中的文字 `SelectionV1`
 
 `get(())` 返回 `Selection`（见第 6 节，多一个 `Busy`：上一次还没取完）。
+
+要在用户划词的当下就知道，订阅 `picked` 事件。用户在别的程序里拖选，或双击、三击选中文字后来一条 `Picked { selection, at, app }`：
+
+```rust
+cx.watch(SelectionV1::picked(), (), Act::Picked);
+```
+
+- `selection` 是 `Selection::Text`。`app` 是划词时前台的程序，认不出时为空。
+- `at.x`、`at.y` 是松开鼠标的位置，`at.bounds` 是选中文字的外框，程序不告诉时为空。单位和 `windows/v1` 的 `Bounds` 相同：Windows 是物理像素，macOS 是点，主屏左上角为 `(0, 0)`。
+- 只靠系统的辅助功能读，不碰剪贴板，也不替用户按复制键。读不出选区的程序（不少终端、游戏、自绘界面）不来事件，这时仍可用带 `takes_selection` 的快捷键。
+- 密码框、密码管理器和浮屿自己的窗口不来事件（macOS 上浮屿不抢焦点的窗口不一定认得出）。Windows 上以管理员身份运行的窗口读不到。macOS 要先在系统设置里给浮屿辅助功能权限。
+- 只是尽力判断：拖的是窗口或滚动条、程序里又留着旧选区且不给外框时，可能多来一次。
+- 没有插件订阅时不读鼠标。测试里用 `fake.emit(SelectionV1::picked(), &picked)` 推一条。
+
+### 鼠标热区 `PointerMonitorV1`
+
+做屏幕边缘触发条、角落热区用它。`Cargo.toml` 的 `uses` 写 `pointer-monitor/v1`，依赖 `fuyu-system-input`。
+
+```rust
+use fuyu_system_input::pointer::{PointerMonitorV1, Region, SetRegions};
+
+cx.watch(PointerMonitorV1::region(), (), Act::Crossed);
+let pointer = cx.service::<PointerMonitorV1>();
+let edge = Region::new("top".into(), 760, 0, 400, 4).with_enter_delay_ms(200);
+cx.run(
+    async move { pointer.set_regions(Caller::default(), SetRegions::new(vec![edge])).await },
+    Act::Watching,
+);
+```
+
+| 成员 | 说明 |
+|---|---|
+| `set_regions(SetRegions { regions })` | 整批换掉本插件的热区，空列表是清掉。最多 32 个，`id` 不重复、不超过 128 字节，宽高大于 0，否则报 `bad-params` |
+| 事件 `region` | `RegionCrossed { id, entered, x, y, left_down }`：进一次、出一次。`enter_delay_ms`、`leave_delay_ms` 是要停够多久才算，最多 5000 |
+| 事件 `moved(MoveWatch { throttle_ms })` | `PointerAt { x, y, left_down }`：鼠标动了。间隔 25 到 2000 毫秒，`0` 是 25 |
+
+- 坐标单位和 `windows/v1` 的 `Bounds` 相同。屏幕的位置和大小从 `screen/v1` 的 `displays` 拿。
+- 浮屿每 25 毫秒看一次鼠标，只在有插件订阅了 `moved`，或既登记了热区又订阅了 `region` 时才看。很快划过热区可能看不到。
+- 锁屏时，以及鼠标在被全屏程序盖住的屏幕上时，算作不在任何热区里，`moved` 也不来。
+- 插件停用后热区自动撤掉。
 
 ### 全局快捷键 `HotkeyV1`
 
