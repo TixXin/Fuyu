@@ -11,6 +11,7 @@ use fuyu_api::{Frame, Manifest, Point, SettingsBlock, Surface, view::Node};
 use gpui::{AnyWindowHandle, App, Entity, EntityId, Global, SharedString, Task, WeakEntity, Window, WindowId};
 
 use super::{Draft, decode};
+use crate::store::ReadOwner;
 
 type Mount = dyn Fn(&Rc<ViewSlot>, Node, Option<Draft>, &mut Window, &mut App) -> Option<Draw>;
 
@@ -30,27 +31,34 @@ struct Host {
 
 #[derive(Clone)]
 pub(super) struct Installation {
-    host: Weak<Host>,
-    manifest: std::sync::Weak<Manifest>,
+    host: Option<Weak<Host>>,
+    pub(super) owner: ReadOwner,
 }
 
 impl Installation {
-    pub(super) fn capture(host: &ViewHost, plugin: &str) -> Self {
-        let manifest = host.kernel().plugins().into_iter()
-            .find(|one| one.id.as_ref() == plugin)
-            .and_then(|one| one.manifest)
-            .map(|manifest| Arc::downgrade(&manifest))
-            .unwrap_or_default();
-        Self { host: Rc::downgrade(&host.0), manifest }
+    pub(super) fn new(owner: &ReadOwner) -> Self {
+        Self { host: None, owner: owner.clone() }
+    }
+
+    pub(super) fn bound(&self) -> bool {
+        self.host.is_some()
+    }
+
+    pub(super) fn bind(&mut self, host: &ViewHost) {
+        self.host.get_or_insert_with(|| Rc::downgrade(&host.0));
     }
 
     pub(super) fn same(&self, other: &Self) -> bool {
-        self.host.ptr_eq(&other.host) && self.manifest.ptr_eq(&other.manifest)
+        self.owner == other.owner && match (&self.host, &other.host) {
+            (Some(a), Some(b)) => a.ptr_eq(b),
+            (None, None) => true,
+            _ => false,
+        }
     }
 
     pub(super) fn manifest(&self, host: &ViewHost) -> Option<Arc<Manifest>> {
-        if !self.host.ptr_eq(&Rc::downgrade(&host.0)) { return None; }
-        self.manifest.upgrade()
+        if !self.host.as_ref()?.ptr_eq(&Rc::downgrade(&host.0)) { return None; }
+        self.owner.upgrade()
     }
 }
 
@@ -270,7 +278,7 @@ impl ViewSlot {
         self.task.take();
         self.host.0.slots.borrow_mut().retain(|slot| slot.strong_count() != 0 && !std::ptr::eq(slot.as_ptr(), self));
         if !self.host.slots().iter().any(|other| other.plugin == self.plugin && other.surface == self.surface
-            && (self.manifest.ptr_eq(&other.manifest) || other.render_owner().is_some())) {
+            && (self.manifest.ptr_eq(&other.manifest) || other.render_owner().is_some())) && self.owner().is_some() {
             self.kernel().visible(&self.plugin, self.surface.clone(), false);
         }
     }

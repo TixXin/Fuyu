@@ -1,4 +1,5 @@
 mod fixture;
+mod read_owner;
 
 use app_kernel::{Status, Why};
 use fuyu_api::PluginRuntime::{Node, Rust};

@@ -16,8 +16,12 @@ use serde_json::Value;
 
 use crate::{Deputy, Hook, PluginPatchError};
 
+mod read_owner;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use read_owner::ReadOwner;
+use read_owner::ManifestSource;
 
 const ANSWERS_THROUGH: &str = "relay/v1";
 
@@ -32,6 +36,7 @@ pub struct Entry {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FormValues {
     current: BTreeMap<String, Value>,
+    pub(crate) read_owner: ReadOwner,
     pub(crate) groups: Vec<SettingsGroup>,
     pub(crate) blocks: Vec<SettingsBlock>,
     pub(crate) running: bool,
@@ -105,16 +110,21 @@ fn blocks(manifest: &Manifest) -> Vec<SettingsBlock> {
 }
 
 impl Entry {
-    pub fn from_manifest(manifest: &Manifest, values: Result<BTreeMap<String, Value>, String>, running: bool) -> Self {
-        Self::with_blocks(manifest, values.ok(), running, blocks(manifest))
+    pub fn from_manifest<'a>(
+        manifest: impl Into<ManifestSource<'a>>, values: Result<BTreeMap<String, Value>, String>, running: bool,
+    ) -> Self {
+        let source = manifest.into();
+        let blocks = blocks(source.manifest);
+        Self::with_blocks(source, values.ok(), running, blocks)
     }
 
     fn with_blocks(
-        manifest: &Manifest,
+        source: ManifestSource<'_>,
         values: Option<BTreeMap<String, Value>>,
         running: bool,
         blocks: Vec<SettingsBlock>,
     ) -> Self {
+        let ManifestSource { manifest, owner } = source;
         let failed = values.is_none();
         let mut settings = if failed { Vec::new() } else { manifest.settings.clone() };
         let mut current = values.unwrap_or_default();
@@ -128,7 +138,7 @@ impl Entry {
             plugin: manifest.id.clone(), title: manifest.title.clone(), settings,
             values: FormValues {
                 current, read_at: Some(std::time::Instant::now()), groups: manifest.settings_groups.clone(), blocks, running, failed,
-                version: manifest.version.clone(), ..FormValues::default()
+                read_owner: owner, version: manifest.version.clone(), ..FormValues::default()
             },
         }
     }
@@ -241,7 +251,7 @@ impl Declaration<'_> {
     pub fn entry(self, values: Option<BTreeMap<String, Value>>) -> Entry {
         let running = crate::desk::available(self.plugin)
             && matches!(self.plugin.status, Status::Running | Status::Idle | Status::Starting);
-        let mut entry = Entry::with_blocks(self.manifest, values, running, self.blocks);
+        let mut entry = Entry::with_blocks(self.manifest.into(), values, running, self.blocks);
         entry.values.previews = previews(&self.plugin.folder, self.manifest);
         entry
     }

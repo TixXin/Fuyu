@@ -11,23 +11,31 @@ use crate::tests::lock;
 
 pub(super) const ID: &str = "@demo/palette";
 pub(super) const KEY: &str = "@demo/palette block swatch";
-const FIELDS: &str = r#"
-id = "@demo/palette"
+pub(super) const TARGET: &str = "@demo/target";
+const ABOUT: &str = r#"
 version = "1.0.0"
 license = "MIT"
 icon = "box"
 title = { zh = "色板", en = "Palette" }
 summary = { zh = "示例", en = "Example" }
-points = [{kind="settings.page/v2", id="sample", title={zh="预览", en="Preview"}}]
+"#;
+const FIELDS: &str = r#"
 settings = [{key="caption", kind="text", title={zh="标题", en="Caption"}, default="saved"}]
 "#;
 const PREVIEW: &str = r#"settings_blocks = [{id="swatch", kind="preview", view_id="sample", watch=["caption"], height=160}]"#;
 const VIEW: &str = r#"settings_blocks = [{id="swatch", kind="view", view_id="sample", height=160}]"#;
 
+fn palette(block: &str, target: Option<&str>) -> String {
+    let target = target.map(|id| format!(r#", target="{id}""#)).unwrap_or_default();
+    format!(r#"id = "{ID}"
+points = [{{kind="settings.page/v2", id="sample"{target}, title={{zh="预览", en="Preview"}}}}]
+{FIELDS}{block}"#)
+}
+
 #[derive(Default)]
 struct Log {
     renders: Vec<(String, PluginRuntime)>,
-    visible: Vec<bool>,
+    visible: Vec<(String, bool)>,
 }
 
 #[derive(Default)]
@@ -72,7 +80,7 @@ impl Running for Instance {
                 Inbound::Stop { id } => (id, raw(&())),
                 Inbound::Visible { surface, visible } => {
                     assert_eq!(surface, Surface::new(Point::Settings, "sample"));
-                    lock(&self.log).visible.push(visible);
+                    lock(&self.log).visible.push((self.name.clone(), visible));
                     continue;
                 }
                 Inbound::Render { id, surface, frame } => {
@@ -130,23 +138,36 @@ impl World {
         world
     }
 
-    fn package(&self, name: &str, kind: PluginRuntime) -> PathBuf {
+    fn package(&self, name: &str, kind: PluginRuntime, declaration: &str) -> PathBuf {
         let folder = self.home.path().join(name);
         fs::create_dir_all(&folder).unwrap();
-        let block = if name == "view" { VIEW } else { PREVIEW };
-        fs::write(folder.join("plugin.toml"), format!("runtime = \"{}\"\n{FIELDS}{block}", kind.as_str())).unwrap();
+        fs::write(folder.join("plugin.toml"), format!("runtime = \"{}\"\n{ABOUT}{declaration}", kind.as_str())).unwrap();
         fs::write(folder.join(if kind == PluginRuntime::Node { "plugin.mjs" } else { "plugin.wasm" }), name).unwrap();
         folder
     }
 
     pub fn install(&self, name: &str, kind: PluginRuntime) {
-        self.runtime.block_on(self.kernel.install(self.package(name, kind), false, Patience::User)).unwrap();
-        self.wait(|| matches!(self.kernel.status(ID), Some(Status::Idle | Status::Running)));
+        let block = if name == "view" { VIEW } else { PREVIEW };
+        self.put(name, kind, &palette(block, None));
+    }
+
+    pub fn install_target(&self, name: &str) {
+        self.put(name, PluginRuntime::Rust, &format!(r#"id = "{TARGET}""#));
+    }
+
+    pub fn install_provider(&self, name: &str) {
+        self.put(name, PluginRuntime::Node, &palette(PREVIEW, Some(TARGET)));
+    }
+
+    fn put(&self, name: &str, kind: PluginRuntime, declaration: &str) {
+        let folder = self.package(name, kind, declaration);
+        let id = self.runtime.block_on(self.kernel.install(folder, false, Patience::User)).unwrap();
+        self.wait(|| matches!(self.kernel.status(&id), Some(Status::Idle | Status::Running)));
     }
 
     pub fn during_update(&self, check: impl FnOnce()) {
         self.fake.pause.store(true, SeqCst);
-        let folder = self.package("trial", PluginRuntime::Node);
+        let folder = self.package("trial", PluginRuntime::Node, &palette(PREVIEW, None));
         let kernel = self.kernel.clone();
         let update = self.runtime.spawn(async move { kernel.install(folder, false, Patience::User).await });
         self.runtime.block_on(async {
@@ -173,13 +194,29 @@ impl World {
     }
 
     pub fn visible(&self, wanted: &[bool]) {
+        let expected: Vec<_> = wanted.iter().map(|&shown| ("first", shown)).collect();
+        self.notifications(&expected);
+    }
+
+    pub fn notifications(&self, wanted: &[(&str, bool)]) {
         self.wait(|| lock(&self.fake.log).visible.len() >= wanted.len());
-        assert_eq!(lock(&self.fake.log).visible.as_slice(), wanted);
+        let log = lock(&self.fake.log);
+        let seen: Vec<_> = log.visible.iter().map(|(name, shown)| (name.as_str(), *shown)).collect();
+        assert_eq!(seen.as_slice(), wanted);
     }
 
     pub fn entry(&self) -> Entry {
         let manifest = self.kernel.plugins().pop().unwrap().manifest.unwrap();
         Entry::from_manifest(&manifest, self.kernel.settings(ID), true)
+    }
+
+    pub fn fresh(&self) -> crate::FreshFacts {
+        let prefs = app_kernel::Preferences::open(self.home.path().join("settings.json")).0;
+        let desk = crate::Desk::new(prefs);
+        desk.ready(self.kernel.clone());
+        let fresh = crate::Source::fresh_facts(&desk);
+        assert!(fresh.snapshots[ID].is_ok());
+        fresh
     }
 
     pub fn open(&self, cx: &mut TestAppContext, automatic: bool) -> WindowHandle<Page> {
