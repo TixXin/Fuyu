@@ -390,6 +390,7 @@ impl SideWing {
             top_radius: radius,
             bottom_radius: radius,
             shoulder: 0.0,
+            smooth: false,
         })
         .collect()
     }

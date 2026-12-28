@@ -1,4 +1,4 @@
-use app_kit::{fade::paint_fade, rim::paint_rim};
+use app_kit::{corner::turn, fade::paint_fade, rim::paint_rim};
 use app_shell_core::{motion::shape::Shape, place::Notch};
 use app_shell_native::Outline;
 use gpui::{
@@ -24,6 +24,7 @@ pub fn outline(shape: Shape, (left, top): (f64, f64), hugs_the_top: bool) -> Out
         top_radius,
         bottom_radius: radius,
         shoulder,
+        smooth: true,
     }
 }
 
@@ -49,25 +50,21 @@ fn path(outline: &Outline, origin: Point<Pixels>, mut path: PathBuilder) -> Opti
     };
     path.move_to(at(left - reach, top));
     path.line_to(at(right + reach, top));
-    path.arc_to(
-        round(corner),
-        px(0.0),
-        false,
-        floats,
-        at(right, top + corner),
-    );
+    if floats {
+        turn(&mut path, at(right + reach, top), at(right, top), at(right, top + corner));
+    } else {
+        path.arc_to(round(corner), px(0.0), false, false, at(right, top + corner));
+    }
     path.line_to(at(right, bottom - below));
-    path.arc_to(
-        round(below),
-        px(0.0),
-        false,
-        true,
-        at(right - below, bottom),
-    );
+    turn(&mut path, at(right, bottom - below), at(right, bottom), at(right - below, bottom));
     path.line_to(at(left + below, bottom));
-    path.arc_to(round(below), px(0.0), false, true, at(left, bottom - below));
+    turn(&mut path, at(left + below, bottom), at(left, bottom), at(left, bottom - below));
     path.line_to(at(left, top + corner));
-    path.arc_to(round(corner), px(0.0), false, floats, at(left - reach, top));
+    if floats {
+        turn(&mut path, at(left, top + corner), at(left, top), at(left - reach, top));
+    } else {
+        path.arc_to(round(corner), px(0.0), false, false, at(left - reach, top));
+    }
     path.close();
     path.build().ok()
 }

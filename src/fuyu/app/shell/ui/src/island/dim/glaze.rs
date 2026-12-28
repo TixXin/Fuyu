@@ -64,7 +64,7 @@ fn grain() -> Option<Arc<RenderImage>> {
 }
 
 fn corners(shape: Outline) -> Corners<Pixels> {
-    let (above, below) = (px(shape.top_radius), px(shape.bottom_radius));
+    let (above, below) = (px(shape.circled(shape.top_radius)), px(shape.circled(shape.bottom_radius)));
     Corners { top_left: above, top_right: above, bottom_right: below, bottom_left: below }
 }
 

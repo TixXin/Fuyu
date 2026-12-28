@@ -8,6 +8,7 @@ pub mod chat;
 pub mod choice;
 pub mod code;
 pub mod context_menu;
+pub mod corner;
 pub mod crumbs;
 pub mod desk_card;
 pub mod diff;

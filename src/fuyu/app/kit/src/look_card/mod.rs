@@ -1,8 +1,8 @@
 use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, Background, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rgb, size, transparent_black};
+use gpui::{App, Background, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, rgb, size, transparent_black};
 
-use crate::{fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{corner::CIRCLED, fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -119,7 +119,7 @@ fn staged(scene: Scene, wall: Option<Arc<RenderImage>>, base: Hsla, round: Rems)
         let (wide, high) = (at.size.width * scene.wide, at.size.height * scene.high);
         if scene.high > 0.0 {
             let island = Bounds::new(at.origin + point((at.size.width - wide) * 0.5, px(0.0)), size(wide, high));
-            let low = (high * 0.5).min(unit(9.0).to_pixels(one));
+            let low = (high * 0.5).min(unit(9.0).to_pixels(one)) * CIRCLED;
             window.paint_quad(fill(island, base).corner_radii(Corners { bottom_left: low, bottom_right: low, ..Corners::default() }));
         }
         if let Some((x, y)) = scene.pointer {
@@ -138,7 +138,7 @@ fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
         let wide = at.size.width * SHARE;
         let island = Bounds::new(at.origin + point((at.size.width - wide) * 0.5, px(0.0)), size(wide, unit(if pane.fade.is_empty() { HIGH } else { DEEP_HIGH }).to_pixels(one)));
         let low = low.to_pixels(one);
-        let corners = Corners { bottom_left: low, bottom_right: low, ..Corners::default() };
+        let corners = Corners { bottom_left: low * CIRCLED, bottom_right: low * CIRCLED, ..Corners::default() };
         if let Some(wall) = pane.wall {
             let whole = ObjectFit::Cover.get_bounds(at, wall.size(0));
             drop(window.paint_image(at, whole, Corners::all(round.to_pixels(one)), wall, 0, false));
@@ -165,8 +165,8 @@ impl RenderOnce for LookCard {
         let island = div()
             .w(gpui::relative(SHARE))
             .h(unit(HIGH))
-            .rounded_bl(low)
-            .rounded_br(low)
+            .rounded_bl(rems(low.0 * CIRCLED))
+            .rounded_br(rems(low.0 * CIRCLED))
             .bg(rgb(colors.base).opacity(pane.as_ref().map_or(1.0, |pane| if pane.fade.is_empty() { pane.opacity } else { 0.0 })))
             .px(unit(9.0))
             .flex()

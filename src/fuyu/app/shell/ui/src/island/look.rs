@@ -334,8 +334,8 @@ impl Render for Island {
                         .left_0()
                         .w_full()
                         .h(height)
-                        .rounded_t(px(shape.top_radius))
-                        .when(!bar_only, |made| made.rounded_b(px(shape.bottom_radius)))
+                        .rounded_t(px(shape.circled(shape.top_radius)))
+                        .when(!bar_only, |made| made.rounded_b(px(shape.circled(shape.bottom_radius))))
                         .border_1()
                         .border_color(transparent_black())
                         .focus_visible(move |style| style.border_color(ring))
@@ -359,7 +359,7 @@ impl Render for Island {
                 made.child(ring(
                     &theme,
                     (shape.width, shape.height),
-                    shape.bottom_radius,
+                    shape.circled(shape.bottom_radius),
                 ))
             })
             .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {
