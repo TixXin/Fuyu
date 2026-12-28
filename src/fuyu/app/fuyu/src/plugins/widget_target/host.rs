@@ -54,20 +54,16 @@ impl Host {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, mpsc};
+    use std::{cell::RefCell, rc::Rc, sync::{Arc, mpsc}};
 
     use app_kernel::{Patience, Preferences, Why};
     use app_kit::{Spec, Theme};
-    use app_shell_core::{
-        arbiter::desk::{Desk, Wishes},
-        board::layout::Setting,
-        desktop::settings::Saved,
-        settings::IslandSettings,
-    };
+    use app_shell_core::{arbiter::desk::{Desk, Wishes}, board::layout::Setting, desktop::settings::Saved, settings::IslandSettings};
+    use app_shell_native::{Desk as ScreenDesk, Pixels, Row, Screen, Seen};
     use app_shell_settings::{SettingsWindow, widget_target::Opening};
     use app_shell_ui::{Room, desktop::Eyes};
     use futures::channel::mpsc::unbounded;
-    use gpui::TestAppContext;
+    use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
     use super::*;
     use crate::offer::fake;
@@ -77,7 +73,10 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async {
             let world = fake::World::new();
-            world.fakes.script("clock", fake::quiet);
+            world.fakes.script("clock", || fake::plain(&[], |message, out| {
+                if let fuyu_api::Inbound::RenderWidget { id, .. } = message { out.done(*id, fake::page()); }
+                Ok(())
+            }));
             let points = r#"points = [{ kind = "widget/v2", id = "clock", title = { zh = "钟", en = "Clock" }, settings = true }]"#;
             world.install("@a/time", "clock", points).await;
             world.fakes.node.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -97,12 +96,18 @@ mod tests {
             saved.cards.add(plugin, "clock", Default::default(), Default::default()).unwrap();
         }
         for item in &mut saved.cards.items {
+            item.click_through = true;
             item.revision = 8;
             item.settings.insert("seconds".into(), Setting::Flag(true));
         }
+        let rows: Rc<RefCell<Vec<Row>>> = Rc::default();
         let settings = cx.update(|cx| {
             app_kit::install(Theme::new(&Spec::default()), cx);
-            let eyes = Eyes { desks: Arc::new(Vec::new), points: false, ..Eyes::default() };
+            let area = Pixels::new(0, 0, 1920, 1080);
+            let screen = Screen { id: "main".into(), area, work: area, scale: 1.0, primary: true, notch: None };
+            let desks = Arc::new(move || vec![ScreenDesk { screen: screen.clone(), seen: Seen::Open }]);
+            let capture = Rc::clone(&rows);
+            let eyes = Eyes { desks, menu: Rc::new(move |items, _, _| *capture.borrow_mut() = items), cursor: Rc::new(|| None), points: false };
             bridge.keeps_desktop(eyes, |_| {}, cx);
             bridge.set_desktop(saved.clone(), cx);
             Host::new(Settings::new(kept, cx), &bridge, events)
@@ -131,12 +136,27 @@ mod tests {
             assert_eq!(current.settings["seconds"], Setting::Flag(current.revision == 8));
             send.send(Ok((current.identity.sdk_instance.clone(), status, current.revision))).unwrap();
         });
+        let cards: Vec<_> = cx.windows().into_iter().filter(|w| *w != island.into()).collect();
+        assert_eq!(cards.len(), 2);
         let mut click = |id: &str, cx: &mut TestAppContext| {
-            assert!(cx.update(|cx| bridge.desktop_picked(&format!("desktop|{id}|settings"), cx)));
+            let row = cards.iter().find_map(|window| {
+                let mut pane = VisualTestContext::from_window(*window, cx);
+                pane.run_until_parked();
+                pane.simulate_mouse_down(point(px(80.0), px(80.0)), MouseButton::Right, Modifiers::default());
+                let menu = rows.take();
+                let marker = format!("#{id} ");
+                menu.iter().find(|r| matches!(r, Row::Command { label, .. } if label.contains(&marker)))?;
+                menu.into_iter().find_map(|row| match row {
+                    Row::Command { id, label, enabled: true, .. } if label == "组件设置" => Some(id),
+                    _ => None,
+                })
+            }).unwrap();
+            assert!(cx.update(|cx| bridge.desktop_picked(&row, cx)));
             cx.run_until_parked();
             let Event::WidgetSettings(pending) = inbox.try_recv().unwrap() else { panic!("missing widget event") };
             *pending
         };
+        let others = |cx: &mut TestAppContext| cx.windows().into_iter().filter(|w| !cards.contains(w)).collect::<Vec<_>>();
         let deliver = |pending, cx: &mut TestAppContext| {
             cx.update(|cx| settings.widget(&bridge, pending, cx));
             cx.run_until_parked();
@@ -155,10 +175,10 @@ mod tests {
         runtime.block_on(world.kernel.turn_off("@a/time", Why::User)).unwrap();
         deliver(disabled, cx);
         assert_eq!(heard.try_recv().unwrap(), Err(Failure::Unavailable));
-        assert_eq!(cx.windows(), [island.into()]);
+        assert_eq!(others(cx), [island.into()]);
         drop(classic);
         deliver(click("2", cx), cx);
-        let windows = cx.windows();
+        let windows = others(cx);
         assert_eq!(windows.len(), 2);
         let old = windows.into_iter().find_map(|window| window.downcast::<SettingsWindow>()).unwrap();
         let until_close = openings.subscribe(Destination::Classic, |_, _| panic!("window closed"));
@@ -172,7 +192,7 @@ mod tests {
             send.send(target).unwrap();
         });
         deliver(late, cx);
-        assert_eq!(cx.windows(), [island.into()]);
+        assert_eq!(others(cx), [island.into()]);
         let plain = Target::Plugin("@a/zones".into());
         cx.update(|cx| settings.show(plain.clone(), cx));
         cx.run_until_parked();

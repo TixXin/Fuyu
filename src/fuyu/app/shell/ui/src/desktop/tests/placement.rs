@@ -116,10 +116,8 @@ fn moving_beside_the_dock_keeps_the_wide_copy_until_a_size_is_picked(cx: &mut Te
     assert_eq!(bench.at("1"), Some(Pixels::new(16, 216, 480, 160)));
     assert_eq!(bench.stored("2").1, other);
     bench.change(vec![dock]);
-    bench.does(|desktop, cx| {
-        desktop.rows("1", Lang::Zh);
-        assert!(desktop.picked("desktop|1|size|s", cx));
-    });
+    let small = bench.choice("1", "小");
+    bench.pick(&small);
     expected.items[0].frame = Frame::new(16.0, 192.0, 208.0, 144.0);
     assert_eq!(take_changes(&bench), [expected]);
     assert_eq!(bench.at("1"), Some(Pixels::new(101, 216, 208, 144)));
