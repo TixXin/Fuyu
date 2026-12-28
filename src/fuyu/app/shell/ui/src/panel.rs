@@ -471,15 +471,7 @@ fn footer(theme: &Theme, inset: f32, cx: &mut Context<Island>) -> impl IntoEleme
     let ask = move |_: &mut Window, cx: &mut App| {
         drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
     };
-    let asking = island.clone();
-    let ask_fresh = move |_: &mut Window, cx: &mut App| {
-        drop(asking.update(cx, |island, cx| island.ask_fresh_settings(cx)));
-    };
     let buttons = circles(protect(island, |row| row))
-        .child(
-            Button::icon_only("fresh-settings", "sliders-horizontal", Word::FreshSettings.text(theme.lang))
-                .on_press(ask_fresh),
-        )
         .child(Button::icon_only("settings", "settings", Word::Settings.text(theme.lang)).on_press(ask));
     div().absolute().right(px(inset)).bottom(px(inset)).child(scope(Theme::of(cx), buttons).circles())
 }

@@ -651,6 +651,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             return rescue.run(why, cx).await;
         }
     };
+    settings.use_island(mood.level().is_none().then(|| windows.route.clone()));
     let settings = widget_settings::Host::new(settings, &bridge, events.clone());
     let island = windows.route.relay();
     let route = windows.route.clone();

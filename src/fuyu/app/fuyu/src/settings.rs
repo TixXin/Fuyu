@@ -10,10 +10,12 @@ use std::{
 use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
 use app_shell_settings::{Desk, FreshSettings, OpenFresh, OpenSettings, SettingsWindow, Target, open, open_fresh};
-use app_shell_ui::Island;
+use app_shell_ui::{Island, IslandRoute};
 use gpui::{App, Context, Entity, Render, Window, WindowHandle, WindowId};
 
 use crate::plugins::Bridge;
+
+const OLD_WINDOW: bool = false;
 
 #[derive(Default)]
 enum Shown {
@@ -36,6 +38,7 @@ pub struct Settings {
     kept: Preferences,
     desk: Arc<Desk>,
     plugins: Rc<OnceCell<Weak<Bridge>>>,
+    island: Rc<OnceCell<IslandRoute>>,
     shown: Rc<RefCell<Shown>>,
     fresh: Rc<RefCell<Fresh>>,
     quit: Rc<RefCell<quit::Prompt>>,
@@ -50,6 +53,7 @@ impl Settings {
         let settings = Self {
             desk: Arc::new(Desk::new(kept.clone())),
             plugins: Rc::default(),
+            island: Rc::default(),
             kept,
             shown: Rc::default(),
             fresh: Rc::default(),
@@ -71,6 +75,12 @@ impl Settings {
 
     pub fn use_plugins(&self, plugins: &Rc<Bridge>) {
         self.plugins.get_or_init(|| Rc::downgrade(plugins));
+    }
+
+    pub fn use_island(&self, island: Option<IslandRoute>) {
+        if let Some(island) = island {
+            self.island.get_or_init(|| island);
+        }
     }
 
     fn connect_pages(&self, settings: &mut SettingsWindow, window: &mut Window, cx: &mut Context<SettingsWindow>) {
@@ -96,6 +106,21 @@ impl Settings {
     }
 
     pub fn show(&self, target: Target, cx: &mut App) {
+        if OLD_WINDOW {
+            return self.show_old(target, cx);
+        }
+        let island = self.island.get().and_then(|route| route.handle().entity(cx).ok());
+        self.show_fresh_at(Some(target), island, cx);
+    }
+
+    pub fn show_without_island(&self, target: Target, cx: &mut App) {
+        if OLD_WINDOW {
+            return self.show_old(target, cx);
+        }
+        self.show_fresh_at(Some(target), None, cx);
+    }
+
+    fn show_old(&self, target: Target, cx: &mut App) {
         if let Shown::Opening(wanted) = &mut *self.shown.borrow_mut() {
             *wanted = target;
             return;
@@ -269,14 +294,16 @@ impl Settings {
 #[cfg(target_os = "macos")]
 impl Settings {
     pub fn bring(&self, cx: &mut App) {
-        let comes_by_itself = matches!(&*self.shown.borrow(), Shown::Opening(_));
-        if !comes_by_itself && !self.window().is_some_and(|window| to_the_front(window, |_, _, _| {}, cx)) {
+        let comes_by_itself = matches!(&*self.shown.borrow(), Shown::Opening(_)) || matches!(&*self.fresh.borrow(), Fresh::Opening(_));
+        let is_raised = self.fresh_window().is_some_and(|window| to_the_front(window, |_, _, _| {}, cx))
+            || self.window().is_some_and(|window| to_the_front(window, |_, _, _| {}, cx));
+        if !comes_by_itself && !is_raised {
             self.show(Target::Overview, cx);
         }
     }
 
     pub fn is_open(&self) -> bool {
-        self.window().is_some()
+        self.fresh_window().is_some() || self.window().is_some()
     }
 }
 
@@ -311,26 +338,25 @@ mod tests {
         })
     }
 
-    fn page(settings: &Settings, cx: &mut TestAppContext) -> &'static str {
-        let window = settings.window().unwrap();
-        window.update(cx, |settings, _, _| settings.page()).unwrap()
+    fn page(settings: &Settings, cx: &mut TestAppContext) -> String {
+        let place = cx.update(|cx| settings.bookmark(cx)).unwrap();
+        serde_json::to_value(place).unwrap()["page"].as_str().unwrap().to_owned()
     }
 
     #[gpui::test]
     fn there_is_one_window_and_it_turns_to_what_was_asked_last(cx: &mut TestAppContext) {
         let folder = tempfile::tempdir().unwrap();
         let settings = settings(folder.path(), cx);
-        let pages: Vec<_> = app_shell_settings::pages().collect();
-        let (first, last) = (pages[1], pages[pages.len() - 1]);
+        let (first, last) = ("network", "tray");
         cx.update(|cx| {
             settings.show(Target::Overview, cx);
             settings.show(Target::Page(first), cx);
         });
         cx.run_until_parked();
-        assert_eq!((cx.windows().len(), page(&settings, cx)), (1, first));
+        assert_eq!((cx.windows().len(), page(&settings, cx).as_str()), (1, first));
         cx.update(|cx| settings.show(Target::Page(last), cx));
         cx.run_until_parked();
-        assert_eq!((cx.windows().len(), page(&settings, cx)), (1, last));
+        assert_eq!((cx.windows().len(), page(&settings, cx).as_str()), (1, last));
     }
 
     #[gpui::test]
@@ -341,10 +367,10 @@ mod tests {
             cx.update(|cx| settings.show(Target::Overview, cx));
             cx.run_until_parked();
             cx.update(|cx| settings.reload(cx));
-            let window = settings.window().unwrap();
+            let window = settings.fresh_window().unwrap();
             window.update(cx, |_, window, _| window.remove_window()).unwrap();
             cx.run_until_parked();
-            assert!(settings.window().is_none() && cx.windows().is_empty());
+            assert!(settings.fresh_window().is_none() && cx.windows().is_empty());
         }
     }
 }
