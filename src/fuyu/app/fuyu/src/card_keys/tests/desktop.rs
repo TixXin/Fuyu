@@ -113,7 +113,7 @@ fn a_key_pressed_during_registration_is_not_ready_until_release(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn a_down_observed_before_registration_can_reach_the_lock_after_it(cx: &mut TestAppContext) {
+fn a_late_down_with_a_time_before_registration_still_blocks_the_key(cx: &mut TestAppContext) {
     let mut cards = Cards::new(cx);
     let target = cards.show(cx, "a", &[YES]);
     let (on, finish) = pending_claim(&cards);
@@ -129,7 +129,8 @@ fn a_down_observed_before_registration_can_reach_the_lock_after_it(cx: &mut Test
     let key = Accelerator::parse(YES).unwrap();
     let keys = &cards.host.keys;
     let token = Arc::clone(&keys.state().held[&key].token);
-    keys.edge(key, &token, Press::Down, at);
+    token.pending().push((Press::Down, at));
+    keys.deliver(key, &token);
     feedback.changed();
     feedback.check(&target, Registered, Pending);
     on(Press::Down);

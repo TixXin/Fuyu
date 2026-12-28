@@ -58,8 +58,24 @@ impl State {
     }
 }
 
+#[derive(Default)]
+struct Listener {
+    pending: Mutex<Vec<(Press, Instant)>>,
+}
+
+impl Listener {
+    fn pending(&self) -> MutexGuard<'_, Vec<(Press, Instant)>> {
+        self.pending.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn observe(&self, press: Press) {
+        let mut pending = self.pending();
+        pending.push((press, Instant::now()));
+    }
+}
+
 struct Registration {
-    token: Arc<()>,
+    token: Arc<Listener>,
     target: Option<CardKeyTarget>,
     ready: Option<Instant>,
     release: Option<oneshot::Sender<()>>,
@@ -68,6 +84,45 @@ struct Registration {
 impl Registration {
     fn waiting_for_release(&self, down: Option<Instant>) -> bool {
         self.target.is_some() && matches!((down, self.ready), (Some(at), Some(start)) if at <= start)
+    }
+
+    fn handover(&self, key: Accelerator, down: &mut HashMap<Accelerator, Instant>) -> Instant {
+        self.drain(key, down, |_, _| {})
+    }
+
+    fn drain(
+        &self,
+        key: Accelerator,
+        down: &mut HashMap<Accelerator, Instant>,
+        mut hit: impl FnMut(&CardKeyTarget, Instant),
+    ) -> Instant {
+        let (through, pending) = {
+            let mut pending = self.token.pending();
+            (Instant::now(), std::mem::take(&mut *pending))
+        };
+        let detached = self.target.is_none() && self.ready.is_some();
+        for (press, at) in pending {
+            if detached && (self.release.is_none() || press == Press::Down) {
+                continue;
+            }
+            match press {
+                Press::Up => {
+                    down.remove(&key);
+                }
+                Press::Down => {
+                    let Entry::Vacant(first) = down.entry(key) else { continue };
+                    first.insert(at);
+                    if let (Some(target), Some(start)) = (&self.target, self.ready) && at > start {
+                        hit(target, at);
+                    }
+                }
+            }
+        }
+        through
+    }
+
+    fn released(&mut self, down: Option<Instant>) -> Option<oneshot::Sender<()>> {
+        if down.is_none() { self.release.take() } else { None }
     }
 }
 
@@ -160,19 +215,19 @@ impl CardKeys {
             let State { held, down, .. } = &mut *state;
             for (&key, slot) in held {
                 let Some(previous) = &slot.target else { continue };
-                let next = wanted.iter().find(|(other, _)| *other == key);
-                if let Some((_, target)) = next {
+                let next = wanted.iter().find(|(other, _)| *other == key).map(|(_, target)| target);
+                if next == Some(previous) {
                     if slot.ready.is_some() {
-                        if target != previous {
-                            slot.target = Some(target.clone());
-                            slot.ready = Some(Instant::now());
-                        }
-                        statuses.insert(target.clone(), CardKeyStatus::Registered);
-                        continue;
+                        statuses.insert(previous.clone(), CardKeyStatus::Registered);
                     }
-                    if target == previous {
-                        continue;
-                    }
+                    continue;
+                }
+                let through = slot.handover(key, down);
+                if let Some(target) = next && slot.ready.is_some() {
+                    slot.target = Some(target.clone());
+                    slot.ready = Some(through);
+                    statuses.insert(target.clone(), CardKeyStatus::Registered);
+                    continue;
                 }
                 slot.target = None;
                 if down.contains_key(&key) {
@@ -201,9 +256,11 @@ impl CardKeys {
         cx.background_executor().spawn(async move { keys.hold() }).detach();
     }
 
-    fn retire(self: &Arc<Self>, key: Accelerator, token: &Arc<()>) {
+    fn retire(self: &Arc<Self>, key: Accelerator, token: &Arc<Listener>) {
         let mut state = self.state();
-        let Some(slot) = state.held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, token)) else { return };
+        let State { held, down, .. } = &mut *state;
+        let Some(slot) = held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, token)) else { return };
+        slot.handover(key, down);
         let release = slot.release.take();
         state.dirty = true;
         drop(state);
@@ -265,7 +322,7 @@ impl CardKeys {
     }
 
     fn bind(self: &Arc<Self>, hotkeys: &Hotkeys, key: Accelerator, target: CardKeyTarget) {
-        let token = Arc::new(());
+        let token = Arc::new(Listener::default());
         {
             let mut state = self.state();
             if !state.wanted.iter().any(|(_, wanted)| wanted == &target) {
@@ -276,30 +333,35 @@ impl CardKeys {
             });
         }
         let keys = Arc::downgrade(self);
-        let listener = Arc::clone(&token);
+        let listener = Arc::downgrade(&token);
         let on = Arc::new(move |press| {
-            let at = Instant::now();
+            let Some(listener) = listener.upgrade() else { return };
+            listener.observe(press);
             if let Some(keys) = keys.upgrade() {
-                keys.edge(key, &listener, press, at);
+                keys.deliver(key, &listener);
             }
         });
         let label = key.label();
         let bound = hotkeys.bind_edges(OWNER, &label, on);
         let mut state = self.state();
         let before = state.island_status(key, &target);
-        let Some(slot) = state.held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, &token)) else { return };
+        let State { held, down, .. } = &mut *state;
+        let Some(slot) = held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, &token)) else { return };
         let current = slot.target.as_ref() == Some(&target);
+        let through = slot.handover(key, down);
+        let release = slot.released(down.get(&key).copied());
         let (status, failed) = if bound.is_ok() {
-            if current {
-                slot.ready = Some(Instant::now());
-            }
+            slot.ready = Some(through);
             (CardKeyStatus::Registered, None)
         } else {
-            (CardKeyStatus::Unavailable, state.held.remove(&key))
+            (CardKeyStatus::Unavailable, held.remove(&key))
         };
         let changed = current && state.set_status(&target, status)
             && state.island_status(key, &target) != before;
         drop(state);
+        if let Some(release) = release {
+            _ = release.send(());
+        }
         drop(failed);
         self.notify(changed);
         if let Err(error) = bound {
@@ -307,36 +369,23 @@ impl CardKeys {
         }
     }
 
-    fn edge(&self, key: Accelerator, token: &Arc<()>, press: Press, at: Instant) {
+    fn deliver(&self, key: Accelerator, token: &Arc<Listener>) {
         let mut state = self.state();
         let State { held, down, .. } = &mut *state;
         let Some(slot) = held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, token)) else { return };
-        match press {
-            Press::Up => {
-                let changed = slot.waiting_for_release(down.remove(&key));
-                let release = slot.release.take();
-                drop(state);
-                self.notify(changed);
-                if let Some(release) = release {
-                    _ = release.send(());
-                }
-            }
-            Press::Down => {
-                let Some(target) = &slot.target else { return };
-                let Entry::Vacant(first) = down.entry(key) else { return };
-                first.insert(at);
-                if slot.ready.is_none() {
-                    return;
-                }
-                if slot.waiting_for_release(Some(at)) {
-                    drop(state);
-                    self.notify(true);
-                    return;
-                }
-                let hit = Event::CardKey(target.clone(), at);
-                drop(state);
-                drop(self.events.unbounded_send(hit));
-            }
+        let waiting = slot.waiting_for_release(down.get(&key).copied());
+        let mut hits = Vec::new();
+        slot.drain(key, down, |target, at| hits.push(Event::CardKey(target.clone(), at)));
+        let after = down.get(&key).copied();
+        let changed = waiting != slot.waiting_for_release(after);
+        let release = slot.released(after);
+        drop(state);
+        self.notify(changed);
+        if let Some(release) = release {
+            _ = release.send(());
+        }
+        for hit in hits {
+            drop(self.events.unbounded_send(hit));
         }
     }
 }
