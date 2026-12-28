@@ -4,7 +4,7 @@ use app_system_base::{Error, OsResultExt, Result};
 use fuyu_system_sound::audio::MAX_SOUND_BYTES;
 use windows::{
     Win32::{
-        Foundation::E_FAIL,
+        Foundation::{E_FAIL, FreeLibrary, HMODULE},
         Media::MediaFoundation::{
             IMFMediaType, IMFSourceReader, MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_NUM_CHANNELS,
             MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
@@ -12,7 +12,10 @@ use windows::{
             MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION, MFAudioFormat_PCM, MFCreateMediaType,
             MFCreateSourceReaderFromURL, MFMediaType_Audio, MFSTARTUP_FULL, MFShutdown, MFStartup,
         },
-        System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
+        System::{
+            Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
+            LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
+        },
     },
     core::HSTRING,
 };
@@ -21,21 +24,48 @@ use super::wav::Pcm;
 
 const ALL_STREAMS: u32 = MF_SOURCE_READER_ALL_STREAMS.0 as u32;
 const FIRST_AUDIO: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
+const MEDIA_LIBRARIES: [&str; 2] = ["mfplat.dll", "mfreadwrite.dll"];
+
+struct Library(HMODULE);
+
+impl Library {
+    fn load(name: &str) -> Result<Self> {
+        unsafe { LoadLibraryExW(&HSTRING::from(name), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }
+            .map(Self)
+            .map_err(|error| {
+                Error::unsupported(format!(
+                    "only WAV sounds play without the Windows media components ({name}: {error})"
+                ))
+            })
+    }
+}
+
+impl Drop for Library {
+    fn drop(&mut self) {
+        let _ = unsafe { FreeLibrary(self.0) };
+    }
+}
 
 struct Media {
     uninitialize: bool,
+    _libraries: [Library; 2],
 }
 
 impl Media {
-    fn start() -> windows::core::Result<Self> {
+    fn start() -> Result<Self> {
+        let [platform, reader] = MEDIA_LIBRARIES;
+        let libraries = [Library::load(platform)?, Library::load(reader)?];
         let uninitialize = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
         if let Err(error) = unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) } {
             if uninitialize {
                 unsafe { CoUninitialize() };
             }
-            return Err(error);
+            return Err(error).os();
         }
-        Ok(Self { uninitialize })
+        Ok(Self {
+            uninitialize,
+            _libraries: libraries,
+        })
     }
 }
 
@@ -60,7 +90,7 @@ pub fn decode(path: &Path) -> Result<Pcm> {
     if let Some(pcm) = Pcm::parse(&bytes) {
         return Ok(pcm);
     }
-    let _media = Media::start().os()?;
+    let _media = Media::start()?;
     decode_with_media_foundation(path)
 }
 
@@ -132,4 +162,27 @@ fn decode_with_media_foundation(path: &Path) -> Result<Pcm> {
         bits: 16,
         data,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use app_system_base::Code;
+
+    use super::*;
+
+    #[test]
+    fn a_missing_media_library_is_unsupported() {
+        let error = Library::load("fuyu-missing-media.dll").err();
+        assert_eq!(error.map(|error| error.code), Some(Code::Unsupported));
+    }
+
+    #[test]
+    fn the_program_loads_every_media_library_late() {
+        let script = include_str!("../../../../../fuyu/build.rs");
+        for name in MEDIA_LIBRARIES {
+            assert!(script.contains(&format!("\"{name}\"")), "{name}");
+        }
+        assert!(script.contains("/DELAYLOAD:"));
+        assert!(script.contains("delayimp.lib"));
+    }
 }

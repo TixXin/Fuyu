@@ -1932,6 +1932,8 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
 
 订阅 `volume()`，来 `Volume`；订阅 `outputs()`，连接时先送一次当前列表，之后插拔设备、改名或系统设置里切了默认输出都会再送一份 `Vec<Output>`。最多同时放 8 个，单个文件 32 MiB。
 
+Windows N / KN 版没装「媒体功能包」时，只能放 PCM 的 WAV（浮屿自带提示音就是这种）；放 mp3 这类别的格式，`play` 返回 `unsupported`。要在所有机器上都响，音频文件用 16 位 PCM 的 WAV。
+
 #### 列出和切换输出设备
 
 `OutputKind` 有 `Speaker`、`Headphones`、`Headset`、`Bluetooth`、`Monitor`、`Usb`、`Other`（未知新枚举自动落回 `Other`），方便插件选图标。Windows 和 macOS 都支持列举、监听设备变化与切换默认输出（Windows 走 WASAPI 与 `IPolicyConfig`，macOS 走 CoreAudio 默认输出属性）；若系统拒绝改默认设备或调用不是用户点击触发（`!caller.by_user`），返回 `unsupported`；设备已拔掉或 `id` 不存在返回 `not-found`；空 `id` 返回 `bad-params`。没人订阅 `outputs()` 时主程序不留监听线程。

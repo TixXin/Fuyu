@@ -697,6 +697,10 @@ export default definePlugin<{ outputs: Output[]; problem: string }, Act>({
 - **平台支持与错误码**。Windows 和 macOS 都支持列举、监听插拔与外部切换及改默认输出；系统不允许切换时回 `unsupported`，设备已断开或 `id` 不存在回 `not-found`，空 `id` 回 `bad-params`。其他平台没有桌面宿主实现，调用回 `unsupported`。
 - **假主程序测试**。用 `host.serve(AudioV1, { outputs: () => list, set_output: ({ id }) => { … } })` 接管调用，用 `host.emit(AudioV1.states.outputs, list)` 推送插拔或外部切换后的新列表。
 
+### 放声音和 Windows N / KN 版
+
+Windows N / KN 版没装「媒体功能包」时，`AudioV1` 的 `play` 只能放 PCM 的 WAV（浮屿自带提示音就是这种）；放 mp3 这类别的格式回 `unsupported`。要在所有机器上都响，音频文件用 16 位 PCM 的 WAV。
+
 ### 本机小服务和网页钩子
 
 从 `@fuyu/plugin` 导入 `HttpServerV1`，在 `fuyu.uses` 写入 `http-server/v1`。服务只监听本机 `127.0.0.1`，始终拒绝带 `Origin` 或 `Host` 不匹配的请求（回 `403`），并且不能关掉口令校验。Windows 和 macOS 均支持。

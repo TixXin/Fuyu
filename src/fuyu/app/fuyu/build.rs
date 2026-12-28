@@ -8,6 +8,12 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        for library in ["mfplat.dll", "mfreadwrite.dll"] {
+            println!("cargo::rustc-link-arg-bins=/DELAYLOAD:{library}");
+        }
+        println!("cargo::rustc-link-arg-bins=delayimp.lib");
+    }
     let folder = |name: &str| PathBuf::from(std::env::var_os(name).expect("cargo sets it"));
     let icon = folder("CARGO_MANIFEST_DIR").join("icons").join("icon.ico").to_string_lossy().replace('\\', "/");
     let version = env!("CARGO_PKG_VERSION");
