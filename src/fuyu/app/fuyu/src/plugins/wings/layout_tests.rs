@@ -10,13 +10,13 @@ use app_shell_core::{
 use app_shell_ui::{Host, tray::TrayCard, wing::{Seen, SideWing}};
 use gpui::{App, AppContext, TestAppContext};
 
-use super::{Beside, Bridge};
+use super::Bridge;
 use crate::offer::fake;
 
-const RUST: &str = "@b/rust#main";
-const NODE: &str = "@y/node#main";
+pub(super) const RUST: &str = "@b/rust#main";
+pub(super) const NODE: &str = "@y/node#main";
 
-async fn plugins() -> fake::World {
+pub(super) async fn plugins() -> fake::World {
     let points = r#"points = [{ kind = "island.page/v2", id = "main", title = { zh = "主页", en = "Home" } }]"#;
     let world = fake::World::new();
     world.fakes.script("page", fake::quiet);
@@ -76,8 +76,7 @@ fn the_island_and_wings_agree_on_the_last_dock_and_forward_only_listed_pages(cx:
         let mut settings = WingSettings::default();
         for edge in WingEdge::BOTH {
             settings.side_mut(edge).on = true;
-            let host = Rc::new(Beside(Rc::downgrade(&bridge)));
-            let wing = cx.new(|cx| SideWing::seeing(Rc::new(Seen::default), edge, host, cx));
+            let wing = cx.new(|cx| SideWing::seeing(Rc::new(Seen::default), edge, bridge.wing_host(edge, cx), cx));
             bridge.wings.sides.borrow_mut().insert(edge, wing);
         }
         bridge.set_wings(settings.clone(), cx);
