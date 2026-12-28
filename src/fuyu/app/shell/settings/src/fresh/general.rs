@@ -1,4 +1,5 @@
 mod feedback;
+mod login;
 mod restoration;
 mod save;
 #[cfg(test)]
@@ -30,19 +31,11 @@ fn unread(key: &'static str, title: Word, help: Word, lang: Lang) -> Field {
 }
 
 pub(super) fn sections(known: &Known, lang: Lang) -> Vec<Section> {
-    let mut startup = startup::sections(known.facts.at_login, lang).pop().unwrap_or_default();
-    startup.title = Word::StartupDisplay.shared(lang);
-    match known.facts.at_login {
-        None => startup.fields.push(unread(startup::KEY, Word::AtLogin, Word::LoginUnknown, lang)),
-        Some(state) => {
-            startup.fields[0].help = match state {
-                AtLogin::Off | AtLogin::On => SharedString::default(),
-                AtLogin::Blocked if cfg!(target_os = "macos") => Word::LoginBlockedMac.shared(lang),
-                AtLogin::Blocked => Word::LoginBlocked.shared(lang),
-                AtLogin::Elsewhere => Word::LoginElsewhere.shared(lang),
-            };
-        }
-    }
+    let mut startup = Section {
+        title: Word::StartupDisplay.shared(lang),
+        fields: vec![login::field(known.facts.at_login, lang)],
+        ..Section::default()
+    };
     let help = if known.island_off && cfg!(target_os = "macos") {
         Word::FuyuHiddenMac
     } else if known.island_off {
@@ -93,6 +86,8 @@ struct Notice {
 #[derive(Default)]
 pub(super) struct General {
     restoration: Option<restoration::Restoration>,
+    login: Option<login::Order>,
+    awaiting_approval: bool,
     pending: HashSet<&'static str>,
     pub(super) outstanding: HashSet<&'static str>,
     reading: HashSet<SharedString>,
@@ -114,6 +109,14 @@ impl General {
     pub(super) fn sections(&self, known: &Known, lang: Lang) -> Vec<Section> {
         let mut groups = sections(known, lang);
         for field in groups.iter_mut().flat_map(|section| &mut section.fields) {
+            if field.key == startup::KEY {
+                if self.awaiting_approval && known.facts.at_login == Some(AtLogin::Blocked) {
+                    *field = unread(startup::KEY, Word::AtLogin, Word::LoginPending, lang);
+                }
+                if self.preview_login(field, lang) {
+                    continue;
+                }
+            }
             if self.saving(&field.key) {
                 field.blocked = Word::SavingSetting.shared(lang);
             } else if self.reading.contains(&field.key) {
@@ -129,6 +132,7 @@ impl General {
     }
 
     fn reconcile(&mut self, known: &Known) {
+        self.awaiting_approval &= known.facts.at_login == Some(AtLogin::Blocked);
         if let Some(undo) = self.undo && undo.from.current(known) != Some(undo.from) {
             self.undo = None;
         }
@@ -141,7 +145,7 @@ impl General {
                 return true;
             }
             if notice.current.is_none()
-                || matches!(notice.result, Outcome::Saved(_))
+                || matches!(notice.result, Outcome::Saved(_) | Outcome::Unchanged)
                 || matches!(notice.result, Outcome::Pending) && current == Some(notice.change.to)
             {
                 return false;
@@ -156,6 +160,9 @@ impl General {
         self.pending.remove(change.to.key());
         let result = receipt.apply(change.to, known);
         let current = change.to.current(known);
+        if change.to.key() == startup::KEY {
+            self.awaiting_approval = matches!(result, Outcome::Pending) && !cfg!(target_os = "macos");
+        }
         let saved = matches!(result, Outcome::Saved(_));
         if self.undo == Some(change)
             || matches!(result, Outcome::Changed) && self.undo.is_some_and(|undo| undo.to.key() == change.to.key())
@@ -178,11 +185,15 @@ impl General {
 impl FreshSettings {
     pub(super) fn general_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
+            FormEvent::Press(key) if key == startup::KEY => self.press_login(window, cx),
             FormEvent::Press(key) if self.rows.contains(key) && self.general.reading.insert(key.clone()) => {
                 self.fill(window, cx);
                 self.reload(cx);
             }
             FormEvent::Change { key, value } => {
+                if key == startup::KEY && !matches!(self.known.facts.at_login, Some(AtLogin::On | AtLogin::Off)) {
+                    return;
+                }
                 if let Some(to) = Setting::from_field(key, value)
                     && let Some(from) = to.current(&self.known)
                 {
@@ -195,9 +206,6 @@ impl FreshSettings {
 
     fn save_general(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
         if self.at == GENERAL {
-            if change.undo {
-                self.undid(UndoOf::Page);
-            }
             self.submit_general(change, None, window, cx);
         }
     }
@@ -210,14 +218,19 @@ impl FreshSettings {
         cx: &mut Context<Self>,
     ) {
         let key = change.to.key();
-        if change.from == change.to || self.general.saving(key)
-            || change.from.current(&self.known) != Some(change.from)
-        {
+        if change.from.current(&self.known) != Some(change.from) || change.target().is_none() {
+            return;
+        }
+        if key == startup::KEY && (self.general.login.is_some() || self.source.login_saves().is_some()) {
+            self.submit_login(change, retry, window, cx);
+            return;
+        }
+        if change.from == change.to || self.general.saving(key) {
             return;
         }
         let registration = match &mut self.issues {
             Some(review) => {
-                let Some(request) = review.register(change, retry) else {
+                let Some(request) = review.register(change, retry, None) else {
                     self.reload(cx);
                     return;
                 };
@@ -228,13 +241,7 @@ impl FreshSettings {
         };
         let id = registration.as_ref().map(SaveRequest::id);
         let retrying = retry.is_some();
-        self.general.pending.insert(key);
-        self.changes += 1;
-        let request = self.changes;
-        if self.at == GENERAL {
-            self.fill(window, cx);
-        }
-        cx.notify();
+        let request = self.start_general(change, window, cx);
         let kept = self.kept.clone();
         self.save(
             move |source| {
@@ -250,22 +257,54 @@ impl FreshSettings {
                     this.reload(cx);
                     return;
                 }
-                this.general.received(change, receipt, &mut this.known);
-                if id.is_some() {
-                    this.general.notices.retain(|notice| !notice.problem());
-                }
-                if this.at == GENERAL {
-                    this.fill(window, cx);
-                    if !retrying && this.changes == request && this.general.notices.last().is_some_and(Notice::problem) {
-                        this.point_general(key, cx);
-                    }
-                }
-                this.panels.look_again(&this.known, cx);
-                cx.notify();
+                let locate = !retrying && this.changes == request;
+                this.receive_general(change, receipt, id, locate, window, cx);
             },
             window,
             cx,
         );
+    }
+
+    fn start_general(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) -> u64 {
+        if change.undo {
+            self.undid(UndoOf::Page);
+        }
+        self.general.pending.insert(change.to.key());
+        self.changes += 1;
+        if self.at == GENERAL {
+            self.fill(window, cx);
+        }
+        cx.notify();
+        self.changes
+    }
+
+    fn receive_general(
+        &mut self,
+        change: Change,
+        receipt: Receipt,
+        id: Option<SaveId>,
+        locate: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = change.to.key();
+        self.general.received(change, receipt, &mut self.known);
+        let problem = self.general.notices.last().filter(|notice| notice.problem());
+        let point = problem.is_some() && locate && id.is_none();
+        if let (Some(notice), Some(id), Some(review)) = (problem, id, &mut self.issues) {
+            if key == startup::KEY {
+                review.login_warning = Some((id, notice.current, notice.status().0));
+            }
+            self.general.notices.pop();
+        }
+        if self.at == GENERAL {
+            self.fill(window, cx);
+            if point {
+                self.point_general(key, cx);
+            }
+        }
+        self.panels.look_again(&self.known, cx);
+        cx.notify();
     }
 
     pub(super) fn point_general(&self, key: &'static str, cx: &mut Context<Self>) {
@@ -274,6 +313,6 @@ impl FreshSettings {
     }
 
     pub(super) fn general_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Vec<AnyElement> {
-        self.general.feedback(self.undo_keys(UndoOf::Page, cx), theme, cx)
+        self.general.feedback(self.undo_keys(UndoOf::Page, cx), self.login_current(), theme, cx)
     }
 }

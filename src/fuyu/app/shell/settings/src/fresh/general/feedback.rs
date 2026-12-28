@@ -48,7 +48,7 @@ enum Action {
 
 impl Notice {
     pub(super) fn problem(&self) -> bool {
-        !matches!(self.result, Outcome::Saved(_))
+        !matches!(self.result, Outcome::Saved(_) | Outcome::Unchanged)
     }
 
     fn conflict(&self) -> bool {
@@ -64,8 +64,9 @@ impl Notice {
         distinct.then_some(Action::Retry(self.change)).into_iter().chain(undo.map(Action::Undo))
     }
 
-    fn status(&self) -> (Word, Tone) {
+    pub(super) fn status(&self) -> (Word, Tone) {
         match &self.result {
+            Outcome::Unchanged => (Word::NoticeUnchanged, Tone::Dim),
             Outcome::Unread => (Word::ReadUnconfirmed, Tone::Warn),
             Outcome::Changed => (Word::ReviewChange, Tone::Warn),
             Outcome::Pending => {
@@ -128,9 +129,12 @@ impl Notice {
 }
 
 impl General {
-    fn offers(&self, notice: &Notice, is_last: bool) -> Vec<Action> {
-        let mut all: Vec<_> = notice.actions(self.undo).collect();
-        if is_last && !notice.problem() && let Some(next) = self.undo && !all.contains(&Action::Undo(next)) {
+    fn offers(&self, notice: &Notice, is_last: bool, login_current: bool) -> Vec<Action> {
+        let undo = self.undo.filter(|next| login_current || !matches!(next.to, Setting::Login(_)));
+        let mut all: Vec<_> = notice.actions(undo).collect();
+        if is_last && !notice.problem() && let Some(next) = undo && !all.contains(&Action::Undo(next))
+            && (!matches!(notice.change.to, Setting::Login(_)) || notice.change.undo)
+        {
             all.push(Action::Undo(next));
         }
         all
@@ -154,6 +158,7 @@ impl General {
         let name = format!("{} · {} · {}", next.to.feedback_title().text(lang), verb.text(lang), target.text(lang));
         let this = cx.entity().downgrade();
         let busy = self.saving(next.to.key()) || shortcut && !self.pending.is_empty();
+        let login = self.login.as_ref().map(|order| order.request.clone());
         let button = Button::new(("action", index), label)
             .name(name)
             .size(Size::S)
@@ -161,8 +166,11 @@ impl General {
             .on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     let general = &this.general;
+                    if matches!(next.to, Setting::Login(_)) && general.login.as_ref().map(|order| &order.request) != login.as_ref() {
+                        return;
+                    }
                     if (!shortcut || general.pending.is_empty()) && general.notices.iter().any(|notice| {
-                        notice.change == change && general.offers(notice, true).contains(&action)
+                        notice.change == change && general.offers(notice, true, this.login_current()).contains(&action)
                     }) {
                         this.save_general(next, window, cx);
                     }
@@ -222,11 +230,13 @@ impl General {
             }))
     }
 
-    pub(super) fn feedback(&self, keys: &'static str, theme: &Theme, cx: &Context<FreshSettings>) -> Vec<AnyElement> {
+    pub(super) fn feedback(&self, keys: &'static str, login_current: bool, theme: &Theme, cx: &Context<FreshSettings>) -> Vec<AnyElement> {
         let lang = theme.lang;
         let mut review = self.review(lang, cx);
-        self.notices.iter().enumerate().map(|(index, notice)| {
-            let last = index + 1 == self.notices.len();
+        let visible: Vec<_> = self.notices.iter().filter(|notice| login_current || !matches!(notice.change.to, Setting::Login(_))).collect();
+        let count = visible.len();
+        visible.into_iter().enumerate().map(|(index, notice)| {
+            let last = index + 1 == count;
             let change = notice.change;
             let (message, tone) = notice.message(lang);
             let keep = self.keep(notice, lang, cx);
@@ -242,7 +252,7 @@ impl General {
                 .gap(theme.space(Size::S))
                 .child(div().flex_1().min_w(unit(160.0))
                     .child(Text::plain("result", message).size(Size::S).paint(tone)))
-                .children(self.offers(notice, last).into_iter().enumerate().map(|(i, action)| self.button(notice, i, action, keys, lang, cx)))
+                .children(self.offers(notice, last, login_current).into_iter().enumerate().map(|(i, action)| self.button(notice, i, action, keys, lang, cx)))
                 .children(keep)
                 .when(last, |row| row.children(review.take()))
                 .into_any_element()

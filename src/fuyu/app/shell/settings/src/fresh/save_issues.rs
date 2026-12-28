@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveSnapshot, SaveTarget,
-    SaveWindow, language, pages::GENERAL, startup,
+    SaveWindow, Word, language, pages::GENERAL, startup,
 };
 
 const PER_PAGE: usize = 2;
@@ -47,6 +47,7 @@ pub(super) struct Review {
     shown: Arc<SaveSnapshot>,
     completed: u64,
     local: HashMap<&'static str, (SaveId, Change)>,
+    pub(super) login_warning: Option<(SaveId, Option<Setting>, Word)>,
     changed: HashSet<u64>,
     checking: bool,
     keeping: Option<keep::Pending>,
@@ -62,7 +63,7 @@ pub(super) struct Review {
 }
 
 impl Review {
-    pub(super) fn register(&mut self, change: Change, retry: Option<&SaveId>) -> Option<SaveRequest> {
+    pub(super) fn register(&mut self, change: Change, retry: Option<&SaveId>, replacing: Option<&SaveId>) -> Option<SaveRequest> {
         let target = change.target()?;
         let key = change.to.key();
         let request = if let Some(id) = retry {
@@ -75,7 +76,14 @@ impl Review {
             }
             self.owner.claim_retry(&self.shown, id)?.1
         } else {
-            if pending(&self.log.view(), key) {
+            let shown = self.log.view();
+            if let Some(previous) = replacing {
+                if target != SaveTarget::AtLogin || shown.omitted_pending > 0
+                    || !self.current(previous, change)
+                {
+                    return None;
+                }
+            } else if pending(&shown, key) {
                 return None;
             }
             self.owner.begin(target)
@@ -131,6 +139,7 @@ impl Review {
 
     pub(super) fn read(&mut self, known: &Known) {
         self.checked_keep(known);
+        self.login_warning.take_if(|(_, value, _)| *value != known.facts.at_login.map(Setting::Login));
         for entry in self.shown.entries.iter().filter(attention) {
             if let Some(change) = self.change(entry) && change.from.current(known) != Some(change.from) {
                 self.changed.insert(entry.id.number());
@@ -215,6 +224,7 @@ impl FreshSettings {
             shown,
             completed,
             local: HashMap::new(),
+            login_warning: None,
             changed: HashSet::new(),
             checking: true,
             keeping: None,
@@ -233,6 +243,7 @@ impl FreshSettings {
     }
 
     pub(super) fn close_review(&mut self, cx: &mut Context<Self>) {
+        self.general.dismiss_login();
         if let Some(review) = &mut self.issues {
             review.open = false;
             review.done = false;

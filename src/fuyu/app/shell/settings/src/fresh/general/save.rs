@@ -83,7 +83,7 @@ impl Change {
     }
 
     pub(super) fn reverse(self) -> Option<Self> {
-        if self.undo || matches!(self.from, Setting::Login(AtLogin::Blocked | AtLogin::Elsewhere)) {
+        if self.undo || self.from == self.to || matches!(self.from, Setting::Login(AtLogin::Blocked | AtLogin::Elsewhere)) {
             return None;
         }
         Some(Self { from: self.to, to: self.from, undo: true })
@@ -97,7 +97,7 @@ impl Change {
             (Setting::Show(from), Setting::Show(to)) => {
                 self.preference(source.set_island_shown_from(from, to), Setting::Show)
             }
-            (Setting::Login(_), Setting::Login(to)) => self.login(source, to),
+            (Setting::Login(_), Setting::Login(to)) if source.login_saves().is_none() => self.legacy_login(source, to),
             _ => Receipt { now: Err(String::new()), result: Outcome::Unread },
         }
     }
@@ -112,7 +112,7 @@ impl Change {
         Receipt { now: now.ok_or_else(String::new), result }
     }
 
-    fn login(self, source: &dyn Source, to: AtLogin) -> Receipt {
+    fn legacy_login(self, source: &dyn Source, to: AtLogin) -> Receipt {
         let read = || source.facts().at_login.map(Setting::Login).ok_or_else(String::new);
         let now = read();
         if now.is_err() {
@@ -141,6 +141,7 @@ impl Change {
 #[derive(Debug)]
 pub(super) enum Outcome {
     Unread,
+    Unchanged,
     Changed,
     Failed(String),
     Pending,
