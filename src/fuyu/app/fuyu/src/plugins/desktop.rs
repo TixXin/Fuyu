@@ -130,6 +130,7 @@ impl Bridge {
             }
         }
         desktop.update(cx, |desktop, cx| desktop.set(saved.settings, saved.cards, cx));
+        self.check_card_pages(cx);
         for at in redraw {
             self.redraw_widgets(&at, cx);
         }
@@ -189,8 +190,12 @@ impl Bridge {
             DesktopDeed::Changed(cards) => {
                 self.keep_faces(Place::Desktop, |card| cards.get(card).is_some());
                 self.save_desktop(&desktop, cx);
+                self.check_card_pages(cx);
             }
-            DesktopDeed::Set(_) => self.save_desktop(&desktop, cx),
+            DesktopDeed::Set(_) => {
+                self.save_desktop(&desktop, cx);
+                self.check_card_pages(cx);
+            }
             DesktopDeed::Showing(pieces) => {
                 let ours = pieces.into_iter().map(|piece| Piece { id: on_desktop(&piece.id), ..piece });
                 self.showing(Place::Desktop, ours.collect(), cx);

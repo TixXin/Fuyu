@@ -915,6 +915,42 @@ cx.put_line("peek", &line);
 - `env.frame()` 的宽高是卡片里面能画的大小（1×1 是 96×98），整体缩放由主程序做。放不下的部分被裁掉。
 - 同一组件摆多份时，用 `env.widget_instance()` 分清每一份。`env.frame().widget` 里有 `instance`、`place`、`size`、`config` 和 `revision`。改这份配置用 `cx.update_widget(instance, revision, patch)`。版本对不上就不写。
 
+#### 每张卡单独设置
+
+清单里在 `settings = true` 旁边再加 `card_settings = true`，卡片菜单的「组件设置」就打开一个只管这一张卡的小窗，不再跳插件设置页。首页卡和桌面卡都一样。
+
+```toml
+{ kind = "widget/v2", id = "cups", title = { zh = "杯数", en = "Cups" }, settings = true, card_settings = true }
+```
+
+小窗画的是 `point` 为 `Point::Settings`、`id` 为组件 id、带实例号的那一块。和插件设置页里的画面靠有没有实例号区分。`env.frame().widget` 是这张卡的配置和版本，保存照旧用 `cx.update_widget`：
+
+```rust
+fn view(&self, surface: &Surface, env: &Env) -> Node {
+    if surface.point == Point::Settings && surface.instance.is_some() {
+        let Some(widget) = env.frame().widget else { return text("—").into() };
+        let city = widget.config.get("city").and_then(|city| city.as_str()).unwrap_or_default();
+        return input("city", "城市").value(city).submit(Act::City).into();
+    }
+    text("…").into()
+}
+
+fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+    match act {
+        Act::City => {
+            let Some(widget) = cx.frame().widget else { return };
+            let city = cx.value::<String>().unwrap_or_default();
+            cx.update_widget(&widget.instance, widget.revision, [("city".to_owned(), city.into())].into());
+        }
+    }
+}
+```
+
+- 页面、按钮、列表取行、`cx.redraw` 和插件设置页一样用。
+- 配置一变小窗自动重画；卡被删掉、桌面组件关掉或插件被停用、换包时小窗自己关掉。
+- 浮屿版本太旧时这个键没人认，仍打开插件设置页。旧版 SDK 编的插件画不出这一页，加这个键前先升级 SDK。
+- 测试用 `render_with_frame`，界面写 `Surface::new(Point::Settings, "cups").with_instance(Some("desktop/1".into()))`，`frame.widget` 的 `instance` 要对得上。
+
 #### 插件自己把组件放上桌面、拿下来
 
 插件的设置页里放「添加到桌面」按钮，或在页面上列出自己摆了哪几张卡，用 `island/v1` 的三个方法。`fuyu.uses` 里要有 `island/v1`。

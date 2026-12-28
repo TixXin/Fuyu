@@ -319,6 +319,7 @@ impl Bridge {
                     home.chosen = true;
                     home.save.change(layout, &self.inbox, cx);
                 }
+                self.check_card_pages(cx);
             }
             BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),
             BoardDeed::Editing(editing) => drop(self.inbox.unbounded_send(Msg::Editing(editing))),

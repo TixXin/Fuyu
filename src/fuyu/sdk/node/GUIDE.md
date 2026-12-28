@@ -661,6 +661,35 @@ cx.run(island.remove_widget({ instance: 'desktop/3' }), () => ({ removed: true }
 
 `island/v1` lets a plugin list, add and remove its own desktop cards. Adding and removing need a user press.
 
+### 每张组件卡单独设置
+
+清单的 `widget/v2` 上同时写 `settings = true` 和 `card_settings = true`，卡片菜单的「组件设置」就打开一个只管这一张卡的小窗，不再跳插件设置页。首页卡和桌面卡都一样。
+
+小窗画的是 `point` 为 `points.Settings`、`id` 为组件 id、带实例号的那一块。`env.frame.widget` 是这张卡的配置和版本，保存照旧用 `cx.updateWidget`。
+
+```ts
+view(state, surface, env) {
+  const widget = env.frame.widget
+  if (surface.point === points.Settings && widget) {
+    const city = String(widget.config.city ?? '')
+    return view.input({ key: 'city', name: '城市', value: city, submit: view.action('city') })
+  }
+  return view.text('…')
+},
+act(state, event, cx) {
+  const widget = cx.env.frame.widget
+  if (event === 'city' && widget && typeof cx.value === 'string') {
+    cx.updateWidget(widget.instance, widget.revision, { city: cx.value })
+  }
+}
+```
+
+- 配置一变小窗自动重画；卡被删掉、桌面组件关掉或插件被停用、换包时小窗自己关掉。
+- 浮屿版本太旧时仍打开插件设置页。旧版开发包画不出这一页，加这个键前先升级。
+- 测试用 `host.render(surface(points.Settings, 'cups', 'desktop/1'), { width: 388, height: 488, dark: false, widget })`，`widget.instance` 要和界面实例号一致。
+
+Set `settings = true` and `card_settings = true` on a `widget/v2` point to give each card its own settings window. It renders `points.Settings` with the widget id and the card instance; `env.frame.widget` holds that card's config.
+
 ### 投递和回执
 
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。

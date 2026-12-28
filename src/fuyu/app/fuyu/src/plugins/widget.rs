@@ -124,6 +124,7 @@ impl Bridge {
         let mut at = At::new(plugin, Point::Widget, &widget);
         at.surface.instance = Some(instance.to_owned());
         self.redraw_widgets(&at, cx);
+        self.check_card_pages(cx);
     }
 }
 

@@ -191,3 +191,21 @@ test('没有当前界面时无参重画仍报错，跨卡可重画但不能代�
   assert.deepEqual(host.problems.map(p => p.code), ['bad-params'])
   host.stop()
 })
+
+test('带实例号的设置页拿得到那张卡的配置，别的界面带组件帧仍然拒绝', () => {
+  const seen = []
+  const host = fake(definePlugin({
+    ...plugin,
+    view(_, surface, env) {
+      seen.push([surface.instance, env.frame.widget?.config.city])
+      return view.text('仪表')
+    }
+  })).start()
+  const widget = { instance: a.instance, place: 'desktop', size: 's', config: { city: 'Lima' }, revision: 7n }
+  const frame = { width: 388, height: 488, dark: false, widget }
+  host.render(surface(points.Settings, 'meter', a.instance), frame)
+  assert.deepEqual(seen.at(-1), [a.instance, 'Lima'])
+  assert.throws(() => host.render(surface(points.Settings, 'meter', b.instance), frame), { code: 'bad-params' })
+  assert.throws(() => host.render(surface(points.Window, 'meter', a.instance), frame), { code: 'bad-params' })
+  host.stop()
+})

@@ -247,6 +247,7 @@ impl Bridge {
             self.render(at, cx);
         }
         self.redraw_all_widgets(cx);
+        self.redraw_card_pages(cx);
     }
 
     pub(super) fn render(&self, at: At, cx: &mut App) {
