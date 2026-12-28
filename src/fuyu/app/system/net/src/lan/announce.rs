@@ -28,6 +28,7 @@ const REPLIES_BACK: f64 = 5.0;
 const LARGEST: usize = 9000;
 
 pub type Addresses = Arc<dyn Fn() -> Vec<Ipv4Addr> + Send + Sync>;
+pub type LocalPorts = Arc<dyn Fn() -> Vec<u16> + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
@@ -59,6 +60,7 @@ pub struct Announcer {
     pub reach: Reach,
     pub service: Service,
     pub addresses: Addresses,
+    pub local_listeners: LocalPorts,
     pub changed: Arc<Notify>,
 }
 
@@ -123,10 +125,16 @@ impl Announcer {
     }
 
     async fn tell(&self, joined: &[Ipv4Addr], reply: &Reply) {
-        if self.reach != Reach::Network {
+        let bytes = reply.bytes(None);
+        if self.reach == Reach::ThisComputer {
+            for port in (self.local_listeners)() {
+                let _ = self
+                    .socket
+                    .send_to(&bytes, (Ipv4Addr::LOCALHOST, port))
+                    .await;
+            }
             return;
         }
-        let bytes = reply.bytes(None);
         for address in joined {
             if SockRef::from(&self.socket)
                 .set_multicast_if_v4(address)
@@ -157,7 +165,9 @@ impl Announcer {
             return;
         }
         room.0 -= 1.0;
-        if from.port() == PORT {
+        let browsing_here = self.reach == Reach::ThisComputer
+            && (self.local_listeners)().contains(&from.port());
+        if from.port() == PORT || browsing_here {
             self.tell(joined, &reply).await;
         } else {
             let bytes = reply.with_ttl(LEGACY_TTL).bytes(Some(&query));
@@ -166,7 +176,7 @@ impl Announcer {
     }
 }
 
-fn is_near(from: IpAddr) -> bool {
+pub(super) fn is_near(from: IpAddr) -> bool {
     match from {
         IpAddr::V4(from) => from.is_private() || from.is_link_local() || from.is_loopback(),
         IpAddr::V6(_) => false,

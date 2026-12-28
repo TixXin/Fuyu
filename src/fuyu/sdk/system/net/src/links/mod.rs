@@ -1,5 +1,5 @@
-//! `links/v1`: WebSocket links that carry text. The main program holds them, so they stay open
-//! while a plugin is replaced or starts again after a crash.
+//! `links/v1`: WebSocket links that carry text or binary frames. The main program holds them, so
+//! they stay open while a plugin is replaced or starts again after a crash.
 //!
 //! A plugin listens for programs and devices of the local network, or names addresses the main
 //! program dials and dials again whenever the link breaks. What arrives comes with `happened`, in
@@ -15,7 +15,10 @@
 mod fake;
 
 use fuyu_api::service;
+use fuyu_system_base::Bytes;
 use serde::{Deserialize, Serialize};
+
+use crate::net::ProxyChoice;
 
 pub use fake::{FakeLinks, Seen};
 
@@ -97,13 +100,15 @@ impl Listening {
 }
 
 /// Keep a link to an address.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// Its `Debug` form leaves the header values out.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct Dial {
     /// The plugin's own name for it. Dialing a name again with something else replaces it.
     pub name: String,
-    /// `wss://` or `ws://`. It goes through the user's proxy, and the certificate is checked.
+    /// `wss://` or `ws://`. It follows [`Dial::proxy`], and the certificate is checked.
     pub url: String,
     /// The largest message, as in [`Listen::max_bytes`].
     pub max_bytes: u32,
@@ -111,6 +116,31 @@ pub struct Dial {
     pub ping: String,
     /// As in [`Listen::ping_ms`]; 0 means 25 seconds.
     pub ping_ms: u32,
+    /// Extra HTTP headers sent on the opening handshake, such as `Authorization`.
+    /// WebSocket handshake headers (`Host`, `Upgrade`, `Connection`, `Sec-WebSocket-*`) cannot be
+    /// set here; use [`Dial::protocols`] for subprotocols.
+    pub headers: Vec<(String, String)>,
+    /// Subprotocols offered in `Sec-WebSocket-Protocol`, in order of preference. The other end has
+    /// to pick one of them, or the link does not open.
+    pub protocols: Vec<String>,
+    /// Which proxy this link goes through. Loopback addresses always connect directly.
+    pub proxy: ProxyChoice,
+}
+
+impl std::fmt::Debug for Dial {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let headers: Vec<&str> = self.headers.iter().map(|(name, _)| name.as_str()).collect();
+        out.debug_struct("Dial")
+            .field("name", &self.name)
+            .field("url", &self.url)
+            .field("max_bytes", &self.max_bytes)
+            .field("ping", &self.ping)
+            .field("ping_ms", &self.ping_ms)
+            .field("headers", &headers)
+            .field("protocols", &self.protocols)
+            .field("proxy", &self.proxy)
+            .finish()
+    }
 }
 
 impl Dial {
@@ -125,6 +155,9 @@ fuyu_api::setters!(Dial {
     with_max_bytes => max_bytes: u32,
     with_ping => ping: String,
     with_ping_ms => ping_ms: u32,
+    with_headers => headers: Vec<(String, String)>,
+    with_protocols => protocols: Vec<String>,
+    with_proxy => proxy: ProxyChoice,
 });
 
 /// Stop dialing.
@@ -141,21 +174,46 @@ impl HangUp {
     }
 }
 
-/// Send a message. It is answered once the message is on its way.
+/// Send a text or binary message. It is answered once the message is on its way.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct Send {
     /// The link.
     pub link: u64,
-    /// At most [`MAX_MESSAGE`] bytes.
+    /// At most [`MAX_MESSAGE`] bytes. Leave empty when [`Send::binary`] is set.
+    #[serde(default)]
     pub text: String,
+    /// Raw bytes for a binary WebSocket frame, at most [`MAX_MESSAGE`] bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary: Option<Bytes>,
 }
 
 impl Send {
+    /// A text message for `link`.
     pub const fn new(link: u64, text: String) -> Self {
-        Self { link, text }
+        Self {
+            link,
+            text,
+            binary: None,
+        }
+    }
+
+    /// A binary frame for `link`.
+    pub const fn binary(link: u64, data: Bytes) -> Self {
+        Self {
+            link,
+            text: String::new(),
+            binary: Some(data),
+        }
     }
 }
+
+fuyu_api::setters!(Send {
+    with_link => link: u64,
+    with_text => text: String,
+    with_binary => binary: Option<Bytes>,
+});
 
 /// Say how long a link may stay.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +283,14 @@ pub enum Happened {
         /// The message.
         text: String,
     },
+    /// A binary frame came.
+    #[non_exhaustive]
+    Binary {
+        /// The link.
+        link: u64,
+        /// The frame bytes.
+        data: Bytes,
+    },
     /// A link ended. Not told about one the plugin closed or hung up itself.
     #[non_exhaustive]
     Closed {
@@ -254,6 +320,10 @@ impl Happened {
         Self::Message { link, text }
     }
 
+    pub fn binary(link: u64, data: Bytes) -> Self {
+        Self::Binary { link, data }
+    }
+
     pub fn closed(link: u64) -> Self {
         Self::Closed { link }
     }
@@ -264,7 +334,7 @@ impl Happened {
 }
 
 service! {
-    /// WebSocket links that carry text.
+    /// WebSocket links that carry text or binary frames.
     pub trait Links as LinksV1 = "links/v1" {
         /// Takes links from the local network. A plugin listens on one port: listening again
         /// closes the one before, and its links with it.
@@ -288,3 +358,6 @@ service! {
         event happened -> Happened;
     }
 }
+
+#[cfg(test)]
+mod tests;

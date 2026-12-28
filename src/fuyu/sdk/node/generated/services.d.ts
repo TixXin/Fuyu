@@ -293,7 +293,7 @@ export declare const HttpServerV1: Service<"http-server/v1",
 export declare const LanV1: Service<"lan/v1",
   { announce: Method<import('./system.js').NetLanAnnounce, null, false>; quiet: Method<null, null, false> },
   { here: Signal<null, import('./system.js').NetLanHere, "state"> },
-  {  }>
+  { discovered: Signal<import('./system.js').NetLanBrowse, import('./system.js').NetLanFound, "event"> }>
 export declare const LinksV1: Service<"links/v1",
   { listen: Method<import('./system.js').NetLinksListen, import('./system.js').NetLinksListening, false>; unlisten: Method<null, null, false>; dial: Method<import('./system.js').NetLinksDial, null, false>; hang_up: Method<import('./system.js').NetLinksHangUp, null, false>; send: Method<import('./system.js').NetLinksSend, null, false>; hold: Method<import('./system.js').NetLinksHold, null, false>; close: Method<import('./system.js').NetLinksClose, null, false>; list: Method<null, Array<bigint>, false> },
   {  },

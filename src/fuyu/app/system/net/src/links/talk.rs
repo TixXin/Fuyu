@@ -7,6 +7,7 @@ use std::{
 };
 
 use futures_util::{SinkExt, StreamExt, stream::SplitSink, stream::SplitStream};
+use fuyu_system_base::Bytes;
 use fuyu_system_net::links::Happened;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
@@ -22,7 +23,7 @@ use tokio_tungstenite::{
     },
 };
 
-use super::book::{Book, Bye, Ends, Until, lock};
+use super::book::{Book, Bye, Ends, Frame, Until, lock};
 
 const SLOW: Duration = Duration::from_secs(30);
 const GOODBYE: Duration = Duration::from_secs(1);
@@ -144,12 +145,16 @@ where
     loop {
         let got = coming.next().await;
         life.heard.store(true, Ordering::SeqCst);
-        let text = match got {
-            Some(Ok(Message::Text(text))) => text.to_string(),
-            Some(Ok(Message::Binary(_))) => {
-                return Over::Said(Bye::new(1003, "binary frames are not accepted"));
+        let incoming = match got {
+            Some(Ok(Message::Text(text))) => {
+                let text = text.to_string();
+                (!text.is_empty()).then(|| (text.len(), Happened::message(id, text)))
             }
-            Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => String::new(),
+            Some(Ok(Message::Binary(data))) => {
+                let bytes = data.to_vec();
+                Some((bytes.len(), Happened::binary(id, Bytes::new(bytes))))
+            }
+            Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => None,
             Some(Ok(Message::Close(_))) => {
                 let _ = timeout(GOODBYE, coming.next()).await;
                 return Over::Broken;
@@ -163,10 +168,10 @@ where
             Some(Err(_)) => return Over::Broken,
         };
         life.telling.store(true, Ordering::SeqCst);
-        let wait = pace.take(Instant::now(), text.len(), strange());
-        if !text.is_empty() {
-            book.tell(owner, &Happened::message(id, text))
-                .await;
+        let size = incoming.as_ref().map_or(0, |(size, _)| *size);
+        let wait = pace.take(Instant::now(), size, strange());
+        if let Some((_, happened)) = incoming {
+            book.tell(owner, &happened).await;
         }
         if !wait.is_zero() {
             sleep(wait).await;
@@ -178,7 +183,7 @@ where
 
 async fn write<S>(
     sending: &mut Sending<S>,
-    mut out: tokio::sync::mpsc::Receiver<String>,
+    mut out: tokio::sync::mpsc::Receiver<Frame>,
     mut until: watch::Receiver<Until>,
     manner: &Manner,
     life: &Life,
@@ -202,7 +207,10 @@ where
             }
         };
         let messages = tokio::select! {
-            text = out.recv() => vec![Message::Text(Utf8Bytes::from(text?))],
+            frame = out.recv() => match frame? {
+                Frame::Text(text) => vec![Message::Text(Utf8Bytes::from(text))],
+                Frame::Binary(data) => vec![Message::Binary(data.into())],
+            },
             _ = tick.tick() => {
                 let alive = life.heard.swap(false, Ordering::SeqCst);
                 if !alive && !life.telling.load(Ordering::SeqCst) {

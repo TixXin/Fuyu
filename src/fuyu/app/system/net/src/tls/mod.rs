@@ -158,11 +158,12 @@ impl Tls {
         host: &str,
         port: u16,
         encrypted: bool,
+        choice: ProxyChoice,
     ) -> Result<Plain> {
         let target = Target::of(host, port)?;
         let config = self.config()?;
         let (net, who) = (self.inner.net.clone(), owner.to_owned());
-        let reached = reach_out(net, who, &target, ProxyChoice::User, Arc::clone(&config));
+        let reached = reach_out(net, who, &target, choice, Arc::clone(&config));
         let (plain, _) = reached.await?;
         if !encrypted {
             return Ok(plain);

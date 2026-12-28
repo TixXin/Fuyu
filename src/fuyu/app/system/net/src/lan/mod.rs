@@ -1,4 +1,5 @@
 mod announce;
+mod browse;
 mod cards;
 mod dns;
 #[cfg(target_os = "macos")]
@@ -12,26 +13,31 @@ pub use service::LanService;
 use std::{
     collections::HashMap,
     net::Ipv4Addr,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
-use app_system_base::{Error, Result, flow::Latest, subscription::Subscription};
-use fuyu_system_base::Failure;
-use fuyu_system_net::lan::{Announce, Card, Here, MAX_ENTRIES, MAX_TXT};
+use app_system_base::{Error, Result, flow::Latest, oneshot, subscription::Subscription};
+use fuyu_system_base::{Failure, Out};
+use fuyu_system_net::lan::{Announce, Browse, Card, Found, Here, MAX_ENTRIES, MAX_TXT};
 use tokio::{
     sync::{Notify, watch},
-    task::JoinHandle,
+    task::{AbortHandle, JoinHandle},
     time::timeout,
 };
 
 use crate::{Net, network::once_quiet};
 use announce::{Announcer, Reach, open};
-use dns::{Service, is_label, is_service};
+use browse::Browser;
+use dns::{BrowseTarget, Service, is_label, is_service};
 
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
 const QUIET: Duration = Duration::from_secs(1);
 const LETS_GO_WITHIN: Duration = Duration::from_secs(2);
+const MAX_BROWSES: usize = 16;
 
 type Reading = Arc<dyn Fn() -> Result<Vec<Card>> + Send + Sync>;
 
@@ -39,8 +45,14 @@ struct Announced {
     what: Announce,
     stop: watch::Sender<()>,
     task: JoinHandle<()>,
-    #[cfg(test)]
     port: u16,
+}
+
+struct Browsing {
+    id: u64,
+    owner: String,
+    port: u16,
+    _stop: watch::Sender<()>,
 }
 
 struct Inner {
@@ -48,6 +60,26 @@ struct Inner {
     reach: Reach,
     cards: Reading,
     announced: Mutex<HashMap<String, Announced>>,
+    browsing: Mutex<Vec<Browsing>>,
+    next_browse: AtomicU64,
+}
+
+struct BrowseGuard {
+    inner: Arc<Inner>,
+    id: u64,
+    abort: AbortHandle,
+}
+
+impl Drop for BrowseGuard {
+    fn drop(&mut self) {
+        self.abort.abort();
+        let mut browsing = self
+            .inner
+            .browsing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        browsing.retain(|item| item.id != self.id);
+    }
 }
 
 #[derive(Clone)]
@@ -97,6 +129,8 @@ impl Lan {
             reach,
             cards,
             announced: Mutex::default(),
+            browsing: Mutex::default(),
+            next_browse: AtomicU64::new(1),
         };
         Self {
             inner: Arc::new(inner),
@@ -145,7 +179,6 @@ impl Lan {
         let reach = self.inner.reach;
         let socket = runtime.spawn(async move { open(reach) }).await;
         let socket = socket.map_err(|error| Error::failed(error.to_string()))??;
-        #[cfg(test)]
         let port = socket.local_addr().map_or(0, |address| address.port());
         if reach == Reach::Network {
             let group = format!("{}:{}", dns::GROUP, dns::PORT);
@@ -154,6 +187,7 @@ impl Lan {
         let changed = Arc::new(Notify::new());
         let following = self.follow(&changed);
         let read = Arc::clone(&self.inner.cards);
+        let listeners_inner = Arc::clone(&self.inner);
         let announcer = Announcer {
             socket,
             reach,
@@ -165,6 +199,15 @@ impl Lan {
                 txt: announce.txt.clone(),
             },
             addresses: Arc::new(move || cards::told_on(&read().unwrap_or_default())),
+            local_listeners: Arc::new(move || {
+                listeners_inner
+                    .browsing
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .iter()
+                    .filter_map(|item| (item.port > 0).then_some(item.port))
+                    .collect()
+            }),
             changed,
         };
         let (stop, stopped) = watch::channel(());
@@ -176,7 +219,6 @@ impl Lan {
             what: announce,
             stop,
             task,
-            #[cfg(test)]
             port,
         };
         self.lock().insert(owner.to_owned(), announced);
@@ -191,9 +233,88 @@ impl Lan {
         }
     }
 
+    pub async fn browse(
+        &self,
+        owner: &str,
+        browse: Browse,
+        out: Out<Found>,
+    ) -> std::result::Result<(), Failure> {
+        if owner.is_empty() {
+            return Err(Error::invalid("not something that can browse").into());
+        }
+        let Some(target) = BrowseTarget::parse(&browse.service) else {
+            return Err(Error::invalid("not a service that can be browsed").into());
+        };
+        let runtime = self.inner.net.runtime()?;
+        let reach = self.inner.reach;
+        let socket = runtime.spawn(async move { open(reach) }).await;
+        let socket = socket.map_err(|error| Error::failed(error.to_string()))??;
+        let port = socket.local_addr().map_or(0, |address| address.port());
+        if reach == Reach::Network {
+            let group = format!("{}:{}", dns::GROUP, dns::PORT);
+            self.inner.net.note(owner, group);
+        }
+        let changed = Arc::new(Notify::new());
+        let following = self.follow(&changed);
+        let read = Arc::clone(&self.inner.cards);
+        let peers_inner = Arc::clone(&self.inner);
+        let browser = Browser {
+            socket,
+            reach,
+            target,
+            addresses: Arc::new(move || cards::told_on(&read().unwrap_or_default())),
+            local_peers: Arc::new(move || {
+                peers_inner
+                    .announced
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .values()
+                    .filter_map(|item| (item.port > 0).then_some(item.port))
+                    .collect()
+            }),
+            changed,
+        };
+        let id = self.inner.next_browse.fetch_add(1, Ordering::SeqCst);
+        let (stop, stopped) = watch::channel(());
+        {
+            let mut browsing = self
+                .inner
+                .browsing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if browsing.iter().filter(|item| item.owner == owner).count() >= MAX_BROWSES {
+                let most = format!("a plugin can browse {MAX_BROWSES} services at once");
+                return Err(Error::busy(most).into());
+            }
+            browsing.push(Browsing {
+                id,
+                owner: owner.to_owned(),
+                port,
+                _stop: stop,
+            });
+        }
+        let (give, take) = oneshot::channel();
+        let task = runtime.spawn(async move {
+            let _following = following;
+            give.send(browser.run(out, stopped).await);
+        });
+        let _guard = BrowseGuard {
+            inner: Arc::clone(&self.inner),
+            id,
+            abort: task.abort_handle(),
+        };
+        take.await
+            .unwrap_or_else(|| Err(Error::failed("the search stopped").into()))
+    }
+
     pub fn release(&self, owner: &str) {
         let ended = self.lock().remove(owner);
         drop(ended);
+        self.inner
+            .browsing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|item| item.owner != owner);
     }
 
     pub fn is_announcing(&self, owner: &str) -> bool {
