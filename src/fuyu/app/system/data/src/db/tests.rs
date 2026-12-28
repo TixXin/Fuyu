@@ -639,3 +639,34 @@ fn only_live_database_paths_remain_shared_after_close_and_release() {
     rig.db.release("a");
     assert!(rig.db.inner.lock().files.is_empty());
 }
+
+#[test]
+fn reading_a_wal_database_leaves_no_file_beside_it() {
+    let outside = TestDir::new("db-still");
+    let shared = outside.path().join("shared #1.db");
+    let add = |value: i64| {
+        let writer = rusqlite::Connection::open(&shared).unwrap();
+        writer
+            .execute_batch(&format!(
+                "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS seen(x); \
+                 INSERT INTO seen VALUES ({value})"
+            ))
+            .unwrap();
+    };
+    let files = || fs::read_dir(outside.path()).unwrap().count();
+    add(1);
+    assert_eq!(files(), 1);
+    let rig = rig("db-still-inside");
+    let open = Open::new(to_slash(&shared)).with_read_only(true);
+    let db = rig.db.open("a", &open).unwrap().db;
+    let count = || {
+        rig.pages(db, "SELECT count(*) FROM seen", 10).unwrap()[0]
+            .rows
+            .clone()
+    };
+    assert_eq!(count(), [[Value::Integer(1)]]);
+    assert_eq!(files(), 1);
+    add(2);
+    assert_eq!(count(), [[Value::Integer(2)]]);
+    assert_eq!(files(), 1);
+}

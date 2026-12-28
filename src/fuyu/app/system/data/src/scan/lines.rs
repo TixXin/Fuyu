@@ -16,12 +16,12 @@ use super::{
     reader::{Piece, keep},
 };
 
-const MATCHED: usize = 1024 * 1024;
-const PAGE_FOUND: usize = 100;
-const PAGE_BYTES: usize = 256 * 1024;
+pub(super) const MATCHED: usize = 1024 * 1024;
+pub(super) const PAGE_FOUND: usize = 100;
+pub(super) const PAGE_BYTES: usize = 256 * 1024;
 const BUDGET: Duration = Duration::from_secs(60);
 
-fn fits(rules: &[Rule], line: &[u8]) -> Option<u32> {
+pub(super) fn fits(rules: &[Rule], line: &[u8]) -> Option<u32> {
     if rules.is_empty() {
         return Some(0);
     }

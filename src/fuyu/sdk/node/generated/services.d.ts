@@ -183,7 +183,7 @@ export declare const FsV1: Service<"fs/v1",
   {  },
   { changed: Signal<import('./system.js').DataFsWatch, import('./system.js').DataFsChanged, "event"> }>
 export declare const ScanV1: Service<"scan/v1",
-  { tree: Method<import('./system.js').DataScanTree, import('./system.js').DataScanTreePage, true>; lines: Method<import('./system.js').DataScanLines, import('./system.js').DataScanLinesPage, true> },
+  { tree: Method<import('./system.js').DataScanTree, import('./system.js').DataScanTreePage, true>; lines: Method<import('./system.js').DataScanLines, import('./system.js').DataScanLinesPage, true>; stream_lines: Method<import('./system.js').DataScanStreamLines, import('./system.js').DataScanStreamLinesPage, true> },
   {  },
   { tail: Signal<import('./system.js').DataScanTail, import('./system.js').DataScanGrown, "event"> }>
 export declare const TextV1: Service<"text/v1",

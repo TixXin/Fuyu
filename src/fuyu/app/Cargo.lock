@@ -512,6 +512,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "pinyin_pro",
  "rusqlite",
+ "ruzstd",
  "serde",
  "serde_json",
  "tempfile",

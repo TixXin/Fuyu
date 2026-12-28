@@ -2,8 +2,10 @@ mod glob;
 mod lines;
 mod reader;
 mod service;
+mod stream;
 mod tail;
 mod tree;
+mod unpack;
 
 use std::{
     collections::HashMap,
@@ -103,5 +105,7 @@ async fn cancellable(work: impl FnOnce(&AtomicBool) -> Result<()> + Send + 'stat
         .unwrap_or_else(|| Err(Error::failed("the scan did not finish")))
 }
 
+#[cfg(test)]
+mod stream_tests;
 #[cfg(test)]
 mod tests;

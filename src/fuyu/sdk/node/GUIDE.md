@@ -692,6 +692,32 @@ cx.run(http.mount({
   - `{ type: 'hmac', header, secret, prefix?, encoding?, parts? }`：验 HMAC-SHA-256 签名。`encoding` 默认 `'hex'`，可设 `'base64'`；`parts` 省略时签原始请求体，填写时可组合 `{ type: 'text', text }`、`{ type: 'header', name }`、`{ type: 'method' }`、`{ type: 'path' }`、`{ type: 'query' }`、`{ type: 'body' }`、`{ type: 'bodySha256' }`（必须含 `body` 或 `bodySha256`）。`mounted.token` 为空串。
 - **应答与恢复**。启动时调 `await http.pending()` 接回仍在等待的请求（大列表由 SDK 自动合并分段），收到请求后调 `await http.respond({ id: req.id, response: { status: 200 } })`。对端提前断开会收到 `HttpServerV1.events.gone`。测试用 `host.serve(HttpServerV1, { mount, respond, pending })` 与 `host.emit(HttpServerV1.events.request, req)` 模拟。
 
+### 从上次的位置读大日志
+
+`ScanV1` 的 `stream_lines` 读完整个文件，下次从上次停下的地方继续；`lines` 只看开头 4 MiB。在 `fuyu.uses` 写入 `scan/v1`。Windows 和 macOS 都支持。偏移是 `bigint`。
+
+```ts
+const scan = cx.service(ScanV1)
+async function added(saved: Record<string, bigint>) {
+  const found: string[] = []
+  let offsets = saved
+  await scan.methods.stream_lines(
+    { files: ['/logs/agent.jsonl'], offsets: saved, zstd: true },
+    { onPart: page => {
+      for (const hit of page.found ?? []) found.push(hit.line.text ?? '')
+      if (page.offsets) offsets = page.offsets
+    } }
+  )
+  return { found, offsets }
+}
+```
+
+调用成功后才保存 `offsets`、采用 `found`；失败时都丢掉。最后一段的 `more` 为真就带着新偏移再调一次。`restarted` 里是变短、已从头重读的文件序号，之前攒的数要丢掉。`per_file` 限制每个文件一次给几条。`zstd` 解开 `.zst`，偏移按解开后的字节算。还在写的日志不要开 `unfinished`。测试用 `host.serve(ScanV1, { stream_lines: (input, cx) => cx.part(page) })`。
+
+Use `stream_lines` to read whole files and resume later; `lines` stops after 4 MiB. Keep the new offsets and the matches only when the call succeeds. Call again while `more` is true. Forget old totals for files listed in `restarted`.
+
+`db.open` 的只读方式不会在别的程序的库旁边建文件。有 `-wal` 内容却没有 `-shm` 的库打不开。 / A read-only `db.open` makes no file beside another program's database. A database with a non-empty `-wal` and no `-shm` is refused.
+
 ## 4. 测试和打包 / Test and bundle
 
 在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。
