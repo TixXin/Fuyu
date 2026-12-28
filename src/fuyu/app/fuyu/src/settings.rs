@@ -26,7 +26,7 @@ enum Shown {
 enum Fresh {
     #[default]
     Closed,
-    Opening,
+    Opening(Option<Target>),
     Open(WindowHandle<FreshSettings>),
 }
 
@@ -141,24 +141,38 @@ impl Settings {
     fn fresh_window(&self) -> Option<WindowHandle<FreshSettings>> {
         match &*self.fresh.borrow() {
             Fresh::Open(window) => Some(*window),
-            Fresh::Closed | Fresh::Opening => None,
+            Fresh::Closed | Fresh::Opening(_) => None,
         }
     }
 
     pub fn show_fresh(&self, island: Option<Entity<Island>>, cx: &mut App) {
-        if matches!(&*self.fresh.borrow(), Fresh::Opening) {
+        self.show_fresh_at(None, island, cx);
+    }
+
+    pub fn show_fresh_at(&self, target: Option<Target>, island: Option<Entity<Island>>, cx: &mut App) {
+        if let Fresh::Opening(wanted) = &mut *self.fresh.borrow_mut() {
+            if target.is_some() {
+                *wanted = target;
+            }
             return;
         }
-        if self.fresh_window().is_some_and(|window| to_the_front(window, |_, _, _| {}, cx)) {
+        if let Some(window) = self.fresh_window() && to_the_front(window, |view, window, cx| {
+            if let Some(target) = target.clone() {
+                if let Some(kernel) = self.desk.plugin_kernel() {
+                    view.connect_plugins(kernel, cx);
+                }
+                view.visit(target, window, cx);
+            }
+        }, cx) {
             return;
         }
-        self.fresh.replace(Fresh::Opening);
+        self.fresh.replace(Fresh::Opening(target));
         in_dock(true);
         let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone(), island }, cx);
         let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
-                here.fresh.replace(Fresh::Open(window));
+                let before = here.fresh.replace(Fresh::Open(window));
                 cx.update(|cx| here.connect_fresh(cx));
                 #[cfg(debug_assertions)]
                 cx.update(|cx| {
@@ -171,7 +185,13 @@ impl Settings {
                         }
                     });
                 });
-                cx.update(|cx| to_the_front(window, |_, _, _| {}, cx));
+                cx.update(|cx| {
+                    to_the_front(window, |view, window, cx| {
+                        if let Fresh::Opening(Some(wanted)) = before {
+                            view.visit(wanted, window, cx);
+                        }
+                    }, cx);
+                });
             }
             Err(error) => {
                 here.fresh.replace(Fresh::Closed);
