@@ -1,26 +1,27 @@
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use app_kit::{
     Amount, Lang, Opt, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
-    choice::Choice,
     empty::{Empty, EmptyKind},
     icon::{Icon, IconSource},
     input::{Input, InputSent},
+    select::Select,
     progress::Progress,
     stack::{Fill, Stack},
     text::Text,
-    time_text::{Clock, TimeText},
     toggle::Toggle,
     unit,
 };
 use gpui::{
-    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div,
+    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Subscription, WeakEntity, Window, div,
     prelude::FluentBuilder,
 };
 
-use super::{FreshSettings, abilities, before::Before, pages, panels::looks};
+use super::{FreshSettings, abilities, before::Before, pages, panels::looks, plugins::Kind, toolbar::{Maker, chips, filter_button, group, switch, toolbar}};
 use crate::{
     Act, Doing, Source, Word,
     shop::{Going, Good, Hitch, Moved, Shop, Stock},
@@ -31,36 +32,89 @@ use crate::{
 const MEGABYTE: f64 = 1_048_576.0;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Kind {
+enum Have {
     #[default]
     All,
-    Official,
-    Updates,
+    Missing,
     Installed,
+    Updates,
 }
 
-impl Kind {
-    const EVERY: [(Self, &str, Word); 4] = [
-        (Self::All, "all", Word::ShownAll),
-        (Self::Official, "official", Word::ShopOfficial),
-        (Self::Updates, "updates", Word::ShopHasUpdate),
-        (Self::Installed, "installed", Word::ShopInstalled),
-    ];
+const HAVE: [(Have, &str, Word); 4] = [(Have::All, "all", Word::ShownAll), (Have::Missing, "missing", Word::ShopMissing), (Have::Installed, "installed", Word::ShopInstalled), (Have::Updates, "updates", Word::ShopHasUpdate)];
 
-    const fn takes(self, good: &Good) -> bool {
-        match self {
-            Self::All => true,
-            Self::Official => good.official,
-            Self::Updates => good.can_update,
-            Self::Installed => good.installed.is_some(),
-        }
+const MAKERS: [(Maker, &str, Word); 3] = [(Maker::All, "all", Word::ShownAll), (Maker::Official, "official", Word::ShopOfficial), (Maker::Community, "community", Word::ShownCommunity)];
+
+#[derive(Clone, Default, PartialEq, Eq)]
+struct Narrowed {
+    maker: Maker,
+    have: Have,
+    kind: Kind,
+    author: Option<String>,
+    beta: bool,
+}
+
+impl Narrowed {
+    fn takes(&self, good: &Good) -> bool {
+        let have = match self.have {
+            Have::All => true,
+            Have::Missing => good.installed.is_none(),
+            Have::Installed => good.installed.is_some(),
+            Have::Updates => good.can_update,
+        };
+        let author = self.author.as_ref().is_none_or(|author| *author == good.publisher);
+        self.maker.takes(good.official) && self.kind.takes(good.runtime) && have && author && (!self.beta || good.has_beta)
     }
+
+    fn count(&self) -> usize {
+        [self.have != Have::All, self.kind != Kind::All, self.author.is_some(), self.beta].into_iter().filter(|set| *set).count()
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Sort {
+    #[default]
+    Usual,
+    Name,
+    Size,
+}
+
+const SORTS: [(Sort, &str, Word); 3] = [(Sort::Usual, "usual", Word::SortUsual), (Sort::Name, "name", Word::SortName), (Sort::Size, "size", Word::SortSize)];
+
+pub(super) const SORTED: &str = "settings-market-sort";
+
+const EVERYONE: &str = "";
+
+fn groups(view: &FreshSettings, lang: Lang, to: &WeakEntity<FreshSettings>) -> Vec<AnyElement> {
+    let narrowed = &view.market.narrowed;
+    let have = chips("have", Word::FilterInstall.shared(lang), &HAVE, narrowed.have, lang, to, |this, have, _| this.market.narrowed.have = have);
+    let kind = chips("kind", Word::FilterKind.shared(lang), &Kind::EVERY, narrowed.kind, lang, to, |this, kind, _| this.market.narrowed.kind = kind);
+    let mut authors: Vec<_> = view.known.facts.shop.iter().flat_map(|shop| &shop.goods).map(|good| good.publisher.clone()).filter(|author| !author.is_empty()).collect();
+    authors.sort();
+    authors.dedup();
+    let mut made = vec![
+        group("by-have", Word::FilterInstall.shared(lang), have).into_any_element(),
+        group("by-kind", Word::FilterKind.shared(lang), kind).into_any_element(),
+    ];
+    if authors.len() > 1 || narrowed.author.is_some() {
+        let to = to.clone();
+        let options: Vec<_> = std::iter::once(Opt::new(EVERYONE, Word::AuthorAll.shared(lang))).chain(authors.into_iter().map(|author| Opt::new(author.clone(), author))).collect();
+        let select = Select::new("author", Word::FilterAuthor.shared(lang), options).value(narrowed.author.clone().unwrap_or_default()).on_pick(move |id, _, cx| {
+            let _ = to.update(cx, |this, cx| {
+                this.market.narrowed.author = (id != EVERYONE).then(|| id.to_string());
+                cx.notify();
+            });
+        });
+        made.push(group("by-author", Word::FilterAuthor.shared(lang), select).into_any_element());
+    }
+    made.push(switch("with-beta", Word::ShopHasBeta.shared(lang), narrowed.beta, to, |this, on| this.market.narrowed.beta = on).into_any_element());
+    made
 }
 
 pub(super) const BY_ITSELF: &str = "market/by-itself";
 
 pub(super) struct Market {
-    kind: Kind,
+    narrowed: Narrowed,
+    pub(super) sort: Sort,
     query: SharedString,
     search: Entity<Input>,
     opened: Option<String>,
@@ -75,11 +129,11 @@ impl Market {
             this.market.query = text.clone();
             cx.notify();
         });
-        Self { kind: Kind::All, query: SharedString::default(), search, opened: None, _heard: heard }
+        Self { narrowed: Narrowed::default(), sort: Sort::default(), query: SharedString::default(), search, opened: None, _heard: heard }
     }
 
     pub(super) fn look_for(&mut self, words: SharedString, window: &mut Window, cx: &mut Context<FreshSettings>) {
-        self.kind = Kind::All;
+        self.narrowed = Narrowed::default();
         self.query = words.clone();
         self.search.update(cx, |search, cx| search.set_text(words, window, cx));
     }
@@ -155,50 +209,30 @@ impl FreshSettings {
         }).detach();
     }
 
-    fn market_tools(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let lang = theme.lang;
-        let this = cx.weak_entity();
-        let options = Kind::EVERY.map(|(_, id, word)| Opt::new(id, word.shared(lang)));
-        let value = Kind::EVERY.iter().find(|(kind, ..)| *kind == self.market.kind).map_or("all", |(_, id, _)| id);
-        let kinds = Choice::new("kinds", Word::ShownWhich.shared(lang), options).picked([value]).on_pick(move |picks, _, cx| {
-            let Some(id) = picks.into_iter().next() else { return };
-            let _ = this.update(cx, |this, cx| {
-                this.market.kind = Kind::EVERY.iter().find(|(_, one, _)| *one == id.as_ref()).map_or(Kind::All, |(kind, ..)| *kind);
-                cx.notify();
-            });
-        });
-        let this = cx.weak_entity();
-        let check = Button::icon_only("check", "refresh-cw", Word::ShopCheck.shared(lang)).style(ButtonStyle::Ghost).busy(shop.is_checking)
-            .on_press(move |_, cx| {
-                let _ = this.update(cx, |this, cx| this.do_in_market(None, |source| source.check_market(), cx));
-            });
-        div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::M))
-            .child(div().flex_1().min_w(unit(200.0)).flex().items_center().gap(theme.space(Size::S))
-                .child(div().flex_1().min_w_0().child(self.market.search.clone()))
-                .child(check))
-            .child(div().flex_none().child(kinds))
-            .into_any_element()
+    fn market_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let to = cx.weak_entity();
+        let maker = chips("maker", Word::ShownWhich.shared(lang), &MAKERS, self.market.narrowed.maker, lang, &to, |this, maker, _| this.market.narrowed.maker = maker);
+        let narrowed = filter_button(self.market.narrowed.count(), lang, &to, |this| this.market.narrowed = Narrowed { maker: this.market.narrowed.maker, ..Narrowed::default() }, groups);
+        let options = self.options_button(Word::MarketOptions, lang, cx);
+        toolbar(self.market.search.clone().into_any_element(), maker, narrowed, options).into_any_element()
     }
 
-    fn market_foot(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    fn market_options(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
-        let this = cx.weak_entity();
-        let by_itself = Toggle::new("by-itself", Word::ShopByItself.shared(lang), shop.by_itself)
-            .hint(Word::ShopByItselfHelp.shared(lang))
-            .on_change(move |on, _, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(shop) = &mut this.known.facts.shop {
-                        shop.by_itself = on;
-                    }
-                    this.changes += 1;
-                    this.send(Box::new(move |source| source.update_by_itself(on).map(|()| None)), cx);
-                    this.remember(BY_ITSELF.into(), Word::ShopByItself.shared(lang), Some(Before::Market { beta_of: None, on: !on }), cx);
-                });
-            });
-        let checked = shop.checked.map(|at| Stack::new("checked").across().gap(Size::Xs)
-            .child(Text::plain("checked", Word::ShopChecked.shared(lang)).size(Size::S).paint(Tone::Dim))
-            .child(TimeText::new("at", Clock::Ago(at)).size(Size::S).paint(Tone::Dim)));
-        Stack::new("updates").fill(Fill::Card).padded(Size::L).gap(Size::M).child(super::body::flush(by_itself)).children(checked).into_any_element()
+        let to = cx.weak_entity();
+        let sort = chips("sort", Word::SortBy.shared(lang), &SORTS, self.market.sort, lang, &to, |this, sort, cx| {
+            this.market.sort = sort;
+            this.keep(SORTED, sort, cx);
+        });
+        let children = vec![
+            group("by-sort", Word::SortBy.shared(lang), sort).into_any_element(),
+            self.updates_card(shop, theme, cx),
+            self.links_card(&[
+                (super::pages::PLUGIN_LIST, "blocks", Word::TabPlugins),
+                (crate::pages::NETWORK, "globe", Word::TabNetwork),
+            ], lang, cx),
+        ];
+        self.drawer(Word::MarketOptions, lang, children, cx)
     }
 
     pub(super) fn market_page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -209,12 +243,16 @@ impl FreshSettings {
         let mut initials = self.shelf.initials.borrow_mut();
         let mut query = Query::new(&self.market.query, &mut initials, true);
         let mut goods: Vec<_> = shop.goods.iter().filter(|good| {
-            self.market.kind.takes(good) && query.as_mut().is_none_or(|query| {
+            self.market.narrowed.takes(good) && query.as_mut().is_none_or(|query| {
                 query.rank(&good.title.zh, &good.title.en, &[&good.summary.zh, &good.summary.en, &good.id, &good.publisher]).is_some()
             })
         }).collect();
         drop(initials);
-        goods.sort_by_cached_key(|good| (!good.can_update, good.installed.is_some(), !good.official, self.order_of(&said(&good.title, lang), lang)));
+        match self.market.sort {
+            Sort::Usual => goods.sort_by_cached_key(|good| (!good.can_update, good.installed.is_some(), !good.official, self.order_of(&said(&good.title, lang), lang))),
+            Sort::Name => goods.sort_by_cached_key(|good| self.order_of(&said(&good.title, lang), lang)),
+            Sort::Size => goods.sort_by_cached_key(|good| (std::cmp::Reverse(good.size), self.order_of(&said(&good.title, lang), lang))),
+        }
         let nothing = goods.is_empty().then(|| match (shop.stock, shop.is_checking, shop.goods.is_empty()) {
             (_, _, false) => Empty::new("none", EmptyKind::NoMatch, Word::ShopNoMatch.shared(lang)),
             (Stock::Never, true, _) => Empty::new("loading", EmptyKind::Loading, "").rows(3).carded(),
@@ -225,17 +263,18 @@ impl FreshSettings {
             Hitch::Offline => Text::plain("hitch", Word::HitchNoMarket.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3).into_any_element(),
             why => hitch(why, lang),
         });
+        let retry = trouble.map(|said| div().flex().items_center().gap(theme.space(Size::M)).child(div().flex_1().min_w_0().child(said)).child(self.check_button(shop, lang, cx).size(Size::S)));
         let rows: Vec<_> = goods.into_iter().map(|good| self.good(good, theme, cx)).collect();
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
-            .child(self.market_tools(shop, theme, cx))
-            .children(trouble)
+            .child(self.market_bar(lang, cx))
+            .children(retry)
             .children(nothing)
             .children((!rows.is_empty()).then(|| {
                 let line = theme.on_sheet(self.ground).colors.line;
                 let rows = rows.into_iter().enumerate().map(move |(at, row)| div().w_full().when(at > 0, |made| made.border_t_1().border_color(line)).child(row));
                 Stack::new("goods").fill(Fill::Card).children(rows)
             }))
-            .child(self.market_foot(shop, theme, cx))
+            .child(self.market_options(shop, theme, cx))
             .into_any_element()
     }
 

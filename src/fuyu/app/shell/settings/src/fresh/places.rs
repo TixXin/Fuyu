@@ -265,7 +265,7 @@ impl FreshSettings {
             let open = (off > 0).then(|| Button::new("to-plugins", Word::ToPlugins.shared(lang)).size(Size::S).on_press(move |window, cx| {
                 let _ = to.update(cx, |this, cx| {
                     this.enter(pages::PLUGIN_LIST.into(), window, cx);
-                    this.shelf.shown = super::plugins::Shown::Off;
+                    this.shelf.filter = super::plugins::Filter { state: super::plugins::State::Off, ..Default::default() };
                 });
             }));
             div().flex_none().pt(theme.space(Size::S)).border_t_1().border_color(theme.colors.line).flex().items_center().gap(theme.space(Size::M))

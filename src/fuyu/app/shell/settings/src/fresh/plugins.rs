@@ -3,60 +3,149 @@ mod row;
 use std::{cell::RefCell, collections::{HashMap, HashSet, hash_map::Entry as Slot}, sync::Arc};
 
 use app_kernel::{Status, supports_runtime};
+use fuyu_api::PluginRuntime;
+use serde::{Deserialize, Serialize};
 use app_kit::{
-    Lang, Opt, Theme, Tone,
+    Lang, Theme, Tone,
     button::Button,
-    choice::Choice,
     empty::{Empty, EmptyKind},
     entry::Entry,
     input::{Input, InputSent},
-    select::Select,
     side_shell::SideShell,
     unit,
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, IntoElement, ParentElement, ScrollStrategy, SharedString, Styled,
-    Subscription, UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder, uniform_list,
+    Subscription, UniformListScrollHandle, WeakEntity, Window, canvas, div, uniform_list,
 };
 
-use super::{FreshSettings, panels::looks};
-use crate::{Act, Card, Word, spec::said, search::hits::Query};
+use super::{FreshSettings, panels::looks, toolbar::{Maker, chips, filter_button, group, switch, toolbar}};
+use crate::{Act, Card, Facts, Offer, Word, spec::said, search::hits::Query};
 use row::Row;
 
 const BETWEEN: f32 = 2.0;
+const MAKERS: [(Maker, &str, Word); 3] = [(Maker::All, "all", Word::ShownAll), (Maker::Official, "official", Word::ShopOfficial), (Maker::Community, "community", Word::ShownCommunity)];
 const AROUND: f32 = 4.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) enum Shown {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum State {
     #[default]
     All,
     On,
-    Settings,
     Off,
     Trouble,
-    Community,
 }
 
-impl Shown {
-    const EVERY: [(Self, &str, Word); 6] = [
-        (Self::All, "all", Word::ShownAll),
-        (Self::On, "on", Word::ShownOn),
-        (Self::Off, "off", Word::StateOff),
-        (Self::Settings, "settings", Word::ShownSettings),
-        (Self::Community, "community", Word::ShownCommunity),
-        (Self::Trouble, "trouble", Word::ShownTrouble),
-    ];
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Kind {
+    #[default]
+    All,
+    Rust,
+    Node,
+}
 
-    fn takes(self, card: &Card) -> bool {
+impl Kind {
+    pub(super) const EVERY: [(Self, &str, Word); 3] = [(Self::All, "all", Word::ShownAll), (Self::Rust, "rust", Word::KindRust), (Self::Node, "node", Word::KindNode)];
+
+    pub(super) fn takes(self, runtime: PluginRuntime) -> bool {
         match self {
             Self::All => true,
-            Self::On => enabled(card),
-            Self::Off => matches!(card.status, Status::Off { .. }),
-            Self::Settings => card.settings,
-            Self::Trouble => needs_care(card),
-            Self::Community => !card.official,
+            Self::Rust => runtime == PluginRuntime::Rust,
+            Self::Node => runtime == PluginRuntime::Node,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Gives {
+    #[default]
+    All,
+    Page,
+    Bar,
+    Widget,
+    Key,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Filter {
+    pub(super) maker: Maker,
+    pub(super) state: State,
+    pub(super) kind: Kind,
+    pub(super) gives: Gives,
+    pub(super) settings: bool,
+    pub(super) update: bool,
+}
+
+const STATES: [(State, &str, Word); 4] = [(State::All, "all", Word::ShownAll), (State::On, "on", Word::ShownOn), (State::Off, "off", Word::StateOff), (State::Trouble, "trouble", Word::ShownTrouble)];
+
+const GIVES: [(Gives, &str, Word); 5] = [
+    (Gives::All, "all", Word::ShownAll),
+    (Gives::Page, "page", Word::GivesPage),
+    (Gives::Bar, "bar", Word::GivesBar),
+    (Gives::Widget, "widget", Word::GivesWidget),
+    (Gives::Key, "key", Word::TabShortcuts),
+];
+
+impl Filter {
+    fn takes(self, card: &Card, facts: &Facts) -> bool {
+        let offered = |offers: &[Offer]| offers.iter().any(|offer| offer.plugin() == card.plugin);
+        let stands = match self.state {
+            State::All => true,
+            State::On => enabled(card),
+            State::Off => matches!(card.status, Status::Off { .. }),
+            State::Trouble => needs_care(card),
+        };
+        let gives = match self.gives {
+            Gives::All => true,
+            Gives::Page => offered(&facts.pages),
+            Gives::Bar => offered(&facts.bar),
+            Gives::Widget => offered(&facts.widgets),
+            Gives::Key => facts.commands.iter().any(|command| command.plugin == card.plugin),
+        };
+        let has_update = || facts.shop.iter().flat_map(|shop| &shop.goods).any(|good| good.id == card.plugin && good.can_update);
+        self.maker.takes(card.official) && self.kind.takes(card.runtime) && stands && gives && (!self.settings || card.settings) && (!self.update || has_update())
+    }
+
+    fn count(self) -> usize {
+        [self.state != State::All, self.kind != Kind::All, self.gives != Gives::All, self.settings, self.update].into_iter().filter(|set| *set).count()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Sort {
+    #[default]
+    Name,
+    On,
+    Care,
+}
+
+impl Sort {
+    const EVERY: [(Self, &str, Word); 3] = [(Self::Name, "name", Word::SortName), (Self::On, "on", Word::SortOn), (Self::Care, "care", Word::SortCare)];
+
+    fn rank(self, card: &Card) -> bool {
+        match self {
+            Self::Name => false,
+            Self::On => !enabled(card),
+            Self::Care => !needs_care(card),
+        }
+    }
+}
+
+pub(super) const SORTED: &str = "settings-plugin-sort";
+
+fn groups(view: &FreshSettings, lang: Lang, to: &WeakEntity<FreshSettings>) -> Vec<AnyElement> {
+    let filter = view.shelf.filter;
+    let state = chips("state", Word::FilterState.shared(lang), &STATES, filter.state, lang, to, |this, state, _| this.shelf.narrow(|filter| filter.state = state));
+    let kind = chips("kind", Word::FilterKind.shared(lang), &Kind::EVERY, filter.kind, lang, to, |this, kind, _| this.shelf.narrow(|filter| filter.kind = kind));
+    let gives = chips("gives", Word::FilterGives.shared(lang), &GIVES, filter.gives, lang, to, |this, gives, _| this.shelf.narrow(|filter| filter.gives = gives));
+    vec![
+        group("by-state", Word::FilterState.shared(lang), state).into_any_element(),
+        group("by-kind", Word::FilterKind.shared(lang), kind).into_any_element(),
+        group("by-gives", Word::FilterGives.shared(lang), gives).into_any_element(),
+        switch("with-settings", Word::ShownSettings.shared(lang), filter.settings, to, |this, on| this.shelf.narrow(|filter| filter.settings = on)).into_any_element(),
+        switch("with-update", Word::ShopHasUpdate.shared(lang), filter.update, to, |this, on| this.shelf.narrow(|filter| filter.update = on)).into_any_element(),
+    ]
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,7 +160,8 @@ pub(super) struct Shelf {
     pub(super) initials: RefCell<HashMap<String, String>>,
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
-    pub(super) shown: Shown,
+    pub(super) filter: Filter,
+    pub(super) sort: Sort,
     pub(super) held: HashSet<String>,
     pub(super) scroll: UniformListScrollHandle,
     visible: RefCell<HashMap<String, FocusHandle>>,
@@ -110,7 +200,8 @@ impl Shelf {
             initials: RefCell::default(),
             search,
             query: SharedString::default(),
-            shown: Shown::default(),
+            filter: Filter::default(),
+            sort: Sort::default(),
             held: HashSet::new(),
             scroll: UniformListScrollHandle::new(),
             visible: RefCell::default(),
@@ -122,6 +213,11 @@ impl Shelf {
 
     pub(super) fn speak(&self, lang: Lang, window: &mut Window, cx: &mut App) {
         self.search.update(cx, |search, cx| search.respec(looks(Word::SearchPlugins, lang), window, cx));
+    }
+
+    pub(super) fn narrow(&mut self, change: impl FnOnce(&mut Filter)) {
+        change(&mut self.filter);
+        self.first();
     }
 
     fn first(&mut self) {
@@ -160,55 +256,18 @@ impl Shelf {
     }
 
     pub(super) fn reset(&mut self, window: &mut Window, cx: &mut App) {
-        self.shown = Shown::default();
+        self.filter = Filter::default();
         self.clear(window, cx);
     }
 
-    fn filter(&self, lang: Lang, troubled: usize, community: usize, cx: &Context<FreshSettings>) -> AnyElement {
-        let options: Vec<_> = Shown::EVERY.iter().filter_map(|&(shown, id, word)| {
-            let count = match shown {
-                Shown::Trouble => troubled,
-                Shown::Community => community,
-                _ => return Some(Opt::new(id, word.shared(lang))),
-            };
-            (count > 0 || self.shown == shown).then(|| Opt::new(id, format!("{} {count}", word.text(lang))))
-        }).collect();
-        let value = Shown::EVERY.iter().find(|one| one.0 == self.shown).map_or("all", |one| one.1);
-        let name = Word::ShownName.shared(lang);
-        let this = cx.entity().downgrade();
-        let pick = move |id: SharedString, cx: &mut App| {
-            let Some(&(shown, _, _)) = Shown::EVERY.iter().find(|one| id == one.1) else { return };
-            let _ = this.update(cx, |this, cx| {
-                this.shelf.shown = shown;
-                this.shelf.first();
-                cx.notify();
-            });
-        };
-        if self.room == Room::Wide {
-            let choice = Choice::new("shown", name, options).picked([value]).on_pick(move |picks, _, cx| {
-                if let Some(id) = picks.into_iter().next() {
-                    pick(id, cx);
-                }
-            });
-            return div().flex_none().child(choice).into_any_element();
-        }
-        let select = Select::new("shown", name, options).value(value).on_pick(move |id, _, cx| pick(id, cx));
-        div()
-            .flex_none()
-            .map(|made| if self.room == Room::Narrow { made.w_full() } else { made.w(unit(154.0)) })
-            .child(select)
-            .into_any_element()
-    }
-
-    fn toolbar(&self, lang: Lang, troubled: usize, community: usize, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
+    fn measure(&self, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
         let (this, room) = (cx.entity().downgrade(), self.room);
-        let wide = if community > 0 { 700.0 } else { 620.0 };
-        let measure = canvas(move |bounds, window, cx| {
+        canvas(move |bounds, window, cx| {
             let width = bounds.size.width / window.rem_size() * 16.0;
             let scale = Theme::of(cx).font_scale.max(1.0);
             let next = if width < 360.0 * scale {
                 Room::Narrow
-            } else if width < wide * scale {
+            } else if width < 620.0 * scale {
                 Room::Medium
             } else {
                 Room::Wide
@@ -221,26 +280,7 @@ impl Shelf {
                     });
                 });
             }
-        }, |_, (), _, _| {}).absolute().size_full();
-        let narrow = self.room == Room::Narrow;
-        let search = div()
-            .flex()
-            .items_center()
-            .gap(unit(4.0))
-            .map(|made| if narrow { made.w_full() } else { made.flex_1().min_w_0() })
-            .child(div().flex_1().min_w_0().child(self.search.clone()));
-        div()
-            .relative()
-            .flex_none()
-            .w_full()
-            .pb(unit(12.0))
-            .flex()
-            .items_center()
-            .gap(unit(if narrow { 8.0 } else { 12.0 }))
-            .when(narrow, |made| made.flex_col())
-            .child(measure)
-            .child(search)
-            .child(self.filter(lang, troubled, community, cx))
+        }, |_, (), _, _| {}).absolute().size_full()
     }
 }
 
@@ -250,6 +290,39 @@ impl FreshSettings {
             return title.to_lowercase();
         }
         self.shelf.sounds.borrow_mut().entry(title.to_owned()).or_insert_with(|| crate::search::hits::sound(title)).clone()
+    }
+
+    fn plugin_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let to = cx.weak_entity();
+        let filter = self.shelf.filter;
+        let maker = chips("maker", Word::ShownWhich.shared(lang), &MAKERS, filter.maker, lang, &to, |this, maker, _| this.shelf.narrow(|filter| filter.maker = maker));
+        let narrowed = filter_button(filter.count(), lang, &to, |this| this.shelf.narrow(|filter| *filter = Filter { maker: filter.maker, ..Filter::default() }), groups);
+        let options = self.options_button(Word::PluginSettings, lang, cx);
+        div()
+            .relative()
+            .flex_none()
+            .w_full()
+            .pb(unit(12.0))
+            .child(self.shelf.measure(cx))
+            .child(toolbar(self.shelf.search.clone().into_any_element(), maker, narrowed, options))
+            .into_any_element()
+    }
+
+    fn plugin_options(&self, lang: Lang, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let to = cx.weak_entity();
+        let sort = chips("sort", Word::SortBy.shared(lang), &Sort::EVERY, self.shelf.sort, lang, &to, |this, sort, cx| {
+            this.shelf.sort = sort;
+            this.shelf.first();
+            this.keep(SORTED, sort, cx);
+        });
+        let mut children = vec![group("by-sort", Word::SortBy.shared(lang), sort).into_any_element()];
+        children.extend(self.known.facts.shop.as_ref().map(|shop| self.updates_card(shop, theme, cx)));
+        children.push(self.links_card(&[
+            (crate::pages::PROVIDERS, "arrow-left-right", Word::TabHandlers),
+            (super::pages::PLUGIN_KEYS, "keyboard", Word::TabPluginKeys),
+            (crate::pages::TROUBLE, "life-buoy", Word::TabTrouble),
+        ], lang, cx));
+        self.drawer(Word::PluginSettings, lang, children, cx)
     }
 
     fn no_match(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
@@ -288,13 +361,11 @@ impl FreshSettings {
             None
         };
         let is_bare = empty.is_some();
-        let troubled = cards.iter().filter(|(_, card)| needs_care(card)).count();
-        let community = cards.iter().filter(|(_, card)| !card.official).count();
         let mut initials = self.shelf.initials.borrow_mut();
         let mut query = Query::new(&self.shelf.query, &mut initials, true);
-        cards.retain(|(_, card)| (self.shelf.shown.takes(card) || self.shelf.held.contains(&card.plugin)) && query.as_mut().is_none_or(|query| matches(card, query)));
+        cards.retain(|(_, card)| (self.shelf.filter.takes(card, facts) || self.shelf.held.contains(&card.plugin)) && query.as_mut().is_none_or(|query| matches(card, query)));
         drop(initials);
-        cards.sort_by_cached_key(|(_, card)| (self.order_of(&said(&card.title, lang), lang), card.plugin.as_str()));
+        cards.sort_by_cached_key(|(_, card)| (self.shelf.sort.rank(card), self.order_of(&said(&card.title, lang), lang), card.plugin.as_str()));
         let previous = self.shelf.reveal(&cards, window, cx);
         let list = if let Some(empty) = empty {
             empty.into_any_element()
@@ -327,7 +398,8 @@ impl FreshSettings {
             .px(unit(SideShell::INSET))
             .pt(unit(super::body::TOP))
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
-            .children((!is_bare).then(|| self.shelf.toolbar(lang, troubled, community, cx)))
+            .children((!is_bare).then(|| self.plugin_bar(lang, cx)))
+            .child(self.plugin_options(lang, &Theme::of(cx), cx))
             .child(div().flex_1().min_h_0().w_full().pb(unit(SideShell::INSET)).child(list)))
             .into_any_element()
     }

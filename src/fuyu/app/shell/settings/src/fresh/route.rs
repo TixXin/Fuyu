@@ -133,6 +133,11 @@ impl FreshSettings {
         if pages::is_card(&key) || super::motion::is_card(&key) {
             return;
         }
+        if key == super::market::BY_ITSELF {
+            self.options = true;
+            cx.notify();
+            return;
+        }
         if self.at == pages::FADE && !self.known.look.shown.fade {
             self.say_note(Word::FadeFirst.shared(lang), Word::TurnOnFirstHint, cx);
             return;

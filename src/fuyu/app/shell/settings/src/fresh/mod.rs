@@ -39,6 +39,7 @@ mod size;
 mod themes;
 mod topics;
 mod trail;
+mod toolbar;
 mod turning;
 mod trouble;
 mod undo;
@@ -163,6 +164,7 @@ pub struct FreshSettings {
     ground: Ground,
     sides: Entity<Sides>,
     is_drawer_out: bool,
+    options: bool,
     asking_quit: bool,
     sizes: Sizes,
     heading: Option<Heading>,
@@ -297,6 +299,7 @@ impl FreshSettings {
             kept,
             sides,
             is_drawer_out: false,
+            options: false,
             asking_quit: false,
             sizes,
             heading: None,
@@ -307,6 +310,8 @@ impl FreshSettings {
             made.observe_saves(window, cx);
             made.observe_restoration(window, cx);
         }
+        made.shelf.sort = made.kept.get(plugins::SORTED).ok().flatten().unwrap_or_default();
+        made.market.sort = made.kept.get(market::SORTED).ok().flatten().unwrap_or_default();
         made.turn_stage(window, cx);
         made.tour(window, cx);
         made.reload(cx);
@@ -377,6 +382,7 @@ impl FreshSettings {
         let after = parent.map_or_else(|| to.clone(), SharedString::from);
         let stays = pages::is_tab(&self.at) && pages::is_tab(&to);
         if self.at != to {
+            self.options = false;
             self.close_review(cx);
             if self.at == pages::HOME {
                 self.leave_home(window, cx);

@@ -13,6 +13,7 @@ pub mod crumbs;
 pub mod curve_pad;
 pub mod desk_card;
 pub mod diff;
+pub mod drawer;
 pub mod empty;
 pub mod entry;
 pub mod fade;

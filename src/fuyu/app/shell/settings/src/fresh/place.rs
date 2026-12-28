@@ -1,14 +1,14 @@
 use gpui::{Context, Window, point, px};
 use serde::{Deserialize, Serialize};
 
-use super::{FreshSettings, SettingsLayout, pages, panels::Panel, plugins::Shown};
+use super::{FreshSettings, SettingsLayout, pages, panels::Panel, plugins::Filter};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SettingsPlace {
     page: String,
     panel: Panel,
     search: String,
-    filter: Shown,
+    filter: Filter,
     plugins: String,
     scroll: f32,
     list: f32,
@@ -27,7 +27,7 @@ impl FreshSettings {
             page: self.at.to_string(),
             panel: self.panels.panel,
             search: self.panels.query.to_string(),
-            filter: self.shelf.shown,
+            filter: self.shelf.filter,
             plugins: self.shelf.query.to_string(),
             scroll: self.scroll.offset().y.into(),
             list: self.shelf.scroll.0.borrow().base_handle.offset().y.into(),
@@ -40,7 +40,7 @@ impl FreshSettings {
             self.go(page.into(), window, cx);
             self.trail = super::trail::Trail::default();
         }
-        self.shelf.shown = filter;
+        self.shelf.filter = filter;
         self.shelf.held.clear();
         self.shelf.query = plugins.clone().into();
         self.shelf.search.update(cx, |input, cx| input.set_text(plugins, window, cx));
