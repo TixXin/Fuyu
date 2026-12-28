@@ -33,6 +33,9 @@ impl Pulling {
                 height: if tall == 0.0 { size.height } else { near(size.height + tall / share, TEN, 0.0, f64::MAX) },
             };
             *size = pulled.clamped().unwrap_or(*size);
+            if self.drawn.own.is_none() {
+                size.height = size.height.max(app_shell_core::settings::MIN_PANEL_HEIGHT);
+            }
             return next;
         }
         if tall != 0.0 {
@@ -129,21 +132,43 @@ impl FreshSettings {
             }
             Pull::Done => {
                 let Some(Pulling { from, draft: Some(same), .. }) = self.stage.pulling.take() else { return };
-                if same == from {
-                    self.stage.settle_size(cx);
-                    return;
-                }
-                let write = self.known.keep_size(from.clone(), same.clone());
-                self.tell(write, window, cx);
-                self.remember_as("island/size".into(), Word::TabSize.shared(app_kit::Theme::of(cx).lang),
-                    Some(Before::Size(Box::new((from, same)))), crate::fresh::topics::Stage::Writing(self.changes), cx);
-                self.reload(cx);
+                self.commit_size(from, same, window, cx);
             }
             Pull::Cancel => {
                 self.stage.drop_pull(cx);
                 cx.notify();
             }
         }
+    }
+
+    pub(super) fn commit_size(&mut self, from: IslandSettings, same: IslandSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if same == from {
+            self.stage.settle_size(cx);
+            self.fill(window, cx);
+            cx.notify();
+            return;
+        }
+        let write = self.known.keep_size(from.clone(), same.clone());
+        self.tell(write, window, cx);
+        self.remember_as("island/size".into(), Word::TabSize.shared(app_kit::Theme::of(cx).lang),
+            Some(Before::Size(Box::new((from, same)))), crate::fresh::topics::Stage::Writing(self.changes), cx);
+        self.reload(cx);
+    }
+
+    pub(in crate::fresh) fn size_input(&mut self, event: &app_kit::form::FormEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let app_kit::form::FormEvent::Change { key, value: value @ Value::Number(_) } = event else { return false };
+        if !matches!(key.as_ref(), "island/panel.width" | "island/panel.height" | "island/bar_width_extra"
+            | "island/bar_fixed_width" | "island/bar_strip_percent" | "island/bar_height" | "island/peek.wider" | "island/peek.taller") {
+            return false;
+        }
+        let from = self.known.island.clone();
+        let mut next = from.clone();
+        if island::store(&mut next, &self.known.facts, key, value) {
+            self.commit_size(from, next, window, cx);
+        } else {
+            self.say_problem(Word::NotSaved, "", cx);
+        }
+        true
     }
 
     pub(in crate::fresh) fn size_moved(&mut self, event: &FormMoved, cx: &mut Context<Self>) {

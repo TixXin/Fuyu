@@ -60,6 +60,20 @@ impl FreshSettings {
                 }
                 sections
             }
+            page if pages::is_size(page) => {
+                let mut spec = self.topic_spec(theme)?;
+                if self.stage.exact {
+                    for field in spec.sections.iter_mut().flat_map(|s| &mut s.fields) {
+                        if let app_kit::form::Control::Slider { limits, value, unit, .. } = &field.control {
+                            field.title = format!("{} · {}", field.title, unit.trim()).into();
+                            let mut limits = *limits;
+                            limits.step = limits.step.min(1.0);
+                            field.control = app_kit::form::Control::Number { limits, value: *value };
+                        }
+                    }
+                }
+                return Some(spec);
+            }
             _ => return self.topic_spec(theme),
         };
         Some(FormSpec {
@@ -76,6 +90,9 @@ impl FreshSettings {
         } else if self.loaded && pages::is_look(&self.at) {
             self.appearance_event(event, window, cx);
         } else if self.loaded {
+            if pages::is_size(&self.at) && self.size_input(event, window, cx) {
+                return;
+            }
             self.topic_event(event, window, cx);
         }
     }

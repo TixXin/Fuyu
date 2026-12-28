@@ -139,8 +139,61 @@ impl FreshSettings {
                 .child(div().min_w_0().flex_1().child(Text::plain("display-policy", label))).child(back)).into_any_element())
     }
 
+    fn size_options(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        let exact = self.stage.exact;
+        let edit = cx.weak_entity();
+        let mode = Button::new("size-entry", say(if exact { ("改用滑块", "Use sliders") } else { ("精确输入", "Enter values") }, lang))
+            .size(Size::S).on_press(move |window, cx| {
+                let _ = edit.update(cx, |this, cx| {
+                    this.stage.exact = !exact;
+                    this.fill(window, cx);
+                    cx.notify();
+                });
+            });
+        let mut row = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S)).child(mode);
+        let mut sheet = div().w_full().flex().flex_col().gap(theme.space(Size::S));
+        if self.at == pages::OPEN_PANEL {
+            let set = &self.known.island;
+            let size = set.panel;
+            for (w, h) in [(480, 320), (640, 400), (800, 480)] {
+                let this = cx.weak_entity();
+                row = row.child(Button::new(("panel-preset", w as usize), format!("{w} × {h}")).size(Size::S)
+                    .on_press(move |window, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            let from = this.known.island.clone();
+                            let mut to = from.clone();
+                            to.panel.width = f64::from(w);
+                            to.panel.height = f64::from(h);
+                            this.commit_size(from, to, window, cx);
+                        });
+                    }));
+            }
+            let own = self.stage.island.as_ref().and_then(|picture| picture.read(cx).picture_size().own);
+            let message = if let Some(id) = own && let Some(own) = set.page_sizes.get(&id) {
+                let name = self.known.facts.pages.iter().find(|page| page.key == id)
+                    .map(|page| self.known.facts.page_name(page, lang)).unwrap_or_else(|| id.into());
+                format!("{} · {} × {} px · {}", name, own.width, own.height,
+                    say(("拖动修改该页，下面设置基础尺寸", "Drag to resize this page. Controls below set the base size."), lang))
+            } else {
+                format!("{} · {} × {} px", say(("基础尺寸", "Base size"), lang), size.width, size.height)
+            };
+            sheet = sheet.child(Text::plain("size-source", message).size(Size::S).lines(3));
+            if let Some(real) = self.real() && let Some((screen, _)) = real.read(cx).island_displays().into_iter().find(|(_, here)| *here) {
+                let scale = f64::from(screen.scale) * set.expanded_scale;
+                if (size.width * scale > f64::from(screen.work.width())) || (size.height * scale > f64::from(screen.work.height())) {
+                    sheet = sheet.child(Text::plain("size-fit", say(("缩放后超出当前屏幕工作区，实际显示会受限", "Scaled size exceeds the current display workspace."), lang)).lines(2).paint(Tone::Warn));
+                }
+            }
+        }
+        sheet.child(row).into_any_element()
+    }
+
     pub(super) fn sample(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
+        if pages::is_size(&self.at) {
+            return Some(self.size_options(theme, cx));
+        }
         if self.at == pages::BEHAVIOR {
             return Some(Text::plain("behavior-summary", self.behavior_summary(lang)).lines(5).selectable(true).into_any_element());
         }
