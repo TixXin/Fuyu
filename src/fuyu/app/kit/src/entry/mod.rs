@@ -12,7 +12,7 @@ pub struct Entry {
     focus: Option<FocusHandle>,
     note: SharedString,
     icon: Option<IconSource>,
-    badge: Option<(SharedString, Tone)>,
+    badges: Vec<(SharedString, Tone)>,
     after: Vec<AnyElement>,
     on_press: Option<Press>,
 }
@@ -21,7 +21,7 @@ impl Entry {
     pub const HEIGHT: f32 = 58.0;
 
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), title: title.into(), name: None, focus: None, note: SharedString::default(), icon: None, badge: None, after: Vec::new(), on_press: None }
+        Self { id: id.into(), title: title.into(), name: None, focus: None, note: SharedString::default(), icon: None, badges: Vec::new(), after: Vec::new(), on_press: None }
     }
 
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
@@ -45,7 +45,7 @@ impl Entry {
     }
 
     pub fn badge(mut self, words: impl Into<SharedString>, tone: Tone) -> Self {
-        self.badge = Some((words.into(), tone));
+        self.badges.push((words.into(), tone));
         self
     }
 
@@ -62,7 +62,7 @@ impl Entry {
 
 impl RenderOnce for Entry {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, title, name, focus, note, icon, badge, after, on_press } = self;
+        let Self { id, title, name, focus, note, icon, badges, after, on_press } = self;
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let heading = div()
@@ -70,7 +70,7 @@ impl RenderOnce for Entry {
             .items_center()
             .gap(unit(8.0))
             .child(div().min_w_0().cut().sized(&theme, Size::M).child(title.clone()))
-            .children(badge.map(|(words, tone)| div().flex_none().child(Badge::text(words).paint(tone))));
+            .children(badges.into_iter().map(|(words, tone)| div().flex_none().child(Badge::text(words).paint(tone))));
         let words = div()
             .flex_1()
             .min_w_0()
