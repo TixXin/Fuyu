@@ -155,7 +155,7 @@ impl Bridge {
                 }
             }
             News::Live { plugin, name, seq, value } => self.live_put(plugin, name, seq, value, cx),
-            News::WidgetUpdate { plugin, instance, expected_revision, patch } => self.update_widget(&plugin, &instance, expected_revision, patch, cx),
+            News::WidgetUpdate { plugin, instance, expected_revision, patch } => self.receive_widget_update(&plugin, &instance, expected_revision, patch, cx),
             News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),
             News::Stay { plugin, on } => island.set_busy(&plugin, on, window, cx),
             News::Plugins => self.book(island, cx),

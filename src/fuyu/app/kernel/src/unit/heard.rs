@@ -164,7 +164,13 @@ impl Unit {
                 self.shared.tell(News::Live { plugin: self.id.clone(), name, seq, value });
             }
             Outbound::WidgetUpdate { instance, expected_revision, patch } => {
-                self.shared.tell(News::WidgetUpdate { plugin: self.id.clone(), instance, expected_revision, patch });
+                let Some(package) = &self.package else { return };
+                self.shared.tell(News::WidgetUpdate {
+                    plugin: self.id.clone(),
+                    instance,
+                    expected_revision,
+                    patch: crate::WidgetPatch::new(package, patch),
+                });
             }
             Outbound::Changed { surface, list } => {
                 self.shared.tell(News::Changed {
