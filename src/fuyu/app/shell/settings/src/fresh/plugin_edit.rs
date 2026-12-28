@@ -150,9 +150,8 @@ impl Patch {
             let condition = self.condition?;
             store::check_write_value(&condition.field, value.as_ref())?;
             let key = condition.field.key.clone();
-            self.session.patch_one(source, &self.plugin, &key, value, self.serial, |expected, changed_at| {
-                condition.check(expected, changed_at)
-            })
+            let check = condition.before_write(source, value.as_ref());
+            self.session.patch_one(source, &self.plugin, &key, value, self.serial, check)
         });
         if let Err(error) = result {
             let _ = self.stopped.set(error);
@@ -356,7 +355,9 @@ impl FreshSettings {
         };
         let patch = Patch {
             session: target.session.clone(), stopped: owner.stopped.clone(), plugin, serial,
-            condition: condition::Condition::capture(entry, &target.field, owner.answered),
+            condition: condition::Condition::capture(entry, &target.field, owner.answered).and_then(|condition| {
+                condition.with_input(&target.snapshot, &target.row, &input.value, &stored, self.source.as_ref())
+            }),
             stored: stored.clone(),
         };
         self.plugin_edit.pending.insert(key, Pending { serial, input, stored });
