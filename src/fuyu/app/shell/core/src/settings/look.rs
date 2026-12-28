@@ -99,7 +99,7 @@ impl Default for LookSettings {
             fade_curve: FadeCurve::Smooth,
             fade_toward: FadeToward::Auto,
             fade_color: None,
-            fade_bar: false,
+            fade_bar: true,
             idle_dim: false,
             idle_dim_seconds: 30.0,
             idle_dim_opacity: 0.35,
