@@ -2,7 +2,7 @@ mod reel;
 
 use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, Background, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, rgb, size, transparent_black};
+use gpui::{App, Background, Bounds, Corners, Div, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, rgb, size, transparent_black};
 
 pub use self::reel::{Beat, Playing, Reel};
 use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
@@ -18,6 +18,9 @@ const HIGH: f32 = 34.0;
 const DEEP_HIGH: f32 = 50.0;
 const DEEP: u32 = 0x24_4a80;
 const PALE: u32 = 0xc8_d5e8;
+const PLAY: f32 = 17.0;
+const PLAY_GROWS: f32 = 2.0;
+const PLAY_REACH: f32 = 24.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colors {
@@ -139,6 +142,45 @@ impl LookCard {
     }
 }
 
+fn play_key(card: &ElementId, is_playing: bool, hover: Hover, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    let over = window.use_keyed_state((card.clone(), "over"), cx, |_, _| Tween::new(0.0));
+    let near = over.read(cx).now(window, cx);
+    let is_lit = is_playing || over.read(cx).target() > 0.5;
+    let theme = Theme::of(cx);
+    let (ground, ink) = if is_lit { (theme.colors.accent, theme.colors.on_accent) } else { (rgb(DARK_INK).opacity(0.45).into(), rgb(LIGHT_INK).into()) };
+    let key = div()
+        .size(unit(PLAY + PLAY_GROWS * near))
+        .rounded_full()
+        .bg(ground)
+        .border(px(1.0))
+        .border_color(rgb(LIGHT_INK).opacity(0.28))
+        .text_color(ink)
+        .pl(unit(1.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(Icon::new("play").size(Size::Xs).scale(0.8));
+    div()
+        .id((card.clone(), "play"))
+        .absolute()
+        .bottom(unit(AROUND + NAMED * 0.5 - PLAY_REACH * 0.5))
+        .left_0()
+        .size(unit(PLAY_REACH))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_default()
+        .on_hover(move |inside, window, cx| {
+            over.update(cx, |over, cx| {
+                over.aim(f32::from(u8::from(*inside)), cx);
+                cx.notify();
+            });
+            hover(*inside, window, cx);
+        })
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(key)
+}
+
 fn glinted(island: Bounds<gpui::Pixels>, along: f32, high: gpui::Pixels, window: &mut Window) {
     let (long, clear, lit) = (island.size.width * 0.26, rgb(LIGHT_INK).opacity(0.0), rgb(LIGHT_INK));
     let left = island.left() + (island.size.width - long * 2.0) * along;
@@ -204,6 +246,7 @@ impl RenderOnce for LookCard {
             None => scene.map(|(scene, wall)| (Beat::from(scene), wall)),
         };
         let along = self::reel::gone(playing, window, cx);
+        let play = on_hover.map(|hover| play_key(&id, playing.is_some(), hover, window, cx));
         let told = played.as_ref().filter(|(beat, _)| beat.tag > 0.0 && !tag.is_empty()).map(|(beat, _)| (beat.scene.high, beat.tag));
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
@@ -266,7 +309,10 @@ impl RenderOnce for LookCard {
                 .bg(rgb(LIGHT_INK).opacity(0.35))
                 .child(div().h_full().w(gpui::relative(along)).rounded_full().bg(theme.colors.accent))
         }));
-        let art = art.child(div().absolute().left(unit(AROUND)).right(unit(AROUND)).bottom(unit(AROUND)).flex().justify_center().child(label));
+        let beside = if play.is_some() { PLAY_REACH - 2.0 } else { AROUND };
+        let art = art
+            .child(div().absolute().left(unit(beside)).right(unit(beside)).bottom(unit(AROUND)).flex().justify_center().child(label))
+            .children(play);
         let spoken = if note.is_empty() { name } else { format!("{name}, {note}").into() };
         div()
             .id(id)
@@ -294,7 +340,6 @@ impl RenderOnce for LookCard {
                 move |style| style.bg(hover)
             })
             .active(|style| style.opacity(0.7))
-            .when_some(on_hover, |made, hover| made.on_hover(move |over, window, cx| hover(*over, window, cx)))
             .when_some(on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
             .child(art)
     }

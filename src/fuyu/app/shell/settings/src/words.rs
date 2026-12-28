@@ -221,7 +221,7 @@ words! {
     Themes: "配色", "Colors";
     Materials: "材质", "Material";
     MaterialsTip: "岛的底是实的，还是透出后面", "Whether the island is solid or shows what is behind it";
-    ThemesTip: "停在左上角的播放键上先试穿，点卡片换上", "Rest on a play key to try it on, click the card to wear it";
+    ThemesTip: "停在左下角的播放键上先试穿，点卡片换上", "Rest on a play key to try it on, click the card to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
     ShownWhich: "只看哪些", "Which ones to show";
