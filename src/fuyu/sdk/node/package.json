@@ -1,7 +1,10 @@
 {
   "name": "@fuyu/plugin",
   "version": "0.1.0",
+  "description": "Write Fuyu plugins for Node",
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/TixXin/fuyu.git", "directory": "src/fuyu/sdk/node" },
+  "publishConfig": { "access": "public" },
   "type": "module",
   "engines": { "node": ">=22.12" },
   "exports": {

@@ -2,9 +2,9 @@
 
 ## 1. 声明入口 / Declare the entry
 
-运行 `fuyu plugin new counter --runtime node --author me --sdk <sdk目录>`。目录可以指向 `sdk` 或 `sdk/node`。不传 `--sdk` 时模板使用版本号。开发包发布前请用本地路径。在新目录执行 `npm install --ignore-scripts`，保留锁文件。
+运行 `fuyu plugin new counter --runtime node --author me --sdk <sdk目录>`。目录可以指向 `sdk` 或 `sdk/node`。不传 `--sdk` 时模板按版本号从 npm 取开发包；要改开发包本身时才传本地路径。在新目录执行 `npm install --ignore-scripts`，保留锁文件。
 
-Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. The path can point to `sdk` or `sdk/node`. Without it, the template requests a version from the registry. Use a local path until publication. Run `npm install --ignore-scripts` in the project and keep the lockfile.
+Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. The path can point to `sdk` or `sdk/node`. Without it, the template takes that version of the SDK from npm; pass a local path only when you are changing the SDK itself. Run `npm install --ignore-scripts` in the project and keep the lockfile.
 
 | 项目 / Field | 约定 / Rule |
 |---|---|
