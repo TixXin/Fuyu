@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::HashSet,
+    collections::HashMap,
     rc::{Rc, Weak},
     sync::Arc,
 };
@@ -26,7 +26,7 @@ struct Host {
     kernel: Arc<Kernel>,
     mount: Box<Mount>,
     slots: RefCell<Vec<Weak<ViewSlot>>>,
-    seen: RefCell<HashSet<(String, Surface)>>,
+    editors: RefCell<HashMap<(String, Surface), WindowId>>,
 }
 
 #[derive(Clone)]
@@ -93,7 +93,7 @@ impl ViewHost {
         kernel: Arc<Kernel>,
         mount: impl Fn(&Rc<ViewSlot>, Node, Option<Draft>, &mut Window, &mut App) -> Option<Draw> + 'static,
     ) -> Self {
-        Self(Rc::new(Host { kernel, mount: Box::new(mount), slots: RefCell::default(), seen: RefCell::default() }))
+        Self(Rc::new(Host { kernel, mount: Box::new(mount), slots: RefCell::default(), editors: RefCell::default() }))
     }
 
     pub fn provide(cx: &mut App, get: impl Fn(WindowId) -> Option<Self> + 'static) {
@@ -121,7 +121,9 @@ impl ViewHost {
                 other.editable.set(false);
             }
         }
-        slot.editable.set(self.0.seen.borrow_mut().insert((slot.plugin.clone(), slot.surface.clone())));
+        let window = slot.window.window_id();
+        let editor = *self.0.editors.borrow_mut().entry((slot.plugin.clone(), slot.surface.clone())).or_insert(window);
+        slot.editable.set(editor == window);
         self.0.slots.borrow_mut().push(Rc::downgrade(slot));
         slot.active.set(true);
         if first {

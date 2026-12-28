@@ -107,7 +107,7 @@ impl FreshSettings {
         };
         if needs_plugin(&target).is_none_or(|plugin| self.known.facts.has_plugin(plugin)) {
             self.turn_to(&target, window, cx);
-            self.reload(cx);
+            self.point_wanted(cx);
         } else if !self.known.facts.trouble.is_running || self.plugin_form.kernel.is_none() && self.known.facts.cards.is_empty() {
             self.later = Some(target);
         } else {
