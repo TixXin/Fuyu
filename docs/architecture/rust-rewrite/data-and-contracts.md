@@ -402,7 +402,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 | `…\Explorer\StartupApproved\Run` | 只读；首字节是奇数＝用户在任务管理器里关了，开关旁写明原因 | 系统；真卸载时卸载器删掉里面的 `Fuyu`，升级和重装不删 |
 | `Software\Classes\fuyu` | `fuyu://` 协议，命令 `"<exe>" "%1"` | 应用每次启动时，开发版不写；安装器不写，所以装完没开过时链接打不开 |
 | `.fuyu`（`Fuyu Plugin Package`）、`.fuyuaction`（`Fuyu Action`） | 双击装插件、导入动作 | 安装器 |
-| `.json` 的打开方式（`Fuyu.ActionFile`） | 只加进「打开方式」，不抢默认；给旧的 `.fuyu-action.json` 用 | 应用每次启动时，开发版不写 |
+| `.json` 的打开方式（`Fuyu.ActionFile`） | 只清不写（D299）：唯一的候选会被 Windows 当成默认程序。旧版连 `Fuyu.ActionFile` 键一起删，用户把 `.json` 默认选成浮屿的留到卸载；新版留着这个键，插件登记文件类型要用，但不许登记 `.json` | 应用每次启动时，开发版不动 |
 | `Software\Classes\Fuyu.File.Open`、`*\shell\Fuyu`、`.<扩展名>\OpenWithProgids` | 系统右键「浮屿」和打开方式，`fuyu-shell-integration` 开了才写；命令 `"<exe>" --shell-open "%1"`，右键的多带 `--context-menu`；扩展名 ≤128 个，可执行类扩展名不许 | 应用；台账 `shell-integration.json` |
 
 - 旧值 `FocuSD Island` 换成新的后删掉。
@@ -716,7 +716,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 
 - 表里写着「没核实」的格子。
 - 用户在应用里移除钩子后，靠什么记住不再自动装；- 检查更新的「20 秒」是每个地址各算，还是合起来算。
-- msi 安装包和商店版的安装范围、卸载行为；卸载后 `Software\Classes\fuyu` 和 `Fuyu.ActionFile` 会不会留下。
+- msi 安装包和商店版的安装范围、卸载行为；卸载后 `Software\Classes\fuyu` 会不会留下。
 - `fuyu-settings` 每个字段的默认值和取值范围不在这份里，这次只核了它们的同步方式。
 - `agent-*` 状态类小文件坏了当空，是看读文件的代码得出的，没逐个试。
 - 商店版（MSIX）里注册表和应用数据的重定向会不会改变上面的路径。

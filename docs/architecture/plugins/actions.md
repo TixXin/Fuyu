@@ -523,12 +523,13 @@
 
 ### 双击就进浮屿：`.fuyuaction`
 
-最初导出的是 `.fuyu-action.json`，最后一段是 `.json`。Windows 资源管理器和 macOS 访达都只按最后一段认文件类型，没法只关联这一种文件而不抢走所有 JSON，只能把浮屿登记成 `.json` 的「打开方式」候选，双击打不进浮屿。用户因此定了单段后缀 `.fuyuaction`（2026-12-01）：
+最初导出的是 `.fuyu-action.json`，最后一段是 `.json`。Windows 资源管理器和 macOS 访达都只按最后一段认文件类型，没法只关联这一种文件而不抢走所有 JSON，当时只能把浮屿登记成 `.json` 的「打开方式」候选，双击打不进浮屿。用户因此定了单段后缀 `.fuyuaction`（2026-12-01）：
 
 - 导出只写 `.fuyuaction`，内容和以前一样是两格缩进的动作 JSON。插件数据目录里存动作用的文件名、市场仓库里的路径不变，仍是 `.fuyu-action.json`。
-- 关联写在 `tauri.conf.json` 的 `bundle.fileAssociations`：Windows 安装包注册 `.fuyuaction`（卸载时删）；Mac 的 `Info.plist` 导出 UTI `com.tixxin.fuyu.action`，遵从 `public.json`（访达的快速查看按 JSON 显示），浮屿是它的 `Owner`。`tauri.macos.conf.json` 的 `fileAssociations` 会整个替换基础配置的数组，所以 `.fuyu`、`.fuyuaction` 两条在那里各写一遍。MSIX 清单的 `fuyuaction` 关联同时列 `.fuyuaction` 和 `.json`。
+- 关联写在 `tauri.conf.json` 的 `bundle.fileAssociations`：Windows 安装包注册 `.fuyuaction`（卸载时删）；Mac 的 `Info.plist` 导出 UTI `com.tixxin.fuyu.action`，遵从 `public.json`（访达的快速查看按 JSON 显示），浮屿是它的 `Owner`。`tauri.macos.conf.json` 的 `fileAssociations` 会整个替换基础配置的数组，所以 `.fuyu`、`.fuyuaction` 两条在那里各写一遍。MSIX 清单的 `fuyuaction` 关联只列 `.fuyuaction`。
 - 双击时浮屿没在运行：文件路径是启动参数（Mac 是 `RunEvent::Opened`），岛起来 1.5 秒后打开设置页；已经在运行：Windows 经单实例插件把参数转给正在运行的浮屿，Mac 由系统发 `Opened` 给它。两种都汇到同一个确认框。
-- 旧文件照样能导入：「打开方式」候选（Windows 的 `OpenWithProgids`，Mac 的 `public.json` `Alternate`）和拖进设置页都还在，文件名规则两种都认。
+- 旧文件照样能导入：设置「动作」页点「导入文件」或拖进去，文件名规则两种都认；Mac 的「打开方式」里也还有浮屿（`public.json` 的 `Alternate`）。
+- **Windows 上不登记 `.json`**（2026-12-27 起，D299 / issue #2517）：以前每次启动都把 `Fuyu.ActionFile` 写进 `HKCU\Software\Classes\.json\OpenWithProgids`，本意只是候选。但扩展名没有默认程序、候选又只有一个时，Windows 直接拿这个候选当关联程序，没装过 JSON 编辑器的电脑上所有 `.json` 都变成了「Fuyu Action」。现在启动时只清不写：删掉 `.json` 下自己的那个值和 `Fuyu.ActionFile` 键，别的程序的登记不动；用户自己把 `.json` 的默认程序选成浮屿的（`FileExts\.json` 的 `UserChoice` / `UserChoiceLatest`），键留到卸载时再删。通用扩展名都不要登记，`tests/scripts/build/windows-file-types.test.mjs` 核对各安装包只认领 `.fuyu` 和 `.fuyuaction`。
 - 开发 lane（`pnpm tauri dev`）不写注册表，也没有安装包，在开发版里双击不会进来，只能拖。
 
 ### 导入确认和「未经审核」
