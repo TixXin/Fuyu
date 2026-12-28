@@ -1,4 +1,5 @@
 mod edits;
+mod records;
 #[cfg(test)]
 mod tests;
 
@@ -26,6 +27,7 @@ enum Issue {
     Busy,
     Path,
     Invalid,
+    Blocked,
     Failed,
 }
 
@@ -47,6 +49,9 @@ impl Issue {
             Self::Busy => spec::text(lang, "插件正忙，等一会儿再改", "Plugin busy. Review before editing again."),
             Self::Path => spec::text(lang, "看看路径、类型和扩展名对不对", "Check the path, type and extension."),
             Self::Invalid => spec::text(lang, "看看格式和大小对不对", "Check the format and size of the settings."),
+            Self::Blocked => spec::text(lang,
+                "列表有改动已隐藏或停用，未保存。重新启用并通过检查后会保存整表，也可以还原列表。",
+                "Some edits are hidden or disabled. List not saved. Re-enable them to save the full list once valid, or reset it."),
             Self::Failed => spec::text(lang, "没存上，看一眼现在的值再改", "Could not save plugin settings. Review before editing again."),
         }
     }
@@ -167,6 +172,7 @@ impl Patch {
                 match kernel {
                     None => Err(Issue::Failed),
                     Some(_) if !valid => Err(Issue::Path),
+                    Some(_) if !self.records_allowed(expected.values()) => Err(Issue::Blocked),
                     Some(kernel) => kernel.patch_settings(&manifest.id, expected, self.values, self.clear)
                         .await.map_err(Issue::from),
                 }
@@ -290,12 +296,23 @@ impl SettingsWindow {
                 owner.project(entry);
             }
         }
-        if saved.is_empty() {
+        let drafts = self.facts.entries.iter().any(|entry| !entry.values.drafts.is_empty());
+        if saved.is_empty() && !drafts {
             self.respec_form(window, cx);
             self.look_up(cx);
             return;
         }
-        let made = self.form_with_plugin_views(self.chosen.as_deref());
+        let mut made = self.form_with_plugin_views(self.chosen.as_deref());
+        if drafts {
+            for field in made.sections.iter_mut().flat_map(|section| &mut section.fields) {
+                if field.wrong.is_empty() && matches!(field.control, app_kit::form::Control::Records { .. })
+                    && let Some((plugin, key)) = spec::parts(&field.key)
+                    && self.plugin_entry(plugin).is_some_and(|entry| entry.values.drafts.contains_key(key))
+                {
+                    field.wrong = Issue::Blocked.message(self.lang);
+                }
+            }
+        }
         self.look_up(cx);
         for (index, values) in saved {
             self.facts.entries[index].values = values;
