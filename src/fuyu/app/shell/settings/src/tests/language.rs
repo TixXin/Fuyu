@@ -4,27 +4,27 @@ use gpui::{Role, TestAppContext};
 
 use super::{
     source::Said,
-    window::{has, press, show},
+    screen::{changes, has, press, show},
 };
 use crate::{Target, pages::GENERAL};
 
 #[gpui::test]
 fn a_language_can_be_picked_and_put_back(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(GENERAL), 980.0);
-    press(cx, Role::RadioButton, "中文");
+    press(cx, Role::ComboBox, "App language");
+    press(cx, Role::ListBoxOption, "中文");
     assert_eq!(told.take(), [Said::Language(Language::Chinese)]);
-    press(cx, Role::Tab, "Home");
-    press(cx, Role::Tab, "Changed by me");
+    changes(cx);
     assert!(has(cx, "General") && has(cx, "Language"));
-    press(cx, Role::Tab, "General");
-    press(cx, Role::RadioButton, "Follow the system");
+    press(cx, Role::ComboBox, "App language");
+    press(cx, Role::ListBoxOption, "Follow the system");
     assert_eq!(told.take(), [Said::Language(Language::System)]);
 }
 
 #[gpui::test]
 fn the_window_speaks_the_new_language_while_it_is_open(cx: &mut TestAppContext) {
     let (_, _, cx) = show(cx, Target::Page(GENERAL), 980.0);
-    assert!(has(cx, "Follow the system") && !has(cx, "跟随系统"));
+    assert!(has(cx, "App language") && !has(cx, "界面语言"));
     let spec = Spec {
         lang: Lang::Zh,
         ..Spec::default()
@@ -34,6 +34,6 @@ fn the_window_speaks_the_new_language_while_it_is_open(cx: &mut TestAppContext) 
         window.refresh();
     });
     cx.run_until_parked();
-    assert!(has(cx, "跟随系统") && has(cx, "通用") && !has(cx, "Follow the system"));
+    assert!(has(cx, "界面语言") && has(cx, "通用") && !has(cx, "App language"));
     assert_eq!(cx.window_title().as_deref(), Some("设置"));
 }

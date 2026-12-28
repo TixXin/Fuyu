@@ -14,7 +14,7 @@ use app_kit::{
 use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 use super::{FreshSettings, body::headed, pages};
-use crate::{Act, Card, Word, spec::said, window::plugins::did};
+use crate::{Act, Card, Word, spec::said, card_state::did};
 
 const FIRST: usize = 5;
 

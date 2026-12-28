@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::{
     AtLogin, Deputy, Entry, Hook, MacSettings, News, Phone, Reopen, Reporting, Searching, Step, Tell, Trouble,
-    Watching, commands::Command, place::Place, proxy::Proxy, shop::Shop, spec::said,
+    Watching, commands::Command, proxy::Proxy, shop::Shop, spec::said,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -277,10 +277,6 @@ pub trait Source: Send + Sync + 'static {
         Err(crate::IslandError::Unavailable)
     }
 
-    fn island_failures(&self) -> Option<crate::IslandFailures> {
-        None
-    }
-
     fn read_behavior(&self) -> Result<crate::BehaviorSnapshot, crate::BehaviorError> {
         Err(crate::BehaviorError::Unavailable)
     }
@@ -465,10 +461,6 @@ pub trait Source: Send + Sync + 'static {
     fn open_permission(&self, name: &str) -> Result<(), String>;
 
     fn watch_permissions(&self, tell: Tell) -> Option<Watching>;
-
-    fn place(&self) -> Option<Place>;
-
-    fn set_place(&self, place: Place);
 
     fn facts(&self) -> Facts;
 

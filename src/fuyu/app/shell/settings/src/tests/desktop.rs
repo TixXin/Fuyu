@@ -4,25 +4,20 @@ use std::sync::Arc;
 
 use app_kernel::PluginRecord;
 use app_kit::{
-    Lang, Spec, Theme,
-    form::{Field, Value},
-    install,
-};
+    Lang, form::{Field, Value}};
 use app_shell_core::desktop::{frame::Frame, ground::Home, settings::Saved};
 use fuyu_api::PluginRuntime;
-use gpui::{Role, TestAppContext, VisualTestContext, accesskit::Toggled, px, size};
+use gpui::{Role, TestAppContext, VisualTestContext, accesskit::Toggled};
 use tea::{ID, with_tea};
 
 use super::{
     lock,
     source::{Said, Told, offer},
-    window::{nodes, press, wait},
-};
+    screen::{nodes, open_on, press, wait}};
 use crate::{
-    SettingsWindow, Source, Target, Word,
+    Source, Target, Word,
     desktop::{sections, store},
-    pages::DESKTOP,
-};
+    pages::DESKTOP};
 
 fn fields(now: &Saved, lang: Lang) -> Vec<Field> {
     let offers = [offer("tea#card"), offer("tea#pot")];
@@ -72,16 +67,7 @@ fn the_page_says_how_many_old_cards_wait() {
 }
 
 fn turn_on(cx: &mut TestAppContext, source: Arc<dyn Source>) -> &mut VisualTestContext {
-    let spec = Spec {
-        lang: Lang::En,
-        ..Spec::default()
-    };
-    cx.update(|cx| install(Theme::new(&spec), cx));
-    let (_, cx) = cx.add_window_view(|window, cx| {
-        SettingsWindow::new(source, Target::Page(DESKTOP), window, cx)
-    });
-    cx.simulate_resize(size(px(980.0), px(900.0)));
-    cx.simulate_accessibility_activation();
+    let (_, cx) = open_on(cx, source, Target::Page(DESKTOP), 980.0);
     wait(cx);
     press(cx, Role::Switch, "Show widgets on the desktop");
     cx

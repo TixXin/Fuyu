@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod probe;
 mod about;
 mod appearance;
 mod backup;
@@ -74,7 +76,7 @@ use gpui::{
 use serde::{Deserialize, Serialize};
 
 use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
-use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, window::writes::Writes};
+use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, writes::Writes};
 
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
@@ -160,7 +162,7 @@ pub struct FreshSettings {
 
 impl FreshSettings {
     #[cfg(test)]
-    fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::make(opened, false, window, cx)
     }
 
@@ -202,7 +204,7 @@ impl FreshSettings {
             };
             this.keep(SIDEBAR, side, cx);
         });
-        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::window::hits::sounds_like));
+        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::hits::sounds_like));
         let plugin_edit = plugin_edit::State::new(&form, window, cx);
         let mut heard = vec![
             moved,
@@ -212,7 +214,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | pages::SOURCES | crate::pages::LAYOUT))
+                    && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | crate::pages::PERMISSIONS | pages::SOURCES | crate::pages::LAYOUT))
                 {
                     this.reload(cx);
                 }

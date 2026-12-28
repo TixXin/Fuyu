@@ -57,7 +57,7 @@ impl FreshSettings {
                 List::Chosen => now.scenes.apps = add(&now.scenes.apps, &app.process, &app.name),
                 List::Never => now.scenes.never_fullscreen = add(&now.scenes.never_fullscreen, &app.process, &app.name),
             }
-            source.set_island(&now).map(|_| ())
+            source.set_island(&now)
         }, window, cx);
         self.remember(row::key(list.path()), title.into(), Some(Before::Value(Value::Many(names))), cx);
     }

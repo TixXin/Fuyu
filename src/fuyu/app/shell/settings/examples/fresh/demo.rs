@@ -33,7 +33,7 @@ use app_shell_settings::{
     FreshFacts, PluginPatchError, PluginSnapshot, SecretError,
     NoticeEdit, NoticeSave, NoticeSaveError, NoticeSnapshot,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
-    DesktopSave, GeneralSave, MacSettings, Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
+    DesktopSave, GeneralSave, MacSettings, Moved, Offer, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
     Stock, Tell, Trouble, Watching, good_icon,
 };
 use fuyu_api::{Setting, SettingKind, Words};
@@ -630,12 +630,6 @@ impl Source for Demo {
     fn watch_permissions(&self, _: Tell) -> Option<Watching> {
         None
     }
-
-    fn place(&self) -> Option<Place> {
-        None
-    }
-
-    fn set_place(&self, _: Place) {}
 
     fn facts(&self) -> Facts {
         if self.empty {

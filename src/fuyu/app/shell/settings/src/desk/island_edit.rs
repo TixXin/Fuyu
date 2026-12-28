@@ -1,6 +1,5 @@
 mod apps;
 mod fields;
-mod feedback;
 mod gesture;
 #[cfg(test)]
 mod tests;
@@ -15,8 +14,6 @@ use serde_json::{Value, json};
 use super::{Desk, ISLAND, WINGS};
 use crate::{BarItemsSave, BehaviorError, BehaviorSnapshot, Facts, Source, row::PREFIX};
 use IslandError::{Conflict, Invalid, Unavailable, WriteFailed};
-pub(crate) use feedback::Failure;
-pub use feedback::IslandFailures;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IslandError {
@@ -140,15 +137,6 @@ impl IslandEdit {
             Operation::Rule(rule) => rule.current(raw),
             Operation::List(list) => list.current(raw),
             Operation::Bar { after, .. } => placements(raw).as_ref() == Ok(after),
-        }
-    }
-
-    pub(crate) fn slots(&self) -> Vec<(Vec<String>, bool)> {
-        match &self.op {
-            Operation::Fields(patch) => patch.slots(),
-            Operation::Rule(rule) => rule.slots(),
-            Operation::List(list) => vec![(vec!["scenes".into(), list.name.into()], true)],
-            Operation::Bar { .. } => vec![(vec!["bar_items".into()], true)],
         }
     }
 }

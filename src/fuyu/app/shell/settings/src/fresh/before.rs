@@ -4,8 +4,8 @@ use futures::channel::oneshot;
 use gpui::{Context, SharedString, Window};
 use serde_json::Value as Json;
 
-use super::{FreshSettings, kept::{Widgets, read}, pages};
-use crate::{Proxy, Source, desktop, proxy, spec, tray, window::writes::Write};
+use super::{FreshSettings, kept::{Widgets, read}, pages, topics::Stage};
+use crate::{Proxy, Source, desktop, proxy, spec, tray, writes::Write};
 
 #[derive(Clone, Copy)]
 pub(super) enum Again {
@@ -47,7 +47,7 @@ impl FreshSettings {
         let Some(write) = self.known.put_widgets(key, &widgets) else { return true };
         let (sent, answer) = oneshot::channel();
         self.tell(move |source| {
-            let result = write(source).map(|_| ());
+            let result = write(source);
             let _ = sent.send(result.is_ok());
             result
         }, window, cx);
@@ -63,9 +63,9 @@ impl FreshSettings {
                     let title = this.known.facts.widgets.iter()
                         .find(|offer| desktop::card_key(&offer.key) == key)
                         .map_or_else(|| key.clone(), |offer| offer.name(lang));
-                    this.remember(key, title, Some(Before::Widgets(widgets)), cx);
+                    this.remember_as(key, title, Some(Before::Widgets(widgets)), Stage::Missed, cx);
                 }
-                Again::Restore => this.keep_restore_undo(key, Before::Widgets(widgets), cx),
+                Again::Restore => this.miss_restore_undo(key, Before::Widgets(widgets), cx),
             });
         }).detach();
         true
@@ -102,7 +102,7 @@ impl FreshSettings {
             }
             Before::Widgets(widgets) => return self.put_widgets_back(key, widgets, Again::Page, window, cx),
         };
-        self.tell(move |source| write(source).map(|_| ()), window, cx);
+        self.tell(write, window, cx);
         self.reload(cx);
         true
     }

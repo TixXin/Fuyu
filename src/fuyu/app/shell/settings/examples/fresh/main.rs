@@ -1,4 +1,4 @@
-#[path = "../settings/demo.rs"]
+#[path = "demo.rs"]
 mod demo;
 mod island;
 mod items;

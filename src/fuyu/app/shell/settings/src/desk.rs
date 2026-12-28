@@ -50,7 +50,6 @@ use crate::{
     Reporting, Searching, Seller, Source, Step, Store, Tell, Updater, Watching,
     commands::NotFree,
     permissions,
-    place::Place,
     proxy::{Proxy, ProxyPassword},
 };
 
@@ -63,7 +62,6 @@ const TRAY: &str = "tray";
 const WINGS: &str = "wings";
 const MAC: &str = "mac";
 const PROXY: &str = "proxy";
-const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
 const NO_MARKET: &str = "this copy has no market";
 const NOT_READY: &str = "the plugins are not running";
@@ -82,7 +80,6 @@ pub struct Desk {
     kept: Preferences,
     restoration: std::sync::OnceLock<Box<dyn Fn() -> Option<Subscription> + Send + Sync>>,
     save_issues: crate::SaveIssues,
-    island_failures: crate::IslandFailures,
     widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
@@ -102,7 +99,6 @@ impl Desk {
             kept,
             restoration: Default::default(),
             save_issues: Default::default(),
-            island_failures: Default::default(),
             widget_targets: Default::default(),
             kernel: Mutex::new(None),
             password: Mutex::new(None),
@@ -404,10 +400,6 @@ impl Source for Desk {
         island_edit::save(self, edit)
     }
 
-    fn island_failures(&self) -> Option<crate::IslandFailures> {
-        Some(self.island_failures.clone())
-    }
-
     fn read_behavior(&self) -> Result<BehaviorSnapshot, BehaviorError> {
         behavior_edit::read(&self.kept)
     }
@@ -612,14 +604,6 @@ impl Source for Desk {
 
     fn watch_permissions(&self, tell: Tell) -> Option<Watching> {
         Some(self.grants()?.watch(tell))
-    }
-
-    fn place(&self) -> Option<Place> {
-        self.kept.get(WINDOW).ok().flatten()
-    }
-
-    fn set_place(&self, place: Place) {
-        let _ = self.kept.set(WINDOW, &place);
     }
 
     fn plugin_states(&self) -> Option<app_kernel::PluginStates> {

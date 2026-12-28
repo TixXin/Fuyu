@@ -10,7 +10,7 @@ use crate::{
     NoticeSaveError::{Conflict, InvalidData, Unavailable, WriteFailed},
     NoticeSeconds, NoticeSnapshot, NoticeValue, SaveIssues,
     SaveOutcome::{Cancelled, NeedsCheck, NotWritten, Saved, Unknown},
-    SaveTarget, Source, window::writes::Writes,
+    SaveTarget, Source, writes::Writes,
 };
 
 fn snapshot(raw: Value) -> NoticeSnapshot {

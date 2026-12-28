@@ -16,7 +16,7 @@ use serde_json::json;
 use crate::{
     Desk, GeneralSave, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveTarget, SaveWindow, Source,
     tests::{entry, setting, source::{Told, offer}},
-    window::writes::Writes,
+    writes::Writes,
 };
 
 use SaveOutcome::{Cancelled, NeedsCheck, NotWritten, Saved, Unknown};

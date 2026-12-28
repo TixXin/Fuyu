@@ -95,7 +95,7 @@ impl FreshSettings {
         row.not_free = None;
         let Some(original) = original else {
             let (plugin, command) = (plugin.to_owned(), command.to_owned());
-            self.tell(move |source| source.set_key(&plugin, &command, kept.as_deref()), window, cx);
+            self.tell(move |source| source.set_key(&plugin, &command, kept.as_deref()).map(|()| None), window, cx);
             self.reload(cx);
             return true;
         };

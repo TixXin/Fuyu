@@ -10,7 +10,7 @@ use super::{Condition, Entry, Error, Json, PluginSnapshot};
 use crate::{
     Desk, Source, spec,
     tests::{entry, hanging, lock, setting, source::{Said, Told}},
-    window::writes::Writes,
+    writes::Writes,
 };
 
 const ID: &str = "@demo/conditions";

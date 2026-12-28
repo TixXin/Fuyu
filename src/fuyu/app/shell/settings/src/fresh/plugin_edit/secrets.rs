@@ -5,7 +5,7 @@ use fuyu_api::{Setting, SettingKind};
 use gpui::{App, AppContext, Context, SharedString, Window};
 
 use super::{FreshSettings, PluginSnapshot, State, Word, pages, spec};
-use crate::{SecretError, fresh::topics::Stage, window::writes::Write};
+use crate::{SecretError, fresh::topics::Stage, writes::Write};
 
 #[derive(Default)]
 pub(super) struct Kept {

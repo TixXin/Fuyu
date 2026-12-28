@@ -7,7 +7,7 @@ use app_kit::{
 use app_shell_core::pages::layout::{Dock, Sides};
 use gpui::SharedString;
 
-use crate::{Card, Offer, Word, desktop, fresh::known::Known, island, spec::said, tray, window::hits::Query, wings};
+use crate::{Card, Offer, Word, desktop, fresh::known::Known, island, spec::said, tray, search::hits::Query, wings};
 
 pub(super) const BAR: &str = "bar";
 pub(super) const PAGES: &str = "pages";

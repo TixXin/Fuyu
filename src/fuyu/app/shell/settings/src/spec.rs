@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use app_kit::{
     Lang, Opt, Tone,
-    form::{Control, Field, Record, RecordEdit, Section, Value},
+    form::{Control, Field, Record, Section, Value},
     icon::IconSource,
     input::Limits,
 };
@@ -363,11 +363,6 @@ fn records(entry: &Entry, s: &Setting, d: &SettingDetails, name: &str, blocked: 
         rows, min: d.min_items, max: table::most(s), sortable: d.sortable.unwrap_or(false),
         changed: !s.default.is_null() && !same(value, &s.default),
     }
-}
-
-pub(crate) fn edit_records(entry: &Entry, s: &Setting, edit: &RecordEdit) -> Option<Json> {
-    if !entry.editable(s) { return None; }
-    table::edited(s, entry.draft(s), edit)
 }
 
 pub fn change(

@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::{entry, lock, setting, words};
 use crate::{
-    Act, Answer, Card, Command, Doing, Facts, MacSettings, Offer, Place, Proxy, Reopen, Reporting,
+    Act, Answer, Card, Command, Doing, Facts, MacSettings, Offer, Proxy, Reopen, Reporting,
     Searching, Source, Step, Tell, Trouble, Watching,
 };
 
@@ -52,7 +52,6 @@ pub struct Told {
     pub facts: Mutex<Facts>,
     pub island: Mutex<IslandSettings>,
     pub island_raw: Mutex<Option<Value>>,
-    pub island_failures: crate::IslandFailures,
     pub look: Mutex<LookSettings>,
     pub language: Mutex<Language>,
     pub desktop: Mutex<Saved>,
@@ -64,7 +63,6 @@ pub struct Told {
     pub said: Mutex<Vec<Said>>,
     pub refuses: Mutex<bool>,
     pub aside: Mutex<Option<PathBuf>>,
-    pub place: Mutex<Option<Place>>,
     pub listener: Arc<Mutex<Option<Tell>>>,
     pub answers: Mutex<VecDeque<Answer>>,
     pub copies: Mutex<bool>,
@@ -187,10 +185,6 @@ impl Source for Told {
         *lock(&self.island_raw) = Some(raw);
         *current = next;
         Ok(lock(&self.aside).clone())
-    }
-
-    fn island_failures(&self) -> Option<crate::IslandFailures> {
-        Some(self.island_failures.clone())
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {
@@ -316,14 +310,6 @@ impl Source for Told {
     fn watch_permissions(&self, tell: Tell) -> Option<Watching> {
         assert!(lock(&self.listener).replace(tell).is_none());
         Some(Box::new(Listening(Arc::clone(&self.listener))))
-    }
-
-    fn place(&self) -> Option<Place> {
-        *lock(&self.place)
-    }
-
-    fn set_place(&self, place: Place) {
-        *lock(&self.place) = Some(place);
     }
 
     fn facts(&self) -> Facts {

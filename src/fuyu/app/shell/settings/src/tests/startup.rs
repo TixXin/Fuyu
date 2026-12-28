@@ -7,7 +7,7 @@ use gpui::{Role, TestAppContext, VisualTestContext, accesskit::Toggled};
 use super::{
     lock,
     source::{Said, facts},
-    window::{has, nodes, press, show_with},
+    screen::{has, nodes, press, show_with},
 };
 use crate::{AtLogin, Desk, Facts, LoginItem, Source, Target, pages::GENERAL, startup};
 
@@ -24,9 +24,8 @@ fn is_on(cx: &mut VisualTestContext) -> bool {
     let all = nodes(cx);
     let switch = all
         .iter()
-        .find(|node| node.role() == Role::Switch && node.label() == Some(ROW))
-        .expect("the switch");
-    switch.toggled() == Some(Toggled::True)
+        .find(|node| node.role() == Role::Switch && node.label() == Some(ROW));
+    switch.is_some_and(|switch| switch.toggled() == Some(Toggled::True))
 }
 
 #[test]
@@ -66,9 +65,8 @@ fn a_refusal_is_said_and_the_switch_goes_back(cx: &mut TestAppContext) {
     let facts = with(Some(AtLogin::Elsewhere));
     let (told, _, cx) = show_with(cx, facts, Target::Page(GENERAL), 980.0);
     *lock(&told.refuses) = true;
-    press(cx, Role::Switch, ROW);
-    assert!(has(cx, "Not saved: disk full"));
-    assert!(!is_on(cx));
+    press(cx, Role::Button, "Use this copy");
+    assert!(has(cx, "Startup · Not saved. Check Startup apps in Task Manager · Now set to Another copy"));
 }
 
 #[gpui::test]
@@ -89,9 +87,10 @@ fn coming_back_from_the_system_settings_shows_what_was_changed_there(cx: &mut Te
 #[gpui::test]
 fn a_copy_that_cannot_open_at_login_has_no_such_row(cx: &mut TestAppContext) {
     let (told, shown, cx) = show_with(cx, with(None), Target::Page(GENERAL), 980.0);
-    assert!(!has(cx, ROW) && has(cx, "Language"));
+    assert!(has(cx, "Reload") && has(cx, "App language"));
+    assert!(!nodes(cx).iter().any(|node| node.role() == Role::Switch && node.label() == Some(ROW)));
     lock(&told.facts).at_login = Some(AtLogin::Off);
-    cx.update(|window, cx| shown.update(cx, |shown, cx| shown.reload(window, cx)));
+    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.reload(cx)));
     cx.run_until_parked();
     assert!(has(cx, ROW));
 }

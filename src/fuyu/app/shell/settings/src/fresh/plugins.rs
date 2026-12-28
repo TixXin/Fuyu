@@ -22,7 +22,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, panels::looks};
-use crate::{Act, Card, Word, spec::said, window::hits::Query};
+use crate::{Act, Card, Word, spec::said, search::hits::Query};
 use row::Row;
 
 const BETWEEN: f32 = 2.0;
@@ -84,7 +84,7 @@ fn enabled(card: &Card) -> bool {
 }
 
 pub(super) fn needs_care(card: &Card) -> bool {
-    matches!(crate::window::plugins::state(card).1, Tone::Warn | Tone::Danger)
+    matches!(crate::card_state::state(card).1, Tone::Warn | Tone::Danger)
 }
 
 fn matches(card: &Card, query: &mut Query) -> bool {
@@ -242,7 +242,7 @@ impl FreshSettings {
         if lang != Lang::Zh {
             return title.to_lowercase();
         }
-        self.shelf.sounds.borrow_mut().entry(title.to_owned()).or_insert_with(|| crate::window::hits::sound(title)).clone()
+        self.shelf.sounds.borrow_mut().entry(title.to_owned()).or_insert_with(|| crate::search::hits::sound(title)).clone()
     }
 
     fn no_match(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {

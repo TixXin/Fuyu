@@ -7,7 +7,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use super::{
     lock,
     source::{Said, Told},
-    window::{has, show_with},
+    screen::{has, show_with},
     words,
 };
 use crate::{Deputy, Facts, Hook, Phone, Target, Word, deputy, pages::PROVIDERS};
@@ -67,7 +67,7 @@ fn show(
         ..Facts::default()
     };
     let (told, shown, cx) = show_with(cx, facts, Target::Page(PROVIDERS), 980.0);
-    let form = shown.read_with(cx, |shown, _| shown.form.clone());
+    let form = shown.read_with(cx, |shown, _| shown.form());
     (told, form, cx)
 }
 
@@ -93,7 +93,7 @@ fn a_refused_choice_is_said_and_read_back(cx: &mut TestAppContext) {
     let (told, form, cx) = show(cx, able(), Vec::new());
     *lock(&told.refuses) = true;
     choose(cx, &form, deputy::KEY, "@fuyu/phone");
-    assert!(has(cx, "Not saved: disk full"));
+    assert!(has(cx, "Not saved. The disk is full"));
     let kept = form.read_with(cx, |form, _| form.value(deputy::KEY));
     assert_eq!(kept, Some(Value::Text("".into())));
 }
@@ -173,7 +173,7 @@ fn letting_a_phone_allow_reaches_the_source_and_nothing_else_does_it(cx: &mut Te
         ..Facts::default()
     };
     let (told, shown, cx) = show_with(cx, facts, Target::Page(PROVIDERS), 980.0);
-    let form = shown.read_with(cx, |shown, _| shown.form.clone());
+    let form = shown.read_with(cx, |shown, _| shown.form());
     assert_eq!(told.take(), []);
     for on in [true, false] {
         let (key, value) = ("phone-allows:AAAA".into(), Value::Flag(on));

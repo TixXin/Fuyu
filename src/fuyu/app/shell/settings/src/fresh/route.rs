@@ -6,7 +6,7 @@ use crate::{
     Target, Word, commands, deputy, island_keys, look,
     pages::{CHANGED, MARKET, PLUGINS, PROVIDERS, SHORTCUTS},
     spec::{self, said},
-    window::redirect,
+    search::redirect,
 };
 
 struct Stop {

@@ -373,37 +373,3 @@ fn completed_choices_are_not_editable_when_the_same_screen_returns(cx: &mut Test
     visible(page, cx, Some(&["new"]));
     world.finish(&[json!("right"), json!("left")]);
 }
-
-#[gpui::test]
-fn a_replaced_classic_form_does_not_accept_or_repeat_a_same_version_query(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
-    let world = World::new(cx, "node");
-    let (store, kernel) = (world.store.clone(), world.kernel.clone());
-    let requests = Rc::new(Cell::new(0));
-    let sent = requests.clone();
-    let (_, visual) = cx.add_window_view(move |window, cx| {
-        let mut view = SettingsWindow::new(store, Target::Plugin(ID.into()), window, cx);
-        view.connect_plugin_pages(kernel.clone(), |_, _, _, _, _, _| None, window, cx);
-        view.connect_plugin_options(move |plugin, query| {
-            sent.set(sent.get() + 1);
-            kernel.settings_options(plugin, query)
-        }, window, cx);
-        view
-    });
-    visual.simulate_resize(size(px(1100.0), px(900.0)));
-    let old = visual.update(|window, _| window.window_handle().downcast::<SettingsWindow>().unwrap());
-    world.calls(cx, &["left"]);
-    world.send(0, &["obsolete"]);
-    world.install(cx);
-    old.update(cx, |view, _, cx| {
-        assert_eq!(view.form.read(cx).value(LAYOUT), Some(Value::Text("single".into())));
-        view.form.update(cx, |form, cx| form.retry(KEY, cx));
-    }).unwrap();
-    cx.run_until_parked();
-    assert_eq!(requests.get(), 1);
-    let current = world.page(cx);
-    world.calls(cx, &["left", "left"]);
-    world.reply(1, &["replacement"], cx);
-    visible(current, cx, Some(&["replacement"]));
-    world.finish(&[]);
-}

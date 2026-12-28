@@ -14,7 +14,7 @@ use gpui::{Role, TestAppContext, px, size};
 #[cfg(target_os = "macos")]
 use super::{
     lock,
-    window::{has, press, show, wait},
+    screen::{has, press, show, wait},
 };
 use super::source::{Said, Told, facts};
 #[cfg(target_os = "macos")]
@@ -215,7 +215,7 @@ fn turning_on_hover_haptic_reveals_its_strength_and_lists_both_as_changed(
     );
     press(cx, Role::Tab, "Home");
     press(cx, Role::Tab, "Changed by me");
-    assert_eq!(shown.read_with(cx, |shown, _| shown.page()), CHANGED);
+    assert_eq!(shown.read_with(cx, |shown, _| shown.shown_page()), CHANGED);
     assert!(has(cx, "Trackpad haptic on island hover"));
     assert!(has(cx, "Haptic strength"));
 }
