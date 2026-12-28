@@ -389,6 +389,7 @@ impl Render for Island {
             .capture_key_down(cx.listener(|island, event: &KeyDownEvent, window, cx| {
                 if !event.is_held {
                     island.cancel_trail();
+                    island.cancel_line();
                 }
                 if event.keystroke.key != "escape" {
                     island.take_over_panel();
@@ -400,6 +401,7 @@ impl Render for Island {
             }))
             .capture_any_mouse_down(cx.listener(|island, event: &MouseDownEvent, window, cx| {
                 island.cancel_trail();
+                island.cancel_line();
                 island.peek.item_spots.borrow_mut().input.mouse = false;
                 island.take_over_panel();
                 if island.size_press(event, window, cx) {
@@ -412,12 +414,14 @@ impl Render for Island {
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(|island, _, window, cx| {
                 island.watch_trail_focus(window, cx);
+                island.watch_line_focus(window, cx);
             }))
             .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
                 if island.peek.item_spots.borrow().input.mouse {
                     cx.defer_in(window, |island, _, _| {
                         island.peek.item_spots.borrow_mut().input.mouse = false;
                         island.cancel_trail();
+                        island.cancel_line();
                     });
                 }
                 island.files_let_go(window, cx);
@@ -442,6 +446,7 @@ impl Render for Island {
             .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
                 island.trail_moved(event);
+                island.line_moved(event);
                 island.hears_alt(event.modifiers.alt, window, cx);
                 if !island.files.take_seen() {
                     island.pointer_seen(Some(spot(event)), window, cx);
