@@ -38,6 +38,7 @@ mod sprite;
 mod stack;
 mod strip;
 mod switch_table;
+mod tab_pill;
 mod table;
 mod tabs;
 mod text;
@@ -107,6 +108,7 @@ pub const ALL: &[Page] = &[
     page("switch_table", switch_table::states, &["tab", "right", "down"]),
     page("timeline", timeline::states, &["tab", "down"]),
     page("tabs", tabs::states, &["tab"]),
+    page("tab_pill", tab_pill::states, &["tab", "right"]),
     page("capsule", capsule::states, &["tab"]),
     page("crumbs", crumbs::states, &["tab"]),
     page("entry", entry::states, &["tab"]),
