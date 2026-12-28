@@ -20,7 +20,7 @@ use tauri::AppHandle;
 use crate::user_error::UserError;
 use fuyu_kernel::shell_integration::{ledger, menu_label_for, parse_enabled, plan::SyncRequest, shell_open, shell_open::ShellOpenBatch};
 #[cfg(windows)]
-use fuyu_kernel::shell_integration::registry;
+use fuyu_kernel::shell_integration::{json_offer, registry};
 
 pub(crate) use fuyu_kernel::settings::SHELL_INTEGRATION_KEY;
 pub(crate) const SHELL_FILES_EVENT: &str = "shell-files-open";
@@ -114,9 +114,24 @@ fn apply(_request: &SyncRequest) -> Result<ShellIntegrationStatus, UserError> {
     Ok(status_of(None))
 }
 
+pub(crate) fn withdraw_json_offer() {
+    #[cfg(windows)]
+    {
+        if crate::dev_lane::lane().is_some() {
+            return;
+        }
+        match json_offer::withdraw(&mut hkcu::Hkcu) {
+            Ok(true) => crate::win32::shell_registry::announce_file_types_changed(),
+            Ok(false) => {}
+            Err(error) => eprintln!("could not take Fuyu off the programs offered for .json files: {error}"),
+        }
+    }
+}
+
 pub(crate) fn cleanup_for_uninstall(fuyu_home: &std::path::Path) {
     #[cfg(windows)]
     {
+        let _ = json_offer::remove(&mut hkcu::Hkcu);
         let _ = registry::remove_all(&mut hkcu::Hkcu, &ledger::path_in(fuyu_home));
     }
     #[cfg(not(windows))]

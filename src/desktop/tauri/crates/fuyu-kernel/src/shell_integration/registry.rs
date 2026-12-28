@@ -6,6 +6,7 @@ use super::{
 };
 
 pub trait Registry {
+    fn read_string(&mut self, key: &str, name: &str) -> Option<String>;
     fn set_string(&mut self, key: &str, name: &str, data: &str) -> Result<(), String>;
     fn delete_value(&mut self, key: &str, name: &str) -> Result<(), String>;
     fn delete_tree(&mut self, key: &str) -> Result<(), String>;

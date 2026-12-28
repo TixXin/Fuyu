@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::{
-    ledger,
+    json_offer, ledger,
     plan::{self, SyncRequest, MENU_KEY, PROG_ID, PROG_ID_KEY},
     registry::{self, Registry},
     shell_open,
@@ -20,6 +20,10 @@ struct Fake {
 }
 
 impl Registry for Fake {
+    fn read_string(&mut self, key: &str, name: &str) -> Option<String> {
+        self.values.get(&(key.to_string(), name.to_string())).cloned()
+    }
+
     fn set_string(&mut self, key: &str, name: &str, data: &str) -> Result<(), String> {
         self.values.insert((key.to_string(), name.to_string()), data.to_string());
         Ok(())
@@ -162,6 +166,50 @@ fn uninstalling_removes_the_fixed_keys_and_sweeps_every_extension_even_without_a
     assert_eq!(fake.values.keys().cloned().collect::<Vec<_>>(), vec![(r"Software\Classes\.txt\OpenWithProgids".to_string(), "Keep.Me".to_string())]);
     assert!(!path.exists());
     let _ = fs::remove_dir_all(&dir);
+}
+
+fn with_the_old_json_offer(others: &[(&str, &str, &str)]) -> Fake {
+    let mut fake = Fake::default();
+    let command = format!(r"{}\shell\open\command", json_offer::PROG_ID_KEY);
+    let ours = [(json_offer::OFFER_KEY, json_offer::PROG_ID, ""), (json_offer::PROG_ID_KEY, "", "Fuyu Action"), (command.as_str(), "", EXE)];
+    for (key, name, data) in ours.iter().chain(others) {
+        fake.set_string(key, name, data).unwrap();
+    }
+    fake
+}
+
+#[test]
+fn starting_takes_fuyu_off_json_files_and_leaves_every_other_program_there() {
+    let others = [
+        (r"Software\Classes\.fuyuaction", "", "Fuyu Action"),
+        (r"Software\Classes\.json", "", "VSCode.json"),
+        (json_offer::OFFER_KEY, "VSCode.json", ""),
+        (r"Software\Classes\Fuyu Action\shell\open\command", "", EXE),
+        (json_offer::CHOICE_KEYS[0], "ProgId", "VSCode.json"),
+    ];
+    let mut fake = with_the_old_json_offer(&others);
+    assert_eq!(json_offer::withdraw(&mut fake), Ok(true));
+    let mut kept = Fake::default();
+    for (key, name, data) in others {
+        kept.set_string(key, name, data).unwrap();
+    }
+    assert_eq!(fake.values, kept.values);
+    assert_eq!(json_offer::withdraw(&mut fake), Ok(false));
+    assert_eq!(fake.values, kept.values);
+}
+
+#[test]
+fn someone_who_chose_fuyu_for_json_files_keeps_that_until_fuyu_is_uninstalled() {
+    for choice in json_offer::CHOICE_KEYS {
+        let mut fake = with_the_old_json_offer(&[(choice, "ProgId", json_offer::PROG_ID)]);
+        assert_eq!(json_offer::withdraw(&mut fake), Ok(true));
+        assert_eq!(fake.read_string(json_offer::OFFER_KEY, json_offer::PROG_ID), None);
+        assert_eq!(fake.read_string(json_offer::PROG_ID_KEY, "").as_deref(), Some("Fuyu Action"));
+        assert_eq!(json_offer::withdraw(&mut fake), Ok(false));
+
+        assert_eq!(json_offer::remove(&mut fake), Ok(()));
+        assert_eq!(fake.values.keys().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), [choice]);
+    }
 }
 
 #[test]

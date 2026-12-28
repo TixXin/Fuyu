@@ -366,7 +366,7 @@ pub fn run() {
             plugin_kernel::package_open::mark_started();
             shell_integration::mark_started();
             plugin_kernel::market_link::init();
-            plugin_kernel::action_link::init();
+            shell_integration::withdraw_json_offer();
             if let Some(batch) = startup_shell {
                 shell_integration::open(app.handle(), batch, true);
             } else if let Some(request) = startup_profile {

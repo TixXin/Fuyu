@@ -28,6 +28,7 @@ export function UpdateDiagnosticsRow() {
         `${text.interval}: ${t.update.frequencyHours(state.checkIntervalHours)}`,
         `${text.lastCheck}: ${state.lastCheckedAt === null ? t.update.neverChecked : new Date(state.lastCheckedAt).toLocaleString(locale)}`,
         `${text.stage}: ${state.stage}`,
+        ...(system.workbuddyCredits ? [`${text.workbuddyCredits}: ${system.workbuddyCredits}`] : []),
       ].join("\n"));
     } catch { setFeedback("loadFailed"); }
     finally { setLoading(false); }

@@ -28,6 +28,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     crate::home_dir::zorder_log::FILE_NAME,
     crate::home_dir::crash_notice::FILE_NAME,
     crate::home_dir::visibility_log::FILE_NAME,
+    crate::home_dir::credits_log::FILE_NAME,
     "plugin-host-errors.log",
     "window-open-trace.log",
     "clipboard-open-trace.log",
@@ -413,6 +414,7 @@ mod tests {
     fn managed_home_entries_include_the_island_logs() {
         assert!(is_managed_home_entry("island-zorder.log"));
         assert!(is_managed_home_entry("island-visibility.log"));
+        assert!(is_managed_home_entry("workbuddy-credits.log"));
         assert!(is_managed_home_entry("sync-encrypted.json"));
         for name in ["claude-statusline-parked.json", "claude-statusline-next.txt", "claude-statusline-installed", "antigravity-statusline-parked.json"] {
             assert!(is_managed_home_entry(name), "{name} may hold the user's own command");
