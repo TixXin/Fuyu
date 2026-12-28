@@ -207,6 +207,11 @@ fn cards(fresh: bool) -> Vec<Card> {
     all
 }
 
+fn open_keys() -> Setting {
+    let field = json!({ "key": "openKeys", "kind": "hotkey", "title": { "zh": "打开它的快捷键", "en": "Shortcut that opens it" }, "command": "open" });
+    serde_json::from_value(field).expect("a shortcut setting")
+}
+
 fn setting(key: &str, kind: SettingKind, title: Words, default: Value) -> Setting {
     Setting::new(key.into(), kind, title)
         .with_default(default)
@@ -262,6 +267,7 @@ fn entries() -> Vec<Entry> {
                 ),
                 json!([]),
             ),
+            open_keys(),
         ],
     );
     history.values.insert("retentionDays".into(), json!(7));

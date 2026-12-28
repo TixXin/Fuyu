@@ -110,6 +110,7 @@ fn clear(
 ) {
     let look = SeeThrough {
         material: app_shell_core::settings::Material::Clear,
+        fade: None,
         ground,
         island: whole,
         idle: None,

@@ -1,10 +1,12 @@
+use app_kit::Theme;
 use gpui::{Context, SharedString, Window};
 
 use super::{FreshSettings, pages, panels::Panel};
 use crate::{
-    Target, commands, deputy,
+    Target, Word, commands, deputy,
     pages::{CHANGED, MARKET, PLUGINS, PROVIDERS, SHORTCUTS},
-    spec,
+    spec::{self, said},
+    window::redirect,
 };
 
 struct Stop {
@@ -106,63 +108,44 @@ impl FreshSettings {
         if needs_plugin(&target).is_none_or(|plugin| self.known.facts.has_plugin(plugin)) {
             self.turn_to(&target, window, cx);
             self.reload(cx);
-        } else if self.plugin_form.kernel.is_none() {
+        } else if !self.known.facts.trouble.is_running || self.plugin_form.kernel.is_none() && self.known.facts.cards.is_empty() {
             self.later = Some(target);
         } else {
-            log::warn!("the plugin asked for in the new settings window is not installed: {target:?}");
-            self.go(pages::HOME.into(), window, cx);
+            self.offer_plugin(needs_plugin(&target).unwrap_or_default(), window, cx);
         }
+    }
+
+    fn offer_plugin(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let lang = Theme::of(cx).lang;
+        let good = self.known.facts.shop.iter().flat_map(|shop| &shop.goods).find(|good| good.id == plugin);
+        let title = good.map(|good| said(&good.title, lang));
+        self.go(MARKET.into(), window, cx);
+        let (what, why) = match &title {
+            Some(title) => (Word::NotInstalled.text(lang).replace("{}", title).into(), Word::NotInstalledHint),
+            None => (Word::NoSuchPlugin.shared(lang), Word::NoSuchPluginHint),
+        };
+        self.market.look_for(title.unwrap_or_default(), window, cx);
+        self.say_note(what, why, cx);
     }
 
     fn point_wanted(&mut self, cx: &mut Context<Self>) {
         let Some(key) = self.wanted.take() else { return };
-        let is_wanted = |row: &&SharedString| **row == key || row.split_once('/').is_some_and(|(_, path)| path == key.as_ref());
-        let Some(row) = self.rows.iter().find(is_wanted).cloned() else {
-            log::info!("the setting asked for is not shown on its page: {key}");
-            return;
-        };
+        let lang = Theme::of(cx).lang;
+        let find = |key: &str| self.rows.iter().find(|row| row.as_ref() == key || row.split_once('/').is_some_and(|(_, path)| path == key)).cloned();
+        let row = find(&key).or_else(|| {
+            let parent = redirect(&key, &self.known.now(lang))?;
+            find(&parent)
+        });
+        let is_there = row.as_ref().is_some_and(|row| find(&key).as_ref() == Some(row));
+        if !is_there {
+            let (what, why) = if row.is_some() { (Word::TurnOnFirst, Word::TurnOnFirstHint) } else { (Word::NotShown, Word::NotShownHint) };
+            self.say_note(what.shared(lang), why, cx);
+        }
+        let Some(row) = row else { return };
         let scroll = self.scroll.clone();
         self.form.update(cx, |form, cx| form.point(row, Some(scroll), cx));
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::pages::LOOK;
-
-    fn field(page: &'static str, plugin: Option<&str>, key: &str) -> (String, Option<String>) {
-        let Stop { page, key } = stop(&Target::Field { page, plugin: plugin.map(str::to_owned), key: key.into() });
-        (page, key.map(|key| key.to_string()))
-    }
-
-    #[test]
-    fn an_old_page_is_turned_into_the_page_that_took_it_over() {
-        assert_eq!(stop(&Target::Overview).page, pages::HOME);
-        assert_eq!(stop(&Target::Page(LOOK)).page, LOOK);
-        assert_eq!(stop(&Target::Page("theme")).page, LOOK);
-        assert_eq!(stop(&Target::Page("no such page")).page, pages::HOME);
-        assert_eq!(stop(&Target::Plugin("a/b".into())).page, pages::plugin_page("a/b"));
-        assert_eq!(stop(&Target::Plugin(deputy::KEY.into())).page, PROVIDERS);
-    }
-
-    #[test]
-    fn a_setting_keeps_its_name_on_the_page_it_moved_to() {
-        for key in ["look/font", "look/font_scale"] {
-            assert_eq!(field(LOOK, None, key), (pages::TEXT.to_owned(), Some(key.to_owned())));
-        }
-        assert_eq!(field("bar", None, "island/screen"), (pages::BEHAVIOR.to_owned(), Some("island/screen".to_owned())));
-        assert_eq!(field("opening", None, "island/collapse_by_page.a").0, pages::CLOSING);
-        assert_eq!(field(PLUGINS, Some("a/b"), "size"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "size").to_string())));
-        assert_eq!(field(SHORTCUTS, Some("a/b"), "open"), (SHORTCUTS.to_owned(), Some(commands::key("a/b", "open").to_string())));
-        assert_eq!(field(PLUGINS, Some("a/b"), "").1, None);
-    }
-
-    #[test]
-    fn only_a_page_that_needs_a_plugin_waits_for_one() {
-        assert_eq!(needs_plugin(&Target::Plugin("a/b".into())), Some("a/b"));
-        assert_eq!(needs_plugin(&Target::Plugin(deputy::KEY.into())), None);
-        assert_eq!(needs_plugin(&Target::Field { page: MARKET, plugin: Some("a/b".into()), key: String::new() }), None);
-        assert_eq!(needs_plugin(&Target::Page(SHORTCUTS)), None);
-    }
-}
+mod tests;

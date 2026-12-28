@@ -25,6 +25,7 @@ const BUILT_IN: [(Word, (f32, f32)); 4] = [
     (Word::SizeHuge, (1600.0, 1000.0)),
 ];
 const MOST: usize = 8;
+const SHARE: Dimensions = (0.8, 0.9);
 const NEAR: f32 = 1.0;
 const TO: &str = "to ";
 const STAY: &str = "stay";
@@ -110,6 +111,12 @@ fn fits((wide, high): (f32, f32), room: Option<(f32, f32)>) -> bool {
     room.is_none_or(|room| wide <= room.0 && high <= room.1)
 }
 
+fn suited(room: Dimensions) -> Dimensions {
+    let within = (room.0 * SHARE.0, room.1 * SHARE.1);
+    let largest = BUILT_IN.iter().rev().find(|(_, one)| fits(*one, Some(within)));
+    largest.unwrap_or(&BUILT_IN[0]).1
+}
+
 fn name(display: &Rc<dyn PlatformDisplay>) -> Option<String> {
     display.uuid().ok().map(|id| id.to_string())
 }
@@ -172,11 +179,11 @@ impl Sizes {
             let screen = cx.displays().into_iter().find(|display| name(display).as_ref() == Some(&spot.screen))?;
             Some((spot.at, screen))
         });
-        let (mut wide, mut high) = self.last.filter(|size| valid(*size)).unwrap_or(USUAL);
         let screen = there.as_ref().map(|(_, screen)| screen.clone()).or_else(|| cx.primary_display());
-        if let Some(screen) = screen {
-            let room = screen.visible_bounds().size;
-            (wide, high) = (wide.min(room.width.into()), high.min(room.height.into()));
+        let room = screen.map(|screen| sides(screen.visible_bounds().size));
+        let (mut wide, mut high) = self.last.filter(|size| valid(*size)).unwrap_or_else(|| room.map_or(USUAL, suited));
+        if let Some(room) = room {
+            (wide, high) = (wide.min(room.0), high.min(room.1));
         }
         let size = size(px(wide.max(LEAST.0)), px(high.max(LEAST.1)));
         match there {
@@ -386,6 +393,19 @@ mod tests {
         let screen = Some(at(0.0, 30.0, 1500.0, 900.0));
         assert_eq!(hung(at(500.0, 100.0, 900.0, 600.0), (1000.0, 700.0), screen), at(400.0, 100.0, 1000.0, 700.0));
         assert_eq!(hung(at(100.0, 400.0, 600.0, 400.0), (1000.0, 700.0), screen), at(0.0, 230.0, 1000.0, 700.0));
+    }
+
+    #[test]
+    fn a_window_never_sized_takes_the_largest_size_with_room_around_it() {
+        for (room, expected) in [
+            ((1366.0, 728.0), (840.0, 580.0)),
+            ((1440.0, 875.0), USUAL),
+            ((1920.0, 1040.0), (1360.0, 900.0)),
+            ((2560.0, 1400.0), (1600.0, 1000.0)),
+            ((800.0, 560.0), (840.0, 580.0)),
+        ] {
+            assert_eq!(suited(room), expected);
+        }
     }
 
     #[test]

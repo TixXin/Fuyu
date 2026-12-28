@@ -78,6 +78,12 @@ impl Market {
         Self { kind: Kind::All, query: SharedString::default(), search, opened: None, _heard: heard }
     }
 
+    pub(super) fn look_for(&mut self, words: SharedString, window: &mut Window, cx: &mut Context<FreshSettings>) {
+        self.kind = Kind::All;
+        self.query = words.clone();
+        self.search.update(cx, |search, cx| search.set_text(words, window, cx));
+    }
+
     pub(super) fn speak(&self, lang: Lang, window: &mut Window, cx: &mut Context<FreshSettings>) {
         self.search.update(cx, |search, cx| search.respec(looks(Word::ShopSearch, lang), window, cx));
     }

@@ -146,3 +146,20 @@ fn old_glass_becomes_the_nearest_material() {
         assert_eq!(Value::Object(changed(&old, &Value::Null).look), json!({ "material": material, "opacity": 0.38 }));
     }
 }
+
+#[test]
+fn an_old_panel_fade_comes_over_with_the_floor_of_its_own_look() {
+    let mut old = json!({
+        "panelFade": true, "panelFadeStart": 35, "panelFadeEnd": 90, "panelFadeFloor": 80, "panelFadeFloorGlass": 15,
+        "panelFadeCurve": "easeOut", "panelFadeTint": "custom", "panelFadeTintColor": "#102030", "panelFadeScope": "all",
+    });
+    let mut fade = json!({
+        "fade": true, "fade_start": 0.35, "fade_end": 0.9, "fade_floor": 0.8, "fade_curve": "early", "fade_color": 0x10_2030, "fade_bar": true,
+    });
+    assert_eq!(Value::Object(changed(&old, &Value::Null).look), fade);
+    old["appearanceMode"] = json!("liquidGlass");
+    (fade["fade_floor"], fade["material"], fade["opacity"]) = (json!(0.15), json!("frosted"), json!(0.25));
+    assert_eq!(Value::Object(changed(&old, &Value::Null).look), fade);
+    old["panelFade"] = json!(false);
+    assert_eq!(changed(&old, &Value::Null).look.get("fade"), None);
+}

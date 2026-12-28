@@ -1,4 +1,4 @@
-use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step};
+use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge};
 use gpui::{
     AnyElement, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Render,
@@ -225,7 +225,7 @@ impl Render for Island {
             None => shape,
         };
         self.cut_window(shape);
-        let (ground_opacity, under) = self.glaze(shape, frame.expanded, (ground_opacity, opacity), window, cx);
+        let (seen, under) = self.glaze(shape, frame.expanded, (ground_opacity, opacity), window, cx);
         self.put_down(window, cx);
         self.keep_moving(window, cx);
         if self.is_hidden() && self.said.is_none() {
@@ -366,7 +366,7 @@ impl Render for Island {
             .children(self.grips(&theme, shape, cx))
             .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
-        let color = color.opacity(ground_opacity);
+        let color = seen.stops(color, self.put.stage().attached_edge == Some(Edge::Bottom));
         let guides = self.size_guides(&theme, shape).or_else(|| self.bar_guides(&theme, shape, window, cx));
         let island = div()
             .absolute()

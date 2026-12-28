@@ -13,7 +13,7 @@ use std::{
 
 use app_kernel::Preferences;
 use app_kit::{Assets, Lang, Spec, Theme, input::{EditorFocus, editor_focus}, install};
-use app_shell_core::settings::Material;
+use app_shell_core::settings::{FadePreset, Material};
 use app_shell_settings::{FreshSettings, OpenFresh, Source};
 use fuyu_api::PluginRuntime;
 use gpui::{App, AppContext, Application, AsyncApp, BgraImage, InputEvent, KeyUpEvent, QuitMode, WindowHandle, px, size};
@@ -159,7 +159,10 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     };
     if let Some(id) = shot.page.strip_prefix("look-") {
         let mut look = source.look().0;
-        look.put_on(Material::ALL.into_iter().find(|one| one.id() == id).ok_or("material")?);
+        match Material::ALL.into_iter().find(|one| one.id() == id) {
+            Some(material) => look.put_on(material),
+            None => look.fade_like(FadePreset::Airy),
+        }
         source.set_look(&look)?;
     }
     let source = Arc::new(source);

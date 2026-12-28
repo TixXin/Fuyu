@@ -5,7 +5,7 @@ use app_kit::{
     with_latin_letters,
 };
 use app_shell_core::settings::{
-    DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,
+    DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FADE_END_RANGE, FADE_FLOOR_RANGE, FADE_START_RANGE, FadeCurve, FadePreset, FadeToward, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,
     LookSettings, Material, OPACITY_RANGE, Shade,
 };
 use gpui::SharedString;
@@ -42,6 +42,33 @@ pub const MATERIALS: [(Material, Say); 5] = [
     (Material::Frosted, ("毛玻璃", "Frosted glass")),
     (Material::Liquid, ("液态玻璃", "Liquid glass")),
 ];
+
+pub const FADES: [(FadePreset, Say); 4] = [
+    (FadePreset::Off, ("不渐透", "No fade")),
+    (FadePreset::Light, ("轻", "Light")),
+    (FadePreset::Medium, ("中", "Medium")),
+    (FadePreset::Airy, ("通透", "Airy")),
+];
+pub const FADE: &str = "look/fade";
+const CURVES: [(FadeCurve, Choice); 4] = [
+    (FadeCurve::Smooth, ("smooth", "平滑", "Smooth")),
+    (FadeCurve::Even, ("even", "均匀", "Even")),
+    (FadeCurve::Late, ("late", "先慢后快", "Late")),
+    (FadeCurve::Early, ("early", "先快后慢", "Early")),
+];
+const TOWARDS: [(FadeToward, Choice); 3] = [
+    (FadeToward::Auto, ("auto", "自动", "Automatic")),
+    (FadeToward::Down, ("down", "向下", "Down")),
+    (FadeToward::Up, ("up", "向上", "Up")),
+];
+
+fn one_of<T: Copy + PartialEq>(all: &[(T, Choice)], now: T, lang: Lang) -> Control {
+    Control::Choice {
+        options: all.iter().map(|(_, (id, zh, en))| Opt::new(*id, say((zh, en), lang))).collect(),
+        value: all.iter().find(|(one, _)| *one == now).map_or("", |(_, (id, ..))| *id).into(),
+        cards: false,
+    }
+}
 
 const SHADES: [(Shade, Choice); 3] = [
     (Shade::Dark, ("dark", "深色", "Dark")),
@@ -204,6 +231,19 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
             ],
         ),
         section(
+            ("渐透", "Fade"),
+            vec![
+                field("fade", ("渐透", "Fade"), ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out"), Control::Toggle(now.fade), Value::Flag(false)),
+                field("fade_start", ("从哪里开始", "Starts at"), ("从靠边的一头算起", "Measured from the screen edge"), share(now.fade_start, FADE_START_RANGE, lang), Value::Number(45.0)),
+                field("fade_end", ("到哪里最淡", "Faintest at"), ("比开始的地方还靠前时，按紧挨着开始的地方算", "If it comes before the start, it is taken as right after it"), share(now.fade_end, FADE_END_RANGE, lang), Value::Number(95.0)),
+                field("fade_floor", ("最淡处的浓度", "Strength at the faintest"), ("越低越透，字下面的底也越淡", "Lower shows more, and leaves less behind the text"), share(now.fade_floor, FADE_FLOOR_RANGE, lang), Value::Number(40.0)),
+                field("fade_curve", ("怎么过渡", "How it changes"), ("", ""), one_of(&CURVES, now.fade_curve, lang), Value::Text("smooth".into())),
+                field("fade_toward", ("往哪边淡", "Direction"), ("自动时从靠边的一头往外淡", "Automatic goes away from the screen edge"), one_of(&TOWARDS, now.fade_toward, lang), Value::Text("auto".into())),
+                painted("fade_color", ("淡出处的颜色", "Color where it fades"), ("不选就跟岛的底色", "Uses the background color when none is picked"), now.fade_color),
+                field("fade_bar", ("收起时也渐透", "Also when closed"), ("收起的岛很矮，渐透会比较急", "The closed island is low, so the change is quick"), Control::Toggle(now.fade_bar), Value::Flag(false)),
+            ],
+        ),
+        section(
             ("透明和变淡", "See-through and dimming"),
             vec![
                 field(
@@ -284,6 +324,33 @@ pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
             let picked = SHADES.iter().find(|(_, (one, ..))| *one == id.as_ref());
             picked.map(|(shade, _)| settings.shade = *shade)
         }
+        (Some("fade"), Value::Flag(on)) => {
+            settings.fade = *on;
+            Some(())
+        }
+        (Some("fade_bar"), Value::Flag(on)) => {
+            settings.fade_bar = *on;
+            Some(())
+        }
+        (Some("fade_start"), Value::Number(percent)) => {
+            settings.fade_start = percent / WHOLE;
+            Some(())
+        }
+        (Some("fade_end"), Value::Number(percent)) => {
+            settings.fade_end = percent / WHOLE;
+            Some(())
+        }
+        (Some("fade_floor"), Value::Number(percent)) => {
+            settings.fade_floor = percent / WHOLE;
+            Some(())
+        }
+        (Some("fade_curve"), Value::Text(id)) => {
+            CURVES.iter().find(|(_, (one, ..))| *one == id.as_ref()).map(|(curve, _)| settings.fade_curve = *curve)
+        }
+        (Some("fade_toward"), Value::Text(id)) => {
+            TOWARDS.iter().find(|(_, (one, ..))| *one == id.as_ref()).map(|(toward, _)| settings.fade_toward = *toward)
+        }
+        (Some("fade_color"), Value::Text(text)) => read_color(text).map(|color| settings.fade_color = color),
         (Some("material"), Value::Text(id)) => {
             let picked = Material::ALL.into_iter().find(|one| one.id() == id.as_ref());
             picked.map(|material| settings.put_on(material))

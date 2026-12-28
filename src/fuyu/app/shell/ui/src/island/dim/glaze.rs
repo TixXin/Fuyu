@@ -1,11 +1,11 @@
 use std::{cell::Cell, path::{Path as File, PathBuf}, rc::Rc, sync::Arc, time::{Duration, SystemTime}};
 
 use app_kit::{Look, Theme};
-use app_shell_core::{open::dim::SeeThrough, settings::Material};
+use app_shell_core::{open::dim::SeeThrough, settings::{Fade, Material}};
 use app_shell_native::{Glazing, Outline, wallpaper};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Corners, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels,
-    Hsla, Point, RenderImage, Styled, Task, Window, canvas, div, point, px, rgb, size,
+    Hsla, Point, RenderImage, Rgba, Styled, Task, Window, canvas, div, point, px, rgb, size,
 };
 
 use super::Island;
@@ -114,6 +114,33 @@ fn screen_behind(window: &Window, cx: &App) -> Option<Bounds<Pixels>> {
     Some(Bounds::new(screen.origin - window.bounds().origin, screen.size))
 }
 
+pub(in crate::island) struct Seen {
+    ground: f32,
+    fade: Option<(Fade, f32)>,
+}
+
+impl Seen {
+    const SOLID: Self = Self { ground: 1.0, fade: None };
+
+    pub fn stops(&self, base: Hsla, at_the_bottom: bool) -> Vec<(f32, Hsla)> {
+        let Some((fade, share)) = &self.fade else { return vec![(0.0, base.opacity(self.ground))] };
+        let from = Rgba::from(base);
+        let to = fade.color.map_or(from, rgb);
+        let mix = |one: f32, two: f32, part: f32| (two - one).mul_add(part, one);
+        let mut stops: Vec<_> = fade.stops().into_iter().map(|(at, faded)| {
+            let part = faded as f32 * share;
+            let opacity = mix(self.ground, fade.opacity(faded) as f32, *share);
+            let color = Rgba { r: mix(from.r, to.r, part), g: mix(from.g, to.g, part), b: mix(from.b, to.b, part), a: from.a * opacity };
+            (at as f32, Hsla::from(color))
+        }).collect();
+        if fade.goes_up(at_the_bottom) {
+            stops.reverse();
+            stops.iter_mut().for_each(|stop| stop.0 = 1.0 - stop.0);
+        }
+        stops
+    }
+}
+
 impl Island {
     pub fn wear_picture(&mut self, look: SeeThrough, backing: Option<Backing>, cx: &mut Context<Self>) {
         if self.picture.is_none() || (self.dim.look == look && self.dim.glaze.given == backing) {
@@ -158,14 +185,17 @@ impl Island {
 
     pub(in crate::island) fn glaze(
         &mut self, shape: Outline, expanded: f64, (ground, opacity): (f32, f32), window: &Window, cx: &mut Context<Self>,
-    ) -> (f32, Option<AnyElement>) {
+    ) -> (Seen, Option<AnyElement>) {
         let is_open = self.is_open();
         if std::mem::replace(&mut self.dim.glaze.was_open, is_open) != is_open && is_open {
             self.read_wallpaper(cx);
         }
         let material = self.dim.look.material;
         let is_real = self.picture.is_none();
-        let share = if is_real && self.lines.notch().is_some() { expanded.clamp(0.0, 1.0) as f32 } else { 1.0 };
+        let opened = expanded.clamp(0.0, 1.0) as f32;
+        let fade = self.dim.look.fade.map(|fade| (fade, if fade.bar { 1.0 } else { opened })).filter(|(_, share)| *share > 0.0);
+        let behind_notch = is_real && self.lines.notch().is_some();
+        let share = if behind_notch || (ground >= 1.0 && self.dim.look.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
         let is_on = material != Material::Solid && share > 0.0 && !self.is_hidden();
         let theme: Rc<Theme> = Self::theme(cx);
         if is_real {
@@ -173,7 +203,7 @@ impl Island {
             self.send_glass(material.shows_windows().then_some(glazing), is_on.then_some(shape), opacity * share);
         }
         if !is_on {
-            return (1.0, None);
+            return (Seen::SOLID, None);
         }
         let backing = if is_real {
             let image = self.dim.glaze.matte.as_ref().map(|(_, image)| Arc::clone(image)).filter(|_| material == Material::Matte);
@@ -187,7 +217,7 @@ impl Island {
             Material::Solid | Material::Clear => false,
         };
         if is_bare {
-            return (1.0, None);
+            return (Seen::SOLID, None);
         }
         let speckled = material == Material::Matte;
         if speckled && self.dim.glaze.grain.is_none() {
@@ -198,7 +228,8 @@ impl Island {
         let under = div().absolute().size_full().opacity(share)
             .children(backing.map(|backing| sheet(shape, backing, grain)))
             .children(shines.then(|| rim(shape)));
-        (1.0 - (1.0 - ground) * share, Some(under.into_any_element()))
+        let fade = fade.map(|(fade, own)| (fade, own.min(share)));
+        (Seen { ground: 1.0 - (1.0 - ground) * share, fade }, Some(under.into_any_element()))
     }
 
     fn send_glass(&mut self, glazing: Option<Glazing>, shape: Option<Outline>, opacity: f32) {

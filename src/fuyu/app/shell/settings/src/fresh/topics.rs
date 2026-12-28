@@ -1,14 +1,14 @@
 pub(super) mod docks;
 pub(super) mod gestures;
 
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use app_kit::{
     Lang, Size, Theme, Tone,
     button::Button,
     empty::{Empty, EmptyKind},
     entry::Entry,
-    form::{Control, Field, FormEvent, FormSpec, Section, Value},
+    form::{Control, Field, FormEvent, FormSpec, FormTyped, Section, Value},
     icon::Icon,
     stack::{Fill, Stack},
     unit,
@@ -71,6 +71,7 @@ pub(super) struct Topics {
     gestures: gestures::State,
     done: Option<Done>,
     older: Vec<Done>,
+    typed: HashMap<SharedString, Value>,
     replay: Option<Task<()>>,
     watching: Option<(Watching, Task<()>)>,
 }
@@ -144,6 +145,7 @@ impl FreshSettings {
                 section.title = Word::KeysArrows.shared(lang);
             }
             sections.sort_by_key(is_habit);
+            self.known.lock_keys(sections.iter_mut().flat_map(|section| &mut section.fields), lang);
         }
         sections
     }
@@ -248,13 +250,16 @@ impl FreshSettings {
         };
         match event {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose_deputy(None, window, cx),
-            FormEvent::Press(key) if key.as_ref() == proxy::SAVE => match self.known.save_proxy() {
-                Ok(write) => {
-                    self.tell(move |source| write(source).map(|_| ()), window, cx);
-                    self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
+            FormEvent::Press(key) if key.as_ref() == proxy::SAVE => {
+                self.take_topic_typed();
+                match self.known.save_proxy() {
+                    Ok(write) => {
+                        self.tell(move |source| write(source).map(|_| ()), window, cx);
+                        self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
+                    }
+                    Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
                 }
-                Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
-            },
+            }
             FormEvent::Press(key) => {
                 if key.as_ref() == updates::CHECK {
                     self.pick_update(window, cx);
@@ -299,6 +304,32 @@ impl FreshSettings {
     pub(super) fn forget_topic(&mut self) {
         self.topics.done = None;
         self.topics.older.clear();
+    }
+
+    pub(super) fn forget_change(&mut self, key: &str) {
+        let topics = &mut self.topics;
+        if topics.done.as_ref().is_some_and(|done| done.key == key) {
+            topics.done = topics.older.pop();
+        } else if let Some(at) = topics.older.iter().rposition(|done| done.key == key) {
+            topics.older.remove(at);
+        } else {
+            return;
+        }
+        self.undid(UndoOf::Topic);
+    }
+
+    pub(super) fn note_topic_typed(&mut self, event: &FormTyped) {
+        let typed = &mut self.topics.typed;
+        match &event.value {
+            Some(value) => drop(typed.insert(event.key.clone(), value.clone())),
+            None => drop(typed.remove(&event.key)),
+        }
+    }
+
+    pub(super) fn take_topic_typed(&mut self) {
+        for (key, value) in std::mem::take(&mut self.topics.typed) {
+            self.known.draft.take(&key, &value);
+        }
     }
 
     pub(super) fn forget_bar_topics(&mut self) {
@@ -378,9 +409,9 @@ impl FreshSettings {
                 phone.may_allow = may;
             }
             self.tell(move |source| source.let_phone_allow(&public, may), window, cx);
-        } else if let Some((plugin, command)) = commands::parts(key) {
+        } else if commands::parts(key).is_some() {
             let Some(keys) = text() else { return false };
-            return self.set_keys(plugin.to_owned(), command.to_owned(), keys, window, cx);
+            return self.set_keys(key, keys, window, cx);
         } else if let Some(write) = self.written(key, value) {
             self.tell(move |source| write(source).map(|_| ()), window, cx);
             if key.starts_with(desktop::PREFIX) {
@@ -401,17 +432,6 @@ impl FreshSettings {
         self.known.facts.deputy.chosen.clone_from(&chosen);
         self.known.facts.deputy.lapsed = None;
         self.tell(move |source| source.choose_deputy(chosen.as_deref()), window, cx);
-    }
-
-    fn set_keys(&mut self, plugin: String, command: String, keys: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let mut all = self.known.facts.commands.iter_mut();
-        let Some(known) = all.find(|one| one.plugin == plugin && one.id == command) else { return false };
-        known.key.clone_from(&keys);
-        known.not_free = None;
-        let kept = (keys != known.usual).then_some(keys);
-        self.tell(move |source| source.set_key(&plugin, &command, kept.as_deref()), window, cx);
-        self.reload(cx);
-        true
     }
 
     pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -453,7 +473,7 @@ impl FreshSettings {
         self.undid(UndoOf::Topic);
         let undone = self.return_to(&done.key, from, window, cx);
         self.topics.done = undone.then(|| Done { undone, ..done });
-        if !undone {
+        if !undone && self.problem.is_none() {
             self.say_problem(Word::UndoFailed, "", cx);
         }
         cx.notify();

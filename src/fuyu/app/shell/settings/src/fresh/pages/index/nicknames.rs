@@ -8,6 +8,7 @@ pub(super) const NICKNAMES: &[(&str, &[&str])] = &[
     ("text|look/font", &["换字体", "电脑上的字体", "typeface"]),
     ("look|look/idle_dim", &["自动变淡", "变淡", "淡出", "fade"]),
     ("look|look/island_opacity", &["透明一点", "半透明", "transparent", "transparency"]),
+    ("look|look/fade", &["渐隐", "渐变", "面板渐隐", "淡出", "过渡透明", "gradient", "fade out"]),
     ("look|look/material", &["材质", "玻璃", "透明", "磨砂", "毛玻璃", "液态玻璃", "亚克力", "云母", "liquid glass", "glass", "blur", "acrylic", "mica"]),
     ("panel|island/corner_radius", &["圆角", "圆一点", "方一点", "岛的圆角", "rounded", "corner"]),
     ("home|island/shows_name", &["在岛上显示名字", "island name"]),

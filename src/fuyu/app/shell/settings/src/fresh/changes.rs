@@ -19,6 +19,7 @@ pub(super) struct PluginForm {
     typed: HashMap<SharedString, Value>,
     _run: Subscription,
     _reset: Subscription,
+    _listening: Subscription,
 }
 
 impl PluginForm {
@@ -41,6 +42,7 @@ impl PluginForm {
             mount, options, kernel, typed: HashMap::new(),
             _run: cx.subscribe_in(form, window, FreshSettings::run_plugin_action),
             _reset: cx.subscribe_in(form, window, FreshSettings::form_reset),
+            _listening: cx.subscribe_in(form, window, FreshSettings::keys_listening),
         }
     }
 
@@ -52,6 +54,7 @@ impl PluginForm {
 pub(super) struct Problem {
     pub what: SharedString,
     pub why: SharedString,
+    pub is_note: bool,
 }
 
 fn in_words(why: &str) -> Option<Word> {
@@ -90,7 +93,15 @@ impl FreshSettings {
             self.reload(cx);
         } else if let Some(id) = name.strip_prefix(spec::BLOCK) {
             self.run_block(plugin.to_owned(), id.to_owned(), window, cx);
+        } else if let Some(command) = self.command_of(plugin, name) {
+            self.point_command(plugin, &command, window, cx);
         }
+    }
+
+    fn command_of(&self, plugin: &str, name: &str) -> Option<String> {
+        let entry = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin)?;
+        let field = entry.settings.iter().find(|field| field.key == name && field.kind == SettingKind::Hotkey)?;
+        field.details().ok().map(|details| details.command.clone()).filter(|command| !command.is_empty())
     }
 
     fn run_block(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -135,7 +146,13 @@ impl FreshSettings {
         self.problem = Some(Problem {
             what: if name.is_empty() { what.into() } else { format!("{name} · {what}").into() },
             why: in_words(why).map_or_else(|| why.trim().to_owned().into(), |word| word.shared(lang)),
+            is_note: false,
         });
+        cx.notify();
+    }
+
+    pub(super) fn say_note(&mut self, what: SharedString, why: Word, cx: &mut Context<Self>) {
+        self.problem = Some(Problem { what, why: why.shared(app_kit::Theme::of(cx).lang), is_note: true });
         cx.notify();
     }
 
@@ -198,7 +215,9 @@ impl FreshSettings {
             }
             return;
         }
-        if pages::plugin_of(&self.at).is_some() {
+        if self.at == old::NETWORK {
+            self.note_topic_typed(event);
+        } else if pages::plugin_of(&self.at).is_some() {
             let before = self.plugin_edit.has_input(&event.key);
             if !self.table_typed(form, event, cx) {
                 match &event.value {
@@ -217,6 +236,7 @@ impl FreshSettings {
         if pages::is_look(&self.at) {
             self.send_look_typed(window, cx);
         }
+        self.take_topic_typed();
         self.send_plugin_typed(window, cx);
     }
 
