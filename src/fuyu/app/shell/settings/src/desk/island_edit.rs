@@ -1,6 +1,7 @@
 mod apps;
 mod fields;
 mod feedback;
+mod gesture;
 #[cfg(test)]
 mod tests;
 
@@ -85,6 +86,9 @@ impl IslandEdit {
         let path = key.strip_prefix(PREFIX).ok_or(Invalid)?;
         if !raw.is_object() {
             return Err(Invalid);
+        }
+        if path == "gestures" || path.starts_with("gestures.") {
+            return gesture::plan(raw, shown, proposed, key, value);
         }
         let op = if let Some(id) = path.strip_prefix("bar_items.") {
             if id.trim().is_empty() {
