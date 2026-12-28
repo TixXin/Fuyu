@@ -38,7 +38,9 @@ export function currencySymbol(currency: string): string {
 }
 
 function clock(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const read = new Date(at);
+  const time = { hour: "2-digit", minute: "2-digit" } as const;
+  return read.toDateString() === new Date().toDateString() ? read.toLocaleTimeString([], time) : read.toLocaleString([], { month: "numeric", day: "numeric", ...time });
 }
 
 export type BalanceView = { value: string | null; unit: string; used: string | null; brief: string; full: string };
