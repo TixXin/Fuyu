@@ -1652,7 +1652,8 @@ cx.run(notices.show({
 ```
 
 - 每次最多两个按钮。`replace` 默认关，同名仍在就回 `conflict`。开了会先撤旧通知。关闭自己的通知用 `close(Caller::default(), id)` 或 `notices.close(id)`。
-- 系统确认后回 `shown`。勿扰、关了打扰、锁屏、无法确认锁屏状态、系统拒绝或迟迟没有回音时回 `unavailable`。同一插件的同一 id 同时只走一个出口。每个插件最多保留 50 条活动通知和待确认点击，合计到上限时先关闭不用的通知。岛内仍用 `cx.banner`。普通定时继续用 `timer.due` 和 `timer.acted`。
+- 系统确认后回 `shown`。勿扰、关了打扰、系统拒绝或迟迟没有回音时回 `unavailable`。锁屏不算，见下一条。同一插件的同一 id 同时只走一个出口。每个插件最多保留 50 条活动通知和待确认点击，合计到上限时先关闭不用的通知。岛内仍用 `cx.banner`。普通定时继续用 `timer.due` 和 `timer.acted`。
+- 锁屏时照常送达，回 `shown`。无法确认锁没锁屏时按锁着处理。锁着时没有按钮；系统设置不让锁屏显示内容时，标题只剩插件名，正文换成浮屿自己的一句话。Mac 一律按不让显示处理。确认解锁后，浮屿把原来的文字和按钮静默换回去，不再弹出。锁着时只收点正文，按钮的点击丢弃。插件不用做任何事。测试用 `fake.set_locked(true)`。
 - `acted` 只给原插件。点正文时 `action` 为空，按钮给原来的动作名。`seq` 对应回执的 `revision`。晚到的旧按钮会被丢弃。插件没收完就退出，下次订阅时补送。要跨崩溃去重，请随业务状态记下已处理的 `seq`。
 - Rust 测试挂 `FakeServices`、`FakeIntents`、`FakeNotifications`，用 `fake.emit` 发变化和点击。Node 测试用 `const bus = new FakeBus(host)`，在 `host.start()` 前设置 `bus.targets` 和 `bus.setService(...)`，用 `bus.press(id, seq, action)` 模拟点击。
 
