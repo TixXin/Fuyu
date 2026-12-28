@@ -21,7 +21,7 @@ use crate::{
 pub(super) use index::{Index, asks_to_reset};
 
 pub(super) const HOME: &str = "home";
-pub(super) const THEMES: &str = "themes";
+pub(super) const TEXT: &str = "text";
 pub(super) const BAR: &str = "bar";
 pub(super) const MOTION: &str = "motion";
 const PLUGIN: &str = "plugin:";
@@ -47,8 +47,8 @@ pub(super) const PAGES: [Page; 15] = [
 ];
 
 pub(super) const INSIDE: [(&str, Page); 10] = [
-    (HOME, (THEMES, "palette", Word::Themes, &[])),
-    (HOME, (LOOK, "type", Word::TabPaint, &[LOOK])),
+    (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
+    (HOME, (TEXT, "type", Word::TabText, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
@@ -89,7 +89,18 @@ pub(super) fn is_on_bar(key: &str) -> bool {
     key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items."))
 }
 
+pub(super) fn is_text(key: &str) -> bool {
+    matches!(key, "look/font" | "look/font_scale")
+}
+
+pub(super) fn is_look(page: &str) -> bool {
+    matches!(page, LOOK | TEXT)
+}
+
 pub(super) fn moved(key: &str) -> Option<&'static str> {
+    if is_text(key) {
+        return Some(TEXT);
+    }
     let field = key.strip_prefix(crate::row::PREFIX)?;
     Some(match field {
         "corner_radius" => OPEN_PANEL,

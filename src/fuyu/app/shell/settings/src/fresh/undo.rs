@@ -2,12 +2,12 @@ use app_kit::{Lang, form::FormEvent};
 use gpui::{App, Context, SharedString, Window};
 
 use super::{FreshSettings, backup, pages};
-use crate::{Word, pages::{GENERAL, LOOK, NOTICES}};
+use crate::{Word, pages::{GENERAL, NOTICES}};
 
 
 pub(super) const KEYS: &str = "Ctrl+Z";
 pub(super) const MOST: usize = 50;
-const DRESS: [&str; 6] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/font"];
+const DRESS: [&str; 5] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum UndoOf {
@@ -42,7 +42,7 @@ impl FreshSettings {
 
     pub(super) fn page_heard(&mut self, event: &FormEvent) {
         let FormEvent::Change { key, .. } = event else { return };
-        if !matches!(self.at.as_ref(), GENERAL | LOOK | NOTICES) {
+        if !matches!(self.at.as_ref(), GENERAL | NOTICES) && !pages::is_look(&self.at) {
             return;
         }
         if DRESS.contains(&key.as_ref()) {
@@ -93,7 +93,7 @@ impl FreshSettings {
             Some(UndoOf::Bar) => saved(Word::BarItems),
             Some(UndoOf::Tabs) => saved(Word::TabsTitle),
             Some(UndoOf::Theme) => saved(Word::Themes),
-            Some(UndoOf::Page) => self.appearance.said(lang).unwrap_or_else(|| saved(Word::TabPaint)),
+            Some(UndoOf::Page) => self.appearance.said(lang).unwrap_or_else(|| saved(Word::TabLook)),
             _ => self.topic_said(lang)?,
         };
         Some((message, last.is_some()))

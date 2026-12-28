@@ -5,7 +5,7 @@ use app_kit::{
 use gpui::SharedString;
 
 use super::{Lang, Page, Snapshot, Word, ACCENT, FONT, FOLLOW, IDLE, RELOAD, SECONDS, TARGET, blocked_by};
-use crate::{LookError, LookSnapshot, row::say};
+use crate::{fresh::pages::{TEXT, is_text}, LookError, LookSnapshot, row::say};
 
 const SCALE: &str = "look/font_scale";
 const SHADE: &str = "look/shade";
@@ -70,6 +70,14 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
     vec![colors, text, opacity]
 }
 
+fn on_page(mut groups: Vec<Section>, page: &str) -> Vec<Section> {
+    for group in &mut groups {
+        group.fields.retain(|field| is_text(&field.key) == (page == TEXT));
+    }
+    groups.retain(|group| !group.fields.is_empty());
+    groups
+}
+
 fn gate(field: &mut Field, snapshot: &LookSnapshot, lang: Lang) {
     match blocked_by(snapshot, &field.key) {
         Ok(None) => {}
@@ -108,9 +116,9 @@ fn idle_details(group: &mut Section, snapshot: &LookSnapshot, lang: Lang) {
 }
 
 impl Snapshot {
-    pub(in crate::fresh) fn index_sections(&self, lang: Lang) -> Vec<Section> {
+    pub(in crate::fresh) fn index_sections(&self, page: &str, lang: Lang) -> Vec<Section> {
         let Ok(snapshot) = &self.raw else { return Vec::new() };
-        let mut groups = grouped(snapshot, &[], lang);
+        let mut groups = on_page(grouped(snapshot, &[], lang), page);
         for group in &mut groups {
             group.fields.retain_mut(|field| {
                 if !field.blocked.is_empty() {
@@ -130,7 +138,7 @@ impl Snapshot {
 }
 
 impl Page {
-    pub(in crate::fresh) fn sections(&self, look: &Snapshot, lang: Lang) -> Vec<Section> {
+    pub(in crate::fresh) fn sections(&self, look: &Snapshot, page: &str, lang: Lang) -> Vec<Section> {
         let snapshot = match &look.raw {
             Ok(snapshot) => snapshot,
             Err(error) => {
@@ -143,7 +151,7 @@ impl Page {
             }
         };
         let fonts = self.fonts.as_deref().unwrap_or_default();
-        let mut groups = grouped(snapshot, fonts, lang);
+        let mut groups = on_page(grouped(snapshot, fonts, lang), page);
         for group in &mut groups {
             idle_details(group, snapshot, lang);
             for field in &mut group.fields {

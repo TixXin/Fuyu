@@ -253,8 +253,8 @@ impl FreshSettings {
         move |room, _, _| {
             TabPill::new("home-tabs", Word::TabGroup.shared(lang)).icons(room >= with_icons * grown).words(room >= with_words * grown)
                 .tab(pages::HOME, Word::TabItems.shared(lang), "layout-grid")
-                .tab(pages::THEMES, Word::Themes.shared(lang), "palette")
-                .tab(crate::pages::LOOK, Word::TabPaint.shared(lang), "type")
+                .tab(crate::pages::LOOK, Word::TabLook.shared(lang), "palette")
+                .tab(pages::TEXT, Word::TabText.shared(lang), "type")
                 .tab(pages::BAR, Word::TabSize.shared(lang), "scaling")
                 .tab(pages::MOTION, Word::TabMotion.shared(lang), "sparkles")
                 .tab(pages::BEHAVIOR, Word::TabBehavior.shared(lang), "mouse-pointer-click")
@@ -283,10 +283,8 @@ impl FreshSettings {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(3).into_any_element();
         }
-        if self.at == pages::THEMES {
-            return self.themes(theme, window, cx);
-        }
-        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children(self.topic_links(theme, cx))
+        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children((self.at == crate::pages::LOOK).then(|| self.themes(theme, window, cx)))
+            .children(self.topic_links(theme, cx))
             .children((!self.bare).then(|| self.form.clone())).into_any_element()
     }
 
@@ -294,7 +292,7 @@ impl FreshSettings {
         if self.at == pages::BEHAVIOR {
             return self.gesture_news(theme).map(super::body::docked);
         }
-        if self.at != crate::pages::LOOK || !self.appearance.has_trouble() {
+        if !pages::is_look(&self.at) || !self.appearance.has_trouble() {
             return None;
         }
         let told = self.appearance.feedback(&self.known.look, "", theme, cx);

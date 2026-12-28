@@ -148,7 +148,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     }
     let samples = if shot.page.starts_with("home") {
         items::setup(&mut source, shot.page, &bar)
-    } else if matches!(shot.page, "look" | "themes" | "bar" | "panel" | "motion" | "behavior") {
+    } else if matches!(shot.page, "look" | "text" | "bar" | "panel" | "motion" | "behavior") {
         items::setup(&mut source, "rich", &bar)
     } else {
         Vec::new()

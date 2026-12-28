@@ -6,7 +6,7 @@ use app_kit::{
     side_shell::SideShell,
     text::Text,
 };
-use app_shell_core::settings::{LookSettings, PRESETS, Preset, Shade};
+use app_shell_core::settings::{LookSettings, PRESETS, Preset};
 use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div};
 
 use super::{FreshSettings, kept::read, undo::UndoOf};
@@ -14,20 +14,12 @@ use crate::{Source, Word, row::say};
 
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
 
-pub(super) struct Worn {
-    look: LookSettings,
-    radius: f64,
-}
+pub(super) struct Worn(LookSettings);
 
-fn write(source: &dyn Source, look: impl FnOnce(&mut LookSettings), radius: f64) -> Result<(), String> {
-    let (mut now, mut island) = (read(source.look())?, read(source.island())?);
+fn write(source: &dyn Source, look: impl FnOnce(&mut LookSettings)) -> Result<(), String> {
+    let mut now = read(source.look())?;
     look(&mut now);
-    source.set_look(&now)?;
-    if (island.corner_radius - radius).abs() > f64::EPSILON {
-        island.corner_radius = radius;
-        source.set_island(&island)?;
-    }
-    Ok(())
+    source.set_look(&now).map(|_| ())
 }
 
 fn put_back(now: &mut LookSettings, before: &LookSettings) {
@@ -36,8 +28,6 @@ fn put_back(now: &mut LookSettings, before: &LookSettings) {
     now.accent = before.accent;
     now.base = before.base;
     now.ink = before.ink;
-    now.face = before.face;
-    now.font.clone_from(&before.font);
 }
 
 fn columns(window: &Window) -> u16 {
@@ -54,12 +44,11 @@ fn columns(window: &Window) -> u16 {
 
 impl FreshSettings {
     fn put_on(&mut self, preset: &'static Preset, window: &mut Window, cx: &mut Context<Self>) {
-        let before = Worn { look: self.known.look.shown.clone(), radius: self.known.island.corner_radius };
-        if before.look.wears(preset) {
+        let before = Worn(self.known.look.shown.clone());
+        if before.0.wears(preset) {
             return;
         }
         self.known.look.shown.wear(preset);
-        self.known.island.corner_radius = preset.radius;
         self.worn.push(before);
         let extra = self.worn.len().saturating_sub(super::undo::MOST);
         self.worn.drain(..extra);
@@ -67,7 +56,7 @@ impl FreshSettings {
         self.can_undo(UndoOf::Theme);
         self.changes += 1;
         self.problem = None;
-        self.send(Box::new(move |source| write(source, |look| look.wear(preset), preset.radius).map(|()| None)), cx);
+        self.send(Box::new(move |source| write(source, |look| look.wear(preset)).map(|()| None)), cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
@@ -83,20 +72,23 @@ impl FreshSettings {
             return;
         }
         self.tried = next;
-        self.stage.try_corner(next.map(|preset| preset.radius), cx);
         cx.notify();
     }
 
     pub(super) fn picture_theme(&self, cx: &App) -> Rc<Theme> {
         let around = Theme::of(cx);
-        let tried = self.tried.filter(|_| self.at == super::pages::THEMES);
-        let Some(preset) = tried.or_else(|| PRESETS.iter().find(|preset| self.known.look.shown.wears(preset))) else { return around };
+        let mut look = self.known.look.shown.clone();
+        if let Some(tried) = self.tried {
+            look.wear(tried);
+        }
+        let face = look.face.family(&self.known.facts.fonts).map(str::to_owned);
         Rc::new(Theme::new(&Spec {
-            look: if preset.shade == Shade::Light { Look::Light } else { Look::Dark },
+            look: if look.is_dark(around.look == Look::Dark) { Look::Dark } else { Look::Light },
             lang: around.lang,
-            base: preset.base,
-            accent: preset.accent,
-            font: preset.face.family(&self.known.facts.fonts).map(Into::into),
+            base: look.base,
+            ink: look.ink,
+            accent: self.appearance.system_accent().filter(|_| look.accent_from_system).or(look.accent),
+            font: look.font.or(face).map(Into::into),
             font_scale: around.font_scale,
             zone: around.zone.clone(),
             contrast: around.contrast,
@@ -105,11 +97,10 @@ impl FreshSettings {
     }
 
     pub(super) fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Worn { look, radius }) = self.worn.pop() else { return };
+        let Some(Worn(look)) = self.worn.pop() else { return };
         put_back(&mut self.known.look.shown, &look);
-        self.known.island.corner_radius = radius;
         self.changes += 1;
-        self.send(Box::new(move |source| write(source, |now| put_back(now, &look), radius).map(|()| None)), cx);
+        self.send(Box::new(move |source| write(source, |now| put_back(now, &look)).map(|()| None)), cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
@@ -118,14 +109,11 @@ impl FreshSettings {
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let look = &self.known.look.shown;
-        let fonts = &self.known.facts.fonts;
         let worn = PRESETS.iter().find(|preset| look.wears(preset));
         let cards = PRESETS.iter().map(|preset| {
             let (this, tried) = (cx.weak_entity(), cx.weak_entity());
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
             LookCard::new(preset.id, say(preset.name, lang), colors)
-                .family(preset.face.family(fonts))
-                .radius(preset.radius as f32)
                 .picked(worn.is_some_and(|worn| worn.id == preset.id))
                 .on_hover(move |over, _, cx| {
                     let _ = tried.update(cx, |this, cx| this.try_on(preset, over, cx));

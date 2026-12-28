@@ -13,7 +13,7 @@ const PAGES: [&str; 75] = [
     "backup", "layout", "layout-empty", "layout-keys", "layout-menu",
     "wings", "desktop", "tray", "network", "providers", "permissions", "trouble",
     "home-pull", "home-pull-undo",
-    "themes", "bar", "panel", "motion", "tuck", "yielding", "closing", "market",
+    "text", "bar", "panel", "motion", "tuck", "yielding", "closing", "market",
     "home-rich",
     "home-island-drag", "home-island-drop", "home-island-esc", "home-island-miss",
     "home-island-pick",
