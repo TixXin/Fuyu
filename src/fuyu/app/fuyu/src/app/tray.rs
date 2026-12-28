@@ -8,8 +8,8 @@ use app_shell_core::{
 };
 use app_shell_native::Pixels;
 use app_shell_settings::{PLUGIN_SETTINGS, Target, island_keys};
-use app_shell_ui::{board::welcome::Action, tray::Feature};
-use gpui::AsyncApp;
+use app_shell_ui::{Island, board::welcome::Action, tray::Feature};
+use gpui::{AsyncApp, Context, Window};
 
 use super::{Engine, Event, Front, Updates};
 use crate::words::Lang;
@@ -127,22 +127,27 @@ impl Front {
         if before == now {
             return;
         }
+        drop(self.island().update(cx, |island, window, cx| self.turn_in_window(before, now, island, window, cx)));
+        self.visibility_changed(now, cx);
+    }
+
+    fn turn_in_window(&self, before: IslandNow, now: IslandNow, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         log::info!(target: "app_island_visibility", "state {before:?} -> {now:?} off={}", self.off.get());
-        let keys = if now == IslandNow::Behind { self.layer_keys() } else { String::new() };
-        drop(self.island().update(cx, |island, window, cx| {
-            if !now.is_shown() {
-                island.fold(window, cx);
-            }
-            if before.is_shown() != now.is_shown() {
-                island.temporary(now.is_shown() && self.off.get(), window, cx);
-                island.show(now.is_shown(), window, cx);
-            }
-            if now == IslandNow::Behind {
-                island.go_behind(&keys, window, cx);
-            } else {
-                island.come_front(window, cx);
-            }
-        }));
+        if !now.is_shown() {
+            island.fold(window, cx);
+        }
+        if before.is_shown() != now.is_shown() {
+            island.temporary(now.is_shown() && self.off.get(), window, cx);
+            island.show(now.is_shown(), window, cx);
+        }
+        if now == IslandNow::Behind {
+            island.go_behind(&self.layer_keys(), window, cx);
+        } else {
+            island.come_front(window, cx);
+        }
+    }
+
+    fn visibility_changed(&self, now: IslandNow, cx: &mut AsyncApp) {
         self.list_in_tray();
         cx.update(|cx| self.tray_card.update(cx, |card, cx| card.update_state(|state| state.island = now, cx)));
         self.apply_tray_settings(cx);
@@ -167,9 +172,13 @@ impl Front {
         }
     }
 
+    fn island_on(&self) -> bool {
+        !self.off.get() && (self.shown.get().is_shown() || self.windows.attached())
+    }
+
     pub(super) fn apply_tray_settings(&self, cx: &mut AsyncApp) {
         let settings = self.tastes.tray();
-        let shown = icon_shown(settings.visible, !self.off.get() && (self.shown.get().is_shown() || self.windows.attached()));
+        let shown = icon_shown(settings.visible, self.island_on());
         if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set_visible(shown)) {
             log::warn!("the tray icon visibility did not change: {error}");
         }
@@ -188,16 +197,33 @@ impl Front {
         });
     }
 
+    fn tray_page(&self, deed: &Deed, cx: &mut AsyncApp) {
+        if self.leaving.get() {
+            return;
+        }
+        let mut changed = false;
+        drop(self.island().update(cx, |island, window, cx| {
+            self.plugins.open_tray_page(deed, self.island_on(), island, window, cx, |island, window, cx| {
+                let before = self.shown.replace(IslandNow::Shown);
+                if before != IslandNow::Shown {
+                    changed = true;
+                    self.turn_in_window(before, IslandNow::Shown, island, window, cx);
+                }
+            })
+        }));
+        if changed {
+            self.visibility_changed(IslandNow::Shown, cx);
+        }
+    }
+
     pub(super) fn tray_deed(&self, deed: Deed, cx: &mut AsyncApp) {
         match deed {
             Deed::Island(step) => self.step(step, cx),
             Deed::Update(version) if self.updates.is_some() => self.pick_update(Some(version)),
             Deed::Settings | Deed::Update(_) => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Deed::PluginSettings => cx.update(|cx| self.settings.show(Target::Page(PLUGIN_SETTINGS), cx)),
-            Deed::Page { key } => {
-                self.step(IslandStep::Show { focused: false }, cx);
-                drop(self.island().update(cx, |island, window, cx| island.open_at(Some(&key), OpenedBy::Click, window, cx)));
-            }
+            Deed::BoundPage { .. } => self.tray_page(&deed, cx),
+            Deed::Page { .. } => {}
             Deed::Feature { plugin, id, .. } if plugin.is_empty() => match id.as_str() {
                 GUIDE => self.guide(Action::Guide, cx),
                 BACKGROUND if self.off.get() => self.step(IslandStep::Show { focused: true }, cx),

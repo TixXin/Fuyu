@@ -164,6 +164,7 @@ fn full() -> TrayState {
         ],
         pages: vec![Page {
             key: "ann.tools/main".into(),
+            binding: None,
             name: "Tools".into(),
             icon: "wrench".into(),
         }],

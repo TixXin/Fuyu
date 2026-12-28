@@ -1,3 +1,5 @@
+use std::sync::{Arc, Weak};
+
 use super::settings::TrayStyle;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,6 +61,42 @@ pub fn island_step(now: IslandNow, asker: Asker) -> IslandStep {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct PageBinding(Arc<PageOwner>);
+
+#[derive(Debug)]
+enum PageOwner {
+    Home,
+    Plugin(Weak<dyn Send + Sync>),
+}
+
+impl PageBinding {
+    pub fn home() -> Self {
+        Self(Arc::new(PageOwner::Home))
+    }
+
+    pub fn plugin<T: Send + Sync + 'static>(owner: &Arc<T>) -> Self {
+        Self(Arc::new(PageOwner::Plugin(Arc::<T>::downgrade(owner))))
+    }
+
+    pub fn is_home(&self) -> bool {
+        matches!(*self.0, PageOwner::Home)
+    }
+
+    pub fn belongs_to<T: Send + Sync + 'static>(&self, owner: &Arc<T>) -> bool {
+        let weak: Weak<dyn Send + Sync> = Arc::<T>::downgrade(owner);
+        matches!(&*self.0, PageOwner::Plugin(original) if original.ptr_eq(&weak))
+    }
+}
+
+impl PartialEq for PageBinding {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for PageBinding {}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Deed {
     Island(IslandStep),
@@ -80,6 +118,10 @@ pub enum Deed {
     },
     Page {
         key: String,
+    },
+    BoundPage {
+        key: String,
+        binding: PageBinding,
     },
     Command {
         plugin: String,
