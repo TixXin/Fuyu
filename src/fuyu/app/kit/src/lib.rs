@@ -13,6 +13,7 @@ pub mod desk_card;
 pub mod diff;
 pub mod empty;
 pub mod entry;
+pub mod fade;
 pub mod form;
 pub mod grid;
 pub mod group_order;

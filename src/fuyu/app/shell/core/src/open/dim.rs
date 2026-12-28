@@ -1,4 +1,4 @@
-use crate::settings::Material;
+use crate::settings::{Fade, Material};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fading {
@@ -9,6 +9,7 @@ pub struct Fading {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SeeThrough {
     pub material: Material,
+    pub fade: Option<Fade>,
     pub ground: f64,
     pub island: f64,
     pub idle: Option<Fading>,
@@ -18,6 +19,7 @@ impl Default for SeeThrough {
     fn default() -> Self {
         Self {
             material: Material::Solid,
+            fade: None,
             ground: 1.0,
             island: 1.0,
             idle: None,

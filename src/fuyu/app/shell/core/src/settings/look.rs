@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Material, within};
+use super::{FADE_END_RANGE, FADE_FLOOR_RANGE, FADE_START_RANGE, FadeCurve, FadeToward, Material, within};
 use crate::open::dim::{Fading, SeeThrough};
 
 pub const FONT_SCALE_RANGE: (f64, f64) = (0.85, 1.25);
@@ -64,6 +64,14 @@ pub struct LookSettings {
     pub material: Option<Material>,
     pub opacity: f64,
     pub island_opacity: f64,
+    pub fade: bool,
+    pub fade_start: f64,
+    pub fade_end: f64,
+    pub fade_floor: f64,
+    pub fade_curve: FadeCurve,
+    pub fade_toward: FadeToward,
+    pub fade_color: Option<u32>,
+    pub fade_bar: bool,
     pub idle_dim: bool,
     pub idle_dim_seconds: f64,
     pub idle_dim_opacity: f64,
@@ -84,6 +92,14 @@ impl Default for LookSettings {
             material: None,
             opacity: 1.0,
             island_opacity: 1.0,
+            fade: false,
+            fade_start: 0.45,
+            fade_end: 0.95,
+            fade_floor: 0.4,
+            fade_curve: FadeCurve::Smooth,
+            fade_toward: FadeToward::Auto,
+            fade_color: None,
+            fade_bar: false,
             idle_dim: false,
             idle_dim_seconds: 30.0,
             idle_dim_opacity: 0.35,
@@ -118,6 +134,14 @@ impl LookSettings {
                 usual.island_opacity,
                 ISLAND_OPACITY_RANGE,
             ),
+            fade: self.fade,
+            fade_start: held(self.fade_start, usual.fade_start, FADE_START_RANGE),
+            fade_end: held(self.fade_end, usual.fade_end, FADE_END_RANGE),
+            fade_floor: held(self.fade_floor, usual.fade_floor, FADE_FLOOR_RANGE),
+            fade_curve: self.fade_curve,
+            fade_toward: self.fade_toward,
+            fade_color: color(self.fade_color),
+            fade_bar: self.fade_bar,
             idle_dim: self.idle_dim,
             idle_dim_seconds: held(
                 self.idle_dim_seconds,
@@ -143,7 +167,8 @@ impl LookSettings {
 
     pub fn see_through(&self) -> SeeThrough {
         SeeThrough {
-            material: self.material(),
+            material: if self.fade && self.material() == Material::Solid { Material::Frosted } else { self.material() },
+            fade: self.fading(),
             ground: if self.material() == Material::Solid { 1.0 } else { self.opacity },
             island: self.island_opacity,
             idle: self.idle_dim.then_some(Fading {

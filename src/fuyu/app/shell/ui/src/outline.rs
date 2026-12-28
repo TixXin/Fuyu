@@ -1,7 +1,8 @@
+use app_kit::fade::paint_fade;
 use app_shell_core::{motion::shape::Shape, place::Notch};
 use app_shell_native::Outline;
 use gpui::{
-    Bounds, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, Styled, Window, canvas, linear_color_stop, linear_gradient, point, px,
+    Bounds, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, Styled, Window, canvas, linear_color_stop, linear_gradient, point, px, size,
     white,
 };
 
@@ -72,13 +73,22 @@ fn path(outline: &Outline, origin: Point<Pixels>, mut path: PathBuilder) -> Opti
     path.build().ok()
 }
 
-pub fn ground(outline: Outline, color: Hsla) -> impl IntoElement {
+pub fn ground(outline: Outline, stops: Vec<(f32, Hsla)>) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, (), window: &mut Window, _| {
-            if let Some(path) = path(&outline, bounds.origin, PathBuilder::fill()) {
-                window.paint_path(path, color);
+            if let [(_, color)] = stops[..] {
+                if let Some(path) = path(&outline, bounds.origin, PathBuilder::fill()) {
+                    window.paint_path(path, color);
+                }
+                return;
             }
+            let at = Bounds::new(bounds.origin + point(px(outline.left), px(outline.top)), size(px(outline.width), px(outline.height)));
+            paint_fade(at, &stops, window, |color, window| {
+                if let Some(path) = path(&outline, bounds.origin, PathBuilder::fill()) {
+                    window.paint_path(path, color);
+                }
+            });
         },
     )
     .absolute()

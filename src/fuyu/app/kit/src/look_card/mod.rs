@@ -1,8 +1,8 @@
 use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, Bounds, Corners, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rgb, size, transparent_black, white};
+use gpui::{App, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rgb, size, transparent_black, white};
 
-use crate::{control::{Cut, Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -11,6 +11,7 @@ const AROUND: f32 = 4.0;
 const EDGE: f32 = 1.5;
 const SHARE: f32 = 0.76;
 const HIGH: f32 = 34.0;
+const DEEP_HIGH: f32 = 50.0;
 const DEEP: u32 = 0x24_4a80;
 const PALE: u32 = 0xc8_d5e8;
 
@@ -33,6 +34,7 @@ pub struct Pane {
     pub behind: Option<Arc<RenderImage>>,
     pub opacity: f32,
     pub rim: bool,
+    pub fade: Vec<(f32, Hsla)>,
 }
 
 type Hover = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -92,15 +94,18 @@ fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
     let night = linear_gradient(135.0, linear_color_stop(rgb(DEEP), 0.3), linear_color_stop(rgb(PALE), 0.7));
     div().absolute().inset_0().rounded(round).when(pane.wall.is_none(), |made| made.bg(night)).child(canvas(|_, _, _| {}, move |at, (), window, _| {
         let one = window.rem_size();
-        let Some(wall) = pane.wall else { return };
-        let whole = ObjectFit::Cover.get_bounds(at, wall.size(0));
-        drop(window.paint_image(at, whole, Corners::all(round.to_pixels(one)), wall, 0, false));
-        let Some(behind) = pane.behind else { return };
         let wide = at.size.width * SHARE;
-        let island = Bounds::new(at.origin + point((at.size.width - wide) * 0.5, px(0.0)), size(wide, unit(HIGH).to_pixels(one)));
+        let island = Bounds::new(at.origin + point((at.size.width - wide) * 0.5, px(0.0)), size(wide, unit(if pane.fade.is_empty() { HIGH } else { DEEP_HIGH }).to_pixels(one)));
         let low = low.to_pixels(one);
         let corners = Corners { bottom_left: low, bottom_right: low, ..Corners::default() };
-        drop(window.paint_image(island, whole, corners, behind, 0, false));
+        if let Some(wall) = pane.wall {
+            let whole = ObjectFit::Cover.get_bounds(at, wall.size(0));
+            drop(window.paint_image(at, whole, Corners::all(round.to_pixels(one)), wall, 0, false));
+            if let Some(behind) = pane.behind {
+                drop(window.paint_image(island, whole, corners, behind, 0, false));
+            }
+        }
+        paint_fade(island, &pane.fade, window, |color, window| window.paint_quad(fill(island, color).corner_radii(corners)));
     }).size_full())
 }
 
@@ -118,7 +123,7 @@ impl RenderOnce for LookCard {
             .h(unit(HIGH))
             .rounded_bl(low)
             .rounded_br(low)
-            .bg(rgb(colors.base).opacity(pane.as_ref().map_or(1.0, |pane| pane.opacity)))
+            .bg(rgb(colors.base).opacity(pane.as_ref().map_or(1.0, |pane| if pane.fade.is_empty() { pane.opacity } else { 0.0 })))
             .when(pane.as_ref().is_some_and(|pane| pane.rim), |made| made.border_x(px(1.0)).border_b(px(1.0)).border_color(white().opacity(0.6)))
             .px(unit(9.0))
             .flex()

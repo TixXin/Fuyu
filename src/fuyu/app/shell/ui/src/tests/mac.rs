@@ -552,6 +552,7 @@ fn a_faded_island_wakes_for_the_desktop_number_and_not_for_the_sweep_alone(
 ) {
     let look = SeeThrough {
         material: app_shell_core::settings::Material::Solid,
+        fade: None,
         ground: 1.0,
         island: 0.9,
         idle: Some(Fading {
