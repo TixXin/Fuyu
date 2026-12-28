@@ -1,17 +1,24 @@
-use app_kit::form::Value;
-use app_shell_core::{settings::IslandSettings, bar::items::Placement, desktop::settings::Saved, pages::layout::Dock};
-use gpui::{Context, Window};
+use app_kit::{Theme, form::Value};
+use app_shell_core::{settings::IslandSettings, bar::items::Placement, pages::layout::Dock};
+use futures::channel::oneshot;
+use gpui::{Context, SharedString, Window};
 use serde_json::Value as Json;
 
-use super::{FreshSettings, kept::read, pages};
+use super::{FreshSettings, kept::{Widgets, read}, pages};
 use crate::{Proxy, Source, desktop, proxy, spec, tray, window::writes::Write};
+
+#[derive(Clone, Copy)]
+pub(super) enum Again {
+    Page,
+    Restore,
+}
 
 pub(super) enum Before {
     Value(Value),
     Bar(Vec<Placement>),
     Size(Box<IslandSettings>),
     Proxy(Box<Proxy>),
-    Widgets(Box<Saved>),
+    Widgets(Box<Widgets>),
     Tray(Vec<String>),
     Page { hidden: bool, dock: Dock },
     Table { from: Json, to: Json },
@@ -26,12 +33,42 @@ impl FreshSettings {
         } else if key.starts_with(proxy::PREFIX) {
             Some(Before::Proxy(Box::new(known.proxy.clone())))
         } else if desktop::is_card(key) {
-            Some(Before::Widgets(Box::new(known.desktop.clone())))
+            Some(Before::Widgets(Box::new(known.widgets_before(key))))
         } else if tray::is_card(key) {
             Some(Before::Tray(known.tray.cards.clone()))
         } else {
             value.map(Before::Value)
         }
+    }
+
+    pub(super) fn put_widgets_back(
+        &mut self, key: &str, widgets: Box<Widgets>, again: Again, window: &mut Window, cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(write) = self.known.put_widgets(key, &widgets) else { return true };
+        let (sent, answer) = oneshot::channel();
+        self.tell(move |source| {
+            let result = write(source).map(|_| ());
+            let _ = sent.send(result.is_ok());
+            result
+        }, window, cx);
+        self.reload(cx);
+        let key = SharedString::from(key.to_owned());
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await != Ok(false) {
+                return;
+            }
+            let _ = this.update(cx, |this, cx| match again {
+                Again::Page => {
+                    let lang = Theme::of(cx).lang;
+                    let title = this.known.facts.widgets.iter()
+                        .find(|offer| desktop::card_key(&offer.key) == key)
+                        .map_or_else(|| key.clone(), |offer| offer.name(lang));
+                    this.remember(key, title, Some(Before::Widgets(widgets)), cx);
+                }
+                Again::Restore => this.keep_restore_undo(key, Before::Widgets(widgets), cx),
+            });
+        }).detach();
+        true
     }
 
     pub(super) fn return_to(&mut self, key: &str, before: Before, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -63,19 +100,7 @@ impl FreshSettings {
                     source.set_tray(&now)
                 })
             }
-            Before::Widgets(before) => {
-                let key = key.to_owned();
-                desktop::put_back(&mut known.desktop, &before, &key);
-                Box::new(move |source: &dyn Source| {
-                    let now = read(source.desktop())?;
-                    let mut next = now.clone();
-                    desktop::put_back(&mut next, &before, &key);
-                    if source.set_desktop_from(&now, &next)? == crate::DesktopSave::Conflict {
-                        return Err("conflict".to_owned());
-                    }
-                    Ok(None)
-                })
-            }
+            Before::Widgets(widgets) => return self.put_widgets_back(key, widgets, Again::Page, window, cx),
         };
         self.tell(move |source| write(source).map(|_| ()), window, cx);
         self.reload(cx);

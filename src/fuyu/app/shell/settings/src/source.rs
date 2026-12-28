@@ -377,6 +377,15 @@ pub trait Source: Send + Sync + 'static {
         Ok(crate::DesktopSave::Conflict)
     }
 
+    fn undo_desktop_widget_from(
+        &self,
+        _original: &Saved,
+        _proposed: &Saved,
+        _expected: &app_kernel::PluginState,
+    ) -> Result<crate::DesktopSave, String> {
+        Ok(crate::DesktopSave::Conflict)
+    }
+
     fn set_desktop_card_from(
         &self,
         _original: &Saved,
