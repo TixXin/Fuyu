@@ -1,3 +1,5 @@
+mod rows;
+
 use std::time::{Duration, Instant};
 
 use app_kernel::{Patience, Preferences, Why};
@@ -218,12 +220,18 @@ fn editor() -> fake::Act {
 
 impl Pair {
     fn new(cx: &mut TestAppContext, script: fn() -> fake::Act) -> Self {
+        Self::with_package(cx, |world| {
+            world.fakes.script("editor", script);
+            world.package(ID, "1.0.0", "editor", DECLARATION)
+        })
+    }
+
+    fn with_package(cx: &mut TestAppContext, package: impl FnOnce(&fake::World) -> std::path::PathBuf) -> Self {
         cx.executor().allow_parking();
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_time().build().unwrap();
         let world = runtime.block_on(async {
             let world = fake::World::new();
-            world.fakes.script("editor", script);
-            world.install(ID, "editor", DECLARATION).await;
+            world.kernel.install(package(&world), false, Patience::User).await.unwrap();
             world.until(|world| matches!(world.kernel.status(ID), Some(Status::Idle | Status::Running))).await;
             world
         });
