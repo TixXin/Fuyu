@@ -38,10 +38,17 @@ mod unit;
 mod version;
 mod within;
 
+#[cfg(test)]
+extern crate self as app_kernel;
+#[cfg(test)]
+#[path = "../tests/fake/mod.rs"]
+mod fake;
+
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
 pub use board::{AnswerOutcome, AnswerTicket};
+pub use cause::{WindowIdentity, WindowSource};
 pub use chosen::{Deputies, Hooked};
 pub use copy::Launched;
 pub use diagnostics::About;
