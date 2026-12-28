@@ -2,7 +2,7 @@ use app_kit::{
     Lang,
     form::{Control, Field, Value},
 };
-use app_shell_core::settings::{Face, LookSettings, Shade};
+use app_shell_core::settings::{Face, LookSettings, Material, Shade};
 
 use crate::look::{listed, sections, store};
 
@@ -34,6 +34,7 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         ("look/ink", color(0xFF_FFFF)),
         ("look/font", text("Consolas")),
         ("look/font_scale", Value::Number(115.0)),
+        ("look/material", text("frosted")),
         ("look/opacity", Value::Number(80.0)),
         ("look/island_opacity", Value::Number(60.0)),
         ("look/idle_dim", Value::Flag(true)),
@@ -51,6 +52,7 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         ink: Some(0xFF_FFFF),
         font: Some("Consolas".into()),
         font_scale: 1.15,
+        material: Some(Material::Frosted),
         opacity: 0.8,
         island_opacity: 0.6,
         idle_dim: true,
@@ -69,7 +71,11 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         let usual = field.control.value().expect("a value");
         assert!(store(&mut look, &field.key, &usual));
     }
-    assert_eq!(look, LookSettings::default());
+    let put_back = LookSettings {
+        material: Some(Material::Solid),
+        ..LookSettings::default()
+    };
+    assert_eq!(look, put_back);
 }
 
 #[test]

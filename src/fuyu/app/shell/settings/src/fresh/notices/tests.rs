@@ -535,9 +535,9 @@ fn custom_notice_resets_guard_against_reinstall_runtime_swap_and_stale_reloads(c
     assert_eq!(desk.notices().0.wishes.sources_off.len(), 1);
     view.update_in(cx, |view, window, cx| {
         assert!(view.notices.undo.as_ref().is_none_or(|(key, _)| *key != pine_key));
-        assert!(
-            view.notices.choices(&pine_key, &view.notices.attempts[&pine_key], &view.known.notices).1
-                == Some(Action::Apply)
+        assert_eq!(
+            view.notices.choices(&pine_key, &view.notices.attempts[&pine_key], &view.known.notices),
+            (Word::NoticeReplaced, None)
         );
         view.decide_notice(&pine_key, Action::Keep, window, cx);
     });

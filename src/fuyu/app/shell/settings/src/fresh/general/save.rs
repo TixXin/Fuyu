@@ -206,6 +206,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let kept = Preferences::open(home.path().join("settings.json")).0;
         let source = Told::default();
+        source.saves_no_language.store(true, std::sync::atomic::Ordering::Relaxed);
         let hide = Change { from: Setting::Show(true), to: Setting::Show(false), undo: false };
         for change in [language_change(), hide] {
             let receipt = change.run(&source, &kept);

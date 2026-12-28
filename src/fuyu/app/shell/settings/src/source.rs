@@ -192,6 +192,10 @@ pub enum GeneralSave<T> {
     Failed(Option<T>),
 }
 
+pub(crate) fn unsaved_language((now, error): (Language, Option<String>)) -> GeneralSave<Language> {
+    if error.is_some() { GeneralSave::Unread } else { GeneralSave::Failed(Some(now)) }
+}
+
 pub trait Source: Send + Sync + 'static {
     fn restoration(&self) -> Option<app_shell_ui::restoration::Subscription> {
         None
@@ -434,10 +438,7 @@ pub trait Source: Send + Sync + 'static {
     fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String>;
 
     fn set_language_from(&self, _original: Language, _proposed: Language) -> GeneralSave<Language> {
-        match self.language() {
-            (now, None) => GeneralSave::Failed(Some(now)),
-            (_, Some(_)) => GeneralSave::Unread,
-        }
+        unsaved_language(self.language())
     }
 
     fn proxy(&self) -> (Proxy, Option<String>);

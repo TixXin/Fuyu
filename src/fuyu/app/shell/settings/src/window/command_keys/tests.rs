@@ -230,6 +230,7 @@ async fn leaving_blurring_and_reloading_discard_old_capture_and_reset_events(cx:
     fixture.install(RUST, COMMANDS);
     fixture.kernel.set_key(RUST, OPEN, Some(USUAL)).unwrap();
     let (view, cx) = fixture.open(cx);
+    cx.update(|window, _| window.activate_window());
     settle(&view, cx).await;
     let (before, old) = view.read_with(cx, |view, _| (view.changes, view.form.clone()));
     for blur in [false, true] {
