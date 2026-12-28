@@ -1,4 +1,5 @@
 mod copy;
+mod keep;
 mod panel;
 
 use std::{
@@ -48,7 +49,9 @@ pub(super) struct Review {
     local: HashMap<&'static str, (SaveId, Change)>,
     changed: HashSet<u64>,
     checking: bool,
-    keeping: Option<(Arc<SaveSnapshot>, SaveId, Setting)>,
+    keeping: Option<keep::Pending>,
+    feedback: HashMap<u64, keep::Problem>,
+    generation: u64,
     open: bool,
     done: bool,
     start: usize,
@@ -127,16 +130,11 @@ impl Review {
     }
 
     pub(super) fn read(&mut self, known: &Known) {
-        self.checking = false;
+        self.checked_keep(known);
         for entry in self.shown.entries.iter().filter(attention) {
             if let Some(change) = self.change(entry) && change.from.current(known) != Some(change.from) {
                 self.changed.insert(entry.id.number());
             }
-        }
-        if let Some((shown, id, value)) = self.keeping.take()
-            && self.open && value.current(known) == Some(value) && !pending(&shown, value.key())
-        {
-            self.log.acknowledge_shown(&shown, &id);
         }
     }
 
@@ -145,11 +143,15 @@ impl Review {
     }
 
     fn update(&mut self, shown: Arc<SaveSnapshot>, window: &mut Window, cx: &mut Context<FreshSettings>) {
+        if !Arc::ptr_eq(&self.shown, &shown) {
+            self.cancel_keep();
+        }
         let focused = self.rows.iter().position(|row| row.contains_focused(window, cx));
         let before = focused.and_then(|slot| self.shown.entries.iter().filter(attention).nth(self.start + slot));
         let remaining = shown.entries.iter().filter(attention).count();
         let moved = before.is_some_and(|old| !shown.entries.iter().any(|entry| entry.id == old.id));
         self.changed.retain(|number| shown.entries.iter().any(|entry| entry.id.number() == *number));
+        self.feedback.retain(|number, _| shown.entries.iter().any(|entry| entry.id.number() == *number));
         self.local.retain(|_, (id, _)| shown.entries.iter().any(|entry| *id == entry.id));
         self.start = self.start.min(remaining.saturating_sub(1) / PER_PAGE * PER_PAGE);
         self.shown = shown;
@@ -216,6 +218,8 @@ impl FreshSettings {
             changed: HashSet::new(),
             checking: true,
             keeping: None,
+            feedback: HashMap::new(),
+            generation: 0,
             open: false,
             done: false,
             start: 0,
@@ -233,7 +237,7 @@ impl FreshSettings {
             review.open = false;
             review.done = false;
             review.start = 0;
-            review.keeping = None;
+            review.cancel_keep();
             cx.notify();
         }
     }

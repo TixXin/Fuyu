@@ -201,6 +201,10 @@ pub trait Source: Send + Sync + 'static {
         None
     }
 
+    fn review_desk(&self) -> Option<&crate::Desk> {
+        None
+    }
+
     fn backups(&self) -> Option<crate::backups::Backups> {
         None
     }
