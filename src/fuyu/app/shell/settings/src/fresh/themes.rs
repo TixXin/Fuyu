@@ -17,6 +17,7 @@ use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
+const FIRST_COLORS: [&str; 5] = ["obsidian", "pixel", "frost", "vinyl", "aurora"];
 
 pub(super) struct Worn(LookSettings);
 
@@ -225,7 +226,11 @@ impl FreshSettings {
     fn colors(&self, most: usize, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
         let look = &self.known.look.shown.on(self.side_shown());
         let worn = PRESETS.iter().position(|preset| look.wears(preset));
-        let mut shown: Vec<_> = PRESETS.iter().enumerate().take(most).collect();
+        let mut shown: Vec<_> = PRESETS.iter().enumerate().collect();
+        if most < PRESETS.len() {
+            shown.sort_by_key(|(_, preset)| FIRST_COLORS.iter().position(|id| *id == preset.id).unwrap_or(FIRST_COLORS.len()));
+            shown.truncate(most);
+        }
         if let Some(at) = worn.filter(|at| *at >= most) && let Some(last) = shown.last_mut() {
             *last = (at, &PRESETS[at]);
         }
