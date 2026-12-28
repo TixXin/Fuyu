@@ -298,11 +298,8 @@ impl FreshSettings {
     pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let text = || if let Value::Text(text) = value { Some(text.to_string()) } else { None };
         if key == startup::KEY {
-            if let Value::Flag(on) = *value {
-                self.known.facts.at_login = Some(if on { crate::AtLogin::On } else { crate::AtLogin::Off });
-                self.tell(move |source| source.set_at_login(on), window, cx);
-                self.reload(cx);
-            }
+            self.restore_login(value, window, cx);
+            return false;
         } else if key == updates::CHANNEL {
             let beta = text().as_deref() == Some("beta");
             if let Some(news) = &mut self.known.facts.updates {
