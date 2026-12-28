@@ -183,17 +183,67 @@ fn snapshot(package: &Arc<Package>, raw: &Values, file: FileVersion) -> Settings
     }))
 }
 
+fn merge_records(
+    details: &SettingDetails,
+    value: &mut Value,
+    stored: Option<&Value>,
+) -> Result<(), SettingIssue> {
+    let rows = value.as_array_mut().ok_or(SettingIssue::InvalidValue)?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let declared: BTreeSet<_> = details.item_fields.iter().map(|s| s.key.as_str()).collect();
+    let unknown = |key: &String| !declared.contains(key.as_str());
+    let mut originals = BTreeMap::new();
+    for row in stored.and_then(Value::as_array).into_iter().flatten() {
+        let Some(row) = row.as_object() else { continue };
+        let id = row.get(&details.id_key).and_then(Value::as_str);
+        let Some(id) = id.filter(|id| !id.trim().is_empty()) else {
+            if row.keys().any(unknown) {
+                return Err(SettingIssue::InvalidValue);
+            }
+            continue;
+        };
+        if let Some(other) = originals.insert(id, row)
+            && (row.keys().any(unknown) || other.keys().any(unknown))
+        {
+            return Err(SettingIssue::InvalidValue);
+        }
+    }
+    for row in rows {
+        let row = row.as_object_mut().ok_or(SettingIssue::InvalidValue)?;
+        let id = row
+            .get(&details.id_key)
+            .and_then(Value::as_str)
+            .ok_or(SettingIssue::InvalidValue)?;
+        let original = originals.get(id).copied();
+        for (key, cell) in row.iter() {
+            if unknown(key) && original.and_then(|old| old.get(key)) != Some(cell) {
+                return Err(SettingIssue::Undeclared);
+            }
+        }
+        let Some(original) = original else { continue };
+        for (key, cell) in original {
+            if unknown(key) {
+                row.insert(key.clone(), cell.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate(
     package: &Package,
-    values: &Values,
+    values: &mut Values,
     clear: &BTreeSet<String>,
+    stored: Option<&Values>,
 ) -> Result<(), SettingsError> {
-    for key in values.keys().chain(clear) {
+    let edits = values.iter_mut().map(|(key, value)| (key, Some(value)));
+    for (key, value) in edits.chain(clear.iter().map(|key| (key, None))) {
         let invalid = |reason| SettingsError::Invalid {
             key: key.clone(),
             reason,
         };
-        let value = values.get(key);
         if value.is_some() && clear.contains(key) {
             return Err(invalid(SettingIssue::Overlap));
         }
@@ -209,12 +259,7 @@ fn validate(
             return Err(invalid(SettingIssue::InvalidValue));
         }
         if !details.item_fields.is_empty() {
-            let known = |key: &String| details.item_fields.iter().any(|s| s.key == *key);
-            for row in value.as_array().into_iter().flatten() {
-                if !row.as_object().is_some_and(|row| row.keys().all(known)) {
-                    return Err(invalid(SettingIssue::Undeclared));
-                }
-            }
+            merge_records(&details, value, stored.and_then(|raw| raw.get(key))).map_err(invalid)?;
         }
     }
     Ok(())
@@ -344,10 +389,9 @@ impl Kernel {
         package: &Arc<Package>,
         recipient: &UnitHandle,
         expected: &SettingsSnapshot,
-        values: Values,
+        mut values: Values,
         clear: BTreeSet<String>,
     ) -> Result<(SettingsSnapshot, BTreeSet<String>), SettingsError> {
-        let checked = validate(package, &values, &clear);
         let path = self.0.kept(&package.id, "settings.json");
         let _writing = lock(&self.0.setting);
         let (paper, mut raw, loaded) = Paper::open::<Values>(path.clone());
@@ -357,7 +401,7 @@ impl Kernel {
             _ => return Err(SettingsError::ReadFailed),
         };
         expected.check_values(&raw, file)?;
-        checked?;
+        validate(package, &mut values, &clear, Some(&raw))?;
         let mut changed = BTreeSet::new();
         for (key, value) in values {
             if raw.get(&key) != Some(&value) {
@@ -425,7 +469,7 @@ impl Kernel {
             Some(v) => drop(values.insert(key.to_owned(), v.clone())),
             None => drop(clear.insert(key.to_owned())),
         }
-        if let Err(error) = validate(&current, &values, &clear) {
+        if let Err(error) = validate(&current, &mut values, &clear, None) {
             return if adopting {
                 Ok(false)
             } else {
