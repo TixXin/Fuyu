@@ -179,6 +179,7 @@ pub fn tabs(
     active: Option<&PageEntry>,
     room: f32,
     theme: &Theme,
+    glass: bool,
     cx: &mut Context<Island>,
 ) -> AnyElement {
     let at = active.and_then(|active| pages.iter().position(|page| page.key == active.key));
@@ -189,7 +190,7 @@ pub fn tabs(
         others(rest, active, theme, cx)
     });
     let slots = (seen.len() + usize::from(!rest.is_empty())) as f32;
-    let glass = app_kit::glassy(cx) && !theme.contrast;
+    let glass = glass && !theme.contrast;
     let pill = at.map(|at| {
         let slide = SpringAnimation::new(theme.motion.glide()).to(at.min(seen.len()) as f32);
         let pill = div()

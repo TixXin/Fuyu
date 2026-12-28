@@ -76,8 +76,9 @@ impl Island {
             scale: self.panel_scale() as f32,
             radius: (self.settings.corner_radius * self.panel_scale()) as f32,
             locked: self.is_locked(),
+            glass: self.panel_material() == Material::Liquid,
         };
-        let glass = self.panel_material() == Material::Liquid;
+        let glass = panel.glass;
         let drawn = panel.draw(self.host.as_ref(), &theme, window, cx);
         scope(theme, drawn).glass(glass).into_any_element()
     }

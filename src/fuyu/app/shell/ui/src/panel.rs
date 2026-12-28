@@ -58,6 +58,7 @@ pub struct Panel<'a> {
     pub scale: f32,
     pub radius: f32,
     pub locked: bool,
+    pub glass: bool,
 }
 
 fn protect(
@@ -272,7 +273,7 @@ impl Panel<'_> {
         };
         let pages = half()
             .child(measure.absolute().size_full())
-            .child(tabs(&self.pages, self.active, room, theme, cx))
+            .child(tabs(&self.pages, self.active, room, theme, self.glass, cx))
             .on_children_prepainted(protect(island.clone(), |pages| &pages[1..2]))
             .child(blank("blank", cx));
         let row = div()
