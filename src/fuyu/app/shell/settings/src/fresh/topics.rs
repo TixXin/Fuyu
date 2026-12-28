@@ -203,8 +203,8 @@ impl FreshSettings {
     pub(super) fn leave_topic(&mut self, stays: bool) {
         if !stays {
             self.forget_topic();
+            self.topics.gestures.leave();
         }
-        self.topics.gestures.leave();
         self.topics.docks.leave();
         self.topics.watching = None;
         self.topics.replay = None;
@@ -463,7 +463,7 @@ impl FreshSettings {
         if self.at == old::WINGS && self.topics.docks.waiting() {
             return false;
         }
-        if self.at == pages::BEHAVIOR && self.gesture_blocks_undo() {
+        if pages::is_tab(&self.at) && self.gesture_blocks_undo() {
             return false;
         }
         self.topics.done.as_ref().is_some_and(|done| pages::is_same_place(&done.page, &self.at) && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
@@ -475,11 +475,12 @@ impl FreshSettings {
         Some(format!("{} · {}", done.title, word.text(lang)).into())
     }
 
+    pub(super) fn gesture_news(&self, theme: &Theme) -> Option<AnyElement> {
+        self.gesture_feedback(theme)
+    }
+
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         if self.at == old::WINGS && let Some(feedback) = self.dock_feedback(theme) {
-            return Some(feedback);
-        }
-        if self.at == pages::BEHAVIOR && let Some(feedback) = self.gesture_feedback(theme) {
             return Some(feedback);
         }
         let lang = theme.lang;

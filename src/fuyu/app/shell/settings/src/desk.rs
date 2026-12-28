@@ -788,6 +788,10 @@ impl Source for Desk {
             .is_some_and(|helper| helper.copy_unrecorded(text))
     }
 
+    fn request_quit(&self) -> bool {
+        self.helper().is_some_and(|helper| helper.request_quit())
+    }
+
     fn reopen(&self, how: Reopen) -> Result<(), String> {
         self.helper().ok_or(NO_HELPER)?.reopen(how);
         Ok(())
