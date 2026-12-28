@@ -4,12 +4,13 @@ use app_system_base::{Result, flow::Flow, reply::owner};
 use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
 use fuyu_system_data::fs::{
     At, Changed, Contents, Edit, Fs as Contract, KnownDirs, Listing, Put, Read, Remove, Rename,
-    Stat, Status, Watch,
+    Stat, Status, Transfer, TransferProgress, Watch,
 };
 
 use super::Fs;
 
 const BUDGET: Duration = Duration::from_secs(60);
+const TRANSFER_BUDGET: Duration = Duration::from_secs(14400);
 
 pub struct FsService(pub Fs);
 
@@ -67,6 +68,18 @@ impl Contract for FsService {
 
     fn rename(&self, caller: Caller, request: Rename) -> Answer<'_, ()> {
         self.run(&caller, move |fs, who| fs.rename(who, &request))
+    }
+
+    fn transfer(
+        &self,
+        caller: Caller,
+        request: Transfer,
+        out: Out<TransferProgress>,
+    ) -> Answer<'_, ()> {
+        let (fs, who) = (self.0.clone(), owner(&caller).to_owned());
+        self.0.inner.transfers.run(owner(&caller), TRANSFER_BUDGET, move |call| {
+            Fs { call, ..fs }.transfer(&who, &request, &mut |progress| drop(out.send(&progress)))
+        })
     }
 
     fn remove(&self, caller: Caller, request: Remove) -> Answer<'_, ()> {

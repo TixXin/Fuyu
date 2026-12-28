@@ -982,6 +982,36 @@ cx.run(http.mount({
   - `{ type: 'hmac', header, secret, prefix?, encoding?, parts? }`：验 HMAC-SHA-256 签名。`encoding` 默认 `'hex'`，可设 `'base64'`；`parts` 省略时签原始请求体，填写时可组合 `{ type: 'text', text }`、`{ type: 'header', name }`、`{ type: 'method' }`、`{ type: 'path' }`、`{ type: 'query' }`、`{ type: 'body' }`、`{ type: 'bodySha256' }`（必须含 `body` 或 `bodySha256`）。`mounted.token` 为空串。
 - **应答与恢复**。启动时调 `await http.pending()` 接回仍在等待的请求（大列表由 SDK 自动合并分段），收到请求后调 `await http.respond({ id: req.id, response: { status: 200 } })`。对端提前断开会收到 `HttpServerV1.events.gone`。测试用 `host.serve(HttpServerV1, { mount, respond, pending })` 与 `host.emit(HttpServerV1.events.request, req)` 模拟。
 
+### 弹出外部磁盘
+
+`volumes/v1` 写进 `fuyu.uses`。`external()` 列出插着的 U 盘、存储卡和 USB 硬盘，`eject({ root })` 安全弹出一个，返回成功就能拔了。
+
+```ts
+const volumes = cx.service(VolumesV1)
+cx.run(volumes.eject({ root: volume.root }), () => ({ ejected: volume.root }), err => ({ failed: err.code }))
+```
+
+只能在用户动作里调，否则回 `unsupported`。还有程序占着回 `busy`，系统盘和内置盘回 `protected`，那里没有盘回 `not-found`。Windows 和 macOS 都支持。测试用 `host.serve(VolumesV1, { external: () => list, eject: ({ root }) => { … } })`。
+
+`eject` removes an external drive safely and only works from a user action. It fails with `busy`, `protected` for the system or an internal drive, or `not-found`.
+
+### 复制和跨盘搬移文件
+
+`fs/v1` 写进 `fuyu.uses`。`transfer` 复制文件或文件夹，`deleteSource: true` 是搬移，可以跨盘。进度走 `onPart`，字节数是 `bigint`。
+
+```ts
+const fs = cx.service(FsV1)
+const stop = new AbortController()
+await fs.methods.transfer(
+  { from, to, deleteSource: true },
+  { signal: stop.signal, onPart: p => report(p.phase, p.bytes ?? 0n, p.ofBytes ?? 0n) }
+)
+```
+
+`to` 处已经有东西就回 `bad-params`，从不覆盖。跨盘时先拷、逐字节核对、改名到位，搬移到这时才删原文件；失败或取消时原文件原样留着。`phase` 是 `'copying' | 'checking' | 'removing' | 'done'`。原文件中途变了、或者有删不掉的回 `busy`。链接不复制。最多 10 万项、同时 4 个、一次 4 小时。细节同 Rust 指南的“复制和跨盘搬移文件”。测试用 `host.serve(FsV1, { transfer: (input, cx) => cx.part({ phase: 'done' }) })`。
+
+`transfer` never overwrites `to`. Across drives it copies, compares, renames into place and only then removes the source of a move.
+
 ### 从上次的位置读大日志
 
 `ScanV1` 的 `stream_lines` 读完整个文件，下次从上次停下的地方继续；`lines` 只看开头 4 MiB。在 `fuyu.uses` 写入 `scan/v1`。Windows 和 macOS 都支持。偏移是 `bigint`。

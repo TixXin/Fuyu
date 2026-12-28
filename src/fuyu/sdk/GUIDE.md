@@ -2535,6 +2535,46 @@ SDK 先更新可见性再调 `visible`。`act` 默认让所有可见页重画。
 
 Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`serial` 是卷的 UUID，打开的磁盘映像（`.dmg`）和网络盘不列。
 
+`eject(Eject::new(root))` 安全弹出一个盘，`root` 用 `external` 给的那个。返回成功就能拔了；同一个物理盘上的别的分区一起弹出。只在用户刚点过按钮或执行过命令时能用，要直接在那次动作里调，否则回 `unsupported`。
+
+```rust
+let volumes = cx.service::<VolumesV1>();
+let root = volume.root.clone();
+cx.run(async move { volumes.eject(Caller::default(), Eject::new(root)).await }, Act::Ejected);
+```
+
+| 错误 | 意思 |
+|---|---|
+| `busy` | 还有程序占着盘上的文件；Windows 的说明里尽量带上是谁 |
+| `protected` | 系统所在的盘，或者不是外部盘 |
+| `not-found` | 那里没有盘 |
+
+Windows 上 U 盘和 USB 硬盘走“安全删除硬件”（读卡器会整个移除，重插才回来），机器自带的卡槽只弹出卡。Mac 上走“推出”。测试用 `FakeVolumes::for_clicks()` 把每次调用都当成用户点的，`ejected()` 看弹过哪些，`refuse_eject` 装一次失败。
+
+### 复制和跨盘搬移文件
+
+`FsV1` 的 `transfer` 复制一个文件或文件夹，带分段进度；`delete_source` 为真是搬移，可以跨盘（`rename` 跨盘搬不了文件夹）。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller, each};
+use fuyu_system_data::fs::{Fs, Transfer, TransferProgress};
+
+async fn carry(fs: &dyn Fs, from: String, to: String) -> Result<(), Failure> {
+    let (out, handled) = each(|p: TransferProgress| println!("{:?} {} / {}", p.phase, p.bytes, p.of_bytes));
+    fs.transfer(Caller::default(), Transfer::new(from, to).with_delete_source(true), out).await?;
+    handled.done()
+}
+```
+
+- `to` 是新的完整名字，它的文件夹要先有。那里已经有东西就回 `bad-params`，从不覆盖。
+- 跨盘时先拷到 `to` 旁边的 `.fuyu-*.part`，逐字节核对，再改名到位；搬移到这时才删原文件。失败或取消时原文件原样留着，半份副本删掉；断电可能留下 `.part`。
+- 同一个盘上的搬移就是改名，只报一次 `done`。
+- `phase` 依次是 `copying`、`checking`、`removing`、`done`，每换一步计数从零开始。进度大约一秒几次。
+- 复制时原文件变了回 `busy`，什么也不动。删原文件时有删不掉的也回 `busy`：`to` 里是全的，说明里写着原处剩几项。
+- 链接和快捷方式式的目录连接不复制：里面有就整个回 `bad-params`。一次最多 10 万个文件和文件夹；同时最多 4 个，多了回 `busy`；一次最长 4 小时。丢掉这个调用或停用插件就取消，进了 `removing` 会删完。
+- 文件夹本身的时间和属性不带过去。Windows 带文件的时间、属性和备用数据流；Mac 带时间、权限和扩展属性。
+- 测试用 `FakeFs`：内存里照样复制和搬移。
+
 ### 别的程序的窗口 `WindowsV1`
 
 | 方法 | 参数 | 返回 |

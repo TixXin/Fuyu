@@ -69,7 +69,7 @@ libc.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSWorkspace"] }
 objc2-core-foundation = { workspace = true, features = ["CFArray", "CFDictionary", "CFNumber", "CFString"] }
-objc2-foundation = { workspace = true, features = ["NSNotification", "NSOperation", "NSString", "block2"] }
+objc2-foundation = { workspace = true, features = ["NSError", "NSNotification", "NSOperation", "NSString", "NSURL", "block2"] }
 security-framework.workspace = true
 
 [dev-dependencies]
