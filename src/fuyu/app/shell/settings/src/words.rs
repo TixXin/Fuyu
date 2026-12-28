@@ -173,6 +173,7 @@ words! {
     PlacesOff: "{} 个插件停着，打开后会出现在这里", "{} plugins are off. They show up here once they are on";
     TabsAtHome: "在「浮屿」页排先后", "Arrange them on the Fuyu page";
     RestoreSkipped: "还有 {} 项要到它的页面里改", "{} more have to be changed on their own pages";
+    GestureSkipped: "跳过 {} 个手势，以免清掉插件命令。点对应行查看", "Skipped {} to protect gesture commands. Open each row to review";
     SearchTotal: "共 {} 项", "{} results";
     Uninstalled: "已卸载 {}", "{} was uninstalled";
     SearchCommon: "常找的", "Often looked for";
@@ -526,6 +527,18 @@ words! {
     NotApplied: "未保存", "Not saved";
     SaveUnconfirmed: "没存上，现在的值也没读到，重新读取看看", "Not saved, and the current value was not read. Reload to check";
     SaveConflict: "没存上，别处刚改过，先看看现在的值", "Not saved. It was just changed elsewhere, so check the value first";
+    GestureUnknown: "认不出原来的动作，已保留", "Unknown action kept unchanged";
+    GestureDouble: "双击", "Double-click";
+    GestureMiddle: "中键", "Middle-click";
+    GestureUp: "往上滚", "Scroll up";
+    GestureDown: "往下滚", "Scroll down";
+    GestureUnconfirmed: "没能确认保存结果", "Could not confirm the save";
+    GestureUnread: "没读到原始设置，暂时不能改手势", "Gestures are read-only until the original settings can be read";
+    GestureFirst: "已保存。原来没写过这项，无法撤销", "Saved. This gesture had no stored value, so undo is unavailable";
+    GestureConflict: "设置变了。现在是「{now}」，你选的是「{want}」。请重新选择", "Settings changed. Current action is '{now}'. You chose '{want}'. Choose again";
+    GestureFailed: "没能写入「{}」，请重试", "Could not save '{}'. Try again";
+    GestureMouse: "岛收起时，可以按鼠标中键或上下滚动滚轮", "Use the middle mouse button or scroll the wheel while the island is closed";
+    GestureTrackpad: "岛收起时，可用外接鼠标中键。滚轮和触控板按系统传来的上下滚动方向触发", "Use the middle button on an external mouse. Wheel and trackpad gestures follow the vertical scroll direction reported by the system";
     SavedWithBackup: "已保存，旧设置已备份", "Saved. Previous settings backed up";
     ChangedOutside: "这项设置已在别处更改，已显示最新值", "Changed elsewhere. Showing the current value";
     RetrySetting: "重试", "Retry";

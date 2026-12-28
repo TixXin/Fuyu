@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::{Preferences, Status};
 use app_kit::Lang;
@@ -22,6 +22,7 @@ pub(super) struct Known {
     pub(super) plugins: BTreeMap<String, Result<super::plugin_edit::Owner, PluginPatchError>>,
     pub(super) notices: super::notices::Snapshot,
     pub(super) island: IslandSettings,
+    pub(super) gestures: Option<Arc<crate::IslandSnapshot>>,
     pub(super) look: super::appearance::Snapshot,
     pub(super) language: Language,
     pub(super) language_error: Option<String>,
@@ -48,6 +49,7 @@ impl Known {
         let (language, language_error) = source.language();
         let FreshFacts { mut facts, snapshots } = source.fresh_facts();
         let desktop = source.desktop().0;
+        let island = source.island_snapshot();
         without_idle_widgets(&mut facts, &desktop);
         let plugins = snapshots.into_iter().map(|(id, snapshot)| {
             let owner = snapshot.and_then(|saved| super::plugin_edit::Owner::open(&facts, &id, saved));
@@ -57,7 +59,8 @@ impl Known {
             facts,
             plugins,
             notices: super::notices::Snapshot::read(source),
-            island: source.island().0,
+            island: island.shown.clone(),
+            gestures: Some(Arc::new(island)),
             look: source.read_look().into(),
             language,
             language_error,

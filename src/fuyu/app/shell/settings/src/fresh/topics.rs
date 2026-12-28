@@ -1,3 +1,5 @@
+pub(super) mod gestures;
+
 use std::time::Duration;
 
 use app_kit::{
@@ -46,6 +48,7 @@ struct Done {
     key: SharedString,
     title: SharedString,
     from: Option<Before>,
+    gesture: Option<gestures::Saved>,
     undone: bool,
     stage: Stage,
 }
@@ -62,6 +65,7 @@ const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", "island/wing_page/", "is
 
 #[derive(Default)]
 pub(super) struct Topics {
+    gestures: gestures::State,
     done: Option<Done>,
     older: Vec<Done>,
     replay: Option<Task<()>>,
@@ -152,7 +156,10 @@ impl FreshSettings {
         if pages::sources(&self.at).is_empty() {
             return None;
         }
-        let sections = self.topic_sections(lang);
+        let mut sections = self.topic_sections(lang);
+        if self.at == "bar" {
+            self.bind_gestures(&mut sections, lang);
+        }
         let grows = matches!(self.at.as_ref(), pages::CLOSING | old::DESKTOP | old::WINGS | old::TRAY);
         let rows: usize = sections.iter().map(|section| section.fields.len()).sum();
         Some(FormSpec {
@@ -164,6 +171,7 @@ impl FreshSettings {
 
     pub(super) fn leave_topic(&mut self) {
         self.forget_topic();
+        self.topics.gestures.leave();
         self.topics.watching = None;
         self.topics.replay = None;
     }
@@ -288,7 +296,7 @@ impl FreshSettings {
             }
             self.topics.older.push(prior);
         }
-        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false, stage });
+        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, gesture: None, undone: false, stage });
         if self.has_topic_undo() {
             self.can_undo(UndoOf::Topic);
         }
@@ -296,6 +304,9 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if gestures::handles(key) {
+            return false;
+        }
         let text = || if let Value::Text(text) = value { Some(text.to_string()) } else { None };
         if key == startup::KEY {
             self.restore_login(value, window, cx);
@@ -386,6 +397,9 @@ impl FreshSettings {
         if !self.has_topic_undo() {
             return;
         }
+        if self.undo_gesture(window, cx) {
+            return;
+        }
         let latest = self.topics.done.take().filter(|done| !done.undone);
         let Some(mut done) = latest.or_else(|| self.topics.older.pop()) else { return };
         let Some(from) = done.from.take() else { return };
@@ -399,10 +413,16 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
+        if self.at == "bar" && self.gesture_blocks_undo() {
+            return false;
+        }
         self.topics.done.as_ref().is_some_and(|done| done.page == self.at && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
     }
 
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.at == "bar" && let Some(feedback) = self.gesture_feedback(theme) {
+            return Some(feedback);
+        }
         let done = self.topics.done.as_ref().filter(|done| done.page == self.at && self.problem.is_none())?;
         let lang = theme.lang;
         let word = if done.undone { Word::UndoneSetting } else { done.stage.word() };
