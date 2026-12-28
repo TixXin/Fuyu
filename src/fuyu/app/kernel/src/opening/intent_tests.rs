@@ -21,6 +21,7 @@ struct Log {
     resume: Notify,
     filled: Notify,
     updating: Notify,
+    hold_reply: AtomicBool,
     refuse: AtomicBool,
     idle: Notify,
     opened: AtomicUsize,
@@ -72,7 +73,10 @@ impl Running for Instance {
                     match command.as_str() {
                         "rest" => rest = true,
                         "fill" => fill = true,
-                        "take" => lock(&self.log.commands).push((self.runtime, input)),
+                        "take" | "open" => {
+                            lock(&self.log.commands).push((self.runtime, input));
+                            fill |= self.log.hold_reply.swap(false, Ordering::SeqCst);
+                        }
                         _ => panic!("unexpected command"),
                     }
                     (id, raw(&()))
@@ -150,7 +154,10 @@ icon = "i.svg"
 title = {{ zh = "示例", en = "Example" }}
 summary = {{ zh = "示例", en = "Example" }}
 points = [{{ kind = "plugin-window/v1", id = "doc", title = {{ zh = "文档", en = "Document" }}, window = "normal" }}]
-commands = [{{ id = "take", title = {{ zh = "接收", en = "Receive" }}, accepts = ["text", "files"], view = "doc" }}]
+commands = [
+    {{ id = "take", title = {{ zh = "接收", en = "Receive" }}, accepts = ["text", "files"], view = "doc" }},
+    {{ id = "open", title = {{ zh = "打开", en = "Open" }}, opens_files = [".note", ".fuyu"], opens_links = ["note/open/"], view = "doc" }},
+]
 "#, runtime.as_str())).unwrap();
         self.kernel.install(dir, false, Patience::User).await
     }
@@ -162,6 +169,10 @@ commands = [{{ id = "take", title = {{ zh = "接收", en = "Receive" }}, accepts
 
     async fn blocked(&self, from: PluginRuntime, to: PluginRuntime) {
         self.install(SOURCE, from).await.unwrap();
+        self.block_start(to).await;
+    }
+
+    async fn block_start(&self, to: PluginRuntime) {
         self.log.block.store(true, Ordering::SeqCst);
         self.install(TARGET, to).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), self.log.blocked.notified()).await.unwrap();
@@ -169,6 +180,16 @@ commands = [{{ id = "take", title = {{ zh = "接收", en = "Receive" }}, accepts
 
     async fn deliver(&self, target: Weak<Package>) -> Result<(), Failure> {
         self.send(target, json!({"text": "example"})).await
+    }
+
+    async fn hand(&self, target: Weak<Package>, input: Value) -> Result<(), Failure> {
+        self.kernel.dispatch_handed((TARGET, target), "open", input).await
+    }
+
+    fn handed_counts(&self, expected: &[(PluginRuntime, Option<Value>)]) {
+        assert_eq!(self.log.opened.load(Ordering::SeqCst), expected.len());
+        assert_eq!(*lock(&self.log.commands), expected);
+        assert_eq!(self.log.prepared.load(Ordering::SeqCst), 0);
     }
 
     async fn send(&self, target: Weak<Package>, input: Value) -> Result<(), Failure> {
@@ -192,6 +213,144 @@ commands = [{{ id = "take", title = {{ zh = "接收", en = "Receive" }}, accepts
         }
         assert_eq!(self.log.prepared.load(Ordering::SeqCst), expected.len());
         assert_eq!(self.log.opened.load(Ordering::SeqCst), expected.len());
+    }
+}
+
+fn file() -> Value {
+    json!({"handed": "file", "name": "A.NOTE", "text": "原文"})
+}
+
+fn link() -> Value {
+    json!({"handed": "link", "link": "FUYU://Note/Open/?d=1#part"})
+}
+
+#[tokio::test]
+async fn handed_items_queued_at_start_only_reach_the_original_package_even_on_rollback() {
+    use PluginRuntime::{Node, Rust};
+    for (from, to, rollback) in [
+        (Rust, Rust, false), (Node, Node, false), (Rust, Node, false),
+        (Node, Rust, false), (Rust, Node, true), (Node, Rust, true),
+    ] {
+        let world = World::new();
+        world.block_start(from).await;
+        let (original, _) = world.kernel.link_handler("fuyu://note/open").unwrap();
+        let target = Arc::downgrade(&original);
+        let mut first = std::pin::pin!(world.hand(target.clone(), file()));
+        let mut second = std::pin::pin!(world.hand(target.clone(), link()));
+        tokio::select! {
+            biased;
+            result = &mut first => panic!("file completed during startup: {result:?}"),
+            result = &mut second => panic!("link completed during startup: {result:?}"),
+            _ = std::future::ready(()) => {}
+        }
+        world.handed_counts(&[]);
+        world.log.refuse.store(rollback, Ordering::SeqCst);
+        let result = world.install(TARGET, to).await;
+        if rollback {
+            assert!(result.unwrap_err().contains("trial refused"));
+            first.await.unwrap();
+            second.await.unwrap();
+            world.handed_counts(&[(from, Some(file())), (from, Some(link()))]);
+        } else {
+            result.unwrap();
+            assert!(first.await.unwrap_err().is(Failure::PEER_GONE));
+            assert!(second.await.unwrap_err().is(Failure::PEER_GONE));
+            assert!(world.hand(target, link()).await.unwrap_err().is(Failure::PEER_GONE));
+            world.handed_counts(&[]);
+            world.hand(world.identity(TARGET), file()).await.unwrap();
+            world.handed_counts(&[(to, Some(file()))]);
+        }
+        world.kernel.close().await;
+    }
+}
+
+#[tokio::test]
+async fn handed_items_survive_sleep_and_language_changes_but_not_disablement() {
+    for runtime in [PluginRuntime::Rust, PluginRuntime::Node] {
+        let world = World::new();
+        world.install(TARGET, runtime).await.unwrap();
+        let target = world.identity(TARGET);
+        world.kernel.command(TARGET, "rest", None).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), world.log.idle.notified()).await.unwrap();
+        world.hand(target.clone(), file()).await.unwrap();
+        world.handed_counts(&[(runtime, Some(file()))]);
+        world.kernel.set_locale("en");
+        world.hand(target.clone(), link()).await.unwrap();
+        let expected = [(runtime, Some(file())), (runtime, Some(link()))];
+        world.handed_counts(&expected);
+        world.kernel.turn_off(TARGET, crate::Why::User).await.unwrap();
+        assert!(world.hand(target, file()).await.unwrap_err().is(Failure::PEER_GONE));
+        world.handed_counts(&expected);
+        world.kernel.close().await;
+    }
+}
+
+#[tokio::test]
+async fn cancelling_while_waiting_for_start_neither_opens_nor_dispatches_handed_items() {
+    for runtime in [PluginRuntime::Rust, PluginRuntime::Node] {
+        let world = World::new();
+        world.block_start(runtime).await;
+        for input in [file(), link()] {
+            let mut queued = std::pin::pin!(world.hand(world.identity(TARGET), input));
+            tokio::select! {
+                biased;
+                result = &mut queued => panic!("completed during startup: {result:?}"),
+                _ = std::future::ready(()) => {}
+            }
+        }
+        world.log.resume.notify_one();
+        world.kernel.command(TARGET, "rest", None).await.unwrap();
+        world.handed_counts(&[]);
+        world.kernel.close().await;
+    }
+}
+
+#[tokio::test]
+async fn cancellation_after_delivery_does_not_undo_or_repeat_a_handed_item() {
+    for runtime in [PluginRuntime::Rust, PluginRuntime::Node] {
+        let world = World::new();
+        world.install(TARGET, runtime).await.unwrap();
+        world.log.hold_reply.store(true, Ordering::SeqCst);
+        {
+            let mut sent = std::pin::pin!(world.hand(world.identity(TARGET), link()));
+            tokio::select! {
+                result = &mut sent => panic!("reply was held: {result:?}"),
+                _ = world.log.filled.notified() => {}
+            }
+        }
+        world.log.updating.notify_one();
+        world.kernel.command(TARGET, "rest", None).await.unwrap();
+        world.handed_counts(&[(runtime, Some(link()))]);
+        world.kernel.close().await;
+    }
+}
+
+#[tokio::test]
+async fn file_and_link_declarations_do_not_grant_or_require_transfer_kinds() {
+    for runtime in [PluginRuntime::Rust, PluginRuntime::Node] {
+        let world = World::new();
+        world.install(TARGET, runtime).await.unwrap();
+        let target = world.identity(TARGET);
+        for input in [
+            json!({"handed": "file", "name": "a.fuyu", "text": "x"}),
+            json!({"handed": "file", "name": "a.txt", "text": "x"}),
+            json!({"handed": "file", "name": "dir/a.note", "text": "x"}),
+            json!({"handed": "file", "name": "a.note", "text": "x".repeat(65537)}),
+            json!({"handed": "link", "link": "fuyu://note/other"}),
+            json!({"handed": "link", "link": format!("fuyu://note/open?{}", "x".repeat(8192))}),
+            json!({"files": ["A.NOTE"]}),
+        ] {
+            assert!(world.hand(target.clone(), input).await.unwrap_err().is(Failure::PEER_GONE));
+        }
+        let transfer_only = world.kernel.dispatch_handed((TARGET, target.clone()), "take", file());
+        assert!(transfer_only.await.unwrap_err().is(Failure::PEER_GONE));
+        let opens_only = world.kernel.dispatch(
+            (TARGET, target), "open", "files", json!({"files": ["A.NOTE"]}),
+            (Caller::new().with_by_user(true), None), || Ok(()),
+        );
+        assert!(opens_only.await.unwrap_err().is(Failure::PEER_GONE));
+        world.handed_counts(&[]);
+        world.kernel.close().await;
     }
 }
 

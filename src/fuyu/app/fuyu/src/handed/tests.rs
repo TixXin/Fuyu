@@ -15,29 +15,36 @@ use super::*;
 use crate::words::Lang;
 
 struct MapLookup {
-    links: HashMap<String, (Arc<str>, String)>,
-    files: HashMap<String, (Arc<str>, String)>,
+    links: HashMap<String, Choice>,
+    files: HashMap<String, Vec<Choice>>,
 }
 
 impl Lookup for MapLookup {
-    fn link(&self, link: &str) -> Option<(Arc<str>, String)> {
+    fn link(&self, link: &str) -> Option<Choice> {
         let rest = link.get(..7).filter(|h| h.eq_ignore_ascii_case("fuyu://")).map(|_| &link[7..])?;
         let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
         let path = rest.split_once('?').map_or(rest, |(before, _)| before).trim_end_matches('/').to_lowercase();
         self.links.get(&path).cloned()
     }
 
-    fn files(&self, name: &str) -> Vec<(Arc<str>, String)> {
+    fn files(&self, name: &str) -> Vec<Choice> {
         let lower = name.to_lowercase();
-        self.files.iter().filter(|(suffix, _)| lower.ends_with(suffix.as_str())).map(|(_, hit)| hit.clone()).collect()
+        self.files.iter().filter(|(suffix, _)| lower.ends_with(suffix.as_str()))
+            .flat_map(|(_, hits)| hits.iter().cloned()).collect()
     }
 }
 
 fn actions_lookup() -> MapLookup {
-    let hit = (Arc::from("@a/actions"), "import".to_owned());
+    let hit = Choice {
+        plugin: Arc::from("@a/actions"),
+        command: "import".into(),
+        package: Weak::new(),
+        name: Words::default(),
+        title: Words::default(),
+    };
     MapLookup {
         links: HashMap::from([("action/import".into(), hit.clone())]),
-        files: HashMap::from([(".fuyuaction".into(), hit.clone()), (".fuyu-action.json".into(), hit)]),
+        files: HashMap::from([(".fuyuaction".into(), vec![hit.clone()]), (".fuyu-action.json".into(), vec![hit])]),
     }
 }
 
@@ -239,10 +246,128 @@ struct RecordingRunner {
 }
 
 impl Runner for RecordingRunner {
+    fn available(&self, runtime: fuyu_api::PluginRuntime) -> bool {
+        app_kernel::supports_runtime(runtime)
+    }
+
     fn launch(&self, _: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {
         let received = Arc::clone(&self.received);
         Box::pin(async move { Ok(Arc::new(RecordingPlugin { received, hears }) as Arc<dyn Running>) })
     }
+}
+
+#[test]
+fn a_startup_item_and_a_choice_keep_the_original_receiver_when_the_list_changes() {
+    use fuyu_api::PluginRuntime::{self, Node, Rust};
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_time().build().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let received: Received = Arc::default();
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    let seen = opened.clone();
+    let kernel = Arc::new(Kernel::new(Options {
+        home: dir.path().join("home"),
+        runner: Arc::new(RecordingRunner { received: received.clone() }),
+        tells: Arc::new(move |news| match news {
+            News::Open { plugin, page, by_user } => seen.lock().unwrap().push((plugin, page, by_user)),
+            News::OpenWindow { .. } => panic!("unexpected window"),
+            _ => {}
+        }),
+        locale: "zh-CN".into(),
+        utc_offset_min: Box::new(|| 0),
+        fallback: BTreeSet::new(),
+        limits: Limits::default(),
+        runtime: runtime.handle().clone(),
+    }));
+    let install = |id: &str, kind: PluginRuntime, title: &str| {
+        let pkg = dir.path().join(kind.as_str());
+        fs::create_dir_all(&pkg).unwrap();
+        let entry = if kind == Rust { "plugin.wasm" } else { "plugin.mjs" };
+        fs::write(pkg.join(entry), "fixture").unwrap();
+        fs::write(pkg.join("plugin.toml"), format!(r#"
+id = "{id}"
+version = "1.0.0"
+runtime = "{}"
+license = "MIT"
+icon = "i.svg"
+title = {{ zh = "同名", en = "{title}" }}
+summary = {{ zh = "示例", en = "Example" }}
+points = [{{ kind = "island.page/v2", id = "main", title = {{ zh = "页", en = "Page" }} }}]
+commands = [{{ id = "take", title = {{ zh = "打开", en = "Open" }}, opens_island = true, view = "main", opens_files = [".note"], opens_links = ["note/open"] }}]
+"#, kind.as_str())).unwrap();
+        runtime.block_on(kernel.install(pkg, false, Patience::User)).unwrap();
+    };
+    let (tx, rx) = mpsc::channel();
+    let mut hander = Hander {
+        router: Router::new(Instant::now()), waiting: VecDeque::new(), asking: None, queue: Some(tx),
+    };
+    let path = dir.path().join("private.note");
+    fs::write(&path, "内容").unwrap();
+    let file = path.to_str().unwrap().to_owned();
+    let link = "fuyu://note/open?d=private";
+    assert!(hander.take(vec![link.into()], vec![file.clone()], None).is_empty());
+    install("@a/first", Rust, "Same");
+    assert!(hander.retry(kernel.clone()).is_empty());
+    let direct_link = rx.try_recv().unwrap();
+    let direct_file = rx.try_recv().unwrap();
+    install("@b/second", Node, "Same");
+    assert!(hander.take(vec![], vec![file.clone(); 3], Some(kernel.clone())).is_empty());
+    let buttons = hander.choice(Lang::Zh).unwrap().banner.buttons;
+    assert_eq!(buttons.len(), 2);
+    assert!(buttons[0].label.ends_with("同名 · 打开 · @a/first"));
+    assert!(buttons[1].label.ends_with("同名 · 打开 · @b/second"));
+    runtime.block_on(kernel.uninstall("@a/first", false)).unwrap();
+    assert_eq!(kernel.commands_for_file(&file), [(Arc::from("@b/second"), "take".into())]);
+    hander.choose(3, Some(1));
+    let second = rx.try_recv().unwrap();
+    install("@a/first", Rust, "Replacement");
+    let again = hander.choice(Lang::En).unwrap().banner.buttons;
+    assert!(again[0].label.ends_with("Same · Open · @a/first"));
+    hander.choose(4, Some(0));
+    let stale = rx.try_recv().unwrap();
+    assert!(hander.choice(Lang::Zh).is_some());
+    hander.cancel_choice();
+    hander.choose(5, Some(1));
+    assert!(rx.try_recv().is_err());
+    for job in [direct_link, direct_file, stale] {
+        let index = job.ready.index;
+        let kind = job.ready.item.kind();
+        let (failed, line) = deliver_one(&job.kernel, job.ready).unwrap_err();
+        assert_eq!(failed.index(), index);
+        assert_eq!(line, log_line(index, kind, Reason::CommandFailed));
+        assert!(!line.contains("private") && !line.contains("内容") && !line.contains("fuyu://"));
+        for lang in [Lang::Zh, Lang::En] {
+            let body = notice(&failed, lang).banner.body;
+            assert!(body.contains(Word::HandlerFailed.text(lang)));
+            assert!(!body.contains(&file) && !body.contains(link));
+        }
+    }
+    assert!(opened.lock().unwrap().is_empty() && received.lock().unwrap().is_empty());
+    deliver_one(&second.kernel, second.ready).unwrap();
+    assert_eq!(*opened.lock().unwrap(), [(Arc::from("@b/second"), "main".into(), true)]);
+    assert_eq!(*received.lock().unwrap(), [("take".into(), Some(serde_json::json!({
+        "handed": "file", "name": "private.note", "text": "内容",
+    })))]);
+    opened.lock().unwrap().clear();
+    received.lock().unwrap().clear();
+    let mut earlier = kernel.files(&file);
+    earlier.reverse();
+    let lookup = MapLookup {
+        links: HashMap::new(),
+        files: HashMap::from([(".note".into(), earlier)]),
+    };
+    let out = hander.router.take(vec![], vec![path], Some(&lookup), Instant::now());
+    assert!(hander.finish(Some(&kernel), out).is_empty());
+    let buttons = hander.choice(Lang::Zh).unwrap().banner.buttons;
+    let live = kernel.commands_for_file(&file);
+    assert_eq!(live.len(), 2);
+    assert!(buttons[0].label.ends_with(&*live[1].0));
+    assert!(buttons[1].label.ends_with(&*live[0].0));
+    hander.choose(6, Some(0));
+    let chosen = rx.try_recv().unwrap();
+    deliver_one(&chosen.kernel, chosen.ready).unwrap();
+    assert_eq!(*opened.lock().unwrap(), [(live[1].0.clone(), "main".into(), true)]);
+    assert_eq!(received.lock().unwrap().len(), 1);
+    runtime.block_on(kernel.close());
 }
 
 #[test]

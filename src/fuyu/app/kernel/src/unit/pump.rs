@@ -217,7 +217,7 @@ impl Unit {
             if ask.reply.is_closed() {
                 return;
             }
-            if self.closing || matches!(self.phase, Phase::Off) {
+            if self.is_closing() || matches!(self.phase, Phase::Off) {
                 let _ = ask.reply.send(Err(Failure::new(Failure::PEER_GONE, "the target went away")));
                 return;
             }
@@ -533,9 +533,10 @@ impl Unit {
         let Question::Command { command, cause, intent: Some(intent), .. } = &ask.question else {
             return Ok(());
         };
-        if self.closing || ask.reply.is_closed() {
+        if self.is_closing() || ask.reply.is_closed() {
             return Err(Failure::new(Failure::PEER_GONE, "the command was cancelled"));
         }
+        intent.check_active(self.package.as_ref())?;
         intent.check(&self.shared, &self.id, cause)?;
         intent.prepare()?;
         if cause.is_by_user() && let Some(package) = &self.package {
@@ -599,8 +600,9 @@ impl Queued {
                 }
                 unit.check_render(ask)?;
                 let active = unit.package.as_ref();
-                if let Question::Command { intent: Some(intent), .. } = &ask.question {
+                if let Question::Command { intent: Some(intent), cause, .. } = &ask.question {
                     intent.check_active(active)?;
+                    intent.check(&unit.shared, &unit.id, cause)?;
                 }
                 match ask.question.clone() {
                     Question::Render { surface, frame, widget: None, .. } => Inbound::Render { id, surface, frame },

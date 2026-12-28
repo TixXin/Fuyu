@@ -46,6 +46,55 @@ fn reserved_file(lower_name: &str) -> bool {
 }
 
 #[derive(Clone)]
+enum Association {
+    File(String),
+    Link(String),
+}
+
+impl Association {
+    fn file(name: &str) -> Option<Self> {
+        let lower = Path::new(name).file_name()?.to_str()?.to_lowercase();
+        (!reserved_file(&lower)).then_some(Self::File(lower))
+    }
+
+    fn handed(input: &Value) -> Option<Self> {
+        match input.get("handed")?.as_str()? {
+            "link" => {
+                let link = input.get("link")?.as_str()?;
+                if link.len() > Kernel::HANDED_LINK_LIMIT {
+                    return None;
+                }
+                link_target(link).map(Self::Link)
+            }
+            "file" => {
+                let name = input.get("name")?.as_str()?;
+                if input.get("text")?.as_str()?.len() > Kernel::HANDED_FILE_LIMIT
+                    || Path::new(name).file_name()?.to_str()? != name
+                {
+                    return None;
+                }
+                Self::file(name)
+            }
+            _ => None,
+        }
+    }
+
+    fn matches(&self, command: &Command) -> bool {
+        match self {
+            Self::Link(wanted) => command.opens_links.iter().any(|pattern| {
+                pattern.trim_end_matches('/').to_lowercase() == *wanted
+            }),
+            Self::File(lower) => command.opens_files.iter().any(|suffix| {
+                let suffix = suffix.to_lowercase();
+                !RESERVED_FILES.contains(&suffix.as_str())
+                    && lower.len() > suffix.len()
+                    && lower.ends_with(&suffix)
+            }),
+        }
+    }
+}
+
+#[derive(Clone)]
 pub struct KernelRef(Weak<Shared>);
 
 impl KernelRef {
@@ -56,6 +105,12 @@ impl KernelRef {
 
 fn available(status: &Status) -> bool {
     matches!(status, Status::Idle | Status::Starting | Status::Running | Status::Off { why: None })
+}
+
+fn current_handler(book: &Book, plugin: &str, expected: &Weak<Package>) -> bool {
+    book.roster.on(plugin)
+        && book.packages.get(plugin).is_some_and(|now| expected.ptr_eq(&Arc::downgrade(now)))
+        && book.units.get(plugin).is_some_and(|unit| !unit.tx.is_closed() && available(&lock(&unit.status)))
 }
 
 fn missing(what: String) -> Failure {
@@ -82,25 +137,68 @@ fn view<'a>(manifest: &'a Manifest, command: &Command, chosen: Option<&str>) -> 
     chosen.and_then(find).or_else(|| find(command.extra.get("view")?.as_str()?))
 }
 
+fn page_in(plugin: &str, manifest: &Manifest, page: &str) -> Result<String, Failure> {
+    manifest.points.iter()
+        .find(|point| point.kind == Point::IslandPage && (page.is_empty() || point.id == page))
+        .map(|point| point.id.clone())
+        .ok_or_else(|| missing(format!("{plugin} has no page {page}")))
+}
+
+enum CommandView<'a> {
+    Window(&'a str),
+    Page(&'a str),
+}
+
+fn command_view<'a>(known: &'a Command, view: Option<&'a PointEntry>) -> Option<CommandView<'a>> {
+    match view {
+        Some(view) if view.kind == Point::Window => Some(CommandView::Window(&view.id)),
+        _ if known.opens_island => {
+            let said = known.extra.get("view").and_then(Value::as_str);
+            Some(CommandView::Page(view.map(|view| view.id.as_str()).or(said).unwrap_or_default()))
+        }
+        _ => None,
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Intent {
     package: Weak<Package>,
-    source: Option<Weak<Package>>,
-    kind: &'static str,
-    prepare: Arc<dyn Fn() -> Result<(), Failure> + Send + Sync>,
+    delivery: Delivery,
+}
+
+#[derive(Clone)]
+enum Delivery {
+    Transfer {
+        source: Option<Weak<Package>>,
+        kind: &'static str,
+        prepare: Arc<dyn Fn() -> Result<(), Failure> + Send + Sync>,
+    },
+    Handed(Association),
 }
 
 impl Intent {
+    fn declared(&self, command: &Command) -> bool {
+        match &self.delivery {
+            Delivery::Transfer { kind, .. } => command.accepts.iter().any(|item| item == *kind),
+            Delivery::Handed(association) => association.matches(command),
+        }
+    }
+
     fn matches(&self, book: &Book, plugin: &str, cause: &Cause) -> bool {
+        let Delivery::Transfer { source, .. } = &self.delivery else {
+            return cause.path.is_empty() && current_handler(book, plugin, &self.package);
+        };
+        if !book.roster.on(plugin) || !self.same_package(book.packages.get(plugin)) {
+            return false;
+        }
         let sender = cause.path.last().and_then(|id| book.packages.get(id));
-        let same_source = match (&self.source, sender) {
+        match (source, sender) {
             (Some(expected), Some(now)) => {
                 expected.ptr_eq(&Arc::downgrade(now)) && book.roster.on(&now.id)
             }
             (None, None) => true,
             _ => false,
-        };
-        same_source && book.roster.on(plugin) && self.same_package(book.packages.get(plugin))
+        }
     }
 
     pub(crate) fn check(&self, shared: &Shared, plugin: &str, cause: &Cause) -> Result<(), Failure> {
@@ -116,7 +214,10 @@ impl Intent {
     }
 
     pub(crate) fn prepare(&self) -> Result<(), Failure> {
-        (self.prepare)()
+        match &self.delivery {
+            Delivery::Transfer { prepare, .. } => prepare(),
+            Delivery::Handed(_) => Ok(()),
+        }
     }
 }
 
@@ -154,14 +255,8 @@ impl Kernel {
         let (plugin, manifest) = self
             .manifest_of(plugin)
             .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
-        let mut pages = manifest
-            .points
-            .iter()
-            .filter(|point| point.kind == Point::IslandPage);
-        let page = pages
-            .find(|point| page.is_empty() || point.id == page)
-            .ok_or_else(|| missing(format!("{plugin} has no page {page}")))?;
-        Ok((plugin, page.id.clone()))
+        let page = page_in(&plugin, &manifest, page)?;
+        Ok((plugin, page))
     }
 
     pub fn open_page(&self, plugin: &str, page: &str, by_user: bool) -> Result<(), Failure> {
@@ -350,11 +445,15 @@ impl Kernel {
     }
 
     pub fn receivers(&self, accepts: impl Fn(&Command) -> bool) -> Vec<(Arc<str>, Command)> {
+        self.handlers(accepts).into_iter().map(|(package, command)| (package.id.clone(), command)).collect()
+    }
+
+    fn handlers(&self, accepts: impl Fn(&Command) -> bool) -> Vec<(Arc<Package>, Command)> {
         let mut matches = Vec::new();
         for package in self.receiver_packages() {
             for command in &package.manifest.commands {
                 if accepts(command) {
-                    matches.push((package.id.clone(), command.clone()));
+                    matches.push((package.clone(), command.clone()));
                 }
             }
         }
@@ -371,11 +470,34 @@ impl Kernel {
         prepare: impl Fn() -> Result<(), Failure> + Send + Sync + 'static,
     ) -> Result<(), Failure> {
         let cause = command_cause(plugin, caller, self.0.limits.depth)?;
+        let delivery = Delivery::Transfer { source, kind, prepare: Arc::new(prepare) };
         self.question(plugin, Question::Command {
             command: command.to_owned(),
             input: Some(input),
             cause,
-            intent: Some(Intent { package, source, kind, prepare: Arc::new(prepare) }),
+            intent: Some(Intent { package, delivery }),
+        }).await.map(drop)
+    }
+
+    pub const HANDED_FILE_LIMIT: usize = 64 * 1024;
+    pub const HANDED_LINK_LIMIT: usize = 8 * 1024;
+
+    pub fn is_current_handler(&self, plugin: &str, expected: &Weak<Package>) -> bool {
+        current_handler(&lock(&self.0.book), plugin, expected)
+    }
+
+    pub async fn dispatch_handed(
+        &self,
+        (plugin, package): (&str, Weak<Package>),
+        command: &str,
+        input: Value,
+    ) -> Result<(), Failure> {
+        let association = Association::handed(&input).ok_or_else(gone)?;
+        self.question(plugin, Question::Command {
+            command: command.to_owned(),
+            input: Some(input),
+            cause: Cause::by_the_user(),
+            intent: Some(Intent { package, delivery: Delivery::Handed(association) }),
         }).await.map(drop)
     }
 
@@ -398,8 +520,7 @@ impl Kernel {
                     .and_then(|package| package.manifest.commands.iter().find(|c| c.id == *command))
                     .ok_or_else(gone)?;
                 if let Some(intent) = intent
-                    && (!intent.matches(&book, plugin, cause)
-                        || !known.accepts.iter().any(|kind| kind == intent.kind))
+                    && (!intent.matches(&book, plugin, cause) || !intent.declared(known))
                 {
                     return Err(gone());
                 }
@@ -429,20 +550,27 @@ impl Kernel {
         let Some(known) = manifest.commands.iter().find(|known| known.id == command) else { return };
         let chosen = known.extra.get("view_setting").and_then(Value::as_str)
             .and_then(|key| settings.get(key)).and_then(Value::as_str);
-        self.open_view(&package.id, known, view(manifest, known, chosen), by_user);
+        let plugin = &package.id;
+        let news = match command_view(known, view(manifest, known, chosen)) {
+            Some(CommandView::Window(window)) if recent(by_user) => News::OpenWindow {
+                plugin: plugin.clone(), window: window.to_owned(), at: None,
+            },
+            Some(CommandView::Page(page)) => match page_in(plugin, manifest, page) {
+                Ok(page) => News::Open { plugin: plugin.clone(), page, by_user: recent(by_user) },
+                Err(failure) => return self.0.trouble(None, failure.message),
+            },
+            _ => return,
+        };
+        self.0.tell(news);
     }
 
     fn open_view(&self, plugin: &str, known: &Command, view: Option<&PointEntry>, by_user: Option<Instant>) {
-        let opened = match view {
-            Some(view) if view.kind == Point::Window => {
-                recent(by_user).then(|| self.request_window(plugin, &view.id, None, by_user))
+        let opened = match command_view(known, view) {
+            Some(CommandView::Window(window)) => {
+                recent(by_user).then(|| self.request_window(plugin, window, None, by_user))
             }
-            _ if known.opens_island => {
-                let said = known.extra.get("view").and_then(Value::as_str);
-                let page = view.map(|view| view.id.as_str()).or(said);
-                Some(self.request_page(plugin, page.unwrap_or_default(), by_user))
-            }
-            _ => None,
+            Some(CommandView::Page(page)) => Some(self.request_page(plugin, page, by_user)),
+            None => None,
         };
         if let Some(Err(failure)) = opened {
             self.0.trouble(None, failure.message);
@@ -450,10 +578,12 @@ impl Kernel {
     }
 
     pub fn command_for_link(&self, link: &str) -> Option<(Arc<str>, String)> {
-        let wanted = link_target(link)?;
-        self.receivers(|command| {
-            command.opens_links.iter().any(|pattern| pattern.trim_end_matches('/').to_lowercase() == wanted)
-        }).into_iter().next().map(|(plugin, command)| (plugin, command.id))
+        self.link_handler(link).map(|(package, command)| (package.id.clone(), command.id))
+    }
+
+    pub fn link_handler(&self, link: &str) -> Option<(Arc<Package>, Command)> {
+        let association = Association::Link(link_target(link)?);
+        self.handlers(|command| association.matches(command)).into_iter().next()
     }
 
     pub fn command_for_file(&self, name: &str) -> Option<(Arc<str>, String)> {
@@ -461,21 +591,12 @@ impl Kernel {
     }
 
     pub fn commands_for_file(&self, name: &str) -> Vec<(Arc<str>, String)> {
-        let Some(file_name) = Path::new(name).file_name().and_then(|part| part.to_str()) else {
-            return Vec::new();
-        };
-        let lower = file_name.to_lowercase();
-        if reserved_file(&lower) {
-            return Vec::new();
-        }
-        self.receivers(|command| {
-            command.opens_files.iter().any(|suffix| {
-                let suffix = suffix.to_lowercase();
-                !RESERVED_FILES.contains(&suffix.as_str())
-                    && lower.len() > suffix.len()
-                    && lower.ends_with(&suffix)
-            })
-        }).into_iter().map(|(plugin, command)| (plugin, command.id)).collect()
+        self.file_handlers(name).into_iter().map(|(package, command)| (package.id.clone(), command.id)).collect()
+    }
+
+    pub fn file_handlers(&self, name: &str) -> Vec<(Arc<Package>, Command)> {
+        let Some(association) = Association::file(name) else { return Vec::new() };
+        self.handlers(|command| association.matches(command))
     }
 }
 

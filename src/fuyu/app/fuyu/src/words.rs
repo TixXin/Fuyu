@@ -157,6 +157,7 @@ words! {
     ManyNotOpened: "有 {} 个打不开", "{} items cannot be opened";
     ManyInLog: "每一个的原因写在日志里。", "The log says why for each one.";
     NoHandler: "没有启用的插件能处理它。", "No enabled plugin handles it.";
+    HandlerFailed: "原插件可能已更换或未响应。请检查后再试。", "The original plugin may have changed or stopped responding. Check it before trying again.";
     BadLink: "链接格式不对。", "The link is not valid.";
     FileTooLarge: "文件超过 64 KB。", "The file is larger than 64 KB.";
     FileNotUtf8: "文件不是 UTF-8 文本。", "The file is not UTF-8 text.";
