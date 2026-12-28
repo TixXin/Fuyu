@@ -1,6 +1,7 @@
 mod bar;
+mod menu;
 
-use app_kit::{DragOut, Radius, Size, Theme, Tween, button::Button, unit};
+use app_kit::{DragOut, Theme, Tween};
 use app_shell_core::{
     open::linger::Bounds as Margins,
     bar::room::WidthMode,
@@ -16,13 +17,13 @@ use app_shell_core::{
 };
 use app_shell_native::Outline;
 use gpui::{
-    AnyElement, Bounds, Context, CursorStyle, Hsla, InteractiveElement, IntoElement, MouseButton,
+    AnyElement, Bounds, Context, CursorStyle, Hsla, IntoElement, MouseButton,
     MouseDownEvent, MouseMoveEvent, ParentElement, PathBuilder, Pixels, Styled, Task, Window, canvas, div, fill,
     point, px, size,
 };
 
 use super::{Face, Island, guides::{Note, Pulled}, now};
-use crate::{SizeChange, drag::Layout, words::Word};
+use crate::{SizeChange, drag::Layout};
 
 const LIFT_GAP: f64 = 10.0;
 const MARK_INSET: f32 = 5.0;
@@ -44,6 +45,7 @@ pub(super) struct Resize {
     rim: Option<Outline>,
     alt: bool,
     pub menu: bool,
+    owner: Option<menu::Menu>,
     pub released: bool,
 }
 
@@ -364,6 +366,9 @@ impl Island {
     }
 
     pub(super) fn size_press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.resize.menu && self.resize.owner.as_ref().is_none_or(|menu| !menu.visible_in(window)) {
+            return true;
+        }
         self.resize.released = false;
         if self.grips_blocked() || cx.has_active_drag() || DragOut::is_on(cx) {
             return false;
@@ -387,8 +392,7 @@ impl Island {
             return true;
         }
         if event.button == MouseButton::Right && self.is_open() && y < 44.0 {
-            self.resize.menu = true;
-            cx.notify();
+            self.open_size_menu(window, cx);
             return true;
         }
         if event.button != MouseButton::Left {
@@ -736,54 +740,5 @@ impl Island {
             let mark = div().w(px(2.0)).h(px(14.0)).rounded_full().bg(theme.colors.dim);
             grip.flex().items_center().justify_center().child(mark).into_any_element()
         }).collect()
-    }
-
-    pub(super) fn size_menu(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        if !self.resize.menu || !self.is_open() {
-            return None;
-        }
-        let (w, h) = self.limits(&self.size_key());
-        let usual = self.settings.panel;
-        let [small, normal, large] = panel_presets((usual.width, usual.height), w, h);
-        let choices = [
-            (Word::CompactSize, Some((small.width, small.height))),
-            (Word::NormalSize, Some((normal.width, normal.height))),
-            (Word::LargeSize, Some((large.width, large.height))),
-            (Word::MaxSize, Some((w.most, h.most))),
-            (Word::ResetPosition, None),
-        ];
-        let buttons = choices.into_iter().enumerate().map(|(index, (label, size))| {
-            let island = cx.weak_entity();
-            Button::new(("size", index), label.text(theme.lang)).size(Size::S).on_press(move |_, cx| {
-                drop(island.update(cx, |island, cx| {
-                    island.resize.menu = false;
-                    if let Some((width, height)) = size {
-                        let key = island.size_key();
-                        let change = island.sized(&key, PanelSize { width, height });
-                        island.host.resized(change, cx);
-                        island.sit(cx);
-                    } else {
-                        island.send_home(cx);
-                    }
-                    cx.notify();
-                }));
-            })
-        });
-        let close = cx.weak_entity();
-        let menu = div().absolute().top_0().left_0().size_full().occlude()
-            .flex().items_center().justify_center()
-            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                cx.stop_propagation();
-                drop(close.update(cx, |island, cx| {
-                    island.resize.menu = false;
-                    cx.notify();
-                }));
-            })
-            .child(div().occlude().p(unit(8.0)).bg(theme.colors.popup).rounded(theme.radius(Radius::Medium))
-                .flex().flex_col().items_center().gap(unit(4.0))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(Word::AdjustSize.shared(theme.lang))
-                .child(div().flex().flex_wrap().gap(unit(4.0)).children(buttons)));
-        Some(menu.into_any_element())
     }
 }

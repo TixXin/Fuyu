@@ -236,7 +236,7 @@ impl Island {
         self.pace.turned(false, now(cx));
         self.close_notice_panel(cx);
         self.end_resize(cx);
-        self.resize.menu = false;
+        self.resize.close_menu();
         self.paging = Default::default();
         self.popups.close_all(window, cx);
         self.shown.asking = None;
@@ -269,6 +269,7 @@ impl Island {
         if self.is_open() && self.active.as_ref() != Some(&key) {
             self.take_over_panel();
             self.paging.changed(now(cx));
+            self.resize.close_menu();
             self.popups.close_all(window, cx);
             self.turned = true;
             self.scroll = ScrollHandle::new();
@@ -667,6 +668,7 @@ impl Island {
     }
 
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.resize.plugin_stopped(plugin);
         if self.active_entry().is_some_and(|page| page.plugin == plugin) {
             self.outside.page_ended();
             self.cancel_page_waits();
