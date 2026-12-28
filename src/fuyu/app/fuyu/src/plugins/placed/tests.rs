@@ -444,6 +444,87 @@ fn an_observed_conflict_revokes_the_old_click_even_when_its_redraw_is_superseded
 }
 
 #[gpui::test]
+fn a_stable_trail_returns_while_the_other_plugin_outpaces_every_decode(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let point = Point::Collapsed;
+    let a = slot(point, "one#two");
+    let conflict = slot(point, "other");
+    let clock = slot(point, "");
+    let tick = |n: u32| {
+        let mut next = view(point, &n.to_string(), "clock");
+        next["progress"] = json!(fuyu_view::Amount::Value(f64::from(n) / 100.0));
+        rig.change(RUST, &clock, next);
+    };
+    let refresh = |cx: &mut TestAppContext, n: u32| {
+        rig.island.update(cx, |island, window, cx| {
+            tick(n);
+            let at = At { plugin: RUST.into(), surface: clock.clone() };
+            rig.bridge.placed(&at, island, window, cx);
+            tick(n + 1);
+        }).unwrap();
+        cx.run_until_parked();
+    };
+    rig.change(NODE, &a, view(point, "first", "go"));
+    tick(0);
+    rig.draw(cx);
+    let old = rig.held(cx, MULTI);
+    let other = rig.held(cx, BASIC);
+    rig.change(NODE, &conflict, view(point, "second", "wrong"));
+    refresh(cx, 1);
+    assert!(rig.island.update(cx, |island, _, _| island.trail_target(MULTI)).unwrap().is_none());
+    assert_eq!(rig.held(cx, BASIC), other);
+    rig.change(NODE, &conflict, Value::Null);
+    refresh(cx, 3);
+    let current = rig.held(cx, MULTI);
+    assert_ne!(current.id(), old.id());
+    let entries = rig.island.update(cx, |island, _, _| island.bar_originals()).unwrap();
+    let order: Vec<_> = entries.iter().map(|entry| (entry.id.as_str(), entry.rank)).collect();
+    assert_eq!(order, [(BASIC, 0), (MULTI, 1)]);
+    for n in (5..25).step_by(2) {
+        refresh(cx, n);
+        assert_eq!(rig.held(cx, MULTI), current);
+        assert_eq!(rig.held(cx, BASIC), other);
+    }
+    assert_eq!(rig.release(cx, &old), TrailReply::Rejected);
+    assert_eq!(rig.release(cx, &current), TrailReply::Accepted);
+    assert_eq!(rig.release(cx, &other), TrailReply::Accepted);
+    assert_eq!(rig.acts(NODE), [(a, Action::of(&"go"))]);
+    assert_eq!(rig.acts(RUST), [(clock, Action::of(&"clock"))]);
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn a_trail_retry_and_its_replacement_stay_separate_during_unrelated_changes(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let point = Point::Collapsed;
+    let a = slot(point, "one");
+    let clock = slot(point, "");
+    let refresh = |cx: &mut TestAppContext, content, tick: &str| {
+        rig.change(NODE, &a, content);
+        rig.island.update(cx, |_, _, cx| {
+            rig.bridge.read_all(point, Bridge::trails, cx);
+            rig.change(RUST, &clock, view(point, tick, "clock"));
+        }).unwrap();
+        cx.run_until_parked();
+    };
+    rig.change(RUST, &clock, view(point, "0", "clock"));
+    rig.draw(cx);
+    let held = rig.held(cx, BASIC);
+    refresh(cx, json!(7), "1");
+    let retry = rig.held(cx, MULTI);
+    assert_eq!(rig.release(cx, &retry), TrailReply::Accepted);
+    assert_eq!(rig.retries(), [At { plugin: NODE.into(), surface: a.clone() }]);
+    refresh(cx, view(point, "fixed", "retry-view"), "2");
+    let current = rig.held(cx, MULTI);
+    assert_eq!(rig.release(cx, &retry), TrailReply::Rejected);
+    assert_eq!(rig.release(cx, &current), TrailReply::Accepted);
+    assert_eq!(rig.acts(NODE), [(a, Action::of(&"retry-view"))]);
+    assert!(rig.retries().is_empty());
+    assert_eq!(rig.held(cx, BASIC), held);
+    rig.finish(cx);
+}
+
+#[gpui::test]
 fn only_a_unique_failed_view_can_retry_and_it_never_sends_an_action(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
     for point in POINTS {
