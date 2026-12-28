@@ -192,8 +192,13 @@ impl Bridge {
             }
             News::Open { plugin, page, by_user } => self.open(&plugin, &page, by_user, island, window, cx),
             News::Fold => island.fold(window, cx),
-            News::FoldRequested { plugin, by_user } => self.fold_requested(plugin.as_deref(), by_user, island, window, cx),
-            News::OpenWindow { plugin, window: id, at } => self.open_popup(&plugin, id, at, cx),
+            News::FoldRequested { plugin, by_user } => self.fold_requested(plugin.as_deref(), || by_user, island, window, cx),
+            News::FoldByUser { plugin, action } => self.fold_requested(plugin.as_deref(), || action.is_recent(), island, window, cx),
+            News::OpenWindow { plugin, window: id, at } => {
+                if !id.action_expired() {
+                    self.open_popup(&plugin, id, at, cx);
+                }
+            }
             News::CloseWindow { plugin, window: id } => self.close_popup(&plugin, &id, cx),
             News::Settings { .. } => {}
             News::Commands => self.sync_tray(cx),
@@ -460,8 +465,11 @@ commands = [
             let news = lock(&world.news);
             assert!(news.iter().any(|n| matches!(n, News::Open { plugin, page, by_user: user }
                 if &**plugin == TARGET && page == "main" && *user == by_user)));
-            assert!(news.iter().any(|n| matches!(n, News::FoldRequested { plugin: Some(plugin), by_user: user }
-                if &**plugin == TARGET && *user == by_user)));
+            assert!(news.iter().any(|n| match n {
+                News::FoldByUser { plugin: Some(plugin), .. } => &**plugin == TARGET && by_user,
+                News::FoldRequested { plugin: Some(plugin), by_user: false } => &**plugin == TARGET && !by_user,
+                _ => false,
+            }));
             assert_eq!(news.iter().any(|n| matches!(n, News::OpenWindow { .. })), by_user);
         }
         let deep = source().with_path(vec![SOURCE.into(), "@c/one".into(), "@c/two".into()]);

@@ -7,8 +7,22 @@ use std::{
 use fuyu_api::{Edit, Point, Surface};
 use serde_json::Value;
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockReadGuard};
+use tokio::time::Instant;
 
-use crate::{Kernel, Package, Plugin, Status};
+use crate::{Kernel, Package, Plugin, Status, cause::recent};
+
+#[derive(Clone, Copy, Debug)]
+pub struct UserAction(Instant);
+
+impl UserAction {
+    pub(crate) fn from_time(at: Option<Instant>) -> Option<Self> {
+        at.map(Self).filter(Self::is_recent)
+    }
+
+    pub fn is_recent(&self) -> bool {
+        recent(Some(self.0))
+    }
+}
 
 #[must_use]
 pub struct OpenGuard {
@@ -58,11 +72,16 @@ fn guard_point(
 pub struct OpenTarget {
     id: String,
     origin: Option<(Weak<Package>, Point)>,
+    action: Option<UserAction>,
 }
 
 impl OpenTarget {
     pub(crate) fn received(package: &Arc<Package>, kind: Point, id: String) -> Self {
-        Self { id, origin: Some((Arc::downgrade(package), kind)) }
+        Self { id, origin: Some((Arc::downgrade(package), kind)), action: None }
+    }
+
+    pub fn action_expired(&self) -> bool {
+        self.action.is_some_and(|action| !action.is_recent())
     }
 
     pub fn as_str(&self) -> &str {
@@ -92,7 +111,7 @@ impl OpenTarget {
 
 impl From<String> for OpenTarget {
     fn from(id: String) -> Self {
-        Self { id, origin: None }
+        Self { id, origin: None, action: None }
     }
 }
 
@@ -185,6 +204,10 @@ pub enum News {
         plugin: Option<Arc<str>>,
         by_user: bool,
     },
+    FoldByUser {
+        plugin: Option<Arc<str>>,
+        action: UserAction,
+    },
     Settings {
         plugin: Arc<str>,
     },
@@ -235,6 +258,18 @@ pub enum News {
         plugin: Option<Arc<str>>,
         detail: String,
     },
+}
+
+impl News {
+    pub(crate) fn open_page(plugin: Arc<str>, mut page: OpenTarget, by_user: Option<Instant>) -> Self {
+        page.action = UserAction::from_time(by_user);
+        Self::Open { plugin, by_user: page.action.is_some(), page }
+    }
+
+    pub(crate) fn command_window(plugin: Arc<str>, mut window: OpenTarget, action: UserAction) -> Self {
+        window.action = Some(action);
+        Self::OpenWindow { plugin, window, at: None }
+    }
 }
 
 pub type Tells = Arc<dyn Fn(News) + Send + Sync>;

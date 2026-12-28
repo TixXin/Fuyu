@@ -88,6 +88,7 @@ objc2-service-management = { workspace = true, features = ["SMAppService", "objc
 embed-resource.workspace = true
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 app-system-machine.workspace = true
 fuyu-relay.workspace = true
 fuyu-system-legacy.workspace = true
