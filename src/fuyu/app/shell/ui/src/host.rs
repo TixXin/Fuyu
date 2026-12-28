@@ -294,6 +294,10 @@ pub trait Host {
 
     fn fresh_settings_wanted(&self, _cx: &mut App) {}
 
+    fn page_order_wanted(&self, cx: &mut App) {
+        self.settings_wanted(cx);
+    }
+
     fn header(&self, _entry: &HeaderEntry, _window: &mut Window, _cx: &mut App) -> AnyElement {
         div().into_any_element()
     }

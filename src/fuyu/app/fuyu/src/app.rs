@@ -123,6 +123,7 @@ pub enum Event {
     WidgetSettings(Box<app_shell_settings::widget_target::Pending>),
     Overview,
     FreshSettings,
+    PageOrder,
     Trouble,
     Reopen(Reopen),
     CardKey(app_shell_ui::CardKeyTarget, Instant),
@@ -476,6 +477,9 @@ impl Front {
             Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, *request, cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
+            Event::PageOrder => cx.update(|cx| self.settings.show(Target::Field {
+                page: "panel", plugin: None, key: "island/layout.pages".into(),
+            }, cx)),
             Event::CardKey(target, pressed_at) => {
                 drop(self.island().update(cx, |island, window, cx| island.press_card_hit(&target, pressed_at, window, cx)));
             }
