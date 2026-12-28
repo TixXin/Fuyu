@@ -1,5 +1,6 @@
 mod edits;
 mod records;
+mod reset;
 #[cfg(test)]
 mod tests;
 
@@ -62,16 +63,21 @@ struct Opened {
 }
 
 impl Opened {
+    fn matches(&self, plugin: &app_kernel::Plugin) -> bool {
+        plugin.id.as_ref() == self.manifest.id.as_str()
+            && plugin.version == self.manifest.version && plugin.runtime == self.manifest.runtime
+            && !matches!(plugin.status, Status::Updating)
+            && plugin.manifest.as_ref().is_some_and(|m| Arc::ptr_eq(m, &self.manifest))
+    }
+
     fn installed(&self, kernel: &Kernel) -> bool {
-        kernel.plugins().iter().any(|p| {
-            p.id.as_ref() == self.manifest.id.as_str() && !matches!(p.status, Status::Updating)
-                && p.manifest.as_ref().is_some_and(|m| Arc::ptr_eq(m, &self.manifest))
-        })
+        kernel.plugins().iter().any(|plugin| self.matches(plugin))
     }
 }
 
 struct Owner {
     opened: Arc<Opened>,
+    confirmed: SettingsSnapshot,
     tail: Receipt,
     pending: BTreeMap<String, (Option<Json>, Receipt)>,
 }
@@ -80,9 +86,14 @@ impl Owner {
     fn new(manifest: Arc<Manifest>, snapshot: SettingsSnapshot) -> Self {
         Self {
             opened: Arc::new(Opened { manifest }),
+            confirmed: snapshot.clone(),
             tail: Arc::new(OnceLock::from(Ok(snapshot))),
             pending: BTreeMap::new(),
         }
+    }
+
+    fn overridden(&self, name: &str) -> bool {
+        self.pending.get(name).map_or_else(|| self.confirmed.is_set(name), |(value, _)| value.is_some())
     }
 
     fn project(&self, entry: &mut Entry) {
@@ -297,12 +308,13 @@ impl SettingsWindow {
             }
         }
         let drafts = self.facts.entries.iter().any(|entry| !entry.values.drafts.is_empty());
-        if saved.is_empty() && !drafts {
+        if saved.is_empty() && !drafts && !matches!(self.page, pages::PLUGINS | pages::CHANGED) {
             self.respec_form(window, cx);
             self.look_up(cx);
             return;
         }
         let mut made = self.form_with_plugin_views(self.chosen.as_deref());
+        let resets = self.plugin_resets(&mut made);
         if drafts {
             for field in made.sections.iter_mut().flat_map(|section| &mut section.fields) {
                 if field.wrong.is_empty() && matches!(field.control, app_kit::form::Control::Records { .. })
@@ -318,13 +330,20 @@ impl SettingsWindow {
             self.facts.entries[index].values = values;
         }
         self.plugin_views.mount.respec(&self.form, made, &self.facts.entries, self.lang, window, cx);
+        if !resets.is_empty() {
+            self.form.update(cx, |form, cx| form.set_reset_keys(resets, cx));
+        }
     }
 
     pub(super) fn receive_patch(&mut self, reply: Reply, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let plugin = &reply.opened.manifest.id;
-        let Some(owner) = self.forms.owners.get_mut(plugin) else { return true };
-        if !Arc::ptr_eq(&owner.opened, &reply.opened) { return true; }
-        let Some(entry) = self.facts.entries.iter_mut().find(|e| e.plugin == *plugin) else { return true };
+        let owner = self.forms.owners.get_mut(plugin).filter(|owner| Arc::ptr_eq(&owner.opened, &reply.opened));
+        let entry = self.facts.entries.iter_mut().find(|e| e.plugin == *plugin);
+        let Some((owner, entry)) = owner.zip(entry) else {
+            let saved = reply.saved();
+            if !saved { self.reload(window, cx); }
+            return saved;
+        };
         match reply.receipt.get() {
             Some(Ok(snapshot)) if self.writes.kernel().is_some_and(|kernel| reply.opened.installed(&kernel)) => {
                 owner.pending.retain(|name, (_, receipt)| {
@@ -333,6 +352,7 @@ impl SettingsWindow {
                     false
                 });
                 (*entry.values).clone_from(snapshot.values());
+                owner.confirmed = snapshot.clone();
                 self.rebuild(window, cx);
                 true
             }
@@ -345,8 +365,8 @@ impl SettingsWindow {
                     self.review.insert(format!("{plugin} {name}"), value);
                 }
                 self.show_review(why.message(self.lang));
+                self.rebuild(window, cx);
                 self.reload(window, cx);
-                cx.notify();
                 false
             }
         }

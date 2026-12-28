@@ -141,6 +141,9 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         if !self.owns_form(form, window) { return; }
+        if event.value.is_some() && self.plugin_key(&event.key) && self.plugin_control(&event.key, cx).is_none() {
+            return;
+        }
         if self.note_plugin_input(form, event, cx) { return; }
         if let Some(value) = &event.value {
             self.half_typed.insert(event.key.clone(), value.clone());
@@ -255,6 +258,7 @@ impl SettingsWindow {
     }
 
     fn apply_paths(&mut self, key: &SharedString, paths: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.plugin_control(key, cx).is_none() { return; }
         let Some((field, _)) = self.editable_plugin_field(key) else {
             self.unavailable();
             cx.notify();
@@ -271,6 +275,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn pick_paths(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if self.plugin_control(key, cx).is_none() { return; }
         let Some((plugin, _)) = spec::parts(key) else { return };
         let (Some(stamp), Some((field, old))) = (self.forms.stamp(plugin), self.editable_plugin_field(key)) else {
             self.unavailable();
