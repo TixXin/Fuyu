@@ -1,3 +1,5 @@
+mod rows;
+
 use gpui::EntityId;
 
 use super::*;
@@ -99,41 +101,10 @@ impl Bridge {
         for block in self.settings_views.at(at) {
             let page = block.page.read(cx);
             if page.list(&list).is_none() && page.grid(&list).is_none() { continue; }
-            block.rows.borrow_mut().retain(|(name, _), _| *name != list);
+            block.cancel_rows(&list, None);
             self.refresh.borrow_mut().change(&block.local, Some(&list));
             self.pictures.invalidate(&block.local, cx);
             block.page.update(cx, |page, cx| page.rows_changed(&list, cx));
         }
-    }
-
-    fn settings_rows(&self, block: &Rc<Block>, slot: &ViewSlot, range: Range, cx: &mut App) {
-        let (kernel, plugin, surface) = (slot.kernel().clone(), slot.plugin.clone(), slot.surface.clone());
-        let (weak, bridge) = (Rc::downgrade(block), self.me.clone());
-        let key = (range.list.clone(), range.from);
-        let executor = cx.background_executor().clone();
-        let task = cx.spawn(async move |cx| {
-            let list = range.list.clone();
-            let rows = executor.spawn(async move {
-                let bytes = kernel.rows(&plugin, surface, list, range.from, range.to).await.ok()?;
-                decode::<Rows>(&bytes).ok()
-            }).await;
-            let (Some(bridge), Some(block)) = (bridge.upgrade(), weak.upgrade()) else { return };
-            let Some(slot) = block.current() else { return };
-            let version = bridge.refresh.borrow().version(&block.local, &range.list);
-            if range.source != block.page.entity_id() || range.version != version { return; }
-            block.rows.borrow_mut().remove(&(range.list.clone(), range.from));
-            let _ = slot.window.update(cx, |_, window, cx| {
-                let ok = rows.filter(|rows| range.accepts(block.page.entity_id(), version, rows)).is_some_and(|mut rows| {
-                    prepare_rows(&mut rows.rows, block.draft.borrow().as_ref());
-                    block.page.update(cx, |page, cx| page.put_rows(&range.list, rows.from, rows.rows, window, cx))
-                });
-                if ok {
-                    bridge.bind(&block.local, &block.page, cx);
-                } else {
-                    block.page.update(cx, |page, cx| page.rows_failed(&range.list, range.from, cx));
-                }
-            });
-        });
-        block.rows.borrow_mut().insert(key, task);
     }
 }
