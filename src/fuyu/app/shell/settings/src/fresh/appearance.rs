@@ -30,11 +30,17 @@ pub(super) const SECONDS: &str = "look/idle_dim_seconds";
 const TARGET: &str = "look/idle_dim_opacity";
 
 pub(super) fn prerequisite(key: &str) -> Option<&'static str> {
-    match key {
-        ACCENT => Some(FOLLOW),
-        SECONDS | TARGET => Some(IDLE),
-        _ => None,
-    }
+    LookSnapshot::prerequisite(key).map(|(parent, _)| parent)
+}
+
+fn blocked_by(snapshot: &LookSnapshot, key: &str) -> Result<Option<&'static str>, LookError> {
+    let Some((parent, required)) = LookSnapshot::prerequisite(key) else { return Ok(None) };
+    let Value::Flag(active) = snapshot.value(parent)? else { return Err(LookError::InvalidData) };
+    Ok((active != required).then_some(parent))
+}
+
+fn enabled(snapshot: &LookSnapshot, key: &str) -> bool {
+    blocked_by(snapshot, key) == Ok(None)
 }
 
 pub(super) struct Snapshot {
@@ -75,10 +81,6 @@ impl Edit {
             None => source.reset_look(&original, &self.key),
         }
     }
-}
-
-fn enabled(snapshot: &LookSnapshot, key: &str) -> bool {
-    prerequisite(key).is_none_or(|parent| snapshot.value(parent) == Ok(Value::Flag(parent == IDLE)))
 }
 
 enum Request {
@@ -184,17 +186,21 @@ impl Page {
     }
 
     fn reconcile(&mut self, look: &Snapshot, rechecking: bool) {
+        self.older.retain(|notice| prerequisite(&notice.key).is_none()
+            || look.raw.as_ref().is_ok_and(|snapshot| enabled(snapshot, &notice.key)));
         for notice in &mut self.notices {
             notice.review(look, rechecking, self.fonts.is_some());
         }
     }
 
+    fn pending_change(&self, key: &str) -> bool {
+        self.pending.contains(key) || prerequisite(key).is_some_and(|parent| self.pending.contains(parent))
+    }
+
     fn editable(&self, key: &str, look: &Snapshot) -> bool {
         let Ok(snapshot) = &look.raw else { return false };
-        if self.reading.get() || self.pending.contains(key) || snapshot.value(key).is_err() || key == FONT && self.fonts.is_none() {
-            return false;
-        }
-        enabled(snapshot, key) && prerequisite(key).is_none_or(|parent| !self.pending.contains(parent))
+        !self.reading.get() && !self.pending_change(key) && snapshot.value(key).is_ok()
+            && (key != FONT || self.fonts.is_some()) && enabled(snapshot, key)
     }
 
     pub(super) fn typed(&mut self, event: &FormTyped, look: &Snapshot) {
@@ -214,11 +220,17 @@ impl Page {
 
     pub(super) fn rest(&mut self, look: &Snapshot) -> Option<Write> {
         let edit = self.typed.take()?;
-        if !self.editable(&edit.key, look) || !look.raw.as_ref().is_ok_and(|snapshot| edit.applies(snapshot)) {
+        if self.pending_change(&edit.key) || !look.raw.as_ref().is_ok_and(|snapshot| edit.applies(snapshot)) {
             return None;
         }
         Some(Box::new(move |source| {
-            let (receipt, _) = Request::Edit(edit).send(source);
+            let (receipt, edit) = Request::Edit(edit).send(source);
+            if matches!(receipt.result, Err(LookError::Conflict | LookError::InvalidData))
+                && let (Some(edit), Ok(now)) = (edit, &receipt.latest)
+                && Intent::edit(&edit).reached(values::Reading::read(now, &edit.key).as_ref())
+            {
+                return Ok(None);
+            }
             receipt.result.and(receipt.latest).map(|_| None).map_err(|why| format!("{why:?}"))
         }))
     }
