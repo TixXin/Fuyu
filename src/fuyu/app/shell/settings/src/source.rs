@@ -528,6 +528,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
 
+    fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
+        None
+    }
+
     fn node_manager(&self) -> Option<std::sync::Arc<dyn crate::NodeManager>> {
         None
     }

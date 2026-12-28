@@ -65,6 +65,7 @@ pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
 pub use shop::node::{NodeCache, NodeFailure, NodeManager, NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask};
+pub use shop::offer::{OfferedShop, PutError, PutTask, ShopListing, ShopOffer, ShopReader, ShopRow};
 pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source};
 pub use source::BarMoveSave;
 pub use source::GeneralSave;
