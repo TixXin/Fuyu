@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ENTRANCE_PLATE_RADIUS, planEntrance, tracePerimeter, type EntranceBox, type EntrancePart } from "../../../../lib/theme/widgetEntrancePlan";
+import { releaseAnimation } from "../../../../lib/theme/releaseAnimation";
 import { ENTRANCE_DATA_MS, ENTRANCE_MASCOT_SELECTOR, playEntranceData } from "./entranceData";
 import type { EntranceRun } from "./useEntranceRun";
 import "./EntranceGhosts.css";
@@ -71,7 +72,7 @@ export function EntranceGhosts({ run, cards, viewWidth, height, step, scale }: E
     const timer = window.setTimeout(run.done, total + (run.data ? Math.max(...ready, 0) + ENTRANCE_DATA_MS : 0) + SETTLE_MS);
     return () => {
       window.clearTimeout(timer);
-      for (const animation of animations) animation.cancel();
+      for (const animation of animations) releaseAnimation(animation);
       stopData?.();
     };
   }, [run, scene]);

@@ -66,8 +66,10 @@ async function reorderIn(view: AgentSessionView) {
   check(keys().join() === "claudeCode:c,claudeCode:b,claudeCode:a", `${view}：重排后 DOM 顺序变成 c、b、a`);
   check(moving(c) && transformed(c) && Math.abs(c.getBoundingClientRect().top - before) < 4, `${view}：重排的一刻 c 留在旧位置，带着 transform 往新位置走`);
   check(moving(row("claudeCode:a")), `${view}：被挤下去的 a 也在平移`);
+  const slides = c.getAnimations().filter((animation) => !(animation instanceof CSSTransition));
   await until(() => settled() && inOrder(["claudeCode:c", "claudeCode:b", "claudeCode:a"]));
   check(settled() && inOrder(["claudeCode:c", "claudeCode:b", "claudeCode:a"]), `${view}：动画结束后各行停在新位置，没有残留 transform`);
+  check(slides.length > 0 && slides.every((animation) => animation.effect === null), `${view}：平移播完就和这一行断开，行移除后内存能回收`);
 }
 
 async function runChecks() {

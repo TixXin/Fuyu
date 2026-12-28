@@ -1,4 +1,5 @@
 import { springResponse } from "../../../../lib/theme/motionCurves.ts";
+import { releaseAnimation } from "../../../../lib/theme/releaseAnimation.ts";
 
 export const ENTRANCE_DATA_MS = 800;
 const COUNT_MS = 650;
@@ -98,7 +99,7 @@ export function playEntranceData(cells: readonly (Element | null)[], ready: read
   });
   const stopCounters = startCounters(counters);
   return () => {
-    for (const animation of animations) animation.cancel();
+    for (const animation of animations) releaseAnimation(animation);
     stopCounters();
   };
 }

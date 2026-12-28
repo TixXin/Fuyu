@@ -3,6 +3,7 @@ import type { SessionLight } from "./sessionLight";
 import "./AgentListMotion.css";
 import { layoutZoom } from "../../lib/layoutZoom";
 import { MOTION_BASE_MS, MOTION_EASE, MOTION_MEDIUM_MS } from "../../lib/theme/motionTokens";
+import { releaseAnimation } from "../../lib/theme/releaseAnimation";
 
 const MOVE_MS = MOTION_MEDIUM_MS;
 const ENTER_MS = MOTION_MEDIUM_MS;
@@ -60,6 +61,7 @@ function track(row: HTMLElement, animation: Animation) {
     .catch(() => undefined)
     .finally(() => {
       if (moving.get(row) === animation) moving.delete(row);
+      releaseAnimation(animation);
     });
 }
 
@@ -104,7 +106,7 @@ function leave(list: HTMLElement, node: HTMLElement, box: Box) {
     .catch(() => undefined)
     .finally(() => {
       node.remove();
-      animation.cancel();
+      releaseAnimation(animation);
     });
 }
 
