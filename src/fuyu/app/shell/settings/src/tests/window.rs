@@ -1,15 +1,17 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::{Preferences, Status};
 use app_kit::{Lang, Spec, Theme, form::Value, install};
+use fuyu_api::Manifest;
 use gpui::{Entity, Role, TestAppContext, VisualTestContext, accesskit, px, size};
+use serde_json::json;
 
 use super::{
     lock, sample,
     screen::{changes, has, nodes, press, show, show_with, wait},
     source::{Said, card, facts}};
 use crate::{
-    Act, Desk, Facts, FreshSettings, OpenFresh, Source, Target, Word,
+    Act, Desk, Entry, Facts, FreshSettings, OpenFresh, Source, Target, Word,
     pages::PLUGINS};
 
 fn page(shown: &Entity<FreshSettings>, cx: &VisualTestContext) -> String {
@@ -122,6 +124,20 @@ fn with_nothing_to_set_the_plugin_page_says_so(cx: &mut TestAppContext) {
     assert!(has(cx, "No plugins installed"));
     press(cx, Role::Button, "Plugin market");
     assert!(has(cx, "The market has not been read yet"));
+}
+
+#[gpui::test]
+fn a_drawn_block_of_a_plugin_that_is_off_starts_it(cx: &mut TestAppContext) {
+    let manifest: Manifest = serde_json::from_value(json!({
+        "id": "second", "version": "1.0.0", "license": "MIT", "icon": "puzzle",
+        "title": { "zh": "中second", "en": "second" }, "summary": { "zh": "简介", "en": "About it" },
+        "points": [{ "kind": "settings.page/v2", "id": "sample", "title": { "zh": "样子", "en": "Sample" } }],
+    })).unwrap();
+    let mut facts = facts();
+    facts.entries.push(Entry::from_manifest(&manifest, Ok(BTreeMap::new()), false));
+    let (told, _, cx) = show_with(cx, facts, Target::Plugin("second".into()), 980.0);
+    press(cx, Role::Button, "Start and retry");
+    assert_eq!(told.take(), [Said::Act("second".into(), Act::TurnOn)]);
 }
 
 #[gpui::test]
