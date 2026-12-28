@@ -98,6 +98,30 @@ fn helper() {
             std::io::stdin().read_line(&mut line).unwrap();
             std::process::exit(7);
         }
+        "dialogue" => {
+            use std::io::BufRead;
+            let stdin = std::io::stdin();
+            let mut out = std::io::stdout();
+            for line in stdin.lock().lines() {
+                let line = line.unwrap();
+                writeln!(out, "line echo:{line}").unwrap();
+                out.flush().unwrap();
+            }
+            std::process::exit(9);
+        }
+        "raw" => {
+            let mut out = std::io::stdout();
+            let mut err = std::io::stderr();
+            out.write_all(&[0x00, 0xFF, b'A']).unwrap();
+            out.flush().unwrap();
+            err.write_all(&[0xFE, 0x01]).unwrap();
+            err.flush().unwrap();
+            let mut incoming = [0u8; 4];
+            let count = std::io::stdin().read(&mut incoming).unwrap();
+            out.write_all(&incoming[..count]).unwrap();
+            out.flush().unwrap();
+            std::process::exit(0);
+        }
         other => panic!("unknown act {other}"),
     }
 }

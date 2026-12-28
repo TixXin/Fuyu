@@ -330,3 +330,111 @@ fn a_descendant_in_another_process_group_also_ends_on_release() {
     assert!(ended(kept.pid));
     assert!(ended(grandchild));
 }
+
+#[test]
+fn open_stdin_receives_multiple_writes_until_closed_and_guards_against_wrong_callers() {
+    let (processes, _, _) = processes();
+    let service = ProcessService(Arc::clone(&processes));
+    let caller_a = || Caller::of(&"a".into());
+    let caller_b = || Caller::of(&"b".into());
+
+    let plain = keep(&processes, staying("plain", "stay")).unwrap();
+    let bad = oneshot::wait(service.write_stdin(
+        caller_a(),
+        WriteStdin::text("plain".into(), "no"),
+    ));
+    assert_eq!(bad.unwrap_err().code, Failure::BAD_PARAMS);
+    assert!(oneshot::wait(processes.let_go("a", plain.id)).unwrap());
+
+    let asked = staying("chat", "dialogue")
+        .with_keep_stdin(true)
+        .with_input(Some("first\n".into()));
+    let kept = keep(&processes, asked).unwrap();
+    let (_flow, heard) = follow(&processes, &kept, 0);
+    let reused = keep(&processes, staying("chat", "dialogue").with_keep_stdin(true)).unwrap();
+    assert_eq!(reused, kept);
+
+    assert_eq!(
+        oneshot::wait(service.write_stdin(caller_b(), WriteStdin::text("chat".into(), "other\n")))
+            .unwrap_err()
+            .code,
+        "not-found"
+    );
+    assert_eq!(
+        oneshot::wait(service.write_stdin(
+            caller_a(),
+            WriteStdin::text("chat".into(), "wrong\n").with_run(Some(kept.run + 1)),
+        ))
+        .unwrap_err()
+        .code,
+        "not-found"
+    );
+
+    for word in ["second\n", "third 浮屿\n"] {
+        let req = WriteStdin::text("chat".into(), word).with_run(Some(kept.run));
+        oneshot::wait(service.write_stdin(caller_a(), req)).unwrap();
+    }
+    let got = hear(&heard, |all| lines(all).len() == 3);
+    assert_eq!(
+        lines(&got),
+        [
+            ("line echo:first", false),
+            ("line echo:second", false),
+            ("line echo:third 浮屿", false),
+        ]
+    );
+
+    oneshot::wait(service.close_stdin(caller_a(), KeptId::new("chat".into()))).unwrap();
+    let rest = hear(&heard, is_over);
+    assert_eq!(rest.last().unwrap()["ended"]["code"], 9);
+    let closed = oneshot::wait(service.write_stdin(
+        caller_a(),
+        WriteStdin::text("chat".into(), "after\n"),
+    ));
+    assert_eq!(closed.unwrap_err().code, "gone");
+    processes.release("a");
+}
+
+#[test]
+fn chunk_mode_delivers_raw_bytes_without_line_breaks_or_decoding() {
+    let (processes, _, _) = processes();
+    let asked = staying("raw", "raw")
+        .with_keep_stdin(true)
+        .with_output_mode(OutputMode::Chunks);
+    let kept = keep(&processes, asked).unwrap();
+    let (_flow, heard) = follow(&processes, &kept, 0);
+
+    let first = hear(&heard, |all| {
+        all.iter().any(|said| said["error"] == false && said["bytes"].is_string())
+    });
+    assert!(first.iter().all(|said| said["line"] == ""));
+
+    let write = WriteStdin::new("raw".into(), Bytes::new(vec![0x10, 0x00, 0x80, 0x7F]));
+    oneshot::wait(processes.write_stdin("a", write)).unwrap();
+    oneshot::wait(processes.close_stdin("a", "raw".into())).unwrap();
+
+    let mut all = first;
+    while !is_over(&all) {
+        all.extend(hear(&heard, |more| !more.is_empty()));
+    }
+    let remembered = processes
+        .residents
+        .lines("a", &Follow::new("raw".into(), kept.run))
+        .unwrap();
+    let mut out_bytes = Vec::new();
+    let mut err_bytes = Vec::new();
+    for said in &remembered {
+        if let Some(chunk) = &said.bytes {
+            if said.error {
+                err_bytes.extend_from_slice(&chunk.0);
+            } else {
+                out_bytes.extend_from_slice(&chunk.0);
+            }
+        }
+    }
+    assert_eq!(out_bytes, [0x00, 0xFF, b'A', 0x10, 0x00, 0x80, 0x7F]);
+    assert_eq!(err_bytes, [0xFE, 0x01]);
+    assert_eq!(remembered.last().unwrap().ended.unwrap().code, Some(0));
+    assert!(remembered.last().unwrap().bytes.is_none());
+    processes.release("a");
+}

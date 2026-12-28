@@ -1,6 +1,11 @@
 use std::collections::BTreeMap;
 
 const MARKS: [&str; 5] = ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD"];
+const NOT_SECRET: [&str; 6] = ["HOTKEY", "KEYMAP", "KEYBOARD", "KEYLAYOUT", "KEYFRAME", "KEYINT"];
+const COUNTS: [&str; 9] = [
+    "MAX", "MIN", "LIMIT", "COUNT", "BUDGET", "SIZE", "LENGTH", "BITS", "TIMEOUT",
+];
+const PLACES: [&str; 4] = ["FILE", "PATH", "DIR", "FOLDER"];
 const HIDDEN: &str = "***";
 
 fn secret(name: &str) -> bool {
@@ -23,24 +28,61 @@ pub(super) fn named(env: &BTreeMap<String, String>, names: &[String]) -> BTreeMa
         .collect()
 }
 
+fn hides(name: &str, value: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    let rest = NOT_SECRET
+        .iter()
+        .fold(upper, |rest, word| rest.replace(word, "_"));
+    secret(&rest) && !plainly_harmless(name, value)
+}
+
+fn plainly_harmless(name: &str, value: &str) -> bool {
+    let value = value.trim_matches(['"', '\'']);
+    let words = words(name);
+    let is_number = !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit());
+    let counts = is_number && words.iter().any(|word| COUNTS.contains(&word.as_str()));
+    let is_a_place = value.contains(['/', '\\'])
+        && words.last().is_some_and(|word| PLACES.contains(&word.as_str()));
+    counts || is_a_place
+}
+
+fn words(name: &str) -> Vec<String> {
+    let mut words = vec![String::new()];
+    let mut after_small = false;
+    for letter in name.chars() {
+        let parts = !letter.is_ascii_alphanumeric() || (after_small && letter.is_ascii_uppercase());
+        if parts {
+            words.push(String::new());
+        }
+        if letter.is_ascii_alphanumeric()
+            && let Some(word) = words.last_mut()
+        {
+            word.push(letter.to_ascii_uppercase());
+        }
+        after_small = letter.is_ascii_lowercase() || letter.is_ascii_digit();
+    }
+    words.retain(|word| !word.is_empty());
+    words
+}
+
 pub(super) fn arguments(args: Vec<String>) -> Vec<String> {
-    let mut next_is_secret = false;
+    let mut waiting = None;
     args.iter()
         .map(|arg| {
-            let words: Vec<String> = arg
-                .split(' ')
-                .map(|word| one(word, &mut next_is_secret))
-                .collect();
+            let words: Vec<String> = arg.split(' ').map(|word| one(word, &mut waiting)).collect();
             words.join(" ")
         })
         .collect()
 }
 
-fn one(word: &str, next_is_secret: &mut bool) -> String {
+fn one(word: &str, waiting: &mut Option<String>) -> String {
     if word.is_empty() {
         return String::new();
     }
-    if std::mem::take(next_is_secret) && !word.starts_with('-') {
+    if let Some(name) = waiting.take()
+        && !word.starts_with('-')
+        && hides(&name, word)
+    {
         return HIDDEN.to_owned();
     }
     if let Some(cleared) = without_login(word) {
@@ -51,15 +93,22 @@ fn one(word: &str, next_is_secret: &mut bool) -> String {
     }
     let flag = word.starts_with('-') || word.starts_with('/');
     if flag
-        && let Some((name, _)) = word.split_once(':')
+        && let Some((name, value)) = word.split_once(':')
         && secret(name)
     {
-        return format!("{name}:{HIDDEN}");
+        return match hides(name, value) {
+            true => format!("{name}:{HIDDEN}"),
+            false => word.to_owned(),
+        };
     }
     let bare = word.trim_start_matches(['-', '/']);
-    *next_is_secret = word.eq_ignore_ascii_case("bearer")
-        || (word.ends_with(':') && secret(word))
-        || (flag && !bare.contains(['/', '\\']) && secret(bare));
+    if word.eq_ignore_ascii_case("bearer") {
+        *waiting = Some("token".to_owned());
+    } else if (word.ends_with(':') && secret(word))
+        || (flag && !bare.contains(['/', '\\']) && secret(bare))
+    {
+        *waiting = Some(bare.to_owned());
+    }
     word.to_owned()
 }
 
@@ -69,7 +118,9 @@ fn pair(part: &str) -> String {
         None => (part, ""),
     };
     match body.split_once('=') {
-        Some((name, value)) if !value.is_empty() && secret(name) => format!("{name}={HIDDEN}{end}"),
+        Some((name, value)) if !value.is_empty() && hides(name, value) => {
+            format!("{name}={HIDDEN}{end}")
+        }
         _ => part.to_owned(),
     }
 }
@@ -118,6 +169,57 @@ mod tests {
         assert_eq!(
             hidden(&["https://host/a?page=2&access_token=abc&x=1"]),
             ["https://host/a?page=2&access_token=***&x=1"]
+        );
+    }
+
+    #[test]
+    fn a_name_that_only_looks_like_a_secret_keeps_its_value() {
+        let plain = [
+            "--max-tokens",
+            "4096",
+            "--maxTokens=2048",
+            "--token-limit=1024",
+            "--hotkey",
+            "Ctrl+C",
+            "--keymap=us",
+            "--key-file=/home/me/id",
+            "--password-file",
+            "C:\\secrets\\db",
+            "/max-tokens:100",
+            "hello",
+        ];
+        assert_eq!(hidden(&plain), plain);
+    }
+
+    #[test]
+    fn narrowing_the_rule_lets_no_secret_through() {
+        assert_eq!(
+            hidden(&[
+                "--apikey=abc",
+                "PGPASSWORD=abc",
+                "--max-tokens=abc",
+                "--admin_token=123",
+                "--password",
+                "1234",
+                "--keystore-pass=abc",
+                "--hotkey-secret=abc",
+                "--token-file=abc",
+                "--csrf_token",
+                "abc",
+            ]),
+            [
+                "--apikey=***",
+                "PGPASSWORD=***",
+                "--max-tokens=***",
+                "--admin_token=***",
+                "--password",
+                "***",
+                "--keystore-pass=***",
+                "--hotkey-secret=***",
+                "--token-file=***",
+                "--csrf_token",
+                "***",
+            ]
         );
     }
 

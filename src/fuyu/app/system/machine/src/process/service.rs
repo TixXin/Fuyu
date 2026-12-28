@@ -5,7 +5,8 @@ use app_system_base::{
     reply::owner,
 };
 use fuyu_system_machine::process::{
-    Entry, Follow, Info, Keep, Kept, KeptId, Named, Output, Pid, Process as Contract, Run, Said, Which,
+    Entry, Follow, Info, Keep, Kept, KeptId, Named, Output, Pid, Process as Contract, Run, Said,
+    Which, WriteStdin,
 };
 
 use super::Processes;
@@ -30,6 +31,14 @@ impl Contract for ProcessService {
 
     fn let_go(&self, caller: Caller, request: KeptId) -> Answer<'_, bool> {
         self.0.let_go(owner(&caller), request.id)
+    }
+
+    fn write_stdin(&self, caller: Caller, request: WriteStdin) -> Answer<'_, ()> {
+        self.0.write_stdin(owner(&caller), request)
+    }
+
+    fn close_stdin(&self, caller: Caller, request: KeptId) -> Answer<'_, ()> {
+        self.0.close_stdin(owner(&caller), request.id)
     }
 
     fn lines(&self, caller: Caller, request: Follow) -> Answer<'_, Vec<Said>> {

@@ -1997,16 +1997,22 @@ cx.send(async move {
 
 ### 一直开着的程序 `ProcessV1`
 
-跑完就给结果的用 `run`。要一直开着的（隧道、监听）用下面几样：
+跑完就给结果的用 `run`。要一直开着的（隧道、监听、长连接脚本）用下面几样：
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `keep` | `Keep { id, program, args, cwd, env, env_remove, input }`：`id` 是你自己起的名字；`input` 可以不填，填了就在启动后写进标准输入再关掉，最长 1 MB，不留底、不进日志 | `Kept { id, pid, run, started_ms, ended }`。同名、同命令的已经开着就直接给那一个；命令不同先停旧的。填了 `input` 而同名的还在跑，回 `busy`，不动正在跑的 |
+| `keep` | `Keep { id, program, args, cwd, env, env_remove, input, keep_stdin, output_mode }`：`id` 是你自己起的名字；`input` 可以不填，填了就在启动后写进标准输入，最长 1 MB，不留底、不进日志；`keep_stdin` 默认 `false`，写完就关掉标准输入，设 `true` 就一直开着；`output_mode` 默认 `OutputMode::Lines`，设 `OutputMode::Chunks` 按原始字节块回传 | `Kept { id, pid, run, started_ms, ended }`。同名、同命令的已经开着就直接给那一个；命令不同先停旧的。填了 `input` 而同名的还在跑，回 `busy`，不动正在跑的 |
+| `write_stdin` | `WriteStdin { id, run, data }`：往开了 `keep_stdin` 的程序写字节，单次最多 1 MB；写 UTF-8 文本用 `WriteStdin::text(id, "…\n")`；填 `run` 能防止写进同名重开的新进程 | `()`，写进去了才回来，多次调用按先后写。名字或 `run` 不对回 `not-found`，没开 `keep_stdin` 或超长回 `bad-params`，程序已退或输入已关回 `gone`，排队超过 16 个回 `busy` |
+| `close_stdin` | `KeptId { id }`：排在前面的写完后关掉标准输入，对方读到 EOF，程序继续跑；已经关了也算成功 | `()`。没有这个名字回 `not-found` |
 | `kept` | `()` | `Vec<Kept>`：你开着的，和自己退出了还没放手的 |
 | `let_go` | `KeptId { id }` | `bool`：连它起的程序一起停掉，停完才返回；没有这个名字是 `false` |
-| `lines` | `Follow { id, run, after }` | `Vec<Said>`：`after` 之后还记着的行，最多 500 行 |
+| `lines` | `Follow { id, run, after }` | `Vec<Said>`：`after` 之后还记着的行或字节块，最多 500 条 |
 
-订阅 `said()`，参数也是 `Follow`，来的是 `Said { seq, line, error, ended }`，一行一次；最后一条 `ended` 有值：`Ended { code, truncated }`，`truncated` 为 `true` 是结尾没收全，要告诉用户。`seq` 一个不漏地加一，跳了几个就是中间少了几行（插件太久没来取，或者 `lines` 记不下了：最多 500 行、合计 256 KB）。插件重启不影响程序：`start` 里用同样的 `Keep` 再调一次 `keep`，拿到的还是那一个；再用 `lines` 从 `after: 0` 取旧行，最后拿最后一行的 `seq` 去订阅 `said`。直接从 `after: 0` 重新订阅，只会接着上次收到的往下送，补不到旧行。停用插件、浮屿退出或崩溃，程序都会结束。
+订阅 `said()`，参数也是 `Follow`，来的是 `Said { seq, line, bytes, error, ended }`。`Lines` 下一行一次，内容在 `line`（不带换行）；`Chunks` 下不等换行、不转码，读到的原始字节在 `bytes`（`Option<Bytes>`，一块最多 8 KB，`line` 是空串）。最后一条 `ended` 有值：`Ended { code, truncated }`，`truncated` 为 `true` 是结尾没收全，要告诉用户。`seq` 一个不漏地加一，跳了几个就是中间少了几条（插件太久没来取，或者 `lines` 记不下了：最多 500 行、合计 256 KB）。插件重启不影响程序：`start` 里用同样的 `Keep` 再调一次 `keep`，拿到的还是那一个，开着的标准输入也还在（用 `close_stdin` 关过的不会重开，要先 `let_go`）；再用 `lines` 从 `after: 0` 取旧行，最后拿最后一行的 `seq` 去订阅 `said`。直接从 `after: 0` 重新订阅，只会接着上次收到的往下送，补不到旧行。停用插件、浮屿退出或崩溃，程序都会结束。
+
+对方一直不读输入时，`write_stdin` 按默认时限超时，排进去的数据仍在队里，要放弃就 `let_go`。测试用 `FakeProcess::stdin_writes(id)` 和 `stdin_closed(id)` 核对写了什么、关没关。
+
+`info(Pid::new(pid))` 给出的命令行参数里，令牌、密钥、密码和网址里的登录口令会遮成 `***`，`--csrf_token` 这类令牌也遮。名字像、其实不是的保留原值：`--max-tokens 4096` 这类纯数字的上限，`--key-file /路径`，`--hotkey`、`--keymap`。
 
 ### 睡眠、锁屏、键鼠空闲和电源 `PowerV1`
 
@@ -2364,6 +2370,27 @@ async fn mount_hook(http: &dyn HttpServer, secret: String) -> Result<Mounted, Fa
   - `Auth::hmac(header, secret)`：验请求头里的 HMAC-SHA-256 签名（默认 64 位十六进制，`.with_encoding(DigestEncoding::Base64)` 切 Base64；默认签原始请求体，`.with_parts(...)` 可按顺序拼接 `Text`、`Header`、`Method`、`Path`、`Query`、`Body`、`BodySha256`，非空时必须含 `Body` 或 `BodySha256`）。`Mounted.token` 为空串。
 - **收请求和重启恢复**。在 `start` 里订阅 `HttpServerV1::request()` 和 `HttpServerV1::gone()`，再调 `pending(())` 接回还在等待的请求，用 `respond(Respond::new(id, response))` 回答。超时、插件停用或卸载时自动回 `fallback`。
 - **假宿主模拟**。测试里挂 `FakeHttpServer`，用 `http.send(port, "POST", "/hooks/push", &[("x-hub-signature-256", &sig)], body)` 模拟本机请求（校验 `Host`/`Origin` 和四种 `Auth`，返回 `Result<Request, u16>`），通过后再 `fake.emit(HttpServerV1::request(), &req)` 送进插件。
+
+### 查本机监听端口 `SocketsV1`
+
+清单 `uses` 加 `"sockets/v1"`，接口在 `fuyu_system_net::sockets`：
+
+| 方法 | 参数 | 返回与平台 |
+|---|---|---|
+| `listening_of` | 进程号 `u32` | `Vec<Listening { address, port }>`，IPv4 和 IPv6 都有，排好序、不重复。Windows 和 macOS 支持；进程不在、没监听，或 macOS 上是别的用户的进程，回空 |
+| `listeners` | IPv4 端口 `u16` | `Vec<Listener { pid, address }>`。只有 Windows 支持，macOS 回 `unsupported` |
+
+```rust
+use fuyu_plugin::api::{Caller, Failure};
+use fuyu_system_net::sockets::Sockets;
+
+async fn local_ports(sockets: &dyn Sockets, pid: u32) -> Result<Vec<u16>, Failure> {
+    let all = sockets.listening_of(Caller::default(), pid).await?;
+    Ok(all.into_iter().filter(|at| at.address == "127.0.0.1").map(|at| at.port).collect())
+}
+```
+
+测试用 `FakeSockets::set_of(pid, …)` 排 `listening_of` 的回答，用 `set(port, …)` 排 `listeners` 的。
 
 ## 11. 文案
 
