@@ -1,6 +1,7 @@
 use app_kit::icon::IconSource;
 use app_shell_core::tray::{
-    CardOffer, Command, Contents, Deed, IslandNow, TraySettings, TrayStyle, shown_cards,
+    CardOffer, Command, Contents, Deed, IslandNow, PageBinding, TraySettings, TrayStyle, icon_shown,
+    shown_cards,
 };
 use gpui::SharedString;
 
@@ -27,8 +28,29 @@ pub struct Feature {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Page {
     pub key: SharedString,
+    pub binding: Option<PageBinding>,
     pub name: SharedString,
     pub icon: IconSource,
+}
+
+impl Page {
+    pub fn deed(&self) -> Deed {
+        let key = self.key.to_string();
+        match &self.binding {
+            Some(binding) => Deed::BoundPage { key, binding: binding.clone() },
+            None => Deed::Page { key },
+        }
+    }
+}
+
+impl super::TrayCard {
+    pub fn offers_page(&self, key: &str, binding: &PageBinding, island_on: bool) -> bool {
+        self.settings.style == TrayStyle::Entry
+            && icon_shown(self.settings.visible, island_on)
+            && self.state.pages.iter().any(|page| {
+                page.key == key && page.binding.as_ref() == Some(binding)
+            })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
