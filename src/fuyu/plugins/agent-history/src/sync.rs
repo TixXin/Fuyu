@@ -6,13 +6,23 @@ use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::timer::{After, At, Cancel, TimerV1, retry_after};
 use fuyu_system_data::fs::FsV1;
-use fuyu_system_legacy::LegacyV1;
+use fuyu_system_legacy::{Legacy as _, LegacyV1};
 
 use crate::day;
 use crate::model::{Settings, merge_record, record_from_session};
 use crate::old::Old;
 use crate::store::{self, FlushJob, FlushResult, Loaded};
 use crate::{Act, AgentHistory, MIDNIGHT_TIMER, Note, RETRY_TIMER, SYNC_DELAY_MS, SYNC_TIMER};
+
+fn ring_after(id: &str, millis: u64, cx: &mut Cx<Act>) {
+    let (timer, after) = (cx.service::<TimerV1>(), After::new(id.to_owned(), millis));
+    cx.send(async move { timer.after(Caller::default(), after).await });
+}
+
+fn forget_timer(id: &str, cx: &mut Cx<Act>) {
+    let (timer, cancel) = (cx.service::<TimerV1>(), Cancel::new(id.to_owned()));
+    cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(drop) });
+}
 
 impl AgentHistory {
     pub(crate) fn arm_midnight(&self, cx: &mut Cx<Act>) {
@@ -39,13 +49,7 @@ impl AgentHistory {
             self.sync_pending = false;
             self.sync_again = false;
             self.pending_sessions = None;
-            let timer = cx.service::<TimerV1>();
-            cx.send(async move {
-                timer
-                    .cancel(Caller::default(), Cancel::new(SYNC_TIMER.to_owned()))
-                    .await
-                    .map(drop)
-            });
+            forget_timer(SYNC_TIMER, cx);
         }
     }
 
@@ -61,15 +65,7 @@ impl AgentHistory {
             return;
         }
         self.sync_pending = true;
-        let timer = cx.service::<TimerV1>();
-        cx.send(async move {
-            timer
-                .after(
-                    Caller::default(),
-                    After::new(SYNC_TIMER.to_owned(), SYNC_DELAY_MS),
-                )
-                .await
-        });
+        ring_after(SYNC_TIMER, SYNC_DELAY_MS, cx);
     }
 
     pub(crate) fn schedule_retry(&mut self, cx: &mut Cx<Act>) {
@@ -79,15 +75,7 @@ impl AgentHistory {
         self.save_failures = self.save_failures.saturating_add(1);
         let millis = retry_after(self.save_failures);
         self.retry_armed = true;
-        let timer = cx.service::<TimerV1>();
-        cx.send(async move {
-            timer
-                .after(
-                    Caller::default(),
-                    After::new(RETRY_TIMER.to_owned(), millis),
-                )
-                .await
-        });
+        ring_after(RETRY_TIMER, millis, cx);
     }
 
     pub(crate) fn cancel_retry(&mut self, cx: &mut Cx<Act>) {
@@ -95,13 +83,7 @@ impl AgentHistory {
         self.save_problem = false;
         if self.retry_armed {
             self.retry_armed = false;
-            let timer = cx.service::<TimerV1>();
-            cx.send(async move {
-                timer
-                    .cancel(Caller::default(), Cancel::new(RETRY_TIMER.to_owned()))
-                    .await
-                    .map(drop)
-            });
+            forget_timer(RETRY_TIMER, cx);
         }
     }
 
@@ -115,7 +97,7 @@ impl AgentHistory {
         if self.imported {
             return;
         }
-        let legacy = cx.service::<LegacyV1>();
+        let legacy = cx.client::<LegacyV1>();
         let fs = cx.service::<FsV1>();
         let timer = cx.service::<TimerV1>();
         cx.run(crate::old::fetch(legacy, fs, timer), Act::Imported);
@@ -399,7 +381,7 @@ impl AgentHistory {
         if old.settings.is_empty() {
             self.imported = true;
         } else {
-            let legacy = cx.service::<LegacyV1>();
+            let legacy = cx.client::<LegacyV1>();
             let carried = old.settings.clone();
             cx.run(async move { legacy.adopt_settings(Caller::default(), carried).await.map(drop) }, Act::Carried);
         }
