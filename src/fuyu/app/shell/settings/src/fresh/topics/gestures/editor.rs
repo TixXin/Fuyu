@@ -46,9 +46,6 @@ fn action(field: &Field, id: &str) -> String {
 
 pub(in crate::fresh) fn changed_rows(groups: &mut Vec<NavSection>, known: &Known, lang: Lang) {
     for group in groups.iter_mut() {
-        if !group.items.is_empty() && group.items.iter().all(|row| super::in_sidebar(&row.id)) {
-            group.title = Word::TabClosed.shared(lang);
-        }
         for row in &mut group.items {
             if super::in_sidebar(&row.id) && let Some(key) = pages::field_of(&row.id) {
                 row.label = title(key, lang);
@@ -63,16 +60,16 @@ pub(in crate::fresh) fn changed_rows(groups: &mut Vec<NavSection>, known: &Known
         if trigger(&field.key).is_some_and(|(name, _)| part.get(name).is_some())
             && binding(snapshot, &field.key).is_err() && !field.changed()
         {
-            extra.push(NavItem::new(format!("bar|{}", field.key), title(&field.key, lang)));
+            extra.push(NavItem::new(format!("{}|{}", pages::BEHAVIOR, field.key), title(&field.key, lang)));
         }
     }
     if extra.is_empty() {
         return;
     }
-    if let Some(group) = groups.iter_mut().find(|section| section.items.iter().any(|row| pages::page_of(&row.id) == "bar")) {
+    if let Some(group) = groups.iter_mut().find(|section| section.items.iter().any(|row| pages::page_of(&row.id) == pages::BEHAVIOR)) {
         group.items.extend(extra);
     } else {
-        groups.push(NavSection::new(extra).titled(Word::TabClosed.shared(lang)));
+        groups.push(NavSection::new(extra).titled(Word::TabBehavior.shared(lang)));
     }
 }
 

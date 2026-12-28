@@ -28,10 +28,9 @@ const PLUGIN: &str = "plugin:";
 pub(super) const CORE: &str = "core-plugins";
 pub(super) const OTHER: &str = "other-plugins";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
-pub(super) const PAGES: [Page; 16] = [
+pub(super) const PAGES: [Page; 15] = [
     (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
-    (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
     (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
     (CORE, "blocks", Word::TabCorePlugins, &[PLUGINS]),
@@ -47,12 +46,13 @@ pub(super) const PAGES: [Page; 16] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 9] = [
+pub(super) const INSIDE: [(&str, Page); 10] = [
     (HOME, (THEMES, "palette", Word::Themes, &[])),
     (HOME, (LOOK, "type", Word::TabPaint, &[LOOK])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
+    (HOME, (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"])),
     (BEHAVIOR, ("tuck", "panel-top-close", Word::TabTuck, &["tuck"])),
     (BEHAVIOR, ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
     (BEHAVIOR, (CLOSING, "chevrons-down-up", Word::TabClosing, &["opening"])),
@@ -102,6 +102,10 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
 
 pub(super) fn is_tab(page: &str) -> bool {
     page == HOME || INSIDE.iter().any(|(above, inner)| *above == HOME && inner.0 == page)
+}
+
+pub(super) fn top_of(page: &str) -> &str {
+    if is_tab(page) { HOME } else { page }
 }
 
 pub(super) fn is_same_place(one: &str, other: &str) -> bool {
@@ -167,7 +171,12 @@ pub(super) fn above(page: &str, cards: &[Card]) -> Option<&'static str> {
 pub(super) fn trail(page: &str, cards: &[Card], lang: Lang, layout: &SettingsLayout) -> Vec<(SharedString, SharedString)> {
     let page = if is_tab(page) { HOME } else { page };
     let mut trail = vec![(HOME.into(), layout.label("settings", Word::Settings, lang))];
-    trail.extend(above(page, cards).map(|above| (above.into(), title(above, cards, lang, layout))));
+    if let Some(above) = above(page, cards) {
+        if is_tab(above) {
+            trail.push((HOME.into(), title(HOME, cards, lang, layout)));
+        }
+        trail.push((above.into(), title(above, cards, lang, layout)));
+    }
     trail.push((page.to_owned().into(), title(page, cards, lang, layout)));
     trail
 }

@@ -495,6 +495,18 @@ impl Source for Demo {
         self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.save_bar_move(plan, offered)
     }
 
+    fn island_snapshot(&self) -> app_shell_settings::IslandSnapshot {
+        match &self.fresh_bar {
+            Some((desk, _)) => desk.island_snapshot(),
+            None => self.appearance.desk().island_snapshot(),
+        }
+    }
+
+    fn edit_island(&self, edit: &app_shell_settings::IslandEdit) -> Result<Option<std::path::PathBuf>, app_shell_settings::IslandError> {
+        let (desk, _) = self.fresh_bar.as_ref().ok_or(app_shell_settings::IslandError::Unavailable)?;
+        desk.edit_island(edit)
+    }
+
     fn set_bar_items(&self, original: &[Placement], next: &[Placement]) -> Result<BarItemsSave, String> {
         self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.set_bar_items(original, next)
     }

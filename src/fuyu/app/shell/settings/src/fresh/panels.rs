@@ -219,7 +219,8 @@ impl Panels {
         if page != NOTICES {
             self.after_read = None;
         }
-        self.menu.update(cx, |menu, cx| menu.point(top, cx));
+        let top = SharedString::from(pages::top_of(top).to_owned());
+        self.menu.update(cx, |menu, cx| menu.point(&top, cx));
         self.changed.update(cx, |list, cx| {
             if pages::page_of(list.picked()) != page {
                 list.clear(cx);

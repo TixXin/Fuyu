@@ -348,7 +348,8 @@ impl FreshSettings {
             if self.at == pages::HOME {
                 self.leave_home(window, cx);
             }
-            let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
+            let depth = |page: &str, top: &str| f32::from(u8::from(!pages::is_tab(page) && page != top));
+            let deeper = depth(&to, &after) - depth(&self.at, &before);
             self.send_typed(window, cx);
             self.appearance.leave();
             self.show_tried(None, cx);
@@ -550,7 +551,7 @@ impl Render for FreshSettings {
         let sidebar = self.panels.sidebar(window, cx);
         let this = cx.entity().downgrade();
         let mut trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
-        if let Some(origin) = self.origin && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
+        if let Some(origin) = self.origin.filter(|origin| !pages::is_tab(origin)) && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
             *parent = (origin.into(), pages::title(origin, &self.known.facts.cards, theme.lang, &self.panels.layout));
         }
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));

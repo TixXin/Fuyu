@@ -259,6 +259,7 @@ impl FreshSettings {
             .tab(crate::pages::LOOK, Word::TabPaint.shared(lang), "type")
             .tab(pages::BAR, Word::TabSize.shared(lang), "scaling")
             .tab(pages::MOTION, Word::TabMotion.shared(lang), "sparkles")
+            .tab(pages::BEHAVIOR, Word::TabBehavior.shared(lang), "mouse-pointer-click")
             .picked(picked.to_owned())
             .on_pick(move |id, window, cx| {
                 let to = if id == pages::BAR && is_open { pages::OPEN_PANEL.into() } else { id };
@@ -286,10 +287,14 @@ impl FreshSettings {
         if self.at == pages::THEMES {
             return self.themes(theme, window, cx);
         }
-        div().w_full().children((!self.bare).then(|| self.form.clone())).into_any_element()
+        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children(self.topic_links(theme, cx))
+            .children((!self.bare).then(|| self.form.clone())).into_any_element()
     }
 
     fn tab_trouble(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.at == pages::BEHAVIOR {
+            return self.gesture_news(theme).map(super::body::docked);
+        }
         if self.at != crate::pages::LOOK || !self.appearance.has_trouble() {
             return None;
         }
