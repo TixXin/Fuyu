@@ -474,7 +474,7 @@ impl Host for Bridge {
 
     fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
         if entry.key == home::ADJUST {
-            return self.adjust_button();
+            return self.adjust_button(window, cx);
         }
         if super::preview::in_settings(window) {
             let inside = self.preview_content(Point::Header, &entry.key, &entry.plugin, window, cx);
