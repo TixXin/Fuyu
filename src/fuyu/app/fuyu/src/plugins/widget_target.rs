@@ -1,3 +1,5 @@
+mod card;
+
 use app_kernel::Status;
 use app_shell_settings::{
     Target,
@@ -7,6 +9,8 @@ use fuyu_api::Point;
 use gpui::App;
 
 use super::{Bridge, faces::on_desktop};
+
+pub(super) use card::OpenCard;
 
 impl Bridge {
     fn widget_snapshot(&self, place: Place, id: &str, cx: &App) -> Selection {
@@ -43,6 +47,10 @@ impl Bridge {
     }
 
     fn widget_available(&self, identity: &Identity) -> bool {
+        self.widget_declares(identity, "settings")
+    }
+
+    fn widget_declares(&self, identity: &Identity, key: &str) -> bool {
         let Some(kernel) = self.kernel() else { return false };
         let Some(plugin) = kernel.plugins().into_iter().find(|p| p.id.as_ref() == identity.plugin.as_str()) else { return false };
         if !app_kernel::supports_runtime(plugin.runtime)
@@ -54,7 +62,7 @@ impl Bridge {
         let Some(manifest) = plugin.manifest else { return false };
         manifest.points.iter().any(|point| {
             point.kind == Point::Widget && point.id == identity.widget
-                && point.extra.get("settings").and_then(serde_json::Value::as_bool) == Some(true)
+                && point.extra.get(key).and_then(serde_json::Value::as_bool) == Some(true)
         })
     }
 
@@ -77,8 +85,11 @@ impl Bridge {
     }
 
     pub(crate) fn deliver_widget(&self, pending: Pending, cx: &mut App) -> Result<Option<Target>, Failure> {
+        let card = pending.target()
+            .filter(|target| self.widget_declares(&target.identity, "card_settings"))
+            .map(|target| target.identity.clone());
         let bridge = self.me.clone();
-        pending.deliver(move |identity, cx| {
+        let delivered = pending.deliver(move |identity, cx| {
             let bridge = bridge.upgrade().ok_or(Failure::Unavailable)?;
             let target = bridge.widget_snapshot(identity.place, &identity.stored_id, cx)?;
             if target.identity != *identity {
@@ -88,7 +99,11 @@ impl Bridge {
                 return Err(Failure::Unavailable);
             }
             Ok(target)
-        }, cx)
+        }, cx)?;
+        match (delivered, card) {
+            (Some(_), Some(card)) if self.open_card_page(&card, cx) => Ok(None),
+            (delivered, _) => Ok(delivered),
+        }
     }
 }
 

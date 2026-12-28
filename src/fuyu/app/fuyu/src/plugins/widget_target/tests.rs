@@ -8,7 +8,7 @@ use app_shell_settings::widget_target::{Destination, Openings};
 use gpui::TestAppContext;
 
 use super::{Failure, Identity, Place, Target};
-use menu::with_each_runtime;
+use menu::{with_card_pages, with_each_runtime};
 
 const PLUGIN: &str = "@example/forecast";
 
@@ -128,5 +128,26 @@ fn the_same_desktop_id_cannot_redirect_a_request_to_a_different_owner_or_widget(
             });
             cx.update(|cx| bridge.set_desktop(original.clone(), cx));
         }
+    });
+}
+
+#[gpui::test]
+fn a_card_with_its_own_settings_opens_one_window_that_closes_with_the_card(cx: &mut TestAppContext) {
+    with_card_pages(cx, |menu, cx| {
+        let bridge = &menu.bridge;
+        let openings = Openings::default();
+        let target = menu.select(Place::Desktop, "B", cx).unwrap();
+        let before = cx.windows().len();
+        for _ in 0..2 {
+            let pending = openings.begin(Destination::Classic, Ok(target.clone()));
+            assert_eq!(cx.update(|cx| bridge.deliver_widget(pending, cx)), Ok(None));
+            cx.run_until_parked();
+            assert_eq!(cx.windows().len(), before + 1);
+        }
+        let mut removed = desktop();
+        removed.cards.remove("B").unwrap();
+        cx.update(|cx| bridge.set_desktop(removed, cx));
+        cx.run_until_parked();
+        assert_eq!(cx.windows().len(), before - 1);
     });
 }

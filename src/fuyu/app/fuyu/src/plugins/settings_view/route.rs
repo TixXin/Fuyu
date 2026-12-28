@@ -6,10 +6,18 @@ use super::*;
 
 impl Bridge {
     pub(in crate::plugins) fn tell_settings(&self, local: &At, source: EntityId, event: Event) {
+        if self.is_card_page(source) {
+            drop(self.inbox.unbounded_send(Msg::Told { at: local.clone(), source, version: 0, event }));
+            return;
+        }
         let Some(block) = self.settings_views.local(local) else { return };
         if block.page.entity_id() != source { return; }
         let version = self.settings_version(local, &event);
         drop(self.inbox.unbounded_send(Msg::Told { at: block.at.clone(), source, version, event }));
+    }
+
+    fn is_card_page(&self, source: EntityId) -> bool {
+        self.settings_views.cards.borrow().iter().any(|card| card.source == source)
     }
 
     fn settings_version(&self, local: &At, event: &Event) -> u64 {
@@ -22,10 +30,15 @@ impl Bridge {
             Msg::News(News::Changed { plugin, surface, list }) if surface.point == Point::Settings => {
                 if surface.instance.is_none() {
                     cx.update(|cx| self.settings_changed(&At { plugin, surface }, list, cx));
+                } else {
+                    cx.update(|cx| self.card_changed(&plugin, &surface, list.as_deref(), cx));
                 }
             }
             Msg::News(News::Edit { plugin, surface, key, edit }) if surface.point == Point::Settings => {
-                if surface.instance.is_some() { return None; }
+                if surface.instance.is_some() {
+                    cx.update(|cx| self.card_edit(&plugin, &surface, &key, edit, cx));
+                    return None;
+                }
                 let block = self.settings_views.unique(&At { plugin, surface })?;
                 let slot = block.current()?;
                 if !slot.accepts_edit() { return None; }
@@ -34,15 +47,22 @@ impl Bridge {
                 });
             }
             Msg::News(News::Status { ref plugin, ref status }) => {
-                cx.update(|cx| self.settings_status(plugin, status, cx));
+                cx.update(|cx| {
+                    self.settings_status(plugin, status, cx);
+                    self.card_status(plugin, status, cx);
+                });
                 return Some(msg);
             }
             Msg::News(News::Plugins) => {
                 cx.update(|cx| {
                     if let Some(host) = self.settings_views.host() { host.prune(cx); }
                     self.release_inactive(cx);
+                    self.check_card_pages(cx);
                 });
                 return Some(msg);
+            }
+            Msg::Told { source, event, .. } if self.is_card_page(source) => {
+                cx.update(|cx| self.card_told(source, event, cx));
             }
             Msg::Told { at, source, version, event } if at.surface.point == Point::Settings => {
                 let block = self.settings_views.at(&at).into_iter().find(|block| block.page.entity_id() == source)?;

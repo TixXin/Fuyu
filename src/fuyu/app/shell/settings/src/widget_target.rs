@@ -176,6 +176,10 @@ impl Openings {
 }
 
 impl Pending {
+    pub fn target(&self) -> Option<&WidgetTarget> {
+        self.selection.as_ref().ok()
+    }
+
     pub fn deliver(
         self,
         read: impl Fn(&Identity, &App) -> Selection + 'static,

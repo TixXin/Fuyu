@@ -86,7 +86,7 @@ pub(super) struct Faces {
 }
 
 impl Faces {
-    fn showing(&self) -> impl Iterator<Item = &Piece> {
+    pub(super) fn showing(&self) -> impl Iterator<Item = &Piece> {
         self.home.iter().chain(&self.desktop)
     }
 
