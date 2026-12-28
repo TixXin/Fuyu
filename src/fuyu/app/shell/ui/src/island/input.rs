@@ -111,11 +111,12 @@ impl Island {
             }
             if self.shows_peek() {
                 let arrows = self.settings.arrow_keys && !modifiers.modified() && !matches!(focus, Focus::FilledText | Focus::ArrowOwner);
-                if escape_closes(&press, false)
-                    || (arrows && press.key == "up")
-                {
+                let escape = escape_closes(&press, false);
+                if escape || (arrows && press.key == "up") {
                     cx.stop_propagation();
-                    self.dismiss_peek(window, cx);
+                    if !escape || !press.repeat {
+                        self.dismiss_peek(window, cx);
+                    }
                     return;
                 }
                 if arrows

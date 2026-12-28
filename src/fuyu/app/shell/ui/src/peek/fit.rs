@@ -9,7 +9,7 @@ use gpui::{
     prelude::FluentBuilder, size,
 };
 
-use super::{COVER, HoverButton, ICON_BOX, lettered};
+use super::{COVER, HoverButton, ICON_BOX, card_title, lettered, named};
 
 pub(super) const GAP: f32 = 4.0;
 pub(super) const BADGE_GAP: f32 = 6.0;
@@ -18,6 +18,7 @@ const MAX_ACTION: f32 = 160.0;
 
 pub(super) struct Action {
     pub name: SharedString,
+    pub confirm_name: Option<SharedString>,
     pub label: SharedString,
     pub width: f32,
     pub scale: f32,
@@ -65,19 +66,25 @@ impl Measure<'_> {
         )
     }
 
-    fn action(&mut self, spec: &HoverButton, fallback: &SharedString, at: usize) -> Action {
+    fn action(&mut self, spec: &HoverButton, cell: &super::Card, at: usize) -> Action {
+        let card = &cell.entry;
+        let lang = self.theme.lang;
         let name = [&spec.name, &spec.label]
             .into_iter()
             .find(|value| !value.is_empty())
-            .unwrap_or(fallback)
-            .clone();
+            .cloned()
+            .unwrap_or_else(|| card_title(card, lang));
         let label = if spec.label.is_empty() {
             name.clone()
         } else {
             spec.label.clone()
         };
+        let name = if (cell.same_title || spec.confirm.is_some()) && name != card.plugin {
+            named(&card.plugin, &name, lang)
+        } else {
+            name
+        };
         let bare = spec.icon.is_some() && spec.label.is_empty();
-        let lang = self.theme.lang;
         let mut measure = |value: &SharedString, asking: bool| {
             let id = ("peek-measure", at * 2 + usize::from(asking));
             let sample = Button::new(id, value.clone())
@@ -91,16 +98,18 @@ impl Measure<'_> {
             self.width(sample) + 1.0
         };
         let mut width = if bare { 0.0 } else { measure(&label, false) };
-        if let Some(confirm) = &spec.confirm {
+        let confirm_name = spec.confirm.as_ref().map(|confirm| {
             let value = if confirm.is_empty() {
                 app_kit::Word::Confirm.shared(lang)
             } else {
                 confirm.clone()
             };
             width = width.max(measure(&value, true));
-        }
+            named(&card.plugin, &value, lang)
+        });
         Action {
             name,
+            confirm_name,
             label,
             width,
             scale: 1.0,
@@ -129,7 +138,7 @@ impl Action {
                     app_kit::Keys::in_window(&spec.shortcut).shown()
                 ));
             }
-            if let Some(confirm) = &spec.confirm {
+            if let Some(confirm) = &spec.confirm && !confirm.is_empty() {
                 tip.push('\n');
                 tip.push_str(confirm);
             }
@@ -155,7 +164,7 @@ pub(super) fn layout(
         buttons
             .iter()
             .enumerate()
-            .map(|(at, spec)| measure.action(spec, title, at))
+            .map(|(at, spec)| measure.action(spec, cell, at))
             .collect()
     });
     let mut measure = Measure { theme, window, cx };
@@ -243,19 +252,17 @@ pub(super) fn layout(
         .sum();
     let limit = (share + spare).floor();
     for ((action, spec), least) in actions.iter_mut().zip(buttons).zip(keys) {
+        let needed = if spec.confirm.is_some() && least > 0.0 {
+            action.width
+        } else {
+            least.min(action.width)
+        };
         let cap = if stacked {
             limit
         } else {
-            limit.min(MAX_ACTION.max(least))
+            limit.min(MAX_ACTION.max(needed))
         };
-        let needed = least.min(action.width);
         action.fit(spec, cap, square);
-        if cell.same_title {
-            action.name = crate::words::named(&card.plugin, &action.name, theme.lang);
-            if !action.tip.is_empty() {
-                action.tip = crate::words::named(&card.plugin, &action.tip, theme.lang);
-            }
-        }
         if action.width < needed {
             action.scale = (action.width / needed).max(0.8);
         }
