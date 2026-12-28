@@ -642,7 +642,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         let host = Rc::new(Desktop {
             notices: settings.desk(), plugins: bridge.clone(), engine: Arc::clone(&engine),
             events: events.clone(), card_keys, last_page, position: tastes.position(),
-            sizes: island::sizes(tastes.kept(), cx), slips: Arc::clone(&slips), queued: queued.clone(),
+            sizes: island::sizes(tastes.kept(), events.clone(), cx), slips: Arc::clone(&slips), queued: queued.clone(),
         });
         let desk = Desk::new(notices.wishes.clone(), demotions.clone());
         IslandWindows::start(host, tastes.island(), desk, told, cx).await

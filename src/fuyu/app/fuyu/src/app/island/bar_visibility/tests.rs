@@ -1,16 +1,18 @@
-use std::fs;
+use std::{fs, sync::mpsc};
 
 use app_kernel::Preferences;
 use app_shell_core::bar::{
     items::{Offered, Placement, Zone},
     menu::{MenuItem, menu_rows},
 };
+use app_shell_core::{pages::size::PanelSize, settings::IslandSettings};
 use app_shell_settings::{BarItemsSave::{self, Conflict, Saved, Unchanged}, Desk, Source};
 use app_shell_ui::SizeChange;
-use futures::{channel::mpsc::{UnboundedReceiver, unbounded}, executor::block_on};
+use futures::{channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded}, executor::block_on};
+use gpui::TestAppContext;
 use serde_json::{Value, json};
 
-use super::super::save_sizes;
+use super::super::{save_sizes, sizes};
 use crate::{app::Event, tastes::{ISLAND, Tastes}};
 
 const A: &str = "rust#clock";
@@ -20,7 +22,9 @@ const AWAY: &str = "away#clock";
 struct Case {
     home: tempfile::TempDir,
     kept: Preferences,
+    send: UnboundedSender<Event>,
     events: UnboundedReceiver<Event>,
+    writes: mpsc::Receiver<String>,
 }
 
 impl Case {
@@ -31,29 +35,34 @@ impl Case {
             fs::write(&path, json!({"island":initial}).to_string()).unwrap();
         }
         let (send, events) = unbounded();
-        let kept = Tastes::open(path, send).kept();
-        Self { home, kept, events }
+        let kept = Tastes::open(path, send.clone()).kept();
+        let (written, writes) = mpsc::channel();
+        kept.on_change(move |part| written.send(part.to_owned()).unwrap());
+        Self { home, kept, send, events, writes }
     }
 
     fn drain(&self, changes: UnboundedReceiver<SizeChange>) -> Vec<Result<BarItemsSave, String>> {
         let mut reports = Vec::new();
-        block_on(save_sizes(self.kept.clone(), changes, |report| reports.push(report)));
+        block_on(save_sizes(self.kept.clone(), self.send.clone(), changes, |report| reports.push(report)));
         reports
     }
 
-    fn fail_first(&self, first: SizeChange, next: SizeChange, expected: BarItemsSave) {
+    fn fail_first(&mut self, first: SizeChange, next: SizeChange, expected: BarItemsSave) {
         let path = self.home.path().join("settings.json");
         let aside = self.home.path().join("held.json");
         let before = self.kept.get::<Value>(ISLAND).unwrap();
+        let displayed = Desk::new(self.kept.clone()).island().0;
         if path.exists() {
             fs::rename(&path, &aside).unwrap();
         }
         fs::create_dir(&path).unwrap();
         let mut results = Vec::new();
-        block_on(save_sizes(self.kept.clone(), queued([first, next]), |result| {
+        block_on(save_sizes(self.kept.clone(), self.send.clone(), queued([first, next]), |result| {
             if results.is_empty() {
                 assert!(result.is_err());
                 assert_eq!(self.kept.get::<Value>(ISLAND).unwrap(), before);
+                assert_eq!(self.read_island(), displayed);
+                assert!(self.events.try_recv().is_err());
                 fs::remove_dir(&path).unwrap();
                 if aside.exists() {
                     fs::rename(&aside, &path).unwrap();
@@ -64,11 +73,25 @@ impl Case {
         assert!(matches!(results.as_slice(), [Err(_), Ok(actual)] if *actual == expected));
     }
 
-    fn check(&mut self, expected: Option<Value>, writes: usize) {
-        for _ in 0..writes {
+    fn expect_tastes(&mut self, count: usize) {
+        for _ in 0..count {
             assert!(matches!(self.events.try_recv(), Ok(Event::Tastes)));
         }
+    }
+
+    fn read_island(&mut self) -> IslandSettings {
+        self.expect_tastes(1);
+        Desk::new(self.kept.clone()).island().0
+    }
+
+    fn check(&mut self, expected: Option<Value>, writes: usize) {
+        self.expect_tastes(writes);
+        self.check_storage(expected, writes);
+    }
+
+    fn check_storage(&mut self, expected: Option<Value>, writes: usize) {
         assert!(self.events.try_recv().is_err());
+        assert_eq!(self.writes.try_iter().collect::<Vec<_>>(), vec![ISLAND; writes]);
         assert_eq!(self.kept.get::<Value>(ISLAND).unwrap(), expected);
         let path = self.home.path().join("settings.json");
         if expected.is_none() {
@@ -142,6 +165,7 @@ fn an_explicit_goal_does_not_materialize_unrelated_items_if_already_met() {
         let mut case = Case::new(Some(initial.clone()));
         let show = choice(A, &original, &items(false));
         assert_eq!(case.drain(queued([show])), [Ok(Unchanged)]);
+        assert_eq!(case.read_island().bar_items, original);
         case.check(Some(initial), 0);
     }
     let mut case = Case::new(None);
@@ -153,6 +177,16 @@ fn an_explicit_goal_does_not_materialize_unrelated_items_if_already_met() {
     };
     assert_eq!(case.drain(queued([show])), [Ok(Saved)]);
     case.check(Some(json!({"bar_items":[Placement::new(A, Zone::Left)]})), 1);
+}
+
+#[test]
+fn an_exact_match_needs_neither_a_write_nor_a_refresh() {
+    let raw = json!({"bar_items":items(true)});
+    let mut case = Case::new(Some(raw.clone()));
+    let same = choice(A, &items(true), &items(true));
+    let already_hidden = choice(A, &[], &items(true));
+    assert_eq!(case.drain(queued([same, already_hidden])), [Ok(Unchanged), Ok(Unchanged)]);
+    case.check(Some(raw), 0);
 }
 
 #[test]
@@ -197,6 +231,9 @@ fn a_settings_edit_ahead_of_the_queue_wins_without_a_second_write() {
         let expected = json!({"bar_items":latest, "extra":"unchanged"});
         case.check(Some(expected.clone()), 1);
         assert_eq!(case.drain(changes), [Ok(result)]);
+        if result == Conflict {
+            assert_eq!(case.read_island().bar_items, latest);
+        }
         case.check(Some(expected), 0);
     }
 }
@@ -216,8 +253,20 @@ fn bad_storage_is_not_repaired_or_deduplicated_by_either_message() {
         let mut case = Case::new(Some(raw.clone()));
         let changes = queued([choice(A, &[], &items(true)), SizeChange::BarItems(items(true))]);
         assert!(matches!(case.drain(changes).as_slice(), [Err(_)]));
+        case.expect_tastes(1);
         case.check(Some(raw), 0);
     }
+}
+
+#[test]
+fn the_display_fallback_for_an_unreadable_list_is_never_written_back() {
+    let raw = json!({"bar_items":false, "bar_fixed_width":550.0, "later":7});
+    let mut case = Case::new(Some(raw.clone()));
+    assert!(matches!(case.drain(queued([choice(A, &[], &items(true))])).as_slice(), [Err(_)]));
+    let shown = case.read_island();
+    assert!(shown.bar_items.is_empty());
+    assert_eq!(shown.bar_fixed_width, 550.0);
+    case.check(Some(raw), 0);
 }
 
 #[test]
@@ -236,6 +285,7 @@ fn two_rows_with_the_same_id_cannot_copy_the_first_rows_unknown_fields() {
     proposed[1].hidden = true;
     let changes = queued([checked, SizeChange::BarItems(proposed)]);
     assert!(matches!(case.drain(changes).as_slice(), [Err(_)]));
+    case.expect_tastes(1);
     case.check(Some(raw), 0);
 }
 
@@ -277,6 +327,7 @@ fn invalid_targets_duplicates_and_other_edits_are_rejected_even_on_first_appeara
     let reports = case.drain(queued(invalid));
     assert_eq!(reports.len(), count);
     assert!(reports.iter().all(Result::is_err));
+    case.expect_tastes(count);
     case.check(None, 0);
 }
 
@@ -296,6 +347,7 @@ fn neither_an_offline_target_nor_a_damaged_original_is_a_menu_choice() {
     bad[0].hidden = true;
     let changes = queued([offline, missing, choice(A, &duplicate, &bad), SizeChange::BarItems(bad)]);
     assert!(matches!(case.drain(changes).as_slice(), [Err(_), Err(_), Err(_)]));
+    case.expect_tastes(3);
     case.check(Some(raw), 0);
 }
 
@@ -316,6 +368,7 @@ fn after_a_failed_write_the_next_choice_cannot_commit_the_failed_draft() {
     both_hidden[1].hidden = true;
     let second = choice(B, &items(true), &both_hidden);
     case.fail_first(hide, second, Conflict);
+    assert!(case.read_island().bar_items.is_empty());
     case.check(None, 0);
 }
 
@@ -327,6 +380,73 @@ fn reversing_a_failed_choice_on_saved_rows_needs_no_write_when_storage_recovers(
     let show = choice(A, &items(true), &items(false));
     case.fail_first(hide, show, Unchanged);
     case.check(Some(before), 0);
+}
+
+#[test]
+fn a_failed_write_requests_a_read_before_the_next_success_notifies_once() {
+    let mut case = Case::new(Some(json!({"bar_items":items(false), "later":7})));
+    let mut latest = items(false);
+    latest[1].hidden = true;
+    case.fail_first(choice(A, &items(false), &items(true)), choice(B, &items(false), &latest), Saved);
+    assert_eq!(case.read_island().bar_items, latest);
+    case.check_storage(Some(json!({"bar_items":latest, "later":7})), 1);
+}
+
+#[gpui::test]
+fn delayed_conflict_and_success_notifications_both_read_the_latest_order(cx: &mut TestAppContext) {
+    let mut moved = items(false);
+    moved.swap(0, 1);
+    let mut case = Case::new(Some(json!({"bar_items":moved})));
+    let changes = sizes(case.kept.clone(), case.send.clone(), &cx.to_async());
+    changes.unbounded_send(choice(A, &items(false), &items(true))).unwrap();
+    let mut latest = moved.clone();
+    latest[0].hidden = true;
+    changes.unbounded_send(choice(B, &moved, &latest)).unwrap();
+    drop(changes);
+    cx.run_until_parked();
+    assert_eq!(case.read_island().bar_items, latest);
+    assert_eq!(case.read_island().bar_items, latest);
+    case.check_storage(Some(json!({"bar_items":latest})), 1);
+}
+
+#[test]
+fn regular_sizes_only_notify_for_committed_changes() {
+    let page = PanelSize { width: 640.0, height: 400.0 };
+    let panel = PanelSize { width: 720.0, height: 480.0 };
+    let changes = [
+        SizeChange::Page("page".into(), page),
+        SizeChange::Panel(panel),
+        SizeChange::Bar(550.0),
+        SizeChange::BarFits,
+    ];
+    let mut case = Case::new(Some(json!({"bar_items":items(true)})));
+    assert!(case.drain(queued(changes.clone())).is_empty());
+    case.expect_tastes(3);
+    let shown = case.read_island();
+    assert_eq!(shown.page_sizes["page"], page);
+    assert_eq!(shown.panel, panel);
+    assert_eq!(shown.bar_fixed_width, 550.0);
+    assert_eq!(shown.bar_items, items(true));
+    case.check_storage(Some(json!({
+        "bar_items":items(true), "page_sizes":{"page":page}, "panel":panel,
+        "bar_fixed_width":550.0, "bar_mode":"auto"
+    })), 4);
+    let mut blocked = Case::new(Some(Value::Null));
+    assert!(blocked.drain(queued(changes)).is_empty());
+    blocked.check(Some(Value::Null), 0);
+}
+
+#[test]
+fn a_closed_event_queue_does_not_interrupt_the_remaining_saves() {
+    let mut case = Case::new(Some(json!({"bar_items":items(false)})));
+    case.events.close();
+    let messages = [
+        choice(AWAY, &items(false), &items(true)),
+        choice(A, &[], &items(true)),
+        choice(A, &items(false), &items(true)),
+    ];
+    assert!(matches!(case.drain(queued(messages)).as_slice(), [Err(_), Ok(Conflict), Ok(Saved)]));
+    case.check_storage(Some(json!({"bar_items":items(true)})), 1);
 }
 
 #[test]

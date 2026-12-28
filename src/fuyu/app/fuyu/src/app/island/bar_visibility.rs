@@ -2,19 +2,40 @@ use std::collections::BTreeSet;
 
 use app_shell_core::bar::items::{Offered, Placement, arrange};
 use app_shell_settings::{BarItemsSave, Desk, Source};
+use futures::channel::mpsc::UnboundedSender;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+
+use crate::app::Event;
 
 #[cfg(test)]
 mod tests;
 
 pub(super) fn save(
     desk: &Desk,
+    events: &UnboundedSender<Event>,
     id: &str,
     original: &[Placement],
     offered: &[Offered],
     proposed: &[Placement],
 ) -> Result<BarItemsSave, String> {
+    let changed = visibility_changed(id, original, offered, proposed);
+    let preview_has_extra_items = matches!(changed, Ok(false)) && original != proposed;
+    let result = changed.and_then(|changed| desk.set_bar_items(original, if changed { proposed } else { original }));
+    match result {
+        Ok(BarItemsSave::Saved) => {}
+        Ok(BarItemsSave::Unchanged) if !preview_has_extra_items => {}
+        _ => drop(events.unbounded_send(Event::Tastes)),
+    }
+    result
+}
+
+fn visibility_changed(
+    id: &str,
+    original: &[Placement],
+    offered: &[Offered],
+    proposed: &[Placement],
+) -> Result<bool, String> {
     let mut ids = BTreeSet::new();
     if offered.iter().any(|item| item.id.trim().is_empty() || !ids.insert(item.id.as_str())) {
         return Err("invalid bar menu candidates".to_owned());
@@ -30,7 +51,7 @@ pub(super) fn save(
     if expected.as_slice() != proposed {
         return Err("expected only a bar visibility change".to_owned());
     }
-    desk.set_bar_items(original, if changed { proposed } else { original })
+    Ok(changed)
 }
 
 pub(super) fn legacy(fields: &mut Map<String, Value>, items: &[Placement]) -> Result<(), String> {
