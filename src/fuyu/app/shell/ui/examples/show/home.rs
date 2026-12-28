@@ -1,4 +1,4 @@
-use app_kit::{Lang, button::Button};
+use app_kit::Lang;
 use app_shell_core::board::{
     layout::Layout,
     size::WidgetSize::{L, M, S, W},
@@ -11,8 +11,8 @@ use app_shell_ui::{
     },
 };
 use gpui::{
-    AnyElement, App, AppContext, Entity, IntoElement, ParentElement, Pixels, Size, Styled, Window,
-    div,
+    AnyElement, App, AppContext, Entity, Focusable, IntoElement, ParentElement, Pixels, Size, Styled,
+    Window, div,
 };
 
 use crate::{fake::Fake, samples};
@@ -105,11 +105,24 @@ impl Home {
         );
     }
 
-    pub fn edit_button(&self, fake: &Fake) -> AnyElement {
-        let board = self.board.clone();
-        Button::icon_only("adjust", "layout-grid", fake.say("调整布局", "Edit layout"))
-            .on_press(move |_, cx| board.update(cx, |board, cx| board.edit(true, cx)))
-            .into_any_element()
+    pub fn edit_button(&self, cx: &App) -> AnyElement {
+        let board = self.board.downgrade();
+        let press = move |window: &mut Window, cx: &mut App| {
+            drop(board.update(cx, |board, cx| {
+                if board.focus_handle(cx).is_rendered(window) {
+                    board.edit(!board.is_editing(), cx);
+                }
+            }));
+        };
+        Board::adjust_button("adjust", Some(&self.board), false, press, cx)
+    }
+
+    pub fn finish_editing(&self, cx: &mut App) -> bool {
+        if !self.board.read(cx).is_editing() {
+            return false;
+        }
+        self.board.update(cx, |board, cx| board.edit(false, cx));
+        true
     }
 }
 

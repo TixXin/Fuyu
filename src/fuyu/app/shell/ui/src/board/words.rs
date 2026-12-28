@@ -5,6 +5,7 @@ words! {
     Board: "首页组件", "Home widgets";
     Edit: "调整布局", "Edit layout";
     Done: "完成", "Done";
+    FinishEditing: "完成调整", "Finish editing layout";
     Add: "添加组件", "Add widget";
     Undo: "撤回", "Undo";
     Remove: "拿掉", "Remove";
