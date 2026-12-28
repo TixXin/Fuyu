@@ -8,6 +8,7 @@ mod look_edit;
 mod notice_edit;
 mod offers;
 pub(crate) mod plugin_patch;
+pub(crate) mod plugin_switch;
 #[cfg(test)]
 mod plugin_state;
 pub(crate) mod save_issues;
@@ -648,6 +649,18 @@ impl Source for Desk {
 
     fn fresh_facts(&self) -> crate::FreshFacts {
         plugin_patch::read(self)
+    }
+
+    fn fresh_facts_with_switches(&self) -> (crate::FreshFacts, crate::PluginSwitches) {
+        plugin_switch::read(self)
+    }
+
+    fn apply_plugin_switch(
+        &self,
+        expected: &app_kernel::SwitchSnapshot,
+        action: app_kernel::SwitchAction,
+    ) -> crate::SwitchTask {
+        plugin_switch::apply(self, expected, action)
     }
 
     fn patch_plugin(

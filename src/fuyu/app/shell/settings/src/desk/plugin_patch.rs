@@ -66,6 +66,14 @@ impl Desk {
         &self,
         read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
     ) -> Facts {
+        self.facts_from(Kernel::plugins, read)
+    }
+
+    fn facts_from(
+        &self,
+        list: impl FnOnce(&Kernel) -> Vec<Plugin>,
+        read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
+    ) -> Facts {
         let proxy_password = self.password().map(|password| password.is_kept());
         let at_login = self.login().and_then(|item| item.now());
         let permissions = self.granted();
@@ -89,7 +97,7 @@ impl Desk {
                 ..Facts::default()
             };
         };
-        let plugins = kernel.plugins();
+        let plugins = list(&kernel);
         let entries = read(&kernel, &plugins);
         let settings = store::settings_pages(&entries);
         let refused = self
@@ -172,8 +180,12 @@ fn load_all(
 }
 
 pub(super) fn read(desk: &Desk) -> FreshFacts {
+    read_with(desk, Kernel::plugins)
+}
+
+pub(super) fn read_with(desk: &Desk, list: impl FnOnce(&Kernel) -> Vec<Plugin>) -> FreshFacts {
     let mut snapshots = BTreeMap::new();
-    let facts = desk.facts_with(|kernel, plugins| {
+    let facts = desk.facts_from(list, |kernel, plugins| {
         for plugin in plugins.iter().filter(|plugin| plugin.manifest.is_none()) {
             let reason = if matches!(plugin.status, Status::Updating) { Busy } else { ReadFailed };
             snapshots.insert(plugin.id.to_string(), Err(reason));
