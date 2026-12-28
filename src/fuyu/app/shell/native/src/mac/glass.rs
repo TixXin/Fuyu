@@ -1,8 +1,8 @@
 use block2::RcBlock;
 use objc2::{
-    MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    MainThreadMarker, MainThreadOnly, define_class, ffi, msg_send, sel,
     rc::Retained,
-    runtime::{AnyClass, Bool, NSObject, NSObjectProtocol},
+    runtime::{AnyClass, AnyObject, Bool, Imp, NSObject, NSObjectProtocol, Sel},
 };
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBezierPath, NSColor, NSGlassEffectContainerView, NSGlassEffectView, NSGlassEffectViewStyle, NSImage, NSImageResizingMode, NSPanel, NSResponder, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow,
@@ -102,6 +102,21 @@ impl Blur {
     }
 }
 
+unsafe extern "C-unwind" fn always(_: &AnyObject, _: Sel) -> Bool {
+    Bool::YES
+}
+
+fn look_active(window: &NSWindow) {
+    let asked = sel!(_hasActiveAppearance);
+    let class = std::ptr::from_ref(AnyObject::class(window)).cast_mut();
+    let Some(usual) = AnyClass::get(c"NSWindow").and_then(|class| class.instance_method(asked)) else { return };
+    let answer = always as unsafe extern "C-unwind" fn(&AnyObject, Sel) -> Bool;
+    unsafe {
+        let types = ffi::method_getTypeEncoding(usual);
+        ffi::class_addMethod(class, asked, std::mem::transmute::<unsafe extern "C-unwind" fn(&AnyObject, Sel) -> Bool, Imp>(answer), types);
+    }
+}
+
 struct Liquid {
     pool: Retained<NSGlassEffectContainerView>,
     holder: Retained<NSView>,
@@ -176,6 +191,9 @@ impl Glass {
         root.setWantsLayer(true);
         root.setHidden(true);
         content.addSubview_positioned_relativeTo(&root, NSWindowOrderingMode::Below, content.subviews().firstObject().as_deref());
+        if wanted.liquid {
+            look_active(window);
+        }
         let liquid = if wanted.liquid { Liquid::made(&root, marker) } else { None };
         let sheet = match liquid {
             Some(liquid) => Sheet::Liquid(liquid),
