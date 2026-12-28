@@ -1,8 +1,8 @@
 use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rgb, size, transparent_black, white};
+use gpui::{App, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rgb, size, transparent_black};
 
-use crate::{fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -105,6 +105,9 @@ fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
                 drop(window.paint_image(island, whole, corners, behind, 0, false));
             }
         }
+        if pane.rim {
+            paint_rim(island, px(0.0), low, window);
+        }
         paint_fade(island, &pane.fade, window, |color, window| window.paint_quad(fill(island, color).corner_radii(corners)));
     }).size_full())
 }
@@ -124,7 +127,6 @@ impl RenderOnce for LookCard {
             .rounded_bl(low)
             .rounded_br(low)
             .bg(rgb(colors.base).opacity(pane.as_ref().map_or(1.0, |pane| if pane.fade.is_empty() { pane.opacity } else { 0.0 })))
-            .when(pane.as_ref().is_some_and(|pane| pane.rim), |made| made.border_x(px(1.0)).border_b(px(1.0)).border_color(white().opacity(0.6)))
             .px(unit(9.0))
             .flex()
             .items_center()
