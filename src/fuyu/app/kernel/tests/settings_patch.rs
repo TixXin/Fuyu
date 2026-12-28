@@ -1,4 +1,6 @@
 mod fake;
+#[path = "settings_patch/records.rs"]
+mod records;
 
 use std::{
     collections::BTreeMap,
@@ -38,9 +40,18 @@ fn values(value: Value) -> BTreeMap<String, Value> {
 }
 
 async fn running(runtime: &str) -> World {
+    running_with(runtime, FIELDS).await
+}
+
+async fn running_with(runtime: &str, fields: &str) -> World {
     let world = World::new();
     world.fakes.script("echo", echo);
-    let manifest = format!("runtime = \"{runtime}\"\n{FIELDS}");
+    install(&world, runtime, fields).await;
+    world
+}
+
+async fn install(world: &World, runtime: &str, fields: &str) {
+    let manifest = format!("runtime = \"{runtime}\"\n{fields}");
     let folder = world.package(ID, "1.0.0", "echo", &manifest);
     if runtime == "node" {
         world.fakes.node.store(true, Ordering::SeqCst);
@@ -53,7 +64,6 @@ async fn running(runtime: &str) -> World {
         .unwrap();
     world.up(ID).await;
     lock(&world.news).clear();
-    world
 }
 
 async fn notifications(world: &World) -> Vec<Value> {
@@ -502,29 +512,34 @@ async fn a_damaged_or_unreadable_file_is_never_replaced_with_a_backup_or_default
 async fn a_readable_file_held_against_replacement_can_be_retried_without_a_false_success() {
     use std::os::windows::fs::OpenOptionsExt;
 
-    let world = running("rust").await;
-    let path = world.inside(FILE);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, br#"{"size":1}"#).unwrap();
-    let held = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(&path)
-        .unwrap();
-    let before = world.kernel.settings_snapshot(ID).await.unwrap();
-    let edits = json!({"take":true, "size":3});
-    assert_eq!(
-        save(&world, &before, edits.clone()).await.unwrap_err(),
-        SettingsError::SaveFailed
-    );
-    assert_eq!(stored(&world), json!({"size":1}));
-    assert_eq!(shortcuts(&world), 0);
-    assert!(notifications(&world).await.is_empty());
-    drop(held);
-    let after = save(&world, &before, edits.clone()).await.unwrap();
-    assert_eq!(stored(&world), edits);
-    assert_eq!(notifications(&world).await, [json!(after.values())]);
-    assert_eq!(shortcuts(&world), 1);
+    for runtime in ["rust", "node"] {
+        let world = running(runtime).await;
+        let path = world.inside(FILE);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let raw = json!({"size":1, "rules":[{"id":"a","name":"One","width":1,"legacy":null}]});
+        fs::write(&path, serde_json::to_vec(&raw).unwrap()).unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&path)
+            .unwrap();
+        let before = world.kernel.settings_snapshot(ID).await.unwrap();
+        let mut edits = json!({"take":true, "size":3, "rules":[{"id":"a","name":"One","width":2}]});
+        assert_eq!(
+            save(&world, &before, edits.clone()).await.unwrap_err(),
+            SettingsError::SaveFailed
+        );
+        assert_eq!(stored(&world), raw);
+        assert_eq!(shortcuts(&world), 0);
+        assert!(notifications(&world).await.is_empty());
+        drop(held);
+        let after = save(&world, &before, edits.clone()).await.unwrap();
+        edits["rules"][0]["legacy"] = Value::Null;
+        assert_eq!(stored(&world), edits);
+        assert_eq!(after.values()["rules"], edits["rules"]);
+        assert_eq!(notifications(&world).await, [json!(after.values())]);
+        assert_eq!(shortcuts(&world), 1);
+    }
 }
 
 #[tokio::test]
