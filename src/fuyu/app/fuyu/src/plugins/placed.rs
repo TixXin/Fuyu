@@ -19,6 +19,7 @@ use super::{
 };
 
 mod presses;
+mod refresh;
 pub(super) use presses::{LinePress, Presses};
 
 const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
@@ -120,12 +121,12 @@ impl Bridge {
     }
 
     pub(super) fn placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        if at.surface.point != Point::Banner {
+        if !matches!(at.surface.point, Point::Banner | Point::Collapsed) {
             self.pictures.forget(at, cx);
         }
         match at.surface.point {
             Point::Banner => self.banner_placed(at, island, window, cx),
-            Point::Collapsed => self.read_all(Point::Collapsed, Self::trails, cx),
+            Point::Collapsed => self.read_trails(Self::trails, Some(at), cx),
             Point::Line => self.read_all(Point::Line, Self::lines, cx),
             Point::Hover => self.read_all(Point::Hover, Self::hovers, cx),
             _ => {}
@@ -138,10 +139,13 @@ impl Bridge {
         show: fn(&Self, PlacedItems<T>, &mut Island, &mut Context<Island>),
         cx: &mut Context<Island>,
     ) {
+        if point == Point::Collapsed {
+            return self.read_trails(show, None, cx);
+        }
         let Some(kernel) = self.kernel() else { return };
         let mut placed = kernel.placed(point);
         let revisions: Vec<_> = placed.iter().map(|one| one.revision).collect();
-        let on_bar = matches!(point, Point::Collapsed | Point::Line);
+        let on_bar = point == Point::Line;
         if on_bar {
             self.presses.borrow_mut().prepare(point, &mut placed);
         }
@@ -336,19 +340,20 @@ impl Bridge {
         self.escape_now(at, escape);
     }
 
-    pub(super) fn trails(&self, items: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {
+    pub(super) fn trails(&self, updates: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
-        let states = kernel.plugin_states();
-        let mut entries = Vec::with_capacity(items.len());
-        for (rank, (placed, trail)) in items.into_iter().enumerate() {
-            let Some(owner) = presses::trail_owner(&states, &placed.plugin) else { continue };
+        let mut presses = self.presses.borrow_mut();
+        for (placed, trail) in updates {
+            let Some(owner) = presses.refresh.owner(&placed).cloned() else { continue };
             let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = if trail.on.is_empty() { first_page(&kernel, &placed.plugin) } else { None };
-            let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, Assets { svg: &svg, picture: &picture });
+            let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, 0, page, Assets { svg: &svg, picture: &picture });
+            let content = placed.content.clone();
             let target = self.bar_target(placed, trail.on, entry.page.clone());
-            entries.push((entry, owner.clone(), target));
+            presses.bind_trail(entry, owner, content, target);
         }
-        let entries = self.presses.borrow_mut().bind_trails(entries);
+        let entries = presses.trail_entries();
+        drop(presses);
         island.set_bound_trail(entries, cx);
     }
 
