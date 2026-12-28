@@ -1,3 +1,7 @@
+mod outside;
+
+pub(super) use outside::OutsidePresses;
+
 use app_kit::DragOut;
 use app_shell_core::{
     arbiter::{
@@ -88,7 +92,6 @@ impl Island {
         self.peek_sync(now(cx));
         self.note_tuck(cx);
         self.check_trail_layer(window, cx);
-        self.follow_presses();
         self.turn_lines(cx);
         self.watch_quiet(now(cx));
         self.report_page(cx);
@@ -96,28 +99,6 @@ impl Island {
         self.report_keys(cx);
         self.schedule(window, cx);
         cx.notify();
-    }
-
-    fn wants_presses(&self) -> bool {
-        let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
-        !self.is_hidden() && (self.is_open() || self.lists_more() || self.shows_peek() || passes)
-    }
-
-    pub(crate) fn accepts_presses(&self, window: &Window) -> bool {
-        self.follows_presses
-            && self.wants_presses()
-            && self.window.get() == Some(window.window_handle())
-            && self.relay != Some(window.window_handle())
-            && self.drawn.is_some()
-    }
-
-    pub(crate) fn follow_presses(&mut self) {
-        let wanted = self.wants_presses();
-        if wanted != self.follows_presses
-            && let Some(signals) = self.seat.as_ref().and_then(|seat| seat.signals.as_ref())
-        {
-            self.follows_presses = signals.follow_presses(wanted) && wanted;
-        }
     }
 
     fn live_page(&self) -> Option<SharedString> {
@@ -250,6 +231,7 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.outside.page_ended();
         self.pace.turned(false, now(cx));
         self.close_notice_panel(cx);
         self.end_resize(cx);
@@ -685,6 +667,7 @@ impl Island {
 
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_entry().is_some_and(|page| page.plugin == plugin) {
+            self.outside.page_ended();
             self.cancel_page_waits();
         }
         for page in self.pages.iter().filter(|page| page.plugin == plugin) {

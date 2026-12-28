@@ -75,8 +75,8 @@ fn moment(message: u32, w: WPARAM, l: LPARAM) -> Option<Moment> {
 fn listener(told: Told, presses: Rc<Presses>) -> Listener {
     Rc::new(move |message, w, l| {
         if message == WM_INPUT {
-            if let Some(watch) = presses.current() && pressed(l) && let Some(at) = cursor() {
-                told(watch.pressed(at));
+            if let Some((watch, target)) = presses.current() && pressed(l) && let Some(at) = cursor() {
+                told(watch.pressed(at, target));
             }
         } else if let Some(moment) = moment(message, w, l) {
             told(moment);
@@ -118,6 +118,10 @@ impl Signals {
             let device = RAWINPUTDEVICE { usUsagePage: PAGE_DESKTOP, usUsage: USAGE_MOUSE, dwFlags: flags, hwndTarget: target };
             unsafe { RegisterRawInputDevices(&[device], size_of::<RAWINPUTDEVICE>() as u32) }.is_ok()
         })
+    }
+
+    pub fn retarget_presses(&self) {
+        self.presses.retarget();
     }
 
     pub fn press_position(&self, press: Press) -> Option<Point> {

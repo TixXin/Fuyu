@@ -29,6 +29,7 @@ pub struct Tint {
 pub struct Press {
     at: Point,
     watch: PressWatch,
+    target: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,15 +39,15 @@ pub(crate) struct PressWatch {
 }
 
 impl PressWatch {
-    pub(crate) fn pressed(self, at: Point) -> Moment {
-        Moment::Pressed(Press { at, watch: self })
+    pub(crate) fn pressed(self, at: Point, target: u64) -> Moment {
+        Moment::Pressed(Press { at, watch: self, target })
     }
 }
 
 pub(crate) struct Presses {
     source: u64,
     last: Cell<u64>,
-    active: Cell<Option<PressWatch>>,
+    active: Cell<Option<(PressWatch, u64)>>,
     retry_stop: Cell<bool>,
 }
 
@@ -60,12 +61,18 @@ impl Presses {
         }
     }
 
-    pub(crate) fn current(&self) -> Option<PressWatch> {
+    pub(crate) fn current(&self) -> Option<(PressWatch, u64)> {
         self.active.get()
     }
 
+    pub(crate) fn retarget(&self) {
+        if let Some((watch, target)) = self.current() {
+            self.active.set(Some((watch, target.wrapping_add(1))));
+        }
+    }
+
     pub(crate) fn position(&self, press: Press) -> Option<Point> {
-        (self.current() == Some(press.watch)).then_some(press.at)
+        (self.current() == Some((press.watch, press.target))).then_some(press.at)
     }
 
     pub(crate) fn follow(&self, on: bool, change: impl FnOnce(Option<PressWatch>) -> bool) -> bool {
@@ -87,7 +94,7 @@ impl Presses {
             return false;
         }
         self.retry_stop.set(false);
-        self.active.set(Some(watch));
+        self.active.set(Some((watch, 0)));
         true
     }
 }
