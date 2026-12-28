@@ -128,7 +128,7 @@ fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation
     let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
     cx.run_until_parked();
     view.update_in(cx, |view, window, cx| {
-        view.go(LOOK.into(), window, cx);
+        view.go(pages::MATERIAL.into(), window, cx);
         for value in [70.0, 60.0, 55.0] {
             view.form.update(cx, |_, cx| cx.emit(FormMoved { key: WHOLE.into(), value }));
         }
@@ -148,7 +148,7 @@ fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation
     view.update_in(cx, |view, window, cx| {
         assert_eq!(view.at, GENERAL);
         assert_eq!(view.form.read(cx).value(WHOLE), None);
-        view.go(LOOK.into(), window, cx);
+        view.go(pages::MATERIAL.into(), window, cx);
         assert_eq!(view.form.read(cx).value(WHOLE), Some(Value::Number(85.0)));
         assert!(view.appearance.notices.iter().any(|notice| notice.key == WHOLE
             && matches!(notice.outcome, Outcome::Error(LookError::Conflict))));

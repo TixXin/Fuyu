@@ -504,6 +504,8 @@ fn custom_notice_resets_guard_against_reinstall_runtime_swap_and_stale_reloads(c
     assert_eq!(writes.load(std::sync::atomic::Ordering::SeqCst), 2);
     assert_eq!(desk.notices().0.panel_seconds, 5);
 
+    view.update_in(cx, |view, window, cx| view.go(crate::fresh::pages::SOURCES.into(), window, cx));
+    cx.run_until_parked();
     let press = custom_reset(&view, &pine_key, cx);
     cx.update(|window, cx| press(window, cx));
     cx.run_until_parked();
