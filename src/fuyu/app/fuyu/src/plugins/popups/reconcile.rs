@@ -73,6 +73,16 @@ impl std::ops::Deref for ActiveBridge {
     }
 }
 
+impl Native {
+    pub(super) fn hide_from_capture(&self, on: bool, cx: &mut App) -> Result<(), Failure> {
+        let done = match self {
+            Self::Popup(popup) => popup.update(cx, |popup, _| popup.hide_from_capture(on)),
+            Self::Strip(strip) => strip.update(cx, |strip, _| strip.hide_from_capture(on)),
+        };
+        done.then_some(()).ok_or_else(super::unsupported)
+    }
+}
+
 impl Inside {
     fn registered(&self) -> Option<Rc<Bridge>> {
         self.bridge.upgrade().filter(|bridge| {

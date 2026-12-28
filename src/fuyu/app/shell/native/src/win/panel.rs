@@ -52,6 +52,11 @@ struct Inner {
     waiting: RefCell<VecDeque<Work>>,
 }
 
+#[must_use]
+pub const fn keeps_out_of_pictures() -> bool {
+    true
+}
+
 struct Held(Rc<Inner>);
 
 #[derive(Clone)]
@@ -353,8 +358,9 @@ impl Panel {
         self.0.0.cut();
     }
 
-    pub fn keep_out_of_pictures(&self) {
-        drop(unsafe { SetWindowDisplayAffinity(self.0.0.window, WDA_EXCLUDEFROMCAPTURE) });
+    pub fn keep_out_of_pictures(&self, on: bool) -> bool {
+        let affinity = if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+        self.alive() && unsafe { SetWindowDisplayAffinity(self.0.0.window, affinity) }.is_ok()
     }
 
     pub fn pass_through(&self, on: bool) {

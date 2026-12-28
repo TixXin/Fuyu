@@ -5,7 +5,7 @@ use app_shell_core::{
     place::Rect,
     popup::{Anchor, EdgeOwner, LOOK_AGAIN_MS, ViewSize, WindowStyle, logical, view_frame},
 };
-use app_shell_native::{Outline, Panel, Reason, shift_down};
+use app_shell_native::{Outline, Panel, Reason, keeps_out_of_pictures, shift_down};
 use futures::channel::oneshot;
 use gpui::{Context, SharedString, size};
 
@@ -16,6 +16,17 @@ impl Popup {
         self.style = Some(style);
         self.needs_panel = needs_panel;
         self
+    }
+
+    pub fn hide_from_capture(&mut self, on: bool) -> bool {
+        let done = match &self.panel {
+            Some(panel) if panel.alive() => panel.keep_out_of_pictures(on),
+            _ => !on || keeps_out_of_pictures(),
+        };
+        if done {
+            self.private = on;
+        }
+        done
     }
 
     pub fn title(&mut self, title: SharedString, cx: &mut Context<Self>) {
@@ -131,11 +142,12 @@ impl Popup {
         };
         let (send, done) = oneshot::channel();
         let owner = self.edge_owner();
+        let private = self.private;
         panel.soon(move |panel| {
             if owner.is_some_and(|owner| send.is_canceled() || owner(true) == EdgeOwner::Replaced) {
                 return;
             }
-            let supported = panel.topmost(style.topmost);
+            let supported = panel.topmost(style.topmost) && (!private || panel.keep_out_of_pictures(true));
             if supported {
                 if style.click_through {
                     panel.pass_through(true);

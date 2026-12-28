@@ -1,4 +1,4 @@
-use app_shell_native::{Pixels, Screen, screens};
+use app_shell_native::{Pixels, Screen, keeps_out_of_pictures, screens};
 use fuyu_api::Frame;
 use fuyu_system_capture::screen::{Display, ScreenV1};
 use futures::future::{Either, select};
@@ -93,10 +93,13 @@ struct Host {
 }
 
 pub(super) fn create(point: &PointEntry, inside: Rc<Inside>, cx: &mut App) -> Result<Entity<Strip>, Failure> {
-    let spec = {
+    let (spec, private) = {
         let info = inside.info.borrow();
-        StripSpec { name: info.title.clone().into(), width: f64::from(info.bounds.width), screen: None }
+        (StripSpec { name: info.title.clone().into(), width: f64::from(info.bounds.width), screen: None }, info.hide_from_capture)
     };
+    if private && !keeps_out_of_pictures() {
+        return Err(super::unsupported());
+    }
     let host = Rc::new(Host {
         kernel: inside.bridge.upgrade().and_then(|bridge| bridge.kernel()).ok_or_else(missing)?,
         inside,
@@ -104,12 +107,16 @@ pub(super) fn create(point: &PointEntry, inside: Rc<Inside>, cx: &mut App) -> Re
         monitor: Rc::default(),
         frame: Cell::default(),
     });
-    Ok(cx.new(|cx| Strip::new(spec, host, cx)))
+    Ok(cx.new(|cx| {
+        let mut strip = Strip::new(spec, host, cx);
+        strip.hide_from_capture(private);
+        strip
+    }))
 }
 
 pub(super) fn update(strip: &mut Strip, next: &WindowInfo, request: &UpdateWindow, cx: &mut Context<Strip>) {
     if request.title.is_none() && request.bounds.is_none() {
-        if request.visible.is_none() {
+        if request.visible.is_none() && request.hide_from_capture.is_none() {
             strip.refresh_screen(cx);
         }
         return;

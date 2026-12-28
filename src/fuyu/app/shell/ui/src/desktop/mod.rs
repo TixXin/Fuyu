@@ -35,7 +35,7 @@ pub(crate) use eyes::pop_up;
 use eyes::{ground, pixels};
 use hand::Hold;
 use keys::close;
-use sheet::{Sheet, Shown};
+use sheet::{Hiding, Sheet, Shown};
 use window::Made;
 
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
@@ -53,6 +53,7 @@ struct Seat {
     put: Option<Pixels>,
     drawn: Option<Shown>,
     through: bool,
+    hiding: Hiding,
 }
 
 pub struct Desktop {
@@ -167,6 +168,10 @@ impl Desktop {
             self.hold = None;
             self.changed(cx);
         }
+    }
+
+    pub fn capture_refused(&self, card: &str) -> bool {
+        self.seats.get(card).is_some_and(|seat| seat.hiding == Hiding::Refused)
     }
 
     pub fn window_of(&self, card: &str) -> Option<AnyWindowHandle> {
@@ -310,6 +315,7 @@ impl Desktop {
             is_carried: self.carried() == Some(&spot.id),
             is_locked: self.settings.locked,
             temporary: self.temporary.as_ref() == Some(&spot.id),
+            hiding: if self.host.hides_from_capture(&card.plugin, &card.widget) { Hiding::Pending } else { Hiding::Unasked },
         })
     }
 
@@ -379,7 +385,8 @@ impl Desktop {
             Self::make(id, shown.clone(), self.host.clone(), self.needs_panel, opening, cx);
         }
         seat.at = at.filter(|_| seat.window.is_some());
-        Self::draw(seat, shown, cx);
+        let hiding = seat.keep_hidden(shown.hiding != Hiding::Unasked);
+        Self::draw(seat, Shown { hiding, ..shown }, cx);
         Self::place(id, seat, through, cx);
     }
 
