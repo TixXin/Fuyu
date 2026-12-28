@@ -1,7 +1,7 @@
 use app_kernel::{Source, Status};
 use fuyu_api::{PluginRuntime, Words};
 
-use super::{Doing, Market, Stuck, author::{self, Moved}};
+use super::{Doing, Market, Offer, OfferedShelf, Stuck, author::{self, Moved}};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum State {
@@ -47,8 +47,25 @@ pub struct Shelf {
 
 impl Market {
     pub fn shelf(&self) -> Shelf {
+        self.read_shelf(None)
+    }
+
+    pub fn shelf_with_offers(&self) -> OfferedShelf {
+        let mut items = Vec::new();
+        let shelf = self.read_shelf(Some(&mut items));
+        OfferedShelf {
+            state: shelf.state,
+            items,
+            by_itself: shelf.by_itself,
+            is_checking: shelf.is_checking,
+            checked: shelf.checked,
+            trouble: shelf.trouble,
+        }
+    }
+
+    fn read_shelf(&self, mut offers: Option<&mut Vec<(Item, Option<Offer>)>>) -> Shelf {
         let usable = self.index();
-        let plugins = self.kernel.plugins();
+        let plugins = self.kernel.plugins_with_switches();
         let now = self.now();
         let state = match (&usable, &now.index) {
             (Ok(_), _) => State::Ready,
@@ -66,7 +83,8 @@ impl Market {
         let Ok((index, revoked)) = usable else { return shelf };
         for listing in &index.listings {
             let id = &listing.id;
-            let plugin = plugins.iter().find(|plugin| *plugin.id == **id);
+            let found = plugins.iter().find(|(plugin, _)| *plugin.id == **id);
+            let plugin = found.map(|(plugin, _)| plugin);
             if plugin.is_some_and(|plugin| matches!(plugin.source, Source::Developer(_))) {
                 continue;
             }
@@ -78,7 +96,8 @@ impl Market {
             let Some(shown) = offered.or_else(current).or_else(|| listing.releases.first().filter(|_| plugin.is_some())) else {
                 continue;
             };
-            let pin = now.known.get(id).map(|known| &known.pin).filter(|pin| !pin.repository.is_empty());
+            let known = now.known.get(id);
+            let pin = known.map(|known| &known.pin).filter(|pin| !pin.repository.is_empty());
             let node = if now.using_node.contains(id) {
                 Some(self.node_status())
             } else {
@@ -90,7 +109,7 @@ impl Market {
                 Some(Status::Broken { why }) if !now.doing.contains_key(id) => Some(Stuck::Refused(why.clone())),
                 _ => None,
             };
-            shelf.items.push(Item {
+            let item = Item {
                 id: id.clone(),
                 runtime: shown.runtime,
                 title: shown.title.clone(),
@@ -111,7 +130,16 @@ impl Market {
                 stuck: now.stuck.get(id).cloned().or(failed),
                 retrying: now.retrying.contains(id),
                 node,
-            });
+            };
+            if let Some(items) = offers.as_mut() {
+                let original = found.map(|(_, snapshot)| snapshot);
+                let offer = offered
+                    .filter(|_| original.is_none_or(|was| !was.update_pending() && was.same_installation(was)))
+                    .map(|release| Offer::new(self, listing, release, original, beta, known, item.moved));
+                items.push((item, offer));
+            } else {
+                shelf.items.push(item);
+            }
         }
         shelf
     }
