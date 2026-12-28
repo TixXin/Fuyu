@@ -3,6 +3,8 @@ use gpui::{AppContext, Entity, Role, VisualTestContext, px, size};
 
 use super::{lists::press_first, *};
 
+mod tables;
+
 fn show<'a>(example: &Example, cx: &'a mut TestAppContext) -> (Entity<SettingsWindow>, &'a mut VisualTestContext) {
     let kernel = example.kernel.clone();
     let (view, cx) = cx.add_window_view(|window, cx| {

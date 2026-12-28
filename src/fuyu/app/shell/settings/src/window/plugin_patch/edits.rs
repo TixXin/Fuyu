@@ -203,10 +203,7 @@ impl SettingsWindow {
         if edits.is_empty() { return None; }
         if let [Input::Row(key, RecordEdit::Reset)] = inputs.as_slice()
             && let Some((_, name)) = spec::parts(key)
-            && match owner.pending.get(name) {
-                Some((value, _)) => value.is_none(),
-                None => matches!(owner.tail.get(), Some(Ok(snapshot)) if !snapshot.is_set(name)),
-            }
+            && !owner.overridden(name)
         {
             return None;
         }
@@ -252,6 +249,7 @@ impl SettingsWindow {
     }
 
     pub(in crate::window) fn change_row(&mut self, key: &SharedString, edit: &RecordEdit, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(edit, RecordEdit::Reset) && !self.allow_record_reset(key, window, cx) { return; }
         self.submit(Input::Row(key.clone(), edit.clone()), window, cx);
     }
 

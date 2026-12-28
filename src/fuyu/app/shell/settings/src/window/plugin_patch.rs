@@ -132,6 +132,7 @@ impl Owner {
 pub(super) struct Forms {
     owners: BTreeMap<String, Owner>,
     typing: BTreeMap<String, edits::Input>,
+    record_resets: BTreeSet<SharedString>,
 }
 
 pub(super) async fn read(facts: &mut Facts, kernel: Option<Arc<Kernel>>) -> Forms {
@@ -300,6 +301,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn display_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.forms.record_resets.clear();
         let mut saved = Vec::new();
         for (index, entry) in self.facts.entries.iter_mut().enumerate() {
             if let Some(owner) = self.forms.owners.get(&entry.plugin) && !owner.pending.is_empty() {
