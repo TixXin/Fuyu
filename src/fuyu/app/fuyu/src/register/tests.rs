@@ -6,6 +6,7 @@ use super::*;
 struct Kept {
     values: RefCell<BTreeMap<(String, String), String>>,
     writes: RefCell<usize>,
+    announced: RefCell<usize>,
 }
 
 impl Kept {
@@ -39,17 +40,20 @@ impl Classes for Kept {
         self.values.borrow_mut().retain(|(held, _), _| held != key && !held.starts_with(&under));
         Ok(())
     }
+
+    fn announce(&self) {
+        *self.announced.borrow_mut() += 1;
+    }
 }
 
 #[test]
-fn links_and_old_action_files_are_written_as_the_old_version_wrote_them_and_only_when_they_differ() {
+fn links_and_actions_are_written_as_the_old_version_wrote_them_and_only_when_they_differ() {
     let kept = Kept::default();
     let program = Path::new(r"C:\Fake\Fuyu\fuyu.exe");
     offer(&kept, program).unwrap();
     assert_eq!(
         kept.all(),
         [
-            r"Software\Classes\.json\OpenWithProgids|Fuyu.ActionFile|",
             r"Software\Classes\Fuyu.ActionFile||Fuyu Action",
             r#"Software\Classes\Fuyu.ActionFile\shell\open\command||"C:\Fake\Fuyu\fuyu.exe" "%1""#,
             r"Software\Classes\fuyu||URL:Fuyu Protocol",
@@ -62,6 +66,22 @@ fn links_and_old_action_files_are_written_as_the_old_version_wrote_them_and_only
     assert_eq!(*kept.writes.borrow(), written);
     offer(&kept, Path::new(r"D:\Moved\fuyu.exe")).unwrap();
     assert_eq!(kept.read(LINKS_COMMAND, "").unwrap(), r#""D:\Moved\fuyu.exe" "%1""#);
+    assert_eq!(*kept.announced.borrow(), 0);
+}
+
+#[test]
+fn starting_takes_fuyu_off_json_files_and_leaves_every_other_program_there() {
+    let kept = Kept::default();
+    let program = Path::new(r"C:\Fake\Fuyu\fuyu.exe");
+    offer(&kept, program).unwrap();
+    let clean = kept.all();
+    let theirs = r"Software\Classes\.json\OpenWithProgids|Other.Program|";
+    kept.put(r"Software\Classes\.json\OpenWithProgids", "Other.Program", "");
+    kept.put(r"Software\Classes\.json\OpenWithProgids", "Fuyu.ActionFile", "");
+    offer(&kept, program).unwrap();
+    assert_eq!(kept.all(), [vec![theirs.to_owned()], clean].concat());
+    offer(&kept, program).unwrap();
+    assert_eq!(*kept.announced.borrow(), 1);
 }
 
 #[test]
@@ -70,6 +90,7 @@ fn only_what_points_at_this_program_is_taken_away() {
     let program = Path::new(r"C:\Fake\Fuyu\fuyu.exe");
     kept.put(r"Software\Classes\.json\OpenWithProgids", "Other.Program", "");
     offer(&kept, program).unwrap();
+    kept.put(r"Software\Classes\.json\OpenWithProgids", "Fuyu.ActionFile", "");
     forget(&kept, Path::new(r"D:\Another\fuyu.exe")).unwrap();
     assert_eq!(kept.all().len(), 7);
     forget(&kept, program).unwrap();

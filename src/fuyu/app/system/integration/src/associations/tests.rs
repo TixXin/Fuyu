@@ -19,6 +19,14 @@ fn only_user_initiated_and_routable_associations_reach_the_desktop() {
     for invalid in [".exe", ".fuyu", ".fuyuplug", ".a/b", ".a\\b", "book", "."] {
         assert_eq!(file(invalid, true).unwrap_err().code, Code::Invalid);
     }
+    let anything: Declared = Arc::new(|_, _| true);
+    assert_eq!(
+        Offer::Types(vec![".book".into(), ".JSON".into()])
+            .checked(&caller(true), &anything)
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
     assert_eq!(file(".BOOK", true).unwrap(), [".book"]);
     assert!(
         Offer::Scheme("http".into())
