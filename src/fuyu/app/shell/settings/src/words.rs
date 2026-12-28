@@ -450,6 +450,16 @@ words! {
     PluginNeeds: "打开这些能配合着用", "Works better with these on";
     PartnerTurnOn: "开启", "Turn on";
     WingsOffHint: "打开一边后，下面能挑 {} 个页面放进去", "Turn a side on to choose which of {} pages go there";
+    DockFull: "侧边翼已满，先把一页移回岛上", "Move a page back to the island to free a slot";
+    DockOverflow: "超出停靠上限，原位置已保留", "Position kept beyond the side panel limit";
+    DockUnread: "无法确认原来的位置", "Could not verify the original position";
+    DockWriteFailed: "未能确认停靠位置，请重试", "Try saving the position again";
+    DockPageChanged: "页面或插件已变，请重新选择", "Choose again because the page or plugin changed";
+    DockSideChanged: "{}开关已变，请重新选择", "The {} switch changed, so choose again";
+    DockSidesChanged: "两侧开关已变，请重新选择", "Both side switches changed, so choose again";
+    DockMoved: "页面已移到{}，请重新选择", "The page moved to {}, so choose again";
+    DockSkipped: "跳过 {} 个停靠位置，点行查看", "Skipped {} · Pick a page to review";
+    DockIsland: "岛上", "Island";
     ShowAll: "全部 {} 条", "Show all {}";
     ShowFewer: "收起", "Show fewer";
     Uninstall: "卸载，留着数据", "Uninstall, keep its data";

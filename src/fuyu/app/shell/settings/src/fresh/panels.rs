@@ -17,7 +17,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, transparent_black,
 };
 
-use super::{FreshSettings, before::Before, known::Known, marks, pages, topics::gestures};
+use super::{FreshSettings, before::Before, known::Known, marks, pages, topics::{docks, gestures}};
 use crate::{Word, pages::NOTICES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -54,6 +54,7 @@ pub(super) struct Panels {
     found: Entity<Results>,
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
+    docks: docks::Rows,
     marks: marks::Marks,
     after_read: Option<Jump>,
     restored: Vec<(SharedString, Before)>,
@@ -125,6 +126,7 @@ impl Panels {
             found,
             changed,
             changes: Vec::new(),
+            docks: docks::Rows::default(),
             marks: Vec::new(),
             after_read: None,
             restored: Vec::new(),
@@ -140,6 +142,7 @@ impl Panels {
     pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
         (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
         gestures::changed_rows(&mut self.changes, known, self.lang);
+        self.docks = docks::changed_rows(&mut self.changes, known, self.lang);
         self.marks = marks::read(known, self.lang);
         self.changed.update(cx, |list, cx| {
             if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
@@ -286,7 +289,9 @@ impl Panels {
                         note = Some(format!("{title} · {hint}"));
                         row.label = title.to_owned().into();
                     }
-                    if !gestures::in_sidebar(&row.id) && self.index.can_restore(&row.id) {
+                    if !gestures::in_sidebar(&row.id) && self.index.can_restore(&row.id)
+                        && (!docks::in_sidebar(&row.id) || self.docks.contains_key(&row.id))
+                    {
                         let mut name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
                         if let Some(turn) = self.index.turn(&row.id) {
                             name = format!("{name}\n{turn}");
@@ -309,6 +314,7 @@ impl Panels {
         let results = self.found.clone();
         let about = pages::about(lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
         let tail = (panel == Panel::Changed).then(|| self.restore_tail(cx)).flatten();
+        let docks = self.docks.clone();
         let back = self.back.clone();
         move |on_right, _, cx| {
             let down = results.clone();
@@ -342,8 +348,15 @@ impl Panels {
                     }
                     if panel == Panel::Changed {
                         let back = back.clone();
+                        let docks = docks.clone();
                         list = list.on_act(move |id, window, cx| {
-                            let _ = back.update(cx, |this, cx| this.restore(vec![id], window, cx));
+                            let _ = back.update(cx, |this, cx| {
+                                if let Some(row) = docks.get(&id) {
+                                    this.restore_dock(row.clone(), window, cx);
+                                } else {
+                                    this.restore(vec![id], window, cx);
+                                }
+                            });
                         });
                     }
                     if panel == Panel::Menu {
@@ -377,11 +390,12 @@ impl Panels {
         let (lang, theme) = (self.lang, Theme::of(cx));
         let rows = self.changes.iter().flat_map(|group| &group.items);
         let gestures = rows.clone().filter(|row| gestures::in_sidebar(&row.id)).count();
-        let other = rows.filter(|row| !gestures::in_sidebar(&row.id));
+        let docks = rows.clone().filter(|row| docks::in_sidebar(&row.id)).count();
+        let other = rows.filter(|row| !gestures::in_sidebar(&row.id) && !docks::in_sidebar(&row.id));
         let ids: Vec<_> = other.clone().map(|row| row.id.clone()).filter(|id| self.index.can_restore(id)).collect();
         let (undo, back) = (if self.is_restoring() { self.restored_rows } else { 0 }, self.back.clone());
         let skipped = other.filter(|row| !self.index.can_restore(&row.id)).count();
-        if ids.is_empty() && undo == 0 && skipped == 0 && gestures == 0 {
+        if ids.is_empty() && undo == 0 && skipped == 0 && gestures == 0 && docks == 0 {
             return None;
         }
         let keys = self.undo_keys;
@@ -400,6 +414,7 @@ impl Panels {
                 }))
                 .children((skipped > 0).then(|| div().px(theme.space(Size::S)).child(Text::plain("skipped", Word::RestoreSkipped.text(lang).replace("{}", &skipped.to_string())).size(Size::S).paint(Tone::Dim))))
                 .children((gestures > 0).then(|| div().px(theme.space(Size::S)).child(Text::plain("skipped-gestures", Word::GestureSkipped.text(lang).replace("{}", &gestures.to_string())).size(Size::S).paint(Tone::Dim))))
+                .children((docks > 0).then(|| div().px(theme.space(Size::S)).child(Text::plain("skipped-docks", Word::DockSkipped.text(lang).replace("{}", &docks.to_string())).size(Size::S).paint(Tone::Dim))))
                 .children((!ids.is_empty()).then(|| Button::new("restore-all", label).wide(true).icon("rotate-ccw").confirm(Word::RestoreAllAsk.shared(lang)).on_press(move |window, cx| {
                     let ids = ids.clone();
                     let _ = all.update(cx, |this, cx| this.restore(ids, window, cx));
@@ -411,7 +426,7 @@ impl Panels {
 
 impl FreshSettings {
     fn restore(&mut self, ids: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
-        let ids: Vec<_> = ids.into_iter().filter(|id| !gestures::in_sidebar(id)).collect();
+        let ids: Vec<_> = ids.into_iter().filter(|id| !gestures::in_sidebar(id) && !docks::in_sidebar(id)).collect();
         if ids.is_empty() {
             return;
         }
@@ -419,7 +434,7 @@ impl FreshSettings {
         self.panels.restored_rows = ids.len();
         let mut done: Vec<(SharedString, Before)> = Vec::new();
         for (key, [usual, now]) in wanted {
-            if gestures::handles(&key) {
+            if gestures::handles(&key) || docks::handles(&key) {
                 continue;
             }
             let is_bar = pages::is_on_bar(&key);
@@ -444,6 +459,9 @@ impl FreshSettings {
 
     fn undo_restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for (key, before) in std::mem::take(&mut self.panels.restored).into_iter().rev() {
+            if docks::handles(&key) {
+                continue;
+            }
             self.return_to(&key, before, window, cx);
         }
         self.reload(cx);
