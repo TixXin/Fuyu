@@ -8,7 +8,7 @@ fn spec(cx: &App, search: bool) -> MenuSpec {
     let sizes = vec![MenuGroup::new(vec![item("small", "小", "Small").checked(true), item("large", "大", "Large").checked(false)])];
     let groups = vec![
         MenuGroup::new(vec![
-            item("paste", "粘贴为纯文字", "Paste as plain text").icon("clipboard-type").shortcut("Ctrl+Shift+V"),
+            item("paste", "粘贴为纯文字", "Paste as plain text").icon("clipboard-type").shortcut("Ctrl+Shift+V").limit_shortcut_to_page(),
             item("open", "打开链接", "Open link").icon("external-link").disabled(true).hint(say(cx, "这一条里没有链接", "There is no link in this entry")),
             item("size", "预览大小", "Preview size").icon("scaling").inside(sizes),
         ]),

@@ -1,8 +1,16 @@
-use gpui::{App, EntityInputHandler, Focusable, Global, KeyBinding, KeyDownEvent, Keystroke, NoAction, ScrollHandle, Window};
+use std::rc::Rc;
 
-use super::{Binding, Open};
+use gpui::{App, Context, EntityInputHandler, Focusable, Global, KeyBinding, KeyDownEvent, Keystroke, NoAction, ScrollHandle, Window};
+
+use super::{Binding, Menu, Open};
+use crate::shortcut;
 
 pub(super) const SEARCH: &str = "MenuSearch";
+
+pub(super) enum KeyPass {
+    BeforeButtons,
+    Down { repeated: bool },
+}
 
 struct SearchKeys;
 
@@ -23,6 +31,46 @@ pub(super) fn editing(stroke: &Keystroke) -> bool {
     !(held.control || held.alt || held.platform) || matches!(stroke.key.as_str(), "backspace" | "delete")
 }
 
+impl Open {
+    pub(super) fn reserves(&self, stroke: &Keystroke) -> bool {
+        self.reserved.iter().any(|key| shortcut::same(key, stroke))
+    }
+
+    pub(super) fn binding(&self, stroke: &Keystroke, cx: &App) -> Binding<'_> {
+        let Some((page, _)) = self.spec.page(&self.path) else {
+            return Binding::Blocked;
+        };
+        match self.spec.binding(stroke, cfg!(target_os = "macos"), page) {
+            Binding::Miss if self.reserves(stroke) => Binding::Blocked,
+            Binding::Hit(item) if item.page_shortcut() && (self.reselect
+                || self.search.as_ref().is_some_and(|search| !item.matches_query(&search.read(cx).value()))) => Binding::Blocked,
+            binding => binding,
+        }
+    }
+}
+
+impl Menu {
+    pub(super) fn reserve_shortcuts(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(open) = self.open.as_mut().filter(|open| open.release_keys.is_none() && !open.reserved.is_empty()) else {
+            return;
+        };
+        let owner = cx.entity_id();
+        let menu = cx.weak_entity();
+        shortcut::catch(owner, Some(Rc::new(move |stroke, window, cx| {
+            menu.update(cx, |menu, cx| menu.handle_key(stroke, KeyPass::BeforeButtons, window, cx)).unwrap_or(false)
+        })), window, cx);
+        open.release_keys = Some(cx.on_release_in(window, move |_, window, cx| shortcut::catch(owner, None, window, cx)));
+    }
+
+    pub(super) fn take_open(&mut self, window: &Window, cx: &Context<Self>) -> Option<Open> {
+        let open = self.open.take()?;
+        if open.release_keys.is_some() {
+            shortcut::catch(cx.entity_id(), None, window, cx);
+        }
+        Some(open)
+    }
+}
+
 pub(super) fn protect(open: &Open, event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     if event.prefer_character_input {
         return false;
@@ -31,9 +79,9 @@ pub(super) fn protect(open: &Open, event: &KeyDownEvent, window: &mut Window, cx
     if matches!(stroke.key.as_str(), "delete" | "backspace" | "enter") {
         return true;
     }
-    let reserved = stroke.key == "space" || match open.spec.binding(stroke, cfg!(target_os = "macos"), &open.spec.groups) {
+    let reserved = stroke.key == "space" || match open.binding(stroke, cx) {
         Binding::Blocked => true,
-        Binding::Hit(item) => item.danger,
+        Binding::Hit(item) => item.page_shortcut(),
         Binding::Miss => false,
     };
     if !reserved {
