@@ -160,7 +160,8 @@ impl SettingsWindow {
     }
 
     pub(super) fn form_with_plugin_views(&self, plugin: Option<&str>) -> FormSpec {
-        let made = self.plugin_form_spec(plugin);
+        let mut made = self.plugin_form_spec(plugin);
+        self.prepare_commands(&mut made);
         if self.chosen.as_deref() == plugin {
             let views = &self.plugin_views;
             views.revision.set(views.revision.get() + 1);
@@ -198,6 +199,7 @@ impl SettingsWindow {
         let next = Arc::downgrade(kernel);
         if self.plugin_views.kernel.ptr_eq(&next) { return false; }
         self.leave_changed_form();
+        self.restore_command_form();
         self.plugin_views.kernel = next;
         true
     }
