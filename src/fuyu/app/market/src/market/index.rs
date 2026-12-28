@@ -56,6 +56,8 @@ pub struct Release {
     #[serde(default)]
     pub needs: Vec<String>,
     #[serde(default)]
+    pub provides: Vec<String>,
+    #[serde(default)]
     pub systems: Vec<String>,
     pub url: String,
     pub sha256: String,
@@ -213,6 +215,12 @@ impl Listing {
         }
         listing.releases.sort_by(|a, b| b.version.cmp(&a.version));
         Ok(listing)
+    }
+}
+
+impl Index {
+    pub fn provides(&self, contract: &str) -> bool {
+        self.listings.iter().flat_map(|listing| &listing.releases).any(|release| release.provides.iter().any(|name| name == contract))
     }
 }
 
