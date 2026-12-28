@@ -1,7 +1,11 @@
+use std::time::Duration;
+
 use gpui::{Context, EventEmitter, SharedString};
 
 use super::Form;
 use crate::select::Select;
+
+pub const SEARCH_SETTLES: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FormSearched {

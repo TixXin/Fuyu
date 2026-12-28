@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 app-system-base.workspace = true
+app-system-machine.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-integration.workspace = true
 serde.workspace = true
@@ -45,8 +46,10 @@ objc2-core-foundation = { workspace = true, features = [
     "CFURL",
 ] }
 objc2-foundation = { workspace = true, features = [
-    "NSArray", "NSBundle", "NSGeometry", "objc2-core-foundation", "NSEnumerator", "NSError", "NSObject", "NSString", "NSURL", "block2",
+    "NSArray", "NSBundle", "NSGeometry", "objc2-core-foundation", "NSEnumerator", "NSError", "NSObject", "NSSet", "NSString", "NSURL", "block2",
 ] }
 objc2-user-notifications = { workspace = true, features = [
-    "UNNotificationSettings", "UNUserNotificationCenter", "bitflags", "block2",
+    "UNNotification", "UNNotificationAction", "UNNotificationAttachment", "UNNotificationCategory", "UNNotificationContent",
+    "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger",
+    "UNUserNotificationCenter", "bitflags", "block2",
 ] }

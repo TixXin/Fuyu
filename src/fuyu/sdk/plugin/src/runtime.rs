@@ -260,7 +260,7 @@ impl<P: Plugin> Runtime<P> {
 
     fn render(&mut self, id: u64, surface: &Surface, frame: ViewFrame) {
         if let Some(widget) = &frame.widget
-            && (surface.point != Point::Widget || surface.instance.as_deref() != Some(widget.instance.as_str()))
+            && (!matches!(surface.point, Point::Widget | Point::Settings) || surface.instance.as_deref() != Some(widget.instance.as_str()))
         {
             self.core.env.frames.remove(surface);
             return self.failed(id, Failure::new(Failure::BAD_PARAMS, "widget frame does not match its surface"));

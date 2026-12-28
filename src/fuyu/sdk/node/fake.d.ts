@@ -62,6 +62,8 @@ export declare class Fake<S, A> {
   closeBanner(id: string, why: Closed, instance?: string | null): void
   click(surface: Surface, label: string): void
   tap(surface: Surface, id: string): void
+  /** 双击列表或宫格的一行：有 `on` 先发 `on`，再发 `on_double`。没有 `on_double` 会抛错。 */
+  doubleTap(surface: Surface, id: string): void
   toggle(surface: Surface, label: string, value: boolean): void
   slide(surface: Surface, name: string, value: number): void
   fill(surface: Surface, row: string, value: Json): void

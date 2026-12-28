@@ -187,8 +187,10 @@ fn a_panel_can_be_kept_out_of_pictures() {
     let bench = made_like_gpui(at_the_top());
     let panel = adopt(&bench, Kind::Popup);
     assert_ne!(bench.window.sharingType(), NSWindowSharingType::None);
-    panel.keep_out_of_pictures();
+    assert_eq!(panel.keep_out_of_pictures(true), app_shell_native::keeps_out_of_pictures());
     assert_eq!(bench.window.sharingType(), NSWindowSharingType::None);
+    assert!(panel.keep_out_of_pictures(false));
+    assert_eq!(bench.window.sharingType(), NSWindowSharingType::ReadOnly);
 }
 
 fn a_panel_beside_the_menu_bar_is_not_pushed_below_it() {

@@ -1,4 +1,5 @@
 mod day;
+mod reveal;
 
 use std::{collections::HashMap, rc::Rc, time::Duration};
 
@@ -76,9 +77,11 @@ pub struct CalendarMonth {
 
 struct Shown {
     given: Month,
+    selected: Option<Day>,
     month: Month,
     cursor: Option<Day>,
     turns: usize,
+    view: reveal::View,
 }
 
 #[derive(Clone)]
@@ -109,6 +112,9 @@ impl Hand {
             state.cursor = Some(day);
             state.month = month;
             state.turns += usize::from(turned);
+            if turned {
+                state.view = reveal::View::default();
+            }
             cx.notify();
             turned
         });
@@ -131,6 +137,11 @@ impl Hand {
         {
             on_pick(day, window, cx);
         }
+    }
+
+    pub(super) fn cursor_now(&self, fallback: Day, cx: &App) -> Day {
+        let state = self.state.read(cx);
+        state.cursor.filter(|day| state.month.has(*day)).unwrap_or(fallback)
     }
 }
 
@@ -181,7 +192,7 @@ impl Cell<'_> {
         words.join(" · ").into()
     }
 
-    fn draw(self, theme: &Rc<Theme>, hand: &Hand) -> AnyElement {
+    fn draw(self, theme: &Rc<Theme>, hand: &Hand, active: bool) -> AnyElement {
         let colors = theme.colors;
         let on = |color: Hsla| if self.selected { colors.on_accent } else { color };
         let number = if self.today { colors.accent } else if theme.contrast && !self.inside { colors.faint } else if self.day.weekend() { colors.dim } else { colors.text };
@@ -207,7 +218,7 @@ impl Cell<'_> {
             .border_color(if self.today && !self.selected { colors.accent } else { transparent_black() })
             .when(self.selected, |made| made.bg(colors.accent))
             .when(!self.selected && self.open, |made| made.group_hover("day", move |style| style.bg(colors.hover).edged(colors.edge_over)))
-            .child(div().text_center().sized(theme, Size::M).text_color(on(number)).when(self.today || self.selected, |made| made.font_weight(FontWeight::SEMIBOLD)).child(self.day.day().to_string()))
+            .child(div().text_center().whitespace_nowrap().sized(theme, Size::M).text_color(on(number)).when(self.today || self.selected, |made| made.font_weight(FontWeight::SEMIBOLD)).child(self.day.day().to_string()))
             .children(text)
             .child(dots)
             .children(corner);
@@ -227,7 +238,7 @@ impl Cell<'_> {
             .ring_when(self.ringed, theme)
             .when(!self.open || (!self.inside && !theme.contrast), |made| made.opacity(FADED))
             .child(face)
-            .when(self.open, |made| {
+            .when(active && self.open, |made| {
                 made.cursor_pointer().on_click(move |_, window, cx| {
                     cx.stop_propagation();
                     hand.pick(day, window, cx);
@@ -316,11 +327,11 @@ impl CalendarMonth {
     }
 }
 
-fn today(id: &gpui::ElementId, theme: &Theme, window: &mut Window, cx: &mut App) -> Day {
+fn today(id: &gpui::ElementId, theme: &Theme, active: bool, window: &mut Window, cx: &mut App) -> Day {
     let local = window.use_keyed_state("zone", cx, |_, _| TimeZone::system()).read(cx).clone();
     let zone = theme.zone.as_deref().filter(|zone| !zone.is_empty()).and_then(|zone| TimeZone::get(zone).ok()).unwrap_or(local);
     let (today, left) = Day::now(now_ms(cx), &zone);
-    wake_in((id.clone(), "midnight"), Some(Duration::from_millis(left)), window, cx);
+    wake_in((id.clone(), "midnight"), active.then(|| Duration::from_millis(left)), window, cx);
     today
 }
 
@@ -350,14 +361,33 @@ fn header(month: Month, home: bool, now: Day, cursor: Day, hand: &Hand, theme: &
 impl RenderOnce for CalendarMonth {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
-        let now = self.today.unwrap_or_else(|| today(&self.id, &theme, window, cx));
+        let active = lively(cx) && !crate::shortcut::is_measuring(window, cx);
+        let now = self.today.unwrap_or_else(|| today(&self.id, &theme, active, window, cx));
         let given = self.month.unwrap_or_else(|| Month::of(self.selected.unwrap_or(now)));
-        let state = window.use_keyed_state((self.id.clone(), "shown"), cx, |_, _| Shown { given, month: given, cursor: None, turns: 0 });
+        let state = window.use_keyed_state((self.id.clone(), "shown"), cx, |_, _| Shown {
+            given,
+            selected: self.selected,
+            month: given,
+            cursor: None,
+            turns: 0,
+            view: reveal::View::default(),
+        });
         state.update(cx, |state, _| {
             if state.given != given {
-                state.turns += usize::from(state.month != given);
+                if state.month != given {
+                    state.turns += 1;
+                    state.month = given;
+                    state.cursor = None;
+                    state.view = reveal::View::default();
+                }
                 state.given = given;
-                state.month = given;
+            }
+            if state.selected != self.selected {
+                state.selected = self.selected;
+                if self.selected.is_none() || self.selected != state.cursor {
+                    state.cursor = None;
+                    state.view = reveal::View::default();
+                }
             }
         });
         let (month, cursor, turns) = {
@@ -367,7 +397,9 @@ impl RenderOnce for CalendarMonth {
         let cursor = [cursor, self.selected, Some(now)].into_iter().flatten().find(|day| month.has(*day)).unwrap_or_else(|| month.first());
         let hand = Hand { state, from: self.from, until: self.until, on_pick: self.on_pick, on_turn: self.on_turn };
         let focus = window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
-        let ringed = by_keyboard(&focus, window);
+        let focused = active && focus.is_focused(window);
+        let ringed = active && by_keyboard(&focus, window);
+        let target = reveal::Target::default();
         let notes: HashMap<Day, &DayNote> = self.notes.iter().map(|note| (note.day, note)).collect();
         let days = month.days(self.start);
         let side = |text: String| div().flex_none().w(unit(WEEK)).text_center().text_color(theme.colors.faint).child(text);
@@ -398,12 +430,14 @@ impl RenderOnce for CalendarMonth {
                     None => div().flex_1().into_any_element(),
                     Some(day) => {
                         let on = *day == cursor;
-                        Cell { day: *day, note: notes.get(day).copied(), inside: month.has(*day), today: *day == now, selected: Some(*day) == self.selected, open: hand.open(*day), ringed: ringed && on, cursor: on, compact: self.compact }.draw(&theme, &hand)
+                        let cell = Cell { day: *day, note: notes.get(day).copied(), inside: month.has(*day), today: *day == now, selected: Some(*day) == self.selected, open: hand.open(*day), ringed: ringed && on, cursor: on, compact: self.compact }.draw(&theme, &hand, active);
+                        if on && focused { target.measure(cell) } else { cell }
                     }
                 }))
         });
         let body = div().flex().flex_col().children(rows);
         let body = if turns == 0 { body.into_any_element() } else { body.with_animation(("turned", turns), theme.motion.enter(), |body, at| body.opacity(0.3 + 0.7 * at)).into_any_element() };
+        let body = target.rows(body);
         let (keys, start) = (hand.clone(), self.start);
         let held = focus.clone();
         let grid = div()
@@ -412,18 +446,23 @@ impl RenderOnce for CalendarMonth {
             .aria_label(self.name)
             .aria_row_count(6)
             .aria_column_count(7)
-            .track_focus(&focus.tab_stop(lively(cx)))
+            .track_focus(&focus.tab_stop(active))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let mods = event.keystroke.modifiers;
-                if !held.is_focused(window) || mods.control || mods.alt || mods.platform {
+                if !active || !held.is_focused(window) || event.prefer_character_input || mods.control || mods.alt || mods.platform {
                     return;
                 }
+                let current = keys.cursor_now(cursor, cx);
                 let months = if mods.shift { 12 } else { 1 };
                 match event.keystroke.key.as_str() {
-                    "pageup" => keys.turn(-months, cursor, window, cx),
-                    "pagedown" => keys.turn(months, cursor, window, cx),
-                    "enter" | "space" => keys.pick(cursor, window, cx),
-                    key => match moved(key, cursor, start) {
+                    "pageup" => keys.turn(-months, current, window, cx),
+                    "pagedown" => keys.turn(months, current, window, cx),
+                    "enter" | "space" => {
+                        if !event.is_held {
+                            keys.confirm(current, window, cx);
+                        }
+                    }
+                    key => match moved(key, current, start) {
                         Some(day) => {
                             keys.go(day, window, cx);
                         }
@@ -434,14 +473,15 @@ impl RenderOnce for CalendarMonth {
             })
             .child(names)
             .child(body);
-        div()
+        let whole = div()
             .id(self.id)
             .w_full()
             .min_w_0()
             .when(self.compact, |made| made.max_w(unit(252.0 * theme.font_scale.max(1.0))))
             .font_features(even_digits())
             .child(header(month, month.has(now), now, cursor, &hand, &theme))
-            .child(grid)
+            .child(grid);
+        if active { target.frame(whole.into_any_element(), hand.state, cursor, self.weeks).into_any_element() } else { whole.into_any_element() }
     }
 }
 

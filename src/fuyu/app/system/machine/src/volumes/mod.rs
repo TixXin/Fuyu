@@ -27,6 +27,7 @@ pub type Report = Box<dyn Fn() + Send + Sync>;
 pub trait Bays: Send + Sync {
     fn external(&self) -> Result<Vec<Volume>>;
     fn watch(&self, report: Report) -> Result<Subscription>;
+    fn eject(&self, root: &str) -> Result<()>;
 }
 
 pub fn watch(bays: Arc<dyn Bays>, out: Out<()>) -> Flow {

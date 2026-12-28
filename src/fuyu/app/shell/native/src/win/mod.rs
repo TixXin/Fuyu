@@ -15,7 +15,7 @@ mod window;
 pub use comfort::comfort;
 pub use desktop::desks;
 pub use front::{front, open_apps};
-pub use panel::Panel;
+pub use panel::{Panel, keeps_out_of_pictures};
 pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;
 pub use fullscreen::covered;

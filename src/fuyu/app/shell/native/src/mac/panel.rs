@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidWakeNotification,
 };
-use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint};
+use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSProcessInfo};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
@@ -65,6 +65,11 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct Panel(Rc<Held>);
+
+#[must_use]
+pub fn keeps_out_of_pictures() -> bool {
+    NSProcessInfo::processInfo().operatingSystemVersion().majorVersion < 15
+}
 
 struct Held {
     inner: Rc<Inner>,
@@ -293,10 +298,12 @@ impl Panel {
         taskbar::sit_on(bar);
     }
 
-    pub fn keep_out_of_pictures(&self) {
-        if self.alive() {
-            self.0.inner.window.setSharingType(NSWindowSharingType::None);
+    pub fn keep_out_of_pictures(&self, on: bool) -> bool {
+        if !self.alive() {
+            return false;
         }
+        self.0.inner.window.setSharingType(if on { NSWindowSharingType::None } else { NSWindowSharingType::ReadOnly });
+        !on || keeps_out_of_pictures()
     }
 
     pub fn settle(&self) -> bool {

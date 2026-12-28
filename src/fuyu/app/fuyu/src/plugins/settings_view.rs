@@ -33,6 +33,7 @@ pub(super) struct Views {
     secret_windows: RefCell<HashSet<(WindowId, EntityId)>>,
     serial: Cell<u64>,
     blocks: RefCell<HashMap<At, Weak<Block>>>,
+    pub(in crate::plugins) cards: RefCell<Vec<super::widget_target::OpenCard>>,
 }
 
 struct Block {
@@ -66,6 +67,7 @@ impl Views {
             secret_windows: RefCell::default(),
             serial: Cell::new(0),
             blocks: RefCell::default(),
+            cards: RefCell::default(),
         }
     }
 

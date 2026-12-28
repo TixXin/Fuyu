@@ -253,6 +253,7 @@ impl Bridge {
 
     pub(super) fn furnish(&self, kernel: &Kernel, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
         let kinds = self.kinds(kernel, plugins);
+        self.note_hidden_widgets(plugins);
         self.furnish_desktop(&kinds, cx);
         let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.ready()));
         let Some((board, chosen, old, ready)) = found else { return };
@@ -319,6 +320,7 @@ impl Bridge {
                     home.chosen = true;
                     home.save.change(layout, &self.inbox, cx);
                 }
+                self.check_card_pages(cx);
             }
             BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),
             BoardDeed::Editing(editing) => drop(self.inbox.unbounded_send(Msg::Editing(editing))),

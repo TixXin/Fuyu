@@ -249,6 +249,19 @@ cx.run(cx.patchSettings({ unit: 'cup' }), () => ({ saved: true }), error => ({ f
 
 For a `searchable` setting with `options_from`, `settingsOptions` is asked again while the user types, with `query.query` set. Return the full list (including the current value) when it is empty, and only the matches otherwise.
 
+### 双击一行
+
+行里写 `on_double: action('open')`，写法和 `on` 一样，`cx.list`、`cx.row` 也一样。宫格的格子同样。
+
+- 第一下照单击处理（选中、多选时打勾、`on`），第二下只发 `on_double`，单击的事不会再做一遍。单击不会为了等第二下而变慢。
+- 多选列表里双击，会打开，同时那一行的勾变一次。`on` 和 `on_double` 都写时，先 `on` 再 `on_double`。
+- 行上没有 `on` 时，回车也发 `on_double`。带 Ctrl、Shift 的点击不算双击。表格和时间线的行没有双击。
+- **假主程序**用 `host.doubleTap(surface, '行 id')`，没有 `on_double` 会抛错。
+
+### 桌面组件整张收文件
+
+桌面组件里有 `takes: true` 的列表或宫格时，文件拖到卡片任何地方松手都收得到。松在行上照旧带行号，松在别处交给卡里第一个收文件的列表，`cx.row == null`。里面的控件自己收文件时以它们为准。没有要列的东西时放一个 `total: 0` 的列表，用 `empty` 写提示。清单不用改。开了鼠标穿透的卡和还没起来的插件收不到。假主程序用上面的 `host.dropFiles` 就能模拟。
+
 ### 自画设置块
 
 在旧设置窗打开「插件」，选「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。
@@ -619,6 +632,21 @@ export default definePlugin<{ status: string }, Act>({
 
 示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开抢焦点的窗、恢复显示和开启点穿需要用户操作，后台开小窗见下一段。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
 
+#### 不让截屏、录屏和投屏拍到
+
+放密码、验证码的窗口或桌面卡，在 `points` 的那一项上加 `"hide_from_capture": true`（只对 `plugin-window/v1` 和 `widget/v2` 有效）。已经开着的窗也能改：
+
+```ts
+const island = cx.service(IslandV1)
+cx.run(island.update_window({ id: 'code', hide_from_capture: true }), () => ({ hidden: true }), () => ({ hidden: false }))
+```
+
+系统做不到或设置失败时不会装作生效：带键的窗口开窗报 `unsupported`，`update_window` 报 `unsupported`，带键的桌面卡不画内容且 `list_widgets` 里 `hide_from_capture_failed` 为真。macOS 15 起一律做不到。想在那里也能开窗，清单别写键，成功之后才画真内容。假主程序里自己写的 `update_window` 实现想模拟做不到，就抛 `unsupported`。
+
+它挡不住相机翻拍、采集卡、镜像到电视或投影仪的画面等，完整清单见 [Rust 指南的同一节](../GUIDE.md#不让截屏录屏和投屏拍到)。
+
+`hide_from_capture` is `unsupported` on macOS 15 and later.
+
 #### 后台开不抢焦点的小窗
 
 定时器到点、前台软件变化、划词这些回调里照样调 `island.open_window`。没有用户操作时浮屿只开窗，不抢键盘焦点；用户点进去才接管。清单里的窗口要写 `"window": "small"`（留到用户处理）或 `"popup"`（切到别的窗口就收起）。
@@ -702,6 +730,35 @@ cx.run(island.remove_widget({ instance: 'desktop/3' }), () => ({ removed: true }
 
 `island/v1` lets a plugin list, add and remove its own desktop cards. Adding and removing need a user press.
 
+### 每张组件卡单独设置
+
+清单的 `widget/v2` 上同时写 `settings = true` 和 `card_settings = true`，卡片菜单的「组件设置」就打开一个只管这一张卡的小窗，不再跳插件设置页。首页卡和桌面卡都一样。
+
+小窗画的是 `point` 为 `points.Settings`、`id` 为组件 id、带实例号的那一块。`env.frame.widget` 是这张卡的配置和版本，保存照旧用 `cx.updateWidget`。
+
+```ts
+view(state, surface, env) {
+  const widget = env.frame.widget
+  if (surface.point === points.Settings && widget) {
+    const city = String(widget.config.city ?? '')
+    return view.input({ key: 'city', name: '城市', value: city, submit: view.action('city') })
+  }
+  return view.text('…')
+},
+act(state, event, cx) {
+  const widget = cx.env.frame.widget
+  if (event === 'city' && widget && typeof cx.value === 'string') {
+    cx.updateWidget(widget.instance, widget.revision, { city: cx.value })
+  }
+}
+```
+
+- 配置一变小窗自动重画；卡被删掉、桌面组件关掉或插件被停用、换包时小窗自己关掉。
+- 浮屿版本太旧时仍打开插件设置页。旧版开发包画不出这一页，加这个键前先升级。
+- 测试用 `host.render(surface(points.Settings, 'cups', 'desktop/1'), { width: 388, height: 488, dark: false, widget })`，`widget.instance` 要和界面实例号一致。
+
+Set `settings = true` and `card_settings = true` on a `widget/v2` point to give each card its own settings window. It renders `points.Settings` with the widget id and the card instance; `env.frame.widget` holds that card's config.
+
 ### 投递和回执
 
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
@@ -709,6 +766,9 @@ cx.run(island.remove_widget({ instance: 'desktop/3' }), () => ({ removed: true }
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
 - 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
 - 锁屏时系统通知照常送达，回 `shown`，插件不用改。浮屿按系统锁屏设置遮住内容（Mac 一律遮住），拿掉按钮，确认解锁后静默换回；判断不出是否锁屏时按锁着处理。锁着时 `acted` 只收点正文。测试里设 `bus.locked = true`。
+- 要三个按钮或配图用 `NotifyV1`（`fuyu.uses` 写 `notify/v1`）：先 `cx.watch(NotifyV1.events.pressed, null, ({ id, button }) => ({ id, button }))`，再 `cx.service(NotifyV1).show({ id, title, body, buttons: [{ id: 'copy', label: 'Copy' }], image, silent })`。点正文时 `button` 为 `null`。按钮至多三个；`image` 是 PNG、JPEG 或 GIF 的本机绝对路径，只在用户操作时能传，Mac 上限 8 MiB。Windows 和 Mac 都支持。
+- `NotifyV1` 的点击在插件休眠时照样送到并叫醒它（订阅要写在启动时）；插件换过包后旧通知点了作废；浮屿退出前发的通知，重开后点了收不到。锁屏时照常送达，拿掉按钮，系统不让显示内容时连标题、正文和图一起换掉，解锁后静默换回。
+- 假主程序里用 `host.serve(NotifyV1, { show: post => null })` 看发了什么，用 `host.emit(NotifyV1.events.pressed, { id: 'report', button: 'copy' })` 模拟点击。
 
 ### 键鼠空闲与锁屏睡眠
 
@@ -921,6 +981,36 @@ cx.run(http.mount({
   - `{ type: 'path', token }`：验挂载路径后紧跟的 `/<token>` 段，`mounted.url` 已包含 `/<token>`，`req.path` 已去掉该段。
   - `{ type: 'hmac', header, secret, prefix?, encoding?, parts? }`：验 HMAC-SHA-256 签名。`encoding` 默认 `'hex'`，可设 `'base64'`；`parts` 省略时签原始请求体，填写时可组合 `{ type: 'text', text }`、`{ type: 'header', name }`、`{ type: 'method' }`、`{ type: 'path' }`、`{ type: 'query' }`、`{ type: 'body' }`、`{ type: 'bodySha256' }`（必须含 `body` 或 `bodySha256`）。`mounted.token` 为空串。
 - **应答与恢复**。启动时调 `await http.pending()` 接回仍在等待的请求（大列表由 SDK 自动合并分段），收到请求后调 `await http.respond({ id: req.id, response: { status: 200 } })`。对端提前断开会收到 `HttpServerV1.events.gone`。测试用 `host.serve(HttpServerV1, { mount, respond, pending })` 与 `host.emit(HttpServerV1.events.request, req)` 模拟。
+
+### 弹出外部磁盘
+
+`volumes/v1` 写进 `fuyu.uses`。`external()` 列出插着的 U 盘、存储卡和 USB 硬盘，`eject({ root })` 安全弹出一个，返回成功就能拔了。
+
+```ts
+const volumes = cx.service(VolumesV1)
+cx.run(volumes.eject({ root: volume.root }), () => ({ ejected: volume.root }), err => ({ failed: err.code }))
+```
+
+只能在用户动作里调，否则回 `unsupported`。还有程序占着回 `busy`，系统盘和内置盘回 `protected`，那里没有盘回 `not-found`。Windows 和 macOS 都支持。测试用 `host.serve(VolumesV1, { external: () => list, eject: ({ root }) => { … } })`。
+
+`eject` removes an external drive safely and only works from a user action. It fails with `busy`, `protected` for the system or an internal drive, or `not-found`.
+
+### 复制和跨盘搬移文件
+
+`fs/v1` 写进 `fuyu.uses`。`transfer` 复制文件或文件夹，`deleteSource: true` 是搬移，可以跨盘。进度走 `onPart`，字节数是 `bigint`。
+
+```ts
+const fs = cx.service(FsV1)
+const stop = new AbortController()
+await fs.methods.transfer(
+  { from, to, deleteSource: true },
+  { signal: stop.signal, onPart: p => report(p.phase, p.bytes ?? 0n, p.ofBytes ?? 0n) }
+)
+```
+
+`to` 处已经有东西就回 `bad-params`，从不覆盖。跨盘时先拷、逐字节核对、改名到位，搬移到这时才删原文件；失败或取消时原文件原样留着。`phase` 是 `'copying' | 'checking' | 'removing' | 'done'`。原文件中途变了、或者有删不掉的回 `busy`。链接不复制。最多 10 万项、同时 4 个、一次 4 小时。细节同 Rust 指南的“复制和跨盘搬移文件”。测试用 `host.serve(FsV1, { transfer: (input, cx) => cx.part({ phase: 'done' }) })`。
+
+`transfer` never overwrites `to`. Across drives it copies, compares, renames into place and only then removes the source of a move.
 
 ### 从上次的位置读大日志
 

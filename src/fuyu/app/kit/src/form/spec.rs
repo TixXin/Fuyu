@@ -1,6 +1,6 @@
 use gpui::{App, Entity, SharedString};
 
-use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone, words::{Lang, Word}};
+use crate::{control::{Draw, Opt, Press}, input::Limits, live::Live, theme::Tone, words::{Lang, Word}};
 
 use super::order::ordered;
 
@@ -45,6 +45,7 @@ pub enum Control {
     AutoColor { value: SharedString },
     Limited { value: SharedString, placeholder: SharedString, max: usize, lines: usize },
     Custom(Draw),
+    CustomEditor { draw: Draw, reset: Press, explain: SharedString },
 }
 
 const BESIDE_OPTIONS: usize = 4;
@@ -85,7 +86,7 @@ impl Control {
             Self::AutoColor { value } | Self::Limited { value, .. } => Value::Text(value.clone()),
             Self::Group { .. } | Self::Records { .. } | Self::Credential { .. } | Self::Refresh { .. }
             | Self::Embed { .. } | Self::Run { .. } | Self::Note(_)
-            | Self::Secret { .. } | Self::Status { .. } | Self::Button { .. } | Self::Custom(_) => return None,
+            | Self::Secret { .. } | Self::Status { .. } | Self::Button { .. } | Self::Custom(_) | Self::CustomEditor { .. } => return None,
         })
     }
 
@@ -138,7 +139,7 @@ impl Control {
         if let Self::Choice { options, cards: false, .. } = self {
             return !fits_beside(options);
         }
-        matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Strings { .. } | Self::SearchMulti { .. } | Self::Long { .. } | Self::Path { .. } | Self::Switches { .. } | Self::Custom(_) | Self::Records { .. } | Self::Files { .. } | Self::Embed { .. } | Self::Limited { lines: 2.., .. })
+        matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Strings { .. } | Self::SearchMulti { .. } | Self::Long { .. } | Self::Path { .. } | Self::Switches { .. } | Self::Custom(_) | Self::CustomEditor { .. } | Self::Records { .. } | Self::Files { .. } | Self::Embed { .. } | Self::Limited { lines: 2.., .. })
     }
 
     fn options(&self) -> &[Opt] {
@@ -199,6 +200,9 @@ impl Field {
     }
 
     pub fn turn(&self, lang: Lang) -> Option<String> {
+        if let Control::CustomEditor { explain, .. } = &self.control {
+            return (!explain.is_empty()).then(|| explain.to_string());
+        }
         let (from, to) = (self.control.says(&self.control.value()?, lang)?, self.control.says(self.default.as_ref()?, lang)?);
         Some(Word::TurnsBack.text(lang).replace("{from}", &from).replace("{to}", &to))
     }

@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 
 use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks}, rows::Held, takes_files}, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks, Tap}, rows::Held, takes_files}, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use gpui_base::input::Escape;
 
@@ -309,6 +309,23 @@ impl Grid {
         }
     }
 
+    fn open_here(&mut self, cx: &mut Context<Self>) -> bool {
+        let Spot::Cell(at) = self.at else {
+            return false;
+        };
+        let Some(id) = self.held.current(at).filter(|row| row.doubles && !row.presses).map(|row| row.id.clone()) else {
+            return false;
+        };
+        self.picks.stand(at, &self.held);
+        if self.spec.picks && self.picked.as_ref() != Some(&id) {
+            self.picked = Some(id.clone());
+            cx.emit(ListEvent::Pick { id: id.clone(), at });
+        }
+        cx.emit(ListDone::Double(id));
+        cx.notify();
+        true
+    }
+
     fn choose_one(&mut self, at: usize, how: How, cx: &mut Context<Self>) {
         let done = if how == How::Reach { self.picks.reach(at, &mut self.held, self.spec.total) } else { self.picks.toggle(at, &self.held) };
         self.tell_picks(done, cx);
@@ -378,7 +395,9 @@ impl Grid {
                 return true;
             }
             ("enter" | "space", _) => {
-                self.act(self.at, How::Plain, cx);
+                if key != "enter" || !self.open_here(cx) {
+                    self.act(self.at, How::Plain, cx);
+                }
                 return true;
             }
             _ => return false,
@@ -408,7 +427,8 @@ impl Grid {
         let here = spot == self.at;
         let shown = here && self.keyboard;
         let picked = if self.ways.many { self.picks.ids.contains(&row.id) } else { self.picked.as_ref() == Some(&row.id) };
-        let acts = row.presses || self.spec.picks || self.ways.many;
+        let doubles = row.doubles;
+        let acts = row.presses || doubles || self.spec.picks || self.ways.many;
         let name = row.name();
         let mut draw = |one: &Draw| one(window, cx);
         let lead = row.lead.as_ref().map(&mut draw);
@@ -539,7 +559,12 @@ impl Grid {
             .when(acts && still, |made| {
                 made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if let Some(at) = this.clicked(&id, window, cx) {
-                        this.act(Spot::Cell(at), How::from(event.modifiers(), cx), cx);
+                        let how = How::from(event.modifiers(), cx);
+                        match this.picks.tap(&id, event.click_count()) {
+                            Tap::Double if doubles && how == How::Plain => cx.emit(ListDone::Double(id.clone())),
+                            Tap::Spare if doubles && how == How::Plain => {}
+                            _ => this.act(Spot::Cell(at), how, cx),
+                        }
                     }
                 }))
             })

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use app_shell_core::{
     board::size::WidgetSize,
     desktop::{cards::Cards, settings::DesktopSettings},
@@ -31,5 +33,15 @@ pub trait DesktopHost {
 
     fn menu_guard(&self, desktop: EntityId, plugin: &str, widget: &str, listed: bool) -> Option<MenuGuard>;
 
+    fn hides_from_capture(&self, _plugin: &str, _widget: &str) -> bool {
+        false
+    }
+
     fn told(&self, _deed: DesktopDeed, _cx: &mut App) {}
+
+    fn takes_files(&self, _piece: &Piece, _cx: &App) -> bool {
+        false
+    }
+
+    fn files_dropped(&self, _piece: &Piece, _paths: Vec<PathBuf>, _cx: &mut App) {}
 }

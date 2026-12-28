@@ -2,17 +2,15 @@ mod placement;
 
 use std::{
     cell::{Cell, RefCell},
+    path::PathBuf,
     sync::Mutex,
 };
 
 use app_kit::{Lang, Spec, Theme, icon::IconSource, install};
-use app_shell_core::desktop::{
-    ground::Home,
-    resize::{Grip, Side},
-};
+use app_shell_core::desktop::{ground::Home, resize::{Grip, Side}};
 use app_shell_native::{Point, Row, Screen};
 use gpui::{
-    AnyElement, AppContext, Entity, FocusHandle, InteractiveElement, IntoElement, Modifiers, MouseButton, Styled, TestAppContext,
+    AnyElement, AppContext, Entity, ExternalPaths, FileDropEvent, FocusHandle, InteractiveElement, IntoElement, Modifiers, MouseButton, Styled, TestAppContext,
     VisualTestContext, Window, div, point, px,
 };
 
@@ -24,20 +22,17 @@ struct Heard {
     deeds: RefCell<Vec<DesktopDeed>>,
     drawn: RefCell<Vec<Piece>>,
     texts: RefCell<BTreeMap<String, FocusHandle>>,
+    takes: Cell<bool>,
+    dropped: RefCell<Vec<(String, Vec<PathBuf>)>>,
+    hides: Cell<bool>,
 }
 
 impl DesktopHost for Heard {
     fn widget(&self, piece: &Piece, _: &mut Window, cx: &mut App) -> AnyElement {
         self.drawn.borrow_mut().push(piece.clone());
         let mut texts = self.texts.borrow_mut();
-        let focus = texts
-            .entry(piece.id.to_string())
-            .or_insert_with(|| cx.focus_handle());
-        let text = div()
-            .key_context("Input")
-            .track_focus(focus)
-            .w(px(120.0))
-            .h(px(40.0));
+        let focus = texts.entry(piece.id.to_string()).or_insert_with(|| cx.focus_handle());
+        let text = div().key_context("Input").track_focus(focus).w(px(120.0)).h(px(40.0));
         text.into_any_element()
     }
 
@@ -45,8 +40,20 @@ impl DesktopHost for Heard {
         Some(Box::new(|_| true))
     }
 
+    fn hides_from_capture(&self, _: &str, _: &str) -> bool {
+        self.hides.get()
+    }
+
     fn told(&self, deed: DesktopDeed, _: &mut App) {
         self.deeds.borrow_mut().push(deed);
+    }
+
+    fn takes_files(&self, _: &Piece, _: &App) -> bool {
+        self.takes.get()
+    }
+
+    fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, _: &mut App) {
+        self.dropped.borrow_mut().push((piece.id.to_string(), paths));
     }
 }
 
@@ -61,14 +68,7 @@ struct Bench<'a> {
 
 fn desk(id: &str, area: Pixels, scale: f32, primary: bool) -> Desk {
     Desk {
-        screen: Screen {
-            id: id.to_owned(),
-            area,
-            work: area,
-            scale,
-            primary,
-            notch: None,
-        },
+        screen: Screen { id: id.to_owned(), area, work: area, scale, primary, notch: None },
         seen: Seen::Open,
     }
 }
@@ -110,23 +110,13 @@ fn bench(cx: &mut TestAppContext) -> Bench<'_> {
         install(Theme::new(&Spec::default()), cx);
         cx.new(|cx| Desktop::new(host, eyes, cx))
     });
-    let mut bench = Bench {
-        desktop,
-        heard,
-        desks,
-        cursor,
-        menus,
-        cx,
-    };
+    let mut bench = Bench { desktop, heard, desks, cursor, menus, cx };
     bench.does(|desktop, cx| desktop.set_kinds(vec![kind("sun", Standing::Ready)], cx));
     bench
 }
 
 fn on() -> DesktopSettings {
-    DesktopSettings {
-        on: true,
-        locked: false,
-    }
+    DesktopSettings { on: true, locked: false }
 }
 
 fn frame(left: f64, top: f64) -> Frame {
@@ -136,10 +126,7 @@ fn frame(left: f64, top: f64) -> Frame {
 fn cards(frames: &[(&str, Frame)]) -> Cards {
     let mut cards = Cards::default();
     for (screen, frame) in frames {
-        let home = Home {
-            id: (*screen).to_owned(),
-            key: String::new(),
-        };
+        let home = Home { id: (*screen).to_owned(), key: String::new() };
         cards.add("@a/daily", "sun", home, *frame);
     }
     cards
@@ -182,14 +169,36 @@ impl Bench<'_> {
     }
 
     fn drag(&mut self, card: &str, act: Act, from: (i32, i32), to: (i32, i32)) {
-        self.cursor.set(Point {
-            x: from.0,
-            y: from.1,
-        });
+        self.cursor.set(Point { x: from.0, y: from.1 });
         self.does(|desktop, cx| desktop.grab(card, act, cx));
         self.cursor.set(Point { x: to.0, y: to.1 });
         self.does(Desktop::carry);
     }
+
+    fn drop_file(&mut self) {
+        let mut visual = VisualTestContext::from_window(self.window("1"), self.cx);
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        let position = point(px(40.0), px(20.0));
+        let paths = ExternalPaths(vec!["甲.txt".into()].into());
+        visual.simulate_event(FileDropEvent::Entered { position, paths });
+        visual.simulate_event(FileDropEvent::Pending { position });
+        visual.simulate_event(FileDropEvent::Submit { position });
+        visual.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn a_card_that_must_be_hidden_draws_nothing_until_its_window_is_kept_out(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.heard.hides.set(true);
+    bench.put(&[("main", frame(16.0, 16.0))]);
+    bench.heard.takes.set(true);
+    bench.drop_file();
+    assert!(bench.heard.dropped.borrow().is_empty());
+    assert_eq!(bench.windows(), 1);
+    assert!(bench.heard.drawn.borrow().is_empty());
+    assert!(!bench.cx.read(|cx| bench.desktop.read(cx).capture_refused("1")));
 }
 
 #[gpui::test]
@@ -402,22 +411,17 @@ impl Bench<'_> {
     }
 
     fn window(&mut self, card: &str) -> AnyWindowHandle {
-        self.desktop
-            .read_with(self.cx, |desktop, _| desktop.window_of(card))
-            .unwrap()
+        self.desktop.read_with(self.cx, |desktop, _| desktop.window_of(card)).unwrap()
     }
 
     fn writing(&mut self) -> Option<String> {
-        self.desktop
-            .read_with(self.cx, |desktop, _| desktop.writing.clone())
+        self.desktop.read_with(self.cx, |desktop, _| desktop.writing.clone())
     }
 
     fn has_focus(&mut self, card: &str) -> bool {
         let focus = self.heard.texts.borrow()[card].clone();
         let window = self.window(card);
-        window
-            .update(self.cx, |_, window, _| focus.is_focused(window))
-            .unwrap()
+        window.update(self.cx, |_, window, _| focus.is_focused(window)).unwrap()
     }
 }
 
@@ -783,4 +787,13 @@ fn the_desktop_can_be_released_with_an_unfinished_open(cx: &mut TestAppContext) 
             .iter()
             .any(|deed| matches!(deed, DesktopDeed::Showing(pieces) if !pieces.is_empty()))
     );
+}
+
+#[gpui::test]
+fn files_dropped_anywhere_on_a_card_that_takes_them_reach_the_host(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.put(&[("main", frame(16.0, 16.0))]);
+    bench.heard.takes.set(true);
+    bench.drop_file();
+    assert_eq!(bench.heard.dropped.take(), [("1".to_owned(), vec![PathBuf::from("甲.txt")])]);
 }

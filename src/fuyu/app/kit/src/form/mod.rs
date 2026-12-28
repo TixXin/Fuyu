@@ -15,7 +15,7 @@ use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, In
 
 pub use blocks::{FormAction, Record, RecordEdit, Request};
 pub use reset::FormReset;
-pub use search::FormSearched;
+pub use search::{FormSearched, SEARCH_SETTLES};
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
 use crate::{badge::Badge, button::{Button, ButtonStyle}, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
@@ -517,7 +517,7 @@ impl Form {
                 }
                 .into_any_element()
             }
-            Control::Custom(draw) => draw(window, cx),
+            Control::Custom(draw) | Control::CustomEditor { draw, .. } => draw(window, cx),
         }
     }
 
@@ -556,7 +556,7 @@ impl Form {
             Control::Select { options, .. } => Some(spec::select_width(options)),
             Control::Text { .. } => Some(180.0),
             Control::Number { .. } | Control::Time { .. } => Some(132.0),
-            Control::Custom(_) if field.beside => Some(200.0),
+            Control::Custom(_) | Control::CustomEditor { .. } if field.beside => Some(200.0),
             _ => None,
         };
         let holder = div().max_w_full().map(|made| match wide {

@@ -6,19 +6,25 @@ mod save;
 mod widgets;
 
 use std::{
+    cell::RefCell,
+    collections::BTreeSet,
+    path::PathBuf,
     rc::{Rc, Weak},
     sync::Arc,
 };
 
+use app_kernel::Plugin;
 use app_shell_core::desktop::{cards::Card, settings::Saved};
+use app_shell_native::keeps_out_of_pictures;
 use app_shell_settings::{Source, widget_target::Place as WidgetPlace};
 use app_shell_ui::{
     board::{Piece, WidgetKind},
     desktop::{Desktop, DesktopDeed, DesktopHost, Eyes},
 };
-use fuyu_api::{BoxFuture, Caller, Failure};
+use fuyu_api::{BoxFuture, Caller, Failure, Point};
 use fuyu_contracts_island::{AddWidget, DesktopWidget, RemoveWidget, WidgetHost};
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, ParentElement, Styled, Window, div};
+use serde_json::Value;
 
 use super::{
     bridge::{At, Bridge},
@@ -38,15 +44,18 @@ pub(super) struct Desk {
     screens: Vec<(gpui::DisplayId, gpui::Bounds<gpui::Pixels>)>,
     confirm: Confirm,
     asking: bool,
+    hidden: Hidden,
     #[cfg(target_os = "macos")]
     work: Option<mac::WorkAreas>,
 }
+
+type Hidden = Rc<RefCell<BTreeSet<(String, String)>>>;
 
 fn screens(cx: &App) -> Vec<(gpui::DisplayId, gpui::Bounds<gpui::Pixels>)> {
     cx.displays().iter().map(|display| (display.id(), display.bounds())).collect()
 }
 
-struct Host(Weak<Bridge>);
+struct Host(Weak<Bridge>, Hidden);
 
 impl DesktopHost for Host {
     fn widget(&self, piece: &Piece, _: &mut Window, _: &mut App) -> AnyElement {
@@ -58,9 +67,23 @@ impl DesktopHost for Host {
         menu::guard(&self.0, desktop, plugin, widget, listed)
     }
 
+    fn hides_from_capture(&self, plugin: &str, widget: &str) -> bool {
+        self.1.borrow().contains(&(plugin.to_owned(), widget.to_owned()))
+    }
+
     fn told(&self, deed: DesktopDeed, cx: &mut App) {
         if let Some(bridge) = self.0.upgrade() {
             bridge.desktop_told(deed, cx);
+        }
+    }
+
+    fn takes_files(&self, piece: &Piece, _: &App) -> bool {
+        self.0.upgrade().is_some_and(|bridge| bridge.card_takes(&on_desktop(&piece.id)))
+    }
+
+    fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, _: &mut App) {
+        if let Some(bridge) = self.0.upgrade() {
+            bridge.card_dropped(&on_desktop(&piece.id), paths);
         }
     }
 }
@@ -76,7 +99,8 @@ impl Bridge {
     }
 
     fn attach_desktop(&self, eyes: Eyes, write: save::Write, cx: &mut App) {
-        let host = Rc::new(Host(self.me.clone()));
+        let hidden = Hidden::default();
+        let host = Rc::new(Host(self.me.clone(), hidden.clone()));
         #[cfg(target_os = "macos")]
         let (eyes, work) = {
             let me = self.me.clone();
@@ -90,7 +114,7 @@ impl Bridge {
         let desktop = cx.new(|cx| Desktop::new(host, eyes, cx));
         *self.desktop.borrow_mut() = Some(Desk {
             desktop, write, state: save::State::default(), screens: screens(cx),
-            confirm: Arc::new(dialog::confirm), asking: false,
+            confirm: Arc::new(dialog::confirm), asking: false, hidden,
             #[cfg(target_os = "macos")]
             work,
         });
@@ -130,6 +154,7 @@ impl Bridge {
             }
         }
         desktop.update(cx, |desktop, cx| desktop.set(saved.settings, saved.cards, cx));
+        self.check_card_pages(cx);
         for at in redraw {
             self.redraw_widgets(&at, cx);
         }
@@ -147,6 +172,16 @@ impl Bridge {
                 }
             }
         });
+    }
+
+    pub(super) fn note_hidden_widgets(&self, plugins: &[Plugin]) {
+        let Some(hidden) = self.desktop.borrow().as_ref().map(|desk| desk.hidden.clone()) else { return };
+        let declared = plugins.iter().filter_map(|plugin| Some((plugin, plugin.manifest.as_ref()?))).flat_map(|(plugin, manifest)| {
+            manifest.points.iter()
+                .filter(|point| point.kind == Point::Widget && point.extra.get("hide_from_capture").and_then(Value::as_bool) == Some(true))
+                .map(move |point| (plugin.id.to_string(), point.id.clone()))
+        });
+        hidden.replace(declared.collect());
     }
 
     pub(super) fn furnish_desktop(&self, kinds: &[WidgetKind], cx: &mut App) {
@@ -189,8 +224,12 @@ impl Bridge {
             DesktopDeed::Changed(cards) => {
                 self.keep_faces(Place::Desktop, |card| cards.get(card).is_some());
                 self.save_desktop(&desktop, cx);
+                self.check_card_pages(cx);
             }
-            DesktopDeed::Set(_) => self.save_desktop(&desktop, cx),
+            DesktopDeed::Set(_) => {
+                self.save_desktop(&desktop, cx);
+                self.check_card_pages(cx);
+            }
             DesktopDeed::Showing(pieces) => {
                 let ours = pieces.into_iter().map(|piece| Piece { id: on_desktop(&piece.id), ..piece });
                 self.showing(Place::Desktop, ours.collect(), cx);
@@ -209,9 +248,11 @@ fn unpressed<'a, T: Send + 'a>() -> BoxFuture<'a, Result<T, Failure>> {
     Box::pin(async { Err(Failure::new(Failure::UNSUPPORTED, "a user action is required")) })
 }
 
-fn told(card: &Card) -> DesktopWidget {
+fn told(card: &Card, refused: bool) -> DesktopWidget {
     let configured = !card.settings.is_empty() || card.click_through;
-    DesktopWidget::new(on_desktop(&card.id).to_string(), card.widget.clone()).with_configured(configured)
+    DesktopWidget::new(on_desktop(&card.id).to_string(), card.widget.clone())
+        .with_configured(configured)
+        .with_hide_from_capture_failed(refused)
 }
 
 fn question(chinese: bool, maker: &str, title: &str) -> String {
@@ -249,7 +290,8 @@ impl Bridge {
 
     fn cards_of(&self, plugin: &str, cx: &App) -> Result<Vec<DesktopWidget>, Failure> {
         let desktop = self.widgets_desktop()?;
-        Ok(desktop.read(cx).cards().items.iter().filter(|card| card.plugin == plugin).map(told).collect())
+        let now = desktop.read(cx);
+        Ok(now.cards().items.iter().filter(|card| card.plugin == plugin).map(|card| told(card, now.capture_refused(&card.id))).collect())
     }
 
     fn add_card(&self, plugin: &str, widget: &str, cx: &mut App) -> Result<DesktopWidget, Failure> {
@@ -258,6 +300,10 @@ impl Bridge {
         if !now.kinds().iter().any(|kind| kind.plugin == plugin && kind.widget == widget) {
             return Err(missing());
         }
+        let hides = self.desktop.borrow().as_ref().is_some_and(|desk| desk.hidden.borrow().contains(&(plugin.to_owned(), widget.to_owned())));
+        if hides && !keeps_out_of_pictures() {
+            return Err(Failure::new(Failure::UNSUPPORTED, "this system cannot hide the card from capture"));
+        }
         if !now.settings().on {
             return Err(Failure::new(Failure::NOT_READY, "desktop widgets are turned off"));
         }
@@ -265,7 +311,7 @@ impl Bridge {
             return Err(Failure::new(Failure::TOO_LARGE, "the desktop has no room for another widget"));
         }
         desktop.update(cx, |desktop, cx| desktop.add(plugin, widget, None, cx));
-        desktop.read(cx).cards().items.last().map(told).ok_or_else(missing)
+        desktop.read(cx).cards().items.last().map(|card| told(card, false)).ok_or_else(missing)
     }
 
     fn own_card(&self, plugin: &str, instance: &str, cx: &App) -> Result<(Entity<Desktop>, Card), Failure> {
@@ -283,7 +329,7 @@ impl Bridge {
                 return;
             }
         };
-        if !told(&card).configured {
+        if !told(&card, false).configured {
             desktop.update(cx, |desktop, cx| desktop.remove(&card.id, cx));
             _ = send.send(Ok(()));
             return;

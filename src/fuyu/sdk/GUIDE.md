@@ -533,6 +533,31 @@ List::of("todos", self.todos.iter().map(|todo| {
 - `.on_dragged(Act::Gone)` 在带文件的行拖到别的程序里放下以后叫一次，`cx.value::<Vec<String>>()` 是这些行的 id。按 Esc 取消、放回浮屿自己的窗口、说不准放没放成，都不叫。对方是复制还是只要了路径不知道，所以别去删用户的文件。
 - `.keys_from("search")` 让同一页上 `key` 是 `search` 的输入框带着这个列表走：光标留在框里，↑ ↓、翻页键和回车归列表（回车等于点那一行，框的 `.submit` 收不到），框空着时开了的数字键、按住空格看，还有 Home、End、Delete 也归列表，字一变回到第一行。这个框要写 `.send(SendWhen::Every)`：用停手交字时，字还没交出去就按的回车归框，不选行。宫格没有这个。
 
+**双击一行**
+
+```rust
+row_item(file.id.as_str(), file.name.as_str()).on_double(Act::Open(file.id.clone()))
+```
+
+- `.on_double` 是双击整行（宫格是一格）做的事。`cx.list()`、`cx.row()` 和点整行时一样。
+- 第一下照单击处理：选中、多选时打勾、行上的 `.on`。第二下只发 `on_double`，单击的事不会再做一遍；接着连点第三下不做事。单击那一下不会为了等第二下而变慢。
+- 所以多选列表里双击一行，会打开它，同时它的勾变一次。`.on` 和 `.on_double` 都写时，双击是先 `on` 再 `on_double`。
+- 行上没有 `.on` 时，回车也发 `on_double`；空格照旧是选中。带 Ctrl、Shift 的点击不算双击。
+- 表格和时间线的行没有双击。
+- **假主程序**用 `fake.double_tap(&page, "行 id")`：有 `on` 先发 `on`，再发 `on_double`。
+
+**桌面组件整张收文件**
+
+卡里有 `.takes(…)` 的列表或宫格时，文件拖到卡片任何地方松手（标题、留白、空状态）都收得到，卡片边框会亮起来。松在列表的某一行上照旧带行号；松在别处交给卡里第一个收文件的列表，不带行号。里面的控件自己收文件时（收图的多行框、表单里的选文件项）以它们为准。
+
+卡里没有要列的东西时也放一个空列表，用 `.empty(…)` 写提示：
+
+```rust
+list("drop", 0).takes(Act::Dropped).empty(text("把文件拖到这里"))
+```
+
+清单不用改。Windows 和 macOS 一样；锁定的卡也收，开了鼠标穿透的卡收不到。卡片还在启动或插件没起来时不收。
+
 **宫格**：同一种列表，一格一格地排。
 
 ```rust
@@ -915,6 +940,42 @@ cx.put_line("peek", &line);
 - `env.frame()` 的宽高是卡片里面能画的大小（1×1 是 96×98），整体缩放由主程序做。放不下的部分被裁掉。
 - 同一组件摆多份时，用 `env.widget_instance()` 分清每一份。`env.frame().widget` 里有 `instance`、`place`、`size`、`config` 和 `revision`。改这份配置用 `cx.update_widget(instance, revision, patch)`。版本对不上就不写。
 
+#### 每张卡单独设置
+
+清单里在 `settings = true` 旁边再加 `card_settings = true`，卡片菜单的「组件设置」就打开一个只管这一张卡的小窗，不再跳插件设置页。首页卡和桌面卡都一样。
+
+```toml
+{ kind = "widget/v2", id = "cups", title = { zh = "杯数", en = "Cups" }, settings = true, card_settings = true }
+```
+
+小窗画的是 `point` 为 `Point::Settings`、`id` 为组件 id、带实例号的那一块。和插件设置页里的画面靠有没有实例号区分。`env.frame().widget` 是这张卡的配置和版本，保存照旧用 `cx.update_widget`：
+
+```rust
+fn view(&self, surface: &Surface, env: &Env) -> Node {
+    if surface.point == Point::Settings && surface.instance.is_some() {
+        let Some(widget) = env.frame().widget else { return text("—").into() };
+        let city = widget.config.get("city").and_then(|city| city.as_str()).unwrap_or_default();
+        return input("city", "城市").value(city).submit(Act::City).into();
+    }
+    text("…").into()
+}
+
+fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+    match act {
+        Act::City => {
+            let Some(widget) = cx.frame().widget else { return };
+            let city = cx.value::<String>().unwrap_or_default();
+            cx.update_widget(&widget.instance, widget.revision, [("city".to_owned(), city.into())].into());
+        }
+    }
+}
+```
+
+- 页面、按钮、列表取行、`cx.redraw` 和插件设置页一样用。
+- 配置一变小窗自动重画；卡被删掉、桌面组件关掉或插件被停用、换包时小窗自己关掉。
+- 浮屿版本太旧时这个键没人认，仍打开插件设置页。旧版 SDK 编的插件画不出这一页，加这个键前先升级 SDK。
+- 测试用 `render_with_frame`，界面写 `Surface::new(Point::Settings, "cups").with_instance(Some("desktop/1".into()))`，`frame.widget` 的 `instance` 要对得上。
+
 #### 插件自己把组件放上桌面、拿下来
 
 插件的设置页里放「添加到桌面」按钮，或在页面上列出自己摆了哪几张卡，用 `island/v1` 的三个方法。`fuyu.uses` 里要有 `island/v1`。
@@ -1072,6 +1133,45 @@ points = [
 - 目标窗口已经开着时直接成功，位置和焦点都不动。用 `update_window` 隐藏过的窗报 `unsupported`，关掉再开。
 - Windows 和 macOS 同一套规则。macOS 上的焦点行为还没有真机核对。
 - 假主程序默认不加限制。测试里先调 `FakeIsland::limit_background()` 看同时一扇，`hush(true)` 模拟勿扰；种类和次数限制它不检查。
+
+#### 不让截屏、录屏和投屏拍到
+
+放密码、验证码的窗口或桌面卡，在接入点上加 `hide_from_capture`。它只对 `plugin-window/v1` 和 `widget/v2` 有效，不写就是不隐藏。
+
+```toml
+points = [
+  { kind = "plugin-window/v1", id = "code", title = { zh = "验证码", en = "Code" }, window = "popup", hide_from_capture = true },
+  { kind = "widget/v2", id = "codes", title = { zh = "验证码", en = "Codes" }, hide_from_capture = true },
+]
+```
+
+已经开着的窗也能改。Rust 写 `UpdateWindow { id: "code".into(), hide_from_capture: Some(true), ..Default::default() }`，Node 写 `await island.update_window({ id: 'code', hide_from_capture: true })`。不需要用户操作。运行时改的值在窗口关掉后作废，下次打开回到清单的值；弹窗点别处就关了，这类窗写在清单里。`WindowInfo.hide_from_capture` 为真表示已经向系统要到了隐藏。
+
+系统做不到或设置失败时不会装作生效：
+
+- 清单写了这个键的窗口打不开，开窗报 `unsupported`。
+- `update_window` 报 `unsupported`，这次请求里别的改动也不做。
+- 清单写了这个键的桌面卡不画你的内容，卡上写「无法对录屏隐藏」，`list_widgets` 里这张卡的 `hide_from_capture_failed` 为真。系统根本做不到时 `add_widget` 直接报 `unsupported`。
+
+平台：
+
+- Windows 10 2004 起，软件截图、录屏和会议里的屏幕共享看不到这扇窗（按系统文档，没有真机核对）。更早的版本按系统说明只会拍成黑块，没验证。
+- macOS 14 及以前有效，没有真机核对。macOS 15 起系统的录屏接口不理会这个设置，也没有别的公开办法，所以一律当作做不到。
+- 想在做不到的系统上也能开窗，清单就别写键：开窗后先画遮住的内容，`update_window` 成功了再画真内容。
+
+它挡不住这些，敏感内容别只靠它：
+
+- 拿手机、相机对着屏幕拍。
+- 采集卡和硬件录屏。把画面镜像或扩展到电视、投影仪（含无线投屏、隔空播放）时，对方是当显示器用的，别指望看不见。
+- 远程桌面和远程控制软件（没验证）；浮屿跑在虚拟机里时，宿主机的截图。
+- 能读无障碍信息的程序，它可以直接读到文字；有管理员权限的恶意软件。
+- 同样的内容放在别处：岛上的页、首页组件、收起条、横幅、通知、剪贴板、设置页都照样能拍到。只管带键的那一扇窗、那张桌面卡。
+- 窗口标题可能出现在别的程序的窗口列表里，标题别放敏感内容。
+- 反过来，用户自己截图、长截图也拍不到它。
+
+测试里调 `FakeIsland::cannot_hide_from_capture()`，之后要求隐藏的 `update_window` 报 `unsupported`；假主程序不读清单里的键。
+
+`hide_from_capture` keeps a plugin window or desktop card out of software screenshots, recordings and screen sharing on Windows and macOS 14 or earlier. Where the system cannot do it, the call is `unsupported` or the card withholds your content. It does not stop cameras, capture cards or mirrored displays.
 
 #### 什么时候算生效
 
@@ -2021,9 +2121,15 @@ async fn remind(notify: &dyn Notify, title: String, label: String) -> Result<(),
 }
 ```
 
-`quiet_state(Caller::default(), ())` 只查发送权限、勿扰和锁屏隐藏状态。留空表示系统没告诉浮屿。`access` 和 `ask` 管的是读别人的通知。Mac 也能用 `os-permission/v1` 查 `notifications`。只有用户操作触发的首次 `show` 才会申请授权。收到 `os-permission` 时，在用户操作后提示去系统设置的通知页。
+`quiet_state(Caller::default(), ())` 只查发送权限、勿扰和锁屏隐藏状态。留空表示系统没告诉浮屿。`access` 和 `ask` 管的是读别人的通知。Mac 也能用 `os-permission/v1` 查 `notifications`。只有用户操作触发的首次 `show` 才会申请授权。收到 `os-permission` 时，在用户操作后提示用户，并用 `os-permission/v1` 的 `open_settings` 打开系统设置的通知页（Windows 和 Mac 都支持）。
 
-同一编号再发会替换。用 `update` 传整条新内容，找不到回 `not-found`。用 `close(Caller::default(), "report".into())` 撤掉。停用时会撤掉本插件的通知。每个插件最多保留 64 条，每条最多三个按钮。图片只在用户操作时传本机绝对路径，Mac 上限 8 MiB。测试可用 `FakeNotify::set_quiet`、`posted()` 和 `fake.emit(NotifyV1::pressed(), &pressed)`。
+同一编号再发会替换。用 `update` 传整条新内容，找不到回 `not-found`。用 `close(Caller::default(), "report".into())` 撤掉。停用时会撤掉本插件的通知。每个插件最多保留 64 条，每条最多三个按钮。图片只在用户操作时传本机绝对路径，用 PNG、JPEG 或 GIF，Mac 上限 8 MiB。测试可用 `FakeNotify::set_quiet`、`set_locked`、`posted()` 和 `fake.emit(NotifyV1::pressed(), &pressed)`。
+
+要三个按钮或配图就用 `notify/v1`；`notifications/v1` 最多两个按钮、不带图。
+
+- **休眠后点击**：在 `start` 里订阅 `pressed`。插件休眠时点了通知，照样送到并叫醒它。浮屿退出前发的通知，重开后点了收不到。
+- **换包作废**：点击只送给发这条通知的那次安装。插件更新或重装后，旧通知点了就撤掉，不送给新包。
+- **锁屏**：锁着或读不到锁屏状态时照常送达，但没有按钮。系统设置不让锁屏显示内容时（Mac 一律不让），标题换成插件名、正文换成浮屿的一句话，不带图。确认解锁后静默换回原内容。锁着时只收点正文。
 
 ### 摘要、签消息和随机字节
 
@@ -2436,6 +2542,46 @@ SDK 先更新可见性再调 `visible`。`act` 默认让所有可见页重画。
 `external(())` 返回现在插着的 U 盘、存储卡和 USB 硬盘 `Vec<Volume>`（`root`、`label`、`file_system`、`serial`、`total_bytes`、`free_bytes`），不读盘上的文件，没插卡的读卡器不列。插上或拔掉时来 `changed()`（`()`），收到再列一次，不用定时去问；刚插上的盘可能要过一两秒才读得出名字和大小。
 
 Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`serial` 是卷的 UUID，打开的磁盘映像（`.dmg`）和网络盘不列。
+
+`eject(Eject::new(root))` 安全弹出一个盘，`root` 用 `external` 给的那个。返回成功就能拔了；同一个物理盘上的别的分区一起弹出。只在用户刚点过按钮或执行过命令时能用，要直接在那次动作里调，否则回 `unsupported`。
+
+```rust
+let volumes = cx.service::<VolumesV1>();
+let root = volume.root.clone();
+cx.run(async move { volumes.eject(Caller::default(), Eject::new(root)).await }, Act::Ejected);
+```
+
+| 错误 | 意思 |
+|---|---|
+| `busy` | 还有程序占着盘上的文件；Windows 的说明里尽量带上是谁 |
+| `protected` | 系统所在的盘，或者不是外部盘 |
+| `not-found` | 那里没有盘 |
+
+Windows 上 U 盘和 USB 硬盘走“安全删除硬件”（读卡器会整个移除，重插才回来），机器自带的卡槽只弹出卡。Mac 上走“推出”。测试用 `FakeVolumes::for_clicks()` 把每次调用都当成用户点的，`ejected()` 看弹过哪些，`refuse_eject` 装一次失败。
+
+### 复制和跨盘搬移文件
+
+`FsV1` 的 `transfer` 复制一个文件或文件夹，带分段进度；`delete_source` 为真是搬移，可以跨盘（`rename` 跨盘搬不了文件夹）。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller, each};
+use fuyu_system_data::fs::{Fs, Transfer, TransferProgress};
+
+async fn carry(fs: &dyn Fs, from: String, to: String) -> Result<(), Failure> {
+    let (out, handled) = each(|p: TransferProgress| println!("{:?} {} / {}", p.phase, p.bytes, p.of_bytes));
+    fs.transfer(Caller::default(), Transfer::new(from, to).with_delete_source(true), out).await?;
+    handled.done()
+}
+```
+
+- `to` 是新的完整名字，它的文件夹要先有。那里已经有东西就回 `bad-params`，从不覆盖。
+- 跨盘时先拷到 `to` 旁边的 `.fuyu-*.part`，逐字节核对，再改名到位；搬移到这时才删原文件。失败或取消时原文件原样留着，半份副本删掉；断电可能留下 `.part`。
+- 同一个盘上的搬移就是改名，只报一次 `done`。
+- `phase` 依次是 `copying`、`checking`、`removing`、`done`，每换一步计数从零开始。进度大约一秒几次。
+- 复制时原文件变了回 `busy`，什么也不动。删原文件时有删不掉的也回 `busy`：`to` 里是全的，说明里写着原处剩几项。
+- 链接和快捷方式式的目录连接不复制：里面有就整个回 `bad-params`。一次最多 10 万个文件和文件夹；同时最多 4 个，多了回 `busy`；一次最长 4 小时。丢掉这个调用或停用插件就取消，进了 `removing` 会删完。
+- 文件夹本身的时间和属性不带过去。Windows 带文件的时间、属性和备用数据流；Mac 带时间、权限和扩展属性。
+- 测试用 `FakeFs`：内存里照样复制和搬移。
 
 ### 别的程序的窗口 `WindowsV1`
 

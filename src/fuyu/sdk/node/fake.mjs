@@ -2,41 +2,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { setImmediate } from 'node:timers/promises'
 import { decode, encode, error, failure, messageLimit, size, stringifyWire } from './codec.mjs'
 import { IntentsV1, NotificationsV1, OwnSettingsV1, ServicesV1, points, protocol } from './generated/services.mjs'
+import { controls, frameEvent } from './fake-controls.mjs'
 import { FakeIntents } from './fake-intents.mjs'
 import { Services } from './service.mjs'
 import { createRuntime } from './runtime.mjs'
 import { page, surface } from './view.mjs'
 import { declarationKey, keyOf, Surfaces } from './widgets.mjs'
-
-function tryDecode(type, value) {
-  try { return decode(type, value) }
-  catch { return }
-}
-
-function frameEvent(message) {
-  if (!message?.start && !message?.stop && !message?.render && !message?.visible && !message?.closed) return
-  const event = tryDecode('api.Inbound', message)
-  if (event || !message.render || Object.keys(message).length !== 1) return event
-  return { invalidRender: tryDecode('api.Surface', message.render.surface) }
-}
-
-function* controls(value, location = {}) {
-  if (!value || typeof value !== 'object') return
-  for (const [kind, item] of Object.entries(value)) {
-    if (!item || typeof item !== 'object') continue
-    yield { kind, item, location }
-    if (kind === 'buttons') {
-      for (const b of item) yield { kind: 'button', item: b, location }
-    } else if (kind === 'list' || kind === 'table') {
-      for (const r of item.rows ?? []) {
-        const at = { list: item.id, row: r.id }
-        yield { kind: 'row', item: r, location: at }
-        yield* controls(r, at)
-      }
-      yield* controls(item.empty, location)
-    } else yield* controls(item, location)
-  }
-}
 
 export class Fake {
   #id = 0n
@@ -274,6 +245,26 @@ export class Fake {
         if (!rows.length) break
         const found = rows.find(row => row.id === id)
         if (found) return this.act(s, { list: item.id, row: id, action: found.on })
+      }
+    }
+    throw Error('Row missing: ' + id)
+  }
+  doubleTap(s, id) {
+    const press = (list, row) => {
+      if (!row.on_double) throw Error('Row has no double action: ' + id)
+      if (row.on) this.act(s, { list, row: id, action: row.on })
+      this.act(s, { list, row: id, action: row.on_double })
+    }
+    for (const { kind, item } of controls(this.render(s))) {
+      if (kind !== 'list') continue
+      const loaded = item.rows?.find(row => row.id === id)
+      if (loaded) return press(item.id, loaded)
+      if (item.total <= (item.rows?.length ?? 0)) continue
+      for (let from = 0; from < item.total; from += 60) {
+        const rows = this.rows(s, item.id, from, Math.min(item.total, from + 60))
+        if (!rows.length) break
+        const found = rows.find(row => row.id === id)
+        if (found) return press(item.id, found)
       }
     }
     throw Error('Row missing: ' + id)

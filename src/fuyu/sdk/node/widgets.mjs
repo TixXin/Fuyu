@@ -9,7 +9,7 @@ const extraFrameLimit = 128
 function snapshot(surface, frame) {
   const widget = frame.widget
   if (!widget) return Object.freeze(frame)
-  if (surface.point !== points.Widget || surface.instance !== widget.instance) {
+  if ((surface.point !== points.Widget && surface.point !== points.Settings) || surface.instance !== widget.instance) {
     throw error('bad-params', 'Widget frame does not match its surface')
   }
   const config = Object.freeze(widget.config ?? {})

@@ -606,6 +606,9 @@ impl Bridge {
             return Err(Failure::new("busy", "window is opening"));
         }
         let hide = request.visible == Some(false);
+        if next.hide_from_capture != current.hide_from_capture {
+            held.native.hide_from_capture(next.hide_from_capture, cx)?;
+        }
         match held.native {
             Native::Popup(popup) => {
                 popup.update(cx, |popup, cx| {

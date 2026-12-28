@@ -29,6 +29,7 @@ fn issue(at: usize, start: u64, cx: &App) -> Row {
         trail: vec![draw(move |_, _| Badge::new(BadgeKind::Count(u32::try_from(at * 3 + 1).unwrap_or(1))).into_any_element())],
         buttons: vec![draw(move |_, _| Button::icon_only("close", "check", close.clone()).size(Size::Xs).into_any_element())],
         presses: true,
+        doubles: false,
         inside: (at == 0).then(|| draw(move |_, _| Text::plain("inside", inside.clone()).size(Size::S).paint(Tone::Dim).into_any_element())),
     }
 }

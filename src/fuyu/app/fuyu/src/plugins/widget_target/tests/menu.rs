@@ -12,7 +12,7 @@ use super::super::{Bridge, Place, Selection};
 use super::{PLUGIN, desktop};
 use crate::offer::fake;
 
-async fn forecast(runtime: PluginRuntime) -> fake::World {
+async fn forecast(runtime: PluginRuntime, extra: &str) -> fake::World {
     let world = fake::World::new();
     world.fakes.script("forecast", || fake::plain(&[], |message, out| {
         if let Inbound::RenderWidget { id, .. } = message {
@@ -20,7 +20,7 @@ async fn forecast(runtime: PluginRuntime) -> fake::World {
         }
         Ok(())
     }));
-    let points = r#"points = [{ kind = "widget/v2", id = "weather", title = { zh = "天气", en = "Weather" }, settings = true }]"#;
+    let points = &format!(r#"points = [{{ kind = "widget/v2", id = "weather", title = {{ zh = "天气", en = "Weather" }}, settings = true{extra} }}]"#);
     if runtime == PluginRuntime::Node {
         world.fakes.node.store(true, Ordering::SeqCst);
         let folder = world.package(PLUGIN, "1.0.0", "forecast", &format!("runtime = \"node\"\n{points}"));
@@ -43,13 +43,21 @@ pub(super) struct Menu {
 }
 
 pub(super) fn with_each_runtime(cx: &mut TestAppContext, check: impl Fn(&Menu, &mut TestAppContext)) {
+    with_points(cx, "", check);
+}
+
+pub(super) fn with_card_pages(cx: &mut TestAppContext, check: impl Fn(&Menu, &mut TestAppContext)) {
+    with_points(cx, ", card_settings = true", check);
+}
+
+fn with_points(cx: &mut TestAppContext, extra: &str, check: impl Fn(&Menu, &mut TestAppContext)) {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     cx.update(|cx| {
         app_kit::install(Theme::new(&Spec::default()), cx);
         cx.set_quit_mode(gpui::QuitMode::Explicit);
     });
     for kind in [PluginRuntime::Rust, PluginRuntime::Node] {
-        let world = runtime.block_on(forecast(kind));
+        let world = runtime.block_on(forecast(kind, extra));
         let menu = Menu::new(&world, cx);
         check(&menu, cx);
         cx.update(|cx| menu.bridge.set_desktop(Saved::default(), cx));

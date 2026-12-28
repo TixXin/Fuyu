@@ -37,7 +37,9 @@ pub struct PointEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
     /// 页的默认高度，以及随接入点不同的其他键。组件（`widget/v2`）认两个：`sizes` 是支持的大小
-    /// （`s`、`m`、`l`、`w`，不写是全部），`settings = true` 表示它有设置。
+    /// （`s`、`m`、`l`、`w`，不写是全部），`settings = true` 表示它有设置。再加 `card_settings = true`，
+    /// 「组件设置」打开只管这一张卡的小窗，画的是 `Point::Settings`、id 为组件 id、带实例号的那一块，
+    /// `env.frame().widget` 是这张卡的配置和版本。
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }

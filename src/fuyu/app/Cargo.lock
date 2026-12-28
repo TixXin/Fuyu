@@ -583,6 +583,7 @@ name = "app-system-integration"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
+ "app-system-machine",
  "block2 0.6.2",
  "fuyu-system-base",
  "fuyu-system-integration",

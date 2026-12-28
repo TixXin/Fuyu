@@ -32,7 +32,7 @@ pub use panel::{Glazing, Kind, Moment, Press, Told};
 pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind, OpenApp}, fullscreen::Fullscreen, topmost::Note};
 pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;
-pub use system::{Panel, Signals, comfort, covered, cursor, desks, front, front_spot, in_dock, left_button_down, open_apps, screens, shift_down, taskbars, to_front};
+pub use system::{Panel, Signals, comfort, covered, cursor, desks, front, front_spot, in_dock, keeps_out_of_pictures, left_button_down, open_apps, screens, shift_down, taskbars, to_front};
 #[cfg(windows)]
 pub use win::taskbar_at_top;
 pub use taskbar::{Taskbar, TaskbarPart};

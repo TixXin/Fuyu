@@ -78,3 +78,21 @@ test('目标无效时不分发，不借用别的列表、实例或分页的行',
   assert.throws(() => host.dropFilesOn(a, 'pinned', 'editor', [...paths, false]))
   assert.deepEqual(seen, [['files', a, 'pinned', 'photos', paths]])
 })
+
+test('双击一行先发 on 再发 on_double，没有双击动作的行会抛错', t => {
+  const seen = []
+  const host = fake(definePlugin({
+    initial: () => ({}),
+    view: () => view.list({
+      id: 'files', total: 2, rows: [
+        { id: 'a', title: [{ text: 'a' }], on: action('tick'), on_double: action('open') },
+        { id: 'b', title: [{ text: 'b' }] }
+      ]
+    }),
+    act(_, name, cx) { seen.push([name, cx.row]) }
+  })).start()
+  t.after(() => host.stop())
+  host.doubleTap(a, 'a')
+  assert.deepEqual(seen, [['tick', 'a'], ['open', 'a']])
+  assert.throws(() => host.doubleTap(a, 'b'), /no double action/)
+})

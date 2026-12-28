@@ -1,87 +1,66 @@
+mod delegate;
+mod image;
+
 use std::{
+    hash::{DefaultHasher, Hash, Hasher},
     ptr::NonNull,
     sync::{Arc, Mutex, PoisonError, mpsc},
     time::Duration,
 };
 
-use app_system_base::{
-    Error, Result,
-    main_thread::{MainThread, on_main},
-};
+use app_system_base::{Error, Result, main_thread::MainThread};
 use block2::RcBlock;
-use fuyu_system_integration::notify::{Access, Post, Quiet};
+use fuyu_system_integration::notify::{Access, Button, Post, Quiet};
 use objc2::{
-    AnyThread, DefinedClass, define_class, msg_send,
+    available, msg_send,
     rc::{Retained, autoreleasepool},
-    runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol},
+    runtime::{Bool, ProtocolObject},
 };
-use objc2_foundation::{NSArray, NSBundle, NSError, NSString};
+use objc2_foundation::{NSArray, NSBundle, NSError, NSSet, NSString};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNAuthorizationStatus, UNNotificationSettings, UNUserNotificationCenter,
+    UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent,
+    UNNotificationAction, UNNotificationActionOptions, UNNotificationCategory,
+    UNNotificationCategoryOptions, UNNotificationInterruptionLevel, UNNotificationRequest,
+    UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
 };
 
+use self::delegate::Delegate;
 use super::{Click, Native};
 
 const WAIT: Duration = Duration::from_secs(5);
-
-struct Ivars {
-    click: Click,
-}
-
-define_class!(
-    #[unsafe(super(NSObject))]
-    #[ivars = Ivars]
-    #[name = "FuyuPluginNotificationDelegate"]
-    struct Delegate;
-
-    unsafe impl NSObjectProtocol for Delegate {}
-
-    impl Delegate {
-        #[unsafe(method(userNotificationCenter:shouldPresentNotification:))]
-        fn present(&self, _: &AnyObject, _: &AnyObject) -> bool {
-            true
-        }
-
-        #[unsafe(method(userNotificationCenter:didActivateNotification:))]
-        fn activated(&self, center: &AnyObject, item: &AnyObject) {
-            let id: Option<Retained<NSString>> = unsafe { msg_send![item, identifier] };
-            let Some(id) = id else { return };
-            let kind: isize = unsafe { msg_send![item, activationType] };
-            let index = match kind {
-                1 => None,
-                2 => Some(0),
-                4 => {
-                    let action: Option<Retained<AnyObject>> = unsafe { msg_send![item, additionalActivationAction] };
-                    let Some(action) = action else { return };
-                    let index: Retained<NSString> = unsafe { msg_send![&*action, identifier] };
-                    let Ok(index) = index.to_string().parse() else { return };
-                    Some(index)
-                }
-                _ => return,
-            };
-            (self.ivars().click)(&id.to_string(), index);
-            unsafe { let _: () = msg_send![center, removeDeliveredNotification: item]; }
-        }
-    }
-);
-
-unsafe impl Send for Delegate {}
-unsafe impl Sync for Delegate {}
+const OURS: &str = "plugin-";
+const HOSTS: &str = "fuyu-";
+const ACTIONS: &str = "plugin-actions-";
+const MOST_CATEGORIES: usize = 128;
 
 pub(super) struct System {
-    main: MainThread,
     click: Click,
     delegate: Arc<Mutex<Option<Retained<Delegate>>>>,
 }
 
 impl System {
-    pub(super) fn new(main: MainThread, click: Click) -> Self {
+    pub(super) fn new(_: MainThread, click: Click) -> Self {
         Self {
-            main,
             click,
             delegate: Arc::default(),
         }
     }
+
+    fn listen(&self, center: &UNUserNotificationCenter) {
+        let mut held = self.delegate.lock().unwrap_or_else(PoisonError::into_inner);
+        let mine = held.get_or_insert_with(|| Delegate::new(Arc::clone(&self.click)));
+        let wanted = ProtocolObject::from_ref(&**mine);
+        let current = center.delegate();
+        if current.as_ref().is_some_and(|now| std::ptr::eq(&**now, wanted)) {
+            return;
+        }
+        mine.follow(current);
+        center.setDelegate(Some(wanted));
+    }
+}
+
+fn named(tag: &str) -> String {
+    format!("{OURS}{tag}")
 }
 
 fn permission_center() -> Result<Retained<UNUserNotificationCenter>> {
@@ -93,74 +72,63 @@ fn permission_center() -> Result<Retained<UNUserNotificationCenter>> {
     Ok(UNUserNotificationCenter::currentNotificationCenter())
 }
 
-fn center() -> Result<Retained<AnyObject>> {
-    let class = AnyClass::get(c"NSUserNotificationCenter")
-        .ok_or_else(|| Error::unsupported("notification center unavailable"))?;
-    let center: Option<Retained<AnyObject>> =
-        unsafe { msg_send![class, defaultUserNotificationCenter] };
-    center.ok_or_else(|| Error::unsupported("notification center unavailable"))
+fn action(index: usize, label: &str) -> Retained<UNNotificationAction> {
+    UNNotificationAction::actionWithIdentifier_title_options(
+        &NSString::from_str(&index.to_string()),
+        &NSString::from_str(label),
+        UNNotificationActionOptions::empty(),
+    )
 }
 
-fn item(tag: &str, post: &Post, image: Option<Vec<u8>>) -> Result<Retained<AnyObject>> {
-    let class = AnyClass::get(c"NSUserNotification")
-        .ok_or_else(|| Error::unsupported("notifications unavailable"))?;
-    let item: Retained<AnyObject> = unsafe { msg_send![class, new] };
-    unsafe {
-        let _: () = msg_send![&*item, setIdentifier: &*NSString::from_str(tag)];
-        let _: () = msg_send![&*item, setTitle: &*NSString::from_str(&post.title)];
-        let _: () = msg_send![&*item, setInformativeText: &*NSString::from_str(&post.body)];
-        if !post.silent {
-            let _: () = msg_send![&*item, setSoundName: &*NSString::from_str("NSUserNotificationDefaultSoundName")];
-        }
-        if let Some(bytes) = image {
-            let data =
-                AnyClass::get(c"NSData").ok_or_else(|| Error::unsupported("images unavailable"))?;
-            let data: Retained<AnyObject> = msg_send![data,
-                dataWithBytes: bytes.as_ptr().cast::<std::ffi::c_void>(), length: bytes.len()
-            ];
-            let class = AnyClass::get(c"NSImage")
-                .ok_or_else(|| Error::unsupported("images unavailable"))?;
-            let alloc: objc2::rc::Allocated<AnyObject> = msg_send![class, alloc];
-            let image: Option<Retained<AnyObject>> = msg_send![alloc, initWithData: &*data];
-            let image = image.ok_or_else(|| Error::not_found("notification image unavailable"))?;
-            let _: () = msg_send![&*item, setContentImage: &*image];
-        }
-        let _: () = msg_send![&*item, setHasActionButton: !post.buttons.is_empty()];
-        if let Some(first) = post.buttons.first() {
-            let _: () = msg_send![&*item, setActionButtonTitle: &*NSString::from_str(&first.label)];
-        }
-        if post.buttons.len() > 1 {
-            let class = AnyClass::get(c"NSUserNotificationAction")
-                .ok_or_else(|| Error::unsupported("additional actions unavailable"))?;
-            let mut actions: Vec<Retained<AnyObject>> = Vec::new();
-            for (index, button) in post.buttons.iter().enumerate().skip(1) {
-                let id = NSString::from_str(&index.to_string());
-                let label = NSString::from_str(&button.label);
-                actions.push(msg_send![class, actionWithIdentifier: &*id, title: &*label]);
-            }
-            let buttons = NSArray::from_retained_slice(&actions);
-            let _: () = msg_send![&*item, setAdditionalActions: &*buttons];
-        }
-    }
-    Ok(item)
+fn make_category(name: &str, labels: &[String]) -> Retained<UNNotificationCategory> {
+    let actions: Vec<_> = labels
+        .iter()
+        .enumerate()
+        .map(|(index, label)| action(index, label))
+        .collect();
+    UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
+        &NSString::from_str(name),
+        &NSArray::from_retained_slice(&actions),
+        &NSArray::<NSString>::new(),
+        UNNotificationCategoryOptions::empty(),
+    )
 }
 
-fn read_image(path: &str) -> Result<Vec<u8>> {
-    use std::{fs::File, io::Read};
-    let path = app_system_base::path::from_slash(path);
-    let path = path.as_path();
-    let failed = |error| app_system_base::place::failed(path, &error);
-    let file = File::open(path).map_err(failed)?;
-    if !file.metadata().map_err(failed)?.is_file() {
-        return Err(Error::invalid("expected an image file"));
+fn category(center: &UNUserNotificationCenter, buttons: &[Button]) -> Result<Option<String>> {
+    if buttons.is_empty() {
+        return Ok(None);
     }
-    let mut bytes = Vec::new();
-    const MAX: u64 = 8 << 20;
-    file.take(MAX + 1).read_to_end(&mut bytes).map_err(failed)?;
-    if bytes.len() as u64 > MAX {
-        return Err(Error::invalid("notification image exceeds 8 MiB"));
-    }
-    Ok(bytes)
+    let labels: Vec<String> = buttons.iter().map(|button| button.label.clone()).collect();
+    let mut hash = DefaultHasher::new();
+    labels.hash(&mut hash);
+    let name = format!("{ACTIONS}{:016x}", hash.finish());
+    let (tx, rx) = mpsc::channel();
+    let key = name.clone();
+    let handler = RcBlock::new(move |existing: NonNull<NSSet<UNNotificationCategory>>| {
+        let mut kept = unsafe { existing.as_ref() }.to_vec();
+        kept.retain(|category| category.identifier().to_string() != key);
+        let ours = |category: &Retained<UNNotificationCategory>| {
+            category.identifier().to_string().starts_with(ACTIONS)
+        };
+        if kept.iter().filter(|category| ours(category)).count() >= MOST_CATEGORIES {
+            kept.retain(|category| !ours(category));
+        }
+        kept.push(make_category(&key, &labels));
+        if let Ok(center) = permission_center() {
+            center.setNotificationCategories(&NSSet::from_retained_slice(&kept));
+        }
+        let _ = tx.send(());
+    });
+    center.getNotificationCategoriesWithCompletionHandler(&handler);
+    rx.recv_timeout(WAIT)
+        .map_err(|_| Error::timeout("notification buttons"))?;
+    Ok(Some(name))
+}
+
+fn take_back(center: &UNUserNotificationCenter, tag: &str) {
+    let ids = NSArray::from_retained_slice(&[NSString::from_str(&named(tag))]);
+    center.removeDeliveredNotificationsWithIdentifiers(&ids);
+    center.removePendingNotificationRequestsWithIdentifiers(&ids);
 }
 
 pub fn notification_access() -> Option<Access> {
@@ -203,6 +171,14 @@ impl Native for System {
         settings()
     }
 
+    fn locked(&self) -> Option<bool> {
+        app_system_machine::power::is_locked().ok()
+    }
+
+    fn words_when_locked(&self) -> bool {
+        false
+    }
+
     fn authorize(&self) -> Result<bool> {
         autoreleasepool(|_| {
             let center = permission_center()?;
@@ -219,41 +195,52 @@ impl Native for System {
         })
     }
 
-    fn show(&self, tag: &str, post: &Post) -> Result<()> {
-        let image = post.image.as_deref().map(read_image).transpose()?;
-        let (tag, post) = (tag.to_owned(), post.clone());
-        let (delegate, click) = (Arc::clone(&self.delegate), Arc::clone(&self.click));
-        on_main(&self.main, WAIT, move || {
-            let center = center()?;
-            let mut current = delegate.lock().unwrap_or_else(PoisonError::into_inner);
-            let receiver = current.get_or_insert_with(|| {
-                let alloc = Delegate::alloc().set_ivars(Ivars { click });
-                unsafe { msg_send![super(alloc), init] }
-            });
-            let item = item(&tag, &post, image)?;
-            unsafe {
-                let _: () = msg_send![&*center, setDelegate: &**receiver];
-                let _: () = msg_send![&*center, deliverNotification: &*item];
+    fn show(&self, tag: &str, post: &Post, passive: bool) -> Result<()> {
+        autoreleasepool(|_| {
+            let center = permission_center()?;
+            self.listen(&center);
+            let content = UNMutableNotificationContent::new();
+            content.setTitle(&NSString::from_str(&post.title));
+            content.setBody(&NSString::from_str(&post.body));
+            if let Some(name) = category(&center, &post.buttons)? {
+                content.setCategoryIdentifier(&NSString::from_str(&name));
             }
-            Ok(())
-        })?
+            if let Some(path) = &post.image {
+                let attached = image::attachment(tag, path)?;
+                content.setAttachments(&NSArray::from_retained_slice(&[attached]));
+            }
+            if !post.silent && !passive {
+                content.setSound(Some(&UNNotificationSound::defaultSound()));
+            }
+            if passive && available!(macos = 12.0) {
+                content.setInterruptionLevel(UNNotificationInterruptionLevel::Passive);
+            }
+            let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
+                &NSString::from_str(&named(tag)),
+                &content,
+                None,
+            );
+            let (tx, rx) = mpsc::channel();
+            let handler = RcBlock::new(move |error: *mut NSError| {
+                let _ = tx.send(error.is_null());
+            });
+            center.addNotificationRequest_withCompletionHandler(&request, Some(&handler));
+            match rx.recv_timeout(WAIT) {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(Error::failed("the system refused the notification")),
+                Err(_) => {
+                    take_back(&center, tag);
+                    Err(Error::timeout("notification delivery"))
+                }
+            }
+        })
     }
 
     fn close(&self, tag: &str) -> Result<()> {
-        let tag = tag.to_owned();
-        on_main(&self.main, WAIT, move || {
-            let center = center()?;
-            let sent: Retained<NSArray<AnyObject>> =
-                unsafe { msg_send![&*center, deliveredNotifications] };
-            for item in sent.to_vec() {
-                let id: Option<Retained<NSString>> = unsafe { msg_send![&*item, identifier] };
-                if id.is_some_and(|id| id.to_string() == tag) {
-                    unsafe {
-                        let _: () = msg_send![&*center, removeDeliveredNotification: &*item];
-                    }
-                }
-            }
+        autoreleasepool(|_| {
+            let center = permission_center()?;
+            take_back(&center, tag);
             Ok(())
-        })?
+        })
     }
 }

@@ -75,7 +75,7 @@ function check(value, rows) {
   const countOne = () => required(++count <= 500, 'Too many nodes')
   function row(r, depth, selectable = false) {
     countOne()
-    if (selectable || r.on || r.children?.length || r.inside?.length) {
+    if (selectable || r.on || r.on_double || r.children?.length || r.inside?.length) {
       required(r.title.some(s => s.text.trim()), 'Unnamed row')
     }
     for (const child of [r.lead, ...(r.meta ?? []), r.extra, ...(r.trail ?? []), ...(r.children ?? []), ...(r.inside ?? [])]) {

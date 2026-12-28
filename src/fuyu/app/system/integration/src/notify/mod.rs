@@ -13,6 +13,7 @@ mod win;
 mod mac;
 #[cfg(target_os = "macos")]
 pub use post::notification_access;
+pub use post::Plugins;
 
 use std::sync::{Arc, Mutex, TryLockError};
 
@@ -62,16 +63,16 @@ impl Notifications {
     }
 
     #[cfg(windows)]
-    pub fn system(main: MainThread, tracer: Tracer) -> Self {
+    pub fn system(main: MainThread, tracer: Tracer, plugins: Arc<dyn Plugins>) -> Self {
         let mut system = Self::new(Some(Arc::new(win::System::new(main.clone()))), None, tracer);
-        system.posts = Some(post::Posting::system(main));
+        system.posts = Some(post::Posting::system(main, plugins));
         system
     }
 
     #[cfg(target_os = "macos")]
-    pub fn system(main: MainThread, tracer: Tracer) -> Self {
+    pub fn system(main: MainThread, tracer: Tracer, plugins: Arc<dyn Plugins>) -> Self {
         let mut system = Self::new(None, Some(Arc::new(mac::System::new(main.clone()))), tracer);
-        system.posts = Some(post::Posting::system(main));
+        system.posts = Some(post::Posting::system(main, plugins));
         system
     }
 

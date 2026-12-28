@@ -5,6 +5,8 @@ mod beside;
 mod column;
 mod dim;
 mod events;
+mod face;
+pub use face::{Face, Room};
 mod files;
 mod gestures;
 mod guides;
@@ -70,21 +72,6 @@ use crate::{
     panel::Pulse,
     timing,
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Face {
-    Strip,
-    Bar,
-    Peek,
-    Card,
-    Panel,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Room {
-    pub width: f64,
-    pub height: f64,
-}
 
 pub(crate) struct Seat {
     pub panel: Panel,
