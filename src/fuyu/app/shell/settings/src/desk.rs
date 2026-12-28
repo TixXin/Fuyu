@@ -634,6 +634,14 @@ impl Source for Desk {
         plugin_switch::apply(self, expected, action)
     }
 
+    fn uninstall_checked(
+        &self,
+        expected: &app_kernel::SwitchSnapshot,
+        keep_data: bool,
+    ) -> crate::UninstallTask {
+        plugin_switch::uninstall_checked(self, expected, keep_data)
+    }
+
     fn patch_plugin(
         &self,
         plugin: &str,

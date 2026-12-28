@@ -486,6 +486,14 @@ pub trait Source: Send + Sync + 'static {
         Box::pin(async { Err(app_kernel::SwitchError::Unavailable) })
     }
 
+    fn uninstall_checked(
+        &self,
+        _expected: &app_kernel::SwitchSnapshot,
+        _keep_data: bool,
+    ) -> crate::UninstallTask {
+        Box::pin(async { Err(app_kernel::SwitchError::Unavailable) })
+    }
+
     fn patch_plugin(
         &self,
         _plugin: &str,
