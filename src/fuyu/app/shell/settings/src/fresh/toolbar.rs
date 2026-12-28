@@ -108,7 +108,7 @@ pub(super) fn filter_button(
     .width(FILTER_WIDE)
 }
 
-pub(super) fn toolbar(search: AnyElement, maker: Choice, filter: Popover, options: Button) -> impl IntoElement {
+pub(super) fn toolbar(search: AnyElement, items: Vec<AnyElement>) -> impl IntoElement {
     div()
         .w_full()
         .flex()
@@ -119,13 +119,14 @@ pub(super) fn toolbar(search: AnyElement, maker: Choice, filter: Popover, option
         .child(
             div()
                 .flex_none()
+                .max_w_full()
                 .ml_auto()
                 .flex()
+                .flex_wrap()
+                .justify_end()
                 .items_center()
                 .gap(unit(8.0))
-                .child(maker)
-                .child(filter)
-                .child(options),
+                .children(items),
         )
 }
 

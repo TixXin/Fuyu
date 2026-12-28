@@ -52,6 +52,7 @@ pub struct Card {
     pub summary: Words,
     pub version: String,
     pub icon: Option<IconSource>,
+    pub categories: Vec<String>,
     pub status: Status,
     pub slowed: bool,
     pub official: bool,

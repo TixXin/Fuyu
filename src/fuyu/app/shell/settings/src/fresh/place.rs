@@ -30,7 +30,7 @@ impl FreshSettings {
             filter: self.shelf.filter,
             plugins: self.shelf.query.to_string(),
             scroll: self.scroll.offset().y.into(),
-            list: self.shelf.scroll.0.borrow().base_handle.offset().y.into(),
+            list: self.shelf.scroll.offset().y.into(),
         }
     }
 
@@ -69,7 +69,7 @@ impl FreshSettings {
         }
         if let Some((scroll, list)) = self.pending_scroll.take() {
             self.scroll.set_offset(point(px(0.0), px(scroll)));
-            self.shelf.scroll.0.borrow().base_handle.set_offset(point(px(0.0), px(list)));
+            self.shelf.scroll.set_offset(point(px(0.0), px(list)));
             cx.notify();
         }
     }

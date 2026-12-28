@@ -94,6 +94,7 @@ fn good(item: Item) -> Good {
         title: item.title,
         summary: item.summary,
         notes: item.notes,
+        categories: item.categories,
         publisher: item.publisher,
         official: item.official,
         version: item.version,

@@ -319,6 +319,10 @@ impl FreshSettings {
         }
         made.shelf.sort = made.kept.get(plugins::SORTED).ok().flatten().unwrap_or_default();
         made.market.sort = made.kept.get(market::SORTED).ok().flatten().unwrap_or_default();
+        made.shelf.view = made.kept.get(plugins::views::PLUGIN_VIEW).ok().flatten().unwrap_or_default();
+        made.shelf.group = made.kept.get(plugins::views::PLUGIN_GROUP).ok().flatten().unwrap_or_default();
+        made.market.view = made.kept.get(plugins::views::MARKET_VIEW).ok().flatten().unwrap_or_default();
+        made.market.group = made.kept.get(plugins::views::MARKET_GROUP).ok().flatten().unwrap_or_default();
         made.stage.tour_off = made.kept.get(demo::TOUR_OFF).ok().flatten().unwrap_or_default();
         made.turn_stage(window, cx);
         made.tour(window, cx);
@@ -568,6 +572,7 @@ impl FreshSettings {
         match self.at.as_ref() {
             page if pages::is_tab(page) => return self.home(theme, window, cx),
             pages::PLUGIN_LIST => return self.plugin_list(lang, window, cx),
+            crate::pages::MARKET if self.loaded && self.market.splits(self.shelf.width) => return self.market_split(theme, cx),
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
@@ -602,7 +607,12 @@ impl FreshSettings {
                     .children(self.plugin_beside())
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             );
-        div().size_full().flex().flex_col().child(page).children(latest.map(body::docked)).into_any_element()
+        let page = div().size_full().flex().flex_col().child(page).children(latest.map(body::docked));
+        let beside_list = self.parent() == Some(pages::PLUGIN_LIST);
+        match beside_list.then(|| self.plugin_side(lang, window, cx)).flatten() {
+            Some(side) => div().size_full().flex().child(side).child(div().flex_1().min_w_0().h_full().child(page)).into_any_element(),
+            None => page.into_any_element(),
+        }
     }
 }
 

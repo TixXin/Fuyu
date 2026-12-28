@@ -230,6 +230,7 @@ fn card(kernel: &Kernel, plugin: Plugin, settings: bool) -> Card {
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
         summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
         icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
+        categories: manifest.map_or_else(Vec::new, |manifest| manifest.categories.clone()),
         settings,
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),

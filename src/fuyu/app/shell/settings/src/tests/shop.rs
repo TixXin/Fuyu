@@ -21,6 +21,7 @@ fn good(id: &str, installed: Option<&str>) -> Good {
         summary: words("简介", "About it"),
         notes: words("修了毛病", "Mended"),
         icon: good_icon("puzzle"),
+        categories: Vec::new(),
         publisher: "ann".into(),
         official: false,
         version: "2.0.0".into(),

@@ -118,6 +118,7 @@ fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
         summary,
         version: "0.3.1".into(),
         icon: Some(drawing(plugin).into()),
+        categories: Vec::new(),
         settings: !plugin.contains("issues"),
         status,
         official: !plugin.contains("weather"),
