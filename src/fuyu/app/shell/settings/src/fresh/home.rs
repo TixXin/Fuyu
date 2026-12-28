@@ -5,6 +5,7 @@ mod idle;
 mod link;
 mod panel;
 mod pull;
+mod samples;
 mod save;
 mod tabs;
 mod tuck;
@@ -24,8 +25,8 @@ use app_kit::{
     unit,
 };
 use app_shell_native::wallpaper::{self, Picture};
-use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::{IslandSettings, Material, Side}, open::collapse::Trigger};
-use app_shell_ui::{Backing, BarFrame, Island, material_picture};
+use app_shell_core::{bar::items::Placement, settings::{IslandSettings, LookSettings, Material, Side}, open::collapse::Trigger};
+use app_shell_ui::{Backing, BarFrame, Island};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
     ParentElement, Pixels, Point, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
@@ -51,6 +52,12 @@ pub(super) struct Stage {
     wall: Wall,
     mists: Vec<(Material, Arc<RenderImage>)>,
     _reading: Task<()>,
+    processing: Option<(Material, Task<()>)>,
+    pub(super) original: Option<LookSettings>,
+    pub(super) compare: bool,
+    pub(super) dimmed: bool,
+    pub(super) backdrop: usize,
+    pub(super) opacity: Option<(&'static str, f64)>,
     order: Entity<GroupOrder>,
     tabs: tabs::Tabs,
     board: Board,
@@ -143,6 +150,12 @@ impl Stage {
         Self {
             island, wall, mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
             board: Board::default(),
+            processing: None,
+            original: None,
+            compare: false,
+            dimmed: false,
+            backdrop: 0,
+            opacity: None,
             measured: None,
             drag: None,
             pending: None,
@@ -169,14 +182,9 @@ impl Stage {
     fn wallpaper(cx: &mut Context<FreshSettings>) -> Task<()> {
         let file = wallpaper::file();
         cx.spawn(async move |this, cx| {
-            let (wall, mists) = cx.background_spawn(async move {
-                let Some(file) = file else { return (None, Vec::new()) };
-                let wall = wallpaper::read(&file, LONGEST).and_then(image);
-                (wall, Material::ALL.into_iter().filter_map(|one| Some((one, material_picture(&file, one)?))).collect())
-            }).await;
+            let wall = cx.background_spawn(async move { image(wallpaper::read(&file?, LONGEST)?) }).await;
             let _ = this.update(cx, |this: &mut FreshSettings, cx| {
                 this.stage.wall = wall.map_or(Wall::Drawn, Wall::Picture);
-                this.stage.mists = mists;
                 cx.notify();
             });
         })
@@ -208,8 +216,46 @@ impl Stage {
 }
 
 impl FreshSettings {
+    fn prepare_mist(&mut self, cx: &mut Context<Self>) {
+        let Some(wall) = self.stage.wall_picture() else { return };
+        let selected = self.picture_look().on(self.side_shown()).material();
+        let show_all = self.at == pages::MATERIAL || self.at == crate::pages::LOOK;
+        let Some(material) = std::iter::once(selected).chain(Material::ALL).find(|one| {
+            (*one == selected || show_all) && !matches!(one, Material::Clear | Material::Solid) && self.stage.mist(*one).is_none()
+        }) else { return };
+        if self.stage.processing.as_ref().is_some_and(|(one, _)| *one == material) {
+            return;
+        }
+        let task = cx.spawn(async move |this, cx| {
+            let mist = cx.background_spawn(async move {
+                let size = wall.size(0);
+                let raw = Picture { width: size.width.into(), height: size.height.into(), bgra: wall.as_bytes(0)?.to_vec() };
+                let small = |edge: u32| raw.enlarged(edge.min(raw.width.max(raw.height)));
+                image(match material {
+                    Material::Matte => small(320_u32).misted(12, 1.2).enlarged(1280),
+                    Material::Frosted => small(480).misted(6, 1.5),
+                    Material::Liquid => small(1600).misted(1, 1.2),
+                    _ => return None,
+                })
+            }).await;
+            if let Some(mist) = mist {
+                let _ = this.update(cx, |this, cx| {
+                    this.stage.mists.push((material, mist));
+                    cx.notify();
+                });
+            }
+        });
+        self.stage.processing = Some((material, task));
+    }
+
     fn bare_desk(&self, tall: f32, cx: &App) -> DeskCard {
-        DeskCard::new("desk", Word::StageName.shared(Theme::of(cx).lang), tall).wall(self.stage.wall.clone())
+        let wall = match self.stage.backdrop {
+            1 => Wall::Light,
+            2 => Wall::Dark,
+            3 => Wall::Drawn,
+            _ => self.stage.wall.clone(),
+        };
+        DeskCard::new("desk", Word::StageName.shared(Theme::of(cx).lang), tall).wall(wall)
     }
 
     fn desk(&self, theme: &Rc<Theme>, tall: f32, window: &Window, cx: &Context<Self>) -> DeskCard {
@@ -226,8 +272,11 @@ impl FreshSettings {
         }
         let Some(island) = &self.stage.island else { return card };
         let drawn = island.clone();
-        let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
-        let mist = self.stage.mist(island.read(cx).picture_material());
+        let look = self.picture_look();
+        let mut seen = look.see_through();
+        seen.island = seen.opacity(self.stage.dimmed && self.side_shown() == Side::Closed);
+        seen.idle = None;
+        let mist = (self.stage.backdrop == 0).then(|| self.stage.mist(look.on(self.side_shown()).material())).flatten();
         let has_sides = self.has_sides();
         if has_sides {
             card = card.above(if let Some(value) = self.stage.reading(&self.at) {
@@ -380,10 +429,12 @@ impl FreshSettings {
         }
         let head = pages::is_linked(&self.at).then(|| self.deep_head(pages::title(&self.at, &[], theme.lang, &self.panels.layout), theme));
         if let Some(beside) = self.beside_colors(theme, window, cx) {
-            return self.filled.dress(window, cx)(div()).w_full().child(beside).into_any_element();
+            return self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
+                .children(self.sample(theme, cx)).child(beside).into_any_element();
         }
         self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(head)
+            .children(self.sample(theme, cx))
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
             .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
             .children((self.at == pages::MOTION).then(|| self.openings(theme, cx)).flatten())
@@ -409,6 +460,9 @@ impl FreshSettings {
         } else {
             (sheet * SHARE).clamp(SHORTEST, TALLEST)
         };
+        if self.loaded {
+            self.prepare_mist(cx);
+        }
         let card = self.desk(theme, tall, window, cx);
         let scroll = self.scroll.clone();
         let wheel = div().absolute().inset_0()

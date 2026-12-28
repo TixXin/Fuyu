@@ -171,6 +171,8 @@ impl FreshSettings {
     fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_replay();
         self.end_act(window, cx);
+        self.stage.opacity = None;
+        self.stage.dimmed = false;
         self.stage.side = side;
         self.scroll = gpui::ScrollHandle::new();
         if pages::is_size(&self.at) && self.at != pages::size_of(side) {
@@ -195,7 +197,17 @@ impl FreshSettings {
     }
 
     pub(super) fn picture_look(&self) -> LookSettings {
+        if self.stage.compare && let Some(look) = &self.stage.original {
+            return look.clone();
+        }
         let mut look = self.known.look.shown.clone();
+        if let Some((key, amount)) = self.stage.opacity {
+            if key == "look/opacity" {
+                look.change(self.side_shown(), |own| { crate::look::store(own, key, &Value::Number(amount)); });
+            } else {
+                crate::look::store(&mut look, key, &Value::Number(amount));
+            }
+        }
         if let Some(tried) = self.tried {
             look.change(self.side_shown(), |own| tried.put_on(own));
         }
@@ -212,7 +224,7 @@ impl FreshSettings {
         (themed(Side::Closed), themed(Side::Peek))
     }
 
-    fn themed(&self, look: LookSettings, cx: &App) -> Rc<Theme> {
+    pub(super) fn themed(&self, look: LookSettings, cx: &App) -> Rc<Theme> {
         let around = Theme::of(cx);
         let face = look.face.family(&self.known.facts.fonts).map(str::to_owned);
         Rc::new(Theme::new(&Spec {
@@ -222,7 +234,7 @@ impl FreshSettings {
             ink: look.ink,
             accent: self.appearance.system_accent().filter(|_| look.accent_from_system).or(look.accent),
             font: look.font.or(face).map(Into::into),
-            font_scale: around.font_scale,
+            font_scale: look.font_scale as f32,
             zone: around.zone.clone(),
             contrast: around.contrast,
             ..Spec::default()

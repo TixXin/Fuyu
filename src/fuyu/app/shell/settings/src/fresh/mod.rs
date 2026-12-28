@@ -351,6 +351,9 @@ impl FreshSettings {
                         this.reload(cx);
                         return;
                     }
+                    if this.stage.original.is_none() {
+                        this.stage.original = Some(known.look.shown.clone());
+                    }
                     this.general.reloaded(&known);
                     if let Some(review) = &mut this.issues {
                         review.read(&known);
@@ -402,6 +405,12 @@ impl FreshSettings {
             let depth = |page: &str, top: &str| f32::from(u8::from(!pages::is_tab(page) && page != top));
             let deeper = depth(&to, &after) - depth(&self.at, &before);
             self.send_typed(window, cx);
+            self.stage.opacity = None;
+            self.stage.dimmed = false;
+            self.stage.compare = false;
+            if !pages::is_look(&to) {
+                self.stage.backdrop = 0;
+            }
             self.appearance.leave();
             self.show_tried(None, cx);
             self.end_act(window, cx);

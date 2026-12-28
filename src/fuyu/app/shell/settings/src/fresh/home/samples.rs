@@ -1,0 +1,158 @@
+use app_kit::{Lang, Size, Theme, Tone, button::Button, text::Text, unit};
+use app_shell_core::{
+    open::{collapse::{CollapseMode, Trigger}, scenes::When},
+    place::MonitorFollow,
+    settings::IslandForm,
+};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, relative};
+
+use super::{FreshSettings, pages};
+use crate::row::say;
+
+impl FreshSettings {
+    fn behavior_summary(&self, lang: Lang) -> String {
+        let set = &self.known.island;
+        let zh = lang == Lang::Zh;
+        let (open, close, wait) = (set.open_delay_ms, set.close_delay_ms, set.peek_auto_expand_ms);
+        let first = match (set.trigger, zh) {
+            (Trigger::Click, true) => "点击打开".to_owned(),
+            (Trigger::Click, false) => "Click to open".to_owned(),
+            (Trigger::Hover, true) => format!("悬停 {open:.0} ms 后展开"),
+            (Trigger::Hover, false) => format!("Hover for {open:.0} ms to open"),
+            (Trigger::Preview, true) if wait > 0.0 => format!("悬停 {open:.0} ms 后显示浮笺，再停留 {wait:.0} ms 展开"),
+            (Trigger::Preview, false) if wait > 0.0 => format!("Hover for {open:.0} ms for a glance, then stay for {wait:.0} ms to open"),
+            (Trigger::Preview, true) => format!("悬停 {open:.0} ms 后显示浮笺，点击展开"),
+            (Trigger::Preview, false) => format!("Hover for {open:.0} ms for a glance, then click to open"),
+        };
+        let close = match (set.collapse, zh) {
+            (CollapseMode::Leave, true) => format!("移开 {close:.0} ms 后收起"),
+            (CollapseMode::Leave, false) => format!("Closes {close:.0} ms after leaving"),
+            (CollapseMode::Outside, true) => "点击外部收起".to_owned(),
+            (CollapseMode::Outside, false) => "Click outside to close".to_owned(),
+            (CollapseMode::Manual, true) => "手动收起".to_owned(),
+            (CollapseMode::Manual, false) => "Close manually".to_owned(),
+        };
+        let mut parts = vec![first, close];
+        let count = set.collapse_by_page.len();
+        if count > 0 {
+            parts.push(if zh { format!("{count} 个页面单独设置了收起方式") } else { format!("Page overrides: {count}") });
+        }
+        match set.scenes.when() {
+            When::Idle => {
+                let seconds = set.tuck.idle_seconds;
+                parts.push(if zh { format!("闲置 {seconds} 秒后贴边隐藏") } else { format!("Tucks after {seconds} s idle") });
+            }
+            When::Scenes => parts.push(say(("按场景隐藏", "Tucks in selected situations"), lang).to_string()),
+            When::Never => {}
+        }
+        parts.join("  ·  ")
+    }
+
+    fn display_map(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let displays = cx.displays();
+        let bounds = displays.iter().map(|screen| screen.bounds()).reduce(|a, b| a.union(&b))?;
+        let primary = cx.primary_display().map(|screen| screen.id());
+        let set = &self.known.island;
+        let (wide, tall) = (f32::from(bounds.size.width).max(1.0), f32::from(bounds.size.height).max(1.0));
+        let map = div().relative().w_full().max_w(unit((116.0 * wide / tall).clamp(100.0, 620.0))).mx_auto().h(unit(116.0));
+        let monitors = displays.iter().enumerate().map(|(index, screen)| {
+            let at = screen.bounds();
+            let main = Some(screen.id()) == primary;
+            let label = if main { say(("主屏", "Main"), theme.lang).to_string() } else { (index + 1).to_string() };
+            div().absolute().left(relative(f32::from(at.left() - bounds.left()) / wide))
+                .top(relative(f32::from(at.top() - bounds.top()) / tall))
+                .w(relative(f32::from(at.size.width) / wide)).h(relative(f32::from(at.size.height) / tall))
+                .p(unit(2.0)).child(div().size_full().rounded_md().overflow_hidden()
+                    .bg(theme.colors.sunken).border_1().border_color(if main { theme.colors.accent } else { theme.colors.line })
+                    .flex().items_center().justify_center().child(label))
+        });
+        let follow = match set.screen {
+            MonitorFollow::Primary => ("主屏", "Main display"),
+            MonitorFollow::Cursor => ("跟随鼠标", "Follows pointer"),
+            MonitorFollow::Foreground => ("跟随前台窗口", "Follows front window"),
+        };
+        let mut label = say(follow, theme.lang).to_string();
+        if set.form != IslandForm::Notch {
+            label.push_str(&format!("  ·  {} {} px", say(("距顶边", "Top gap"), theme.lang), set.margin_y));
+        }
+        let reset = cx.weak_entity();
+        let back = Button::new("primary-display", say(("切回主屏", "Use main display"), theme.lang)).size(Size::S)
+            .disabled(set.screen == MonitorFollow::Primary)
+            .on_press(move |window, cx| {
+                let _ = reset.update(cx, |this, cx| this.topic_event(&app_kit::form::FormEvent::Change {
+                    key: "island/screen".into(), value: app_kit::form::Value::Text("primary".into()),
+                }, window, cx));
+            });
+        Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
+            .child(map.children(monitors))
+            .child(div().w_full().flex().items_center().gap(theme.space(Size::S))
+                .child(div().min_w_0().flex_1().child(Text::plain("display-policy", label))).child(back)).into_any_element())
+    }
+
+    pub(super) fn sample(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let lang = theme.lang;
+        if self.at == pages::BEHAVIOR {
+            return Some(Text::plain("behavior-summary", self.behavior_summary(lang)).lines(5).selectable(true).into_any_element());
+        }
+        if self.at == pages::PLACE {
+            return self.display_map(theme, cx);
+        }
+        if !pages::is_look(&self.at) {
+            return None;
+        }
+        let baseline = self.stage.compare;
+        let before = cx.weak_entity();
+        let compare = Button::new("compare-look", say(if baseline { ("返回当前效果", "Show current") } else { ("对比打开时", "Show original") }, lang))
+            .size(Size::S).on_press(move |_, cx| {
+                let _ = before.update(cx, |this, cx| {
+                    this.stage.compare = !this.stage.compare;
+                    cx.notify();
+                });
+            });
+        let mut row = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S)).child(compare);
+        let mut sheet = div().w_full().flex().flex_col().gap(theme.space(Size::S));
+        let look = self.picture_look();
+        let shown = self.themed(look.on(self.side_shown()), cx);
+        if self.at == pages::TEXT {
+            let sample = div().w_full().overflow_hidden().rounded_md().bg(shown.colors.base).text_color(shown.colors.text)
+                .font_family(shown.font.clone()).text_size(unit(15.0 * shown.font_scale)).p(theme.space(Size::M))
+                .child(div().child("浮屿 Fuyu  ·  09:41  ·  86%  ·  Aa 0123456789"))
+                .child(div().truncate().child("下载即将完成，点击查看文件  ·  Download almost complete, click to view the file"));
+            let family = shown.font.to_string();
+            sheet = sheet.child(sample);
+            row = row.child(Text::plain("font-reading", format!("{family}  ·  {:.0}%", shown.font_scale * 100.0)).size(Size::S));
+            if look.font.as_ref().is_some_and(|font| !self.known.facts.fonts.contains(font)) {
+                sheet = sheet.child(Text::plain("font-missing", say(("未找到所选字体，系统将使用替代字体", "Selected font unavailable. A fallback will be used."), lang)).paint(Tone::Warn));
+            }
+        } else {
+            let wall = cx.weak_entity();
+            let choices = [("桌面壁纸", "Wallpaper"), ("浅色背景", "Light backdrop"), ("深色背景", "Dark backdrop"), ("多色背景", "Pattern")];
+            row = row.child(Button::new("sample-wall", say(choices[self.stage.backdrop], lang)).icon("refresh-cw").size(Size::S)
+                .on_press(move |_, cx| {
+                    let _ = wall.update(cx, |this, cx| {
+                        this.stage.backdrop = (this.stage.backdrop + 1) % choices.len();
+                        cx.notify();
+                    });
+                }));
+            if look.idle_dim && self.at == pages::MATERIAL {
+                let idle = cx.weak_entity();
+                let dim = self.stage.dimmed;
+                row = row.child(Button::new("sample-idle", say(if dim { ("结束闲置", "End idle") } else { ("模拟闲置", "Simulate idle") }, lang))
+                    .size(Size::S).on_press(move |window, cx| {
+                        let _ = idle.update(cx, |this, cx| {
+                            if !dim {
+                                this.show_stage(false, window, cx);
+                                this.fill(window, cx);
+                            }
+                            this.stage.dimmed = !dim;
+                            cx.notify();
+                        });
+                    }));
+            }
+            if look.island_opacity < 0.4 || app_kit::contrast(shown.colors.text, shown.colors.base) < 4.5 {
+                sheet = sheet.child(Text::plain("contrast-warning", say(("当前文字可能难以辨认，请检查实际壁纸上的效果", "Text may be hard to read. Check it against your wallpaper."), lang)).paint(Tone::Warn).lines(2));
+            }
+        }
+        Some(sheet.child(row).into_any_element())
+    }
+}

@@ -321,6 +321,20 @@ impl FreshSettings {
     }
 
     pub(super) fn look_moved(&mut self, form: Entity<Form>, event: &FormMoved, cx: &mut Context<Self>) {
+        if form == self.form && is_look(&self.at) {
+            let key = match event.key.as_ref() {
+                "look/island_opacity" => Some("look/island_opacity"),
+                TARGET => Some(TARGET),
+                "look/opacity" => Some("look/opacity"),
+                _ => None,
+            };
+            if let Some(key) = key {
+                self.stage.compare = false;
+                self.stage.dimmed = key == TARGET;
+                self.stage.opacity = Some((key, event.value));
+                cx.notify();
+            }
+        }
         if form == self.form && is_tab(&self.at) {
             self.size_moved(event, cx);
         }
@@ -345,6 +359,8 @@ impl FreshSettings {
     }
 
     pub(super) fn appearance_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.opacity = None;
+        self.stage.compare = false;
         match event {
             FormEvent::Press(key) if self.rows.contains(key) => self.reload_look(window, cx),
             FormEvent::Change { key, value } => {
