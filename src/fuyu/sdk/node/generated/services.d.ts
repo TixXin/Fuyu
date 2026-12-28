@@ -263,7 +263,7 @@ export declare const PowerV1: Service<"power/v1",
   { awake: Signal<import('./system.js').MachinePowerKeepAwake, import('./system.js').MachinePowerAwake, "state">; idle: Signal<import('./system.js').MachinePowerIdleAfter, import('./system.js').MachinePowerIdleState, "state">; source: Signal<null, import('./system.js').MachinePowerSource, "state"> },
   { sleep: Signal<null, null, "event">; wake: Signal<null, null, "event">; lock: Signal<null, null, "event">; unlock: Signal<null, null, "event"> }>
 export declare const ProcessV1: Service<"process/v1",
-  { run: Method<import('./system.js').MachineProcessRun, import('./system.js').MachineProcessOutput, false> & { readonly split: "output_parts" }; which: Method<import('./system.js').MachineProcessWhich, string | null, false>; login_env: Method<null, Record<string, string>, false>; list: Method<null, Array<import('./system.js').MachineProcessEntry>, false>; info: Method<import('./system.js').MachineProcessPid, import('./system.js').MachineProcessInfo, false>; info_env: Method<import('./system.js').MachineProcessNamed, import('./system.js').MachineProcessInfo, false>; keep: Method<import('./system.js').MachineProcessKeep, import('./system.js').MachineProcessKept, false>; kept: Method<null, Array<import('./system.js').MachineProcessKept>, false>; let_go: Method<import('./system.js').MachineProcessKeptId, boolean, false>; lines: Method<import('./system.js').MachineProcessFollow, Array<import('./system.js').MachineProcessSaid>, false> },
+  { run: Method<import('./system.js').MachineProcessRun, import('./system.js').MachineProcessOutput, false> & { readonly split: "output_parts" }; which: Method<import('./system.js').MachineProcessWhich, string | null, false>; login_env: Method<null, Record<string, string>, false>; list: Method<null, Array<import('./system.js').MachineProcessEntry>, false>; info: Method<import('./system.js').MachineProcessPid, import('./system.js').MachineProcessInfo, false>; info_env: Method<import('./system.js').MachineProcessNamed, import('./system.js').MachineProcessInfo, false>; keep: Method<import('./system.js').MachineProcessKeep, import('./system.js').MachineProcessKept, false>; kept: Method<null, Array<import('./system.js').MachineProcessKept>, false>; let_go: Method<import('./system.js').MachineProcessKeptId, boolean, false>; write_stdin: Method<import('./system.js').MachineProcessWriteStdin, null, false>; close_stdin: Method<import('./system.js').MachineProcessKeptId, null, false>; lines: Method<import('./system.js').MachineProcessFollow, Array<import('./system.js').MachineProcessSaid>, false> },
   {  },
   { said: Signal<import('./system.js').MachineProcessFollow, import('./system.js').MachineProcessSaid, "event">; exit: Signal<import('./system.js').MachineProcessWatch, import('./system.js').MachineProcessExit, "event"> }>
 export declare const SecretsV1: Service<"secrets/v1",
@@ -299,7 +299,7 @@ export declare const NetV1: Service<"net/v1",
   { status: Signal<null, import('./system.js').NetNetStatus, "state"> },
   {  }>
 export declare const SocketsV1: Service<"sockets/v1",
-  { listeners: Method<number, Array<import('./system.js').NetSocketsListener>, false> },
+  { listeners: Method<number, Array<import('./system.js').NetSocketsListener>, false>; listening_of: Method<number, Array<import('./system.js').NetSocketsListening>, false> },
   {  },
   {  }>
 export declare const TcpV1: Service<"tcp/v1",

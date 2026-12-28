@@ -634,7 +634,33 @@ const processes = cx.service(ProcessV1)
 cx.run(processes.keep({ id: 'worker', program }), job => String(job.pid), err => String(err))
 ```
 
-单次任务用 `processes.run({ program, args: [] })`。常驻程序会跨休眠、插件重启和更新保留。主程序在插件停用或自己退出时清理。要提前结束，调用 `processes.let_go({ id: 'worker' })`。接口见 `sdk/system/machine/src/process.rs:481–509`。
+单次任务用 `processes.run({ program, args: [] })`。常驻程序会跨休眠、插件重启和更新保留。主程序在插件停用或自己退出时清理。要提前结束，调用 `processes.let_go({ id: 'worker' })`。接口见 `sdk/system/machine/src/process.rs`。
+
+要持续往常驻程序写标准输入，或按原始字节块收输出（Windows 和 macOS 都支持），启动时传 `keepStdin: true` 和 `outputMode: 'chunks'`：
+
+```ts
+const encoder = new TextEncoder()
+const kept = await processes.keep({ id: 'ssh', program: 'ssh', args: ['host', 'sh -s'], keepStdin: true, outputMode: 'chunks' })
+await processes.write_stdin({ id: 'ssh', run: kept.run, data: encoder.encode('echo ok\n') })
+await processes.close_stdin({ id: 'ssh' })
+```
+
+- `outputMode` 默认 `'lines'`，事件 `ProcessV1.events.said` 填 `line`；设为 `'chunks'` 时不等换行、不解码，原始字节放在 `said.bytes`（`Uint8Array`，单块最多 8 KiB，`line` 为空串），结束那一条 `said.ended` 非空。
+- `write_stdin` 单次最多 1 MiB，多次调用按先后写，排队超过 16 个报 `busy`；`close_stdin` 等排在前面的写完再关。传入 `run: kept.run` 可防止写进同名重启后的新进程；未开 `keepStdin` 报 `bad-params`，程序已退出或已调 `close_stdin` 报 `gone`。
+- `processes.info({ pid })` 返回的 `args` 会把令牌、密钥、密码值遮成 `***`，`--csrf_token` 这类令牌也遮。名字像、其实不是的保留原值：`--max-tokens 4096` 这类纯数字的上限，`--key-file /路径`，`--hotkey`、`--keymap`。
+
+### 查看本机监听端口
+
+从 `@fuyu/plugin` 导入 `SocketsV1`，在 `fuyu.uses` 写入 `sockets/v1`：
+
+```ts
+const sockets = cx.service(SocketsV1)
+const endpoints = await sockets.listening_of(pid)
+const loopback = endpoints.filter(e => e.address === '127.0.0.1' || e.address === '0.0.0.0' || e.address === '::1' || e.address === '::')
+```
+
+- `listening_of(pid)` 返回 `{ address: string; port: number }[]`（含 IPv4 和 IPv6，已排序去重）。Windows 和 macOS 都支持；进程不存在、没监听 TCP 端口，或 macOS 上属于其他用户时返回空数组。
+- `listeners(port)` 按 IPv4 端口反查 `{ pid, address }[]`，只在 Windows 支持，macOS 报 `unsupported`。
 
 Node 插件共用一个进程。停用或崩溃只结束当前 Worker 时，直接用 `node:child_process` 启动的程序可能还在运行。长期任务请交给主程序。文件路径用 `cx.env.dataDir` 或 `import.meta.url` 拼出绝对路径，不依赖当前工作目录。
 

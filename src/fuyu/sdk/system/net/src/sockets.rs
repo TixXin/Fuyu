@@ -2,7 +2,7 @@
 
 use std::{
     collections::BTreeMap,
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use fuyu_api::{BoxFuture, Caller, Failure, service};
@@ -24,6 +24,23 @@ impl Listener {
     }
 }
 
+/// One local TCP address and port a process listens on.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct Listening {
+    /// The local IPv4 or IPv6 address, such as `127.0.0.1`, `0.0.0.0`, `::1` or `::`.
+    pub address: String,
+    /// The local TCP port.
+    pub port: u16,
+}
+
+impl Listening {
+    pub const fn new(address: String, port: u16) -> Self {
+        Self { address, port }
+    }
+}
+
 service! {
     /// Which programs on this computer are listening.
     pub trait Sockets as SocketsV1 = "sockets/v1" {
@@ -31,6 +48,11 @@ service! {
         /// Fails with `unsupported` where the system is not asked yet, which is everywhere but
         /// Windows.
         async fn listeners(u16) -> Vec<Listener>;
+        /// The local TCP addresses and ports this process (`pid`) listens on, both IPv4 and IPv6,
+        /// sorted and without duplicates; an empty list when it is not running, listens on none,
+        /// or belongs to another user on macOS. Fails with `unsupported` outside Windows and
+        /// macOS.
+        async fn listening_of(u32) -> Vec<Listening>;
     }
 }
 
@@ -38,22 +60,34 @@ service! {
 #[derive(Debug, Default)]
 pub struct FakeSockets {
     listening: Mutex<BTreeMap<u16, Vec<Listener>>>,
+    of: Mutex<BTreeMap<u32, Vec<Listening>>>,
 }
 
 impl FakeSockets {
     /// Say who listens on a port from here on.
     pub fn set(&self, port: u16, listeners: Vec<Listener>) {
-        self.lock().insert(port, listeners);
+        lock(&self.listening).insert(port, listeners);
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<u16, Vec<Listener>>> {
-        self.listening.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Say what [`Sockets::listening_of`] answers for a process from here on. It is kept apart
+    /// from [`FakeSockets::set`].
+    pub fn set_of(&self, pid: u32, listening: Vec<Listening>) {
+        lock(&self.of).insert(pid, listening);
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Sockets for FakeSockets {
     fn listeners(&self, _caller: Caller, port: u16) -> BoxFuture<'_, Result<Vec<Listener>, Failure>> {
-        let listeners = self.lock().get(&port).cloned().unwrap_or_default();
+        let listeners = lock(&self.listening).get(&port).cloned().unwrap_or_default();
         Box::pin(async move { Ok(listeners) })
+    }
+
+    fn listening_of(&self, _caller: Caller, pid: u32) -> BoxFuture<'_, Result<Vec<Listening>, Failure>> {
+        let found = lock(&self.of).get(&pid).cloned().unwrap_or_default();
+        Box::pin(async move { Ok(found) })
     }
 }
