@@ -1,3 +1,4 @@
+mod command_keys;
 mod conditions;
 mod desktop_write;
 mod developer;
@@ -50,12 +51,13 @@ use gpui::{
 use crate::{
     Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, desktop, language,
     look, mac,
-    pages::{self, MARKET, Now, OVERVIEW, PLUGINS, Page, TROUBLE},
+    pages::{MARKET, Now, OVERVIEW, PLUGINS, Page, TROUBLE},
     permissions, phones,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
     row, startup, tray, updates, wings,
 };
+use command_keys::pages;
 use hits::Hit;
 use names::Named;
 pub use open::{OpenSettings, open};
@@ -102,6 +104,8 @@ pub struct SettingsWindow {
     changes: u64,
     writes: Arc<WindowWrites>,
     forms: plugin_patch::Forms,
+    switches: crate::PluginSwitches,
+    command_keys: command_keys::State,
     review: plugin_patch::Edits,
     reading: u64,
     plugin_views: plugin_view::Views,
@@ -143,6 +147,7 @@ impl SettingsWindow {
             cx.subscribe_in(&found, window, Self::chosen),
             cx.subscribe_in(&names, window, Self::name_picked),
             cx.observe_window_activation(window, |this, window, cx| {
+                this.command_keys.activation(window.is_window_active());
                 if this.loaded && window.is_window_active() {
                     this.reload(window, cx);
                 }
@@ -186,6 +191,8 @@ impl SettingsWindow {
             changes: 0,
             writes: Arc::default(),
             forms: plugin_patch::Forms::default(),
+            switches: Default::default(),
+            command_keys: Default::default(),
             review: Default::default(),
             reading: 0,
             plugin_views: plugin_view::Views::new(&form, window, cx),
@@ -212,6 +219,7 @@ impl SettingsWindow {
     }
 
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.command_keys.cancel();
         let before = mem::replace(&mut self.queue, Task::ready(()));
         let source = Arc::clone(&self.source);
         self.reading += 1;
@@ -224,17 +232,18 @@ impl SettingsWindow {
             if !this.update_in(cx, |this, _, _| this.reading == reading).unwrap_or(false) {
                 return;
             }
-            let (facts, tray_cards, forms, desktop) = cx
+            let (facts, switches, keys, tray_cards, forms, desktop) = cx
                 .background_spawn(async move {
                     let fonts = match known.is_empty() {
                         true => look::listed(text.all_font_names()),
                         false => known,
                     };
                     let providers = source.plugin_states();
-                    let mut facts = Facts { fonts, ..source.facts() };
+                    let (fresh, switches, keys) = source.fresh_facts_with_commands();
+                    let mut facts = Facts { fonts, ..fresh.facts };
                     let forms = plugin_patch::read(&mut facts, kernel).await;
                     let desktop = desktop_write::load(source.as_ref(), providers, &facts);
-                    (facts, source.tray_cards(), forms, desktop)
+                    (facts, switches, keys, source.tray_cards(), forms, desktop)
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -245,6 +254,8 @@ impl SettingsWindow {
                 }
                 this.replace_forms(forms, window, cx);
                 let ran = mem::replace(&mut this.facts, facts).trouble.is_running;
+                this.switches = switches;
+                this.receive_commands(keys, window, cx);
                 this.tray_cards = tray_cards;
                 this.loaded = true;
                 if this.page == TROUBLE && ran != this.facts.trouble.is_running {
@@ -289,8 +300,8 @@ impl SettingsWindow {
         self.problem = Some(format!("{}: {why}", what.text(self.lang)).into());
     }
 
-    fn now(&self) -> Now<'_> {
-        Now {
+    fn now(&self) -> pages::Displayed<'_> {
+        self.command_keys.displayed(Now {
             island: &self.island,
             look: &self.look,
             language: self.language,
@@ -304,7 +315,7 @@ impl SettingsWindow {
             draft: &self.draft,
             facts: &self.facts,
             lang: self.lang,
-        }
+        })
     }
 
     fn shown(&self) -> &'static Page {
@@ -319,6 +330,7 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         self.send_typed(window, cx);
+        self.leave_commands(window, cx);
         if page == TROUBLE && self.page != page {
             self.helping = trouble::Helping::default();
             self.read_report(window, cx);
@@ -354,7 +366,7 @@ impl SettingsWindow {
         self.refresh_login_notice();
         self.refresh_language_notice();
         self.name_plugins(cx);
-        self.display_form(window, cx);
+        self.display_with_commands(window, cx);
         cx.notify();
     }
 
@@ -435,10 +447,9 @@ impl SettingsWindow {
             }
             return;
         }
-        if let Some((plugin, command)) = commands::parts(key) {
+        if commands::parts(key).is_some() {
             if let Value::Text(keys) = value {
-                let (plugin, command) = (plugin.to_owned(), command.to_owned());
-                self.set_keys(plugin, command, keys.to_string(), window, cx);
+                self.set_keys(key, keys, window, cx);
             }
             return;
         }
@@ -526,30 +537,6 @@ impl SettingsWindow {
         });
     }
 
-    fn set_keys(
-        &mut self,
-        plugin: String,
-        command: String,
-        keys: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let commands = &mut self.facts.commands;
-        let known = commands
-            .iter_mut()
-            .find(|one| one.plugin == plugin && one.id == command);
-        let Some(known) = known else {
-            return;
-        };
-        known.key.clone_from(&keys);
-        known.not_free = None;
-        let kept = (keys != known.usual).then_some(keys);
-        self.send(window, cx, move |source| {
-            source.set_key(&plugin, &command, kept.as_deref())
-        });
-        self.reload(window, cx);
-    }
-
     fn browse(
         &mut self,
         form: &Entity<Form>,
@@ -607,6 +594,7 @@ impl SettingsWindow {
     }
 
     fn enqueue(&mut self, window: &mut Window, cx: &mut Context<Self>, write: Work) {
+        let command = self.command_keys.sending(self.changes);
         self.changes += 1;
         self.problem = None;
         self.show_island_failures();
@@ -647,6 +635,7 @@ impl SettingsWindow {
                     ResultOfWrite::Local(written) => written,
                 };
                 this.plugin_views.options.written(written.is_ok(), cx);
+                if command { return; }
                 match written {
                     Ok(None) => return,
                     Ok(Some(aside)) => {
