@@ -432,8 +432,19 @@ impl Source for Demo {
         self.notices.read()
     }
 
+    fn set_notices(&self, notices: &Notices) -> Result<Option<PathBuf>, String> {
+        let desk = self.notices.desk().map_err(|_| "通知示例不可用 / Notification sample unavailable")?;
+        desk.set_notices(notices)
+    }
+
+    fn edit_notices(&self, original: &Notices, edit: &NoticeEdit) -> Result<NoticeSave, NoticeSaveError> {
+        self.notices.desk()?.edit_notices(original, edit)
+    }
+
     fn notice_sources(&self) -> Vec<Offer> {
-        self.notices.sources.clone()
+        self.notice_snapshot()
+            .and_then(|snapshot| snapshot.sources().map(<[Offer]>::to_vec))
+            .unwrap_or_default()
     }
 
     fn notice_snapshot(&self) -> Option<NoticeSnapshot> {
