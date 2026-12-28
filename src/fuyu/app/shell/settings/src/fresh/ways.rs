@@ -59,7 +59,7 @@ fn counted((zh, en): Say, count: impl std::fmt::Display, lang: Lang) -> String {
     say((zh, en), lang).replace("{}", &count.to_string())
 }
 
-pub(super) fn exceptions(sections: &mut Vec<Section>, usual: CollapseMode, lang: Lang) {
+pub(super) fn exceptions(sections: &mut [Section], usual: CollapseMode, lang: Lang) {
     let Some(section) = sections.iter_mut().find(|section| section.fields.iter().any(|field| field.key.starts_with(ONE_PAGE))) else { return };
     let is_set = |field: &Field| field.control.value() != Some(Value::Text(SharedString::default()));
     let (set, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut section.fields).into_iter().partition(is_set);
