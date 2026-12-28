@@ -331,15 +331,8 @@ impl FreshSettings {
             });
         });
         let sheet = theme.on_sheet(self.ground);
-        let line = sheet.colors.line;
-        let mut previous = "";
         board(view, columns, sections, &self.market.closed, &sheet, |good| good.id.clone(), |good| {
-            if view != View::List {
-                return self.good_cell(good, view, lang, cx);
-            }
-            let is_first = previous.is_empty();
-            previous = "row";
-            div().w_full().when(!is_first, |made| made.border_t_1().border_color(line)).child(self.good(good, theme, cx)).into_any_element()
+            if view == View::List { self.good(good, theme, cx) } else { self.good_cell(good, view, lang, cx) }
         }, fold).lines
     }
 
