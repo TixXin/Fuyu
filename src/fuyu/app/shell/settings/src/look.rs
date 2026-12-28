@@ -62,6 +62,14 @@ const TOWARDS: [(FadeToward, Choice); 3] = [
     (FadeToward::Up, ("up", "向上", "Up")),
 ];
 
+pub(crate) fn curve_said(now: FadeCurve) -> (&'static str, &'static str) {
+    CURVES.iter().find(|(curve, _)| *curve == now).map_or(("", ""), |(_, (_, zh, en))| (*zh, *en))
+}
+
+pub(crate) fn toward_said(now: FadeToward) -> (&'static str, &'static str) {
+    TOWARDS.iter().find(|(toward, _)| *toward == now).map_or(("", ""), |(_, (_, zh, en))| (*zh, *en))
+}
+
 fn one_of<T: Copy + PartialEq>(all: &[(T, Choice)], now: T, lang: Lang) -> Control {
     Control::Choice {
         options: all.iter().map(|(_, (id, zh, en))| Opt::new(*id, say((zh, en), lang))).collect(),

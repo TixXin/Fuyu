@@ -35,6 +35,7 @@ impl Reading {
             Data::Ratio(value) => format!("{}{}", percentage(*value), say(PERCENT, lang)),
             Data::Seconds(value) => format!("{value}{}", Word::NoticeSeconds.text(lang)),
             Data::Switch(on) => if *on { Word::NoticeOn } else { Word::NoticeOff }.text(lang).to_owned(),
+            Data::Picked(words) => say(*words, lang).to_string(),
             Data::Shade(Shade::System) => Word::FollowSystem.text(lang).to_owned(),
             Data::Shade(Shade::Light) => say(("浅色", "Light"), lang).to_string(),
             Data::Shade(Shade::Dark) => say(("深色", "Dark"), lang).to_string(),

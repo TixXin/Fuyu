@@ -10,6 +10,7 @@ pub(super) enum Data {
     Shade(Shade),
     Color(Option<u32>),
     Switch(bool),
+    Picked((&'static str, &'static str)),
 }
 
 impl Data {
@@ -17,6 +18,13 @@ impl Data {
         Some(match key {
             "look/font_scale" => Self::Ratio(settings.font_scale),
             "look/opacity" => Self::Ratio(settings.opacity),
+            "look/fade_start" => Self::Ratio(settings.fade_start),
+            "look/fade_end" => Self::Ratio(settings.fade_end),
+            "look/fade_floor" => Self::Ratio(settings.fade_floor),
+            "look/fade_curve" => Self::Picked(look::curve_said(settings.fade_curve)),
+            "look/fade_toward" => Self::Picked(look::toward_said(settings.fade_toward)),
+            "look/fade_color" => Self::Color(settings.fade_color),
+            "look/fade_bar" => Self::Switch(settings.fade_bar),
             "look/island_opacity" => Self::Ratio(settings.island_opacity),
             TARGET => Self::Ratio(settings.idle_dim_opacity),
             SECONDS => Self::Seconds(settings.idle_dim_seconds),
