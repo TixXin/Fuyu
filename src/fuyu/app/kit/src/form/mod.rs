@@ -517,7 +517,7 @@ impl Form {
                 }
                 .into_any_element()
             }
-            Control::Custom(draw) => draw(window, cx),
+            Control::Custom(draw) | Control::CustomEditor { draw, .. } => draw(window, cx),
         }
     }
 
@@ -556,7 +556,7 @@ impl Form {
             Control::Select { options, .. } => Some(spec::select_width(options)),
             Control::Text { .. } => Some(180.0),
             Control::Number { .. } | Control::Time { .. } => Some(132.0),
-            Control::Custom(_) if field.beside => Some(200.0),
+            Control::Custom(_) | Control::CustomEditor { .. } if field.beside => Some(200.0),
             _ => None,
         };
         let holder = div().max_w_full().map(|made| match wide {
