@@ -241,12 +241,6 @@ impl Page {
     pub(in crate::fresh) fn has_trouble(&self) -> bool {
         self.notices.iter().any(|notice| notice.outcome.problem())
     }
-
-    pub(in crate::fresh) fn said(&self, lang: Lang) -> Option<SharedString> {
-        let notice = self.notices.last().filter(|notice| !notice.outcome.problem())?;
-        let word = if matches!(notice.outcome, Outcome::Undone) { Word::UndoneSetting } else { Word::SavedSetting };
-        Some(format!("{} · {}", notice.title(lang), word.text(lang)).into())
-    }
 }
 
 impl FreshSettings {

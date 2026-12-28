@@ -407,13 +407,16 @@ impl FreshSettings {
         }
     }
 
-    fn tab_said(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let (message, can_undo) = self.tab_news(theme.lang)?;
-        let this = cx.weak_entity();
-        let undo = can_undo.then(|| Button::undo("undo-tab", Word::UndoSetting.shared(theme.lang), UNDO_KEYS).on_press(move |window, cx| {
-            let _ = this.update(cx, |this, cx| this.undo_tab(window, cx));
-        }));
-        Some(super::body::docked(super::body::said("tab-news", message, undo, theme)))
+    fn tab_undo(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.tab_undoable() {
+            let this = cx.weak_entity();
+            return Some(Button::undo("undo-tab", Word::UndoSetting.shared(theme.lang), UNDO_KEYS).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.undo_tab(window, cx));
+            }).into_any_element());
+        }
+        self.topic_failed().then(|| div().px(theme.space(Size::S))
+            .child(app_kit::text::Text::plain("undo-failed", Word::UndoFailed.shared(theme.lang)).size(Size::S).paint(app_kit::Tone::Danger))
+            .into_any_element())
     }
 
     fn tab_body(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -462,7 +465,7 @@ impl FreshSettings {
         Some(super::body::docked(div().w_full().flex().flex_col().gap(theme.space(Size::S)).children(told).into_any_element()))
     }
 
-    pub(super) fn home(&self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn home(&mut self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let one = f32::from(window.rem_size()) / 16.0;
         let sheet = f32::from(window.viewport_size().height) / one - Strip::HEIGHT;
         let tall = if self.stage.island.is_none() {
@@ -473,7 +476,8 @@ impl FreshSettings {
         if self.loaded {
             self.prepare_mist(cx);
         }
-        let card = self.desk(theme, tall, window, cx);
+        let stamp = self.undo_stamp * 2 + u64::from(self.topic_failed());
+        let card = self.desk(theme, tall, window, cx).corner(stamp, self.tab_undo(theme, cx));
         let scroll = self.scroll.clone();
         let wheel = div().absolute().inset_0()
             .on_scroll(move |event, window, cx| {
@@ -510,6 +514,6 @@ impl FreshSettings {
             }
         }).absolute().inset_0();
         div().relative().size_full().flex().flex_col().children(above).child(editor)
-            .children(self.tab_trouble(theme, cx)).children(self.tab_said(theme, cx)).child(measured).into_any_element()
+            .children(self.tab_trouble(theme, cx)).child(measured).into_any_element()
     }
 }

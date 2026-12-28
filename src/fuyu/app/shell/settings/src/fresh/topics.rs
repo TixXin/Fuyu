@@ -597,6 +597,10 @@ impl FreshSettings {
         self.topics.done.as_ref().is_some_and(|done| pages::is_same_place(&done.page, &self.at) && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
     }
 
+    pub(super) fn topic_failed(&self) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| done.stage == Stage::Missed && pages::is_same_place(&done.page, &self.at))
+    }
+
     pub(super) fn topic_said(&self, lang: Lang) -> Option<SharedString> {
         let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && (self.problem.is_none() || done.stage == Stage::Missed))?;
         let word = if done.undone && !self.tab_writing() { Word::UndoneSetting } else { done.stage.word() };

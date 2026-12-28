@@ -1,8 +1,8 @@
-use app_kit::{Lang, form::FormEvent};
-use gpui::{App, Context, SharedString, Window};
+use app_kit::form::FormEvent;
+use gpui::{App, Context, Window};
 
 use super::{FreshSettings, backup, pages};
-use crate::{Word, pages::{GENERAL, NOTICES}};
+use crate::pages::{GENERAL, NOTICES};
 
 
 pub(super) const KEYS: &str = "Ctrl+Z";
@@ -28,6 +28,7 @@ impl FreshSettings {
             self.undos.remove(0);
         }
         self.undos.push(what);
+        self.undo_stamp += 1;
     }
 
     pub(super) fn undid(&mut self, what: UndoOf) {
@@ -89,20 +90,8 @@ impl FreshSettings {
         if self.last_undo() == Some(what) { KEYS } else { "" }
     }
 
-    pub(super) fn tab_news(&self, lang: Lang) -> Option<(SharedString, bool)> {
-        if self.stage.pending_edits > 0 || self.stage.is_busy() {
-            return Some((Word::SavingSetting.shared(lang), false));
-        }
-        let last = self.last_undo().filter(|last| *last != UndoOf::Restore);
-        let saved = |what: Word| format!("{} · {}", what.text(lang), Word::SavedSetting.text(lang)).into();
-        let message = match last {
-            Some(UndoOf::Bar) => saved(Word::BarItems),
-            Some(UndoOf::Tabs) => saved(Word::TabsTitle),
-            Some(UndoOf::Theme) => saved(Word::Themes),
-            Some(UndoOf::Page) => self.appearance.said(lang).unwrap_or_else(|| saved(Word::TabLook)),
-            _ => self.topic_said(lang)?,
-        };
-        Some((message, last.is_some()))
+    pub(super) fn tab_undoable(&self) -> bool {
+        self.last_undo().is_some_and(|last| last != UndoOf::Restore)
     }
 
     pub(super) fn undo_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
