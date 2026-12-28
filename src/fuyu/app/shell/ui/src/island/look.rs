@@ -220,7 +220,7 @@ impl Render for Island {
         if frame.expanded > 0.0 && let Some(more) = &more {
             corner.1 = more.fit_top(corner.1, frame.shape.height);
         }
-        let shape = outline(frame.shape, corner, self.put.hugs_the_top());
+        let shape = outline(frame.shape, corner, self.put.hugs_the_top(), self.settings.corner_exponent());
         let shape = match self.lines.notch() {
             Some(notch) => behind(notch, shape),
             None => shape,

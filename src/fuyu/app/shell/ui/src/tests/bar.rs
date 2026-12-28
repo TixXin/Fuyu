@@ -385,9 +385,10 @@ fn a_draft_uses_new_entries_and_cancel_restores_the_latest_saved_places(cx: &mut
 fn a_corner_tried_on_the_picture_goes_back_to_the_latest_saved_one(cx: &mut TestAppContext) {
     let mut bench = bench_with(cx, IslandSettings { corner_radius: 24.0, ..wide() });
     let picture = bench.cx.update(|_, cx| Island::picture_of(&bench.island, cx));
-    let tries = |bench: &mut Bench<'_>, corner| {
+    let tries = |bench: &mut Bench<'_>, corner: Option<f64>| {
         bench.cx.update(|_, cx| picture.update(cx, |island, cx| {
-            island.try_picture_corner(corner, cx);
+            let tried = corner.map(|corner_radius| IslandSettings { corner_radius, ..wide() });
+            island.try_picture_corner(tried.as_ref(), cx);
             island.settings().corner_radius
         }))
     };

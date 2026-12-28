@@ -7,7 +7,7 @@ use app_shell_core::{
         items::{Placement, Zone},
         room::{MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode},
     },
-    settings::{IslandForm, IslandSettings},
+    settings::{IslandForm, IslandSettings, MAX_BAR_CORNER_RADIUS},
 };
 use gpui::SharedString;
 
@@ -137,6 +137,17 @@ pub const PARTS: &[Part] = &[
                 Kind::Slide {
                     min: 30.0,
                     max: 44.0,
+                    step: 1.0,
+                    unit: PIXELS,
+                },
+            )
+            .item(),
+            row(
+                "bar_corner_radius",
+                ("收起的岛圆角", "Collapsed island corners"),
+                Kind::Slide {
+                    min: 0.0,
+                    max: MAX_BAR_CORNER_RADIUS,
                     step: 1.0,
                     unit: PIXELS,
                 },

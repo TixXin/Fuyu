@@ -92,6 +92,7 @@ pub enum BarResize {
 
 pub const MIN_PANEL_HEIGHT: f64 = 320.0;
 pub const MAX_CORNER_RADIUS: f64 = 60.0;
+pub const MAX_BAR_CORNER_RADIUS: f64 = 22.0;
 pub const MAX_OPEN_DELAY_MS: f64 = 1_000.0;
 pub const MAX_CLOSE_DELAY_MS: f64 = 2_000.0;
 pub const MAX_SWITCH_DELAY_MS: f64 = 1_000.0;
@@ -125,6 +126,8 @@ pub struct IslandSettings {
     pub page_sizes: BTreeMap<String, PanelSize>,
     pub same_size_everywhere: bool,
     pub corner_radius: f64,
+    pub bar_corner_radius: f64,
+    pub corner_smoothing: f64,
     pub bar_height: f64,
     pub collapsed_scale: f64,
     pub expanded_scale: f64,
@@ -183,6 +186,8 @@ impl Default for IslandSettings {
             page_sizes: BTreeMap::new(),
             same_size_everywhere: false,
             corner_radius: 24.0,
+            bar_corner_radius: MAX_BAR_CORNER_RADIUS,
+            corner_smoothing: 100.0,
             bar_height: BAR_HEIGHT,
             collapsed_scale: 1.0,
             expanded_scale: 1.0,
@@ -233,6 +238,11 @@ fn within(value: f64, usual: f64, least: f64, most: f64) -> f64 {
 }
 
 impl IslandSettings {
+    #[must_use]
+    pub fn corner_exponent(&self) -> f32 {
+        (1.0 + self.corner_smoothing as f32 / 100.0).exp2()
+    }
+
     pub fn cleaned(self) -> Self {
         let usual = Self::default();
         let panel = self.panel.clamped().unwrap_or(usual.panel);
@@ -268,6 +278,8 @@ impl IslandSettings {
                 0.0,
                 MAX_CORNER_RADIUS,
             ),
+            bar_corner_radius: within(self.bar_corner_radius, usual.bar_corner_radius, 0.0, MAX_BAR_CORNER_RADIUS),
+            corner_smoothing: within(self.corner_smoothing, usual.corner_smoothing, 0.0, 100.0),
             collapsed_scale: within(self.collapsed_scale, 1.0, 0.75, 1.4),
             expanded_scale: within(self.expanded_scale, 1.0, 0.75, 1.4),
             side_height: match self.side_height {

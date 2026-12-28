@@ -136,11 +136,7 @@ fn paint_corner(handle: Handle, above: bool, shape: Outline, color: Hsla, window
     let mut path = PathBuilder::stroke(px(2.0));
     path.move_to(point(px(x), px(y + down * (round + MARK_TAIL))));
     path.line_to(point(px(x), px(y + down * round)));
-    if shape.smooth {
-        turn(&mut path, point(px(x), px(y + down * round)), point(px(x), px(y)), point(px(x + inward * round), px(y)));
-    } else {
-        path.arc_to(point(px(round), px(round)), px(0.0), false, handle.is_left() == above, point(px(x + inward * round), px(y)));
-    }
+    turn(&mut path, point(px(x), px(y + down * round)), point(px(x), px(y)), point(px(x + inward * round), px(y)), shape.exponent);
     path.line_to(point(px(x + inward * (round + MARK_TAIL)), px(y)));
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
@@ -260,7 +256,7 @@ impl Island {
             top_radius: grown(drawn.top_radius, reach.top),
             bottom_radius: grown(drawn.bottom_radius, reach.bottom),
             shoulder: 0.0,
-            smooth: drawn.smooth,
+            exponent: drawn.exponent,
         })
     }
 

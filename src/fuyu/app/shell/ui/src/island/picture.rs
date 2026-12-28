@@ -28,7 +28,7 @@ const CLOSE_REACH: f32 = 18.0;
 pub(super) struct Picture {
     size: (f32, f32),
     saved_bar_items: Option<Vec<Placement>>,
-    saved_corner: Option<f64>,
+    saved_corners: Option<Corners>,
     saved_size: Option<Box<IslandSettings>>,
     saved_trail: Option<Vec<TrailEntry>>,
     shown: Option<String>,
@@ -86,6 +86,16 @@ impl Host for Quiet {
     fn told(&self, _: Deed, _: &mut App) {}
 }
 
+type Corners = [f64; 3];
+
+fn corners(settings: &IslandSettings) -> Corners {
+    [settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing]
+}
+
+fn wear_corners(settings: &mut IslandSettings, [panel, bar, smoothing]: Corners) {
+    (settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing) = (panel, bar, smoothing);
+}
+
 fn stays_put(settings: &IslandSettings) -> IslandSettings {
     let mut still = IslandSettings { hover_takes_keyboard: false, ..settings.clone() };
     still.tuck = IslandSettings::default().tuck;
@@ -113,8 +123,9 @@ impl Island {
             *saved = std::mem::take(&mut settings.bar_items);
             settings.bar_items = std::mem::take(&mut self.settings.bar_items);
         }
-        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_corner.as_mut()) {
-            *saved = std::mem::replace(&mut settings.corner_radius, self.settings.corner_radius);
+        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_corners.as_mut()) {
+            *saved = corners(&settings);
+            wear_corners(&mut settings, corners(&self.settings));
         }
         if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_size.as_mut()) {
             wear_size(saved, &settings);
@@ -206,17 +217,18 @@ impl Island {
         cx.notify();
     }
 
-    pub fn try_picture_corner(&mut self, corner: Option<f64>, cx: &mut Context<Self>) {
+    pub fn try_picture_corner(&mut self, tried: Option<&IslandSettings>, cx: &mut Context<Self>) {
         let Some(picture) = &mut self.picture else { return };
-        let current = &mut self.settings.corner_radius;
-        let next = match corner {
-            Some(corner) => {
-                picture.saved_corner.get_or_insert(*current);
-                corner
+        let before = corners(&self.settings);
+        let next = match tried {
+            Some(tried) => {
+                picture.saved_corners.get_or_insert(before);
+                corners(tried)
             }
-            None => picture.saved_corner.take().unwrap_or(*current),
+            None => picture.saved_corners.take().unwrap_or(before),
         };
-        if (std::mem::replace(current, next) - next).abs() > f64::EPSILON {
+        if before != next {
+            wear_corners(&mut self.settings, next);
             cx.notify();
         }
     }

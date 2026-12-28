@@ -118,7 +118,7 @@ impl FreshSettings {
         let mut next = self.known.island.clone();
         if island::store(&mut next, &self.known.facts, &event.key, &Value::Number(event.value)) {
             self.stage.try_size(Some(&next), cx);
-            self.stage.try_corner(Some(next.corner_radius), cx);
+            self.stage.try_corner(Some(&next), cx);
         }
     }
 }

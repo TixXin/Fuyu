@@ -248,14 +248,14 @@ impl Mark {
             Shape::Whole => line(&|path| {
                 path.move_to(point(left, top + above));
                 path.line_to(point(left, bottom - below));
-                turn(path, point(left, bottom - below), point(left, bottom), point(left + below, bottom));
+                turn(path, point(left, bottom - below), point(left, bottom), point(left + below, bottom), island.exponent);
                 path.line_to(point(right - below, bottom));
-                turn(path, point(right - below, bottom), point(right, bottom), point(right, bottom - below));
+                turn(path, point(right - below, bottom), point(right, bottom), point(right, bottom - below), island.exponent);
                 path.line_to(point(right, top + above));
                 if above > px(0.0) {
-                    turn(path, point(right, top + above), point(right, top), point(right - above, top));
+                    turn(path, point(right, top + above), point(right, top), point(right - above, top), island.exponent);
                     path.line_to(point(left + above, top));
-                    turn(path, point(left + above, top), point(left, top), point(left, top + above));
+                    turn(path, point(left + above, top), point(left, top), point(left, top + above), island.exponent);
                 }
             }, window),
         }

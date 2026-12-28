@@ -24,7 +24,7 @@ use app_kit::{
     unit,
 };
 use app_shell_native::wallpaper::{self, Picture};
-use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::Material};
+use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::{IslandSettings, Material}};
 use app_shell_ui::{Backing, BarFrame, Island, material_picture};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
@@ -86,9 +86,9 @@ impl Stage {
         self.island.as_ref().is_some_and(|island| island.read(cx).is_open())
     }
 
-    pub(super) fn try_corner(&self, corner: Option<f64>, cx: &mut App) {
+    pub(super) fn try_corner(&self, corners: Option<&IslandSettings>, cx: &mut App) {
         if let Some(island) = &self.island {
-            island.update(cx, |island, cx| island.try_picture_corner(corner, cx));
+            island.update(cx, |island, cx| island.try_picture_corner(corners, cx));
         }
     }
 

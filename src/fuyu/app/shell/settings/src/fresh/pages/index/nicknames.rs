@@ -11,6 +11,7 @@ pub(super) const NICKNAMES: &[(&str, &[&str])] = &[
     ("look|look/fade", &["渐隐", "渐变", "面板渐隐", "淡出", "过渡透明", "gradient", "fade out"]),
     ("look|look/material", &["材质", "玻璃", "透明", "磨砂", "毛玻璃", "液态玻璃", "亚克力", "云母", "liquid glass", "glass", "blur", "acrylic", "mica"]),
     ("panel|island/corner_radius", &["圆角", "圆一点", "方一点", "岛的圆角", "rounded", "corner"]),
+    ("panel|island/corner_smoothing", &["圆角", "超椭圆", "连续曲率", "平滑圆角", "squircle", "smooth corner"]),
     ("home|island/shows_name", &["在岛上显示名字", "island name"]),
     ("motion|island/motion.reduced", &["动画太多", "关动画", "关掉动画", "动效", "卡顿", "耗电", "省电", "发热", "晕", "battery", "lag", "slow"]),
     ("motion", &["动画", "弹跳", "回弹", "animations"]),

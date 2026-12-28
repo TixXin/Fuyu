@@ -10,7 +10,7 @@ use gpui::SharedString;
 
 use crate::{
     Facts,
-    row::{Item, Kind, Own, PIXELS, Part, key, row, say},
+    row::{Item, Kind, Own, PERCENT, PIXELS, Part, key, row, say},
 };
 
 const PAGES: &str = "layout.pages";
@@ -74,6 +74,21 @@ pub const CORNERS: &[Part] = &[Part {
                 step: 1.0,
                 unit: PIXELS,
             },
+        )
+        .item(),
+        row(
+            "corner_smoothing",
+            ("圆角曲线", "Corner curve"),
+            Kind::Slide {
+                min: 0.0,
+                max: 100.0,
+                step: 5.0,
+                unit: PERCENT,
+            },
+        )
+        .help(
+            "0 是普通圆弧，越大过渡越长、看着越方。收起和展开都用它",
+            "0 is a plain arc. Higher eases in longer and looks squarer. Used open and closed",
         )
         .item(),
     ],
