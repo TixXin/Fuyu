@@ -167,7 +167,7 @@ impl RenderOnce for Code {
             .relative()
             .w_full()
             .min_w_0()
-            .rounded(theme.radius(Radius::Medium))
+            .rounded(theme.around(Radius::Medium, theme.space(Size::Xs)))
             .bg(colors.sunken)
             .child(
                 div()

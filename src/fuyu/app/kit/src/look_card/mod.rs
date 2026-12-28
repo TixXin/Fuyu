@@ -214,7 +214,7 @@ impl RenderOnce for LookCard {
             .w_full()
             .min_w_0()
             .p(unit(AROUND))
-            .rounded(theme.radius(Radius::Large))
+            .rounded(theme.around(Radius::Medium, unit(AROUND + EDGE)))
             .border(px(EDGE))
             .border_color(transparent_black())
             .bg(around)

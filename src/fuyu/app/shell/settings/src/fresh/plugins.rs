@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::{HashMap, HashSet, hash_map::Entry as Slot
 
 use app_kernel::{Status, supports_runtime};
 use app_kit::{
-    Lang, Opt, Radius, Size, Theme, Tone,
+    Lang, Opt, Size, Theme, Tone,
     button::Button,
     choice::Choice,
     empty::{Empty, EmptyKind},
@@ -313,7 +313,7 @@ impl FreshSettings {
             };
             let theme = Theme::of(cx).on_sheet(self.ground);
             let tall = (Entry::HEIGHT + BETWEEN) * count as f32 + AROUND * 2.0;
-            div().w_full().h(unit(tall)).max_h_full().p(unit(AROUND)).rounded(theme.radius(Radius::Large)).bg(theme.colors.card).overflow_hidden()
+            div().w_full().h(unit(tall)).max_h_full().p(unit(AROUND)).rounded(unit(Entry::ROUND + AROUND)).bg(theme.colors.card).overflow_hidden()
                 .child(uniform_list("plugins", count, draw).track_scroll(&self.shelf.scroll).size_full())
                 .into_any_element()
         };

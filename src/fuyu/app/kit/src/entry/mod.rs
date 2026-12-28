@@ -18,6 +18,7 @@ pub struct Entry {
 }
 
 impl Entry {
+    pub const ROUND: f32 = 10.0;
     pub const HEIGHT: f32 = 58.0;
 
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
@@ -84,7 +85,7 @@ impl RenderOnce for Entry {
             .w_full()
             .h(unit(Self::HEIGHT))
             .px(unit(12.0))
-            .rounded(unit(10.0))
+            .rounded(unit(Self::ROUND))
             .border(px(1.5))
             .border_color(transparent_black())
             .flex()
