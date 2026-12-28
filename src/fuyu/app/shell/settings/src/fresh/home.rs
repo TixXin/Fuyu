@@ -201,7 +201,12 @@ impl FreshSettings {
         let drawn = island.clone();
         let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
         let mist = self.stage.mist(island.read(cx).picture_material());
-        let foot = DeskCard::FOOT * f32::from(window.rem_size()) / 16.0;
+        let has_sides = matches!(self.at.as_ref(), crate::pages::LOOK | pages::MATERIAL);
+        if has_sides {
+            card = card.above(self.side_pill(theme, cx));
+        }
+        let under = DeskCard::FOOT + if has_sides { DeskCard::ABOVE } else { 0.0 };
+        let foot = under * f32::from(window.rem_size()) / 16.0;
         let tucks = self.stage.acting.as_ref().and_then(|acting| acting.tucks(&self.known.island.tuck));
         card = card.picture(self.picture_theme(cx), move |size, window, cx| {
             let room = (f32::from(size.width), (f32::from(size.height) - foot).max(0.0));

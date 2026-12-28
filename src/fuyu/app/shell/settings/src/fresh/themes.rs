@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Look, Opt, Size, Spec, Theme, Tone,
+    Lang, Look, Size, Spec, Theme, Tone,
     button::Button,
     look_card::{Colors, LookCard, LookWall, Pane},
     side_shell::SideShell,
     text::Text,
-    choice::Choice,
+    tab_pill::TabPill,
 };
 use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset};
 use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
@@ -15,11 +15,11 @@ use super::{FreshSettings, pages, kept::read, undo::UndoOf};
 use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
 const FADE_TIP: Say = ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out");
-const SIDES: Say = ("现在改的是", "Changing");
-const FOLLOWS: Say = ("现在跟展开后一样", "Same as when open");
-const OWN: Say = ("单独设置中。选跟展开后一样的就改回去", "Set on its own. Pick the one used when open to follow it again");
-const LEAD: Say = ("没单独设过的，小卡片和收起时都跟着它", "The small card and the closed island follow it unless set on their own");
-const NOTCH: Say = ("带刘海的屏幕上，收起时一直是纯黑", "On a screen with a notch it is always black while closed");
+const LEAD: Say = ("展开后的材质，没单独设过的都跟着它", "Used when open, and by the others unless set on their own");
+const PEEK_FOLLOWS: Say = ("小卡片现在跟展开后一样", "The small card is the same as when open");
+const PEEK_OWN: Say = ("小卡片单独设置中，选跟展开后一样的就改回去", "The small card has its own. Pick the open one to follow again");
+const CLOSED_FOLLOWS: Say = ("收起时跟展开后一样，带刘海的屏幕固定纯黑", "Closed is the same as when open. Always black on a notch screen");
+const CLOSED_OWN: Say = ("收起时单独设置中，带刘海的屏幕固定纯黑", "Closed has its own. Always black on a notch screen");
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
 
@@ -237,7 +237,7 @@ impl FreshSettings {
         let is_worn = PRESETS.iter().any(|preset| look.wears(preset));
         let is_faded = FadePreset::ALL.into_iter().any(|preset| look.fades_like(preset));
         let parts = [
-            (pages::MATERIAL, Word::Materials, Word::MaterialsTip.shared(lang)),
+            (pages::MATERIAL, Word::Materials, self.material_tip(lang)),
             (pages::COLORS, Word::Themes, if is_worn { Word::ThemesTip } else { Word::ThemesOwn }.shared(lang)),
             (pages::FADE, Word::TabFade, if is_faded { say(FADE_TIP, lang) } else { Word::ThemesOwn.shared(lang) }),
         ];
@@ -307,26 +307,41 @@ impl FreshSettings {
         });
         let columns = columns(window);
         let wall = LookWall::new("material-cards", Word::Materials.shared(lang), if columns >= 6 { 5 } else { columns.min(3) }).cards(cards);
+        wall.into_any_element()
+    }
+
+    fn material_tip(&self, lang: Lang) -> SharedString {
+        let side = self.stage.side;
+        let has_own = side.own(&self.known.look.shown).is_some();
+        say(match (side, has_own) {
+            (Side::Open, _) => LEAD,
+            (Side::Peek, false) => PEEK_FOLLOWS,
+            (Side::Peek, true) => PEEK_OWN,
+            (Side::Closed, false) => CLOSED_FOLLOWS,
+            (Side::Closed, true) => CLOSED_OWN,
+        }, lang)
+    }
+
+    pub(super) fn side_pill(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
         let this = cx.weak_entity();
-        let options = Side::ALL.map(|(_, id, name)| Opt::new(id, say(name, lang)));
-        let picked = Side::ALL.into_iter().filter(|(one, ..)| *one == side).map(|(_, id, _)| id);
-        let choice = Choice::new("material-side", say(SIDES, lang), options).picked(picked).on_pick(move |picks, window, cx| {
-            let found = Side::ALL.into_iter().find(|(_, id, _)| picks.first().is_some_and(|pick| pick.as_ref() == *id));
+        let side = self.stage.side;
+        let mut pill = TabPill::new("material-side", Word::Materials.shared(lang)).icons(false).small();
+        for (one, id, name) in Side::ALL {
+            pill = pill.tab(id, say(name, lang), "circle");
+            if one == side {
+                pill = pill.picked(id);
+            }
+        }
+        let pill = pill.on_pick(move |picked, window, cx| {
+            let found = Side::ALL.into_iter().find(|(_, id, _)| picked.as_ref() == *id);
             if let Some((side, ..)) = found {
                 let _ = this.update(cx, |this, cx| this.change_side(side, window, cx));
             }
         });
-        let state = match side {
-            Side::Open => LEAD,
-            _ if own.is_some() => OWN,
-            _ => FOLLOWS,
-        };
-        let note = |id: &'static str, words: Say| Text::plain(id, say(words, lang)).size(Size::S).paint(Tone::Dim);
-        div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
-            .child(div().w_full().px(theme.space(Size::Xs)).child(choice))
-            .child(div().w_full().px(theme.space(Size::Xs)).child(note("side-state", state)))
-            .child(wall)
-            .children((side == Side::Closed).then(|| div().w_full().px(theme.space(Size::Xs)).child(note("side-notch", NOTCH))))
+        div().flex().items_center().gap(theme.space(Size::S)).pl(theme.space(Size::M))
+            .child(Text::plain("side-label", Word::Materials.shared(lang)).size(Size::S).paint(Tone::Dim))
+            .child(pill)
             .into_any_element()
     }
 }
