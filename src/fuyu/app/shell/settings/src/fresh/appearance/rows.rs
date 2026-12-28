@@ -67,7 +67,7 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
         }
     }
     text.fields.sort_by_key(|field| field.key != SCALE);
-    vec![text, colors, opacity]
+    vec![colors, text, opacity]
 }
 
 fn gate(field: &mut Field, snapshot: &LookSnapshot, lang: Lang) {

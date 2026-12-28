@@ -38,6 +38,7 @@ pub mod stack;
 pub mod strip;
 pub mod switch_table;
 pub mod table;
+pub mod tab_pill;
 pub mod tabs;
 pub mod text;
 pub mod textarea;
