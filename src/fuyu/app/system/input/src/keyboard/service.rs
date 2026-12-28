@@ -27,7 +27,7 @@ impl<D: Desk> Contract for KeyboardService<D> {
             )));
         };
         let enter = request.enter;
-        let left = (self.leave)(owner(&caller));
+        let left = (self.leave)(owner(&caller), caller.by_user);
         let typer = Arc::clone(&self.typer);
         Box::pin(async move {
             let _ = left.await;
@@ -43,7 +43,7 @@ impl<D: Desk> Contract for KeyboardService<D> {
             return reply(Err(Error::invalid("unknown key")));
         };
         let modifiers = ordered_modifiers(&request.modifiers);
-        let left = (self.leave)(owner(&caller));
+        let left = (self.leave)(owner(&caller), caller.by_user);
         let typer = Arc::clone(&self.typer);
         Box::pin(async move {
             let _ = left.await;

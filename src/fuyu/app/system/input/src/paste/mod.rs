@@ -30,7 +30,7 @@ const SETTLE: Duration = Duration::from_millis(70);
 const PASTE_SETTLE: Duration = Duration::from_millis(250);
 const REMOTE_SETTLE: Duration = Duration::from_millis(350);
 
-pub type Leave = Arc<dyn Fn(&str) -> BoxFuture<'static, bool> + Send + Sync>;
+pub type Leave = Arc<dyn Fn(&str, bool) -> BoxFuture<'static, bool> + Send + Sync>;
 
 pub type Target = Arc<dyn Fn() -> Option<App> + Send + Sync>;
 

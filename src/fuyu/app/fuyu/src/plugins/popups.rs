@@ -17,7 +17,7 @@ use app_shell_core::{
     popup::{Anchor, Refusal, admit},
     taskbar::{SLOT_WIDTH_RANGE, State, TaskbarSettings},
 };
-use app_shell_ui::{Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHost, StripSpec}};
+use app_shell_ui::{NotBack, Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHost, StripSpec}};
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
@@ -703,16 +703,38 @@ impl Bridge {
         self.rooms.borrow().get(at).copied().filter(|_| at.surface.point == Point::Window)
     }
 
-    pub fn leave(&self, plugin: &str, cx: &mut App) -> Task<bool> {
+    pub fn leave(&self, plugin: &str, by_user: bool, island: impl FnOnce(&mut App) -> Task<Result<(), NotBack>>, cx: &mut App) -> Task<bool> {
         let open = self.popups.borrow().iter().filter(|(at, _)| &*at.plugin == plugin)
             .filter_map(|(_, held)| held.popup()).filter(|popup| popup.read(cx).is_open())
             .max_by_key(|popup| popup.read(cx).in_front());
-        let Some(popup) = open else { return Task::ready(false) };
+        let Some(popup) = open else { return self.leave_surfaces(plugin, by_user, island, cx) };
         let (left, plugin) = (popup.update(cx, Popup::leave), plugin.to_owned());
         cx.spawn(async move |_| {
             let result = left.await.inspect_err(|why| log::info!("the window under the pop-up of {plugin} did not come back: {why:?}")).is_ok();
             drop(popup);
             result
+        })
+    }
+
+    fn leave_surfaces(&self, plugin: &str, by_user: bool, island: impl FnOnce(&mut App) -> Task<Result<(), NotBack>>, cx: &mut App) -> Task<bool> {
+        let showing = by_user && self.shown.borrow().iter().any(|at| &*at.plugin == plugin && !matches!(at.surface.point, Point::Window | Point::Settings));
+        if !showing {
+            return Task::ready(false);
+        }
+        let mut ways = vec![island(cx)];
+        ways.extend(self.wings.all().into_iter().map(|wing| wing.update(cx, |wing, cx| wing.hand_back(cx))));
+        let tray = self.tray_card.borrow().clone();
+        ways.extend(tray.map(|card| card.update(cx, |card, cx| card.hand_back(cx))));
+        ways.extend(self.desktop().map(|desktop| desktop.update(cx, |desktop, cx| desktop.hand_back(cx))));
+        let plugin = plugin.to_owned();
+        cx.spawn(async move |_| {
+            for way in ways {
+                if let Err(why) = way.await {
+                    log::info!("the window under the surface of {plugin} did not come back: {why:?}");
+                    return false;
+                }
+            }
+            true
         })
     }
 

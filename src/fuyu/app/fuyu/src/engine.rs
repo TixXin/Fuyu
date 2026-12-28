@@ -143,9 +143,9 @@ fn asked_on(main: MainThread) -> system::Covering {
 }
 
 fn leaves(events: UnboundedSender<Event>) -> Leave {
-    Arc::new(move |plugin| {
+    Arc::new(move |plugin, by_user| {
         let (answer, left) = oneshot::channel();
-        drop(events.unbounded_send(Event::Leave { plugin: plugin.to_owned(), answer }));
+        drop(events.unbounded_send(Event::Leave { plugin: plugin.to_owned(), by_user, answer }));
         Box::pin(async move { left.await.unwrap_or(false) })
     })
 }

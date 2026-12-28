@@ -16,12 +16,12 @@ use app_shell_core::{
     },
     pages::start::{Opening, StartPage, active_page},
 };
-use app_shell_native::Reason;
+use app_shell_native::{Panel, Reason};
 use futures::channel::oneshot;
-use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Window, px};
+use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Task, Window, px};
 
 use super::{Face, Island, now, trail::{Drawn, Slot, TrailRoute}};
-use crate::{TrailReply, drag::is_beyond, host::Deed, panel::Pulse};
+use crate::{NotBack, TrailReply, back, drag::is_beyond, host::Deed, panel::Pulse};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
@@ -565,6 +565,22 @@ impl Island {
             seat.panel
                 .soon(|panel| panel.give_back_keyboard(Reason::Asked));
         }
+    }
+
+    pub fn hand_back(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), NotBack>> {
+        let Some(panel) = self.seat().map(|seat| seat.panel.clone()).filter(Panel::in_front) else {
+            return Task::ready(Ok(()));
+        };
+        let back = back::hand_back(&panel, cx);
+        if self.is_open() && self.collapse_rules().on_blur() {
+            self.fold(window, cx);
+        }
+        self.release_keyboard(window, cx);
+        back
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {

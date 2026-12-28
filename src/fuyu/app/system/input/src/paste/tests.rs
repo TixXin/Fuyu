@@ -267,8 +267,9 @@ fn service(desk: &Fake, comes_back: bool) -> PasteService<Fake> {
     let asked = desk.clone();
     PasteService {
         paster: Arc::new(Paster::new(desk.clone())),
-        leave: Arc::new(move |plugin| {
-            asked.note(format!("leave {plugin}"));
+        leave: Arc::new(move |plugin, by_user| {
+            let how = if by_user { " by the user" } else { "" };
+            asked.note(format!("leave {plugin}{how}"));
             Box::pin(async move { comes_back })
         }),
         target: Arc::new(|| {
@@ -305,6 +306,10 @@ fn the_pop_up_is_put_away_before_the_keys() {
     let stuck = Fake::facing(Window::default());
     assert_eq!(ask(&stuck, false).ok(), Some(Pasted::NoTarget));
     assert_eq!(stuck.done(), ["leave @a/history"]);
+    let pressed = Fake::facing(Window::default());
+    let pasted = oneshot::wait(service(&pressed, false).paste(user(), Paste::new()));
+    assert_eq!(pasted.ok(), Some(Pasted::NoTarget));
+    assert_eq!(pressed.done(), ["leave @a/history by the user"]);
 }
 
 #[test]

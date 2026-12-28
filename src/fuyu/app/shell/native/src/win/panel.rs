@@ -435,6 +435,16 @@ impl Panel {
         true
     }
 
+    #[must_use]
+    pub fn lender(&self) -> Option<isize> {
+        self.0.0.borrowed.borrow().lender()
+    }
+
+    #[must_use]
+    pub fn came_back(&self, lender: isize) -> bool {
+        order::front() == Some(HWND(lender as *mut _))
+    }
+
     pub fn give_back_keyboard(&self, why: Reason) {
         let previous = self.0.0.borrowed.borrow_mut().take(why);
         if why == Reason::Hover && self.0.0.borrowed.borrow().holds() {

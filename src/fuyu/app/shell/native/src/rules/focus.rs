@@ -28,6 +28,10 @@ impl Borrowed {
         }
     }
 
+    pub(crate) fn lender(&self) -> Option<isize> {
+        self.asked.or(self.hover)
+    }
+
     pub(crate) fn holds(&self) -> bool {
         self.asked.is_some()
     }
@@ -59,6 +63,17 @@ mod tests {
         borrowed.note(Reason::Asked, None);
         assert_eq!(borrowed.take(Reason::Asked), Some(3));
         assert_eq!(borrowed.take(Reason::Asked), None);
+    }
+
+    #[test]
+    fn the_lender_can_be_read_without_taking_it_back() {
+        let mut borrowed = Borrowed::default();
+        assert_eq!(borrowed.lender(), None);
+        borrowed.note(Reason::Hover, Some(5));
+        assert_eq!(borrowed.lender(), Some(5));
+        borrowed.note(Reason::Asked, Some(6));
+        assert_eq!(borrowed.lender(), Some(6));
+        assert_eq!(borrowed.take(Reason::Asked), Some(6));
     }
 
     #[test]

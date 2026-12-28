@@ -2666,7 +2666,7 @@ cx.run(async move { apps.info(Caller::default(), path).await }, Act::GotInfo);
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `paste` | `Paste { enter: bool }`：收起弹窗并向刚才的窗口发粘贴快捷键，可选再按回车 | `Pasted` |
+| `paste` | `Paste { enter: bool }`：把键盘交回刚才的窗口并发粘贴快捷键，可选再按回车 | `Pasted` |
 | `target` | `()`：粘贴会落到的程序 | `Option<App>` |
 | `paste_to` | `PasteTo { window: u64, text: String, submit: SubmitKey, preserve_clipboard: bool }`：聚焦指定窗口、写入并粘贴文本，可选按提交键并还原原剪贴板 | `Pasted` |
 | `send_key` | `WindowKey { window: u64, key: Key }`：聚焦指定窗口并发送控制键（现支持 `Key::Escape`） | `Pasted` |
@@ -2690,6 +2690,7 @@ cx.send(async move {
 - `paste_to`、`send_key` 只在用户刚点了按钮或触发命令后可用（`by_user`），后台自行调用失败并回 `unsupported`。`paste_to` 的 `text` 为空或含 NUL 回 `bad-params`。目标框禁止粘贴时改用下面的 `KeyboardV1`。
 - `Pasted` 有 `Sent`、`Elevated`、`Unpermitted`、`NoTarget`、`Protected`、`Unsaved`。用 `pasted.is_sent()` 判断是否送出。`paste_to` 和 `send_key` 碰到密码框、密码管理器回 `Protected`，碰到管理员窗口回 `Elevated`。
 - `paste_to` 的 `window` 填 `WindowsV1` 查到的窗口 `id`。`preserve_clipboard` 默认 `true`：先快照全格式剪贴板，临时写入标为不进剪贴板历史，粘贴前和按 `submit` 前两次核对未锁屏且前台仍是 `window`，最后在剪贴板未被他人改写时还原；快照或写剪贴板失败时什么都不按，回 `Unsaved`。`SubmitKey::CommandEnter` 在 Windows 发 `Ctrl+Enter`，在 Mac 发 `Command+Enter`。
+- 在弹窗、岛页、侧翼、托盘卡、桌面卡里点按钮都能调 `paste`：先写 `ClipboardV1`，再调它。弹窗会收起（常驻的小窗只交还键盘）；岛、侧翼和桌面卡交还键盘，没钉住的岛和侧翼顺手收起，托盘卡收起。插件没开弹窗时，只有用户刚点过或触发过命令（`by_user`）才会贴。原窗口已经关了、键盘没回到原窗口，回 `Pasted::NoTarget`，不会贴进别的程序。`keyboard/v1` 打字走同一套。Mac 上按程序认原窗口，同一个程序里原窗口关了、别的窗口顶上来的情况认不出。
 - 浮屿不监听用户在别的程序里按下的键。做顺序粘贴队列时，由用户在插件里触发下一条，收到 `Pasted::Sent` 回执后再把队列往前推一格。`Sent` 只表示按键发出去了，不保证目标程序接收了内容。
 - Mac 发按键和核对焦点需要系统「辅助功能」权限，未授权回 `Pasted::Unpermitted`。测试里 `fuyu_plugin::fake::Fake` 默认不带 `by_user`，测点击流程用 `FakePasting::for_clicks()`，单测无用户动作拦截用 `FakePasting::default()`。
 

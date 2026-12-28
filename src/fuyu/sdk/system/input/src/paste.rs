@@ -162,7 +162,9 @@ impl Pasted {
 service! {
     /// Pasting or sending control keys into the program the user was in or a chosen window.
     pub trait Pasting as PasteV1 = "paste/v1" {
-        /// Puts the pop-up away and pastes.
+        /// Hands the keyboard back to the window the user came from and pastes. Works from a
+        /// pop-up, an island page, a side wing, the tray card and a desktop card; without an open
+        /// pop-up it needs a recent user action. `NoTarget` when that window does not come back.
         async fn paste(Paste) -> Pasted;
         /// The program a paste would go to: the one in front, or the one under Fuyu's own windows
         /// while a pop-up is open. None when it cannot be told.
