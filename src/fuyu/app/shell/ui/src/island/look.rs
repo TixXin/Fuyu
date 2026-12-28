@@ -74,6 +74,7 @@ impl Island {
             share: self.picture_share(),
             scale: self.panel_scale() as f32,
             radius: (self.settings.corner_radius * self.panel_scale()) as f32,
+            locked: self.is_locked(),
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -256,6 +257,7 @@ impl Render for Island {
             }
             if self.shows_column() {
                 let column = self.draw_column(&theme, cx);
+                let column = self.with_lock(column, &theme, cx);
                 let inside = dressed(&theme, scaled(self.settings.collapsed_scale, column));
                 return layer(self.bar_size().0 as f32, frame.collapsed, inside);
             }
@@ -280,8 +282,10 @@ impl Render for Island {
                 items: &self.peek.item_spots,
                 routes: self.trail_routes(),
             };
-            let inside = dressed(&theme, scaled(self.settings.collapsed_scale, bar.draw(&theme, cx)));
-            layer(self.plan.width as f32, frame.collapsed, inside)
+            let drawn = bar.draw(&theme, cx);
+            let drawn = self.with_lock(drawn, &theme, cx);
+            let inside = dressed(&theme, scaled(self.settings.collapsed_scale, drawn));
+            layer(self.bar_size().0 as f32, frame.collapsed, inside)
         });
         let mut drawer = None;
         let expanded = (frame.expanded > 0.0)

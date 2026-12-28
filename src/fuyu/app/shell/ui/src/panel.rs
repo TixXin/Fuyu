@@ -57,6 +57,7 @@ pub struct Panel<'a> {
     pub share: f32,
     pub scale: f32,
     pub radius: f32,
+    pub locked: bool,
 }
 
 fn protect(
@@ -129,7 +130,7 @@ impl Panel<'_> {
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
-        let footer = (!is_tight && !must_read).then(|| footer(theme, inset, cx));
+        let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, inset, cx));
         panel
             .relative()
             .w(px(self.width))
@@ -465,13 +466,23 @@ fn circles(told: impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static) 
     div().flex().flex_none().items_center().gap(unit(BETWEEN)).on_children_prepainted(told)
 }
 
-fn footer(theme: &Theme, inset: f32, cx: &mut Context<Island>) -> impl IntoElement + use<> {
+fn footer(theme: &Theme, locked: bool, inset: f32, cx: &mut Context<Island>) -> impl IntoElement + use<> {
     let island = cx.weak_entity();
     let asking = island.clone();
+    let locking = island.clone();
     let ask = move |_: &mut Window, cx: &mut App| {
         drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
     };
+    let (icon, says, style) = if locked {
+        ("lock", Word::Unlock, ButtonStyle::Primary)
+    } else {
+        ("lock-open", Word::LockOpen, ButtonStyle::Ghost)
+    };
+    let lock = Button::icon_only("lock", icon, says.text(theme.lang)).style(style).on_press(move |window, cx| {
+        drop(locking.update(cx, |island, cx| island.toggle_lock(window, cx)));
+    });
     let buttons = circles(protect(island, |row| row))
+        .child(lock)
         .child(Button::icon_only("settings", "settings", Word::Settings.text(theme.lang)).on_press(ask));
     div().absolute().right(px(inset)).bottom(px(inset)).child(scope(Theme::of(cx), buttons).circles())
 }

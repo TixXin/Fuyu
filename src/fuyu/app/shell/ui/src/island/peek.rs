@@ -128,6 +128,7 @@ impl Island {
     fn can_peek_now(&self) -> bool {
         self.settings.trigger == Trigger::Preview
             && !self.is_open()
+            && !self.locked
             && !self.away.hidden
             && !self.away.is_away()
             && !self.away.yielding.tuck

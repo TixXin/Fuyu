@@ -24,7 +24,8 @@ impl Island {
     fn run_gesture(&mut self, gesture: &Gesture, window: &mut Window, cx: &mut Context<Self>) {
         match gesture {
             Gesture::Nothing => {}
-            Gesture::Toggle => self.toggle(OpenedBy::Click, window, cx),
+            Gesture::Toggle if !self.locked_shut() => self.toggle(OpenedBy::Click, window, cx),
+            Gesture::Toggle => {}
             _ => self.host.bar_gesture(gesture, cx),
         }
     }
