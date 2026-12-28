@@ -16,7 +16,7 @@ use app_system_base::{
     test_dir::TestDir,
 };
 use fuyu_system_capture::{
-    pick::{Button, Chosen, Fill, Finish, Level, LongShot, Open, Patch, Patching, Redact, SAVE, Then},
+    pick::{Button, Chosen, Fill, Finish, Level, LongShot, Open, Patch, Patching, Redact, SAVE, Shot, Then},
     screen::{Brightness, Display, Rect},
 };
 use serde_json::{Value, json};
@@ -445,7 +445,18 @@ fn a_picked_window_is_taken_alone_only_when_asked_and_the_system_can() {
         let (session, _) = rig.open(quiet().with_isolate_window(wanted));
         rig.pick(session, None);
         let event = rig.event();
-        assert_eq!(event["what"], "done");
-        assert_eq!(event.to_string().contains("\"isolated\":true"), isolated, "{event}");
+        let mut shot = json!({ "blob": 1, "area": { "x": 1, "y": 1, "width": 4, "height": 3 }, "display": "main", "window": "70" });
+        if isolated {
+            shot["isolated"] = json!(true);
+        }
+        assert_eq!(event["what"], json!({ "done": shot }), "{event}");
     }
+}
+
+#[test]
+fn what_old_plugins_send_and_keep_still_reads() {
+    let shot: Shot = serde_json::from_value(json!({ "blob": 1, "area": { "x": 1, "y": 1, "width": 4, "height": 3 }, "display": "main" })).expect("an old shot");
+    assert!(!shot.isolated);
+    let open: Open = serde_json::from_value(json!({ "windowsOnly": true })).expect("an old request");
+    assert_eq!(open, quiet());
 }
