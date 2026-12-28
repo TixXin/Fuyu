@@ -26,7 +26,7 @@ use crate::{
     beside,
     card_keys::CardKeys,
     chime::Chime,
-    dress::{dress, see_through},
+    dress::{carry_out, dress, see_through},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, ending, say_and_see_it_end},
     greeting::{about_backup, about_update, greeting},
@@ -130,6 +130,7 @@ pub enum Event {
     IslandKey(String),
     Popup { plugin: String, id: String },
     Leave { plugin: String, answer: oneshot::Sender<bool> },
+    Drag { files: Vec<std::path::PathBuf>, answer: oneshot::Sender<fuyu_system_input::drag::DragOutcome> },
     Work(Box<dyn FnOnce() + Send>),
 }
 
@@ -482,6 +483,7 @@ impl Front {
             }
             Event::IslandKey(command) => self.island_key(&command, cx),
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
+            Event::Drag { files, answer } => cx.update(|cx| carry_out(files, answer, cx)),
             Event::Leave { plugin, answer } => {
                 let left = cx.update(|cx| self.plugins.leave(&plugin, cx));
                 cx.spawn(async move |_| _ = answer.send(left.await)).detach();

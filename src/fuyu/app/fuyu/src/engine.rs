@@ -150,6 +150,14 @@ fn leaves(events: UnboundedSender<Event>) -> Leave {
     })
 }
 
+fn drags(events: UnboundedSender<Event>) -> system::Carry {
+    Arc::new(move |files| {
+        let (answer, ended) = oneshot::channel();
+        drop(events.unbounded_send(Event::Drag { files, answer }));
+        Box::pin(async move { ended.await.ok() })
+    })
+}
+
 fn moved(key: &str) -> String {
     if key.contains("Alt") { key.to_owned() } else { format!("Alt+{key}") }
 }
@@ -363,6 +371,7 @@ impl Engine {
         }
         let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone(), &levels));
         usable("pasting", system::paste(&kernel, leaves(setup.events.clone())));
+        usable("dragging", system::drag(&kernel, drags(setup.events.clone())));
         #[cfg(windows)]
         let covering: system::Covering = Arc::new(covered_screens);
         #[cfg(target_os = "macos")]

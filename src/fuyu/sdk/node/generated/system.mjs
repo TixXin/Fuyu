@@ -167,6 +167,8 @@ export default {
   "system.input.clipboard.GiveBack": ["object",{"loan":"u64"}],
   "system.input.clipboard.Watch": ["object",{"after?":["option","u64"]}],
   "system.input.clipboard.Change": ["object",{"seq?":"u64","atMs?":"i64","private?":"bool","remote?":"bool","writtenBy?":["option","String"],"program?":["option","system.input.clipboard.Program"],"kinds?":["array","system.input.clipboard.Kind"],"missing?":["array","system.input.clipboard.Kind"],"text?":["option","system.input.clipboard.Data"],"html?":["option","system.input.clipboard.Data"],"image?":["option","system.input.clipboard.ImageData"],"files?":["array","String"]}],
+  "system.input.drag.DragFiles": ["object",{"files":["array","String"]}],
+  "system.input.drag.DragOutcome": ["enum",{"dropped":null,"cancelled":null,"not-held":null,"busy":null,"unknown":null},null,"unknown"],
   "system.input.hotkey.Register": ["object",{"id":"String","accelerator":"String","force?":"bool"}],
   "system.input.hotkey.Unregister": ["object",{"id":"String"}],
   "system.input.hotkey.Check": ["object",{"accelerators":["array","String"]}],
