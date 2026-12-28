@@ -1,4 +1,6 @@
 mod adjust;
+#[cfg(test)]
+mod adjust_button;
 mod reveal;
 mod save;
 
@@ -9,7 +11,7 @@ use std::{
 };
 
 use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
-use app_kit::{button::Button, icon::IconSource};
+use app_kit::icon::IconSource;
 use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
 use app_shell_settings::widget_target::Place as WidgetPlace;
 use app_shell_ui::{
@@ -302,10 +304,10 @@ impl Bridge {
         }
     }
 
-    pub(super) fn adjust_button(&self) -> AnyElement {
-        let name = if self.chinese.get() { "调整布局" } else { "Edit layout" };
-        let button = Button::icon_only("fuyu-adjust", IconSource::Name("layout-grid".into()), name).on_press(adjust::press(self));
-        div().child(button).into_any_element()
+    pub(super) fn adjust_button(&self, window: &Window, cx: &App) -> AnyElement {
+        let preview = super::preview::in_settings(window)
+            || self.faces.borrow().previews.contains(&window.window_handle().window_id());
+        Board::adjust_button("fuyu-adjust", self.board().as_ref(), preview, adjust::press(self), cx)
     }
 
     pub(super) fn board_told(&self, deed: BoardDeed, cx: &mut App) {
