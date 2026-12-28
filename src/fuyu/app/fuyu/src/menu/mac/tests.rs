@@ -364,7 +364,7 @@ fn the_settings_are_opened_and_brought_back_on_the_page_they_were_on(cx: &mut Te
     let bench = bench(Lang::Zh, cx);
     let window = bench.open_settings(cx);
     bench.press(window, "cmd-,", cx);
-    assert_eq!((bench.page(cx).as_str(), cx.windows().len()), ("themes", 2));
+    assert_eq!((bench.page(cx).as_str(), cx.windows().len()), ("look", 2));
     bench.press(window, "cmd-w", cx);
     assert_eq!(cx.windows(), [bench.island.into()]);
     bench.press(bench.island, "cmd-,", cx);
@@ -379,7 +379,7 @@ fn settings_that_are_still_opening_keep_the_page_that_was_asked_for(cx: &mut Tes
         bench.settings.bring(cx);
     });
     bench.open_window(cx).downcast::<app_shell_settings::FreshSettings>().unwrap();
-    assert_eq!(bench.page(cx), "themes");
+    assert_eq!(bench.page(cx), "look");
 }
 
 #[gpui::test]
