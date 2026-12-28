@@ -61,6 +61,7 @@ struct Question {
 #[derive(Default)]
 pub(crate) struct Pressing {
     pub shortcut: Option<Shortcut>,
+    pub shortcut_layer: Option<gpui::EntityId>,
     pub press: Option<Press>,
     question: Option<Question>,
     asking: Option<Task<()>>,
@@ -284,6 +285,7 @@ impl Button {
             if state.shortcut.as_ref().map(|(words, _)| words) != local {
                 state.shortcut = local.and_then(|words| shortcut::read(words).map(|keys| (words.clone(), keys)));
             }
+            state.shortcut_layer = local.and_then(|_| crate::theme::Scope::current_shortcut_layer(cx));
             state.press = live.then_some(pressed);
             fresh && state.shortcut.is_some()
         });

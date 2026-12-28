@@ -45,6 +45,7 @@ impl FreshSettings {
             }).ok().flatten().unwrap_or_else(|| div().into_any_element())
         })
         .in_the_middle()
+        .own_shortcuts()
         .width(536.0)
         .name(summary.label)
         .open(review.open)

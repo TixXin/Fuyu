@@ -29,6 +29,7 @@ pub struct Popover {
     content: Draw,
     how: How,
     middle: bool,
+    own_shortcuts: bool,
     open: Option<bool>,
     width: f32,
     bare: bool,
@@ -50,7 +51,7 @@ struct Shown {
 
 impl Popover {
     fn made(id: impl Into<ElementId>, trigger: Trigger, content: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
-        Self { id: id.into(), name: SharedString::default(), trigger, content: Rc::new(content), how: How::Click, middle: false, open: None, width: WIDE, bare: false, on_open: None }
+        Self { id: id.into(), name: SharedString::default(), trigger, content: Rc::new(content), how: How::Click, middle: false, own_shortcuts: false, open: None, width: WIDE, bare: false, on_open: None }
     }
 
     pub fn new(id: impl Into<ElementId>, trigger: impl IntoElement, content: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
@@ -77,6 +78,11 @@ impl Popover {
 
     pub fn in_the_middle(mut self) -> Self {
         self.middle = true;
+        self
+    }
+
+    pub fn own_shortcuts(mut self) -> Self {
+        self.own_shortcuts = true;
         self
     }
 
@@ -216,6 +222,12 @@ impl RenderOnce for Popover {
             let top = crate::theme::popup_layer(cx, move |window, cx| {
                 let _ = close.update(cx, |shown, cx| shown.set(false, window, cx));
             });
+            let content = (self.content)(window, cx);
+            let content = if self.middle && takes && self.own_shortcuts && lively(cx) && !crate::shortcut::is_measuring(window, cx) {
+                crate::theme::scope(Rc::clone(&theme), content).shortcut_layer(state.entity_id()).into_any_element()
+            } else {
+                content
+            };
             let inner = div()
                 .id("sheet")
                 .role(if takes { Role::Dialog } else { Role::Tooltip })
@@ -224,7 +236,7 @@ impl RenderOnce for Popover {
                 .max_h(tallest)
                 .overflow_y_scroll()
                 .when(!self.bare, |made| made.p(theme.space(Size::L)))
-                .child((self.content)(window, cx))
+                .child(content)
                 .on_mouse_down_out(move |event: &MouseDownEvent, window, cx| {
                     if !top() { return; }
                     let at = event.position;
