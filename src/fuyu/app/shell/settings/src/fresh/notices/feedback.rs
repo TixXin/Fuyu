@@ -199,7 +199,7 @@ impl Page {
                         Some(Ok(_)) => {}
                     }
                 }
-                editor::bind(&mut field, snapshot);
+                editor::bind(&mut field, snapshot, self.revision, lang);
                 group.fields.push(field);
                 if key == MODE && (snapshot.values.mode != Mode::Panel || snapshot.seconds() == NoticeSeconds::Invalid)
                     && let Some(seconds) = detached.remove(SECONDS)
