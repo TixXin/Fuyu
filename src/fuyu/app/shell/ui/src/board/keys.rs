@@ -1,4 +1,7 @@
-use app_kit::Theme;
+use app_kit::{
+    Theme,
+    input::{EditorFocus, editor_focus},
+};
 use app_shell_core::{
     board::plan::Way,
     pages::{
@@ -37,7 +40,13 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.menu().is_none_or(|menu| menu.read(cx).is_open()) {
+        if !self.is_shown
+            || !matches!(&self.mode, Mode::Island { bound, .. } if *bound == window.window_handle())
+            || self.menu().is_none_or(|menu| menu.read(cx).is_open())
+            || event.prefer_character_input
+            || window.default_prevented()
+            || !matches!(editor_focus(window, cx), EditorFocus::Control | EditorFocus::Floor)
+        {
             return;
         }
         if self.key(event, window, cx) {
@@ -60,8 +69,19 @@ impl Board {
             return is_bare && self.carrying_key(key, cx);
         }
         let asks = key == "f10" && held.shift || matches!(key, "menu" | "contextmenu" | "apps");
-        if is_bare && asks {
-            self.keyboard_menu(window, cx);
+        if is_bare && asks && !event.is_held {
+            if self.focus.is_focused(window) {
+                self.keyboard_menu(window, cx);
+                return true;
+            }
+            let Some(target) = self.focused_card(window, cx) else {
+                return false;
+            };
+            if !target.current(self) || !self.card_visible(target.index(), window, cx) {
+                return false;
+            }
+            let place = target.place(self);
+            self.open_menu(Some(target), place, window, cx);
             return true;
         }
         if is_bare && matches!(key, "pageup" | "pagedown") {
@@ -145,17 +165,13 @@ impl Board {
                     ("pageup", true) => self.send(&id, false, cx),
                     ("pagedown", true) => self.send(&id, true, cx),
                     ("delete" | "backspace", false) => {
-                        let Mode::Island { bound, .. } = &self.mode else { return false };
-                        if !self.is_shown || *bound != window.window_handle() {
-                            return false;
-                        }
                         if self.key_target(&id, window, cx).is_some_and(|card| card.was_visible) {
                             self.remove(&id, cx);
                         }
                         self.await_paint(window, cx);
                     }
                     ("space", false) if !event.is_held => self.next_size(&id, cx),
-                    ("enter", false) => self.keyboard_menu(window, cx),
+                    ("enter", false) if !event.is_held => self.keyboard_menu(window, cx),
                     _ => return false,
                 }
             }
@@ -195,9 +211,9 @@ impl Board {
     }
 
     fn keyboard_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let id = self.at.clone();
-        let place = if let Some(id) = &id {
-            let Some(card) = self.key_target(id, window, cx) else {
+        let target = self.at.as_deref().and_then(|id| self.menu_target(id));
+        let place = if let Some(target) = &target {
+            let Some(card) = self.key_target(target.id(), window, cx) else {
                 return;
             };
             card.place
@@ -205,7 +221,7 @@ impl Board {
             let middle = point(px(self.room.width as f32 / 2.0), px(self.room.height as f32 / 2.0));
             Bounds::new(self.origin + middle, size(px(1.0), px(1.0)))
         };
-        self.open_menu(id.as_deref(), place, window, cx);
+        self.open_menu(target, place, window, cx);
     }
 
     pub(super) fn scrolled(

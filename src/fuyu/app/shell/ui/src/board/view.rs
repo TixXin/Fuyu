@@ -205,7 +205,7 @@ impl Board {
 impl Board {
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.bind_window(window, cx);
-        self.track_visibility(window, cx);
+        self.track_cards(window, cx);
         let theme = Theme::of(cx);
         let lang = theme.lang;
         let scene = self.scene(cx);
@@ -228,6 +228,7 @@ impl Board {
                 .border_color(theme.colors.accent)
                 .bg(theme.wash(app_kit::Tone::Accent))
         });
+        let watch = self.watch_cards(&scene, &theme, window, cx);
         let cells: Vec<_> = scene
             .cells
             .iter()
@@ -238,7 +239,7 @@ impl Board {
             .as_ref()
             .map(|drawn| self.cell(drawn, &scene, is_walked, &theme, window, cx));
         let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
-        let watch = self.watch_selection(&scene, &theme, window, cx);
+        self.check_painted_menu(window, cx);
         let page = div()
             .when_some(watch.as_ref(), |page, watch| watch.measure(page))
             .id("widgets")
@@ -267,7 +268,7 @@ impl Board {
                     made.child(page)
                 }
             });
-        let is_plain = is_walked && !self.is_editing;
+        let is_plain = is_walked && (!self.is_editing || self.at.is_none());
         let board = lettered(&theme)
             .id("board")
             .role(Role::Group)

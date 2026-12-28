@@ -1,5 +1,5 @@
 use app_kit::{
-    Lang, Size, Theme,
+    Lang, Theme,
     badge::Keys,
     context_menu::{MenuGroup, MenuItem, MenuSpec},
 };
@@ -7,61 +7,27 @@ use app_shell_core::board::{
     size::WidgetSize,
     target::{nudged, to_page},
 };
-use gpui::{App, Bounds, Context, Pixels, SharedString, Window};
+use gpui::{App, Bounds, Context, Focusable, Pixels, SharedString, Window};
 
 use super::{
     Board, BoardDeed, Mode,
+    visibility::Target,
     words::{Word, size},
 };
-use crate::island::now;
 
 const SEARCH_FROM: usize = 9;
 
 pub(super) struct Owner {
-    id: String,
-    plugin: String,
-    widget: String,
-    index: usize,
-    turn: usize,
+    target: Target,
     pub(super) rem: Pixels,
     actions: Vec<MenuGroup>,
 }
 
 impl Owner {
-    fn visible(&self, board: &Board, cx: &App) -> bool {
-        let Some(index) = board.layout.index(&self.id) else {
-            return false;
-        };
-        let item = &board.layout.items[index];
-        if item.plugin != self.plugin
-            || item.widget != self.widget
-            || index != self.index
-            || board.turned != self.turn
-            || board.hand.carried().is_some()
-        {
-            return false;
-        }
-        let plan = board.plan();
-        let view = board.view_height();
-        if plan.page_of(index) != board.page || board.room.width <= 0.0 || view <= 0.0 {
-            return false;
-        }
-        if board.deepest() == 0.0 {
-            return true;
-        }
-        let frame = plan.frame(index);
-        let top = frame.top * plan.grid.scale;
-        let height = frame.height * plan.grid.scale;
-        let theme = Theme::of(cx);
-        let pixels = |rem: gpui::Rems| f64::from(f32::from(rem.to_pixels(self.rem)));
-        let inset = pixels(theme.space(Size::Xs));
-        let title = inset + pixels(theme.control_height(Size::Xs));
-        let needed = title.max((height * 2.0 / 3.0).min(view));
-        let clear = |y: f64| y + inset >= board.down && y + needed <= board.down + view + 0.5;
-        let drawn = board.spots.get(&self.id).map_or(top, |spot| {
-            spot.top + board.glides.offset(&self.id, board.length(cx), now(cx)).1
-        });
-        clear(top) && clear(drawn)
+    fn visible(&self, board: &mut Board, window: &Window, cx: &App) -> bool {
+        self.rem == window.rem_size()
+            && self.target.current(board)
+            && board.card_visible(self.target.index(), window, cx)
     }
 }
 
@@ -169,59 +135,95 @@ impl Board {
         MenuSpec::new(name, groups)
     }
 
-    pub(super) fn check_menu(&mut self, cx: &mut Context<Self>) {
-        let Some(mut owner) = self.menu_for.take() else {
+    fn disable_card_actions(&mut self, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu().filter(|menu| menu.read(cx).is_open()).cloned() else {
             return;
         };
-        if !owner.actions.is_empty() && !owner.visible(self, cx) {
-            let mut actions = std::mem::take(&mut owner.actions);
-            if let Some(menu) = self.menu().filter(|menu| menu.read(cx).is_open()) {
-                for item in actions.iter_mut().flat_map(|group| &mut group.items) {
-                    item.disabled = true;
-                }
-                let lang = Theme::of(cx).lang;
-                let spec = self.menu_spec(Word::Board.shared(lang), actions, lang);
-                menu.update(cx, |menu, cx| menu.respec(spec, cx));
-            }
+        let Some(owner) = &mut self.menu_for else { return };
+        let mut actions = std::mem::take(&mut owner.actions);
+        if actions.is_empty() {
+            return;
         }
-        self.menu_for = Some(owner);
+        for item in actions.iter_mut().flat_map(|group| &mut group.items) {
+            item.disabled = true;
+        }
+        let lang = Theme::of(cx).lang;
+        let spec = self.menu_spec(Word::Board.shared(lang), actions, lang);
+        menu.update(cx, |menu, cx| menu.respec(spec, cx));
+        cx.notify();
+    }
+
+    pub(super) fn check_menu(&mut self, cx: &mut Context<Self>) {
+        if self.menu().is_some_and(|menu| menu.read(cx).is_open())
+            && self.menu_for.as_ref().is_none_or(|owner| !owner.target.current(self))
+        {
+            self.at = None;
+            self.disable_card_actions(cx);
+        }
+    }
+
+    pub(super) fn check_painted_menu(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu().filter(|menu| menu.read(cx).is_open()).cloned() else {
+            return;
+        };
+        if self.menu_for.as_ref().is_none_or(|owner| owner.actions.is_empty()) {
+            return;
+        }
+        let board = cx.weak_entity();
+        window.defer(cx, move |window, cx| {
+            drop(board.update(cx, |board, cx| {
+                if board.menu() != Some(&menu) || !menu.read(cx).is_open() {
+                    return;
+                }
+                let Some(owner) = board.menu_for.take() else { return };
+                let visible = menu.focus_handle(cx).is_focused(window)
+                    && owner.visible(board, window, cx);
+                board.menu_for = Some(owner);
+                if !visible {
+                    board.disable_card_actions(cx);
+                }
+            }));
+        });
     }
 
     pub(super) fn open_menu(
         &mut self,
-        id: Option<&str>,
+        target: Option<Target>,
         place: Bounds<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if target.as_ref().is_some_and(|target| !target.current(self)) {
+            return;
+        }
         let Some(menu) = self.start_menu(false, window, cx) else {
             return;
         };
+        if self.at.as_deref() != target.as_ref().map(Target::id) {
+            self.at = None;
+        }
         let lang = Theme::of(cx).lang;
-        let spec = if let Some(id) = id {
-            let Some(index) = self.layout.index(id) else {
-                return;
-            };
-            let shown = &self.layout.items[index];
+        let mut valid = true;
+        let spec = if let Some(target) = target {
             let name = self
-                .kind_of(id)
+                .kind_of(target.id())
                 .map_or_else(|| Word::GoneShort.shared(lang), |kind| kind.title.clone());
-            let actions = self.for_widget(index, &name, lang);
-            self.menu_for = Some(Owner {
-                id: id.to_owned(),
-                plugin: shown.plugin.clone(),
-                widget: shown.widget.clone(),
-                index,
-                turn: self.turned,
+            let actions = self.for_widget(target.index(), &name, lang);
+            let owner = Owner {
+                target,
                 rem: window.rem_size(),
                 actions: actions.clone(),
-            });
+            };
+            valid = owner.visible(self, window, cx);
+            self.menu_for = Some(owner);
             self.menu_spec(name, actions, lang)
         } else {
             self.menu_spec(Word::Board.shared(lang), Vec::new(), lang)
         };
         menu.update(cx, |menu, cx| menu.open(spec, place, window, cx));
-        self.check_menu(cx);
+        if !valid {
+            self.disable_card_actions(cx);
+        }
     }
 
     pub(super) fn open_adding(
@@ -273,10 +275,16 @@ impl Board {
             "done" => return self.edit(false, cx),
             _ => {}
         }
-        let Some(owner) = owner.filter(|owner| !owner.actions.is_empty() && owner.visible(self, cx)) else {
+        let Some(owner) = owner else { return };
+        if !owner.visible(self, window, cx)
+            || !owner.actions.iter().flat_map(|group| &group.items)
+                .any(|item| item.id == *picked && !item.disabled)
+        {
+            self.at = None;
+            cx.notify();
             return;
-        };
-        let id = owner.id;
+        }
+        let id = owner.target.id().to_owned();
         if let Some(size) = picked.strip_prefix("size:").and_then(WidgetSize::named) {
             if self.sizes_of(&id).contains(&size) {
                 self.resize(&id, size, cx);
@@ -292,7 +300,11 @@ impl Board {
             "later" => self.nudge(&id, true, cx),
             "page-back" => self.send(&id, false, cx),
             "page-on" => self.send(&id, true, cx),
-            "remove" => self.remove(&id, cx),
+            "remove" => {
+                self.at = None;
+                self.remove(&id, cx);
+                self.await_paint(window, cx);
+            }
             _ => {}
         }
     }
