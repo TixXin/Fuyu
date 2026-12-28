@@ -4,6 +4,7 @@ mod pace;
 mod parts;
 mod phase;
 mod pump;
+mod render_owner;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
@@ -33,6 +34,7 @@ use crate::{
     trail::{Did, Trail},
 };
 use pace::Pace;
+pub(crate) use render_owner::RenderOwner;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -64,11 +66,13 @@ pub(crate) struct Incoming {
 #[derive(Clone)]
 pub(crate) enum Question {
     Render {
+        owner: RenderOwner,
         surface: Surface,
         frame: Frame,
         widget: Option<Box<fuyu_api::WidgetContext>>,
     },
     Rows {
+        owner: RenderOwner,
         surface: Surface,
         list: String,
         from: u32,
@@ -623,6 +627,7 @@ impl Unit {
                 } else {
                     let committed = self.shared.commit(&self.id, &target).map(drop);
                     if committed.is_ok() {
+                        self.discard_replaced_renders();
                         self.accept();
                     }
                     committed
