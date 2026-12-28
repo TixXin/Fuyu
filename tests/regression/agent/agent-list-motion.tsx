@@ -69,6 +69,7 @@ async function reorderIn(view: AgentSessionView) {
   const slides = c.getAnimations().filter((animation) => !(animation instanceof CSSTransition));
   await until(() => settled() && inOrder(["claudeCode:c", "claudeCode:b", "claudeCode:a"]));
   check(settled() && inOrder(["claudeCode:c", "claudeCode:b", "claudeCode:a"]), `${view}：动画结束后各行停在新位置，没有残留 transform`);
+  await until(() => slides.every((animation) => animation.effect === null));
   check(slides.length > 0 && slides.every((animation) => animation.effect === null), `${view}：平移播完就和这一行断开，行移除后内存能回收`);
 }
 
