@@ -282,7 +282,7 @@ impl RenderOnce for SideShell {
         let strip = match shut {
             Some(shut) => {
                 let hidden = 1.0 - seen_left.max(seen_right);
-                strip.coming(WIDE, [hidden * (1.0 - hop), hidden * hop], shut)
+                strip.fading(WIDE, [hidden * (1.0 - hop), hidden * hop], shut)
             }
             None => strip,
         };
