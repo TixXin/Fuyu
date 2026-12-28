@@ -129,13 +129,8 @@ impl Desktop {
         if self.settings == settings && self.cards == cards {
             return;
         }
-        let held_changed = self.hold.as_ref().is_some_and(|hold| {
-            self.cards.get(&hold.now.id) != cards.get(&hold.now.id)
-        });
-        if settings.locked || held_changed {
-            self.hold = None;
-        }
         if settings.locked {
+            self.hold = None;
             self.size_for = None;
         }
         (self.settings, self.cards) = (settings, cards);
@@ -329,8 +324,12 @@ impl Desktop {
             self.report(cx);
             return;
         }
+        if self.hold.as_ref().is_some_and(|hold| hold.current_card(self).is_none()) {
+            self.hold = None;
+        }
         self.place_new(cx);
         let spots = plan(&self.cards, &self.grounds);
+        self.hold.take_if(|hold| !spots.contains(&hold.start));
         let gone: Vec<String> = self
             .seats
             .keys()

@@ -1,8 +1,9 @@
 use app_shell_core::desktop::{
     GAP, SLOP,
     arrange::{cleared, landed},
+    cards::Card,
     frame::Frame,
-    ground::under,
+    ground::{Home, under},
     plan::{Spot, moving, on},
     resize::{Grip, resized},
 };
@@ -10,6 +11,7 @@ use app_shell_native::Point;
 use gpui::Context;
 
 use super::Desktop;
+use crate::host::Standing;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Act {
@@ -18,12 +20,31 @@ pub(super) enum Act {
 }
 
 pub(super) struct Hold {
+    pub(super) start: Spot,
     pub(super) now: Spot,
     pub(super) released: bool,
     act: Act,
     from: Point,
-    start: Spot,
+    plugin: String,
+    widget: String,
+    home: Home,
+    frame: Frame,
+    click_through: bool,
+    standing: Option<Standing>,
     moved: bool,
+}
+
+impl Hold {
+    pub(super) fn current_card<'a>(&self, desktop: &'a Desktop) -> Option<&'a Card> {
+        let card = desktop.grabbable(&self.start.id)?;
+        (card.plugin == self.plugin
+            && card.widget == self.widget
+            && card.home == self.home
+            && card.frame == self.frame
+            && card.click_through == self.click_through
+            && desktop.kind(&card.plugin, &card.widget).map(|kind| kind.standing) == self.standing)
+            .then_some(card)
+    }
 }
 
 impl Desktop {
@@ -32,10 +53,25 @@ impl Desktop {
         Some(&hold.now.id)
     }
 
-    pub(super) fn grab(&mut self, id: &str, act: Act, cx: &mut Context<Self>) {
-        if self.settings.locked || !self.accepts_input(id) {
-            return;
+    fn grabbable(&self, id: &str) -> Option<&Card> {
+        if !self.settings.on || self.settings.locked || !self.accepts_input(id) {
+            return None;
         }
+        self.window_of(id)?;
+        let mut matching = self.cards.items.iter().filter(|card| card.id == id);
+        let card = matching.next()?;
+        (matching.next().is_none()
+            && !id.trim().is_empty()
+            && !card.plugin.trim().is_empty()
+            && !card.widget.trim().is_empty()
+            && card.frame.is_good())
+            .then_some(card)
+    }
+
+    pub(super) fn grab(&mut self, id: &str, act: Act, cx: &mut Context<Self>) {
+        let Some(card) = self.grabbable(id) else {
+            return;
+        };
         let spot = self.spots.iter().find(|spot| spot.id == id).cloned();
         let (Some(spot), Some(from)) = (spot, (self.eyes.cursor)()) else {
             return;
@@ -46,6 +82,12 @@ impl Desktop {
             act,
             from,
             start: spot,
+            plugin: card.plugin.clone(),
+            widget: card.widget.clone(),
+            home: card.home.clone(),
+            frame: card.frame,
+            click_through: card.click_through,
+            standing: self.kind(&card.plugin, &card.widget).map(|kind| kind.standing),
             moved: false,
         });
         cx.notify();
@@ -108,6 +150,7 @@ impl Desktop {
         if hold.now == hold.start {
             return None;
         }
+        let card = hold.current_card(self)?;
         let others = on(&self.spots, hold.now.ground, Some(&hold.now.id));
         let canvas = self.grounds.get(hold.now.ground)?.canvas();
         let shown = match hold.act {
@@ -117,7 +160,7 @@ impl Desktop {
         if hold.start.ground == hold.now.ground && hold.start.frame == shown {
             return None;
         }
-        let mut saved = self.cards.get(&hold.now.id)?.frame.at(shown.left, shown.top);
+        let mut saved = card.frame.at(shown.left, shown.top);
         if let Act::Resize(grip) = hold.act {
             if grip.across.is_some() {
                 saved.width = shown.width;
