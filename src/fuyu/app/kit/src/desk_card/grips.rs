@@ -2,8 +2,6 @@ use std::rc::Rc;
 
 use gpui::{App, Bounds, CursorStyle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Styled, Window, black, canvas, div, point, px, white};
 
-use crate::theme::unit;
-
 const WIDE: f32 = 16.0;
 const LONG: f32 = 32.0;
 const THICK: f32 = 5.0;
@@ -124,9 +122,4 @@ impl RenderOnce for Grips {
         }).absolute().size_0();
         div().absolute().inset_0().children(made).child(watch)
     }
-}
-
-pub(super) fn caption(text: gpui::SharedString) -> impl IntoElement {
-    div().absolute().bottom(unit(12.0)).left_0().w_full().flex().justify_center()
-        .child(div().px(unit(12.0)).py(unit(4.0)).rounded_full().bg(black().opacity(0.55)).text_color(white()).text_size(unit(12.0)).whitespace_nowrap().child(text))
 }

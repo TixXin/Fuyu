@@ -761,6 +761,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     }
     front.watch_island(cx);
     while let Some(event) = inbox.next().await {
+        if tray::ask_quit(&event, &front.settings, cx) {
+            continue;
+        }
         front.hear(event, cx);
         if !front.leaving.get() {
             let showing = front.shown.get().is_shown();

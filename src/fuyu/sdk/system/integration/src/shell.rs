@@ -65,7 +65,7 @@ fuyu_system_base::compatible_service! {
             async fn hide_system_osd(HideOsd) -> ();
             /// 用户操作后，向系统登记浮屿支持的协议名。目前是 fuyu。
             async fn url_scheme(String) -> () => optional;
-            /// 用户操作后，登记已声明的文件后缀。保留用户已有的默认打开方式。
+            /// 用户操作后，把浮屿列进已声明文件后缀的打开方式。会改掉默认程序的后缀不登记，整次回 `unsupported`。
             async fn file_types(Vec<String>) -> () => optional;
         }
         streams {}

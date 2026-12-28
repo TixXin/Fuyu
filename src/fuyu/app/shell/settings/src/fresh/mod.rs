@@ -35,6 +35,7 @@ mod undo;
 #[cfg(test)]
 mod tests;
 
+pub use about::quit_prompt;
 pub use layout::SettingsLayout;
 pub use place::SettingsPlace;
 

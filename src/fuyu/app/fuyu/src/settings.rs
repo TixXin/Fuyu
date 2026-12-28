@@ -1,3 +1,4 @@
+mod quit;
 mod view_mount;
 
 use std::{
@@ -37,6 +38,7 @@ pub struct Settings {
     plugins: Rc<OnceCell<Weak<Bridge>>>,
     shown: Rc<RefCell<Shown>>,
     fresh: Rc<RefCell<Fresh>>,
+    quit: Rc<RefCell<quit::Prompt>>,
     #[cfg(debug_assertions)]
     layout: Rc<RefCell<Option<app_shell_settings::SettingsLayout>>>,
     #[cfg(debug_assertions)]
@@ -51,6 +53,7 @@ impl Settings {
             kept,
             shown: Rc::default(),
             fresh: Rc::default(),
+            quit: Rc::default(),
             #[cfg(debug_assertions)]
             layout: Rc::default(),
             #[cfg(debug_assertions)]
@@ -212,6 +215,10 @@ impl Settings {
     }
 
     fn closed(&self, id: WindowId, cx: &mut App) {
+        if matches!(*self.quit.borrow(), quit::Prompt::Open(window) if window.window_id() == id) {
+            self.quit.replace(quit::Prompt::Closed);
+            return;
+        }
         if self.window().is_some_and(|window| window.window_id() == id) {
             self.shown.replace(Shown::Closed);
         } else if self.fresh_window().is_some_and(|window| window.window_id() == id) {

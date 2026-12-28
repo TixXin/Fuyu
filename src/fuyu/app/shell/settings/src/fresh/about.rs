@@ -10,7 +10,7 @@ use app_kit::{
 };
 use gpui::{
     AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement,
-    Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, div,
+    Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
 };
 
 use super::FreshSettings;
@@ -61,42 +61,48 @@ pub(super) fn quit_button(this: WeakEntity<FreshSettings>, cx: &App) -> impl Int
         .tip(name, &theme)
         .on_click(move |_, _, cx| {
             cx.stop_propagation();
-            let _ = this.update(cx, |this, cx| {
-                this.asking_quit = true;
-                cx.notify();
-            });
+            let _ = this.update(cx, FreshSettings::ask_quit);
         })
         .child(Icon::new("power").size(Size::S))
 }
 
+pub fn quit_prompt(theme: &Theme, answer: impl Fn(bool, &mut Window, &mut App) + Clone + 'static) -> AnyElement {
+    let lang = theme.lang;
+    let cancel = answer.clone();
+    let cancel = Button::new("cancel-quit", Word::QuitCancel.shared(lang))
+        .on_press(move |window, cx| cancel(false, window, cx));
+    let confirm = Button::new("confirm-quit", Word::QuitConfirm.shared(lang))
+        .style(ButtonStyle::Primary)
+        .tone(Tone::Danger)
+        .on_press(move |window, cx| answer(true, window, cx));
+    div().flex().flex_col().gap(theme.space(Size::Xl))
+        .child(Text::plain("quit-title", Word::QuitAsk.shared(lang)).size(Size::L).bold(true))
+        .child(div().flex().flex_wrap().justify_end().gap(theme.space(Size::S)).child(cancel).child(confirm))
+        .into_any_element()
+}
+
 impl FreshSettings {
+    pub fn ask_quit(&mut self, cx: &mut Context<Self>) {
+        self.asking_quit = true;
+        cx.notify();
+    }
+
     pub(super) fn quit_dialog(&self, lang: Lang, cx: &Context<Self>) -> Popover {
         let view = cx.weak_entity();
         let dismiss = view.clone();
         Popover::middle("quit-dialog", self.asking_quit, move |_, cx| {
-            let theme = Theme::of(cx);
-            let (cancel, confirm) = (view.clone(), view.clone());
-            let cancel = Button::new("cancel-quit", Word::QuitCancel.shared(lang)).on_press(move |_, cx| {
-                let _ = cancel.update(cx, |this, cx| this.close_quit_dialog(cx));
-            });
-            let confirm = Button::new("confirm-quit", Word::QuitConfirm.shared(lang))
-                .style(ButtonStyle::Primary)
-                .tone(Tone::Danger)
-                .on_press(move |_, cx| {
-                    let _ = confirm.update(cx, |this, cx| {
-                        if !this.asking_quit {
-                            return;
-                        }
-                        this.close_quit_dialog(cx);
-                        if !this.source.request_quit() {
-                            this.say_problem(Word::NotDone, Word::QuitUnavailable.text(lang), cx);
-                        }
-                    });
+            let view = view.clone();
+            quit_prompt(&Theme::of(cx), move |confirmed, _, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    if !this.asking_quit {
+                        return;
+                    }
+                    this.close_quit_dialog(cx);
+                    if confirmed && !this.source.request_quit() {
+                        this.say_problem(Word::NotDone, Word::QuitUnavailable.text(lang), cx);
+                    }
                 });
-            div().flex().flex_col().gap(theme.space(Size::Xl))
-                .child(Text::plain("quit-title", Word::QuitAsk.shared(lang)).size(Size::L).bold(true))
-                .child(div().flex().flex_wrap().justify_end().gap(theme.space(Size::S)).child(cancel).child(confirm))
-                .into_any_element()
+            })
         })
         .name(Word::QuitAsk.shared(lang))
         .own_shortcuts()

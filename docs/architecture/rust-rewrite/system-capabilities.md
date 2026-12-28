@@ -334,7 +334,7 @@ last_reviewed: 2026-12-23
 
 **24. `shell-integration` 和系统接上**
 
-- 第 1 批：`open`（打开网址或文件）、`url_scheme`、`file_types`（登记打开方式）、`hide_system_osd`（藏系统自带的音量条，只有 Windows）
+- 第 1 批：`open`（打开网址或文件）、`url_scheme`、`file_types`（登记打开方式；Windows 上会改掉默认程序的后缀不登记，D301）、`hide_system_osd`（藏系统自带的音量条，只有 Windows）
 - 以后：`reveal`、`open_with`、`share`、`preview`、`autostart`、`context_menu`、`registry_read`、`registry_write`（Mac 回 `unsupported`）。订阅：注册表变了
 - 现有：375 行照搬，2,479 行改（18/4）。写过哪些注册表已有台账，并进还原单。开机自启的值名 `Fuyu` 不变。在 `K/shell_integration/`、`K/system/startup.rs`、`P/win32/{registry,registry_watch,share,native_osd}.rs`、`S/macos/{share,quick_look}.rs`
 - 接口：Win 注册表、`DataTransferManager`、窗口事件钩子；Mac SMAppService、NSSharingServicePicker、QLPreviewPanel

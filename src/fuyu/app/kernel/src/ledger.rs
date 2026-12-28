@@ -111,6 +111,12 @@ impl Ledger {
         debt.map(|debt| debt.how.clone())
     }
 
+    pub fn owing(&self, system: &str) -> Vec<(String, String)> {
+        let set = lock(&self.0.set);
+        let theirs = set.debts.iter().filter(|debt| debt.system == system);
+        theirs.map(|debt| (debt.plugin.clone(), debt.what.clone())).collect()
+    }
+
     pub fn owe(
         &self,
         plugin: &str,
@@ -254,6 +260,10 @@ mod tests {
         let (reloaded, _) = Ledger::load(path.clone());
         assert!(reloaded.is_whole());
         assert_eq!(reloaded.left(), 2);
+        reloaded.owe("@test/b", "shell", ".book", true, json!("run")).unwrap();
+        assert_eq!(reloaded.owing("shell"), [("@test/b".to_owned(), ".book".to_owned())]);
+        reloaded.settle("@test/b", "shell", ".book").unwrap();
+        assert!(reloaded.owing("shell").is_empty());
 
         reloaded.settle("@test/a", "fs", "/tmp/one").unwrap();
         assert_eq!(reloaded.left(), 1);
