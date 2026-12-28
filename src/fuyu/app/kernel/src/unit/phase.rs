@@ -371,7 +371,7 @@ impl Unit {
 
     fn shows_it_already(&self, message: &Outbound) -> bool {
         matches!(message, Outbound::Put { surface, content }
-            if self.shared.board.still(&self.id, surface, content, self.run))
+            if self.shared.board.still(&self.id, surface, content, self.run, self.package.as_ref()))
     }
 
     fn declared_banners(&self) -> Vec<String> {
@@ -635,6 +635,7 @@ impl Unit {
 
     pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
+        self.discard_replaced_answers();
         self.memory_before = None;
         self.faults.clear();
         self.releases = None;

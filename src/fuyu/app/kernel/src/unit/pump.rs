@@ -9,7 +9,7 @@ use super::{
     is_fresh, not_ready,
 };
 use crate::{
-    AnswerOutcome, board::AnswerClaim, cause::Cause, hub::Content, lock, news::News,
+    AnswerOutcome, board::{self, AnswerChoice, AnswerClaim}, cause::Cause, hub::Content, lock, news::News,
     runner::BATCH_LIMIT,
 };
 
@@ -91,19 +91,20 @@ impl Unit {
         true
     }
 
-    fn answer_button(&self, claim: &AnswerClaim) -> Option<view::Button> {
+    fn answer_action(&self, claim: &AnswerClaim) -> Option<(view::Action, String)> {
+        let index = match claim.choice() {
+            AnswerChoice::Pressed(press) => return Some(press.clone()),
+            AnswerChoice::Button(index) => *index,
+        };
         let content = claim.content(&self.shared.board)?;
         if content.get().len() > view::BYTE_LIMIT {
             return None;
         }
         let banner: view::Banner = serde_json::from_str(content.get()).ok()?;
-        let request = (banner.level == view::Level::Urgent && banner.content.is_some())
-            || banner.buttons.iter().any(|button| !button.seal.is_empty());
-        if !request {
+        if !board::is_request(&banner) {
             return None;
         }
-        banner.buttons.into_iter().nth(claim.index())
-            .filter(|button| !button.disabled && !button.busy && !button.on.is_empty())
+        banner.buttons.into_iter().nth(index).and_then(board::button_action)
     }
 
     fn taking_answers(&self) -> bool {
@@ -122,7 +123,7 @@ impl Unit {
         if claim.plugin() != self.id.as_ref() {
             return Stale;
         }
-        let Some(button) = self.answer_button(&claim) else { return Stale };
+        let Some((action, seal)) = self.answer_action(&claim) else { return Stale };
         let shared = Arc::clone(&self.shared);
         let book = lock(&shared.book);
         let Some(admission) = claim.admission(&shared.board) else { return Stale };
@@ -141,7 +142,7 @@ impl Unit {
         }
         let origin = ActOrigin { owner: claim.owner.clone(), pressed: Some(claim.pressed), window: None };
         if package.code.is_none()
-            || !self.user(claim.surface().clone(), UserAct::new(button.on), button.seal, Some(origin))
+            || !self.user(claim.surface().clone(), UserAct::new(action), seal, Some(origin))
         {
             return NotQueued;
         }
@@ -149,6 +150,25 @@ impl Unit {
         self.user_at = self.user_at.max(Some(claim.pressed));
         self.unopened = false;
         Queued
+    }
+
+    pub(super) fn discard_replaced_answers(&mut self) {
+        let before = self.queue.len();
+        self.queue.retain(|queued| {
+            let Queued::User(surface, _, _, Some(origin)) = queued else { return true };
+            if surface.point != fuyu_api::Point::Banner || origin.window.is_some()
+                || self.package.as_ref().is_some_and(|now| origin.owner.ptr_eq(&Arc::downgrade(now)))
+            {
+                return true;
+            }
+            if self.user_at == origin.pressed {
+                self.user_at = None;
+            }
+            false
+        });
+        if self.queue.len() != before {
+            self.log("pending banner replies were discarded because the plugin was replaced");
+        }
     }
 
     fn refusal(&self) -> Option<Failure> {
@@ -604,7 +624,7 @@ impl Queued {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::{Msg, UnitHandle, UnitSeed};
     use super::{Arc, Inbound, Instant, Phase, Status, Surface, Unit, lock, view};
     use crate::{AnswerOutcome::*, AnswerTicket, Hears, Kernel, Launch, Launching, Limits, Options, Package, Runner, Running};
@@ -629,7 +649,7 @@ mod tests {
         }
     }
 
-    fn setup(runtime: PluginRuntime) -> (Kernel, Unit, mpsc::UnboundedReceiver<Msg>) {
+    pub(in crate::unit) fn setup(runtime: PluginRuntime) -> (Kernel, Unit, mpsc::UnboundedReceiver<Msg>) {
         let home = tempfile::tempdir().unwrap();
         let kernel = Kernel::new(Options {
             home: home.path().to_owned(), runner: Arc::new(Host), tells: Arc::new(drop),
