@@ -23,6 +23,7 @@ use super::*;
 
 pub(super) const ACT: &str = "FUYU_PROCESS_HELPER";
 pub(super) const PID_FILE: &str = "FUYU_PROCESS_PID_FILE";
+pub(super) const RAW_STARTS: &[u8] = b"<raw>";
 pub(super) const HELPER: [&str; 4] = [
     "process::tests::helper",
     "--exact",
@@ -112,6 +113,7 @@ fn helper() {
         "raw" => {
             let mut out = std::io::stdout();
             let mut err = std::io::stderr();
+            out.write_all(RAW_STARTS).unwrap();
             out.write_all(&[0x00, 0xFF, b'A']).unwrap();
             out.flush().unwrap();
             err.write_all(&[0xFE, 0x01]).unwrap();

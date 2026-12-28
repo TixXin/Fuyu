@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::{
     super::{
         ProcessService, Processes,
-        tests::{ACT, HELPER, PID_FILE, ended, own_program, processes, until, written},
+        tests::{ACT, HELPER, PID_FILE, RAW_STARTS, ended, own_program, processes, until, written},
     },
     *,
 };
@@ -432,7 +432,9 @@ fn chunk_mode_delivers_raw_bytes_without_line_breaks_or_decoding() {
             }
         }
     }
-    assert_eq!(out_bytes, [0x00, 0xFF, b'A', 0x10, 0x00, 0x80, 0x7F]);
+    let header = out_bytes.windows(RAW_STARTS.len()).position(|at| at == RAW_STARTS);
+    let printed = &out_bytes[header.expect("the mark before the bytes") + RAW_STARTS.len()..];
+    assert_eq!(printed, [0x00, 0xFF, b'A', 0x10, 0x00, 0x80, 0x7F]);
     assert_eq!(err_bytes, [0xFE, 0x01]);
     assert_eq!(remembered.last().unwrap().ended.unwrap().code, Some(0));
     assert!(remembered.last().unwrap().bytes.is_none());
