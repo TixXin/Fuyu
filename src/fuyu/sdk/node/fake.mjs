@@ -2,41 +2,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { setImmediate } from 'node:timers/promises'
 import { decode, encode, error, failure, messageLimit, size, stringifyWire } from './codec.mjs'
 import { IntentsV1, NotificationsV1, OwnSettingsV1, ServicesV1, points, protocol } from './generated/services.mjs'
+import { controls, frameEvent } from './fake-controls.mjs'
 import { FakeIntents } from './fake-intents.mjs'
 import { Services } from './service.mjs'
 import { createRuntime } from './runtime.mjs'
 import { page, surface } from './view.mjs'
 import { declarationKey, keyOf, Surfaces } from './widgets.mjs'
-
-function tryDecode(type, value) {
-  try { return decode(type, value) }
-  catch { return }
-}
-
-function frameEvent(message) {
-  if (!message?.start && !message?.stop && !message?.render && !message?.visible && !message?.closed) return
-  const event = tryDecode('api.Inbound', message)
-  if (event || !message.render || Object.keys(message).length !== 1) return event
-  return { invalidRender: tryDecode('api.Surface', message.render.surface) }
-}
-
-function* controls(value, location = {}) {
-  if (!value || typeof value !== 'object') return
-  for (const [kind, item] of Object.entries(value)) {
-    if (!item || typeof item !== 'object') continue
-    yield { kind, item, location }
-    if (kind === 'buttons') {
-      for (const b of item) yield { kind: 'button', item: b, location }
-    } else if (kind === 'list' || kind === 'table') {
-      for (const r of item.rows ?? []) {
-        const at = { list: item.id, row: r.id }
-        yield { kind: 'row', item: r, location: at }
-        yield* controls(r, at)
-      }
-      yield* controls(item.empty, location)
-    } else yield* controls(item, location)
-  }
-}
 
 export class Fake {
   #id = 0n
