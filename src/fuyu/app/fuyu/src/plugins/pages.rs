@@ -235,7 +235,7 @@ impl Bridge {
                 })
                 .detach();
             }
-            Event::Drive { channel, value, final_value } => self.drive(&at, channel, value, final_value, cx),
+            Event::Drive { channel: writer, value, final_value } => self.drive(&at, writer, value, final_value, cx),
             Event::Link(url) if opens(&url) => cx.open_url(&url),
             Event::Link(_) => log::warn!("plugins: {} linked to an address that is not opened", at.plugin),
         }

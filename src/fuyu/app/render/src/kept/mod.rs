@@ -13,7 +13,7 @@ use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};
 use app_kit::Live;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 
-use crate::{at::At, page::Page, walk::{Found, pop, walk, walk_moment, walk_row}};
+use crate::{at::At, page::Page, walk::{Found, pop, walk, walk_empty, walk_moment, walk_row}};
 
 pub(crate) use form::{FormKept, FormKey, Typed};
 pub(crate) use input::{InputKept, Typing};
@@ -64,7 +64,7 @@ impl Page {
         let mut rows = Vec::new();
         let mut empties = Vec::new();
         for (name, list) in &self.kept.lists {
-            empties.extend(list.empty.clone());
+            empties.extend(list.empty.clone().map(|empty| (empty, None)));
             for (place, held) in list.rows.iter().filter(|(_, held)| held.stateful) {
                 let new = match renew {
                     Renew::All => true,
@@ -74,16 +74,16 @@ impl Page {
             }
         }
         let mut moments = Vec::new();
-        empties.extend(self.kept.tables.values().filter_map(|table| table.empty.clone()));
+        empties.extend(self.kept.tables.iter().filter_map(|(id, table)| Some((table.empty.clone()?, Some(id.clone())))));
         for (name, timeline) in &self.kept.timelines {
-            empties.extend(timeline.empty.clone());
+            empties.extend(timeline.empty.clone().map(|empty| (empty, None)));
             moments.extend(timeline.moments.iter().map(|moment| (SharedString::from(name.clone()), moment.clone())));
         }
         if let Some(tree) = &tree {
             walk(tree, &mut |found| sources.push((found, None, all)));
         }
-        for empty in &empties {
-            walk(empty, &mut |found| sources.push((found, None, all)));
+        for (empty, table) in &empties {
+            walk_empty(empty, table.as_deref(), &mut |found| sources.push((found, None, all)));
         }
         for (list, row, new) in &rows {
             let place = (list.clone(), SharedString::from(row.id.clone()));
@@ -114,6 +114,9 @@ impl Page {
         let mut viewers = HashSet::new();
         let mut counted = HashMap::<(Option<(SharedString, SharedString)>, String), usize>::new();
         let mut shown = HashMap::<(Option<(SharedString, SharedString)>, String), usize>::new();
+        if !top.still {
+            self.shared.drawn.borrow_mut().writers.rebuild(&sources);
+        }
         self.shared.drawn.borrow_mut().forms.clear();
         self.shared.drawn.borrow_mut().viewers.clear();
         for (found, row, new) in sources {
@@ -134,7 +137,7 @@ impl Page {
                     inputs.insert(input.key.clone());
                     self.keep_input(input, at, new, window, cx);
                 }
-                Found::Form(form) => {
+                Found::Form(form, _) => {
                     let ordinal = counted.entry((row.clone(), form.on.0.clone())).or_default();
                     let key = FormKey { row, action: form.on.0.clone(), ordinal: *ordinal };
                     *ordinal += 1;
@@ -165,7 +168,7 @@ impl Page {
                     let entity = self.keep_viewer(key, viewer, &at, new, cx);
                     self.shared.drawn.borrow_mut().viewers.insert(std::ptr::from_ref(viewer).addr(), entity);
                 }
-                Found::List(_) | Found::Table(_) | Found::Timeline(_) | Found::Popover(_) | Found::Toast(_) => {}
+                Found::Slider(..) | Found::List(_) | Found::Table(_) | Found::Timeline(_) | Found::Popover(_) | Found::Toast(_) => {}
             }
         }
         self.kept.chats.retain(|key, _| chats.contains(key));
@@ -185,6 +188,10 @@ impl Page {
         });
         self.kept.lives.retain(|channel, _| lives.contains(channel));
         let mut drawn = self.shared.drawn.borrow_mut();
+        for (name, entity) in &self.kept.lives {
+            let live = entity.read(cx);
+            drawn.writers.enable(name, !live.read_only && !live.unknown, false);
+        }
         drawn.chats = self.kept.chats.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
         drawn.inputs = self.kept.inputs.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
         drawn.lists = self.kept.lists.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();

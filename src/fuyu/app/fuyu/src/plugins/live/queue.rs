@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use gpui::{App, EntityId};
 
@@ -8,6 +8,7 @@ pub(super) struct Input {
     pub(super) at: At,
     entity: EntityId,
     binding: u64,
+    pub(super) writer: Arc<str>,
     pub(super) from: Option<f32>,
     pub(super) value: f64,
     pub(super) finished: bool,
@@ -33,7 +34,7 @@ impl Pending {
             self.last = Some(input);
             self.moving.clear();
         } else {
-            self.moving.retain(|prior| prior.at != input.at);
+            self.moving.retain(|prior| prior.at != input.at || !Arc::ptr_eq(&prior.writer, &input.writer));
             self.moving.push(input);
         }
     }
@@ -58,7 +59,7 @@ impl Bridge {
         self.face(at).is_some_and(|(page, _)| page.entity_id() == watcher.page.entity_id())
     }
 
-    pub(super) fn input(&self, at: &At, channel: &Key, value: f64, finished: bool, cx: &mut App) -> Option<Input> {
+    pub(super) fn input(&self, at: &At, channel: &Key, writer: Arc<str>, value: f64, finished: bool, cx: &mut App) -> Option<Input> {
         let bindings = self.bindings.borrow();
         let source = bindings.channels.get(channel)?;
         let watcher = source.watchers.get(at).filter(|watcher| self.current_watcher(at, watcher))?;
@@ -66,17 +67,21 @@ impl Bridge {
             source.show(&channel.1, cx);
             return None;
         };
+        if *writer != channel.1 || !watcher.page.upgrade()?.read(cx).writers().accepts(&writer) {
+            return None;
+        }
         Some(Input {
             at: at.clone(),
             entity: watcher.page.entity_id(),
             binding: watcher.binding,
+            writer,
             from: live.value.map(|value| value as f32),
             value,
             finished,
         })
     }
 
-    fn take_input(&self, channel: &Key, id: u64, waited: bool) -> Option<Next> {
+    fn take_input(&self, channel: &Key, id: u64, waited: bool, cx: &App) -> Option<Next> {
         let mut bindings = self.bindings.borrow_mut();
         let Bindings { channels, pending, .. } = &mut *bindings;
         let queue = pending.get_mut(channel).filter(|queue| queue.id == id)?;
@@ -91,6 +96,7 @@ impl Bridge {
                     watcher.binding == input.binding
                         && watcher.page.entity_id() == input.entity
                         && self.current_watcher(&input.at, watcher)
+                        && watcher.page.upgrade().is_some_and(|page| page.read(cx).writers().accepts(&input.writer))
                 })
             })
         });
@@ -131,7 +137,7 @@ impl Bridge {
                 if wait {
                     cx.background_executor().timer(Duration::from_millis(16)).await;
                 }
-                let Some(next) = host.upgrade().and_then(|bridge| bridge.take_input(&channel, id, wait)) else { return };
+                let Some(next) = cx.update(|cx| host.upgrade().and_then(|bridge| bridge.take_input(&channel, id, wait, cx))) else { return };
                 let Next::Write(input) = next else {
                     wait = true;
                     continue;

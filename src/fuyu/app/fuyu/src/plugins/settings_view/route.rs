@@ -52,7 +52,7 @@ impl Bridge {
                     }
                     Event::Act(act) => slot.kernel().act(&slot.plugin, slot.surface.clone(), act),
                     Event::Press { act, seal } => slot.kernel().press(&slot.plugin, slot.surface.clone(), act, seal),
-                    Event::Drive { channel, value, final_value } => self.drive(&block.local, channel, value, final_value, cx),
+                    Event::Drive { channel: writer, value, final_value } => self.drive(&block.local, writer, value, final_value, cx),
                     Event::Link(url) if ["https://", "http://", "mailto:"].iter().any(|start| url.starts_with(start)) => cx.open_url(&url),
                     Event::Link(_) => log::warn!("plugins: {} linked to an address that is not opened", at.plugin),
                 });
