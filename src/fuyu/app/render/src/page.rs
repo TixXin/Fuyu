@@ -2,14 +2,14 @@
 mod list_height;
 mod picture;
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::{Ref, RefCell}, rc::Rc};
 
 use app_kit::{Live, grid::Grid, image::Trouble, input::{Autofocus, Input}, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
 use fuyu_view::{Node, Row};
 use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
 
-use crate::{at::{At, Drawn, Shared}, draw, event::Event, kept::{Kept, Renew}};
+use crate::{at::{At, Drawn, Shared}, draw, event::{Event, Writers}, kept::{Kept, Renew}};
 
 pub use picture::PagePicture;
 
@@ -160,10 +160,19 @@ impl Page {
         channels
     }
 
+    pub fn writers(&self) -> Ref<'_, Writers> {
+        Ref::map(self.shared.drawn.borrow(), |drawn| &drawn.writers)
+    }
+
     pub fn set_live(&mut self, channel: &str, live: Live, cx: &mut Context<Self>) -> bool {
+        self.bind_live(channel, live, false, cx)
+    }
+
+    pub fn bind_live(&mut self, channel: &str, live: Live, rebound: bool, cx: &mut Context<Self>) -> bool {
         let Some(kept) = self.kept.lives.get(channel) else {
             return false;
         };
+        self.shared.drawn.borrow_mut().writers.enable(channel, !live.read_only && !live.unknown, rebound);
         if *kept.read(cx) != live {
             kept.update(cx, |kept, cx| {
                 *kept = live;

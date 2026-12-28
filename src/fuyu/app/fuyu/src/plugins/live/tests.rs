@@ -1,6 +1,7 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use futures::channel::oneshot;
+use fuyu_view::{Amount, Control, Field, Node, Section, column, form, progress, slider};
 use gpui::{AppContext, TestAppContext};
 
 use super::*;
@@ -33,7 +34,9 @@ impl Rig {
 
     fn open(&self, plugin: &str, id: &str, from: f64, cx: &mut TestAppContext) -> At {
         let at = At::new(plugin, Point::Window, id);
-        self.watch(&at, cx.new(|_| Page::new(|_| {})), from);
+        let page = cx.new(|_| Page::new(|_| {}));
+        draw(&page, plain(self.name), cx);
+        self.watch(&at, page, from);
         at
     }
 
@@ -42,9 +45,15 @@ impl Rig {
     }
 
     fn enqueue(&self, at: &At, value: f64, finished: bool, cx: &mut App) {
+        let page = self.bridge.element(at).unwrap();
+        let writer = page.read(cx).writers().active().next().unwrap().clone();
+        self.submit(at, writer, value, finished, cx);
+    }
+
+    fn submit(&self, at: &At, writer: Arc<str>, value: f64, finished: bool, cx: &mut App) {
         let channel = key(&at.plugin, self.name);
         let (sent, hold) = (self.sent.clone(), self.hold.clone());
-        let input = self.bridge.input(at, &channel, value, finished, cx).unwrap();
+        let input = self.bridge.input(at, &channel, writer, value, finished, cx).unwrap();
         self.bridge.queue(channel, input, cx, async move |_: &Key, input: Input| {
             sent.borrow_mut().push((input.at, input.value, input.from, input.finished));
             let waiting = hold.borrow_mut().take();
@@ -59,6 +68,17 @@ impl Rig {
         self.bridge.shown.borrow_mut().remove(at);
         cx.update(|cx| self.bridge.unbind(at, cx));
     }
+}
+
+fn plain(name: &str) -> Node {
+    slider("音量", 0.0, 1.0, 0.1).bind(name).on("volume").into()
+}
+
+fn draw(page: &Entity<Page>, tree: Node, cx: &mut TestAppContext) {
+    let owner = cx.add_window(|_, _| Page::new(|_| {}));
+    cx.update(|cx| owner.update(cx, |_, window, cx| {
+        page.update(cx, |page, cx| page.set(tree, window, cx));
+    }).unwrap());
 }
 
 fn later(ms: u64, cx: &mut TestAppContext) {
@@ -135,6 +155,7 @@ fn only_an_uninterrupted_binding_survives_redraws(cx: &mut TestAppContext) {
     assert!(rig.sent.borrow().is_empty());
     rig.send(&a, 0.6, false, cx);
     later(5, cx);
+    draw(&page, slider("进度", 0.0, 1.0, 0.2).bind("position").on("volume").into(), cx);
     rig.watch(&a, page, 0.2);
     later(11, cx);
     assert_eq!(*rig.sent.borrow(), [(a, 0.6, Some(0.5), false)]);
@@ -145,11 +166,14 @@ fn a_read_only_or_unknown_interval_drops_unwritten_moves(cx: &mut TestAppContext
     let rig = Rig::new(SCREEN);
     let a = rig.open("one", "a", 0.4, cx);
     for (value, writable) in [(Some(0.5), false), (None, true)] {
+        let page = rig.bridge.element(&a).unwrap();
+        let old = cx.update(|cx| page.read(cx).writers().active().next().unwrap().clone());
         rig.send(&a, 0.8, false, cx);
         later(5, cx);
         cx.update(|cx| {
             rig.bridge.level(Level { name: SCREEN, generation: 0, value, writable }, cx);
             rig.bridge.level(Level { name: SCREEN, generation: 0, value: Some(0.6), writable: true }, cx);
+            assert!(rig.bridge.input(&a, &key(&a.plugin, SCREEN), old, 0.9, true, cx).is_none());
         });
         later(11, cx);
         assert!(rig.sent.borrow().is_empty());
@@ -201,10 +225,12 @@ fn a_custom_release_reaches_the_kernel_immediately_without_a_late_move(cx: &mut 
     rig.bridge.kernel.replace(Some(world.kernel.clone()));
     let at = At::new("@a/one", Point::IslandPage, "p");
     let page = cx.new(|_| Page::new(|_| {}));
+    draw(&page, plain("position"), cx);
+    let channel = cx.update(|cx| page.read(cx).writers().active().next().unwrap().clone());
     let entity = page.entity_id();
-    rig.watch(&at, page, 0.1);
+    rig.watch(&at, page.clone(), 0.1);
     let send = |value, final_value, cx: &mut TestAppContext| {
-        let event = app_render::Event::Drive { channel: "position".into(), value, final_value };
+        let event = app_render::Event::Drive { channel: channel.clone(), value, final_value };
         cx.update(|cx| rig.bridge.heard(at.clone(), entity, 0, event, cx));
     };
     let heard = || {
@@ -223,7 +249,54 @@ fn a_custom_release_reaches_the_kernel_immediately_without_a_late_move(cx: &mut 
     assert_eq!(heard(), [(0.3, true)]);
     later(5, cx);
     assert_eq!(heard(), [(0.3, true), (0.6, false)]);
+    send(0.7, false, cx);
+    draw(&page, progress("读数", Amount::Live("position".into())).into(), cx);
+    draw(&page, plain("position"), cx);
+    send(0.9, true, cx);
+    later(16, cx);
+    assert_eq!(heard(), [(0.3, true), (0.6, false)]);
     runtime.block_on(world.kernel.close());
+}
+
+#[gpui::test]
+fn two_writers_share_a_reading_but_not_a_pending_move(cx: &mut TestAppContext) {
+    cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+    let rig = Rig::new(AUDIO);
+    let at = rig.open("one", "a", 0.1, cx);
+    let page = rig.bridge.element(&at).unwrap();
+    let tree = |bind: &str, disabled: &str| {
+        let control = Control::slider(0.1, 0.0, 1.0, 0.1, bind.into());
+        let field = Field::new("level", "音量", control).with_disabled(disabled.into());
+        column([plain(AUDIO), form([Section::new(vec![field])]).on("set").into(), progress("读数", Amount::Live(AUDIO.into())).into()]).into()
+    };
+    let b = cx.update(|cx| page.read(cx).writers().active().next().unwrap().clone());
+    draw(&page, tree(AUDIO, ""), cx);
+    let a = cx.update(|cx| {
+        let a = page.read(cx).writers().active().find(|other| !Arc::ptr_eq(other, &b)).unwrap().clone();
+        rig.submit(&at, b.clone(), 0.3, false, cx);
+        rig.submit(&at, a.clone(), 0.8, false, cx);
+        a
+    });
+    later(5, cx);
+    draw(&page, tree(SCREEN, ""), cx);
+    draw(&page, tree(AUDIO, ""), cx);
+    cx.update(|cx| {
+        assert!(rig.bridge.input(&at, &key(&at.plugin, AUDIO), a, 0.9, true, cx).is_none());
+    });
+    later(11, cx);
+    assert_eq!(rig.sent.take(), [(at.clone(), 0.3, Some(0.1), false)]);
+    let current = cx.update(|cx| page.read(cx).writers().active().find(|other| !Arc::ptr_eq(other, &b)).unwrap().clone());
+    cx.update(|cx| rig.submit(&at, current, 0.6, false, cx));
+    draw(&page, tree(AUDIO, "只读"), cx);
+    later(16, cx);
+    assert!(rig.sent.borrow().is_empty());
+    cx.update(|cx| rig.submit(&at, b, 0.7, false, cx));
+    let reading = Node::from(progress("读数", Amount::Live(AUDIO.into())));
+    draw(&page, column([reading, fuyu_view::preview("缩图", 100, 50, plain(AUDIO)).into()]).into(), cx);
+    assert_eq!(cx.update(|cx| page.read(cx).channels()), [AUDIO]);
+    assert_eq!(cx.update(|cx| page.read(cx).writers().active().count()), 0);
+    later(16, cx);
+    assert!(rig.sent.borrow().is_empty());
 }
 
 #[gpui::test]

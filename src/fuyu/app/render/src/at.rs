@@ -6,7 +6,7 @@ use fuyu_view::{Action, Node};
 use gpui::{App, Entity, SharedString, Task};
 use serde_json::Value;
 
-use crate::{event::Event, kept::{Shown, Typed, Typing}};
+use crate::{event::{Event, Writers}, kept::{Shown, Typed, Typing}};
 
 type Svgs = Box<dyn Fn(&str) -> Option<IconSource>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
@@ -41,6 +41,7 @@ pub(crate) struct Drawn {
     pub tables: HashMap<String, Entity<Table>>,
     pub timelines: HashMap<String, Entity<Timeline>>,
     pub lives: HashMap<String, Entity<Live>>,
+    pub writers: Writers,
     pub popovers: HashMap<usize, Rc<Node>>,
     pub areas: HashMap<String, Entity<Textarea>>,
     pub viewers: HashMap<usize, Entity<ImageViewer>>,
@@ -106,9 +107,13 @@ impl At {
         }
     }
 
-    pub fn drive(&self, channel: &str, value: f64, final_value: bool) {
-        if !self.still {
-            (self.shared.send)(Event::Drive { channel: channel.to_owned(), value, final_value });
+    pub fn drive(&self, slot: &str, value: f64, final_value: bool) {
+        if self.still {
+            return;
+        }
+        let channel = self.shared.drawn.borrow().writers.ticket(slot).cloned();
+        if let Some(channel) = channel {
+            (self.shared.send)(Event::Drive { channel, value, final_value });
         }
     }
 

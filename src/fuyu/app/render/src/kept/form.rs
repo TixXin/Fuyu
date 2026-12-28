@@ -5,7 +5,7 @@ use fuyu_view as view;
 use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Subscription, Task, Window};
 use serde_json::Value as Json;
 
-use crate::{at::{At, Shared}, convert, page::Page};
+use crate::{at::{At, Shared}, convert, event::WRITER_PREFIX, page::Page};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FormKey {
@@ -18,7 +18,7 @@ pub(crate) struct FormKept {
     entity: Entity<Form>,
     on: view::Action,
     at: At,
-    drives: HashMap<SharedString, String>,
+    drives: HashMap<SharedString, SharedString>,
     listening: view::Action,
     hearing: Option<SharedString>,
     days: HashSet<SharedString>,
@@ -34,6 +34,7 @@ pub(crate) struct Typed {
 }
 
 fn field_event(outer: Option<&(SharedString, SharedString)>, field: &str, value: Option<Json>) -> (Option<String>, Option<String>, Option<Json>) {
+    let field = field.strip_prefix('\0').unwrap_or(field);
     let Some((list, row)) = outer else {
         return (None, Some(field.to_owned()), value);
     };
@@ -76,19 +77,19 @@ impl FormKept {
     }
 }
 
-fn drives(made: &view::Form) -> HashMap<SharedString, String> {
+fn drives(made: &view::Form, at: &At) -> HashMap<SharedString, SharedString> {
     let fields = made.sections.iter().flat_map(|section| &section.rows);
-    fields
-        .filter_map(|field| match &field.control {
-            view::Control::Slider { bind, .. } if !bind.is_empty() => Some((SharedString::from(field.key.clone()), bind.clone())),
-            _ => None,
-        })
-        .collect()
+    let drawn = at.shared.drawn.borrow();
+    fields.filter_map(|field| Some((drawn.writers.slot(field)?, field_key(&field.key)))).collect()
+}
+
+fn field_key(key: &str) -> SharedString {
+    if key.starts_with('\0') { format!("\0{key}").into() } else { key.to_owned().into() }
 }
 
 fn days(made: &view::Form) -> HashSet<SharedString> {
     let fields = made.sections.iter().flat_map(|section| &section.rows);
-    fields.filter(|field| matches!(field.control, view::Control::Weekdays { .. })).map(|field| field.key.clone().into()).collect()
+    fields.filter(|field| matches!(field.control, view::Control::Weekdays { .. })).map(|field| field_key(&field.key)).collect()
 }
 
 fn weekdays(mut days: Vec<u64>) -> Vec<SharedString> {
@@ -150,7 +151,8 @@ fn field(made: &view::Field, at: &At, lives: &Lives, lang: Lang) -> Field {
         (_, default) => default.and_then(value),
     };
     let default = default.filter(|default| shape.is_some_and(|shape| discriminant(&shape) == discriminant(default)));
-    Field { key: made.key.clone().into(), title: made.title.clone().into(), help: made.help.clone().into(), control, default, blocked: made.disabled.clone().into(), wrong: SharedString::default(), new: made.new, beside: false, go: SharedString::default() }
+    let key = at.shared.drawn.borrow().writers.slot(made).unwrap_or_else(|| field_key(&made.key));
+    Field { key, title: made.title.clone().into(), help: made.help.clone().into(), control, default, blocked: made.disabled.clone().into(), wrong: SharedString::default(), new: made.new, beside: false, go: SharedString::default() }
 }
 
 fn spec(made: &view::Form, at: &At, lives: &Lives, lang: Lang) -> FormSpec {
@@ -174,12 +176,13 @@ fn json(value: &Value) -> Json {
 
 impl Page {
     pub(super) fn keep_form(&mut self, key: FormKey, made: &view::Form, at: &At, new: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<Form> {
+        let drives = drives(made, at);
         if let Some(kept) = self.kept.forms.get_mut(&key) {
-            if new {
+            if new || kept.drives != drives {
                 let spec = spec(made, at, &self.kept.lives, Theme::of(cx).lang);
                 kept.entity.update(cx, |form, cx| form.respec(spec, window, cx));
                 kept.on = made.on.clone();
-                kept.drives = drives(made);
+                kept.drives = drives;
                 kept.listening = made.listening.clone();
                 kept.days = days(made);
             }
@@ -207,7 +210,7 @@ impl Page {
             let key = key.clone();
             cx.subscribe(&entity, move |page, _, event: &FormBrowse, cx| page.browse(&key, event, cx))
         };
-        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives: drives(made), listening: made.listening.clone(), hearing: None, days: days(made), browsing: None, _heard: [heard, moved, listened, typed, browsed] };
+        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives, listening: made.listening.clone(), hearing: None, days: days(made), browsing: None, _heard: [heard, moved, listened, typed, browsed] };
         self.kept.forms.insert(key, kept);
         entity
     }
@@ -250,9 +253,9 @@ impl Page {
 
     fn drive_form(&mut self, key: &FormKey, moved: &FormMoved) {
         if let Some(kept) = self.kept.forms.get(key)
-            && let Some(channel) = kept.drives.get(&moved.key)
+            && kept.drives.contains_key(&moved.key)
         {
-            kept.at.drive(channel, moved.value, false);
+            kept.at.drive(&moved.key, moved.value, false);
         }
     }
 
@@ -267,12 +270,12 @@ impl Page {
         let Some(kept) = self.kept.forms.get(key) else {
             return;
         };
-        if let FormEvent::Change { key, value: Value::Number(value) } = event
-            && let Some(channel) = kept.drives.get(key)
-        {
-            kept.at.drive(channel, *value, true);
-        }
         let (row, value) = match event {
+            FormEvent::Change { key, value: Value::Number(value) } if key.starts_with(WRITER_PREFIX) => {
+                let Some(field) = kept.drives.get(key) else { return };
+                kept.at.drive(key, *value, true);
+                (field, Some(Json::from(*value)))
+            }
             FormEvent::Change { key, value: Value::Many(days) } if kept.days.contains(key) => (key, Some(Json::Array(days.iter().filter_map(|day| day.parse::<u8>().ok()).map(Json::from).collect()))),
             FormEvent::Change { key, value } => (key, Some(json(value))),
             FormEvent::Press(key) => (key, Some(Json::Null)),
