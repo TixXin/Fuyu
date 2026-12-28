@@ -31,7 +31,7 @@ impl Front {
                     log::warn!(target: "app_island_visibility", "panel unavailable");
                     log::error!("cannot show the island: {error}");
                     self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
-                    cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx));
+                    cx.update(|cx| self.settings.show_without_island(Target::Page(TROUBLE), cx));
                 }
             }
         }

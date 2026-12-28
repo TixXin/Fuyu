@@ -22,7 +22,7 @@ impl Host {
         let desk = settings.desk();
         bridge.on_widget_settings(move |selection| {
             if let Some(openings) = desk.widget_targets() {
-                let request = openings.begin(Destination::Classic, selection);
+                let request = openings.begin(Destination::Fresh, selection);
                 drop(events.unbounded_send(Event::WidgetSettings(Box::new(request))));
             }
         });
@@ -31,9 +31,16 @@ impl Host {
 
     pub(super) fn show(&self, target: Target, cx: &mut App) {
         if let Some(openings) = self.desk().widget_targets() {
-            openings.ordinary(&target, cx);
+            openings.fresh(cx);
         }
         self.0.show(target, cx);
+    }
+
+    pub(super) fn show_without_island(&self, target: Target, cx: &mut App) {
+        if let Some(openings) = self.desk().widget_targets() {
+            openings.fresh(cx);
+        }
+        self.0.show_without_island(target, cx);
     }
 
     pub(super) fn show_fresh(&self, island: Option<Entity<Island>>, cx: &mut App) {
@@ -60,7 +67,7 @@ mod tests {
     use app_kit::{Spec, Theme};
     use app_shell_core::{arbiter::desk::{Desk, Wishes}, board::layout::Setting, desktop::settings::Saved, settings::IslandSettings};
     use app_shell_native::{Desk as ScreenDesk, Pixels, Row, Screen, Seen};
-    use app_shell_settings::{SettingsWindow, widget_target::Opening};
+    use app_shell_settings::{FreshSettings, widget_target::Opening};
     use app_shell_ui::{Room, desktop::Eyes};
     use futures::channel::mpsc::unbounded;
     use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
@@ -69,7 +76,7 @@ mod tests {
     use crate::offer::fake;
 
     #[gpui::test]
-    fn a_widget_event_goes_to_the_classic_consumer_or_opens_the_existing_plugin_route(cx: &mut TestAppContext) {
+    fn a_widget_event_goes_to_the_new_consumer_or_opens_the_existing_plugin_route(cx: &mut TestAppContext) {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async {
             let world = fake::World::new();
@@ -123,8 +130,8 @@ mod tests {
         desk.ready(world.kernel.clone());
         let openings = desk.widget_targets().unwrap();
         let (send, heard) = mpsc::channel();
-        let _fresh = openings.subscribe(Destination::Fresh, |_, _| panic!("wrong window"));
-        let classic = openings.subscribe(Destination::Classic, move |opening, cx| {
+        let _classic = openings.subscribe(Destination::Classic, |_, _| panic!("wrong window"));
+        let fresh = openings.subscribe(Destination::Fresh, move |opening, cx| {
             let (mut request, status) = match opening {
                 Opening::Widget(request) => (request, Ok(())),
                 Opening::Conflict(request) => (request, Err(Failure::Conflict)),
@@ -176,28 +183,28 @@ mod tests {
         deliver(disabled, cx);
         assert_eq!(heard.try_recv().unwrap(), Err(Failure::Unavailable));
         assert_eq!(others(cx), [island.into()]);
-        drop(classic);
+        drop(fresh);
         deliver(click("2", cx), cx);
         let windows = others(cx);
         assert_eq!(windows.len(), 2);
-        let old = windows.into_iter().find_map(|window| window.downcast::<SettingsWindow>()).unwrap();
-        let until_close = openings.subscribe(Destination::Classic, |_, _| panic!("window closed"));
+        let old = windows.into_iter().find_map(|window| window.downcast::<FreshSettings>()).unwrap();
+        let until_close = openings.subscribe(Destination::Fresh, |_, _| panic!("window closed"));
         let late = click("2", cx);
         old.update(cx, |_, window, _| window.remove_window()).unwrap();
         cx.run_until_parked();
         drop(until_close);
         let (send, received) = mpsc::channel();
-        let _again = openings.subscribe(Destination::Classic, move |opening, _| {
-            let Opening::Ordinary(target) = opening else { panic!("unexpected widget on reopen") };
-            send.send(target).unwrap();
+        let _again = openings.subscribe(Destination::Fresh, move |opening, _| {
+            let Opening::Fresh = opening else { panic!("unexpected widget on reopen") };
+            send.send(()).unwrap();
         });
         deliver(late, cx);
         assert_eq!(others(cx), [island.into()]);
         let plain = Target::Plugin("@a/zones".into());
-        cx.update(|cx| settings.show(plain.clone(), cx));
+        cx.update(|cx| settings.show(plain, cx));
         cx.run_until_parked();
-        assert_eq!(received.try_recv(), Ok(plain));
-        let new = cx.windows().into_iter().find_map(|window| window.downcast::<SettingsWindow>()).unwrap();
+        assert_eq!(received.try_recv(), Ok(()));
+        let new = cx.windows().into_iter().find_map(|window| window.downcast::<FreshSettings>()).unwrap();
         assert_ne!(old.window_id(), new.window_id());
         runtime.block_on(world.kernel.close());
     }

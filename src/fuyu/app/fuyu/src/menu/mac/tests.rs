@@ -69,6 +69,11 @@ impl Bench {
         window.expect("the settings are open")
     }
 
+    fn page(&self, cx: &mut TestAppContext) -> String {
+        let place = cx.update(|cx| self.settings.bookmark(cx)).unwrap();
+        serde_json::to_value(place).unwrap()["page"].as_str().unwrap().to_owned()
+    }
+
     fn asks(&self, words: &str, cx: &mut TestAppContext) -> bool {
         said_in(self.island.into(), words, cx)
     }
@@ -359,8 +364,7 @@ fn the_settings_are_opened_and_brought_back_on_the_page_they_were_on(cx: &mut Te
     let bench = bench(Lang::Zh, cx);
     let window = bench.open_settings(cx);
     bench.press(window, "cmd-,", cx);
-    let page = |cx: &mut TestAppContext| window.downcast::<app_shell_settings::SettingsWindow>().unwrap().update(cx, |settings, _, _| settings.page()).unwrap();
-    assert_eq!((page(cx), cx.windows().len()), ("look", 2));
+    assert_eq!((bench.page(cx).as_str(), cx.windows().len()), ("themes", 2));
     bench.press(window, "cmd-w", cx);
     assert_eq!(cx.windows(), [bench.island.into()]);
     bench.press(bench.island, "cmd-,", cx);
@@ -374,8 +378,8 @@ fn settings_that_are_still_opening_keep_the_page_that_was_asked_for(cx: &mut Tes
         bench.settings.show(Target::Page("look"), cx);
         bench.settings.bring(cx);
     });
-    let window = bench.open_window(cx).downcast::<app_shell_settings::SettingsWindow>().unwrap();
-    assert_eq!(window.update(cx, |settings, _, _| settings.page()).unwrap(), "look");
+    bench.open_window(cx).downcast::<app_shell_settings::FreshSettings>().unwrap();
+    assert_eq!(bench.page(cx), "themes");
 }
 
 #[gpui::test]
