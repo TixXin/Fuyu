@@ -1,4 +1,5 @@
 mod feedback;
+mod restoration;
 mod save;
 #[cfg(test)]
 mod tests;
@@ -91,6 +92,7 @@ struct Notice {
 
 #[derive(Default)]
 pub(super) struct General {
+    restoration: Option<restoration::Restoration>,
     pending: HashSet<&'static str>,
     pub(super) outstanding: HashSet<&'static str>,
     reading: HashSet<SharedString>,

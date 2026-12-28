@@ -1,0 +1,281 @@
+use app_kit::{
+    Lang, Size, Theme, Tone,
+    badge::Badge,
+    button::{Button, ButtonStyle},
+    stack::{Fill, Stack},
+    text::Text,
+};
+use app_shell_ui::restoration::{Item, Notice, Plan, Runtime, State};
+use gpui::{
+    AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point, px,
+    prelude::FluentBuilder,
+};
+
+use super::{Choice, FreshSettings, GENERAL, Phase, Request, Restoration, copy};
+use crate::{Word, fresh::body};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reveal {
+    Entry,
+    Actions,
+}
+
+#[derive(Clone, Copy)]
+enum Action {
+    Toggle,
+    Ask,
+    Cancel,
+    Respond(Choice),
+}
+
+impl FreshSettings {
+    pub(in crate::fresh) fn prepare_restoration(&mut self, lang: Lang, window: &Window, cx: &Context<Self>) {
+        if self.at != GENERAL {
+            return;
+        }
+        if self.panels.lang != lang {
+            self.leave_restoration();
+            return;
+        }
+        let Some(page) = &mut self.general.restoration else { return };
+        let focused = if self.is_drawer_out {
+            None
+        } else if page.actions.contains_focused(window, cx) {
+            Some(Reveal::Actions)
+        } else if page.entry.contains_focused(window, cx) {
+            Some(Reveal::Entry)
+        } else {
+            None
+        };
+        if page.phase == Phase::Asking && focused != Some(Reveal::Actions) {
+            page.show(Phase::Reviewing);
+        }
+        if page.focused != focused && window.last_input_was_keyboard() {
+            page.reveal.set(focused);
+        }
+        page.focused = focused;
+    }
+
+    pub(in crate::fresh) fn restoration_entry(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let page = self.general.restoration.as_ref().filter(|page| page.related)?;
+        let title = copy::title(theme.lang);
+        let card = Stack::new("previous-plugins").fill(Fill::Card).gap(Size::M).padded(Size::L);
+        let reveal = page.reveal.take();
+        let card = if let Some(live) = &page.live {
+            let notice = &live.notice;
+            if let State::Ready(plan) = &notice.state {
+                if page.phase == Phase::Sent {
+                    card.child(message(copy::waiting(theme.lang), Tone::Dim))
+                } else {
+                    let open = page.phase != Phase::Closed;
+                    let head = page.summary(plan, theme, cx);
+                    let details = open.then(|| {
+                        let actions = page.controls(notice, plan, theme, cx);
+                        let actions = visible(actions, reveal == Some(Reveal::Actions), &self.scroll);
+                        page.list(plan, theme).child(actions)
+                    });
+                    card.child(head).children(details)
+                }
+            } else {
+                let (words, tone) = copy::status(&notice.state, theme.lang)?;
+                card.child(message(words, tone))
+            }
+        } else {
+            let stopped = copy::disconnected(theme.lang);
+            let (words, tone) = match page.last_error.as_ref().and_then(|state| copy::status(state, theme.lang)) {
+                Some((error, tone)) => (format!("{error} {stopped}").into(), tone),
+                None => (stopped, Tone::Warn),
+            };
+            card.child(message(words, tone))
+        };
+        let card = visible(body::headed(title, card, theme), reveal == Some(Reveal::Entry), &self.scroll);
+        let weak = cx.weak_entity();
+        let outside = weak.clone();
+        Some(div().id("restoration").w_full()
+            .capture_key_down(move |event, window, cx| {
+                let _ = weak.update(cx, |this, cx| this.restoration_key(event, window, cx));
+            })
+            .when(page.phase == Phase::Asking, |card| card.on_mouse_down_out(move |_, _, cx| {
+                let _ = outside.update(cx, Self::cancel_skip);
+            }))
+            .child(card).into_any_element())
+    }
+
+    fn restoration_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.modifiers.modified() || self.at != GENERAL || self.is_drawer_out {
+            return;
+        }
+        let Some(page) = &mut self.general.restoration else { return };
+        let scroll = &self.scroll;
+        let at = scroll.offset();
+        let most = scroll.max_offset().y.abs();
+        let screen = scroll.bounds().size.height * 0.85;
+        let next = match event.keystroke.key.as_str() {
+            "enter" | "space" if event.is_held => {
+                cx.stop_propagation();
+                return;
+            }
+            "escape" if matches!(page.phase, Phase::Reviewing | Phase::Asking) => {
+                if !event.is_held {
+                    if page.phase == Phase::Asking {
+                        page.show(Phase::Reviewing);
+                        window.focus(&page.actions, cx);
+                    } else {
+                        page.show(Phase::Closed);
+                        window.focus(&page.entry, cx);
+                    }
+                    cx.notify();
+                }
+                cx.stop_propagation();
+                return;
+            }
+            "up" => at.y + px(32.0),
+            "down" => at.y - px(32.0),
+            "pageup" => at.y + screen,
+            "pagedown" => at.y - screen,
+            "home" => px(0.0),
+            "end" => -most,
+            _ => return,
+        };
+        scroll.set_offset(point(at.x, next.clamp(-most, px(0.0))));
+        cx.stop_propagation();
+        cx.notify();
+    }
+}
+
+impl Restoration {
+    fn button(
+        &self, id: &'static str, label: SharedString, action: Action, lang: Lang, cx: &Context<FreshSettings>,
+    ) -> Button {
+        let weak = cx.weak_entity();
+        let revision = self.revision;
+        Button::new(id, label).size(Size::S).on_press(move |window, cx| {
+            let _ = weak.update(cx, |this, cx| {
+                if this.at != GENERAL || this.is_drawer_out || this.window.window_id() != window.window_handle().window_id()
+                    || Theme::of(cx).lang != lang
+                {
+                    return;
+                }
+                let Some(page) = &mut this.general.restoration else { return };
+                if page.revision != revision || page.phase == Phase::Sent {
+                    return;
+                }
+                match action {
+                    Action::Toggle => {
+                        if page.phase == Phase::Closed {
+                            page.show(Phase::Reviewing);
+                            page.reveal.set(Some(Reveal::Entry));
+                        } else {
+                            page.show(Phase::Closed);
+                        }
+                    }
+                    Action::Ask | Action::Cancel => {
+                        page.show(if matches!(action, Action::Ask) { Phase::Asking } else { Phase::Reviewing });
+                        window.focus(&page.actions, cx);
+                        page.reveal.set(Some(Reveal::Actions));
+                    }
+                    Action::Respond(choice) => {
+                        if let Some(live) = &page.live {
+                            let _ = live.submit.unbounded_send(Request { revision, lang, choice });
+                        }
+                        return;
+                    }
+                }
+                cx.notify();
+            });
+        })
+    }
+
+    fn summary(&self, plan: &Plan, theme: &Theme, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
+        let lang = theme.lang;
+        let open = self.phase != Phase::Closed;
+        let label = copy::toggle(open, plan.items.is_empty(), lang);
+        let counts = copy::counts(plan, lang);
+        let name = format!("{} · {counts} · {label}", copy::title(lang));
+        let toggle = self.button("toggle", label, Action::Toggle, lang, cx)
+            .icon(if open { "chevron-up" } else { "chevron-down" })
+            .expanded(open).name(name).without_tooltip();
+        div().id("summary").track_focus(&self.entry)
+            .w_full().flex().items_center().gap(theme.space(Size::M))
+            .child(div().min_w_0().flex_1().child(Text::plain("counts", counts)))
+            .child(toggle)
+    }
+
+    fn list(&self, plan: &Plan, theme: &Theme) -> gpui::Div {
+        let items = plan.items.iter().enumerate().map(|(index, item)| row(index, item, theme));
+        div().w_full().flex().flex_col().gap(theme.space(Size::M))
+            .when(plan.items.is_empty(), |list| list.child(message(copy::manual(theme.lang), Tone::Dim)))
+            .children(items)
+    }
+
+    fn controls(&self, notice: &Notice, plan: &Plan, theme: &Theme, cx: &Context<FreshSettings>) -> AnyElement {
+        let lang = theme.lang;
+        let mut actions = div().id(("choices", self.revision)).flex().items_center().flex_wrap().gap(theme.space(Size::M));
+        let mut group = div().id("actions").track_focus(&self.actions)
+            .w_full().flex().flex_col().gap(theme.space(Size::M));
+        if self.phase == Phase::Asking {
+            group = group.child(message(copy::consequence(lang), Tone::Warn));
+            actions = actions
+                .child(self.button("cancel", app_kit::Word::MarkCancel.shared(lang), Action::Cancel, lang, cx))
+                .child(self.button("confirm-skip", copy::confirm(lang), Action::Respond(Choice::Skip), lang, cx)
+                    .delay(theme.motion.press_gap).tone(Tone::Danger));
+        } else {
+            if !plan.items.is_empty() && notice.confirm.is_none() {
+                group = group.child(message(copy::unavailable(lang), Tone::Warn));
+            }
+            if notice.skip.is_some() {
+                actions = actions.child(self.button("skip", copy::skip(lang), Action::Ask, lang, cx)
+                    .style(ButtonStyle::Ghost));
+            }
+            if !plan.items.is_empty() && notice.confirm.is_some() {
+                actions = actions.child(self.button("install", copy::install(lang), Action::Respond(Choice::Install), lang, cx)
+                    .tone(Tone::Accent));
+            }
+        }
+        group.child(actions).into_any_element()
+    }
+}
+
+fn message(words: SharedString, tone: Tone) -> AnyElement {
+    let role = if matches!(tone, Tone::Danger | Tone::Warn) { Role::Alert } else { Role::Status };
+    div().id("message").role(role).aria_label(words.clone()).w_full()
+        .child(Text::plain("words", words).paint(tone)).into_any_element()
+}
+
+fn row(index: usize, item: &Item, theme: &Theme) -> AnyElement {
+    let kind = match item.runtime {
+        Runtime::Rust => Word::RustPlugin,
+        Runtime::Node => Word::NodePlugin,
+    }.shared(theme.lang);
+    let name = format!("{} · {} · {kind}", item.label, item.id);
+    div().id(("plugin", index)).role(Role::Group).aria_label(name)
+        .border_t_1().border_color(theme.colors.line).pt(theme.space(Size::M))
+        .w_full().flex().flex_col().gap(theme.space(Size::Xs))
+        .child(div().w_full().flex().items_start().gap(theme.space(Size::S))
+            .child(div().flex_1().min_w_0().child(Text::plain("name", item.label.clone()).bold(true)))
+            .child(Badge::text(kind)))
+        .child(Text::plain("id", item.id.clone()).size(Size::S).paint(Tone::Dim).selectable(true))
+        .into_any_element()
+}
+
+fn visible(child: AnyElement, reveal: bool, scroll: &ScrollHandle) -> gpui::Div {
+    div().w_full().when(reveal, |area| {
+        let scroll = scroll.clone();
+        area.on_children_prepainted(move |rows, window, cx| {
+            let Some(row) = rows.first() else { return };
+            let room = scroll.bounds();
+            let top = room.top() + px(8.0) - row.top();
+            let bottom = room.bottom() - px(8.0) - row.bottom();
+            let change = top.max(bottom.min(px(0.0)));
+            if change != px(0.0) {
+                let scroll = scroll.clone();
+                window.defer(cx, move |window, _| {
+                    let at = scroll.offset();
+                    scroll.set_offset(point(at.x, (at.y + change).clamp(-scroll.max_offset().y.abs(), px(0.0))));
+                    window.refresh();
+                });
+            }
+        })
+    }).child(child)
+}
