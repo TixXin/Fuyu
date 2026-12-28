@@ -1018,7 +1018,7 @@ cx.run(async move {
 - 只看得到、动得了自己的组件。`widget` 填清单里 `widget/v2` 的 id。
 - `instance` 就是组件画面的 `env.widget_instance()`（形如 `desktop/3`），两边对得上。`configured` 为真表示这张卡上有改过的设置（含点穿）。
 - 增加和移除都要用户刚点过，否则回 `unsupported`。在按钮的 `act` 里发起。
-- 有设置的卡，移除前浮屿会弹窗问用户，用户不同意回 `cancelled`。调用最多等 30 秒，用户想久了先收到超时，之后点同意仍会移除，拿 `list_widgets` 对一下。弹着一个框时再移除回 `busy`。
+- 有设置的卡，移除前浮屿会弹窗问用户，用户不同意回 `cancelled`。框里默认选「否」。调用最多等 30 秒，超时后框自己收起，卡保持原样。弹着一个框时再移除回 `busy`。
 - 桌面组件总开关关着时增加回 `not-ready`，先让用户去打开。桌面最多 48 张卡，满了回 `too-large`。
 - 只管桌面，首页上的卡片不在这里。没有「变了」事件，要跟踪就重新 `list_widgets`。
 - 测试里 `FakeIsland` 能模拟：`configure_widget(instance)` 当作用户改过设置，`keep_widgets()` 让假用户不同意。

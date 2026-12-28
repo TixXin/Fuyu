@@ -10,7 +10,10 @@ use std::{
     collections::BTreeSet,
     path::PathBuf,
     rc::{Rc, Weak},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use app_kernel::Plugin;
@@ -23,6 +26,7 @@ use app_shell_ui::{
 };
 use fuyu_api::{BoxFuture, Caller, Failure, Point};
 use fuyu_contracts_island::{AddWidget, DesktopWidget, RemoveWidget, WidgetHost};
+use futures::future::{Either, select};
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, ParentElement, Styled, Window, div};
 use serde_json::Value;
 
@@ -35,7 +39,7 @@ use crate::dialog;
 
 const FIRST: [&str; 2] = ["todos", "today"];
 
-type Confirm = Arc<dyn Fn(&str, bool) -> bool + Send + Sync>;
+type Confirm = Arc<dyn Fn(&str, bool, &AtomicBool) -> bool + Send + Sync>;
 
 pub(super) struct Desk {
     desktop: Entity<Desktop>,
@@ -114,7 +118,7 @@ impl Bridge {
         let desktop = cx.new(|cx| Desktop::new(host, eyes, cx));
         *self.desktop.borrow_mut() = Some(Desk {
             desktop, write, state: save::State::default(), screens: screens(cx),
-            confirm: Arc::new(dialog::confirm), asking: false, hidden,
+            confirm: Arc::new(dialog::confirm_removal), asking: false, hidden,
             #[cfg(target_os = "macos")]
             work,
         });
@@ -356,9 +360,20 @@ impl Bridge {
         };
         let (me, plugin) = (self.me.clone(), plugin.to_owned());
         cx.spawn(async move |cx| {
-            let yes = cx.background_executor().spawn(async move { confirm(&text, chinese) }).await;
+            let gone = Arc::new(AtomicBool::new(false));
+            let seen = gone.clone();
+            let asked = cx.background_executor().spawn(async move { confirm(&text, chinese, &seen) });
+            let mut send = send;
+            let yes = match select(asked, send.cancellation()).await {
+                Either::Left((yes, _)) => yes,
+                Either::Right((_, asked)) => {
+                    gone.store(true, Ordering::SeqCst);
+                    asked.await;
+                    false
+                }
+            };
             let Some(bridge) = me.upgrade() else { return };
-            let answer = cx.update(|cx| bridge.answered(&plugin, &instance, yes, cx));
+            let answer = cx.update(|cx| bridge.answered(&plugin, &instance, yes && !send.is_canceled(), cx));
             _ = send.send(answer);
         })
         .detach();
