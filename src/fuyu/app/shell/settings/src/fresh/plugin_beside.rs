@@ -2,7 +2,7 @@ use app_kit::{
     Lang, Theme,
     form::{Control, Field, Form, FormEvent, FormSpec, Section, Value},
 };
-use gpui::{AnyElement, AppContext, Context, Entity, IntoElement, SharedString, Subscription, Window};
+use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ScrollHandle, SharedString, Subscription, Window};
 
 use super::{
     FreshSettings, pages,
@@ -16,18 +16,22 @@ const WING: &str = "island/wing_page/";
 pub(super) struct Beside {
     form: Entity<Form>,
     is_bare: bool,
-    _heard: Subscription,
+    _heard: [Subscription; 2],
 }
 
 impl Beside {
     pub(super) fn new(window: &Window, cx: &mut Context<FreshSettings>) -> Self {
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
-        let heard = cx.subscribe_in(&form, window, FreshSettings::beside_event);
+        let heard = [cx.subscribe_in(&form, window, FreshSettings::beside_event), cx.subscribe_in(&form, window, FreshSettings::keys_listening)];
         Self { form, is_bare: true, _heard: heard }
     }
 
     pub(super) const fn is_bare(&self) -> bool {
         self.is_bare
+    }
+
+    pub(super) fn point(&self, key: SharedString, scroll: ScrollHandle, cx: &mut App) {
+        self.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
     }
 }
 
@@ -75,7 +79,9 @@ impl FreshSettings {
 
     fn key_fields(&self, plugin: &str, lang: Lang) -> Vec<Field> {
         let own: Vec<_> = self.known.facts.commands.iter().filter(|command| command.plugin == plugin).cloned().collect();
-        commands::sections(&own, lang).into_iter().flat_map(|section| section.fields).collect()
+        let mut fields: Vec<_> = commands::sections(&own, lang).into_iter().flat_map(|section| section.fields).collect();
+        self.known.lock_keys(fields.iter_mut(), lang);
+        fields
     }
 
     pub(super) fn show_beside(&mut self, window: &mut Window, cx: &mut Context<Self>) {

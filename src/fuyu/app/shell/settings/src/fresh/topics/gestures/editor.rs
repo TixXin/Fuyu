@@ -187,6 +187,7 @@ impl FreshSettings {
         self.problem = Some(Problem {
             what: format!("{} · {}", field.title, what.text(lang)).into(),
             why: why.into(),
+            is_note: false,
         });
         cx.notify();
     }

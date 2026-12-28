@@ -246,7 +246,7 @@ impl FreshSettings {
         }
         let lang = Theme::of(cx).lang;
         let what = if undo { Word::UndoFailed } else { Word::NotSaved };
-        self.problem = Some(Problem { what: format!("{title} · {}", what.text(lang)).into(), why: why.message(lang) });
+        self.problem = Some(Problem { what: format!("{title} · {}", what.text(lang)).into(), why: why.message(lang), is_note: false });
         self.reload(cx);
         cx.notify();
     }

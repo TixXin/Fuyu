@@ -6,6 +6,7 @@ mod body;
 mod capture;
 mod carry;
 mod changes;
+mod command_keys;
 mod general;
 mod ground;
 mod home;
@@ -126,6 +127,7 @@ pub struct FreshSettings {
     places: places::Places,
     form: Entity<Form>,
     plugin_form: changes::PluginForm,
+    command_keys: command_keys::State,
     beside: plugin_beside::Beside,
     rows: Vec<SharedString>,
     bare: bool,
@@ -251,6 +253,7 @@ impl FreshSettings {
             places: places::Places::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
             beside: plugin_beside::Beside::new(window, cx),
+            command_keys: command_keys::State::default(),
             form,
             rows: Vec::new(),
             bare: true,
@@ -568,7 +571,7 @@ impl Render for FreshSettings {
         let (close, lang) = (cx.entity().downgrade(), theme.lang);
         let problem = self.problem.as_ref().map(|problem| {
             let words = Stack::new("words").gap(Size::Xs)
-                .child(Text::plain("problem", problem.what.clone()).paint(Tone::Danger).bold(true))
+                .child(Text::plain("problem", problem.what.clone()).paint(if problem.is_note { Tone::Plain } else { Tone::Danger }).bold(true))
                 .child(Text::plain("why", problem.why.clone()).size(Size::S).paint(Tone::Dim).lines(3).selectable(true));
             let said = format!("{}. {}", problem.what, problem.why);
             let dismiss = Button::icon_only("dismiss", "x", Word::BarClose.shared(lang)).size(Size::S).style(ButtonStyle::Ghost).on_press(move |_, cx| {
@@ -577,7 +580,7 @@ impl Render for FreshSettings {
                     cx.notify();
                 });
             });
-            div().id("problem").role(Role::Alert).aria_label(said).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
+            div().id("problem").role(if problem.is_note { Role::Status } else { Role::Alert }).aria_label(said).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
                 .flex().items_center().gap(theme.space(Size::S)).child(div().flex_1().min_w_0().child(words)).child(dismiss)
         }).or_else(|| self.plugin_feedback(lang, cx).map(|message| {
             let words = message.size(Size::S).paint(Tone::Danger).lines(3);
