@@ -79,6 +79,10 @@ words! {
     TabHome: "浮屿", "Fuyu";
     TabGeneral: "通用", "General";
     TabLook: "外观", "Appearance";
+    TabItems: "组件", "Items";
+    TabPaint: "颜色和文字", "Colors and text";
+    TabSize: "大小", "Size";
+    TabGroup: "浮屿的设置", "Settings of Fuyu";
     LookColors: "岛的颜色", "Island colors";
     LookShade: "岛的明暗", "Island theme";
     LookGround: "设置窗口的底色可在右上角另选", "Choose a separate background for Settings in the top right";
@@ -117,8 +121,8 @@ words! {
     TabHandlers: "代答与默认插件", "Approvals and defaults";
     TabPermissions: "系统权限", "System permissions";
     TabTrouble: "故障排查", "Troubleshooting";
-    TabClosed: "收起的岛", "Closed island";
-    TabPanel: "展开面板", "Open panel";
+    TabClosed: "收起时的大小", "Size when closed";
+    TabPanel: "展开时的大小", "Size when open";
     TabMotion: "动画", "Animation";
     TabClosing: "按页面收起", "Closing by page";
     NoteClosing: "个别页面用别的收起方式", "Some pages differ";
@@ -126,9 +130,6 @@ words! {
     TabTuck: "贴边隐藏", "Tucking away";
     TabApps: "全屏与软件", "Full screen and apps";
     TabMarket: "插件市场", "Plugin market";
-    NoteClosed: "宽度、厚度和文字", "Width, height and text";
-    NotePanel: "宽度、高度和圆角", "Size and corners";
-    NoteMotion: "弹开的力度、快慢和曲线", "Bounce, speed and curve";
     NoteTuck: "什么时候贴边，露出多少", "When and how much";
     NoteApps: "打游戏、全屏时怎么让开", "Games and full screen";
     NoHandlersHint: "两个插件会做同一件事时，在这里挑一个来做", "When two plugins can do the same job, choose one here";
@@ -171,7 +172,6 @@ words! {
     BarNoneYet: "开着的插件还没有能放上岛的组件", "The plugins that are on have no items for the island yet";
     ToPlugins: "去打开插件", "Go to plugins";
     PlacesOff: "{} 个插件停着，打开后会出现在这里", "{} plugins are off. They show up here once they are on";
-    TabsAtHome: "在「浮屿」页排先后", "Arrange them on the Fuyu page";
     RestoreSkipped: "还有 {} 项要到它的页面里改", "{} more have to be changed on their own pages";
     GestureSkipped: "跳过 {} 个手势，以免清掉插件命令。点对应行查看", "Skipped {} to protect gesture commands. Open each row to review";
     SearchTotal: "共 {} 项", "{} results";
@@ -197,6 +197,7 @@ words! {
     PartnerOff: "停着。打开它，两个就能一起用", "Off. Turn it on to use them together";
     PartnerNone: "还没装能提供它的插件", "No installed plugin provides it";
     Themes: "主题", "Themes";
+    ThemesTip: "鼠标停上去先试穿，点一下换上", "Point at one to try it on, click to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
     ShownWhich: "只看哪些", "Which ones to show";
@@ -287,10 +288,10 @@ words! {
     GroundSoftLight: "柔和浅色", "Soft light";
     GroundLight: "浅色", "Light";
     StageName: "岛现在的样子", "How the island looks now";
-    StageClosed: "收起", "Closed";
-    StageOpen: "展开", "Open";
-    StagePressToOpen: "点一下展开", "Click to open";
-    StagePressToClose: "点一下收起", "Click to close";
+    StagePressToOpen: "点岛展开", "Click the island to open it";
+    StagePressToClose: "点岛收起", "Click the island to close it";
+    StagePull: "拖边改大小", "Drag an edge to resize";
+    BarLooks: "怎么显示", "How they show";
     StagePickItem: "在下面选中它", "Select it below";
     BarItems: "收起时的组件", "Items on the closed island";
     BarLeft: "左", "Left";

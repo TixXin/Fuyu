@@ -6,7 +6,7 @@
 
 | 项 | 现状 | 对方案的影响 |
 |---|---|---|
-| 系统右键、文件关联 | 清单没有 `fuyu.fileHandlers`；没有拖进岛的放下事件给插件。已有两个先例：`.fuyuaction` 用 `tauri.conf.json` 的 `bundle.fileAssociations` 静态声明（安装包、MSIX、Mac `Info.plist` 各一份）；旧的 `.json` 候选由启动时往 `HKCU\Software\Classes\.json\OpenWithProgids` 写 ProgId（只在非开发 lane）。文件交给岛的路径是 `plugin_kernel/package_open.rs`（命令行参数、单实例转发、macOS `RunEvent::Opened` 三条） | 文件进岛的入口已有，缺的是「按插件声明分发」和「系统菜单项」 |
+| 系统右键、文件关联 | 清单没有 `fuyu.fileHandlers`；没有拖进岛的放下事件给插件。已有两个先例：`.fuyuaction` 用 `tauri.conf.json` 的 `bundle.fileAssociations` 静态声明（安装包、MSIX、Mac `Info.plist` 各一份）；旧的 `.json` 候选由启动时往 `HKCU\Software\Classes\.json\OpenWithProgids` 写 ProgId（只在非开发 lane；2026-12-27 起撤掉，见 D299）。文件交给岛的路径是 `plugin_kernel/package_open.rs`（命令行参数、单实例转发、macOS `RunEvent::Opened` 三条） | 文件进岛的入口已有，缺的是「按插件声明分发」和「系统菜单项」 |
 | 托盘卡片 | 2026-12-03 已定「不做组件插槽」，改成命令出现在菜单（`fuyu.commands[].menus: ["tray"]`，已做，`tray_menu/commands.rs`，最多 8 条）；托盘窗口不连插件宿主，状态布局按块排 | 真正的「卡片」要换思路：不在托盘窗口里跑插件代码，由宿主把**数据**推给 Rust，托盘窗口只画 |
 | 手机端卡片 | **已经做了大半**：`mobile-bridge` 的 `fuyu.mobile/v1`（E113.12）登记 `status` / `list` / `controls` 三种卡片，手机 App 的 `PluginCard.tsx`（E113.14）渲染，官方天气插件是示例。差距分析写这条时（12-10）还没做 | 这项不再是「从零做三种卡片」，剩下的是和声明式视图（E119.7/8）对齐、真机验收和几个缺口，见第三节 |
 | 组织私有源 | 市场客户端 `createMarketService`（`src/desktop/ui/features/updater/host/market.mjs`）只有一个 `indexUrl`、一个编进 Rust 的 `DEFAULT_TRUST`（索引密钥一把、撤销密钥一把）、一份 `lastSerial` 和一个缓存目录 | 要改成「多个源，每个源自己的信任根、serial、缓存」，核心验签代码（`packages/plugin-market`）已经是纯函数，可以复用 |

@@ -5,7 +5,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, div};
 
-use super::{super::undo::UndoOf, FreshSettings};
+use super::FreshSettings;
 use crate::Word;
 
 impl FreshSettings {
@@ -24,17 +24,6 @@ impl FreshSettings {
                 .children(can_move.then(|| Text::plain("tip", Word::BarTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1))));
         if !is_usable || stage.busy || stage.island.is_none() {
             return head.into_any_element();
-        }
-        if stage.has_undo() {
-            let this = cx.weak_entity();
-            head = head.child(Button::undo("undo-move", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Bar, cx))
-                .on_press(move |window, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        if revision == this.stage.revision {
-                            this.undo_bar(window, cx);
-                        }
-                    });
-                }));
         }
         let missing = board.saved.iter().filter(|item| self.is_missing(item)).count();
         if missing > 0 {
@@ -110,7 +99,7 @@ impl FreshSettings {
             });
         panel.children(hint).children(detail).children(trouble)
             .children((stage.island.is_some() || !board.items.is_empty()).then(|| stage.order.clone()))
-            .children((!stage.idle.is_empty() && !self.bare).then(|| div().w_full().pt(theme.space(Size::M)).child(self.form.clone())))
+            .children((!self.bare).then(|| div().w_full().pt(theme.space(Size::M)).child(self.form.clone())))
             .into_any_element()
     }
 }

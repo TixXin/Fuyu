@@ -244,7 +244,7 @@ impl Index {
             index.names.push((at, names));
             if id == super::OPEN_PANEL && let Some(look) = old::find(old::LOOK) {
                 for mut section in look.sections(&now) {
-                    section.fields.retain(|field| super::is_corner(&field.key));
+                    section.fields.retain(|field| super::moved(&field.key) == Some(id));
                     index.rows(old::LOOK, at, section, &mut changes);
                 }
             }
@@ -285,9 +285,11 @@ impl Index {
                     if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
                         index.rows(source.id, home, at_home, &mut changes);
                     }
-                    let paging = Section { title: section.title.clone(), fields: section.fields.extract_if(.., |field| super::is_paging(&field.key)).collect(), ..Section::default() };
-                    if let Some(behavior) = index.pages.iter().position(|page| page.id == super::BEHAVIOR) {
-                        index.rows(source.id, behavior, paging, &mut changes);
+                    for (to, title) in [(super::HOME, Word::BarLooks.shared(lang)), (super::BEHAVIOR, section.title.clone())] {
+                        let fields = section.fields.extract_if(.., |field| super::moved(&field.key) == Some(to)).collect();
+                        if let Some(at) = index.pages.iter().position(|page| page.id == to) {
+                            index.rows(source.id, at, Section { title, fields, ..Section::default() }, &mut changes);
+                        }
                     }
                     index.rows(source.id, at, section, &mut changes);
                 }

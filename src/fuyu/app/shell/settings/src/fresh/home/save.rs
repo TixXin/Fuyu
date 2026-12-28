@@ -216,7 +216,7 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn undo_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::fresh) fn undo_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.can_change(window, cx) && let Some(last) = self.stage.undo.pop() {
             self.write_bar(Write::Undo(last), Intent::Change(Word::UndoSetting, None), window, cx);
         }
@@ -274,7 +274,7 @@ impl FreshSettings {
 
     fn write_bar(&mut self, mut work: Write, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
         let undoing = matches!(work, Write::Undo(_));
-        self.forget_topic();
+        self.forget_bar_topics();
         let original = self.stage.board.saved.clone();
         let request = Arc::new(());
         let current = Arc::downgrade(&request);

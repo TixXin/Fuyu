@@ -98,6 +98,11 @@ pub async fn updater_notify(app: AppHandle, version: String, title: String, body
 pub struct UpdateDiagnostics {
     os_version: String,
     architecture: &'static str,
+    workbuddy_credits: Option<String>,
+}
+
+fn workbuddy_credits() -> Option<String> {
+    fuyu_kernel::home_dir::credits_log::latest(fuyu_base::home_dir::current()?)
 }
 
 #[cfg(not(windows))]
@@ -110,7 +115,7 @@ pub async fn updater_diagnostics() -> UpdateDiagnostics {
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
         .filter(|version| !version.is_empty())
         .unwrap_or_else(|| "unknown".into());
-    UpdateDiagnostics { os_version: format!("macOS {version}"), architecture: std::env::consts::ARCH }
+    UpdateDiagnostics { os_version: format!("macOS {version}"), architecture: std::env::consts::ARCH, workbuddy_credits: workbuddy_credits() }
 }
 
 #[cfg(windows)]
@@ -123,7 +128,7 @@ pub async fn updater_diagnostics() -> UpdateDiagnostics {
         || format!("Windows build {build}"),
         |revision| format!("Windows build {build}.{revision}"),
     );
-    UpdateDiagnostics { os_version, architecture: std::env::consts::ARCH }
+    UpdateDiagnostics { os_version, architecture: std::env::consts::ARCH, workbuddy_credits: workbuddy_credits() }
 }
 
 #[cfg(test)]
@@ -138,10 +143,11 @@ mod tests {
     #[test]
     fn diagnostic_serialization_is_an_explicit_whitelist() {
         let value = serde_json::to_value(UpdateDiagnostics {
-            os_version: "Windows build 26100".into(), architecture: "x86_64",
+            os_version: "Windows build 26100".into(), architecture: "x86_64", workbuddy_credits: Some("t v0.4.5 state=ready".into()),
         }).unwrap();
-        assert_eq!(value.as_object().unwrap().len(), 2);
+        assert_eq!(value.as_object().unwrap().len(), 3);
         assert_eq!(value["osVersion"], "Windows build 26100");
         assert_eq!(value["architecture"], "x86_64");
+        assert_eq!(value["workbuddyCredits"], "t v0.4.5 state=ready");
     }
 }

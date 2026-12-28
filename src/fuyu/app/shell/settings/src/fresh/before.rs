@@ -1,5 +1,5 @@
 use app_kit::form::Value;
-use app_shell_core::{bar::items::Placement, desktop::settings::Saved, pages::layout::Dock};
+use app_shell_core::{settings::IslandSettings, bar::items::Placement, desktop::settings::Saved, pages::layout::Dock};
 use gpui::{Context, Window};
 use serde_json::Value as Json;
 
@@ -9,6 +9,7 @@ use crate::{Proxy, Source, desktop, proxy, spec, tray, window::writes::Write};
 pub(super) enum Before {
     Value(Value),
     Bar(Vec<Placement>),
+    Size(Box<IslandSettings>),
     Proxy(Box<Proxy>),
     Widgets(Box<Saved>),
     Tray(Vec<String>),
@@ -51,6 +52,7 @@ impl FreshSettings {
                 })
             }
             Before::Bar(items) => known.keep_bar(items),
+            Before::Size(size) => known.keep_size(*size),
             Before::Page { hidden, dock } => known.seat_page(key, hidden, dock),
             Before::Proxy(before) => known.swap_proxy(*before),
             Before::Tray(cards) => {

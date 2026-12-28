@@ -145,25 +145,19 @@ impl FreshSettings {
         cx.notify();
     }
 
-    pub(super) fn tabs_panel(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    pub(in crate::fresh) fn undo_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(before) = self.stage.tabs.before.pop() {
+            self.undid(UndoOf::Tabs);
+            self.write_tabs(before, window, cx);
+        }
+    }
+
+    pub(super) fn tabs_panel(&self, theme: &Theme) -> AnyElement {
         let lang = theme.lang;
         let title = Word::TabsTitle.shared(lang);
-        let undo = self.stage.tabs.has_undo().then(|| {
-            let this = cx.weak_entity();
-            Button::undo("undo-tabs", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Tabs, cx))
-                .on_press(move |window, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        if let Some(before) = this.stage.tabs.before.pop() {
-                            this.undid(UndoOf::Tabs);
-                            this.write_tabs(before, window, cx);
-                        }
-                    });
-                })
-        });
         let head = div().w_full().min_w_0().min_h(theme.control_height(Size::M)).flex().items_center().gap(theme.space(Size::S))
             .child(div().id("tabs-title").role(Role::Heading).aria_label(title.clone()).flex_none().child(Text::plain("title", title).size(Size::L).bold(true)))
-            .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("tip", Word::TabsTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1)))
-            .children(undo);
+            .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("tip", Word::TabsTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1)));
         div().w_full().min_w_0().flex().flex_col().gap(theme.space(Size::S)).child(head).child(self.stage.tabs.order.clone()).into_any_element()
     }
 }

@@ -108,6 +108,7 @@ impl FreshSettings {
             self.sync_home(window, cx);
         }
         self.show_tabs(window, cx);
+        self.stage.settle_size(cx);
     }
 
     pub(in crate::fresh) fn translate_home(&self, window: &mut Window, cx: &mut Context<Self>) {

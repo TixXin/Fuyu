@@ -69,10 +69,11 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx:
 #[test]
 fn a_plugin_is_one_level_below_the_page_that_lists_it() {
     let page = plugin_page("someone/unknown");
-    assert_eq!(above("look", &[]), None);
-    assert_eq!(above("motion", &[]), Some("look"));
+    assert_eq!(above("look", &[]), Some("home"));
+    assert_eq!(above("tuck", &[]), Some("behavior"));
+    assert_eq!(above("motion", &[]), Some("home"));
     let inner: Vec<_> = trail("motion", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
-    assert_eq!(inner, ["home", "look", "motion"]);
+    assert_eq!(inner, ["home", "home"]);
     assert_eq!(above(&page, &[]), Some("other-plugins"));
     let ids: Vec<_> = trail(&page, &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
     assert_eq!(ids, ["home", "other-plugins", page.as_str()]);
@@ -114,16 +115,29 @@ fn a_search_finds_pages_and_settings_in_both_languages() {
 #[test]
 fn rearranging_the_menu_keeps_search_and_breadcrumbs_on_the_same_page() {
     let mut file: serde_json::Value = serde_json::from_slice(include_bytes!("../../live.json")).unwrap();
-    file["menu"] = serde_json::json!(["home", "general", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins"]);
+    file["menu"] = serde_json::json!(["home", "general", "notices", "shortcuts", "core-plugins", "other-plugins"]);
     let more: Vec<_> = file["more"].as_array().unwrap().clone();
-    file["more"] = std::iter::once(serde_json::json!("look")).chain(more).collect();
-    file["labels"]["look"] = serde_json::json!(["我的配色", "My colors"]);
+    file["more"] = std::iter::once(serde_json::json!("behavior")).chain(more).collect();
+    file["labels"]["behavior"] = serde_json::json!(["我的习惯", "My habits"]);
     let layout = super::SettingsLayout::parse(&serde_json::to_vec(&file).unwrap()).unwrap();
     let menu = super::pages::menu(Lang::Zh, &layout);
-    assert_eq!(menu[1].items[0].label, "我的配色");
-    let hits = listed(&search("my colors", &Known::default(), Lang::Zh, &layout));
-    assert!(hits.iter().any(|(name, ids)| name == "我的配色" && ids.iter().any(|id| page_of(id) == "look")));
-    assert_eq!(trail("look", &[], Lang::En, &layout)[1].1, "My colors");
+    assert_eq!(menu[1].items[0].label, "我的习惯");
+    let hits = listed(&search("my habits", &Known::default(), Lang::Zh, &layout));
+    assert!(hits.iter().any(|(name, ids)| name == "我的习惯" && ids.iter().any(|id| page_of(id) == "behavior")));
+    assert_eq!(trail("behavior", &[], Lang::En, &layout)[1].1, "My habits");
     file["more"] = serde_json::json!(["home"]);
     assert!(super::SettingsLayout::parse(&serde_json::to_vec(&file).unwrap()).is_err());
+}
+
+#[test]
+fn what_is_not_a_look_moved_to_the_page_about_behavior() {
+    use super::pages::{home_of_field, is_same_place};
+    for (page, key, home) in [
+        ("bar", "island/gestures.double_click", "behavior"), ("bar", "island/screen", "behavior"),
+        ("bar", "island/shows_text", "home"), ("bar", "island/bar_height", "bar"),
+        ("look", "island/corner_radius", "panel"), ("shortcuts", "island/swipe", "behavior"),
+    ] {
+        assert_eq!(home_of_field(page, key), Some(home), "{key}");
+    }
+    assert!(is_same_place("home", "motion") && !is_same_place("home", "behavior"));
 }

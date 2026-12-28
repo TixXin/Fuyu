@@ -34,6 +34,7 @@ export const workbuddyBalanceZhCN: WorkbuddyBalanceText = {
   brief: {
     ready: "暂时读不到",
     notRunning: "WorkBuddy 没开",
+    notConnected: "开着但没连上",
     signedOut: "没登录",
     accessDenied: "连不上",
     rateLimited: "稍后再查",
@@ -45,6 +46,7 @@ export const workbuddyBalanceZhCN: WorkbuddyBalanceText = {
   missing: {
     ready: "暂时读不到可用积分",
     notRunning: "打开 WorkBuddy 后可显示可用积分",
+    notConnected: "WorkBuddy 开着，但浮屿没连上它，暂时读不到可用积分",
     signedOut: "看可用积分请先在 WorkBuddy 里登录",
     accessDenied: "WorkBuddy 可能正以管理员身份运行，浮屿连不上",
     rateLimited: "WorkBuddy 说查得太频繁，过一会儿再查可用积分",
@@ -78,6 +80,7 @@ export const workbuddyBalanceEn: WorkbuddyBalanceText = {
   brief: {
     ready: "Not available",
     notRunning: "WorkBuddy is closed",
+    notConnected: "Open, not connected",
     signedOut: "Signed out",
     accessDenied: "Can't connect",
     rateLimited: "Try later",
@@ -89,6 +92,7 @@ export const workbuddyBalanceEn: WorkbuddyBalanceText = {
   missing: {
     ready: "Credits left are not available right now",
     notRunning: "Open WorkBuddy to see the credits left",
+    notConnected: "WorkBuddy is open, but Fuyu can't connect to it, so the credits left are not available right now",
     signedOut: "Sign in to WorkBuddy to see the credits left",
     accessDenied: "WorkBuddy may be running as administrator, so Fuyu can't connect to it",
     rateLimited: "WorkBuddy asked to slow down; the credits left are checked again later",

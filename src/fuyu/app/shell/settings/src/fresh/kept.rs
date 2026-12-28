@@ -1,5 +1,5 @@
 use app_kit::form::Value;
-use app_shell_core::{bar::items::Placement, pages::layout::{Dock, PageLayout}};
+use app_shell_core::{bar::items::Placement, pages::layout::{Dock, PageLayout}, settings::IslandSettings};
 
 use super::{FreshSettings, known::Known};
 use crate::{
@@ -97,6 +97,15 @@ impl Known {
         }
         let (plugin, name, kept) = spec::change(&mut self.facts.entries, key, value)?;
         Some(Box::new(move |source| source.set(&plugin, &name, kept).map(|()| None)))
+    }
+
+    pub(super) fn keep_size(&mut self, size: IslandSettings) -> Write {
+        app_shell_ui::wear_size(&mut self.island, &size);
+        Box::new(move |source: &dyn Source| {
+            let mut now = read(source.island())?;
+            app_shell_ui::wear_size(&mut now, &size);
+            source.set_island(&now)
+        })
     }
 
     pub(super) fn keep_bar(&mut self, items: Vec<Placement>) -> Write {

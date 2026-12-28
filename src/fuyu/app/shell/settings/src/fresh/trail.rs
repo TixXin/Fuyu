@@ -73,7 +73,7 @@ impl FreshSettings {
     pub(super) fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         let (at, facts) = ((self.at.clone(), self.origin), &self.known.facts);
         let to = self.trail.next(back, |page| stands(page, &at.0, facts));
-        let Some((to, origin)) = to.or_else(|| Some((self.parent().filter(|_| back)?.into(), None))) else { return };
+        let Some((to, origin)) = to.or_else(|| Some((self.parent().filter(|_| back && !pages::is_tab(&self.at))?.into(), None))) else { return };
         self.walk(to, window, cx);
         if let Some(origin) = origin {
             self.origin = Some(origin);

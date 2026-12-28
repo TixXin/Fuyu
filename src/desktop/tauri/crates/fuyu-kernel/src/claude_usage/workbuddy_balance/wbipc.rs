@@ -16,6 +16,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWrite
 
 use super::{
     reply::{self, Reading},
+    trace::{Step, Trace},
     Fail,
 };
 
@@ -43,6 +44,13 @@ impl Query {
             Self::EnterpriseUsage => "/v2/billing/meter/get-enterprise-user-usage",
         }
     }
+
+    const fn step(self) -> Step {
+        match self {
+            Self::Summary => Step::Summary,
+            Self::EnterpriseUsage => Step::EnterpriseUsage,
+        }
+    }
 }
 
 struct Discovery {
@@ -55,18 +63,21 @@ pub(super) type Channel = tokio::net::windows::named_pipe::NamedPipeClient;
 #[cfg(target_os = "macos")]
 pub(super) type Channel = tokio::net::UnixStream;
 
-pub(super) async fn read(root: &Path, limit: Duration) -> Result<Reading, Fail> {
-    read_from(root, limit, belongs_to_user).await
+pub(super) async fn read(root: &Path, limit: Duration, trace: &mut Trace) -> Result<Reading, Fail> {
+    read_from(root, limit, belongs_to_user, trace).await
 }
 
-pub(super) async fn read_from(root: &Path, limit: Duration, trusted: fn(&Channel) -> bool) -> Result<Reading, Fail> {
-    let discovery = discover(root)?;
-    tokio::time::timeout(limit, async {
-        let stream = connect(&discovery.endpoint).await?;
+pub(super) async fn read_from(root: &Path, limit: Duration, trusted: fn(&Channel) -> bool, trace: &mut Trace) -> Result<Reading, Fail> {
+    trace.enter(Step::EndpointFile);
+    let discovery = discover(root, trace)?;
+    let answer = tokio::time::timeout(limit, async {
+        trace.enter(Step::Pipe);
+        let stream = connect(&discovery.endpoint, trace).await?;
         if !trusted(&stream) {
+            trace.enter(Step::Peer);
             return Err(Fail::Untrusted);
         }
-        let mut session = Session::open(stream, &discovery).await?;
+        let mut session = Session::open(stream, &discovery, trace).await?;
         if let Some(reading) = reply::summary(&session.post(Query::Summary).await?)? {
             return Ok(reading);
         }
@@ -76,13 +87,16 @@ pub(super) async fn read_from(root: &Path, limit: Duration, trusted: fn(&Channel
             Err(_) => Err(Fail::Unreported),
         }
     })
-    .await
-    .map_err(|_| Fail::Failed)?
+    .await;
+    answer.unwrap_or_else(|_| {
+        trace.timed_out();
+        Err(Fail::Failed)
+    })
 }
 
-fn discover(root: &Path) -> Result<Discovery, Fail> {
+fn discover(root: &Path, trace: &mut Trace) -> Result<Discovery, Fail> {
     let path = root.join("wbipc").join("endpoint.json");
-    let meta = fs::symlink_metadata(&path).map_err(|error| failure_of(&error))?;
+    let meta = fs::symlink_metadata(&path).map_err(|error| failure_of(&error, trace))?;
     if !meta.is_file() || meta.len() > MAX_DISCOVERY_BYTES {
         return Err(Fail::Unrecognized);
     }
@@ -92,7 +106,7 @@ fn discover(root: &Path) -> Result<Discovery, Fail> {
     let mut bytes = Vec::new();
     fs::File::open(&path)
         .and_then(|file| file.take(MAX_DISCOVERY_BYTES).read_to_end(&mut bytes))
-        .map_err(|error| failure_of(&error))?;
+        .map_err(|error| failure_of(&error, trace))?;
     let found: Value = serde_json::from_slice(&bytes).map_err(|_| Fail::Unrecognized)?;
     let endpoint = short_text(&found["endpoint"]).ok_or(Fail::Unrecognized)?;
     let ticket = short_text(&found["ticket"]).ok_or(Fail::Unrecognized)?;
@@ -107,7 +121,8 @@ fn short_text(value: &Value) -> Option<String> {
     (!text.is_empty() && text.len() <= MAX_NAME_BYTES).then(|| text.to_string())
 }
 
-fn failure_of(error: &std::io::Error) -> Fail {
+fn failure_of(error: &std::io::Error, trace: &mut Trace) -> Fail {
+    trace.io(error);
     match error.kind() {
         std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused => Fail::NotRunning,
         std::io::ErrorKind::PermissionDenied => Fail::AccessDenied,
@@ -158,7 +173,7 @@ fn belongs_to_user(channel: &Channel) -> bool {
 }
 
 #[cfg(windows)]
-async fn connect(endpoint: &str) -> Result<Channel, Fail> {
+async fn connect(endpoint: &str, trace: &mut Trace) -> Result<Channel, Fail> {
     use tokio::net::windows::named_pipe::ClientOptions;
 
     const PIPE_BUSY: i32 = 231;
@@ -167,14 +182,14 @@ async fn connect(endpoint: &str) -> Result<Channel, Fail> {
         match ClientOptions::new().open(endpoint) {
             Ok(pipe) => return Ok(pipe),
             Err(error) if error.raw_os_error() == Some(PIPE_BUSY) => tokio::time::sleep(BUSY_WAIT).await,
-            Err(error) => return Err(failure_of(&error)),
+            Err(error) => return Err(failure_of(&error, trace)),
         }
     }
 }
 
 #[cfg(target_os = "macos")]
-async fn connect(endpoint: &str) -> Result<Channel, Fail> {
-    Channel::connect(endpoint).await.map_err(|error| failure_of(&error))
+async fn connect(endpoint: &str, trace: &mut Trace) -> Result<Channel, Fail> {
+    Channel::connect(endpoint).await.map_err(|error| failure_of(&error, trace))
 }
 
 pub(super) fn proof_message(role: &str, endpoint: &str, client_nonce: &str, server_nonce: &str) -> Vec<u8> {
@@ -190,16 +205,19 @@ fn ticket_id(ticket: &str) -> String {
     Sha256::digest(ticket.as_bytes()).iter().take(8).map(|byte| format!("{byte:02x}")).collect()
 }
 
-struct Session<S> {
+struct Session<'a, S> {
+    trace: &'a mut Trace,
     stream: BufReader<S>,
     channel: String,
     next_id: u64,
 }
 
-impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
-    async fn open(stream: S, discovery: &Discovery) -> Result<Self, Fail> {
-        let mut session = Self { stream: BufReader::new(stream), channel: String::new(), next_id: 1 };
+impl<'a, S: AsyncRead + AsyncWrite + Unpin> Session<'a, S> {
+    async fn open(stream: S, discovery: &Discovery, trace: &'a mut Trace) -> Result<Self, Fail> {
+        let mut session = Self { trace, stream: BufReader::new(stream), channel: String::new(), next_id: 1 };
+        session.trace.enter(Step::Handshake);
         session.shake_hands(discovery).await?;
+        session.trace.enter(Step::Channel);
         let pipe = session.call("broker/GetPipe", None, json!({ "pipe": PIPE })).await?;
         let methods = pipe["methods"].as_array().ok_or(Fail::Unrecognized)?;
         if !methods.iter().any(|method| method == METHOD) {
@@ -242,6 +260,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
     }
 
     async fn post(&mut self, query: Query) -> Result<Vec<u8>, Fail> {
+        self.trace.enter(query.step());
         let method = format!("{}/{METHOD}", self.channel);
         let request = json!({
             "method": "POST",
@@ -250,7 +269,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
             "body_b64": STANDARD.encode(b"{}"),
         });
         let answer = self.call(&method, Some("call"), request).await?;
-        match answer["status"].as_u64().ok_or(Fail::Unrecognized)? {
+        let status = answer["status"].as_u64().ok_or(Fail::Unrecognized)?;
+        self.trace.http(status);
+        match status {
             200..=299 => answer["body_b64"].as_str().and_then(|body| STANDARD.decode(body).ok()).ok_or(Fail::Unrecognized),
             401 | 403 => Err(Fail::SignedOut),
             429 => Err(Fail::RateLimited),
@@ -272,6 +293,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
                 continue;
             }
             if !frame["error"].is_null() {
+                self.trace.refusal(frame["error"]["code"].as_str());
                 return Err(if frame["error"]["code"] == "E_NOT_CONNECTED" { Fail::SignedOut } else { Fail::Failed });
             }
             return Ok(frame["result"].take());

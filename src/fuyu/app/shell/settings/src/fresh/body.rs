@@ -15,7 +15,7 @@ use gpui::{
     Styled, Window, div,
 };
 
-use super::{FreshSettings, backup, pages, undo::UndoOf};
+use super::{FreshSettings, backup, pages};
 use crate::pages::{GENERAL, LAYOUT, LOOK, MARKET, NOTICES, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 920.0;
@@ -70,10 +70,8 @@ impl FreshSettings {
         }
     }
 
-    fn special(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+    fn special(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match self.at.as_ref() {
-            LOOK => self.themes(theme, window, cx),
-            "panel" => self.to_tabs(theme, cx),
             MARKET => self.market_page(theme, cx),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
@@ -86,7 +84,7 @@ impl FreshSettings {
         if self.at == LAYOUT {
             return self.places_page(theme, cx);
         }
-        let special = self.loaded.then(|| self.special(theme, window, cx)).flatten();
+        let special = self.loaded.then(|| self.special(theme, cx)).flatten();
         if self.bare && self.loaded && special.is_none() {
             return self.topic_empty(theme.lang, cx);
         }
@@ -94,7 +92,7 @@ impl FreshSettings {
         let mut latest = None;
         if self.loaded {
             let links = self.topic_links(theme, cx);
-            column = if self.at == LOOK { column.children(special).children(links) } else { column.children(links).children(special) };
+            column = column.children(links).children(special);
             if !self.bare {
                 column = column.child(self.form.clone());
             }
@@ -106,10 +104,6 @@ impl FreshSettings {
                 let mut notices = self.general_feedback(theme, cx);
                 latest = notices.pop();
                 column = column.children(notices);
-            } else if self.at == LOOK {
-                let mut feedback = self.appearance.feedback(&self.known.look, self.undo_keys(UndoOf::Page, cx), theme, cx);
-                latest = self.theme_feedback(theme, cx).or_else(|| feedback.pop());
-                column = column.children(feedback);
             } else {
                 if self.at == crate::pages::SHORTCUTS && !self.form.read(cx).is_searching() {
                     column = column.child(self.keys_card(theme));
@@ -134,6 +128,6 @@ impl FreshSettings {
                     .pb(bottom)
                     .child(column),
             );
-        div().size_full().flex().flex_col().children(self.stage_strip(theme, window, cx)).child(scroll).children(latest.map(docked)).into_any_element()
+        div().size_full().flex().flex_col().children((self.at == "tuck").then(|| self.tuck_strip(theme, window, cx)).flatten()).child(scroll).children(latest.map(docked)).into_any_element()
     }
 }

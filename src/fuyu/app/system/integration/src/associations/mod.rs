@@ -41,6 +41,9 @@ impl Offer {
                     if crate::open::executable_extension(&ext[1..]) {
                         return Err(Error::invalid("cannot register executable files"));
                     }
+                    if ext == ".json" {
+                        return Err(Error::invalid("cannot register .json files"));
+                    }
                 }
                 types.sort();
                 types.dedup();

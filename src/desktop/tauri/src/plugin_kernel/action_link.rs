@@ -17,22 +17,6 @@ use crate::user_error::UserError;
 const SETTINGS_SECTION: &str = "actions";
 const COLD_START_DELAY: Duration = Duration::from_millis(1500);
 
-pub(crate) fn init() {
-    #[cfg(windows)]
-    {
-        if crate::dev_lane::lane().is_some() {
-            return;
-        }
-        let Ok(exe) = std::env::current_exe() else {
-            return;
-        };
-        let command = format!("\"{}\" \"%1\"", exe.display());
-        if let Err(error) = crate::win32::url_protocol::register_open_with(".json", "Fuyu.ActionFile", "Fuyu Action", &command) {
-            eprintln!("could not offer Fuyu for older .fuyu-action.json files: {error}");
-        }
-    }
-}
-
 #[cfg(target_os = "macos")]
 pub(crate) fn open_opened_urls(app: &AppHandle, urls: &[tauri::Url]) -> Vec<tauri::Url> {
     let (found, rest) = split_opened_urls(urls);

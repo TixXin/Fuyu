@@ -13,6 +13,7 @@ import { creditEditions, formatCredit, shownUsagePercent, tightestWindow, untilR
 
 export const LEVEL_COLOR = { low: "var(--mint-text, var(--color-agent-idle))", medium: "var(--color-agent-waiting)", high: "var(--color-warning)" } as const;
 
+const UNKNOWN = "—";
 const CURRENCY: Record<string, string> = { CNY: "¥", RMB: "¥", USD: "$" };
 
 export type UsageToggle = (item: AgentUsageItem) => void;
@@ -34,12 +35,14 @@ export function creditParts(credit: CreditFigures, text: Translations["agent"]["
   const joined = (...parts: string[]) => parts.filter(Boolean).join(" · ");
   const edition = creditEditions(credit).length > 1 ? text.available.edition : "";
   if (show !== "remaining") {
-    const beside = left?.value ? text.available.leftShort(left.value) : "";
-    const about = beside ? joined(edition, credit.balance?.state === "ready" ? "" : left?.brief ?? "") : "";
+    const beside = left ? text.available.leftShort(left.value ?? UNKNOWN) : "";
+    const about = left ? joined(edition, left.value !== null && credit.balance?.state === "ready" ? "" : left.brief) : "";
     return { value, unit: text.creditsUnit, beside, detail: joined(beside, about, text.creditsToday(today)), full: joined(full, beside, about) };
   }
-  if (!left) return { value, unit: text.creditsUnit, beside: "", detail: text.noBalance, full: `${full} · ${text.noBalance}` };
-  if (left.value === null) return { value, unit: text.creditsUnit, beside: "", detail: left.brief, full: `${left.full} · ${full}` };
+  if (!left || left.value === null) {
+    const beside = left?.brief ?? text.noBalance;
+    return { value: UNKNOWN, unit: text.available.unit, beside, detail: joined(beside, text.available.usedWeek(value)), full: left ? `${left.full} · ${full}` : `${full} · ${text.noBalance}` };
+  }
   const week = left.used === null ? text.available.usedWeek(value) : "";
   const beside = left.used ?? week;
   return { value: left.value, unit: left.unit, beside, detail: joined(beside, edition, left.brief), full: joined(edition, left.full, week) };
