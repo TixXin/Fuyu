@@ -12,11 +12,16 @@ use crate::Plugin;
 
 const ROUNDS: usize = 32;
 
-/// 查询动态选项时可用的服务。设置依赖只从本次 SettingsQuery 取。
+/// 查询动态选项时可用的服务和现在的设置。`depends_on` 指名的值以 SettingsQuery 里的为准。
 #[non_exhaustive]
 pub struct SettingsContext<'a, A>(Cx<'a, A>);
 
 impl<A: crate::Movable + 'static> SettingsContext<'_, A> {
+    /// 现在存着的普通设置。可搜索的下拉用它把已选的值放进答复。
+    pub fn settings(&self) -> &std::collections::BTreeMap<String, serde_json::Value> {
+        self.0.settings()
+    }
+
     /// 先取出客户端，再带进异步任务。
     pub fn service<C: fuyu_api::Contract>(&self) -> std::sync::Arc<C::Api> {
         self.0.service::<C>()
@@ -486,7 +491,7 @@ mod tests {
     fn ask() -> Inbound {
         Inbound::settings_options(67, &SettingsQuery {
             key: "layout".into(), options_from: "layouts".into(),
-            values: [("screen".into(), json!("left"))].into(),
+            values: [("screen".into(), json!("left"))].into(), query: String::new(),
         }).unwrap()
     }
 

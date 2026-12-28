@@ -1,6 +1,6 @@
 import { decode, encode, error, failure, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
 import { points, protocol } from './generated/services.mjs'
-import { Services, blobs } from './service.mjs'
+import { Services, blobs, settingsWriter } from './service.mjs'
 import { checkRows, checkView, surface } from './view.mjs'
 import { keyOf, Surfaces } from './widgets.mjs'
 
@@ -70,7 +70,7 @@ export function createRuntime(plugin, options = {}) {
   settings.provide({ name: settingsName, methods: { options: choices } }, {
     options(query, { service, signal }) {
       if (!plugin.settingsOptions) throw error('unsupported', 'settings.options')
-      return plugin.settingsOptions(state, query, { service, signal })
+      return plugin.settingsOptions(state, query, { service, signal, env })
     }
   })
 
@@ -189,6 +189,7 @@ export function createRuntime(plugin, options = {}) {
       remember(value) { memory = json(value, false); dirty = true; schedule() }
     }
     cx.blobs = blobs(cx)
+    cx.patchSettings = settingsWriter(cx)
     return cx
   }
   let starting = false

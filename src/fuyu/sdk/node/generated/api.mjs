@@ -20,7 +20,7 @@ export default {
   "api.SettingsGroup": ["object",{"id":"String","title":"api.Words","order?":"i32","collapsed?":"bool"}],
   "api.BlockKind": ["enum",{"action":null,"note":null,"status":null,"preview":null,"view":null},null],
   "api.SettingsBlock": ["object",{"id":"String","kind":"api.BlockKind","title?":["option","api.Words"],"help?":["option","api.Words"],"section?":"String","order?":"i32","tone?":"String","command?":"String","confirm?":["option","api.Words"],"busy_text?":["option","api.Words"],"result_from?":"String","view_id?":"String","watch?":["array","String"],"height?":["option","u32"],"fallback?":["option","api.Words"],"*":"json"}],
-  "api.SettingsQuery": ["object",{"key":"String","options_from":"String","values":["map","json"]}],
+  "api.SettingsQuery": ["object",{"key":"String","options_from":"String","values":["map","json"],"query?":"String"}],
   "api.SettingsOptions": ["object",{"key":"String","items":["array","json"]}],
   "api.Surface": ["object",{"point":"api.Point","instance?":["option","String"],"id":"String"}],
   "api.Frame": ["object",{"width":"u32","height":"u32","dark":"bool"}],

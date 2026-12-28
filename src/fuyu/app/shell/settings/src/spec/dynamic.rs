@@ -57,7 +57,7 @@ pub(super) fn describe(entry: &Entry, s: &Setting, field: &mut Field, lang: Lang
     };
     if ready && choices.is_empty() {
         let empty = text(lang, "目前没有可选项", "No choices available");
-        if field.blocked.is_empty() && !entry.has_choice_action(s) {
+        if field.blocked.is_empty() && !entry.has_choice_action(s) && !entry.suggests(&s.key) {
             field.blocked = empty;
         } else {
             help(empty);

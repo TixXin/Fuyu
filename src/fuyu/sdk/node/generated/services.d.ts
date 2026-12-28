@@ -134,6 +134,10 @@ export declare const NotificationsV1: Service<"notifications/v1",
   { show: Method<import('./contracts.js').PluginsNotificationsShow, import('./contracts.js').PluginsNotificationsDelivery, false>; close: Method<string, null, false> },
   {  },
   { acted: Signal<null, import('./contracts.js').PluginsNotificationsActed, "event"> }>
+export declare const OwnSettingsV1: Service<"own-settings/v1",
+  { patch: Method<import('./contracts.js').PluginsOwnSettingsPatch, null, false> },
+  {  },
+  {  }>
 export declare const ServicesV1: Service<"services/v1",
   { resolve: Method<Array<string>, Array<import('./contracts.js').PluginsServicesServiceStatus>, false> },
   {  },

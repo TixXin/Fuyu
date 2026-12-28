@@ -232,6 +232,61 @@ fn merge_records(
     Ok(())
 }
 
+fn same_value(one: &Value, other: &Value) -> bool {
+    match (one, other) {
+        (Value::Number(a), Value::Number(b)) => a == b || ((a.is_f64() || b.is_f64()) && a.as_f64() == b.as_f64()),
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_value(a, b)),
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len() && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| same_value(a, b)))
+        }
+        _ => one == other,
+    }
+}
+
+pub fn paths_fit(field: &Setting, value: &Value) -> bool {
+    if !matches!(field.kind, SettingKind::File | SettingKind::Folder) {
+        return true;
+    }
+    let Ok(details) = field.details() else { return false };
+    let fits = |item: &Value| {
+        let Some(text) = item.as_str() else { return false };
+        if text.is_empty() {
+            return true;
+        }
+        let path = Path::new(text);
+        match path.metadata() {
+            Ok(meta) => {
+                let bundle = cfg!(target_os = "macos")
+                    && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app"));
+                if field.kind == SettingKind::Folder {
+                    meta.is_dir() && !bundle
+                } else {
+                    meta.is_file() || bundle
+                }
+            }
+            Err(why) => !details.must_exist && why.kind() == std::io::ErrorKind::NotFound,
+        }
+    };
+    if details.multiple {
+        value.as_array().is_some_and(|paths| paths.iter().all(fits))
+    } else {
+        fits(value)
+    }
+}
+
+fn check_paths(package: &Package, values: Values) -> Result<Values, SettingsError> {
+    for (key, value) in &values {
+        let field = package.manifest.settings.iter().find(|s| s.key == *key);
+        if field.is_some_and(|field| field.accepts(value) && !paths_fit(field, value)) {
+            return Err(SettingsError::Invalid {
+                key: key.clone(),
+                reason: SettingIssue::InvalidValue,
+            });
+        }
+    }
+    Ok(values)
+}
+
 fn validate(
     package: &Package,
     values: &mut Values,
@@ -303,6 +358,36 @@ impl Kernel {
                 .spawn(kernel.commit_settings(plugin, expected, values, clear))
                 .await
                 .map_err(|_| SettingsError::Unavailable)?
+        })
+    }
+
+    pub fn patch_own_settings(
+        &self,
+        plugin: impl Into<String>,
+        seen: BTreeMap<String, Value>,
+        values: BTreeMap<String, Value>,
+        clear: BTreeSet<String>,
+    ) -> BoxFuture<'static, Result<(), SettingsError>> {
+        let kernel = Kernel(Arc::clone(&self.0));
+        let plugin = plugin.into();
+        Box::pin(async move {
+            let expected = kernel.settings_snapshot(plugin.clone()).await?;
+            let stale = |key: &String| {
+                expected.values().get(key).is_some_and(|now| {
+                    seen.get(key).is_none_or(|old| !same_value(old, now))
+                })
+            };
+            if values.keys().chain(&clear).any(stale) {
+                return Err(SettingsError::Conflict);
+            }
+            let (package, _) = kernel.settings_target(&plugin)?;
+            expected.check_owner(&package)?;
+            let runtime = kernel.0.runtime.clone();
+            let values = runtime
+                .spawn_blocking(move || check_paths(&package, values))
+                .await
+                .map_err(|_| SettingsError::Unavailable)??;
+            kernel.patch_settings(plugin, &expected, values, clear).await.map(drop)
         })
     }
 

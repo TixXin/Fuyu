@@ -215,6 +215,7 @@ export default {
   "contracts.plugins.notifications.Action": ["object",{"action":"String","label":"String"}],
   "contracts.plugins.notifications.Delivery": ["object",{"id":"String","revision":"u64","state":"api.DeliveryState"}],
   "contracts.plugins.notifications.Acted": ["object",{"id":"String","action?":["option","String"],"seq":"u64"}],
+  "contracts.plugins.own_settings.Patch": ["object",{"set?":["map","json"],"clear?":["array","String"],"seen?":["map","json"]}],
   "contracts.plugins.services.ServiceStatus": ["object",{"name":"String","provider?":["option","String"],"phase":"contracts.plugins.services.Phase","revision":"u64","methods":"String"}],
   "contracts.plugins.services.Phase": ["enum",{"missing":null,"off":null,"starting":null,"ready":null,"failed":null},null],
   "contracts.plugins.services.Changed": ["object",{"revision":"u64","names":["array","String"]}],

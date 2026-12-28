@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { setImmediate } from 'node:timers/promises'
 import { decode, encode, error, failure, messageLimit, size, stringifyWire } from './codec.mjs'
-import { IntentsV1, NotificationsV1, ServicesV1, points, protocol } from './generated/services.mjs'
+import { IntentsV1, NotificationsV1, OwnSettingsV1, ServicesV1, points, protocol } from './generated/services.mjs'
 import { FakeIntents } from './fake-intents.mjs'
 import { Services } from './service.mjs'
 import { createRuntime } from './runtime.mjs'
@@ -49,6 +49,7 @@ export class Fake {
   #queue = []
   #taking = false
   #slots = new Map()
+  #defaults = {}
   #frames
   #widgetUpdates = []
   #calls = new Map()
@@ -74,7 +75,9 @@ export class Fake {
     this.#points = new Set((manifest.points ?? []).map(p => declarationKey(surface(decode('api.Point', p.kind), p.id))))
     this.#provides = new Set(manifest.provides ?? [])
     for (const field of manifest.settings ?? []) {
-      if (Object.hasOwn(field, 'default') && !Object.hasOwn(this.#start.settings, field.key)) this.setting(field.key, field.default)
+      if (!Object.hasOwn(field, 'default')) continue
+      this.#defaults[field.key] = field.default
+      if (!Object.hasOwn(this.#start.settings, field.key)) this.setting(field.key, field.default)
     }
     return this
   }
@@ -231,6 +234,19 @@ export class Fake {
     this.#start.settings = { ...this.#start.settings, ...values }
     this.send({ settings: { values: this.#start.settings } })
   }
+  applySettings({ set = {}, clear = [], seen = {} }) {
+    const now = this.#start.settings
+    if ([...Object.keys(set), ...clear].some(key => !isDeepStrictEqual(now[key], seen[key]))) {
+      throw error('conflict', 'The setting has changed')
+    }
+    const next = { ...now, ...set }
+    for (const key of clear) {
+      if (Object.hasOwn(this.#defaults, key)) next[key] = this.#defaults[key]
+      else delete next[key]
+    }
+    this.#start.settings = next
+    this.send({ settings: { values: next } })
+  }
   deliverBanner(id, revision, state, instance) {
     this.send({ delivery: { surface: surface(points.Banner, id, instance), revision, state } })
   }
@@ -318,6 +334,7 @@ export class FakeBus {
       }))
     })
     this.serveIntents(host, caller)
+    host.serve(OwnSettingsV1, { patch: patch => host.applySettings(patch) })
     host.serve(NotificationsV1, {
       show: ({ id, title, actions = [], replace }) => {
         if (!id.trim() || !title.trim() || actions.length > 2 || actions.some(a => !a.action.trim() || !a.label.trim()) ||

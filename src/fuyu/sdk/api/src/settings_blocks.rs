@@ -149,6 +149,10 @@ pub struct SettingsQuery {
     pub key: String,
     pub options_from: String,
     pub values: BTreeMap<String, Value>,
+    /// 用户在可搜索的下拉里打的字，去掉了首尾空白，最多 200 个字符。平时是空串。
+    /// 不空时答复只需要列匹配的项，它们会并进现有候选。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub query: String,
 }
 
 /// 动态候选与清单里的 options 同形，没收到时不改已有选择。

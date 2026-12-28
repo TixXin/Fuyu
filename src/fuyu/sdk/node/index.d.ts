@@ -84,6 +84,11 @@ export interface Context<A> extends ServiceContext<A>, WidgetControls, Omit<User
   rowsChanged(surface: Surface, list: string): void
   edit(surface: Surface, key: string, edit: Edit): void
   startAfresh(wanted: boolean): void
+  /**
+   * 改本插件自己的普通设置，`null` 是恢复默认值。以调用时 `env.settings` 里的值为准：
+   * 这期间被别人改过就整批不写，拒绝原因是 `conflict`。密码项和没声明的键是 `bad-params`。
+   */
+  patchSettings(changes: Readonly<Record<string, Json | null>>): Promise<void>
   put<P extends keyof Contents>(surface: Surface & { point: P }, content: Contents[NoInfer<P>]): void
   remove(surface: Surface): void
   banner(id: string, content: Banner): void
@@ -105,7 +110,7 @@ export interface Plugin<S, A> {
   command?(state: S, command: string, cx: Context<A>): SyncResult
   eventsMissed?(state: S, watch: bigint, from: bigint, to: bigint, cx: Context<A>): SyncResult
   settingsChanged?(state: S, cx: Context<A>): SyncResult
-  settingsOptions?(state: Readonly<S>, query: SettingsQuery, cx: Pick<Context<A>, 'service' | 'signal'>): SettingsOptions | Promise<SettingsOptions>
+  settingsOptions?(state: Readonly<S>, query: SettingsQuery, cx: Pick<Context<A>, 'service' | 'signal' | 'env'>): SettingsOptions | Promise<SettingsOptions>
   stateSaved?(state: S, saved: boolean, cx: Context<A>): SyncResult
   stop?(state: S, cx: Context<A>): SyncResult
 }

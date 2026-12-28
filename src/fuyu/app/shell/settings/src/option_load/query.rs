@@ -8,7 +8,8 @@ use std::{
 
 use app_kernel::{Kernel, Status};
 use futures::{FutureExt, future::{AbortHandle, Abortable, Either, Shared, select}};
-use fuyu_api::{BoxFuture, Failure, Manifest, SettingKind, SettingsOptions, SettingsQuery};
+use fuyu_api::{BoxFuture, Failure, Manifest, Setting, SettingKind, SettingsOptions, SettingsQuery};
+use serde_json::Value;
 use gpui::{App, AppContext, Global, Task, WindowId};
 
 use crate::Entry;
@@ -72,16 +73,36 @@ impl Query {
         })
     }
 
-    pub fn receive(self, entry: &mut Entry, source: &Source, answer: Answer) -> bool {
-        if entry.plugin != self.plugin || entry.values.read_at != self.read_at || entry.values.version != self.version
-            || entry.query(&self.query.key).as_ref() != Some(&self.query)
-            || self.was_ready != (entry.values.queried.get(&self.query.key) == Some(&self.query)) {
+    pub fn typed(mut self, text: String) -> Self {
+        self.query.query = text;
+        self
+    }
+
+    fn same_place(&self, entry: &Entry, source: &Source) -> bool {
+        if entry.plugin != self.plugin || entry.values.read_at != self.read_at || entry.values.version != self.version {
             return false;
         }
         match (&source.kernel, &self.manifest) {
-            (Some(kernel), Some(was)) if installed(kernel, entry).is_some_and(|now| Arc::ptr_eq(&now, was)) => {}
-            (None, None) => {}
-            _ => return false,
+            (Some(kernel), Some(was)) => installed(kernel, entry).is_some_and(|now| Arc::ptr_eq(&now, was)),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    pub fn suggest(self, entry: &Entry, source: &Source, answer: Answer) -> Option<(String, Vec<Value>)> {
+        let base = SettingsQuery { query: String::new(), ..self.query.clone() };
+        if !self.same_place(entry, source) || entry.query(&self.query.key).as_ref() != Some(&base) {
+            return None;
+        }
+        let options = answer.ok()?;
+        (options.key == self.query.key && Setting::check_options(&options.items).is_ok())
+            .then_some((options.key, options.items))
+    }
+
+    pub fn receive(self, entry: &mut Entry, source: &Source, answer: Answer) -> bool {
+        if !self.same_place(entry, source) || entry.query(&self.query.key).as_ref() != Some(&self.query)
+            || self.was_ready != (entry.values.queried.get(&self.query.key) == Some(&self.query)) {
+            return false;
         }
         let key = self.query.key.clone();
         if answer.as_ref().is_err_and(|why| why.is(Failure::CANCELLED)) {
@@ -225,6 +246,7 @@ mod tests {
             query: SettingsQuery {
                 key: "layout".into(), options_from: "layouts".into(),
                 values: [("screen".into(), json!("left"))].into(),
+                query: String::new(),
             },
         };
         let pending = Rc::new(RefCell::new(Vec::new()));

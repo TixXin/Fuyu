@@ -1,5 +1,5 @@
 import { decode, encode, error, failure, size } from './codec.mjs'
-import { BlobV1 } from './generated/services.mjs'
+import { BlobV1, OwnSettingsV1 } from './generated/services.mjs'
 
 const cancelled = () => error('cancelled', 'Cancelled')
 const route = ({ service, signal, kind }) => ({ service, signal, kind })
@@ -275,6 +275,18 @@ export class Services {
     }
     this.#watching.clear()
     this.#providers.clear()
+  }
+}
+
+export function settingsWriter(cx) {
+  return changes => {
+    const patch = { set: {}, clear: [], seen: {} }
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) patch.clear.push(key)
+      else patch.set[key] = value
+      if (Object.hasOwn(cx.env.settings, key)) patch.seen[key] = cx.env.settings[key]
+    }
+    return cx.service(OwnSettingsV1).patch(patch)
   }
 }
 

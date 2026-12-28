@@ -57,6 +57,7 @@ export declare class Fake<S, A> {
   dropFilesOn(surface: Surface, list: string, row: string, paths: readonly string[]): void
   command(command: string, input?: Json): void
   changeSettings(values: Record<string, Json>): void
+  applySettings(patch: import('./generated/contracts.js').PluginsOwnSettingsPatch): void
   deliverBanner(id: string, revision: bigint, state: DeliveryState, instance?: string | null): void
   closeBanner(id: string, why: Closed, instance?: string | null): void
   click(surface: Surface, label: string): void

@@ -229,6 +229,26 @@ if (act === 'pull' && cx.value?.phase === 'start') {
 
 **假主程序**用 `host.dropFilesOn(bar, 'dock', 'editor', paths)` 指定行，用 `host.dropFiles(bar, 'dock', paths)` 模拟没有行号。这里的 `bar` 是示例里的窗口，`paths` 是完整路径数组。指定行时只查本次渲染里该列表自带的行，行号为空、目标不存在或不收文件会抛错。它不拉取或缓存分页，不判断旧画面、鼠标坐标或系统路径是否有效。
 
+### 插件改自己的设置 / Change your own settings
+
+`cx.patchSettings({ unit: 'cup', goal: null })` 把 `unit` 写成 `cup`，`goal` 恢复默认值。打包时会自动在 `uses` 记上 `own-settings/v1`。
+
+```ts
+cx.run(cx.patchSettings({ unit: 'cup' }), () => ({ saved: true }), error => ({ failed: (error as Failure).code }))
+```
+
+- 规则和 [Rust 写法](../GUIDE.md#插件改自己的设置)一样：只能改自己的，整批写或整批不写，`password` 项和没声明的键是 `bad-params`。
+- 以调用时 `cx.env.settings` 里的值为准。用户这期间改过就是 `conflict`，不盖掉。
+- 成功后照常走 `settingsChanged`。假主程序配上 `new FakeBus(host)` 就能真的写进去，`host.applySettings(...)` 可以直接模拟一次写入。
+
+`cx.patchSettings` writes or resets (`null`) this plugin's own ordinary settings. It rejects with `conflict` if a value changed since the plugin last saw it, and with `bad-params` for passwords and undeclared keys. The whole batch is written or nothing is.
+
+#### 下拉打字联想 / Type-ahead choices
+
+项上写了 `options_from` 和 `searchable: true` 时，用户打字后 `settingsOptions` 会再被问一次，`query.query` 是打的字。为空给整份候选，并把 `cx.env.settings` 里现在选中的值放进去；不为空只给匹配项，浮屿把它们并进现有候选。只在旧设置窗口接了。
+
+For a `searchable` setting with `options_from`, `settingsOptions` is asked again while the user types, with `query.query` set. Return the full list (including the current value) when it is empty, and only the matches otherwise.
+
 ### 自画设置块
 
 在旧设置窗打开「插件」，选「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。
@@ -314,7 +334,7 @@ export default definePlugin<object, 'toggle'>({
 })
 ```
 
-`env.settings.caption` 是已生效的值。宿主校验并保存普通表单。插件收到设置变更时走 `settingsChanged(state, cx)`。**插件收不到草稿**。`WeakSet` 里的试色不会存进插件状态。自画块没有写回普通设置或丢弃表单草稿的接口。
+`env.settings.caption` 是已生效的值。宿主校验并保存普通表单。插件收到设置变更时走 `settingsChanged(state, cx)`。**插件收不到草稿**。`WeakSet` 里的试色不会存进插件状态。自画块可以用 `cx.patchSettings` 写回已生效的普通设置，没有丢弃表单草稿的接口。
 
 旧窗拿到树后，只在本地把 `watch` 里当前可编辑、校验通过的字符串填到同名 `form` 行的 `control.status.text`。颜色、普通文本节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不转成文字。
 
