@@ -50,30 +50,45 @@ impl Known {
         word.shared(lang)
     }
 
+    pub(super) fn command_blocked(&self, key: &str, lang: Lang) -> Option<SharedString> {
+        let Err(why) = self.guarded(key).map(CommandKey::snapshot)? else { return None };
+        let plugin = commands::parts(key).map_or("", |(plugin, _)| plugin);
+        Some(self.why_no_keys(plugin, &why, lang))
+    }
+
     pub(super) fn lock_keys<'a>(&self, fields: impl Iterator<Item = &'a mut Field>, lang: Lang) {
         for field in fields {
-            let Some(Err(why)) = self.guarded(&field.key).map(CommandKey::snapshot) else { continue };
-            let plugin = commands::parts(&field.key).map_or("", |(plugin, _)| plugin);
-            field.blocked = self.why_no_keys(plugin, &why, lang);
+            let Some(blocked) = self.command_blocked(&field.key, lang) else { continue };
+            field.blocked = blocked;
             field.default = None;
         }
     }
 }
 
 impl FreshSettings {
-    pub(super) fn keys_listening(&mut self, _: &Entity<Form>, event: &FormListening, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn begin_command_listen(&mut self, key: &SharedString) {
         let state = &mut self.command_keys;
         state.round += 1;
-        if event.on {
-            state.heard = self.known.guarded(&event.key).cloned().map(|original| Heard { key: event.key.clone(), original });
-            return;
-        }
+        state.heard = self.known.guarded(key).cloned().map(|original| Heard { key: key.clone(), original });
+    }
+
+    pub(super) fn end_command_listen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = &mut self.command_keys;
+        state.round += 1;
         let round = state.round;
         cx.defer_in(window, move |this, _, _| {
             if this.command_keys.round == round {
                 this.command_keys.heard = None;
             }
         });
+    }
+
+    pub(super) fn keys_listening(&mut self, _: &Entity<Form>, event: &FormListening, window: &mut Window, cx: &mut Context<Self>) {
+        if event.on {
+            self.begin_command_listen(&event.key);
+        } else {
+            self.end_command_listen(window, cx);
+        }
     }
 
     pub(super) fn set_keys(&mut self, key: &str, keys: String, window: &mut Window, cx: &mut Context<Self>) -> bool {

@@ -14,6 +14,7 @@ use std::{collections::{HashMap, HashSet}, rc::Rc};
 use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
 pub use blocks::{FormAction, Record, RecordEdit, Request};
+pub use catch::{Caught, caught, naming};
 pub use reset::FormReset;
 pub use search::{FormSearched, SEARCH_SETTLES};
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};

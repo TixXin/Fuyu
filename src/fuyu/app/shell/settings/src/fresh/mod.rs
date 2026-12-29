@@ -36,6 +36,7 @@ mod plugin_edit;
 mod plugins;
 mod route;
 mod save_issues;
+mod shortcuts;
 mod size;
 mod themes;
 mod topics;
@@ -143,6 +144,7 @@ pub struct FreshSettings {
     curves_open: bool,
     shelf: Shelf,
     places: places::Places,
+    shortcuts: shortcuts::Shortcuts,
     form: Entity<Form>,
     plugin_form: changes::PluginForm,
     command_keys: command_keys::State,
@@ -231,6 +233,7 @@ impl FreshSettings {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if !window.is_window_active() {
                     this.stop_replay();
+                    this.stop_shortcut_listen(window, cx);
                     this.end_act(window, cx);
                     this.stage.drop_pull(cx);
                     this.turn_stage(window, cx);
@@ -283,6 +286,7 @@ impl FreshSettings {
             curves_open: false,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
+            shortcuts: shortcuts::Shortcuts::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
             beside: plugin_beside::Beside::new(window, cx),
             command_keys: command_keys::State::default(),
@@ -434,6 +438,7 @@ impl FreshSettings {
             let offset = self.trail.hold(&self.at, &to, self.scroll.offset().y, goes_in);
             let is_deep = [&self.at, &to].into_iter().any(|page| pages::is_deep(page));
             let left = std::mem::replace(&mut self.at, to);
+            self.enter_shortcuts(&self.at.clone(), &left, window, cx);
             if !stays || is_deep {
                 self.trail.left((left, origin));
             }
@@ -631,6 +636,7 @@ impl Render for FreshSettings {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
             self.places.speak(theme.lang, window, cx);
+            self.shortcuts.speak(theme.lang, window, cx);
             self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);
             self.fill(window, cx);
