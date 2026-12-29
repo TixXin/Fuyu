@@ -84,6 +84,7 @@ impl Island {
     }
 
     pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.track_pause(window, cx);
         self.look_where(cx);
         self.present_notice(window, cx);
         self.lights.tick(&self.desk, &self.reminders.settings, now(cx));
@@ -654,7 +655,9 @@ impl Island {
         let mut restore = None;
         let page = match &drawn.route {
             TrailRoute::Rejected if drawn.local() => {
-                self.host.toggle_notices(cx);
+                let Some(original) = drawn.manual_pause() else { return };
+                self.apply_pause(original, window, cx);
+                restore = keyboard;
                 None
             }
             TrailRoute::Rejected => return,
@@ -716,6 +719,8 @@ impl Island {
     }
 
     pub fn set_quiet(&mut self, quiet: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.reminders.pause.invalidate_read();
+        self.reminders.settings.paused = quiet;
         self.away.paused = quiet;
         self.look_where(cx);
         self.changed(window, cx);
