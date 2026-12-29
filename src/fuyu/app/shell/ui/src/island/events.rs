@@ -1,3 +1,4 @@
+mod cover;
 mod outside;
 
 pub(super) use outside::OutsidePresses;
@@ -605,11 +606,18 @@ impl Island {
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_press_window(window.window_handle()) {
+            return;
+        }
         self.cancel_trail();
-        if self.is_hidden() || self.back_one_layer(window, cx) {
+        if self.dismiss_overlay(window, cx) {
             return;
         }
         if self.is_open() {
+            let Some(body) = self.current_panel_body() else { return };
+            if body && self.back_from_page(cx) {
+                return;
+            }
             if self.collapse_rules().on_blur() {
                 self.fold(window, cx);
             }
