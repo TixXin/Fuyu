@@ -725,7 +725,8 @@ impl FreshSettings {
             Toggle::new("beta", Word::ShopBeta.shared(lang), good.beta).hint(Word::ShopBetaHelp.shared(lang)).on_change(move |on, _, cx| {
                 let plugin = plugin.clone();
                 let _ = this.update(cx, |this, cx| {
-                    if let Some(good) = this.known.facts.shop.as_mut().and_then(|shop| shop.goods.iter_mut().find(|good| good.id == plugin)) {
+                    let shop = Arc::make_mut(&mut this.known.facts).shop.as_mut();
+                    if let Some(good) = shop.and_then(|shop| shop.goods.iter_mut().find(|good| good.id == plugin)) {
                         good.beta = on;
                     }
                     this.changes += 1;

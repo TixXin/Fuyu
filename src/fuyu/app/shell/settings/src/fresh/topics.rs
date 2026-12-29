@@ -337,10 +337,6 @@ impl FreshSettings {
             }
             return;
         }
-        let before = match event {
-            FormEvent::Press(key) => self.before(key, None),
-            FormEvent::Change { .. } => None,
-        };
         match event {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose_deputy(None, window, cx),
             FormEvent::Press(key) if key.as_ref() == proxy::SAVE => {
@@ -367,7 +363,7 @@ impl FreshSettings {
                                         this.known.proxy = next.clone();
                                         this.known.draft = proxy::Draft::of(&next);
                                         if has_pending_password {
-                                            this.known.facts.proxy_password = Some(true);
+                                            Arc::make_mut(&mut this.known.facts).proxy_password = Some(true);
                                             this.form.update(cx, |form, cx| {
                                                 form.clear_secret(proxy::PASSWORD, window, cx);
                                             });
@@ -582,7 +578,7 @@ impl FreshSettings {
                 move |this, result, window, cx| {
                     match result {
                         Ok(()) => {
-                            this.known.facts.proxy_password = Some(has_password);
+                            Arc::make_mut(&mut this.known.facts).proxy_password = Some(has_password);
                             this.remember_as(proxy::PASSWORD.into(), title, None, Stage::Saved, cx);
                         }
                         Err(why) => this.say_problem(Word::NotSaved, &why, cx),
