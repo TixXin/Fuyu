@@ -340,7 +340,7 @@ fn secret_is_blocked_while_saving_and_finish_secrets_is_idempotent(cx: &mut Test
         let mut row = Field::new(key("token"), "中token", app_kit::form::Control::Credential { kept: None, placeholder: "".into(), revision: 0 });
         view.plugin_edit.show_secret(&mut row, Lang::Zh);
         assert_eq!(row.blocked, Word::SavingSetting.shared(Lang::Zh));
-        kept.saving = None;
+        view.plugin_edit.secrets.entry(key("token")).or_default().saving = None;
     });
     crate::tests::screen::press(cx, gpui::Role::PasswordInput, "中token");
     cx.simulate_input("half");

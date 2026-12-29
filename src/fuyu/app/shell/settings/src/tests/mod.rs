@@ -12,7 +12,7 @@ mod menu;
 mod navigation;
 mod permissions;
 mod proxy;
-mod screen;
+pub(crate) mod screen;
 mod shop;
 pub(crate) mod source;
 mod spec;

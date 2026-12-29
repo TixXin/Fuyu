@@ -2,7 +2,7 @@ use app_kit::{
     Lang, Tone,
     form::{Control, Field, Value},
 };
-use gpui::{Context, Window};
+use gpui::{AppContext, Context, Window};
 
 use super::{Change, FreshSettings, GENERAL, General, Outcome, Receipt, Setting, unread};
 use crate::{
