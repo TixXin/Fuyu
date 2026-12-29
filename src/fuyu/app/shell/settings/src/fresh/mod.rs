@@ -90,6 +90,8 @@ use serde::{Deserialize, Serialize};
 use self::{home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{Heading, LEAST, Sizes}};
 use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, writes::Writes};
 
+type FlushCallback = Box<dyn FnOnce(Shared<Task<()>>, &mut App)>;
+
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
 const SIZES: &str = "settings-size";
@@ -175,7 +177,7 @@ pub struct FreshSettings {
     writing: Shared<Task<()>>,
     flushed_secrets: bool,
     flushing: Option<Shared<Task<()>>>,
-    on_flush: Option<Box<dyn FnOnce(Shared<Task<()>>, &mut App)>>,
+    on_flush: Option<FlushCallback>,
     ground: Ground,
     sides: Entity<Sides>,
     options: bool,
@@ -263,10 +265,7 @@ impl FreshSettings {
                     report(task, cx);
                 }
             }));
-            heard.push(cx.on_app_quit(|this, cx| {
-                let task = this.drain_close(cx);
-                async move { task.await }
-            }));
+            heard.push(cx.on_app_quit(|this, cx| this.drain_close(cx)));
         }
         let mut made = Self {
             source,
