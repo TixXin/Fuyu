@@ -19,6 +19,8 @@ use super::{
     pages::standing,
 };
 
+mod visit;
+
 fn binding(entry: &PageEntry, plugins: &[Plugin], previous: &[TrayPage]) -> Option<PageBinding> {
     let old = previous.iter().find(|page| page.key == entry.key).and_then(|page| page.binding.as_ref());
     if entry.key == HOME && entry.plugin.is_empty() {
@@ -30,16 +32,23 @@ fn binding(entry: &PageEntry, plugins: &[Plugin], previous: &[TrayPage]) -> Opti
 }
 
 fn current_plugin_page(kernel: &Kernel, plugins: &[Plugin], entry: &PageEntry, binding: &PageBinding) -> bool {
+    bound_install(kernel, plugins, entry, binding).is_some()
+}
+
+fn bound_install(kernel: &Kernel, plugins: &[Plugin], entry: &PageEntry, binding: &PageBinding) -> Option<app_kernel::PluginState> {
     let plugin = entry.plugin.as_str();
-    let Some(found) = plugins.iter().find(|one| one.id.as_ref() == plugin) else { return false };
-    let Some(owner) = &found.manifest else { return false };
-    if !binding.belongs_to(owner) {
-        return false;
+    let found = plugins.iter().find(|one| one.id.as_ref() == plugin)?;
+    let owner = found.manifest.as_ref()?;
+    let (prefix, id) = entry.key.split_once('#')?;
+    if !binding.belongs_to(owner) || prefix != plugin
+        || !owner.points.iter().any(|point| point.kind == Point::IslandPage && point.id == id)
+    {
+        return None;
     }
-    let Some(PluginRecord::Installed(now)) = kernel.plugin_states().remove(plugin) else { return false };
-    now.saved_on() && !now.paused && !now.update_pending
+    let PluginRecord::Installed(now) = kernel.plugin_states().remove(plugin)? else { return None };
+    (now.saved_on() && !now.paused && !now.update_pending
         && now.matches_manifest(owner) == Some(true)
-        && now.status.as_ref().and_then(standing).is_some()
+        && now.status.as_ref().and_then(standing).is_some()).then_some(now)
 }
 
 impl Bridge {
@@ -98,7 +107,7 @@ impl Bridge {
             return None;
         }
         if dock != Dock::Top {
-            return self.opens_in_a_wing(key, true, cx).then_some(dock);
+            return self.open_tray_wing(dock, entry, binding, island_on, cx).then_some(dock);
         }
         island.set_pages(pages, cx);
         show(island, window, cx);

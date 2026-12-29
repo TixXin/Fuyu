@@ -9,6 +9,9 @@ use gpui::{Bounds, Div, IntoElement, Pixels, SharedString, Styled, WeakEntity, W
 
 use super::{PageEntry, SideWing};
 
+mod tray;
+use tray::Tray;
+
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Target {
     pub(super) key: SharedString,
@@ -39,6 +42,7 @@ struct Before {
 pub(super) struct Arrival {
     target: Rc<Target>,
     before: Before,
+    tray: Option<Tray>,
 }
 
 impl SideWing {
@@ -47,7 +51,9 @@ impl SideWing {
             return false;
         };
         let target = Target::of(page);
-        if !by_user && self.arrival.as_ref().is_some_and(|last| *last.target == target) {
+        if !by_user && self.arrival.as_ref().is_some_and(|last| {
+            *last.target == target && !matches!(last.tray, Some(Tray::Withdrawn))
+        }) {
             return false;
         }
         let before = match self.arrival.take() {
@@ -62,6 +68,7 @@ impl SideWing {
         self.arrival = Some(Arrival {
             target: Rc::new(target),
             before,
+            tray: None,
         });
         true
     }
@@ -78,30 +85,56 @@ impl SideWing {
         {
             self.loan = None;
         }
-        let Some(arrival) = self.arrival.take_if(|next| !next.target.present(&self.pages)) else {
+        if self.arrival.as_ref().is_some_and(|next| {
+            matches!(next.tray, Some(Tray::Withdrawn))
+                && self.active().is_none_or(|page| Target::of(page) != *next.target)
+        }) {
+            self.cancel_arrival();
+            return;
+        }
+        let Some(arrival) = self.arrival.take_if(|next| {
+            !next.target.present(&self.pages) || next.stuck_in_tray(&self.pages)
+        }) else {
             return;
         };
+        self.restore_arrival(arrival);
+    }
+
+    fn restore_arrival(&mut self, mut arrival: Arrival) {
         self.seen_retired |= self.seen.as_ref() == Some(arrival.target.as_ref());
+        self.loan = None;
         self.wants_keyboard = false;
-        let before = arrival.before;
+        let before = &arrival.before;
         self.page = before
             .page
+            .as_ref()
             .filter(|old| old.present(&self.pages))
-            .map(|old| old.key);
-        self.view = before.view;
+            .map(|old| old.key.clone());
+        self.view = before.view.clone();
         self.view.forget_pointer();
-        if !self.settings.side(self.edge).pinned
-            && (self.view.view() == View::Handle
-                || self.view.view() == View::Drawer && self.page.is_none())
-        {
+        let pinned = self.settings.side(self.edge).pinned;
+        if pinned && arrival.tray.is_some() {
+            self.view.show_page();
+        }
+        let rejected = arrival.tray.is_some() && self.view.view() == View::Drawer
+            && self.active().is_some_and(|page| Target::of(page) == *arrival.target);
+        let missing = self.view.view() == View::Drawer && self.page.is_none();
+        if !pinned && (self.view.view() == View::Handle || missing || rejected) {
             self.view.close_at(self.visible() && self.over_handle());
+        } else if rejected {
+            arrival.tray = Some(Tray::Withdrawn);
+            self.arrival = Some(arrival);
         }
     }
 
     pub(super) fn reset_frame(&mut self) {
         self.loan = None;
+        let hidden = !self.visible();
         if let Some(arrival) = &mut self.arrival {
             arrival.target = Rc::new((*arrival.target).clone());
+            if hidden && let Some(Tray::Waiting(turn)) = &mut arrival.tray {
+                *turn = Rc::new(());
+            }
         }
     }
 
@@ -116,7 +149,11 @@ impl SideWing {
     }
 
     pub(super) fn page_frame(&self, wing: &WeakEntity<Self>, window: &Window) -> Option<Frame> {
-        let target = &self.arrival.as_ref()?.target;
+        let arrival = self.arrival.as_ref()?;
+        if arrival.tray.is_some() {
+            return None;
+        }
+        let target = &arrival.target;
         self.accepts_frame(target, window).then(|| Frame {
             wing: wing.clone(),
             target: Rc::downgrade(target),
@@ -125,18 +162,22 @@ impl SideWing {
     }
 
     fn painted(&mut self, target: Rc<Target>, window: &Window, empty: bool) {
-        let Some(pending) = &self.arrival else { return };
-        if !Rc::ptr_eq(&pending.target, &target) || !self.accepts_frame(&target, window) {
-            return;
-        }
-        if empty {
-            self.wants_keyboard = false;
-            return;
-        }
-        self.arrival = None;
-        if self.wants_keyboard {
+        if self.accepts_frame(&target, window) && self.finish_frame(&target, empty) {
             self.borrow_keyboard(Some(target));
         }
+    }
+
+    fn finish_frame(&mut self, target: &Rc<Target>, empty: bool) -> bool {
+        let Some(pending) = &self.arrival else { return false };
+        if pending.tray.is_some() || !Rc::ptr_eq(&pending.target, target) {
+            return false;
+        }
+        let keyboard = std::mem::take(&mut self.wants_keyboard);
+        if empty {
+            return false;
+        }
+        self.arrival = None;
+        keyboard
     }
 
     pub(super) fn keyboard_after_placement(&mut self) {

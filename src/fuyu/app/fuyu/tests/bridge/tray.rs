@@ -29,6 +29,9 @@ use crate::{
     lined::seen,
 };
 
+#[path = "tray/visit.rs"]
+mod visit;
+
 fn icon() -> Pixels {
     Pixels::new(1700, 1050, 24, 24)
 }
@@ -247,8 +250,12 @@ fn arrival(label: &'static str) -> fake::Act {
 }
 
 fn install(rig: &Rig, plugin: &str, script: &str, node: bool) {
+    install_pages(rig, plugin, script, node, STOP);
+}
+
+fn install_pages(rig: &Rig, plugin: &str, script: &str, node: bool, points: &str) {
     let runtime = if node { "node" } else { "rust" };
-    let more = format!("runtime = \"{runtime}\"\n{STOP}");
+    let more = format!("runtime = \"{runtime}\"\n{points}");
     let folder = rig.world.package(plugin, "1.0.0", script, &more);
     if node {
         std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
@@ -319,6 +326,10 @@ impl Arrivals {
     }
 
     fn deliver(&mut self, deed: &TrayDeed, cx: &mut TestAppContext) -> Option<Dock> {
+        cx.update(|cx| self.deliver_now(deed, cx))
+    }
+
+    fn deliver_now(&mut self, deed: &TrayDeed, cx: &mut gpui::App) -> Option<Dock> {
         self.rig.island.update(cx, |island, window, cx| {
             self.rig.bridge.open_tray_page(deed, true, island, window, cx, |island, window, cx| {
                 self.shows += 1;
