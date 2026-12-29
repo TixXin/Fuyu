@@ -17,6 +17,10 @@ use crate::{host::PageEntry, island::Island, words::{Word, named, same_title}};
 
 const GAP: f32 = 6.0;
 
+pub(crate) fn first_slot_width(theme: &Theme) -> f32 {
+    slot_width(theme) - GAP / 2.0
+}
+
 fn slot_width(theme: &Theme) -> f32 {
     theme.control_height(Size::M).0 / unit(1.0).0 + GAP
 }
@@ -158,9 +162,12 @@ fn others(pages: &[Tab<'_>], active: Option<usize>, theme: &Theme, cx: &Context<
 }
 
 fn fitting(count: usize, room: f32, slot: f32) -> usize {
+    if room <= 0.0 || !room.is_finite() {
+        return 0;
+    }
     let widths = vec![f64::from(slot); count];
     let tabs = HeaderTabs {
-        available: f64::from(room),
+        available: f64::from(room + GAP / 2.0),
         beside_title: 0,
         with_text: &widths,
         icons: &widths,
@@ -203,7 +210,7 @@ pub fn tabs(
             .top_0()
             .w(relative(1.0 / slots))
             .with_spring("pill", slide, move |pill, at| {
-                pill.left(relative(at / slots))
+                pill.left(relative(at.clamp(0.0, slots - 1.0) / slots))
             })
     });
     div()
