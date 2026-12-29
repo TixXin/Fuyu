@@ -161,7 +161,7 @@ pub struct FreshSettings {
     touched: Entity<Table>,
     worn: Vec<themes::Worn>,
     tried: Option<themes::Dress>,
-    open_apps: Vec<app_shell_native::OpenApp>,
+    open_apps: open_apps::OpenApps,
     busy: HashMap<String, bool>,
     problem: Option<changes::Problem>,
     changes: u64,
@@ -303,7 +303,7 @@ impl FreshSettings {
             touched: cx.new(|cx| Table::new(TableSpec { sort: plugin_trail::sorted_first(), ..TableSpec::default() }, cx)),
             worn: Vec::new(),
             tried: None,
-            open_apps: Vec::new(),
+            open_apps: open_apps::OpenApps::default(),
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -336,6 +336,7 @@ impl FreshSettings {
         made.market.view = made.kept.get(plugins::views::MARKET_VIEW).ok().flatten().unwrap_or_default();
         made.market.group = made.kept.get(plugins::views::MARKET_GROUP).ok().flatten().unwrap_or_default();
         made.stage.tour_off = made.kept.get(demo::TOUR_OFF).ok().flatten().unwrap_or_default();
+        made.stage.load_layouts(&made.kept);
         made.turn_stage(window, cx);
         made.tour(window, cx);
         made.reload(cx);
@@ -355,8 +356,8 @@ impl FreshSettings {
         self.appearance.begin_read();
         cx.spawn(async move |this, cx| {
             writing.await;
-            let (known, bar_error) = cx.background_spawn(async move {
-                (Known::read(&*source).checked(&kept), source.island().1.is_some())
+            let (known, bar_error, bar_layouts) = cx.background_spawn(async move {
+                (Known::read(&*source).checked(&kept), source.island().1.is_some(), home::load_layouts(&kept))
             }).await;
             let _ = window.update(cx, |_, window, cx| {
                 this.update(cx, |this, cx| {
@@ -367,6 +368,7 @@ impl FreshSettings {
                         this.reload(cx);
                         return;
                     }
+                    this.stage.set_layouts(bar_layouts);
                     if this.stage.original.is_none() {
                         this.stage.original = Some(known.look.shown.clone());
                     }
@@ -450,7 +452,7 @@ impl FreshSettings {
                 self.left_page();
             }
             self.restoration_page(cx);
-            self.look_at_apps();
+            self.look_at_apps(window, cx);
             self.problem = None;
             if !stays {
                 self.arrive.start(deeper, cx);

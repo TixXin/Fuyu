@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 use gpui::{AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListOffset, ListState, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 use jiff::tz::TimeZone;
 
-use crate::{button::Button, control::{Cut, Draw, Edged, Lettered, Outlined, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::{clock::{day_name, hour_minute, named}, system}, words::Word};
+use crate::{button::Button, control::{Cut, Draw, Edged, Lettered, Outlined, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::{clock::{day_name, hour_minute, named}, system, watch_zone}, words::Word};
 
 use keep::Keep;
 use lay::{Item, Stage, lay, stage, wait};
@@ -86,8 +86,8 @@ const RAIL: f32 = 18.0;
 const DOT: f32 = 9.0;
 const DROP: f32 = 13.0;
 
-fn times() -> f32 {
-    if system::hour12() { LONG_TIMES } else { TIMES }
+fn times(hour12: bool) -> f32 {
+    if hour12 { LONG_TIMES } else { TIMES }
 }
 
 impl Timeline {
@@ -221,13 +221,13 @@ impl Timeline {
         )
     }
 
-    fn moment(&self, item: usize, at: usize, (now, zone): (u64, &TimeZone), theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn moment(&self, item: usize, at: usize, (now, zone, hour12): (u64, &TimeZone, bool), theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme.colors;
         let moment = self.spec.moments[at].clone();
         let stage = if moment.all_day { if stage(&moment, now) == Stage::Over && moment.until.is_some() { Stage::Over } else { Stage::Ahead } } else { stage(&moment, now) };
         let name = moment.name();
-        let from: SharedString = if moment.all_day { Word::AllDay.shared(theme.lang) } else { hour_minute(moment.at, theme.lang, zone).into() };
-        let until = moment.until.filter(|_| !moment.all_day).map(|until| SharedString::from(hour_minute(until, theme.lang, zone)));
+        let from: SharedString = if moment.all_day { Word::AllDay.shared(theme.lang) } else { hour_minute(moment.at, theme.lang, zone, hour12).into() };
+        let until = moment.until.filter(|_| !moment.all_day).map(|until| SharedString::from(hour_minute(until, theme.lang, zone, hour12)));
         let folds = moment.inside.is_some();
         let open = self.opened.contains(&moment.id);
         let here = self.at.as_ref() == Some(&moment.id);
@@ -305,7 +305,7 @@ impl Timeline {
             .child(
                 div()
                     .flex_none()
-                    .w(unit(times()))
+                    .w(unit(times(hour12)))
                     .pt(unit(4.0))
                     .pb(theme.space(Size::S))
                     .flex()
@@ -322,11 +322,11 @@ impl Timeline {
             .into_any_element()
     }
 
-    fn draw(&self, item: usize, (now, zone): (u64, &TimeZone), theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn draw(&self, item: usize, (now, zone, hour12): (u64, &TimeZone, bool), theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme.colors;
         let last = self.items.len().saturating_sub(1);
         match self.items.get(item) {
-            Some(Item::Moment(at)) => self.moment(item, *at, (now, zone), theme, window, cx),
+            Some(Item::Moment(at)) => self.moment(item, *at, (now, zone, hour12), theme, window, cx),
             Some(Item::Day(at)) => {
                 let name = SharedString::from(day_name(*at, now, theme.lang, zone));
                 div()
@@ -344,7 +344,7 @@ impl Timeline {
                     .into_any_element()
             }
             Some(Item::Now) => {
-                let time = SharedString::from(hour_minute(now, theme.lang, zone));
+                let time = SharedString::from(hour_minute(now, theme.lang, zone, hour12));
                 div()
                     .id("now")
                     .role(Role::Time)
@@ -354,7 +354,7 @@ impl Timeline {
                     .items_center()
                     .pb(theme.space(Size::S))
                     .text_color(colors.danger)
-                    .child(div().flex_none().w(unit(times())).flex().justify_end().font_features(even_digits()).sized(theme, Size::S).font_weight(FontWeight::SEMIBOLD).child(time))
+                    .child(div().flex_none().w(unit(times(hour12))).flex().justify_end().font_features(even_digits()).sized(theme, Size::S).font_weight(FontWeight::SEMIBOLD).child(time))
                     .child(
                         div()
                             .relative()
@@ -378,7 +378,10 @@ impl Render for Timeline {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         let now = now_ms(cx);
-        let zone = named(theme.zone.as_deref(), &system::zone());
+        watch_zone(window, cx);
+        let current = system::cached(cx);
+        let zone = named(theme.zone.as_deref(), &current.zone);
+        let hour12 = current.hour12;
         self.unscroll(window, cx);
         self.arrange(now, &zone);
         self.keyboard = self.handle.is_focused(window) && window.last_input_was_keyboard();
@@ -393,7 +396,7 @@ impl Render for Timeline {
         }
         let this = cx.entity().downgrade();
         let given = Rc::clone(&theme);
-        let rows = gpui::list(self.state.clone(), move |item, window, cx| this.update(cx, |this, cx| this.draw(item, (now, &zone), &given, window, cx)).unwrap_or_else(|_| div().into_any_element()));
+        let rows = gpui::list(self.state.clone(), move |item, window, cx| this.update(cx, |this, cx| this.draw(item, (now, &zone, hour12), &given, window, cx)).unwrap_or_else(|_| div().into_any_element()));
         whole
             .map(|made| match self.spec.tallest {
                 None => made.h_full().child(rows.size_full()),

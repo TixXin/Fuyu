@@ -10,6 +10,8 @@ mod save;
 mod tabs;
 mod tuck;
 
+pub(super) use panel::load_layouts;
+
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
@@ -78,6 +80,7 @@ pub(super) struct Stage {
     acting: Option<act::Acting>,
     pub(super) exact: bool,
     layout_slot: usize,
+    saved_layouts: [Option<Vec<Placement>>; 3],
     pub(super) pending_edits: usize,
     pub(super) rate: f64,
     pub(super) tour_off: bool,
@@ -178,6 +181,7 @@ impl Stage {
             acting: None,
             exact: false,
             layout_slot: 0,
+            saved_layouts: [None, None, None],
             pending_edits: 0,
             rate: 1.0,
             tour_off: false,
@@ -535,5 +539,15 @@ impl FreshSettings {
         }).absolute().inset_0();
         div().relative().size_full().flex().flex_col().children(above).child(editor)
             .children(self.tab_trouble(theme, cx)).child(measured).into_any_element()
+    }
+}
+
+impl Stage {
+    pub(super) fn load_layouts(&mut self, kept: &app_kernel::Preferences) {
+        self.saved_layouts = load_layouts(kept);
+    }
+
+    pub(super) fn set_layouts(&mut self, layouts: [Option<Vec<Placement>>; 3]) {
+        self.saved_layouts = layouts;
     }
 }

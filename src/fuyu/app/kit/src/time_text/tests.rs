@@ -27,8 +27,8 @@ fn the_wait_for_another_width_ends_where_a_digit_comes_or_goes() {
         .into_iter()
         .flat_map(|span| [Clock::Countdown(now + span), Clock::Elapsed(now - span), Clock::Elapsed(now + span)]);
     for clock in clocks {
-        let shape = |at: u64| digits(&clock.read(at, Lang::En, &zone).text);
-        let wait = clock.resized_in(now, Lang::En, &zone).map(|wait| u64::try_from(wait.as_millis()).unwrap_or_default());
+        let shape = |at: u64| digits(&clock.read(at, Lang::En, &zone, false).text);
+        let wait = clock.resized_in(now, Lang::En, &zone, false).map(|wait| u64::try_from(wait.as_millis()).unwrap_or_default());
         let until = wait.unwrap_or(2 * day);
         assert_eq!(shape(now), shape(now + until - 1), "{clock:?} too late");
         assert!((0..until).step_by(977_000).all(|at| shape(now + at) == shape(now)), "{clock:?} missed one");
@@ -36,4 +36,19 @@ fn the_wait_for_another_width_ends_where_a_digit_comes_or_goes() {
             assert_ne!(shape(now), shape(now + until), "{clock:?} too early");
         }
     }
+}
+
+#[gpui::test]
+fn old_history_does_not_keep_waking_a_window(cx: &mut TestAppContext) {
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    let old = cx.update(|cx| now_ms(cx)).saturating_sub(14 * 86_400_000);
+    let drawn = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&drawn);
+    let cx = show(cx, move |_, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        TimeText::new("history", Clock::Ago(old))
+    });
+    let before = drawn.load(Ordering::SeqCst);
+    cx.wait(60_000);
+    assert_eq!(drawn.load(Ordering::SeqCst), before);
 }

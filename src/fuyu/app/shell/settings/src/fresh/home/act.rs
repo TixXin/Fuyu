@@ -64,7 +64,7 @@ enum Step {
 use Step::{Fold, Hide, Open, Peek, Point, PointAtClose, Press, Put, Show, Turn, Unpoint, Wait};
 
 fn clock(cx: &gpui::App) -> Duration {
-    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+    app_kit::monotonic(cx)
 }
 
 const fn keeps_time(act: Act) -> bool {

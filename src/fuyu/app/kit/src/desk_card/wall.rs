@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use gpui::{App, Bounds, Corners, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels, RenderImage, RenderOnce, Styled, Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px};
+use gpui::{App, Bounds, Corners, Global, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels, RenderImage, RenderOnce, Styled, Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px};
 
 use crate::{theme::{Theme, unit}, tween::Tween};
 
@@ -59,6 +59,19 @@ fn curtain() -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::from_frames([frame])))
 }
 
+struct Curtain(Arc<RenderImage>);
+
+impl Global for Curtain {}
+
+fn shared_curtain(cx: &mut App) -> Option<Arc<RenderImage>> {
+    if let Some(kept) = cx.try_global::<Curtain>() {
+        return Some(Arc::clone(&kept.0));
+    }
+    let image = curtain()?;
+    cx.set_global(Curtain(Arc::clone(&image)));
+    Some(image)
+}
+
 fn spread(image: Arc<RenderImage>, round: f32, stretch: bool) -> impl IntoElement {
     canvas(
         |_, _, _| {},
@@ -77,7 +90,6 @@ impl RenderOnce for Hung {
         let Self { wall, round } = self;
         let theme = Theme::of(cx);
         let came = window.use_keyed_state("wall", cx, |_, _| Tween::new(0.0));
-        let drawn = window.use_keyed_state("curtain", cx, |_, _| None::<Arc<RenderImage>>);
         let is_here = !matches!(wall, Wall::Coming);
         came.update(cx, |came, cx| came.aim(if is_here { 1.0 } else { 0.0 }, cx));
         let shown = came.read(cx).now(window, cx);
@@ -89,12 +101,7 @@ impl RenderOnce for Hung {
             }
             Wall::Picture(image) => Some(spread(image, round, false).into_any_element()),
             Wall::Drawn => {
-                let image = drawn.update(cx, |drawn, _| {
-                    if drawn.is_none() {
-                        *drawn = curtain();
-                    }
-                    drawn.clone()
-                });
+                let image = shared_curtain(cx);
                 let night = |share: f32| theme.colors.shadow.alpha(share);
                 let shade = div().absolute().inset_0().rounded(unit(round)).bg(linear_gradient(180.0, linear_color_stop(night(0.0), 0.35), linear_color_stop(night(0.55), 1.0)));
                 image.map(|image| div().size_full().child(spread(image, round, true)).child(shade).into_any_element())

@@ -4,7 +4,7 @@ use app_kit::{Look, Theme};
 use app_shell_core::{open::dim::SeeThrough, settings::{Fade, Material}};
 use app_shell_native::{Glazing, Outline, wallpaper};
 use gpui::{
-    AnyElement, App, AppContext, Bounds, Context, Corners, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels,
+    AnyElement, App, AppContext, Bounds, Context, Corners, Global, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels,
     Hsla, Point, RenderImage, Rgba, Styled, Task, Window, canvas, div, point, px, rgb, size,
 };
 
@@ -28,11 +28,14 @@ type Stamp = (PathBuf, Option<SystemTime>, usize);
 const GRAIN: u32 = 512;
 const COARSE: u32 = 11;
 
+struct Grain(Arc<RenderImage>);
+
+impl Global for Grain {}
+
 #[derive(Default)]
 pub(in crate::island) struct Glaze {
     given: Option<Backing>,
     matte: Option<(Stamp, Arc<RenderImage>)>,
-    grain: Option<Arc<RenderImage>>,
     reading: Option<Task<()>>,
     was_open: bool,
     peeked: bool,
@@ -62,6 +65,15 @@ fn grain() -> Option<Arc<RenderImage>> {
     }).collect();
     let frame = ImageFrame::from_bgra(GRAIN, GRAIN, bgra, Duration::ZERO).ok()?;
     Some(Arc::new(RenderImage::from_frames([frame])))
+}
+
+fn shared_grain(cx: &mut App) -> Option<Arc<RenderImage>> {
+    if let Some(kept) = cx.try_global::<Grain>() {
+        return Some(Arc::clone(&kept.0));
+    }
+    let image = grain()?;
+    cx.set_global(Grain(Arc::clone(&image)));
+    Some(image)
 }
 
 fn corners(shape: Outline) -> Corners<Pixels> {
@@ -243,10 +255,7 @@ impl Island {
             return (Seen::SOLID, None);
         }
         let speckled = material == Material::Matte;
-        if speckled && self.dim.glaze.grain.is_none() {
-            self.dim.glaze.grain = grain();
-        }
-        let grain = self.dim.glaze.grain.clone().filter(|_| speckled);
+        let grain = if speckled { shared_grain(cx) } else { None };
         let shines = material == Material::Liquid && !(is_real && cfg!(target_os = "macos"));
         let under = div().absolute().size_full().opacity(share)
             .children(backing.map(|backing| sheet(shape, backing, grain)))
