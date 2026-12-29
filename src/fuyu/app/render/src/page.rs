@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod list_height;
 mod picture;
+mod reading;
 
 use std::{cell::{Ref, RefCell}, rc::Rc};
 
@@ -12,6 +13,7 @@ use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
 use crate::{at::{At, Drawn, Shared}, draw, event::{Event, Writers}, kept::{Kept, Renew}};
 
 pub use picture::PagePicture;
+pub use reading::{ListEnd, ListGeneration};
 
 const TALLEST_LIST: f32 = 360.0;
 

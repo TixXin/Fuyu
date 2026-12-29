@@ -1,3 +1,5 @@
+mod reading;
+
 use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, path::PathBuf, rc::Rc};
 
 use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowFiles, RowMenu, Ways}, stack::Stack, unit};
@@ -133,6 +135,7 @@ pub(crate) struct ListKept {
     cells: Option<view::Cells>,
     pub rows: BTreeMap<usize, Held>,
     positions: HashMap<SharedString, usize>,
+    revision: u64,
     fresh: HashSet<usize>,
     pub(super) controls_changed: bool,
     pub empty: Option<Rc<view::Node>>,
@@ -263,6 +266,7 @@ impl ListKept {
 
     fn stale(&mut self) {
         self.invalidate_file_targets();
+        self.revision += 1;
         self.fresh.clear();
         self.menus.borrow_mut().clear();
         self.files.borrow_mut().clear();
@@ -431,7 +435,7 @@ impl Page {
                 entity.set_ways(ways.clone(), cx);
                 entity.set_badges(badges, cx);
                 let kept = ListKept {
-                    entity, cells, rows: BTreeMap::new(), positions: HashMap::new(), fresh: HashSet::new(), controls_changed: false,
+                    entity, cells, rows: BTreeMap::new(), positions: HashMap::new(), revision: 0, fresh: HashSet::new(), controls_changed: false,
                     empty, spec, wants, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false,
                     keys_from: made.keys_from.clone(), _heard: heard,
                 };
