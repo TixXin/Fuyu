@@ -222,13 +222,14 @@ fn side_edits_keep_undo_stack_validate_short_hex_and_undo_after_corner_fades(cx:
         view.go(pages::COLORS.into(), window, cx);
     });
     cx.run_until_parked();
-    for (key, value) in [
-        ("look/base", "#112233"),
-        ("look/accent", "#445566"),
-        ("look/ink", "#AABBCC"),
+    for (key, color) in [
+        ("look/base", 0x11_22_33),
+        ("look/accent", 0x44_55_66),
+        ("look/ink", 0xAA_BB_CC),
     ] {
+        let value = Value::Text(format!("#{color:06X}").into());
         view.update_in(cx, |view, window, cx| {
-            view.body_event(&FormEvent::Change { key: key.into(), value: Value::Text(value.into()) }, window, cx);
+            view.body_event(&FormEvent::Change { key: key.into(), value }, window, cx);
         });
         cx.run_until_parked();
     }

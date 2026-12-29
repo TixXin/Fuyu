@@ -596,16 +596,20 @@ fn change_removes_keys_that_return_to_default_and_preview_syncs_raw() {
 #[test]
 fn strict_color_validation_rejects_short_hex_across_store_and_validate() {
     let defaults = LookSettings::default();
-    for bad in [" ", "#FFF", "FFF", "123456", "#+12345", "##123456", "#11223344", "#GGHHII"] {
+    for bad in [
+        text(" "), text("#FFF"), text("FFF"), text("123456"),
+        text("#+12345"), text("##123456"), color(0x11_22_33_44), text("#GGHHII"),
+    ] {
         let mut settings = defaults.clone();
-        assert!(!crate::look::store(&mut settings, ACCENT, &text(bad)), "{bad}");
-        assert_eq!(settings, defaults, "{bad}");
-        assert_eq!(crate::look::validate(&defaults, ACCENT, &text(bad)), Err(InvalidColor), "{bad}");
+        assert!(!crate::look::store(&mut settings, ACCENT, &bad), "{bad:?}");
+        assert_eq!(settings, defaults, "{bad:?}");
+        assert_eq!(crate::look::validate(&defaults, ACCENT, &bad), Err(InvalidColor), "{bad:?}");
     }
     let mut settings = defaults.clone();
-    assert!(crate::look::store(&mut settings, ACCENT, &text("#a1B2c3")));
+    let mixed = Text(format!("#{:02x}{:02X}{:02x}", 0xA1, 0xB2, 0xC3).into());
+    assert!(crate::look::store(&mut settings, ACCENT, &mixed));
     assert_eq!(settings.accent, Some(0xA1_B2_C3));
-    assert!(crate::look::validate(&defaults, ACCENT, &text("#a1B2c3")).is_ok());
+    assert!(crate::look::validate(&defaults, ACCENT, &mixed).is_ok());
     assert!(crate::look::store(&mut settings, ACCENT, &text("")));
     assert_eq!(settings.accent, None);
     assert!(crate::look::validate(&defaults, ACCENT, &text("")).is_ok());

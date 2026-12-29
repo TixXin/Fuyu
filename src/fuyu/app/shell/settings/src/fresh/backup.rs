@@ -269,12 +269,14 @@ mod tests {
     }
 
     fn settle(view: &gpui::Entity<FreshSettings>, cx: &mut VisualTestContext, done: impl Fn(&FreshSettings) -> bool) {
-        for _ in 0..200 {
+        const POLLS: u32 = 200;
+        let interval = Duration::from_secs(1) / POLLS;
+        for _ in 0..POLLS {
             cx.run_until_parked();
             if view.read_with(cx, |view, _| done(view)) {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(interval);
         }
         panic!("backup state did not settle");
     }

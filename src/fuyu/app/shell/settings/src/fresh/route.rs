@@ -1,6 +1,4 @@
-use std::time::Duration;
-
-use app_kit::{Radius, Theme, Tone};
+use app_kit::{Motion, Radius, Theme, Tone};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder};
 
 use super::{FreshSettings, pages, panels::Panel, ways};
@@ -193,7 +191,7 @@ impl FreshSettings {
 
     fn point_card(&mut self, key: SharedString, cx: &mut Context<Self>) {
         let timer = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(1_800)).await;
+            cx.background_executor().timer(Motion::STANDARD.encore).await;
             let _ = this.update(cx, |this, cx| {
                 this.pointed_card = None;
                 cx.notify();
