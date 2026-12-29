@@ -24,7 +24,7 @@ use gpui::{
 };
 
 use super::{
-    FreshSettings, abilities, before::Before, detail, pages, panels::looks,
+    FreshSettings, abilities, before::Before, pages, panels::looks,
     plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, sort_choice, view_switch}},
     toolbar::{Maker, chips, filter_button, group, switch, toolbar},
 };
@@ -389,8 +389,7 @@ impl FreshSettings {
         let card = theme.on_sheet(self.ground).colors.card;
         let right = match chosen {
             Some(good) => {
-                let wide = detail::is_wide(self.shelf.width - views::SIDE_WIDE);
-                let sheet = self.detail(&good.id, wide, theme, cx).map(|sheet| div().w_full().flex().flex_col().gap(theme.space(Size::L)).child(sheet.head).child(sheet.body).children(sheet.foot));
+                let sheet = self.detail(&good.id, theme, cx).map(|sheet| div().w_full().flex().flex_col().gap(theme.space(Size::L)).child(sheet.head).child(sheet.body).children(sheet.foot));
                 div().id("market-detail").size_full().overflow_y_scroll().rounded(unit(Entry::ROUND)).bg(card).p(theme.space(Size::L)).children(sheet).into_any_element()
             },
             None => div().children(nothing).into_any_element(),
