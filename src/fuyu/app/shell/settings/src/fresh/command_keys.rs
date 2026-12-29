@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use app_kernel::{KeyError, Status};
 use app_kit::{
     Lang, Theme,
@@ -104,7 +106,7 @@ impl FreshSettings {
             self.fill(window, cx);
             return false;
         }
-        let row = &mut self.known.facts.commands[at];
+        let row = &mut Arc::make_mut(&mut self.known.facts).commands[at];
         let kept = (keys != row.usual).then(|| keys.clone());
         row.key = keys;
         row.not_free = None;

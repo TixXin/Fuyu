@@ -1,5 +1,4 @@
 use app_kernel::Status;
-use std::sync::Arc;
 
 use app_kit::{
     Amount, Lang, Opt, Size, Theme, Tone,
@@ -499,7 +498,7 @@ impl FreshSettings {
             .hint(Word::ShopByItselfHelp.shared(lang))
             .on_change(move |on, _, cx| {
                 let _ = this.update(cx, |this, cx| {
-                    if let Some(shop) = &mut Arc::make_mut(&mut this.known.facts).shop {
+                    if let Some(shop) = &mut std::sync::Arc::make_mut(&mut this.known.facts).shop {
                         shop.by_itself = on;
                     }
                     this.changes += 1;

@@ -1,4 +1,4 @@
-use std::mem;
+use std::{mem, sync::Arc};
 
 use app_kit::form::{Form, FormTyped, RecordEdit};
 use gpui::{Context, Entity, SharedString, Window};
@@ -119,7 +119,7 @@ impl FreshSettings {
 
     pub(in crate::fresh) fn show_tables(&mut self) {
         let Some(plugin) = pages::plugin_of(&self.at) else { return };
-        let Some(entry) = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
+        let Some(entry) = Arc::make_mut(&mut self.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
         let state = &self.plugin_edit;
         entry.values.drafts.clear();
         for field in entry.settings.iter().filter(|field| is_table(field)) {

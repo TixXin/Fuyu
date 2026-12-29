@@ -38,14 +38,15 @@ fn titles_and_system_fields_win_even_after_rearranging_the_menu() {
 #[test]
 fn exact_fields_survive_the_limit_and_duplicate_routes_only_count_once() {
     let mut known = Known::default();
+    let facts = std::sync::Arc::make_mut(&mut known.facts);
     for i in 0..60 {
         let id = format!("sample/{i}");
         let mut plugin = card(&id, Status::Running);
         plugin.title = words("语言", "Language");
         let mut field = setting("locale", SettingKind::Toggle, json!(false));
         field.title = plugin.title.clone();
-        known.facts.entries.push(entry(&id, vec![field]));
-        known.facts.cards.push(plugin);
+        facts.entries.push(entry(&id, vec![field]));
+        facts.cards.push(plugin);
     }
     for (lang, query) in [(Lang::Zh, "language"), (Lang::En, "语言")] {
         let rows = results(&known, lang, query);
@@ -68,15 +69,15 @@ fn translated_blocks_follow_the_owner_and_fall_back_when_the_target_disappears()
         source.values.blocks.push(serde_json::from_value(json!({
             "id": "same", "kind": "note", "title": title, "target": "shared"
         })).unwrap());
-        known.facts.entries.push(source);
+        std::sync::Arc::make_mut(&mut known.facts).entries.push(source);
     }
-    known.facts.entries.push(entry("shared", vec![]));
+    std::sync::Arc::make_mut(&mut known.facts).entries.push(entry("shared", vec![]));
     for (lang, query) in [(Lang::Zh, "Cloud archive"), (Lang::En, "云端归档")] {
         let rows = results(&known, lang, query);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, "plugin:shared|cloud block same");
     }
-    known.facts.entries.pop();
+    std::sync::Arc::make_mut(&mut known.facts).entries.pop();
     assert_eq!(results(&known, Lang::Zh, "Cloud archive")[0].id, "plugin:cloud|cloud block same");
 }
 
@@ -90,8 +91,9 @@ fn two_matches_can_point_to_one_switch_and_two_identical_titles_keep_their_conte
         child.extra.insert("show_if".into(), json!({"key": "power", "is": true}));
         settings.push(child);
     }
-    known.facts.entries.push(entry("sample", settings));
-    known.facts.pages.push(offer("clipboard"));
+    let facts = std::sync::Arc::make_mut(&mut known.facts);
+    facts.entries.push(entry("sample", settings));
+    facts.pages.push(offer("clipboard"));
     for lang in [Lang::Zh, Lang::En] {
         let mut index = Index::read(&known, lang, &SettingsLayout::default()).0;
         let groups = index.search("archive", &known, lang);
@@ -113,16 +115,17 @@ fn match_static_metadata_and_shortcuts_without_searching_private_values() {
     let mut known = Known::default();
     let mut plugin = card("sample", Status::Running);
     plugin.runtime = PluginRuntime::Node;
-    known.facts.cards.push(plugin);
+    std::sync::Arc::make_mut(&mut known.facts).cards.push(plugin);
     let mut dynamic = setting("device", SettingKind::Choice, json!("private-value"));
     dynamic.options = vec![json!({"value": "private-value", "zh": "private-label", "en": "private-label"})];
     dynamic.extra.insert("options_from".into(), json!("devices"));
-    known.facts.entries.push(entry("sample", vec![
+    let facts = std::sync::Arc::make_mut(&mut known.facts);
+    facts.entries.push(entry("sample", vec![
         dynamic, setting("private-field", SettingKind::Password, json!(null)),
         setting("folder", SettingKind::Folder, json!("private-path")),
     ]));
-    known.facts.commands.push(command("launch", "Ctrl+Shift+W"));
-    known.facts.commands.push(command("send", "Cmd+K"));
+    facts.commands.push(command("launch", "Ctrl+Shift+W"));
+    facts.commands.push(command("send", "Cmd+K"));
     assert!(results(&known, Lang::Zh, "private-").is_empty());
     assert_eq!(results(&known, Lang::En, "node device")[0].id, "plugin:sample|sample device");
     assert!(results(&known, Lang::Zh, "rust device").is_empty());
@@ -136,7 +139,7 @@ fn items_on_the_island_are_one_change_that_restores_each_of_them() {
     use app_shell_core::bar::items::{Placement, Zone};
     let mut known = Known::default();
     for key in ["a#one", "a#two"] {
-        known.facts.bar.push(offer(key));
+        std::sync::Arc::make_mut(&mut known.facts).bar.push(offer(key));
         known.island.bar_items.push(Placement::new(key, Zone::Left));
     }
     let (index, changes) = Index::read(&known, Lang::Zh, &SettingsLayout::default());

@@ -83,7 +83,7 @@ impl FreshSettings {
                     Ok(answer) => {
                         let before = this.known.facts.trouble.step.unwrap_or_default();
                         let looking = answer == Answer::Looking;
-                        this.known.facts.trouble.step = looking.then_some(before + 1);
+                        Arc::make_mut(&mut this.known.facts).trouble.step = looking.then_some(before + 1);
                         this.helping.answer = Some(answer);
                     }
                     Err(why) => this.say_problem(Word::NotDone, &why, cx),

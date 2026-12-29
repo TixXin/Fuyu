@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::PluginRecord;
 use gpui::{Context, SharedString, Window};
@@ -291,7 +291,7 @@ impl FreshSettings {
                 return Err(Unconfirmed);
             }
             let (_, name) = spec::parts(&key).ok_or(Unconfirmed)?;
-            let entry = self.known.facts.entries.iter_mut().find(|e| e.plugin == plugin).ok_or(Unconfirmed)?;
+            let entry = Arc::make_mut(&mut self.known.facts).entries.iter_mut().find(|e| e.plugin == plugin).ok_or(Unconfirmed)?;
             entry.set_current(name, saved.values().get(name).ok_or(Unconfirmed)?.clone());
             owner.confirmed = saved.clone();
             Ok(saved)

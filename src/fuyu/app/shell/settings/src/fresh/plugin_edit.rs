@@ -440,7 +440,7 @@ impl FreshSettings {
             if id != plugin || !owner.confirmed.same_owner(snapshot) {
                 return Err(Error::Conflict);
             }
-            let entry = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin)
+            let entry = Arc::make_mut(&mut self.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin)
                 .ok_or(Error::Unavailable)?;
             let field = entry.settings.iter().find(|field| field.key == name).ok_or(Error::Conflict)?;
             if !snapshot.values().contains_key(name) || receipt.table != is_table(field)

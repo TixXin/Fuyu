@@ -266,7 +266,7 @@ impl FreshSettings {
                 if request != this.reading.get() || now == this.known.facts.permissions {
                     return;
                 }
-                this.known.facts.permissions = now;
+                Arc::make_mut(&mut this.known.facts).permissions = now;
                 if this.at == PERMISSIONS {
                     this.fill(window, cx);
                 }
@@ -538,7 +538,7 @@ impl FreshSettings {
             return false;
         } else if key == updates::CHANNEL {
             let beta = text().as_deref() == Some("beta");
-            if let Some(news) = &mut self.known.facts.updates {
+            if let Some(news) = &mut Arc::make_mut(&mut self.known.facts).updates {
                 news.beta = beta;
             }
             self.tell(move |source| source.take_beta_updates(beta).map(|()| None), window, cx);
@@ -546,13 +546,13 @@ impl FreshSettings {
             self.choose_deputy(text().filter(|id| !id.is_empty()), window, cx);
         } else if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
             let (Some(chosen), agent) = (text(), agent.to_owned()) else { return false };
-            if let Some(hook) = self.known.facts.hooks.iter_mut().find(|hook| hook.agent == agent) {
+            if let Some(hook) = Arc::make_mut(&mut self.known.facts).hooks.iter_mut().find(|hook| hook.agent == agent) {
                 hook.taker = Some(chosen.clone());
             }
             self.tell(move |source| source.choose_hooks(&agent, &chosen).map(|()| None), window, cx);
         } else if let Some(public) = key.strip_prefix(phones::PREFIX) {
             let (Value::Flag(may), public) = (value.clone(), public.to_owned()) else { return false };
-            if let Some(phone) = self.known.facts.phones.iter_mut().find(|phone| phone.public == public) {
+            if let Some(phone) = Arc::make_mut(&mut self.known.facts).phones.iter_mut().find(|phone| phone.public == public) {
                 phone.may_allow = may;
             }
             self.tell(move |source| source.let_phone_allow(&public, may).map(|()| None), window, cx);
@@ -628,8 +628,9 @@ impl FreshSettings {
     }
 
     fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.known.facts.deputy.chosen.clone_from(&chosen);
-        self.known.facts.deputy.lapsed = None;
+        let deputy = &mut Arc::make_mut(&mut self.known.facts).deputy;
+        deputy.chosen.clone_from(&chosen);
+        deputy.lapsed = None;
         self.tell(move |source| source.choose_deputy(chosen.as_deref()).map(|()| None), window, cx);
     }
 

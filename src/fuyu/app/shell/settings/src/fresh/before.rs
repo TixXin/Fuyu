@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use app_kit::{Theme, form::Value};
 use app_shell_core::{settings::IslandSettings, bar::items::Placement, pages::layout::Dock};
 use futures::channel::oneshot;
@@ -78,7 +80,7 @@ impl FreshSettings {
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
             Before::Table { from, to } => return self.return_table(key, from, &to, window, cx),
             Before::Market { beta_of, on } => {
-                let shop = known.facts.shop.as_mut();
+                let shop = Arc::make_mut(&mut known.facts).shop.as_mut();
                 match &beta_of {
                     None => shop.into_iter().for_each(|shop| shop.by_itself = on),
                     Some(plugin) => shop.into_iter().flat_map(|shop| &mut shop.goods).filter(|good| good.id == *plugin).for_each(|good| good.beta = on),

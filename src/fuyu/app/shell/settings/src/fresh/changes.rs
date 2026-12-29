@@ -33,7 +33,7 @@ impl PluginForm {
         let options = OptionLoad::subscribe(form, window, cx, |this, _| {
             let plugin = pages::plugin_of(&this.at).filter(|_| this.loaded)?;
             let installed = this.option_problem(plugin).is_none();
-            Some(OptionForm::new(&this.form, &mut this.known.facts.entries, plugin)?.installed(installed))
+            Some(OptionForm::new(&this.form, &mut Arc::make_mut(&mut this.known.facts).entries, plugin)?.installed(installed))
         }, FreshSettings::fill);
         if let Some(kernel) = &kernel {
             options.connect_kernel(Arc::clone(kernel), cx);
@@ -118,7 +118,7 @@ impl FreshSettings {
             return;
         };
         let runs = self.known.facts.card(&plugin).is_some_and(|card| supports_runtime(card.runtime));
-        let Some(entry) = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
+        let Some(entry) = Arc::make_mut(&mut self.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
         let Some(block) = entry.values.blocks.iter().find(|block| block.id == id && block.kind == BlockKind::Action) else { return };
         if !runs || !entry.values.running || entry.values.busy.contains_key(&id) {
             return;
@@ -131,7 +131,7 @@ impl FreshSettings {
         cx.spawn_in(window, async move |this, cx| {
             let done = kernel.command(&plugin, &command, None).await.is_ok();
             let _ = this.update_in(cx, |this, window, cx| {
-                if let Some(entry) = this.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) {
+                if let Some(entry) = Arc::make_mut(&mut this.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin) {
                     entry.values.busy.remove(&id);
                     entry.values.results.insert(id, done);
                 }

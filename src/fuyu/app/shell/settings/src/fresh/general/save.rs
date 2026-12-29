@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use app_kernel::Preferences;
 use app_kit::form::Value;
@@ -166,7 +166,7 @@ impl Receipt {
 
     pub(super) fn apply(self, target: Setting, known: &mut Known) -> Outcome {
         match self.now {
-            Ok(Setting::Login(now)) => known.facts.at_login = Some(now),
+            Ok(Setting::Login(now)) => Arc::make_mut(&mut known.facts).at_login = Some(now),
             Ok(Setting::Show(on)) => {
                 known.island_off = !on;
                 known.visibility_error = None;
@@ -176,7 +176,7 @@ impl Receipt {
                 known.language_error = None;
             }
             Err(why) => match target {
-                Setting::Login(_) => known.facts.at_login = None,
+                Setting::Login(_) => Arc::make_mut(&mut known.facts).at_login = None,
                 Setting::Show(_) => known.visibility_error = Some(why),
                 Setting::Language(_) => known.language_error = Some(why),
             },

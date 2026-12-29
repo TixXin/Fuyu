@@ -16,6 +16,7 @@ mod plugin_state;
 pub(crate) mod save_issues;
 mod secrets;
 mod updates;
+mod wing_edit;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
@@ -38,7 +39,7 @@ use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
-    wing::{Side, WingEdge, WingSettings},
+    wing::WingSettings,
 };
 use app_shell_ui::restoration::Subscription;
 use fuyu_api::{Manifest, Point, Words};
@@ -78,7 +79,7 @@ struct RegisteredSeller {
 }
 
 pub struct Desk {
-    kept: Preferences,
+    pub(crate) kept: Preferences,
     restoration: std::sync::OnceLock<Box<dyn Fn() -> Option<Subscription> + Send + Sync>>,
     save_issues: crate::SaveIssues,
     widget_targets: crate::widget_target::Openings,
@@ -538,16 +539,7 @@ impl Source for Desk {
     }
 
     fn set_wings(&self, settings: &WingSettings) -> Result<Option<PathBuf>, String> {
-        let (kept, _) = self.wings();
-        let mut settings = settings.clone();
-        for edge in WingEdge::BOTH {
-            let on = settings.side(edge).on;
-            *settings.side_mut(edge) = Side {
-                on,
-                ..kept.side(edge).clone()
-            };
-        }
-        self.kept.replace(WINGS, &settings)
+        wing_edit::save(&self.kept, settings)
     }
 
     fn tray_cards(&self) -> Vec<Offer> {

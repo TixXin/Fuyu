@@ -18,7 +18,7 @@ use crate::{
 
 #[derive(Default)]
 pub(super) struct Known {
-    pub(super) facts: Facts,
+    pub(super) facts: Arc<Facts>,
     pub(super) offered_shop: Option<crate::OfferedShop>,
     pub(super) switches: crate::PluginSwitches,
     pub(super) keys: crate::CommandKeys,
@@ -68,7 +68,7 @@ impl Known {
             (id, owner)
         }).collect();
         Self {
-            facts,
+            facts: Arc::new(facts),
             offered_shop,
             switches,
             keys,
@@ -102,7 +102,7 @@ impl Known {
         self.draft == Draft::of(&self.proxy)
     }
 
-    pub(super) const fn now(&self, lang: Lang) -> Now<'_> {
+    pub(super) fn now(&self, lang: Lang) -> Now<'_> {
         Now {
             island: &self.island,
             look: &self.look.shown,

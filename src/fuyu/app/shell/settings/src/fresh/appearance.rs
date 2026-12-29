@@ -293,7 +293,7 @@ impl FreshSettings {
         }
         if self.appearance.hidden {
             if self.appearance.fonts.is_none() {
-                self.appearance.fonts = Some(std::mem::take(&mut self.known.facts.fonts));
+                self.appearance.fonts = Some(std::mem::take(&mut Arc::make_mut(&mut self.known.facts).fonts));
             }
             return;
         }

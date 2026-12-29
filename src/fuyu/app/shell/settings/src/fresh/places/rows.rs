@@ -186,9 +186,10 @@ mod tests {
     fn a_plugin_page_gets_only_its_own_places() {
         let offer = crate::tests::source::offer;
         let mut known = Known::default();
-        known.facts.cards = vec![card("demo/timer"), card("demo/timer-pro")];
-        known.facts.bar = vec![offer("demo/timer#left"), offer("demo/timer-pro#main")];
-        known.facts.pages = vec![offer("demo/timer#main")];
+        let facts = std::sync::Arc::make_mut(&mut known.facts);
+        facts.cards = vec![card("demo/timer"), card("demo/timer-pro")];
+        facts.bar = vec![offer("demo/timer#left"), offer("demo/timer-pro#main")];
+        facts.pages = vec![offer("demo/timer#main")];
         let [bar, pages, widgets, tray] = of(&known, "demo/timer", Lang::En);
         assert_eq!(bar.iter().map(|switch| switch.id.as_ref()).collect::<Vec<_>>(), ["demo/timer#left"]);
         assert_eq!((pages.len(), widgets.len(), tray.len()), (1, 0, 0));
@@ -198,8 +199,9 @@ mod tests {
     #[test]
     fn a_page_on_a_side_is_not_on_the_island_too() {
         let mut known = Known::default();
-        known.facts.cards = vec![card("demo/timer")];
-        known.facts.pages = vec![crate::tests::source::offer("demo/timer#a"), crate::tests::source::offer("demo/timer#b")];
+        let facts = std::sync::Arc::make_mut(&mut known.facts);
+        facts.cards = vec![card("demo/timer")];
+        facts.pages = vec![crate::tests::source::offer("demo/timer#a"), crate::tests::source::offer("demo/timer#b")];
         known.island.layout.set_dock("demo/timer#a", Dock::Right);
         let on = |known: &Known, way: &str| -> Vec<String> {
             let rows = made(known, None, Lang::En, str::to_owned).rows;
