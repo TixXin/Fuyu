@@ -142,6 +142,8 @@ impl Island {
         if !self.lets_open(by) {
             return;
         }
+        let asked = matches!(by, OpenedBy::Click | OpenedBy::Shortcut);
+        if asked { self.cancel_mount_focus(); }
         self.take_over_panel();
         if let Some(page) = page
             && self.host.opens_beside(page, by != OpenedBy::Plugin, cx)
@@ -156,8 +158,8 @@ impl Island {
         } else if let Some(page) = page {
             self.go(page, window, cx);
         }
-        if by != OpenedBy::Hover && by != OpenedBy::Plugin {
-            self.move_keyboard(Reason::Asked, window, cx);
+        if asked {
+            self.focus_opening(page, window, cx);
         }
         self.changed(window, cx);
     }
@@ -176,7 +178,9 @@ impl Island {
 
     pub fn open_beside(&mut self, plugin: &str, cx: &mut Context<Self>) -> bool {
         let page = self.page_of(plugin);
-        page.is_some_and(|page| self.host.opens_beside(&page, true, cx))
+        let opened = page.is_some_and(|page| self.host.opens_beside(&page, true, cx));
+        if opened { self.cancel_mount_focus(); }
+        opened
     }
 
     pub fn open_page_of(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -244,6 +248,7 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_mount_focus();
         self.locked = false;
         self.outside.page_ended();
         self.pace.turned(false, now(cx));
@@ -537,7 +542,7 @@ impl Island {
     }
 
     fn ask_keyboard(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_hidden() {
+        if self.is_hidden() || self.waiting_for_mount() {
             return;
         }
         let Some(seat) = &self.seat else {
@@ -634,7 +639,7 @@ impl Island {
         let live = Rc::downgrade(&self.live);
         cx.defer_in(window, move |island, window, cx| {
             if !island.is_hidden() && island.is_open() && live.ptr_eq(&Rc::downgrade(&island.live)) {
-                island.move_keyboard(Reason::Asked, window, cx);
+                island.focus_opening(None, window, cx);
             }
         });
     }
@@ -724,6 +729,7 @@ impl Island {
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.resize.plugin_stopped(plugin);
         if self.active_entry().is_some_and(|page| page.plugin == plugin) {
+            self.cancel_mount_focus();
             self.outside.page_ended();
             self.cancel_page_waits();
         }
