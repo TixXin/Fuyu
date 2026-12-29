@@ -41,6 +41,20 @@ macro_rules! with_place_words {
 with_layout_words!(with_place_words);
 
 impl Word {
+    pub(crate) fn choices_changed(lang: Lang) -> SharedString {
+        match lang {
+            Lang::Zh => "选项已变，未移除。请重新选择",
+            Lang::En => "Choices changed. Nothing removed. Choose again.",
+        }.into()
+    }
+
+    pub(crate) fn saving_previous_choices(lang: Lang) -> SharedString {
+        match lang {
+            Lang::Zh => "正按原名单保存，新选项尚未提交",
+            Lang::En => "Saving with the earlier choices. The new list applies next time.",
+        }.into()
+    }
+
     pub fn runtime(runtime: fuyu_api::PluginRuntime) -> Self {
         match runtime {
             fuyu_api::PluginRuntime::Rust => Self::RustPlugin,
