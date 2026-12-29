@@ -10,7 +10,7 @@ use app_shell_core::desktop::{
 use app_shell_native::Point;
 use gpui::Context;
 
-use super::Desktop;
+use super::{Desktop, host::DragGuard};
 use crate::host::Standing;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,6 +31,7 @@ pub(super) struct Hold {
     frame: Frame,
     click_through: bool,
     standing: Option<Standing>,
+    guard: DragGuard,
     moved: bool,
 }
 
@@ -76,7 +77,11 @@ impl Desktop {
         let (Some(spot), Some(from)) = (spot, (self.eyes.cursor)()) else {
             return;
         };
-        self.hold = Some(Hold {
+        let standing = self.kind(&card.plugin, &card.widget).map(|kind| kind.standing);
+        let Some(guard) = self.host.drag_guard(cx.entity_id(), &card.plugin, &card.widget, standing) else {
+            return;
+        };
+        let hold = Hold {
             now: spot.clone(),
             released: false,
             act,
@@ -87,9 +92,13 @@ impl Desktop {
             home: card.home.clone(),
             frame: card.frame,
             click_through: card.click_through,
-            standing: self.kind(&card.plugin, &card.widget).map(|kind| kind.standing),
+            standing,
+            guard,
             moved: false,
-        });
+        };
+        if self.hold.replace(hold).is_some_and(|previous| previous.moved) {
+            self.sync(cx);
+        }
         cx.notify();
     }
 
@@ -181,10 +190,13 @@ impl Desktop {
             self.hold = Some(hold);
             return;
         }
-        let has_changed = self.dropped_frame(&hold).is_some_and(|frame| {
-            let home = self.grounds[hold.now.ground].home();
-            self.cards.put(&hold.now.id, home, frame)
-        });
+        let mut has_changed = false;
+        if let Some(frame) = self.dropped_frame(&hold) {
+            (hold.guard)(&mut || {
+                let home = self.grounds[hold.now.ground].home();
+                has_changed = self.cards.put(&hold.now.id, home, frame);
+            });
+        }
         if has_changed {
             self.changed(cx);
         } else {
