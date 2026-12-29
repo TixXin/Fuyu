@@ -150,6 +150,7 @@ pub struct FreshSettings {
     shortcuts: shortcuts::Shortcuts,
     form: Entity<Form>,
     plugin_form: changes::PluginForm,
+    actions: changes::Actions,
     command_keys: command_keys::State,
     beside: plugin_beside::Beside,
     rows: Vec<SharedString>,
@@ -159,7 +160,10 @@ pub struct FreshSettings {
     wanted: Option<SharedString>,
     later: Option<Target>,
     touched: Entity<Table>,
-    worn: Vec<themes::Worn>,
+    worn: themes::History,
+    dresses: Vec<themes::Worn>,
+    original_radius: f64,
+    comparing: bool,
     tried: Option<themes::Dress>,
     open_apps: open_apps::OpenApps,
     busy: HashMap<String, bool>,
@@ -295,6 +299,7 @@ impl FreshSettings {
             places: places::Places::new(Theme::of(cx).lang, window, cx),
             shortcuts: shortcuts::Shortcuts::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
+            actions: changes::Actions::default(),
             beside: plugin_beside::Beside::new(window, cx),
             command_keys: command_keys::State::default(),
             form,
@@ -305,7 +310,10 @@ impl FreshSettings {
             wanted: None,
             later: None,
             touched: cx.new(|cx| Table::new(TableSpec { sort: plugin_trail::sorted_first(), ..TableSpec::default() }, cx)),
-            worn: Vec::new(),
+            worn: themes::History::default(),
+            dresses: Vec::new(),
+            original_radius: 0.0,
+            comparing: false,
             tried: None,
             open_apps: open_apps::OpenApps::default(),
             busy: HashMap::new(),
@@ -361,6 +369,7 @@ impl FreshSettings {
         let request = self.reading.get() + 1;
         self.reading.set(request);
         self.appearance.begin_read();
+        self.worn.begin_read();
         cx.spawn(async move |this, cx| {
             writing.await;
             let (known, bar_error, bar_layouts) = cx.background_spawn(async move {
@@ -378,6 +387,7 @@ impl FreshSettings {
                     this.stage.set_layouts(bar_layouts);
                     if this.stage.original.is_none() {
                         this.stage.original = Some(known.look.shown.clone());
+                        this.original_radius = known.island.corner_radius;
                     }
                     this.general.reloaded(&known);
                     if let Some(review) = &mut this.issues {
@@ -386,6 +396,7 @@ impl FreshSettings {
                     this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
                     this.plugin_edit.reloaded(request, &this.known, &known);
+                    this.actions.reloaded(&known.facts);
                     let before = std::mem::replace(&mut this.known, known);
                     this.known.same_draft(&before);
                     if !std::mem::replace(&mut this.loaded, true) {
@@ -394,6 +405,7 @@ impl FreshSettings {
                     this.plugin_form.reloaded(cx);
                     this.leave_gone_plugin(window, cx);
                     this.home_reloaded(bar_error, window, cx);
+                    this.themes_reloaded(cx);
                     if this.stage.touring().is_some() && this.quiet_preview(cx) {
                         this.end_act(window, cx);
                     }
@@ -437,6 +449,7 @@ impl FreshSettings {
                 self.stage.backdrop = 0;
             }
             self.appearance.leave();
+            self.worn.leave(&mut self.known.theme);
             self.show_tried(None, cx);
             self.end_act(window, cx);
 
@@ -709,6 +722,11 @@ impl Render for FreshSettings {
         }));
         let sheet = Rc::new(theme.on_sheet(self.ground));
         let is_tab = pages::is_tab(&self.at);
+        if self.comparing != self.stage.compare {
+            self.comparing = self.stage.compare;
+            self.preview_corner(cx);
+        }
+        let theme_feedback = if is_tab && self.loaded { self.theme_feedback(&sheet, cx) } else { None };
         let mut content = self.page(&sheet, window, cx);
         if !is_tab {
             content = self.filled.dress(window, cx)(div()).size_full().child(content).into_any_element();
@@ -742,7 +760,7 @@ impl Render for FreshSettings {
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
             .rail(rail)
-            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page).child(self.quit_dialog(lang, cx)));
+            .sheet(div().size_full().flex().flex_col().children(review).children(problem).children(theme_feedback).child(page).child(self.quit_dialog(lang, cx)));
         div()
             .id("fresh-settings")
             .size_full()

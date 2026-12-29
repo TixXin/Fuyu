@@ -18,8 +18,7 @@ macro_rules! words {
 }
 
 words! {
-    RustPlugin: "Rust 插件", "Rust plugin";
-    NodePlugin: "Node 插件", "Node plugin";
+    RustPlugin: "Rust 插件", "Rust plugin"; NodePlugin: "Node 插件", "Node plugin";
     NodeUnavailable: "要先下载 Node 才能运行这个插件", "Download Node to run this plugin";
     PluginSettings: "插件设置", "Plugin settings";
     PluginUndoCheck: "请核对这项设置", "Check this setting";
@@ -71,14 +70,9 @@ words! {
     PhoneHelp: "指纹 {print}，{since} 起配对", "Fingerprint {print}, paired since {since}";
     PhonesHint: "手机上看到的命令由手机远控插件转过去。手机每次点「允许」都有记录，写明是哪台手机", "The command a phone shows is passed on by the phone remote plugin. Every Allow from a phone is noted, with the name of the phone";
     Settings: "设置", "Settings";
-    TabHome: "浮屿", "Fuyu";
-    TabGeneral: "通用", "General";
-    TabLook: "外观", "Appearance";
-    TabItems: "组件", "Items";
-    TabText: "文字", "Text";
-    TabDemo: "演示", "Demo";
-    TabPlace: "位置", "Place";
-    TabSize: "尺寸", "Size";
+    TabHome: "浮屿", "Fuyu"; TabGeneral: "通用", "General"; TabLook: "外观", "Appearance";
+    TabItems: "组件", "Items"; TabText: "文字", "Text"; TabDemo: "演示", "Demo";
+    TabPlace: "位置", "Place"; TabSize: "尺寸", "Size";
     TabGroup: "浮屿的设置", "Settings of Fuyu";
     TabFade: "渐透", "Fade";
     TabGestures: "手势与翻页", "Gestures and paging";
@@ -126,8 +120,7 @@ words! {
     FilterInstall: "安装情况", "Installation";
     FilterAuthor: "作者", "Author";
     AuthorAll: "全部作者", "Every author";
-    KindRust: "Rust", "Rust";
-    KindNode: "Node", "Node";
+    KindRust: "Rust", "Rust"; KindNode: "Node", "Node";
     GivesPage: "岛上页面", "Island pages";
     GivesBar: "收起时显示", "Closed bar";
     GivesWidget: "桌面组件", "Widgets";
@@ -136,8 +129,7 @@ words! {
     MarketOptions: "市场设置", "Market settings";
     SortBy: "排序", "Sort by";
     SortUsual: "推荐", "Suggested";
-    SortName: "名称", "Name";
-    SortSize: "大小", "Size";
+    SortName: "名称", "Name"; SortSize: "大小", "Size";
     SortOn: "开着的在前", "Enabled first";
     SortCare: "有问题的在前", "Problems first";
     GroupMore: "更多", "More";
@@ -250,6 +242,16 @@ words! {
     MaterialsTip: "岛的底是实的，还是透出后面", "Whether the island is solid or shows what is behind it";
     ThemesTip: "停在左下角的播放键上先试穿，点卡片换上", "Rest on a play key to try it on, click the card to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
+    ThemeSet: "主题", "Theme";
+    ThemeIncludes: "同时换配色、字体和圆角", "Changes colors, font and corners";
+    ThemeUnavailable: "这里暂时不能换主题", "Theme changes are unavailable here";
+    ThemeInvalid: "主题设置读不懂，原样保留了", "Invalid theme settings left intact";
+    ThemeChanged: "别处刚改过，没写入", "Changed elsewhere. Nothing saved";
+    ThemeAfter: "写入后又有变化，无法确认", "Changed after writing. Result unconfirmed";
+    ThemeUndoChanged: "别处刚改过，没有撤销", "Changed elsewhere. Undo skipped";
+    ThemeExpired: "主题已变，不能撤销上次更改", "Theme changed. Undo is no longer available";
+    ThemeReload: "重新读取主题", "Reload theme settings";
+    ThemeUndoing: "正在撤销…", "Undoing…";
     TabBackup: "备份", "Backups";
     ShownWhich: "只看哪些", "Which ones to show";
     MarkTrouble: "{} 个出了问题", "Needs attention: {}";
@@ -314,10 +316,8 @@ words! {
     ShownTrouble: "有问题", "Needs attention";
     SizeName: "窗口尺寸", "Window size";
     SizeMore: "点一下换下一档，右键选尺寸", "Click for the next size, right-click to choose";
-    SizeSmall: "小", "Small";
-    SizeUsual: "标准", "Standard";
-    SizeLarge: "大", "Large";
-    SizeHuge: "特大", "Extra large";
+    SizeSmall: "小", "Small"; SizeUsual: "标准", "Standard";
+    SizeLarge: "大", "Large"; SizeHuge: "特大", "Extra large";
     SizeMine: "我存的", "Saved";
     SizeSave: "保存当前尺寸", "Save this size";
     SizeStay: "记住窗口位置", "Remember where the window is";
@@ -347,12 +347,8 @@ words! {
     BarLooks: "怎么显示", "How they show";
     StagePickItem: "在下面选中它", "Select it below";
     BarItems: "收起时的组件", "Items on the closed island";
-    BarLeft: "左", "Left";
-    BarCenter: "中", "Center";
-    BarRight: "右", "Right";
-    BarTop: "上", "Top";
-    BarMiddle: "中", "Middle";
-    BarBottom: "下", "Bottom";
+    BarLeft: "左", "Left"; BarCenter: "中", "Center"; BarRight: "右", "Right";
+    BarTop: "上", "Top"; BarMiddle: "中", "Middle"; BarBottom: "下", "Bottom";
     BarInMore: "收进「更多」", "In the overflow";
     BarNotOn: "还没放上", "Not on the island";
     BarEmptySpot: "空着", "Empty";
@@ -459,8 +455,7 @@ words! {
     NoticeSources: "按来源设置", "By source";
     NoticeEmpty: "启用提供岛上提醒的插件后，来源会出现在这里", "Sources appear when you enable plugins that send island alerts";
     NoticeDefault: "跟随默认", "Use default";
-    NoticeOn: "开启", "On";
-    NoticeOff: "关闭", "Off";
+    NoticeOn: "开启", "On"; NoticeOff: "关闭", "Off";
     NoticeUnchanged: "已经是这个值，无需保存", "Already set. No change needed";
     NoticeUnread: "没能读到通知设置", "Could not read notification settings";
     NoticeInvalid: "通知设置格式有误，无法保存", "Invalid notification settings. Changes cannot be saved";
