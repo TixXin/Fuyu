@@ -1,5 +1,7 @@
 mod node;
+#[cfg_attr(not(test), expect(dead_code))]
 mod offers;
+mod ticket;
 
 use std::{path::Path, sync::Arc};
 
@@ -112,17 +114,7 @@ fn good(item: Item) -> Good {
 
 impl Seller for Stall {
     fn shop_reader(self: Arc<Self>) -> Option<ShopReader> {
-        let read_market = Arc::clone(&self.market);
-        Some(offers::reader(
-            self.runtime.clone(),
-            move || offers::listing_of(read_market.shelf_with_offers()),
-            Offer::same_candidate,
-            Offer::confirm_move,
-            move |offer| {
-                let market = Arc::clone(&self.market);
-                async move { market.put_offer(&offer).await }
-            },
-        ))
+        Some(ticket::reader(self))
     }
 
     fn node_manager(self: Arc<Self>) -> Option<Arc<dyn app_shell_settings::NodeManager>> {

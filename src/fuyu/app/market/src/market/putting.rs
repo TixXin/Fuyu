@@ -8,46 +8,34 @@ use app_kernel::{InstallError, Package, Patience, Plugin, Source};
 use fuyu_api::PluginRuntime;
 
 use super::{
-    BatchItem, BatchMode, Doing, Market, Offer, OfferError, Stuck, author,
+    BatchItem, BatchMode, Doing, Market, Offer, OfferError, Previous, Stuck, author,
     fetch::Wanted, index::{Listing, Release}, kept::Known,
 };
 use crate::package::unpack_bytes;
+pub(super) use ticket::Stop;
+use ticket::{OfferOutcome, OfferTicket, StopStatus};
 
+pub(super) mod ticket;
 #[cfg(test)]
 mod tests;
 
 const TOLD_EVERY: u64 = 64 << 10;
-
-pub(super) struct Stop(tokio::sync::watch::Sender<bool>);
-
-impl Default for Stop {
-    fn default() -> Self {
-        Self(tokio::sync::watch::channel(false).0)
-    }
-}
-
-impl Stop {
-    fn cancel(&self) {
-        self.0.send_replace(true);
-    }
-
-    fn is_set(&self) -> bool {
-        *self.0.borrow()
-    }
-
-    async fn cancelled(&self) {
-        let mut seen = self.0.subscribe();
-        let _ = seen.wait_for(|&stopped| stopped).await;
-    }
-}
 
 async fn while_wanted<T>(
     batch: Option<&AtomicBool>,
     own: Option<&Stop>,
     work: impl Future<Output = Result<T, Stuck>>,
 ) -> Result<T, Stuck> {
+    until_stopped(batch, own, work).await.unwrap_or(Err(Stuck::NothingNewer))
+}
+
+async fn until_stopped<T>(
+    batch: Option<&AtomicBool>,
+    own: Option<&Stop>,
+    work: impl Future<Output = T>,
+) -> Option<T> {
     if batch.is_none() && own.is_none() {
-        return work.await;
+        return Some(work.await);
     }
     let cancelled = async {
         match (batch, own) {
@@ -74,8 +62,8 @@ async fn while_wanted<T>(
     };
     tokio::select! {
         biased;
-        () = cancelled => Err(Stuck::NothingNewer),
-        done = work => done,
+        () = cancelled => None,
+        done = work => Some(done),
     }
 }
 
@@ -114,9 +102,62 @@ pub(super) struct Busy<'a> {
     stop: Arc<Stop>,
 }
 
+struct Order<'a> {
+    patience: Patience,
+    agreed: Agreed,
+    batch: Option<(&'a BatchItem, &'a AtomicBool)>,
+    expected: Option<PluginRuntime>,
+    offer: Option<&'a Offer>,
+}
+
+struct Installation<'a> {
+    listing: &'a Listing,
+    release: &'a Release,
+    patience: Patience,
+    installed: Option<Plugin>,
+    previous: Option<Previous>,
+    off: bool,
+}
+
+trait Packages {
+    type Unpacked;
+    async fn download(&self, busy: &Busy<'_>, release: &Release) -> Result<Vec<u8>, Stuck>;
+    async fn unpack(&self, id: &str, release: &Release, bytes: Vec<u8>) -> Result<(Self::Unpacked, bool), Stuck>;
+    async fn prepare_node(&self, id: &str) -> Result<(), Stuck>;
+    async fn install_package(&self, unpacked: Self::Unpacked, install: Installation<'_>) -> Result<(), Stuck>;
+}
+
+impl Busy<'_> {
+    fn progress(&self, all: u64) -> Result<Arc<dyn Fn(u64) + Send + Sync>, Stuck> {
+        let market = self.market.me.upgrade().ok_or(Stuck::Busy)?;
+        let id = self.id.to_owned();
+        let stop = Arc::clone(&self.stop);
+        let last = Mutex::new(None::<u64>);
+        Ok(Arc::new(move |have: u64| {
+            let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+            if last.is_some_and(|last| have >= last && have - last < TOLD_EVERY) && have != all {
+                return;
+            }
+            *last = Some(have);
+            let mut now = market.now();
+            if !now.cancels.get(&id).is_some_and(|current| Arc::ptr_eq(current, &stop)) || stop.is_set() {
+                return;
+            }
+            let Some(doing) = now.doing.get_mut(&id) else { return };
+            *doing = Doing::Downloading { have, all };
+            drop(now);
+            drop(last);
+            (market.tell)();
+        }))
+    }
+}
+
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
         let mut now = self.market.now();
+        if !now.cancels.get(self.id).is_some_and(|stop| Arc::ptr_eq(stop, &self.stop)) {
+            return;
+        }
         now.doing.remove(self.id);
         now.using_node.remove(self.id);
         now.retrying.remove(self.id);
@@ -129,9 +170,7 @@ impl Drop for Busy<'_> {
 impl Market {
     pub fn cancel(&self, id: &str) -> bool {
         let stop = self.now().cancels.get(id).cloned();
-        let Some(stop) = stop else { return false };
-        stop.cancel();
-        true
+        stop.is_some_and(|stop| stop.by_id && stop.cancel() == StopStatus::Requested)
     }
 
     pub fn before_first_install(&self, id: &str, on: bool, settings: Vec<(&'static str, bool)>) {
@@ -139,7 +178,14 @@ impl Market {
     }
 
     pub(super) fn busy<'a>(&'a self, id: &'a str) -> Result<Busy<'a>, Stuck> {
+        self.register(id, Arc::new(Stop::new(true)))
+    }
+
+    fn register<'a>(&'a self, id: &'a str, stop: Arc<Stop>) -> Result<Busy<'a>, Stuck> {
         let mut now = self.now();
+        if stop.is_set() {
+            return Err(Stuck::NothingNewer);
+        }
         if now.doing.contains_key(id) {
             return Err(Stuck::Busy);
         }
@@ -147,12 +193,12 @@ impl Market {
             now.retrying.insert(id.to_owned());
         }
         now.node_failures.remove(id);
-        let stop = Arc::new(Stop::default());
         now.cancels.insert(id.to_owned(), Arc::clone(&stop));
         now.doing.insert(id.to_owned(), Doing::Waiting);
         drop(now);
+        let busy = Busy { market: self, id, stop };
         (self.tell)();
-        Ok(Busy { market: self, id, stop })
+        Ok(busy)
     }
 
     pub(super) fn does(&self, id: &str, doing: Doing) {
@@ -243,11 +289,44 @@ impl Market {
     }
 
     pub async fn put_offer(&self, offer: &Offer) -> Result<String, OfferError> {
-        self.review_offer(offer)?;
+        let legacy = OfferTicket(Arc::new(Stop::new(true)));
+        match self.put_offer_checked(offer, legacy).await? {
+            OfferOutcome::Installed(version) => Ok(version),
+            OfferOutcome::Stopped => Err(OfferError::Stale),
+        }
+    }
+
+    pub async fn put_offer_checked(&self, offer: &Offer, ticket: OfferTicket) -> Result<OfferOutcome, OfferError> {
+        self.run_offer(offer, ticket, self).await
+    }
+
+    async fn run_offer(
+        &self,
+        offer: &Offer,
+        ticket: OfferTicket,
+        packages: &impl Packages,
+    ) -> Result<OfferOutcome, OfferError> {
         let id = offer.id();
-        let busy = self.busy(id).map_err(OfferError::Failed)?;
-        let result = self.put_in(&busy, Patience::User, offer.agreed(), None, None, Some(offer)).await
-            .map_err(OfferError::from);
+        let stop = &ticket.0;
+        if stop.is_set() {
+            stop.finish();
+            return Ok(OfferOutcome::Stopped);
+        }
+        let registered = self.review_offer(offer).and_then(|()| {
+            self.register(id, Arc::clone(stop)).map_err(PutError::from)
+        });
+        let busy = match registered {
+            Ok(busy) => busy,
+            Err(why) => return if stop.finish() { Ok(OfferOutcome::Stopped) } else { Err(why.into()) },
+        };
+        let order = Order {
+            patience: Patience::User, agreed: offer.agreed(), batch: None, expected: None, offer: Some(offer),
+        };
+        let result = self.put_in(&busy, order, packages).await.map_err(OfferError::from);
+        if stop.finish() {
+            self.now().node_failures.remove(id);
+            return Ok(OfferOutcome::Stopped);
+        }
         match &result {
             Err(OfferError::Failed(why)) => self.report(id, why),
             Err(OfferError::Stale) => {
@@ -267,7 +346,12 @@ impl Market {
         expected: Option<PluginRuntime>,
     ) -> Result<String, PutError> {
         let busy = self.busy(id)?;
-        let done = self.put_in(&busy, patience, agreed, batch, expected, None).await;
+        let order = Order { patience, agreed, batch, expected, offer: None };
+        let done = self.put_in(&busy, order, self).await.and_then(|outcome| match outcome {
+            OfferOutcome::Installed(version) => Ok(version),
+            OfferOutcome::Stopped => Err(Stuck::NothingNewer.into()),
+        });
+        busy.stop.finish();
         match &done {
             Err(PutError::Stuck(why)) => self.report(id, why),
             Err(PutError::NeedsConfirmation) => {
@@ -306,16 +390,17 @@ impl Market {
     async fn put_in(
         &self,
         busy: &Busy<'_>,
-        patience: Patience,
-        agreed: Agreed,
-        batch: Option<(&BatchItem, &AtomicBool)>,
-        expected: Option<PluginRuntime>,
-        offer: Option<&Offer>,
-    ) -> Result<String, PutError> {
+        order: Order<'_>,
+        packages: &impl Packages,
+    ) -> Result<OfferOutcome, PutError> {
+        let Order { patience, agreed, batch, expected, offer } = order;
         let id = busy.id;
         let own = busy.stop.as_ref();
         let stop = batch.map(|(_, stop)| stop);
         let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire)) || own.is_set();
+        if stopped() {
+            return Ok(OfferOutcome::Stopped);
+        }
         if offer.is_none() && self.index().is_err() && agreed != Agreed::OnlyByItself {
             while_wanted(stop, Some(own), self.refresh()).await?;
         }
@@ -345,7 +430,7 @@ impl Market {
             {
                 while_wanted(stop, Some(own), self.prepare_node(id)).await?;
                 self.wake_node_plugins().await;
-                return Ok(plugin.version.clone());
+                return Ok(OfferOutcome::Installed(plugin.version.clone()));
             }
             Err(why) => return Err(why),
         };
@@ -369,16 +454,24 @@ impl Market {
             }
             Ok(())
         };
-        let bytes = while_wanted(stop, Some(own), self.download(id, release)).await;
+        let Some(bytes) = until_stopped(stop, Some(own), packages.download(busy, release)).await else {
+            return Ok(OfferOutcome::Stopped);
+        };
         if expected.is_some() {
             recheck()?;
         }
         let bytes = self.before_unpack(id, bytes, stopped(), offer)?;
-        let checked = Self::unpack(id, release, bytes).await;
+        if stopped() {
+            return Ok(OfferOutcome::Stopped);
+        }
+        let checked = packages.unpack(id, release, bytes).await;
+        if stopped() {
+            return Ok(OfferOutcome::Stopped);
+        }
         if offer.is_some() && checked.is_err() {
             recheck()?;
         }
-        let (folder, package) = match checked {
+        let (unpacked, off_at_first) = match checked {
             Ok(found) => found,
             Err(why) => {
                 self.refused(id, release, &why);
@@ -386,14 +479,16 @@ impl Market {
             }
         };
         if batch.is_some_and(|(item, _)| item.mode == BatchMode::Stage) {
-            return Ok(release.version_text().to_owned());
+            return Ok(OfferOutcome::Installed(release.version_text().to_owned()));
         }
         if release.runtime == PluginRuntime::Node && !stopped() {
             let guarded = expected.is_some() || offer.is_some();
             if guarded {
                 recheck()?;
             }
-            let prepared = while_wanted(stop, Some(own), self.prepare_node(id)).await;
+            let Some(prepared) = until_stopped(stop, Some(own), packages.prepare_node(id)).await else {
+                return Ok(OfferOutcome::Stopped);
+            };
             if guarded && prepared.is_err() {
                 recheck()?;
             }
@@ -401,42 +496,19 @@ impl Market {
             self.does(id, Doing::Installing);
         }
         recheck()?;
-        let source = if listing.official { Source::Official } else { Source::Market };
         let first = installed.is_none() && listing.official;
         let previous = self.now().previous.get(id).cloned().filter(|_| first);
         let off = batch.is_some_and(|(item, _)| item.mode == BatchMode::KeepOff)
-            || first && previous.as_ref().map_or_else(|| package.manifest.off_at_first(), |old| !old.on);
-        let done = self.install(folder.path().to_owned(), source, patience, installed, off).await;
-        if let Err(why) = done {
+            || first && previous.as_ref().map_or(off_at_first, |old| !old.on);
+        let install = Installation { listing, release, patience, installed, previous, off };
+        if stopped() || !own.take_install() {
+            return Ok(OfferOutcome::Stopped);
+        }
+        if let Err(why) = packages.install_package(unpacked, install).await {
             self.refused(id, release, &why);
             return Err(why.into());
         }
-        self.remember(id, |known| {
-            known.pin = author::pin(listing, release, Some(&known.pin));
-            known.installed_once = true;
-            known.refused = None;
-        });
-        if let Some(previous) = previous {
-            for (key, value) in previous.settings {
-                if let Err(error) = self.kernel.adopt(id, key, value.into()) {
-                    log::warn!("{id}: {key} could not be restored: {error}");
-                }
-            }
-        }
-        let part = super::fetch::part_of(&self.kept.downloads(), &release.sha256);
-        let _ = tokio::task::spawn_blocking(move || {
-            let _ = std::fs::remove_file(part);
-            drop(folder);
-        }).await;
-        if self.now().revoked.stops(id, release.version_text()).is_none()
-            && let Err(error) = self.clear_revoked(id).await
-        {
-            log::warn!("{id}: {error}");
-        }
-        if release.runtime == PluginRuntime::Node {
-            self.wake_node_plugins().await;
-        }
-        Ok(release.version_text().to_owned())
+        Ok(OfferOutcome::Installed(release.version_text().to_owned()))
     }
 
     fn refused(&self, id: &str, release: &Release, why: &Stuck) {
@@ -517,25 +589,60 @@ impl Market {
         }
     }
 
-    async fn download(&self, id: &str, release: &Release) -> Result<Vec<u8>, Stuck> {
-        let Some(me) = self.me.upgrade() else { return Err(Stuck::Busy) };
-        let (who, all, last) = (id.to_owned(), release.size, Mutex::new(None::<u64>));
-        let told = move |have: u64| {
-            let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
-            if last.is_none_or(|last| have < last || have - last >= TOLD_EVERY) || have == all {
-                *last = Some(have);
-                me.does(&who, Doing::Downloading { have, all });
+}
+
+impl Packages for Market {
+    type Unpacked = tempfile::TempDir;
+
+    async fn install_package(&self, folder: Self::Unpacked, install: Installation<'_>) -> Result<(), Stuck> {
+        let Installation { listing, release, patience, installed, previous, off } = install;
+        let id = listing.id.as_str();
+        let source = if listing.official { Source::Official } else { Source::Market };
+        self.install(folder.path().to_owned(), source, patience, installed, off).await?;
+        self.remember(id, |known| {
+            known.pin = author::pin(listing, release, Some(&known.pin));
+            known.installed_once = true;
+            known.refused = None;
+        });
+        if let Some(previous) = previous {
+            for (key, value) in previous.settings {
+                if let Err(error) = self.kernel.adopt(id, key, value.into()) {
+                    log::warn!("{id}: {key} could not be restored: {error}");
+                }
             }
-        };
+        }
+        let part = super::fetch::part_of(&self.kept.downloads(), &release.sha256);
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = std::fs::remove_file(part);
+            drop(folder);
+        }).await;
+        if self.now().revoked.stops(id, release.version_text()).is_none()
+            && let Err(error) = self.clear_revoked(id).await
+        {
+            log::warn!("{id}: {error}");
+        }
+        if release.runtime == PluginRuntime::Node {
+            self.wake_node_plugins().await;
+        }
+        Ok(())
+    }
+
+    async fn prepare_node(&self, id: &str) -> Result<(), Stuck> {
+        Market::prepare_node(self, id).await
+    }
+
+    async fn download(&self, busy: &Busy<'_>, release: &Release) -> Result<Vec<u8>, Stuck> {
+        let told = busy.progress(release.size)?;
         let wanted = Wanted { url: &release.url, sha256: &release.sha256, size: release.size };
-        self.fetcher.package(wanted, &self.kept.downloads(), Arc::new(told)).await
+        self.fetcher.package(wanted, &self.kept.downloads(), told).await
     }
 
     async fn unpack(
+        &self,
         id: &str,
         release: &Release,
         bytes: Vec<u8>,
-    ) -> Result<(tempfile::TempDir, Package), Stuck> {
+    ) -> Result<(Self::Unpacked, bool), Stuck> {
         let work = move || {
             let folder = tempfile::tempdir().map_err(|error| Stuck::Disk(error.to_string()))?;
             unpack_bytes(&bytes, folder.path(), &[]).map_err(|refused| match refused {
@@ -569,6 +676,6 @@ impl Market {
                 release.runtime.as_str()
             )));
         }
-        Ok((folder, package))
+        Ok((folder, package.manifest.off_at_first()))
     }
 }
