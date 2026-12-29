@@ -1,6 +1,7 @@
+mod shown;
+
 use std::{
     collections::{HashMap, HashSet},
-    rc::Rc,
     sync::{Arc, atomic::{AtomicBool, Ordering}},
 };
 
@@ -15,7 +16,6 @@ use app_kit::{
     icon::{Icon, IconSource},
     input::{Input, InputSent},
     select::Select,
-    side_shell::SideShell,
     progress::Progress,
     stack::Stack,
     text::Text,
@@ -23,20 +23,19 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
+    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, px, transparent_black,
 };
 
 use super::{
     FreshSettings, before::Before, pages, panels::looks,
-    plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, say, second_row, sort_choice, view_switch}},
+    plugins::{Kind, listing::Listing, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, View, arrange_button, category_tabs, group_choice, say, second_row, sort_choice, view_switch}},
     toolbar::{Maker, NodePanel, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
 };
 use crate::{
     Act, Doing, PutError, Source, Word,
     shop::{Going, Good, Hitch, Moved, Shop, Stock},
     spec::said,
-    search::hits::Query,
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -51,7 +50,7 @@ enum Have {
 const HAVE: [(Have, &str, Word); 4] = [(Have::All, "all", Word::ShownAll), (Have::Missing, "missing", Word::ShopMissing), (Have::Installed, "installed", Word::ShopInstalled), (Have::Updates, "updates", Word::ShopHasUpdate)];
 
 #[derive(Clone, Default, PartialEq, Eq)]
-struct Narrowed {
+pub(super) struct Narrowed {
     maker: Maker,
     have: Have,
     kind: Kind,
@@ -140,7 +139,7 @@ pub(super) struct Market {
     pub(super) checking: bool,
     cancels: HashMap<String, Arc<AtomicBool>>,
     pub(super) node: NodePanel,
-    side: ScrollHandle,
+    pub(super) listing: Listing<Narrowed, Sort>,
     query: SharedString,
     search: Entity<Input>,
     opened: Option<String>,
@@ -168,12 +167,16 @@ impl Market {
             checking: false,
             cancels: HashMap::new(),
             node: NodePanel::default(),
-            side: ScrollHandle::new(),
+            listing: Listing::default(),
             query: SharedString::default(),
             search,
             opened: None,
             _heard: heard,
         }
+    }
+
+    pub(super) fn is_putting(&self, plugin: &str) -> bool {
+        self.cancels.contains_key(plugin)
     }
 
     pub(super) fn splits(&self, width: f32) -> bool {
@@ -182,7 +185,7 @@ impl Market {
 
     pub(super) fn look_for(&mut self, words: SharedString, window: &mut Window, cx: &mut Context<FreshSettings>) {
         self.narrowed = Narrowed::default();
-        self.side = ScrollHandle::new();
+        self.listing.roll.top();
         self.query = words.clone();
         self.search.update(cx, |search, cx| search.set_text(words, window, cx));
     }
@@ -363,11 +366,8 @@ impl FreshSettings {
         }).detach();
     }
 
-    fn reset_market_scroll(&mut self) {
-        self.market.side = ScrollHandle::new();
-        if self.at == crate::pages::MARKET {
-            self.scroll = ScrollHandle::new();
-        }
+    pub(super) fn reset_market_scroll(&mut self) {
+        self.market.listing.roll.top();
     }
 
     fn market_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
@@ -402,9 +402,7 @@ impl FreshSettings {
             });
             vec![grouped, sorted]
         });
-        let among = Narrowed { category: None, ..self.market.narrowed.clone() };
-        let categories = self.known.facts.shop.iter().flat_map(|shop| &shop.goods).filter(|good| among.takes(good)).map(|good| Category::of(&good.categories));
-        let tabs = category_tabs(categories, self.market.narrowed.category, lang, &to, |this, category| {
+        let tabs = category_tabs(self.market.listing.categories.iter().copied(), self.market.narrowed.category, lang, &to, |this, category| {
             this.market.narrowed.category = category;
             this.reset_market_scroll();
         });
@@ -425,53 +423,6 @@ impl FreshSettings {
         self.drawer(Word::MarketOptions, lang, children, cx)
     }
 
-    fn shown_goods<'a>(&self, shop: &'a Shop, lang: Lang) -> Vec<&'a Good> {
-        let mut initials = self.shelf.initials.borrow_mut();
-        let mut query = Query::new(&self.market.query, &mut initials, true);
-        let mut goods: Vec<_> = shop.goods.iter().filter(|good| {
-            self.market.narrowed.takes(good) && query.as_mut().is_none_or(|query| {
-                query.rank(&good.title.zh, &good.title.en, &[&good.summary.zh, &good.summary.en, &good.id, &good.publisher]).is_some()
-            })
-        }).collect();
-        drop(initials);
-        match self.market.sort {
-            Sort::Usual => goods.sort_by_cached_key(|good| (!good.can_update, good.installed.is_some(), !good.official, self.order_of(&said(&good.title, lang), lang))),
-            Sort::Name => goods.sort_by_cached_key(|good| self.order_of(&said(&good.title, lang), lang)),
-            Sort::Size => goods.sort_by_cached_key(|good| (std::cmp::Reverse(good.size), self.order_of(&said(&good.title, lang), lang))),
-        }
-        goods
-    }
-
-    fn market_lines(&self, goods: Vec<&Good>, view: View, columns: usize, theme: &Theme, cx: &Context<Self>) -> Vec<AnyElement> {
-        let lang = theme.lang;
-        let sections = match self.market.group {
-            Group::None => Section::whole(goods),
-            Group::Category => Section::by_category(goods, lang, |good| Category::of(&good.categories)),
-            Group::State => {
-                let (updates, rest): (Vec<_>, Vec<_>) = goods.into_iter().partition(|good| good.can_update);
-                let (installed, missing): (Vec<_>, Vec<_>) = rest.into_iter().partition(|good| good.installed.is_some());
-                vec![
-                    Section { key: "updates", title: Some(Word::ShopHasUpdate.shared(lang)), items: updates },
-                    Section { key: "missing", title: Some(Word::ShopMissing.shared(lang)), items: missing },
-                    Section { key: "installed", title: Some(Word::ShopInstalled.shared(lang)), items: installed },
-                ]
-            }
-        };
-        let to = cx.weak_entity();
-        let fold = Rc::new(move |key: &'static str, cx: &mut App| {
-            let _ = to.update(cx, |this, cx| {
-                if !this.market.closed.remove(key) {
-                    this.market.closed.insert(key);
-                }
-                cx.notify();
-            });
-        });
-        let sheet = theme.on_sheet(self.ground);
-        board((view, columns), sections, &self.market.closed, &sheet, |good| good.id.clone(), |good| {
-            if view == View::List { self.good(good, theme, cx) } else { self.good_cell(good, view, lang, cx) }
-        }, fold).lines
-    }
-
     fn market_trouble(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
         let said = shop.hitch.as_ref().map(|why| match why {
@@ -490,75 +441,8 @@ impl FreshSettings {
         }
     }
 
-    fn market_missing(lang: Lang) -> AnyElement {
+    pub(super) fn market_missing(lang: Lang) -> AnyElement {
         Empty::new("unavailable", EmptyKind::Nothing, Word::ShopNotRead.shared(lang)).hint(Word::ShopUnavailable.shared(lang)).into_any_element()
-    }
-
-    pub(super) fn market_page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let lang = theme.lang;
-        let Some(shop) = &self.known.facts.shop else {
-            return Self::market_missing(lang);
-        };
-        let goods = self.shown_goods(shop, lang);
-        let nothing = goods.is_empty().then(|| Self::market_nothing(shop, lang));
-        let view = if self.market.view == View::Split { View::Compact } else { self.market.view };
-        let lines = self.market_lines(goods, view, view.columns(self.shelf.width), theme, cx);
-        div().w_full().flex().flex_col().gap(theme.space(Size::L))
-            .child(self.market_bar(lang, cx))
-            .children(self.market_trouble(shop, theme, cx))
-            .children(nothing)
-            .child(div().w_full().flex().flex_col().children(lines))
-            .child(self.detail_drawer(self.market.opened.as_deref(), self.market.peeking, theme, cx, |this| this.market.peeking = false))
-            .child(self.market_options(shop, theme, cx))
-            .into_any_element()
-    }
-
-    pub(super) fn market_split(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let lang = theme.lang;
-        let Some(shop) = &self.known.facts.shop else {
-            return Self::market_missing(lang);
-        };
-        let goods = self.shown_goods(shop, lang);
-        let chosen = goods.iter().find(|good| self.market.opened.as_deref() == Some(good.id.as_str())).or_else(|| goods.first()).copied();
-        let nothing = goods.is_empty().then(|| Self::market_nothing(shop, lang));
-        let lines = self.market_lines(goods, View::Split, 1, theme, cx);
-        let list = div().id("market-list").size_full().flex().flex_col().overflow_y_scroll().track_scroll(&self.market.side).children(lines);
-        let card = theme.on_sheet(self.ground).colors.card;
-        let right = match chosen {
-            Some(good) => {
-                let cancel = self.cancel_button(good, lang, cx);
-                let has_cancel = cancel.is_some();
-                let sheet = self.detail(&good.id, theme, cx).map(|sheet| {
-                    div().w_full().flex().flex_col().gap(theme.space(Size::L))
-                        .child(sheet.head)
-                        .child(sheet.body)
-                        .children(sheet.foot.or_else(|| has_cancel.then(|| div().into_any_element())).map(|foot| {
-                            div().w_full().flex().items_center().gap(theme.space(Size::S))
-                                .child(div().flex_1().min_w_0().child(foot))
-                                .children(cancel)
-                        }))
-                });
-                div().id("market-detail").size_full().overflow_y_scroll().rounded(unit(Entry::ROUND)).bg(card).p(theme.space(Size::L)).children(sheet).into_any_element()
-            },
-            None => div().children(nothing).into_any_element(),
-        };
-        let latest = self.topic_feedback(theme, cx);
-        let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };
-        let body = div()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .px(unit(SideShell::INSET))
-            .pt(unit(super::body::TOP))
-            .pb(bottom)
-            .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col().gap(theme.space(Size::L))
-                .child(self.market_bar(lang, cx))
-                .children(self.market_trouble(shop, theme, cx))
-                .child(div().flex_1().min_h_0().w_full().flex().gap(unit(16.0))
-                    .child(div().flex_none().h_full().w(unit(views::SIDE_WIDE - SideShell::INSET)).child(list))
-                    .child(div().flex_1().min_w_0().h_full().child(right)))
-                .child(self.market_options(shop, theme, cx)));
-        div().size_full().flex().flex_col().child(body).children(latest.map(super::body::docked)).into_any_element()
     }
 
     fn good_cell(&self, good: &Good, view: View, lang: Lang, cx: &Context<Self>) -> AnyElement {

@@ -1,3 +1,4 @@
+pub(in crate::fresh) mod listing;
 mod row;
 pub(in crate::fresh) mod views;
 
@@ -15,13 +16,14 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, canvas, div,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, Subscription, WeakEntity, Window, canvas, div,
 };
 
 use super::{FreshSettings, panels::looks, toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar}};
-use views::{Category, Group, PLUGIN_GROUP, PLUGIN_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, say, sort_choice, view_switch};
-use crate::{Act, Card, Facts, Offer, Word, spec::said, search::hits::Query};
+use listing::{Asked, Listing};
+use views::{Category, FoldSection, Group, Line, PLUGIN_GROUP, PLUGIN_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, say, sort_choice, view_switch};
+use crate::{Act, Card, Facts, Offer, Word, spec::said, search::{hits::cached, text::{Query, Spells, Text, narrow, sound}}};
 use row::Row;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,25 +87,37 @@ const GIVES: [(Gives, &str, Word); 5] = [
     (Gives::Key, "key", Word::TabShortcuts),
 ];
 
+struct Given<'a> {
+    givers: HashSet<&'a str>,
+    updates: HashSet<&'a str>,
+}
+
+impl<'a> Given<'a> {
+    fn read(filter: Filter, facts: &'a Facts) -> Self {
+        let of = |offers: &'a [Offer]| offers.iter().map(Offer::plugin).collect();
+        let givers = match filter.gives {
+            Gives::All => HashSet::new(),
+            Gives::Page => of(&facts.pages),
+            Gives::Bar => of(&facts.bar),
+            Gives::Widget => of(&facts.widgets),
+            Gives::Key => facts.commands.iter().map(|command| command.plugin.as_str()).collect(),
+        };
+        let goods = facts.shop.iter().filter(|_| filter.update).flat_map(|shop| &shop.goods);
+        Self { givers, updates: goods.filter(|good| good.can_update).map(|good| good.id.as_str()).collect() }
+    }
+}
+
 impl Filter {
-    fn takes(self, card: &Card, facts: &Facts) -> bool {
-        let offered = |offers: &[Offer]| offers.iter().any(|offer| offer.plugin() == card.plugin);
+    fn takes(self, card: &Card, given: &Given) -> bool {
         let stands = match self.state {
             State::All => true,
             State::On => enabled(card),
             State::Off => matches!(card.status, Status::Off { .. }),
             State::Trouble => needs_care(card),
         };
-        let gives = match self.gives {
-            Gives::All => true,
-            Gives::Page => offered(&facts.pages),
-            Gives::Bar => offered(&facts.bar),
-            Gives::Widget => offered(&facts.widgets),
-            Gives::Key => facts.commands.iter().any(|command| command.plugin == card.plugin),
-        };
-        let has_update = || facts.shop.iter().flat_map(|shop| &shop.goods).any(|good| good.id == card.plugin && good.can_update);
+        let gives = self.gives == Gives::All || given.givers.contains(card.plugin.as_str());
         let is_in = self.category.is_none_or(|category| category == Category::of(&card.categories));
-        is_in && self.maker.takes(card.official) && self.kind.takes(card.runtime) && stands && gives && (!self.settings || card.settings) && (!self.update || has_update())
+        is_in && self.maker.takes(card.official) && self.kind.takes(card.runtime) && stands && gives && (!self.settings || card.settings) && (!self.update || given.updates.contains(card.plugin.as_str()))
     }
 
     fn count(self) -> usize {
@@ -156,7 +170,7 @@ enum Room {
 
 pub(super) struct Shelf {
     sounds: RefCell<HashMap<String, String>>,
-    pub(super) initials: RefCell<HashMap<String, String>>,
+    pub(super) spells: Spells,
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
     pub(super) filter: Filter,
@@ -165,7 +179,8 @@ pub(super) struct Shelf {
     pub(super) group: Group,
     closed: HashSet<&'static str>,
     pub(super) held: HashMap<String, bool>,
-    pub(super) scroll: ScrollHandle,
+    pub(super) listing: Listing<Filter, Sort>,
+    places: HashMap<String, usize>,
     pub(super) width: f32,
     pub(super) peeked: Option<String>,
     pub(super) peeking: bool,
@@ -183,10 +198,10 @@ pub(super) fn needs_care(card: &Card) -> bool {
     matches!(crate::card_state::state(card).1, Tone::Warn | Tone::Danger)
 }
 
-fn matches(card: &Card, query: &mut Query) -> bool {
+fn text_of(card: &Card, query: &Query) -> Text {
     let (title, about) = (&card.title, &card.summary);
     let runtime = Word::runtime(card.runtime);
-    query.rank(&title.zh, &title.en, &[&about.zh, &about.en, &card.plugin, runtime.text(Lang::Zh), runtime.text(Lang::En)]).is_some()
+    query.text(&title.zh, &title.en, &[&about.zh, &about.en, &card.plugin, runtime.text(Lang::Zh), runtime.text(Lang::En)])
 }
 
 impl Shelf {
@@ -202,7 +217,7 @@ impl Shelf {
         });
         Self {
             sounds: RefCell::default(),
-            initials: RefCell::default(),
+            spells: Spells::default(),
             search,
             query: SharedString::default(),
             filter: Filter::default(),
@@ -211,7 +226,8 @@ impl Shelf {
             group: Group::default(),
             closed: HashSet::new(),
             held: HashMap::new(),
-            scroll: ScrollHandle::new(),
+            listing: Listing::default(),
+            places: HashMap::new(),
             width: 0.0,
             peeked: None,
             peeking: false,
@@ -232,7 +248,7 @@ impl Shelf {
     }
 
     fn first(&mut self) {
-        self.scroll = ScrollHandle::new();
+        self.listing.roll.top();
         self.visible.get_mut().clear();
         self.revealed = None;
         self.held.clear();
@@ -244,16 +260,19 @@ impl Shelf {
         self.revealed = None;
     }
 
-    fn reveal(&mut self, previous: &HashMap<String, FocusHandle>, places: &HashMap<String, usize>, window: &mut Window, cx: &mut App) {
+    fn reveal(&mut self, window: &mut Window, cx: &mut App) {
+        self.listing.roll.follow(window, cx);
         let last = self.revealed.take();
-        let focused = previous.iter().find(|(_, handle)| handle.is_focused(window) || handle.contains_focused(window, cx));
+        let visible = self.visible.get_mut();
+        let focused = visible.iter().find(|(_, handle)| handle.is_focused(window) || handle.contains_focused(window, cx));
         let Some((plugin, handle)) = focused else { return };
-        if let Some(&at) = places.get(plugin) {
+        if let Some(&at) = self.places.get(plugin) {
             if last != Some((at, self.room)) && (window.last_input_was_keyboard() || !handle.is_rendered(window)) {
-                self.scroll.scroll_to_item(at);
+                self.listing.roll.reveal(at);
             }
             self.revealed = Some((at, self.room));
         } else {
+            visible.clear();
             self.search.update(cx, |search, cx| search.focus(window, cx));
         }
     }
@@ -304,7 +323,7 @@ impl FreshSettings {
             return title.to_lowercase();
         }
         let mut sounds = self.shelf.sounds.borrow_mut();
-        crate::search::hits::cached(&mut sounds, title, || crate::search::hits::sound(title)).to_owned()
+        cached(&mut sounds, title, || sound(title)).to_owned()
     }
 
     fn plugin_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
@@ -333,9 +352,7 @@ impl FreshSettings {
             });
             vec![grouped, sorted]
         });
-        let among = Filter { category: None, ..filter };
-        let categories = self.known.facts.cards.iter().filter(|card| among.takes(card, &self.known.facts)).map(|card| Category::of(&card.categories));
-        let tabs = category_tabs(categories, filter.category, lang, &to, |this, category| this.shelf.narrow(|filter| filter.category = category));
+        let tabs = category_tabs(self.shelf.listing.categories.iter().copied(), filter.category, lang, &to, |this, category| this.shelf.narrow(|filter| filter.category = category));
         let actions = vec![arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
         let top = toolbar(self.shelf.search.clone().into_any_element(), maker, actions, self.shelf.width, &sheet);
         header_bar(self.shelf.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet)
@@ -367,25 +384,27 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    fn shown_cards(&self, lang: Lang) -> Vec<usize> {
-        let facts = &self.known.facts;
-        let mut initials = self.shelf.initials.borrow_mut();
-        let mut query = Query::new(&self.shelf.query, &mut initials, true);
-        let mut cards: Vec<_> = facts.cards.iter().enumerate().collect();
-        cards.retain(|(_, card)| (self.shelf.filter.takes(card, facts) || self.shelf.held.contains_key(&card.plugin)) && query.as_mut().is_none_or(|query| matches(card, query)));
-        drop(initials);
-        cards.sort_by_cached_key(|(_, card)| (self.shelf.sort.rank(card), self.order_of(&said(&card.title, lang), lang), card.plugin.as_str()));
-        cards.into_iter().map(|(index, _)| index).collect()
+    fn shown_cards(&self, given: &Given, lang: Lang) -> Vec<usize> {
+        let cards = &self.known.facts.cards;
+        let is_in = |card: &Card| self.shelf.filter.takes(card, given) || self.shelf.held.contains_key(&card.plugin);
+        let shown: Vec<usize> = (0..cards.len()).filter(|&at| is_in(&cards[at])).collect();
+        let query = Query::new(&self.shelf.query, &self.shelf.spells);
+        let mut shown = narrow(query.as_ref(), shown, |query, &at| text_of(&cards[at], query));
+        shown.sort_by_cached_key(|&at| {
+            let card = &cards[at];
+            (self.shelf.sort.rank(card), self.order_of(&said(&card.title, lang), lang), card.plugin.as_str())
+        });
+        shown
     }
 
-    fn plugin_sections(&self, cards: Vec<usize>, lang: Lang) -> Vec<Section<usize>> {
+    fn plugin_sections(&self, shown: Vec<usize>, lang: Lang) -> Vec<Section> {
         let all = &self.known.facts.cards;
         match self.shelf.group {
-            Group::None => Section::whole(cards),
-            Group::Category => Section::by_category(cards, lang, |&at| Category::of(&all[at].categories)),
+            Group::None => Section::whole(shown),
+            Group::Category => Section::by_category(shown, lang, |at| Category::of(&all[at].categories)),
             Group::State => {
                 let was_on = |&at: &usize| self.shelf.held.get(&all[at].plugin).copied().unwrap_or_else(|| enabled(&all[at]));
-                let (on, off): (Vec<_>, Vec<_>) = cards.into_iter().partition(was_on);
+                let (on, off): (Vec<_>, Vec<_>) = shown.into_iter().partition(was_on);
                 vec![
                     Section { key: "on", title: Some(say(lang, views::ON)), items: on },
                     Section { key: "off", title: Some(say(lang, views::OFF)), items: off },
@@ -394,51 +413,78 @@ impl FreshSettings {
         }
     }
 
-    fn plugin_lines(&mut self, view: View, columns: usize, cards: Vec<usize>, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let previous = self.shelf.visible.take();
-        let sections = self.plugin_sections(cards, lang);
-        let theme = Theme::of(cx).on_sheet(self.ground);
-        let to = cx.entity().downgrade();
-        let fold = {
-            let to = to.clone();
-            Rc::new(move |key: &'static str, cx: &mut App| {
-                let _ = to.update(cx, |this, cx| {
-                    if !this.shelf.closed.remove(key) {
-                        this.shelf.closed.insert(key);
-                    }
-                    cx.notify();
-                });
-            })
+    fn arrange_shelf(&mut self, shape: (View, usize), cx: &Context<Self>) {
+        let theme = Theme::of(cx);
+        let (shelf, lang) = (&self.shelf, theme.lang);
+        let asked = Asked {
+            stamp: self.known.stamp,
+            lang,
+            scale: theme.font_scale,
+            query: shelf.query.clone(),
+            filter: shelf.filter,
+            sort: shelf.sort,
+            group: shelf.group,
+            shape,
+            held: shelf.held.clone(),
+            closed: shelf.closed.clone(),
         };
-        let open = super::pages::plugin_of(&self.at);
-        let made = board((view, columns), sections, &self.shelf.closed, &theme, |&at| self.known.facts.cards[at].plugin.clone(), |&at| {
-            let card = &self.known.facts.cards[at];
-            let handle = previous.get(&card.plugin).cloned().unwrap_or_else(|| cx.focus_handle());
-            self.shelf.visible.borrow_mut().insert(card.plugin.clone(), handle.clone());
-            let selected = open == Some(card.plugin.as_str());
-            Row::new(self, card, lang).draw(&to, lang, view, self.shelf.room, handle, selected).into_any_element()
-        }, fold);
-        self.shelf.reveal(&previous, &made.places, window, cx);
-        made.lines
+        if shelf.listing.answers(&asked) {
+            return;
+        }
+        let facts = Arc::clone(&self.known.facts);
+        let given = Given::read(shelf.filter, &facts);
+        let among = Filter { category: None, ..shelf.filter };
+        let categories = facts.cards.iter().filter(|card| among.takes(card, &given)).map(|card| Category::of(&card.categories)).collect();
+        let order = self.shown_cards(&given, lang);
+        let lines = board(shape, self.plugin_sections(order.clone(), lang), &asked.closed);
+        let place = |(at, line): (usize, &Line)| line.items().iter().map(|&card| (facts.cards[card].plugin.clone(), at)).collect::<Vec<_>>();
+        self.shelf.places = lines.iter().enumerate().flat_map(place).collect();
+        self.shelf.listing.fill(asked, categories, order, lines, cx);
     }
 
-    fn plugin_scroll(&self, lines: Vec<AnyElement>) -> impl IntoElement + use<> {
-        div().id("plugins").size_full().flex().flex_col().overflow_y_scroll().track_scroll(&self.shelf.scroll).children(lines)
+    fn plugin_rows(&mut self, shape: (View, usize), window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.shelf.reveal(window, cx);
+        let theme = Theme::of(cx).on_sheet(self.ground);
+        let (to, lines) = (cx.entity().downgrade(), Rc::clone(&self.shelf.listing.lines));
+        let this = to.clone();
+        let fold: FoldSection = Rc::new(move |key: &'static str, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| {
+                if !this.shelf.closed.remove(key) {
+                    this.shelf.closed.insert(key);
+                }
+                cx.notify();
+            });
+        });
+        let rows = self.shelf.listing.roll.rows(move |at, _, cx| {
+            to.update(cx, |this, cx| lines[at].draw(shape, &theme, &fold, |card| this.plugin_row(card, shape.0, theme.lang, cx))).unwrap_or_else(|_| div().into_any_element())
+        });
+        div().id("plugins").size_full().child(rows).into_any_element()
     }
 
-    pub(super) fn plugin_side(&mut self, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn plugin_row(&self, at: usize, view: View, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let Some(card) = self.known.facts.cards.get(at) else { return div().into_any_element() };
+        let handle = self.shelf.visible.borrow_mut().entry(card.plugin.clone()).or_insert_with(|| cx.focus_handle()).clone();
+        let selected = super::pages::plugin_of(&self.at) == Some(card.plugin.as_str());
+        Row::new(self, card, lang).draw(&cx.weak_entity(), lang, view, self.shelf.room, handle, selected).into_any_element()
+    }
+
+    pub(super) fn plugin_side(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.loaded || !self.shelf.splits() {
             return None;
         }
-        let cards = self.shown_cards(lang);
-        let lines = self.plugin_lines(View::Split, 1, cards, lang, window, cx);
-        Some(div().flex_none().h_full().min_h_0().w(unit(views::SIDE_WIDE)).pl(unit(SideShell::INSET)).py(unit(super::body::TOP)).child(self.plugin_scroll(lines)).into_any_element())
+        self.arrange_shelf((View::Split, 1), cx);
+        let rows = self.plugin_rows((View::Split, 1), window, cx);
+        Some(div().flex_none().h_full().min_h_0().w(unit(views::SIDE_WIDE)).pl(unit(SideShell::INSET)).py(unit(super::body::TOP)).child(rows).into_any_element())
     }
 
     pub(super) fn plugin_list(&mut self, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(6).carded().into_any_element();
         }
+        let splits = self.shelf.splits();
+        let view = if self.shelf.view == View::Split && !splits { View::Compact } else { self.shelf.view };
+        let shape = (view, view.columns(self.shelf.width));
+        self.arrange_shelf(shape, cx);
         let facts = &self.known.facts;
         let empty = if !facts.trouble.is_running && facts.cards.is_empty() {
             let this = cx.entity().downgrade();
@@ -456,28 +502,21 @@ impl FreshSettings {
             None
         };
         let is_bare = empty.is_some();
-        let cards = self.shown_cards(lang);
         let list = if let Some(empty) = empty {
             empty.into_any_element()
-        } else if cards.is_empty() {
+        } else if self.shelf.listing.order.is_empty() {
             self.shelf.visible.borrow_mut().clear();
             self.no_match(lang, cx)
         } else {
-            let splits = self.shelf.splits();
-            let view = match self.shelf.view {
-                View::Split if !splits => View::Compact,
-                view => view,
-            };
-            let columns = view.columns(self.shelf.width);
-            let lines = self.plugin_lines(view, columns, cards, lang, window, cx);
+            let rows = self.plugin_rows(shape, window, cx);
             if splits {
                 let pick = Empty::new("pick", EmptyKind::Nothing, say(lang, views::PICK_ONE));
                 div().size_full().flex().gap(unit(16.0))
-                    .child(div().flex_none().h_full().w(unit(views::SIDE_WIDE - SideShell::INSET)).child(self.plugin_scroll(lines)))
+                    .child(div().flex_none().h_full().w(unit(views::SIDE_WIDE - SideShell::INSET)).child(rows))
                     .child(div().flex_1().min_w_0().child(pick))
                     .into_any_element()
             } else {
-                self.plugin_scroll(lines).into_any_element()
+                rows
             }
         };
         let sheet = Theme::of(cx).on_sheet(self.ground);

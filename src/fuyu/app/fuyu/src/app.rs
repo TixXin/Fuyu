@@ -446,7 +446,7 @@ impl Front {
             }
             Event::Market => {
                 self.first.market();
-                cx.update(|cx| self.settings.reload(cx));
+                cx.update(|cx| self.settings.market_moved(cx));
             }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, request, cx)),

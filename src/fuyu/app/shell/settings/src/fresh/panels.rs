@@ -1,6 +1,9 @@
+mod looking;
 mod plugin_restore;
 mod restore_scope;
 mod results;
+
+use std::{cell::RefCell, rc::Rc};
 
 use app_kit::{
     Lang, Size, Theme, Tone,
@@ -19,9 +22,10 @@ use gpui::{
     Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder,
 };
 
+pub(super) use self::looking::Found;
 use self::results::{Results, TO_CHANGED};
-use super::{FreshSettings, before::{Again, Before}, known::Known, marks, pages, topics::{docks, gestures}};
-use crate::{Facts, Word};
+use super::{FreshSettings, before::{Again, Before}, marks, pages, topics::{docks, gestures}};
+use crate::{Facts, Word, search::text::Spells};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Panel {
@@ -60,7 +64,10 @@ pub(super) struct Panels {
     has_page_only: bool,
     docks: docks::Rows,
     marks: marks::Marks,
+    pages: RefCell<Option<Pages>>,
     after_read: Option<Jump>,
+    looking: looking::Looking,
+    pub(super) spells: Spells,
     restore: plugin_restore::Restore,
     restore_focus: FocusHandle,
     bound_tail: Option<restore_scope::BoundTail>,
@@ -69,6 +76,12 @@ pub(super) struct Panels {
     pub(super) lang: Lang,
     arrive: app_kit::Arrive,
     _heard: [Subscription; 4],
+}
+
+struct Pages {
+    lang: Lang,
+    ids: Vec<&'static str>,
+    groups: Rc<Vec<NavSection>>,
 }
 
 struct Jump {
@@ -115,7 +128,7 @@ impl Panels {
                 let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
                 if this.panels.query != *text {
                     this.panels.query = text.clone();
-                    this.panels.find(&this.known, true, cx);
+                    this.panels.find(true, cx);
                 }
                 if matches!(sent, InputSent::Entered(_)) && this.panels.found.update(cx, |results, cx| results.first(cx)) {
                     this.land(window, cx);
@@ -135,7 +148,10 @@ impl Panels {
             has_page_only: false,
             docks: docks::Rows::default(),
             marks: Vec::new(),
+            pages: RefCell::default(),
             after_read: None,
+            looking: looking::Looking::default(),
+            spells: Spells::default(),
             restore: plugin_restore::Restore::default(),
             restore_focus: cx.focus_handle(),
             bound_tail: None,
@@ -147,34 +163,21 @@ impl Panels {
         }
     }
 
-    pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
-        (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
-        gestures::changed_rows(&mut self.changes, known, self.lang);
-        self.docks = docks::changed_rows(&mut self.changes, known, self.lang);
-        self.restore.rebuild(&mut self.changes, &self.index, known, self.lang);
-        self.has_page_only = restore_scope::mark(&mut self.changes, self.lang);
-        self.marks = marks::read(known, self.lang);
-        self.changed.update(cx, |list, cx| {
-            if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
-                list.clear(cx);
-            }
-        });
-        self.find(known, false, cx);
-        if let Some(jump) = self.after_read.take() {
-            let this = cx.entity().downgrade();
-            cx.defer(move |cx| {
-                let Ok(win) = this.read_with(cx, |this, _| this.window) else { return };
-                let _ = win.update(cx, |_, window, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        if pages::is_notices(&this.at) && this.reading.get() == jump.request && this.changes == jump.changes
-                            && this.panels.selected(jump.panel, &jump.id, cx)
-                        {
-                            this.point_field(jump.panel, &jump.id, window, cx);
-                        }
-                    });
+    fn jump(&mut self, cx: &mut Context<FreshSettings>) {
+        let Some(jump) = self.after_read.take() else { return };
+        let this = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            let Ok(win) = this.read_with(cx, |this, _| this.window) else { return };
+            let _ = win.update(cx, |_, window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    if pages::is_notices(&this.at) && this.reading.get() == jump.request && this.changes == jump.changes
+                        && this.panels.selected(jump.panel, &jump.id, cx)
+                    {
+                        this.point_field(jump.panel, &jump.id, window, cx);
+                    }
                 });
             });
-        }
+        });
     }
 
     fn selected(&self, panel: Panel, id: &SharedString, cx: &App) -> bool {
@@ -198,16 +201,16 @@ impl Panels {
         self.changes.iter().flat_map(|group| &group.items).filter(move |row| pages::page_of(&row.id) == page).filter_map(|row| pages::field_of(&row.id))
     }
 
-    pub(super) fn found(&mut self, query: &str, known: &Known) -> Vec<NavSection> {
-        self.index.search(query, known, self.lang)
+    pub(super) fn found(&mut self, query: &str) -> Vec<NavSection> {
+        self.index.search(query)
     }
 
-    fn find(&mut self, known: &Known, typed: bool, cx: &mut Context<FreshSettings>) {
+    pub(super) fn find(&mut self, typed: bool, cx: &mut Context<FreshSettings>) {
         if typed {
             self.after_read = None;
         }
         let is_idle = self.query.trim().is_empty();
-        let mut groups = if is_idle { self.index.common() } else { self.index.search(&self.query, known, self.lang) };
+        let mut groups = if is_idle { self.index.common() } else { self.index.search(&self.query) };
         if pages::asks_to_reset(&self.query) {
             let (_, _, word, icon) = Panel::ALL[Panel::Changed as usize];
             groups.insert(0, NavSection::new([NavItem::new(TO_CHANGED, word.shared(self.lang))]).titled(word.shared(self.lang)).icon(icon));
@@ -221,13 +224,13 @@ impl Panels {
         cx.notify();
     }
 
-    pub(super) fn speak(&mut self, known: &Known, window: &mut Window, cx: &mut Context<FreshSettings>) -> bool {
+    pub(super) fn speak(&mut self, window: &mut Window, cx: &mut Context<FreshSettings>) -> bool {
         let lang = Theme::of(cx).lang;
         let is_new = self.lang != lang;
         if is_new {
             self.lang = lang;
             self.search.update(cx, |search, cx| search.respec(looks(Word::Search, lang), window, cx));
-            self.look_again(known, cx);
+            self.look_again(cx);
         }
         is_new
     }
@@ -286,11 +289,28 @@ impl Panels {
         Capsule::wide(3)
     }
 
-    pub(super) fn rail(&self, facts: &Facts, sides: &Entity<Sides>, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
+    pub(super) fn arrange(&mut self, layout: super::SettingsLayout) {
+        self.layout = layout;
+        self.pages.take();
+    }
+
+    fn menu_groups(&self, facts: &Facts) -> Rc<Vec<NavSection>> {
+        let ids: Vec<_> = pages::visible(&self.layout.menu, facts).chain(pages::visible(&self.layout.more, facts)).map(|page| page.0).collect();
+        let mut kept = self.pages.borrow_mut();
+        if let Some(kept) = kept.as_ref().filter(|kept| kept.lang == self.lang && kept.ids == ids) {
+            return Rc::clone(&kept.groups);
+        }
         let mut groups = pages::menu(self.lang, &self.layout, facts);
         for row in groups.iter_mut().flat_map(|group| &mut group.items) {
             row.mark = marks::of(&self.marks, &row.id);
         }
+        let groups = Rc::new(groups);
+        *kept = Some(Pages { lang: self.lang, ids, groups: Rc::clone(&groups) });
+        groups
+    }
+
+    pub(super) fn rail(&self, facts: &Facts, sides: &Entity<Sides>, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
+        let groups = self.menu_groups(facts);
         let about = pages::about(self.lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
         let (menu, sides, back) = (self.menu.clone(), sides.clone(), self.back.clone());
         let picked = menu.read(cx).picked().clone();
@@ -321,11 +341,7 @@ impl Panels {
         let separate = panel == Panel::Changed && self.has_page_only;
         let nav = match panel {
             Panel::Menu => {
-                let mut groups = pages::menu(lang, &self.layout, facts);
-                for row in groups.iter_mut().flat_map(|group| &mut group.items) {
-                    row.mark = marks::of(&self.marks, &row.id);
-                }
-                Some((groups, self.menu.clone()))
+                Some((self.menu_groups(facts), self.menu.clone()))
             }
             Panel::Changed => {
                 let picked = self.changed.read(cx).picked().clone();
@@ -356,7 +372,7 @@ impl Panels {
                         row.act = Some(("rotate-ccw", name.into()));
                     }
                 }
-                Some((groups, self.changed.clone()))
+                Some((Rc::new(groups), self.changed.clone()))
             }
             Panel::Search => None,
         };
@@ -407,7 +423,7 @@ impl Panels {
                         restore_scope::return_to_list(&restore_focus, state, window, cx);
                     }
                     let mut list = SideNav::new((panel.id(), usize::from(on_right)), state);
-                    for section in sections {
+                    for section in sections.iter() {
                         if panel == Panel::Changed && let Some(row) = section.items.first() {
                             let page = pages::page_of(&row.id);
                             let key = pages::plugin_of(page).map_or_else(|| format!("settings:{page}"), str::to_owned);
@@ -497,6 +513,10 @@ impl FreshSettings {
         let page = pages::page_of(id);
         let entering = self.at != page;
         self.go(page.to_owned().into(), window, cx);
+        if let Some(good) = pages::good_of(id) {
+            self.show_good(good.to_owned(), window, cx);
+            return;
+        }
         if page == pages::HOME && let Some(key) = pages::field_of(id) {
             self.show_stage(key.ends_with(pages::TABS), window, cx);
         }
@@ -527,7 +547,7 @@ impl FreshSettings {
             search.focus(window, cx);
         });
         self.panels.query = SharedString::default();
-        self.panels.find(&self.known, true, cx);
+        self.panels.find(true, cx);
     }
 
     pub(super) fn leave_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -553,7 +573,6 @@ impl FreshSettings {
             self.panels.panel = panel;
             let from = if panel as usize > before as usize { 1.0 } else { -1.0 };
             self.panels.arrive.start(from, cx);
-            self.reload(cx);
         }
         if panel == Panel::Search {
             self.panels.search.update(cx, |search, cx| search.focus(window, cx));

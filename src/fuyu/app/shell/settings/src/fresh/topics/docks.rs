@@ -213,7 +213,7 @@ impl FreshSettings {
         self.known.island.gestures.clone_from(&snapshot.shown.gestures);
         self.known.gestures = Some(snapshot.clone());
         self.fill(window, cx);
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         let title = format!("{} · {}", row.title, place(to, Theme::of(cx).lang)).into();
         if let Some(original) = undo {
             self.dock_undone(&row.key, original, title);

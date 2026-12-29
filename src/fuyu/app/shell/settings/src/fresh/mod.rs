@@ -29,6 +29,8 @@ mod place;
 mod pages;
 mod panels;
 mod places;
+mod reading;
+mod recent;
 mod detail;
 mod plugin_about;
 mod plugin_beside;
@@ -131,6 +133,7 @@ pub struct FreshSettings {
     safe: backup::Safe,
     carry: carry::Carry,
     reading: Cell<u64>,
+    reads: reading::Reads,
     loaded: bool,
     panels: Panels,
     at: SharedString,
@@ -155,7 +158,7 @@ pub struct FreshSettings {
     rows: Vec<SharedString>,
     bare: bool,
     scroll: ScrollHandle,
-    pending_scroll: Option<(f32, f32)>,
+    pending_scroll: Option<(f32, (usize, f32), (usize, f32))>,
     wanted: Option<SharedString>,
     pointed_card: Option<(SharedString, Task<()>)>,
     later: Option<Target>,
@@ -230,7 +233,7 @@ impl FreshSettings {
             };
             this.keep(SIDEBAR, side, cx);
         });
-        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::hits::sounds_like));
+        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::text::sounds_like));
         let plugin_edit = plugin_edit::State::new(&form, window, cx);
         let mut heard = vec![
             moved,
@@ -279,6 +282,7 @@ impl FreshSettings {
             safe: backup::Safe::default(),
             carry: carry::Carry::default(),
             reading: Cell::new(0),
+            reads: reading::Reads::default(),
             loaded: false,
             panels: Panels::new(window, cx),
             at: pages::ENTRY.into(),
@@ -338,6 +342,7 @@ impl FreshSettings {
             made.observe_saves(window, cx);
             made.observe_restoration(window, cx);
         }
+        made.shelf.spells = made.panels.spells.clone();
         made.shelf.sort = made.kept.get(plugins::SORTED).ok().flatten().unwrap_or_default();
         made.market.sort = made.kept.get(market::SORTED).ok().flatten().unwrap_or_default();
         made.shelf.view = made.kept.get(plugins::views::PLUGIN_VIEW).ok().flatten().unwrap_or_default();
@@ -350,66 +355,6 @@ impl FreshSettings {
         made.tour(window, cx);
         made.reload(cx);
         made
-    }
-
-    pub fn reload(&self, cx: &Context<Self>) {
-        self.read(cx).detach();
-    }
-
-    fn read(&self, cx: &Context<Self>) -> Task<()> {
-        let (source, asked, window) = (Arc::clone(&self.source), self.changes, self.window);
-        let kept = self.kept.clone();
-        let writing = self.writing.clone();
-        let request = self.reading.get() + 1;
-        self.reading.set(request);
-        self.appearance.begin_read();
-        cx.spawn(async move |this, cx| {
-            writing.await;
-            let (known, bar_error, bar_layouts) = cx.background_spawn(async move {
-                (Known::read(&*source).checked(&kept), source.island().1.is_some(), home::load_layouts(&kept))
-            }).await;
-            let _ = window.update(cx, |_, window, cx| {
-                this.update(cx, |this, cx| {
-                    if request != this.reading.get() {
-                        return;
-                    }
-                    if this.changes != asked {
-                        this.reload(cx);
-                        return;
-                    }
-                    this.stage.set_layouts(bar_layouts);
-                    if this.stage.original.is_none() {
-                        this.stage.original = Some(known.look.shown.clone());
-                    }
-                    this.general.reloaded(&known);
-                    if let Some(review) = &mut this.issues {
-                        review.read(&known);
-                    }
-                    this.appearance.reloaded(&known.look);
-                    this.notices.reloaded(&known.notices);
-                    this.plugin_edit.reloaded(request, &this.known, &known);
-                    let before = std::mem::replace(&mut this.known, known);
-                    this.known.same_draft(&before);
-                    if !std::mem::replace(&mut this.loaded, true) {
-                        this.filled.start(0.0, cx);
-                    }
-                    this.plugin_form.reloaded(cx);
-                    this.leave_gone_plugin(window, cx);
-                    this.home_reloaded(bar_error, window, cx);
-                    if this.stage.touring().is_some() && this.quiet_preview(cx) {
-                        this.end_act(window, cx);
-                    }
-                    this.tour(window, cx);
-                    this.prepare_appearance(window, cx);
-                    this.fill(window, cx);
-                    this.fill_trail(cx);
-                    this.panels.look_again(&this.known, cx);
-                    this.restore_scroll(cx);
-                    this.arrive_at_target(window, cx);
-                    this.read_permissions(request, window, cx);
-                })
-            });
-        })
     }
 
     fn parent(&self) -> Option<&'static str> {
@@ -472,6 +417,9 @@ impl FreshSettings {
             if let Some(offset) = offset {
                 self.scroll.set_offset(point(px(0.0), offset));
             }
+            if self.at == crate::pages::MARKET {
+                self.reset_market_scroll();
+            }
             if self.at == pages::HOME {
                 self.sync_home(window, cx);
             }
@@ -533,7 +481,7 @@ impl FreshSettings {
         match self.at.as_ref() {
             page if pages::is_tab(page) => return self.home(theme, window, cx),
             pages::PLUGIN_LIST => return self.plugin_list(lang, window, cx),
-            crate::pages::MARKET if self.loaded && self.market.splits(self.shelf.width) => return self.market_split(theme, cx),
+            crate::pages::MARKET if self.loaded && self.known.facts.shop.is_some() => return self.market_page(theme, window, cx),
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
@@ -570,7 +518,7 @@ impl FreshSettings {
             );
         let page = div().size_full().flex().flex_col().child(page).children(latest.map(body::docked));
         let beside_list = self.parent() == Some(pages::PLUGIN_LIST);
-        let shown = match beside_list.then(|| self.plugin_side(lang, window, cx)).flatten() {
+        let shown = match beside_list.then(|| self.plugin_side(window, cx)).flatten() {
             Some(side) => div().size_full().flex().child(side).child(div().flex_1().min_w_0().h_full().child(page)).into_any_element(),
             None => page.into_any_element(),
         };
@@ -591,7 +539,7 @@ impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         self.prepare_restoration(theme.lang, window, cx);
-        if self.panels.speak(&self.known, window, cx) {
+        if self.panels.speak(window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
             self.places.speak(theme.lang, window, cx);

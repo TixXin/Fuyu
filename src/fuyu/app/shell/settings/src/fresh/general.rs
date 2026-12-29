@@ -326,7 +326,7 @@ impl FreshSettings {
                 self.point_general(key, cx);
             }
         }
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         cx.notify();
     }
 

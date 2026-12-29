@@ -303,7 +303,7 @@ impl FreshSettings {
             if pages::plugin_of(&self.at) == Some(&plugin) {
                 self.fill(window, cx);
             }
-            self.panels.look_again(&self.known, cx);
+            self.panels.look_again(cx);
         }
         result
     }

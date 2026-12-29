@@ -129,7 +129,7 @@ impl FreshSettings {
             this.reload(cx);
         }, window, cx);
         self.fill(window, cx);
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         true
     }
 

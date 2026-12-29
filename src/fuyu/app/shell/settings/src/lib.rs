@@ -1,4 +1,5 @@
 mod actions;
+mod art;
 pub mod backups;
 mod card_state;
 mod commands;

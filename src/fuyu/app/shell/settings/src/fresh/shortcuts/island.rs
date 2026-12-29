@@ -11,7 +11,7 @@ use app_shell_core::pages::shortcut::{NEXT, PREVIOUS, digit_modifiers, in_effect
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder};
 
 use super::{Filter, ListenMode, copy, drawn, matches_text, section_head};
-use crate::{fresh::FreshSettings, search::hits::Query};
+use crate::{fresh::FreshSettings, search::text::Query};
 
 const DIGITS: [&str; 5] = ["Alt", "Ctrl", "Ctrl+Alt", "Alt+Shift", "Ctrl+Shift"];
 
@@ -37,7 +37,7 @@ fn modifier_label(id: &str, short: bool) -> SharedString {
 impl FreshSettings {
     pub(super) fn island_shortcut_section(
         &self,
-        query: &mut Option<Query<'_>>,
+        query: Option<&Query>,
         theme: &Theme,
         cx: &Context<Self>,
     ) -> Option<AnyElement> {

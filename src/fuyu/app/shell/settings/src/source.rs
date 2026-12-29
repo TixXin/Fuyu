@@ -20,6 +20,10 @@ use crate::{
     Watching, commands::Command, proxy::Proxy, shop::Shop, spec::said,
 };
 
+mod roster;
+
+pub use roster::Roster;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
     pub key: String,
@@ -82,6 +86,7 @@ pub struct Facts {
     pub trouble: Trouble,
     pub shop: Option<Shop>,
     pub updates: Option<News>,
+    pub roster: Roster,
 }
 
 impl Card {
@@ -94,25 +99,6 @@ impl Card {
 }
 
 impl Facts {
-    pub fn told_apart(&self, card: &Card, among: impl Fn(&Card) -> bool, lang: Lang) -> Option<SharedString> {
-        let title = said(&card.title, lang);
-        let twins: Vec<_> = self.cards.iter().filter(|other| other.plugin != card.plugin && among(other) && said(&other.title, lang) == title).collect();
-        let author = card.author(lang);
-        let is_shared = twins.iter().any(|twin| twin.author(lang) == author);
-        let before = || self.cards.iter().filter(|other| other.plugin < card.plugin && said(&other.title, lang) == title).count();
-        (!twins.is_empty()).then(|| if is_shared { format!("#{}", before() + 1).into() } else { author })
-    }
-
-    pub fn card(&self, id: &str) -> Option<&Card> {
-        self.cards.iter().find(|card| card.plugin == id)
-    }
-
-    pub fn page_name(&self, page: &Offer, lang: Lang) -> SharedString {
-        let owner = page.plugin();
-        let alone = self.pages.iter().filter(|other| other.plugin() == owner).count() == 1;
-        Some(said(&page.from, lang)).filter(|from| alone && !from.is_empty()).unwrap_or_else(|| page.name(lang))
-    }
-
     pub fn has_plugin(&self, id: &str) -> bool {
         self.card(id).is_some() || self.entries.iter().any(|entry| entry.plugin == id)
     }

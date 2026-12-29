@@ -47,7 +47,7 @@ impl Row {
             official: card.official,
             is_node: Word::runtime(card.runtime) == Word::NodePlugin,
             summary: said(&card.summary, lang),
-            twin: view.known.facts.told_apart(card, |_| true, lang),
+            twin: view.known.facts.told_apart(card, lang),
             icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
             status: if status == Word::StateBroken { Word::PluginFailed } else { status },
             tone,

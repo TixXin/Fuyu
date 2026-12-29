@@ -22,7 +22,7 @@ impl FreshSettings {
             .map(|mut field| {
                 let offer = item(&field).and_then(|id| facts.bar.iter().find(|offer| offer.key == id));
                 let is_twin = |offer: &&Offer| facts.bar.iter().any(|other| other.plugin() != offer.plugin() && said(&other.title, lang) == said(&offer.title, lang));
-                let apart = offer.filter(is_twin).and_then(|offer| facts.told_apart(facts.card(offer.plugin())?, |_| true, lang));
+                let apart = offer.filter(is_twin).and_then(|offer| facts.told_apart(facts.card(offer.plugin())?, lang));
                 if let Some(apart) = apart {
                     field.title = format!("{} · {apart}", field.title).into();
                 }
