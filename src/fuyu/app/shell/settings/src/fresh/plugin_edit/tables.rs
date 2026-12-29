@@ -4,10 +4,7 @@ use app_kit::form::{Form, FormTyped, RecordEdit};
 use gpui::{Context, Entity, SharedString, Window};
 
 use super::{Error, FreshSettings, Given, Input, Json, Pending, State, Target, Word, pages, spec};
-use crate::{
-    fresh::{before::Before, topics::Stage},
-    spec::table::{can_mend, declared, edited, is_table},
-};
+use crate::spec::table::{can_mend, declared, edited, is_table};
 
 pub(super) struct Typing {
     pub(super) target: Target,
@@ -56,7 +53,11 @@ impl State {
         }
     }
 
-    fn hold(&mut self, target: Target, now: Json) {
+    pub(super) fn table_draft(&self, key: &SharedString) -> Option<&Json> {
+        self.tables.get(key).map(|held| &held.now)
+    }
+
+    pub(super) fn hold(&mut self, target: Target, now: Json) {
         match self.tables.get_mut(&target.row.key) {
             Some(held) => held.now = now,
             None => drop(self.tables.insert(target.row.key.clone(), Held { target, now })),
@@ -112,6 +113,7 @@ impl FreshSettings {
             return;
         }
         let read = self.plugin_edit.read;
+        self.expire_table_notes(read);
         let mut lost = Vec::new();
         for (key, held) in &mut self.plugin_edit.tables {
             let target = &mut held.target;
@@ -167,53 +169,46 @@ impl FreshSettings {
             .map(|(key, held)| (key.clone(), held.now.clone(), fits(&held.target, &held.now))).collect();
         for (key, now, ready) in here {
             let Some(target) = self.plugin_target(&key) else { continue };
-            let (from, title) = (target.saved(), target.row.title.clone());
-            let stage = if ready { self.set_table(target, now.clone(), window, cx) } else { Stage::Waiting };
-            if ready || !self.has_topic_note() {
-                self.remember_as(key, title, Some(Before::Table { from, to: now }), stage, cx);
+            if ready {
+                let now = declared(&target.field, now);
+                self.set_table(target, now, window, cx);
+            } else if !self.has_topic_note() {
+                self.note_table_draft(&target, &now, cx);
             }
         }
     }
 
-    fn set_table(&mut self, target: Target, next: Json, window: &mut Window, cx: &mut Context<Self>) -> Stage {
+    fn set_table(&mut self, target: Target, next: Json, window: &mut Window, cx: &mut Context<Self>) {
         self.problem = None;
         if !fits(&target, &next) {
+            self.note_table_draft(&target, &next, cx);
             self.plugin_edit.hold(target, next);
-            return Stage::Waiting;
+            return;
         }
-        self.plugin_edit.tables.remove(&target.row.key);
-        let before = self.changes;
+        let key = target.row.key.clone();
+        let held = self.plugin_edit.tables.remove(&key).is_some();
+        let serial = self.changes;
         self.submit_plugin(Input { target, value: Given::Table(next) }, window, cx);
-        if self.changes == before { Stage::Saved } else { Stage::Saving(self.changes) }
+        if held && serial == self.changes {
+            self.take_table_draft(&key);
+        }
     }
 
     pub(super) fn change_table(&mut self, key: &SharedString, edit: &RecordEdit, window: &mut Window, cx: &mut Context<Self>) {
         self.plugin_edit.cells.retain(|_, typing| typing.target.row.key != *key || !replaces(edit, &typing.edit));
         let changed = self.plugin_target(key).filter(|target| is_table(&target.field)).and_then(|target| {
             let now = self.plugin_edit.table_now(&target);
-            let next = declared(&target.field, edited(&target.field, &now, edit)?);
-            (next != now).then_some((target, now, next))
+            let next = edited(&target.field, &now, edit)?;
+            if next == now { return None; }
+            let next = declared(&target.field, next);
+            Some((target, next))
         });
-        let Some((target, from, to)) = changed else {
+        let Some((target, to)) = changed else {
             self.fill(window, cx);
             return;
         };
-        let title = target.row.title.clone();
-        let stage = self.set_table(target, to.clone(), window, cx);
-        self.remember_as(key.clone(), title, Some(Before::Table { from, to }), stage, cx);
+        self.set_table(target, to, window, cx);
         self.fill(window, cx);
-    }
-
-    pub(in crate::fresh) fn return_table(&mut self, key: &str, from: Json, to: &Json, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(target) = self.plugin_target(&key.to_owned().into()).filter(|target| is_table(&target.field)) else { return false };
-        if self.plugin_edit.table_now(&target) != *to {
-            return false;
-        }
-        let from = declared(&target.field, from);
-        if self.set_table(target, from, window, cx) == Stage::Waiting {
-            cx.defer_in(window, Self::fill);
-        }
-        true
     }
 
     pub(in crate::fresh) fn table_typed(&mut self, form: &Entity<Form>, event: &FormTyped, cx: &Context<Self>) -> bool {

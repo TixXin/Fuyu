@@ -4,7 +4,6 @@ use app_kit::{Theme, form::Value};
 use app_shell_core::{settings::IslandSettings, bar::items::Placement, pages::layout::Dock};
 use futures::channel::oneshot;
 use gpui::{Context, SharedString, Window};
-use serde_json::Value as Json;
 
 use super::{FreshSettings, kept::{Widgets, read}, pages, topics::Stage};
 use crate::{Proxy, Source, desktop, proxy, spec, tray, writes::Write};
@@ -24,7 +23,7 @@ pub(super) enum Before {
     Widgets(Box<Widgets>),
     Tray(Vec<String>),
     Page { hidden: bool, dock: Dock },
-    Table { from: Json, to: Json },
+    Table(Arc<super::plugin_edit::table_undo::TableUndo>),
     Market { beta_of: Option<String>, on: bool },
 }
 
@@ -79,7 +78,7 @@ impl FreshSettings {
         let write: Write = match before {
             Before::Value(value) if spec::parts(key).is_some_and(|(plugin, _)| pages::plugin_of(&self.at) == Some(plugin)) => return self.return_plugin(key, value, window, cx),
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
-            Before::Table { from, to } => return self.return_table(key, from, &to, window, cx),
+            Before::Table(_) => return false,
             Before::Market { beta_of, on } => {
                 let shop = Arc::make_mut(&mut known.facts).shop.as_mut();
                 match &beta_of {

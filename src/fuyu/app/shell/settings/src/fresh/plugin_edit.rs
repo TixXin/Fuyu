@@ -8,6 +8,7 @@ mod renewal;
 mod reset;
 mod secrets;
 pub(super) mod sidebar;
+pub(super) mod table_undo;
 mod tables;
 #[cfg(test)]
 mod tests;
@@ -38,6 +39,7 @@ pub(super) struct Owner {
     issued: u64,
     answered: u64,
     writing: BTreeMap<u64, EntityId>,
+    table_versions: BTreeMap<SharedString, u64>,
 }
 
 impl Owner {
@@ -79,6 +81,7 @@ impl Owner {
             issued: 0,
             answered: 0,
             writing: BTreeMap::new(),
+            table_versions: BTreeMap::new(),
         })
     }
 }
@@ -456,7 +459,9 @@ impl FreshSettings {
         let table = matches!(input.value, Given::Table(_));
         let title = input.target.row.title.clone();
         if let Some((ticket, patch)) = self.prepare_plugin(input) {
-            if !table {
+            if table {
+                self.begin_table(&ticket, title, cx);
+            } else {
                 self.begin_plugin_notice(&ticket, title, cx);
             }
             self.start_option_write(&ticket);
@@ -491,7 +496,8 @@ impl FreshSettings {
                 .ok_or(Error::Unavailable)?;
             let field = entry.settings.iter().find(|field| field.key == name).ok_or(Error::Conflict)?;
             if !snapshot.values().contains_key(name) || receipt.table != is_table(field)
-                || !receipt.table && !undo::installed(self.source.as_ref(), snapshot, Some(entry))
+                || !undo::installed(self.source.as_ref(), snapshot, Some(entry))
+                || receipt.table && !table_undo::single_change(&owner.confirmed, snapshot, name)
                 || !receipt.follows(&owner.confirmed, field) {
                 return Err(Error::Conflict);
             }
@@ -505,7 +511,7 @@ impl FreshSettings {
         let success = saved.is_ok();
         match saved {
             Ok(receipt) => {
-                owner.confirmed = receipt.snapshot;
+                let previous = mem::replace(&mut owner.confirmed, receipt.snapshot);
                 let latest = owner.issued == serial;
                 let pending = &mut self.plugin_edit.pending;
                 let answered = pending.get(&key).is_some_and(|p| p.serial == serial);
@@ -513,11 +519,19 @@ impl FreshSettings {
                     pending.remove(&key);
                 }
                 if receipt.table {
-                    self.saved_up_to(&plugin, serial);
+                    self.table_answer(&key, serial, &previous, reverting, cx);
                 } else if latest && (answered || reverting) {
                     self.finish_plugin_notice(serial, receipt.changed, receipt.undo, reverting, cx);
                 }
                 self.panels.look_again(cx);
+            }
+            Err(error) if reverting && error != Error::Unavailable
+                && (owner.issued == serial || matches!(error, Error::SaveFailed | Error::Busy))
+                && self.plugin_edit.pending.get(&key).is_some_and(|p| matches!(p.input.value, Given::Table(_))) => {
+                if self.plugin_edit.pending.get(&key).is_some_and(|p| p.serial == serial) {
+                    self.plugin_edit.pending.remove(&key);
+                }
+                self.table_failed(&key, serial, error, cx);
             }
             Err(error) => {
                 let _ = owner.stopped.set(error);
