@@ -73,15 +73,15 @@ pub(super) fn confirm(lang: Lang) -> SharedString {
 
 pub(super) fn consequence(lang: Lang) -> SharedString {
     match lang {
-        Lang::Zh => "浮屿将不再提醒你找回这批插件。以后需要时，请手动安装。",
-        Lang::En => "Fuyu won’t remind you about these plugins again. You’ll need to install them manually later.",
+        Lang::Zh => "将停止这次补装提醒。没列出的旧插件，以后也可能不再提醒。仍可手动安装。",
+        Lang::En => "These reminders will stop, possibly even for old plugins not listed here. You can still install them manually.",
     }.into()
 }
 
 pub(super) fn manual(lang: Lang) -> SharedString {
     match lang {
-        Lang::Zh => "这里只能看到数量，请手动找回这些插件。",
-        Lang::En => "Only the count is available. You’ll need to restore these plugins manually.",
+        Lang::Zh => "这里只显示插件数量。",
+        Lang::En => "Only the plugin count is available.",
     }.into()
 }
 
@@ -94,8 +94,8 @@ pub(super) fn unavailable(lang: Lang) -> SharedString {
 
 pub(super) fn waiting(lang: Lang) -> SharedString {
     match lang {
-        Lang::Zh => "已提交，等待浮屿更新状态。",
-        Lang::En => "Request sent. Waiting for an update from Fuyu.",
+        Lang::Zh => "正在等待补装状态更新。无需重复操作。",
+        Lang::En => "Waiting for a restore status update. No need to repeat this step.",
     }.into()
 }
 
