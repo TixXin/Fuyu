@@ -72,6 +72,7 @@ impl<'a> Rig<'a> {
             chosen: true,
             seen: true,
             may_open_welcome: false,
+            steps: None,
         }));
         view.simulate_resize(size(px(1000.0), px(700.0)));
         view.simulate_accessibility_activation();
