@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn preview_rows_appear_only_when_preview_is_chosen_and_keep_every_choice() {
         let facts = Facts::default();
-        let mut settings = IslandSettings::default();
+        let mut settings = IslandSettings { trigger: Trigger::Hover, ..IslandSettings::default() };
         assert!(PART.fields(&settings, &facts, Lang::En).is_empty());
         assert!(super::super::store(
             &mut settings,
@@ -225,7 +225,7 @@ mod tests {
             &mut settings,
             &facts,
             &key("peek.empty"),
-            &Value::Text("clock".into())
+            &Value::Text("summary".into())
         ));
         assert!(super::super::store(
             &mut settings,
@@ -242,7 +242,7 @@ mod tests {
 
         assert_eq!(settings.peek.layout, PeekLayout::Dual);
         assert!(!settings.peek.rotates && !settings.peek.follows_item);
-        assert_eq!(settings.peek.empty, WhenEmpty::Clock);
+        assert_eq!(settings.peek.empty, WhenEmpty::Summary);
         assert_eq!(settings.peek_auto_expand_ms, 1_500.0);
         let after = PART.fields(&settings, &facts, Lang::En);
         assert!(after.iter().all(Field::changed));

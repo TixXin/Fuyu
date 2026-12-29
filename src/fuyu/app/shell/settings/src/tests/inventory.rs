@@ -57,7 +57,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         WidthMode::Strip => "bar_strip_percent",
     });
     if mode != WidthMode::Auto {
-        add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty
+        add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty peek.wider peek.taller
             peek_auto_expand_ms motion.bounce tuck.idle_seconds tuck.waits tuck.lip_width
             scenes.apps.action.editor scenes.apps.filled.editor
             hover_switch_delay_ms");
@@ -101,7 +101,7 @@ fn the_new_menu_keeps_every_old_form_key_once() {
                 if is_mac {
                     facts.permissions = vec![(ACCESSIBILITY, State::Missing)];
                 }
-                let mut island = IslandSettings::default();
+                let mut island = IslandSettings { trigger: Trigger::Hover, bar_mode: WidthMode::Auto, ..IslandSettings::default() };
                 if mode != WidthMode::Auto {
                     island.bar_mode = mode;
                     island.trigger = Trigger::Preview;
@@ -122,7 +122,7 @@ fn the_new_menu_keeps_every_old_form_key_once() {
                 let proxy = Proxy { mode: ProxyMode::Manual, ..Proxy::default() };
                 let now = Now {
                     island: &island,
-                    look: &LookSettings::default(),
+                    look: &LookSettings { material: None, opacity: 1.0, fade: false, when_closed: Default::default(), ..LookSettings::default() },
                     language: Language::default(),
                     desktop: &Saved::default(),
                     tray: &TraySettings::default(),
