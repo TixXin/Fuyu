@@ -7,7 +7,7 @@ use crate::{button::Button, input::Input, theme::{Radius, Size, Theme, Tone, uni
 const MAX_ITEMS: usize = 100;
 
 pub(super) fn full(count: usize, most: usize) -> bool {
-    count >= MAX_ITEMS || (most > 0 && count >= most)
+    count >= if most > 0 { most } else { MAX_ITEMS }
 }
 
 pub(super) struct Items<'a> {

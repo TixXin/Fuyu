@@ -48,6 +48,7 @@ impl Notice {
         let state = &view.plugin_edit;
         self.here(view) && view.problem.is_none() && state.picker.is_none()
             && !state.has_plugin_draft(&self.ticket.plugin) && state.pending.is_empty()
+            && !state.invalid.contains_key(&self.ticket.key)
             && view.known.plugins.get(&self.ticket.plugin).and_then(|result| result.as_ref().ok())
                 .is_some_and(|owner| owner.writing.is_empty() && owner.answered == self.ticket.serial)
     }

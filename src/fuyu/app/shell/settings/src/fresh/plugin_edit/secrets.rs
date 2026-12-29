@@ -9,9 +9,9 @@ use crate::{SecretError, fresh::topics::Stage, writes::Write};
 
 #[derive(Default)]
 pub(super) struct Kept {
-    is: Option<bool>,
+    pub(super) is: Option<bool>,
     wrong: Option<Word>,
-    saving: Option<u64>,
+    pub(super) saving: Option<u64>,
     asked: Option<u64>,
     asking: bool,
 }
@@ -61,6 +61,7 @@ impl State {
         row.wrong = known.wrong.map(|word| word.shared(lang)).unwrap_or_default();
         if known.saving.is_some() {
             row.help = Word::SavingSetting.shared(lang);
+            row.blocked = Word::SavingSetting.shared(lang);
         }
     }
 }
@@ -147,6 +148,10 @@ impl FreshSettings {
             self.fill(window, cx);
             return;
         };
+        if self.plugin_edit.secrets.get(key).is_some_and(|kept| kept.saving.is_some()) {
+            self.fill(window, cx);
+            return;
+        }
         self.problem = None;
         self.changes += 1;
         let serial = self.changes;
@@ -203,13 +208,24 @@ impl FreshSettings {
 
     pub(super) fn send_secrets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for (key, secret) in self.form.read(cx).secrets_held(cx) {
+            if !self.plugin_edit.secrets.get(&key).is_some_and(|kept| kept.is == Some(false) && kept.saving.is_none()) {
+                continue;
+            }
             self.change_secret(&key, Some(secret), window, cx);
         }
     }
 
     pub(in crate::fresh) fn finish_secrets(&mut self, cx: &App) {
         for (key, secret) in self.form.read(cx).secrets_held(cx) {
+            if !self.plugin_edit.secrets.get(&key).is_some_and(|kept| kept.is == Some(false) && kept.saving.is_none()) {
+                continue;
+            }
             let Some(Place { name, snapshot, .. }) = self.secret_place(&key).filter(|_| self.may_change(&key)) else { continue };
+            self.changes += 1;
+            let serial = self.changes;
+            if let Some(kept) = self.plugin_edit.secrets.get_mut(&key) {
+                kept.saving = Some(serial);
+            }
             let write: Write = Box::new(move |source| {
                 source.keep_secret(&snapshot, &name, Some(&secret)).map(|()| None).map_err(|_| "a secret was not saved".to_owned())
             });

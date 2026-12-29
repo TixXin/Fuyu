@@ -378,7 +378,7 @@ impl FreshSettings {
                     }
                     this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
-                    this.plugin_edit.reloaded(request);
+                    this.plugin_edit.reloaded(request, &this.known, &known);
                     let before = std::mem::replace(&mut this.known, known);
                     this.known.same_draft(&before);
                     if !std::mem::replace(&mut this.loaded, true) {
@@ -610,7 +610,7 @@ impl FreshSettings {
         let settings = if self.bare && self.loaded {
             self.beside.is_bare().then(|| Text::plain("none", Word::NoPluginSettings.shared(lang)).paint(Tone::Dim).into_any_element())
         } else {
-            Some(self.form.clone().into_any_element())
+            Some(Form::in_scroll(&self.form, &self.scroll).into_any_element())
         };
         let latest = self.topic_feedback(theme, cx);
         let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };

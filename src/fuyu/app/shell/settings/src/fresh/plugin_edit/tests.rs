@@ -22,12 +22,10 @@ fn key(name: &str) -> SharedString {
     spec::key(PLUGIN, name)
 }
 
-fn opened<'a>(folder: &std::path::Path, cx: &'a mut TestAppContext) -> Shown<'a> {
-    let mut secret = setting("token", SettingKind::Password, Json::Null);
-    secret.extra.insert("secret_id".into(), json!("kept-as"));
+fn opened_with<'a>(folder: &std::path::Path, settings: Vec<Setting>, cx: &'a mut TestAppContext) -> Shown<'a> {
     let mut facts = facts();
     facts.cards = vec![card(PLUGIN, Status::Running)];
-    facts.entries = vec![entry(PLUGIN, vec![secret, hosts(), setting("note", SettingKind::Text, json!(""))])];
+    facts.entries = vec![entry(PLUGIN, settings)];
     let source = Arc::new(Told::default());
     *lock(&source.facts) = facts;
     *lock(&source.plugins) = Some(Default::default());
@@ -39,6 +37,12 @@ fn opened<'a>(folder: &std::path::Path, cx: &'a mut TestAppContext) -> Shown<'a>
     view.update_in(cx, |view, window, cx| view.go(PAGE.into(), window, cx));
     cx.run_until_parked();
     (source, view, cx)
+}
+
+fn opened<'a>(folder: &std::path::Path, cx: &'a mut TestAppContext) -> Shown<'a> {
+    let mut secret = setting("token", SettingKind::Password, Json::Null);
+    secret.extra.insert("secret_id".into(), json!("kept-as"));
+    opened_with(folder, vec![secret, hosts(), setting("note", SettingKind::Text, json!(""))], cx)
 }
 
 fn act(view: &Entity<FreshSettings>, cx: &mut VisualTestContext, event: FormAction) {
@@ -241,4 +245,138 @@ fn a_secret_that_was_refused_leaves_the_old_one_and_says_why(cx: &mut TestAppCon
     view.read_with(cx, |view, _| view.plugin_edit.show_secret(&mut row, Lang::Zh));
     assert_eq!(row.wrong, Word::SecretLocked.shared(Lang::Zh));
     assert!(matches!(row.control, app_kit::form::Control::Credential { kept: Some(true), .. }));
+}
+
+#[gpui::test]
+fn unrelated_reload_keeps_form_and_typing_draft(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (source, view, cx) = opened(folder.path(), cx);
+    let form_id = view.read_with(cx, |view, _| view.form.entity_id());
+    view.update_in(cx, |view, _, cx| {
+        view.plugin_typed(&FormTyped { key: key("note"), value: Some(Value::Text("draft".into())) }, cx);
+    });
+    lock(&source.facts).cards.push(card("@other/second", Status::Running));
+    view.update(cx, |view, cx| view.reload(cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.form.entity_id(), form_id);
+        assert!(view.plugin_edit.failed.is_empty());
+        assert!(view.plugin_edit.typing.contains_key(&key("note")));
+    });
+    view.update_in(cx, |view, window, cx| {
+        view.plugin_event(&FormEvent::Change { key: key("note"), value: Value::Text("draft".into()) }, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        source.take().into_iter().filter_map(|said| match said {
+            Said::Set(_, name, value) if name == "note" => Some(value),
+            _ => None,
+        }).collect::<Vec<_>>(),
+        [Some(json!("draft"))]
+    );
+}
+
+#[gpui::test]
+fn invalid_field_marks_only_that_row_without_locking_the_page(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut site = setting("site", SettingKind::Text, json!(""));
+    site.extra.insert("validate".into(), json!("url"));
+    let (source, view, cx) = opened_with(folder.path(), vec![site, setting("on", SettingKind::Toggle, json!(false))], cx);
+    view.update_in(cx, |view, window, cx| {
+        view.plugin_event(&FormEvent::Change { key: key("site"), value: Value::Text("example.com".into()) }, window, cx);
+    });
+    cx.run_until_parked();
+    view.update(cx, |view, _| {
+        assert!(view.plugin_edit.failed.is_empty());
+        assert!(view.known.plugins[PLUGIN].as_ref().unwrap().stopped.get().is_none());
+        let mut made = app_kit::form::FormSpec {
+            sections: vec![app_kit::form::Section {
+                fields: vec![Field::new(key("site"), "中site", app_kit::form::Control::Text { value: "".into(), placeholder: "".into() })],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        view.plugin_fields(&mut made, Lang::Zh);
+        let row = &made.sections[0].fields[0];
+        assert!(!row.wrong.is_empty());
+        assert_eq!(row.control.value(), Some(Value::Text("example.com".into())));
+    });
+    assert!(source.take().is_empty());
+    view.update_in(cx, |view, window, cx| {
+        view.plugin_event(&FormEvent::Change { key: key("on"), value: Value::Flag(true) }, window, cx);
+        view.plugin_event(&FormEvent::Change { key: key("site"), value: Value::Text("https://example.com".into()) }, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        source.take(),
+        [
+            Said::Set(PLUGIN.into(), "on".into(), Some(json!(true))),
+            Said::Set(PLUGIN.into(), "site".into(), Some(json!("https://example.com"))),
+        ]
+    );
+    assert!(view.read_with(cx, |view, _| !view.plugin_edit.invalid.contains_key(&key("site"))));
+}
+
+#[gpui::test]
+fn clearing_multiple_files_writes_empty_array(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut files = setting("files", SettingKind::File, json!(["/a.txt"]));
+    files.extra.insert("multiple".into(), json!(true));
+    let (source, view, cx) = opened_with(folder.path(), vec![files], cx);
+    act(&view, cx, FormAction::Paths { key: key("files"), paths: Vec::new() });
+    assert_eq!(source.take(), [Said::Set(PLUGIN.into(), "files".into(), Some(json!([])))]);
+}
+
+#[gpui::test]
+fn secret_is_blocked_while_saving_and_finish_secrets_is_idempotent(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (source, view, cx) = opened(folder.path(), cx);
+    view.update(cx, |view, _| {
+        let kept = view.plugin_edit.secrets.entry(key("token")).or_default();
+        kept.saving = Some(1);
+        kept.is = Some(false);
+        let mut row = Field::new(key("token"), "中token", app_kit::form::Control::Credential { kept: None, placeholder: "".into(), revision: 0 });
+        view.plugin_edit.show_secret(&mut row, Lang::Zh);
+        assert_eq!(row.blocked, Word::SavingSetting.shared(Lang::Zh));
+        kept.saving = None;
+    });
+    crate::tests::screen::press(cx, gpui::Role::PasswordInput, "中token");
+    cx.simulate_input("half");
+    let before = view.read_with(cx, |view, _| view.changes);
+    view.update(cx, |view, cx| {
+        view.finish_secrets(cx);
+        view.finish_secrets(cx);
+    });
+    assert_eq!(view.read_with(cx, |view, _| view.changes), before + 1);
+    view.update_in(cx, |view, window, cx| {
+        let kept = view.plugin_edit.secrets.entry(key("token")).or_default();
+        kept.saving = None;
+        kept.is = Some(true);
+        view.send_secrets(window, cx);
+        view.finish_secrets(cx);
+    });
+    assert_eq!(view.read_with(cx, |view, _| view.changes), before + 1);
+    assert!(lock(&source.secrets).is_empty());
+}
+
+#[gpui::test]
+fn a_plugin_with_more_than_sixteen_settings_shows_page_search(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let fields: Vec<_> = (0..17).map(|i| setting(&format!("item_{i}"), SettingKind::Text, json!(""))).collect();
+    let (_, _, cx) = opened_with(folder.path(), fields, cx);
+    assert!(crate::tests::screen::has(cx, "在本页搜索"));
+}
+
+#[gpui::test]
+fn failed_table_undo_does_not_claim_undone(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (source, view, cx) = opened(folder.path(), cx);
+    edit(&view, cx, cell("a", "name", "renamed"));
+    *lock(&source.plugins) = None;
+    undo(&view, cx);
+    view.read_with(cx, |view, _| {
+        assert_ne!(view.topic_said(Lang::Zh).as_deref(), Some("中hosts · 已撤销"));
+        assert!(view.topic_said(Lang::Zh).is_none());
+        assert!(view.plugin_edit.failed.contains_key(PLUGIN));
+    });
 }

@@ -10,8 +10,8 @@ use crate::{
 };
 
 pub(super) struct Typing {
-    target: Target,
-    edit: RecordEdit,
+    pub(super) target: Target,
+    pub(super) edit: RecordEdit,
 }
 
 pub(super) struct Held {
@@ -63,6 +63,16 @@ impl State {
         }
     }
 
+    pub(super) fn fold_cell(&mut self, key: &SharedString) -> Option<String> {
+        let Typing { target, edit } = self.cells.remove(key)?;
+        let plugin = target.plugin().to_owned();
+        let now = self.table_now(&target);
+        if let Some(next) = edited(&target.field, &now, &edit).filter(|next| *next != now) {
+            self.hold(target, next);
+        }
+        Some(plugin)
+    }
+
     pub(super) fn fold_cells(&mut self) {
         for (_, Typing { target, edit }) in mem::take(&mut self.cells) {
             let now = self.table_now(&target);
@@ -70,6 +80,23 @@ impl State {
                 self.hold(target, next);
             }
         }
+    }
+
+    pub(in crate::fresh) fn preview_tables(&self, entries: &[super::Entry]) -> std::collections::HashMap<SharedString, Json> {
+        let mut drafts = std::collections::HashMap::new();
+        for Typing { target, edit } in self.cells.values() {
+            let key = &target.row.key;
+            let now = drafts.get(key).cloned().unwrap_or_else(|| {
+                entries.iter().find(|entry| entry.plugin == target.plugin())
+                    .and_then(|entry| entry.values.drafts.get(&target.field.key))
+                    .cloned()
+                    .unwrap_or_else(|| self.table_now(target))
+            });
+            if let Some(next) = edited(&target.field, &now, edit) {
+                drafts.insert(key.clone(), next);
+            }
+        }
+        drafts
     }
 
     pub(super) fn stop_tables(&mut self, plugin: &str, reason: Word) {

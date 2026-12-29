@@ -262,6 +262,7 @@ impl Form {
                 spec.name = format!("{add} {}", field.title).into();
                 spec.placeholder = if placeholder.is_empty() { add } else { placeholder.clone() };
                 spec.send = SendWhen::Enter;
+                spec.max_chars = field.max_length;
             }
             _ => {}
         }
@@ -395,8 +396,9 @@ impl Form {
             Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
             Control::Number { .. } | Control::Text { .. } | Control::Time { .. } => self.input(field, window, cx).into_any_element(),
             Control::Credential { kept: None, .. } => {
-                let pending = self.load_data(field, cx);
-                self.retry_button(field, theme, cx).disabled(off || pending).into_any_element()
+                let word = Word::Loading.shared(theme.lang);
+                div().id("control").role(Role::Status).aria_label(word.clone())
+                    .text_color(theme.colors.dim).child(word).into_any_element()
             }
             Control::Secret { kept, .. } | Control::Credential { kept: Some(kept), .. } => {
                 let input = self.input(field, window, cx);

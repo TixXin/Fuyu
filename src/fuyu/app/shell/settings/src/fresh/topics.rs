@@ -683,18 +683,36 @@ impl FreshSettings {
         self.undid(UndoOf::Topic);
         let serial = self.changes;
         let undone = self.return_to(&done.key, from, window, cx);
-        if pages::is_tab(&self.at) && serial != self.changes {
-            done.stage = Stage::Writing(self.changes);
-        }
-        self.topics.done = undone.then(|| Done { undone, ..done });
-        if !undone && self.problem.is_none() {
-            self.say_problem(Word::UndoFailed, "", cx);
+        if undone {
+            if pages::is_tab(&self.at) && serial != self.changes {
+                done.stage = Stage::Writing(self.changes);
+            } else if pages::plugin_of(&self.at).is_some() {
+                if let Some(current) = &self.topics.done
+                    && current.key == done.key
+                    && matches!(current.stage, Stage::Saving(_) | Stage::Waiting)
+                {
+                    done.stage = current.stage;
+                } else if self.plugin_edit.has_table_draft(&done.key) {
+                    done.stage = Stage::Waiting;
+                } else if serial != self.changes {
+                    done.stage = Stage::Saving(self.changes);
+                }
+            }
+            self.topics.done = Some(Done { undone: true, ..done });
+        } else {
+            self.topics.done = None;
+            if self.problem.is_none() {
+                self.say_problem(Word::UndoFailed, "", cx);
+            }
         }
         cx.notify();
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
         if self.tab_writing() {
+            return false;
+        }
+        if self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Saving(_))) {
             return false;
         }
         if self.at == old::WINGS && self.topics.docks.waiting() {
@@ -712,7 +730,7 @@ impl FreshSettings {
 
     pub(super) fn topic_said(&self, lang: Lang) -> Option<SharedString> {
         let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && (self.problem.is_none() || done.stage == Stage::Missed))?;
-        let word = if done.undone && !self.tab_writing() { Word::UndoneSetting } else { done.stage.word() };
+        let word = if done.undone && !self.tab_writing() && !matches!(done.stage, Stage::Saving(_) | Stage::Waiting) { Word::UndoneSetting } else { done.stage.word() };
         Some(format!("{} · {}", done.title, word.text(lang)).into())
     }
 

@@ -159,7 +159,7 @@ impl World {
         self.put(name, PluginRuntime::Node, &palette(PREVIEW, Some(TARGET)));
     }
 
-    fn put(&self, name: &str, kind: PluginRuntime, declaration: &str) {
+    pub fn put(&self, name: &str, kind: PluginRuntime, declaration: &str) {
         let folder = self.package(name, kind, declaration);
         let id = self.runtime.block_on(self.kernel.install(folder, false, Patience::User)).unwrap();
         self.wait(|| matches!(self.kernel.status(&id), Some(Status::Idle | Status::Running)));

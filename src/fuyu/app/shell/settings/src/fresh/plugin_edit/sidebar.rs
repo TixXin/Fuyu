@@ -39,7 +39,7 @@ impl State {
         for plugin in self.failed.keys() {
             held.insert(plugin.clone(), Word::PluginEditDraft);
         }
-        for key in self.typing.keys().chain(self.cells.keys()).chain(self.tables.keys()) {
+        for key in self.typing.keys().chain(self.cells.keys()).chain(self.tables.keys()).chain(self.invalid.keys()) {
             if let Some((plugin, _)) = spec::parts(key) {
                 held.insert(plugin.to_owned(), Word::PluginEditDraft);
             }
