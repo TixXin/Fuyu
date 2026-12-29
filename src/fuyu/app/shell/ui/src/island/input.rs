@@ -72,6 +72,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_hidden() {
+            return;
+        }
         let editor = editor_focus(window, cx);
         let focus = match editor {
             EditorFocus::Empty => Focus::EmptyText,
@@ -204,6 +207,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_hidden() {
+            return;
+        }
         self.touched(cx);
         if self.lists_more() {
             cx.stop_propagation();
