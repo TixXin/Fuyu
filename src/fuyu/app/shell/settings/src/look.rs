@@ -151,6 +151,7 @@ fn share(now: f64, (min, max): (f64, f64), lang: Lang) -> Control {
 }
 
 pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section> {
+    let shipped = LookSettings::default();
     let field = |name: &str, title: Say, help: Say, control: Control, usual: Value| {
         Field::new(key(name), say(title, lang), control)
             .help(say(help, lang))
@@ -242,7 +243,7 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
         section(
             ("渐透", "Fade"),
             vec![
-                field("fade", ("渐透", "Fade"), ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out"), Control::Toggle(now.fade), Value::Flag(false)),
+                field("fade", ("渐透", "Fade"), ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out"), Control::Toggle(now.fade), Value::Flag(shipped.fade)),
                 field("fade_start", ("从哪里开始", "Starts at"), ("从靠边的一头算起", "Measured from the screen edge"), share(now.fade_start, FADE_START_RANGE, lang), Value::Number(45.0)),
                 field("fade_end", ("到哪里最淡", "Faintest at"), ("比开始的地方还靠前时，按紧挨着开始的地方算", "If it comes before the start, it is taken as right after it"), share(now.fade_end, FADE_END_RANGE, lang), Value::Number(95.0)),
                 field("fade_floor", ("最淡处的浓度", "Strength at the faintest"), ("越低越透，字下面的底也越淡", "Lower shows more, and leaves less behind the text"), share(now.fade_floor, FADE_FLOOR_RANGE, lang), Value::Number(40.0)),
@@ -259,7 +260,7 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
                     ("材质", "Material"),
                     ("", ""),
                     material(now.material(), lang),
-                    Value::Text(Material::Solid.id().into()),
+                    Value::Text(shipped.material().id().into()),
                 ),
                 field(
                     OPACITY,
@@ -269,7 +270,7 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
                         "Lower shows more of what is behind. Text and icons stay solid. Does nothing for Solid",
                     ),
                     share(now.opacity, OPACITY_RANGE, lang),
-                    Value::Number(WHOLE),
+                    Value::Number((shipped.opacity * WHOLE).round()),
                 ),
                 field(
                     ISLAND_OPACITY,
