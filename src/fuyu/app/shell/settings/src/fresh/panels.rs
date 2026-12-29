@@ -23,7 +23,7 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement,
+    AnyElement, App, AppContext, Context, Entity, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, ParentElement, SharedString,
     Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder,
 };
@@ -68,7 +68,6 @@ pub(super) struct Panels {
     marks: marks::Marks,
     after_read: Option<Jump>,
     pub(super) back: WeakEntity<FreshSettings>,
-    pub(super) lang: Lang,
     arrive: app_kit::Arrive,
     _heard: [Subscription; 4],
 }
@@ -136,7 +135,6 @@ impl Panels {
             marks: Vec::new(),
             after_read: None,
             back: cx.weak_entity(),
-            lang,
             arrive: app_kit::Arrive::default(),
             _heard: heard,
         }

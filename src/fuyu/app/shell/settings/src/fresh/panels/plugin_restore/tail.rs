@@ -61,7 +61,7 @@ impl Panels {
         let docks = rows.clone().filter(|row| docks::in_sidebar(&row.id)).count();
         let picked = self.changed.read(cx).picked();
         let selected = rows.clone().find(|row| {
-            &row.id == picked && (self.allowed(&row.id) || (plugin(&row.id).is_some() && restore.blocked(&row.id).is_some()))
+            &row.id == picked && (self.allowed(&row.id) || (plugin(&row.id).is_some() && self.restore.blocked(&row.id).is_some()))
         }).map(|row| (row.id.clone(), row.label.clone()));
         let other = rows.filter(|row| !gestures::in_sidebar(&row.id) && !docks::in_sidebar(&row.id));
         let ids: Vec<_> = other.clone().filter(|row| self.allowed(&row.id)).map(|row| row.id.clone()).collect();
