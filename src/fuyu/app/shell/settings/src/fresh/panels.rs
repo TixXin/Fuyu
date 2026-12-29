@@ -1,5 +1,13 @@
-mod plugin_restore;
-mod restore_scope;
+#[path = "panels"]
+mod changed {
+    pub(super) mod general_restore;
+    mod plugin_restore;
+    mod restore_scope;
+
+    use super::{Again, Before, FreshSettings, Known, Panel, Word, docks, gestures, pages};
+    use general_restore::List as Panels;
+}
+use changed::general_restore;
 
 use std::collections::HashSet;
 
@@ -49,25 +57,17 @@ impl Panel {
 }
 
 pub(super) struct Panels {
-    pub(super) panel: Panel,
+    list: general_restore::List,
     pub(super) layout: super::SettingsLayout,
     menu: Entity<NavState>,
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
-    index: pages::Index,
     found: Entity<Results>,
-    changed: Entity<NavState>,
-    changes: Vec<NavSection>,
     has_page_only: bool,
     docks: docks::Rows,
     marks: marks::Marks,
     after_read: Option<Jump>,
-    restore: plugin_restore::Restore,
-    restore_focus: FocusHandle,
-    bound_tail: Option<restore_scope::BoundTail>,
-    pub(super) undo_keys: &'static str,
     pub(super) back: WeakEntity<FreshSettings>,
-    pub(super) lang: Lang,
     arrive: Arrive,
     _heard: [Subscription; 4],
 }
@@ -123,36 +123,24 @@ impl Panels {
             }),
         ];
         Self {
-            panel: Panel::Menu,
+            list: general_restore::List::new(changed, lang, cx),
             layout: super::SettingsLayout::default(),
             menu,
             search,
             query: SharedString::default(),
-            index: pages::Index::default(),
             found,
-            changed,
-            changes: Vec::new(),
             has_page_only: false,
             docks: docks::Rows::default(),
             marks: Vec::new(),
             after_read: None,
-            restore: plugin_restore::Restore::default(),
-            restore_focus: cx.focus_handle(),
-            bound_tail: None,
-            undo_keys: "",
             back: cx.weak_entity(),
-            lang,
             arrive: Arrive::default(),
             _heard: heard,
         }
     }
 
     pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
-        (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
-        gestures::changed_rows(&mut self.changes, known, self.lang);
-        self.docks = docks::changed_rows(&mut self.changes, known, self.lang);
-        self.restore.rebuild(&mut self.changes, &self.index, known, self.lang);
-        self.has_page_only = restore_scope::mark(&mut self.changes, self.lang);
+        (self.docks, self.has_page_only) = self.list.rebuild(known, &self.layout);
         self.marks = marks::read(known, self.lang);
         self.changed.update(cx, |list, cx| {
             if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
@@ -196,7 +184,7 @@ impl Panels {
     }
 
     pub(super) fn found(&mut self, query: &str, known: &Known) -> Vec<NavSection> {
-        self.index.search(query, known, self.lang)
+        self.list.index.search(query, known, self.list.lang)
     }
 
     fn find(&mut self, known: &Known, typed: bool, cx: &mut Context<FreshSettings>) {
@@ -204,7 +192,7 @@ impl Panels {
             self.after_read = None;
         }
         let is_idle = self.query.trim().is_empty();
-        let mut groups = if is_idle { self.index.common() } else { self.index.search(&self.query, known, self.lang) };
+        let mut groups = if is_idle { self.index.common() } else { self.list.index.search(&self.query, known, self.list.lang) };
         if pages::asks_to_reset(&self.query) {
             let (_, _, word, icon) = Panel::ALL[Panel::Changed as usize];
             groups.insert(0, NavSection::new([NavItem::new(TO_CHANGED, word.shared(self.lang))]).titled(word.shared(self.lang)).icon(icon));
@@ -305,9 +293,8 @@ impl Panels {
     pub(super) fn sidebar(&mut self, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
         let (panel, lang) = (self.panel, self.lang);
         let dress = self.arrive.dress(window, cx);
-        let revision = self.restore.revision;
-        let typing = self.restore.typing();
-        let pressed = self.restore.pressed.clone();
+        let (revision, typing, pressed) = self.list.bind();
+        let repeated = self.list.repeated.clone();
         let mut note = None;
         let separate = panel == Panel::Changed && self.has_page_only;
         let nav = match panel {
@@ -327,11 +314,11 @@ impl Panels {
                         note = Some(format!("{title} · {hint}"));
                         row.label = title.to_owned().into();
                     }
-                    if let Some(reason) = self.restore.blocked(&row.id) {
+                    if let Some(reason) = self.list.blocked(&row.id) {
                         row.label = format!("{} · {}", reason.text(lang), row.label).into();
                         continue;
                     }
-                    if !self.restore.busy() && !gestures::in_sidebar(&row.id) && self.index.can_restore(&row.id)
+                    if !self.list.busy() && !gestures::in_sidebar(&row.id) && self.index.can_restore(&row.id)
                         && (!docks::in_sidebar(&row.id) || self.docks.contains_key(&row.id))
                     {
                         let mut name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
@@ -351,7 +338,7 @@ impl Panels {
         let nothing = match panel {
             Panel::Search if !self.query.trim().is_empty() && self.found.read(cx).groups.is_empty() =>
                 Some((EmptyKind::NoMatch, Word::SearchNothing, Word::SearchHint)),
-            Panel::Changed if self.changes.is_empty() && self.restore.has_issues() =>
+            Panel::Changed if self.changes.is_empty() && self.list.has_issues() =>
                 Some((EmptyKind::Nothing, Word::SidebarReview, Word::SidebarOnPage)),
             Panel::Changed if self.changes.is_empty() =>
                 Some((EmptyKind::Nothing, Word::ChangedNothing, Word::ChangedHint)),
@@ -360,7 +347,7 @@ impl Panels {
         let search = (panel == Panel::Search).then(|| self.search.clone());
         let results = self.found.clone();
         let about = pages::about(lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
-        let tail = self.changed_tail(window, cx);
+        let tail = self.list.footer(window, cx);
         let restore_focus = self.restore_focus.clone();
         let reserve_undo = separate && self.undo_keys.is_empty();
         let docks = self.docks.clone();
@@ -392,7 +379,7 @@ impl Panels {
                 (None, None) => results.clone().into_any_element(),
                 (None, Some((sections, state))) => {
                     if separate {
-                        restore_scope::return_to_list(&restore_focus, state, window, cx);
+                        general_restore::return_to_list(&restore_focus, state, window, cx);
                     }
                     let mut list = SideNav::new((panel.id(), usize::from(on_right)), state);
                     for section in sections {
@@ -408,14 +395,18 @@ impl Panels {
                         let back = back.clone();
                         let docks = docks.clone();
                         let pressed = pressed.clone();
+                        let repeated = repeated.clone();
                         list = list.on_act(move |id, window, cx| {
                             let before = pressed.take().unwrap_or(revision);
+                            if repeated.take() && !window.last_input_was_keyboard() && general_restore::target(&id).is_some() {
+                                return;
+                            }
                             if pages::Index::on_page_only(&id) { return; }
                             let _ = back.update(cx, |this, cx| {
                                 if let Some(row) = docks.get(&id) {
                                     this.restore_dock(row.clone(), window, cx);
                                 } else {
-                                    this.restore(before, vec![id], window, cx);
+                                    this.restore_settings(before, vec![id], window, cx);
                                 }
                             });
                         });
@@ -431,17 +422,20 @@ impl Panels {
                 .flex()
                 .flex_col()
                 .children(search)
-                .children(separate.then(|| restore_scope::notice(lang)))
+                .children(separate.then(|| general_restore::notice(lang)))
                 .when(separate, |area| area.track_focus(&restore_focus))
-                .when(reserve_undo, |area| area.key_context("Typing").on_key_down(restore_scope::stop_undo))
+                .when(reserve_undo, |area| area.key_context("Typing").on_key_down(general_restore::stop_undo))
                 .when(panel == Panel::Changed, |area| {
                     let pressed = pressed.clone();
+                    let repeated = repeated.clone();
                     area.capture_any_mouse_down(move |event, window, cx| {
                         if event.button == MouseButton::Left {
+                            repeated.set(event.click_count > 1);
                             pressed.set(Some(revision));
                             let focus = editor_focus(window, cx);
                             if typing && !matches!(focus, EditorFocus::Floor | EditorFocus::Control)
-                                || separate && restore_scope::editing(focus, window)
+                                || separate && general_restore::editing(focus, window)
+                                || focus == EditorFocus::Composing
                             {
                                 window.prevent_default();
                             }
@@ -468,7 +462,7 @@ impl FreshSettings {
             self.show(Panel::Changed, window, cx);
             return;
         }
-        if panel == Panel::Changed && pages::Index::on_page_only(id) && !self.can_visit_setting(window, cx) {
+        if panel == Panel::Changed && pages::Index::on_page_only(id) && !self.may_visit(window, cx) {
             return;
         }
         if !window.last_input_was_keyboard() {
@@ -529,7 +523,7 @@ impl FreshSettings {
         let before = self.panels.panel;
         if before != panel {
             self.panels.after_read = None;
-            self.panels.restore.leave();
+            self.panels.list.leave();
             self.cannot_undo(super::undo::UndoOf::Restore);
             self.panels.panel = panel;
             let from = if panel as usize > before as usize { 1.0 } else { -1.0 };
@@ -538,7 +532,7 @@ impl FreshSettings {
         }
         if panel == Panel::Search {
             self.panels.search.update(cx, |search, cx| search.focus(window, cx));
-        } else if panel == Panel::Changed && self.panels.has_page_only && !restore_scope::editing(editor_focus(window, cx), window) {
+        } else if panel == Panel::Changed && self.panels.has_page_only && !general_restore::editing(editor_focus(window, cx), window) {
             self.panels.enter(window, cx);
         }
         cx.notify();

@@ -184,6 +184,10 @@ words! {
     SidebarUndo: "可撤销 {} 项", "{} to undo";
     SidebarExpired: "{} 项已无法撤销", "{} can no longer be undone";
     SidebarSelected: "还原所选项", "Restore selected";
+    GeneralListChanged: "列表已变，未还原", "List changed, skipped";
+    GeneralSaveBusy: "已有保存请求，已跳过", "Save in progress, skipped";
+    GeneralOtherWindow: "别处已改，未写入", "Changed elsewhere, skipped";
+    GeneralUndoExpired: "值已变，无法撤销", "Value changed, cannot undo";
     BarFull: "放不下", "No room";
     BarGone: "已经不在的组件", "An item that is gone";
     PluginOffNote: "插件停着，改了要等它打开后才生效", "This plugin is off. Changes apply once it is on";
