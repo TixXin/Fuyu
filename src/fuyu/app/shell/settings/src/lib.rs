@@ -79,8 +79,8 @@ pub use trouble::{
     Answer, Helper, Level, Reopen, Reporting, Safe, Searching, Step, Trouble,
 };
 pub use updates::{
-    Last, News, Stage, Undone, UpdateCategory, UpdateCategoryKind, UpdateChangeGroup,
-    UpdateChangeItem, UpdateChangelog, Updater,
+    Last, News, REMINDER_MODE, ReminderMode, Stage, Undone, UpdateCategory, UpdateCategoryKind,
+    UpdateChangeGroup, UpdateChangeItem, UpdateChangelog, Updater,
 };
 pub use actions::{CloseWindow, MinimizeWindow, ZoomWindow};
 pub use target::Target;

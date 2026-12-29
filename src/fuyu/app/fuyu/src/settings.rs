@@ -82,6 +82,10 @@ impl Settings {
         Arc::clone(&self.desk)
     }
 
+    pub fn kept(&self) -> &Preferences {
+        &self.kept
+    }
+
     pub fn use_plugins(&self, plugins: &Rc<Bridge>) {
         self.plugins.get_or_init(|| Rc::downgrade(plugins));
     }
