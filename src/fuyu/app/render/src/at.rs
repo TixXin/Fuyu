@@ -1,12 +1,12 @@
-use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc};
+use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc, sync::Arc};
 
-use app_kit::{Live, form::Form, icon::IconSource, image::Trouble, image_viewer::ImageViewer, input::Input, table::Table, textarea::{Pasted, Textarea}, timeline::Timeline};
+use app_kit::{Live, form::Form, icon::IconSource, image::Trouble, image_viewer::ImageViewer, input::Input, slider::{SlideEvent, SlidePhase}, table::Table, textarea::{Pasted, Textarea}, timeline::Timeline};
 use fuyu_api::UserAct;
 use fuyu_view::{Action, Node};
 use gpui::{App, Entity, SharedString, Task};
 use serde_json::Value;
 
-use crate::{event::{Event, Writers}, kept::{Shown, Typed, Typing}};
+use crate::{event::{DriveValue, Event, Writers}, kept::{Shown, Typed, Typing}};
 
 type Svgs = Box<dyn Fn(&str) -> Option<IconSource>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
@@ -113,8 +113,25 @@ impl At {
         }
         let channel = self.shared.drawn.borrow().writers.ticket(slot).cloned();
         if let Some(channel) = channel {
-            (self.shared.send)(Event::Drive { channel, value, final_value });
+            (self.shared.send)(Event::Drive { channel, value: DriveValue::Form(value), final_value });
         }
+    }
+
+    pub fn slide(&self, slot: SharedString) -> Option<impl Fn(SlideEvent) + use<>> {
+        if self.still {
+            return None;
+        }
+        let channel = self.shared.drawn.borrow().writers.ticket(&slot)?.clone();
+        let shared = self.shared.clone();
+        Some(move |event: SlideEvent| {
+            if shared.drawn.borrow().writers.ticket(&slot).is_some_and(|current| Arc::ptr_eq(current, &channel)) {
+                (shared.send)(Event::Drive {
+                    channel: channel.clone(),
+                    value: DriveValue::Slide(event),
+                    final_value: event.phase == SlidePhase::Commit,
+                });
+            }
+        })
     }
 
     pub fn link(&self, url: &str) {
