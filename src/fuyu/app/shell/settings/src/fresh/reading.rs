@@ -5,7 +5,7 @@ use std::{
 };
 
 use futures::{FutureExt, future::Shared};
-use gpui::{AsyncApp, Context, Task, WeakEntity, Window};
+use gpui::{AppContext, AsyncApp, Context, Task, WeakEntity, Window};
 
 use super::{FreshSettings, home, known::Known, panels::Found};
 use crate::{OfferedShop, shop::Shifted};

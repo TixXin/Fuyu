@@ -1,5 +1,5 @@
 use futures::{FutureExt, future::Shared};
-use gpui::{Context, Task};
+use gpui::{AppContext, Context, Task};
 
 use app_kit::{Lang, side_nav::NavSection};
 

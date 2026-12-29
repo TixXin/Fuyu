@@ -456,12 +456,12 @@ impl FreshSettings {
             });
         });
         let rows = self.shelf.listing.roll.rows(move |at, _, cx| {
-            to.update(cx, |this, cx| lines[at].draw(shape, &theme, &fold, |card| this.plugin_row(card, shape.0, theme.lang, cx))).unwrap_or_else(|_| div().into_any_element())
+            to.update(cx, |this, cx| lines[at].draw(shape, &theme, &fold, |card| this.shelf_row(card, shape.0, theme.lang, cx))).unwrap_or_else(|_| div().into_any_element())
         });
         div().id("plugins").size_full().child(rows).into_any_element()
     }
 
-    fn plugin_row(&self, at: usize, view: View, lang: Lang, cx: &Context<Self>) -> AnyElement {
+    fn shelf_row(&self, at: usize, view: View, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let Some(card) = self.known.facts.cards.get(at) else { return div().into_any_element() };
         let handle = self.shelf.visible.borrow_mut().entry(card.plugin.clone()).or_insert_with(|| cx.focus_handle()).clone();
         let selected = super::pages::plugin_of(&self.at) == Some(card.plugin.as_str());

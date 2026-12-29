@@ -202,7 +202,7 @@ impl Panels {
             self.after_read = None;
         }
         let is_idle = self.query.trim().is_empty();
-        let mut groups = if is_idle { self.index.common() } else { self.index.search(&self.query) };
+        let mut groups = if is_idle { self.list.index.common() } else { self.list.index.search(&self.query) };
         if pages::asks_to_reset(&self.query) {
             let (_, _, word, icon) = Panel::ALL[Panel::Changed as usize];
             groups.insert(0, NavSection::new([NavItem::new(TO_CHANGED, word.shared(self.lang))]).titled(word.shared(self.lang)).icon(icon));
