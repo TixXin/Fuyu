@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use app_kit::{Spec, Theme, Tone, form::{Control, Field, FormSpec, Value}, install};
 use futures::channel::oneshot;
-use fuyu_api::SettingKind;
+use fuyu_api::{BoxFuture, Failure, SettingKind, SettingsOptions, SettingsQuery};
 use gpui::{AppContext, IntoElement, Render, TestAppContext, VisualTestContext, px, size};
 use serde_json::json;
 
@@ -94,7 +94,7 @@ impl Page {
         &self, ask: impl Fn(String, SettingsQuery) -> BoxFuture<'static, query::Answer> + 'static,
         _: &mut Window, cx: &mut Context<Self>,
     ) {
-        self.load.connect(None, ask, cx);
+        self.load.connect(Source::Custom(Box::new(ask)), cx);
     }
 
     fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
@@ -262,7 +262,7 @@ fn refused_write_reloads_without_querying_the_rejected_value(cx: &mut TestAppCon
 }
 
 fn without_kernel() -> Source {
-    Source { kernel: None, ask: Box::new(|_, _| panic!()) }
+    Source::Custom(Box::new(|_, _| panic!()))
 }
 
 fn rows(entry: &Entry) -> Vec<Field> {
