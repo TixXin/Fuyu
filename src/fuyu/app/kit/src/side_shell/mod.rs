@@ -82,7 +82,7 @@ impl Shift {
     }
 }
 
-type Drawn = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
+type Drawn = Box<dyn FnOnce(bool, &mut Window, &mut App) -> AnyElement>;
 type DrawnSheet = Box<dyn FnOnce(&Rc<Theme>, &mut Window, &mut App) -> AnyElement>;
 
 #[derive(IntoElement)]
@@ -217,7 +217,7 @@ impl RenderOnce for SideShell {
             kept.paint(glowing)
         });
         let is_narrow = is_narrow(window.viewport_size().width, one, &around);
-        sides.update(cx, |sides, cx| sides.fit(is_narrow, cx));
+        sides.update(cx, |sides, cx| sides.fit(is_narrow, window, cx));
         let (on_left, on_right) = sides.read(cx).shown(window, cx);
         let (slid, at_right) = (sides.read(cx).drawer(window, cx), sides.read(cx).is_on_right());
         let (hop, bar) = sides.read(cx).button(window, cx);
@@ -238,39 +238,40 @@ impl RenderOnce for SideShell {
                 paint(Bounds::from_corners(from, to), window);
             },
         );
-        let mut beside = |right: bool, shown: f32, narrowed: f32| {
-            let inside = (shown > 0.0).then(|| {
-                div()
-                    .id(("sidebar", usize::from(right)))
-                    .role(Role::Navigation)
-                    .aria_label(name.clone())
-                    .absolute()
-                    .top(unit(OVER_SIDEBAR))
-                    .bottom_0()
-                    .map(|made| if right && rail.is_none() { made.right_0() } else { made.left_0() })
-                    .w(unit(Self::SIDE))
-                    .opacity(shown)
-                    .children(sidebar.as_ref().map(|draw| draw(right, window, cx)))
-            });
-            let icons = rail.as_ref().filter(|_| narrowed > 0.0 && slid <= 0.5).map(|draw| {
-                div()
-                    .id(("rail", usize::from(right)))
-                    .role(Role::Navigation)
-                    .aria_label(name.clone())
-                    .absolute()
-                    .top(unit(OVER_SIDEBAR))
-                    .bottom_0()
-                    .left_0()
-                    .w(unit(Self::RAIL))
-                    .opacity(narrowed)
-                    .child(draw(right, window, cx))
-            });
-            div().relative().flex_none().w(unit(wide(shown, narrowed))).h_full().overflow_hidden().children(inside).children(icons)
+        let in_drawer = slid > 0.0 || sides.read(cx).is_drawer_open();
+        let open = sides.read(cx).is_open();
+        let expanded = on_left + on_right;
+        let compact = !in_drawer && !open && spare > expanded;
+        let align_right = rail.is_none();
+        let (draw, left, right, width) = if compact {
+            (rail, rail_left, rail_right, Self::RAIL)
+        } else {
+            (sidebar, on_left, on_right, Self::SIDE)
         };
-        let (left_side, right_side) = (beside(false, on_left, rail_left), beside(true, on_right, rail_right));
-        let drawer = (slid > 0.0).then(|| {
+        let place_right = if in_drawer || left == right { at_right } else { right > left };
+        let content = draw.filter(|_| open || in_drawer || left + right > 0.0).map(|draw| draw(place_right, window, cx));
+        let (inline, inside) = if in_drawer { (None, content) } else { (content, None) };
+        let navigation = inline.map(|child| {
+            let fade = (left - right).abs();
+            div()
+                .id(if compact { "rail" } else { "sidebar" })
+                .role(Role::Navigation)
+                .aria_label(name.clone())
+                .when(!compact, |made| made.key_context(sides::PAGES))
+                .absolute()
+                .top(unit(OVER_SIDEBAR))
+                .bottom_0()
+                .map(|made| if place_right && align_right { made.right_0() } else { made.left_0() })
+                .w(unit(width))
+                .opacity(if open { fade } else { fade.min((expanded - spare).abs()) })
+                .child(child)
+        });
+        let (left_nav, right_nav) = if place_right { (None, navigation) } else { (navigation, None) };
+        let beside = |width, nav| div().relative().flex_none().w(unit(width)).h_full().overflow_hidden().children(nav);
+        let left_side = beside(wide(on_left, rail_left), left_nav);
+        let right_side = beside(wide(on_right, rail_right), right_nav);
+        let drawer = in_drawer.then(|| {
             let close = sides.clone();
-            let inside = sidebar.as_ref().map(|draw| draw(at_right, window, cx));
             let away = unit(gap - (Self::SIDE + gap * 5.0) * (1.0 - slid));
             let scrim = div().id("scrim").absolute().inset_0().occlude().bg(gpui::black().opacity(SCRIM * slid))
                 .on_click(move |_, _, cx| {
@@ -293,7 +294,7 @@ impl RenderOnce for SideShell {
                 .border_1()
                 .border_color(theme.colors.line)
                 .shadow_lg()
-                .child(div().id("drawer-pages").role(Role::Navigation).aria_label(name.clone()).size_full().children(inside));
+                .child(div().id("drawer-pages").role(Role::Navigation).aria_label(name.clone()).key_context(sides::PAGES).size_full().children(inside));
             div().absolute().top(unit(Strip::HEIGHT)).left_0().right_0().bottom_0().overflow_hidden().child(scrim).child(panel)
         });
         let card = div()
@@ -306,7 +307,11 @@ impl RenderOnce for SideShell {
             .overflow_hidden()
             .children(sheet);
         let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left, rail_left))).pr(unit(margin(on_right, rail_right))).pb(unit(gap)).child(if slid > 0.5 { scope(inner, card).still() } else { scope(inner, card) });
-        let (seen_left, seen_right) = if at_right { (on_left, on_right.max(slid)) } else { (on_left.max(slid), on_right) };
+        let (seen_left, seen_right) = if at_right {
+            (on_left.min(1.0 - slid), on_right.max(slid))
+        } else {
+            (on_left.max(slid), on_right.min(1.0 - slid))
+        };
         let strip = if slid > 0.5 { strip.hushed(&theme) } else { strip };
         let strip = match shut {
             Some(shut) => {
