@@ -296,24 +296,23 @@ impl Known {
     }
 
     fn use_proxy(&mut self) -> Result<Write, crate::Word> {
-        let next = self.draft.checked()?;
+        let next = self.draft.checked_keeping(&self.proxy)?;
         self.draft = Draft::of(&next);
         self.proxy = next.clone();
         Ok(Box::new(move |source| source.set_proxy(&next)))
     }
 
-    pub(super) fn keep_proxy(&mut self, key: &str, value: &Value) -> Option<Write> {
+    pub(super) fn keep_proxy(&mut self, key: &str, value: &Value) -> Result<Option<Write>, crate::Word> {
         if key == proxy::PASSWORD {
-            let Value::Text(text) = value else { return None };
+            let Value::Text(text) = value else { return Ok(None) };
             let password = Some(text.to_string()).filter(|text| !text.is_empty());
-            self.facts.proxy_password = Some(password.is_some());
-            return Some(Box::new(move |source| source.set_proxy_password(password.as_deref()).map(|()| None)));
+            return Ok(Some(Box::new(move |source| source.set_proxy_password(password.as_deref()).map(|()| None))));
         }
         let before = self.draft.mode;
         if !self.draft.take(key, value) || self.draft.mode == before || self.draft.mode == proxy::ProxyMode::Manual {
-            return None;
+            return Ok(None);
         }
-        self.use_proxy().ok()
+        self.use_proxy().map(Some)
     }
 
     pub(super) fn swap_proxy(&mut self, proxy: proxy::Proxy) -> Write {
@@ -322,8 +321,28 @@ impl Known {
         Box::new(move |source| source.set_proxy(&proxy))
     }
 
-    pub(super) fn save_proxy(&mut self) -> Result<Write, crate::Word> {
-        self.use_proxy()
+    pub(super) fn save_proxy(&self, password: Option<String>) -> Result<(proxy::Proxy, Write), crate::Word> {
+        let next = self.draft.checked_keeping(&self.proxy)?;
+        let had_password = self.facts.proxy_password == Some(true);
+        let saved = next.clone();
+        let password = password.filter(|text| !text.is_empty());
+        let write: Write = Box::new(move |source| {
+            if let Some(password) = password.as_deref() {
+                source.set_proxy_password(Some(password))?;
+                match source.set_proxy(&saved) {
+                    Ok(aside) => Ok(aside),
+                    Err(why) => {
+                        if !had_password {
+                            let _ = source.set_proxy_password(None);
+                        }
+                        Err(why)
+                    }
+                }
+            } else {
+                source.set_proxy(&saved)
+            }
+        });
+        Ok((next, write))
     }
 
     pub(super) fn same_draft(&mut self, before: &Self) {
@@ -335,7 +354,7 @@ impl Known {
 
 impl FreshSettings {
     pub(super) fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
-        if key.starts_with(proxy::PREFIX) { self.known.keep_proxy(key, value) } else { self.known.keep(key, value) }
+        if key.starts_with(proxy::PREFIX) { None } else { self.known.keep(key, value) }
     }
 }
 

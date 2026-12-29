@@ -328,6 +328,23 @@ impl Form {
         true
     }
 
+    pub fn secret_typed(&self, key: &str, cx: &gpui::App) -> Option<SharedString> {
+        let field = self.field(key).filter(|field| field.blocked.is_empty())?;
+        if !matches!(field.control, Control::Secret { .. }) {
+            return None;
+        }
+        self.inputs.get(key)?.0.read(cx).held(cx)
+    }
+
+    pub fn clear_secret(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.field(key).map(|field| &field.control), Some(Control::Secret { .. })) {
+            return false;
+        }
+        let Some((input, _)) = self.inputs.get(key) else { return false };
+        input.update(cx, |input, cx| input.set_text("", window, cx));
+        true
+    }
+
     pub fn is_searching(&self) -> bool {
         self.spec.search && !self.query.is_empty()
     }

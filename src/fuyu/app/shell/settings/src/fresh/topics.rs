@@ -230,6 +230,9 @@ impl FreshSettings {
         self.topics.docks.leave();
         self.topics.watching = None;
         self.topics.replay = None;
+        if self.at == super::backup::PAGE {
+            self.leave_backups();
+        }
     }
 
     pub(super) fn watch_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -332,12 +335,55 @@ impl FreshSettings {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose_deputy(None, window, cx),
             FormEvent::Press(key) if key.as_ref() == proxy::SAVE => {
                 self.take_topic_typed();
-                match self.known.save_proxy() {
-                    Ok(write) => {
-                        self.tell(write, window, cx);
-                        self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
+                let lang = Theme::of(cx).lang;
+                let pending_password = self.form.read(cx).secret_typed(proxy::PASSWORD, cx).map(|text| text.to_string());
+                let has_pending_password = pending_password.is_some();
+                let pasted_auth = self.known.draft.drops_credentials();
+                let prev_proxy = self.known.proxy.clone();
+                match self.known.save_proxy(pending_password) {
+                    Ok((next, write)) => {
+                        let title = if has_pending_password {
+                            crate::row::say(("网络与密码", "Network and password"), lang)
+                        } else {
+                            Word::TabNetwork.shared(lang)
+                        };
+                        self.changes += 1;
+                        self.problem = None;
+                        self.save(
+                            write,
+                            move |this, result, window, cx| {
+                                match result {
+                                    Ok(aside) => {
+                                        this.known.proxy = next.clone();
+                                        this.known.draft = proxy::Draft::of(&next);
+                                        if has_pending_password {
+                                            this.known.facts.proxy_password = Some(true);
+                                            this.form.update(cx, |form, cx| {
+                                                form.clear_secret(proxy::PASSWORD, window, cx);
+                                            });
+                                        }
+                                        this.remember(proxy::SAVE.into(), title, Some(Before::Proxy(Box::new(prev_proxy))), cx);
+                                        if let Some(path) = aside {
+                                            this.say_problem(Word::SetAside, &path.display().to_string(), cx);
+                                        } else if pasted_auth {
+                                            this.problem = Some(super::changes::Problem {
+                                                what: crate::row::say(("链接里的账号和密码未自动保存", "Credentials in the link were not saved"), lang),
+                                                why: crate::row::say(("请在「用户名」和「密码」栏重新填写并确认", "Re-enter and confirm them in User name and Password"), lang),
+                                                is_note: true,
+                                            });
+                                        }
+                                    }
+                                    Err(why) => this.say_problem(Word::NotSaved, &why, cx),
+                                }
+                                this.fill(window, cx);
+                                this.panels.look_again(&this.known, cx);
+                                cx.notify();
+                            },
+                            window,
+                            cx,
+                        );
                     }
-                    Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
+                    Err(why) => self.say_problem(Word::NotSaved, why.text(lang), cx),
                 }
             }
             FormEvent::Press(key) => {
@@ -513,6 +559,58 @@ impl FreshSettings {
         } else if commands::parts(key).is_some() {
             let Some(keys) = text() else { return false };
             return self.set_keys(key, keys, window, cx);
+        } else if key == proxy::PASSWORD {
+            let Value::Text(text) = value else { return false };
+            let password = Some(text.to_string()).filter(|text| !text.is_empty());
+            let has_password = password.is_some();
+            let lang = Theme::of(cx).lang;
+            let title = crate::row::say(("密码", "Password"), lang);
+            self.changes += 1;
+            self.problem = None;
+            self.save(
+                move |source| source.set_proxy_password(password.as_deref()),
+                move |this, result, window, cx| {
+                    match result {
+                        Ok(()) => {
+                            this.known.facts.proxy_password = Some(has_password);
+                            this.remember_as(proxy::PASSWORD.into(), title, None, Stage::Saved, cx);
+                        }
+                        Err(why) => this.say_problem(Word::NotSaved, &why, cx),
+                    }
+                    this.fill(window, cx);
+                    this.panels.look_again(&this.known, cx);
+                },
+                window,
+                cx,
+            );
+            return false;
+        } else if key.starts_with(proxy::PREFIX) {
+            let is_host = key == "proxy/host";
+            match self.known.keep_proxy(key, value) {
+                Ok(Some(write)) => {
+                    self.topics.typed.clear();
+                    self.tell(write, window, cx);
+                }
+                Ok(None) => {
+                    let lang = Theme::of(cx).lang;
+                    if is_host && self.known.draft.drops_credentials() {
+                        self.problem = Some(super::changes::Problem {
+                            what: crate::row::say(("链接里的账号和密码不会自动保存", "Credentials in the link are not saved automatically"), lang),
+                            why: crate::row::say(("请在下方「用户名」和「密码」栏重新填写并确认", "Re-enter and confirm them in User name and Password below"), lang),
+                            is_note: true,
+                        });
+                    } else {
+                        self.problem = None;
+                    }
+                    self.fill(window, cx);
+                    return false;
+                }
+                Err(why) => {
+                    self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx);
+                    self.fill(window, cx);
+                    return false;
+                }
+            }
         } else if let Some(write) = self.written(key, value) {
             self.tell(write, window, cx);
             if key.starts_with(desktop::PREFIX) {
