@@ -7,7 +7,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use app_kit::{
-    Amount, Lang, Opt, Size, Theme, Tone,
+    Amount, Lang, Opt, Ring, Size, Theme, Tone,
     badge::Badge,
     entry::{Entry, Shape},
     button::{Button, ButtonStyle},
@@ -24,7 +24,7 @@ use app_kit::{
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, px, transparent_black,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder,
 };
 
 use super::{
@@ -372,7 +372,7 @@ impl FreshSettings {
 
     fn market_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let to = cx.weak_entity();
-        let sheet = Theme::of(cx).on_sheet(self.ground);
+        let sheet = Theme::of(cx);
         let maker = maker_switch(self.market.narrowed.maker, lang, &to, |this, maker, _| {
             this.market.narrowed.maker = maker;
             this.reset_market_scroll();
@@ -466,8 +466,7 @@ impl FreshSettings {
                 cx.notify();
             });
         });
-        let sheet = theme.on_sheet(self.ground);
-        board((view, columns), sections, &self.market.closed, &sheet, |good| good.id.clone(), |good| {
+        board((view, columns), sections, &self.market.closed, theme, |good| good.id.clone(), |good| {
             if view == View::List { self.good(good, theme, cx) } else { self.good_cell(good, view, lang, cx) }
         }, fold).lines
     }
@@ -523,7 +522,7 @@ impl FreshSettings {
         let nothing = goods.is_empty().then(|| Self::market_nothing(shop, lang));
         let lines = self.market_lines(goods, View::Split, 1, theme, cx);
         let list = div().id("market-list").size_full().flex().flex_col().overflow_y_scroll().track_scroll(&self.market.side).children(lines);
-        let card = theme.on_sheet(self.ground).colors.card;
+        let card = theme.colors.card;
         let right = match chosen {
             Some(good) => {
                 let cancel = self.cancel_button(good, lang, cx);
@@ -716,7 +715,7 @@ impl FreshSettings {
     fn good(&self, good: &Good, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let title = said(&good.title, lang);
-        let colors = theme.on_sheet(self.ground).colors;
+        let colors = theme.colors;
         let versions = match &good.installed {
             Some(installed) if good.can_update => format!("{installed} → {}", good.version),
             Some(installed) => installed.clone(),
@@ -745,11 +744,9 @@ impl FreshSettings {
             .px(theme.space(Size::S))
             .py(theme.space(Size::Xs))
             .rounded(unit(Entry::ROUND))
-            .border(px(1.5))
-            .border_color(transparent_black())
+            .ring(theme)
             .cursor_pointer()
             .hover(move |style| style.bg(colors.hover.opacity(0.5)))
-            .focus_visible(move |style| style.border_color(colors.focus))
             .on_click(move |_, _, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.market.opened = Some(id.clone());

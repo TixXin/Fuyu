@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, Tip, by_keyboard}, icon::Icon, strip::RESTING, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{control::{Choose, Outlined, Ring, Tip, by_keyboard, plain_key}, icon::Icon, strip::RESTING, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const DOT: f32 = 34.0;
 const APART: f32 = 4.0;
@@ -69,8 +69,8 @@ impl RenderOnce for Capsule {
             .rounded_full()
             .bg(theme.glass())
             .shadow(theme.glass_edge())
-            .border(px(1.5))
-            .border_color(if ringed { colors.focus } else { transparent_black() });
+            .ring_when(ringed, &theme)
+            .chosen(!ringed, &theme);
         let ids: Vec<_> = options.iter().map(|option| option.id.clone()).collect();
         let by_key = on_pick.clone();
         div()
@@ -88,12 +88,9 @@ impl RenderOnce for Capsule {
             .flex()
             .gap(unit(APART))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                if event.keystroke.modifiers.modified() {
-                    return;
-                }
-                let to = match event.keystroke.key.as_str() {
-                    "left" => at.checked_sub(1),
-                    "right" => Some(at + 1),
+                let to = match plain_key(event) {
+                    Some("left") => at.checked_sub(1),
+                    Some("right") => Some(at + 1),
                     _ => return,
                 };
                 cx.stop_propagation();
@@ -117,12 +114,11 @@ impl RenderOnce for Capsule {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .opacity(if is_picked { 1.0 } else { RESTING })
-                    .when(!is_picked, |made| made.hover(|style| style.opacity(1.0)))
+                    .when(!is_picked, |made| made.hover(move |style| style.bg(colors.hover)))
                     .active(|style| style.opacity(0.5))
                     .when_some(pick, |made, pick| made.on_click(move |_, window, cx| pick(id.clone(), window, cx)))
                     .tip(option.name, &theme)
-                    .child(Icon::new(option.icon).size(Size::M).paint(if is_picked { Tone::Plain } else { Tone::Dim }))
+                    .child(Icon::new(option.icon).size(Size::M).paint(if is_picked { Tone::Plain } else { RESTING }))
             }))
     }
 }

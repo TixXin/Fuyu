@@ -1,5 +1,5 @@
 mod corner;
-mod dock;
+pub(crate) mod dock;
 mod foot;
 mod grips;
 mod shine;

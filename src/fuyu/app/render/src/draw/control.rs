@@ -109,7 +109,7 @@ fn slider_of(slider: Slider, made: &view::Slider, slot: Option<SharedString>, at
 pub(super) fn slider(made: &view::Slider, id: SharedString, at: &At) -> AnyElement {
     let slot = if at.still { None } else { at.shared.drawn.borrow().writers.slider(made, &at.row, &id) };
     let id = slot.clone().unwrap_or(id);
-    let mut slider = Slider::new(id, made.name.clone(), made.min, made.max, made.value).step(made.step).clock(made.clock).reading(made.clock).wheel_step(made.wheel);
+    let mut slider = Slider::new(id, made.name.clone(), made.min, made.max, made.value).step(made.step).clock(made.clock).reading(made.clock).wheel(true).wheel_step(made.wheel);
     if let Some(runs) = made.runs {
         slider = slider.runs(runs.from, runs.rate);
     }

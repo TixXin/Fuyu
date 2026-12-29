@@ -77,7 +77,7 @@ mod words;
 
 pub use arrive::Arrive;
 pub use assets::{Assets, has_icon, icon_names};
-pub use control::{Choose, Cut, Draw, Opt, Press, Tip, monotonic, plain_key};
+pub use control::{Choose, Cut, Draw, Opt, Press, Ring, Tip, monotonic, plain_key};
 pub use drag_out::DragOut;
 pub use live::{Amount, Live, Pace};
 pub use paste_hold::hold_while_pasting;

@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use gpui::{App, Context, ElementId, EventEmitter, FocusHandle, ScrollHandle, SharedString, Window, px};
+use gpui::{App, Context, ElementId, EventEmitter, FocusHandle, Rems, ScrollHandle, SharedString, Window, px};
 
 use super::{APART, GAP, NavItem, NavSection, ROW, SIDE};
-use crate::{control::by_keyboard, theme::unit, tween::Tween};
+use crate::{control::by_keyboard, theme::{Theme, unit}, tween::Tween};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NavPicked(pub SharedString);
@@ -56,9 +56,9 @@ pub(super) struct Metrics {
 }
 
 impl Metrics {
-    pub(super) fn new(window: &Window) -> Self {
-        let snap = |size| f32::from(window.pixel_snap(unit(size).to_pixels(window.rem_size())));
-        Self { row: snap(ROW), gap: snap(GAP), apart: snap(APART), side: snap(SIDE) }
+    pub(super) fn new(theme: &Theme, window: &Window) -> Self {
+        let snap = |size: Rems| f32::from(window.pixel_snap(size.to_pixels(window.rem_size())));
+        Self { row: snap(theme.grown(ROW)), gap: snap(unit(GAP)), apart: snap(unit(APART)), side: snap(unit(SIDE)) }
     }
 
     fn step(self) -> f32 {

@@ -28,6 +28,7 @@ const WAY: f32 = 104.0;
 const NAME: f32 = 176.0;
 const ROW: f32 = 40.0;
 const HEAD: f32 = 34.0;
+const REACH: f32 = 28.0;
 const DASH: f32 = 10.0;
 const INDENT: f32 = 30.0;
 const LARGE: f32 = 1.1;
@@ -255,7 +256,7 @@ impl SwitchTable {
                 .tip(tip, theme)
                 .gap(theme.space(Size::Xs))
                 .when(short, |made| made.h(theme.control_height(Size::S)).pl(theme.space(Size::Xs)).pr(theme.space(Size::M)).edged(colors.line).hover(move |style| style.bg(colors.hover)))
-                .when(!short, |made| made.p(unit(3.0)))
+                .when(!short, |made| made.h(unit(REACH)).px(unit(5.0)).hover(move |style| style.bg(colors.hover)))
                 .child(track(one.on, true, theme).when(blocked, |made| made.opacity(FADED)))
                 .when(short, |made| made.child(div().sized(theme, Size::S).text_color(if one.on { colors.text } else { colors.dim }).child(words)))
                 .into_any_element();

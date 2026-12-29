@@ -309,7 +309,7 @@ impl FreshSettings {
 
     fn plugin_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let to = cx.weak_entity();
-        let sheet = Theme::of(cx).on_sheet(self.ground);
+        let sheet = Theme::of(cx);
         let filter = self.shelf.filter;
         let maker = maker_switch(filter.maker, lang, &to, |this, maker, _| this.shelf.narrow(|filter| filter.maker = maker));
         let narrowed = filter_button(filter.count(), lang, &to, |this| this.shelf.narrow(|filter| *filter = Filter { maker: filter.maker, category: filter.category, ..Filter::default() }), groups);
@@ -397,7 +397,7 @@ impl FreshSettings {
     fn plugin_lines(&mut self, view: View, columns: usize, cards: Vec<usize>, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let previous = self.shelf.visible.take();
         let sections = self.plugin_sections(cards, lang);
-        let theme = Theme::of(cx).on_sheet(self.ground);
+        let theme = Theme::of(cx);
         let to = cx.entity().downgrade();
         let fold = {
             let to = to.clone();
@@ -480,7 +480,7 @@ impl FreshSettings {
                 self.plugin_scroll(lines).into_any_element()
             }
         };
-        let sheet = Theme::of(cx).on_sheet(self.ground);
+        let sheet = Theme::of(cx);
         let latest = self.topic_feedback(&sheet, cx);
         let bottom = if latest.is_some() { sheet.space(Size::S) } else { unit(SideShell::INSET) };
         let body = div()

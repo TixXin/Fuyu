@@ -1,4 +1,4 @@
-use app_kit::{Lang, Size, Theme, Tone, button::Button, text::Text, unit};
+use app_kit::{Lang, Ring, Size, Theme, Tone, button::Button, text::Text, unit};
 use app_shell_core::{
     open::{collapse::{CollapseMode, Trigger}, scenes::When},
     place::MonitorFollow,
@@ -90,7 +90,6 @@ impl FreshSettings {
             window.use_keyed_state(("display-focus", index), cx, |_, cx| cx.focus_handle()).read(cx).clone()
         }).collect();
         let map = div().relative().w_full().max_w(unit((136.0 * wide / tall).clamp(100.0, 620.0))).mx_auto().h(unit(136.0));
-        let focus_color = theme.colors.focus;
         let monitors = displays.iter().enumerate().map(|(index, (screen, here))| {
             let at = screen.area;
             let label = if screen.primary { say(("主屏", "Main"), theme.lang).to_string() } else { (index + 1).to_string() };
@@ -129,11 +128,11 @@ impl FreshSettings {
             div().absolute().left(relative((at.left - left) as f32 / wide)).top(relative((at.top - top) as f32 / tall))
                 .w(relative(at.width() as f32 / wide)).h(relative(height / tall)).p(unit(2.0))
                 .child(div().id(("display", index)).role(gpui::Role::Button).aria_label(aria).relative().size_full().rounded_md().overflow_hidden()
-                    .bg(theme.colors.line_strong).border_1().border_color(if *here { accent } else { theme.colors.line })
+                    .bg(theme.colors.line_strong).ring(theme).border_color(if *here { accent } else { theme.colors.line })
                     .flex().items_center().justify_center().child(work).children(notch).children(marker)
                     .child(div().relative().child(label))
                     .when(!manual, |made| made.aria_disabled(true))
-                    .when(manual, |made| made.track_focus(&handle.tab_stop(true)).focus_visible(move |style| style.border_color(focus_color))
+                    .when(manual, |made| made.track_focus(&handle.tab_stop(true))
                         .cursor_pointer().drag_over::<Moving>(move |style, _, _, _| style.border_color(accent))
                         .on_drop(move |_: &Moving, _, cx| {
                             let _ = drop_at.update(cx, |this, cx| this.move_island(&landing, cx));

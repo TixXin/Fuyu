@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Ring, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Ring, Tip, by_keyboard, clipped, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}, words::Word};
 
 pub use rail::NavRail;
 pub use state::{NavPicked, NavState};
@@ -16,6 +16,7 @@ pub(crate) const APART: f32 = 10.0;
 pub(crate) const SIDE: f32 = 8.0;
 const ROUND: f32 = 8.0;
 const INSIDE: f32 = 10.0;
+const REACH: f32 = 26.0;
 const LINE_AT: f32 = INSIDE + 8.0;
 const INDENT: f32 = LINE_AT + 7.0;
 
@@ -153,8 +154,8 @@ fn act(item: &NavItem, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>)
         .role(Role::Button)
         .aria_label(name.clone())
         .flex_none()
-        .size(unit(22.0))
-        .mr(unit(-4.0))
+        .size(unit(REACH))
+        .mr(unit(-6.0))
         .rounded(unit(6.0))
         .flex()
         .items_center()
@@ -170,15 +171,30 @@ fn act(item: &NavItem, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>)
         .child(Icon::new(icon).size(Size::S)))
 }
 
-fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>) -> impl IntoElement + use<> {
+struct Around<'a> {
+    nav: &'a ElementId,
+    state: &'a Entity<NavState>,
+    on_act: Option<&'a Choose<SharedString>>,
+    theme: &'a Rc<Theme>,
+}
+
+fn row(item: &NavItem, picked: bool, live: bool, around: &Around, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+    let Around { nav, state, on_act, theme } = *around;
     let colors = theme.colors;
+    let (words, whole) = clipped((nav.clone(), item.id.clone()), item.label.clone(), window, cx);
+    let says = item.mark.as_ref().map(|mark| mark.says.clone()).unwrap_or_default();
+    let tip = match (whole.is_empty(), says.is_empty()) {
+        (false, false) => format!("{whole}\n{says}").into(),
+        (false, true) => whole,
+        _ => says,
+    };
     let (id, press) = (item.id.clone(), state.clone());
     let tone = if picked { Tone::Plain } else { Tone::Dim };
     div()
         .id(ElementId::from(item.id.clone()))
         .flex_none()
         .w_full()
-        .h(unit(ROW))
+        .h(theme.grown(ROW))
         .px(unit(INSIDE))
         .rounded(unit(ROUND))
         .flex()
@@ -189,13 +205,14 @@ fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, on_ac
             made.role(Role::Tab)
                 .aria_label(item.label.clone())
                 .aria_selected(picked)
-                .when_some(item.mark.clone(), |made, mark| made.aria_description(mark.says.clone()).tip(mark.says, theme))
+                .when_some(item.mark.clone(), |made, mark| made.aria_description(mark.says))
+                .tip(tip, theme)
                 .cursor_pointer()
                 .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
                 .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
         })
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
-        .child(div().flex_1().min_w_0().cut().sized(theme, Size::M).child(item.label.clone()))
+        .child(words.flex_1().sized(theme, Size::M))
         .children(item.mark.as_ref().map(|mark| Badge::new(BadgeKind::Count(mark.count)).paint(mark.tone)))
         .children(act(item, on_act.filter(|_| live), theme))
 }
@@ -209,7 +226,7 @@ impl RenderOnce for SideNav {
         let Self { id, state, sections, foot, foot_action, on_act } = self;
         let theme = Theme::of(cx);
         let colors = theme.colors;
-        let metrics = state::Metrics::new(window);
+        let metrics = state::Metrics::new(&theme, window);
         let (bodies, keys) = state.update(cx, |state, cx| state.settle(&sections, &foot, metrics, window, cx));
         let now = state.read(cx);
         let (picked, handle, scroll) = (now.picked().clone(), now.handle.clone(), now.scroll.clone());
@@ -219,18 +236,19 @@ impl RenderOnce for SideNav {
         let foot_height = if foot.is_empty() { 0.0 } else { metrics.side * 2.0 + metrics.height(foot.len()) };
         let pill = now.pill(window, cx);
         let reach = foot_height * pill.as_ref().map_or(0.0, |pill| pill.in_foot);
-        let action_width = if foot_action.is_some() { ROW + GAP * 2.0 } else { 0.0 };
+        let action_width = if foot_action.is_some() { ROW * theme.font_scale.max(1.0) + GAP * 2.0 } else { 0.0 };
         let pill = pill.map(|state::Pill { at, inside, in_foot }| div()
             .absolute()
             .left(unit(SIDE + INDENT * inside))
             .right(unit(SIDE + action_width * in_foot))
             .top(px(at + above * (1.0 - in_foot) + seen * in_foot))
-            .h(unit(ROW))
+            .h(theme.grown(ROW))
             .rounded(unit(ROUND))
             .bg(colors.hover)
             .border(ring_width(&theme))
             .border_color(if ringed { colors.focus } else { colors.edge_on }));
         let under = div().absolute().top_0().left_0().right_0().h(px(seen + reach)).overflow_hidden().children(pill);
+        let around = Around { nav: &id, state: &state, on_act: on_act.as_ref(), theme: &theme };
         let mut list = div().w_full().px(unit(SIDE)).pb(unit(SIDE));
         for (at, ((key, section), body)) in sections.iter().zip(bodies).enumerate() {
             let is_open = body.expanded;
@@ -249,7 +267,7 @@ impl RenderOnce for SideNav {
                     .when_some(body.focus, |made, handle| made.track_focus(&handle.tab_index(0).tab_stop(lively(cx))))
                     .relative()
                     .w_full()
-                    .h(unit(ROW))
+                    .h(theme.grown(ROW))
                     .mb(unit(GAP))
                     .px(unit(INSIDE))
                     .rounded(unit(ROUND))
@@ -280,7 +298,10 @@ impl RenderOnce for SideNav {
                             .focusable()
                             .tab_stop(lively(cx) && has_id)
                             .flex_none()
-                            .p(unit(4.0))
+                            .size(unit(REACH))
+                            .flex()
+                            .items_center()
+                            .justify_center()
                             .rounded(unit(6.0))
                             .ring(&theme)
                             .hover(move |style| style.bg(colors.hover))
@@ -305,7 +326,7 @@ impl RenderOnce for SideNav {
                     .id((key.clone(), "hint"))
                     .when(is_open, |made| made.role(Role::Label).aria_label(section.empty.clone()))
                     .flex_none()
-                    .h(unit(ROW))
+                    .h(theme.grown(ROW))
                     .px(unit(INSIDE))
                     .flex()
                     .items_center()
@@ -314,6 +335,7 @@ impl RenderOnce for SideNav {
                     .child(div().min_w_0().cut().child(section.empty.clone()))
             });
             let items = if drawn { &section.items[..] } else { &[] };
+            let items: Vec<_> = items.iter().map(|item| row(item, item.id == picked, is_open, &around, window, cx)).collect();
             list = list.child(
                 div()
                     .w_full()
@@ -332,13 +354,14 @@ impl RenderOnce for SideNav {
                             .flex_col()
                             .gap(unit(GAP))
                             .children(line)
-                            .children(items.iter().map(|item| row(item, item.id == picked, is_open, &state, on_act.as_ref(), &theme)))
+                            .children(items)
                             .children(nothing),
                     ),
             );
         }
         let has_pages = keys.has_pages();
         let foot = (!foot.is_empty()).then(|| {
+            let items: Vec<_> = foot.iter().map(|item| row(item, item.id == picked, true, &around, window, cx)).collect();
             div()
                 .relative()
                 .flex_none()
@@ -349,8 +372,8 @@ impl RenderOnce for SideNav {
                 .gap(unit(GAP * 2.0))
                 .when(!sections.is_empty(), |made| made.child(divider(SIDE * 0.5, SIDE + INSIDE, &theme)))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(unit(GAP))
-                    .children(foot.iter().map(|item| row(item, item.id == picked, true, &state, on_act.as_ref(), &theme))))
-                .when_some(foot_action, |made, action| made.child(div().flex_none().size(unit(ROW)).child(action)))
+                    .children(items))
+                .when_some(foot_action, |made, action| made.child(div().flex_none().size(theme.grown(ROW)).child(action)))
         });
         let measured = scroll.clone();
         div()

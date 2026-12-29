@@ -82,8 +82,8 @@ use app_kit::{
 };
 use futures::{FutureExt, future::Shared};
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    MouseButton, NavigationDirection, ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    AnyElement, AnyWindowHandle, App, AppContext, Context, Div, Entity, InteractiveElement, IntoElement,
+    MouseButton, NavigationDirection, ParentElement, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, point, px, size,
 };
 use serde::{Deserialize, Serialize};
@@ -184,6 +184,10 @@ pub struct FreshSettings {
     _heard: Vec<Subscription>,
 }
 
+pub fn worn_ground(kept: &Preferences) -> Ground {
+    kept.get::<String>(GROUND).ok().flatten().and_then(|id| Ground::find(&id)).unwrap_or_default()
+}
+
 impl FreshSettings {
     #[cfg(test)]
     pub(crate) fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -205,7 +209,7 @@ impl FreshSettings {
     fn with_stage(opened: OpenFresh, hidden: bool, stage: Stage, mut sizes: Sizes, window: &mut Window, cx: &mut Context<Self>) -> Self {
         keys::bind(cx);
         let OpenFresh { source, kept, .. } = opened;
-        let ground = kept.get::<String>(GROUND).ok().flatten();
+        let ground = worn_ground(&kept);
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
         sizes.opened(window, cx);
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
@@ -322,9 +326,7 @@ impl FreshSettings {
             flushing: None,
             on_flush: None,
             window: window.window_handle(),
-            ground: ground
-                .and_then(|id| Ground::find(&id))
-                .unwrap_or_default(),
+            ground,
             kept,
             sides,
             options: false,
@@ -587,6 +589,18 @@ impl FreshSettings {
     }
 }
 
+impl FreshSettings {
+    fn sheet(&mut self, problem: Option<Stateful<Div>>, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let mut content = self.page(theme, window, cx);
+        if !pages::is_tab(&self.at) {
+            content = self.filled.dress(window, cx)(div()).size_full().child(content).into_any_element();
+        }
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
+        let review = self.review_entry(theme, cx);
+        div().size_full().flex().flex_col().children(review).children(problem).child(page).child(self.quit_dialog(theme.lang, cx))
+    }
+}
+
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
@@ -633,13 +647,6 @@ impl Render for FreshSettings {
             let words = message.size(Size::S).paint(Tone::Danger).lines(3);
             div().id("plugin-feedback").flex_none().px(unit(SideShell::INSET)).pt(theme.space(Size::L)).child(words)
         }));
-        let sheet = Rc::new(theme.on_sheet(self.ground));
-        let is_tab = pages::is_tab(&self.at);
-        let mut content = self.page(&sheet, window, cx);
-        if !is_tab {
-            content = self.filled.dress(window, cx)(div()).size_full().child(content).into_any_element();
-        }
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {
@@ -658,7 +665,7 @@ impl Render for FreshSettings {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });
         let ground = self.ground_button(lang, cx);
-        let review = self.review_entry(&sheet, cx);
+        let inside = cx.entity().downgrade();
         let shell = SideShell::new(&self.sides, self.ground)
             .appearance(self.panels.layout.style)
             .keys(keys::drawn(keys::SIDE))
@@ -668,7 +675,7 @@ impl Render for FreshSettings {
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
             .rail(rail)
-            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page).child(self.quit_dialog(lang, cx)));
+            .sheet(move |sheet, window, cx| inside.update(cx, |this, cx| this.sheet(problem, sheet, window, cx)).unwrap_or_else(|_| div()));
         div()
             .id("fresh-settings")
             .key_context(keys::CONTEXT)

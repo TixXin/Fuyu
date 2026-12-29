@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px};
 
-use crate::{glow::Glows, strip::{SideDrag, Strip, StripButton, WIDE}, theme::{Ground, Palette, Spec, Theme, scope, unit}, tween::Tween, words::Word};
+use crate::{glow::Glows, strip::{SideDrag, Strip, StripButton, WIDE}, theme::{Ground, Theme, scope, unit}, tween::Tween, words::Word};
 
 pub use icon::SideIcon;
 pub use sides::{Sides, SidesChanged};
@@ -31,32 +31,70 @@ pub struct ShellStyle {
 }
 
 impl ShellStyle {
-    fn apply(self, mut theme: Theme, ground: Ground, sheet: bool) -> Theme {
+    fn apply(self, mut theme: Theme, sheet: bool) -> Theme {
         if let Some(scale) = self.font_scale {
             theme.font_scale = scale;
         }
-        let base = if sheet { self.sheet } else { self.sidebar };
-        if base.is_some() || self.accent.is_some() || self.ink.is_some() {
-            theme.colors = Palette::new(&Spec {
-                look: theme.look,
-                contrast: theme.contrast,
-                base: Some(base.unwrap_or_else(|| if sheet { ground.sheet() } else { ground.base() })),
-                accent: self.accent,
-                ink: self.ink,
-                ..Spec::default()
-            });
-        }
-        theme
+        theme.tinted(if sheet { self.sheet } else { self.sidebar }, self.accent, self.ink)
     }
 }
 
 struct Shift {
-    from: Ground,
     to: Ground,
     along: Tween,
+    from: Option<[Theme; 2]>,
+    glow: (Ground, f32),
+}
+
+impl Shift {
+    fn new(ground: Ground) -> Self {
+        Self { to: ground, along: Tween::new(1.0), from: None, glow: (ground, 1.0) }
+    }
+
+    fn worn(&self, around: &Theme, style: ShellStyle, part: f32) -> [Theme; 2] {
+        let there = [style.apply(around.on(self.to), false), style.apply(around.on_sheet(self.to), true)];
+        match &self.from {
+            Some([base, sheet]) if part < 1.0 => [base.between(&there[0], part), sheet.between(&there[1], part)],
+            _ => there,
+        }
+    }
+
+    fn glow(&self, part: f32) -> (Ground, f32) {
+        let (from, shown) = self.glow;
+        if from == self.to {
+            (from, shown + (1.0 - shown) * part)
+        } else if part < 0.5 {
+            (from, shown * (1.0 - part * 2.0))
+        } else {
+            (self.to, part * 2.0 - 1.0)
+        }
+    }
+
+    fn turn(&mut self, to: Ground, around: &Theme, style: ShellStyle, cx: &App) {
+        if self.to == to {
+            return;
+        }
+        let part = self.along.seen(cx);
+        let (from, glow) = (self.worn(around, style, part), self.glow(part));
+        let mut along = Tween::new(0.0);
+        along.aim(1.0, cx);
+        *self = Self { to, along, from: Some(from), glow };
+    }
 }
 
 type Drawn = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
+type DrawnSheet = Box<dyn FnOnce(&Rc<Theme>, &mut Window, &mut App) -> AnyElement>;
+
+#[derive(IntoElement)]
+struct Sheet(DrawnSheet);
+
+impl RenderOnce for Sheet {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        (self.0)(&theme, window, cx)
+    }
+}
+
 type Tabs = (f32, [AnyElement; 2]);
 
 #[derive(IntoElement)]
@@ -72,7 +110,7 @@ pub struct SideShell {
     name: SharedString,
     sidebar: Option<Drawn>,
     rail: Option<Drawn>,
-    sheet: Option<AnyElement>,
+    sheet: Option<Sheet>,
 }
 
 fn is_narrow(wide: Pixels, one: f32, theme: &Theme) -> bool {
@@ -136,8 +174,8 @@ impl SideShell {
         self
     }
 
-    pub fn sheet(mut self, sheet: impl IntoElement) -> Self {
-        self.sheet = Some(sheet.into_any_element());
+    pub fn sheet<E: IntoElement>(mut self, draw: impl FnOnce(&Rc<Theme>, &mut Window, &mut App) -> E + 'static) -> Self {
+        self.sheet = Some(Sheet(Box::new(move |theme, window, cx| draw(theme, window, cx).into_any_element())));
         self
     }
 }
@@ -166,26 +204,17 @@ impl RenderOnce for SideShell {
         let radius = style.radius.unwrap_or(ROUND);
         let gap = style.gap.unwrap_or(GAP);
         let around = Theme::of(cx);
-        let shift = window.use_keyed_state(("side-ground", sides.entity_id()), cx, |_, _| Shift { from: ground, to: ground, along: Tween::new(1.0) });
-        shift.update(cx, |shift, cx| {
-            if shift.to != ground {
-                let mut along = Tween::new(0.0);
-                along.aim(1.0, cx);
-                *shift = Shift { from: shift.to, to: ground, along };
-            }
-        });
-        let (from, part) = (shift.read(cx).from, shift.read(cx).along.now(window, cx));
-        let worn = |on: fn(&Theme, Ground) -> Theme, sheet| {
-            let there = on(&around, ground);
-            Rc::new(style.apply(if part < 1.0 { on(&around, from).between(&there, part) } else { there }, ground, sheet))
-        };
-        let (theme, inner) = (worn(Theme::on, false), worn(Theme::on_sheet, true));
-        let glows = (part * 2.0 - 1.0).abs();
+        let shift = window.use_keyed_state(("side-ground", sides.entity_id()), cx, |_, _| Shift::new(ground));
+        shift.update(cx, |shift, cx| shift.turn(ground, &around, style, cx));
+        let shift = shift.read(cx);
+        let part = shift.along.now(window, cx);
+        let [theme, inner] = shift.worn(&around, style, part).map(Rc::new);
+        let (glowing, glows) = shift.glow(part);
         let one = f32::from(window.rem_size()) / 16.0;
         let kept = window.use_keyed_state(("side-glow", sides.entity_id()), cx, |_, _| Glows::default());
         let paint = kept.update(cx, |kept, cx| {
             kept.want(ground, radius * one, window, cx);
-            kept.paint(if part < 0.5 { from } else { ground })
+            kept.paint(glowing)
         });
         let is_narrow = is_narrow(window.viewport_size().width, one, &around);
         sides.update(cx, |sides, cx| sides.fit(is_narrow, cx));

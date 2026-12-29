@@ -686,7 +686,6 @@ words! {
     DiagnosticsReading: "正在整理", "Collecting";
     DiagnosticsCopy: "复制", "Copy";
     DiagnosticsCopied: "复制好了", "Copied";
-    HookAsk: "的审批由谁接", "approvals are taken by";
     ShopNothing: "市场里还没有插件", "There are no plugins in the market yet";
     ShopNotRead: "还没有读到市场", "The market has not been read yet";
     ShopNotReadHint: "连上网以后会自己再试", "It tries again by itself once you are online";

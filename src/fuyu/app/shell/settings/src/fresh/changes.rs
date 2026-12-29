@@ -356,7 +356,7 @@ impl FreshSettings {
             self.finish_secrets(cx);
         }
         if let Some(heading) = self.heading.take() {
-            self.sizes.finish_heading(heading.to(), heading.screen().map(str::to_owned));
+            self.sizes.finish_heading(heading.to(), heading.spot().cloned());
         }
         if let Some(write) = self.sizes.rest(SIZES, &self.kept) {
             self.writes.push(write);

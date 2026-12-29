@@ -475,7 +475,7 @@ impl FreshSettings {
 
     pub(super) fn drawer(&self, name: Word, lang: Lang, mut children: Vec<AnyElement>, cx: &Context<Self>) -> AnyElement {
         if matches!(name, Word::PluginSettings | Word::MarketOptions)
-            && let Some(node) = self.node_card(&Theme::of(cx).on_sheet(self.ground), cx)
+            && let Some(node) = self.node_card(&Theme::of(cx), cx)
         {
             children.push(node);
         }

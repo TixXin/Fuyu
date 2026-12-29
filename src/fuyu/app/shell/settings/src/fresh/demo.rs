@@ -13,7 +13,7 @@ use app_shell_core::{
 use app_shell_ui::{Notice, TrailEntry};
 use gpui::{AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::{FreshSettings, home::{Act, Does, Poke}, themes::island_colors};
+use super::{FreshSettings, home::{Act, Does, Poke}, themes::{fewer, island_colors}};
 use crate::row::{Say, say};
 
 const COLUMNS: u16 = 3;
@@ -192,7 +192,7 @@ impl FreshSettings {
             .child(pause).child(replay).child(stop).child(link).into_any_element()
     }
 
-    pub(super) fn demo(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn demo(&self, narrow: bool, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let colors = island_colors(&self.known.look.shown, theme);
         let playing = self.playing_now().map(|(act, _)| act);
@@ -235,8 +235,8 @@ impl FreshSettings {
                     .children(after.map(|after| div().flex_none().child(after))))
                 .child(wall)
         };
-        let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), MOVES).cards(moves);
-        let states = LookWall::new("demo-states", say(("岛上会出现什么", "What the island shows"), lang), COLUMNS).cards(states);
+        let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), fewer(MOVES, narrow)).cards(moves);
+        let states = LookWall::new("demo-states", say(("岛上会出现什么", "What the island shows"), lang), fewer(COLUMNS, narrow)).cards(states);
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
             .child(self.demo_controls(theme, cx))
             .children(reason.map(|message| Text::plain("demo-reason", say(message, lang)).size(Size::S).paint(Tone::Dim)))
