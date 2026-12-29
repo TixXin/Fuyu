@@ -283,7 +283,7 @@ impl FreshSettings {
                 return pressed.key != "tab";
             }
             Caught::Wait => return true,
-            Caught::NeedsMore => app_kit::Word::NeedsMore,
+            Caught::NeedsMore => Caught::MORE,
             Caught::NotThis => app_kit::Word::NotThisKey,
         };
         if let Some(listening) = &mut self.shortcuts.listening {

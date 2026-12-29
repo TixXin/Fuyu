@@ -10,11 +10,10 @@ use std::{
 
 use app_kernel::{Kernel, Plugin, SettingIssue, SettingsError, SettingsSnapshot, Status};
 use fuyu_api::{Manifest, Point, SettingKind};
-use fuyu_system_desktop::permission::State;
 use serde_json::Value;
 
 use super::{Desk, card, home, offers, pages};
-use crate::{Entry, Facts, Trouble, desktop, store};
+use crate::{Entry, Facts, Standing, Trouble, desktop, permissions, store};
 pub use snapshot::{PluginEdits, PluginSnapshot};
 use PluginPatchError::{Busy, Conflict, Invalid, NotInstalled, ReadFailed, Unavailable};
 
@@ -67,12 +66,12 @@ impl Desk {
         &self,
         read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
     ) -> Facts {
-        self.facts_from(self.granted(), Kernel::plugins, read)
+        self.facts_from(permissions::heard(self.granted()), Kernel::plugins, read)
     }
 
     fn facts_from(
         &self,
-        permissions: Vec<(&'static str, State)>,
+        permissions: Vec<Standing>,
         list: impl FnOnce(&Kernel) -> Vec<Plugin>,
         read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
     ) -> Facts {

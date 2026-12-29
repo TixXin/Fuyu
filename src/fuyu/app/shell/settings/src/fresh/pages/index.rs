@@ -12,7 +12,7 @@ use gpui::SharedString;
 
 pub(in crate::fresh) use nicknames::asks_to_reset;
 
-use super::{ABOUT, INSIDE, SettingsLayout, item, listed, plugin_of, plugin_page};
+use super::{ABOUT, INSIDE, SettingsLayout, item, plugin_of, plugin_page, visible};
 use crate::{
     Facts, Word,
     fresh::{appearance, known::Known},
@@ -241,7 +241,7 @@ impl Index {
         let mut changes = Changes::default();
         let mut moved = Vec::new();
         let plugins = plugin_pages(now.facts, lang);
-        let menu = layout.menu.iter().chain(&layout.more).filter_map(|id| listed(id));
+        let menu = visible(&layout.menu, now.facts).chain(visible(&layout.more, now.facts));
         for page @ (id, _, word, sources) in menu.chain([ABOUT]).chain(INSIDE.into_iter().map(|(_, page)| page)) {
             let at = index.pages.len();
             index.pages.push(item(page, lang, layout));

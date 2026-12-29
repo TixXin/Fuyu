@@ -70,6 +70,9 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
             add("mac", "hover_haptic_strength");
         }
     }
+    if is_mac {
+        fields.push(crate::permissions::CHECK.to_owned());
+    }
     fields.sort();
     fields
 }
@@ -99,7 +102,7 @@ fn the_new_menu_keeps_every_old_form_key_once() {
                 facts.at_login = Some(AtLogin::Off);
                 facts.updates = Some(News::default());
                 if is_mac {
-                    facts.permissions = vec![(ACCESSIBILITY, State::Missing)];
+                    facts.permissions = vec![(ACCESSIBILITY, Some(State::Missing))];
                 }
                 let mut island = IslandSettings::default();
                 if mode != WidthMode::Auto {
