@@ -1,10 +1,11 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::{Arc, Weak}};
 
-use app_kernel::{Kernel, News, Placed, PluginRecord, PluginState, Status};
+use app_kernel::{AnswerOutcome, Kernel, News, Package, Placed, PluginRecord, Status};
 use app_shell_ui::{HoverEntry, Island};
 use fuyu_api::Point;
 use fuyu_view::{Action, Hover};
 use gpui::{App, Context, SharedString};
+use tokio::sync::oneshot::{Receiver, error::TryRecvError};
 
 use super::{
     bridge::{At, Bridge, Msg},
@@ -28,7 +29,7 @@ struct Seen {
 
 struct Card {
     placed: Placed,
-    owner: PluginState,
+    owner: Weak<Package>,
     id: String,
     body: Action,
     failed: bool,
@@ -37,8 +38,34 @@ struct Card {
 
 struct Button {
     id: String,
-    action: Option<Action>,
-    seal: String,
+    binding: Binding,
+}
+
+enum Binding {
+    Disabled,
+    Plain(Action),
+    Sealed(Admission),
+}
+
+enum Admission {
+    Fresh,
+    Pending(Receiver<AnswerOutcome>),
+    Finished(AnswerOutcome),
+}
+
+impl Admission {
+    fn confirm(&mut self, submit: impl FnOnce() -> Receiver<AnswerOutcome>) {
+        if let Self::Pending(receipt) = self {
+            *self = Self::Finished(match receipt.try_recv() {
+                Ok(outcome) => outcome,
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Closed) => AnswerOutcome::Unknown,
+            });
+        }
+        if matches!(self, Self::Fresh | Self::Finished(AnswerOutcome::NotQueued)) {
+            *self = Self::Pending(submit());
+        }
+    }
 }
 
 impl Card {
@@ -58,22 +85,28 @@ impl Card {
         let Some(PluginRecord::Installed(now)) = states.get(self.placed.plugin.as_ref()) else { return false };
         now.saved_on() && !now.paused && !now.runtime_blocked && !now.update_pending
             && matches!(now.status, Some(Status::Running | Status::Idle))
-            && self.owner.same_package(now) == Some(true)
+            && self.owner.upgrade().is_some_and(|owner| now.matches_manifest(&owner.manifest) == Some(true))
             && kernel.placed(Point::Hover).iter().any(|placed| self.matches(placed))
     }
 
-    fn press(&mut self, id: &str) -> Option<(Action, String)> {
+    fn submit_or_plain(&mut self, id: &str, kernel: &Kernel) -> Option<Action> {
         if self.id == id {
-            return (!self.body.is_empty()).then(|| (self.body.clone(), String::new()));
+            return (!self.body.is_empty()).then(|| self.body.clone());
         }
-        let button = self.buttons.iter_mut().find(|button| button.id == id)?;
-        let action = if button.seal.is_empty() { button.action.clone()? } else { button.action.take()? };
-        Some((action, button.seal.clone()))
+        let index = self.buttons.iter().position(|button| button.id == id)?;
+        match &mut self.buttons[index].binding {
+            Binding::Disabled => None,
+            Binding::Plain(action) => Some(action.clone()),
+            Binding::Sealed(admission) => {
+                admission.confirm(|| kernel.press_hover(&self.placed, &self.owner, index));
+                None
+            }
+        }
     }
 }
 
 impl Hovers {
-    fn register(&mut self, placed: Placed, owner: PluginState, hover: Hover, failed: bool, count: usize) -> Card {
+    fn register(&mut self, placed: Placed, owner: Weak<Package>, hover: Hover, failed: bool, count: usize) -> Card {
         let mut issue = || {
             self.next_press += 1;
             format!("hover/{}/{}", placed.revision, self.next_press)
@@ -81,8 +114,13 @@ impl Hovers {
         let id = issue();
         let buttons = hover.buttons.into_iter().take(count).map(|button| Button {
             id: issue(),
-            action: (!failed && !button.disabled && !button.busy && !button.on.is_empty()).then_some(button.on),
-            seal: button.seal,
+            binding: if failed || button.disabled || button.busy || button.on.is_empty() {
+                Binding::Disabled
+            } else if button.seal.is_empty() {
+                Binding::Plain(button.on)
+            } else {
+                Binding::Sealed(Admission::Fresh)
+            },
         }).collect();
         Card { placed, owner, id, body: hover.on, failed, buttons }
     }
@@ -135,13 +173,14 @@ impl Bridge {
         hovered.chinese = self.chinese.get();
         for (placed, hover) in items {
             let Some(PluginRecord::Installed(owner)) = states.remove(placed.plugin.as_ref()) else { continue };
+            let owner = kernel.hover_owner(&placed.plugin, &owner).unwrap_or_default();
             let (svg, picture) = self.finders(kernel, &placed, cx);
             let page = first_page(kernel, &placed.plugin);
             let mut entry = convert::hover(&placed.plugin, &placed.surface.id, &hover, page, Assets { svg: &svg, picture: &picture });
             let at = At { plugin: placed.plugin.clone(), surface: placed.surface.clone() };
             let failed = self.failed.borrow().contains(&at);
             let card = before.remove(&entry.key)
-                .filter(|card| card.matches(&placed) && card.failed == failed && card.owner.same_package(&owner) == Some(true))
+                .filter(|card| card.matches(&placed) && card.failed == failed && card.owner.ptr_eq(&owner))
                 .unwrap_or_else(|| hovered.register(placed, owner, hover, failed, entry.buttons.len()));
             entry.revision = card.placed.revision;
             entry.press_id = Some(card.id.clone());
@@ -174,24 +213,20 @@ impl Bridge {
         hovered.seen.retain(|seen| *seen.at.plugin != *plugin);
     }
 
-    fn take_hover_press(&self, key: &SharedString, id: Option<&str>) -> Option<(At, Action, String)> {
-        let kernel = self.kernel()?;
+    pub(super) fn hover_pressed(&self, key: &SharedString, id: Option<String>) {
+        let Some(kernel) = self.kernel() else { return };
         let mut hovered = self.hovered.borrow_mut();
         let Hovers { seen, cards, .. } = &mut *hovered;
-        let seen = seen.iter().find(|seen| seen.key == *key)?;
-        let card = cards.get_mut(key)?;
-        if seen.at != card.at() || card.failed != self.failed.borrow().contains(&seen.at) || !card.current(&kernel) {
-            return None;
+        let Some(seen) = seen.iter().find(|seen| seen.key == *key) else { return };
+        let Some(card) = cards.get_mut(key) else { return };
+        if seen.at != card.at() || card.failed != self.failed.borrow().contains(&seen.at) {
+            return;
         }
-        let (action, seal) = card.press(id.unwrap_or(&seen.body_at_show))?;
-        Some((seen.at.clone(), action, seal))
-    }
-
-    pub(super) fn hover_pressed(&self, key: &SharedString, action: Option<String>) {
-        if let Some((at, action, seal)) = self.take_hover_press(key, action.as_deref())
-            && !self.retry_failed(&at, &action)
+        let id = id.as_deref().unwrap_or(&seen.body_at_show);
+        if let Some(action) = card.submit_or_plain(id, &kernel)
+            && card.current(&kernel) && !self.retry_failed(&seen.at, &action)
         {
-            self.act(&at, action, seal);
+            self.act(&seen.at, action, String::new());
         }
     }
 }
