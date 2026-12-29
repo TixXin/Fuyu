@@ -28,6 +28,8 @@ pub struct Motion {
     pub same_press: Duration,
     pub farewell: Duration,
     pub sink: Duration,
+    pub encore: Duration,
+    pub interlude: Duration,
     pub openings: Openings,
 }
 
@@ -57,6 +59,8 @@ impl Motion {
         same_press: Duration::from_millis(200),
         farewell: Duration::from_millis(1400),
         sink: Duration::from_millis(1200),
+        encore: Duration::from_millis(1800),
+        interlude: Duration::from_millis(400),
         openings: Openings::STANDARD,
     };
 
