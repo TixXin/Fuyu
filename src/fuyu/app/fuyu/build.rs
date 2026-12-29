@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-const NAME: &str = "Fuyu Next";
+const NAME: &str = "Fuyu";
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");

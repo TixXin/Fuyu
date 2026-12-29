@@ -1,7 +1,8 @@
 import { NAMES } from "../package.mjs";
 
 export const IDENTITIES = {
-  dev: { ...NAMES.dev, chineseName: "浮屿 Next" },
+  dev: { ...NAMES.dev, chineseName: "浮屿 Dev" },
+  next: { ...NAMES.next, chineseName: "浮屿" },
   release: { ...NAMES.release, chineseName: "浮屿" },
 };
 
@@ -73,13 +74,13 @@ function kinds(identity) {
 export function infoPlist(identity, version) {
   return {
     CFBundleDevelopmentRegion: "en",
-    CFBundleDisplayName: identity.productName,
+    CFBundleDisplayName: identity.displayName,
     CFBundleExecutable: identity.binary,
     CFBundleIconFile: "icon.icns",
     CFBundleIdentifier: identity.identifier,
     CFBundleInfoDictionaryVersion: "6.0",
     CFBundleLocalizations: LANGUAGES,
-    CFBundleName: identity.productName,
+    CFBundleName: identity.displayName,
     CFBundlePackageType: "APPL",
     CFBundleShortVersionString: version,
     CFBundleVersion: version,
@@ -94,8 +95,8 @@ export function infoPlist(identity, version) {
 
 export function texts(identity) {
   const said = {
-    CFBundleDisplayName: [identity.productName, identity.chineseName],
-    CFBundleName: [identity.productName, identity.chineseName],
+    CFBundleDisplayName: [identity.displayName, identity.chineseName],
+    CFBundleName: [identity.displayName, identity.chineseName],
     ...reasons(identity),
     ...Object.fromEntries(Object.entries(kinds(identity).names).map(([english, chinese]) => [english, [english, chinese]])),
   };

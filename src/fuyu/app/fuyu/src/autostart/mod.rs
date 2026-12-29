@@ -23,6 +23,8 @@ use self::service::{Service, ServiceAutostart};
 
 const RELEASE_NAME: &str = "com.tixxin.fuyu";
 const RELEASE_VALUE: &str = "Fuyu";
+const NEXT_NAME: &str = "com.tixxin.fuyu-next";
+const NEXT_VALUE: &str = "Fuyu Next";
 const MAX_WINDOWS_COMMAND_UTF16: usize = 260;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -326,6 +328,8 @@ impl WinAutostart {
 pub(crate) fn value_name(identity: &str) -> String {
     if identity == RELEASE_NAME {
         RELEASE_VALUE.to_owned()
+    } else if identity == NEXT_NAME {
+        NEXT_VALUE.to_owned()
     } else {
         format!("Fuyu Next ({identity})")
     }
