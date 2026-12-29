@@ -11,13 +11,16 @@ pub struct SettingsPlace {
     filter: Filter,
     plugins: String,
     scroll: f32,
-    list: f32,
+    #[serde(default)]
+    plugin_line: (usize, f32),
+    #[serde(default)]
+    market_line: (usize, f32),
 }
 
 impl FreshSettings {
     pub fn arrange(&mut self, layout: SettingsLayout, cx: &mut Context<Self>) {
-        self.panels.layout = layout;
-        self.panels.look_again(&self.known, cx);
+        self.panels.arrange(layout);
+        self.panels.look_again(cx);
     }
 
     pub fn bookmark(&mut self, window: &mut Window, cx: &mut Context<Self>) -> SettingsPlace {
@@ -30,12 +33,13 @@ impl FreshSettings {
             filter: self.shelf.filter,
             plugins: self.shelf.query.to_string(),
             scroll: self.scroll.offset().y.into(),
-            list: self.shelf.scroll.offset().y.into(),
+            plugin_line: self.shelf.listing.roll.place(),
+            market_line: self.market.listing.roll.place(),
         }
     }
 
     pub fn resume(&mut self, place: SettingsPlace, window: &mut Window, cx: &mut Context<Self>) {
-        let SettingsPlace { page, panel, search, filter, plugins, scroll, list } = place;
+        let SettingsPlace { page, panel, search, filter, plugins, scroll, plugin_line, market_line } = place;
         if pages::is_known(&page) {
             self.go(page.into(), window, cx);
             self.trail = super::trail::Trail::default();
@@ -47,8 +51,8 @@ impl FreshSettings {
         self.panels.panel = panel;
         self.panels.query = search.clone().into();
         self.panels.search.update(cx, |input, cx| input.set_text(search, window, cx));
-        self.panels.look_again(&self.known, cx);
-        self.pending_scroll = Some((scroll, list));
+        self.panels.look_again(cx);
+        self.pending_scroll = Some((scroll, plugin_line, market_line));
         self.restore_scroll(cx);
     }
 
@@ -67,9 +71,10 @@ impl FreshSettings {
         } else if matches!(self.at.as_ref(), pages::PLUGIN_LIST) && cards.is_empty() {
             return;
         }
-        if let Some((scroll, list)) = self.pending_scroll.take() {
+        if let Some((scroll, plugin_line, market_line)) = self.pending_scroll.take() {
             self.scroll.set_offset(point(px(0.0), px(scroll)));
-            self.shelf.scroll.set_offset(point(px(0.0), px(list)));
+            self.shelf.listing.roll.restore(plugin_line);
+            self.market.listing.roll.restore(market_line);
             cx.notify();
         }
     }

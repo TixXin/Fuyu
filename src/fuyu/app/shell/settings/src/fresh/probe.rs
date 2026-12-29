@@ -1,3 +1,5 @@
+use std::{any::Any, rc::Rc};
+
 use app_kit::form::{Form, FormEvent, Value};
 use gpui::{Context, Entity};
 
@@ -17,7 +19,7 @@ impl FreshSettings {
     }
 
     pub(crate) fn listed(&self) -> Vec<String> {
-        let (_, changed) = pages::Index::read(&self.known, app_kit::Lang::En, &super::SettingsLayout::default());
+        let (_, changed) = pages::Index::read(&self.known, app_kit::Lang::En, &super::SettingsLayout::default(), &Default::default());
         changed.iter().flat_map(|section| section.items.iter().map(|item| item.id.to_string())).collect()
     }
 
@@ -31,11 +33,19 @@ impl FreshSettings {
     }
 
     pub(crate) fn finds(&mut self, query: &str) -> Vec<(String, String, String)> {
-        let found = self.panels.found(query, &self.known);
+        let found = self.panels.found(query);
         let rows = found.iter().flat_map(|section| &section.items);
         rows.map(|item| {
             let field = pages::field_of(&item.id).unwrap_or_default().to_owned();
             (pages::page_of(&item.id).to_owned(), field, item.label.to_string())
         }).collect()
+    }
+
+    pub(crate) fn rounds(&self) -> (u64, u64) {
+        (self.known.stamp, self.panels.rounds())
+    }
+
+    pub(crate) fn arranged(&self) -> [Rc<dyn Any>; 2] {
+        [self.shelf.listing.lines.clone(), self.market.listing.lines.clone()]
     }
 }

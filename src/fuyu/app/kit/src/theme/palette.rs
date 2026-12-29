@@ -1,6 +1,6 @@
 use gpui::{Hsla, Rgba, hsla, transparent_black};
 
-use super::{Look, Skin, Spec, best_on, hex, legible, over, strong};
+use super::{Look, Skin, Spec, best_on, contrast, hex, legible, over, strong};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -64,6 +64,9 @@ struct Seeds {
     line: f32,
 }
 
+const READABLE: f32 = 4.5;
+const QUIETER: f32 = 0.06;
+
 const DARK: Seeds = Seeds { base: 0x03_0303, ink: 0xf8_f6f0, accent: 0x74_d6ff, good: 0x3a_e489, warn: 0xff_d166, danger: 0xff_7a7a, info: 0xa8_d8ea, card: 0.08, line: 0.10 };
 const LIGHT: Seeds = Seeds { base: 0xf2_f2f5, ink: 0x18_181e, accent: 0x0a_6db3, good: 0x1b_7f46, warn: 0x8a_6400, danger: 0xc0_283f, info: 0x0f_766e, card: 0.05, line: 0.12 };
 const ONYX_DARK: Seeds = Seeds { base: 0x00_0000, ink: 0xf3_f3f5, accent: 0x86_cbe9, good: 0x62_d66a, warn: 0xff_b656, danger: 0xec_7770, info: 0xb1_8aec, card: 0.06, line: 0.16 };
@@ -89,7 +92,11 @@ impl Palette {
         let light_ink = ink.l > base.l;
         let veil = |share: f32| ink.opacity(share);
         let surface = over(veil(seeds.card), base);
-        let readable = |color: u32| legible(hex(color), over(veil(0.16), base), 4.5);
+        let press = veil(if light_ink { 0.16 } else { 0.12 });
+        let deepest = if spec.base.is_some() { over(press, surface) } else { over(veil(0.16), base) };
+        let readable = |color: u32| legible(hex(color), deepest, READABLE);
+        let least = if light_ink { 0.60 } else { 0.68 };
+        let faint = (0..40_u8).map(|step| least + f32::from(step) * 0.01).find(|share| contrast(veil(*share), deepest) >= READABLE).unwrap_or(1.0);
         let accent = readable(spec.accent.unwrap_or(seeds.accent));
         let danger = readable(seeds.danger);
         Self {
@@ -99,7 +106,7 @@ impl Palette {
             sunken: if light_ink && base.l > 0.08 { black.opacity(0.35) } else { veil(if light_ink { 0.09 } else { 0.05 }) },
             popup: if light_ink { over(veil(0.12), base) } else { over(white.opacity(0.9), base) },
             hover: veil(if light_ink { 0.10 } else { 0.07 }),
-            press: veil(if light_ink { 0.16 } else { 0.12 }),
+            press,
             line: veil(seeds.line),
             line_strong: veil(seeds.line * 2.2),
             edge: transparent_black(),
@@ -108,8 +115,8 @@ impl Palette {
             track: veil(0.18),
             knob: white,
             text: ink,
-            dim: ink.opacity(0.74),
-            faint: ink.opacity(if light_ink { 0.60 } else { 0.68 }),
+            dim: veil((faint + QUIETER).clamp(0.74, 1.0)),
+            faint: veil(faint),
             accent,
             on_accent: best_on(accent),
             good: readable(seeds.good),

@@ -134,21 +134,21 @@ impl Category {
     }
 }
 
-pub(in crate::fresh) struct Section<T> {
+pub(in crate::fresh) struct Section {
     pub(in crate::fresh) key: &'static str,
     pub(in crate::fresh) title: Option<SharedString>,
-    pub(in crate::fresh) items: Vec<T>,
+    pub(in crate::fresh) items: Vec<usize>,
 }
 
-impl<T> Section<T> {
-    pub(in crate::fresh) fn whole(items: Vec<T>) -> Vec<Self> {
+impl Section {
+    pub(in crate::fresh) fn whole(items: Vec<usize>) -> Vec<Self> {
         vec![Self { key: "", title: None, items }]
     }
 
-    pub(in crate::fresh) fn by_category(items: Vec<T>, lang: Lang, of: impl Fn(&T) -> Category) -> Vec<Self> {
-        let mut parts: Vec<(Category, Vec<T>)> = Vec::new();
+    pub(in crate::fresh) fn by_category(items: Vec<usize>, lang: Lang, of: impl Fn(usize) -> Category) -> Vec<Self> {
+        let mut parts: Vec<(Category, Vec<usize>)> = Vec::new();
         for item in items {
-            let category = of(&item);
+            let category = of(item);
             match parts.iter_mut().find(|part| part.0 == category) {
                 Some(part) => part.1.push(item),
                 None => parts.push((category, vec![item])),
@@ -159,72 +159,78 @@ impl<T> Section<T> {
     }
 }
 
-pub(in crate::fresh) struct Board {
-    pub(in crate::fresh) lines: Vec<AnyElement>,
-    pub(in crate::fresh) places: HashMap<String, usize>,
+pub(in crate::fresh) type FoldSection = Rc<dyn Fn(&'static str, &mut App)>;
+
+#[derive(Debug, PartialEq)]
+pub(in crate::fresh) enum Line {
+    Head { key: &'static str, title: SharedString, count: usize, open: bool },
+    Row { items: Vec<usize>, first: bool, last: bool },
+    Gap,
 }
 
-type FoldSection = Rc<dyn Fn(&'static str, &mut App)>;
-
-pub(in crate::fresh) fn board<T>(
-    (view, columns): (View, usize),
-    sections: Vec<Section<T>>,
-    closed: &HashSet<&'static str>,
-    theme: &Theme,
-    id: impl Fn(&T) -> String,
-    mut draw: impl FnMut(&T) -> AnyElement,
-    fold: FoldSection,
-) -> Board {
+pub(in crate::fresh) fn board((view, columns): (View, usize), sections: Vec<Section>, closed: &HashSet<&'static str>) -> Vec<Line> {
     let mut lines = Vec::new();
-    let mut places = HashMap::new();
-    let colors = theme.colors;
-    for section in sections.into_iter().filter(|section| !section.items.is_empty()) {
-        let open = !closed.contains(section.key);
-        if let Some(title) = section.title {
-            let (fold, key) = (fold.clone(), section.key);
-            let button = Button::new(SharedString::from(format!("fold-{key}")), format!("{title} · {}", section.items.len()))
-                .icon(if open { "chevron-down" } else { "chevron-right" })
-                .style(ButtonStyle::Ghost)
-                .size(Size::S)
-                .expanded(open)
-                .on_press(move |_, cx| fold(key, cx));
-            lines.push(div().flex_none().w_full().flex().pb(unit(AROUND)).child(button).into_any_element());
-        }
+    for Section { key, title, items } in sections.into_iter().filter(|section| !section.items.is_empty()) {
+        let open = !closed.contains(key);
+        lines.extend(title.map(|title| Line::Head { key, title, count: items.len(), open }));
         if !open {
             continue;
         }
-        let rows = section.items.chunks(columns).count();
-        for (at, row) in section.items.chunks(columns).enumerate() {
-            let (first, last) = (at == 0, at + 1 == rows);
-            let mut line = div().flex_none().w_full().flex().gap(unit(if view == View::Cards { APART } else { BETWEEN }));
-            for item in row {
-                places.insert(id(item), lines.len());
-                let cell = div().flex_1().min_w_0().child(draw(item));
-                line = line.child(match view {
-                    View::Cards => cell.rounded(unit(Entry::ROUND)).bg(colors.card).border(px(1.0)).border_color(colors.line),
-                    _ => cell,
-                });
-            }
-            for _ in row.len()..columns {
-                line = line.child(div().flex_1().min_w_0());
-            }
-            let line = match view {
-                View::Cards => line.pb(unit(APART)),
-                View::Split => line.pb(unit(BETWEEN)),
-                View::List | View::Compact => line
-                    .bg(colors.card)
-                    .px(unit(AROUND))
-                    .pb(unit(if last { AROUND } else { BETWEEN }))
-                    .when(first, |made| made.pt(unit(AROUND)).rounded_t(unit(Entry::ROUND + AROUND)))
-                    .when(last, |made| made.rounded_b(unit(Entry::ROUND + AROUND))),
-            };
-            lines.push(line.into_any_element());
-            if last && matches!(view, View::List | View::Compact) {
-                lines.push(div().flex_none().h(unit(APART)).into_any_element());
-            }
+        let rows = items.len().div_ceil(columns);
+        lines.extend(items.chunks(columns).enumerate().map(|(at, row)| Line::Row { items: row.to_vec(), first: at == 0, last: at + 1 == rows }));
+        if matches!(view, View::List | View::Compact) {
+            lines.push(Line::Gap);
         }
     }
-    Board { lines, places }
+    lines
+}
+
+impl Line {
+    pub(in crate::fresh) fn items(&self) -> &[usize] {
+        match self {
+            Self::Row { items, .. } => items,
+            Self::Head { .. } | Self::Gap => &[],
+        }
+    }
+
+    pub(in crate::fresh) fn draw(&self, (view, columns): (View, usize), theme: &Theme, fold: &FoldSection, draw: impl Fn(usize) -> AnyElement) -> AnyElement {
+        let colors = theme.colors;
+        let (items, first, last) = match self {
+            Self::Head { key, title, count, open } => {
+                let (fold, key) = (Rc::clone(fold), *key);
+                let button = Button::new(SharedString::from(format!("fold-{key}")), format!("{title} · {count}"))
+                    .icon(if *open { "chevron-down" } else { "chevron-right" })
+                    .style(ButtonStyle::Ghost)
+                    .size(Size::S)
+                    .expanded(*open)
+                    .on_press(move |_, cx| fold(key, cx));
+                return div().w_full().flex().pb(unit(AROUND)).child(button).into_any_element();
+            }
+            Self::Row { items, first, last } => (items, *first, *last),
+            Self::Gap => return div().h(unit(APART)).into_any_element(),
+        };
+        let cells = items.iter().map(|&item| {
+            let cell = div().flex_1().min_w_0().child(draw(item));
+            if view == View::Cards { cell.rounded(unit(Entry::ROUND)).bg(colors.card).border(px(1.0)).border_color(colors.line) } else { cell }
+        });
+        let line = div()
+            .w_full()
+            .flex()
+            .gap(unit(if view == View::Cards { APART } else { BETWEEN }))
+            .children(cells)
+            .children((items.len()..columns).map(|_| div().flex_1().min_w_0()));
+        match view {
+            View::Cards => line.pb(unit(APART)),
+            View::Split => line.pb(unit(BETWEEN)),
+            View::List | View::Compact => line
+                .bg(colors.card)
+                .px(unit(AROUND))
+                .pb(unit(if last { AROUND } else { BETWEEN }))
+                .when(first, |made| made.pt(unit(AROUND)).rounded_t(unit(Entry::ROUND + AROUND)))
+                .when(last, |made| made.rounded_b(unit(Entry::ROUND + AROUND))),
+        }
+        .into_any_element()
+    }
 }
 
 pub(in crate::fresh) fn view_switch(view: View, lang: Lang, to: &WeakEntity<FreshSettings>, set: impl Fn(&mut FreshSettings, View, &mut gpui::Context<FreshSettings>) + 'static) -> TabPill {
@@ -332,4 +338,22 @@ pub(in crate::fresh) fn category_tabs(
                 });
             }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_group_keeps_its_head_and_open_ones_are_cut_into_rows() {
+        let section = |key: &'static str, items: Vec<usize>| Section { key, title: Some(key.into()), items };
+        let head = |key: &'static str, count, open| Line::Head { key, title: key.into(), count, open };
+        let row = |items: &[usize], first, last| Line::Row { items: items.to_vec(), first, last };
+        let sections = vec![section("on", (0..5).collect()), section("off", vec![7]), section("broken", Vec::new())];
+        assert_eq!(
+            board((View::Cards, 2), sections, &HashSet::from(["off"])),
+            [head("on", 5, true), row(&[0, 1], true, false), row(&[2, 3], false, false), row(&[4], false, true), head("off", 1, false)],
+        );
+        assert_eq!(board((View::List, 1), Section::whole(vec![3]), &HashSet::new()), [row(&[3], true, true), Line::Gap]);
+    }
 }

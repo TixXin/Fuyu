@@ -371,6 +371,8 @@ impl Render for Table {
             .children(empty)
             .child(bar(&theme, &self.state))
             .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<Pulled>, _, cx| this.pull(event, scale, cx)))
+            .capture_any_mouse_up(cx.listener(|this, _, _, _| this.pulled = None))
+            .on_mouse_up_out(gpui::MouseButton::Left, cx.listener(|this, _, _, _| this.pulled = None))
             .track_focus(&self.handle.clone().tab_stop(lively(cx)))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.handle.is_focused(window) && this.steer(&event.keystroke, cx) {

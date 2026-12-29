@@ -25,7 +25,7 @@ use crate::{
     Word, desktop, island,
     pages::{DESKTOP, GENERAL, LAYOUT, MARKET, TRAY},
     tray,
-    search::hits::Query,
+    search::text::Query,
 };
 
 const OUTDENT: f32 = 8.0;
@@ -99,10 +99,8 @@ fn go_to(this: &WeakEntity<FreshSettings>, page: &'static str) -> impl Fn(&mut W
 impl FreshSettings {
     pub(super) fn show_places(&mut self, cx: &mut Context<Self>) {
         let lang = Theme::of(cx).lang;
-        let mut initials = self.shelf.initials.borrow_mut();
-        let query = Query::new(&self.places.query, &mut initials, true);
-        let made = rows::made(&self.known, query, lang, |title| self.order_of(title, lang));
-        drop(initials);
+        let query = Query::new(&self.places.query, &self.shelf.spells);
+        let made = rows::made(&self.known, query.as_ref(), lang, |title| self.order_of(title, lang));
         self.places.rest = made.rest;
         let spec = SwitchTableSpec {
             name: pages::title(LAYOUT, &self.known.facts.cards, lang, &self.panels.layout),
@@ -217,7 +215,7 @@ impl FreshSettings {
                         this.reload(cx);
                     }
                 }
-                this.panels.look_again(&this.known, cx);
+                this.panels.look_again(cx);
                 this.show_places(cx);
                 cx.notify();
             },
@@ -262,7 +260,7 @@ impl FreshSettings {
             self.changes += 1;
             self.problem = None;
             self.send(write, cx);
-            self.panels.look_again(&self.known, cx);
+            self.panels.look_again(cx);
             if way == rows::WIDGETS {
                 self.reload(cx);
             }

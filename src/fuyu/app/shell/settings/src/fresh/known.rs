@@ -9,15 +9,15 @@ use app_shell_core::{
     wing::WingSettings,
 };
 
-use super::places::rows::owner;
 use crate::{
     Facts, FreshFacts, MacSettings, Offer, PluginPatchError, Source, desktop,
-    pages::Now,
+    pages::Now, permissions,
     proxy::{Draft, Proxy},
 };
 
 #[derive(Default)]
 pub(super) struct Known {
+    pub(super) stamp: u64,
     pub(super) facts: Arc<Facts>,
     pub(super) offered_shop: Option<crate::OfferedShop>,
     pub(super) switches: crate::PluginSwitches,
@@ -44,12 +44,17 @@ pub(super) struct Known {
 }
 
 fn without_idle_widgets(facts: &mut Facts, desk: &Saved) {
-    let idle = |offer: &Offer| facts.card(&owner(&offer.key, &facts.cards)).is_some_and(|card| matches!(card.status, Status::NotNeeded));
+    let idle = |offer: &Offer| facts.card(&facts.owner(&offer.key)).is_some_and(|card| matches!(card.status, Status::NotNeeded));
     let kept: Vec<_> = facts.widgets.iter().filter(|offer| desktop::is_on(desk, &offer.key) || !idle(offer)).cloned().collect();
     facts.widgets = kept;
 }
 
 impl Known {
+    pub(super) fn opening() -> Self {
+        let permissions = if cfg!(target_os = "macos") { permissions::unasked() } else { Vec::new() };
+        Self { facts: Arc::new(Facts { permissions, ..Facts::default() }), ..Self::default() }
+    }
+
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
         let (language, language_error) = source.language();
@@ -70,7 +75,9 @@ impl Known {
             let owner = snapshot.and_then(|saved| super::plugin_edit::Owner::open(&facts, &id, saved));
             (id, owner)
         }).collect();
+        facts.list_up();
         Self {
+            stamp: 0,
             facts: Arc::new(facts),
             offered_shop,
             switches,
@@ -94,6 +101,27 @@ impl Known {
             mac: source.mac().0,
             draft: Draft::of(&proxy),
             proxy,
+        }
+    }
+
+    pub(super) fn to_look_in(&self) -> Self {
+        Self {
+            facts: Arc::clone(&self.facts),
+            notices: self.notices.clone(),
+            island: self.island.clone(),
+            look: self.look.clone(),
+            language: self.language,
+            language_error: self.language_error.clone(),
+            island_off: self.island_off,
+            visibility_error: self.visibility_error.clone(),
+            desktop: self.desktop.clone(),
+            tray: self.tray.clone(),
+            tray_cards: self.tray_cards.clone(),
+            wings: self.wings.clone(),
+            mac: self.mac,
+            proxy: self.proxy.clone(),
+            draft: self.draft.clone(),
+            ..Self::default()
         }
     }
 

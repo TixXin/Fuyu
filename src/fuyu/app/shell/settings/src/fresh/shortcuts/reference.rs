@@ -9,8 +9,8 @@ use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, SharedStr
 use super::{copy, matches_text, section_head};
 use crate::{
     Word,
-    fresh::{FreshSettings, keys},
-    search::hits::Query,
+    fresh::{FreshSettings, keys, pages},
+    search::text::Query,
 };
 
 struct CheatRow {
@@ -77,10 +77,10 @@ fn cheat_grid(id: &'static str, rows: Vec<CheatRow>, narrow: bool, theme: &Theme
 }
 
 impl FreshSettings {
-    pub(super) fn reference_sections(&self, query: &mut Option<Query<'_>>, theme: &Theme) -> Vec<AnyElement> {
+    pub(super) fn reference_sections(&self, query: Option<&Query>, theme: &Theme) -> Vec<AnyElement> {
         let lang = theme.lang;
         let narrow = self.shortcuts.is_narrow();
-        let last = self.panels.layout.menu.len().clamp(1, 9);
+        let last = pages::visible(&self.panels.layout.menu, &self.known.facts).count().clamp(1, 9);
         let from_word = |word: Word, keys: Vec<AnyElement>| CheatRow {
             label: word.shared(lang),
             zh: word.text(Lang::Zh),

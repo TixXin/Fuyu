@@ -27,7 +27,7 @@ fn raw(kept: &Preferences) -> Option<Value> {
 }
 
 fn frame(last: Dimensions, x: f32, screen: &str) -> Geometry {
-    Geometry { last: Some(last), spot: Some(Spot { at: (x, 30.0), screen: screen.into() }) }
+    Geometry { last: Some(last), spot: Some(Spot { at: (x, 30.0), screen: screen.into(), offset: None }) }
 }
 
 fn open(kept: &Preferences) -> Sizes {
@@ -364,16 +364,18 @@ fn moving_across_screens_while_off_does_not_replace_the_previous_position() {
 fn closing_mid_glide_persists_the_target_bounds_and_respects_stay() {
     use gpui::{Bounds, point, px, size};
 
+    let to = Bounds::new(point(px(140.0), px(50.0)), size(px(C.0), px(C.1)));
+    let two = Bounds::new(point(px(100.0), px(-10.0)), size(px(1920.0), px(1080.0)));
     let (_folder, kept, writes) = setup(Some(json!({"stay":true, "last":A, "spot":{"at":[20,30],"screen":"one"}})));
     let mut sizes = open(&kept);
-    sizes.finish_heading(Bounds::new(point(px(140.0), px(50.0)), size(px(C.0), px(C.1))), Some("two".into()));
+    sizes.finish_heading(to, Some(Spot::within(two, to, "two".into())));
     close(&mut sizes, &kept);
     assert_eq!(writes.try_iter().count(), 1);
-    assert_eq!(raw(&kept), Some(json!({"stay":true, "last":C, "spot":{"at":[140.0,50.0],"screen":"two"}})));
+    assert_eq!(raw(&kept), Some(json!({"stay":true, "last":C, "spot":{"at":[140.0,50.0],"screen":"two","offset":[40.0,60.0]}})));
 
     let (_folder, kept, writes) = setup(Some(json!({"stay":false, "last":A, "spot":{"at":[20,30],"screen":"one"}})));
     let mut sizes = open(&kept);
-    sizes.finish_heading(Bounds::new(point(px(140.0), px(50.0)), size(px(C.0), px(C.1))), Some("two".into()));
+    sizes.finish_heading(to, Some(Spot::within(two, to, "two".into())));
     close(&mut sizes, &kept);
     assert_eq!(writes.try_iter().count(), 1);
     assert_eq!(raw(&kept), Some(json!({"stay":false, "last":C, "spot":{"at":[20,30],"screen":"one"}})));

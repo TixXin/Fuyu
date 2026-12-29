@@ -1,4 +1,4 @@
-use gpui::{Modifiers, MouseButton, TestAppContext};
+use gpui::{Modifiers, MouseButton, TestAppContext, px};
 
 use super::*;
 use crate::testing::{Log, Seen, show};
@@ -26,4 +26,28 @@ fn a_button_in_the_strip_hears_both_mouse_buttons_and_the_arrows(cx: &mut TestAp
     assert_eq!(log.take(), ["second"]);
     cx.keys("tab right left");
     assert_eq!(log.take(), ["right", "left"]);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn the_window_buttons_fill_the_right_corner_and_push_the_rest_aside(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Strip::new().window_buttons().right(StripButton::icon("bell", "提醒", "bell")));
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let wide = cx.update(|window, _| f64::from(f32::from(window.viewport_size().width)));
+    let mut place = |name: &str| {
+        let bounds = cx.need(Role::Button, name).bounds().expect("the button is somewhere");
+        [bounds.x0, bounds.y0, bounds.x1, bounds.y1].map(|side| side / scale)
+    };
+    for (name, from_right) in [("最小化", 3.0), ("最大化", 2.0), ("关闭窗口", 1.0)] {
+        let left = wide - 46.0 * from_right;
+        let wanted = [left, 0.0, left + 46.0, 32.0];
+        assert!(place(name).iter().zip(wanted).all(|(side, wanted)| (side - wanted).abs() < 0.6), "{name}");
+    }
+    assert!(place("提醒")[2] <= wide - 46.0 * 3.0);
+}
+
+#[gpui::test]
+fn a_strip_has_no_window_buttons_unless_it_is_asked_for_them(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| Strip::new());
+    assert!(cx.node(Role::Button, "关闭窗口").is_none());
 }

@@ -82,6 +82,10 @@ impl Settings {
         Arc::clone(&self.desk)
     }
 
+    pub fn kept(&self) -> &Preferences {
+        &self.kept
+    }
+
     pub fn use_plugins(&self, plugins: &Rc<Bridge>) {
         self.plugins.get_or_init(|| Rc::downgrade(plugins));
     }
@@ -328,6 +332,13 @@ impl Settings {
         self.reload_update_dialog(cx);
         if let Some(window) = self.fresh_window() {
             drop(window.update(cx, |settings, _, cx| settings.reload(cx)));
+        }
+    }
+
+    pub fn market_moved(&self, cx: &mut App) {
+        self.connect_fresh(cx);
+        if let Some(window) = self.fresh_window() {
+            drop(window.update(cx, |settings, _, cx| settings.market_moved(cx)));
         }
     }
 }

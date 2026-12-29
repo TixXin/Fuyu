@@ -1,10 +1,12 @@
 use std::{
     collections::BTreeMap,
     path::PathBuf,
+    rc::Rc,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 
 use app_kernel::{Status, Why};
@@ -15,7 +17,7 @@ use app_shell_core::{
 };
 use futures::channel::oneshot;
 use fuyu_api::PluginRuntime;
-use gpui::{Role, TestAppContext, px, size};
+use gpui::{Role, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
 use serde_json::Value;
 
 use super::{
@@ -30,9 +32,10 @@ use crate::{
     Reporting, Searching, Shop, ShopListing, ShopReader, Source, Step, Stock, Target, Tell, Watching,
     good_icon,
     pages::{MARKET, PLUGINS},
+    shop::Shifted,
 };
 
-fn good(id: &str, installed: Option<&str>) -> Good {
+pub fn good(id: &str, installed: Option<&str>) -> Good {
     Good {
         runtime: PluginRuntime::Rust,
         id: id.into(),
@@ -214,6 +217,8 @@ struct MarketSource {
     cancelled: Arc<Mutex<Vec<String>>>,
     checks: Arc<AtomicUsize>,
     check_gate: Mutex<Option<oneshot::Receiver<()>>>,
+    reads: AtomicUsize,
+    looks: AtomicUsize,
 }
 
 impl Source for MarketSource {
@@ -234,14 +239,20 @@ impl Source for MarketSource {
     fn set_at_login(&self, on: bool) -> Result<(), String> { self.inner.set_at_login(on) }
     fn open_permission(&self, name: &str) -> Result<(), String> { self.inner.open_permission(name) }
     fn watch_permissions(&self, tell: Tell) -> Option<Watching> { self.inner.watch_permissions(tell) }
-    fn facts(&self) -> Facts { self.inner.facts() }
+    fn facts(&self) -> Facts {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.inner.facts()
+    }
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> { self.inner.set(plugin, key, value) }
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> { self.inner.choose_deputy(plugin) }
     fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> { self.inner.choose_hooks(agent, plugin) }
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> { self.inner.set_key(plugin, command, key) }
     fn act(&self, plugin: &str, act: Act) -> Doing { self.inner.act(plugin, act) }
     fn cancel_put(&self, plugin: &str) { lock(&self.cancelled).push(plugin.to_owned()); }
-    fn shop_with_offers(&self) -> Option<crate::OfferedShop> { self.reader.as_ref().map(ShopReader::read) }
+    fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
+        self.looks.fetch_add(1, Ordering::SeqCst);
+        self.reader.as_ref().map(ShopReader::read)
+    }
     fn node_manager(&self) -> Option<Arc<dyn NodeManager>> { self.node.clone() }
     fn check_market(&self) -> Doing {
         self.checks.fetch_add(1, Ordering::SeqCst);
@@ -301,6 +312,8 @@ fn market_install_uses_offers_reports_errors_cancels_and_guards_check_reentry(cx
         cancelled: Arc::clone(&cancelled),
         checks: Arc::clone(&checks),
         check_gate: Mutex::new(Some(gate)),
+        reads: AtomicUsize::new(0),
+        looks: AtomicUsize::new(0),
     });
     *lock(&source.inner.facts) = facts();
     let (_, cx) = open_on(cx, Arc::clone(&source) as Arc<dyn Source>, Target::Page(MARKET), 980.0);
@@ -332,6 +345,8 @@ fn node_drawer_prepares_clears_cache_and_blocks_unsupported_platforms(cx: &mut T
         cancelled: Arc::default(),
         checks: Arc::default(),
         check_gate: Mutex::new(None),
+        reads: AtomicUsize::new(0),
+        looks: AtomicUsize::new(0),
     });
     *lock(&source.inner.facts) = Facts { cards: vec![missing], ..stocked(vec![installed, offered]) };
     let (_, cx) = open_on(cx, Arc::clone(&source) as Arc<dyn Source>, Target::Page(MARKET), 980.0);
@@ -445,4 +460,151 @@ fn plugin_settings_split_collapses_sidebar_when_narrowed(cx: &mut TestAppContext
     cx.run_until_parked();
     let _ = nodes(cx);
     assert!(has(cx, "second · Rust plugin · About it · Off"));
+}
+
+#[test]
+fn only_an_installed_version_that_changed_asks_for_a_full_read() {
+    let before = Shop { goods: vec![good("one", None), good("two", Some("1.0.0"))], ..Shop::default() };
+    let mut now = before.clone();
+    now.goods[0].going = Some(Going::Downloading(0.5));
+    now.goods[1].hitch = Some(Hitch::Offline);
+    now.is_checking = true;
+    assert_eq!(before.shifted(&now), Shifted::Nothing);
+    now.goods[0].version = "3.0.0".into();
+    assert_eq!(before.shifted(&now), Shifted::Listing);
+    now.goods[0].installed = Some("3.0.0".into());
+    now.goods[1].installed = None;
+    assert_eq!(before.shifted(&now), Shifted::Installed(vec!["one".into(), "two".into()]));
+}
+
+fn changing(goods: Vec<Good>) -> (Arc<MarketSource>, Arc<Mutex<Vec<Good>>>) {
+    let goods = Arc::new(Mutex::new(goods));
+    let listed = Arc::clone(&goods);
+    let reader = ShopReader::new(
+        move || ShopListing {
+            stock: Stock::Ready,
+            rows: lock(&listed).iter().map(|good| (good.clone(), Some(good.id.clone()))).collect(),
+            by_itself: true,
+            is_checking: false,
+            checked: None,
+            hitch: None,
+        },
+        |a, b| a == b,
+        String::clone,
+        |_| Box::pin(async { Err(PutError::Stale) }),
+    );
+    let source = MarketSource {
+        inner: Told::default(),
+        reader: Some(reader),
+        node: None,
+        cancelled: Arc::default(),
+        checks: Arc::default(),
+        check_gate: Mutex::new(None),
+        reads: AtomicUsize::new(0),
+        looks: AtomicUsize::new(0),
+    };
+    *lock(&source.inner.facts) = facts();
+    (Arc::new(source), goods)
+}
+
+#[gpui::test]
+fn a_download_shows_its_progress_and_reads_everything_again_only_once_installed(cx: &mut TestAppContext) {
+    let (source, goods) = changing(vec![good("big", None), good("other", None)]);
+    let (shown, cx) = open_on(cx, Arc::clone(&source) as Arc<dyn Source>, Target::Page(MARKET), 980.0);
+    let reads = || source.reads.load(Ordering::SeqCst);
+    press(cx, Role::Tab, "List");
+    wait(cx);
+    let start = reads();
+    shown.update_in(cx, |shown, _, cx| shown.reload(cx));
+    wait(cx);
+    let once = reads() - start;
+    assert!(once > 0);
+    let (before, looks) = (reads(), source.looks.load(Ordering::SeqCst));
+    let rounds = shown.read_with(cx, |shown, _| shown.rounds());
+    for part in 1..=20 {
+        lock(&goods)[0].going = Some(Going::Downloading(f64::from(part) / 20.0));
+        shown.update_in(cx, |shown, _, cx| shown.market_moved(cx));
+        cx.executor().advance_clock(Duration::from_millis(20));
+        cx.run_until_parked();
+    }
+    wait(cx);
+    assert!(has(cx, "Downloading 100%"));
+    assert_eq!((reads(), shown.read_with(cx, |shown, _| shown.rounds())), (before, rounds));
+    let looked = source.looks.load(Ordering::SeqCst) - looks;
+    assert!((2..=8).contains(&looked), "{looked}");
+    {
+        let mut goods = lock(&goods);
+        goods[0].going = None;
+        goods[0].installed = Some("2.0.0".into());
+    }
+    shown.update_in(cx, |shown, _, cx| shown.market_moved(cx));
+    wait(cx);
+    assert_eq!(reads(), before + once);
+    assert!(!has(cx, "big: Install"));
+}
+
+#[gpui::test]
+fn reads_asked_for_in_a_row_become_one_and_turning_the_sidebar_reads_nothing(cx: &mut TestAppContext) {
+    let (source, _) = changing(vec![good("one", None)]);
+    let (shown, cx) = open_on(cx, Arc::clone(&source) as Arc<dyn Source>, Target::Page(PLUGINS), 980.0);
+    let reads = || source.reads.load(Ordering::SeqCst);
+    let start = reads();
+    shown.update_in(cx, |shown, _, cx| shown.reload(cx));
+    wait(cx);
+    let once = reads() - start;
+    let start = reads();
+    for _ in 0..5 {
+        shown.update_in(cx, |shown, window, cx| shown.visit(Target::Page(MARKET), window, cx));
+        shown.update_in(cx, |shown, window, cx| shown.visit(Target::Page(PLUGINS), window, cx));
+    }
+    wait(cx);
+    assert!((once..=2 * once).contains(&(reads() - start)), "{} against {once}", reads() - start);
+    let start = reads();
+    for _ in 0..3 {
+        for panel in ["Changed settings", "Search", "Menu"] {
+            press(cx, Role::Tab, panel);
+        }
+    }
+    wait(cx);
+    assert_eq!(reads(), start);
+}
+
+fn count(cx: &mut gpui::VisualTestContext, end: &str) -> usize {
+    nodes(cx).iter().filter(|node| node.role() == Role::Button && node.label().is_some_and(|label| label.ends_with(end))).count()
+}
+
+fn roll(cx: &mut gpui::VisualTestContext) {
+    cx.simulate_event(ScrollEvent {
+        position: point(px(600.0), px(600.0)),
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-3000.0))),
+        ..ScrollEvent::default()
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn five_hundred_plugins_draw_what_is_in_sight_and_are_arranged_once(cx: &mut TestAppContext) {
+    let names: Vec<_> = (0..500).map(|at| format!("p{at:03}")).collect();
+    let cards = names.iter().map(|name| card(name, Status::Running)).collect();
+    let goods = names.iter().map(|name| good(&format!("m{name}"), None)).collect();
+    let (_, shown, cx) = show_with(cx, Facts { cards, ..stocked(goods) }, Target::Page(PLUGINS), 980.0);
+    for (page, at, first, end) in [
+        (PLUGINS, 0, "p000 · Rust plugin · About it · Running", " · About it · Running"),
+        (MARKET, 1, "mp000: Details", ": Details"),
+    ] {
+        shown.update_in(cx, |shown, window, cx| shown.visit(Target::Page(page), window, cx));
+        wait(cx);
+        press(cx, Role::Tab, "List");
+        let drawn = count(cx, end);
+        assert!((1..60).contains(&drawn), "{drawn} on {page}");
+        assert!(has(cx, first));
+        let arranged = shown.read_with(cx, |shown, _| shown.arranged());
+        for _ in 0..3 {
+            roll(cx);
+        }
+        let drawn = count(cx, end);
+        assert!((1..60).contains(&drawn), "{drawn} on {page}");
+        assert!(!has(cx, first));
+        assert!(Rc::ptr_eq(&arranged[at], &shown.read_with(cx, |shown, _| shown.arranged())[at]));
+    }
 }

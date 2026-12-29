@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, Cut, Lettered}, theme::{Size, Theme, lively, unit}, tween::Tween};
+use crate::{control::{Choose, Cut, Lettered, Ring}, theme::{Size, Theme, lively, unit}, tween::Tween};
 
 const WIDEST: f32 = 180.0;
 const COMING: f32 = 8.0;
@@ -64,8 +64,7 @@ impl RenderOnce for Crumbs {
                     .px(unit(5.0))
                     .py(unit(2.0))
                     .rounded(unit(6.0))
-                    .border(px(1.5))
-                    .border_color(transparent_black())
+                    .ring(&theme)
                     .cut();
                 let shown = if at == last {
                     shown.role(Role::Heading).font_weight(FontWeight::SEMIBOLD).text_color(colors.text)
@@ -76,7 +75,6 @@ impl RenderOnce for Crumbs {
                         .occlude()
                         .tab_index(0)
                         .tab_stop(lively(cx))
-                        .focus_visible(move |style| style.border_color(colors.focus))
                         .max_w(unit(WIDEST))
                         .cursor_pointer()
                         .text_color(colors.dim)

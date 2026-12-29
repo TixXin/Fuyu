@@ -369,7 +369,11 @@ impl RenderOnce for Button {
             Size::Xl => Size::L,
         }));
         let tip = if bare { name.clone() } else if self.name != self.label { self.name.clone() } else { SharedString::default() };
-        let tip = if self.more.is_empty() { tip } else { format!("{tip}\n{}", self.more).into() };
+        let tip = match (tip.is_empty(), self.more.is_empty()) {
+            (_, true) => tip,
+            (true, false) => self.more.clone(),
+            (false, false) => format!("{tip}\n{}", self.more).into(),
+        };
 
         div()
             .id(self.id)

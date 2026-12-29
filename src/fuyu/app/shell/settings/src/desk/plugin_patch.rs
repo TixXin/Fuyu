@@ -10,11 +10,10 @@ use std::{
 
 use app_kernel::{Kernel, Plugin, SettingIssue, SettingsError, SettingsSnapshot, Status};
 use fuyu_api::{Manifest, Point, SettingKind};
-use fuyu_system_desktop::permission::State;
 use serde_json::Value;
 
 use super::{Desk, card, home, offers, pages};
-use crate::{Entry, Facts, Trouble, desktop, store};
+use crate::{Entry, Facts, Standing, Trouble, desktop, permissions, store};
 pub use snapshot::{PluginEdits, PluginSnapshot};
 use PluginPatchError::{Busy, Conflict, Invalid, NotInstalled, ReadFailed, Unavailable};
 
@@ -67,12 +66,12 @@ impl Desk {
         &self,
         read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
     ) -> Facts {
-        self.facts_from(self.granted(), Kernel::plugins, read)
+        self.facts_from(permissions::heard(self.granted()), Kernel::plugins, read)
     }
 
     fn facts_from(
         &self,
-        permissions: Vec<(&'static str, State)>,
+        permissions: Vec<Standing>,
         list: impl FnOnce(&Kernel) -> Vec<Plugin>,
         read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
     ) -> Facts {
@@ -99,6 +98,7 @@ impl Desk {
             };
         };
         let plugins = list(&kernel);
+        self.art.keep(&plugins);
         let entries = read(&kernel, &plugins);
         let settings = store::settings_pages(&entries);
         Facts {
@@ -118,7 +118,7 @@ impl Desk {
                 .into_iter()
                 .map(|plugin| {
                     let listed = settings.contains(plugin.id.as_ref());
-                    card(&kernel, plugin, listed)
+                    card(&kernel, &self.art, plugin, listed)
                 })
                 .collect(),
             fonts: Vec::new(),
@@ -132,6 +132,7 @@ impl Desk {
             },
             shop,
             updates,
+            roster: Default::default(),
         }
     }
 }
@@ -197,7 +198,7 @@ pub(super) fn read_with(desk: &Desk, list: impl FnOnce(&Kernel) -> Vec<Plugin>) 
             });
             let values = snapshot.as_ref().ok().map(|saved| saved.values().clone());
             let plugin = item.plugin;
-            let mut entry = item.entry(values);
+            let mut entry = item.entry(values, &desk.art);
             if entry.plugin != plugin.id.as_ref() {
                 entry.plugin = plugin.id.to_string();
             }

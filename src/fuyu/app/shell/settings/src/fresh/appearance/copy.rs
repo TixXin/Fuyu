@@ -9,14 +9,26 @@ use super::{
 };
 use crate::row::{PERCENT, say};
 
+const SHORT: usize = 9;
+
 fn percentage(ratio: f64) -> String {
     let raw = ratio.to_string();
     let (whole, digits) = raw.split_once('.').unwrap_or((&raw, ""));
     let digits = format!("{digits:0<2}");
     let (first, rest) = digits.split_at(2);
     let number = format!("{whole}{first}");
-    let number = number.trim_start_matches('0');
+    let number = match number.trim_start_matches('0') {
+        "" => "0",
+        number => number,
+    };
     if rest.is_empty() { number.to_owned() } else { format!("{number}.{rest}") }
+}
+
+fn noted(words: &str, note: impl std::fmt::Display, lang: Lang) -> String {
+    match lang {
+        Lang::Zh => format!("{words}（{note}）"),
+        Lang::En => format!("{words} ({note})"),
+    }
 }
 
 fn face_name(face: Face, lang: Lang) -> SharedString {
@@ -43,7 +55,7 @@ impl Reading {
             Data::Color(None) => say(("自动配色", "Automatic"), lang).to_string(),
             Data::Font(None, Face::Usual) => say(("自带的字体", "The usual font"), lang).to_string(),
             Data::Font(None, face) => face_name(*face, lang).to_string(),
-            Data::Font(Some(name), face) => format!("{name} ({})", face_name(*face, lang)),
+            Data::Font(Some(name), face) => noted(name, face_name(*face, lang), lang),
         };
         let suffix = match self.origin {
             Origin::ExplicitDefault if distinguish => say(("（已指定）", " (override)"), lang),
@@ -58,7 +70,7 @@ impl Reading {
         name.char_indices().nth(13)?;
         let (tail, _) = name.char_indices().rev().nth(3)?;
         let first = name.chars().take(7).collect::<String>();
-        Some(format!("{}…{} ({})", first.trim_end(), &name[tail..], face_name(*face, lang)))
+        Some(noted(&format!("{}…{}", first.trim_end(), &name[tail..]), face_name(*face, lang), lang))
     }
 }
 
@@ -179,7 +191,7 @@ impl Notice {
 impl Action {
     pub(super) fn label(self, lang: Lang, count: usize, lines: &Lines) -> SharedString {
         match self {
-            Self::Retry if lines.intended.value.len() <= 9 => {
+            Self::Retry if lines.intended.value.chars().count() <= SHORT => {
                 format!("{} {}", Word::RetrySetting.text(lang), lines.intended.value).into()
             }
             Self::Retry => Word::RetrySetting.shared(lang),
@@ -188,7 +200,7 @@ impl Action {
             Self::Reload => Word::ReadAgain.shared(lang),
             Self::Edit => say(("重新编辑", "Edit again"), lang),
             Self::Parent => say(("查看开关", "Go to switch"), lang),
-            Self::Next => format!("{} ({count})", say(("下一项", "Next"), lang)).into(),
+            Self::Next => noted(&say(("下一项", "Next"), lang), count, lang).into(),
         }
     }
 
@@ -199,5 +211,37 @@ impl Action {
             Self::Retry if label.ends_with(&lines.intended.value) => format!("{title} · {label}"),
             _ => format!("{title} · {label} · {}", lines.intended),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_share_is_said_in_whole_percents_and_nothing_is_still_a_number() {
+        for (ratio, said) in [(0.0, "0"), (0.001, "0.1"), (0.05, "5"), (0.5, "50"), (0.655, "65.5"), (1.0, "100"), (1.25, "125")] {
+            assert_eq!(percentage(ratio), said);
+        }
+    }
+
+    #[test]
+    fn a_font_and_a_count_carry_the_brackets_of_their_language() {
+        let font = Reading { data: Data::Font(Some("A Rather Long Family Name".into()), Face::Mono), origin: Origin::Custom };
+        assert_eq!(font.label(Lang::Zh, false), "A Rather Long Family Name（等宽）");
+        assert_eq!(font.label(Lang::En, false), "A Rather Long Family Name (Monospace)");
+        assert_eq!(font.short_font(Lang::Zh).unwrap(), "A Rathe…Name（等宽）");
+        assert_eq!(font.short_font(Lang::En).unwrap(), "A Rathe…Name (Monospace)");
+        assert_eq!(noted("下一项", 3, Lang::Zh), "下一项（3）");
+    }
+
+    #[test]
+    fn a_retry_names_a_short_value_by_its_letters_not_its_bytes() {
+        let lines = |value: &str| {
+            let detail = || Detail { label: "".into(), value: value.to_owned(), brief: None };
+            Lines { heading: String::new(), tone: Tone::Plain, current: detail(), intended: detail(), before: None, hint: None, spoken: "".into() }
+        };
+        assert_eq!(Action::Retry.label(Lang::Zh, 1, &lines("自带的字体")).to_string(), format!("{} 自带的字体", Word::RetrySetting.text(Lang::Zh)));
+        assert_eq!(Action::Retry.label(Lang::En, 1, &lines("The usual font")), Word::RetrySetting.shared(Lang::En));
     }
 }

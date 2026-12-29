@@ -1,6 +1,6 @@
 use gpui::{BoxShadow, Hsla, black, px, white};
 
-use super::{Look, Spec, Theme};
+use super::{Look, Palette, Spec, Theme};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Ground {
@@ -110,8 +110,16 @@ impl Theme {
                 font_scale: self.font_scale,
                 zone: self.zone.clone(),
                 contrast: self.contrast,
-                ..Spec::default()
+                ..self.source.clone()
             })
         }
+    }
+
+    pub(crate) fn tinted(mut self, base: Option<u32>, accent: Option<u32>, ink: Option<u32>) -> Self {
+        if base.is_some() || accent.is_some() || ink.is_some() {
+            self.source = Spec { base: base.or(self.source.base), accent: accent.or(self.source.accent), ink: ink.or(self.source.ink), ..self.source };
+            self.colors = Palette::new(&self.source);
+        }
+        self
     }
 }

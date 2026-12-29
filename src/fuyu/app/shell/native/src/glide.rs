@@ -41,6 +41,11 @@ mod nothing {
         }
 
         #[must_use]
+        pub fn is_free(&self) -> bool {
+            match *self {}
+        }
+
+        #[must_use]
         pub fn place(&self, _: Edges) -> Option<()> {
             match *self {}
         }

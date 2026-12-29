@@ -227,6 +227,8 @@ fn a_recorded_shortcut_is_drawn_as_it_was_pressed(cx: &mut TestAppContext) {
         assert_eq!([recorded("ctrl-%"), recorded("ctrl-!"), recorded("alt-)"), recorded("cmd-#")], ["⌃⇧5", "⌃⇧1", "⌥⇧0", "⇧⌘3"]);
         assert_eq!([drawn("Ctrl+Shift+W"), drawn("Ctrl+Tab"), drawn("Alt+J")], ["⌃⇧W", "⌃Tab", "⌥J"]);
         assert_eq!(naming("Ctrl or Alt"), "⌃ or ⌥");
+        assert_eq!(naming(Caught::MORE.text(crate::Lang::Zh)), "要和 ⌃、⌥、⌘ 这类键一起按");
+        assert_eq!(naming(Caught::MORE.text(crate::Lang::En)), "Press it together with ⌃, ⌥ or ⌘");
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -234,6 +236,7 @@ fn a_recorded_shortcut_is_drawn_as_it_was_pressed(cx: &mut TestAppContext) {
         assert_eq!([recorded("ctrl-%"), recorded("ctrl-!"), recorded("alt-)"), recorded("ctrl-5")], ["Ctrl+Shift+5", "Ctrl+Shift+1", "Alt+Shift+0", "Ctrl+5"]);
         assert_eq!([drawn("Ctrl+Shift+W"), drawn("Alt+J")], ["Ctrl+Shift+W", "Alt+J"]);
         assert_eq!(naming("Ctrl or Alt"), "Ctrl or Alt");
+        assert_eq!(naming(Caught::MORE.text(crate::Lang::En)), "Press it together with Ctrl or Alt");
     }
 }
 

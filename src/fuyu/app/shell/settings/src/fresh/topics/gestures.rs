@@ -212,7 +212,7 @@ impl FreshSettings {
         if self.at == pages::GESTURES {
             self.fill(window, cx);
         }
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         if let Err(error) = result {
             self.gesture_problem(&key, &target, undo.is_some(), error, cx);
         } else if here {

@@ -11,7 +11,7 @@ fn shell(sides: &Entity<Sides>, ground: Ground, cx: &App) -> SideShell {
     SideShell::new(sides, ground)
         .trail(Crumbs::new("trail", say(cx, "位置", "Where you are")).crumb("home", say(cx, "设置", "Settings")).crumb("look", say(cx, "外观", "Appearance")))
         .sidebar(say(cx, "页面", "Pages"), move |_, _, _| div().p(unit(12.0)).child(Text::plain("item", item.clone())))
-        .sheet(div().p(unit(16.0)).child(Text::plain("words", inside)))
+        .sheet(move |_, _, _| div().p(unit(16.0)).child(Text::plain("words", inside)))
 }
 
 fn preview(sides: &Entity<Sides>, ground: Ground, right: bool, cx: &App) -> impl IntoElement + use<> {

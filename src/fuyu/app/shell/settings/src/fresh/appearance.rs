@@ -44,6 +44,7 @@ fn enabled(snapshot: &LookSnapshot, key: &str) -> bool {
     blocked_by(snapshot, key) == Ok(None)
 }
 
+#[derive(Clone)]
 pub(super) struct Snapshot {
     raw: Result<LookSnapshot, LookError>,
     pub(super) shown: LookSettings,
@@ -472,7 +473,7 @@ impl FreshSettings {
                     let scroll = this.scroll.clone();
                     this.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
                 }
-                this.panels.look_again(&this.known, cx);
+                this.panels.look_again(cx);
                 cx.notify();
             },
             window,

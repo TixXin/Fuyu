@@ -343,7 +343,7 @@ impl Slider {
             bound: None,
             unit: SharedString::default(),
             reading: false,
-            wheel: true,
+            wheel: false,
             wheel_step: None,
             clock: false,
             runs: None,
@@ -381,6 +381,7 @@ impl Slider {
 
     pub fn wheel_step(mut self, step: f64) -> Self {
         self.wheel_step = (step.is_finite() && step != 0.0).then_some(step);
+        self.wheel |= self.wheel_step.is_some();
         self
     }
 

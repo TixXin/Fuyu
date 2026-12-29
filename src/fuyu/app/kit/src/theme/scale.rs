@@ -14,6 +14,12 @@ pub const fn unit(pixels: f32) -> Rems {
     rems(pixels / ROOT)
 }
 
+impl Theme {
+    pub(crate) fn grown(&self, pixels: f32) -> Rems {
+        unit(pixels * self.font_scale.max(1.0))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Size {
     None,

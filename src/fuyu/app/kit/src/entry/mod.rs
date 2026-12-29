@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use crate::{badge::Badge, control::{Cut, Lettered, Press}, icon::{Icon, IconSource}, text::Text, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{badge::Badge, control::{Cut, Lettered, Outlined, Press, Ring}, icon::{Icon, IconSource}, text::Text, theme::{Size, Theme, Tone, lively, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
@@ -104,11 +104,11 @@ impl RenderOnce for Entry {
         let after = div().id("after").flex_none().flex().items_center().gap(unit(8.0)).on_click(|_, _, cx| cx.stop_propagation()).children(after);
         let base = div()
             .id(id)
+            .relative()
             .w_full()
             .px(unit(12.0))
             .rounded(unit(Self::ROUND))
-            .border(px(1.5))
-            .border_color(transparent_black())
+            .ring(&theme)
             .flex()
             .when(selected, |made| made.bg(colors.press))
             .when_some(on_press, |made, press| {
@@ -118,16 +118,16 @@ impl RenderOnce for Entry {
                         Some(handle) => made.track_focus(&handle.tab_index(0).tab_stop(lively(cx))),
                         None => made.tab_index(0).tab_stop(lively(cx)),
                     })
-                    .focus_visible(move |style| style.border_color(colors.focus))
                     .cursor_pointer()
                     .hover(move |style| style.bg(colors.hover.opacity(0.5)))
                     .on_click(move |_, window, cx| press(window, cx))
-            });
+            })
+            .chosen(selected, &theme);
         match shape {
-            Shape::Row => base.h(unit(Self::HEIGHT)).items_center().gap(unit(14.0)).children(icon).child(words).child(after),
-            Shape::Compact => base.h(unit(Self::COMPACT_HEIGHT)).items_center().gap(unit(10.0)).children(icon).child(words).child(after),
+            Shape::Row => base.h(theme.grown(Self::HEIGHT)).items_center().gap(unit(14.0)).children(icon).child(words).child(after),
+            Shape::Compact => base.h(theme.grown(Self::COMPACT_HEIGHT)).items_center().gap(unit(10.0)).children(icon).child(words).child(after),
             Shape::Tile => base
-                .h(unit(Self::TILE_HEIGHT))
+                .h(theme.grown(Self::TILE_HEIGHT))
                 .py(unit(10.0))
                 .flex_col()
                 .gap(unit(8.0))

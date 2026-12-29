@@ -141,6 +141,10 @@ words! {
     SideToLeft: "长按拖到左边，或右键换边", "Hold and drag left, or right-click to switch sides";
     Undo: "撤销", "Undo";
     Close: "关闭", "Close";
+    WindowMinimize: "最小化", "Minimize";
+    WindowMaximize: "最大化", "Maximize";
+    WindowRestore: "还原", "Restore";
+    WindowClose: "关闭窗口", "Close window";
     Rename: "改名", "Rename";
     RowGone: "列表已更新，请重新选择", "The list changed. Please choose again.";
     Back: "返回", "Back";
@@ -164,6 +168,7 @@ words! {
     Light: "明暗", "Lightness";
     NotSet: "没有设", "Not set";
     NeedsMore: "要和 Ctrl、Alt 这类键一起按", "Press it together with Ctrl or Alt";
+    NeedsMoreOnMac: "要和 Ctrl、Alt、Cmd 这类键一起按", "Press it together with Ctrl, Alt or Cmd";
     NotThisKey: "这个键不能用", "This key cannot be used";
     SortedDown: "从大到小", "Largest first";
     SortedUp: "从小到大", "Smallest first";
