@@ -1,6 +1,9 @@
-use app_kit::Live;
+use std::sync::Arc;
+
+use app_kit::{Live, slider::{SlideEvent, SlidePhase}};
+use app_render::{DriveValue, Event};
 use fuyu_view::{Amount, Opt, Span, Tab, Text, button, choice, column, progress, row, slider, tabs, toggle};
-use gpui::{Role, TestAppContext};
+use gpui::{Modifiers, MouseButton, Role, TestAppContext};
 use serde_json::json;
 
 use crate::support::{Seen, act, set, show};
@@ -73,15 +76,92 @@ fn a_bound_slider_drives_the_channel_while_it_moves(cx: &mut TestAppContext) {
     assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(40.0));
     assert_eq!(cx.need(Role::ProgressIndicator, "电量").numeric_value(), Some(25.0));
     cx.keys("tab home");
-    assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0 })]);
+    assert_eq!(told.take(), [
+        json!({ "drive": "volume/output", "value": 40.0, "final": false, "phase": "Start", "origin": 40.0 }),
+        json!({ "drive": "volume/output", "value": 0.0, "final": false, "phase": "Move", "origin": 40.0 }),
+    ]);
     cx.wait(1000);
-    assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0, "final": true }), act("volume", 0.0)]);
+    let commit = json!({ "drive": "volume/output", "value": 0.0, "final": true, "phase": "Commit", "origin": 40.0 });
+    assert_eq!(told.take(), [commit.clone(), act("volume", 0.0)]);
     cx.keys("right left");
     told.take();
     cx.wait(1000);
-    assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0, "final": true }), act("volume", 0.0)]);
+    assert_eq!(told.take(), [commit, act("volume", 0.0)]);
     set(&page, cx, column([toggle("静音", false).on("mute")]));
     assert!(cx.update(|_, cx| page.read(cx).channels()).is_empty());
+}
+
+fn slide(event: &Event, writer: &Arc<str>, phase: SlidePhase) -> SlideEvent {
+    let Event::Drive { channel, value: DriveValue::Slide(slide), final_value } = event else { panic!("{event:?}") };
+    assert!(Arc::ptr_eq(channel, writer));
+    assert_eq!(slide.phase, phase);
+    assert_eq!(*final_value, phase == SlidePhase::Commit);
+    *slide
+}
+
+#[gpui::test]
+fn the_keyboard_and_mouse_share_one_slide_through_echo_and_release(cx: &mut TestAppContext) {
+    let tree = slider("音量", 0.0, 1.0, 0.0).step(0.25).bind("audio.volume").live().on("set");
+    let (page, told, cx) = show(cx, tree);
+    let writer = cx.update(|_, cx| {
+        page.update(cx, |page, cx| assert!(page.set_live("audio.volume", Live::number(0.5), cx)));
+        page.read(cx).writers().active().next().unwrap().clone()
+    });
+    let middle = cx.middle(Role::Slider, "音量");
+    cx.keys("tab right");
+    let first = told.events();
+    assert_eq!(first.len(), 2, "{first:?}");
+    let start = slide(&first[0], &writer, SlidePhase::Start);
+    assert_eq!((start.origin, start.start), (Some(0.5), 0.5));
+    let moved = SlideEvent { phase: SlidePhase::Move, value: 0.75, ..start };
+    assert_eq!(slide(&first[1], &writer, SlidePhase::Move), moved);
+    cx.update(|_, cx| page.update(cx, |page, cx| assert!(page.set_live("audio.volume", Live::number(0.75), cx))));
+    cx.redraw();
+    cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.keys("right");
+    cx.wait(1000);
+    let during = told.events();
+    assert_eq!(during.len(), 2, "{during:?}");
+    assert_eq!(slide(&during[0], &writer, SlidePhase::Move), SlideEvent { value: 0.5, ..moved });
+    assert_eq!(slide(&during[1], &writer, SlidePhase::Move), moved);
+    cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.wait(1000);
+    let released = told.events();
+    assert_eq!(released.len(), 2, "{released:?}");
+    assert_eq!(slide(&released[0], &writer, SlidePhase::Commit), SlideEvent { phase: SlidePhase::Commit, ..moved });
+    assert!(matches!(&released[1], Event::Act(action) if action.value == Some(json!(0.75))));
+}
+
+#[gpui::test]
+fn unchanged_and_escape_keep_the_raw_reading_and_do_not_act(cx: &mut TestAppContext) {
+    let tree = slider("读数", 0.25, 1.0, 0.5).step(0.25).bind("position").on("set");
+    let (page, told, cx) = show(cx, tree);
+    let writer = cx.update(|_, cx| {
+        page.update(cx, |page, cx| assert!(page.set_live("position", Live::number(0.1), cx)));
+        page.read(cx).writers().active().next().unwrap().clone()
+    });
+    let middle = cx.middle(Role::Slider, "读数");
+    cx.keys("tab home");
+    cx.wait(1000);
+    let rest = told.events();
+    assert_eq!(rest.len(), 2, "{rest:?}");
+    let start = slide(&rest[0], &writer, SlidePhase::Start);
+    assert_eq!((start.origin, start.start), (Some(0.1), 0.25));
+    assert_eq!(slide(&rest[1], &writer, SlidePhase::Unchanged), SlideEvent { phase: SlidePhase::Unchanged, ..start });
+    cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+    cx.keys("escape");
+    cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::default());
+    cx.wait(1000);
+    let cancelled = told.events();
+    assert_eq!(cancelled.len(), 3, "{cancelled:?}");
+    let again = slide(&cancelled[0], &writer, SlidePhase::Start);
+    assert_eq!(again.id.control, start.id.control);
+    assert_ne!(again.id.sequence, start.id.sequence);
+    let moved = slide(&cancelled[1], &writer, SlidePhase::Move);
+    assert_eq!((moved.id, moved.origin), (again.id, Some(0.1)));
+    assert_eq!(slide(&cancelled[2], &writer, SlidePhase::Cancel), SlideEvent { phase: SlidePhase::Cancel, ..moved });
 }
 
 #[gpui::test]
