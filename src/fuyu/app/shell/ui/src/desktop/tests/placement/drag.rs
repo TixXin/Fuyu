@@ -40,7 +40,7 @@ impl DesktopHost for Host {
         assert_eq!((plugin, widget, standing), ("@a/daily", "sun", Some(Standing::Ready)));
         let source = self.source.clone();
         let before = source.current()?;
-        Some(Box::new(move |put| {
+        Some(Box::new(move |_, _, _, put| {
             if source.current() == Some(before) {
                 put();
             }

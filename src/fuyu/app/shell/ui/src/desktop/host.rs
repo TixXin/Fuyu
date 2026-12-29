@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use app_shell_core::{
     board::size::WidgetSize,
-    desktop::{cards::Cards, settings::DesktopSettings},
+    desktop::{cards::Cards, frame::Frame, ground::Home, settings::DesktopSettings},
 };
 use gpui::{AnyElement, App, EntityId, SharedString, Window};
 
@@ -28,7 +28,7 @@ pub enum MenuAction {
 }
 
 pub type MenuGuard = Box<dyn Fn(&MenuAction) -> bool>;
-pub type DragGuard = Box<dyn FnOnce(&mut dyn FnMut())>;
+pub type DragGuard = Box<dyn FnOnce(&str, (Home, Frame), (Home, Frame), &mut dyn FnMut() -> bool)>;
 
 pub trait DesktopHost {
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement;
@@ -42,7 +42,7 @@ pub trait DesktopHost {
         _widget: &str,
         _standing: Option<Standing>,
     ) -> Option<DragGuard> {
-        Some(Box::new(|put| put()))
+        Some(Box::new(|_, _, _, put| { put(); }))
     }
 
     fn hides_from_capture(&self, _plugin: &str, _widget: &str) -> bool {

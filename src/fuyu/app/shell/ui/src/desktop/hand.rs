@@ -192,9 +192,11 @@ impl Desktop {
         }
         let mut has_changed = false;
         if let Some(frame) = self.dropped_frame(&hold) {
-            (hold.guard)(&mut || {
-                let home = self.grounds[hold.now.ground].home();
-                has_changed = self.cards.put(&hold.now.id, home, frame);
+            let id = &hold.start.id;
+            let home = self.grounds[hold.now.ground].home();
+            (hold.guard)(id, (hold.home, hold.frame), (home.clone(), frame), &mut || {
+                has_changed = self.cards.put(id, home.clone(), frame);
+                has_changed
             });
         }
         if has_changed {
