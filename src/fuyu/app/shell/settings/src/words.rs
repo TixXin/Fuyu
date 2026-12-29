@@ -418,6 +418,11 @@ words! {
     NoticeUndoChanged: "设置已更改，无法撤销", "Setting changed. Cannot undo";
     NoticeActive: "未暂停", "Not paused";
     NoticeSuspended: "已暂停", "Paused";
+    NoticeAlerts: "岛上提醒", "Island alerts";
+    NoticeIslandBell: "岛上铃铛", "Island bell";
+    NoticeResumed: "已恢复", "Resumed";
+    NoticeSaveUnknown: "保存结果未知", "Save unconfirmed";
+    NoticeUnverified: "已保存，未能核实", "Saved but unverified";
     NoticeStyle: "提醒方式", "Alert style";
     NoticeMode: "默认方式", "Default style";
     NoticeLine: "单行预览", "One-line preview";
@@ -560,8 +565,14 @@ words! {
     LoginElsewhere: "现在登录时打开的是另一份浮屿，打开就换成这一份，这里不能撤销", "Another copy opens at login. Turning this on switches to this copy, and it cannot be undone here";
     LoginPending: "Windows 还没放行，看看任务管理器的「启动应用」", "Still off in Windows. Check Startup apps in Task Manager";
     LoginPendingMac: "等你在「系统设置」的「登录项」里允许浮屿", "Waiting for you to allow Fuyu in Login Items";
-    LoginChanged: "以后登录时打开的是这份浮屿，要换回去就到另一份里打开", "This copy opens at login now. To switch back, turn it on in the other copy";
-    LoginAllowed: "已允许登录启动。可在系统中禁用此启动项", "Startup is allowed. You can disable it in your system settings";
+    LoginChanged: "登录时已改用这份浮屿", "This copy now opens at login";
+    LoginSwitchBack: "要换回去，请在另一份浮屿里开启登录启动", "To switch back, enable startup in the other copy";
+    LoginAllowed: "已允许登录启动", "Startup allowed";
+    LoginDisableHelp: "可在任务管理器的「启动应用」中禁用", "You can disable it under Startup apps in Task Manager";
+    LoginDisableHelpMac: "可在「系统设置」的「登录项」中关闭", "You can turn it off in Login Items in System Settings";
+    LoginAwaiting: "登录启动待批准", "Startup awaiting approval";
+    LoginStillBlocked: "系统仍未允许", "Still blocked by the system";
+    GeneralTarget: "目标「{}」", "Requested {}";
     LoginFailed: "没存上，看看任务管理器的「启动应用」", "Not saved. Check Startup apps in Task Manager";
     LoginFailedMac: "没存上，看看「系统设置」的「登录项」", "Not saved. Check Login Items in System Settings";
     LoginPathLong: "安装路径太长，换个短一点的位置", "The install path is too long. Move Fuyu somewhere shorter";

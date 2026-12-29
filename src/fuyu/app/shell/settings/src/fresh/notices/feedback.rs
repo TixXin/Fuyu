@@ -1,14 +1,14 @@
 use std::{rc::Rc, sync::Arc};
 
 use app_kit::{
-    Lang, Size, Theme, Tone, button::Button,
+    Lang, Size, Theme, Tone, button::Button, measuring,
     form::{Control, Field, Section},
     text::Text,
 };
 use app_shell_core::arbiter::notices::Mode;
 use fuyu_api::PluginRuntime;
-use gpui::{AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
+use gpui::{AnyElement, App, AvailableSpace, Context, InteractiveElement, IntoElement, ParentElement, Pixels, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, size};
 
 use super::{Attempt, Change, FreshSettings, Issue, MODE, NoticeReceipt, NoticeSaveError, NoticeSeconds,
     NoticeSourceState, NoticeValue, Page, RELOAD, RESOLVE, SECONDS, Setting, Snapshot, Word, editor, pages, reload_section, sections};
@@ -24,15 +24,18 @@ pub(super) enum Action {
 }
 
 impl Change {
+    fn runtime(&self) -> Option<Word> {
+        let Setting::Source((plugin, id), _) = &self.target else { return None };
+        let NoticeSourceState::Ready(runtime) = self.from.source_state(plugin, id) else { return None };
+        Some(match runtime {
+            PluginRuntime::Rust => Word::RustPlugin,
+            PluginRuntime::Node => Word::NodePlugin,
+        })
+    }
+
     fn title(&self, lang: Lang) -> SharedString {
         let title = self.target.title(lang);
-        if let Setting::Source((plugin, id), _) = &self.target
-            && let NoticeSourceState::Ready(runtime) = self.from.source_state(plugin, id)
-        {
-            let kind = match runtime {
-                PluginRuntime::Rust => Word::RustPlugin,
-                PluginRuntime::Node => Word::NodePlugin,
-            };
+        if let Some(kind) = self.runtime() {
             return format!("{title} · {}", kind.text(lang)).into();
         }
         title
@@ -94,10 +97,10 @@ impl Attempt {
         word.text(lang).replace("{}", &self.change.target.label(lang)).into()
     }
 
-    fn message(&self, snapshot: &Snapshot, lang: Lang, include_headline: bool) -> SharedString {
+    fn message(&self, snapshot: &Snapshot, lang: Lang, standalone: bool) -> SharedString {
         let target = &self.change.target;
         let mut parts = Vec::new();
-        if include_headline {
+        if standalone {
             parts.push(self.headline(lang).to_string());
         }
         let includes_target = matches!(self.receipt(), Some(NoticeReceipt::Written(_) | NoticeReceipt::Unchanged));
@@ -131,15 +134,34 @@ impl Attempt {
         if !includes_target && !matches!(self.receipt(), Some(NoticeReceipt::Unknown(_))) {
             parts.push(Word::NoticeWanted.text(lang).replace("{}", &target.label(lang)));
         }
-        if matches!(self.result, Some(Err(Issue::Reported(NoticeReceipt::Unknown(_))))) {
-            parts.push(Word::NoticeReloadFirst.text(lang).into());
-        } else if parts.len() == 1 && matches!(self.result, Some(Err(Issue::Reported(NoticeReceipt::Written(_))))) {
-            parts.push(Word::NoticeAfterWrite.text(lang).into());
+        if standalone {
+            if matches!(self.result, Some(Err(Issue::Reported(NoticeReceipt::Unknown(_))))) {
+                parts.push(Word::NoticeReloadFirst.text(lang).into());
+            } else if parts.len() == 1 && matches!(self.result, Some(Err(Issue::Reported(NoticeReceipt::Written(_))))) {
+                parts.push(Word::NoticeAfterWrite.text(lang).into());
+            }
         }
         parts.join(match lang { Lang::Zh => "。", Lang::En => ". " }).into()
     }
 
     fn status(&self, snapshot: &Snapshot, lang: Lang) -> SharedString {
+        if self.result == Some(Ok(NoticeReceipt::Written(Ok(())))) {
+            let outcome = match self.change.target {
+                Setting::Paused(true) => Some((Word::NoticeAlerts, Word::NoticeSuspended)),
+                Setting::Paused(false) => Some((Word::NoticeAlerts, Word::NoticeResumed)),
+                Setting::Bell(true) => Some((Word::NoticeIslandBell, Word::NoticeOn)),
+                Setting::Bell(false) => Some((Word::NoticeIslandBell, Word::NoticeOff)),
+                _ => None,
+            };
+            if let Some((item, state)) = outcome {
+                let result = format!("{} · {}", item.text(lang), state.text(lang));
+                return if self.change.undo {
+                    format!("{} · {result}", Word::UndoneSetting.text(lang)).into()
+                } else {
+                    result.into()
+                };
+            }
+        }
         let seconds = matches!(self.change.target, Setting::Seconds(_));
         if matches!(self.result, Some(Err(_))) || seconds && matches!(snapshot.seconds(), NoticeSeconds::Defaulted(_))
             && self.result == Some(Ok(NoticeReceipt::Unchanged))
@@ -153,6 +175,17 @@ impl Attempt {
         let title = self.change.title(lang);
         format!("{title} · {}", self.headline(lang)).into()
     }
+}
+
+fn apply_width(lang: Lang, window: &mut Window, cx: &mut App) -> Pixels {
+    measuring(window, cx, |window, cx| {
+        let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let mut width = |label: Word| {
+            let button = Button::new("notice-measure", label.shared(lang)).size(Size::S);
+            div().flex().child(button).into_any_element().layout_as_root(room, window, cx).width
+        };
+        width(Word::NoticeApplyMine).max(width(Word::NoticeConfirm)).ceil()
+    })
 }
 
 impl Page {
@@ -244,15 +277,26 @@ impl Page {
         let cancel = self.handler(&key, Action::Keep);
         let anchor = self.focus.anchor(&key);
         let name = format!("{title} · {message}");
-        let control = Control::Custom(Rc::new(move |_, cx| {
+        let control = Control::Custom(Rc::new(move |window, cx| {
+            let narrow = next == Some(Action::Apply)
+                && window.viewport_size().width <= app_kit::unit(crate::fresh::LEAST.0).to_pixels(window.rem_size());
+            let choice = apply.as_ref().map(|button| {
+                if next == Some(Action::Apply) {
+                    div().flex_none().w(apply_width(lang, window, cx)).max_w_full()
+                        .child(button().wide(true)).into_any_element()
+                } else {
+                    button().into_any_element()
+                }
+            });
             div()
                 .id("notice-actions")
                 .when_some(anchor.as_ref(), |row, anchor| anchor(row))
                 .role(Role::Group)
                 .aria_label(name.clone())
-                .w_full().flex().flex_wrap().gap(Theme::of(cx).space(Size::S))
+                .w_full().flex().gap(Theme::of(cx).space(Size::S))
+                .map(|row| if narrow { row.flex_col().items_start() } else { row.flex_wrap() })
                 .child(keep())
-                .children(apply.as_ref().map(|button| button()))
+                .children(choice)
                 .capture_key_down(|event, window, cx| {
                     if event.is_held && matches!(event.keystroke.key.as_str(), "enter" | "space") {
                         window.prevent_default();
@@ -273,7 +317,14 @@ impl Page {
                 })
                 .into_any_element()
         }));
-        let (title, help) = if detached && reason == Word::NoticeDurationFirst
+        let (title, help) = if !detached {
+            let headline = attempt.headline(lang);
+            let title = match attempt.change.runtime() {
+                Some(kind) => format!("{} · {headline}", kind.text(lang)).into(),
+                None => headline,
+            };
+            (title, attempt.message(snapshot, lang, false))
+        } else if reason == Word::NoticeDurationFirst
             && matches!(attempt.receipt(), None | Some(NoticeReceipt::Rejected(_)))
             && !snapshot.matches(&attempt.change.target)
         {
@@ -375,14 +426,38 @@ impl FreshSettings {
                 _ => Word::UndoLastSave,
             };
             let handler = page.handler(key, Action::Undo);
-            let name = format!("{} · {} · {}", label.text(lang), change.title(lang), change.target.label(lang));
+            let name = match change.target {
+                Setting::Paused(true) => format!("{} · {}", label.text(lang), Word::NoticePause.text(lang)),
+                Setting::Paused(false) => format!("{} · {}", label.text(lang), Word::NoticeResume.text(lang)),
+                _ => format!("{} · {} · {}", label.text(lang), change.title(lang), change.target.label(lang)),
+            };
             Button::undo("undo-notice", label.shared(lang), self.undo_keys(UndoOf::Page, cx)).name(name).disabled(page.reading)
                 .on_press(move |window, cx| handler(window, cx))
         });
         let tone = if issue.is_some() { Tone::Warn } else { Tone::Dim };
         let spoken = also_saved.as_ref().map_or_else(|| message.clone(), |saved| format!("{message} · {saved}").into());
+        let summary_text = issue.and_then(|(key, _)| {
+            let attempt = &page.attempts[key];
+            let issue = page.focus.issue(key)?;
+            if !issue.expanded || !self.rows.contains(&SharedString::from(format!("{RESOLVE}{key}"))) {
+                return None;
+            }
+            let state = match page.choices(key, attempt, snapshot).0 {
+                Word::NoticeReloadFirst => Word::NoticeSaveUnknown.shared(lang),
+                Word::NoticeAfterWrite => Word::NoticeUnverified.shared(lang),
+                _ if matches!(attempt.receipt(), None | Some(NoticeReceipt::Rejected(_))) => attempt.headline(lang),
+                _ => return None,
+            };
+            let item = match attempt.change.target {
+                Setting::Paused(true) => Word::NoticePauseShort.shared(lang),
+                Setting::Paused(false) => Word::NoticeResumeShort.shared(lang),
+                Setting::Bell(_) => Word::NoticeIslandBell.shared(lang),
+                _ => attempt.change.title(lang),
+            };
+            Some(format!("{item} · {state}").into())
+        }).unwrap_or(message);
         let summary = div().flex_1().min_w_0().flex().flex_col()
-            .child(Text::plain("result", message).size(Size::S).paint(tone).lines(2))
+            .child(Text::plain("result", summary_text).size(Size::S).paint(tone).lines(2))
             .children(also_saved.map(|saved| Text::plain("saved", saved).size(Size::S).paint(Tone::Dim).lines(2)));
         Some(div().id("notice-feedback").role(Role::Status).aria_label(spoken)
             .w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::S))
