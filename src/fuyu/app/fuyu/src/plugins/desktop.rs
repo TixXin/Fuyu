@@ -215,7 +215,7 @@ impl Bridge {
     }
 
     pub fn desktop_picked(&self, row: &str, cx: &mut App) -> bool {
-        self.desktop().is_some_and(|desktop| desktop.update(cx, |desktop, cx| desktop.picked(row, cx)))
+        menu::picked(self, row, cx)
     }
 
     fn desktop_told(&self, deed: DesktopDeed, cx: &mut App) {

@@ -1,4 +1,5 @@
 mod host;
+mod menu;
 mod recovery;
 
 use app_shell_core::{

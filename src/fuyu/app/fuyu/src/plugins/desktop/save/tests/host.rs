@@ -20,6 +20,8 @@ use crate::offer::fake;
 pub(super) enum Call {
     Layout,
     Card(u64, u64),
+    Through(u64, bool),
+    Remove(u64),
 }
 
 type Receipt = (Call, Result<DesktopSave, String>);
@@ -27,8 +29,10 @@ type Receipt = (Call, Result<DesktopSave, String>);
 struct Store {
     desk: Desk,
     calls: Mutex<Vec<Receipt>>,
+    selections: Mutex<Vec<PluginStates>>,
     writes: Arc<AtomicUsize>,
     fail: AtomicBool,
+    fail_raw: AtomicBool,
     reads: AtomicUsize,
     unreadable: Mutex<std::ops::Range<usize>>,
     fail_layout: AtomicBool,
@@ -44,6 +48,9 @@ impl Source for Store {
     }
 
     fn desktop_before_cleanup(&self) -> (Saved, Option<String>) {
+        if self.fail_raw.swap(false, SeqCst) {
+            return (Saved::default(), Some("unreadable".into()));
+        }
         self.desk.desktop_before_cleanup()
     }
 
@@ -72,11 +79,27 @@ impl Source for Store {
         expected: &PluginStates,
     ) -> Result<DesktopSave, String> {
         let mut only = original.clone();
-        let target = only.cards.items.iter_mut().find(|card| card.id == id).unwrap();
-        target.settings.clone_from(&proposed.cards.get(id).unwrap().settings);
-        target.revision += 1;
-        let call = Call::Card(id.parse().unwrap(), target.revision);
-        assert!(matches!(expected.get(&target.plugin), Some(PluginRecord::Installed(_))));
+        let number = id.parse().unwrap();
+        let call = match proposed.cards.get(id) {
+            None => {
+                only.cards.remove(id).unwrap();
+                Call::Remove(number)
+            }
+            Some(next) if next.click_through != original.cards.get(id).unwrap().click_through => {
+                assert!(only.cards.set_click_through(id, next.click_through));
+                Call::Through(number, next.click_through)
+            }
+            Some(next) => {
+                let target = only.cards.items.iter_mut().find(|card| card.id == id).unwrap();
+                target.settings.clone_from(&next.settings);
+                target.revision += 1;
+                assert!(matches!(expected.get(&target.plugin), Some(PluginRecord::Installed(_))));
+                Call::Card(number, target.revision)
+            }
+        };
+        if matches!(call, Call::Through(..) | Call::Remove(_)) {
+            fake::lock(&self.selections).push(expected.clone());
+        }
         assert_eq!(&only, proposed);
         let result = if self.fail.swap(false, SeqCst) {
             Err("disk full".into())
@@ -142,6 +165,7 @@ impl Host {
         });
         let store = Arc::new(Store {
             desk, writes, calls: Mutex::default(), fail: AtomicBool::new(false),
+            selections: Mutex::default(), fail_raw: AtomicBool::new(false),
             reads: AtomicUsize::new(0), unreadable: Mutex::new(0..0), fail_layout: AtomicBool::new(false),
         });
         let host = Self { world, runtime, kind, store, bridge };
@@ -152,11 +176,19 @@ impl Host {
 
     pub(super) fn attach(&self, saved: Saved, cx: &mut App) {
         let eyes = Eyes { desks: Arc::new(Vec::new), points: false, ..Eyes::default() };
+        self.attach_with(eyes, saved, cx);
+    }
+
+    pub(super) fn attach_with(&self, eyes: Eyes, saved: Saved, cx: &mut App) {
         self.bridge.keeps_desktop_from(eyes, self.store.clone(), cx);
         self.bridge.set_desktop(saved, cx);
     }
 
     pub(super) fn install(&self, script: &str) {
+        self.install_widget(script, "clock");
+    }
+
+    pub(super) fn install_widget(&self, script: &str, widget: &str) {
         self.world.fakes.script(script, || fake::plain(&[], |message, out| {
             if let Inbound::Command { id, input: Some(input), .. } = message {
                 let (instance, expected_revision, name): (String, u64, String) = serde_json::from_value(input.clone()).unwrap();
@@ -170,7 +202,7 @@ impl Host {
             Ok(())
         }));
         let manifest = format!(r#"runtime = "{}"
-points = [{{ kind = "widget/v2", id = "clock", title = {{ zh = "城市", en = "City" }} }}]"#, self.kind.as_str());
+points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "城市", en = "City" }} }}]"#, self.kind.as_str());
         let folder = self.world.package(PLUGIN, "1.0.0", script, &manifest);
         if self.kind == Node {
             std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
@@ -189,6 +221,18 @@ points = [{{ kind = "widget/v2", id = "clock", title = {{ zh = "城市", en = "C
 
     pub(super) fn pause(&self) {
         self.runtime.block_on(self.world.kernel.begin_hunt()).unwrap();
+    }
+
+    pub(super) fn uninstall(&self) {
+        self.runtime.block_on(self.world.kernel.uninstall(PLUGIN, false)).unwrap();
+    }
+
+    pub(super) fn disable(&self) {
+        self.runtime.block_on(self.world.kernel.turn_off(PLUGIN, app_kernel::Why::User)).unwrap();
+    }
+
+    pub(super) fn selections(&self) -> Vec<PluginStates> {
+        std::mem::take(&mut *fake::lock(&self.store.selections))
     }
 
     pub(super) fn busy(&self, run: impl FnOnce()) {
@@ -220,6 +264,17 @@ points = [{{ kind = "widget/v2", id = "clock", title = {{ zh = "城市", en = "C
         self.bridge.desktop_told(deed, cx);
     }
 
+    pub(super) fn hold(&self, cx: &mut App, edit: fn(&mut Saved)) -> impl FnOnce(&mut App) + use<> {
+        let desktop = self.bridge.desktop().unwrap();
+        let mut visible = snapshot(&desktop, cx);
+        edit(&mut visible);
+        desktop.update(cx, |desk, cx| desk.set(visible.settings, visible.cards.clone(), cx));
+        let job = self.bridge.desktop.borrow_mut().as_mut().unwrap().state
+            .observe(visible, self.store.as_ref(), Some(&self.world.kernel)).unwrap();
+        let (bridge, store) = (self.bridge.clone(), self.store.clone());
+        move |cx| bridge.dispatch_desktop(&desktop, job, store, cx)
+    }
+
     pub(super) fn visible(&self, cx: &App) -> Saved {
         snapshot(&self.bridge.desktop().unwrap(), cx)
     }
@@ -240,6 +295,10 @@ points = [{{ kind = "widget/v2", id = "clock", title = {{ zh = "城市", en = "C
 
     pub(super) fn fail_next(&self) {
         self.store.fail.store(true, SeqCst);
+    }
+
+    pub(super) fn fail_raw(&self) {
+        self.store.fail_raw.store(true, SeqCst);
     }
 
     pub(super) fn fail_read(&self) {
