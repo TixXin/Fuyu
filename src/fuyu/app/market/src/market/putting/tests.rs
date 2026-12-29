@@ -5,6 +5,8 @@ use app_system_net::{DataFolder, Net};
 use fuyu_api::PluginRuntime::{Node, Rust};
 use serde_json::json;
 
+mod ticket;
+
 use super::*;
 use crate::{
     fake::{World, quick},

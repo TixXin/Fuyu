@@ -12,6 +12,7 @@ use crate::{
 };
 
 mod order;
+mod ticket;
 
 struct Candidate {
     target: usize,

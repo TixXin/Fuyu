@@ -9,6 +9,10 @@ use fuyu_api::PluginRuntime;
 
 use super::{Good, Hitch, Moved, Shop, Stock};
 
+mod ticket;
+pub use ticket::{CheckedPutTask, PutOutcome, PutStop, StopStatus};
+use ticket::{Pending, SellerTask, StopStates};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PutError {
     Unavailable,
@@ -35,7 +39,7 @@ pub struct ShopListing<T> {
 #[derive(Clone)]
 pub struct ShopOffer {
     identity: Arc<dyn Send + Sync>,
-    submit: Arc<dyn Fn(Approval) -> PutTask + Send + Sync>,
+    submit: Arc<dyn Fn(Approval, bool) -> (PutStop, CheckedPutTask) + Send + Sync>,
 }
 
 enum Approval {
@@ -44,19 +48,26 @@ enum Approval {
 }
 
 impl ShopOffer {
-    fn bind<T: Send + Sync + 'static>(
+    fn bind<T, W, C>(
         identity: Arc<Identity<T>>,
         candidate: Arc<T>,
         moved: Option<Moved>,
         confirm_move: fn(&T) -> T,
         owner: Weak<Reader>,
-        put: Weak<impl Fn(Arc<T>) -> PutTask + Send + Sync + 'static>,
-    ) -> Self {
-        let submit = Arc::new(move |approval| -> PutTask {
+        open: fn(StopStates) -> (W, C),
+        put: Weak<impl Fn(Arc<T>, Option<W>) -> SellerTask + Send + Sync + 'static>,
+    ) -> Self
+    where
+        T: Send + Sync + 'static,
+        W: Send + 'static,
+        C: Fn() -> StopStatus + Send + Sync + 'static,
+    {
+        let submit = Arc::new(move |approval, checked| {
             let candidate = Arc::clone(&candidate);
             let owner = owner.clone();
             let put = put.clone();
-            Box::pin(async move {
+            let (stop, pending, worker) = Pending::new(checked, open);
+            let prepare = move || {
                 if owner.strong_count() == 0 {
                     return Err(PutError::Unavailable);
                 }
@@ -66,10 +77,9 @@ impl ShopOffer {
                     Approval::ConfirmMove if moved.is_some() => Arc::new(confirm_move(&candidate)),
                     Approval::ConfirmMove => return Err(PutError::Stale),
                 };
-                let task = put(offer);
-                drop(put);
-                task.await
-            })
+                Ok(move || put(offer, worker))
+            };
+            (stop, pending.run(prepare))
         });
         Self { identity, submit }
     }
@@ -79,11 +89,30 @@ impl ShopOffer {
     }
 
     pub fn put(&self) -> PutTask {
-        (self.submit)(Approval::Pressed)
+        self.legacy(Approval::Pressed)
     }
 
     pub fn put_confirmed(&self) -> PutTask {
-        (self.submit)(Approval::ConfirmMove)
+        self.legacy(Approval::ConfirmMove)
+    }
+
+    fn legacy(&self, approval: Approval) -> PutTask {
+        let (_, task) = (self.submit)(approval, false);
+        Box::pin(async move {
+            match task.await {
+                Ok(PutOutcome::Installed(version)) => Ok(version),
+                Ok(PutOutcome::Stopped | PutOutcome::Unknown) => Err(PutError::Unavailable),
+                Err(why) => Err(why),
+            }
+        })
+    }
+
+    pub fn put_checked(&self) -> (PutStop, CheckedPutTask) {
+        (self.submit)(Approval::Pressed, true)
+    }
+
+    pub fn put_confirmed_checked(&self) -> (PutStop, CheckedPutTask) {
+        (self.submit)(Approval::ConfirmMove, true)
     }
 }
 
@@ -207,6 +236,26 @@ impl ShopReader {
         confirm_move: fn(&T) -> T,
         put: impl Fn(Arc<T>) -> PutTask + Send + Sync + 'static,
     ) -> Self {
+        Self::with_tickets(read, same_candidate, confirm_move, |states| {
+            ((), move || states.unsupported)
+        }, move |offer, _| {
+            let task = put(offer);
+            Box::pin(async move { task.await.map(Some) })
+        })
+    }
+
+    pub fn with_tickets<T, W, C>(
+        read: impl Fn() -> ShopListing<T> + Send + Sync + 'static,
+        same_candidate: fn(&T, &T) -> bool,
+        confirm_move: fn(&T) -> T,
+        open: fn(StopStates) -> (W, C),
+        put: impl Fn(Arc<T>, Option<W>) -> SellerTask + Send + Sync + 'static,
+    ) -> Self
+    where
+        T: Send + Sync + 'static,
+        W: Send + 'static,
+        C: Fn() -> StopStatus + Send + Sync + 'static,
+    {
         let mut identities = HashMap::<String, Weak<Identity<T>>>::new();
         let put = Arc::new(put);
         let paired = move |owner: Weak<Reader>| {
@@ -220,7 +269,7 @@ impl ShopReader {
                     .filter(|old| old.matches(good, &candidate, same_candidate))
                     .unwrap_or_else(|| Arc::new(Identity::new(good, &candidate)));
                 next.insert(good.id.clone(), Arc::downgrade(&identity));
-                ShopOffer::bind(identity, candidate, good.moved, confirm_move, owner.clone(), Arc::downgrade(&put))
+                ShopOffer::bind(identity, candidate, good.moved, confirm_move, owner.clone(), open, Arc::downgrade(&put))
             });
             identities = next;
             shown

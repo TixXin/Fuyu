@@ -32,6 +32,7 @@ pub use kept::{Chosen, FOLDER};
 pub use offer::{Offer, OfferError, OfferedShelf};
 pub use place::Place;
 pub use putting::Agreed;
+pub use putting::ticket::{OfferOutcome, OfferStop, OfferTicket, StopStatus};
 pub use runtime::NodeCache;
 pub use shelf::{Item, Shelf, State};
 pub use sign::{Key, Trust};
