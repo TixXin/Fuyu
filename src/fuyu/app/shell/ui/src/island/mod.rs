@@ -480,7 +480,7 @@ impl Island {
     }
 
     fn wanted_face(&self) -> Face {
-        if self.session.is_open() {
+        if self.session.is_open() && (!self.is_hidden() || self.said.is_none()) {
             Face::Panel
         } else if self.shows_card() || self.lists_more() || self.said.is_some() {
             Face::Card

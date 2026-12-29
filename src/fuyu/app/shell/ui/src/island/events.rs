@@ -2,6 +2,8 @@ mod outside;
 
 pub(super) use outside::OutsidePresses;
 
+use std::rc::Rc;
+
 use app_kit::DragOut;
 use app_shell_core::{
     arbiter::{
@@ -84,6 +86,11 @@ impl Island {
     }
 
     pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.away.redraw_hidden) && self.relay != Some(window.window_handle()) {
+            self.release_keyboard(window, cx);
+            self.interrupt_page_gestures(now(cx));
+            self.redraw_hidden(window, cx);
+        }
         self.track_pause(window, cx);
         self.look_where(cx);
         self.present_notice(window, cx);
@@ -345,6 +352,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_hidden() {
+            return;
+        }
         if DragOut::is_on(cx) || (self.away.pressing && cx.has_active_drag()) {
             self.spot = spot;
             self.away.carrying = true;
@@ -391,7 +401,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.put.is_dragging() || self.resizing() {
+        if self.is_hidden() || self.put.is_dragging() || self.resizing() {
             return;
         }
         self.track_grip(spot, cx);
@@ -526,6 +536,9 @@ impl Island {
     }
 
     fn ask_keyboard(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_hidden() {
+            return;
+        }
         let Some(seat) = &self.seat else {
             return;
         };
@@ -537,7 +550,11 @@ impl Island {
             Ask::Again => Reason::Asked,
         };
         let (answer, answered) = oneshot::channel();
+        let live = Rc::downgrade(&self.live);
         seat.panel.soon(move |panel| {
+            if live.upgrade().is_none() {
+                return;
+            }
             if answer.send(panel.take_keyboard(why)).is_err() {
                 panel.give_back_keyboard(why);
             }
@@ -606,15 +623,16 @@ impl Island {
     }
 
     pub(super) fn pressed_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.defer_in(window, |island, window, cx| {
-            if island.is_open() {
+        let live = Rc::downgrade(&self.live);
+        cx.defer_in(window, move |island, window, cx| {
+            if !island.is_hidden() && island.is_open() && live.ptr_eq(&Rc::downgrade(&island.live)) {
                 island.move_keyboard(Reason::Asked, window, cx);
             }
         });
     }
 
     pub(crate) fn bar_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.locked_shut() {
+        if !self.is_hidden() && !self.locked_shut() {
             self.unfold(OpenedBy::Click, window, cx);
         }
     }

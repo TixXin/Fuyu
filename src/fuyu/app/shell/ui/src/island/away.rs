@@ -23,6 +23,8 @@ pub(super) struct Away {
     giving: Yield,
     pub paused: bool,
     pub hidden: bool,
+    pub redraw_hidden: bool,
+    pub toast_serial: u64,
     pub pressing: bool,
     pub carrying: bool,
     pub passed: bool,
@@ -54,10 +56,33 @@ impl Island {
     }
 
     pub(crate) fn set_hidden(&mut self, hidden: bool) {
+        if self.away.hidden == hidden {
+            return;
+        }
         self.away.hidden = hidden;
+        self.away.redraw_hidden = hidden;
+        self.said = None;
+        self.morph = None;
         if hidden {
             self.live = Default::default();
             self.gestures = Default::default();
+            if self.files.stands_aside() {
+                self.stops_standing_aside();
+            }
+            self.files = Default::default();
+            self.presses.reset();
+            self.cancel_trail();
+            self.cancel_line();
+            self.peek.item_spots.borrow_mut().input.mouse = false;
+            self.close_peek(false);
+            self.listing = false;
+            self.away.pressing = false;
+            self.away.carrying = false;
+            self.spot = None;
+            self.linger.reset();
+            self.pointer_was_in_window = false;
+            self.dwells_since = None;
+            self.session.stand_down();
         }
     }
 
