@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { FsV1, page, TRANSFER_MAX_BYTES } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { FsV1, page, TRANSFER_MAX_BYTES } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import plugin from '../src/index.ts'
 
 const sample = readFileSync(new URL('../../sample.json', import.meta.url))

@@ -1,4 +1,4 @@
-import { definePlugin, ScreenV1, view, type SettingsOptions, type SettingsQuery, type System } from '@fuyu/plugin'
+import { definePlugin, ScreenV1, view, type SettingsOptions, type SettingsQuery, type System } from '@fuyu-app/plugin'
 
 type Display = System.CaptureScreenDisplay
 type Session = { displays: Display[]; unit: 'pt' | 'px' }

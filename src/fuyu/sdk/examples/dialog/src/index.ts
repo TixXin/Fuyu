@@ -1,4 +1,4 @@
-import { definePlugin, DialogV1, view } from '@fuyu/plugin'
+import { definePlugin, DialogV1, view } from '@fuyu-app/plugin'
 
 type State = { status: string }
 type Act = 'files' | 'folder' | 'save' | { status: string }

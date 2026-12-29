@@ -68,8 +68,8 @@ fuyu plugin dev
 等第一次打包完成。在 `node-count` 下新建 `preview.mjs`。这里沿用 [SDK 的模拟点击](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/GUIDE.md#L479-L492)和[取按钮文字的样例](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/test/runtime.test.mjs#L79-L90)。
 
 ```js
-import { page } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { page } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import counter from './target/fuyu/node-count/plugin.mjs'
 
 const host = fake(counter).locale('zh-CN').start()

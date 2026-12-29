@@ -1,5 +1,5 @@
 {
-  "name": "@fuyu/plugin",
+  "name": "@fuyu-app/plugin",
   "version": "0.1.0",
   "description": "Write Fuyu plugins for Node",
   "license": "MIT",

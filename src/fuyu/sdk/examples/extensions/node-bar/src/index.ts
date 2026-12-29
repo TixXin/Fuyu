@@ -1,4 +1,4 @@
-import { CommandsV1, definePlugin, view, type Context, type Contracts, type Node } from '@fuyu/plugin'
+import { CommandsV1, definePlugin, view, type Context, type Contracts, type Node } from '@fuyu-app/plugin'
 
 type Key = Contracts.PluginsCommandsRun
 type Item = { label: string; key: Key }

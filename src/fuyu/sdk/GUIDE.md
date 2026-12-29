@@ -207,7 +207,7 @@ pub enum Act {
 
 ## 4. 界面节点
 
-Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
+Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu-app/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
 
 颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
 
@@ -1140,7 +1140,7 @@ cx.send(async move {
 });
 ```
 
-**Node 插件**在文件顶部加 `import { IslandV1 } from '@fuyu/plugin'`。两次都调 [`open_window`](node/generated/services.d.ts#L81)。生命周期回调保持同步。
+**Node 插件**在文件顶部加 `import { IslandV1 } from '@fuyu-app/plugin'`。两次都调 [`open_window`](node/generated/services.d.ts#L81)。生命周期回调保持同步。
 
 ```ts
 const island = cx.service(IslandV1)
@@ -1151,14 +1151,14 @@ async function openBoth() {
 cx.run(openBoth(), () => undefined)
 ```
 
-画窗口时，Rust 看 `surface.point == Point::Window`，Node 从 `@fuyu/plugin` 导入 `points`，看 `surface.point === points.Window`。两边都用 `surface.id` 区分 `doc` 和 `doc#two`，按这个编号分别保存草稿。Rust 可以在调用 `open_instance` 前用 `second.id()` 取完整编号。
+画窗口时，Rust 看 `surface.point == Point::Window`，Node 从 `@fuyu-app/plugin` 导入 `points`，看 `surface.point === points.Window`。两边都用 `surface.id` 区分 `doc` 和 `doc#two`，按这个编号分别保存草稿。Rust 可以在调用 `open_instance` 前用 `second.id()` 取完整编号。
 
 #### 只改第二扇窗
 
 先在 `start` 订阅，再查一次列表。每次查询或修改都从当前 `cx` 取 `island`。在 `act` 里按编号处理变动，用查询结果刷新列表。
 
 - Rust 从 `fuyu_contracts_island` 再引入 `UpdateWindow`、`WindowBounds`、`WindowInfo` 和 `CloseWindow`。给 `Act` 加 `Changed(WindowInfo)` 和 `Listed(Result<Vec<WindowInfo>, fuyu_plugin::Failure>)`。
-- Node 用 `import type { Contracts } from '@fuyu/plugin'` 和 `type Info = Contracts.IslandWindowsWindowInfo`。给动作类型加上 `{ changed: Info } | { listed: Info[] } | { error: string }`。
+- Node 用 `import type { Contracts } from '@fuyu-app/plugin'` 和 `type Info = Contracts.IslandWindowsWindowInfo`。给动作类型加上 `{ changed: Info } | { listed: Info[] } | { error: string }`。
 
 | 操作 | Rust 插件 | Node 插件 |
 |---|---|---|
@@ -1365,7 +1365,7 @@ if let Some(target) = targets.get(selected_index).cloned() {
 - `files` 按原顺序传 1 到 256 条路径，其他种类的 `count` 固定是 1。查不到目标就隐藏按钮。用户取消就不调 `dispatch`。
 - 每次查询的所有候选共用一张票。每个发送者只保留最近 32 组非空候选。选过、目标停用或票过期后不能再投。只确认交到了哪个命令。超时或收到 `peer-gone` 时别自动重发。
 - 接收方在 `command` 里读 `cx.value::<Payload>()`。图片只传自己的 blob 编号。用 `cx.run` 在这次命令里读完。命令结束、超时或取消就收回借用。接收方不释放原图。
-- Node 插件从 `@fuyu/plugin` 引入 `IntentsV1`。用 `cx.service(IntentsV1).find({ kind: 'files', count: paths.length })` 和 `dispatch({ target, payload: { files: paths } })`。接收方的 `cx.value` 只有一个键，分别为 `text`、`files`、`image` 或 `url`。图片编号是 `bigint`。
+- Node 插件从 `@fuyu-app/plugin` 引入 `IntentsV1`。用 `cx.service(IntentsV1).find({ kind: 'files', count: paths.length })` 和 `dispatch({ target, payload: { files: paths } })`。接收方的 `cx.value` 只有一个键，分别为 `text`、`files`、`image` 或 `url`。图片编号是 `bigint`。
 
 ### 改好文字再拿回来
 

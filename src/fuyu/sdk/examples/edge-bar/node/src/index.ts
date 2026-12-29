@@ -1,4 +1,4 @@
-import { definePlugin, IslandV1, view } from '@fuyu/plugin'
+import { definePlugin, IslandV1, view } from '@fuyu-app/plugin'
 
 type Counter = { count: number }
 type Act = 'add' | 'undo' | 'reset' | 'close'

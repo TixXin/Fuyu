@@ -3,7 +3,7 @@
 示例只定义函数。把用户选的主机名和端口传给它。示例设备的协议很简单，收到 `02 00 FF 03` 后回一段非空字节，再结束发送。示例最多接收 64 KiB，应答为空或过长就报错。需要加密时用 `tls/v1`。
 
 - Rust 插件用 [exchange.rs](exchange.rs)。依赖 `fuyu-plugin`、`fuyu-system-base` 和 `fuyu-system-net`。在处理动作时调用 `exchange(cx, host, port, Act::Received)`，让这个动作接收 `Result<Bytes, Failure>`。
-- Node 插件用 [exchange.ts](exchange.ts)。从 `@fuyu/plugin` 导入 `TcpV1`。在处理动作时用 `cx.run(exchange(cx, host, port), received, failed)` 把结果交回插件。句柄是 `bigint`，字节是 `Uint8Array`。
+- Node 插件用 [exchange.ts](exchange.ts)。从 `@fuyu-app/plugin` 导入 `TcpV1`。在处理动作时用 `cx.run(exchange(cx, host, port), received, failed)` 把结果交回插件。句柄是 `bigint`，字节是 `Uint8Array`。
 
 在 Rust 插件清单的 `uses` 或 Node 插件的 `fuyu.uses` 里填 `tcp/v1`。旧主程序没有这项服务时，提示用户升级或停用这项功能。不要把句柄存进插件状态。
 

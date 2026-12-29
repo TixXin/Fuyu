@@ -10,7 +10,7 @@
     "test": "node --experimental-strip-types --test ../transfer.test.mjs test/flow.test.mjs"
   },
   "devDependencies": {
-    "@fuyu/plugin": "file:../../../node",
+    "@fuyu-app/plugin": "file:../../../node",
     "esbuild": "0.28.1",
     "typescript": "~5.8.3"
   },

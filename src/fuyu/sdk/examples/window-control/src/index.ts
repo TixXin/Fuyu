@@ -1,4 +1,4 @@
-import { definePlugin, IslandV1, points, view, type Contracts } from '@fuyu/plugin'
+import { definePlugin, IslandV1, points, view, type Contracts } from '@fuyu-app/plugin'
 
 const keys = ['open', 'move', 'pass', 'hide', 'show', 'close', 'list'] as const
 type Info = Contracts.IslandWindowsWindowInfo

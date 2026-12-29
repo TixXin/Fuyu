@@ -1,4 +1,4 @@
-# @fuyu/plugin
+# @fuyu-app/plugin
 
 浮屿的 Node 插件开发包。MIT，ESM，无运行时依赖。用 TypeScript 或 JavaScript 写状态、界面和动作。主程序负责画界面。开发机需要 Node 22.12 以上。
 

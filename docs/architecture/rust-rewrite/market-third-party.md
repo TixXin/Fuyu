@@ -81,5 +81,5 @@ last_reviewed: 2026-12-28
 推上去之前和之后还差：
 
 1. `market/v4/tools.json` 里固定的提交号还是全零，要等带 `keygen` / `sign` 的提交进了 `main` 再填。
-2. 浮屿的 Rust SDK 和 `@fuyu/plugin` 还没发到 crates.io 和 npm。市场构建时会换成固定的那一份，作者在自己电脑上编还没有现成的办法。
+2. 浮屿的 Rust SDK 和 `@fuyu-app/plugin` 还没发到 crates.io 和 npm。市场构建时会换成固定的那一份，作者在自己电脑上编还没有现成的办法。
 3. 沿用第 3 版的 `release`、`ci-push` 两个环境和目录钥匙；官方目录上线后，这个工作流顺带每天重签，[上架说明](market-publishing.md#要用户做的)第 4 步不用另做。

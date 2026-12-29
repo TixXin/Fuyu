@@ -7,8 +7,8 @@
 ## 两张卡片交错操作
 
 ```js
-import { points, surface } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { points, surface } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import plugin from './target/fuyu/widget-instances/plugin.mjs'
 
 const host = fake(plugin).locale('zh-CN').start()

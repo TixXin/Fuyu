@@ -68,8 +68,8 @@ fuyu plugin dev
 Wait for the first build. Save this as `preview.mjs` in `node-count`. It uses the SDK examples for [clicking](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/GUIDE.md#L479-L492) and [reading labels](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/test/runtime.test.mjs#L79-L90).
 
 ```js
-import { page } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { page } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import counter from './target/fuyu/node-count/plugin.mjs'
 
 const host = fake(counter).locale('en').start()

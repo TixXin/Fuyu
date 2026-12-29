@@ -20,7 +20,7 @@ fn node_template_uses_the_sdk_locally_and_tracks_dependency_changes() {
     let pkg: Value = serde_json::from_slice(&fs::read(dir.join("package.json")).unwrap()).unwrap();
     assert_eq!(pkg["name"], "@sample/clicker");
     assert_eq!(pkg["fuyu"]["runtime"], "node");
-    assert!(pkg["devDependencies"]["@fuyu/plugin"].as_str().unwrap().starts_with("file:"));
+    assert!(pkg["devDependencies"]["@fuyu-app/plugin"].as_str().unwrap().starts_with("file:"));
     assert!(dir.join(pkg["main"].as_str().unwrap()).is_file());
     assert!(dir.join(pkg["fuyu"]["icon"].as_str().unwrap()).is_file());
     assert!(node::scaffold(&dir, "another", None).is_err());

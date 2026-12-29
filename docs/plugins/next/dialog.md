@@ -33,10 +33,10 @@ cx.run(async move {
 
 ## Node 插件
 
-从 `@fuyu/plugin` 导入 `DialogV1`。在 `act` 里调用同一个系统服务。`cx.run` 的两个回调把结果变成插件自己的动作。
+从 `@fuyu-app/plugin` 导入 `DialogV1`。在 `act` 里调用同一个系统服务。`cx.run` 的两个回调把结果变成插件自己的动作。
 
 ```ts
-import { DialogV1 } from '@fuyu/plugin'
+import { DialogV1 } from '@fuyu-app/plugin'
 
 const dialog = cx.service(DialogV1)
 cx.run(

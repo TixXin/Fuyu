@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { HttpServerV1, IslandV1, ProcessV1, SocketsV1 } from '@fuyu/plugin'
+import { HttpServerV1, IslandV1, ProcessV1, SocketsV1 } from '@fuyu-app/plugin'
 import { decode, encode } from '../codec.mjs'
 
 test('开发包的类型和消息表与现有 Rust 契约重新生成的结果一致', () => {
