@@ -30,6 +30,7 @@ pub(super) struct Drawn {
 
 pub(super) struct Scene {
     pub layout: Layout,
+    pub files: super::files::Cards,
     pub cells: Vec<Drawn>,
     pub slot: Option<Drawn>,
     pub float: Option<Drawn>,
@@ -113,6 +114,7 @@ impl Board {
                 }
             });
         Scene {
+            files: super::files::Cards::default(),
             pages: plan.pages().max(self.page + 1),
             layout,
             cells,
@@ -215,7 +217,8 @@ impl Board {
         let theme = Theme::of(cx);
         let lang = theme.lang;
         let scene = self.scene(cx);
-        if self.glides.settle(self.length(cx), now(cx)) {
+        let moving = self.glides.settle(self.length(cx), now(cx));
+        if moving {
             window.request_animation_frame();
         }
         let is_empty = self.layout.items.is_empty();
@@ -246,6 +249,7 @@ impl Board {
             .map(|drawn| self.cell(drawn, &scene, is_walked, &theme, window, cx));
         let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
         self.check_painted_menu(window, cx);
+        let files = scene.files.clone();
         let page = div()
             .when_some(watch.as_ref(), |page, watch| watch.measure(page))
             .id("widgets")
@@ -255,6 +259,7 @@ impl Board {
             .size_full()
             .children(cells)
             .with_animation(("page", self.turned), fade, move |page, share| {
+                files.show(!moving && share >= 1.0);
                 page.opacity(share).when_some(watch.as_ref(), |page, watch| {
                     page.child(watch.finish(share))
                 })
@@ -311,7 +316,11 @@ impl Board {
                 made.child(ring.border_2().border_color(theme.colors.focus))
             })
             .children(self.menu().cloned());
-        self.greeted(board.into_any_element(), &theme, window, cx)
+        let body = self.greeted(board.into_any_element(), &theme, window, cx);
+        if !interactive {
+            return body;
+        }
+        self.receive_files(body, scene, window, cx)
     }
 }
 
@@ -327,6 +336,11 @@ impl Render for Board {
         let preview = Preview::new("board-preview", name, (width / scale, height / scale), move |window, cx| {
             board.update(cx, |board, cx| board.draw(window, cx))
         });
-        div().w(px(width)).h(px(height)).child(preview).into_any_element()
+        div()
+            .w(px(width))
+            .h(px(height))
+            .on_drop(|_: &gpui::ExternalPaths, _, _| {})
+            .child(preview)
+            .into_any_element()
     }
 }
