@@ -1,3 +1,4 @@
+mod wake;
 #[cfg(windows)]
 mod win;
 
