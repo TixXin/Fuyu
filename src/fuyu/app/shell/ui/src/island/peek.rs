@@ -9,7 +9,10 @@ use app_shell_core::{
     bar::peek::{self, Peek, PeekLayout, WhenEmpty, day_clock},
     open::{collapse::Trigger, heading::HoverWait, session::OpenedBy},
 };
-use gpui::{Context, ModifiersChangedEvent, Pixels, Point, ScrollEvent, SharedString, Window};
+use gpui::{
+    AnyWindowHandle, Context, ModifiersChangedEvent, MouseButton, MouseDownEvent, ScrollEvent,
+    SharedString, Window,
+};
 
 use super::{Face, Island, now};
 use crate::{
@@ -27,6 +30,7 @@ pub(super) struct PeekState {
     seen: Vec<SharedString>,
     targets: targets::Targets,
     pub(super) item_spots: ItemSpots,
+    pub(super) pressed_item: Option<(AnyWindowHandle, SharedString)>,
     hovered_item: Option<SharedString>,
     open: bool,
     armed: bool,
@@ -49,6 +53,7 @@ impl Default for PeekState {
             seen: Vec::new(),
             targets: targets::Targets::default(),
             item_spots: ItemSpots::default(),
+            pressed_item: None,
             hovered_item: None,
             open: false,
             armed: true,
@@ -375,6 +380,7 @@ impl Island {
 
     pub(super) fn close_peek(&mut self, disarm: bool) {
         self.peek.targets.clear();
+        self.peek.pressed_item = None;
         self.peek.open = false;
         self.peek.opening = None;
         self.peek.close_at = None;
@@ -486,18 +492,42 @@ impl Island {
 
     pub(super) fn peek_mouse_down(
         &mut self,
-        at: Point<Pixels>,
+        event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.shows_peek() && self.in_peek_drawer(at) {
+        self.peek.pressed_item = None;
+        let at = event.position;
+        if self.in_peek_drawer(at) {
+            return;
+        }
+        self.peek.armed = false;
+        if event.button == MouseButton::Left
+            && self.face == Face::Peek
+            && self.wanted_face() == Face::Peek
+            && !self.shows_column()
+            && self.painted(window).is_some_and(|frame| frame.bar)
+            && self.covers((at.x.into(), at.y.into()))
+            && let Some(key) = self.bar_item_at((at.x.into(), at.y.into()))
+        {
+            self.peek.pressed_item = Some((window.window_handle(), key));
+            self.peek.expand_at = None;
             return;
         }
         let had = self.peek.open || self.peek.opening.is_some();
-        self.peek.armed = false;
         self.close_peek(true);
         if had {
             self.changed(window, cx);
+        }
+    }
+
+    pub(super) fn finish_peek_press(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((owner, _)) = self.peek.pressed_item.take()
+            && owner == window.window_handle()
+            && self.window.get() == Some(owner)
+            && self.shows_peek()
+        {
+            self.dismiss_peek(window, cx);
         }
     }
 
