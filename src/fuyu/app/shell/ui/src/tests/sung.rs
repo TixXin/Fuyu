@@ -225,7 +225,7 @@ fn a_centered_item_sits_further_in_than_a_left_one(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         bar_mode: WidthMode::Fixed,
         bar_fixed_width: 420.0,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     let item = |center| TrailEntry {

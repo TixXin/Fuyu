@@ -71,7 +71,7 @@ fn recording(cx: &mut TestAppContext) -> (Bench<'_>, Rc<Recorder>) {
     let given = host.clone();
     let (island, cx) = cx.add_window_view(move |_, cx| {
         let desk = Desk::new(Wishes::default(), []);
-        let settings = IslandSettings { trigger: Trigger::Click, ..IslandSettings::default() };
+        let settings = IslandSettings { trigger: Trigger::Click, ..crate::tests::plain() };
         let mut island = Island::new(given, settings, desk, ROOM);
         island.set_pages(vec![page("a"), page("b")], cx);
         island
@@ -172,7 +172,7 @@ fn an_ordinary_action_still_opens_once_without_inspecting_the_queued_question(cx
 #[gpui::test]
 fn unhandled_inspection_can_only_open_the_owners_page_or_stay_put(cx: &mut TestAppContext) {
     for plugin in ["b", "missing"] {
-        let settings = IslandSettings { trigger: Trigger::Click, ..IslandSettings::default() };
+        let settings = IslandSettings { trigger: Trigger::Click, ..crate::tests::plain() };
         let mut bench = bench_with(cx, settings);
         let mut card = request(3);
         card.banner.plugin = plugin.into();

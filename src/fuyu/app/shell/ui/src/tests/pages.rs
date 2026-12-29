@@ -61,7 +61,7 @@ fn every_choice_of_modifiers_turns_to_a_page_with_a_digit(cx: &mut TestAppContex
     ] {
         let settings = IslandSettings {
             digits: choice.into(),
-            ..IslandSettings::default()
+            ..crate::tests::plain()
         };
         bench.ask(|island, window, cx| {
             island.set_settings(settings, cx);
@@ -144,7 +144,7 @@ fn it_opens_where_it_was_left_and_forgets_a_page_that_is_gone(cx: &mut TestAppCo
 fn hidden_pages_offer_settings_without_revealing_or_reopening_a_page(cx: &mut TestAppContext) {
     use app_shell_core::pages::layout::{Dock, Sides};
 
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.layout.hidden = vec!["a".into(), "b".into(), "c".into()];
     settings.layout.set_dock("a", Dock::Left);
     settings.layout.set_dock("missing", Dock::Right);
@@ -169,7 +169,7 @@ fn hidden_pages_offer_settings_without_revealing_or_reopening_a_page(cx: &mut Te
 fn only_enabled_wings_with_visible_pages_are_named(cx: &mut TestAppContext) {
     use app_shell_core::pages::layout::{Dock, Sides};
 
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.layout.set_dock("a", Dock::Left);
     settings.layout.set_dock("b", Dock::Right);
     settings.layout.set_hidden("c", true);
@@ -469,7 +469,7 @@ fn a_header_button_shows_only_on_its_pages_and_the_host_hears_which_ones_show(
 fn hiding_a_manual_panel_stops_and_restores_the_page_and_header(cx: &mut TestAppContext) {
     let mut bench = super::bench_with(cx, IslandSettings {
         collapse: app_shell_core::open::collapse::CollapseMode::Manual,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     });
     bench.ask(|island, window, cx| {
         island.set_headers(vec![HeaderEntry { key: "all".into(), plugin: "one".into(), pages: Vec::new() }], cx);

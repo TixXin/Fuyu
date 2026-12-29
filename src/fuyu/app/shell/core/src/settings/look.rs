@@ -115,6 +115,13 @@ impl Default for LookSettings {
     }
 }
 
+#[cfg(test)]
+impl LookSettings {
+    pub(crate) fn plain() -> Self {
+        Self { material: None, opacity: 1.0, fade: false, when_closed: Map::new(), ..Self::default() }
+    }
+}
+
 impl LookSettings {
     pub fn cleaned(self) -> Self {
         let color = |color: Option<u32>| color.filter(|color| *color <= WHITE);
@@ -239,7 +246,7 @@ mod tests {
     #[test]
     fn see_through_is_kept_in_bounds_and_only_dims_when_it_is_on() {
         assert_eq!(
-            LookSettings::default().see_through(),
+            LookSettings::plain().see_through(),
             SeeThrough::default()
         );
         let look = LookSettings {
@@ -248,7 +255,7 @@ mod tests {
             idle_dim: true,
             idle_dim_seconds: 0.0,
             idle_dim_opacity: 2.0,
-            ..LookSettings::default()
+            ..LookSettings::plain()
         };
         let seen = look.cleaned().see_through();
         assert_eq!((seen.ground, seen.island), (0.2, 0.2));
@@ -261,7 +268,7 @@ mod tests {
 
     #[test]
     fn an_older_see_through_island_is_clear_and_a_solid_one_ignores_the_old_share() {
-        let mut look = LookSettings { opacity: 0.7, ..LookSettings::default() };
+        let mut look = LookSettings { opacity: 0.7, ..LookSettings::plain() };
         assert_eq!((look.material(), look.see_through().ground), (Material::Clear, 0.7));
         look.material = Some(Material::Solid);
         assert_eq!(look.see_through().ground, 1.0);

@@ -104,7 +104,7 @@ fn the_choices_are_kept_and_missing_ones_are_the_usual() {
     let usual = read("{}");
     assert_eq!(
         (usual.empty, usual.layout),
-        (WhenEmpty::Summary, PeekLayout::Single)
+        (WhenEmpty::Clock, PeekLayout::Single)
     );
     assert!(usual.rotates && usual.follows_item);
     let chosen = read(r#"{"empty":"hide","layout":"dual","rotates":false}"#);
