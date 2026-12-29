@@ -1,4 +1,5 @@
 mod condition;
+mod drafts;
 mod fields;
 mod options;
 mod paths;
@@ -77,6 +78,7 @@ impl Owner {
 
 #[derive(Clone)]
 struct Target {
+    source: drafts::Origin,
     page: SharedString,
     form: EntityId,
     read: u64,
@@ -140,6 +142,8 @@ struct Pending {
 }
 
 struct Failure {
+    source: drafts::Origin,
+    revision: u64,
     reason: Word,
     drafts: BTreeMap<SharedString, fields::Draft>,
     discard: bool,
@@ -185,6 +189,8 @@ pub(super) struct State {
     pending: BTreeMap<SharedString, Pending>,
     failed: BTreeMap<String, Failure>,
     invalid: BTreeMap<SharedString, InvalidField>,
+    revision: u64,
+    reviewing: Option<u64>,
     notice: Option<undo::Notice>,
 }
 
@@ -215,9 +221,13 @@ impl State {
     }
 
     fn retain_draft(&mut self, input: Input, reason: Word) {
+        self.revision += 1;
         let failed = self.failed.entry(input.target.plugin().to_owned()).or_insert_with(|| Failure {
+            source: input.target.source.clone(), revision: self.revision,
             reason, drafts: BTreeMap::new(), discard: false,
         });
+        failed.revision = self.revision;
+        failed.discard = false;
         failed.drafts.insert(input.target.row.key.clone(), input.into());
     }
 
@@ -230,17 +240,16 @@ impl State {
         for (_, input) in self.typing.extract_if(.., |_, i| i.target.plugin() == plugin).collect::<Vec<_>>() {
             self.retain_draft(input, reason);
         }
-        self.invalid.retain(|key, _| spec::parts(key).is_none_or(|(owner, _)| owner != plugin));
+        self.clear_invalid(plugin);
         self.stop_tables(plugin, reason);
+    }
+
+    fn clear_invalid(&mut self, plugin: &str) {
+        self.invalid.retain(|key, _| spec::parts(key).is_none_or(|(owner, _)| owner != plugin));
     }
 
     pub(super) fn reloaded(&mut self, request: u64, old: &Known, now: &Known) {
         self.read = request;
-        let discarded: BTreeSet<String> = self.failed.iter()
-            .filter(|(_, issue)| issue.discard)
-            .map(|(plugin, _)| plugin.clone())
-            .collect();
-        self.failed.retain(|_, issue| !issue.discard);
         let mut stale = BTreeSet::new();
         for (_, pending) in mem::take(&mut self.pending) {
             stale.insert(pending.input.target.plugin().to_owned());
@@ -249,7 +258,7 @@ impl State {
         let mut kept_typing = BTreeMap::new();
         for (key, mut input) in mem::take(&mut self.typing) {
             let plugin = input.target.plugin().to_owned();
-            if !stale.contains(&plugin) && !self.failed.contains_key(&plugin) && !discarded.contains(&plugin)
+            if !stale.contains(&plugin) && !self.failed.contains_key(&plugin)
                 && let Some((owner, entry)) = renewable(&plugin, &input.target.snapshot, old, now)
                 && let Some(field) = entry.settings.iter().find(|field| field.key == input.target.field.key)
                 && field_unchanged(&input.target.field, field)
@@ -268,7 +277,7 @@ impl State {
         self.typing = kept_typing;
         self.released.retain(|_, target| {
             let plugin = target.plugin();
-            if stale.contains(plugin) || self.failed.contains_key(plugin) || discarded.contains(plugin) {
+            if stale.contains(plugin) || self.failed.contains_key(plugin) {
                 return false;
             }
             let Some((owner, entry)) = renewable(plugin, &target.snapshot, old, now) else { return false };
@@ -285,7 +294,7 @@ impl State {
         let mut fold_keys = Vec::new();
         for (key, typing) in &mut self.cells {
             let plugin = typing.target.plugin();
-            if !stale.contains(plugin) && !self.failed.contains_key(plugin) && !discarded.contains(plugin)
+            if !stale.contains(plugin) && !self.failed.contains_key(plugin)
                 && let Some((owner, entry)) = renewable(plugin, &typing.target.snapshot, old, now)
                 && let Some(field) = entry.settings.iter().find(|field| field.key == typing.target.field.key)
                 && field_unchanged(&typing.target.field, field)
@@ -306,12 +315,12 @@ impl State {
         }
         self.invalid.retain(|key, _| {
             let Some((plugin, _)) = spec::parts(key) else { return false };
-            !stale.contains(plugin) && !self.failed.contains_key(plugin) && !discarded.contains(plugin)
+            !stale.contains(plugin) && !self.failed.contains_key(plugin)
                 && old.plugins.get(plugin).and_then(|res| res.as_ref().ok())
                     .is_some_and(|prev| renewable(plugin, &prev.confirmed, old, now).is_some())
         });
         let keep_page = self.page.as_deref().and_then(pages::plugin_of).and_then(|plugin| {
-            if stale.contains(plugin) || self.failed.contains_key(plugin) || discarded.contains(plugin) {
+            if stale.contains(plugin) || self.failed.contains_key(plugin) {
                 return None;
             }
             let origin = self.origin.as_ref().filter(|origin| origin.plugin() == plugin)?;
@@ -323,11 +332,15 @@ impl State {
         } else {
             self.page = None;
         }
+        self.failed.retain(|_, issue| !issue.discard);
     }
 }
 
 impl FreshSettings {
     pub(super) fn bind_plugin_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at != pages::PLUGIN_LIST {
+            self.plugin_edit.reviewing = None;
+        }
         self.panels.sync_plugin_inputs(&self.plugin_edit);
         if self.plugin_edit.notice.as_ref().is_some_and(|notice| !notice.here(self)) {
             self.dismiss_plugin_notice(cx);
@@ -391,6 +404,7 @@ impl FreshSettings {
     fn plugin_target(&self, key: &SharedString) -> Option<Target> {
         let (owner, row, field) = self.plugin_row(key)?;
         Some(Target {
+            source: drafts::Origin::capture(&self.known.facts, &owner.confirmed)?,
             page: self.at.clone(),
             form: self.form.entity_id(),
             read: self.plugin_edit.read,
