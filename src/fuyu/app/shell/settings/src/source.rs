@@ -227,6 +227,10 @@ pub trait Source: Send + Sync + 'static {
         Err(crate::IslandError::Unavailable)
     }
 
+    fn edit_island_with_receipt(&self, edit: &crate::IslandEdit) -> crate::IslandReceipt {
+        crate::IslandReceipt::Unknown(self.edit_island(edit).map(drop))
+    }
+
     fn read_behavior(&self) -> Result<crate::BehaviorSnapshot, crate::BehaviorError> {
         Err(crate::BehaviorError::Unavailable)
     }
