@@ -36,7 +36,7 @@ struct Desktop<'a> {
 }
 
 fn desktop(cx: &mut TestAppContext) -> Desktop<'_> {
-    desktop_with(cx, IslandSettings::default(), None)
+    desktop_with(cx, crate::tests::plain(), None)
 }
 
 fn desktop_with(
@@ -385,7 +385,7 @@ fn put_at(x: i32, y: i32) -> Option<Position> {
 
 #[gpui::test]
 fn it_starts_where_it_was_left_last_time(cx: &mut TestAppContext) {
-    let mut desktop = desktop_with(cx, IslandSettings::default(), put_at(500, 300));
+    let mut desktop = desktop_with(cx, crate::tests::plain(), put_at(500, 300));
     assert_eq!(desktop.middle_and_top(), (500.0, 300.0));
     let kept = desktop.bench.ask(|island, _, _| island.position());
     assert_eq!(kept.map(|kept| (kept.x, kept.y)), Some((90, 300)));
@@ -491,7 +491,7 @@ fn put_away_it_hides_in_the_top_edge_and_returns_after_the_panel_closes(cx: &mut
 fn following_the_pointer_to_another_screen_forgets_the_position(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         screen: MonitorFollow::Cursor,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut desktop = desktop_with(cx, settings, None);
     desktop
@@ -549,7 +549,7 @@ fn on_a_screen_with_a_camera_it_stays_at_the_top_and_is_as_high_as_the_camera(
 ) {
     let settings = IslandSettings {
         form: app_shell_core::settings::IslandForm::Auto,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut desktop = desktop_with(cx, settings, None);
     *desktop.screens.borrow_mut() = vec![Screen {
@@ -567,12 +567,12 @@ fn on_a_screen_with_a_camera_it_stays_at_the_top_and_is_as_high_as_the_camera(
     desktop.drag((left as i32 + 4, 10), (500, 400));
     desktop.bench.wait(1_000);
     let (_, top, _, bottom) = desktop.shown();
-    assert_eq!(bottom - top, IslandSettings::default().bar_height);
+    assert_eq!(bottom - top, crate::tests::plain().bar_height);
 }
 
 #[gpui::test]
 fn drag_to_the_bottom_of_the_upper_screen_then_unplug_and_return(cx: &mut TestAppContext) {
-    let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale: 0.75, ..IslandSettings::default() };
+    let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale: 0.75, ..crate::tests::plain() };
     let mut desktop = desktop_with(cx, settings, None);
     let upper = Screen {
         area: Area::new(0, -1620, 2880, 1620),
@@ -627,7 +627,7 @@ fn returning_to_the_start_keeps_shared_and_per_page_sizes(cx: &mut TestAppContex
     use app_shell_core::pages::size::PanelSize;
 
     for (shared, fixed) in [(false, false), (false, true), (true, false), (true, true)] {
-        let mut settings = IslandSettings { same_size_everywhere: shared, ..Default::default() };
+        let mut settings = IslandSettings { same_size_everywhere: shared, ..crate::tests::plain() };
         let key = if shared { "a" } else { "b" };
         if fixed {
             settings.page_sizes.insert(key.into(), PanelSize { width: 822.0, height: 320.0 });
@@ -662,7 +662,7 @@ fn returning_to_the_start_keeps_shared_and_per_page_sizes(cx: &mut TestAppContex
 #[gpui::test]
 fn waiting_over_the_arrows_and_bottom_tabs_still_turns_pages(cx: &mut TestAppContext) {
     let bottom = Position { edge: Some(Edge::Bottom), ..Position::at(550, 580) };
-    let mut desktop = desktop_with(cx, IslandSettings::default(), Some(bottom));
+    let mut desktop = desktop_with(cx, crate::tests::plain(), Some(bottom));
     desktop.unfold();
     let (left, top, right, _) = desktop.shown();
     for (x, y, page) in [
@@ -691,7 +691,7 @@ fn only_the_drawn_middle_grip_resizes_and_it_saves_once_on_release(cx: &mut Test
         (Some(bottom), 1.0, 725, 1035, -40),
         (None, 0.75, 235, 270, 30),
     ] {
-        let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale, ..IslandSettings::default() };
+        let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale, ..crate::tests::plain() };
         let mut desktop = desktop_with(cx, settings, position);
         desktop.unfold();
         let before = desktop.shown();
@@ -731,7 +731,7 @@ fn only_the_drawn_middle_grip_resizes_and_it_saves_once_on_release(cx: &mut Test
 fn the_wall_corner_leaves_the_page_alone_and_the_outer_corner_grows_away_from_it(
     cx: &mut TestAppContext,
 ) {
-    let mut desktop = desktop_with(cx, IslandSettings::default(), Some(Position {
+    let mut desktop = desktop_with(cx, crate::tests::plain(), Some(Position {
         edge: Some(Edge::Left),
         along: Some(0.5),
         ..Position::at(0, 500)
@@ -764,7 +764,7 @@ fn simulated_camera_tucks_to_six_and_a_pill_has_a_gap(cx: &mut TestAppContext) {
     use app_shell_core::settings::IslandForm;
     let mut desktop = desktop(cx);
     desktop.bench.ask(|island, window, cx| {
-        island.set_settings(IslandSettings { form: IslandForm::Notch, ..IslandSettings::default() }, cx);
+        island.set_settings(IslandSettings { form: IslandForm::Notch, ..crate::tests::plain() }, cx);
         island.tuck_away(window, cx);
     });
     desktop.bench.wait(1_000);
@@ -772,7 +772,7 @@ fn simulated_camera_tucks_to_six_and_a_pill_has_a_gap(cx: &mut TestAppContext) {
     assert_eq!((strip.1, strip.3), (0.0, 6.0));
     desktop.bench.ask(|island, window, cx| {
         island.bring_out(window, cx);
-        island.set_settings(IslandSettings { form: IslandForm::Pill, ..IslandSettings::default() }, cx);
+        island.set_settings(IslandSettings { form: IslandForm::Pill, ..crate::tests::plain() }, cx);
     });
     desktop.bench.wait(1_000);
     assert_eq!(desktop.middle_and_top(), (MIDDLE, 10.0));
@@ -780,7 +780,7 @@ fn simulated_camera_tucks_to_six_and_a_pill_has_a_gap(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn moving_horizontally_to_a_scaled_screen_uses_its_outer_edge(cx: &mut TestAppContext) {
-    let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale: 0.75, ..IslandSettings::default() };
+    let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale: 0.75, ..crate::tests::plain() };
     let mut desktop = desktop_with(cx, settings, None);
     desktop.screens.borrow_mut().push(Screen {
         area: Area::new(1920, 0, 2880, 1620),

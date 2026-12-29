@@ -20,7 +20,7 @@ fn wide() -> IslandSettings {
     IslandSettings {
         bar_mode: WidthMode::Fixed,
         bar_fixed_width: WIDE,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     }
 }
 
@@ -60,13 +60,13 @@ fn change(bench: &mut Bench<'_>, settings: IslandSettings) {
 
 #[gpui::test]
 fn without_words_icons_stay_and_what_has_only_words_takes_no_room(cx: &mut TestAppContext) {
-    let mut bench = bench_with(cx, IslandSettings::default());
+    let mut bench = bench_with(cx, crate::tests::plain());
     put(&mut bench, vec![trail("a", None), only_words("b")]);
     let (island, item) = (width(&mut bench, "浮屿"), width(&mut bench, "trail a：some words"));
     assert!(bench.shows("trail b：some words"));
     let quiet = IslandSettings {
         shows_text: false,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     change(&mut bench, quiet);
     assert!(bench.shows("trail a：some words") && !bench.shows("trail b：some words"));
@@ -80,12 +80,12 @@ fn without_words_icons_stay_and_what_has_only_words_takes_no_room(cx: &mut TestA
 
 #[gpui::test]
 fn the_name_stands_before_the_words_and_goes_with_them(cx: &mut TestAppContext) {
-    let mut bench = bench_with(cx, IslandSettings::default());
+    let mut bench = bench_with(cx, crate::tests::plain());
     put(&mut bench, vec![trail("a", None)]);
     let plain = width(&mut bench, "浮屿");
     let named = IslandSettings {
         shows_name: true,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     change(&mut bench, named.clone());
     let (island, item) = (at(&mut bench, "浮屿"), at(&mut bench, "trail a：some words"));
@@ -110,7 +110,7 @@ fn the_name_stands_before_the_words_and_goes_with_them(cx: &mut TestAppContext) 
         at(&mut bench, "浮屿"),
         at(&mut bench, "trail a：some words"),
     ];
-    change(&mut bench, IslandSettings::default());
+    change(&mut bench, crate::tests::plain());
     let without = [
         at(&mut bench, "浮屿"),
         at(&mut bench, "trail a：some words"),
@@ -170,7 +170,7 @@ fn words_start_right_behind_what_is_on_the_left(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn many_words_still_leave_room_for_the_rest(cx: &mut TestAppContext) {
-    let mut bench = bench_with(cx, IslandSettings::default());
+    let mut bench = bench_with(cx, crate::tests::plain());
     let keys = ["1", "2", "3", "4", "5", "6", "7"];
     let mut items = vec![silent("a")];
     items.extend(keys.map(|key| trail(key, None)));
@@ -188,7 +188,7 @@ fn many_words_still_leave_room_for_the_rest(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn words_stay_in_their_wing_beside_a_notch(cx: &mut TestAppContext) {
-    let mut bench = bench_with(cx, IslandSettings::default());
+    let mut bench = bench_with(cx, crate::tests::plain());
     bench.ask(|island, _, cx| island.set_notch(Some(Notch::real(200.0, 32.0)), cx));
     put(&mut bench, vec![trail("b", None)]);
     let (left, right) = at(&mut bench, "浮屿");

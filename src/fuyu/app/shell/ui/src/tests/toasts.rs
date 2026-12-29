@@ -7,7 +7,6 @@ use app_shell_core::{
         outlet::Errand,
     },
     open::scenes::When,
-    settings::IslandSettings,
 };
 use app_shell_native::Fullscreen;
 use gpui::TestAppContext;
@@ -178,7 +177,7 @@ fn it_opens_on_the_page_of_the_one_that_reminded(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_hidden_page_opens_for_its_own_reminder_when_there_is_no_better_one(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.layout.hidden = vec!["b".into(), "more".into()];
     let mut bench = bench_with(cx, settings);
     bench.ask(|island, window, cx| island.open_page_of("b", window, cx));
@@ -262,7 +261,7 @@ fn a_summary_clicked_while_it_is_quiet_is_not_the_last_one(cx: &mut TestAppConte
 
 #[gpui::test]
 fn full_screen_sends_it_out_or_holds_it_as_the_user_chose(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.scenes.choose(When::Scenes);
     settings.scenes.quiet_in_fullscreen = false;
     let mut bench = bench_with(cx, settings.clone());
@@ -305,7 +304,7 @@ fn the_ones_over_the_limit_go_out_later_without_an_island(cx: &mut TestAppContex
 
 #[gpui::test]
 fn opening_it_over_a_full_screen_program_shows_what_waits(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.scenes.choose(When::Scenes);
     settings.scenes.quiet_in_fullscreen = false;
     let mut bench = bench_with(cx, settings);

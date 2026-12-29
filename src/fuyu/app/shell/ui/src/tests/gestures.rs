@@ -13,7 +13,7 @@ fn bound(gestures: BarGestures) -> IslandSettings {
     IslandSettings {
         trigger: Trigger::Click,
         gestures,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     }
 }
 
