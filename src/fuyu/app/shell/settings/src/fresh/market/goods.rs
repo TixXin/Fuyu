@@ -97,7 +97,7 @@ impl FreshSettings {
                 return Some(Button::new("prepare-node", label.clone())
                     .name(format!("{}: {label}", said(&good.title, lang)))
                     .style(ButtonStyle::Primary)
-                    .busy(self.market.node.busy)
+                    .busy(self.node.busy)
                     .disabled(unsupported)
                     .on_press(move |_, cx| {
                         let _ = this.update(cx, |this, cx| this.prepare_node(cx));

@@ -5,7 +5,7 @@ use fuyu_api::{Setting, SettingKind};
 use gpui::{App, AppContext, Context, SharedString, Window};
 
 use super::{FreshSettings, PluginSnapshot, State, Word, pages, spec};
-use crate::{SecretError, fresh::topics::Stage, writes::Write};
+use crate::{SecretError, fresh::{topics::Stage, try_update::TryUpdate}, writes::Write};
 
 #[derive(Default)]
 pub(super) struct Kept {
@@ -127,7 +127,7 @@ impl FreshSettings {
         cx.spawn_in(window, async move |this, cx| {
             let Place { key, name, snapshot, .. } = place;
             let answer = cx.background_spawn(async move { source.is_secret_kept(&snapshot, &name) }).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 let Some(kept) = this.plugin_edit.secrets.get_mut(&key).filter(|kept| kept.asked == Some(read)) else { return };
                 kept.asking = false;
                 if kept.saving.is_some() {

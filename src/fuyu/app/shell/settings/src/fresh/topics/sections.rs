@@ -121,7 +121,7 @@ impl FreshSettings {
                 Some(page) => page == HOME_PAGE,
                 None => field.key.ends_with(HOME_PAGE),
             };
-            (!home, self.order_of(&field.title, lang))
+            (!home, self.spelling.order(&field.title, lang))
         });
         let facts = &self.known.facts;
         for field in &mut section.fields {

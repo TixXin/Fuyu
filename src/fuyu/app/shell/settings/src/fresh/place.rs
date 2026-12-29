@@ -26,15 +26,16 @@ impl FreshSettings {
     pub fn bookmark(&mut self, window: &mut Window, cx: &mut Context<Self>) -> SettingsPlace {
         self.send_typed(window, cx);
         self.sized(window, cx);
+        let (filter, plugins, plugin_line) = self.shelf.bookmark();
         SettingsPlace {
             page: self.at.to_string(),
             panel: self.panels.panel,
             search: self.panels.query.to_string(),
-            filter: self.shelf.filter,
-            plugins: self.shelf.query.to_string(),
+            filter,
+            plugins,
             scroll: self.scroll.offset().y.into(),
-            plugin_line: self.shelf.listing.roll.place(),
-            market_line: self.market.listing.roll.place(),
+            plugin_line,
+            market_line: self.market.line(),
         }
     }
 
@@ -44,10 +45,7 @@ impl FreshSettings {
             self.go(page.into(), window, cx);
             self.trail = super::trail::Trail::default();
         }
-        self.shelf.filter = filter;
-        self.shelf.held.clear();
-        self.shelf.query = plugins.clone().into();
-        self.shelf.search.update(cx, |input, cx| input.set_text(plugins, window, cx));
+        self.shelf.resume(filter, plugins, window, cx);
         self.panels.panel = panel;
         self.panels.query = search.clone().into();
         self.panels.search.update(cx, |input, cx| input.set_text(search, window, cx));
@@ -73,8 +71,8 @@ impl FreshSettings {
         }
         if let Some((scroll, plugin_line, market_line)) = self.pending_scroll.take() {
             self.scroll.set_offset(point(px(0.0), px(scroll)));
-            self.shelf.listing.roll.restore(plugin_line);
-            self.market.listing.roll.restore(market_line);
+            self.shelf.restore_line(plugin_line);
+            self.market.restore_line(market_line);
             cx.notify();
         }
     }

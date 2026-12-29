@@ -4,7 +4,7 @@ use app_kit::{Lang, Theme};
 use gpui::{AppContext, Context, SharedString};
 
 use super::notes::{hitch_text, moved_to};
-use crate::{Act, Doing, PutError, Source, Word, fresh::{FreshSettings, plugins::views::say}};
+use crate::{Act, Doing, PutError, Source, Word, fresh::{FreshSettings, plugins::views::say, try_update::TryUpdate}};
 
 fn put_error_text(error: &PutError, lang: Lang) -> SharedString {
     match error {
@@ -68,7 +68,7 @@ impl FreshSettings {
                 let done = cx.background_spawn(async move {
                     if also_moved { offer.put_confirmed().await } else { offer.put().await }
                 }).await;
-                let _ = this.update(cx, |this, cx| {
+                this.try_update(cx, |this, cx| {
                     let result = done.map(drop).map_err(|why| put_error_text(&why, Theme::of(cx).lang));
                     this.finish_market_put(id, cancelled, result, cx);
                 });
@@ -84,7 +84,7 @@ impl FreshSettings {
         let name = id.clone();
         cx.spawn(async move |this, cx| {
             let done = cx.background_spawn(async move { source.act(&name, Act::Put { also_moved }).await }).await;
-            let _ = this.update(cx, |this, cx| {
+            this.try_update(cx, |this, cx| {
                 let result = done.map_err(SharedString::from);
                 this.finish_market_put(id, cancelled, result, cx);
             });
@@ -108,7 +108,7 @@ impl FreshSettings {
         let source = Arc::clone(&self.source);
         cx.spawn(async move |this, cx| {
             let done = cx.background_spawn(async move { work(source.as_ref()).await }).await;
-            let _ = this.update(cx, |this, cx| {
+            this.try_update(cx, |this, cx| {
                 if let Some(plugin) = &plugin {
                     this.busy.remove(plugin);
                 } else {

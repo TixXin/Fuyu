@@ -15,7 +15,7 @@ use gpui::{
     Styled, Task, WeakEntity, Window, div, point, px,
 };
 
-use super::{FreshSettings, body::headed, pages};
+use super::{FreshSettings, body::headed, pages, try_update::TryUpdate};
 use crate::{Answer, Level, Reopen, Step, Word, spec::{said, text}, trouble::BLOCKS};
 
 const REPORT: f32 = 280.0;
@@ -84,7 +84,7 @@ impl FreshSettings {
         let reading = self.source.report(self.helping.touched);
         self.helping.reading = Some(cx.spawn_in(window, async move |this, cx| {
             let report = cx.background_spawn(reading).await;
-            let _ = this.update_in(cx, |this, _, cx| {
+            this.try_update_in(cx, |this, _, cx| {
                 this.helping.report = Some(report.into());
                 cx.notify();
             });
@@ -106,7 +106,7 @@ impl FreshSettings {
         let searching = self.source.search(step);
         cx.spawn_in(window, async move |this, cx| {
             let done = cx.background_spawn(searching).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 this.helping.is_busy = false;
                 match done {
                     Ok(answer) => {
@@ -141,7 +141,7 @@ impl FreshSettings {
             let copied = cx
                 .background_spawn(async move { source.copy_unrecorded(&given) })
                 .await;
-            let _ = this.update_in(cx, |this, _, cx| {
+            this.try_update_in(cx, |this, _, cx| {
                 if !copied {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
                 }

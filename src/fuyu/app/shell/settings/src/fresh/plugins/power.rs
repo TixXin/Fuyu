@@ -5,7 +5,7 @@ use app_kit::{Lang, Theme};
 use gpui::{AppContext, Context, SharedString};
 
 use super::views::say;
-use crate::{Act, Word, fresh::FreshSettings, spec::said};
+use crate::{Act, Word, fresh::{FreshSettings, try_update::TryUpdate}, spec::said};
 
 impl FreshSettings {
     pub(in crate::fresh) fn turn(&mut self, plugin: String, on: bool, cx: &mut Context<Self>) {
@@ -43,7 +43,7 @@ impl FreshSettings {
             SwitchAction::Disable
         };
         self.busy.insert(plugin.clone(), on);
-        if matches!(self.at.as_ref(), crate::fresh::pages::PLUGIN_LIST) || self.shelf.splits() {
+        if matches!(self.at.as_ref(), crate::fresh::pages::PLUGIN_LIST) || self.shelf.splits(self.list_width.now()) {
             self.shelf.held.entry(plugin.clone()).or_insert(!on);
         }
         if crate::fresh::pages::plugin_of(&self.at) == Some(plugin.as_str()) {
@@ -60,7 +60,7 @@ impl FreshSettings {
                     None => SwitchDone::Legacy(source.act(&id, if on { Act::TurnOn } else { Act::TurnOff }).await),
                 }
             }).await;
-            let read = this.update(cx, |this, cx| {
+            let read = this.try_update(cx, |this, cx| {
                 this.changes += 1;
                 let lang = Theme::of(cx).lang;
                 let title = this.known.facts.card(&plugin).map_or_else(|| plugin.clone().into(), |card| said(&card.title, lang));
@@ -80,10 +80,10 @@ impl FreshSettings {
                 }
                 this.read(cx)
             });
-            if let Ok(read) = read {
+            if let Some(read) = read {
                 read.await;
             }
-            let _ = this.update(cx, |this, cx| {
+            this.try_update(cx, |this, cx| {
                 this.busy.remove(&plugin);
                 cx.notify();
             });

@@ -11,7 +11,7 @@ use app_kit::{Lang, Theme, button::Button, empty::{Empty, EmptyKind}, form::{For
 use futures::{StreamExt, channel::mpsc::unbounded};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div};
 
-use super::{FreshSettings, before::Before, body::said, motion, pages, undo::{MOST, UndoOf}, ways};
+use super::{FreshSettings, before::Before, body::said, motion, pages, try_update::TryUpdate, undo::{MOST, UndoOf}, ways};
 use crate::{
     Source, Watching, Word, deputy, desktop, pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS}, permissions,
     proxy, spec, updates,
@@ -279,13 +279,13 @@ impl FreshSettings {
         let (_, shut, opened) = motion::timetable(self.known.island.motion, motion);
         self.topics.replay = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(motion.travel).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 if !this.quiet_preview(cx) {
                     this.stage_to(open, window, cx);
                 }
             });
             cx.background_executor().timer(Duration::from_millis(if open { opened } else { shut }) + motion.slow).await;
-            let _ = this.update_in(cx, |this, window, cx| this.turn_stage(window, cx));
+            this.try_update_in(cx, |this, window, cx| this.turn_stage(window, cx));
         }));
     }
 

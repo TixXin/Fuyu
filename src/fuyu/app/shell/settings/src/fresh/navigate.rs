@@ -64,6 +64,7 @@ impl FreshSettings {
             if let Some(offset) = offset {
                 self.scroll.set_offset(point(px(0.0), offset));
             }
+            self.open_places(window, cx);
             if self.at == crate::pages::MARKET {
                 self.reset_market_scroll();
             }
@@ -86,10 +87,10 @@ impl FreshSettings {
     }
 
     pub(crate) fn enter(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        self.shelf.peeking = false;
-        self.market.peeking = false;
+        self.shelf.close_peek();
+        self.market.close_peek();
         if pages::plugin_of(&self.at).is_some() && self.parent() == Some(crate::pages::LAYOUT) && to == crate::pages::LAYOUT {
-            self.places.back(window, cx);
+            self.focus_places(window, cx);
         } else if let Some(plugin) = pages::plugin_of(&self.at).filter(|_| self.parent() == Some(to.as_ref())) {
             self.shelf.return_to(plugin, window, cx);
         } else {

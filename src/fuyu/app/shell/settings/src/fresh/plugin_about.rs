@@ -10,7 +10,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div};
 
-use super::{FreshSettings, abilities, body::headed, pages};
+use super::{FreshSettings, abilities, body::headed, pages, try_update::TryUpdate};
 use crate::{Act, Card, Word, spec::said};
 
 impl FreshSettings {
@@ -26,14 +26,11 @@ impl FreshSettings {
         let (source, id) = (std::sync::Arc::clone(&self.source), plugin.clone());
         cx.spawn_in(window, async move |this, cx| {
             let done = cx.background_spawn(async move { source.act(&id, Act::Uninstall { keep_data }).await }).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 this.busy.remove(&plugin);
                 match done {
                     Ok(()) => {
-                        if this.shelf.peeked.as_deref() == Some(plugin.as_str()) {
-                            this.shelf.peeked = None;
-                            this.shelf.peeking = false;
-                        }
+                        this.shelf.uninstalled(&plugin);
                         if pages::plugin_of(&this.at) == Some(plugin.as_str()) && let Some(above) = this.parent() {
                             this.enter(above.into(), window, cx);
                         }

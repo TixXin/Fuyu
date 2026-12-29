@@ -72,7 +72,7 @@ pub(super) struct Panels {
     pages: RefCell<Option<Pages>>,
     after_read: Option<Jump>,
     looking: looking::Looking,
-    pub(super) spells: Spells,
+    spells: Spells,
     pub(super) back: WeakEntity<FreshSettings>,
     arrive: app_kit::Arrive,
     _heard: [Subscription; 4],
@@ -104,7 +104,7 @@ pub(super) fn looks(word: Word, lang: Lang) -> InputSpec {
 }
 
 impl Panels {
-    pub(super) fn new(window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
+    pub(super) fn new(spells: Spells, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
         let lang = Theme::of(cx).lang;
         let menu = cx.new(|cx| NavState::new(pages::HOME, cx));
         let found = cx.new(Results::new);
@@ -148,7 +148,7 @@ impl Panels {
             pages: RefCell::default(),
             after_read: None,
             looking: looking::Looking::default(),
-            spells: Spells::default(),
+            spells,
             back: cx.weak_entity(),
             arrive: app_kit::Arrive::default(),
             _heard: heard,

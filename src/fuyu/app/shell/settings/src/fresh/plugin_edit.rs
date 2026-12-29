@@ -18,7 +18,7 @@ use std::{collections::{BTreeMap, HashMap}, mem, sync::{Arc, OnceLock}};
 use app_kernel::{SettingIssue, Status};
 use app_kit::{Lang, form::{Field, Form, FormEvent, FormSpec, FormTyped, Value}};
 use fuyu_api::{Setting, SettingKind};
-use gpui::{AppContext, Context, Entity, EntityId, SharedString, Subscription, Window};
+use gpui::{AppContext, Context, Entity, EntityId, SharedString, Subscription, Task, Window};
 use serde_json::Value as Json;
 
 use super::{FreshSettings, pages, topics::Stage};
@@ -173,6 +173,7 @@ pub(super) struct State {
     listeners: Vec<Subscription>,
     fields: HashMap<SharedString, Field>,
     picker: Option<Word>,
+    picking: Option<Task<()>>,
     typing: BTreeMap<SharedString, Input>,
     released: HashMap<SharedString, Target>,
     cells: BTreeMap<SharedString, tables::Typing>,

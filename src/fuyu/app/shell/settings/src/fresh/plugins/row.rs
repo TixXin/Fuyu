@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, Room, enabled, views::View};
-use crate::{Card, Word, fresh::pages, spec::said, card_state::state};
+use crate::{Card, Word, fresh::{pages, try_update::TryUpdate}, spec::said, card_state::state};
 
 pub(super) struct Row {
     plugin: String,
@@ -69,7 +69,7 @@ impl Row {
             .disabled(self.disabled)
             .hint(self.status.shared(lang))
             .on_change(move |on, _, cx| {
-                let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), on, cx));
+                this.try_update(cx, |this, cx| this.turn(plugin.clone(), on, cx));
             })
     }
 
@@ -92,13 +92,13 @@ impl Row {
         };
         let (to, plugin) = (this.clone(), self.plugin.clone());
         let open = move |window: &mut Window, cx: &mut App| {
-            let _ = to.update(cx, |this, cx| {
+            to.try_update(cx, |this, cx| {
                 this.enter(pages::plugin_page(&plugin).into(), window, cx);
             });
         };
         let (to, plugin) = (this.clone(), self.plugin.clone());
         let peek = move |_: &mut Window, cx: &mut App| {
-            let _ = to.update(cx, |this, cx| {
+            to.try_update(cx, |this, cx| {
                 this.shelf.peeked = Some(plugin.clone());
                 this.shelf.peeking = true;
                 cx.notify();
@@ -191,7 +191,7 @@ impl FreshSettings {
                     .disabled(row.disabled)
                     .size(Size::S)
                     .on_press(move |_, cx| {
-                        let _ = this.update(cx, |this, cx| this.retry_plugin(plugin.clone(), cx));
+                        this.try_update(cx, |this, cx| this.retry_plugin(plugin.clone(), cx));
                     });
                 made.child(button)
             });

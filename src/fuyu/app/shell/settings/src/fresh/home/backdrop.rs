@@ -6,7 +6,7 @@ use app_shell_native::wallpaper::{self, Picture};
 use gpui::{AppContext, Context, ImageFrame, RenderImage, Task};
 
 use super::{LONGEST, Stage};
-use crate::fresh::{FreshSettings, pages};
+use crate::fresh::{FreshSettings, pages, try_update::TryUpdate};
 
 pub(super) fn effective_material(look: &LookSettings, side: Side) -> Material {
     let seen = look.see_through();
@@ -76,7 +76,7 @@ impl Stage {
         let file = wallpaper::file();
         cx.spawn(async move |this, cx| {
             let wall = cx.background_spawn(async move { image(wallpaper::read(&file?, LONGEST)?) }).await;
-            let _ = this.update(cx, |this: &mut FreshSettings, cx| {
+            this.try_update(cx, |this: &mut FreshSettings, cx| {
                 this.stage.wall = wall.map_or(Wall::Drawn, Wall::Picture);
                 cx.notify();
             });
@@ -156,7 +156,7 @@ impl FreshSettings {
                 Some((pattern, mist))
             }).await;
             if let Some((pattern, mist)) = made {
-                let _ = this.update(cx, |this, cx| {
+                this.try_update(cx, |this, cx| {
                     if is_pattern {
                         if let Some(pattern) = pattern {
                             if this.stage.pattern.is_none() {
@@ -179,7 +179,7 @@ impl FreshSettings {
                     cx.notify();
                 });
             } else {
-                let _ = this.update(cx, |this, _| {
+                this.try_update(cx, |this, _| {
                     if this.stage.processing.as_ref().is_some_and(|(key, _)| *key == (is_pattern, material)) {
                         this.stage.processing = None;
                     }

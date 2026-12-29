@@ -17,7 +17,7 @@ use gpui::{
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, canvas, div,
 };
 
-use super::{FreshSettings, body::FORM_WIDTH, pages};
+use super::{FreshSettings, body::FORM_WIDTH, pages, try_update::TryUpdate};
 use crate::{Word, commands, search::text::Query, spec::said};
 
 const NARROW: f32 = 620.0;
@@ -153,7 +153,7 @@ impl Shortcuts {
             let width = (bounds.size.width / window.rem_size() * 16.0 / scale).round();
             if (width - known).abs() >= 4.0 {
                 cx.defer(move |cx| {
-                    let _ = this.update(cx, |this, cx| {
+                    this.try_update(cx, |this, cx| {
                         this.shortcuts.width = width;
                         cx.notify();
                     });
@@ -343,7 +343,7 @@ impl FreshSettings {
         let total = self.known.facts.commands.len();
         let issue_count = issues.banners.len();
 
-        let query = Query::new(&self.shortcuts.query, &self.shelf.spells);
+        let query = self.spelling.query(&self.shortcuts.query);
         let query = query.as_ref();
         let mut sections: Vec<AnyElement> = Vec::new();
 

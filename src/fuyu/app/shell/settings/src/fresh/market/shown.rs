@@ -7,10 +7,10 @@ use super::{Narrowed, Sort};
 use crate::{
     Word,
     fresh::{
-        FreshSettings, body,
+        FreshSettings, body, try_update::TryUpdate,
         plugins::{listing::Asked, views::{self, Category, FoldSection, Group, Section, View, board}},
     },
-    search::text::{Query, narrow},
+    search::text::narrow,
     shop::{Good, Shop},
     spec::said,
 };
@@ -19,12 +19,12 @@ impl FreshSettings {
     fn shown_goods(&self, shop: &Shop, lang: Lang) -> Vec<usize> {
         let goods = &shop.goods;
         let shown: Vec<usize> = (0..goods.len()).filter(|&at| self.market.narrowed.takes(&goods[at])).collect();
-        let query = Query::new(&self.market.query, &self.shelf.spells);
+        let query = self.spelling.query(&self.market.query);
         let mut shown = narrow(query.as_ref(), shown, |query, &at| {
             let Good { title, summary, id, publisher, .. } = &goods[at];
             query.text(&title.zh, &title.en, &[&summary.zh, &summary.en, id, publisher])
         });
-        let name = |at: usize| self.order_of(&said(&goods[at].title, lang), lang);
+        let name = |at: usize| self.spelling.order(&said(&goods[at].title, lang), lang);
         match self.market.sort {
             Sort::Usual => shown.sort_by_cached_key(|&at| (!goods[at].can_update, goods[at].installed.is_some(), !goods[at].official, name(at))),
             Sort::Name => shown.sort_by_cached_key(|&at| name(at)),
@@ -79,7 +79,7 @@ impl FreshSettings {
         let (to, lines, theme) = (cx.entity().downgrade(), Rc::clone(&self.market.listing.lines), Rc::clone(theme));
         let this = to.clone();
         let fold: FoldSection = Rc::new(move |key: &'static str, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| {
+            this.try_update(cx, |this, cx| {
                 if !this.market.closed.remove(key) {
                     this.market.closed.insert(key);
                 }
@@ -121,9 +121,9 @@ impl FreshSettings {
         let lang = theme.lang;
         let facts = Arc::clone(&self.known.facts);
         let Some(shop) = &facts.shop else { return Self::market_missing(lang) };
-        let splits = self.market.splits(self.shelf.width);
+        let splits = self.market.splits(self.list_width.now());
         let view = if self.market.view == View::Split && !splits { View::Compact } else { self.market.view };
-        let shape = (view, view.columns(self.shelf.width));
+        let shape = (view, view.columns(self.list_width.now()));
         self.arrange_market(shop, shape, theme, cx);
         let nothing = self.market.listing.order.is_empty().then(|| Self::market_nothing(shop, lang).into_any_element());
         let rows = self.market_rows(shape, theme, window, cx);
@@ -136,7 +136,7 @@ impl FreshSettings {
         } else {
             nothing.unwrap_or(rows)
         };
-        let drawer = (!splits).then(|| self.detail_drawer(self.market.opened.as_deref(), self.market.peeking, theme, cx, |this| this.market.peeking = false));
+        let drawer = (!splits).then(|| self.detail_drawer(self.market.opened.as_deref(), self.market.peeking, theme, cx, |this| this.market.close_peek()));
         let latest = self.topic_feedback(theme, cx);
         let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };
         let body = div()
@@ -164,7 +164,7 @@ impl FreshSettings {
 
     pub(in crate::fresh) fn show_good(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         self.market.look_for(SharedString::default(), window, cx);
-        self.market.peeking = !self.market.splits(self.shelf.width);
+        self.market.peeking = !self.market.splits(self.list_width.now());
         self.market.opened = Some(id);
         cx.notify();
     }

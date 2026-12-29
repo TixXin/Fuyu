@@ -7,7 +7,7 @@ use gpui::{AppContext, Context, Window};
 use super::{Change, FreshSettings, GENERAL, General, Outcome, Receipt, Setting, unread};
 use crate::{
     AtLogin, LoginOutcome, LoginReceipt, LoginRequest, SaveId, SaveOutcome, SaveRequest, SaveTarget,
-    Source, Word, spec::text, startup,
+    Source, Word, fresh::try_update::TryUpdate, spec::text, startup,
 };
 
 #[cfg(test)]
@@ -152,7 +152,7 @@ impl FreshSettings {
                         source.login_saves().is_some_and(crate::LoginSaves::open_settings)
                     }).await;
                     if !opened {
-                        let _ = this.update_in(cx, |this, window, cx| {
+                        this.try_update_in(cx, |this, window, cx| {
                             this.general.reading.insert(startup::KEY.into());
                             this.fill(window, cx);
                             this.reload(cx);

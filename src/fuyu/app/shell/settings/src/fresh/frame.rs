@@ -65,7 +65,7 @@ impl FreshSettings {
                 .absolute()
                 .inset_0()
                 .px(unit(SideShell::INSET))
-                .child(div().relative().size_full().max_w(unit(body::FORM_WIDTH)).mx_auto().child(self.shelf.measure(cx)));
+                .child(div().relative().size_full().max_w(unit(body::FORM_WIDTH)).mx_auto().child(self.list_width.measure(cx)));
             div().relative().size_full().child(measure).child(shown).into_any_element()
         } else {
             shown
@@ -96,7 +96,9 @@ impl Render for FreshSettings {
         if self.panels.speak(window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
-            self.places.speak(theme.lang, window, cx);
+            if let Some(places) = &self.places {
+                places.speak(theme.lang, window, cx);
+            }
             self.shortcuts.speak(theme.lang, window, cx);
             self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);

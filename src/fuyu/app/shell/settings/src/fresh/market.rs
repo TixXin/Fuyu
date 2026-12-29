@@ -7,6 +7,7 @@ use std::{collections::{HashMap, HashSet}, sync::{Arc, atomic::AtomicBool}};
 
 use serde::{Deserialize, Serialize};
 
+use app_kernel::Preferences;
 use app_kit::{
     Lang, Opt, Size, Theme, Tone, empty::{Empty, EmptyKind}, input::{Input, InputSent}, select::Select, text::Text,
 };
@@ -19,7 +20,7 @@ use self::notes::hitch;
 use super::{
     FreshSettings, panels::looks,
     plugins::{Kind, listing::Listing, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, View, arrange_button, category_tabs, group_choice, second_row, sort_choice, view_switch}},
-    toolbar::{Maker, NodePanel, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
+    toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
 };
 use crate::{Word, shop::{Good, Hitch, Shop, Stock}, spec::said};
 
@@ -72,7 +73,7 @@ pub(super) enum Sort {
 
 const SORTS: [(Sort, &str, Word); 3] = [(Sort::Usual, "usual", Word::SortUsual), (Sort::Name, "name", Word::SortName), (Sort::Size, "size", Word::SortSize)];
 
-pub(super) const SORTED: &str = "settings-market-sort";
+const SORTED: &str = "settings-market-sort";
 
 const EVERYONE: &str = "";
 
@@ -116,15 +117,14 @@ pub(super) const BY_ITSELF: &str = "market/by-itself";
 
 pub(super) struct Market {
     narrowed: Narrowed,
-    pub(super) sort: Sort,
-    pub(super) view: View,
-    pub(super) group: Group,
+    sort: Sort,
+    view: View,
+    group: Group,
     closed: HashSet<&'static str>,
-    pub(super) peeking: bool,
-    pub(super) checking: bool,
+    peeking: bool,
+    checking: bool,
     cancels: HashMap<String, Arc<AtomicBool>>,
-    pub(super) node: NodePanel,
-    pub(super) listing: Listing<Narrowed, Sort>,
+    listing: Listing<Narrowed, Sort>,
     query: SharedString,
     search: Entity<Input>,
     opened: Option<String>,
@@ -132,7 +132,7 @@ pub(super) struct Market {
 }
 
 impl Market {
-    pub(super) fn new(lang: Lang, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
+    pub(super) fn new(kept: &Preferences, lang: Lang, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
         let search = cx.new(|cx| Input::new(looks(Word::ShopSearch, lang), window, cx));
         let heard = cx.subscribe_in(&search, window, |this: &mut FreshSettings, _, event: &InputSent, _, cx| {
             let (InputSent::Text(text) | InputSent::Entered(text)) = event;
@@ -144,14 +144,13 @@ impl Market {
         });
         Self {
             narrowed: Narrowed::default(),
-            sort: Sort::default(),
-            view: View::default(),
-            group: Group::default(),
+            sort: kept.get(SORTED).ok().flatten().unwrap_or_default(),
+            view: kept.get(MARKET_VIEW).ok().flatten().unwrap_or_default(),
+            group: kept.get(MARKET_GROUP).ok().flatten().unwrap_or_default(),
             closed: HashSet::new(),
             peeking: false,
             checking: false,
             cancels: HashMap::new(),
-            node: NodePanel::default(),
             listing: Listing::default(),
             query: SharedString::default(),
             search,
@@ -164,7 +163,28 @@ impl Market {
         self.cancels.contains_key(plugin)
     }
 
-    pub(super) fn splits(&self, width: f32) -> bool {
+    pub(super) fn is_checking(&self) -> bool {
+        self.checking
+    }
+
+    pub(super) fn close_peek(&mut self) {
+        self.peeking = false;
+    }
+
+    pub(super) fn line(&self) -> (usize, f32) {
+        self.listing.roll.place()
+    }
+
+    pub(super) fn restore_line(&mut self, line: (usize, f32)) {
+        self.listing.roll.restore(line);
+    }
+
+    #[cfg(test)]
+    pub(super) fn lines(&self) -> std::rc::Rc<Vec<views::Line>> {
+        std::rc::Rc::clone(&self.listing.lines)
+    }
+
+    fn splits(&self, width: f32) -> bool {
         self.view == View::Split && width >= views::SPLIT_LEAST
     }
 
@@ -210,7 +230,7 @@ impl FreshSettings {
         let options = self.options_button(Word::MarketOptions, lang, cx);
         let switch = view_switch(self.market.view, lang, &to, |this, view, cx| {
             this.market.view = view;
-            this.market.peeking = false;
+            this.market.close_peek();
             this.reset_market_scroll();
             this.keep(MARKET_VIEW, view, cx);
         });
@@ -233,8 +253,8 @@ impl FreshSettings {
             this.reset_market_scroll();
         });
         let actions = vec![arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
-        let top = toolbar(self.market.search.clone().into_any_element(), maker, actions, self.shelf.width, &sheet);
-        header_bar(self.shelf.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet).into_any_element()
+        let top = toolbar(self.market.search.clone().into_any_element(), maker, actions, self.list_width.now(), &sheet);
+        header_bar(self.list_width.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet).into_any_element()
     }
 
     fn market_options(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> AnyElement {

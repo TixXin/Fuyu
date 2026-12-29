@@ -5,7 +5,7 @@ pub(in crate::fresh) mod views;
 
 use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc, sync::Arc};
 
-use app_kernel::{Status, supports_runtime};
+use app_kernel::{Preferences, Status, supports_runtime};
 use fuyu_api::PluginRuntime;
 use serde::{Deserialize, Serialize};
 use app_kit::{
@@ -18,13 +18,17 @@ use app_kit::{
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
-    Styled, Subscription, WeakEntity, Window, canvas, div,
+    Styled, Subscription, WeakEntity, Window, div,
 };
 
-use super::{FreshSettings, panels::looks, toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar}};
+use super::{
+    FreshSettings, panels::looks,
+    toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
+    try_update::TryUpdate, width::Room,
+};
 use listing::{Asked, Listing};
 use views::{Category, FoldSection, Group, Line, PLUGIN_GROUP, PLUGIN_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, say, sort_choice, view_switch};
-use crate::{Card, Facts, Offer, Word, search::{hits::cached, text::{Query, Spells, Text, narrow, sound}}, spec::said};
+use crate::{Card, Facts, Offer, Word, search::text::{Query, Text, narrow}, spec::said};
 use row::Row;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,7 +150,7 @@ impl Sort {
     }
 }
 
-pub(super) const SORTED: &str = "settings-plugin-sort";
+const SORTED: &str = "settings-plugin-sort";
 
 fn groups(view: &FreshSettings, lang: Lang, to: &WeakEntity<FreshSettings>) -> Vec<AnyElement> {
     let filter = view.shelf.filter;
@@ -162,32 +166,21 @@ fn groups(view: &FreshSettings, lang: Lang, to: &WeakEntity<FreshSettings>) -> V
     ]
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Room {
-    Narrow,
-    Medium,
-    Wide,
-}
-
 pub(super) struct Shelf {
-    sounds: RefCell<HashMap<String, String>>,
-    pub(super) spells: Spells,
-    pub(super) search: Entity<Input>,
-    pub(super) query: SharedString,
-    pub(super) filter: Filter,
-    pub(super) sort: Sort,
-    pub(super) view: View,
-    pub(super) group: Group,
+    search: Entity<Input>,
+    query: SharedString,
+    filter: Filter,
+    sort: Sort,
+    view: View,
+    group: Group,
     closed: HashSet<&'static str>,
-    pub(super) held: HashMap<String, bool>,
-    pub(super) listing: Listing<Filter, Sort>,
+    held: HashMap<String, bool>,
+    listing: Listing<Filter, Sort>,
     places: HashMap<String, usize>,
-    pub(super) width: f32,
-    pub(super) peeked: Option<String>,
-    pub(super) peeking: bool,
+    peeked: Option<String>,
+    peeking: bool,
     visible: RefCell<HashMap<String, FocusHandle>>,
     revealed: Option<(usize, Room)>,
-    room: Room,
     _heard: Subscription,
 }
 
@@ -206,7 +199,7 @@ fn text_of(card: &Card, query: &Query) -> Text {
 }
 
 impl Shelf {
-    pub(super) fn new(lang: Lang, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
+    pub(super) fn new(kept: &Preferences, lang: Lang, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
         let search = cx.new(|cx| Input::new(looks(Word::SearchPlugins, lang), window, cx));
         let heard = cx.subscribe(&search, |this, _, sent: &InputSent, cx| {
             let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
@@ -217,24 +210,20 @@ impl Shelf {
             }
         });
         Self {
-            sounds: RefCell::default(),
-            spells: Spells::default(),
             search,
             query: SharedString::default(),
             filter: Filter::default(),
-            sort: Sort::default(),
-            view: View::default(),
-            group: Group::default(),
+            sort: kept.get(SORTED).ok().flatten().unwrap_or_default(),
+            view: kept.get(PLUGIN_VIEW).ok().flatten().unwrap_or_default(),
+            group: kept.get(PLUGIN_GROUP).ok().flatten().unwrap_or_default(),
             closed: HashSet::new(),
             held: HashMap::new(),
             listing: Listing::default(),
             places: HashMap::new(),
-            width: 0.0,
             peeked: None,
             peeking: false,
             visible: RefCell::default(),
             revealed: None,
-            room: Room::Narrow,
             _heard: heard,
         }
     }
@@ -243,7 +232,7 @@ impl Shelf {
         self.search.update(cx, |search, cx| search.respec(looks(Word::SearchPlugins, lang), window, cx));
     }
 
-    pub(super) fn narrow(&mut self, change: impl FnOnce(&mut Filter)) {
+    fn narrow(&mut self, change: impl FnOnce(&mut Filter)) {
         change(&mut self.filter);
         self.first();
     }
@@ -261,25 +250,60 @@ impl Shelf {
         self.revealed = None;
     }
 
-    fn reveal(&mut self, window: &mut Window, cx: &mut App) {
+    fn reveal(&mut self, room: Room, window: &mut Window, cx: &mut App) {
         self.listing.roll.follow(window, cx);
         let last = self.revealed.take();
         let visible = self.visible.get_mut();
         let focused = visible.iter().find(|(_, handle)| handle.is_focused(window) || handle.contains_focused(window, cx));
         let Some((plugin, handle)) = focused else { return };
         if let Some(&at) = self.places.get(plugin) {
-            if last != Some((at, self.room)) && (window.last_input_was_keyboard() || !handle.is_rendered(window)) {
+            if last != Some((at, room)) && (window.last_input_was_keyboard() || !handle.is_rendered(window)) {
                 self.listing.roll.reveal(at);
             }
-            self.revealed = Some((at, self.room));
+            self.revealed = Some((at, room));
         } else {
             visible.clear();
             self.search.update(cx, |search, cx| search.focus(window, cx));
         }
     }
 
-    pub(super) fn splits(&self) -> bool {
-        self.view == View::Split && self.width >= views::SPLIT_LEAST
+    fn splits(&self, width: f32) -> bool {
+        self.view == View::Split && width >= views::SPLIT_LEAST
+    }
+
+    pub(super) fn close_peek(&mut self) {
+        self.peeking = false;
+    }
+
+    pub(super) fn uninstalled(&mut self, plugin: &str) {
+        if self.peeked.as_deref() == Some(plugin) {
+            self.peeked = None;
+            self.peeking = false;
+        }
+    }
+
+    pub(super) fn show_switched_off(&mut self) {
+        self.filter = Filter { state: State::Off, ..Filter::default() };
+    }
+
+    pub(super) fn bookmark(&self) -> (Filter, String, (usize, f32)) {
+        (self.filter, self.query.to_string(), self.listing.roll.place())
+    }
+
+    pub(super) fn resume(&mut self, filter: Filter, query: String, window: &mut Window, cx: &mut App) {
+        self.filter = filter;
+        self.held.clear();
+        self.query = query.clone().into();
+        self.search.update(cx, |search, cx| search.set_text(query, window, cx));
+    }
+
+    pub(super) fn restore_line(&mut self, line: (usize, f32)) {
+        self.listing.roll.restore(line);
+    }
+
+    #[cfg(test)]
+    pub(super) fn lines(&self) -> Rc<Vec<Line>> {
+        Rc::clone(&self.listing.lines)
     }
 
     fn clear(&mut self, window: &mut Window, cx: &mut App) {
@@ -292,41 +316,9 @@ impl Shelf {
         self.filter = Filter::default();
         self.clear(window, cx);
     }
-
-    pub(super) fn measure(&self, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
-        let (this, room, known) = (cx.entity().downgrade(), self.room, self.width);
-        canvas(move |bounds, window, cx| {
-            let scale = Theme::of(cx).font_scale.max(1.0);
-            let width = (bounds.size.width / window.rem_size() * 16.0 / scale).round();
-            let next = if width < 360.0 {
-                Room::Narrow
-            } else if width < 620.0 {
-                Room::Medium
-            } else {
-                Room::Wide
-            };
-            if room != next || (width - known).abs() >= 4.0 {
-                cx.defer(move |cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        this.shelf.room = next;
-                        this.shelf.width = width;
-                        cx.notify();
-                    });
-                });
-            }
-        }, |_, (), _, _| {}).absolute().size_full()
-    }
 }
 
 impl FreshSettings {
-    pub(super) fn order_of(&self, title: &str, lang: Lang) -> String {
-        if lang != Lang::Zh {
-            return title.to_lowercase();
-        }
-        let mut sounds = self.shelf.sounds.borrow_mut();
-        cached(&mut sounds, title, || sound(title)).to_owned()
-    }
-
     fn plugin_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let to = cx.weak_entity();
         let sheet = Theme::of(cx);
@@ -355,8 +347,8 @@ impl FreshSettings {
         });
         let tabs = category_tabs(self.shelf.listing.categories.iter().copied(), filter.category, lang, &to, |this, category| this.shelf.narrow(|filter| filter.category = category));
         let actions = vec![arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
-        let top = toolbar(self.shelf.search.clone().into_any_element(), maker, actions, self.shelf.width, &sheet);
-        header_bar(self.shelf.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet)
+        let top = toolbar(self.shelf.search.clone().into_any_element(), maker, actions, self.list_width.now(), &sheet);
+        header_bar(self.list_width.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet)
             .mb(sheet.space(Size::L))
             .into_any_element()
     }
@@ -389,11 +381,11 @@ impl FreshSettings {
         let cards = &self.known.facts.cards;
         let is_in = |card: &Card| self.shelf.filter.takes(card, given) || self.shelf.held.contains_key(&card.plugin);
         let shown: Vec<usize> = (0..cards.len()).filter(|&at| is_in(&cards[at])).collect();
-        let query = Query::new(&self.shelf.query, &self.shelf.spells);
+        let query = self.spelling.query(&self.shelf.query);
         let mut shown = narrow(query.as_ref(), shown, |query, &at| text_of(&cards[at], query));
         shown.sort_by_cached_key(|&at| {
             let card = &cards[at];
-            (self.shelf.sort.rank(card), self.order_of(&said(&card.title, lang), lang), card.plugin.as_str())
+            (self.shelf.sort.rank(card), self.spelling.order(&said(&card.title, lang), lang), card.plugin.as_str())
         });
         shown
     }
@@ -444,12 +436,12 @@ impl FreshSettings {
     }
 
     fn plugin_rows(&mut self, shape: (View, usize), window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        self.shelf.reveal(window, cx);
+        self.shelf.reveal(self.list_width.room(), window, cx);
         let theme = Theme::of(cx).on_sheet(self.ground);
         let (to, lines) = (cx.entity().downgrade(), Rc::clone(&self.shelf.listing.lines));
         let this = to.clone();
         let fold: FoldSection = Rc::new(move |key: &'static str, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| {
+            this.try_update(cx, |this, cx| {
                 if !this.shelf.closed.remove(key) {
                     this.shelf.closed.insert(key);
                 }
@@ -466,11 +458,11 @@ impl FreshSettings {
         let Some(card) = self.known.facts.cards.get(at) else { return div().into_any_element() };
         let handle = self.shelf.visible.borrow_mut().entry(card.plugin.clone()).or_insert_with(|| cx.focus_handle()).clone();
         let selected = super::pages::plugin_of(&self.at) == Some(card.plugin.as_str());
-        Row::new(self, card, lang).draw(&cx.weak_entity(), lang, view, self.shelf.room, handle, selected).into_any_element()
+        Row::new(self, card, lang).draw(&cx.weak_entity(), lang, view, self.list_width.room(), handle, selected).into_any_element()
     }
 
     pub(super) fn plugin_side(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.loaded || !self.shelf.splits() {
+        if !self.loaded || !self.shelf.splits(self.list_width.now()) {
             return None;
         }
         self.arrange_shelf((View::Split, 1), cx);
@@ -482,9 +474,9 @@ impl FreshSettings {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(6).carded().into_any_element();
         }
-        let splits = self.shelf.splits();
+        let splits = self.shelf.splits(self.list_width.now());
         let view = if self.shelf.view == View::Split && !splits { View::Compact } else { self.shelf.view };
-        let shape = (view, view.columns(self.shelf.width));
+        let shape = (view, view.columns(self.list_width.now()));
         self.arrange_shelf(shape, cx);
         let facts = &self.known.facts;
         let empty = if !facts.trouble.is_running && facts.cards.is_empty() {
@@ -532,7 +524,7 @@ impl FreshSettings {
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
             .children((!is_bare).then(|| self.plugin_bar(lang, cx)))
             .child(self.plugin_options(lang, &Theme::of(cx), cx))
-            .child(self.detail_drawer(self.shelf.peeked.as_deref(), self.shelf.peeking, &Theme::of(cx), cx, |this| this.shelf.peeking = false))
+            .child(self.detail_drawer(self.shelf.peeked.as_deref(), self.shelf.peeking, &Theme::of(cx), cx, |this| this.shelf.close_peek()))
             .child(div().flex_1().min_h_0().w_full().pb(bottom).child(list)));
         div().size_full().flex().flex_col().child(body).children(latest.map(super::body::docked)).into_any_element()
     }

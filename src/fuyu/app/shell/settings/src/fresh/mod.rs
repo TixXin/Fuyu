@@ -42,16 +42,19 @@ mod route;
 mod save_issues;
 mod shortcuts;
 mod size;
+mod spelling;
 mod themes;
 mod topics;
 mod trail;
 mod toolbar;
 mod turning;
 mod trouble;
+mod try_update;
 mod undo;
 mod update_dialog;
 mod update_words;
 mod ways;
+mod width;
 #[cfg(test)]
 mod tests;
 
@@ -80,8 +83,11 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use self::{home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{Heading, LEAST, Sizes}};
-use crate::{Source, Target, Word, writes::Writes};
+use self::{
+    home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{Heading, LEAST, Sizes}, spelling::Spelling,
+    width::ListWidth,
+};
+use crate::{Source, Target, Word, search::text::Spells, writes::Writes};
 
 type FlushCallback = Box<dyn FnOnce(Shared<Task<()>>, &mut App)>;
 
@@ -121,6 +127,7 @@ pub struct FreshSettings {
     notices: notices::Page,
     topics: topics::Topics,
     market: market::Market,
+    node: toolbar::NodePanel,
     helping: trouble::Helping,
     safe: backup::Safe,
     carry: carry::Carry,
@@ -141,7 +148,9 @@ pub struct FreshSettings {
     stage: Stage,
     curves_open: bool,
     shelf: Shelf,
-    places: places::Places,
+    list_width: ListWidth,
+    spelling: Spelling,
+    places: Option<places::Places>,
     shortcuts: shortcuts::Shortcuts,
     form: Entity<Form>,
     plugin_form: changes::PluginForm,
@@ -166,7 +175,6 @@ pub struct FreshSettings {
     problem: Option<changes::Problem>,
     changes: u64,
     plugin_edit: plugin_edit::State,
-    asking: Task<()>,
     writes: Arc<Writes>,
     writing: Shared<Task<()>>,
     flushed_secrets: bool,
@@ -266,6 +274,7 @@ impl FreshSettings {
             }));
             heard.push(cx.on_app_quit(|this, cx| this.drain_close(cx)));
         }
+        let spells = Spells::default();
         let mut made = Self {
             source,
             known: Known::opening(),
@@ -274,14 +283,15 @@ impl FreshSettings {
             appearance: appearance::Page::new(hidden),
             notices: notices::Page::default(),
             topics: topics::Topics::default(),
-            market: market::Market::new(Theme::of(cx).lang, window, cx),
+            market: market::Market::new(&kept, Theme::of(cx).lang, window, cx),
+            node: toolbar::NodePanel::default(),
             helping: trouble::Helping::default(),
             safe: backup::Safe::default(),
             carry: carry::Carry::default(),
             reading: Cell::new(0),
             reads: reading::Reads::default(),
             loaded: false,
-            panels: Panels::new(window, cx),
+            panels: Panels::new(spells.clone(), window, cx),
             at: pages::ENTRY.into(),
             origin: None,
             trail: trail::Trail::default(),
@@ -294,8 +304,10 @@ impl FreshSettings {
             turn_wait: None,
             stage,
             curves_open: false,
-            shelf: Shelf::new(Theme::of(cx).lang, window, cx),
-            places: places::Places::new(Theme::of(cx).lang, window, cx),
+            shelf: Shelf::new(&kept, Theme::of(cx).lang, window, cx),
+            list_width: ListWidth::default(),
+            spelling: Spelling::new(spells),
+            places: None,
             shortcuts: shortcuts::Shortcuts::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
             actions: changes::Actions::default(),
@@ -320,7 +332,6 @@ impl FreshSettings {
             problem: None,
             changes: 0,
             plugin_edit,
-            asking: Task::ready(()),
             writes: Arc::default(),
             writing: Task::ready(()).shared(),
             flushed_secrets: false,
@@ -341,13 +352,6 @@ impl FreshSettings {
             made.observe_saves(window, cx);
             made.observe_restoration(window, cx);
         }
-        made.shelf.spells = made.panels.spells.clone();
-        made.shelf.sort = made.kept.get(plugins::SORTED).ok().flatten().unwrap_or_default();
-        made.market.sort = made.kept.get(market::SORTED).ok().flatten().unwrap_or_default();
-        made.shelf.view = made.kept.get(plugins::views::PLUGIN_VIEW).ok().flatten().unwrap_or_default();
-        made.shelf.group = made.kept.get(plugins::views::PLUGIN_GROUP).ok().flatten().unwrap_or_default();
-        made.market.view = made.kept.get(plugins::views::MARKET_VIEW).ok().flatten().unwrap_or_default();
-        made.market.group = made.kept.get(plugins::views::MARKET_GROUP).ok().flatten().unwrap_or_default();
         made.stage.tour_off = made.kept.get(demo::TOUR_OFF).ok().flatten().unwrap_or_default();
         made.stage.load_layouts(&made.kept);
         made.turn_stage(window, cx);
