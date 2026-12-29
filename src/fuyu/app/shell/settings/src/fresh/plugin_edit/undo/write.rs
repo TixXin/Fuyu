@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use app_kernel::{Kernel, PluginRecord, Status};
-use fuyu_api::{Setting, SettingKind as Kind, SettingsQuery};
+use fuyu_api::{Manifest, Setting, SettingKind as Kind, SettingsQuery};
 
 use super::super::{Entry, Error, Json, Patch, PluginSnapshot, Saved, Source, is_table, options, store};
 
@@ -26,7 +26,7 @@ impl Receipt {
 
 pub(in crate::fresh::plugin_edit) struct Check {
     pub expected: PluginSnapshot,
-    pub choices: Option<(Arc<Kernel>, SettingsQuery)>,
+    pub choices: Option<(Arc<Kernel>, Arc<Manifest>, SettingsQuery)>,
 }
 
 pub(in crate::fresh::plugin_edit) fn installed(source: &dyn Source, snapshot: &PluginSnapshot, entry: Option<&Entry>) -> bool {
@@ -74,16 +74,18 @@ impl Check {
             return Err(Error::Conflict);
         }
         if options::dynamic(field) {
-            let (kernel, query) = self.choices.as_ref().ok_or(Error::Conflict)?;
+            let (kernel, manifest, query) = self.choices.as_ref().ok_or(Error::Conflict)?;
             let plugin = self.expected.plugin();
             let Some(PluginRecord::Installed(state)) = kernel.plugin_states().remove(plugin)
                 else { return Err(Error::Conflict) };
-            if !self.expected.matches_state(&state) {
+            if state.update_pending || !self.expected.matches_state(&state)
+                || state.matches_manifest(manifest) != Some(true) || query.key != field.key
+                || query.values.iter().any(|(key, v)| self.expected.values().get(key) != Some(v)) {
                 return Err(Error::Conflict);
             }
-            let answer = futures::executor::block_on(kernel.settings_options(plugin, query.clone()))
-                .map_err(|_| Error::Conflict)?;
             let current = self.expected.values().get(&field.key).ok_or(Error::Conflict)?;
+            let request = kernel.settings_options_for(Arc::clone(manifest), query.clone());
+            let answer = futures::executor::block_on(request).map_err(|_| Error::Conflict)?;
             if answer.key != field.key
                 || self.expected.is_set(&field.key) && !offered(field.kind, &answer.items, current)
                 || value.is_some_and(|v| !offered(field.kind, &answer.items, v)) {
