@@ -75,11 +75,12 @@ impl Notice {
             }
             Outcome::Failed(why) => (self.failure(why), Tone::Danger),
             Outcome::Saved(aside) => {
+                let enabled = self.change.to == Setting::Login(AtLogin::On) && self.current == Some(self.change.to);
                 let word = match self.change.from {
                     _ if aside.is_some() => Word::SavedWithBackup,
                     _ if self.change.undo => Word::UndoneSetting,
-                    Setting::Login(AtLogin::Elsewhere) => Word::LoginChanged,
-                    Setting::Login(AtLogin::Blocked) => Word::LoginAllowed,
+                    Setting::Login(AtLogin::Elsewhere) if enabled => Word::LoginChanged,
+                    Setting::Login(AtLogin::Blocked) if enabled => Word::LoginAllowed,
                     _ => Word::SavedSetting,
                 };
                 (word, Tone::Dim)
@@ -110,21 +111,41 @@ impl Notice {
         }
     }
 
-    fn message(&self, lang: Lang) -> (SharedString, Tone) {
+    fn current_label(&self, lang: Lang) -> Option<String> {
+        let now = self.current.filter(|_| self.problem() && !matches!(self.result, Outcome::Pending))?;
+        let label = now.label().text(lang);
+        Some(match now {
+            Setting::Language(_) => Word::PreferredLanguage.text(lang).replace("{}", label),
+            Setting::Login(AtLogin::Blocked) => Word::LoginStillBlocked.text(lang).to_owned(),
+            Setting::Login(_) => Word::CurrentSetting.text(lang).replace("{}", label),
+            _ => label.to_owned(),
+        })
+    }
+
+    fn message(&self, actions: &[Action], lang: Lang) -> (SharedString, Option<SharedString>, Tone) {
         let (status, tone) = self.status();
-        let title = self.change.to.feedback_title().text(lang);
-        let mut message = format!("{title} · {}", status.text(lang));
-        if let Some(now) = self.current && self.problem() {
-            let label = now.label().text(lang);
-            let value = match now {
-                Setting::Language(_) if self.problem() => Word::PreferredLanguage.text(lang).replace("{}", label),
-                Setting::Login(_) if self.problem() => Word::CurrentSetting.text(lang).replace("{}", label),
-                _ => label.to_owned(),
-            };
-            message.push_str(" · ");
-            message.push_str(&value);
+        match status {
+            Word::LoginAllowed => {
+                let hint = if cfg!(target_os = "macos") { Word::LoginDisableHelpMac } else { Word::LoginDisableHelp };
+                return (status.shared(lang), Some(hint.shared(lang)), Tone::Plain);
+            }
+            Word::LoginChanged => return (status.shared(lang), Some(Word::LoginSwitchBack.shared(lang)), Tone::Plain),
+            Word::LoginPending | Word::LoginPendingMac => return (Word::LoginAwaiting.shared(lang), None, tone),
+            _ => {}
         }
-        (message.into(), tone)
+        let title = self.change.to.feedback_title().text(lang);
+        let message = format!("{title} · {}", status.text(lang));
+        let offered = actions.iter().any(|action| match action {
+            Action::Retry(next) | Action::Undo(next) => next.to == self.change.to,
+        });
+        let target = (self.problem() && !offered).then(|| {
+            let value = match self.change.to {
+                to @ Setting::Show(_) => to.target(),
+                to => to.label(),
+            };
+            Word::GeneralTarget.text(lang).replace("{}", value.text(lang)).into()
+        });
+        (message.into(), target, tone)
     }
 }
 
@@ -154,7 +175,7 @@ impl General {
         } else {
             verb
         };
-        let label = if shortcut && !notice.problem() { verb.text(lang).to_owned() } else { format!("{} · {}", short.text(lang), target.text(lang)) };
+        let label = format!("{} · {}", short.text(lang), target.text(lang));
         let name = format!("{} · {} · {}", next.to.feedback_title().text(lang), verb.text(lang), target.text(lang));
         let this = cx.entity().downgrade();
         let busy = self.saving(next.to.key()) || shortcut && !self.pending.is_empty();
@@ -238,21 +259,32 @@ impl General {
         visible.into_iter().enumerate().map(|(index, notice)| {
             let last = index + 1 == count;
             let change = notice.change;
-            let (message, tone) = notice.message(lang);
+            let actions = self.offers(notice, last, login_current);
+            let (message, hint, tone) = notice.message(&actions, lang);
+            let (name, detail) = if let Some(now) = notice.current_label(lang) {
+                let name = format!("{message} · {now}").into();
+                let detail = hint.as_ref().map_or(now.clone(), |target| format!("{now} · {target}"));
+                (name, Some(detail.into()))
+            } else {
+                (message.clone(), hint.clone())
+            };
             let keep = self.keep(notice, lang, cx);
             div()
                 .id(change.to.key())
                 .role(Role::Group)
-                .aria_label(message.clone())
+                .aria_label(name)
+                .when_some(hint, |row, hint| row.aria_description(hint))
+                .when(matches!(notice.result, Outcome::Pending), |row| row.aria_description(notice.status().0.shared(lang)))
                 .when(last, |row| row.when_some(self.focus.as_ref(), |row, focus| row.track_focus(focus)))
                 .w_full()
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap(theme.space(Size::S))
-                .child(div().flex_1().min_w(unit(160.0))
-                    .child(Text::plain("result", message).size(Size::S).paint(tone)))
-                .children(self.offers(notice, last, login_current).into_iter().enumerate().map(|(i, action)| self.button(notice, i, action, keys, lang, cx)))
+                .child(div().flex_1().min_w(unit(160.0)).flex().flex_col()
+                    .child(Text::plain("result", message).size(Size::S).paint(tone))
+                    .children(detail.map(|words| Text::plain("detail", words).size(Size::S).paint(Tone::Dim))))
+                .children(actions.into_iter().enumerate().map(|(i, action)| self.button(notice, i, action, keys, lang, cx)))
                 .children(keep)
                 .when(last, |row| row.children(review.take()))
                 .into_any_element()
