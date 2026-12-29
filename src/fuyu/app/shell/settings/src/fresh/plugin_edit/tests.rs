@@ -159,8 +159,9 @@ fn a_cell_still_being_typed_is_saved_when_the_window_closes(cx: &mut TestAppCont
         let typed = FormTyped { key: format!("record {} 1:a name", key("hosts")).into(), value: Some(Value::Text("last".into())) };
         let form = view.form.clone();
         assert!(view.table_typed(&form, &typed, cx));
-        view.rest(cx)();
+        drop(view.drain_close(cx));
     });
+    cx.run_until_parked();
     let written = saved(&source);
     assert_eq!(written[0].as_ref().unwrap()[0]["name"], json!("last"));
 }
@@ -184,8 +185,9 @@ fn a_removed_row_is_not_brought_back_by_input_that_arrives_late(cx: &mut TestApp
     view.update_in(cx, |view, _, cx| {
         let form = view.form.clone();
         assert!(!view.table_typed(&form, &typed, cx));
-        view.rest(cx)();
+        drop(view.drain_close(cx));
     });
+    cx.run_until_parked();
     assert_eq!(table(&view, cx), first);
     assert!(saved(&source).is_empty());
 }
@@ -338,8 +340,9 @@ fn secret_is_blocked_while_saving_and_finish_secrets_is_idempotent(cx: &mut Test
         let mut row = Field::new(key("token"), "中token", app_kit::form::Control::Credential { kept: None, placeholder: "".into(), revision: 0 });
         view.plugin_edit.show_secret(&mut row, Lang::Zh);
         assert_eq!(row.blocked, Word::SavingSetting.shared(Lang::Zh));
-        kept.saving = None;
+        view.plugin_edit.secrets.entry(key("token")).or_default().saving = None;
     });
+    cx.simulate_accessibility_activation();
     crate::tests::screen::press(cx, gpui::Role::PasswordInput, "中token");
     cx.simulate_input("half");
     let before = view.read_with(cx, |view, _| view.changes);
@@ -364,6 +367,7 @@ fn a_plugin_with_more_than_sixteen_settings_shows_page_search(cx: &mut TestAppCo
     let folder = tempfile::tempdir().unwrap();
     let fields: Vec<_> = (0..17).map(|i| setting(&format!("item_{i}"), SettingKind::Text, json!(""))).collect();
     let (_, _, cx) = opened_with(folder.path(), fields, cx);
+    cx.simulate_accessibility_activation();
     assert!(crate::tests::screen::has(cx, "在本页搜索"));
 }
 

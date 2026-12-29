@@ -1,5 +1,5 @@
 use app_kit::Lang;
-use app_shell_core::{motion::shape::Shape, open::session::OpenedBy, settings::IslandSettings};
+use app_shell_core::{motion::shape::Shape, open::session::OpenedBy};
 use gpui::TestAppContext;
 
 use super::{bench, bench_with, page, trail};
@@ -43,7 +43,7 @@ fn the_window_is_cut_to_what_is_drawn(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_panel_follows_the_height_a_page_asks_for_and_stays_on_the_screen(cx: &mut TestAppContext) {
-    let mut bench = bench_with(cx, IslandSettings::default());
+    let mut bench = bench_with(cx, crate::tests::plain());
     let tall = |height| {
         vec![PageEntry {
             height: Some(height),

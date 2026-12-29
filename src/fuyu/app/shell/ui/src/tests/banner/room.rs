@@ -1,5 +1,5 @@
 use app_kit::{Lang, Spec, Theme};
-use app_shell_core::{pages::size::PanelSize, settings::IslandSettings};
+use app_shell_core::{pages::size::PanelSize};
 use gpui::{TestAppContext, point, px};
 
 use super::{Bench, Button, Deed, NO, Notice, OpenedBy, approval, bench, key};
@@ -19,7 +19,7 @@ fn request() -> Notice {
 
 fn panel(bench: &mut Bench<'_>, width: f64, height: f64) {
     bench.ask(|island, _, cx| {
-        let mut settings = IslandSettings::default();
+        let mut settings = crate::tests::plain();
         settings.page_sizes.insert("a".into(), PanelSize { width, height });
         island.set_settings(settings, cx);
     });
@@ -106,7 +106,7 @@ fn a_request_leaves_a_control_or_returns_to_the_same_scroll_position(cx: &mut Te
 fn an_editor_gets_its_focus_and_draft_back_when_a_request_is_withdrawn(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.ask(|island, window, cx| {
-        let mut settings = IslandSettings::default();
+        let mut settings = crate::tests::plain();
         settings.page_sizes.insert("box".into(), PanelSize { width: 480.0, height: 240.0 });
         island.set_settings(settings, cx);
         island.set_pages(vec![page("box")], cx);

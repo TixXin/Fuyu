@@ -344,7 +344,9 @@ async fn cancelling_an_active_put_stops_immediately_and_clears_busy_state() {
     ).await.unwrap();
     assert_eq!(done, Err(Stuck::NothingNewer));
     drop(busy);
-    let now = market.now();
-    assert!(now.doing.is_empty() && now.cancels.is_empty() && now.using_node.is_empty());
+    {
+        let now = market.now();
+        assert!(now.doing.is_empty() && now.cancels.is_empty() && now.using_node.is_empty());
+    }
     world.kernel.close().await;
 }

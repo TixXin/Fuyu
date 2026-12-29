@@ -1,5 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::{collections::VecDeque, sync::Arc, time::Duration};
 
+use app_kit::slider::{SlideId, SlidePhase};
+use app_render::DriveValue;
 use gpui::{App, EntityId};
 
 use super::{At, Bindings, Bridge, Key, Point, Watcher};
@@ -9,9 +11,16 @@ pub(super) struct Input {
     entity: EntityId,
     binding: u64,
     pub(super) writer: Arc<str>,
+    slide: Option<SlideId>,
     pub(super) from: Option<f32>,
     pub(super) value: f64,
     pub(super) finished: bool,
+}
+
+impl Input {
+    fn belongs_to(&self, at: &At, writer: &Arc<str>, slide: Option<SlideId>) -> bool {
+        self.slide == slide && self.at == *at && Arc::ptr_eq(&self.writer, writer)
+    }
 }
 
 enum Next {
@@ -23,31 +32,35 @@ enum Next {
 pub(super) struct Pending {
     id: u64,
     writing: bool,
-    immediate: Option<Input>,
-    last: Option<Input>,
+    finals: VecDeque<Input>,
     moving: Vec<Input>,
 }
 
 impl Pending {
     fn push(&mut self, input: Input) {
         if input.finished {
-            self.last = Some(input);
+            self.finals.push_back(input);
             self.moving.clear();
         } else {
-            self.moving.retain(|prior| prior.at != input.at || !Arc::ptr_eq(&prior.writer, &input.writer));
+            self.moving.retain(|prior| !prior.belongs_to(&input.at, &input.writer, input.slide));
             self.moving.push(input);
         }
     }
 
     fn has_final(&self) -> bool {
-        self.immediate.is_some() || self.last.is_some()
+        !self.finals.is_empty()
     }
 
     pub(super) fn retain(&mut self, keep: impl Fn(&Input) -> bool) -> bool {
-        self.immediate = self.immediate.take().filter(&keep);
-        self.last = self.last.take().filter(&keep);
+        self.finals.retain(&keep);
         self.moving.retain(keep);
         self.writing || self.has_final() || !self.moving.is_empty()
+    }
+}
+
+impl Watcher {
+    fn owns(&self, id: SlideId, writer: &Arc<str>) -> bool {
+        self.slides.get(&id).is_some_and(|active| Arc::ptr_eq(active, writer))
     }
 }
 
@@ -59,15 +72,54 @@ impl Bridge {
         self.face(at).is_some_and(|(page, _)| page.entity_id() == watcher.page.entity_id())
     }
 
-    pub(super) fn input(&self, at: &At, channel: &Key, writer: Arc<str>, value: f64, finished: bool, cx: &mut App) -> Option<Input> {
-        let bindings = self.bindings.borrow();
-        let source = bindings.channels.get(channel)?;
-        let watcher = source.watchers.get(at).filter(|watcher| self.current_watcher(at, watcher))?;
+    pub(super) fn input(&self, at: &At, channel: &Key, writer: Arc<str>, change: DriveValue, final_value: bool, cx: &mut App) -> Option<Input> {
+        let mut bindings = self.bindings.borrow_mut();
+        let Bindings { channels, pending, .. } = &mut *bindings;
+        let source = channels.get_mut(channel)?;
         let Some(live) = source.writable() else {
             source.show(&channel.1, cx);
             return None;
         };
+        let (value, origin, slide, finished) = match change {
+            DriveValue::Form(value) => (value, live.value, None, final_value),
+            DriveValue::Slide(event) => (event.value, event.origin, Some(event.id), event.phase == SlidePhase::Commit),
+        };
+        let watcher = source.watchers.get_mut(at).filter(|watcher| self.current_watcher(at, watcher))?;
         if *writer != channel.1 || !watcher.page.upgrade()?.read(cx).writers().accepts(&writer) {
+            return None;
+        }
+        let valid = value.is_finite() && origin.is_none_or(f64::is_finite);
+        if let DriveValue::Slide(event) = change {
+            let id = event.id;
+            let current = watcher.owns(id, &writer);
+            match event.phase {
+                SlidePhase::Start => {
+                    if valid && event.start.is_finite() {
+                        watcher.slides.retain(|other, _| other.control != id.control || *other == id);
+                        watcher.slides.entry(id).or_insert(writer);
+                    }
+                    return None;
+                }
+                SlidePhase::Move => {}
+                SlidePhase::Commit | SlidePhase::Cancel | SlidePhase::Unchanged => {
+                    if current {
+                        watcher.slides.remove(&id);
+                    }
+                    if !finished || !valid {
+                        if let Some(queue) = pending.get_mut(channel)
+                            && !queue.retain(|input| input.finished || !input.belongs_to(at, &writer, slide))
+                        {
+                            pending.remove(channel);
+                        }
+                        return None;
+                    }
+                }
+            }
+            if !current {
+                return None;
+            }
+        }
+        if !valid {
             return None;
         }
         Some(Input {
@@ -75,7 +127,8 @@ impl Bridge {
             entity: watcher.page.entity_id(),
             binding: watcher.binding,
             writer,
-            from: live.value.map(|value| value as f32),
+            slide,
+            from: origin.map(|value| value as f32).filter(|value| value.is_finite()),
             value,
             finished,
         })
@@ -88,13 +141,14 @@ impl Bridge {
         if !waited && !queue.has_final() {
             return Some(Next::Wait);
         }
-        let input = queue.immediate.take().or_else(|| queue.last.take()).or_else(|| {
+        let input = queue.finals.pop_front().or_else(|| {
             let source = channels.get(channel)?;
             source.writable()?;
             queue.moving.drain(..).rfind(|input| {
                 source.watchers.get(&input.at).is_some_and(|watcher| {
                     watcher.binding == input.binding
                         && watcher.page.entity_id() == input.entity
+                        && input.slide.is_none_or(|id| watcher.owns(id, &input.writer))
                         && self.current_watcher(&input.at, watcher)
                         && watcher.page.upgrade().is_some_and(|page| page.read(cx).writers().accepts(&input.writer))
                 })
@@ -124,11 +178,7 @@ impl Bridge {
         let id = bindings.clock;
         let mut wait = !input.finished;
         let mut queue = Pending { id, ..Pending::default() };
-        if wait {
-            queue.push(input);
-        } else {
-            queue.immediate = Some(input);
-        }
+        queue.push(input);
         bindings.pending.insert(channel.clone(), queue);
         drop(bindings);
         let host = self.me.clone();

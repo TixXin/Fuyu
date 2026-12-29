@@ -499,6 +499,10 @@ impl Source for Demo {
         self.appearance.desk().read_look()
     }
 
+    fn theme_desk(&self) -> Option<&app_shell_settings::Desk> {
+        Some(self.appearance.desk())
+    }
+
     fn edit_look(&self, original: &LookSnapshot, key: &str, value: &app_kit::form::Value) -> LookReceipt {
         self.appearance.desk().edit_look(original, key, value)
     }

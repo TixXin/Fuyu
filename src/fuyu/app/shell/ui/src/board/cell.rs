@@ -57,6 +57,13 @@ impl Board {
         );
         let is_here = self.is_editing && self.at.as_deref() == Some(id);
         let standing = self.standing(id);
+        let files = target.as_ref().and_then(|target| {
+            if self.is_editing || standing != Some(Standing::Ready) {
+                return None;
+            }
+            let source = self.painted_source(target)?;
+            Some(scene.files.card(target.clone(), source))
+        });
         let border = match (is_carried, is_here) {
             (true, _) => colors.accent,
             (_, true) => colors.line_strong,
@@ -97,6 +104,7 @@ impl Board {
                 made.on_mouse_down(MouseButton::Right, self.asks(id, cx))
                     .on_mouse_down(MouseButton::Left, self.grabs(id, cx))
             })
+            .children(files)
             .child(self.inside(drawn, standing, strips, theme, window, cx))
             .children(self.is_editing.then(|| {
                 let shield = div().absolute().size_full().block_mouse_except_scroll();
@@ -206,6 +214,7 @@ impl Board {
                 .w(px(width as f32))
                 .h(px(height as f32))
                 .overflow_hidden()
+                .on_drop(|_: &gpui::ExternalPaths, _, _| {})
                 .children(content)
                 .into_any_element();
         };

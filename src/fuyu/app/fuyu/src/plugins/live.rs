@@ -1,8 +1,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use app_kernel::{Kernel, Listening};
-use app_kit::Live;
-use app_render::Page;
+use app_kit::{Live, slider::SlideId};
+use app_render::{DriveValue, Page};
 use fuyu_api::{Caller, LiveValue, Point};
 use fuyu_system_capture::screen::{ScreenV1, SetBrightness};
 use fuyu_system_sound::audio::{AudioV1, SetVolume};
@@ -56,6 +56,7 @@ fn reading(value: LiveValue) -> Option<Live> {
 struct Watcher {
     page: WeakEntity<Page>,
     binding: u64,
+    slides: HashMap<SlideId, Arc<str>>,
 }
 
 #[derive(Default)]
@@ -72,7 +73,7 @@ impl Source {
         if self.watchers.get(at).is_some_and(|watcher| watcher.page.entity_id() == page.entity_id()) {
             return false;
         }
-        self.watchers.insert(at.clone(), Watcher { page: page.downgrade(), binding });
+        self.watchers.insert(at.clone(), Watcher { page: page.downgrade(), binding, slides: HashMap::new() });
         true
     }
 
@@ -119,16 +120,25 @@ impl Bindings {
     }
 
     fn forget_inputs(&mut self, plugin: &Arc<str>) {
+        for source in self.channels.values_mut() {
+            for (at, watcher) in &mut source.watchers {
+                if at.plugin == *plugin {
+                    watcher.slides.clear();
+                }
+            }
+        }
         self.pending.retain(|_, queue| queue.retain(|input| input.at.plugin != *plugin));
     }
 
     fn changed(&mut self, channel: &Key, cx: &mut App) {
-        let source = &self.channels[channel];
-        if source.writable().is_none()
-            && let Some(queue) = self.pending.get_mut(channel)
-            && !queue.retain(|_| false)
-        {
-            self.pending.remove(channel);
+        let Some(source) = self.channels.get_mut(channel) else { return };
+        if source.writable().is_none() {
+            for watcher in source.watchers.values_mut() {
+                watcher.slides.clear();
+            }
+            if let Some(queue) = self.pending.get_mut(channel) && !queue.retain(|_| false) {
+                self.pending.remove(channel);
+            }
         }
         source.show(&channel.1, cx);
     }
@@ -154,6 +164,10 @@ impl Bridge {
             let generation = bindings.clock;
             let source = bindings.channels.entry(channel).or_default();
             let rebound = source.watch(at, page, generation);
+            if let Some(watcher) = source.watchers.get_mut(at) && !watcher.slides.is_empty() {
+                let writers = page.read(cx).writers();
+                watcher.slides.retain(|_, writer| writers.accepts(writer));
+            }
             if source.listening.is_none() && matches!(name.as_str(), AUDIO | SCREEN) {
                 source.generation = generation;
                 let inbox = self.inbox.clone();
@@ -236,13 +250,13 @@ impl Bridge {
         bindings.changed(&channel, cx);
     }
 
-    pub(super) fn drive(&self, at: &At, writer: Arc<str>, value: f64, final_value: bool, cx: &mut App) {
-        let Some(kernel) = self.kernel().filter(|_| value.is_finite()) else { return };
+    pub(super) fn drive(&self, at: &At, writer: Arc<str>, value: DriveValue, final_value: bool, cx: &mut App) {
+        let Some(kernel) = self.kernel() else { return };
         let channel = key(&at.plugin, &writer);
         let Some(input) = self.input(at, &channel, writer, value, final_value, cx) else { return };
-        if final_value && !channel.0.is_empty() {
+        if input.finished && !channel.0.is_empty() {
             self.bindings.borrow_mut().pending.remove(&channel);
-            kernel.drive(&at.plugin, channel.1, value, true);
+            kernel.drive(&at.plugin, channel.1, input.value, true);
             return;
         }
         let kernel = Arc::downgrade(&kernel);

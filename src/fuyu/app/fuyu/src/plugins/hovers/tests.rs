@@ -1,14 +1,14 @@
 use std::{rc::Rc, sync::atomic::Ordering};
 
-use app_kernel::{Patience, Status, Why};
+use app_kernel::{AnswerOutcome, Limits, Patience, Status, Why};
 use app_shell_ui::{Deed, Host};
 use fuyu_api::{Inbound, Outbound, Surface, raw};
 use fuyu_view::{Button, IconSource, button};
 use gpui::TestAppContext;
 use serde_json::{Value, json};
-use tokio::runtime::{Builder, Runtime};
+use tokio::{runtime::{Builder, Runtime}, sync::{Notify, oneshot}};
 
-use super::{Action, Assets, At, Bridge, Hover, HoverEntry, Point, convert};
+use super::{Action, Admission, Assets, At, Binding, Bridge, Hover, HoverEntry, Point, convert};
 use crate::{offer::fake, plugins::{failed::Fallback, placed::decode}};
 
 const ONE: &str = "@one/save";
@@ -110,10 +110,14 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        Self::with(fake::quick(), script)
+    }
+
+    fn with(limits: Limits, make: impl Fn() -> fake::Act + Send + Sync + 'static) -> Self {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async {
-            let world = fake::World::new();
-            world.fakes.script("cards", script);
+            let world = fake::World::with(limits);
+            world.fakes.script("cards", make);
             world.install(ONE, "cards", MANIFEST).await;
             world.up(ONE).await;
             world
@@ -173,21 +177,144 @@ fn legacy(entry: &HoverEntry) -> Deed {
     Deed::HoverPressed { key: entry.key.clone(), action: None }
 }
 
+#[test]
+fn a_new_confirmation_only_posts_again_after_explicit_refusal() {
+    use AnswerOutcome::{NotQueued, Queued, Stale, Unknown};
+    for outcome in [Some(Queued), Some(Unknown), Some(Stale), None, Some(NotQueued)] {
+        let mut admission = Admission::Fresh;
+        let mut posts = Vec::new();
+        let post = |posts: &mut Vec<_>| {
+            let (tx, rx) = oneshot::channel();
+            posts.push(tx);
+            rx
+        };
+        admission.confirm(|| post(&mut posts));
+        admission.confirm(|| post(&mut posts));
+        assert_eq!(posts.len(), 1);
+        let first = posts.pop().unwrap();
+        if let Some(outcome) = outcome {
+            first.send(outcome).unwrap();
+        } else {
+            drop(first);
+        }
+        admission.confirm(|| post(&mut posts));
+        admission.confirm(|| post(&mut posts));
+        assert_eq!(posts.len(), usize::from(outcome == Some(NotQueued)));
+        if let Some(second) = posts.pop() {
+            second.send(Queued).unwrap();
+            admission.confirm(|| panic!("已入队的动作不能再投"));
+        }
+    }
+}
+
 #[gpui::test]
-fn a_missing_kernel_cannot_spend_a_seal_or_split_it_at_a_newline(cx: &mut TestAppContext) {
+fn a_full_queue_releases_only_the_original_button_for_a_fresh_confirmation(cx: &mut TestAppContext) {
+    let drained = std::sync::Arc::new(Notify::new());
+    let signal = drained.clone();
+    let rig = Rig::with(Limits { queued: 4, ..fake::quick() }, move || {
+        let signal = signal.clone();
+        let mut play = script();
+        Box::new(move |input, out| {
+            if matches!(input, Inbound::Drive { final_value: true, .. }) {
+                signal.notify_one();
+            }
+            play(input, out)
+        })
+    });
+    let card = rig.draw(cx).remove(0);
+    assert!(rig.acts(ONE).is_empty());
+    for step in 0..5 {
+        rig.world.kernel.drive(ONE, "step".into(), f64::from(step), step == 4);
+    }
+    rig.tell(cx, press(&card, 1));
+    rig.tell(cx, press(&card, 1));
+    rig.runtime.block_on(async {
+        tokio::time::timeout(std::time::Duration::from_secs(5), drained.notified()).await.unwrap();
+    });
+    assert!(rig.acts(ONE).is_empty());
+    assert_eq!(rig.draw(cx).as_slice(), std::slice::from_ref(&card));
+    rig.tell(cx, press(&card, 1));
+    rig.tell(cx, press(&card, 1));
+    assert_eq!(rig.acts(ONE), [Action::new(RAW.into())]);
+    rig.tell(cx, press(&card, 1));
+    assert_eq!(rig.acts(ONE), [Action::new(RAW.into())]);
+    rig.finish();
+}
+
+fn pending(rig: &Rig, card: &HoverEntry, index: usize) -> oneshot::Sender<AnswerOutcome> {
+    let mut hovered = rig.bridge.hovered.borrow_mut();
+    let bound = &mut hovered.cards.get_mut(&card.key).unwrap().buttons[index];
+    let Binding::Sealed(admission) = &mut bound.binding else { panic!() };
+    let (reply, receipt) = oneshot::channel();
+    admission.confirm(|| receipt);
+    reply
+}
+
+#[gpui::test]
+fn a_late_refusal_cannot_unlock_a_neighbour_or_an_identical_repost(cx: &mut TestAppContext) {
+    let rig = Rig::new();
+    let a = button("甲").on(false).seals("相同").confirm("确认？");
+    let b = button("乙").on(false).seals("相同").confirm("确认？");
+    let view = Hover::new().with_buttons(vec![a.clone(), b.clone()]);
+    rig.change(json!(view));
+    let old = rig.draw(cx).remove(0);
+    let late = pending(&rig, &old, 0);
+    rig.tell(cx, press(&old, 1));
+    assert_eq!(rig.acts(ONE), [Action::of(&false)]);
+    rig.change(Value::Bool(false));
+    rig.change(json!(view));
+    let new = rig.draw(cx).remove(0);
+    assert_ne!(old.revision, new.revision);
+    let neighbour = pending(&rig, &new, 1);
+    rig.tell(cx, press(&new, 0));
+    assert_eq!(rig.acts(ONE), vec![Action::of(&false); 2]);
+    assert!(late.send(AnswerOutcome::NotQueued).is_err());
+    for entry in [&old, &new] {
+        rig.tell(cx, press(entry, 0));
+        rig.tell(cx, press(entry, 1));
+    }
+    assert_eq!(rig.acts(ONE), vec![Action::of(&false); 2]);
+    rig.change(json!(view.with_buttons(vec![b, a])));
+    let reordered = rig.draw(cx).remove(0);
+    rig.tell(cx, press(&reordered, 0));
+    assert!(neighbour.send(AnswerOutcome::NotQueued).is_err());
+    rig.tell(cx, press(&new, 1));
+    rig.tell(cx, press(&reordered, 0));
+    assert_eq!(rig.acts(ONE), vec![Action::of(&false); 3]);
+    rig.finish();
+}
+
+#[gpui::test]
+fn a_refusal_does_not_rebind_a_button_to_a_same_version_reinstall(cx: &mut TestAppContext) {
+    let rig = Rig::new();
+    let old = rig.draw(cx).remove(0);
+    let refusal = pending(&rig, &old, 1);
+    rig.world.fakes.script("replacement", script);
+    rig.runtime.block_on(rig.world.install(ONE, "replacement", MANIFEST));
+    rig.runtime.block_on(rig.world.up(ONE));
+    refusal.send(AnswerOutcome::NotQueued).unwrap();
+    rig.tell(cx, press(&old, 1));
+    let new = rig.draw(cx).remove(0);
+    assert_eq!(old.revision, new.revision);
+    assert_ne!(press(&old, 1), press(&new, 1));
+    rig.tell(cx, press(&old, 1));
+    assert!(rig.acts(ONE).is_empty());
+    rig.tell(cx, press(&new, 1));
+    rig.tell(cx, press(&new, 1));
+    assert_eq!(rig.acts(ONE), [Action::new(RAW.into())]);
+    rig.finish();
+}
+
+#[gpui::test]
+fn a_missing_kernel_cannot_spend_a_sealed_action(cx: &mut TestAppContext) {
     let rig = Rig::new();
     let card = rig.draw(cx).remove(0);
-    let id = card.buttons[1].action.as_str();
-    let take = || rig.bridge.take_hover_press(&card.key, Some(id));
     let kernel = rig.bridge.kernel.take();
-    assert!(take().is_none());
+    rig.tell(cx, press(&card, 1));
     rig.bridge.kernel.replace(kernel);
-    let (at, action, seal) = take().unwrap();
-    assert_eq!(at.plugin.as_ref(), ONE);
-    assert_eq!(at.surface, surface());
-    assert_eq!(action.0, RAW);
-    assert_eq!(seal, "record\n7");
-    assert!(take().is_none());
+    rig.tell(cx, press(&card, 1));
+    rig.tell(cx, press(&card, 1));
+    assert_eq!(rig.acts(ONE), [Action::new(RAW.into())]);
     rig.finish();
 }
 

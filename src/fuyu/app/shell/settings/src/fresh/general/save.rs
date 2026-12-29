@@ -15,7 +15,7 @@ pub(in crate::fresh) enum Setting {
 }
 
 impl Setting {
-    pub(super) fn from_field(key: &str, value: &Value) -> Option<Self> {
+    pub(in crate::fresh) fn from_field(key: &str, value: &Value) -> Option<Self> {
         match (key, value) {
             (startup::KEY, Value::Flag(on)) => Some(Self::Login(if *on { AtLogin::On } else { AtLogin::Off })),
             (SHOW, Value::Flag(on)) => Some(Self::Show(*on)),
@@ -82,7 +82,7 @@ impl Change {
         Receipt { now: now.ok_or_else(String::new), result }
     }
 
-    pub(super) fn reverse(self) -> Option<Self> {
+    pub(in crate::fresh) fn reverse(self) -> Option<Self> {
         if self.undo || self.from == self.to || matches!(self.from, Setting::Login(AtLogin::Blocked | AtLogin::Elsewhere)) {
             return None;
         }

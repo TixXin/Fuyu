@@ -37,7 +37,7 @@ fn fill(bench: &mut Bench<'_>, here: bool, somewhere: bool) {
 pub fn tucking(tuck: TuckSettings) -> IslandSettings {
     IslandSettings {
         tuck,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     }
 }
 
@@ -136,7 +136,7 @@ fn with_messages_off_only_what_needs_an_answer_comes_out(cx: &mut TestAppContext
 
 #[gpui::test]
 fn full_screen_on_its_screen_takes_it_away_whole_and_brings_it_back(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings
         .scenes
         .choose(app_shell_core::open::scenes::When::Scenes);
@@ -152,7 +152,7 @@ fn full_screen_on_its_screen_takes_it_away_whole_and_brings_it_back(cx: &mut Tes
 
 #[gpui::test]
 fn full_screen_elsewhere_only_keeps_it_from_opening_by_itself(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.scenes.quiet_in_fullscreen = true;
     let mut bench = bench_with(cx, settings);
     fill(&mut bench, false, true);

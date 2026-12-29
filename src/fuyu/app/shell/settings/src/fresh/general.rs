@@ -17,7 +17,7 @@ use gpui::{AnyElement, Context, FocusHandle, SharedString, Window};
 pub(super) use self::save::{Change, Setting};
 use self::save::{Outcome, Receipt};
 use super::{FreshSettings, known::Known, undo::UndoOf};
-use crate::{AtLogin, SaveId, SaveRequest, Word, language, pages::GENERAL, startup};
+use crate::{AtLogin, SaveId, SaveOutcome, SaveRequest, Word, language, pages::GENERAL, startup};
 
 pub(super) const SHOW: &str = "show-island";
 
@@ -240,31 +240,49 @@ impl FreshSettings {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.queue_general(change, retry, None, window, cx);
+    }
+
+    pub(super) fn queue_general(
+        &mut self,
+        change: Change,
+        retry: Option<&SaveId>,
+        batch: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let key = change.to.key();
         if change.from.current(&self.known) != Some(change.from) || change.target().is_none() {
-            return;
+            return false;
+        }
+        if batch.is_some() && (key == startup::KEY || self.general.reading.contains(key)) {
+            return false;
         }
         if key == startup::KEY && (self.general.login.is_some() || self.source.login_saves().is_some()) {
             self.submit_login(change, retry, window, cx);
-            return;
+            return false;
         }
         if change.from == change.to || self.general.saving(key) {
-            return;
+            return false;
         }
         let registration = match &mut self.issues {
             Some(review) => {
                 let Some(request) = review.register(change, retry, None) else {
                     self.reload(cx);
-                    return;
+                    return false;
                 };
                 Some(request)
             }
-            None if retry.is_some() => return,
+            None if retry.is_some() => return false,
             None => None,
         };
         let id = registration.as_ref().map(SaveRequest::id);
         let retrying = retry.is_some();
-        let request = self.start_general(change, window, cx);
+        let request = if batch.is_some() {
+            self.mark_general_pending(key, window, cx)
+        } else {
+            self.start_general(change, window, cx)
+        };
         let kept = self.kept.clone();
         self.save(
             move |source| {
@@ -277,7 +295,27 @@ impl FreshSettings {
             move |this, receipt, window, cx| {
                 if let Some(id) = &id && !this.issues.as_ref().is_some_and(|review| review.current(id, change)) {
                     this.general.pending.remove(key);
+                    if let Some(batch) = batch {
+                        this.general_reply(batch, change, SaveOutcome::Unknown, None, cx);
+                    }
                     this.reload(cx);
+                    return;
+                }
+                if let Some(batch) = batch {
+                    let outcome = receipt.outcome(change);
+                    this.general.pending.remove(key);
+                    receipt.apply(change.to, &mut this.known);
+                    if outcome == SaveOutcome::Saved || change.from.current(&this.known) != Some(change.from) {
+                        this.general.undo.take_if(|undo| undo.to.key() == key);
+                        this.general.older.retain(|undo| undo.to.key() != key);
+                        this.general.notices.retain(|notice| notice.change.to.key() != key);
+                    }
+                    this.general.reconcile(&this.known);
+                    this.general_reply(batch, change, outcome, id, cx);
+                    if this.at == GENERAL {
+                        this.fill(window, cx);
+                    }
+                    this.panels.look_again(&this.known, cx);
                     return;
                 }
                 let locate = !retrying && this.changes == request;
@@ -286,13 +324,18 @@ impl FreshSettings {
             window,
             cx,
         );
+        true
     }
 
     fn start_general(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) -> u64 {
         if change.undo {
             self.undid(UndoOf::Page);
         }
-        self.general.pending.insert(change.to.key());
+        self.mark_general_pending(change.to.key(), window, cx)
+    }
+
+    fn mark_general_pending(&mut self, key: &'static str, window: &mut Window, cx: &mut Context<Self>) -> u64 {
+        self.general.pending.insert(key);
         self.changes += 1;
         if self.at == GENERAL {
             self.fill(window, cx);

@@ -50,7 +50,7 @@ fn entering_the_collapsed_island_taps_once_with_cooldown_and_stays_quiet_when_op
 ) {
     let settings = IslandSettings {
         trigger: Trigger::Click,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     let taps = record_taps(&mut bench);
@@ -109,7 +109,7 @@ fn entering_the_collapsed_island_taps_once_with_cooldown_and_stays_quiet_when_op
 
 #[gpui::test]
 fn hover_expand_still_taps_on_the_way_into_the_collapsed_bar(cx: &mut TestAppContext) {
-    let mut bench = bench_with(cx, IslandSettings::default());
+    let mut bench = bench_with(cx, crate::tests::plain());
     let taps = record_taps(&mut bench);
     bench.ask(|island, _, _| island.set_hover_haptic(Some(Strength::Strong)));
 
@@ -259,7 +259,7 @@ fn reduce_motion_shows_desktop_number_at_once_without_sweeping(cx: &mut TestAppC
             reduced: true,
             ..MotionSettings::default()
         },
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut first = bench_with(cx, settings);
     first.ask(|island, _, cx| island.set_notch(Some(NOTCH), cx));

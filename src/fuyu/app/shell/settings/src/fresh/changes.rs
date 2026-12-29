@@ -1,6 +1,10 @@
+mod actions;
+
+pub(super) use actions::Actions;
+
 use std::{collections::HashMap, sync::Arc};
 
-use app_kernel::{Kernel, supports_runtime};
+use app_kernel::Kernel;
 use app_kit::form::{Form, FormAction, FormEvent, FormSpec, FormTyped, Value};
 use fuyu_api::{BlockKind, SettingKind};
 use futures::{FutureExt, future::Shared};
@@ -94,7 +98,14 @@ impl FreshSettings {
         if name == spec::RETRY {
             self.reload(cx);
         } else if let Some(id) = name.strip_prefix(spec::BLOCK) {
-            self.run_block(plugin.to_owned(), id.to_owned(), window, cx);
+            let drawn = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin).is_some_and(|entry| {
+                entry.values.blocks.iter().any(|block| block.id == id && matches!(block.kind, BlockKind::View | BlockKind::Preview))
+            });
+            if drawn {
+                self.turn(plugin.to_owned(), true, cx);
+            } else {
+                self.run_block(key, window, cx);
+            }
         } else if let Some(command) = self.command_of(plugin, name) {
             self.point_command(plugin, &command, window, cx);
         }
@@ -104,45 +115,6 @@ impl FreshSettings {
         let entry = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin)?;
         let field = entry.settings.iter().find(|field| field.key == name && field.kind == SettingKind::Hotkey)?;
         field.details().ok().map(|details| details.command.clone()).filter(|command| !command.is_empty())
-    }
-
-    fn run_block(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        let drawn = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin).is_some_and(|entry| {
-            entry.values.blocks.iter().any(|block| block.id == id && matches!(block.kind, BlockKind::View | BlockKind::Preview))
-        });
-        if drawn {
-            self.turn(plugin, true, cx);
-            return;
-        }
-        let lang = app_kit::Theme::of(cx).lang;
-        let Some(kernel) = self.plugin_form.kernel.clone() else {
-            self.say_problem(Word::NotDone, Word::PluginsNotRunning.text(lang), cx);
-            return;
-        };
-        let runs = self.known.facts.card(&plugin).is_some_and(|card| supports_runtime(card.runtime));
-        let Some(entry) = Arc::make_mut(&mut self.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
-        let Some(block) = entry.values.blocks.iter().find(|block| block.id == id && block.kind == BlockKind::Action) else { return };
-        if !runs || !entry.values.running || entry.values.busy.contains_key(&id) {
-            return;
-        }
-        let command = block.command.clone();
-        let watched = entry.settings.iter()
-            .any(|field| field.key == block.result_from && field.kind != SettingKind::Password);
-        entry.values.busy.insert(id.clone(), true);
-        self.fill(window, cx);
-        cx.spawn_in(window, async move |this, cx| {
-            let done = kernel.command(&plugin, &command, None).await.is_ok();
-            let _ = this.update_in(cx, |this, window, cx| {
-                if let Some(entry) = Arc::make_mut(&mut this.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin) {
-                    entry.values.busy.remove(&id);
-                    entry.values.results.insert(id, done);
-                }
-                if watched {
-                    this.reload(cx);
-                }
-                this.fill(window, cx);
-            });
-        }).detach();
     }
 
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
@@ -291,6 +263,7 @@ impl FreshSettings {
                 .flat_map(|section| &section.fields)
                 .filter(|field| !matches!(field.control, app_kit::form::Control::Group { .. }) && !field.key.starts_with(' '))
                 .count() > 16;
+            self.actions.show(&mut made, &self.known.facts, &self.form, lang);
         } else if pages::is_notices(&self.at) {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
             made.sections = notices::on_page(self.notices.sections(&self.known.notices, lang), &self.at, lang);

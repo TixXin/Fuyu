@@ -17,14 +17,15 @@ pub(crate) mod save_issues;
 mod secrets;
 mod updates;
 mod wing_edit;
+#[path = "fresh/themes/edit.rs"]
+pub(crate) mod theme_edit;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desktop_edit::DesktopSave;
 pub use login_edit::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
-pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
-pub use notice_edit::{NoticeReceipt, NoticeSeconds};
+pub use notice_edit::{NoticeReceipt, NoticeSeconds, NoticeSnapshot, NoticeSourceState};
 pub use secrets::{PluginSecrets, SecretError};
 
 use std::{
@@ -36,6 +37,7 @@ use app_kernel::{About, Kernel, Plugin, Preferences, Status, Verdict, Why};
 use app_kit::{has_icon, icon::IconSource};
 use app_shell_core::{
     arbiter::{attention::Demotion, notices::{DEMOTIONS, Demotions, NOTICES, Notices}},
+    bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
@@ -49,8 +51,8 @@ use serde_json::{Map, Value};
 use offers::{home, offers, pages, tray_offers};
 
 use crate::{
-    Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Phones, Reopen,
-    Reporting, Searching, Seller, Source, Step, Store, Tell, Updater, Watching,
+    Act, Answer, BarItemsSave, BarMoveSave, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings,
+    Offer, Phones, Reopen, Reporting, Searching, Seller, Source, Step, Store, Tell, Updater, Watching,
     commands::NotFree,
     proxy::{Proxy, ProxyPassword},
 };
@@ -413,51 +415,36 @@ impl Source for Desk {
         behavior_edit::save(&self.kept, original, key, None)
     }
 
-    fn set_bar_items(
-        &self,
-        original: &[app_shell_core::bar::items::Placement],
-        proposed: &[app_shell_core::bar::items::Placement],
-    ) -> Result<crate::BarItemsSave, String> {
+    fn set_bar_items(&self, original: &[Placement], proposed: &[Placement]) -> Result<BarItemsSave, String> {
         bar_items::save(&self.kept, original, proposed)
     }
 
-    fn reset_bar_item(
-        &self,
-        original: &[app_shell_core::bar::items::Placement],
-        id: &str,
-    ) -> Result<crate::BarItemsSave, String> {
+    fn reset_bar_item(&self, original: &[Placement], id: &str) -> Result<BarItemsSave, String> {
         bar_items::reset_item(&self.kept, original, id)
     }
 
-    fn reset_all_bar_items(
-        &self,
-        original: &[app_shell_core::bar::items::Placement],
-    ) -> Result<crate::BarItemsSave, String> {
+    fn reset_all_bar_items(&self, original: &[Placement]) -> Result<BarItemsSave, String> {
         bar_items::reset_all(&self.kept, original)
     }
 
     fn undo_bar_item_move(
         &self,
-        saved: &[app_shell_core::bar::items::Placement],
-        before: &[app_shell_core::bar::items::Placement],
+        saved: &[Placement],
+        before: &[Placement],
         id: &str,
-    ) -> Result<crate::BarItemsSave, String> {
+    ) -> Result<BarItemsSave, String> {
         bar_items::undo_move(&self.kept, saved, before, id)
     }
 
-    fn save_bar_move(
-        &self,
-        plan: &BarMove,
-        offered: &[app_shell_core::bar::items::Offered],
-    ) -> Result<crate::BarMoveSave, String> {
+    fn save_bar_move(&self, plan: &BarMove, offered: &[Offered]) -> Result<BarMoveSave, String> {
         bar_items::confirm(&self.kept, plan, offered)
     }
 
-    fn arrange_bar(&self, original: &[app_shell_core::bar::items::Placement], proposed: &[app_shell_core::bar::items::Placement]) -> Result<crate::BarMoveSave, String> {
+    fn arrange_bar(&self, original: &[Placement], proposed: &[Placement]) -> Result<BarMoveSave, String> {
         bar_items::replace(&self.kept, original, proposed)
     }
 
-    fn clear_bar_items(&self, original: &[app_shell_core::bar::items::Placement], ids: &[String]) -> Result<crate::BarMoveSave, String> {
+    fn clear_bar_items(&self, original: &[Placement], ids: &[String]) -> Result<BarMoveSave, String> {
         bar_items::clear(&self.kept, original, ids)
     }
 
@@ -477,6 +464,10 @@ impl Source for Desk {
     fn read_look(&self) -> Result<LookSnapshot, LookError> {
         look_edit::read(&self.kept)
     }
+
+    fn read_theme(&self) -> Result<theme_edit::ThemeSnapshot, theme_edit::ThemeError> { Desk::read_theme(self) }
+
+    fn edit_theme(&self, request: theme_edit::ThemeRequest) -> theme_edit::ThemeReceipt { Desk::edit_theme(self, request) }
 
     fn edit_look(
         &self,

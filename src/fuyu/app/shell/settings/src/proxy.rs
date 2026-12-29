@@ -180,6 +180,7 @@ impl Draft {
         true
     }
 
+    #[cfg(test)]
     pub fn checked(&self) -> Result<Proxy, Word> {
         self.checked_keeping(&Proxy::default())
     }

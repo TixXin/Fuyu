@@ -1,8 +1,13 @@
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc, sync::{Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 
+use app_kit::slider::{SlideEvent, SlidePhase};
+use app_render::Event;
 use futures::channel::oneshot;
+use fuyu_api::{BoxFuture, Failure, Inbound};
+use fuyu_system_capture::screen::Screen;
+use fuyu_system_sound::audio::Audio;
 use fuyu_view::{Amount, Control, Field, Node, Section, column, form, progress, slider};
-use gpui::{AppContext, TestAppContext};
+use gpui::{AppContext, EntityId, TestAppContext};
 
 use super::*;
 use crate::offer::fake;
@@ -33,7 +38,10 @@ impl Rig {
     }
 
     fn open(&self, plugin: &str, id: &str, from: f64, cx: &mut TestAppContext) -> At {
-        let at = At::new(plugin, Point::Window, id);
+        self.open_at(At::new(plugin, Point::Window, id), from, cx)
+    }
+
+    fn open_at(&self, at: At, from: f64, cx: &mut TestAppContext) -> At {
         let page = cx.new(|_| Page::new(|_| {}));
         draw(&page, plain(self.name), cx);
         self.watch(&at, page, from);
@@ -53,7 +61,7 @@ impl Rig {
     fn submit(&self, at: &At, writer: Arc<str>, value: f64, finished: bool, cx: &mut App) {
         let channel = key(&at.plugin, self.name);
         let (sent, hold) = (self.sent.clone(), self.hold.clone());
-        let input = self.bridge.input(at, &channel, writer, value, finished, cx).unwrap();
+        let input = self.bridge.input(at, &channel, writer, DriveValue::Form(value), finished, cx).unwrap();
         self.bridge.queue(channel, input, cx, async move |_: &Key, input: Input| {
             sent.borrow_mut().push((input.at, input.value, input.from, input.finished));
             let waiting = hold.borrow_mut().take();
@@ -85,6 +93,325 @@ fn later(ms: u64, cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
+}
+
+#[derive(Default)]
+struct Requests {
+    muted: AtomicBool,
+    volume: Mutex<Vec<(bool, SetVolume)>>,
+    brightness: Mutex<Vec<SetBrightness>>,
+}
+
+impl Audio for Requests {
+    fn set_volume(&self, caller: Caller, request: SetVolume) -> BoxFuture<'_, Result<(), Failure>> {
+        assert!(caller.by_user);
+        fake::lock(&self.volume).push((self.muted.load(Ordering::SeqCst), request));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl Screen for Requests {
+    fn set_brightness(&self, caller: Caller, request: SetBrightness) -> BoxFuture<'_, Result<(), Failure>> {
+        assert!(caller.by_user);
+        fake::lock(&self.brightness).push(request);
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl Requests {
+    fn install(kernel: &Kernel) -> Arc<Self> {
+        let requests = Arc::new(Self::default());
+        kernel.system("controls", |_| {}, |ctx| {
+            ctx.provide::<AudioV1>(requests.clone());
+            ctx.provide::<ScreenV1>(requests.clone());
+            Ok(())
+        }).unwrap();
+        requests
+    }
+}
+
+fn with_services(run: impl FnOnce(&Arc<Kernel>, &Requests)) {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let world = runtime.block_on(async { fake::World::new() });
+    run(&world.kernel, &Requests::install(&world.kernel));
+    runtime.block_on(world.kernel.close());
+}
+
+struct Drag {
+    bridge: Rc<Bridge>,
+    at: At,
+    source: EntityId,
+    writer: Arc<str>,
+    start: SlideEvent,
+}
+
+impl Drag {
+    fn send(&self, phase: SlidePhase, value: f64, cx: &mut TestAppContext) {
+        let event = Event::Drive {
+            channel: self.writer.clone(),
+            value: DriveValue::Slide(SlideEvent { phase, value, ..self.start }),
+            final_value: phase == SlidePhase::Commit,
+        };
+        cx.update(|cx| self.bridge.heard(self.at.clone(), self.source, 0, event, cx));
+    }
+}
+
+impl Rig {
+    fn system(name: &'static str, kernel: &Arc<Kernel>) -> Self {
+        let rig = Self::new(name);
+        rig.bridge.kernel.replace(Some(kernel.clone()));
+        rig
+    }
+
+    fn drag(&self, at: &At, sequence: u64, origin: Option<f64>, cx: &mut TestAppContext) -> Drag {
+        let page = self.bridge.element(at).unwrap();
+        let writer = cx.update(|cx| page.read(cx).writers().active().next().unwrap().clone());
+        let source = page.entity_id();
+        let id = SlideId { control: source, sequence };
+        let start = SlideEvent { id, origin, start: 0.25, value: 0.25, phase: SlidePhase::Start };
+        let drag = Drag { bridge: self.bridge.clone(), at: at.clone(), source, writer, start };
+        drag.send(SlidePhase::Start, start.start, cx);
+        drag
+    }
+}
+
+struct LevelPage(Entity<Page>);
+
+impl gpui::Render for LevelPage {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        app_kit::stage(app_kit::Theme::of(cx), self.0.clone())
+    }
+}
+
+#[gpui::test]
+fn rust_and_node_pages_drive_both_services_and_report_each_commit_once(cx: &mut TestAppContext) {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let world = runtime.block_on(async {
+        let world = fake::World::new();
+        world.fakes.script("levels", || Box::new(|message, out| {
+            match message {
+                Inbound::Start(start) => out.done(start.id, serde_json::json!({"serves": []})),
+                Inbound::Stop { id } => out.done(*id, serde_json::Value::Null),
+                Inbound::Render { id, .. } => {
+                    let controls = [AUDIO, SCREEN].map(|name| slider(name, 0.0, 1.0, 0.0).step(0.25).bind(name).on(name));
+                    out.done(*id, serde_json::json!(Node::from(column(controls))));
+                }
+                _ => {}
+            }
+            Ok(())
+        }));
+        let points = r#"points = [{ kind = "island.page/v2", id = "p", title = { zh = "页", en = "Page" } }]"#;
+        world.install("@a/rust", "levels", points).await;
+        world.fakes.node.store(true, Ordering::SeqCst);
+        let package = world.package("@a/node", "1.0.0", "levels", &format!("runtime = \"node\"\n{points}"));
+        std::fs::rename(package.join("plugin.wasm"), package.join("plugin.mjs")).unwrap();
+        world.kernel.install(package, false, app_kernel::Patience::User).await.unwrap();
+        world.up("@a/rust").await;
+        world.up("@a/node").await;
+        world
+    });
+    let requests = Requests::install(&world.kernel);
+    cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+    for plugin in ["@a/rust", "@a/node"] {
+        let bridge = Bridge::new(false).0;
+        bridge.kernel.replace(Some(world.kernel.clone()));
+        let at = At::new(plugin, Point::IslandPage, "p");
+        let render = || runtime.block_on(world.kernel.render(plugin, at.surface.clone(), fuyu_api::Frame::default())).unwrap();
+        let tree = crate::plugins::placed::decode::<Node>(&render()).unwrap();
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let inbox = heard.clone();
+        let page = cx.new(|_| Page::new(move |event| inbox.borrow_mut().push(event)));
+        let (_, view) = cx.add_window_view(|_, _| LevelPage(page.clone()));
+        view.simulate_resize(gpui::size(gpui::px(420.0), gpui::px(300.0)));
+        bridge.views.borrow_mut().insert(at.clone(), page.clone());
+        bridge.shown.borrow_mut().insert(at.clone());
+        view.update(|window, cx| {
+            page.update(cx, |page, cx| page.set(tree, window, cx));
+            bridge.bind(&at, &page, cx);
+            for name in [AUDIO, SCREEN] {
+                let generation = bridge.bindings.borrow().channels[&key(&at.plugin, name)].generation;
+                bridge.level(Level { name, generation, value: Some(0.5), writable: true }, cx);
+            }
+        });
+        view.run_until_parked();
+        for name in [AUDIO, SCREEN] {
+            view.simulate_keystrokes("tab right");
+            view.run_until_parked();
+            assert!(matches!(heard.borrow().as_slice(), [
+                Event::Drive { channel, value: DriveValue::Slide(SlideEvent { phase: SlidePhase::Start, .. }), .. },
+                Event::Drive { value: DriveValue::Slide(SlideEvent { phase: SlidePhase::Move, .. }), .. },
+            ] if &**channel == name));
+            view.executor().advance_clock(Duration::from_millis(1000));
+            view.run_until_parked();
+            view.update(|_, cx| {
+                for event in heard.take() {
+                    bridge.heard(at.clone(), page.entity_id(), 0, event, cx);
+                }
+            });
+            view.run_until_parked();
+            view.executor().advance_clock(Duration::from_millis(16));
+            view.run_until_parked();
+        }
+        assert_eq!(std::mem::take(&mut *fake::lock(&requests.volume)), [(false, SetVolume::new(0.75).with_from(Some(0.5)))]);
+        assert_eq!(std::mem::take(&mut *fake::lock(&requests.brightness)), [SetBrightness::new(0.75)]);
+        render();
+        let acts: Vec<_> = fake::lock(&world.fakes.heard).iter().filter(|(id, _)| &**id == plugin)
+            .filter_map(|(_, text)| match serde_json::from_str(text).unwrap() {
+                Inbound::Act { act, .. } => Some((act.action.read::<String>().unwrap(), act.value)),
+                Inbound::Drive { .. } => panic!("系统通道不应再交给插件驱动"),
+                _ => None,
+            }).collect();
+        assert_eq!(acts, [AUDIO, SCREEN].map(|name| (name.to_owned(), Some(serde_json::json!(0.75)))));
+    }
+    runtime.block_on(world.kernel.close());
+}
+
+#[gpui::test]
+fn the_release_after_an_echo_and_external_mute_keeps_the_original_volume(cx: &mut TestAppContext) {
+    with_services(|kernel, requests| {
+        let rig = Rig::system(AUDIO, kernel);
+        let at = rig.open("one", "a", 0.5, cx);
+        let drag = rig.drag(&at, 1, Some(0.5), cx);
+        later(16, cx);
+        assert!(fake::lock(&requests.volume).is_empty());
+        drag.send(SlidePhase::Move, 0.6, cx);
+        drag.send(SlidePhase::Move, 0.75, cx);
+        later(15, cx);
+        assert!(fake::lock(&requests.volume).is_empty());
+        later(1, cx);
+        let raised = SetVolume::new(0.75).with_from(Some(0.5));
+        assert_eq!(*fake::lock(&requests.volume), [(false, raised)]);
+        cx.update(|cx| rig.bridge.level(Level { name: AUDIO, generation: 0, value: Some(0.75), writable: true }, cx));
+        requests.muted.store(true, Ordering::SeqCst);
+        drag.send(SlidePhase::Commit, 0.75, cx);
+        drag.send(SlidePhase::Commit, 0.75, cx);
+        drag.send(SlidePhase::Move, 0.9, cx);
+        later(32, cx);
+        assert_eq!(*fake::lock(&requests.volume), [(false, raised), (true, raised)]);
+    });
+}
+
+#[gpui::test]
+fn a_bound_return_to_origin_and_an_unknown_origin_both_commit_once_before_hide(cx: &mut TestAppContext) {
+    with_services(|kernel, requests| {
+        let rig = Rig::system(AUDIO, kernel);
+        let at = rig.open("one", "a", 0.8, cx);
+        for (sequence, origin) in [(1, Some(0.5)), (2, None), (3, Some(0.75))] {
+            let drag = rig.drag(&at, sequence, origin, cx);
+            drag.send(SlidePhase::Move, 0.9, cx);
+            drag.send(SlidePhase::Move, 0.5, cx);
+            drag.send(SlidePhase::Commit, 0.5, cx);
+            drag.send(SlidePhase::Cancel, 0.5, cx);
+        }
+        rig.hide(&at, cx);
+        later(16, cx);
+        let level = SetVolume::new(0.5);
+        assert_eq!(*fake::lock(&requests.volume), [
+            (false, level.with_from(Some(0.5))), (false, level), (false, level.with_from(Some(0.75))),
+        ]);
+    });
+}
+
+#[gpui::test]
+fn cancelling_one_instance_preserves_the_others_move_and_origin(cx: &mut TestAppContext) {
+    with_services(|kernel, requests| {
+        let rig = Rig::system(AUDIO, kernel);
+        let instance = |id: &str| {
+            let mut at = At::new("one", Point::Window, "levels");
+            at.surface.instance = Some(id.into());
+            at
+        };
+        let a = rig.open_at(instance("left"), 0.2, cx);
+        let b = rig.open_at(instance("right"), 0.7, cx);
+        let left = rig.drag(&a, 1, Some(0.2), cx);
+        let right = rig.drag(&b, 1, Some(0.7), cx);
+        left.send(SlidePhase::Move, 0.4, cx);
+        later(5, cx);
+        right.send(SlidePhase::Move, 0.9, cx);
+        right.send(SlidePhase::Cancel, 0.9, cx);
+        later(11, cx);
+        left.send(SlidePhase::Move, 0.8, cx);
+        left.send(SlidePhase::Unchanged, 0.2, cx);
+        later(16, cx);
+        assert_eq!(*fake::lock(&requests.volume), [(false, SetVolume::new(0.4).with_from(Some(0.2)))]);
+    });
+}
+
+#[gpui::test]
+fn a_late_cancel_cannot_take_the_next_drags_timer_or_commit(cx: &mut TestAppContext) {
+    with_services(|kernel, requests| {
+        let rig = Rig::system(SCREEN, kernel);
+        let at = rig.open("one", "a", 0.3, cx);
+        let first = rig.drag(&at, 1, Some(0.3), cx);
+        first.send(SlidePhase::Move, 0.7, cx);
+        later(5, cx);
+        first.send(SlidePhase::Cancel, 0.7, cx);
+        let next = rig.drag(&at, 2, Some(0.4), cx);
+        next.send(SlidePhase::Move, 0.6, cx);
+        first.send(SlidePhase::Cancel, 0.7, cx);
+        first.send(SlidePhase::Commit, 0.7, cx);
+        later(11, cx);
+        assert!(fake::lock(&requests.brightness).is_empty());
+        later(5, cx);
+        assert_eq!(*fake::lock(&requests.brightness), [SetBrightness::new(0.6)]);
+        next.send(SlidePhase::Commit, 0.6, cx);
+        next.send(SlidePhase::Commit, 0.6, cx);
+        later(16, cx);
+        assert_eq!(*fake::lock(&requests.brightness), [SetBrightness::new(0.6); 2]);
+        let old = rig.drag(&at, 3, Some(0.6), cx);
+        old.send(SlidePhase::Move, 0.1, cx);
+        later(5, cx);
+        let newest = rig.drag(&at, 4, Some(0.6), cx);
+        old.send(SlidePhase::Cancel, 0.1, cx);
+        newest.send(SlidePhase::Move, 0.8, cx);
+        later(11, cx);
+        assert_eq!(*fake::lock(&requests.brightness), [SetBrightness::new(0.6); 2]);
+        later(5, cx);
+        newest.send(SlidePhase::Cancel, 0.8, cx);
+        later(16, cx);
+        assert_eq!(*fake::lock(&requests.brightness), [0.6, 0.6, 0.8].map(SetBrightness::new));
+    });
+}
+
+#[gpui::test]
+fn a_rebuilt_writer_does_not_inherit_the_previous_slide(cx: &mut TestAppContext) {
+    with_services(|kernel, requests| {
+        let rig = Rig::system(SCREEN, kernel);
+        let at = rig.open("one", "a", 0.3, cx);
+        let page = rig.bridge.element(&at).unwrap();
+        let old = rig.drag(&at, 1, Some(0.3), cx);
+        old.send(SlidePhase::Move, 0.7, cx);
+        draw(&page, progress("读数", Amount::Live(SCREEN.into())).into(), cx);
+        draw(&page, plain(SCREEN), cx);
+        old.send(SlidePhase::Commit, 0.7, cx);
+        later(16, cx);
+        assert!(fake::lock(&requests.brightness).is_empty());
+        let new = rig.drag(&at, 2, Some(0.3), cx);
+        new.send(SlidePhase::Move, 0.4, cx);
+        old.send(SlidePhase::Cancel, 0.7, cx);
+        new.send(SlidePhase::Commit, 0.4, cx);
+        rig.hide(&at, cx);
+        later(16, cx);
+        assert_eq!(*fake::lock(&requests.brightness), [SetBrightness::new(0.4)]);
+    });
+}
+
+#[gpui::test]
+fn invalid_origins_and_nonfinite_writes_never_reach_the_service(cx: &mut TestAppContext) {
+    with_services(|kernel, requests| {
+        let rig = Rig::system(AUDIO, kernel);
+        let at = rig.open("one", "a", 0.3, cx);
+        let first = rig.drag(&at, 1, Some(f64::NAN), cx);
+        first.send(SlidePhase::Move, 0.5, cx);
+        first.send(SlidePhase::Commit, 0.5, cx);
+        let second = rig.drag(&at, 2, None, cx);
+        second.send(SlidePhase::Move, f64::INFINITY, cx);
+        later(16, cx);
+        second.send(SlidePhase::Move, 0.8, cx);
+        second.send(SlidePhase::Commit, f64::NAN, cx);
+        later(16, cx);
+        assert!(fake::lock(&requests.volume).is_empty());
+    });
 }
 
 #[gpui::test]
@@ -173,7 +500,7 @@ fn a_read_only_or_unknown_interval_drops_unwritten_moves(cx: &mut TestAppContext
         cx.update(|cx| {
             rig.bridge.level(Level { name: SCREEN, generation: 0, value, writable }, cx);
             rig.bridge.level(Level { name: SCREEN, generation: 0, value: Some(0.6), writable: true }, cx);
-            assert!(rig.bridge.input(&a, &key(&a.plugin, SCREEN), old, 0.9, true, cx).is_none());
+            assert!(rig.bridge.input(&a, &key(&a.plugin, SCREEN), old, DriveValue::Form(0.9), true, cx).is_none());
         });
         later(11, cx);
         assert!(rig.sent.borrow().is_empty());
@@ -230,7 +557,7 @@ fn a_custom_release_reaches_the_kernel_immediately_without_a_late_move(cx: &mut 
     let entity = page.entity_id();
     rig.watch(&at, page.clone(), 0.1);
     let send = |value, final_value, cx: &mut TestAppContext| {
-        let event = app_render::Event::Drive { channel: channel.clone(), value, final_value };
+        let event = app_render::Event::Drive { channel: channel.clone(), value: DriveValue::Form(value), final_value };
         cx.update(|cx| rig.bridge.heard(at.clone(), entity, 0, event, cx));
     };
     let heard = || {
@@ -255,6 +582,15 @@ fn a_custom_release_reaches_the_kernel_immediately_without_a_late_move(cx: &mut 
     send(0.9, true, cx);
     later(16, cx);
     assert_eq!(heard(), [(0.3, true), (0.6, false)]);
+    let drag = rig.drag(&at, 1, Some(0.1), cx);
+    drag.send(SlidePhase::Move, 1.5, cx);
+    drag.send(SlidePhase::Commit, 2.5, cx);
+    assert_eq!(heard(), [(0.3, true), (0.6, false), (2.5, true)]);
+    let cancelled = rig.drag(&at, 2, Some(2.5), cx);
+    cancelled.send(SlidePhase::Move, 3.5, cx);
+    cancelled.send(SlidePhase::Cancel, 3.5, cx);
+    later(16, cx);
+    assert_eq!(heard(), [(0.3, true), (0.6, false), (2.5, true)]);
     runtime.block_on(world.kernel.close());
 }
 
@@ -281,7 +617,7 @@ fn two_writers_share_a_reading_but_not_a_pending_move(cx: &mut TestAppContext) {
     draw(&page, tree(SCREEN, ""), cx);
     draw(&page, tree(AUDIO, ""), cx);
     cx.update(|cx| {
-        assert!(rig.bridge.input(&at, &key(&at.plugin, AUDIO), a, 0.9, true, cx).is_none());
+        assert!(rig.bridge.input(&at, &key(&at.plugin, AUDIO), a, DriveValue::Form(0.9), true, cx).is_none());
     });
     later(11, cx);
     assert_eq!(rig.sent.take(), [(at.clone(), 0.3, Some(0.1), false)]);

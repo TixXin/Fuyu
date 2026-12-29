@@ -15,6 +15,7 @@ use fuyu_system_desktop::permission::State;
 use gpui::SharedString;
 use serde_json::Value;
 
+use crate::desk::theme_edit::{ThemeError, ThemeReceipt, ThemeRequest, ThemeSnapshot};
 use crate::{
     AtLogin, Deputy, Entry, Hook, MacSettings, News, Phone, Reopen, Reporting, Searching, Step, Tell, Trouble,
     Watching, commands::Command, proxy::Proxy, shop::Shop, spec::said,
@@ -348,6 +349,21 @@ pub trait Source: Send + Sync + 'static {
         if let Some(why) = problem { return Err(why) }
         if &now != before { return Err("conflict".into()) }
         self.set_look(after).map(drop)
+    }
+
+    fn theme_desk(&self) -> Option<&crate::Desk> {
+        None
+    }
+
+    fn read_theme(&self) -> Result<ThemeSnapshot, ThemeError> {
+        self.theme_desk().ok_or(ThemeError::Unavailable)?.read_theme()
+    }
+
+    fn edit_theme(&self, request: ThemeRequest) -> ThemeReceipt {
+        match self.theme_desk() {
+            Some(desk) => desk.edit_theme(request),
+            None => ThemeReceipt::unavailable(),
+        }
     }
 
     fn read_look(&self) -> Result<crate::LookSnapshot, crate::LookError> {

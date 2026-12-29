@@ -74,36 +74,19 @@ pub(super) fn select(made: &view::Select, id: SharedString, at: &At) -> AnyEleme
         .into_any_element()
 }
 
-fn slider_of(slider: Slider, made: &view::Slider, slot: Option<SharedString>, at: &At, tell: impl Fn(f64) + Clone + 'static) -> Slider {
+fn slider_of(slider: Slider, made: &view::Slider, slot: Option<SharedString>, at: &At, tell: impl Fn(f64) + 'static) -> Slider {
     let mut slider = slider;
     if let Some(bound) = at.live(&made.bind) {
         slider = slider.bound(bound);
     }
-    let live = made.live && made.bind.is_empty();
-    let driven = slot.map(|slot| (at.clone(), slot));
-    let finish = driven.clone();
-    let moved = live.then(|| tell.clone());
-    if driven.is_some() || moved.is_some() {
-        slider = slider.on_move(move |value, _, _| {
-            if let Some((at, slot)) = &driven {
-                at.drive(slot, value, false);
-            }
-            if let Some(tell) = &moved {
-                tell(value);
-            }
-        });
+    if let Some(slide) = slot.and_then(|slot| at.slide(slot)) {
+        slider = slider.on_slide(move |event, _, _| slide(event));
     }
-    if !live || finish.is_some() {
-        slider = slider.on_change(move |value, _, _| {
-            if let Some((at, slot)) = &finish {
-                at.drive(slot, value, true);
-            }
-            if !live {
-                tell(value);
-            }
-        });
+    if made.live && made.bind.is_empty() {
+        slider.on_move(move |value, _, _| tell(value))
+    } else {
+        slider.on_change(move |value, _, _| tell(value))
     }
-    slider
 }
 
 pub(super) fn slider(made: &view::Slider, id: SharedString, at: &At) -> AnyElement {
@@ -114,7 +97,11 @@ pub(super) fn slider(made: &view::Slider, id: SharedString, at: &At) -> AnyEleme
         slider = slider.runs(runs.from, runs.rate);
     }
     let (from, on) = (at.clone(), made.on.clone());
-    slider_of(slider, made, slot, at, move |value| from.act(&on, Some(Value::from(value)))).into_any_element()
+    slider_of(slider, made, slot, at, move |value| {
+        if value.is_finite() {
+            from.act(&on, Some(Value::from(value)));
+        }
+    }).into_any_element()
 }
 
 fn tabs_name(name: &str, cx: &App) -> SharedString {

@@ -1,3 +1,4 @@
+mod arrival;
 mod drawer;
 mod eyes;
 mod handle;
@@ -18,6 +19,7 @@ use app_shell_native::{Fullscreen, Moment, Panel, Reason};
 use gpui::{AnyElement, AnyWindowHandle, App, Context, Pixels, SharedString, Size, Task, Window};
 
 use crate::{NotBack, back, host::PageEntry};
+use arrival::{Arrival, Target};
 use drawer::Drawer;
 use handle::Handle;
 use placement::Placement;
@@ -128,7 +130,10 @@ pub struct SideWing {
     hidden: bool,
     view: Wing,
     page: Option<SharedString>,
-    seen: Option<SharedString>,
+    seen: Option<Target>,
+    seen_retired: bool,
+    arrival: Option<Arrival>,
+    loan: Option<Rc<Target>>,
     openings: usize,
     wants_keyboard: bool,
     full: Fullscreen,
@@ -182,6 +187,9 @@ impl SideWing {
             view: Wing::default(),
             page: None,
             seen: None,
+            seen_retired: false,
+            arrival: None,
+            loan: None,
             openings: 0,
             wants_keyboard: false,
             full: Fullscreen::default(),
@@ -227,6 +235,7 @@ impl SideWing {
     ) {
         self.pages = pages;
         self.buttons = buttons;
+        self.recheck_arrival();
         self.view.settle(crate::island::now(cx), &self.rules());
         self.sync(cx);
     }
@@ -283,11 +292,17 @@ impl SideWing {
     }
 
     pub fn open_page(&mut self, page: &SharedString, by_user: bool, cx: &mut Context<Self>) {
-        self.wants_keyboard |= by_user;
-        self.show_page(page, cx);
+        if self.begin_arrival(page, by_user) {
+            self.select_page(page, cx);
+        }
     }
 
     fn show_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
+        self.cancel_arrival();
+        self.select_page(page, cx);
+    }
+
+    fn select_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
         self.drawer.failed = false;
         self.view.show_page();
         self.page = Some(page.clone());
@@ -331,7 +346,7 @@ impl SideWing {
 
     fn escape(&mut self, held: bool, cx: &mut Context<Self>) {
         let page = self.seen.clone();
-        let taken = held || page.is_some_and(|page| self.host.escape(&page, cx));
+        let taken = held || page.is_some_and(|page| self.host.escape(&page.key, cx));
         if !taken {
             self.close(cx);
         }
@@ -346,8 +361,8 @@ impl SideWing {
     fn files_dropped(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let page = self.showing().map(|(page, _)| page)
             .filter(|page| self.settings.takes_files && self.seen.as_ref() == Some(page));
-        if let Some(page) = page.filter(|page| self.host.takes_files(page, cx)) {
-            self.host.files_dropped(&page, paths, cx);
+        if let Some(page) = page.filter(|page| self.host.takes_files(&page.key, cx)) {
+            self.host.files_dropped(&page.key, paths, cx);
         }
     }
 
@@ -383,6 +398,8 @@ impl SideWing {
     }
 
     pub fn hand_back(&mut self, cx: &mut Context<Self>) -> Task<Result<(), NotBack>> {
+        self.loan = None;
+        self.wants_keyboard = false;
         let held = [&self.drawer, &self.handle]
             .into_iter()
             .filter_map(|pane| pane.made.as_ref()?.panel.clone())
@@ -391,7 +408,6 @@ impl SideWing {
             return Task::ready(Ok(()));
         };
         let back = back::hand_back(&panel, cx);
-        self.wants_keyboard = false;
         if !self.settings.side(self.edge).pinned {
             self.view.close_at(self.visible() && self.over_handle());
             self.sync(cx);
@@ -480,24 +496,9 @@ impl SideWing {
         })
     }
 
-    fn take_keyboard(&mut self) {
-        if !self.drawer.visible() || self.drawer.placing.is_some() {
-            return;
-        }
-        self.wants_keyboard = false;
-        if let Some(made) = &self.drawer.made && let Some(panel) = &made.panel {
-            let current = made.current();
-            panel.soon(move |panel| {
-                if current() && panel.visible() {
-                    _ = panel.take_keyboard(Reason::Asked);
-                }
-            });
-        }
-    }
-
     fn touched(&mut self, _: &mut Context<Self>) {
         if !self.has_keyboard() {
-            self.take_keyboard();
+            self.borrow_keyboard(None);
         }
     }
 
@@ -518,28 +519,29 @@ impl SideWing {
         let wing = cx.entity();
         match which {
             Which::Handle => self.make(which, size, move |_, cx| Handle::new(&wing, cx), cx),
-            Which::Drawer => self.make(which, size, move |_, cx| Drawer::new(&wing, cx), cx),
+            Which::Drawer => self.make(which, size, move |window, cx| Drawer::new(&wing, window, cx), cx),
         }
     }
 
-    fn showing(&self) -> Option<(SharedString, Size<Pixels>)> {
+    fn showing(&self) -> Option<(Target, Size<Pixels>)> {
         if !self.visible() || !self.drawer.visible() || self.view.view() != View::Drawer {
             return None;
         }
         let page = self.active()?;
+        let target = Target::of(page);
         if (self.drawer.placing.is_some() || self.ground.is_none())
-            && self.seen.as_ref() != Some(&page.key)
+            && (self.seen_retired || self.seen.as_ref() != Some(&target))
         {
             return None;
         }
         let size = drawer::page_size(self.pieces?.drawer);
         (page.standing == crate::Standing::Ready && size.width > gpui::px(0.0)
-            && size.height > gpui::px(0.0)).then(|| (page.key.clone(), size))
+            && size.height > gpui::px(0.0)).then_some((target, size))
     }
 
     fn report_page(&self, cx: &mut Context<Self>) {
         let Some(handle) = self.drawer.window() else { return };
-        if self.showing().map(|(page, _)| page) == self.seen {
+        if !self.seen_retired && self.showing().map(|(page, _)| page) == self.seen {
             return;
         }
         let (wing, host) = (cx.weak_entity(), self.host.clone());
@@ -551,17 +553,18 @@ impl SideWing {
                     }
                     let showing = wing.showing();
                     let page = showing.as_ref().map(|(key, _)| key.clone());
-                    if page == wing.seen {
+                    if !wing.seen_retired && page == wing.seen {
                         return None;
                     }
+                    wing.seen_retired = false;
                     Some((std::mem::replace(&mut wing.seen, page), showing))
                 });
                 let Ok(Some((before, showing))) = change else { return };
                 if let Some(before) = before {
-                    host.seen(&before, None, window, cx);
+                    host.seen(&before.key, None, window, cx);
                 }
                 if let Some((page, size)) = showing {
-                    host.seen(&page, Some(size), window, cx);
+                    host.seen(&page.key, Some(size), window, cx);
                     window.refresh();
                 }
             });
@@ -689,6 +692,8 @@ impl SideWing {
 
     fn drop_pane(&mut self, which: Which, cx: &mut App) {
         if which == Which::Drawer {
+            self.cancel_arrival();
+            self.seen_retired = false;
             self.leaving = None;
         }
         let pane = std::mem::take(self.pane_mut(which));
@@ -702,13 +707,13 @@ impl SideWing {
             }
             let result = made.window.update(cx, |_, window, cx| {
                 if let Some(page) = &seen {
-                    host.seen(page, None, window, cx);
+                    host.seen(&page.key, None, window, cx);
                 }
                 window.blur(cx);
                 window.remove_window();
             });
             if result.is_err() && let Some(page) = seen {
-                host.window_lost(&page, made.window, cx);
+                host.window_lost(&page.key, made.window, cx);
             }
         });
     }

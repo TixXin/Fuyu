@@ -164,8 +164,8 @@ fn the_spring_opening_keeps_its_numbers() {
 }
 
 #[test]
-fn a_new_island_opens_with_spring_and_a_saved_or_unknown_name_is_read() {
-    assert_eq!(MotionSettings::default().preset, Preset::Spring);
+fn a_new_island_opens_unified_and_a_saved_or_unknown_name_is_read() {
+    assert_eq!(MotionSettings::default().preset, Preset::Unified);
     for name in ["", "wobble", "grow", "unified"] {
         assert_eq!(Preset::from_name(name), Preset::Unified);
     }

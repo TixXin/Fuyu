@@ -30,7 +30,7 @@ use crate::{Deed, Face, HoverButton, HoverCover, HoverEntry, LineEntry, Room, Tr
 fn preview_settings() -> IslandSettings {
     IslandSettings {
         trigger: Trigger::Preview,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     }
 }
 
@@ -378,7 +378,7 @@ fn switching_hover_modes_keeps_only_the_selected_action(cx: &mut TestAppContext)
         trigger,
         bar_mode: WidthMode::Fixed,
         open_delay_ms: 900.0,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings(Trigger::Hover));
     bench.ask(|island, _, cx| island.set_trail(vec![trail("rust", None)], cx));

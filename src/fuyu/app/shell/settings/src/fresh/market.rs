@@ -291,7 +291,7 @@ impl FreshSettings {
         }
         let lang = Theme::of(cx).lang;
         if let Some(offered) = &self.known.offered_shop {
-            let offer = match offered.for_plugin(&id).and_then(|row| row.offer.map(Clone::clone)) {
+            let offer = match offered.for_plugin(&id).and_then(|row| row.offer.cloned()) {
                 Ok(offer) => offer,
                 Err(why) => {
                     let title = self.good_title(&id, lang);

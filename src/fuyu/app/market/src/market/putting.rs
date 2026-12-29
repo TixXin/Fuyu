@@ -246,7 +246,7 @@ impl Market {
         self.review_offer(offer)?;
         let id = offer.id();
         let busy = self.busy(id).map_err(OfferError::Failed)?;
-        let result = self.put_in(id, Patience::User, offer.agreed(), None, None, Some(offer), Some(&busy.stop)).await
+        let result = self.put_in(&busy, Patience::User, offer.agreed(), None, None, Some(offer)).await
             .map_err(OfferError::from);
         match &result {
             Err(OfferError::Failed(why)) => self.report(id, why),
@@ -267,7 +267,7 @@ impl Market {
         expected: Option<PluginRuntime>,
     ) -> Result<String, PutError> {
         let busy = self.busy(id)?;
-        let done = self.put_in(id, patience, agreed, batch, expected, None, Some(&busy.stop)).await;
+        let done = self.put_in(&busy, patience, agreed, batch, expected, None).await;
         match &done {
             Err(PutError::Stuck(why)) => self.report(id, why),
             Err(PutError::NeedsConfirmation) => {
@@ -305,18 +305,19 @@ impl Market {
 
     async fn put_in(
         &self,
-        id: &str,
+        busy: &Busy<'_>,
         patience: Patience,
         agreed: Agreed,
         batch: Option<(&BatchItem, &AtomicBool)>,
         expected: Option<PluginRuntime>,
         offer: Option<&Offer>,
-        own: Option<&Stop>,
     ) -> Result<String, PutError> {
+        let id = busy.id;
+        let own = busy.stop.as_ref();
         let stop = batch.map(|(_, stop)| stop);
-        let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire)) || own.is_some_and(Stop::is_set);
+        let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire)) || own.is_set();
         if offer.is_none() && self.index().is_err() && agreed != Agreed::OnlyByItself {
-            while_wanted(stop, own, self.refresh()).await?;
+            while_wanted(stop, Some(own), self.refresh()).await?;
         }
         let (index, _) = self.index()?;
         let listing = index.get(id).ok_or(Stuck::NothingNewer)?;
@@ -342,7 +343,7 @@ impl Market {
                     && self.node_program().is_none()
                     && self.allows_installed(plugin) =>
             {
-                while_wanted(stop, own, self.prepare_node(id)).await?;
+                while_wanted(stop, Some(own), self.prepare_node(id)).await?;
                 self.wake_node_plugins().await;
                 return Ok(plugin.version.clone());
             }
@@ -368,7 +369,7 @@ impl Market {
             }
             Ok(())
         };
-        let bytes = while_wanted(stop, own, self.download(id, release)).await;
+        let bytes = while_wanted(stop, Some(own), self.download(id, release)).await;
         if expected.is_some() {
             recheck()?;
         }
@@ -392,7 +393,7 @@ impl Market {
             if guarded {
                 recheck()?;
             }
-            let prepared = while_wanted(stop, own, self.prepare_node(id)).await;
+            let prepared = while_wanted(stop, Some(own), self.prepare_node(id)).await;
             if guarded && prepared.is_err() {
                 recheck()?;
             }

@@ -123,7 +123,7 @@ fn with_nothing_to_set_the_plugin_page_says_so(cx: &mut TestAppContext) {
     let facts = Facts { entries: Vec::new(), cards: Vec::new(), ..facts() };
     let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
     assert!(has(cx, "No plugins installed"));
-    press(cx, Role::Button, "Plugin market");
+    press(cx, Role::Button, "Browse plugins");
     assert!(has(cx, "The market has not been read yet"));
 }
 
@@ -158,7 +158,7 @@ fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(PLUGINS), 480.0);
     press(cx, Role::Button, "first · Rust plugin · About it · Running");
     cx.simulate_resize(size(px(480.0), px(3000.0)));
-    cx.run_until_parked();
+    wait(cx);
     assert!(has(cx, "It has not touched anything outside itself"));
     press(cx, Role::Button, "Uninstall and delete its data");
     assert!(told.take().is_empty());
