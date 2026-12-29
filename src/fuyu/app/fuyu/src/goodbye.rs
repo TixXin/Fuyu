@@ -33,6 +33,10 @@ impl Goodbye {
         self.said.call_once(|| self.steps.iter().for_each(|step| step()));
     }
 
+    pub fn is_said(&self) -> bool {
+        self.said.is_completed()
+    }
+
     pub fn hear(&self, moment: Moment) {
         if moment == Moment::SessionEnding {
             crate::update::closes_by_itself();

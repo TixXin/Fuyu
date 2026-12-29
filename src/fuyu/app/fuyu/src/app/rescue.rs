@@ -9,7 +9,7 @@ use gpui::AsyncApp;
 use super::{Event, Running};
 use crate::{
     again::Again,
-    goodbye::{Ending, Goodbye, ending, say_and_see_it_end},
+    goodbye::{Ending, Goodbye, ending},
     pick::Picking,
     settings::Settings,
     words::Lang,
@@ -73,10 +73,8 @@ impl Rescue {
                     Ending::Restart(how) => Some(how),
                 });
                 drop(tray);
-                let (said, heard) = futures::channel::oneshot::channel::<()>();
-                say_and_see_it_end(self.goodbye, move || drop(said), move || self.restart.open_if_wanted());
-                _ = heard.await;
-                cx.update(|cx| cx.quit());
+                let flush = cx.update(|cx| self.settings.flush_for_quit(cx));
+                super::leaving::wait_and_leave(flush, self.goodbye, self.restart, cx).await;
                 return;
             }
             match event {

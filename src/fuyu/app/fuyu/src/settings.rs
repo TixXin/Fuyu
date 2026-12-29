@@ -3,7 +3,7 @@ mod update_dialog;
 mod view_mount;
 
 use std::{
-    cell::{OnceCell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     rc::{Rc, Weak},
     sync::Arc,
 };
@@ -12,16 +12,28 @@ use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
 use app_shell_settings::{Desk, FreshSettings, OpenFresh, Target, open_fresh};
 use app_shell_ui::{Island, IslandRoute};
-use gpui::{App, Context, Entity, Render, Window, WindowHandle, WindowId};
+use futures::{FutureExt, future::Shared};
+use gpui::{App, AsyncApp, Context, Entity, Render, Task, WeakEntity, Window, WindowHandle, WindowId};
 
 use crate::plugins::Bridge;
+
+struct Opening {
+    target: Option<Target>,
+    quit: bool,
+}
 
 #[derive(Default)]
 enum Fresh {
     #[default]
     Closed,
-    Opening(Option<Target>),
+    Opening(Opening),
     Open(WindowHandle<FreshSettings>),
+}
+
+#[derive(Default)]
+struct Closing {
+    seq: u64,
+    task: Option<Shared<Task<()>>>,
 }
 
 #[derive(Clone)]
@@ -31,6 +43,9 @@ pub struct Settings {
     plugins: Rc<OnceCell<Weak<Bridge>>>,
     island: Rc<OnceCell<IslandRoute>>,
     fresh: Rc<RefCell<Fresh>>,
+    fresh_entity: Rc<RefCell<Option<WeakEntity<FreshSettings>>>>,
+    closing: Rc<RefCell<Closing>>,
+    quitting: Rc<Cell<bool>>,
     quit: Rc<RefCell<quit::Prompt>>,
     update_dialog: Rc<RefCell<update_dialog::Dialog>>,
     #[cfg(debug_assertions)]
@@ -47,6 +62,9 @@ impl Settings {
             island: Rc::default(),
             kept,
             fresh: Rc::default(),
+            fresh_entity: Rc::default(),
+            closing: Rc::default(),
+            quitting: Rc::default(),
             quit: Rc::default(),
             update_dialog: Rc::default(),
             #[cfg(debug_assertions)]
@@ -100,57 +118,159 @@ impl Settings {
         self.show_fresh_at(None, island, cx);
     }
 
+    fn push_closing(&self, task: Shared<Task<()>>, cx: &mut App) {
+        let mut closing = self.closing.borrow_mut();
+        closing.seq = closing.seq.wrapping_add(1);
+        let seq = closing.seq;
+        let combined = match closing.task.take() {
+            Some(prev) => cx.spawn(async move |_| {
+                prev.await;
+                task.await;
+            }).shared(),
+            None => task,
+        };
+        closing.task = Some(combined.clone());
+        drop(closing);
+        let slot = Rc::clone(&self.closing);
+        cx.spawn(async move |_| {
+            combined.await;
+            let mut closing = slot.borrow_mut();
+            if closing.seq == seq {
+                closing.task = None;
+            }
+        }).detach();
+    }
+
+    pub fn flush_for_quit(&self, cx: &mut App) -> Option<Shared<Task<()>>> {
+        self.quitting.set(true);
+        let prior = self.closing.borrow().task.clone();
+        let current = self.fresh_entity.borrow().as_ref().and_then(WeakEntity::upgrade)
+            .map(|entity| entity.update(cx, |view, cx| view.drain_close(cx)));
+        match (prior, current) {
+            (None, None) => None,
+            (Some(task), None) | (None, Some(task)) => Some(task),
+            (Some(prior), Some(current)) => Some(cx.spawn(async move |_| {
+                prior.await;
+                current.await;
+            }).shared()),
+        }
+    }
+
     pub fn show_fresh_at(&self, target: Option<Target>, island: Option<Entity<Island>>, cx: &mut App) {
-        if let Fresh::Opening(wanted) = &mut *self.fresh.borrow_mut() {
+        if self.quitting.get() {
+            return;
+        }
+        if let Fresh::Opening(opening) = &mut *self.fresh.borrow_mut() {
             if target.is_some() {
-                *wanted = target;
+                opening.target = target;
             }
             return;
         }
-        if let Some(window) = self.fresh_window() && to_the_front(window, |view, window, cx| {
-            if let Some(target) = target.clone() {
-                if let Some(kernel) = self.desk.plugin_kernel() {
-                    view.connect_plugins(kernel, cx);
+        if let Some(window) = self.fresh_window() {
+            let shown = to_the_front(window, |view, window, cx| {
+                if let Some(target) = target.clone() {
+                    if let Some(kernel) = self.desk.plugin_kernel() {
+                        view.connect_plugins(kernel, cx);
+                    }
+                    view.visit(target, window, cx);
                 }
-                view.visit(target, window, cx);
+            }, cx);
+            if shown {
+                return;
             }
-        }, cx) {
-            return;
+            self.fresh.replace(Fresh::Closed);
+            self.fresh_entity.replace(None);
+            self.leave_dock();
         }
-        self.fresh.replace(Fresh::Opening(target));
+        self.fresh.replace(Fresh::Opening(Opening { target, quit: false }));
         in_dock(true);
-        let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone(), island }, cx);
+        let waiting = self.closing.borrow().task.clone();
         let here = self.clone();
-        cx.spawn(async move |cx| match opening.await {
-            Ok(window) => {
-                let before = here.fresh.replace(Fresh::Open(window));
-                cx.update(|cx| here.connect_fresh(cx));
-                #[cfg(debug_assertions)]
-                cx.update(|cx| {
-                    let _ = window.update(cx, |view, window, cx| {
-                        if let Some(layout) = here.layout.borrow().clone() {
-                            view.arrange(layout, cx);
+        match waiting {
+            Some(waiting) => {
+                cx.spawn(async move |cx| {
+                    waiting.await;
+                    let opening = cx.update(|cx| {
+                        if here.quitting.get() {
+                            here.fresh.replace(Fresh::Closed);
+                            here.leave_dock();
+                            return None;
                         }
-                        if let Some(place) = here.place.take() {
-                            view.resume(place, window, cx);
-                        }
+                        Some(open_fresh(OpenFresh { source: here.desk(), kept: here.kept.clone(), island }, cx))
                     });
-                });
-                cx.update(|cx| {
-                    to_the_front(window, |view, window, cx| {
-                        if let Fresh::Opening(Some(wanted)) = before {
-                            view.visit(wanted, window, cx);
-                        }
-                    }, cx);
-                });
+                    let Some(opening) = opening else { return };
+                    here.finish_opening(opening.await, cx);
+                }).detach();
             }
+            None => {
+                let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone(), island }, cx);
+                cx.spawn(async move |cx| here.finish_opening(opening.await, cx)).detach();
+            }
+        }
+    }
+
+    fn finish_opening(&self, result: gpui::Result<WindowHandle<FreshSettings>>, cx: &mut AsyncApp) {
+        if cx.update(|cx| self.attach_opened(result, cx)) {
+            cx.update(|cx| self.ask_quit(cx));
+        }
+    }
+
+    fn attach_opened(&self, result: gpui::Result<WindowHandle<FreshSettings>>, cx: &mut App) -> bool {
+        let window = match result {
+            Ok(window) => window,
             Err(error) => {
-                here.fresh.replace(Fresh::Closed);
-                here.leave_dock();
+                let before = self.fresh.replace(Fresh::Closed);
+                self.leave_dock();
                 log::error!("the new settings window did not open: {error:#}");
+                return matches!(before, Fresh::Opening(Opening { quit: true, .. })) && !self.quitting.get();
             }
-        })
-        .detach();
+        };
+        if window.update(cx, |_, _, _| ()).is_err() {
+            let before = self.fresh.replace(Fresh::Closed);
+            self.leave_dock();
+            return matches!(before, Fresh::Opening(Opening { quit: true, .. })) && !self.quitting.get();
+        }
+        if self.quitting.get() {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+            self.fresh.replace(Fresh::Closed);
+            self.leave_dock();
+            return false;
+        }
+        let before = self.fresh.replace(Fresh::Open(window));
+        let (wanted, quit) = match before {
+            Fresh::Opening(opening) => (opening.target, opening.quit),
+            Fresh::Closed | Fresh::Open(_) => (None, false),
+        };
+        let shown = to_the_front(window, |view, window, cx| {
+            self.fresh_entity.replace(Some(cx.entity().downgrade()));
+            let settings = self.clone();
+            view.on_flush(move |task, cx| settings.push_closing(task, cx));
+            if let Some(kernel) = self.desk.plugin_kernel() {
+                view.connect_plugins(kernel, cx);
+            }
+            #[cfg(debug_assertions)]
+            {
+                if let Some(layout) = self.layout.borrow().clone() {
+                    view.arrange(layout, cx);
+                }
+                if let Some(place) = self.place.take() {
+                    view.resume(place, window, cx);
+                }
+            }
+            if let Some(wanted) = wanted {
+                view.visit(wanted, window, cx);
+            }
+            if quit {
+                view.ask_quit(cx);
+            }
+        }, cx);
+        if !shown {
+            self.fresh.replace(Fresh::Closed);
+            self.fresh_entity.replace(None);
+            self.leave_dock();
+            return quit && !self.quitting.get();
+        }
+        false
     }
 
     #[cfg(debug_assertions)]
@@ -193,6 +313,10 @@ impl Settings {
             return;
         }
         self.fresh.replace(Fresh::Closed);
+        if let Some(entity) = self.fresh_entity.borrow_mut().take().and_then(|weak| weak.upgrade()) {
+            let task = entity.update(cx, |view, cx| view.drain_close(cx));
+            self.push_closing(task, cx);
+        }
         if let Some(bridge) = self.plugins.get().and_then(Weak::upgrade) {
             bridge.settings_closed(id, cx);
         }
@@ -288,5 +412,62 @@ mod tests {
             cx.run_until_parked();
             assert!(settings.fresh_window().is_none() && cx.windows().is_empty());
         }
+    }
+
+    #[gpui::test]
+    fn ask_quit_while_opening_defers_to_the_settings_modal(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let settings = settings(folder.path(), cx);
+        cx.update(|cx| {
+            settings.show(Target::Overview, cx);
+            settings.ask_quit(cx);
+        });
+        assert!(matches!(*settings.fresh.borrow(), Fresh::Opening(Opening { quit: true, .. })));
+        assert!(matches!(*settings.quit.borrow(), quit::Prompt::Closed));
+        cx.run_until_parked();
+        assert!(settings.fresh_window().is_some());
+        assert!(matches!(*settings.quit.borrow(), quit::Prompt::Closed));
+        assert_eq!(cx.windows().len(), 1);
+    }
+
+    #[gpui::test]
+    fn dead_handle_or_error_while_opening_resets_to_closed(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let settings = settings(folder.path(), cx);
+        cx.update(|cx| settings.show(Target::Overview, cx));
+        cx.run_until_parked();
+        let dead = settings.fresh_window().unwrap();
+        dead.update(cx, |_, window, _| window.remove_window()).unwrap();
+        cx.run_until_parked();
+        settings.fresh.replace(Fresh::Opening(Opening { target: None, quit: true }));
+        let fallback = cx.update(|cx| settings.attach_opened(Ok(dead), cx));
+        assert!(fallback);
+        assert!(matches!(*settings.fresh.borrow(), Fresh::Closed));
+        assert!(settings.fresh_entity.borrow().is_none());
+
+        settings.fresh.replace(Fresh::Opening(Opening { target: None, quit: false }));
+        let failed = cx.update(|cx| settings.attach_opened(Err(std::io::Error::other("boom").into()), cx));
+        assert!(!failed);
+        assert!(matches!(*settings.fresh.borrow(), Fresh::Closed));
+    }
+
+    #[gpui::test]
+    fn reopening_waits_for_the_previous_close_flush_before_opening(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let settings = settings(folder.path(), cx);
+        let (done, waited) = futures::channel::oneshot::channel::<()>();
+        cx.update(|cx| {
+            let gate = cx.spawn(async move |_| {
+                let _ = waited.await;
+            }).shared();
+            settings.push_closing(gate, cx);
+            settings.show(Target::Page("tray"), cx);
+        });
+        cx.run_until_parked();
+        assert!(matches!(*settings.fresh.borrow(), Fresh::Opening(_)));
+        assert!(cx.windows().is_empty());
+        done.send(()).unwrap();
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), page(&settings, cx).as_str()), (1, "tray"));
     }
 }

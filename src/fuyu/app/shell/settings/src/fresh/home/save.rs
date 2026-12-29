@@ -7,7 +7,7 @@ use gpui::{Context, SharedString, Window};
 use super::{super::undo::{MOST, UndoOf}, Board, FreshSettings, board::{MORE, OFF, heading}, pages};
 use crate::{BarItemsSave, BarMove, BarMoveReceipt, BarMoveSave, Source, Word};
 
-pub(super) struct Pending {
+pub(in crate::fresh) struct Pending {
     pub items: Vec<Placement>,
     _request: Arc<()>,
 }
@@ -373,5 +373,43 @@ impl FreshSettings {
             }
             this.reload(cx);
         }, window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use app_kernel::Preferences;
+    use app_kit::{Spec, Theme};
+    use app_shell_core::bar::items::{Placement, Zone};
+    use gpui::TestAppContext;
+
+    use super::{FreshSettings, pages};
+    use crate::{Desk, OpenFresh, Source};
+
+    #[gpui::test]
+    fn closing_keeps_a_queued_bar_write_alive_until_rest_finishes(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        let desk = Arc::new(Desk::new(kept.clone()));
+        cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+        let opened = OpenFresh { source: desk.clone(), kept, island: None };
+        let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(opened, window, cx));
+        cx.run_until_parked();
+        view.update_in(cx, |view, window, cx| view.go(pages::HOME.into(), window, cx));
+        cx.run_until_parked();
+        let next = vec![Placement::new("first#bar", Zone::Left)];
+        let sent = next.clone();
+        let flush = view.update_in(cx, |view, window, cx| {
+            view.restore_layout(sent, window, cx);
+            assert!(view.stage.pending.is_some());
+            let pending = view.stage.let_go(cx);
+            assert!(pending.is_some());
+            view.drain_with(pending, cx)
+        });
+        cx.run_until_parked();
+        drop(flush);
+        assert_eq!(desk.island().0.bar_items, next);
     }
 }

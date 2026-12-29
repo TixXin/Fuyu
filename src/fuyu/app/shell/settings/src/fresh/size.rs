@@ -173,6 +173,19 @@ impl Sizes {
         }
     }
 
+    pub(super) fn finish_heading(&mut self, to: Bounds<Pixels>, screen: Option<String>) {
+        let last = sides(to.size);
+        if !valid(last) {
+            return;
+        }
+        let spot = if self.stay && let Some(screen) = screen {
+            Some(Spot { at: origin(to), screen }).filter(Spot::valid)
+        } else {
+            None
+        };
+        self.observed(Geometry { last: Some(last), spot });
+    }
+
     pub(super) fn first(&self, cx: &App) -> (Bounds<Pixels>, Option<DisplayId>) {
         let spot = self.spot.as_ref().filter(|spot| self.stay && spot.valid());
         let there = spot.and_then(|spot| {

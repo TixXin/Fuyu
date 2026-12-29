@@ -169,6 +169,9 @@ pub struct FreshSettings {
     asking: Task<()>,
     writes: Arc<Writes>,
     writing: Shared<Task<()>>,
+    flushed_secrets: bool,
+    flushing: Option<Shared<Task<()>>>,
+    on_flush: Option<Box<dyn FnOnce(Shared<Task<()>>, &mut App)>>,
     ground: Ground,
     sides: Entity<Sides>,
     is_drawer_out: bool,
@@ -250,14 +253,15 @@ impl FreshSettings {
             }));
             heard.push(cx.on_release(|this, cx| {
                 this.issues = None;
-                this.stage.let_go(cx);
-                let rest = this.rest(cx);
-                cx.background_spawn(async move { rest() }).detach();
+                let pending = this.stage.let_go(cx);
+                let task = this.drain_with(pending, cx);
+                if let Some(report) = this.on_flush.take() {
+                    report(task, cx);
+                }
             }));
             heard.push(cx.on_app_quit(|this, cx| {
-                this.issues = None;
-                this.rest(cx)();
-                async {}
+                let task = this.drain_close(cx);
+                async move { task.await }
             }));
         }
         let mut made = Self {
@@ -311,6 +315,9 @@ impl FreshSettings {
             asking: Task::ready(()),
             writes: Arc::default(),
             writing: Task::ready(()).shared(),
+            flushed_secrets: false,
+            flushing: None,
+            on_flush: None,
             window: window.window_handle(),
             ground: ground
                 .and_then(|id| Ground::find(&id))
