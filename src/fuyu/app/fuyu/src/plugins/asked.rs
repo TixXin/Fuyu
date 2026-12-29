@@ -1,3 +1,5 @@
+mod retry;
+
 use app_kernel::OpenTarget;
 use app_shell_core::{arbiter::attention::Cause, open::session::OpenedBy, pages::layout::Dock};
 use app_shell_ui::Island;
@@ -110,11 +112,9 @@ impl Bridge {
     }
 
     pub(super) fn retry(&self, plugin: String, cx: &mut App) {
-        let Some(kernel) = self.kernel() else { return };
-        cx.spawn(async move |_| {
-            if let Err(why) = kernel.turn_on(&plugin).await {
-                log::warn!("plugins: {plugin} would not start again: {why}");
-            }
+        let Some(request) = self.prepare_retry(&plugin) else { return };
+        cx.background_executor().spawn(async move {
+            retry::report(&plugin, request.await);
         })
         .detach();
     }
@@ -123,6 +123,7 @@ impl Bridge {
 #[cfg(test)]
 mod tests {
     mod queued;
+    mod retry;
 
     use std::rc::Rc;
 
