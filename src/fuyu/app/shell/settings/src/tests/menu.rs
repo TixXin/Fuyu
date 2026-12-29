@@ -21,6 +21,18 @@ fn what_a_menu_offers_for_a_window_works_wherever_the_focus_is(cx: &mut TestAppC
     assert!(cx.windows().is_empty());
 }
 
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn control_and_w_close_the_window_even_while_typing(cx: &mut TestAppContext) {
+    for keys in ["tab", "ctrl-f"] {
+        let (_, _, cx) = show(cx, Target::Overview, 980.0);
+        cx.simulate_keystrokes(keys);
+        assert_eq!(cx.windows().len(), 1, "{keys}");
+        cx.simulate_keystrokes("ctrl-w");
+        assert!(cx.windows().is_empty(), "{keys}");
+    }
+}
+
 #[gpui::test]
 fn a_word_to_the_user_is_shown_over_the_page_for_its_time(cx: &mut TestAppContext) {
     let (_, _, cx) = show(cx, Target::Overview, 980.0);

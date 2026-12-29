@@ -12,7 +12,7 @@ use app_shell_core::{
 use super::places::rows::owner;
 use crate::{
     Facts, FreshFacts, MacSettings, Offer, PluginPatchError, Source, desktop,
-    pages::Now,
+    pages::Now, permissions,
     proxy::{Draft, Proxy},
 };
 
@@ -49,6 +49,11 @@ fn without_idle_widgets(facts: &mut Facts, desk: &Saved) {
 }
 
 impl Known {
+    pub(super) fn opening() -> Self {
+        let permissions = if cfg!(target_os = "macos") { permissions::unasked() } else { Vec::new() };
+        Self { facts: Arc::new(Facts { permissions, ..Facts::default() }), ..Self::default() }
+    }
+
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
         let (language, language_error) = source.language();

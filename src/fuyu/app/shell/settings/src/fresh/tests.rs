@@ -17,6 +17,12 @@ const IN_LEFT_SLOT: f32 = if cfg!(target_os = "macos") {
     22.0
 };
 
+const IN_RIGHT_SLOT: f32 = if cfg!(target_os = "macos") {
+    22.0
+} else {
+    160.0
+};
+
 const CAPSULE: f32 = 124.5;
 
 fn opened<'a>(
@@ -53,7 +59,7 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx:
     let folder = tempfile::tempdir().unwrap();
     let (kept, cx) = opened(folder.path(), cx);
     let wide = cx.update(|window, _| f32::from(window.viewport_size().width));
-    let right = wide - 22.0;
+    let right = wide - IN_RIGHT_SLOT;
     let (main, second) = (MouseButton::Left, MouseButton::Right);
     let beside = IN_LEFT_SLOT + CAPSULE;
     assert_eq!(press(beside, main, &kept, cx), (false, false));
@@ -155,6 +161,22 @@ fn a_search_finds_pages_and_settings_in_both_languages() {
 }
 
 #[test]
+fn the_page_of_the_permissions_is_offered_only_where_there_are_some() {
+    use fuyu_system_desktop::permission::ACCESSIBILITY;
+    let layout = super::SettingsLayout::default();
+    let offered = |known: &Known| {
+        let listed_in = |sections: &[NavSection]| listed(sections).iter().any(|(_, ids)| ids.iter().any(|id| page_of(id) == "permissions"));
+        let menu = listed_in(&super::pages::menu(Lang::Zh, &layout, &known.facts));
+        let found = ["系统权限", "录屏"].map(|query| listed_in(&search(query, known, Lang::Zh, &layout)));
+        (menu, found)
+    };
+    let mut known = Known::default();
+    assert_eq!(offered(&known), (false, [false, false]));
+    Arc::make_mut(&mut known.facts).permissions = vec![(ACCESSIBILITY, None)];
+    assert_eq!(offered(&known), (true, [true, true]));
+}
+
+#[test]
 fn rearranging_the_menu_keeps_search_and_breadcrumbs_on_the_same_page() {
     let mut file: serde_json::Value = serde_json::from_slice(include_bytes!("../../live.json")).unwrap();
     file["menu"] = serde_json::json!(["home", "general", "shortcuts", "plugin-list", "market"]);
@@ -162,7 +184,7 @@ fn rearranging_the_menu_keeps_search_and_breadcrumbs_on_the_same_page() {
     file["more"] = std::iter::once(serde_json::json!("notices")).chain(more).collect();
     file["labels"]["notices"] = serde_json::json!(["我的习惯", "My habits"]);
     let layout = super::SettingsLayout::parse(&serde_json::to_vec(&file).unwrap()).unwrap();
-    let menu = super::pages::menu(Lang::Zh, &layout);
+    let menu = super::pages::menu(Lang::Zh, &layout, &crate::Facts::default());
     assert_eq!(menu[1].items[0].label, "我的习惯");
     let hits = listed(&search("my habits", &Known::default(), Lang::Zh, &layout));
     assert!(hits.iter().any(|(name, ids)| name == "我的习惯" && ids.iter().any(|id| page_of(id) == "notices")));

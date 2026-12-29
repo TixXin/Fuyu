@@ -12,7 +12,7 @@ use super::{SettingsLayout, ways};
 #[cfg(test)]
 use super::known::Known;
 use crate::{
-    Card, Word, look,
+    Card, Facts, Word, look,
     pages::{
         DESKTOP, GENERAL, LAYOUT, LOOK, MARKET, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
         PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE, UPDATES, WINGS,
@@ -91,6 +91,15 @@ fn item((id, icon, word, _): Page, lang: Lang, layout: &SettingsLayout) -> NavIt
 
 fn listed(id: &str) -> Option<Page> {
     PAGES.iter().find(|page| page.0 == id).copied()
+}
+
+fn is_listed((_, _, _, sources): &Page, facts: &Facts) -> bool {
+    let mut sources = sources.iter().filter_map(|id| crate::pages::find(id)).peekable();
+    sources.peek().is_none() || sources.any(|source| source.is_listed(facts))
+}
+
+pub(super) fn visible(ids: &[String], facts: &Facts) -> impl Iterator<Item = Page> {
+    ids.iter().filter_map(|id| listed(id)).filter(move |page| is_listed(page, facts))
 }
 
 pub(super) fn inside(page: &str) -> impl Iterator<Item = Page> + use<'_> {
@@ -252,11 +261,11 @@ pub(super) fn sources(id: &str) -> &'static [&'static str] {
     known(id).map_or(&[], |page| page.3)
 }
 
-pub(super) fn menu(lang: Lang, layout: &SettingsLayout) -> Vec<NavSection> {
-    let row = |id: &String| listed(id).map(|page| item(page, lang, layout));
+pub(super) fn menu(lang: Lang, layout: &SettingsLayout, facts: &Facts) -> Vec<NavSection> {
+    let rows = |ids| visible(ids, facts).map(move |page| item(page, lang, layout));
     vec![
-        NavSection::new(layout.menu.iter().filter_map(row)),
-        NavSection::new(layout.more.iter().filter_map(row))
+        NavSection::new(rows(&layout.menu)),
+        NavSection::new(rows(&layout.more))
             .folds_when_short()
             .titled(layout.label("more", Word::GroupMore, lang))
             .icon(layout.icon("more", "ellipsis"))

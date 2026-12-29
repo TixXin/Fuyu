@@ -3,7 +3,7 @@ use std::sync::PoisonError;
 use fuyu_system_desktop::permission::State;
 
 use super::Desk;
-use crate::permissions;
+use crate::{Standing, permissions};
 
 const ARE_SLOW: bool = cfg!(target_os = "macos");
 
@@ -14,15 +14,15 @@ impl Desk {
             .unwrap_or_default()
     }
 
-    pub(super) fn granted_so_far(&self) -> Vec<(&'static str, State)> {
+    pub(super) fn granted_so_far(&self) -> Vec<Standing> {
         if !ARE_SLOW {
-            return self.granted();
+            return permissions::heard(self.granted());
         }
         if self.grants().is_none() {
             return Vec::new();
         }
         let seen = self.granted_seen.lock().unwrap_or_else(PoisonError::into_inner);
-        seen.clone().unwrap_or_else(permissions::unasked)
+        seen.clone().map_or_else(permissions::unasked, permissions::heard)
     }
 
     pub(super) fn granted_again(&self) -> Option<Vec<(&'static str, State)>> {

@@ -61,6 +61,8 @@ pub struct Card {
     pub traces: Vec<Trace>,
 }
 
+pub type Standing = (&'static str, Option<State>);
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
     pub entries: Vec<Entry>,
@@ -76,7 +78,7 @@ pub struct Facts {
     pub fonts: Vec<String>,
     pub proxy_password: Option<bool>,
     pub at_login: Option<AtLogin>,
-    pub permissions: Vec<(&'static str, State)>,
+    pub permissions: Vec<Standing>,
     pub trouble: Trouble,
     pub shop: Option<Shop>,
     pub updates: Option<News>,

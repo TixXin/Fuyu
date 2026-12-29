@@ -1,3 +1,4 @@
+mod captions;
 mod drag;
 mod swap;
 
@@ -7,6 +8,7 @@ use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement, 
 
 use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone, lively, scope, unit}, tween::Tween};
 
+use captions::Captions;
 pub(crate) use drag::SideDrag;
 pub(crate) use swap::SwapIcon;
 
@@ -30,6 +32,7 @@ pub struct Strip {
     left: Vec<Item>,
     right: Vec<Item>,
     trail: Option<(f32, AnyElement)>,
+    captions: bool,
 }
 
 struct Item {
@@ -71,7 +74,12 @@ impl Strip {
 
     pub const fn new() -> Self {
         let clear = if cfg!(target_os = "macos") { AFTER_LIGHTS } else { EDGE };
-        Self { clear, left: Vec::new(), right: Vec::new(), trail: None }
+        Self { clear, left: Vec::new(), right: Vec::new(), trail: None, captions: false }
+    }
+
+    pub fn window_buttons(mut self) -> Self {
+        self.captions = !cfg!(target_os = "macos");
+        self
     }
 
     pub fn left(mut self, item: impl IntoElement) -> Self {
@@ -159,11 +167,13 @@ fn row(on_right: bool, start: f32, items: Vec<Item>) -> impl Iterator<Item = Any
 }
 
 impl RenderOnce for Strip {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { clear, left, right, trail } = self;
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { clear, left, right, trail, captions } = self;
+        let captions = captions && !window.is_fullscreen();
+        let edge = if captions { Captions::TAKEN + EDGE } else { EDGE };
         let trail = trail.map(|(from, trail)| {
             let left = clear + taken(&sizes(&left)) + BESIDE;
-            let right = EDGE + taken(&sizes(&right)) + BESIDE;
+            let right = edge + taken(&sizes(&right)) + BESIDE;
             let gap = div().min_w_0().w(unit((from - left).max(0.0)));
             let words = div().flex_1().min_w(unit(MIN_TRAIL * Theme::of(cx).font_scale)).flex().items_center().child(trail);
             div().absolute().top_0().left(unit(left)).right(unit(right)).h_full().flex().overflow_hidden().child(gap).child(words)
@@ -177,7 +187,7 @@ impl RenderOnce for Strip {
                 }
             })
         });
-        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(row(false, clear, left)).children(trail).children(row(true, EDGE, right).collect::<Vec<_>>().into_iter().rev())
+        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(row(false, clear, left)).children(trail).children(row(true, edge, right).collect::<Vec<_>>().into_iter().rev()).children(captions.then_some(Captions))
     }
 }
 

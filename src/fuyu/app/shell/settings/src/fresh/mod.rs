@@ -12,6 +12,7 @@ mod changes;
 mod command_keys;
 mod demo;
 mod general;
+mod granted;
 mod ground;
 mod home;
 mod inside;
@@ -202,6 +203,7 @@ impl FreshSettings {
     }
 
     fn with_stage(opened: OpenFresh, hidden: bool, stage: Stage, mut sizes: Sizes, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        keys::bind(cx);
         let OpenFresh { source, kept, .. } = opened;
         let ground = kept.get::<String>(GROUND).ok().flatten();
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
@@ -266,7 +268,7 @@ impl FreshSettings {
         }
         let mut made = Self {
             source,
-            known: Known::default(),
+            known: Known::opening(),
             general: general::General::default(),
             issues: None,
             appearance: appearance::Page::new(hidden),
@@ -601,8 +603,8 @@ impl Render for FreshSettings {
         }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         self.panels.undo_keys = self.undo_keys(undo::UndoOf::Restore, cx);
-        let sidebar = self.panels.sidebar(window, cx);
-        let rail = self.panels.rail(&self.sides, cx);
+        let sidebar = self.panels.sidebar(&self.known.facts, window, cx);
+        let rail = self.panels.rail(&self.known.facts, &self.sides, cx);
         let this = cx.entity().downgrade();
         let mut trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
         if let Some(origin) = self.origin.filter(|origin| !pages::is_tab(origin)) && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
@@ -660,7 +662,7 @@ impl Render for FreshSettings {
         let shell = SideShell::new(&self.sides, self.ground)
             .appearance(self.panels.layout.style)
             .keys(keys::drawn(keys::SIDE))
-            .strip(Strip::new().right(sizes).right(ground))
+            .strip(Strip::new().window_buttons().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(div().flex().items_center().min_w_0().children(self.steps(theme.lang, cx)).child(trail))
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
@@ -669,6 +671,7 @@ impl Render for FreshSettings {
             .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page).child(self.quit_dialog(lang, cx)));
         div()
             .id("fresh-settings")
+            .key_context(keys::CONTEXT)
             .size_full()
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.step(true, window, cx)))
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, window, cx| this.step(false, window, cx)))
@@ -704,7 +707,7 @@ fn window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(Word::Settings.shared(Theme::of(cx).lang)),
-            appears_transparent: cfg!(target_os = "macos"),
+            appears_transparent: true,
             traffic_light_position: Some(point(px(x), px(y))),
         }),
         app_owns_titlebar_drag: true,
