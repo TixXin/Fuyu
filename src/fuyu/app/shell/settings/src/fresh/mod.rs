@@ -28,6 +28,7 @@ mod place;
 mod pages;
 mod panels;
 mod places;
+mod detail;
 mod plugin_about;
 mod plugin_beside;
 mod plugin_trail;
@@ -470,6 +471,8 @@ impl FreshSettings {
     }
 
     pub(super) fn enter(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.shelf.peeking = false;
+        self.market.peeking = false;
         if pages::plugin_of(&self.at).is_some() && self.parent() == Some(crate::pages::LAYOUT) && to == crate::pages::LAYOUT {
             self.places.back(window, cx);
         } else if let Some(plugin) = pages::plugin_of(&self.at).filter(|_| self.parent() == Some(to.as_ref())) {

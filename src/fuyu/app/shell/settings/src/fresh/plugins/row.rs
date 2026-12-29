@@ -2,7 +2,7 @@ use app_kernel::{Status, Why, supports_runtime};
 use app_kit::{
     Lang, Size, Tone,
     badge::{Badge, BadgeKind},
-    button::Button,
+    button::{Button, ButtonStyle},
     entry::{Entry, Shape},
     icon::{Icon, IconSource},
     stack::Stack,
@@ -124,6 +124,16 @@ impl Row {
         }
         if room != Room::Narrow || view != View::List {
             entry = entry.icon(self.icon.clone());
+        }
+        if view != View::Split {
+            let (to, plugin) = (this.clone(), self.plugin.clone());
+            entry = entry.after(Button::icon_only("info", "info", self.name(Word::PluginDetails, lang)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |_, cx| {
+                let _ = to.update(cx, |this, cx| {
+                    this.shelf.peeked = Some(plugin.clone());
+                    this.shelf.peeking = true;
+                    cx.notify();
+                });
+            }));
         }
         if view == View::Split {
             if self.on {

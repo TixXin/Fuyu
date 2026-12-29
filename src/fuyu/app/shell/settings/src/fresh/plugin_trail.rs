@@ -25,7 +25,7 @@ fn short(what: &str, home: Option<&Path>) -> String {
     }
 }
 
-fn told(trace: &Trace, home: Option<&Path>, lang: Lang) -> SharedString {
+pub(super) fn told(trace: &Trace, home: Option<&Path>, lang: Lang) -> SharedString {
     match (trace.did, trace.what.as_ref()) {
         (Did::Clipboard, "borrowed it") => Word::ClipBorrowed.shared(lang),
         (Did::Clipboard, "read content marked not to be recorded") => Word::ClipPrivate.shared(lang),

@@ -16,6 +16,7 @@ pub mod diff;
 pub mod drawer;
 pub mod empty;
 pub mod entry;
+pub mod facts;
 pub mod fade;
 pub mod form;
 pub mod glass;

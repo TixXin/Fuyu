@@ -1,6 +1,6 @@
 use app_kernel::{ServicePhase, Status};
 use app_kit::{
-    Size, Theme, Tone,
+    Lang, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     icon::Icon,
@@ -60,7 +60,7 @@ impl FreshSettings {
         Some(Stack::new("update").fill(Fill::Card).padded(Size::L).child(line).into_any_element())
     }
 
-    fn plugin_services(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn plugin_services(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
         let mut told = Vec::new();
         let rows: Vec<_> = card.services.iter().filter(|service| service.phase != ServicePhase::Ready).enumerate().filter_map(|(at, service)| {
@@ -100,20 +100,21 @@ impl FreshSettings {
         (!rows.is_empty()).then(|| headed(Word::PluginNeeds.shared(lang), Stack::new("services").fill(Fill::Card).padded(Size::L).gap(Size::M).children(rows), theme))
     }
 
+    pub(super) fn away_button(&self, card: &Card, keep_data: bool, lang: Lang, cx: &Context<Self>) -> Button {
+        let (id, word, ask) = if keep_data { ("uninstall", Word::Uninstall, Word::UninstallAsk) } else { ("uninstall-all", Word::UninstallAll, Word::UninstallAllAsk) };
+        let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
+        Button::new(id, word.shared(lang)).tone(Tone::Danger).style(ButtonStyle::Ghost).confirm(ask.shared(lang))
+            .disabled(self.busy.contains_key(&card.plugin))
+            .on_press(move |window, cx| {
+                let plugin = plugin.clone();
+                let _ = this.update(cx, |this, cx| this.uninstall(plugin, keep_data, window, cx));
+            })
+    }
+
     fn plugin_away(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let lang = theme.lang;
-        let button = |id: &'static str, word: Word, ask: Word, keep_data: bool| {
-            let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-            Button::new(id, word.shared(lang)).tone(Tone::Danger).style(ButtonStyle::Ghost).confirm(ask.shared(lang))
-                .disabled(self.busy.contains_key(&card.plugin))
-                .on_press(move |window, cx| {
-                    let plugin = plugin.clone();
-                    let _ = this.update(cx, |this, cx| this.uninstall(plugin, keep_data, window, cx));
-                })
-        };
         div().w_full().flex().flex_wrap().gap(theme.space(Size::S))
-            .child(button("uninstall", Word::Uninstall, Word::UninstallAsk, true))
-            .child(button("uninstall-all", Word::UninstallAll, Word::UninstallAllAsk, false))
+            .child(self.away_button(card, true, theme.lang, cx))
+            .child(self.away_button(card, false, theme.lang, cx))
             .into_any_element()
     }
 

@@ -20,6 +20,8 @@ pub struct Drawer {
     open: bool,
     width: f32,
     children: Vec<gpui::AnyElement>,
+    head: Option<gpui::AnyElement>,
+    foot: Option<gpui::AnyElement>,
     on_close: Option<Press>,
 }
 
@@ -32,11 +34,21 @@ struct Held {
 
 impl Drawer {
     pub fn new(id: impl Into<gpui::ElementId>, title: impl Into<SharedString>, close: impl Into<SharedString>, open: bool) -> Self {
-        Self { id: id.into(), title: title.into(), close: close.into(), open, width: WIDE, children: Vec::new(), on_close: None }
+        Self { id: id.into(), title: title.into(), close: close.into(), open, width: WIDE, children: Vec::new(), head: None, foot: None, on_close: None }
     }
 
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
+        self
+    }
+
+    pub fn head(mut self, head: impl IntoElement) -> Self {
+        self.head = Some(head.into_any_element());
+        self
+    }
+
+    pub fn foot(mut self, foot: impl IntoElement) -> Self {
+        self.foot = Some(foot.into_any_element());
         self
     }
 
@@ -118,7 +130,10 @@ impl RenderOnce for Drawer {
             .items_center()
             .gap(theme.space(Size::M))
             .p(theme.space(Size::L))
-            .child(div().flex_1().min_w_0().font_weight(gpui::FontWeight::BOLD).child(self.title.clone()))
+            .child(div().flex_1().min_w_0().child(match self.head {
+                Some(head) => head,
+                None => div().font_weight(gpui::FontWeight::BOLD).child(self.title.clone()).into_any_element(),
+            }))
             .child(Button::icon_only("close", "x", self.close).on_press(move |window, cx| by_button(window, cx)));
         let body = div()
             .id("body")
@@ -156,7 +171,8 @@ impl RenderOnce for Drawer {
                         }
                     })
                     .child(head)
-                    .child(body),
+                    .child(body)
+                    .children(self.foot.map(|foot| div().flex_none().w_full().p(theme.space(Size::M)).border_t_1().border_color(theme.colors.line).child(foot))),
             );
         let cover = div().w(area.size.width).h(area.size.height).relative().overflow_hidden().child(scrim).child(panel);
         whole.child(raise(&theme, anchored().position(area.origin), cover, cx))

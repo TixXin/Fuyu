@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use app_kit::{
     Amount, Lang, Opt, Size, Theme, Tone,
     badge::Badge,
-    drawer::Drawer,
     entry::{Entry, Shape},
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
@@ -25,7 +24,7 @@ use gpui::{
 };
 
 use super::{
-    FreshSettings, abilities, before::Before, pages, panels::looks,
+    FreshSettings, abilities, before::Before, detail, pages, panels::looks,
     plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, sort_choice, view_switch}},
     toolbar::{Maker, chips, filter_button, group, switch, toolbar},
 };
@@ -127,7 +126,7 @@ pub(super) struct Market {
     pub(super) view: View,
     pub(super) group: Group,
     closed: HashSet<&'static str>,
-    peeking: bool,
+    pub(super) peeking: bool,
     side: ScrollHandle,
     query: SharedString,
     search: Entity<Input>,
@@ -372,7 +371,7 @@ impl FreshSettings {
             .children(self.market_trouble(shop, theme, cx))
             .children(nothing)
             .child(div().w_full().flex().flex_col().children(lines))
-            .child(self.market_peek(shop, view, theme, cx))
+            .child(self.detail_drawer(self.market.opened.as_deref(), self.market.peeking && view != View::List, theme, cx, |this| this.market.peeking = false))
             .child(self.market_options(shop, theme, cx))
             .into_any_element()
     }
@@ -389,7 +388,11 @@ impl FreshSettings {
         let list = div().id("market-list").size_full().flex().flex_col().overflow_y_scroll().track_scroll(&self.market.side).children(lines);
         let card = theme.on_sheet(self.ground).colors.card;
         let right = match chosen {
-            Some(good) => div().id("market-detail").size_full().overflow_y_scroll().rounded(unit(Entry::ROUND)).bg(card).p(theme.space(Size::L)).child(self.good_detail(good, lang, cx)).into_any_element(),
+            Some(good) => {
+                let wide = detail::is_wide(self.shelf.width - views::SIDE_WIDE);
+                let sheet = self.detail(&good.id, wide, theme, cx).map(|sheet| div().w_full().flex().flex_col().gap(theme.space(Size::L)).child(sheet.head).child(sheet.body).children(sheet.foot));
+                div().id("market-detail").size_full().overflow_y_scroll().rounded(unit(Entry::ROUND)).bg(card).p(theme.space(Size::L)).children(sheet).into_any_element()
+            },
             None => div().children(nothing).into_any_element(),
         };
         div()
@@ -405,23 +408,6 @@ impl FreshSettings {
                     .child(div().flex_1().min_w_0().h_full().child(right)))
                 .child(self.market_options(shop, theme, cx)))
             .into_any_element()
-    }
-
-    fn market_peek(&self, shop: &Shop, view: View, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let lang = theme.lang;
-        let chosen = shop.goods.iter().find(|good| self.market.opened.as_deref() == Some(good.id.as_str()));
-        let title = chosen.map_or_else(|| Word::PluginDetails.shared(lang), |good| said(&good.title, lang));
-        let is_open = self.market.peeking && view != View::List && chosen.is_some();
-        let this = cx.weak_entity();
-        let drawer = Drawer::new("market-good", title, Word::Close.shared(lang), is_open)
-            .on_close(move |_, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.market.peeking = false;
-                    cx.notify();
-                });
-            })
-            .children(chosen.map(|good| self.good_detail(good, lang, cx)));
-        div().absolute().child(drawer).into_any_element()
     }
 
     fn good_cell(&self, good: &Good, view: View, lang: Lang, cx: &Context<Self>) -> AnyElement {
@@ -471,7 +457,7 @@ impl FreshSettings {
         })
     }
 
-    fn good_notices(good: &Good, lang: Lang) -> Vec<AnyElement> {
+    pub(super) fn good_notices(good: &Good, lang: Lang) -> Vec<AnyElement> {
         let runtime = (!app_kernel::supports_runtime(good.runtime)).then(|| Text::plain("runtime", Word::NodeUnavailable.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3).into_any_element());
         let barred = is_barred(good).then(|| Text::plain("barred", Word::ShopBarred.shared(lang)).size(Size::S).paint(Tone::Warn).into_any_element());
         runtime
@@ -481,22 +467,6 @@ impl FreshSettings {
             .chain(barred)
             .chain(good.hitch.as_ref().filter(|_| good.moved.is_none()).map(|why| hitch(why, lang)))
             .collect()
-    }
-
-    fn good_detail(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let icon = good.icon.clone().unwrap_or_else(|| IconSource::Name("puzzle".into()));
-        let head = div().w_full().flex().items_center().gap(unit(12.0))
-            .child(Icon::new(icon).size(Size::Xl).paint(Tone::Accent))
-            .child(div().flex_1().min_w_0().child(Text::plain("title", said(&good.title, lang)).bold(true).size(Size::L)))
-            .children(good.installed.is_some().then(|| self.good_settings(good, lang, cx)))
-            .children(self.put_button(good, lang, cx));
-        Stack::new(SharedString::from(format!("detail-{}", good.id)))
-            .gap(Size::M)
-            .child(head)
-            .child(Text::plain("summary", said(&good.summary, lang)).size(Size::S).paint(Tone::Dim))
-            .children(Self::good_notices(good, lang))
-            .child(self.more_of(good, lang, cx))
-            .into_any_element()
     }
 
     pub(super) fn put_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
@@ -567,10 +537,8 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    fn more_of(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let size = format!("{:.1} MB · {} · {} · {}", (good.size as f64 / MEGABYTE).max(0.1), Word::runtime(good.runtime).text(lang), good.publisher, good.id);
-        let notes = said(&good.notes, lang);
-        let betas = (good.installed.is_some() && (good.beta || good.has_beta)).then(|| {
+    pub(super) fn beta_toggle(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Toggle> {
+        (good.installed.is_some() && (good.beta || good.has_beta)).then(|| {
             let (this, plugin) = (cx.weak_entity(), good.id.clone());
             Toggle::new("beta", Word::ShopBeta.shared(lang), good.beta).hint(Word::ShopBetaHelp.shared(lang)).on_change(move |on, _, cx| {
                 let plugin = plugin.clone();
@@ -585,7 +553,13 @@ impl FreshSettings {
                     this.reload(cx);
                 });
             })
-        });
+        })
+    }
+
+    fn more_of(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let size = format!("{:.1} MB · {} · {} · {}", (good.size as f64 / MEGABYTE).max(0.1), Word::runtime(good.runtime).text(lang), good.publisher, good.id);
+        let notes = said(&good.notes, lang);
+        let betas = self.beta_toggle(good, lang, cx);
         let uses = abilities::listed(good.needs.iter().map(String::as_str), good.runtime, lang)
             .map(|lines| Stack::new("uses").gap(Size::Xs).child(Text::plain("heading", Word::Abilities.shared(lang)).size(Size::S).bold(true)).child(lines));
         Stack::new("more").gap(Size::M)

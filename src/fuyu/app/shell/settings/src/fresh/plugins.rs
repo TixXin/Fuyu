@@ -169,13 +169,15 @@ pub(super) struct Shelf {
     pub(super) held: HashMap<String, bool>,
     pub(super) scroll: ScrollHandle,
     pub(super) width: f32,
+    pub(super) peeked: Option<String>,
+    pub(super) peeking: bool,
     visible: RefCell<HashMap<String, FocusHandle>>,
     revealed: Option<(usize, Room)>,
     room: Room,
     _heard: Subscription,
 }
 
-fn enabled(card: &Card) -> bool {
+pub(super) fn enabled(card: &Card) -> bool {
     supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. })
 }
 
@@ -213,6 +215,8 @@ impl Shelf {
             held: HashMap::new(),
             scroll: ScrollHandle::new(),
             width: 0.0,
+            peeked: None,
+            peeking: false,
             visible: RefCell::default(),
             revealed: None,
             room: Room::Narrow,
@@ -490,6 +494,7 @@ impl FreshSettings {
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
             .children((!is_bare).then(|| self.plugin_bar(lang, cx)))
             .child(self.plugin_options(lang, &Theme::of(cx), cx))
+            .child(self.detail_drawer(self.shelf.peeked.as_deref(), self.shelf.peeking, &Theme::of(cx), cx, |this| this.shelf.peeking = false))
             .child(div().flex_1().min_h_0().w_full().pb(unit(SideShell::INSET)).child(list)))
             .into_any_element()
     }
