@@ -196,6 +196,11 @@ words! {
     ToPlugins: "去打开插件", "Go to plugins";
     PlacesOff: "{} 个插件停着，打开后会出现在这里", "{} plugins are off. They show up here once they are on";
     RestoreSkipped: "还有 {} 项要到它的页面里改", "{} more have to be changed on their own pages";
+    RestoreOnPage: "去设置", "Open";
+    RestoreKeep: "跳过「去设置」项，保留布局和规则。", "Restore skips “Open” rows to keep layouts and rules.";
+    RestoreExceptions: "全屏例外", "Exclusions";
+    RestoreRules: "软件名单", "App rules";
+    RestoreFinishEdit: "请先完成当前编辑，再打开设置。", "Finish editing before opening settings.";
     GestureSkipped: "跳过 {} 个手势，以免清掉插件命令。点对应行查看", "Skipped {} to protect gesture commands. Open each row to review";
     SearchTotal: "共 {} 项", "{} results";
     Uninstalled: "已卸载 {}", "{} was uninstalled";
