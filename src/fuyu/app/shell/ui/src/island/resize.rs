@@ -46,6 +46,8 @@ pub(super) struct Resize {
     alt: bool,
     pub menu: bool,
     owner: Option<menu::Menu>,
+    bar_round: u64,
+    bar_menu: Option<bar::Menu>,
     pub released: bool,
 }
 
@@ -149,7 +151,7 @@ impl Island {
     }
 
     pub(crate) fn reset_grip(&mut self) {
-        self.resize = Resize::default();
+        self.resize = Resize { bar_round: self.resize.bar_round, ..Resize::default() };
     }
 
     pub(super) fn resize_alt(&mut self, alt: bool, cx: &mut Context<Self>) {
