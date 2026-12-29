@@ -22,6 +22,7 @@ mod look;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
 mod more;
+mod mount_focus;
 mod notices;
 mod nearby;
 mod pace;
@@ -133,6 +134,7 @@ pub struct Island {
     cut_around: Option<Outline>,
     pointer_was_in_window: bool,
     keyboard: Keyboard,
+    mount_focus: mount_focus::MountFocus,
     pub(crate) fullscreen: Fullscreen,
     pub(crate) low_power: bool,
     pub(crate) follow: Follow,
@@ -232,6 +234,7 @@ impl Island {
             cut_around: None,
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
+            mount_focus: Default::default(),
             fullscreen: Fullscreen::default(),
             low_power: false,
             follow: Follow::default(),
@@ -435,6 +438,7 @@ impl Island {
     }
 
     fn report_page(&mut self, cx: &mut App) {
+        self.check_mount_focus();
         self.report_headers(cx);
         let showing = self.showing_page().map(|page| page.key.clone());
         if self.is_hidden() || showing != self.seen {
@@ -610,10 +614,7 @@ impl Island {
         self.leave_pause();
         self.live = Default::default();
         self.outside = Default::default();
-        if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {
-            signals.follow_presses(false);
-        }
-        self.window.set(self.relay);
+        self.disconnect_window();
         self.carrying = None;
         self.resize = Default::default();
         self.paging = Default::default();

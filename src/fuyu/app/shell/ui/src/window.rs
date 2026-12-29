@@ -145,6 +145,19 @@ impl IslandWindows {
         if self.attached() {
             return Ok(());
         }
+        self.attach_panel(cx).await.inspect_err(|_| self.cancel_attach(cx))
+    }
+
+    fn cancel_attach(&self, cx: &mut AsyncApp) {
+        drop(self.route.relay.update(cx, |island, _, _| {
+            island.cancel_mount_focus();
+            if island.has_panel() {
+                island.unseat();
+            }
+        }));
+    }
+
+    async fn attach_panel(&self, cx: &mut AsyncApp) -> Result<(), String> {
         let (signals, told) = (self.signals.clone(), self.told.clone());
         let model = self.route.relay.update(cx, |_, _, cx| cx.entity())
             .map_err(|error| error.to_string())?;
@@ -167,14 +180,12 @@ impl IslandWindows {
             model
         })).await.map_err(|error| error.to_string())?;
         let ready = handle.update(cx, |island, window, cx| {
-            if !island.has_panel() {
+            if island.seat().is_none_or(|seat| !seat.panel.alive()) {
                 window.remove_window();
                 return false;
             }
             island.show(true, window, cx);
-            if island.is_open() {
-                island.move_keyboard(app_shell_native::Reason::Asked, window, cx);
-            }
+            island.finish_mount(window, cx);
             true
         }).unwrap_or(false);
         if !ready {
@@ -301,6 +312,8 @@ impl Island {
         let changed = self.is_hidden() == on;
         if on {
             self.set_hidden(false);
+        } else {
+            self.cancel_mount_focus();
         }
         self.appear(on, window, cx);
         if changed {
@@ -310,6 +323,7 @@ impl Island {
     }
 
     pub fn close_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_mount_focus();
         self.appear(false, window, cx);
         self.stop_showing(cx);
     }
