@@ -11,15 +11,12 @@ use app_kit::{
     toggle::Toggle,
     unit,
 };
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
 use super::{FreshSettings, abilities, body::headed, pages, plugin_trail, plugins::{self, views::{Category, say}}};
 use crate::{Card, Good, Word, card_state::{did, state}, spec::said};
 
-const WIDE_FROM: f32 = 700.0;
-const WIDE: f32 = 620.0;
-const NARROW: f32 = 400.0;
-const SIDE: f32 = 200.0;
+const WIDE: f32 = 400.0;
 const ICON: f32 = 48.0;
 const TRAIL_SHOWN: usize = 3;
 const MEGABYTE: f64 = 1024.0 * 1024.0;
@@ -29,10 +26,6 @@ pub(super) struct Sheet {
     pub(super) head: AnyElement,
     pub(super) body: AnyElement,
     pub(super) foot: Option<AnyElement>,
-}
-
-pub(super) fn is_wide(width: f32) -> bool {
-    width >= WIDE_FROM
 }
 
 struct Shown<'a> {
@@ -79,24 +72,20 @@ impl Shown<'_> {
         self.good.is_some_and(|good| good.can_update)
     }
 
-    fn version(&self, arrow: bool) -> String {
+    fn version(&self) -> String {
         let installed = self.card.map(|card| card.version.clone()).or_else(|| self.good.and_then(|good| good.installed.clone()));
         let offered = self.good.map(|good| good.version.clone());
-        match (installed, offered) {
-            (Some(installed), Some(offered)) if arrow && self.can_update() => format!("{installed} → {offered}"),
-            (Some(installed), _) => installed,
-            (None, offered) => offered.unwrap_or_default(),
-        }
+        installed.or(offered).unwrap_or_default()
     }
 
     fn id(&self) -> String {
         self.card.map(|card| card.plugin.clone()).or_else(|| self.good.map(|good| good.id.clone())).unwrap_or_default()
     }
 
-    fn facts(&self, lang: Lang, all: bool) -> Vec<(SharedString, SharedString)> {
+    fn facts(&self, lang: Lang) -> Vec<(SharedString, SharedString)> {
         let runtime = self.card.map(|card| card.runtime).or_else(|| self.good.map(|good| good.runtime));
         let categories = self.good.map(|good| &good.categories).or_else(|| self.card.map(|card| &card.categories));
-        let mut facts = vec![(say(lang, ("版本", "Version")), self.version(all).into())];
+        let mut facts = vec![(say(lang, ("版本", "Version")), self.version().into())];
         if let Some(good) = self.good {
             facts.push((say(lang, ("大小", "Size")), format!("{:.1} MB", (good.size as f64 / MEGABYTE).max(0.1)).into()));
         }
@@ -106,9 +95,6 @@ impl Shown<'_> {
         if let Some(categories) = categories {
             facts.push((say(lang, ("分类", "Category")), Category::of(categories).name(lang)));
         }
-        if all {
-            facts.push((say(lang, ("发布者", "Publisher")), self.author(lang)));
-        }
         facts
     }
 }
@@ -116,12 +102,11 @@ impl Shown<'_> {
 impl FreshSettings {
     pub(super) fn detail_drawer(&self, id: Option<&str>, open: bool, theme: &Theme, cx: &Context<Self>, close: fn(&mut Self)) -> AnyElement {
         let lang = theme.lang;
-        let wide = is_wide(self.shelf.width);
-        let sheet = id.and_then(|id| self.detail(id, wide, theme, cx));
+        let sheet = id.and_then(|id| self.detail(id, theme, cx));
         let title = sheet.as_ref().map_or_else(|| Word::PluginDetails.shared(lang), |sheet| sheet.title.clone());
         let this = cx.weak_entity();
         let mut drawer = Drawer::new("plugin-detail", title, Word::Close.shared(lang), open && sheet.is_some())
-            .width(if wide { WIDE } else { NARROW })
+            .width(WIDE)
             .on_close(move |_, cx| {
                 let _ = this.update(cx, |this, cx| {
                     close(this);
@@ -137,7 +122,7 @@ impl FreshSettings {
         div().absolute().child(drawer).into_any_element()
     }
 
-    pub(super) fn detail(&self, id: &str, wide: bool, theme: &Theme, cx: &Context<Self>) -> Option<Sheet> {
+    pub(super) fn detail(&self, id: &str, theme: &Theme, cx: &Context<Self>) -> Option<Sheet> {
         let lang = theme.lang;
         let shown = Shown {
             card: self.known.facts.card(id),
@@ -148,29 +133,16 @@ impl FreshSettings {
         }
         let title = shown.title(lang);
         let head = self.detail_head(&shown, theme, cx);
-        let main = self.detail_main(&shown, wide, theme, cx);
-        let (body, foot) = if wide {
-            let actions = self.detail_actions(&shown, lang, cx);
-            let side = div().flex_none().w(unit(SIDE)).flex().flex_col().gap(theme.space(Size::M)).p(theme.space(Size::M))
-                .bg(theme.colors.sunken).rounded(theme.radius(app_kit::Radius::Large))
-                .children(actions)
-                .child(Facts::new(shown.facts(lang, true)).stacked(true))
-                .child(Text::plain("id", shown.id()).size(Size::Xs).paint(Tone::Dim).selectable(true));
-            let columns = div().w_full().flex().items_start().gap(theme.space(Size::L))
-                .child(div().flex_1().min_w_0().child(main))
-                .child(side);
-            (columns.into_any_element(), None)
-        } else {
-            let mut actions = self.detail_actions(&shown, lang, cx).into_iter();
-            let row = actions.next().map(|first| {
-                div().w_full().flex().items_center().gap(theme.space(Size::S))
-                    .child(div().flex_1().min_w_0().child(first))
-                    .children(actions.map(|action| div().flex_none().child(action)))
-                    .into_any_element()
-            });
-            let tail = Text::plain("id", shown.id()).size(Size::Xs).paint(Tone::Dim).selectable(true);
-            (div().w_full().flex().flex_col().gap(theme.space(Size::L)).child(main).child(tail).into_any_element(), row)
-        };
+        let main = self.detail_main(&shown, theme, cx);
+        let mut actions = self.detail_actions(&shown, lang, cx).into_iter();
+        let foot = actions.next().map(|first| {
+            div().w_full().flex().items_center().gap(theme.space(Size::S))
+                .child(div().flex_1().min_w_0().child(first))
+                .children(actions.map(|action| div().flex_none().child(action)))
+                .into_any_element()
+        });
+        let tail = Text::plain("id", shown.id()).size(Size::Xs).paint(Tone::Dim).selectable(true);
+        let body = div().w_full().flex().flex_col().gap(theme.space(Size::L)).child(main).child(tail).into_any_element();
         Some(Sheet { title, head, body, foot })
     }
 
@@ -225,7 +197,7 @@ impl FreshSettings {
         actions
     }
 
-    fn detail_main(&self, shown: &Shown, wide: bool, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    fn detail_main(&self, shown: &Shown, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let notices = shown.good.map(|good| Self::good_notices(good, lang)).unwrap_or_default();
         let notes = shown.good.map(|good| (good, said(&good.notes, lang))).filter(|(_, notes)| !notes.is_empty()).map(|(good, notes)| {
@@ -244,7 +216,7 @@ impl FreshSettings {
             .children(notices)
             .children(shown.card.and_then(|card| Self::plugin_off(card, theme)))
             .child(Text::plain("summary", shown.summary(lang)).size(Size::S))
-            .when(!wide, |made| made.child(Facts::new(shown.facts(lang, false))))
+            .child(Facts::new(shown.facts(lang)))
             .children(notes)
             .children(abilities.map(|lines| headed(Word::Abilities.shared(lang), lines, theme)))
             .children(shown.card.and_then(|card| self.plugin_services(card, theme, cx)))

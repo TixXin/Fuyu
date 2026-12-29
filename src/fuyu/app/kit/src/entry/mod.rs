@@ -98,7 +98,7 @@ impl RenderOnce for Entry {
         let words = match shape {
             Shape::Row => words.flex_1().when(!note.is_empty(), |made| made.child(div().cut().sized(&theme, Size::S).text_color(colors.dim).child(note))),
             Shape::Compact => words.flex_1(),
-            Shape::Tile => words.w_full().when(!note.is_empty(), |made| made.child(Text::plain("note", note).size(Size::S).paint(Tone::Dim).lines(2))),
+            Shape::Tile => words.w_full().when(!note.is_empty(), |made| made.child(Text::plain("note", note).size(Size::S).paint(Tone::Dim).lines(2).expands(false))),
         };
         let icon = icon.map(|icon| Icon::new(icon).size(if shape == Shape::Compact { Size::M } else { Size::L }).paint(Tone::Dim));
         let after = div().id("after").flex_none().flex().items_center().gap(unit(8.0)).on_click(|_, _, cx| cx.stop_propagation()).children(after);

@@ -2,7 +2,7 @@ use app_kernel::{Status, Why, supports_runtime};
 use app_kit::{
     Lang, Size, Tone,
     badge::{Badge, BadgeKind},
-    button::{Button, ButtonStyle},
+    button::Button,
     entry::{Entry, Shape},
     icon::{Icon, IconSource},
     stack::Stack,
@@ -96,6 +96,14 @@ impl Row {
                 this.enter(pages::plugin_page(&plugin).into(), window, cx);
             });
         };
+        let (to, plugin) = (this.clone(), self.plugin.clone());
+        let peek = move |_: &mut Window, cx: &mut App| {
+            let _ = to.update(cx, |this, cx| {
+                this.shelf.peeked = Some(plugin.clone());
+                this.shelf.peeking = true;
+                cx.notify();
+            });
+        };
         let note = match (&self.twin, self.summary.is_empty()) {
             (Some(twin), false) if room != Room::Narrow => format!("{twin} · {}", self.summary),
             (Some(twin), _) => twin.to_string(),
@@ -111,7 +119,10 @@ impl Row {
             .name(name)
             .focus(focus)
             .note(note)
-            .on_press(open.clone());
+            .on_press({
+                let (open, split) = (open.clone(), view == View::Split);
+                move |window, cx| if split { open(window, cx) } else { peek(window, cx) }
+            });
         if !self.official && view != View::Split {
             entry = entry.badge(Word::ShownCommunity.shared(lang), Tone::Accent);
         }
@@ -124,16 +135,6 @@ impl Row {
         }
         if room != Room::Narrow || view != View::List {
             entry = entry.icon(self.icon.clone());
-        }
-        if view != View::Split {
-            let (to, plugin) = (this.clone(), self.plugin.clone());
-            entry = entry.after(Button::icon_only("info", "info", self.name(Word::PluginDetails, lang)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |_, cx| {
-                let _ = to.update(cx, |this, cx| {
-                    this.shelf.peeked = Some(plugin.clone());
-                    this.shelf.peeking = true;
-                    cx.notify();
-                });
-            }));
         }
         if view == View::Split {
             if self.on {
