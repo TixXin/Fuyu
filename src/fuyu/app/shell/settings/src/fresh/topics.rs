@@ -1,27 +1,20 @@
 pub(super) mod confirm;
 pub(super) mod docks;
 pub(super) mod gestures;
+mod change;
+mod sections;
 
 use std::{path::PathBuf, sync::Arc};
 use std::{collections::HashMap, time::Duration};
 
-use app_kit::{
-    Lang, Theme, Tone,
-    button::Button,
-    empty::{Empty, EmptyKind},
-    form::{Control, Field, FormEvent, FormSpec, FormTyped, Section, Value},
-    unit,
-};
+use app_kit::{Lang, Theme, button::Button, empty::{Empty, EmptyKind}, form::{FormEvent, FormTyped, Value}, unit};
 use futures::{StreamExt, channel::mpsc::unbounded};
-use gpui::{
-    AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div,
-};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div};
 
 use super::{FreshSettings, before::Before, body::said, motion, pages, undo::{MOST, UndoOf}, ways};
 use crate::{
-    Source, Watching, Word, commands, deputy, desktop,
-    pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
-    permissions, phones, proxy, spec, startup, updates,
+    Source, Watching, Word, deputy, desktop, pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS}, permissions,
+    proxy, spec, updates,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,9 +56,7 @@ impl Done {
     }
 }
 
-const MANY: usize = 16;
 const HOME_PAGE: &str = "fuyu#home";
-const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", docks::PREFIX, "island/collapse_by_page."];
 
 #[derive(Default)]
 pub(super) struct Topics {
@@ -79,164 +70,7 @@ pub(super) struct Topics {
     watching: Option<(Watching, Task<()>)>,
 }
 
-fn spread(field: &mut Field) {
-    if let Control::Select { options, value, .. } = &field.control {
-        field.control = Control::Choice { options: options.clone(), value: value.clone(), cards: false };
-    }
-}
-
-fn keeps_help(key: &str, island: &app_shell_core::settings::IslandSettings) -> bool {
-    key == "island/collapse" && island.collapse == app_shell_core::open::collapse::CollapseMode::Outside
-        || key == "island/gestures.double_click" && island.gestures.double_click != app_shell_core::bar::gestures::Gesture::Nothing
-        || key.starts_with("island/scenes.apps.action.")
-}
-
 impl FreshSettings {
-    pub(super) fn topic_sections(&self, lang: Lang) -> Vec<Section> {
-        if self.at == pages::HOME {
-            if self.side_shown() == app_shell_core::settings::Side::Peek {
-                let mut sections = old::find("opening").map(|page| page.sections(&self.known.now(lang))).unwrap_or_default();
-                for section in &mut sections {
-                    section.fields.retain(|field| field.key.starts_with("island/peek.") || field.key == "island/peek_auto_expand_ms");
-                }
-                sections.retain(|section| !section.fields.is_empty());
-                return sections;
-            }
-            let mut sections = self.idle_sections(lang);
-            sections.extend(self.moved_sections("bar", lang).map(|section| Section { title: Word::BarLooks.shared(lang), ..section }));
-            return sections;
-        }
-        let now = self.known.now(lang);
-        let mut sections: Vec<_> = pages::sources(&self.at).iter().filter_map(|id| old::find(id)).flat_map(|page| page.sections(&now)).collect();
-        for section in &mut sections {
-            section.fields.retain(|field| pages::stays(&self.at, &field.key) && !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key) && pages::moved(&field.key).is_none());
-        }
-        sections.retain(|section| !section.fields.is_empty());
-        match self.at.as_ref() {
-            pages::BAR | pages::OPEN_PANEL | pages::GLANCE_SIZE => {
-                if let Some(first) = sections.first_mut() {
-                    first.title = pages::title(&self.at, &[], lang, &self.panels.layout);
-                }
-            }
-            pages::MOTION => sections.iter_mut().flat_map(|section| &mut section.fields).filter(|field| field.key == "island/motion.preset").for_each(spread),
-            _ => {}
-        }
-        match self.at.as_ref() {
-            pages::OPEN_PANEL => sections.extend(self.moved_sections(old::LOOK, lang)),
-            page if pages::gathers(page) => {
-                let from = if page == pages::GESTURES { ["bar", SHORTCUTS, "opening", "tuck"] } else { ["opening", "tuck", "bar", SHORTCUTS] };
-                sections = from.into_iter().flat_map(|from| self.moved_sections(from, lang)).collect();
-                let name = pages::title(page, &[], lang, &self.panels.layout);
-                for section in sections.iter_mut().filter(|section| section.title == name) {
-                    section.title = SharedString::default();
-                }
-            }
-            _ => {}
-        }
-        sections.retain(|section| !section.fields.is_empty());
-        if self.at == PROVIDERS && !sections.is_empty() && !self.known.facts.hooks.iter().any(|hook| hook.able.len() > 1) {
-            let none = Control::Status { text: Word::DefaultsNone.shared(lang), tone: Tone::Dim };
-            sections.push(Section {
-                fields: vec![
-                    Field::new("defaults/none", crate::spec::text(lang, "审批接管", "Approval handlers"), none)
-                        .help(crate::spec::text(lang, "多个插件支持同一 AI 的审批时，在这里挑一个", "When multiple plugins handle approvals for the same AI, choose one here")),
-                ],
-                ..Section::default()
-            });
-        }
-        if pages::is_tab(&self.at) {
-            for section in &mut sections {
-                section.hint = SharedString::default();
-                for field in &mut section.fields {
-                    if !keeps_help(&field.key, &self.known.island) {
-                        field.help = SharedString::default();
-                    }
-                }
-            }
-        }
-        for section in &mut sections {
-            self.tidy_plugins(section, lang);
-        }
-        if self.at == old::WINGS && !crate::wings::is_on(&self.known.wings) && let Some(section) = sections.first_mut() {
-            section.hint = Word::WingsOffHint.text(lang).replace("{}", &self.known.facts.pages.len().to_string()).into();
-        }
-        if self.at == super::open_apps::PAGE {
-            self.offer_apps(&mut sections, lang);
-        }
-        if pages::is_shortcuts(&self.at) {
-            let is_habit = |section: &Section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_)));
-            for section in sections.iter_mut().filter(|section| is_habit(section)) {
-                section.title = Word::KeysArrows.shared(lang);
-            }
-            sections.sort_by_key(is_habit);
-            self.known.lock_keys(sections.iter_mut().flat_map(|section| &mut section.fields), lang);
-        }
-        sections
-    }
-
-    fn moved_sections(&self, from: &str, lang: Lang) -> impl Iterator<Item = Section> + use<'_> {
-        let made = old::find(from).map(|page| page.sections(&self.known.now(lang))).unwrap_or_default();
-        made.into_iter().filter_map(|mut section| {
-            section.fields.retain(|field| pages::moved(&field.key) == Some(self.at.as_ref()) || pages::card_of(&self.at) == Some(field.key.as_ref()));
-            (!section.fields.is_empty()).then_some(section)
-        })
-    }
-
-    fn tidy_plugins(&self, section: &mut Section, lang: Lang) {
-        let place = |field: &app_kit::form::Field| ROWS.iter().find_map(|rows| field.key.strip_prefix(rows)).map(str::to_owned);
-        if section.fields.is_empty() || !section.fields.iter().all(|field| place(field).is_some()) {
-            return;
-        }
-        section.fields.sort_by_cached_key(|field| {
-            let home = match field.key.strip_prefix(docks::PREFIX) {
-                Some(page) => page == HOME_PAGE,
-                None => field.key.ends_with(HOME_PAGE),
-            };
-            (!home, self.order_of(&field.title, lang))
-        });
-        let facts = &self.known.facts;
-        for field in &mut section.fields {
-            if docks::handles(&field.key) {
-                field.title = docks::label(facts, &field.key, &field.title, lang);
-                continue;
-            }
-            let owner = place(field).map(|key| facts.owner(&key)).unwrap_or_default();
-            if field.help.is_empty() && let Some(apart) = facts.card(&owner).and_then(|card| facts.told_apart(card, lang)) {
-                field.help = apart;
-            }
-        }
-    }
-
-    pub(super) fn topic_spec(&self, theme: &Theme) -> Option<FormSpec> {
-        let lang = theme.lang;
-        if pages::sources(&self.at).is_empty() && !pages::gathers(&self.at) {
-            return None;
-        }
-        let mut sections = self.topic_sections(lang);
-        if pages::has_ways(&self.at) {
-            for section in &mut sections {
-                section.fields.retain(|field| !pages::is_card(&field.key));
-            }
-            ways::exceptions(&mut sections, self.known.island.collapse, lang);
-            sections.retain(|section| !section.fields.is_empty());
-        }
-        if self.at == pages::MOTION {
-            motion::beside_cards(&mut sections, self.curves_open, theme, self.known.island.motion);
-        }
-        if self.at == pages::GESTURES {
-            self.bind_gestures(&mut sections, lang);
-        } else if self.at == old::WINGS {
-            self.bind_docks(&mut sections, lang);
-        }
-        let grows = matches!(self.at.as_ref(), old::DESKTOP | old::WINGS | old::TRAY);
-        let rows: usize = sections.iter().map(|section| section.fields.len()).sum();
-        Some(FormSpec {
-            name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
-            sections,
-            search: self.at == pages::PLUGIN_KEYS || grows && rows > if self.at == old::TRAY { MANY / 2 } else { MANY },
-        })
-    }
-
     pub(super) fn leave_topic(&mut self, stays: bool) {
         if !stays {
             self.forget_topic();
@@ -529,143 +363,6 @@ impl FreshSettings {
             self.can_undo(UndoOf::Topic);
         }
         cx.notify();
-    }
-
-    pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if docks::handles(key) {
-            self.choose_dock(key, value, window, cx);
-            return false;
-        }
-        if gestures::handles(key) {
-            return false;
-        }
-        let text = || if let Value::Text(text) = value { Some(text.to_string()) } else { None };
-        if key == startup::KEY {
-            return self.restore_login(value, window, cx);
-        } else if key == super::general::SHOW {
-            return self.restore_show(value, window, cx);
-        } else if key == updates::CHANNEL {
-            let beta = text().as_deref() == Some("beta");
-            if let Some(news) = &mut Arc::make_mut(&mut self.known.facts).updates {
-                news.beta = beta;
-            }
-            self.tell(move |source| source.take_beta_updates(beta).map(|()| None), window, cx);
-        } else if key == deputy::KEY {
-            self.choose_deputy(text().filter(|id| !id.is_empty()), window, cx);
-        } else if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
-            let (Some(chosen), agent) = (text(), agent.to_owned()) else { return false };
-            if let Some(hook) = Arc::make_mut(&mut self.known.facts).hooks.iter_mut().find(|hook| hook.agent == agent) {
-                hook.taker = Some(chosen.clone());
-            }
-            self.tell(move |source| source.choose_hooks(&agent, &chosen).map(|()| None), window, cx);
-        } else if let Some(public) = key.strip_prefix(phones::PREFIX) {
-            let (Value::Flag(may), public) = (value.clone(), public.to_owned()) else { return false };
-            if let Some(phone) = Arc::make_mut(&mut self.known.facts).phones.iter_mut().find(|phone| phone.public == public) {
-                phone.may_allow = may;
-            }
-            self.tell(move |source| source.let_phone_allow(&public, may).map(|()| None), window, cx);
-        } else if commands::parts(key).is_some() {
-            let Some(keys) = text() else { return false };
-            return self.set_keys(key, keys, window, cx);
-        } else if key == proxy::PASSWORD {
-            let Value::Text(text) = value else { return false };
-            let password = Some(text.to_string()).filter(|text| !text.is_empty());
-            let has_password = password.is_some();
-            let lang = Theme::of(cx).lang;
-            let title = crate::row::say(("密码", "Password"), lang);
-            self.changes += 1;
-            self.problem = None;
-            self.save(
-                move |source| source.set_proxy_password(password.as_deref()),
-                move |this, result, window, cx| {
-                    match result {
-                        Ok(()) => {
-                            Arc::make_mut(&mut this.known.facts).proxy_password = Some(has_password);
-                            this.remember_as(proxy::PASSWORD.into(), title, None, Stage::Saved, cx);
-                        }
-                        Err(why) => this.say_problem(Word::NotSaved, &why, cx),
-                    }
-                    this.fill(window, cx);
-                    this.panels.look_again(cx);
-                },
-                window,
-                cx,
-            );
-            return false;
-        } else if key.starts_with(proxy::PREFIX) {
-            let is_host = key == "proxy/host";
-            match self.known.keep_proxy(key, value) {
-                Ok(Some(write)) => {
-                    self.topics.typed.clear();
-                    self.tell(write, window, cx);
-                }
-                Ok(None) => {
-                    let lang = Theme::of(cx).lang;
-                    if is_host && self.known.draft.drops_credentials() {
-                        self.problem = Some(super::changes::Problem {
-                            what: crate::row::say(("链接里的账号和密码不会自动保存", "Credentials in the link are not saved automatically"), lang),
-                            why: crate::row::say(("请在下方「用户名」和「密码」栏重新填写并确认", "Re-enter and confirm them in User name and Password below"), lang),
-                            is_note: true,
-                        });
-                    } else {
-                        self.problem = None;
-                    }
-                    self.fill(window, cx);
-                    return false;
-                }
-                Err(why) => {
-                    self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx);
-                    self.fill(window, cx);
-                    return false;
-                }
-            }
-        } else if let Some(write) = self.written(key, value) {
-            self.tell(write, window, cx);
-            if key.starts_with(desktop::PREFIX) {
-                self.reload(cx);
-            }
-            if pages::is_on_bar(key) {
-                self.idle_placed(window, cx);
-            }
-        } else {
-            self.problem = None;
-            self.fill(window, cx);
-            return false;
-        }
-        true
-    }
-
-    pub(super) fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let deputy = &mut Arc::make_mut(&mut self.known.facts).deputy;
-        deputy.chosen.clone_from(&chosen);
-        deputy.lapsed = None;
-        self.tell(move |source| source.choose_deputy(chosen.as_deref()).map(|()| None), window, cx);
-    }
-
-    pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use crate::Stage;
-        let version = match self.known.facts.updates.as_ref().map(|news| &news.stage) {
-            Some(Stage::Idle) => None,
-            Some(Stage::Ready(version) | Stage::Portable(version)) => Some(version.clone()),
-            _ => return,
-        };
-        self.tell(move |source| {
-            source.pick_update(version);
-            Ok(None)
-        }, window, cx);
-        self.reload(cx);
-    }
-
-    fn open_permission(&mut self, name: String, cx: &mut Context<Self>) {
-        self.problem = None;
-        cx.notify();
-        let source = std::sync::Arc::clone(&self.source);
-        cx.spawn(async move |this, cx| {
-            let opened = cx.background_spawn(async move { source.open_permission(&name) }).await;
-            if let Err(why) = opened {
-                let _ = this.update(cx, |this, cx| this.say_problem(Word::NotDone, &why, cx));
-            }
-        }).detach();
     }
 
     pub(super) fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
