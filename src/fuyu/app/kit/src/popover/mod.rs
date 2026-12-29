@@ -3,7 +3,7 @@ use std::{rc::Rc, time::Duration};
 use gpui::{AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, div, prelude::FluentBuilder};
 use gpui_base::input::Escape;
 
-use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, notify_later, popup, raise, sheet, watch_bounds}, shortcut::on_floor, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
+use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, notify_later, popup, raise, sheet, watch_bounds}, shortcut::{EditorFocus, editor_focus, has_active_confirmation, on_floor, try_cancel_confirmation}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
 
 const WIDE: f32 = 320.0;
 
@@ -40,12 +40,14 @@ struct Shown {
     open: bool,
     target: Bounds<Pixels>,
     inside: FocusHandle,
+    end: FocusHandle,
     outside: FocusHandle,
     before: Option<FocusHandle>,
     over: (bool, bool),
     wait: Option<Task<()>>,
     tell: Option<Choose<bool>>,
     held: Option<bool>,
+    trapping: bool,
     _left: Subscription,
 }
 
@@ -111,6 +113,9 @@ impl Shown {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let inside = cx.focus_handle();
         let left = cx.on_focus_out(&inside, window, |this, _, window, cx| {
+            if this.trapping {
+                return;
+            }
             if window.focused(cx).is_some() {
                 if !on_floor(window, cx) {
                     this.before = None;
@@ -118,7 +123,7 @@ impl Shown {
                 this.set(false, window, cx);
             }
         });
-        Self { open: false, target: Bounds::default(), inside, outside: cx.focus_handle(), before: None, over: (false, false), wait: None, tell: None, held: None, _left: left }
+        Self { open: false, target: Bounds::default(), inside, end: cx.focus_handle(), outside: cx.focus_handle(), before: None, over: (false, false), wait: None, tell: None, held: None, trapping: false, _left: left }
     }
 
     fn set(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -194,9 +199,9 @@ impl RenderOnce for Popover {
                 }
             }
         });
-        let (open, target, inside, outside) = {
+        let (open, target, inside, end, outside) = {
             let state = state.read(cx);
-            (state.open, state.target, state.inside.clone(), state.outside.clone())
+            (state.open, state.target, state.inside.clone(), state.end.clone(), state.outside.clone())
         };
         let waits = (theme.motion.rest, theme.motion.rest);
         let how = self.how;
@@ -228,6 +233,10 @@ impl RenderOnce for Popover {
             } else {
                 content
             };
+            let (next_state, prev_state, next_inside, prev_inside, prev_end) = (
+                state.downgrade(), state.downgrade(), inside.clone(), inside.clone(), end.clone(),
+            );
+            let is_middle_trap = self.middle && takes;
             let inner = div()
                 .id("sheet")
                 .role(if takes { Role::Dialog } else { Role::Tooltip })
@@ -237,6 +246,41 @@ impl RenderOnce for Popover {
                 .overflow_y_scroll()
                 .when(!self.bare, |made| made.p(theme.space(Size::L)))
                 .child(content)
+                .when(is_middle_trap, |made| made.child(div().size_0().track_focus(&end)))
+                .when(is_middle_trap, |made| {
+                    made.on_action(move |_: &NextField, window, cx| {
+                        if editor_focus(window, cx) == EditorFocus::Composing {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        let _ = next_state.update(cx, |shown, _| shown.trapping = true);
+                        window.focus_next(cx);
+                        if !next_inside.contains_focused(window, cx) {
+                            window.focus(&next_inside, cx);
+                            window.focus_next(cx);
+                            if !next_inside.contains_focused(window, cx) {
+                                window.focus(&next_inside, cx);
+                            }
+                        }
+                        let _ = next_state.update(cx, |shown, _| shown.trapping = false);
+                    })
+                    .on_action(move |_: &PreviousField, window, cx| {
+                        if editor_focus(window, cx) == EditorFocus::Composing {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        let _ = prev_state.update(cx, |shown, _| shown.trapping = true);
+                        window.focus_prev(cx);
+                        if !prev_inside.contains_focused(window, cx) || prev_inside.is_focused(window) {
+                            window.focus(&prev_end, cx);
+                            window.focus_prev(cx);
+                            if !prev_inside.contains_focused(window, cx) {
+                                window.focus(&prev_inside, cx);
+                            }
+                        }
+                        let _ = prev_state.update(cx, |shown, _| shown.trapping = false);
+                    })
+                })
                 .on_mouse_down_out(move |event: &MouseDownEvent, window, cx| {
                     if !top() { return; }
                     let at = event.position;
@@ -259,11 +303,17 @@ impl RenderOnce for Popover {
                     })
                 })
                 .on_action(move |_: &Escape, window, cx| {
+                    if editor_focus(window, cx) == EditorFocus::Composing || has_active_confirmation(window, cx) {
+                        return;
+                    }
                     cx.stop_propagation();
                     let _ = escape.update(cx, |state, cx| state.set(false, window, cx));
                 })
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if plain_key(event) == Some("escape") {
+                    if plain_key(event) == Some("escape") && !event.is_held {
+                        if editor_focus(window, cx) == EditorFocus::Composing || try_cancel_confirmation(event, window, cx) {
+                            return;
+                        }
                         cx.stop_propagation();
                         let _ = key.update(cx, |state, cx| state.set(false, window, cx));
                     }

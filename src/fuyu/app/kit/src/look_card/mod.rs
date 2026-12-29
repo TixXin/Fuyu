@@ -5,7 +5,7 @@ use std::{rc::Rc, sync::Arc};
 use gpui::{App, Background, Bounds, Corners, Div, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, rgb, size, transparent_black};
 
 pub use self::reel::{Beat, Playing, Reel};
-use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Lettered, Press, Ring, plain_key}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -142,12 +142,13 @@ impl LookCard {
     }
 }
 
-fn play_key(card: &ElementId, is_playing: bool, hover: Hover, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+fn play_key(card: &ElementId, name: &SharedString, is_playing: bool, hover: Hover, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     let over = window.use_keyed_state((card.clone(), "over"), cx, |_, _| Tween::new(0.0));
     let near = over.read(cx).now(window, cx);
     let is_lit = is_playing || over.read(cx).target() > 0.5;
     let theme = Theme::of(cx);
     let (ground, ink) = if is_lit { (theme.colors.accent, theme.colors.on_accent) } else { (rgb(DARK_INK).opacity(0.45).into(), rgb(LIGHT_INK).into()) };
+    let (click, enter) = (Rc::clone(&hover), Rc::clone(&hover));
     let key = div()
         .size(unit(PLAY + PLAY_GROWS * near))
         .rounded_full()
@@ -162,6 +163,12 @@ fn play_key(card: &ElementId, is_playing: bool, hover: Hover, window: &mut Windo
         .child(Icon::new("play").size(Size::Xs).scale(0.8));
     div()
         .id((card.clone(), "play"))
+        .role(Role::Button)
+        .aria_label(name.clone())
+        .focusable()
+        .tab_stop(lively(cx))
+        .rounded_full()
+        .ring(&theme)
         .absolute()
         .bottom(unit(AROUND + NAMED * 0.5 - PLAY_REACH * 0.5))
         .left_0()
@@ -169,7 +176,7 @@ fn play_key(card: &ElementId, is_playing: bool, hover: Hover, window: &mut Windo
         .flex()
         .items_center()
         .justify_center()
-        .cursor_default()
+        .cursor_pointer()
         .on_hover(move |inside, window, cx| {
             over.update(cx, |over, cx| {
                 over.aim(f32::from(u8::from(*inside)), cx);
@@ -177,7 +184,16 @@ fn play_key(card: &ElementId, is_playing: bool, hover: Hover, window: &mut Windo
             });
             hover(*inside, window, cx);
         })
-        .on_click(|_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            click(!is_playing, window, cx);
+        })
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
+                cx.stop_propagation();
+                enter(!is_playing, window, cx);
+            }
+        })
         .child(key)
 }
 
@@ -246,7 +262,7 @@ impl RenderOnce for LookCard {
             None => scene.map(|(scene, wall)| (Beat::from(scene), wall)),
         };
         let along = self::reel::gone(playing, window, cx);
-        let play = on_hover.map(|hover| play_key(&id, playing.is_some(), hover, window, cx));
+        let play = on_hover.map(|hover| play_key(&id, &name, playing.is_some(), hover, window, cx));
         let told = played.as_ref().filter(|(beat, _)| beat.tag > 0.0 && !tag.is_empty()).map(|(beat, _)| (beat.scene.high, beat.tag));
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));

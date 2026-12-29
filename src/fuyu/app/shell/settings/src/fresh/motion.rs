@@ -44,6 +44,10 @@ const NUMBERED: (u64, u64, u64) = (500, 260, 1200);
 pub(super) const SWEEPS: u64 = (RESTS * 2.0 + SWEPT) as u64;
 pub(super) const NUMBERS: u64 = NUMBERED.0 + NUMBERED.1 * 2 + NUMBERED.2 * 2;
 
+pub(super) fn is_curve_points(key: &str) -> bool {
+    key.ends_with(OPEN_BEND) || key.ends_with(CLOSE_BEND)
+}
+
 pub(super) fn is_card(key: &str) -> bool {
     key == OPENS_LIKE || SIDED.iter().any(|ends| key.ends_with(ends)) || key.ends_with(SWEEP) || key.ends_with(NUMBER)
 }
@@ -206,7 +210,7 @@ impl FreshSettings {
                 }))
         }).collect::<Vec<_>>();
         let wall = LookWall::new(OPENS_LIKE, field.title, if narrow { 2 } else { COLUMNS }).cards(cards);
-        Some(headed(title, div().w_full().child(wall), theme))
+        Some(headed(title, self.highlight_card(OPENS_LIKE, wall, theme), theme))
     }
 
     pub(super) fn sides(&self, fields: &[Section], narrow: bool, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
@@ -301,7 +305,7 @@ impl FreshSettings {
                 let event = FormEvent::Change { key: key.clone(), value: Value::Number(value) };
                 let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
             });
-        Some(labelled(say(("速度", "Speed"), theme.lang), slider, theme))
+        Some(self.highlight_card(&field.key, labelled(say(("速度", "Speed"), theme.lang), slider, theme), theme))
     }
 
     fn pace_row(&self, fields: &[Section], ends: &str, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
@@ -314,7 +318,7 @@ impl FreshSettings {
                 let event = FormEvent::Change { key: key.clone(), value: Value::Text(id) };
                 let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
             });
-        Some(labelled(say(("曲线", "Curve"), theme.lang), select, theme))
+        Some(self.highlight_card(&field.key, labelled(say(("曲线", "Curve"), theme.lang), select, theme), theme))
     }
 
     fn curve_row(&self, fields: &[Section], ends: &str, direction: Direction, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
@@ -351,10 +355,9 @@ impl FreshSettings {
         let shown = self.curves_open.then(|| div().w_full().flex().flex_col().items_center().gap(theme.space(Size::Xs))
             .child(div().w_full().max_w(unit(PAD)).child(pad))
             .child(Text::plain(SharedString::from(format!("motion-{ends}-points")), numbers).size(Size::S).paint(Tone::Dim)).child(reset));
-        Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
+        Some(self.highlight_card(&field.key, div().w_full().flex().flex_col().gap(theme.space(Size::S))
             .child(self.curves_fold(ends, theme, cx))
-            .children(shown)
-            .into_any_element())
+            .children(shown), theme))
     }
 
     fn curves_fold(&self, ends: &str, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -390,9 +393,13 @@ impl FreshSettings {
         let sweep = sweeping(since(Act::Sweep));
         let numbered = numbering(since(Act::Number));
         let parts = [(SWEEP, Act::Sweep, sweep, SharedString::default()), (NUMBER, Act::Number, numbered, number)];
+        let mut matched = None;
         let cards = parts.into_iter().filter_map(|(ends, act, reel, tag)| {
             let (part, field) = Self::motion_field(fields, ends)?;
             title = Some(part);
+            if self.is_card_pointed(&field.key) {
+                matched = Some(field.key.clone());
+            }
             let Control::Toggle(is_on) = field.control else { return None };
             let (key, shown, picked) = (field.key.clone(), cx.weak_entity(), cx.weak_entity());
             Some(LookCard::new(SharedString::from(format!("motion-{ends}")), field.title, colors)
@@ -412,7 +419,11 @@ impl FreshSettings {
         }).collect::<Vec<_>>();
         let title = title?;
         let wall = LookWall::new("motion-desktops", title.clone(), PAIR).switches().cards(cards);
-        Some(headed(title, div().w_full().child(wall), theme))
+        let wall = match matched {
+            Some(key) => self.highlight_card(&key, wall, theme),
+            None => wall.into_any_element(),
+        };
+        Some(headed(title, wall, theme))
     }
 }
 

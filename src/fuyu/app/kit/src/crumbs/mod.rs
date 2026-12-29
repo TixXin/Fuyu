@@ -49,7 +49,8 @@ impl RenderOnce for Crumbs {
             .into_iter()
             .enumerate()
             .map(|(at, (crumb, label))| {
-                let came = window.use_keyed_state(ElementId::from((id.clone(), crumb.clone())), cx, |_, cx| {
+                let key = SharedString::from(format!("{crumb}:{at}"));
+                let came = window.use_keyed_state(ElementId::from((id.clone(), key)), cx, |_, cx| {
                     let mut came = Tween::new(0.0);
                     came.aim(1.0, cx);
                     came

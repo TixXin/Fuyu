@@ -8,9 +8,9 @@ mod wall;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
+use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
 
-use crate::{control::{Choose, Press, Tip}, popup::{notify_later, watch_bounds}, theme::{Theme, scope, unit}, tween::Tween};
+use crate::{control::{Choose, Press, Ring, Tip, plain_key}, popup::{notify_later, watch_bounds}, theme::{Theme, lively, scope, unit}, tween::Tween};
 
 use corner::Corner;
 use dock::Dock;
@@ -207,11 +207,16 @@ impl RenderOnce for DeskCard {
             let theme = worn.update(cx, |worn, cx| worn.wear(theme, window, cx));
             div().absolute().inset_0().child(scope(theme, div().size_full().child(inside)).still())
         });
+        let live = lively(cx);
         let spot = spot.map(|Spot { at, name, press }| {
+            let keyed = Rc::clone(&press);
             div()
                 .id("spot")
                 .role(Role::Button)
                 .aria_label(name.clone())
+                .focusable()
+                .tab_stop(live)
+                .ring(&around)
                 .absolute()
                 .left(at.left())
                 .top(at.top())
@@ -219,13 +224,23 @@ impl RenderOnce for DeskCard {
                 .h(at.size.height)
                 .cursor_pointer()
                 .on_click(move |_, window, cx| press(window, cx))
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
+                        cx.stop_propagation();
+                        keyed(window, cx);
+                    }
+                })
         });
         let wash = around.wash(crate::Tone::Accent);
         let marks = marks.into_iter().map(|Mark { key, spot: Spot { at, name, press }, hover }| {
+            let keyed = Rc::clone(&press);
             div()
                 .id(SharedString::from(format!("mark-{key}")))
                 .role(Role::Button)
                 .aria_label(name.clone())
+                .focusable()
+                .tab_stop(live)
+                .ring(&around)
                 .absolute()
                 .left(at.left())
                 .top(at.top())
@@ -236,6 +251,12 @@ impl RenderOnce for DeskCard {
                 .occlude()
                 .hover(move |style| style.bg(wash))
                 .on_click(move |_, window, cx| press(window, cx))
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
+                        cx.stop_propagation();
+                        keyed(window, cx);
+                    }
+                })
                 .on_hover(move |over, window, cx| hover(*over, window, cx))
                 .tip(name, &around)
         }).collect::<Vec<_>>();

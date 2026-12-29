@@ -1,26 +1,25 @@
 mod plugin_restore;
 mod restore_scope;
-
-use std::collections::HashSet;
+mod results;
 
 use app_kit::{
-    Arrive, Lang, Radius, Size, Theme, Tone,
-    button::{Button, ButtonStyle},
+    Lang, Size, Theme, Tone,
     capsule::Capsule,
     empty::{Empty, EmptyKind},
     icon::Icon,
     input::{EditorFocus, Input, InputSent, InputSpec, SendWhen, draw, editor_focus},
     side_nav::{NavItem, NavPicked, NavRail, NavSection, NavState, SideNav},
     side_shell::Sides,
-    text::{Span, Text},
+    text::Text,
     unit,
 };
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, transparent_black,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, SharedString,
+    Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder,
 };
 
+use self::results::{Results, TO_CHANGED};
 use super::{FreshSettings, before::{Again, Before}, known::Known, marks, pages, topics::{docks, gestures}};
 use crate::Word;
 
@@ -68,7 +67,7 @@ pub(super) struct Panels {
     pub(super) undo_keys: &'static str,
     pub(super) back: WeakEntity<FreshSettings>,
     pub(super) lang: Lang,
-    arrive: Arrive,
+    arrive: app_kit::Arrive,
     _heard: [Subscription; 4],
 }
 
@@ -103,7 +102,8 @@ impl Panels {
                 if !window.last_input_was_keyboard() {
                     this.land(window, cx);
                 }
-                this.go(page.clone(), window, cx);
+                let target = this.menu_target(page.clone());
+                this.go(target, window, cx);
             }),
             cx.subscribe_in(&found, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
                 this.follow(Panel::Search, id, window, cx);
@@ -142,7 +142,7 @@ impl Panels {
             undo_keys: "",
             back: cx.weak_entity(),
             lang,
-            arrive: Arrive::default(),
+            arrive: app_kit::Arrive::default(),
             _heard: heard,
         }
     }
@@ -163,12 +163,15 @@ impl Panels {
         if let Some(jump) = self.after_read.take() {
             let this = cx.entity().downgrade();
             cx.defer(move |cx| {
-                let _ = this.update(cx, |this, cx| {
-                    if pages::is_notices(&this.at) && this.reading.get() == jump.request && this.changes == jump.changes
-                        && this.panels.selected(jump.panel, &jump.id, cx)
-                    {
-                        this.point_field(jump.panel, &jump.id, cx);
-                    }
+                let Ok(win) = this.read_with(cx, |this, _| this.window) else { return };
+                let _ = win.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        if pages::is_notices(&this.at) && this.reading.get() == jump.request && this.changes == jump.changes
+                            && this.panels.selected(jump.panel, &jump.id, cx)
+                        {
+                            this.point_field(jump.panel, &jump.id, window, cx);
+                        }
+                    });
                 });
             });
         }
@@ -292,12 +295,18 @@ impl Panels {
         let (menu, sides, back) = (self.menu.clone(), sides.clone(), self.back.clone());
         let picked = menu.read(cx).picked().clone();
         move |on_right, _, cx| {
-            let (menu, open) = (menu.clone(), sides.clone());
+            let (menu, open, focus_menu) = (menu.clone(), sides.clone(), menu.clone());
             let rail = NavRail::new(("rail-pages", usize::from(on_right)), picked.clone())
                 .foot(about.clone())
                 .foot_action(super::about::quit_button(back.clone(), cx))
                 .on_pick(move |id, _, cx| menu.update(cx, |menu, cx| menu.pick(&id, cx)))
-                .on_group(move |_, cx| open.update(cx, Sides::toggle));
+                .on_group(move |window, cx| {
+                    let was_open = open.read(cx).is_open();
+                    open.update(cx, Sides::toggle);
+                    if !was_open {
+                        focus_menu.update(cx, |menu, cx| menu.focus(window, cx));
+                    }
+                });
             groups.iter().cloned().fold(rail, NavRail::section).into_any_element()
         }
     }
@@ -319,12 +328,15 @@ impl Panels {
                 Some((groups, self.menu.clone()))
             }
             Panel::Changed => {
+                let picked = self.changed.read(cx).picked().clone();
                 let mut groups = self.changes.clone();
                 for row in groups.iter_mut().flat_map(|group| &mut group.items) {
                     if self.index.changed_target(&row.id) != pages::field_of(&row.id)
                         && let Some((title, hint)) = row.label.split_once('\n')
                     {
-                        note = Some(format!("{title} · {hint}"));
+                        if row.id == picked {
+                            note = Some(format!("{title} · {hint}"));
+                        }
                         row.label = title.to_owned().into();
                     }
                     if let Some(reason) = self.restore.blocked(&row.id) {
@@ -460,6 +472,14 @@ impl Panels {
 }
 
 impl FreshSettings {
+    pub(super) fn menu_target(&self, page: SharedString) -> SharedString {
+        if page == pages::HOME {
+            if pages::is_tab(&self.at) { self.at.clone() } else { pages::ENTRY.into() }
+        } else {
+            page
+        }
+    }
+
     fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panels.selected(panel, id, cx) {
             return;
@@ -475,7 +495,6 @@ impl FreshSettings {
             self.land(window, cx);
         }
         let page = pages::page_of(id);
-        let page = if matches!(panel, Panel::Menu) && page == pages::HOME { pages::ENTRY } else { page };
         let entering = self.at != page;
         self.go(page.to_owned().into(), window, cx);
         if page == pages::HOME && let Some(key) = pages::field_of(id) {
@@ -487,18 +506,18 @@ impl FreshSettings {
                 id: id.clone(), panel, request: self.reading.get(), changes: self.changes,
             });
         }
-        self.point_field(panel, id, cx);
+        self.point_field(panel, id, window, cx);
     }
 
-    fn point_field(&self, panel: Panel, id: &str, cx: &mut Context<Self>) {
+    fn point_field(&mut self, panel: Panel, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let field = match panel {
             Panel::Search => self.panels.index.target(id),
             Panel::Changed => self.panels.index.changed_target(id),
             Panel::Menu => None,
         };
-        if self.loaded && let Some(key) = field && let Some(field) = self.rows.iter().find(|row| *row == key) {
-            let scroll = self.scroll.clone();
-            self.form.update(cx, |form, cx| form.point(field.clone(), Some(scroll), cx));
+        if self.loaded && let Some(key) = field {
+            self.wanted = Some(key.to_owned().into());
+            self.point_wanted(window, cx);
         }
     }
 
@@ -542,251 +561,5 @@ impl FreshSettings {
             self.panels.enter(window, cx);
         }
         cx.notify();
-    }
-}
-
-fn lit(title: &str, words: &[String]) -> Vec<Span> {
-    let low = title.to_ascii_lowercase();
-    let mut marks = vec![false; title.len()];
-    for word in words.iter().filter(|word| !word.is_empty()) {
-        for (at, _) in low.match_indices(word.as_str()) {
-            marks[at..at + word.len()].fill(true);
-        }
-    }
-    let mut spans: Vec<Span> = Vec::new();
-    let mut from = 0;
-    while from < title.len() {
-        let on = marks[from];
-        let to = marks[from..].iter().position(|mark| *mark != on).map_or(title.len(), |more| from + more);
-        let span = Span::new(title[from..to].to_owned());
-        spans.push(if on { Span { tone: Some(Tone::Accent), ..span.bold() } } else { span });
-        from = to;
-    }
-    spans
-}
-
-const TO_CHANGED: &str = "@changed";
-const OPEN_GROUPS: usize = 8;
-const MANY: usize = 10;
-
-fn alone(group: &NavSection) -> Option<NavItem> {
-    let [item] = group.items.as_slice() else { return None };
-    let label = match item.label.split_once('\n') {
-        Some(_) if pages::field_of(&item.id).is_none() => item.label.clone(),
-        _ if pages::field_of(&item.id).is_none() => group.title.clone(),
-        Some((title, more)) => format!("{title}\n{} · {more}", group.title).into(),
-        None => format!("{}\n{}", item.label, group.title).into(),
-    };
-    Some(NavItem { icon: group.icon.clone(), label, ..item.clone() })
-}
-
-struct Results {
-    is_idle: bool,
-    words: Vec<String>,
-    groups: Vec<NavSection>,
-    folded: HashSet<usize>,
-    picked: SharedString,
-    focus: FocusHandle,
-    scroll: ScrollHandle,
-}
-
-impl EventEmitter<NavPicked> for Results {}
-
-impl Results {
-    fn new(cx: &mut Context<Self>) -> Self {
-        Self {
-            is_idle: true,
-            words: Vec::new(),
-            groups: Vec::new(),
-            folded: HashSet::new(),
-            picked: SharedString::default(),
-            focus: cx.focus_handle().tab_index(0).tab_stop(true),
-            scroll: ScrollHandle::new(),
-        }
-    }
-
-    fn replace(&mut self, mut groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
-        for group in groups.iter_mut().filter(|group| group.items.len() > 1) {
-            group.items.retain(|item| pages::field_of(&item.id).is_some());
-        }
-        fn page(group: &NavSection) -> Option<&str> {
-            group.items.first().map(|item| pages::page_of(&item.id))
-        }
-        if typed || !self.groups.iter().map(page).eq(groups.iter().map(page)) {
-            self.folded = (OPEN_GROUPS..groups.len()).collect();
-        }
-        self.groups = groups;
-        if typed || !self.groups.iter().flat_map(|group| &group.items).any(|row| row.id == self.picked) {
-            self.picked = SharedString::default();
-            self.scroll.scroll_to_item(0);
-        }
-        cx.notify();
-    }
-
-    fn visible(&self) -> impl Iterator<Item = (usize, &SharedString)> {
-        self.groups.iter().enumerate().flat_map(|(at, group)| {
-            let is_alone = group.items.len() == 1;
-            let items = if self.folded.contains(&at) && !is_alone { &[][..] } else { &group.items[..] };
-            (!is_alone).then_some(None).into_iter().chain(items.iter().map(|row| Some(&row.id)))
-        }).enumerate().filter_map(|(at, id)| id.map(|id| (at, id)))
-    }
-
-    fn pick(&mut self, id: SharedString, cx: &mut Context<Self>) {
-        self.picked = id.clone();
-        cx.emit(NavPicked(id));
-        cx.notify();
-    }
-
-    fn first(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some((at, id)) = self.visible().next().map(|(at, id)| (at, id.clone())) else { return false };
-        self.scroll.scroll_to_item(at.saturating_sub(1));
-        self.pick(id, cx);
-        true
-    }
-
-    fn navigate(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let rows: Vec<_> = self.visible().collect();
-        let current = rows.iter().position(|(_, id)| **id == self.picked);
-        let last = rows.len().saturating_sub(1);
-        let next = match event.keystroke.key.as_str() {
-            "home" => 0,
-            "end" => last,
-            "up" => current.unwrap_or(0).saturating_sub(1),
-            "down" => current.map_or(0, |at| (at + 1).min(last)),
-            "enter" => current.unwrap_or(0),
-            _ => return,
-        };
-        if let Some(&(at, id)) = rows.get(next) {
-            if event.keystroke.key != "enter" {
-                cx.stop_propagation();
-            }
-            self.scroll.scroll_to_item(at);
-            self.pick(id.clone(), cx);
-        }
-    }
-
-    fn row(&self, item: &NavItem, theme: &Theme, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let picked = self.picked == item.id;
-        let colors = theme.colors;
-        let edge = if self.focus.is_focused(window) { colors.focus } else { colors.edge_on };
-        let id = item.id.clone();
-        let (title, detail) = item.label.split_once('\n').unwrap_or((&item.label, ""));
-        div()
-            .id(id.clone())
-            .role(Role::ListBoxOption)
-            .aria_label(item.label.clone())
-            .aria_selected(picked)
-            .flex_none()
-            .when(item.icon.is_none(), |row| row.ml(unit(24.0)))
-            .pl(theme.space(Size::M))
-            .pr(theme.space(Size::S))
-            .py(theme.space(Size::S))
-            .rounded(theme.radius(Radius::Medium))
-            .border_1()
-            .border_color(transparent_black())
-            .cursor_pointer()
-            .when(picked, |row| row.bg(colors.hover).border_color(edge))
-            .when(!picked, |row| row.hover(move |style| style.bg(colors.hover).border_color(colors.edge_over)))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                window.focus(&this.focus, cx);
-                this.pick(id.clone(), cx);
-            }))
-            .child(div().flex().items_center().gap(theme.space(Size::M))
-                .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
-                .child(div().flex_1().min_w_0().child(Text::new("title", lit(title, &self.words)).paint(if picked || item.icon.is_some() { Tone::Plain } else { Tone::Dim }))))
-            .when(!detail.is_empty(), |row| row.child(div().when(item.icon.is_some(), |line| line.pl(theme.icon_size(Size::M) + theme.space(Size::M)))
-                .child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim))))
-    }
-}
-
-impl Render for Results {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::of(cx);
-        let colors = theme.colors;
-        let mut list = div()
-            .id("search-results")
-            .role(Role::ListBox)
-            .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::navigate))
-            .size_full()
-            .flex().flex_col()
-            .px(unit(8.0)).pb(unit(8.0))
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll);
-        let total: usize = self.groups.iter().map(|group| group.items.len()).sum();
-        let caption = if self.is_idle {
-            Some(Word::SearchCommon.shared(theme.lang))
-        } else {
-            (total > MANY).then(|| Word::SearchTotal.text(theme.lang).replace("{}", &total.to_string()).into())
-        };
-        if let Some(caption) = caption {
-            list = list.child(div().flex_none().px(theme.space(Size::M)).py(theme.space(Size::S)).child(Text::plain("caption", caption).size(Size::S).paint(Tone::Dim)));
-        }
-        for (at, group) in self.groups.iter().enumerate() {
-            if let Some(item) = alone(group) {
-                list = list.child(self.row(&item, &theme, window, cx));
-                continue;
-            }
-            let folded = self.folded.contains(&at);
-            let page = group.items.first().map(|item| SharedString::from(pages::page_of(&item.id).to_owned()));
-            let fold = Button::icon_only("fold", if folded { "chevron-right" } else { "chevron-down" }, format!("{} · {}", Word::FoldGroup.text(theme.lang), group.title))
-                .style(ButtonStyle::Ghost).size(Size::S).expanded(!folded)
-                .on_press({
-                    let this = cx.weak_entity();
-                    move |_, cx| {
-                        let _ = this.update(cx, |this, cx| {
-                            if !this.folded.remove(&at) {
-                                this.folded.insert(at);
-                            }
-                            cx.notify();
-                        });
-                    }
-                });
-            let heading = div()
-                .id(("group", at))
-                .tab_index(0)
-                .focus_visible(move |style| style.bg(colors.hover))
-                .role(Role::Button)
-                .aria_label(group.title.clone())
-                .flex_none()
-                .flex().items_center().gap(theme.space(Size::M))
-                .when(at > 0, |row| row.mt(theme.space(Size::M)))
-                .px(theme.space(Size::M)).py(theme.space(Size::S))
-                .rounded(theme.radius(Radius::Medium))
-                .cursor_pointer()
-                .hover(move |style| style.bg(colors.hover))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    window.focus(&this.focus, cx);
-                    if let Some(page) = &page {
-                        this.pick(page.clone(), cx);
-                    }
-                }))
-                .children(group.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
-                .child(div().flex_1().min_w_0().child(Text::plain("page", group.title.clone())))
-                .children(folded.then(|| Text::plain("count", group.items.len().to_string()).size(Size::S).paint(Tone::Dim)))
-                .child(fold);
-            list = list.child(heading);
-            if !folded {
-                list = list.children(group.items.iter().map(|item| self.row(item, &theme, window, cx)));
-            }
-        }
-        list
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_was_typed_is_lit_in_a_title_and_nothing_else() {
-        let parts = |title: &str, words: &[&str]| {
-            let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
-            lit(title, &words).into_iter().map(|span| (span.text.to_string(), span.bold)).collect::<Vec<_>>()
-        };
-        assert_eq!(parts("剪贴板历史", &["贴板"]), [("剪".into(), false), ("贴板".into(), true), ("历史".into(), false)]);
-        assert_eq!(parts("Clipboard history", &["clip", "hist"]), [("Clip".into(), true), ("board ".into(), false), ("hist".into(), true), ("ory".into(), false)]);
-        assert_eq!(parts("计时器", &["jsq"]), [("计时器".into(), false)]);
-        assert!(parts("", &["a"]).is_empty());
     }
 }

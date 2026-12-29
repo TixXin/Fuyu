@@ -61,6 +61,7 @@ impl FreshSettings {
 
     pub(super) fn left_page(&mut self) {
         self.undos.retain(|one| !matches!(one, UndoOf::Page | UndoOf::Theme));
+        self.appearance.clear_undo();
     }
 
     fn waits(&self, what: UndoOf) -> bool {

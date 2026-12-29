@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tip, Tone,
+    Lang, Radius, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     icon::{Icon, IconSource},
@@ -93,30 +93,13 @@ fn platform_chip() -> &'static str {
 }
 
 pub(super) fn quit_button(this: WeakEntity<FreshSettings>, cx: &App) -> impl IntoElement + use<> {
-    let theme = Theme::of(cx);
-    let (colors, lang) = (theme.colors, theme.lang);
-    let name = Word::QuitFuyu.shared(lang);
-    div()
-        .id("quit-fuyu")
-        .role(Role::Button)
-        .aria_label(name.clone())
-        .focusable()
-        .tab_stop(true)
-        .size_full()
-        .rounded(unit(8.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(colors.dim)
-        .cursor_pointer()
-        .focus_visible(move |style| style.border_1().border_color(colors.focus))
-        .hover(move |style| style.bg(colors.danger).text_color(colors.on_danger))
-        .tip(name, &theme)
-        .on_click(move |_, _, cx| {
-            cx.stop_propagation();
+    let lang = Theme::of(cx).lang;
+    Button::icon_only("quit-fuyu", "power", Word::QuitFuyu.shared(lang))
+        .style(ButtonStyle::Ghost)
+        .size(Size::S)
+        .on_press(move |_, cx| {
             let _ = this.update(cx, FreshSettings::ask_quit);
         })
-        .child(Icon::new("power").size(Size::S))
 }
 
 pub fn quit_prompt(theme: &Theme, answer: impl Fn(bool, &mut Window, &mut App) + Clone + 'static) -> AnyElement {

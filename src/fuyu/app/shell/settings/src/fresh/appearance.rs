@@ -197,6 +197,11 @@ impl Page {
         self.typed = None;
     }
 
+    pub(super) fn clear_undo(&mut self) {
+        self.older.clear();
+        self.notices.retain(|notice| notice.outcome.problem());
+    }
+
     pub(super) fn begin_read(&self) {
         self.reading.set(true);
     }

@@ -191,3 +191,20 @@ fn a_group_page_is_still_selectable_but_its_arrow_only_folds(cx: &mut TestAppCon
     assert_eq!(log.take(), ["plugins"]);
     assert_eq!(cx.need(Role::Button, "插件").is_expanded(), Some(false));
 }
+
+#[gpui::test]
+fn nav_rail_supports_arrow_navigation_and_enter_activation(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let (picked, opened) = (log.clone(), log.clone());
+    let cx = show(cx, move |_, _| {
+        let (picked, opened) = (picked.clone(), opened.clone());
+        NavRail::new("rail", "home")
+            .section(NavSection::new([NavItem::new("home", "首页"), NavItem::new("look", "外观")]))
+            .section(NavSection::new([NavItem::new("net", "网络")]).titled("更多"))
+            .foot(NavItem::new("about", "关于"))
+            .on_pick(move |id, _, _| picked.add(id.to_string()))
+            .on_group(move |_, _| opened.add("group".to_owned()))
+    });
+    cx.keys("tab down enter down enter end enter");
+    assert_eq!(log.take(), ["look", "group", "about"]);
+}

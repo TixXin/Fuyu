@@ -63,6 +63,7 @@ impl Sides {
         } else {
             side.aim(shown, cx);
             self.bar.aim(SideIcon::bar(self.is_open(), false), cx);
+            cx.notify();
         }
     }
 

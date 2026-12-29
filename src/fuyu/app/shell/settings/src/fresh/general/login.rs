@@ -176,11 +176,20 @@ impl FreshSettings {
         }
     }
 
-    pub(in crate::fresh) fn restore_login(&mut self, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
-        if self.loaded && matches!(value, Value::Flag(false)) && self.known.facts.at_login == Some(AtLogin::On) {
-            let change = Change { from: Setting::Login(AtLogin::On), to: Setting::Login(AtLogin::Off), undo: false };
-            self.submit_general(change, None, window, cx);
+    pub(in crate::fresh) fn restore_login(&mut self, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.loaded {
+            return false;
         }
+        let Value::Flag(on) = *value else { return false };
+        let (from, to) = match (self.known.facts.at_login, on) {
+            (Some(AtLogin::On), false) => (AtLogin::On, AtLogin::Off),
+            (Some(AtLogin::Off), true) => (AtLogin::Off, AtLogin::On),
+            _ => return false,
+        };
+        let change = Change { from: Setting::Login(from), to: Setting::Login(to), undo: false };
+        let before = self.changes;
+        self.submit_general(change, None, window, cx);
+        self.changes != before
     }
 
     pub(super) fn submit_login(

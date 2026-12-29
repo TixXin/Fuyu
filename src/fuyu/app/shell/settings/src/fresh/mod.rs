@@ -67,28 +67,27 @@ use app_kernel::Preferences;
 use app_shell_ui::Island;
 use app_kit::{
     table::{Table, TableSpec},
-    Arrive, DragOut, Ground, Lang, Size, Theme, Tone,
+    Arrive, Ground, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     context_menu::MenuButton,
     crumbs::Crumbs,
     form::{Form, FormSpec},
-    input::{EditorFocus, editor_focus},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
     stack::{Fill, Stack},
-    strip::{Strip, StripButton},
+    strip::Strip,
     text::Text,
     unit,
 };
 use futures::{FutureExt, future::Shared};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    MouseButton, NavigationDirection, ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, point, px, size,
 };
 use serde::{Deserialize, Serialize};
 
-use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
+use self::{home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{Heading, LEAST, Sizes}};
 use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, writes::Writes};
 
 const GROUND: &str = "settings-ground";
@@ -157,6 +156,7 @@ pub struct FreshSettings {
     scroll: ScrollHandle,
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
+    pointed_card: Option<(SharedString, Task<()>)>,
     later: Option<Target>,
     touched: Entity<Table>,
     worn: Vec<themes::Worn>,
@@ -174,7 +174,6 @@ pub struct FreshSettings {
     on_flush: Option<Box<dyn FnOnce(Shared<Task<()>>, &mut App)>>,
     ground: Ground,
     sides: Entity<Sides>,
-    is_drawer_out: bool,
     options: bool,
     asking_quit: bool,
     sizes: Sizes,
@@ -208,9 +207,10 @@ impl FreshSettings {
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
         sizes.opened(window, cx);
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
-        let slid = cx.observe_in(&sides, window, |this, sides, window, cx| {
+        let was_drawer_out = Rc::new(Cell::new(false));
+        let slid = cx.observe_in(&sides, window, move |this, sides, window, cx| {
             let is_out = sides.read(cx).is_drawer_open();
-            if std::mem::replace(&mut this.is_drawer_out, is_out) == is_out {
+            if was_drawer_out.replace(is_out) == is_out {
                 return;
             }
             if is_out {
@@ -303,6 +303,7 @@ impl FreshSettings {
             scroll: ScrollHandle::new(),
             pending_scroll: None,
             wanted: None,
+            pointed_card: None,
             later: None,
             touched: cx.new(|cx| Table::new(TableSpec { sort: plugin_trail::sorted_first(), ..TableSpec::default() }, cx)),
             worn: Vec::new(),
@@ -324,7 +325,6 @@ impl FreshSettings {
                 .unwrap_or_default(),
             kept,
             sides,
-            is_drawer_out: false,
             options: false,
             asking_quit: false,
             sizes,
@@ -444,6 +444,7 @@ impl FreshSettings {
             self.stage.drop_pull(cx);
             self.pending_scroll = None;
             self.wanted = None;
+            self.pointed_card = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.turned(&to, cx);
             let goes_in = pages::above(&to) == Some(self.at.as_ref());
@@ -498,83 +499,6 @@ impl FreshSettings {
             window.blur(cx);
         }
         self.go(to, window, cx);
-    }
-
-    fn look_for(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.sides.update(cx, |sides, cx| {
-            if !sides.is_open() {
-                sides.toggle(cx);
-            }
-        });
-        self.show(Panel::Search, window, cx);
-    }
-
-    fn search_button(&self, on_right: bool, lang: Lang, cx: &Context<Self>) -> StripButton {
-        let this = cx.entity().downgrade();
-        StripButton::icon(("look-for", usize::from(on_right)), Word::Search.shared(lang), "search").tip(format!("{} {}", Word::Search.text(lang), keys::drawn(keys::FIND))).on_press(move |window, cx| {
-            let _ = this.update(cx, |this, cx| this.look_for(window, cx));
-        })
-    }
-
-    pub(super) fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) {
-            self.is_drawer_out = false;
-            window.blur(cx);
-        }
-    }
-
-    fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(above) = self.parent().filter(|_| pages::has_above(&self.at)) {
-            self.enter(above.into(), window, cx);
-            cx.stop_propagation();
-        }
-    }
-
-    fn back_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
-        if key == "escape" && !held.modified() && editor_focus(window, cx) != EditorFocus::Composing && self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) {
-            cx.stop_propagation();
-            return;
-        }
-        if key == "escape" && !held.modified() && editor_focus(window, cx) != EditorFocus::Composing && self.leave_search(window, cx) {
-            cx.stop_propagation();
-            return;
-        }
-        if matches!(key, "enter" | "space") && !held.modified() && !event.is_held && self.is_drawer_out && self.panels.is_in_list(window, cx) {
-            self.land(window, cx);
-            cx.stop_propagation();
-            return;
-        }
-        let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
-        if command && held.number_of_modifiers() == 1 && key.eq_ignore_ascii_case("z")
-            && !event.is_held && !window.default_prevented() && !cx.has_active_drag() && !DragOut::is_on(cx)
-            && !self.asking_quit && !self.options && !self.sides.read(cx).is_drawer_open()
-            && pages::is_tab(&self.at) && self.tab_undoable()
-            && matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
-        {
-            self.undo_tab(window, cx);
-            cx.stop_propagation();
-            return;
-        }
-        if self.window_key(event, window, cx) {
-            cx.stop_propagation();
-            return;
-        }
-        let back = held.number_of_modifiers() == 1 && (key == "[" && held.platform || key == "left" && held.alt);
-        let ahead = held.number_of_modifiers() == 1 && (key == "]" && held.platform || key == "right" && held.alt);
-        let escape = key == "escape" && !held.modified();
-        if !(back || ahead || escape) || event.is_held || window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
-            return;
-        }
-        let focus = editor_focus(window, cx);
-        if focus == EditorFocus::Composing || escape && !matches!(focus, EditorFocus::Floor | EditorFocus::Control) {
-            return;
-        }
-        if escape {
-            self.up(window, cx);
-        } else {
-            self.step(back, window, cx);
-        }
     }
 
     pub const fn ground(&self) -> Ground {

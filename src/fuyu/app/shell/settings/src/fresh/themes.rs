@@ -357,9 +357,9 @@ impl FreshSettings {
         let most = if is_deep { PRESETS.len() } else { walled(window).into() };
         let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, title)| {
             let wall = match page {
-                pages::MATERIAL => self.materials(theme, window, cx),
+                pages::MATERIAL => self.highlight_card(crate::look::MATERIAL, self.materials(theme, window, cx), theme),
                 pages::COLORS => self.colors(most, theme, window, cx).into_any_element(),
-                _ => self.fades(theme, window, cx).into_any_element(),
+                _ => self.highlight_card(crate::look::FADE, self.fades(theme, window, cx), theme),
             };
             let title = title.shared(lang);
             let head = if is_deep { self.deep_head(title, theme) } else {

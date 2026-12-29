@@ -556,8 +556,9 @@ impl FreshSettings {
         }
         let text = || if let Value::Text(text) = value { Some(text.to_string()) } else { None };
         if key == startup::KEY {
-            self.restore_login(value, window, cx);
-            return false;
+            return self.restore_login(value, window, cx);
+        } else if key == super::general::SHOW {
+            return self.restore_show(value, window, cx);
         } else if key == updates::CHANNEL {
             let beta = text().as_deref() == Some("beta");
             if let Some(news) = &mut Arc::make_mut(&mut self.known.facts).updates {

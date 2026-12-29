@@ -39,7 +39,7 @@ impl FreshSettings {
             return;
         }
         let Some(page) = &mut self.general.restoration else { return };
-        let focused = if self.is_drawer_out {
+        let focused = if self.sides.read(cx).is_drawer_open() {
             None
         } else if page.actions.contains_focused(window, cx) {
             Some(Reveal::Actions)
@@ -103,7 +103,7 @@ impl FreshSettings {
     }
 
     fn restoration_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.modifiers.modified() || self.at != GENERAL || self.is_drawer_out {
+        if event.keystroke.modifiers.modified() || self.at != GENERAL || self.sides.read(cx).is_drawer_open() {
             return;
         }
         let Some(page) = &mut self.general.restoration else { return };
@@ -152,7 +152,7 @@ impl Restoration {
         let revision = self.revision;
         Button::new(id, label).size(Size::S).on_press(move |window, cx| {
             let _ = weak.update(cx, |this, cx| {
-                if this.at != GENERAL || this.is_drawer_out || this.window.window_id() != window.window_handle().window_id()
+                if this.at != GENERAL || this.sides.read(cx).is_drawer_open() || this.window.window_id() != window.window_handle().window_id()
                     || Theme::of(cx).lang != lang
                 {
                     return;
