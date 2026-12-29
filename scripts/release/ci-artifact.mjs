@@ -14,10 +14,10 @@ const DIGEST = /^sha256:([0-9a-f]{64})$/;
 const MAX_FILES = 1000;
 const MAX_UNPACKED = 4 * 1024 ** 3;
 
-export function ciRunTitle(workflow, version, revision) {
+export function ciRunTitle(workflow, version, revision, arch = "aarch64") {
   const name = CI_WORKFLOW_NAMES[workflow];
   if (!name) throw new Error(`${workflow} is not a release build workflow`);
-  return `${name} ${version} at ${revision}`;
+  return `${name} ${version} at ${revision}${arch === "x64" ? " (Intel)" : ""}`;
 }
 
 function same(a, b) {
@@ -49,7 +49,7 @@ function apiJson(run, args) {
   }
 }
 
-export function checkCiRun(run, { repo, id, workflow, revision, version }) {
+export function checkCiRun(run, { repo, id, workflow, revision, version, arch }) {
   if (!FULL_SHA.test(revision ?? "")) return `${revision || "no commit"} is not a full commit id to check the run against`;
   const view = apiJson(run, [`repos/${repo}/actions/runs/${id}`]);
   if (view.problem) return `could not read the run: ${view.problem}`;
@@ -57,7 +57,7 @@ export function checkCiRun(run, { repo, id, workflow, revision, version }) {
   if (user.problem) return `could not tell who is signed in to gh: ${user.problem}`;
   let title;
   try {
-    title = ciRunTitle(workflow, version, revision);
+    title = ciRunTitle(workflow, version, revision, arch);
   } catch (error) {
     return error.message;
   }

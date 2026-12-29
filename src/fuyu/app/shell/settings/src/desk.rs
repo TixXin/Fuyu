@@ -3,6 +3,7 @@ mod behavior_edit;
 pub(crate) mod command_edit;
 mod desktop_edit;
 mod general_edit;
+mod granted;
 pub(crate) mod island_edit;
 mod login_edit;
 mod look_edit;
@@ -49,7 +50,6 @@ use crate::{
     Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Phones, Reopen,
     Reporting, Searching, Seller, Source, Step, Store, Tell, Updater, Watching,
     commands::NotFree,
-    permissions,
     proxy::{Proxy, ProxyPassword},
 };
 
@@ -88,6 +88,7 @@ pub struct Desk {
     not_free: Mutex<Vec<NotFree>>,
     login: std::sync::OnceLock<LoginSaves>,
     grants: Mutex<Option<Arc<dyn Grants>>>,
+    granted_seen: Mutex<Option<Vec<(&'static str, State)>>>,
     helper: Mutex<Option<Arc<dyn Helper>>>,
     seller: Mutex<Option<RegisteredSeller>>,
     updater: Mutex<Option<Arc<dyn Updater>>>,
@@ -107,6 +108,7 @@ impl Desk {
             not_free: Mutex::default(),
             login: Default::default(),
             grants: Mutex::new(None),
+            granted_seen: Mutex::new(None),
             helper: Mutex::new(None),
             seller: Mutex::new(None),
             updater: Mutex::new(None),
@@ -150,12 +152,6 @@ impl Desk {
     fn grants(&self) -> Option<Arc<dyn Grants>> {
         let grants = self.grants.lock().unwrap_or_else(PoisonError::into_inner);
         grants.clone()
-    }
-
-    fn granted(&self) -> Vec<(&'static str, State)> {
-        self.grants()
-            .map(|grants| permissions::asked(grants.as_ref()))
-            .unwrap_or_default()
     }
 
     pub fn helper_ready(&self, helper: Arc<dyn Helper>) {
@@ -234,6 +230,7 @@ fn card(kernel: &Kernel, plugin: Plugin, settings: bool) -> Card {
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
         summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
         icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
+        categories: manifest.map_or_else(Vec::new, |manifest| manifest.categories.clone()),
         settings,
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
@@ -474,6 +471,10 @@ impl Source for Desk {
         self.kept.replace(LOOK, settings)
     }
 
+    fn change_look(&self, before: &LookSettings, after: &LookSettings) -> Result<(), String> {
+        look_edit::change(&self.kept, before, after)
+    }
+
     fn read_look(&self) -> Result<LookSnapshot, LookError> {
         look_edit::read(&self.kept)
     }
@@ -606,6 +607,10 @@ impl Source for Desk {
         Some(self.grants()?.watch(tell))
     }
 
+    fn slow_permissions(&self) -> Option<Vec<(&'static str, State)>> {
+        self.granted_again()
+    }
+
     fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
         self.kernel().ok().map(|kernel| kernel.plugin_states())
     }
@@ -695,6 +700,10 @@ impl Source for Desk {
             let kernel = kernel?;
             match act {
                 Act::Put { also_moved } => seller?.put(&plugin, also_moved).await,
+                Act::ClearTrail => {
+                    kernel.trail().clear(&plugin);
+                    Ok(())
+                }
                 Act::TurnOn => {
                     kernel.turn_on(&plugin).await?;
                     if let Ok(seller) = seller {

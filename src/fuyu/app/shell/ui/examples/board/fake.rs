@@ -10,7 +10,7 @@ use app_shell_ui::{
     Standing,
     board::{BoardHost, Piece, WidgetKind},
 };
-use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, Styled, Window, div};
+use gpui::{AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 struct Sample {
     widget: &'static str,
@@ -124,6 +124,16 @@ pub fn usual() -> Layout {
 }
 
 impl BoardHost for Fake {
+    fn step(&self, _: &SharedString, _: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = Theme::of(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme.space(Size::S))
+            .child(self.words(["这一段由插件自己画。", "The plugin draws this part."]))
+            .into_any_element()
+    }
+
     fn widget(&self, piece: &Piece, _: &mut Window, cx: &mut App) -> AnyElement {
         let theme = Theme::of(cx);
         let Some(sample) = SAMPLES.iter().find(|sample| piece.widget == sample.widget) else {

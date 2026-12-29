@@ -288,7 +288,7 @@ fn look(old: &Value) -> Map<String, Value> {
         })),
         ("fade_toward", choice(old, "panelFadeDirection", "auto", &same(["auto", "down", "up"])).filter(|_| fades)),
         ("fade_color", tinted.then(|| Value::from(color(&old[fade_color.0]).unwrap_or(fade_color.1)))),
-        ("fade_bar", (fades && matches!(old["panelFadeScope"].as_str(), Some("expandedAndCollapsed" | "all"))).then_some(Value::from(true))),
+        ("fade_bar", fades.then(|| Value::from(matches!(old["panelFadeScope"].as_str(), Some("expandedAndCollapsed" | "all"))))),
         ("island_opacity", share("islandOpacity", 100.0, 20.0, 100.0)),
         ("idle_dim", flag(old, "idleDim", false)),
         ("idle_dim_seconds", number(old, "idleDimSeconds", 30.0, 1.0, 3_600.0)),

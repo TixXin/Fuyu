@@ -178,6 +178,7 @@ export function App() {
         lang={lang}
         version={stats.version}
         macDirectUrl={stats.macDirectUrl}
+        macIntelUrl={stats.macIntelUrl}
         onClose={() => setMacGuideOpen(false)}
       />
     </div>

@@ -1,3 +1,5 @@
+use crate::look;
+use app_shell_core::settings::{APART, Side};
 use std::sync::Arc;
 
 use app_kit::{form::{Form, FormReset, Value}, input::{EditorFocus, editor_focus}};
@@ -67,6 +69,14 @@ impl FreshSettings {
     ) {
         if !is_look(&self.at) || !self.loaded || !self.rows.contains(key) {
             return;
+        }
+        if let Some(name) = key.strip_prefix(look::PREFIX).filter(|name| APART.contains(name)) {
+            let side = self.side_shown();
+            if side != Side::Open {
+                self.appearance.moving.remove(key);
+                self.apply_side(side, key, name.to_owned(), value, window, cx);
+                return;
+            }
         }
         let page = &mut self.appearance;
         let Some(shown) = page.registered.get(key) else { return };

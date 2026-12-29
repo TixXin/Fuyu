@@ -15,6 +15,8 @@ pub enum Wall {
     #[default]
     Coming,
     Drawn,
+    Light,
+    Dark,
     Picture(Arc<RenderImage>),
 }
 
@@ -81,6 +83,10 @@ impl RenderOnce for Hung {
         let shown = came.read(cx).now(window, cx);
         let inside = match wall {
             Wall::Coming => None,
+            Wall::Light | Wall::Dark => {
+                let color = if matches!(wall, Wall::Light) { gpui::rgb(0xf1f2f5) } else { gpui::rgb(0x1a191e) };
+                Some(div().size_full().rounded(unit(round)).bg(color).into_any_element())
+            }
             Wall::Picture(image) => Some(spread(image, round, false).into_any_element()),
             Wall::Drawn => {
                 let image = drawn.update(cx, |drawn, _| {

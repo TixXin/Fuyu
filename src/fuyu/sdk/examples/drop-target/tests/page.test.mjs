@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { createRuntime, points, protocol, surface } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { createRuntime, points, protocol, surface } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import dock from '../target/fuyu/drop-target/plugin.mjs'
 
 test('两个宫格直接接收和 Rust 示例相同的消息', async () => {

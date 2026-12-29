@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod probe;
+mod abilities;
 mod about;
 mod appearance;
 mod backup;
@@ -9,6 +10,7 @@ mod capture;
 mod carry;
 mod changes;
 mod command_keys;
+mod demo;
 mod general;
 mod ground;
 mod home;
@@ -19,14 +21,17 @@ mod known;
 mod layout;
 mod market;
 mod marks;
+mod motion;
 mod notices;
 mod open_apps;
 mod place;
 mod pages;
 mod panels;
 mod places;
+mod detail;
 mod plugin_about;
 mod plugin_beside;
+mod plugin_trail;
 mod plugin_edit;
 mod plugins;
 mod route;
@@ -35,8 +40,11 @@ mod size;
 mod themes;
 mod topics;
 mod trail;
+mod toolbar;
+mod turning;
 mod trouble;
 mod undo;
+mod ways;
 #[cfg(test)]
 mod tests;
 
@@ -54,6 +62,7 @@ use std::{
 use app_kernel::Preferences;
 use app_shell_ui::Island;
 use app_kit::{
+    table::{Table, TableSpec},
     Arrive, DragOut, Ground, Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     context_menu::MenuButton,
@@ -124,8 +133,14 @@ pub struct FreshSettings {
     origin: Option<&'static str>,
     trail: trail::Trail,
     undos: Vec<undo::UndoOf>,
+    undo_stamp: u64,
     arrive: Arrive,
+    filled: Arrive,
+    turn: Arrive,
+    turning: Option<SharedString>,
+    turn_wait: Option<Task<()>>,
     stage: Stage,
+    curves_open: bool,
     shelf: Shelf,
     places: places::Places,
     form: Entity<Form>,
@@ -138,7 +153,7 @@ pub struct FreshSettings {
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
     later: Option<Target>,
-    traced: Option<String>,
+    touched: Entity<Table>,
     worn: Vec<themes::Worn>,
     tried: Option<themes::Dress>,
     open_apps: Vec<app_shell_native::OpenApp>,
@@ -152,6 +167,7 @@ pub struct FreshSettings {
     ground: Ground,
     sides: Entity<Sides>,
     is_drawer_out: bool,
+    options: bool,
     asking_quit: bool,
     sizes: Sizes,
     heading: Option<Heading>,
@@ -213,7 +229,14 @@ impl FreshSettings {
         ];
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
-                if this.loaded && window.is_window_active()
+                if !window.is_window_active() {
+                    this.stop_replay();
+                    this.end_act(window, cx);
+                    this.stage.drop_pull(cx);
+                    this.turn_stage(window, cx);
+                    return;
+                }
+                if this.loaded
                     && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | crate::pages::PERMISSIONS | pages::SOURCES | crate::pages::LAYOUT))
                 {
                     this.reload(cx);
@@ -246,12 +269,18 @@ impl FreshSettings {
             reading: Cell::new(0),
             loaded: false,
             panels: Panels::new(window, cx),
-            at: pages::HOME.into(),
+            at: pages::ENTRY.into(),
             origin: None,
             trail: trail::Trail::default(),
             undos: Vec::new(),
+            undo_stamp: 0,
             arrive: Arrive::default(),
+            filled: Arrive::default(),
+            turn: Arrive::default(),
+            turning: None,
+            turn_wait: None,
             stage,
+            curves_open: false,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
@@ -264,7 +293,7 @@ impl FreshSettings {
             pending_scroll: None,
             wanted: None,
             later: None,
-            traced: None,
+            touched: cx.new(|cx| Table::new(TableSpec { sort: plugin_trail::sorted_first(), ..TableSpec::default() }, cx)),
             worn: Vec::new(),
             tried: None,
             open_apps: Vec::new(),
@@ -282,6 +311,7 @@ impl FreshSettings {
             kept,
             sides,
             is_drawer_out: false,
+            options: false,
             asking_quit: false,
             sizes,
             heading: None,
@@ -292,7 +322,15 @@ impl FreshSettings {
             made.observe_saves(window, cx);
             made.observe_restoration(window, cx);
         }
+        made.shelf.sort = made.kept.get(plugins::SORTED).ok().flatten().unwrap_or_default();
+        made.market.sort = made.kept.get(market::SORTED).ok().flatten().unwrap_or_default();
+        made.shelf.view = made.kept.get(plugins::views::PLUGIN_VIEW).ok().flatten().unwrap_or_default();
+        made.shelf.group = made.kept.get(plugins::views::PLUGIN_GROUP).ok().flatten().unwrap_or_default();
+        made.market.view = made.kept.get(plugins::views::MARKET_VIEW).ok().flatten().unwrap_or_default();
+        made.market.group = made.kept.get(plugins::views::MARKET_GROUP).ok().flatten().unwrap_or_default();
+        made.stage.tour_off = made.kept.get(demo::TOUR_OFF).ok().flatten().unwrap_or_default();
         made.turn_stage(window, cx);
+        made.tour(window, cx);
         made.reload(cx);
         made
     }
@@ -322,6 +360,9 @@ impl FreshSettings {
                         this.reload(cx);
                         return;
                     }
+                    if this.stage.original.is_none() {
+                        this.stage.original = Some(known.look.shown.clone());
+                    }
                     this.general.reloaded(&known);
                     if let Some(review) = &mut this.issues {
                         review.read(&known);
@@ -331,32 +372,41 @@ impl FreshSettings {
                     this.plugin_edit.reloaded(request);
                     let before = std::mem::replace(&mut this.known, known);
                     this.known.same_draft(&before);
-                    this.loaded = true;
+                    if !std::mem::replace(&mut this.loaded, true) {
+                        this.filled.start(0.0, cx);
+                    }
                     this.plugin_form.reloaded(cx);
                     this.leave_gone_plugin(window, cx);
                     this.home_reloaded(bar_error, window, cx);
+                    if this.stage.touring().is_some() && this.quiet_preview(cx) {
+                        this.end_act(window, cx);
+                    }
+                    this.tour(window, cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
+                    this.fill_trail(cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
                     this.arrive_at_target(window, cx);
+                    this.read_permissions(request, window, cx);
                 })
             });
         })
     }
 
     fn parent(&self) -> Option<&'static str> {
-        self.origin.or_else(|| pages::above(&self.at, &self.known.facts.cards))
+        self.origin.or_else(|| pages::above(&self.at))
     }
 
     pub fn go(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         self.later = None;
         let (from, origin) = (self.parent(), self.origin);
         let before = from.map_or_else(|| self.at.clone(), SharedString::from);
-        let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
+        let parent = if self.at == to { from } else { pages::above(&to) };
         let after = parent.map_or_else(|| to.clone(), SharedString::from);
         let stays = pages::is_tab(&self.at) && pages::is_tab(&to);
         if self.at != to {
+            self.options = false;
             self.close_review(cx);
             if self.at == pages::HOME {
                 self.leave_home(window, cx);
@@ -364,14 +414,23 @@ impl FreshSettings {
             let depth = |page: &str, top: &str| f32::from(u8::from(!pages::is_tab(page) && page != top));
             let deeper = depth(&to, &after) - depth(&self.at, &before);
             self.send_typed(window, cx);
+            self.stage.opacity = None;
+            self.stage.dimmed = false;
+            self.stage.compare = false;
+            if !pages::is_look(&to) {
+                self.stage.backdrop = 0;
+            }
             self.appearance.leave();
             self.show_tried(None, cx);
+            self.end_act(window, cx);
+
             self.leave_topic(stays);
             self.stage.drop_pull(cx);
             self.pending_scroll = None;
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
-            let goes_in = pages::above(&to, &self.known.facts.cards) == Some(self.at.as_ref());
+            self.turned(&to, cx);
+            let goes_in = pages::above(&to) == Some(self.at.as_ref());
             let offset = self.trail.hold(&self.at, &to, self.scroll.offset().y, goes_in);
             let is_deep = [&self.at, &to].into_iter().any(|page| pages::is_deep(page));
             let left = std::mem::replace(&mut self.at, to);
@@ -397,10 +456,12 @@ impl FreshSettings {
                 self.sync_home(window, cx);
             }
             self.fill(window, cx);
+            self.fill_trail(cx);
             self.watch_topic(window, cx);
             if self.loaded && (pages::is_notices(&self.at) || pages::is_look(&self.at)) {
                 self.reload(cx);
             }
+            self.tour(window, cx);
             cx.notify();
         }
         if before != after {
@@ -410,6 +471,8 @@ impl FreshSettings {
     }
 
     pub(super) fn enter(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.shelf.peeking = false;
+        self.market.peeking = false;
         if pages::plugin_of(&self.at).is_some() && self.parent() == Some(crate::pages::LAYOUT) && to == crate::pages::LAYOUT {
             self.places.back(window, cx);
         } else if let Some(plugin) = pages::plugin_of(&self.at).filter(|_| self.parent() == Some(to.as_ref())) {
@@ -515,12 +578,12 @@ impl FreshSettings {
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
             page if pages::is_tab(page) => return self.home(theme, window, cx),
-            pages::CORE => return self.plugin_list(true, lang, window, cx),
-            pages::OTHER => return self.plugin_list(false, lang, window, cx),
+            pages::PLUGIN_LIST => return self.plugin_list(lang, window, cx),
+            crate::pages::MARKET if self.loaded && self.market.splits(self.shelf.width) => return self.market_split(theme, cx),
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
-            return self.body(theme, window, cx);
+            return self.body(theme, cx);
         };
         let card = cards.iter().find(|card| card.plugin == plugin);
         let settings = if self.bare && self.loaded {
@@ -551,7 +614,12 @@ impl FreshSettings {
                     .children(self.plugin_beside())
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             );
-        div().size_full().flex().flex_col().child(page).children(latest.map(body::docked)).into_any_element()
+        let page = div().size_full().flex().flex_col().child(page).children(latest.map(body::docked));
+        let beside_list = self.parent() == Some(pages::PLUGIN_LIST);
+        match beside_list.then(|| self.plugin_side(lang, window, cx)).flatten() {
+            Some(side) => div().size_full().flex().child(side).child(div().flex_1().min_w_0().h_full().child(page)).into_any_element(),
+            None => page.into_any_element(),
+        }
     }
 }
 
@@ -566,6 +634,7 @@ impl Render for FreshSettings {
             self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);
             self.fill(window, cx);
+            self.fill_trail(cx);
         }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         self.panels.undo_keys = self.undo_keys(undo::UndoOf::Restore, cx);
@@ -578,6 +647,7 @@ impl Render for FreshSettings {
         }
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
         let trail = trail.on_pick(move |id, window, cx| {
+            let id = if id == pages::HOME { pages::ENTRY.into() } else { id };
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
         });
         let (close, lang) = (cx.entity().downgrade(), theme.lang);
@@ -599,7 +669,12 @@ impl Render for FreshSettings {
             div().id("plugin-feedback").flex_none().px(unit(SideShell::INSET)).pt(theme.space(Size::L)).child(words)
         }));
         let sheet = Rc::new(theme.on_sheet(self.ground));
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&sheet, window, cx));
+        let is_tab = pages::is_tab(&self.at);
+        let mut content = self.page(&sheet, window, cx);
+        if !is_tab {
+            content = self.filled.dress(window, cx)(div()).size_full().child(content).into_any_element();
+        }
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {

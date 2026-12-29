@@ -69,12 +69,13 @@ impl Form {
         let tell = Self::hand(field, cx);
         let now = parse(value);
         let (name, line) = (field.title.clone(), theme.colors.line_strong);
-        let words = if now.is_some() { value.clone() } else { Word::NotSet.shared(theme.lang) };
-        let swatch = div().flex_none().size(theme.control_height(Size::M)).rounded(theme.radius(Radius::Medium)).border_1().border_color(line).when_some(now, |made, now| made.bg(now));
+        let seen = now.or(field.inherited);
+        let words = if now.is_some() { value.clone() } else { seen.map_or_else(|| Word::NotSet.shared(theme.lang), write) };
+        let swatch = div().flex_none().size(theme.control_height(Size::M)).rounded(theme.radius(Radius::Medium)).border_1().border_color(line).when_some(seen, |made, seen| made.bg(seen));
         let open = Button::new("open", words.clone()).name(format!("{name} {words}")).disabled(off);
         let picker = Popover::button("color", open, move |_, cx| {
             let theme = Theme::of(cx);
-            let start = now.unwrap_or(theme.colors.accent);
+            let start = seen.unwrap_or(theme.colors.accent);
             let rows = SWATCHES.map(|made| {
                 let (made, tell) = (hex(made), Rc::clone(&tell));
                 let picked = now.is_some_and(|now| write(now) == write(made));

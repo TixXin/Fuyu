@@ -9,7 +9,7 @@ use super::{
     source::{Said, facts},
     screen::{has, nodes, press, show_with},
 };
-use crate::{AtLogin, Desk, Facts, LoginItem, Source, Target, pages::GENERAL, startup};
+use crate::{AtLogin, Desk, Facts, LoginItem, Source, Target, Word, pages::GENERAL, startup};
 
 const ROW: &str = "Open Fuyu when you sign in";
 
@@ -66,7 +66,8 @@ fn a_refusal_is_said_and_the_switch_goes_back(cx: &mut TestAppContext) {
     let (told, _, cx) = show_with(cx, facts, Target::Page(GENERAL), 980.0);
     *lock(&told.refuses) = true;
     press(cx, Role::Button, "Use this copy");
-    assert!(has(cx, "Startup · Not saved. Check Startup apps in Task Manager · Now set to Another copy"));
+    let why = if cfg!(target_os = "macos") { Word::LoginFailedMac } else { Word::LoginFailed };
+    assert!(has(cx, &format!("Startup · {} · Now set to Another copy", why.text(Lang::En))));
 }
 
 #[gpui::test]

@@ -15,6 +15,7 @@ use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 
 use self::feedback::{Notice, Outcome};
 use self::values::Intent;
+use app_shell_core::settings::Side;
 use super::{FreshSettings, pages::{is_look, is_tab}, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
@@ -46,6 +47,16 @@ fn enabled(snapshot: &LookSnapshot, key: &str) -> bool {
 pub(super) struct Snapshot {
     raw: Result<LookSnapshot, LookError>,
     pub(super) shown: LookSettings,
+}
+
+impl Snapshot {
+    pub(super) fn on(&self, side: Side) -> Self {
+        let raw = match &self.raw {
+            Ok(raw) => Ok(raw.on(side)),
+            Err(error) => Err(*error),
+        };
+        Self { raw, shown: self.shown.on(side) }
+    }
 }
 
 impl Default for Snapshot {
@@ -262,7 +273,7 @@ impl Page {
             Ok(LookSave::Saved(undo)) => Outcome::Saved(undo),
             Ok(LookSave::Unchanged) => Outcome::Unchanged,
             Ok(LookSave::Undone) => Outcome::Undone,
-            Err(LookError::WriteFailed) => edit.map_or(Outcome::UndoFailed, Outcome::Failed),
+            Err(LookError::WriteFailed) => edit.map_or(Outcome::UndoFailed, |edit| Outcome::Failed(Box::new(edit))),
             Err(error) => Outcome::Error(error),
         };
         notice.review(look, false, self.fonts.is_some());
@@ -310,6 +321,20 @@ impl FreshSettings {
     }
 
     pub(super) fn look_moved(&mut self, form: Entity<Form>, event: &FormMoved, cx: &mut Context<Self>) {
+        if form == self.form && is_look(&self.at) {
+            let key = match event.key.as_ref() {
+                "look/island_opacity" => Some("look/island_opacity"),
+                TARGET => Some(TARGET),
+                "look/opacity" => Some("look/opacity"),
+                _ => None,
+            };
+            if let Some(key) = key {
+                self.stage.compare = false;
+                self.stage.dimmed = key == TARGET;
+                self.stage.opacity = Some((key, event.value));
+                cx.notify();
+            }
+        }
         if form == self.form && is_tab(&self.at) {
             self.size_moved(event, cx);
         }
@@ -334,6 +359,8 @@ impl FreshSettings {
     }
 
     pub(super) fn appearance_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.opacity = None;
+        self.stage.compare = false;
         match event {
             FormEvent::Press(key) if self.rows.contains(key) => self.reload_look(window, cx),
             FormEvent::Change { key, value } => {

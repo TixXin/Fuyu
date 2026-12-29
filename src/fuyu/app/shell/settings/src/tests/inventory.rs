@@ -34,17 +34,18 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         fields.extend(names.split_whitespace().map(|name| format!("{prefix}/{name}")));
     };
     add("look", "shade accent_from_system accent base ink font font_scale
-        material fade fade_start fade_end fade_floor fade_curve fade_toward fade_color fade_bar opacity island_opacity idle_dim idle_dim_seconds idle_dim_opacity");
-    add("island", "panel.width panel.height same_size_everywhere corner_radius layout.pages
+        material fade fade_start fade_end fade_floor fade_curve fade_toward fade_color opacity island_opacity idle_dim idle_dim_seconds idle_dim_opacity");
+    add("island", "panel.width panel.height same_size_everywhere corner_radius corner_smoothing layout.pages
         trigger open_delay_ms opens_for_files start collapse close_delay_ms
         collapse_by_page.first#a collapse_by_page.first#b collapse_by_page.second#c
-        motion.reduced motion.preset motion.speed scenes.when scenes.tucks_in
+        motion.reduced motion.preset motion.speed motion.close_speed motion.open_pace motion.close_pace motion.open_bend motion.close_bend scenes.when scenes.tucks_in
         tuck.style tuck.lip_height tuck.narrow tuck.touched tuck.touch_delay_ms
         tuck.shows_messages tuck.retracts tuck.retract_delay_ms
         scenes.quiet_in_fullscreen scenes.never_fullscreen scenes.apps
-        bar_items.first#bar shows_more shows_text shows_name text_align bar_mode bar_height
-        gestures.double_click gestures.middle_click gestures.wheel_up gestures.wheel_down screen
+        bar_items.first#bar shows_more shows_text shows_name text_align bar_mode bar_height bar_corner_radius
+        gestures.double_click gestures.middle_click gestures.wheel_up gestures.wheel_down screen form margin_y
         arrows arrow_keys hover_takes_keyboard swipe digits next previous
+        hover_switch wheel_switch wheel_modifier collapsed_scale expanded_scale bar_resize side_height power_mode
         wing_page/first#a wing_page/first#b wing_page/second#c");
     add("wings", "right.on left.on hides_in_fullscreen opens hover_delay_ms leave_delay_ms strip
         reveals takes_files drawer_width drawer_height radius header strip_look density gap
@@ -58,11 +59,13 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
     if mode != WidthMode::Auto {
         add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty
             peek_auto_expand_ms motion.bounce tuck.idle_seconds tuck.waits tuck.lip_width
-            scenes.apps.action.editor scenes.apps.filled.editor");
+            scenes.apps.action.editor scenes.apps.filled.editor
+            hover_switch_delay_ms");
     }
     if is_mac {
         add("permission", "accessibility");
         add("mac", "space_sweep space_number hover_haptic");
+        add("island", "menu_bar_placement");
         if mode != WidthMode::Auto {
             add("mac", "hover_haptic_strength");
         }
@@ -111,6 +114,7 @@ fn the_new_menu_keeps_every_old_form_key_once() {
                         only_when_filled: false,
                     });
                     island.tuck.lip_width = 160.0;
+                    island.hover_switch = true;
                     island.motion.preset = Preset::Pop;
                 }
                 let mut wings = WingSettings::default();

@@ -6,7 +6,7 @@ use super::{Done, find};
 use crate::sixty;
 
 const USAGE: &str = "fresh --shoot <目录 / folder> [sixty|find] [<page> [enter|down] [zh|en] [dark|soft-dark|soft-light|light] [600x420|1120x760|1600x1000] [left-open|right-open|left-closed|right-closed] [big]]";
-const PAGES: [&str; 88] = [
+const PAGES: [&str; 96] = [
     "secrets",
     "carry", "carry-done", "carry-other",
     "drawer",
@@ -14,7 +14,7 @@ const PAGES: [&str; 88] = [
     "wings", "desktop", "tray", "network", "providers", "permissions", "trouble",
     "home-pull", "home-pull-undo",
     "look-clear", "look-matte", "look-frosted", "look-liquid", "look-fade",
-    "in-material", "in-colors", "in-fade", "in-back", "gestures", "notice-sources", "plugin-keys", "window-keys",
+    "in-material", "in-colors", "in-fade", "in-back", "ways-open", "act-peek", "act-away", "act-edge", "act-close", "gestures", "notice-sources", "plugin-keys", "window-keys",
     "text", "bar", "panel", "motion", "tuck", "yielding", "closing", "market",
     "home-rich",
     "home-island-drag", "home-island-drop", "home-island-esc", "home-island-miss",
@@ -25,7 +25,8 @@ const PAGES: [&str; 88] = [
     "home-drop", "home-failed", "home-hide", "home-return",
     "home-open", "home-drag", "home-cancel", "home-move", "home-undo", "home-conflict",
     "home-empty", "home-long", "home-missing", "home-hidden", "home-offline", "home-menu",
-    "home", "general", "look", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins",
+    "home", "general", "look", "behavior", "notices", "shortcuts", "plugin-list",
+    "plugin-drawer", "plugin-filter", "market-drawer", "market-filter",
     "about", "rust", "node", "search", "changed",
 ];
 const SAMPLES: [&str; 18] = [
@@ -37,11 +38,11 @@ const SAMPLES: [&str; 18] = [
     "behavior en soft-dark 1600x1000 right-open",
     "notices zh light 1120x760 left-open",
     "shortcuts en soft-light 600x420 left-open",
-    "core-plugins zh soft-light 1120x760 left-open",
-    "core-plugins zh soft-light 1120x760 right-open",
-    "core-plugins zh soft-light 1120x760 left-closed",
-    "core-plugins zh soft-light 1120x760 right-closed",
-    "other-plugins en soft-dark 1120x760 right-open",
+    "plugin-list zh soft-light 1120x760 left-open",
+    "plugin-list zh soft-light 1120x760 right-open",
+    "plugin-list zh soft-light 1120x760 left-closed",
+    "plugin-list zh soft-light 1120x760 right-closed",
+    "plugin-list en soft-dark 1120x760 right-open",
     "about zh dark 600x420 left-open",
     "rust zh dark 1120x760 left-open",
     "node en light 1600x1000 right-open",

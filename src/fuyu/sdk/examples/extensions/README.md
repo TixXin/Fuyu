@@ -45,7 +45,7 @@ Node 计数器在 `package.json` 的 `fuyu.commands` 里写自己的命令。这
 
 ## 列出、刷新和执行
 
-工具条先订阅 `commands/v1.changed`，再调用 `list`。只保留匹配自己完整位置的命令。Rust 用 `Command.action_slots`，Node 从 `@fuyu/plugin` 导入 `CommandsV1` 和类型命名空间 `Contracts`，读 `Contracts.PluginsCommandsCommand.actionSlots`。老主程序不返回这个字段，按空列表处理。
+工具条先订阅 `commands/v1.changed`，再调用 `list`。只保留匹配自己完整位置的命令。Rust 用 `Command.action_slots`，Node 从 `@fuyu-app/plugin` 导入 `CommandsV1` 和类型命名空间 `Contracts`，读 `Contracts.PluginsCommandsCommand.actionSlots`。老主程序不返回这个字段，按空列表处理。
 
 列表沿用安装顺序，同一安装时间按插件 ID 排，同一插件内按清单顺序排。每条命令的位置按所有者、位置名、版本排序。目录只附上匹配的位置，没有整份清单。双方缺席、停用、平台不合或位置版本不同，都不匹配。没有匹配位置的命令仍可作为普通命令使用。
 

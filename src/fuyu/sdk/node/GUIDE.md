@@ -2,9 +2,9 @@
 
 ## 1. 声明入口 / Declare the entry
 
-运行 `fuyu plugin new counter --runtime node --author me --sdk <sdk目录>`。目录可以指向 `sdk` 或 `sdk/node`。不传 `--sdk` 时模板使用版本号。开发包发布前请用本地路径。在新目录执行 `npm install --ignore-scripts`，保留锁文件。
+运行 `fuyu plugin new counter --runtime node --author me --sdk <sdk目录>`。目录可以指向 `sdk` 或 `sdk/node`。不传 `--sdk` 时模板按版本号从 npm 取开发包；要改开发包本身时才传本地路径。在新目录执行 `npm install --ignore-scripts`，保留锁文件。
 
-Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. The path can point to `sdk` or `sdk/node`. Without it, the template requests a version from the registry. Use a local path until publication. Run `npm install --ignore-scripts` in the project and keep the lockfile.
+Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. The path can point to `sdk` or `sdk/node`. Without it, the template takes that version of the SDK from npm; pass a local path only when you are changing the SDK itself. Run `npm install --ignore-scripts` in the project and keep the lockfile.
 
 | 项目 / Field | 约定 / Rule |
 |---|---|
@@ -17,13 +17,13 @@ Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. 
 | `fuyu.points` | 例如 `{"kind":"island.page/v2","id":"main","title":{"zh":"计数","en":"Count"}}`。 / Register each surface with its kind, id and title. |
 | `fuyu.commands`、`fuyu.settings` | 用 Rust 清单的键名，例如 `opens_files`、`show_if`。 / Keep the Rust manifest spelling. |
 | `fuyu.settings_groups`、`fuyu.settings_blocks` | 和 `fuyu.points` 一起声明[自画设置块](#自画设置块)。 / Use with `fuyu.points` for custom settings blocks. |
-| `fuyu.provides`、`fuyu.uses` | 写完整服务名。工具补充能识别的调用。动态调用请手填。 / Use versioned service names. Add dynamic dependencies explicitly. |
+| `fuyu.provides`、`fuyu.uses` | 写完整服务名。打包时自动补进认得出的调用，动态调用请手填；主程序拒绝清单外的调用。 / Use versioned service names. The build adds the calls it can see; list dynamic ones yourself. Undeclared calls are refused. |
 | `fuyu.systems`、`fuyu.memory_mb` | 系统可填 `windows`、`macos`，省略表示两端。Worker 老生代堆上限默认 64 MiB，可填 1–512，进程总内存另计。 / Omit platforms for both systems. The worker old-generation heap limit defaults to 64 MiB (1–512). Total process memory can be higher. |
 
 ## 2. 写状态和界面 / State and views
 
 ```ts
-import { definePlugin, view } from '@fuyu/plugin'
+import { definePlugin, view } from '@fuyu-app/plugin'
 
 export default definePlugin<{ count: number }, 'add'>({
   initial: () => ({ count: 0 }),
@@ -40,7 +40,7 @@ export default definePlugin<{ count: number }, 'add'>({
 
 Put `count = "已点 {n} 次"` in `text/zh.toml` and `count = "Clicks: {n}"` in `text/en.toml`. Both tables need matching keys and support one section level. `initial` runs only without a saved state. State and `cx.remember` each have a 1 MiB limit. Use JSON values and store large integers as decimal strings. `stateSaved` receives save failures. Clear volatile memory with `cx.remember(null)`.
 
-`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。开发包有哪些构造方法，看 `@fuyu/plugin` 导出的 `nodes`，例如 `view.timeText({ clock: { ago: 1000n } })`。每棵树最多 500 个节点、12 层、256 KiB。
+`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。开发包有哪些构造方法，看 `@fuyu-app/plugin` 导出的 `nodes`，例如 `view.timeText({ clock: { ago: 1000n } })`。每棵树最多 500 个节点、12 层、256 KiB。
 
 显示几点几分用 `view.timeText({ clock: { at: { at: 毫秒时刻 } } })`：主程序按系统的 12 / 24 小时制和时区画，系统里改了约 10 秒内跟着变。自己拼的字符串不会跟着变，插件也读不到系统的时制。
 
@@ -58,7 +58,7 @@ The SDK exports all three builders below. Each requires a nonblank `name`. The `
 | `view.sprite` | `atlas` 用本地图片，填 `cell` 和非空的 `action`。`frames` 给 1 到 256 帧，每帧至少 20 毫秒。 / Supply a local atlas, cell size, nonblank action and 1–256 frames of at least 20 ms each. |
 | `view.canvas` | `width` 和 `height` 各为 1 到 4096，`ops` 最多 512 条，`clip` 要配对 `restore`。 / Use dimensions of 1–4096 and at most 512 operations. Balance clips with restores. |
 
-按清单读设置时，从 `@fuyu/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
+按清单读设置时，从 `@fuyu-app/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
 
 按钮和 `view.action` 只收可保存的 JSON 值。服务返回的 `bigint` 编号要先转十进制字符串，例如 `view.button('打开', { id: String(id) })`。处理动作时用 `BigInt(event.id)` 还原。列表宫格用 `cells.columns.count` 指定 1 到 32 列，或用 `cells.columns.least` 指定有限的正列宽。
 
@@ -73,7 +73,7 @@ The SDK exports all three builders below. Each requires a nonblank `name`. The `
 Keep the island page and declare one window. The **Open both windows** button opens `doc` and `doc#two`. Each window shows its own three buttons and result.
 
 ```ts
-import { definePlugin, DialogV1, IslandV1, points, view, type Surface } from '@fuyu/plugin'
+import { definePlugin, DialogV1, IslandV1, points, view, type Surface } from '@fuyu-app/plugin'
 
 type Live = { next: number; pending: Map<string, number>; status: Map<string, string> }
 type Answer = { count: number | null } | { code: string }
@@ -157,8 +157,8 @@ export default definePlugin<object, Act>({
 **用假主程序看两份**　在插件根目录另写一个 `.mjs`，和[单窗示例](../examples/dialog/test.mjs)一样用支持直接导入 TypeScript 的 Node。这次不用 `.serve`，由你[按调用 id 答复](fake.mjs#L173-L192)。`host.show()` 和 `host.hide()` 省参都指岛页 `main`。窗口要[显式传入](fake.mjs#L207-L208)，具名窗的 `#two` 已在 id 里。
 
 ```js
-import { points, surface } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { points, surface } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import plugin from './src/index.ts'
 
 const zh = {
@@ -209,7 +209,7 @@ Keep user preferences in `state`. The counter, pending requests and messages sta
 要从别处拖（画布上画的卡片、缩略图），在左键还按着的时候调 `DragV1`。`package.json` 的 `fuyu` 里写 `"uses": ["drag/v1"]`。
 
 ```ts
-import { DragV1 } from '@fuyu/plugin'
+import { DragV1 } from '@fuyu-app/plugin'
 
 // act 里，画布的 on 是 view.action('pull')
 if (act === 'pull' && cx.value?.phase === 'start') {
@@ -225,7 +225,7 @@ if (act === 'pull' && cx.value?.phase === 'start') {
 
 ### 拖入文件
 
-普通列表和宫格都在 `view.list` 里写 `takes: true, on_files: action('dock-files')`。从 `@fuyu/plugin` 导入 `action`。多个列表可以共用一个动作，见[两个宫格的示例](../examples/drop-target/README.md)。
+普通列表和宫格都在 `view.list` 里写 `takes: true, on_files: action('dock-files')`。从 `@fuyu-app/plugin` 导入 `action`。多个列表可以共用一个动作，见[两个宫格的示例](../examples/drop-target/README.md)。
 
 - 先核对 `cx.list`，再核对 `cx.row`。两个列表都能有 `editor`，行号只在各自的列表里唯一。多实例还要看 `cx.surface?.instance`。普通表单的 `cx.row` 是字段键，没有列表编号。
 - 主程序能确认目标才给行号。空白、组头、空列表、未加载的行、过期画面或旧主程序都可能让 `cx.row == null`。不要用选中项补行号。缺列表或收到陌生编号时不要猜落点。
@@ -249,7 +249,7 @@ cx.run(cx.patchSettings({ unit: 'cup' }), () => ({ saved: true }), error => ({ f
 
 #### 下拉打字联想 / Type-ahead choices
 
-项上写了 `options_from` 和 `searchable: true` 时，用户打字后 `settingsOptions` 会再被问一次，`query.query` 是打的字。为空给整份候选，并把 `cx.env.settings` 里现在选中的值放进去；不为空只给匹配项，浮屿把它们并进现有候选。只在旧设置窗口接了。
+项上写了 `options_from` 和 `searchable: true` 时，用户打字后 `settingsOptions` 会再被问一次，`query.query` 是打的字。为空给整份候选，并把 `cx.env.settings` 里现在选中的值放进去；不为空只给匹配项，浮屿把它们并进现有候选。
 
 For a `searchable` setting with `options_from`, `settingsOptions` is asked again while the user types, with `query.query` set. Return the full list (including the current value) when it is empty, and only the matches otherwise.
 
@@ -268,9 +268,9 @@ For a `searchable` setting with `options_from`, `settingsOptions` is asked again
 
 ### 自画设置块
 
-在旧设置窗打开「插件」，选「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。
+在设置窗的插件列表里打开「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。
 
-Open Plugins → Label preview in the classic settings window. Edit the text in a regular field and try a color in a custom block. Run `fuyu plugin docs settings.page/v2` for both examples.
+Open Label preview from the plugin list in the settings window. Edit the text in a regular field and try a color in a custom block. Run `fuyu plugin docs settings.page/v2` for both examples.
 
 #### 声明 / Manifest
 
@@ -300,7 +300,7 @@ Open Plugins → Label preview in the classic settings window. Edit the text in 
 }
 ```
 
-- 只加 `points` 时，旧窗自动补一个 `id` 和 `view_id` 都为 `sample` 的 `view` 块。仍要写 `view` 回调。Node 插件始终写 `"runtime": "node"`。
+- 只加 `points` 时，设置窗自动补一个 `id` 和 `view_id` 都为 `sample` 的 `view` 块。仍要写 `view` 回调。Node 插件始终写 `"runtime": "node"`。
 - 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
 - 要显示普通表单里正在改的文字，用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也能用 `watch` 跟踪变化，但没有文字替换。
 
@@ -313,7 +313,7 @@ A point alone gives you a `view` block with both ids set to `sample`. Provide a 
 Use the sample text files in `text/`. For multiple points, route `view` by surface too. Read the size and theme from `env.frame`.
 
 ```ts
-import { definePlugin, points, view, type Surface } from '@fuyu/plugin'
+import { definePlugin, points, view, type Surface } from '@fuyu-app/plugin'
 
 const accented = new WeakSet<object>()
 
@@ -353,11 +353,11 @@ export default definePlugin<object, 'toggle'>({
 
 `env.settings.caption` 是已生效的值。宿主校验并保存普通表单。插件收到设置变更时走 `settingsChanged(state, cx)`。**插件收不到草稿**。`WeakSet` 里的试色不会存进插件状态。自画块可以用 `cx.patchSettings` 写回已生效的普通设置，没有丢弃表单草稿的接口。
 
-旧窗拿到树后，只在本地把 `watch` 里当前可编辑、校验通过的字符串填到同名 `form` 行的 `control.status.text`。颜色、普通文本节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不转成文字。
+设置窗拿到树后，只在本地把 `watch` 里当前可编辑、校验通过的字符串填到同名 `form` 行的 `control.status.text`。颜色、普通文本节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不转成文字。
 
 The plugin reads effective settings. Fuyu validates and saves the regular field. On the host, valid editable strings in `watch` replace only matching read-only status text. This excludes passwords, files, folders, hidden or disabled fields and non-string values. The plugin never receives form drafts. The temporary color stays out of saved state. A redraw neither saves nor discards a draft.
 
-另加筛选框时，扩展动作类型为 `'toggle' | 'filter'`，补齐文案，用 `view.input({ key: 'filter', name: env.text('filter'), on: view.action('filter') })`。先核对来源和可见性，再按动作分支。筛选分支只在 `typeof cx.value === 'string'` 时取输入。每个输入框的键要唯一，旧窗会关掉自动聚焦。
+另加筛选框时，扩展动作类型为 `'toggle' | 'filter'`，补齐文案，用 `view.input({ key: 'filter', name: env.text('filter'), on: view.action('filter') })`。先核对来源和可见性，再按动作分支。筛选分支只在 `typeof cx.value === 'string'` 时取输入。每个输入框的键要唯一，设置窗会关掉自动聚焦。
 
 `visible(state, surface, visible, cx)` 在显示时收到 `true`。离页或关窗收到 `false` 时清掉临时值，调用 `cx.watch` 返回的撤销函数停掉该页订阅。异步回调要保留原 `surface`，回来再查可见性并丢掉过期结果。重画用动作所属的 `sample`，即使块显示在其他插件页也一样。重开后，保存过的文字还在，颜色恢复。
 
@@ -384,15 +384,19 @@ Return up to 60 rows in `[from, to)`, in order. Use `onlyRowsChanged` for row co
 #### 排错 / Troubleshooting
 
 1. 找不到块时运行 `fuyu plugin check <dir>`，按报错下标查 `fuyu.points` 和 `fuyu.settings_blocks`。最多声明 4 个不同 id 的 `settings.page/v2`。每个 `view_id` 要指向本插件的设置接入点，每个点最多配一个块。块 id 不能与普通设置键、其他块或自动补出的块重名。名字非空，不含空白或控制字符。
-2. 在旧窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查重复输入键、未知根节点和树的大小。分页出错再查列表 id、区间和行 id。
-3. Windows 和 macOS 共用接口。这里只核对了旧设置窗。新窗、动态选项和热更新后的原地刷新还要分别确认。[离屏图](../examples/settings-view/README.md)只展示 Node 回包，原生窗口的布局、键盘和焦点要在两端实测。
+2. 在设置窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查重复输入键、未知根节点和树的大小。分页出错再查列表 id、区间和行 id。
+3. Windows 和 macOS 共用接口。热更新后的原地刷新还要另外确认。[离屏图](../examples/settings-view/README.md)只展示 Node 回包，原生窗口的布局、键盘和焦点要在两端实测。
 
-Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up to four distinct settings points. Use each local point at most once. Avoid collisions with setting keys and implicit blocks. Check visibility conditions, plugin status and tree validation before retrying. Windows and macOS share this API. Verify native behavior, the new window, dynamic choices and hot reload separately from the offscreen example.
+Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up to four distinct settings points. Use each local point at most once. Avoid collisions with setting keys and implicit blocks. Check visibility conditions, plugin status and tree validation before retrying. Windows and macOS share this API. Verify native behavior and hot reload separately from the offscreen example.
 
 ## 3. 调用和订阅 / Calls and subscriptions
 
+打包时从源码认出 `cx.service`、`cx.watch` 和 `cx.patchSettings` 用到的服务，补进打包的清单。手写的保留，只补不删。服务名是运行时拼出来的，或订阅写在依赖包里，就要自己写进 `fuyu.uses`。主程序拒绝调用和订阅清单外的服务，错误码是 `undeclared`，说明里写着该补哪个名字。自己 `provides` 的服务、`own-settings/v1` 和 `services/v1` 不用声明。这不是权限，没有弹窗。
+
+The build adds the services it sees in `cx.service`, `cx.watch` and `cx.patchSettings` to the packed manifest and keeps what you wrote. Add names chosen at run time, or used inside dependencies, to `fuyu.uses`. Fuyu refuses calls and subscriptions to anything else with the code `undeclared`, naming what to add. Your own `provides`, `own-settings/v1` and `services/v1` need no entry. This is not a permission prompt.
+
 ```ts
-import { definePlugin, TimerV1, view } from '@fuyu/plugin'
+import { definePlugin, TimerV1, view } from '@fuyu-app/plugin'
 
 export default definePlugin<{ time: string }, string>({
   initial: () => ({ time: '' }),
@@ -427,7 +431,7 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 Declare a service that Rust and Node plugins can share. Name it `@author/name/v1`, list it in `fuyu.provides` or `fuyu.uses`, and declare it with `defineService`. Works on Windows and macOS.
 
 ```ts
-import { defineService } from '@fuyu/plugin'
+import { defineService } from '@fuyu-app/plugin'
 
 type Room = {
   methods: { add: [{ by: number }, { total: number }], tail: [{ since: number }, string, true] }
@@ -447,7 +451,7 @@ export const RoomV1 = defineService<Room>('@demo/room/v1', {
 - 超过 2^53 的整数收到时是 `bigint`。带参订阅按参数的 JSON 文本匹配，别用小数。
 - 在实现里改了状态，再 `cx.post(动作)` 一下，画面和存档才会更新。/ After changing state inside a provider, post an action so the view and saved state update.
 - 提供方停用或没装，调用回 `not-ready`。两个插件提供同一个名字时只认排在前面的那个（一般是先装的）。/ A missing or disabled provider yields `not-ready`. With two providers, the earlier one wins.
-- 打包时会提示「请核对动态调用的 uses」，确认 `fuyu.uses` 写全了就行。
+- 打包时会提示「认不出动态调用的服务」，确认 `fuyu.uses` 写全了就行。
 
 完整的两插件互调见[示例](../examples/service-call/README.md)。测试里用 `host.serve(RoomV1, 实现)` 扮演提供方，用 `host.emit` 发信号。
 
@@ -476,7 +480,7 @@ Use the [sample manifest](../examples/taskbar-screen/node/package.json) and text
 
 ```ts
 import { definePlugin, IslandV1, points, surface, SysinfoV1, TimerV1, view,
-  type Context, type Surface, type System } from '@fuyu/plugin'
+  type Context, type Surface, type System } from '@fuyu-app/plugin'
 
 const target = surface(points.Window, 'strip')
 const matches = (s: Surface) => s.point === target.point && s.id === target.id && s.instance == null
@@ -606,7 +610,7 @@ All plugins and displays share one horizontal Windows taskbar slot. Choose a scr
 默认和具名实例都用 `open_window`。`open_instance` 是 Rust 的方法。下面用岛页按钮打开两份。按钮文案在 `text/zh.toml` 写 `open = "打开两扇窗"`，在 `text/en.toml` 写 `open = "Open both"`。
 
 ```ts
-import { definePlugin, IslandV1, points, view } from '@fuyu/plugin'
+import { definePlugin, IslandV1, points, view } from '@fuyu-app/plugin'
 
 type Act = 'open' | { status: string }
 export default definePlugin<{ status: string }, Act>({
@@ -728,7 +732,7 @@ cx.run(island.remove_widget({ instance: 'desktop/3' }), () => ({ removed: true }
 ```
 
 - 只看得到、动得了自己的组件。`instance` 和组件画面里的实例名是同一个。`configured` 为真表示卡上有改过的设置。
-- 增加和移除要用户刚点过，否则回 `unsupported`。有设置的卡，移除前浮屿弹窗问用户，不同意回 `cancelled`。超时后用户再点同意仍会移除。
+- 增加和移除要用户刚点过，否则回 `unsupported`。有设置的卡，移除前浮屿弹窗问用户，不同意回 `cancelled`。框里默认选「否」。调用超时后框自己收起，卡保持原样。
 - 总开关关着时增加回 `not-ready`，满 48 张回 `too-large`，正在问用户时回 `busy`。首页卡片不归它管，没有变化事件。
 - 测试里用 `host.serve(IslandV1, { list_widgets, add_widget, remove_widget })` 自己写假实现。
 
@@ -769,7 +773,7 @@ Set `settings = true` and `card_settings = true` on a `widget/v2` point to give 
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
 - 先订阅 `ServicesV1.events.changed`，再用 `cx.service(ServicesV1).resolve(names)` 取快照。只对 `ready` 开按钮。收到空名字列表、修订号跳过或 `eventsMissed` 时重新取全量。
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
-- 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
+- 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu-app/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
 - 锁屏时系统通知照常送达，回 `shown`，插件不用改。浮屿按系统锁屏设置遮住内容（Mac 一律遮住），拿掉按钮，确认解锁后静默换回；判断不出是否锁屏时按锁着处理。锁着时 `acted` 只收点正文。测试里设 `bus.locked = true`。
 - 要三个按钮或配图用 `NotifyV1`（`fuyu.uses` 写 `notify/v1`）：先 `cx.watch(NotifyV1.events.pressed, null, ({ id, button }) => ({ id, button }))`，再 `cx.service(NotifyV1).show({ id, title, body, buttons: [{ id: 'copy', label: 'Copy' }], image, silent })`。点正文时 `button` 为 `null`。按钮至多三个；`image` 是 PNG、JPEG 或 GIF 的本机绝对路径，只在用户操作时能传，Mac 上限 8 MiB。Windows 和 Mac 都支持。
 - `NotifyV1` 的点击在插件休眠时照样送到并叫醒它（订阅要写在启动时）；插件换过包后旧通知点了作废；浮屿退出前发的通知，重开后点了收不到。锁屏时照常送达，拿掉按钮，系统不让显示内容时连标题、正文和图一起换掉，解锁后静默换回。
@@ -777,7 +781,7 @@ Set `settings = true` and `card_settings = true` on a `widget/v2` point to give 
 
 ### 键鼠空闲与锁屏睡眠
 
-从 `@fuyu/plugin` 导入 `PowerV1`，在 `fuyu.uses` 写入 `power/v1`。`power.idle()` 返回 `{ seconds, millis }`（`seconds` 为 `number`，`millis` 为 `bigint`），只给键鼠空闲时长，不给按键内容。订阅 `PowerV1.states.idle` 传 `{ seconds }`（至少 `1` 秒，`0` 报 `bad-params`），先收到当前 `{ idle }`，之后只在跨过阈值和重新操作时各推一次；无人订阅时不轮询。
+从 `@fuyu-app/plugin` 导入 `PowerV1`，在 `fuyu.uses` 写入 `power/v1`。`power.idle()` 返回 `{ seconds, millis }`（`seconds` 为 `number`，`millis` 为 `bigint`），只给键鼠空闲时长，不给按键内容。订阅 `PowerV1.states.idle` 传 `{ seconds }`（至少 `1` 秒，`0` 报 `bad-params`），先收到当前 `{ idle }`，之后只在跨过阈值和重新操作时各推一次；无人订阅时不轮询。
 
 `power.lock_screen()`、`power.sleep()`、`power.display_off()` 分别锁屏、睡眠和关闭显示器。三项都必须在用户点击按钮或执行命令后的 10 秒内发起（`by_user`），后台自动调用报 `unsupported`。Windows 和 macOS 都支持；无交互桌面或机器不支持睡眠时报 `unsupported`。
 
@@ -805,7 +809,7 @@ cx.onDispose(off)
 
 ### WebSocket 与局域网设备发现
 
-从 `@fuyu/plugin` 导入 `LinksV1`、`LanV1`，按需把 `"links/v1"`、`"lan/v1"` 写入 `fuyu.uses`。
+从 `@fuyu-app/plugin` 导入 `LinksV1`、`LanV1`，按需把 `"links/v1"`、`"lan/v1"` 写入 `fuyu.uses`。
 
 ```ts
 const links = cx.service(LinksV1)
@@ -827,7 +831,7 @@ cx.run(links.dial({
 
 ### 别的程序的窗口、带文件打开和唤起
 
-从 `@fuyu/plugin` 导入 `WindowsV1`、`AppsV1`，在 `fuyu.uses` 写入 `windows/v1`、`apps/v1`。下面三样只能在用户点按钮或执行命令后的 10 秒内调，要直接在 `act` 里发起；定时器和订阅回调里调回 `unsupported`。
+从 `@fuyu-app/plugin` 导入 `WindowsV1`、`AppsV1`，在 `fuyu.uses` 写入 `windows/v1`、`apps/v1`。下面三样只能在用户点按钮或执行命令后的 10 秒内调，要直接在 `act` 里发起；定时器和订阅回调里调回 `unsupported`。
 
 ```ts
 const windows = cx.service(WindowsV1)
@@ -844,7 +848,7 @@ await apps.activate({ path: program })
 
 ### 鼠标热区和划词
 
-从 `@fuyu/plugin` 导入 `PointerMonitorV1`、`SelectionV1`，在 `fuyu.uses` 写入要用的 `pointer-monitor/v1`、`selection/v1`：
+从 `@fuyu-app/plugin` 导入 `PointerMonitorV1`、`SelectionV1`，在 `fuyu.uses` 写入要用的 `pointer-monitor/v1`、`selection/v1`：
 
 ```ts
 const pointer = cx.service(PointerMonitorV1)
@@ -869,7 +873,7 @@ cx.onDispose(offPicked)
 
 ### 启动外部程序
 
-从 `@fuyu/plugin` 导入 `ProcessV1`，在 `fuyu.uses` 写入 `process/v1`。在 `start`、`act` 等同步回调里用 `cx.run` 接结果。不要给这些回调、`stop` 或 `cx.onDispose` 的清理函数加 `async`。宿主不会等异步清理结束。
+从 `@fuyu-app/plugin` 导入 `ProcessV1`，在 `fuyu.uses` 写入 `process/v1`。在 `start`、`act` 等同步回调里用 `cx.run` 接结果。不要给这些回调、`stop` 或 `cx.onDispose` 的清理函数加 `async`。宿主不会等异步清理结束。
 
 下面的例子在动作类型为 `string` 的插件里启动常驻程序。`program` 换成程序的完整路径。
 
@@ -895,7 +899,7 @@ await processes.close_stdin({ id: 'ssh' })
 
 ### 查看本机监听端口
 
-从 `@fuyu/plugin` 导入 `SocketsV1`，在 `fuyu.uses` 写入 `sockets/v1`：
+从 `@fuyu-app/plugin` 导入 `SocketsV1`，在 `fuyu.uses` 写入 `sockets/v1`：
 
 ```ts
 const sockets = cx.service(SocketsV1)
@@ -912,7 +916,7 @@ Node 插件共用一个进程。停用或崩溃只结束当前 Worker 时，直�
 
 ### 打字、按键和向指定窗口粘贴
 
-从 `@fuyu/plugin` 导入 `KeyboardV1`、`PasteV1`，在 `fuyu.uses` 写入 `keyboard/v1`、`paste/v1`。`type_text`、`key_tap`、`paste_to`、`send_key` 都要用户刚点了按钮或触发了命令（`by_user`），定时器或订阅里直接调会报 `unsupported`。
+从 `@fuyu-app/plugin` 导入 `KeyboardV1`、`PasteV1`，在 `fuyu.uses` 写入 `keyboard/v1`、`paste/v1`。`type_text`、`key_tap`、`paste_to`、`send_key` 都要用户刚点了按钮或触发了命令（`by_user`），定时器或订阅里直接调会报 `unsupported`。
 
 ```ts
 const keyboard = cx.service(KeyboardV1)
@@ -934,10 +938,10 @@ cx.run(paste.send_key({ window: windowId }), outcome => outcome, err => String(e
 
 ### 列出和切换音频输出设备
 
-从 `@fuyu/plugin` 导入 `AudioV1`，在 `fuyu.uses` 写入 `audio/v1`。单次读取调 `cx.service(AudioV1).outputs()`，跟进耳机插拔和系统默认设备变化用 `cx.watch(AudioV1.states.outputs, null, list => …)`（退订后主程序自动停掉底层监听）。每项是 `{ id, name, kind, isDefault }`，当前默认输出排在最前；`kind` 为 `'speaker' | 'headphones' | 'headset' | 'bluetooth' | 'monitor' | 'usb' | 'other'`。
+从 `@fuyu-app/plugin` 导入 `AudioV1`，在 `fuyu.uses` 写入 `audio/v1`。单次读取调 `cx.service(AudioV1).outputs()`，跟进耳机插拔和系统默认设备变化用 `cx.watch(AudioV1.states.outputs, null, list => …)`（退订后主程序自动停掉底层监听）。每项是 `{ id, name, kind, isDefault }`，当前默认输出排在最前；`kind` 为 `'speaker' | 'headphones' | 'headset' | 'bluetooth' | 'monitor' | 'usb' | 'other'`。
 
 ```ts
-import { AudioV1, definePlugin, view, type System } from '@fuyu/plugin'
+import { AudioV1, definePlugin, view, type System } from '@fuyu-app/plugin'
 
 type Output = System.SoundAudioOutput
 type Act = { outputs: Output[] } | { pick: string } | { failed: string }
@@ -987,7 +991,7 @@ Windows N / KN 版没装「媒体功能包」时，`AudioV1` 的 `play` 只能�
 
 ### 本机小服务和网页钩子
 
-从 `@fuyu/plugin` 导入 `HttpServerV1`，在 `fuyu.uses` 写入 `http-server/v1`。服务只监听本机 `127.0.0.1`，始终拒绝带 `Origin` 或 `Host` 不匹配的请求（回 `403`），并且不能关掉口令校验。Windows 和 macOS 均支持。
+从 `@fuyu-app/plugin` 导入 `HttpServerV1`，在 `fuyu.uses` 写入 `http-server/v1`。服务只监听本机 `127.0.0.1`，始终拒绝带 `Origin` 或 `Host` 不匹配的请求（回 `403`），并且不能关掉口令校验。Windows 和 macOS 均支持。
 
 ```ts
 const http = cx.service(HttpServerV1)
@@ -1073,6 +1077,31 @@ cx.removeWingAction('timer')
 
 Use a manifest `id` to change that button (empty fields keep the manifest values, `hidden: true` removes it), or a new `id` to add one, which needs `name` and a `command` declared in the manifest. At most 4 ids per plugin; put them again after a restart. The command receives `{ edge, id }`. A button replaced or removed while held does nothing on release. Same on Windows and macOS; macOS is not verified on real hardware.
 
+### 收起条正中和引导步骤 / Centre of the closed bar and setup steps
+
+清单里声明，内容都由 `view` 画。 / Declare them in the manifest; `view` draws both.
+
+```toml
+points = [
+  { kind = "island.center/v2", id = "center", title = { zh = "读数", en = "Count" } },
+  { kind = "onboarding.step/v1", id = "setup", title = { zh = "连接账号", en = "Connect" } },
+]
+```
+
+```js
+view(state, surface) {
+  if (surface.point === 'island.center/v2') return view.text(String(state.count))
+  if (surface.point === 'onboarding.step/v1') return view.button('连接', { connect: true })
+  return view.text('')
+}
+```
+
+- 正中：每个插件 1 个，几个插件都声明时只取排在最前的一个。最高 26，宽过 200 的裁掉。放不下或岛竖着贴边时不显示。
+- 引导步骤：每个插件 2 步。内置引导走完后在首页逐张出现，点过“下一步 / 完成”就记住。没有单独的完成回调，离开屏幕时 `visible` 收到 `false`。
+- Windows 和 Mac 一样，Mac 版还没在真机上看过。假宿主用 `host.render({ point: 'island.center/v2', id: 'center' })`。
+
+The centre takes one plugin, the first that declares it; at most 26 high and 200 wide, and it gives way when the bar is full or docked at a side. Setup steps (two per plugin) appear on Home after the built-in guide; the host owns the Next / Done button and there is no completion callback beyond `visible` turning `false`. Same on Windows and macOS; macOS is not verified on real hardware.
+
 ## 4. 测试和打包 / Test and bundle
 
 在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。
@@ -1082,8 +1111,8 @@ Save the following as `test/counter.test.mjs`. Run `fuyu plugin build` and then 
 ```js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { page } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { page } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import counter from '../target/fuyu/counter/plugin.mjs'
 
 test('count', () => {

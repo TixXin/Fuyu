@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ShellIntegrationV1, TextV1, page } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { ShellIntegrationV1, TextV1, page } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import article from '../target/fuyu/article-node/plugin.mjs'
 
 test('按 text/v1 传递原文，只有点击按钮才请求打开网址', async () => {

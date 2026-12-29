@@ -1,7 +1,7 @@
 use app_kit::{Lang, Size, Theme, Tone, button::{Button, ButtonStyle}, popover::Popover, text::{Span, Text}, unit};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use super::{
@@ -15,7 +15,7 @@ pub(super) enum Outcome {
     Unchanged,
     Undone,
     Unconfirmed,
-    Failed(Edit),
+    Failed(Box<Edit>),
     UndoFailed,
     Checked,
     Error(LookError),
@@ -200,7 +200,8 @@ impl Page {
             let current = notice.current(look);
             let lines = notice.lines(current.as_ref(), notice.blocked(look), lang);
             let mut actions = self.actions(notice, look);
-            if index > 0 && index + 1 == self.notices.len() {
+            let last = index + 1 == self.notices.len();
+            if index > 0 && last {
                 actions.push(Action::Next);
             }
             let is_plain = matches!(notice.outcome, Outcome::Saved(_) | Outcome::Undone | Outcome::Unchanged);
@@ -213,15 +214,20 @@ impl Page {
                     }))
                     .children(more)
             });
-            let mut values = [detail("current", lines.current), detail("target", lines.intended)];
-            if notice.outcome.problem() && notice.intent.target.is_some() {
-                values.swap(0, 1);
-            }
-            let values = div().w_full().flex().flex_wrap().gap_x(theme.space(Size::Xl)).children(values);
+            let previous = if last && notice.is_saved() && self.has_trouble() && self.registered.contains_key(&notice.key) {
+                notice.previous_label(lang)
+            } else {
+                None
+            };
+            let values = div()
+                .w_full().flex().flex_wrap().gap_x(theme.space(Size::Xl))
+                .child(detail("current", lines.current))
+                .child(detail("target", lines.intended));
             div()
                 .id(("look-feedback", notice.serial as usize))
                 .role(Role::Status)
                 .aria_label(lines.spoken)
+                .when_some(previous, |row, previous| row.aria_description(previous))
                 .w_full()
                 .flex()
                 .flex_wrap()
@@ -241,17 +247,6 @@ impl Page {
 impl Page {
     pub(in crate::fresh) fn has_trouble(&self) -> bool {
         self.notices.iter().any(|notice| notice.outcome.problem())
-    }
-
-    pub(in crate::fresh) fn said(&self, lang: Lang) -> Option<SharedString> {
-        let notice = self.notices.last().filter(|notice| !notice.outcome.problem())?;
-        if notice.is_saved() && self.has_trouble() && self.registered.contains_key(&notice.key)
-            && let Some(previous) = notice.previous_label(lang)
-        {
-            return Some(previous);
-        }
-        let word = if matches!(notice.outcome, Outcome::Undone) { Word::UndoneSetting } else { Word::SavedSetting };
-        Some(format!("{} · {}", notice.title(lang), word.text(lang)).into())
     }
 }
 
@@ -302,7 +297,7 @@ impl FreshSettings {
             }
             Action::Retry => {
                 if let Outcome::Failed(edit) = page.notices.remove(index).outcome {
-                    self.save_look(Request::Retry(edit), window, cx);
+                    self.save_look(Request::Retry(*edit), window, cx);
                 }
             }
             Action::Keep => {

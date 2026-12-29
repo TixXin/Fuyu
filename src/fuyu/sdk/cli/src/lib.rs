@@ -1,3 +1,4 @@
+mod author;
 mod check;
 mod dev;
 mod docs;
@@ -8,6 +9,7 @@ pub mod node;
 mod pack;
 mod package;
 
+pub use author::{Signing, keygen, sign};
 pub use check::{Diagnostic, Report, check};
 pub use dev::{dev, stamp};
 pub use docs::docs;

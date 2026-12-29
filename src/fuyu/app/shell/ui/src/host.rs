@@ -59,6 +59,12 @@ pub struct HeaderEntry {
     pub pages: Vec<SharedString>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CenterEntry {
+    pub key: SharedString,
+    pub plugin: SharedString,
+}
+
 #[derive(Clone, Debug)]
 pub struct TrailEntry {
     pub key: SharedString,
@@ -310,6 +316,12 @@ pub trait Host {
     }
 
     fn headers_seen(&self, _keys: &[SharedString], _cx: &mut App) {}
+
+    fn center(&self, _entry: &CenterEntry, _window: &mut Window, _cx: &mut App) -> Option<AnyElement> {
+        None
+    }
+
+    fn center_seen(&self, _key: Option<&SharedString>, _cx: &mut App) {}
 
     fn line(
         &self,

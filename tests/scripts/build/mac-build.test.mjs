@@ -11,6 +11,8 @@ test("the macOS build hands over an app archive, its signature and a dmg named b
   assert.equal(files.archive, join("out", "Fuyu_0.3.9_aarch64.app.tar.gz"));
   assert.equal(files.signature, join("out", "Fuyu_0.3.9_aarch64.app.tar.gz.sig"));
   assert.equal(files.dmg, join("out", "Fuyu_0.3.9_aarch64.dmg"));
+  assert.equal(macArtifact("0.3.9", "x64"), "fuyu-macos-x64-0.3.9");
+  assert.equal(macFiles("out", "0.3.9", "x64").dmg, join("out", "Fuyu_0.3.9_x64.dmg"));
 });
 
 test("a key file is passed with -f and dropped from the environment, key text stays in the environment", () => {

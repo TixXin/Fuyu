@@ -103,6 +103,26 @@ impl Known {
         let (name, new) = (key.to_owned(), value.clone());
         if key.starts_with(row::PREFIX) {
             let facts = self.facts.clone();
+            if key == "island/layout.pages" {
+                let from = self.island.clone();
+                if !island::store(&mut self.island, &facts, key, value) {
+                    return None;
+                }
+                let mut proposed = self.island.clone();
+                return Some(Box::new(move |source| {
+                    let snapshot = source.island_snapshot();
+                    if snapshot.shown.layout.order != from.layout.order || snapshot.shown.layout.hidden != from.layout.hidden {
+                        return Err("conflict".into());
+                    }
+                    let raw = snapshot.raw.map_err(|_| "conflict".to_owned())?;
+                    let edit = crate::IslandEdit::plan(&raw, &from, &mut proposed, &facts, &name, &new, [false; 2]).map_err(|_| "conflict".to_owned())?;
+                    source.edit_island(&edit).map_err(|why| match why {
+                        crate::IslandError::Conflict => "conflict".to_owned(),
+                        crate::IslandError::Other(detail) => detail,
+                        _ => String::new(),
+                    })
+                }));
+            }
             return island::store(&mut self.island, &facts, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
                     let mut now = read(source.island())?;
@@ -251,12 +271,18 @@ impl Known {
         }))
     }
 
-    pub(super) fn keep_size(&mut self, size: IslandSettings) -> Write {
-        app_shell_ui::wear_size(&mut self.island, &size);
+    pub(super) fn keep_preview(&mut self, from: IslandSettings, size: IslandSettings) -> Write {
+        if self.island == from {
+            self.island.clone_from(&size);
+        }
         Box::new(move |source: &dyn Source| {
-            let mut now = read(source.island())?;
-            app_shell_ui::wear_size(&mut now, &size);
-            source.set_island(&now)
+            let snapshot = source.island_snapshot();
+            let edit = crate::IslandEdit::preview_change(&snapshot, &from, &size).map_err(|_| "conflict".to_owned())?;
+            source.edit_island(&edit).map_err(|why| match why {
+                crate::IslandError::Conflict => "conflict".to_owned(),
+                crate::IslandError::Other(detail) => detail,
+                _ => String::new(),
+            })
         })
     }
 

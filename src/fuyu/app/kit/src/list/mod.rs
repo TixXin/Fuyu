@@ -483,7 +483,7 @@ impl List {
                 .bottom_0()
                 .flex()
                 .items_center()
-                .child(div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.radius(Radius::Medium)).bg(ground).children(buttons).children(more));
+                .child(div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.around(Radius::Medium, unit(2.0))).bg(ground).children(buttons).children(more));
             let made = if digit.is_some() { made.right_full().mr(theme.space(Size::S)) } else { made.right(if folds { theme.space(Size::M) + theme.control_height(Size::Xs) } else { theme.space(Size::S) }) };
             if shown { made } else { made.invisible().group_hover("row", |style| style.visible()) }
         });

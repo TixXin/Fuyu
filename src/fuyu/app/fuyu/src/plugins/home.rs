@@ -6,6 +6,7 @@ mod reveal;
 mod save;
 
 use std::{
+    collections::BTreeSet,
     path::PathBuf,
     rc::{Rc, Weak},
     sync::{self, Arc},
@@ -30,6 +31,7 @@ pub(super) use save::Report;
 use super::{
     bridge::{At, Bridge, Msg},
     faces::Place,
+    onboarding::{self, Steps},
     pages::{pictured, standing},
 };
 
@@ -78,17 +80,19 @@ pub(super) type Subscribe = Box<dyn Fn(sync::Weak<()>) -> Option<Subscription>>;
 pub struct Kept {
     layout: Option<Layout>,
     old: Option<String>,
+    done: BTreeSet<String>,
     store: Preferences,
 }
 
 pub(super) struct Home {
-    board: Entity<Board>,
+    pub(super) board: Entity<Board>,
     _owner: Arc<()>,
     save: save::State,
     old: Option<String>,
     chosen: bool,
-    seen: bool,
+    pub(super) seen: bool,
     may_open_welcome: bool,
+    pub(super) steps: Option<Steps>,
 }
 
 struct Shelf(Weak<Bridge>, EntityId, sync::Weak<()>);
@@ -115,6 +119,13 @@ impl BoardHost for Shelf {
         div().size_full().overflow_hidden().children(inside).into_any_element()
     }
 
+    fn step(&self, key: &SharedString, window: &mut Window, cx: &mut App) -> AnyElement {
+        match self.0.upgrade() {
+            Some(bridge) => bridge.step_view(key, window, cx),
+            None => div().into_any_element(),
+        }
+    }
+
     fn told(&self, deed: BoardDeed, cx: &mut App) {
         if let Some(bridge) = self.0.upgrade()
             && bridge.board().is_some_and(|board| board.entity_id() == self.1)
@@ -132,7 +143,8 @@ pub(super) fn keep(file: PathBuf, old: OldLayout, inbox: UnboundedSender<Msg>, c
         }
         let layout = store.get::<Layout>(PART).inspect_err(|_| log::warn!("plugins: invalid home layout")).ok().flatten();
         let old = if layout.is_none() { old() } else { None };
-        if inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, old, store }))).is_err() {
+        let done = store.get(onboarding::PART).inspect_err(|_| log::warn!("plugins: invalid finished setup steps")).ok().flatten().unwrap_or_default();
+        if inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, old, done, store }))).is_err() {
             log::debug!("plugins: the home host closed while loading");
         }
     })
@@ -185,7 +197,7 @@ impl Bridge {
             board
         });
         let save = save::State::new(board.entity_id());
-        Home { board, _owner: owner, save, old: None, chosen: false, seen: false, may_open_welcome: false }
+        Home { board, _owner: owner, save, old: None, chosen: false, seen: false, may_open_welcome: false, steps: None }
     }
 
     #[cfg_attr(test, allow(dead_code))]
@@ -202,6 +214,7 @@ impl Bridge {
         if let Some(board) = self.board() {
             board.update(cx, |board, cx| board.welcome(welcome, cx));
         }
+        self.sync_step(cx);
     }
 
     #[cfg_attr(test, allow(dead_code))]
@@ -211,13 +224,14 @@ impl Bridge {
     }
 
     pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let Kept { layout, old, store } = kept;
+        let Kept { layout, old, done, store } = kept;
         let mut home = self.home.take().unwrap_or_else(|| self.new_home(window, cx));
         if !home.chosen {
             home.chosen = layout.is_some();
             home.old = old;
             home.board.update(cx, |board, cx| board.set_layout(layout.unwrap_or_default(), cx));
         }
+        home.steps = Some(Steps { done, store: store.clone() });
         home.save.start(store, self, cx);
         *self.home.borrow_mut() = Some(home);
         self.book(island, cx);
@@ -273,6 +287,7 @@ impl Bridge {
             }
         });
         headers.push(HeaderEntry { key: ADJUST.into(), plugin: SharedString::default(), pages: vec![HOME.into()] });
+        self.sync_step_of(plugins, cx);
     }
 
     pub(super) fn home_entry(&self) -> PageEntry {
@@ -306,6 +321,7 @@ impl Bridge {
         if let Some(board) = self.board() {
             board.update(cx, |board, cx| board.set_shown(seen, cx));
         }
+        self.sync_step(cx);
     }
 
     pub(super) fn adjust_button(&self, window: &Window, cx: &App) -> AnyElement {
@@ -326,7 +342,11 @@ impl Bridge {
                 self.check_card_pages(cx);
             }
             BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),
-            BoardDeed::Editing(editing) => drop(self.inbox.unbounded_send(Msg::Editing(editing))),
+            BoardDeed::Editing(editing) => {
+                drop(self.inbox.unbounded_send(Msg::Editing(editing)));
+                self.sync_step(cx);
+            }
+            BoardDeed::StepDone { key } => self.step_done(&key, cx),
             BoardDeed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             BoardDeed::Settings { id } => self.widget_settings(WidgetPlace::Home, &id, cx),
         }

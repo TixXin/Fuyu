@@ -7,10 +7,19 @@ pub struct Fading {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Worn {
+    pub material: Material,
+    pub fade: Option<Fade>,
+    pub ground: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SeeThrough {
     pub material: Material,
     pub fade: Option<Fade>,
     pub ground: f64,
+    pub closed: Option<Worn>,
+    pub peek: Option<Worn>,
     pub island: f64,
     pub idle: Option<Fading>,
 }
@@ -21,6 +30,8 @@ impl Default for SeeThrough {
             material: Material::Solid,
             fade: None,
             ground: 1.0,
+            closed: None,
+            peek: None,
             island: 1.0,
             idle: None,
         }
@@ -33,6 +44,34 @@ impl SeeThrough {
             idle: self.idle,
             ..Self::default()
         }
+    }
+
+    pub fn worn(&self, opened: f64, peeking: bool) -> (Worn, f64, Option<(Fade, f64)>) {
+        let main = Worn { material: self.material, fade: self.fade, ground: self.ground };
+        let open = self.peek.filter(|_| peeking).unwrap_or(main);
+        let closed = self.closed.unwrap_or(main);
+        let later = opened >= 0.5;
+        let fade = match (closed.fade, open.fade) {
+            (before, after) if before == after => after.map(|fade| (fade, 1.0)),
+            (None, after) => after.map(|fade| (fade, opened)),
+            (before, None) => before.map(|fade| (fade, 1.0 - opened)),
+            (before, after) => if later { after } else { before }.map(|fade| (fade, 1.0)),
+        };
+        let ground = (open.ground - closed.ground).mul_add(opened, closed.ground);
+        let (material, ground, cover) = if closed.material == open.material {
+            (open.material, ground, 1.0)
+        } else if closed.material == Material::Solid {
+            (open.material, open.ground, opened)
+        } else if open.material == Material::Solid {
+            (closed.material, closed.ground, 1.0 - opened)
+        } else {
+            (if later { open.material } else { closed.material }, ground, 1.0)
+        };
+        (Worn { material, fade: fade.map(|(fade, _)| fade), ground }, cover, fade)
+    }
+
+    pub fn wears(&self, material: Material) -> bool {
+        self.material == material || [self.closed, self.peek].into_iter().flatten().any(|worn| worn.material == material)
     }
 
     pub fn opacity(&self, is_dim: bool) -> f64 {

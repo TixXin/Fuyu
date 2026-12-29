@@ -7,6 +7,8 @@ use serde_json::Value;
 
 use crate::{Failed, manifest_of, problems, to_toml};
 
+mod used;
+
 pub const STACK_BYTES: u32 = 128 * 1024;
 const SAID_LINES: usize = 40;
 const SAID_CHARS: usize = 4000;
@@ -177,6 +179,12 @@ pub(crate) fn attempt(options: &Options, mut said: Option<&mut String>) -> Resul
     } else {
         wasm
     };
+    let mut manifest = manifest;
+    for name in used::services(&std::fs::read(&artifact)?) {
+        if !manifest.uses.contains(&name) && !manifest.provides.contains(&name) {
+            manifest.uses.push(name);
+        }
+    }
     fill(&folder, &options.dir, Some(&artifact), &manifest)?;
     Ok(Built { runtime, wasm_bytes: std::fs::metadata(folder.join("plugin.wasm"))?.len(), folder })
 }

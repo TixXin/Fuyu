@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CommandsV1, page } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { CommandsV1, page } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import toolbar from '../target/fuyu/node-bar/plugin.mjs'
 
 test('工具条按双键调用，旧清单和迟到的答复不会留下按钮', async () => {

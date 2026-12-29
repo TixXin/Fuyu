@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     alerts::{Alert, Kind, WindowSub},
-    host::{Facts, Host},
+    host::{Facts, Host, Seen},
     pace::MINUTE,
     readers::{Marks, Own},
     relay::Relay,
@@ -151,6 +151,8 @@ pub struct Limits {
     #[serde(skip)]
     told: Vec<String>,
     #[serde(skip)]
+    pub(crate) files: Seen,
+    #[serde(skip)]
     banner_url: Option<String>,
     #[serde(skip)]
     report: Arc<Mutex<Report>>,
@@ -183,13 +185,14 @@ pub(crate) fn local_now(env: &Env) -> i64 {
     i64::try_from(env.local_ms()).unwrap_or(i64::MAX)
 }
 
-pub(crate) fn host(cx: &Cx<Act>) -> Host {
+pub(crate) fn host(cx: &Cx<Act>, seen: Seen) -> Host {
     Host {
         fs: cx.service::<FsV1>(),
         net: cx.service::<NetV1>(),
         process: cx.service::<ProcessV1>(),
         parser: cx.service::<TextV1>(),
         sockets: cx.service::<SocketsV1>(),
+        seen,
     }
 }
 
@@ -350,7 +353,7 @@ impl Limits {
         self.look_again(cx);
         if !self.gathering {
             self.gathering = true;
-            let gathered = host::gather(host(cx), cx.system() == "macos", cx.data_dir().to_owned());
+            let gathered = host::gather(host(cx, self.files.clone()), cx.system() == "macos", cx.data_dir().to_owned());
             cx.run(gathered, |facts| Act::Facts(Box::new(facts)));
         }
     }

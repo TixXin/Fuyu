@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { LanV1, LinksV1, definePlugin, view } from '@fuyu/plugin'
-import { Fake } from '@fuyu/plugin/fake'
+import { LanV1, LinksV1, definePlugin, view } from '@fuyu-app/plugin'
+import { Fake } from '@fuyu-app/plugin/fake'
 
 function plugin(extra) {
   return definePlugin({

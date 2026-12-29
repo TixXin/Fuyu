@@ -9,6 +9,7 @@ export interface LiveSiteStats {
   online: number | null;
   winDirectUrl: string;
   macDirectUrl: string;
+  macIntelUrl: string;
 }
 
 export const FALLBACK_STATS: LiveSiteStats = {
@@ -20,6 +21,7 @@ export const FALLBACK_STATS: LiveSiteStats = {
   online: null,
   winDirectUrl: "https://fuyu.ing/files/3e22543c68de01a4/Fuyu_0.3.16_x64-setup.exe",
   macDirectUrl: "https://fuyu.ing/files/2085bfcfcc674901/Fuyu_0.3.16_aarch64.dmg",
+  macIntelUrl: "",
 };
 
 interface RawStatsJson {
@@ -62,6 +64,7 @@ async function fetchLatestReleaseAssets(): Promise<{
   version?: string;
   winUrl?: string;
   macUrl?: string;
+  macIntelUrl?: string;
 } | null> {
   try {
     const res = await fetch("https://api.github.com/repos/TixXin/fuyu/releases/latest", {
@@ -72,10 +75,12 @@ async function fetchLatestReleaseAssets(): Promise<{
     const assets = data.assets || [];
     const win = assets.find((a) => a.name?.endsWith("_x64-setup.exe"))?.browser_download_url;
     const mac = assets.find((a) => a.name?.endsWith("_aarch64.dmg"))?.browser_download_url;
+    const macIntel = assets.find((a) => a.name?.endsWith("_x64.dmg"))?.browser_download_url;
     return {
       version: data.tag_name?.replace(/^v/, ""),
       winUrl: win,
       macUrl: mac,
+      macIntelUrl: macIntel,
     };
   } catch {
     return null;
@@ -134,6 +139,7 @@ export function useLiveSiteStats(): LiveSiteStats {
         online,
         winDirectUrl: ghRelease?.winUrl || FALLBACK_STATS.winDirectUrl,
         macDirectUrl: ghRelease?.macUrl || FALLBACK_STATS.macDirectUrl,
+        macIntelUrl: ghRelease?.macIntelUrl || "",
       });
     })();
 

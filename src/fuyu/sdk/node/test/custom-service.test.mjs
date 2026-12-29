@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { defineService, definePlugin, view } from '@fuyu/plugin'
-import { Fake } from '@fuyu/plugin/fake'
+import { defineService, definePlugin, view } from '@fuyu-app/plugin'
+import { Fake } from '@fuyu-app/plugin/fake'
 
 const Mine = defineService('@demo/mine/v1', {
   methods: { add: {}, ping: {}, slow: { budgetMs: 120000 } },

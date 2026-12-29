@@ -166,6 +166,9 @@ impl Front {
                 self.step(IslandStep::Show { focused: false }, cx);
                 drop(self.island().update(cx, |island, window, cx| island.open_key_pressed(now != IslandNow::Shown, window, cx)));
             }
+            (island_keys::LOCK, IslandNow::Shown | IslandNow::Behind) => {
+                drop(self.island().update(cx, |island, window, cx| island.toggle_lock(window, cx)));
+            }
             (island_keys::LAYER, IslandNow::Shown) => self.turn_to(IslandNow::Behind, cx),
             (island_keys::LAYER, IslandNow::Behind) => self.turn_to(IslandNow::Shown, cx),
             _ => {}
@@ -230,6 +233,7 @@ impl Front {
                 BACKGROUND => self.step(IslandStep::TurnOff, cx),
                 _ => {}
             },
+            Deed::Command { plugin, id } if plugin == island_keys::OWNER => self.island_key(&id, cx),
             Deed::Command { plugin, id } | Deed::Feature { plugin, id, .. } => {
                 if let Some(engine) = self.engine.get() {
                     engine.press(&plugin, &id);

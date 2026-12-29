@@ -3,10 +3,11 @@ use std::{
     rc::Rc,
 };
 
-use objc2::{MainThreadMarker, msg_send, rc::{Retained, Weak}};
+use objc2::{AnyThread, MainThreadMarker, msg_send, rc::{Retained, Weak}};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSView, NSWorkspace, NSWorkspaceDidActivateApplicationNotification,
+    NSApplication, NSApplicationActivationPolicy, NSImage, NSRunningApplication, NSView, NSWorkspace, NSWorkspaceDidActivateApplicationNotification,
 };
+use objc2_foundation::{NSBundle, NSData};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tray_icon::menu::{ContextMenu, Menu};
 
@@ -59,6 +60,16 @@ fn leave(app: &NSApplication, before_closing: KeyHolder, outside: Option<isize>)
     }
 }
 
+fn wear_icon_without_bundle(app: &NSApplication) {
+    if NSBundle::mainBundle().bundlePath().to_string().ends_with(".app") {
+        return;
+    }
+    let data = NSData::with_bytes(include_bytes!("../../../../fuyu/icons/icon.icns"));
+    if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
+        unsafe { app.setApplicationIconImage(Some(&icon)) };
+    }
+}
+
 pub fn in_dock(on: bool) {
     let Some(marker) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(marker);
@@ -69,6 +80,7 @@ pub fn in_dock(on: bool) {
         });
         keyboard.stay();
         app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        wear_icon_without_bundle(&app);
         return;
     }
     let outside = OUTSIDE.take().and_then(|outside| outside.process.get());

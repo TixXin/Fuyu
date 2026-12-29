@@ -13,6 +13,7 @@ const APP_TARGET = join(NEXT, "app", "target", "agents");
 const SDK_TARGET = join(NEXT, "target", "agents");
 const DEV = join(NEXT, "app", "target", "dev");
 const EXE = process.platform === "win32" ? ".exe" : "";
+const PROGRAM = process.platform === "darwin" ? "Fuyu" : `fuyu-next${EXE}`;
 
 const DRAWS_THE_SCREEN = [
   "gpui", "gpui-base", "gpui_platform", "gpui_platform_apple", "gpui_platform_macos", "gpui_platform_windows", "gpui_refineable",
@@ -115,7 +116,7 @@ function build({ plugins, stage, part, selected }) {
   mkdirSync(stage, { recursive: true });
   if (part !== "plugins") {
     cargo(join("src", "fuyu", "app", "Cargo.toml"), "app-fuyu", APP_TARGET);
-    put(join(APP_TARGET, "debug", `fuyu${EXE}`), join(stage, `fuyu-next${EXE}`));
+    put(join(APP_TARGET, "debug", `fuyu${EXE}`), join(stage, PROGRAM));
   }
   if (part === "all" || !existsSync(join(DEV, "bin", `fuyu${EXE}`))) {
     cargo(join("src", "fuyu", "Cargo.toml"), "fuyu-command", SDK_TARGET);
@@ -165,7 +166,7 @@ export function publish(stage, first, dev = DEV) {
       }
       if (first) plan.develop = manifest.develop;
     }
-    for (const file of [join("bin", `fuyu${EXE}`), `fuyu-next${EXE}`]) {
+    for (const file of [join("bin", `fuyu${EXE}`), PROGRAM]) {
       if (existsSync(join(stage, file))) replace(file);
     }
   } catch (error) {
@@ -207,7 +208,7 @@ function start() {
   const own = process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME;
   const env = { ...environment(process.env, own), ...(fresh ? { FUYU_NEXT_PLUGINS: changed } : {}) };
   console.log("[dev:next] 开好了，岛在屏幕顶部中间。按 Ctrl+C 退出。");
-  const child = spawn(join(DEV, `fuyu-next${EXE}`), [], { cwd: DEV, stdio: "inherit", env });
+  const child = spawn(join(DEV, PROGRAM), [], { cwd: DEV, stdio: "inherit", env });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill());
   child.on("error", (error) => {
     console.error(`[dev:next] 没开起来：${error.message}`);
@@ -241,7 +242,7 @@ async function main() {
   if (launch && !values["no-watch"]) {
     const own = process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME;
     return watchDevelopment({
-      root: ROOT, dev: DEV, program: join(DEV, `fuyu-next${EXE}`),
+      root: ROOT, dev: DEV, program: join(DEV, PROGRAM),
       env: environment(process.env, own), buildEnv: buildEnvironment(env),
       args, plugins, selected, publish,
     });
@@ -249,7 +250,7 @@ async function main() {
   try {
     run(process.execPath, args, env);
   } catch (error) {
-    if (!launch || !existsSync(join(DEV, `fuyu-next${EXE}`))) throw error;
+    if (!launch || !existsSync(join(DEV, PROGRAM))) throw error;
     console.error(`[dev:next] 这次没编过（可能有会话正改到一半），先开上次编好的那份。${error.message}`);
   }
   if (launch) start();

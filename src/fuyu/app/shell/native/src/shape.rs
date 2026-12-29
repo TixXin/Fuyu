@@ -9,9 +9,16 @@ pub struct Outline {
     pub top_radius: f32,
     pub bottom_radius: f32,
     pub shoulder: f32,
+    pub exponent: f32,
 }
 
 impl Outline {
+    #[must_use]
+    pub fn circled(&self, radius: f32) -> f32 {
+        let diagonal = |exponent: f32| 1.0 - (-exponent.max(2.0).recip()).exp2();
+        radius * diagonal(self.exponent) / diagonal(2.0)
+    }
+
     #[must_use]
     pub fn scaled(&self, scale: f32) -> Self {
         Self {
@@ -22,6 +29,7 @@ impl Outline {
             top_radius: self.top_radius * scale,
             bottom_radius: self.bottom_radius * scale,
             shoulder: self.shoulder * scale,
+            exponent: self.exponent,
         }
     }
 
@@ -29,12 +37,14 @@ impl Outline {
         let most = (self.width / 2.0).min(self.height / 2.0).max(0.0);
         let (above, below) = (self.top_radius.clamp(0.0, most), self.bottom_radius.clamp(0.0, most));
         let curve = |radius: f32, left: f32| radius - (radius * radius - left * left).max(0.0).sqrt();
+        let power = self.exponent.max(2.0);
+        let corner = |radius: f32, left: f32| radius - (radius.powf(power) - left.powf(power)).max(0.0).powf(power.recip());
         if self.shoulder > 0.0 && down < self.shoulder {
             -curve(self.shoulder, self.shoulder - down)
         } else if down < above {
-            curve(above, above - down)
+            corner(above, above - down)
         } else if down > self.height - below {
-            curve(below, down - (self.height - below))
+            corner(below, down - (self.height - below))
         } else {
             0.0
         }

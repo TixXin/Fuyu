@@ -6,7 +6,9 @@ use app_kit::{
 };
 use gpui::SharedString;
 
-use super::SettingsLayout;
+use app_shell_core::settings::Side;
+
+use super::{SettingsLayout, ways};
 #[cfg(test)]
 use super::known::Known;
 use crate::{
@@ -21,27 +23,32 @@ use crate::{
 pub(super) use index::{Index, asks_to_reset};
 
 pub(super) const HOME: &str = "home";
+pub(super) const ENTRY: &str = LOOK;
 pub(super) const TEXT: &str = "text";
+pub(super) const PLACE: &str = "place";
+pub(super) const DEMO: &str = "demo";
 pub(super) const BAR: &str = "bar";
+pub(super) const GLANCE_SIZE: &str = "glance";
 pub(super) const MOTION: &str = "motion";
 pub(super) const MATERIAL: &str = "look-material";
 pub(super) const COLORS: &str = "look-colors";
 pub(super) const FADE: &str = "look-fade";
 pub(super) const GESTURES: &str = "gestures";
+pub(super) const OPENING: &str = "ways-open";
+pub(super) const TUCK: &str = "tuck";
 pub(super) const SOURCES: &str = "notice-sources";
 pub(super) const PLUGIN_KEYS: &str = "plugin-keys";
 pub(super) const WINDOW_KEYS: &str = "window-keys";
 const PLUGIN: &str = "plugin:";
-pub(super) const CORE: &str = "core-plugins";
-pub(super) const OTHER: &str = "other-plugins";
+pub(super) const PLUGIN_LIST: &str = "plugin-list";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
 pub(super) const PAGES: [Page; 15] = [
     (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
     (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
-    (CORE, "blocks", Word::TabCorePlugins, &[PLUGINS]),
-    (OTHER, "puzzle", Word::TabOtherPlugins, &[PLUGINS]),
+    (PLUGIN_LIST, "blocks", Word::TabPlugins, &[PLUGINS]),
+    (MARKET, "package", Word::TabMarket, &[MARKET]),
     (LAYOUT, "layout-panel-left", Word::TabLayout, &[LAYOUT]),
     (WINGS, "panel-right", Word::TabWings, &[WINGS]),
     (DESKTOP, "layout-grid", Word::TabDesktop, &[DESKTOP]),
@@ -53,24 +60,27 @@ pub(super) const PAGES: [Page; 15] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 17] = [
+pub(super) const INSIDE: [(&str, Page); 20] = [
     (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
+    (HOME, (PLACE, "move", Word::TabPlace, &[])),
+    (HOME, (DEMO, "play", Word::TabDemo, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
+    (HOME, (GLANCE_SIZE, "scaling", Word::TabGlanceSize, &["glance"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
     (HOME, (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"])),
     (LOOK, (MATERIAL, "layers", Word::Materials, &[])),
     (LOOK, (COLORS, "palette", Word::Themes, &[])),
     (LOOK, (FADE, "blend", Word::TabFade, &[])),
     (BEHAVIOR, (GESTURES, "hand", Word::TabGestures, &[])),
-    (BEHAVIOR, ("tuck", "panel-top-close", Word::TabTuck, &["tuck"])),
     (BEHAVIOR, ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
-    (BEHAVIOR, (CLOSING, "chevrons-down-up", Word::TabClosing, &["opening"])),
+    (BEHAVIOR, (OPENING, "panel-top-open", Word::TabOpening, &[])),
+    (BEHAVIOR, (CLOSING, "chevrons-down-up", Word::TabClosing, &[])),
+    (BEHAVIOR, (TUCK, "panel-top-close", Word::TabTuck, &["tuck"])),
     (NOTICES, (SOURCES, "bell-ring", Word::NoticeSources, &[NOTICES])),
     (SHORTCUTS, (PLUGIN_KEYS, "blocks", Word::TabPluginKeys, &[SHORTCUTS])),
     (SHORTCUTS, (WINDOW_KEYS, "app-window", Word::KeysHere, &[])),
-    (OTHER, (MARKET, "package", Word::TabMarket, &[MARKET])),
 ];
 pub(super) const ABOUT_ID: &str = "about";
 pub(super) const ABOUT: Page = (ABOUT_ID, "info", Word::TabAbout, &[UPDATES]);
@@ -84,7 +94,7 @@ fn listed(id: &str) -> Option<Page> {
 }
 
 pub(super) fn inside(page: &str) -> impl Iterator<Item = Page> + use<'_> {
-    INSIDE.iter().filter(move |(above, inner)| *above == page && inner.0 != MARKET && !is_deep(inner.0)).map(|(_, inner)| *inner)
+    INSIDE.iter().filter(move |(above, inner)| *above == page && (!is_deep(inner.0) || is_linked(inner.0))).map(|(_, inner)| *inner)
 }
 
 fn known(id: &str) -> Option<Page> {
@@ -108,11 +118,52 @@ pub(super) fn is_text(key: &str) -> bool {
 }
 
 pub(super) fn is_look(page: &str) -> bool {
-    matches!(page, LOOK | TEXT) || is_deep(page)
+    matches!(page, LOOK | TEXT | MATERIAL | COLORS | FADE)
 }
 
 pub(super) fn is_deep(page: &str) -> bool {
-    matches!(page, MATERIAL | COLORS | FADE)
+    matches!(page, MATERIAL | COLORS | FADE | OPENING | CLOSING | TUCK) || is_linked(page)
+}
+
+pub(super) fn is_linked(page: &str) -> bool {
+    matches!(page, GESTURES | super::open_apps::PAGE)
+}
+
+pub(super) fn has_ways(page: &str) -> bool {
+    matches!(page, BEHAVIOR | OPENING | CLOSING | TUCK)
+}
+
+pub(super) fn gathers(page: &str) -> bool {
+    has_ways(page) || matches!(page, GESTURES | PLACE)
+}
+
+pub(super) fn is_card(key: &str) -> bool {
+    matches!(key, look::MATERIAL | look::FADE | ways::OPENS | ways::CLOSES | ways::TUCKS | ways::EDGE)
+}
+
+pub(super) fn card_of(page: &str) -> Option<&'static str> {
+    Some(match page {
+        OPENING => ways::OPENS,
+        CLOSING => ways::CLOSES,
+        TUCK => ways::TUCKS,
+        _ => return None,
+    })
+}
+
+pub(super) fn tab_of(page: &str) -> &str {
+    if is_deep(page) { INSIDE.iter().find(|(_, inner)| inner.0 == page).map_or(page, |(above, _)| above) } else { page }
+}
+
+pub(super) fn is_size(page: &str) -> bool {
+    matches!(page, BAR | OPEN_PANEL | GLANCE_SIZE)
+}
+
+pub(super) fn size_of(side: Side) -> &'static str {
+    match side {
+        Side::Closed => BAR,
+        Side::Peek => GLANCE_SIZE,
+        Side::Open => OPEN_PANEL,
+    }
 }
 
 pub(super) fn is_notices(page: &str) -> bool {
@@ -144,10 +195,17 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
     }
     let field = key.strip_prefix(crate::row::PREFIX)?;
     Some(match field {
-        "corner_radius" => OPEN_PANEL,
+        "corner_radius" | "corner_smoothing" => OPEN_PANEL,
         "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
-        "screen" => BEHAVIOR,
-        "arrows" | "swipe" => GESTURES,
+        "trigger" | "collapse" | "scenes.when" => BEHAVIOR,
+        "screen" | "form" | "margin_y" | "menu_bar_placement" => PLACE,
+        "open_delay_ms" | "opens_for_files" | "start" | "fixed_page" | "peek_auto_expand_ms" => OPENING,
+        "close_delay_ms" => CLOSING,
+        "scenes.tucks_in" => TUCK,
+        _ if field.starts_with("peek.") => OPENING,
+        _ if field.starts_with("collapse_by_page.") => CLOSING,
+        _ if field.starts_with("tuck.") => TUCK,
+        "arrows" | "swipe" | "hover_switch" | "hover_switch_delay_ms" | "wheel_switch" | "wheel_modifier" => GESTURES,
         _ if field.starts_with("gestures.") => GESTURES,
         _ => return None,
     })
@@ -167,8 +225,7 @@ pub(super) fn is_same_place(one: &str, other: &str) -> bool {
 
 pub(super) fn stays(page: &str, key: &str) -> bool {
     let of_a_plugin = crate::commands::parts(key).is_some_and(|(plugin, _)| plugin != crate::island_keys::OWNER);
-    key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("collapse_by_page.")) == (page == CLOSING)
-        && of_a_plugin == (page == PLUGIN_KEYS)
+    of_a_plugin == (page == PLUGIN_KEYS)
         && key.starts_with(super::notices::SOURCE) == (page == SOURCES)
 }
 
@@ -211,23 +268,17 @@ pub(super) fn plugin_of(page: &str) -> Option<&str> {
     page.strip_prefix(PLUGIN)
 }
 
-fn category(card: Option<&Card>) -> &'static str {
-    if card.is_some_and(|card| card.official) { CORE } else { OTHER }
-}
-
-pub(super) fn above(page: &str, cards: &[Card]) -> Option<&'static str> {
+pub(super) fn above(page: &str) -> Option<&'static str> {
     if let Some((above, _)) = INSIDE.iter().find(|(_, inner)| inner.0 == page) {
         return Some(above);
     }
-    let plugin = plugin_of(page)?;
-    let card = cards.iter().find(|card| card.plugin == plugin);
-    Some(category(card))
+    plugin_of(page).map(|_| PLUGIN_LIST)
 }
 
 pub(super) fn trail(page: &str, cards: &[Card], lang: Lang, layout: &SettingsLayout) -> Vec<(SharedString, SharedString)> {
     let page = if has_above(page) { page } else { HOME };
     let mut trail = vec![(HOME.into(), layout.label("settings", Word::Settings, lang))];
-    if let Some(above) = above(page, cards) {
+    if let Some(above) = above(page) {
         if is_tab(above) {
             trail.push((HOME.into(), title(HOME, cards, lang, layout)));
         }

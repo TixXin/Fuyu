@@ -53,6 +53,18 @@ fuyu plugin pack out/node-count --out "out/计数 Node.fuyu"
 | [超过大小或数量限制](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/package/mod.rs#L20-L22) | 删减或压缩资源。目录和文件合计最多 5000 项，展开合计最多 100 MiB，成包最多 20 MiB |
 | 输出位置不对、文件已存在或被占用 | 先建好输出目录。`--out` 只写一次，指向构建目录外的新 `.fuyu` 文件。关闭占用文件的程序，或换个文件名。已有文件不会被覆盖 |
 
+## 作者钥匙和签名
+
+投稿还没开放。钥匙和签名现在就能做。
+
+```sh
+fuyu plugin keygen
+fuyu plugin sign rust-count
+```
+
+- `keygen` 只做一次。钥匙默认在用户目录的 `.fuyu-plugin/signing.key`，和第 3 版是同一个文件，做过的接着用。Windows 上用系统账户加密，Mac 上只有自己能读。丢了或换了钥匙，用户更新时要逐个确认。
+- `sign` 签的是一个提交（默认 `HEAD`，`--commit` 改），读的是提交里的清单，没提交的改动不算。仓库要在 GitHub，插件 id 要写成 `@仓库主人/名字`。输出是投稿文件要填的内容。先把这个提交推上去。
+
 ## 市场和审核会看什么
 
 目前没有可照着提交的第 4 版上架命令。能从代码确认的是市场客户端的验收条件。
@@ -60,7 +72,7 @@ fuyu plugin pack out/node-count --out "out/计数 Node.fuyu"
 | 项目 | 准备什么 |
 |---|---|
 | 作者和源码 | 第三方仓库使用 GitHub HTTPS 地址。仓库所有者要与 `@作者` 对得上。记录完整 40 位提交号和包的 SHA-256。见[版本条目](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/market/index.rs#L144-L170) |
-| 版本和签名 | 使用语义版本号，别重复。客户端[核对第三方作者签名](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/market/index.rs#L199-L214)。投稿时怎么登记和签名还没开放 |
+| 版本和签名 | 使用语义版本号，别重复。客户端[核对第三方作者签名](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/market/index.rs#L199-L214)。钥匙和签名能先用[下面两条命令](#作者钥匙和签名)做好，投稿还没开放 |
 | 插件类型 | 清单和市场每个版本的 `runtime` 都填 `"rust"` 或 `"node"`。省略按 Rust 读。下载后[核对 id、版本、类型](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/market/putting.rs#L162-L183) |
 | 兼容性 | 留下支持的系统、最低浮屿版本、依赖的服务、中英文更新说明，注明是否改动数据。见[目录字段](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/market/index.rs#L41-L79) |
 

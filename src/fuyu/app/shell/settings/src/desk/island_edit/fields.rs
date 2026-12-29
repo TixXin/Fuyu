@@ -84,10 +84,11 @@ fn dependencies(path: &str) -> &'static [&'static str] {
         | "peek.follows_item" | "peek.empty" => &["trigger"],
         "close_delay_ms" => &["collapse"],
         "fixed_page" => &["start"],
+        "hover_switch_delay_ms" => &["hover_switch"],
         "shows_name" | "text_align" => &["shows_text"],
         "bar_width_extra" | "bar_fixed_width" | "bar_strip_percent" => &["bar_mode"],
         "motion.preset" => &["motion.reduced"],
-        "motion.bounce" | "motion.speed" => &["motion.reduced", "motion.preset"],
+        "motion.bounce" | "motion.speed" | "motion.close_speed" | "motion.open_pace" | "motion.close_pace" | "motion.open_bend" | "motion.close_bend" => &["motion.reduced", "motion.preset"],
         "tuck.idle_seconds" | "tuck.waits" => &["scenes.when_idle"],
         "tuck.lip_height" | "tuck.narrow" | "tuck.lip_width" => &["tuck.style"],
         "tuck.retract_delay_ms" => &["tuck.retracts"],
@@ -96,7 +97,7 @@ fn dependencies(path: &str) -> &'static [&'static str] {
 }
 
 fn represents(path: &[&str], saved: &Value, shown: &Value) -> bool {
-    if path == ["motion", "speed"] && !saved.as_f64().is_some_and(|s| (MIN_SPEED..=MAX_SPEED).contains(&s)) {
+    if (path == ["motion", "speed"] || path == ["motion", "close_speed"]) && !saved.as_f64().is_some_and(|s| (MIN_SPEED..=MAX_SPEED).contains(&s)) {
         return false;
     }
     if matches!(path, ["scenes", "kept" | "tucks_in"])
@@ -145,6 +146,65 @@ impl Draft<'_> {
 }
 
 impl Patch {
+    pub(super) fn preview_change(raw: &Value, now: &IslandSettings, from: &IslandSettings, to: &IslandSettings) -> Result<Self, IslandError> {
+        let current = json!(now);
+        let mut draft = Draft { raw, before: json!(from), after: json!(to), fields: Vec::new() };
+        let mut include = |path: &[&str], guard: bool| -> Result<(), IslandError> {
+            let expected = at(&draft.before, path)?;
+            if guard || expected != at(&draft.after, path)? {
+                if expected != at(&current, path)? {
+                    return Err(Conflict);
+                }
+                draft.field(path, !guard, false)?;
+            }
+            Ok(())
+        };
+        if from.trigger != to.trigger || from.collapse != to.collapse {
+            include(&["trigger"], from.trigger == to.trigger)?;
+            include(&["collapse"], from.collapse == to.collapse)?;
+        }
+        if from.motion != to.motion {
+            for key in ["preset", "reduced", "speed", "open_pace", "open_bend"] {
+                include(&["motion", key], true)?;
+            }
+            for key in ["close_speed", "close_pace", "close_bend"] {
+                include(&["motion", key], false)?;
+            }
+        }
+        if from.bar_width_extra != to.bar_width_extra || from.bar_fixed_width != to.bar_fixed_width || from.bar_strip_percent != to.bar_strip_percent {
+            include(&["bar_mode"], true)?;
+        }
+        for key in ["bar_width_extra", "bar_fixed_width", "bar_strip_percent", "bar_height"] {
+            include(&[key], false)?;
+        }
+        if from.peek.wider != to.peek.wider || from.peek.taller != to.peek.taller {
+            include(&["trigger"], true)?;
+            include(&["peek", "wider"], false)?;
+            include(&["peek", "taller"], false)?;
+        }
+        let new_panel = from.panel != to.panel && raw.get("panel").is_none();
+        if from.panel != to.panel || from.page_sizes != to.page_sizes {
+            include(&["same_size_everywhere"], true)?;
+        }
+        if new_panel {
+            include(&["panel"], false)?;
+        }
+        for axis in ["width", "height"] {
+            if !new_panel {
+                include(&["panel", axis], false)?;
+            }
+            for (id, size) in &from.page_sizes {
+                if to.page_sizes.get(id) != Some(size) {
+                    include(&["page_sizes", id, axis], false)?;
+                }
+            }
+        }
+        if draft.fields.is_empty() {
+            return Err(Invalid);
+        }
+        Ok(Self { fields: draft.fields, behavior: None })
+    }
+
     pub(super) fn gesture(name: &str, before: Option<&str>, after: Option<&str>) -> Self {
         let field = Field {
             path: vec!["gestures".into(), name.into()],

@@ -71,7 +71,7 @@ UpdateWindow { id: "doc#two".into(), visible: Some(false), ..Default::default() 
 CloseWindow::new("doc#two".into())
 
 Node 插件两种都用 open_window / Node plugins use open_window for both
-import { IslandV1 } from '@fuyu/plugin'
+import { IslandV1 } from '@fuyu-app/plugin'
 
 启动时订阅 / In start:
 cx.onDispose(cx.watch(IslandV1.events.window_changed, null, info => ({ changed: info })))

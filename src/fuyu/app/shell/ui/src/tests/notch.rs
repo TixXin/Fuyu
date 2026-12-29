@@ -125,7 +125,7 @@ fn the_shoulders_end_where_the_camera_begins() {
             height: NOTCH.height,
             radius: 10.0,
         };
-        behind(NOTCH, outline(shape, (0.0, 0.0), true)).shoulder
+        behind(NOTCH, outline(shape, (0.0, 0.0), true, 4.0)).shoulder
     };
     assert_eq!(shoulder(500.0), SHOULDER);
     assert_eq!(shoulder(210.0), 5.0);

@@ -1,4 +1,10 @@
-use std::{ffi::c_void, ptr};
+use std::{
+    ffi::c_void,
+    ptr,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::Duration,
+};
 
 use crate::words::Lang;
 
@@ -7,14 +13,45 @@ type CFStringRef = *const c_void;
 type CFURLRef = *const c_void;
 type CFOptionFlags = usize;
 type CFTimeInterval = f64;
+type CFDictionaryRef = *const c_void;
+type CFUserNotificationRef = *const c_void;
 
 const UTF8: u32 = 0x0800_0100;
 const CAUTION: CFOptionFlags = 2;
 const DEFAULT_RESPONSE: CFOptionFlags = 0;
+const ALTERNATE_RESPONSE: CFOptionFlags = 1;
 const RESPONSE_MASK: CFOptionFlags = 0x3;
+const LOOK: Duration = Duration::from_millis(100);
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
+    static kCFUserNotificationAlertHeaderKey: CFStringRef;
+    static kCFUserNotificationAlertMessageKey: CFStringRef;
+    static kCFUserNotificationDefaultButtonTitleKey: CFStringRef;
+    static kCFUserNotificationAlternateButtonTitleKey: CFStringRef;
+    static kCFTypeDictionaryKeyCallBacks: c_void;
+    static kCFTypeDictionaryValueCallBacks: c_void;
+    fn CFDictionaryCreate(
+        alloc: CFAllocatorRef,
+        keys: *const *const c_void,
+        values: *const *const c_void,
+        count: isize,
+        key_callbacks: *const c_void,
+        value_callbacks: *const c_void,
+    ) -> CFDictionaryRef;
+    fn CFUserNotificationCreate(
+        alloc: CFAllocatorRef,
+        timeout: CFTimeInterval,
+        flags: CFOptionFlags,
+        error: *mut i32,
+        dictionary: CFDictionaryRef,
+    ) -> CFUserNotificationRef;
+    fn CFUserNotificationReceiveResponse(
+        notification: CFUserNotificationRef,
+        timeout: CFTimeInterval,
+        response_flags: *mut CFOptionFlags,
+    ) -> i32;
+    fn CFUserNotificationCancel(notification: CFUserNotificationRef) -> i32;
     fn CFStringCreateWithBytes(
         alloc: CFAllocatorRef,
         bytes: *const u8,
@@ -110,6 +147,57 @@ pub fn ask(title: &str, text: &str, lang: Lang) -> bool {
     show(title, text, yes, Some(no))
 }
 
+fn agreed_to_remove(response: CFOptionFlags) -> bool {
+    (response & RESPONSE_MASK) == ALTERNATE_RESPONSE
+}
+
+pub fn ask_removal(title: &str, text: &str, lang: Lang, gone: &AtomicBool) -> bool {
+    let (yes, no) = ask_buttons(lang);
+    let texts = [title, text, no, yes].map(CfStr::new);
+    if texts.iter().any(|text| text.as_ptr().is_null()) {
+        return false;
+    }
+    let values = texts.each_ref().map(CfStr::as_ptr);
+    unsafe {
+        let keys = [
+            kCFUserNotificationAlertHeaderKey,
+            kCFUserNotificationAlertMessageKey,
+            kCFUserNotificationDefaultButtonTitleKey,
+            kCFUserNotificationAlternateButtonTitleKey,
+        ];
+        let dictionary = CFDictionaryCreate(
+            ptr::null(),
+            keys.as_ptr(),
+            values.as_ptr(),
+            4,
+            &raw const kCFTypeDictionaryKeyCallBacks,
+            &raw const kCFTypeDictionaryValueCallBacks,
+        );
+        if dictionary.is_null() {
+            return false;
+        }
+        let mut error = 0;
+        let alert = CFUserNotificationCreate(ptr::null(), 0.0, CAUTION, &mut error, dictionary);
+        CFRelease(dictionary);
+        if alert.is_null() {
+            return false;
+        }
+        let mut response: CFOptionFlags = 0;
+        let agreed = loop {
+            if gone.load(Ordering::SeqCst) {
+                CFUserNotificationCancel(alert);
+                break false;
+            }
+            if CFUserNotificationReceiveResponse(alert, LOOK.as_secs_f64(), &mut response) == 0 {
+                break agreed_to_remove(response);
+            }
+            thread::sleep(LOOK);
+        };
+        CFRelease(alert);
+        agreed
+    }
+}
+
 pub fn retry(title: &str, text: &str, lang: Lang) -> bool {
     let (again, leave) = match lang {
         Lang::Zh => ("重试", "退出"),
@@ -143,6 +231,15 @@ mod tests {
         assert!(!accepted(0, 2));
         assert!(!accepted(0, 3));
         assert!(!accepted(-1, DEFAULT_RESPONSE));
+    }
+
+    #[test]
+    fn removal_needs_the_button_that_is_not_the_default() {
+        assert!(agreed_to_remove(ALTERNATE_RESPONSE));
+        assert!(agreed_to_remove(0x100 | ALTERNATE_RESPONSE));
+        assert!(!agreed_to_remove(DEFAULT_RESPONSE));
+        assert!(!agreed_to_remove(2));
+        assert!(!agreed_to_remove(3));
     }
 
     #[test]

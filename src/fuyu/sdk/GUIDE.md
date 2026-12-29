@@ -53,7 +53,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 ### 先检查，再打包
 
-`FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
+`FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码（打包时补的 `uses` 见第 9 节）。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
 
 加 `--json` 后，标准输出只有一个对象。`errors` 和 `warnings` 都是数组，每项有 `file`、`line`、`message` 和 `fix`。`wasm_bytes` 是已有包的字节数，没量到是 `null`。有错误退出码为 1，只有提醒或全部通过为 0。
 
@@ -207,7 +207,7 @@ pub enum Act {
 
 ## 4. 界面节点
 
-Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
+Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu-app/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
 
 颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
 
@@ -948,6 +948,52 @@ cx.remove_wing_action("timer");
 - Windows 和 Mac 一样；Mac 版还没在真机上看过。
 - 假宿主：`host.wing_action(id)` 看放了什么，`host.press_wing(id, "left")` 按一下。
 
+### 收起条正中
+
+收起的岛中间放一小块自己画的东西，例如图案或一个小读数。只用来看。`points` 里写一条，每个插件最多 1 条：
+
+```toml
+points = [{ kind = "island.center/v2", id = "center", title = { zh = "中心图案", en = "Center pattern" } }]
+```
+
+内容和页一样由 `view` 画，看 `surface.point == Point::Center` 分开画。状态变了主程序会重新要。
+
+```rust
+if surface.point == Point::Center {
+    return text(self.count.to_string()).into();
+}
+```
+
+- 最高 26，宽过 200 的裁掉。返回空的 `row([])` 就不占位置。
+- 几个插件都声明了时只取排在最前的一个，其余的不会调 `view`。
+- 放不下时让位，不会把用户的收起条项目挤进“更多”。旁边有浮条或屏幕有刘海时，会按收起条的规矩挪到右边。
+- 岛竖着贴在屏幕侧边时不显示。Windows 和 Mac 一样，Mac 版还没在真机上看过。
+- 假宿主：`fake.render(&Surface::new(Point::Center, "center"))`。
+
+### 引导步骤
+
+插件装好后要用户先做一件事（连账号、装钩子），在首页放一步。内置引导走完、默认插件装完后，首页逐张显示还没点过的步骤。`points` 里写，每个插件最多 2 条：
+
+```toml
+points = [{ kind = "onboarding.step/v1", id = "setup", title = { zh = "连接邮箱", en = "Connect mail" } }]
+```
+
+```rust
+if surface.point == Point::Onboarding {
+    return column([
+        Node::from(text("填上账号就能收信")),
+        button("连接").on(Act::Connect).into(),
+    ])
+    .into();
+}
+```
+
+- 卡片的标题用清单里的 `title`，下面是插件名，再下面是你画的内容，最高 360。
+- “下一步 / 完成”按钮是主程序的。用户点过就记住，重装插件也不再出现。
+- 没有单独的完成回调。这一步离开屏幕时 `visible` 收到 `false`，切走首页也一样。
+- 已经装了插件的老用户，新版本里新出现的步骤也会看到一次。
+- 假宿主：`fake.render(&Surface::new(Point::Onboarding, "setup"))`，按钮照常用 `fake.click`。
+
 ### 首页组件
 
 首页和桌面上用户自己摆的小卡片，两处画的是同一个组件。桌面上的卡片平时不抢键盘，用户点到输入框才拿，点别处、按 Esc 或切到别的程序就还回去；`autofocus` 只在用户刚点过这张卡片时管用。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
@@ -1018,7 +1064,7 @@ cx.run(async move {
 - 只看得到、动得了自己的组件。`widget` 填清单里 `widget/v2` 的 id。
 - `instance` 就是组件画面的 `env.widget_instance()`（形如 `desktop/3`），两边对得上。`configured` 为真表示这张卡上有改过的设置（含点穿）。
 - 增加和移除都要用户刚点过，否则回 `unsupported`。在按钮的 `act` 里发起。
-- 有设置的卡，移除前浮屿会弹窗问用户，用户不同意回 `cancelled`。调用最多等 30 秒，用户想久了先收到超时，之后点同意仍会移除，拿 `list_widgets` 对一下。弹着一个框时再移除回 `busy`。
+- 有设置的卡，移除前浮屿会弹窗问用户，用户不同意回 `cancelled`。框里默认选「否」。调用最多等 30 秒，超时后框自己收起，卡保持原样。弹着一个框时再移除回 `busy`。
 - 桌面组件总开关关着时增加回 `not-ready`，先让用户去打开。桌面最多 48 张卡，满了回 `too-large`。
 - 只管桌面，首页上的卡片不在这里。没有「变了」事件，要跟踪就重新 `list_widgets`。
 - 测试里 `FakeIsland` 能模拟：`configure_widget(instance)` 当作用户改过设置，`keep_widgets()` 让假用户不同意。
@@ -1094,7 +1140,7 @@ cx.send(async move {
 });
 ```
 
-**Node 插件**在文件顶部加 `import { IslandV1 } from '@fuyu/plugin'`。两次都调 [`open_window`](node/generated/services.d.ts#L81)。生命周期回调保持同步。
+**Node 插件**在文件顶部加 `import { IslandV1 } from '@fuyu-app/plugin'`。两次都调 [`open_window`](node/generated/services.d.ts#L81)。生命周期回调保持同步。
 
 ```ts
 const island = cx.service(IslandV1)
@@ -1105,14 +1151,14 @@ async function openBoth() {
 cx.run(openBoth(), () => undefined)
 ```
 
-画窗口时，Rust 看 `surface.point == Point::Window`，Node 从 `@fuyu/plugin` 导入 `points`，看 `surface.point === points.Window`。两边都用 `surface.id` 区分 `doc` 和 `doc#two`，按这个编号分别保存草稿。Rust 可以在调用 `open_instance` 前用 `second.id()` 取完整编号。
+画窗口时，Rust 看 `surface.point == Point::Window`，Node 从 `@fuyu-app/plugin` 导入 `points`，看 `surface.point === points.Window`。两边都用 `surface.id` 区分 `doc` 和 `doc#two`，按这个编号分别保存草稿。Rust 可以在调用 `open_instance` 前用 `second.id()` 取完整编号。
 
 #### 只改第二扇窗
 
 先在 `start` 订阅，再查一次列表。每次查询或修改都从当前 `cx` 取 `island`。在 `act` 里按编号处理变动，用查询结果刷新列表。
 
 - Rust 从 `fuyu_contracts_island` 再引入 `UpdateWindow`、`WindowBounds`、`WindowInfo` 和 `CloseWindow`。给 `Act` 加 `Changed(WindowInfo)` 和 `Listed(Result<Vec<WindowInfo>, fuyu_plugin::Failure>)`。
-- Node 用 `import type { Contracts } from '@fuyu/plugin'` 和 `type Info = Contracts.IslandWindowsWindowInfo`。给动作类型加上 `{ changed: Info } | { listed: Info[] } | { error: string }`。
+- Node 用 `import type { Contracts } from '@fuyu-app/plugin'` 和 `type Info = Contracts.IslandWindowsWindowInfo`。给动作类型加上 `{ changed: Info } | { listed: Info[] } | { error: string }`。
 
 | 操作 | Rust 插件 | Node 插件 |
 |---|---|---|
@@ -1319,7 +1365,7 @@ if let Some(target) = targets.get(selected_index).cloned() {
 - `files` 按原顺序传 1 到 256 条路径，其他种类的 `count` 固定是 1。查不到目标就隐藏按钮。用户取消就不调 `dispatch`。
 - 每次查询的所有候选共用一张票。每个发送者只保留最近 32 组非空候选。选过、目标停用或票过期后不能再投。只确认交到了哪个命令。超时或收到 `peer-gone` 时别自动重发。
 - 接收方在 `command` 里读 `cx.value::<Payload>()`。图片只传自己的 blob 编号。用 `cx.run` 在这次命令里读完。命令结束、超时或取消就收回借用。接收方不释放原图。
-- Node 插件从 `@fuyu/plugin` 引入 `IntentsV1`。用 `cx.service(IntentsV1).find({ kind: 'files', count: paths.length })` 和 `dispatch({ target, payload: { files: paths } })`。接收方的 `cx.value` 只有一个键，分别为 `text`、`files`、`image` 或 `url`。图片编号是 `bigint`。
+- Node 插件从 `@fuyu-app/plugin` 引入 `IntentsV1`。用 `cx.service(IntentsV1).find({ kind: 'files', count: paths.length })` 和 `dispatch({ target, payload: { files: paths } })`。接收方的 `cx.value` 只有一个键，分别为 `text`、`files`、`image` 或 `url`。图片编号是 `bigint`。
 
 ### 改好文字再拿回来
 
@@ -1492,10 +1538,10 @@ fn main() {
 
 在插件的模块里写 `include!(concat!(env!("OUT_DIR"), "/settings.rs"));`。上例会生成 `GOAL`、`SOUND`、`UNIT`。调用 `GOAL.read(env)?` 得到 `i64`。只有缺键时才用清单默认值。没有默认值就报 `not-found`。
 
-- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。`password` 只在新设置窗口里能填、换和清空，旧窗口还不行。
+- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。`password` 能填、换和清空。
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
 - `settings_groups` 声明组，设置项的 `section` 填组 id。对象列表用 `kind = "list"`、`item_fields` 和指向文本列的 `id_key`。`env.try_setting::<Vec<T>>(键)` 能区分缺键和类型错误。
-- `password` 要写唯一的 `secret_id`，不填默认值。用户填的内容存进系统钥匙串，插件用 `secrets/v1` 按 `secret_id` 这个名字读，设置值里没有它；改了不会通知插件，用的时候现读。`options_from` 能声明动态候选。两者在主程序里的接入限制见第 16 节。
+- `password` 要写唯一的 `secret_id`，不填默认值。用户填的内容存进系统钥匙串，插件用 `secrets/v1` 按 `secret_id` 这个名字读，设置值里没有它；改了不会通知插件，用的时候现读。`options_from` 能声明动态候选。两者在设置窗里都能用。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
 - 还没做好的设置写 `hidden = true`：设置页不显示它，键和存过的值留着，读到的还是存的值或默认值。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
@@ -1536,7 +1582,7 @@ Node 写法见 [node/GUIDE.md](node/GUIDE.md#插件改自己的设置--change-yo
 
 #### 下拉打字联想
 
-`select`、`choice`、`multi` 项同时写 `options_from` 和 `searchable = true`，用户在下拉里打字停约四分之一秒后，浮屿用同一个 `settings_options` 再问一次，`query.query` 是打的字。只在旧设置窗口接了。
+`select`、`choice`、`multi` 项同时写 `options_from` 和 `searchable = true`，用户在下拉里打字停约四分之一秒后，浮屿用同一个 `settings_options` 再问一次，`query.query` 是打的字。
 
 - `query.query` 为空：照常给整份候选。**把现在选中的值也放进去**（`cx.settings()` 能读），不然重开设置窗后它会显示成失效的选择。
 - 不为空：只给匹配的项。它们并进现有候选，按拼音、别名匹配到的也会显示。
@@ -1545,7 +1591,7 @@ Node 写法见 [node/GUIDE.md](node/GUIDE.md#插件改自己的设置--change-yo
 
 ### 自画设置块
 
-只要保存文字、开关等选项，用上面的 `settings` 就够了。要让用户边改文字边试颜色，可以在同一组加一块插件画的内容。在旧设置窗打开「插件」，选「标签预览」。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 可查两种插件的完整例子。
+只要保存文字、开关等选项，用上面的 `settings` 就够了。要让用户边改文字边试颜色，可以在同一组加一块插件画的内容。在设置窗的插件列表里打开「标签预览」。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 可查两种插件的完整例子。
 
 #### 在同一组放文字和预览
 
@@ -1566,13 +1612,13 @@ settings_blocks = [
 ]
 ```
 
-- **只画一块**时，上例只留 `points` 就能声明入口。旧窗自动补一个 `kind = "view"` 的块，`id` 和 `view_id` 都是 `sample`。插件仍要实现 `view`。旧清单没写 `runtime` 也按 Rust 插件读。
+- **只画一块**时，上例只留 `points` 就能声明入口。设置窗自动补一个 `kind = "view"` 的块，`id` 和 `view_id` 都是 `sample`。插件仍要实现 `view`。旧清单没写 `runtime` 也按 Rust 插件读。
 - **指定位置**时，保留分组，把上例的 `settings_blocks` 换成 `settings_blocks = [{ id = "swatch", kind = "view", view_id = "sample", section = "labels", order = 1 }]`。`section` 指向组 id。组内普通项和块按 `order` 从小到大排，默认 0。`height` 是 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时中英文都要有字。
 - **要看普通表单的草稿**时，按上例用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也可以用 `watch` 跟踪变化，但没有下面的文字替换。
 
 普通表单负责校验和保存 `caption`。插件从 `env` 读到已生效的值，收到设置变更时走 `settings_changed`。**草稿不会传给插件**。自画块没有写回普通设置或丢弃表单草稿的接口。
 
-旧窗拿到插件返回的树后，只在本地把 `watch` 中当前可编辑、校验通过的字符串填入同名 `Field` 的 `Control::Status` 文字。比如 `caption` 能替换，颜色仍由插件定。普通 `text` 节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不会转成文字。
+设置窗拿到插件返回的树后，只在本地把 `watch` 中当前可编辑、校验通过的字符串填入同名 `Field` 的 `Control::Status` 文字。比如 `caption` 能替换，颜色仍由插件定。普通 `text` 节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不会转成文字。
 
 #### 画面、输入和离页
 
@@ -1606,7 +1652,7 @@ fn visible(&mut self, surface: &Surface, visible: bool, _: &mut Cx<Act>) {
 
 示例只有一个入口。有多页时，在 `view` 里也按 `sample(surface)` 分流。用 `env.frame()` 的 `width`、`height` 和 `dark` 适配当前区域。缺控件时上例退回纯文字，只显示插件读到的值。读设置失败时可单独处理 `Err`，提示用户检查类型。
 
-按钮通过 `.on(Act::Toggle)` 送动作。另做临时筛选时可用 `fuyu_plugin::view::input("filter", env.t("filter")).on(Act::Filter)`，补齐文案和枚举分支，改用 `match` 分派动作。通过同样的来源和可见性检查后，用 `cx.value::<String>()` 取输入，缺值或类型不对就忽略。给每个输入框独立的键。旧窗会关掉输入框的自动聚焦。
+按钮通过 `.on(Act::Toggle)` 送动作。另做临时筛选时可用 `fuyu_plugin::view::input("filter", env.t("filter")).on(Act::Filter)`，补齐文案和枚举分支，改用 `match` 分派动作。通过同样的来源和可见性检查后，用 `cx.value::<String>()` 取输入，缺值或类型不对就忽略。给每个输入框独立的键。设置窗会关掉输入框的自动聚焦。
 
 开始显示时 `visible` 收到 `true`。离页或关窗收到 `false` 时清掉试色和筛选，用 `cx.unwatch(watch)` 撤掉该页的订阅。异步任务要记下原 `Surface`，结果回来再查可见性，丢掉上次打开时的过期结果。重画用动作所属的 `sample`，即使块显示在其他插件页也一样。重新打开时，保存过的文字还在，试色已经清掉。
 
@@ -1629,8 +1675,8 @@ fn rows(&self, request: RowsRequest<'_>) -> Vec<Row> {
 #### 找不到块或加载失败
 
 1. 运行 `fuyu plugin check <dir>`，按报错下标查 `points` 和 `settings_blocks`。每插件最多 4 个 `settings.page/v2`，接入点 id 各不相同。块的 `view_id` 必须指向本插件的设置接入点，每个点最多配一个块。`swatch` 是块 id，不能与普通设置键、其他块或自动补出的块重名。名字不能为空，也不能带空白或控制字符。
-2. 在旧窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查返回的树有没有重复的输入键、未知根节点或超限内容。分页出错再核对列表 id、区间和行 id。
-3. Windows 和 macOS 共用这套接口。这里核对的是旧设置窗。新窗、动态选项和热更新后能否原地刷新要分别确认。[离屏示例](examples/settings-view/README.md)画的是 Node 回包，不能证明两端原生窗口的布局、键盘和焦点正常。
+2. 在设置窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查返回的树有没有重复的输入键、未知根节点或超限内容。分页出错再核对列表 id、区间和行 id。
+3. Windows 和 macOS 共用这套接口。热更新后能否原地刷新要另外确认。[离屏示例](examples/settings-view/README.md)画的是 Node 回包，不能证明两端原生窗口的布局、键盘和焦点正常。
 
 ## 8. 时间和定时
 
@@ -1805,7 +1851,11 @@ let notice = Notice::new(cx.t("remind.title").to_owned())
 
 Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(CommandsV1.events.changed, null, ...)` 订阅。方法、状态、事件分别在 `methods`、`states`、`events`，名称相同也互不覆盖。别从 Rust 字段名猜 JSON，按生成的 TypeScript 类型写。
 
-系统服务和插件间调用共用一套写法。先用 `FUYU plugin docs` 找契约。清单的 `uses` 写调用的服务，`provides` 写自己提供的服务。两边都带版本号。比如要列命令，在 `uses` 加 `"commands/v1"`，依赖 `fuyu-contracts-plugins`，用 `fuyu_contracts_plugins::commands::CommandsV1`。第 6 节有调用说明。
+系统服务和插件间调用共用一套写法。先用 `FUYU plugin docs` 找契约。清单的 `uses` 写调用的服务，`provides` 写自己提供的服务。两边都带版本号。
+
+`uses` 不用手填：`plugin build` 从编出的 `.wasm` 里认出用到的服务，补进打包的 `plugin.toml`，不改你的 `Cargo.toml`。手写的保留，只补不删。认的是用 `service!`、`compatible_service!` 声明的契约和主程序自带的契约，自己手写 `impl Contract` 的要手填。建了客户端但一个方法也没调，也会算进去。本指南后面写「`uses` 加某某」的地方，照做或不做都行。
+
+主程序拒绝调用和订阅清单外的服务，错误码是 `undeclared`，说明里写着该补哪个名字，日志里也有一行。自己 `provides` 的服务、`own-settings/v1` 和 `services/v1` 不用声明。这不是权限：想用什么写上就行，没有弹窗。市场和插件详情按 `uses` 用人话列出插件会用到什么。比如要列命令，在 `uses` 加 `"commands/v1"`，依赖 `fuyu-contracts-plugins`，用 `fuyu_contracts_plugins::commands::CommandsV1`。第 6 节有调用说明。
 
 提供服务时实现契约里的 trait，在 `start` 里用 `cx.provide::<契约>(实现)` 登记。实现用 `Arc` 包起来。用 `cx.publish` 发信号。测试里用 `fake.serves()` 看插件登记了什么。
 
@@ -3163,7 +3213,7 @@ for locale in LOCALES {
 |---|---|
 | `id` | `@作者/名字`，必填。名字和包名一致 |
 | `runtime` | `"rust"` 表示 Rust 插件，`"node"` 表示 Node 插件。省略按 `"rust"` 处理 |
-| `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。见第 9 节 |
+| `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。`uses` 打包时自动补。见第 9 节 |
 | `title`、`summary` | `{ zh, en }`，必填 |
 | `icon` | 图标文件，例如 `assets/icon.svg`，必填 |
 | `categories` | 至少一个，例如 `["tools"]` |
@@ -3251,8 +3301,7 @@ cx.run(async move {
 
 ## 16. 现在还没有的
 
-- 旧设置窗已接入[自画设置块](#自画设置块)、`options_from` 动态选项和打字联想。新设置窗没接动态选项。中心图案和引导页也没查到主程序展示入口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
-- 旧设置窗口不能改 `password`（新窗口可以），要在旧窗口也能填，就在自己的页面用表单的 `Secret`。插件改自己的设置见[插件改自己的设置](#插件改自己的设置)，别的插件的设置改不了。
+- 插件改自己的设置见[插件改自己的设置](#插件改自己的设置)，别的插件的设置改不了。

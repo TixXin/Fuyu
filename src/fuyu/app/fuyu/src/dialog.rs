@@ -1,5 +1,7 @@
 pub mod files;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::words::{Lang, Word};
 
 #[cfg_attr(windows, path = "dialog/win.rs")]
@@ -8,7 +10,8 @@ mod os;
 
 pub use os::{ask, retry, tell};
 
-pub fn confirm(text: &str, chinese: bool) -> bool {
+pub fn confirm_removal(text: &str, chinese: bool, gone: &AtomicBool) -> bool {
     let lang = if chinese { Lang::Zh } else { Lang::En };
-    ask(Word::Name.text(lang), text, lang)
+    let void = || gone.load(Ordering::SeqCst);
+    !void() && os::ask_removal(Word::Name.text(lang), text, lang, gone) && !void()
 }

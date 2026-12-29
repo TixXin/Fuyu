@@ -1,7 +1,7 @@
 mod apps;
 mod bar;
 mod keys;
-mod motion;
+pub(crate) mod motion;
 mod opening;
 mod panel;
 mod peek;
@@ -23,18 +23,19 @@ pub const BAR: &[Part] = bar::PARTS;
 pub const PANEL: &[Part] = panel::PARTS;
 pub const CORNERS: &[Part] = panel::CORNERS;
 pub const KEYS: &[Part] = keys::PARTS;
+pub const GLANCE: &[Part] = peek::SIZE;
 
 pub use bar::{is_on_island, turned as turned_item};
-pub use opening::usual_close;
 pub use panel::{is_page_on, turned_page};
 
-const ALL: [&[Part]; 9] = [
+const ALL: [&[Part]; 10] = [
     OPENING,
     MOTION,
     TUCK,
     YIELDING,
     BAR,
     PANEL,
+    GLANCE,
     CORNERS,
     KEYS,
     crate::wings::PLACES,

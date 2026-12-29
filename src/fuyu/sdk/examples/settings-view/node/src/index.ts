@@ -1,4 +1,4 @@
-import { definePlugin, points, view, type Surface } from '@fuyu/plugin'
+import { definePlugin, points, view, type Surface } from '@fuyu-app/plugin'
 
 const accented = new WeakSet<object>()
 

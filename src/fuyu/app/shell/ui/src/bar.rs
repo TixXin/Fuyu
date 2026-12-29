@@ -44,6 +44,7 @@ pub const GAP: f64 = 10.0;
 pub const CHIP: f64 = 30.0;
 pub const ITEM_HEIGHT: f32 = 26.0;
 const AFTER_THE_REST: u32 = 1 << 16;
+const MIDDLE: &str = "fuyu#middle";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BarLayout {
@@ -224,7 +225,7 @@ pub fn measured_plan(
     trail: &[TrailEntry],
     settings: &IslandSettings,
     (screen_width, notch): (f64, Option<Notch>),
-    line: Option<LineSize>,
+    (line, middle): (Option<LineSize>, Option<f64>),
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
@@ -273,13 +274,25 @@ pub fn measured_plan(
         lead,
     };
     let saved = &settings.bar_items;
-    let made = |line: Option<LineSize>| match (notch, line) {
+    let planned = |items: &[Measured], line: Option<LineSize>| match (notch, line) {
         (Some(notch), line) => {
             let sides = (notch.width, room.max_wing_width(notch.width));
-            plan_around(&items, saved, rules, sides, line)
+            plan_around(items, saved, rules, sides, line)
         }
-        (None, Some(line)) => plan_beside(&items, saved, rules, line),
-        (None, None) => plan(&items, saved, rules),
+        (None, Some(line)) => plan_beside(items, saved, rules, line),
+        (None, None) => plan(items, saved, rules),
+    };
+    let with_middle = middle.map(|width| {
+        let offered = Offered::new(MIDDLE, Zone::Center, u32::MAX);
+        let mut all = items.clone();
+        all.push(Measured { offered, width });
+        all
+    });
+    let made = |line: Option<LineSize>| {
+        let plain = planned(&items, line);
+        let Some(all) = &with_middle else { return plain };
+        let mut held = planned(all, line);
+        if held.hold(items.len()) && held.more.len() == plain.more.len() { held } else { plain }
     };
     let bare = made(None);
     Plans {
@@ -295,6 +308,7 @@ pub struct Bar<'a> {
     pub height: f64,
     pub notch: Option<Notch>,
     pub line: Option<AnyElement>,
+    pub middle: Option<AnyElement>,
     pub buttons: &'a Buttons,
     pub items: &'a ItemSpots,
     pub routes: Bindings,
@@ -312,6 +326,7 @@ impl Bar<'_> {
         side: Zone,
         zone: &[usize],
         name: Option<gpui::Div>,
+        middle: Option<AnyElement>,
         theme: &Theme,
         cx: &mut Context<Island>,
     ) -> gpui::Div {
@@ -336,20 +351,24 @@ impl Bar<'_> {
         let says = |index: &usize| says(&self.trail[*index], self.settings.shows_text);
         let at = zone.iter().position(says);
         let (before, after) = zone.split_at(at.unwrap_or(zone.len()));
+        let (first, last) = if side == Zone::Right { (middle, None) } else { (None, middle) };
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(unit(GAP as f32))
+            .children(first)
             .children(before.iter().enumerate().map(item))
             .children(name)
             .children((before.len()..).zip(after).map(item))
+            .children(last)
     }
 
     fn around_the_words(
         &self,
         row: gpui::Div,
         more: Option<AnyElement>,
+        held: Option<AnyElement>,
         theme: &Theme,
         cx: &mut Context<Island>,
     ) -> gpui::Div {
@@ -361,14 +380,14 @@ impl Bar<'_> {
             .partition(|index| self.among_the_words(*index));
         self.record(&left, &words, false);
         let right = &self.plan.right;
-        let middle = self.side(Zone::Center, &words, self.name(theme), theme, cx).mx_auto();
+        let middle = self.side(Zone::Center, &words, self.name(theme), None, theme, cx).mx_auto();
         row.gap(unit(GAP as f32))
             .when(!left.is_empty(), |made| {
-                made.child(self.side(Zone::Left, &left, None, theme, cx))
+                made.child(self.side(Zone::Left, &left, None, None, theme, cx))
             })
             .child(div().flex_1().min_w_0().flex().child(middle))
-            .when(!right.is_empty() || more.is_some(), |made| {
-                made.child(self.side(Zone::Right, right, None, theme, cx).children(more))
+            .when(!right.is_empty() || more.is_some() || held.is_some(), |made| {
+                made.child(self.side(Zone::Right, right, None, held, theme, cx).children(more))
             })
     }
 
@@ -384,6 +403,7 @@ impl Bar<'_> {
         let mut shown = self.plan.left.iter();
         self.settings.text_align == BarTextAlign::Center
             && self.plan.center.is_empty()
+            && self.plan.held != Some(Zone::Center)
             && self.notch.is_none()
             && self.line.is_none()
             && (shows_name(self.settings, None) || shown.any(|index| self.among_the_words(*index)))
@@ -497,7 +517,7 @@ impl Bar<'_> {
             .child(Self::buttons_measured(cx)).into_any_element()
     }
 
-    pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+    pub fn draw(mut self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
         let (more, plan) = (self.more(theme, cx), self.plan);
         let row = div()
             .w(px(plan.width as f32))
@@ -505,8 +525,10 @@ impl Bar<'_> {
             .px(unit(PADDING as f32))
             .flex()
             .items_center();
+        let held = plan.held;
+        let middle = self.middle.take();
         if self.has_words_in_the_middle() {
-            let made = self.around_the_words(row, more, theme, cx);
+            let made = self.around_the_words(row, more, middle, theme, cx);
             return lettered(theme).child(made).child(Self::buttons_measured(cx)).into_any_element();
         }
         self.record(&plan.left, &plan.center, false);
@@ -517,13 +539,16 @@ impl Bar<'_> {
             (None, more)
         };
         let name = self.name(theme);
-        let has_left = !plan.left.is_empty() || name.is_some();
-        let left = self.side(Zone::Left, &plan.left, name, theme, cx).children(on_left);
-        let center = self.side(Zone::Center, &plan.center, None, theme, cx);
+        let has_left = !plan.left.is_empty() || name.is_some() || held == Some(Zone::Left);
+        let has_right = !plan.right.is_empty() || !plan.more.is_empty() || held == Some(Zone::Right);
+        let mut middle = middle;
+        let mut here = |zone: Zone| if held == Some(zone) { middle.take() } else { None };
+        let left = self.side(Zone::Left, &plan.left, name, here(Zone::Left), theme, cx).children(on_left);
+        let center = self.side(Zone::Center, &plan.center, None, here(Zone::Center), theme, cx);
         let right = self
-            .side(Zone::Right, &plan.right, None, theme, cx)
+            .side(Zone::Right, &plan.right, None, here(Zone::Right), theme, cx)
             .children(on_right);
-        let has_center = !plan.center.is_empty();
+        let has_center = !plan.center.is_empty() || held == Some(Zone::Center);
         let is_beside = self.notch.is_none();
         let (beside, below) = if is_beside {
             (self.line, None)
@@ -536,7 +561,7 @@ impl Bar<'_> {
                 .when(has_left, |made| made.child(left))
                 .child(div().flex().flex_none().w(px(plan.line as f32)).child(line))
                 .when(has_center, |made| made.child(center))
-                .when(!plan.right.is_empty() || !plan.more.is_empty(), |made| {
+                .when(has_right, |made| {
                     made.child(right.ml_auto())
                 }),
             (None, None) if plan.is_empty() => {

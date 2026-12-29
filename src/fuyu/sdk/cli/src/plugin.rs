@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use fuyu_command::{Diagnostic, Failed, Options, Report, Sdk, build, check, dev, docs, node, scaffold_with};
+use fuyu_command::{Diagnostic, Failed, Options, Report, Sdk, Signing, build, check, dev, docs, keygen, node, scaffold_with, sign};
 
 const USAGE: &str = "用法 / usage:
   fuyu plugin new <文件夹 dir> [--runtime rust] [--template basic|page|settings|service|command] [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
@@ -12,7 +12,10 @@ const USAGE: &str = "用法 / usage:
   fuyu plugin build [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
   fuyu plugin pack <构建目录 build dir> --out <文件 file.fuyu>  (本地未审核包 / unreviewed local package)
     示例 / example: fuyu plugin pack out/demo --out demo.fuyu
-  fuyu plugin dev [<文件夹 dir>] [--app <主程序 app exe>] [--target-dir <dir>] [--out <dir>]";
+  fuyu plugin dev [<文件夹 dir>] [--app <主程序 app exe>] [--target-dir <dir>] [--out <dir>]
+  fuyu plugin keygen [--key <文件 file>]  (生成一次作者钥匙 / create your author key once)
+  fuyu plugin sign [<文件夹 dir>] [--commit <rev>] [--repository <url>] [--key <file>]
+                   (给投稿的提交签名 / sign a commit for the market)";
 
 pub fn run(args: &[String]) -> ExitCode {
     if args.first().is_some_and(|first| matches!(first.as_str(), "--help" | "-h" | "help")) {
@@ -51,6 +54,24 @@ fn command(mut args: Vec<String>) -> Result<ExitCode, Failed> {
         println!("{packed}");
         return Ok(ExitCode::SUCCESS);
     }
+    if command == "keygen" {
+        let file = flag(&mut args, "--key")?.map(PathBuf::from);
+        if !args.is_empty() {
+            return Err(usage());
+        }
+        let (file, key) = keygen(file.as_deref())?;
+        eprintln!("钥匙写到了，备份好 / key written, back it up: {}", file.display());
+        println!("{key:#}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    if command == "sign" {
+        let commit = flag(&mut args, "--commit")?;
+        let repository = flag(&mut args, "--repository")?;
+        let key = flag(&mut args, "--key")?.map(PathBuf::from);
+        let dir = directory(args)?.unwrap_or_else(|| PathBuf::from("."));
+        println!("{:#}", sign(&Signing { dir, commit, repository, key })?);
+        return Ok(ExitCode::SUCCESS);
+    }
     if command == "docs" {
         if args.len() > 1 || args.first().is_some_and(|arg| arg.starts_with('-')) {
             return Err(usage());
@@ -82,7 +103,7 @@ fn command(mut args: Vec<String>) -> Result<ExitCode, Failed> {
         let sdk = match (sdk, inside) {
             (Some(path), _) => Sdk::Path(std::path::absolute(path)?),
             (None, Some(inside)) => inside,
-            (None, None) => Sdk::Version(env!("CARGO_PKG_VERSION").to_owned()),
+            (None, None) => Sdk::Repository,
         };
         let default_author = if matches!(sdk, Sdk::Workspace) { "fuyu" } else { "me" };
         scaffold_with(&dir, author.as_deref().unwrap_or(default_author), &sdk, template.as_deref().unwrap_or("page"))?;

@@ -81,7 +81,9 @@ words! {
     TabLook: "外观", "Appearance";
     TabItems: "组件", "Items";
     TabText: "文字", "Text";
-    TabSize: "大小", "Size";
+    TabDemo: "演示", "Demo";
+    TabPlace: "位置", "Place";
+    TabSize: "尺寸", "Size";
     TabGroup: "浮屿的设置", "Settings of Fuyu";
     TabFade: "渐透", "Fade";
     TabGestures: "手势与翻页", "Gestures and paging";
@@ -90,7 +92,7 @@ words! {
     NotePluginKeys: "{} 个命令可以设键", "Commands that take keys: {}";
     NoteWindowKeys: "搜索、翻页、撤销", "Search, pages and undo";
     NoteSources: "{} 个来源，各自开关", "Sources to turn on or off: {}";
-    MoreAll: "全部 {} 套", "All {}";
+    MoreAll: "共 {} 套", "{} in all";
     MoreChanged: "已改 {} 项", "Changed: {}";
     FadeFirst: "先选一种渐透", "Pick a fade first";
     LookColors: "岛的颜色", "Island colors";
@@ -119,8 +121,30 @@ words! {
     TabBehavior: "行为", "Behavior";
     TabNotices: "通知", "Notifications";
     TabShortcuts: "快捷键", "Shortcuts";
-    TabCorePlugins: "核心插件", "Core plugins";
-    TabOtherPlugins: "第三方插件", "Community plugins";
+    TabPlugins: "插件", "Plugins";
+    ShownCommunity: "第三方", "Community";
+    Filter: "筛选", "Filter";
+    FilterClear: "清除筛选", "Clear filters";
+    FilterState: "状态", "State";
+    FilterKind: "类型", "Kind";
+    FilterGives: "提供什么", "What it adds";
+    FilterInstall: "安装情况", "Installation";
+    FilterAuthor: "作者", "Author";
+    AuthorAll: "全部作者", "Every author";
+    KindRust: "Rust", "Rust";
+    KindNode: "Node", "Node";
+    GivesPage: "岛上页面", "Island pages";
+    GivesBar: "收起时显示", "Closed bar";
+    GivesWidget: "桌面组件", "Widgets";
+    ShopMissing: "没装", "Not installed";
+    ShopHasBeta: "有测试版", "Has a beta";
+    MarketOptions: "市场设置", "Market settings";
+    SortBy: "排序", "Sort by";
+    SortUsual: "推荐", "Suggested";
+    SortName: "名称", "Name";
+    SortSize: "大小", "Size";
+    SortOn: "开着的在前", "Enabled first";
+    SortCare: "有问题的在前", "Problems first";
     GroupMore: "更多", "More";
     MoreEmpty: "暂无选项", "No options yet";
     TabWings: "侧边翼", "Side panels";
@@ -131,17 +155,15 @@ words! {
     TabHandlers: "代答与默认插件", "Approvals and defaults";
     TabPermissions: "系统权限", "System permissions";
     TabTrouble: "故障排查", "Troubleshooting";
-    TabClosed: "收起时的大小", "Size when closed";
-    TabPanel: "展开时的大小", "Size when open";
+    TabClosed: "收起时的尺寸", "Size when closed";
+    TabPanel: "展开时的尺寸", "Size when open";
+    TabGlanceSize: "浮笺的尺寸", "Size of Glance";
     TabMotion: "动画", "Animation";
-    TabClosing: "按页面收起", "Closing by page";
-    NoteClosing: "个别页面用别的收起方式", "Some pages differ";
-    ClosingHint: "没单独选的页，跟着「行为」里的来，现在是「{}」", "Pages left on Follow global do what Behavior says: {}";
-    TabTuck: "贴边隐藏", "Tucking away";
+    TabOpening: "怎么打开", "Opening";
+    TabClosing: "怎么收起", "Closing";
+    TabTuck: "自动贴边隐藏", "Tucking away";
     TabApps: "全屏与软件", "Full screen and apps";
     TabMarket: "插件市场", "Plugin market";
-    NoteTuck: "什么时候贴边，露出多少", "When and how much";
-    NoteApps: "打游戏、全屏时怎么让开", "Games and full screen";
     NoHandlersHint: "两个插件会做同一件事时，在这里挑一个来做", "When two plugins can do the same job, choose one here";
     NoPermissions: "这台电脑不用另外授权", "This computer needs no extra permissions";
     RestoreOne: "恢复默认", "Restore default";
@@ -216,7 +238,6 @@ words! {
     KeysBack: "后退、前进", "Back and forward";
     KeysUp: "回上一层", "Go up one level";
     KeysUndo: "撤销刚才的改动", "Undo the last change";
-    TuckHint: "藏起来就是这样，把鼠标移到图的顶边看它滑出来", "This is the tucked island. Point at the top edge to see it slide out";
     AppsOpen: "正在开着的程序", "Open apps";
     AppsHelp: "点一下就加进上面这一栏", "Press one to add it to the list above";
     AppsAdd: "加进名单", "Add to the list";
@@ -228,11 +249,10 @@ words! {
     Themes: "配色", "Colors";
     Materials: "材质", "Material";
     MaterialsTip: "岛的底是实的，还是透出后面", "Whether the island is solid or shows what is behind it";
-    ThemesTip: "鼠标停上去先试穿，点一下换上", "Point at one to try it on, click to wear it";
+    ThemesTip: "停在左下角的播放键上先试穿，点卡片换上", "Rest on a play key to try it on, click the card to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
     ShownWhich: "只看哪些", "Which ones to show";
-    MarketHelp: "找新插件，看哪些能更新", "Find new plugins and see which have updates";
     MarkTrouble: "{} 个出了问题", "Needs attention: {}";
     MarkUpdate: "新版本 {} 能装了", "Version {} is ready";
     MarketUpdates: "{} 个可更新", "Updates: {}";
@@ -289,7 +309,6 @@ words! {
     PanelChanged: "改过的设置", "Changed settings";
     NoPluginSettings: "这个插件没有可以调的设置", "This plugin has no settings";
     SearchPlugins: "搜索插件", "Search plugins";
-    ShownName: "列出哪些", "What to list";
     ShownAll: "全部", "All";
     ShownOn: "已开启", "On";
     ShownSettings: "有设置", "With settings";
@@ -326,7 +345,6 @@ words! {
     StageName: "岛现在的样子", "How the island looks now";
     StagePressToOpen: "点岛展开", "Click the island to open it";
     StagePressToClose: "点岛收起", "Click the island to close it";
-    StagePull: "拖边改大小", "Drag an edge to resize";
     BarLooks: "怎么显示", "How they show";
     StagePickItem: "在下面选中它", "Select it below";
     BarItems: "收起时的组件", "Items on the closed island";
@@ -499,6 +517,13 @@ words! {
     PluginDetails: "详情", "Details";
     PluginSettingsOpen: "它的设置", "Its settings";
     Trail: "它碰过什么", "What it touched";
+    TrailSince: "次数累计自", "Counted since";
+    TrailDid: "做了什么", "What it did";
+    TrailWhat: "对象", "Target";
+    TrailTimes: "次数", "Times";
+    TrailLast: "最后一次", "Last";
+    TrailClear: "清除记录", "Clear log";
+    TrailClearAsk: "再点一次清除", "Press again to clear";
     TrailNothing: "还没有碰过自己以外的东西", "It has not touched anything outside itself";
     PluginNew: "有新版本 {}", "Version {} is out";
     PluginPlaces: "显示在哪", "Where it shows";
@@ -675,6 +700,32 @@ words! {
     ShopInstalled: "装好了", "Installed";
     ShopOfficial: "官方", "Official";
     ShopNotes: "这一版改了什么", "What is new";
+    Abilities: "这个插件会用到", "What this plugin uses";
+    CanComputer: "可直接访问这台电脑", "Can access this computer directly";
+    CanClipboard: "读写剪贴板", "Read and write the clipboard";
+    CanClipboardHistory: "查看剪贴板历史", "See the clipboard history";
+    CanNet: "访问网络", "Use the network";
+    CanServe: "在本机和局域网提供服务", "Serve this computer and the local network";
+    CanNotify: "发通知", "Send notifications";
+    CanFiles: "读写电脑里的文件", "Read and write files";
+    CanPickFiles: "弹出选文件的窗口", "Ask you to pick files";
+    CanRun: "运行程序和命令", "Run programs and commands";
+    CanScreen: "截取和读取屏幕内容", "Capture and read the screen";
+    CanType: "模拟键盘输入", "Type for you";
+    CanHotkey: "注册快捷键", "Register shortcuts";
+    CanPointer: "跟踪鼠标", "Follow the pointer";
+    CanSelection: "读取选中的文字", "Read selected text";
+    CanControl: "读取和操作别的应用的界面", "Read and operate other apps";
+    CanWindows: "查看和管理应用与窗口", "See and manage apps and windows";
+    CanSecrets: "保存密码和密钥", "Keep passwords and keys";
+    CanSound: "读取和控制声音与播放", "Read and control sound and playback";
+    CanStayAwake: "控制电脑睡眠", "Control when the computer sleeps";
+    CanDevice: "读取这台电脑的信息", "Read information about this computer";
+    CanOpen: "打开网址和文件", "Open links and files";
+    CanAi: "使用 AI", "Use AI";
+    CanAgents: "查看和控制 AI 代理", "See and control AI agents";
+    CanRecords: "读写便签、待办、日程和消息", "Read and write notes, to-dos, events and messages";
+    CanOthers: "和别的插件打交道", "Work with other plugins";
     ShopBeta: "也要测试版", "Betas as well";
     ShopBetaHelp: "新东西来得早，也更容易出毛病", "New things come sooner and break more easily";
     GoingWaiting: "正在准备", "Getting ready";
@@ -691,8 +742,6 @@ words! {
     PluginEnabled: "允许启用", "Enabled";
     PluginRetry: "重试", "Retry";
     PluginReset: "清空搜索和筛选", "Clear search and filters";
-    NoCorePlugins: "还没有装核心插件", "No core plugins installed";
-    NoOtherPlugins: "还没有装第三方插件", "No community plugins installed";
     PluginNeedsNode: "缺少 Node", "Needs Node";
     PluginNeedsApp: "缺少应用", "App missing";
     PluginWaiting: "等待依赖", "Waiting";
@@ -740,6 +789,13 @@ impl Word {
         match runtime {
             fuyu_api::PluginRuntime::Rust => Self::RustPlugin,
             fuyu_api::PluginRuntime::Node => Self::NodePlugin,
+        }
+    }
+
+    pub const fn runtime_brief(runtime: fuyu_api::PluginRuntime) -> &'static str {
+        match runtime {
+            fuyu_api::PluginRuntime::Rust => "Rust",
+            fuyu_api::PluginRuntime::Node => "Node",
         }
     }
 }

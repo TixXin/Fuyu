@@ -89,6 +89,12 @@ impl FreshSettings {
             }.shared(lang);
             for field in &mut section.fields {
                 let Some((name, _)) = trigger(&field.key) else { continue };
+                field.icon = Some(match name {
+                    "double_click" => "mouse-left",
+                    "middle_click" => "mouse",
+                    "wheel_up" => "chevrons-up",
+                    _ => "chevrons-down",
+                }.into());
                 let Some(snapshot) = snapshot else {
                     field.default = None;
                     let title = field.title.clone();

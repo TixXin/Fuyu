@@ -25,7 +25,7 @@ use crate::{
     backup::Said,
     card_keys::CardKeys,
     chime::Chime,
-    dress::{carry_out, dress, see_through},
+    dress::{carry_out, dress, see_through, side_themes},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, ending, say_and_see_it_end},
     greeting::{about_backup, about_update, greeting},
@@ -497,8 +497,12 @@ impl Front {
         let before = Theme::of(cx).look;
         let look = self.tastes.look();
         let seen = see_through(&look, comfort().less_see_through);
+        let (closed, peek) = side_themes(&look, self.lang.get(), cx);
         dress(look, self.lang.get(), cx);
-        drop(self.island().update(cx, |island, window, cx| island.set_see_through(seen, window, cx)));
+        drop(self.island().update(cx, |island, window, cx| {
+            island.set_side_themes(closed, peek, cx);
+            island.set_see_through(seen, window, cx);
+        }));
         if Theme::of(cx).look != before {
             self.plugins.look_changed(cx);
         }
@@ -657,7 +661,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let route = windows.route.clone();
     let first = first::First::start(tastes.kept(), Arc::clone(&engine), returning, mood.level().is_some(), lang, events.clone(), cx);
     let seen = see_through(&tastes.look(), comfort().less_see_through);
+    let (closed, peek) = cx.update(|cx| side_themes(&tastes.look(), lang, cx));
     drop(island.update(cx, |island, window, cx| {
+        island.set_side_themes(closed, peek, cx);
         island.configure_notices(notices, demotions, window, cx);
         island.set_see_through(seen, window, cx);
     }));

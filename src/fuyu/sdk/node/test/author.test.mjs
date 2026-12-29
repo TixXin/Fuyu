@@ -4,8 +4,8 @@ import test from 'node:test'
 import {
   CommandsV1, DbV1, HistoryV1, HttpServerV1, IslandV1, ProcessV1, BlobV1,
   definePlugin, readSettings, view, stringifyWire
-} from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+} from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 
 const plugin = start => definePlugin({
   initial: () => ({}),

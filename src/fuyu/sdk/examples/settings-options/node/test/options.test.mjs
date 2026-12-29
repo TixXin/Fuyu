@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createRuntime, points, ScreenV1, surface } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { createRuntime, points, ScreenV1, surface } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import demo from '../src/index.ts'
 
 function start(system) {

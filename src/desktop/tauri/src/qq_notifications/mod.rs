@@ -79,6 +79,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
         source: messages_plugin::QQ,
         matchers: vec![ToastMatcher::AumidExact(QQ_APP_ID.into())],
         executables: vec!["QQ.exe".into()],
+        needs_process: true,
         on_poll: Arc::new(move |poll| handle_poll(&polled, poll)),
         on_foreground: Arc::new(move |at| forget_seen(&foregrounded, at)),
     });

@@ -57,7 +57,7 @@ settings = [
   { key = "dsh", kind = "toggle", title = { zh = "DeepSeek Harness (DSH)", en = "DeepSeek Harness (DSH)" }, default = false },
   { key = "cursor", kind = "toggle", title = { zh = "Cursor", en = "Cursor" }, default = false },
   { key = "workbuddy", kind = "toggle", title = { zh = "WorkBuddy", en = "WorkBuddy" }, default = false },
-  { key = "officialReset", kind = "toggle", title = { zh = "官网重置订阅", en = "Official reset feed" }, help = { zh = "订阅 Claude、Codex、Antigravity 的官网全员重置、预告和免费重置卡公告", en = "Follow official global resets, schedules and banked resets for Claude, Codex and Antigravity" }, default = false },
+  { key = "officialReset", kind = "toggle", title = { zh = "官网重置订阅", en = "Official reset feed" }, help = { zh = "订阅 Claude、Codex、Antigravity 的官网全员重置、预告和免费重置卡公告", en = "Follow official global resets, schedules and banked resets for Claude, Codex and Antigravity" }, default = true },
   { key = "officialResetInterval", kind = "choice", title = { zh = "官网重置检查间隔（分钟）", en = "Official reset check interval (minutes)" }, default = 15, options = [5, 15, 30, 60] },
   { key = "officialResetCompleted", kind = "toggle", title = { zh = "官网重置：全员重置", en = "Official reset: completed resets" }, default = true },
   { key = "officialResetScheduled", kind = "toggle", title = { zh = "官网重置：重置预告", en = "Official reset: scheduled resets" }, default = true },

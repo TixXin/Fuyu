@@ -10,7 +10,7 @@
 
 1. 在 `[package.metadata.fuyu]` 或 `package.json` 的 `fuyu` 里填 `uses`，值是带版本的服务名数组。Rust 写 `uses = ["timer/v1"]`，Node 写 `"uses": ["timer/v1"]`。参考 [Rust 模板](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/templates/service/metadata.toml.tmpl#L1)。Node 打包会[补上能识别的静态调用](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/bundle.mjs#L60-L85)，动态选择的服务自己填。
 2. Rust 加入提供契约的依赖。可以直接从 [`service` 模板](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/new.rs#L131-L135)开始。按[模板的导入](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/templates/service/lib.rs.tmpl#L1-L5)，从 `fuyu_system_base::timer` 引入 `TimerV1` 和 `Now`，从 `fuyu_plugin` 引入 `Failure`，从 `fuyu_plugin::api` 引入 `Caller`。在 `start` 里取服务，把等待交给 `cx.run`。`Act::Received` 接收 `Result<Now, Failure>`。
-3. Node 从 `@fuyu/plugin` 导入 `TimerV1`。在同步的 `start(state, cx)` 里把 Promise 交给 `cx.run`。下面的 TypeScript 片段适用于动作类型为 `string` 的插件，在 `act` 里接收字符串。
+3. Node 从 `@fuyu-app/plugin` 导入 `TimerV1`。在同步的 `start(state, cx)` 里把 Promise 交给 `cx.run`。下面的 TypeScript 片段适用于动作类型为 `string` 的插件，在 `act` 里接收字符串。
 
 ```rust
 let timer = cx.service::<TimerV1>();

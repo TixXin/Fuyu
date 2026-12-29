@@ -12,7 +12,7 @@ use gpui::SharedString;
 
 pub(in crate::fresh) use nicknames::asks_to_reset;
 
-use super::{ABOUT, INSIDE, SettingsLayout, category, item, listed, plugin_of, plugin_page};
+use super::{ABOUT, INSIDE, SettingsLayout, item, listed, plugin_of, plugin_page};
 use crate::{
     Facts, Word,
     fresh::{appearance, known::Known},
@@ -101,17 +101,17 @@ impl Changes {
     }
 }
 
-fn plugin_pages(facts: &Facts, lang: Lang) -> BTreeMap<&str, (&'static str, NavItem)> {
+fn plugin_pages(facts: &Facts, lang: Lang) -> BTreeMap<&str, NavItem> {
     let mut pages = BTreeMap::new();
     for card in &facts.cards {
         let page = NavItem::new(plugin_page(&card.plugin), spec::said(&card.title, lang))
             .icon(card.icon.clone().unwrap_or_else(|| "puzzle".into()));
-        pages.entry(card.plugin.as_str()).or_insert((category(Some(card)), page));
+        pages.entry(card.plugin.as_str()).or_insert(page);
     }
     for entry in &facts.entries {
         pages.entry(&entry.plugin).or_insert_with(|| {
             let page = NavItem::new(plugin_page(&entry.plugin), spec::said(&entry.title, lang));
-            (category(None), page.icon("puzzle"))
+            page.icon("puzzle")
         });
     }
     pages
@@ -270,8 +270,8 @@ impl Index {
                     continue;
                 }
                 if source.id == PLUGINS {
-                    for (&plugin, (parent, page)) in &plugins {
-                        if *parent == id && !plugin.is_empty() && !plugin.contains('|') {
+                    for (&plugin, page) in &plugins {
+                        if !plugin.is_empty() && !plugin.contains('|') {
                             index.plugins.insert(plugin.to_owned(), index.pages.len());
                             index.parents.insert(index.pages.len(), index.pages[at].label.clone());
                             index.pages.push(page.clone());
@@ -293,7 +293,7 @@ impl Index {
                     if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
                         index.rows(source.id, home, at_home, &mut changes);
                     }
-                    for (to, title) in [(super::HOME, Word::BarLooks.shared(lang)), (super::BEHAVIOR, section.title.clone()), (super::GESTURES, section.title.clone())] {
+                    for (to, title) in [(super::HOME, Word::BarLooks.shared(lang)), (super::BEHAVIOR, section.title.clone()), (super::GESTURES, section.title.clone()), (super::OPENING, section.title.clone()), (super::CLOSING, section.title.clone()), (super::TUCK, section.title.clone()), (super::PLACE, section.title.clone())] {
                         let fields = section.fields.extract_if(.., |field| super::moved(&field.key) == Some(to)).collect();
                         moved.push((source.id, to, Section { title, fields, ..Section::default() }));
                     }

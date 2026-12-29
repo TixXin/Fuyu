@@ -17,7 +17,7 @@ points = [
 
 ## Node 插件
 
-用 [src/index.ts](src/index.ts) 替换模板入口。保留 `@fuyu/plugin` 依赖，在 `package.json` 的 `fuyu` 对象里填入以下字段。
+用 [src/index.ts](src/index.ts) 替换模板入口。保留 `@fuyu-app/plugin` 依赖，在 `package.json` 的 `fuyu` 对象里填入以下字段。
 
 ```json
 {

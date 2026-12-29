@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { KeyboardV1, PasteV1, action, definePlugin, page, view } from '@fuyu/plugin'
-import { Fake } from '@fuyu/plugin/fake'
+import { KeyboardV1, PasteV1, action, definePlugin, page, view } from '@fuyu-app/plugin'
+import { Fake } from '@fuyu-app/plugin/fake'
 
 test('keyboard/v1 and paste/v1 send window ids and camelCase options and hear every outcome', async () => {
   const outcomes = []

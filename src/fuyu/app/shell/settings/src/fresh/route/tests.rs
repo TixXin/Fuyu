@@ -19,10 +19,10 @@ fn field(page: &'static str, plugin: Option<&str>, key: &str) -> (String, Option
 
 #[test]
 fn an_old_page_is_turned_into_the_page_that_took_it_over() {
-    assert_eq!(stop(&Target::Overview).page, pages::HOME);
+    assert_eq!(stop(&Target::Overview).page, pages::ENTRY);
     assert_eq!(stop(&Target::Page(LOOK)).page, LOOK);
     assert_eq!(stop(&Target::Page("theme")).page, LOOK);
-    assert_eq!(stop(&Target::Page("no such page")).page, pages::HOME);
+    assert_eq!(stop(&Target::Page("no such page")).page, pages::ENTRY);
     assert_eq!(stop(&Target::Plugin("a/b".into())).page, pages::plugin_page("a/b"));
     assert_eq!(stop(&Target::Plugin(deputy::KEY.into())).page, PROVIDERS);
 }
@@ -37,7 +37,7 @@ fn a_setting_keeps_its_name_on_the_page_it_moved_to() {
     ] {
         assert_eq!(field(LOOK, None, key), (page.to_owned(), Some(key.to_owned())));
     }
-    assert_eq!(field("bar", None, "island/screen"), (pages::BEHAVIOR.to_owned(), Some("island/screen".to_owned())));
+    assert_eq!(field("bar", None, "island/screen"), (pages::PLACE.to_owned(), Some("island/screen".to_owned())));
     assert_eq!(field("opening", None, "island/collapse_by_page.a").0, pages::CLOSING);
     assert_eq!(field(PLUGINS, Some("a/b"), "size"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "size").to_string())));
     assert_eq!(field(SHORTCUTS, Some("a/b"), "open"), (pages::PLUGIN_KEYS.to_owned(), Some(commands::key("a/b", "open").to_string())));
