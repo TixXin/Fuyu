@@ -641,15 +641,17 @@ impl Island {
         }
     }
 
-    pub(crate) fn trail_pressed(
+    pub(super) fn perform_trail(
         &mut self,
         drawn: &Drawn,
+        keyboard: Option<&gpui::FocusHandle>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !self.current_trail(drawn, window, cx) {
             return;
         }
+        let mut restore = None;
         let page = match &drawn.route {
             TrailRoute::Rejected if drawn.local() => {
                 self.host.toggle_notices(cx);
@@ -662,7 +664,10 @@ impl Island {
             }
             TrailRoute::Bound(target) => match self.host.try_trail(target, cx) {
                 TrailReply::Rejected => return,
-                TrailReply::Accepted => None,
+                TrailReply::Accepted => {
+                    restore = keyboard;
+                    None
+                }
                 TrailReply::Open(page) => {
                     if target.page() != Some(&page) || !self.current_trail(drawn, window, cx) {
                         return;
@@ -683,8 +688,7 @@ impl Island {
             }
         }
         if more && !self.is_open() {
-            self.listing = false;
-            self.changed(window, cx);
+            self.close_more(restore, window, cx);
         }
     }
 
