@@ -145,6 +145,7 @@ pub struct FreshSettings {
     places: places::Places,
     form: Entity<Form>,
     plugin_form: changes::PluginForm,
+    actions: changes::Actions,
     command_keys: command_keys::State,
     beside: plugin_beside::Beside,
     rows: Vec<SharedString>,
@@ -287,6 +288,7 @@ impl FreshSettings {
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
+            actions: changes::Actions::default(),
             beside: plugin_beside::Beside::new(window, cx),
             command_keys: command_keys::State::default(),
             form,
@@ -378,6 +380,7 @@ impl FreshSettings {
                     this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
                     this.plugin_edit.reloaded(request);
+                    this.actions.reloaded(&known.facts);
                     let before = std::mem::replace(&mut this.known, known);
                     this.known.same_draft(&before);
                     if !std::mem::replace(&mut this.loaded, true) {
