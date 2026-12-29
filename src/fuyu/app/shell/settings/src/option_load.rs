@@ -1,4 +1,5 @@
 mod query;
+mod revision;
 mod search;
 #[cfg(test)]
 mod tests;
@@ -15,6 +16,7 @@ use app_kit::form::{Form, FormAction, FormSearched, Request};
 use gpui::{App, Context, Entity, SharedString, Subscription, Task, WeakEntity, Window, WindowId};
 
 use self::query::{Observed, Query, Source, Wait};
+pub(crate) use self::revision::Revision;
 use crate::{Entry, spec};
 
 type Read<V> = for<'a> fn(&'a mut V, &Window) -> Option<OptionForm<'a>>;
@@ -49,6 +51,7 @@ struct State {
     source: RefCell<Option<Rc<Source>>>,
     jobs: RefCell<HashMap<SharedString, Job>>,
     typing: RefCell<Option<Task<()>>>,
+    watches: revision::Watches,
     before_write: RefCell<Vec<Observed>>,
     check_write: Cell<bool>,
     writes: Cell<usize>,
@@ -69,6 +72,7 @@ impl OptionLoad {
         let state = Rc::new(State {
             owner: window.window_handle().window_id(), form: form.downgrade(),
             source: RefCell::default(), jobs: RefCell::default(), typing: RefCell::default(),
+            watches: revision::Watches::default(),
             before_write: RefCell::default(), check_write: Cell::new(false),
             writes: Cell::new(0), failed: Cell::new(false), closed: Cell::new(false),
         });
@@ -83,11 +87,13 @@ impl OptionLoad {
             let Some(now) = read(this, window).filter(|now| {
                 now.form.entity_id() == form.entity_id() && now.entry.plugin == plugin
             }) else {
+                active.watches.review(None);
                 form.update(cx, |form, cx| form.retry(key, cx));
                 return;
             };
             if !active.join(form, key, *request, cx) { return; }
             if !now.installed {
+                active.watches.review(None);
                 active.finish(key, cx);
                 return;
             }
@@ -115,10 +121,14 @@ impl OptionLoad {
                 let _ = this.update_in(cx, |this, window, cx| {
                     if !active.current(&name, ticket, &source, window, cx) { return; }
                     let Some(now) = read(this, window).filter(|now| now.form.entity_id() == active.form.entity_id()) else {
+                        active.watches.review(None);
                         active.retry(false, cx);
                         return;
                     };
                     let changed = now.installed && query.receive(now.entry, &source, answer);
+                    if !now.installed || changed {
+                        active.watches.review(now.installed.then_some(&*now.entry));
+                    }
                     active.finish(&name, cx);
                     if changed {
                         refresh(this, window, cx);
@@ -167,6 +177,7 @@ impl OptionLoad {
 
     fn connect(&self, source: Source, cx: &mut App) {
         if self.state.closed.get() { return; }
+        self.cancel_removals();
         self.state.source.replace(Some(Rc::new(source)));
         self.state.forget_write();
         self.state.retry(false, cx);
@@ -195,12 +206,14 @@ impl OptionLoad {
     }
 
     pub fn reloaded(&self, cx: &mut App) {
+        self.cancel_removals();
         self.state.failed.set(false);
         self.state.forget_write();
         self.state.retry(false, cx);
     }
 
     pub fn cancel(&self, cx: &mut App) {
+        self.cancel_removals();
         self.state.forget_write();
         self.state.retry(false, cx);
     }
@@ -283,12 +296,14 @@ impl State {
     }
 
     fn check_page<V>(&self, this: &mut V, read: Read<V>, window: &Window, cx: &mut App) {
-        if self.jobs.borrow().is_empty() && !self.check_write.get() { return; }
+        if self.jobs.borrow().is_empty() && !self.check_write.get() && self.watches.is_empty() { return; }
         let Some(now) = read(this, window).filter(|now| now.form.entity_id() == self.form.entity_id()) else {
+            self.watches.review(None);
             self.forget_write();
             self.retry(false, cx);
             return;
         };
+        self.watches.review(now.installed.then_some(&*now.entry));
         if now.installed && self.check_write.get() { self.check_dependencies(now.entry); }
         if !self.jobs.borrow().keys().all(|key| parts(key).is_some_and(|(plugin, _)| plugin == now.entry.plugin)) {
             self.retry(false, cx);
@@ -296,6 +311,7 @@ impl State {
     }
 
     fn close(&self) {
+        self.watches.review(None);
         self.closed.set(true);
         self.jobs.borrow_mut().clear();
         self.typing.take();

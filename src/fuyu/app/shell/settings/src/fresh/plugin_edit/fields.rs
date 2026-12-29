@@ -239,7 +239,19 @@ impl FreshSettings {
                     row.blocked = Word::PluginEditLocked.shared(lang);
                 } else if row.blocked.is_empty() && entry.editable(field) {
                     state.fields.insert(row.key.clone(), row.clone());
-                    if let Some(pending) = state.pending.get(&row.key) {
+                    let pending = state.pending.get(&row.key);
+                    if state.reselect.get(&row.key) == Some(&state.read)
+                        || pending.is_some_and(|item| item.input.target.form == self.form.entity_id() && item.changed()) {
+                        row.help = Word::choices_changed(lang);
+                    } else if let Some(pending) = pending.filter(|item| !item.expired()) {
+                        if pending.removal.is_some() {
+                            row.help = if pending.input.target.field.options == field.options {
+                                Word::SavingSetting.shared(lang)
+                            } else {
+                                Word::saving_previous_choices(lang)
+                            };
+                            return true;
+                        }
                         if !super::options::dynamic(field) {
                             display(&mut row.control, &pending.input.value);
                         }

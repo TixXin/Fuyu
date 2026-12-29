@@ -293,6 +293,7 @@ impl FreshSettings {
     }
 
     pub(super) fn drain_with(&mut self, pending: Option<home::Pending>, cx: &mut App) -> Shared<Task<()>> {
+        self.plugin_form.options.cancel_removals();
         let pushed = self.enqueue_rest(cx);
         if let Some(existing) = &self.flushing && !pushed && pending.is_none() {
             return existing.clone();

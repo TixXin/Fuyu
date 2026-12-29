@@ -3,6 +3,7 @@ mod drafts;
 mod fields;
 mod options;
 mod paths;
+mod removal;
 mod renewal;
 mod reset;
 mod secrets;
@@ -40,6 +41,15 @@ pub(super) struct Owner {
 }
 
 impl Owner {
+    fn answer(&mut self, ticket: &Ticket) -> Option<EntityId> {
+        if !self.session.same_session(&ticket.session) || ticket.serial <= self.answered || ticket.serial > self.issued {
+            return None;
+        }
+        let form = self.writing.remove(&ticket.serial)?;
+        self.answered = ticket.serial;
+        Some(form)
+    }
+
     pub(super) fn open(facts: &Facts, id: &str, snapshot: PluginSnapshot) -> Result<Self, Error> {
         if facts.card(id).is_some_and(|card| matches!(card.status, Status::Updating)) {
             return Err(Error::Busy);
@@ -133,6 +143,7 @@ struct Input {
 }
 
 struct Pending {
+    removal: Option<crate::option_load::Revision>,
     serial: u64,
     input: Input,
     stored: Result<Option<Json>, Error>,
@@ -185,6 +196,7 @@ pub(super) struct State {
     secrets: BTreeMap<SharedString, secrets::Kept>,
     lang: Lang,
     pending: BTreeMap<SharedString, Pending>,
+    reselect: BTreeMap<SharedString, u64>,
     failed: BTreeMap<String, Failure>,
     invalid: BTreeMap<SharedString, InvalidField>,
     revision: u64,
@@ -278,6 +290,7 @@ impl FreshSettings {
         self.plugin_edit.page = page;
         self.plugin_edit.picker = None;
         self.plugin_edit.fields.clear();
+        self.plugin_edit.reselect.clear();
         self.plugin_edit.released.clear();
         self.form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::text::sounds_like));
         self.plugin_edit.listeners = State::listen(&self.form, window, cx);
@@ -371,6 +384,10 @@ impl FreshSettings {
     pub(super) fn plugin_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             FormEvent::Change { key, value } => {
+                if self.plugin_edit.repeating_removal(key, value, self.form.entity_id()) {
+                    self.fill(window, cx);
+                    return;
+                }
                 self.edit_plain(key, Given::Plain(value.clone()), window, cx);
             }
             FormEvent::Press(key) => {
@@ -404,7 +421,7 @@ impl FreshSettings {
         self.plugin_edit.invalid.remove(&key);
         let owner = self.known.plugins.get_mut(&plugin)?.as_mut().ok()?;
         let name = &target.field.key;
-        let unchanged = match self.plugin_edit.pending.get(&key) {
+        let unchanged = match self.plugin_edit.pending.get(&key).filter(|pending| !pending.expired()) {
             Some(previous) => previous.stored == stored && stored.is_ok(),
             None => match &stored {
                 Ok(Some(value)) => owner.confirmed.values().get(name).is_some_and(|now| spec::same(now, value)),
@@ -419,14 +436,18 @@ impl FreshSettings {
         let ticket = Ticket {
             read: target.read, serial, session: target.session.clone(), plugin: plugin.clone(), key: key.clone(),
         };
-        let patch = Patch {
+        let mut patch = Patch {
             session: target.session.clone(), stopped: owner.stopped.clone(), plugin, serial,
             condition: condition::Condition::capture(entry, &target.field, owner.answered).and_then(|condition| {
                 condition.with_input(&target.snapshot, &target.row, &input.value, &stored, self.source.as_ref())
             }),
             stored: stored.clone(),
         };
-        self.plugin_edit.pending.insert(key, Pending { serial, input, stored });
+        let removal = patch.condition.as_mut().ok().and_then(|condition| {
+            condition.watch_removal(&self.plugin_form.options, entry)
+        });
+        self.plugin_edit.reselect.remove(&key);
+        self.plugin_edit.pending.insert(key, Pending { serial, input, stored, removal });
         Some((ticket, patch))
     }
 
@@ -439,8 +460,11 @@ impl FreshSettings {
                 self.begin_plugin_notice(&ticket, title, cx);
             }
             self.start_option_write(&ticket);
-            self.save(move |source| patch.apply(source, None), move |this, result, window, cx| {
-                this.plugin_reply(ticket, result, false, window, cx);
+            self.save(move |source| patch.apply_edit(source), move |this, result, window, cx| {
+                match result {
+                    Some(saved) => this.plugin_reply(ticket, saved, false, window, cx),
+                    None => this.expired_removal(ticket, window, cx),
+                }
             }, window, cx);
         } else if !table && self.plugin_edit.pending.is_empty() {
             self.dismiss_plugin_notice(cx);
@@ -453,14 +477,10 @@ impl FreshSettings {
         &mut self, ticket: Ticket, saved: Result<undo::Receipt, Error>, reverting: bool,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
-        let Ticket { read, serial, session, plugin, key } = ticket;
-        let Some(Ok(owner)) = self.known.plugins.get_mut(&plugin) else { return };
-        if self.plugin_edit.read != read || !owner.session.same_session(&session)
-            || serial <= owner.answered || serial > owner.issued {
-            return;
-        }
-        let Some(form) = owner.writing.remove(&serial) else { return };
-        owner.answered = serial;
+        if self.plugin_edit.read != ticket.read { return; }
+        let Some(Ok(owner)) = self.known.plugins.get_mut(&ticket.plugin) else { return };
+        let Some(form) = owner.answer(&ticket) else { return };
+        let Ticket { serial, plugin, key, .. } = ticket;
         let saved = saved.and_then(|receipt| {
             let snapshot = &receipt.snapshot;
             let (id, name) = spec::parts(&key).ok_or(Error::Conflict)?;
@@ -506,11 +526,17 @@ impl FreshSettings {
                 self.failed_plugin_notice(&plugin, serial, reverting, error, cx);
             }
         }
+        self.finish_plugin_write(&plugin, form, success, window, cx);
+    }
+
+    fn finish_plugin_write(
+        &mut self, plugin: &str, form: EntityId, success: bool, window: &mut Window, cx: &mut Context<Self>,
+    ) {
         self.panels.sync_plugin_inputs(&self.plugin_edit);
         if self.form.entity_id() == form {
             self.plugin_form.options.written(success, cx);
         }
-        if pages::plugin_of(&self.at) == Some(&plugin) {
+        if pages::plugin_of(&self.at) == Some(plugin) {
             self.fill(window, cx);
         }
         cx.notify();
