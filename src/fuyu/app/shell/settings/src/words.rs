@@ -25,6 +25,13 @@ macro_rules! words {
 with_layout_words!(with_status_words);
 
 impl Word {
+    pub(crate) const fn notice_cancelled(lang: Lang) -> &'static str {
+        match lang {
+            Lang::Zh => "已取消确认",
+            Lang::En => "Confirmation cancelled",
+        }
+    }
+
     pub fn runtime(runtime: fuyu_api::PluginRuntime) -> Self {
         match runtime {
             fuyu_api::PluginRuntime::Rust => Self::RustPlugin,
