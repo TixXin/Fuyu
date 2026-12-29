@@ -123,7 +123,7 @@ fn with_nothing_to_set_the_plugin_page_says_so(cx: &mut TestAppContext) {
     let facts = Facts { entries: Vec::new(), cards: Vec::new(), ..facts() };
     let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
     assert!(has(cx, "No plugins installed"));
-    press(cx, Role::Button, "Plugin market");
+    press(cx, Role::Button, "Browse plugins");
     assert!(has(cx, "The market has not been read yet"));
 }
 
