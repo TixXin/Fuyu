@@ -159,8 +159,9 @@ fn a_cell_still_being_typed_is_saved_when_the_window_closes(cx: &mut TestAppCont
         let typed = FormTyped { key: format!("record {} 1:a name", key("hosts")).into(), value: Some(Value::Text("last".into())) };
         let form = view.form.clone();
         assert!(view.table_typed(&form, &typed, cx));
-        view.rest(cx)();
+        let _ = view.drain_close(cx);
     });
+    cx.run_until_parked();
     let written = saved(&source);
     assert_eq!(written[0].as_ref().unwrap()[0]["name"], json!("last"));
 }
@@ -184,8 +185,9 @@ fn a_removed_row_is_not_brought_back_by_input_that_arrives_late(cx: &mut TestApp
     view.update_in(cx, |view, _, cx| {
         let form = view.form.clone();
         assert!(!view.table_typed(&form, &typed, cx));
-        view.rest(cx)();
+        let _ = view.drain_close(cx);
     });
+    cx.run_until_parked();
     assert_eq!(table(&view, cx), first);
     assert!(saved(&source).is_empty());
 }
