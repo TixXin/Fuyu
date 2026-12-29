@@ -2,6 +2,7 @@ mod corner;
 mod dock;
 mod foot;
 mod grips;
+mod keys;
 mod shine;
 mod stuck;
 mod wall;
@@ -10,7 +11,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
 
-use crate::{control::{Choose, Press, Tip}, popup::{notify_later, watch_bounds}, theme::{Theme, scope, unit}, tween::Tween};
+use crate::{control::{Choose, Press, Tip}, popup::{notify_later, watch_bounds}, shortcut, theme::{Theme, lively, scope, unit}, tween::Tween};
 
 use corner::Corner;
 use dock::Dock;
@@ -200,40 +201,29 @@ impl RenderOnce for DeskCard {
             let theme = worn.update(cx, |worn, cx| worn.wear(theme, window, cx));
             div().absolute().inset_0().child(scope(theme, div().size_full().child(inside)).still())
         });
-        let spot = spot.map(|Spot { at, name, press }| {
-            div()
-                .id("spot")
-                .role(Role::Button)
-                .aria_label(name.clone())
-                .absolute()
-                .left(at.left())
-                .top(at.top())
-                .w(at.size.width)
-                .h(at.size.height)
-                .cursor_pointer()
-                .on_click(move |_, window, cx| press(window, cx))
+        let interactive = lively(cx) && !shortcut::is_measuring(window, cx);
+        let can_pick = interactive && on_pick.is_some() && options.windows(2).any(|pair| pair[0].0 != pair[1].0);
+        let spot = spot.filter(|_| interactive).and_then(|mut spot| {
+            if let Some(size) = size {
+                spot.at = spot.at.intersect(&Bounds::new(Default::default(), size));
+            }
+            (!spot.at.is_empty()).then(|| keys::body(spot, !can_pick, &around, cx))
         });
         let wash = around.wash(crate::Tone::Accent);
-        let marks = marks.into_iter().map(|Mark { key, spot: Spot { at, name, press }, hover }| {
-            div()
-                .id(SharedString::from(format!("mark-{key}")))
-                .role(Role::Button)
-                .aria_label(name.clone())
-                .absolute()
-                .left(at.left())
-                .top(at.top())
-                .w(at.size.width)
-                .h(at.size.height)
+        let marks = marks.into_iter().filter(|_| interactive).map(|Mark { key, spot, hover }| {
+            let name = spot.name.clone();
+            keys::button(SharedString::from(format!("mark-{key}")), spot, cx)
                 .rounded_full()
-                .cursor_pointer()
                 .occlude()
                 .hover(move |style| style.bg(wash))
-                .on_click(move |_, window, cx| press(window, cx))
                 .on_hover(move |over, window, cx| hover(*over, window, cx))
                 .tip(name, &around)
         }).collect::<Vec<_>>();
         let shine = Shine { id: id.clone(), at: glow };
-        let dock = (!options.is_empty()).then(|| Dock { name: name.clone(), options, picked, on_pick });
+        let dock = (!options.is_empty()).then(|| {
+            let dock = Dock { name: name.clone(), options, picked, on_pick };
+            if can_pick { dock.into_any_element() } else { keys::inactive(dock, around).into_any_element() }
+        });
         div()
             .id(id)
             .role(Role::Group)
