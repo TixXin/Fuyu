@@ -427,6 +427,7 @@ impl Island {
     }
 
     pub(crate) fn stop_showing(&mut self, cx: &mut Context<Self>) {
+        self.leave_pause();
         self.set_hidden(true);
         self.report_page(cx);
         self.turn_lines(cx);
@@ -606,6 +607,7 @@ impl Island {
     }
 
     pub(crate) fn unseat(&mut self) {
+        self.leave_pause();
         self.live = Default::default();
         self.outside = Default::default();
         if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {

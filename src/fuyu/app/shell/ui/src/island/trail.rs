@@ -9,7 +9,7 @@ use gpui::{
     Subscription, WeakEntity, Window,
 };
 
-use super::{Face, Island, more::Rows, notices::QUIET};
+use super::{Face, Island, more::Rows, notices::{PauseFrame, QUIET}};
 use crate::{TrailEntry, TrailId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +64,7 @@ pub(crate) struct Drawn {
     pub(crate) page: Option<SharedString>,
     pub(crate) slot: Slot,
     pub(crate) route: TrailRoute,
+    pause: Option<PauseFrame>,
 }
 
 impl Drawn {
@@ -74,18 +75,25 @@ impl Drawn {
     pub(crate) fn local(&self) -> bool {
         self.key == QUIET && self.plugin == "fuyu" && self.page.is_none()
     }
+
+    pub(super) fn manual_pause(&self) -> Option<bool> {
+        self.pause.as_ref().map(|frame| frame.manual)
+    }
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Bindings(Rc<HashMap<SharedString, TrailRoute>>);
+pub(crate) struct Bindings {
+    routes: Rc<HashMap<SharedString, TrailRoute>>,
+    pause: Option<PauseFrame>,
+}
 
 impl Bindings {
     pub(super) fn same_data(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
+        Rc::ptr_eq(&self.routes, &other.routes) && self.pause == other.pause
     }
 
     fn route(&self, entry: &TrailEntry) -> TrailRoute {
-        match self.0.get(&entry.key) {
+        match self.routes.get(&entry.key) {
             Some(TrailRoute::Legacy) => TrailRoute::Legacy,
             Some(TrailRoute::Bound(target))
                 if *target.plugin() == entry.plugin && target.page() == entry.page.as_ref() =>
@@ -97,13 +105,18 @@ impl Bindings {
     }
 
     pub(crate) fn drawn(&self, entry: &TrailEntry, slot: Slot) -> Drawn {
-        Drawn {
+        let mut drawn = Drawn {
             key: entry.key.clone(),
             plugin: entry.plugin.clone(),
             page: entry.page.clone(),
             slot,
             route: self.route(entry),
+            pause: None,
+        };
+        if drawn.local() {
+            drawn.pause = self.pause.as_ref().map(|frame| frame.draw(slot));
         }
+        drawn
     }
 }
 
@@ -176,14 +189,19 @@ impl Island {
             trail.push(entry);
         }
         self.trail = trail;
-        self.trail_bindings = Some(Bindings(Rc::new(routes)));
+        self.trail_bindings = Some(Bindings { routes: Rc::new(routes), pause: None });
         self.quiet_button(cx);
         self.recheck_trail();
         cx.notify();
     }
 
     pub(super) fn trail_routes(&self) -> Bindings {
-        self.trail_bindings.clone().filter(|_| self.picture.is_none()).unwrap_or_default()
+        if self.picture.is_some() {
+            return Bindings::default();
+        }
+        let mut bindings = self.trail_bindings.clone().unwrap_or_default();
+        bindings.pause = self.pause_frame();
+        bindings
     }
 
     pub fn trail_target(&self, key: &str) -> Option<TrailTarget> {
@@ -249,6 +267,7 @@ impl Island {
     fn matches_trail(&self, target: &Drawn) -> bool {
         if target.local() {
             return self.picture.is_none()
+                && target.pause.is_some() && target.pause == self.pause_frame()
                 && self.trail.iter().any(|entry| target.same_item(entry) && entry.page.is_none());
         }
         match (&target.route, self.trail_route(&target.key)) {
@@ -264,6 +283,28 @@ impl Island {
         self.trail_layer(target.slot, window, cx)
             && self.matches_trail(target)
             && self.trail_position(target)
+            && (!target.local() || self.pause_visible(target.slot, window))
+    }
+
+    fn pause_visible(&self, slot: Slot, window: &Window) -> bool {
+        !window.has_active_prompt()
+            && self.painted(window).is_some_and(|frame| frame.bar || matches!(slot, Slot::More(_)))
+    }
+
+    fn press_target(&self, target: &Drawn, window: &Window, cx: &App) -> Option<Drawn> {
+        if !self.current_trail(target, window, cx) {
+            return None;
+        }
+        if target.local() {
+            if let Slot::More(at) = target.slot {
+                let rows = self.peek.item_spots.borrow().input.more.upgrade()?;
+                return rows.target(at).cloned();
+            }
+            if !target.pause.as_ref()?.latest() {
+                return None;
+            }
+        }
+        Some(target.clone())
     }
 
     fn trail_position(&self, target: &Drawn) -> bool {
@@ -299,6 +340,7 @@ impl Island {
         let cancel = self.peek.item_spots.borrow().input.held.as_ref().is_some_and(|held| {
             held.surface != self.trail_surface(window)
                 || !self.trail_layer(held.target.slot, window, cx)
+                || (held.target.local() && !self.pause_visible(held.target.slot, window))
                 || !self.trail_position(&held.target)
         });
         if cancel {
@@ -342,10 +384,8 @@ impl Island {
                 return;
             }
         }
-        if !self.current_trail(target, window, cx) {
-            return;
-        }
-        let watch = vec![
+        let Some(target) = self.press_target(target, window, cx) else { return };
+        let mut watch = vec![
             cx.observe_window_activation(window, |island, window, _| {
                 if !window.is_window_active() {
                     island.cancel_trail();
@@ -353,11 +393,18 @@ impl Island {
             }),
             cx.observe_window_display(window, |island, _, _| island.cancel_trail()),
         ];
+        if target.local() {
+            watch.push(cx.observe_window_visibility(window, |island, visibility, _, _| {
+                if !visibility.is_visible() {
+                    island.cancel_trail();
+                }
+            }));
+        }
         self.peek.item_spots.borrow_mut().input.held = Some(Held {
             source,
             start,
             surface: self.trail_surface(window),
-            target: target.clone(),
+            target,
             focus: None,
             watch,
         });
@@ -400,7 +447,9 @@ impl Island {
     }
 
     pub(crate) fn trail_pressed(&mut self, drawn: &Drawn, window: &mut Window, cx: &mut Context<Self>) {
-        self.perform_trail(drawn, None, window, cx);
+        if let Some(target) = self.press_target(drawn, window, cx) {
+            self.perform_trail(&target, None, window, cx);
+        }
     }
 }
 
