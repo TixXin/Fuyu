@@ -114,7 +114,7 @@ impl FreshSettings {
                     }
                 }
             }
-            Ok(())
+            Ok::<(), String>(())
         }, |this, result, _, cx| {
             this.stage.pending_edits -= 1;
             if let Err(why) = result {
