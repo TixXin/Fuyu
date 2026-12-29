@@ -14,6 +14,7 @@ use app_kit::{
 use app_shell_core::settings::Language;
 use gpui::{AnyElement, Context, FocusHandle, SharedString, Window};
 
+pub(super) use self::restoration::copy::title as restoration_title;
 pub(super) use self::save::{Change, Setting};
 use self::save::{Outcome, Receipt};
 use super::{FreshSettings, known::Known, undo::UndoOf};
