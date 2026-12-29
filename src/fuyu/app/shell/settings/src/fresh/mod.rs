@@ -11,6 +11,7 @@ mod carry;
 mod changes;
 mod command_keys;
 mod demo;
+mod frame;
 mod general;
 mod granted;
 mod ground;
@@ -78,7 +79,7 @@ use app_kit::{
 };
 use futures::{FutureExt, future::Shared};
 use gpui::{
-    AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, ScrollHandle, SharedString,
+    AnyWindowHandle, App, AppContext, Context, Entity, ScrollHandle, SharedString,
     Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, point, px, size,
 };
 use serde::{Deserialize, Serialize};
