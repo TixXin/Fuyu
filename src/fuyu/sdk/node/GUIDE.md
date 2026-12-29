@@ -470,6 +470,24 @@ cx.onDispose(off)
 cx.run(cx.service(TranscriptV1).tool_output({ ...key, callId: 'call-1', maxBytes: 65536 }), out => ({ out }))
 ```
 
+### 计时、番茄钟、倒数日与世界时钟 / Timers, pomodoro, countdowns and world clocks
+
+从 `@fuyu-app/plugin` 导入 `TimersV1`（`timers/v1`）、`PomodoroV1`（`pomodoro/v1`）、`CountdownsV1`（`countdowns/v1`）、`WorldClocksV1`（`world-clocks/v1`），按需写进 `fuyu.uses`。Windows 和 macOS 完全一致，没有不支持的平台；运行期需启用对应的提供方插件，未装或未启用时回 `not-ready`。
+
+- **共享计时 `TimersV1`**：`list()`、`start({ kind: 'countdown', durationMs: 1500000n, hidden: true })`（秒表传 `{ kind: 'stopwatch' }`）、`pause({ id })`、`resume({ id })`、`extend({ id, byMs })`、`remove({ id })`、`dismiss_ringing()`、`adopt({ timers })`，事件 `TimersV1.events.changed` 与 `TimersV1.events.due`。毫秒和时间戳都是 `bigint`。最多 12 条（超限回 `limit`），时长 1 秒到 24 小时（越界回 `bad-duration`）；插件只能操作自己建的计时，动别人的回 `not-found`（`remove` 回 `false`）。
+- **只读聚合 `PomodoroV1`、`CountdownsV1`、`WorldClocksV1`**：分别调 `status()` / `today()`、`list()` / `primary()`、`cities()` / `focused()`，并订阅各自的 `events.changed`（状态、日期或城市变化时才推，不每秒广播）。测试用 `host.serve(PomodoroV1, { status: () => snap, today: () => day })` 等模拟调用，用 `host.emit(PomodoroV1.events.changed, snap)` 推事件。
+
+```ts
+import { CountdownsV1, PomodoroV1, TimersV1, WorldClocksV1 } from '@fuyu-app/plugin'
+
+cx.onDispose(cx.watch(PomodoroV1.events.changed, null, status => ({ status })))
+cx.run(Promise.all([
+  cx.service(TimersV1).list(),
+  cx.service(CountdownsV1).primary(),
+  cx.service(WorldClocksV1).focused()
+]), ([timers, countdown, clock]) => ({ timers, countdown, clock }))
+```
+
 ### 窗口可见时每秒读一次 / Sample while visible
 
 沿用[选屏示例的清单](../examples/taskbar-screen/node/package.json)和[文案](../examples/taskbar-screen/node/text/)。接入点只取岛页 `main` 和窗口 `strip`，保留 `display` 设置。下面是精简的 `src/index.ts`。用户点开窗口后，上行显示已用内存，下行显示下载速度。
