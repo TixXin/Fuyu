@@ -50,7 +50,7 @@ impl Reason {
 }
 
 impl Card<'_> {
-    pub(super) fn reason(&self, button: &Answer, at: f64) -> Option<Reason> {
+    pub(super) fn reason(&self, button: &Answer, at: f64, asking: bool) -> Option<Reason> {
         if button.busy {
             return Some(Reason::Busy);
         }
@@ -65,7 +65,7 @@ impl Card<'_> {
                 && self.scroll.handle.max_offset().y > px(0.0);
             return Some(if at_end { Reason::AtEnd } else { Reason::Wait });
         }
-        (self.asking == Some(button)).then_some(Reason::Confirm)
+        asking.then_some(Reason::Confirm)
     }
 
     pub(super) fn hint(

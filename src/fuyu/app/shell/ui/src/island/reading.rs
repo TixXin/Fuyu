@@ -1,4 +1,7 @@
-use std::time::{Duration, Instant};
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use app_shell_core::{
     arbiter::banner::{Banner, Button},
@@ -7,7 +10,7 @@ use app_shell_core::{
 use gpui::{Bounds, Context, Pixels, Task, Window, point, px};
 
 use super::{Island, now};
-use crate::{CardKeyTarget, banner::CardScroll};
+use crate::{CardKeyTarget, banner::{AnswerSlot, CardScroll}};
 
 #[cfg(test)]
 mod tests;
@@ -15,7 +18,7 @@ mod tests;
 #[derive(Default)]
 struct Published {
     serial: Option<u64>,
-    targets: Vec<CardKeyTarget>,
+    targets: Vec<(usize, CardKeyTarget)>,
     measured: bool,
 }
 
@@ -30,7 +33,7 @@ pub(super) struct Shown {
     read_at: Option<Instant>,
     ignore_through: Option<Instant>,
     pub has_more: bool,
-    pub asking: Option<Button>,
+    pub asking: Option<Rc<AnswerSlot>>,
     asked_at: Option<Instant>,
     forget: Option<Task<()>>,
     unlock: Option<(f64, Task<()>)>,
@@ -53,6 +56,14 @@ impl Shown {
                 && banner.has_view == old.has_view && banner.sealed == old.sealed
                 && banner.buttons == old.buttons
         })
+    }
+
+    fn same_question(&self, question: Option<&Rc<AnswerSlot>>) -> bool {
+        match (self.asking.as_ref(), question) {
+            (None, None) => true,
+            (Some(current), Some(drawn)) => Rc::ptr_eq(current, drawn),
+            _ => false,
+        }
     }
 
     fn end_confirmation(&mut self, at: Instant) {
@@ -124,10 +135,16 @@ impl Island {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(banner) = self.visible_banner() else { return false };
-        let Some(button) = banner.buttons.iter().find(|button| button.shortcut == key) else {
+        if key.is_empty() || self.picture.is_some() {
             return false;
-        };
-        self.press_card_button(button.clone(), None, window, cx);
+        }
+        let mut matches = banner.buttons.iter().enumerate().filter(|(_, button)| button.shortcut == key);
+        let Some((index, button)) = matches.next() else { return false };
+        if matches.next().is_some() {
+            return false;
+        }
+        let slot = AnswerSlot::new(banner, self.shown.scroll.serial, index, button);
+        self.press_card_button(slot, None, window, cx);
         true
     }
 
@@ -138,56 +155,67 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.picture.is_some() || !self.shown.published.targets.contains(target) {
+        if self.picture.is_some() {
             return false;
         }
+        let published = &self.shown.published.targets;
+        let Some(&(index, _)) = published.iter().find(|(_, key)| key == target) else {
+            return false;
+        };
         let Some(banner) = self.measured_card().filter(|banner| self.shown.same_request(banner)) else {
             return false;
         };
         let Some(button) = target.button(banner, self.shown.scroll.serial) else { return false };
-        self.press_card_button(button.clone(), Some(pressed_at), window, cx)
+        let slot = AnswerSlot::new(banner, self.shown.scroll.serial, index, button);
+        self.press_card_button(slot, Some(pressed_at), window, cx)
     }
 
     fn press_card_button(
         &mut self,
-        button: Button,
+        slot: AnswerSlot,
         pressed_at: Option<Instant>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let button = &slot.button;
         if button.disabled || button.busy {
             return false;
         }
         if let Some(pressed) = pressed_at
-            && !self.shown.accept_hit(pressed, cx.background_executor().now(), &button)
+            && !self.shown.accept_hit(pressed, cx.background_executor().now(), button)
         {
             return false;
         }
         if button.after_reading && !self.shown.is_read() {
             return self.page_card(cx);
         }
-        self.try_answer(&button, pressed_at, window, cx)
+        self.try_answer(&slot, pressed_at, window, cx)
     }
 
     pub(crate) fn press_answer(
         &mut self,
-        button: &Button,
+        slot: &AnswerSlot,
+        question: Option<&Rc<AnswerSlot>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.try_answer(button, None, window, cx);
+        if self.shown.same_question(question) {
+            self.try_answer(slot, None, window, cx);
+        }
     }
 
     fn try_answer(
         &mut self,
-        button: &Button,
+        slot: &AnswerSlot,
         pressed_at: Option<Instant>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(banner) = self.measured_card() else { return false };
-        if button.disabled || button.busy || !self.shown.scroll.is_ready(button, now(cx))
-            || !banner.buttons.contains(button)
+        let button = &slot.button;
+        if self.picture.is_some() || !self.shown.published.measured
+            || !slot.matches(banner, self.shown.scroll.serial)
+            || button.disabled || button.busy || !self.shown.scroll.is_ready(button, now(cx))
         {
             return false;
         }
@@ -196,7 +224,7 @@ impl Island {
             let patience = motion.confirm;
             let at = cx.background_executor().now();
             let pressed = pressed_at.unwrap_or(at);
-            if self.shown.asking.as_ref() == Some(button)
+            if self.shown.asking.as_deref() == Some(slot)
                 && let Some(start) = self.shown.asked_at
                 && pressed.saturating_duration_since(start) < patience
             {
@@ -204,16 +232,15 @@ impl Island {
                     return false;
                 }
             } else {
-                let serial = self.shown.scroll.serial;
-                self.shown.asking = Some(button.clone());
+                let asked = Rc::new(slot.clone());
+                self.shown.asking = Some(asked.clone());
                 self.shown.asked_at = Some(at);
                 self.shown.ignore_through = Some(at);
                 self.shown.forget = Some(cx.spawn(async move |island, cx| {
                     cx.background_executor().timer(patience).await;
                     drop(island.update(cx, |island, cx| {
-                        if island.shown.scroll.serial == serial && island.shown.asked_at == Some(at)
-                            && island.shown.asking.take().is_some()
-                        {
+                        if island.shown.same_question(Some(&asked)) {
+                            island.shown.asking = None;
                             island.shown.end_confirmation(cx.background_executor().now());
                             cx.notify();
                         }
@@ -223,8 +250,7 @@ impl Island {
                 return true;
             }
         }
-        let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
-        self.answer(&plugin, &id, &button.action, window, cx);
+        self.answer(&slot.plugin, &slot.id, &button.action, window, cx);
         true
     }
 
@@ -274,18 +300,23 @@ impl Island {
         if let Some(banner) = visible {
             for (index, button) in banner.buttons.iter().enumerate() {
                 if !button.disabled && !button.busy && !button.shortcut.is_empty() {
-                    targets.push(CardKeyTarget::new(banner, self.shown.scroll.serial, index));
+                    targets.push((index, CardKeyTarget::new(banner, self.shown.scroll.serial, index)));
                 }
             }
         }
         let previous = &self.shown.published.targets;
         if !targets.is_empty() || !previous.is_empty() {
-            let keys_changed = previous.iter().map(CardKeyTarget::key)
-                .ne(targets.iter().map(CardKeyTarget::key));
-            self.host.card_targets(&targets, keys_changed, cx);
+            let offered: Vec<_> = targets.iter().map(|(_, target)| target.clone()).collect();
+            let keys_changed = previous.iter().map(|(_, target)| target.key())
+                .ne(offered.iter().map(CardKeyTarget::key));
+            self.host.card_targets(&offered, keys_changed, cx);
         }
         self.shown.published = Published { serial, targets, measured: false };
         if serial.is_none() {
+            if self.shown.of.is_some() {
+                self.shown.scroll.serial = self.shown.scroll.serial.wrapping_add(1);
+                self.shown.unlock = None;
+            }
             self.shown.asking = None;
             self.shown.asked_at = None;
             self.shown.forget = None;
@@ -296,7 +327,7 @@ impl Island {
         self.sync_card(cx);
         self.publish_targets(cx);
         let Some(banner) = self.desk.banners().shown() else { return };
-        if self.shown.asking.as_ref().is_some_and(|asked| !banner.buttons.contains(asked)) {
+        if self.shown.asking.as_ref().is_some_and(|slot| !slot.matches(banner, self.shown.scroll.serial)) {
             self.shown.asking = None;
             self.shown.forget = None;
         }

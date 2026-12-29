@@ -4,6 +4,8 @@ mod layout;
 
 pub(crate) use labels::{actions, for_display};
 
+use std::rc::Rc;
+
 use intent::{Hovered, Reason, close_name};
 use layout::Layout;
 use app_kit::{
@@ -14,7 +16,7 @@ use app_kit::{
     unit,
 };
 use app_shell_core::{
-    arbiter::banner::Button as Answer,
+    arbiter::banner::{Banner, Button as Answer},
     place::{Notch, starts_drag},
 };
 use gpui::{
@@ -80,6 +82,35 @@ impl CardScroll {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct AnswerSlot {
+    pub plugin: String,
+    pub id: String,
+    revision: u64,
+    serial: u64,
+    index: usize,
+    pub button: Answer,
+}
+
+impl AnswerSlot {
+    pub fn new(banner: &Banner, serial: u64, index: usize, button: &Answer) -> Self {
+        Self {
+            plugin: banner.plugin.clone(),
+            id: banner.id.clone(),
+            revision: banner.revision,
+            serial,
+            index,
+            button: button.clone(),
+        }
+    }
+
+    pub fn matches(&self, banner: &Banner, serial: u64) -> bool {
+        self.serial == serial && self.revision == banner.revision
+            && banner.is(&self.plugin, &self.id)
+            && banner.buttons.get(self.index) == Some(&self.button)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Card<'a> {
     pub notice: &'a Notice,
@@ -90,7 +121,7 @@ pub struct Card<'a> {
     pub scroll: &'a CardScroll,
     pub has_more: bool,
     pub is_read: bool,
-    pub asking: Option<&'a Answer>,
+    pub asking: Option<&'a Rc<AnswerSlot>>,
     pub can_open: bool,
 }
 
@@ -263,12 +294,13 @@ impl Card<'_> {
             .enumerate()
             .map(|(index, button)| {
                 let island = cx.entity().downgrade();
-                let (plugin, id) = (plugin.clone(), id.clone());
+                let offered = AnswerSlot::new(banner, serial, index, button);
                 let action = button.action.clone();
                 let first = !one_is_primary && index == 0 && !button.danger;
                 let locked = button.disabled || (button.after_reading && !self.is_read)
                     || !self.scroll.is_ready(button, at);
-                let asking = self.asking == Some(button);
+                let question = self.asking.cloned();
+                let asking = question.as_deref() == Some(&offered);
                 let style = if button.primary || first {
                     ButtonStyle::Primary
                 } else {
@@ -292,7 +324,6 @@ impl Card<'_> {
                 });
                 let label = if asking && !choice.question_above { &button.confirm } else { &choice.label };
                 let spoken = if asking { &button.confirm } else { &choice.name };
-                let offered = button.clone();
                 let answer = answer_button((name, index), button, label)
                     .name(spoken.clone())
                     .wide(choice.width.is_some())
@@ -301,12 +332,10 @@ impl Card<'_> {
                     .disabled(locked)
                     .on_press(move |window, cx| {
                         drop(island.update(cx, |island, cx| {
-                            if island.matches_banner(&plugin, &id, revision, serial) {
-                                island.press_answer(&offered, window, cx);
-                            }
+                            island.press_answer(&offered, question.as_ref(), window, cx);
                         }));
                     });
-                let reason = self.reason(button, at);
+                let reason = self.reason(button, at, asking);
                 if let Some(reason) = reason {
                     hints.push((index, reason));
                 }
