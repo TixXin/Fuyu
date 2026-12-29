@@ -216,6 +216,10 @@ impl State {
         ]
     }
 
+    pub(super) fn has_read(&self, request: u64) -> bool {
+        self.read == request
+    }
+
     pub(super) fn has_table_draft(&self, key: &str) -> bool {
         self.tables.contains_key(key)
     }
