@@ -107,7 +107,7 @@ impl Unit {
         banner.buttons.into_iter().nth(index).and_then(board::button_action)
     }
 
-    fn taking_answers(&self) -> bool {
+    pub(super) fn taking_answers(&self) -> bool {
         !self.closing && self.rest.is_none() && self.trial.is_none()
             && matches!(*lock(&self.status), Status::Idle | Status::Starting | Status::Running)
             && match self.phase {
@@ -403,6 +403,10 @@ impl Unit {
                         continue;
                     }
                     let trail = origin.as_ref().is_some_and(|origin| origin.is_trail(&surface));
+                    let hover = origin.as_ref().is_some_and(|origin| origin.is_hover(&surface));
+                    if hover && !self.taking_hover() {
+                        continue;
+                    }
                     let seq = self.number();
                     let bound = match origin {
                         Some(mut origin) => {
@@ -428,7 +432,7 @@ impl Unit {
                             kept.push_back(Queued::User(surface, act, seal, Some(origin)));
                             break;
                         }
-                        if trail {
+                        if trail || hover {
                             self.user_at = self.user_at.max(origin.pressed);
                             self.unopened = false;
                         }

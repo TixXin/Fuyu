@@ -1,5 +1,6 @@
 mod cleanup;
 mod heard;
+mod hover_press;
 mod pace;
 mod parts;
 mod phase;
@@ -112,6 +113,7 @@ pub(crate) enum Msg {
         seal: String,
         origin: Option<ActOrigin>,
     },
+    HoverPress(hover_press::HoverPress, Told<crate::AnswerOutcome>),
     BannerAnswer(crate::board::PendingAnswer),
     Visible {
         surface: Surface,
@@ -527,6 +529,9 @@ impl Unit {
                 self.unopened = false;
                 self.user(surface, act, seal, origin);
             }
+            Msg::HoverPress(press, reply) => {
+                let _ = reply.send(self.enqueue_hover(press));
+            }
             Msg::BannerAnswer(pending) => {
                 let (claim, reply) = pending.receive();
                 let outcome = self.enqueue_answer(claim);
@@ -634,6 +639,7 @@ impl Unit {
                     let committed = self.shared.commit(&self.id, &target).map(drop);
                     if committed.is_ok() {
                         self.discard_replaced_renders();
+                        self.discard_replaced_hovers();
                         self.accept();
                     }
                     committed
