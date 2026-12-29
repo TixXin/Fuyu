@@ -35,6 +35,7 @@ impl FreshSettings {
         if let Some(at) = self.undos.iter().rposition(|one| *one == what) {
             self.undos.remove(at);
         }
+        self.undo_stamp += 1;
     }
 
     pub(super) fn cannot_undo(&mut self, what: UndoOf) {
@@ -44,6 +45,12 @@ impl FreshSettings {
     pub(super) fn page_heard(&mut self, event: &FormEvent) {
         let FormEvent::Change { key, .. } = event else { return };
         if !matches!(self.at.as_ref(), GENERAL | NOTICES | pages::SOURCES) && !pages::is_look(&self.at) {
+            return;
+        }
+        if pages::is_look(&self.at)
+            && self.side_shown() != app_shell_core::settings::Side::Open
+            && key.strip_prefix(crate::look::PREFIX).is_some_and(|name| app_shell_core::settings::APART.contains(&name))
+        {
             return;
         }
         if DRESS.contains(&key.as_ref()) {

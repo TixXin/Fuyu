@@ -538,6 +538,17 @@ impl FreshSettings {
             cx.stop_propagation();
             return;
         }
+        let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
+        if command && held.number_of_modifiers() == 1 && key.eq_ignore_ascii_case("z")
+            && !event.is_held && !window.default_prevented() && !cx.has_active_drag() && !DragOut::is_on(cx)
+            && !self.asking_quit && !self.options && !self.sides.read(cx).is_drawer_open()
+            && pages::is_tab(&self.at) && self.tab_undoable()
+            && matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
+        {
+            self.undo_tab(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.window_key(event, window, cx) {
             cx.stop_propagation();
             return;

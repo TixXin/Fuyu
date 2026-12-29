@@ -83,6 +83,12 @@ fn spread(field: &mut Field) {
     }
 }
 
+fn keeps_help(key: &str, island: &app_shell_core::settings::IslandSettings) -> bool {
+    key == "island/collapse" && island.collapse == app_shell_core::open::collapse::CollapseMode::Outside
+        || key == "island/gestures.double_click" && island.gestures.double_click != app_shell_core::bar::gestures::Gesture::Nothing
+        || key.starts_with("island/scenes.apps.action.")
+}
+
 impl FreshSettings {
     pub(super) fn topic_sections(&self, lang: Lang) -> Vec<Section> {
         if self.at == pages::HOME {
@@ -133,14 +139,18 @@ impl FreshSettings {
                 ..Section::default()
             });
         }
-        for section in &mut sections {
-            self.tidy_plugins(section, lang);
-        }
         if pages::is_tab(&self.at) {
             for section in &mut sections {
                 section.hint = SharedString::default();
-                section.fields.iter_mut().for_each(|field| field.help = SharedString::default());
+                for field in &mut section.fields {
+                    if !keeps_help(&field.key, &self.known.island) {
+                        field.help = SharedString::default();
+                    }
+                }
             }
+        }
+        for section in &mut sections {
+            self.tidy_plugins(section, lang);
         }
         if self.at == old::WINGS && !crate::wings::is_on(&self.known.wings) && let Some(section) = sections.first_mut() {
             section.hint = Word::WingsOffHint.text(lang).replace("{}", &self.known.facts.pages.len().to_string()).into();

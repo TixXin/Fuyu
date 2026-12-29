@@ -16,7 +16,7 @@ use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
     Lang, Size, Theme,
-    button::Button,
+    button::{Button, ButtonStyle},
     desk_card::{DeskCard, Wall},
     look_card::Playing,
     empty::{Empty, EmptyKind},
@@ -54,8 +54,10 @@ pub(super) struct Stage {
     island: Option<Entity<Island>>,
     wall: Wall,
     mists: Vec<(Material, Arc<RenderImage>)>,
+    pattern: Option<Arc<RenderImage>>,
+    pattern_mists: Vec<(Material, Arc<RenderImage>)>,
     _reading: Task<()>,
-    processing: Option<(Material, Task<()>)>,
+    processing: Option<((bool, Material), Task<()>)>,
     pub(super) original: Option<LookSettings>,
     pub(super) compare: bool,
     pub(super) dimmed: bool,
@@ -89,6 +91,63 @@ pub(super) struct Stage {
     pub(super) side: Side,
     drawn_open: bool,
     idle: Vec<String>,
+}
+
+fn effective_material(look: &LookSettings, side: Side) -> Material {
+    let seen = look.see_through();
+    match side {
+        Side::Closed => seen.closed.map_or(seen.material, |worn| worn.material),
+        Side::Peek => seen.peek.map_or(seen.material, |worn| worn.material),
+        Side::Open => seen.material,
+    }
+}
+
+fn drawn_pattern() -> Option<Picture> {
+    let (width, height) = (440u32, 120u32);
+    let deep = [22.0_f32, 40.0, 84.0];
+    let pale = [206.0_f32, 224.0, 246.0];
+    let dark = [8.0_f32, 14.0, 30.0];
+    let chance = |at: i32, layer: u32| -> f32 {
+        let mut mixed = (at as u32).wrapping_mul(0x9e37_79b9) ^ layer.wrapping_mul(0x85eb_ca6b);
+        mixed = (mixed ^ (mixed >> 15)).wrapping_mul(0x2c1b_3c6d);
+        mixed = (mixed ^ (mixed >> 12)).wrapping_mul(0x297a_2d39);
+        (mixed ^ (mixed >> 15)) as f32 / u32::MAX as f32
+    };
+    let wave = |at: f32, layer: u32| -> f32 {
+        let (whole, part) = (at.floor(), at.fract());
+        let part = part * part * (3.0 - 2.0 * part);
+        let (left, right) = (chance(whole as i32, layer), chance(whole as i32 + 1, layer));
+        left + (right - left) * part
+    };
+    let mix = |from: f32, to: f32, part: f32| from + (to - from) * part;
+    let mut row = Vec::with_capacity(width as usize * 3);
+    for x in 0..width {
+        let at = x as f32 * 2.0;
+        let light: f32 = [(0.045, 0.45), (0.11, 0.3), (0.31, 0.17), (0.72, 0.08)]
+            .iter()
+            .zip(1..)
+            .map(|((often, share), layer)| share * wave(at * often, layer))
+            .sum();
+        let light = ((light - 0.28) * 2.1).clamp(0.0, 1.0);
+        let gap = (at % 159.0 - 79.5).abs();
+        let shade = (1.0 - gap / 5.0).clamp(0.0, 1.0) * 0.85;
+        for channel in [2, 1, 0] {
+            let lit = mix(deep[channel], pale[channel], light);
+            row.push(mix(lit, dark[channel], shade));
+        }
+    }
+    let mut bgra = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        let t = y as f32 / (height - 1) as f32;
+        let night = ((t - 0.35) / 0.65).clamp(0.0, 1.0) * 0.55;
+        for chunk in row.chunks_exact(3) {
+            for &c in chunk {
+                bgra.push((c * (1.0 - night)).round().clamp(0.0, 255.0) as u8);
+            }
+            bgra.push(u8::MAX);
+        }
+    }
+    Some(Picture { width, height, bgra })
 }
 
 fn image(picture: Picture) -> Option<Arc<RenderImage>> {
@@ -157,7 +216,7 @@ impl Stage {
         };
         Self {
             real: real.map(Entity::downgrade),
-            island, wall, mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
+            island, wall, mists: Vec::new(), pattern: None, pattern_mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
             board: Board::default(),
             processing: None,
             original: None,
@@ -204,6 +263,24 @@ impl Stage {
         })
     }
 
+    pub(super) fn backdrop_picture(&self) -> Option<Arc<RenderImage>> {
+        match self.backdrop {
+            3 => self.pattern.clone(),
+            0 => self.wall_picture().or_else(|| self.pattern.clone()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn backdrop_mist(&self, material: Material) -> Option<Arc<RenderImage>> {
+        let list = match self.backdrop {
+            3 => &self.pattern_mists,
+            0 if self.wall_picture().is_none() => &self.pattern_mists,
+            0 => &self.mists,
+            _ => return None,
+        };
+        list.iter().find(|(one, _)| *one == material).map(|(_, image)| Arc::clone(image))
+    }
+
     pub(super) fn touring(&self) -> Option<Act> {
         self.acting.as_ref().and_then(act::Acting::touring)
     }
@@ -223,6 +300,12 @@ impl Stage {
         for (_, image) in std::mem::take(&mut self.mists) {
             cx.drop_image(image, None);
         }
+        for (_, image) in std::mem::take(&mut self.pattern_mists) {
+            cx.drop_image(image, None);
+        }
+        if let Some(image) = self.pattern.take() {
+            cx.drop_image(image, None);
+        }
         if let Wall::Picture(image) = std::mem::take(&mut self.wall) {
             cx.drop_image(image, None);
         }
@@ -231,35 +314,81 @@ impl Stage {
 
 impl FreshSettings {
     fn prepare_mist(&mut self, cx: &mut Context<Self>) {
-        let Some(wall) = self.stage.wall_picture() else { return };
-        let selected = self.picture_look().on(self.side_shown()).material();
-        let show_all = self.at == pages::MATERIAL || self.at == crate::pages::LOOK;
-        let Some(material) = std::iter::once(selected).chain(Material::ALL).find(|one| {
-            (*one == selected || show_all) && !matches!(one, Material::Clear | Material::Solid) && self.stage.mist(*one).is_none()
-        }) else { return };
-        if self.stage.processing.as_ref().is_some_and(|(one, _)| *one == material) {
+        if matches!(self.stage.backdrop, 1 | 2) {
             return;
         }
+        let is_pattern = self.stage.backdrop == 3 || self.stage.wall_picture().is_none();
+        let wall = (!is_pattern).then(|| self.stage.wall_picture()).flatten();
+        if !is_pattern && wall.is_none() {
+            return;
+        }
+        let selected = effective_material(&self.picture_look(), self.side_shown());
+        let show_all = matches!(self.at.as_ref(), pages::MATERIAL | pages::FADE | crate::pages::LOOK);
+        let already = |one| {
+            if is_pattern {
+                self.stage.pattern_mists.iter().any(|(m, _)| *m == one)
+            } else {
+                self.stage.mist(one).is_some()
+            }
+        };
+        let Some(material) = std::iter::once(selected).chain(Material::ALL).find(|one| {
+            (*one == selected || show_all) && !matches!(one, Material::Clear | Material::Solid) && !already(*one)
+        }) else { return };
+        if self.stage.processing.as_ref().is_some_and(|(key, _)| *key == (is_pattern, material)) {
+            return;
+        }
+        let need_pattern = is_pattern && self.stage.pattern.is_none();
         let task = cx.spawn(async move |this, cx| {
-            let mist = cx.background_spawn(async move {
-                let size = wall.size(0);
-                let raw = Picture { width: size.width.into(), height: size.height.into(), bgra: wall.as_bytes(0)?.to_vec() };
+            let made = cx.background_spawn(async move {
+                let (pattern, raw) = if is_pattern {
+                    let pattern = need_pattern.then(drawn_pattern).flatten().and_then(image);
+                    (pattern, drawn_pattern()?)
+                } else {
+                    let wall = wall?;
+                    let size = wall.size(0);
+                    (None, Picture { width: size.width.into(), height: size.height.into(), bgra: wall.as_bytes(0)?.to_vec() })
+                };
                 let small = |edge: u32| raw.enlarged(edge.min(raw.width.max(raw.height)));
-                image(match material {
+                let mist = image(match material {
                     Material::Matte => small(320_u32).misted(12, 1.2).enlarged(1280),
                     Material::Frosted => small(480).misted(6, 1.5),
                     Material::Liquid => small(1600).misted(1, 1.2),
                     _ => return None,
-                })
+                })?;
+                Some((pattern, mist))
             }).await;
-            if let Some(mist) = mist {
+            if let Some((pattern, mist)) = made {
                 let _ = this.update(cx, |this, cx| {
-                    this.stage.mists.push((material, mist));
+                    if is_pattern {
+                        if let Some(pattern) = pattern {
+                            if this.stage.pattern.is_none() {
+                                this.stage.pattern = Some(pattern);
+                            } else {
+                                cx.drop_image(pattern, None);
+                            }
+                        }
+                        if !this.stage.pattern_mists.iter().any(|(one, _)| *one == material) {
+                            this.stage.pattern_mists.push((material, mist));
+                        } else {
+                            cx.drop_image(mist, None);
+                        }
+                    } else if !this.stage.mists.iter().any(|(one, _)| *one == material) {
+                        this.stage.mists.push((material, mist));
+                    } else {
+                        cx.drop_image(mist, None);
+                    }
+                    this.stage.processing = None;
                     cx.notify();
+                });
+            } else {
+                let _ = this.update(cx, |this, _| {
+                    if this.stage.processing.as_ref().is_some_and(|(key, _)| *key == (is_pattern, material)) {
+                        this.stage.processing = None;
+                    }
                 });
             }
         });
-        self.stage.processing = Some((material, task));
+        self.stage.processing = Some(((is_pattern, material), task));
     }
 
     fn bare_desk(&self, tall: f32, cx: &App) -> DeskCard {
@@ -290,7 +419,7 @@ impl FreshSettings {
         let mut seen = look.see_through();
         seen.island = seen.opacity(self.stage.dimmed && self.side_shown() == Side::Closed);
         seen.idle = None;
-        let mist = (self.stage.backdrop == 0).then(|| self.stage.mist(look.on(self.side_shown()).material())).flatten();
+        let mist = self.stage.backdrop_mist(effective_material(&look, self.side_shown()));
         let has_sides = self.has_sides();
         if has_sides {
             card = card.above(if let Some(value) = self.stage.reading(&self.at) {
@@ -425,12 +554,33 @@ impl FreshSettings {
     fn tab_undo(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         if self.tab_undoable() {
             let this = cx.weak_entity();
-            return Some(Button::undo("undo-tab", Word::UndoSetting.shared(theme.lang), UNDO_KEYS).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.undo_tab(window, cx));
-            }).into_any_element());
+            return Some(Button::new("undo-tab", Word::UndoSetting.shared(theme.lang))
+                .icon("undo-2")
+                .style(ButtonStyle::Ghost)
+                .size(Size::S)
+                .shortcut_hint(super::keys::drawn(UNDO_KEYS))
+                .on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.undo_tab(window, cx));
+                })
+                .into_any_element());
         }
         self.topic_failed().then(|| div().px(theme.space(Size::S))
             .child(app_kit::text::Text::plain("undo-failed", Word::UndoFailed.shared(theme.lang)).size(Size::S).paint(app_kit::Tone::Danger))
+            .into_any_element())
+    }
+
+    fn tab_undo_idle(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if !self.tab_undoable() {
+            return None;
+        }
+        let this = cx.weak_entity();
+        let keys = super::keys::drawn(UNDO_KEYS);
+        let name = format!("{} ({keys})", Word::UndoSetting.text(theme.lang));
+        Some(Button::icon_only("undo-tab-idle", "undo-2", name)
+            .size(Size::S)
+            .on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.undo_tab(window, cx));
+            })
             .into_any_element())
     }
 
@@ -492,7 +642,9 @@ impl FreshSettings {
             self.prepare_mist(cx);
         }
         let stamp = self.undo_stamp * 2 + u64::from(self.topic_failed());
-        let card = self.desk(theme, tall, window, cx).corner(stamp, self.tab_undo(theme, cx));
+        let card = self.desk(theme, tall, window, cx)
+            .corner(stamp, self.tab_undo(theme, cx))
+            .corner_rest(self.tab_undo_idle(theme, cx));
         let scroll = self.scroll.clone();
         let wheel = div().absolute().inset_0()
             .on_scroll(move |event, window, cx| {

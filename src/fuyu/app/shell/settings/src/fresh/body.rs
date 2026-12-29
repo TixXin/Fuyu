@@ -57,16 +57,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
-            page if pages::is_look(page) => {
-                let mut sections = self.appearance.sections(&self.known.look.on(self.side_shown()), page, lang);
-                if pages::is_tab(page) {
-                    for section in &mut sections {
-                        section.hint = SharedString::default();
-                        section.fields.iter_mut().for_each(|field| field.help = SharedString::default());
-                    }
-                }
-                sections
-            }
+            page if pages::is_look(page) => self.appearance.brief_sections(&self.known.look.on(self.side_shown()), page, lang),
             page if pages::is_size(page) => {
                 let mut spec = self.topic_spec(theme)?;
                 if self.stage.exact {

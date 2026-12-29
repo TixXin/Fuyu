@@ -249,7 +249,9 @@ impl FreshSettings {
             let family = shown.font.to_string();
             sheet = sheet.child(sample);
             row = row.child(Text::plain("font-reading", format!("{family}  ·  {:.0}%", shown.font_scale * 100.0)).size(Size::S));
-            if look.font.as_ref().is_some_and(|font| !self.known.facts.fonts.contains(font)) {
+            if let Some(fonts) = self.appearance.fonts()
+                && look.font.as_ref().is_some_and(|font| !fonts.contains(font))
+            {
                 sheet = sheet.child(Text::plain("font-missing", say(("未找到所选字体，系统将使用替代字体", "Selected font unavailable. A fallback will be used."), lang)).paint(Tone::Warn));
             }
         } else {
