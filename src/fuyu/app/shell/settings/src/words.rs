@@ -783,7 +783,6 @@ words! {
     PlacesRestOne: "另有 1 个插件没有能摆出来的内容", "1 more plugin has nothing to place";
 }
 
-
 impl Word {
     pub fn runtime(runtime: fuyu_api::PluginRuntime) -> Self {
         match runtime {

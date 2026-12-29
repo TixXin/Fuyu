@@ -21,8 +21,7 @@ pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorS
 pub use desktop_edit::DesktopSave;
 pub use login_edit::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
-pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
-pub use notice_edit::{NoticeReceipt, NoticeSeconds};
+pub use notice_edit::{NoticeReceipt, NoticeSeconds, NoticeSnapshot, NoticeSourceState};
 pub use secrets::{PluginSecrets, SecretError};
 
 use std::{

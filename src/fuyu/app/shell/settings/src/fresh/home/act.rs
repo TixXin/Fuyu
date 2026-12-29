@@ -13,8 +13,6 @@ const ON_CARD: (f32, f32) = (0.5, 0.21);
 const ON_PANEL: (f32, f32) = (0.5, 0.36);
 const BESIDE: (f32, f32) = (0.9, 0.62);
 const CLOSE_AT: (f32, f32) = (28.0, 22.0);
-const REST: Duration = Duration::from_millis(1800);
-const BETWEEN: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::fresh) enum Act {
@@ -287,6 +285,8 @@ impl FreshSettings {
         let still = self.quiet_preview(cx);
         let set = &self.known.island;
         let theme = app_kit::Theme::of(cx).motion;
+        let rest = theme.rest * 9;
+        let between = theme.rest * 2;
         let steps = |act| match act {
             Act::Sample(direction, rate) if !still => {
                 let (shown, shut, opens) = motion::timetable(motion::scaled(set.motion, rate), theme);
@@ -309,7 +309,7 @@ impl FreshSettings {
             let lasts = match act {
                 _ if still => Duration::ZERO,
                 _ if keeps_time(act) => Duration::from_millis(waits),
-                _ => Duration::from_millis(waits) + REST + BETWEEN,
+                _ => Duration::from_millis(waits) + rest + between,
             };
             (act, steps, lasts)
         }).collect();
@@ -338,18 +338,18 @@ impl FreshSettings {
                         return;
                     }
                     if matches!(act, Act::Sample(Some(_), _)) {
-                        cx.background_executor().timer(REST).await;
+                        cx.background_executor().timer(rest).await;
                         let _ = this.update_in(cx, |this, window, cx| this.end_act(window, cx));
                         return;
                     }
                     if keeps_time(*act) {
                         continue;
                     }
-                    cx.background_executor().timer(REST).await;
+                    cx.background_executor().timer(rest).await;
                     if this.update_in(cx, |this, window, cx| this.show_shown(None, window, cx)).is_err() {
                         return;
                     }
-                    cx.background_executor().timer(BETWEEN).await;
+                    cx.background_executor().timer(between).await;
                 }
             }
         });
