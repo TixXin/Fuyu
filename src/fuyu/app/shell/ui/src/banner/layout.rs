@@ -4,7 +4,7 @@ use gpui::{
     SharedString, Styled, Window, div, px, relative, size,
 };
 
-use super::{Answer, Card, Reason, answer_button, close_name, labels};
+use super::{Answer, AnswerKey, Card, Reason, answer_button, close_name, labels};
 use crate::{host::Host, island::Island, letters::lettered, words::Word};
 
 #[derive(Default)]
@@ -57,6 +57,7 @@ pub(crate) struct Placed {
 
 struct Measure<'a> {
     theme: &'a Theme,
+    keys: &'a [AnswerKey],
     window: &'a mut Window,
     cx: &'a mut App,
 }
@@ -67,8 +68,8 @@ impl Measure<'_> {
         f32::from(row.into_any_element().layout_as_root(room, self.window, self.cx).width)
     }
 
-    fn answer(&mut self, button: &Answer, label: &str) -> f32 {
-        let answer = answer_button("answer-width", button, label);
+    fn answer(&mut self, index: usize, button: &Answer, label: &str) -> f32 {
+        let answer = answer_button("answer-width", button, label, self.keys.get(index));
         self.natural(lettered(self.theme).flex().child(answer)).ceil() + 1.0
     }
 
@@ -111,7 +112,7 @@ impl Measure<'_> {
     ) -> Choice {
         let button = &buttons[index];
         let label = if normal > available {
-            labels::excerpt(index, buttons, |text| self.answer(button, text) <= available)
+            labels::excerpt(index, buttons, |text| self.answer(index, button, text) <= available)
         } else {
             name.clone()
         };
@@ -177,7 +178,7 @@ impl Card<'_> {
         let buttons = &banner.buttons;
         let (close_name, explicit) = close_name(buttons, action.as_deref(), theme.lang);
         measuring(window, cx, |window, cx| {
-            let mut measure = Measure { theme, window, cx };
+            let mut measure = Measure { theme, keys: &self.scroll.keys, window, cx };
             let title = lettered(theme)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(banner.title.clone());
@@ -195,10 +196,10 @@ impl Card<'_> {
             let column = self.width - px_of(side + side + theme.space(Size::L)) - close
                 - if icon { px_of(unit(32.0) + theme.space(Size::L)) } else { 0.0 };
             let width = column - px_of(theme.space(Size::M));
-            let sizes: Vec<_> = buttons.iter().map(|button| {
+            let sizes: Vec<_> = buttons.iter().enumerate().map(|(index, button)| {
                 let name = labels::name(button);
-                let label = measure.answer(button, &name);
-                let question = if button.confirm.is_empty() { 0.0 } else { measure.answer(button, &button.confirm) };
+                let label = measure.answer(index, button, &name);
+                let question = if button.confirm.is_empty() { 0.0 } else { measure.answer(index, button, &button.confirm) };
                 (name, label, question)
             }).collect();
             let gated = buttons.iter().any(|button| button.after_reading);

@@ -25,15 +25,12 @@ impl Island {
         if let Some(said) = self.said_as_a_card() {
             return Some(said);
         }
-        let shown = self.desk.banners().shown().filter(|_| self.draws_a_card());
-        shown
-            .and_then(|banner| {
-                self.notices
-                    .iter()
-                    .find(|notice| notice.banner.is(&banner.plugin, &banner.id))
-                    .cloned()
-            })
-            .or_else(|| self.leaving.clone())
+        let Some(banner) = self.desk.banners().shown().filter(|_| self.draws_a_card()) else {
+            return self.leaving.clone();
+        };
+        self.notices.iter().find(|notice| {
+            notice.banner.is(&banner.plugin, &banner.id) && notice.banner.revision == banner.revision
+        }).cloned()
     }
 
     fn card<'a>(&'a self, notice: &'a Notice, width: f32, inside_panel: bool) -> Card<'a> {

@@ -34,9 +34,15 @@ pub(super) enum Reason {
     Wait,
     Disabled,
     Busy,
+    Conflict,
+    Unavailable,
 }
 
 impl Reason {
+    pub fn is_shortcut(self) -> bool {
+        matches!(self, Self::Conflict | Self::Unavailable)
+    }
+
     pub fn text(self, lang: Lang) -> &'static str {
         match self {
             Self::Read => Word::ReadToEnd.text(lang),
@@ -45,6 +51,8 @@ impl Reason {
             Self::Disabled => Word::AnswerDisabled.text(lang),
             Self::Busy => KitWord::Busy.text(lang),
             Self::Confirm => Word::ConfirmAgain.text(lang),
+            Self::Conflict => Word::CardKeyConflict.text(lang),
+            Self::Unavailable => Word::CardKeyUnavailable.text(lang),
         }
     }
 }

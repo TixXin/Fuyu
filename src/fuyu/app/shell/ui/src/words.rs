@@ -71,6 +71,8 @@ words! {
     WaitBriefly: "请稍候", "Please wait";
     AnswerDisabled: "已停用", "Disabled";
     ConfirmAgain: "再按一次确认", "Press again to confirm";
+    CardKeyConflict: "快捷键冲突", "Shortcut conflict";
+    CardKeyUnavailable: "快捷键不可用", "Shortcut unavailable";
     Starting: "加载中", "Loading";
     Stuck: "没反应", "Not responding";
     StuckHint: "这个插件停下了，重试会重新启动它", "This plugin has stopped. Retry starts it again.";
