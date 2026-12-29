@@ -1,5 +1,5 @@
 mod rows;
-
+mod actions;
 use std::time::{Duration, Instant};
 
 use app_kernel::{Patience, Preferences, Why};

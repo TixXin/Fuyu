@@ -1,3 +1,4 @@
+mod actions;
 mod rows;
 
 use gpui::EntityId;
@@ -78,8 +79,8 @@ impl Bridge {
                     Event::Rows { list, from, to } => {
                         self.settings_rows(&block, &slot, Range { source, version, list, from, to }, cx);
                     }
-                    Event::Act(act) => slot.kernel().act(&slot.plugin, slot.surface.clone(), act),
-                    Event::Press { act, seal } => slot.kernel().press(&slot.plugin, slot.surface.clone(), act, seal),
+                    Event::Act(act) => self.settings_action(&slot, act, String::new()),
+                    Event::Press { act, seal } => self.settings_action(&slot, act, seal),
                     Event::Drive { channel: writer, value, final_value } => self.drive(&block.local, writer, value, final_value, cx),
                     Event::Link(url) if ["https://", "http://", "mailto:"].iter().any(|start| url.starts_with(start)) => cx.open_url(&url),
                     Event::Link(_) => log::warn!("plugins: {} linked to an address that is not opened", at.plugin),

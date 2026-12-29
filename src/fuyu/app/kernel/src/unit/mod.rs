@@ -6,6 +6,7 @@ mod parts;
 mod phase;
 mod pump;
 mod render_owner;
+mod settings_press;
 mod trail_press;
 
 use std::{
@@ -519,7 +520,7 @@ impl Unit {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
                 }
             }
-            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_trail(&surface) => {
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_trail_or_settings(&surface) => {
                 if self.owns_press(&surface, &origin) {
                     self.user(surface, act, seal, Some(origin));
                 }

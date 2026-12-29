@@ -402,7 +402,7 @@ impl Unit {
                     if let Some(origin) = &origin && !self.owns_press(&surface, origin) {
                         continue;
                     }
-                    let trail = origin.as_ref().is_some_and(|origin| origin.is_trail(&surface));
+                    let trail_or_settings = origin.as_ref().is_some_and(|origin| origin.is_trail_or_settings(&surface));
                     let hover = origin.as_ref().is_some_and(|origin| origin.is_hover(&surface));
                     if hover && !self.taking_hover() {
                         continue;
@@ -432,7 +432,7 @@ impl Unit {
                             kept.push_back(Queued::User(surface, act, seal, Some(origin)));
                             break;
                         }
-                        if trail || hover {
+                        if trail_or_settings || hover {
                             self.user_at = self.user_at.max(origin.pressed);
                             self.unopened = false;
                         }
