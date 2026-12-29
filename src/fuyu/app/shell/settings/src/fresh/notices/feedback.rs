@@ -90,7 +90,13 @@ impl Attempt {
             None | Some(NoticeReceipt::Rejected(_)) => Word::NoticeNotWritten,
             Some(NoticeReceipt::Unknown(_)) => Word::NoticeUnknown,
             Some(NoticeReceipt::Unchanged) => Word::NoticeAlreadySet,
-            Some(NoticeReceipt::Written(_)) if self.change.undo => Word::NoticeRestored,
+            Some(NoticeReceipt::Written(_)) if self.change.undo => {
+                if self.result == Some(Ok(NoticeReceipt::Written(Ok(())))) {
+                    Word::NoticeRestored
+                } else {
+                    Word::NoticeUnverified
+                }
+            }
             Some(NoticeReceipt::Written(_)) if matches!(self.change.target, Setting::Seconds(_)) => Word::NoticeWritten,
             Some(NoticeReceipt::Written(_)) => Word::NoticeWrittenChoice,
         };
@@ -103,7 +109,8 @@ impl Attempt {
         if standalone {
             parts.push(self.headline(lang).to_string());
         }
-        let includes_target = matches!(self.receipt(), Some(NoticeReceipt::Written(_) | NoticeReceipt::Unchanged));
+        let includes_target = matches!(self.receipt(), Some(NoticeReceipt::Written(_) | NoticeReceipt::Unchanged))
+            && !(self.change.undo && matches!(self.result, Some(Err(_))));
         if let Setting::Seconds(wanted) = target {
             let seconds = snapshot.seconds();
             match seconds {
@@ -385,8 +392,10 @@ impl FreshSettings {
         let page = &self.notices;
         let lang = theme.lang;
         let issue = page.focus.next_issue();
-        let saved = page.attempts.values().find(|attempt| matches!(attempt.result, Some(Ok(_))));
-        let pending = page.attempts.values().find(|attempt| attempt.result.is_none());
+        let saved = page.feedback.as_ref().and_then(|key| page.attempts.get(key))
+            .filter(|attempt| matches!(attempt.result, Some(Ok(_))));
+        let pending = page.saving.iter().max_by_key(|(_, order)| **order)
+            .and_then(|(key, _)| page.attempts.get(key));
         let attempt = issue.and_then(|(key, _)| page.attempts.get(key)).or(pending).or(saved);
         let snapshot = &self.known.notices;
         let message = match attempt {
@@ -407,7 +416,8 @@ impl FreshSettings {
             let revision = page.revision;
             let key = key.clone();
             let view = cx.weak_entity();
-            Button::new("review-notice", label.clone())
+            let target = page.focus.issue(&key).map_or(revision, |issue| issue.revision);
+            Button::new(SharedString::from(format!("review-notice/{key}/{target}")), label.clone())
                 .name(format!("{label} · {title}")).size(Size::S).tone(Tone::Warn)
                 .disabled(page.reading)
                 .on_press(move |window, cx| {
@@ -419,10 +429,12 @@ impl FreshSettings {
                 })
         });
         let next = page.undo.as_ref().filter(|(key, _)| pending.is_none() && page.focus.issue(key).is_none());
+        let mut hint = None;
         let undo = next.map(|(key, change)| {
             let label = match saved {
-                Some(attempt) if attempt.change.undo => Word::UndoMore,
-                Some(attempt) if attempt.result == Some(Ok(NoticeReceipt::Written(Ok(())))) => Word::UndoSetting,
+                Some(attempt) if attempt.result == Some(Ok(NoticeReceipt::Written(Ok(())))) => {
+                    if attempt.change.undo { Word::UndoMore } else { Word::UndoSetting }
+                }
                 _ => Word::UndoLastSave,
             };
             let handler = page.handler(key, Action::Undo);
@@ -431,7 +443,18 @@ impl FreshSettings {
                 Setting::Paused(false) => format!("{} · {}", label.text(lang), Word::NoticeResume.text(lang)),
                 _ => format!("{} · {} · {}", label.text(lang), change.title(snapshot, lang), change.target.label(lang)),
             };
-            Button::undo("undo-notice", label.shared(lang), self.undo_keys(UndoOf::Page, cx)).name(name).disabled(page.reading)
+            if attempt.is_some() && (label != Word::UndoSetting || page.feedback.as_ref() != Some(key)) {
+                hint = Some(match (&change.target, change.runtime()) {
+                    (Setting::Source((plugin, id), _), Some(kind)) => format!(
+                        "{} · {plugin}#{id} · {} → {}",
+                        Word::UndoSetting.text(lang), kind.text(lang), change.target.label(lang)
+                    ).into(),
+                    _ => SharedString::from(name.clone()),
+                });
+            }
+            let id = SharedString::from(format!("undo-notice/{}", page.order));
+            Button::undo(id, label.shared(lang), self.undo_keys(UndoOf::Notice, cx))
+                .name(name).disabled(page.reading)
                 .on_press(move |window, cx| handler(window, cx))
         });
         let tone = if issue.is_some() { Tone::Warn } else { Tone::Dim };
@@ -458,7 +481,8 @@ impl FreshSettings {
         }).unwrap_or(message);
         let summary = div().flex_1().min_w_0().flex().flex_col()
             .child(Text::plain("result", summary_text).size(Size::S).paint(tone).lines(2))
-            .children(also_saved.map(|saved| Text::plain("saved", saved).size(Size::S).paint(Tone::Dim).lines(2)));
+            .children(also_saved.map(|saved| Text::plain("saved", saved).size(Size::S).paint(Tone::Dim).lines(2)))
+            .children(hint.map(|name| Text::plain("next", name).size(Size::S).lines(2)));
         Some(div().id("notice-feedback").role(Role::Status).aria_label(spoken)
             .w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::S))
             .child(page.focus.listen())
@@ -473,11 +497,10 @@ impl FreshSettings {
             return;
         }
         if action == Action::Undo {
-            if !self.notices.pending() && self.notices.focus.issue(key).is_none()
+            if self.notices.undo_stamp().is_some()
                 && let Some((saved, change)) = &self.notices.undo && saved == key
             {
                 let change = change.clone();
-                self.undid(UndoOf::Page);
                 self.save_notice(key.clone(), change, false, window, cx);
             }
             return;

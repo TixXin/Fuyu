@@ -1,6 +1,7 @@
 mod editor;
 mod feedback;
 mod focus;
+mod history;
 mod receipt;
 mod selection;
 mod setting;
@@ -260,8 +261,12 @@ struct Attempt {
 pub(super) struct Page {
     attempts: BTreeMap<SharedString, Attempt>,
     checking: BTreeMap<SharedString, u64>,
-    undo: Option<(SharedString, Change)>,
-    older: Vec<(SharedString, Change)>,
+    saving: BTreeMap<SharedString, u64>,
+    latest: u64,
+    feedback: Option<SharedString>,
+    undo: Option<history::Record>,
+    order: u64,
+    older: Vec<(u64, history::Record)>,
     focus: focus::Attention,
     revision: u64,
     reading: bool,
@@ -281,26 +286,11 @@ impl Page {
         self.reconcile(snapshot);
     }
 
-    fn push_older(&mut self, prior: (SharedString, Change)) {
-        if self.older.len() >= super::undo::MOST {
-            let excess = self.older.len() + 1 - super::undo::MOST;
-            self.older.drain(0..excess);
-        }
-        self.older.push(prior);
-    }
-
     fn reconcile(&mut self, snapshot: &Snapshot) {
         self.revision += 1;
+        self.refresh_undo(snapshot);
         if snapshot.problem().is_some() {
-            if let Some(prior) = self.undo.take() {
-                self.push_older(prior);
-            }
             return;
-        }
-        let stands = |(_, change): &(SharedString, Change)| change.same_original(snapshot);
-        self.undo = self.undo.take().filter(stands);
-        while self.undo.is_none() && let Some(prior) = self.older.pop() {
-            self.undo = Some(prior).filter(stands);
         }
         for (key, attempt) in &mut self.attempts {
             if let Some(Ok(receipt)) = attempt.result && !attempt.change.applied(snapshot) {
@@ -323,33 +313,34 @@ impl Page {
         if attempt.result.is_some() {
             return;
         }
+        let request = self.saving.remove(key);
+        let stamp = request.unwrap_or(self.order + 1);
         self.focus.forget(key);
         if result.is_err() {
             self.focus.failed(key, self.revision);
         }
-        let change = &attempt.change;
         attempt.result = Some(result);
-        if result == Ok(NoticeReceipt::Written(Ok(()))) && let Some(after) = &snapshot.raw {
-            if change.undo {
-                self.undo = None;
-            } else {
-                let next = (key.clone(), Change { from: Arc::clone(after), target: change.original(), undo: true });
-                if let Some(prior) = self.undo.replace(next) {
-                    self.push_older(prior);
-                }
-            }
-        } else if !attempt.can_retry(snapshot) {
-            self.undo = self.undo.take().filter(|(saved, _)| saved != key);
-            self.older.retain(|(saved, _)| saved != key);
+        if result == Ok(NoticeReceipt::Written(Ok(()))) && attempt.change.applied(snapshot)
+            && let Some(after) = &snapshot.raw
+        {
+            let change = attempt.change.clone();
+            self.record(stamp, key, &change, after);
+        } else if attempt.change.undo && !attempt.can_retry(snapshot) {
+            let change = attempt.change.clone();
+            self.retire(key, &change);
         }
         if result.is_ok() {
-            self.attempts.retain(|other, attempt| key == other || !matches!(attempt.result, Some(Ok(_))));
+            if request.is_none_or(|stamp| stamp >= self.latest) {
+                self.feedback = Some(key.clone());
+                self.attempts.retain(|other, attempt| key == other || !matches!(attempt.result, Some(Ok(_))));
+            } else {
+                self.attempts.remove(key);
+            }
+        }
+        if let Some(stamp) = request {
+            self.latest = self.latest.max(stamp);
         }
         self.reconcile(snapshot);
-    }
-
-    pub(super) fn has_undo(&self) -> bool {
-        self.pending() || self.undo.is_some()
     }
 
     fn pending(&self) -> bool {
@@ -427,14 +418,21 @@ impl FreshSettings {
             self.show_notice(&key, window, cx);
             return;
         }
+        let stamp = self.next_undo_stamp();
+        self.notices.saving.insert(key.clone(), stamp);
         self.changes += 1;
         self.watch_notice(&key, window, cx);
         self.fill(window, cx);
         self.save(
             move |source| change.run(source),
             move |this, (result, latest), window, cx| {
-                this.notices.finish(&key, result, &latest);
-                this.known.notices = latest;
+                if this.notices.saving.get(&key) != Some(&stamp) {
+                    return;
+                }
+                if stamp > this.notices.latest {
+                    this.known.notices = latest;
+                }
+                this.notices.finish(&key, result, &this.known.notices);
                 if pages::is_notices(&this.at) {
                     this.show_notice(&key, window, cx);
                 } else {

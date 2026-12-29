@@ -183,7 +183,6 @@ impl FreshSettings {
     pub(super) fn hear(&mut self, form: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         if form != &self.form { return; }
         if pages::is_notices(&self.at) {
-            self.page_heard(event);
             self.notice_event(event, window, cx);
         } else if pages::plugin_of(&self.at).is_none() {
             self.body_event(event, window, cx);
