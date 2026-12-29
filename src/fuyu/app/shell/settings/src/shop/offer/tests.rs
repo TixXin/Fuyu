@@ -11,6 +11,8 @@ use crate::{
     tests::{lock, source::Told, words},
 };
 
+mod order;
+
 struct Candidate {
     target: usize,
     read: usize,
@@ -146,8 +148,10 @@ fn progress_keeps_identity_but_each_window_submits_its_own_original_and_consent(
         );
         let first = reader.read();
         let a = first.for_plugin("clock").unwrap().offer.unwrap().clone();
-        let b = reader.read().for_plugin("clock").unwrap().offer.unwrap().clone();
-        assert!(a.same_candidate(&b));
+        let other = reader.clone();
+        let second = other.read();
+        let b = second.for_plugin("clock").unwrap().offer.unwrap();
+        assert!(a.same_candidate(b));
         let queued = a.put_confirmed();
         assert!(lock(&calls).is_empty());
         assert_eq!(block_on(b.put_confirmed()), Ok("2.0.0".into()));
@@ -156,11 +160,13 @@ fn progress_keeps_identity_but_each_window_submits_its_own_original_and_consent(
         target.store(2, SeqCst);
         assert_eq!(block_on(queued), Err(PutError::Stale));
         assert_eq!(reads.load(SeqCst), 2);
-        assert_eq!(*lock(&calls), [(1, true), (0, false), (1, false), (0, true)]);
-        let next = reader.read();
+        let next = other.read();
         assert_eq!(first.shop(), next.shop());
         let replacement = next.for_plugin("clock").unwrap().offer.unwrap();
         assert!(!a.same_candidate(replacement));
+        assert_eq!(block_on(b.put()), Err(PutError::Stale));
+        assert_eq!(block_on(replacement.put()), Err(PutError::NeedsConfirmation(moved)));
+        assert_eq!(*lock(&calls), [(1, true), (0, false), (1, false), (0, true), (1, false), (2, false)]);
         target.store(0, SeqCst);
         assert!(matches!(reader.read().for_plugin("clock").unwrap().offer, Err(PutError::Missing)));
         target.store(2, SeqCst);
@@ -186,11 +192,15 @@ fn putting_waits_for_the_worker_and_reports_failure_or_a_lost_seller() {
                 Box::pin(async move { receive.await.unwrap() })
             },
         );
+        let other = reader.clone();
         let offer = reader.read().for_plugin("clock").unwrap().offer.unwrap().clone();
+        drop(reader);
         assert_eq!(block_on(offer.put_confirmed()), Err(PutError::Stale));
         let mut work = offer.put();
         assert!((&mut work).now_or_never().is_none());
-        drop(reader);
+        let queued = offer.put();
+        drop(other);
+        assert_eq!(block_on(queued), Err(PutError::Unavailable));
         assert_eq!(block_on(offer.put()), Err(PutError::Unavailable));
         send.send(Err(error.clone())).unwrap();
         assert_eq!(block_on(work), Err(error));
