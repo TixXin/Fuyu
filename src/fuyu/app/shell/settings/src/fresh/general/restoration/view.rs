@@ -9,19 +9,29 @@ use app_kit::{
 };
 use app_shell_ui::restoration::{Item, Notice, Plan, Runtime, State};
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Role,
-    Pixels, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point, px,
-    prelude::FluentBuilder,
+    AnyElement, App, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, WeakFocusHandle, Window,
+    div, point, px, prelude::FluentBuilder,
 };
 
 use super::{Choice, FreshSettings, GENERAL, Phase, Request, Restoration, copy};
 use crate::{Word, fresh::{body, pages::Index}};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub(super) enum Reveal {
     Entry,
-    Actions,
+    Actions { focus: WeakFocusHandle, viewport: gpui::Size<Pixels>, font: Pixels },
     Search,
+}
+
+impl Reveal {
+    fn actions(focus: &FocusHandle, window: &Window, cx: &App) -> Self {
+        Self::Actions {
+            focus: focus.downgrade(),
+            viewport: window.viewport_size(),
+            font: window.rem_size() * Theme::of(cx).font_scale,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -68,17 +78,21 @@ impl FreshSettings {
         let focused = if self.sides.read(cx).is_drawer_open() {
             None
         } else if page.actions.contains_focused(window, cx) {
-            Some(Reveal::Actions)
+            window.focused(cx).map(|focus| Reveal::actions(&focus, window, cx))
         } else if page.entry.contains_focused(window, cx) {
             Some(Reveal::Entry)
         } else {
             None
         };
-        if page.phase == Phase::Asking && focused != Some(Reveal::Actions) {
+        if page.phase == Phase::Asking && !matches!(focused, Some(Reveal::Actions { .. })) {
             page.show(Phase::Reviewing);
         }
-        if page.focused != focused && window.last_input_was_keyboard() && page.reveal.get() != Some(Reveal::Search) {
-            page.reveal.set(focused);
+        if page.focused != focused && (window.last_input_was_keyboard() || page.phase == Phase::Asking) {
+            let target = match page.reveal.take() {
+                Some(Reveal::Search) => Some(Reveal::Search),
+                _ => focused.clone(),
+            };
+            page.reveal.set(target);
         }
         page.focused = focused;
     }
@@ -103,7 +117,8 @@ impl FreshSettings {
                     });
                     let details = open.then(|| {
                         let actions = page.controls(notice, plan, theme, cx);
-                        let actions = visible(actions, reveal == Some(Reveal::Actions), &self.scroll, None);
+                        let show_actions = matches!(reveal, Some(Reveal::Actions { .. }));
+                        let actions = visible(actions, show_actions, &self.scroll, None);
                         page.list(plan, theme).child(actions)
                     });
                     card.child(head).children(details)
@@ -206,7 +221,7 @@ impl Restoration {
                     Action::Ask | Action::Cancel => {
                         page.show(if matches!(action, Action::Ask) { Phase::Asking } else { Phase::Reviewing });
                         window.focus(&page.actions, cx);
-                        page.reveal.set(Some(Reveal::Actions));
+                        page.reveal.set(Some(Reveal::actions(&page.actions, window, cx)));
                     }
                     Action::Respond(choice) => {
                         if let Some(live) = &page.live {
@@ -248,10 +263,12 @@ impl Restoration {
         let mut group = div().id("actions").track_focus(&self.actions)
             .w_full().flex().flex_col().gap(theme.space(Size::M));
         if self.phase == Phase::Asking {
-            group = group.child(message(copy::consequence(lang), Tone::Warn));
+            let consequence = copy::consequence(lang);
+            group = group.child(message(consequence.clone(), Tone::Warn));
             actions = actions
                 .child(self.button("cancel", app_kit::Word::MarkCancel.shared(lang), Action::Cancel, lang, cx))
                 .child(self.button("confirm-skip", copy::confirm(lang), Action::Respond(Choice::Skip), lang, cx)
+                    .explain(consequence).without_tooltip()
                     .delay(theme.motion.press_gap).tone(Tone::Danger));
         } else {
             if !plan.items.is_empty() && notice.confirm.is_none() {
