@@ -9,15 +9,27 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..",
 
 export const NAMES = {
   dev: {
-    productName: "Fuyu Next",
+    productName: "Fuyu Dev",
+    displayName: "Fuyu Dev",
     identifier: "com.tixxin.fuyu-next.dev",
+    binary: "fuyu-dev",
+    released: false,
+    replacesOld: false,
+  },
+  next: {
+    productName: "Fuyu Next",
+    displayName: "Fuyu",
+    identifier: "com.tixxin.fuyu-next",
     binary: "fuyu-next",
+    released: true,
     replacesOld: false,
   },
   release: {
     productName: "Fuyu",
+    displayName: "Fuyu",
     identifier: "com.tixxin.fuyu",
     binary: "fuyu",
+    released: true,
     replacesOld: true,
   },
 };
@@ -90,7 +102,7 @@ export function packaging(identities, more = {}) {
       "profile.release.strip=true",
     ], { env: {
       ...process.env,
-      FUYU_RELEASE_NAME: identity.replacesOld ? identity.identifier : undefined,
+      FUYU_RELEASE_NAME: identity.released ? identity.identifier : undefined,
       CARGO_ENCODED_RUSTFLAGS: [...flags, ...remapFlags(places)].join("\x1f"),
       ...inC,
       ...env,

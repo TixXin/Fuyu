@@ -22,17 +22,20 @@ Windows 安装程序、便携包和 Mac 应用都不带插件和 Node。启动�
 pnpm heavy -- node src/fuyu/app/packaging/windows/build.mjs
 ```
 
-打的是已提交的代码：默认 `HEAD`，`--commit <提交>` 换一个，工作区里没提交的改动不进包。`--identity dev|release` 选身份，默认 `dev`；`--target-dir`、`--out` 改构建和产出位置。出来两样：安装程序和便携版压缩包，只出包，不安装。文件名带版本、日期和提交号；产出目录里每样只留这次和上一份。
+打的是已提交的代码：默认 `HEAD`，`--commit <提交>` 换一个，工作区里没提交的改动不进包。`--identity dev|next|release` 选身份，默认 `dev`；`--target-dir`、`--out` 改构建和产出位置。出来两样：安装程序和便携版压缩包，只出包，不安装。文件名带版本、日期和提交号；产出目录里每样只留这次和上一份。
 
-| | `dev` | `release` |
-|---|---|---|
-| 名字 | Fuyu Next | Fuyu |
-| 标识 | `com.tixxin.fuyu-next.dev` | `com.tixxin.fuyu` |
-| 主程序 | `fuyu-next.exe` | `fuyu.exe` |
-| 装的时候清旧版留下的 `plugins-v3\`、`bin\*.old` | 不清 | 清 |
-| `.fuyu` | 只进「打开方式」候选，卸载时收回 | 设成默认，沿用旧版的登记名 |
+三种身份：`dev` 是开发包；`next` 是和旧版并存的首发版，装机名 Fuyu Next、界面显示 Fuyu，数据和更新地址单独一套，不读旧版数据，不接管 `fuyu://`；`release` 留给以后替换旧版。下表里没写 `next` 的，行为同 `dev`。
 
-开发版的主程序改名，是因为安装程序按进程名找「正在运行的自己」，同名会碰到装着的浮屿。两种身份的 `bin\fuyu.exe` 都是命令行，`fuyu relay` 用它。
+| | `dev` | `next` | `release` |
+|---|---|---|---|
+| 名字 | Fuyu Dev | Fuyu Next | Fuyu |
+| 标识 | `com.tixxin.fuyu-next.dev` | `com.tixxin.fuyu-next` | `com.tixxin.fuyu` |
+| 主程序 | `fuyu-dev.exe` | `fuyu-next.exe` | `fuyu.exe` |
+| 装的时候清旧版留下的 `plugins-v3\`、`bin\*.old` | 不清 | 不清 | 清 |
+| `.fuyu` | 只进「打开方式」候选，卸载时收回 | 同 `dev` | 设成默认，沿用旧版的登记名 |
+| 更新地址 | 不检查 | GitHub 的 `next-channel`、`next-beta-channel`，版本标签 `next-v<版本>` | 旧版的地址 |
+
+`dev` 和 `next` 的主程序改名，是因为安装程序按进程名找「正在运行的自己」，同名会碰到装着的浮屿。两种身份的 `bin\fuyu.exe` 都是命令行，`fuyu relay` 用它。
 
 ## 出 Mac 包
 
@@ -49,14 +52,15 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 - `MediaRemoteAdapter.framework` 由 `scripts/macos/mediaremote-adapter.mjs` 备好：第一次会从 GitHub 下源码、编译、做一次本机签名（不用证书），以后直接用。
 - 出完会自己查：清单和文字 `plutil -lint` 过，该有的文件都在，多出来的不收，`Contents/MacOS` 里只有两个能跑的程序。
 
-| | `dev` | `release` |
-|---|---|---|
-| 名字 | Fuyu Next / 浮屿 Next | Fuyu / 浮屿 |
-| 标识 | `com.tixxin.fuyu-next.dev` | `com.tixxin.fuyu` |
-| 主程序 | `Contents/MacOS/fuyu-next` | `Contents/MacOS/fuyu` |
-| `fuyu://` | 不登记 | 登记 |
-| `.fuyu` | 只进「打开方式」候选 | 设成默认 |
-| `.fuyuaction` | 不登记 | 登记，归浮屿 |
+| | `dev` | `next` | `release` |
+|---|---|---|---|
+| 应用文件名 | Fuyu Dev | Fuyu Next | Fuyu |
+| 显示的名字 | Fuyu Dev / 浮屿 Dev | Fuyu / 浮屿 | Fuyu / 浮屿 |
+| 标识 | `com.tixxin.fuyu-next.dev` | `com.tixxin.fuyu-next` | `com.tixxin.fuyu` |
+| 主程序 | `Contents/MacOS/fuyu-dev` | `Contents/MacOS/fuyu-next` | `Contents/MacOS/fuyu` |
+| `fuyu://` | 不登记 | 不登记 | 登记 |
+| `.fuyu` | 只进「打开方式」候选 | 同 `dev` | 设成默认 |
+| `.fuyuaction` | 不登记 | 不登记 | 登记，归浮屿 |
 
 | 东西 | 放在 `Contents/` 的哪里 |
 |---|---|
@@ -90,6 +94,26 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 ## 安装模板
 
 `windows/installer.nsi` 抄自旧版的 `src/desktop/tauri/windows/installer.nsi`（Tauri CLI 2.12.4 的模板加浮屿的改动），去掉注释，改了两处：快捷方式名可以从外面给；卸载时的 `--uninstall-cleanup` 要定义了 `FUYU_UNINSTALL_CLEANUP` 才跑（已在 `hooks.nsh` 中打开）。`/P` `/UPDATE` `/R` `/ARGS` 没动。
+
+## 发 Fuyu Next
+
+```bash
+pnpm release:next --plan
+```
+
+在装着更新签名钥匙的那台机器上跑。先改版本号（两个 `Cargo.toml`），写 `docs/releases/next/v<版本>.md`，合进 `main`。
+
+| 参数 | 做什么 |
+|---|---|
+| `--plan` | 只查版本、说明和通道，打印要发什么，什么都不动 |
+| `--no-publish` | 在 GitHub 上编好、拿回来签名，停在发布前 |
+| `--revision <提交>` | 默认 `origin/main` |
+| `--run <编号>` | 用已经跑完的那次构建，不重新编 |
+| 不带参数 | 编、签、发 |
+
+`release-next.yml` 只编包和做苹果签名、公证；更新签名在本机做，钥匙不上传。发布位置是 `next-v<版本>`，更新清单放在 `next-channel`（正式版）和 `next-beta-channel`。这几个全部标成预发布，这样永远不会变成仓库的「最新版」，旧版的更新地址和下载页不受影响。版本号带 `-` 的只进测试通道。
+
+工作流要先合进 `main` 才能启动。启动检查和两版并行安装在真机上做，流水线里没有。
 
 ## 版本号
 

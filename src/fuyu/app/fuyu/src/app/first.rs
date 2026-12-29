@@ -19,7 +19,7 @@ use gpui::{AsyncApp, PathPromptOptions};
 use serde::{Deserialize, Serialize};
 
 use super::{Event, Front, Running};
-use crate::{offer, old, words::Lang};
+use crate::{offer, old, places, words::Lang};
 use batch::{Batch, Official};
 
 const KEY: &str = "first_open";
@@ -182,7 +182,9 @@ impl Guide {
             };
         }
         match self.page {
+            Page::Hello if places::EDITION_NEXT => Welcome::Fresh { tour: None },
             Page::Hello => Welcome::Hello,
+            Page::Tour(expanded) if places::EDITION_NEXT => Welcome::Fresh { tour: Some(expanded) },
             Page::Tour(expanded) => Welcome::Tour { expanded },
             Page::Choose => Welcome::Choose {
                 profiles: self.list.profiles.iter().map(|(zh, en, _)| (if lang == Lang::Zh { zh } else { en }).clone()).collect(),

@@ -33,7 +33,7 @@ const WINGS_BROUGHT: &str = "wings_brought";
 const PROXY_FILE: &str = "network-proxy.json";
 const PROXY_SAFE: &str = "network-proxy";
 const PROXY_BROUGHT: &str = "proxy_brought";
-const RELEASED: bool = option_env!("FUYU_RELEASE_NAME").is_some();
+const RELEASED: bool = crate::places::TAKES_OVER;
 
 fn beneath(profile: &OsStr, name: &str) -> Option<OsString> {
     let profile = Path::new(profile);

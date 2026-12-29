@@ -12,7 +12,7 @@ import { IDENTITIES as ON_WINDOWS } from "../../../src/fuyu/app/packaging/window
 
 const BUNDLED = JSON.parse(readFileSync(new URL("../../../src/fuyu/app/packaging/bundled.json", import.meta.url), "utf8")).plugins;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const { dev, release } = IDENTITIES;
+const { dev, next, release } = IDENTITIES;
 const onMac = process.platform === "darwin" && process.arch === "arm64";
 const KEY = { APPLE_API_KEY_PATH: "/keys/AuthKey_ABC.p8", APPLE_API_KEY: "ABC", APPLE_API_ISSUER: "69a6de70-03db-47e3-e053-5b8c7c11a4d1" };
 
@@ -56,9 +56,9 @@ function inFolder(work) {
 test("both systems call the two identities the same", () => {
   assert.deepEqual(Object.keys(IDENTITIES), Object.keys(ON_WINDOWS));
   for (const [name, identity] of Object.entries(IDENTITIES)) {
-    for (const key of ["productName", "identifier", "binary", "replacesOld"]) assert.equal(identity[key], ON_WINDOWS[name][key], `${name} ${key}`);
+    for (const key of ["productName", "displayName", "identifier", "binary", "released", "replacesOld"]) assert.equal(identity[key], ON_WINDOWS[name][key], `${name} ${key}`);
   }
-  assert.deepEqual([dev.identifier, dev.binary, dev.productName], ["com.tixxin.fuyu-next.dev", "fuyu-next", "Fuyu Next"]);
+  assert.deepEqual([dev.identifier, dev.binary, dev.productName], ["com.tixxin.fuyu-next.dev", "fuyu-dev", "Fuyu Dev"]);
   assert.deepEqual([release.identifier, release.binary, release.productName], ["com.tixxin.fuyu", "fuyu", "Fuyu"]);
 });
 
@@ -98,7 +98,7 @@ test("the only thing asked for when signing is to talk to other apps", () => {
 });
 
 test("every name and every reason is there in English and in Chinese", () => {
-  for (const identity of [dev, release]) {
+  for (const identity of [dev, next, release]) {
     const plist = infoPlist(identity, "0.1.0");
     const both = texts(identity);
     assert.deepEqual(Object.keys(both), plist.CFBundleLocalizations);
@@ -109,7 +109,9 @@ test("every name and every reason is there in English and in Chinese", () => {
     for (const [key, text] of Object.entries(both["zh-Hans"])) assert.match(text, /\p{Script=Han}/u, key);
     for (const key of REASONS) assert.ok(both.en[key].startsWith(identity.productName) && both["zh-Hans"][key].includes(identity.chineseName), key);
   }
-  assert.equal(texts(dev)["zh-Hans"].CFBundleDisplayName, "浮屿 Next");
+  assert.equal(texts(dev)["zh-Hans"].CFBundleDisplayName, "浮屿 Dev");
+  assert.deepEqual([next.identifier, next.binary, next.productName], ["com.tixxin.fuyu-next", "fuyu-next", "Fuyu Next"]);
+  assert.deepEqual([infoPlist(next, "0.1.0").CFBundleDisplayName, texts(next)["zh-Hans"].CFBundleDisplayName], ["Fuyu", "浮屿"]);
   assert.equal(texts(release)["zh-Hans"].CFBundleDisplayName, "浮屿");
 });
 
@@ -138,8 +140,8 @@ test("a wrong, missing or misplaced file stops the packing", () => {
   assert.deepEqual(contentProblems(dev, good.filter((file) => !file.path.endsWith("icon.icns"))), ["Contents/Resources/icon.icns is missing"]);
   assert.deepEqual(contentProblems(dev, good.filter((file) => !file.path.includes("zh-Hans"))), ["Contents/Resources/zh-Hans.lproj/InfoPlist.strings is missing"]);
   for (const change of [{ runs: false }, { code: false }]) {
-    const changed = good.map((file) => (file.path === "Contents/MacOS/fuyu-next" ? { ...file, ...change } : file));
-    assert.deepEqual(contentProblems(dev, changed), ["Contents/MacOS/fuyu-next is not a program that can be started"]);
+    const changed = good.map((file) => (file.path === "Contents/MacOS/fuyu-dev" ? { ...file, ...change } : file));
+    assert.deepEqual(contentProblems(dev, changed), ["Contents/MacOS/fuyu-dev is not a program that can be started"]);
   }
   for (const extra of [
     { path: "Contents/MacOS/bundled/todos/plugin.wasm", code: false, runs: false },
@@ -323,7 +325,7 @@ test("what is given or asked for may not lie where the packing cleans up", { ski
   inFolder((folder) => {
     const inputs = standIns(folder);
     for (const cleaned of ["stage", "source"]) {
-      const inside = path.join(folder, "target", cleaned, "Fuyu Next.app", "bundled");
+      const inside = path.join(folder, "target", cleaned, "Fuyu Dev.app", "bundled");
       mkdirSync(inside, { recursive: true });
       writeFileSync(path.join(inside, "mine"), "mine");
       symlinkSync(inside, path.join(folder, `to-${cleaned}`));
@@ -342,15 +344,15 @@ test("an app that cannot be made leaves the one before it alone", { skip: !onMac
     assert.equal(pack(folder, ...inputs).status, 0);
     const dist = path.join(folder, "target", "dist");
     const [made] = readdirSync(dist);
-    const program = path.join(dist, made, "Fuyu Next.app", places(dev).program);
+    const program = path.join(dist, made, "Fuyu Dev.app", places(dev).program);
     const before = readFileSync(program);
     writeFileSync(path.join(folder, "program"), `not a program ${dev.identifier}`);
     const done = pack(folder, ...inputs);
     assert.notEqual(done.status, 0);
-    assert.match(done.stderr, /Contents\/MacOS\/fuyu-next is not a program/);
+    assert.match(done.stderr, /Contents\/MacOS\/fuyu-dev is not a program/);
     assert.deepEqual(readdirSync(dist), [made]);
     assert.ok(readFileSync(program).equals(before));
-    assert.deepEqual(contentProblems(dev, found(path.join(dist, made, "Fuyu Next.app"))), []);
+    assert.deepEqual(contentProblems(dev, found(path.join(dist, made, "Fuyu Dev.app"))), []);
     assert.match(pack(folder, "--app", path.join(folder, "nowhere")).stderr, /--app: there is no/);
     assert.match(pack(folder, "--notarize").stderr, /needs --sign/);
   });
