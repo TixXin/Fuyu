@@ -7,6 +7,7 @@ use app_shell_core::{
 use gpui::{AnyElement, App, EntityId, SharedString, Window};
 
 use crate::board::Piece;
+use crate::host::Standing;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DesktopDeed {
@@ -27,11 +28,22 @@ pub enum MenuAction {
 }
 
 pub type MenuGuard = Box<dyn Fn(&MenuAction) -> bool>;
+pub type DragGuard = Box<dyn FnOnce(&mut dyn FnMut())>;
 
 pub trait DesktopHost {
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement;
 
     fn menu_guard(&self, desktop: EntityId, plugin: &str, widget: &str, listed: bool) -> Option<MenuGuard>;
+
+    fn drag_guard(
+        &self,
+        _desktop: EntityId,
+        _plugin: &str,
+        _widget: &str,
+        _standing: Option<Standing>,
+    ) -> Option<DragGuard> {
+        Some(Box::new(|put| put()))
+    }
 
     fn hides_from_capture(&self, _plugin: &str, _widget: &str) -> bool {
         false

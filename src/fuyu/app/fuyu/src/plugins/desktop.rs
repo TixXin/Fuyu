@@ -1,3 +1,4 @@
+mod drag;
 #[cfg(any(target_os = "macos", test))]
 mod mac;
 mod menu;
@@ -65,6 +66,10 @@ impl DesktopHost for Host {
 
     fn menu_guard(&self, desktop: gpui::EntityId, plugin: &str, widget: &str, listed: bool) -> Option<app_shell_ui::desktop::MenuGuard> {
         menu::guard(&self.0, desktop, plugin, widget, listed)
+    }
+
+    fn drag_guard(&self, desktop: gpui::EntityId, plugin: &str, widget: &str, standing: Option<app_shell_ui::Standing>) -> Option<drag::Guard> {
+        drag::guard(&self.0, desktop, plugin, widget, standing)
     }
 
     fn hides_from_capture(&self, plugin: &str, widget: &str) -> bool {
