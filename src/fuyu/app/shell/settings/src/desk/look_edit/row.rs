@@ -16,7 +16,7 @@ use super::{
     Fields, LookError,
     LookError::{InvalidData, InvalidInput, InvalidKey},
 };
-use crate::{Word, look};
+use crate::{Word, desk::side_edit, look};
 
 const FONT: &str = "font";
 const FACE: &str = "face";
@@ -126,6 +126,7 @@ impl Condition {
 #[derive(Clone)]
 pub struct LookSnapshot {
     raw: Fields,
+    original: bool,
     settings: LookSettings,
     invalid: Vec<String>,
     values: Arc<OnceLock<FormValues>>,
@@ -145,7 +146,15 @@ impl LookSnapshot {
             }
         }
         let settings = LookSettings::deserialize(&shown).map_err(|_| InvalidData)?;
-        Ok(Self { raw, settings, invalid, values: Arc::default(), require_enabled: false })
+        Ok(Self { raw, original: true, settings, invalid, values: Arc::default(), require_enabled: false })
+    }
+
+    pub(super) fn original(&self) -> Result<&Fields, LookError> {
+        self.original.then_some(&self.raw).ok_or(LookError::Unavailable)
+    }
+
+    pub fn plan_side(&self, side: Side, action: side_edit::SideAction<'_>) -> Result<side_edit::SidePlan, LookError> {
+        side_edit::SidePlan::prepare(self.original()?, side, action)
     }
 
     #[must_use]
@@ -171,7 +180,7 @@ impl LookSnapshot {
         if let (Ok(Value::Object(mine)), Ok(Value::Object(usual))) = (serde_json::to_value(&settings), serde_json::to_value(&self.settings)) {
             raw.extend(APART.iter().filter(|name| mine.get(**name) != usual.get(**name)).filter_map(|name| Some(((*name).to_owned(), mine.get(*name)?.clone()))));
         }
-        Self { raw, settings, values: Arc::default(), ..self.clone() }
+        Self { raw, original: false, settings, values: Arc::default(), ..self.clone() }
     }
 
     pub(crate) fn preview(&mut self, before: &LookSettings, after: &LookSettings) {
@@ -180,6 +189,7 @@ impl LookSnapshot {
         {
             *self = next;
         }
+        self.original = false;
     }
 
     pub(crate) fn preview_clear(&mut self, keys: &[String]) {
@@ -194,6 +204,7 @@ impl LookSnapshot {
         if let Ok(next) = Self::new(self.raw.clone()) {
             *self = next;
         }
+        self.original = false;
     }
 
     pub fn settings(&self) -> &LookSettings {
