@@ -253,19 +253,56 @@ fn keep_page_keys(kept: &Preferences, old: &PageKeys) -> Result<bool, String> {
     })
 }
 
+fn same_value(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(left), Value::Number(right)) => left.as_f64() == right.as_f64(),
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len() && left.iter().zip(right).all(|(a, b)| same_value(a, b))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left.iter().all(|(key, value)| right.get(key).is_some_and(|other| same_value(value, other)))
+        }
+        _ => left == right,
+    }
+}
+
 fn merge(current: &mut Value, usual: &Value, old: &Map<String, Value>) {
+    let Some(target) = current.as_object_mut() else { return };
     for (key, value) in old {
         match (key.as_str(), value) {
-            ("motion" | "tuck" | "scenes" | "layout", Value::Object(inner)) => merge(&mut current[key], &usual[key], inner),
-            ("collapse_by_page" | "page_sizes" | "names" | "docks", Value::Object(inner)) => {
-                if let Some(held) = current[key].as_object_mut() {
-                    for (page, value) in inner {
-                        held.entry(page.clone()).or_insert_with(|| value.clone());
-                    }
+            ("motion" | "tuck" | "scenes" | "layout" | "peek", Value::Object(inner)) if !inner.is_empty() => {
+                let Some(usual_inner) = usual.get(key) else { continue };
+                let mut child = match target.get(key) {
+                    Some(Value::Object(existing)) => Value::Object(existing.clone()),
+                    None | Some(Value::Null) => Value::Object(Map::new()),
+                    Some(_) => continue,
+                };
+                merge(&mut child, usual_inner, inner);
+                if child.as_object().is_some_and(|map| !map.is_empty()) || target.contains_key(key) {
+                    target.insert(key.clone(), child);
                 }
             }
-            _ if current.get(key) == usual.get(key) => current[key] = value.clone(),
-            _ => {}
+            ("collapse_by_page" | "page_sizes" | "names" | "docks", Value::Object(inner)) if !inner.is_empty() => {
+                let mut child = match target.get(key) {
+                    Some(Value::Object(existing)) => existing.clone(),
+                    None | Some(Value::Null) => Map::new(),
+                    Some(_) => continue,
+                };
+                for (page, value) in inner {
+                    child.entry(page.clone()).or_insert_with(|| value.clone());
+                }
+                if !child.is_empty() || target.contains_key(key) {
+                    target.insert(key.clone(), Value::Object(child));
+                }
+            }
+            _ => {
+                let Some(default) = usual.get(key) else { continue };
+                let matches_usual = target.get(key).is_none_or(|now| same_value(now, default));
+                if matches_usual && !(target.get(key).is_none() && same_value(value, default)) {
+                    target.insert(key.clone(), value.clone());
+                }
+            }
         }
     }
 }
@@ -276,11 +313,20 @@ fn fill<T: Default + PartialEq + Serialize + DeserializeOwned>(parts: &mut Map<S
     }
     let current: T = part(parts, key)?.unwrap_or_default();
     let unreadable = |error: serde_json::Error| error.to_string();
-    let mut next = serde_json::to_value(&current).map_err(unreadable)?;
-    merge(&mut next, &serde_json::to_value(T::default()).map_err(unreadable)?, old);
-    let next: T = serde_json::from_value(next).map_err(unreadable)?;
-    if next != current {
-        put(parts, key, &next)?;
+    let usual = serde_json::to_value(T::default()).map_err(unreadable)?;
+    let mut next = match parts.get(key) {
+        Some(Value::Object(raw)) => Value::Object(raw.clone()),
+        None | Some(Value::Null) => Value::Object(Map::new()),
+        Some(_) => return Err(format!("{key}: expected an object")),
+    };
+    let before = next.clone();
+    merge(&mut next, &usual, old);
+    if next == before {
+        return Ok(());
+    }
+    let validated: T = serde_json::from_value(next.clone()).map_err(unreadable)?;
+    if validated != current || parts.get(key).is_some_and(|raw| !same_value(raw, &next)) {
+        parts.insert(key.to_owned(), next);
     }
     Ok(())
 }
@@ -343,7 +389,10 @@ fn bring_from(kept: &Preferences, install: &Install) -> Vec<&'static str> {
 
 pub fn before_display(file: PathBuf, install: &Install) {
     let (kept, trouble) = Preferences::open(file);
-    if trouble.is_none() && kept.get::<String>(LANGUAGE).is_ok_and(|lang| lang.is_none())
+    if trouble.is_some() || !matches!(kept.get::<bool>(ISLAND_SETTINGS), Ok(None | Some(false))) {
+        return;
+    }
+    if kept.get::<String>(LANGUAGE).is_ok_and(|lang| lang.is_none())
         && let Ok(Some(language)) = island::read_language(install)
         && let Err(error) = kept.edit(|parts| keep_language(parts, Some(language)))
     {

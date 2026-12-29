@@ -125,6 +125,7 @@ fn panel(old: &Value) -> Option<Value> {
 fn bar_height(old: &Value) -> Option<Value> {
     match old["collapsedHeightPreset"].as_str()? {
         "compact" => Some(json!(30.0)),
+        "standard" => Some(json!(38.0)),
         "tall" => Some(json!(44.0)),
         _ => None,
     }
@@ -159,7 +160,7 @@ fn peek(old: &Value) -> Option<Value> {
     some(kept([
         ("hidden", all(left_out.map(named_here).collect())),
         ("order", all(chosen.iter().map(|plugin| named_here(plugin)).collect())),
-        ("empty", choice(old, "previewEmptyAction", "summary", &same(["summary", "clock", "hide"]))),
+        ("empty", choice(old, "previewEmptyAction", "clock", &same(["summary", "clock", "hide"]))),
         ("layout", choice(old, "previewLayout", "single", &same(["single", "dual"]))),
         ("rotates", flag(old, "previewRotate", true)),
         ("follows_item", flag(old, "previewChipContext", true)),
@@ -171,7 +172,7 @@ fn island(old: &Value, pages: &Value) -> Map<String, Value> {
     let motion = kept([
         ("preset", choice(old, "islandMotion", "unified", &MOTIONS)),
         ("bounce", choice(old, "islandBounce", "regular", &same(["subtle", "regular", "bouncy"]))),
-        ("speed", number(old, "islandMotionSpeed", 1.0, 0.5, 2.0)),
+        ("speed", number(old, "islandMotionSpeed", 1.5, 0.5, 2.0)),
     ]);
     let tuck = kept([
         ("idle_seconds", number(old, "autoTuckSeconds", 120.0, 1.0, 3_600.0)),
@@ -186,7 +187,7 @@ fn island(old: &Value, pages: &Value) -> Map<String, Value> {
     ]);
     let fixed = old["expandStartPageId"].as_str().and_then(page).map(Value::from);
     let mut island = kept([
-        ("trigger", choice(old, "expandTrigger", "hover", &same(["click", "hover", "preview"]))),
+        ("trigger", choice(old, "expandTrigger", "preview", &same(["click", "hover", "preview"]))),
         ("peek_auto_expand_ms", number(old, "previewAutoExpandMs", 0.0, 1_000.0, 2_500.0)),
         ("open_delay_ms", number(old, "hoverExpandDelayMs", 0.0, 0.0, 1_000.0)),
         ("close_delay_ms", number(old, "hoverCollapseDelayMs", 0.0, 0.0, 2_000.0)),
@@ -199,9 +200,9 @@ fn island(old: &Value, pages: &Value) -> Map<String, Value> {
         ("same_size_everywhere", flag(old, "sharePageSize", false)),
         ("corner_radius", number(old, "islandCornerRadius", 24.0, 0.0, 60.0)),
         ("bar_height", bar_height(old)),
-        ("bar_mode", choice(old, "collapsedWidthMode", "auto", &same(["auto", "fixed", "strip"]))),
+        ("bar_mode", choice(old, "collapsedWidthMode", "fixed", &same(["auto", "fixed", "strip"]))),
         ("bar_width_extra", number(old, "collapsedWidthExtra", 0.0, -60.0, 7_340.0)),
-        ("bar_fixed_width", number(old, "collapsedFixedWidth", 480.0, 220.0, 7_680.0)),
+        ("bar_fixed_width", number(old, "collapsedFixedWidth", 220.0, 220.0, 7_680.0)),
         ("bar_strip_percent", number(old, "collapsedStripPercent", 85.0, 50.0, 100.0)),
         ("shows_more", flag(old, "collapsedOverflowMore", true)),
         ("shows_name", flag(old, "showTitle", false)),
@@ -242,19 +243,37 @@ fn look(old: &Value) -> Map<String, Value> {
     let share = |key: &str, usual: f64, least: f64, most: f64| {
         within(&old[key], least, most).filter(|now| *now != usual).map(|now| json!(now / 100.0))
     };
-    let material = (old["appearanceMode"] == "liquidGlass").then(|| match old["glassBackdrop"].as_str().unwrap_or("native") {
-        "none" => "clear",
-        "wallpaper" => "matte",
-        _ if old["glassBlur"].as_f64().is_some_and(|blur| blur < 18.0) => "liquid",
-        _ => "frosted",
-    });
-    let strength = Some(json!((old["glassIntensity"].as_f64().unwrap_or(25.0) / 100.0).clamp(0.2, 1.0)));
+    let is_glass = old["appearanceMode"] == "liquidGlass";
+    let material = match old["appearanceMode"].as_str() {
+        Some("liquidGlass") => Some(match old["glassBackdrop"].as_str().unwrap_or("native") {
+            "none" => "clear",
+            "wallpaper" => "matte",
+            _ if old["glassBlur"].as_f64().is_some_and(|blur| blur < 18.0) => "liquid",
+            _ => "frosted",
+        }),
+        Some("classic" | "solid") => Some("solid"),
+        _ => None,
+    };
+    let opacity = if is_glass {
+        Some(json!((old["glassIntensity"].as_f64().unwrap_or(25.0) / 100.0).clamp(0.2, 1.0)))
+    } else if material == Some("solid") {
+        Some(json!(within(&old["opacity"], 50.0, 100.0).unwrap_or(100.0) / 100.0))
+    } else {
+        share("opacity", 35.0, 50.0, 100.0)
+    };
     let is_onyx = old["uiSkin"] == "onyx" && old["panelFade"].is_null();
     let fades = is_onyx || old["panelFade"] == true;
+    let fade = if fades {
+        Some(Value::from(true))
+    } else if old["panelFade"] == false {
+        Some(Value::from(false))
+    } else {
+        None
+    };
     let faded = |key: &str, usual: f64, least: f64| {
         fades.then(|| json!((old[key].as_f64().unwrap_or(usual) / 100.0).clamp(least, 1.0)))
     };
-    let floor = if old["appearanceMode"] == "liquidGlass" { ("panelFadeFloorGlass", 40.0) } else { ("panelFadeFloor", 100.0) };
+    let floor = if is_glass { ("panelFadeFloorGlass", 40.0) } else { ("panelFadeFloor", 100.0) };
     let fade_color = match old["themeMode"].as_str() {
         Some("light") => ("panelFadeTintColorLight", 0xf5_f8ff),
         _ => ("panelFadeTintColor", 0x18_1b23),
@@ -275,8 +294,8 @@ fn look(old: &Value) -> Map<String, Value> {
         ("custom_font", old["customFontId"].as_str().filter(|id| !id.is_empty() && id.len() <= 80 && old["fontFamily"] == "custom").map(Value::from)),
         ("font_scale", share("fontScale", 100.0, 85.0, 125.0)),
         ("material", material.map(Value::from)),
-        ("opacity", if material.is_some() { strength } else { share("opacity", 100.0, 50.0, 100.0) }),
-        ("fade", fades.then_some(Value::from(true))),
+        ("opacity", opacity),
+        ("fade", fade),
         ("fade_start", faded("panelFadeStart", 45.0, 0.0).map(|start| json!(start.as_f64().unwrap_or(0.45).min(0.9)))),
         ("fade_end", faded("panelFadeEnd", 96.0, 0.1)),
         ("fade_floor", faded(floor.0, floor.1, 0.0)),
