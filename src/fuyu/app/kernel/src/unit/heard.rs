@@ -7,7 +7,7 @@ use tokio::time::{Duration, Instant};
 use super::{Afresh, Msg, Outgoing, Phase, Unit, Waiting, is_fresh};
 use crate::{
     hub::Publish,
-    news::News,
+    news::{EditOrigin, News},
     shared::{STATE, Shared},
 };
 
@@ -217,8 +217,12 @@ impl Unit {
                 }
             }
             Outbound::Edit { surface, key, edit } => {
+                if !self.open() || self.is_closing() { return; }
+                let Some(package) = &self.package else { return };
+                let Some(origin) = EditOrigin::capture(&self.shared, package, &self.status, self.run) else { return };
                 self.shared.tell(News::Edit {
                     plugin: Arc::clone(&self.id),
+                    origin,
                     surface,
                     key,
                     edit,
