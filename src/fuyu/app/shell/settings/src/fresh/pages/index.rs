@@ -402,6 +402,9 @@ impl Index {
     }
 
     pub(in crate::fresh) fn usual(&self, id: &str) -> Vec<(SharedString, [Value; 2])> {
+        if Self::on_page_only(id) {
+            return Vec::new();
+        }
         let one = [SharedString::from(id.to_owned())];
         let ids = self.together.get(id).map_or(&one[..], Vec::as_slice);
         ids.iter().filter_map(|id| {
@@ -413,8 +416,16 @@ impl Index {
         self.turns.get(id)
     }
 
+    pub(in crate::fresh) fn on_page_only(id: &str) -> bool {
+        match (super::page_of(id), super::field_of(id)) {
+            (old::DESKTOP, Some(key)) => crate::desktop::is_card(key),
+            (crate::fresh::open_apps::PAGE, Some("island/scenes.apps" | "island/scenes.never_fullscreen")) => true,
+            _ => false,
+        }
+    }
+
     pub(in crate::fresh) fn can_restore(&self, id: &str) -> bool {
-        self.together.contains_key(id) || self.values.contains_key(id)
+        !Self::on_page_only(id) && (self.together.contains_key(id) || self.values.contains_key(id))
     }
 
     pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
