@@ -115,9 +115,9 @@ impl Unit {
         let Some(code) = package.code.clone() else {
             return;
         };
-        let active = Arc::new(crate::copy::Run::new(Arc::clone(&package)));
-        lock(&self.shared.launched).insert(Arc::clone(&self.id), Arc::clone(&active));
         self.run += 1;
+        let active = Arc::new(crate::copy::Run::new(Arc::clone(&package), &self.status, self.run));
+        lock(&self.shared.launched).insert(Arc::clone(&self.id), Arc::clone(&active));
         self.unsaved.told = false;
         self.unsaved.too_large = false;
         self.phase = Phase::Launching;
@@ -471,7 +471,17 @@ impl Unit {
         }
     }
 
+    fn revoke_edits(&self) {
+        if let Some(package) = &self.package
+            && let Some(run) = lock(&self.shared.launched).get(&self.id)
+            && run.matches(&self.status, self.run, package)
+        {
+            run.stopping.store(true, Ordering::SeqCst);
+        }
+    }
+
     pub(super) fn stop(&mut self, then: After) {
+        self.revoke_edits();
         self.phase = Phase::Stopping {
             by: Instant::now() + self.shared.limits.stop,
             then,
@@ -565,6 +575,7 @@ impl Unit {
             return;
         }
         if !self.is_closing() {
+            self.revoke_edits();
             self.show(Status::Updating);
         }
         if still || cut {

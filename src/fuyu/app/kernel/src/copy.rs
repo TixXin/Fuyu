@@ -1,20 +1,30 @@
 use std::{
     path::Path,
-    sync::{Arc, OnceLock, Weak},
+    sync::{Arc, Mutex, OnceLock, Weak, atomic::AtomicBool},
 };
 
-use crate::{Kernel, MANIFEST, News, Package, Source, files, lock, shared::Shared};
+use crate::{Kernel, MANIFEST, News, Package, Source, Status, files, lock, shared::Shared};
 
 pub(crate) type Verify = Arc<dyn Fn(&Package) -> Option<String> + Send + Sync>;
 
 pub(crate) struct Run {
     pub package: Arc<Package>,
     pub digest: OnceLock<String>,
+    pub unit: Weak<Mutex<Status>>,
+    number: u64,
+    pub stopping: AtomicBool,
 }
 
 impl Run {
-    pub fn new(package: Arc<Package>) -> Self {
-        Self { package, digest: OnceLock::new() }
+    pub fn new(package: Arc<Package>, unit: &Arc<Mutex<Status>>, number: u64) -> Self {
+        Self {
+            package, digest: OnceLock::new(), unit: Arc::downgrade(unit), number,
+            stopping: AtomicBool::new(false),
+        }
+    }
+
+    pub fn matches(&self, unit: &Arc<Mutex<Status>>, number: u64, package: &Arc<Package>) -> bool {
+        self.number == number && self.unit.ptr_eq(&Arc::downgrade(unit)) && Arc::ptr_eq(&self.package, package)
     }
 }
 

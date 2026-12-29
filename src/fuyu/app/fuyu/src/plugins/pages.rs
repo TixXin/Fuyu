@@ -151,9 +151,13 @@ impl Bridge {
                     self.render(at, cx);
                 }
             }
-            News::Edit { plugin, surface, key, edit } => {
+            News::Edit { plugin, origin, surface, key, edit } => {
                 if let Some((at, view, own)) = self.target(&At { plugin, surface }) {
-                    self.in_face(&at, own, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.edit(&key, edit, window, cx)));
+                    self.in_face(&at, own, window, cx, |window, cx| {
+                        if self.kernel().is_some_and(|kernel| origin.is_current(&kernel, &at.plugin)) {
+                            view.update(cx, |page, cx| page.edit(&key, edit, window, cx));
+                        }
+                    });
                 }
             }
             News::Live { plugin, name, seq, value } => self.live_put(plugin, name, seq, value, cx),

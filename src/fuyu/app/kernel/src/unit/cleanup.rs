@@ -10,7 +10,7 @@ impl Unit {
     pub(super) async fn end_run(&mut self, by_itself: bool) {
         if let Some(package) = &self.package {
             let mut launched = lock(&self.shared.launched);
-            if launched.get(&self.id).is_some_and(|run| std::sync::Arc::ptr_eq(package, &run.package)) {
+            if launched.get(&self.id).is_some_and(|run| run.matches(&self.status, self.run, package)) {
                 launched.remove(&self.id);
             }
         }
