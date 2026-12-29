@@ -1,12 +1,19 @@
 use std::collections::{HashMap, HashSet};
 
-use app_kit::{Lang, Radius, Size, Theme, Tone, smaller, text::Text, unit};
+#[cfg(test)]
+use app_kit::{Lang, Theme, smaller};
+#[cfg(test)]
+use gpui::IntoElement;
 use app_render::{Page, PagePicture};
 use app_shell_core::board::{layout::Layout, size::WidgetSize};
 use app_shell_ui::board::Piece;
 use fuyu_api::{Frame, Point};
 use fuyu_view::Node;
-use gpui::{AnyElement, AnyWindowHandle, App, Entity, IntoElement, ParentElement, SharedString, Styled, Window, WindowId, div};
+use gpui::{AnyElement, AnyWindowHandle, App, Entity, SharedString, Window, WindowId};
+
+mod history;
+
+use history::Preview;
 
 use super::{
     bridge::{At, Bridge},
@@ -35,44 +42,6 @@ struct Last {
     size: WidgetSize,
     revision: u64,
     picture: PagePicture,
-}
-
-enum Preview {
-    Current(Entity<Page>),
-    Last(PagePicture),
-}
-
-impl Preview {
-    fn element(self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-        let picture = match self {
-            Self::Current(page) => return Page::picture_of(&page, window, cx),
-            Self::Last(picture) => picture.element(window, cx),
-        };
-        let theme = Theme::of(cx);
-        let caption = match theme.lang {
-            Lang::Zh => "上次画面",
-            Lang::En => "Last preview",
-        };
-        let scale = f32::from(unit(1.0).to_pixels(window.rem_size())).max(f32::EPSILON);
-        let label = div()
-            .absolute()
-            .right_0()
-            .bottom_0()
-            .max_w_full()
-            .px(theme.space(Size::Xs))
-            .rounded(theme.radius(Radius::Small))
-            .bg(theme.colors.popup)
-            .child(Text::plain("last-preview", caption).size(Size::Xs).paint(Tone::Plain));
-        Some(
-            div()
-                .relative()
-                .size_full()
-                .overflow_hidden()
-                .child(picture)
-                .child(smaller(1.0 / scale, label))
-                .into_any_element(),
-        )
-    }
 }
 
 #[derive(Default)]
