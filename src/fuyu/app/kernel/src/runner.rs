@@ -3,7 +3,13 @@ use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
 pub const BATCH_LIMIT: usize = fuyu_api::MESSAGE_LIMIT;
 
 pub const fn supports_runtime(runtime: fuyu_api::PluginRuntime) -> bool {
-    matches!(runtime, fuyu_api::PluginRuntime::Rust | fuyu_api::PluginRuntime::Node)
+    match runtime {
+        fuyu_api::PluginRuntime::Rust => true,
+        fuyu_api::PluginRuntime::Node => cfg!(any(
+            all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64")),
+            all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")),
+        )),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -81,4 +87,19 @@ pub trait Runner: Send + Sync + 'static {
     }
 
     fn launch(&self, launch: Launch, hears: Arc<dyn Hears>) -> Launching<'_>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn supports_runtime_matches_supported_node_platforms() {
+        assert!(supports_runtime(fuyu_api::PluginRuntime::Rust));
+        let expected_node = cfg!(any(
+            all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64")),
+            all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")),
+        ));
+        assert_eq!(supports_runtime(fuyu_api::PluginRuntime::Node), expected_node);
+    }
 }

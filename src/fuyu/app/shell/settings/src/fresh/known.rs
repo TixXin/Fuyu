@@ -19,6 +19,7 @@ use crate::{
 #[derive(Default)]
 pub(super) struct Known {
     pub(super) facts: Facts,
+    pub(super) offered_shop: Option<crate::OfferedShop>,
     pub(super) switches: crate::PluginSwitches,
     pub(super) keys: crate::CommandKeys,
     pub(super) plugins: BTreeMap<String, Result<super::plugin_edit::Owner, PluginPatchError>>,
@@ -53,6 +54,10 @@ impl Known {
         let (language, language_error) = source.language();
         let states = source.plugin_states();
         let (FreshFacts { mut facts, snapshots }, switches, keys) = source.fresh_facts_with_commands();
+        let offered_shop = source.shop_with_offers();
+        if let Some(offered) = &offered_shop {
+            facts.shop = Some(offered.shop().clone());
+        }
         let desktop = source.desktop().0;
         let island = source.island_snapshot();
         let (wings, wings_error) = source.wings();
@@ -64,6 +69,7 @@ impl Known {
         }).collect();
         Self {
             facts,
+            offered_shop,
             switches,
             keys,
             plugins,

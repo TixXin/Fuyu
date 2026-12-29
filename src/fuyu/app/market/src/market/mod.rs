@@ -101,6 +101,7 @@ struct Now {
     known: BTreeMap<String, Known>,
     chosen: Chosen,
     doing: BTreeMap<String, Doing>,
+    cancels: BTreeMap<String, Arc<putting::Stop>>,
     retrying: BTreeSet<String>,
     using_node: BTreeSet<String>,
     node_failures: BTreeMap<String, crate::node::Failure>,

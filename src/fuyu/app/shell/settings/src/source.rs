@@ -551,6 +551,8 @@ pub trait Source: Send + Sync + 'static {
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
 
+    fn cancel_put(&self, _plugin: &str) {}
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         None
     }

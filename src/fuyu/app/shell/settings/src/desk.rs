@@ -715,6 +715,10 @@ impl Source for Desk {
         })
     }
 
+    fn cancel_put(&self, plugin: &str) {
+        if let Ok(seller) = self.seller() { seller.cancel_put(plugin); }
+    }
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         let reader = self.seller.lock().unwrap_or_else(PoisonError::into_inner).as_ref()?.reader.clone()?;
         Some(reader.read())

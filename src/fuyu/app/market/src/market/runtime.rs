@@ -75,6 +75,19 @@ impl Market {
         Ok(NodeCache { bytes, installed: usage.installed, removable })
     }
 
+    pub async fn prepare_node_now(&self) -> Result<Program, Failure> {
+        let node = self.node.as_ref().map_err(Clone::clone)?;
+        if self.node_running.get().is_none() {
+            return Err(Failure::Worker("Node 宿主未连接 / Node host not connected".into()));
+        }
+        let result = self.follow_node(node, None, node.prepare()).await;
+        (self.tell)();
+        if result.is_ok() {
+            self.wake_node_plugins().await;
+        }
+        result
+    }
+
     pub async fn import_node(&self, archive: &Path) -> Result<Program, Failure> {
         let result = self.import_archive(archive).await;
         (self.tell)();

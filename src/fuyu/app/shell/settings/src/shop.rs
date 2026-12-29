@@ -85,6 +85,8 @@ pub trait Seller: Send + Sync + 'static {
 
     fn put(&self, plugin: &str, also_moved: bool) -> Doing;
 
+    fn cancel_put(&self, _plugin: &str) {}
+
     fn check(&self) -> Doing;
 
     fn update_by_itself(&self, on: bool) -> Result<(), String>;

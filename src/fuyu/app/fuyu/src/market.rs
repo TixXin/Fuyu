@@ -3,8 +3,8 @@ mod node;
 use std::{path::Path, sync::Arc};
 
 use app_kernel::{Kernel, Patience};
-use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Place, Setup, State, Stuck};
-use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
+use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, OfferError, OfferedShelf, Place, Setup, State, Stuck};
+use app_shell_settings::{Doing, Going, Good, Hitch, Moved, PutError, Seller, Shop, ShopListing, ShopReader, Stock, good_icon};
 use app_system_net::Net;
 use futures::channel::mpsc::UnboundedSender;
 use tokio::runtime::Handle;
@@ -52,10 +52,30 @@ pub struct Stall {
     pub runtime: Handle,
 }
 
-impl Stall {
-    fn run(&self, work: impl Future<Output = ()> + Send + 'static) -> Doing {
-        let work = self.runtime.spawn(work);
-        Box::pin(async move { work.await.map_err(|error| error.to_string()) })
+fn put_error(error: OfferError) -> PutError {
+    match error {
+        OfferError::Stale => PutError::Stale,
+        OfferError::NeedsConfirmation(was) => PutError::NeedsConfirmation(moved(was)),
+        OfferError::Failed(Stuck::Busy) => PutError::Busy,
+        OfferError::Failed(Stuck::NothingNewer | Stuck::Expired) => PutError::Stale,
+        OfferError::Failed(Stuck::Moved(was)) => PutError::NeedsConfirmation(moved(was)),
+        OfferError::Failed(Stuck::Disk(why)) => PutError::WriteFailed(why),
+        OfferError::Failed(why) => PutError::Failed(hitch(&why).unwrap_or_else(|| Hitch::Other(why.to_string()))),
+    }
+}
+
+fn listing_of(shelf: OfferedShelf) -> ShopListing<Offer> {
+    ShopListing {
+        stock: match shelf.state {
+            State::Never => Stock::Never,
+            State::Ready => Stock::Ready,
+            State::TooOld => Stock::TooOld,
+        },
+        rows: shelf.items.into_iter().map(|(item, offer)| (good(item), offer)).collect(),
+        by_itself: shelf.by_itself,
+        is_checking: shelf.is_checking,
+        checked: shelf.checked.and_then(|at| at.try_into().ok()),
+        hitch: shelf.trouble.as_ref().and_then(hitch),
     }
 }
 
@@ -109,6 +129,35 @@ fn good(item: Item) -> Good {
 }
 
 impl Seller for Stall {
+    fn shop_reader(self: Arc<Self>) -> Option<ShopReader> {
+        let read_market = Arc::clone(&self.market);
+        let put_market = Arc::clone(&self.market);
+        let runtime = self.runtime.clone();
+        Some(ShopReader::new(
+            move || listing_of(read_market.shelf_with_offers()),
+            Offer::same_candidate,
+            Offer::confirm_move,
+            move |offer| {
+                let market = Arc::clone(&put_market);
+                let task = runtime.spawn(async move {
+                    match market.put_offer(&offer).await {
+                        Ok(version) => {
+                            log::info!("installed plugin version {version} from the market");
+                            Ok(version)
+                        }
+                        Err(why) => {
+                            log::warn!("plugin was not installed from the market: {why:?}");
+                            Err(put_error(why))
+                        }
+                    }
+                });
+                Box::pin(async move {
+                    task.await.map_err(|error| PutError::Failed(Hitch::Other(error.to_string())))?
+                })
+            },
+        ))
+    }
+
     fn node_manager(self: Arc<Self>) -> Option<Arc<dyn app_shell_settings::NodeManager>> {
         Some(self)
     }
@@ -132,21 +181,34 @@ impl Seller for Stall {
     fn put(&self, plugin: &str, also_moved: bool) -> Doing {
         let (market, plugin) = (Arc::clone(&self.market), plugin.to_owned());
         let agreed = if also_moved { Agreed::AlsoMoved } else { Agreed::Pressed };
-        self.run(async move {
+        let work = self.runtime.spawn(async move {
             match market.put(&plugin, Patience::User, agreed).await {
-                Ok(version) => log::info!("{plugin} {version} is installed from the market"),
-                Err(why) => log::warn!("{plugin} was not installed from the market: {why}"),
+                Ok(version) => {
+                    log::info!("{plugin} {version} is installed from the market");
+                    Ok(())
+                }
+                Err(why) => {
+                    log::warn!("{plugin} was not installed from the market: {why}");
+                    Err(why.to_string())
+                }
             }
-        })
+        });
+        Box::pin(async move { work.await.map_err(|error| error.to_string())? })
+    }
+
+    fn cancel_put(&self, plugin: &str) {
+        self.market.cancel(plugin);
     }
 
     fn check(&self) -> Doing {
         let market = Arc::clone(&self.market);
-        self.run(async move {
-            if let Err(why) = market.refresh().await {
+        let work = self.runtime.spawn(async move {
+            market.refresh().await.map_err(|why| {
                 log::warn!("the market: {why}");
-            }
-        })
+                why.to_string()
+            })
+        });
+        Box::pin(async move { work.await.map_err(|error| error.to_string())? })
     }
 
     fn update_by_itself(&self, on: bool) -> Result<(), String> {
@@ -200,5 +262,16 @@ mod tests {
         assert_eq!(hitch(&Stuck::Busy), None);
         assert_eq!(hitch(&Stuck::Moved(Was::Signer)), Some(Hitch::Moved(Moved::Signer)));
         assert_eq!(hitch(&Stuck::NotTrusted("a key and an address".into())), Some(Hitch::NotTrusted));
+    }
+
+    #[test]
+    fn offer_errors_are_forwarded_without_swallowing() {
+        assert_eq!(put_error(OfferError::Stale), PutError::Stale);
+        assert_eq!(put_error(OfferError::NeedsConfirmation(Was::Repository)), PutError::NeedsConfirmation(Moved::Repository));
+        assert_eq!(put_error(OfferError::Failed(Stuck::Busy)), PutError::Busy);
+        assert_eq!(put_error(OfferError::Failed(Stuck::NothingNewer)), PutError::Stale);
+        assert_eq!(put_error(OfferError::Failed(Stuck::Expired)), PutError::Stale);
+        assert_eq!(put_error(OfferError::Failed(Stuck::Disk("full".into()))), PutError::WriteFailed("full".into()));
+        assert_eq!(put_error(OfferError::Failed(Stuck::Offline("down".into()))), PutError::Failed(Hitch::Offline));
     }
 }
