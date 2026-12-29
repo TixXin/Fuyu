@@ -38,7 +38,14 @@ impl FreshSettings {
         match page {
             pages::GESTURES | super::open_apps::PAGE => self.way_now(page, lang).or_else(|| (page == pages::GESTURES).then(|| Word::NoteGestures.text(lang).to_owned())),
             pages::WINDOW_KEYS => Some(Word::NoteWindowKeys.text(lang).to_owned()),
-            pages::SOURCES => counted(Word::NoteSources, self.known.notices.source_count()),
+            pages::SOURCES => {
+                if self.known.notices.catalog_missing() {
+                    Some(Word::NoticeCatalogMissing.text(lang).to_owned())
+                } else {
+                    counted(Word::NoteSources, self.known.notices.source_count())
+                        .or_else(|| Some(Word::NoticeEmpty.text(lang).to_owned()))
+                }
+            }
             pages::PLUGIN_KEYS => counted(Word::NotePluginKeys, self.known.facts.commands.iter().filter(|one| one.plugin != island_keys::OWNER).count()),
             _ => None,
         }
@@ -48,7 +55,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let mut rows = pages::inside(&self.at)
             .map(|(id, icon, word, _)| (id, icon, word, self.link_note(id, lang)))
-            .filter(|(id, _, _, note)| note.is_some() || !matches!(*id, pages::SOURCES | pages::PLUGIN_KEYS))
+            .filter(|(id, _, _, note)| note.is_some() || *id != pages::PLUGIN_KEYS)
             .peekable();
         rows.peek()?;
         let tiles = rows.enumerate().map(|(at, (id, icon, word, note))| {

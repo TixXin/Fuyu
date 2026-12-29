@@ -55,6 +55,16 @@ impl Snapshot {
         self.sources.len()
     }
 
+    pub(super) fn catalog_missing(&self) -> bool {
+        self.raw.as_ref().is_some_and(|raw| raw.sources().is_none())
+    }
+
+    pub(super) fn source_label(&self, plugin: &str, id: &str, lang: Lang) -> Option<SharedString> {
+        let wanted = format!("{plugin}#{id}");
+        let labels = sources::labels(&self.sources, lang);
+        self.sources.iter().zip(labels).find(|(offer, _)| offer.key == wanted).map(|(_, label)| label)
+    }
+
     fn problem(&self) -> Option<Word> {
         if self.raw.is_some() && self.seconds() == NoticeSeconds::Unreadable {
             Some(Word::NoticeUnread)
@@ -271,10 +281,20 @@ impl Page {
         self.reconcile(snapshot);
     }
 
+    fn push_older(&mut self, prior: (SharedString, Change)) {
+        if self.older.len() >= super::undo::MOST {
+            let excess = self.older.len() + 1 - super::undo::MOST;
+            self.older.drain(0..excess);
+        }
+        self.older.push(prior);
+    }
+
     fn reconcile(&mut self, snapshot: &Snapshot) {
         self.revision += 1;
         if snapshot.problem().is_some() {
-            self.older.extend(self.undo.take());
+            if let Some(prior) = self.undo.take() {
+                self.push_older(prior);
+            }
             return;
         }
         let stands = |(_, change): &(SharedString, Change)| change.same_original(snapshot);
@@ -314,7 +334,9 @@ impl Page {
                 self.undo = None;
             } else {
                 let next = (key.clone(), Change { from: Arc::clone(after), target: change.original(), undo: true });
-                self.older.extend(self.undo.replace(next));
+                if let Some(prior) = self.undo.replace(next) {
+                    self.push_older(prior);
+                }
             }
         } else if !attempt.can_retry(snapshot) {
             self.undo = self.undo.take().filter(|(saved, _)| saved != key);

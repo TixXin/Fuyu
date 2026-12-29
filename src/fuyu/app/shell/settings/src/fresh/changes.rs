@@ -152,9 +152,13 @@ impl FreshSettings {
     pub(super) fn say_problem_of(&mut self, name: &str, what: Word, why: &str, cx: &mut Context<Self>) {
         let lang = app_kit::Theme::of(cx).lang;
         let what = what.text(lang);
+        let cleaned = || {
+            let home = std::env::var("HOME").ok().or_else(|| std::env::var("USERPROFILE").ok());
+            app_kernel::redacted(why.trim(), home.as_deref()).into()
+        };
         self.problem = Some(Problem {
             what: if name.is_empty() { what.into() } else { format!("{name} · {what}").into() },
-            why: in_words(why).map_or_else(|| why.trim().to_owned().into(), |word| word.shared(lang)),
+            why: in_words(why).map_or_else(cleaned, |word| word.shared(lang)),
             is_note: false,
         });
         cx.notify();

@@ -33,8 +33,8 @@ impl Change {
         })
     }
 
-    fn title(&self, lang: Lang) -> SharedString {
-        let title = self.target.title(lang);
+    fn title(&self, snapshot: &Snapshot, lang: Lang) -> SharedString {
+        let title = self.target.title(snapshot, &self.from, lang);
         if let Some(kind) = self.runtime() {
             return format!("{title} · {}", kind.text(lang)).into();
         }
@@ -170,9 +170,9 @@ impl Attempt {
             if seconds {
                 return message;
             }
-            return format!("{} · {message}", self.change.title(lang)).into();
+            return format!("{} · {message}", self.change.title(snapshot, lang)).into();
         }
-        let title = self.change.title(lang);
+        let title = self.change.title(snapshot, lang);
         format!("{title} · {}", self.headline(lang)).into()
     }
 }
@@ -258,13 +258,13 @@ impl Page {
         &self, key: SharedString, attempt: &Attempt, snapshot: &Snapshot, lang: Lang, detached: bool,
     ) -> Field {
         let (reason, next) = self.choices(&key, attempt, snapshot);
-        let title = attempt.change.title(lang);
+        let title = attempt.change.title(snapshot, lang);
         let message = attempt.message(snapshot, lang, true);
         let keep = match next {
             Some(Action::Apply | Action::Retry) => Word::NoticeKeepCurrent,
             _ => Word::Close,
         };
-        let keep = self.action(&key, Action::Keep, keep, &message, lang);
+        let keep = self.action(&key, Action::Keep, keep, &message, snapshot, lang);
         let apply = next.map(|action| {
             let word = match action {
                 Action::Apply => Word::NoticeApplyMine,
@@ -272,7 +272,7 @@ impl Page {
                 _ if attempt.change.undo => Word::RetryUndo,
                 _ => Word::RetrySetting,
             };
-            self.action(&key, action, word, &message, lang)
+            self.action(&key, action, word, &message, snapshot, lang)
         });
         let cancel = self.handler(&key, Action::Keep);
         let anchor = self.focus.anchor(&key);
@@ -337,7 +337,7 @@ impl Page {
     }
 
     fn action(
-        &self, key: &SharedString, action: Action, word: Word, message: &str, lang: Lang,
+        &self, key: &SharedString, action: Action, word: Word, message: &str, snapshot: &Snapshot, lang: Lang,
     ) -> impl Fn() -> Button + use<> {
         let handler = self.handler(key, action);
         let revision = if action == Action::Apply {
@@ -346,7 +346,7 @@ impl Page {
             self.focus.issue(key).map_or(self.revision, |issue| issue.revision)
         };
         let id = SharedString::from(format!("{key}/{revision}-{action:?}"));
-        let title = self.attempts[key].change.title(lang);
+        let title = self.attempts[key].change.title(snapshot, lang);
         let confirm = format!("{} · {title} · {message}", Word::NoticeConfirm.text(lang));
         let disabled = self.reading;
         move || {
@@ -391,12 +391,12 @@ impl FreshSettings {
         let snapshot = &self.known.notices;
         let message = match attempt {
             Some(attempt) => attempt.status(snapshot, lang),
-            None => page.undo.as_ref()?.1.title(lang),
+            None => page.undo.as_ref()?.1.title(snapshot, lang),
         };
         let also_saved = saved.filter(|_| issue.is_some() && pending.is_none()).map(|saved| saved.status(snapshot, lang));
         let review = issue.map(|(key, count)| {
             let attempt = &page.attempts[key];
-            let title = attempt.change.title(lang);
+            let title = attempt.change.title(snapshot, lang);
             let label = if count == 1 && page.choices(key, attempt, snapshot).1.is_none() {
                 Word::PluginDetails.text(lang).to_owned()
             } else if count == 1 {
@@ -429,7 +429,7 @@ impl FreshSettings {
             let name = match change.target {
                 Setting::Paused(true) => format!("{} · {}", label.text(lang), Word::NoticePause.text(lang)),
                 Setting::Paused(false) => format!("{} · {}", label.text(lang), Word::NoticeResume.text(lang)),
-                _ => format!("{} · {} · {}", label.text(lang), change.title(lang), change.target.label(lang)),
+                _ => format!("{} · {} · {}", label.text(lang), change.title(snapshot, lang), change.target.label(lang)),
             };
             Button::undo("undo-notice", label.shared(lang), self.undo_keys(UndoOf::Page, cx)).name(name).disabled(page.reading)
                 .on_press(move |window, cx| handler(window, cx))
@@ -452,7 +452,7 @@ impl FreshSettings {
                 Setting::Paused(true) => Word::NoticePauseShort.shared(lang),
                 Setting::Paused(false) => Word::NoticeResumeShort.shared(lang),
                 Setting::Bell(_) => Word::NoticeIslandBell.shared(lang),
-                _ => attempt.change.title(lang),
+                _ => attempt.change.title(snapshot, lang),
             };
             Some(format!("{item} · {state}").into())
         }).unwrap_or(message);

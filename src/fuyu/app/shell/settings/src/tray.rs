@@ -96,9 +96,27 @@ const fn style_title() -> Say {
 }
 
 pub fn sections(now: &TraySettings, cards: &[Offer], lang: Lang) -> Vec<Section> {
+    let hidden_hint = if now.visible {
+        SharedString::default()
+    } else {
+        say(
+            if cfg!(target_os = "macos") {
+                (
+                    "菜单栏图标已隐藏，下面的卡片样式和插件卡片将在重新显示图标后生效",
+                    "The menu bar icon is hidden. The card style and plugin cards below apply once the icon is shown again",
+                )
+            } else {
+                (
+                    "托盘图标已隐藏，下面的卡片样式和插件卡片将在重新显示图标后生效",
+                    "The tray icon is hidden. The card style and plugin cards below apply once the icon is shown again",
+                )
+            },
+            lang,
+        )
+    };
     let main = Section {
         title: say(icon_section(), lang),
-        hint: SharedString::default(),
+        hint: hidden_hint,
         fields: vec![
             Field::new(
                 key(VISIBLE),
@@ -149,13 +167,23 @@ pub fn sections(now: &TraySettings, cards: &[Offer], lang: Lang) -> Vec<Section>
         main,
         Section {
             title: say(("插件卡片", "Plugin cards"), lang),
-            hint: say(
-                (
-                    "按打开的先后排列，最多同时显示 4 张",
-                    "Shown in the order you turn them on, up to 4 at once",
-                ),
-                lang,
-            ),
+            hint: if now.visible {
+                say(
+                    (
+                        "按打开的先后排列，最多同时显示 4 张",
+                        "Shown in the order you turn them on, up to 4 at once",
+                    ),
+                    lang,
+                )
+            } else {
+                say(
+                    (
+                        "图标隐藏期间仍可预先调整（最多 4 张），重新显示图标后生效",
+                        "You can adjust these while the icon is hidden (up to 4); they apply once it is shown again",
+                    ),
+                    lang,
+                )
+            },
             fields,
         },
     ]

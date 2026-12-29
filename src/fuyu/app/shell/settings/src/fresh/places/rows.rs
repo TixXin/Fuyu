@@ -61,7 +61,7 @@ pub(super) fn docked(known: &Known, page: &str) -> Dock {
     known.island.layout.dock(page, sides(known))
 }
 
-fn is_on_top(known: &Known, page: &str) -> bool {
+pub(super) fn is_on_top(known: &Known, page: &str) -> bool {
     island::is_page_on(&known.island, page) && docked(known, page) == Dock::Top
 }
 
@@ -84,10 +84,26 @@ fn switches(known: &Known, way: &str, offer: &Offer, lang: Lang) -> Vec<Switch> 
         let own = |offer: &Offer| owner(&offer.key, &known.facts.cards);
         let mine = own(offer);
         let is_alone = known.facts.pages.iter().filter(|page| own(page) == mine).count() == 1;
+        let top_count = known.facts.pages.iter().filter(|page| is_on_top(known, &page.key)).count();
+        let on_top = is_on_top(known, key);
         return SIDES.into_iter().filter(|(_, dock, _)| is_there(*dock)).map(|(id, dock, word)| {
             let side = word.text(lang);
             let title = if is_alone { side.to_owned() } else { format!("{title} · {side}") };
-            Switch::new(format!("{id}:{key}"), title, is_shown && docked(known, key) == dock)
+            let on = is_shown && docked(known, key) == dock;
+            let blocked = if !on && on_top && top_count <= 1 {
+                Some(Word::PlacesKeepOne)
+            } else if !on {
+                let mut layout = known.island.layout.clone();
+                layout.set_dock(key, dock);
+                (layout.clone().cleaned().docks != layout.docks).then_some(Word::DockFull)
+            } else {
+                None
+            };
+            let made = Switch::new(format!("{id}:{key}"), title, on);
+            match blocked {
+                Some(word) => made.blocked(word.shared(lang)),
+                None => made,
+            }
         }).collect();
     }
     let (on, blocked) = match way {
@@ -216,5 +232,26 @@ mod tests {
         assert_eq!(side_of("right:demo/timer#a"), Some((Dock::Right, "demo/timer#a")));
         known.island.layout.set_hidden("demo/timer#a", true);
         assert!(on(&known, WINGS).is_empty());
+    }
+
+    #[test]
+    fn wing_switches_keep_one_page_on_the_island_and_respect_dock_limit() {
+        let mut known = Known::default();
+        let facts = std::sync::Arc::make_mut(&mut known.facts);
+        facts.cards = vec![card("demo/timer")];
+        facts.pages = vec![crate::tests::source::offer("demo/timer#only")];
+        known.wings.right.on = true;
+        let rows = made(&known, None, Lang::En, str::to_owned).rows;
+        let at = columns(&known).iter().position(|one| *one == WINGS).unwrap();
+        assert_eq!(rows[0].cells[at][0].blocked, Word::PlacesKeepOne.shared(Lang::En));
+
+        let facts = std::sync::Arc::make_mut(&mut known.facts);
+        facts.pages.push(crate::tests::source::offer("demo/timer#second"));
+        for idx in 0..64 {
+            known.island.layout.set_dock(&format!("demo/other#{idx:02}"), Dock::Left);
+        }
+        let rows = made(&known, None, Lang::En, str::to_owned).rows;
+        let first = rows[0].cells[at].iter().find(|one| one.id == "right:demo/timer#only").unwrap();
+        assert_eq!(first.blocked, Word::DockFull.shared(Lang::En));
     }
 }

@@ -56,7 +56,7 @@ impl FreshSettings {
     pub(super) fn body_spec(&self, theme: &Theme) -> Option<FormSpec> {
         let lang = theme.lang;
         let sections = match self.at.as_ref() {
-            GENERAL => self.general.sections(&self.known, lang),
+            GENERAL => self.general.sections(&self.known, self.source.login_saves().is_some(), lang),
             page if pages::is_look(page) => self.appearance.brief_sections(&self.known.look.on(self.side_shown()), page, lang),
             page if pages::is_size(page) => {
                 let mut spec = self.topic_spec(theme)?;
@@ -155,6 +155,6 @@ impl FreshSettings {
                     .pb(bottom)
                     .child(column),
             );
-        div().size_full().flex().flex_col().child(scroll).children(latest.map(docked)).into_any_element()
+        div().size_full().flex().flex_col().child(scroll).children(latest.map(docked)).child(self.confirm_dialog(theme, cx)).into_any_element()
     }
 }

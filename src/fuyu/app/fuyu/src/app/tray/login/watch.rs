@@ -48,4 +48,11 @@ impl LoginItem for Watched {
         drop(self.events.unbounded_send(Event::Autostart(LoginEvent(Report::Written(revision)))));
         result
     }
+
+    fn open_settings(&self) -> bool {
+        if self.changes.stopped() {
+            return false;
+        }
+        self.item.open_settings()
+    }
 }

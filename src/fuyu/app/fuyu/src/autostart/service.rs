@@ -47,4 +47,8 @@ impl ServiceAutostart {
         }
         Ok(self.standing())
     }
+
+    pub(super) fn show_the_switch(&self) {
+        self.0.show_the_switch();
+    }
 }

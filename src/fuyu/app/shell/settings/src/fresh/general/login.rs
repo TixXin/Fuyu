@@ -13,16 +13,27 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-pub(super) fn field(now: Option<AtLogin>, lang: Lang) -> Field {
+pub(super) fn field(now: Option<AtLogin>, has_backend: bool, lang: Lang) -> Field {
     let (label, help) = match now {
+        None if !has_backend => {
+            return Field::new(
+                startup::KEY,
+                Word::AtLogin.shared(lang),
+                Control::Status {
+                    text: text(lang, "此副本不支持登录启动", "Unavailable for this copy"),
+                    tone: Tone::Dim,
+                },
+            );
+        }
         None => return unread(startup::KEY, Word::AtLogin, Word::LoginUnknown, lang),
         Some(AtLogin::On | AtLogin::Off) => {
             let control = Control::Toggle(now == Some(AtLogin::On));
             return Field::new(startup::KEY, Word::AtLogin.shared(lang), control).default(Value::Flag(false));
         }
-        Some(AtLogin::Blocked) if cfg!(target_os = "macos") => {
-            return unread(startup::KEY, Word::AtLogin, Word::LoginPendingMac, lang);
-        }
+        Some(AtLogin::Blocked) if cfg!(target_os = "macos") => (
+            text(lang, "打开登录项", "Open Login Items"),
+            Word::LoginPendingMac.shared(lang),
+        ),
         Some(AtLogin::Blocked) => (
             text(lang, "重新启用", "Enable"),
             text(lang, "Windows 已在「启动应用」中停用浮屿", "Windows disabled Fuyu in Startup apps"),
@@ -130,7 +141,32 @@ impl FreshSettings {
             return;
         }
         let now = self.known.facts.at_login;
-        if now.is_none() || (cfg!(target_os = "macos") || self.general.awaiting_approval) && now == Some(AtLogin::Blocked) {
+        if now.is_none() && self.source.login_saves().is_none() {
+            return;
+        }
+        if cfg!(target_os = "macos") && now == Some(AtLogin::Blocked) {
+            if self.source.login_saves().is_some() {
+                let source = std::sync::Arc::clone(&self.source);
+                cx.spawn_in(window, async move |this, cx| {
+                    let opened = cx.background_spawn(async move {
+                        source.login_saves().is_some_and(crate::LoginSaves::open_settings)
+                    }).await;
+                    if !opened {
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.general.reading.insert(startup::KEY.into());
+                            this.fill(window, cx);
+                            this.reload(cx);
+                        });
+                    }
+                }).detach();
+                return;
+            }
+            self.general.reading.insert(startup::KEY.into());
+            self.fill(window, cx);
+            self.reload(cx);
+            return;
+        }
+        if now.is_none() || self.general.awaiting_approval && now == Some(AtLogin::Blocked) {
             self.general.reading.insert(startup::KEY.into());
             self.fill(window, cx);
             self.reload(cx);
@@ -204,13 +240,25 @@ impl FreshSettings {
                 let Some(order) = this.general.changing_login().filter(|order| order.request == request) else { return };
                 let id = order.id.clone();
                 let visible = order.visible && this.at == page;
-                let receipt = reply.filter(|_| visible && this.login_current())
+                let receipt = reply
+                    .filter(|_| this.login_current())
                     .and_then(|reply| order.take(this.source.as_ref(), reply));
                 let Some(receipt) = receipt else {
                     this.general.pending.remove(startup::KEY);
                     this.reload(cx);
                     return;
                 };
+                if !visible {
+                    this.general.pending.remove(startup::KEY);
+                    if let (Some(id), Some(review)) = (id, &mut this.issues)
+                        && let Some((current, word)) = super::feedback::warning_of(change, &receipt)
+                    {
+                        review.login_warning = Some((id, current, word));
+                    }
+                    this.reload(cx);
+                    cx.notify();
+                    return;
+                }
                 this.receive_general(change, receipt, id, this.changes == serial, window, cx);
             },
             window,

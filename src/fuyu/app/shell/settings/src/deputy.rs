@@ -5,7 +5,7 @@ use app_kit::{
 use fuyu_api::Words;
 use gpui::SharedString;
 
-use crate::{Phone, Word, phones};
+use crate::{Phone, Word, phones, row::say};
 
 pub const KEY: &str = "deputy";
 pub const OFF: &str = "deputy-off";
@@ -71,16 +71,45 @@ fn answering(deputy: &Deputy, lang: Lang) -> Vec<Field> {
     fields
 }
 
+fn agent_name(agent: &str) -> String {
+    match agent {
+        "claudeCode" | "claude-code" | "claude" => "Claude Code".to_owned(),
+        "codex" => "Codex".to_owned(),
+        "cursor" => "Cursor".to_owned(),
+        "gemini" | "geminiCli" | "gemini-cli" => "Gemini CLI".to_owned(),
+        "opencode" | "openCode" => "OpenCode".to_owned(),
+        "windsurf" => "Windsurf".to_owned(),
+        "copilot" | "githubCopilot" => "GitHub Copilot".to_owned(),
+        "aider" => "Aider".to_owned(),
+        "cline" => "Cline".to_owned(),
+        "roo" | "rooCode" => "Roo Code".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
 fn taking(hook: &Hook, lang: Lang) -> Field {
-    let options = Control::Select {
-        options: choices(&hook.able, lang).collect(),
-        value: hook.taker.clone().unwrap_or_default().into(),
-        search: false,
+    let known = hook.taker.as_deref().is_some_and(|taker| hook.able.iter().any(|(id, _)| id == taker));
+    let options: Vec<Opt> = if known {
+        choices(&hook.able, lang).collect()
+    } else {
+        std::iter::once(Opt::new("", say(("暂无人接管", "None"), lang)))
+            .chain(choices(&hook.able, lang))
+            .collect()
+    };
+    let value = if known { hook.taker.clone().unwrap_or_default() } else { String::new() };
+    let name = agent_name(&hook.agent);
+    let title = match lang {
+        Lang::Zh => format!("{name} 的审批由谁接"),
+        Lang::En => format!("Who handles {name} approvals"),
     };
     Field::new(
         format!("{HOOKS}{}", hook.agent),
-        format!("{} {}", hook.agent, Word::HookAsk.text(lang)),
-        options,
+        title,
+        Control::Select {
+            options,
+            value: value.into(),
+            search: false,
+        },
     )
 }
 

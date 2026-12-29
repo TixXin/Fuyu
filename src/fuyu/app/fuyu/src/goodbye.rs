@@ -154,7 +154,8 @@ mod tests {
         let picked = |id: &str| ending(&Event::Tray(TrayTold::Picked(id.to_owned())));
         assert_eq!(picked("quit"), Some(Ending::Quit));
         assert_eq!(picked("restart"), Some(Ending::Restart(Reopen::Usual)));
-        assert_eq!(ending(&Event::Reopen(Reopen::Safe)), Some(Ending::Restart(Reopen::Safe)));
+        assert_eq!(ending(&Event::Reopen(Reopen::Safe(app_shell_settings::Level::Official))), Some(Ending::Restart(Reopen::Safe(app_shell_settings::Level::Official))));
+        assert_eq!(ending(&Event::Reopen(Reopen::Safe(app_shell_settings::Level::Nothing))), Some(Ending::Restart(Reopen::Safe(app_shell_settings::Level::Nothing))));
         assert_eq!(picked("island"), None);
         assert_eq!(ending(&Event::TrayDeed(Deed::Quit)), Some(Ending::Quit));
         assert_eq!(ending(&Event::TrayDeed(Deed::Restart)), Some(Ending::Restart(Reopen::Usual)));

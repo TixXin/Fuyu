@@ -12,7 +12,7 @@ use app_shell_core::{
     tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
 };
 use app_shell_native::{Moment, TrayTold, comfort};
-use app_shell_settings::{Desk as SettingsDesk, Reopen, Source, TRAY, TROUBLE, Target, WINGS};
+use app_shell_settings::{Desk as SettingsDesk, GENERAL, Reopen, Source, TRAY, TROUBLE, Target, WINGS};
 use app_shell_ui::{IslandRoute, IslandWindows, board::welcome::{Action, Welcome}, tray::TrayCard};
 use futures::{StreamExt, channel::{mpsc::{UnboundedReceiver, UnboundedSender}, oneshot}};
 #[cfg(target_os = "macos")]
@@ -318,7 +318,14 @@ impl Front {
                         self.step(IslandStep::Show { focused: true }, cx);
                     }
                     if action.opens_settings {
-                        cx.update(|cx| self.settings.show(if self.off.get() { Target::Overview } else { Target::Page(TRAY) }, cx));
+                        cx.update(|cx| {
+                            let target = if self.off.get() {
+                                Target::Field { page: GENERAL, plugin: None, key: "show-island".to_owned() }
+                            } else {
+                                Target::Page(TRAY)
+                            };
+                            self.settings.show(target, cx);
+                        });
                     }
                 }
                 self.wanted(asks, cx);

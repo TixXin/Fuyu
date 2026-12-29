@@ -13,7 +13,7 @@ pub struct Again(Mutex<Option<Reopen>>);
 fn safely(how: Reopen) -> Option<Level> {
     match how {
         Reopen::Usual => None,
-        Reopen::Safe => Some(Level::Official),
+        Reopen::Safe(level) => Some(level),
     }
 }
 
@@ -69,7 +69,11 @@ mod tests {
 
     #[test]
     fn the_next_start_reads_how_it_was_wanted() {
-        for (how, safe) in [(Reopen::Usual, None), (Reopen::Safe, Some(Level::Official))] {
+        for (how, safe) in [
+            (Reopen::Usual, None),
+            (Reopen::Safe(Level::Official), Some(Level::Official)),
+            (Reopen::Safe(Level::Nothing), Some(Level::Nothing)),
+        ] {
             for asks in [Asks::default(), Asks { links: vec!["fuyu://one".into()], ..Asks::default() }] {
                 let read = read(words(safely(how), &asks).into_iter().map(str::to_owned), Path::new(""));
                 assert_eq!(read, Start::Main { why: Why::Restarted, safe, asks, watched: false });
@@ -81,9 +85,11 @@ mod tests {
     fn it_opens_once_however_often_the_goodbye_is_said() {
         let again = Again::default();
         assert!(!again.is_wanted() && again.take().is_none());
-        again.want(Some(Reopen::Safe));
+        again.want(Some(Reopen::Safe(Level::Official)));
         assert!(again.is_wanted());
-        assert_eq!((again.take(), again.take()), (Some(Reopen::Safe), None));
+        assert_eq!((again.take(), again.take()), (Some(Reopen::Safe(Level::Official)), None));
+        again.want(Some(Reopen::Safe(Level::Nothing)));
+        assert_eq!(again.take(), Some(Reopen::Safe(Level::Nothing)));
         again.want(Some(Reopen::Usual));
         again.want(None);
         assert!(!again.is_wanted());

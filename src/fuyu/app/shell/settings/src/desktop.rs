@@ -1,5 +1,5 @@
 use app_kit::{
-    Lang,
+    Lang, Tone,
     form::{Control, Field, Section, Value},
 };
 use app_shell_core::desktop::{cards::Card, frame::Frame, ground::Home, settings::Saved};
@@ -35,6 +35,7 @@ const ON: &str = "on";
 const LOCKED: &str = "locked";
 const CARD: &str = "card/";
 const CLICK_THROUGH: &str = "click_through/";
+const REMOVE: &str = "remove/";
 
 fn key(name: &str) -> SharedString {
     format!("{PREFIX}{name}").into()
@@ -58,6 +59,26 @@ pub fn card_key(widget: &str) -> SharedString {
 
 pub fn is_card(key: &str) -> bool {
     key.strip_prefix(PREFIX).is_some_and(|name| name.starts_with(CARD))
+}
+
+pub fn remove_key(id: &str) -> SharedString {
+    key(&format!("{REMOVE}{id}"))
+}
+
+pub fn remove_id(key: &str) -> Option<&str> {
+    key.strip_prefix(PREFIX)?.strip_prefix(REMOVE)
+}
+
+pub fn is_remove(key: &str) -> bool {
+    remove_id(key).is_some()
+}
+
+pub fn copies_of(now: &Saved, card_key_value: &str) -> usize {
+    let Some(widget) = card_key_value.strip_prefix(PREFIX).and_then(|name| name.strip_prefix(CARD)) else {
+        return 0;
+    };
+    let Some((plugin, name)) = split(widget) else { return 0 };
+    now.cards.items.iter().filter(|card| card.plugin == plugin && card.widget == name).count()
 }
 
 pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> Vec<Section> {
@@ -115,12 +136,21 @@ fn available(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
         .iter()
         .map(|offer| {
             let is_on = is_there(now, &offer.key);
+            let field_key = card_key(&offer.key);
+            let copies = copies_of(now, &field_key);
             let mut field = Field::new(
-                card_key(&offer.key),
+                field_key,
                 offer.name(lang),
                 Control::Toggle(is_on),
             )
             .default(Value::Flag(false));
+            if copies > 1 {
+                let warn = match lang {
+                    Lang::Zh => format!("当前有 {copies} 份，关掉会全部拿走，也可以在下面单独移除某一份"),
+                    Lang::En => format!("{copies} copies on the desktop; turning off removes all of them, or remove a single copy below"),
+                };
+                field = field.help(warn);
+            }
             if now.cards.is_full() && !is_on {
                 field = field.blocked(limit.clone());
             }
@@ -166,24 +196,61 @@ fn location(card: &Card, several: bool, lang: Lang) -> SharedString {
 fn instances(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
     let cards = &now.cards.items;
     let several = cards.iter().any(|card| card.home != cards[0].home);
-    let field = |card: &Card| {
+    let mut fields = Vec::with_capacity(cards.len() * 2);
+    for card in cards {
         let kind = format!("{}#{}", card.plugin, card.widget);
-        let name = widgets
-            .iter()
-            .find(|offer| offer.key == kind)
+        let offer = widgets.iter().find(|offer| offer.key == kind);
+        let is_missing = offer.is_none();
+        let name = offer
             .map(|offer| offer.name(lang))
             .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| kind.into());
+            .unwrap_or_else(|| kind.clone().into());
         let copies = cards.iter().filter(|other| other.plugin == card.plugin && other.widget == card.widget).count();
         let title = if copies > 1 { format!("#{} · {name}", card.id).into() } else { name };
-        Field::new(
+        let mut field = Field::new(
             key(&format!("{CLICK_THROUGH}{}", card.id)),
-            title,
+            title.clone(),
             Control::Toggle(card.click_through),
         )
         .help(location(card, several, lang))
-        .default(Value::Flag(false))
-    };
+        .default(Value::Flag(false));
+        if is_missing && !card.click_through {
+            field = field.blocked(say(
+                (
+                    "来源插件已停用或卸载，不能开启鼠标穿透，可以直接移除",
+                    "The source plugin is off or uninstalled; click-through cannot be turned on. You can remove this copy",
+                ),
+                lang,
+            ));
+        }
+        fields.push(field);
+        if is_missing || copies > 1 {
+            let (label, confirm, row_title) = if is_missing {
+                (
+                    say(("移除残留卡片", "Remove leftover"), lang),
+                    say(("再点一次移除", "Press again to remove"), lang),
+                    match lang {
+                        Lang::Zh => format!("清理 · {title}"),
+                        Lang::En => format!("Clean up · {title}"),
+                    },
+                )
+            } else {
+                (
+                    say(("移除这一份", "Remove this copy"), lang),
+                    say(("再点一次移除", "Press again to remove"), lang),
+                    match lang {
+                        Lang::Zh => format!("单副本 · {title}"),
+                        Lang::En => format!("Single copy · {title}"),
+                    },
+                )
+            };
+            fields.push(Field::new(
+                remove_key(&card.id),
+                row_title,
+                Control::Button { label, tone: Tone::Danger, confirm: Some(confirm) },
+            ));
+        }
+    }
     Section {
         title: say(("让鼠标穿过去", "Click through"), lang),
         hint: say(
@@ -193,7 +260,7 @@ fn instances(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
             ),
             lang,
         ),
-        fields: cards.iter().map(field).collect(),
+        fields,
     }
 }
 

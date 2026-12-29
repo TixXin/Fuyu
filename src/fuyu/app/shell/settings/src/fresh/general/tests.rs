@@ -125,3 +125,17 @@ fn queued_changes_survive_a_reread_and_undo_checks_for_external_edits(cx: &mut T
         assert_eq!(view.form.read(cx).value(language::KEY), Some(Value::Text("en".into())));
     });
 }
+
+#[test]
+fn undo_history_is_capped_at_most() {
+    let mut general = General::default();
+    for index in 0..(super::super::undo::MOST + 10) {
+        let (from, to) = if index % 2 == 0 {
+            (Setting::Show(true), Setting::Show(false))
+        } else {
+            (Setting::Show(false), Setting::Show(true))
+        };
+        general.push_older(Change { from, to, undo: true });
+    }
+    assert_eq!(general.older.len(), super::super::undo::MOST);
+}

@@ -428,6 +428,26 @@ impl Known {
         Widgets { saved: self.desktop.clone(), owner }
     }
 
+    pub(super) fn remove_desktop_card(&mut self, id: &str) -> Option<Write> {
+        let original = self.desktop.clone();
+        let card = original.cards.get(id)?.clone();
+        let mut proposed = original.clone();
+        proposed.cards.remove(id)?;
+        let expected = match self.providers.get(&card.plugin) {
+            Some(Provider::Installed(owner)) => {
+                app_kernel::PluginStates::from([(card.plugin.clone(), PluginRecord::Installed(owner.clone()))])
+            }
+            Some(Provider::Absent) => app_kernel::PluginStates::new(),
+            None => return Some(Box::new(|_| settled(DesktopSave::Conflict))),
+        };
+        self.desktop = proposed.clone();
+        let id = id.to_owned();
+        Some(Box::new(move |source: &dyn Source| {
+            read(source.desktop())?;
+            settled(source.set_desktop_card_from(&original, &proposed, &id, &expected)?)
+        }))
+    }
+
     pub(super) fn put_widgets(&mut self, key: &str, before: &Widgets) -> Option<Write> {
         let (had, now) = (group(&before.saved, key), group(&self.desktop, key));
         if had == now {
