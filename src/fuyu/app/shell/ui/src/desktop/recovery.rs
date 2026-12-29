@@ -1,6 +1,8 @@
+mod resume;
+
 use std::{rc::Rc, time::Duration};
 
-use app_shell_native::{Panel, Reason, Seen};
+use app_shell_native::{Panel, Reason};
 use futures::{
     channel::oneshot,
     future::{Either, select},
@@ -8,7 +10,6 @@ use futures::{
 use gpui::{AnyWindowHandle, App, Context};
 
 use super::{Desktop, DesktopDeed, Hiding, Made, Seat, close};
-use crate::host::Standing;
 
 pub(super) const DELIVERY_LIMIT: Duration = Duration::from_secs(3);
 
@@ -234,21 +235,9 @@ impl Desktop {
                 let showing: Vec<_> = desktop
                     .spots
                     .iter()
-                    .filter_map(|original| {
-                        let spot = desktop.now(original);
-                        let seat = desktop.seats.get(&spot.id)?;
-                        seat.window?.read(cx).ok()?;
-                        let drawn = seat.drawn.as_ref()?;
-                        if seat.placing.is_some()
-                            && !desktop.showing.iter().any(|old| old.id == drawn.piece.id)
-                        {
-                            return None;
-                        }
-                        let ready = drawn.kind.as_ref()?.standing == Standing::Ready;
-                        (ready && desktop.desks[spot.ground].seen == Seen::Open && seat.visible())
-                            .then(|| drawn.piece.clone())
-                    })
+                    .filter_map(|spot| desktop.reported_piece(spot, cx).cloned())
                     .collect();
+                cx.emit(resume::Reported);
                 if desktop.showing == showing {
                     return None;
                 }

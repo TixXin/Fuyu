@@ -1,3 +1,5 @@
+mod resume;
+
 use std::{collections::HashMap, sync::{Arc, Weak}};
 
 use app_kernel::{Kernel, PluginRecord, PluginState};
@@ -17,6 +19,16 @@ struct Flight {
     cancelled: bool,
     manual: bool,
     installing: Option<Arc<()>>,
+}
+
+impl Flight {
+    fn latest_owner(&self) -> Option<&PluginState> {
+        if let Some(next) = &self.pending {
+            Some(&next.owner)
+        } else {
+            (!self.cancelled).then_some(&self.owner)
+        }
+    }
 }
 
 struct Queued {
@@ -46,6 +58,7 @@ pub(super) struct Refresh {
     clock: u64,
     flights: HashMap<At, Flight>,
     versions: HashMap<At, (u64, HashMap<String, u64>)>,
+    resume: resume::Resume,
 }
 
 pub(super) struct Range {
@@ -65,7 +78,7 @@ impl Range {
 
 impl Refresh {
     pub(super) fn loading(&self, at: &At) -> bool {
-        self.flights.get(at).is_some_and(|flight| !flight.cancelled || flight.pending.is_some())
+        self.flights.get(at).and_then(Flight::latest_owner).is_some()
     }
 
     fn tick(&mut self) -> u64 {
@@ -89,6 +102,7 @@ impl Refresh {
     }
 
     pub fn cancel(&mut self, at: &At) {
+        self.resume.cancel(at);
         if let Some(flight) = self.flights.get_mut(at) {
             flight.pending = None;
             flight.installing = None;
@@ -98,6 +112,7 @@ impl Refresh {
     }
 
     pub fn stop(&mut self, plugin: &str) {
+        self.resume.stop(plugin);
         self.flights.retain(|at, _| &*at.plugin != plugin);
         self.versions.retain(|at, _| &*at.plugin != plugin);
     }
