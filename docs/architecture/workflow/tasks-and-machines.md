@@ -15,14 +15,13 @@
 
 ## 两台机器
 
-Mac 和 Windows 各有一份本地 `main`，由 Mac 发起、直接用 git 互相同步（`pnpm mq:peer`，F91），提交号不变，不经过 GitHub。**配过对才会同步**：Mac 主工作区 `git config fuyu.peer` 没有输出就是没配对，这一节说的都不生效，Windows 的提交由总管用 `git fetch` 取到 Mac 的独立克隆里，编过再搬进主线。没提交的文件只留在各自那台；认领和占用的编号没提交也看得到。
+Mac 和 Windows 各有一份本地 `main`，**默认各自独立推 PR，通过 GitHub `origin/main` 汇合**（用户定）：哪台机器的会话做的提交，就留在本机 `main`，由本机推手或本机 `pnpm mq:autoland` 从各自的 `land/<用户名>/<机器名>-main` 分支推 PR，合入后各自 `pnpm mq:sync` 跟上 `origin/main`，不再默认跨机搬运提交。
 
-- **不用手动同步**：Mac 的 `mq:autoland` 每 10 分钟带一轮，`mq:sync`、`mq:wait` 合入后也各带一轮；自动带的一轮最多 2 分钟，做不完就放弃、下一轮再来。急着让对方看到，在 Mac 上跑 `pnpm mq:peer`。Windows 连不到 Mac，只能等 Mac 来取。
-- **PR 只从 Mac 推**：Windows 上提交到本地 `main` 就算完成，`mq:land` 和 `mq:autoland` 会拒绝并说明原因。Mac 长时间不在线又等不了时，在 Windows 上加 `--peer-offline`，从它自己的 land 分支推；Mac 回来后先同步再推。
-- **对方有了的提交不改写**：两台的 `refs/remotes/peer/*` 记着对方已经有的提交，amend、`reset` 掉它们会被 `reference-transaction` 钩子拦下，rebase 在开始前就被 `pre-rebase` 拒绝，改动另开一个新提交。`reset` 被拦下时 `main` 没动，但暂存区和工作区可能已经变成旧内容，按钩子打出的命令放回去，别提交它们。只有用户要求时才改写，用 `pnpm mq:peer-rewrite` 两台一起换，见 [land.md](land.md)「改写已推送的提交」。
-- **同一个任务不两台同时做**：要换机器，先在这台 `pnpm tasks note` 留交接并提交，对方同步到了再接手（认领怎么区分机器见上一节）。
-- **两边共用的代码**：在一台上改，land 前在本机做另一个平台的交叉检查（见 [rust-build.md](rust-build.md) 的交叉 clippy），CI 在两个系统上各跑一遍；另一台同步后做真机验证。
-- **交接不靠消息**：写进任务文件并提交，另一台同步后读。
+- **各推各的，每台一个推手**：Mac 和 Windows 各自维护自己的 land 分支与验证锁，互不顶掉 PR；Windows 上跑 `pnpm mq:land` / `pnpm mq:autoland` 需要在已登录 `gh` 的交互式桌面会话或 `LogonType Interactive` 计划任务中执行（非交互式 SSH 无法解锁 Windows 凭据管理器里的 `gh` 令牌）。
+- **两台协同靠任务认领与 `origin/main`**：新建任务编号用 `pnpm tasks id`（会查 `origin/main`、`origin/land/*`、`origin/try/*` 与 GitHub issue），认领写清 `--scope`，避免两台同时改同一批文件；要换机器接手时，先把当前进度推合入或通过 `pnpm tasks note` 写进任务文件并提交。
+- **两边共用的代码**：在一台上改，land 前在本机做另一个平台的交叉检查（见 [rust-build.md](rust-build.md) 的交叉 clippy），CI 在两个系统上各跑一遍；另一台 `pnpm mq:sync` 后做真机验证。
+- **交接不靠消息**：写进任务文件并提交，合入或同步后由另一台读。
+- **可选的直连配对（`pnpm mq:peer`，F91）**：仅在明确把两台配对（Mac 主工作区写了 `git config fuyu.peer`）时生效，默认不配对。配对后 Mac 的 `mq:autoland`、`mq:sync`、`mq:wait` 会每轮同步并统一推 PR，另一台默认拒绝 `mq:land` / `mq:autoland`（Mac 长时间不在线才加 `--peer-offline`），且两台共有的 `refs/remotes/peer/*` 提交不可 amend/rebase/reset（被 `reference-transaction` / `pre-rebase` 钩子拦下，仅用户要求改写时走 `pnpm mq:peer-rewrite`）。
 
 ### 一轮 `mq:peer` 做什么
 
@@ -43,12 +42,12 @@ Mac 和 Windows 各有一份本地 `main`，由 Mac 发起、直接用 git 互�
 2. 两台各跑 `git for-each-ref --format="delete %(refname)" refs/remotes/peer | git update-ref --stdin`。
 3. 两台各删 `.git/fuyu-peer-claims.json`。
 
-**给另一台机器的提示词**：要做的事、实测清单先写进任务文件或 issue 并提交，提示词只写三样，不重复任务里的内容：
+**给另一台机器的提示词**：要做的事、实测清单先写进任务文件或 issue 并提交（合入 `origin/main` 后另一台直接 `pnpm mq:sync` 获取），提示词只写三样，不重复任务里的内容：
 
 ```text
-先确认本地 main 上有 <提交号>（没有就等 Mac 同步过来，或请 Mac 跑 pnpm mq:peer）。
+先 pnpm mq:sync 确认本地 main 已包含 <提交号>（配过对时也可等或请 Mac 跑 pnpm mq:peer）。
 加载 fuyu-task，pnpm tasks show <编号> 读全文和交接（带 issue 的再 pnpm issue <N>）。
-这次要做：<一两句>。结果写回 <任务文件的备注 / issue #N 的回复>。
+这次要做：<一两句>。做完提交到本机 main（由本机推手或 mq:autoland 推 PR），结果写回 <任务文件的备注 / issue #N 的回复>。
 ```
 
 **不报错的平台差异**，在一台上正常、到另一台或 CI 上才出问题：
