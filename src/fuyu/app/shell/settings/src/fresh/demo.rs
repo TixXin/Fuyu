@@ -121,6 +121,11 @@ fn does(gesture: &Gesture) -> Does {
 impl FreshSettings {
     fn moves(&self) -> Vec<Move> {
         let all = &self.known.island.gestures;
+        let wheel = if all.wheel_up != app_shell_core::bar::gestures::Gesture::Nothing {
+            &all.wheel_up
+        } else {
+            &all.wheel_down
+        };
         vec![
             ("glance", ("浮笺", "Glance"), ("悬停时先看摘要", "Preview before opening"), CARD, Act::Open(app_shell_core::open::collapse::Trigger::Preview)),
             ("fullscreen", ("全屏避让", "Full screen"), ("模拟藏进屏幕边缘", "Simulated tuck at the edge"), BAR, Act::Tuck(app_shell_core::open::scenes::When::Scenes)),
@@ -128,7 +133,7 @@ impl FreshSettings {
             ("turn", ("翻页", "Change pages"), ("展开后左右换页", "Move between pages when open"), PANEL, Act::Turn),
             ("double", ("双击", "Double-click"), ("在收起的岛上双击", "On the closed island"), BAR, Act::Poke(Poke::Double, does(&all.double_click))),
             ("middle", ("中键", "Middle-click"), ("在收起的岛上点中键", "On the closed island"), BAR, Act::Poke(Poke::Middle, does(&all.middle_click))),
-            ("wheel", ("滚轮", "Scroll"), ("在收起的岛上滚动", "On the closed island"), BAR, Act::Poke(Poke::Wheel, does(&all.wheel_up))),
+            ("wheel", ("滚轮", "Scroll"), ("在收起的岛上滚动", "On the closed island"), BAR, Act::Poke(Poke::Wheel, does(wheel))),
         ]
     }
 
@@ -152,7 +157,11 @@ impl FreshSettings {
             .disabled(!self.stage.can_play(cx)).on_press(move |window, cx| {
                 let _ = play.update(cx, |this, cx| {
                     let act = this.playing_now().map_or(Act::Show(Shown::Notice), |(act, _)| act);
-                    this.act_again(act, window, cx);
+                    if this.stage.touring().is_some() {
+                        this.replay_in_tour(act, window, cx);
+                    } else {
+                        this.act_again(act, window, cx);
+                    }
                 });
             });
         let stop = Action::new("end-demo", say(("结束单项演示", "End solo preview"), lang)).size(Size::S)
@@ -215,8 +224,7 @@ impl FreshSettings {
         } else {
             None
         };
-        let looping = self.stage.touring().is_some() && !self.playing_now().is_some_and(|(_, paused)| paused);
-        let all = Toggle::new("demo-all", say(ALL, lang), reason.is_none() && looping).disabled(reason.is_some()).on_change(move |on, window, cx| {
+        let all = Toggle::new("demo-all", say(ALL, lang), reason.is_none() && !self.stage.tour_off).disabled(reason.is_some()).on_change(move |on, window, cx| {
             let _ = this.update(cx, |this, cx| this.set_tour(on, window, cx));
         });
         let part = |id: &'static str, title: Say, after: Option<AnyElement>, wall: LookWall| {

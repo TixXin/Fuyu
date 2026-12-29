@@ -201,7 +201,7 @@ impl FreshSettings {
             return;
         }
         state.pending.remove(&key);
-        let here = self.at == pages::GESTURES && state.visit == visit;
+        let here = pages::is_tab(&self.at) && state.visit == visit;
         let result = result.and_then(|()| {
             if binding(&snapshot, &key)? == Some(&target) { Ok(()) } else { Err(IslandError::Conflict) }
         });

@@ -260,6 +260,14 @@ pub(crate) fn hand(cx: &Context<Island>) -> impl IntoElement + use<> {
     .size_0()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisplayMoveError {
+    Dragging,
+    FollowMode,
+    Disconnected,
+    Unplaceable,
+}
+
 impl Island {
     pub fn set_ground(&mut self, ground: Ground, cx: &mut Context<Self>) {
         self.put.ground = Some(ground);
@@ -278,28 +286,39 @@ impl Island {
         self.sit(cx);
     }
 
+    pub fn island_edge(&self) -> Option<app_shell_core::place::Edge> {
+        self.put.stage().side()
+    }
+
     pub fn island_displays(&self) -> Vec<(Screen, bool)> {
         let Some(layout) = self.put.layout() else { return Vec::new() };
         let here = app_shell_core::place::island_screen(self.put.window(), self.put.stage(), &layout.known);
         layout.real.into_iter().enumerate().map(|(index, screen)| (screen, Some(index) == here)).collect()
     }
 
-    pub fn place_on_display(&mut self, target: &Screen, cx: &mut Context<Self>) -> bool {
-        if self.put.is_dragging() || self.follows() != app_shell_core::place::MonitorFollow::Primary {
-            return false;
+    pub fn try_place_on_display(&mut self, target: &Screen, cx: &mut Context<Self>) -> Result<(), DisplayMoveError> {
+        if self.put.is_dragging() {
+            return Err(DisplayMoveError::Dragging);
         }
-        let Some(layout) = self.put.layout() else { return false };
-        let Some(index) = layout.real.iter().position(|screen| screen == target) else { return false };
+        if self.follows() != app_shell_core::place::MonitorFollow::Primary {
+            return Err(DisplayMoveError::FollowMode);
+        }
+        let Some(layout) = self.put.layout() else { return Err(DisplayMoveError::Unplaceable) };
+        let Some(index) = layout.real.iter().position(|screen| screen == target) else {
+            return Err(DisplayMoveError::Disconnected);
+        };
         if index == layout.primary {
             self.send_home(cx);
-            return true;
+            return Ok(());
         }
         let screen = &layout.known[index];
         let stage = Stage { mode: Mode::Collapsed, tucked: false, absent: None, stage_width: 0.0,
             followed_monitor: None, ..self.stage_now().sent_home() };
-        let Some(placed) = app_shell_core::place::place(&stage, &layout.known, index) else { return false };
+        let Some(placed) = app_shell_core::place::place(&stage, &layout.known, index) else {
+            return Err(DisplayMoveError::Unplaceable);
+        };
         if placed.screen != index {
-            return false;
+            return Err(DisplayMoveError::Unplaceable);
         }
         let position = Position {
             screen: Some(screen.mark()),
@@ -310,7 +329,11 @@ impl Island {
         self.put.out = false;
         self.keep_position(Some(position), cx);
         self.sit(cx);
-        true
+        Ok(())
+    }
+
+    pub fn place_on_display(&mut self, target: &Screen, cx: &mut Context<Self>) -> bool {
+        self.try_place_on_display(target, cx).is_ok()
     }
 
     pub fn send_home(&mut self, cx: &mut Context<Self>) {

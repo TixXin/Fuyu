@@ -77,7 +77,7 @@ pub struct DeskCard {
     picture: Option<Picture>,
     spot: Option<Spot>,
     marks: Vec<Mark>,
-    pulls: Option<(Bounds<Pixels>, OnPull)>,
+    pulls: Option<(Bounds<Pixels>, bool, OnPull)>,
     foot: Option<OnFoot>,
     above: Option<AnyElement>,
     hint: Option<Hint>,
@@ -128,7 +128,14 @@ impl DeskCard {
     }
 
     pub fn pulls(mut self, at: Bounds<Pixels>, pull: impl Fn(Pull, &mut Window, &mut App) + 'static) -> Self {
-        self.pulls = Some((at, Rc::new(pull)));
+        self.pulls = Some((at, true, Rc::new(pull)));
+        self
+    }
+
+    pub fn pull_bottom(mut self, bottom: bool) -> Self {
+        if let Some((_, keep, _)) = &mut self.pulls {
+            *keep = bottom;
+        }
         self
     }
 
@@ -279,7 +286,7 @@ impl RenderOnce for DeskCard {
             .child(shine)
             .children(spot)
             .children(marks)
-            .children(pulls.map(|(at, on_pull)| Grips { at, on_pull }))
+            .children(pulls.map(|(at, bottom, on_pull)| Grips { at, bottom, on_pull }))
             .children(dock)
             .children(size.filter(|_| foot.is_some() || above.is_some() || hint.is_some() || back.is_some()).map(|size| Foot { wide: size.width, foot, above, hint, back }))
             .children(corner)

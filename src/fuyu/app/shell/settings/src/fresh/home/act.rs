@@ -135,6 +135,18 @@ fn outcome(act: Act, set: &IslandSettings) -> Vec<Step> {
     if act == Act::Open(Trigger::Preview) {
         steps.retain(|step| *step != Open);
     }
+    if act == Act::Turn {
+        let mut turned = false;
+        steps.retain(|step| {
+            if *step == Turn {
+                let keep = !turned;
+                turned = true;
+                keep
+            } else {
+                true
+            }
+        });
+    }
     if let Act::Tuck(When::Scenes | When::Idle) = act {
         let last = steps.iter().position(|step| *step == Hide).unwrap_or(0);
         steps.truncate(last + 1);
@@ -163,6 +175,10 @@ impl Acting {
 
     pub(in crate::fresh) fn playing(&self, act: Act) -> Option<Playing> {
         (!self.paused && !self.lasts.is_zero() && self.act == act).then_some(Playing { since: self.since, lasts: self.lasts })
+    }
+
+    pub(super) fn caption(&self, lang: Lang) -> Option<gpui::SharedString> {
+        self.words.map(|words| say(words, lang))
     }
 
     pub(super) fn drawn(&self, lang: Lang, told: bool) -> Pointer {
@@ -213,6 +229,16 @@ impl FreshSettings {
         if let Some(acting) = &mut self.stage.acting {
             acting.pinned = true;
         }
+    }
+
+    pub(in crate::fresh) fn replay_in_tour(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        let mut acts = self.touring_acts();
+        if let Some(i) = acts.iter().position(|a| *a == act) {
+            acts.rotate_left(i);
+        } else {
+            acts.insert(0, act);
+        }
+        self.play_all(acts, true, window, cx);
     }
 
     pub(in crate::fresh) fn playing_now(&self) -> Option<(Act, bool)> {
@@ -373,6 +399,9 @@ impl FreshSettings {
         let close_at = self.stage.island.as_ref().and_then(|island| {
             let island = island.read(cx);
             let (at, desk) = (island.outline_drawn()?, self.stage.desk_at.get().size);
+            if desk.width <= gpui::px(0.0) || desk.height <= gpui::px(0.0) {
+                return None;
+            }
             let one = at.size.width / island.picture_size().width.max(1.0) as f32;
             Some(((at.right() - one * CLOSE_AT.0) / desk.width, (at.top() + one * CLOSE_AT.1) / desk.height))
         });
@@ -448,6 +477,7 @@ mod tests {
         assert_eq!(last(Act::Close(CollapseMode::Manual)), Some(Fold));
         assert_eq!(last(Act::Tuck(When::Idle)), Some(Hide));
         assert_eq!(last(Act::Edge(TuckStyle::Hidden)), Some(Hide));
+        assert_eq!(outcome(Act::Turn, &set).into_iter().filter(|step| *step == Turn).count(), 1);
         for act in [Act::Open(Trigger::Click), Act::Close(CollapseMode::Outside), Act::Tuck(When::Never)] {
             assert!(!outcome(act, &set).iter().any(|step| matches!(step, Wait(_) | Point(_) | Press)));
         }

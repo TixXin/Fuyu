@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{App, Bounds, CursorStyle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Styled, Window, black, canvas, div, point, px, white};
+use gpui::{App, Bounds, CursorStyle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Styled, Subscription, Window, black, canvas, div, point, px, white};
+
+use crate::shortcut::{EditorFocus, editor_focus};
 
 const WIDE: f32 = 16.0;
 const LONG: f32 = 32.0;
@@ -43,19 +45,34 @@ struct Held {
     from: Point<Pixels>,
 }
 
+#[derive(Default)]
+struct State {
+    held: Option<Held>,
+    _activation: Option<Subscription>,
+}
+
+impl State {
+    fn clear(&mut self) -> Option<Held> {
+        self._activation = None;
+        self.held.take()
+    }
+}
+
 #[derive(IntoElement)]
 pub(super) struct Grips {
     pub(super) at: Bounds<Pixels>,
+    pub(super) bottom: bool,
     pub(super) on_pull: OnPull,
 }
 
 impl RenderOnce for Grips {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { at, on_pull } = self;
-        let held = window.use_keyed_state("grips", cx, |_, _| None::<Held>);
+        let Self { at, bottom, on_pull } = self;
+        let held = window.use_keyed_state("grips", cx, |_, _| State::default());
         let one = window.rem_size() / 16.0;
         let (wide, long, thick) = (one * WIDE, one * LONG, one * THICK);
-        let made = [Edge::Left, Edge::Right, Edge::Bottom].map(|edge| {
+        let edges: &[Edge] = if bottom { &[Edge::Left, Edge::Right, Edge::Bottom] } else { &[Edge::Left, Edge::Right] };
+        let made = edges.iter().copied().map(|edge| {
             let tall = long.min(at.size.height * 0.7);
             let (spot, bar, cursor) = match edge {
                 Edge::Left | Edge::Right => {
@@ -111,41 +128,61 @@ impl RenderOnce for Grips {
                 })
                 .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    start.update(cx, |held, cx| {
-                        *held = Some(Held { edge, from: event.position });
+                    let cancel_tell = tell.clone();
+                    start.update(cx, |state, cx| {
+                        state.held = Some(Held { edge, from: event.position });
+                        state._activation = Some(cx.observe_window_activation(window, move |state, window, cx| {
+                            if !window.is_window_active() && state.clear().is_some() {
+                                let tell = cancel_tell.clone();
+                                window.defer(cx, move |window, cx| tell(Pull::Cancel, window, cx));
+                                cx.notify();
+                            }
+                        }));
                         cx.notify();
                     });
                     tell(Pull::Start, window, cx);
                 })
                 .child(div().w(bar.width).h(bar.height).rounded_full().bg(white()).border(px(0.5)).border_color(black().opacity(0.35)))
-        });
+        }).collect::<Vec<_>>();
         let watch = canvas(|_, _, _| {}, move |_, (), window, cx| {
-            if held.read(cx).is_none() {
+            if held.read(cx).held.is_none() {
                 return;
             }
             let (moving, tell) = (held.clone(), on_pull.clone());
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                let Some(now) = *moving.read(cx) else { return };
+                let Some(now) = moving.read(cx).held else { return };
                 if !phase.capture() {
+                    return;
+                }
+                if !window.is_window_active() {
+                    if moving.update(cx, |state, _| state.clear()).is_some() {
+                        tell(Pull::Cancel, window, cx);
+                    }
                     return;
                 }
                 cx.stop_propagation();
                 if event.pressed_button == Some(MouseButton::Left) {
                     tell(now.edge.pulled(now.from, event.position), window, cx);
                 } else {
-                    moving.update(cx, |held, _| *held = None);
+                    moving.update(cx, |state, _| state.clear());
                     tell(Pull::Done, window, cx);
                 }
             });
             let (letting, tell) = (held.clone(), on_pull.clone());
             window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                if phase.capture() && letting.update(cx, |held, _| held.take()).is_some() {
+                if phase.capture() && letting.update(cx, |state, _| state.clear()).is_some() {
                     tell(Pull::Done, window, cx);
                 }
             });
             let (leaving, tell) = (held.clone(), on_pull.clone());
             window.on_key_event(move |event: &KeyDownEvent, phase, window, cx| {
-                if phase.capture() && event.keystroke.key == "escape" && leaving.update(cx, |held, _| held.take()).is_some() {
+                if phase.capture()
+                    && event.keystroke.key == "escape"
+                    && !event.keystroke.modifiers.modified()
+                    && !event.is_held
+                    && editor_focus(window, cx) != EditorFocus::Composing
+                    && leaving.update(cx, |state, _| state.clear()).is_some()
+                {
                     cx.stop_propagation();
                     tell(Pull::Cancel, window, cx);
                 }

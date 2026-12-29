@@ -203,6 +203,12 @@ impl FreshSettings {
             }
             return;
         }
+        if home::is_size_field(&event.key) {
+            if pages::is_size(&self.at) {
+                self.note_size_typed(event);
+            }
+            return;
+        }
         if self.at == old::NETWORK {
             self.note_topic_typed(event);
         } else if pages::plugin_of(&self.at).is_some() {
@@ -226,6 +232,7 @@ impl FreshSettings {
         if pages::is_look(&self.at) {
             self.send_look_typed(window, cx);
         }
+        self.send_size_typed(window, cx);
         self.take_topic_typed();
         self.send_plugin_typed(window, cx);
     }
@@ -311,6 +318,9 @@ impl FreshSettings {
     fn enqueue_rest(&mut self, cx: &App) -> bool {
         let before = self.writes.pushed();
         if let Some(write) = self.appearance.rest(&self.known.look) {
+            self.writes.push(write);
+        }
+        if let Some(write) = self.take_size_rest() {
             self.writes.push(write);
         }
         self.finish_plugin_edits();

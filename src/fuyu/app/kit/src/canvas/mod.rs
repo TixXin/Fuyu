@@ -2,15 +2,17 @@ mod paint;
 
 use std::rc::Rc;
 
-use gpui::{App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, fill, point, prelude::FluentBuilder, px, size};
+use gpui::{App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, fill, point, prelude::FluentBuilder, px, size};
 
 use crate::{
     Choose, Lang, Theme, Tone, control::{Ring, by_keyboard, plain_key},
-    image::{Got, Seen, Wanted, picture}, live::{now_ms, wake_in}, theme::{lively, unit},
+    image::{Got, Seen, Wanted, picture}, live::{now_ms, wake_in},
+    shortcut::{EditorFocus, editor_focus}, theme::{lively, unit},
 };
 
 pub type Spot = (f32, f32);
 pub type Area = (f32, f32, f32, f32);
+type OnKey = Rc<dyn Fn(&KeyDownEvent, &mut Window, &mut App) -> bool>;
 
 #[derive(Clone)]
 pub enum Op {
@@ -31,6 +33,7 @@ pub enum Phase {
     Start,
     Drag,
     End,
+    Cancel,
 }
 
 #[derive(IntoElement)]
@@ -40,17 +43,35 @@ pub struct Canvas {
     extent: Spot,
     ops: Vec<Op>,
     motion: Option<(SharedString, Spot, Spot, u16)>,
+    hint: Option<SharedString>,
+    value: Option<SharedString>,
+    on_key: Option<OnKey>,
     send: Option<Choose<(Phase, Spot)>>,
 }
 
 impl Canvas {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, width: u16, height: u16, ops: Vec<Op>) -> Self {
         let extent = (f32::from(width.clamp(1, 4096)), f32::from(height.clamp(1, 4096)));
-        Self { id: id.into(), name: name.into(), extent, ops, motion: None, send: None }
+        Self { id: id.into(), name: name.into(), extent, ops, motion: None, hint: None, value: None, on_key: None, send: None }
     }
 
     pub fn motion(mut self, key: impl Into<SharedString>, from: Spot, to: Spot, millis: u16) -> Self {
         self.motion = Some((key.into(), from, to, millis.max(1)));
+        self
+    }
+
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    pub fn on_key(mut self, on_key: impl Fn(&KeyDownEvent, &mut Window, &mut App) -> bool + 'static) -> Self {
+        self.on_key = Some(Rc::new(on_key));
         self
     }
 
@@ -66,7 +87,9 @@ struct Board {
     cursor: Option<Spot>,
     down: Option<Spot>,
     dragging: bool,
+    canceled: bool,
     began: Option<(SharedString, u64)>,
+    _activation: Option<Subscription>,
 }
 
 fn local(bounds: Bounds<Pixels>, p: Point<Pixels>, extent: Spot) -> Spot {
@@ -87,7 +110,28 @@ struct Hand {
 }
 
 impl Hand {
+    fn cancel(&self, window: &mut Window, cx: &mut App) -> bool {
+        let (had, dragging, at) = self.state.update(cx, |board, cx| {
+            board._activation = None;
+            let had = board.down.take().is_some();
+            let dragging = std::mem::take(&mut board.dragging);
+            if had || dragging {
+                board.canceled = true;
+                cx.notify();
+            }
+            (had || dragging, dragging, board.cursor.unwrap_or((self.extent.0 / 2.0, self.extent.1 / 2.0)))
+        });
+        if dragging {
+            (self.send)((Phase::Cancel, at), window, cx);
+        }
+        had
+    }
+
     fn follow(&self, pos: Point<Pixels>, up: bool, window: &mut Window, cx: &mut App) {
+        if !window.is_window_active() {
+            self.cancel(window, cx);
+            return;
+        }
         let Some(start) = self.state.read(cx).down else { return };
         let here = local(self.state.read(cx).bounds, pos, self.extent);
         let (first, drag) = self.state.update(cx, |board, cx| {
@@ -96,6 +140,7 @@ impl Hand {
             board.cursor = Some(here);
             if up {
                 board.down = None;
+                board._activation = None;
             }
             cx.notify();
             (first, board.dragging)
@@ -115,9 +160,21 @@ impl Hand {
                 mover.follow(event.position, event.pressed_button != Some(MouseButton::Left), window, cx);
             }
         });
+        let upper = self.clone();
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase.capture() && event.button == MouseButton::Left {
-                self.follow(event.position, true, window, cx);
+                upper.follow(event.position, true, window, cx);
+            }
+        });
+        window.on_key_event(move |event: &KeyDownEvent, phase, window, cx| {
+            if phase.capture()
+                && event.keystroke.key == "escape"
+                && !event.keystroke.modifiers.modified()
+                && !event.is_held
+                && editor_focus(window, cx) != EditorFocus::Composing
+                && self.cancel(window, cx)
+            {
+                cx.stop_propagation();
             }
         });
     }
@@ -183,6 +240,7 @@ impl RenderOnce for Canvas {
         let keys = by_keyboard(&focus, window);
         let hand = self.send.map(|send| Hand { state: state.clone(), extent: self.extent, send });
         let listen = hand.clone();
+        let custom_key = self.on_key;
         let colors = theme.clone();
         let drawing = canvas(
             move |bounds, _, cx| state.update(cx, |board, _| board.bounds = bounds),
@@ -202,31 +260,59 @@ impl RenderOnce for Canvas {
                 }
             },
         ).size_full();
-        let hint = match theme.lang {
+        let hint = self.hint.unwrap_or_else(|| match theme.lang {
             Lang::Zh => "方向键移动，回车点击，按住 Shift 加方向键拖动",
             Lang::En => "Arrows move, Enter clicks, Shift and arrows drag",
-        };
+        }.into());
+        let value = self.value.unwrap_or_else(|| format!("{:.0}, {:.0}", cursor.0, cursor.1).into());
         div().id(self.id).role(if hand.is_some() { Role::Button } else { Role::Image }).aria_label(self.name)
             .w_full().min_w_0().max_w(unit(w)).flex_none().overflow_hidden()
             .when_some(hand, |made, hand| {
                 let (down, keyboard) = (hand.clone(), hand.clone());
                 made.track_focus(&focus.clone().tab_stop(lively(cx))).ring_when(keys, &theme).cursor_pointer()
-                    .aria_description(hint).aria_value(format!("{:.0}, {:.0}", cursor.0, cursor.1))
+                    .aria_description(hint).aria_value(value)
                     .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                         window.focus(&focus, cx);
                         cx.stop_propagation();
-                        down.state.update(cx, |board, _| {
+                        let activation_hand = down.clone();
+                        down.state.update(cx, |board, cx| {
                             board.down = Some(local(board.bounds, event.position, down.extent));
                             board.cursor = board.down;
                             board.dragging = false;
+                            board.canceled = false;
+                            board._activation = Some(cx.observe_window_activation(window, move |board, window, cx| {
+                                if !window.is_window_active() {
+                                    board._activation = None;
+                                    let had = board.down.take().is_some();
+                                    let dragging = std::mem::take(&mut board.dragging);
+                                    if had || dragging {
+                                        board.canceled = true;
+                                        let at = board.cursor.unwrap_or((activation_hand.extent.0 / 2.0, activation_hand.extent.1 / 2.0));
+                                        if dragging {
+                                            let send = activation_hand.send.clone();
+                                            window.defer(cx, move |window, cx| send((Phase::Cancel, at), window, cx));
+                                        }
+                                        cx.notify();
+                                    }
+                                }
+                            }));
                         });
                     })
-                    .on_key_down(move |event, window, cx| keyboard.key(event, window, cx))
+                    .on_key_down(move |event, window, cx| {
+                        if let Some(custom_key) = &custom_key && custom_key(event, window, cx) {
+                            cx.stop_propagation();
+                            return;
+                        }
+                        keyboard.key(event, window, cx);
+                    })
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
-                        let board = hand.state.read(cx);
-                        if !board.dragging || window.last_input_was_keyboard() {
-                            (hand.send)((Phase::Click, board.cursor.unwrap_or((w / 2.0, h / 2.0))), window, cx);
+                        let (skip, at) = hand.state.update(cx, |board, _| {
+                            let canceled = std::mem::take(&mut board.canceled);
+                            (canceled || (board.dragging && !window.last_input_was_keyboard()), board.cursor.unwrap_or((w / 2.0, h / 2.0)))
+                        });
+                        if !skip {
+                            (hand.send)((Phase::Click, at), window, cx);
                         }
                     })
             })
