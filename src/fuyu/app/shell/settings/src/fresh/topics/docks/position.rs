@@ -49,7 +49,7 @@ pub(in crate::fresh) fn label(facts: &Facts, key: &str, title: &SharedString, la
     let Some(offer) = facts.pages.iter().find(|offer| offer.key == page) else { return title.clone() };
     let Some(card) = facts.card(offer.plugin()) else { return title.clone() };
     let runtime = Word::runtime(card.runtime).text(lang);
-    let apart = facts.told_apart(card, |_| true, lang);
+    let apart = facts.told_apart(card, lang);
     if let Some(apart) = apart {
         format!("{title} · {runtime} · {apart}").into()
     } else {

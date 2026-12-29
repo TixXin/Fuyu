@@ -351,7 +351,7 @@ impl FreshSettings {
         self.plugin_edit.picker = None;
         self.plugin_edit.fields.clear();
         self.plugin_edit.released.clear();
-        self.form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::hits::sounds_like));
+        self.form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::text::sounds_like));
         self.plugin_edit.listeners = State::listen(&self.form, window, cx);
     }
 
@@ -568,7 +568,7 @@ impl FreshSettings {
                 } else if latest && (answered || reverting) {
                     self.finish_plugin_notice(serial, receipt.changed, receipt.undo, reverting, cx);
                 }
-                self.panels.look_again(&self.known, cx);
+                self.panels.look_again(cx);
             }
             Err(error) => {
                 let _ = owner.stopped.set(error);

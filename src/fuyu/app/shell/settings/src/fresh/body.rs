@@ -97,7 +97,7 @@ impl FreshSettings {
 
     fn special(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match self.at.as_ref() {
-            MARKET => self.market_page(theme, cx),
+            MARKET => Self::market_missing(theme.lang),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
             pages::ABOUT_ID => self.about_head(theme, cx),

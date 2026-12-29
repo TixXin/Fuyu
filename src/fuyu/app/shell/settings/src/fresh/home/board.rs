@@ -161,7 +161,7 @@ impl Board {
             return None;
         }
         self.origins[id].plugin.as_ref().map(|(_, from)| said(from, lang)).filter(|from| !from.is_empty() && *from != title)
-            .or_else(|| facts.told_apart(facts.card(owner)?, |_| true, lang))
+            .or_else(|| facts.told_apart(facts.card(owner)?, lang))
             .or_else(|| Some(format!("#{}", twins.iter().filter(|other| other.as_str() < id).count() + 1).into()))
     }
 

@@ -200,8 +200,8 @@ impl FreshSettings {
                 field.title = docks::label(facts, &field.key, &field.title, lang);
                 continue;
             }
-            let owner = place(field).map(|key| super::places::rows::owner(&key, &facts.cards)).unwrap_or_default();
-            if field.help.is_empty() && let Some(apart) = facts.card(&owner).and_then(|card| facts.told_apart(card, |_| true, lang)) {
+            let owner = place(field).map(|key| facts.owner(&key)).unwrap_or_default();
+            if field.help.is_empty() && let Some(apart) = facts.card(&owner).and_then(|card| facts.told_apart(card, lang)) {
                 field.help = apart;
             }
         }
@@ -293,7 +293,7 @@ impl FreshSettings {
             self.send(Box::new(write), cx);
         }
         self.fill(window, cx);
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
     }
 
     fn finish_write(&mut self, serial: u64, saved: bool, cx: &mut Context<Self>) {
@@ -377,7 +377,7 @@ impl FreshSettings {
                                     Err(why) => this.say_problem(Word::NotSaved, &why, cx),
                                 }
                                 this.fill(window, cx);
-                                this.panels.look_again(&this.known, cx);
+                                this.panels.look_again(cx);
                                 cx.notify();
                             },
                             window,
@@ -586,7 +586,7 @@ impl FreshSettings {
                         Err(why) => this.say_problem(Word::NotSaved, &why, cx),
                     }
                     this.fill(window, cx);
-                    this.panels.look_again(&this.known, cx);
+                    this.panels.look_again(cx);
                 },
                 window,
                 cx,

@@ -29,12 +29,11 @@ pub use notice_edit::{NoticeReceipt, NoticeSeconds, NoticeSnapshot, NoticeSource
 pub use secrets::{PluginSecrets, SecretError};
 
 use std::{
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
 use app_kernel::{About, Kernel, Plugin, Preferences, Status, Verdict, Why};
-use app_kit::{has_icon, icon::IconSource};
 use app_shell_core::{
     arbiter::{attention::Demotion, notices::{DEMOTIONS, Demotions, NOTICES, Notices}},
     bar::items::{Offered, Placement},
@@ -44,7 +43,7 @@ use app_shell_core::{
     wing::WingSettings,
 };
 use app_shell_ui::restoration::Subscription;
-use fuyu_api::{Manifest, Point, Words};
+use fuyu_api::{Point, Words};
 use fuyu_system_desktop::permission::State;
 use serde_json::{Map, Value};
 
@@ -53,6 +52,7 @@ use offers::{home, offers, pages, tray_offers};
 use crate::{
     Act, Answer, BarItemsSave, BarMoveSave, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings,
     Offer, Phones, Reopen, Reporting, Searching, Seller, Source, Step, Store, Tell, Updater, Watching,
+    art::Art,
     commands::NotFree,
     proxy::{Proxy, ProxyPassword},
 };
@@ -66,7 +66,6 @@ const TRAY: &str = "tray";
 const WINGS: &str = "wings";
 const MAC: &str = "mac";
 const PROXY: &str = "proxy";
-const BIGGEST_ICON: u64 = 1 << 20;
 const NO_MARKET: &str = "this copy has no market";
 const NOT_READY: &str = "the plugins are not running";
 const NO_LOGIN_ITEM: &str = "this copy cannot open at login";
@@ -96,6 +95,7 @@ pub struct Desk {
     helper: Mutex<Option<Arc<dyn Helper>>>,
     seller: Mutex<Option<RegisteredSeller>>,
     updates: updates::UpdateSlot,
+    art: Art,
 }
 
 impl Desk {
@@ -116,6 +116,7 @@ impl Desk {
             helper: Mutex::new(None),
             seller: Mutex::new(None),
             updates: Default::default(),
+            art: Default::default(),
         }
     }
 
@@ -204,33 +205,13 @@ fn named(id: &str) -> Words {
     Words::new(id.to_owned(), id.to_owned())
 }
 
-fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {
-    if has_icon(&manifest.icon) {
-        return Some(IconSource::Name(manifest.icon.clone().into()));
-    }
-    let relative = Path::new(&manifest.icon);
-    let inside = relative
-        .components()
-        .all(|part| matches!(part, Component::Normal(_)));
-    let file = folder.join(relative);
-    let small =
-        std::fs::metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() <= BIGGEST_ICON);
-    let is_svg = relative
-        .extension()
-        .is_some_and(|ending| ending.eq_ignore_ascii_case("svg"));
-    (inside && small && is_svg)
-        .then(|| std::fs::read(file).ok())
-        .flatten()
-        .map(|bytes| IconSource::Svg(bytes.into()))
-}
-
-fn card(kernel: &Kernel, plugin: Plugin, settings: bool) -> Card {
+fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool) -> Card {
     let manifest = plugin.manifest.as_deref();
     Card {
         runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
         summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
-        icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
+        icon: manifest.and_then(|manifest| art.icon(&plugin, manifest)),
         categories: manifest.map_or_else(Vec::new, |manifest| manifest.categories.clone()),
         settings,
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
@@ -597,7 +578,7 @@ impl Source for Desk {
     }
 
     fn facts(&self) -> Facts {
-        self.facts_with(|kernel, plugins| crate::store::read_entries(plugins, |id| kernel.settings(id)))
+        self.facts_with(|kernel, plugins| crate::store::read_entries(plugins, &self.art, |id| kernel.settings(id)))
     }
 
     fn fresh_facts(&self) -> crate::FreshFacts {

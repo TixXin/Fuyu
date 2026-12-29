@@ -338,7 +338,7 @@ impl FreshSettings {
     pub(super) fn themed(&self, look: LookSettings, cx: &App) -> Rc<Theme> {
         let around = Theme::installed(cx);
         let face = look.face.family(self.appearance.fonts().unwrap_or_default()).map(str::to_owned);
-        Rc::new(Theme::new(&Spec {
+        let spec = Spec {
             look: if look.is_dark(around.look == Look::Dark) { Look::Dark } else { Look::Light },
             lang: around.lang,
             base: look.base,
@@ -349,7 +349,8 @@ impl FreshSettings {
             zone: around.zone.clone(),
             contrast: around.contrast,
             ..Spec::default()
-        }))
+        };
+        self.stage.dressed.get(spec, |spec| Rc::new(Theme::new(spec)))
     }
 
     pub(super) fn beside_colors(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {

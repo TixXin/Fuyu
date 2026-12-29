@@ -10,12 +10,12 @@ mod save;
 mod tabs;
 mod tuck;
 
-pub(super) use panel::load_layouts;
+pub(super) use panel::{Layouts, load_layouts};
 
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
-    Lang, Size, Theme,
+    Lang, Size, Spec, Theme,
     button::{Button, ButtonStyle},
     desk_card::{DeskCard, Wall},
     look_card::Playing,
@@ -27,7 +27,7 @@ use app_kit::{
     unit,
 };
 use app_shell_native::wallpaper::{self, Picture};
-use app_shell_core::{bar::items::Placement, settings::{IslandSettings, LookSettings, Material, Side}, open::collapse::Trigger};
+use app_shell_core::{bar::items::Placement, motion::curve::Curve, settings::{IslandSettings, LookSettings, Material, Side}, open::collapse::Trigger};
 use app_shell_ui::{Backing, BarFrame, Island};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
@@ -35,7 +35,7 @@ use gpui::{
     canvas, prelude::FluentBuilder, div, px,
 };
 
-use super::{FreshSettings, pages, undo::KEYS as UNDO_KEYS};
+use super::{FreshSettings, pages, recent::Recent, undo::KEYS as UNDO_KEYS};
 use self::{board::Board, edit::Drag, save::{Feedback, Undo}};
 use crate::Word;
 
@@ -94,6 +94,8 @@ pub(super) struct Stage {
     pub(super) side: Side,
     drawn_open: bool,
     idle: Vec<String>,
+    pub(super) dressed: Recent<Spec, Rc<Theme>>,
+    pub(super) traced: Recent<Curve, Rc<[f64]>>,
 }
 
 fn effective_material(look: &LookSettings, side: Side) -> Material {
@@ -253,6 +255,8 @@ impl Stage {
             side: Side::default(),
             drawn_open: false,
             idle: Vec::new(),
+            dressed: Recent::default(),
+            traced: Recent::default(),
         }
     }
 

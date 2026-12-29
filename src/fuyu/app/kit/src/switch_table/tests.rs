@@ -1,5 +1,7 @@
+use gpui::TestAppContext;
+
 use super::*;
-use crate::words::Lang;
+use crate::{testing::{Seen, show}, words::Lang};
 
 fn spec() -> SwitchTableSpec {
     let ways = vec![Way::new("bar", "收起的岛", "rectangle-horizontal"), Way::new("pages", "展开的页面", "app-window"), Way::new("desk", "桌面组件", "layout-grid")];
@@ -48,4 +50,35 @@ fn arrows_walk_across_and_down_to_the_nearest_cell_that_takes_focus() {
     assert_eq!(step(&rows, 3, (2, 3), "pageup"), Some((0, 3)));
     assert_eq!(step(&rows, 3, (1, 0), "down"), None);
     assert_eq!(step(&rows, 3, (0, 0), "x"), None);
+}
+
+#[gpui::test]
+fn a_long_table_draws_what_is_in_sight_and_keys_still_reach_the_end(cx: &mut TestAppContext) {
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let cx = show(cx, move |_, cx| {
+        let table = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| {
+            let rows = (0..500).map(|at| SwitchRow::new(format!("row-{at}"), format!("Row {at}")).opens(true).cell(vec![Switch::new("one", "One", false)])).collect();
+            SwitchTable::new(SwitchTableSpec { ways: vec![Way::new("bar", "Bar", "app-window")], rows, ..SwitchTableSpec::default() }, cx)
+        })).clone();
+        div().size_full().child(table)
+    });
+    cx.redraw();
+    let table: Entity<SwitchTable> = made.borrow().clone().expect("the table was drawn");
+    let rows = |cx: &mut gpui::VisualTestContext| -> Vec<usize> {
+        cx.nodes().iter().filter(|node| node.role() == Role::Row).filter_map(|node| node.position_in_set()).collect()
+    };
+    let first = rows(cx);
+    assert!(first.contains(&1) && first.len() < 30, "{first:?}");
+    cx.update(|window, cx| table.update(cx, |table, cx| table.focus_first(window, cx)));
+    for _ in 0..60 {
+        cx.keys("pagedown");
+    }
+    let last = rows(cx);
+    assert!(last.contains(&500) && !last.contains(&2) && last.len() < 30, "{last:?}");
+    let (at, is_focused) = cx.update(|window, cx| {
+        let table = table.read(cx);
+        (table.index(), table.at.as_ref().and_then(|spot| table.handles.get(spot)).is_some_and(|handle| handle.is_focused(window) && handle.is_rendered(window)))
+    });
+    assert_eq!((at, is_focused), (Some((499, 0)), true));
 }

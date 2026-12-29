@@ -334,6 +334,13 @@ impl Settings {
             drop(window.update(cx, |settings, _, cx| settings.reload(cx)));
         }
     }
+
+    pub fn market_moved(&self, cx: &mut App) {
+        self.connect_fresh(cx);
+        if let Some(window) = self.fresh_window() {
+            drop(window.update(cx, |settings, _, cx| settings.market_moved(cx)));
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]

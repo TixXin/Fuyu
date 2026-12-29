@@ -26,7 +26,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, body::FORM_WIDTH, pages};
-use crate::{Word, commands, island_keys, search::hits::Query, spec::said};
+use crate::{Word, commands, island_keys, search::text::Query, spec::said};
 
 const NARROW: f32 = 620.0;
 
@@ -175,9 +175,8 @@ pub(super) fn drawn(keys: &str) -> SharedString {
     Keys::system_wide(keys).shown()
 }
 
-pub(super) fn matches_text(query: &mut Option<Query<'_>>, zh: &str, en: &str, extra: &[&str]) -> bool {
-    let Some(query) = query.as_mut() else { return true };
-    query.rank(zh, en, extra).is_some()
+pub(super) fn matches_text(query: Option<&Query>, zh: &str, en: &str, extra: &[&str]) -> bool {
+    query.is_none_or(|query| query.weigh(&query.text(zh, en, extra)).is_some())
 }
 
 pub(super) fn section_head(title: SharedString, badge: Option<SharedString>, theme: &Theme) -> AnyElement {
@@ -388,23 +387,22 @@ impl FreshSettings {
         let total = self.known.facts.commands.len();
         let issue_count = issues.banners.len();
 
-        let mut initials = self.shelf.initials.borrow_mut();
-        let mut query = Query::new(&self.shortcuts.query, &mut initials, true);
+        let query = Query::new(&self.shortcuts.query, &self.shelf.spells);
+        let query = query.as_ref();
         let mut sections: Vec<AnyElement> = Vec::new();
 
         if matches!(self.shortcuts.tab, Tab::All | Tab::Global) && !issues.banners.is_empty() {
             sections.push(self.conflict_banner(&issues.banners, theme, cx));
         }
         if matches!(self.shortcuts.tab, Tab::All | Tab::Global) {
-            sections.extend(self.global_sections(&issues, &mut query, theme, cx));
+            sections.extend(self.global_sections(&issues, query, theme, cx));
         }
         if matches!(self.shortcuts.tab, Tab::All | Tab::Island) {
-            sections.extend(self.island_shortcut_section(&mut query, theme, cx));
+            sections.extend(self.island_shortcut_section(query, theme, cx));
         }
         if matches!(self.shortcuts.tab, Tab::All | Tab::Reference) && self.shortcuts.filter != Filter::Issue {
-            sections.extend(self.reference_sections(&mut query, theme));
+            sections.extend(self.reference_sections(query, theme));
         }
-        drop(initials);
 
         let body = if sections.is_empty() {
             self.shortcuts_no_match(lang, cx)

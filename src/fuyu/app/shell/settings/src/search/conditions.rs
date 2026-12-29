@@ -4,7 +4,7 @@ use gpui::SharedString;
 
 use crate::{Entry, Word, pages::Now, row, spec};
 
-use super::hits::{Hidden, Hit, Query, Ranked, translations};
+use super::{hits::{Hidden, Hit, Line, translations}, text::{Spells, Text}};
 
 fn needs(title: &str, lang: Lang) -> SharedString {
     format!("{} · {title}", Word::Prerequisite.text(lang)).into()
@@ -33,7 +33,7 @@ fn prerequisite<'a>(entry: &'a Entry, setting: &'a Setting) -> Option<&'a Settin
     None
 }
 
-pub(super) fn plugins(query: &mut Query, now: &Now) -> Vec<Ranked> {
+pub(super) fn plugins(now: &Now, spells: &Spells) -> Vec<Line> {
     let mut found = Vec::new();
     for entry in &now.facts.entries {
         for setting in &entry.settings {
@@ -54,21 +54,17 @@ pub(super) fn plugins(query: &mut Query, now: &Now) -> Vec<Ranked> {
             if let Some(help) = &setting.help {
                 texts.extend([help.zh.as_str(), help.en.as_str()]);
             }
-            if let Some(rank) = query.rank(&title.zh, &title.en, &texts) {
-                let hit = Hit {
-                    page: crate::pages::PLUGINS,
-                    plugin: Some(entry.plugin.clone()),
-                    field: Some(spec::key(&entry.plugin, &parent.key)),
-                    title: spec::said(title, now.lang),
-                    help: needs(&spec::said(&parent.title, now.lang), now.lang),
-                    toggle: None,
-                };
-                let hidden = query.indexed.then(|| Hidden {
-                    key: spec::key(&entry.plugin, &setting.key),
-                    section: spec::said(&entry.title, now.lang),
-                });
-                found.push((rank, hit, hidden));
-            }
+            let hit = Hit {
+                page: crate::pages::PLUGINS,
+                plugin: Some(entry.plugin.clone()),
+                field: Some(spec::key(&entry.plugin, &parent.key)),
+                title: spec::said(title, now.lang),
+                help: needs(&spec::said(&parent.title, now.lang), now.lang),
+            };
+            found.push(Line::new(Text::new(&title.zh, &title.en, &texts, spells), hit, Some(Hidden {
+                key: spec::key(&entry.plugin, &setting.key),
+                section: spec::said(&entry.title, now.lang),
+            })));
         }
     }
     found
@@ -92,11 +88,11 @@ fn parent(path: &str, now: &Now) -> Option<&'static str> {
 }
 
 pub(super) fn island(
-    query: &mut Query,
     page: &'static crate::pages::Page,
     sections: &[Section],
     now: &Now,
-) -> Vec<Ranked> {
+    spells: &Spells,
+) -> Vec<Line> {
     let mut found = Vec::new();
     for (part, item) in page.parts.iter().flat_map(|part| part.items.iter().map(move |item| (part, item))) {
         let row::Item::Row(row) = item else { continue };
@@ -107,20 +103,16 @@ pub(super) fn island(
         }
         let Some(owner) = fields.find(|field| field.key == row::key(parent)) else { continue };
         let (zh, en) = row.title;
-        if let Some(rank) = query.rank(zh, en, &[row.help.0, row.help.1]) {
-            let hidden = query.indexed.then(|| Hidden {
-                key: row::key(row.path),
-                section: row::say(part.title, now.lang),
-            });
-            found.push((rank, Hit {
-                page: page.id,
-                plugin: None,
-                field: Some(owner.key.clone()),
-                title: row::say(row.title, now.lang),
-                help: needs(&owner.title, now.lang),
-                toggle: None,
-            }, hidden));
-        }
+        found.push(Line::new(Text::new(zh, en, &[row.help.0, row.help.1], spells), Hit {
+            page: page.id,
+            plugin: None,
+            field: Some(owner.key.clone()),
+            title: row::say(row.title, now.lang),
+            help: needs(&owner.title, now.lang),
+        }, Some(Hidden {
+            key: row::key(row.path),
+            section: row::say(part.title, now.lang),
+        })));
     }
     found
 }
@@ -179,11 +171,11 @@ fn depends_on(key: &str, now: &Now) -> Option<&'static str> {
 }
 
 pub(super) fn additional(
-    query: &mut Query,
     page: &'static crate::pages::Page,
     sections: &[Section],
     now: &Now,
-) -> Vec<Ranked> {
+    spells: &Spells,
+) -> Vec<Line> {
     let mut found = Vec::new();
     let zh = extra(page, &Now { lang: Lang::Zh, ..*now });
     if zh.is_empty() {
@@ -192,35 +184,24 @@ pub(super) fn additional(
     let en = extra(page, &Now { lang: Lang::En, ..*now });
     let fields = sections.iter().flat_map(|section| &section.fields);
     let chinese = zh.iter().flat_map(|section| section.fields.iter().map(move |field| (section, field)));
-    let mut english = en.iter().flat_map(|section| section.fields.iter().map(move |field| (section, field)));
-    let keyed = query.indexed.then(|| translations(&en));
+    let keyed = translations(&en);
     for (section, zh) in chinese {
-        let (same, en) = if let Some(keyed) = &keyed {
-            let Some(pair) = keyed.get(&zh.key) else { continue };
-            *pair
-        } else {
-            let Some(pair) = english.next() else { break };
-            pair
-        };
+        let Some(&(same, en)) = keyed.get(&zh.key) else { continue };
         let Some(parent) = depends_on(&zh.key, now) else { continue };
         if fields.clone().any(|field| field.key == zh.key) {
             continue;
         }
         let Some(owner) = fields.clone().find(|field| field.key == parent) else { continue };
-        if let Some(rank) = query.rank(&zh.title, &en.title, &[&zh.help, &en.help]) {
-            let hidden = query.indexed.then(|| Hidden {
-                key: zh.key.clone(),
-                section: if now.lang == Lang::Zh { section.title.clone() } else { same.title.clone() },
-            });
-            found.push((rank, Hit {
-                page: page.id,
-                plugin: None,
-                field: Some(owner.key.clone()),
-                title: if now.lang == Lang::Zh { zh.title.clone() } else { en.title.clone() },
-                help: needs(&owner.title, now.lang),
-                toggle: None,
-            }, hidden));
-        }
+        found.push(Line::new(Text::new(&zh.title, &en.title, &[&zh.help, &en.help], spells), Hit {
+            page: page.id,
+            plugin: None,
+            field: Some(owner.key.clone()),
+            title: if now.lang == Lang::Zh { zh.title.clone() } else { en.title.clone() },
+            help: needs(&owner.title, now.lang),
+        }, Some(Hidden {
+            key: zh.key.clone(),
+            section: if now.lang == Lang::Zh { section.title.clone() } else { same.title.clone() },
+        })));
     }
     found
 }

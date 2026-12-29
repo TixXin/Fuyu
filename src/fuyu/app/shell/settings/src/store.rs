@@ -3,7 +3,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     hash::{DefaultHasher, Hash, Hasher},
     ops::{Deref, DerefMut},
-    path::Path,
     sync::Arc,
 };
 
@@ -14,7 +13,7 @@ use fuyu_api::{
 };
 use serde_json::Value;
 
-use crate::{Deputy, Hook, PluginPatchError};
+use crate::{Deputy, Hook, PluginPatchError, art::{Art, Previews}};
 
 mod read_owner;
 #[cfg(test)]
@@ -45,7 +44,7 @@ pub struct FormValues {
     pub(crate) drafts: BTreeMap<String, Value>,
     pub(crate) read_at: Option<std::time::Instant>,
     pub(crate) queried: BTreeMap<String, SettingsQuery>,
-    pub(crate) previews: BTreeMap<String, Arc<[u8]>>,
+    pub(crate) previews: Previews,
     pub(crate) version: String,
     pub(crate) results: BTreeMap<String, bool>,
     pub(crate) busy: BTreeMap<String, bool>,
@@ -64,25 +63,6 @@ impl Deref for FormValues {
 
 impl DerefMut for FormValues {
     fn deref_mut(&mut self) -> &mut Self::Target { &mut self.current }
-}
-
-fn previews(folder: &Path, manifest: &Manifest) -> BTreeMap<String, Arc<[u8]>> {
-    let mut images = BTreeMap::new();
-    let paths = manifest.settings.iter().flat_map(|s| &s.options)
-        .filter_map(|opt| opt.get("preview").and_then(Value::as_str));
-    for path in paths.take(64) {
-        if !path.starts_with("assets/") || !path.ends_with(".svg") || path.contains(['\\', ':'])
-            || path.split('/').any(|s| matches!(s, "" | "." | "..")) {
-            continue;
-        }
-        let Ok(file) = folder.join(path).canonicalize() else { continue };
-        if folder.canonicalize().is_ok_and(|root| file.starts_with(root.join("assets")))
-            && file.metadata().is_ok_and(|meta| meta.is_file() && meta.len() <= 256 * 1024)
-            && let Ok(svg) = std::fs::read(file) {
-            images.insert(path.to_owned(), Arc::from(svg));
-        }
-    }
-    images
 }
 
 fn blocks(manifest: &Manifest) -> Vec<SettingsBlock> {
@@ -273,11 +253,12 @@ pub(crate) struct Declaration<'a> {
 }
 
 impl Declaration<'_> {
-    pub fn entry(self, values: Option<BTreeMap<String, Value>>) -> Entry {
+    pub fn entry(self, values: Option<BTreeMap<String, Value>>, art: &Art) -> Entry {
         let running = crate::desk::available(self.plugin)
             && matches!(self.plugin.status, Status::Running | Status::Idle | Status::Starting);
+        let previews = art.previews(self.plugin, self.manifest);
         let mut entry = Entry::with_blocks(self.manifest.into(), values, running, self.blocks);
-        entry.values.previews = previews(&self.plugin.folder, self.manifest);
+        entry.values.previews = previews;
         entry
     }
 }
@@ -298,11 +279,12 @@ pub(crate) fn declarations(plugins: &[Plugin]) -> Vec<Declaration<'_>> {
 
 pub(crate) fn read_entries(
     plugins: &[Plugin],
+    art: &Art,
     mut read: impl FnMut(&str) -> Result<BTreeMap<String, Value>, String>,
 ) -> Vec<Entry> {
     declarations(plugins).into_iter().map(|item| {
         let values = read(&item.plugin.id).ok();
-        item.entry(values)
+        item.entry(values, art)
     }).collect()
 }
 
@@ -376,7 +358,7 @@ pub(crate) fn check_write_value(field: &Setting, value: Option<&Value>) -> Resul
 
 impl Store for Kernel {
     fn read(&self) -> Vec<Entry> {
-        read_entries(&self.plugins(), |id| self.settings(id))
+        read_entries(&self.plugins(), &Art::default(), |id| self.settings(id))
     }
 
     fn write(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {

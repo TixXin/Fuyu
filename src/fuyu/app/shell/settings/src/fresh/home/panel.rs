@@ -10,7 +10,9 @@ use crate::{Word, row::say};
 
 const LAYOUTS: [&str; 3] = ["settings-bar-layout-1", "settings-bar-layout-2", "settings-bar-layout-3"];
 
-pub(in crate::fresh) fn load_layouts(kept: &app_kernel::Preferences) -> [Option<Vec<app_shell_core::bar::items::Placement>>; 3] {
+pub(in crate::fresh) type Layouts = [Option<Vec<app_shell_core::bar::items::Placement>>; 3];
+
+pub(in crate::fresh) fn load_layouts(kept: &app_kernel::Preferences) -> Layouts {
     LAYOUTS.map(|key| kept.get(key).ok().flatten())
 }
 

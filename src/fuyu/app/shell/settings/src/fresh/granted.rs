@@ -40,7 +40,7 @@ impl FreshSettings {
         if self.at == PERMISSIONS {
             self.fill(window, cx);
         }
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         cx.notify();
     }
 }
