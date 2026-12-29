@@ -12,7 +12,7 @@ use app_shell_core::{
 use gpui::TestAppContext;
 
 use super::{Bench, bench_with, page, trail};
-use crate::{Deed, Island, PageEntry, TrailEntry};
+use crate::{CenterEntry, Deed, Island, PageEntry, TrailEntry};
 
 const WIDE: f64 = 600.0;
 
@@ -257,6 +257,54 @@ fn what_a_plugin_put_in_the_middle_keeps_its_place(cx: &mut TestAppContext) {
         looks.push((middle, words));
     }
     assert_eq!(looks[0], looks[1]);
+}
+
+#[gpui::test]
+fn a_center_view_stands_on_the_midline_moves_beside_a_notch_and_gives_way_without_more(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench_with(cx, wide());
+    let entry = CenterEntry {
+        key: "p#c".into(),
+        plugin: "p".into(),
+    };
+    bench.ask(|island, _, cx| island.set_center(Some(entry), cx));
+    put(&mut bench, vec![silent("a"), trail("b", None)]);
+    assert_eq!(
+        bench.host.centers.borrow().last().and_then(Option::as_deref),
+        Some("p#c"),
+    );
+    let (island, middle) = (at(&mut bench, "浮屿"), at(&mut bench, "center p#c"));
+    let words = at(&mut bench, "trail b：some words");
+    assert!(((middle.0 + middle.1) - (island.0 + island.1)).abs() < 2.0);
+    assert!((words.0 - island.0 - 14.0).abs() < 1.0 && words.1 < middle.0);
+
+    let narrow = IslandSettings {
+        bar_mode: WidthMode::Fixed,
+        bar_fixed_width: 220.0,
+        shows_more: false,
+        ..crate::tests::plain()
+    };
+    change(&mut bench, narrow);
+    assert!(!bench.shows("center p#c"));
+    assert!(bench.shows("trail a") && bench.shows("trail b：some words"));
+    assert!((width(&mut bench, "浮屿") - 220.0).abs() < 1.0);
+
+    change(&mut bench, crate::tests::plain());
+    put(&mut bench, vec![silent("a")]);
+    bench.ask(|island, _, cx| island.set_notch(Some(Notch::real(200.0, 32.0)), cx));
+    bench.wait(1_000);
+    let (island, middle) = (at(&mut bench, "浮屿"), at(&mut bench, "center p#c"));
+    assert!(middle.0 >= (island.0 + island.1) / 2.0 + 100.0);
+
+    put(&mut bench, vec![silent("a"), silent("c")]);
+    let (island, middle) = (at(&mut bench, "浮屿"), at(&mut bench, "center p#c"));
+    assert!(middle.1 <= (island.0 + island.1) / 2.0 - 100.0);
+
+    bench.ask(|island, window, cx| island.plugin_stopped("p", window, cx));
+    bench.wait(1_000);
+    assert!(!bench.shows("center p#c"));
+    assert_eq!(bench.host.centers.borrow().last(), Some(&None));
 }
 
 fn ranked(key: &'static str, side: Side, rank: u32) -> TrailEntry {

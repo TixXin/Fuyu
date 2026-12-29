@@ -1079,28 +1079,32 @@ Use a manifest `id` to change that button (empty fields keep the manifest values
 
 ### 收起条正中和引导步骤 / Centre of the closed bar and setup steps
 
-清单里声明，内容都由 `view` 画。 / Declare them in the manifest; `view` draws both.
+在 `package.json` 的 `fuyu.points` 里声明，内容都由 `view` 画。 / Declare them under `fuyu.points` in `package.json`; `view` draws both.
 
-```toml
-points = [
-  { kind = "island.center/v2", id = "center", title = { zh = "读数", en = "Count" } },
-  { kind = "onboarding.step/v1", id = "setup", title = { zh = "连接账号", en = "Connect" } },
-]
+```json
+{
+  "fuyu": {
+    "points": [
+      { "kind": "island.center/v2", "id": "center", "title": { "zh": "读数", "en": "Count" } },
+      { "kind": "onboarding.step/v1", "id": "setup", "title": { "zh": "连接账号", "en": "Connect" } }
+    ]
+  }
+}
 ```
 
 ```js
 view(state, surface) {
-  if (surface.point === 'island.center/v2') return view.text(String(state.count))
-  if (surface.point === 'onboarding.step/v1') return view.button('连接', { connect: true })
+  if (surface.point === points.Center) return view.text(String(state.count))
+  if (surface.point === points.Onboarding) return view.button('连接', { connect: true })
   return view.text('')
 }
 ```
 
-- 正中：每个插件 1 个，几个插件都声明时只取排在最前的一个。最高 26，宽过 200 的裁掉。放不下或岛竖着贴边时不显示。
+- 正中：每个插件 1 个，几个插件都声明时只取排在最前的一个。最高 26，宽过 200 的裁掉。放不下或岛竖着贴边时不显示，也不会挤掉用户的收起条项目。
 - 引导步骤：每个插件 2 步。内置引导走完后在首页逐张出现，点过“下一步 / 完成”就记住。没有单独的完成回调，离开屏幕时 `visible` 收到 `false`。
-- Windows 和 Mac 一样，Mac 版还没在真机上看过。假宿主用 `host.render({ point: 'island.center/v2', id: 'center' })`。
+- Windows 和 Mac 一样，Mac 版还没在真机上看过。假宿主用 `host.render({ point: points.Center, id: 'center' })`。
 
-The centre takes one plugin, the first that declares it; at most 26 high and 200 wide, and it gives way when the bar is full or docked at a side. Setup steps (two per plugin) appear on Home after the built-in guide; the host owns the Next / Done button and there is no completion callback beyond `visible` turning `false`. Same on Windows and macOS; macOS is not verified on real hardware.
+The centre takes one plugin, the first that declares it; at most 26 high and 200 wide, and it gives way when the bar is full or docked at a side without displacing bar items. Setup steps (two per plugin) appear on Home after the built-in guide; the host owns the Next / Done button and there is no completion callback beyond `visible` turning `false`. Same on Windows and macOS; macOS is not verified on real hardware.
 
 ## 4. 测试和打包 / Test and bundle
 

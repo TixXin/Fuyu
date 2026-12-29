@@ -73,6 +73,13 @@ impl Plan {
         }
         false
     }
+
+    pub fn keeps(&self, other: &Self) -> bool {
+        self.left == other.left
+            && self.center == other.center
+            && self.right == other.right
+            && self.more == other.more
+    }
 }
 
 pub(super) fn zones(items: &[Measured], saved: &[Placement]) -> (Zones<usize>, Vec<usize>) {
