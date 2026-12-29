@@ -1,6 +1,7 @@
 mod copy;
 mod keep;
 mod panel;
+mod refresh;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -46,6 +47,7 @@ pub(super) struct Review {
     owner: SaveWindow,
     shown: Arc<SaveSnapshot>,
     completed: u64,
+    refreshing: Option<Task<()>>,
     local: HashMap<&'static str, (SaveId, Change)>,
     pub(super) login_warning: Option<(SaveId, Option<Setting>, Word)>,
     changed: HashSet<u64>,
@@ -115,6 +117,9 @@ impl Review {
     }
 
     fn value(&self, entry: &SaveIssue, known: &Known) -> Option<Setting> {
+        if self.checking {
+            return None;
+        }
         match entry.target {
             SaveTarget::AtLogin => known.facts.at_login.map(Setting::Login),
             _ => self.change(entry)?.from.current(known),
@@ -138,6 +143,7 @@ impl Review {
     }
 
     pub(super) fn read(&mut self, known: &Known) {
+        self.refreshing = None;
         self.checked_keep(known);
         self.login_warning.take_if(|(_, value, _)| *value != known.facts.at_login.map(Setting::Login));
         for entry in self.shown.entries.iter().filter(attention) {
@@ -180,6 +186,10 @@ impl Review {
 impl FreshSettings {
     pub(super) fn observe_saves(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(log) = self.source.save_issues() else { return };
+        self.watch_saves(log, window, cx);
+    }
+
+    fn watch_saves(&mut self, log: SaveIssues, window: &mut Window, cx: &mut Context<Self>) {
         let owner = log.window();
         let (initial, mut changes) = log.subscribe();
         let shown = changes.view();
@@ -193,16 +203,14 @@ impl FreshSettings {
                 revision = snapshot.revision;
                 let shown = changes.view();
                 let completed = changes.completed_revision();
+                let reload = changes.reload_revision();
                 if this.update_in(cx, |this, window, cx| {
                     let Some(review) = &mut this.issues else { return };
-                    let reload = completed > review.completed;
+                    let refresh = review.refresh(&shown, completed, reload);
                     review.completed = completed;
                     review.update(shown, window, cx);
                     this.general.outstanding = review.waiting();
-                    if reload {
-                        review.checking = true;
-                        this.reload(cx);
-                    }
+                    this.refresh_saves(refresh, window, cx);
                     if this.at == GENERAL {
                         this.fill(window, cx);
                     }
@@ -223,6 +231,7 @@ impl FreshSettings {
             owner,
             shown,
             completed,
+            refreshing: None,
             local: HashMap::new(),
             login_warning: None,
             changed: HashSet::new(),
