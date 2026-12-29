@@ -1,13 +1,18 @@
 use std::{
     fmt,
     path::{Component, Path},
-    sync::{Arc, Weak, atomic::Ordering},
+    sync::{Arc, MutexGuard, Weak, atomic::Ordering},
 };
 
 use fuyu_api::{Command, PluginRuntime, Words};
+use tokio::sync::mpsc::WeakUnboundedSender;
 
 use super::{Listed, Resolved, same_key};
-use crate::{Kernel, Package, Source, Status, install::Gate, is_version, lock, shared::Book};
+use crate::{
+    Kernel, Package, Source, Status, install::Gate, is_version, lock,
+    shared::{Book, UnitHandle},
+    unit::Msg,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyOutcome {
@@ -31,6 +36,7 @@ pub struct KeySnapshot(Arc<Snapshot>);
 struct Snapshot {
     package: Weak<Package>,
     gate: Weak<Gate>,
+    channel: WeakUnboundedSender<Msg>,
     since: u64,
     source: Source,
     revision: Weak<()>,
@@ -115,6 +121,20 @@ impl KeySnapshot {
 }
 
 impl Kernel {
+    fn key_status<'a>(&self, unit: &'a UnitHandle) -> Result<MutexGuard<'a, Status>, KeyError> {
+        let status = lock(&unit.status);
+        if matches!(*status, Status::Updating) {
+            return Err(KeyError::Busy);
+        }
+        if self.0.closing.load(Ordering::SeqCst)
+            || unit.tx.is_closed()
+            || matches!(*status, Status::Broken { .. } | Status::Off { .. } | Status::NotNeeded)
+        {
+            return Err(KeyError::Unavailable);
+        }
+        Ok(status)
+    }
+
     fn key_rows(&self, book: &mut Book) -> Resolved {
         book.keys.revisions.retain(|_, revision| Arc::weak_count(revision) > 0);
         let plugins = self.plugins_in(book);
@@ -139,14 +159,13 @@ impl Kernel {
         let id = &row.command.id;
         let entry = book.roster.plugins.get(plugin.as_ref()).ok_or(KeyError::Unavailable)?;
         let unit = book.units.get(plugin).ok_or(KeyError::Unavailable)?;
-        if entry.updating.is_some() || matches!(*lock(&unit.status), Status::Updating) {
+        if entry.updating.is_some() {
             return Err(KeyError::Busy);
         }
+        let _status = self.key_status(unit)?;
         let package = book.packages.get(plugin).ok_or(KeyError::Unavailable)?;
         let manifest = &package.manifest;
-        if self.0.closing.load(Ordering::SeqCst)
-            || unit.tx.is_closed()
-            || &package.id != plugin
+        if &package.id != plugin
             || manifest.id != plugin.as_ref()
             || manifest.version != entry.version
             || manifest.runtime != entry.runtime
@@ -169,6 +188,7 @@ impl Kernel {
         Ok(KeySnapshot(Arc::new(Snapshot {
             package: Arc::downgrade(package),
             gate: Arc::downgrade(&unit.gate),
+            channel: unit.tx.downgrade(),
             since: entry.since,
             source: entry.source(),
             revision: Arc::downgrade(revision),
@@ -216,24 +236,33 @@ impl Kernel {
         expected: &KeySnapshot,
         key: Option<&str>,
     ) -> Result<KeyOutcome, KeyError> {
+        self.set_key_if_with_receipt(expected, key).map(|(outcome, _)| outcome)
+    }
+
+    pub fn set_key_if_with_receipt(
+        &self,
+        expected: &KeySnapshot,
+        key: Option<&str>,
+    ) -> Result<(KeyOutcome, Option<KeySnapshot>), KeyError> {
         let changing = self.0.changes.try_read().map_err(|_| KeyError::Busy)?;
         if key.is_some_and(|key| !key.is_empty() && same_key(key).is_none()) {
             return Err(KeyError::Invalid);
         }
         let plugin = expected.plugin();
         let command = &expected.command().id;
-        {
+        let receipt = {
             let mut book = lock(&self.0.book);
-            let unit = book.units.get(plugin).ok_or(KeyError::Unavailable)?;
-            let gate = Arc::clone(&unit.gate.serial);
-            let _held = gate.try_lock().map_err(|_| KeyError::Busy)?;
+            let unit = book.units.get(plugin).cloned().ok_or(KeyError::Unavailable)?;
+            let _held = unit.gate.serial.try_lock().map_err(|_| KeyError::Busy)?;
             let all = self.key_rows(&mut book);
             let current = self.key_in(&mut book, &all, plugin, command)?;
-            if !expected.same_target(&current) {
+            if !expected.same_target(&current)
+                || !expected.0.channel.upgrade().is_some_and(|tx| tx.same_channel(&unit.tx))
+            {
                 return Err(KeyError::Conflict);
             }
             if key == current.override_key() {
-                return Ok(KeyOutcome::Unchanged);
+                return Ok((KeyOutcome::Unchanged, None));
             }
             if expected.override_key() != current.override_key()
                 || !expected.0.revision.ptr_eq(&current.0.revision)
@@ -248,12 +277,20 @@ impl Kernel {
                     command: other.command.id.clone(),
                 });
             }
+            let status = self.key_status(&unit)?;
             book.keys
                 .change(|set| set.assign(plugin, command, key))
                 .map_err(|_| KeyError::SaveFailed)?;
-        }
+            drop(status);
+            let after = self.key_rows(&mut book);
+            self.key_in(&mut book, &after, plugin, command).ok().filter(|saved| {
+                current.same_target(saved)
+                    && saved.override_key() == key
+                    && !current.0.revision.ptr_eq(&saved.0.revision)
+            })
+        };
         drop(changing);
         self.0.commands_changed();
-        Ok(KeyOutcome::Saved)
+        Ok((KeyOutcome::Saved, receipt))
     }
 }
