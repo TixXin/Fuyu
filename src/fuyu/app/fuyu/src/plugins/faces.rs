@@ -1,4 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
+
+use app_kernel::PluginState;
 
 #[cfg(test)]
 use app_kit::{Lang, Theme, smaller};
@@ -173,10 +175,14 @@ impl Bridge {
     }
 
     pub(super) fn keep_faces(&self, place: Place, is_there: impl Fn(&str) -> bool) {
-        self.faces.borrow_mut().faces.retain(|id, _| match (place, id.strip_prefix(DESKTOP)) {
-            (Place::Home, None) => is_there(id),
-            (Place::Desktop, Some(card)) => is_there(card),
-            _ => true,
+        self.faces.borrow_mut().faces.retain(|id, face| {
+            let keep = match (place, id.strip_prefix(DESKTOP)) {
+                (Place::Home, None) => is_there(id),
+                (Place::Desktop, Some(card)) => is_there(card),
+                _ => true,
+            };
+            if !keep { self.refresh.borrow_mut().cancel(&face.at); }
+            keep
         });
     }
 
@@ -238,7 +244,7 @@ impl Bridge {
         self.redraw_pieces(|_| true, cx);
     }
 
-    pub(super) fn drew_widget(&self, piece: &Piece, tree: Node, window: &mut Window, cx: &mut App) {
+    pub(super) fn drew_widget(&self, piece: &Piece, tree: Node, owner: Option<Arc<PluginState>>, window: &mut Window, cx: &mut App) {
         let at = surface_of(piece);
         let is_wanted = self.faces.borrow().showing().any(|one| same_room(one, piece));
         let Some(kernel) = self.kernel().filter(|_| is_wanted) else { return };
@@ -269,7 +275,10 @@ impl Bridge {
         let takes = Takes::of(&tree);
         self.in_face(&at, own, window, cx, |window, cx| {
             self.pictures.renew(&at, None, cx);
-            page.update(cx, |page, cx| page.set(tree, window, cx));
+            page.update(cx, |view, cx| {
+                view.set(tree, window, cx);
+                self.refresh.borrow_mut().installed_rows(&at, page.entity_id(), owner);
+            });
             self.bind(&at, &page, cx);
             window.refresh();
         });

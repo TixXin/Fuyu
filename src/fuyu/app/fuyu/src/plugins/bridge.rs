@@ -25,7 +25,7 @@ use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoE
 
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
-    pictures, live::Bindings, refresh::{Refresh, Range, Request},
+    pictures, live::Bindings, refresh::{Load, Refresh, Request},
     placed::{LinePress, Presses},
     popups::{Held, Places},
     takes::Takes,
@@ -50,7 +50,7 @@ pub(super) enum Msg {
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
     Recovery(super::recovery::Reply),
     RetryView(At),
-    Rows { at: At, range: Range, rows: Option<Rows> },
+    Rows { load: Arc<Load>, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
@@ -320,7 +320,11 @@ impl Bridge {
                     return;
                 }
                 let version = match &event {
-                    Event::Rows { list, .. } => host.upgrade().map_or(0, |bridge| bridge.refresh.borrow().version(&told, list)),
+                    Event::Rows { list, .. } => {
+                        let Some(bridge) = host.upgrade() else { return };
+                        let Some(version) = bridge.refresh.borrow().row_version(&told, source, list) else { return };
+                        version
+                    }
                     _ => 0,
                 };
                 drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
