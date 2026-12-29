@@ -30,6 +30,10 @@ impl FreshSettings {
                 this.busy.remove(&plugin);
                 match done {
                     Ok(()) => {
+                        if this.shelf.peeked.as_deref() == Some(plugin.as_str()) {
+                            this.shelf.peeked = None;
+                            this.shelf.peeking = false;
+                        }
                         if pages::plugin_of(&this.at) == Some(plugin.as_str()) && let Some(above) = this.parent() {
                             this.enter(above.into(), window, cx);
                         }

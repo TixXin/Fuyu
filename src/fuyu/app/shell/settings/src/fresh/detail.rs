@@ -1,3 +1,4 @@
+use app_kernel::{Status, Why};
 use app_kit::{
     Lang, Size, Theme, Tone,
     badge::Badge,
@@ -13,7 +14,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::{FreshSettings, abilities, body::headed, pages, plugin_trail, plugins::{self, views::{Category, say}}};
+use super::{FreshSettings, abilities, body::headed, pages, places::rows::owner, plugin_trail, plugins::{self, views::{Category, say}}};
 use crate::{Card, Good, Word, card_state::{did, state}, spec::said};
 
 const WIDE: f32 = 400.0;
@@ -75,7 +76,12 @@ impl Shown<'_> {
     fn version(&self) -> String {
         let installed = self.card.map(|card| card.version.clone()).or_else(|| self.good.and_then(|good| good.installed.clone()));
         let offered = self.good.map(|good| good.version.clone());
-        installed.or(offered).unwrap_or_default()
+        match (installed, offered, self.can_update()) {
+            (Some(old), Some(new), true) if !old.is_empty() && !new.is_empty() && old != new => format!("{old} → {new}"),
+            (Some(old), _, _) => old,
+            (None, Some(new), _) => new,
+            (None, None, _) => String::new(),
+        }
     }
 
     fn id(&self) -> String {
@@ -176,6 +182,55 @@ impl FreshSettings {
             .into_any_element()
     }
 
+    pub(super) fn has_plugin_page(&self, id: &str) -> bool {
+        let known = &self.known;
+        let has_settings = known.facts.card(id).is_some_and(|card| card.settings)
+            || known.facts.entries.iter().any(|entry| {
+                entry.plugin == id && (!entry.settings.is_empty() || entry.values.failed || !entry.values.blocks.is_empty())
+            });
+        if has_settings {
+            return true;
+        }
+        let cards = &known.facts.cards;
+        let owns = |offer: &crate::Offer| owner(&offer.key, cards) == id;
+        known.facts.bar.iter().any(owns)
+            || known.facts.pages.iter().any(owns)
+            || known.facts.widgets.iter().any(owns)
+            || known.tray_cards.iter().any(owns)
+            || known.facts.commands.iter().any(|command| command.plugin == id)
+    }
+
+    fn detail_status(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let lang = theme.lang;
+        let (word, tone, why) = state(card);
+        let why = why.filter(|why| !why.is_empty());
+        let retry = matches!(card.status, Status::Broken { .. } | Status::Off { why: Some(Why::Faults { .. }) });
+        if why.is_none() && !retry && word != Word::NodeUnavailable {
+            return None;
+        }
+        let mut message = word.text(lang).to_owned();
+        if let Some(why) = why {
+            message.push_str(" · ");
+            message.push_str(why);
+        }
+        let disabled = !app_kernel::supports_runtime(card.runtime) || self.busy.contains_key(&card.plugin);
+        let retry_button = retry.then(|| {
+            let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
+            let title = said(&card.title, lang);
+            Button::new("detail-retry", Word::PluginRetry.shared(lang))
+                .name(format!("{} · {title}", Word::PluginRetry.text(lang)))
+                .size(Size::S)
+                .disabled(disabled)
+                .on_press(move |_, cx| {
+                    let _ = this.update(cx, |this, cx| this.retry_plugin(plugin.clone(), cx));
+                })
+        });
+        let row = div().w_full().flex().items_center().gap(theme.space(Size::S))
+            .child(Text::plain("status-why", message).size(Size::S).paint(tone).grow(true).lines(4))
+            .children(retry_button);
+        Some(Stack::new("status-note").fill(Fill::Sunken).padded(Size::M).child(row).into_any_element())
+    }
+
     fn detail_actions(&self, shown: &Shown, lang: Lang, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut actions = Vec::new();
         let put = shown.good.and_then(|good| self.put_button(good, lang, cx));
@@ -183,8 +238,9 @@ impl FreshSettings {
         if let Some(put) = put {
             actions.push(put.style(ButtonStyle::Primary).wide(true).into_any_element());
         }
-        if shown.installed() {
-            let (this, page) = (cx.weak_entity(), pages::plugin_page(&shown.id()));
+        let id = shown.id();
+        if shown.installed() && self.has_plugin_page(&id) {
+            let (this, page) = (cx.weak_entity(), pages::plugin_page(&id));
             let name = Word::PluginSettings.shared(lang);
             let button = Button::new("detail-settings", name).icon("settings").on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.enter(page.clone().into(), window, cx));
@@ -199,7 +255,23 @@ impl FreshSettings {
 
     fn detail_main(&self, shown: &Shown, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
-        let notices = shown.good.map(|good| Self::good_notices(good, lang)).unwrap_or_default();
+        let notices = shown.good.map(|good| {
+            let mut notices = Self::good_notices(good, lang);
+            if good.runtime == fuyu_api::PluginRuntime::Node
+                && app_kernel::supports_runtime(good.runtime)
+                && self.node_unsupported()
+            {
+                notices.insert(
+                    0,
+                    Text::plain("runtime", say(lang, ("此系统不支持 Node 插件", "Node plugins are unavailable on this system")))
+                        .size(Size::S)
+                        .paint(Tone::Warn)
+                        .lines(3)
+                        .into_any_element(),
+                );
+            }
+            notices
+        }).unwrap_or_default();
         let notes = shown.good.map(|good| (good, said(&good.notes, lang))).filter(|(_, notes)| !notes.is_empty()).map(|(good, notes)| {
             let title = if good.can_update { format!("{} · {}", good.version, Word::ShopNotes.text(lang)).into() } else { Word::ShopNotes.shared(lang) };
             headed(title, Stack::new("notes").fill(Fill::Sunken).padded(Size::L).child(Text::plain("notes", notes).size(Size::S)), theme)
@@ -214,6 +286,7 @@ impl FreshSettings {
         let forget = shown.card.map(|card| div().w_full().flex().child(self.away_button(card, false, lang, cx)));
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(notices)
+            .children(shown.card.and_then(|card| self.detail_status(card, theme, cx)))
             .children(shown.card.and_then(|card| Self::plugin_off(card, theme)))
             .child(Text::plain("summary", shown.summary(lang)).size(Size::S))
             .child(Facts::new(shown.facts(lang)))
@@ -249,5 +322,41 @@ impl FreshSettings {
             .children(rows.map(IntoElement::into_any_element))
             .child(div().flex().child(all));
         Some(headed(Word::Trail.shared(lang), list, theme))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{shop::Good, tests::source::card};
+
+    #[test]
+    fn version_shows_old_and_new_when_update_is_available() {
+        let installed = card("demo", Status::Running);
+        let good = Good {
+            runtime: fuyu_api::PluginRuntime::Rust,
+            id: "demo".into(),
+            title: fuyu_api::Words::default(),
+            summary: fuyu_api::Words::default(),
+            notes: fuyu_api::Words::default(),
+            icon: None,
+            categories: Vec::new(),
+            publisher: "ann".into(),
+            official: false,
+            version: "2.0.0".into(),
+            size: 100,
+            needs: Vec::new(),
+            installed: Some("1.0.0".into()),
+            can_update: true,
+            moved: None,
+            beta: false,
+            has_beta: false,
+            going: None,
+            hitch: None,
+        };
+        let updating = Shown { card: Some(&installed), good: Some(&good) };
+        assert_eq!(updating.version(), "1.0.0 → 2.0.0");
+        let current = Shown { card: Some(&installed), good: Some(&Good { can_update: false, ..good }) };
+        assert_eq!(current.version(), "1.0.0");
     }
 }

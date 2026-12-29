@@ -644,9 +644,19 @@ impl FreshSettings {
             );
         let page = div().size_full().flex().flex_col().child(page).children(latest.map(body::docked));
         let beside_list = self.parent() == Some(pages::PLUGIN_LIST);
-        match beside_list.then(|| self.plugin_side(lang, window, cx)).flatten() {
+        let shown = match beside_list.then(|| self.plugin_side(lang, window, cx)).flatten() {
             Some(side) => div().size_full().flex().child(side).child(div().flex_1().min_w_0().h_full().child(page)).into_any_element(),
             None => page.into_any_element(),
+        };
+        if beside_list {
+            let measure = div()
+                .absolute()
+                .inset_0()
+                .px(unit(SideShell::INSET))
+                .child(div().relative().size_full().max_w(unit(body::FORM_WIDTH)).mx_auto().child(self.shelf.measure(cx)));
+            div().relative().size_full().child(measure).child(shown).into_any_element()
+        } else {
+            shown
         }
     }
 }

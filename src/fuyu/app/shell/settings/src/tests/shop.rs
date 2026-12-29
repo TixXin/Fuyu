@@ -7,7 +7,7 @@ use std::{
     },
 };
 
-use app_kernel::Status;
+use app_kernel::{Status, Why};
 use app_shell_core::{
     desktop::settings::Saved,
     settings::{IslandSettings, Language, LookSettings},
@@ -15,13 +15,13 @@ use app_shell_core::{
 };
 use futures::channel::oneshot;
 use fuyu_api::PluginRuntime;
-use gpui::{Role, TestAppContext};
+use gpui::{Role, TestAppContext, px, size};
 use serde_json::Value;
 
 use super::{
     lock,
     screen::{has, nodes, open_on, press, show, show_with, wait},
-    source::{Said, Told, card, facts},
+    source::{Said, Told, card, command, facts},
     words,
 };
 use crate::{
@@ -79,10 +79,13 @@ fn a_plugin_is_installed_and_updated_from_the_market(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_switches_and_the_button_reach_the_market(cx: &mut TestAppContext) {
     let (told, _, cx) = show_with(cx, stocked(vec![good("have", Some("2.0.0"))]), Target::Page(MARKET), 980.0);
+    press(cx, Role::Button, "Market settings");
     press(cx, Role::Switch, "Update plugins automatically");
     press(cx, Role::Button, "Look for new ones");
+    press(cx, Role::Button, "Close");
+    press(cx, Role::Tab, "List");
     press(cx, Role::Button, "have: Details");
-    assert!(has(cx, "Mended"));
+    assert!(has(cx, "Mended") && has(cx, "Close"));
     press(cx, Role::Switch, "Betas as well");
     assert_eq!(told.take(), [Said::ByItself(false), Said::Check, Said::Betas("have".into(), true)]);
 }
@@ -347,4 +350,94 @@ fn node_drawer_prepares_clears_cache_and_blocks_unsupported_platforms(cx: &mut T
     cx.run_until_parked();
     let disabled = nodes(cx).into_iter().find(|n| n.label() == Some("other: Install")).unwrap().is_disabled();
     assert!(disabled);
+}
+
+#[gpui::test]
+fn broken_and_faulted_plugin_drawers_show_reason_and_retry(cx: &mut TestAppContext) {
+    let broken = card("broken", Status::Broken { why: "bad manifest".into() });
+    let faulted = card("faulted", Status::Off { why: Some(Why::Faults { detail: "crash loop".into() }) });
+    let facts = Facts { cards: vec![broken, faulted], ..facts() };
+    let (told, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
+    press(cx, Role::Button, "broken · Rust plugin · About it · Failed");
+    assert!(has(cx, "Not working · bad manifest"));
+    press(cx, Role::Button, "Retry · broken");
+    assert_eq!(told.take(), [Said::Act("broken".into(), Act::TurnOn)]);
+    press(cx, Role::Button, "Close");
+    press(cx, Role::Button, "faulted · Rust plugin · About it · Stopped on error");
+    assert!(has(cx, "Stopped after errors · crash loop"));
+    press(cx, Role::Button, "Retry · faulted");
+    assert_eq!(told.take(), [Said::Act("faulted".into(), Act::TurnOn)]);
+}
+
+#[gpui::test]
+fn detail_drawer_shows_settings_button_only_with_settings_or_beside(cx: &mut TestAppContext) {
+    let mut plain = card("plain", Status::Running);
+    plain.settings = false;
+    let mut with_cmd = card("with-cmd", Status::Running);
+    with_cmd.settings = false;
+    let mut cmd = command("open", "Ctrl+Shift+W");
+    cmd.plugin = "with-cmd".into();
+    let facts = Facts { cards: vec![plain, with_cmd], commands: vec![cmd], ..Facts::default() };
+    let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
+    let count = |cx: &mut gpui::VisualTestContext| {
+        nodes(cx).into_iter().filter(|n| n.role() == Role::Button && n.label() == Some("Plugin settings")).count()
+    };
+    press(cx, Role::Button, "plain · Rust plugin · About it · Running");
+    assert_eq!(count(cx), 1);
+    press(cx, Role::Button, "Close");
+    press(cx, Role::Button, "with-cmd · Rust plugin · About it · Running");
+    assert_eq!(count(cx), 2);
+}
+
+#[gpui::test]
+fn uninstalling_clears_peeked_drawer_and_plugin_list_shows_undo_bar(cx: &mut TestAppContext) {
+    let facts = stocked(vec![good("have", Some("2.0.0"))]);
+    let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
+    press(cx, Role::Button, "first · Rust plugin · About it · Running");
+    assert!(has(cx, "Uninstall, keep its data"));
+    press(cx, Role::Button, "Uninstall, keep its data");
+    wait(cx);
+    press(cx, Role::Button, "Press again to uninstall");
+    assert!(!has(cx, "Uninstall, keep its data"));
+    press(cx, Role::Button, "Plugin settings");
+    press(cx, Role::Switch, "Update plugins automatically");
+    press(cx, Role::Button, "Close");
+    assert!(has(cx, "Undo"));
+}
+
+#[gpui::test]
+fn market_split_narrowing_skips_drawer_and_list_uses_drawer_without_leaking(cx: &mut TestAppContext) {
+    let (_, _, cx) = show_with(cx, stocked(vec![good("have", Some("2.0.0")), good("fresh", None)]), Target::Page(MARKET), 980.0);
+    press(cx, Role::Tab, "Split");
+    press(cx, Role::Button, "have");
+    press(cx, Role::Switch, "Betas as well");
+    assert!(has(cx, "Undo"));
+    cx.simulate_resize(size(px(520.0), px(900.0)));
+    cx.run_until_parked();
+    let _ = nodes(cx);
+    assert!(!has(cx, "Close"));
+    press(cx, Role::Tab, "List");
+    press(cx, Role::Button, "have: Details");
+    assert!(has(cx, "Mended") && has(cx, "Close"));
+    press(cx, Role::Button, "Close");
+    assert!(!has(cx, "Mended"));
+    press(cx, Role::Tab, "Cards");
+    press(cx, Role::Tab, "List");
+    assert!(!has(cx, "Mended"));
+}
+
+#[gpui::test]
+fn plugin_settings_split_collapses_sidebar_when_narrowed(cx: &mut TestAppContext) {
+    let (_, _, cx) = show(cx, Target::Page(PLUGINS), 980.0);
+    press(cx, Role::Tab, "Split");
+    press(cx, Role::Button, "first · Rust plugin · About it · Running");
+    assert!(has(cx, "second · Rust plugin · About it · Off"));
+    cx.simulate_resize(size(px(520.0), px(900.0)));
+    cx.run_until_parked();
+    let _ = nodes(cx);
+    assert!(!has(cx, "second · Rust plugin · About it · Off"));
+    cx.simulate_resize(size(px(980.0), px(900.0)));
+    cx.run_until_parked();
+    let _ = nodes(cx);
+    assert!(has(cx, "second · Rust plugin · About it · Off"));
 }
