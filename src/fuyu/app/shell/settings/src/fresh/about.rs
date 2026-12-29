@@ -1,25 +1,22 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    APP_ICON_ASSET, Lang, Radius, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
-    icon::{Icon, IconSource},
+    icon::Icon,
     popover::Popover,
-    stack::{Fill, Stack},
     text::Text,
     unit,
 };
 use gpui::{
-    AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement,
-    Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
-    relative,
+    AnyElement, App, Context, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    Role, SharedString, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div,
+    img, relative,
 };
 
 use super::{FreshSettings, backup, update_words::UpdateWord};
 use crate::{Last, News, REMINDER_MODE, ReminderMode, Stage, Target, Word, pages::TROUBLE, updates};
-
-pub(super) const JELLY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 55"><path fill="currentColor" fill-rule="evenodd" d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H51.88A6.6 6.6 0 0 1 41.35 43.68A6.6 6.6 0 0 1 32 43.63A6.6 6.6 0 0 1 22.65 43.68A6.6 6.6 0 0 1 12.12 36H10.4C7.4 36 5 33.5 5 30.5ZM21.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0ZM37.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0Z"/></svg>"#;
 
 const RELEASES_URL: &str = "https://github.com/TixXin/fuyu/releases";
 const COMMUNITY_URL: &str = "https://fuyu.ing/community/";
@@ -105,11 +102,18 @@ fn platform_chip() -> &'static str {
     }
 }
 
-fn section_label(id: &'static str, word: UpdateWord, theme: &Theme) -> AnyElement {
+fn section_block(id: &'static str, word: UpdateWord, content: AnyElement, theme: &Theme) -> AnyElement {
     div()
-        .px(unit(4.0))
-        .pt(unit(4.0))
-        .child(Text::plain(id, word.shared(theme.lang)).size(Size::Xs).bold(true).paint(Tone::Dim))
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(unit(8.0))
+        .child(
+            div()
+                .px(unit(4.0))
+                .child(Text::plain(id, word.shared(theme.lang)).size(Size::Xs).bold(true).paint(Tone::Dim)),
+        )
+        .child(content)
         .into_any_element()
 }
 
@@ -218,6 +222,19 @@ impl FreshSettings {
         cx.notify();
     }
 
+    fn copy_env_info(&mut self, text: String, cx: &mut Context<Self>) {
+        let _ = self.source.copy_unrecorded(&text);
+        let reset = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(1800)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.helping.clear_env_copied();
+                cx.notify();
+            });
+        });
+        self.helping.mark_env_copied(reset);
+        cx.notify();
+    }
+
     pub(super) fn about_head(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let news = self.known.facts.updates.as_ref();
@@ -239,35 +256,39 @@ impl FreshSettings {
             },
             self.known.facts.cards.len(),
         );
-        let copy_source = Arc::clone(&self.source);
-        let copy_btn = Button::new("copy-env", UpdateWord::CopyEnv.shared(lang))
-            .icon("copy")
-            .size(Size::S)
-            .on_press(move |_, _| {
-                let _ = copy_source.copy_unrecorded(&env_text);
-            });
-        let emblem = div()
-            .flex_none()
-            .size(unit(64.0))
-            .rounded(theme.radius(Radius::Large))
-            .bg(theme.wash(Tone::Accent))
-            .border_1()
-            .border_color(theme.colors.line)
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(Icon::new(IconSource::Svg(JELLY.into())).size(Size::Xl).scale(1.85).paint(Tone::Accent));
-        let hero = div()
+        let copied = self.helping.env_copied();
+        let this = cx.weak_entity();
+        let copy_btn = Button::new(
+            "copy-env",
+            if copied { UpdateWord::CopiedEnv.shared(lang) } else { UpdateWord::CopyEnv.shared(lang) },
+        )
+        .icon(if copied { "check" } else { "copy" })
+        .tone(if copied { Tone::Good } else { Tone::Plain })
+        .size(Size::S)
+        .on_press(move |_, cx| {
+            let env = env_text.clone();
+            let _ = this.update(cx, |this, cx| this.copy_env_info(env, cx));
+        });
+        let logo = img(APP_ICON_ASSET)
+            .size(unit(66.0))
+            .object_fit(ObjectFit::Contain)
+            .flex_none();
+        let hero_card = div()
+            .id("about-hero")
             .w_full()
+            .px(unit(22.0))
+            .py(unit(20.0))
+            .rounded(theme.radius(Radius::Large))
+            .bg(theme.colors.card)
             .flex()
             .flex_wrap()
             .items_center()
             .gap(unit(18.0))
-            .child(emblem)
+            .child(logo)
             .child(
                 div()
                     .flex_1()
-                    .min_w(unit(200.0))
+                    .min_w(unit(210.0))
                     .flex()
                     .flex_col()
                     .gap(unit(6.0))
@@ -285,17 +306,20 @@ impl FreshSettings {
                     .child(Text::plain("slogan", UpdateWord::Slogan.shared(lang)).size(Size::S).paint(Tone::Dim)),
             )
             .child(copy_btn);
-        let hero_card = Stack::new("about-hero").fill(Fill::Card).padded(Size::Xl).child(hero);
-        let hub_card = self.about_update_hub(theme, cx);
-        let prefs = self.about_preferences(theme, cx);
+        let top_stack = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(unit(10.0))
+            .child(hero_card)
+            .child(self.about_update_hub(theme, cx));
+        let prefs = section_block("sec-prefs", UpdateWord::SecPreferences, self.about_preferences(theme, cx), theme);
         div()
             .w_full()
             .flex()
             .flex_col()
-            .gap(theme.space(Size::M))
-            .child(hero_card)
-            .child(hub_card)
-            .child(section_label("sec-prefs", UpdateWord::SecPreferences, theme))
+            .gap(unit(18.0))
+            .child(top_stack)
             .child(prefs)
             .into_any_element()
     }
@@ -345,7 +369,7 @@ impl FreshSettings {
             )
         };
         let status_dot = div()
-            .mt(unit(3.0))
+            .mt(unit(2.0))
             .size(unit(16.0))
             .rounded_full()
             .flex_none()
@@ -367,7 +391,7 @@ impl FreshSettings {
                     .min_w(unit(200.0))
                     .flex()
                     .items_start()
-                    .gap(theme.space(Size::S))
+                    .gap(unit(10.0))
                     .child(status_dot)
                     .child(
                         div()
@@ -375,7 +399,7 @@ impl FreshSettings {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap(unit(2.0))
+                            .gap(unit(3.0))
                             .child(Text::plain("state-head", headline).size(Size::M).bold(true))
                             .children((!sub.is_empty()).then(|| Text::plain("state-sub", sub).size(Size::Xs).paint(Tone::Dim).lines(2))),
                     ),
@@ -415,12 +439,10 @@ impl FreshSettings {
                 Some(
                     div()
                         .w_full()
-                        .px(theme.space(Size::M))
-                        .py(theme.space(Size::S))
+                        .px(unit(14.0))
+                        .py(unit(10.0))
                         .rounded(theme.radius(Radius::Medium))
                         .bg(theme.wash(Tone::Accent))
-                        .border_1()
-                        .border_color(theme.colors.line)
                         .flex()
                         .flex_wrap()
                         .items_center()
@@ -440,10 +462,16 @@ impl FreshSettings {
             }
             _ => None,
         });
-        Stack::new("about-hub")
-            .fill(Fill::Card)
-            .padded(Size::L)
-            .gap(Size::M)
+        div()
+            .id("about-hub")
+            .w_full()
+            .px(unit(20.0))
+            .py(unit(16.0))
+            .rounded(theme.radius(Radius::Large))
+            .bg(theme.colors.card)
+            .flex()
+            .flex_col()
+            .gap(unit(12.0))
             .child(top)
             .children(progress)
             .children(strip)
@@ -497,7 +525,7 @@ impl FreshSettings {
             let made = div()
                 .id(id)
                 .w_full()
-                .py(theme.space(Size::M))
+                .py(unit(13.0))
                 .flex()
                 .flex_wrap()
                 .items_center()
@@ -516,10 +544,15 @@ impl FreshSettings {
                 .child(control);
             if divided { made.border_b_1().border_color(theme.colors.line) } else { made }
         };
-        Stack::new("about-prefs")
-            .fill(Fill::Card)
-            .padded(Size::L)
-            .gap(Size::None)
+        div()
+            .id("about-prefs")
+            .w_full()
+            .px(unit(20.0))
+            .py(unit(4.0))
+            .rounded(theme.radius(Radius::Large))
+            .bg(theme.colors.card)
+            .flex()
+            .flex_col()
             .child(row("pref-channel", UpdateWord::PrefChannel, UpdateWord::PrefChannelHelp, channel_ctrl, true))
             .child(row("pref-reminder", UpdateWord::PrefReminder, UpdateWord::PrefReminderHelp, reminder_ctrl, true))
             .child(row("pref-backup", UpdateWord::PrefBackup, UpdateWord::PrefBackupHelp, backup_ctrl, false))
@@ -531,17 +564,26 @@ impl FreshSettings {
         let qr_btn = Button::new("comm-qr", UpdateWord::CommunityQr.shared(lang))
             .size(Size::Xs)
             .on_press(|_, cx| cx.open_url(COMMUNITY_URL));
+        let icon_chip = |icon: &'static str| {
+            div()
+                .flex_none()
+                .size(unit(28.0))
+                .rounded(theme.radius(Radius::Small))
+                .bg(theme.wash(Tone::Accent))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Icon::new(icon).size(Size::Xs).paint(Tone::Accent))
+        };
         let group_box = div()
             .flex_1()
             .min_w_0()
-            .p(theme.space(Size::M))
-            .rounded(theme.radius(Radius::Medium))
+            .p(unit(16.0))
+            .rounded(theme.radius(Radius::Large))
             .bg(theme.colors.card)
-            .border_1()
-            .border_color(theme.colors.line)
             .flex()
             .flex_col()
-            .gap(theme.space(Size::S))
+            .gap(unit(10.0))
             .child(
                 div()
                     .w_full()
@@ -553,8 +595,8 @@ impl FreshSettings {
                         div()
                             .flex()
                             .items_center()
-                            .gap(theme.space(Size::S))
-                            .child(Icon::new("qr-code").size(Size::S).paint(Tone::Accent))
+                            .gap(unit(9.0))
+                            .child(icon_chip("qr-code"))
                             .child(Text::plain("comm-g-t", UpdateWord::CommunityGroup.shared(lang)).size(Size::S).bold(true)),
                     )
                     .child(qr_btn),
@@ -566,11 +608,9 @@ impl FreshSettings {
         let avatars = PEERS.into_iter().enumerate().map(|(idx, initials)| {
             div()
                 .flex_none()
-                .size(unit(26.0))
+                .size(unit(28.0))
                 .rounded_full()
                 .bg(theme.wash(Tone::Accent))
-                .border_1()
-                .border_color(theme.colors.line)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -579,14 +619,12 @@ impl FreshSettings {
         let contrib_box = div()
             .flex_1()
             .min_w_0()
-            .p(theme.space(Size::M))
-            .rounded(theme.radius(Radius::Medium))
+            .p(unit(16.0))
+            .rounded(theme.radius(Radius::Large))
             .bg(theme.colors.card)
-            .border_1()
-            .border_color(theme.colors.line)
             .flex()
             .flex_col()
-            .gap(theme.space(Size::S))
+            .gap(unit(10.0))
             .child(
                 div()
                     .w_full()
@@ -598,8 +636,8 @@ impl FreshSettings {
                         div()
                             .flex()
                             .items_center()
-                            .gap(theme.space(Size::S))
-                            .child(Icon::new("users").size(Size::S).paint(Tone::Accent))
+                            .gap(unit(9.0))
+                            .child(icon_chip("users"))
                             .child(Text::plain("comm-c-t", UpdateWord::CommunityContrib.shared(lang)).size(Size::S).bold(true)),
                     )
                     .child(all_btn),
@@ -616,7 +654,7 @@ impl FreshSettings {
         div()
             .w_full()
             .flex()
-            .gap(theme.space(Size::S))
+            .gap(unit(10.0))
             .child(group_box)
             .child(contrib_box)
             .into_any_element()
@@ -638,17 +676,15 @@ impl FreshSettings {
                 .aria_label(word.shared(lang))
                 .flex_1()
                 .min_w_0()
-                .px(theme.space(Size::M))
-                .py(theme.space(Size::M))
-                .rounded(theme.radius(Radius::Medium))
+                .px(unit(16.0))
+                .py(unit(14.0))
+                .rounded(theme.radius(Radius::Large))
                 .bg(theme.colors.card)
-                .border_1()
-                .border_color(theme.colors.line)
                 .cursor_pointer()
                 .hover(move |style| style.bg(hover))
                 .flex()
                 .items_center()
-                .gap(theme.space(Size::M))
+                .gap(unit(12.0))
                 .on_click(move |_, _, cx| {
                     if open_dialog {
                         source.open_update_dialog();
@@ -659,9 +695,9 @@ impl FreshSettings {
                 .child(
                     div()
                         .flex_none()
-                        .size(unit(34.0))
-                        .rounded(theme.radius(Radius::Small))
-                        .bg(theme.colors.sunken)
+                        .size(unit(36.0))
+                        .rounded(theme.radius(Radius::Medium))
+                        .bg(theme.wash(Tone::Accent))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -683,11 +719,11 @@ impl FreshSettings {
             div()
                 .w_full()
                 .flex()
-                .gap(theme.space(Size::S))
+                .gap(unit(10.0))
                 .child(make_card(pair[0]))
                 .child(make_card(pair[1]))
         });
-        let grid = div().w_full().flex().flex_col().gap(theme.space(Size::S)).children(rows);
+        let grid = div().w_full().flex().flex_col().gap(unit(10.0)).children(rows).into_any_element();
         let to_trouble = cx.weak_entity();
         let footer_link = |id: &'static str, word: UpdateWord, url: &'static str| {
             Button::new(id, word.shared(lang))
@@ -695,13 +731,15 @@ impl FreshSettings {
                 .style(ButtonStyle::Ghost)
                 .on_press(move |_, cx| cx.open_url(url))
         };
+        let dot = |id: &'static str| Text::plain(id, "·").size(Size::Xs).paint(Tone::Dim);
         let colophon = div()
             .w_full()
-            .pt(theme.space(Size::S))
+            .pt(unit(8.0))
+            .pb(unit(4.0))
             .flex()
             .flex_col()
             .items_center()
-            .gap(theme.space(Size::Xs))
+            .gap(unit(6.0))
             .child(Text::plain("colophon", UpdateWord::Colophon.shared(lang)).size(Size::Xs).paint(Tone::Dim))
             .child(
                 div()
@@ -709,10 +747,13 @@ impl FreshSettings {
                     .flex_wrap()
                     .items_center()
                     .justify_center()
-                    .gap(theme.space(Size::S))
+                    .gap(unit(4.0))
                     .child(footer_link("about-license", UpdateWord::LinkLicense, LICENSE_URL))
+                    .child(dot("dot-1"))
                     .child(footer_link("about-third", UpdateWord::LinkThirdParty, THIRD_PARTY_URL))
+                    .child(dot("dot-2"))
                     .child(footer_link("about-privacy", UpdateWord::LinkPrivacy, PRIVACY_URL))
+                    .child(dot("dot-3"))
                     .child(
                         Button::new("about-trouble", UpdateWord::OpenTrouble.shared(lang))
                             .size(Size::Xs)
@@ -726,11 +767,9 @@ impl FreshSettings {
             .w_full()
             .flex()
             .flex_col()
-            .gap(theme.space(Size::M))
-            .child(section_label("sec-links", UpdateWord::SecLinks, theme))
-            .child(grid)
-            .child(section_label("sec-community", UpdateWord::SecCommunity, theme))
-            .child(self.about_community(theme))
+            .gap(unit(18.0))
+            .child(section_block("sec-links", UpdateWord::SecLinks, grid, theme))
+            .child(section_block("sec-community", UpdateWord::SecCommunity, self.about_community(theme), theme))
             .child(colophon)
             .into_any_element()
     }

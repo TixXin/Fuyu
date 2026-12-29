@@ -1,22 +1,22 @@
 use std::{collections::HashSet, sync::Arc};
 
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    APP_ICON_ASSET, Radius, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
-    icon::{Icon, IconSource},
+    icon::Icon,
     stage,
     text::Text,
     unit,
 };
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Task, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, div,
-    prelude::FluentBuilder, px, relative, size,
+    ObjectFit, ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, StyledImage, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle,
+    WindowOptions, div, img, prelude::FluentBuilder, px, relative, size,
 };
 
-use super::{about::JELLY, update_words::UpdateWord};
+use super::update_words::UpdateWord;
 use crate::{
     Last, News, Source, Stage, UpdateCategory, UpdateCategoryKind, UpdateChangeItem, Word,
 };
@@ -76,24 +76,21 @@ impl UpdateDialog {
         let lang = theme.lang;
         let current = env!("CARGO_PKG_VERSION");
         let news = self.news.as_ref();
-        let (title, target, tone, is_warn) = match news.map(|news| &news.stage) {
-            Some(Stage::Ready(version)) => (UpdateWord::DialogReady.shared(lang), Some(version.as_str()), Tone::Accent, false),
+        let (title, target, is_warn) = match news.map(|news| &news.stage) {
+            Some(Stage::Ready(version)) => (UpdateWord::DialogReady.shared(lang), Some(version.as_str()), false),
             Some(Stage::Downloading(version)) => (
                 UpdateWord::DialogDownloading.text(lang).replace("{}", version).into(),
                 Some(version.as_str()),
-                Tone::Info,
                 false,
             ),
             Some(Stage::Installing(version)) => (
                 Word::AboutInstalling.text(lang).replace("{}", version).into(),
                 Some(version.as_str()),
-                Tone::Info,
                 false,
             ),
             Some(Stage::Portable(version)) => (
                 UpdateWord::DialogPortable.text(lang).replace("{}", version).into(),
                 Some(version.as_str()),
-                Tone::Accent,
                 false,
             ),
             _ if news.and_then(|news| news.undone.as_ref()).is_some() => {
@@ -101,11 +98,10 @@ impl UpdateDialog {
                 (
                     UpdateWord::DialogFailed.text(lang).replace("{}", version).into(),
                     Some(version),
-                    Tone::Warn,
                     true,
                 )
             }
-            _ => (UpdateWord::DialogLatest.shared(lang), None, Tone::Good, false),
+            _ => (UpdateWord::DialogLatest.shared(lang), None, false),
         };
         let transition: SharedString = match target {
             Some(next) if !next.is_empty() && next != current => format!("v{current} → v{next}").into(),
@@ -120,15 +116,10 @@ impl UpdateDialog {
             let short = date.split('T').next().unwrap_or(date);
             SharedString::from(format!("· {short}"))
         });
-        let emblem = div()
-            .flex_none()
-            .size(unit(44.0))
-            .rounded(theme.radius(Radius::Medium))
-            .bg(theme.wash(tone))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(Icon::new(IconSource::Svg(JELLY.into())).size(Size::L).scale(1.5).paint(tone));
+        let emblem = img(APP_ICON_ASSET)
+            .size(unit(46.0))
+            .object_fit(ObjectFit::Contain)
+            .flex_none();
         let close = Button::icon_only("close-update", "x", Word::QuitCancel.text(lang))
             .style(ButtonStyle::Ghost)
             .size(Size::S)

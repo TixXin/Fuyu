@@ -25,6 +25,7 @@ update_words! {
     Slogan: "一座留白的小岛，由你定义它的模样。", "A little island. Yours to shape.";
     Colophon: "感谢每一位参与建设这座小岛的人。", "Thank you to everyone helping shape this little island.";
     CopyEnv: "复制环境信息", "Copy diagnostics";
+    CopiedEnv: "已复制", "Copied";
     ChannelStable: "正式版", "Stable";
     ChannelBeta: "测试版", "Beta";
     ChannelDev: "开发版", "Dev";
