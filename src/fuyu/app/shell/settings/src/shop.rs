@@ -1,6 +1,8 @@
 pub mod node;
 pub mod offer;
 
+use std::collections::HashMap;
+
 use app_kit::{has_icon, icon::IconSource};
 use fuyu_api::{PluginRuntime, Words};
 
@@ -70,6 +72,44 @@ pub struct Shop {
     pub is_checking: bool,
     pub checked: Option<u64>,
     pub hitch: Option<Hitch>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Shifted {
+    Nothing,
+    Listing,
+    Installed(Vec<String>),
+}
+
+impl Good {
+    fn is_listed_as(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.version == other.version
+            && self.can_update == other.can_update
+            && self.has_beta == other.has_beta
+            && self.official == other.official
+            && self.runtime == other.runtime
+            && self.size == other.size
+            && self.publisher == other.publisher
+            && self.title == other.title
+            && self.summary == other.summary
+            && self.categories == other.categories
+    }
+}
+
+impl Shop {
+    pub(crate) fn shifted(&self, now: &Self) -> Shifted {
+        let had: HashMap<&str, Option<&str>> = self.goods.iter().map(|good| (good.id.as_str(), good.installed.as_deref())).collect();
+        let installed: Vec<_> = now.goods.iter()
+            .filter(|good| had.get(good.id.as_str()).copied().flatten() != good.installed.as_deref())
+            .map(|good| good.id.clone()).collect();
+        if !installed.is_empty() {
+            return Shifted::Installed(installed);
+        }
+        let is_same = self.by_itself == now.by_itself && self.goods.len() == now.goods.len()
+            && self.goods.iter().zip(&now.goods).all(|(good, now)| good.is_listed_as(now));
+        if is_same { Shifted::Nothing } else { Shifted::Listing }
+    }
 }
 
 pub trait Seller: Send + Sync + 'static {

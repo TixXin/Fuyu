@@ -10,7 +10,7 @@ use super::{copy, matches_text, section_head};
 use crate::{
     Word,
     fresh::{FreshSettings, keys, pages},
-    search::hits::Query,
+    search::text::Query,
 };
 
 struct CheatRow {
@@ -77,7 +77,7 @@ fn cheat_grid(id: &'static str, rows: Vec<CheatRow>, narrow: bool, theme: &Theme
 }
 
 impl FreshSettings {
-    pub(super) fn reference_sections(&self, query: &mut Option<Query<'_>>, theme: &Theme) -> Vec<AnyElement> {
+    pub(super) fn reference_sections(&self, query: Option<&Query>, theme: &Theme) -> Vec<AnyElement> {
         let lang = theme.lang;
         let narrow = self.shortcuts.is_narrow();
         let last = pages::visible(&self.panels.layout.menu, &self.known.facts).count().clamp(1, 9);

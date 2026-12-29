@@ -20,7 +20,7 @@ use crate::{
     spec::said,
 };
 
-pub(super) use index::{Index, asks_to_reset};
+pub(super) use index::{Index, asks_to_reset, good_of};
 
 pub(super) const HOME: &str = "home";
 pub(super) const ENTRY: &str = LOOK;
@@ -323,7 +323,7 @@ pub(super) fn field_of(found: &str) -> Option<&str> {
 
 #[cfg(test)]
 pub(super) fn changed(known: &Known, lang: Lang, layout: &SettingsLayout) -> Vec<NavSection> {
-    Index::read(known, lang, layout).1
+    Index::read(known, lang, layout, &Default::default()).1
 }
 
 #[cfg(test)]
@@ -331,5 +331,5 @@ pub(super) fn search(query: &str, known: &Known, lang: Lang, layout: &SettingsLa
     if query.trim().is_empty() {
         return Vec::new();
     }
-    Index::read(known, lang, layout).0.search(query, known, lang)
+    Index::read(known, lang, layout, &Default::default()).0.search(query)
 }

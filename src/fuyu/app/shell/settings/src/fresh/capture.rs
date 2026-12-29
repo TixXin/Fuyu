@@ -31,7 +31,7 @@ impl FreshSettings {
         } else {
             self.panels.panel = Panel::Changed;
         }
-        self.panels.look_again(&self.known, cx);
+        self.panels.find(false, cx);
     }
 
     pub fn capture_fields(&self) -> Vec<String> {
@@ -39,7 +39,7 @@ impl FreshSettings {
     }
 
     pub fn capture_found(&mut self, query: &str) -> Vec<String> {
-        let groups = self.panels.found(query, &self.known);
+        let groups = self.panels.found(query);
         groups.iter().flat_map(|group| group.items.iter().map(|item| format!("{} › {} [{}]", group.title, item.label.lines().next().unwrap_or_default(), item.id))).collect()
     }
 

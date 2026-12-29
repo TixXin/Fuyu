@@ -652,6 +652,7 @@ impl Source for Demo {
             }),
             widgets: self.places.as_ref().map_or_else(|| self.tray_cards().into_iter().map(|card| Offer { key: format!("{}#card", card.key), ..card }).collect(), |places| places[2].clone()),
             waiting_cards: 2,
+            roster: Default::default(),
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(self.held.at_login.read(|| AtLogin::Blocked).0),

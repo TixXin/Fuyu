@@ -29,7 +29,7 @@ fn items(groups: &[NavSection]) -> impl Iterator<Item = &NavItem> {
 fn both_languages_and_initials_find_the_control_without_indexing_feedback() {
     let known = read(json!({"paused":true}));
     for lang in LANGS {
-        let (mut index, changed) = Index::read(&known, lang, &SettingsLayout::default());
+        let (mut index, changed) = Index::read(&known, lang, &SettingsLayout::default(), &Default::default());
         assert_eq!(items(&changed).map(|row| row.id.as_ref()).collect::<Vec<_>>(), [PAUSE]);
         for (query, first) in [
             ("暂停提醒", PAUSE), ("恢复提醒", PAUSE), ("Pause island alerts", PAUSE),
@@ -38,12 +38,12 @@ fn both_languages_and_initials_find_the_control_without_indexing_feedback() {
             ("停留时间", TIME), ("Stay open for", TIME), ("tlsj", TIME),
             ("铃铛", BELL), ("Show the bell", BELL), ("暂停按钮", BELL),
         ] {
-            let groups = index.search(query, &known, lang);
+            let groups = index.search(query);
             assert_eq!(groups[0].items[0].id, first, "{query}");
             assert_eq!(items(&groups).count(), 1, "{query}");
         }
         for query in ["已暂停。", "Turn this off to resume", "notices/reload", "resolve/"] {
-            assert_eq!(items(&index.search(query, &known, lang)).count(), 0);
+            assert_eq!(items(&index.search(query)).count(), 0);
         }
     }
 }
@@ -53,20 +53,20 @@ fn hidden_seconds_keep_their_own_change_and_route_before_and_after_unrelated_sea
     for lang in LANGS {
         for mode in ["banner", "line", "panel"] {
             let known = read(json!({"mode":mode,"panel_seconds":6}));
-            let (mut index, changes) = Index::read(&known, lang, &SettingsLayout::default());
+            let (mut index, changes) = Index::read(&known, lang, &SettingsLayout::default(), &Default::default());
             let row = items(&changes).find(|row| row.id == TIME).unwrap();
             let hidden = mode != "panel";
             let key = if hidden { "notices/mode" } else { "notices/panel_seconds" };
             assert_eq!(index.changed_target(TIME), Some(key));
             assert_eq!(row.label.contains(Word::NoticeDurationFirst.text(lang)), hidden);
             assert_eq!(items(&changes).any(|row| row.id == STYLE), mode != "banner");
-            let found = index.search("Stay open for", &known, lang);
+            let found = index.search("Stay open for");
             assert_eq!(found[0].items[0].label, row.label);
             assert_eq!(index.target(TIME), Some(key));
-            index.search("language", &known, lang);
+            index.search("language");
             assert_eq!(index.changed_target(TIME), Some(key));
             let reset = read(json!({"mode":mode,"panel_seconds":8}));
-            let changes = Index::read(&reset, lang, &SettingsLayout::default()).1;
+            let changes = Index::read(&reset, lang, &SettingsLayout::default(), &Default::default()).1;
             assert!(!items(&changes).any(|row| row.id == TIME));
             assert_eq!(items(&changes).any(|row| row.id == STYLE), mode != "banner");
         }
@@ -76,12 +76,12 @@ fn hidden_seconds_keep_their_own_change_and_route_before_and_after_unrelated_sea
 #[test]
 fn unread_or_pending_data_keeps_the_page_and_no_fabricated_fields() {
     for known in [Known::default(), read(json!({"mode":"bad-private-detail"}))] {
-        let (mut index, changes) = Index::read(&known, Lang::Zh, &SettingsLayout::default());
+        let (mut index, changes) = Index::read(&known, Lang::Zh, &SettingsLayout::default(), &Default::default());
         assert_eq!(items(&changes).count(), 0);
         for query in ["暂停提醒", "notices/", "bad-private-detail", "重新读取"] {
-            assert_eq!(items(&index.search(query, &known, Lang::Zh)).count(), 0);
+            assert_eq!(items(&index.search(query)).count(), 0);
         }
-        let pages = index.search("noticeCenter", &known, Lang::Zh);
+        let pages = index.search("noticeCenter");
         assert!(pages.iter().flat_map(|group| &group.items).any(|row| row.id == "notices"));
     }
 }
@@ -90,7 +90,7 @@ fn unread_or_pending_data_keeps_the_page_and_no_fabricated_fields() {
 fn translated_sources_match_by_full_id_even_when_the_other_language_is_reordered() {
     let known = Known::default();
     for lang in LANGS {
-        let (mut index, _) = Index::read(&known, lang, &SettingsLayout::default());
+        let (mut index, _) = Index::read(&known, lang, &SettingsLayout::default(), &Default::default());
         let at = index.pages.iter().position(|page| page.id == old::NOTICES).unwrap();
         let pair = LANGS.map(|language| {
             let field = |key: &str, title: &'static str, off| {
@@ -108,7 +108,7 @@ fn translated_sources_match_by_full_id_even_when_the_other_language_is_reordered
         let changes = changes.finish(&index.pages, &index.parents);
         assert_eq!(items(&changes).map(|row| row.id.as_ref()).collect::<Vec<_>>(), [PINE]);
         for query in ["Pine countdown", "计时器 @pine", "@pine/timer#end"] {
-            let groups = index.search(query, &known, lang);
+            let groups = index.search(query);
             assert_eq!(groups[0].items[0].id, PINE);
             assert_eq!(index.target(PINE), Some("notices/source/@pine/timer#end"));
         }

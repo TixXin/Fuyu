@@ -49,7 +49,7 @@ impl FreshSettings {
                         this.fill(window, cx);
                     }
                 }
-                this.panels.look_again(&this.known, cx);
+                this.panels.look_again(cx);
             });
         }).detach();
     }

@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc};
 
 use gpui::{
     AnyElement, App, AppContext, Bounds, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription,
+    KeyDownEvent, ParentElement, Pixels, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription,
     Toggled, Window, div, prelude::FluentBuilder, px,
 };
 
@@ -14,6 +14,7 @@ use crate::{
     empty::{Empty, EmptyKind},
     icon::Icon,
     popup::{notify_later, watch_bounds, watch_width},
+    roll::Roll,
     stack::bar,
     text::Text,
     theme::{Radius, Size, Theme, Tone, lively, unit},
@@ -44,14 +45,14 @@ pub struct SwitchTable {
     menu: Entity<Menu>,
     menu_for: Option<(Spot, SharedString)>,
     room: Pixels,
-    scroll: ScrollHandle,
+    roll: Roll,
     _heard: Subscription,
 }
 
 impl EventEmitter<SwitchEvent> for SwitchTable {}
 
-struct Drawn<'a> {
-    theme: &'a Rc<Theme>,
+struct Drawn {
+    theme: Rc<Theme>,
     current: Option<(usize, usize)>,
     lively: bool,
 }
@@ -60,7 +61,9 @@ impl SwitchTable {
     pub fn new(spec: SwitchTableSpec, cx: &mut Context<Self>) -> Self {
         let menu = cx.new(Menu::new);
         let heard = cx.subscribe(&menu, |this, _, picked: &MenuPicked, cx| this.picked(picked, cx));
-        Self { spec, at: None, handles: HashMap::new(), places: Rc::default(), menu, menu_for: None, room: px(0.0), scroll: ScrollHandle::new(), _heard: heard }
+        let mut roll = Roll::default();
+        roll.lay(spec.rows.len(), cx);
+        Self { spec, at: None, handles: HashMap::new(), places: Rc::default(), menu, menu_for: None, room: px(0.0), roll, _heard: heard }
     }
 
     pub fn respec(&mut self, spec: SwitchTableSpec, cx: &mut Context<Self>) {
@@ -68,6 +71,7 @@ impl SwitchTable {
         self.handles.retain(|(row, _), _| rows.contains(row));
         self.places.borrow_mut().retain(|(row, _), _| rows.contains(row));
         self.spec = spec;
+        self.roll.lay(self.spec.rows.len(), cx);
         if self.menu.read(cx).is_open() && let Some(((row, column), name)) = self.menu_for.clone()
             && let Some(at) = self.spec.rows.iter().position(|one| one.id == row)
         {
@@ -91,6 +95,14 @@ impl SwitchTable {
         self.spec.rows[at].spots(self.spec.ways.len()).contains(column).then_some((at, *column))
     }
 
+    fn entrance(&self, window: &Window) -> Option<(usize, usize)> {
+        let top = self.roll.place().0;
+        let ways = self.spec.ways.len();
+        let is_held = self.at.as_ref().and_then(|spot| self.handles.get(spot)).is_some_and(|handle| handle.is_focused(window));
+        let in_sight = || self.spec.rows.get(top..).and_then(|rows| first(rows, ways)).map(|(row, column)| (top + row, column));
+        self.index().filter(|(row, _)| is_held || self.roll.shows(*row)).or_else(in_sight).or_else(|| first(&self.spec.rows, ways))
+    }
+
     fn handle(&mut self, spot: Spot, cx: &mut App) -> FocusHandle {
         self.handles.entry(spot).or_insert_with(|| cx.focus_handle()).clone()
     }
@@ -99,7 +111,7 @@ impl SwitchTable {
         let Some(id) = self.spec.rows.get(row).map(|one| one.id.clone()) else { return };
         let handle = self.handle((id.clone(), column), cx);
         self.at = Some((id, column));
-        self.scroll.scroll_to_item(row);
+        self.roll.reveal(row);
         window.focus(&handle, cx);
         cx.notify();
     }
@@ -193,7 +205,7 @@ impl SwitchTable {
         let stop = drawn.current == Some((at, column));
         div()
             .id(SharedString::from(format!("{id}#{column}")))
-            .ring(drawn.theme)
+            .ring(&drawn.theme)
             .when(drawn.lively, |made| {
                 made.track_focus(&handle.tab_stop(stop)).cursor_pointer().on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
@@ -203,7 +215,7 @@ impl SwitchTable {
     }
 
     fn name(&mut self, at: usize, drawn: &Drawn, cx: &mut Context<Self>) -> AnyElement {
-        let theme = drawn.theme;
+        let theme = &drawn.theme;
         let line = &self.spec.rows[at];
         let (title, note, opens) = (line.title.clone(), line.note.clone(), line.opens);
         let icon = line.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim));
@@ -239,7 +251,7 @@ impl SwitchTable {
     }
 
     fn switch(&mut self, at: usize, way: usize, short: bool, drawn: &Drawn, cx: &mut Context<Self>) -> AnyElement {
-        let theme = drawn.theme;
+        let theme = &drawn.theme;
         let colors = theme.colors;
         let line = &self.spec.rows[at];
         let label = said(&self.spec, line, way, theme.lang);
@@ -287,7 +299,7 @@ impl SwitchTable {
     }
 
     fn cell(&mut self, at: usize, way: usize, drawn: &Drawn, cx: &mut Context<Self>) -> AnyElement {
-        let theme = drawn.theme;
+        let theme = &drawn.theme;
         let line = &self.spec.rows[at];
         let place = div().id(("cell", way)).role(Role::GridCell).w(unit(WAY)).flex_none().flex().justify_center().items_center();
         if line.switches(way).is_empty() {
@@ -299,7 +311,7 @@ impl SwitchTable {
     }
 
     fn row(&mut self, at: usize, narrow: bool, drawn: &Drawn, cx: &mut Context<Self>) -> AnyElement {
-        let theme = drawn.theme;
+        let theme = &drawn.theme;
         let colors = theme.colors;
         let (ways, count) = (self.spec.ways.len(), self.spec.rows.len());
         let title = self.spec.rows[at].title.clone();
@@ -379,22 +391,22 @@ impl Render for SwitchTable {
         if let Some(spot) = self.handles.iter().find(|(_, handle)| handle.is_focused(window)).map(|(spot, _)| spot.clone()) {
             self.at = Some(spot);
         }
-        let ways = self.spec.ways.len();
-        let current = self.index().or_else(|| first(&self.spec.rows, ways));
+        let current = self.entrance(window);
         let scale = f32::from(window.rem_size()) / 16.0;
         let room = self.room;
         let narrow = self.narrow(scale, theme.font_scale);
-        let drawn = Drawn { theme: &theme, current, lively: lively(cx) };
+        let drawn = Drawn { theme: Rc::clone(&theme), current, lively: lively(cx) };
         let count = self.spec.rows.len();
-        let rows: Vec<_> = (0..count).map(|at| self.row(at, narrow, &drawn, cx)).collect();
         let content = if count == 0 {
             match &self.spec.empty {
                 Some(empty) => empty(window, cx),
                 None => Empty::new("empty", EmptyKind::Nothing, Word::Nothing.shared(theme.lang)).into_any_element(),
             }
         } else {
-            let list = div().id("rows").size_full().overflow_y_scroll().track_scroll(&self.scroll).pt(theme.space(Size::Xs)).pb(theme.space(Size::L)).children(rows);
-            div().relative().flex_1().min_h_0().child(list).child(bar(&theme, &self.scroll)).into_any_element()
+            let this = cx.entity().downgrade();
+            let rows = self.roll.rows(move |at, _, cx| this.update(cx, |this, cx| this.row(at, narrow, &drawn, cx)).unwrap_or_else(|_| div().into_any_element()));
+            let list = div().id("rows").size_full().child(rows.pt(theme.space(Size::Xs)).pb(theme.space(Size::L)));
+            div().relative().flex_1().min_h_0().child(list).child(bar(&theme, &self.roll.state)).into_any_element()
         };
         let head = (count > 0 && !narrow).then(|| self.head(&theme));
         let this = cx.entity().downgrade();

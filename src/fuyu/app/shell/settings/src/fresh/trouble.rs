@@ -30,6 +30,8 @@ pub(super) struct Helping {
     is_copied: bool,
     is_fallback: bool,
     dismissed_undone: Option<String>,
+    env_copied: bool,
+    env_copy_reset: Option<Task<()>>,
     scroll: ScrollHandle,
     reading: Option<Task<()>>,
 }
@@ -41,6 +43,20 @@ impl Helping {
 
     pub(super) fn dismiss_undone(&mut self, version: String) {
         self.dismissed_undone = Some(version);
+    }
+
+    pub(super) fn env_copied(&self) -> bool {
+        self.env_copied
+    }
+
+    pub(super) fn mark_env_copied(&mut self, reset: Task<()>) {
+        self.env_copied = true;
+        self.env_copy_reset = Some(reset);
+    }
+
+    pub(super) fn clear_env_copied(&mut self) {
+        self.env_copied = false;
+        self.env_copy_reset = None;
     }
 }
 

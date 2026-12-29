@@ -107,7 +107,7 @@ impl Rescue {
                     }
                     cx.update(|cx| self.settings.reload(cx));
                 }
-                Event::Market => cx.update(|cx| self.settings.reload(cx)),
+                Event::Market => cx.update(|cx| self.settings.market_moved(cx)),
                 Event::Work(work) => work(),
                 Event::Leave { answer, .. } => drop(answer.send(true)),
                 Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),

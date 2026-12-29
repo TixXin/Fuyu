@@ -315,7 +315,7 @@ impl FreshSettings {
                     if this.at == GENERAL {
                         this.fill(window, cx);
                     }
-                    this.panels.look_again(&this.known, cx);
+                    this.panels.look_again(cx);
                     return;
                 }
                 let locate = !retrying && this.changes == request;
@@ -369,7 +369,7 @@ impl FreshSettings {
                 self.point_general(key, cx);
             }
         }
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         cx.notify();
     }
 

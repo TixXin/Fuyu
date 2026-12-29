@@ -6,7 +6,7 @@ use gpui::{App, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, SharedS
 use super::{FreshSettings, Known, Panel, Word, docks, gestures, pages, plugin_restore, restore_scope};
 use crate::{
     SaveId, SaveOutcome,
-    fresh::{SettingsLayout, general::{Change, Setting, SHOW}, panels::Panels, undo::UndoOf},
+    fresh::{general::{Change, Setting, SHOW}, panels::Panels, undo::UndoOf},
     language, pages::GENERAL,
 };
 use app_kit::input::EditorFocus;
@@ -100,8 +100,8 @@ impl List {
         }
     }
 
-    pub(in crate::fresh::panels) fn rebuild(&mut self, known: &Known, layout: &SettingsLayout) -> (docks::Rows, bool) {
-        (self.index, self.changes) = pages::Index::read(known, self.lang, layout);
+    pub(in crate::fresh::panels) fn apply(&mut self, index: pages::Index, changes: Vec<NavSection>, known: &Known) -> (docks::Rows, bool) {
+        (self.index, self.changes) = (index, changes);
         gestures::changed_rows(&mut self.changes, known, self.lang);
         let docks = docks::changed_rows(&mut self.changes, known, self.lang);
         self.restore.rebuild(&mut self.changes, &self.index, known, self.lang);

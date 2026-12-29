@@ -3,6 +3,8 @@ use std::borrow::Cow;
 use gpui::{AssetSource, Result, SharedString};
 
 const ICONS: &str = include_str!("../../assets/icons/lucide.tsv");
+const APP_ICON: &[u8] = include_bytes!("../../assets/app-icon.png");
+pub const APP_ICON_ASSET: &str = "brand/app-icon.png";
 const OURS: [(&str, &str); 1] = [("two-corners", r#"<path d="M10 3.5h7.5a3 3 0 0 1 3 3V14"/><path d="M3.5 15v2.5a3 3 0 0 0 3 3H9"/>"#)];
 const FOLDER: &str = "icons/";
 const ENDING: &str = ".svg";
@@ -43,6 +45,9 @@ fn shapes(name: &str) -> Option<&'static str> {
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path == APP_ICON_ASSET {
+            return Ok(Some(Cow::Borrowed(APP_ICON)));
+        }
         let shapes = path.strip_prefix(FOLDER).and_then(|path| path.strip_suffix(ENDING)).and_then(shapes);
         Ok(shapes.map(|shapes| {
             let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{shapes}</svg>"#);

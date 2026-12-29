@@ -28,7 +28,7 @@ use crate::{NoticeReceipt, NoticeSave, NoticeSaveError, NoticeSeconds, NoticeSna
 const RELOAD: &str = "notices/reload";
 const RESOLVE: &str = "resolve/";
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Snapshot {
     values: Notices,
     error: Option<String>,
@@ -440,7 +440,7 @@ impl FreshSettings {
                 } else {
                     this.notices.focus.cancel();
                 }
-                this.panels.look_again(&this.known, cx);
+                this.panels.look_again(cx);
             },
             window,
             cx,

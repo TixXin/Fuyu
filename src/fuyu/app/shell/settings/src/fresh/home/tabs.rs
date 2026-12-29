@@ -192,7 +192,7 @@ impl FreshSettings {
             this.reload(cx);
             cx.notify();
         }, window, cx);
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         self.show_tabs(window, cx);
         cx.notify();
         true

@@ -62,7 +62,7 @@ impl FreshSettings {
             return Vec::new();
         }
         let fields = wings::PLACES.iter().flat_map(|part| part.fields(&known.island, &known.facts, lang))
-            .filter(|field| field.key.strip_prefix(WING).is_some_and(|page| rows::owner(page, &known.facts.cards) == plugin)).collect();
+            .filter(|field| field.key.strip_prefix(WING).is_some_and(|page| known.facts.owner(page) == plugin)).collect();
         let mut section = wings::offered(Section { fields, ..Section::default() }, &known.wings);
         let is_alone = section.fields.len() == 1;
         for field in &mut section.fields {
