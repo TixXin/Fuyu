@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, rc::Rc};
 
 use app_kit::{
-    Lang, Size, Theme,
+    Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     entry::Entry,
     popover::Popover,
@@ -265,9 +265,15 @@ pub(in crate::fresh) fn sort_choice<T: Copy + PartialEq + 'static>(
     group("by-sort", Word::SortBy.shared(lang), sort).into_any_element()
 }
 
-pub(in crate::fresh) fn arrange_button(lang: Lang, to: &WeakEntity<FreshSettings>, parts: impl Fn(&FreshSettings, Lang, &WeakEntity<FreshSettings>) -> Vec<AnyElement> + 'static) -> Popover {
+pub(in crate::fresh) fn arrange_button(
+    active: bool,
+    lang: Lang,
+    to: &WeakEntity<FreshSettings>,
+    parts: impl Fn(&FreshSettings, Lang, &WeakEntity<FreshSettings>) -> Vec<AnyElement> + 'static,
+) -> Popover {
     let name = say(lang, ARRANGE);
     let button = Button::icon_only("arrange-button", "layers", name.clone());
+    let button = if active { button.tone(Tone::Accent).style(ButtonStyle::Plain) } else { button };
     let to = to.clone();
     Popover::button("arrange", button, move |_, cx| {
         let Some(view) = to.upgrade() else { return div().into_any_element() };
@@ -278,14 +284,15 @@ pub(in crate::fresh) fn arrange_button(lang: Lang, to: &WeakEntity<FreshSettings
     .width(ARRANGE_WIDE)
 }
 
-pub(in crate::fresh) fn second_row(tabs: Tabs, switch: TabPill) -> impl IntoElement {
+pub(in crate::fresh) fn second_row(tabs: Option<Tabs>, switch: TabPill) -> AnyElement {
     div()
         .w_full()
         .flex()
         .items_center()
         .gap(unit(12.0))
-        .child(div().flex_1().min_w_0().child(tabs))
+        .child(div().flex_1().min_w_0().children(tabs))
         .child(div().flex_none().child(switch))
+        .into_any_element()
 }
 
 pub(in crate::fresh) fn category_tabs(
@@ -294,23 +301,35 @@ pub(in crate::fresh) fn category_tabs(
     lang: Lang,
     to: &WeakEntity<FreshSettings>,
     set: impl Fn(&mut FreshSettings, Option<Category>) + 'static,
-) -> Tabs {
+) -> Option<Tabs> {
     let mut counts: HashMap<Category, u32> = HashMap::new();
     let mut total = 0;
     for category in all {
         *counts.entry(category).or_default() += 1;
         total += 1;
     }
+    if counts.len() <= 1 && now.is_none() {
+        return None;
+    }
     let mut counts: Vec<_> = counts.into_iter().collect();
+    if let Some(current) = now
+        && !counts.iter().any(|(category, _)| *category == current)
+    {
+        counts.push((current, 0));
+    }
     counts.sort_by_key(|(category, count)| (*category == Category::Other, std::cmp::Reverse(*count), *category));
     let tabs = std::iter::once(Tab::new("all", say(lang, EVERY)).count(total))
         .chain(counts.into_iter().map(|(category, count)| Tab::new(category.key(), category.name(lang)).count(count)));
     let to = to.clone();
-    Tabs::new("categories", say(lang, CATEGORY), tabs, now.map_or("all", Category::key)).on_pick(move |id, _, cx| {
-        let picked = Category::ALL.into_iter().find(|one| id == one.1).map(|one| one.0);
-        let _ = to.update(cx, |this, cx| {
-            set(this, picked);
-            cx.notify();
-        });
-    })
+    Some(
+        Tabs::new("categories", say(lang, CATEGORY), tabs, now.map_or("all", Category::key))
+            .pills()
+            .on_pick(move |id, _, cx| {
+                let picked = Category::ALL.into_iter().find(|one| id == one.1).map(|one| one.0);
+                let _ = to.update(cx, |this, cx| {
+                    set(this, picked);
+                    cx.notify();
+                });
+            }),
+    )
 }

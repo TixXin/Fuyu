@@ -2,7 +2,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Edged, Opt, Outlined, Ring, by_keyboard, plain_key, step_index}, popup::{notify_later, watch_bounds}, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind, count_text}, control::{Choose, Edged, Lettered, Opt, Outlined, Ring, by_keyboard, even_digits, plain_key, step_index}, popup::{notify_later, watch_bounds}, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tab {
@@ -34,6 +34,7 @@ pub struct Tabs {
     name: SharedString,
     items: Vec<Tab>,
     active: SharedString,
+    pills: bool,
     on_pick: Option<Choose<SharedString>>,
 }
 
@@ -45,6 +46,7 @@ struct Measured {
 }
 
 const GAP: f32 = 2.0;
+const PILL_GAP: f32 = 4.0;
 
 pub(crate) fn fitting(widths: &[f32], active: usize, room: f32, gap: f32, more: f32) -> Vec<bool> {
     let whole: f32 = widths.iter().sum::<f32>() + gap * widths.len().saturating_sub(1) as f32;
@@ -71,7 +73,12 @@ pub(crate) fn fitting(widths: &[f32], active: usize, room: f32, gap: f32, more: 
 
 impl Tabs {
     pub fn new(id: impl Into<gpui::ElementId>, name: impl Into<SharedString>, items: impl IntoIterator<Item = Tab>, active: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), name: name.into(), items: items.into_iter().collect(), active: active.into(), on_pick: None }
+        Self { id: id.into(), name: name.into(), items: items.into_iter().collect(), active: active.into(), pills: false, on_pick: None }
+    }
+
+    pub const fn pills(mut self) -> Self {
+        self.pills = true;
+        self
     }
 
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
@@ -90,6 +97,8 @@ impl RenderOnce for Tabs {
         let rem = f32::from(window.rem_size());
         let active = self.items.iter().position(|tab| tab.id == self.active);
         let key = |tab: &Tab| (tab.label.clone(), tab.count, tab.dot);
+        let pills = self.pills;
+        let gap = if pills { PILL_GAP } else { GAP };
         let shown = measured.update(cx, |measured, _| {
             let scale = rem * theme.font_scale;
             if measured.scale != scale {
@@ -97,8 +106,9 @@ impl RenderOnce for Tabs {
                 measured.scale = scale;
             }
             let widths: Option<Vec<f32>> = self.items.iter().map(|tab| measured.widths.get(&key(tab)).map(|width| f32::from(*width))).collect();
+            let room = (f32::from(measured.room) - if pills { 4.0 } else { 0.0 }).max(0.0);
             match widths {
-                Some(widths) if measured.room > px(0.0) => fitting(&widths, active.unwrap_or(0), f32::from(measured.room), GAP / 16.0 * rem, 32.0 / 16.0 * rem),
+                Some(widths) if room > 0.0 => fitting(&widths, active.unwrap_or(0), room, gap / 16.0 * rem, 32.0 / 16.0 * rem),
                 _ => vec![true; self.items.len()],
             }
         });
@@ -139,12 +149,22 @@ impl RenderOnce for Tabs {
                     .gap(unit(5.0))
                     .h(theme.control_height(Size::S))
                     .px(unit(10.0))
-                    .rounded(theme.radius(Radius::Small))
+                    .rounded(theme.radius(if pills { Radius::Pill } else { Radius::Small }))
+                    .when(pills, |made| made.sized(&theme, Size::S))
                     .ring_when(ringed && on, &theme)
                     .chosen(on, &theme)
                     .whitespace_nowrap()
                     .cursor_pointer()
-                    .map(|made| if on { made.bg(colors.press).font_weight(FontWeight::MEDIUM) } else { made.text_color(colors.dim).hover(move |style| style.bg(colors.hover).edged(colors.edge_over)) })
+                    .map(|made| match (on, pills) {
+                        (true, true) => made
+                            .bg(theme.glass())
+                            .when(!theme.contrast, |made| made.shadow(theme.glass_edge()))
+                            .text_color(colors.text)
+                            .font_weight(FontWeight::MEDIUM),
+                        (true, false) => made.bg(colors.press).font_weight(FontWeight::MEDIUM),
+                        (false, true) => made.text_color(colors.dim).hover(move |style| style.bg(colors.hover).text_color(colors.text).edged(colors.edge_over)),
+                        (false, false) => made.text_color(colors.dim).hover(move |style| style.bg(colors.hover).edged(colors.edge_over)),
+                    })
                     .child(watch_bounds(move |bounds, cx| {
                         kept.update(cx, |kept, cx| {
                             if kept.widths.insert(mine, bounds.size.width) != Some(bounds.size.width) {
@@ -153,7 +173,18 @@ impl RenderOnce for Tabs {
                         });
                     }))
                     .child(tab.label.clone())
-                    .children(number.map(|number| Badge::new(BadgeKind::Count(number)).paint(if on { Tone::Accent } else { Tone::Plain })))
+                    .children(number.map(|number| {
+                        if pills {
+                            div()
+                                .sized(&theme, Size::Xs)
+                                .font_features(even_digits())
+                                .text_color(if on { colors.dim } else { colors.faint })
+                                .child(count_text(number))
+                                .into_any_element()
+                        } else {
+                            Badge::new(BadgeKind::Count(number)).paint(if on { Tone::Accent } else { Tone::Plain }).into_any_element()
+                        }
+                    }))
                     .when(tab.dot, |made| made.child(Badge::new(BadgeKind::Dot).paint(Tone::Danger)))
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
@@ -183,7 +214,7 @@ impl RenderOnce for Tabs {
             .aria_label(self.name)
             .flex()
             .items_center()
-            .gap(unit(GAP))
+            .gap(unit(gap))
             .children(tabs)
             .track_focus(&handle.clone().tab_stop(lively(cx)))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
@@ -203,9 +234,10 @@ impl RenderOnce for Tabs {
             .w_full()
             .min_w_0()
             .overflow_hidden()
+            .when(pills, |made| made.p(px(2.0)))
             .flex()
             .items_center()
-            .gap(unit(GAP))
+            .gap(unit(gap))
             .child(watch_bounds(move |bounds, cx| {
                 measured.update(cx, |measured, cx| {
                     if measured.room != bounds.size.width {

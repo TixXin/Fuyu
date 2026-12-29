@@ -7,18 +7,24 @@ use app_kit::{
     icon::Icon,
     popover::Popover,
     stack::{Fill, Stack},
+    tab_pill::TabPill,
     text::Text,
     time_text::{Clock, TimeText},
     toggle::Toggle,
     unit,
 };
-use gpui::{AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window, div};
+use gpui::{AnyElement, App, Context, Div, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window, div, px};
 use serde::{Deserialize, Serialize};
 
 use super::{FreshSettings, before::Before, market};
 use crate::{Word, shop::Shop};
 
 const FILTER_WIDE: f32 = 340.0;
+const MAKERS: [(Maker, &str, Word); 3] = [
+    (Maker::All, "all", Word::ShownAll),
+    (Maker::Official, "official", Word::ShopOfficial),
+    (Maker::Community, "community", Word::ShownCommunity),
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Maker {
@@ -36,6 +42,29 @@ impl Maker {
             Self::Community => !official,
         }
     }
+}
+
+pub(super) fn maker_switch(
+    now: Maker,
+    lang: Lang,
+    to: &WeakEntity<FreshSettings>,
+    set: impl Fn(&mut FreshSettings, Maker, &mut Context<FreshSettings>) + 'static,
+) -> TabPill {
+    let to = to.clone();
+    let picked = MAKERS.iter().find(|one| one.0 == now).map_or("all", |one| one.1);
+    MAKERS
+        .into_iter()
+        .fold(TabPill::new("maker", Word::ShownWhich.shared(lang)).icons(false).small(), |pill, (_, id, word)| {
+            pill.tab(id, word.shared(lang), "circle")
+        })
+        .picked(picked)
+        .on_pick(move |id, _, cx| {
+            let Some(picked) = MAKERS.iter().find(|one| id == one.1) else { return };
+            let _ = to.update(cx, |this, cx| {
+                set(this, picked.0, cx);
+                cx.notify();
+            });
+        })
 }
 
 pub(super) fn chips<T: Copy + PartialEq + 'static>(
@@ -87,10 +116,15 @@ pub(super) fn filter_button(
 ) -> Popover {
     let name = Word::Filter.shared(lang);
     let said = if count > 0 { format!("{name} · {count}").into() } else { name.clone() };
-    let mut button = Button::icon_only("filter-button", "list-filter", said);
-    if count > 0 {
-        button = button.tone(Tone::Accent).style(ButtonStyle::Plain);
-    }
+    let button = if count > 0 {
+        Button::new("filter-button", count.to_string())
+            .name(said)
+            .icon("list-filter")
+            .tone(Tone::Accent)
+            .style(ButtonStyle::Plain)
+    } else {
+        Button::icon_only("filter-button", "list-filter", said)
+    };
     let to = to.clone();
     Popover::button("filter", button, move |_, cx| {
         let Some(view) = to.upgrade() else { return div().into_any_element() };
@@ -108,37 +142,56 @@ pub(super) fn filter_button(
     .width(FILTER_WIDE)
 }
 
-pub(super) fn toolbar(search: AnyElement, items: Vec<AnyElement>) -> impl IntoElement {
+pub(super) fn toolbar(search: AnyElement, maker: TabPill, actions: Vec<AnyElement>, width: f32, theme: &Theme) -> AnyElement {
+    let stack_below = if theme.lang == Lang::Zh { 520.0 } else { 560.0 };
+    let tools = div().flex_none().flex().items_center().gap(unit(4.0)).children(actions);
+    if width > 0.0 && width < stack_below {
+        return div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(unit(8.0))
+            .child(div().w_full().child(search))
+            .child(div().w_full().flex().flex_wrap().items_center().justify_between().gap(unit(8.0)).child(maker).child(tools))
+            .into_any_element();
+    }
+    let divider = div().flex_none().w(px(1.0)).h(unit(16.0)).bg(theme.colors.line);
     div()
         .w_full()
         .flex()
-        .flex_wrap()
         .items_center()
-        .gap(unit(12.0))
+        .gap(unit(10.0))
         .child(div().flex_1().min_w(unit(180.0)).child(search))
-        .child(
-            div()
-                .flex_none()
-                .max_w_full()
-                .ml_auto()
-                .flex()
-                .flex_wrap()
-                .justify_end()
-                .items_center()
-                .gap(unit(8.0))
-                .children(items),
-        )
+        .child(div().flex_none().flex().items_center().gap(unit(8.0)).child(maker).child(divider).child(tools))
+        .into_any_element()
+}
+
+pub(super) fn header_bar(measure: AnyElement, top: AnyElement, bottom: AnyElement, theme: &Theme) -> Div {
+    div()
+        .relative()
+        .flex_none()
+        .w_full()
+        .pb(unit(10.0))
+        .border_b_1()
+        .border_color(theme.colors.line)
+        .flex()
+        .flex_col()
+        .gap(unit(8.0))
+        .child(measure)
+        .child(top)
+        .child(bottom)
 }
 
 impl FreshSettings {
     pub(super) fn options_button(&self, name: Word, lang: Lang, cx: &Context<Self>) -> Button {
         let this = cx.weak_entity();
-        Button::icon_only("options", "settings", name.shared(lang)).on_press(move |_, cx| {
+        let button = Button::icon_only("options", "settings", name.shared(lang)).on_press(move |_, cx| {
             let _ = this.update(cx, |this, cx| {
                 this.options = true;
                 cx.notify();
             });
-        })
+        });
+        if self.options { button.tone(Tone::Accent).style(ButtonStyle::Plain) } else { button }
     }
 
     pub(super) fn drawer(&self, name: Word, lang: Lang, children: Vec<AnyElement>, cx: &Context<Self>) -> AnyElement {

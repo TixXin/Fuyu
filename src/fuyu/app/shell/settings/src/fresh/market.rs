@@ -26,7 +26,7 @@ use gpui::{
 use super::{
     FreshSettings, abilities, before::Before, pages, panels::looks,
     plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, sort_choice, view_switch}},
-    toolbar::{Maker, chips, filter_button, group, switch, toolbar},
+    toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
 };
 use crate::{
     Act, Doing, Source, Word,
@@ -47,8 +47,6 @@ enum Have {
 }
 
 const HAVE: [(Have, &str, Word); 4] = [(Have::All, "all", Word::ShownAll), (Have::Missing, "missing", Word::ShopMissing), (Have::Installed, "installed", Word::ShopInstalled), (Have::Updates, "updates", Word::ShopHasUpdate)];
-
-const MAKERS: [(Maker, &str, Word); 3] = [(Maker::All, "all", Word::ShownAll), (Maker::Official, "official", Word::ShopOfficial), (Maker::Community, "community", Word::ShownCommunity)];
 
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Narrowed {
@@ -240,7 +238,8 @@ impl FreshSettings {
 
     fn market_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let to = cx.weak_entity();
-        let maker = chips("maker", Word::ShownWhich.shared(lang), &MAKERS, self.market.narrowed.maker, lang, &to, |this, maker, _| this.market.narrowed.maker = maker);
+        let sheet = Theme::of(cx).on_sheet(self.ground);
+        let maker = maker_switch(self.market.narrowed.maker, lang, &to, |this, maker, _| this.market.narrowed.maker = maker);
         let narrowed = filter_button(self.market.narrowed.count(), lang, &to, |this| this.market.narrowed = Narrowed { maker: this.market.narrowed.maker, category: this.market.narrowed.category, ..Narrowed::default() }, groups);
         let options = self.options_button(Word::MarketOptions, lang, cx);
         let switch = view_switch(self.market.view, lang, &to, |this, view, cx| {
@@ -248,7 +247,8 @@ impl FreshSettings {
             this.market.peeking = false;
             this.keep(MARKET_VIEW, view, cx);
         });
-        let arrange = arrange_button(lang, &to, |view, lang, to| {
+        let arranged = self.market.group != Group::default() || self.market.sort != Sort::default();
+        let arrange = arrange_button(arranged, lang, &to, |view, lang, to| {
             let grouped = group_choice(view.market.group, lang, to, |this, group, cx| {
                 this.market.group = group;
                 this.keep(MARKET_GROUP, group, cx);
@@ -262,18 +262,9 @@ impl FreshSettings {
         let among = Narrowed { category: None, ..self.market.narrowed.clone() };
         let categories = self.known.facts.shop.iter().flat_map(|shop| &shop.goods).filter(|good| among.takes(good)).map(|good| Category::of(&good.categories));
         let tabs = category_tabs(categories, self.market.narrowed.category, lang, &to, |this, category| this.market.narrowed.category = category);
-        let items = vec![maker.into_any_element(), arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
-        div()
-            .relative()
-            .flex_none()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(unit(10.0))
-            .child(self.shelf.measure(cx))
-            .child(toolbar(self.market.search.clone().into_any_element(), items))
-            .child(second_row(tabs, switch))
-            .into_any_element()
+        let actions = vec![arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
+        let top = toolbar(self.market.search.clone().into_any_element(), maker, actions, self.shelf.width, &sheet);
+        header_bar(self.shelf.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet).into_any_element()
     }
 
     fn market_options(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> AnyElement {
