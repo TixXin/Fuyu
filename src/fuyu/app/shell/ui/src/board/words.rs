@@ -36,7 +36,7 @@ words! {
     RustPlugin: "Rust 插件", "Rust plugin";
     NodePlugin: "Node 插件", "Node plugin";
     SkipRestore: "跳过，不再提醒", "Skip and stop reminders";
-    SkipPrompt: "跳过后，浮屿不会再提醒你补装这些插件。", "If you skip, Fuyu won't remind you about these plugins again.";
+    SkipPrompt: "要关闭这批插件的补装提醒吗？浮屿也可能不再提醒你补装未列出的旧插件。以后可手动安装。", "Stop reminders for these plugins? They may also stop for old plugins not listed here. You can install them manually later.";
     ConfirmSkip: "确认跳过", "Confirm skip";
     ConfirmRestore: "确认补装", "Confirm install";
     Cancel: "取消", "Cancel";

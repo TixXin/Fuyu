@@ -147,12 +147,40 @@ impl Board {
         if !window.last_input_was_keyboard() || !here.header.is_rendered(window) {
             return;
         }
+        let skipping = here.step == Step::Ask(Choice::Skip);
+        let viewport = here.scroll.bounds();
         if here.header.contains(&focus, window) {
-            here.scroll.scroll_to_item(0);
+            if skipping
+                && let Some(header) = here.scroll.bounds_for_item(0)
+                && header.size.height > viewport.size.height
+            {
+                let y = (viewport.size.height - header.size.height) * 0.5;
+                here.scroll.set_offset(point(px(0.), y));
+            } else {
+                here.scroll.scroll_to_item(0);
+            }
         } else if here.footer.contains(&focus, window) {
             here.scroll.scroll_to_item(2);
         } else if here.greeting.contains(&focus, window) {
-            here.scroll.scroll_to_item(if here.expanded() { 3 } else { 1 });
+            let index = if here.expanded() { 3 } else { 1 };
+            if skipping
+                && self.step.is_none()
+                && let Some(card) = here.scroll.bounds_for_item(index)
+                && card.size.height > viewport.size.height
+            {
+                let theme = Theme::of(cx);
+                let padding = if self.layout.items.is_empty() {
+                    app_kit::unit(20.)
+                } else {
+                    theme.space(app_kit::Size::M)
+                };
+                let height = theme.control_height(app_kit::Size::S).to_pixels(window.rem_size());
+                let trim = padding.to_pixels(window.rem_size()) - (viewport.size.height - height) * 0.5;
+                let y = viewport.bottom() - card.bottom() + trim.max(px(0.));
+                here.scroll.set_offset(point(px(0.), y));
+            } else {
+                here.scroll.scroll_to_item(index);
+            }
         } else if self.focus.contains(&focus, window) {
             here.scroll.scroll_to_bottom();
         }
