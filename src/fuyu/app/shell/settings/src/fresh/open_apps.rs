@@ -7,7 +7,7 @@ use app_kit::{
 };
 use app_shell_core::open::apps::{add, find};
 use app_shell_native::OpenApp;
-use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window, div};
+use gpui::{AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window, div};
 
 use super::{FreshSettings, before::Before, kept::read};
 use crate::{Word, row};

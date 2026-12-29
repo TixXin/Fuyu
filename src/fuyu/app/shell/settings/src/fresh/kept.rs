@@ -19,7 +19,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::{FreshSettings, known::Known};
 use crate::{
-    DesktopSave, Facts, MacSettings, Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray,
+    DesktopSave, Facts, Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray,
     writes::Write, wings,
 };
 

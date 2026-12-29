@@ -17,18 +17,18 @@ use app_kit::{
     select::Select,
     side_shell::SideShell,
     progress::Progress,
-    stack::{Fill, Stack},
+    stack::Stack,
     text::Text,
     toggle::Toggle,
     unit,
 };
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder,
+    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, px, transparent_black,
 };
 
 use super::{
-    FreshSettings, abilities, before::Before, pages, panels::looks,
+    FreshSettings, before::Before, pages, panels::looks,
     plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, say, second_row, sort_choice, view_switch}},
     toolbar::{Maker, NodePanel, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
 };
@@ -38,8 +38,6 @@ use crate::{
     spec::said,
     search::hits::Query,
 };
-
-const MEGABYTE: f64 = 1_048_576.0;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Have {
@@ -96,8 +94,14 @@ const EVERYONE: &str = "";
 
 fn groups(view: &FreshSettings, lang: Lang, to: &WeakEntity<FreshSettings>) -> Vec<AnyElement> {
     let narrowed = &view.market.narrowed;
-    let have = chips("have", Word::FilterInstall.shared(lang), &HAVE, narrowed.have, lang, to, |this, have, _| this.market.narrowed.have = have);
-    let kind = chips("kind", Word::FilterKind.shared(lang), &Kind::EVERY, narrowed.kind, lang, to, |this, kind, _| this.market.narrowed.kind = kind);
+    let have = chips("have", Word::FilterInstall.shared(lang), &HAVE, narrowed.have, lang, to, |this, have, _| {
+        this.market.narrowed.have = have;
+        this.reset_market_scroll();
+    });
+    let kind = chips("kind", Word::FilterKind.shared(lang), &Kind::EVERY, narrowed.kind, lang, to, |this, kind, _| {
+        this.market.narrowed.kind = kind;
+        this.reset_market_scroll();
+    });
     let mut authors: Vec<_> = view.known.facts.shop.iter().flat_map(|shop| &shop.goods).map(|good| good.publisher.clone()).filter(|author| !author.is_empty()).collect();
     authors.sort();
     authors.dedup();
@@ -111,12 +115,16 @@ fn groups(view: &FreshSettings, lang: Lang, to: &WeakEntity<FreshSettings>) -> V
         let select = Select::new("author", Word::FilterAuthor.shared(lang), options).value(narrowed.author.clone().unwrap_or_default()).on_pick(move |id, _, cx| {
             let _ = to.update(cx, |this, cx| {
                 this.market.narrowed.author = (id != EVERYONE).then(|| id.to_string());
+                this.reset_market_scroll();
                 cx.notify();
             });
         });
         made.push(group("by-author", Word::FilterAuthor.shared(lang), select).into_any_element());
     }
-    made.push(switch("with-beta", Word::ShopHasBeta.shared(lang), narrowed.beta, to, |this, on| this.market.narrowed.beta = on).into_any_element());
+    made.push(switch("with-beta", Word::ShopHasBeta.shared(lang), narrowed.beta, to, |this, on| {
+        this.market.narrowed.beta = on;
+        this.reset_market_scroll();
+    }).into_any_element());
     made
 }
 
@@ -144,8 +152,11 @@ impl Market {
         let search = cx.new(|cx| Input::new(looks(Word::ShopSearch, lang), window, cx));
         let heard = cx.subscribe_in(&search, window, |this: &mut FreshSettings, _, event: &InputSent, _, cx| {
             let (InputSent::Text(text) | InputSent::Entered(text)) = event;
-            this.market.query = text.clone();
-            cx.notify();
+            if this.market.query != *text {
+                this.market.query = text.clone();
+                this.reset_market_scroll();
+                cx.notify();
+            }
         });
         Self {
             narrowed: Narrowed::default(),
@@ -171,6 +182,7 @@ impl Market {
 
     pub(super) fn look_for(&mut self, words: SharedString, window: &mut Window, cx: &mut Context<FreshSettings>) {
         self.narrowed = Narrowed::default();
+        self.side = ScrollHandle::new();
         self.query = words.clone();
         self.search.update(cx, |search, cx| search.set_text(words, window, cx));
     }
@@ -351,32 +363,51 @@ impl FreshSettings {
         }).detach();
     }
 
+    fn reset_market_scroll(&mut self) {
+        self.market.side = ScrollHandle::new();
+        if self.at == crate::pages::MARKET {
+            self.scroll = ScrollHandle::new();
+        }
+    }
+
     fn market_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let to = cx.weak_entity();
         let sheet = Theme::of(cx).on_sheet(self.ground);
-        let maker = maker_switch(self.market.narrowed.maker, lang, &to, |this, maker, _| this.market.narrowed.maker = maker);
-        let narrowed = filter_button(self.market.narrowed.count(), lang, &to, |this| this.market.narrowed = Narrowed { maker: this.market.narrowed.maker, category: this.market.narrowed.category, ..Narrowed::default() }, groups);
+        let maker = maker_switch(self.market.narrowed.maker, lang, &to, |this, maker, _| {
+            this.market.narrowed.maker = maker;
+            this.reset_market_scroll();
+        });
+        let narrowed = filter_button(self.market.narrowed.count(), lang, &to, |this| {
+            this.market.narrowed = Narrowed { maker: this.market.narrowed.maker, category: this.market.narrowed.category, ..Narrowed::default() };
+            this.reset_market_scroll();
+        }, groups);
         let options = self.options_button(Word::MarketOptions, lang, cx);
         let switch = view_switch(self.market.view, lang, &to, |this, view, cx| {
             this.market.view = view;
             this.market.peeking = false;
+            this.reset_market_scroll();
             this.keep(MARKET_VIEW, view, cx);
         });
         let arranged = self.market.group != Group::default() || self.market.sort != Sort::default();
         let arrange = arrange_button(arranged, lang, &to, |view, lang, to| {
             let grouped = group_choice(view.market.group, lang, to, |this, group, cx| {
                 this.market.group = group;
+                this.reset_market_scroll();
                 this.keep(MARKET_GROUP, group, cx);
             });
             let sorted = sort_choice(view.market.sort, &SORTS, lang, to, |this, sort, cx| {
                 this.market.sort = sort;
+                this.reset_market_scroll();
                 this.keep(SORTED, sort, cx);
             });
             vec![grouped, sorted]
         });
         let among = Narrowed { category: None, ..self.market.narrowed.clone() };
         let categories = self.known.facts.shop.iter().flat_map(|shop| &shop.goods).filter(|good| among.takes(good)).map(|good| Category::of(&good.categories));
-        let tabs = category_tabs(categories, self.market.narrowed.category, lang, &to, |this, category| this.market.narrowed.category = category);
+        let tabs = category_tabs(categories, self.market.narrowed.category, lang, &to, |this, category| {
+            this.market.narrowed.category = category;
+            this.reset_market_scroll();
+        });
         let actions = vec![arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
         let top = toolbar(self.market.search.clone().into_any_element(), maker, actions, self.shelf.width, &sheet);
         header_bar(self.shelf.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet).into_any_element()
@@ -477,7 +508,7 @@ impl FreshSettings {
             .children(self.market_trouble(shop, theme, cx))
             .children(nothing)
             .child(div().w_full().flex().flex_col().children(lines))
-            .child(self.detail_drawer(self.market.opened.as_deref(), self.market.peeking && view != View::List, theme, cx, |this| this.market.peeking = false))
+            .child(self.detail_drawer(self.market.opened.as_deref(), self.market.peeking, theme, cx, |this| this.market.peeking = false))
             .child(self.market_options(shop, theme, cx))
             .into_any_element()
     }
@@ -511,19 +542,23 @@ impl FreshSettings {
             },
             None => div().children(nothing).into_any_element(),
         };
-        div()
-            .size_full()
+        let latest = self.topic_feedback(theme, cx);
+        let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .px(unit(SideShell::INSET))
             .pt(unit(super::body::TOP))
-            .pb(unit(SideShell::INSET))
+            .pb(bottom)
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col().gap(theme.space(Size::L))
                 .child(self.market_bar(lang, cx))
                 .children(self.market_trouble(shop, theme, cx))
                 .child(div().flex_1().min_h_0().w_full().flex().gap(unit(16.0))
                     .child(div().flex_none().h_full().w(unit(views::SIDE_WIDE - SideShell::INSET)).child(list))
                     .child(div().flex_1().min_w_0().h_full().child(right)))
-                .child(self.market_options(shop, theme, cx)))
-            .into_any_element()
+                .child(self.market_options(shop, theme, cx)));
+        div().size_full().flex().flex_col().child(body).children(latest.map(super::body::docked)).into_any_element()
     }
 
     fn good_cell(&self, good: &Good, view: View, lang: Lang, cx: &Context<Self>) -> AnyElement {
@@ -539,7 +574,7 @@ impl FreshSettings {
             .on_press(move |_, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.market.opened = Some(id.clone());
-                    this.market.peeking = true;
+                    this.market.peeking = view != View::Split;
                     cx.notify();
                 });
             });
@@ -557,7 +592,7 @@ impl FreshSettings {
             }
             return entry.into_any_element();
         }
-        if view == View::Cards && good.installed.is_some() {
+        if view == View::Cards && good.installed.is_some() && self.has_plugin_page(&good.id) {
             entry = entry.after(self.good_settings(good, lang, cx));
         }
         if let Some(cancel) = self.cancel_button(good, lang, cx) {
@@ -681,7 +716,7 @@ impl FreshSettings {
     fn good(&self, good: &Good, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let title = said(&good.title, lang);
-        let is_open = self.market.opened.as_deref() == Some(good.id.as_str());
+        let colors = theme.on_sheet(self.ground).colors;
         let versions = match &good.installed {
             Some(installed) if good.can_update => format!("{installed} → {}", good.version),
             Some(installed) => installed.clone(),
@@ -698,25 +733,40 @@ impl FreshSettings {
             .child(Text::plain("summary", said(&good.summary, lang)).size(Size::S).paint(Tone::Dim).lines(2))
             .children(self.good_notices_for(good, lang));
         let (this, id) = (cx.weak_entity(), good.id.clone());
-        let details = Button::icon_only("details", if is_open { "chevron-up" } else { "chevron-down" }, format!("{title}: {}", Word::PluginDetails.text(lang)))
-            .style(ButtonStyle::Ghost).expanded(is_open)
-            .on_press(move |_, cx| {
+        let icon = good.icon.clone().unwrap_or_else(|| IconSource::Name("puzzle".into()));
+        let open = div()
+            .id(SharedString::from(format!("good-open-{}", good.id)))
+            .role(Role::Button)
+            .aria_label(format!("{title}: {}", Word::PluginDetails.text(lang)))
+            .tab_index(0)
+            .tab_stop(app_kit::lively(cx))
+            .flex_1()
+            .min_w(unit(230.0))
+            .px(theme.space(Size::S))
+            .py(theme.space(Size::Xs))
+            .rounded(unit(Entry::ROUND))
+            .border(px(1.5))
+            .border_color(transparent_black())
+            .cursor_pointer()
+            .hover(move |style| style.bg(colors.hover.opacity(0.5)))
+            .focus_visible(move |style| style.border_color(colors.focus))
+            .on_click(move |_, _, cx| {
                 let _ = this.update(cx, |this, cx| {
-                    this.market.opened = (!is_open).then(|| id.clone());
+                    this.market.opened = Some(id.clone());
+                    this.market.peeking = true;
                     cx.notify();
                 });
-            });
-        let settings = good.installed.is_some().then(|| self.good_settings(good, lang, cx));
-        let icon = good.icon.clone().unwrap_or_else(|| IconSource::Name("puzzle".into()));
+            })
+            .flex()
+            .items_center()
+            .gap(theme.space(Size::L))
+            .child(Icon::new(icon).size(Size::Xl).paint(Tone::Accent))
+            .child(div().flex_1().min_w_0().child(about));
+        let settings = (good.installed.is_some() && self.has_plugin_page(&good.id)).then(|| self.good_settings(good, lang, cx));
         let line = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::L))
-            .child(div().flex_1().min_w(unit(230.0)).flex().items_center().gap(theme.space(Size::L))
-                .child(Icon::new(icon).size(Size::Xl).paint(Tone::Accent))
-                .child(div().flex_1().min_w_0().child(about)))
-            .child(div().flex_none().ml_auto().flex().items_center().gap(theme.space(Size::Xs)).children(self.cancel_button(good, lang, cx)).children(self.put_button(good, lang, cx)).children(settings).child(details));
-        Stack::new(SharedString::from(good.id.clone())).name(title).padded(Size::L).gap(Size::L)
-            .child(line)
-            .children(is_open.then(|| self.more_of(good, lang, cx)))
-            .into_any_element()
+            .child(open)
+            .child(div().flex_none().ml_auto().flex().items_center().gap(theme.space(Size::Xs)).children(self.cancel_button(good, lang, cx)).children(self.put_button(good, lang, cx)).children(settings));
+        Stack::new(SharedString::from(good.id.clone())).name(title).padded(Size::M).child(line).into_any_element()
     }
 
     pub(super) fn beta_toggle(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Toggle> {
@@ -725,7 +775,7 @@ impl FreshSettings {
             Toggle::new("beta", Word::ShopBeta.shared(lang), good.beta).hint(Word::ShopBetaHelp.shared(lang)).on_change(move |on, _, cx| {
                 let plugin = plugin.clone();
                 let _ = this.update(cx, |this, cx| {
-                    if let Some(good) = this.known.facts.shop.as_mut().and_then(|shop| shop.goods.iter_mut().find(|good| good.id == plugin)) {
+                    if let Some(good) = Arc::make_mut(&mut this.known.facts).shop.as_mut().and_then(|shop| shop.goods.iter_mut().find(|good| good.id == plugin)) {
                         good.beta = on;
                     }
                     this.changes += 1;
@@ -736,20 +786,5 @@ impl FreshSettings {
                 });
             })
         })
-    }
-
-    fn more_of(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let size = format!("{:.1} MB · {} · {} · {}", (good.size as f64 / MEGABYTE).max(0.1), Word::runtime(good.runtime).text(lang), good.publisher, good.id);
-        let notes = said(&good.notes, lang);
-        let betas = self.beta_toggle(good, lang, cx);
-        let uses = abilities::listed(good.needs.iter().map(String::as_str), good.runtime, lang)
-            .map(|lines| Stack::new("uses").gap(Size::Xs).child(Text::plain("heading", Word::Abilities.shared(lang)).size(Size::S).bold(true)).child(lines));
-        Stack::new("more").gap(Size::M)
-            .child(Text::plain("size", size).size(Size::S).paint(Tone::Dim).selectable(true))
-            .children(uses)
-            .children((!notes.is_empty()).then(|| Stack::new("notes").title(Word::ShopNotes.shared(lang)).fill(Fill::Sunken).padded(Size::L)
-                .child(Text::plain("notes", notes).size(Size::S))))
-            .children(betas.map(super::body::flush))
-            .into_any_element()
     }
 }
