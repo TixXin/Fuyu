@@ -57,7 +57,7 @@ struct Stage {
 impl RenderOnce for Stage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let held = window.use_keyed_state("stage", cx, |window, cx| {
-            cx.observe_window_activation(window, |_, window, cx| shortcut::release_escape(window, cx)).detach();
+            cx.observe_window_activation(window, |_, window, cx| shortcut::release_keys(window, cx)).detach();
             cx.on_focus_lost(window, |(floor, _): &mut (FocusHandle, Area), window, cx| {
                 let back = window.focus_lost_restore_target(cx).unwrap_or_else(|| floor.clone());
                 window.focus(&back, cx);
@@ -83,6 +83,7 @@ impl RenderOnce for Stage {
             .size_full()
             .relative()
             .capture_any_mouse_down(|event, _, cx| note_press(event.position, cx))
+            .capture_key_down(shortcut::key_down)
             .capture_key_up(|event, window, cx| shortcut::lifted(&event.keystroke, window, cx))
             .on_key_down(move |event, window, cx| {
                 if !popups.as_ref().is_some_and(|stack| stack.is_open()) {
