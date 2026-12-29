@@ -62,6 +62,10 @@ pub trait WingHost {
 
     fn window_lost(&self, _page: &SharedString, _window: AnyWindowHandle, _cx: &mut App) {}
 
+    fn page_editing(&self, _page: &SharedString, _window: AnyWindowHandle, _cx: &App) -> bool {
+        false
+    }
+
     fn told(&self, edge: WingEdge, deed: WingDeed, cx: &mut App);
 
     fn escape(&self, _page: &SharedString, _cx: &mut App) -> bool {
@@ -130,6 +134,7 @@ pub struct SideWing {
     hidden: bool,
     view: Wing,
     page: Option<SharedString>,
+    fallback: Option<SharedString>,
     seen: Option<Target>,
     seen_retired: bool,
     arrival: Option<Arrival>,
@@ -186,6 +191,7 @@ impl SideWing {
             hidden: false,
             view: Wing::default(),
             page: None,
+            fallback: None,
             seen: None,
             seen_retired: false,
             arrival: None,
@@ -215,9 +221,10 @@ impl SideWing {
         }
         self.settings = settings;
         self.on = on;
-        if self.page.is_none() {
-            let last = self.settings.side(self.edge).last_page.clone();
-            self.page = last.map(SharedString::from);
+        if self.page.is_none() && let Some(last) = &self.settings.side(self.edge).last_page {
+            let last = SharedString::from(last.clone());
+            self.fallback = self.keep_fallback(&self.pages, Some(&last), cx);
+            self.page = Some(last);
         }
         if on {
             self.view.settle(crate::island::now(cx), &self.rules());
@@ -233,6 +240,7 @@ impl SideWing {
         buttons: Vec<WingButton>,
         cx: &mut Context<Self>,
     ) {
+        self.fallback = self.keep_fallback(&pages, self.page.as_ref(), cx);
         self.pages = pages;
         self.buttons = buttons;
         self.recheck_arrival();
@@ -271,9 +279,38 @@ impl SideWing {
     }
 
     pub fn active(&self) -> Option<&PageEntry> {
-        let chosen = self.page.as_ref();
-        let found = chosen.and_then(|key| self.pages.iter().find(|page| page.key == *key));
-        found.or_else(|| self.pages.first())
+        Self::chosen(&self.pages, self.fallback.as_ref().or(self.page.as_ref()))
+    }
+
+    fn chosen<'a>(pages: &'a [PageEntry], key: Option<&SharedString>) -> Option<&'a PageEntry> {
+        key.and_then(|key| pages.iter().find(|page| page.key == *key))
+            .or_else(|| pages.first())
+    }
+
+    fn editing(&self, cx: &App) -> bool {
+        if self.arrival.is_some() || self.seen_retired {
+            return false;
+        }
+        let Some((page, _)) = self.showing() else { return false };
+        let Some(window) = self.drawer.window() else { return false };
+        self.seen.as_ref() == Some(&page) && self.host.page_editing(&page.key, window, cx)
+    }
+
+    fn keep_fallback(
+        &self,
+        pages: &[PageEntry],
+        key: Option<&SharedString>,
+        cx: &App,
+    ) -> Option<SharedString> {
+        let seen = self.seen.as_ref()?;
+        if self.fallback.is_none()
+            && (Self::chosen(pages, key)?.key == seen.key || !self.editing(cx))
+        {
+            return None;
+        }
+        let page = pages.iter().find(|page| page.key == seen.key)?;
+        (page.standing == crate::Standing::Ready && Target::of(page) == *seen)
+            .then(|| seen.key.clone())
     }
 
     fn rules(&self) -> Rules {
@@ -292,6 +329,9 @@ impl SideWing {
     }
 
     pub fn open_page(&mut self, page: &SharedString, by_user: bool, cx: &mut Context<Self>) {
+        if !by_user && self.editing(cx) {
+            return;
+        }
         if self.begin_arrival(page, by_user) {
             self.select_page(page, cx);
         }
@@ -304,6 +344,7 @@ impl SideWing {
 
     fn select_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
         self.drawer.failed = false;
+        self.fallback = None;
         self.view.show_page();
         self.page = Some(page.clone());
         let mut settings = self.settings.clone();
@@ -437,6 +478,9 @@ impl SideWing {
     }
 
     fn over_item(&mut self, page: Option<&SharedString>, cx: &mut Context<Self>) {
+        if self.editing(cx) {
+            return;
+        }
         let page = page.map(SharedString::as_str);
         self.view
             .over_item(page, crate::island::now(cx), &self.rules());
@@ -470,8 +514,17 @@ impl SideWing {
             self.view
                 .pointer(over, crate::island::now(cx), &self.rules());
         }
-        let busy = self.is_typing(cx);
-        let page = self.view.tick(crate::island::now(cx), busy, &self.rules());
+        let editing = self.editing(cx);
+        let busy = editing || self.is_typing(cx);
+        let now = crate::island::now(cx);
+        let page = self.view.tick(now, busy, &self.rules());
+        if editing {
+            if page.is_some() {
+                self.view.settle(now, &self.rules());
+            }
+            self.wait(cx);
+            return;
+        }
         if closed && self.view.is_open() {
             self.drawer.failed = false;
         }
@@ -692,6 +745,7 @@ impl SideWing {
 
     fn drop_pane(&mut self, which: Which, cx: &mut App) {
         if which == Which::Drawer {
+            self.fallback = None;
             self.cancel_arrival();
             self.seen_retired = false;
             self.leaving = None;

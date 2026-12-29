@@ -172,6 +172,9 @@ impl SideWing {
             self.ground = self.eyes.ground(self.edge);
         }
         let open = self.on && self.is_open();
+        if !open || !self.visible() {
+            self.fallback = None;
+        }
         if open {
             self.park(Which::Handle, cx);
             if self.settings.side(self.edge).pinned && self.handle.made.is_some() {
