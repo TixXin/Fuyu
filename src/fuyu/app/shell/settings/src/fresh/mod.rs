@@ -139,7 +139,7 @@ pub struct FreshSettings {
     wanted: Option<SharedString>,
     later: Option<Target>,
     traced: Option<String>,
-    worn: Vec<themes::Worn>,
+    worn: themes::History,
     tried: Option<themes::Dress>,
     open_apps: Vec<app_shell_native::OpenApp>,
     busy: HashMap<String, bool>,
@@ -265,7 +265,7 @@ impl FreshSettings {
             wanted: None,
             later: None,
             traced: None,
-            worn: Vec::new(),
+            worn: themes::History::default(),
             tried: None,
             open_apps: Vec::new(),
             busy: HashMap::new(),
@@ -308,6 +308,7 @@ impl FreshSettings {
         let request = self.reading.get() + 1;
         self.reading.set(request);
         self.appearance.begin_read();
+        self.worn.begin_read();
         cx.spawn(async move |this, cx| {
             writing.await;
             let (known, bar_error) = cx.background_spawn(async move {
@@ -335,6 +336,7 @@ impl FreshSettings {
                     this.plugin_form.reloaded(cx);
                     this.leave_gone_plugin(window, cx);
                     this.home_reloaded(bar_error, window, cx);
+                    this.themes_reloaded(cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
@@ -365,6 +367,7 @@ impl FreshSettings {
             let deeper = depth(&to, &after) - depth(&self.at, &before);
             self.send_typed(window, cx);
             self.appearance.leave();
+            self.worn.leave(&mut self.known.theme);
             self.show_tried(None, cx);
             self.leave_topic(stays);
             self.stage.drop_pull(cx);

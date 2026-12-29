@@ -26,6 +26,7 @@ pub(super) struct Known {
     pub(super) island: IslandSettings,
     pub(super) gestures: Option<Arc<crate::IslandSnapshot>>,
     pub(super) look: super::appearance::Snapshot,
+    pub(super) theme: super::themes::View,
     pub(super) language: Language,
     pub(super) language_error: Option<String>,
     pub(super) island_off: bool,
@@ -55,6 +56,8 @@ impl Known {
         let (FreshFacts { mut facts, snapshots }, switches, keys) = source.fresh_facts_with_commands();
         let desktop = source.desktop().0;
         let island = source.island_snapshot();
+        let look = super::appearance::Snapshot::from(source.read_look());
+        let theme = super::themes::View::read(source, &look.shown);
         let (wings, wings_error) = source.wings();
         let providers = super::kept::providers(states, source.plugin_states(), &facts, &desktop);
         without_idle_widgets(&mut facts, &desktop);
@@ -70,7 +73,8 @@ impl Known {
             notices: super::notices::Snapshot::read(source),
             island: island.shown.clone(),
             gestures: Some(Arc::new(island)),
-            look: source.read_look().into(),
+            look,
+            theme,
             language,
             language_error,
             island_off: source.island_off(),

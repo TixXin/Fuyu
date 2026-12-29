@@ -230,6 +230,16 @@ words! {
     MaterialsTip: "岛的底是实的，还是透出后面", "Whether the island is solid or shows what is behind it";
     ThemesTip: "鼠标停上去先试穿，点一下换上", "Point at one to try it on, click to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
+    ThemeSet: "主题", "Theme";
+    ThemeIncludes: "同时换配色、字体和圆角", "Changes colors, font and corners";
+    ThemeUnavailable: "这里暂时不能换主题", "Theme changes are unavailable here";
+    ThemeInvalid: "主题设置读不懂，原样保留了", "Invalid theme settings left intact";
+    ThemeChanged: "别处刚改过，没写入", "Changed elsewhere. Nothing saved";
+    ThemeAfter: "写入后又有变化，无法确认", "Changed after writing. Result unconfirmed";
+    ThemeUndoChanged: "别处刚改过，没有撤销", "Changed elsewhere. Undo skipped";
+    ThemeExpired: "主题已变，不能撤销上次更改", "Theme changed. Undo is no longer available";
+    ThemeReload: "重新读取主题", "Reload theme settings";
+    ThemeUndoing: "正在撤销…", "Undoing…";
     TabBackup: "备份", "Backups";
     ShownWhich: "只看哪些", "Which ones to show";
     MarketHelp: "找新插件，看哪些能更新", "Find new plugins and see which have updates";
