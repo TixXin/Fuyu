@@ -95,6 +95,26 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 
 `windows/installer.nsi` 抄自旧版的 `src/desktop/tauri/windows/installer.nsi`（Tauri CLI 2.12.4 的模板加浮屿的改动），去掉注释，改了两处：快捷方式名可以从外面给；卸载时的 `--uninstall-cleanup` 要定义了 `FUYU_UNINSTALL_CLEANUP` 才跑（已在 `hooks.nsh` 中打开）。`/P` `/UPDATE` `/R` `/ARGS` 没动。
 
+## 发 Fuyu Next
+
+```bash
+pnpm release:next --plan
+```
+
+在装着更新签名钥匙的那台机器上跑。先改版本号（两个 `Cargo.toml`），写 `docs/releases/next/v<版本>.md`，合进 `main`。
+
+| 参数 | 做什么 |
+|---|---|
+| `--plan` | 只查版本、说明和通道，打印要发什么，什么都不动 |
+| `--no-publish` | 在 GitHub 上编好、拿回来签名，停在发布前 |
+| `--revision <提交>` | 默认 `origin/main` |
+| `--run <编号>` | 用已经跑完的那次构建，不重新编 |
+| 不带参数 | 编、签、发 |
+
+`release-next.yml` 只编包和做苹果签名、公证；更新签名在本机做，钥匙不上传。发布位置是 `next-v<版本>`，更新清单放在 `next-channel`（正式版）和 `next-beta-channel`。这几个全部标成预发布，这样永远不会变成仓库的「最新版」，旧版的更新地址和下载页不受影响。版本号带 `-` 的只进测试通道。
+
+工作流要先合进 `main` 才能启动。启动检查和两版并行安装在真机上做，流水线里没有。
+
 ## 版本号
 
 `release` 身份打包前先问线上的正式版和测试版清单（`fuyu.tix.xin/api/update/…` 和 GitHub 的两处，地址在 `newer.mjs`）。版本号不严格高于问到的每一个就不出包：新版和旧版读同一个更新地址，版本低了会把自己「更新」回旧版。每个通道至少要问到一处，都问不到也不出包。`dev` 身份不查。

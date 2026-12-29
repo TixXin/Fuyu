@@ -7,6 +7,7 @@ import { readZip } from "../../packages/plugin-manifest/src/zip.mjs";
 export const CI_WORKFLOW_NAMES = {
   "release-windows.yml": "Release Windows build",
   "release-macos.yml": "Release macOS build",
+  "release-next.yml": "Release Fuyu Next build",
 };
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
