@@ -81,10 +81,11 @@ pub enum FadePreset {
     Light,
     Medium,
     Airy,
+    Sheer,
 }
 
 impl FadePreset {
-    pub const ALL: [Self; 4] = [Self::Off, Self::Light, Self::Medium, Self::Airy];
+    pub const ALL: [Self; 5] = [Self::Off, Self::Light, Self::Medium, Self::Airy, Self::Sheer];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -92,6 +93,7 @@ impl FadePreset {
             Self::Light => "light",
             Self::Medium => "medium",
             Self::Airy => "airy",
+            Self::Sheer => "sheer",
         }
     }
 
@@ -101,6 +103,7 @@ impl FadePreset {
             Self::Light => Some((0.6, 1.0, 0.7, FadeCurve::Smooth)),
             Self::Medium => Some((0.45, 0.95, 0.4, FadeCurve::Smooth)),
             Self::Airy => Some((0.35, 0.9, 0.15, FadeCurve::Early)),
+            Self::Sheer => Some((0.25, 0.85, 0.0, FadeCurve::Early)),
         }
     }
 }

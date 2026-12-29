@@ -5,7 +5,7 @@ use fuyu_api::{PluginRuntime, Words};
 use crate::demo::Demo;
 
 pub const PAGES: &[&str] = &[
-    "core-plugins", "other-plugins", "rust", "node", "long", "broken", "missing",
+    "plugin-list", "rust", "node", "long", "broken", "missing",
     "disabled", "mixed", "no-match", "focus", "empty", "offline", "waiting", "no-settings",
     "missing-row", "long-row", "faults",
     "key-rust", "key-node", "return", "loading",
@@ -16,14 +16,14 @@ pub const PAGES: &[&str] = &[
 const PLACED: &[&str] = &["layout", "wings", "desktop", "tray", "home", "closing"];
 
 pub const SAMPLES: &[&str] = &[
-    "core-plugins en dark 600x420 left-open",
-    "other-plugins en light 600x420 right-open",
-    "core-plugins zh soft-light 600x420 right-open",
-    "other-plugins zh soft-dark 600x420 left-open",
-    "core-plugins zh soft-light 1120x760 left-open",
-    "other-plugins en soft-dark 1120x760 right-open",
-    "core-plugins en light 1600x1000 right-closed",
-    "other-plugins zh dark 1600x1000 left-closed",
+    "plugin-list en dark 600x420 left-open",
+    "plugin-list en light 600x420 right-open",
+    "plugin-list zh soft-light 600x420 right-open",
+    "plugin-list zh soft-dark 600x420 left-open",
+    "plugin-list zh soft-light 1120x760 left-open",
+    "plugin-list en soft-dark 1120x760 right-open",
+    "plugin-list en light 1600x1000 right-closed",
+    "plugin-list zh dark 1600x1000 left-closed",
     "rust en soft-light 600x420 right-open",
     "node en soft-dark 600x420 left-open",
     "long en light 600x420 left-open",
@@ -163,8 +163,8 @@ pub fn target(page: &str) -> &'static str {
         "waiting" => "plugin:demo/beacon",
         "faults" => "plugin:demo/bookmarks",
         "no-settings" => "plugin:@sky/bridge",
-        "other-plugins" | "disabled" | "mixed" => "other-plugins",
-        page => PLACED.iter().find(|placed| **placed == page).unwrap_or(&"core-plugins"),
+        "disabled" | "mixed" => "plugin-list",
+        page => PLACED.iter().find(|placed| **placed == page).unwrap_or(&"plugin-list"),
     }
 }
 

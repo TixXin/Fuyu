@@ -12,7 +12,7 @@ let service = cx.client::<TextV1>();
 cx.run(async move { service.html(Caller::default(), request).await }, Act::Received);
 ```
 
-Node 从 `@fuyu/plugin` 引入 `TextV1`。请求和答复类型是 `System.DataTextHtmlRequest` 和 `System.DataTextArticle`。
+Node 从 `@fuyu-app/plugin` 引入 `TextV1`。请求和答复类型是 `System.DataTextHtmlRequest` 和 `System.DataTextArticle`。
 
 ```ts
 cx.run(cx.service(TextV1).html({ html, baseUrl }),

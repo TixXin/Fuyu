@@ -21,7 +21,7 @@ const NARROWED: f64 = 160.0;
 
 pub const PARTS: &[Part] = &[
     Part {
-        title: ("什么时候收起", "When to tuck"),
+        title: ("什么时候藏", "When to tuck"),
         items: &[
             Item::Own(Own {
                 fields: when,
@@ -52,7 +52,7 @@ pub const PARTS: &[Part] = &[
             .item(),
             row(
                 "scenes.tucks_in",
-                ("在这些时候收起", "Tuck at these times"),
+                ("这些时候藏起来", "Tuck at these times"),
                 Kind::Many(&[
                     ("fullscreen", "有程序全屏", "An app is full screen"),
                     (
@@ -68,23 +68,24 @@ pub const PARTS: &[Part] = &[
                 "离开就恢复。哪些软件算，在「全屏与软件」里加",
                 "It comes back afterwards. Choose the apps under Full screen and apps",
             )
+            .when(|now| now.scenes.when() != When::Never)
             .item(),
         ],
     },
     Part {
-        title: ("隐藏后的样子", "When tucked"),
+        title: ("藏起来的细节", "Details when tucked"),
         items: &[
             row(
                 "tuck.style",
-                ("露出样式", "Tucked edge"),
+                ("藏起来的样子", "How it looks when tucked"),
                 Kind::Pick(&[
-                    ("edge", "标准露边", "Edge"),
-                    ("line", "极简细线", "Thin line"),
-                    ("hidden", "贴边隐身", "Hidden"),
+                    ("edge", "露一条边", "Edge"),
+                    ("line", "一根细线", "Thin line"),
+                    ("hidden", "完全不露", "Hidden"),
                 ]),
             )
             .help(
-                "「贴边隐身」完全不露，鼠标推到屏幕边缘照常唤醒",
+                "「完全不露」时看不到岛，鼠标推到屏幕边缘照常唤醒",
                 "Hidden shows nothing; pushing the pointer to the screen edge still wakes it",
             )
             .item(),
@@ -107,7 +108,7 @@ pub const PARTS: &[Part] = &[
         ],
     },
     Part {
-        title: ("露出", "Coming back"),
+        title: ("怎么回来", "Coming back"),
         items: &[
             row(
                 "tuck.touched",
@@ -168,9 +169,9 @@ fn when(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
         When::Idle => "idle",
     };
     let options = [
-        ("never", ("从不", "Never")),
-        ("scenes", ("只在这些时候", "At chosen times")),
-        ("idle", ("闲着就收", "When idle")),
+        ("never", ("不隐藏", "Never")),
+        ("scenes", ("特定时候", "At chosen times")),
+        ("idle", ("闲着就藏", "When idle")),
     ];
     let control = Control::Choice {
         options: options
@@ -181,7 +182,7 @@ fn when(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
     };
     let help = say(
         (
-            "「从不」时手动贴边不受影响",
+            "「不隐藏」时手动贴边不受影响",
             "Tucking it by hand always works",
         ),
         lang,

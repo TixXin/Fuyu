@@ -15,19 +15,19 @@ pub(super) fn read(known: &Known, lang: Lang) -> Marks {
         let count = u32::try_from(count).ok().filter(|count| *count > 0)?;
         Some(NavMark { count, tone, says: word.text(lang).replace("{}", &count.to_string()).into() })
     };
-    let plugins = [(pages::CORE, true), (pages::OTHER, false)].into_iter().filter_map(|(page, official)| {
-        let troubled = facts.cards.iter().filter(|card| card.official == official && needs_care(card)).count();
-        let updates = facts.shop.iter().flat_map(|shop| &shop.goods).filter(|good| good.official == official && good.can_update).count();
-        let mark = counted(troubled, Tone::Danger, Word::MarkTrouble).or_else(|| counted(updates, Tone::Accent, Word::MarketUpdates))?;
-        Some((page, mark))
-    });
+    let troubled = facts.cards.iter().filter(|card| needs_care(card)).count();
+    let updates = facts.shop.iter().flat_map(|shop| &shop.goods).filter(|good| good.can_update).count();
+    let plugins = [
+        counted(troubled, Tone::Danger, Word::MarkTrouble).map(|mark| (pages::PLUGIN_LIST, mark)),
+        counted(updates, Tone::Accent, Word::MarketUpdates).map(|mark| (crate::pages::MARKET, mark)),
+    ];
     let update = facts.updates.as_ref().and_then(|news| match &news.stage {
         Stage::Ready(version) | Stage::Portable(version) => {
             Some((pages::ABOUT_ID, NavMark { count: 1, tone: Tone::Accent, says: Word::MarkUpdate.text(lang).replace("{}", version).into() }))
         }
         _ => None,
     });
-    plugins.chain(update).collect()
+    plugins.into_iter().flatten().chain(update).collect()
 }
 
 #[cfg(test)]
@@ -47,8 +47,8 @@ mod tests {
         assert!(read(&known, Lang::En).is_empty());
         known.facts.cards[1].status = Status::Broken { why: "x".into() };
         let marks = read(&known, Lang::En);
-        let mark = of(&marks, pages::CORE).unwrap();
+        let mark = of(&marks, pages::PLUGIN_LIST).unwrap();
         assert_eq!((mark.count, mark.says.as_ref()), (1, "Needs attention: 1"));
-        assert_eq!(of(&marks, pages::OTHER), None);
+        assert_eq!(of(&marks, crate::pages::MARKET), None);
     }
 }

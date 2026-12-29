@@ -2,9 +2,10 @@ use std::{cell::Cell, rc::Rc};
 
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
-    bar::items::{Offered, Placement, arrange},
-    open::{collapse::CollapseMode, session::OpenedBy},
+    bar::{items::{Offered, Placement, arrange}, peek::WhenEmpty},
+    open::{collapse::Trigger, session::OpenedBy},
     settings::IslandSettings,
+    motion::preset::MotionSettings,
 };
 use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedString, Size, Styled, Window, canvas, point, px, size};
 
@@ -12,7 +13,7 @@ pub use super::dim::{Backing, material_picture};
 use super::{Face, Island, Room};
 use crate::{
     bar::{BarLayout, offer, original},
-    host::{Deed, HeaderEntry, Host, PageEntry},
+    host::{Deed, HeaderEntry, Host, Notice, PageEntry, TrailEntry},
     outline::SHOULDER,
 };
 
@@ -25,10 +26,14 @@ const AIR: (f32, f32) = (56.0, 20.0);
 #[derive(Default)]
 pub(super) struct Picture {
     size: (f32, f32),
-    zoom: f32,
     saved_bar_items: Option<Vec<Placement>>,
-    saved_corner: Option<f64>,
+    saved_corners: Option<Corners>,
+    saved_motion: Option<MotionSettings>,
     saved_size: Option<Box<IslandSettings>>,
+    saved_trail: Option<Vec<TrailEntry>>,
+    shown: Option<String>,
+    saved_peek: Option<(Trigger, WhenEmpty)>,
+    plays: u64,
     at: Rc<Cell<Point<Pixels>>>,
 }
 
@@ -53,6 +58,8 @@ pub fn wear_size(settings: &mut IslandSettings, from: &IslandSettings) {
     settings.bar_fixed_width = from.bar_fixed_width;
     settings.bar_strip_percent = from.bar_strip_percent;
     settings.bar_height = from.bar_height;
+    settings.peek.wider = from.peek.wider;
+    settings.peek.taller = from.peek.taller;
 }
 
 struct Quiet(Rc<dyn Host>);
@@ -81,9 +88,18 @@ impl Host for Quiet {
     fn told(&self, _: Deed, _: &mut App) {}
 }
 
+type Corners = [f64; 3];
+
+fn corners(settings: &IslandSettings) -> Corners {
+    [settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing]
+}
+
+fn wear_corners(settings: &mut IslandSettings, [panel, bar, smoothing]: Corners) {
+    (settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing) = (panel, bar, smoothing);
+}
+
 fn stays_put(settings: &IslandSettings) -> IslandSettings {
-    let mut still = IslandSettings { collapse: CollapseMode::Manual, hover_takes_keyboard: false, ..settings.clone() };
-    still.collapse_by_page.clear();
+    let mut still = IslandSettings { hover_takes_keyboard: false, ..settings.clone() };
     still.tuck = IslandSettings::default().tuck;
     still
 }
@@ -95,7 +111,7 @@ impl Island {
             cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx)).detach();
             let room = Room { width: 0.0, height: 0.0 };
             let mut made = Self::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), room);
-            made.picture = Some(Picture { zoom: 1.0, ..Picture::default() });
+            made.picture = Some(Picture::default());
             made
         });
         made.update(cx, |island, cx| island.look_like(real, cx));
@@ -109,8 +125,13 @@ impl Island {
             *saved = std::mem::take(&mut settings.bar_items);
             settings.bar_items = std::mem::take(&mut self.settings.bar_items);
         }
-        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_corner.as_mut()) {
-            *saved = std::mem::replace(&mut settings.corner_radius, self.settings.corner_radius);
+        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_corners.as_mut()) {
+            *saved = corners(&settings);
+            wear_corners(&mut settings, corners(&self.settings));
+        }
+        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_motion.as_mut()) {
+            *saved = settings.motion;
+            settings.motion = self.settings.motion;
         }
         if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_size.as_mut()) {
             wear_size(saved, &settings);
@@ -121,7 +142,10 @@ impl Island {
         self.put.picture_of(real.put.stage());
         self.pages.clone_from(&real.pages);
         self.book.clone_from(&real.book);
-        self.trail.clone_from(&real.trail);
+        match self.picture.as_mut().and_then(|p| p.saved_trail.as_mut()) {
+            Some(saved) => saved.clone_from(&real.trail),
+            None => self.trail.clone_from(&real.trail),
+        }
         self.sides = real.sides;
         self.last.clone_from(&real.last);
         self.copy_headers(real);
@@ -199,18 +223,29 @@ impl Island {
         cx.notify();
     }
 
-    pub fn try_picture_corner(&mut self, corner: Option<f64>, cx: &mut Context<Self>) {
+    pub fn try_picture_corner(&mut self, tried: Option<&IslandSettings>, cx: &mut Context<Self>) {
         let Some(picture) = &mut self.picture else { return };
-        let current = &mut self.settings.corner_radius;
-        let next = match corner {
-            Some(corner) => {
-                picture.saved_corner.get_or_insert(*current);
-                corner
+        let before = corners(&self.settings);
+        let next = match tried {
+            Some(tried) => {
+                picture.saved_corners.get_or_insert(before);
+                corners(tried)
             }
-            None => picture.saved_corner.take().unwrap_or(*current),
+            None => picture.saved_corners.take().unwrap_or(before),
         };
-        if (std::mem::replace(current, next) - next).abs() > f64::EPSILON {
+        if before != next {
+            wear_corners(&mut self.settings, next);
             cx.notify();
+        }
+    }
+
+    pub fn try_picture_motion(&mut self, tried: Option<MotionSettings>) {
+        let Some(picture) = &mut self.picture else { return };
+        if let Some(tried) = tried {
+            picture.saved_motion.get_or_insert(self.settings.motion);
+            self.settings.motion = tried;
+        } else if let Some(saved) = picture.saved_motion.take() {
+            self.settings.motion = saved;
         }
     }
 
@@ -226,6 +261,55 @@ impl Island {
         cx.notify();
     }
 
+    pub fn try_picture_trail(&mut self, entry: Option<TrailEntry>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(picture) = &mut self.picture else { return };
+        if let Some(entry) = entry {
+            picture.saved_trail.get_or_insert_with(|| std::mem::take(&mut self.trail));
+            self.trail = vec![entry];
+        } else {
+            let Some(saved) = picture.saved_trail.take() else { return };
+            self.trail = saved;
+        }
+        self.recheck_trail();
+        self.changed(window, cx);
+    }
+
+    pub fn try_picture_notice(&mut self, notice: Option<Notice>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(picture) = &mut self.picture else { return };
+        let before = picture.shown.take();
+        picture.plays += 1;
+        let plays = picture.plays;
+        if let Some(id) = before {
+            self.withdraw("", &id, window, cx);
+        }
+        let Some(mut notice) = notice else { return };
+        notice.banner.id = format!("{}-{plays}", notice.banner.id);
+        notice.banner.plugin.clear();
+        if let Some(picture) = &mut self.picture {
+            picture.shown = Some(notice.banner.id.clone());
+        }
+        self.notify_user(notice, window, cx);
+    }
+
+    pub fn turn_picture_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picture.is_none() || !self.is_open() {
+            return;
+        }
+        let next = {
+            let book = self.book();
+            let order = book.order();
+            let now = self.active.as_ref().and_then(|active| order.iter().position(|key| *key == active.as_ref()));
+            now.and_then(|at| order.get((at + 1) % order.len())).map(|key| SharedString::from((*key).to_owned()))
+        };
+        if let Some(next) = next {
+            self.open_at(Some(&next), OpenedBy::Hover, window, cx);
+        }
+    }
+
+    pub fn picture_is_vertical(&self) -> bool {
+        self.put.stage().side().is_some()
+    }
+
     pub fn picture_size(&self) -> PictureSize {
         let wanted = self.panel_wanted();
         let key = self.size_key();
@@ -237,16 +321,9 @@ impl Island {
         }
     }
 
-    pub fn zoom_picture(&mut self, zoom: f32, cx: &mut Context<Self>) {
-        let Some(picture) = &mut self.picture else { return };
-        if (std::mem::replace(&mut picture.zoom, zoom) - zoom).abs() > f32::EPSILON {
-            cx.notify();
-        }
-    }
-
     pub(super) fn picture_share(&self) -> f32 {
         let Some(picture) = &self.picture else { return 1.0 };
-        let share = (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0) * picture.zoom;
+        let share = (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0);
         let wanted = self.panel_wanted();
         let scale = self.settings.expanded_scale as f32;
         let fit = |room: f32, air: f32, whole: f64| (room - air) / (whole as f32 * scale).max(1.0);
@@ -277,6 +354,36 @@ impl Island {
         } else {
             self.fold(window, cx);
         }
+    }
+
+    pub fn show_picture_peek(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picture.is_none() {
+            return;
+        }
+        if on {
+            self.show_picture_open(false, window, cx);
+            let own = (self.settings.trigger, self.settings.peek.empty);
+            if let Some(picture) = &mut self.picture {
+                picture.saved_peek.get_or_insert(own);
+            }
+            self.settings.trigger = Trigger::Preview;
+            if self.settings.peek.empty == WhenEmpty::Hide {
+                self.settings.peek.empty = WhenEmpty::Summary;
+            }
+            self.peek(window, cx);
+            return;
+        }
+        if let Some((trigger, empty)) = self.picture.as_mut().and_then(|picture| picture.saved_peek.take()) {
+            (self.settings.trigger, self.settings.peek.empty) = (trigger, empty);
+        }
+        if self.shows_peek() {
+            self.dismiss_peek(window, cx);
+        }
+    }
+
+    pub(super) fn in_window(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let origin = self.picture.as_ref().map(|picture| picture.at.get()).unwrap_or_default();
+        (x + f64::from(f32::from(origin.x)), y + f64::from(f32::from(origin.y)))
     }
 
     pub(super) fn picture_anchor(&self) -> Option<impl IntoElement + use<>> {

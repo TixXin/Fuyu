@@ -6,7 +6,7 @@
   "main": "src/index.ts",
   "engines": { "node": ">=22.12" },
   "devDependencies": {
-    "@fuyu/plugin": "file:../..",
+    "@fuyu-app/plugin": "file:../..",
     "esbuild": "0.28.1",
     "typescript": "~5.8.3"
   },

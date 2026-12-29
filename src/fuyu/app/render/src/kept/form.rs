@@ -152,7 +152,7 @@ fn field(made: &view::Field, at: &At, lives: &Lives, lang: Lang) -> Field {
     };
     let default = default.filter(|default| shape.is_some_and(|shape| discriminant(&shape) == discriminant(default)));
     let key = at.shared.drawn.borrow().writers.slot(made).unwrap_or_else(|| field_key(&made.key));
-    Field { key, title: made.title.clone().into(), help: made.help.clone().into(), control, default, blocked: made.disabled.clone().into(), wrong: SharedString::default(), new: made.new, beside: false, go: SharedString::default() }
+    Field { key, title: made.title.clone().into(), help: made.help.clone().into(), control, default, icon: None, blocked: made.disabled.clone().into(), wrong: SharedString::default(), new: made.new, beside: false, go: SharedString::default(), inherited: None }
 }
 
 fn spec(made: &view::Form, at: &At, lives: &Lives, lang: Lang) -> FormSpec {

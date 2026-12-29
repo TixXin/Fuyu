@@ -1,16 +1,18 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::{Preferences, Status};
 use app_kit::{Lang, Spec, Theme, form::Value, install};
+use fuyu_api::Manifest;
 use app_shell_core::settings::Shade;
 use gpui::{Entity, Role, TestAppContext, VisualTestContext, accesskit, px, size};
+use serde_json::json;
 
 use super::{
     lock, sample,
     screen::{changes, has, nodes, press, show, show_with, wait},
     source::{Said, card, facts}};
 use crate::{
-    Act, Desk, Facts, FreshSettings, OpenFresh, Source, Target, Word,
+    Act, Desk, Entry, Facts, FreshSettings, OpenFresh, Source, Target, Word,
     pages::PLUGINS};
 
 fn page(shown: &Entity<FreshSettings>, cx: &VisualTestContext) -> String {
@@ -20,7 +22,7 @@ fn page(shown: &Entity<FreshSettings>, cx: &VisualTestContext) -> String {
 #[gpui::test]
 fn a_page_nobody_knows_is_the_overview(cx: &mut TestAppContext) {
     let (_, shown, cx) = show(cx, Target::Page("nowhere"), 980.0);
-    assert_eq!(page(&shown, cx), "home");
+    assert_eq!(page(&shown, cx), "look");
 }
 
 #[gpui::test]
@@ -89,8 +91,8 @@ fn a_narrow_window_returns_to_the_same_plugin_list(cx: &mut TestAppContext) {
         let (_, shown, cx) = show_with(cx, facts, Target::Page(PLUGINS), width);
         press(cx, Role::Button, "Its settings · second");
         assert!(has(cx, "count") && !has(cx, "sound"));
-        press(cx, Role::Button, "Back Alt+Left");
-        assert_eq!(page(&shown, cx), "core-plugins");
+        press(cx, Role::Button, if cfg!(target_os = "macos") { "Back ⌘[" } else { "Back Alt+Left" });
+        assert_eq!(page(&shown, cx), "plugin-list");
         assert!(has(cx, "Enabled · first") && has(cx, "Enabled · second"));
     }
 }
@@ -126,6 +128,20 @@ fn with_nothing_to_set_the_plugin_page_says_so(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_drawn_block_of_a_plugin_that_is_off_starts_it(cx: &mut TestAppContext) {
+    let manifest: Manifest = serde_json::from_value(json!({
+        "id": "second", "version": "1.0.0", "license": "MIT", "icon": "puzzle",
+        "title": { "zh": "中second", "en": "second" }, "summary": { "zh": "简介", "en": "About it" },
+        "points": [{ "kind": "settings.page/v2", "id": "sample", "title": { "zh": "样子", "en": "Sample" } }],
+    })).unwrap();
+    let mut facts = facts();
+    facts.entries.push(Entry::from_manifest(&manifest, Ok(BTreeMap::new()), false));
+    let (told, _, cx) = show_with(cx, facts, Target::Plugin("second".into()), 980.0);
+    press(cx, Role::Button, "Start and retry");
+    assert_eq!(told.take(), [Said::Act("second".into(), Act::TurnOn)]);
+}
+
+#[gpui::test]
 fn plugins_are_turned_on_and_off(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(PLUGINS), 980.0);
     press(cx, Role::Switch, "Enabled · first");
@@ -140,7 +156,7 @@ fn plugins_are_turned_on_and_off(cx: &mut TestAppContext) {
 #[gpui::test]
 fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(PLUGINS), 480.0);
-    press(cx, Role::Button, "first · About it · Running");
+    press(cx, Role::Button, "first · Rust plugin · About it · Running");
     cx.simulate_resize(size(px(480.0), px(3000.0)));
     cx.run_until_parked();
     assert!(has(cx, "It has not touched anything outside itself"));

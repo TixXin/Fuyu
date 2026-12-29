@@ -33,17 +33,20 @@ pub const PARTS: &[Part] = &[
                 "While an app is full screen the island does not open on hover, take the keyboard or show previews. Messages still arrive",
             )
             .item(),
-            Item::Own(Own {
-                fields: never,
-                store: store_never,
-            }),
         ],
     },
     Part {
-        title: ("指定的软件", "Chosen apps"),
+        title: ("按软件单独定", "App by app"),
         items: &[Item::Own(Own {
             fields: rules,
             store: store_rules,
+        })],
+    },
+    Part {
+        title: ("不算全屏的软件", "Never full screen"),
+        items: &[Item::Own(Own {
+            fields: never,
+            store: store_never,
         })],
     },
 ];

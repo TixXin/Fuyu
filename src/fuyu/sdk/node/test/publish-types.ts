@@ -1,4 +1,4 @@
-import { AgentsV1, ControlV1, DbV1, TranscriptV1, definePlugin, view } from '@fuyu/plugin'
+import { AgentsV1, ControlV1, DbV1, TranscriptV1, definePlugin, view } from '@fuyu-app/plugin'
 
 export default definePlugin<object, string>({
   initial: () => ({}),

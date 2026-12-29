@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { definePlugin, view } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { definePlugin, view } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 
 const host = () => fake(definePlugin({
   initial: () => ({}),

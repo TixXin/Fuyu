@@ -107,18 +107,18 @@ fn every_page_can_be_read_out_with_the_sidebar_open_and_closed(cx: &mut TestAppC
 #[test]
 fn a_plugin_is_one_level_below_the_page_that_lists_it() {
     let page = plugin_page("someone/unknown");
-    assert_eq!(above("look", &[]), Some("home"));
-    assert_eq!(above("tuck", &[]), Some("behavior"));
-    assert_eq!(above("motion", &[]), Some("home"));
+    assert_eq!(above("look"), Some("home"));
+    assert_eq!(above("tuck"), Some("behavior"));
+    assert_eq!(above("motion"), Some("home"));
     let inner: Vec<_> = trail("look-colors", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
     assert_eq!(inner, ["home", "home", "look", "look-colors"]);
     let inner: Vec<_> = trail("motion", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
     assert_eq!(inner, ["home", "home"]);
     let inner: Vec<_> = trail("tuck", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
     assert_eq!(inner, ["home", "home", "behavior", "tuck"]);
-    assert_eq!(above(&page, &[]), Some("other-plugins"));
+    assert_eq!(above(&page), Some("plugin-list"));
     let ids: Vec<_> = trail(&page, &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
-    assert_eq!(ids, ["home", "other-plugins", page.as_str()]);
+    assert_eq!(ids, ["home", "plugin-list", page.as_str()]);
 }
 
 fn listed(sections: &[NavSection]) -> Vec<(String, Vec<String>)> {
@@ -136,9 +136,9 @@ fn a_changed_setting_is_listed_under_the_page_it_belongs_to() {
     lock(&source.island).open_delay_ms += 50.0;
     let made = listed(&changed(&Known::read(&source), Lang::Zh, &super::SettingsLayout::default()));
     assert_eq!(made.len(), 1);
-    assert_eq!(made[0].0, "浮屿 › 行为");
+    assert_eq!(made[0].0, "浮屿 › 行为 › 怎么打开");
     assert_eq!(made[0].1.len(), 1);
-    assert_eq!(page_of(&made[0].1[0]), "behavior");
+    assert_eq!(page_of(&made[0].1[0]), "ways-open");
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn a_search_finds_pages_and_settings_in_both_languages() {
 #[test]
 fn rearranging_the_menu_keeps_search_and_breadcrumbs_on_the_same_page() {
     let mut file: serde_json::Value = serde_json::from_slice(include_bytes!("../../live.json")).unwrap();
-    file["menu"] = serde_json::json!(["home", "general", "shortcuts", "core-plugins", "other-plugins"]);
+    file["menu"] = serde_json::json!(["home", "general", "shortcuts", "plugin-list", "market"]);
     let more: Vec<_> = file["more"].as_array().unwrap().clone();
     file["more"] = std::iter::once(serde_json::json!("notices")).chain(more).collect();
     file["labels"]["notices"] = serde_json::json!(["我的习惯", "My habits"]);
@@ -175,12 +175,13 @@ fn rearranging_the_menu_keeps_search_and_breadcrumbs_on_the_same_page() {
 fn what_is_not_a_look_moved_to_the_page_about_behavior() {
     use super::pages::{home_of_field, is_same_place};
     for (page, key, home) in [
-        ("bar", "island/gestures.double_click", "gestures"), ("bar", "island/screen", "behavior"),
+        ("bar", "island/gestures.double_click", "gestures"), ("bar", "island/screen", "place"),
+        ("opening", "island/trigger", "behavior"), ("opening", "island/close_delay_ms", "closing"), ("tuck", "island/scenes.when", "behavior"),
         ("bar", "island/shows_text", "home"), ("bar", "island/bar_height", "bar"),
         ("look", "island/corner_radius", "panel"), ("shortcuts", "island/swipe", "gestures"),
     ] {
         assert_eq!(home_of_field(page, key), Some(home), "{key}");
     }
-    assert!(is_same_place("home", "behavior") && !is_same_place("home", "tuck"));
+    assert!(is_same_place("home", "behavior") && !is_same_place("home", "general"));
     assert!(is_same_place("look", "look-fade") && !is_same_place("behavior", "gestures"));
 }

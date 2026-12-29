@@ -36,13 +36,13 @@ const ts = require('typescript')
 let esbuild
 try { esbuild = require('esbuild') }
 catch { esbuild = createRequire(require.resolve('vite'))('esbuild') }
-const dependency = pkg.devDependencies?.['@fuyu/plugin'] ?? pkg.dependencies?.['@fuyu/plugin']
-const sdk = dependency?.startsWith('file:') ? resolve(dependency.slice(5)) : dirname(require.resolve('@fuyu/plugin'))
+const dependency = pkg.devDependencies?.['@fuyu-app/plugin'] ?? pkg.dependencies?.['@fuyu-app/plugin']
+const sdk = dependency?.startsWith('file:') ? resolve(dependency.slice(5)) : dirname(require.resolve('@fuyu-app/plugin'))
 const entry = resolve(main)
 const program = ts.createProgram([entry], {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
   allowJs: true, noEmit: true, strict: true, allowImportingTsExtensions: true, resolveJsonModule: true,
-  paths: { '@fuyu/plugin': [join(sdk, 'index.d.ts')] }
+  paths: { '@fuyu-app/plugin': [join(sdk, 'index.d.ts')] }
 })
 const diagnostics = ts.getPreEmitDiagnostics(program)
 if (diagnostics.length) {
@@ -63,7 +63,7 @@ for (const file of program.getSourceFiles()) {
   if (file.isDeclarationFile || file.fileName.includes('/node_modules/')) continue
   const symbols = new Map()
   for (const statement of file.statements) {
-    if (!ts.isImportDeclaration(statement) || statement.moduleSpecifier.text !== '@fuyu/plugin') continue
+    if (!ts.isImportDeclaration(statement) || statement.moduleSpecifier.text !== '@fuyu-app/plugin') continue
     for (const binding of statement.importClause?.namedBindings?.elements ?? []) {
       const name = (binding.propertyName ?? binding.name).text
       if (Object.hasOwn(names, name)) symbols.set(binding.name.text, names[name])
@@ -89,12 +89,12 @@ const contents = [
   'import plugin from ' + JSON.stringify(entry),
   'const definition = Object.assign(plugin, { texts: JSON.parse(' + JSON.stringify(JSON.stringify(texts)) + ') })',
   'export default definition',
-  "export { parseWire, stringifyWire } from '@fuyu/plugin'",
+  "export { parseWire, stringifyWire } from '@fuyu-app/plugin'",
   'export const createRuntime = options => definition.createRuntime(options)'
 ].join('\n')
 const result = await esbuild.build({
   stdin: { contents, resolveDir: process.cwd(), sourcefile: 'fuyu-entry.mjs' },
-  alias: { '@fuyu/plugin': join(sdk, 'index.mjs') },
+  alias: { '@fuyu-app/plugin': join(sdk, 'index.mjs') },
   platform: 'node', format: 'esm', target: 'node22', bundle: true, write: false,
   metafile: true, outfile: 'plugin.mjs', logLevel: 'silent', legalComments: 'inline',
   logOverride: { 'unsupported-dynamic-import': 'error', 'unsupported-require-call': 'error' }

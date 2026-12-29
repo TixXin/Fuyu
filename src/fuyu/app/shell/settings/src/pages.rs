@@ -63,6 +63,8 @@ const fn of(id: &'static str, title: Say, parts: &'static [Part]) -> Page {
     Page { id, title, parts }
 }
 
+const MAC_ONLY: &str = "island/menu_bar_placement";
+
 pub const GROUPS: &[Group] = &[
     Group {
         title: ("首页", "Home"),
@@ -77,6 +79,7 @@ pub const GROUPS: &[Group] = &[
             of(LOOK, ("外观", "Appearance"), island::CORNERS),
             of("bar", ("收起的岛", "Closed island"), island::BAR),
             of("panel", ("展开面板", "Open panel"), island::PANEL),
+            of("glance", ("浮笺", "Glance"), island::GLANCE),
             of("opening", ("展开与收起", "Opening and closing"), island::OPENING),
             of("motion", ("动画", "Animation"), island::MOTION),
             of("tuck", ("贴边隐藏", "Tucking away"), island::TUCK),
@@ -232,6 +235,11 @@ impl Page {
                 .filter_map(|part| made(part, now))
                 .collect(),
         };
+        if !now.is_mac {
+            for section in &mut sections {
+                section.fields.retain(|field| field.key != MAC_ONLY);
+            }
+        }
         sections.extend(mac::sections(self.id, now.mac, now.is_mac, now.lang));
         sections
     }

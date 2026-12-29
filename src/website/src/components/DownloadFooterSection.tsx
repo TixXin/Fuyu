@@ -176,8 +176,8 @@ export function DownloadFooterSection({
               </div>
               <p>
                 {zh
-                  ? "贴合刘海屏形态，菜单栏同步 7 种水母画风，内置系统权限引导与 SSH 远程代理监控（暂不支持 Intel 芯片 Mac）。"
-                  : "Seamless notch integration, 7 jellyfish menu bar styles, guided permissions & SSH remote agents (Apple Silicon only)."}
+                  ? "贴合刘海屏形态，菜单栏同步 7 种水母画风，内置系统权限引导与 SSH 远程代理监控。"
+                  : "Seamless notch integration, 7 jellyfish menu bar styles, guided permissions & SSH remote agents."}
               </p>
               <div className="dl-note-box">
                 <ShieldCheck size={14} />
@@ -208,6 +208,11 @@ export function DownloadFooterSection({
                 </button>
               </div>
               <div className="dl-sub-links">
+                {stats.macIntelUrl && (
+                  <a href={stats.macIntelUrl} onClick={() => sfx.approve()}>
+                    {zh ? "Intel Mac 实验版 DMG" : "Intel Mac DMG (experimental)"} <ArrowUpRight size={12} />
+                  </a>
+                )}
                 <a href={RELEASE_URLS.macos} target="_blank" rel="noreferrer">
                   {zh ? "GitHub Releases（含测试版）" : "GitHub Releases (inc. Beta)"} <ArrowUpRight size={12} />
                 </a>

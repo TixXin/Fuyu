@@ -1,4 +1,4 @@
-import { definePlugin, view } from '@fuyu/plugin'
+import { definePlugin, view } from '@fuyu-app/plugin'
 
 type Action = { kind: 'refresh' } | { kind: 'change', instance: string, revision: string }
 

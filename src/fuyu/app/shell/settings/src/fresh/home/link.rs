@@ -50,7 +50,7 @@ impl FreshSettings {
             return None;
         }
         let island = self.stage.island.as_ref()?.read(cx);
-        if island.is_open() {
+        if island.is_open() || self.side_shown() != app_shell_core::settings::Side::Closed {
             return None;
         }
         let outline = island.outline_drawn()?;
@@ -117,7 +117,7 @@ impl FreshSettings {
         }, |_, (), _, _| {}).absolute().inset_0()
     }
 
-    pub fn set_stage_open(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_stage_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.show_stage(open, window, cx);
     }
 

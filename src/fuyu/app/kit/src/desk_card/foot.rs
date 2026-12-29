@@ -1,12 +1,23 @@
-use gpui::{AnyElement, App, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, transparent_black};
+use gpui::{AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{control::{Lettered, by_keyboard}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
+use super::stuck::stuck;
+use crate::{control::{Lettered, Press, Ring, by_keyboard}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 pub(super) const HIGH: f32 = 34.0;
 pub(super) const GAP: f32 = 12.0;
-const BESIDE: f32 = 8.0;
+const CAPSULE: f32 = 28.0;
+const APART: f32 = 10.0;
+const NAMED_BACK: f32 = 96.0;
+const ROUND: f32 = 20.0;
+const ROUND_ABOVE: f32 = 16.0;
 
 pub(super) type OnFoot = Box<dyn FnOnce(f32, &mut Window, &mut App) -> AnyElement>;
+
+pub(super) struct Back {
+    pub(super) label: SharedString,
+    pub(super) name: SharedString,
+    pub(super) press: Press,
+}
 
 pub(super) struct Hint {
     pub(super) text: SharedString,
@@ -17,7 +28,9 @@ pub(super) struct Hint {
 pub(super) struct Foot {
     pub(super) wide: Pixels,
     pub(super) foot: Option<OnFoot>,
+    pub(super) above: Option<AnyElement>,
     pub(super) hint: Option<Hint>,
+    pub(super) back: Option<Back>,
 }
 
 struct Unfold {
@@ -28,32 +41,82 @@ struct Unfold {
 
 impl RenderOnce for Foot {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { wide, foot, hint } = self;
+        let Self { wide, foot, above, hint, back } = self;
         let theme = Theme::of(cx);
         let one = f32::from(window.rem_size()) / 16.0;
-        let beside = if hint.is_some() { HIGH + BESIDE } else { 0.0 };
-        let room = f32::from(wide) / one - GAP * 2.0 - beside;
-        let ground = theme.thin(theme.colors.base, 0.88);
-        let foot = foot.map(|draw| {
-            let inside = draw(room, window, cx);
-            div().flex_none().occlude().rounded_full().bg(ground).shadow(vec![theme.sheet_rim()]).child(inside)
-        });
+        let side = if back.is_some() || hint.is_some() { CAPSULE + APART } else { 0.0 };
+        let room = f32::from(wide) / one - GAP * 2.0 - side * 2.0;
+        let ground = theme.colors.base;
+        let foot = foot.map(|draw| stuck(draw(room, window, cx), ROUND, ground));
+        let above = above.map(|child| stuck(div().pt(unit(2.0)).px(unit(2.0)).child(child), ROUND_ABOVE, ground));
+        let middle = window.use_keyed_state("middle", cx, |_, _| px(0.0));
+        let across = *middle.read(cx);
+        let watched = middle.clone();
+        let measure = watch_bounds(move |bounds, cx| watched.update(cx, |across, cx| {
+            if *across != bounds.size.width {
+                *across = bounds.size.width;
+                notify_later(cx);
+            }
+        }));
+        let whole = f32::from(wide) / one;
+        let edge = (whole - f32::from(across) / one) * 0.5;
+        let hint = hint.filter(|_| across > px(0.0)).map(|hint| unfolding(hint, Beside { edge, whole, one }, window, cx));
+        let back = back.filter(|_| across > px(0.0)).map(|back| backing(back, Beside { edge, whole, one }, cx));
         div()
             .absolute()
-            .bottom(unit(GAP))
-            .left(unit(GAP))
-            .right(unit(GAP))
-            .h(unit(HIGH))
-            .flex()
-            .items_center()
-            .child(div().flex_1().min_w_0())
-            .children(foot)
-            .child(div().flex_1().min_w(unit(beside)))
-            .children(hint.map(|hint| unfolding(hint, window, cx)))
+            .inset_0()
+            .child(
+                div().absolute().bottom_0().left(unit(GAP)).right(unit(GAP)).flex().items_end()
+                    .child(div().flex_1().min_w(unit(side)))
+                    .child(div().flex_none().relative().flex().flex_col().items_center().child(measure).children(above).children(foot))
+                    .child(div().flex_1().min_w(unit(side))),
+            )
+            .children(hint)
+            .children(back)
     }
 }
 
-fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+#[derive(Clone, Copy)]
+struct Beside {
+    edge: f32,
+    whole: f32,
+    one: f32,
+}
+
+fn capsule(theme: &Theme) -> Div {
+    div().absolute().h(unit(CAPSULE)).rounded_full().occlude().bg(theme.colors.base).shadow(vec![theme.sheet_rim()])
+}
+
+fn backing(Back { label, name, press }: Back, Beside { edge, whole, .. }: Beside, cx: &mut App) -> impl IntoElement + use<> {
+    let theme = Theme::of(cx);
+    let is_named = edge - APART - GAP >= NAMED_BACK;
+    let widest = if is_named { NAMED_BACK } else { CAPSULE };
+    let over = theme.colors.press;
+    capsule(&theme)
+        .id("back")
+        .role(Role::Button)
+        .aria_label(name)
+        .left(unit((whole - edge + APART).min(whole - GAP - widest)))
+        .bottom(unit((HIGH - CAPSULE) * 0.5))
+        .min_w(unit(CAPSULE))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(unit(4.0))
+        .when(is_named, |made| made.px(unit(12.0)))
+        .sized(&theme, Size::S)
+        .text_color(theme.colors.dim)
+        .ring(&theme)
+        .focusable()
+        .tab_stop(lively(cx))
+        .cursor_pointer()
+        .hover(move |style| style.bg(over))
+        .on_click(move |_, window, cx| press(window, cx))
+        .child(Icon::new("chevron-left").size(Size::S))
+        .when(is_named, |made| made.child(label))
+}
+
+fn unfolding(Hint { text, held }: Hint, Beside { edge, whole, one }: Beside, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let theme = Theme::of(cx);
     let state = window.use_keyed_state("hint", cx, |_, _| Unfold { over: false, words: px(0.0), along: Tween::new(0.0) });
     let handle = window.use_keyed_state("hint-focus", cx, |_, cx| cx.focus_handle()).read(cx).clone();
@@ -69,6 +132,7 @@ fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> im
             notify_later(cx);
         }
     }));
+    let is_raised = f32::from(words) / one > edge - APART - GAP - CAPSULE;
     let said = div()
         .h_full()
         .w(words * shown)
@@ -77,7 +141,8 @@ fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> im
         .overflow_hidden()
         .opacity(shown)
         .child(
-            div().absolute().right_0().top_0().h_full().flex().items_center().pl(unit(14.0)).whitespace_nowrap()
+            div().absolute().top_0().h_full().flex().items_center().whitespace_nowrap()
+                .map(|made| if is_raised { made.left_0().pr(unit(14.0)) } else { made.right_0().pl(unit(14.0)) })
                 .sized(&theme, Size::S).text_color(theme.colors.text).child(measure).child(text.clone()),
         );
     let icon = div()
@@ -88,7 +153,7 @@ fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> im
         .occlude()
         .flex_none()
         .h_full()
-        .w(unit(HIGH - 3.0))
+        .w(unit(CAPSULE - 3.0))
         .flex()
         .items_center()
         .justify_center()
@@ -100,18 +165,14 @@ fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> im
             });
         })
         .child(Icon::new("info").size(Size::M).paint(if shown > 0.5 { Tone::Plain } else { Tone::Dim }));
-    div()
-        .absolute()
-        .right_0()
-        .top_0()
-        .h_full()
+    capsule(&theme)
         .flex()
-        .rounded_full()
         .overflow_hidden()
-        .bg(theme.thin(theme.colors.base, 0.88 + 0.12 * shown))
-        .shadow(vec![theme.sheet_rim()])
         .border(unit(1.5))
         .border_color(if ringed { theme.colors.focus } else { transparent_black() })
-        .child(said)
-        .child(icon)
+        .map(|made| if is_raised {
+            made.left(unit(GAP)).bottom(unit(HIGH + APART)).child(icon).child(said)
+        } else {
+            made.right(unit(whole - edge + APART)).bottom(unit((HIGH - CAPSULE) * 0.5)).child(said).child(icon)
+        })
 }

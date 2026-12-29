@@ -10,6 +10,7 @@ use std::{
 
 use app_kernel::{Kernel, Plugin, SettingIssue, SettingsError, SettingsSnapshot, Status};
 use fuyu_api::{Manifest, Point, SettingKind};
+use fuyu_system_desktop::permission::State;
 use serde_json::Value;
 
 use super::{Desk, card, home, offers, pages};
@@ -66,17 +67,17 @@ impl Desk {
         &self,
         read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
     ) -> Facts {
-        self.facts_from(Kernel::plugins, read)
+        self.facts_from(self.granted(), Kernel::plugins, read)
     }
 
     fn facts_from(
         &self,
+        permissions: Vec<(&'static str, State)>,
         list: impl FnOnce(&Kernel) -> Vec<Plugin>,
         read: impl FnOnce(&Kernel, &[Plugin]) -> Vec<Entry>,
     ) -> Facts {
         let proxy_password = self.password().map(|password| password.is_kept());
         let at_login = self.login().and_then(|item| item.now());
-        let permissions = self.granted();
         let waiting_cards = self.kept.read::<desktop::Waiting>(desktop::OLD).0.waiting;
         let shop = self.seller().ok().map(|seller| seller.shop());
         let updates = self.updater().map(|updater| updater.news());
@@ -180,7 +181,7 @@ pub(super) fn read(desk: &Desk) -> FreshFacts {
 
 pub(super) fn read_with(desk: &Desk, list: impl FnOnce(&Kernel) -> Vec<Plugin>) -> FreshFacts {
     let mut snapshots = BTreeMap::new();
-    let facts = desk.facts_from(list, |kernel, plugins| {
+    let facts = desk.facts_from(desk.granted_so_far(), list, |kernel, plugins| {
         for plugin in plugins.iter().filter(|plugin| plugin.manifest.is_none()) {
             let reason = if matches!(plugin.status, Status::Updating) { Busy } else { ReadFailed };
             snapshots.insert(plugin.id.to_string(), Err(reason));

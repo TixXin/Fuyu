@@ -252,7 +252,11 @@ impl Island {
     }
 
     pub(super) fn report_headers(&mut self, cx: &mut App) {
-        if self.picture.is_some() || (self.headers.entries.is_empty() && self.headers.seen.is_empty()) {
+        if self.picture.is_some() {
+            return;
+        }
+        self.report_center(cx);
+        if self.headers.entries.is_empty() && self.headers.seen.is_empty() {
             return;
         }
         let theme = Self::theme(cx);

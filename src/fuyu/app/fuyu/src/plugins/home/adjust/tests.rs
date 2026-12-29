@@ -44,7 +44,7 @@ impl Rig {
         let bridge = &self.bridge;
         self.view.update(|window, cx| self.island.update(cx, |island, cx| {
             bridge.begin_home(|_| {}, island, window, cx);
-            bridge.kept(Kept { layout: Some(layout), old: None, store }, island, window, cx);
+            bridge.kept(Kept { layout: Some(layout), old: None, done: Default::default(), store }, island, window, cx);
             bridge.board().unwrap().update(cx, |board, cx| {
                 board.inventory(Inventory::Active, true, cx);
                 board.welcome(Welcome::Idle, cx);

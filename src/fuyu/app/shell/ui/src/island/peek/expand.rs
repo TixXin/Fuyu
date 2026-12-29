@@ -45,6 +45,7 @@ impl Island {
     }
 
     pub(super) fn bar_item_at(&self, spot: (f64, f64)) -> Option<SharedString> {
+        let spot = self.in_window(spot);
         let spots = self.peek.item_spots.borrow();
         spots
             .iter()
@@ -117,7 +118,7 @@ impl Island {
         }
         let (peek_width, peek_height) = self.peek_size();
         let (left, top) = self.put.spot_of((peek_width, peek_height));
-        let drawer_height = peek::DRAWER.min(peek_height);
+        let drawer_height = self.settings.peek.drawer().min(peek_height);
         let right = left + peek_width;
         let drawer_top = top + (peek_height - drawer_height).max(0.0);
         let bottom = top + peek_height;

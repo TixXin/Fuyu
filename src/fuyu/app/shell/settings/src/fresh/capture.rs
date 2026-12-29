@@ -2,7 +2,9 @@ use gpui::{
     App, AppContext, Bounds, Context, Pixels, SharedString, Size, Task, Window, WindowBounds, WindowHandle, WindowOptions, point, px,
 };
 
-use super::{FreshSettings, OpenFresh, panels::Panel, window_options};
+use app_shell_core::open::{collapse::{CollapseMode, Trigger}, scenes::When};
+
+use super::{FreshSettings, OpenFresh, home::Act, panels::Panel, window_options};
 
 impl FreshSettings {
     pub fn open_hidden(
@@ -39,6 +41,16 @@ impl FreshSettings {
     pub fn capture_found(&mut self, query: &str) -> Vec<String> {
         let groups = self.panels.found(query, &self.known);
         groups.iter().flat_map(|group| group.items.iter().map(|item| format!("{} › {} [{}]", group.title, item.label.lines().next().unwrap_or_default(), item.id))).collect()
+    }
+
+    pub fn capture_act(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let act = match name {
+            "peek" => Act::Open(Trigger::Preview),
+            "away" => Act::Close(CollapseMode::Outside),
+            "edge" => Act::Tuck(When::Scenes),
+            _ => Act::Close(CollapseMode::Manual),
+        };
+        self.act(act, true, window, cx);
     }
 
     pub const fn loaded(&self) -> bool {

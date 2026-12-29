@@ -283,7 +283,7 @@ impl Island {
         let banner = banner.clone();
         self.start_lights(&banner, at, cx);
         let target = mode(&self.reminders.settings, &banner);
-        if !self.flashing() && target == Mode::Panel && !self.is_open()
+        if !self.flashing() && target == Mode::Panel && !self.is_open() && !self.locked
             && let Some(page) = self.page_of(&banner.plugin)
             && self.book().order().into_iter().any(|key| page == key)
             && self.desk.accompany(Interrupt::Expand, at)

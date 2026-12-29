@@ -27,7 +27,7 @@
 
 Rust 在 [白桦的入口](rust-list/src/lib.rs) 第 13–38 行挑字段。Node 在 [雪松的入口](node-list/src/index.ts) 第 6–34 行做同样的事。下表里的 `current` 是本地清单按约定挑出的记录。两个示例各用 `project` 挑字段，用 `restore` 转回自己的类型。
 
-| 操作 | Rust，使用 `fuyu_plugin::transfer` | Node，从 `@fuyu/plugin` 导入 |
+| 操作 | Rust，使用 `fuyu_plugin::transfer` | Node，从 `@fuyu-app/plugin` 导入 |
 |---|---|---|
 | 导出 | `transfer::encode(&SCHEMA, SOURCE, &current)?` | `encodeTransfer(schema, source, current)` |
 | 解码 | `transfer::decode(&bytes, &[SCHEMA])?` | `decodeTransfer(bytes, [schema])` |

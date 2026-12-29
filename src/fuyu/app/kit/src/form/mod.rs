@@ -536,6 +536,7 @@ impl Form {
             .items_center()
             .gap(theme.space(Size::S))
             .min_h(theme.control_height(Size::Xs))
+            .children(field.icon.clone().map(|icon| Icon::new(icon).size(Size::S).paint(Tone::Accent)))
             .child(div().min_w_0().child(field.title.clone()))
             .when(field.new, |made| made.child(Badge::text(Word::New.text(theme.lang)).paint(Tone::Accent)))
             .when(changed, |made| made.child(div().id("changed").role(Role::Image).aria_label(Word::Changed.shared(theme.lang)).child(Badge::new(crate::badge::BadgeKind::Dot).paint(Tone::Accent))))

@@ -1,4 +1,4 @@
-import { definePlugin, view } from '@fuyu/plugin'
+import { definePlugin, view } from '@fuyu-app/plugin'
 
 export default definePlugin<{ done: boolean }, 'toggle'>({
   initial: () => ({ done: false }),

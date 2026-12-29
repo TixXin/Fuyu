@@ -183,11 +183,12 @@ impl Island {
         let at = now(cx);
         let busy = self.away.pressing
             || self.keyboard.holds()
+            || (self.locked && self.is_open())
             || self.said.is_some()
             || self.desk.banners().shown().is_some();
         let step = self.away.tuck.tick(self.reach(), busy, at);
         if step == Some(TuckMove::Open) {
-            if self.session.open(OpenedBy::Hover) {
+            if !self.locked_shut() && self.session.open(OpenedBy::Hover) {
                 self.presses.hover_opened(at);
                 self.opened(None, window, cx);
             }

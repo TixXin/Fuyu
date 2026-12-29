@@ -64,6 +64,10 @@ impl Motion {
         Animation::new(self.base).with_easing(ease_out)
     }
 
+    pub fn late(&self) -> Animation {
+        Animation::new(self.base * 2).with_easing(|time| (time * 2.0 - 1.0).clamp(0.0, 1.0))
+    }
+
     pub fn pulse(&self) -> Animation {
         Animation::new(self.blink).repeat_synced().with_max_fps(20.0).with_easing(|time| 0.5 + 0.5 * (time * std::f32::consts::TAU).cos())
     }

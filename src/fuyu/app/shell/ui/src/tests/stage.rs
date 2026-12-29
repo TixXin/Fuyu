@@ -20,10 +20,10 @@ fn the_outline_has_shoulders_at_the_top_edge_and_four_round_corners_elsewhere() 
         height: 30.0,
         radius: 24.0,
     };
-    let made = outline(shape, (400.0, 0.0), true);
+    let made = outline(shape, (400.0, 0.0), true, 4.0);
     assert_eq!((made.left, made.top, made.width), (400.0, 0.0, 200.0));
     assert!(made.bottom_radius + made.shoulder <= made.height);
-    let floats = outline(shape, (30.0, 90.0), false);
+    let floats = outline(shape, (30.0, 90.0), false, 4.0);
     assert_eq!((floats.left, floats.top), (30.0, 90.0));
     assert_eq!((floats.top_radius, floats.bottom_radius), (15.0, 15.0));
     assert_eq!(floats.shoulder, 0.0);

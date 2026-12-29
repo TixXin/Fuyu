@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { action, checkView, view } from '@fuyu/plugin'
+import { action, checkView, view } from '@fuyu-app/plugin'
 
 test('SDK 和主程序用同一组页面检查网格、列表和读屏名称', () => {
   const pages = JSON.parse(readFileSync(new URL('pages.json', import.meta.url), 'utf8'))

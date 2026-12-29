@@ -18,32 +18,28 @@ const FIXED: &str = "fixed_page";
 const BY_PAGE: &str = "collapse_by_page.";
 
 const CLOSES: &[Choice] = &[
-    ("leave", "鼠标离开就收起", "When pointer leaves"),
-    ("outside", "点岛外才收起", "When clicking outside"),
-    (
-        "manual",
-        "只点收起按钮或快捷键",
-        "Only via button or shortcut",
-    ),
+    ("leave", "鼠标离开", "Move away"),
+    ("outside", "点别处", "Click elsewhere"),
+    ("manual", "我来收", "I close it"),
 ];
 
 pub const PARTS: &[Part] = &[
     Part {
-        title: ("展开", "Opening"),
+        title: ("怎么打开", "Opening"),
         items: &[
             row(
                 "trigger",
-                ("展开方式", "Open the island by"),
+                ("怎么打开", "Open the island by"),
                 Kind::Pick(&[
                     ("hover", "悬停", "Hover"),
-                    ("preview", "悬停预览", "Hover preview"),
+                    ("preview", "先看一眼", "Take a peek"),
                     ("click", "点击", "Click"),
                 ]),
             )
             .item(),
             row(
                 "open_delay_ms",
-                ("悬停多久后展开", "Hover time before opening"),
+                ("停多久才打开", "Hover time before opening"),
                 Kind::Slide {
                     min: 0.0,
                     max: MAX_OPEN_DELAY_MS,
@@ -51,12 +47,19 @@ pub const PARTS: &[Part] = &[
                     unit: MILLISECONDS,
                 },
             )
+            .help("调大一点，路过时不会误开", "Raise it so passing by does not open the island")
             .when(|now| now.trigger != Trigger::Click)
             .item(),
+        ],
+    },
+    super::peek::PART,
+    Part {
+        title: ("打开以后", "Once open"),
+        items: &[
             row(
                 "opens_for_files",
                 (
-                    "拖入文件时自动展开",
+                    "拖文件过来时自动打开",
                     "Open when files are dragged in",
                 ),
                 Kind::Toggle,
@@ -68,7 +71,7 @@ pub const PARTS: &[Part] = &[
             .item(),
             row(
                 "start",
-                ("展开时先显示", "Open the panel on"),
+                ("先看到哪一页", "Open the panel on"),
                 Kind::Drop(&[
                     ("last", "上次停留的页面", "The page you left"),
                     ("home", "首页", "Home"),
@@ -87,23 +90,22 @@ pub const PARTS: &[Part] = &[
             }),
         ],
     },
-    super::peek::PART,
     Part {
-        title: ("收起", "Closing"),
+        title: ("怎么收起", "Closing"),
         items: &[
             row(
                 "collapse",
-                ("收起方式", "Close the island by"),
+                ("怎么收起", "Close the island by"),
                 Kind::Drop(CLOSES),
             )
             .help(
-                "选「点岛外才收起」时，悬停展开后没点过岛的，鼠标离开仍会收起",
-                "With 'When clicking outside', an island you only hovered still closes when the pointer leaves",
+                "选「点别处」时，悬停展开后没点过岛的，鼠标离开仍会收起",
+                "With 'Click elsewhere', an island you only hovered still closes when the pointer leaves",
             )
             .item(),
             row(
                 "close_delay_ms",
-                ("鼠标移开后收起前等待", "Wait before closing after leaving"),
+                ("移开后等一会儿再收", "Wait before closing after leaving"),
                 Kind::Slide {
                     min: 0.0,
                     max: MAX_CLOSE_DELAY_MS,
@@ -116,7 +118,7 @@ pub const PARTS: &[Part] = &[
         ],
     },
     Part {
-        title: ("按页面单独设置收起方式", "Closing, page by page"),
+        title: ("例外的页面", "Pages that differ"),
         items: &[Item::Own(Own {
             fields: by_page,
             store: store_by_page,
@@ -161,13 +163,8 @@ fn named(mode: CollapseMode) -> &'static str {
     }
 }
 
-pub fn usual_close(now: &IslandSettings, lang: Lang) -> SharedString {
-    let (_, zh, en) = CLOSES.iter().find(|choice| choice.0 == named(now.collapse)).unwrap_or(&CLOSES[0]);
-    say((zh, en), lang)
-}
-
 fn by_page(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
-    let follow = Opt::new("", say(("跟随全局", "Follow global"), lang));
+    let follow = Opt::new("", say(("和上面一样", "Same as above"), lang));
     let modes = CLOSES
         .iter()
         .map(|(id, zh, en)| Opt::new(*id, say((zh, en), lang)));

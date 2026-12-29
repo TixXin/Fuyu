@@ -115,6 +115,10 @@ const ROWS: [Row; 7] = [
 const OPEN_SYSTEM: Say = ("去系统设置", "Open System Settings");
 const NOT_ALLOWED: Say = ("现在没有允许。", "Not allowed. ");
 
+pub fn unasked() -> Vec<(&'static str, State)> {
+    ROWS.iter().map(|row| (row.name, State::Unknown)).collect()
+}
+
 pub fn asked(grants: &dyn Grants) -> Vec<(&'static str, State)> {
     ROWS.iter()
         .map(|row| (row.name, grants.state(row.name)))

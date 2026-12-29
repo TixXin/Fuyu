@@ -129,6 +129,17 @@
     - 填写 Data Safety 数据安全表与前台服务权限说明（见 [privacy-and-compliance.md](privacy-and-compliance.md) 第三节）。
     - 个人账号须先在 **Closed testing（封闭测试）** 轨道邀请至少 12 名测试者连续测试满 14 天后，再申请开放 Production（正式版）发布（详见 [mobile-app-accounts-and-costs.md](../../research/platform/mobile-app-accounts-and-costs.md)）。
 
+### 阶段 E：发版后同步下载入口与文档（必做）
+
+11. **GitHub Releases 发布 Android 正式包**：
+    - 创建 `mobile-v<版本>` Release 时**必须**加 `--latest=false`（否则会覆盖桌面端 `releases/latest` 备用更新源），并附带 `SHA256SUMS.txt` 与正式签名 APK。
+12. **同步更新仓库内全部 README 与安装文档**：
+    - 更新根目录 `README.md` 与全部 9 份多语言 `docs/readme/README.{de,en,es,fr,ja,ko,pt-BR,ru,zh-TW}.md` 中的 Android 下载链接（顶部下载按钮、`12 · 手机 App`、上手/快速开始共 3 处）与手机 App 功能简介；
+    - 同步核对 `docs/features/mobile-app-devices.md` 开头的版本号、下载链接与所需「手机远控」插件最低版本。
+13. **同步官网与上线状态记录**：
+    - 同步更新官网（`fuyu-desktop` 仓库）下载区 APK 链接并完成服务器文件替换与部署；
+    - 更新 [launch-status.md](launch-status.md)，记录本次发布的版本号、构建号、基准提交与包体 SHA-256。
+
 ---
 
 ## 三、`scripts/mobile/` 脚本能力总览与剩余事项

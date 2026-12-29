@@ -115,6 +115,7 @@ pub fn card(plugin: &str, status: Status) -> Card {
         summary: words("简介", "About it"),
         version: "1.0.0".into(),
         icon: None,
+        categories: Vec::new(),
         status,
         official: true,
         slowed: false,

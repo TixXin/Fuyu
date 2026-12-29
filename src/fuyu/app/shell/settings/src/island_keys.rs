@@ -3,6 +3,7 @@ use fuyu_api::{Command, Words};
 pub const OWNER: &str = "fuyu";
 pub const OPEN: &str = "open-island";
 pub const LAYER: &str = "island-layer";
+pub const LOCK: &str = "island-lock";
 
 fn words(zh: &str, en: &str) -> Words {
     Words::new(zh.to_owned(), en.to_owned())
@@ -26,6 +27,7 @@ pub fn commands() -> Vec<Command> {
             LAYER,
             words("切换岛的上下层", "Send the island back / bring it to front"),
         ),
+        command(LOCK, words("锁定 / 解锁岛", "Lock or unlock the island")).with_in_tray(true),
     ]
 }
 
@@ -42,6 +44,10 @@ pub fn hint(owner: &str, id: &str) -> Words {
         (OWNER, LAYER) => words(
             "按一次，岛退到窗口后面，不挡标签页和工具栏。再按一次，或点托盘卡片，就回到最前",
             "Puts the island behind your windows, off tabs and toolbars. Press again, or use the tray card, to bring it back",
+        ),
+        (OWNER, LOCK) => words(
+            "展开时按下，面板一直开着；收起时按下，鼠标路过也不展开。再按一次解锁",
+            "Keeps the panel open, or keeps it from opening on hover, whichever it is now. Press again to unlock",
         ),
         _ => Words::default(),
     }

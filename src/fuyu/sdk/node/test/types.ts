@@ -1,5 +1,5 @@
-import { action, definePlugin, TimerV1, view } from '@fuyu/plugin'
-import type { Context, Plugin } from '@fuyu/plugin'
+import { action, definePlugin, TimerV1, view } from '@fuyu-app/plugin'
+import type { Context, Plugin } from '@fuyu-app/plugin'
 
 type Reject<T extends false> = T
 type Async = () => Promise<void>

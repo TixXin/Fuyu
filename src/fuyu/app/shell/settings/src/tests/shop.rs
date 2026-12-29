@@ -21,10 +21,12 @@ fn good(id: &str, installed: Option<&str>) -> Good {
         summary: words("简介", "About it"),
         notes: words("修了毛病", "Mended"),
         icon: good_icon("puzzle"),
+        categories: Vec::new(),
         publisher: "ann".into(),
         official: false,
         version: "2.0.0".into(),
         size: 700_000,
+        needs: Vec::new(),
         installed: installed.map(str::to_owned),
         can_update: installed.is_some_and(|version| version != "2.0.0"),
         moved: None,
@@ -103,7 +105,7 @@ fn the_page_of_installed_plugins_says_what_a_node_plugin_is_missing(cx: &mut Tes
     second.runtime = PluginRuntime::Node;
     let facts = Facts { cards: vec![card("first", Status::Running), second], ..facts() };
     let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
-    assert!(has(cx, "second · About it · Needs Node"));
+    assert!(has(cx, "second · Node plugin · About it · Needs Node"));
 }
 
 #[gpui::test]

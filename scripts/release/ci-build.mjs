@@ -35,11 +35,12 @@ export function signUpdate(file, version, spawn = spawnSync) {
   return !problem;
 }
 
-export function startCiBuild(run, { workflow, repo, revision, version }) {
+export function startCiBuild(run, { workflow, repo, revision, version, inputs = {} }) {
   const since = Date.now();
   const started = run("gh", [
     "workflow", "run", workflow, "--repo", repo, "--ref", "main",
     "-f", `revision=${revision}`, "-f", `version=${version}`,
+    ...Object.entries(inputs).flatMap(([key, value]) => ["-f", `${key}=${value}`]),
   ], { capture: true, allowFailure: true });
   if (started.status !== 0) return { problem: `could not start ${workflow}: ${started.stderr.trim()}` };
   return { since };
@@ -64,11 +65,11 @@ export function dirBytes(dir) {
   return total;
 }
 
-export function downloadCiBuild(run, { workflow, label, repo, artifact, since, runId, revision, version, dir, clock = releaseClock, wait = sleep, now = Date.now, onBuilt = null, shortage = runShortage, limit = SHORTAGE_LIMIT_MS, until = giveUpAt(), fetchZip = fetchArtifactZip }) {
+export function downloadCiBuild(run, { workflow, label, repo, artifact, since, runId, revision, version, dir, clock = releaseClock, wait = sleep, now = Date.now, onBuilt = null, shortage = runShortage, limit = SHORTAGE_LIMIT_MS, until = giveUpAt(), fetchZip = fetchArtifactZip, arch }) {
   let found = runId ? { databaseId: runId, url: `https://github.com/${repo}/actions/runs/${runId}` } : null;
   if (!found) {
     try {
-      found = findCiRun(run, { workflow, repo, since, title: ciRunTitle(workflow, version, revision) });
+      found = findCiRun(run, { workflow, repo, since, title: ciRunTitle(workflow, version, revision, arch) });
     } catch (error) {
       return error.message;
     }
@@ -84,7 +85,7 @@ export function downloadCiBuild(run, { workflow, label, repo, artifact, since, r
     wait(15000);
   }
   clock.done(`${label} build`, `The ${label} build finished on GitHub Actions.`);
-  const mismatch = checkCiRun(run, { repo, id: found.databaseId, workflow, revision, version });
+  const mismatch = checkCiRun(run, { repo, id: found.databaseId, workflow, revision, version, arch });
   if (mismatch) return `refusing to sign the ${label} build, the run is not the one this release started (${mismatch}): ${found.url}`;
   onBuilt?.(found);
   mkdirSync(dir, { recursive: true });

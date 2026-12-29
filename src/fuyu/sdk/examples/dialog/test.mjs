@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DialogV1, page } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { DialogV1, page } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import plugin from './src/index.ts'
 
 const zh = {

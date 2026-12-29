@@ -18,7 +18,7 @@ use super::{
 };
 use super::source::{Said, Told, facts};
 #[cfg(target_os = "macos")]
-use crate::{Target, pages::CHANGED};
+use crate::Target;
 use crate::{
     Desk, Facts, MacSettings, Source, mac,
     pages::{self, Now},
@@ -213,11 +213,10 @@ fn turning_on_hover_haptic_reveals_its_strength_and_lists_both_as_changed(
             ..MacSettings::default()
         }
     );
-    press(cx, Role::Tab, "Home");
-    press(cx, Role::Tab, "Changed by me");
-    assert_eq!(shown.read_with(cx, |shown, _| shown.shown_page()), CHANGED);
-    assert!(has(cx, "Trackpad haptic on island hover"));
-    assert!(has(cx, "Haptic strength"));
+    let listed = shown.update(cx, |shown, _| shown.listed());
+    for key in ["mac/hover_haptic", "mac/hover_haptic_strength"] {
+        assert!(listed.iter().any(|row| row.ends_with(key)), "{key} is not in {listed:?}");
+    }
 }
 
 #[test]

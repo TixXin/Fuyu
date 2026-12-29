@@ -278,6 +278,41 @@ impl Island {
         self.sit(cx);
     }
 
+    pub fn island_displays(&self) -> Vec<(Screen, bool)> {
+        let Some(layout) = self.put.layout() else { return Vec::new() };
+        let here = app_shell_core::place::island_screen(self.put.window(), self.put.stage(), &layout.known);
+        layout.real.into_iter().enumerate().map(|(index, screen)| (screen, Some(index) == here)).collect()
+    }
+
+    pub fn place_on_display(&mut self, target: &Screen, cx: &mut Context<Self>) -> bool {
+        if self.put.is_dragging() || self.follows() != app_shell_core::place::MonitorFollow::Primary {
+            return false;
+        }
+        let Some(layout) = self.put.layout() else { return false };
+        let Some(index) = layout.real.iter().position(|screen| screen == target) else { return false };
+        if index == layout.primary {
+            self.send_home(cx);
+            return true;
+        }
+        let screen = &layout.known[index];
+        let stage = Stage { mode: Mode::Collapsed, tucked: false, absent: None, stage_width: 0.0,
+            followed_monitor: None, ..self.stage_now().sent_home() };
+        let Some(placed) = app_shell_core::place::place(&stage, &layout.known, index) else { return false };
+        if placed.screen != index {
+            return false;
+        }
+        let position = Position {
+            screen: Some(screen.mark()),
+            ..Position::at(placed.window.left, placed.window.top)
+        };
+        let position = position_to_save(position, placed.size.0, screen.scale);
+        self.forget_hand();
+        self.put.out = false;
+        self.keep_position(Some(position), cx);
+        self.sit(cx);
+        true
+    }
+
     pub fn send_home(&mut self, cx: &mut Context<Self>) {
         let was_away = self.put.kept.is_some();
         self.set_position(None, cx);

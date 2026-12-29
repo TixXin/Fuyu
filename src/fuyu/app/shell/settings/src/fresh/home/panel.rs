@@ -1,12 +1,14 @@
 use app_kit::{
-    Size, Theme, Tone,
+    Opt, Size, Theme, Tone, select::Select,
     button::{Button, ButtonStyle},
     text::Text,
 };
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, div};
 
 use super::FreshSettings;
-use crate::Word;
+use crate::{Word, row::say};
+
+const LAYOUTS: [&str; 3] = ["settings-bar-layout-1", "settings-bar-layout-2", "settings-bar-layout-3"];
 
 impl FreshSettings {
     fn items_head(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -16,12 +18,10 @@ impl FreshSettings {
         let revision = stage.revision;
         let title = Word::BarItems.shared(lang);
         let is_usable = self.loaded && !stage.unreadable && !board.invalid;
-        let can_move = is_usable && board.items.iter().any(|item| board.editable(&item.id));
-        let mut head = div().w_full().min_w_0().min_h(theme.control_height(Size::M)).flex().items_center().gap(theme.space(Size::S))
+        let mut head = div().w_full().min_w_0().min_h(theme.control_height(Size::M)).flex().flex_wrap().items_center().gap(theme.space(Size::S))
             .child(div().id("items-title").role(Role::Heading).aria_label(title.clone()).flex_none()
                 .child(Text::plain("title", title).size(Size::L).bold(true)))
-            .child(div().flex_1().min_w_0().pl(theme.space(Size::S))
-                .children(can_move.then(|| Text::plain("tip", Word::BarTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1))));
+            .child(div().flex_1());
         if !is_usable || stage.busy || stage.island.is_none() {
             return head.into_any_element();
         }
@@ -52,6 +52,73 @@ impl FreshSettings {
                 }));
         }
         head.into_any_element()
+    }
+
+    fn bar_tools(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let stage = &self.stage;
+        let board = &stage.board;
+        if board.items.is_empty() || stage.island.is_none() {
+            return None;
+        }
+        let lang = theme.lang;
+        let at = stage.layout_slot;
+        let key = LAYOUTS[at];
+        let saved = self.kept.get::<Vec<app_shell_core::bar::items::Placement>>(key).ok().flatten();
+        let disabled = stage.busy || stage.drag.is_some() || stage.pending_edits > 0;
+        let mut options = Vec::new();
+        for item in &board.items {
+            if board.is_idle(&item.id, &self.known.facts.bar) {
+                continue;
+            }
+            let location = if self.is_missing(item) { Word::BarMissing } else if item.hidden { Word::BarNotOn }
+                else if item.in_more { Word::BarInMore } else { super::board::heading(item.zone, stage.is_vertical()) };
+            let source = board.source(item, stage.measured.as_ref(), &self.known.facts, lang);
+            let hint = format!("{} · {source}", location.text(lang));
+            options.push(Opt::new(item.id.clone(), board.title(&item.id, lang)).hint(hint));
+        }
+        let order = stage.order.clone();
+        let label = say(("查找组件或来源", "Find item or source"), lang);
+        let find = Select::new("bar-find", label.clone(), options).placeholder(label).search(true).disabled(disabled)
+            .on_pick(move |id, window, cx| order.update(cx, |order, cx| order.pick(&id, window, cx)));
+        let (choose, store, restore) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        let slot = Button::new("slot", format!("{} {}", say(("方案", "Layout"), lang), at + 1)).size(Size::S)
+            .icon("refresh-cw").disabled(disabled).on_press(move |_, cx| {
+                let _ = choose.update(cx, |this, cx| {
+                    this.stage.layout_slot = (at + 1) % LAYOUTS.len();
+                    cx.notify();
+                });
+            });
+        let save = Button::new("save-layout", say(("存为方案", "Save layout"), lang)).size(Size::S).disabled(disabled);
+        let save = if saved.is_some() { save.confirm(say(("确认覆盖", "Overwrite"), lang)) } else { save };
+        let save = save.on_press(move |window, cx| {
+            let _ = store.update(cx, |this, cx| {
+                if !this.current(cx) || this.stage.busy {
+                    return;
+                }
+                let items = this.stage.board.items.clone();
+                let kept = this.kept.clone();
+                this.stage.pending_edits += 1;
+                this.save(move |_| kept.set(key, &items), |this, result, _, cx| {
+                    this.stage.pending_edits -= 1;
+                    if let Err(why) = result {
+                        this.say_problem(Word::NotSaved, &why, cx);
+                    }
+                    cx.notify();
+                }, window, cx);
+                cx.notify();
+            });
+        });
+        let apply = Button::new("apply-layout", say(("应用", "Apply"), lang)).size(Size::S).disabled(disabled || saved.is_none())
+            .on_press(move |window, cx| {
+                if let Some(items) = saved.clone() {
+                    let _ = restore.update(cx, |this, cx| this.restore_layout(items, window, cx));
+                }
+            });
+        let tools = div().w_full().flex().flex_wrap().gap(theme.space(Size::S)).items_center()
+            .child(div().flex_1().min_w(app_kit::unit(160.0)).child(find)).child(slot).child(save).child(apply);
+        let hint = say(("方向键选择，Alt + 方向键移动，回车打开菜单", "Use arrows to select, Alt + arrows to move, Enter for actions"), lang);
+        Some(div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(tools)
+            .child(Text::plain("bar-keys", hint).size(Size::S).paint(Tone::Dim).lines(2)).into_any_element())
     }
 
     pub(super) fn items_panel(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -97,7 +164,7 @@ impl FreshSettings {
                     .child(div().min_w_0().flex_1().child(Text::plain("feedback", text).size(Size::S).paint(Tone::Warn)))
                     .children(again)
             });
-        panel.children(hint).children(detail).children(trouble)
+        panel.children(self.bar_tools(theme, cx)).children(hint).children(detail).children(trouble)
             .children((stage.island.is_some() || !board.items.is_empty()).then(|| stage.order.clone()))
             .children((!self.bare).then(|| div().w_full().pt(theme.space(Size::M)).child(self.form.clone())))
             .into_any_element()

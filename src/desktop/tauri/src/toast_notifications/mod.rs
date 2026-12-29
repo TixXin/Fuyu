@@ -13,6 +13,7 @@ pub(crate) use fuyu_kernel::toast_notifications::{
 
 #[cfg(windows)]
 use std::{
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Mutex, OnceLock, PoisonError,
@@ -24,9 +25,12 @@ use std::{
 use crate::{
     plugin_kernel::worker::Worker,
     user_error::UserError,
+    win32,
 };
 #[cfg(windows)]
 use cache::AppInfoCache;
+#[cfg(windows)]
+use fuyu_kernel::toast_notifications::{LibraryStamp, ReadGate};
 #[cfg(windows)]
 use fuyu_kernel::plugin_kernel::worker::Waker;
 #[cfg(windows)]
@@ -80,12 +84,14 @@ fn now_ms() -> i64 {
 fn run_loop(stop: crate::plugin_kernel::worker::Stop) {
     *WAKER.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop.waker());
     let mut last_poll: Option<Instant> = None;
+    let mut gate = ReadGate::default();
+    let library = std::env::var_os("LOCALAPPDATA")
+        .map(|root| PathBuf::from(root).join(r"Microsoft\Windows\Notifications"));
     loop {
-        let should_poll = hub().dirty.swap(false, Ordering::AcqRel)
-            || last_poll.is_none_or(|at| at.elapsed() >= POLL_INTERVAL);
-        if should_poll {
+        let forced = hub().dirty.swap(false, Ordering::AcqRel);
+        if forced || last_poll.is_none_or(|at| at.elapsed() >= POLL_INTERVAL) {
             last_poll = Some(Instant::now());
-            tick_once();
+            tick_once(&mut gate, library.as_deref(), forced);
         }
         let wait = last_poll.map_or(Duration::ZERO, |at| POLL_INTERVAL.saturating_sub(at.elapsed()));
         if stop.wait(wait) {
@@ -95,9 +101,9 @@ fn run_loop(stop: crate::plugin_kernel::worker::Stop) {
 }
 
 #[cfg(windows)]
-fn tick_once() {
+fn tick_once(gate: &mut ReadGate, library: Option<&Path>, forced: bool) {
     let hub = hub();
-    let matchers = {
+    let (matchers, awaited) = {
         let dispatcher = hub
             .dispatcher
             .lock()
@@ -105,12 +111,30 @@ fn tick_once() {
         if !dispatcher.any_enabled() {
             return;
         }
-        dispatcher.active_matchers()
+        (dispatcher.active_matchers(), dispatcher.awaited_executables())
     };
+    let running = awaited.is_none_or(|executables| {
+        let names: Vec<&str> = executables.iter().map(String::as_str).collect();
+        win32::process::running_executable(&names).is_some()
+    });
+    let stamp = library.and_then(LibraryStamp::read);
+    if gate.should_read(forced, running, stamp.as_ref(), Instant::now()) {
+        let blocked = read_and_deliver(hub, &matchers);
+        gate.record(running, blocked, library.and_then(LibraryStamp::read), Instant::now());
+    }
+    deliver_foreground(hub);
+}
+
+#[cfg(windows)]
+fn read_and_deliver(hub: &ToastHub, matchers: &[ToastMatcher]) -> bool {
     let polled = {
         let mut cache = hub.cache.lock().unwrap_or_else(PoisonError::into_inner);
-        poller::poll_once(&mut cache, &matchers)
+        poller::poll_once(&mut cache, matchers)
     };
+    let blocked = matches!(
+        polled,
+        Ok(router::PollBatch::PermissionDenied | router::PollBatch::PermissionRequired)
+    );
     *hub.last_error.lock().unwrap_or_else(PoisonError::into_inner) = polled.as_ref().err().cloned();
     let outcome = polled.map_err(|error| error.to_string());
     let deliveries = {
@@ -123,6 +147,11 @@ fn tick_once() {
     for (callback, payload) in deliveries {
         callback(payload);
     }
+    blocked
+}
+
+#[cfg(windows)]
+fn deliver_foreground(hub: &ToastHub) {
     let foreground = poller::foreground_executable();
     let activated = {
         let mut dispatcher = hub
@@ -146,6 +175,7 @@ pub(crate) fn subscribe(subscription: Subscription) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .subscribe(subscription);
+    mark_dirty();
 }
 
 #[cfg(windows)]

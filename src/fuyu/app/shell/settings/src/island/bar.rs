@@ -7,7 +7,7 @@ use app_shell_core::{
         items::{Placement, Zone},
         room::{MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode},
     },
-    settings::IslandSettings,
+    settings::{IslandForm, IslandSettings, MAX_BAR_CORNER_RADIUS},
 };
 use gpui::SharedString;
 
@@ -17,6 +17,13 @@ use crate::{
 };
 
 const WHERE: &str = "bar_items.";
+
+pub(super) const SCALE: Kind = Kind::Slide {
+    min: 0.75,
+    max: 1.4,
+    step: 0.05,
+    unit: (" 倍", "×"),
+};
 
 const GESTURES: Kind = Kind::Drop(&[
     ("none", "什么都不做", "Do nothing"),
@@ -142,6 +149,75 @@ pub const PARTS: &[Part] = &[
                 },
             )
             .item(),
+            row(
+                "bar_corner_radius",
+                ("收起的岛圆角", "Collapsed island corners"),
+                Kind::Slide {
+                    min: 0.0,
+                    max: MAX_BAR_CORNER_RADIUS,
+                    step: 1.0,
+                    unit: PIXELS,
+                },
+            )
+            .item(),
+            row(
+                "collapsed_scale",
+                ("收起的岛整体缩放", "Scale of the closed island"),
+                SCALE,
+            )
+            .item(),
+            row(
+                "bar_resize",
+                ("拖边缘改大小", "Resize by dragging the edge"),
+                Kind::Drop(&[
+                    ("alt", "按住 Alt 拖", "Hold Alt and drag"),
+                    ("hold", "长按后拖", "Press and hold, then drag"),
+                    ("hover", "停一下就能拖", "Rest on the edge, then drag"),
+                    ("off", "不能拖", "Off"),
+                ]),
+            )
+            .item(),
+            row(
+                "side_height",
+                ("贴在左右两边时多高", "Height on a side edge"),
+                Kind::Pick(&[("content", "跟着内容", "Fit the content"), ("panel", "跟面板一样", "As tall as the panel")]),
+            )
+            .item(),
+        ],
+    },
+    Part {
+        title: ("翻页", "Paging"),
+        items: &[
+            row(
+                "hover_switch",
+                ("鼠标停在页签上就换页", "Point at a tab to switch"),
+                Kind::Toggle,
+            )
+            .item(),
+            row(
+                "hover_switch_delay_ms",
+                ("停多久才换", "How long to point"),
+                Kind::Slide {
+                    min: 0.0,
+                    max: 1_000.0,
+                    step: 50.0,
+                    unit: (" 毫秒", " ms"),
+                },
+            )
+            .when(|now| now.hover_switch)
+            .item(),
+            row(
+                "wheel_switch",
+                ("在页签栏上滚滚轮换页", "Scroll on the tabs to switch"),
+                Kind::Toggle,
+            )
+            .item(),
+            row(
+                "wheel_modifier",
+                ("按住它在面板任意处滚轮换页", "Hold to switch by scrolling anywhere"),
+                Kind::Pick(&[("off", "不用", "Off"), ("alt", "Alt", "Alt"), ("ctrl", "Ctrl", "Ctrl"), ("shift", "Shift", "Shift")]),
+            )
+            .item(),
         ],
     },
     Part {
@@ -179,7 +255,38 @@ pub const PARTS: &[Part] = &[
     },
     Part {
         title: ("位置", "Place"),
-        items: &[row(
+        items: &[
+        row(
+            "form",
+            ("岛的样子", "Island shape"),
+            Kind::Pick(&[
+                ("auto", "跟随机型", "Match the computer"),
+                ("top", "贴着顶边", "On the top edge"),
+                ("pill", "悬浮胶囊", "Floating pill"),
+                ("notch", "刘海", "Notch"),
+            ]),
+        )
+        .item(),
+        row(
+            "margin_y",
+            ("离顶边多远", "Distance from the top"),
+            Kind::Slide {
+                min: 0.0,
+                max: 160.0,
+                step: 2.0,
+                unit: PIXELS,
+            },
+        )
+        .help("岛还可以直接拖着换位置", "You can also drag the island to move it")
+        .when(|now| now.form != IslandForm::Notch)
+        .item(),
+        row(
+            "menu_bar_placement",
+            ("和菜单栏怎么放", "With the menu bar"),
+            Kind::Pick(&[("below", "放在菜单栏下面", "Below it"), ("notch", "盖在菜单栏上", "Over it")]),
+        )
+        .item(),
+        row(
             "screen",
             ("显示在", "Show on"),
             Kind::Drop(&[
@@ -192,7 +299,8 @@ pub const PARTS: &[Part] = &[
                 ),
             ]),
         )
-        .item()],
+        .item(),
+        ],
     },
 ];
 

@@ -3,8 +3,8 @@ import test from 'node:test'
 import {
   AccessibilityV1, AgentsV1, AppsV1, AudioV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, PowerV1, ProcessV1, SelectionV1, TimerV1,
   action, base64, bytes, definePlugin, page, stringifyWire, view
-} from '@fuyu/plugin'
-import { Fake } from '@fuyu/plugin/fake'
+} from '@fuyu-app/plugin'
+import { Fake } from '@fuyu-app/plugin/fake'
 
 const start = { start: { id: 5n, protocol: 1, locale: 'en', settings: {}, data_dir: '', utc_offset_min: 480 } }
 function plugin(extra) {

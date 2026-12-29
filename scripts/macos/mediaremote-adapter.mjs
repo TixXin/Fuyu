@@ -89,7 +89,7 @@ function buildFramework(source, dir) {
   mkdirSync(path.join(version, "Resources"), { recursive: true });
   run("xcrun", [
     "clang",
-    "-arch", "arm64",
+    "-arch", process.arch === "x64" ? "x86_64" : "arm64",
     "-mmacosx-version-min=15.0",
     "-dynamiclib",
     "-fobjc-arc",

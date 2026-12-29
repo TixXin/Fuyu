@@ -175,6 +175,18 @@ impl Trail {
             .or_insert_with(|| self.load(plugin));
         add(seen, did, what, files::now_ms());
         drop(all);
+        self.keep(plugin);
+    }
+
+    pub fn clear(&self, plugin: &str) {
+        if !crate::is_plugin_id(plugin) {
+            return;
+        }
+        lock(&self.0.all).insert(plugin.to_owned(), Seen::new());
+        self.keep(plugin);
+    }
+
+    fn keep(&self, plugin: &str) {
         let (me, plugin) = (Arc::downgrade(&self.0), plugin.to_owned());
         let path = self.path(&plugin);
         self.0.store.later(path, move || {

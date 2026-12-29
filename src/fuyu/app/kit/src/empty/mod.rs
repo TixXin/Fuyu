@@ -35,11 +35,12 @@ pub struct Empty {
     action: Option<Button>,
     icon: SharedString,
     rows: usize,
+    carded: bool,
 }
 
 impl Empty {
     pub fn new(id: impl Into<gpui::ElementId>, kind: EmptyKind, title: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), kind, title: title.into(), hint: SharedString::default(), action: None, icon: SharedString::default(), rows: 0 }
+        Self { id: id.into(), kind, title: title.into(), hint: SharedString::default(), action: None, icon: SharedString::default(), rows: 0, carded: false }
     }
 
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
@@ -59,6 +60,11 @@ impl Empty {
 
     pub fn rows(mut self, rows: usize) -> Self {
         self.rows = rows;
+        self
+    }
+
+    pub fn carded(mut self) -> Self {
+        self.carded = true;
         self
     }
 }
@@ -87,10 +93,19 @@ impl RenderOnce for Empty {
             .when(!self.hint.is_empty(), |made| made.aria_description(self.hint.clone()))
             .w_full();
         if loading && self.rows > 0 {
-            let bones = div().w_full().flex().flex_col().gap(theme.space(Size::L)).children((0..self.rows).map(|row| {
-                div().w_full().flex().flex_col().gap(theme.space(Size::S)).child(bone(&theme, [0.62, 0.48, 0.70][row % 3], 11.0)).child(bone(&theme, [0.38, 0.56, 0.44][row % 3], 9.0))
+            let carded = self.carded;
+            let gap = theme.space(if carded { Size::S } else { Size::L });
+            let bones = div().w_full().flex().flex_col().gap(gap).children((0..self.rows).map(|row| {
+                let lines = div().flex_1().min_w_0().flex().flex_col().gap(theme.space(Size::S)).child(bone(&theme, [0.62, 0.48, 0.70][row % 3], 11.0)).child(bone(&theme, [0.38, 0.56, 0.44][row % 3], 9.0));
+                if !carded {
+                    return lines.flex_none().w_full();
+                }
+                let control = div().flex_none().w(unit(44.0)).h(unit(22.0)).rounded(theme.radius(Radius::Small)).bg(theme.colors.hover);
+                div().w_full().flex().items_center().gap(theme.space(Size::L)).p(theme.space(Size::L)).rounded(theme.radius(Radius::Large)).bg(theme.colors.card).child(lines).child(control)
             }));
-            return whole.p(theme.space(Size::M)).child(bones.with_animation("bones", theme.motion.pulse(), |made, at| made.opacity(0.45 + 0.55 * at)));
+            let breathing = bones.with_animation("bones", theme.motion.pulse(), |made, at| made.opacity(0.45 + 0.55 * at));
+            let late = div().w_full().child(breathing).with_animation("late", theme.motion.late(), |made, at| made.opacity(at));
+            return whole.when(!carded, |made| made.p(theme.space(Size::M))).child(late);
         }
         let tone = match self.kind {
             EmptyKind::Failed => Tone::Danger,

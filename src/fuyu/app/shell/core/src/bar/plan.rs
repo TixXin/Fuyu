@@ -32,6 +32,7 @@ pub struct Plan {
     pub width: f64,
     pub line: f64,
     pub chip_on_left: bool,
+    pub held: Option<Zone>,
 }
 
 impl PlanRules {
@@ -58,6 +59,19 @@ impl Plan {
             && self.center.is_empty()
             && self.right.is_empty()
             && self.more.is_empty()
+            && self.held.is_none()
+    }
+
+    pub fn hold(&mut self, index: usize) -> bool {
+        let zones = [(Zone::Left, &mut self.left), (Zone::Center, &mut self.center), (Zone::Right, &mut self.right)];
+        for (zone, list) in zones {
+            if let Some(at) = list.iter().position(|&item| item == index) {
+                list.remove(at);
+                self.held = Some(zone);
+                return true;
+            }
+        }
+        false
     }
 }
 

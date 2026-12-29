@@ -35,7 +35,7 @@ impl Feedback {
     }
 
     pub const fn can_retry(&self) -> bool {
-        self.intent.is_some()
+        self.intent.is_some() && !matches!(&self.intent, Some(Intent::Change(Word::BarItems, None)))
     }
 
     pub fn text(&self, board: &Board, vertical: bool, lang: Lang) -> SharedString {
@@ -195,6 +195,22 @@ impl FreshSettings {
             _ => return,
         };
         self.write_bar(work, Intent::Change(word, Some(id.to_string())), window, cx);
+    }
+
+    pub(super) fn restore_layout(&mut self, mut next: Vec<Placement>, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_change(window, cx) {
+            return;
+        }
+        let mut ids = std::collections::HashSet::new();
+        if next.iter().any(|item| item.id.trim().is_empty() || !ids.insert(item.id.clone())) {
+            self.say_problem(Word::NotSaved, "conflict", cx);
+            return;
+        }
+        let saved = &self.stage.board.saved;
+        next.extend(saved.iter().filter(|item| !ids.contains(&item.id)).cloned());
+        if next != *saved {
+            self.write_bar(Write::Set(next), Intent::Change(Word::BarItems, None), window, cx);
+        }
     }
 
     pub(super) fn reset_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {

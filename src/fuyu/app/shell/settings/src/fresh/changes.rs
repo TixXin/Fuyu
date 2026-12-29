@@ -105,6 +105,13 @@ impl FreshSettings {
     }
 
     fn run_block(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let drawn = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin).is_some_and(|entry| {
+            entry.values.blocks.iter().any(|block| block.id == id && matches!(block.kind, BlockKind::View | BlockKind::Preview))
+        });
+        if drawn {
+            self.turn(plugin, true, cx);
+            return;
+        }
         let lang = app_kit::Theme::of(cx).lang;
         let Some(kernel) = self.plugin_form.kernel.clone() else {
             self.say_problem(Word::NotDone, Word::PluginsNotRunning.text(lang), cx);
@@ -267,8 +274,9 @@ impl FreshSettings {
         } else if pages::is_notices(&self.at) {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
             made.sections = notices::on_page(self.notices.sections(&self.known.notices, lang), &self.at, lang);
-        } else if let Some(spec) = self.body_spec(lang) {
+        } else if let Some(spec) = self.body_spec(&app_kit::Theme::of(cx)) {
             made = spec;
+            self.show_worn_colors(&mut made.sections, cx);
         }
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();

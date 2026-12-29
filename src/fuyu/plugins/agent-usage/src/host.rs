@@ -1,5 +1,9 @@
 use crate::services::{Fs, Net, Process, Sockets, Text};
-use std::{collections::BTreeMap, fmt, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
@@ -31,6 +35,39 @@ pub struct Host {
     pub process: Arc<dyn Process>,
     pub parser: Arc<dyn Text>,
     pub sockets: Arc<dyn Sockets>,
+    pub seen: Seen,
+}
+
+#[derive(Clone, Default)]
+pub struct Seen(Arc<Mutex<BTreeMap<String, Held>>>);
+
+struct Held {
+    stamp: (u64, i64),
+    part: (u64, Option<u64>),
+    bytes: Vec<u8>,
+}
+
+const HELD_FILES: usize = 64;
+const HELD_BYTES: usize = 256 * 1024;
+
+impl Seen {
+    fn get(&self, path: &str, stamp: (u64, i64), part: (u64, Option<u64>)) -> Option<Vec<u8>> {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = held.get(path)?;
+        (held.stamp == stamp && held.part == part).then(|| held.bytes.clone())
+    }
+
+    fn put(&self, path: &str, held: Held) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.bytes.len() > HELD_BYTES {
+            all.remove(path);
+            return;
+        }
+        if all.len() >= HELD_FILES && !all.contains_key(path) {
+            all.clear();
+        }
+        all.insert(path.to_owned(), held);
+    }
 }
 
 impl Host {
@@ -74,6 +111,23 @@ impl Host {
     }
 
     pub async fn bytes(&self, path: &str, offset: u64, length: Option<u64>) -> Option<Vec<u8>> {
+        let stamp = self
+            .stat(path)
+            .await
+            .and_then(|status| Some((status.size, status.modified_ms?)));
+        let part = (offset, length);
+        if let Some(bytes) = stamp.and_then(|stamp| self.seen.get(path, stamp, part)) {
+            return Some(bytes);
+        }
+        let bytes = self.fetch(path, offset, length).await?;
+        if let Some(stamp) = stamp {
+            let held = Held { stamp, part, bytes: bytes.clone() };
+            self.seen.put(path, held);
+        }
+        Some(bytes)
+    }
+
+    async fn fetch(&self, path: &str, offset: u64, length: Option<u64>) -> Option<Vec<u8>> {
         let asked = Read::new(path.to_owned()).with_offset(offset).with_length(length).with_blob(false);
         match self.fs.read(Caller::default(), asked).await.ok()?.content {
             Content::Bytes(bytes) => Some(bytes.0),

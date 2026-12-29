@@ -79,7 +79,7 @@ fn the_words_go_away_once_the_keys_are_free(cx: &mut TestAppContext) {
 #[test]
 fn the_keys_of_the_island_are_not_set_and_say_what_they_do_in_both_languages() {
     let made = island_keys::commands();
-    assert_eq!(made.len(), 2);
+    assert_eq!(made.len(), 3);
     for command in made {
         assert_eq!((command.key, command.mac_key), (None, None));
         let hint = island_keys::hint(island_keys::OWNER, &command.id);

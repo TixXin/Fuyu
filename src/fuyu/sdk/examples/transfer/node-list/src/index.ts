@@ -1,7 +1,7 @@
 import {
   definePlugin, view, FsV1, encodeTransfer, decodeTransfer, previewTransfer, TRANSFER_MAX_BYTES,
   type Client, type Context, type Node, type TransferRecord
-} from '@fuyu/plugin'
+} from '@fuyu-app/plugin'
 
 const source = '@cedar/node-list'
 const local = 'list-v1.json'

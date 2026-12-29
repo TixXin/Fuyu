@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BlobV1, IntentsV1, NotificationsV1, ServicesV1, definePlugin, view } from '@fuyu/plugin'
-import { fake, FakeBus } from '@fuyu/plugin/fake'
+import { BlobV1, IntentsV1, NotificationsV1, ServicesV1, definePlugin, view } from '@fuyu-app/plugin'
+import { fake, FakeBus } from '@fuyu-app/plugin/fake'
 
 function setup(caller, shared) {
   const seen = []

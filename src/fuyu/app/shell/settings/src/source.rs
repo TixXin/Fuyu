@@ -52,6 +52,7 @@ pub struct Card {
     pub summary: Words,
     pub version: String,
     pub icon: Option<IconSource>,
+    pub categories: Vec<String>,
     pub status: Status,
     pub slowed: bool,
     pub official: bool,
@@ -121,6 +122,7 @@ pub enum Act {
     TurnOff,
     Uninstall { keep_data: bool },
     Put { also_moved: bool },
+    ClearTrail,
 }
 
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
@@ -339,6 +341,13 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
 
+    fn change_look(&self, before: &LookSettings, after: &LookSettings) -> Result<(), String> {
+        let (now, problem) = self.look();
+        if let Some(why) = problem { return Err(why) }
+        if &now != before { return Err("conflict".into()) }
+        self.set_look(after).map(drop)
+    }
+
     fn read_look(&self) -> Result<crate::LookSnapshot, crate::LookError> {
         Err(crate::LookError::Unavailable)
     }
@@ -461,6 +470,10 @@ pub trait Source: Send + Sync + 'static {
     fn open_permission(&self, name: &str) -> Result<(), String>;
 
     fn watch_permissions(&self, tell: Tell) -> Option<Watching>;
+
+    fn slow_permissions(&self) -> Option<Vec<(&'static str, State)>> {
+        None
+    }
 
     fn facts(&self) -> Facts;
 

@@ -3,6 +3,7 @@ use std::rc::Rc;
 use app_kit::{
     Lang, Live, Size,
     icon::IconSource,
+    text::{Span, Text},
     time_text::Clock,
     timed_text::{TimedLine, TimedLines, TimedText, TimedWord},
 };
@@ -13,7 +14,7 @@ use app_shell_core::{
     },
     bar::lanes::Side,
 };
-use app_shell_ui::{Deed, Host, Notice, PageEntry, TrailEntry};
+use app_shell_ui::{CenterEntry, Deed, Host, Notice, PageEntry, TrailEntry};
 use gpui::{AnyElement, App, AppContext, Entity, IntoElement, Pixels, SharedString, Window, div};
 
 const HALF_SUNG: f64 = 1_700.0;
@@ -108,6 +109,11 @@ impl Host for Fake {
     }
 
     fn told(&self, _: Deed, _: &mut App) {}
+
+    fn center(&self, _: &CenterEntry, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        let words = self.say("插件在正中", "From a plugin");
+        Some(Text::new("center-sample", [Span::new(words)]).size(Size::S).into_any_element())
+    }
 
     fn line(
         &self,

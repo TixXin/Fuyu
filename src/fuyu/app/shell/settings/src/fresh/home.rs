@@ -1,9 +1,11 @@
+mod act;
 mod board;
 mod edit;
 mod idle;
 mod link;
 mod panel;
 mod pull;
+mod samples;
 mod save;
 mod tabs;
 mod tuck;
@@ -14,6 +16,7 @@ use app_kit::{
     Lang, Size, Theme,
     button::Button,
     desk_card::{DeskCard, Wall},
+    look_card::Playing,
     empty::{Empty, EmptyKind},
     group_order::{GroupOrder, OrderSpec},
     side_shell::SideShell,
@@ -22,8 +25,8 @@ use app_kit::{
     unit,
 };
 use app_shell_native::wallpaper::{self, Picture};
-use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::Material};
-use app_shell_ui::{Backing, BarFrame, Island, material_picture};
+use app_shell_core::{bar::items::Placement, settings::{IslandSettings, LookSettings, Material, Side}, open::collapse::Trigger};
+use app_shell_ui::{Backing, BarFrame, Island};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
     ParentElement, Pixels, Point, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
@@ -34,20 +37,28 @@ use super::{FreshSettings, pages, undo::KEYS as UNDO_KEYS};
 use self::{board::Board, edit::Drag, save::{Feedback, Undo}};
 use crate::Word;
 
-const TALLEST: f32 = 360.0;
+const TALLEST: f32 = 300.0;
 const SHORTEST: f32 = 176.0;
 const BARE: f32 = 128.0;
-const SHARE: f32 = 0.45;
+const SHARE: f32 = 0.38;
 const LOW: f32 = 450.0;
-const PANEL_ZOOM: f32 = 0.65;
 const WIDEST: f32 = super::body::FORM_WIDTH;
 const LONGEST: u32 = 2048;
 
+pub(super) use act::{Act, Does, Poke};
+
 pub(super) struct Stage {
+    real: Option<gpui::WeakEntity<Island>>,
     island: Option<Entity<Island>>,
     wall: Wall,
     mists: Vec<(Material, Arc<RenderImage>)>,
     _reading: Task<()>,
+    processing: Option<(Material, Task<()>)>,
+    pub(super) original: Option<LookSettings>,
+    pub(super) compare: bool,
+    pub(super) dimmed: bool,
+    pub(super) backdrop: usize,
+    pub(super) opacity: Option<(&'static str, f64)>,
     order: Entity<GroupOrder>,
     tabs: tabs::Tabs,
     board: Board,
@@ -64,10 +75,16 @@ pub(super) struct Stage {
     revision: u64,
     aim: Option<SharedString>,
     desk_at: Rc<Cell<Bounds<Pixels>>>,
-    is_out: bool,
+    acting: Option<act::Acting>,
+    pub(super) exact: bool,
+    layout_slot: usize,
+    pub(super) pending_edits: usize,
+    pub(super) rate: f64,
+    pub(super) tour_off: bool,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
-    sliding: Task<()>,
+    pub(super) side: Side,
+    drawn_open: bool,
     idle: Vec<String>,
 }
 
@@ -82,10 +99,14 @@ impl Stage {
         self.island.as_ref().is_some_and(|island| island.read(cx).is_open())
     }
 
-    pub(super) fn try_corner(&self, corner: Option<f64>, cx: &mut App) {
+    pub(super) fn try_corner(&self, corners: Option<&IslandSettings>, cx: &mut App) {
         if let Some(island) = &self.island {
-            island.update(cx, |island, cx| island.try_picture_corner(corner, cx));
+            island.update(cx, |island, cx| island.try_picture_corner(corners, cx));
         }
+    }
+
+    pub(in crate::fresh) fn can_play(&self, cx: &App) -> bool {
+        self.island.as_ref().is_some_and(|picture| !picture.read(cx).picture_is_vertical())
     }
 
     pub(super) fn is_vertical(&self) -> bool {
@@ -94,6 +115,14 @@ impl Stage {
 
     pub(super) const fn is_busy(&self) -> bool {
         self.busy
+    }
+
+    pub(super) fn playing(&self, act: Act) -> Option<Playing> {
+        self.acting.as_ref().and_then(|acting| acting.playing(act))
+    }
+
+    pub(super) const fn is_acting(&self) -> bool {
+        self.acting.is_some()
     }
 
     pub(super) const fn has_undo(&self) -> bool {
@@ -109,6 +138,10 @@ impl Stage {
         if let Some(picture) = &island {
             cx.observe_in(picture, window, |this, _, window, cx| {
                 this.picture_changed(window, cx);
+                let is_open = this.stage.is_open(cx);
+                if std::mem::replace(&mut this.stage.drawn_open, is_open) != is_open {
+                    cx.notify();
+                }
             }).detach();
         }
         let order = cx.new(|cx| GroupOrder::new(OrderSpec::default(), window, cx));
@@ -120,8 +153,15 @@ impl Stage {
             (Wall::Coming, Self::wallpaper(cx))
         };
         Self {
+            real: real.map(Entity::downgrade),
             island, wall, mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
             board: Board::default(),
+            processing: None,
+            original: None,
+            compare: false,
+            dimmed: false,
+            backdrop: 0,
+            opacity: None,
             measured: None,
             drag: None,
             pending: None,
@@ -135,10 +175,16 @@ impl Stage {
             revision: 0,
             aim: None,
             desk_at: Rc::default(),
-            is_out: false,
+            acting: None,
+            exact: false,
+            layout_slot: 0,
+            pending_edits: 0,
+            rate: 1.0,
+            tour_off: false,
             pulling: None,
             stays: false,
-            sliding: Task::ready(()),
+            side: Side::default(),
+            drawn_open: false,
             idle: Vec::new(),
         }
     }
@@ -146,17 +192,16 @@ impl Stage {
     fn wallpaper(cx: &mut Context<FreshSettings>) -> Task<()> {
         let file = wallpaper::file();
         cx.spawn(async move |this, cx| {
-            let (wall, mists) = cx.background_spawn(async move {
-                let Some(file) = file else { return (None, Vec::new()) };
-                let wall = wallpaper::read(&file, LONGEST).and_then(image);
-                (wall, Material::ALL.into_iter().filter_map(|one| Some((one, material_picture(&file, one)?))).collect())
-            }).await;
+            let wall = cx.background_spawn(async move { image(wallpaper::read(&file?, LONGEST)?) }).await;
             let _ = this.update(cx, |this: &mut FreshSettings, cx| {
                 this.stage.wall = wall.map_or(Wall::Drawn, Wall::Picture);
-                this.stage.mists = mists;
                 cx.notify();
             });
         })
+    }
+
+    pub(super) fn touring(&self) -> Option<Act> {
+        self.acting.as_ref().and_then(act::Acting::touring)
     }
 
     pub(super) fn wall_picture(&self) -> Option<Arc<RenderImage>> {
@@ -169,6 +214,7 @@ impl Stage {
 
     pub(super) fn let_go(&mut self, cx: &mut App) {
         self.pending = None;
+        self.acting = None;
         self.preview(None, cx);
         for (_, image) in std::mem::take(&mut self.mists) {
             cx.drop_image(image, None);
@@ -180,138 +226,246 @@ impl Stage {
 }
 
 impl FreshSettings {
+    fn prepare_mist(&mut self, cx: &mut Context<Self>) {
+        let Some(wall) = self.stage.wall_picture() else { return };
+        let selected = self.picture_look().on(self.side_shown()).material();
+        let show_all = self.at == pages::MATERIAL || self.at == crate::pages::LOOK;
+        let Some(material) = std::iter::once(selected).chain(Material::ALL).find(|one| {
+            (*one == selected || show_all) && !matches!(one, Material::Clear | Material::Solid) && self.stage.mist(*one).is_none()
+        }) else { return };
+        if self.stage.processing.as_ref().is_some_and(|(one, _)| *one == material) {
+            return;
+        }
+        let task = cx.spawn(async move |this, cx| {
+            let mist = cx.background_spawn(async move {
+                let size = wall.size(0);
+                let raw = Picture { width: size.width.into(), height: size.height.into(), bgra: wall.as_bytes(0)?.to_vec() };
+                let small = |edge: u32| raw.enlarged(edge.min(raw.width.max(raw.height)));
+                image(match material {
+                    Material::Matte => small(320_u32).misted(12, 1.2).enlarged(1280),
+                    Material::Frosted => small(480).misted(6, 1.5),
+                    Material::Liquid => small(1600).misted(1, 1.2),
+                    _ => return None,
+                })
+            }).await;
+            if let Some(mist) = mist {
+                let _ = this.update(cx, |this, cx| {
+                    this.stage.mists.push((material, mist));
+                    cx.notify();
+                });
+            }
+        });
+        self.stage.processing = Some((material, task));
+    }
+
     fn bare_desk(&self, tall: f32, cx: &App) -> DeskCard {
-        DeskCard::new("desk", Word::StageName.shared(Theme::of(cx).lang), tall).wall(self.stage.wall.clone())
+        let wall = match self.stage.backdrop {
+            1 => Wall::Light,
+            2 => Wall::Dark,
+            3 => Wall::Drawn,
+            _ => self.stage.wall.clone(),
+        };
+        DeskCard::new("desk", Word::StageName.shared(Theme::of(cx).lang), tall).wall(wall)
     }
 
     fn desk(&self, theme: &Rc<Theme>, tall: f32, window: &Window, cx: &Context<Self>) -> DeskCard {
         let lang = theme.lang;
         let mut card = self.bare_desk(tall, cx).foot(self.tab_row(theme, cx));
+        if pages::is_deep(&self.at) {
+            let this = cx.weak_entity();
+            let to = pages::tab_of(&self.at).to_owned();
+            let above = pages::title(&to, &[], lang, &self.panels.layout);
+            let name = format!("{} · {above}", Word::StepBack.text(lang));
+            card = card.back(above, name, move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.slide_to(to.clone().into(), window, cx));
+            });
+        }
         let Some(island) = &self.stage.island else { return card };
-        let is_open = island.read(cx).is_open();
         let drawn = island.clone();
-        let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
-        let mist = self.stage.mist(seen.material);
-        let foot = DeskCard::FOOT * f32::from(window.rem_size()) / 16.0;
-        card = card.picture(self.picture_theme(cx), move |size, _, cx| {
+        let look = self.picture_look();
+        let mut seen = look.see_through();
+        seen.island = seen.opacity(self.stage.dimmed && self.side_shown() == Side::Closed);
+        seen.idle = None;
+        let mist = (self.stage.backdrop == 0).then(|| self.stage.mist(look.on(self.side_shown()).material())).flatten();
+        let has_sides = self.has_sides();
+        if has_sides {
+            card = card.above(if let Some(value) = self.stage.reading(&self.at) {
+                app_kit::text::Text::plain("drag-value", value).bold(true).into_any_element()
+            } else {
+                self.side_pill(theme, cx)
+            });
+        }
+        let under = DeskCard::FOOT + if has_sides { DeskCard::ABOVE } else { 0.0 };
+        let foot = under * f32::from(window.rem_size()) / 16.0;
+        let tucks = self.stage.acting.as_ref().and_then(|acting| acting.tucks(&self.known.island.tuck));
+        let (closed_theme, peek_theme) = self.picture_side_themes(cx);
+        card = card.picture(self.picture_theme(cx), move |size, window, cx| {
             let room = (f32::from(size.width), (f32::from(size.height) - foot).max(0.0));
             let backing = mist.clone().map(|image| Backing { image, whole: Bounds::new(Point::default(), size) });
             drawn.update(cx, |island, cx| {
+                island.set_side_themes(closed_theme.clone(), peek_theme.clone(), cx);
                 island.wear_picture(seen, backing, cx);
                 island.draw_picture_in(room, cx);
             });
-            div().w_full().h(px(room.1)).child(drawn.clone()).into_any_element()
+            let inside = match &tucks {
+                Some((tuck, is_out)) => tuck::tucked(&drawn, tuck, gpui::size(size.width, px(room.1)), *is_out, window, cx),
+                None => drawn.clone().into_any_element(),
+            };
+            div().relative().w_full().h(px(room.1)).child(inside).into_any_element()
         });
         let Some(at) = island.read(cx).outline_drawn() else { return card };
         let card = self.link_desk(card, theme, window, cx);
-        let word = if is_open { Word::StagePressToClose } else { Word::StagePressToOpen };
-        let is_sizing = matches!(self.at.as_ref(), pages::BAR | pages::OPEN_PANEL);
-        let caption = if let Some(tried) = self.tried {
-            tried.name(lang)
-        } else if is_sizing {
-            format!("{} · {} · {}", self.size_said(is_open, at, cx), Word::StagePull.text(lang), word.text(lang)).into()
-        } else {
-            word.shared(lang)
-        };
-        let (pressed, pulled) = (cx.weak_entity(), cx.weak_entity());
-        let is_telling = self.tried.is_some() || self.stage.pulling.is_some();
-        let card = card.hint(caption, is_telling).spot(at, word.shared(lang), move |window, cx| {
-            let _ = pressed.update(cx, |this, cx| this.turn_island(!is_open, window, cx));
-        });
+        let is_sizing = pages::is_size(&self.at);
         let is_middle = (at.center().x - self.stage.desk_at.get().size.width * 0.5).abs() < px(3.0);
-        if !is_sizing || self.stage.is_vertical() || !is_middle {
+        if !is_sizing || !self.stage.can_play(cx) || !is_middle {
             return card;
         }
+        let pulled = cx.weak_entity();
         card.pulls(at, move |pull, window, cx| {
             let _ = pulled.update(cx, |this, cx| this.pull(pull, window, cx));
         })
     }
 
-    fn size_said(&self, is_open: bool, at: Bounds<Pixels>, cx: &App) -> String {
-        match &self.stage.island {
-            Some(island) if is_open => {
-                let size = island.read(cx).picture_size();
-                format!("{:.0} × {:.0}", size.width, size.height)
-            }
-            _ => format!("{:.0} × {:.0}", f32::from(at.size.width), f32::from(at.size.height)),
+    pub(super) fn side_shown(&self) -> Side {
+        match (self.at.as_ref(), self.stage.side) {
+            (pages::BAR, _) => Side::Closed,
+            (pages::OPEN_PANEL, _) => Side::Open,
+            (pages::GLANCE_SIZE, _) if self.has_peek() => Side::Peek,
+            (_, Side::Peek) if !self.has_peek() => Side::Open,
+            (_, side) => side,
         }
     }
 
-    fn turn_island(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        match self.at.as_ref() {
-            pages::BAR if open => self.go(pages::OPEN_PANEL.into(), window, cx),
-            pages::OPEN_PANEL if !open => self.go(pages::BAR.into(), window, cx),
-            _ => self.show_stage(open, window, cx),
-        }
+    pub(super) fn has_peek(&self) -> bool {
+        self.known.island.trigger == Trigger::Preview
+    }
+
+    pub(super) fn has_sides(&self) -> bool {
+        pages::is_tab(&self.at) && pages::tab_of(&self.at) != pages::DEMO
     }
 
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(island) = &self.stage.island {
-            let zoom = if self.at == "tuck" { PANEL_ZOOM } else { 1.0 };
-            island.update(cx, |island, cx| island.zoom_picture(zoom, cx));
+        if pages::tab_of(&self.at) == pages::DEMO {
+            self.stage_to(false, window, cx);
+        } else if pages::is_tab(&self.at) {
+            let side = self.side_shown();
+            self.stage_to(side == Side::Open, window, cx);
+            if side == Side::Peek {
+                self.show_stage_peek(window, cx);
+            }
         }
-        let open = match self.at.as_ref() {
-            pages::OPEN_PANEL => true,
-            pages::BAR | "tuck" => false,
-            page if pages::is_tab(page) && !self.stage.stays => true,
-            _ => return,
-        };
-        self.show_stage(open, window, cx);
     }
 
-    pub(super) fn show_stage(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_stage_peek(&self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(island) = &self.stage.island {
-            island.update(cx, |island, cx| island.show_picture_open(open, window, cx));
+            island.update(cx, |island, cx| island.show_picture_peek(true, window, cx));
+        }
+    }
+
+    pub(super) fn show_stage(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let was_peek = self.side_shown() == Side::Peek;
+        self.stage.side = if open { Side::Open } else { Side::Closed };
+        self.stage_to(open, window, cx);
+        if was_peek && self.at == pages::HOME {
+            self.fill(window, cx);
+        }
+    }
+
+    pub(super) fn stage_to(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(island) = &self.stage.island {
+            island.update(cx, |island, cx| {
+                island.show_picture_peek(false, window, cx);
+                island.show_picture_open(open, window, cx);
+            });
         }
     }
 
     fn tab_row(&self, theme: &Theme, cx: &Context<Self>) -> impl FnOnce(f32, &mut Window, &mut App) -> AnyElement + 'static {
         let lang = theme.lang;
         let this = cx.weak_entity();
-        let is_open = self.stage.is_open(cx);
-        let picked = match self.at.as_ref() {
-            pages::OPEN_PANEL => pages::BAR.into(),
-            page if pages::is_deep(page) => crate::pages::LOOK.into(),
-            _ => self.at.clone(),
+        let side = self.side_shown();
+        let picked: SharedString = match self.turning.as_ref().unwrap_or(&self.at).as_ref() {
+            page if pages::is_size(page) => pages::BAR.into(),
+            page => pages::tab_of(page).to_owned().into(),
         };
-        let (with_icons, with_words) = if lang == Lang::Zh { (500.0, 350.0) } else { (620.0, 460.0) };
+        let (with_icons, with_words) = if lang == Lang::Zh { (600.0, 470.0) } else { (820.0, 620.0) };
         let grown = theme.font_scale.max(1.0);
         move |room, _, _| {
-            TabPill::new("home-tabs", Word::TabGroup.shared(lang)).icons(room >= with_icons * grown).words(room >= with_words * grown)
-                .tab(pages::HOME, Word::TabItems.shared(lang), "layout-grid")
-                .tab(crate::pages::LOOK, Word::TabLook.shared(lang), "palette")
-                .tab(pages::TEXT, Word::TabText.shared(lang), "type")
-                .tab(pages::BAR, Word::TabSize.shared(lang), "scaling")
-                .tab(pages::MOTION, Word::TabMotion.shared(lang), "sparkles")
-                .tab(pages::BEHAVIOR, Word::TabBehavior.shared(lang), "mouse-pointer-click")
-                .picked(picked)
-                .on_pick(move |id, window, cx| {
-                    let to = if id == pages::BAR && is_open { pages::OPEN_PANEL.into() } else { id };
-                    let _ = this.update(cx, |this, cx| this.go(to, window, cx));
-                })
-                .into_any_element()
+            let choices = [
+                (crate::pages::LOOK, Word::TabLook, "palette"),
+                (pages::BEHAVIOR, Word::TabBehavior, "mouse-pointer-click"),
+                (pages::MOTION, Word::TabMotion, "sparkles"),
+                (pages::HOME, Word::TabItems, "layout-grid"),
+                (pages::BAR, Word::TabSize, "scaling"),
+                (pages::PLACE, Word::TabPlace, "move"),
+                (pages::TEXT, Word::TabText, "type"),
+                (pages::DEMO, Word::TabDemo, "play"),
+            ];
+            let pick = move |id: SharedString, window: &mut Window, cx: &mut App| {
+                let to = if id == pages::BAR { pages::size_of(side).into() } else { id };
+                let _ = this.update(cx, |this, cx| this.slide_to(to, window, cx));
+            };
+            if room < 330.0 * grown {
+                let options = choices.map(|(id, title, icon)| app_kit::Opt::new(id, title.shared(lang)).icon(icon.into()));
+                let menu = app_kit::select::Select::new("home-compact", Word::TabGroup.shared(lang), options)
+                    .value(picked).on_pick(pick);
+                return div().w(unit(room.clamp(110.0, 200.0))).child(menu).into_any_element();
+            }
+            let pill = TabPill::new("home-tabs", Word::TabGroup.shared(lang)).bare()
+                .icons(room >= with_icons * grown).words(room >= with_words * grown);
+            choices.into_iter().fold(pill, |pill, (id, title, icon)| pill.tab(id, title.shared(lang), icon))
+                .picked(picked).on_pick(pick).into_any_element()
         }
     }
 
-    fn tab_said(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let (message, can_undo) = self.tab_news(theme.lang)?;
-        let this = cx.weak_entity();
-        let undo = can_undo.then(|| Button::undo("undo-tab", Word::UndoSetting.shared(theme.lang), UNDO_KEYS).on_press(move |window, cx| {
-            let _ = this.update(cx, |this, cx| this.undo_tab(window, cx));
-        }));
-        Some(super::body::docked(super::body::said("tab-news", message, undo, theme)))
+    fn tab_undo(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.tab_undoable() {
+            let this = cx.weak_entity();
+            return Some(Button::undo("undo-tab", Word::UndoSetting.shared(theme.lang), UNDO_KEYS).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.undo_tab(window, cx));
+            }).into_any_element());
+        }
+        self.topic_failed().then(|| div().px(theme.space(Size::S))
+            .child(app_kit::text::Text::plain("undo-failed", Word::UndoFailed.shared(theme.lang)).size(Size::S).paint(app_kit::Tone::Danger))
+            .into_any_element())
     }
 
     fn tab_body(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
         if self.at == pages::HOME {
-            return if self.stage.is_open(cx) { self.tabs_panel(theme) } else { self.items_panel(theme, cx) };
+            return match self.side_shown() {
+                Side::Peek => div().w_full().flex().flex_col().gap(theme.space(Size::M))
+                    .child(app_kit::text::Text::plain("glance-source", crate::row::say((
+                        "浮笺显示插件提供的预览卡。没有内容时，桌面预览会用摘要示意。",
+                        "Glances use cards from plugins. The preview shows a sample summary when empty.",
+                    ), theme.lang)).size(Size::S).paint(app_kit::Tone::Dim))
+                    .child(self.form.clone()).into_any_element(),
+                Side::Open => self.tabs_panel(theme),
+                Side::Closed => self.items_panel(theme, cx),
+            };
         }
         if !self.loaded {
-            return Empty::new("loading", EmptyKind::Loading, "").rows(3).into_any_element();
+            return Empty::new("loading", EmptyKind::Loading, "").rows(3).carded().into_any_element();
         }
-        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children((self.at == crate::pages::LOOK || pages::is_deep(&self.at)).then(|| self.themes(theme, window, cx)))
+        if self.at == pages::DEMO {
+            return self.filled.dress(window, cx)(div()).w_full().child(self.demo(theme, cx)).into_any_element();
+        }
+        let head = pages::is_linked(&self.at).then(|| self.deep_head(pages::title(&self.at, &[], theme.lang, &self.panels.layout), theme));
+        if let Some(beside) = self.beside_colors(theme, window, cx) {
+            return self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
+                .children(self.sample(theme, cx)).child(beside).into_any_element();
+        }
+        let motion = (self.at == pages::MOTION).then(|| self.topic_sections(theme.lang));
+        let narrow = super::themes::room(window) < 600.0 * theme.font_scale.max(1.0);
+        self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
+            .children(head)
+            .children(self.sample(theme, cx))
+            .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
+            .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
+            .children(motion.as_deref().and_then(|fields| self.openings(fields, narrow, theme, cx)))
+            .children(motion.as_deref().and_then(|fields| self.sides(fields, narrow, theme, cx)))
             .children(self.topic_links(theme, cx))
-            .children((!self.bare).then(|| self.form.clone())).into_any_element()
+            .children((!self.bare).then(|| self.form.clone()))
+            .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx))).into_any_element()
     }
 
     fn tab_trouble(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
@@ -322,7 +476,7 @@ impl FreshSettings {
         Some(super::body::docked(div().w_full().flex().flex_col().gap(theme.space(Size::S)).children(told).into_any_element()))
     }
 
-    pub(super) fn home(&self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn home(&mut self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let one = f32::from(window.rem_size()) / 16.0;
         let sheet = f32::from(window.viewport_size().height) / one - Strip::HEIGHT;
         let tall = if self.stage.island.is_none() {
@@ -330,7 +484,11 @@ impl FreshSettings {
         } else {
             (sheet * SHARE).clamp(SHORTEST, TALLEST)
         };
-        let card = self.desk(theme, tall, window, cx);
+        if self.loaded {
+            self.prepare_mist(cx);
+        }
+        let stamp = self.undo_stamp * 2 + u64::from(self.topic_failed());
+        let card = self.desk(theme, tall, window, cx).corner(stamp, self.tab_undo(theme, cx));
         let scroll = self.scroll.clone();
         let wheel = div().absolute().inset_0()
             .on_scroll(move |event, window, cx| {
@@ -341,20 +499,29 @@ impl FreshSettings {
                 window.refresh();
                 cx.stop_propagation();
             });
-        let desk = div().relative().flex_none().px(unit(SideShell::INSET))
+        let wake = cx.weak_entity();
+        let desk = div().id("preview-desktop").relative().flex_none().px(unit(SideShell::INSET))
+            .when(self.stage.dimmed, |made| made.on_hover(move |over, _, cx| {
+                if *over {
+                    let _ = wake.update(cx, |this, cx| {
+                        this.stage.dimmed = false;
+                        cx.notify();
+                    });
+                }
+            }))
             .pt(unit(if sheet < LOW { 12.0 } else { 24.0 }))
-            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx))).child(wheel);
+            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang, !self.has_sides())))).child(wheel);
         let bottom = if sheet < LOW { theme.space(Size::M) } else { unit(SideShell::INSET) };
         let (above, along) = if sheet < LOW { (None, Some(desk)) } else { (Some(desk), None) };
         let editor = div().id("home-items").when(along.is_none(), |made| made.mt(theme.space(Size::S))).flex_1().min_h_0().w_full()
             .overflow_y_scroll().track_scroll(&self.scroll)
             .children(along)
             .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom).child(div().w_full().max_w(unit(WIDEST)).mx_auto()
-                .child(self.tab_body(theme, window, cx))));
+                .child(self.turn.dress(window, cx)(div()).w_full().child(self.tab_body(theme, window, cx)))));
         let this = cx.weak_entity();
         let measured = canvas(|_, _, _| (), move |_, (), window, cx| {
             let changed = this.read_with(cx, |view, cx| {
-                if view.stage.drag.is_some() || view.stage.busy {
+                if view.at != pages::HOME || view.side_shown() != Side::Closed || view.stage.drag.is_some() || view.stage.busy {
                     return false;
                 }
                 let frame = view.stage.island.as_ref().and_then(|island| island.read(cx).bar_layout().measured);
@@ -367,6 +534,6 @@ impl FreshSettings {
             }
         }).absolute().inset_0();
         div().relative().size_full().flex().flex_col().children(above).child(editor)
-            .children(self.tab_trouble(theme, cx)).children(self.tab_said(theme, cx)).child(measured).into_any_element()
+            .children(self.tab_trouble(theme, cx)).child(measured).into_any_element()
     }
 }

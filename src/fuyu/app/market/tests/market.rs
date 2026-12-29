@@ -4,6 +4,8 @@ mod fake;
 mod packages;
 #[path = "market/batch.rs"]
 mod batch;
+#[path = "market/offers.rs"]
+mod offers;
 
 use std::{
     collections::HashMap,

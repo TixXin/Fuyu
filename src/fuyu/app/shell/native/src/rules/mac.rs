@@ -309,7 +309,7 @@ pub(crate) fn glass_frame(outline: &Outline, room_height: f64, flipped: bool) ->
     let y = if flipped { top } else { tall - top - height };
     let all_corners = outline.top_radius.is_finite() && outline.top_radius > 0.0;
     let vertical_limit = if all_corners { height / 2.0 } else { height };
-    let raw_radius = if outline.bottom_radius.is_finite() { f64::from(outline.bottom_radius) } else { 0.0 };
+    let raw_radius = if outline.bottom_radius.is_finite() { f64::from(outline.circled(outline.bottom_radius)) } else { 0.0 };
     let radius = raw_radius.clamp(0.0, (width / 2.0).min(vertical_limit));
     Some(GlassBox { x: left, y, width, height, radius, all_corners })
 }

@@ -57,6 +57,7 @@ pub(super) fn register_sources(service: &Arc<ImSourcesService>) {
                 .iter()
                 .map(|name| (*name).to_string())
                 .collect(),
+            needs_process: spec.package_prefixes.is_empty(),
             on_poll: Arc::new(move |poll| polled.on_toast_poll(index, poll)),
             on_foreground: Arc::new(move |at| foregrounded.on_foreground(index, at)),
         });
