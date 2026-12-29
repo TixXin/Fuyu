@@ -1,7 +1,7 @@
 use std::{collections::HashSet, sync::Arc};
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Radius, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     icon::{Icon, IconSource},

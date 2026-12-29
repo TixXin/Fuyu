@@ -312,7 +312,7 @@ impl FreshSettings {
                     .style(ButtonStyle::Ghost)
                     .on_press(move |_, cx| {
                         let _ = skip_source.skip_update(skip_ver.clone());
-                        let _ = this.update(cx, FreshSettings::reload);
+                        let _ = this.update(cx, |page, cx| page.reload(cx));
                     });
                 let open_source = Arc::clone(&self.source);
                 let notes_btn = Button::new("about-notes", UpdateWord::ViewNotes.shared(lang))
