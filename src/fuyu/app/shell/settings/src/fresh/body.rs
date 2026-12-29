@@ -39,6 +39,13 @@ pub(super) fn docked(notice: AnyElement) -> AnyElement {
 }
 
 pub(super) fn said(id: &'static str, message: SharedString, undo: Option<Button>, theme: &Theme) -> AnyElement {
+    if id == "topic-feedback" && undo.is_none() {
+        return super::plugin_edit::topic_status(message, theme);
+    }
+    status(id, message, undo, theme)
+}
+
+pub(super) fn status(id: &'static str, message: SharedString, undo: Option<Button>, theme: &Theme) -> AnyElement {
     div().id(id).role(Role::Status).aria_label(message.clone()).w_full().flex().items_center().gap(theme.space(Size::S))
         .child(div().flex_1().min_w_0().child(Text::plain("result", message).size(Size::S).paint(Tone::Dim).lines(1)))
         .children(undo)

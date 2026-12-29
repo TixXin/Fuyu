@@ -27,6 +27,7 @@ words! {
     NodePlugin: "Node 插件", "Node plugin";
     NodeUnavailable: "要先下载 Node 才能运行这个插件", "Download Node to run this plugin";
     PluginSettings: "插件设置", "Plugin settings";
+    PluginUndoCheck: "请核对这项设置", "Check this setting";
     PluginEditChanged: "插件或设置刚变过，这次没存上。看一眼草稿，再重新读取", "The plugin or its settings changed, so this was not saved. Check your draft, then reload";
     PluginEditRemoved: "插件已经卸载，这次没存上。放弃草稿，再重新读取", "The plugin was removed, so this was not saved. Discard the draft, then reload";
     PluginEditBusy: "插件正忙，过一会儿再重新读取", "The plugin is busy. Reload in a moment";
