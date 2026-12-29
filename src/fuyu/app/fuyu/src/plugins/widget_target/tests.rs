@@ -1,4 +1,5 @@
 mod menu;
+mod ownership;
 
 use app_shell_core::{
     board::layout::{Item, Layout, Setting, Settings},
@@ -55,22 +56,23 @@ fn the_desktop_menu_and_home_deed_keep_all_three_copies_distinct(cx: &mut TestAp
             (Place::Desktop, "B", "desktop/B", "Lima", 7),
             (Place::Home, "A", "A", "Tokyo", 11),
         ] {
-            let target = menu.select(place, id, cx).unwrap();
+            let pick = menu.select(place, id, cx);
+            let target = pick.selection.as_ref().unwrap();
             assert_eq!(target.identity, Identity {
                 place, plugin: PLUGIN.into(), widget: "weather".into(), stored_id: id.into(), sdk_instance: instance.into(),
             });
             assert_eq!(target.settings, city(name));
             assert_eq!(target.revision, revision);
-            let pending = openings.begin(Destination::Classic, Ok(target));
-            assert_eq!(cx.update(|cx| bridge.deliver_widget(pending, cx)), Ok(Some(Target::Plugin(PLUGIN.into()))));
+            let pending = pick.begin(&openings, Destination::Classic);
+            assert_eq!(cx.update(|cx| pending(bridge, cx)), Ok(Some(Target::Plugin(PLUGIN.into()))));
         }
 
-        assert_eq!(menu.select(Place::Home, "B", cx), Err(Failure::Missing));
-        let home = menu.select(Place::Home, "A", cx).unwrap();
-        let pending = openings.begin(Destination::Classic, Ok(home));
+        assert_eq!(menu.select(Place::Home, "B", cx).selection, Err(Failure::Missing));
+        let home = menu.select(Place::Home, "A", cx);
+        let pending = home.begin(&openings, Destination::Classic);
         cx.update(|cx| {
             bridge.board().unwrap().update(cx, |board, cx| board.set_layout(Layout::default(), cx));
-            assert_eq!(bridge.deliver_widget(pending, cx), Err(Failure::Missing));
+            assert_eq!(pending(bridge, cx), Err(Failure::Missing));
         });
     });
 }
@@ -83,7 +85,7 @@ fn superseded_replayed_and_removed_card_rows_never_send_settings(cx: &mut TestAp
         menu.pick(&old, cx);
         menu.expect_none();
         menu.pick(&current, cx);
-        assert_eq!(menu.receive().unwrap().identity.sdk_instance, "desktop/B");
+        assert_eq!(menu.receive().selection.unwrap().identity.sdk_instance, "desktop/B");
         menu.pick(&current, cx);
         menu.expect_none();
 
@@ -116,12 +118,12 @@ fn the_same_desktop_id_cannot_redirect_a_request_to_a_different_owner_or_widget(
             (removed, Failure::Missing), (replaced, Failure::Replaced),
             (different, Failure::Replaced), (disabled, Failure::Unavailable),
         ] {
-            let target = menu.select(Place::Desktop, "B", cx).unwrap();
-            assert_eq!(target.identity.sdk_instance, "desktop/B");
-            let pending = openings.begin(Destination::Classic, Ok(target));
+            let pick = menu.select(Place::Desktop, "B", cx);
+            assert_eq!(pick.selection.as_ref().unwrap().identity.sdk_instance, "desktop/B");
+            let pending = pick.begin(&openings, Destination::Classic);
             cx.update(|cx| {
                 bridge.set_desktop(next.clone(), cx);
-                assert_eq!(bridge.deliver_widget(pending, cx), Err(failure));
+                assert_eq!(pending(bridge, cx), Err(failure));
                 let desktop = bridge.desktop().unwrap();
                 assert_eq!(desktop.read(cx).settings(), next.settings);
                 assert_eq!(desktop.read(cx).cards(), &next.cards);
@@ -136,11 +138,11 @@ fn a_card_with_its_own_settings_opens_one_window_that_closes_with_the_card(cx: &
     with_card_pages(cx, |menu, cx| {
         let bridge = &menu.bridge;
         let openings = Openings::default();
-        let target = menu.select(Place::Desktop, "B", cx).unwrap();
         let before = cx.windows().len();
         for _ in 0..2 {
-            let pending = openings.begin(Destination::Classic, Ok(target.clone()));
-            assert_eq!(cx.update(|cx| bridge.deliver_widget(pending, cx)), Ok(None));
+            let pick = menu.select(Place::Desktop, "B", cx);
+            let pending = pick.begin(&openings, Destination::Classic);
+            assert_eq!(cx.update(|cx| pending(bridge, cx)), Ok(None));
             cx.run_until_parked();
             assert_eq!(cx.windows().len(), before + 1);
         }

@@ -9,7 +9,10 @@ use app_shell_core::{
     bar::peek::{self, Peek, PeekLayout, WhenEmpty, day_clock},
     open::{collapse::Trigger, heading::HoverWait, session::OpenedBy},
 };
-use gpui::{Context, ModifiersChangedEvent, Pixels, Point, ScrollEvent, SharedString, Window};
+use gpui::{
+    AnyWindowHandle, Context, ModifiersChangedEvent, MouseButton, MouseDownEvent, ScrollEvent,
+    SharedString, Window,
+};
 
 use super::{Face, Island, now};
 use crate::{
@@ -23,10 +26,13 @@ const WHEEL_STEP: f64 = 4.0;
 
 pub(super) struct PeekState {
     entries: Vec<HoverEntry>,
+    plugin_entries: Vec<HoverEntry>,
+    host_entries: Vec<HoverEntry>,
     since: HashMap<SharedString, (bool, f64)>,
     seen: Vec<SharedString>,
     targets: targets::Targets,
     pub(super) item_spots: ItemSpots,
+    pub(super) pressed_item: Option<(AnyWindowHandle, SharedString)>,
     hovered_item: Option<SharedString>,
     open: bool,
     armed: bool,
@@ -45,10 +51,13 @@ impl Default for PeekState {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            plugin_entries: Vec::new(),
+            host_entries: Vec::new(),
             since: HashMap::new(),
             seen: Vec::new(),
             targets: targets::Targets::default(),
             item_spots: ItemSpots::default(),
+            pressed_item: None,
             hovered_item: None,
             open: false,
             armed: true,
@@ -74,6 +83,19 @@ struct Chosen<'a> {
 
 impl Island {
     pub fn set_hovers(&mut self, hovers: Vec<HoverEntry>, cx: &mut Context<Self>) {
+        self.peek.plugin_entries = hovers;
+        self.sync_hover_entries(cx);
+    }
+
+    pub fn set_host_hovers(&mut self, hovers: Vec<HoverEntry>, cx: &mut Context<Self>) {
+        self.peek.host_entries = hovers;
+        self.sync_hover_entries(cx);
+    }
+
+    fn sync_hover_entries(&mut self, cx: &mut Context<Self>) {
+        let mut hovers = Vec::with_capacity(self.peek.host_entries.len() + self.peek.plugin_entries.len());
+        hovers.extend(self.peek.host_entries.iter().cloned());
+        hovers.extend(self.peek.plugin_entries.iter().cloned());
         let at = now(cx);
         let before = self.peek_due_at(at);
         let mut next_since = HashMap::with_capacity(hovers.len());
@@ -104,6 +126,7 @@ impl Island {
     }
 
     pub(super) fn drop_hovers(&mut self, plugin: &str, cx: &mut Context<Self>) {
+        self.peek.plugin_entries.retain(|entry| entry.plugin != plugin);
         let at = now(cx);
         let before = self.peek_due_at(at);
         self.peek.entries.retain(|entry| entry.plugin != plugin);
@@ -128,6 +151,7 @@ impl Island {
     fn can_peek_now(&self) -> bool {
         self.settings.trigger == Trigger::Preview
             && !self.is_open()
+            && !self.locked
             && !self.away.hidden
             && !self.away.is_away()
             && !self.away.yielding.tuck
@@ -357,9 +381,8 @@ impl Island {
         let max_height = (self.room.height - 32.0)
             .max(peek::DRAWER)
             .min(self.room.height);
-        let width = peek::width(bar_width, panel.width, self.settings.peek.layout).min(max_width);
-        let height = peek::height(bar_height).min(max_height);
-        (width, height)
+        let (width, height) = self.settings.peek.size(bar_width, bar_height, panel.width);
+        (width.min(max_width), height.min(max_height))
     }
 
     fn open_peek_now(&mut self, at: f64) {
@@ -375,6 +398,7 @@ impl Island {
 
     pub(super) fn close_peek(&mut self, disarm: bool) {
         self.peek.targets.clear();
+        self.peek.pressed_item = None;
         self.peek.open = false;
         self.peek.opening = None;
         self.peek.close_at = None;
@@ -486,18 +510,42 @@ impl Island {
 
     pub(super) fn peek_mouse_down(
         &mut self,
-        at: Point<Pixels>,
+        event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.shows_peek() && self.in_peek_drawer(at) {
+        self.peek.pressed_item = None;
+        let at = event.position;
+        if self.in_peek_drawer(at) {
+            return;
+        }
+        self.peek.armed = false;
+        if event.button == MouseButton::Left
+            && self.face == Face::Peek
+            && self.wanted_face() == Face::Peek
+            && !self.shows_column()
+            && self.painted(window).is_some_and(|frame| frame.bar)
+            && self.covers((at.x.into(), at.y.into()))
+            && let Some(key) = self.bar_item_at((at.x.into(), at.y.into()))
+        {
+            self.peek.pressed_item = Some((window.window_handle(), key));
+            self.peek.expand_at = None;
             return;
         }
         let had = self.peek.open || self.peek.opening.is_some();
-        self.peek.armed = false;
         self.close_peek(true);
         if had {
             self.changed(window, cx);
+        }
+    }
+
+    pub(super) fn finish_peek_press(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((owner, _)) = self.peek.pressed_item.take()
+            && owner == window.window_handle()
+            && self.window.get() == Some(owner)
+            && self.shows_peek()
+        {
+            self.dismiss_peek(window, cx);
         }
     }
 

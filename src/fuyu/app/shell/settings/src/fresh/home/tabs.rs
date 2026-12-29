@@ -58,7 +58,7 @@ impl FreshSettings {
         Rc::new(move |_, _| {
             let this = this.clone();
             Button::new("to-plugins", Word::ToPlugins.shared(lang)).icon("blocks").on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(pages::CORE.into(), window, cx));
+                let _ = this.update(cx, |this, cx| this.enter(pages::PLUGIN_LIST.into(), window, cx));
             }).into_any_element()
         })
     }
@@ -139,7 +139,21 @@ impl FreshSettings {
         let Some(write) = self.known.keep(&row::key(FIELD), &Value::Many(next)) else { return };
         self.changes += 1;
         self.problem = None;
-        self.send(write, cx);
+        self.stage.pending_edits += 1;
+        self.save(write, |this, result, _, cx| {
+            this.stage.pending_edits -= 1;
+            match result {
+                Ok(None) => {}
+                Ok(Some(path)) => this.say_problem(Word::SetAside, &path.display().to_string(), cx),
+                Err(why) => {
+                    this.stage.tabs.before.clear();
+                    this.cannot_undo(UndoOf::Tabs);
+                    this.say_problem(Word::NotSaved, &why, cx);
+                }
+            }
+            this.reload(cx);
+            cx.notify();
+        }, window, cx);
         self.panels.look_again(&self.known, cx);
         self.show_tabs(window, cx);
         cx.notify();

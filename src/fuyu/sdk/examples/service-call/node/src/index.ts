@@ -1,4 +1,4 @@
-import { defineService, definePlugin, view } from '@fuyu/plugin'
+import { defineService, definePlugin, view } from '@fuyu-app/plugin'
 
 type Tally = {
   methods: { add: [{ by: number }, { total: number }] }

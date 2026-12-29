@@ -58,7 +58,7 @@ impl FreshSettings {
                 .note(if pages::gathers(&self.at) { note } else { self.changed_words(id, lang).or(note) }.unwrap_or_default())
                 .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
                 .on_press(move |window, cx| {
-                    let _ = this.update(cx, |this, cx| this.enter(id.into(), window, cx));
+                    let _ = this.update(cx, |this, cx| this.slide_to(id.into(), window, cx));
                 });
             div().flex_1().min_w(unit(200.0)).child(Stack::new(("inside", at)).fill(Fill::Card).child(entry))
         });
@@ -77,19 +77,12 @@ impl FreshSettings {
         Button::new(SharedString::from(format!("more-{page}")), format!("{words} ›"))
             .name(format!("{title} · {words}")).style(ButtonStyle::Ghost).size(Size::S)
             .on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(page.into(), window, cx));
+                let _ = this.update(cx, |this, cx| this.slide_to(page.into(), window, cx));
             })
     }
 
-    pub(super) fn deep_head(&self, title: SharedString, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let this = cx.weak_entity();
-        let to = pages::tab_of(&self.at).to_owned();
-        let above = pages::title(&to, &[], theme.lang, &self.panels.layout);
-        let name = format!("{} · {above}", Word::StepBack.text(theme.lang));
-        div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::S))
-            .child(Button::new("back", above).name(name).icon("chevron-left").style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
-            }))
+    pub(super) fn deep_head(&self, title: SharedString, theme: &Theme) -> AnyElement {
+        div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().px(theme.space(Size::Xs))
             .child(Text::plain("title", title).size(Size::S).bold(true))
             .into_any_element()
     }

@@ -1,4 +1,4 @@
-const SWITCHES = ["--no-upload", "--no-issue-comments", "--no-smoke-test", "--no-mac", "--mac-local", "--local", "--no-share-image", "--no-prebuild", "--no-site"];
+const SWITCHES = ["--no-upload", "--no-issue-comments", "--no-smoke-test", "--no-mac", "--no-intel", "--mac-local", "--local", "--no-share-image", "--no-prebuild", "--no-site"];
 
 export const RELEASE_USAGE = `Usage: pnpm release [--base-url <https url>] [${SWITCHES.join("] [")}]
 
@@ -9,6 +9,8 @@ Builds, signs and publishes the version already set by pnpm release:version.
                          Windows here; on a Mac, Windows on the pnpm heavy Windows machine
                          and the Mac version here (same as --mac-local)
   --no-mac               release Windows only
+  --no-intel             skip the experimental Intel Mac version (GitHub Actions only;
+                         local Mac builds never include it)
   --mac-local            build the Mac version on this Mac instead of GitHub Actions
                          (on a Mac this also happens by itself once GitHub has no runner)
   --no-prebuild          build again instead of reusing the release PR's prebuild

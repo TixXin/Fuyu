@@ -10,6 +10,7 @@ interface MacInstallModalProps {
   lang: Lang;
   version: string;
   macDirectUrl: string;
+  macIntelUrl: string;
   onClose: () => void;
 }
 
@@ -22,6 +23,7 @@ export function MacInstallModal({
   lang,
   version,
   macDirectUrl,
+  macIntelUrl,
   onClose,
 }: MacInstallModalProps) {
   const zh = lang === "zh";
@@ -132,13 +134,13 @@ export function MacInstallModal({
                 <ol>
                   <li>
                     {zh
-                      ? "点屏幕左上角苹果图标 →「关于本机」，确认芯片为 Apple M1 / M2 / M3 / M4，macOS 为 15 或更高（Intel Mac 暂不支持）。"
-                      : "Click  → About This Mac and confirm Apple Silicon (M1–M4) running macOS 15+ (Intel Macs are not supported)."}
+                      ? "点屏幕左上角苹果图标 →「关于本机」，看清芯片是 Apple 还是 Intel，macOS 为 15 或更高。"
+                      : "Click  → About This Mac, note whether the chip is Apple or Intel, and confirm macOS 15+."}
                   </li>
                   <li>
                     {zh
-                      ? "下载文件名以 _aarch64.dmg 结尾的安装包，文件会保存在「下载」文件夹里。"
-                      : "Download the _aarch64.dmg installer to your Downloads folder."}
+                      ? "Apple 芯片下载文件名以 _aarch64.dmg 结尾的安装包，文件会保存在「下载」文件夹里。"
+                      : "On Apple silicon, download the _aarch64.dmg installer to your Downloads folder."}
                   </li>
                 </ol>
                 <div className="mg-dl-row">
@@ -150,6 +152,11 @@ export function MacInstallModal({
                     <span>GitHub Releases</span>
                     <ArrowUpRight size={13} />
                   </a>
+                  {macIntelUrl && (
+                    <a href={macIntelUrl} className="btn btn-outline btn-sm" onClick={() => sfx.approve()}>
+                      <span>{zh ? "Intel 实验版" : "Intel (experimental)"}</span>
+                    </a>
+                  )}
                 </div>
               </div>
 

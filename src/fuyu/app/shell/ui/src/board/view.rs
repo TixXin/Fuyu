@@ -130,6 +130,12 @@ impl Board {
                 drop(measured.update(cx, |board, _| board.origin = bounds.origin));
             },
             move |_, (), window, _| {
+                let pressing = board.clone();
+                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                        drop(pressing.update(cx, |board, _| board.hand.cancel_press()));
+                    }
+                });
                 let moving = board.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture {

@@ -164,8 +164,8 @@ fn the_spring_opening_keeps_its_numbers() {
 }
 
 #[test]
-fn a_new_island_opens_with_spring_and_a_saved_or_unknown_name_is_read() {
-    assert_eq!(MotionSettings::default().preset, Preset::Spring);
+fn a_new_island_opens_unified_and_a_saved_or_unknown_name_is_read() {
+    assert_eq!(MotionSettings::default().preset, Preset::Unified);
     for name in ["", "wobble", "grow", "unified"] {
         assert_eq!(Preset::from_name(name), Preset::Unified);
     }
@@ -263,6 +263,7 @@ fn motion_speed_scales_durations_and_delays_and_keeps_the_curves() {
             for speed in [0.5, 0.75, 1.5, 2.0] {
                 let settings = MotionSettings {
                     speed,
+                    close_speed: speed,
                     ..motion(preset)
                 };
                 let scaled = timed(settings, direction);
@@ -298,12 +299,13 @@ fn reduced_motion_ignores_the_speed() {
 }
 
 #[test]
-fn the_speed_starts_at_one_and_a_half_and_stays_in_its_range() {
+fn closing_starts_slower_than_opening_and_both_stay_in_range() {
     assert_eq!(MotionSettings::default().speed, 1.5);
     assert_eq!(clamp_speed(0.5), 0.5);
     assert_eq!(clamp_speed(1.5), 1.5);
-    assert_eq!(clamp_speed(0.2), 0.5);
-    assert_eq!(clamp_speed(4.0), 2.0);
+    assert_eq!(MotionSettings::default().close_speed, 1.0);
+    assert_eq!(clamp_speed(0.2), 0.25);
+    assert_eq!(clamp_speed(4.0), 3.0);
     assert_eq!(clamp_speed(f64::NAN), 1.0);
 }
 

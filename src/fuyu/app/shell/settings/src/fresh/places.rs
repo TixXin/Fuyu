@@ -264,10 +264,8 @@ impl FreshSettings {
             let to = cx.weak_entity();
             let open = (off > 0).then(|| Button::new("to-plugins", Word::ToPlugins.shared(lang)).size(Size::S).on_press(move |window, cx| {
                 let _ = to.update(cx, |this, cx| {
-                    let is_off = |card: &&crate::Card| matches!(card.status, app_kernel::Status::Off { .. });
-                    let page = if this.known.facts.cards.iter().filter(is_off).any(|card| card.official) { pages::CORE } else { pages::OTHER };
-                    this.enter(page.into(), window, cx);
-                    this.shelf.shown = super::plugins::Shown::Off;
+                    this.enter(pages::PLUGIN_LIST.into(), window, cx);
+                    this.shelf.filter = super::plugins::Filter { state: super::plugins::State::Off, ..Default::default() };
                 });
             }));
             div().flex_none().pt(theme.space(Size::S)).border_t_1().border_color(theme.colors.line).flex().items_center().gap(theme.space(Size::M))

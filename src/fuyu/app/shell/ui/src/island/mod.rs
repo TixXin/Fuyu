@@ -17,6 +17,7 @@ mod layer;
 mod lights;
 mod lines;
 mod live;
+mod lock;
 mod look;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
@@ -33,6 +34,8 @@ mod reading;
 mod resize;
 mod said;
 pub(crate) mod trail;
+mod update;
+pub use update::UpdateCue;
 mod wake;
 
 pub(crate) use aiming::Buttons;
@@ -113,6 +116,8 @@ pub struct Island {
     spot: Option<(f64, f64)>,
     retry: Retry,
     holds: Holds,
+    locked: bool,
+    update_cue: Option<UpdateCue>,
     active: Option<SharedString>,
     last: Option<SharedString>,
     seen: Option<SharedString>,
@@ -161,11 +166,7 @@ pub struct Island {
 }
 
 pub(crate) fn now(cx: &App) -> f64 {
-    let now = cx.background_executor().utc_now();
-    let since = now
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    since.as_secs_f64() * 1000.0
+    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64() * 1000.0
 }
 
 impl crate::window::IslandRoute {
@@ -214,6 +215,8 @@ impl Island {
             spot: None,
             retry: Retry::default(),
             holds: Holds::default(),
+            locked: false,
+            update_cue: None,
             active: None,
             last: None,
             seen: None,
@@ -415,7 +418,7 @@ impl Island {
             mode: self.settings.collapse,
             by_page: &self.settings.collapse_by_page,
             page: self.active.as_deref(),
-            held: self.holds.holds(self.active.as_deref()),
+            held: self.locked || self.holds.holds(self.active.as_deref()),
         }
     }
 
@@ -666,7 +669,7 @@ impl Island {
         if self.shows_column() {
             (app_shell_core::place::SIDE_COLUMN_WIDTH * self.settings.collapsed_scale, self.column_height)
         } else {
-            (self.plan.width, self.bar_height() + self.row_height())
+            (self.plan.width + self.lock_room() + self.update_room(), self.bar_height() + self.row_height())
         }
     }
 

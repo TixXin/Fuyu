@@ -1,6 +1,7 @@
 mod adjust;
 #[cfg(test)]
 mod adjust_button;
+mod menu_source;
 mod reveal;
 mod save;
 
@@ -265,10 +266,11 @@ impl Bridge {
         kinds
     }
 
-    pub(super) fn furnish(&self, kernel: &Kernel, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
+    pub(super) fn furnish(&self, kernel: &Arc<Kernel>, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
         let kinds = self.kinds(kernel, plugins);
         self.note_hidden_widgets(plugins);
         self.furnish_desktop(&kinds, cx);
+        self.resume_desktop(plugins, cx);
         let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.ready()));
         let Some((board, chosen, old, ready)) = found else { return };
         pages.push(self.home_entry());
@@ -276,9 +278,10 @@ impl Bridge {
             return;
         }
         let first = (!chosen).then(|| first_layout(old.as_deref(), &kinds));
+        let check = menu_source::check(&self.me, board.entity_id(), kernel, plugins);
         board.update(cx, |board, cx| {
             board.inventory(inventory(plugins), chosen, cx);
-            board.set_kinds(kinds, cx);
+            board.set_kinds_checked(kinds, check, cx);
             if let Some(first) = first.filter(|_| !board.is_editing()) {
                 board.set_layout(first, cx);
             }

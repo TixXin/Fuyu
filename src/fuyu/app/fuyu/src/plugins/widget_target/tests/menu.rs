@@ -7,14 +7,14 @@ use app_shell_native::{Desk as ScreenDesk, Pixels, Row, Screen, Seen};
 use app_shell_ui::{Island, Room, board::BoardDeed, desktop::{Eyes, Word}};
 use fuyu_api::{Inbound, PluginRuntime};
 use gpui::{AnyWindowHandle, Modifiers, MouseButton, TestAppContext, VisualTestContext, WindowHandle, point, px};
+use tokio::runtime::Runtime;
 
-use super::super::{Bridge, Place, Selection};
+use super::super::{Bridge, Pick, Place};
 use super::{PLUGIN, desktop};
 use crate::offer::fake;
 
-async fn forecast(runtime: PluginRuntime, extra: &str) -> fake::World {
-    let world = fake::World::new();
-    world.fakes.script("forecast", || fake::plain(&[], |message, out| {
+async fn install(world: &fake::World, plugin: &str, script: &str, runtime: PluginRuntime, extra: &str) {
+    world.fakes.script(script, || fake::plain(&[], |message, out| {
         if let Inbound::RenderWidget { id, .. } = message {
             out.done(*id, fake::page());
         }
@@ -23,23 +23,26 @@ async fn forecast(runtime: PluginRuntime, extra: &str) -> fake::World {
     let points = &format!(r#"points = [{{ kind = "widget/v2", id = "weather", title = {{ zh = "天气", en = "Weather" }}, settings = true{extra} }}]"#);
     if runtime == PluginRuntime::Node {
         world.fakes.node.store(true, Ordering::SeqCst);
-        let folder = world.package(PLUGIN, "1.0.0", "forecast", &format!("runtime = \"node\"\n{points}"));
+        let folder = world.package(plugin, "1.0.0", script, &format!("runtime = \"node\"\n{points}"));
         std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
         world.kernel.install(folder, false, Patience::User).await.unwrap();
     } else {
-        world.install(PLUGIN, "forecast", points).await;
+        world.install(plugin, script, points).await;
     }
-    world.up(PLUGIN).await;
-    let installed = world.kernel.plugins().into_iter().find(|plugin| plugin.id.as_ref() == PLUGIN).unwrap();
+    world.up(plugin).await;
+    let installed = world.kernel.plugins().into_iter().find(|p| p.id.as_ref() == plugin).unwrap();
     assert_eq!(installed.runtime, runtime);
-    world
 }
 
-pub(super) struct Menu {
+pub(super) struct Menu<'a> {
     pub(super) bridge: Rc<Bridge>,
     pub(super) island: WindowHandle<Island>,
+    world: &'a fake::World,
+    runtime: &'a Runtime,
+    kind: PluginRuntime,
+    eyes: Eyes,
     opened: mpsc::Receiver<(AnyWindowHandle, Vec<Row>)>,
-    received: mpsc::Receiver<Selection>,
+    received: mpsc::Receiver<Pick>,
 }
 
 pub(super) fn with_each_runtime(cx: &mut TestAppContext, check: impl Fn(&Menu, &mut TestAppContext)) {
@@ -57,8 +60,9 @@ fn with_points(cx: &mut TestAppContext, extra: &str, check: impl Fn(&Menu, &mut 
         cx.set_quit_mode(gpui::QuitMode::Explicit);
     });
     for kind in [PluginRuntime::Rust, PluginRuntime::Node] {
-        let world = runtime.block_on(forecast(kind, extra));
-        let menu = Menu::new(&world, cx);
+        let world = runtime.block_on(async { fake::World::new() });
+        runtime.block_on(install(&world, PLUGIN, "forecast", kind, extra));
+        let menu = Menu::new(&world, &runtime, kind, cx);
         check(&menu, cx);
         cx.update(|cx| menu.bridge.set_desktop(Saved::default(), cx));
         menu.island.update(cx, |_, window, _| window.remove_window()).unwrap();
@@ -67,11 +71,11 @@ fn with_points(cx: &mut TestAppContext, extra: &str, check: impl Fn(&Menu, &mut 
     }
 }
 
-impl Menu {
-    fn new(world: &fake::World, cx: &mut TestAppContext) -> Self {
+impl<'a> Menu<'a> {
+    fn new(world: &'a fake::World, runtime: &'a Runtime, kind: PluginRuntime, cx: &mut TestAppContext) -> Self {
         let (bridge, teller) = Bridge::new(false);
         let (send, received) = mpsc::channel();
-        bridge.on_widget_settings(move |target| send.send(target).unwrap());
+        bridge.on_widget_request(move |pick| send.send(pick).unwrap());
         let (show, opened) = mpsc::channel();
         let area = Pixels::new(0, 0, 1920, 1080);
         let screen = Screen { id: "main".into(), area, work: area, scale: 1.0, primary: true, notch: None };
@@ -86,13 +90,27 @@ impl Menu {
             Island::new(host, IslandSettings::default(), Desk::default(), Room { width: 1000.0, height: 700.0 })
         });
         cx.update(|cx| {
-            bridge.keeps_desktop(eyes, |_| {}, cx);
+            bridge.keeps_desktop(eyes.clone(), |_| {}, cx);
             bridge.set_desktop(desktop(), cx);
             bridge.feed(island, cx);
         });
         teller.ready(world.kernel.clone());
         cx.run_until_parked();
-        Self { bridge, island, opened, received }
+        Self { bridge, island, opened, received, world, runtime, kind, eyes }
+    }
+
+    pub(super) fn install(&self, plugin: &str, script: &str, extra: &str) {
+        self.runtime.block_on(install(self.world, plugin, script, self.kind, extra));
+    }
+
+    pub(super) fn reattach(&self, cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let kinds = self.bridge.desktop().unwrap().read(cx).kinds().to_vec();
+            self.bridge.keeps_desktop(self.eyes.clone(), |_| {}, cx);
+            self.bridge.set_desktop(desktop(), cx);
+            self.bridge.furnish_desktop(&kinds, cx);
+        });
+        cx.run_until_parked();
     }
 
     pub(super) fn open_settings(&self, id: &str, cx: &mut TestAppContext) -> String {
@@ -118,16 +136,16 @@ impl Menu {
     }
 
     pub(super) fn expect_none(&self) {
-        assert_eq!(self.received.try_recv(), Err(mpsc::TryRecvError::Empty));
+        assert!(matches!(self.received.try_recv(), Err(mpsc::TryRecvError::Empty)));
     }
 
-    pub(super) fn receive(&self) -> Selection {
+    pub(super) fn receive(&self) -> Pick {
         let selection = self.received.try_recv().expect("收到设置请求");
         self.expect_none();
         selection
     }
 
-    pub(super) fn select(&self, place: Place, id: &str, cx: &mut TestAppContext) -> Selection {
+    pub(super) fn select(&self, place: Place, id: &str, cx: &mut TestAppContext) -> Pick {
         match place {
             Place::Desktop => {
                 let row = self.open_settings(id, cx);

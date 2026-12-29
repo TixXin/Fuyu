@@ -103,7 +103,7 @@ fn command(mut args: Vec<String>) -> Result<ExitCode, Failed> {
         let sdk = match (sdk, inside) {
             (Some(path), _) => Sdk::Path(std::path::absolute(path)?),
             (None, Some(inside)) => inside,
-            (None, None) => Sdk::Version(env!("CARGO_PKG_VERSION").to_owned()),
+            (None, None) => Sdk::Repository,
         };
         let default_author = if matches!(sdk, Sdk::Workspace) { "fuyu" } else { "me" };
         scaffold_with(&dir, author.as_deref().unwrap_or(default_author), &sdk, template.as_deref().unwrap_or("page"))?;

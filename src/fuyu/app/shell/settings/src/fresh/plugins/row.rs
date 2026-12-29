@@ -1,9 +1,9 @@
 use app_kernel::{Status, Why, supports_runtime};
 use app_kit::{
     Lang, Size, Tone,
-    badge::Badge,
+    badge::{Badge, BadgeKind},
     button::Button,
-    entry::Entry,
+    entry::{Entry, Shape},
     icon::{Icon, IconSource},
     stack::Stack,
     text::Text,
@@ -15,7 +15,7 @@ use gpui::{
     div, prelude::FluentBuilder,
 };
 
-use super::{FreshSettings, Room, enabled};
+use super::{FreshSettings, Room, enabled, views::View};
 use crate::{Card, Word, fresh::pages, spec::said, card_state::state};
 
 pub(super) struct Row {
@@ -23,6 +23,8 @@ pub(super) struct Row {
     title: SharedString,
     runtime: Word,
     brief: &'static str,
+    official: bool,
+    is_node: bool,
     summary: SharedString,
     twin: Option<SharedString>,
     icon: IconSource,
@@ -42,8 +44,10 @@ impl Row {
             title: said(&card.title, lang),
             runtime: Word::runtime(card.runtime),
             brief: Word::runtime_brief(card.runtime),
+            official: card.official,
+            is_node: Word::runtime(card.runtime) == Word::NodePlugin,
             summary: said(&card.summary, lang),
-            twin: view.known.facts.told_apart(card, |other| other.official == card.official, lang),
+            twin: view.known.facts.told_apart(card, |_| true, lang),
             icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
             status: if status == Word::StateBroken { Word::PluginFailed } else { status },
             tone,
@@ -80,11 +84,24 @@ impl Row {
         }
     }
 
-    pub(super) fn draw(&self, this: &WeakEntity<FreshSettings>, lang: Lang, room: Room, focus: FocusHandle) -> impl IntoElement + use<> {
+    pub(super) fn draw(&self, this: &WeakEntity<FreshSettings>, lang: Lang, view: View, room: Room, focus: FocusHandle, selected: bool) -> impl IntoElement + use<> {
+        let shape = match view {
+            View::List => Shape::Row,
+            View::Compact | View::Split => Shape::Compact,
+            View::Cards => Shape::Tile,
+        };
         let (to, plugin) = (this.clone(), self.plugin.clone());
         let open = move |window: &mut Window, cx: &mut App| {
             let _ = to.update(cx, |this, cx| {
                 this.enter(pages::plugin_page(&plugin).into(), window, cx);
+            });
+        };
+        let (to, plugin) = (this.clone(), self.plugin.clone());
+        let peek = move |_: &mut Window, cx: &mut App| {
+            let _ = to.update(cx, |this, cx| {
+                this.shelf.peeked = Some(plugin.clone());
+                this.shelf.peeking = true;
+                cx.notify();
             });
         };
         let note = match (&self.twin, self.summary.is_empty()) {
@@ -93,22 +110,39 @@ impl Row {
             (None, true) => self.plugin.clone(),
             _ => self.summary.to_string(),
         };
-        let kind = if room == Room::Narrow { self.brief.into() } else { self.runtime.shared(lang) };
-        let name = format!("{} · {} · {note} · {}", self.title, self.runtime.text(lang), self.label(Room::Narrow).text(lang));
-        let tip = format!("{}\n{}\n{}", self.title, self.plugin, self.status.text(lang));
+        let source = if self.official { String::new() } else { format!(" · {}", Word::ShownCommunity.text(lang)) };
+        let name = format!("{} · {}{source} · {note} · {}", self.title, self.runtime.text(lang), self.label(Room::Narrow).text(lang));
+        let tip = format!("{}\n{note}\n{}\n{}", self.title, self.plugin, self.status.text(lang));
         let mut entry = Entry::new(SharedString::from(self.plugin.clone()), self.title.clone())
+            .shape(shape)
+            .selected(selected)
             .name(name)
             .focus(focus)
             .note(note)
-            .badge(kind, Tone::Dim)
-            .on_press(open.clone());
-        if !matches!(self.status, Word::StateRunning | Word::StateIdle | Word::StateOff) {
+            .on_press({
+                let (open, split) = (open.clone(), view == View::Split);
+                move |window, cx| if split { open(window, cx) } else { peek(window, cx) }
+            });
+        if !self.official && view != View::Split {
+            entry = entry.badge(Word::ShownCommunity.shared(lang), Tone::Accent);
+        }
+        if self.is_node && view == View::List {
+            let kind = if room == Room::Narrow { self.brief.into() } else { self.runtime.shared(lang) };
+            entry = entry.badge(kind, Tone::Dim);
+        }
+        if view != View::Split && !matches!(self.status, Word::StateRunning | Word::StateIdle | Word::StateOff) {
             entry = entry.badge(self.label(room).shared(lang), self.tone);
         }
-        if room != Room::Narrow {
+        if room != Room::Narrow || view != View::List {
             entry = entry.icon(self.icon.clone());
         }
-        if self.settings {
+        if view == View::Split {
+            if self.on {
+                entry = entry.after(Badge::new(BadgeKind::Dot).paint(Tone::Good));
+            }
+            return Stack::new(SharedString::from(self.plugin.clone())).tip(tip).child(entry);
+        }
+        if self.settings && view != View::Compact {
             let name = self.name(Word::PluginSettingsOpen, lang);
             entry = entry.after(Button::icon_only("gear", "settings", name).on_press(open));
         }

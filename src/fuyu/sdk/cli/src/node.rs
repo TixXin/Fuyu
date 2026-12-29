@@ -40,15 +40,15 @@ pub fn scaffold(dir: &Path, author: &str, sdk: Option<&str>) -> Result<(), Faile
         let root = Path::new(root);
         let node = if root.join("node/package.json").is_file() { root.join("node") } else { root.to_owned() };
         let meta: Value = serde_json::from_slice(&fs::read(node.join("package.json"))?)?;
-        if meta["name"] != "@fuyu/plugin" {
-            return Err(Failed("开发包不对 / expected @fuyu/plugin under --sdk".into()));
+        if meta["name"] != "@fuyu-app/plugin" {
+            return Err(Failed("开发包不对 / expected @fuyu-app/plugin under --sdk".into()));
         }
         format!("file:{}", std::path::absolute(node)?.to_string_lossy().replace('\\', "/"))
     } else {
         let meta: Value = serde_json::from_str(include_str!("../../node/package.json"))?;
         meta["version"].as_str().unwrap_or(env!("CARGO_PKG_VERSION")).to_owned()
     };
-    package["devDependencies"]["@fuyu/plugin"] = dependency.into();
+    package["devDependencies"]["@fuyu-app/plugin"] = dependency.into();
     for (file, text) in FILES {
         let dest = dir.join(file);
         if let Some(parent) = dest.parent() {
@@ -321,7 +321,7 @@ fn install(dir: &Path, folder: &Path, manifest: &Manifest, written: &str, code: 
                 fs::copy(checked_file(dir, name)?, stage.join(name))?;
             }
         }
-        let mut notices = String::from("@fuyu/plugin\n");
+        let mut notices = String::from("@fuyu-app/plugin\n");
         notices.push_str(include_str!("../../node/LICENSE"));
         if dir.join("THIRD_PARTY_NOTICES").is_file() {
             notices.push('\n');

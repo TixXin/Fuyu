@@ -12,6 +12,7 @@ use crate::{Card, FreshFacts, PluginPatchError};
 use SwitchError::{Busy, Conflict, NotInstalled, Unavailable};
 
 pub type SwitchTask = BoxFuture<'static, Result<SwitchOutcome, SwitchError>>;
+pub type UninstallTask = BoxFuture<'static, Result<(), SwitchError>>;
 
 struct Recorded {
     runtime: PluginRuntime,
@@ -148,6 +149,14 @@ pub(super) fn apply(desk: &Desk, expected: &SwitchSnapshot, action: SwitchAction
             seller.turned_on();
         }
         Ok(outcome)
+    })
+}
+
+pub(super) fn uninstall_checked(desk: &Desk, expected: &SwitchSnapshot, keep_data: bool) -> UninstallTask {
+    let kernel = desk.plugin_kernel();
+    let expected = expected.clone();
+    Box::pin(async move {
+        kernel.ok_or(Unavailable)?.uninstall_checked(&expected, keep_data).await
     })
 }
 

@@ -96,12 +96,12 @@ fn main() {
 
 ## Node 插件
 
-放在 `node/frames.mjs`，用可直接导入 TypeScript 的 Node（如 Node 24）。沿用 [package.json](node/package.json) 的本地开发依赖 `@fuyu/plugin`，从[公开子路径](../../node/package.json)导入 `fake`。直接导入[计数器入口](node/src/index.ts)时，按 [中文](node/text/zh.toml)和[英文](node/text/en.toml)传入文案表。漏传时 `env.text` 会返回键名，点「加一」就找不到按钮。
+放在 `node/frames.mjs`，用可直接导入 TypeScript 的 Node（如 Node 24）。沿用 [package.json](node/package.json) 的本地开发依赖 `@fuyu-app/plugin`，从[公开子路径](../../node/package.json)导入 `fake`。直接导入[计数器入口](node/src/index.ts)时，按 [中文](node/text/zh.toml)和[英文](node/text/en.toml)传入文案表。漏传时 `env.text` 会返回键名，点「加一」就找不到按钮。
 
 ```js
 import assert from 'node:assert/strict'
-import { points, surface } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { points, surface } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import counter from './src/index.ts'
 
 const texts = {

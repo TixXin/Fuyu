@@ -130,6 +130,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.lets_open(by) {
+            return;
+        }
         self.take_over_panel();
         if let Some(page) = page
             && self.host.opens_beside(page, by != OpenedBy::Plugin, cx)
@@ -232,6 +235,7 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.locked = false;
         self.outside.page_ended();
         self.pace.turned(false, now(cx));
         self.close_notice_panel(cx);
@@ -458,7 +462,7 @@ impl Island {
     }
 
     fn panel_hover_blocked(&self) -> bool {
-        self.hover_blocked() || self.banner_blocks_hover() || self.line_only_acts()
+        self.locked || self.hover_blocked() || self.banner_blocks_hover() || self.line_only_acts()
     }
 
     pub(super) fn cancel_blocked_hover(&mut self) {
@@ -609,7 +613,9 @@ impl Island {
     }
 
     pub(crate) fn bar_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.unfold(OpenedBy::Click, window, cx);
+        if !self.locked_shut() {
+            self.unfold(OpenedBy::Click, window, cx);
+        }
     }
 
     pub(crate) fn header_down(
@@ -630,7 +636,7 @@ impl Island {
         let mut presses = std::mem::take(&mut self.presses);
         let click = presses.blank_click(true, || self.back_one_layer(window, cx));
         self.presses = presses;
-        if click == BlankClick::Collapses && self.collapse_rules().on_blank_click() {
+        if click == BlankClick::Collapses && !self.locked && self.collapse_rules().on_blank_click() {
             self.fold(window, cx);
         }
     }

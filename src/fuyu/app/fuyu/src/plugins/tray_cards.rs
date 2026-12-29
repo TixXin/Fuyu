@@ -1,21 +1,46 @@
 use std::collections::HashSet;
 
-use app_kernel::{Kernel, Plugin, Status};
+use app_kernel::{Kernel, Plugin, PluginRecord, Status};
 use app_shell_core::{
-    pages::layout::{PageLayout, arrange},
-    tray::{Command as TrayCommand, Deed as TrayDeed, listed},
+    open::session::OpenedBy,
+    pages::layout::{Dock, PageLayout, arrange},
+    tray::{Command as TrayCommand, Deed as TrayDeed, PageBinding, listed},
 };
 use app_shell_ui::{
-    PageEntry, Standing,
+    Island, PageEntry, Standing,
     tray::{Card, Page as TrayPage, TrayCard, TrayHost},
 };
 use fuyu_api::Point;
-use gpui::{AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui::{AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 use super::{
     bridge::{At, Bridge, Msg},
+    home::HOME,
     pages::standing,
 };
+
+fn binding(entry: &PageEntry, plugins: &[Plugin], previous: &[TrayPage]) -> Option<PageBinding> {
+    let old = previous.iter().find(|page| page.key == entry.key).and_then(|page| page.binding.as_ref());
+    if entry.key == HOME && entry.plugin.is_empty() {
+        return Some(old.filter(|id| id.is_home()).cloned().unwrap_or_else(PageBinding::home));
+    }
+    let plugin = plugins.iter().find(|plugin| plugin.id.as_ref() == entry.plugin.as_str())?;
+    let owner = plugin.manifest.as_ref()?;
+    Some(old.filter(|id| id.belongs_to(owner)).cloned().unwrap_or_else(|| PageBinding::plugin(owner)))
+}
+
+fn current_plugin_page(kernel: &Kernel, plugins: &[Plugin], entry: &PageEntry, binding: &PageBinding) -> bool {
+    let plugin = entry.plugin.as_str();
+    let Some(found) = plugins.iter().find(|one| one.id.as_ref() == plugin) else { return false };
+    let Some(owner) = &found.manifest else { return false };
+    if !binding.belongs_to(owner) {
+        return false;
+    }
+    let Some(PluginRecord::Installed(now)) = kernel.plugin_states().remove(plugin) else { return false };
+    now.saved_on() && !now.paused && !now.update_pending
+        && now.matches_manifest(owner) == Some(true)
+        && now.status.as_ref().and_then(standing).is_some()
+}
 
 impl Bridge {
     pub fn set_tray(&self, card: Entity<TrayCard>, cx: &mut App) {
@@ -35,6 +60,50 @@ impl Bridge {
 
     pub fn on_tray_menu(&self, open: impl Fn(&mut App) + 'static) {
         *self.tray_menu.borrow_mut() = Some(Box::new(open));
+    }
+
+    pub(crate) fn open_tray_page(
+        &self,
+        deed: &TrayDeed,
+        island_on: bool,
+        island: &mut Island,
+        window: &mut Window,
+        cx: &mut Context<Island>,
+        show: impl FnOnce(&mut Island, &mut Window, &mut Context<Island>),
+    ) -> Option<Dock> {
+        let TrayDeed::BoundPage { key, binding } = deed else { return None };
+        let tray = self.tray_card.borrow().clone()?;
+        if !tray.read(cx).offers_page(key, binding, island_on) {
+            return None;
+        }
+        let dock = {
+            let layout = self.tray_layout.borrow();
+            if layout.is_hidden(key) {
+                return None;
+            }
+            layout.dock(key, self.wing_sides())
+        };
+        let kernel = self.kernel()?;
+        let plugins = kernel.plugins();
+        let mut pages: Vec<_> = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        if self.board().is_some() {
+            pages.push(self.home_entry());
+        }
+        let entry = pages.iter().find(|entry| entry.key.as_str() == key)?;
+        if key == HOME {
+            if !entry.plugin.is_empty() || !binding.is_home() {
+                return None;
+            }
+        } else if !current_plugin_page(&kernel, &plugins, entry, binding) {
+            return None;
+        }
+        if dock != Dock::Top {
+            return self.opens_in_a_wing(key, true, cx).then_some(dock);
+        }
+        island.set_pages(pages, cx);
+        show(island, window, cx);
+        island.open_at(Some(key), OpenedBy::Click, window, cx);
+        Some(Dock::Top)
     }
 
     fn tray_at(&self, plugin: &str) -> Option<At> {
@@ -66,7 +135,7 @@ impl Bridge {
         cards
     }
 
-    fn tray_pages(&self, kernel: &Kernel, plugins: &[Plugin]) -> Vec<TrayPage> {
+    fn tray_pages(&self, kernel: &Kernel, plugins: &[Plugin], previous: &[TrayPage]) -> Vec<TrayPage> {
         let mut entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(kernel, plugin)).collect();
         if self.board().is_some() {
             entries.insert(0, self.home_entry());
@@ -78,10 +147,11 @@ impl Bridge {
             .filter(|key| !layout.is_hidden(key))
             .filter_map(|key| {
                 let entry = entries.iter().find(|entry| entry.key.as_ref() == key.as_str())?;
+                let binding = binding(entry, plugins, previous)?;
                 let name = layout.name(&key).map_or_else(|| entry.title.clone(), |name| name.to_owned().into());
                 let icon = layout.icon(&key).filter(|icon| app_kit::has_icon(icon))
                     .map_or_else(|| entry.icon.clone(), |icon| app_kit::icon::IconSource::Name(icon.to_owned().into()));
-                Some(TrayPage { key: entry.key.clone(), name, icon })
+                Some(TrayPage { key: entry.key.clone(), binding: Some(binding), name, icon })
             })
             .collect()
     }
@@ -101,7 +171,7 @@ impl Bridge {
         let (Some(kernel), Some(tray)) = (self.kernel(), self.tray_card.borrow().clone()) else { return };
         let plugins = kernel.plugins();
         let cards = self.tray_cards(&plugins);
-        let pages = self.tray_pages(&kernel, &plugins);
+        let pages = self.tray_pages(&kernel, &plugins, &tray.read(cx).state().pages);
         let commands = self.tray_commands(&kernel);
         tray.update(cx, |card, cx| {
             card.update_state(
@@ -129,6 +199,9 @@ impl Bridge {
 
 impl TrayHost for Bridge {
     fn deed(&self, deed: TrayDeed, cx: &mut App) {
+        if matches!(deed, TrayDeed::Page { .. }) {
+            return;
+        }
         if let TrayDeed::Retry { plugin } = &deed {
             self.retry(plugin.clone(), cx);
         }
@@ -161,5 +234,74 @@ impl TrayHost for Bridge {
         if let Some(open) = self.tray_menu.borrow().as_ref() {
             open(cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::Cell, rc::Rc};
+
+    use app_shell_core::wing::WingSettings;
+    use app_shell_ui::Room;
+    use gpui::{AppContext, TestAppContext};
+
+    use super::*;
+    use crate::offer::fake;
+
+    #[gpui::test]
+    fn a_wing_that_cannot_take_the_request_does_not_open_the_island(cx: &mut TestAppContext) {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let world = {
+            let _inside = runtime.enter();
+            fake::World::new()
+        };
+        let (bridge, _) = Bridge::new(true);
+        bridge.kernel.replace(Some(world.kernel.clone()));
+        let saves = Rc::new(Cell::new(0));
+        let writes = saves.clone();
+        bridge.keeps_wings(move |_, _| writes.set(writes.get() + 1), |_| {}, |_, _, _, _| {});
+        cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+        let host = bridge.clone();
+        let window = cx.add_window(move |_, _| {
+            Island::new(host, Default::default(), Default::default(), Room { width: 1000.0, height: 700.0 })
+        });
+        window.update(cx, |island, window, cx| {
+            bridge.begin_home(|_| {}, island, window, cx);
+            let mut layout = PageLayout::default();
+            layout.set_dock(HOME, Dock::Right);
+            bridge.set_tray_layout(layout, cx);
+            let mut settings = WingSettings::default();
+            settings.right.on = true;
+            bridge.set_wings(settings.clone(), cx);
+            let tray = cx.new(|cx| TrayCard::headless(bridge.clone(), Vec::new(), (0, 0), cx));
+            bridge.set_tray(tray.clone(), cx);
+            let deed = tray.read(cx).state().pages[0].deed();
+            let wing = bridge.wings.all().pop().unwrap();
+            assert!(wing.read(cx).has(HOME));
+            let mut reject = |cx: &mut Context<Island>| {
+                assert!(!wing.read(cx).has(HOME));
+                let result = bridge.open_tray_page(&deed, true, island, window, cx, |_, _, _| panic!("unexpected show"));
+                assert_eq!(result, None);
+                assert!(!wing.read(cx).is_open());
+                assert!(!island.is_open() && island.active_page().is_none());
+            };
+            wing.update(cx, |wing, cx| wing.set_hidden(true, cx));
+            reject(cx);
+            wing.update(cx, |wing, cx| {
+                wing.set_hidden(false, cx);
+                wing.set_settings(settings.clone(), false, cx);
+            });
+            reject(cx);
+            wing.update(cx, |wing, cx| {
+                wing.set_settings(settings, true, cx);
+                wing.set_pages(Vec::new(), Vec::new(), cx);
+            });
+            reject(cx);
+            bridge.tray_card.take();
+            bridge.set_wings(WingSettings::default(), cx);
+        }).unwrap();
+        cx.run_until_parked();
+        assert_eq!(saves.get(), 0);
+        runtime.block_on(world.kernel.close());
     }
 }

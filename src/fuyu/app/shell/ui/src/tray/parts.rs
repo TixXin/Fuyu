@@ -331,9 +331,7 @@ impl TrayCard {
             .gap(theme.space(Size::Xs))
             .child(faint(name, theme).flex_none().pr(theme.space(Size::Xs)));
         for page in self.state.pages.clone() {
-            let deed = Deed::Page {
-                key: page.key.to_string(),
-            };
+            let deed = page.deed();
             let id = format!("page\n{}", page.key).into();
             let says = open_page(&page.name, theme.lang);
             row = row.child(self.picture_button(id, says, page.icon, deed, theme, cx));

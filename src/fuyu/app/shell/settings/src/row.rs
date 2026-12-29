@@ -210,6 +210,12 @@ impl Row {
     fn stored(&self, value: &Value) -> Option<Json> {
         Some(match (self.kind, value) {
             (Kind::Toggle, Value::Flag(on)) => json!(on),
+            (Kind::Slide { min, max, .. }, Value::Number(number)) if matches!(self.path, "peek.wider" | "peek.taller") => {
+                if !number.is_finite() {
+                    return None;
+                }
+                json!(number.round().clamp(min, max) as u16)
+            }
             (Kind::Slide { .. }, Value::Number(number)) => json!(number),
             (Kind::Pick(_) | Kind::Drop(_) | Kind::Held(_) | Kind::Key(_), Value::Text(text)) => {
                 json!(text.as_ref())

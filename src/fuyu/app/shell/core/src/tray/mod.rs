@@ -13,6 +13,7 @@ mod tests;
 pub use card::{
     Asker, Contents, Deed, IslandNow, IslandStep, Part, feature_deed, island_step, parts,
 };
+pub use card::PageBinding;
 pub use cards::{CardOffer, MAX_CARDS, TooManyCards, shown_cards, turn_card};
 pub use commands::{Command, MAX_COMMANDS, listed};
 pub use icon::{Click, KEPT_MS, REOPEN_GUARD_MS, Reopened, clicked, icon_shown, reopened};

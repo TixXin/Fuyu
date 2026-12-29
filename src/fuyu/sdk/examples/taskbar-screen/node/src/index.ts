@@ -1,4 +1,4 @@
-import { definePlugin, IslandV1, points, ScreenV1, surface, view } from '@fuyu/plugin'
+import { definePlugin, IslandV1, points, ScreenV1, surface, view } from '@fuyu-app/plugin'
 
 type State = { ids: string; error: string }
 type Act = 'list' | 'open' | 'panel' | 'hide' | 'show' | 'close' | { ids: string } | { error: string }

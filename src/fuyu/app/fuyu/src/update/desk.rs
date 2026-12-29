@@ -9,10 +9,13 @@ use std::{
 };
 
 use app_market::update::{
-    Channel, Fetch, Offer, Plan, cancel_handoff, check_again, download, failed_version, keep_previous,
-    last_failure, news_of_failure, verify,
+    CategoryKind, Changelog, Channel, Fetch, Offer, Plan, cancel_handoff, check_again, download,
+    failed_version, keep_previous, last_failure, news_of_failure, verify,
 };
-use app_shell_settings::{Last, News, Stage, Undone, Updater};
+use app_shell_settings::{
+    Last, News, Stage, Undone, UpdateCategory, UpdateCategoryKind, UpdateChangeGroup,
+    UpdateChangeItem, UpdateChangelog, Updater,
+};
 use app_system_base::clock::wall_ms;
 use semver::Version;
 
@@ -49,7 +52,7 @@ pub enum State {
     Idle,
     Checking,
     Downloading(String),
-    Ready(Offer, PathBuf),
+    Ready(Box<Offer>, PathBuf),
     Portable(String),
     Installing(String),
 }
@@ -73,13 +76,19 @@ enum Ask {
     Install(String),
     Browse(String),
     Channel(Channel),
+    Refresh,
 }
 
 #[derive(Default)]
 struct Shown {
     state: State,
+    offer: Option<Offer>,
     last: Last,
     beta: bool,
+    skipped: Option<String>,
+    snoozed: Option<String>,
+    progress: Option<u8>,
+    chinese: bool,
 }
 
 fn lock(shown: &Mutex<Shown>) -> std::sync::MutexGuard<'_, Shown> {
@@ -94,6 +103,33 @@ pub struct Updates {
 }
 
 pub const CHOSEN: &str = "channel";
+const SKIPPED: &str = "skipped";
+
+fn localize_changelog(changelog: &Changelog, chinese: bool) -> UpdateChangelog {
+    UpdateChangelog {
+        summary: changelog.summary.as_ref().map(|t| t.text(chinese).to_owned()).unwrap_or_default(),
+        notice: changelog.notice.as_ref().map(|t| t.text(chinese).to_owned()).unwrap_or_default(),
+        categories: changelog.categories.iter().map(|cat| UpdateCategory {
+            kind: match cat.kind {
+                CategoryKind::Added => UpdateCategoryKind::Added,
+                CategoryKind::Improved => UpdateCategoryKind::Improved,
+                CategoryKind::Fixed => UpdateCategoryKind::Fixed,
+            },
+            groups: cat.groups.iter().map(|group| UpdateChangeGroup {
+                name: group.name.as_ref().map(|t| t.text(chinese).to_owned()).unwrap_or_default(),
+                items: group.items.iter().map(|item| UpdateChangeItem {
+                    title: item.title.text(chinese).to_owned(),
+                    detail: item.detail.as_ref().map(|t| t.text(chinese).to_owned()).unwrap_or_default(),
+                    platforms: item.platforms.clone(),
+                    path: item.path.as_ref().map(|t| t.text(chinese).to_owned()).unwrap_or_default(),
+                    default_off: item.default_off,
+                    highlight: item.highlight,
+                }).collect(),
+            }).collect(),
+        }).collect(),
+        known_issues: changelog.known_issues.iter().map(|t| t.text(chinese).to_owned()).collect(),
+    }
+}
 
 impl Updater for Updates {
     fn news(&self) -> News {
@@ -101,15 +137,35 @@ impl Updater for Updates {
             .filter(|(version, _)| Version::parse(version).ok() > Version::parse(VERSION).ok())
             .map(|(version, installed)| Undone { version, installed });
         let shown = lock(&self.shown);
-        let stage = match &shown.state {
-            State::Idle => Stage::Idle,
-            State::Checking => Stage::Checking,
-            State::Downloading(version) => Stage::Downloading(version.clone()),
-            State::Ready(offer, _) => Stage::Ready(offer.version.to_string()),
-            State::Portable(version) => Stage::Portable(version.clone()),
-            State::Installing(version) => Stage::Installing(version.clone()),
+        let (stage, active_version) = match &shown.state {
+            State::Idle => (Stage::Idle, None),
+            State::Checking => (Stage::Checking, None),
+            State::Downloading(version) => (Stage::Downloading(version.clone()), Some(version.as_str())),
+            State::Ready(offer, _) => (Stage::Ready(offer.version.to_string()), Some("")),
+            State::Portable(version) => (Stage::Portable(version.clone()), Some(version.as_str())),
+            State::Installing(version) => (Stage::Installing(version.clone()), Some(version.as_str())),
         };
-        News { stage, beta: shown.beta, last: shown.last.clone(), undone }
+        let active_owned = match &shown.state {
+            State::Ready(offer, _) => Some(offer.version.to_string()),
+            _ => active_version.map(str::to_owned),
+        };
+        let snoozed = active_owned.as_deref().is_some_and(|v| shown.snoozed.as_deref() == Some(v));
+        let (published_at, changelog) = shown
+            .offer
+            .as_ref()
+            .map(|offer| (offer.published_at.clone(), localize_changelog(&offer.changelog, shown.chinese)))
+            .unwrap_or_default();
+        News {
+            stage,
+            beta: shown.beta,
+            last: shown.last.clone(),
+            undone,
+            published_at,
+            changelog,
+            skipped: shown.skipped.clone(),
+            snoozed,
+            progress: shown.progress,
+        }
     }
 
     fn pick(&self, version: Option<String>) {
@@ -125,12 +181,44 @@ impl Updater for Updates {
         let _ = self.asks.send(Ask::Channel(channel));
         Ok(())
     }
+
+    fn skip(&self, version: Option<String>) -> Result<(), String> {
+        let file = self.work.join(SKIPPED);
+        match &version {
+            Some(version) => {
+                std::fs::create_dir_all(&self.work)
+                    .and_then(|()| std::fs::write(&file, version))
+                    .map_err(|error| error.to_string())?;
+            }
+            None => match std::fs::remove_file(&file) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.to_string()),
+                _ => {}
+            },
+        }
+        lock(&self.shown).skipped = version;
+        let _ = self.asks.send(Ask::Refresh);
+        Ok(())
+    }
+
+    fn snooze(&self, version: String) {
+        lock(&self.shown).snoozed = Some(version);
+        let _ = self.asks.send(Ask::Refresh);
+    }
 }
 
 impl Updates {
     pub fn start(setup: Setup, outside: impl Outside) -> io::Result<Self> {
         let (asks, asked) = mpsc::channel();
-        let shown = Arc::new(Mutex::new(Shown { beta: setup.channel == Channel::Beta, ..Shown::default() }));
+        let skipped = std::fs::read_to_string(setup.work.join(SKIPPED))
+            .ok()
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty());
+        let shown = Arc::new(Mutex::new(Shown {
+            beta: setup.channel == Channel::Beta,
+            skipped,
+            chinese: true,
+            ..Shown::default()
+        }));
         let work = setup.work.clone();
         let mut desk = Desk { setup, outside, shown: Arc::clone(&shown), failures: 0 };
         let run = move || {
@@ -167,6 +255,23 @@ impl Updates {
 
     pub fn state(&self) -> State {
         lock(&self.shown).state.clone()
+    }
+
+    pub fn speak(&self, chinese: bool) {
+        lock(&self.shown).chinese = chinese;
+    }
+
+    pub fn summary_line(&self, chinese: bool) -> String {
+        lock(&self.shown)
+            .offer
+            .as_ref()
+            .map(|offer| offer.changelog.summary_line(chinese))
+            .unwrap_or_default()
+    }
+
+    pub fn is_quieted(&self, version: &str) -> bool {
+        let shown = lock(&self.shown);
+        shown.skipped.as_deref() == Some(version) || shown.snoozed.as_deref() == Some(version)
     }
 
     pub fn waiting(&self) -> Option<String> {
@@ -277,7 +382,11 @@ impl<O: Outside> Desk<O> {
         let version = offer.version.to_string();
         let known = matches!(&before, State::Ready(held, _) if held.version == offer.version)
             || before == State::Portable(version.clone());
-        lock(&self.shown).last = Last::Never;
+        {
+            let mut shown = lock(&self.shown);
+            shown.last = Last::Never;
+            shown.offer = Some(offer.clone());
+        }
         if matches!(&before, State::Ready(held, _) if held.version == offer.version && held.signature == offer.signature && held.companions == offer.companions) {
             self.set(before);
             return EVERY;
@@ -298,7 +407,7 @@ impl<O: Outside> Desk<O> {
         match download(fetch.as_ref(), &offer, &self.setup.endpoints.mirrors, &self.setup.key, &folder) {
             Ok(installer) => {
                 self.failures = 0;
-                self.set(State::Ready(offer, installer));
+                self.set(State::Ready(Box::new(offer), installer));
                 if asked || !known {
                     self.outside.say(Said::Ready(version));
                 }
@@ -340,6 +449,7 @@ impl<O: Outside> Desk<O> {
     fn picked(&mut self, ask: Ask) -> Option<Duration> {
         match (ask, self.state()) {
             (_, State::Installing(_)) => {}
+            (Ask::Refresh, _) => self.outside.say(Said::Moved),
             (Ask::Channel(channel), _) => return Some(self.turn_to(channel)),
             (Ask::Check, State::Idle) => {
                 self.look(true);

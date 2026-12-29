@@ -1,4 +1,4 @@
-use gpui::{App, Entity, SharedString};
+use gpui::{App, Entity, Hsla, SharedString};
 
 use crate::{control::{Draw, Opt, Press}, icon::IconSource, input::Limits, live::Live, theme::Tone, words::{Lang, Word}};
 
@@ -163,11 +163,12 @@ pub struct Field {
     pub beside: bool,
     pub go: SharedString,
     pub icon: Option<IconSource>,
+    pub inherited: Option<Hsla>,
 }
 
 impl Field {
     pub fn new(key: impl Into<SharedString>, title: impl Into<SharedString>, control: Control) -> Self {
-        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), wrong: SharedString::default(), new: false, beside: false, go: SharedString::default(), icon: None }
+        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), wrong: SharedString::default(), new: false, beside: false, go: SharedString::default(), icon: None, inherited: None }
     }
 
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {

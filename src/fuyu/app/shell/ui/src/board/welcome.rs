@@ -1,8 +1,10 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Radius, Size, Theme,
+    Lang, Radius, Size, Theme, Tone,
     button::{Button, ButtonStyle},
+    icon::Icon,
+    unit,
 };
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
@@ -125,6 +127,9 @@ impl Board {
             return board;
         }
         let empty = self.layout.items.is_empty();
+        let room = (px(self.room.width as f32), px(self.room.height as f32));
+        let reviewing = self.can_review() && self.restoration.as_ref().is_some_and(Restoration::visible);
+        let fill = (!reviewing).then_some(room.1);
         let (together, body) = if let Some(step) = self.step_card(theme, window, cx) {
             (!empty, Some(step))
         } else {
@@ -132,12 +137,10 @@ impl Board {
                 here.card(theme.lang, empty, !self.kinds.is_empty()).map(|card| (here, card))
             });
             let together = card.as_ref().is_none_or(|(_, card)| card.above_board);
-            (together, card.map(|(here, card)| here.body(card, theme)))
+            (together, card.map(|(here, card)| here.body(card, theme, fill)))
         };
-        let room = (px(self.room.width as f32), px(self.room.height as f32));
-        if self.can_review()
+        if reviewing
             && let Some(review) = &mut self.restoration
-            && review.visible()
         {
             return review.sheet(theme, room, body.map(|(_, body)| body), together.then_some(board));
         }
@@ -156,11 +159,18 @@ impl Board {
 }
 
 impl Arrival {
-    fn body(&self, card: Card, theme: &Theme) -> (SharedString, AnyElement) {
+    fn body(&self, card: Card, theme: &Theme, fill: Option<gpui::Pixels>) -> (SharedString, AnyElement) {
         let send = Rc::clone(&self.send);
+        let centered = card.centered;
         let buttons = card.buttons.into_iter().map(|item| {
             let deliver = Rc::clone(&send);
-            let style = if item.primary { ButtonStyle::Primary } else { ButtonStyle::Plain };
+            let style = if item.primary {
+                ButtonStyle::Primary
+            } else if centered {
+                ButtonStyle::Ghost
+            } else {
+                ButtonStyle::Plain
+            };
             let id = SharedString::from(format!("welcome-{:?}", item.action));
             let mut button = Button::new(id, item.label)
                 .size(Size::S)
@@ -175,6 +185,54 @@ impl Arrival {
             }
             button
         });
+        let title: SharedString = card.title.into();
+        if centered {
+            let badge = card.icon.map(|(name, tone)| {
+                let (bg, border) = match tone {
+                    Tone::Accent => (theme.colors.accent.opacity(0.14), theme.colors.accent.opacity(0.32)),
+                    Tone::Danger => (theme.colors.danger.opacity(0.14), theme.colors.danger.opacity(0.32)),
+                    _ => (theme.colors.hover, theme.colors.line),
+                };
+                div()
+                    .size(unit(44.0))
+                    .mb(theme.space(Size::Xs))
+                    .rounded(theme.radius(Radius::Large))
+                    .bg(bg)
+                    .border_1()
+                    .border_color(border)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(Icon::new(name).size(Size::L).paint(tone))
+            });
+            let body = div()
+                .w_full()
+                .when_some(fill, |made, height| made.min_h(height))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .text_center()
+                .gap(theme.space(Size::S))
+                .px(theme.space(Size::Xl))
+                .py(unit(20.0))
+                .children(badge)
+                .child(div().max_w_full().font_weight(FontWeight::SEMIBOLD).child(title.clone()))
+                .children(card.lines.into_iter().map(|text| {
+                    div().max_w(unit(380.0)).text_color(theme.colors.dim).child(SharedString::from(text))
+                }))
+                .child(
+                    div()
+                        .mt(theme.space(Size::Xs))
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_center()
+                        .gap(theme.space(Size::Xs))
+                        .children(buttons),
+                );
+            return (title, body.into_any_element());
+        }
         let demo = card.demo.map(|expanded| {
             let mut preview = div()
                 .flex()
@@ -193,7 +251,6 @@ impl Arrival {
             }
             div().flex().justify_center().child(preview)
         });
-        let title: SharedString = card.title.into();
         let body = div()
             .flex()
             .flex_col()
@@ -226,6 +283,8 @@ struct Card {
     lines: Vec<String>,
     buttons: Vec<Item>,
     above_board: bool,
+    centered: bool,
+    icon: Option<(&'static str, Tone)>,
     demo: Option<bool>,
 }
 
@@ -356,25 +415,48 @@ impl Arrival {
             Welcome::Idle if !empty && self.inventory == Inventory::Active => return None,
             Welcome::Idle => {
                 card.above_board = !empty;
+                card.centered = empty;
                 match self.inventory {
                     Inventory::Disabled => {
-                        card.title = text("插件都已停用", "All plugins are off");
+                        card.icon = Some(("power", Tone::Dim));
+                        card.title = text("插件已全部停用", "All plugins are off");
+                        line("重新开启需要的插件，首页小组件就会自动恢复。", "Turn plugins back on to restore your Home widgets.");
                         card.button(Action::Plugins, text("管理插件", "Manage plugins"));
+                        card.button(Action::Market, market);
                     }
                     Inventory::Broken => {
+                        card.icon = Some(("triangle-alert", Tone::Danger));
                         card.title = text("插件未能正常运行", "Plugins could not run");
+                        line("到设置里看看出了什么问题，或去市场重新安装。", "Check what happened in Settings, or reinstall from the market.");
                         card.button(Action::Trouble, trouble);
+                        card.button(Action::Market, market);
                     }
-                    _ if self.chosen && empty && !can_add => card.title = Word::Cleared.text(lang).to_owned(),
-                    Inventory::None => card.title = text("还没有插件", "No plugins yet"),
+                    _ if self.chosen && empty && !can_add => {
+                        card.icon = Some(("grid-2x2-plus", Tone::Dim));
+                        card.title = Word::Cleared.text(lang).to_owned();
+                        line("装上带小组件的插件后，就可以加到这里。", "Install a plugin with widgets to add them back here.");
+                        card.button(Action::Market, market);
+                    }
+                    Inventory::None => {
+                        card.icon = Some(("grid-2x2-plus", Tone::Accent));
+                        card.title = text("给浮屿装几个插件", "Add plugins to Fuyu");
+                        line("所有功能都以插件形式按需安装，去市场挑几个顺手的工具吧。", "Every feature is a lightweight plugin. Pick the tools you use from the market.");
+                        card.button(Action::Market, market);
+                        if !self.chosen {
+                            card.button(Action::Guide, guide);
+                        }
+                    }
                     Inventory::Active if can_add => return None,
-                    Inventory::Active => card.title = text("已装的插件没有组件", "Your plugins have no widgets"),
+                    Inventory::Active => {
+                        card.icon = Some(("grid-2x2-plus", Tone::Accent));
+                        card.title = text("给首页添点小组件", "Add widgets to Home");
+                        line("当前已装插件不含首页卡片，去市场挑几个待办、日历或 AI 会话吧。", "Your installed plugins don't include Home cards yet. Pick Tasks, Calendar, or AI Sessions from the market.");
+                        card.button(Action::Market, market);
+                        if !self.chosen {
+                            card.button(Action::Guide, guide);
+                        }
+                    }
                     Inventory::Loading => return None,
-                }
-                card.button(Action::Market, market);
-                card.button(Action::File, file);
-                if !self.chosen {
-                    card.button(Action::Guide, guide);
                 }
             }
         }

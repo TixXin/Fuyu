@@ -6,6 +6,8 @@ use app_kit::{
 };
 use gpui::SharedString;
 
+use app_shell_core::settings::Side;
+
 use super::{SettingsLayout, ways};
 #[cfg(test)]
 use super::known::Known;
@@ -26,6 +28,7 @@ pub(super) const TEXT: &str = "text";
 pub(super) const PLACE: &str = "place";
 pub(super) const DEMO: &str = "demo";
 pub(super) const BAR: &str = "bar";
+pub(super) const GLANCE_SIZE: &str = "glance";
 pub(super) const MOTION: &str = "motion";
 pub(super) const MATERIAL: &str = "look-material";
 pub(super) const COLORS: &str = "look-colors";
@@ -37,16 +40,15 @@ pub(super) const SOURCES: &str = "notice-sources";
 pub(super) const PLUGIN_KEYS: &str = "plugin-keys";
 pub(super) const WINDOW_KEYS: &str = "window-keys";
 const PLUGIN: &str = "plugin:";
-pub(super) const CORE: &str = "core-plugins";
-pub(super) const OTHER: &str = "other-plugins";
+pub(super) const PLUGIN_LIST: &str = "plugin-list";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
 pub(super) const PAGES: [Page; 15] = [
     (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
     (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
-    (CORE, "blocks", Word::TabCorePlugins, &[PLUGINS]),
-    (OTHER, "puzzle", Word::TabOtherPlugins, &[PLUGINS]),
+    (PLUGIN_LIST, "blocks", Word::TabPlugins, &[PLUGINS]),
+    (MARKET, "package", Word::TabMarket, &[MARKET]),
     (LAYOUT, "layout-panel-left", Word::TabLayout, &[LAYOUT]),
     (WINGS, "panel-right", Word::TabWings, &[WINGS]),
     (DESKTOP, "layout-grid", Word::TabDesktop, &[DESKTOP]),
@@ -65,6 +67,7 @@ pub(super) const INSIDE: [(&str, Page); 20] = [
     (HOME, (DEMO, "play", Word::TabDemo, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
+    (HOME, (GLANCE_SIZE, "scaling", Word::TabGlanceSize, &["glance"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
     (HOME, (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"])),
     (LOOK, (MATERIAL, "layers", Word::Materials, &[])),
@@ -78,7 +81,6 @@ pub(super) const INSIDE: [(&str, Page); 20] = [
     (NOTICES, (SOURCES, "bell-ring", Word::NoticeSources, &[NOTICES])),
     (SHORTCUTS, (PLUGIN_KEYS, "blocks", Word::TabPluginKeys, &[SHORTCUTS])),
     (SHORTCUTS, (WINDOW_KEYS, "app-window", Word::KeysHere, &[])),
-    (OTHER, (MARKET, "package", Word::TabMarket, &[MARKET])),
 ];
 pub(super) const ABOUT_ID: &str = "about";
 pub(super) const ABOUT: Page = (ABOUT_ID, "info", Word::TabAbout, &[UPDATES]);
@@ -92,7 +94,7 @@ fn listed(id: &str) -> Option<Page> {
 }
 
 pub(super) fn inside(page: &str) -> impl Iterator<Item = Page> + use<'_> {
-    INSIDE.iter().filter(move |(above, inner)| *above == page && inner.0 != MARKET && !is_deep(inner.0)).map(|(_, inner)| *inner)
+    INSIDE.iter().filter(move |(above, inner)| *above == page && (!is_deep(inner.0) || is_linked(inner.0))).map(|(_, inner)| *inner)
 }
 
 fn known(id: &str) -> Option<Page> {
@@ -120,7 +122,11 @@ pub(super) fn is_look(page: &str) -> bool {
 }
 
 pub(super) fn is_deep(page: &str) -> bool {
-    matches!(page, MATERIAL | COLORS | FADE | OPENING | CLOSING | TUCK)
+    matches!(page, MATERIAL | COLORS | FADE | OPENING | CLOSING | TUCK) || is_linked(page)
+}
+
+pub(super) fn is_linked(page: &str) -> bool {
+    matches!(page, GESTURES | super::open_apps::PAGE)
 }
 
 pub(super) fn has_ways(page: &str) -> bool {
@@ -148,12 +154,28 @@ pub(super) fn tab_of(page: &str) -> &str {
     if is_deep(page) { INSIDE.iter().find(|(_, inner)| inner.0 == page).map_or(page, |(above, _)| above) } else { page }
 }
 
+pub(super) fn is_size(page: &str) -> bool {
+    matches!(page, BAR | OPEN_PANEL | GLANCE_SIZE)
+}
+
+pub(super) fn size_of(side: Side) -> &'static str {
+    match side {
+        Side::Closed => BAR,
+        Side::Peek => GLANCE_SIZE,
+        Side::Open => OPEN_PANEL,
+    }
+}
+
 pub(super) fn is_notices(page: &str) -> bool {
     matches!(page, NOTICES | SOURCES)
 }
 
 pub(super) fn is_shortcuts(page: &str) -> bool {
     matches!(page, SHORTCUTS | PLUGIN_KEYS)
+}
+
+pub(super) fn is_shortcut_area(page: &str) -> bool {
+    matches!(page, SHORTCUTS | PLUGIN_KEYS | WINDOW_KEYS)
 }
 
 pub(super) fn has_above(page: &str) -> bool {
@@ -187,7 +209,7 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
         _ if field.starts_with("peek.") => OPENING,
         _ if field.starts_with("collapse_by_page.") => CLOSING,
         _ if field.starts_with("tuck.") => TUCK,
-        "arrows" | "swipe" => GESTURES,
+        "arrows" | "swipe" | "hover_switch" | "hover_switch_delay_ms" | "wheel_switch" | "wheel_modifier" => GESTURES,
         _ if field.starts_with("gestures.") => GESTURES,
         _ => return None,
     })
@@ -202,7 +224,7 @@ pub(super) fn top_of(page: &str) -> &str {
 }
 
 pub(super) fn is_same_place(one: &str, other: &str) -> bool {
-    one == other || is_tab(one) && is_tab(other)
+    one == other || is_tab(one) && is_tab(other) || is_shortcut_area(one) && is_shortcut_area(other)
 }
 
 pub(super) fn stays(page: &str, key: &str) -> bool {
@@ -250,23 +272,17 @@ pub(super) fn plugin_of(page: &str) -> Option<&str> {
     page.strip_prefix(PLUGIN)
 }
 
-fn category(card: Option<&Card>) -> &'static str {
-    if card.is_some_and(|card| card.official) { CORE } else { OTHER }
-}
-
-pub(super) fn above(page: &str, cards: &[Card]) -> Option<&'static str> {
+pub(super) fn above(page: &str) -> Option<&'static str> {
     if let Some((above, _)) = INSIDE.iter().find(|(_, inner)| inner.0 == page) {
         return Some(above);
     }
-    let plugin = plugin_of(page)?;
-    let card = cards.iter().find(|card| card.plugin == plugin);
-    Some(category(card))
+    plugin_of(page).map(|_| PLUGIN_LIST)
 }
 
 pub(super) fn trail(page: &str, cards: &[Card], lang: Lang, layout: &SettingsLayout) -> Vec<(SharedString, SharedString)> {
     let page = if has_above(page) { page } else { HOME };
     let mut trail = vec![(HOME.into(), layout.label("settings", Word::Settings, lang))];
-    if let Some(above) = above(page, cards) {
+    if let Some(above) = above(page) {
         if is_tab(above) {
             trail.push((HOME.into(), title(HOME, cards, lang, layout)));
         }

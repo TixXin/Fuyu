@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+import { runLogged } from "./build-log.mjs";
 
 const LIVE = "src/fuyu/app/shell/settings/live.json";
 const BUNDLE = "src/fuyu/app/packaging/bundled.json";
@@ -195,15 +196,15 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
     rmSync(stage, { recursive: true, force: true });
     const command = [...args, "--stage", stage, "--part", part];
     for (const name of selected) command.push("--plugin", name);
-    const child = spawn(process.execPath, command, { cwd: root, env: buildEnv, stdio: "inherit" });
-    const done = new Promise((resolve) => {
-      child.once("error", (error) => {
-        console.error("[dev:next]", error.message);
-        resolve(1);
-      });
-      child.once("exit", (code) => resolve(code));
+    let spawned;
+    const done = runLogged(process.execPath, command, {
+      cwd: root,
+      env: buildEnv,
+      dev,
+      part,
+      onSpawn: (child) => { spawned = child; },
     });
-    builder = { child, done };
+    builder = { child: spawned, done };
     const status = await done;
     builder = undefined;
     if (closing) return;

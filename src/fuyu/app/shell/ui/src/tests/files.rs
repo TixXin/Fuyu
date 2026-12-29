@@ -126,7 +126,7 @@ fn files_do_nothing_while_nobody_takes_them(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_first_page_of_the_users_order_that_can_take_files_is_opened(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.layout.order = ["c", "b", "a"].map(str::to_owned).to_vec();
     settings.layout.set_hidden("c", true);
     let mut bench = bench_with(cx, settings);
@@ -148,7 +148,7 @@ fn the_first_page_of_the_users_order_that_can_take_files_is_opened(cx: &mut Test
         },
     ];
     bench.ask(|island, _, cx| {
-        island.set_settings(IslandSettings::default(), cx);
+        island.set_settings(crate::tests::plain(), cx);
         island.set_pages(pages, cx);
     });
     drag(&mut bench, BAR);
@@ -183,7 +183,7 @@ fn an_open_page_makes_way_only_when_no_page_takes_files(cx: &mut TestAppContext)
 fn told_not_to_open_the_bar_makes_way_and_an_open_page_still_takes_files(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         opens_for_files: false,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     takes(&mut bench, &["b"]);

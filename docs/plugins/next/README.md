@@ -21,6 +21,14 @@
 
 用 macOS 终端或 Bash 时先设 `SDK`、`APP` 两个变量。PowerShell 用 `$SDK`、`$APP`。需要用到路径的终端都要设变量。Rust 路线先另开终端启动主程序，退出安全模式。Node 的模拟预览不用开主程序。
 
+**不想下载源码时**，Rust 插件这样装命令行（要先装好 Rust；开发包还没发到 crates.io）：
+
+```sh
+cargo install --git https://github.com/TixXin/fuyu fuyu-command --locked
+```
+
+之后 `fuyu plugin new` 不带 `--sdk`，生成的项目直接从这个仓库取开发包，版本记在 `Cargo.lock` 里，记得一起提交。下面命令里的 `--sdk "$SDK"` 可以去掉。Node 开发包还没发布，仍要下载源码并带 `--sdk`。
+
 ## Rust 插件
 
 ```sh
@@ -60,8 +68,8 @@ fuyu plugin dev
 等第一次打包完成。在 `node-count` 下新建 `preview.mjs`。这里沿用 [SDK 的模拟点击](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/GUIDE.md#L479-L492)和[取按钮文字的样例](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/test/runtime.test.mjs#L79-L90)。
 
 ```js
-import { page } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { page } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import counter from './target/fuyu/node-count/plugin.mjs'
 
 const host = fake(counter).locale('zh-CN').start()

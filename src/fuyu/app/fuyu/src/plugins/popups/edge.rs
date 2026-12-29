@@ -1,3 +1,10 @@
+mod monitor;
+mod preference;
+mod update;
+
+pub(super) use monitor::{Dock, Target};
+pub(super) use preference::Declaration;
+
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use app_kernel::{Kernel, Status};
@@ -5,12 +12,11 @@ use app_kit::{Size as Step, Theme, scope};
 use app_shell_core::{place::{Edge, Rect}, popup::{Anchor, EdgeBar, EdgeOwner, WindowStyle}};
 use app_shell_native::keeps_out_of_pictures;
 use app_shell_ui::{Popup, PopupSpec, Stays};
-use fuyu_api::{Caller, Failure, PointEntry, Signal, SignalKind};
+use fuyu_api::{Failure, PointEntry};
 use fuyu_contracts_island::{EdgeSide, EdgeWindow, WindowAt, WindowKind};
-use fuyu_system_capture::screen::{Displays, ScreenV1};
-use futures::{StreamExt, channel::mpsc};
+use fuyu_system_capture::screen::Displays;
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, canvas, div, size,
 };
 
@@ -76,14 +82,17 @@ impl Plan {
         };
         drop(info);
         let native = bridge.places.connected.get();
-        let dock = self.edge.map(|bar| bridge.kernel().map(|kernel| (bar, kernel)).ok_or_else(missing)).transpose()?;
+        let dock = self.edge.map(|bar| {
+            let dock = host.edge.as_ref().ok_or_else(missing)?;
+            Ok::<_, Failure>((bar, dock, bridge.kernel().ok_or_else(missing)?))
+        }).transpose()?;
         let popup = cx.new(|cx| {
             let mut popup = Popup::new(spec, host.clone(), cx).managed(style, native);
             popup.hide_from_capture(private);
-            let Some((bar, kernel)) = dock else { return popup };
-            let mut popup = popup.on_edge(bar, self.display.is_some());
+            let Some((bar, dock, kernel)) = dock else { return popup };
+            let mut popup = popup.on_edge(bar, dock.waiting());
             if self.auto_hide || self.resizable {
-                let check = owner(Arc::clone(&kernel), host.at.clone(), self.clone());
+                let check = owner(Arc::clone(&kernel), host.at.clone(), dock.declared.clone());
                 if self.auto_hide {
                     popup = popup.auto_hide_edge(check.clone());
                 }
@@ -91,7 +100,7 @@ impl Plan {
                     popup = popup.resizable_edge(check);
                 }
             }
-            watch(kernel, self.display, cx);
+            dock.start(kernel, host, cx);
             popup
         });
         if let Some((_, source)) = parent {
@@ -102,7 +111,7 @@ impl Plan {
     }
 }
 
-fn owner(kernel: Arc<Kernel>, at: At, declared: Plan) -> impl Fn(bool) -> EdgeOwner + Clone {
+fn owner(kernel: Arc<Kernel>, at: At, declared: Declaration) -> impl Fn(bool) -> EdgeOwner + Clone {
     let current = {
         let kernel = Arc::clone(&kernel);
         let plugin = at.plugin.clone();
@@ -125,7 +134,7 @@ fn owner(kernel: Arc<Kernel>, at: At, declared: Plan) -> impl Fn(bool) -> EdgeOw
         }
         let id = at.surface.id.split('#').next().unwrap_or_default();
         let plan = manifest.points.iter().find(|point| point.kind == fuyu_api::Point::Window && point.id == id)
-            .and_then(|point| Plan::new(point, None, |_| Anchor::Center).ok());
+            .and_then(|point| Declaration::read(point, &at, &manifest).ok().flatten());
         if plan.as_ref() == Some(&declared) {
             *previous.borrow_mut() = Some(next);
             EdgeOwner::Paused
@@ -147,41 +156,8 @@ fn layout(edge: &EdgeWindow) -> Result<EdgeBar, Failure> {
 }
 
 fn selected(displays: &Displays, id: &str) -> Option<Rect> {
-    let area = displays.displays.iter().find(|display| display.id == id)?.bounds;
+    let area = displays.displays.iter().find(|display| display.id.eq_ignore_ascii_case(id))?.bounds;
     Some(Rect::new(area.x, area.y, area.width, area.height))
-}
-
-fn watch(kernel: Arc<Kernel>, display: Option<String>, cx: &mut Context<Popup>) {
-    let (send, mut events) = mpsc::unbounded();
-    let changed = send.clone();
-    let screens = kernel.listen(ScreenV1::displays(), &(), move |all| {
-        _ = changed.unbounded_send(Some(all));
-    }).inspect_err(|why| log::warn!("cannot watch displays for edge windows: {why}"));
-    if display.is_some() {
-        _ = send.unbounded_send(None);
-    }
-    let wake = Signal::<(), ()>::new("power/v1", "wake", SignalKind::Event);
-    let power = kernel.listen(wake, &(), move |()| {
-        _ = send.unbounded_send(None);
-    }).inspect_err(|why| log::warn!("cannot watch resume for edge windows: {why}"));
-    let task = cx.spawn(async move |popup, cx| {
-        let _subscriptions = (screens, power);
-        while let Some(event) = events.next().await {
-            let area = if let Some(id) = display.as_deref() {
-                let all = match event {
-                    Some(all) => Some(all),
-                    None => kernel.service::<ScreenV1>().displays(Caller::new(), ()).await.ok(),
-                };
-                all.and_then(|all| selected(&all, id))
-            } else {
-                None
-            };
-            if popup.update(cx, |popup, cx| popup.edge_screen(area, cx)).is_err() {
-                break;
-            }
-        }
-    });
-    cx.on_release(move |_, _| drop(task)).detach();
 }
 
 impl Bridge {

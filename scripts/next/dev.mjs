@@ -4,6 +4,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { runLogged } from "./build-log.mjs";
 import { requireIdle, watchDevelopment } from "./watch.mjs";
 
 const HERE = fileURLToPath(import.meta.url);
@@ -248,7 +249,8 @@ async function main() {
     });
   }
   try {
-    run(process.execPath, args, env);
+    const code = await runLogged(process.execPath, args, { cwd: ROOT, env: buildEnvironment(env), dev: DEV, part: "all" });
+    if (code !== 0) throw new Error(`${process.execPath} ${args.join(" ")} 没成功（${code}）`);
   } catch (error) {
     if (!launch || !existsSync(join(DEV, PROGRAM))) throw error;
     console.error(`[dev:next] 这次没编过（可能有会话正改到一半），先开上次编好的那份。${error.message}`);

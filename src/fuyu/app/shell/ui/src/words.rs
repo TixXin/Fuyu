@@ -45,12 +45,16 @@ words! {
     Open: "展开浮屿", "Open Fuyu";
     Fold: "收起", "Close";
     Settings: "设置", "Settings";
+    UpdateAvailable: "查看更新", "View update";
     PauseNotices: "暂停提醒", "Pause notifications";
     ResumeNotices: "恢复提醒", "Resume notifications";
     PauseDuringQuiet: "勿扰中，可手动暂停", "Do Not Disturb is on. Pause manually";
     EndManualPause: "取消手动暂停，勿扰仍开", "End manual pause. Do Not Disturb stays on";
     FreshSettings: "新设置", "New settings";
     Tuck: "收到屏幕边上", "Hide at the edge";
+    LockOpen: "锁住展开", "Lock open";
+    Unlock: "解锁", "Unlock";
+    LockedShut: "已锁住，悬停不再展开", "Locked. Hovering will not open it";
     Close: "关闭", "Close";
     Pin: "固定在桌面上", "Keep open";
     Unpin: "取消固定", "Stop keeping open";

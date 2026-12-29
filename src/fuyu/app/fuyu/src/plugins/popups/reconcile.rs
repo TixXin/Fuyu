@@ -3,15 +3,15 @@ use std::rc::Rc;
 use app_kernel::{OpenGuard, OpenTarget, Plugin, Status};
 use app_shell_ui::{Popup, Stays};
 use fuyu_api::{Failure, Point, PointEntry};
-use fuyu_contracts_island::{EdgeWindow, UpdateWindow, WindowKind};
+use fuyu_contracts_island::{UpdateWindow, WindowKind};
 use gpui::App;
 
-use super::{At, Bridge, Held, Inside, Native, busy, menu_anchor, missing};
+use super::{At, Bridge, Held, Inside, Native, busy, edge, menu_anchor, missing};
 
 pub(super) struct Checked {
     pub(super) at: At,
     pub(super) point: PointEntry,
-    pub(super) edge: Option<EdgeWindow>,
+    pub(super) edge: Option<edge::Declaration>,
     pub(super) existing: Option<Held>,
     pub(super) opening: Option<OpenTarget>,
     pub(super) quiet: bool,
@@ -34,14 +34,12 @@ fn point<'a>(owner: Option<&'a Plugin>, at: &At) -> Result<&'a PointEntry, Failu
     Ok(point)
 }
 
-type Declaration<'a> = Result<(&'a PointEntry, Option<EdgeWindow>), Failure>;
+type Declaration<'a> = Result<(&'a PointEntry, Option<edge::Declaration>), Failure>;
 
 fn declaration<'a>(owner: Option<&'a Plugin>, at: &At) -> Declaration<'a> {
     let point = point(owner, at)?;
-    let mut edge = EdgeWindow::of(point)?;
-    if let Some(bar) = &mut edge && bar.display.as_deref() == Some("primary") {
-        bar.display = None;
-    }
+    let manifest = owner.and_then(|plugin| plugin.manifest.as_ref()).ok_or_else(missing)?;
+    let edge = edge::Declaration::read(point, at, manifest)?;
     Ok((point, edge))
 }
 
@@ -112,7 +110,7 @@ impl Inside {
     }
 
     fn matches(&self, declared: &Declaration<'_>) -> bool {
-        declared.as_ref().is_ok_and(|(_, edge)| *edge == self.edge)
+        declared.as_ref().is_ok_and(|(_, edge)| edge.as_ref() == self.edge.as_ref().map(|dock| &dock.declared))
     }
 
     fn stale(&self, plugins: &[Plugin]) -> bool {

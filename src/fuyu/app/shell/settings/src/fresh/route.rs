@@ -101,12 +101,12 @@ impl FreshSettings {
 
     pub(super) fn arrive_at_target(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.later.take() else {
-            self.point_wanted(cx);
+            self.point_wanted(window, cx);
             return;
         };
         if needs_plugin(&target).is_none_or(|plugin| self.known.facts.has_plugin(plugin)) {
             self.turn_to(&target, window, cx);
-            self.point_wanted(cx);
+            self.point_wanted(window, cx);
         } else if !self.known.facts.trouble.is_running || self.plugin_form.kernel.is_none() && self.known.facts.cards.is_empty() {
             self.later = Some(target);
         } else {
@@ -127,10 +127,15 @@ impl FreshSettings {
         self.say_note(what, why, cx);
     }
 
-    fn point_wanted(&mut self, cx: &mut Context<Self>) {
+    fn point_wanted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.wanted.take() else { return };
         let lang = Theme::of(cx).lang;
-        if pages::is_card(&key) {
+        if pages::is_card(&key) || super::motion::is_card(&key) {
+            return;
+        }
+        if key == super::market::BY_ITSELF {
+            self.options = true;
+            cx.notify();
             return;
         }
         if self.at == pages::FADE && !self.known.look.shown.fade {
@@ -150,6 +155,9 @@ impl FreshSettings {
             self.say_note(what.shared(lang), why, cx);
         }
         let Some(row) = row else { return };
+        if pages::is_shortcut_area(&self.at) {
+            self.point_shortcut(row.clone(), window, cx);
+        }
         let scroll = self.scroll.clone();
         self.form.update(cx, |form, cx| form.point(row, Some(scroll), cx));
     }

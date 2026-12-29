@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { TimerV1, action, definePlugin, page, parseWire, points, protocol, stringifyWire, surface, view } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { TimerV1, action, definePlugin, page, parseWire, points, protocol, stringifyWire, surface, view } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 
 const meter = surface(points.Widget, 'meter')
 const a = surface(points.Widget, 'meter', 'desktop/1')

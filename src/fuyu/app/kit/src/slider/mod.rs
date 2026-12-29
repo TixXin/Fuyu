@@ -437,6 +437,9 @@ impl RenderOnce for Slider {
         let share = range.share(value);
         let dragging = hand.is_dragging(cx);
         let words: SharedString = if self.bound.as_ref().is_some_and(|live| live.read(cx).unknown) { "—".to_owned() } else if self.clock { length((value / SECOND).max(0.0) as u64, theme.lang) } else { format!("{}{}", number_text(value), self.unit) }.into();
+        let decimals = number_text(range.step()).split_once('.').map_or(0, |(_, after)| after.len());
+        let ends = [range.min, range.max].map(|end| if self.clock { length((end / SECOND).max(0.0) as u64, theme.lang) } else { format!("{end:.decimals$}{}", self.unit) });
+        let widest: SharedString = ends.into_iter().max_by_key(|end| end.chars().count()).unwrap_or_default().into();
         let told = if state.read(cx).source.pace.is_some() { range.snap(value) } else { value };
         let hold = window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
 
@@ -507,7 +510,7 @@ impl RenderOnce for Slider {
             .border_color(gpui::transparent_black())
             .child(track)
             .when(self.reading, |made| {
-                made.child(div().flex_none().min_w(unit(36.0)).text_right().whitespace_nowrap().font_features(even_digits()).sized(&theme, Size::S).text_color(colors.dim).child(words))
+                made.child(div().flex_none().min_w(unit(36.0)).text_right().whitespace_nowrap().font_features(even_digits()).sized(&theme, Size::S).text_color(colors.dim).flex().flex_col().items_end().child(div().h_0().overflow_hidden().invisible().child(widest)).child(words))
             })
             .when(off, |made| made.opacity(FADED))
             .when(!off, |made| {

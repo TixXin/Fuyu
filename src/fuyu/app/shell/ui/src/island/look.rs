@@ -1,5 +1,6 @@
 use std::rc::Rc;
-use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge};
+use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge, settings::Material};
+use app_kit::scope;
 use gpui::{
     AnyElement, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Render,
@@ -74,8 +75,13 @@ impl Island {
             share: self.picture_share(),
             scale: self.panel_scale() as f32,
             radius: (self.settings.corner_radius * self.panel_scale()) as f32,
+            locked: self.is_locked(),
+            update_cue: self.update_cue(),
+            glass: self.panel_material() == Material::Liquid,
         };
-        panel.draw(self.host.as_ref(), &theme, window, cx)
+        let glass = panel.glass;
+        let drawn = panel.draw(self.host.as_ref(), &theme, window, cx);
+        scope(theme, drawn).glass(glass).into_any_element()
     }
 
     fn beside(&self) -> Option<[&PageEntry; 2]> {
@@ -256,6 +262,7 @@ impl Render for Island {
             }
             if self.shows_column() {
                 let column = self.draw_column(&theme, cx);
+                let column = self.with_lock(column, &theme, cx);
                 let inside = dressed(&theme, scaled(self.settings.collapsed_scale, column));
                 return layer(self.bar_size().0 as f32, frame.collapsed, inside);
             }
@@ -280,8 +287,11 @@ impl Render for Island {
                 items: &self.peek.item_spots,
                 routes: self.trail_routes(),
             };
-            let inside = dressed(&theme, scaled(self.settings.collapsed_scale, bar.draw(&theme, cx)));
-            layer(self.plan.width as f32, frame.collapsed, inside)
+            let drawn = bar.draw(&theme, cx);
+            let drawn = self.with_update_badge(drawn, &theme, cx);
+            let drawn = self.with_lock(drawn, &theme, cx);
+            let inside = dressed(&theme, scaled(self.settings.collapsed_scale, drawn));
+            layer(self.bar_size().0 as f32, frame.collapsed, inside)
         });
         let mut drawer = None;
         let expanded = (frame.expanded > 0.0)
@@ -325,7 +335,8 @@ impl Render for Island {
                 let presses = matches!(self.face, Face::Bar | Face::Strip | Face::Peek);
                 (presses && self.picture.is_none()).then(|| {
                     let ring = theme.colors.focus;
-                    let bar_only = self.face == Face::Peek;
+                    let bar_only = self.face == Face::Peek
+                        || (self.face == Face::Bar && self.big == Face::Peek && frame.expanded > 0.0);
                     let height = if bar_only {
                         px(self.bar_height() as f32)
                     } else {
@@ -422,7 +433,7 @@ impl Render for Island {
                     return;
                 }
                 island.presses.pressed(event.button == MouseButton::Left, island.popups.is_open(), now(cx));
-                island.peek_mouse_down(event.position, window, cx);
+                island.peek_mouse_down(event, window, cx);
                 island.pressing(true, window, cx);
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(|island, _, window, cx| {
@@ -431,10 +442,11 @@ impl Render for Island {
             }))
             .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
                 if island.peek.item_spots.borrow().input.mouse {
-                    cx.defer_in(window, |island, _, _| {
+                    cx.defer_in(window, |island, window, cx| {
                         island.peek.item_spots.borrow_mut().input.mouse = false;
                         island.cancel_trail();
                         island.cancel_line();
+                        island.finish_peek_press(window, cx);
                     });
                 }
                 island.files_let_go(window, cx);

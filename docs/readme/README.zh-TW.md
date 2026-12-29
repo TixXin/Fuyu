@@ -27,7 +27,7 @@
   <p>
     <a href="https://apps.apple.com/app/id6848802657"><img src="../assets/readme/download-ios.svg" alt="iPhone · App Store" width="156" height="38"></a>
     &nbsp;
-    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0"><img src="../assets/readme/download-android.svg" alt="Android · APK" width="156" height="38"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0"><img src="../assets/readme/download-android.svg" alt="Android · APK" width="156" height="38"></a>
   </p>
 
   <p>
@@ -155,7 +155,7 @@
 
 <details>
 <summary><b>12 · 手機 App</b></summary>
-<p>在 iPhone 或 Android 手機上看電腦裡 AI 代理的進度，核准或拒絕它的請求、回答它的提問、接著回覆；還能看電腦的剪貼簿、待辦、正在播放的音樂、音量和桌面畫面。電腦上安裝「手機遠控」外掛後掃碼配對，手機和電腦之間端對端加密。目前的版本在同一個 Wi‑Fi 下使用，出門用要自己架設中繼，還沒有鎖定畫面提醒；沒有電腦也可以在首頁點「試試示範」先看看。下載：<a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">Android 安裝檔</a></p>
+<p>在 iPhone 或 Android 手機上看電腦裡 AI 代理的進度，核准或拒絕它的請求、回答它的提問、接著回覆；還能看電腦的剪貼簿、待辦、正在播放的音樂、音量和桌面畫面。電腦上安裝「手機遠控」外掛後掃碼配對，手機和電腦之間端對端加密。目前的版本在同一個 Wi‑Fi 下使用，支援鎖定畫面和動態島即時進度（出門使用與背景即時推播需自行架設中繼）；沒有電腦也可以在首頁點「試試示範」先看看。下載：<a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0">Android 安裝檔</a></p>
 </details>
 
 島嶼的外觀、大小、收起方式、快速鍵和每項功能都可以在設定視窗裡調整，並支援應用程式內自動更新。不想讓島一直掛在螢幕上，也可以在設定裡關掉它，提醒和背景功能照常運作。資料預設儲存在本機。
@@ -178,7 +178,7 @@
    - **Windows**：可直接從 [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) 取得（由 Microsoft Store 簽章與更新，也支援 `winget install --id 9NBVDB94KX37 --source msstore`），或下載 `_x64-setup.exe`。獨立安裝檔尚未啟用程式碼簽章，SmartScreen 跳出提示時點「其他資訊 → 仍要執行」。
    - **Windows 可攜版**：不想安裝就下載 `_x64-portable.zip`，解壓縮到可寫入的位置（其他磁碟、隨身碟）後雙擊 `fuyu.exe`，資料存在旁邊的 `data` 資料夾。可攜版不會自動更新，說明請見[家目錄](../features/data-home.md)「便携模式」。
    - **macOS**：支援 macOS 15 以上（Apple 晶片）。下載 `_aarch64.dmg`，把 Fuyu 拖進「應用程式」；安裝包已由蘋果 Developer ID 簽章並公證，第一次開啟時點「打開」即可。也可以透過官方 Homebrew 來源（[TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)）安裝：`brew install --cask tixxin/fuyu/fuyu`。逐步說明請見 [Mac 安裝教學](https://fuyu.ing/zh/#mac-install)。
-   - **手機 App**（選用）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安裝；Android 從[手機 App 的發布頁](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)下載安裝檔，第一次安裝要在系統裡允許「安裝未知來源的應用程式」。然後在電腦的「設定 → 外掛市集」裡安裝「手機遠控」，用手機掃碼配對。
+   - **手機 App**（選用）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安裝；Android 從[手機 App 的發布頁](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0)下載安裝檔，第一次安裝要在系統裡允許「安裝未知來源的應用程式」。然後在電腦的「設定 → 外掛市集」裡安裝「手機遠控」，用手機掃碼配對。
 2. **展開小島**：把滑鼠移到螢幕頂端的島上就會展開，點齒輪或系統匣圖示（Mac 上是選單列圖示）開啟設定。在 Mac 上，新手導覽會帶你開啟需要用到的系統權限。
 3. **功能文件**：信箱、翻譯、AI Agent、同步等功能的設定請見各自的說明：[信箱](../features/mail.md)、[AI Agent](../features/agent-status-hooks.md)、[剪貼簿](../features/clipboard.md)、[音樂與歌詞](../features/music-and-lyrics.md)、[截圖與錄影](../features/screenshot.md)、[跨裝置同步](../features/sync.md)、[系統提示](../features/system-alerts.md)、[語音輸入](../features/voice-input.md)、[手機推播](../features/cc-connect.md)。
 

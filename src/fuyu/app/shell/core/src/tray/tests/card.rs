@@ -52,6 +52,10 @@ fn only_switches_keep_the_card_open() {
         feature_deed("ann.give", "refresh", true, None),
         feature_deed("ann.give", "refresh", false, None),
         Deed::Page { key: id() },
+        Deed::BoundPage {
+            key: "fuyu#home".to_owned(),
+            binding: PageBinding::home(),
+        },
         Deed::Command {
             plugin: plugin(),
             id: id(),
@@ -63,6 +67,24 @@ fn only_switches_keep_the_card_open() {
         Deed::Quit,
     ];
     assert!(!gone.iter().any(Deed::keeps_card));
+}
+
+#[test]
+fn a_page_press_keeps_its_row_but_does_not_keep_the_package_alive() {
+    use std::sync::Arc;
+
+    let owner = Arc::new("1.0.0");
+    let old = Arc::downgrade(&owner);
+    let row = PageBinding::plugin(&owner);
+    assert_eq!(row, row.clone());
+    assert_ne!(row, PageBinding::plugin(&owner));
+    assert!(row.belongs_to(&owner));
+    assert!(!row.belongs_to(&Arc::new("1.0.0")));
+    assert!(!row.is_home());
+    assert!(!PageBinding::home().belongs_to(&owner));
+    drop(owner);
+    assert!(old.upgrade().is_none());
+    assert!(!row.belongs_to(&Arc::new("1.0.0")));
 }
 
 #[test]

@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div,
 };
 
-use super::{FreshSettings, before::Before, body::said, pages, undo::{MOST, UndoOf}, ways};
+use super::{FreshSettings, before::Before, body::said, motion, pages, undo::{MOST, UndoOf}, ways};
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
@@ -27,6 +27,7 @@ use crate::{
 pub(super) enum Stage {
     Saved,
     Saving(u64),
+    Writing(u64),
     Waiting,
     Cleared,
     Missed,
@@ -36,7 +37,7 @@ impl Stage {
     fn word(self) -> Word {
         match self {
             Self::Saved => Word::SavedSetting,
-            Self::Saving(_) => Word::SavingSetting,
+            Self::Saving(_) | Self::Writing(_) => Word::SavingSetting,
             Self::Waiting => Word::TableWaits,
             Self::Cleared => Word::SecretCleared,
             Self::Missed => Word::UndoFailed,
@@ -83,8 +84,16 @@ fn spread(field: &mut Field) {
 }
 
 impl FreshSettings {
-    fn topic_sections(&self, lang: Lang) -> Vec<Section> {
+    pub(super) fn topic_sections(&self, lang: Lang) -> Vec<Section> {
         if self.at == pages::HOME {
+            if self.side_shown() == app_shell_core::settings::Side::Peek {
+                let mut sections = old::find("opening").map(|page| page.sections(&self.known.now(lang))).unwrap_or_default();
+                for section in &mut sections {
+                    section.fields.retain(|field| field.key.starts_with("island/peek.") || field.key == "island/peek_auto_expand_ms");
+                }
+                sections.retain(|section| !section.fields.is_empty());
+                return sections;
+            }
             let mut sections = self.idle_sections(lang);
             sections.extend(self.moved_sections("bar", lang).map(|section| Section { title: Word::BarLooks.shared(lang), ..section }));
             return sections;
@@ -96,7 +105,7 @@ impl FreshSettings {
         }
         sections.retain(|section| !section.fields.is_empty());
         match self.at.as_ref() {
-            pages::BAR | pages::OPEN_PANEL => {
+            pages::BAR | pages::OPEN_PANEL | pages::GLANCE_SIZE => {
                 if let Some(first) = sections.first_mut() {
                     first.title = pages::title(&self.at, &[], lang, &self.panels.layout);
                 }
@@ -183,7 +192,8 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {
+    pub(super) fn topic_spec(&self, theme: &Theme) -> Option<FormSpec> {
+        let lang = theme.lang;
         if pages::sources(&self.at).is_empty() && !pages::gathers(&self.at) {
             return None;
         }
@@ -194,6 +204,9 @@ impl FreshSettings {
             }
             ways::exceptions(&mut sections, self.known.island.collapse, lang);
             sections.retain(|section| !section.fields.is_empty());
+        }
+        if self.at == pages::MOTION {
+            motion::beside_cards(&mut sections, self.curves_open, theme, self.known.island.motion);
         }
         if self.at == pages::GESTURES {
             self.bind_gestures(&mut sections, lang);
@@ -263,9 +276,45 @@ impl FreshSettings {
     pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
         self.changes += 1;
         self.problem = None;
-        self.send(Box::new(write), cx);
+        if pages::is_tab(&self.at) {
+            let serial = self.changes;
+            self.save(write, move |this, result, _, cx| {
+                this.finish_write(serial, result.is_ok(), cx);
+                match result {
+                    Ok(None) => {}
+                    Ok(Some(path)) => this.say_problem(Word::SetAside, &path.display().to_string(), cx),
+                    Err(why) => {
+                        this.say_problem(Word::NotSaved, &why, cx);
+                        this.reload(cx);
+                    }
+                }
+            }, window, cx);
+        } else {
+            self.send(Box::new(write), cx);
+        }
         self.fill(window, cx);
         self.panels.look_again(&self.known, cx);
+    }
+
+    fn finish_write(&mut self, serial: u64, saved: bool, cx: &mut Context<Self>) {
+        let stage = Stage::Writing(serial);
+        let topics = &mut self.topics;
+        if saved {
+            for done in topics.older.iter_mut().chain(&mut topics.done).filter(|done| done.stage == stage) {
+                done.stage = Stage::Saved;
+            }
+        } else {
+            topics.older.retain(|done| done.stage != stage);
+            if topics.done.as_ref().is_some_and(|done| done.stage == stage) {
+                topics.done = topics.older.pop();
+                self.undid(UndoOf::Topic);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn tab_writing(&self) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Writing(_)))
     }
 
     pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -302,10 +351,19 @@ impl FreshSettings {
             FormEvent::Change { key, value } if docks::handles(key) => self.choose_dock(key, value, window, cx),
             FormEvent::Change { key, value } => {
                 let lang = Theme::of(cx).lang;
+                if self.at == pages::MOTION {
+                    self.stop_sample(window, cx);
+                    if !motion::valid_points(key, value) {
+                        let why = crate::row::say(("请填写四个坐标，x 在 0 到 1 之间，y 在 -0.3 到 1.3 之间", "Enter four coordinates with X from 0 to 1 and Y from -0.3 to 1.3."), lang);
+                        self.say_problem(Word::NotSaved, &why, cx);
+                        return;
+                    }
+                }
                 let sections = self.topic_sections(lang);
                 let field = sections.iter().flat_map(|section| &section.fields).find(|field| field.key == *key);
                 let before = field.map(|field| (field.title.clone(), field.control.value()));
                 let whole = self.before(key, before.as_ref().and_then(|(_, from)| from.clone()));
+                let serial = self.changes;
                 let is_kept = self.topic_change(key, value, window, cx);
                 self.replay(window, cx);
                 if is_kept && let Some((title, from)) = before
@@ -313,22 +371,34 @@ impl FreshSettings {
                     && key.as_ref() != proxy::PASSWORD
                     && (!key.starts_with(proxy::PREFIX) || self.known.is_proxy_saved())
                 {
-                    self.remember(key.clone(), title, whole, cx);
+                    let stage = if pages::is_tab(&self.at) && serial != self.changes { Stage::Writing(self.changes) } else { Stage::Saved };
+                    self.remember_as(key.clone(), title, whole, stage, cx);
                 }
             }
         }
     }
 
+    pub(super) fn stop_replay(&mut self) {
+        self.topics.replay = None;
+    }
+
     fn replay(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.at != pages::MOTION {
+        self.stop_replay();
+        if self.at != pages::MOTION || self.stage.is_acting() || self.quiet_preview(cx) {
             return;
         }
-        let was_open = self.stage.is_open(cx);
+        let open = self.side_shown() != app_shell_core::settings::Side::Open;
+        let motion = Theme::of(cx).motion;
+        let (_, shut, opened) = motion::timetable(self.known.island.motion, motion);
         self.topics.replay = Some(cx.spawn_in(window, async move |this, cx| {
-            for (open, wait) in [(!was_open, 160), (was_open, 1400)] {
-                cx.background_executor().timer(Duration::from_millis(wait)).await;
-                let _ = this.update_in(cx, |this, window, cx| this.show_stage(open, window, cx));
-            }
+            cx.background_executor().timer(motion.travel).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if !this.quiet_preview(cx) {
+                    this.stage_to(open, window, cx);
+                }
+            });
+            cx.background_executor().timer(Duration::from_millis(if open { opened } else { shut }) + motion.slow).await;
+            let _ = this.update_in(cx, |this, window, cx| this.turn_stage(window, cx));
         }));
     }
 
@@ -402,7 +472,7 @@ impl FreshSettings {
             self.topics.older.push(prior);
         }
         self.topics.done = Some(Done { page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage });
-        if self.has_topic_undo() {
+        if self.has_topic_undo() || self.tab_writing() {
             self.can_undo(UndoOf::Topic);
         }
         cx.notify();
@@ -502,7 +572,11 @@ impl FreshSettings {
         let Some(mut done) = latest.or_else(|| self.topics.older.pop()) else { return };
         let Some(from) = done.from.take() else { return };
         self.undid(UndoOf::Topic);
+        let serial = self.changes;
         let undone = self.return_to(&done.key, from, window, cx);
+        if pages::is_tab(&self.at) && serial != self.changes {
+            done.stage = Stage::Writing(self.changes);
+        }
         self.topics.done = undone.then(|| Done { undone, ..done });
         if !undone && self.problem.is_none() {
             self.say_problem(Word::UndoFailed, "", cx);
@@ -511,6 +585,9 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
+        if self.tab_writing() {
+            return false;
+        }
         if self.at == old::WINGS && self.topics.docks.waiting() {
             return false;
         }
@@ -520,9 +597,13 @@ impl FreshSettings {
         self.topics.done.as_ref().is_some_and(|done| pages::is_same_place(&done.page, &self.at) && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
     }
 
+    pub(super) fn topic_failed(&self) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| done.stage == Stage::Missed && pages::is_same_place(&done.page, &self.at))
+    }
+
     pub(super) fn topic_said(&self, lang: Lang) -> Option<SharedString> {
         let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && (self.problem.is_none() || done.stage == Stage::Missed))?;
-        let word = if done.undone { Word::UndoneSetting } else { done.stage.word() };
+        let word = if done.undone && !self.tab_writing() { Word::UndoneSetting } else { done.stage.word() };
         Some(format!("{} · {}", done.title, word.text(lang)).into())
     }
 

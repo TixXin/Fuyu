@@ -172,7 +172,7 @@ pub struct IslandSettings {
 impl Default for IslandSettings {
     fn default() -> Self {
         Self {
-            trigger: Trigger::Hover,
+            trigger: Trigger::Preview,
             open_delay_ms: 0.0,
             close_delay_ms: 0.0,
             peek: PeekSettings::default(),
@@ -195,9 +195,9 @@ impl Default for IslandSettings {
             expanded_scale: 1.0,
             bar_resize: BarResize::Alt,
             side_height: crate::bar::column::ColumnHeight::Panel,
-            bar_mode: WidthMode::Auto,
+            bar_mode: WidthMode::Fixed,
             bar_width_extra: 0.0,
-            bar_fixed_width: 480.0,
+            bar_fixed_width: 220.0,
             bar_strip_percent: 85.0,
             bar_items: Vec::new(),
             gestures: BarGestures::default(),
@@ -364,15 +364,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_new_install_opens_on_hover_with_the_documented_sizes() {
+    fn a_new_install_opens_on_preview_with_the_documented_sizes() {
         let settings = IslandSettings::default();
-        assert_eq!(settings.trigger, Trigger::Hover);
+        assert_eq!(settings.trigger, Trigger::Preview);
         assert_eq!(settings.collapse, CollapseMode::Leave);
         assert_eq!(
             (settings.panel.width, settings.panel.height),
             (800.0, 320.0)
         );
-        assert_eq!((settings.corner_radius, settings.bar_height), (24.0, 38.0));
+        assert_eq!((settings.corner_radius, settings.bar_height), (24.0, 36.0));
+        assert_eq!((settings.bar_mode, settings.bar_fixed_width), (WidthMode::Fixed, 220.0));
         assert_eq!(settings.clone().cleaned(), settings);
     }
 

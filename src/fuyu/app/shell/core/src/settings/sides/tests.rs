@@ -3,7 +3,7 @@ use crate::settings::FadePreset;
 
 #[test]
 fn a_side_keeps_only_what_differs_and_follows_again_when_picked_the_same() {
-    let mut look = LookSettings::default();
+    let mut look = LookSettings::plain();
     look.change(Side::Closed, |own| own.put_on(Material::Liquid));
     assert_eq!(look.material(), Material::Solid);
     assert_eq!(look.on(Side::Closed).material(), Material::Liquid);

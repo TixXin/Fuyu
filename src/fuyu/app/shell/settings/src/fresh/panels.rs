@@ -1,4 +1,5 @@
 mod plugin_restore;
+mod restore_scope;
 
 use std::collections::HashSet;
 
@@ -57,10 +58,13 @@ pub(super) struct Panels {
     found: Entity<Results>,
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
+    has_page_only: bool,
     docks: docks::Rows,
     marks: marks::Marks,
     after_read: Option<Jump>,
     restore: plugin_restore::Restore,
+    restore_focus: FocusHandle,
+    bound_tail: Option<restore_scope::BoundTail>,
     pub(super) undo_keys: &'static str,
     pub(super) back: WeakEntity<FreshSettings>,
     pub(super) lang: Lang,
@@ -128,10 +132,13 @@ impl Panels {
             found,
             changed,
             changes: Vec::new(),
+            has_page_only: false,
             docks: docks::Rows::default(),
             marks: Vec::new(),
             after_read: None,
             restore: plugin_restore::Restore::default(),
+            restore_focus: cx.focus_handle(),
+            bound_tail: None,
             undo_keys: "",
             back: cx.weak_entity(),
             lang,
@@ -145,6 +152,7 @@ impl Panels {
         gestures::changed_rows(&mut self.changes, known, self.lang);
         self.docks = docks::changed_rows(&mut self.changes, known, self.lang);
         self.restore.rebuild(&mut self.changes, &self.index, known, self.lang);
+        self.has_page_only = restore_scope::mark(&mut self.changes, self.lang);
         self.marks = marks::read(known, self.lang);
         self.changed.update(cx, |list, cx| {
             if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
@@ -251,7 +259,7 @@ impl Panels {
     pub(super) fn is_in_list(&self, window: &Window, cx: &App) -> bool {
         match self.panel {
             Panel::Menu => self.menu.read(cx).is_focused(window),
-            Panel::Changed => self.changed.read(cx).is_focused(window),
+            Panel::Changed => self.changed.read(cx).is_focused(window) || self.restore_focus.is_focused(window),
             Panel::Search => self.found.read(cx).focus.is_focused(window),
         }
     }
@@ -294,13 +302,14 @@ impl Panels {
         }
     }
 
-    pub(super) fn sidebar(&self, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
+    pub(super) fn sidebar(&mut self, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
         let (panel, lang) = (self.panel, self.lang);
         let dress = self.arrive.dress(window, cx);
         let revision = self.restore.revision;
         let typing = self.restore.typing();
         let pressed = self.restore.pressed.clone();
         let mut note = None;
+        let separate = panel == Panel::Changed && self.has_page_only;
         let nav = match panel {
             Panel::Menu => {
                 let mut groups = pages::menu(lang, &self.layout);
@@ -351,10 +360,12 @@ impl Panels {
         let search = (panel == Panel::Search).then(|| self.search.clone());
         let results = self.found.clone();
         let about = pages::about(lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
-        let tail = (panel == Panel::Changed).then(|| self.restore_tail(window, cx)).flatten();
+        let tail = self.changed_tail(window, cx);
+        let restore_focus = self.restore_focus.clone();
+        let reserve_undo = separate && self.undo_keys.is_empty();
         let docks = self.docks.clone();
         let back = self.back.clone();
-        move |on_right, _, cx| {
+        move |on_right, window, cx| {
             let down = results.clone();
             let search = search.clone().map(|search| {
                 div()
@@ -380,12 +391,15 @@ impl Panels {
                     .into_any_element(),
                 (None, None) => results.clone().into_any_element(),
                 (None, Some((sections, state))) => {
+                    if separate {
+                        restore_scope::return_to_list(&restore_focus, state, window, cx);
+                    }
                     let mut list = SideNav::new((panel.id(), usize::from(on_right)), state);
                     for section in sections {
-                        if panel == Panel::Changed && let Some(row) = section.items.first()
-                            && let Some(plugin) = pages::plugin_of(pages::page_of(&row.id))
-                        {
-                            list = list.keyed_section(plugin.to_owned(), section.clone());
+                        if panel == Panel::Changed && let Some(row) = section.items.first() {
+                            let page = pages::page_of(&row.id);
+                            let key = pages::plugin_of(page).map_or_else(|| format!("settings:{page}"), str::to_owned);
+                            list = list.keyed_section(key, section.clone());
                         } else {
                             list = list.section(section.clone());
                         }
@@ -396,6 +410,7 @@ impl Panels {
                         let pressed = pressed.clone();
                         list = list.on_act(move |id, window, cx| {
                             let before = pressed.take().unwrap_or(revision);
+                            if pages::Index::on_page_only(&id) { return; }
                             let _ = back.update(cx, |this, cx| {
                                 if let Some(row) = docks.get(&id) {
                                     this.restore_dock(row.clone(), window, cx);
@@ -416,12 +431,18 @@ impl Panels {
                 .flex()
                 .flex_col()
                 .children(search)
+                .children(separate.then(|| restore_scope::notice(lang)))
+                .when(separate, |area| area.track_focus(&restore_focus))
+                .when(reserve_undo, |area| area.key_context("Typing").on_key_down(restore_scope::stop_undo))
                 .when(panel == Panel::Changed, |area| {
                     let pressed = pressed.clone();
                     area.capture_any_mouse_down(move |event, window, cx| {
                         if event.button == MouseButton::Left {
                             pressed.set(Some(revision));
-                            if typing && !matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control) {
+                            let focus = editor_focus(window, cx);
+                            if typing && !matches!(focus, EditorFocus::Floor | EditorFocus::Control)
+                                || separate && restore_scope::editing(focus, window)
+                            {
                                 window.prevent_default();
                             }
                         }
@@ -445,6 +466,9 @@ impl FreshSettings {
         }
         if id == TO_CHANGED {
             self.show(Panel::Changed, window, cx);
+            return;
+        }
+        if panel == Panel::Changed && pages::Index::on_page_only(id) && !self.can_visit_setting(window, cx) {
             return;
         }
         if !window.last_input_was_keyboard() {
@@ -514,6 +538,8 @@ impl FreshSettings {
         }
         if panel == Panel::Search {
             self.panels.search.update(cx, |search, cx| search.focus(window, cx));
+        } else if panel == Panel::Changed && self.panels.has_page_only && !restore_scope::editing(editor_focus(window, cx), window) {
+            self.panels.enter(window, cx);
         }
         cx.notify();
     }

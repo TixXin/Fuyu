@@ -1,7 +1,9 @@
+use std::sync::Arc;
+
 use app_kit::{
-    Lang, Size, Theme, Tip, Tone,
+    Lang, Radius, Size, Theme, Tip, Tone,
+    badge::Badge,
     button::{Button, ButtonStyle},
-    entry::Entry,
     icon::{Icon, IconSource},
     popover::Popover,
     stack::{Fill, Stack},
@@ -11,12 +13,13 @@ use app_kit::{
 use gpui::{
     AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement,
     Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
+    relative,
 };
 
-use super::FreshSettings;
-use crate::{Last, News, Stage, Word, updates};
+use super::{FreshSettings, backup, update_words::UpdateWord};
+use crate::{Last, News, Stage, Target, Word, pages::TROUBLE, updates};
 
-const JELLY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 55"><path fill="currentColor" fill-rule="evenodd" d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H51.88A6.6 6.6 0 0 1 41.35 43.68A6.6 6.6 0 0 1 32 43.63A6.6 6.6 0 0 1 22.65 43.68A6.6 6.6 0 0 1 12.12 36H10.4C7.4 36 5 33.5 5 30.5ZM21.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0ZM37.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0Z"/></svg>"#;
+pub(super) const JELLY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 55"><path fill="currentColor" fill-rule="evenodd" d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H51.88A6.6 6.6 0 0 1 41.35 43.68A6.6 6.6 0 0 1 32 43.63A6.6 6.6 0 0 1 22.65 43.68A6.6 6.6 0 0 1 12.12 36H10.4C7.4 36 5 33.5 5 30.5ZM21.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0ZM37.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0Z"/></svg>"#;
 
 const LINKS: [(&str, &str, Word, Word, &str); 4] = [
     ("history", "history", Word::AboutHistory, Word::AboutHistoryHelp, "https://github.com/TixXin/fuyu/releases"),
@@ -25,17 +28,62 @@ const LINKS: [(&str, &str, Word, Word, &str); 4] = [
     ("source", "code-xml", Word::AboutSource, Word::AboutSourceHelp, "https://github.com/TixXin/fuyu"),
 ];
 
-fn state(news: Option<&News>, lang: Lang) -> (SharedString, Tone) {
+fn state(news: Option<&News>, lang: Lang) -> (SharedString, SharedString, Tone) {
     let filled = |word: Word, version: &str| word.text(lang).replace("{}", version).into();
-    let Some(news) = news else { return (Word::AboutFixed.shared(lang), Tone::Dim) };
+    let Some(news) = news else {
+        return (Word::AboutFixed.shared(lang), SharedString::default(), Tone::Dim);
+    };
+    if let Some(undone) = &news.undone {
+        let headline = UpdateWord::DialogFailed.text(lang).replace("{}", &undone.version).into();
+        return (headline, UpdateWord::DialogRollback.shared(lang), Tone::Warn);
+    }
     match &news.stage {
-        Stage::Idle if news.last == Last::Current => (Word::AboutLatest.shared(lang), Tone::Good),
-        Stage::Idle => (Word::AboutIdle.shared(lang), Tone::Dim),
-        Stage::Checking => (Word::AboutChecking.shared(lang), Tone::Dim),
-        Stage::Downloading(version) => (filled(Word::AboutDownloading, version), Tone::Info),
-        Stage::Ready(version) => (filled(Word::AboutReady, version), Tone::Accent),
-        Stage::Portable(version) => (filled(Word::AboutPortable, version), Tone::Accent),
-        Stage::Installing(version) => (filled(Word::AboutInstalling, version), Tone::Info),
+        Stage::Idle if news.last == Last::Current => (
+            Word::AboutLatest.shared(lang),
+            format!("v{}", env!("CARGO_PKG_VERSION")).into(),
+            Tone::Good,
+        ),
+        Stage::Idle => match &news.last {
+            Last::NotChecked(detail) | Last::NotDownloaded(detail) | Last::NotStarted(detail) => {
+                (Word::AboutIdle.shared(lang), detail.clone().into(), Tone::Warn)
+            }
+            _ => (Word::AboutIdle.shared(lang), SharedString::default(), Tone::Dim),
+        },
+        Stage::Checking => (Word::AboutChecking.shared(lang), SharedString::default(), Tone::Dim),
+        Stage::Downloading(version) => (
+            filled(Word::AboutDownloading, version),
+            format!("v{} → v{version}", env!("CARGO_PKG_VERSION")).into(),
+            Tone::Info,
+        ),
+        Stage::Ready(version) => {
+            let skipped = news.skipped.as_deref() == Some(version.as_str());
+            let sub = if skipped {
+                UpdateWord::SkippedHint.text(lang).replace("{}", version).into()
+            } else {
+                Word::AboutReady.text(lang).replace("{}", version).into()
+            };
+            (UpdateWord::DialogReady.shared(lang), sub, Tone::Accent)
+        }
+        Stage::Portable(version) => (
+            UpdateWord::DialogPortable.text(lang).replace("{}", version).into(),
+            filled(Word::AboutPortable, version),
+            Tone::Accent,
+        ),
+        Stage::Installing(version) => (
+            filled(Word::AboutInstalling, version),
+            format!("v{} → v{version}", env!("CARGO_PKG_VERSION")).into(),
+            Tone::Info,
+        ),
+    }
+}
+
+fn platform_chip() -> &'static str {
+    if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") { "macOS · Apple Silicon" } else { "macOS · Intel" }
+    } else if cfg!(windows) {
+        if cfg!(target_arch = "aarch64") { "Windows · arm64" } else { "Windows · x64" }
+    } else {
+        std::env::consts::OS
     }
 }
 
@@ -121,7 +169,80 @@ impl FreshSettings {
     pub(super) fn about_head(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let news = self.known.facts.updates.as_ref();
-        let (words, tone) = state(news, lang);
+        let version = env!("CARGO_PKG_VERSION");
+        let channel = if news.is_some_and(|news| news.beta) {
+            (UpdateWord::ChannelBeta.shared(lang), Tone::Warn)
+        } else {
+            (UpdateWord::ChannelStable.shared(lang), Tone::Accent)
+        };
+        let env_text = format!(
+            "Fuyu v{version} · {} · {} · {} plugins",
+            platform_chip(),
+            if news.is_some_and(|news| news.beta) { "Beta" } else { "Stable" },
+            self.known.facts.cards.len(),
+        );
+        let copy_source = Arc::clone(&self.source);
+        let copy_btn = Button::new("copy-env", UpdateWord::CopyEnv.shared(lang))
+            .icon("copy")
+            .size(Size::S)
+            .on_press(move |_, _| {
+                let _ = copy_source.copy_unrecorded(&env_text);
+            });
+        let emblem = div()
+            .flex_none()
+            .size(unit(64.0))
+            .rounded(theme.radius(Radius::Large))
+            .bg(theme.wash(Tone::Accent))
+            .border_1()
+            .border_color(theme.colors.line)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(Icon::new(IconSource::Svg(JELLY.into())).size(Size::Xl).scale(1.85).paint(Tone::Accent));
+        let hero = div()
+            .w_full()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(unit(18.0))
+            .child(emblem)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(unit(200.0))
+                    .flex()
+                    .flex_col()
+                    .gap(unit(6.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(theme.space(Size::S))
+                            .child(Text::plain("name", Word::AboutName.shared(lang)).size(Size::Xl).bold(true))
+                            .child(Badge::text(format!("v{version}")).paint(Tone::Dim))
+                            .child(Badge::text(channel.0).paint(channel.1))
+                            .child(Badge::text(platform_chip()).paint(Tone::Dim)),
+                    )
+                    .child(Text::plain("slogan", UpdateWord::Slogan.shared(lang)).size(Size::S).paint(Tone::Dim)),
+            )
+            .child(copy_btn);
+        let hero_card = Stack::new("about-hero").fill(Fill::Card).padded(Size::Xl).child(hero);
+        let hub_card = self.about_update_hub(theme, cx);
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(theme.space(Size::M))
+            .child(hero_card)
+            .child(hub_card)
+            .into_any_element()
+    }
+
+    fn about_update_hub(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        let news = self.known.facts.updates.as_ref();
+        let (headline, sub, tone) = state(news, lang);
         let (label, is_busy, stands_out) = match news.map(|news| &news.stage) {
             None => (None, false, false),
             Some(Stage::Idle) => (Some(Word::AboutCheck), false, false),
@@ -129,37 +250,215 @@ impl FreshSettings {
             Some(Stage::Portable(_)) => (Some(Word::AboutDownload), false, true),
             Some(_) => (Some(Word::AboutCheck), true, false),
         };
-        let button = label.map(|label| {
+        let action = label.map(|label| {
             let this = cx.weak_entity();
-            Button::new("check", label.shared(lang)).size(Size::L).busy(is_busy)
+            Button::new("check", label.shared(lang))
+                .size(Size::M)
+                .busy(is_busy)
                 .style(if stands_out { ButtonStyle::Primary } else { ButtonStyle::Plain })
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| this.pick_update(window, cx));
                 })
         });
-        let head = div().w_full().flex().flex_wrap().items_center().gap(unit(18.0))
-            .child(div().flex_none().size(unit(64.0)).flex().items_center().justify_center()
-                .child(Icon::new(IconSource::Svg(JELLY.into())).size(Size::Xl).scale(2.0).paint(Tone::Accent)))
-            .child(div().flex_1().min_w(unit(170.0)).flex().flex_col().gap(theme.space(Size::Xs))
-                .child(div().flex().items_baseline().gap(theme.space(Size::M))
-                    .child(Text::plain("name", Word::AboutName.shared(lang)).size(Size::Xl).bold(true))
-                    .child(Text::plain("version", env!("CARGO_PKG_VERSION")).paint(Tone::Dim).selectable(true)))
-                .child(Text::plain("state", words).paint(tone).lines(2)))
-            .children(button);
-        Stack::new("about").fill(Fill::Card).padded(Size::Xl).child(head).into_any_element()
+        let top = div()
+            .w_full()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(theme.space(Size::M))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(unit(200.0))
+                    .flex()
+                    .items_start()
+                    .gap(theme.space(Size::S))
+                    .child(div().mt(unit(6.0)).size(unit(9.0)).rounded_full().flex_none().bg(theme.tone(tone)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(unit(2.0))
+                            .child(Text::plain("state-head", headline).size(Size::M).bold(true))
+                            .children((!sub.is_empty()).then(|| Text::plain("state-sub", sub).size(Size::Xs).paint(Tone::Dim).lines(2))),
+                    ),
+            )
+            .children(action);
+        let progress = news.and_then(|news| match &news.stage {
+            Stage::Downloading(_) | Stage::Installing(_) => Some(news.progress.unwrap_or(50)),
+            _ => None,
+        }).map(|percent| {
+            let share = (f32::from(percent.min(100)) / 100.0).clamp(0.05, 1.0);
+            div()
+                .w_full()
+                .h(unit(6.0))
+                .rounded_full()
+                .bg(theme.colors.track)
+                .overflow_hidden()
+                .child(div().h_full().w(relative(share)).rounded_full().bg(theme.colors.accent))
+        });
+        let strip = news.and_then(|news| match &news.stage {
+            Stage::Ready(version) | Stage::Portable(version) => {
+                let summary = news.changelog.summary_line(lang);
+                let skipped = news.skipped.as_deref() == Some(version.as_str());
+                let skip_source = Arc::clone(&self.source);
+                let skip_ver = (!skipped).then(|| version.clone());
+                let this = cx.weak_entity();
+                let skip_btn = Button::new("about-skip", if skipped { UpdateWord::Unskip.shared(lang) } else { UpdateWord::Skip.shared(lang) })
+                    .size(Size::Xs)
+                    .style(ButtonStyle::Ghost)
+                    .on_press(move |_, cx| {
+                        let _ = skip_source.skip_update(skip_ver.clone());
+                        let _ = this.update(cx, |page, cx| page.reload(cx));
+                    });
+                let open_source = Arc::clone(&self.source);
+                let notes_btn = Button::new("about-notes", UpdateWord::ViewNotes.shared(lang))
+                    .size(Size::Xs)
+                    .on_press(move |_, _| open_source.open_update_dialog());
+                Some(
+                    div()
+                        .w_full()
+                        .px(theme.space(Size::M))
+                        .py(theme.space(Size::S))
+                        .rounded(theme.radius(Radius::Medium))
+                        .bg(theme.wash(Tone::Accent))
+                        .border_1()
+                        .border_color(theme.colors.line)
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(theme.space(Size::S))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap(theme.space(Size::S))
+                                .child(Badge::text(format!("v{version}")).paint(Tone::Accent))
+                                .children((!summary.is_empty()).then(|| Text::plain("summary", summary).size(Size::Xs))),
+                        )
+                        .child(div().flex().items_center().gap(unit(6.0)).child(skip_btn).child(notes_btn)),
+                )
+            }
+            _ => None,
+        });
+        Stack::new("about-hub")
+            .fill(Fill::Card)
+            .padded(Size::L)
+            .gap(Size::M)
+            .child(top)
+            .children(progress)
+            .children(strip)
+            .into_any_element()
     }
 
-    pub(super) fn about_links(&self, lang: Lang) -> AnyElement {
-        let rows = LINKS.map(|(id, icon, word, help, link)| {
-            Entry::new(id, word.shared(lang)).icon(icon).note(help.shared(lang))
-                .after(Icon::new("arrow-up-right").size(Size::S).paint(Tone::Dim))
-                .on_press(move |_, cx| cx.open_url(link))
-                .into_any_element()
+    pub(super) fn about_links(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        let has_dialog = self.known.facts.updates.as_ref().is_some_and(|news| {
+            matches!(news.stage, Stage::Ready(_) | Stage::Portable(_) | Stage::Downloading(_))
+                || news.undone.is_some()
         });
-        Stack::new("links").fill(Fill::Card).gap(Size::Xs).children(rows).into_any_element()
+        let cards = LINKS.map(|(id, icon, word, help, link)| {
+            let source = Arc::clone(&self.source);
+            let open_dialog = id == "history" && has_dialog;
+            let hover = theme.colors.hover;
+            div()
+                .id(SharedString::from(format!("about-link-{id}")))
+                .role(Role::Button)
+                .aria_label(word.shared(lang))
+                .flex_1()
+                .min_w(unit(220.0))
+                .px(theme.space(Size::M))
+                .py(theme.space(Size::M))
+                .rounded(theme.radius(Radius::Medium))
+                .bg(theme.colors.card)
+                .border_1()
+                .border_color(theme.colors.line)
+                .cursor_pointer()
+                .hover(move |style| style.bg(hover))
+                .flex()
+                .items_center()
+                .gap(theme.space(Size::M))
+                .on_click(move |_, _, cx| {
+                    if open_dialog {
+                        source.open_update_dialog();
+                    } else {
+                        cx.open_url(link);
+                    }
+                })
+                .child(
+                    div()
+                        .flex_none()
+                        .size(unit(34.0))
+                        .rounded(theme.radius(Radius::Small))
+                        .bg(theme.colors.sunken)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::new(icon).size(Size::S).paint(Tone::Accent)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(unit(2.0))
+                        .child(Text::plain(SharedString::from(format!("lt-{id}")), word.shared(lang)).size(Size::S).bold(true))
+                        .child(Text::plain(SharedString::from(format!("lh-{id}")), help.shared(lang)).size(Size::Xs).paint(Tone::Dim).lines(1)),
+                )
+                .child(Icon::new("arrow-up-right").size(Size::S).paint(Tone::Dim))
+        });
+        let grid = div().w_full().flex().flex_wrap().gap(theme.space(Size::S)).children(cards);
+        let to_backup = cx.weak_entity();
+        let to_trouble = cx.weak_entity();
+        let colophon = div()
+            .w_full()
+            .pt(theme.space(Size::S))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(theme.space(Size::Xs))
+            .child(Text::plain("colophon", UpdateWord::Colophon.shared(lang)).size(Size::Xs).paint(Tone::Dim))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_center()
+                    .gap(theme.space(Size::S))
+                    .child(
+                        Button::new("about-backup", UpdateWord::OpenBackup.shared(lang))
+                            .size(Size::Xs)
+                            .style(ButtonStyle::Ghost)
+                            .on_press(move |window, cx| {
+                                let _ = to_backup.update(cx, |this, cx| this.visit(Target::Page(backup::PAGE), window, cx));
+                            }),
+                    )
+                    .child(
+                        Button::new("about-trouble", UpdateWord::OpenTrouble.shared(lang))
+                            .size(Size::Xs)
+                            .style(ButtonStyle::Ghost)
+                            .on_press(move |window, cx| {
+                                let _ = to_trouble.update(cx, |this, cx| this.visit(Target::Page(TROUBLE), window, cx));
+                            }),
+                    ),
+            );
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(theme.space(Size::M))
+            .child(grid)
+            .child(colophon)
+            .into_any_element()
     }
 
     pub(super) fn is_in_about_head(key: &str) -> bool {
-        key == updates::CHECK || key == "update-version"
+        key == updates::CHECK || key == "update-version" || key == "update-trouble"
     }
 }

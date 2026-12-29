@@ -20,7 +20,7 @@ commands = [
 
 ## Node 插件
 
-入口用 [src/index.ts](src/index.ts)。保留模板的 `@fuyu/plugin`。把 [page.test.mjs](tests/page.test.mjs) 和 [drops.json](tests/drops.json) 放进 `tests/`。测试读取打包后的 `target/fuyu/drop-target/plugin.mjs`，里面带有中英文文案。在 `package.json` 的 `fuyu` 对象里替换同名字段，缺的补上。
+入口用 [src/index.ts](src/index.ts)。保留模板的 `@fuyu-app/plugin`。把 [page.test.mjs](tests/page.test.mjs) 和 [drops.json](tests/drops.json) 放进 `tests/`。测试读取打包后的 `target/fuyu/drop-target/plugin.mjs`，里面带有中英文文案。在 `package.json` 的 `fuyu` 对象里替换同名字段，缺的补上。
 
 ```json
 {

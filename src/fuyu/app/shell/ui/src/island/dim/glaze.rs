@@ -154,6 +154,10 @@ impl Island {
         self.dim.look.worn(if shown { 1.0 } else { 0.0 }, self.shows_peek()).0.material
     }
 
+    pub(in crate::island) fn panel_material(&self) -> Material {
+        self.dim.look.worn(1.0, false).0.material
+    }
+
     pub fn wear_picture(&mut self, look: SeeThrough, backing: Option<Backing>, cx: &mut Context<Self>) {
         if self.picture.is_none() || (self.dim.look == look && self.dim.glaze.given == backing) {
             return;

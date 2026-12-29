@@ -13,6 +13,27 @@ pub use row::LookSnapshot;
 
 type Fields = Map<String, Value>;
 
+pub(super) fn change(kept: &Preferences, before: &app_shell_core::settings::LookSettings, after: &app_shell_core::settings::LookSettings) -> Result<(), String> {
+    let expected = json!(before);
+    let proposed = json!(after);
+    kept.edit(|parts| {
+        let raw = parts.entry(LOOK).or_insert_with(|| json!({}));
+        let shown = serde_json::from_value::<app_shell_core::settings::LookSettings>(raw.clone()).map_err(|_| "conflict".to_owned())?;
+        let current = json!(shown);
+        let target = raw.as_object_mut().ok_or_else(|| "conflict".to_owned())?;
+        for (key, next) in proposed.as_object().ok_or_else(|| "conflict".to_owned())? {
+            if expected.get(key) == Some(next) {
+                continue;
+            }
+            if expected.get(key) != current.get(key) {
+                return Err("conflict".into());
+            }
+            target.insert(key.clone(), next.clone());
+        }
+        Ok(())
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LookError {
     Unavailable,

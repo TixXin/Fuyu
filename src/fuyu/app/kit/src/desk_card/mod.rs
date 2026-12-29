@@ -1,3 +1,4 @@
+mod corner;
 mod dock;
 mod foot;
 mod grips;
@@ -11,8 +12,9 @@ use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, 
 
 use crate::{control::{Choose, Press, Tip}, popup::{notify_later, watch_bounds}, theme::{Theme, scope, unit}, tween::Tween};
 
+use corner::Corner;
 use dock::Dock;
-use foot::{Foot, Hint, OnFoot};
+use foot::{Back, Foot, Hint, OnFoot};
 use grips::{Grips, OnPull};
 use shine::Shine;
 
@@ -79,10 +81,12 @@ pub struct DeskCard {
     foot: Option<OnFoot>,
     above: Option<AnyElement>,
     hint: Option<Hint>,
+    back: Option<Back>,
     glow: Option<(Bounds<Pixels>, Glow)>,
     options: Vec<(SharedString, SharedString)>,
     picked: SharedString,
     on_pick: Option<Choose<SharedString>>,
+    corner: Option<Corner>,
 }
 
 impl DeskCard {
@@ -91,7 +95,7 @@ impl DeskCard {
     pub const ABOVE: f32 = 30.0;
 
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
-        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, above: None, hint: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
+        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, above: None, hint: None, back: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None, corner: None }
     }
 
     pub fn wall(mut self, wall: Wall) -> Self {
@@ -138,8 +142,18 @@ impl DeskCard {
         self
     }
 
+    pub fn corner(mut self, stamp: u64, child: Option<AnyElement>) -> Self {
+        self.corner = Some(Corner { stamp, child });
+        self
+    }
+
     pub fn hint(mut self, text: impl Into<SharedString>, held: bool) -> Self {
         self.hint = Some(Hint { text: text.into(), held });
+        self
+    }
+
+    pub fn back(mut self, label: impl Into<SharedString>, name: impl Into<SharedString>, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.back = Some(Back { label: label.into(), name: name.into(), press: Rc::new(press) });
         self
     }
 
@@ -166,7 +180,7 @@ impl DeskCard {
 
 impl RenderOnce for DeskCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, glow, options, picked, on_pick } = self;
+        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, back, glow, options, picked, on_pick, corner } = self;
         let around = Theme::of(cx);
         let seen = window.use_keyed_state((id.clone(), "size"), cx, |_, _| None::<Size<Pixels>>);
         let size = *seen.read(cx);
@@ -239,7 +253,8 @@ impl RenderOnce for DeskCard {
             .children(marks)
             .children(pulls.map(|(at, on_pull)| Grips { at, on_pull }))
             .children(dock)
-            .children(size.filter(|_| foot.is_some() || above.is_some() || hint.is_some()).map(|size| Foot { wide: size.width, foot, above, hint }))
+            .children(size.filter(|_| foot.is_some() || above.is_some() || hint.is_some() || back.is_some()).map(|size| Foot { wide: size.width, foot, above, hint, back }))
+            .children(corner)
     }
 }
 

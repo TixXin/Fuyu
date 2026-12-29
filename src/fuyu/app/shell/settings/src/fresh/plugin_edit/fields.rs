@@ -149,7 +149,7 @@ impl FreshSettings {
     }
 
     pub(in crate::fresh) fn plugin_feedback(&self, lang: Lang, cx: &Context<Self>) -> Option<Text> {
-        if matches!(self.at.as_ref(), pages::CORE | pages::OTHER) {
+        if matches!(self.at.as_ref(), pages::PLUGIN_LIST) {
             let (plugin, _) = self.plugin_edit.failed.first_key_value()?;
             let this = cx.weak_entity();
             let action = Span::new(Word::PluginEditReturn.shared(lang)).link(plugin.clone());

@@ -52,6 +52,7 @@ pub struct Card {
     pub summary: Words,
     pub version: String,
     pub icon: Option<IconSource>,
+    pub categories: Vec<String>,
     pub status: Status,
     pub slowed: bool,
     pub official: bool,
@@ -340,6 +341,13 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
 
+    fn change_look(&self, before: &LookSettings, after: &LookSettings) -> Result<(), String> {
+        let (now, problem) = self.look();
+        if let Some(why) = problem { return Err(why) }
+        if &now != before { return Err("conflict".into()) }
+        self.set_look(after).map(drop)
+    }
+
     fn read_look(&self) -> Result<crate::LookSnapshot, crate::LookError> {
         Err(crate::LookError::Unavailable)
     }
@@ -491,6 +499,14 @@ pub trait Source: Send + Sync + 'static {
         Box::pin(async { Err(app_kernel::SwitchError::Unavailable) })
     }
 
+    fn uninstall_checked(
+        &self,
+        _expected: &app_kernel::SwitchSnapshot,
+        _keep_data: bool,
+    ) -> crate::UninstallTask {
+        Box::pin(async { Err(app_kernel::SwitchError::Unavailable) })
+    }
+
     fn patch_plugin(
         &self,
         _plugin: &str,
@@ -552,6 +568,14 @@ pub trait Source: Send + Sync + 'static {
     }
 
     fn pick_update(&self, _version: Option<String>) {}
+
+    fn skip_update(&self, _version: Option<String>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn snooze_update(&self, _version: String) {}
+
+    fn open_update_dialog(&self) {}
 
     fn take_beta_updates(&self, _on: bool) -> Result<(), String> {
         Ok(())

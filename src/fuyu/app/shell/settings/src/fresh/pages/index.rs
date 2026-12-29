@@ -12,7 +12,7 @@ use gpui::SharedString;
 
 pub(in crate::fresh) use nicknames::asks_to_reset;
 
-use super::{ABOUT, INSIDE, SettingsLayout, category, item, listed, plugin_of, plugin_page};
+use super::{ABOUT, INSIDE, SettingsLayout, item, listed, plugin_of, plugin_page};
 use crate::{
     Facts, Word,
     fresh::{appearance, known::Known},
@@ -101,17 +101,17 @@ impl Changes {
     }
 }
 
-fn plugin_pages(facts: &Facts, lang: Lang) -> BTreeMap<&str, (&'static str, NavItem)> {
+fn plugin_pages(facts: &Facts, lang: Lang) -> BTreeMap<&str, NavItem> {
     let mut pages = BTreeMap::new();
     for card in &facts.cards {
         let page = NavItem::new(plugin_page(&card.plugin), spec::said(&card.title, lang))
             .icon(card.icon.clone().unwrap_or_else(|| "puzzle".into()));
-        pages.entry(card.plugin.as_str()).or_insert((category(Some(card)), page));
+        pages.entry(card.plugin.as_str()).or_insert(page);
     }
     for entry in &facts.entries {
         pages.entry(&entry.plugin).or_insert_with(|| {
             let page = NavItem::new(plugin_page(&entry.plugin), spec::said(&entry.title, lang));
-            (category(None), page.icon("puzzle"))
+            page.icon("puzzle")
         });
     }
     pages
@@ -270,8 +270,8 @@ impl Index {
                     continue;
                 }
                 if source.id == PLUGINS {
-                    for (&plugin, (parent, page)) in &plugins {
-                        if *parent == id && !plugin.is_empty() && !plugin.contains('|') {
+                    for (&plugin, page) in &plugins {
+                        if !plugin.is_empty() && !plugin.contains('|') {
                             index.plugins.insert(plugin.to_owned(), index.pages.len());
                             index.parents.insert(index.pages.len(), index.pages[at].label.clone());
                             index.pages.push(page.clone());
@@ -402,6 +402,9 @@ impl Index {
     }
 
     pub(in crate::fresh) fn usual(&self, id: &str) -> Vec<(SharedString, [Value; 2])> {
+        if Self::on_page_only(id) {
+            return Vec::new();
+        }
         let one = [SharedString::from(id.to_owned())];
         let ids = self.together.get(id).map_or(&one[..], Vec::as_slice);
         ids.iter().filter_map(|id| {
@@ -413,8 +416,16 @@ impl Index {
         self.turns.get(id)
     }
 
+    pub(in crate::fresh) fn on_page_only(id: &str) -> bool {
+        match (super::page_of(id), super::field_of(id)) {
+            (old::DESKTOP, Some(key)) => crate::desktop::is_card(key),
+            (crate::fresh::open_apps::PAGE, Some("island/scenes.apps" | "island/scenes.never_fullscreen")) => true,
+            _ => false,
+        }
+    }
+
     pub(in crate::fresh) fn can_restore(&self, id: &str) -> bool {
-        self.together.contains_key(id) || self.values.contains_key(id)
+        !Self::on_page_only(id) && (self.together.contains_key(id) || self.values.contains_key(id))
     }
 
     pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {

@@ -7,22 +7,24 @@ use app_kit::{
     side_shell::SideShell,
     text::Text,
     tab_pill::TabPill,
+    unit,
 };
 use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset, Side};
-use app_kit::form::Value;
-use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
+use app_kit::form::{Section, Value};
+use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, relative, rgb};
 
-use super::{FreshSettings, pages, kept::read, undo::UndoOf};
-use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
+use super::{FreshSettings, pages, undo::UndoOf};
+use crate::{Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
+const FIRST_COLORS: [&str; 5] = ["obsidian", "pixel", "frost", "vinyl", "aurora"];
 
-pub(super) struct Worn(LookSettings);
+pub(super) struct Worn(LookSettings, LookSettings);
 
 const SIDES: [(Side, &str, Say); 3] = [
     (Side::Open, "open", ("展开", "Open")),
-    (Side::Peek, "peek", ("小卡片", "Small card")),
+    (Side::Peek, "peek", ("浮笺", "Glance")),
     (Side::Closed, "closed", ("收起", "Closed")),
 ];
 
@@ -63,32 +65,6 @@ fn named<T: Copy + PartialEq>(all: &[(T, Say)], one: T, lang: Lang) -> SharedStr
     all.iter().find(|(id, _)| *id == one).map_or_else(SharedString::default, |(_, name)| say(*name, lang))
 }
 
-fn write(source: &dyn Source, look: impl FnOnce(&mut LookSettings)) -> Result<(), String> {
-    let mut now = read(source.look())?;
-    look(&mut now);
-    source.set_look(&now).map(|_| ())
-}
-
-fn put_back(now: &mut LookSettings, before: &LookSettings) {
-    now.shade = before.shade;
-    now.accent_from_system = before.accent_from_system;
-    now.accent = before.accent;
-    now.base = before.base;
-    now.ink = before.ink;
-    now.material = before.material;
-    now.when_closed.clone_from(&before.when_closed);
-    now.when_peek.clone_from(&before.when_peek);
-    now.fade_bar = before.fade_bar;
-    now.fade_toward = before.fade_toward;
-    now.fade_color = before.fade_color;
-    now.opacity = before.opacity;
-    now.fade = before.fade;
-    now.fade_start = before.fade_start;
-    now.fade_end = before.fade_end;
-    now.fade_floor = before.fade_floor;
-    now.fade_curve = before.fade_curve;
-}
-
 fn walled(window: &Window) -> u16 {
     match columns(window) {
         6 => 5,
@@ -96,11 +72,23 @@ fn walled(window: &Window) -> u16 {
     }
 }
 
-fn columns(window: &Window) -> u16 {
+pub(super) fn room(window: &Window) -> f32 {
     let one = f32::from(window.rem_size()) / 16.0;
     let wide = f32::from(window.viewport_size().width) / one;
     let sheet = if wide < 712.0 { wide - SideShell::RAIL } else { wide - SideShell::SIDE };
-    match (sheet - SideShell::INSET * 2.0).min(super::body::FORM_WIDTH) {
+    (sheet - SideShell::INSET * 2.0).min(super::body::FORM_WIDTH)
+}
+
+fn split(window: &Window) -> Option<u16> {
+    match room(window) {
+        wide if wide >= 640.0 => Some(3),
+        wide if wide >= 560.0 => Some(2),
+        _ => None,
+    }
+}
+
+fn columns(window: &Window) -> u16 {
+    match room(window) {
         wide if wide >= 660.0 => 6,
         wide if wide >= 460.0 => 4,
         wide if wide >= 340.0 => 3,
@@ -109,59 +97,89 @@ fn columns(window: &Window) -> u16 {
 }
 
 impl FreshSettings {
-    fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
-        let side = self.side_shown();
-        let before = Worn(self.known.look.shown.clone());
-        if dress.is_on(&before.0.on(side)) {
+    fn save_dress(&mut self, before: LookSettings, after: LookSettings, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.pending_edits += 1;
+        self.stage.compare = false;
+        self.save(move |source| source.change_look(&before, &after), |this, result, _, cx| {
+            this.stage.pending_edits -= 1;
+            if let Err(why) = result {
+                this.worn.clear();
+                this.cannot_undo(UndoOf::Theme);
+                this.say_problem(Word::NotSaved, &why, cx);
+                this.reload(cx);
+            }
+            cx.notify();
+        }, window, cx);
+    }
+
+    fn dress_change(&mut self, next: LookSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if next == self.known.look.shown {
             return;
         }
-        self.known.look.shown.change(side, |look| dress.put_on(look));
-        self.worn.push(before);
+        let before = std::mem::replace(&mut self.known.look.shown, next.clone());
+        self.worn.push(Worn(before.clone(), next.clone()));
         let extra = self.worn.len().saturating_sub(super::undo::MOST);
         self.worn.drain(..extra);
-        self.appearance.set_all_aside();
         self.can_undo(UndoOf::Theme);
         self.changes += 1;
         self.problem = None;
-        self.send(Box::new(move |source| write(source, |look| look.change(side, |own| dress.put_on(own))).map(|()| None)), cx);
+        self.save_dress(before, next, window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
+    }
+
+    pub(super) fn reset_dress(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut next = LookSettings::default();
+        let current = &self.known.look.shown;
+        next.face = current.face;
+        next.font.clone_from(&current.font);
+        next.custom_font.clone_from(&current.custom_font);
+        next.font_scale = current.font_scale;
+        for (saved, target) in [(&current.when_closed, &mut next.when_closed), (&current.when_peek, &mut next.when_peek)] {
+            for (key, value) in saved {
+                if !app_shell_core::settings::APART.contains(&key.as_str()) {
+                    target.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        self.appearance.set_all_aside();
+        self.dress_change(next, window, cx);
+    }
+
+    fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
+        let side = self.side_shown();
+        let mut next = self.known.look.shown.clone();
+        if dress.is_on(&next.on(side)) {
+            return;
+        }
+        next.change(side, |look| dress.put_on(look));
+        self.appearance.set_all_aside();
+        self.dress_change(next, window, cx);
     }
 
     pub(super) fn apply_side(&mut self, side: Side, key: &str, name: String, value: Option<Value>, window: &mut Window, cx: &mut Context<Self>) {
-        let apply = move |look: &mut LookSettings, key: &str| match &value {
-            Some(value) => look.change(side, |own| {
-                crate::look::store(own, key, value);
-            }),
-            None => look.follow(side, &name),
-        };
-        let before = Worn(self.known.look.shown.clone());
-        apply(&mut self.known.look.shown, key);
-        if self.known.look.shown == before.0 {
-            return;
+        let mut next = self.known.look.shown.clone();
+        match value {
+            Some(value) => next.change(side, |own| { crate::look::store(own, key, &value); }),
+            None => next.follow(side, &name),
         }
-        self.worn.push(before);
-        let extra = self.worn.len().saturating_sub(super::undo::MOST);
-        self.worn.drain(..extra);
-        self.can_undo(UndoOf::Theme);
-        self.changes += 1;
-        self.problem = None;
-        let key = key.to_owned();
-        self.send(Box::new(move |source| write(source, |look| apply(look, &key)).map(|()| None)), cx);
-        self.fill(window, cx);
-        self.reload(cx);
-        cx.notify();
+        self.dress_change(next, window, cx);
     }
 
     fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_replay();
+        self.end_act(window, cx);
+        self.stage.opacity = None;
+        self.stage.dimmed = false;
         self.stage.side = side;
-        match self.at.as_ref() {
-            pages::BAR if side == Side::Open => self.go(pages::OPEN_PANEL.into(), window, cx),
-            pages::OPEN_PANEL if side == Side::Closed => self.go(pages::BAR.into(), window, cx),
-            _ => self.turn_stage(window, cx),
+        self.scroll.set_offset(Default::default());
+        if pages::is_size(&self.at) && self.at != pages::size_of(side) {
+            self.go(pages::size_of(side).into(), window, cx);
+        } else {
+            self.turn_stage(window, cx);
+            self.fill(window, cx);
         }
-        self.reload(cx);
         cx.notify();
     }
 
@@ -178,7 +196,17 @@ impl FreshSettings {
     }
 
     pub(super) fn picture_look(&self) -> LookSettings {
+        if self.stage.compare && let Some(look) = &self.stage.original {
+            return look.clone();
+        }
         let mut look = self.known.look.shown.clone();
+        if let Some((key, amount)) = self.stage.opacity {
+            if key == "look/opacity" {
+                look.change(self.side_shown(), |own| { crate::look::store(own, key, &Value::Number(amount)); });
+            } else {
+                crate::look::store(&mut look, key, &Value::Number(amount));
+            }
+        }
         if let Some(tried) = self.tried {
             look.change(self.side_shown(), |own| tried.put_on(own));
         }
@@ -195,7 +223,7 @@ impl FreshSettings {
         (themed(Side::Closed), themed(Side::Peek))
     }
 
-    fn themed(&self, look: LookSettings, cx: &App) -> Rc<Theme> {
+    pub(super) fn themed(&self, look: LookSettings, cx: &App) -> Rc<Theme> {
         let around = Theme::of(cx);
         let face = look.face.family(&self.known.facts.fonts).map(str::to_owned);
         Rc::new(Theme::new(&Spec {
@@ -205,18 +233,42 @@ impl FreshSettings {
             ink: look.ink,
             accent: self.appearance.system_accent().filter(|_| look.accent_from_system).or(look.accent),
             font: look.font.or(face).map(Into::into),
-            font_scale: around.font_scale,
+            font_scale: look.font_scale as f32,
             zone: around.zone.clone(),
             contrast: around.contrast,
             ..Spec::default()
         }))
     }
 
+    pub(super) fn beside_colors(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        split(window).filter(|_| self.at == pages::COLORS)?;
+        let wall = div().w_full().mt(unit(-LookCard::INSET)).child(self.colors(PRESETS.len(), theme, window, cx));
+        Some(div().w_full().flex().items_start().gap(theme.space(Size::L))
+            .child(div().flex_none().w(relative(0.45)).child(super::body::headed(Word::Themes.shared(theme.lang), wall, theme)))
+            .child(div().flex_1().min_w_0().children((!self.bare).then(|| self.form.clone())))
+            .into_any_element())
+    }
+
+    pub(super) fn show_worn_colors(&self, sections: &mut [Section], cx: &App) {
+        let look = self.known.look.shown.on(self.side_shown());
+        let worn = self.themed(look, cx);
+        for field in sections.iter_mut().flat_map(|section| &mut section.fields) {
+            field.inherited = match field.key.as_ref() {
+                "look/accent" => Some(worn.colors.accent),
+                "look/base" => Some(worn.colors.base),
+                "look/ink" => Some(worn.colors.text),
+                _ => continue,
+            };
+        }
+    }
+
     pub(super) fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Worn(look)) = self.worn.pop() else { return };
-        put_back(&mut self.known.look.shown, &look);
+        let Some(Worn(before, after)) = self.worn.pop() else { return };
+        if self.known.look.shown == after {
+            self.known.look.shown.clone_from(&before);
+        }
         self.changes += 1;
-        self.send(Box::new(move |source| write(source, |now| put_back(now, &look)).map(|()| None)), cx);
+        self.save_dress(after, before, window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
@@ -225,7 +277,11 @@ impl FreshSettings {
     fn colors(&self, most: usize, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
         let look = &self.known.look.shown.on(self.side_shown());
         let worn = PRESETS.iter().position(|preset| look.wears(preset));
-        let mut shown: Vec<_> = PRESETS.iter().enumerate().take(most).collect();
+        let mut shown: Vec<_> = PRESETS.iter().enumerate().collect();
+        if most < PRESETS.len() {
+            shown.sort_by_key(|(_, preset)| FIRST_COLORS.iter().position(|id| *id == preset.id).unwrap_or(FIRST_COLORS.len()));
+            shown.truncate(most);
+        }
         if let Some(at) = worn.filter(|at| *at >= most) && let Some(last) = shown.last_mut() {
             *last = (at, &PRESETS[at]);
         }
@@ -233,7 +289,8 @@ impl FreshSettings {
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
             Self::dressing(LookCard::new(preset.id, say(preset.name, theme.lang), colors).picked(worn == Some(at)), Dress::Colors(preset), cx)
         });
-        LookWall::new("theme-cards", Word::Themes.shared(theme.lang), walled(window)).cards(cards)
+        let columns = split(window).filter(|_| self.at == pages::COLORS).unwrap_or_else(|| walled(window));
+        LookWall::new("theme-cards", Word::Themes.shared(theme.lang), columns).cards(cards)
     }
 
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -252,7 +309,7 @@ impl FreshSettings {
                 _ => self.fades(theme, window, cx).into_any_element(),
             };
             let title = title.shared(lang);
-            let head = if is_deep { self.deep_head(title, theme, cx) } else {
+            let head = if is_deep { self.deep_head(title, theme) } else {
                 let more = self.more(page, &title, lang, cx);
                 head(page, title, more, theme).into_any_element()
             };

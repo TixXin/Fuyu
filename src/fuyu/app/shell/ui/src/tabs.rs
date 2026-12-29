@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use app_kit::{
     Lang, Size, Theme, Tip, Tone,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
+    glass::Glassed,
     icon::Icon,
     lively, unit,
 };
@@ -16,6 +17,10 @@ use gpui::{
 use crate::{host::PageEntry, island::Island, words::{Word, named, same_title}};
 
 const GAP: f32 = 6.0;
+
+pub(crate) fn first_slot_width(theme: &Theme) -> f32 {
+    slot_width(theme) - GAP / 2.0
+}
 
 fn slot_width(theme: &Theme) -> f32 {
     theme.control_height(Size::M).0 / unit(1.0).0 + GAP
@@ -158,9 +163,12 @@ fn others(pages: &[Tab<'_>], active: Option<usize>, theme: &Theme, cx: &Context<
 }
 
 fn fitting(count: usize, room: f32, slot: f32) -> usize {
+    if room <= 0.0 || !room.is_finite() {
+        return 0;
+    }
     let widths = vec![f64::from(slot); count];
     let tabs = HeaderTabs {
-        available: f64::from(room),
+        available: f64::from(room + GAP / 2.0),
         beside_title: 0,
         with_text: &widths,
         icons: &widths,
@@ -178,6 +186,7 @@ pub fn tabs(
     active: Option<&PageEntry>,
     room: f32,
     theme: &Theme,
+    glass: bool,
     cx: &mut Context<Island>,
 ) -> AnyElement {
     let at = active.and_then(|active| pages.iter().position(|page| page.key == active.key));
@@ -188,22 +197,25 @@ pub fn tabs(
         others(rest, active, theme, cx)
     });
     let slots = (seen.len() + usize::from(!rest.is_empty())) as f32;
+    let glass = glass && !theme.contrast;
     let pill = at.map(|at| {
         let slide = SpringAnimation::new(theme.motion.glide()).to(at.min(seen.len()) as f32);
         let pill = div()
             .w(theme.control_height(Size::M))
             .h(theme.control_height(Size::M))
             .rounded_full()
-            .bg(theme.colors.press)
-            .border_1()
-            .border_color(theme.colors.edge_on)
+            .map(|pill| if glass {
+                pill.glassed(theme, app_kit::glass::pane(theme))
+            } else {
+                pill.bg(theme.colors.press).border_1().border_color(theme.colors.edge_on)
+            })
             .debug_selector(|| "pill".to_owned());
         slot(pill)
             .absolute()
             .top_0()
             .w(relative(1.0 / slots))
             .with_spring("pill", slide, move |pill, at| {
-                pill.left(relative(at / slots))
+                pill.left(relative(at.clamp(0.0, slots - 1.0) / slots))
             })
     });
     div()

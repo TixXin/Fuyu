@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module'
 const sdk = new URL('../../node/index.mjs', import.meta.url)
 registerHooks({
   resolve(specifier, context, next) {
-    return specifier === '@fuyu/plugin' ? { shortCircuit: true, url: sdk.href } : next(specifier, context)
+    return specifier === '@fuyu-app/plugin' ? { shortCircuit: true, url: sdk.href } : next(specifier, context)
   }
 })
 

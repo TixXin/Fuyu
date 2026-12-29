@@ -85,6 +85,12 @@ pub(super) struct Lines {
 }
 
 impl Notice {
+    pub(super) fn previous_label(&self, lang: Lang) -> Option<SharedString> {
+        let before = self.intent.before.as_ref()?;
+        let value = before.label(lang, true);
+        Some(format!("{} {value}", say(("原值", "Before"), lang)).into())
+    }
+
     pub(super) fn target_label(&self, lang: Lang) -> String {
         self.intent.target.as_ref().map_or_else(
             || say(("暂时无法核对", "Can't verify yet"), lang).to_string(),
@@ -155,7 +161,11 @@ impl Notice {
             }
             _ => None,
         };
-        let mut spoken = format!("{heading} · {now} · {intended}");
+        let mut spoken = if self.outcome.problem() && target.is_some() {
+            format!("{heading} · {intended} · {now}")
+        } else {
+            format!("{heading} · {now} · {intended}")
+        };
         if let Some(previous) = &previous {
             spoken.push_str(&format!(" · {previous}"));
         }

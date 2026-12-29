@@ -21,6 +21,14 @@ Start in an empty directory outside the repository. Put the new `fuyu` CLI on PA
 
 Use shell variables `SDK` and `APP` in Bash or macOS Terminal, or `$SDK` and `$APP` in PowerShell. Set the variables in each terminal that needs them. For Rust, start the app in a separate terminal with safe mode off. The Node preview can run without the app.
 
+**Without a source checkout**, a Rust author can install the CLI like this (Rust required; the SDK is not on crates.io yet):
+
+```sh
+cargo install --git https://github.com/TixXin/fuyu fuyu-command --locked
+```
+
+Then run `fuyu plugin new` without `--sdk`: the project takes the SDK straight from this repository, and `Cargo.lock` records the version, so commit it. You can drop `--sdk "$SDK"` from the commands below. The Node SDK is not published yet, so it still needs the source tree and `--sdk`.
+
 ## Rust plugin
 
 ```sh
@@ -60,8 +68,8 @@ fuyu plugin dev
 Wait for the first build. Save this as `preview.mjs` in `node-count`. It uses the SDK examples for [clicking](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/GUIDE.md#L479-L492) and [reading labels](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/test/runtime.test.mjs#L79-L90).
 
 ```js
-import { page } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { page } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 import counter from './target/fuyu/node-count/plugin.mjs'
 
 const host = fake(counter).locale('en').start()

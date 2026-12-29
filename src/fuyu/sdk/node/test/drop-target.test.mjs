@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { action, definePlugin, points, surface, view } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { action, definePlugin, points, surface, view } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 
 const a = surface(points.Widget, 'apps', 'desktop/1')
 const b = surface(points.Widget, 'apps', 'desktop/2')

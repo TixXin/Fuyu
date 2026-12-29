@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, accesskit::Live, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, glassy, lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -328,6 +328,22 @@ impl RenderOnce for Button {
         let rest = if filled || style == ButtonStyle::Ghost { gpui::transparent_black() } else { colors.edge };
         let (rim, held) = if filled { (theme.rim(front), theme.rim(front)) } else { (colors.edge_over, colors.edge_on) };
 
+        let glass = glassy(cx) && !theme.contrast && (filled || style != ButtonStyle::Ghost);
+        let tint = |plain: gpui::Hsla, strength: f32| {
+            if !glass {
+                plain.into()
+            } else if filled {
+                crate::glass::fill(plain.opacity(0.74))
+            } else if toned {
+                crate::glass::fill(plain)
+            } else {
+                let pane = crate::glass::pane(&theme);
+                crate::glass::fill(pane.opacity((pane.a * strength).min(1.0)))
+            }
+        };
+        let (back, over, down): (gpui::Background, gpui::Background, gpui::Background) = (tint(back, 1.0), tint(over, 1.7), tint(down, 2.2));
+        let gloss = if glass { crate::glass::gloss(&theme) } else { Vec::new() };
+
         let label = if asking {
             self.confirm.clone().filter(|label| !label.is_empty()).unwrap_or_else(|| Word::Confirm.shared(theme.lang))
         } else {
@@ -374,7 +390,7 @@ impl RenderOnce for Button {
             .when(self.wide, |made| made.w_full())
             .rounded(theme.radius(if circle { Radius::Pill } else { Radius::Medium }))
             .ring(&theme)
-            .edged(rest)
+            .map(|made| if glass { made.shadow(gloss.clone()) } else { made.edged(rest) })
             .bg(back)
             .text_color(front)
             .sized(&theme, letters)
@@ -392,7 +408,7 @@ impl RenderOnce for Button {
             .when(interactive && !off, |made| made.focusable().tab_stop(true))
             .when_some(pressed, |made, pressed| {
                 made.cursor_pointer()
-                    .hover(move |style| style.bg(over).edged(rim))
+                    .hover(move |style| if glass { style.bg(over).shadow(gloss) } else { style.bg(over).edged(rim) })
                     .active(move |style| style.bg(down).lined(3.0, held))
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::{FADE_END_RANGE, FADE_FLOOR_RANGE, FADE_START_RANGE, FadeCurve, FadeToward, Material, Side, within};
 use crate::open::dim::{Fading, SeeThrough};
@@ -92,12 +92,15 @@ impl Default for LookSettings {
             font: None,
             custom_font: None,
             font_scale: 1.0,
-            material: None,
-            when_closed: Map::new(),
+            material: Some(Material::Liquid),
+            when_closed: [("material", json!(Material::Solid)), ("opacity", json!(1.0)), ("fade", json!(false))]
+                .map(|(name, value)| (name.to_owned(), value))
+                .into_iter()
+                .collect(),
             when_peek: Map::new(),
-            opacity: 1.0,
+            opacity: Material::Liquid.usual_opacity(),
             island_opacity: 1.0,
-            fade: false,
+            fade: true,
             fade_start: 0.45,
             fade_end: 0.95,
             fade_floor: 0.4,
@@ -109,6 +112,13 @@ impl Default for LookSettings {
             idle_dim_seconds: 30.0,
             idle_dim_opacity: 0.35,
         }
+    }
+}
+
+#[cfg(test)]
+impl LookSettings {
+    pub(crate) fn plain() -> Self {
+        Self { material: None, opacity: 1.0, fade: false, when_closed: Map::new(), ..Self::default() }
     }
 }
 
@@ -236,7 +246,7 @@ mod tests {
     #[test]
     fn see_through_is_kept_in_bounds_and_only_dims_when_it_is_on() {
         assert_eq!(
-            LookSettings::default().see_through(),
+            LookSettings::plain().see_through(),
             SeeThrough::default()
         );
         let look = LookSettings {
@@ -245,7 +255,7 @@ mod tests {
             idle_dim: true,
             idle_dim_seconds: 0.0,
             idle_dim_opacity: 2.0,
-            ..LookSettings::default()
+            ..LookSettings::plain()
         };
         let seen = look.cleaned().see_through();
         assert_eq!((seen.ground, seen.island), (0.2, 0.2));
@@ -258,7 +268,7 @@ mod tests {
 
     #[test]
     fn an_older_see_through_island_is_clear_and_a_solid_one_ignores_the_old_share() {
-        let mut look = LookSettings { opacity: 0.7, ..LookSettings::default() };
+        let mut look = LookSettings { opacity: 0.7, ..LookSettings::plain() };
         assert_eq!((look.material(), look.see_through().ground), (Material::Clear, 0.7));
         look.material = Some(Material::Solid);
         assert_eq!(look.see_through().ground, 1.0);

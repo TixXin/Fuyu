@@ -1,8 +1,13 @@
-use std::{collections::{BTreeSet, VecDeque}, sync::Arc};
+use std::{
+    collections::{BTreeSet, VecDeque},
+    sync::{Arc, Weak},
+};
 
 use app_kernel::{Kernel, PluginRecord, PluginState, PluginStates, Status};
 use app_shell_core::desktop::{MOST, cards::Card, settings::Saved};
 use app_shell_settings::{DesktopSave, Source};
+
+use super::menu::Approval;
 
 const MAX_PER_CARD: usize = 8;
 const MAX_PENDING: usize = MOST * 2;
@@ -28,10 +33,6 @@ pub(super) fn installed<'a>(states: &'a PluginStates, card: &Card) -> Option<&'a
         && matches!(owner.status, Some(Status::Running | Status::Idle))).then_some(owner)
 }
 
-fn has_revision(saved: &Saved, expected: &Card) -> bool {
-    unique(saved, &expected.id).is_some_and(|card| same_card(card, expected) && same_config(card, expected))
-}
-
 pub(super) fn layout_only(original: &Saved, visible: &Saved) -> Saved {
     let mut layout = visible.clone();
     for card in &mut layout.cards.items {
@@ -46,26 +47,65 @@ pub(super) fn layout_only(original: &Saved, visible: &Saved) -> Saved {
     layout
 }
 
-pub(super) struct Configuration {
-    before: Card,
-    after: Card,
-    expected: PluginStates,
+struct Selection {
+    kernel: Weak<Kernel>,
+    instance: Weak<()>,
 }
 
-impl Configuration {
+pub(super) struct CardEdit {
+    before: Card,
+    after: Option<Card>,
+    expected: PluginStates,
+    selection: Option<Selection>,
+}
+
+impl CardEdit {
+    pub(super) fn waiting_for_position(&self, saved: &Saved) -> bool {
+        self.after.is_none() && unique(saved, &self.before.id).is_some_and(|card| {
+            card.home != self.before.home || card.frame != self.before.frame
+        })
+    }
+
+    fn applies_to(&self, card: &Card) -> bool {
+        same_card(card, &self.before) && same_config(card, &self.before)
+            && self.selection.as_ref().is_none_or(|selection| {
+                selection.instance.upgrade().is_some()
+                    && card.click_through == self.before.click_through
+                    && (self.after.is_some() || *card == self.before)
+            })
+    }
+
     fn apply(&self, saved: &mut Saved) -> bool {
-        if !has_revision(saved, &self.before) {
+        let id = &self.before.id;
+        if !unique(saved, id).is_some_and(|card| self.applies_to(card)) {
             return false;
         }
-        let Some(card) = saved.cards.items.iter_mut().find(|card| card.id == self.before.id) else {
-            return false;
+        let Some(after) = &self.after else {
+            return saved.cards.remove(id).is_some();
         };
-        card.settings.clone_from(&self.after.settings);
-        card.revision = self.after.revision;
+        if self.selection.is_some() {
+            return saved.cards.set_click_through(id, after.click_through);
+        }
+        let Some(card) = saved.cards.items.iter_mut().find(|card| card.id == *id) else { return false };
+        card.settings.clone_from(&after.settings);
+        card.revision = after.revision;
         true
     }
 
-    pub(super) fn commit(&self, source: &dyn Source, original: &Saved) -> Result<DesktopSave, String> {
+    fn confirmed(&self, latest: &Saved) -> bool {
+        let Some(after) = &self.after else { return latest.cards.get(&self.before.id).is_none() };
+        unique(latest, &after.id).is_some_and(|card| {
+            same_card(card, after) && same_config(card, after)
+                && (self.selection.is_none() || card.click_through == after.click_through)
+        })
+    }
+
+    pub(super) fn commit(&self, source: &dyn Source, kernel: Option<&Kernel>, original: &Saved) -> Result<DesktopSave, String> {
+        if let Some(selection) = &self.selection
+            && kernel.is_none_or(|kernel| !std::ptr::eq(kernel, selection.kernel.as_ptr()))
+        {
+            return Ok(DesktopSave::Conflict);
+        }
         let mut proposed = original.clone();
         if !self.apply(&mut proposed) {
             return Ok(DesktopSave::Conflict);
@@ -75,9 +115,60 @@ impl Configuration {
 }
 
 #[derive(Default)]
-pub(super) struct Queue(VecDeque<Arc<Configuration>>);
+pub(super) struct Queue(VecDeque<Arc<CardEdit>>);
 
 impl Queue {
+    fn push(&mut self, confirmed: &Saved, source: &dyn Source, edit: CardEdit) -> bool {
+        let before = &edit.before;
+        let id = &before.id;
+        let Some(stored) = unique(confirmed, id) else { return false };
+        let mut chain = self.0.iter().filter(|prior| prior.before.id == *id);
+        if self.0.len() >= MAX_PENDING || chain.clone().count() >= MAX_PER_CARD {
+            return false;
+        }
+        let previous = if let Some(prior) = chain.next_back() {
+            let Some(after) = &prior.after else { return false };
+            match (prior.expected.get(&before.plugin), edit.expected.get(&before.plugin)) {
+                (Some(PluginRecord::Installed(first)), Some(PluginRecord::Installed(next)))
+                    if first.same_package(next) == Some(true) && first.runtime == next.runtime
+                        && first.since == next.since => {}
+                (None, None) if prior.selection.is_some() && edit.selection.is_some() => {}
+                _ => return false,
+            }
+            after
+        } else {
+            stored
+        };
+        if !same_card(stored, before) || !same_config(previous, before)
+            || (edit.selection.is_some() && previous.click_through != before.click_through)
+        {
+            return false;
+        }
+        let (raw, trouble) = source.desktop_before_cleanup();
+        if trouble.is_some() || !unique(&raw, id).is_some_and(|card| same_card(card, before)) {
+            return false;
+        }
+        self.0.push_back(Arc::new(edit));
+        true
+    }
+
+    pub(super) fn select(
+        &mut self,
+        confirmed: &Saved,
+        before: &Saved,
+        after: &Saved,
+        approval: Approval,
+        source: &dyn Source,
+    ) -> bool {
+        let Some((card, instance)) = approval.target(before, after) else { return false };
+        self.push(confirmed, source, CardEdit {
+            before: card.clone(),
+            after: after.cards.get(&card.id).cloned(),
+            expected: approval.expected,
+            selection: Some(Selection { kernel: approval.kernel, instance }),
+        })
+    }
+
     pub(super) fn observe(
         &mut self,
         confirmed: &Saved,
@@ -95,48 +186,56 @@ impl Queue {
         }
         let id = &after.id;
         let Some(before) = unique(previous, id) else { return };
-        let Some(stored) = unique(confirmed, id) else { return };
-        if unique(visible, id).is_none() || !same_card(before, after) || !same_card(stored, before)
+        if unique(visible, id).is_none() || !same_card(before, after)
             || before.revision.checked_add(1) != Some(after.revision)
         {
-            return;
-        }
-        let mut chain = self.0.iter().filter(|edit| edit.before.id == *id);
-        if chain.clone().count() >= MAX_PER_CARD {
-            return;
-        }
-        let prior = chain.next_back();
-        if !same_config(prior.map_or(stored, |edit| &edit.after), before) {
             return;
         }
         let Some(kernel) = kernel else { return };
         let states = kernel.plugin_states();
         let Some(owner) = installed(&states, before) else { return };
-        if let Some(prior) = prior {
-            let Some(PluginRecord::Installed(first)) = prior.expected.get(&before.plugin) else { return };
-            if first.same_package(owner) != Some(true) {
-                return;
-            }
-        }
-        let (raw, trouble) = source.desktop_before_cleanup();
-        if trouble.is_some() || !unique(&raw, id).is_some_and(|card| same_card(card, before)) {
-            return;
-        }
-        self.0.push_back(Arc::new(Configuration {
+        self.push(confirmed, source, CardEdit {
             before: before.clone(),
-            after: after.clone(),
+            after: Some(after.clone()),
             expected: [(before.plugin.clone(), PluginRecord::Installed(owner.clone()))].into(),
-        }));
+            selection: None,
+        });
     }
 
-    pub(super) fn front(&self) -> Option<Arc<Configuration>> {
+    pub(super) fn has_removal(&self) -> bool {
+        self.0.iter().any(|edit| edit.after.is_none())
+    }
+
+    pub(super) fn without_menu(&self, base: &Saved, visible: &mut Saved) {
+        for edit in &self.0 {
+            if edit.selection.is_none() {
+                continue;
+            }
+            let id = &edit.before.id;
+            let Some(original) = base.cards.get(id) else { continue };
+            if let Some(card) = visible.cards.items.iter_mut().find(|card| card.id == *id) {
+                card.click_through = original.click_through;
+            } else if edit.after.is_none() {
+                let mut restored = original.clone();
+                restored.home.clone_from(&edit.before.home);
+                restored.frame = edit.before.frame;
+                let mut following = base.cards.items.iter().skip_while(|card| card.id != *id).skip(1);
+                let index = following.find_map(|next| visible.cards.items.iter().position(|card| card.id == next.id))
+                    .unwrap_or(visible.cards.items.len());
+                visible.cards.items.insert(index, restored);
+            }
+        }
+    }
+
+    pub(super) fn front(&self) -> Option<Arc<CardEdit>> {
         self.0.front().cloned()
     }
 
     pub(super) fn settle(&mut self, confirmed: Option<&Saved>) {
         let Some(sent) = self.0.pop_front() else { return };
-        if !confirmed.is_some_and(|latest| has_revision(latest, &sent.after)) {
-            self.0.retain(|edit| edit.before.id != sent.before.id);
+        if !confirmed.is_some_and(|latest| sent.confirmed(latest)) {
+            self.0.retain(|edit| edit.before.id != sent.before.id
+                || (sent.selection.is_some() && edit.selection.is_none()));
         }
     }
 

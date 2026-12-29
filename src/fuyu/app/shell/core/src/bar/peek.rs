@@ -8,6 +8,8 @@ pub const LEAST_BAR: f64 = 38.0;
 const LEAST_WIDTH: f64 = 400.0;
 const LEAST_WIDTH_OF_TWO: f64 = 468.0;
 const WIDER: f64 = 40.0;
+pub const MAX_WIDER: u16 = 600;
+pub const MAX_TALLER: u16 = 60;
 const ENTRIES_MAX: usize = 64;
 const SECOND_MS: i64 = 1_000;
 const MINUTE_MS: i64 = 60 * SECOND_MS;
@@ -24,8 +26,8 @@ pub enum PeekLayout {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WhenEmpty {
-    #[default]
     Summary,
+    #[default]
     Clock,
     Hide,
 }
@@ -39,6 +41,8 @@ pub struct PeekSettings {
     pub layout: PeekLayout,
     pub rotates: bool,
     pub follows_item: bool,
+    pub wider: u16,
+    pub taller: u16,
 }
 
 impl Default for PeekSettings {
@@ -50,6 +54,8 @@ impl Default for PeekSettings {
             layout: PeekLayout::default(),
             rotates: true,
             follows_item: true,
+            wider: 0,
+            taller: 0,
         }
     }
 }
@@ -67,8 +73,21 @@ impl PeekSettings {
         Self {
             order: distinct(self.order),
             hidden: distinct(self.hidden),
+            wider: self.wider.min(MAX_WIDER),
+            taller: self.taller.min(MAX_TALLER),
             ..self
         }
+    }
+
+    pub fn drawer(&self) -> f64 {
+        DRAWER + f64::from(self.taller.min(MAX_TALLER))
+    }
+
+    pub fn size(&self, bar_width: f64, bar_height: f64, panel: f64) -> (f64, f64) {
+        let usual = width(bar_width, panel, self.layout);
+        let most = panel.max(bar_width).max(usual);
+        let wide = (usual + f64::from(self.wider.min(MAX_WIDER))).min(most);
+        (wide, height(bar_height) - DRAWER + self.drawer())
     }
 }
 

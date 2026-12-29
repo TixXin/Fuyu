@@ -2,11 +2,15 @@ use app_kit::{
     Lang, Opt,
     form::{Control, Field, Value},
 };
-use app_shell_core::{open::collapse::Trigger, settings::IslandSettings};
+use app_shell_core::{
+    bar::peek::{MAX_TALLER, MAX_WIDER},
+    open::collapse::Trigger,
+    settings::IslandSettings,
+};
 
 use crate::{
     Facts,
-    row::{Choice, Item, Kind, Own, Part, key, row, say},
+    row::{Choice, Item, Kind, Own, PIXELS, Part, key, row, say},
 };
 
 const AUTO_EXPAND: &str = "peek_auto_expand_ms";
@@ -22,8 +26,42 @@ fn is_preview(now: &IslandSettings) -> bool {
     now.trigger == Trigger::Preview
 }
 
+pub const SIZE: &[Part] = &[Part {
+    title: ("大小", "Size"),
+    items: &[
+        row(
+            "peek.wider",
+            ("加宽", "Extra width"),
+            Kind::Slide {
+                min: 0.0,
+                max: MAX_WIDER as f64,
+                step: 10.0,
+                unit: PIXELS,
+            },
+        )
+        .help(
+            "在原本的宽度上再加多少，最宽到展开面板那么宽",
+            "Added to the usual width, up to the width of the open panel",
+        )
+        .when(is_preview)
+        .item(),
+        row(
+            "peek.taller",
+            ("加高", "Extra height"),
+            Kind::Slide {
+                min: 0.0,
+                max: MAX_TALLER as f64,
+                step: 2.0,
+                unit: PIXELS,
+            },
+        )
+        .when(is_preview)
+        .item(),
+    ],
+}];
+
 pub const PART: Part = Part {
-    title: ("先看一眼的小卡", "The small card"),
+    title: ("先看一眼的浮笺", "Glance"),
     items: &[
         row(
             "peek.layout",
@@ -71,8 +109,8 @@ pub const PART: Part = Part {
             ]),
         )
         .help(
-            "没有卡片可显示时，小卡上放什么",
-            "What the small card shows when nothing is active",
+            "没有卡片可显示时，浮笺上放什么",
+            "What Glance shows when nothing is active",
         )
         .when(is_preview)
         .item(),
@@ -144,7 +182,7 @@ mod tests {
     #[test]
     fn preview_rows_appear_only_when_preview_is_chosen_and_keep_every_choice() {
         let facts = Facts::default();
-        let mut settings = IslandSettings::default();
+        let mut settings = IslandSettings { trigger: Trigger::Hover, ..IslandSettings::default() };
         assert!(PART.fields(&settings, &facts, Lang::En).is_empty());
         assert!(super::super::store(
             &mut settings,
@@ -187,7 +225,7 @@ mod tests {
             &mut settings,
             &facts,
             &key("peek.empty"),
-            &Value::Text("clock".into())
+            &Value::Text("summary".into())
         ));
         assert!(super::super::store(
             &mut settings,
@@ -204,7 +242,7 @@ mod tests {
 
         assert_eq!(settings.peek.layout, PeekLayout::Dual);
         assert!(!settings.peek.rotates && !settings.peek.follows_item);
-        assert_eq!(settings.peek.empty, WhenEmpty::Clock);
+        assert_eq!(settings.peek.empty, WhenEmpty::Summary);
         assert_eq!(settings.peek_auto_expand_ms, 1_500.0);
         let after = PART.fields(&settings, &facts, Lang::En);
         assert!(after.iter().all(Field::changed));

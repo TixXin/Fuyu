@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn a_solid_island_fades_into_frosted_glass_and_others_keep_their_material() {
-        let mut look = LookSettings::default();
+        let mut look = LookSettings::plain();
         look.fade_like(FadePreset::Medium);
         assert_eq!((look.see_through().material, look.see_through().ground), (Material::Frosted, 1.0));
         look.put_on(Material::Liquid);

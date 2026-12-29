@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use app_kit::{Lang, Motion, pointer::Pointer};
-use app_shell_core::{open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
+use app_kit::{Lang, Motion, look_card::Playing, pointer::Pointer};
+use app_shell_core::{motion::preset::{Direction, MotionSettings, Preset}, open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
 use gpui::{Context, Task, Window};
 
-use super::super::{FreshSettings, demo::{self, Shown}};
+use super::super::{FreshSettings, demo::{self, Shown}, motion, pages};
 use crate::row::{Say, say};
 
 const AWAY: (f32, f32) = (0.8, 0.66);
@@ -21,8 +21,13 @@ pub(in crate::fresh) enum Act {
     Tuck(When),
     Edge(TuckStyle),
     Turn,
+    Burst,
     Poke(Poke, Does),
     Show(Shown),
+    Move(Preset),
+    Sample(Option<Direction>, f64),
+    Sweep,
+    Number,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,6 +63,14 @@ enum Step {
 
 use Step::{Fold, Hide, Open, Peek, Point, PointAtClose, Press, Put, Show, Turn, Unpoint, Wait};
 
+fn clock(cx: &gpui::App) -> Duration {
+    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+}
+
+const fn keeps_time(act: Act) -> bool {
+    matches!(act, Act::Move(_) | Act::Sweep | Act::Number)
+}
+
 fn after_arriving(delay_ms: f64) -> Step {
     Wait(Motion::STANDARD.travel.as_millis() as u64 + delay_ms.max(0.0).round() as u64)
 }
@@ -69,11 +82,11 @@ fn script(act: Act, set: &IslandSettings) -> Vec<Step> {
     match act {
         Act::Open(Trigger::Hover) => from_outside(told("停上去，直接打开", "Point at it and it opens"), &[Point(ON_BAR), after_arriving(set.open_delay_ms), Open]),
         Act::Open(Trigger::Preview) if set.peek_auto_expand_ms > 0.0 => from_outside(
-            told("停上去先出小卡，再停一会儿就打开", "Point for a small card, stay to open it"),
+            told("停上去先出浮笺，再停一会儿就打开", "Point for a glance, stay to open it"),
             &[Point(ON_BAR), after_arriving(set.open_delay_ms), Peek, Wait(1200), Point(ON_CARD), after_arriving(set.peek_auto_expand_ms), Open],
         ),
         Act::Open(Trigger::Preview) => from_outside(
-            told("停上去先出小卡，点它再打开", "Point for a small card, click it to open"),
+            told("停上去先出浮笺，点它再打开", "Point for a glance, click it to open"),
             &[Point(ON_BAR), after_arriving(set.open_delay_ms), Peek, Wait(1200), Point(ON_CARD), Wait(480), Press, Wait(350), Open],
         ),
         Act::Open(Trigger::Click) => from_outside(told("停着不动，点一下才打开", "Pointing does nothing. Click to open"), &[Point(ON_BAR), Wait(1100), Press, Wait(350), Open]),
@@ -89,6 +102,8 @@ fn script(act: Act, set: &IslandSettings) -> Vec<Step> {
             &[Wait(900), Hide, Wait(1300), told("鼠标推到顶边，它就回来", "Push the pointer to the edge to bring it back"), Point((0.5, 0.01)), Wait(560), Show],
         ),
         Act::Edge(_) => from_outside(told("藏起来就是这样", "This is how it looks when tucked"), &[Hide]),
+        Act::Burst => vec![Fold, Show, Unpoint, told("连续收到三条提醒", "Three reminders in a row"),
+            Put(Shown::Notice), Wait(1200), Put(Shown::Alarm), Wait(1200), Put(Shown::Ask)],
         Act::Turn => from_inside(told("点两侧箭头，或左右滑，换一页", "Use the side arrows or swipe to change pages"), &[Point((0.68, 0.36)), Wait(500), Press, Wait(200), Turn, Wait(1200), Press, Wait(200), Turn]),
         Act::Poke(poke, does) => {
             let words = match poke {
@@ -109,6 +124,9 @@ fn script(act: Act, set: &IslandSettings) -> Vec<Step> {
             steps
         }
         Act::Show(shown) => vec![Fold, Show, Unpoint, Put(shown), Step::Say(shown.words())],
+        Act::Move(_) | Act::Sample(..) => Vec::new(),
+        Act::Sweep => vec![Wait(motion::SWEEPS)],
+        Act::Number => vec![Wait(motion::NUMBERS)],
     }
 }
 
@@ -130,11 +148,23 @@ pub(in crate::fresh) struct Acting {
     presses: usize,
     words: Option<Say>,
     is_hidden: bool,
-    was_open: bool,
+    is_tour: bool,
+    paused: bool,
+    pinned: bool,
+    since: Duration,
+    lasts: Duration,
     _playing: Task<()>,
 }
 
 impl Acting {
+    pub(in crate::fresh) fn touring(&self) -> Option<Act> {
+        self.is_tour.then_some(self.act)
+    }
+
+    pub(in crate::fresh) fn playing(&self, act: Act) -> Option<Playing> {
+        (!self.paused && !self.lasts.is_zero() && self.act == act).then_some(Playing { since: self.since, lasts: self.lasts })
+    }
+
     pub(super) fn drawn(&self, lang: Lang, told: bool) -> Pointer {
         let words = self.words.filter(|_| told).map(|words| say(words, lang)).unwrap_or_default();
         Pointer::new("act-pointer", self.pointer, self.presses).says(words)
@@ -145,57 +175,197 @@ impl Acting {
             Act::Tuck(_) => Some((*saved, !self.is_hidden)),
             Act::Edge(style) if style == saved.style => Some((*saved, !self.is_hidden)),
             Act::Edge(style) => Some((TuckSettings { style, lip_height: 0.0, ..*saved }, !self.is_hidden)),
-            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Poke(..) | Act::Show(_) => None,
+            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Burst | Act::Poke(..) | Act::Show(_) | Act::Move(_) | Act::Sample(..) | Act::Sweep | Act::Number => None,
         }
     }
 }
 
 impl FreshSettings {
     pub(in crate::fresh) fn act(&mut self, act: Act, over: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(before) = self.stage.acting.as_ref().map(|acting| (acting.act, acting.was_open)) else {
+        if self.stage.acting.as_ref().is_some_and(|acting| acting.paused || acting.pinned) {
+            return;
+        }
+        let Some((before, is_tour)) = self.stage.acting.as_ref().map(|acting| (acting.act, acting.is_tour)) else {
             if over {
-                self.start_act(act, self.stage.is_open(cx), window, cx);
+                self.start_act(act, window, cx);
             }
             return;
         };
-        if over && before.0 != act {
-            self.start_act(act, before.1, window, cx);
-        } else if !over && before.0 == act {
+        if over && (before != act || is_tour) {
+            self.start_act(act, window, cx);
+        } else if !over && !is_tour && before == act {
             self.end_act(window, cx);
+            self.tour(window, cx);
         }
     }
 
     pub(in crate::fresh) fn end_act(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(acting) = self.stage.acting.take() else { return };
+        let Some(_) = self.stage.acting.take() else { return };
         self.show_peek(false, window, cx);
         self.show_shown(None, window, cx);
-        self.stage_to(acting.was_open, window, cx);
+        self.try_motion(None, cx);
+        self.turn_stage(window, cx);
         cx.notify();
     }
 
     pub(in crate::fresh) fn act_again(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
-        let was_open = self.stage.acting.as_ref().map_or_else(|| self.stage.is_open(cx), |acting| acting.was_open);
-        self.start_act(act, was_open, window, cx);
+        self.start_act(act, window, cx);
+        if let Some(acting) = &mut self.stage.acting {
+            acting.pinned = true;
+        }
     }
 
-    fn start_act(&mut self, act: Act, was_open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.stage.island.is_none() || self.stage.is_vertical() {
+    pub(in crate::fresh) fn playing_now(&self) -> Option<(Act, bool)> {
+        self.stage.acting.as_ref().map(|a| (a.act, a.paused))
+    }
+
+    pub(in crate::fresh) fn pause_demo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(acting) = &mut self.stage.acting else { return };
+        if acting.paused {
+            let act = acting.act;
+            if acting.is_tour {
+                let mut acts = self.touring_acts();
+                if let Some(i) = acts.iter().position(|a| *a == act) {
+                    acts.rotate_left(i);
+                }
+                self.play_all(acts, true, window, cx);
+            } else {
+                self.act_again(act, window, cx);
+            }
+        } else {
+            acting.paused = true;
+            acting._playing = Task::ready(());
+            cx.notify();
+        }
+    }
+
+    pub(in crate::fresh) fn stop_sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.stage.acting.as_ref().is_some_and(|a| matches!(a.act, Act::Sample(..))) {
+            self.end_act(window, cx);
+        }
+    }
+
+    pub(in crate::fresh) fn quiet_preview(&self, cx: &gpui::App) -> bool {
+        cx.reduce_motion() || self.known.island.motion.reduced || self.known.island.power_mode == app_shell_core::settings::PowerMode::Saver
+    }
+
+    pub(in crate::fresh) fn tour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at != pages::DEMO || self.stage.tour_off || self.stage.acting.is_some() || !self.loaded || !window.is_window_active() || self.quiet_preview(cx) {
+            return;
+        }
+        self.play_all(self.touring_acts(), true, window, cx);
+    }
+
+    pub(in crate::fresh) fn set_tour(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.tour_off = !on;
+        self.keep(demo::TOUR_OFF, !on, cx);
+        if on {
+            self.end_act(window, cx);
+            self.tour(window, cx);
+        } else {
+            self.end_act(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_replay();
+        self.play_all(vec![act], false, window, cx);
+    }
+
+    fn play_all(&mut self, acts: Vec<Act>, is_tour: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(&first) = acts.first() else { return };
+        if self.turning.is_some() {
+            return;
+        }
+        if !self.stage.can_play(cx) {
             return;
         }
         self.show_shown(None, window, cx);
+        let still = self.quiet_preview(cx);
         let set = &self.known.island;
-        let steps = if cx.reduce_motion() { outcome(act, set) } else { script(act, set) };
+        let theme = app_kit::Theme::of(cx).motion;
+        let steps = |act| match act {
+            Act::Sample(direction, rate) if !still => {
+                let (shown, shut, opens) = motion::timetable(motion::scaled(set.motion, rate), theme);
+                match direction {
+                    Some(Direction::Open) => vec![Unpoint, Fold, Wait(shut), Open, Wait(opens)],
+                    Some(Direction::Close) => vec![Unpoint, Open, Wait(opens), Fold, Wait(shut)],
+                    None => vec![Unpoint, Fold, Wait(shut), Open, Wait(opens + shown)],
+                }
+            }
+            Act::Move(preset) if !still => {
+                let (shown, shut, opens) = motion::timetable(MotionSettings { preset, ..set.motion }, theme);
+                vec![Show, Unpoint, Open, Wait(shown), Fold, Wait(shut), Open, Wait(opens)]
+            }
+            _ if still => outcome(act, set),
+            _ => script(act, set),
+        };
+        let rounds: Vec<_> = acts.into_iter().map(|act| {
+            let steps = steps(act);
+            let waits: u64 = steps.iter().filter_map(|step| if let Wait(time) = step { Some(*time) } else { None }).sum();
+            let lasts = match act {
+                _ if still => Duration::ZERO,
+                _ if keeps_time(act) => Duration::from_millis(waits),
+                _ => Duration::from_millis(waits) + Motion::STANDARD.encore + Motion::STANDARD.interlude,
+            };
+            (act, steps, lasts)
+        }).collect();
+        let lasts = rounds.first().map_or(Duration::ZERO, |(.., lasts)| *lasts);
+        let since = clock(cx);
         let playing = cx.spawn_in(window, async move |this, cx| {
-            for step in steps {
-                if let Wait(time) = step {
-                    cx.background_executor().timer(Duration::from_millis(time)).await;
-                } else if this.update_in(cx, |this, window, cx| this.play(step, window, cx)).is_err() {
-                    return;
+            let mut due = since;
+            loop {
+                for (act, steps, lasts) in &rounds {
+                    if this.update(cx, |this, cx| this.turn_to_act(*act, *lasts, cx)).is_err() {
+                        return;
+                    }
+                    for &step in steps {
+                        if let Wait(time) = step {
+                            let mut wait = Duration::from_millis(time);
+                            if keeps_time(*act) {
+                                due += wait;
+                                wait = due.saturating_sub(cx.update(|_, cx| clock(cx)).unwrap_or(due));
+                            }
+                            cx.background_executor().timer(wait).await;
+                        } else if this.update_in(cx, |this, window, cx| this.play(step, window, cx)).is_err() {
+                            return;
+                        }
+                    }
+                    if still {
+                        return;
+                    }
+                    if matches!(act, Act::Sample(Some(_), _)) {
+                        cx.background_executor().timer(Motion::STANDARD.encore).await;
+                        let _ = this.update_in(cx, |this, window, cx| this.end_act(window, cx));
+                        return;
+                    }
+                    if keeps_time(*act) {
+                        continue;
+                    }
+                    cx.background_executor().timer(Motion::STANDARD.encore).await;
+                    if this.update_in(cx, |this, window, cx| this.show_shown(None, window, cx)).is_err() {
+                        return;
+                    }
+                    cx.background_executor().timer(Motion::STANDARD.interlude).await;
                 }
             }
         });
         let (pointer, presses) = self.stage.acting.as_ref().map_or((None, 0), |before| (before.pointer, before.presses));
-        self.stage.acting = Some(Acting { act, pointer, presses, words: None, is_hidden: false, was_open, _playing: playing });
+        self.stage.acting = Some(Acting { act: first, pointer, presses, words: None, is_hidden: false, is_tour, paused: false, pinned: false, since, lasts, _playing: playing });
+        cx.notify();
+    }
+
+    fn turn_to_act(&mut self, act: Act, lasts: Duration, cx: &mut Context<Self>) {
+        let Some(acting) = &mut self.stage.acting else { return };
+        if acting.act != act {
+            acting.act = act;
+            acting.words = None;
+            acting.is_hidden = false;
+        }
+        if !keeps_time(act) {
+            (acting.since, acting.lasts) = (clock(cx), lasts);
+        }
         cx.notify();
     }
 
@@ -207,6 +377,11 @@ impl FreshSettings {
             Some(((at.right() - one * CLOSE_AT.0) / desk.width, (at.top() + one * CLOSE_AT.1) / desk.height))
         });
         let Some(acting) = &mut self.stage.acting else { return };
+        let tried = match acting.act {
+            Act::Sample(_, rate) => Some(motion::scaled(self.known.island.motion, rate)),
+            Act::Move(preset) => Some(MotionSettings { preset, ..self.known.island.motion }),
+            _ => None,
+        };
         match step {
             Fold | Open | Peek | Turn | Put(_) | Wait(_) => {}
             Unpoint => acting.pointer = None,
@@ -219,6 +394,7 @@ impl FreshSettings {
         }
         match step {
             Fold | Open => {
+                self.try_motion(tried, cx);
                 self.show_peek(false, window, cx);
                 self.stage_to(step == Open, window, cx);
             }
@@ -244,6 +420,12 @@ impl FreshSettings {
             island.try_picture_trail(trail, window, cx);
             island.try_picture_notice(notice, window, cx);
         });
+    }
+
+    fn try_motion(&self, tried: Option<MotionSettings>, cx: &mut Context<Self>) {
+        if let Some(island) = &self.stage.island {
+            island.update(cx, |island, _| island.try_picture_motion(tried));
+        }
     }
 
     fn show_peek(&self, on: bool, window: &mut Window, cx: &mut Context<Self>) {

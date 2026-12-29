@@ -135,6 +135,7 @@ impl FreshSettings {
             let id = option.id.clone();
             Some(LookCard::new(SharedString::from(format!("{key}-{}", option.id)), option.label, colors)
                 .scene(scene, self.stage.wall_picture())
+                .playing(self.stage.playing(act))
                 .picked(option.id == value)
                 .on_hover(move |over, window, cx| {
                     let _ = shown.update(cx, |this, cx| this.act(act, over, window, cx));
@@ -153,7 +154,7 @@ impl FreshSettings {
         let parts = [(pages::OPENING, OPENS, Word::TabOpening), (pages::CLOSING, CLOSES, Word::TabClosing), (pages::TUCK, TUCKS, Word::TabTuck)];
         let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, key, title)| {
             let title = title.shared(lang);
-            let head = if is_deep { self.deep_head(title, theme, cx) } else {
+            let head = if is_deep { self.deep_head(title, theme) } else {
                 let more = self.more(page, &title, lang, cx);
                 head(page, title, more, theme).into_any_element()
             };

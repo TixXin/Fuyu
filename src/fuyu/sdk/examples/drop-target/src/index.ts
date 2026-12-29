@@ -1,4 +1,4 @@
-import { action, definePlugin, view, type Row } from '@fuyu/plugin'
+import { action, definePlugin, view, type Row } from '@fuyu-app/plugin'
 
 type State = { last?: { list?: 'dock' | 'running'; target: 'editor' | 'photos' | 'blank'; count: number } }
 

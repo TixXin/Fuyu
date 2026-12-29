@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { action, definePlugin, page, points, protocol, surface, view } from '@fuyu/plugin'
+import { action, definePlugin, page, points, protocol, surface, view } from '@fuyu-app/plugin'
 
 const win = id => surface(points.Window, id)
 const a = win('detail#a')

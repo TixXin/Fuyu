@@ -39,6 +39,7 @@ fn good(id: &str, runtime: PluginRuntime) -> Good {
         summary: Default::default(),
         notes: Default::default(),
         icon: None,
+        categories: Vec::new(),
         publisher: "one".into(),
         official: false,
         version: "2.0.0".into(),

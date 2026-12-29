@@ -5,7 +5,7 @@ import { protocol } from '../../node/index.mjs'
 const sdk = new URL('../../node/index.mjs', import.meta.url)
 registerHooks({
   resolve(name, context, next) {
-    return name === '@fuyu/plugin' ? { shortCircuit: true, url: sdk.href } : next(name, context)
+    return name === '@fuyu-app/plugin' ? { shortCircuit: true, url: sdk.href } : next(name, context)
   }
 })
 

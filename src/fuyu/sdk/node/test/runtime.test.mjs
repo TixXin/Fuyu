@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { action, checkView, definePlugin, nodes, page, points, view } from '@fuyu/plugin'
-import { fake } from '@fuyu/plugin/fake'
+import { action, checkView, definePlugin, nodes, page, points, view } from '@fuyu-app/plugin'
+import { fake } from '@fuyu-app/plugin/fake'
 
 const start = { start: { id: 1n, protocol: 1, settings: {}, locale: 'zh-CN', data_dir: '', utc_offset_min: 480 } }
 const counter = definePlugin({

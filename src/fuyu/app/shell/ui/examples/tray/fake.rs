@@ -27,6 +27,7 @@ impl Fake {
             };
         let page = |key: &'static str, name, icon: &'static str| Page {
             key: key.into(),
+            binding: None,
             name,
             icon: icon.into(),
         };

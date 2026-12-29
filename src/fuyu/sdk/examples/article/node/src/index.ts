@@ -1,5 +1,5 @@
-import { definePlugin, ShellIntegrationV1, TextV1, view } from '@fuyu/plugin'
-import type { Node, Row, System } from '@fuyu/plugin'
+import { definePlugin, ShellIntegrationV1, TextV1, view } from '@fuyu-app/plugin'
+import type { Node, Row, System } from '@fuyu-app/plugin'
 import sample from '../../sample.json'
 
 type State = { article: System.DataTextArticle | null; openFailed: boolean }

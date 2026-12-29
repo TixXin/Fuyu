@@ -11,8 +11,8 @@ export { signerArgs } from "./ci-build.mjs";
 
 export const MAC_WORKFLOW = "release-macos.yml";
 
-export function macArtifact(version) {
-  return `fuyu-macos-${version}`;
+export function macArtifact(version, arch = "aarch64") {
+  return `fuyu-macos-${arch === "x64" ? "x64-" : ""}${version}`;
 }
 
 export function macOverlay() {
@@ -26,13 +26,28 @@ export function verifyMacResources(appDir) {
   verifyMacCli(appDir);
 }
 
-export function macFiles(dir, version) {
-  const archive = join(dir, `Fuyu_${version}_aarch64.app.tar.gz`);
-  return { archive, signature: `${archive}.sig`, dmg: join(dir, `Fuyu_${version}_aarch64.dmg`) };
+export function macFiles(dir, version, arch = "aarch64") {
+  const archive = join(dir, `Fuyu_${version}_${arch}.app.tar.gz`);
+  return { archive, signature: `${archive}.sig`, dmg: join(dir, `Fuyu_${version}_${arch}.dmg`) };
 }
 
 export function startMacBuild(run, { repo, revision, version }) {
   return startCiBuild(run, { workflow: MAC_WORKFLOW, repo, revision, version });
+}
+
+export function startIntelBuild(run, { repo, revision, version }) {
+  return startCiBuild(run, { workflow: MAC_WORKFLOW, repo, revision, version, inputs: { arch: "x64" } });
+}
+
+export function finishIntelBuild(run, { repo, version, revision, since, dir, clock = releaseClock, wait }) {
+  const arch = "x64";
+  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "Intel macOS", repo, artifact: macArtifact(version, arch), since, revision, version, arch, dir, clock, shortage: () => false, wait });
+  if (problem) return problem;
+  const files = macFiles(dir, version, arch);
+  if (!existsSync(files.archive) || !existsSync(files.dmg)) return `the Intel macOS build has no ${files.archive} or ${files.dmg}`;
+  if (!signUpdate(files.archive, version) || !existsSync(files.signature)) return "could not sign the Intel macOS update package with the updater key";
+  clock.done("Intel macOS signing", "The Intel macOS update package is signed for the updater.");
+  return null;
 }
 
 export function handOver(local, { log = console.log } = {}) {

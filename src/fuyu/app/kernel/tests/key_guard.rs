@@ -1,4 +1,8 @@
 mod fake;
+#[path = "key_guard/lifecycle.rs"]
+mod lifecycle;
+#[path = "key_guard/receipt.rs"]
+mod receipt;
 
 use std::{
     fs,
@@ -55,6 +59,14 @@ async fn running(runtime: PluginRuntime) -> World {
     world
 }
 
+async fn restart(world: World) -> World {
+    let world = world.again().await;
+    for plugin in world.kernel.plugins() {
+        world.up(&plugin.id).await;
+    }
+    world
+}
+
 fn open(world: &World) -> KeySnapshot {
     world.kernel.key_snapshot(A, "open").unwrap()
 }
@@ -65,6 +77,22 @@ fn notices(world: &World) -> usize {
 
 fn saved(world: &World) -> Value {
     serde_json::from_slice(&fs::read(world.inside("keys.json")).unwrap()).unwrap()
+}
+
+fn write(world: &World, before: &KeySnapshot, key: Option<&str>) -> KeySnapshot {
+    let k = &world.kernel;
+    let count = notices(world);
+    let (outcome, receipt) = k.set_key_if_with_receipt(before, key).unwrap();
+    assert_eq!(outcome, Saved);
+    let after = receipt.unwrap();
+    assert_eq!(after, k.key_snapshot(before.plugin(), &before.command().id).unwrap());
+    assert_ne!(&after, before);
+    assert_eq!(after.override_key(), key);
+    let stored = saved(world);
+    let entry = stored["keys"][before.plugin()].get(before.command().id.as_str());
+    assert_eq!(entry, key.map(Value::from).as_ref());
+    assert_eq!(notices(world), count + 1);
+    after
 }
 
 #[test]
@@ -204,7 +232,7 @@ async fn an_old_alias_yields_to_an_explicit_choice_even_after_reloading() {
         "future": { "flag": true }
     });
     fs::write(world.inside("keys.json"), stored.to_string()).unwrap();
-    let world = world.again().await;
+    let world = restart(world).await;
     lock(&world.news).clear();
     only_holder(&world, B);
     let previous = world.kernel.key_snapshot(B, "open").unwrap();
@@ -220,14 +248,14 @@ async fn an_old_alias_yields_to_an_explicit_choice_even_after_reloading() {
     only_holder(&world, A);
     assert_eq!(notices(&world), 1);
 
-    let world = world.again().await;
+    let world = restart(world).await;
     only_holder(&world, A);
     lock(&world.news).clear();
     world.kernel.prefer_key(B, "open").unwrap();
     stored["chosen"][standard] = json!([B, "open"]);
     assert_eq!(saved(&world), stored);
     assert_eq!(notices(&world), 1);
-    let world = world.again().await;
+    let world = restart(world).await;
     only_holder(&world, B);
 }
 
@@ -243,7 +271,7 @@ async fn merged_choices_fall_back_to_the_first_live_alias_then_the_first_command
         }
     });
     fs::write(world.inside("keys.json"), stored.to_string()).unwrap();
-    let world = world.again().await;
+    let world = restart(world).await;
     let k = &world.kernel;
     let mut host = Command::new("open".into(), Words::default());
     host.key = Some("PrtSc".into());
@@ -286,33 +314,33 @@ async fn the_declaration_platform_default_and_exact_override_remain_distinct() {
         assert!(!world.inside("keys.json").exists());
         assert_eq!(notices(&world), 0);
 
-        assert_eq!(k.set_key_if(&original, Some(usual)), Ok(Saved));
-        let explicit = open(&world);
+        let explicit = write(&world, &original, Some(usual));
         assert_eq!(explicit.override_key(), Some(usual));
         assert_eq!(explicit.key(), original.key());
         assert_eq!(k.set_key_if(&original, None), Err(KeyError::Conflict));
-        assert_eq!(k.set_key_if(&explicit, Some("")), Ok(Saved));
-        let disabled = open(&world);
+        let disabled = write(&world, &explicit, Some(""));
         assert_eq!(disabled.key(), None);
         assert!(!disabled.holds_key());
         assert_eq!(disabled.override_key(), Some(""));
         assert_eq!(saved(&world)["keys"][A]["open"], "");
         assert_eq!(k.set_key_if(&disabled, Some("")), Ok(Unchanged));
-        assert_eq!(k.set_key_if(&disabled, None), Ok(Saved));
-        assert_eq!(open(&world).override_key(), None);
-        assert_eq!(open(&world).key(), Some(usual));
+        let restored = write(&world, &disabled, None);
+        assert_eq!(restored.key(), Some(usual));
+        assert!(restored.holds_key());
+        assert_ne!(restored, original);
         assert!(saved(&world)["keys"].get(A).is_none());
         assert_eq!(notices(&world), 3);
 
         let plain = k.key_snapshot(A, "list").unwrap();
         assert_eq!(plain.default_key(), None);
-        assert_eq!(k.set_key_if(&plain, Some("")), Ok(Saved));
-        let off = k.key_snapshot(A, "list").unwrap();
+        let off = write(&world, &plain, Some(""));
         assert_eq!(plain.key(), off.key());
         assert_eq!(off.override_key(), Some(""));
         assert_eq!(k.set_key_if(&plain, Some("F8")), Err(KeyError::Conflict));
-        assert_eq!(k.set_key_if(&off, None), Ok(Saved));
-        assert_eq!(k.key_snapshot(A, "list").unwrap().override_key(), None);
+        let empty = write(&world, &off, None);
+        assert_eq!(empty.key(), None);
+        assert_ne!(plain, empty);
+        assert_eq!(notices(&world), 5);
     }
 }
 
@@ -434,7 +462,7 @@ async fn even_the_same_files_need_a_live_owner_matching_the_roster() {
     for runtime in [Rust, Node] {
         let world = running(runtime).await;
         let old = open(&world);
-        let world = world.again().await;
+        let world = restart(world).await;
         let current = open(&world);
         assert_eq!(old.command(), current.command());
         assert_eq!(world.kernel.set_key_if(&old, Some("F7")), Err(KeyError::Conflict));
@@ -442,7 +470,7 @@ async fn even_the_same_files_need_a_live_owner_matching_the_roster() {
         let mut roster: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         roster["plugins"][A]["version"] = json!("2.0.0");
         fs::write(path, roster.to_string()).unwrap();
-        let world = world.again().await;
+        let world = restart(world).await;
         let k = &world.kernel;
         assert!(k.key_snapshots().is_empty());
         assert_eq!(k.key_snapshot(A, "open"), Err(KeyError::Unavailable));
@@ -462,7 +490,7 @@ async fn other_commands_and_imported_keys_do_not_overwrite_each_other_or_unknown
             "future": { "data": [1, 2] }
         });
         fs::write(world.inside("keys.json"), extra.to_string()).unwrap();
-        let world = world.again().await;
+        let world = restart(world).await;
         let k = &world.kernel;
         let first = open(&world);
         let list = k.key_snapshot(A, "list").unwrap();
@@ -479,7 +507,7 @@ async fn other_commands_and_imported_keys_do_not_overwrite_each_other_or_unknown
         assert_eq!(written["keys"]["@absent/empty"], json!({}));
         assert_eq!(written["chosen"], extra["chosen"]);
         assert_eq!(written["future"], extra["future"]);
-        let world = world.again().await;
+        let world = restart(world).await;
         assert!(world.kernel.key_brought(A, "list"));
         assert_eq!(open(&world).override_key(), Some("F8"));
         assert_eq!(world.kernel.key_snapshot(B, "open").unwrap().override_key(), Some("F7"));
@@ -498,15 +526,17 @@ async fn a_preference_or_an_occupied_alias_is_never_taken_over_by_an_edit_or_a_r
         k.prefer_key(B, "open").unwrap();
         assert!(k.key_snapshot(B, "open").unwrap().holds_key());
         assert_eq!(open(&world).held_by().unwrap().en, "Other");
-        assert_eq!(k.set_key_if(&a, Some("F8")), Ok(Saved));
-        let moved = open(&world);
+        let moved = write(&world, &a, Some("F8"));
+        assert!(moved.holds_key());
+        assert_eq!(moved.held_by(), None);
         let occupied = KeyError::Occupied { plugin: B.into(), command: "open".into() };
         let alias = if cfg!(target_os = "macos") { "Command + k" } else { "control + k" };
         let before = saved(&world);
         lock(&world.news).clear();
         assert_eq!(k.set_key_if(&moved, Some(alias)), Err(occupied.clone()));
-        assert_eq!(k.set_key_if(&moved, None), Err(occupied));
+        assert_eq!(k.set_key_if_with_receipt(&moved, None), Err(occupied));
         assert_eq!(notices(&world), 0);
+        assert_eq!(open(&world), moved);
         assert_eq!(saved(&world), before);
         assert_eq!(k.set_key_if(&k.key_snapshot(B, "open").unwrap(), Some("")), Ok(Saved));
         assert_eq!(k.set_key_if(&moved, None), Ok(Saved));
@@ -561,10 +591,11 @@ async fn validation_backup_and_save_errors_leave_the_snapshot_and_notifications_
         let path = world.inside("keys.json");
         fs::create_dir(&path).unwrap();
         assert_eq!(k.set_key_if(&initial, Some("F5")), Err(KeyError::SaveFailed));
+        assert_eq!(k.set_key_if_with_receipt(&initial, Some("F5")), Err(KeyError::SaveFailed));
         assert_eq!(initial, open(&world));
         assert_eq!(notices(&world), 0);
         fs::remove_dir(&path).unwrap();
-        assert_eq!(k.set_key_if(&initial, Some("F5")), Ok(Saved));
+        write(&world, &initial, Some("F5"));
         assert_eq!(notices(&world), 1);
         assert_eq!(saved(&world)["keys"][A]["open"], "F5");
     }
@@ -583,7 +614,8 @@ async fn updating_one_plugin_does_not_hold_up_another_plugins_keys() {
         install(&world, A, runtime, COMMANDS).await;
         install(&world, B, other, COMMANDS).await;
         let k = &world.kernel;
-        let a = open(&world);
+        lock(&world.news).clear();
+        let a = write(&world, &open(&world), Some("F8"));
         let b = k.key_snapshot(B, "open").unwrap();
         let folder = package(&world, A, runtime, COMMANDS);
         let update = k.install(folder, false, Patience::User);
@@ -591,13 +623,21 @@ async fn updating_one_plugin_does_not_hold_up_another_plugins_keys() {
             waiting.await.unwrap();
             assert_eq!(k.key_snapshot(A, "open"), Err(KeyError::Busy));
             assert_eq!(k.set_key_if(&a, Some("F8")), Err(KeyError::Busy));
-            assert_eq!(k.set_key_if(&b, Some("F9")), Ok(Saved));
+            assert_eq!(k.set_key_if_with_receipt(&a, None), Err(KeyError::Busy));
+            assert_eq!(notices(&world), 1);
+            write(&world, &b, Some("F9"));
             release.send(()).unwrap();
         };
         timeout(Duration::from_secs(10), async { tokio::join!(update, during) })
             .await.unwrap().0.unwrap();
+        lock(&world.news).clear();
         assert_eq!(k.set_key_if(&a, Some("F8")), Err(KeyError::Conflict));
-        assert_eq!(open(&world).override_key(), None);
+        assert_eq!(k.set_key_if_with_receipt(&a, None), Err(KeyError::Conflict));
+        let replacement = open(&world);
+        assert_eq!(a.override_key(), replacement.override_key());
+        assert_ne!(a, replacement);
+        assert_eq!(saved(&world)["keys"], json!({ (A): { "open": "F8" }, (B): { "open": "F9" } }));
         assert_eq!(k.key_snapshot(B, "open").unwrap().override_key(), Some("F9"));
+        assert_eq!(notices(&world), 0);
     }
 }

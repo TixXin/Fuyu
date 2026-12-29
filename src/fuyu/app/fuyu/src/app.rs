@@ -28,7 +28,7 @@ use crate::{
     dress::{carry_out, dress, see_through, side_themes},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, ending, say_and_see_it_end},
-    greeting::{about_backup, about_update, greeting},
+    greeting::{about_backup, greeting},
     handed::{self, Hander},
     helper::Help,
     offer::{self, Offers, Told},
@@ -77,6 +77,7 @@ pub enum Event {
     Tray(TrayTold),
     Update(Updated),
     UpdatePicked(String),
+    OpenUpdateDialog,
     UpdateProbe(mpsc::Sender<()>),
     TrayDeed(Deed),
     WingPressed { plugin: String, command: String, input: Option<serde_json::Value> },
@@ -118,7 +119,7 @@ pub enum Event {
     IslandPreference,
     Market,
     Settings(String),
-    WidgetSettings(Box<app_shell_settings::widget_target::Pending>),
+    WidgetSettings(Box<widget_settings::Delivery>),
     Overview,
     FreshSettings,
     PageOrder,
@@ -230,22 +231,7 @@ impl Front {
             log::warn!("the tray keeps its old name: {error}");
         }
         self.list_in_tray();
-    }
-
-    fn updated(&self, said: Updated, cx: &mut AsyncApp) {
-        if said == Updated::Leaving {
-            return self.hear(Event::TrayDeed(Deed::Quit), cx);
-        }
-        let waiting = self.updates.as_ref().and_then(Updates::waiting).map(Into::into);
-        cx.update(|cx| {
-            self.tray_card.update(cx, |card, cx| card.update_state(|state| state.update = waiting, cx));
-            self.settings.reload(cx);
-        });
-        self.list_in_tray();
-        let now = app_system_base::clock::wall_ms() as f64;
-        if let Some(notice) = about_update(&said, self.lang.get(), now) {
-            drop(self.island().update(cx, |island, window, cx| log::info!("about an update: {:?}", island.notify_user(notice, window, cx))));
-        }
+        self.sync_update_lang(lang, cx);
     }
 
     fn leave(&self, cx: &mut AsyncApp) {
@@ -313,6 +299,7 @@ impl Front {
             }
             Event::Update(said) => self.updated(said, cx),
             Event::UpdatePicked(version) => self.pick_update(Some(version)),
+            Event::OpenUpdateDialog => cx.update(|cx| self.settings.show_update_dialog(cx)),
             Event::UpdateProbe(reply) => {
                 if !self.leaving.get() && self.engine.get().is_some() && self.island().update(cx, |_, _, _| ()).is_ok() {
                     let _ = reply.send(());
@@ -461,7 +448,7 @@ impl Front {
                 cx.update(|cx| self.settings.reload(cx));
             }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
-            Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, *request, cx)),
+            Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, request, cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
             Event::PageOrder => cx.update(|cx| self.settings.show(Target::Field {
@@ -720,8 +707,11 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     log::info!("the UI is ready after {} ms", begun.elapsed().as_millis());
     let updates = update::start(&data, Arc::clone(&engine), started, events.clone(), sandbox);
     if let Some(updates) = &updates {
+        updates.speak(lang == Lang::Zh);
         settings.desk().updates_ready(Arc::new(updates.clone()));
     }
+    let open_dialog = events.clone();
+    settings.desk().update_dialog_ready(move || drop(open_dialog.unbounded_send(Event::OpenUpdateDialog)));
     let handed = Hander::new(events.clone(), begun);
     let front = Front {
         island: windows.route.clone(),
@@ -747,6 +737,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         front.island_off(false, cx);
     }
     front.sync_island(cx).await;
+    front.sync_update_ui(cx);
     let now = app_system_base::clock::wall_ms() as f64;
     let backed_up = backed_up.into_iter().map(|said| about_backup(said, lang, now));
     for notice in greeting(mood, lang, now).into_iter().chain(backed_up) {

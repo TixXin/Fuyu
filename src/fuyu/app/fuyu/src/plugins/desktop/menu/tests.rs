@@ -14,6 +14,20 @@ use tokio::{runtime::Runtime, sync::oneshot};
 use super::{Arc, Bridge};
 use crate::offer::fake;
 
+impl super::Approval {
+    pub(in crate::plugins::desktop) fn simulated_enable(bridge: &Bridge, card: &app_shell_core::desktop::cards::Card) -> Self {
+        let kernel = bridge.kernel().unwrap();
+        let desks = bridge.desktop.borrow();
+        let state = &desks.as_ref().unwrap().state;
+        Self {
+            candidates: Rc::new(state.candidates(&card.plugin, &card.widget)),
+            action: MenuAction::Through(true),
+            expected: kernel.plugin_states(),
+            kernel: Arc::downgrade(&kernel),
+        }
+    }
+}
+
 const CLOCK: &str = "@a/time";
 const SECOND: &str = "@a/zones";
 const POINTS: &str = r#"points = [{ kind = "widget/v2", id = "clock", title = { zh = "钟", en = "Clock" }, settings = true }]"#;

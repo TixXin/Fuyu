@@ -1,3 +1,5 @@
+mod drag;
+
 use app_shell_core::board::layout::Setting;
 
 use super::*;

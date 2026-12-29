@@ -1,16 +1,17 @@
 import { rmSync } from "node:fs";
-import { finishMacBuild, startMacBuild } from "./mac-build.mjs";
+import { finishIntelBuild, finishMacBuild, startIntelBuild, startMacBuild } from "./mac-build.mjs";
 import { buildWindowsRemote, windowsRemoteProblem } from "./windows-remote.mjs";
 import { finishWindowsBuild, startWindowsBuild } from "./windows-build.mjs";
 import { changedFiles, dropRun, matchingPrebuild, OUTSIDE_INSTALLER, readPrebuild, rememberBuild, reusedRuns } from "./prebuild.mjs";
 import { builtRevision, PLATFORMS, prefetchSummary, readyPrefetch, takePrefetched } from "./prefetch.mjs";
 import { releaseClock } from "./timing.mjs";
 
-export const GITHUB = { startMacBuild, finishMacBuild, startWindowsBuild, finishWindowsBuild, readyPrefetch };
+export const GITHUB = { startMacBuild, finishMacBuild, startIntelBuild, finishIntelBuild, startWindowsBuild, finishWindowsBuild, readyPrefetch };
 
 export function startBuilds({ run, fail, version, repo, options, macLocal, gh = GITHUB, paths = {} }) {
-  const { withMac, macHere, local, windowsRemote, usePrebuild } = options;
+  const { withMac, macHere, local, windowsRemote, usePrebuild, withIntel } = options;
   let macBuild = null;
+  let intelBuild = null;
   let windowsBuild = null;
   let prebuilt = null;
   let record = null;
@@ -38,21 +39,28 @@ export function startBuilds({ run, fail, version, repo, options, macLocal, gh = 
       macBuild = reused.mac ? { ...reused.mac, revision: builtRevision(record, "mac") } : { ...gh.startMacBuild(run, { repo, revision, version }), revision };
       if (macBuild.problem) fail(`${macBuild.problem}\nPass --no-mac to release Windows only.`);
     }
+    if (withMac && !macHere && withIntel) {
+      intelBuild = { ...gh.startIntelBuild(run, { repo, revision: macBuild.revision, version }), revision: macBuild.revision };
+      if (intelBuild.problem) {
+        console.error(`  No Intel Mac version this time: ${intelBuild.problem}`);
+        intelBuild = null;
+      }
+    }
     if (!local) {
       windowsBuild = reused.windows ? { ...reused.windows, revision: builtRevision(record, "windows") } : { ...gh.startWindowsBuild(run, { repo, revision, version }), revision };
       if (windowsBuild.problem) fail(`${windowsBuild.problem}\nPass --local to build Windows on this machine.`);
     }
-    const started = [windowsBuild?.since && "Windows", macBuild?.since && "macOS"].filter(Boolean);
+    const started = [windowsBuild?.since && "Windows", macBuild?.since && "macOS", intelBuild?.since && "Intel macOS (experimental)"].filter(Boolean);
     if (started.length) console.log(`Started on GitHub Actions: ${started.join(" and ")} build.`);
   }
-  return { macBuild, windowsBuild, prebuilt, record };
+  return { macBuild, intelBuild, windowsBuild, prebuilt, record };
 }
 
 export async function finishBuilds(started, { run, fail, version, repo, options, dirs, macLocal, buildLocally, gh = GITHUB, paths = {} }) {
-  const { macBuild, windowsBuild, prebuilt } = started;
+  const { macBuild, intelBuild, windowsBuild, prebuilt } = started;
   let { record } = started;
   const { windowsRemote, platform = process.platform } = options;
-  const { releaseDir, macDir } = dirs;
+  const { releaseDir, macDir, intelDir } = dirs;
 
   function keepBuild(kind, runId, dir) {
     try {
@@ -110,4 +118,10 @@ export async function finishBuilds(started, { run, fail, version, repo, options,
     if (problem) failBuild("mac", `${problem}\nNothing was published${windowsBuild ? "; the Windows build is kept, so running pnpm release again reuses it instead of building it again" : ""}. Fix it, or pass --no-mac to release Windows only.`);
   }
   if (macBuild && !macBuild.here && record.built?.includes("mac")) keepBuild("mac", record.mac, macAhead ? null : macDir);
+
+  if (intelDir) rmSync(intelDir, { recursive: true, force: true });
+  if (!intelBuild) return { intel: false };
+  const problem = gh.finishIntelBuild(run, { repo, version, revision: intelBuild.revision, since: intelBuild.since, dir: intelDir });
+  if (problem) console.error(`\n! Releasing without the Intel Mac version: ${problem}`);
+  return { intel: !problem };
 }

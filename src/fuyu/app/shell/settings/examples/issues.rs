@@ -141,7 +141,7 @@ async fn run(jobs: Vec<Case>, reviews: Vec<keep::Review>, cx: &mut AsyncApp) -> 
     cx.background_executor().timer(pause).await;
     case.source.record("重开前");
     let view = case.fresh(cx).await?;
-    view.page("other-plugins", cx).await?;
+    view.page("plugin-list", cx).await?;
     view.shot("cross-page", cx).await?;
     dress(true, true, cx);
     view.frames(6, cx).await?;

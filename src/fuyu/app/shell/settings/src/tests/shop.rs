@@ -21,6 +21,7 @@ fn good(id: &str, installed: Option<&str>) -> Good {
         summary: words("简介", "About it"),
         notes: words("修了毛病", "Mended"),
         icon: good_icon("puzzle"),
+        categories: Vec::new(),
         publisher: "ann".into(),
         official: false,
         version: "2.0.0".into(),
@@ -48,6 +49,7 @@ fn a_plugin_is_installed_and_updated_from_the_market(cx: &mut TestAppContext) {
     let (told, _, cx) = show_with(cx, stocked(goods), Target::Page(MARKET), 980.0);
     assert!(!has(cx, "This version cannot run Node plugins yet"));
     assert!(!has(cx, "Download Node to run this plugin"));
+    press(cx, Role::Tab, "List");
     assert!(has(cx, "ann · 1.0.0 → 2.0.0"));
     assert!(!has(cx, "have: Update") && !has(cx, "have: Install"));
     press(cx, Role::Button, "fresh: Install");
@@ -59,8 +61,13 @@ fn a_plugin_is_installed_and_updated_from_the_market(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_switches_and_the_button_reach_the_market(cx: &mut TestAppContext) {
     let (told, _, cx) = show_with(cx, stocked(vec![good("have", Some("2.0.0"))]), Target::Page(MARKET), 980.0);
+    press(cx, Role::Button, "Market settings");
+    wait(cx);
     press(cx, Role::Switch, "Update plugins automatically");
     press(cx, Role::Button, "Look for new ones");
+    press(cx, Role::Button, "Close");
+    wait(cx);
+    press(cx, Role::Tab, "List");
     press(cx, Role::Button, "have: Details");
     assert!(has(cx, "Mended"));
     press(cx, Role::Switch, "Betas as well");
@@ -86,11 +93,13 @@ fn it_says_how_far_it_is_and_what_went_wrong(cx: &mut TestAppContext) {
     let going = Good { going: Some(Going::Downloading(0.4)), ..good("one", None) };
     let stuck = Good { hitch: Some(Hitch::NotTrusted), ..good("two", None) };
     let (told, shown, cx) = show_with(cx, stocked(vec![going, stuck]), Target::Page(MARKET), 420.0);
+    press(cx, Role::Tab, "List");
     assert!(has(cx, "Downloading"));
     assert!(has(cx, "It does not match its signature and was not used"));
     if let Some(shop) = &mut lock(&told.facts).shop {
         *shop = Shop { stock: Stock::TooOld, hitch: Some(Hitch::Offline), ..Shop::default() };
     }
+    press(cx, Role::Button, "Market settings");
     press(cx, Role::Button, "Look for new ones");
     shown.update_in(cx, |shown, _, cx| shown.reload(cx));
     cx.run_until_parked();

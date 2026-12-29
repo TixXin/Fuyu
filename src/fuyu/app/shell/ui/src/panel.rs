@@ -18,7 +18,7 @@ use gpui::{
 use crate::{
     banner::Card,
     host::{Deed, Host, PageEntry, Standing},
-    island::Island,
+    island::{Island, UpdateCue},
     letters::lettered,
     tabs::tabs,
     words::{Word, turn_to},
@@ -27,7 +27,7 @@ use crate::{
 pub const SIDE: f32 = 20.0;
 const INSETS: (f32, f32) = (6.0, 14.0);
 const GAP: f32 = 14.0;
-const BETWEEN: f32 = 6.0;
+pub(crate) const BETWEEN: f32 = 6.0;
 const ARROW: f32 = 56.0;
 const CAPSULE: gpui::Size<f32> = size(14.0, 40.0);
 const NEARBY: f32 = 0.6;
@@ -41,13 +41,34 @@ pub struct Pulse {
     pub lit: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActionPlace {
+    ByControls,
+    ByTabs,
+    BelowCamera,
+}
+
+pub(crate) struct HeaderRow {
+    pub items: Vec<AnyElement>,
+    pub tabs: f32,
+    pub place: ActionPlace,
+}
+
+pub(crate) fn header_inset(radius: f32, circle: f32, scale: f32) -> f32 {
+    (radius - circle / 2.0).clamp(INSETS.0 * scale, INSETS.1 * scale)
+}
+
+pub(crate) fn camera_width(notch: Notch) -> f32 {
+    notch.width as f32 + 2.0 * BESIDE_NOTCH
+}
+
 pub struct Panel<'a> {
     pub width: f32,
     pub height: f32,
     pub pages: Vec<&'a PageEntry>,
     pub active: Option<&'a PageEntry>,
     pub card: Option<Card<'a>>,
-    pub headers: Vec<AnyElement>,
+    pub headers: HeaderRow,
     pub beside: Option<[&'a PageEntry; 2]>,
     pub near: Option<Near>,
     pub pulse: Option<Pulse>,
@@ -57,6 +78,9 @@ pub struct Panel<'a> {
     pub share: f32,
     pub scale: f32,
     pub radius: f32,
+    pub locked: bool,
+    pub update_cue: Option<&'a UpdateCue>,
+    pub glass: bool,
 }
 
 fn protect(
@@ -78,13 +102,14 @@ impl Panel<'_> {
     fn inset(&self, theme: &Theme, rem: Pixels) -> f32 {
         let circle = f32::from(theme.control_height(Size::M).to_pixels(rem));
         let radius = self.radius.min(self.height / 2.0).min(self.width / 2.0);
-        (radius - circle / 2.0).clamp(INSETS.0 * self.scale, INSETS.1 * self.scale)
+        header_inset(radius, circle, self.scale)
     }
 
     fn header_height(&self, theme: &Theme, rem: Pixels) -> f32 {
         let circle = f32::from(theme.control_height(Size::M).to_pixels(rem));
         let least = self.notch.map_or(0.0, |notch| notch.height as f32);
-        (self.inset(theme, rem) + circle).max(least)
+        let controls = self.inset(theme, rem) + circle;
+        if self.headers.place == ActionPlace::BelowCamera { least + controls } else { controls.max(least) }
     }
 
     pub fn draw(
@@ -97,7 +122,7 @@ impl Panel<'_> {
         let rem = window.rem_size() * self.scale;
         let inset = self.inset(theme, rem);
         let above = self.header_height(theme, rem);
-        let header = self.header(theme, (above, inset), window, cx);
+        let header = self.header(theme, (above, inset), cx);
         let height = (self.height - above).max(0.0);
         let row = f32::from(theme.control_height(Size::M).to_pixels(rem));
         let must_read = self.card.as_ref().is_some_and(|card| card.notice.banner.buttons.iter().any(|button| button.after_reading));
@@ -129,7 +154,7 @@ impl Panel<'_> {
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
-        let footer = (!is_tight && !must_read).then(|| footer(theme, inset, cx));
+        let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, self.update_cue, inset, cx));
         panel
             .relative()
             .w(px(self.width))
@@ -235,25 +260,15 @@ impl Panel<'_> {
         &mut self,
         theme: &Theme,
         (height, inset): (f32, f32),
-        window: &mut Window,
         cx: &mut Context<Island>,
     ) -> AnyElement {
         let circle = theme.control_height(Size::M);
-        let room = window.use_keyed_state("tabs-room", cx, |_, _| f32::INFINITY);
-        let measured = room.clone();
-        let measure = canvas(
-            move |bounds, window, cx| {
-                let one = unit(1.0).to_pixels(window.rem_size());
-                let now = (bounds.size.width / one).floor();
-                if *measured.read(cx) != now {
-                    measured.update(cx, |room, _| *room = now);
-                    let measured = measured.clone();
-                    cx.defer(move |cx| measured.update(cx, |_, cx| cx.notify()));
-                }
-            },
-            |_, (), _, _| {},
-        );
-        let room = *room.read(cx);
+        let room = self.headers.tabs;
+        let top = if self.headers.place == ActionPlace::BelowCamera {
+            inset + self.notch.map_or(0.0, |notch| notch.height as f32)
+        } else {
+            inset
+        };
         let island = cx.entity().downgrade();
         let folding = island.clone();
         let fold = Button::icon_only("fold", "chevron-up", Word::Fold.text(theme.lang))
@@ -269,16 +284,24 @@ impl Panel<'_> {
                 .flex()
                 .items_center()
         };
-        let pages = half()
-            .child(measure.absolute().size_full())
-            .child(tabs(&self.pages, self.active, room, theme, cx))
-            .on_children_prepainted(protect(island.clone(), |pages| &pages[1..2]))
+        let owner = self.active.map_or("", |page| page.key.as_ref());
+        let controls = |id: &str| {
+            circles(protect(island.clone(), |row| row))
+                .id(SharedString::from(format!("header-{id}-{owner}")))
+        };
+        let mut pages = half()
+            .child(tabs(&self.pages, self.active, room, theme, self.glass, cx))
+            .on_children_prepainted(protect(island.clone(), |pages| &pages[..1]))
             .child(blank("blank", cx));
+        if self.headers.place == ActionPlace::ByTabs {
+            let actions = controls("left").children(self.headers.items.drain(..));
+            pages = pages.child(scope(Theme::of(cx), actions).circles());
+        }
         let row = div()
             .w(px(self.width - 2.0 * inset))
             .mx(px(inset - SIDE * self.share))
             .h(px(height))
-            .pt(px(inset))
+            .pt(px(top))
             .flex()
             .flex_none()
             .items_start()
@@ -286,16 +309,8 @@ impl Panel<'_> {
             .on_scroll(cx.listener(|island, event, window, cx| {
                 island.page_wheel(event, true, window, cx);
             }));
-        let buttons = circles(protect(island.clone(), |row| row))
-            .children(self.headers.drain(..).map(|made| {
-                div()
-                    .max_h(circle)
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .overflow_hidden()
-                    .child(made)
-            }))
+        let buttons = controls("actions")
+            .children(self.headers.items.drain(..))
             .child(
                 Button::icon_only("tuck", "arrow-up-to-line", Word::Tuck.text(theme.lang))
                     .on_press(move |window, cx| {
@@ -304,9 +319,9 @@ impl Panel<'_> {
             )
             .child(fold);
         let buttons = scope(Theme::of(cx), buttons).circles();
-        match self.notch {
+        match self.notch.filter(|_| self.headers.place != ActionPlace::BelowCamera) {
             Some(notch) => {
-                let camera = notch.width as f32 + 2.0 * BESIDE_NOTCH;
+                let camera = camera_width(notch);
                 row.child(div().flex_none().w(px(camera)))
                     .child(half().child(blank("blank-beside", cx)).child(buttons))
             }
@@ -465,14 +480,56 @@ fn circles(told: impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static) 
     div().flex().flex_none().items_center().gap(unit(BETWEEN)).on_children_prepainted(told)
 }
 
-fn footer(theme: &Theme, inset: f32, cx: &mut Context<Island>) -> impl IntoElement + use<> {
+fn footer(theme: &Theme, locked: bool, update_cue: Option<&UpdateCue>, inset: f32, cx: &mut Context<Island>) -> impl IntoElement + use<> {
     let island = cx.weak_entity();
     let asking = island.clone();
+    let locking = island.clone();
+    let updating = island.clone();
     let ask = move |_: &mut Window, cx: &mut App| {
         drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
     };
+    let (icon, says, style) = if locked {
+        ("lock", Word::Unlock, ButtonStyle::Primary)
+    } else {
+        ("lock-open", Word::LockOpen, ButtonStyle::Ghost)
+    };
+    let lock = Button::icon_only("lock", icon, says.text(theme.lang)).style(style).on_press(move |window, cx| {
+        drop(locking.update(cx, |island, cx| island.toggle_lock(window, cx)));
+    });
+    let pill = update_cue.map(|cue| {
+        let label = if cue.version.is_empty() {
+            cue.label.clone()
+        } else {
+            SharedString::from(format!("v{}", cue.version))
+        };
+        Button::new("panel-update", label)
+            .icon(cue.icon)
+            .name(cue.label.clone())
+            .size(Size::S)
+            .style(ButtonStyle::Plain)
+            .tone(cue.tone)
+            .on_press(move |_, cx| {
+                drop(updating.update(cx, |island, cx| island.ask_update(cx)));
+            })
+    });
+    let gear = div()
+        .relative()
+        .child(Button::icon_only("settings", "settings", Word::Settings.text(theme.lang)).on_press(ask))
+        .when_some(update_cue, |wrap, cue| {
+            wrap.child(
+                div()
+                    .absolute()
+                    .top(unit(3.0))
+                    .right(unit(3.0))
+                    .size(unit(7.0))
+                    .rounded_full()
+                    .bg(theme.tone(cue.tone)),
+            )
+        });
     let buttons = circles(protect(island, |row| row))
-        .child(Button::icon_only("settings", "settings", Word::Settings.text(theme.lang)).on_press(ask));
+        .children(pill)
+        .child(lock)
+        .child(gear);
     div().absolute().right(px(inset)).bottom(px(inset)).child(scope(Theme::of(cx), buttons).circles())
 }
 

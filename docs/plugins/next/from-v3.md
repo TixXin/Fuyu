@@ -30,7 +30,7 @@
 | `ctx.host.call("count")` | `view` 读 `self.count` | `view` 读 `state.count` |
 | 点击后调 `drink` | 按钮绑定 `Act::Add`，在 `act` 增加计数 | `view.button` 绑定 `'add'`，在 `act` 增加计数 |
 | `ctx.clients.publish`、`ctx.host.on` 同步本页 | 用状态重画。异步结果交给 `cx.run` | 同样从状态画，`cx.run` 把 Promise 结果转成动作 |
-| React、CSS、`ctx.slots.add` | `view` 返回 `fuyu_plugin::view` 节点 | `view` 返回 `@fuyu/plugin` 节点。去掉 JSX、DOM 和样式表依赖 |
+| React、CSS、`ctx.slots.add` | `view` 返回 `fuyu_plugin::view` 节点 | `view` 返回 `@fuyu-app/plugin` 节点。去掉 JSX、DOM 和样式表依赖 |
 | `ctx.locale`、配置变更 | `env.t`、`env.setting`、`settings_changed` | `env.text`、`env.settings`、`settingsChanged` |
 | 注册命令 | 清单加 `commands`，在 [`command`](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/templates/command/lib.rs.tmpl#L20-L24) 分支处理 | 清单同名，回调 [`command(state, command, cx)`](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/index.d.ts#L74-L87) |
 | 订阅和清理 | `cx.watch`、`cx.unwatch`、`stop` | `cx.watch` 返回退订函数，交给 `cx.onDispose`，结束时处理 `stop` |

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Size, Theme, Tone,
     button::Button,
     empty::{Empty, EmptyKind},
     form::{Form, FormEvent, FormSpec},
@@ -39,6 +39,13 @@ pub(super) fn docked(notice: AnyElement) -> AnyElement {
 }
 
 pub(super) fn said(id: &'static str, message: SharedString, undo: Option<Button>, theme: &Theme) -> AnyElement {
+    if id == "topic-feedback" && undo.is_none() {
+        return super::plugin_edit::topic_status(message, theme);
+    }
+    status(id, message, undo, theme)
+}
+
+pub(super) fn status(id: &'static str, message: SharedString, undo: Option<Button>, theme: &Theme) -> AnyElement {
     div().id(id).role(Role::Status).aria_label(message.clone()).w_full().flex().items_center().gap(theme.space(Size::S))
         .child(div().flex_1().min_w_0().child(Text::plain("result", message).size(Size::S).paint(Tone::Dim).lines(1)))
         .children(undo)
@@ -46,7 +53,8 @@ pub(super) fn said(id: &'static str, message: SharedString, undo: Option<Button>
 }
 
 impl FreshSettings {
-    pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
+    pub(super) fn body_spec(&self, theme: &Theme) -> Option<FormSpec> {
+        let lang = theme.lang;
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
             page if pages::is_look(page) => {
@@ -59,7 +67,21 @@ impl FreshSettings {
                 }
                 sections
             }
-            _ => return self.topic_spec(lang),
+            page if pages::is_size(page) => {
+                let mut spec = self.topic_spec(theme)?;
+                if self.stage.exact {
+                    for field in spec.sections.iter_mut().flat_map(|s| &mut s.fields) {
+                        if let app_kit::form::Control::Slider { limits, value, unit, .. } = &field.control {
+                            field.title = format!("{} · {}", field.title, unit.trim()).into();
+                            let mut limits = *limits;
+                            limits.step = limits.step.min(1.0);
+                            field.control = app_kit::form::Control::Number { limits, value: *value };
+                        }
+                    }
+                }
+                return Some(spec);
+            }
+            _ => return self.topic_spec(theme),
         };
         Some(FormSpec {
             name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
@@ -75,13 +97,15 @@ impl FreshSettings {
         } else if self.loaded && pages::is_look(&self.at) {
             self.appearance_event(event, window, cx);
         } else if self.loaded {
+            if pages::is_size(&self.at) && self.size_input(event, window, cx) {
+                return;
+            }
             self.topic_event(event, window, cx);
         }
     }
 
     fn special(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match self.at.as_ref() {
-            pages::WINDOW_KEYS => self.keys_card(theme),
             MARKET => self.market_page(theme, cx),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
@@ -93,6 +117,9 @@ impl FreshSettings {
     pub(super) fn body(&self, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
         if self.at == LAYOUT {
             return self.places_page(theme, cx);
+        }
+        if pages::is_shortcut_area(&self.at) {
+            return self.shortcuts_page(theme, cx);
         }
         let special = self.loaded.then(|| self.special(theme, cx)).flatten();
         if self.bare && self.loaded && special.is_none() {
@@ -109,7 +136,7 @@ impl FreshSettings {
             }
             column = column.children(below);
             if self.at == pages::ABOUT_ID {
-                column = column.child(self.about_links(theme.lang));
+                column = column.child(self.about_links(theme, cx));
             }
             if self.at == GENERAL {
                 column = column.children(self.restoration_entry(theme, cx));

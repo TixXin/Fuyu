@@ -1,4 +1,4 @@
-import { TcpV1, type Context } from '@fuyu/plugin'
+import { TcpV1, type Context } from '@fuyu-app/plugin'
 
 export async function exchange<A>(
   cx: Context<A>,

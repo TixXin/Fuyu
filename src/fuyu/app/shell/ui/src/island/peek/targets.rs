@@ -75,7 +75,7 @@ impl Island {
         cx: &mut Context<Self>,
     ) -> (AnyElement, Drawer) {
         let (width, height) = self.peek_size();
-        let top = (height - app_shell_core::bar::peek::DRAWER).max(0.0);
+        let top = (height - self.settings.peek.drawer()).max(0.0);
         let at = now(cx);
         let (cards, dots) = self.peek_cards(at, theme.lang);
         let live =

@@ -35,6 +35,7 @@ pub struct Strip {
 struct Item {
     wide: f32,
     shown: f32,
+    drops: bool,
     inside: AnyElement,
 }
 
@@ -102,15 +103,23 @@ impl Strip {
 
     pub fn coming(mut self, wide: f32, shown: [f32; 2], sides: [impl IntoElement; 2]) -> Self {
         let [on_left, on_right] = sides.map(IntoElement::into_any_element);
-        self.left.insert(0, Item { wide, shown: shown[0], inside: on_left });
-        self.right.insert(0, Item { wide, shown: shown[1], inside: on_right });
+        self.left.insert(0, Item { wide, shown: shown[0], drops: true, inside: on_left });
+        self.right.insert(0, Item { wide, shown: shown[1], drops: true, inside: on_right });
         self
+    }
+
+    pub(crate) fn fading(self, wide: f32, shown: [f32; 2], sides: [impl IntoElement; 2]) -> Self {
+        let mut made = self.coming(wide, shown, sides);
+        for item in [made.left.first_mut(), made.right.first_mut()].into_iter().flatten() {
+            item.drops = false;
+        }
+        made
     }
 }
 
 impl Item {
     fn still(inside: impl IntoElement) -> Self {
-        Self { wide: WIDE, shown: 1.0, inside: inside.into_any_element() }
+        Self { wide: WIDE, shown: 1.0, drops: true, inside: inside.into_any_element() }
     }
 }
 
@@ -136,7 +145,7 @@ fn row(on_right: bool, start: f32, items: Vec<Item>) -> impl Iterator<Item = Any
         let landed = between(0.5, 1.0, item.shown);
         div()
             .absolute()
-            .top(unit(Strip::HEIGHT * (landed - 1.0)))
+            .top(unit(if item.drops { Strip::HEIGHT * (landed - 1.0) } else { 0.0 }))
             .map(|made| if on_right { made.right(unit(along)) } else { made.left(unit(along)) })
             .w(unit(item.wide))
             .h(unit(Strip::HEIGHT))

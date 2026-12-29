@@ -27,7 +27,7 @@
   <p>
     <a href="https://apps.apple.com/app/id6848802657"><img src="../assets/readme/download-ios.svg" alt="iPhone · App Store" width="156" height="38"></a>
     &nbsp;
-    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0"><img src="../assets/readme/download-android.svg" alt="Android · APK" width="156" height="38"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0"><img src="../assets/readme/download-android.svg" alt="Android · APK" width="156" height="38"></a>
   </p>
 
   <p>
@@ -155,7 +155,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 
 <details>
 <summary><b>12 · 휴대폰 앱</b></summary>
-<p>iPhone이나 Android 휴대폰에서 컴퓨터의 AI 에이전트 진행 상황을 보고, 요청을 승인하거나 거부하고, 질문에 답하고, 이어서 답장할 수 있습니다. 컴퓨터의 클립보드, 할 일, 재생 중인 음악, 음량, 데스크톱 화면도 볼 수 있습니다. 컴퓨터에 「Phone remote」 플러그인을 설치한 뒤 코드를 스캔해 페어링하며, 휴대폰과 컴퓨터 사이는 종단 간 암호화됩니다. 현재 버전은 같은 Wi‑Fi에서 사용하며, 밖에서 쓰려면 직접 릴레이를 구축해야 하고 잠금 화면 알림은 아직 없습니다. 컴퓨터가 없어도 첫 화면의 「Try interactive demo」로 먼저 살펴볼 수 있습니다. 받기: <a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">Android APK</a></p>
+<p>iPhone이나 Android 휴대폰에서 컴퓨터의 AI 에이전트 진행 상황을 보고, 요청을 승인하거나 거부하고, 질문에 답하고, 이어서 답장할 수 있습니다. 컴퓨터의 클립보드, 할 일, 재생 중인 음악, 음량, 데스크톱 화면도 볼 수 있습니다. 컴퓨터에 「Phone remote」 플러그인을 설치한 뒤 코드를 스캔해 페어링하며, 휴대폰과 컴퓨터 사이는 종단 간 암호화됩니다. 현재 버전은 같은 Wi‑Fi에서 사용하며 잠금 화면과 Dynamic Island의 실시간 진행 표시를 지원합니다(외출 시 사용과 백그라운드 실시간 푸시에는 직접 릴레이를 구축해야 합니다). 컴퓨터가 없어도 첫 화면의 「Try interactive demo」로 먼저 살펴볼 수 있습니다. 받기: <a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0">Android APK</a></p>
 </details>
 
 섬의 외관, 크기, 접히는 방식, 단축키와 각 기능은 모두 설정 창에서 조정할 수 있고, 앱 내 자동 업데이트를 지원합니다. 섬을 항상 화면에 두고 싶지 않다면 설정에서 끌 수 있으며, 알림과 백그라운드 기능은 그대로 동작합니다. 데이터는 기본적으로 내 컴퓨터에 저장됩니다.
@@ -178,7 +178,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
    - **Windows**: [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37)에서 설치하거나(스토어 서명·업데이트, `winget install --id 9NBVDB94KX37 --source msstore` 지원) `_x64-setup.exe`를 받습니다. 독립 설치 파일에는 코드 서명이 없으므로 SmartScreen 경고가 나오면 「추가 정보 → 실행」을 누릅니다.
    - **Windows 포터블 버전**: 설치하고 싶지 않다면 `_x64-portable.zip`을 받아 쓰기 가능한 곳(다른 드라이브, USB 메모리)에 압축을 풀고 `fuyu.exe`를 더블클릭합니다. 데이터는 옆의 `data` 폴더에 저장됩니다. 포터블 버전은 자동으로 업데이트되지 않습니다. 자세한 내용은 [data-home.md](../features/data-home.md)의 「便携模式」(포터블 모드) 절을 참고하세요(중국어).
    - **macOS**: macOS 15 이상(Apple 실리콘) 지원. `_aarch64.dmg`를 받아 Fuyu를 「응용 프로그램」으로 끌어다 놓습니다. Apple Developer ID로 서명 및 공증되어 처음 열 때 「열기」만 누르면 됩니다. 공식 Homebrew tap([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu))으로도 설치할 수 있습니다: `brew install --cask tixxin/fuyu/fuyu`. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
-   - **휴대폰 앱**(선택): iPhone은 [App Store](https://apps.apple.com/app/id6848802657)에서 설치합니다. Android는 [휴대폰 앱 릴리스 페이지](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)에서 APK를 받고, 처음 설치할 때 「알 수 없는 앱 설치」를 허용하세요. 그다음 컴퓨터의 「설정 → 플러그인 마켓」에서 「Phone remote」를 설치하고 휴대폰으로 코드를 스캔합니다.
+   - **휴대폰 앱**(선택): iPhone은 [App Store](https://apps.apple.com/app/id6848802657)에서 설치합니다. Android는 [휴대폰 앱 릴리스 페이지](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0)에서 APK를 받고, 처음 설치할 때 「알 수 없는 앱 설치」를 허용하세요. 그다음 컴퓨터의 「설정 → 플러그인 마켓」에서 「Phone remote」를 설치하고 휴대폰으로 코드를 스캔합니다.
 2. **섬 펼치기**: 마우스를 화면 위쪽의 섬에 올리면 펼쳐집니다. 톱니바퀴나 트레이 아이콘(Mac에서는 메뉴 막대 아이콘)을 누르면 설정이 열립니다. Mac에서는 첫 실행 가이드가 필요한 시스템 권한을 여는 과정을 안내합니다.
 3. **기능 문서**: 메일, 번역, AI 에이전트, 동기화 등의 설정은 각 설명을 참고하세요(중국어): [메일](../features/mail.md), [AI 에이전트](../features/agent-status-hooks.md), [클립보드](../features/clipboard.md), [음악과 가사](../features/music-and-lyrics.md), [스크린샷과 화면 녹화](../features/screenshot.md), [기기 간 동기화](../features/sync.md), [시스템 알림](../features/system-alerts.md), [음성 입력](../features/voice-input.md), [휴대폰 알림](../features/cc-connect.md).
 

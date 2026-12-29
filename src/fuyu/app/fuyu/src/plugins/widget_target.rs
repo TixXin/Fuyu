@@ -1,16 +1,72 @@
 mod card;
 
-use app_kernel::Status;
+use std::rc::Rc;
+
+use app_kernel::{PluginRecord, PluginState, Status};
 use app_shell_settings::{
     Target,
-    widget_target::{Failure, Identity, Pending, Place, Selection, WidgetTarget},
+    widget_target::{Destination, Failure, Identity, Openings, Pending, Place, Selection, WidgetTarget},
 };
 use fuyu_api::Point;
-use gpui::App;
+use gpui::{AnyWindowHandle, App, EntityId};
 
 use super::{Bridge, faces::on_desktop};
 
 pub(super) use card::OpenCard;
+
+pub(crate) struct Pick {
+    pub(super) selection: Selection,
+    desktop: Option<DesktopOrigin>,
+}
+
+struct DesktopOrigin {
+    entity: EntityId,
+    window: AnyWindowHandle,
+    owner: PluginState,
+}
+
+impl Pick {
+    pub(crate) fn begin(
+        self, openings: &Openings, destination: Destination,
+    ) -> impl FnOnce(&Bridge, &mut App) -> Result<Option<Target>, Failure> + Send + use<> {
+        let pending = openings.begin(destination, self.selection);
+        move |bridge, cx| bridge.deliver_widget(pending, self.desktop, cx)
+    }
+}
+
+impl DesktopOrigin {
+    fn capture(bridge: &Bridge, identity: &Identity, cx: &App) -> Option<Self> {
+        let kernel = bridge.kernel()?;
+        let PluginRecord::Installed(owner) = kernel.plugin_states().remove(&identity.plugin)? else { return None };
+        if owner.update_pending || !owner.saved_on() || owner.paused || owner.runtime_blocked
+            || owner.declares_widget(&identity.widget) != Some(true)
+            || matches!(owner.status, None | Some(Status::Updating | Status::Off { .. } | Status::NotNeeded))
+        {
+            return None;
+        }
+        let desktop = bridge.desktop()?;
+        let window = desktop.read(cx).window_of(&identity.stored_id)?;
+        cx.windows().contains(&window).then(|| Self { entity: desktop.entity_id(), window, owner })
+    }
+
+    fn check(&self, bridge: &Bridge, identity: &Identity, cx: &App) -> Result<(), Failure> {
+        let desktop = bridge.desktop().ok_or(Failure::Missing)?;
+        if desktop.entity_id() != self.entity {
+            return Err(Failure::Replaced);
+        }
+        let desktop = desktop.read(cx);
+        let window = desktop.window_of(&identity.stored_id).ok_or(Failure::Unavailable)?;
+        if window != self.window {
+            return Err(Failure::Replaced);
+        }
+        if !cx.windows().contains(&window) || !desktop.kinds().iter().any(|kind| {
+            kind.plugin == identity.plugin && kind.widget == identity.widget && kind.settings
+        }) {
+            return Err(Failure::Unavailable);
+        }
+        Ok(())
+    }
+}
 
 impl Bridge {
     fn widget_snapshot(&self, place: Place, id: &str, cx: &App) -> Selection {
@@ -46,48 +102,70 @@ impl Bridge {
         })
     }
 
-    fn widget_available(&self, identity: &Identity) -> bool {
-        self.widget_declares(identity, "settings")
-    }
-
-    fn widget_declares(&self, identity: &Identity, key: &str) -> bool {
-        let Some(kernel) = self.kernel() else { return false };
-        let Some(plugin) = kernel.plugins().into_iter().find(|p| p.id.as_ref() == identity.plugin.as_str()) else { return false };
-        if !app_kernel::supports_runtime(plugin.runtime)
-            || !matches!(plugin.status, Status::Idle | Status::Running)
-            || kernel.disabled_plugins().contains(&identity.plugin)
-        {
-            return false;
+    fn widget_route(
+        &self, identity: &Identity, desktop: Option<&DesktopOrigin>,
+    ) -> Result<Option<(PluginState, String)>, Failure> {
+        let kernel = self.kernel().ok_or(Failure::Unavailable)?;
+        let manifest = kernel.plugins().into_iter()
+            .find(|plugin| plugin.id.as_ref() == identity.plugin)
+            .and_then(|plugin| plugin.manifest).ok_or(Failure::Unavailable)?;
+        let Some(PluginRecord::Installed(owner)) = kernel.plugin_states().remove(&identity.plugin) else {
+            return Err(Failure::Unavailable);
+        };
+        if identity.place == Place::Desktop {
+            let original = &desktop.ok_or(Failure::Unavailable)?.owner;
+            match original.same_package(&owner) {
+                Some(true) if original.runtime == owner.runtime => {}
+                Some(_) => return Err(Failure::Replaced),
+                None => return Err(Failure::Unavailable),
+            }
         }
-        let Some(manifest) = plugin.manifest else { return false };
-        manifest.points.iter().any(|point| {
+        if owner.matches_manifest(&manifest) != Some(true)
+            || !app_kernel::supports_runtime(owner.runtime)
+            || !matches!(owner.status, Some(Status::Idle | Status::Running))
+            || owner.update_pending || !owner.saved_on() || owner.paused || owner.runtime_blocked
+        {
+            return Err(Failure::Unavailable);
+        }
+        let point = manifest.points.iter().find(|point| {
             point.kind == Point::Widget && point.id == identity.widget
-                && point.extra.get(key).and_then(serde_json::Value::as_bool) == Some(true)
-        })
+                && point.extra.get("settings").and_then(serde_json::Value::as_bool) == Some(true)
+        }).ok_or(Failure::Unavailable)?;
+        let card = point.extra.get("card_settings").and_then(serde_json::Value::as_bool) == Some(true);
+        Ok(card.then(|| (owner, point.title.get(self.locale()).to_owned())))
     }
 
     pub(super) fn widget_settings(&self, place: Place, id: &str, cx: &App) {
         if let Some(open) = self.settings.borrow().as_ref() {
-            open(self.widget_snapshot(place, id, cx));
+            let mut desktop = None;
+            let selection = self.widget_snapshot(place, id, cx).and_then(|target| {
+                if place == Place::Desktop {
+                    desktop = Some(DesktopOrigin::capture(self, &target.identity, cx).ok_or(Failure::Unavailable)?);
+                }
+                Ok(target)
+            });
+            open(Pick { selection, desktop });
         }
     }
 
     #[allow(dead_code)]
     pub fn on_settings(&self, open: impl Fn(&str) + 'static) {
         let bridge = self.me.clone();
-        self.on_widget_settings(move |selection| {
-            if let Ok(target) = selection
-                && bridge.upgrade().is_some_and(|bridge| bridge.widget_available(&target.identity))
+        self.on_widget_request(move |pick| {
+            if let Ok(target) = pick.selection
+                && bridge.upgrade().is_some_and(|bridge| bridge.widget_route(&target.identity, pick.desktop.as_ref()).is_ok())
             {
                 open(&target.identity.plugin);
             }
         });
     }
 
-    pub(crate) fn deliver_widget(&self, pending: Pending, cx: &mut App) -> Result<Option<Target>, Failure> {
-        let card = pending.target()
-            .filter(|target| self.widget_declares(&target.identity, "card_settings"))
-            .map(|target| target.identity.clone());
+    fn deliver_widget(
+        &self, pending: Pending, desktop: Option<DesktopOrigin>, cx: &mut App,
+    ) -> Result<Option<Target>, Failure> {
+        let identity = pending.target().map(|target| target.identity.clone());
+        let desktop = desktop.map(Rc::new);
+        let original = desktop.clone();
         let bridge = self.me.clone();
         let delivered = pending.deliver(move |identity, cx| {
             let bridge = bridge.upgrade().ok_or(Failure::Unavailable)?;
@@ -95,15 +173,21 @@ impl Bridge {
             if target.identity != *identity {
                 return Err(Failure::Replaced);
             }
-            if !bridge.widget_available(identity) {
-                return Err(Failure::Unavailable);
+            if let Some(source) = &original {
+                source.check(&bridge, identity, cx)?;
             }
+            bridge.widget_route(identity, original.as_deref())?;
             Ok(target)
         }, cx)?;
-        match (delivered, card) {
-            (Some(_), Some(card)) if self.open_card_page(&card, cx) => Ok(None),
-            (delivered, _) => Ok(delivered),
+        if delivered.is_some() && let Some(identity) = identity
+            && let Some((owner, title)) = self.widget_route(&identity, desktop.as_deref())?
+        {
+            if self.open_card_page(&identity, owner, title, cx) {
+                return Ok(None);
+            }
+            self.widget_route(&identity, desktop.as_deref())?;
         }
+        Ok(delivered)
     }
 }
 

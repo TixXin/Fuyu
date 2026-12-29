@@ -3,8 +3,8 @@ import test from 'node:test'
 import {
   AgentsV1, ControlV1, DbV1, TranscriptV1,
   action, definePlugin, page, view
-} from '@fuyu/plugin'
-import { Fake } from '@fuyu/plugin/fake'
+} from '@fuyu-app/plugin'
+import { Fake } from '@fuyu-app/plugin/fake'
 
 const start = { start: { id: 1n, protocol: 1, locale: 'zh-CN', settings: {}, data_dir: '', utc_offset_min: 480 } }
 

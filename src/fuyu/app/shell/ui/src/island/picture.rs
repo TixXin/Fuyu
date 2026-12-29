@@ -5,6 +5,7 @@ use app_shell_core::{
     bar::{items::{Offered, Placement, arrange}, peek::WhenEmpty},
     open::{collapse::Trigger, session::OpenedBy},
     settings::IslandSettings,
+    motion::preset::MotionSettings,
 };
 use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedString, Size, Styled, Window, canvas, point, px, size};
 
@@ -27,6 +28,7 @@ pub(super) struct Picture {
     size: (f32, f32),
     saved_bar_items: Option<Vec<Placement>>,
     saved_corners: Option<Corners>,
+    saved_motion: Option<MotionSettings>,
     saved_size: Option<Box<IslandSettings>>,
     saved_trail: Option<Vec<TrailEntry>>,
     shown: Option<String>,
@@ -56,6 +58,8 @@ pub fn wear_size(settings: &mut IslandSettings, from: &IslandSettings) {
     settings.bar_fixed_width = from.bar_fixed_width;
     settings.bar_strip_percent = from.bar_strip_percent;
     settings.bar_height = from.bar_height;
+    settings.peek.wider = from.peek.wider;
+    settings.peek.taller = from.peek.taller;
 }
 
 struct Quiet(Rc<dyn Host>);
@@ -124,6 +128,10 @@ impl Island {
         if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_corners.as_mut()) {
             *saved = corners(&settings);
             wear_corners(&mut settings, corners(&self.settings));
+        }
+        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_motion.as_mut()) {
+            *saved = settings.motion;
+            settings.motion = self.settings.motion;
         }
         if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_size.as_mut()) {
             wear_size(saved, &settings);
@@ -231,6 +239,16 @@ impl Island {
         }
     }
 
+    pub fn try_picture_motion(&mut self, tried: Option<MotionSettings>) {
+        let Some(picture) = &mut self.picture else { return };
+        if let Some(tried) = tried {
+            picture.saved_motion.get_or_insert(self.settings.motion);
+            self.settings.motion = tried;
+        } else if let Some(saved) = picture.saved_motion.take() {
+            self.settings.motion = saved;
+        }
+    }
+
     pub fn try_picture_size(&mut self, size: Option<&IslandSettings>, cx: &mut Context<Self>) {
         let Some(picture) = &mut self.picture else { return };
         if let Some(size) = size {
@@ -286,6 +304,10 @@ impl Island {
         if let Some(next) = next {
             self.open_at(Some(&next), OpenedBy::Hover, window, cx);
         }
+    }
+
+    pub fn picture_is_vertical(&self) -> bool {
+        self.put.stage().side().is_some()
     }
 
     pub fn picture_size(&self) -> PictureSize {

@@ -47,6 +47,7 @@ pub struct Good {
     pub summary: Words,
     pub notes: Words,
     pub icon: Option<IconSource>,
+    pub categories: Vec<String>,
     pub publisher: String,
     pub official: bool,
     pub version: String,
