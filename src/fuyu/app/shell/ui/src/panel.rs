@@ -118,7 +118,7 @@ impl Panel<'_> {
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Island>,
-    ) -> AnyElement {
+    ) -> (AnyElement, bool) {
         let rem = window.rem_size() * self.scale;
         let inset = self.inset(theme, rem);
         let above = self.header_height(theme, rem);
@@ -155,7 +155,7 @@ impl Panel<'_> {
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
         let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, self.update_cue, inset, cx));
-        panel
+        let drawn = panel
             .relative()
             .w(px(self.width))
             .h(px(self.height))
@@ -168,7 +168,8 @@ impl Panel<'_> {
             .children(card.map(|card| card.element))
             .children(body)
             .children(footer)
-            .into_any_element()
+            .into_any_element();
+        (drawn, !alone)
     }
 
     fn arrow(&self, forward: bool, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {

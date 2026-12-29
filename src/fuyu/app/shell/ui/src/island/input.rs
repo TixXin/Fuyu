@@ -176,6 +176,10 @@ impl Island {
     }
 
     pub(super) fn back_one_layer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.dismiss_overlay(window, cx) || self.back_from_page(cx)
+    }
+
+    pub(super) fn dismiss_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.popups.dismiss(window, cx) {
             return true;
         }
@@ -183,6 +187,10 @@ impl Island {
             cx.notify();
             return true;
         }
+        false
+    }
+
+    pub(super) fn back_from_page(&self, cx: &mut Context<Self>) -> bool {
         let page = self.seen.as_ref();
         page.is_some_and(|page| self.host.escape(page, cx))
     }

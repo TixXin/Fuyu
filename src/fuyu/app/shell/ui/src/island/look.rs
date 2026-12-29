@@ -1,5 +1,5 @@
 use std::rc::Rc;
-use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge, settings::Material};
+use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::{layout::Step, size::PanelSize}, place::Edge, settings::Material};
 use app_kit::scope;
 use app_shell_native::Outline;
 use gpui::{
@@ -51,9 +51,8 @@ impl Island {
         }
     }
 
-    fn panel(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn panel(&self, size: PanelSize, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, bool) {
         let theme = Self::theme(cx);
-        let size = self.panel_size();
         let notice = self
             .notice()
             .filter(|_| self.desk.banners().shown().is_some());
@@ -81,8 +80,8 @@ impl Island {
             glass: self.panel_material() == Material::Liquid,
         };
         let glass = panel.glass;
-        let drawn = panel.draw(self.host.as_ref(), &theme, window, cx);
-        scope(theme, drawn).glass(glass).into_any_element()
+        let (drawn, body) = panel.draw(self.host.as_ref(), &theme, window, cx);
+        (scope(theme, drawn).glass(glass).into_any_element(), body)
     }
 
     fn beside(&self) -> Option<[&PageEntry; 2]> {
@@ -232,6 +231,7 @@ impl Render for Island {
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
         if self.is_hidden() && self.picture.is_none() {
+            self.panel_drawn(window, None);
             return self.draw_hidden(window, cx);
         }
         if self.picture.is_none() {
@@ -300,6 +300,7 @@ impl Render for Island {
             layer(self.bar_size().0 as f32, frame.collapsed, inside)
         });
         let mut drawer = None;
+        let mut drawn_panel = None;
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
                 Face::Peek => {
@@ -314,13 +315,16 @@ impl Render for Island {
                     inside.map(|inside| layer(width, frame.expanded, dressed(&open_theme, inside)))
                 }
                 Face::Panel => {
-                    let width = self.panel_size().width as f32;
-                    let inside = scaled(self.panel_scale(), self.panel(window, cx));
-                    Some(layer(width, frame.expanded, dressed(&open_theme, inside)))
+                    let size = self.panel_size();
+                    let (panel, body) = self.panel(size, window, cx);
+                    drawn_panel = Some((size, body));
+                    let inside = scaled(self.panel_scale(), panel);
+                    Some(layer(size.width as f32, frame.expanded, dressed(&open_theme, inside)))
                 }
                 _ => None,
             })
             .flatten();
+        self.panel_drawn(window, drawn_panel);
         #[cfg(target_os = "macos")]
         let sweep = self.draw_mac_sweep(&theme, (shape.width, shape.height), cx);
         #[cfg(not(target_os = "macos"))]
