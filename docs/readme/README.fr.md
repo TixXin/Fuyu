@@ -79,6 +79,8 @@
   </p>
 </div>
 
+> **La réécriture en Rust pur est aussi disponible en avant-première** (installée sous le nom Fuyu Next, elle cohabite avec la version actuelle ; tout passe par des plugins et la boutique est encore vide) : [téléchargement et notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)
+
 ## Qu'est-ce que c'est ?
 
 Fuyu (浮屿, « îlot flottant ») est une île flottante légère, sans bordure et toujours au premier plan. Elle reste repliée en haut de l'écran, se déploie quand vous en avez besoin et se replie d'elle-même ensuite. Ce que vous utilisez tous les jours est sur l'île : plus besoin de changer de fenêtre juste pour jeter un coup d'œil.

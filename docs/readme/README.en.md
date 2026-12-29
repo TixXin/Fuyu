@@ -79,6 +79,17 @@
   </p>
 </div>
 
+## Two editions: which one to download
+
+| | Fuyu (current) | Fuyu pure-Rust rewrite (early access) |
+|---|---|---|
+| Installed as | Fuyu | Fuyu Next |
+| For | Daily use, every feature | Trying it out, writing new-style plugins |
+| Features | Built-ins plus the plugin market | Everything comes as a plugin; the market has just opened and is still empty |
+| Download | [Latest release](https://github.com/TixXin/fuyu/releases/latest) | [Windows installer](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_x64-setup.exe) · [portable](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_aarch64.dmg) ([release notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)) |
+
+Both can be installed side by side; each keeps its own app, data and updates. With both running you will see two islands. The rest of this page is about the current Fuyu.
+
 ## What is this?
 
 Fuyu (浮屿, "floating islet") is a lightweight, borderless, always-on-top floating island. It sits at the top of the screen, expands when you need it and tucks away when you are done, so the things you use all day are one glance away instead of one window switch away.
