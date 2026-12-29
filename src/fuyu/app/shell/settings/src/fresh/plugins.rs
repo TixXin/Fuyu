@@ -42,7 +42,7 @@ pub(super) enum Kind {
 }
 
 impl Kind {
-    pub(super) const EVERY: [(Self, &str, Word); 3] = [(Self::All, "all", Word::ShownAll), (Self::Rust, "rust", Word::KindRust), (Self::Node, "node", Word::KindNode)];
+    pub(super) const EVERY: [(Self, &str, Word); 3] = [(Self::All, "all", Word::ShownAll), (Self::Rust, "rust", Word::RustPlugin), (Self::Node, "node", Word::NodePlugin)];
 
     pub(super) fn takes(self, runtime: PluginRuntime) -> bool {
         match self {
