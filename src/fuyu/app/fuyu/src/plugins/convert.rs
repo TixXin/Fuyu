@@ -303,7 +303,7 @@ fn hover_button(button: &view::Button, assets: Assets) -> HoverButton {
         busy: button.busy,
         disabled: button.disabled,
         shortcut: button.shortcut.clone().into(),
-        confirm: (!button.confirm.is_empty()).then(|| cut(&button.confirm, BUTTON_MAX).into()),
+        confirm: (!button.confirm.is_empty()).then(|| hover_text(&button.confirm).into()),
         delay_ms: button.waits_ms(),
     }
 }
@@ -329,6 +329,9 @@ pub fn hover(plugin: &str, id: &str, hover: &view::Hover, page: Option<SharedStr
         page: page.filter(|_| !has_action),
     }
 }
+
+#[cfg(test)]
+mod hover_tests;
 
 #[cfg(test)]
 mod tests {
