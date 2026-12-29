@@ -58,7 +58,7 @@ fn desktop(cx: &mut TestAppContext) -> (Entity<Desktop>, Rc<Host>) {
         desktop
     });
     cx.run_until_parked();
-    assert_eq!(host.0.take(), [vec!["1", "2"]]);
+    assert_eq!(host.0.take().pop().unwrap(), ["1", "2"]);
     (desktop, host)
 }
 

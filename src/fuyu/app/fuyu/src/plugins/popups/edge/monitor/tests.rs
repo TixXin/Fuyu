@@ -59,6 +59,7 @@ struct Rig {
 
 impl Rig {
     fn new(cx: &mut TestAppContext) -> Self {
+        cx.executor().allow_parking();
         cx.update(|cx| install(Theme::new(&Spec::default()), cx));
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let (listening, subscriptions) = mpsc::unbounded_channel();

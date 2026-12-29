@@ -120,7 +120,6 @@ words! {
     FilterInstall: "安装情况", "Installation";
     FilterAuthor: "作者", "Author";
     AuthorAll: "全部作者", "Every author";
-    KindRust: "Rust", "Rust"; KindNode: "Node", "Node";
     GivesPage: "岛上页面", "Island pages";
     GivesBar: "收起时显示", "Closed bar";
     GivesWidget: "桌面组件", "Widgets";
@@ -211,7 +210,7 @@ words! {
     PlacesOff: "{} 个插件停着，打开后会出现在这里", "{} plugins are off. They show up here once they are on";
     RestoreSkipped: "还有 {} 项要到它的页面里改", "{} more have to be changed on their own pages";
     RestoreOnPage: "去设置", "Open";
-    RestoreKeep: "跳过「去设置」项，保留布局和规则。", "Restore skips “Open” rows to keep layouts and rules.";
+    RestoreKeep: "跳过「去设置」项，保留布局和规则。", "Restore skips 'Open' rows to keep layouts and rules.";
     RestoreExceptions: "全屏例外", "Exclusions";
     RestoreRules: "软件名单", "App rules";
     RestoreFinishEdit: "请先完成当前编辑，再打开设置。", "Finish editing before opening settings.";

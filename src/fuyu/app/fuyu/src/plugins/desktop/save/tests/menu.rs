@@ -24,6 +24,19 @@ fn command(rows: &[Row], name: &str) -> Option<String> {
     })
 }
 
+fn clock(standing: Standing) -> WidgetKind {
+    WidgetKind {
+        plugin: PLUGIN.into(),
+        widget: "clock".into(),
+        title: "Clock".into(),
+        maker: Default::default(),
+        icon: IconSource::Name("clock".into()),
+        sizes: Vec::new(),
+        standing,
+        settings: true,
+    }
+}
+
 struct Menu {
     host: Host,
     rows: Rc<RefCell<Vec<Row>>>,
@@ -49,17 +62,7 @@ impl Menu {
             app_kit::install(Theme::new(&Spec::default()), cx);
             cx.set_quit_mode(gpui::QuitMode::Explicit);
             host.attach_with(eyes, shown(), cx);
-            let kind = WidgetKind {
-                plugin: PLUGIN.into(),
-                widget: "clock".into(),
-                title: "Clock".into(),
-                maker: Default::default(),
-                icon: IconSource::Name("clock".into()),
-                sizes: Vec::new(),
-                standing: Standing::Starting,
-                settings: true,
-            };
-            host.bridge.furnish_desktop(&[kind], cx);
+            host.bridge.furnish_desktop(&[clock(Standing::Starting)], cx);
         });
         cx.run_until_parked();
         Self { host, rows, cursor }
@@ -108,8 +111,10 @@ impl Menu {
 
 #[gpui::test]
 fn the_opening_installation_survives_disable_and_a_drag_of_the_other_copy(cx: &mut TestAppContext) {
-    for kind in [Rust, Node] {
+    for (kind, disabled) in [(Rust, false), (Rust, true), (Node, false), (Node, true)] {
         let menu = Menu::new(kind, cx);
+        cx.update(|cx| menu.host.bridge.furnish_desktop(&[clock(Standing::Ready)], cx));
+        cx.run_until_parked();
         let first = menu.host.owner();
         let row = menu.row("1", "点穿", cx);
         let window = cx.read(|cx| menu.host.bridge.desktop_window("2", cx)).unwrap();
@@ -119,8 +124,10 @@ fn the_opening_installation_survives_disable_and_a_drag_of_the_other_copy(cx: &m
         pane.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         menu.cursor.set(Point { x: 464, y: 160 });
         pane.simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
-        menu.host.disable();
-        assert!(!menu.host.owner().saved_on());
+        if disabled {
+            menu.host.disable();
+        }
+        assert_eq!(menu.host.owner().saved_on(), !disabled);
         cx.update(|cx| {
             menu.pick(&row, cx);
             menu.pick(&row, cx);
@@ -131,10 +138,14 @@ fn the_opening_installation_survives_disable_and_a_drag_of_the_other_copy(cx: &m
         menu.host.check(cx, &[(Through(1, false), Ok(Written))], 1, &expected);
         menu.check_owner(&first);
         pane.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
-        let other = &mut expected.cards.items[1];
-        other.frame = other.frame.at(384.0, 80.0);
-        other.home = Home { id: "main".into(), key: "0,0:1920x1080".into() };
-        menu.host.check(cx, &[(Layout, Ok(Written))], 1, &expected);
+        if disabled {
+            menu.host.check(cx, &[], 0, &expected);
+        } else {
+            let other = &mut expected.cards.items[1];
+            other.frame = other.frame.at(384.0, 80.0);
+            other.home = Home { id: "main".into(), key: "0,0:1920x1080".into() };
+            menu.host.check(cx, &[(Layout, Ok(Written))], 1, &expected);
+        }
         menu.host.close();
     }
 }
