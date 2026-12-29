@@ -164,6 +164,8 @@ pub(in crate::fresh) struct Board {
     pub(in crate::fresh) places: HashMap<String, usize>,
 }
 
+type FoldSection = Rc<dyn Fn(&'static str, &mut App)>;
+
 pub(in crate::fresh) fn board<T>(
     view: View,
     columns: usize,
@@ -172,7 +174,7 @@ pub(in crate::fresh) fn board<T>(
     theme: &Theme,
     id: impl Fn(&T) -> String,
     mut draw: impl FnMut(&T) -> AnyElement,
-    fold: Rc<dyn Fn(&'static str, &mut App)>,
+    fold: FoldSection,
 ) -> Board {
     let mut lines = Vec::new();
     let mut places = HashMap::new();

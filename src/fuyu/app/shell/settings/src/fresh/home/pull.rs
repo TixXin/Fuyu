@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(next.panel.height, from.panel.height);
         assert_eq!(pulling.pulled(false, 0.0, 99.0).bar_height, 44.0);
         from.page_sizes.insert("a#b".into(), from.panel);
-        pulling = Pulling { from: from.clone(), drawn: PictureSize { own: Some("a#b".into()), ..drawn }, room: 800.0, moved: false };
+        pulling = Pulling { from: from.clone(), drawn: PictureSize { own: Some("a#b".into()), ..drawn }, room: 800.0, draft: None };
         let next = pulling.pulled(true, 50.0, 0.0);
         assert_eq!(next.panel, from.panel);
         assert_eq!(next.page_sizes["a#b"].width, from.panel.width + 100.0);

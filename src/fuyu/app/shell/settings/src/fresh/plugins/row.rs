@@ -102,7 +102,7 @@ impl Row {
             (None, true) => self.plugin.clone(),
             _ => self.summary.to_string(),
         };
-        let source = (!self.official).then(|| format!(" · {}", Word::ShownCommunity.text(lang))).unwrap_or_default();
+        let source = if self.official { String::new() } else { format!(" · {}", Word::ShownCommunity.text(lang)) };
         let name = format!("{} · {}{source} · {note} · {}", self.title, self.runtime.text(lang), self.label(Room::Narrow).text(lang));
         let tip = format!("{}\n{note}\n{}\n{}", self.title, self.plugin, self.status.text(lang));
         let mut entry = Entry::new(SharedString::from(self.plugin.clone()), self.title.clone())
