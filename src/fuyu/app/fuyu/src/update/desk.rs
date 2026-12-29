@@ -52,7 +52,7 @@ pub enum State {
     Idle,
     Checking,
     Downloading(String),
-    Ready(Offer, PathBuf),
+    Ready(Box<Offer>, PathBuf),
     Portable(String),
     Installing(String),
 }
@@ -407,7 +407,7 @@ impl<O: Outside> Desk<O> {
         match download(fetch.as_ref(), &offer, &self.setup.endpoints.mirrors, &self.setup.key, &folder) {
             Ok(installer) => {
                 self.failures = 0;
-                self.set(State::Ready(offer, installer));
+                self.set(State::Ready(Box::new(offer), installer));
                 if asked || !known {
                     self.outside.say(Said::Ready(version));
                 }
