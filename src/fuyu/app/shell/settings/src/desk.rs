@@ -15,6 +15,8 @@ pub(crate) mod plugin_switch;
 mod plugin_state;
 pub(crate) mod save_issues;
 mod secrets;
+#[path = "fresh/themes/edit.rs"]
+pub(crate) mod theme_edit;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
@@ -477,6 +479,10 @@ impl Source for Desk {
     fn read_look(&self) -> Result<LookSnapshot, LookError> {
         look_edit::read(&self.kept)
     }
+
+    fn read_theme(&self) -> Result<theme_edit::ThemeSnapshot, theme_edit::ThemeError> { Desk::read_theme(self) }
+
+    fn edit_theme(&self, request: theme_edit::ThemeRequest) -> theme_edit::ThemeReceipt { Desk::edit_theme(self, request) }
 
     fn edit_look(
         &self,

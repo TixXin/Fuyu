@@ -1,13 +1,13 @@
 use app_kit::form::FormEvent;
+use app_shell_core::settings::{APART, Side};
 use gpui::{App, Context, Window};
 
 use super::{FreshSettings, backup, pages};
-use crate::pages::{GENERAL, NOTICES};
-
+use crate::{look, pages::{GENERAL, NOTICES}};
 
 pub(super) const KEYS: &str = "Ctrl+Z";
 pub(super) const MOST: usize = 50;
-const DRESS: [&str; 10] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/opacity", "look/fade_start", "look/fade_end", "look/fade_floor", "look/fade_curve"];
+const DRESS: [&str; 13] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/font", "look/material", "look/opacity", "look/fade", "look/fade_start", "look/fade_end", "look/fade_floor", "look/fade_curve"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum UndoOf {
@@ -16,13 +16,14 @@ pub(super) enum UndoOf {
     Restore,
     Tabs,
     Theme,
+    Dress,
     Topic,
     Page,
 }
 
 impl FreshSettings {
     pub(super) fn can_undo(&mut self, what: UndoOf) {
-        if !matches!(what, UndoOf::Page | UndoOf::Topic | UndoOf::Theme | UndoOf::Bar | UndoOf::Tabs) {
+        if !matches!(what, UndoOf::Page | UndoOf::Topic | UndoOf::Theme | UndoOf::Dress | UndoOf::Bar | UndoOf::Tabs) {
             self.undos.retain(|one| *one != what);
         } else if self.undos.len() >= MOST {
             self.undos.remove(0);
@@ -46,14 +47,23 @@ impl FreshSettings {
         if !matches!(self.at.as_ref(), GENERAL | NOTICES | pages::SOURCES) && !pages::is_look(&self.at) {
             return;
         }
+        if pages::is_look(&self.at) && self.side_shown() != Side::Open
+            && key.strip_prefix(look::PREFIX).is_some_and(|name| APART.contains(&name))
+        {
+            return;
+        }
         if DRESS.contains(&key.as_ref()) {
             self.worn.clear();
+            self.cannot_undo(UndoOf::Theme);
+            self.dresses.clear();
+            self.cannot_undo(UndoOf::Dress);
         }
         self.can_undo(UndoOf::Page);
     }
 
     pub(super) fn left_page(&mut self) {
-        self.undos.retain(|one| !matches!(one, UndoOf::Page | UndoOf::Theme));
+        self.dresses.clear();
+        self.undos.retain(|one| !matches!(one, UndoOf::Page | UndoOf::Theme | UndoOf::Dress));
     }
 
     fn waits(&self, what: UndoOf) -> bool {
@@ -63,7 +73,8 @@ impl FreshSettings {
             UndoOf::Tabs => is_tab && self.stage.has_tabs_undo(),
             UndoOf::Carry => self.at == backup::PAGE && self.carry.has_undo(),
             UndoOf::Restore => self.panels.is_restoring(),
-            UndoOf::Theme => is_tab && !self.worn.is_empty(),
+            UndoOf::Theme => is_tab && self.theme_waits(),
+            UndoOf::Dress => is_tab && !self.dresses.is_empty(),
             UndoOf::Topic => self.has_topic_undo(),
             UndoOf::Page => self.page_waits(),
         }
@@ -79,6 +90,9 @@ impl FreshSettings {
 
     fn last_undo(&self) -> Option<UndoOf> {
         if pages::is_tab(&self.at) && (self.tab_writing() || self.stage.pending_edits > 0 || self.stage.is_busy()) {
+            return None;
+        }
+        if self.theme_pending().is_some() || matches!(self.undos.last(), Some(UndoOf::Theme | UndoOf::Dress)) && self.worn.busy() {
             return None;
         }
         self.undos.iter().rev().copied().find(|one| self.waits(*one))
@@ -107,9 +121,10 @@ impl FreshSettings {
                 self.undo_tabs(window, cx);
             }
             Some(UndoOf::Theme) => {
+                self.stage.compare = false;
                 self.take_off(window, cx);
-                self.undid(UndoOf::Theme);
             }
+            Some(UndoOf::Dress) => self.undo_dress(window, cx),
             Some(UndoOf::Page) => self.undo_look(window, cx),
             Some(UndoOf::Topic) => self.undo_topic(window, cx),
             _ => {}
