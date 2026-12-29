@@ -26,6 +26,8 @@ const WHEEL_STEP: f64 = 4.0;
 
 pub(super) struct PeekState {
     entries: Vec<HoverEntry>,
+    plugin_entries: Vec<HoverEntry>,
+    host_entries: Vec<HoverEntry>,
     since: HashMap<SharedString, (bool, f64)>,
     seen: Vec<SharedString>,
     targets: targets::Targets,
@@ -49,6 +51,8 @@ impl Default for PeekState {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            plugin_entries: Vec::new(),
+            host_entries: Vec::new(),
             since: HashMap::new(),
             seen: Vec::new(),
             targets: targets::Targets::default(),
@@ -79,6 +83,19 @@ struct Chosen<'a> {
 
 impl Island {
     pub fn set_hovers(&mut self, hovers: Vec<HoverEntry>, cx: &mut Context<Self>) {
+        self.peek.plugin_entries = hovers;
+        self.sync_hover_entries(cx);
+    }
+
+    pub fn set_host_hovers(&mut self, hovers: Vec<HoverEntry>, cx: &mut Context<Self>) {
+        self.peek.host_entries = hovers;
+        self.sync_hover_entries(cx);
+    }
+
+    fn sync_hover_entries(&mut self, cx: &mut Context<Self>) {
+        let mut hovers = Vec::with_capacity(self.peek.host_entries.len() + self.peek.plugin_entries.len());
+        hovers.extend(self.peek.host_entries.iter().cloned());
+        hovers.extend(self.peek.plugin_entries.iter().cloned());
         let at = now(cx);
         let before = self.peek_due_at(at);
         let mut next_since = HashMap::with_capacity(hovers.len());
@@ -109,6 +126,7 @@ impl Island {
     }
 
     pub(super) fn drop_hovers(&mut self, plugin: &str, cx: &mut Context<Self>) {
+        self.peek.plugin_entries.retain(|entry| entry.plugin != plugin);
         let at = now(cx);
         let before = self.peek_due_at(at);
         self.peek.entries.retain(|entry| entry.plugin != plugin);

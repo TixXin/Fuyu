@@ -106,6 +106,8 @@ mod tests {
         Offer {
             version: Version::new(2, 0, 0),
             notes: String::new(),
+            published_at: None,
+            changelog: Default::default(),
             url: "https://example.org/update.exe".into(),
             signature: String::new(),
             companions: Default::default(),

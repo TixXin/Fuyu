@@ -45,6 +45,8 @@ mod toolbar;
 mod turning;
 mod trouble;
 mod undo;
+mod update_dialog;
+mod update_words;
 mod ways;
 #[cfg(test)]
 mod tests;
@@ -52,6 +54,7 @@ mod tests;
 pub use about::quit_prompt;
 pub use layout::SettingsLayout;
 pub use place::SettingsPlace;
+pub use update_dialog::{UpdateDialog, open_update_dialog};
 
 use std::{
     cell::Cell,

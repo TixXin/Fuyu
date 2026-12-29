@@ -1,3 +1,4 @@
+mod changelog;
 mod get;
 mod kept;
 mod manifest;
@@ -9,6 +10,7 @@ mod swap;
 #[cfg(test)]
 mod tests;
 
+pub use changelog::{CategoryKind, ChangeCategory, ChangeGroup, ChangeItem, Changelog, Localized};
 pub use get::{Channel, Endpoints, Fetch, check, check_again, download};
 pub use manifest::Offer;
 pub use signed::{check_comment, verify};
