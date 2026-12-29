@@ -230,7 +230,8 @@ impl FreshSettings {
         let lang = theme.lang;
         let mut latest: Vec<_> = card.traces.iter().collect();
         if latest.is_empty() {
-            return None;
+            let nothing = Text::plain("nothing", Word::TrailNothing.shared(lang)).size(Size::S).paint(Tone::Dim);
+            return Some(headed(Word::Trail.shared(lang), Stack::new("latest").fill(Fill::Sunken).padded(Size::L).child(nothing), theme));
         }
         latest.sort_by_key(|trace| std::cmp::Reverse(trace.last));
         let home = std::env::home_dir();
