@@ -106,6 +106,7 @@ impl Unit {
             queued.refuse(&not_ready(&self.id, "is off"));
         }
         self.clear_board(u64::MAX, &|_| false);
+        self.shared.record_hunt_stop(&self.id, &self.tx, why.as_ref());
         let result = self.release(why.clone()).await;
         self.shared.put_back_soon(&self.id, Undo::after(why.as_ref()));
         result
@@ -121,7 +122,13 @@ impl Unit {
         }
         self.releases = Some(steps);
         match &result {
-            Ok(()) => self.show(Status::Off { why }),
+            Ok(()) => {
+                let paused = matches!(why, Some(Why::Paused));
+                self.show(Status::Off { why });
+                if paused {
+                    self.shared.hunt_released(&self.id, &self.tx);
+                }
+            }
             Err(error) => self.show(Status::Broken { why: error.clone() }),
         }
         result

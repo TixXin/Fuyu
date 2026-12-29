@@ -1,4 +1,10 @@
-use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
+mod resume;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,7 +13,7 @@ use crate::{
     lock,
     news::News,
     paper::{Loaded, Paper, Written},
-    roster::Why,
+    roster::{Entry, Why},
     shared::Shared,
     unit::{Msg, Status},
 };
@@ -41,13 +47,16 @@ impl Written for Saved {
 pub(crate) struct Hunting {
     paper: Paper,
     now: Option<Hunt>,
+    pauses: BTreeMap<Arc<str>, Arc<resume::Pause>>,
+    restored: BTreeMap<String, Entry>,
 }
 
 impl Hunting {
     pub fn load(path: PathBuf) -> (Self, Loaded) {
-        let (paper, saved, loaded) = Paper::open::<Saved>(path);
+        let (paper, saved, loaded) = Paper::open::<Saved>(path.clone());
         let now = saved.hunt;
-        (Self { paper, now }, loaded)
+        let restored = now.as_ref().map(|hunt| resume::restored(&path, hunt)).unwrap_or_default();
+        (Self { paper, now, pauses: BTreeMap::new(), restored }, loaded)
     }
 
     fn set(&mut self, next: Option<Hunt>) -> Result<(), String> {
@@ -96,22 +105,45 @@ impl Hunt {
 }
 
 impl Shared {
+    async fn pause_one(&self, id: &Arc<str>) -> Result<(), String> {
+        let (unit, package) = {
+            let mut book = lock(&self.book);
+            let Some(entry) = book.roster.plugins.get(&**id).filter(|e| e.off.is_none()) else {
+                return Ok(());
+            };
+            let Some(unit) = book.units.get(id).cloned() else {
+                let entry = entry.clone();
+                book.hunting.restored.insert(id.to_string(), entry);
+                book.roster.paused.insert(id.to_string());
+                return Ok(());
+            };
+            let Some(package) = book.packages.get(id) else { return Ok(()) };
+            (unit, Arc::downgrade(package))
+        };
+        let _one_at_a_time = unit.gate.lock_owned().await;
+        {
+            let book = lock(&self.book);
+            if !book.units.get(id).is_some_and(|now| now.tx.same_channel(&unit.tx))
+                || !book.roster.plugins.get(&**id).is_some_and(|e| e.off.is_none() && e.updating.is_none())
+                || !book.packages.get(id).is_some_and(|now| package.ptr_eq(&Arc::downgrade(now)))
+                || (matches!(*lock(&unit.status), Status::Broken { .. })
+                    && !book.roster.missing_runtime.contains(&**id))
+            {
+                return Ok(());
+            }
+        }
+        self.ask_unit(id, |done| Msg::Off { why: Some(Why::Paused), done }).await?
+    }
+
     async fn pause_only(self: &Arc<Self>, paused: &[String]) -> Result<(), String> {
         let which = *lock(&self.started);
-        let safe_paused = |entry: &crate::roster::Entry| {
-            entry.off.is_none()
-                && match which {
-                    Which::All => false,
-                    Which::Official | Which::OfficialBefore => !entry.official,
-                    Which::Nothing => true,
-                }
-        };
         let (stop, resume) = {
-            let book = lock(&self.book);
+            let mut book = lock(&self.book);
+            book.prepare_resumes();
             let before = &book.roster.paused;
             let mut next: BTreeSet<String> = paused.iter().cloned().collect();
             for (id, entry) in &book.roster.plugins {
-                if (entry.updating.is_some() && before.contains(id)) || safe_paused(entry) {
+                if (entry.updating.is_some() && before.contains(id)) || resume::safe_paused(which, entry) {
                     next.insert(id.clone());
                 }
             }
@@ -119,68 +151,19 @@ impl Shared {
                 .difference(before)
                 .map(|id| id.as_str().into())
                 .collect();
-            let resume: Vec<Arc<str>> = before
+            let resume: Vec<_> = before
                 .difference(&next)
-                .map(|id| id.as_str().into())
+                .filter_map(|id| book.hunting.pauses.get(id.as_str()).cloned())
                 .collect();
             (stop, resume)
         };
-        let finish = async || -> Result<(), String> {
-            for id in stop {
-                loop {
-                    let unit = {
-                        let mut book = lock(&self.book);
-                        if !book.roster.plugins.get(&*id).is_some_and(|e| e.off.is_none()) {
-                            break;
-                        }
-                        match book.units.get(&id).cloned() {
-                            Some(unit) => unit,
-                            None => {
-                                book.roster.paused.insert(id.to_string());
-                                break;
-                            }
-                        }
-                    };
-                    let _one_at_a_time = unit.gate.lock_owned().await;
-                    if !self.same_unit(&id, &unit) {
-                        continue;
-                    }
-                    if !lock(&self.book).roster.plugins.get(&*id).is_some_and(|e| e.off.is_none()) {
-                        break;
-                    }
-                    self.ask_unit(&id, |done| Msg::Off {
-                        why: Some(Why::Paused),
-                        done,
-                    })
-                    .await??;
-                    lock(&self.book).roster.paused.insert(id.to_string());
-                    break;
-                }
-            }
-            for id in resume {
-                loop {
-                    let Some(unit) = lock(&self.book).units.get(&id).cloned() else {
-                        lock(&self.book).roster.paused.remove(&*id);
-                        break;
-                    };
-                    let _one_at_a_time = unit.gate.lock_owned().await;
-                    if !self.same_unit(&id, &unit) {
-                        continue;
-                    }
-                    let wake = {
-                        let mut book = lock(&self.book);
-                        book.roster.paused.remove(&*id);
-                        book.roster.enabled(&id)
-                    };
-                    if wake && matches!(self.status(&id), Some(Status::Off { .. })) {
-                        self.wake(&id);
-                    }
-                    break;
-                }
-            }
-            Ok(())
-        };
-        let result = finish().await;
+        let mut result = Ok(());
+        for id in stop {
+            result = result.and(self.pause_one(&id).await);
+        }
+        for pause in resume {
+            result = result.and(self.resume_hunt_pause(&pause).await);
+        }
         self.holder_changed();
         self.tell(News::Plugins);
         result
@@ -218,7 +201,7 @@ impl Kernel {
         self.steadily(|shared| async move {
             let _one_at_a_time = shared.hunting.lock().await;
             let which = *lock(&shared.started);
-            let allowed = |entry: &crate::roster::Entry| match which {
+            let allowed = |entry: &Entry| match which {
                 Which::All | Which::Nothing => true,
                 Which::Official | Which::OfficialBefore => entry.official,
             };
