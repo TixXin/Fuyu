@@ -1,3 +1,4 @@
+mod decision;
 mod editor;
 mod feedback;
 mod focus;
@@ -268,6 +269,7 @@ pub(super) struct Page {
     order: u64,
     older: Vec<(u64, history::Record)>,
     focus: focus::Attention,
+    cancelled: Option<decision::Cancelled>,
     revision: u64,
     reading: bool,
 }

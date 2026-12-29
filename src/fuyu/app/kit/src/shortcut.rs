@@ -144,6 +144,21 @@ pub(crate) fn cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx:
     handle_escape(event, window, cx, None);
 }
 
+fn cancel_latest(button: Entity<Pressing>, window: &mut Window, cx: &mut App) {
+    within(window, cx, |room| {
+        room.asking.pop();
+        room.escape_held = true;
+    });
+    if let Some((callback, mut event)) = button.update(cx, Pressing::escape) {
+        event.focused_question = within(window, cx, |room| {
+            room.asking.iter().filter_map(WeakEntity::upgrade)
+                .find_map(|other| other.read(cx).focused_question(window))
+        }).flatten();
+        callback(event, window, cx);
+    }
+    cx.stop_propagation();
+}
+
 pub(crate) fn try_cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
         return false;
@@ -156,12 +171,7 @@ pub(crate) fn try_cancel_confirmation(event: &KeyDownEvent, window: &mut Window,
         return true;
     }
     if let Some(button) = latest && editor_focus(window, cx) != EditorFocus::Composing {
-        within(window, cx, |room| {
-            room.asking.pop();
-            room.escape_held = true;
-        });
-        button.update(cx, Pressing::cancel);
-        cx.stop_propagation();
+        cancel_latest(button, window, cx);
         return true;
     }
     false
@@ -184,12 +194,7 @@ fn handle_escape(event: &KeyDownEvent, window: &mut Window, cx: &mut App, back: 
     if held || event.is_held && (latest.is_some() || back.is_some()) {
         cx.stop_propagation();
     } else if let Some(button) = latest && editor_focus(window, cx) != EditorFocus::Composing {
-        within(window, cx, |room| {
-            room.asking.pop();
-            room.escape_held = true;
-        });
-        button.update(cx, Pressing::cancel);
-        cx.stop_propagation();
+        cancel_latest(button, window, cx);
     } else if let Some(back) = back {
         within(window, cx, |room| room.escape_held = true);
         back(window, cx);
