@@ -47,7 +47,7 @@ impl Unit {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::{fs, sync::Arc};
 
     use tokio::{
@@ -65,17 +65,16 @@ mod tests {
 
     const ID: &str = "@sample/clock";
 
-    async fn running() -> (World, Unit, mpsc::UnboundedReceiver<Msg>) {
-        let world = World::new();
-        let (tx, mut rx) = mpsc::unbounded_channel();
+    pub(in crate::unit::phase) fn controlled(world: &World, id: &str) -> (Unit, mpsc::UnboundedReceiver<Msg>) {
+        let (tx, rx) = mpsc::unbounded_channel();
         let seed = UnitSeed {
-            id: ID.into(),
+            id: id.into(),
             shared: world.kernel.0.clone(),
             status: Arc::new(std::sync::Mutex::new(Status::Off { why: None })),
             slowed: Arc::default(),
             tx,
         };
-        let mut unit = Unit::new(&seed);
+        let unit = Unit::new(&seed);
         let handle = UnitHandle {
             tx: seed.tx,
             status: seed.status,
@@ -84,6 +83,12 @@ mod tests {
             task: Arc::default(),
         };
         lock(&seed.shared.book).units.insert(seed.id, handle);
+        (unit, rx)
+    }
+
+    async fn running() -> (World, Unit, mpsc::UnboundedReceiver<Msg>) {
+        let world = World::new();
+        let (mut unit, mut rx) = controlled(&world, ID);
         world.fakes.script("quiet", quiet);
         world.install(ID, "quiet", "").await;
         let Msg::On { package, .. } = rx.try_recv().unwrap() else { panic!() };

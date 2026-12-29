@@ -1,4 +1,5 @@
 mod fault;
+mod relaunch;
 
 use std::sync::{Arc, atomic::Ordering};
 
@@ -115,9 +116,8 @@ impl Unit {
         let Some(code) = package.code.clone() else {
             return;
         };
-        self.run += 1;
-        let active = Arc::new(crate::copy::Run::new(Arc::clone(&package), &self.status, self.run));
-        lock(&self.shared.launched).insert(Arc::clone(&self.id), Arc::clone(&active));
+        let recovery = self.recovery();
+        let Some(active) = self.register_run(&package, recovery.as_deref()) else { return };
         self.unsaved.told = false;
         self.unsaved.too_large = false;
         self.phase = Phase::Launching;
@@ -169,7 +169,7 @@ impl Unit {
                 Ok(Ok(digest)) => tokio::select! {
                     biased;
                     _ = cancelled => return Err(Refusal::Failed("launch cancelled".into())),
-                    result = runner.launch(launch, ears) => {
+                    result = relaunch::dispatch(recovery.as_deref(), &*runner, launch, ears, &active) => {
                         if result.is_ok() && let Some(digest) = digest {
                             let _ = active.digest.set(digest);
                         }
@@ -194,6 +194,9 @@ impl Unit {
         let Some(beginning) = self.beginning.take() else { return };
         let result = beginning.task.await
             .unwrap_or_else(|error| Err(Refusal::Failed(error.to_string())));
+        if result.is_err() && !self.may_resume() {
+            return;
+        }
         match result {
             Ok(copy) => {
                 self.copy = Some(copy);
@@ -457,8 +460,8 @@ impl Unit {
         if let Phase::Stopping { .. } = self.phase {
             return self.stopped().await;
         }
-        if self.is_closing() {
-            return self.phase = Phase::Resting;
+        if self.finish_pending_rest() || !self.may_resume() {
+            return;
         }
         match wait {
             None => self.launch(),
@@ -719,10 +722,7 @@ impl Unit {
         }
         match &self.phase {
             Phase::Pausing { until: Some(until) } if *until <= now => {
-                match self.shared.finish_cleanup(&self.id).await {
-                    Ok(_) => self.launch(),
-                    Err(error) => self.launch_later(error),
-                }
+                self.resume_after_cleanup().await;
             }
             Phase::Starting { by } if *by <= now => {
                 self.fault("it did not finish starting in time".into()).await
