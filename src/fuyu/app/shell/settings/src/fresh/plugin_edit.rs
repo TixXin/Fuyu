@@ -1,4 +1,5 @@
 mod condition;
+mod drafts;
 mod fields;
 mod options;
 mod paths;
@@ -77,6 +78,7 @@ impl Owner {
 
 #[derive(Clone)]
 struct Target {
+    source: drafts::Origin,
     page: SharedString,
     form: EntityId,
     read: u64,
@@ -140,6 +142,8 @@ struct Pending {
 }
 
 struct Failure {
+    source: drafts::Origin,
+    revision: u64,
     reason: Word,
     drafts: BTreeMap<SharedString, fields::Draft>,
     discard: bool,
@@ -179,6 +183,8 @@ pub(super) struct State {
     lang: Lang,
     pending: BTreeMap<SharedString, Pending>,
     failed: BTreeMap<String, Failure>,
+    revision: u64,
+    reviewing: Option<u64>,
     notice: Option<undo::Notice>,
 }
 
@@ -204,9 +210,13 @@ impl State {
     }
 
     fn retain_draft(&mut self, input: Input, reason: Word) {
+        self.revision += 1;
         let failed = self.failed.entry(input.target.plugin().to_owned()).or_insert_with(|| Failure {
+            source: input.target.source.clone(), revision: self.revision,
             reason, drafts: BTreeMap::new(), discard: false,
         });
+        failed.revision = self.revision;
+        failed.discard = false;
         failed.drafts.insert(input.target.row.key.clone(), input.into());
     }
 
@@ -226,18 +236,21 @@ impl State {
         self.fold_cells();
         self.read = request;
         self.page = None;
-        self.failed.retain(|_, issue| !issue.discard);
         for (_, pending) in mem::take(&mut self.pending) {
             self.retain_draft(pending.input, Word::PluginEditRefresh);
         }
         for (_, input) in mem::take(&mut self.typing) {
             self.retain_draft(input, Word::PluginEditRefresh);
         }
+        self.failed.retain(|_, issue| !issue.discard);
     }
 }
 
 impl FreshSettings {
     pub(super) fn bind_plugin_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at != pages::PLUGIN_LIST {
+            self.plugin_edit.reviewing = None;
+        }
         self.panels.sync_plugin_inputs(&self.plugin_edit);
         if self.plugin_edit.notice.as_ref().is_some_and(|notice| !notice.here(self)) {
             self.dismiss_plugin_notice(cx);
@@ -301,6 +314,7 @@ impl FreshSettings {
     fn plugin_target(&self, key: &SharedString) -> Option<Target> {
         let (owner, row, field) = self.plugin_row(key)?;
         Some(Target {
+            source: drafts::Origin::capture(&self.known.facts, &owner.confirmed)?,
             page: self.at.clone(),
             form: self.form.entity_id(),
             read: self.plugin_edit.read,

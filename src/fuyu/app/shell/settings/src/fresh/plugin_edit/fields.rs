@@ -3,12 +3,12 @@ use std::{collections::BTreeMap, rc::Rc};
 use app_kit::{
     Lang, Tone,
     form::{Control, Field, FormSpec, Section, Value},
-    text::{Span, Text},
+    text::Text,
 };
 use fuyu_api::{Setting, Words};
 use gpui::{Context, IntoElement, SharedString, Window};
 
-use super::{Error, FreshSettings, Given, Input, Json, Word, ordinary, pages, secrets::is_secret, spec};
+use super::{Error, FreshSettings, Given, Input, Json, Word, drafts, ordinary, pages, secrets::is_secret, spec};
 
 const RELOAD: &str = " reload ";
 
@@ -46,39 +46,38 @@ fn display(control: &mut Control, input: &Given) {
 }
 
 enum Content {
-    Hidden,
-    Reset,
-    Control(Box<Control>),
-    Table(Box<Setting>, Json),
+    Status(Word),
+    Written(SharedString),
+    Table(Words),
 }
 
 pub(super) struct Draft {
-    page: SharedString,
-    title: Words,
+    pub(super) title: Words,
     content: Content,
 }
 
 impl From<Input> for Draft {
     fn from(input: Input) -> Self {
         let target = input.target;
-        let (page, title) = (target.page.clone(), target.field.title.clone());
         let content = match input.value {
-            Given::Reset => Content::Reset,
-            Given::Table(table) => Content::Table(Box::new(target.field), table),
-            Given::Plain(_) if target.path() => Content::Hidden,
+            Given::Reset => Content::Status(Word::RestoreOne),
+            Given::Table(table) => {
+                let show = |lang| spec::table::written_out(&target.field, &table, lang).to_string();
+                Content::Table(Words::new(show(Lang::Zh), show(Lang::En)))
+            }
+            Given::Plain(_) if target.path() => Content::Status(Word::PluginEditHidden),
             value => {
                 let mut control = target.row.control;
                 display(&mut control, &value);
-                Content::Control(Box::new(control))
+                describe(&control)
             }
         };
-        Self { page, title, content }
+        Self { title: target.field.title, content }
     }
 }
 
-fn read_only(control: Option<&Control>, lang: Lang, tone: Tone) -> Control {
-    let status = |word: Word| Control::Status { text: word.shared(lang), tone };
-    let Some(control) = control else { return status(Word::PluginEditHidden) };
+fn describe(control: &Control) -> Content {
+    let status = Content::Status;
     let options = match control {
         Control::Choice { options, .. } | Control::Select { options, .. }
         | Control::Multi { options, .. } | Control::SearchMulti { options, .. } => options.as_slice(),
@@ -96,7 +95,7 @@ fn read_only(control: Option<&Control>, lang: Lang, tone: Tone) -> Control {
         Some(Value::Many(items)) => items.into_iter().map(label).collect::<Vec<_>>().join(" · ").into(),
         None => return status(Word::PluginEditEmpty),
     };
-    written(text, tone)
+    Content::Written(text)
 }
 
 fn written(text: SharedString, tone: Tone) -> Control {
@@ -110,15 +109,26 @@ fn table_read_only(field: &Setting, table: &Json, lang: Lang, tone: Tone) -> Con
     if text.is_empty() { Control::Status { text: Word::PluginEditEmpty.shared(lang), tone } } else { written(text, tone) }
 }
 
+impl Content {
+    fn text(&self, lang: Lang) -> SharedString {
+        match self {
+            Self::Status(word) => word.shared(lang),
+            Self::Written(text) => text.clone(),
+            Self::Table(words) => {
+                let text = spec::said(words, lang);
+                if text.is_empty() { Word::PluginEditEmpty.shared(lang) } else { text }
+            }
+        }
+    }
+}
+
 impl Draft {
+    pub(super) fn value(&self, lang: Lang) -> SharedString {
+        self.content.text(lang)
+    }
+
     fn row(&self, key: &str, lang: Lang) -> Field {
-        let control = match &self.content {
-            Content::Reset => Control::Status { text: Word::RestoreOne.shared(lang), tone: Tone::Warn },
-            Content::Hidden => read_only(None, lang, Tone::Warn),
-            Content::Control(control) => read_only(Some(control), lang, Tone::Warn),
-            Content::Table(field, table) => table_read_only(field, table, lang, Tone::Warn),
-        };
-        Field::new(format!(" draft {key}"), spec::said(&self.title, lang), control)
+        Field::new(format!(" draft {key}"), spec::said(&self.title, lang), written(self.value(lang), Tone::Warn))
     }
 }
 
@@ -126,10 +136,8 @@ impl FreshSettings {
     fn plugin_errors(&self) -> BTreeMap<String, Word> {
         let mut errors = BTreeMap::new();
         let Some(page) = pages::plugin_of(&self.at).filter(|_| self.loaded) else { return errors };
-        for (plugin, failure) in &self.plugin_edit.failed {
-            if plugin == page || failure.drafts.values().any(|draft| draft.page == self.at) {
-                errors.insert(plugin.clone(), failure.reason);
-            }
+        if let Some(failure) = self.plugin_edit.failed.get(page) {
+            errors.insert(page.to_owned(), failure.reason);
         }
         if let Some(Err(error)) = self.known.plugins.get(page) {
             let reason = match error {
@@ -148,20 +156,15 @@ impl FreshSettings {
         errors
     }
 
-    pub(in crate::fresh) fn plugin_feedback(&self, lang: Lang, cx: &Context<Self>) -> Option<Text> {
-        if matches!(self.at.as_ref(), pages::PLUGIN_LIST) {
-            let (plugin, _) = self.plugin_edit.failed.first_key_value()?;
-            let this = cx.weak_entity();
-            let action = Span::new(Word::PluginEditReturn.shared(lang)).link(plugin.clone());
-            let owner = Span::new(format!(" · {plugin}"));
-            return Some(Text::new("plugin-draft", [action, owner]).on_link(move |plugin, window, cx| {
-                let _ = this.update(cx, |view, cx| {
-                    if let Some(issue) = view.plugin_edit.failed.get(plugin.as_ref())
-                        && let Some(draft) = issue.drafts.values().next() {
-                        view.enter(draft.page.clone(), window, cx);
-                    }
-                });
-            }));
+    pub(in crate::fresh) fn plugin_feedback(&self, lang: Lang, _: &Context<Self>) -> Option<Text> {
+        if self.at == pages::PLUGIN_LIST { return None; }
+        if let Some(id) = pages::plugin_of(&self.at)
+            && let Some(failure) = self.plugin_edit.failed.get(id)
+            && !failure.source.current(self, id)
+        {
+            return Some(Text::plain("draft-unverified", spec::text(lang,
+                "无法核实原安装，设置只读。请到插件列表查看草稿。",
+                "Original installation unverified. Settings are read-only. Review drafts in Plugins.")));
         }
         self.plugin_errors().values().next().copied().or(self.plugin_edit.picker)
             .map(|why| Text::plain("plugin-problem", why.shared(lang)))
@@ -173,6 +176,8 @@ impl FreshSettings {
         if !blocked.is_empty() && pages::plugin_of(&self.at).is_some_and(|plugin| errors.contains_key(plugin)) {
             self.forget_topic();
         }
+        let verified = pages::plugin_of(&self.at).filter(|id| self.plugin_edit.failed.get(*id)
+            .is_some_and(|failure| failure.source.current(self, id)));
         let state = &mut self.plugin_edit;
         state.lang = lang;
         state.fields.clear();
@@ -222,7 +227,7 @@ impl FreshSettings {
                 } else if state.failed.contains_key(plugin) {
                     last_known = true;
                     row.default = None;
-                    row.control = read_only(Some(&row.control), lang, Tone::Plain);
+                    row.control = written(describe(&row.control).text(lang), Tone::Plain);
                 } else if problem.is_some() {
                     row.blocked = Word::PluginEditLocked.shared(lang);
                 } else if row.blocked.is_empty() && entry.editable(field) {
@@ -238,26 +243,18 @@ impl FreshSettings {
                 true
             });
             if last_known {
-                section.title = Word::PluginEditPrevious.shared(lang);
+                section.title = if verified.is_some() { Word::PluginEditPrevious } else { Word::PluginEditLocked }.shared(lang);
             }
         }
         made.sections.retain(|section| !section.fields.is_empty());
         for (plugin, error) in errors.into_iter().rev() {
-            let failure = state.failed.get(&plugin);
-            let label = match failure {
-                Some(issue) if issue.discard => Word::ReadingSetting,
-                Some(_) => Word::PluginEditDiscard,
-                None => Word::ReadAgain,
+            let failure = state.failed.get(&plugin).filter(|_| verified == Some(plugin.as_str()));
+            let mut action = match failure {
+                Some(issue) => drafts::discard_field(&self.form, &plugin, issue, lang),
+                None => Field::new(format!("{RELOAD}{plugin}"), Word::PluginSettings.shared(lang),
+                    Control::Button { label: Word::ReadAgain.shared(lang), tone: Tone::Plain, confirm: None }),
             };
-            let heading = if failure.is_some() { Word::PluginEditDraft } else { Word::PluginSettings };
-            let mut action = Field::new(format!("{RELOAD}{plugin}"), heading.shared(lang),
-                Control::Button { label: label.shared(lang), tone: Tone::Plain, confirm: None });
-            if failure.is_some_and(|issue| issue.discard) {
-                action.blocked = Word::ReadingSetting.shared(lang);
-            }
-            if pages::plugin_of(&self.at) != Some(plugin.as_str()) {
-                action.help = format!("{plugin} · {}", error.text(lang)).into();
-            } else if self.known.plugins.get(&plugin).is_some_and(Result::is_ok) && failure.is_none() {
+            if !state.failed.contains_key(&plugin) && self.known.plugins.get(&plugin).is_some_and(Result::is_ok) {
                 action.help = error.shared(lang);
             }
             let mut fields = vec![action];
@@ -269,14 +266,16 @@ impl FreshSettings {
     }
 
     pub(super) fn discard_plugin(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(plugin) = key.strip_prefix(RELOAD) else { return };
         if !self.rows.contains(key) { return; }
-        if let Some(issue) = self.plugin_edit.failed.get_mut(plugin) {
-            if issue.discard { return; }
-            issue.discard = true;
+        let Some(plugin) = pages::plugin_of(&self.at) else { return };
+        if let Some(revision) = drafts::discard_revision(key) {
+            if !self.plugin_edit.failed.get(plugin).is_some_and(|issue| issue.source.current(self, plugin)) {
+                return;
+            }
+            self.discard_revision(plugin.to_owned(), revision, window, cx);
+        } else if key.strip_prefix(RELOAD) == Some(plugin) {
+            self.problem = None;
+            self.reload(cx);
         }
-        self.problem = None;
-        self.fill(window, cx);
-        self.reload(cx);
     }
 }

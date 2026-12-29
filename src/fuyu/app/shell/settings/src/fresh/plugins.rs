@@ -492,6 +492,7 @@ impl FreshSettings {
             .px(unit(SideShell::INSET))
             .pt(unit(super::body::TOP))
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
+            .children(self.draft_entries(lang, is_bare, cx))
             .children((!is_bare).then(|| self.plugin_bar(lang, cx)))
             .child(self.plugin_options(lang, &Theme::of(cx), cx))
             .child(self.detail_drawer(self.shelf.peeked.as_deref(), self.shelf.peeking, &Theme::of(cx), cx, |this| this.shelf.peeking = false))
