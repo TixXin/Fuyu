@@ -2,15 +2,16 @@ mod corner;
 pub(crate) mod dock;
 mod foot;
 mod grips;
+mod keys;
 mod shine;
 mod stuck;
 mod wall;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
+use gpui::{AnyElement, App, Bounds, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
 
-use crate::{control::{Choose, Press, Ring, Tip, plain_key}, popup::{notify_later, watch_bounds}, theme::{Theme, lively, scope, unit}, tween::Tween};
+use crate::{control::{Choose, Press, Ring, Tip, plain_key, step_index}, popup::{notify_later, watch_bounds}, shortcut, theme::{Theme, lively, scope, unit}, tween::Tween};
 
 use corner::Corner;
 use dock::Dock;
@@ -192,6 +193,23 @@ impl DeskCard {
     }
 }
 
+fn with_arrow_entry(child: impl IntoElement, handles: &[FocusHandle]) -> AnyElement {
+    let (Some(first), Some(last)) = (handles.first(), handles.last()) else { return child.into_any_element() };
+    let (first, last) = (first.clone(), last.clone());
+    div().absolute().inset_0()
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            let target = match plain_key(event) {
+                Some("down") => &first,
+                Some("up") => &last,
+                _ => return,
+            };
+            cx.stop_propagation();
+            window.focus(target, cx);
+        })
+        .child(child)
+        .into_any_element()
+}
+
 impl RenderOnce for DeskCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, back, glow, options, picked, on_pick, corner } = self;
@@ -214,65 +232,60 @@ impl RenderOnce for DeskCard {
             let theme = worn.update(cx, |worn, cx| worn.wear(theme, window, cx));
             div().absolute().inset_0().child(scope(theme, div().size_full().child(inside)).still())
         });
-        let live = lively(cx);
-        let spot = spot.map(|Spot { at, name, press }| {
-            let keyed = Rc::clone(&press);
-            div()
-                .id("spot")
-                .role(Role::Button)
-                .aria_label(name.clone())
-                .focusable()
-                .tab_stop(live)
+        let interactive = lively(cx) && !shortcut::is_measuring(window, cx);
+        let can_pick = interactive && on_pick.is_some() && options.windows(2).any(|pair| pair[0].0 != pair[1].0);
+        let spot = spot.filter(|_| interactive).and_then(|mut spot| {
+            if let Some(size) = size {
+                spot.at = spot.at.intersect(&Bounds::new(Default::default(), size));
+            }
+            (!spot.at.is_empty()).then_some(spot)
+        });
+        let tab_marks = spot.is_none() && !can_pick;
+        let mut handles = Vec::new();
+        let mut button = |key: SharedString, spot: Spot| {
+            let focus = window.use_keyed_state((id.clone(), key.clone()), cx, |_, cx| cx.focus_handle());
+            let handle = focus.read(cx).clone().tab_stop(tab_marks);
+            handles.push(handle.clone());
+            keys::button(key, spot, cx)
+                .track_focus(&handle)
                 .ring(&around)
-                .absolute()
-                .left(at.left())
-                .top(at.top())
-                .w(at.size.width)
-                .h(at.size.height)
-                .cursor_pointer()
-                .on_click(move |_, window, cx| press(window, cx))
-                .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
+                .capture_key_down(|event, window, cx| {
+                    if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                        window.prevent_default();
                         cx.stop_propagation();
-                        keyed(window, cx);
                     }
                 })
-        });
+        };
+        let (body, overlay) = if can_pick { (None, spot) } else { (spot, None) };
+        let overlay = overlay.map(|spot| button("spot".into(), spot).rounded(unit(ROUND)).into_any_element());
         let wash = around.wash(crate::Tone::Accent);
-        let marks = marks.into_iter().map(|Mark { key, spot: Spot { at, name, press }, hover }| {
-            let keyed = Rc::clone(&press);
-            div()
-                .id(SharedString::from(format!("mark-{key}")))
-                .role(Role::Button)
-                .aria_label(name.clone())
-                .focusable()
-                .tab_stop(live)
-                .ring(&around)
-                .absolute()
-                .left(at.left())
-                .top(at.top())
-                .w(at.size.width)
-                .h(at.size.height)
+        let marks = marks.into_iter().filter(|_| interactive).map(|Mark { key, spot, hover }| {
+            let name = spot.name.clone();
+            button(format!("mark-{key}").into(), spot)
                 .rounded_full()
-                .cursor_pointer()
                 .occlude()
                 .hover(move |style| style.bg(wash))
-                .on_click(move |_, window, cx| press(window, cx))
-                .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
-                        cx.stop_propagation();
-                        keyed(window, cx);
-                    }
-                })
                 .on_hover(move |over, window, cx| hover(*over, window, cx))
                 .tip(name, &around)
         }).collect::<Vec<_>>();
+        let spot = body.map(|spot| with_arrow_entry(keys::body(spot, true, &around, cx), &handles)).or(overlay);
         let shine = Shine { id: id.clone(), at: glow };
-        let dock = (!options.is_empty()).then(|| Dock { name: name.clone(), options, picked, on_pick });
+        let dock = (!options.is_empty()).then(|| {
+            let dock = Dock { name: name.clone(), options, picked, on_pick };
+            if can_pick { with_arrow_entry(dock, &handles) } else { keys::inactive(dock, around).into_any_element() }
+        });
         div()
             .id(id)
             .role(Role::Group)
             .aria_label(name)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let Some(key) = plain_key(event) else { return };
+                let Some(at) = handles.iter().position(|handle| handle.is_focused(window)) else { return };
+                if let Some(to) = step_index(key, at, handles.len()) {
+                    cx.stop_propagation();
+                    window.focus(&handles[to], cx);
+                }
+            })
             .relative()
             .flex_none()
             .w_full()
