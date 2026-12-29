@@ -1955,6 +1955,33 @@ AI 会话契约在 `fuyu-contracts-agents`（清单写 `agents.transcript/v1`、
 - **新建会话**（`ControlV1`）：先调 `control.new_session_options(Caller::default(), NewSessionAsk::new())` 取可选目录 `dirs`、可用代理 `agents`（含 `permission_modes`、`effort_options`）与限流 `limits`；再调 `control.start_session(Caller::default(), StartSession::new().with_agent(agent).with_dir_id(dir_id).with_text(prompt))` 启动会话，返回 `StartedSession`。
 - **发带参信号与假实现**：提供服务的插件在 Rust 用 `cx.publish_for(TranscriptV1::stream(), key, &piece)`，在 Node 用 `cx.publish([TranscriptV1.events.stream, key], piece)`。测试挂 `FakeTranscripts`（`set_tool_output`、`tool_asked`）和 `FakeControl`（`set_new_session_options`、`answer_start_session`、`options_asked`、`started_sessions`），带参事件用 `fake.emit_for(TranscriptV1::stream(), key, &piece)` 触发。
 
+### 计时、番茄钟、倒数日和世界时钟
+
+四个共享契约都在 `fuyu-contracts-planner`（`Cargo.toml` 加 `fuyu-contracts-planner = { path = "<sdk>/contracts/planner" }`，清单 `uses` 按需写服务名）。Windows 和 macOS 共用同一套契约，没有不支持的平台；运行期需装有并启用提供对应服务的插件，否则调用回 `not-ready`。
+
+| 服务 | 模块与契约 | 调用与事件 | 假实现 |
+|---|---|---|---|
+| `timers/v1` | `timers::TimersV1` | `list`、`start`、`pause`、`resume`、`extend`、`remove`、`dismiss_ringing`、`adopt`；事件 `changed`、`due` | `FakeTimers`（`set_now_ms`、`advance_ms`、`set`、`timers`） |
+| `pomodoro/v1` | `pomodoro::PomodoroV1` | `status`、`today`；事件 `changed`（阶段或轮数变化才发，不每秒发） | `FakePomodoro`（`set_status`、`set_today`） |
+| `countdowns/v1` | `countdowns::CountdownsV1` | `list`、`primary`（置顶或最近一条，含公历/农历与 `days_left`）；事件 `changed` | `FakeCountdowns`（`set`、`set_items`） |
+| `world-clocks/v1` | `clocks::WorldClocksV1` | `cities`、`focused`（关注城市、`time_format` 与 `show_seconds`）；事件 `changed` | `FakeWorldClocks`（`set`、`set_cities`） |
+
+- `timers/v1` 最多同时留 12 条（超限回 `limit`），倒计时和加时须在 1 秒到 24 小时之间（越界回 `bad-duration`）。插件传 `Start::countdown(ms).with_hidden(true)` 可建隐藏倒计时，不进计时页和收起条，到点只发 `due`。插件只能暂停、继续、加时和删除自己建的计时：动别人的计时在 `pause`/`resume`/`extend` 回 `not-found`，在 `remove` 回 `false`。
+- `pomodoro::Status::remaining_at(now_ms)` 和 `timers::Timer::remaining_at(now_ms)` 可直接按当前毫秒推算剩余时间，不用每秒轮询提供方。测试里用 `Fake::serve::<TimersV1>(Arc::new(FakeTimers::default()))` 等挂假实现，用 `fake.emit(PomodoroV1::changed(), &status)` 推送事件。
+
+```rust
+use fuyu_contracts_planner::pomodoro::{Pomodoro, PomodoroV1};
+use fuyu_contracts_planner::timers::{Start, Timers, TimersV1};
+
+let timers = cx.service::<TimersV1>();
+let pomodoro = cx.service::<PomodoroV1>();
+cx.watch(PomodoroV1::changed(), (), Act::PomodoroChanged);
+cx.run(async move {
+    let _ = timers.start(Caller::default(), Start::countdown(1_500_000).with_hidden(true)).await?;
+    pomodoro.status(Caller::default(), ()).await
+}, Act::Loaded);
+```
+
 ### 通知和消息
 
 `fuyu-system-integration` 的 `notify/v1` 可以查看通知访问状态、列来源和订阅其他程序的通知。发送原生通知见本节的「系统通知」。用 `FUYU plugin docs notify` 看参数。要把消息交给浮屿的消息插件，用 `messages/v1` 的 `post(Post)`。定时弹横幅见第 8 节。
