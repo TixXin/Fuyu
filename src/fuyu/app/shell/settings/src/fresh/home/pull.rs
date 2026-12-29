@@ -9,6 +9,7 @@ use crate::{Word, island, row};
 const NARROWER: f64 = -60.0;
 const WIDER: f64 = 400.0;
 const WIDEST: f64 = 1920.0;
+const PANEL_MAX_HEIGHT: f64 = 1200.0;
 const TEN: f64 = 10.0;
 
 pub(super) struct Pulling {
@@ -22,15 +23,26 @@ fn near(value: f64, step: f64, least: f64, most: f64) -> f64 {
     ((value / step).round() * step).clamp(least, most)
 }
 
+pub(in crate::fresh) fn is_size_field(key: &str) -> bool {
+    matches!(key, "island/panel.width" | "island/panel.height" | "island/bar_width_extra"
+        | "island/bar_fixed_width" | "island/bar_strip_percent" | "island/bar_height"
+        | "island/peek.wider" | "island/peek.taller")
+}
+
 impl Pulling {
     fn pulled(&self, is_open: bool, wide: f64, tall: f64) -> IslandSettings {
         let mut next = self.from.clone();
         if is_open {
             let share = f64::from(self.drawn.share).max(0.01);
             let size = self.drawn.own.as_ref().and_then(|key| next.page_sizes.get_mut(key)).unwrap_or(&mut next.panel);
+            let height_min = if self.drawn.own.is_none() {
+                app_shell_core::settings::MIN_PANEL_HEIGHT
+            } else {
+                app_shell_core::pages::size::MIN_HEIGHT
+            };
             let pulled = PanelSize {
-                width: if wide == 0.0 { size.width } else { near(size.width + wide / share, TEN, 0.0, f64::MAX) },
-                height: if tall == 0.0 { size.height } else { near(size.height + tall / share, TEN, 0.0, f64::MAX) },
+                width: if wide == 0.0 { size.width } else { near(size.width + wide / share, TEN, app_shell_core::pages::size::MIN_WIDTH, WIDEST) },
+                height: if tall == 0.0 { size.height } else { near(size.height + tall / share, TEN, height_min, PANEL_MAX_HEIGHT) },
             };
             *size = pulled.clamped().unwrap_or(*size);
             if self.drawn.own.is_none() {
@@ -38,13 +50,14 @@ impl Pulling {
             }
             return next;
         }
+        let scale = self.from.collapsed_scale.max(0.01);
         if tall != 0.0 {
-            next.bar_height = near(next.bar_height + tall, 1.0, 30.0, 44.0);
+            next.bar_height = near(next.bar_height + tall / scale, 1.0, 30.0, 44.0);
         }
         if wide != 0.0 {
             match next.bar_mode {
-                WidthMode::Auto => next.bar_width_extra = near(next.bar_width_extra + wide, 2.0, NARROWER, WIDER),
-                WidthMode::Fixed => next.bar_fixed_width = near(next.bar_fixed_width + wide, TEN, MIN_FIXED_WIDTH, WIDEST),
+                WidthMode::Auto => next.bar_width_extra = near(next.bar_width_extra + wide / scale, 2.0, NARROWER, WIDER),
+                WidthMode::Fixed => next.bar_fixed_width = near(next.bar_fixed_width + wide / scale, TEN, MIN_FIXED_WIDTH, WIDEST),
                 WidthMode::Strip => next.bar_strip_percent = near(next.bar_strip_percent + wide / self.room.max(1.0) * 100.0, 1.0, MIN_STRIP_PERCENT, MAX_STRIP_PERCENT),
             }
         }
@@ -116,7 +129,7 @@ impl FreshSettings {
             Pull::Start => {
                 let Some(island) = &self.stage.island else { return };
                 let drawn = island.read(cx).picture_size();
-                let room = f64::from(f32::from(self.stage.desk_at.get().size.width));
+                let room = (f64::from(f32::from(self.stage.desk_at.get().size.width)) - 2.0 * f64::from(app_shell_ui::SHOULDER)).max(1.0);
                 self.stage.pulling = Some(Pulling { from: self.known.island.clone(), drawn, room, draft: None });
             }
             Pull::By { wide, tall } => {
@@ -160,12 +173,50 @@ impl FreshSettings {
         self.reload(cx);
     }
 
+    pub(in crate::fresh) fn note_size_typed(&mut self, event: &app_kit::form::FormTyped) {
+        if !is_size_field(&event.key) {
+            return;
+        }
+        match &event.value {
+            Some(value @ Value::Number(_)) => {
+                self.stage.size_typed.insert(event.key.clone(), value.clone());
+            }
+            _ => {
+                self.stage.size_typed.remove(&event.key);
+            }
+        }
+    }
+
+    fn apply_size_typed(&mut self) -> Option<(IslandSettings, IslandSettings)> {
+        if self.stage.size_typed.is_empty() {
+            return None;
+        }
+        let from = self.known.island.clone();
+        let mut next = from.clone();
+        let mut changed = false;
+        for (key, value) in std::mem::take(&mut self.stage.size_typed) {
+            changed |= island::store(&mut next, &self.known.facts, &key, &value);
+        }
+        (changed && next != from).then_some((from, next))
+    }
+
+    pub(in crate::fresh) fn send_size_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((from, next)) = self.apply_size_typed() {
+            self.commit_size(from, next, window, cx);
+        }
+    }
+
+    pub(in crate::fresh) fn take_size_rest(&mut self) -> Option<crate::writes::Write> {
+        let (from, next) = self.apply_size_typed()?;
+        Some(self.known.keep_preview(from, next))
+    }
+
     pub(in crate::fresh) fn size_input(&mut self, event: &app_kit::form::FormEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let app_kit::form::FormEvent::Change { key, value: value @ Value::Number(_) } = event else { return false };
-        if !matches!(key.as_ref(), "island/panel.width" | "island/panel.height" | "island/bar_width_extra"
-            | "island/bar_fixed_width" | "island/bar_strip_percent" | "island/bar_height" | "island/peek.wider" | "island/peek.taller") {
+        if !is_size_field(key.as_ref()) {
             return false;
         }
+        self.stage.size_typed.remove(key);
         let from = self.known.island.clone();
         let mut next = from.clone();
         if island::store(&mut next, &self.known.facts, key, value) {
@@ -206,5 +257,22 @@ mod tests {
         let next = pulling.pulled(true, 50.0, 0.0);
         assert_eq!(next.panel, from.panel);
         assert_eq!(next.page_sizes["a#b"].width, from.panel.width + 100.0);
+    }
+
+    #[test]
+    fn collapsed_drag_scales_down_and_expanded_drag_caps_at_form_limits() {
+        let mut from = IslandSettings { collapsed_scale: 1.5, bar_mode: WidthMode::Fixed, bar_fixed_width: 300.0, ..IslandSettings::default() };
+        let drawn = PictureSize { width: 800.0, height: 320.0, share: 1.0, own: None };
+        let pulling = Pulling { from: from.clone(), drawn: drawn.clone(), room: 800.0, draft: None };
+        let scaled = pulling.pulled(false, 30.0, 6.0);
+        assert_eq!(scaled.bar_fixed_width, 320.0);
+        assert_eq!(scaled.bar_height, from.bar_height + 4.0);
+        from.bar_mode = WidthMode::Strip;
+        from.bar_strip_percent = 60.0;
+        let strip = Pulling { from, drawn: drawn.clone(), room: 800.0, draft: None }.pulled(false, 80.0, 0.0);
+        assert_eq!(strip.bar_strip_percent, 70.0);
+        let capped = Pulling { from: IslandSettings::default(), drawn, room: 800.0, draft: None }.pulled(true, 5000.0, 5000.0);
+        assert_eq!(capped.panel.width, WIDEST);
+        assert_eq!(capped.panel.height, PANEL_MAX_HEIGHT);
     }
 }

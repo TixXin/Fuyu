@@ -8,7 +8,7 @@ mod tests;
 
 use std::{cell::Cell, collections::{HashMap, HashSet}, sync::Arc};
 
-use app_kit::{Lang, form::{Form, FormEvent, FormMoved, FormTyped, Value}};
+use app_kit::{Lang, form::{Form, FormCanceled, FormEvent, FormMoved, FormTyped, Value}};
 use app_shell_core::settings::LookSettings;
 use app_shell_native::Comfort;
 use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
@@ -28,7 +28,7 @@ const FOLLOW: &str = "look/accent_from_system";
 const ACCENT: &str = "look/accent";
 const IDLE: &str = "look/idle_dim";
 pub(super) const SECONDS: &str = "look/idle_dim_seconds";
-const TARGET: &str = "look/idle_dim_opacity";
+pub(super) const TARGET: &str = "look/idle_dim_opacity";
 
 pub(super) fn prerequisite(key: &str) -> Option<&'static str> {
     LookSnapshot::prerequisite(key).map(|(parent, _)| parent)
@@ -383,6 +383,27 @@ impl FreshSettings {
         }
     }
 
+    pub(super) fn look_canceled(&mut self, form: Entity<Form>, event: &FormCanceled, cx: &mut Context<Self>) {
+        if form != self.form {
+            return;
+        }
+        if is_look(&self.at) {
+            if self.stage.opacity.as_ref().is_some_and(|(key, _)| *key == event.key.as_ref()) {
+                let was_target = event.key.as_ref() == TARGET;
+                self.stage.opacity = None;
+                if was_target {
+                    self.stage.dimmed = false;
+                }
+            }
+            self.appearance.moving.remove(&event.key);
+            cx.notify();
+        }
+        if is_tab(&self.at) && event.key.starts_with(crate::row::PREFIX) {
+            self.stage.settle_size(cx);
+            cx.notify();
+        }
+    }
+
     pub(super) fn send_look_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(edit) = self.appearance.typed.take() {
             self.save_look(Request::Edit(edit), window, cx);
@@ -390,8 +411,13 @@ impl FreshSettings {
     }
 
     pub(super) fn appearance_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let clear_dim = self.stage.opacity.is_some_and(|(key, _)| key == TARGET)
+            || matches!(event, FormEvent::Change { key, .. } if key.as_ref() == TARGET);
         self.stage.opacity = None;
         self.stage.compare = false;
+        if clear_dim {
+            self.stage.dimmed = false;
+        }
         match event {
             FormEvent::Press(key) if self.rows.contains(key) => self.reload_look(window, cx),
             FormEvent::Change { key, value } => {

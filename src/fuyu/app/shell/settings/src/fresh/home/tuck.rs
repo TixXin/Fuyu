@@ -13,15 +13,20 @@ fn strip(tuck: &TuckSettings, drawn: Bounds<Pixels>, is_out: bool) -> (f32, f32)
     (narrow.min(wide), seen.clamp(0.0, tall))
 }
 
-pub(super) fn tucked(island: &Entity<Island>, tuck: &TuckSettings, room: Size<Pixels>, is_out: bool, window: &mut Window, cx: &mut App) -> AnyElement {
+pub(super) fn tucked(island: &Entity<Island>, tuck: &TuckSettings, room: Size<Pixels>, is_out: bool, quiet: bool, window: &mut Window, cx: &mut App) -> AnyElement {
     let Some(drawn) = island.read(cx).outline_drawn() else { return island.clone().into_any_element() };
     let (wide, seen) = strip(tuck, drawn, is_out);
     let slides = window.use_keyed_state("tucked", cx, |_, _| [wide, seen].map(Tween::new));
-    let [wide, seen] = slides.update(cx, |slides, cx| {
-        slides[0].aim(wide, cx);
-        slides[1].aim(seen, cx);
-        [slides[0].now(window, cx), slides[1].now(window, cx)]
-    });
+    let [wide, seen] = if quiet {
+        slides.update(cx, |slides, _| *slides = [wide, seen].map(Tween::new));
+        [wide, seen]
+    } else {
+        slides.update(cx, |slides, cx| {
+            slides[0].aim(wide, cx);
+            slides[1].aim(seen, cx);
+            [slides[0].now(window, cx), slides[1].now(window, cx)]
+        })
+    };
     let from = point(drawn.center().x - px(wide * 0.5), px(seen) - drawn.bottom());
     div().absolute().top_0().left(from.x).w(px(wide)).h(px(seen.max(0.0))).overflow_hidden()
         .child(div().absolute().left(-from.x).top(from.y).w(room.width).h(room.height).child(island.clone()))
