@@ -1,6 +1,6 @@
 # 手机 App 装到真机
 
-手机远控 App（`src/mobile`）0.1.0 已于 2026-12 上架 [App Store](https://apps.apple.com/app/id6848802657)，并在 GitHub Releases 发布正式签名 [Android 安装包](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)。本页说明如何自行编译并签名装到真机，供开发、内测和本地真机验证使用。电脑端要装「手机远控」插件 0.3.0 以上（局域网发现、点连接后在电脑上确认，都从这一版开始）。
+手机远控 App（`src/mobile`）最新正式版（0.2.0）已上架 [App Store](https://apps.apple.com/app/id6848802657)，并在 GitHub Releases 发布正式签名 [Android 安装包](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0)。本页说明如何自行编译并签名装到真机，供开发、内测和本地真机验证使用。电脑端需安装「手机远控」插件 0.39.0 以上（0.2.0 局域网 6 位核对码配对要求该版本以上；旧版插件仍可扫码配对）。
 
 ## iPhone
 
