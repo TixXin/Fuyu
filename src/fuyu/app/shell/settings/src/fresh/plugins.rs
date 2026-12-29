@@ -1,6 +1,6 @@
 pub(in crate::fresh) mod listing;
-mod power;
 mod row;
+pub(in crate::fresh) mod switch;
 pub(in crate::fresh) mod views;
 
 use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc, sync::Arc};
@@ -23,7 +23,7 @@ use gpui::{
 
 use super::{
     FreshSettings, panels::looks,
-    toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
+    toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch as filter_switch, toolbar},
     try_update::TryUpdate, width::Room,
 };
 use listing::{Asked, Listing};
@@ -113,11 +113,11 @@ impl<'a> Given<'a> {
 }
 
 impl Filter {
-    fn takes(self, card: &Card, given: &Given) -> bool {
+    fn takes(self, card: &Card, given: &Given, on: Option<bool>) -> bool {
         let stands = match self.state {
             State::All => true,
-            State::On => enabled(card),
-            State::Off => matches!(card.status, Status::Off { .. }),
+            State::On => on == Some(true),
+            State::Off => on == Some(false),
             State::Trouble => needs_care(card),
         };
         let gives = self.gives == Gives::All || given.givers.contains(card.plugin.as_str());
@@ -141,10 +141,10 @@ pub(super) enum Sort {
 impl Sort {
     const EVERY: [(Self, &str, Word); 3] = [(Self::Name, "name", Word::SortName), (Self::On, "on", Word::SortOn), (Self::Care, "care", Word::SortCare)];
 
-    fn rank(self, card: &Card) -> bool {
+    fn rank(self, card: &Card, on: Option<bool>) -> bool {
         match self {
             Self::Name => false,
-            Self::On => !enabled(card),
+            Self::On => on != Some(true),
             Self::Care => !needs_care(card),
         }
     }
@@ -161,8 +161,8 @@ fn groups(view: &FreshSettings, lang: Lang, to: &WeakEntity<FreshSettings>) -> V
         group("by-state", Word::FilterState.shared(lang), state).into_any_element(),
         group("by-kind", Word::FilterKind.shared(lang), kind).into_any_element(),
         group("by-gives", Word::FilterGives.shared(lang), gives).into_any_element(),
-        switch("with-settings", Word::ShownSettings.shared(lang), filter.settings, to, |this, on| this.shelf.narrow(|filter| filter.settings = on)).into_any_element(),
-        switch("with-update", Word::ShopHasUpdate.shared(lang), filter.update, to, |this, on| this.shelf.narrow(|filter| filter.update = on)).into_any_element(),
+        filter_switch("with-settings", Word::ShownSettings.shared(lang), filter.settings, to, |this, on| this.shelf.narrow(|filter| filter.settings = on)).into_any_element(),
+        filter_switch("with-update", Word::ShopHasUpdate.shared(lang), filter.update, to, |this, on| this.shelf.narrow(|filter| filter.update = on)).into_any_element(),
     ]
 }
 
@@ -174,7 +174,7 @@ pub(super) struct Shelf {
     view: View,
     group: Group,
     closed: HashSet<&'static str>,
-    held: HashMap<String, bool>,
+    switching: switch::Switching,
     listing: Listing<Filter, Sort>,
     places: HashMap<String, usize>,
     peeked: Option<String>,
@@ -217,7 +217,7 @@ impl Shelf {
             view: kept.get(PLUGIN_VIEW).ok().flatten().unwrap_or_default(),
             group: kept.get(PLUGIN_GROUP).ok().flatten().unwrap_or_default(),
             closed: HashSet::new(),
-            held: HashMap::new(),
+            switching: switch::Switching::default(),
             listing: Listing::default(),
             places: HashMap::new(),
             peeked: None,
@@ -241,7 +241,7 @@ impl Shelf {
         self.listing.roll.top();
         self.visible.get_mut().clear();
         self.revealed = None;
-        self.held.clear();
+        self.switching.selection_changed();
     }
 
     pub(super) fn return_to(&mut self, plugin: &str, window: &mut Window, cx: &mut App) {
@@ -272,13 +272,16 @@ impl Shelf {
     }
 
     pub(super) fn close_peek(&mut self) {
-        self.peeking = false;
+        if self.peeking {
+            self.switching.selection_changed();
+            self.peeking = false;
+        }
     }
 
     pub(super) fn uninstalled(&mut self, plugin: &str) {
         if self.peeked.as_deref() == Some(plugin) {
             self.peeked = None;
-            self.peeking = false;
+            self.close_peek();
         }
     }
 
@@ -291,8 +294,10 @@ impl Shelf {
     }
 
     pub(super) fn resume(&mut self, filter: Filter, query: String, window: &mut Window, cx: &mut App) {
+        if self.filter != filter || self.query.as_ref() != query.as_str() {
+            self.switching.selection_changed();
+        }
         self.filter = filter;
-        self.held.clear();
         self.query = query.clone().into();
         self.search.update(cx, |search, cx| search.set_text(query, window, cx));
     }
@@ -379,13 +384,13 @@ impl FreshSettings {
 
     fn shown_cards(&self, given: &Given, lang: Lang) -> Vec<usize> {
         let cards = &self.known.facts.cards;
-        let is_in = |card: &Card| self.shelf.filter.takes(card, given) || self.shelf.held.contains_key(&card.plugin);
+        let is_in = |card: &Card| self.shelf.filter.takes(card, given, self.known.saved_on(card));
         let shown: Vec<usize> = (0..cards.len()).filter(|&at| is_in(&cards[at])).collect();
         let query = self.spelling.query(&self.shelf.query);
         let mut shown = narrow(query.as_ref(), shown, |query, &at| text_of(&cards[at], query));
         shown.sort_by_cached_key(|&at| {
             let card = &cards[at];
-            (self.shelf.sort.rank(card), self.spelling.order(&said(&card.title, lang), lang), card.plugin.as_str())
+            (self.shelf.sort.rank(card, self.known.saved_on(card)), self.spelling.order(&said(&card.title, lang), lang), card.plugin.as_str())
         });
         shown
     }
@@ -396,11 +401,18 @@ impl FreshSettings {
             Group::None => Section::whole(shown),
             Group::Category => Section::by_category(shown, lang, |at| Category::of(&all[at].categories)),
             Group::State => {
-                let was_on = |&at: &usize| self.shelf.held.get(&all[at].plugin).copied().unwrap_or_else(|| enabled(&all[at]));
-                let (on, off): (Vec<_>, Vec<_>) = shown.into_iter().partition(was_on);
+                let (mut on, mut off, mut unknown) = (Vec::new(), Vec::new(), Vec::new());
+                for at in shown {
+                    match self.known.saved_on(&all[at]) {
+                        Some(true) => on.push(at),
+                        Some(false) => off.push(at),
+                        None => unknown.push(at),
+                    }
+                }
                 vec![
                     Section { key: "on", title: Some(say(lang, views::ON)), items: on },
                     Section { key: "off", title: Some(say(lang, views::OFF)), items: off },
+                    Section { key: "unknown", title: Some(say(lang, switch::UNKNOWN)), items: unknown },
                 ]
             }
         }
@@ -418,7 +430,7 @@ impl FreshSettings {
             sort: shelf.sort,
             group: shelf.group,
             shape,
-            held: shelf.held.clone(),
+            held: HashMap::new(),
             closed: shelf.closed.clone(),
         };
         if shelf.listing.answers(&asked) {
@@ -427,7 +439,7 @@ impl FreshSettings {
         let facts = Arc::clone(&self.known.facts);
         let given = Given::read(shelf.filter, &facts);
         let among = Filter { category: None, ..shelf.filter };
-        let categories = facts.cards.iter().filter(|card| among.takes(card, &given)).map(|card| Category::of(&card.categories)).collect();
+        let categories = facts.cards.iter().filter(|card| among.takes(card, &given, self.known.saved_on(card))).map(|card| Category::of(&card.categories)).collect();
         let order = self.shown_cards(&given, lang);
         let lines = board(shape, self.plugin_sections(order.clone(), lang), &asked.closed);
         let place = |(at, line): (usize, &Line)| line.items().iter().map(|&card| (facts.cards[card].plugin.clone(), at)).collect::<Vec<_>>();
@@ -439,6 +451,7 @@ impl FreshSettings {
         self.shelf.reveal(self.list_width.room(), window, cx);
         let theme = Theme::of(cx).on_sheet(self.ground);
         let (to, lines) = (cx.entity().downgrade(), Rc::clone(&self.shelf.listing.lines));
+        let stamp = self.known.stamp;
         let this = to.clone();
         let fold: FoldSection = Rc::new(move |key: &'static str, cx: &mut App| {
             this.try_update(cx, |this, cx| {
@@ -449,7 +462,12 @@ impl FreshSettings {
             });
         });
         let rows = self.shelf.listing.roll.rows(move |at, _, cx| {
-            to.update(cx, |this, cx| lines[at].draw(shape, &theme, &fold, |card| this.shelf_row(card, shape.0, theme.lang, cx))).unwrap_or_else(|_| div().into_any_element())
+            to.update(cx, |this, cx| {
+                if this.known.stamp != stamp || !Rc::ptr_eq(&lines, &this.shelf.listing.lines) {
+                    return div().into_any_element();
+                }
+                lines[at].draw(shape, &theme, &fold, |card| this.shelf_row(card, shape.0, theme.lang, cx))
+            }).unwrap_or_else(|_| div().into_any_element())
         });
         div().id("plugins").size_full().child(rows).into_any_element()
     }
@@ -524,8 +542,9 @@ impl FreshSettings {
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
             .children(self.draft_entries(lang, is_bare, self.shelf.filter.maker, cx))
             .children((!is_bare).then(|| self.plugin_bar(lang, cx)))
+            .children(self.switch_feedback(None, lang, cx))
             .child(self.plugin_options(lang, &Theme::of(cx), cx))
-            .child(self.detail_drawer(self.shelf.peeked.as_deref(), self.shelf.peeking, &Theme::of(cx), cx, |this| this.shelf.close_peek()))
+            .child(self.installed_drawer(&sheet, cx))
             .child(div().flex_1().min_h_0().w_full().pb(bottom).child(list)));
         div().size_full().flex().flex_col().child(body).children(latest.map(super::body::docked)).into_any_element()
     }

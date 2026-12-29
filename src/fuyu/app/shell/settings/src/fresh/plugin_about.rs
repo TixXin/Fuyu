@@ -8,9 +8,9 @@ use app_kit::{
     text::Text,
     toast::Toast,
 };
-use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div};
+use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
-use super::{FreshSettings, abilities, body::headed, pages, try_update::TryUpdate};
+use super::{FreshSettings, abilities, body::headed, pages, plugins::{switch::Switch, views::say}, try_update::TryUpdate};
 use crate::{Act, Card, Word, spec::said};
 
 impl FreshSettings {
@@ -63,40 +63,42 @@ impl FreshSettings {
 
     pub(super) fn plugin_services(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
-        let mut told = Vec::new();
-        let rows: Vec<_> = card.services.iter().filter(|service| service.phase != ServicePhase::Ready).enumerate().filter_map(|(at, service)| {
-            let partner = service.provider.as_deref().and_then(|id| self.known.facts.card(id));
-            let name = partner.map_or_else(|| service.name.clone(), |card| said(&card.title, lang).to_string());
-            if told.contains(&name) {
+        let mut told = std::collections::HashSet::new();
+        let rows: Vec<_> = card.services.iter().filter(|service| service.phase != ServicePhase::Ready).filter_map(|service| {
+            let key = match &service.provider {
+                Some(id) => format!("provider-{id}"),
+                None => format!("service-{}", service.name),
+            };
+            if !told.insert(key.clone()) {
                 return None;
             }
-            told.push(name.clone());
+            let partner = service.provider.as_deref().and_then(|id| self.known.facts.card(id));
+            let name = partner.map_or_else(|| service.name.clone(), |card| said(&card.title, lang).to_string());
             let (word, tone) = match service.phase {
                 ServicePhase::Ready | ServicePhase::Starting => (Word::StateStarting, Tone::Info),
                 ServicePhase::Missing => (Word::PartnerNone, Tone::Dim),
                 ServicePhase::Off => (Word::PartnerOff, Tone::Dim),
                 ServicePhase::Failed => (Word::ServiceFailed, Tone::Danger),
             };
-            let about = partner.map(|card| said(&card.summary, lang)).filter(|about| service.phase == ServicePhase::Off && !about.is_empty());
-            let start = partner.filter(|_| service.phase == ServicePhase::Off).map(|partner| {
-                let (this, plugin) = (cx.weak_entity(), partner.plugin.clone());
-                Button::new("start", Word::PartnerTurnOn.shared(lang)).name(format!("{} · {name}", Word::PartnerTurnOn.text(lang))).size(Size::S)
-                    .disabled(self.busy.contains_key(&partner.plugin))
-                    .on_press(move |_, cx| {
-                        let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), true, cx));
-                    })
-            });
+            let switch = partner.map(|partner| Switch::new(self, partner, lang));
+            let start = switch.as_ref().and_then(|switch| switch.partner(self, card, service, &cx.weak_entity()));
+            let description = match (partner, &switch, &service.provider) {
+                (Some(partner), Some(switch), _) => {
+                    format!("{} · {} · {}", partner.plugin, Word::runtime(partner.runtime).text(lang), switch.description).into()
+                }
+                (_, _, Some(id)) => format!("{id} · {}", word.text(lang)).into(),
+                _ => word.shared(lang),
+            };
             let open = partner.map(|partner| {
                 let (this, page) = (cx.weak_entity(), pages::plugin_page(&partner.plugin));
-                Button::new("open", Word::ServiceOpen.shared(lang)).name(format!("{} · {name}", Word::ServiceOpen.text(lang))).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
+                Button::new("open", Word::ServiceOpen.shared(lang)).name(format!("{} · {name} · {description}", Word::ServiceOpen.text(lang))).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| this.enter(page.clone().into(), window, cx));
                 })
             });
-            Some(div().id(("service", at)).w_full().flex().items_center().gap(theme.space(Size::L))
-                .child(div().flex_1().min_w_0().flex().flex_col()
-                    .child(Text::plain("name", name))
-                    .child(Text::plain("state", about.unwrap_or_else(|| word.shared(lang))).size(Size::S).paint(tone).lines(2)))
-                .child(div().flex_none().flex().items_center().gap(theme.space(Size::Xs)).children(open).children(start)))
+            Some(div().id(SharedString::from(key)).w_full().flex().flex_col().gap(theme.space(Size::Xs))
+                .child(Text::plain("name", name).lines(2))
+                .child(Text::plain("state", description).size(Size::S).paint(tone).lines(3))
+                .child(div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::Xs)).children(open).children(start)))
         }).collect();
         (!rows.is_empty()).then(|| headed(Word::PluginNeeds.shared(lang), Stack::new("services").fill(Fill::Card).padded(Size::L).gap(Size::M).children(rows), theme))
     }
@@ -130,11 +132,12 @@ impl FreshSettings {
     }
 
     pub(super) fn plugin_off(card: &Card, theme: &Theme) -> Option<AnyElement> {
-        if matches!(card.status, Status::Off { why: Some(app_kernel::Why::Faults { .. }) }) || !matches!(card.status, Status::Off { .. }) || !app_kernel::supports_runtime(card.runtime) {
+        if !card.settings || !matches!(card.status, Status::Off { why: Some(app_kernel::Why::User) }) || !app_kernel::supports_runtime(card.runtime) {
             return None;
         }
+        let note = say(theme.lang, ("改动会在插件下次启动时生效。", "Changes take effect the next time this plugin starts."));
         Some(div().w_full()
-            .child(Text::plain("off", Word::PluginOffNote.shared(theme.lang)).size(Size::S).paint(Tone::Dim))
+            .child(Text::plain("off", note).size(Size::S).paint(Tone::Dim))
             .into_any_element())
     }
 
