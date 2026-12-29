@@ -158,7 +158,7 @@ fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(PLUGINS), 480.0);
     press(cx, Role::Button, "first · Rust plugin · About it · Running");
     cx.simulate_resize(size(px(480.0), px(3000.0)));
-    cx.run_until_parked();
+    wait(cx);
     assert!(has(cx, "It has not touched anything outside itself"));
     press(cx, Role::Button, "Uninstall and delete its data");
     assert!(told.take().is_empty());
