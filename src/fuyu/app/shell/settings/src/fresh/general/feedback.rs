@@ -50,7 +50,7 @@ pub(super) fn warning_of(change: Change, receipt: &super::Receipt) -> Option<(Op
     if matches!(receipt.result, Outcome::Saved(_) | Outcome::Unchanged) {
         return None;
     }
-    let current = receipt.now.ok();
+    let current = receipt.now.as_ref().ok().copied();
     let status = match &receipt.result {
         Outcome::Unread => Word::ReadUnconfirmed,
         Outcome::Changed => Word::ReviewChange,
