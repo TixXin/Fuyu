@@ -569,8 +569,10 @@ fn change_removes_keys_that_return_to_default_and_preview_syncs_raw() {
         "when_closed": {"base": 0x223344}
     })).unwrap();
     let before = desk.read_look().unwrap().settings().clone();
-    let mut after = LookSettings::default();
-    after.accent = Some(0x445566);
+    let after = LookSettings {
+        accent: Some(0x445566),
+        ..LookSettings::default()
+    };
     desk.change_look(&before, &after).unwrap();
     assert_eq!(stored(&kept), Some(json!({
         "accent": 0x445566,

@@ -140,7 +140,7 @@ fn drawn_pattern() -> Option<Picture> {
     for y in 0..height {
         let t = y as f32 / (height - 1) as f32;
         let night = ((t - 0.35) / 0.65).clamp(0.0, 1.0) * 0.55;
-        for chunk in row.chunks_exact(3) {
+        for chunk in row.as_chunks::<3>().0 {
             for &c in chunk {
                 bgra.push((c * (1.0 - night)).round().clamp(0.0, 255.0) as u8);
             }

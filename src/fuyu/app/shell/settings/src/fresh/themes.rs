@@ -475,12 +475,12 @@ mod tests {
     #[test]
     fn pick_colors_never_duplicates_or_hides_selected_preset() {
         for most in [2, 3, 4, 5, PRESETS.len()] {
-            for at in 0..PRESETS.len() {
+            for (at, preset) in PRESETS.iter().enumerate() {
                 let shown = pick_colors(Some(at), most);
                 assert_eq!(shown.len(), most.min(PRESETS.len()));
                 let unique: HashSet<_> = shown.iter().map(|(_, preset)| preset.id).collect();
-                assert_eq!(unique.len(), shown.len(), "duplicate for {} with most={most}", PRESETS[at].id);
-                assert!(shown.iter().any(|(i, _)| *i == at), "missing {} with most={most}", PRESETS[at].id);
+                assert_eq!(unique.len(), shown.len(), "duplicate for {} with most={most}", preset.id);
+                assert!(shown.iter().any(|(i, _)| *i == at), "missing {} with most={most}", preset.id);
             }
         }
     }
