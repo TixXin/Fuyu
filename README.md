@@ -27,7 +27,7 @@
   <p>
     <a href="https://apps.apple.com/app/id6848802657"><img src="docs/assets/readme/download-ios.svg" alt="在 App Store 获取 iPhone 版手机 App" width="156" height="38"></a>
     &nbsp;
-    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0"><img src="docs/assets/readme/download-android.svg" alt="下载 Android 版手机 App（安装包）" width="156" height="38"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0"><img src="docs/assets/readme/download-android.svg" alt="下载 Android 版手机 App（安装包）" width="156" height="38"></a>
   </p>
 
   <p>
@@ -154,7 +154,7 @@
 
 <details>
 <summary><b>12 · 手机 App</b></summary>
-<p>在 iPhone 或 Android 手机上看电脑里 AI 代理的进度，批准或拒绝它的请求、回答它的提问、接着回复；还能看电脑的剪贴板、待办、正在播放的音乐、音量和桌面画面。电脑上装「手机远控」插件后扫码配对，手机和电脑之间端到端加密。现在的版本在同一个 Wi‑Fi 下使用，出门用要自己搭中继，还没有锁屏提醒；没有电脑也可以在首页点「试试演示」先看看。下载：<a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">Android 安装包</a>。</p>
+<p>在 iPhone 或 Android 手机上看电脑里 AI 代理的进度，批准或拒绝它的请求、回答它的提问、接着回复；还能看电脑的剪贴板、待办、正在播放的音乐、音量和桌面画面。电脑上装「手机远控」插件后扫码配对，手机和电脑之间端到端加密。现在的版本在同一个 Wi‑Fi 下使用，支持锁屏和灵动岛实时进度（出门使用和后台实时推送需自建中继）；没有电脑也可以在首页点「试试演示」先看看。下载：<a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0">Android 安装包</a>。</p>
 </details>
 
 岛屿的外观、大小、收起方式、快捷键和每个功能都可以在设置窗口里调整，支持应用内自动更新。不想让岛一直挂在屏幕上，也可以在设置里关掉它，提醒和后台功能照常工作。数据默认保存在本机。
@@ -177,7 +177,7 @@
    - **Windows**：可直接从 [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) 获取（由微软商店签名与更新，也支持 `winget install --id 9NBVDB94KX37 --source msstore`），或下载 `_x64-setup.exe` 安装。当前独立安装包尚未启用代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」；签名计划、审批机制与联网隐私披露见[代码签名政策](docs/CODE_SIGNING_POLICY.md)。
    - **Windows 便携版**：不想安装就下载 `_x64-portable.zip`，解压到可写的地方（别的盘、U 盘）双击 `fuyu.exe`，数据存在旁边的 `data` 文件夹。便携版不自动更新，说明见[家目录](docs/features/data-home.md)「便携模式」。
    - **macOS**：支持 macOS 15 以上（Apple 芯片）。下载 `_aarch64.dmg`，把 Fuyu 拖进「应用程序」；安装包已由苹果 Developer ID 签名并公证，第一次打开按提示点「打开」即可（0.3.17 及更早的旧版需手动放行）。Intel Mac 可下载发布页里的 `_x64.dmg`，这是没经过真机测试的实验版，有的版本可能没有。也可以用官方 Homebrew 源（[TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)）安装：`brew install --cask tixxin/fuyu/fuyu`。一步步的安装、权限与卸载说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install) 或仓库内文档 [macos-install.md](docs/features/macos-install.md)。
-   - **手机 App**（可选）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安装；Android 从[手机 App 的发布页](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)下载安装包，第一次安装要在系统里允许「安装未知来源应用」。然后在电脑的「设置 → 插件市场」里装「手机远控」，用手机扫码配对。
+   - **手机 App**（可选）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安装；Android 从[手机 App 的发布页](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0)下载安装包，第一次安装要在系统里允许「安装未知来源应用」。然后在电脑的「设置 → 插件市场」里装「手机远控」，用手机扫码配对。
 2. **展开小岛**：鼠标移到屏幕顶部的岛上即可展开，点齿轮或托盘图标（Mac 上是菜单栏图标）打开设置。Mac 上首次打开时，新手引导会按你启用的功能带你打开系统权限（**辅助功能**用于剪贴板贴回、划词翻译、聊天软件角标未读数与桌面操控；**屏幕录制**用于截图、贴图与录屏，授权后需重开一次浮屿；**自动化**用于点击 AI 会话跳到终端标签页及媒体控制兜底；麦克风、蓝牙、本地网络与钥匙串在用到对应功能时按需询问），也可以稍后在「设置 → 通用 → 系统权限」随时补开。
 3. **功能文档**：邮箱、翻译、AI Agent、同步等功能的配置见各自说明：[邮箱](docs/features/mail.md)、[AI Agent](docs/features/agent-status-hooks.md)、[剪贴板](docs/features/clipboard.md)、[音乐与歌词](docs/features/music-and-lyrics.md)、[截图与录屏](docs/features/screenshot.md)、[跨设备同步](docs/features/sync.md)、[系统提示](docs/features/system-alerts.md)、[语音输入](docs/features/voice-input.md)、[手机推送](docs/features/cc-connect.md)。
 
