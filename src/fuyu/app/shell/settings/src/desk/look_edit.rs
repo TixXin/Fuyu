@@ -1,4 +1,5 @@
 mod row;
+pub(crate) mod side;
 #[cfg(test)]
 mod tests;
 
