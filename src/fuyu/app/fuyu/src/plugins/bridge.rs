@@ -543,7 +543,7 @@ impl Host for Bridge {
         if let Some(kernel) = self.kernel()
             && let Some(at) = self.presses.borrow_mut().expired_line(&kernel, key, revision)
         {
-            kernel.closed(&at.plugin, at.surface, Closed::Expired);
+            kernel.close_line(&at.plugin, at.surface, revision, Closed::Expired);
         }
     }
 

@@ -186,6 +186,8 @@ impl Unit {
                 let placed = if surface.point == fuyu_api::Point::Banner {
                     let owner = self.package.as_ref().map(Arc::downgrade).unwrap_or_default();
                     board.put_from(&self.id, &surface, content.into(), self.run, by_user, owner)
+                } else if surface.point == fuyu_api::Point::Line {
+                    board.put_line(&self.id, &surface, content.into(), self.run, by_user, self.line_publisher())
                 } else {
                     board.put(&self.id, &surface, content.into(), self.run, by_user)
                 };
