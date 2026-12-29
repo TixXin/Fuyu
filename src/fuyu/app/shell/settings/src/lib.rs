@@ -40,6 +40,7 @@ pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
 pub use desk::command_edit::{CommandKey, CommandKeys};
 pub use desk::island_edit::{IslandEdit, IslandError, IslandSnapshot};
+pub use desk::island_edit::{IslandAfter, IslandReceipt};
 pub use desk::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};

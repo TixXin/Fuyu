@@ -379,6 +379,10 @@ impl Source for Desk {
         island_edit::save(self, edit)
     }
 
+    fn edit_island_with_receipt(&self, edit: &crate::IslandEdit) -> crate::IslandReceipt {
+        Desk::edit_island_with_receipt(self, edit)
+    }
+
     fn read_behavior(&self) -> Result<BehaviorSnapshot, BehaviorError> {
         behavior_edit::read(&self.kept)
     }
