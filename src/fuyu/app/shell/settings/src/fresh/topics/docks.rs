@@ -56,7 +56,7 @@ fn place(dock: Dock, lang: Lang) -> &'static str {
 }
 
 impl Failure {
-    fn message(&self, lang: Lang) -> SharedString {
+    pub(in crate::fresh) fn message(&self, lang: Lang) -> SharedString {
         match self {
             Self::Page => Word::DockPageChanged.shared(lang),
             Self::Unread => Word::DockUnread.shared(lang),

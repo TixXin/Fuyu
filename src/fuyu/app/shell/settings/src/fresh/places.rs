@@ -151,36 +151,99 @@ impl FreshSettings {
                 self.panels.point(&self.at, &LAYOUT.into(), cx);
                 cx.notify();
             }
-            SwitchEvent::Turn { way, switch, on, .. } => self.place(way, switch, *on, cx),
+            SwitchEvent::Turn { way, switch, on, .. } => self.place(way, switch, *on, window, cx),
         }
     }
 
-    fn dock(&mut self, page: &str, dock: Dock, cx: &mut Context<Self>) {
+    fn dock(&mut self, page: &str, dock: Dock, window: &mut Window, cx: &mut Context<Self>) {
         let lang = Theme::of(cx).lang;
-        let layout = &self.known.island.layout;
-        let before = Before::Page { hidden: layout.is_hidden(page), dock: layout.docks.get(page).copied().unwrap_or_default() };
+        if dock != Dock::Top && rows::is_on_top(&self.known, page)
+            && self.known.facts.pages.iter().filter(|one| rows::is_on_top(&self.known, &one.key)).count() <= 1
+        {
+            self.say_problem(Word::NotSaved, Word::PlacesKeepOne.text(lang), cx);
+            self.show_places(cx);
+            return;
+        }
         let name = self.known.facts.pages.iter().find(|offer| offer.key == page).map_or_else(|| page.to_owned().into(), |offer| offer.name(lang));
-        let write = self.known.seat_page(page, false, dock);
+        let key: SharedString = format!("island/wing_page/{page}").into();
+        let row = match super::topics::docks::Row::read(&self.known, key, name.clone()) {
+            Ok(row) => row,
+            Err(why) => {
+                self.say_problem_of(&name, Word::NotSaved, &why.message(lang), cx);
+                self.reload(cx);
+                self.show_places(cx);
+                return;
+            }
+        };
+        let edit = match row.plan(&self.known, dock) {
+            Ok(edit) => edit,
+            Err(why) => {
+                self.say_problem_of(&name, Word::NotSaved, &why.message(lang), cx);
+                self.reload(cx);
+                self.show_places(cx);
+                return;
+            }
+        };
+        let was_hidden = self.known.island.layout.is_hidden(page);
+        let before = Before::Page { hidden: was_hidden, dock: row.before_dock() };
+        let unhide = if was_hidden && dock != Dock::Top {
+            let (field, value) = island::turned_page(&self.known.island, &self.known.facts, page, true);
+            self.known.keep(&field, &value)
+        } else {
+            None
+        };
+        let page_id = page.to_owned();
+        if let Some(write) = unhide {
+            self.send(write, cx);
+        }
         self.changes += 1;
         self.problem = None;
-        self.send(write, cx);
-        self.panels.look_again(&self.known, cx);
-        self.remember(page.to_owned().into(), name, Some(before), cx);
+        self.save(
+            move |source| row.write(source, &edit, dock),
+            move |this, result, _, cx| {
+                match result {
+                    Ok(snapshot) => {
+                        let snapshot = std::sync::Arc::new(snapshot);
+                        this.known.island.layout.docks.clone_from(&snapshot.shown.layout.docks);
+                        this.known.island.gestures.clone_from(&snapshot.shown.gestures);
+                        this.known.gestures = Some(snapshot);
+                        this.remember(page_id.into(), name, Some(before), cx);
+                    }
+                    Err(why) => {
+                        let lang = Theme::of(cx).lang;
+                        this.say_problem_of(&name, Word::NotSaved, &why.message(lang), cx);
+                        this.reload(cx);
+                    }
+                }
+                this.panels.look_again(&this.known, cx);
+                this.show_places(cx);
+                cx.notify();
+            },
+            window,
+            cx,
+        );
         self.show_places(cx);
         cx.notify();
     }
 
-    pub(super) fn seat(&mut self, page: &str, side: &str, cx: &mut Context<Self>) {
+    pub(super) fn seat(&mut self, page: &str, side: &str, window: &mut Window, cx: &mut Context<Self>) {
         let dock = rows::dock_named(side);
-        self.dock(page, dock, cx);
+        self.dock(page, dock, window, cx);
     }
 
-    pub(super) fn place(&mut self, way: &str, key: &str, on: bool, cx: &mut Context<Self>) {
+    pub(super) fn place(&mut self, way: &str, key: &str, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((dock, page)) = rows::side_of(key).filter(|_| way == rows::WINGS) {
-            return self.dock(page, if on { dock } else { Dock::Top }, cx);
+            return self.dock(page, if on { dock } else { Dock::Top }, window, cx);
         }
         if way == rows::PAGES && on && rows::docked(&self.known, key) != Dock::Top {
-            return self.dock(key, Dock::Top, cx);
+            return self.dock(key, Dock::Top, window, cx);
+        }
+        if way == rows::PAGES && !on && rows::is_on_top(&self.known, key)
+            && self.known.facts.pages.iter().filter(|page| rows::is_on_top(&self.known, &page.key)).count() <= 1
+        {
+            self.say_problem(Word::NotSaved, Word::PlacesKeepOne.text(Theme::of(cx).lang), cx);
+            self.show_places(cx);
+            return;
         }
         let (field, value) = match way {
             rows::BAR => island::turned_item(&self.known.island, key, on),

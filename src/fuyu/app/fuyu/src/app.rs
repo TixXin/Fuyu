@@ -12,7 +12,7 @@ use app_shell_core::{
     tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
 };
 use app_shell_native::{Moment, TrayTold, comfort};
-use app_shell_settings::{Desk as SettingsDesk, Reopen, Source, TRAY, TROUBLE, Target, WINGS};
+use app_shell_settings::{Desk as SettingsDesk, GENERAL, Reopen, Source, TRAY, TROUBLE, Target, WINGS};
 use app_shell_ui::{IslandRoute, IslandWindows, board::welcome::{Action, Welcome}, tray::TrayCard};
 use futures::{StreamExt, channel::{mpsc::{UnboundedReceiver, UnboundedSender}, oneshot}};
 #[cfg(target_os = "macos")]
@@ -27,7 +27,7 @@ use crate::{
     chime::Chime,
     dress::{carry_out, dress, see_through, side_themes},
     engine::{Engine, Setup},
-    goodbye::{Ending, Goodbye, Step, ending, say_and_see_it_end},
+    goodbye::{Ending, Goodbye, Step, ending},
     greeting::{about_backup, greeting},
     handed::{self, Hander},
     helper::Help,
@@ -247,14 +247,8 @@ impl Front {
         self.dialogs.disconnect();
         self.slips.stop();
         drop(self.island().update(cx, |island, window, cx| island.close_up(window, cx)));
-        let (said, heard) = oneshot::channel::<()>();
-        let restart = Arc::clone(&self.restart);
-        say_and_see_it_end(Arc::clone(&self.goodbye), move || drop(said), move || restart.open_if_wanted());
-        cx.spawn(async move |cx| {
-            _ = heard.await;
-            cx.update(|cx| cx.quit());
-        })
-        .detach();
+        let flush = cx.update(|cx| self.settings.flush_for_quit(cx));
+        leaving::leave(flush, Arc::clone(&self.goodbye), Arc::clone(&self.restart), cx);
     }
 
     fn hear(&self, event: Event, cx: &mut AsyncApp) {
@@ -324,7 +318,14 @@ impl Front {
                         self.step(IslandStep::Show { focused: true }, cx);
                     }
                     if action.opens_settings {
-                        cx.update(|cx| self.settings.show(if self.off.get() { Target::Overview } else { Target::Page(TRAY) }, cx));
+                        cx.update(|cx| {
+                            let target = if self.off.get() {
+                                Target::Field { page: GENERAL, plugin: None, key: "show-island".to_owned() }
+                            } else {
+                                Target::Page(TRAY)
+                            };
+                            self.settings.show(target, cx);
+                        });
                     }
                 }
                 self.wanted(asks, cx);
@@ -561,7 +562,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) -> 
     started
 }
 
-async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, recording: crate::plugins::recovery::Recording, cx: &mut AsyncApp) {
+async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, recording: crate::plugins::recovery::Recording, settings_slot: Rc<std::cell::OnceCell<Settings>>, cx: &mut AsyncApp) {
     let Boot { begun, mood, backed_up, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     bridge.protect(recording).await;
@@ -587,6 +588,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     }).await;
     cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
+    let _ = settings_slot.set(settings.clone());
     settings.use_plugins(&bridge);
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
     let changes = events.clone();
@@ -782,7 +784,8 @@ pub fn run(mut boot: Boot) {
         let slips = Arc::new(Slips::open(Arc::clone(&engine), boot.lang, boot.places.picture(), boot.events.clone()));
         let (recording, drained) = crate::crash::view::start(boot.places.data.clone(), cx);
         let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips, recording.clone());
-        say_goodbye(cx, &goodbye, &restart, drained);
-        cx.spawn(async move |cx| run_desk(boot, engine, goodbye, restart, slips, recording, cx).await).detach();
+        let settings_slot = Rc::new(std::cell::OnceCell::new());
+        say_goodbye(cx, &goodbye, &restart, drained, &settings_slot);
+        cx.spawn(async move |cx| run_desk(boot, engine, goodbye, restart, slips, recording, settings_slot, cx).await).detach();
     });
 }

@@ -3,10 +3,10 @@ use std::{collections::HashMap, sync::Arc};
 use app_kernel::{Kernel, supports_runtime};
 use app_kit::form::{Form, FormAction, FormEvent, FormSpec, FormTyped, Value};
 use fuyu_api::{BlockKind, SettingKind};
-use futures::FutureExt;
-use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
+use futures::{FutureExt, future::Shared};
+use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Task, Window};
 
-use super::{FreshSettings, SIZES, notices, pages};
+use super::{FreshSettings, SIZES, home, notices, pages};
 use crate::{
     Source, Word, option_load::{OptionForm, OptionLoad}, pages as old, spec,
     view_mount::{ViewForm, ViewMount}, writes::Write,
@@ -152,9 +152,13 @@ impl FreshSettings {
     pub(super) fn say_problem_of(&mut self, name: &str, what: Word, why: &str, cx: &mut Context<Self>) {
         let lang = app_kit::Theme::of(cx).lang;
         let what = what.text(lang);
+        let cleaned = || {
+            let home = std::env::var("HOME").ok().or_else(|| std::env::var("USERPROFILE").ok());
+            app_kernel::redacted(why.trim(), home.as_deref()).into()
+        };
         self.problem = Some(Problem {
             what: if name.is_empty() { what.into() } else { format!("{name} · {what}").into() },
-            why: in_words(why).map_or_else(|| why.trim().to_owned().into(), |word| word.shared(lang)),
+            why: in_words(why).map_or_else(cleaned, |word| word.shared(lang)),
             is_note: false,
         });
         cx.notify();
@@ -299,16 +303,54 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn rest(&mut self, cx: &App) -> impl FnOnce() + Send + 'static + use<> {
+    pub fn on_flush(&mut self, report: impl FnOnce(Shared<Task<()>>, &mut App) + 'static) {
+        self.on_flush = Some(Box::new(report));
+    }
+
+    pub fn drain_close(&mut self, cx: &mut App) -> Shared<Task<()>> {
+        self.issues = None;
+        let pending = self.stage.take_pending();
+        self.drain_with(pending, cx)
+    }
+
+    pub(super) fn drain_with(&mut self, pending: Option<home::Pending>, cx: &mut App) -> Shared<Task<()>> {
+        let pushed = self.enqueue_rest(cx);
+        if let Some(existing) = &self.flushing && !pushed && pending.is_none() {
+            return existing.clone();
+        }
+        let prev = self.flushing.take();
+        let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
+        let work = cx.background_executor().spawn(async move {
+            writes.rest(source.as_ref());
+            drop(pending);
+        });
+        let task = match prev {
+            Some(prev) => cx.spawn(async move |_| {
+                prev.await;
+                work.await;
+            }).shared(),
+            None => work.shared(),
+        };
+        self.flushing = Some(task.clone());
+        task
+    }
+
+    fn enqueue_rest(&mut self, cx: &App) -> bool {
+        let before = self.writes.pushed();
         if let Some(write) = self.appearance.rest(&self.known.look) {
             self.writes.push(write);
         }
         self.finish_plugin_edits();
-        self.finish_secrets(cx);
+        if !self.flushed_secrets {
+            self.flushed_secrets = true;
+            self.finish_secrets(cx);
+        }
+        if let Some(heading) = self.heading.take() {
+            self.sizes.finish_heading(heading.to(), heading.screen().map(str::to_owned));
+        }
         if let Some(write) = self.sizes.rest(SIZES, &self.kept) {
             self.writes.push(write);
         }
-        let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
-        move || writes.rest(source.as_ref())
+        self.writes.pushed() != before
     }
 }

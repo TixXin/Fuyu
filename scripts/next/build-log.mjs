@@ -41,17 +41,28 @@ export function runLogged(command, args, { cwd, env, dev, part, onSpawn } = {}) 
   const startedAt = new Date().toISOString();
   writeBuildLog(dev, { status: "building", part, startedAt });
   let output = "";
+  let flushTimer = null;
+  let settled = false;
+  const scheduleFlush = () => {
+    if (settled || flushTimer) return;
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      if (!settled) writeBuildLog(dev, { status: "building", part, startedAt, output });
+    }, 1000);
+  };
   const append = (chunk, stream) => {
     stream.write(chunk);
     output += chunk.toString("utf8");
     if (output.length > MAX_BYTES * 2) output = clampTail(output, MAX_BYTES);
+    scheduleFlush();
   };
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd, env: withColor(env), stdio: ["inherit", "pipe", "pipe"] });
-    let settled = false;
     const finish = (code, extra = "") => {
       if (settled) return;
       settled = true;
+      clearTimeout(flushTimer);
+      flushTimer = null;
       if (extra) output += extra;
       writeBuildLog(dev, {
         status: code === 0 ? "ok" : "failed",

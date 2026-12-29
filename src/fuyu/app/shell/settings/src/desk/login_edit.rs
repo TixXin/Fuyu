@@ -185,6 +185,11 @@ impl LoginSaves {
         item.now()
     }
 
+    pub fn open_settings(&self) -> bool {
+        let item = self.queue().item.clone();
+        item.open_settings()
+    }
+
     pub fn begin(&self, from: AtLogin, on: bool) -> LoginRequest {
         self.queue().register(Change { expected: from, on, strict: false }, None)
     }

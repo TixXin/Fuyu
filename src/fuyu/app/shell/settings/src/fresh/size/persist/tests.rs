@@ -359,3 +359,22 @@ fn moving_across_screens_while_off_does_not_replace_the_previous_position() {
     assert_eq!(writes.try_iter().count(), 2);
     assert_eq!(raw(&kept), Some(json!({"stay":true, "saved":[C], "last":A, "spot":{"at":[-500.0,30.0],"screen":"three"}})));
 }
+
+#[test]
+fn closing_mid_glide_persists_the_target_bounds_and_respects_stay() {
+    use gpui::{Bounds, point, px, size};
+
+    let (_folder, kept, writes) = setup(Some(json!({"stay":true, "last":A, "spot":{"at":[20,30],"screen":"one"}})));
+    let mut sizes = open(&kept);
+    sizes.finish_heading(Bounds::new(point(px(140.0), px(50.0)), size(px(C.0), px(C.1))), Some("two".into()));
+    close(&mut sizes, &kept);
+    assert_eq!(writes.try_iter().count(), 1);
+    assert_eq!(raw(&kept), Some(json!({"stay":true, "last":C, "spot":{"at":[140.0,50.0],"screen":"two"}})));
+
+    let (_folder, kept, writes) = setup(Some(json!({"stay":false, "last":A, "spot":{"at":[20,30],"screen":"one"}})));
+    let mut sizes = open(&kept);
+    sizes.finish_heading(Bounds::new(point(px(140.0), px(50.0)), size(px(C.0), px(C.1))), Some("two".into()));
+    close(&mut sizes, &kept);
+    assert_eq!(writes.try_iter().count(), 1);
+    assert_eq!(raw(&kept), Some(json!({"stay":false, "last":C, "spot":{"at":[20,30],"screen":"one"}})));
+}

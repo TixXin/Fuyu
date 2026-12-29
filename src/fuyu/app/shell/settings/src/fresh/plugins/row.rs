@@ -191,7 +191,7 @@ impl FreshSettings {
                     .disabled(row.disabled)
                     .size(Size::S)
                     .on_press(move |_, cx| {
-                        let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), true, cx));
+                        let _ = this.update(cx, |this, cx| this.retry_plugin(plugin.clone(), cx));
                     });
                 made.child(button)
             });

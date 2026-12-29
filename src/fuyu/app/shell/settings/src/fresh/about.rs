@@ -28,32 +28,35 @@ const LINKS: [(&str, &str, Word, Word, &str); 4] = [
     ("source", "code-xml", Word::AboutSource, Word::AboutSourceHelp, "https://github.com/TixXin/fuyu"),
 ];
 
-fn state(news: Option<&News>, lang: Lang) -> (SharedString, SharedString, Tone) {
+fn state(news: Option<&News>, dismissed_undone: Option<&str>, lang: Lang) -> (SharedString, SharedString, Tone, Option<String>) {
     let filled = |word: Word, version: &str| word.text(lang).replace("{}", version).into();
     let Some(news) = news else {
-        return (Word::AboutFixed.shared(lang), SharedString::default(), Tone::Dim);
+        return (Word::AboutFixed.shared(lang), SharedString::default(), Tone::Dim, None);
     };
-    if let Some(undone) = &news.undone {
-        let headline = UpdateWord::DialogFailed.text(lang).replace("{}", &undone.version).into();
-        return (headline, UpdateWord::DialogRollback.shared(lang), Tone::Warn);
-    }
+    let active_undone = news.undone.as_ref().filter(|undone| dismissed_undone != Some(undone.version.as_str()));
     match &news.stage {
-        Stage::Idle if news.last == Last::Current => (
-            Word::AboutLatest.shared(lang),
-            format!("v{}", env!("CARGO_PKG_VERSION")).into(),
-            Tone::Good,
-        ),
         Stage::Idle => match &news.last {
             Last::NotChecked(detail) | Last::NotDownloaded(detail) | Last::NotStarted(detail) => {
-                (Word::AboutIdle.shared(lang), detail.clone().into(), Tone::Warn)
+                (Word::AboutIdle.shared(lang), detail.clone().into(), Tone::Warn, None)
             }
-            _ => (Word::AboutIdle.shared(lang), SharedString::default(), Tone::Dim),
+            _ if let Some(undone) = active_undone => {
+                let headline = UpdateWord::DialogFailed.text(lang).replace("{}", &undone.version).into();
+                (headline, UpdateWord::DialogRollback.shared(lang), Tone::Warn, Some(undone.version.clone()))
+            }
+            Last::Current => (
+                Word::AboutLatest.shared(lang),
+                format!("v{}", env!("CARGO_PKG_VERSION")).into(),
+                Tone::Good,
+                None,
+            ),
+            _ => (Word::AboutIdle.shared(lang), SharedString::default(), Tone::Dim, None),
         },
-        Stage::Checking => (Word::AboutChecking.shared(lang), SharedString::default(), Tone::Dim),
+        Stage::Checking => (Word::AboutChecking.shared(lang), SharedString::default(), Tone::Dim, None),
         Stage::Downloading(version) => (
             filled(Word::AboutDownloading, version),
             format!("v{} → v{version}", env!("CARGO_PKG_VERSION")).into(),
             Tone::Info,
+            None,
         ),
         Stage::Ready(version) => {
             let skipped = news.skipped.as_deref() == Some(version.as_str());
@@ -62,17 +65,19 @@ fn state(news: Option<&News>, lang: Lang) -> (SharedString, SharedString, Tone) 
             } else {
                 Word::AboutReady.text(lang).replace("{}", version).into()
             };
-            (UpdateWord::DialogReady.shared(lang), sub, Tone::Accent)
+            (UpdateWord::DialogReady.shared(lang), sub, Tone::Accent, None)
         }
         Stage::Portable(version) => (
             UpdateWord::DialogPortable.text(lang).replace("{}", version).into(),
             filled(Word::AboutPortable, version),
             Tone::Accent,
+            None,
         ),
         Stage::Installing(version) => (
             filled(Word::AboutInstalling, version),
             format!("v{} → v{version}", env!("CARGO_PKG_VERSION")).into(),
             Tone::Info,
+            None,
         ),
     }
 }
@@ -242,17 +247,31 @@ impl FreshSettings {
     fn about_update_hub(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let news = self.known.facts.updates.as_ref();
-        let (headline, sub, tone) = state(news, lang);
-        let (label, is_busy, stands_out) = match news.map(|news| &news.stage) {
+        let (headline, sub, tone, undone_version) = state(news, self.helping.dismissed_undone(), lang);
+        let (label, is_busy, stands_out): (Option<SharedString>, bool, bool) = match news.map(|news| &news.stage) {
             None => (None, false, false),
-            Some(Stage::Idle) => (Some(Word::AboutCheck), false, false),
-            Some(Stage::Ready(_)) => (Some(Word::AboutUpdate), false, true),
-            Some(Stage::Portable(_)) => (Some(Word::AboutDownload), false, true),
-            Some(_) => (Some(Word::AboutCheck), true, false),
+            Some(Stage::Idle) => (Some(Word::AboutCheck.shared(lang)), false, false),
+            Some(Stage::Checking) => (Some(Word::AboutChecking.shared(lang)), true, false),
+            Some(Stage::Downloading(version)) => (Some(Word::AboutDownloading.text(lang).replace("{}", version).into()), true, false),
+            Some(Stage::Installing(version)) => (Some(Word::AboutInstalling.text(lang).replace("{}", version).into()), true, false),
+            Some(Stage::Ready(_)) => (Some(Word::AboutUpdate.shared(lang)), false, true),
+            Some(Stage::Portable(_)) => (Some(Word::AboutDownload.shared(lang)), false, true),
         };
+        let dismiss = undone_version.map(|version| {
+            let this = cx.weak_entity();
+            Button::new("dismiss-undone", UpdateWord::Done.shared(lang))
+                .size(Size::S)
+                .style(ButtonStyle::Ghost)
+                .on_press(move |_, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.helping.dismiss_undone(version.clone());
+                        cx.notify();
+                    });
+                })
+        });
         let action = label.map(|label| {
             let this = cx.weak_entity();
-            Button::new("check", label.shared(lang))
+            Button::new("check", label)
                 .size(Size::M)
                 .busy(is_busy)
                 .style(if stands_out { ButtonStyle::Primary } else { ButtonStyle::Plain })
@@ -286,7 +305,7 @@ impl FreshSettings {
                             .children((!sub.is_empty()).then(|| Text::plain("state-sub", sub).size(Size::Xs).paint(Tone::Dim).lines(2))),
                     ),
             )
-            .children(action);
+            .child(div().flex_none().flex().items_center().gap(theme.space(Size::S)).children(dismiss).children(action));
         let progress = news.and_then(|news| match &news.stage {
             Stage::Downloading(_) | Stage::Installing(_) => Some(news.progress.unwrap_or(50)),
             _ => None,

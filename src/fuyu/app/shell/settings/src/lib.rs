@@ -59,7 +59,7 @@ pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt};
 pub use mac::MacSettings;
 pub use pages::{
-    DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
+    DEVELOPER, GENERAL, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
     WINGS, ids as pages,
 };
 pub use permissions::{Grants, Tell, Watching};

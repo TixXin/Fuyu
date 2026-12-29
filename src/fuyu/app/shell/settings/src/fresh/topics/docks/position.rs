@@ -125,6 +125,10 @@ impl Row {
         Ok(Self { key, title, before, snapshot, sides: sides(&known.wings), owner })
     }
 
+    pub(in crate::fresh) fn before_dock(&self) -> Dock {
+        self.before
+    }
+
     fn page(&self) -> &str {
         &self.key[PREFIX.len()..]
     }
@@ -159,7 +163,7 @@ impl Row {
         if now == expected { Ok(()) } else { Err(Failure::Moved(now)) }
     }
 
-    pub(super) fn plan(&self, known: &Known, to: Dock) -> Result<IslandEdit, Failure> {
+    pub(in crate::fresh) fn plan(&self, known: &Known, to: Dock) -> Result<IslandEdit, Failure> {
         self.check_owner(&known.facts, &known.switches)?;
         if known.wings_unread {
             return Err(Failure::Unread);
@@ -185,7 +189,7 @@ impl Row {
         self
     }
 
-    pub(super) fn write(&self, source: &dyn Source, edit: &IslandEdit, to: Dock) -> Result<IslandSnapshot, Failure> {
+    pub(in crate::fresh) fn write(&self, source: &dyn Source, edit: &IslandEdit, to: Dock) -> Result<IslandSnapshot, Failure> {
         let (fresh, switches) = source.fresh_facts_with_switches();
         self.check_owner(&fresh.facts, &switches)?;
         let result = source.edit_island(edit);

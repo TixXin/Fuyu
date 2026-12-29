@@ -31,9 +31,13 @@ fn unread(key: &'static str, title: Word, help: Word, lang: Lang) -> Field {
 }
 
 pub(super) fn sections(known: &Known, lang: Lang) -> Vec<Section> {
+    sections_with(known, true, lang)
+}
+
+fn sections_with(known: &Known, has_login_backend: bool, lang: Lang) -> Vec<Section> {
     let mut startup = Section {
         title: Word::StartupDisplay.shared(lang),
-        fields: vec![login::field(known.facts.at_login, lang)],
+        fields: vec![login::field(known.facts.at_login, has_login_backend, lang)],
         ..Section::default()
     };
     let help = if known.island_off && cfg!(target_os = "macos") {
@@ -106,8 +110,8 @@ impl General {
         self.pending.contains(key) || self.outstanding.contains(key)
     }
 
-    pub(super) fn sections(&self, known: &Known, lang: Lang) -> Vec<Section> {
-        let mut groups = sections(known, lang);
+    pub(super) fn sections(&self, known: &Known, has_login_backend: bool, lang: Lang) -> Vec<Section> {
+        let mut groups = sections_with(known, has_login_backend, lang);
         for field in groups.iter_mut().flat_map(|section| &mut section.fields) {
             if field.key == startup::KEY {
                 if self.awaiting_approval && known.facts.at_login == Some(AtLogin::Blocked) {
@@ -156,6 +160,14 @@ impl General {
         });
     }
 
+    fn push_older(&mut self, prior: Change) {
+        if self.older.len() >= super::undo::MOST {
+            let excess = self.older.len() + 1 - super::undo::MOST;
+            self.older.drain(0..excess);
+        }
+        self.older.push(prior);
+    }
+
     fn received(&mut self, change: Change, receipt: Receipt, known: &mut Known) {
         self.pending.remove(change.to.key());
         let result = receipt.apply(change.to, known);
@@ -169,7 +181,9 @@ impl General {
         {
             self.undo = None;
         } else if saved && !change.undo {
-            self.older.extend(self.undo.take());
+            if let Some(prior) = self.undo.take() {
+                self.push_older(prior);
+            }
             self.undo = change.reverse();
         }
         self.reconcile(known);
@@ -194,6 +208,9 @@ impl FreshSettings {
                 if key == startup::KEY && !matches!(self.known.facts.at_login, Some(AtLogin::On | AtLogin::Off)) {
                     return;
                 }
+                if self.intercept_confirm(key, value, window, cx) {
+                    return;
+                }
                 if let Some(to) = Setting::from_field(key, value)
                     && let Some(from) = to.current(&self.known)
                 {
@@ -201,6 +218,12 @@ impl FreshSettings {
                 }
             }
             _ => {}
+        }
+    }
+
+    pub(in crate::fresh) fn apply_hide_island(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(from) = Setting::Show(false).current(&self.known) {
+            self.save_general(Change { from, to: Setting::Show(false), undo: false }, window, cx);
         }
     }
 

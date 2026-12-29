@@ -46,6 +46,35 @@ enum Action {
     Undo(Change),
 }
 
+pub(super) fn warning_of(change: Change, receipt: &super::Receipt) -> Option<(Option<Setting>, Word)> {
+    if matches!(receipt.result, Outcome::Saved(_) | Outcome::Unchanged) {
+        return None;
+    }
+    let current = receipt.now.ok();
+    let status = match &receipt.result {
+        Outcome::Unread => Word::ReadUnconfirmed,
+        Outcome::Changed => Word::ReviewChange,
+        Outcome::Pending if cfg!(target_os = "macos") => Word::LoginPendingMac,
+        Outcome::Pending => Word::LoginPending,
+        Outcome::Failed(why) => match current {
+            None => Word::SaveUnconfirmed,
+            Some(now) if now != change.from => Word::SaveConflict,
+            Some(_) if change.undo => Word::UndoFailed,
+            Some(now) if !matches!(now, Setting::Login(_)) => Word::NotApplied,
+            Some(_) => match why.as_str() {
+                "autostart command exceeds 260 UTF-16 characters" => Word::LoginPathLong,
+                "executable path is not valid UTF-8" | "executable path contains invalid characters" => {
+                    Word::LoginPathInvalid
+                }
+                _ if cfg!(target_os = "macos") => Word::LoginFailedMac,
+                _ => Word::LoginFailed,
+            },
+        },
+        Outcome::Saved(_) | Outcome::Unchanged => return None,
+    };
+    Some((current, status))
+}
+
 impl Notice {
     pub(super) fn problem(&self) -> bool {
         !matches!(self.result, Outcome::Saved(_) | Outcome::Unchanged)

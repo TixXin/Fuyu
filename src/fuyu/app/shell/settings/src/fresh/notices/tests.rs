@@ -554,3 +554,27 @@ fn custom_notice_resets_guard_against_reinstall_runtime_swap_and_stale_reloads(c
     assert_eq!(writes.load(std::sync::atomic::Ordering::SeqCst), 6);
     view.read_with(cx, |view, _| assert!(!view.notices.attempts.contains_key(&pine_key)));
 }
+
+#[test]
+fn notice_undo_history_is_capped_at_most_and_source_titles_are_localized() {
+    let home = tempfile::tempdir().unwrap();
+    let desk = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    let raw = Snapshot::read(&desk).raw.unwrap();
+    let mut page = Page::default();
+    for index in 0..(super::super::undo::MOST + 10) {
+        let change = Change {
+            from: Arc::clone(&raw),
+            target: Setting::Paused(index % 2 == 0),
+            undo: true,
+        };
+        page.push_older((PAUSED.into(), change));
+    }
+    assert_eq!(page.older.len(), super::super::undo::MOST);
+    let snapshot = Snapshot {
+        sources: sources::available(vec![offer("@north/clock#ring")]),
+        ..Snapshot::default()
+    };
+    let target = Setting::Source(("@north/clock".into(), "ring".into()), Some(true));
+    assert_eq!(target.title(&snapshot, &raw, Lang::Zh).as_ref(), "闹铃");
+    assert_eq!(target.title(&snapshot, &raw, Lang::En).as_ref(), "Alarm");
+}

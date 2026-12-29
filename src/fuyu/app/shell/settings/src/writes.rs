@@ -1,7 +1,10 @@
 use std::{
     collections::VecDeque,
     path::PathBuf,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use crate::Source;
@@ -12,6 +15,7 @@ pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, S
 pub(crate) struct Writes {
     waiting: Mutex<VecDeque<Write>>,
     writing: Mutex<()>,
+    pushed: AtomicU64,
 }
 
 pub(crate) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -21,6 +25,11 @@ pub(crate) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Writes {
     pub fn push(&self, write: Write) {
         lock(&self.waiting).push_back(write);
+        self.pushed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn pushed(&self) -> u64 {
+        self.pushed.load(Ordering::Relaxed)
     }
 
     pub fn next(&self, source: &dyn Source) -> Result<Option<PathBuf>, String> {

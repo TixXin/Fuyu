@@ -191,7 +191,33 @@ impl Review {
             })
             .child(controls)
             .children(rows)
-            .children(summary.extra.map(|message| Text::plain("other", message).size(Size::S)))
+            .children(summary.extra.map(|message| {
+                let ack = (self.shown.omitted > 0).then(|| {
+                    let (shown, view) = (self.shown.clone(), view.clone());
+                    let generation = self.generation;
+                    Button::new("ack-omitted", text(lang, "已知晓", "Got it"))
+                        .size(Size::S)
+                        .on_press(move |_, cx| {
+                            let _ = view.update(cx, |this, cx| {
+                                let Some(review) = &mut this.issues else { return };
+                                if review.open
+                                    && generation == review.generation
+                                    && Arc::ptr_eq(&shown, &review.shown)
+                                    && review.log.acknowledge_omitted(&shown)
+                                {
+                                    cx.notify();
+                                }
+                            });
+                        })
+                });
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(theme.space(Size::S))
+                    .child(div().flex_1().min_w_0().child(Text::plain("other", message).size(Size::S)))
+                    .children(ack)
+            }))
             .into_any_element()
     }
 

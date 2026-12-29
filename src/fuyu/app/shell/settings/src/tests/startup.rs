@@ -88,7 +88,7 @@ fn coming_back_from_the_system_settings_shows_what_was_changed_there(cx: &mut Te
 #[gpui::test]
 fn a_copy_that_cannot_open_at_login_has_no_such_row(cx: &mut TestAppContext) {
     let (told, shown, cx) = show_with(cx, with(None), Target::Page(GENERAL), 980.0);
-    assert!(has(cx, "Reload") && has(cx, "App language"));
+    assert!(!has(cx, "Reload") && has(cx, "Unavailable for this copy") && has(cx, "App language"));
     assert!(!nodes(cx).iter().any(|node| node.role() == Role::Switch && node.label() == Some(ROW)));
     lock(&told.facts).at_login = Some(AtLogin::Off);
     cx.update(|_, cx| shown.update(cx, |shown, cx| shown.reload(cx)));

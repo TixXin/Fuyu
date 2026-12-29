@@ -6,7 +6,18 @@ use super::FreshSettings;
 
 pub(in crate::fresh) struct Heading {
     to: Bounds<Pixels>,
+    screen: Option<String>,
     _way: Task<()>,
+}
+
+impl Heading {
+    pub(in crate::fresh) fn to(&self) -> Bounds<Pixels> {
+        self.to
+    }
+
+    pub(in crate::fresh) fn screen(&self) -> Option<&str> {
+        self.screen.as_deref()
+    }
 }
 
 fn edges(from: Bounds<Pixels>, to: Bounds<Pixels>) -> Edges {
@@ -42,6 +53,7 @@ impl FreshSettings {
             return;
         };
         let motion = Theme::of(cx).motion;
+        let screen = window.display(cx).as_ref().and_then(super::name);
         let still = [window.bounds().size.width, to.size.width].map(|wide| self.still(wide, window, cx));
         let pace = Pace { length: motion.travel, curve: Motion::TRAVEL };
         let _way = cx.spawn_in(window, async move |this, cx| {
@@ -64,6 +76,6 @@ impl FreshSettings {
                 if glides { this.sized(window, cx) } else { window.set_bounds(to, None) }
             });
         });
-        self.heading = Some(Heading { to, _way });
+        self.heading = Some(Heading { to, screen, _way });
     }
 }

@@ -169,6 +169,9 @@ pub struct FreshSettings {
     asking: Task<()>,
     writes: Arc<Writes>,
     writing: Shared<Task<()>>,
+    flushed_secrets: bool,
+    flushing: Option<Shared<Task<()>>>,
+    on_flush: Option<Box<dyn FnOnce(Shared<Task<()>>, &mut App)>>,
     ground: Ground,
     sides: Entity<Sides>,
     is_drawer_out: bool,
@@ -250,14 +253,15 @@ impl FreshSettings {
             }));
             heard.push(cx.on_release(|this, cx| {
                 this.issues = None;
-                this.stage.let_go(cx);
-                let rest = this.rest(cx);
-                cx.background_spawn(async move { rest() }).detach();
+                let pending = this.stage.let_go(cx);
+                let task = this.drain_with(pending, cx);
+                if let Some(report) = this.on_flush.take() {
+                    report(task, cx);
+                }
             }));
             heard.push(cx.on_app_quit(|this, cx| {
-                this.issues = None;
-                this.rest(cx)();
-                async {}
+                let task = this.drain_close(cx);
+                async move { task.await }
             }));
         }
         let mut made = Self {
@@ -311,6 +315,9 @@ impl FreshSettings {
             asking: Task::ready(()),
             writes: Arc::default(),
             writing: Task::ready(()).shared(),
+            flushed_secrets: false,
+            flushing: None,
+            on_flush: None,
             window: window.window_handle(),
             ground: ground
                 .and_then(|id| Ground::find(&id))
@@ -637,9 +644,19 @@ impl FreshSettings {
             );
         let page = div().size_full().flex().flex_col().child(page).children(latest.map(body::docked));
         let beside_list = self.parent() == Some(pages::PLUGIN_LIST);
-        match beside_list.then(|| self.plugin_side(lang, window, cx)).flatten() {
+        let shown = match beside_list.then(|| self.plugin_side(lang, window, cx)).flatten() {
             Some(side) => div().size_full().flex().child(side).child(div().flex_1().min_w_0().h_full().child(page)).into_any_element(),
             None => page.into_any_element(),
+        };
+        if beside_list {
+            let measure = div()
+                .absolute()
+                .inset_0()
+                .px(unit(SideShell::INSET))
+                .child(div().relative().size_full().max_w(unit(body::FORM_WIDTH)).mx_auto().child(self.shelf.measure(cx)));
+            div().relative().size_full().child(measure).child(shown).into_any_element()
+        } else {
+            shown
         }
     }
 }

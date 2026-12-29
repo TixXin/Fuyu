@@ -67,7 +67,9 @@ mod tests {
         assert_eq!(help(Mood::Safe(safe)).safe(), Some(safe));
         assert_eq!(help(Mood::Reopened).safe(), None);
         assert!(!help(Mood::Usual).copy_unrecorded("text"));
-        help(Mood::Usual).reopen(Reopen::Safe);
-        assert!(matches!(inbox.try_recv(), Ok(Event::Reopen(Reopen::Safe))));
+        help(Mood::Usual).reopen(Reopen::Safe(Level::Official));
+        assert!(matches!(inbox.try_recv(), Ok(Event::Reopen(Reopen::Safe(Level::Official)))));
+        help(Mood::Usual).reopen(Reopen::Safe(Level::Nothing));
+        assert!(matches!(inbox.try_recv(), Ok(Event::Reopen(Reopen::Safe(Level::Nothing)))));
     }
 }

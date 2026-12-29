@@ -155,7 +155,7 @@ flowchart LR
 
 ### 3. Markdown 编写规范与自动解析（一份源码多处复用）
 
-发版人仍在 `docs/releases/vX.Y.Z.md` 里写发布说明，只需要在 `### 新功能` / `### 改进` / `### 修复` 下用 `#### <小类名>` 分组，发版脚本自动解析成 `latest.json` 的 `changelog`（并同步填充 `notes` 作为兜底）：
+发版人仍在 `docs/releases/` 下对应版本的文件 里写发布说明，只需要在 `### 新功能` / `### 改进` / `### 修复` 下用 `#### <小类名>` 分组，发版脚本自动解析成 `latest.json` 的 `changelog`（并同步填充 `notes` 作为兜底）：
 
 ```markdown
 ## 更新内容
@@ -320,7 +320,7 @@ flowchart LR
 | 后台更新器与下载进度 | `src/fuyu/app/fuyu/src/update/{desk.rs, wire.rs}` | `Wire::part` 上报字节进度；`State::Downloading` 携带 `Offer` + 进度；支持 `Skip(version)` 与 `Snooze(version)`（持久化跳过版本） |
 | 宿主与提示联动 | `src/fuyu/app/fuyu/src/{greeting.rs, app.rs, plugins/hovers.rs}` | 升级 `about_update` 摘要与双按钮；向 `Island` 注入宿主级 `fuyu#update` 浮笺卡与收起条/展开态更新状态 |
 | 岛收起条与展开底栏 | `src/fuyu/app/shell/ui/src/island/` & `panel.rs` | 新增 `update.rs` 处理收起条更新微章（含刘海对称）与展开底栏胶囊/齿轮微点 |
-| 版本更新弹窗 | `src/fuyu/app/shell/settings/src/update_dialog/`（或独立 `shell/ui` 窗口） | GPUI 居中窗口：顶栏进度/跃迁、大类筛选、小类分组、详情折叠、底栏动作 |
+| 版本更新弹窗 | `src/fuyu/app/shell/settings/src/fresh/update_dialog.rs`（或独立 `shell/ui` 窗口） | GPUI 居中窗口：顶栏进度/跃迁、大类筛选、小类分组、详情折叠、底栏动作 |
 | 全新「关于」页 | `src/fuyu/app/shell/settings/src/fresh/about.rs` | 重构为 Hero 头卡 + 更新中心卡 + 偏好组 + 2×2 资源卡 + 社区衔接 + Colophon |
 | 发版脚本生成结构化日志 | `scripts/release/` & `src/fuyu/app/packaging/` | 解析 `### 大类` / `#### 小类` / `- **标题**：详情` 生成 `latest.json` 的 `changelog`，同时保留 `notes` |
 

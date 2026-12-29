@@ -37,8 +37,10 @@ fn it_says_how_fuyu_was_opened_and_opens_it_the_other_way(cx: &mut TestAppContex
     let page = Target::Page(TROUBLE);
     let (told, _, cx) = show_with(cx, facts(), page, 980.0);
     assert!(has(cx, "Fuyu opened normally") && !has(cx, "Open normally"));
-    press(cx, Role::Button, "Reopen in safe mode");
-    assert_eq!(told.take(), [Said::Reopen(Reopen::Safe)]);
+    press(cx, Role::Button, "Safe mode (official only)");
+    assert_eq!(told.take(), [Said::Reopen(Reopen::Safe(Level::Official))]);
+    press(cx, Role::Button, "Safe mode (no plugins)");
+    assert_eq!(told.take(), [Said::Reopen(Reopen::Safe(Level::Nothing))]);
 }
 
 #[gpui::test]
@@ -47,6 +49,7 @@ fn safe_mode_says_what_is_off_and_why(cx: &mut TestAppContext) {
     let (told, shown, cx) = show_with(cx, safe(Level::Official, true), page(), 980.0);
     assert!(has(cx, Word::ModeOfficial.text(Lang::En)));
     assert!(has(cx, Word::ModeCrashed.text(Lang::En)));
+    assert!(has(cx, "Safe mode (no plugins)") && !has(cx, "Safe mode (official only)"));
     press(cx, Role::Button, "Open normally");
     assert_eq!(told.take(), [Said::Reopen(Reopen::Usual)]);
     *lock(&told.facts) = safe(Level::Nothing, false);
@@ -54,6 +57,9 @@ fn safe_mode_says_what_is_off_and_why(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(has(cx, Word::ModeNothing.text(Lang::En)));
     assert!(has(cx, Word::ModeAsked.text(Lang::En)));
+    assert!(has(cx, "Safe mode (official only)") && !has(cx, "Safe mode (no plugins)"));
+    press(cx, Role::Button, "Safe mode (official only)");
+    assert_eq!(told.take(), [Said::Reopen(Reopen::Safe(Level::Official))]);
 }
 
 #[gpui::test]
@@ -112,7 +118,7 @@ fn when_no_plugin_causes_it_that_is_said(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn plugins_paused_by_safe_mode_can_still_be_searched(cx: &mut TestAppContext) {
+fn safe_mode_blocks_starting_a_search_and_active_steps_list_paused_plugins(cx: &mut TestAppContext) {
     let off = |why| Status::Off { why };
     let mut kept = safe(Level::Nothing, false);
     kept.cards = vec![card("first", off(Some(Why::User)))];
@@ -121,7 +127,12 @@ fn plugins_paused_by_safe_mode_can_still_be_searched(cx: &mut TestAppContext) {
     lock(&told.facts).cards = vec![card("first", off(Some(Why::Paused)))];
     cx.update(|_, cx| shown.update(cx, |shown, cx| shown.reload(cx)));
     cx.run_until_parked();
-    assert!(is_enabled(cx, "Start"));
+    assert!(!is_enabled(cx, "Start"));
+    *lock(&told.facts) = with(Trouble { safe: None, is_running: true, step: Some(1) });
+    lock(&told.facts).cards = vec![card("first", off(Some(Why::Paused)))];
+    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.reload(cx)));
+    cx.run_until_parked();
+    assert!(has(cx, "Paused this round: first"));
 }
 
 #[gpui::test]
@@ -144,6 +155,7 @@ fn exactly_what_is_shown_is_copied(cx: &mut TestAppContext) {
     press(cx, Role::Button, "Copy");
     let there = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(there.as_deref(), Some("- Fuyu 0.5.0"));
+    assert!(has(cx, "Copied to the standard clipboard; could not mark it as unrecorded"));
 }
 
 #[gpui::test]
@@ -268,9 +280,10 @@ async fn the_desk_reports_before_the_plugins_run(_: &mut TestAppContext) {
     let log = folder.join("fuyu.log");
     std::fs::write(&log, "cannot start token=abc123\n").unwrap();
     let desk = Desk::new(Preferences::open(folder.join("settings.json")).0);
-    assert!(desk.reopen(Reopen::Safe).is_err());
+    assert!(desk.reopen(Reopen::Safe(Level::Official)).is_err());
     desk.helper_ready(Arc::new(Copy(log)));
-    assert!(desk.reopen(Reopen::Safe).is_ok());
+    assert!(desk.reopen(Reopen::Safe(Level::Official)).is_ok());
+    assert!(desk.reopen(Reopen::Safe(Level::Nothing)).is_ok());
     let trouble = desk.facts().trouble;
     assert!(trouble.safe.is_some() && !trouble.is_running);
     assert!(desk.search(Step::Begin).await.is_err());

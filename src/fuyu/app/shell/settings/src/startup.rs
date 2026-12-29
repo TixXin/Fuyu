@@ -20,6 +20,10 @@ pub trait LoginItem: Send + Sync + 'static {
     fn now(&self) -> Option<AtLogin>;
 
     fn set(&self, on: bool) -> Result<(), String>;
+
+    fn open_settings(&self) -> bool {
+        false
+    }
 }
 
 impl AtLogin {

@@ -1,3 +1,4 @@
+pub(super) mod confirm;
 pub(super) mod docks;
 pub(super) mod gestures;
 
@@ -70,6 +71,7 @@ const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", docks::PREFIX, "island/c
 pub(super) struct Topics {
     docks: docks::State,
     gestures: gestures::State,
+    pub(in crate::fresh) confirm: Option<confirm::ConfirmAction>,
     done: Option<Done>,
     older: Vec<Done>,
     typed: HashMap<SharedString, Value>,
@@ -135,7 +137,10 @@ impl FreshSettings {
         if self.at == PROVIDERS && !sections.is_empty() && !self.known.facts.hooks.iter().any(|hook| hook.able.len() > 1) {
             let none = Control::Status { text: Word::DefaultsNone.shared(lang), tone: Tone::Dim };
             sections.push(Section {
-                fields: vec![Field::new("defaults/none", Word::DefaultPlugins.shared(lang), none).help(Word::NoHandlersHint.shared(lang))],
+                fields: vec![
+                    Field::new("defaults/none", crate::spec::text(lang, "审批接管", "Approval handlers"), none)
+                        .help(crate::spec::text(lang, "多个插件支持同一 AI 的审批时，在这里挑一个", "When multiple plugins handle approvals for the same AI, choose one here")),
+                ],
                 ..Section::default()
             });
         }
@@ -339,6 +344,14 @@ impl FreshSettings {
         }
         match event {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose_deputy(None, window, cx),
+            FormEvent::Press(key) if desktop::is_remove(key) => {
+                if let Some(id) = desktop::remove_id(key)
+                    && let Some(write) = self.known.remove_desktop_card(id)
+                {
+                    self.tell(write, window, cx);
+                    self.reload(cx);
+                }
+            }
             FormEvent::Press(key) if key.as_ref() == proxy::SAVE => {
                 self.take_topic_typed();
                 let lang = Theme::of(cx).lang;
@@ -403,6 +416,9 @@ impl FreshSettings {
             FormEvent::Change { key, value } if docks::handles(key) => self.choose_dock(key, value, window, cx),
             FormEvent::Change { key, value } => {
                 let lang = Theme::of(cx).lang;
+                if self.intercept_confirm(key, value, window, cx) {
+                    return;
+                }
                 if self.at == pages::MOTION {
                     self.stop_sample(window, cx);
                     if !motion::valid_points(key, value) {
@@ -633,7 +649,7 @@ impl FreshSettings {
         true
     }
 
-    fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let deputy = &mut Arc::make_mut(&mut self.known.facts).deputy;
         deputy.chosen.clone_from(&chosen);
         deputy.lapsed = None;
@@ -714,7 +730,7 @@ impl FreshSettings {
         if self.at == old::WINGS && self.topics.docks.waiting() {
             return false;
         }
-        if self.at == pages::GESTURES && self.gesture_blocks_undo() {
+        if pages::is_tab(&self.at) && self.gesture_blocks_undo() {
             return false;
         }
         self.topics.done.as_ref().is_some_and(|done| pages::is_same_place(&done.page, &self.at) && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
@@ -752,14 +768,14 @@ impl FreshSettings {
 
     pub(super) fn topic_empty(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let (title, hint) = match self.at.as_ref() {
-            PROVIDERS => (Word::NoHandlers, Some(Word::NoHandlersHint)),
+            PROVIDERS => (Word::NoHandlers, Some(crate::spec::text(lang, "装上支持 AI 审批代答、手机远控或审批钩子的插件后，会出现在这里", "Install plugins that support AI approval handling, phone remote approval, or approval hooks to manage them here"))),
             PERMISSIONS => (Word::NoPermissions, None),
             NETWORK => (Word::ReadFailed, None),
             _ => return div().into_any_element(),
         };
         let mut empty = Empty::new("nothing", EmptyKind::Nothing, title.shared(lang));
         if let Some(hint) = hint {
-            empty = empty.hint(hint.shared(lang));
+            empty = empty.hint(hint);
         }
         if self.at == PROVIDERS {
             let this = cx.weak_entity();

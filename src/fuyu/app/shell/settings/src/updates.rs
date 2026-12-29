@@ -1,6 +1,6 @@
 use app_kit::{
     Lang, Opt, Tone,
-    form::{Control, Field, Section},
+    form::{Control, Field, Section, Value},
 };
 use gpui::SharedString;
 
@@ -180,10 +180,12 @@ fn channel(news: &News, lang: Lang) -> Field {
     ];
     let value = if news.beta { BETA } else { STABLE };
     let control = Control::Choice { options, value: value.into(), cards: false };
-    Field::new(CHANNEL, say(("版本通道", "Channel"), lang), control).help(say(
-        ("测试版更早拿到新功能，也更容易出问题", "Beta gets new things earlier and breaks more often"),
-        lang,
-    ))
+    Field::new(CHANNEL, say(("版本通道", "Channel"), lang), control)
+        .default(Value::Text(STABLE.into()))
+        .help(say(
+            ("测试版更早拿到新功能，也更容易出问题", "Beta gets new things earlier and breaks more often"),
+            lang,
+        ))
 }
 
 fn trouble(news: &News, lang: Lang) -> Option<Field> {
@@ -242,5 +244,11 @@ mod tests {
         news.last = Last::Current;
         news.undone = Some(Undone { version: "9.0.0".into(), installed: true });
         assert_eq!(keys(Some(&news)).len(), 4);
+        let channel_field = |beta| {
+            let news = News { beta, ..News::default() };
+            sections(Some(&news), Lang::En).remove(0).fields.into_iter().find(|field| field.key == CHANNEL).unwrap()
+        };
+        assert!(!channel_field(false).changed());
+        assert!(channel_field(true).changed());
     }
 }

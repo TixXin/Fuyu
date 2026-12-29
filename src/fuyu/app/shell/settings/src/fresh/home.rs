@@ -48,6 +48,7 @@ const WIDEST: f32 = super::body::FORM_WIDTH;
 const LONGEST: u32 = 2048;
 
 pub(super) use act::{Act, Does, Poke};
+pub(super) use save::Pending;
 
 pub(super) struct Stage {
     real: Option<gpui::WeakEntity<Island>>,
@@ -293,8 +294,12 @@ impl Stage {
         self.mists.iter().find(|(one, _)| *one == material).map(|(_, image)| Arc::clone(image))
     }
 
-    pub(super) fn let_go(&mut self, cx: &mut App) {
-        self.pending = None;
+    pub(super) fn take_pending(&mut self) -> Option<save::Pending> {
+        self.pending.take()
+    }
+
+    pub(super) fn let_go(&mut self, cx: &mut App) -> Option<save::Pending> {
+        let pending = self.pending.take();
         self.acting = None;
         self.preview(None, cx);
         for (_, image) in std::mem::take(&mut self.mists) {
@@ -309,6 +314,7 @@ impl Stage {
         if let Wall::Picture(image) = std::mem::take(&mut self.wall) {
             cx.drop_image(image, None);
         }
+        pending
     }
 }
 

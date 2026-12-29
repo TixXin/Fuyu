@@ -107,10 +107,10 @@ impl FreshSettings {
         let FormEvent::Change { key, value } = event else { return };
         if let Some((way, switch)) = key.strip_prefix(PLACE).and_then(|place| place.split_once('/')) {
             if let Value::Flag(on) = value {
-                self.place(way, switch, *on, cx);
+                self.place(way, switch, *on, window, cx);
             }
         } else if let (Some(page), Value::Text(side)) = (key.strip_prefix(WING), value) {
-            self.seat(page, side, cx);
+            self.seat(page, side, window, cx);
         } else if let Some((plugin, id)) = commands::parts(key)
             && let Some(command) = self.known.facts.commands.iter().find(|command| command.plugin == plugin && command.id == id)
         {

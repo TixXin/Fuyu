@@ -8,7 +8,7 @@ use gpui::{
     div, px, size,
 };
 
-use super::{Settings, to_the_front};
+use super::{Fresh, Settings, to_the_front};
 
 #[derive(Default)]
 pub(super) enum Prompt {
@@ -65,6 +65,10 @@ impl Settings {
         if current.is_some_and(|window| to_the_front(window, |_, _, _| {}, cx)) {
             return;
         }
+        if let Fresh::Opening(opening) = &mut *self.fresh.borrow_mut() {
+            opening.quit = true;
+            return;
+        }
         if let Some(window) = self.fresh_window()
             && to_the_front(window, |view, _, cx| view.ask_quit(cx), cx)
         {
@@ -93,8 +97,21 @@ impl Settings {
         let slot = self.quit.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
-                slot.replace(Prompt::Open(window));
-                cx.update(|cx| to_the_front(window, |_, _, _| {}, cx));
+                let shown = cx.update(|cx| {
+                    if window.update(cx, |_, _, _| ()).is_err() {
+                        slot.replace(Prompt::Closed);
+                        return false;
+                    }
+                    slot.replace(Prompt::Open(window));
+                    if !to_the_front(window, |_, _, _| {}, cx) {
+                        slot.replace(Prompt::Closed);
+                        return false;
+                    }
+                    true
+                });
+                if !shown {
+                    log::warn!("could not show quit confirmation: window closed while opening");
+                }
             }
             Err(error) => {
                 slot.replace(Prompt::Closed);

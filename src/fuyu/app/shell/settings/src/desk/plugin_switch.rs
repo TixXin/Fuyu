@@ -74,6 +74,10 @@ pub struct PluginSwitches {
 }
 
 impl PluginSwitches {
+    pub fn available(&self) -> bool {
+        self.records.is_some()
+    }
+
     fn record(&self, id: &str) -> Result<&Recorded, SwitchError> {
         self.records.as_ref().ok_or(Unavailable)?.get(id).ok_or(NotInstalled)
     }
