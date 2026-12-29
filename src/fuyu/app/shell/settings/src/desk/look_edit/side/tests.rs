@@ -5,7 +5,7 @@ use app_shell_core::settings::{LookSettings, PRESETS, Side::{Closed, Open, Peek}
 use serde_json::json;
 
 use super::{
-    Dress, FadePreset, LOOK, LookError, Material, Preferences, SideReceipt, SideUndo, Source, Value,
+    Dress, FadePreset, FormValue, LOOK, LookError, Material, Preferences, SideReceipt, SideUndo, Source, Value,
     SideAction::{Fade, Follow, Set},
     SideSave::{ChangedAfterWrite, Rejected, Saved, Unchanged, Undone, Unverified, WriteFailed},
 };
@@ -14,6 +14,10 @@ use crate::{Desk, tests::source::Told};
 const BASE: &str = "look/base";
 const FADE: &str = "look/fade";
 const OPACITY: &str = "look/opacity";
+
+fn color(value: u32) -> FormValue {
+    Text(format!("#{value:06X}").into())
+}
 
 fn setup(initial: Option<Value>) -> (tempfile::TempDir, Desk) {
     let home = tempfile::tempdir().unwrap();
@@ -79,7 +83,7 @@ fn a_missing_closed_table_keeps_the_shipped_overrides_but_an_existing_empty_one_
         let (_home, desk) = setup(initial.clone());
         let old = desk.read_look().unwrap();
         let follows = initial.as_ref().is_some_and(|look| look.get("when_closed").is_some());
-        let plan = old.plan_side(Closed, Set(BASE, &Text("#112233".into()))).unwrap();
+        let plan = old.plan_side(Closed, Set(BASE, &color(0x11_22_33))).unwrap();
         let undo = saved(plan.save(&desk));
         let expected = if follows {
             json!({"base":0x11_22_33})
@@ -134,7 +138,7 @@ fn a_table_created_by_another_window_before_the_write_survives_undo_even_when_em
     for other in [json!({"when_peek":{}}), json!({"when_peek":{"future":{"n":3}},"font":"B"})] {
         let (_home, desk) = setup(None);
         let old = desk.read_look().unwrap();
-        let plan = old.plan_side(Peek, Set(BASE, &Text("#000011".into()))).unwrap();
+        let plan = old.plan_side(Peek, Set(BASE, &color(17))).unwrap();
         desk.kept.set(LOOK, &other).unwrap();
         let undo = saved(plan.save(&desk));
         let mut expected = other.clone();
@@ -208,7 +212,7 @@ fn legacy_fade_only_changes_for_closed_fade_and_returns_exactly_on_undo() {
     });
     let (_home, desk) = setup(Some(initial.clone()));
     let old = desk.read_look().unwrap();
-    for (side, action) in [(Peek, Fade(FadePreset::Off)), (Closed, Set(BASE, &Text("#000001".into())))] {
+    for (side, action) in [(Peek, Fade(FadePreset::Off)), (Closed, Set(BASE, &color(1)))] {
         let undo = saved(old.plan_side(side, action).unwrap().save(&desk));
         assert_eq!(stored(&desk).unwrap()["fade_bar"], json!(false));
         assert!(matches!(undo.undo().result, Undone));
@@ -262,7 +266,7 @@ fn form_dependencies_use_the_side_override_and_detect_changes_before_writing() {
     desk.kept.set(LOOK, &json!({"when_peek":{"fade":false,"fade_start":0.42}})).unwrap();
     assert!(matches!(undo.undo().result, Rejected(LookError::Conflict)));
     let old = desk.read_look().unwrap();
-    let plan = old.plan_side(Peek, Set("look/accent", &Text("#000123".into()))).unwrap();
+    let plan = old.plan_side(Peek, Set("look/accent", &color(0x123))).unwrap();
     desk.kept.set(LOOK, &json!({"accent_from_system":true,"when_peek":{"fade":false,"fade_start":0.42}})).unwrap();
     assert!(matches!(plan.save(&desk).result, Rejected(LookError::Conflict)));
 }
@@ -331,7 +335,7 @@ fn a_write_replaced_during_notification_never_offers_undo_or_writes_again() {
         let (_home, desk) = setup(None);
         let old = desk.read_look().unwrap();
         replace_once(&desk, replacement.clone());
-        let plan = old.plan_side(Peek, Set(BASE, &Text("#000002".into()))).unwrap();
+        let plan = old.plan_side(Peek, Set(BASE, &color(2))).unwrap();
         let receipt = plan.save(&desk);
         if replacement["when_peek"].is_object() {
             assert!(matches!(receipt.result, ChangedAfterWrite));
@@ -361,7 +365,7 @@ fn readback_checks_an_external_change_and_distinguishes_an_unreadable_file() {
             }
         });
         let old = desk.read_look().unwrap();
-        let receipt = old.plan_side(Peek, Set(BASE, &Text("#000001".into()))).unwrap().save(&desk);
+        let receipt = old.plan_side(Peek, Set(BASE, &color(1))).unwrap().save(&desk);
         if readable {
             assert!(matches!(receipt.result, ChangedAfterWrite));
             assert_eq!(receipt.latest.unwrap().settings().on(Peek).base, Some(7));
