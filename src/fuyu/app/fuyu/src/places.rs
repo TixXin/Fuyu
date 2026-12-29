@@ -11,6 +11,8 @@ pub const NAME: &str = match option_env!("FUYU_RELEASE_NAME") {
     Some(name) => name,
     None => DEVELOPING,
 };
+pub const TAKES_OVER: bool = matches!(NAME.as_bytes(), b"com.tixxin.fuyu");
+pub const EDITION_NEXT: bool = matches!(NAME.as_bytes(), b"com.tixxin.fuyu-next");
 pub const BESIDE_THE_INSTALLED: bool = cfg!(debug_assertions) || option_env!("FUYU_RELEASE_NAME").is_none();
 pub const HOME: &str = "FUYU_NEXT_HOME";
 const PLUGINS: &str = "FUYU_NEXT_PLUGINS";

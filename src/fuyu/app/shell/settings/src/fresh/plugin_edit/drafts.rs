@@ -11,6 +11,7 @@ use fuyu_api::{PluginRuntime, Words};
 use gpui::{AnyElement, Context, Entity, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window, div};
 
 use super::{Facts, Failure, FreshSettings, PluginSnapshot, Word, pages, spec, store, undo};
+use crate::fresh::toolbar::Maker;
 
 #[derive(Clone)]
 pub(super) struct Origin {
@@ -116,9 +117,8 @@ impl FreshSettings {
             .map(|(id, issue)| (id.as_str(), issue))
     }
 
-    pub(in crate::fresh) fn draft_entries(&self, lang: Lang, bare: bool, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(in crate::fresh) fn draft_entries(&self, lang: Lang, bare: bool, maker: Maker, cx: &Context<Self>) -> Option<AnyElement> {
         let mut buttons = Vec::new();
-        let maker = self.shelf.filter.maker;
         for (index, group) in [Some(true), Some(false), None].into_iter().enumerate() {
             if !bare && group.is_some_and(|official| !maker.takes(official)) {
                 continue;

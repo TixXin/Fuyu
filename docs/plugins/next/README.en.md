@@ -27,7 +27,7 @@ Use shell variables `SDK` and `APP` in Bash or macOS Terminal, or `$SDK` and `$A
 cargo install --git https://github.com/TixXin/fuyu fuyu-command --locked
 ```
 
-Then run `fuyu plugin new` without `--sdk`: the project takes the SDK straight from this repository, and `Cargo.lock` records the version, so commit it. You can drop `--sdk "$SDK"` from the commands below. The Node SDK is not published yet, so it still needs the source tree and `--sdk`.
+Then run `fuyu plugin new` without `--sdk`: the project takes the SDK straight from this repository, and `Cargo.lock` records the version, so commit it. You can drop `--sdk "$SDK"` from the commands below. Node plugins need no source tree either: the generated project installs [`@fuyu-app/plugin`](https://www.npmjs.com/package/@fuyu-app/plugin) from npm.
 
 ## Rust plugin
 

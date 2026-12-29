@@ -82,7 +82,7 @@ impl Shift {
     }
 }
 
-type Drawn = Box<dyn FnOnce(bool, &mut Window, &mut App) -> AnyElement>;
+type Drawn = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
 type DrawnSheet = Box<dyn FnOnce(&Rc<Theme>, &mut Window, &mut App) -> AnyElement>;
 
 #[derive(IntoElement)]
@@ -240,38 +240,52 @@ impl RenderOnce for SideShell {
         );
         let in_drawer = slid > 0.0 || sides.read(cx).is_drawer_open();
         let open = sides.read(cx).is_open();
-        let expanded = on_left + on_right;
-        let compact = !in_drawer && !open && spare > expanded;
-        let align_right = rail.is_none();
-        let (draw, left, right, width) = if compact {
-            (rail, rail_left, rail_right, Self::RAIL)
-        } else {
-            (sidebar, on_left, on_right, Self::SIDE)
+        let compact = !open && spare > on_left + on_right;
+        let (left, right) = if compact { (rail_left, rail_right) } else { (on_left, on_right) };
+        let active_right = match (left > 0.0, right > 0.0) {
+            (true, false) => false,
+            (false, true) => true,
+            _ => at_right,
         };
-        let place_right = if in_drawer || left == right { at_right } else { right > left };
-        let content = draw.filter(|_| open || in_drawer || left + right > 0.0).map(|draw| draw(place_right, window, cx));
-        let (inline, inside) = if in_drawer { (None, content) } else { (content, None) };
-        let navigation = inline.map(|child| {
-            let fade = (left - right).abs();
-            div()
-                .id(if compact { "rail" } else { "sidebar" })
-                .role(Role::Navigation)
-                .aria_label(name.clone())
-                .when(!compact, |made| made.key_context(sides::PAGES))
-                .absolute()
-                .top(unit(OVER_SIDEBAR))
-                .bottom_0()
-                .map(|made| if place_right && align_right { made.right_0() } else { made.left_0() })
-                .w(unit(width))
-                .opacity(if open { fade } else { fade.min((expanded - spare).abs()) })
-                .child(child)
-        });
-        let (left_nav, right_nav) = if place_right { (None, navigation) } else { (navigation, None) };
-        let beside = |width, nav| div().relative().flex_none().w(unit(width)).h_full().overflow_hidden().children(nav);
-        let left_side = beside(wide(on_left, rail_left), left_nav);
-        let right_side = beside(wide(on_right, rail_right), right_nav);
+        let settled = |side: AnyElement, active: bool| {
+            if active { side } else { scope(Rc::clone(&theme), side).still().into_any_element() }
+        };
+        let mut beside = |right: bool, shown: f32, narrowed: f32| {
+            let active = !in_drawer && right == active_right;
+            let inside = (shown > 0.0 || active && open).then(|| {
+                let live = active && !compact;
+                div()
+                    .id(("sidebar", usize::from(right)))
+                    .when(live, |made| made.role(Role::Navigation).aria_label(name.clone()).key_context(sides::PAGES))
+                    .absolute()
+                    .top(unit(OVER_SIDEBAR))
+                    .bottom_0()
+                    .map(|made| if right && rail.is_none() { made.right_0() } else { made.left_0() })
+                    .w(unit(Self::SIDE))
+                    .opacity(shown)
+                    .children(sidebar.as_ref().map(|draw| settled(draw(right, window, cx), live)))
+                    .when(!live, |made| made.child(div().absolute().inset_0().occlude()))
+            });
+            let icons = rail.as_ref().filter(|_| narrowed > 0.0 && slid <= 0.5).map(|draw| {
+                let live = active && compact;
+                div()
+                    .id(("rail", usize::from(right)))
+                    .when(live, |made| made.role(Role::Navigation).aria_label(name.clone()))
+                    .absolute()
+                    .top(unit(OVER_SIDEBAR))
+                    .bottom_0()
+                    .left_0()
+                    .w(unit(Self::RAIL))
+                    .opacity(narrowed)
+                    .child(settled(draw(right, window, cx), live))
+                    .when(!live, |made| made.child(div().absolute().inset_0().occlude()))
+            });
+            div().relative().flex_none().w(unit(wide(shown, narrowed))).h_full().overflow_hidden().children(inside).children(icons)
+        };
+        let (left_side, right_side) = (beside(false, on_left, rail_left), beside(true, on_right, rail_right));
         let drawer = in_drawer.then(|| {
             let close = sides.clone();
+            let inside = sidebar.as_ref().map(|draw| draw(at_right, window, cx));
             let away = unit(gap - (Self::SIDE + gap * 5.0) * (1.0 - slid));
             let scrim = div().id("scrim").absolute().inset_0().occlude().bg(gpui::black().opacity(SCRIM * slid))
                 .on_click(move |_, _, cx| {

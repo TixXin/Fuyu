@@ -16,7 +16,7 @@ use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 use self::feedback::{Notice, Outcome};
 use self::values::Intent;
 use app_shell_core::settings::Side;
-use super::{FreshSettings, pages::{is_look, is_tab}, undo::MOST};
+use super::{FreshSettings, pages::{is_look, is_tab}, try_update::TryUpdate, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
     writes::Write,
@@ -337,7 +337,7 @@ impl FreshSettings {
             let (comfort, fonts) = cx.background_spawn(async move {
                 (app_shell_native::comfort(), text.map(|text| look::listed(text.all_font_names())))
             }).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 let changed = fonts.is_some() || this.appearance.comfort != Some(comfort);
                 this.appearance.comfort = Some(comfort);
                 if let Some(fonts) = fonts {

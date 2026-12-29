@@ -6,7 +6,7 @@ use gpui::{App, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, SharedS
 use super::{FreshSettings, Known, Panel, Word, docks, gestures, pages, plugin_restore, restore_scope};
 use crate::{
     SaveId, SaveOutcome,
-    fresh::{general::{Change, Setting, SHOW}, panels::Panels, undo::UndoOf},
+    fresh::{general::{Change, Setting, SHOW}, panels::Panels, try_update::TryUpdate, undo::UndoOf},
     language, pages::GENERAL,
 };
 use app_kit::input::EditorFocus;
@@ -258,7 +258,7 @@ impl FreshSettings {
         cx.spawn_in(window, async move |this, cx| {
             writing.await;
             cx.background_executor().timer(frame).await;
-            let _ = this.update_in(cx, |view, window, cx| {
+            this.try_update_in(cx, |view, window, cx| {
                 let list = &mut view.panels.list;
                 if list.panel != Panel::Changed || list.general.number != number {
                     return;

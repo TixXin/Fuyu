@@ -10,7 +10,7 @@ use fuyu_api::{BlockKind, SettingKind};
 use futures::{FutureExt, future::Shared};
 use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Task, Window};
 
-use super::{FreshSettings, SIZES, home, notices, pages};
+use super::{FreshSettings, SIZES, home, notices, pages, try_update::TryUpdate};
 use crate::{
     Source, Word, option_load::{OptionForm, OptionLoad}, pages as old, spec,
     view_mount::{ViewForm, ViewMount}, writes::Write,
@@ -148,7 +148,7 @@ impl FreshSettings {
         self.writing = cx.spawn(async move |this, cx| {
             before.await;
             let written = cx.background_spawn(async move { writes.next(source.as_ref()) }).await;
-            let _ = this.update(cx, |this, cx| match written {
+            this.try_update(cx, |this, cx| match written {
                 Ok(None) => {}
                 Ok(Some(aside)) => this.say_problem(Word::SetAside, &aside.display().to_string(), cx),
                 Err(why) => {
@@ -175,7 +175,7 @@ impl FreshSettings {
         self.writing = cx.spawn_in(window, async move |this, cx| {
             before.await;
             if let Ok(result) = answer.await {
-                let _ = this.update_in(cx, |this, window, cx| reply(this, result, window, cx));
+                this.try_update_in(cx, |this, window, cx| reply(this, result, window, cx));
             }
         }).shared();
     }

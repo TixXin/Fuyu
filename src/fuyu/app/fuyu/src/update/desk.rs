@@ -19,7 +19,7 @@ use app_shell_settings::{
 use app_system_base::clock::wall_ms;
 use semver::Version;
 
-use super::{DATA_FORMAT, confirm, runs, setup::{Setup, VERSION}, waits_to_be_confirmed};
+use super::{DATA_FORMAT, confirm, runs, setup::{Setup, TAG, VERSION}, waits_to_be_confirmed};
 
 const EVERY: Duration = Duration::from_secs(3600);
 const AGAIN: [Duration; 3] = [Duration::from_secs(60), Duration::from_secs(300), Duration::from_secs(900)];
@@ -29,7 +29,7 @@ pub(super) const PLATFORMS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"
 pub(super) const PLATFORMS: [&str; 2] = ["darwin-aarch64-app", "darwin-aarch64"];
 #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
 pub(super) const PLATFORMS: [&str; 2] = ["darwin-x86_64-app", "darwin-x86_64"];
-const RELEASES: &str = "https://github.com/TixXin/fuyu/releases/tag/v";
+const RELEASES: &str = "https://github.com/TixXin/fuyu/releases/tag/";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Said {
@@ -465,7 +465,7 @@ impl<O: Outside> Desk<O> {
                 }
             }
             (Ask::Browse(version), State::Portable(shown)) if version == shown => {
-                if let Err(error) = self.outside.browse(&format!("{RELEASES}{version}")) {
+                if let Err(error) = self.outside.browse(&format!("{RELEASES}{TAG}{version}")) {
                     log::warn!("the download page does not open: {error}");
                 }
             }

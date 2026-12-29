@@ -3,7 +3,7 @@ use std::{cell::RefCell, rc::Rc};
 use gpui::{AppContext, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, TestAppContext, VisualTestContext, size};
 
 use super::*;
-use crate::testing::{Log, Seen, show};
+use crate::{button::Button, testing::{Log, Seen, show}};
 
 #[gpui::test]
 fn the_sidebar_hides_and_a_hidden_one_opens_on_the_side_it_moves_to(cx: &mut TestAppContext) {
@@ -37,6 +37,34 @@ fn the_sidebar_hides_and_a_hidden_one_opens_on_the_side_it_moves_to(cx: &mut Tes
     assert_eq!(drawn.borrow().iter().find(|on_right| !**on_right), None);
     assert!(!drawn.borrow().is_empty());
     assert_eq!(log.take(), [(false, false), (true, true)]);
+}
+
+#[gpui::test]
+fn a_shortcut_in_the_sidebar_works_once_while_it_changes_sides(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let heard = log.clone();
+    let sides = cx.update(|cx| cx.new(|cx| Sides::new(true, false, cx)));
+    let given = sides.clone();
+    let cx = show(cx, move |_, _| {
+        let heard = heard.clone();
+        SideShell::new(&given, Ground::SoftDark).sidebar("页面", move |on_right, _, _| {
+            let heard = heard.clone();
+            Button::undo("undo", "撤销", "Ctrl+Z").on_press(move |_, _| heard.add(on_right))
+        })
+    });
+    cx.simulate_resize(size(px(980.0), px(420.0)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    for on_right in [true, false] {
+        cx.update(|_, cx| sides.update(cx, |sides, cx| sides.put(on_right, cx)));
+        cx.wait(40);
+        cx.redraw();
+        let (left, right) = cx.update(|window, cx| sides.read(cx).shown(window, cx));
+        assert!(left > 0.0 && right > 0.0, "{left} {right}");
+        cx.keys("secondary-z");
+        assert_eq!(log.take(), [on_right]);
+        cx.wait(1000);
+    }
 }
 
 fn embedded(cx: &mut TestAppContext, open: bool) -> (Log<(bool, bool)>, &mut VisualTestContext) {

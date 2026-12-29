@@ -27,7 +27,7 @@
 cargo install --git https://github.com/TixXin/fuyu fuyu-command --locked
 ```
 
-之后 `fuyu plugin new` 不带 `--sdk`，生成的项目直接从这个仓库取开发包，版本记在 `Cargo.lock` 里，记得一起提交。下面命令里的 `--sdk "$SDK"` 可以去掉。Node 开发包还没发布，仍要下载源码并带 `--sdk`。
+之后 `fuyu plugin new` 不带 `--sdk`，生成的项目直接从这个仓库取开发包，版本记在 `Cargo.lock` 里，记得一起提交。下面命令里的 `--sdk "$SDK"` 可以去掉。Node 插件也一样不用下载源码：生成的项目从 npm 装 [`@fuyu-app/plugin`](https://www.npmjs.com/package/@fuyu-app/plugin)。
 
 ## Rust 插件
 

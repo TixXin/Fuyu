@@ -15,11 +15,11 @@ use app_shell_core::{
     wing::WingSettings,
 };
 use futures::FutureExt;
-use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, div};
+use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, Task, div};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use super::{FreshSettings, GROUND, body::headed, undo::UndoOf};
+use super::{FreshSettings, GROUND, body::headed, try_update::TryUpdate, undo::UndoOf};
 use crate::{MacSettings, Word};
 
 const LARGEST: u64 = 4 << 20;
@@ -152,6 +152,7 @@ pub(super) struct Carry {
     before: Option<Vec<(String, Option<Value>)>>,
     said: Option<(Word, Tone)>,
     is_saving: bool,
+    picking: Option<Task<()>>,
 }
 
 impl Carry {
@@ -252,27 +253,27 @@ impl FreshSettings {
         let folder = std::env::home_dir().unwrap_or_default();
         let chosen = cx.prompt_for_new_path(&folder, Some(FILE));
         let kept = self.kept.clone();
-        self.asking = cx.spawn(async move |this, cx| {
+        self.carry.picking = Some(cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(path))) = chosen.await else { return };
             let done = cx.background_spawn(async move {
                 let bytes = serde_json::to_vec_pretty(&collect(&kept)).map_err(|error| error.to_string())?;
                 std::fs::write(path, bytes).map_err(|error| error.to_string())
             }).await;
-            let _ = this.update(cx, |this, cx| match done {
+            this.try_update(cx, |this, cx| match done {
                 Ok(()) => this.say_carry(Word::CarryWritten, Tone::Good, cx),
                 Err(why) => this.say_problem(Word::NotSaved, &why, cx),
             });
-        });
+        }));
     }
 
     fn carry_in(&mut self, cx: &mut Context<Self>) {
         let chosen = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
-        self.asking = cx.spawn(async move |this, cx| {
+        self.carry.picking = Some(cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = chosen.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
             let read = cx.background_spawn(async move { load(&path) }).await;
-            let _ = this.update(cx, |this, cx| this.offer(read, cx));
-        });
+            this.try_update(cx, |this, cx| this.offer(read, cx));
+        }));
     }
 
     fn offer(&mut self, read: Result<Sheet, Word>, cx: &mut Context<Self>) {

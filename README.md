@@ -77,6 +77,17 @@
   </p>
 </div>
 
+## 两个版本，下载哪个
+
+| | 浮屿（正式版） | 浮屿 纯 Rust 新版（抢先试用） |
+|---|---|---|
+| 装到电脑上的名字 | Fuyu | Fuyu Next |
+| 适合 | 日常使用，功能齐全 | 尝鲜、写新版插件 |
+| 功能 | 内置功能加插件市场 | 功能都由插件提供；插件市场刚开张，现在还是空的 |
+| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)） |
+
+两个版本可以同时装，程序、数据和自动更新各管各的。同时开着时屏幕顶上会有两座岛。本页其余内容说的是正式版。
+
 ## 这是什么
 
 浮屿（Fuyu）是一座轻量、无边框、始终置顶的悬浮岛。平时收在屏幕顶部，需要时展开，用完自动收回。常用的东西都放在岛上，不用为了看一眼信息来回切窗口。

@@ -25,7 +25,6 @@ use crate::{
     Word, desktop, island,
     pages::{DESKTOP, GENERAL, LAYOUT, MARKET, TRAY},
     tray,
-    search::text::Query,
 };
 
 const OUTDENT: f32 = 8.0;
@@ -45,13 +44,14 @@ impl Places {
         let heard = vec![
             cx.subscribe_in(&search, window, |this, _, sent: &InputSent, window, cx| match sent {
                 InputSent::Entered(_) => {
-                    this.places.table.update(cx, |table, cx| table.focus_first(window, cx));
+                    this.focus_places(window, cx);
                 }
-                InputSent::Text(text) if this.places.query != *text => {
-                    this.places.query = text.clone();
-                    this.show_places(cx);
+                InputSent::Text(text) => {
+                    if let Some(places) = &mut this.places && places.query != *text {
+                        places.query = text.clone();
+                        this.show_places(cx);
+                    }
                 }
-                InputSent::Text(_) => {}
             }),
             cx.subscribe_in(&table, window, |this, _, event: &SwitchEvent, window, cx| this.placed(event, window, cx)),
         ];
@@ -62,7 +62,7 @@ impl Places {
         self.search.update(cx, |search, cx| search.respec(looks(Word::PlacesSearch, lang), window, cx));
     }
 
-    pub(super) fn back(&self, window: &mut Window, cx: &mut App) {
+    fn back(&self, window: &mut Window, cx: &mut App) {
         self.table.update(cx, |table, cx| table.focus_first(window, cx));
     }
 
@@ -98,10 +98,10 @@ fn go_to(this: &WeakEntity<FreshSettings>, page: &'static str) -> impl Fn(&mut W
 
 impl FreshSettings {
     pub(super) fn show_places(&mut self, cx: &mut Context<Self>) {
+        let Some(places) = &self.places else { return };
         let lang = Theme::of(cx).lang;
-        let query = Query::new(&self.places.query, &self.shelf.spells);
-        let made = rows::made(&self.known, query.as_ref(), lang, |title| self.order_of(title, lang));
-        self.places.rest = made.rest;
+        let query = self.spelling.query(&places.query);
+        let made = rows::made(&self.known, query.as_ref(), lang, |title| self.spelling.order(title, lang));
         let spec = SwitchTableSpec {
             name: pages::title(LAYOUT, &self.known.facts.cards, lang, &self.panels.layout),
             head: Word::PlacesPlugin.shared(lang),
@@ -113,7 +113,10 @@ impl FreshSettings {
             opens: Word::PlacesOpens.shared(lang),
             empty: Some(self.places_empty(made.all, lang, cx)),
         };
-        self.places.table.update(cx, |table, cx| table.respec(spec, cx));
+        if let Some(places) = &mut self.places {
+            places.rest = made.rest;
+            places.table.update(cx, |table, cx| table.respec(spec, cx));
+        }
     }
 
     fn places_empty(&self, all: usize, lang: Lang, cx: &Context<Self>) -> Draw {
@@ -124,7 +127,9 @@ impl FreshSettings {
                 let this = this.clone();
                 let clear = Button::new("clear", Word::ClearSearch.shared(lang)).on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| {
-                        this.places.clear(window, cx);
+                        if let Some(places) = &mut this.places {
+                            places.clear(window, cx);
+                        }
                         this.show_places(cx);
                     });
                 });
@@ -305,30 +310,30 @@ impl FreshSettings {
 
     pub(super) fn places_page(&self, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
-        if !self.loaded {
+        let Some(places) = self.places.as_ref().filter(|_| self.loaded) else {
             return Empty::new("loading", EmptyKind::Loading, "").rows(6).carded().into_any_element();
-        }
-        let table = self.places.table.clone();
+        };
+        let table = places.table.clone();
         let search = div()
             .flex_none()
             .w_full()
             .flex()
             .items_center()
             .gap(unit(4.0))
-            .child(div().flex_1().min_w_0().child(self.places.search.clone()))
+            .child(div().flex_1().min_w_0().child(places.search.clone()))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "down" && !event.keystroke.modifiers.modified() && table.update(cx, |table, cx| table.focus_first(window, cx)) {
                     cx.stop_propagation();
                 }
             });
-        let rest = (self.places.rest > 0 && self.places.query.is_empty()).then(|| {
+        let rest = (places.rest > 0 && places.query.is_empty()).then(|| {
             let off = self.known.facts.cards.iter().filter(|card| matches!(card.status, app_kernel::Status::Off { .. })).count();
-            let words = if off > 0 { Word::PlacesOff.text(lang).replace("{}", &off.to_string()) } else if self.places.rest == 1 { Word::PlacesRestOne.text(lang).to_owned() } else { Word::PlacesRest.text(lang).replace("{}", &self.places.rest.to_string()) };
+            let words = if off > 0 { Word::PlacesOff.text(lang).replace("{}", &off.to_string()) } else if places.rest == 1 { Word::PlacesRestOne.text(lang).to_owned() } else { Word::PlacesRest.text(lang).replace("{}", &places.rest.to_string()) };
             let to = cx.weak_entity();
             let open = (off > 0).then(|| Button::new("to-plugins", Word::ToPlugins.shared(lang)).size(Size::S).on_press(move |window, cx| {
                 let _ = to.update(cx, |this, cx| {
                     this.enter(pages::PLUGIN_LIST.into(), window, cx);
-                    this.shelf.filter = super::plugins::Filter { state: super::plugins::State::Off, ..Default::default() };
+                    this.shelf.show_switched_off();
                 });
             }));
             div().flex_none().pt(theme.space(Size::S)).border_t_1().border_color(theme.colors.line).flex().items_center().gap(theme.space(Size::M))
@@ -343,7 +348,7 @@ impl FreshSettings {
             .gap(theme.space(Size::M))
             .child(search)
             .children(self.places_notes(theme, cx))
-            .child(div().flex_1().min_h_0().mx(unit(-OUTDENT)).child(self.places.table.clone()))
+            .child(div().flex_1().min_h_0().mx(unit(-OUTDENT)).child(places.table.clone()))
             .children(rest)
             .children(self.topic_feedback(theme, cx));
         div()
@@ -358,6 +363,14 @@ impl FreshSettings {
 
 impl FreshSettings {
     pub fn focus_places(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.places.back(window, cx);
+        if let Some(places) = &self.places {
+            places.back(window, cx);
+        }
+    }
+
+    pub(super) fn open_places(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at == LAYOUT && self.places.is_none() {
+            self.places = Some(Places::new(Theme::of(cx).lang, window, cx));
+        }
     }
 }

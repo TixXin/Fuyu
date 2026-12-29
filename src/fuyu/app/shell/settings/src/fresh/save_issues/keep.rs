@@ -11,6 +11,7 @@ use super::{FreshSettings, GENERAL, Known, Review, SaveId, SaveSnapshot, Setting
 use crate::{
     AtLogin, Source,
     desk::save_issues::{KeepResult, Preference},
+    fresh::try_update::TryUpdate,
     spec::text,
 };
 
@@ -130,7 +131,7 @@ impl FreshSettings {
             }
             let check = attempt.clone();
             let result = cx.background_spawn(async move { check.confirm(&*source) }).await;
-            let _ = this.update_in(cx, |this, window, cx| this.finish_keep(&attempt, result, window, cx));
+            this.try_update_in(cx, |this, window, cx| this.finish_keep(&attempt, result, window, cx));
         }).detach();
     }
 

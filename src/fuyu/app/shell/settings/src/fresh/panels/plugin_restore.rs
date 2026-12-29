@@ -12,7 +12,7 @@ use gpui::{Context, SharedString, WeakFocusHandle, Window};
 use super::{Again, Before, FreshSettings, Known, Panel, Panels, Word, docks, gestures, pages};
 use crate::{
     PluginSnapshot,
-    fresh::{plugin_edit::{State, sidebar::{Row, Trouble}}, undo::UndoOf},
+    fresh::{plugin_edit::{State, sidebar::{Row, Trouble}}, try_update::TryUpdate, undo::UndoOf},
 };
 
 type Latest = HashMap<String, PluginSnapshot>;
@@ -292,7 +292,7 @@ impl FreshSettings {
             if let Some(looking) = looking {
                 looking.await;
             }
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 if this.panels.restore.operation == operation {
                     this.restore_next(window, cx);
                 }

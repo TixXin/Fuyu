@@ -70,6 +70,7 @@ pub enum Welcome {
     Idle,
     Hello,
     Tour { expanded: bool },
+    Fresh { tour: Option<bool> },
     Choose {
         profiles: Vec<String>,
         choices: Vec<(String, Option<bool>)>,
@@ -332,6 +333,23 @@ impl Arrival {
                 card.button(Action::Trouble, trouble);
             }
             Welcome::Safe => return None,
+            Welcome::Fresh { tour: None } => {
+                card.title = text("欢迎使用浮屿", "Welcome to Fuyu");
+                line("插件市场刚开张，插件会陆续上架。", "The plugin market has just opened. Plugins will arrive over time.");
+                card.button(Action::Tour, text("看看用法", "Take a tour"));
+                card.button(Action::Market, market);
+                card.button(Action::File, file);
+                card.button(Action::Empty, text("开始使用", "Get started"));
+            }
+            Welcome::Fresh { tour: Some(expanded) } => {
+                card.title = text("试试展开和收起", "Try opening and closing");
+                line("鼠标移到岛上就能展开。移开会收起。", "Point at the island to open it. Move away to close it.");
+                line("点齿轮改外观。点托盘图标可以再打开引导。", "Use the gear to change the look. Open this guide again from the tray.");
+                card.demo = Some(*expanded);
+                card.button(Action::Preview, if *expanded { text("演示收起", "Preview closing") } else { text("演示展开", "Preview opening") });
+                card.button(Action::Back, back);
+                card.button(Action::Empty, text("开始使用", "Get started"));
+            }
             Welcome::Hello => {
                 card.title = text("欢迎使用浮屿", "Welcome to Fuyu");
                 line("选几个插件开始。跳过会自动安装默认插件。", "Choose plugins to start. Skipping installs the defaults.");
@@ -440,7 +458,7 @@ impl Arrival {
                     Inventory::None => {
                         card.icon = Some(("grid-2x2-plus", Tone::Accent));
                         card.title = text("给浮屿装几个插件", "Add plugins to Fuyu");
-                        line("所有功能都以插件形式按需安装，去市场挑几个顺手的工具吧。", "Every feature is a lightweight plugin. Pick the tools you use from the market.");
+                        line("功能以插件形式按需安装。市场上架后就能装。", "Features come as plugins. Install them as they reach the market.");
                         card.button(Action::Market, market);
                         if !self.chosen {
                             card.button(Action::Guide, guide);

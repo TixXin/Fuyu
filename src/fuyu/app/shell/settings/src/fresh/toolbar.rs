@@ -242,15 +242,15 @@ impl FreshSettings {
 
     fn read_node_cache(&mut self, cx: &mut Context<Self>) {
         let Some(manager) = self.source.node_manager() else { return };
-        if self.market.node.loading_cache {
+        if self.node.loading_cache {
             return;
         }
-        self.market.node.loading_cache = true;
+        self.node.loading_cache = true;
         cx.spawn(async move |this, cx| {
             let result = cx.background_spawn(async move { manager.cache().await }).await;
             let _ = this.update(cx, |this, cx| {
-                this.market.node.loading_cache = false;
-                this.market.node.cache = Some(result);
+                this.node.loading_cache = false;
+                this.node.cache = Some(result);
                 cx.notify();
             });
         }).detach();
@@ -258,18 +258,18 @@ impl FreshSettings {
 
     pub(super) fn prepare_node(&mut self, cx: &mut Context<Self>) {
         let Some(manager) = self.source.node_manager() else { return };
-        if self.market.node.busy || self.node_unsupported() || !app_kernel::supports_runtime(PluginRuntime::Node) {
+        if self.node.busy || self.node_unsupported() || !app_kernel::supports_runtime(PluginRuntime::Node) {
             return;
         }
-        self.market.node.busy = true;
-        self.market.node.note = None;
+        self.node.busy = true;
+        self.node.note = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx.background_spawn(async move { manager.prepare().await }).await;
             let _ = this.update(cx, |this, cx| {
-                this.market.node.busy = false;
+                this.node.busy = false;
                 let lang = Theme::of(cx).lang;
-                this.market.node.note = Some(match result {
+                this.node.note = Some(match result {
                     Ok(version) => (format!("{} · {version}", say(lang, ("Node 已就绪", "Node is ready"))).into(), Tone::Good),
                     Err(why) => (node_failure_text(why, lang), Tone::Warn),
                 });
@@ -282,7 +282,7 @@ impl FreshSettings {
 
     fn import_node(&mut self, cx: &mut Context<Self>) {
         let Some(manager) = self.source.node_manager() else { return };
-        if self.market.node.busy || self.node_unsupported() || !app_kernel::supports_runtime(PluginRuntime::Node) {
+        if self.node.busy || self.node_unsupported() || !app_kernel::supports_runtime(PluginRuntime::Node) {
             return;
         }
         let chosen = cx.prompt_for_paths(PathPromptOptions {
@@ -291,15 +291,15 @@ impl FreshSettings {
             multiple: false,
             prompt: None,
         });
-        self.market.node.asking = Some(cx.spawn(async move |this, cx| {
+        self.node.asking = Some(cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = chosen.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
             let started = this.update(cx, |this, cx| {
-                if this.market.node.busy {
+                if this.node.busy {
                     return false;
                 }
-                this.market.node.busy = true;
-                this.market.node.note = None;
+                this.node.busy = true;
+                this.node.note = None;
                 cx.notify();
                 true
             });
@@ -308,9 +308,9 @@ impl FreshSettings {
             }
             let result = cx.background_spawn(async move { manager.import(path).await }).await;
             let _ = this.update(cx, |this, cx| {
-                this.market.node.busy = false;
+                this.node.busy = false;
                 let lang = Theme::of(cx).lang;
-                this.market.node.note = Some(match result {
+                this.node.note = Some(match result {
                     Ok(version) => (format!("{} · {version}", say(lang, ("离线导入成功", "Offline import complete"))).into(), Tone::Good),
                     Err(why) => (node_failure_text(why, lang), Tone::Warn),
                 });
@@ -323,19 +323,19 @@ impl FreshSettings {
 
     fn remove_node_cache(&mut self, cx: &mut Context<Self>) {
         let Some(manager) = self.source.node_manager() else { return };
-        let Some(Ok(cache)) = self.market.node.cache.as_ref().copied() else { return };
-        if self.market.node.busy || !cache.removable {
+        let Some(Ok(cache)) = self.node.cache.as_ref().copied() else { return };
+        if self.node.busy || !cache.removable {
             return;
         }
-        self.market.node.busy = true;
-        self.market.node.note = None;
+        self.node.busy = true;
+        self.node.note = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx.background_spawn(async move { manager.remove(&cache).await }).await;
             let _ = this.update(cx, |this, cx| {
-                this.market.node.busy = false;
+                this.node.busy = false;
                 let lang = Theme::of(cx).lang;
-                this.market.node.note = Some(match result {
+                this.node.note = Some(match result {
                     Ok(()) => (say(lang, ("已清理 Node 缓存", "Node cache cleared")), Tone::Good),
                     Err(why) => (node_failure_text(why, lang), Tone::Warn),
                 });
@@ -356,7 +356,7 @@ impl FreshSettings {
             snapshot.phase,
             NodePhase::Waiting | NodePhase::Downloading { .. } | NodePhase::Importing | NodePhase::Verifying | NodePhase::Extracting
         );
-        let busy = self.market.node.busy || in_flight;
+        let busy = self.node.busy || in_flight;
         let (status, tone, progress) = match snapshot.phase {
             NodePhase::Missing => (say(lang, ("尚未安装", "Not installed")), Tone::Dim, None),
             NodePhase::Waiting => (say(lang, ("正在准备", "Getting ready")), Tone::Info, None),
@@ -382,7 +382,7 @@ impl FreshSettings {
         });
         let waiting_hint = (self.has_node_unavailable() && !unsupported)
             .then(|| say(lang, ("有插件等待 Node 环境，准备后会自动唤醒", "Plugins are waiting for Node and will wake automatically")));
-        let cache_line = self.market.node.cache.as_ref().map(|result| match result {
+        let cache_line = self.node.cache.as_ref().map(|result| match result {
             Ok(cache) if cache.bytes == 0 => (say(lang, ("无缓存文件", "No cached files")), Tone::Dim),
             Ok(cache) if cache.removable => (
                 format!("{} {:.1} MB", say(lang, ("缓存大小", "Cache size")), mb(cache.bytes)).into(),
@@ -403,7 +403,7 @@ impl FreshSettings {
             ),
             Err(why) => (node_failure_text(*why, lang), Tone::Warn),
         });
-        let removable = matches!(self.market.node.cache, Some(Ok(cache)) if cache.removable);
+        let removable = matches!(self.node.cache, Some(Ok(cache)) if cache.removable);
         let prepare_word = if matches!(snapshot.phase, NodePhase::Failed(_)) {
             say(lang, ("重试准备", "Retry setup"))
         } else if snapshot.phase == NodePhase::Ready && self.has_node_unavailable() {
@@ -455,7 +455,7 @@ impl FreshSettings {
                 .children(waiting_hint.map(|hint| Text::plain("node-waiting", hint).size(Size::Xs).paint(Tone::Warn).lines(2)))
                 .children(package_line.map(|line| Text::plain("node-pkg", line).size(Size::Xs).paint(Tone::Dim)))
                 .children(cache_line.map(|(line, tone)| Text::plain("node-cache", line).size(Size::Xs).paint(tone).lines(2)))
-                .children(self.market.node.note.as_ref().map(|(note, tone)| Text::plain("node-note", note.clone()).size(Size::Xs).paint(*tone).lines(3)))
+                .children(self.node.note.as_ref().map(|(note, tone)| Text::plain("node-note", note.clone()).size(Size::Xs).paint(*tone).lines(3)))
                 .child(actions)
                 .into_any_element(),
         )
@@ -525,7 +525,7 @@ impl FreshSettings {
 
     pub(super) fn check_button(&self, shop: &Shop, lang: Lang, cx: &Context<Self>) -> Button {
         let this = cx.weak_entity();
-        Button::new("check", Word::ShopCheck.shared(lang)).icon("refresh-cw").busy(shop.is_checking || self.market.checking).on_press(move |_, cx| {
+        Button::new("check", Word::ShopCheck.shared(lang)).icon("refresh-cw").busy(shop.is_checking || self.market.is_checking()).on_press(move |_, cx| {
             let _ = this.update(cx, |this, cx| this.do_in_market(None, |source| source.check_market(), cx));
         })
     }

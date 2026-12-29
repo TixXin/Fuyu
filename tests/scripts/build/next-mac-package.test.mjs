@@ -56,9 +56,9 @@ function inFolder(work) {
 test("both systems call the two identities the same", () => {
   assert.deepEqual(Object.keys(IDENTITIES), Object.keys(ON_WINDOWS));
   for (const [name, identity] of Object.entries(IDENTITIES)) {
-    for (const key of ["productName", "identifier", "binary", "replacesOld"]) assert.equal(identity[key], ON_WINDOWS[name][key], `${name} ${key}`);
+    for (const key of ["productName", "displayName", "identifier", "binary", "released", "replacesOld"]) assert.equal(identity[key], ON_WINDOWS[name][key], `${name} ${key}`);
   }
-  assert.deepEqual([dev.identifier, dev.binary, dev.productName], ["com.tixxin.fuyu-next.dev", "fuyu-next", "Fuyu Next"]);
+  assert.deepEqual([dev.identifier, dev.binary, dev.productName], ["com.tixxin.fuyu-next.dev", "fuyu-dev", "Fuyu Dev"]);
   assert.deepEqual([release.identifier, release.binary, release.productName], ["com.tixxin.fuyu", "fuyu", "Fuyu"]);
 });
 

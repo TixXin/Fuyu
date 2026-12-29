@@ -9,7 +9,7 @@ use app_shell_core::open::apps::{add, find};
 use app_shell_native::OpenApp;
 use gpui::{AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window, div};
 
-use super::{FreshSettings, before::Before, kept::read};
+use super::{FreshSettings, before::Before, kept::read, try_update::TryUpdate};
 use crate::{Word, row};
 
 pub(super) const PAGE: &str = "yielding";
@@ -57,7 +57,7 @@ impl FreshSettings {
         let source = Arc::clone(&self.source);
         let task = cx.spawn_in(window, async move |this, cx| {
             let apps = cx.background_spawn(async move { source.open_apps() }).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 if this.at != PAGE || this.open_apps.epoch != epoch {
                     return;
                 }

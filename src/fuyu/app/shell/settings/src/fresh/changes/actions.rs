@@ -10,7 +10,7 @@ use fuyu_api::{BlockKind, Command, SettingKind, SettingsBlock};
 use gpui::{Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 use super::{FreshSettings, Source, Word, pages, spec};
-use crate::{Facts, store::ReadOwner};
+use crate::{Facts, fresh::try_update::TryUpdate, store::ReadOwner};
 
 #[derive(Clone, PartialEq)]
 struct Action {
@@ -185,7 +185,7 @@ impl FreshSettings {
         cx.spawn_in(window, async move |this, cx| {
             let sent = action.available_now(source.as_ref(), &kernel) == Some(true);
             let ok = sent && kernel.command(&action.plugin, &action.command.id, None).await.is_ok();
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 let Some(request) = this.actions.requests.get_mut(&key) else { return };
                 if request.number != number || request.action != action { return; }
                 let active = this.plugin_form.kernel.as_ref()
