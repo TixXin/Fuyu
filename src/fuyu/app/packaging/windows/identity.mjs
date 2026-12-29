@@ -1,7 +1,8 @@
 import { NAMES } from "../package.mjs";
 
 export const IDENTITIES = {
-  dev: { ...NAMES.dev, publisher: "fuyu-next", shortcut: "${U+6D6E}${U+5C7F} Next" },
+  dev: { ...NAMES.dev, publisher: "fuyu-next", shortcut: "${U+6D6E}${U+5C7F} Dev" },
+  next: { ...NAMES.next, publisher: "tixxin", shortcut: "${U+6D6E}${U+5C7F} Next" },
   release: { ...NAMES.release, publisher: "tixxin", shortcut: null },
 };
 

@@ -101,7 +101,7 @@ impl Search<'_> {
 
 pub fn find() -> PathBuf {
     let program = std::env::current_exe().ok();
-    Search { name: NAME, released: RELEASED.is_some(), read: &|name| std::env::var_os(name), program: program.as_deref() }.find()
+    Search { name: NAME, released: RELEASED == Some("com.tixxin.fuyu"), read: &|name| std::env::var_os(name), program: program.as_deref() }.find()
 }
 
 fn parse(text: &str) -> Result<LocalApi, String> {

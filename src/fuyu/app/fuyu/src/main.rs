@@ -231,7 +231,7 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, mut asks: Asks, watched: 
         autostart::mend_later();
     }
     #[cfg(windows)]
-    if !places::BESIDE_THE_INSTALLED {
+    if places::TAKES_OVER && !places::BESIDE_THE_INSTALLED {
         register::offer_later();
     }
     let (handed, (knock, knocked)) = (events.clone(), knocks::channel());

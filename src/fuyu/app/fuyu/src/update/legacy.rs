@@ -5,7 +5,7 @@ use app_migrate::{package::{self, Package}, rollback::{self, Contents, Installer
 use semver::Version;
 use tempfile::TempDir;
 
-use super::{Setup, desk::PLATFORMS, guard};
+use super::{Setup, desk::PLATFORMS, guard, setup::TAG};
 use crate::words::Lang;
 
 const MAX_BYTES: u64 = 300 << 20;
@@ -47,7 +47,7 @@ pub fn download(setup: &Setup, fetch: &dyn Fetch, version: Version) -> Result<Do
     }
     let name = name(setup)?;
     let platforms = guard::platforms(&setup.install, &PLATFORMS);
-    let address = format!("{RELEASES}/v{version}/latest.json");
+    let address = format!("{RELEASES}/{TAG}{version}/latest.json");
     let urls = std::iter::once(address.clone()).chain(setup.endpoints.mirrors.iter().map(|mirror| format!("{mirror}{address}")));
     let installer = urls.filter_map(|url| fetch.text(&url).ok()).find_map(|text| selected(&text, &version, platforms))
         .ok_or("没找到所选版本 / The selected version was not found")?;
