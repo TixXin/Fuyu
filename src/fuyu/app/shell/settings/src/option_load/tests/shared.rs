@@ -1,6 +1,7 @@
 use std::{fs, sync::Mutex, time::Instant};
 
-use app_kernel::{Hears, Launch, Launching, Options, Patience, Runner, Running, Status};
+use app_kernel::{Hears, Launch, Launching, Options, Patience, Runner, Running, Status, Why};
+use futures::FutureExt;
 use fuyu_api::{Inbound, Outbound, PluginRuntime, Ready, raw, read_batch};
 use gpui::WindowHandle;
 use tokio::runtime::{Builder, Runtime};
@@ -27,6 +28,7 @@ settings = [
 
 #[derive(Default)]
 struct Log {
+    block_launch: bool,
     calls: Vec<(u64, SettingsQuery, Arc<dyn Hears>)>,
     cancelled: Vec<u64>,
     changes: Vec<serde_json::Value>,
@@ -41,6 +43,9 @@ impl Runner for Host {
     }
 
     fn launch(&self, _: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {
+        if std::mem::take(&mut lock(&self.0).block_launch) {
+            return Box::pin(std::future::pending());
+        }
         let instance = Instance(self.0.clone(), hears);
         Box::pin(async move { Ok(Arc::new(instance) as Arc<dyn Running>) })
     }
@@ -87,7 +92,8 @@ impl World {
         let kernel = Arc::new(Kernel::new(Options {
             home: home.path().join("engine"), runner: Arc::new(Host(log.clone())),
             tells: Arc::new(|_| {}), locale: "zh-CN".into(), utc_offset_min: Box::new(|| 0),
-            runtime: runtime.handle().clone(), fallback: Default::default(), limits: Default::default(),
+            runtime: runtime.handle().clone(), fallback: Default::default(),
+            limits: app_kernel::Limits { update_wait: Duration::ZERO, ..Default::default() },
         }));
         let world = Self { runtime, kernel, log, store: Arc::new(Told::default()), home };
         let folder = world.home.path().join("sample");
@@ -221,6 +227,116 @@ fn visible(page: WindowHandle<Page>, cx: &mut TestAppContext, expected: Option<&
             assert_eq!(layout.blocked, "No choices available");
         }
     }).unwrap();
+}
+
+#[gpui::test]
+fn an_old_window_cannot_join_or_supersede_the_replacement_windows_query(cx: &mut TestAppContext) {
+    let world = World::new(cx, "rust");
+    let a = world.page(cx);
+    world.calls(cx, &["left"]);
+    world.reply(0, &["original"], cx);
+    let (source, delayed, owner) = a.update(cx, |page, _, _| {
+        let source = page.load.state.ready().unwrap();
+        let entry = &page.entries[0];
+        let query = Query::new(entry, "layout", &source).unwrap();
+        let mut unowned = entry.clone();
+        unowned.values.read_owner = Default::default();
+        assert!(Query::new(&unowned, "layout", &source).is_none());
+        (source, query, page.load.window_id())
+    }).unwrap();
+
+    world.install(cx);
+    let b = world.page(cx);
+    world.calls(cx, &["left", "left"]);
+    let wait = cx.update(|cx| delayed.start(&source, owner, cx));
+    cx.run_until_parked();
+    let answer = wait.answer().now_or_never().unwrap();
+    assert!(answer.as_ref().unwrap_err().is(Failure::PEER_GONE));
+    a.update(cx, |page, _, _| {
+        let entry = &mut page.entries[0];
+        assert!(Query::new(entry, "layout", &source).is_none());
+        assert!(!delayed.receive(entry, &source, answer));
+    }).unwrap();
+    visible(a, cx, Some(&["original"]));
+    drop(wait);
+    close(a, cx);
+    world.reply(1, &["replacement"], cx);
+    world.calls(cx, &["left", "left"]);
+    visible(b, cx, Some(&["replacement"]));
+    assert!(lock(&world.log).cancelled.is_empty());
+    world.finish(&[]);
+}
+
+#[gpui::test]
+fn unpolled_requests_and_unread_answers_expire_even_after_rolling_back(cx: &mut TestAppContext) {
+    let world = World::new(cx, "node");
+    let kernel = &world.kernel;
+    let original = kernel.plugins().pop().unwrap().manifest.unwrap();
+    let entry = Entry::from_manifest(&original, kernel.settings(ID), true);
+    let query = entry.query("layout").unwrap();
+    let delayed = kernel.settings_options_for(original.clone(), query.clone());
+    let named = kernel.settings_options(ID, query.clone());
+    let mut queued = kernel.settings_options_for(original.clone(), query.clone());
+    assert!(queued.as_mut().now_or_never().is_none());
+    world.calls(cx, &["left"]);
+    world.send(0, &["original"]);
+
+    world.install(cx);
+    assert!(world.runtime.block_on(queued).unwrap_err().is(Failure::PEER_GONE));
+    assert!(world.runtime.block_on(delayed).unwrap_err().is(Failure::PEER_GONE));
+    let snapshot = kernel.snapshots(ID).pop().unwrap();
+    world.runtime.block_on(kernel.go_back_to(ID, &snapshot.name)).unwrap();
+    world.until(cx, |_| matches!(kernel.status(ID), Some(Status::Running)));
+    let current = world.page(cx);
+    world.calls(cx, &["left", "left"]);
+    assert!(world.runtime.block_on(named).unwrap_err().is(Failure::PEER_GONE));
+    assert!(world.runtime.block_on(kernel.settings_options_for(original, query)).unwrap_err().is(Failure::PEER_GONE));
+    world.reply(1, &["restored"], cx);
+    visible(current, cx, Some(&["restored"]));
+    world.calls(cx, &["left", "left"]);
+    assert!(lock(&world.log).cancelled.is_empty());
+    world.finish(&[]);
+}
+
+#[gpui::test]
+fn a_query_queued_during_startup_never_reaches_the_next_installation(cx: &mut TestAppContext) {
+    let world = World::new(cx, "rust");
+    let kernel = &world.kernel;
+    world.runtime.block_on(kernel.turn_off(ID, Why::User)).unwrap();
+    lock(&world.log).block_launch = true;
+    world.runtime.block_on(kernel.turn_on(ID)).unwrap();
+    world.until(cx, |_| matches!(kernel.status(ID), Some(Status::Starting)) && !lock(&world.log).block_launch);
+    let manifest = kernel.plugins().pop().unwrap().manifest.unwrap();
+    let entry = Entry::from_manifest(&manifest, kernel.settings(ID), true);
+    let mut queued = kernel.settings_options_for(manifest, entry.query("layout").unwrap());
+    assert!(queued.as_mut().now_or_never().is_none());
+    world.install(cx);
+    assert!(world.runtime.block_on(queued).unwrap_err().is(Failure::PEER_GONE));
+    assert!(lock(&world.log).calls.is_empty());
+    let current = world.page(cx);
+    world.calls(cx, &["left"]);
+    world.reply(0, &["new"], cx);
+    visible(current, cx, Some(&["new"]));
+    world.finish(&[]);
+}
+
+#[gpui::test]
+fn disabling_and_enabling_the_same_installation_keeps_its_unstarted_query(cx: &mut TestAppContext) {
+    let world = World::new(cx, "rust");
+    let kernel = &world.kernel;
+    let manifest = kernel.plugins().pop().unwrap().manifest.unwrap();
+    let entry = Entry::from_manifest(&manifest, kernel.settings(ID), true);
+    let query = entry.query("layout").unwrap();
+    let delayed = kernel.settings_options_for(manifest, query);
+    world.runtime.block_on(kernel.turn_off(ID, Why::User)).unwrap();
+    world.runtime.block_on(kernel.turn_on(ID)).unwrap();
+    world.until(cx, |_| matches!(kernel.status(ID), Some(Status::Running)));
+    let answer = world.runtime.spawn(delayed);
+    world.calls(cx, &["left"]);
+    world.reply(0, &["awake"], cx);
+    assert_eq!(world.runtime.block_on(answer).unwrap().unwrap(), choices("layout", &["awake"]));
+    assert_eq!(kernel.settings(ID).unwrap()["layout"], "single");
+    world.finish(&[]);
 }
 
 #[gpui::test]

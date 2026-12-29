@@ -12,7 +12,6 @@ use std::{
 
 use app_kernel::Kernel;
 use app_kit::form::{Form, FormAction, FormSearched, Request};
-use fuyu_api::{BoxFuture, Failure, SettingsOptions, SettingsQuery};
 use gpui::{App, Context, Entity, SharedString, Subscription, Task, WeakEntity, Window, WindowId};
 
 use self::query::{Observed, Query, Source, Wait};
@@ -160,19 +159,15 @@ impl OptionLoad {
     }
 
     pub fn connect_kernel(&self, kernel: Arc<Kernel>, cx: &mut App) {
-        self.connect(Some(kernel.clone()), move |plugin, query| kernel.settings_options(plugin, query), cx);
+        if matches!(self.state.source.borrow().as_deref(), Some(Source::Kernel(old)) if Arc::ptr_eq(old, &kernel)) {
+            return;
+        }
+        self.connect(Source::Kernel(kernel), cx);
     }
 
-    pub(crate) fn connect(
-        &self, kernel: Option<Arc<Kernel>>,
-        ask: impl Fn(String, SettingsQuery) -> BoxFuture<'static, Result<SettingsOptions, Failure>> + 'static,
-        cx: &mut App,
-    ) {
+    fn connect(&self, source: Source, cx: &mut App) {
         if self.state.closed.get() { return; }
-        if let Some(previous) = self.state.source.borrow().as_ref()
-            && let (Some(old), Some(next)) = (&previous.kernel, &kernel)
-            && Arc::ptr_eq(old, next) { return; }
-        self.state.source.replace(Some(Rc::new(Source { kernel, ask: Box::new(ask) })));
+        self.state.source.replace(Some(Rc::new(source)));
         self.state.forget_write();
         self.state.retry(false, cx);
     }
