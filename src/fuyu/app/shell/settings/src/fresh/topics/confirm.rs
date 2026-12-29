@@ -7,7 +7,7 @@ use app_kit::{
     popover::Popover,
     text::Text,
 };
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 use super::super::{FreshSettings, general::SHOW};
 use crate::{deputy, desktop, phones, spec::text};

@@ -13,7 +13,7 @@ use app_kit::{
     tab_pill::TabPill,
     unit,
 };
-use app_shell_core::settings::{FadePreset, IslandSettings, LookSettings, Material, PRESETS, Side};
+use app_shell_core::settings::{FadePreset, IslandSettings, LookSettings, Material, PRESETS, Preset, Side};
 use gpui::{AnyElement, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, relative, rgb};
 
 use super::{FreshSettings, pages, undo::UndoOf};

@@ -233,13 +233,13 @@ fn side_edits_keep_undo_stack_validate_short_hex_and_undo_after_corner_fades(cx:
         cx.run_until_parked();
     }
     view.update_in(cx, |view, window, cx| {
-        assert_eq!(view.worn.len(), 3);
+        assert_eq!(view.dresses.len(), 3);
         assert!(view.tab_undoable());
         assert!(reset::side_override(&view.known.look.shown, Side::Closed, "base"));
         assert!(!reset::side_override(&view.known.look.shown, Side::Closed, "shade"));
         view.body_event(&FormEvent::Change { key: "look/base".into(), value: Value::Text("#FFF".into()) }, window, cx);
         assert!(view.problem.is_some());
-        assert_eq!(view.worn.len(), 3);
+        assert_eq!(view.dresses.len(), 3);
         assert_eq!(view.known.look.shown.when_closed.get("base"), Some(&json!(0x11_22_33)));
         window.blur(cx);
     });
@@ -256,7 +256,7 @@ fn side_edits_keep_undo_stack_validate_short_hex_and_undo_after_corner_fades(cx:
             }, window, cx);
         });
         cx.run_until_parked();
-        view.read_with(cx, |view, _| assert_eq!(view.worn.len(), left));
+        view.read_with(cx, |view, _| assert_eq!(view.dresses.len(), left));
     }
     view.read_with(cx, |view, _| {
         assert!(!view.tab_undoable());
