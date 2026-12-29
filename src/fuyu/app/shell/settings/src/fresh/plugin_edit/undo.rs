@@ -176,7 +176,12 @@ impl FreshSettings {
         let (owner, entry, field) = notice.target(self, change)?;
         let condition = Condition::capture(entry, field, owner.answered).ok()?;
         let choices = if options::dynamic(field) {
-            Some((self.plugin_form.kernel.clone()?, entry.query(&field.key)?))
+            let manifest = entry.values.read_owner.upgrade()?;
+            if manifest.id != entry.plugin || manifest.version != entry.values.version
+                || manifest.settings.iter().find(|s| s.key == field.key)?.kind != field.kind {
+                return None;
+            }
+            Some((self.plugin_form.kernel.clone()?, manifest, entry.query(&field.key)?))
         } else {
             None
         };
