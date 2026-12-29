@@ -7,6 +7,7 @@ mod tests;
 
 use std::path::PathBuf;
 
+use app_kernel::Preferences;
 use app_kit::form::Value as Input;
 use app_shell_core::{bar::items::Placement, settings::IslandSettings};
 use serde::Deserialize;
@@ -15,6 +16,7 @@ use serde_json::{Map, Value, json};
 use super::{Desk, ISLAND, WINGS};
 use crate::{BarItemsSave, BehaviorError, BehaviorSnapshot, Facts, Source, row::PREFIX};
 use IslandError::{Conflict, Invalid, Unavailable, WriteFailed};
+pub use apps::history::{AppListEdit, AppListReceipt, AppListSave, AppListUndo};
 pub use receipt::{IslandAfter, IslandReceipt};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,21 +41,33 @@ impl IslandSnapshot {
 }
 
 fn raw(desk: &Desk) -> Result<Value, IslandError> {
-    desk.kept.get::<Value>(ISLAND).map(|v| v.unwrap_or_else(|| json!({}))).map_err(|_| Invalid)
+    raw_island(&desk.kept)
+}
+
+fn raw_island(kept: &Preferences) -> Result<Value, IslandError> {
+    kept.get::<Value>(ISLAND).map(|v| v.unwrap_or_else(|| json!({}))).map_err(|_| Invalid)
 }
 
 pub(super) fn read(desk: &Desk) -> IslandSnapshot {
+    read_island(&desk.kept)
+}
+
+fn read_island(kept: &Preferences) -> IslandSnapshot {
+    let fallback = || {
+        let (shown, trouble) = kept.read::<IslandSettings>(ISLAND);
+        (shown.cleaned(), trouble)
+    };
     for _ in 0..3 {
-        let Ok(value) = raw(desk) else { break };
+        let Ok(value) = raw_island(kept) else { break };
         if let Ok(settings) = IslandSettings::deserialize(&value) {
             return IslandSnapshot { shown: settings.cleaned(), trouble: None, raw: Ok(value) };
         }
-        let (shown, trouble) = desk.island();
-        if raw(desk).as_ref() == Ok(&value) {
+        let (shown, trouble) = fallback();
+        if raw_island(kept).as_ref() == Ok(&value) {
             return IslandSnapshot { shown, trouble, raw: Ok(value) };
         }
     }
-    IslandSnapshot::unavailable(desk.island())
+    IslandSnapshot::unavailable(fallback())
 }
 
 pub struct IslandEdit {
@@ -117,7 +131,7 @@ impl IslandEdit {
                 reset: matches!(value, Input::Text(t) if t.is_empty()).then(|| id.to_owned()),
             }
         } else if matches!(path, "scenes.apps" | "scenes.never_fullscreen") {
-            Operation::List(apps::List::new(raw, shown, proposed, path)?)
+            Operation::List(apps::List::new(raw, shown, proposed, path, value)?)
         } else if path.starts_with("scenes.apps.") {
             Operation::Rule(Box::new(apps::Rule::new(raw, shown, proposed, path)?))
         } else {
@@ -156,23 +170,40 @@ impl IslandEdit {
         desk: &Desk,
         capture: impl FnOnce(&Value, &Value) -> Result<T, IslandError>,
     ) -> Result<Option<T>, IslandError> {
-        let merge = |parts: &mut Map<String, Value>| {
-            if let Some(sides) = self.wings {
-                check_sides(parts.get(WINGS), sides)?;
-            }
-            let empty = json!({});
-            let before = parts.get(ISLAND).unwrap_or(&empty);
-            let mut next = before.clone();
-            self.apply(&mut next)?;
-            if next == *before {
-                return Ok(None);
-            }
-            let saved = capture(before, &next)?;
-            parts.insert(ISLAND.into(), next);
-            Ok(Some(saved))
-        };
-        desk.kept.edit(|parts| Ok(merge(parts))).map_err(|_| WriteFailed)?
+        write_island(&desk.kept, self.wings, false, |next| self.apply(next), |before, next, _| {
+            capture(before, next)
+        })
     }
+}
+
+fn write_island<T>(
+    kept: &Preferences,
+    wings: Option<[bool; 2]>,
+    remove_empty: bool,
+    apply: impl FnOnce(&mut Value) -> Result<(), IslandError>,
+    capture: impl FnOnce(&Value, &Value, bool) -> Result<T, IslandError>,
+) -> Result<Option<T>, IslandError> {
+    let merge = |parts: &mut Map<String, Value>| {
+        if let Some(sides) = wings {
+            check_sides(parts.get(WINGS), sides)?;
+        }
+        let empty = json!({});
+        let original = parts.get(ISLAND);
+        let before = original.unwrap_or(&empty);
+        let mut next = before.clone();
+        apply(&mut next)?;
+        if next == *before {
+            return Ok(None);
+        }
+        let saved = capture(before, &next, original.is_none())?;
+        if remove_empty && next == empty {
+            parts.remove(ISLAND);
+        } else {
+            parts.insert(ISLAND.into(), next);
+        }
+        Ok(Some(saved))
+    };
+    kept.edit(|parts| Ok(merge(parts))).map_err(|_| WriteFailed)?
 }
 
 fn placements(raw: &Value) -> Result<Vec<Placement>, IslandError> {
