@@ -1,5 +1,7 @@
+use std::{cell::Cell, rc::Rc};
+
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Lang, Motion, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     stack::{Fill, Stack},
@@ -8,17 +10,18 @@ use app_kit::{
 use app_shell_ui::restoration::{Item, Notice, Plan, Runtime, State};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point, px,
+    Pixels, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point, px,
     prelude::FluentBuilder,
 };
 
 use super::{Choice, FreshSettings, GENERAL, Phase, Request, Restoration, copy};
-use crate::{Word, fresh::body};
+use crate::{Word, fresh::{body, pages::Index}};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Reveal {
     Entry,
     Actions,
+    Search,
 }
 
 #[derive(Clone, Copy)]
@@ -30,6 +33,29 @@ enum Action {
 }
 
 impl FreshSettings {
+    pub(in crate::fresh) fn point_restoration(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.loaded || self.window.window_id() != window.window_handle().window_id()
+            || !self.general.restoration.as_ref().is_some_and(|page| page.related)
+        {
+            return;
+        }
+        self.land(window, cx);
+        self.go(GENERAL.into(), window, cx);
+        let Some(page) = self.general.restoration.as_ref().filter(|page| page.related) else { return };
+        self.wanted = None;
+        self.pending_scroll = None;
+        page.reveal.set(Some(Reveal::Search));
+        let timer = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Motion::STANDARD.encore).await;
+            let _ = this.update(cx, |this, cx| {
+                this.pointed_card = None;
+                cx.notify();
+            });
+        });
+        self.pointed_card = Some((Index::RESTORATION.into(), timer));
+        cx.notify();
+    }
+
     pub(in crate::fresh) fn prepare_restoration(&mut self, lang: Lang, window: &Window, cx: &Context<Self>) {
         if self.at != GENERAL {
             return;
@@ -51,7 +77,7 @@ impl FreshSettings {
         if page.phase == Phase::Asking && focused != Some(Reveal::Actions) {
             page.show(Phase::Reviewing);
         }
-        if page.focused != focused && window.last_input_was_keyboard() {
+        if page.focused != focused && window.last_input_was_keyboard() && page.reveal.get() != Some(Reveal::Search) {
             page.reveal.set(focused);
         }
         page.focused = focused;
@@ -62,6 +88,8 @@ impl FreshSettings {
         let title = copy::title(theme.lang);
         let card = Stack::new("previous-plugins").fill(Fill::Card).gap(Size::M).padded(Size::L);
         let reveal = page.reveal.take();
+        let limit = (reveal == Some(Reveal::Search) && page.phase == Phase::Reviewing)
+            .then(|| Rc::new(Cell::new(None)));
         let card = if let Some(live) = &page.live {
             let notice = &live.notice;
             if let State::Ready(plan) = &notice.state {
@@ -69,10 +97,13 @@ impl FreshSettings {
                     card.child(message(copy::waiting(theme.lang), Tone::Dim))
                 } else {
                     let open = page.phase != Phase::Closed;
-                    let head = page.summary(plan, theme, cx);
+                    let head = page.summary(plan, notice.confirm.is_some(), theme, cx);
+                    let head = div().w_full().child(head).when_some(limit.clone(), |area, limit| {
+                        area.on_children_prepainted(move |rows, _, _| limit.set(rows.first().map(|row| row.bottom())))
+                    });
                     let details = open.then(|| {
                         let actions = page.controls(notice, plan, theme, cx);
-                        let actions = visible(actions, reveal == Some(Reveal::Actions), &self.scroll);
+                        let actions = visible(actions, reveal == Some(Reveal::Actions), &self.scroll, None);
                         page.list(plan, theme).child(actions)
                     });
                     card.child(head).children(details)
@@ -89,7 +120,9 @@ impl FreshSettings {
             };
             card.child(message(words, tone))
         };
-        let card = visible(body::headed(title, card, theme), reveal == Some(Reveal::Entry), &self.scroll);
+        let card = self.highlight_card(Index::RESTORATION, card, theme);
+        let entry = matches!(reveal, Some(Reveal::Entry | Reveal::Search));
+        let card = visible(body::headed(title, card, theme), entry, &self.scroll, limit);
         let weak = cx.weak_entity();
         let outside = weak.clone();
         Some(div().id("restoration").w_full()
@@ -187,11 +220,11 @@ impl Restoration {
         })
     }
 
-    fn summary(&self, plan: &Plan, theme: &Theme, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
+    fn summary(&self, plan: &Plan, can_install: bool, theme: &Theme, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
         let lang = theme.lang;
         let open = self.phase != Phase::Closed;
         let label = copy::toggle(open, plan.items.is_empty(), lang);
-        let counts = copy::counts(plan, lang);
+        let counts = copy::counts(plan, can_install, lang);
         let name = format!("{} · {counts} · {label}", copy::title(lang));
         let toggle = self.button("toggle", label, Action::Toggle, lang, cx)
             .icon(if open { "chevron-up" } else { "chevron-down" })
@@ -229,11 +262,16 @@ impl Restoration {
                     .style(ButtonStyle::Ghost));
             }
             if !plan.items.is_empty() && notice.confirm.is_some() {
-                actions = actions.child(self.button("install", copy::install(lang), Action::Respond(Choice::Install), lang, cx)
-                    .tone(Tone::Accent));
+                let label = copy::install(plan.items.len(), lang);
+                if plan.manual > 0 {
+                    group = group.child(message(copy::excluded(plan.manual, lang), Tone::Dim));
+                }
+                actions = actions.child(self.button("install", label.clone(), Action::Respond(Choice::Install), lang, cx)
+                    .name(label).tone(Tone::Accent));
             }
         }
-        group.child(actions).into_any_element()
+        let actionable = notice.skip.is_some() || !plan.items.is_empty() && notice.confirm.is_some();
+        group.when(actionable, |group| group.child(actions)).into_any_element()
     }
 }
 
@@ -259,14 +297,15 @@ fn row(index: usize, item: &Item, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn visible(child: AnyElement, reveal: bool, scroll: &ScrollHandle) -> gpui::Div {
+fn visible(child: AnyElement, reveal: bool, scroll: &ScrollHandle, limit: Option<Rc<Cell<Option<Pixels>>>>) -> gpui::Div {
     div().w_full().when(reveal, |area| {
         let scroll = scroll.clone();
         area.on_children_prepainted(move |rows, window, cx| {
             let Some(row) = rows.first() else { return };
             let room = scroll.bounds();
             let top = room.top() + px(8.0) - row.top();
-            let bottom = room.bottom() - px(8.0) - row.bottom();
+            let end = limit.as_ref().and_then(|limit| limit.get()).unwrap_or_else(|| row.bottom());
+            let bottom = room.bottom() - px(8.0) - end;
             let change = top.max(bottom.min(px(0.0)));
             if change != px(0.0) {
                 let scroll = scroll.clone();

@@ -1,5 +1,6 @@
 mod nicknames;
 mod ordinary;
+mod restore;
 
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 
@@ -463,13 +464,24 @@ impl Index {
     }
 
     pub(in crate::fresh) fn changed_target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
+        if id == Self::RESTORATION {
+            return None;
+        }
         self.prerequisites.get(id).map(AsRef::as_ref).or_else(|| super::field_of(id))
     }
 
+    #[cfg(test)]
     pub(in crate::fresh) fn search(&mut self, text: &str) -> Vec<NavSection> {
+        self.search_in(text, false)
+    }
+
+    pub(in crate::fresh) fn search_in(&mut self, text: &str, restoration: bool) -> Vec<NavSection> {
         self.redirects.clear();
         let Some(query) = Query::new(text, &self.spells) else { return Vec::new() };
         let mut found = self.matches(&query, false);
+        if restoration {
+            self.match_restoration(&query, &mut found);
+        }
         self.nicknamed(text, &mut found);
         if found.rows.is_empty() {
             found = self.matches(&query, true);

@@ -66,6 +66,7 @@ pub(super) struct Panels {
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
     found: Entity<Results>,
+    has_restoration: bool,
     has_page_only: bool,
     docks: docks::Rows,
     marks: marks::Marks,
@@ -130,7 +131,9 @@ impl Panels {
                     this.panels.query = text.clone();
                     this.panels.find(true, cx);
                 }
-                if matches!(sent, InputSent::Entered(_)) && this.panels.found.update(cx, |results, cx| results.first(cx)) {
+                if matches!(sent, InputSent::Entered(_)) && this.panels.found.update(cx, |results, cx| results.first(cx))
+                    && !this.accept_restoration(window, cx)
+                {
                     this.land(window, cx);
                 }
             }),
@@ -142,6 +145,7 @@ impl Panels {
             search,
             query: SharedString::default(),
             found,
+            has_restoration: false,
             has_page_only: false,
             docks: docks::Rows::default(),
             marks: Vec::new(),
@@ -194,7 +198,7 @@ impl Panels {
     }
 
     pub(super) fn found(&mut self, query: &str) -> Vec<NavSection> {
-        self.index.search(query)
+        self.list.index.search_in(query, self.has_restoration)
     }
 
     pub(super) fn find(&mut self, typed: bool, cx: &mut Context<FreshSettings>) {
@@ -202,7 +206,7 @@ impl Panels {
             self.after_read = None;
         }
         let is_idle = self.query.trim().is_empty();
-        let mut groups = if is_idle { self.list.index.common() } else { self.list.index.search(&self.query) };
+        let mut groups = if is_idle { self.list.index.common() } else { self.found(&self.query.clone()) };
         if pages::asks_to_reset(&self.query) {
             let (_, _, word, icon) = Panel::ALL[Panel::Changed as usize];
             groups.insert(0, NavSection::new([NavItem::new(TO_CHANGED, word.shared(self.lang))]).titled(word.shared(self.lang)).icon(icon));
@@ -408,7 +412,18 @@ impl Panels {
                     .px(unit(8.0))
                     .child(Empty::new("nothing", kind, title.shared(lang)).hint(hint.shared(lang)))
                     .into_any_element(),
-                (None, None) => results.clone().into_any_element(),
+                (None, None) => {
+                    let back = back.clone();
+                    div().size_full().child(results.clone()).on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if matches!(app_kit::plain_key(event), Some("enter" | "space")) && !event.is_held {
+                            let _ = back.update(cx, |this, cx| {
+                                if this.accept_restoration(window, cx) {
+                                    cx.stop_propagation();
+                                }
+                            });
+                        }
+                    }).into_any_element()
+                }
                 (None, Some((sections, state))) => {
                     if separate {
                         general_restore::return_to_list(&restore_focus, state, window, cx);
@@ -494,8 +509,51 @@ impl FreshSettings {
         }
     }
 
+    pub(super) fn restoration_changed(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.panels.has_restoration == visible {
+            return;
+        }
+        self.panels.has_restoration = visible;
+        if !visible && self.is_card_pointed(pages::Index::RESTORATION) {
+            self.pointed_card = None;
+        }
+        if self.panels.query.trim().is_empty() {
+            return;
+        }
+        let results = self.panels.found.read(cx);
+        let lost = self.panels.panel == Panel::Search && results.picked == pages::Index::RESTORATION;
+        self.panels.find(false, cx);
+        if lost && self.panels.found.read(cx).groups.is_empty() {
+            let win = self.window;
+            let focus = self.panels.found.read(cx).focus.clone();
+            let search = self.panels.search.clone();
+            cx.defer(move |cx| {
+                let _ = win.update(cx, |_, window, cx| {
+                    if focus.is_focused(window) {
+                        search.update(cx, |input, cx| input.focus(window, cx));
+                    }
+                });
+            });
+        }
+    }
+
+    fn accept_restoration(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let id = &self.panels.found.read(cx).picked;
+        if id != pages::Index::RESTORATION || !self.panels.selected(Panel::Search, id, cx) {
+            return false;
+        }
+        self.point_restoration(window, cx);
+        true
+    }
+
     fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panels.selected(panel, id, cx) {
+            return;
+        }
+        if panel == Panel::Search && id == pages::Index::RESTORATION {
+            if !window.last_input_was_keyboard() {
+                self.point_restoration(window, cx);
+            }
             return;
         }
         if id == TO_CHANGED {

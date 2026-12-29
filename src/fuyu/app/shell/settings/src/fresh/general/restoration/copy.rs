@@ -4,18 +4,29 @@ use gpui::SharedString;
 
 use crate::Word;
 
-pub(super) fn title(lang: Lang) -> SharedString {
+pub(in crate::fresh) fn title(lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => "找回以前用过的插件",
         Lang::En => "Restore previous plugins",
     }.into()
 }
 
-pub(super) fn counts(plan: &Plan, lang: Lang) -> SharedString {
+pub(super) fn counts(plan: &Plan, can_install: bool, lang: Lang) -> SharedString {
     let (ready, manual) = (plan.items.len(), plan.manual);
-    match lang {
-        Lang::Zh => format!("可补装 {ready} 项 · 需手动找回 {manual} 项"),
-        Lang::En => format!("{ready} to install · {manual} to restore manually"),
+    let listed = match (can_install, lang) {
+        (true, Lang::Zh) => format!("可补装 {ready} 项"),
+        (true, Lang::En) => format!("{ready} to install"),
+        (false, Lang::Zh) => format!("{ready} 项暂时不能补装"),
+        (false, Lang::En) => format!("{ready} can’t be installed now"),
+    };
+    let by_hand = match lang {
+        Lang::Zh => format!("需手动找回 {manual} 项"),
+        Lang::En => format!("{manual} to restore manually"),
+    };
+    match (ready, manual) {
+        (0, _) => by_hand,
+        (_, 0) => listed,
+        _ => format!("{listed} · {by_hand}"),
     }.into()
 }
 
@@ -30,10 +41,19 @@ pub(super) fn toggle(open: bool, manual_only: bool, lang: Lang) -> SharedString 
     }.into()
 }
 
-pub(super) fn install(lang: Lang) -> SharedString {
+pub(super) fn install(count: usize, lang: Lang) -> SharedString {
     match lang {
-        Lang::Zh => "补装这几项",
-        Lang::En => "Install listed plugins",
+        Lang::Zh => format!("补装 {count} 个插件"),
+        Lang::En if count == 1 => "Install 1 plugin".to_owned(),
+        Lang::En => format!("Install {count} plugins"),
+    }.into()
+}
+
+pub(super) fn excluded(manual: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("另有 {manual} 项需手动找回，不在本次补装范围内。"),
+        Lang::En if manual == 1 => "1 more plugin needs manual installation and isn’t included.".to_owned(),
+        Lang::En => format!("{manual} more plugins need manual installation and aren’t included."),
     }.into()
 }
 
@@ -81,7 +101,7 @@ pub(super) fn waiting(lang: Lang) -> SharedString {
 
 pub(super) fn disconnected(lang: Lang) -> SharedString {
     match lang {
-        Lang::Zh => "补装状态更新中断。请重新打开设置查看。",
+        Lang::Zh => "补装状态更新中断，请重开设置。",
         Lang::En => "Updates stopped. Reopen Settings to check the status.",
     }.into()
 }
@@ -94,12 +114,12 @@ pub(super) fn status(state: &State, lang: Lang) -> Option<(SharedString, Tone)> 
             Tone::Dim,
         ),
         State::Storage => (
-            "无法读写安装记录，暂时不能补装。",
+            "安装记录读写失败，暂时不能补装。",
             "Fuyu can’t read or save the installation record. Restore is unavailable.",
             Tone::Danger,
         ),
         State::Damaged => (
-            "无法读取以前的插件设置，没法列出要补装的插件。",
+            "无法读取以前的插件设置。",
             "Fuyu can’t read your previous plugin settings to list the plugins.",
             Tone::Danger,
         ),

@@ -1,4 +1,4 @@
-mod copy;
+pub(super) mod copy;
 mod view;
 
 use std::cell::Cell;
@@ -175,6 +175,8 @@ impl FreshSettings {
                             } else {
                                 page.end();
                             }
+                            let visible = page.related;
+                            this.restoration_changed(visible, cx);
                             if this.at == GENERAL {
                                 cx.notify();
                             }
@@ -200,6 +202,8 @@ impl FreshSettings {
         });
         page.replace(&initial.state);
         page.live = Some(Live { notice: initial, submit, _watch: watch });
+        let visible = page.related;
+        self.restoration_changed(visible, cx);
         cx.notify();
     }
 }
