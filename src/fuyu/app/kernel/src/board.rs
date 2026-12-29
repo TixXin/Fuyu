@@ -9,7 +9,9 @@ use tokio::{sync::watch, time::Instant};
 
 use crate::{Kernel, Package, lock, shared::Shared, unit::Msg};
 
+mod line;
 mod trail_stamp;
+pub(crate) use line::{LineExpiry, LinePublisher};
 pub use trail_stamp::TrailStamp;
 
 #[derive(Debug, Clone)]
@@ -26,6 +28,7 @@ struct Stored {
     acted: bool,
     pending: Weak<Reservation>,
     answer_owner: Weak<Package>,
+    line: Option<Box<LinePublisher>>,
     presses: Box<[(Action, String)]>,
     trail: Option<Box<trail_stamp::StoredTrail>>,
     content: Arc<RawValue>,
@@ -292,6 +295,18 @@ impl Board {
         by_user: bool,
         answer_owner: Weak<Package>,
     ) -> Result<Option<u64>, (u64, String)> {
+        self.store(plugin, surface, content, run, by_user, (answer_owner, None))
+    }
+
+    fn store(
+        &self,
+        plugin: &Arc<str>,
+        surface: &Surface,
+        content: Arc<RawValue>,
+        run: u64,
+        by_user: bool,
+        (answer_owner, line): (Weak<Package>, Option<Box<LinePublisher>>),
+    ) -> Result<Option<u64>, (u64, String)> {
         let presses = banner_presses(surface, &content);
         let trail = (surface.point == Point::Collapsed).then(|| trail_stamp::action(&content));
         let mut table = lock(&self.0);
@@ -331,6 +346,7 @@ impl Board {
                 acted: false,
                 pending: Weak::new(),
                 answer_owner,
+                line,
                 presses,
                 trail,
                 content,

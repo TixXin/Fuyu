@@ -380,6 +380,7 @@ impl Unit {
         let open = self.open();
         let by_user = self.for_the_user();
         let mut texts: Vec<String> = Vec::new();
+        let mut expiries = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
         if open && std::mem::take(&mut self.news) {
@@ -392,6 +393,7 @@ impl Unit {
                 kept.push_back(queued);
                 break;
             }
+            if !open && matches!(queued, Queued::LineExpired(_)) { continue; }
             if !open && !matches!(queued, Queued::Raw(_)) {
                 kept.push_back(queued);
                 continue;
@@ -464,7 +466,9 @@ impl Unit {
                 });
                 break;
             }
-            if let Some((id, request)) = request {
+            if let Some((_, Queued::LineExpired(expiry))) = request {
+                expiries.push((texts.len(), expiry));
+            } else if let Some((id, request)) = request {
                 if let Err(failure) = self.prepare_intent(&request) {
                     request.refuse(&failure);
                     continue;
@@ -484,6 +488,8 @@ impl Unit {
         if open && !by_user {
             self.count_wake();
         }
+        self.recheck_lines(&mut texts, expiries);
+        if texts.is_empty() { return; }
         self.turn = Some(turn);
         let messages = texts.len() as u32;
         copy.turn(messages, format!("[{}]", texts.join(",")).into_bytes());
@@ -584,6 +590,8 @@ impl Unit {
 impl Queued {
     fn encode(&self, id: u64, unit: &Unit) -> Result<Option<String>, Failure> {
         let message = match self {
+            Self::LineExpired(expiry) if unit.owns_line(expiry) => expiry.message(),
+            Self::LineExpired(_) => return Ok(None),
             Self::Call(incoming) => {
                 if incoming.reply.is_closed() {
                     return Ok(None);

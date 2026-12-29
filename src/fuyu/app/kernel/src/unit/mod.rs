@@ -1,6 +1,7 @@
 mod cleanup;
 mod heard;
 mod hover_press;
+mod line_expiry;
 mod pace;
 mod parts;
 mod phase;
@@ -116,6 +117,7 @@ pub(crate) enum Msg {
     },
     HoverPress(hover_press::HoverPress, Told<crate::AnswerOutcome>),
     BannerAnswer(crate::board::PendingAnswer),
+    LineExpired(crate::board::LineExpiry),
     Visible {
         surface: Surface,
         visible: bool,
@@ -215,6 +217,7 @@ enum Queued {
     Call(Incoming),
     Ask(Ask),
     User(Surface, UserAct, String, Option<ActOrigin>),
+    LineExpired(crate::board::LineExpiry),
     Raw((String, Option<parts::Space>)),
 }
 
@@ -546,6 +549,8 @@ impl Unit {
                     }
                 }
             }
+            Msg::LineExpired(expiry) => self.enqueue_line_expiry(expiry),
+            Msg::Closed { surface, why: fuyu_api::Closed::Expired } if surface.point == fuyu_api::Point::Line => {}
             Msg::Closed { surface, why } => {
                 let message = fuyu_api::Inbound::Closed { surface, why };
                 match self.phase {
@@ -717,7 +722,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => Some(incoming.since),
             Self::Ask(ask) => Some(ask.since),
-            Self::User(..) | Self::Raw(_) => None,
+            Self::User(..) | Self::LineExpired(_) | Self::Raw(_) => None,
         }
     }
 }
