@@ -335,8 +335,11 @@ impl Known {
             });
         }
         if key.starts_with(look::PREFIX) {
-            let mut now = self.look.shown.clone();
+            let before = self.look.shown.clone();
+            let mut now = before.clone();
             return look::store(&mut now, key, value).then(|| {
+                self.look.shown = now.clone();
+                self.look.preview(&before, &now);
                 Box::new(move |source: &dyn Source| {
                     if let Some(desk) = source.review_desk() {
                         return edit_part(&desk.kept, "look", LookSettings::cleaned, move |now| {

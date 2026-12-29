@@ -258,7 +258,9 @@ impl Index {
                 index.ordinary_rows(old::LOOK, at, sections, lang, &mut changes);
             }
             if id == old::MARKET && let Some(shop) = &now.facts.shop {
-                let by_itself = Field::new(crate::fresh::market::BY_ITSELF, Word::ShopByItself.shared(lang), Control::Toggle(shop.by_itself)).help(Word::ShopByItselfHelp.shared(lang));
+                let by_itself = Field::new(crate::fresh::market::BY_ITSELF, Word::ShopByItself.shared(lang), Control::Toggle(shop.by_itself))
+                    .default(Value::Flag(true))
+                    .help(Word::ShopByItselfHelp.shared(lang));
                 index.rows(old::MARKET, at, Section { fields: vec![by_itself], ..Section::default() }, &mut changes);
             }
             for source in sources.iter().filter_map(|id| old::find(id)) {

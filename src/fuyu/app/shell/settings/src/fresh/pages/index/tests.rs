@@ -162,3 +162,13 @@ fn every_field_of_the_old_window_has_a_place_here() {
         }
     }
 }
+
+#[test]
+fn turning_off_market_auto_update_is_listed_as_changed_and_restorable() {
+    let mut known = Known::default();
+    std::sync::Arc::make_mut(&mut known.facts).shop = Some(crate::shop::Shop { by_itself: false, ..Default::default() });
+    let (index, changes) = Index::read(&known, Lang::Zh, &SettingsLayout::default());
+    let id = format!("{}|{}", old::MARKET, crate::fresh::market::BY_ITSELF);
+    assert!(changes.iter().flat_map(|group| &group.items).any(|row| row.id == id));
+    assert!(index.can_restore(&id));
+}

@@ -4,7 +4,7 @@ use app_kit::{
     text::Text,
     unit,
 };
-use gpui::{AnyElement, IntoElement, ParentElement, SharedString, Styled, div};
+use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
 use super::{copy, matches_text, section_head};
 use crate::{
@@ -24,9 +24,10 @@ fn cap(keys_str: &str) -> AnyElement {
     Badge::new(BadgeKind::Key(keys::drawn(keys_str))).paint(Tone::Dim).into_any_element()
 }
 
-fn cheat_grid(rows: Vec<CheatRow>, narrow: bool, theme: &Theme) -> AnyElement {
+fn cheat_grid(id: &'static str, rows: Vec<CheatRow>, narrow: bool, theme: &Theme) -> AnyElement {
     let tile = |row: CheatRow| {
         div()
+            .id(row.label.clone())
             .flex_1()
             .min_w(if narrow { unit(0.0) } else { unit(260.0) })
             .px(theme.space(Size::M))
@@ -61,6 +62,7 @@ fn cheat_grid(rows: Vec<CheatRow>, narrow: bool, theme: &Theme) -> AnyElement {
     };
 
     div()
+        .id(id)
         .w_full()
         .p(theme.space(Size::S))
         .rounded(theme.radius(Radius::Large))
@@ -143,7 +145,7 @@ impl FreshSettings {
                     .flex_col()
                     .gap(theme.space(Size::S))
                     .child(section_head(copy::shared(copy::SECTION_WINDOW, lang), Some(copy::shared(copy::SCOPE_WINDOW, lang)), theme))
-                    .child(cheat_grid(window_rows, narrow, theme))
+                    .child(cheat_grid("window-keys", window_rows, narrow, theme))
                     .into_any_element(),
             );
         }
@@ -155,7 +157,7 @@ impl FreshSettings {
                     .flex_col()
                     .gap(theme.space(Size::S))
                     .child(section_head(copy::shared(copy::SECTION_FIXED, lang), Some(copy::shared(copy::SCOPE_FIXED, lang)), theme))
-                    .child(cheat_grid(fixed_rows, narrow, theme))
+                    .child(cheat_grid("fixed-keys", fixed_rows, narrow, theme))
                     .into_any_element(),
             );
         }

@@ -146,7 +146,9 @@ impl FreshSettings {
     fn placed(&mut self, event: &SwitchEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             SwitchEvent::Open(plugin) => {
+                let offset = self.scroll.offset().y;
                 self.enter(pages::plugin_page(plugin).into(), window, cx);
+                self.trail.remember_scroll(LAYOUT.into(), offset);
                 self.origin = Some(LAYOUT);
                 self.panels.point(&self.at, &LAYOUT.into(), cx);
                 cx.notify();

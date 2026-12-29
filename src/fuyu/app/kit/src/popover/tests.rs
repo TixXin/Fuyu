@@ -135,3 +135,37 @@ fn a_button_inside_that_closes_it_gives_the_focus_back(cx: &mut TestAppContext) 
     assert!(cx.node(Role::Dialog, "标签卡").is_none());
     assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
 }
+
+#[gpui::test]
+fn middle_dialog_traps_tab_and_escape_cancels_confirmation_first(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let closed = log.clone();
+    let cx = show(cx, move |_, _| {
+        let closed = closed.clone();
+        div()
+            .child(Button::new("outside", "外面"))
+            .child(Popover::middle("modal", true, |_, _| {
+                div()
+                    .child(Button::new("first", "取消"))
+                    .child(Button::new("second", "删除").confirm("确定删除？"))
+                    .into_any_element()
+            }).name("确认框").on_open(move |open, _, _| {
+                if !open {
+                    closed.add(());
+                }
+            }))
+    });
+    cx.keys("tab tab tab");
+    assert!(cx.update(|window, cx| window.focused(cx).is_some()));
+    assert!(cx.node(Role::Dialog, "确认框").is_some());
+    cx.keys("shift-tab");
+    assert!(cx.node(Role::Dialog, "确认框").is_some());
+    cx.press(Role::Button, "删除");
+    cx.need(Role::Button, "确定删除？");
+    cx.keys("escape");
+    assert!(log.take().is_empty());
+    cx.need(Role::Dialog, "确认框");
+    cx.need(Role::Button, "删除");
+    cx.keys("escape");
+    assert_eq!(log.take().len(), 1);
+}

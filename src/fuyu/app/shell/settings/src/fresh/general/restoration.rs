@@ -186,7 +186,7 @@ impl FreshSettings {
                     request = requests.next().fuse() => {
                         let Some(request) = request else { break };
                         if this.update(cx, |this, cx| {
-                            if this.at == GENERAL && !this.is_drawer_out
+                            if this.at == GENERAL && !this.sides.read(cx).is_drawer_open()
                                 && let Some(page) = &mut this.general.restoration
                             {
                                 page.submit(request, cx);

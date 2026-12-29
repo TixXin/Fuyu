@@ -72,7 +72,7 @@ impl Intent {
         if self.interrupted.get() || self.pointer != view.notices.focus.pointer.get()
             || self.change != view.changes || self.reading != view.reading.get()
             || self.offset != view.scroll.offset() || self.active != window.is_window_active()
-            || !pages::is_notices(&view.at) || view.notices.reading || view.is_drawer_out
+            || !pages::is_notices(&view.at) || view.notices.reading || view.sides.read(cx).is_drawer_open()
             || window.has_active_prompt() || window.has_pending_keystrokes()
         {
             return false;
@@ -150,7 +150,7 @@ impl Attention {
 impl FreshSettings {
     pub(super) fn watch_notice(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         self.notices.focus.cancel();
-        if window.is_window_active() && !self.is_drawer_out
+        if window.is_window_active() && !self.sides.read(cx).is_drawer_open()
             && !matches!(editor_focus(window, cx), EditorFocus::Composing | EditorFocus::Empty | EditorFocus::Filled)
         {
             self.notices.focus.requested = Some(Intent::new(self, key, window, cx));

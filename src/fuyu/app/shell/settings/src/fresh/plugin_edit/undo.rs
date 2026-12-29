@@ -248,7 +248,7 @@ impl RenderOnce for TopicStatus {
         };
         let this = view.downgrade();
         let (word, button) = if notice.target(settings, change).is_some() {
-            let keys = if settings.undo_keys(UndoOf::Restore, cx).is_empty() && !settings.is_drawer_out { KEYS } else { "" };
+            let keys = if settings.undo_keys(UndoOf::Restore, cx).is_empty() && !settings.sides.read(cx).is_drawer_open() { KEYS } else { "" };
             let action = Word::UndoSetting;
             let undo = Button::undo(format!("plugin-undo-{serial}"), action.shared(lang), keys)
                 .name(format!("{} · {title}", action.text(lang)))

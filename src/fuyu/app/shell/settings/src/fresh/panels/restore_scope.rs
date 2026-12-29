@@ -112,7 +112,7 @@ impl FreshSettings {
             self.say_note(Word::RestoreOnPage.shared(self.panels.lang), Word::RestoreFinishEdit, cx);
             return false;
         }
-        if !self.is_drawer_out {
+        if !self.sides.read(cx).is_drawer_open() {
             self.panels.enter(window, cx);
         }
         true

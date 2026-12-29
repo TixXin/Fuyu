@@ -6,6 +6,9 @@ const WIDE: f32 = 16.0;
 const LONG: f32 = 32.0;
 const THICK: f32 = 5.0;
 
+use gpui::{Role, StatefulInteractiveElement};
+use crate::{control::Ring, theme::{Theme, lively}};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pull {
     Start,
@@ -65,9 +68,15 @@ impl RenderOnce for Grips {
                     (area, gpui::size(one * 44.0, thick), CursorStyle::ResizeUpDown)
                 }
             };
-            let (start, tell) = (held.clone(), on_pull.clone());
+            let (start, tell, keyed) = (held.clone(), on_pull.clone(), on_pull.clone());
+            let (theme, live) = (Theme::of(cx), lively(cx));
             div()
                 .id(("grip", edge as usize))
+                .role(Role::Slider)
+                .focusable()
+                .tab_stop(live)
+                .rounded_full()
+                .ring(&theme)
                 .absolute()
                 .left(spot.left())
                 .top(spot.top())
@@ -78,6 +87,28 @@ impl RenderOnce for Grips {
                 .justify_center()
                 .occlude()
                 .cursor(cursor)
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    let held = event.keystroke.modifiers;
+                    if held.control || held.alt || held.platform || held.function {
+                        return;
+                    }
+                    let step = if held.shift { 10.0 } else { 2.0 };
+                    let delta = match (edge, event.keystroke.key.as_str()) {
+                        (Edge::Left, "left") => Some(Pull::By { wide: step * 2.0, tall: 0.0 }),
+                        (Edge::Left, "right") => Some(Pull::By { wide: -step * 2.0, tall: 0.0 }),
+                        (Edge::Right, "right") => Some(Pull::By { wide: step * 2.0, tall: 0.0 }),
+                        (Edge::Right, "left") => Some(Pull::By { wide: -step * 2.0, tall: 0.0 }),
+                        (Edge::Bottom, "down") => Some(Pull::By { wide: 0.0, tall: step }),
+                        (Edge::Bottom, "up") => Some(Pull::By { wide: 0.0, tall: -step }),
+                        _ => None,
+                    };
+                    if let Some(delta) = delta {
+                        cx.stop_propagation();
+                        keyed(Pull::Start, window, cx);
+                        keyed(delta, window, cx);
+                        keyed(Pull::Done, window, cx);
+                    }
+                })
                 .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     start.update(cx, |held, cx| {

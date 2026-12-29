@@ -158,11 +158,11 @@ impl FreshSettings {
                 let more = self.more(page, &title, lang, cx);
                 head(page, title, more, theme).into_any_element()
             };
-            div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head).children(self.way_wall(key, theme, cx))
+            div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head).children(self.way_wall(key, theme, cx).map(|wall| self.highlight_card(key, wall, theme)))
         });
         let edge = (self.at == pages::TUCK).then(|| {
             let title = self.choices(EDGE, lang).map(|(title, ..)| title).unwrap_or_default();
-            super::body::headed(title, div().w_full().children(self.way_wall(EDGE, theme, cx)), theme)
+            super::body::headed(title, div().w_full().children(self.way_wall(EDGE, theme, cx).map(|wall| self.highlight_card(EDGE, wall, theme))), theme)
         });
         div().w_full().flex().flex_col().gap(theme.space(Size::L)).children(parts).children(edge).into_any_element()
     }

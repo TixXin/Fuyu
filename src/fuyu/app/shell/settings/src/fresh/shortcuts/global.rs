@@ -162,6 +162,7 @@ impl FreshSettings {
                     let _ = this.update(cx, |this, cx| this.point_shortcut(target.clone(), window, cx));
                 });
             div()
+                .id(("conflict", at))
                 .w_full()
                 .px(theme.space(Size::L))
                 .py(theme.space(Size::S))
@@ -300,6 +301,7 @@ impl FreshSettings {
 
             plugin_cards.push(
                 div()
+                    .id(SharedString::from(format!("plugin-keys-{plugin_id}")))
                     .w_full()
                     .rounded(theme.radius(Radius::Large))
                     .bg(theme.colors.card)

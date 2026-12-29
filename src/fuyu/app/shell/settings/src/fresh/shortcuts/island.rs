@@ -8,7 +8,7 @@ use app_kit::{
     unit,
 };
 use app_shell_core::pages::shortcut::{NEXT, PREVIOUS, digit_modifiers, in_effect};
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder};
 
 use super::{Filter, ListenMode, copy, drawn, matches_text, section_head};
 use crate::{fresh::FreshSettings, search::hits::Query};
@@ -253,6 +253,7 @@ impl FreshSettings {
             let listening = self.shortcuts.listening.as_ref().is_some_and(|one| one.mode == ListenMode::Record(key.clone()));
             let control = self.shortcut_control(&key, &title, value, usual, false, None, None, theme, cx);
             div()
+                .id(field_key)
                 .w_full()
                 .px(theme.space(Size::L))
                 .py(theme.space(Size::M))

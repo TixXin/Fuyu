@@ -271,7 +271,7 @@ pub(crate) fn even_digits() -> FontFeatures {
     FontFeatures::new("tnum".parse::<FontFeatureTag>().ok().map(|tag| (tag, 1)))
 }
 
-pub(crate) fn plain_key(event: &gpui::KeyDownEvent) -> Option<&str> {
+pub fn plain_key(event: &gpui::KeyDownEvent) -> Option<&str> {
     let held = event.keystroke.modifiers;
     (!held.control && !held.alt && !held.platform && !held.function).then_some(event.keystroke.key.as_str())
 }

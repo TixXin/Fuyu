@@ -138,6 +138,33 @@ pub(crate) fn cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx:
     handle_escape(event, window, cx, None);
 }
 
+pub(crate) fn try_cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
+    if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
+        return false;
+    }
+    let Some((held, latest)) = within(window, cx, |room| (room.escape_held, room.latest(cx))) else {
+        return false;
+    };
+    if held || event.is_held && latest.is_some() {
+        cx.stop_propagation();
+        return true;
+    }
+    if let Some(button) = latest && editor_focus(window, cx) != EditorFocus::Composing {
+        within(window, cx, |room| {
+            room.asking.pop();
+            room.escape_held = true;
+        });
+        button.update(cx, Pressing::cancel);
+        cx.stop_propagation();
+        return true;
+    }
+    false
+}
+
+pub(crate) fn has_active_confirmation(window: &Window, cx: &App) -> bool {
+    within(window, cx, |room| room.escape_held || room.latest(cx).is_some()) == Some(true)
+}
+
 fn handle_escape(event: &KeyDownEvent, window: &mut Window, cx: &mut App, back: Option<&crate::Press>) {
     if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
         return;

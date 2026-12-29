@@ -39,6 +39,10 @@ impl Trail {
         self.held.take().filter(|(page, _)| page == to).map(|(_, offset)| offset)
     }
 
+    pub(super) fn remember_scroll(&mut self, from: SharedString, offset: Pixels) {
+        self.held = Some((from, offset));
+    }
+
     fn next(&mut self, back: bool, stands: impl Fn(&str) -> bool) -> Option<Stop> {
         let pages = if back { &mut self.past } else { &mut self.ahead };
         while let Some(page) = pages.pop() {
@@ -65,7 +69,11 @@ fn stands(page: &str, at: &str, facts: &Facts) -> bool {
 
 impl FreshSettings {
     pub(super) fn steps(&self, lang: Lang, cx: &Context<Self>) -> Option<AnyElement> {
-        let can = [true, false].map(|back| self.trail.has(back, |page| stands(page, &self.at, &self.known.facts)));
+        let can = [
+            self.trail.has(true, |page| stands(page, &self.at, &self.known.facts))
+                || self.parent().is_some_and(|_| pages::has_above(&self.at)),
+            self.trail.has(false, |page| stands(page, &self.at, &self.known.facts)),
+        ];
         let button = |back: bool, can: bool| {
             let (id, icon, word, keys) = if back { ("back", "chevron-left", Word::StepBack, keys::BACK) } else { ("ahead", "chevron-right", Word::StepAhead, keys::AHEAD) };
             let this = cx.weak_entity();
@@ -84,8 +92,8 @@ impl FreshSettings {
         let to = self.trail.next(back, |page| stands(page, &at.0, facts));
         let Some((to, origin)) = to.or_else(|| Some((self.parent().filter(|_| back && pages::has_above(&self.at))?.into(), None))) else { return };
         self.walk(to, window, cx);
+        self.origin = origin;
         if let Some(origin) = origin {
-            self.origin = Some(origin);
             self.panels.point(&self.at, &origin.into(), cx);
         }
         self.trail.came(back, at);

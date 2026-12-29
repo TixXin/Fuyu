@@ -135,8 +135,13 @@ function workflowFields(file) {
 test("the build workflows title each run with the version and commit the release checks for", () => {
   for (const workflow of ["release-windows.yml", "release-macos.yml"]) {
     const runName = workflowFields(workflow).top["run-name"] ?? "";
-    const rendered = runName.replaceAll("${{ inputs.version }}", VERSION).replaceAll("${{ inputs.revision }}", REVISION);
-    assert.equal(rendered, ciRunTitle(workflow, VERSION, REVISION), workflow);
+    for (const arch of workflow === "release-macos.yml" ? ["aarch64", "x64"] : ["aarch64"]) {
+      const rendered = runName
+        .replaceAll("${{ inputs.version }}", VERSION)
+        .replaceAll("${{ inputs.revision }}", REVISION)
+        .replaceAll("${{ inputs.arch == 'x64' && ' (Intel)' || '' }}", arch === "x64" ? " (Intel)" : "");
+      assert.equal(rendered, ciRunTitle(workflow, VERSION, REVISION, arch), `${workflow} ${arch}`);
+    }
   }
 });
 

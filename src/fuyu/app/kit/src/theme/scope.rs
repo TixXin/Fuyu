@@ -36,6 +36,10 @@ pub(crate) fn popups(cx: &App) -> Option<PopupStack> {
     here(cx)?.popups
 }
 
+pub fn has_open_popup(cx: &App) -> bool {
+    popups(cx).is_some_and(|stack| stack.is_open())
+}
+
 pub(crate) fn popup_layer<F: Fn(&mut Window, &mut App) + 'static>(cx: &App, close: F) -> impl Fn() -> bool + use<F> {
     let stack = popups(cx);
     let at = stack.as_ref().map(|stack| {

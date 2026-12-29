@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Ring, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}, words::Word};
 
 pub use rail::NavRail;
 pub use state::{NavPicked, NavState};
@@ -238,6 +238,7 @@ impl RenderOnce for SideNav {
             let title = (!section.title.is_empty()).then(|| {
                 let (press, fold) = (state.clone(), state.clone());
                 let (title_key, arrow_key, id) = (key.clone(), key.clone(), section.id.clone());
+                let has_id = id.is_some();
                 let focused = body.focus.as_ref().is_some_and(|handle| by_keyboard(handle, window));
                 div()
                     .id(key.clone())
@@ -266,19 +267,35 @@ impl RenderOnce for SideNav {
                     .when(focused, |made| made.child(div().absolute().inset_0().rounded(unit(ROUND)).border(ring_width(&theme)).border_color(colors.focus)))
                     .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
                     .child(div().flex_1().min_w_0().cut().sized(&theme, Size::M).child(section.title.clone()))
-                    .child(
+                    .child({
+                        let fold_key = arrow_key.clone();
+                        let fold_state = fold.clone();
+                        let fold_word = if is_open { Word::Less } else { Word::More }.shared(theme.lang);
+                        let fold_label: SharedString = format!("{fold_word} · {}", section.title).into();
                         div()
                             .id("fold")
+                            .role(Role::Button)
+                            .aria_label(fold_label)
+                            .aria_expanded(is_open)
+                            .focusable()
+                            .tab_stop(lively(cx) && has_id)
                             .flex_none()
                             .p(unit(4.0))
                             .rounded(unit(6.0))
+                            .ring(&theme)
                             .hover(move |style| style.bg(colors.hover))
                             .on_click(move |_, _, cx| {
                                 cx.stop_propagation();
                                 fold.update(cx, |state, cx| state.expand(&arrow_key, None, cx));
                             })
-                            .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim)),
-                    )
+                            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                                if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
+                                    cx.stop_propagation();
+                                    fold_state.update(cx, |state, cx| state.expand(&fold_key, None, cx));
+                                }
+                            })
+                            .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim))
+                    })
             });
             let is_group = title.is_some();
             let line = is_group.then(|| div().absolute().left(unit(LINE_AT)).top(unit(GAP)).bottom(unit(GAP)).w(px(1.0)).bg(colors.line_strong));

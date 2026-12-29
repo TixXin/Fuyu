@@ -1,7 +1,8 @@
-use app_kit::Keys;
+use app_kit::{DragOut, Keys, Lang, input::{EditorFocus, editor_focus}, strip::StripButton};
 use gpui::{Context, KeyDownEvent, SharedString, Window};
 
-use super::FreshSettings;
+use super::{FreshSettings, pages, panels::Panel};
+use crate::Word;
 
 pub(super) const FIND: &str = "Ctrl+F";
 pub(super) const SIDE: &str = "Ctrl+B";
@@ -18,6 +19,37 @@ fn place(key: &str) -> Option<usize> {
 }
 
 impl FreshSettings {
+    pub(super) fn look_for(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sides.update(cx, |sides, cx| {
+            if !sides.is_open() {
+                sides.toggle(cx);
+            }
+        });
+        self.show(Panel::Search, window, cx);
+    }
+
+    pub(super) fn search_button(&self, on_right: bool, lang: Lang, cx: &Context<Self>) -> StripButton {
+        let this = cx.entity().downgrade();
+        StripButton::icon(("look-for", usize::from(on_right)), Word::Search.shared(lang), "search")
+            .tip(format!("{} {}", Word::Search.text(lang), drawn(FIND)))
+            .on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.look_for(window, cx));
+            })
+    }
+
+    pub(super) fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) {
+            window.blur(cx);
+        }
+    }
+
+    pub(super) fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(above) = self.parent().filter(|_| pages::has_above(&self.at)) {
+            self.enter(above.into(), window, cx);
+            cx.stop_propagation();
+        }
+    }
+
     pub(super) fn window_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
         let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
@@ -30,10 +62,73 @@ impl FreshSettings {
             _ => {
                 let Some(page) = place(key).and_then(|at| self.panels.layout.menu.get(at)).cloned() else { return false };
                 self.land(window, cx);
-                self.enter(page.into(), window, cx);
+                let target = self.menu_target(page.into());
+                self.enter(target, window, cx);
             }
         }
         true
+    }
+
+    pub(super) fn back_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
+            return;
+        }
+        let focus = editor_focus(window, cx);
+        if focus == EditorFocus::Composing {
+            return;
+        }
+        if self.asking_quit || self.options || app_kit::has_open_popup(cx) {
+            return;
+        }
+        let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
+        let drawer_open = self.sides.read(cx).is_drawer_open();
+        if key == "escape" && !held.modified() && !event.is_held {
+            if self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) || self.leave_search(window, cx) {
+                cx.stop_propagation();
+                return;
+            }
+        }
+        if matches!(key, "enter" | "space") && !held.modified() && !event.is_held && drawer_open && self.panels.is_in_list(window, cx) {
+            self.land(window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
+        if command && held.number_of_modifiers() == 1 && key.eq_ignore_ascii_case("z")
+            && !event.is_held && !drawer_open
+            && pages::is_tab(&self.at) && self.tab_undoable()
+            && matches!(focus, EditorFocus::Floor | EditorFocus::Control)
+        {
+            self.undo_tab(window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.window_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        let back = held.number_of_modifiers() == 1 && if cfg!(target_os = "macos") {
+            key == "[" && held.platform
+        } else {
+            key == "left" && held.alt
+        };
+        let ahead = held.number_of_modifiers() == 1 && if cfg!(target_os = "macos") {
+            key == "]" && held.platform
+        } else {
+            key == "right" && held.alt
+        };
+        let escape = key == "escape" && !held.modified();
+        if !(back || ahead || escape) || event.is_held {
+            return;
+        }
+        if escape && !matches!(focus, EditorFocus::Floor | EditorFocus::Control) {
+            return;
+        }
+        if escape {
+            self.up(window, cx);
+        } else {
+            self.step(back, window, cx);
+        }
     }
 }
 
