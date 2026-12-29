@@ -46,7 +46,7 @@ fn the_words_stay_where_they_are_while_the_shell_grows_and_shrinks(cx: &mut Test
 fn a_delay_is_waited_out_and_leaving_early_cancels_it(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         open_delay_ms: 300.0,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     bench.move_to(BAR);
@@ -94,7 +94,7 @@ fn escape_and_a_press_outside_close_it(cx: &mut TestAppContext) {
 fn closing_by_hand_only_shows_a_button_and_ignores_the_rest(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         collapse: CollapseMode::Manual,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     bench.move_to(BAR);
@@ -112,7 +112,7 @@ fn closing_by_hand_only_shows_a_button_and_ignores_the_rest(cx: &mut TestAppCont
 fn an_item_on_the_bar_opens_the_page_it_belongs_to(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         open_delay_ms: 900.0,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     bench.ask(|island, _, cx| {
@@ -256,7 +256,7 @@ fn a_late_hold_keeps_the_page_visible_until_escape_reaches_the_panel(cx: &mut Te
 fn delayed() -> IslandSettings {
     IslandSettings {
         close_delay_ms: 500.0,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     }
 }
 
@@ -442,7 +442,7 @@ fn a_returning_page_fills_the_empty_panel_and_cancels_its_pending_close(cx: &mut
 #[gpui::test]
 fn wings_return_pages_in_order_without_replacing_the_last_choice(cx: &mut TestAppContext) {
     let (a, b) = ("rust#main", "node#main");
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.layout.set_dock(a, Dock::Left);
     settings.layout.set_dock(b, Dock::Right);
     settings.layout.order = vec![b.into(), a.into()];
@@ -477,7 +477,7 @@ fn wings_return_pages_in_order_without_replacing_the_last_choice(cx: &mut TestAp
 
 #[gpui::test]
 fn an_explicit_reminder_survives_repeated_sides_but_not_an_ordinary_reopen(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.layout.hidden = vec!["a".into(), "b".into(), "c".into()];
     let mut bench = bench_with(cx, settings);
     bench.ask(|island, window, cx| island.open_page_of("b", window, cx));
@@ -500,7 +500,7 @@ fn an_explicit_reminder_survives_repeated_sides_but_not_an_ordinary_reopen(cx: &
 
 #[gpui::test]
 fn a_returning_tab_leaves_the_held_page_and_its_scroll_alone(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.layout.set_dock("a", Dock::Left);
     let mut bench = bench_with(cx, settings);
     bench.ask(|island, window, cx| {
@@ -525,7 +525,7 @@ fn a_returning_tab_leaves_the_held_page_and_its_scroll_alone(cx: &mut TestAppCon
 
 #[gpui::test]
 fn a_page_returning_while_hidden_is_seen_only_when_the_island_is_shown(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.layout.set_dock("a", Dock::Right);
     let mut bench = bench_with(cx, settings);
     bench.ask(|island, window, cx| {
@@ -544,7 +544,7 @@ fn a_page_returning_while_hidden_is_seen_only_when_the_island_is_shown(cx: &mut 
 
 #[gpui::test]
 fn an_open_menu_cannot_pick_a_page_that_just_moved_to_a_wing(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.panel.width = 480.0;
     settings.layout.set_dock("z", Dock::Left);
     let mut bench = bench_with(cx, settings);
@@ -566,7 +566,7 @@ fn an_open_menu_cannot_pick_a_page_that_just_moved_to_a_wing(cx: &mut TestAppCon
 
 #[gpui::test]
 fn a_hold_also_interrupts_the_current_pages_idle_wait(cx: &mut TestAppContext) {
-    let mut settings = IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.scenes.when_idle = true;
     settings.tuck.idle_seconds = 5.0;
     let mut bench = bench_with(cx, settings);
@@ -587,7 +587,7 @@ fn editing_cancels_a_hover_turn_but_leaves_tab_clicks_alone(cx: &mut TestAppCont
     let mut bench = bench_with(cx, IslandSettings {
         hover_switch: true,
         hover_switch_delay_ms: 300.0,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     });
     bench.move_to(BAR);
     bench.wait(1_000);

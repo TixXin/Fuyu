@@ -91,7 +91,7 @@ fn without_a_notch_the_line_stays_inside_the_bar_beside_the_items(cx: &mut TestA
     bench.ask(|island, _, cx| island.set_trail(items.to_vec(), cx));
     put(&mut bench, &[line("a", LONG, None)]);
     let (width, height) = drawn(&mut bench);
-    assert_eq!(height, IslandSettings::default().bar_height);
+    assert_eq!(height, crate::tests::plain().bar_height);
     let text: String = LONG.chars().take(63).collect();
     let label = format!("正在播放：{}…", text.trim_end());
     let (left, _, right, _) = bench.sides(&label).expect("the line is drawn");
@@ -162,7 +162,7 @@ fn with_less_motion_the_row_is_there_at_once(cx: &mut TestAppContext) {
     };
     let settings = IslandSettings {
         motion,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     bench.ask(|island, _, cx| island.set_notch(Some(NOTCH), cx));

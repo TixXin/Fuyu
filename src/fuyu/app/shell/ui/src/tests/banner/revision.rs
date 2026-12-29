@@ -1,5 +1,4 @@
 use app_kit::{Look, Spec, Theme};
-use app_shell_core::settings::IslandSettings;
 use gpui::{Modifiers, MouseButton, TestAppContext, point, px};
 
 use super::{Bench, NO, Notice, OpenedBy, YES, answers, approval, bench, key};
@@ -73,7 +72,7 @@ fn replacing_a_card_during_confirmation_requires_reading_the_new_text(cx: &mut T
             island.notify_user(request("long", 2), window, cx);
             if panel {
                 Theme::new(&Spec { look: Look::Light, ..Spec::default() }).install(cx);
-                let mut settings = IslandSettings::default();
+                let mut settings = crate::tests::plain();
                 settings.panel.width = 480.0;
                 island.set_settings(settings, cx);
             }

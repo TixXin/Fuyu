@@ -59,7 +59,7 @@ fn the_name_of_a_page_stays_inside_the_island_and_clear_of_the_pointer(cx: &mut 
 
 #[gpui::test]
 fn duplicate_names_follow_the_users_order_across_the_more_button(cx: &mut TestAppContext) {
-    let mut settings = app_shell_core::settings::IslandSettings::default();
+    let mut settings = crate::tests::plain();
     settings.panel.width = 480.0;
     settings.layout.order = NAMES.iter().rev().map(|key| key.to_string()).collect();
     for key in ["a", "m", "n", "y", "z"] {
@@ -158,7 +158,7 @@ fn a_changed_title_hover_and_wheel_follow_the_visible_tabs(cx: &mut TestAppConte
     use gpui::{point, px};
 
     let mut bench = opened(4, cx);
-    let mut chosen = IslandSettings { hover_switch: true, wheel_switch: true, ..IslandSettings::default() };
+    let mut chosen = IslandSettings { hover_switch: true, wheel_switch: true, ..crate::tests::plain() };
     chosen.layout.set_name("c", Some("Third"));
     chosen.layout.set_hidden("b", true);
     bench.ask(|island, _, cx| island.set_settings(chosen, cx));

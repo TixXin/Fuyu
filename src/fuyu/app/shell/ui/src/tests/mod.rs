@@ -43,6 +43,9 @@ use app_kit::{
     list::List,
 };
 use app_shell_core::{
+    bar::{peek::WhenEmpty, room::WidthMode},
+    motion::preset::Preset,
+    open::collapse::Trigger,
     arbiter::{
         banner::{Banner, Button},
         desk::{Desk, Wishes},
@@ -331,8 +334,21 @@ pub struct Bench<'a> {
     pub cx: &'a mut VisualTestContext,
 }
 
+pub fn plain() -> IslandSettings {
+    let mut settings = IslandSettings {
+        trigger: Trigger::Hover,
+        bar_mode: WidthMode::Auto,
+        bar_fixed_width: 480.0,
+        bar_height: 38.0,
+        ..IslandSettings::default()
+    };
+    settings.peek.empty = WhenEmpty::Summary;
+    settings.motion.preset = Preset::Spring;
+    settings
+}
+
 pub fn bench(cx: &mut TestAppContext) -> Bench<'_> {
-    bench_with(cx, IslandSettings::default())
+    bench_with(cx, crate::tests::plain())
 }
 
 pub fn bench_with(cx: &mut TestAppContext, settings: IslandSettings) -> Bench<'_> {
