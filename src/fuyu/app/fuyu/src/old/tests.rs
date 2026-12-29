@@ -412,7 +412,7 @@ fn fill_merges_peek_and_preserves_unknown_fields() {
         "trigger": "hover",
         "close_delay_ms": 400.0,
         "motion": { "speed": 1.0 },
-        "peek": { "empty": "summary", "layout": "single", "order": ["@fuyu/music"] },
+        "peek": { "empty": "summary", "layout": "single", "order": ["@fuyu/music#main"] },
     });
     fill::<IslandSettings>(&mut parts, ISLAND, old.as_object().unwrap()).unwrap();
     assert_eq!(
@@ -422,7 +422,7 @@ fn fill_merges_peek_and_preserves_unknown_fields() {
             "close_delay_ms": 400.0,
             "trigger": "click",
             "motion": { "future_motion": 1, "speed": 1.0 },
-            "peek": { "wider": 60, "future_peek": true, "layout": "dual", "empty": "summary", "order": ["@fuyu/music"] },
+            "peek": { "wider": 60, "future_peek": true, "layout": "dual", "empty": "summary", "order": ["@fuyu/music#main"] },
         })
     );
     let before = parts.clone();

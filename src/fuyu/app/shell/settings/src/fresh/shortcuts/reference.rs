@@ -78,7 +78,7 @@ impl FreshSettings {
     pub(super) fn reference_sections(&self, query: &mut Option<Query<'_>>, theme: &Theme) -> Vec<AnyElement> {
         let lang = theme.lang;
         let narrow = self.shortcuts.is_narrow();
-        let last = self.panels.layout.menu.len().min(9).max(1);
+        let last = self.panels.layout.menu.len().clamp(1, 9);
         let from_word = |word: Word, keys: Vec<AnyElement>| CheatRow {
             label: word.shared(lang),
             zh: word.text(Lang::Zh),
