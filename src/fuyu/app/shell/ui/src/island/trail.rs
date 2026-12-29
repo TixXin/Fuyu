@@ -138,6 +138,7 @@ pub(crate) struct TrailInput {
     held: Option<Held>,
     pub(crate) mouse: bool,
     pub(super) more: Weak<Rows>,
+    pub(super) more_focus: Option<super::more::ReturnFocus>,
 }
 
 impl Island {
@@ -279,7 +280,9 @@ impl Island {
     }
 
     pub(crate) fn cancel_trail(&self) {
-        self.peek.item_spots.borrow_mut().input.held = None;
+        let mut spots = self.peek.item_spots.borrow_mut();
+        spots.input.held = None;
+        spots.input.more_focus.take_if(|focus| focus.closing());
     }
 
     pub(super) fn recheck_trail(&self) {
@@ -292,6 +295,7 @@ impl Island {
     }
 
     pub(super) fn check_trail_layer(&self, window: &Window, cx: &App) {
+        self.check_more_focus(window, cx);
         let cancel = self.peek.item_spots.borrow().input.held.as_ref().is_some_and(|held| {
             held.surface != self.trail_surface(window)
                 || !self.trail_layer(held.target.slot, window, cx)
@@ -387,11 +391,16 @@ impl Island {
             && held.target == *target
             && held.surface == self.trail_surface(window)
             && (source != Press::Mouse || self.matches_peek_press(&held.target, window))
-            && held.focus.is_none_or(|focus| focus.is_focused(window))
+            && held.focus.as_ref().is_none_or(|focus| focus.is_focused(window))
             && !held.start.zip(end).is_some_and(|(start, end)| moved(start, end))
         {
-            self.trail_pressed(&held.target, window, cx);
+            let keyboard = held.focus.as_ref().filter(|_| source != Press::Mouse);
+            self.perform_trail(&held.target, keyboard, window, cx);
         }
+    }
+
+    pub(crate) fn trail_pressed(&mut self, drawn: &Drawn, window: &mut Window, cx: &mut Context<Self>) {
+        self.perform_trail(drawn, None, window, cx);
     }
 }
 
