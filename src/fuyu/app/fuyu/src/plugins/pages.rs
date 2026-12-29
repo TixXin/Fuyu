@@ -5,7 +5,7 @@ use app_kit::{Look, Theme, icon::IconSource};
 use app_render::Event;
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
-use fuyu_view::{Node, Rows, Tone};
+use fuyu_view::{Node, Tone};
 use gpui::{App, AppContext, Context, EntityId, SharedString, Window};
 
 use super::pictures;
@@ -14,7 +14,6 @@ use super::{
     bridge::{At, Bridge, Msg},
     home::HOME,
     onboarding,
-    placed::decode,
     refresh::{Range, Request},
 };
 
@@ -93,13 +92,18 @@ impl Bridge {
                     result => result,
                 };
                 let retry = tree.as_ref().is_err_and(|issue| issue.automatic());
-                let Some(request) = self.completed(&at, serial, *request, retry, cx) else { return };
+                let Some((request, owner)) = self.completed(&at, serial, *request, retry, cx) else { return };
+                let owner = tree.is_ok().then_some(owner);
                 self.failed.borrow_mut().remove(&at);
                 let tree = tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)));
                 if let Some((piece, _)) = request.widget {
-                    self.drew_widget(&piece, *tree, window, cx);
+                    self.drew_widget(&piece, *tree, owner, window, cx);
                 } else {
-                    self.in_window(&at, window, cx, |window, cx| self.draw(&at, *tree, window, cx));
+                    self.in_window(&at, window, cx, |window, cx| {
+                        self.install(&at, *tree, window, cx, |source| {
+                            self.refresh.borrow_mut().installed_rows(&at, source, owner);
+                        });
+                    });
                     if request.escaped != self.escaped(&at) {
                         self.escape_forgotten(&at);
                     }
@@ -110,24 +114,7 @@ impl Bridge {
                 self.built(plugin, failure, window, cx);
                 cx.notify();
             }
-            Msg::Rows { at, range, rows } => {
-                let Some((view, own)) = self.face(&at) else { return };
-                let version = self.refresh.borrow().version(&at, &range.list);
-                if !self.active(&at) || range.source != view.entity_id() || range.version != version {
-                    return;
-                }
-                let Some(rows) = rows.filter(|rows| range.accepts(view.entity_id(), version, rows)) else {
-                    view.update(cx, |page, cx| page.rows_failed(&range.list, range.from, cx));
-                    return;
-                };
-                self.in_face(&at, own, window, cx, |window, cx| {
-                    if view.update(cx, |page, cx| page.put_rows(&range.list, rows.from, rows.rows, window, cx)) {
-                        self.bind(&at, &view, cx);
-                    } else {
-                        view.update(cx, |page, cx| page.rows_failed(&range.list, range.from, cx));
-                    }
-                });
-            }
+            Msg::Rows { load, rows } => self.receive_rows(load, rows, window, cx),
         }
     }
 
@@ -214,9 +201,7 @@ impl Bridge {
     }
 
     pub(super) fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {
-        if self.face(&at).is_none_or(|(view, _)| view.entity_id() != source) {
-            return;
-        }
+        let Some((view, _)) = self.face(&at).filter(|(view, _)| view.entity_id() == source) else { return };
         if self.failed.borrow().contains(&at) {
             if let Event::Press { act, .. } | Event::Act(act) = event {
                 self.retry_failed(&at, &act.action);
@@ -228,23 +213,7 @@ impl Bridge {
             Event::Act(act) => kernel.act(&at.plugin, at.surface, act),
             Event::Press { act, seal } => kernel.press(&at.plugin, at.surface, act, seal),
             Event::Rows { list, from, to } => {
-                if !self.active(&at) || version != self.refresh.borrow().version(&at, &list) {
-                    return;
-                }
-                let inbox = self.inbox.clone();
-                cx.background_executor().spawn(async move {
-                    let answer = kernel.rows(&at.plugin, at.surface.clone(), list.clone(), from, to).await;
-                    let rows = match answer.map(|bytes| decode::<Rows>(&bytes)) {
-                        Ok(Ok(rows)) => Some(rows),
-                        other => {
-                            log::warn!("plugins: {} gave no rows: {other:?}", at.plugin);
-                            None
-                        }
-                    };
-                    let range = Range { source, version, list, from, to };
-                    drop(inbox.unbounded_send(Msg::Rows { at, range, rows }));
-                })
-                .detach();
+                self.request_rows(&kernel, at, &view, Range { source, version, list, from, to }, cx);
             }
             Event::Drive { channel: writer, value, final_value } => self.drive(&at, writer, value, final_value, cx),
             Event::Link(url) if opens(&url) => cx.open_url(&url),
