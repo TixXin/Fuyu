@@ -46,6 +46,6 @@ impl FreshSettings {
     }
 
     pub(crate) fn arranged(&self) -> [Rc<dyn Any>; 2] {
-        [self.shelf.listing.lines.clone(), self.market.listing.lines.clone()]
+        [self.shelf.lines(), self.market.lines()]
     }
 }

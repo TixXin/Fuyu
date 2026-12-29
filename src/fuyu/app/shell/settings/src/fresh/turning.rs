@@ -1,7 +1,7 @@
 use app_kit::Arrive;
 use gpui::{Context, SharedString, Window};
 
-use super::{FreshSettings, pages};
+use super::{FreshSettings, pages, try_update::TryUpdate};
 
 const FAR: f32 = 1.5;
 
@@ -62,7 +62,7 @@ impl FreshSettings {
         let wait = self.turn.leave(toward, cx);
         self.turn_wait = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(wait).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 if let Some(to) = this.turning.take() {
                     this.go(to, window, cx);
                 }

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use gpui::{AppContext, Context, SharedString, Window};
 
 use super::{Attempt, Change, FreshSettings, NoticeSave, NoticeSaveError, Snapshot, pages};
+use crate::fresh::try_update::TryUpdate;
 
 impl FreshSettings {
     pub(super) fn check_selection(
@@ -19,7 +20,7 @@ impl FreshSettings {
         cx.spawn_in(window, async move |this, cx| {
             writing.await;
             let latest = cx.background_spawn(async move { Snapshot::read(source.as_ref()) }).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 if this.notices.checking.get(&key) != Some(&request) {
                     return;
                 }

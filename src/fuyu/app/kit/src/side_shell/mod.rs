@@ -238,7 +238,10 @@ impl RenderOnce for SideShell {
                 paint(Bounds::from_corners(from, to), window);
             },
         );
+        let coming = if at_right { on_right + rail_right } else { on_left + rail_left };
         let mut beside = |right: bool, shown: f32, narrowed: f32| {
+            let leaves = right != at_right && coming > 0.0;
+            let settled = |side: AnyElement| if leaves { scope(Rc::clone(&theme), side).still().into_any_element() } else { side };
             let inside = (shown > 0.0).then(|| {
                 div()
                     .id(("sidebar", usize::from(right)))
@@ -250,7 +253,7 @@ impl RenderOnce for SideShell {
                     .map(|made| if right && rail.is_none() { made.right_0() } else { made.left_0() })
                     .w(unit(Self::SIDE))
                     .opacity(shown)
-                    .children(sidebar.as_ref().map(|draw| draw(right, window, cx)))
+                    .children(sidebar.as_ref().map(|draw| settled(draw(right, window, cx))))
             });
             let icons = rail.as_ref().filter(|_| narrowed > 0.0 && slid <= 0.5).map(|draw| {
                 div()
@@ -263,7 +266,7 @@ impl RenderOnce for SideShell {
                     .left_0()
                     .w(unit(Self::RAIL))
                     .opacity(narrowed)
-                    .child(draw(right, window, cx))
+                    .child(settled(draw(right, window, cx)))
             });
             div().relative().flex_none().w(unit(wide(shown, narrowed))).h_full().overflow_hidden().children(inside).children(icons)
         };
