@@ -657,9 +657,9 @@ impl Source for Demo {
             at_login: Some(self.held.at_login.read(|| AtLogin::Blocked).0),
             permissions: if self.fresh || cfg!(target_os = "macos") {
                 vec![
-                    (permission::ACCESSIBILITY, permission::State::Granted),
-                    (permission::SCREEN_RECORDING, permission::State::Missing),
-                    (permission::AUTOMATION, permission::State::Unknown),
+                    (permission::ACCESSIBILITY, Some(permission::State::Granted)),
+                    (permission::SCREEN_RECORDING, Some(permission::State::Missing)),
+                    (permission::AUTOMATION, Some(permission::State::Unknown)),
                 ]
             } else {
                 Vec::new()

@@ -392,3 +392,14 @@ fn modified_keys_tab_and_context_menus_are_not_blocked_while_dragging(cx: &mut T
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     cx.run_until_parked();
 }
+
+#[gpui::test]
+fn the_wheel_only_moves_a_slider_that_asked_for_it(cx: &mut TestAppContext) {
+    let slider = || Slider::new("volume", "音量", 0.0, 100.0, 50.0);
+    cx.update(|_| {
+        assert!(!slider().wheel);
+        assert!(slider().wheel(true).wheel);
+        assert!(slider().wheel_step(5.0).wheel);
+        assert!(!slider().wheel_step(0.0).wheel);
+    });
+}

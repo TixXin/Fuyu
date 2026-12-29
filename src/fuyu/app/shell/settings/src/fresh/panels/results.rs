@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Lang, Radius, Ring, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
     lively, plain_key,
@@ -12,7 +12,7 @@ use app_kit::{
 use gpui::{
     Context, EventEmitter, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, px, transparent_black,
+    Window, div, prelude::FluentBuilder, transparent_black,
 };
 
 use super::pages;
@@ -319,10 +319,10 @@ impl Render for Results {
                 .id(("group", at))
                 .tab_index(0)
                 .tab_stop(live)
-                .border(px(if theme.contrast { 3.0 } else { 1.5 }))
-                .border_color(if group_picked && focused { colors.focus } else if group_picked { colors.edge_on } else { transparent_black() })
+                .ring(&theme)
+                .when(group_picked && !focused, |row| row.border_color(colors.edge_on))
+                .when(group_picked && focused, |row| row.ring_when(true, &theme))
                 .when(group_picked, |row| row.bg(colors.hover))
-                .focus_visible(move |style| style.bg(colors.hover).border_color(colors.focus))
                 .role(Role::Button)
                 .aria_label(group.title.clone())
                 .aria_expanded(!folded)

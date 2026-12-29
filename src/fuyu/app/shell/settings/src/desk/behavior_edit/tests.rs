@@ -59,7 +59,7 @@ fn defaults_are_not_written_on_read_or_reset_and_an_unsupported_source_does_not_
     let heard = listen(&kept);
     let start = source.read_behavior().unwrap();
     let expected = [
-        (TRIGGER, text("hover")), (OPEN, Number(0.0)), (FILES, Flag(true)),
+        (TRIGGER, text("preview")), (OPEN, Number(0.0)), (FILES, Flag(true)),
         (COLLAPSE, text("leave")), (CLOSE, Number(0.0)), (QUIET, Flag(USUAL_QUIET)),
     ];
     assert_eq!(BehaviorSnapshot::keys().count(), expected.len());
@@ -176,7 +176,7 @@ fn undo_does_not_recreate_a_group_removed_after_the_reset() {
 #[test]
 fn a_stale_delay_cannot_write_but_an_explicit_reset_of_a_hidden_delay_can_be_undone() {
     for (mode, active, hidden, delay, ms) in [
-        (TRIGGER, "preview", "click", OPEN, 173.25),
+        (TRIGGER, "hover", "click", OPEN, 173.25),
         (COLLAPSE, "outside", "manual", CLOSE, 1937.5),
     ] {
         let (_home, kept, desk) = setup();
@@ -358,13 +358,13 @@ fn a_reversal_during_save_or_undo_returns_the_new_snapshot_without_a_stale_succe
     replace_during_notification(&kept, json!({"bar_items":[]}));
     let changed_back = desk.edit_behavior(&old, TRIGGER, &text("click"));
     assert!(matches!(changed_back.result, Err(Conflict)));
-    assert_eq!(changed_back.latest.unwrap().value(TRIGGER), Ok(text("hover")));
+    assert_eq!(changed_back.latest.unwrap().value(TRIGGER), Ok(text("preview")));
     assert!(changed_back.retry.is_none());
     let (_, undo) = saved(desk.edit_behavior(&old, TRIGGER, &text("click")));
-    replace_during_notification(&kept, json!({"trigger":"preview"}));
+    replace_during_notification(&kept, json!({"trigger":"hover"}));
     let replaced = undo.undo();
     assert!(matches!(replaced.result, Err(Conflict)));
-    assert_eq!(replaced.latest.unwrap().value(TRIGGER), Ok(text("preview")));
+    assert_eq!(replaced.latest.unwrap().value(TRIGGER), Ok(text("hover")));
     assert!(replaced.retry.is_none());
 }
 

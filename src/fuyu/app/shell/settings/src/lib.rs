@@ -56,7 +56,7 @@ pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
 pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
-pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt};
+pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt, worn_ground};
 pub use mac::MacSettings;
 pub use pages::{
     DEVELOPER, GENERAL, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
@@ -68,7 +68,7 @@ pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
 pub use shop::node::{NodeCache, NodeFailure, NodeManager, NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask};
 pub use shop::offer::{OfferedShop, PutError, PutTask, ShopListing, ShopOffer, ShopReader, ShopRow};
-pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source};
+pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source, Standing};
 pub use source::BarMoveSave;
 pub use source::GeneralSave;
 pub use source::{NoticeEdit, NoticeSave, NoticeSaveError, NoticeSourceEdit, NoticeSwitchEdit};

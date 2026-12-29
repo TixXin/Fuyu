@@ -84,8 +84,13 @@ pub(super) fn drawn(value: &str) -> SharedString {
     Keys::system_wide(value).shown()
 }
 
+impl Caught {
+    pub const MORE: Word = if cfg!(target_os = "macos") { Word::NeedsMoreOnMac } else { Word::NeedsMore };
+}
+
 pub fn naming(words: &str) -> SharedString {
-    ["Ctrl", "Alt"].into_iter().fold(words.to_owned(), |words, key| words.replace(key, &drawn(key))).into()
+    let named: &[&str] = if cfg!(target_os = "macos") { &["Ctrl", "Alt", "Cmd"] } else { &["Ctrl", "Alt"] };
+    named.iter().fold(words.to_owned(), |words, key| words.replace(key, &drawn(key))).into()
 }
 
 impl Form {
@@ -129,7 +134,7 @@ impl Form {
                 return pressed.key != "tab";
             }
             Caught::Wait => return true,
-            Caught::NeedsMore => Word::NeedsMore,
+            Caught::NeedsMore => Caught::MORE,
             Caught::NotThis => Word::NotThisKey,
         };
         if let Some(listening) = &mut self.listening {

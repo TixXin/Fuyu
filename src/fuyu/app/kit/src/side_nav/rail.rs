@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use super::{APART, GAP, NavItem, NavSection, ROUND, ROW, SIDE};
-use crate::{control::{Choose, Tip, plain_key, ring_width, step_index}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{control::{Choose, Ring, Tip, plain_key, step_index}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 type Open = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -57,16 +57,15 @@ fn spot(id: ElementId, icon: Option<IconSource>, name: SharedString, picked: boo
         .relative()
         .flex_none()
         .w_full()
-        .h(unit(ROW))
+        .h(theme.grown(ROW))
         .rounded(unit(ROUND))
-        .border(ring_width(theme))
-        .border_color(if picked { colors.edge_on } else { gpui::transparent_black() })
+        .ring(theme)
+        .when(picked, |made| made.border_color(colors.edge_on))
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
         .track_focus(&focus.clone().tab_stop(tab_stop))
-        .focus_visible(move |style| style.border_color(colors.focus))
         .when(picked, |made| made.bg(colors.hover))
         .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5))))
         .aria_label(name.clone())
@@ -166,7 +165,7 @@ impl RenderOnce for NavRail {
                 .flex_col()
                 .gap(unit(GAP))
                 .child(divider(SIDE * 0.5, &theme))
-                .children(foot_action.map(|action| div().flex_none().w_full().h(unit(ROW)).child(action)))
+                .children(foot_action.map(|action| div().flex_none().w_full().h(theme.grown(ROW)).child(action)))
                 .children(items)
         });
         div()

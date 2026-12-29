@@ -1,7 +1,7 @@
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
-use app_kit::{Radius, Size, Theme, stage};
-use app_shell_settings::{Desk, Source, Word, quit_prompt};
+use app_kit::{Ground, Radius, Size, Theme, stage};
+use app_shell_settings::{Desk, Source, Word, quit_prompt, worn_ground};
 use gpui::{
     App, AppContext, Bounds, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     Render, Role, StatefulInteractiveElement, Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions,
@@ -18,12 +18,15 @@ pub(super) enum Prompt {
     Open(WindowHandle<Quit>),
 }
 
-pub(super) struct Quit(Arc<Desk>);
+pub(super) struct Quit {
+    desk: Arc<Desk>,
+    ground: Ground,
+}
 
 impl Render for Quit {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::of(cx);
-        let desk = self.0.clone();
+        let theme = Rc::new(Theme::of(cx).on(self.ground));
+        let desk = self.desk.clone();
         let content = quit_prompt(&theme, move |confirmed, window, _| {
             if confirmed && !desk.request_quit() {
                 log::warn!("the tray could not request shutdown");
@@ -85,14 +88,14 @@ impl Settings {
             window_background: WindowBackgroundAppearance::Transparent,
             ..WindowOptions::default()
         };
-        let desk = self.desk();
+        let (desk, ground) = (self.desk(), worn_ground(&self.kept));
         let opening = cx.open_window(options, move |window, cx| cx.new(|cx| {
             cx.observe_window_activation(window, |_, window, _| {
                 if !window.is_window_active() {
                     window.remove_window();
                 }
             }).detach();
-            Quit(desk)
+            Quit { desk, ground }
         }));
         let slot = self.quit.clone();
         cx.spawn(async move |cx| match opening.await {

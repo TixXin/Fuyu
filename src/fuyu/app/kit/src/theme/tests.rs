@@ -172,3 +172,67 @@ fn without_high_contrast_there_are_no_edges() {
         }
     }
 }
+
+fn worn(contrast: bool) -> Vec<(String, Theme)> {
+    let skins = [Skin::Default, Skin::Onyx].map(|skin| Theme::new(&Spec { skin, contrast, ..Spec::default() }));
+    skins.iter()
+        .flat_map(|theme| Ground::ALL.map(|ground| [(format!("{:?} {ground:?}", theme.skin), theme.on(ground)), (format!("{:?} {ground:?} sheet", theme.skin), theme.on_sheet(ground))]))
+        .flatten()
+        .collect()
+}
+
+fn layers(colors: &Palette) -> Vec<Hsla> {
+    let [card, sunken] = [colors.card, colors.sunken].map(|layer| over(layer, colors.base));
+    let still = [colors.base, colors.surface, card, sunken, colors.popup];
+    let hovered = still.map(|ground| over(colors.hover, ground));
+    let pressed = [colors.base, colors.surface, card].map(|ground| over(colors.press, ground));
+    still.into_iter().chain(hovered).chain(pressed).collect()
+}
+
+#[test]
+fn every_settings_ground_keeps_words_readable_on_its_layers() {
+    for (name, theme) in worn(false) {
+        for ground in layers(&theme.colors) {
+            for (what, color) in [("dim", theme.colors.dim), ("faint", theme.colors.faint)] {
+                let found = contrast(color, ground);
+                assert!(found >= 4.5, "{name} {what} {found}");
+            }
+            for tone in Tone::ALL {
+                let found = contrast(theme.tone(tone), ground);
+                assert!(found >= 4.5, "{name} {tone:?} {found}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_resting_icon_in_the_top_bar_can_be_seen_on_every_settings_ground() {
+    for (contrasted, wanted) in [(false, 3.0), (true, 7.0)] {
+        for (name, theme) in worn(contrasted) {
+            for ground in [theme.colors.base, over(theme.colors.hover, theme.colors.base)] {
+                let found = contrast(theme.tone(crate::strip::RESTING), ground);
+                assert!(found >= wanted, "{name} {contrasted} {found}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_dock_can_be_read_over_a_white_wallpaper() {
+    let shade = over(gpui::black().opacity(crate::desk_card::dock::SHADE), gpui::white());
+    assert!(contrast(gpui::white(), shade) >= 4.5);
+}
+
+#[test]
+fn a_settings_ground_keeps_the_skin_and_the_picked_colours() {
+    let picked = Spec { skin: Skin::Onyx, accent: Some(0xff_8800), ink: Some(0x80_8080), font_scale: 1.25, ..Spec::default() };
+    let theme = Theme::new(&picked);
+    let usual = Theme::new(&Spec { skin: Skin::Onyx, ..Spec::default() });
+    for ground in Ground::ALL {
+        for (made, plain) in [(theme.on(ground), usual.on(ground)), (theme.on_sheet(ground), usual.on_sheet(ground)), (theme.on(ground).tinted(Some(0x20_4060), None, None), usual.on(ground))] {
+            assert_eq!((made.skin, made.source.accent, made.source.ink, made.font_scale), (Skin::Onyx, Some(0xff_8800), Some(0x80_8080), 1.25));
+            assert_ne!(made.colors.accent, plain.colors.accent);
+        }
+        assert_eq!(theme.on(ground).tinted(None, Some(0x12_3456), None).source.accent, Some(0x12_3456));
+    }
+}

@@ -208,3 +208,19 @@ fn nav_rail_supports_arrow_navigation_and_enter_activation(cx: &mut TestAppConte
     cx.keys("tab down enter down enter end enter");
     assert_eq!(log.take(), ["look", "group", "about"]);
 }
+
+#[gpui::test]
+fn rows_grow_with_larger_words_and_never_shrink_with_smaller_ones(cx: &mut TestAppContext) {
+    let (state, _) = listen("home", cx);
+    let tall = |font_scale: f32, cx: &mut TestAppContext| {
+        let state = state.clone();
+        let spec = Spec { font_scale, ..Spec::default() };
+        let (_, cx) = show_as(cx, &spec, move |_, _| SideNav::new("nav", &state).section(NavSection::new([NavItem::new("home", "首页")])));
+        let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+        let row = cx.need(Role::Tab, "首页").bounds().unwrap();
+        ((row.y1 - row.y0) / scale) as f32
+    };
+    let (small, usual, large) = (tall(0.85, cx), tall(1.0, cx), tall(1.25, cx));
+    assert_eq!(small, usual);
+    assert!((usual - ROW).abs() < 1.0 && (large - ROW * 1.25).abs() < 1.0, "{usual} {large}");
+}

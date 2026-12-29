@@ -85,6 +85,10 @@ pub(super) fn current(cx: &App) -> Rc<Theme> {
     installed.inner.borrow().last().map_or_else(|| Rc::clone(&installed.app), |here| Rc::clone(&here.theme))
 }
 
+pub(super) fn installed(cx: &App) -> Rc<Theme> {
+    cx.try_global::<Installed>().map_or_else(|| Rc::new(Theme::new(&Spec::default())), |installed| Rc::clone(&installed.app))
+}
+
 fn here(cx: &App) -> Option<Here> {
     cx.try_global::<Installed>()?.inner.borrow().last().cloned()
 }

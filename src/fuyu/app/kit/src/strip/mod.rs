@@ -1,12 +1,14 @@
+mod captions;
 mod drag;
 mod swap;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone, lively, scope, unit}, tween::Tween};
+use crate::{control::{Choose, Press, Ring, Tip, plain_key}, icon::Icon, theme::{Size, Theme, Tone, lively, scope, unit}, tween::Tween};
 
+use captions::Captions;
 pub(crate) use drag::SideDrag;
 pub(crate) use swap::SwapIcon;
 
@@ -20,7 +22,7 @@ const AFTER_LIGHTS: f32 = 90.0;
 const ROUND: f32 = 4.0;
 const PRESSED: f32 = 0.86;
 const IN_TURN: f32 = 0.12;
-pub(crate) const RESTING: f32 = 0.62;
+pub(crate) const RESTING: Tone = Tone::Dim;
 
 type Drawn = Rc<dyn Fn(f32) -> AnyElement>;
 
@@ -30,6 +32,7 @@ pub struct Strip {
     left: Vec<Item>,
     right: Vec<Item>,
     trail: Option<(f32, AnyElement)>,
+    captions: bool,
 }
 
 struct Item {
@@ -71,7 +74,12 @@ impl Strip {
 
     pub const fn new() -> Self {
         let clear = if cfg!(target_os = "macos") { AFTER_LIGHTS } else { EDGE };
-        Self { clear, left: Vec::new(), right: Vec::new(), trail: None }
+        Self { clear, left: Vec::new(), right: Vec::new(), trail: None, captions: false }
+    }
+
+    pub fn window_buttons(mut self) -> Self {
+        self.captions = !cfg!(target_os = "macos");
+        self
     }
 
     pub fn left(mut self, item: impl IntoElement) -> Self {
@@ -159,11 +167,13 @@ fn row(on_right: bool, start: f32, items: Vec<Item>) -> impl Iterator<Item = Any
 }
 
 impl RenderOnce for Strip {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { clear, left, right, trail } = self;
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { clear, left, right, trail, captions } = self;
+        let captions = captions && !window.is_fullscreen();
+        let edge = if captions { Captions::TAKEN + EDGE } else { EDGE };
         let trail = trail.map(|(from, trail)| {
             let left = clear + taken(&sizes(&left)) + BESIDE;
-            let right = EDGE + taken(&sizes(&right)) + BESIDE;
+            let right = edge + taken(&sizes(&right)) + BESIDE;
             let gap = div().min_w_0().w(unit((from - left).max(0.0)));
             let words = div().flex_1().min_w(unit(MIN_TRAIL * Theme::of(cx).font_scale)).flex().items_center().child(trail);
             div().absolute().top_0().left(unit(left)).right(unit(right)).h_full().flex().overflow_hidden().child(gap).child(words)
@@ -177,7 +187,7 @@ impl RenderOnce for Strip {
                 }
             })
         });
-        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(row(false, clear, left)).children(trail).children(row(true, EDGE, right).collect::<Vec<_>>().into_iter().rev())
+        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(row(false, clear, left)).children(trail).children(row(true, edge, right).collect::<Vec<_>>().into_iter().rev()).children(captions.then_some(Captions))
     }
 }
 
@@ -188,7 +198,7 @@ impl StripButton {
     }
 
     pub fn icon(id: impl Into<ElementId>, name: impl Into<SharedString>, icon: &'static str) -> Self {
-        Self::new(id, name, move |scale| Icon::new(icon).size(Size::M).scale(scale).paint(Tone::Dim))
+        Self::new(id, name, move |scale| Icon::new(icon).size(Size::M).scale(scale).paint(RESTING))
     }
 
     pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
@@ -270,9 +280,7 @@ impl RenderOnce for StripButton {
             .w_full()
             .h(unit(HIGH))
             .rounded(unit(ROUND * 2.0))
-            .border(px(1.5))
-            .border_color(transparent_black())
-            .focus_visible(move |style| style.border_color(colors.focus))
+            .ring(&theme)
             .flex()
             .items_center()
             .justify_center()
@@ -294,12 +302,9 @@ impl RenderOnce for StripButton {
             })
             .when_some(self.on_arrow, |made, arrow| {
                 made.on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.modifiers.modified() {
-                        return;
-                    }
-                    let to_right = match event.keystroke.key.as_str() {
-                        "left" => false,
-                        "right" => true,
+                    let to_right = match plain_key(event) {
+                        Some("left") => false,
+                        Some("right") => true,
                         _ => return,
                     };
                     cx.stop_propagation();
@@ -313,8 +318,7 @@ impl RenderOnce for StripButton {
                 }
             }))
             .when(!pressed, |made| made.tip(self.tip, &theme))
-            .group("strip-button")
-            .child(div().opacity(RESTING).group_hover("strip-button", |style| style.opacity(1.0)).child((self.draw)(scale)))
+            .child((self.draw)(scale))
     }
 }
 

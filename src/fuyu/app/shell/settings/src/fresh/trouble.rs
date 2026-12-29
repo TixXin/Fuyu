@@ -2,7 +2,7 @@ use std::{mem, sync::Arc};
 
 use app_kernel::{Status, Why};
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Lang, Radius, Ring, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     stack::{Fill, Stack},
     text::Text,
@@ -12,7 +12,7 @@ use app_kit::{
 use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Task, WeakEntity, Window, div, point, px, transparent_black,
+    Styled, Task, WeakEntity, Window, div, point, px,
 };
 
 use super::{FreshSettings, body::headed, pages};
@@ -360,7 +360,6 @@ impl FreshSettings {
                 .line("reading", Word::DiagnosticsReading, Tone::Dim)
                 .into_any_element(),
             Some(report) => {
-                let focus = theme.colors.focus;
                 div()
                     .id("report")
                     .role(Role::Code)
@@ -374,9 +373,7 @@ impl FreshSettings {
                     .track_scroll(&self.helping.scroll)
                     .p(theme.space(Size::M))
                     .rounded(theme.radius(Radius::Medium))
-                    .border_1()
-                    .border_color(transparent_black())
-                    .focus_visible(move |style| style.border_color(focus))
+                    .ring(theme)
                     .bg(theme.colors.sunken)
                     .font_family(theme.mono.clone())
                     .on_key_down(cx.listener(Self::scroll_report))

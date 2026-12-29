@@ -1,13 +1,14 @@
-use gpui::{AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use super::stuck::stuck;
-use crate::{control::{Lettered, Press, Ring, by_keyboard}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{control::{Lettered, Press, Ring, Tip, by_keyboard, clipped}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 pub(super) const HIGH: f32 = 34.0;
 pub(super) const GAP: f32 = 12.0;
 const CAPSULE: f32 = 28.0;
 const APART: f32 = 10.0;
 const NAMED_BACK: f32 = 96.0;
+const WIDEST_BACK: f32 = 200.0;
 const ROUND: f32 = 20.0;
 const ROUND_ABOVE: f32 = 16.0;
 
@@ -61,7 +62,7 @@ impl RenderOnce for Foot {
         let whole = f32::from(wide) / one;
         let edge = (whole - f32::from(across) / one) * 0.5;
         let hint = hint.filter(|_| across > px(0.0)).map(|hint| unfolding(hint, Beside { edge, whole, one }, window, cx));
-        let back = back.filter(|_| across > px(0.0)).map(|back| backing(back, Beside { edge, whole, one }, cx));
+        let back = back.filter(|_| across > px(0.0)).map(|back| backing(back, Beside { edge, whole, one }, window, cx));
         div()
             .absolute()
             .inset_0()
@@ -87,10 +88,12 @@ fn capsule(theme: &Theme) -> Div {
     div().absolute().h(unit(CAPSULE)).rounded_full().occlude().bg(theme.colors.base).shadow(vec![theme.sheet_rim()])
 }
 
-fn backing(Back { label, name, press }: Back, Beside { edge, whole, .. }: Beside, cx: &mut App) -> impl IntoElement + use<> {
+fn backing(Back { label, name, press }: Back, Beside { edge, whole, .. }: Beside, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let theme = Theme::of(cx);
-    let is_named = edge - APART - GAP >= NAMED_BACK;
-    let widest = if is_named { NAMED_BACK } else { CAPSULE };
+    let room = edge - APART - GAP;
+    let is_named = room >= NAMED_BACK;
+    let widest = if is_named { room.min(WIDEST_BACK) } else { CAPSULE };
+    let (words, tip) = if is_named { clipped("back", label, window, cx) } else { (div(), label) };
     let over = theme.colors.press;
     capsule(&theme)
         .id("back")
@@ -99,6 +102,7 @@ fn backing(Back { label, name, press }: Back, Beside { edge, whole, .. }: Beside
         .left(unit((whole - edge + APART).min(whole - GAP - widest)))
         .bottom(unit((HIGH - CAPSULE) * 0.5))
         .min_w(unit(CAPSULE))
+        .max_w(unit(widest))
         .flex()
         .items_center()
         .justify_center()
@@ -113,7 +117,8 @@ fn backing(Back { label, name, press }: Back, Beside { edge, whole, .. }: Beside
         .hover(move |style| style.bg(over))
         .on_click(move |_, window, cx| press(window, cx))
         .child(Icon::new("chevron-left").size(Size::S))
-        .when(is_named, |made| made.child(label))
+        .when(is_named, |made| made.child(words))
+        .tip(tip, &theme)
 }
 
 fn unfolding(Hint { text, held }: Hint, Beside { edge, whole, one }: Beside, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
@@ -168,8 +173,7 @@ fn unfolding(Hint { text, held }: Hint, Beside { edge, whole, one }: Beside, win
     capsule(&theme)
         .flex()
         .overflow_hidden()
-        .border(unit(1.5))
-        .border_color(if ringed { theme.colors.focus } else { transparent_black() })
+        .ring_when(ringed, &theme)
         .map(|made| if is_raised {
             made.left(unit(GAP)).bottom(unit(HIGH + APART)).child(icon).child(said)
         } else {

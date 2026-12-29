@@ -31,9 +31,11 @@ const TO: &str = "to ";
 const STAY: &str = "stay";
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-struct Spot {
+pub(super) struct Spot {
     at: (f32, f32),
     screen: String,
+    #[serde(default)]
+    offset: Option<(f32, f32)>,
 }
 
 type Dimensions = (f32, f32);
@@ -130,8 +132,23 @@ fn origin(bounds: Bounds<Pixels>) -> (f32, f32) {
 }
 
 impl Spot {
+    fn on(display: &Rc<dyn PlatformDisplay>, bounds: Bounds<Pixels>) -> Option<Self> {
+        Some(Self::within(display.bounds(), bounds, name(display)?)).filter(Self::valid)
+    }
+
+    fn within(screen: Bounds<Pixels>, bounds: Bounds<Pixels>, name: String) -> Self {
+        let (at, ground) = (origin(bounds), origin(screen));
+        Self { at, screen: name, offset: Some((at.0 - ground.0, at.1 - ground.1)) }
+    }
+
+    fn place(&self, screen: Bounds<Pixels>) -> (f32, f32) {
+        let ground = origin(screen);
+        self.offset.map_or(self.at, |(x, y)| (ground.0 + x, ground.1 + y))
+    }
+
     fn valid(&self) -> bool {
-        self.at.0.is_finite() && self.at.1.is_finite() && !self.screen.is_empty()
+        let offset = self.offset.unwrap_or_default();
+        [self.at.0, self.at.1, offset.0, offset.1].into_iter().all(f32::is_finite) && !self.screen.is_empty()
     }
 }
 
@@ -142,11 +159,7 @@ impl Geometry {
         if !valid(last) {
             return Self::default();
         }
-        let spot = if stay && let Some(screen) = window.display(cx).as_ref().and_then(name) {
-            Some(Spot { at: origin(bounds), screen }).filter(Spot::valid)
-        } else {
-            None
-        };
+        let spot = window.display(cx).filter(|_| stay).and_then(|display| Spot::on(&display, bounds));
         Self { last: Some(last), spot }
     }
 }
@@ -173,24 +186,19 @@ impl Sizes {
         }
     }
 
-    pub(super) fn finish_heading(&mut self, to: Bounds<Pixels>, screen: Option<String>) {
+    pub(super) fn finish_heading(&mut self, to: Bounds<Pixels>, spot: Option<Spot>) {
         let last = sides(to.size);
         if !valid(last) {
             return;
         }
-        let spot = if self.stay && let Some(screen) = screen {
-            Some(Spot { at: origin(to), screen }).filter(Spot::valid)
-        } else {
-            None
-        };
-        self.observed(Geometry { last: Some(last), spot });
+        self.observed(Geometry { last: Some(last), spot: spot.filter(|_| self.stay) });
     }
 
     pub(super) fn first(&self, cx: &App) -> (Bounds<Pixels>, Option<DisplayId>) {
         let spot = self.spot.as_ref().filter(|spot| self.stay && spot.valid());
         let there = spot.and_then(|spot| {
             let screen = cx.displays().into_iter().find(|display| name(display).as_ref() == Some(&spot.screen))?;
-            Some((spot.at, screen))
+            Some((spot.place(screen.bounds()), screen))
         });
         let screen = there.as_ref().map(|(_, screen)| screen.clone()).or_else(|| cx.primary_display());
         let room = screen.map(|screen| sides(screen.visible_bounds().size));
@@ -348,6 +356,9 @@ impl FreshSettings {
     }
 
     pub(super) fn sized(&mut self, window: &Window, cx: &App) {
+        if window.is_fullscreen() {
+            self.heading = None;
+        }
         if self.heading.is_none() {
             self.sizes.observed(Geometry::sample(window, cx, self.sizes.stay));
         }
@@ -406,6 +417,18 @@ mod tests {
         let screen = Some(at(0.0, 30.0, 1500.0, 900.0));
         assert_eq!(hung(at(500.0, 100.0, 900.0, 600.0), (1000.0, 700.0), screen), at(400.0, 100.0, 1000.0, 700.0));
         assert_eq!(hung(at(100.0, 400.0, 600.0, 400.0), (1000.0, 700.0), screen), at(0.0, 230.0, 1000.0, 700.0));
+    }
+
+    #[test]
+    fn a_window_comes_back_to_the_same_place_on_a_screen_that_moved() {
+        let at = |x: f32, y: f32, wide: f32, high: f32| Bounds::new(point(px(x), px(y)), size(px(wide), px(high)));
+        let left = Spot::within(at(-1920.0, 0.0, 1920.0, 1080.0), at(-1800.0, 90.0, 900.0, 600.0), "two".into());
+        assert_eq!((left.at, left.offset), ((-1800.0, 90.0), Some((120.0, 90.0))));
+        assert_eq!(left.place(at(1500.0, 200.0, 1920.0, 1080.0)), (1620.0, 290.0));
+        let old: Spot = serde_json::from_value(serde_json::json!({"at":[-1800,90],"screen":"two"})).unwrap();
+        assert!(old.valid());
+        assert_eq!(old.place(at(1500.0, 200.0, 1920.0, 1080.0)), (-1800.0, 90.0));
+        assert!(!Spot { offset: Some((f32::NAN, 0.0)), ..old }.valid());
     }
 
     #[test]

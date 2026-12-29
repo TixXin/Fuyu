@@ -150,6 +150,10 @@ impl Theme {
         scope::current(cx)
     }
 
+    pub fn installed(cx: &App) -> Rc<Self> {
+        scope::installed(cx)
+    }
+
     pub fn install(self, cx: &mut App) {
         scope::install(Rc::new(self), cx);
     }

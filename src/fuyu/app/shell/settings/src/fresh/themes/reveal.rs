@@ -4,8 +4,8 @@ use gpui::{Div, Window, px};
 
 use super::{Dress, FreshSettings, columns, pages};
 
-pub(super) fn across(page: &str, window: &Window) -> u16 {
-    let wide = columns(window);
+pub(super) fn across(page: &str, room: f32) -> u16 {
+    let wide = columns(room);
     match page {
         pages::MATERIAL => if wide >= 6 { 5 } else { wide.min(3) },
         pages::FADE => if wide >= 4 { 4 } else { 2 },
@@ -31,9 +31,9 @@ fn row(dress: Dress, page: &str, deep: bool, wide: usize) -> Option<(usize, usiz
 }
 
 impl FreshSettings {
-    pub(super) fn reveal_card(&self, group: Div, reveal: Option<Dress>, page: &str, theme: &Theme, window: &Window) -> Div {
+    pub(super) fn reveal_card(&self, group: Div, reveal: Option<Dress>, page: &str, room: f32, theme: &Theme, window: &Window) -> Div {
         let Some(dress) = reveal else { return group };
-        let Some((index, rows)) = row(dress, page, pages::is_deep(&self.at), across(page, window).into()) else {
+        let Some((index, rows)) = row(dress, page, pages::is_deep(&self.at), across(page, room).into()) else {
             return group;
         };
         let scroll = self.scroll.clone();

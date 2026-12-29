@@ -21,6 +21,7 @@ pub(super) use receipt::{History, View};
 pub(super) use crate::desk::theme_edit::Dress;
 use crate::{Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
+const ROOMY: f32 = 600.0;
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
 const FIRST_COLORS: [&str; 5] = ["obsidian", "pixel", "frost", "vinyl", "aurora"];
@@ -52,27 +53,28 @@ fn named<T: Copy + PartialEq>(all: &[(T, Say)], one: T, lang: Lang) -> SharedStr
     all.iter().find(|(id, _)| *id == one).map_or_else(SharedString::default, |(_, name)| say(*name, lang))
 }
 
-fn walled(window: &Window) -> u16 {
-    reveal::across(pages::MATERIAL, window)
+fn walled(room: f32) -> u16 {
+    reveal::across(pages::MATERIAL, room)
 }
 
-pub(super) fn room(window: &Window) -> f32 {
-    let one = f32::from(window.rem_size()) / 16.0;
-    let wide = f32::from(window.viewport_size().width) / one;
-    let sheet = if wide < 712.0 { wide - SideShell::RAIL } else { wide - SideShell::SIDE };
-    (sheet - SideShell::INSET * 2.0).min(super::body::FORM_WIDTH)
+pub(super) const fn fewer(columns: u16, is_narrow: bool) -> u16 {
+    if is_narrow { 2 } else { columns }
 }
 
-fn split(window: &Window) -> Option<u16> {
-    match room(window) {
+fn within(wide: f32, sides: f32, font_scale: f32) -> f32 {
+    (wide - sides - SideShell::INSET * 2.0).min(super::body::FORM_WIDTH) / font_scale.max(1.0)
+}
+
+fn split(room: f32) -> Option<u16> {
+    match room {
         wide if wide >= 640.0 => Some(3),
         wide if wide >= 560.0 => Some(2),
         _ => None,
     }
 }
 
-fn columns(window: &Window) -> u16 {
-    match room(window) {
+fn columns(room: f32) -> u16 {
+    match room {
         wide if wide >= 660.0 => 6,
         wide if wide >= 460.0 => 4,
         wide if wide >= 340.0 => 3,
@@ -98,6 +100,16 @@ fn color_tip(lang: Lang) -> Text {
 }
 
 impl FreshSettings {
+    fn room(&self, window: &Window, cx: &App) -> f32 {
+        let (one, wide) = (f32::from(window.rem_size()) / 16.0, window.viewport_size().width);
+        let (_, left, right) = SideShell::still(self.sides.read(cx), wide, window, cx);
+        within(f32::from(wide) / one, f32::from(left + right) / one, Theme::of(cx).font_scale)
+    }
+
+    pub(super) fn is_narrow(&self, window: &Window, cx: &App) -> bool {
+        self.room(window, cx) < ROOMY
+    }
+
     fn save_dress(&mut self, before: LookSettings, after: LookSettings, clear_defaults: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.pending_edits += 1;
         self.stage.compare = false;
@@ -324,7 +336,7 @@ impl FreshSettings {
     }
 
     pub(super) fn themed(&self, look: LookSettings, cx: &App) -> Rc<Theme> {
-        let around = Theme::of(cx);
+        let around = Theme::installed(cx);
         let face = look.face.family(self.appearance.fonts().unwrap_or_default()).map(str::to_owned);
         Rc::new(Theme::new(&Spec {
             look: if look.is_dark(around.look == Look::Dark) { Look::Dark } else { Look::Light },
@@ -341,7 +353,7 @@ impl FreshSettings {
     }
 
     pub(super) fn beside_colors(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let across = split(window).filter(|_| self.at == pages::COLORS)?;
+        let across = split(self.room(window, cx)).filter(|_| self.at == pages::COLORS)?;
         if self.known.theme.latest.is_err() {
             return None;
         }
@@ -457,7 +469,7 @@ impl FreshSettings {
             }
             self.dressing(card, dress, cx)
         });
-        let columns = split(window).filter(|_| self.at == pages::COLORS).unwrap_or_else(|| walled(window));
+        let columns = split(self.room(window, cx)).filter(|_| self.at == pages::COLORS).unwrap_or_else(|| walled(self.room(window, cx)));
         LookWall::new("theme-cards", Word::Themes.shared(theme.lang), columns).cards(cards)
     }
 
@@ -473,7 +485,8 @@ impl FreshSettings {
             (pages::FADE, Word::TabFade),
         ];
         let is_deep = pages::is_deep(&self.at);
-        let most = if is_deep { PRESETS.len() } else { walled(window).into() };
+        let room = self.room(window, cx);
+        let most = if is_deep { PRESETS.len() } else { walled(room).into() };
         let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, title)| {
             let wall = match page {
                 pages::MATERIAL => self.highlight_card(crate::look::MATERIAL, self.materials(theme, window, cx), theme),
@@ -491,8 +504,8 @@ impl FreshSettings {
                 head
             };
             let group = div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head);
-            let across = walled(window);
-            if across != reveal::across(page, window) {
+            let across = walled(room);
+            if across != reveal::across(page, room) {
                 let target = match (page, reveal) {
                     (pages::COLORS, Some(Dress::Colors(preset))) if is_deep =>
                         PRESETS.iter().position(|one| one == preset).map(|index| (index, PRESETS.len())),
@@ -504,7 +517,7 @@ impl FreshSettings {
                     return group.child(reveal_row(div().w_full().child(wall), index, count, across, theme, window));
                 }
             }
-            self.reveal_card(group.child(wall), reveal, page, theme, window)
+            self.reveal_card(group.child(wall), reveal, page, room, theme, window)
         });
         div().w_full().flex().flex_col().gap(theme.space(Size::L)).children(parts).into_any_element()
     }
@@ -554,7 +567,7 @@ impl FreshSettings {
             let id = format!("fade-{}", preset.id());
             self.dressing(LookCard::new(id, dress.name(theme.lang), colors).note(tip.clone()).picked(self.wears(dress, look)).pane(pane), dress, cx)
         });
-        LookWall::new("fade-cards", Word::TabFade.shared(theme.lang), walled(window)).cards(cards)
+        LookWall::new("fade-cards", Word::TabFade.shared(theme.lang), walled(self.room(window, cx))).cards(cards)
     }
 
     fn materials(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -572,7 +585,7 @@ impl FreshSettings {
             });
             self.dressing(card, dress, cx)
         });
-        let wall = LookWall::new("material-cards", Word::Materials.shared(lang), walled(window)).cards(cards);
+        let wall = LookWall::new("material-cards", Word::Materials.shared(lang), walled(self.room(window, cx))).cards(cards);
         wall.into_any_element()
     }
 
@@ -640,5 +653,14 @@ mod tests {
                 assert!(shown.iter().any(|(i, _)| *i == at), "missing {} with most={most}", preset.id);
             }
         }
+    }
+
+    #[test]
+    fn a_narrow_or_enlarged_page_gets_fewer_columns() {
+        assert_eq!((fewer(4, false), fewer(4, true), fewer(3, true)), (4, 2, 2));
+        let free = |wide: f32, scale: f32| within(wide, 220.0, scale);
+        assert!(free(1120.0, 1.0) > ROOMY);
+        assert!(free(600.0, 1.0) < ROOMY);
+        assert!(free(1120.0, 1.25) < free(1120.0, 1.0));
     }
 }

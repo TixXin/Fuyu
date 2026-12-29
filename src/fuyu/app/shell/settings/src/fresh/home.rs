@@ -616,8 +616,9 @@ impl FreshSettings {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(3).carded().into_any_element();
         }
+        let narrow = self.is_narrow(window, cx);
         if self.at == pages::DEMO {
-            return self.filled.dress(window, cx)(div()).w_full().child(self.demo(theme, cx)).into_any_element();
+            return self.filled.dress(window, cx)(div()).w_full().child(self.demo(narrow, theme, cx)).into_any_element();
         }
         let head = pages::is_linked(&self.at).then(|| self.deep_head(pages::title(&self.at, &[], theme.lang, &self.panels.layout), theme));
         if let Some(beside) = self.beside_colors(theme, window, cx) {
@@ -625,13 +626,12 @@ impl FreshSettings {
                 .children(self.sample(theme, window, cx)).child(beside).into_any_element();
         }
         let motion = (self.at == pages::MOTION).then(|| self.topic_sections(theme.lang));
-        let narrow = super::themes::room(window) < 600.0 * theme.font_scale.max(1.0);
         let sample = self.sample(theme, window, cx);
         self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(head)
             .children(sample)
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
-            .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
+            .children(pages::has_ways(&self.at).then(|| self.ways(narrow, theme, cx)))
             .children(motion.as_deref().and_then(|fields| self.openings(fields, narrow, theme, cx)))
             .children(motion.as_deref().and_then(|fields| self.sides(fields, narrow, theme, cx)))
             .children(self.topic_links(theme, cx))

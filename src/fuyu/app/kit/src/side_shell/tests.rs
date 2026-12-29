@@ -145,3 +145,31 @@ fn a_cancelled_hold_cannot_turn_into_a_click_or_a_late_drop(cx: &mut TestAppCont
     cx.simulate_mouse_up(right, left, none);
     assert!(log.take().is_empty());
 }
+
+fn near(one: gpui::Hsla, other: gpui::Hsla) -> bool {
+    let (one, other) = (gpui::Rgba::from(one), gpui::Rgba::from(other));
+    [one.r - other.r, one.g - other.g, one.b - other.b, one.a - other.a].into_iter().all(|gap| gap.abs() < 0.01)
+}
+
+#[gpui::test]
+fn turning_back_half_way_starts_from_the_colours_on_screen(cx: &mut TestAppContext) {
+    let (theme, style) = (Theme::new(&crate::theme::Spec::default()), ShellStyle::default());
+    let mut shift = Shift::new(Ground::SoftDark);
+    cx.update(|cx| shift.turn(Ground::Light, &theme, style, cx));
+    cx.executor().advance_clock(crate::theme::Motion::STANDARD.slide / 3);
+    cx.update(|cx| {
+        let colors = |shift: &Shift| shift.worn(&theme, style, shift.along.seen(cx)).map(|worn| (worn.colors.base, worn.colors.text));
+        let (before, glow) = (colors(&shift), shift.glow(shift.along.seen(cx)));
+        assert_ne!(before[0].0, theme.on(Ground::SoftDark).colors.base);
+        assert_ne!(before[0].0, theme.on(Ground::Light).colors.base);
+        shift.turn(Ground::SoftDark, &theme, style, cx);
+        for ((base, text), (base_before, text_before)) in colors(&shift).into_iter().zip(before) {
+            assert!(near(base, base_before) && near(text, text_before));
+        }
+        let now = shift.glow(shift.along.seen(cx));
+        assert!(now.0 == glow.0 && (now.1 - glow.1).abs() < 0.01, "{now:?} {glow:?}");
+    });
+    cx.executor().advance_clock(crate::theme::Motion::STANDARD.slide);
+    let [rested, _] = cx.update(|cx| shift.worn(&theme, style, shift.along.seen(cx)));
+    assert_eq!(rested.colors, theme.on(Ground::SoftDark).colors);
+}

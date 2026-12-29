@@ -30,7 +30,7 @@ use gpui::{
 
 use self::results::{Results, TO_CHANGED};
 use super::{FreshSettings, before::{Again, Before}, known::Known, marks, pages, topics::{docks, gestures}};
-use crate::Word;
+use crate::{Facts, Word};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Panel {
@@ -275,8 +275,8 @@ impl Panels {
         Capsule::wide(3)
     }
 
-    pub(super) fn rail(&self, sides: &Entity<Sides>, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
-        let mut groups = pages::menu(self.lang, &self.layout);
+    pub(super) fn rail(&self, facts: &Facts, sides: &Entity<Sides>, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
+        let mut groups = pages::menu(self.lang, &self.layout, facts);
         for row in groups.iter_mut().flat_map(|group| &mut group.items) {
             row.mark = marks::of(&self.marks, &row.id);
         }
@@ -300,7 +300,7 @@ impl Panels {
         }
     }
 
-    pub(super) fn sidebar(&mut self, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
+    pub(super) fn sidebar(&mut self, facts: &Facts, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
         let (panel, lang) = (self.panel, self.lang);
         let dress = self.arrive.dress(window, cx);
         let (revision, typing, pressed) = self.list.bind();
@@ -309,7 +309,7 @@ impl Panels {
         let separate = panel == Panel::Changed && self.has_page_only;
         let nav = match panel {
             Panel::Menu => {
-                let mut groups = pages::menu(lang, &self.layout);
+                let mut groups = pages::menu(lang, &self.layout, facts);
                 for row in groups.iter_mut().flat_map(|group| &mut group.items) {
                     row.mark = marks::of(&self.marks, &row.id);
                 }

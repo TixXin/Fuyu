@@ -25,7 +25,7 @@ use crate::{
     backup::Said,
     card_keys::CardKeys,
     chime::Chime,
-    dress::{carry_out, dress, see_through, side_themes},
+    dress::{calm, carry_out, dress, see_through, side_themes},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, ending},
     greeting::{about_backup, greeting},
@@ -219,7 +219,7 @@ impl Front {
         if self.lang.replace(lang) == lang {
             return;
         }
-        cx.update(|cx| dress(self.tastes.look(), lang, cx));
+        cx.update(|cx| dress(self.tastes.look(), &self.tastes.island(), lang, cx));
         self.plugins.speak(lang == Lang::Zh);
         self.first.language(lang);
         self.tray_actions(cx);
@@ -349,6 +349,7 @@ impl Front {
             Event::IslandRead(read) => {
                 let Some((settings, quiet, notices, demotions)) = self.quiet.accept(*read) else { return };
                 let layout = settings.layout.clone();
+                cx.update(|cx| calm(&settings, cx));
                 drop(self.island().update(cx, |island, window, cx| {
                     island.set_settings(settings, cx);
                     self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(notices, demotions, window, cx));
@@ -486,7 +487,7 @@ impl Front {
         let look = self.tastes.look();
         let seen = see_through(&look, comfort().less_see_through);
         let (closed, peek) = side_themes(&look, self.lang.get(), cx);
-        dress(look, self.lang.get(), cx);
+        dress(look, &self.tastes.island(), self.lang.get(), cx);
         drop(self.island().update(cx, |island, window, cx| {
             island.set_side_themes(closed, peek, cx);
             island.set_see_through(seen, window, cx);
@@ -586,7 +587,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
             || tastes.kept().get::<bool>(tray::OFF).ok().flatten().unwrap_or(false);
         (tastes, returning, off)
     }).await;
-    cx.update(|cx| dress(tastes.look(), lang, cx));
+    cx.update(|cx| dress(tastes.look(), &tastes.island(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
     let _ = settings_slot.set(settings.clone());
     settings.use_plugins(&bridge);

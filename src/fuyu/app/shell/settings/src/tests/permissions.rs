@@ -21,15 +21,16 @@ const OPEN: &str = "Open System Settings";
 
 fn with(granted: &[(&'static str, State)]) -> Facts {
     Facts {
-        permissions: granted.to_vec(),
+        permissions: permissions::heard(granted.to_vec()),
         ..facts()
     }
 }
 
 fn rows(granted: &[(&'static str, State)], lang: Lang) -> Vec<Field> {
-    permissions::sections(granted, lang)
+    permissions::sections(&permissions::heard(granted.to_vec()), lang)
         .into_iter()
         .flat_map(|section| section.fields)
+        .filter(|field| field.key.starts_with(permissions::PREFIX))
         .collect()
 }
 
@@ -80,6 +81,25 @@ fn only_a_missing_permission_has_a_button_and_every_row_says_how_it_stands() {
         assert!(rows[1].help.contains(reopen), "{}", rows[1].help);
         assert!(!rows[0].help.is_empty() && !rows[0].help.contains(reopen));
         assert!(rows.iter().all(|row| !row.changed()));
+    }
+}
+
+#[test]
+fn nothing_is_claimed_about_a_permission_before_the_system_answers() {
+    for (lang, checking, again) in [
+        (Lang::Zh, "正在检查…", "重新检查"),
+        (Lang::En, "Checking...", "Check again"),
+    ] {
+        let waiting = permissions::unasked();
+        let said = |standing: &[crate::Standing]| -> Vec<_> {
+            let sections = permissions::sections(standing, lang);
+            sections.iter().flat_map(|section| &section.fields).map(says).collect()
+        };
+        let before = said(&waiting);
+        assert_eq!(before.len(), NAMES.len() + 1);
+        assert!(before.iter().all(|(text, tone)| text == checking && *tone == Some(Tone::Dim)));
+        let after = said(&permissions::heard(vec![(ACCESSIBILITY, State::Granted)]));
+        assert_eq!(after.last(), Some(&(again.to_owned(), None)));
     }
 }
 
@@ -153,6 +173,13 @@ fn the_desk_lists_what_this_system_has_and_nothing_where_none_is_needed() {
     let listed = desk.facts().permissions;
     assert_eq!(listed.len(), NAMES.len() - 1);
     assert!(listed.iter().all(|(name, _)| *name != PASTEBOARD));
+    #[cfg(target_os = "macos")]
+    {
+        let told = || desk.fresh_facts().facts.permissions;
+        assert!(told().iter().all(|(_, state)| state.is_none()));
+        assert!(desk.slow_permissions().is_some());
+        assert!(told().iter().all(|(_, state)| state.is_some()));
+    }
     desk.open_permission(ACCESSIBILITY).unwrap();
     assert_eq!(*lock(&system.0), [ACCESSIBILITY]);
     assert!(desk.watch_permissions(tell()).is_some());
@@ -194,11 +221,21 @@ fn the_button_opens_the_page_of_the_permission_that_is_missing(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn the_state_can_be_asked_for_again_without_leaving_the_page(cx: &mut TestAppContext) {
+    let granted = [(ACCESSIBILITY, State::Missing)];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
+    lock(&told.facts).permissions = vec![(ACCESSIBILITY, Some(State::Granted))];
+    assert!(has(cx, OPEN) && !has(cx, "Allowed"));
+    press(cx, Role::Button, "Check again");
+    assert!(has(cx, "Allowed") && has(cx, "Check again") && !has(cx, "Checking..."));
+}
+
+#[gpui::test]
 fn coming_back_from_the_system_settings_shows_the_new_state(cx: &mut TestAppContext) {
     let granted = [(ACCESSIBILITY, State::Missing)];
     let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
     assert!(has(cx, OPEN) && !has(cx, "Allowed"));
-    lock(&told.facts).permissions = vec![(ACCESSIBILITY, State::Granted)];
+    lock(&told.facts).permissions = vec![(ACCESSIBILITY, Some(State::Granted))];
     cx.deactivate_window();
     cx.run_until_parked();
     cx.update(|window, _| window.activate_window());
@@ -234,7 +271,7 @@ fn a_change_is_shown_while_the_window_stays_behind_the_system_settings(cx: &mut 
     let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
     cx.deactivate_window();
     cx.run_until_parked();
-    lock(&told.facts).permissions = vec![(ACCESSIBILITY, State::Granted)];
+    lock(&told.facts).permissions = vec![(ACCESSIBILITY, Some(State::Granted))];
     lock(&told.listener).as_ref().expect("somebody listens")();
     cx.run_until_parked();
     assert!(!has(cx, OPEN) && has(cx, "Allowed"));
@@ -270,7 +307,7 @@ fn where_nothing_has_to_be_granted_the_page_says_so_and_search_finds_no_permissi
         }))
     };
     assert!(!found(cx));
-    lock(&told.facts).permissions = vec![(ACCESSIBILITY, State::Missing)];
+    lock(&told.facts).permissions = vec![(ACCESSIBILITY, Some(State::Missing))];
     cx.update(|_, cx| shown.update(cx, |shown, cx| shown.reload(cx)));
     cx.run_until_parked();
     assert!(found(cx) && has(cx, "Open System Settings"));

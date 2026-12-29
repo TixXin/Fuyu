@@ -12,6 +12,7 @@ mod changes;
 mod command_keys;
 mod demo;
 mod general;
+mod granted;
 mod ground;
 mod home;
 mod inside;
@@ -81,8 +82,8 @@ use app_kit::{
 };
 use futures::{FutureExt, future::Shared};
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    MouseButton, NavigationDirection, ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    AnyElement, AnyWindowHandle, App, AppContext, Context, Div, Entity, InteractiveElement, IntoElement,
+    MouseButton, NavigationDirection, ParentElement, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, point, px, size,
 };
 use serde::{Deserialize, Serialize};
@@ -189,6 +190,10 @@ pub struct FreshSettings {
     _heard: Vec<Subscription>,
 }
 
+pub fn worn_ground(kept: &Preferences) -> Ground {
+    kept.get::<String>(GROUND).ok().flatten().and_then(|id| Ground::find(&id)).unwrap_or_default()
+}
+
 impl FreshSettings {
     #[cfg(test)]
     pub(crate) fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -208,8 +213,9 @@ impl FreshSettings {
     }
 
     fn with_stage(opened: OpenFresh, hidden: bool, stage: Stage, mut sizes: Sizes, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        keys::bind(cx);
         let OpenFresh { source, kept, .. } = opened;
-        let ground = kept.get::<String>(GROUND).ok().flatten();
+        let ground = worn_ground(&kept);
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
         sizes.opened(window, cx);
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
@@ -269,7 +275,7 @@ impl FreshSettings {
         }
         let mut made = Self {
             source,
-            known: Known::default(),
+            known: Known::opening(),
             general: general::General::default(),
             issues: None,
             appearance: appearance::Page::new(hidden),
@@ -327,9 +333,7 @@ impl FreshSettings {
             flushing: None,
             on_flush: None,
             window: window.window_handle(),
-            ground: ground
-                .and_then(|id| Ground::find(&id))
-                .unwrap_or_default(),
+            ground,
             kept,
             sides,
             options: false,
@@ -597,6 +601,24 @@ impl FreshSettings {
     }
 }
 
+impl FreshSettings {
+    fn sheet(&mut self, problem: Option<Stateful<Div>>, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let is_tab = pages::is_tab(&self.at);
+        if self.comparing != self.stage.compare {
+            self.comparing = self.stage.compare;
+            self.preview_corner(cx);
+        }
+        let theme_feedback = if is_tab && self.loaded { self.theme_feedback(theme, cx) } else { None };
+        let mut content = self.page(theme, window, cx);
+        if !is_tab {
+            content = self.filled.dress(window, cx)(div()).size_full().child(content).into_any_element();
+        }
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
+        let review = self.review_entry(theme, cx);
+        div().size_full().flex().flex_col().children(review).children(problem).children(theme_feedback).child(page).child(self.quit_dialog(theme.lang, cx))
+    }
+}
+
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
@@ -613,8 +635,8 @@ impl Render for FreshSettings {
         }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         self.panels.undo_keys = self.undo_keys(undo::UndoOf::Restore, cx);
-        let sidebar = self.panels.sidebar(window, cx);
-        let rail = self.panels.rail(&self.sides, cx);
+        let sidebar = self.panels.sidebar(&self.known.facts, window, cx);
+        let rail = self.panels.rail(&self.known.facts, &self.sides, cx);
         let this = cx.entity().downgrade();
         let mut trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
         if let Some(origin) = self.origin.filter(|origin| !pages::is_tab(origin)) && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
@@ -643,18 +665,6 @@ impl Render for FreshSettings {
             let words = message.size(Size::S).paint(Tone::Danger).lines(3);
             div().id("plugin-feedback").flex_none().px(unit(SideShell::INSET)).pt(theme.space(Size::L)).child(words)
         }));
-        let sheet = Rc::new(theme.on_sheet(self.ground));
-        let is_tab = pages::is_tab(&self.at);
-        if self.comparing != self.stage.compare {
-            self.comparing = self.stage.compare;
-            self.preview_corner(cx);
-        }
-        let theme_feedback = if is_tab && self.loaded { self.theme_feedback(&sheet, cx) } else { None };
-        let mut content = self.page(&sheet, window, cx);
-        if !is_tab {
-            content = self.filled.dress(window, cx)(div()).size_full().child(content).into_any_element();
-        }
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {
@@ -673,19 +683,20 @@ impl Render for FreshSettings {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });
         let ground = self.ground_button(lang, cx);
-        let review = self.review_entry(&sheet, cx);
+        let inside = cx.entity().downgrade();
         let shell = SideShell::new(&self.sides, self.ground)
             .appearance(self.panels.layout.style)
             .keys(keys::drawn(keys::SIDE))
-            .strip(Strip::new().right(sizes).right(ground))
+            .strip(Strip::new().window_buttons().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(div().flex().items_center().min_w_0().children(self.steps(theme.lang, cx)).child(trail))
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
             .rail(rail)
-            .sheet(div().size_full().flex().flex_col().children(review).children(problem).children(theme_feedback).child(page).child(self.quit_dialog(lang, cx)));
+            .sheet(move |sheet, window, cx| inside.update(cx, |this, cx| this.sheet(problem, sheet, window, cx)).unwrap_or_else(|_| div()));
         div()
             .id("fresh-settings")
+            .key_context(keys::CONTEXT)
             .size_full()
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.step(true, window, cx)))
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, window, cx| this.step(false, window, cx)))
@@ -721,7 +732,7 @@ fn window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(Word::Settings.shared(Theme::of(cx).lang)),
-            appears_transparent: cfg!(target_os = "macos"),
+            appears_transparent: true,
             traffic_light_position: Some(point(px(x), px(y))),
         }),
         app_owns_titlebar_drag: true,
