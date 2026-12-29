@@ -22,7 +22,23 @@ macro_rules! words {
     };
 }
 
-with_layout_words!(with_status_words);
+macro_rules! with_place_words {
+    ($($before:tt)*) => {
+        with_status_words! {
+            $($before)*
+            PlaceBarRepeated: "收起组件的排列有重复，暂时不能改", "Duplicate items in the closed island layout";
+            PlaceBarUnknown: "读不到收起组件的排列", "Can’t read the closed island layout";
+            PlaceBarOffer: "插件重复声明了这个收起组件", "The plugin lists this item more than once";
+            PlaceBarSource: "无法确认收起组件的来源", "Can’t verify the source of this item";
+            PlaceBarChanged: "排列或组件已变，请重新核对", "The layout or item changed. Check it again";
+            PlaceBarCheck: "无法确认结果，请核对现在的排列", "Couldn’t confirm the change. Check the current layout";
+            PlaceBarFailed: "请核对收起组件的排列后再试", "Check the closed island layout and try again";
+            PlaceBarPrevious: "上次更改", "Previous change";
+        }
+    };
+}
+
+with_layout_words!(with_place_words);
 
 impl Word {
     pub fn runtime(runtime: fuyu_api::PluginRuntime) -> Self {

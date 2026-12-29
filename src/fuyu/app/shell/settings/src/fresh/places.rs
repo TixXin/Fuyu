@@ -1,6 +1,7 @@
+pub(super) mod bar;
 pub(super) mod rows;
 
-use std::rc::Rc;
+use std::{collections::HashSet, rc::Rc};
 
 use app_kit::{
     Draw, Lang, Size, Theme, Tone,
@@ -17,7 +18,7 @@ use app_kit::{
 use app_shell_core::pages::layout::Dock;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled,
-    Subscription, WeakEntity, Window, div,
+    Role, StatefulInteractiveElement, Subscription, WeakEntity, Window, div,
 };
 
 use super::{FreshSettings, before::Before, body::FORM_WIDTH, pages, panels::looks};
@@ -34,6 +35,8 @@ pub(super) struct Places {
     search: Entity<Input>,
     query: SharedString,
     rest: usize,
+    visible_bar: HashSet<SharedString>,
+    bar_note: Option<SharedString>,
     _heard: Vec<Subscription>,
 }
 
@@ -55,7 +58,7 @@ impl Places {
             }),
             cx.subscribe_in(&table, window, |this, _, event: &SwitchEvent, window, cx| this.placed(event, window, cx)),
         ];
-        Self { table, search, query: SharedString::default(), rest: 0, _heard: heard }
+        Self { table, search, query: SharedString::default(), rest: 0, visible_bar: HashSet::new(), bar_note: None, _heard: heard }
     }
 
     pub(super) fn speak(&self, lang: Lang, window: &mut Window, cx: &mut App) {
@@ -101,7 +104,26 @@ impl FreshSettings {
         let Some(places) = &self.places else { return };
         let lang = Theme::of(cx).lang;
         let query = self.spelling.query(&places.query);
-        let made = rows::made(&self.known, query.as_ref(), lang, |title| self.spelling.order(title, lang));
+        let mut made = rows::made(&self.known, query.as_ref(), lang, |title| self.spelling.order(title, lang));
+        let mut visible_bar = HashSet::new();
+        let mut bar_note = None;
+        for row in &mut made.rows {
+            for switch in row.cells.first_mut().into_iter().flatten() {
+                if switch.is_blocked() {
+                    bar_note.get_or_insert_with(|| {
+                        if switch.blocked == Word::PlaceBarSource.text(lang) || switch.blocked == Word::PlaceBarOffer.text(lang) {
+                            format!("{} · {}", switch.blocked, row.id).into()
+                        } else {
+                            switch.blocked.clone()
+                        }
+                    });
+                }
+                self.topics.visibility.bind(switch, self.known.stamp, lang);
+                if !switch.is_blocked() {
+                    visible_bar.insert(switch.id.clone());
+                }
+            }
+        }
         let spec = SwitchTableSpec {
             name: pages::title(LAYOUT, &self.known.facts.cards, lang, &self.panels.layout),
             head: Word::PlacesPlugin.shared(lang),
@@ -115,8 +137,11 @@ impl FreshSettings {
         };
         if let Some(places) = &mut self.places {
             places.rest = made.rest;
+            places.visible_bar = visible_bar;
+            places.bar_note = bar_note;
             places.table.update(cx, |table, cx| table.respec(spec, cx));
         }
+        cx.notify();
     }
 
     fn places_empty(&self, all: usize, lang: Lang, cx: &Context<Self>) -> Draw {
@@ -155,6 +180,13 @@ impl FreshSettings {
                 self.origin = Some(LAYOUT);
                 self.panels.point(&self.at, &LAYOUT.into(), cx);
                 cx.notify();
+            }
+            SwitchEvent::Turn { row, way, switch, on } if way == rows::BAR => {
+                if self.at == LAYOUT && self.places.as_ref().is_some_and(|places| places.visible_bar.contains(switch)) {
+                    self.place_bar(row, switch, *on, window, cx);
+                } else {
+                    self.show_places(cx);
+                }
             }
             SwitchEvent::Turn { way, switch, on, .. } => self.place(way, switch, *on, window, cx),
         }
@@ -251,7 +283,6 @@ impl FreshSettings {
             return;
         }
         let (field, value) = match way {
-            rows::BAR => island::turned_item(&self.known.island, key, on),
             rows::PAGES => island::turned_page(&self.known.island, &self.known.facts, key, on),
             rows::WIDGETS => (desktop::card_key(key), Value::Flag(on)),
             rows::TRAY => (tray::card_key(key), Value::Flag(on)),
@@ -314,6 +345,19 @@ impl FreshSettings {
             return Empty::new("loading", EmptyKind::Loading, "").rows(6).carded().into_any_element();
         };
         let table = places.table.clone();
+        let bar_note = places.bar_note.as_ref().map(|reason| {
+            let this = cx.weak_entity();
+            let reload = Button::new("reload-places-bar", Word::ReadAgain.shared(lang))
+                .name(format!("{} · {reason}", Word::ReadAgain.text(lang)))
+                .size(Size::S)
+                .on_press(move |_, cx| {
+                    let _ = this.update(cx, |this, cx| this.reload(cx));
+                });
+            div().id("places-bar-note").role(Role::Status).aria_label(reason.clone())
+                .flex_none().w_full().flex().items_center().gap(theme.space(Size::S))
+                .child(div().flex_1().min_w_0().child(Text::plain("reason", reason.clone()).size(Size::S).paint(Tone::Warn).lines(2)))
+                .child(reload)
+        });
         let search = div()
             .flex_none()
             .w_full()
@@ -347,6 +391,7 @@ impl FreshSettings {
             .flex_col()
             .gap(theme.space(Size::M))
             .child(search)
+            .children(bar_note)
             .children(self.places_notes(theme, cx))
             .child(div().flex_1().min_h_0().mx(unit(-OUTDENT)).child(places.table.clone()))
             .children(rest)
