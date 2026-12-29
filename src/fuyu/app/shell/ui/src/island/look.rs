@@ -314,7 +314,8 @@ impl Render for Island {
                 let presses = matches!(self.face, Face::Bar | Face::Strip | Face::Peek);
                 (presses && self.picture.is_none()).then(|| {
                     let ring = theme.colors.focus;
-                    let bar_only = self.face == Face::Peek;
+                    let bar_only = self.face == Face::Peek
+                        || (self.face == Face::Bar && self.big == Face::Peek && frame.expanded > 0.0);
                     let height = if bar_only {
                         px(self.bar_height() as f32)
                     } else {
@@ -411,7 +412,7 @@ impl Render for Island {
                     return;
                 }
                 island.presses.pressed(event.button == MouseButton::Left, island.popups.is_open(), now(cx));
-                island.peek_mouse_down(event.position, window, cx);
+                island.peek_mouse_down(event, window, cx);
                 island.pressing(true, window, cx);
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(|island, _, window, cx| {
@@ -420,10 +421,11 @@ impl Render for Island {
             }))
             .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
                 if island.peek.item_spots.borrow().input.mouse {
-                    cx.defer_in(window, |island, _, _| {
+                    cx.defer_in(window, |island, window, cx| {
                         island.peek.item_spots.borrow_mut().input.mouse = false;
                         island.cancel_trail();
                         island.cancel_line();
+                        island.finish_peek_press(window, cx);
                     });
                 }
                 island.files_let_go(window, cx);

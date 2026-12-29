@@ -311,6 +311,18 @@ impl Island {
         }
     }
 
+    fn matches_peek_press(&self, target: &Drawn, window: &Window) -> bool {
+        if self.face != Face::Peek || !matches!(target.slot, Slot::Bar(..)) {
+            return true;
+        }
+        let Some((owner, key)) = &self.peek.pressed_item else {
+            return false;
+        };
+        *owner == window.window_handle()
+            && key == &target.key
+            && !matches!(&target.route, TrailRoute::Bound(bound) if !bound.id().interactive())
+    }
+
     pub(crate) fn hold_trail(
         &self,
         target: &Drawn,
@@ -322,6 +334,9 @@ impl Island {
         self.cancel_trail();
         if source == Press::Mouse {
             self.peek.item_spots.borrow_mut().input.mouse = true;
+            if !self.matches_peek_press(target, window) {
+                return;
+            }
         }
         if !self.current_trail(target, window, cx) {
             return;
@@ -371,6 +386,7 @@ impl Island {
             && held.source == source
             && held.target == *target
             && held.surface == self.trail_surface(window)
+            && (source != Press::Mouse || self.matches_peek_press(&held.target, window))
             && held.focus.is_none_or(|focus| focus.is_focused(window))
             && !held.start.zip(end).is_some_and(|(start, end)| moved(start, end))
         {
