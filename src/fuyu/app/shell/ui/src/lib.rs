@@ -29,7 +29,7 @@ pub mod wing;
 pub use app_shell_core::popup::NotBack;
 pub use bar::{BarFrame, BarLayout};
 pub use covers::{CoverScreen, Covers, CoversEvent, Longs};
-pub use drag::Ground;
+pub use drag::{DisplayMoveError, Ground};
 pub use host::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use host::CardKeyTarget;
 pub use host::{CardKeyChanges, CardKeyStatus};
@@ -37,6 +37,7 @@ pub use host::{CenterEntry, Deed, HeaderEntry, Host, HoverButton, HoverCover, Ho
 pub use host::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use host::{TrailId, TrailReply, TrailTarget};
 pub use island::{Backing, Face, Island, PictureSize, PictureSpots, Room, UpdateCue, material_picture, wear_size};
+pub use outline::SHOULDER;
 pub use pins::{Eyes, Pin, PinChange, PinDeed, PinSource, PinSpec, PinState, open_pin};
 pub use timing::turn as opening_timing;
 pub use popup::{Popup, PopupDeed, PopupHost, PopupSpec, Stays};

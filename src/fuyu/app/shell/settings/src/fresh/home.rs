@@ -48,6 +48,7 @@ const WIDEST: f32 = super::body::FORM_WIDTH;
 const LONGEST: u32 = 2048;
 
 pub(super) use act::{Act, Does, Poke};
+pub(super) use pull::is_size_field;
 pub(super) use save::Pending;
 
 pub(super) struct Stage {
@@ -88,6 +89,7 @@ pub(super) struct Stage {
     pub(super) rate: f64,
     pub(super) tour_off: bool,
     pulling: Option<pull::Pulling>,
+    size_typed: std::collections::HashMap<SharedString, app_kit::form::Value>,
     pub(super) stays: bool,
     pub(super) side: Side,
     drawn_open: bool,
@@ -246,6 +248,7 @@ impl Stage {
             rate: 1.0,
             tour_off: false,
             pulling: None,
+            size_typed: std::collections::HashMap::new(),
             stays: false,
             side: Side::default(),
             drawn_open: false,
@@ -423,13 +426,18 @@ impl FreshSettings {
         let drawn = island.clone();
         let look = self.picture_look();
         let mut seen = look.see_through();
-        seen.island = seen.opacity(self.stage.dimmed && self.side_shown() == Side::Closed);
+        let dragging_dim = self.stage.opacity.is_some_and(|(key, _)| key == super::appearance::TARGET);
+        seen.island = seen.opacity(self.stage.dimmed && (self.side_shown() == Side::Closed || dragging_dim));
         seen.idle = None;
         let mist = self.stage.backdrop_mist(effective_material(&look, self.side_shown()));
         let has_sides = self.has_sides();
         if has_sides {
             card = card.above(if let Some(value) = self.stage.reading(&self.at) {
                 app_kit::text::Text::plain("drag-value", value).bold(true).into_any_element()
+            } else if let Some(words) = self.stage.acting.as_ref().and_then(|acting| acting.caption(theme.lang)) {
+                div().id("act-caption").role(gpui::Role::Status).aria_label(words.clone()).max_w_full()
+                    .child(app_kit::text::Text::plain("act-says", words).size(Size::S).bold(true).lines(1))
+                    .into_any_element()
             } else {
                 self.side_pill(theme, cx)
             });
@@ -437,6 +445,7 @@ impl FreshSettings {
         let under = DeskCard::FOOT + if has_sides { DeskCard::ABOVE } else { 0.0 };
         let foot = under * f32::from(window.rem_size()) / 16.0;
         let tucks = self.stage.acting.as_ref().and_then(|acting| acting.tucks(&self.known.island.tuck));
+        let quiet = self.quiet_preview(cx);
         let (closed_theme, peek_theme) = self.picture_side_themes(cx);
         card = card.picture(self.picture_theme(cx), move |size, window, cx| {
             let room = (f32::from(size.width), (f32::from(size.height) - foot).max(0.0));
@@ -447,7 +456,7 @@ impl FreshSettings {
                 island.draw_picture_in(room, cx);
             });
             let inside = match &tucks {
-                Some((tuck, is_out)) => tuck::tucked(&drawn, tuck, gpui::size(size.width, px(room.1)), *is_out, window, cx),
+                Some((tuck, is_out)) => tuck::tucked(&drawn, tuck, gpui::size(size.width, px(room.1)), *is_out, quiet, window, cx),
                 None => drawn.clone().into_any_element(),
             };
             div().relative().w_full().h(px(room.1)).child(inside).into_any_element()
@@ -459,10 +468,11 @@ impl FreshSettings {
         if !is_sizing || !self.stage.can_play(cx) || !is_middle {
             return card;
         }
+        let no_bottom = self.at == pages::BAR && island.read(cx).picture_has_notch();
         let pulled = cx.weak_entity();
         card.pulls(at, move |pull, window, cx| {
             let _ = pulled.update(cx, |this, cx| this.pull(pull, window, cx));
-        })
+        }).pull_bottom(!no_bottom)
     }
 
     pub(super) fn side_shown(&self) -> Side {
@@ -590,7 +600,7 @@ impl FreshSettings {
             .into_any_element())
     }
 
-    fn tab_body(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn tab_body(&self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.at == pages::HOME {
             return match self.side_shown() {
                 Side::Peek => div().w_full().flex().flex_col().gap(theme.space(Size::M))
@@ -612,13 +622,14 @@ impl FreshSettings {
         let head = pages::is_linked(&self.at).then(|| self.deep_head(pages::title(&self.at, &[], theme.lang, &self.panels.layout), theme));
         if let Some(beside) = self.beside_colors(theme, window, cx) {
             return self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
-                .children(self.sample(theme, cx)).child(beside).into_any_element();
+                .children(self.sample(theme, window, cx)).child(beside).into_any_element();
         }
         let motion = (self.at == pages::MOTION).then(|| self.topic_sections(theme.lang));
         let narrow = super::themes::room(window) < 600.0 * theme.font_scale.max(1.0);
+        let sample = self.sample(theme, window, cx);
         self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(head)
-            .children(self.sample(theme, cx))
+            .children(sample)
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
             .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
             .children(motion.as_deref().and_then(|fields| self.openings(fields, narrow, theme, cx)))
@@ -654,12 +665,15 @@ impl FreshSettings {
         let scroll = self.scroll.clone();
         let wheel = div().absolute().inset_0()
             .on_scroll(move |event, window, cx| {
-                let mut offset = scroll.offset();
+                let before = scroll.offset();
+                let mut offset = before;
                 offset.y = (offset.y + event.delta.pixel_delta(window.line_height()).y)
                     .clamp(-scroll.max_offset().y.abs(), px(0.0));
-                scroll.set_offset(offset);
-                window.refresh();
-                cx.stop_propagation();
+                if offset.y != before.y {
+                    scroll.set_offset(offset);
+                    window.refresh();
+                    cx.stop_propagation();
+                }
             });
         let wake = cx.weak_entity();
         let desk = div().id("preview-desktop").relative().flex_none().px(unit(SideShell::INSET))

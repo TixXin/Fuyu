@@ -311,6 +311,10 @@ impl Island {
         self.put.stage().side().is_some()
     }
 
+    pub fn picture_has_notch(&self) -> bool {
+        self.lines.notch().is_some()
+    }
+
     pub fn picture_size(&self) -> PictureSize {
         let wanted = self.panel_wanted();
         let key = self.size_key();

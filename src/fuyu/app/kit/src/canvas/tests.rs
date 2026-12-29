@@ -55,3 +55,26 @@ fn releasing_outside_ends_a_drag_at_the_edge_without_an_extra_click(cx: &mut Tes
     assert_eq!(drag.iter().map(|(phase, _)| *phase).collect::<Vec<_>>(), [Phase::Start, Phase::Drag, Phase::End]);
     assert_eq!(drag.last().map(|(_, (x, _))| *x), Some(0.0));
 }
+
+#[gpui::test]
+fn escape_cancels_a_drag_without_sending_click(cx: &mut TestAppContext) {
+    use gpui::Modifiers;
+    let got = Log::default();
+    let log = got.clone();
+    let cx = show(cx, move |_, _| {
+        let log = log.clone();
+        Canvas::new("board", "画布", 600, 200, vec![]).on_point(move |p, _, _| log.add(p))
+    });
+    let bounds = cx.need(Role::Button, "画布").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let middle = point(px(((bounds.x0 + bounds.x1) / (scale * 2.0)) as f32), px(((bounds.y0 + bounds.y1) / (scale * 2.0)) as f32));
+    cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(point(middle.x + px(20.0), middle.y), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.keys("escape");
+    cx.simulate_mouse_up(point(middle.x + px(20.0), middle.y), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let phases: Vec<_> = got.take().into_iter().map(|(phase, _)| phase).collect();
+    assert_eq!(phases, [Phase::Start, Phase::Drag, Phase::Cancel]);
+}

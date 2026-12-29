@@ -19,7 +19,7 @@ pub use reset::FormReset;
 pub use search::{FormSearched, SEARCH_SETTLES};
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
-use crate::{badge::Badge, button::{Button, ButtonStyle}, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
+use crate::{badge::Badge, button::{Button, ButtonStyle}, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::{SlidePhase, Slider}, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
 
 use catch::Listening;
 use items::Items;
@@ -37,6 +37,11 @@ pub enum FormEvent {
 pub struct FormMoved {
     pub key: SharedString,
     pub value: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormCanceled {
+    pub key: SharedString,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,6 +89,8 @@ impl EventEmitter<FormEvent> for Form {}
 impl EventEmitter<FormAction> for Form {}
 
 impl EventEmitter<FormMoved> for Form {}
+
+impl EventEmitter<FormCanceled> for Form {}
 
 impl EventEmitter<FormListening> for Form {}
 
@@ -432,8 +439,8 @@ impl Form {
             Control::Shortcut { value, .. } => self.shortcut(field, value, theme, cx),
             Control::Slider { value, limits, unit, bound } => {
                 let slot = self.sliders.entry(field.key.clone()).or_insert_with(|| cx.new(|cx| cx.focus_handle()));
-                let (moving, done) = (slot.downgrade(), slot.downgrade());
-                let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                let (moving, done, canceled) = (slot.downgrade(), slot.downgrade(), slot.downgrade());
+                let (this, cancel_this, key, cancel_key) = (cx.entity().downgrade(), cx.entity().downgrade(), field.key.clone(), field.key.clone());
                 let slider = Slider::new(("control", slot.entity_id()), name, limits.min, limits.max, *value)
                     .step(limits.step)
                     .unit(unit.clone())
@@ -441,6 +448,11 @@ impl Form {
                     .wheel(false)
                     .disabled(off)
                     .when_some(bound.clone(), Slider::bound)
+                    .on_slide(move |event, _, cx| {
+                        if matches!(event.phase, SlidePhase::Cancel | SlidePhase::Unchanged) && canceled.upgrade().is_some() {
+                            let _ = cancel_this.update(cx, |_, cx| cx.emit(FormCanceled { key: cancel_key.clone() }));
+                        }
+                    })
                     .on_move(move |value, _, cx| {
                         if moving.upgrade().is_some() {
                             let _ = this.update(cx, |_, cx| cx.emit(FormMoved { key: key.clone(), value }));

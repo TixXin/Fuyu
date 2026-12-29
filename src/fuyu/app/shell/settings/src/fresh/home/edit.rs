@@ -121,6 +121,7 @@ impl FreshSettings {
     pub(in crate::fresh) fn leave_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.revision += 1;
         self.lock_order(window, cx);
+        self.lock_tabs(window, cx);
         self.stage.pending = None;
         self.stage.drag = None;
         self.stage.detail = None;

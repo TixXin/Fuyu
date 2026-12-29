@@ -663,3 +663,31 @@ fn embed_shows_loading_until_load_fails(cx: &mut TestAppContext) {
     assert!(cx.node(Role::Status, "加载中").is_none());
     cx.need(Role::Button, "重试");
 }
+
+#[gpui::test]
+fn slider_escape_emits_form_canceled(cx: &mut TestAppContext) {
+    let canceled = Log::default();
+    let tell_cancel = canceled.clone();
+    let kept = RefCell::new(None);
+    let cx = show(cx, move |_, cx| {
+        let mut kept = kept.borrow_mut();
+        let form = kept.get_or_insert_with(|| {
+            let control = Control::Slider { value: 40.0, limits: Limits { min: 0.0, max: 100.0, step: 10.0 }, unit: "%".into(), bound: None };
+            let fields = vec![Field::new("opacity", "不透明度", control)];
+            let form = cx.new(|cx| Form::new(FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }, cx));
+            let tell_cancel = tell_cancel.clone();
+            cx.subscribe(&form, move |_, event: &FormCanceled, _| tell_cancel.add(event.key.clone())).detach();
+            form
+        });
+        div().child(form.clone())
+    });
+    let node = cx.need(Role::Slider, "不透明度").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let at = gpui::point(gpui::px(((node.x0 + node.x1) / (scale * 2.0)) as f32), gpui::px(((node.y0 + node.y1) / (scale * 2.0)) as f32));
+    cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(gpui::point(at.x + gpui::px(20.0), at.y), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.keys("escape");
+    assert_eq!(canceled.take(), ["opacity"]);
+}
