@@ -2,6 +2,7 @@ mod acts;
 mod bar;
 mod cell;
 mod choices;
+mod files;
 mod hand;
 mod history;
 mod host;
