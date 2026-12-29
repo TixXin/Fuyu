@@ -209,7 +209,7 @@ impl Unit {
     }
 
     pub(super) fn asked(&mut self, ask: Ask) {
-        if let Err(failure) = self.check_render(&ask) {
+        if let Err(failure) = self.check_render(&ask).and_then(|_| self.check_settings_action(&ask)) {
             let _ = ask.reply.send(Err(failure));
             return;
         }
@@ -381,6 +381,7 @@ impl Unit {
         let by_user = self.for_the_user();
         let mut texts: Vec<String> = Vec::new();
         let mut expiries = Vec::new();
+        let mut actions = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
         if open && std::mem::take(&mut self.news) {
@@ -468,6 +469,9 @@ impl Unit {
             }
             if let Some((_, Queued::LineExpired(expiry))) = request {
                 expiries.push((texts.len(), expiry));
+            } else if let Some((id, Queued::Ask(ask @ Ask { question: Question::SettingsAction(_), .. }))) = request {
+                self.next = id;
+                actions.push((texts.len(), id, ask));
             } else if let Some((id, request)) = request {
                 if let Err(failure) = self.prepare_intent(&request) {
                     request.refuse(&failure);
@@ -481,18 +485,17 @@ impl Unit {
         }
         kept.append(&mut self.queue);
         self.queue = kept;
-        if texts.is_empty() {
-            return;
-        }
+        if texts.is_empty() { return; }
         self.busy_at = Instant::now();
-        if open && !by_user {
-            self.count_wake();
-        }
+        if open && !by_user { self.count_wake(); }
+        let (views, removed) = self.commit_settings_actions(&mut texts, actions);
         self.recheck_lines(&mut texts, expiries);
+        if removed { texts.retain(|text| !text.is_empty()); }
         if texts.is_empty() { return; }
         self.turn = Some(turn);
         let messages = texts.len() as u32;
         copy.turn(messages, format!("[{}]", texts.join(",")).into_bytes());
+        self.open_settings_actions(views);
     }
 
     fn take_news(&mut self, texts: &mut Vec<String>, size: &mut usize, turn: &mut Turn) {
@@ -560,7 +563,7 @@ impl Unit {
         Ok(())
     }
 
-    fn sent(&mut self, id: u64, request: Queued) {
+    pub(super) fn sent(&mut self, id: u64, request: Queued) {
         let waiting = match request {
             Queued::Call(incoming) => {
                 self.causes.remember(id, incoming.cause);
@@ -572,10 +575,7 @@ impl Unit {
             }
             Queued::Ask(ask) => {
                 let options = match ask.question {
-                    Question::Command { cause, .. } => {
-                        self.causes.remember(id, cause);
-                        None
-                    }
+                    Question::Command { cause, .. } => { self.causes.remember(id, cause); None }
                     Question::SettingsOptions { query, .. } => Some(query),
                     _ => None,
                 };
@@ -627,6 +627,7 @@ impl Queued {
                     Question::Rows { surface, list, from, to, .. } => Inbound::Rows {
                         id, surface, list, from, to,
                     },
+                    Question::SettingsAction(action) => action.encode(id, unit, ask)?,
                     Question::SettingsOptions { package, query } => {
                         if !active.is_some_and(|now| Arc::ptr_eq(now, &package)) {
                             return Err(Failure::new(Failure::PEER_GONE, "the plugin was replaced"));
