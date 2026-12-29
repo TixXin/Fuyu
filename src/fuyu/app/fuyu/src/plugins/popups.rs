@@ -21,7 +21,7 @@ use app_shell_ui::{NotBack, Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip,
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
-    CloseWindow, EdgeWindow, OpenInstance, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
+    CloseWindow, OpenInstance, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
 };
 use futures::{StreamExt, channel::{mpsc, oneshot}};
 use gpui::{
@@ -121,13 +121,7 @@ impl WindowHost for Orders {
 
     fn update_window(&self, caller: Caller, request: UpdateWindow) -> BoxFuture<'_, Result<(), Failure>> {
         let by_user = caller.by_user;
-        self.ask(caller, move |bridge, plugin, cx, send| {
-            match bridge.change_window(plugin, request, by_user, cx) {
-                Ok(Some(host)) => host.answer_when_shown(send),
-                Ok(None) => _ = send.send(Ok(())),
-                Err(error) => _ = send.send(Err(error)),
-            }
-        })
+        self.ask(caller, move |bridge, plugin, cx, send| bridge.update_order(plugin, request, by_user, send, cx))
     }
 
     fn windows(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<Vec<WindowInfo>, Failure>> {
@@ -217,7 +211,7 @@ mod taskbar;
 struct Inside {
     bridge: Weak<Bridge>,
     at: At,
-    edge: Option<EdgeWindow>,
+    edge: Option<edge::Dock>,
     window: Cell<Option<AnyWindowHandle>>,
     stays: Stays,
     parent: Option<At>,
@@ -241,6 +235,9 @@ impl Inside {
     }
 
     fn answered(&self, result: Result<(), Failure>) {
+        if self.info.borrow().closed && let Some(dock) = &self.edge {
+            dock.stop();
+        }
         for send in self.pending.take() {
             _ = send.send(result.clone());
         }
@@ -530,7 +527,7 @@ impl Bridge {
     }
 
     fn make_window(
-        &self, at: &At, point: &PointEntry, edge: Option<EdgeWindow>, info: WindowInfo, plan: edge::Plan, cx: &mut App,
+        &self, at: &At, point: &PointEntry, edge: Option<edge::Declaration>, info: WindowInfo, plan: edge::Plan, cx: &mut App,
     ) -> Result<Held, Failure> {
         let strip = info.kind == WindowKind::Taskbar;
         let windows = self.popups.borrow();
@@ -552,7 +549,7 @@ impl Bridge {
             None
         };
         let host = Rc::new(Inside {
-            bridge: self.me.clone(), at: at.clone(), edge, window: Cell::default(), stays: plan.stays,
+            bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
         });
@@ -594,45 +591,22 @@ impl Bridge {
         let Some(held) = checked.existing else {
             return self.restore_replaced(checked, &request, by_user, cx);
         };
-        let at = checked.at;
-        if request.bounds.is_some() && checked.edge.is_some() {
-            return Err(edge::fixed());
-        }
+        self.apply_change(held, request, by_user, None, cx)
+    }
+
+    fn apply_change(
+        &self, held: Held, request: UpdateWindow, by_user: bool, target: Option<edge::Target>, cx: &mut App,
+    ) -> Result<Option<Rc<Inside>>, Failure> {
         let host = held.host;
         let current = host.info.borrow().clone();
-        let mut next = current.updated(&request, by_user)?;
+        let mut next = host.validate_change(&request, by_user)?;
         let show = request.visible == Some(true) && host.hidden.get();
-        if !host.ready.get() {
-            return Err(Failure::new("busy", "window is opening"));
-        }
         let hide = request.visible == Some(false);
         if next.hide_from_capture != current.hide_from_capture {
             held.native.hide_from_capture(next.hide_from_capture, cx)?;
         }
         match held.native {
-            Native::Popup(popup) => {
-                popup.update(cx, |popup, cx| {
-                    if next.topmost != current.topmost && !popup.topmost(next.topmost) {
-                        return Err(unsupported());
-                    }
-                    if next.title != current.title {
-                        popup.title(next.title.clone().into(), cx);
-                    }
-                    if next.click_through != current.click_through {
-                        popup.click_through(next.click_through, cx);
-                    }
-                    if hide {
-                        popup.close(cx);
-                    }
-                    if let Some(frame) = requested_frame(&request) {
-                        popup.move_resize(frame, cx);
-                    }
-                    if show {
-                        popup.open(cx);
-                    }
-                    Ok(())
-                })?;
-            }
+            Native::Popup(popup) => host.update_popup(popup, &request, &current, &next, target, cx)?,
             Native::Strip(strip) => strip.update(cx, |strip, cx| {
                 taskbar::update(strip, &next, &request, cx);
                 if let Some(visible) = request.visible {
@@ -650,7 +624,7 @@ impl Bridge {
         }
         if hide {
             host.answered(Err(Failure::new(Failure::CANCELLED, "window hidden")));
-            self.close_previews(&at, cx);
+            self.close_previews(&host.at, cx);
             host.seen(self, None, cx);
         } else if *host.info.borrow() != current {
             host.publish(self);

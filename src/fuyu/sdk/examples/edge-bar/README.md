@@ -54,7 +54,87 @@ commands = [
 | `auto_hide` | 可省。写布尔值 `true` 开启，省略或写 `false` 就常驻。`"true"`、`1`、`null` 都会被拒绝。 |
 | `resizable` | 可省。写布尔值 `true` 允许拖动内沿。省略或写 `false` 就固定厚度，四角也都交给插件。和 `auto_hide` 可分别开关。 |
 
-不要写空值、数字字符串或额外的 `edge` 子键。窗口上不要再写 `width`、`height`、`x`、`y`、`at`、`at_setting`、`beside` 或 `remember = true`。运行时打开省略 `at`，更新省略 `bounds`。旧的自由窗口坐标不会挪动贴边条。
+尺寸不要写空值或数字字符串。不要加额外的 `edge` 子键。窗口上不要再写 `width`、`height`、`x`、`y`、`at`、`at_setting`、`beside` 或 `remember = true`。运行时打开省略 `at`，更新省略 `bounds`。旧的自由窗口坐标不会挪动贴边条。
+
+## 两份 Dock 各自换屏
+
+下面的片段用同一个窗口 `bar` 开两份。`bar#left` 用共用设置 `screen`，`bar#right` 优先用 `right_screen`。两份都贴底边。把字段合进清单，已有 `bar` 就替换它，保留其他接入点和设置。示例里的计数器没有预装这两项设置。
+
+Rust 插件把下面的字段放在 `[package.metadata.fuyu]` 下。
+
+```toml
+uses = ["island/v1", "screen/v1"]
+points = [
+  { kind = "plugin-window/v1", id = "bar", window = "small", title = { zh = "底条", en = "Dock" }, edge = { side = "bottom", thickness = 56, display = "primary", resizable = true }, screen_setting = "screen", screen_setting_by_instance = { right = "right_screen" } },
+]
+settings = [
+  { key = "screen", kind = "text", title = { zh = "默认屏幕", en = "Default display" }, default = "primary", sync = "local" },
+  { key = "right_screen", kind = "text", title = { zh = "第二份的屏幕", en = "Second display" }, sync = "local" },
+]
+```
+
+在用户点击时打开。`OpenInstance`、`UpdateWindow` 和 `IslandV1` 来自 `fuyu_contracts_island`，`Caller` 来自 `fuyu_plugin::api`。给插件加一个 `Act::Done(Result<(), Failure>)` 接收结果，`Failure` 来自 `fuyu_plugin`。
+
+```rust
+let island = cx.service::<IslandV1>();
+cx.run(async move {
+    for name in ["left", "right"] {
+        let bar = OpenInstance { window: "bar".into(), instance: Some(name.into()), at: None };
+        island.open_instance(Caller::default(), bar).await?;
+    }
+    Ok(())
+}, Act::Done);
+```
+
+用户改好 `right_screen` 后，在 `settings_changed` 里只更新第二份。
+
+```rust
+if cx.setting_changed("right_screen") {
+    let island = cx.service::<IslandV1>();
+    let update = UpdateWindow { id: "bar#right".into(), ..Default::default() };
+    cx.run(async move { island.update_window(Caller::default(), update).await }, Act::Done);
+}
+```
+
+Node 插件把下面的字段合到 `package.json` 的 `fuyu` 里。
+
+```json
+{
+  "runtime": "node",
+  "uses": ["island/v1", "screen/v1"],
+  "points": [
+    { "kind": "plugin-window/v1", "id": "bar", "window": "small", "title": { "zh": "底条", "en": "Dock" },
+      "edge": { "side": "bottom", "thickness": 56, "display": "primary", "resizable": true },
+      "screen_setting": "screen", "screen_setting_by_instance": { "right": "right_screen" } }
+  ],
+  "settings": [
+    { "key": "screen", "kind": "text", "title": { "zh": "默认屏幕", "en": "Default display" }, "default": "primary", "sync": "local" },
+    { "key": "right_screen", "kind": "text", "title": { "zh": "第二份的屏幕", "en": "Second display" }, "sync": "local" }
+  ]
+}
+```
+
+从 `@fuyu/plugin` 导入 `IslandV1`。在用户点击的 `act` 里打开两份。`failed` 是插件处理错误的回调。
+
+```ts
+const island = cx.service(IslandV1)
+for (const instance of ['left', 'right']) {
+  cx.run(island.open_window({ window: 'bar', instance }), () => undefined, failed)
+}
+```
+
+在 `settingsChanged` 里比较 `cx.env.settings.right_screen` 和上一次的值，变化时只更新第二份。自己用 `cx.patchSettings` 写入时，等保存成功再更新。
+
+```ts
+cx.run(cx.service(IslandV1).update_window({ id: 'bar#right' }), () => undefined, failed)
+```
+
+- 两个选屏字段都可省，和 `edge` 同层。表里只填实例短名，限 1 到 64 个英文字母、数字、短横线或下划线。值和共用键都要指向本插件声明的普通 `text`、`select` 或 `choice` 设置。键不能为空，不能含空白或控制字符。无名窗口更新时只填 `bar`。
+- 每次首开或更新只读这份实例。先读实例键，再读共用键，含各自的默认值。没有保存值也没有默认值，才往下找。都没选就用 `edge.display`，省略它就跟随主屏。显式填 `primary` 会清除旧屏幕映射。想让多份同时跟随新的共用设置，逐个调用 `update_window`。
+- 设置值用 `primary` 或 `screen/v1.displays` 返回的 `displays[].id` 字符串。Windows 形如 `\\.\DISPLAY2`，Mac 形如 `21`。不要填列表序号、原生设备路径、数值或空串。恢复默认值可以取消单独选择。接入点写错或值不合法会报 `bad-params`，读不到设置会报 `not-ready`。屏幕离线时暂用主屏，保留原选择，接回后再定位。
+- 换屏只传完整 `id`，不要把选屏字段放进 `update_window`。也能一起改标题等字段，校验失败整次不改。主动隐藏时只记目标，不显示窗口。显示隐藏窗或开启点穿仍需用户操作。自动暂收时唤出区域跟着换屏。保留已拖好的厚度。
+- 更新成功表示已接受选择。位置和尺寸以 `window_changed` 或 `windows` 的最近结果为准。没变化时可能没有事件。连续更新时旧请求可能收到 `cancelled`。实例已关闭会报 `not-found`。换包后绑定设置的旧实例会关闭，需要用户再打开。
+- 旧主程序可能忽略这两个顶层字段。要兼容它，就在 `edge.display` 留下可用的静态选择。两份要固定在不同屏幕，可声明两个不同的窗口 id，分别填 `edge.display`。
 
 ## 拖动内沿
 
