@@ -15,7 +15,7 @@ fn starting_failure_and_no_plugins_have_different_next_steps(cx: &mut TestAppCon
         board.set_kinds(Vec::new(), cx);
     });
     assert!(bench.shows("Starting Fuyu"));
-    assert!(!bench.shows("No plugins yet"));
+    assert!(!bench.shows("Add plugins to Fuyu"));
     bench.ask(|board, cx| board.welcome(Welcome::Failed, cx));
     assert!(bench.shows("Plugins could not start"));
     bench.press("Troubleshoot");
@@ -28,7 +28,8 @@ fn starting_failure_and_no_plugins_have_different_next_steps(cx: &mut TestAppCon
     bench.press("Start empty");
     assert_eq!(*actions.borrow(), [Action::Trouble, Action::Market, Action::File, Action::Empty]);
     bench.ask(|board, cx| board.welcome(Welcome::Idle, cx));
-    assert!(bench.shows("No plugins yet"));
+    assert!(bench.shows("Add plugins to Fuyu"));
+    assert!(!bench.shows("Install from file"));
     bench.press("Open guide");
     assert_eq!(actions.borrow().last(), Some(&Action::Guide));
 }
@@ -42,9 +43,10 @@ fn disabled_plugins_no_widgets_and_a_cleared_home_are_distinct(cx: &mut TestAppC
         board.inventory(Inventory::Disabled, false, cx);
         board.welcome(Welcome::Idle, cx);
     });
-    assert!(bench.shows("All plugins are off") && bench.shows("Manage plugins"));
+    assert!(bench.shows("All plugins are off") && bench.shows("Manage plugins") && !bench.shows("Install from file"));
     bench.ask(|board, cx| board.inventory(Inventory::Active, false, cx));
-    assert!(bench.shows("Your plugins have no widgets"));
+    assert!(bench.shows("Add widgets to Home") && bench.shows("Browse plugins") && bench.shows("Open guide"));
+    assert!(!bench.shows("Install from file"));
     bench.ask(|board, cx| board.inventory(Inventory::None, true, cx));
     assert!(bench.shows("Home is empty") && !bench.shows("Open guide"));
     assert!(bench.saved().is_empty());

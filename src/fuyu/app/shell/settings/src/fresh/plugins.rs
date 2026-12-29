@@ -7,7 +7,7 @@ use app_kernel::{Status, supports_runtime};
 use fuyu_api::PluginRuntime;
 use serde::{Deserialize, Serialize};
 use app_kit::{
-    Lang, Theme, Tone,
+    Lang, Size, Theme, Tone,
     button::Button,
     empty::{Empty, EmptyKind},
     input::{Input, InputSent},
@@ -19,12 +19,10 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, canvas, div,
 };
 
-use super::{FreshSettings, panels::looks, toolbar::{Maker, chips, filter_button, group, switch, toolbar}};
+use super::{FreshSettings, panels::looks, toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar}};
 use views::{Category, Group, PLUGIN_GROUP, PLUGIN_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, say, sort_choice, view_switch};
 use crate::{Act, Card, Facts, Offer, Word, spec::said, search::hits::Query};
 use row::Row;
-
-const MAKERS: [(Maker, &str, Word); 3] = [(Maker::All, "all", Word::ShownAll), (Maker::Official, "official", Word::ShopOfficial), (Maker::Community, "community", Word::ShownCommunity)];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum State {
@@ -310,8 +308,9 @@ impl FreshSettings {
 
     fn plugin_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let to = cx.weak_entity();
+        let sheet = Theme::of(cx).on_sheet(self.ground);
         let filter = self.shelf.filter;
-        let maker = chips("maker", Word::ShownWhich.shared(lang), &MAKERS, filter.maker, lang, &to, |this, maker, _| this.shelf.narrow(|filter| filter.maker = maker));
+        let maker = maker_switch(filter.maker, lang, &to, |this, maker, _| this.shelf.narrow(|filter| filter.maker = maker));
         let narrowed = filter_button(filter.count(), lang, &to, |this| this.shelf.narrow(|filter| *filter = Filter { maker: filter.maker, category: filter.category, ..Filter::default() }), groups);
         let options = self.options_button(Word::PluginSettings, lang, cx);
         let switch = view_switch(self.shelf.view, lang, &to, |this, view, cx| {
@@ -319,7 +318,8 @@ impl FreshSettings {
             this.shelf.first();
             this.keep(PLUGIN_VIEW, view, cx);
         });
-        let arrange = arrange_button(lang, &to, |view, lang, to| {
+        let arranged = self.shelf.group != Group::default() || self.shelf.sort != Sort::default();
+        let arrange = arrange_button(arranged, lang, &to, |view, lang, to| {
             let grouped = group_choice(view.shelf.group, lang, to, |this, group, cx| {
                 this.shelf.group = group;
                 this.shelf.first();
@@ -335,18 +335,10 @@ impl FreshSettings {
         let among = Filter { category: None, ..filter };
         let categories = self.known.facts.cards.iter().filter(|card| among.takes(card, &self.known.facts)).map(|card| Category::of(&card.categories));
         let tabs = category_tabs(categories, filter.category, lang, &to, |this, category| this.shelf.narrow(|filter| filter.category = category));
-        let items = vec![maker.into_any_element(), arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
-        div()
-            .relative()
-            .flex_none()
-            .w_full()
-            .pb(unit(12.0))
-            .flex()
-            .flex_col()
-            .gap(unit(10.0))
-            .child(self.shelf.measure(cx))
-            .child(toolbar(self.shelf.search.clone().into_any_element(), items))
-            .child(second_row(tabs, switch))
+        let actions = vec![arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
+        let top = toolbar(self.shelf.search.clone().into_any_element(), maker, actions, self.shelf.width, &sheet);
+        header_bar(self.shelf.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet)
+            .mb(sheet.space(Size::L))
             .into_any_element()
     }
 

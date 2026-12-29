@@ -1,0 +1,1660 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新版浮屿 · 更新弹窗、全新关于页、岛与浮笺提示设计预览</title>
+<style>
+:root{
+  color-scheme:dark;
+  --base:#030303;--text:#f8f6f0;--accent:#74d6ff;--good:#3ae489;--warn:#ffd166;--danger:#ff7a7a;--info:#a8d8ea;
+  --on_accent:#030303;--knob:#ffffff;
+  --surface:color-mix(in srgb,var(--text) 8%,var(--base));
+  --card:color-mix(in srgb,var(--text) 7%,var(--base));
+  --popup:color-mix(in srgb,var(--text) 11%,var(--base));
+  --sunken:color-mix(in srgb,var(--text) 8%,transparent);
+  --line:color-mix(in srgb,var(--text) 10%,transparent);
+  --line_strong:color-mix(in srgb,var(--text) 20%,transparent);
+  --hover:color-mix(in srgb,var(--text) 10%,transparent);
+  --press:color-mix(in srgb,var(--text) 16%,transparent);
+  --dim:color-mix(in srgb,var(--text) 72%,var(--base));
+  --faint:color-mix(in srgb,var(--text) 52%,var(--base));
+  --selection:color-mix(in srgb,var(--accent) 16%,transparent);
+  --accent_wash:color-mix(in srgb,var(--accent) 14%,transparent);
+  --good_wash:color-mix(in srgb,var(--good) 14%,transparent);
+  --warn_wash:color-mix(in srgb,var(--warn) 16%,transparent);
+  --danger_wash:color-mix(in srgb,var(--danger) 15%,transparent);
+  --info_wash:color-mix(in srgb,var(--info) 16%,transparent);
+  --track:color-mix(in srgb,var(--text) 20%,var(--base));
+  --shadow:rgba(0,0,0,.55);
+  --island_bg:#050505;--island_ink:#f8f6f0;--island_dim:rgba(248,246,240,.68);--island_line:rgba(248,246,240,.12);--island_chip:rgba(248,246,240,.1);
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --base:#f2f2f5;--text:#18181e;--accent:#0a6db3;--good:#1b7f46;--warn:#8a6400;--danger:#c0283f;--info:#0f766e;
+  --on_accent:#ffffff;
+  --surface:color-mix(in srgb,#ffffff 86%,var(--base));
+  --card:color-mix(in srgb,#ffffff 90%,var(--base));
+  --popup:#ffffff;
+  --sunken:color-mix(in srgb,var(--text) 5%,transparent);
+  --line:color-mix(in srgb,var(--text) 10%,transparent);
+  --line_strong:color-mix(in srgb,var(--text) 19%,transparent);
+  --hover:color-mix(in srgb,var(--text) 7%,transparent);
+  --press:color-mix(in srgb,var(--text) 12%,transparent);
+  --dim:color-mix(in srgb,var(--text) 70%,var(--base));
+  --faint:color-mix(in srgb,var(--text) 52%,var(--base));
+  --shadow:rgba(16,18,28,.16);
+}
+:root[data-theme="onyx-dark"]{
+  color-scheme:dark;
+  --base:#000000;--text:#f3f3f5;--accent:#86cbe9;--good:#62d66a;--warn:#ffb656;--danger:#ec7770;--info:#b18aec;
+  --on_accent:#000000;
+  --surface:color-mix(in srgb,var(--text) 6%,var(--base));
+  --card:color-mix(in srgb,var(--text) 6%,var(--base));
+  --popup:color-mix(in srgb,var(--text) 10%,var(--base));
+  --line:color-mix(in srgb,var(--text) 15%,transparent);
+  --line_strong:color-mix(in srgb,var(--text) 26%,transparent);
+}
+:root[data-theme="onyx-light"]{
+  color-scheme:light;
+  --base:#f5f8ff;--text:#18191d;--accent:#0b6b96;--good:#1b7843;--warn:#945200;--danger:#b82d25;--info:#6b38b8;
+  --on_accent:#ffffff;
+  --surface:color-mix(in srgb,#ffffff 88%,var(--base));
+  --card:#ffffff;--popup:#ffffff;
+  --sunken:color-mix(in srgb,var(--text) 5%,transparent);
+  --line:color-mix(in srgb,var(--text) 12%,transparent);
+  --line_strong:color-mix(in srgb,var(--text) 22%,transparent);
+  --shadow:rgba(16,24,48,.14);
+}
+*{box-sizing:border-box;min-width:0;scrollbar-width:thin;scrollbar-color:var(--line_strong) transparent}
+body{margin:0;min-height:100vh;background:var(--base);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit;border:0;border-radius:9px;background:var(--sunken);padding:6px 11px;min-height:32px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .14s ease,color .14s ease,border-color .14s ease,transform .14s ease,opacity .14s ease}
+button:hover{background:var(--hover)}
+button:active{background:var(--press)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{display:block;flex:none;width:16px;height:16px}
+.btn-primary{background:var(--accent);color:var(--on_accent);font-weight:600}
+.btn-primary:hover{background:var(--accent);filter:brightness(1.07)}
+.btn-ghost{background:transparent;color:var(--dim)}
+.btn-ghost:hover{background:var(--hover);color:var(--text)}
+.btn-sm{min-height:28px;padding:4px 10px;font-size:12.5px;border-radius:8px}
+.btn-xs{min-height:24px;padding:2px 8px;font-size:12px;border-radius:7px}
+.num{font-variant-numeric:tabular-nums}
+.dim{color:var(--dim)}
+.faint{color:var(--faint)}
+
+.studio-bar{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--base) 86%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:10px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.studio-brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14.5px}
+.studio-brand .jelly{width:24px;height:24px;color:var(--accent)}
+.studio-tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--sunken);padding:3px;border-radius:11px;border:1px solid var(--line)}
+.studio-tabs button{min-height:30px;padding:4px 12px;background:transparent;color:var(--dim);font-size:13px;border-radius:8px}
+.studio-tabs button.active{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 4px var(--shadow)}
+.studio-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.studio-controls select{background:var(--surface);border:1px solid var(--line);padding:4px 10px;min-height:30px;font-size:12.5px}
+
+.workspace{max-width:1160px;margin:0 auto;padding:24px 20px 64px}
+.panel-section{display:none}
+.panel-section.active{display:block}
+.section-intro{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+.section-intro h1{margin:0;font-size:20px;font-weight:650;letter-spacing:-.3px}
+.section-intro p{margin:4px 0 0;color:var(--dim);font-size:13.5px}
+.chip-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:18px;background:var(--sunken);color:var(--dim)}
+.pill.accent{background:var(--accent_wash);color:var(--accent)}
+.pill.good{background:var(--good_wash);color:var(--good)}
+.pill.warn{background:var(--warn_wash);color:var(--warn)}
+.pill.danger{background:var(--danger_wash);color:var(--danger)}
+.pill.info{background:var(--info_wash);color:var(--info)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;background:currentColor}
+
+/* ===== UPDATE MODAL COMPONENT ===== */
+.modal-stage{display:flex;justify-content:center;padding:8px 0 18px}
+.update-window{width:min(580px,100%);background:var(--popup);border:1px solid var(--line_strong);border-radius:18px;box-shadow:0 24px 64px var(--shadow);overflow:hidden;display:flex;flex-direction:column;max-height:760px}
+.uw-head{padding:20px 22px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:12px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 7%,transparent),transparent 85%)}
+.uw-head.warn-bg{background:linear-gradient(180deg,color-mix(in srgb,var(--warn) 8%,transparent),transparent 85%)}
+.uw-head.good-bg{background:linear-gradient(180deg,color-mix(in srgb,var(--good) 7%,transparent),transparent 85%)}
+.uw-top{display:flex;align-items:flex-start;gap:14px}
+.uw-emblem{width:46px;height:46px;border-radius:13px;background:var(--accent_wash);border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);display:grid;place-items:center;color:var(--accent);flex:none}
+.uw-emblem.warn{background:var(--warn_wash);border-color:color-mix(in srgb,var(--warn) 30%,transparent);color:var(--warn)}
+.uw-emblem.good{background:var(--good_wash);border-color:color-mix(in srgb,var(--good) 28%,transparent);color:var(--good)}
+.uw-emblem svg{width:28px;height:28px}
+.uw-title-wrap{flex:1}
+.uw-title{margin:0;font-size:17.5px;font-weight:650;line-height:1.3;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.uw-meta{margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:12.5px;color:var(--dim)}
+.uw-close{width:30px;height:30px;min-height:30px;padding:0;border-radius:8px;background:transparent;color:var(--dim)}
+.uw-close:hover{background:var(--hover);color:var(--text)}
+
+.progress-box{display:flex;flex-direction:column;gap:6px}
+.progress-track{height:6px;border-radius:999px;background:var(--track);overflow:hidden}
+.progress-fill{height:100%;border-radius:999px;background:var(--accent);transition:width .25s ease}
+.progress-meta{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+
+.callout{padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.5;display:flex;align-items:flex-start;gap:9px;border:1px solid var(--line);background:var(--sunken);color:var(--dim)}
+.callout.warn{background:var(--warn_wash);border-color:color-mix(in srgb,var(--warn) 28%,transparent);color:var(--text)}
+.callout.info{background:var(--accent_wash);border-color:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--text)}
+.callout svg{margin-top:2px;flex:none}
+
+.uw-toolbar{padding:10px 22px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:color-mix(in srgb,var(--popup) 94%,var(--base))}
+.filter-tabs{display:flex;flex-wrap:wrap;gap:5px}
+.filter-btn{min-height:27px;padding:3px 10px;border-radius:999px;font-size:12px;background:transparent;color:var(--dim);border:1px solid transparent}
+.filter-btn:hover{background:var(--hover);color:var(--text)}
+.filter-btn.active{background:var(--sunken);border-color:var(--line_strong);color:var(--text);font-weight:600}
+.filter-btn .cnt{font-size:11px;opacity:.75}
+
+.uw-body{padding:16px 22px 22px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:16px}
+.uw-summary{font-size:13.5px;color:var(--dim);line-height:1.6;margin:0}
+.cat-block{display:flex;flex-direction:column;gap:10px}
+.cat-header{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;letter-spacing:.2px}
+.cat-header .cat-line{flex:1;height:1px;background:var(--line)}
+.cat-added{color:var(--accent)}
+.cat-improved{color:var(--good)}
+.cat-fixed{color:var(--warn)}
+
+.sub-group{display:flex;flex-direction:column;gap:6px}
+.sub-title{font-size:12px;font-weight:600;color:var(--faint);padding-left:2px;display:flex;align-items:center;gap:6px}
+.sub-title::before{content:"";width:3px;height:11px;border-radius:3px;background:var(--line_strong)}
+
+.item-list{display:flex;flex-direction:column;gap:6px}
+.change-item{border:1px solid var(--line);background:var(--card);border-radius:11px;padding:10px 12px;transition:border-color .14s ease,background .14s ease}
+.change-item:hover{border-color:var(--line_strong)}
+.ci-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;cursor:pointer}
+.ci-title-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1}
+.ci-title{font-size:13.5px;font-weight:600;color:var(--text);line-height:1.4}
+.ci-toggle{width:22px;height:22px;min-height:22px;padding:0;border-radius:6px;background:transparent;color:var(--faint);flex:none}
+.ci-toggle svg{width:14px;height:14px;transition:transform .16s ease}
+.change-item.collapsed .ci-toggle svg{transform:rotate(-90deg)}
+.ci-detail{margin:6px 0 0;font-size:12.8px;color:var(--dim);line-height:1.58}
+.change-item.collapsed .ci-detail,.change-item.collapsed .ci-meta{display:none}
+.ci-meta{margin-top:7px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.path-chip{font-size:11.5px;padding:2px 8px;border-radius:6px;background:var(--sunken);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 22%,transparent);cursor:pointer}
+.path-chip:hover{background:var(--accent_wash)}
+.plat-chip{font-size:11px;padding:1px 6px;border-radius:5px;background:var(--sunken);color:var(--dim);font-weight:500}
+
+.known-details{border:1px solid var(--line);border-radius:11px;padding:9px 12px;background:var(--sunken)}
+.known-details summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--dim);list-style:none;display:flex;align-items:center;gap:6px}
+.known-details summary::-webkit-details-marker{display:none}
+.known-details ul{margin:8px 0 2px;padding-left:18px;font-size:12.5px;color:var(--dim);display:flex;flex-direction:column;gap:4px}
+
+.uw-foot{padding:14px 22px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:color-mix(in srgb,var(--surface) 70%,var(--popup))}
+.uw-foot-left,.uw-foot-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.backup-hint{font-size:11.5px;color:var(--faint);display:flex;align-items:center;gap:5px}
+
+/* ===== SETTINGS ABOUT SHELL ===== */
+.settings-frame{border:1px solid var(--line_strong);border-radius:16px;background:var(--base);overflow:hidden;box-shadow:0 20px 56px var(--shadow);display:grid;grid-template-columns:220px minmax(0,1fr);min-height:720px}
+.settings-rail{margin:8px;border-radius:12px;background:var(--surface);padding:8px 10px 12px;display:flex;flex-direction:column;gap:3px}
+.rail-brand{display:flex;align-items:center;gap:10px;padding:10px 8px 14px;font-weight:650;font-size:15.5px}
+.rail-brand svg{width:28px;height:28px;color:var(--accent)}
+.rail-item{width:100%;justify-content:flex-start;background:transparent;color:var(--dim);min-height:36px;padding:7px 11px;gap:10px;font-size:13.5px;border-radius:9px}
+.rail-item:hover{background:var(--hover);color:var(--text)}
+.rail-item.active{background:var(--selection);color:var(--accent);font-weight:600}
+.rail-item .grow{flex:1;text-align:left}
+.rail-badge{min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--accent);color:var(--on_accent);font-size:11px;font-weight:700;display:grid;place-items:center}
+.rail-foot{margin-top:auto;padding:12px 6px 2px;display:flex;align-items:center;justify-content:space-between;color:var(--faint);font-size:12px}
+
+.settings-main{padding:24px 32px 38px;overflow:auto;display:flex;flex-direction:column;gap:18px;max-width:860px;width:100%;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.hero-card{position:relative;overflow:hidden;background:radial-gradient(circle at 12% 18%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 54%),var(--card);display:flex;flex-wrap:wrap;align-items:center;gap:18px;padding:22px}
+.hero-jelly{width:68px;height:68px;border-radius:18px;background:var(--accent_wash);border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);display:grid;place-items:center;color:var(--accent);cursor:pointer;flex:none;transition:transform .25s cubic-bezier(.22,1,.36,1)}
+.hero-jelly:hover{transform:translateY(-3px) scale(1.03)}
+.hero-jelly.bob{animation:bob .55s ease}
+@keyframes bob{0%{transform:translateY(0)}40%{transform:translateY(-7px) rotate(-4deg)}70%{transform:translateY(1px) rotate(3deg)}100%{transform:translateY(0)}}
+.hero-jelly svg{width:42px;height:42px}
+.hero-info{flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px}
+.hero-title-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hero-name{font-size:21px;font-weight:700;letter-spacing:-.4px}
+.hero-slogan{font-size:13.5px;color:var(--dim)}
+
+.hub-card{display:flex;flex-direction:column;gap:14px}
+.hub-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.hub-status{display:flex;align-items:flex-start;gap:11px;flex:1;min-width:220px}
+.hub-dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
+.hub-dot.accent{background:var(--accent);box-shadow:0 0 0 4px var(--accent_wash)}
+.hub-dot.good{background:var(--good);box-shadow:0 0 0 4px var(--good_wash)}
+.hub-dot.warn{background:var(--warn);box-shadow:0 0 0 4px var(--warn_wash)}
+.hub-dot.info{background:var(--info);box-shadow:0 0 0 4px var(--info_wash)}
+.hub-dot.dim{background:var(--faint)}
+.hub-headline{font-size:15px;font-weight:650}
+.hub-sub{font-size:12.8px;color:var(--dim);margin-top:2px}
+.hub-strip{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:11px;background:var(--accent_wash);border:1px solid color-mix(in srgb,var(--accent) 24%,transparent)}
+.hub-strip-text{font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+.sec-label{font-size:12.5px;font-weight:650;color:var(--dim);margin:2px 0 -8px 4px}
+.form-card{padding:4px 18px}
+.form-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
+.form-row:last-child{border-bottom:0}
+.form-copy{flex:1;min-width:210px}
+.form-name{font-size:13.8px;font-weight:550}
+.form-help{font-size:12.3px;color:var(--dim);margin-top:2px}
+.seg{display:inline-flex;background:var(--sunken);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px}
+.seg button{min-height:26px;padding:3px 11px;font-size:12.5px;border-radius:6px;background:transparent;color:var(--dim)}
+.seg button.active{background:var(--popup);color:var(--text);font-weight:600;box-shadow:0 1px 3px var(--shadow)}
+
+.link-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.link-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px;display:flex;align-items:center;gap:12px;text-align:left;width:100%;justify-content:flex-start}
+.link-card:hover{background:var(--hover);border-color:var(--line_strong)}
+.link-ico{width:34px;height:34px;border-radius:9px;background:var(--sunken);display:grid;place-items:center;color:var(--accent);flex:none}
+.link-title{font-size:13.5px;font-weight:600}
+.link-sub{font-size:12px;color:var(--dim);margin-top:1px}
+.link-card .arrow{margin-left:auto;color:var(--faint)}
+
+.community-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.comm-box{background:var(--sunken);border:1px solid var(--line);border-radius:11px;padding:13px 14px;display:flex;flex-direction:column;gap:8px}
+.comm-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;font-size:13.5px}
+.avatar-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.avatar{width:26px;height:26px;border-radius:50%;background:var(--accent_wash);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);font-size:11px;font-weight:700;display:grid;place-items:center}
+.colophon{text-align:center;color:var(--faint);font-size:12.3px;padding:6px 0 4px;display:flex;flex-direction:column;gap:5px}
+.colophon-links{display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
+.colophon-links button{min-height:22px;padding:0 4px;background:transparent;color:var(--dim);font-size:12px}
+.colophon-links button:hover{color:var(--accent);background:transparent}
+
+/* ===== ISLAND & GLANCE SANDBOX ===== */
+.sandbox-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;padding:12px 14px;border-radius:13px;background:var(--card);border:1px solid var(--line)}
+.sandbox-group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sandbox-label{font-size:12px;color:var(--faint);font-weight:600;margin-right:2px}
+.toggle-pill{min-height:28px;padding:3px 10px;border-radius:8px;font-size:12.5px;background:var(--sunken);border:1px solid var(--line);color:var(--dim)}
+.toggle-pill.active{background:var(--accent_wash);border-color:color-mix(in srgb,var(--accent) 36%,transparent);color:var(--accent);font-weight:600}
+
+.desktop-stage{position:relative;height:470px;border-radius:18px;overflow:hidden;border:1px solid var(--line_strong);background:radial-gradient(circle at 20% 25%,#2d5c84 0%,transparent 48%),radial-gradient(circle at 82% 72%,#543d6b 0%,transparent 52%),linear-gradient(155deg,#18263a 0%,#121724 55%,#1b1929 100%);display:flex;flex-direction:column;align-items:center}
+.desktop-hint{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.48);backdrop-filter:blur(10px);color:rgba(255,255,255,.84);padding:6px 14px;border-radius:999px;font-size:12.5px;border:1px solid rgba(255,255,255,.12);white-space:nowrap}
+
+.island-shell{position:relative;margin-top:0;background:var(--island_bg);color:var(--island_ink);border-radius:0 0 24px 24px;box-shadow:0 14px 40px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08);transition:width .24s cubic-bezier(.22,1,.36,1),border-radius .24s ease;overflow:hidden}
+.island-bar{height:38px;display:flex;align-items:center;padding:0 13px;gap:10px;font-size:12.8px;white-space:nowrap;user-select:none}
+.island-bar .grow{flex:1;min-width:14px}
+.notch-cut{width:118px;height:26px;border-radius:0 0 14px 14px;background:#000;flex:none;display:none;align-items:center;justify-content:center;font-size:10px;color:rgba(255,255,255,.28);letter-spacing:.6px}
+.island-shell.notch .notch-cut{display:flex}
+.bar-balance{width:26px;flex:none;display:none}
+.island-shell.notch.has-badge .bar-balance{display:block}
+.bar-music{display:inline-flex;align-items:center;gap:6px;color:var(--island_dim)}
+.bar-dot{width:7px;height:7px;border-radius:50%;background:var(--good)}
+
+.update-badge-btn{width:24px;height:24px;min-height:24px;padding:0;border-radius:50%;background:rgba(116,214,255,.18);color:#74d6ff;position:relative;flex:none}
+.update-badge-btn:hover{background:rgba(116,214,255,.32);transform:scale(1.06)}
+.update-badge-btn.warn{background:rgba(255,209,102,.2);color:#ffd166}
+.update-badge-btn.info{background:rgba(168,216,234,.2);color:#a8d8ea}
+.update-badge-btn.pulse::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1.5px solid currentColor;opacity:0;animation:ping 2.2s ease-out 2}
+@keyframes ping{0%{transform:scale(.85);opacity:.8}100%{transform:scale(1.45);opacity:0}}
+.lock-mini{width:22px;height:22px;min-height:22px;padding:0;border-radius:50%;background:var(--island_chip);color:#74d6ff;flex:none}
+.lock-mini svg,.update-badge-btn svg{width:13px;height:13px}
+
+/* Glance / Peek Drawer */
+.peek-drawer{border-top:1px solid var(--island_line);padding:9px 12px 7px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(180deg,rgba(255,255,255,.03),transparent)}
+.peek-row{display:grid;gap:8px}
+.peek-row.single{grid-template-columns:1fr}
+.peek-row.dual{grid-template-columns:1fr 1fr}
+.peek-card{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);cursor:pointer;transition:background .14s ease,border-color .14s ease}
+.peek-card:hover{background:rgba(255,255,255,.09);border-color:rgba(116,214,255,.3)}
+.peek-ico{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none}
+.peek-ico.accent{background:rgba(116,214,255,.16);color:#74d6ff}
+.peek-ico.info{background:rgba(168,216,234,.18);color:#a8d8ea}
+.peek-ico.warn{background:rgba(255,209,102,.18);color:#ffd166}
+.peek-ico.good{background:rgba(58,228,137,.16);color:#3ae489}
+.peek-words{flex:1;min-width:0}
+.peek-head{display:flex;align-items:center;gap:6px}
+.peek-title{font-size:12.5px;font-weight:650;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peek-badge{font-size:10.5px;padding:0 6px;border-radius:999px;font-weight:650;line-height:17px;flex:none}
+.peek-badge.accent{background:rgba(116,214,255,.18);color:#74d6ff}
+.peek-badge.info{background:rgba(168,216,234,.2);color:#a8d8ea}
+.peek-badge.warn{background:rgba(255,209,102,.2);color:#ffd166}
+.peek-body{font-size:11.5px;color:var(--island_dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.peek-acts{display:flex;align-items:center;gap:5px;flex:none}
+.peek-btn{min-height:24px;padding:2px 9px;border-radius:7px;font-size:11.5px;background:rgba(255,255,255,.1);color:#f8f6f0}
+.peek-btn:hover{background:rgba(255,255,255,.18)}
+.peek-btn.primary{background:#74d6ff;color:#04121b;font-weight:650}
+.peek-btn.primary:hover{filter:brightness(1.08)}
+.peek-dots{display:flex;justify-content:center;gap:5px;padding-top:1px}
+.peek-dot{width:5px;height:4px;border-radius:999px;background:rgba(255,255,255,.22);border:0;padding:0;min-height:4px}
+.peek-dot.active{width:14px;background:#74d6ff}
+
+/* Island Banner */
+.island-banner{width:460px;max-width:92vw;padding:13px 15px;display:flex;align-items:center;gap:12px}
+.ib-copy{flex:1;min-width:0}
+.ib-title{font-size:13.8px;font-weight:650;color:#fff;display:flex;align-items:center;gap:7px}
+.ib-body{font-size:12.2px;color:var(--island_dim);margin-top:2px}
+.ib-acts{display:flex;align-items:center;gap:6px;flex:none}
+
+/* Expanded Island Panel */
+.island-panel{width:620px;max-width:92vw;padding:14px 18px 14px;display:flex;flex-direction:column;gap:12px}
+.ip-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ip-nav{display:flex;gap:7px}
+.ip-circle{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;background:rgba(255,255,255,.09);color:#f8f6f0;position:relative}
+.ip-circle:hover{background:rgba(255,255,255,.16)}
+.ip-circle.active{background:rgba(116,214,255,.18);color:#74d6ff}
+.gear-dot{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:#74d6ff;box-shadow:0 0 0 2px #050505}
+.ip-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:10px}
+.ip-widget{border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.ip-widget-title{font-size:12px;color:var(--island_dim);font-weight:600}
+.ip-whatsnew{border-radius:14px;background:linear-gradient(135deg,rgba(116,214,255,.13),rgba(58,228,137,.07));border:1px solid rgba(116,214,255,.24);padding:13px 15px;display:flex;flex-direction:column;gap:9px}
+.ip-wn-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:rgba(248,246,240,.88)}
+.ip-wn-list li{display:flex;align-items:center;gap:7px}
+.ip-foot{display:flex;align-items:center;justify-content:space-between;padding-top:2px}
+.ip-foot-right{display:flex;align-items:center;gap:8px}
+.update-pill-btn{min-height:30px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:650;background:rgba(116,214,255,.17);color:#74d6ff;border:1px solid rgba(116,214,255,.28)}
+.update-pill-btn:hover{background:rgba(116,214,255,.28)}
+
+/* ===== SCHEMA FORMAT TAB ===== */
+.schema-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:16px;align-items:start}
+.code-card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.code-head{padding:11px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+pre{margin:0;padding:14px 16px;overflow:auto;font:12.2px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text);max-height:560px}
+.derive-stack{display:flex;flex-direction:column;gap:12px}
+.derive-card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.derive-card h3{margin:0;font-size:13.5px;display:flex;align-items:center;justify-content:space-between}
+.derive-sample{padding:10px 12px;border-radius:9px;background:var(--sunken);font-size:12.8px;border:1px solid var(--line)}
+
+/* ===== LIVE OVERLAY MODAL & TOAST ===== */
+.overlay{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.58);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:18px}
+.overlay.open{display:flex}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:95;background:var(--popup);color:var(--text);border:1px solid var(--line_strong);padding:9px 16px;border-radius:11px;box-shadow:0 10px 30px var(--shadow);font-size:13px;opacity:0;pointer-events:none;transition:opacity .18s ease}
+#toast.show{opacity:1}
+
+@media (max-width:860px){
+  .settings-frame{grid-template-columns:1fr}
+  .settings-rail{flex-direction:row;overflow:auto;align-items:center}
+  .rail-brand,.rail-foot{display:none}
+  .rail-item{width:auto;white-space:nowrap}
+  .settings-main{padding:18px}
+  .link-grid,.community-card,.schema-grid,.ip-grid{grid-template-columns:1fr}
+  .peek-row.dual{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="studio-bar">
+  <div class="studio-brand">
+    <svg class="jelly" viewBox="0 0 64 55" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H51.88A6.6 6.6 0 0 1 41.35 43.68A6.6 6.6 0 0 1 32 43.63A6.6 6.6 0 0 1 22.65 43.68A6.6 6.6 0 0 1 12.12 36H10.4C7.4 36 5 33.5 5 30.5ZM21.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0ZM37.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0Z"/></svg>
+    <span id="studioTitle">新版浮屿 · 更新与关于设计原型</span>
+  </div>
+  <nav class="studio-tabs" id="mainTabs" role="tablist">
+    <button class="active" data-tab="modal">版本更新弹窗</button>
+    <button data-tab="about">全新关于页</button>
+    <button data-tab="island">岛与浮笺提示</button>
+    <button data-tab="schema">更新内容格式</button>
+  </nav>
+  <div class="studio-controls">
+    <select id="stageSelect" aria-label="更新状态模拟">
+      <option value="ready">状态：v0.6.0 就绪待重启</option>
+      <option value="downloading">状态：正在下载 (64%)</option>
+      <option value="portable">状态：便携版可下载</option>
+      <option value="whatsnew">状态：刚更新完 · 新变化</option>
+      <option value="failed">状态：更新失败 · 已回退</option>
+      <option value="latest">状态：已是最新版本</option>
+    </select>
+    <select id="themeSelect" aria-label="切换主题">
+      <option value="dark">默认深色</option>
+      <option value="light">默认浅色</option>
+      <option value="onyx-dark">Onyx 深色</option>
+      <option value="onyx-light">Onyx 浅色</option>
+    </select>
+    <button class="btn-sm" id="langBtn">中 / EN</button>
+  </div>
+</header>
+
+<main class="workspace">
+  <!-- TAB 1: UPDATE MODAL -->
+  <section class="panel-section active" id="tab-modal">
+    <div class="section-intro">
+      <div>
+        <h1 id="t1Head">版本更新弹窗</h1>
+        <p id="t1Sub">统一独立居中窗口，按「大类（新功能 / 改进 / 修复）→ 小类 → 条目与详情」呈现更新内容。切换顶部状态下拉框可预览全流程。</p>
+      </div>
+      <div class="chip-row">
+        <button class="btn-sm" id="btnSimulateInstall">演示点击「更新并重启」</button>
+      </div>
+    </div>
+    <div class="modal-stage" id="inlineModalHost"></div>
+  </section>
+
+  <!-- TAB 2: ABOUT PAGE -->
+  <section class="panel-section" id="tab-about">
+    <div class="section-intro">
+      <div>
+        <h1 id="t2Head">全新「关于」页面（FreshSettings）</h1>
+        <p id="t2Sub">融合品牌头卡、更新控制中心、版本通道与自动备份、2×2 资源入口及 @fuyu/about 社区位。点「查看更新内容」会直接拉起更新弹窗。</p>
+      </div>
+    </div>
+    <div class="settings-frame" id="aboutFrame"></div>
+  </section>
+
+  <!-- TAB 3: ISLAND & GLANCE -->
+  <section class="panel-section" id="tab-island">
+    <div class="section-intro">
+      <div>
+        <h1 id="t3Head">岛更新提示与浮笺（Glance）提示</h1>
+        <p id="t3Sub">把鼠标悬停到收起条上体验浮笺更新卡；点微章、横幅「查看详情」、展开底栏胶囊或浮笺「看更新」均可联动打开版本更新弹窗。</p>
+      </div>
+    </div>
+    <div class="sandbox-controls">
+      <div class="sandbox-group" id="islandModeGroup">
+        <span class="sandbox-label" id="lblView">岛形态</span>
+        <button class="toggle-pill active" data-imode="bar">收起条 + 悬停浮笺</button>
+        <button class="toggle-pill" data-imode="banner">一次性横幅提醒</button>
+        <button class="toggle-pill" data-imode="panel">展开面板（方案 A 胶囊）</button>
+        <button class="toggle-pill" data-imode="panel-b">展开面板（方案 B 极简红点）</button>
+        <button class="toggle-pill" data-imode="whatsnew">展开 · 本版新变化卡</button>
+      </div>
+      <div class="sandbox-group">
+        <button class="toggle-pill active" id="btnDualPeek">浮笺双卡并排</button>
+        <button class="toggle-pill" id="btnPinPeek">常显浮笺</button>
+        <button class="toggle-pill" id="btnNotch">Mac 刘海屏</button>
+        <button class="toggle-pill" id="btnLocked">同时锁住收起</button>
+        <button class="btn-xs" id="btnRestoreSnooze" hidden>恢复被忽略的提示</button>
+      </div>
+    </div>
+    <div class="desktop-stage" id="desktopStage"></div>
+  </section>
+
+  <!-- TAB 4: STRUCTURED SCHEMA -->
+  <section class="panel-section" id="tab-schema">
+    <div class="section-intro">
+      <div>
+        <h1 id="t4Head">新版 Rust 更新内容格式（单源多用）</h1>
+        <p id="t4Sub">发版人按「大类 → 小类 → 条目与详情」写一份 Markdown，脚本生成 latest.json 的结构化 changelog，并自动派生各端摘要。</p>
+      </div>
+      <div class="seg" id="schemaFormatSeg">
+        <button class="active" data-fmt="md">Markdown 写作格式</button>
+        <button data-fmt="json">latest.json Schema</button>
+      </div>
+    </div>
+    <div class="schema-grid">
+      <div class="code-card">
+        <div class="code-head">
+          <span id="codeFileName">docs/releases/v0.6.0.md</span>
+          <button class="btn-xs" id="copyCodeBtn">复制示例</button>
+        </div>
+        <pre id="schemaCode"></pre>
+      </div>
+      <div class="derive-stack" id="deriveStack"></div>
+    </div>
+  </section>
+</main>
+
+<div class="overlay" id="modalOverlay" aria-modal="true" role="dialog">
+  <div id="overlayModalHost" style="width:min(580px,100%);display:flex;justify-content:center"></div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+const JELLY = `<svg viewBox="0 0 64 55" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H51.88A6.6 6.6 0 0 1 41.35 43.68A6.6 6.6 0 0 1 32 43.63A6.6 6.6 0 0 1 22.65 43.68A6.6 6.6 0 0 1 12.12 36H10.4C7.4 36 5 33.5 5 30.5ZM21.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0ZM37.4 25a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0-5.2 0Z"/></svg>`;
+const ICONS = {
+  up: '<path d="M12 19V5m-6 6 6-6 6 6"/>',
+  upCircle: '<circle cx="12" cy="12" r="9"/><path d="M12 16V8m-3.5 3.5L12 8l3.5 3.5"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  download: '<path d="M12 4v11m0 0-4-4m4 4 4-4M4 19h16"/>',
+  rotate: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6Z"/><path d="m9 12 2 2 4-4"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  check: '<path d="m5 12 5 5L20 7"/>',
+  ext: '<path d="M7 17 17 7M9 7h8v8"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4 1v4l3 2"/>',
+  bug: '<path d="M8 9h8m-8 4h8M9 4l1 2h4l1-2M6 8v5a6 6 0 0 0 12 0V8Z"/>',
+  code: '<path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5V20H3z"/>',
+  sparkle: '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 0 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 0 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1"/>',
+  music: '<path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm4 4h3v3h-3zm-4 3h2m2-7h3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4m0 4h.01"/>',
+  plugin: '<path d="M12 2v5m-5 5H2m20 0h-5m-5 5v5M7 7h10v10H7z"/>',
+  market: '<path d="M4 7h16l1 13H3zM8 7V5a4 4 0 0 1 8 0v2"/>',
+  key: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
+  backup: '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 11l5 5 5-5M12 4v12"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  tuck: '<path d="M12 19V5m-5 5 5-5 5 5M4 3h16"/>',
+  fold: '<path d="m18 15-6-6-6 6"/>'
+};
+const ico = (name, cls='') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+
+const CHANGELOG = {
+  from: '0.5.0',
+  version: '0.6.0',
+  channel: 'stable',
+  publishedAt: '2026-12-28',
+  size: '19.3 MB',
+  source: { zh: '国内镜像', en: 'Mirror CDN' },
+  summary: {
+    zh: '纯 Rust 架构的首个完整功能版本：全新浮笺预览、自定义外观材质，以及面向多端一致体验的更新与关于体系。',
+    en: 'First full-featured pure-Rust release: redesigned Glance previews, island materials, and a unified update & about experience.'
+  },
+  notice: {
+    zh: '更新前会自动创建一份本地备份；你的待办、快捷键与插件数据会完整保留。',
+    en: 'A local backup is created automatically before installing; your tasks, shortcuts and plugin data stay intact.'
+  },
+  categories: [
+    {
+      kind: 'added',
+      groups: [
+        {
+          name: { zh: '灵动岛与浮笺', en: 'Island & Glance' },
+          items: [
+            {
+              id: 'a1',
+              highlight: true,
+              title: { zh: '锁定岛的展开或收起状态', en: 'Lock the island open or shut' },
+              detail: {
+                zh: '展开时点右下角锁按钮可让面板常驻；收起时通过快捷键或托盘锁住，鼠标路过不再误触展开。',
+                en: 'Pin the panel open from the bottom-right lock, or lock it shut so accidental hovers never open it.'
+              },
+              path: { zh: '设置 → 快捷键 → 岛', en: 'Settings → Shortcuts → Island' }
+            },
+            {
+              id: 'a2',
+              highlight: true,
+              title: { zh: '浮笺双卡并排与横向滚动切卡', en: 'Dual-card Glance & horizontal scroll switching' },
+              detail: {
+                zh: '悬停收起条时可同时预览两张卡片，支持滚轮切换页面；有新版本时自动提供系统级更新卡。',
+                en: 'Preview two cards side by side on hover with wheel switching, plus a built-in update card when a release is ready.'
+              },
+              path: { zh: '设置 → 外观 → 浮笺', en: 'Settings → Appearance → Glance' }
+            }
+          ]
+        },
+        {
+          name: { zh: '设置与关于', en: 'Settings & About' },
+          items: [
+            {
+              id: 'a3',
+              highlight: true,
+              title: { zh: '全新版本更新弹窗与结构化更新日志', en: 'New Update Dialog & structured changelog' },
+              detail: {
+                zh: '按「新功能 / 改进 / 修复」大类与功能小类分组浏览，支持一键折叠详情、按大类筛选和跳过版本。',
+                en: 'Browse updates grouped by New / Improved / Fixed and feature subcategories, with detail toggle and skip-version support.'
+              },
+              defaultOff: false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      kind: 'improved',
+      groups: [
+        {
+          name: { zh: '系统与性能', en: 'System & Performance' },
+          items: [
+            {
+              id: 'i1',
+              title: { zh: '原生 GPUI 渲染使空闲内存降至旧版约三分之一', en: 'Native GPUI cuts idle memory to ~1/3' },
+              detail: {
+                zh: '移除了 WebView 常驻开销，冷启动耗时缩短至 300ms 内，低配核显设备动画更稳定。',
+                en: 'No resident WebView overhead; cold starts drop under 300ms with smoother animations on integrated GPUs.'
+              }
+            },
+            {
+              id: 'i2',
+              title: { zh: '更新前自动备份与启动失败自动回退', en: 'Automatic pre-update backup & rollback' },
+              detail: {
+                zh: '安装新版本前自动保留旧程序与数据快照；若新版启动异常，下次启动会自动切回旧版本并说明原因。',
+                en: 'Snapshots the old app and data before updating; if the new version fails to start, Fuyu rolls back automatically.'
+              },
+              path: { zh: '设置 → 备份与恢复', en: 'Settings → Backup & Restore' }
+            }
+          ]
+        },
+        {
+          name: { zh: 'AI 会话', en: 'AI Sessions' },
+          items: [
+            {
+              id: 'i3',
+              title: { zh: '多会话排队提醒支持精简摘要与静音时段', en: 'Queued AI notices support compact summaries & quiet hours' },
+              detail: {
+                zh: '多个代理同时完成时自动叠放展示，并可在免打扰时段仅保留收起条微光不打断专注。',
+                en: 'Multiple finished agents stack cleanly and respect quiet hours without interrupting focus.'
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      kind: 'fixed',
+      groups: [
+        {
+          name: { zh: '系统与显示', en: 'System & Display' },
+          items: [
+            {
+              id: 'f1',
+              platforms: ['mac'],
+              title: { zh: '外接多屏切换主显示器后岛不再偏移', en: 'Island no longer drifts after changing primary display' },
+              detail: {
+                zh: '拔插外接显示器或合盖切屏时，岛会自动重新对齐到当前主屏顶边中央并适配刘海高度。',
+                en: 'Re-centers cleanly on the active display top edge and recalibrates notch inset when displays change.'
+              }
+            },
+            {
+              id: 'f2',
+              platforms: ['win'],
+              title: { zh: '系统右键菜单不再接管未关联的文件类型', en: 'Context menu no longer hijacks unassociated file types' },
+              detail: {
+                zh: '仅保留「用浮屿处理…」右键项，不再将无默认编辑器的 `.json` 文件图标改为 Fuyu。',
+                en: 'Keeps only "Handle with Fuyu…" without claiming default file icons for unassociated extensions.'
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  knownIssues: [
+    { zh: '部分第 3 版社区插件需在插件市场升级到第 4 版后使用。', en: 'Some v3 community plugins require updating to v4 in the Market.' },
+    { zh: '（Windows）部分第三方全屏游戏切回桌面后，岛可能需要半秒重新浮出。', en: '(Windows) After leaving some fullscreen games, the island may take ~0.5s to reappear.' }
+  ]
+};
+
+const state = {
+  lang: 'zh',
+  theme: 'dark',
+  tab: 'modal',
+  stage: 'ready', // ready | downloading | portable | whatsnew | failed | latest
+  filter: 'all',
+  expandAll: true,
+  collapsedItems: new Set(),
+  channel: 'stable',
+  reminderMode: 'full',
+  skipped: false,
+  snoozed: false,
+  islandMode: 'bar', // bar | banner | panel | panel-b | whatsnew
+  dualPeek: true,
+  pinPeek: false,
+  hoveringIsland: false,
+  notch: false,
+  locked: false,
+  peekPage: 0,
+  schemaFmt: 'md',
+  overlayOpen: false,
+  progress: 64
+};
+
+const L = (obj) => typeof obj === 'string' ? obj : obj[state.lang];
+const counts = () => {
+  const map = { added: 0, improved: 0, fixed: 0 };
+  for (const c of CHANGELOG.categories) {
+    map[c.kind] = c.groups.reduce((n, g) => n + g.items.length, 0);
+  }
+  return { ...map, total: map.added + map.improved + map.fixed };
+};
+const countLine = () => {
+  const c = counts();
+  const parts = [];
+  if (state.lang === 'zh') {
+    if (c.added) parts.push(`${c.added} 项新功能`);
+    if (c.improved) parts.push(`${c.improved} 项改进`);
+    if (c.fixed) parts.push(`${c.fixed} 项修复`);
+    return parts.join(' · ');
+  }
+  if (c.added) parts.push(`${c.added} new`);
+  if (c.improved) parts.push(`${c.improved} improved`);
+  if (c.fixed) parts.push(`${c.fixed} fixed`);
+  return parts.join(' · ');
+};
+
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function catLabel(kind) {
+  const labels = {
+    added: { zh: '新功能', en: 'New' },
+    improved: { zh: '改进', en: 'Improved' },
+    fixed: { zh: '修复', en: 'Fixed' }
+  };
+  return L(labels[kind]);
+}
+
+function renderUpdateModal(isOverlay = false) {
+  const zh = state.lang === 'zh';
+  const c = counts();
+  const st = state.stage;
+  const isWarn = st === 'failed';
+  const isGood = st === 'whatsnew' || st === 'latest';
+
+  const headTitle = {
+    ready: zh ? '浮屿已准备好更新' : 'Fuyu is ready to update',
+    downloading: zh ? `正在下载浮屿 v${CHANGELOG.version}` : `Downloading Fuyu v${CHANGELOG.version}`,
+    portable: zh ? `发现新版本 v${CHANGELOG.version}` : `New version v${CHANGELOG.version} available`,
+    whatsnew: zh ? `欢迎来到浮屿 v${CHANGELOG.version}` : `Welcome to Fuyu v${CHANGELOG.version}`,
+    failed: zh ? `上次没能更新到 v${CHANGELOG.version}` : `Update to v${CHANGELOG.version} did not complete`,
+    latest: zh ? `浮屿 v${CHANGELOG.version} 更新内容` : `What's in Fuyu v${CHANGELOG.version}`
+  }[st];
+
+  const emblemTone = isWarn ? 'warn' : isGood ? 'good' : '';
+  const channelBadge = state.channel === 'beta'
+    ? `<span class="pill warn">${zh ? '测试版' : 'Beta'}</span>`
+    : `<span class="pill accent">${zh ? '正式版' : 'Stable'}</span>`;
+
+  const versionLine = st === 'whatsnew' || st === 'latest'
+    ? `<span class="num">v${CHANGELOG.version}</span>`
+    : `<span class="num">v${CHANGELOG.from} → v${CHANGELOG.version}</span>`;
+
+  const progressHtml = st === 'downloading' ? `
+    <div class="progress-box">
+      <div class="progress-track"><div class="progress-fill" style="width:${state.progress}%"></div></div>
+      <div class="progress-meta num">
+        <span>${state.progress}% · ${(19.3 * state.progress / 100).toFixed(1)} / ${CHANGELOG.size}</span>
+        <span>${L(CHANGELOG.source)} · 4.2 MB/s</span>
+      </div>
+    </div>` : '';
+
+  const bannerHtml = st === 'failed' ? `
+    <div class="callout warn">
+      ${ico('alert')}
+      <div>
+        <strong>${zh ? '已安全换回 v0.5.0' : 'Safely rolled back to v0.5.0'}</strong>
+        <div>${zh ? '新版本启动后 15 秒内未就绪，浮屿自动恢复了原程序与更新前备份的数据。' : 'The new version did not stay healthy after launch, so Fuyu restored the previous app and backup.'}</div>
+      </div>
+    </div>` : st === 'portable' ? `
+    <div class="callout info">
+      ${ico('info')}
+      <div>${zh ? '便携版不自动覆盖安装。请前往下载页面获取压缩包，解压覆盖到当前目录即可保留全部数据。' : 'Portable builds do not self-install. Download the archive and extract it over this folder to keep your data.'}</div>
+    </div>` : '';
+
+  const filters = [
+    ['all', zh ? '全部' : 'All', c.total, ''],
+    ['added', catLabel('added'), c.added, 'var(--accent)'],
+    ['improved', catLabel('improved'), c.improved, 'var(--good)'],
+    ['fixed', catLabel('fixed'), c.fixed, 'var(--warn)']
+  ].map(([key, label, cnt, color]) => `
+    <button class="filter-btn ${state.filter === key ? 'active' : ''}" data-filter="${key}">
+      ${color ? `<span class="dot" style="color:${color}"></span>` : ''}
+      <span>${label}</span>
+      <span class="cnt num">${cnt}</span>
+    </button>
+  `).join('');
+
+  const categoriesHtml = CHANGELOG.categories
+    .filter(cat => state.filter === 'all' || state.filter === cat.kind)
+    .map(cat => {
+      const catCount = cat.groups.reduce((n, g) => n + g.items.length, 0);
+      const groupsHtml = cat.groups.map(group => {
+        const itemsHtml = group.items.map(item => {
+          const isCollapsed = !state.expandAll || state.collapsedItems.has(item.id);
+          const plats = (item.platforms || []).map(p =>
+            `<span class="plat-chip">${p === 'mac' ? 'macOS' : 'Windows'}</span>`
+          ).join('');
+          const pathHtml = item.path
+            ? `<div class="ci-meta"><button class="path-chip" data-path="${L(item.path)}">${L(item.path)} →</button></div>`
+            : '';
+          return `
+            <div class="change-item ${isCollapsed ? 'collapsed' : ''}" data-item="${item.id}">
+              <div class="ci-head" data-toggle-item="${item.id}">
+                <div class="ci-title-wrap">
+                  ${plats}
+                  <span class="ci-title">${L(item.title)}</span>
+                </div>
+                <button class="ci-toggle" type="button" aria-label="${zh ? '展开或收起详情' : 'Toggle detail'}">${ico('down')}</button>
+              </div>
+              <p class="ci-detail">${L(item.detail)}</p>
+              ${pathHtml}
+            </div>`;
+        }).join('');
+        return `
+          <div class="sub-group">
+            <div class="sub-title">${L(group.name)}</div>
+            <div class="item-list">${itemsHtml}</div>
+          </div>`;
+      }).join('');
+      return `
+        <section class="cat-block">
+          <div class="cat-header cat-${cat.kind}">
+            <span class="dot"></span>
+            <span>${catLabel(cat.kind)}</span>
+            <span class="faint num" style="font-weight:500">${catCount}</span>
+            <span class="cat-line"></span>
+          </div>
+          ${groupsHtml}
+        </section>`;
+    }).join('');
+
+  const knownHtml = CHANGELOG.knownIssues.length ? `
+    <details class="known-details">
+      <summary>${ico('info')} ${zh ? `已知问题（${CHANGELOG.knownIssues.length}）` : `Known issues (${CHANGELOG.knownIssues.length})`}</summary>
+      <ul>${CHANGELOG.knownIssues.map(k => `<li>${L(k)}</li>`).join('')}</ul>
+    </details>` : '';
+
+  let footLeft = '';
+  let footRight = '';
+  if (st === 'ready') {
+    footLeft = `
+      <button class="btn-ghost btn-sm" data-act="snooze">${zh ? '稍后提醒' : 'Remind later'}</button>
+      <button class="btn-ghost btn-sm" data-act="skip">${state.skipped ? (zh ? '取消跳过' : 'Unskip') : (zh ? '跳过此版本' : 'Skip version')}</button>`;
+    footRight = `
+      <span class="backup-hint">${ico('shield')} ${zh ? '更新前自动备份' : 'Auto-backup on'}</span>
+      <button class="btn-primary" data-act="install">${ico('up')} ${zh ? '更新并重启' : 'Update & restart'}</button>`;
+  } else if (st === 'downloading') {
+    footLeft = `<span class="backup-hint">${ico('shield')} ${zh ? '下好后才会提示重启' : 'No restart until ready'}</span>`;
+    footRight = `
+      <button class="btn-sm" data-act="close">${zh ? '后台下载并关闭' : 'Download in background'}</button>
+      <button class="btn-primary" disabled>${zh ? `下载中 ${state.progress}%` : `Downloading ${state.progress}%`}</button>`;
+  } else if (st === 'portable') {
+    footLeft = `<button class="btn-ghost btn-sm" data-act="skip">${state.skipped ? (zh ? '取消跳过' : 'Unskip') : (zh ? '跳过此版本' : 'Skip version')}</button>`;
+    footRight = `<button class="btn-primary" data-act="download-page">${ico('ext')} ${zh ? '前往下载页面' : 'Open download page'}</button>`;
+  } else if (st === 'whatsnew' || st === 'latest') {
+    footLeft = `<button class="btn-ghost btn-sm" data-act="releases">${ico('ext')} ${zh ? '全部历史版本' : 'All releases'}</button>`;
+    footRight = `<button class="btn-primary" data-act="close">${zh ? '开始使用' : 'Get started'}</button>`;
+  } else if (st === 'failed') {
+    footLeft = `<button class="btn-ghost btn-sm" data-act="open-log">${zh ? '打开更新日志' : 'Open update log'}</button>`;
+    footRight = `
+      <button class="btn-sm" data-act="close">${zh ? '稍后再试' : 'Later'}</button>
+      <button class="btn-primary" data-act="recheck">${ico('rotate')} ${zh ? '重新检查更新' : 'Check again'}</button>`;
+  }
+
+  return `
+    <div class="update-window" data-modal-root="${isOverlay ? 'overlay' : 'inline'}">
+      <div class="uw-head ${isWarn ? 'warn-bg' : isGood ? 'good-bg' : ''}">
+        <div class="uw-top">
+          <div class="uw-emblem ${emblemTone}">${JELLY}</div>
+          <div class="uw-title-wrap">
+            <h2 class="uw-title">${headTitle}</h2>
+            <div class="uw-meta">
+              ${versionLine}
+              ${channelBadge}
+              <span>· ${CHANGELOG.publishedAt}</span>
+              ${st !== 'whatsnew' && st !== 'latest' ? `<span>· ${CHANGELOG.size}</span>` : ''}
+            </div>
+          </div>
+          <button class="uw-close" data-act="close" aria-label="${zh ? '关闭' : 'Close'}">${ico('close')}</button>
+        </div>
+        ${progressHtml}
+        ${bannerHtml}
+      </div>
+
+      <div class="uw-toolbar">
+        <div class="filter-tabs">${filters}</div>
+        <button class="btn-ghost btn-xs" data-act="toggle-expand">
+          ${state.expandAll ? (zh ? '仅看标题' : 'Titles only') : (zh ? '展开全部详情' : 'Expand details')}
+        </button>
+      </div>
+
+      <div class="uw-body">
+        <p class="uw-summary">${L(CHANGELOG.summary)}</p>
+        ${st === 'ready' ? `<div class="callout">${ico('shield')}<div>${L(CHANGELOG.notice)}</div></div>` : ''}
+        ${categoriesHtml}
+        ${knownHtml}
+      </div>
+
+      <div class="uw-foot">
+        <div class="uw-foot-left">${footLeft}</div>
+        <div class="uw-foot-right">${footRight}</div>
+      </div>
+    </div>`;
+}
+
+function renderAboutPage() {
+  const zh = state.lang === 'zh';
+  const st = state.stage;
+  const hasWaiting = (st === 'ready' || st === 'portable') && !state.skipped;
+
+  const navItems = [
+    ['home', 'home', zh ? '首页' : 'Home', 0],
+    ['look', 'sparkle', zh ? '外观' : 'Appearance', 0],
+    ['plugins', 'plugin', zh ? '已装插件' : 'Plugins', 0],
+    ['market', 'market', zh ? '插件市场' : 'Market', 2],
+    ['keys', 'key', zh ? '快捷键' : 'Shortcuts', 0],
+    ['general', 'sliders', zh ? '通用' : 'General', 0],
+    ['backup', 'backup', zh ? '备份与恢复' : 'Backup', 0],
+    ['about', 'info', zh ? '关于' : 'About', hasWaiting ? 1 : 0]
+  ];
+
+  const statusMeta = {
+    ready: {
+      dot: 'accent',
+      head: zh ? `浮屿 v${CHANGELOG.version} 已准备好` : `Fuyu v${CHANGELOG.version} is ready`,
+      sub: state.skipped
+        ? (zh ? `你已跳过 v${CHANGELOG.version} · 可随时重新安装` : `You skipped v${CHANGELOG.version} · still available below`)
+        : (zh ? `已静默下载完成（${CHANGELOG.size}）· 重开即可生效` : `Downloaded in background (${CHANGELOG.size}) · reopen to apply`),
+      btn: zh ? '更新并重开' : 'Update & reopen',
+      primary: true,
+      act: 'install'
+    },
+    downloading: {
+      dot: 'info',
+      head: zh ? `正在下载浮屿 v${CHANGELOG.version}` : `Downloading Fuyu v${CHANGELOG.version}`,
+      sub: zh ? `v${CHANGELOG.from} → v${CHANGELOG.version} · ${L(CHANGELOG.source)}` : `v${CHANGELOG.from} → v${CHANGELOG.version} · ${L(CHANGELOG.source)}`,
+      btn: zh ? '查看进度' : 'View progress',
+      primary: false,
+      act: 'open-modal'
+    },
+    portable: {
+      dot: 'accent',
+      head: zh ? `发现新版本 v${CHANGELOG.version}` : `New version v${CHANGELOG.version} available`,
+      sub: zh ? '便携版不自动安装，下载压缩包覆盖原目录即可' : 'Portable copies update manually by extracting over this folder',
+      btn: zh ? '前往下载' : 'Download',
+      primary: true,
+      act: 'download-page'
+    },
+    whatsnew: {
+      dot: 'good',
+      head: zh ? '浮屿已是最新版本' : 'Fuyu is up to date',
+      sub: zh ? `当前为 v${CHANGELOG.version} · 刚刚更新完成` : `Running v${CHANGELOG.version} · just updated`,
+      btn: zh ? '检查更新' : 'Check for updates',
+      primary: false,
+      act: 'recheck'
+    },
+    latest: {
+      dot: 'good',
+      head: zh ? '浮屿已是最新版本' : 'Fuyu is up to date',
+      sub: zh ? `当前为 v${CHANGELOG.version} · 上次检查：刚刚` : `Running v${CHANGELOG.version} · last checked just now`,
+      btn: zh ? '检查更新' : 'Check for updates',
+      primary: false,
+      act: 'recheck'
+    },
+    failed: {
+      dot: 'warn',
+      head: zh ? `上次未能更新到 v${CHANGELOG.version}` : `Last update to v${CHANGELOG.version} failed`,
+      sub: zh ? '新版本未正常启动，已自动换回 v0.5.0 且保留数据' : 'New build did not start cleanly; rolled back to v0.5.0 safely',
+      btn: zh ? '重新检查' : 'Check again',
+      primary: false,
+      act: 'recheck'
+    }
+  }[st];
+
+  const shownVer = (st === 'whatsnew' || st === 'latest') ? CHANGELOG.version : CHANGELOG.from;
+  const links = [
+    ['open-modal', 'history', zh ? '更新记录' : 'Release notes', zh ? '查看本版与过往版本变化' : 'See what changed across versions'],
+    ['ext:site', 'globe', zh ? '官方网站' : 'Website', 'fuyu.ing · ' + (zh ? '文档与插件市场' : 'Docs & Plugin Market')],
+    ['ext:issue', 'bug', zh ? '问题反馈' : 'Report an issue', zh ? '提交 Bug 或功能建议' : 'File bugs or feature ideas'],
+    ['ext:repo', 'code', zh ? '开源仓库' : 'Source code', 'github.com/TixXin/fuyu']
+  ];
+
+  return `
+    <aside class="settings-rail">
+      <div class="rail-brand">${JELLY}<span>${zh ? '浮屿' : 'Fuyu'}</span></div>
+      ${navItems.map(([id, icon, label, badge]) => `
+        <button class="rail-item ${id === 'about' ? 'active' : ''}" type="button">
+          ${ico(icon)}
+          <span class="grow">${label}</span>
+          ${badge ? `<span class="rail-badge num">${badge}</span>` : ''}
+        </button>
+      `).join('')}
+      <div class="rail-foot">
+        <span class="num">v${shownVer}</span>
+        <span>${zh ? '纯 Rust 架构' : 'Pure Rust'}</span>
+      </div>
+    </aside>
+
+    <div class="settings-main">
+      <section class="card hero-card">
+        <div class="hero-jelly" id="heroJelly" title="${zh ? '点一下水母' : 'Tap the jellyfish'}">${JELLY}</div>
+        <div class="hero-info">
+          <div class="hero-title-row">
+            <span class="hero-name">${zh ? '浮屿 Fuyu' : 'Fuyu'}</span>
+            <span class="pill num">v${shownVer}</span>
+            <span class="pill ${state.channel === 'beta' ? 'warn' : 'accent'}">${state.channel === 'beta' ? (zh ? '测试版' : 'Beta') : (zh ? '正式版' : 'Stable')}</span>
+            <span class="pill">macOS · Apple Silicon</span>
+          </div>
+          <div class="hero-slogan">${zh ? '一座留白的小岛，由你定义它的模样。' : 'A little island. Yours to shape.'}</div>
+        </div>
+        <button class="btn-sm" data-act="copy-env">${ico('copy')} ${zh ? '复制环境信息' : 'Copy diagnostics'}</button>
+      </section>
+
+      <section class="card hub-card">
+        <div class="hub-row">
+          <div class="hub-status">
+            <span class="hub-dot ${statusMeta.dot}"></span>
+            <div>
+              <div class="hub-headline">${statusMeta.head}</div>
+              <div class="hub-sub">${statusMeta.sub}</div>
+            </div>
+          </div>
+          <button class="${statusMeta.primary ? 'btn-primary' : ''}" data-act="${statusMeta.act}">${statusMeta.btn}</button>
+        </div>
+
+        ${st === 'downloading' ? `
+          <div class="progress-box">
+            <div class="progress-track"><div class="progress-fill" style="width:${state.progress}%"></div></div>
+            <div class="progress-meta num">
+              <span>${state.progress}% · ${(19.3 * state.progress / 100).toFixed(1)} / ${CHANGELOG.size}</span>
+              <span>${L(CHANGELOG.source)}</span>
+            </div>
+          </div>` : ''}
+
+        ${(st === 'ready' || st === 'portable') ? `
+          <div class="hub-strip">
+            <div class="hub-strip-text">
+              <span class="pill accent num">v${CHANGELOG.version}</span>
+              <span>${countLine()}</span>
+            </div>
+            <div class="chip-row">
+              <button class="btn-ghost btn-xs" data-act="skip">${state.skipped ? (zh ? '取消跳过' : 'Unskip') : (zh ? '跳过此版本' : 'Skip')}</button>
+              <button class="btn-sm" data-act="open-modal">${zh ? '查看更新内容' : 'View release notes'}</button>
+            </div>
+          </div>` : ''}
+
+        ${st === 'failed' ? `
+          <div class="callout warn">
+            ${ico('alert')}
+            <div style="flex:1">${zh ? '自动回退已保护全部本地数据。你也可以点右侧查看原因或提交反馈。' : 'Automatic rollback protected all local data. Inspect the log or file feedback.'}</div>
+            <button class="btn-xs" data-act="open-modal">${zh ? '查看详情' : 'Details'}</button>
+          </div>` : ''}
+      </section>
+
+      <div class="sec-label">${zh ? '更新偏好' : 'Update preferences'}</div>
+      <section class="card form-card">
+        <div class="form-row">
+          <div class="form-copy">
+            <div class="form-name">${zh ? '版本通道' : 'Release channel'}</div>
+            <div class="form-help">${zh ? '测试版更早拿到新功能，也更容易出问题；切回正式版不会降级' : 'Beta gets new features earlier; switching back to Stable never downgrades'}</div>
+          </div>
+          <div class="seg">
+            <button class="${state.channel === 'stable' ? 'active' : ''}" data-channel="stable">${zh ? '正式版' : 'Stable'}</button>
+            <button class="${state.channel === 'beta' ? 'active' : ''}" data-channel="beta">${zh ? '测试版' : 'Beta'}</button>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-copy">
+            <div class="form-name">${zh ? '新版本提示方式' : 'Update reminders'}</div>
+            <div class="form-help">${zh ? '决定新版本准备好后是否在岛上弹出一次性横幅' : 'Choose whether ready updates show a one-time island banner'}</div>
+          </div>
+          <div class="seg">
+            <button class="${state.reminderMode === 'full' ? 'active' : ''}" data-rmode="full">${zh ? '完整提示' : 'Full'}</button>
+            <button class="${state.reminderMode === 'quiet' ? 'active' : ''}" data-rmode="quiet">${zh ? '仅静默微章' : 'Quiet'}</button>
+            <button class="${state.reminderMode === 'manual' ? 'active' : ''}" data-rmode="manual">${zh ? '仅手动' : 'Manual'}</button>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-copy">
+            <div class="form-name">${zh ? '更新前自动备份' : 'Backup before updating'}</div>
+            <div class="form-help">${zh ? '已开启 · 设置、插件和数据会在安装前自动留存一份本地快照' : 'On · Settings, plugins and data are snapshotted locally before every update'}</div>
+          </div>
+          <button class="btn-sm" data-act="toast-backup">${zh ? '备份与恢复 →' : 'Open Backups →'}</button>
+        </div>
+      </section>
+
+      <div class="sec-label">${zh ? '项目与资源' : 'Project & Links'}</div>
+      <div class="link-grid">
+        ${links.map(([act, icon, title, sub]) => `
+          <button class="link-card" data-act="${act}">
+            <span class="link-ico">${ico(icon)}</span>
+            <div>
+              <div class="link-title">${title}</div>
+              <div class="link-sub">${sub}</div>
+            </div>
+            <span class="arrow">${ico('ext')}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="sec-label">${zh ? '社区与致谢（@fuyu/about 插件位）' : 'Community & Credits (@fuyu/about slot)'}</div>
+      <div class="community-card">
+        <div class="comm-box">
+          <div class="comm-head">
+            <span class="chip-row">${ico('qr')} ${zh ? '交流群' : 'Community Groups'}</span>
+            <button class="btn-xs" data-act="toast-qr">${zh ? '查看二维码' : 'Show QR'}</button>
+          </div>
+          <div class="dim" style="font-size:12.5px">${zh ? '加入浮屿微信群或 QQ 群，获取测试版尝鲜与问题答疑。' : 'Join the Fuyu WeChat or QQ groups for beta previews and Q&A.'}</div>
+        </div>
+        <div class="comm-box">
+          <div class="comm-head">
+            <span class="chip-row">${ico('users')} ${zh ? '贡献者' : 'Contributors'}</span>
+            <button class="btn-xs" data-act="toast-contrib">${zh ? '全部名单' : 'View all'}</button>
+          </div>
+          <div class="avatar-row">
+            <span class="avatar">TX</span><span class="avatar">SL</span><span class="avatar">FX</span><span class="avatar">AK</span>
+            <span class="dim" style="font-size:12px">${zh ? '等 24 位共创者与测试伙伴' : '& 24 contributors and testers'}</span>
+          </div>
+        </div>
+      </div>
+
+      <footer class="colophon">
+        <div>${zh ? '感谢每一位参与建设这座小岛的人。' : 'Thank you to everyone helping shape this little island.'}</div>
+        <div class="colophon-links">
+          <button data-act="toast-license">${zh ? '开源许可' : 'License'}</button>
+          <button data-act="toast-third">${zh ? '第三方声明' : 'Third-party notices'}</button>
+          <button data-act="toast-privacy">${zh ? '隐私政策' : 'Privacy'}</button>
+          <button data-act="toast-trouble">${zh ? '故障排查' : 'Troubleshooting'}</button>
+        </div>
+      </footer>
+    </div>`;
+}
+
+function glanceUpdateCard() {
+  const zh = state.lang === 'zh';
+  const st = state.stage;
+  if (state.skipped || state.snoozed || st === 'latest' || st === 'whatsnew') return null;
+  if (st === 'downloading') {
+    return {
+      tone: 'info', icon: 'download',
+      title: zh ? '正在下载更新' : 'Downloading update',
+      badge: `${state.progress}%`,
+      body: zh ? `浮屿 v${CHANGELOG.version} · 后台下载中` : `Fuyu v${CHANGELOG.version} · in background`,
+      buttons: [{ label: zh ? '查看' : 'View', act: 'open-modal', primary: false }]
+    };
+  }
+  if (st === 'failed') {
+    return {
+      tone: 'warn', icon: 'rotate',
+      title: zh ? '上次更新未完成' : 'Update rolled back',
+      badge: zh ? '已回退' : 'Restored',
+      body: zh ? `已安全恢复到 v${CHANGELOG.from}，点此查看原因` : `Back on v${CHANGELOG.from} · click for details`,
+      buttons: [{ label: zh ? '查看原因' : 'Details', act: 'open-modal', primary: false }]
+    };
+  }
+  if (st === 'portable') {
+    return {
+      tone: 'accent', icon: 'upCircle',
+      title: zh ? '发现新版本' : 'New version',
+      badge: `v${CHANGELOG.version}`,
+      body: zh ? '便携版需手动下载覆盖' : 'Download portable archive manually',
+      buttons: state.dualPeek
+        ? [{ label: zh ? '看更新' : 'Notes', act: 'open-modal', primary: true }]
+        : [
+            { label: zh ? '看更新' : 'Notes', act: 'open-modal', primary: false },
+            { label: zh ? '去下载' : 'Download', act: 'download-page', primary: true }
+          ]
+    };
+  }
+  return {
+    tone: 'accent', icon: 'upCircle',
+    title: zh ? '浮屿可更新' : 'Update ready',
+    badge: `v${CHANGELOG.version}`,
+    body: countLine(),
+    buttons: state.dualPeek
+      ? [{ label: zh ? '看更新' : 'Notes', act: 'open-modal', primary: true }]
+      : [
+          { label: zh ? '看更新' : 'Notes', act: 'open-modal', primary: false },
+          { label: zh ? '重启更新' : 'Restart', act: 'install', primary: true }
+        ]
+  };
+}
+
+function renderIslandStage() {
+  const zh = state.lang === 'zh';
+  const mode = state.islandMode;
+  const st = state.stage;
+  const updateCard = glanceUpdateCard();
+  const hasBarBadge = Boolean(updateCard);
+  const badgeTone = updateCard ? updateCard.tone : 'accent';
+  const badgeIcon = st === 'downloading' ? 'download' : st === 'failed' ? 'rotate' : 'up';
+
+  const musicCard = {
+    tone: 'good', icon: 'music',
+    title: zh ? '晴天 · 周杰伦' : 'Sunny Day · Jay Chou',
+    badge: '02:14',
+    body: zh ? '正在播放 · 点击控制音乐' : 'Now playing · click to open',
+    buttons: [{ label: zh ? '暂停' : 'Pause', act: 'toast-music', primary: false }]
+  };
+
+  let innerHtml = '';
+  let shellWidth = 'auto';
+  let hintText = '';
+
+  if (mode === 'bar') {
+    const showPeek = (state.hoveringIsland || state.pinPeek) && !state.locked;
+    const baseW = state.notch ? (hasBarBadge ? 420 : 386) : (hasBarBadge ? 316 : 284);
+    const peekW = state.dualPeek ? 528 : 376;
+    shellWidth = showPeek ? `${peekW}px` : `${baseW + (state.locked ? 30 : 0)}px`;
+
+    const cards = [];
+    if (updateCard) cards.push({ ...updateCard, isUpdate: true });
+    cards.push({ ...musicCard, isUpdate: false });
+    const shown = state.dualPeek ? cards.slice(0, 2) : [cards[state.peekPage % cards.length]];
+    const pagesCount = state.dualPeek ? 1 : cards.length;
+
+    const peekHtml = showPeek ? `
+      <div class="peek-drawer">
+        <div class="peek-row ${shown.length > 1 ? 'dual' : 'single'}">
+          ${shown.map(card => `
+            <div class="peek-card" data-act="${card.isUpdate ? 'open-modal' : 'toast-music'}">
+              <div class="peek-ico ${card.tone}">${ico(card.icon)}</div>
+              <div class="peek-words">
+                <div class="peek-head">
+                  <span class="peek-title">${card.title}</span>
+                  <span class="peek-badge ${card.tone} num">${card.badge}</span>
+                </div>
+                <div class="peek-body">${card.body}</div>
+              </div>
+              <div class="peek-acts">
+                ${card.buttons.map(b => `<button class="peek-btn ${b.primary ? 'primary' : ''}" data-act="${b.act}" data-stop="1">${b.label}</button>`).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        ${pagesCount > 1 ? `
+          <div class="peek-dots">
+            ${Array.from({ length: pagesCount }, (_, i) => `<button class="peek-dot ${i === (state.peekPage % pagesCount) ? 'active' : ''}" data-peek-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
+          </div>` : ''}
+      </div>` : '';
+
+    innerHtml = `
+      <div class="island-bar" id="islandBarHover">
+        <span class="bar-balance"></span>
+        <span class="num" style="font-weight:600">21:24</span>
+        <span class="grow"></span>
+        <div class="notch-cut">NOTCH</div>
+        <span class="grow"></span>
+        <span class="bar-music"><span class="bar-dot"></span> ${zh ? '晴天' : 'Music'}</span>
+        ${hasBarBadge ? `<button class="update-badge-btn ${badgeTone} ${st === 'ready' ? 'pulse' : ''}" data-act="open-modal" data-stop="1" title="${zh ? `浮屿 v${CHANGELOG.version} 更新提示` : `Fuyu v${CHANGELOG.version} update`}">${ico(badgeIcon)}</button>` : ''}
+        ${state.locked ? `<button class="lock-mini" data-act="toggle-lock" data-stop="1" title="${zh ? '已锁住收起，点击解锁' : 'Locked shut, click to unlock'}">${ico('lock')}</button>` : ''}
+      </div>
+      ${peekHtml}`;
+    hintText = state.locked
+      ? (zh ? '已锁住收起：悬停不拉出浮笺，但仍可直接点更新微章打开弹窗' : 'Locked shut: hover stays closed; click the update badge to open details')
+      : (zh ? '把鼠标移到上方黑色小岛上拉出「浮笺」，或点右侧强调色微章打开更新弹窗' : 'Hover the black island to slide out Glance, or click the accent badge');
+  } else if (mode === 'banner') {
+    shellWidth = '468px';
+    const isFailed = st === 'failed';
+    const isPort = st === 'portable';
+    innerHtml = `
+      <div class="island-banner">
+        <div class="peek-ico ${isFailed ? 'warn' : 'accent'}" style="width:34px;height:34px;border-radius:10px">${ico(isFailed ? 'rotate' : 'upCircle')}</div>
+        <div class="ib-copy">
+          <div class="ib-title">
+            <span>${isFailed ? (zh ? `没能更新到 v${CHANGELOG.version}` : `Update to v${CHANGELOG.version} failed`) : isPort ? (zh ? `发现新版本 v${CHANGELOG.version}` : `New version v${CHANGELOG.version}`) : (zh ? `浮屿 v${CHANGELOG.version} 已准备好` : `Fuyu v${CHANGELOG.version} is ready`)}</span>
+          </div>
+          <div class="ib-body">${isFailed ? (zh ? `已安全换回 v${CHANGELOG.from}，点详情查看原因` : `Safely back on v${CHANGELOG.from}`) : countLine()}</div>
+        </div>
+        <div class="ib-acts">
+          <button class="peek-btn" data-act="open-modal">${zh ? '查看详情' : 'Details'}</button>
+          ${isFailed ? '' : `<button class="peek-btn primary" data-act="${isPort ? 'download-page' : 'install'}">${isPort ? (zh ? '去下载' : 'Download') : (zh ? '立即更新' : 'Update')}</button>`}
+        </div>
+      </div>`;
+    hintText = zh ? '新版本刚下好时只弹出一次横幅；超时或关闭后不再重复打扰，只留静默入口' : 'Shown once when ready; dismisses cleanly to silent indicators';
+  } else {
+    shellWidth = '620px';
+    const isWhatsNewCard = mode === 'whatsnew';
+    const showPill = mode === 'panel' && hasBarBadge;
+    const showGearDot = (mode === 'panel' || mode === 'panel-b') && hasBarBadge;
+    const highlights = CHANGELOG.categories.flatMap(c => c.groups.flatMap(g => g.items.map(i => ({ ...i, kind: c.kind })))).filter(i => i.highlight).slice(0, 3);
+    innerHtml = `
+      <div class="island-panel">
+        <div class="ip-top">
+          <div class="ip-nav">
+            <button class="ip-circle active">${ico('home')}</button>
+            <button class="ip-circle">${ico('music')}</button>
+            <button class="ip-circle">${ico('sparkle')}</button>
+          </div>
+          <div class="ip-nav">
+            <button class="ip-circle" title="${zh ? '收到边上' : 'Tuck'}">${ico('tuck')}</button>
+            <button class="ip-circle" data-act="to-bar" title="${zh ? '收起' : 'Fold'}">${ico('fold')}</button>
+          </div>
+        </div>
+
+        ${isWhatsNewCard ? `
+          <div class="ip-whatsnew">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <div style="font-weight:650;font-size:14px;display:flex;align-items:center;gap:8px">
+                <span style="color:#74d6ff">${ico('sparkle')}</span>
+                <span>${zh ? `已更新到浮屿 v${CHANGELOG.version}` : `Updated to Fuyu v${CHANGELOG.version}`}</span>
+                <span class="peek-badge accent">${countLine()}</span>
+              </div>
+              <button class="peek-btn" data-act="to-bar">${zh ? '知道了' : 'Got it'}</button>
+            </div>
+            <ul class="ip-wn-list">
+              ${highlights.map(h => `<li><span class="dot" style="color:var(--accent)"></span><span>${L(h.title)}</span></li>`).join('')}
+            </ul>
+            <div style="display:flex;justify-content:flex-end">
+              <button class="peek-btn primary" data-act="open-modal">${zh ? '查看完整更新内容' : 'View full changelog'}</button>
+            </div>
+          </div>` : `
+          <div class="ip-grid">
+            <div class="ip-widget">
+              <div class="ip-widget-title">${zh ? '今日待办' : 'Today'}</div>
+              <div style="font-size:13px">${zh ? '· 确认新版更新弹窗方案' : '· Review new update dialog'}</div>
+              <div style="font-size:13px;color:var(--island_dim)">${zh ? '· 准备 v0.6.0 发布说明' : '· Draft v0.6.0 release notes'}</div>
+            </div>
+            <div class="ip-widget">
+              <div class="ip-widget-title">${zh ? '正在播放' : 'Now Playing'}</div>
+              <div style="font-size:13.5px;font-weight:600">${zh ? '晴天' : 'Sunny Day'}</div>
+              <div style="font-size:12px;color:var(--island_dim)">${zh ? '周杰伦 · 02:14 / 04:29' : 'Jay Chou · 02:14 / 04:29'}</div>
+            </div>
+          </div>`}
+
+        <div class="ip-foot">
+          <span style="font-size:11.5px;color:var(--island_dim)">${zh ? '首页 · 2 个组件' : 'Home · 2 widgets'}</span>
+          <div class="ip-foot-right">
+            ${showPill ? `<button class="update-pill-btn num" data-act="open-modal">${ico('up')} v${CHANGELOG.version}</button>` : ''}
+            <button class="ip-circle" title="${zh ? '锁住展开' : 'Lock open'}">${ico('unlock')}</button>
+            <button class="ip-circle" data-act="goto-about" title="${showGearDot ? (zh ? `设置（有新版本 v${CHANGELOG.version}）` : `Settings (v${CHANGELOG.version} available)`) : (zh ? '设置' : 'Settings')}">
+              ${ico('gear')}
+              ${showGearDot ? `<span class="gear-dot"></span>` : ''}
+            </button>
+          </div>
+        </div>
+      </div>`;
+    hintText = mode === 'panel'
+      ? (zh ? '方案 A（推荐）：底栏锁按钮左侧增加紧凑胶囊 ↑ v0.6.0 + 设置齿轮微点，点击直达更新弹窗' : 'Option A: compact ↑ v0.6.0 pill next to lock + gear dot')
+      : mode === 'panel-b'
+      ? (zh ? '方案 B（极简）：底栏不增按钮，只在设置齿轮右上角点亮强调色微点' : 'Option B: gear accent dot only')
+      : (zh ? '更新完成后首次展开首页：顶部展示亮点卡，可一键打开完整更新弹窗' : 'First launch after updating: top highlights card with link to full dialog');
+  }
+
+  return `
+    <div class="island-shell ${state.notch ? 'notch' : ''} ${hasBarBadge ? 'has-badge' : ''}" id="islandShell" style="width:${shellWidth}">
+      ${innerHtml}
+    </div>
+    <div class="desktop-hint">${hintText}</div>`;
+}
+
+const MD_SAMPLE = `## 更新内容
+
+> 纯 Rust 架构的首个完整功能版本：全新浮笺预览、自定义外观材质，以及面向多端一致体验的更新与关于体系。
+
+### 新功能
+
+#### 灵动岛与浮笺
+- **锁定岛的展开或收起状态**：展开时点右下角锁按钮可让面板常驻；收起时通过快捷键或托盘锁住，鼠标路过不再误触展开。\`设置 → 快捷键 → 岛\`
+- **浮笺双卡并排与横向滚动切卡**：悬停收起条时可同时预览两张卡片，支持滚轮切换页面；有新版本时自动提供系统级更新卡。\`设置 → 外观 → 浮笺\`
+
+#### 设置与关于
+- **全新版本更新弹窗与结构化更新日志**：按「新功能 / 改进 / 修复」大类与功能小类分组浏览，支持一键折叠详情、按大类筛选和跳过版本。
+
+### 改进
+
+#### 系统与性能
+- **原生 GPUI 渲染使空闲内存降至旧版约三分之一**：移除了 WebView 常驻开销，冷启动耗时缩短至 300ms 内。
+- **更新前自动备份与启动失败自动回退**：安装新版本前自动保留旧程序与数据快照；异常时自动切回旧版。\`设置 → 备份与恢复\`
+
+#### AI 会话
+- **多会话排队提醒支持精简摘要与静音时段**：多个代理同时完成时自动叠放展示。
+
+### 修复
+
+#### 系统与显示
+- （Mac）**外接多屏切换主显示器后岛不再偏移**：拔插外接显示器或合盖切屏时自动重新居中并适配刘海。
+- （Windows）**系统右键菜单不再接管未关联的文件类型**：仅保留「用浮屿处理…」右键项。`;
+
+const JSON_SAMPLE = JSON.stringify({
+  version: '0.6.0',
+  channel: 'stable',
+  published_at: '2026-12-28T10:00:00Z',
+  notes: '(保留纯文本兜底，兼容旧版解析)',
+  changelog: {
+    summary: CHANGELOG.summary,
+    notice: CHANGELOG.notice,
+    categories: CHANGELOG.categories.map(cat => ({
+      kind: cat.kind,
+      groups: cat.groups.map(g => ({
+        name: g.name,
+        items: g.items.map(({ id, ...rest }) => rest)
+      }))
+    })),
+    known_issues: CHANGELOG.knownIssues
+  }
+}, null, 2);
+
+function renderSchemaTab() {
+  const zh = state.lang === 'zh';
+  document.getElementById('codeFileName').textContent = state.schemaFmt === 'md' ? 'docs/releases/v0.6.0.md' : 'latest.json';
+  document.getElementById('schemaCode').textContent = state.schemaFmt === 'md' ? MD_SAMPLE : JSON_SAMPLE;
+  const c = counts();
+  const highlights = CHANGELOG.categories.flatMap(cat => cat.groups.flatMap(g => g.items)).filter(i => i.highlight);
+
+  document.getElementById('deriveStack').innerHTML = `
+    <div class="derive-card">
+      <h3><span>1. ${zh ? '浮笺更新卡 · 1 行副文' : 'Glance card · 1-line body'}</span><span class="pill accent">auto</span></h3>
+      <div class="derive-sample"><strong>${zh ? '浮屿可更新' : 'Update ready'} v0.6.0</strong> — ${countLine()}</div>
+    </div>
+    <div class="derive-card">
+      <h3><span>2. ${zh ? '岛一次性横幅 · 正文摘要' : 'Island banner · body'}</span><span class="pill accent">auto</span></h3>
+      <div class="derive-sample">${zh ? '浮屿 v0.6.0 已准备好' : 'Fuyu v0.6.0 is ready'}<br><span class="dim">${countLine()}</span></div>
+    </div>
+    <div class="derive-card">
+      <h3><span>3. ${zh ? '更新弹窗 · 大类筛选胶囊' : 'Update dialog · category pills'}</span><span class="pill good">structured</span></h3>
+      <div class="derive-sample chip-row">
+        <span class="pill">${zh ? '全部' : 'All'} ${c.total}</span>
+        <span class="pill accent">${catLabel('added')} ${c.added}</span>
+        <span class="pill good">${catLabel('improved')} ${c.improved}</span>
+        <span class="pill warn">${catLabel('fixed')} ${c.fixed}</span>
+      </div>
+    </div>
+    <div class="derive-card">
+      <h3><span>4. ${zh ? '更新后首页「新变化卡」精选' : 'Post-update Home highlights'}</span><span class="pill info">highlight: true</span></h3>
+      <div class="derive-sample">
+        ${highlights.map(h => `<div>· ${L(h.title)}</div>`).join('')}
+      </div>
+    </div>
+    <div class="derive-card">
+      <h3><span>5. ${zh ? '向下兼容策略' : 'Backward compatibility'}</span><span class="pill">fallback</span></h3>
+      <div class="dim" style="font-size:12.8px">${zh ? '若旧版或第三方镜像的 latest.json 只有纯文本 notes、没有 changelog 字段，客户端自动按标题与列表符号降级拆分，不报解析错误。' : 'If a feed only provides legacy plain-text notes without changelog, the client gracefully parses Markdown headings and bullets.'}</div>
+    </div>`;
+}
+
+function renderAll() {
+  document.documentElement.dataset.theme = state.theme;
+  const zh = state.lang === 'zh';
+  document.getElementById('studioTitle').textContent = zh ? '新版浮屿 · 更新与关于设计原型' : 'Fuyu Next · Update & About Prototype';
+  document.getElementById('t1Head').textContent = zh ? '版本更新弹窗' : 'Version Update Dialog';
+  document.getElementById('t1Sub').textContent = zh
+    ? '统一独立居中窗口，按「大类（新功能 / 改进 / 修复）→ 小类 → 条目与详情」呈现更新内容。切换顶部状态下拉框可预览全流程。'
+    : 'Centered standalone dialog organized by Category (New / Improved / Fixed) → Subcategory → Item & detail.';
+  document.getElementById('t2Head').textContent = zh ? '全新「关于」页面（FreshSettings）' : 'Fresh About Page (FreshSettings)';
+  document.getElementById('t2Sub').textContent = zh
+    ? '融合品牌头卡、更新控制中心、版本通道与自动备份、2×2 资源入口及 @fuyu/about 社区位。点「查看更新内容」会直接拉起更新弹窗。'
+    : 'Brand hero, unified Update Hub, channel & backup rows, 2×2 project cards, and @fuyu/about community slot.';
+  document.getElementById('t3Head').textContent = zh ? '岛更新提示与浮笺（Glance）提示' : 'Island & Glance Update Prompts';
+  document.getElementById('t3Sub').textContent = zh
+    ? '把鼠标悬停到收起条上体验浮笺更新卡；点微章、横幅「查看详情」、展开底栏胶囊或浮笺「看更新」均可联动打开版本更新弹窗。'
+    : 'Hover the collapsed bar to reveal the Glance update card; click any update entry to open the full dialog.';
+  document.getElementById('t4Head').textContent = zh ? '新版 Rust 更新内容格式（单源多用）' : 'Structured Changelog Format';
+  document.getElementById('t4Sub').textContent = zh
+    ? '发版人按「大类 → 小类 → 条目与详情」写一份 Markdown，脚本生成 latest.json 的结构化 changelog，并自动派生各端摘要。'
+    : 'Author once in Markdown (Category → Subcategory → Item & Detail); scripts emit structured JSON for every surface.';
+
+  document.getElementById('inlineModalHost').innerHTML = renderUpdateModal(false);
+  document.getElementById('aboutFrame').innerHTML = renderAboutPage();
+  document.getElementById('desktopStage').innerHTML = renderIslandStage();
+  renderSchemaTab();
+
+  const overlay = document.getElementById('modalOverlay');
+  overlay.classList.toggle('open', state.overlayOpen);
+  document.getElementById('overlayModalHost').innerHTML = state.overlayOpen ? renderUpdateModal(true) : '';
+
+  document.getElementById('btnDualPeek').classList.toggle('active', state.dualPeek);
+  document.getElementById('btnPinPeek').classList.toggle('active', state.pinPeek);
+  document.getElementById('btnNotch').classList.toggle('active', state.notch);
+  document.getElementById('btnLocked').classList.toggle('active', state.locked);
+  document.getElementById('btnRestoreSnooze').hidden = !(state.skipped || state.snoozed);
+  document.getElementById('stageSelect').value = state.stage;
+
+  const shell = document.getElementById('islandShell');
+  if (shell && state.islandMode === 'bar') {
+    shell.addEventListener('mouseenter', () => {
+      if (!state.hoveringIsland) { state.hoveringIsland = true; renderAll(); }
+    });
+    shell.addEventListener('mouseleave', () => {
+      if (state.hoveringIsland) { state.hoveringIsland = false; renderAll(); }
+    });
+  }
+}
+
+function simulateInstallFlow() {
+  const zh = state.lang === 'zh';
+  state.stage = 'downloading';
+  state.progress = 72;
+  renderAll();
+  showToast(zh ? '正在校验签名并创建更新前备份…' : 'Verifying signature & creating pre-update backup…');
+  setTimeout(() => {
+    state.progress = 100;
+    renderAll();
+  }, 550);
+  setTimeout(() => {
+    state.stage = 'whatsnew';
+    state.skipped = false;
+    state.snoozed = false;
+    renderAll();
+    showToast(zh ? '已模拟重开完成！当前展示「更新后 · 本版新变化」态' : 'Restart simulated! Now showing post-update What’s New view');
+  }, 1250);
+}
+
+document.addEventListener('click', (e) => {
+  const tabBtn = e.target.closest('#mainTabs button');
+  if (tabBtn) {
+    state.tab = tabBtn.dataset.tab;
+    document.querySelectorAll('#mainTabs button').forEach(b => b.classList.toggle('active', b === tabBtn));
+    document.querySelectorAll('.panel-section').forEach(s => s.classList.toggle('active', s.id === `tab-${state.tab}`));
+    return;
+  }
+
+  const imodeBtn = e.target.closest('#islandModeGroup button');
+  if (imodeBtn) {
+    state.islandMode = imodeBtn.dataset.imode;
+    document.querySelectorAll('#islandModeGroup button').forEach(b => b.classList.toggle('active', b === imodeBtn));
+    renderAll();
+    return;
+  }
+
+  const fmtBtn = e.target.closest('#schemaFormatSeg button');
+  if (fmtBtn) {
+    state.schemaFmt = fmtBtn.dataset.fmt;
+    document.querySelectorAll('#schemaFormatSeg button').forEach(b => b.classList.toggle('active', b === fmtBtn));
+    renderSchemaTab();
+    return;
+  }
+
+  const filterBtn = e.target.closest('[data-filter]');
+  if (filterBtn) {
+    state.filter = filterBtn.dataset.filter;
+    renderAll();
+    return;
+  }
+
+  const toggleItem = e.target.closest('[data-toggle-item]');
+  if (toggleItem) {
+    const id = toggleItem.dataset.toggleItem;
+    if (!state.expandAll) {
+      state.expandAll = true;
+      CHANGELOG.categories.forEach(c => c.groups.forEach(g => g.items.forEach(i => { if (i.id !== id) state.collapsedItems.add(i.id); })));
+    } else if (state.collapsedItems.has(id)) {
+      state.collapsedItems.delete(id);
+    } else {
+      state.collapsedItems.add(id);
+    }
+    renderAll();
+    return;
+  }
+
+  const pathChip = e.target.closest('[data-path]');
+  if (pathChip) {
+    e.stopPropagation();
+    showToast((state.lang === 'zh' ? '跳转到：' : 'Jump to: ') + pathChip.dataset.path);
+    return;
+  }
+
+  const chanBtn = e.target.closest('[data-channel]');
+  if (chanBtn) {
+    state.channel = chanBtn.dataset.channel;
+    renderAll();
+    showToast(state.lang === 'zh'
+      ? `已切换到${state.channel === 'beta' ? '测试版' : '正式版'}通道`
+      : `Switched to ${state.channel === 'beta' ? 'Beta' : 'Stable'} channel`);
+    return;
+  }
+
+  const rmodeBtn = e.target.closest('[data-rmode]');
+  if (rmodeBtn) {
+    state.reminderMode = rmodeBtn.dataset.rmode;
+    renderAll();
+    return;
+  }
+
+  const dotBtn = e.target.closest('[data-peek-page]');
+  if (dotBtn) {
+    e.stopPropagation();
+    state.peekPage = Number(dotBtn.dataset.peekPage);
+    renderAll();
+    return;
+  }
+
+  if (e.target.closest('#heroJelly')) {
+    const j = document.getElementById('heroJelly');
+    j.classList.remove('bob');
+    void j.offsetWidth;
+    j.classList.add('bob');
+    return;
+  }
+
+  if (e.target.id === 'modalOverlay') {
+    state.overlayOpen = false;
+    renderAll();
+    return;
+  }
+
+  const actEl = e.target.closest('[data-act]');
+  if (!actEl) return;
+  if (actEl.dataset.stop) e.stopPropagation();
+  const act = actEl.dataset.act;
+  const zh = state.lang === 'zh';
+
+  if (act === 'open-modal') { state.overlayOpen = true; renderAll(); }
+  else if (act === 'close') { state.overlayOpen = false; renderAll(); }
+  else if (act === 'toggle-expand') {
+    state.expandAll = !state.expandAll;
+    state.collapsedItems.clear();
+    renderAll();
+  }
+  else if (act === 'install') simulateInstallFlow();
+  else if (act === 'snooze') {
+    state.snoozed = true;
+    state.overlayOpen = false;
+    renderAll();
+    showToast(zh ? '已稍后提醒：收起条微章与浮笺更新卡已静默退场' : 'Snoozed: bar badge & Glance card hidden for now');
+  }
+  else if (act === 'skip') {
+    state.skipped = !state.skipped;
+    if (state.skipped) state.overlayOpen = false;
+    renderAll();
+    showToast(state.skipped
+      ? (zh ? `已跳过 v${CHANGELOG.version}，可随时在关于页取消跳过` : `Skipped v${CHANGELOG.version}; unskip anytime in About`)
+      : (zh ? `已取消跳过 v${CHANGELOG.version}` : `Unskipped v${CHANGELOG.version}`));
+  }
+  else if (act === 'recheck') {
+    state.stage = 'ready';
+    state.skipped = false;
+    state.snoozed = false;
+    renderAll();
+    showToast(zh ? `检查完成：发现新版本 v${CHANGELOG.version}` : `Found v${CHANGELOG.version}`);
+  }
+  else if (act === 'download-page') showToast(zh ? '在浏览器打开 GitHub Release 下载页' : 'Opening GitHub Release download page');
+  else if (act === 'copy-env') showToast(zh ? '已复制：Fuyu v0.5.0 · macOS 15 arm64 · Stable · 12 plugins' : 'Copied diagnostics summary');
+  else if (act === 'toggle-lock') { state.locked = !state.locked; renderAll(); }
+  else if (act === 'to-bar') { state.islandMode = 'bar'; document.querySelectorAll('#islandModeGroup button').forEach(b => b.classList.toggle('active', b.dataset.imode === 'bar')); renderAll(); }
+  else if (act === 'goto-about') {
+    state.tab = 'about';
+    document.querySelectorAll('#mainTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'about'));
+    document.querySelectorAll('.panel-section').forEach(s => s.classList.toggle('active', s.id === 'tab-about'));
+    renderAll();
+  }
+  else if (act === 'open-log') showToast(zh ? '已打开数据目录下的 update/update.log' : 'Opened update/update.log');
+  else if (act === 'releases') showToast(zh ? '打开官网更新记录页 fuyu.ing/releases/' : 'Opening fuyu.ing/releases/');
+  else if (act.startsWith('ext:')) showToast(zh ? '将在默认浏览器中打开外部链接' : 'Opens external link in browser');
+  else if (act.startsWith('toast-')) showToast(zh ? '此处衔接现有对应功能模块 / @fuyu/about 插件页' : 'Connects to existing Settings / @fuyu/about module');
+});
+
+document.getElementById('stageSelect').addEventListener('change', (e) => {
+  state.stage = e.target.value;
+  if (state.stage === 'ready' || state.stage === 'portable') { state.skipped = false; state.snoozed = false; }
+  renderAll();
+});
+document.getElementById('themeSelect').addEventListener('change', (e) => { state.theme = e.target.value; renderAll(); });
+document.getElementById('langBtn').addEventListener('click', () => { state.lang = state.lang === 'zh' ? 'en' : 'zh'; renderAll(); });
+document.getElementById('btnSimulateInstall').addEventListener('click', simulateInstallFlow);
+document.getElementById('btnDualPeek').addEventListener('click', () => { state.dualPeek = !state.dualPeek; renderAll(); });
+document.getElementById('btnPinPeek').addEventListener('click', () => { state.pinPeek = !state.pinPeek; renderAll(); });
+document.getElementById('btnNotch').addEventListener('click', () => { state.notch = !state.notch; renderAll(); });
+document.getElementById('btnLocked').addEventListener('click', () => { state.locked = !state.locked; renderAll(); });
+document.getElementById('btnRestoreSnooze').addEventListener('click', () => { state.skipped = false; state.snoozed = false; renderAll(); });
+document.getElementById('copyCodeBtn').addEventListener('click', () => {
+  navigator.clipboard?.writeText(document.getElementById('schemaCode').textContent).catch(() => {});
+  showToast(state.lang === 'zh' ? '已复制示例内容' : 'Copied example');
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.overlayOpen) { state.overlayOpen = false; renderAll(); }
+});
+
+renderAll();
+</script>
+</body>
+</html>
