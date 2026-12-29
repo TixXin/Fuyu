@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use app_kernel::{Preferences, Status};
+use app_kernel::{Preferences, Status, SwitchError, SwitchSnapshot};
 use app_kit::Lang;
 use app_shell_core::{
     desktop::settings::Saved,
@@ -50,6 +50,21 @@ fn without_idle_widgets(facts: &mut Facts, desk: &Saved) {
 }
 
 impl Known {
+    pub(super) fn switch_for(&self, card: &crate::Card) -> Result<&SwitchSnapshot, SwitchError> {
+        if !self.facts.card(&card.plugin).is_some_and(|own| std::ptr::eq(own, card)) {
+            return Err(SwitchError::Conflict);
+        }
+        self.switches.for_card(card)
+    }
+
+    pub(super) fn saved_on(&self, card: &crate::Card) -> Option<bool> {
+        match self.switch_for(card) {
+            Ok(snapshot) => Some(snapshot.saved_on()),
+            Err(SwitchError::Busy) => self.switches.saved_on(card),
+            Err(_) => None,
+        }
+    }
+
     pub(super) fn opening() -> Self {
         let permissions = if cfg!(target_os = "macos") { permissions::unasked() } else { Vec::new() };
         Self { facts: Arc::new(Facts { permissions, ..Facts::default() }), ..Self::default() }
