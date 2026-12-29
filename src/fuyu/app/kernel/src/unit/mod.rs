@@ -7,6 +7,7 @@ mod parts;
 mod phase;
 mod pump;
 mod render_owner;
+mod settings_action;
 mod settings_press;
 mod trail_press;
 
@@ -39,6 +40,7 @@ use crate::{
 };
 use pace::Pace;
 pub(crate) use render_owner::RenderOwner;
+pub(crate) use settings_action::SettingsAction;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -82,6 +84,7 @@ pub(crate) enum Question {
         from: u32,
         to: u32,
     },
+    SettingsAction(Arc<SettingsAction>),
     SettingsOptions {
         package: Arc<Package>,
         query: Arc<fuyu_api::SettingsQuery>,
@@ -645,6 +648,7 @@ impl Unit {
                     let committed = self.shared.commit(&self.id, &target).map(drop);
                     if committed.is_ok() {
                         self.discard_replaced_renders();
+                        self.discard_replaced_settings_actions();
                         self.discard_replaced_hovers();
                         self.accept();
                     }
