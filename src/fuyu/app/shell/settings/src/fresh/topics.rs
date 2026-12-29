@@ -11,7 +11,7 @@ use app_kit::{Lang, Theme, button::Button, empty::{Empty, EmptyKind}, form::{For
 use futures::{StreamExt, channel::mpsc::unbounded};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div};
 
-use super::{FreshSettings, before::Before, body::said, motion, pages, try_update::TryUpdate, undo::{MOST, UndoOf}, ways};
+use super::{FreshSettings, before::Before, body::said, motion, pages, plugin_edit::table_undo::TableUndo, try_update::TryUpdate, undo::{MOST, UndoOf}, ways};
 use crate::{
     Source, Watching, Word, deputy, desktop, pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS}, permissions,
     proxy, spec, updates,
@@ -23,6 +23,7 @@ pub(super) enum Stage {
     Saving(u64),
     Writing(u64),
     Waiting,
+    TableBlocked(Word),
     Cleared,
     Missed,
 }
@@ -33,6 +34,7 @@ impl Stage {
             Self::Saved => Word::SavedSetting,
             Self::Saving(_) | Self::Writing(_) => Word::SavingSetting,
             Self::Waiting => Word::TableWaits,
+            Self::TableBlocked(why) => why,
             Self::Cleared => Word::SecretCleared,
             Self::Missed => Word::UndoFailed,
         }
@@ -327,11 +329,84 @@ impl FreshSettings {
         self.topics.done.take_if(|done| pages::is_on_bar(&done.key));
     }
 
-    pub(super) fn saved_up_to(&mut self, plugin: &str, serial: u64) {
+    pub(super) fn expire_table_notes(&mut self, read: u64) {
+        let expired = |done: &Done| matches!(&done.from, Some(Before::Table(step)) if step.read != read);
+        self.topics.older.retain(|done| !expired(done));
+        if self.topics.done.as_ref().is_some_and(expired) {
+            self.topics.done = self.topics.older.pop();
+            self.undid(UndoOf::Topic);
+        }
+    }
+
+    pub(super) fn take_table_draft(&mut self, key: &SharedString) -> Option<Arc<TableUndo>> {
+        let draft = |done: &Done| done.page == self.at && done.key == *key && done.stage == Stage::Waiting
+            && matches!(&done.from, Some(Before::Table(_)));
         let topics = &mut self.topics;
-        for done in topics.older.iter_mut().chain(&mut topics.done).filter(|done| done.is_of(plugin)) {
-            if matches!(done.stage, Stage::Saving(at) if at <= serial) {
-                done.stage = Stage::Saved;
+        let index = topics.older.iter().rposition(draft);
+        let done = if let Some(at) = index {
+            &mut topics.older[at]
+        } else {
+            topics.done.as_mut().filter(|d| draft(d))?
+        };
+        let Some(Before::Table(step)) = &mut done.from else { return None };
+        let prior = step.clone();
+        if step.local_only() {
+            if let Some(at) = index {
+                topics.older.remove(at);
+            } else {
+                topics.done = topics.older.pop();
+                self.undid(UndoOf::Topic);
+            }
+        } else {
+            Arc::make_mut(step).clear_drafts();
+            done.stage = Stage::Saved;
+        }
+        Some(prior)
+    }
+
+    fn next_table(&self) -> Option<(&SharedString, &Arc<TableUndo>, Stage)> {
+        let done = self.topics.done.as_ref()?;
+        let next = if done.undone { self.topics.older.last()? } else { done };
+        if next.page != self.at { return None; }
+        let Before::Table(step) = next.from.as_ref()? else { return None };
+        Some((&next.key, step, next.stage))
+    }
+
+    fn table_button(&self) -> Option<(u64, u64, u64)> {
+        let (_, step, _) = self.next_table()?;
+        Some((step.serial, self.undo_stamp, self.changes))
+    }
+
+    pub(super) fn update_table_note(
+        &mut self, key: &SharedString, serial: u64, reverting: bool,
+        update: impl FnOnce(&mut Arc<TableUndo>) -> Stage,
+    ) {
+        let matches = |done: &Done| done.page == self.at && done.key == *key && done.stage == Stage::Saving(serial);
+        let topics = &mut self.topics;
+        let index = topics.older.iter().position(matches);
+        let done = if let Some(at) = index {
+            &mut topics.older[at]
+        } else if let Some(done) = topics.done.as_mut().filter(|d| matches(d)) {
+            done
+        } else {
+            return;
+        };
+        let Some(Before::Table(step)) = &mut done.from else {
+            done.stage = Stage::Saved;
+            return;
+        };
+        done.stage = update(step);
+        if done.stage == Stage::Saved && reverting {
+            done.undone = true;
+            done.from = None;
+        } else if matches!(done.stage, Stage::TableBlocked(_)) {
+            done.from = None;
+        }
+        if done.from.is_none() {
+            if let Some(at) = index {
+                topics.older.remove(at);
+            } else {
+                self.undid(UndoOf::Topic);
             }
         }
     }
@@ -376,7 +451,7 @@ impl FreshSettings {
             self.topics.older.push(prior);
         }
         self.topics.done = Some(done);
-        if self.has_topic_undo() || self.tab_writing() {
+        if self.next_table().is_some() || self.has_topic_undo() || self.tab_writing() {
             self.can_undo(UndoOf::Topic);
         }
         cx.notify();
@@ -398,6 +473,25 @@ impl FreshSettings {
 
     pub(super) fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.topics.visibility.busy() || !self.has_topic_undo() {
+            return;
+        }
+        if let Some((key, step, stage)) = self.next_table() {
+            let (key, step) = (key.clone(), step.clone());
+            if let Some((next, stage)) = self.undo_table(&key, step, stage, window, cx) {
+                let latest = self.topics.done.take().filter(|done| !done.undone);
+                let Some(mut done) = latest.or_else(|| self.topics.older.pop()) else { return };
+                done.undone = next.is_none();
+                done.from = next.map(Before::Table);
+                done.stage = stage;
+                if done.undone {
+                    self.undid(UndoOf::Topic);
+                } else {
+                    self.next_undo_stamp();
+                }
+                self.topics.done = Some(done);
+                self.fill(window, cx);
+                cx.notify();
+            }
             return;
         }
         let next = self.topics.done.as_ref().filter(|done| !done.undone).or_else(|| self.topics.older.last());
@@ -445,6 +539,9 @@ impl FreshSettings {
         if self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Saving(_))) {
             return false;
         }
+        if let Some((key, step, stage)) = self.next_table() {
+            return self.table_ready(key, step, stage);
+        }
         if self.at == old::WINGS && self.topics.docks.waiting() {
             return false;
         }
@@ -485,8 +582,15 @@ impl FreshSettings {
         let this = cx.weak_entity();
         let undo = self.has_topic_undo().then(|| {
             let label = if done.undone { Word::UndoMore } else { Word::UndoSetting };
-            Button::undo("undo-topic", label.shared(lang), self.undo_keys(UndoOf::Topic, cx)).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.undo_topic(window, cx));
+            let table = self.table_button();
+            let id = table.map_or_else(|| "undo-topic".into(), |(serial, stamp, change)| format!("undo-table-{serial}-{stamp}-{change}"));
+            let keys = if table.is_some() && self.table_modal(cx) { "" } else { self.undo_keys(UndoOf::Topic, cx) };
+            Button::undo(id, label.shared(lang), keys).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    if table == this.table_button() {
+                        this.undo_topic(window, cx);
+                    }
+                });
             })
         });
         Some(said("topic-feedback", message, undo, theme))

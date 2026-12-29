@@ -34,6 +34,8 @@ macro_rules! with_place_words {
             PlaceBarCheck: "无法确认结果，请核对现在的排列", "Couldn’t confirm the change. Check the current layout";
             PlaceBarFailed: "请核对收起组件的排列后再试", "Check the closed island layout and try again";
             PlaceBarPrevious: "上次更改", "Previous change";
+            TableUndoLost: "旧行或旧列无法还原，不能撤销", "Can’t undo. Old rows or columns can’t be restored";
+            TableUndoChanged: "表格或插件已变，不能撤销", "Can’t undo. The table or plugin changed";
         }
     };
 }
