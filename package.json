@@ -14,6 +14,7 @@
     "build": "tsc -p src/desktop/ui && vite build --config src/desktop/ui/vite.config.ts && node scripts/plugins-v3/build-builtins.mjs",
     "preview": "vite preview --config src/desktop/ui/vite.config.ts",
     "release": "node scripts/release/release.mjs",
+    "release:next": "node scripts/release/next/publish.mjs",
     "release:version": "node scripts/release/bump.mjs",
     "release:prebuild": "node scripts/release/prebuild.mjs",
     "release:open": "node scripts/release/open-pr.mjs",
