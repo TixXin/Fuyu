@@ -18,7 +18,7 @@ use app_shell_core::motion::{
     pace::{BEND_HIGH, BEND_LOW, Bend, fitted},
     preset::{Direction, MotionSettings, Preset, Timing, Track},
 };
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 use serde::{Deserialize, de::value::{Error, StrDeserializer}};
 
 use super::{FreshSettings, body::headed, home::Act, pages, themes::island_colors};
@@ -224,7 +224,7 @@ impl FreshSettings {
                 .child(self.pace_row(fields, pace, theme, cx)?)
                 .child(self.curve_row(fields, bend, direction, theme, cx)?);
             let pane = if narrow { div().w_full() } else { div().flex_1().min_w_0() };
-            Some(pane.child(headed(say(title, theme.lang), card, theme)))
+            Some(pane.id(bend).child(headed(say(title, theme.lang), card, theme)))
         }).collect::<Vec<_>>();
         let row = div().w_full().flex().items_start().gap(theme.space(Size::L));
         let row = if narrow { row.flex_col() } else { row };
