@@ -25,7 +25,9 @@ const LICENSE_URL: &str = "https://github.com/TixXin/fuyu/blob/main/LICENSE";
 const THIRD_PARTY_URL: &str = "https://github.com/TixXin/fuyu/blob/main/docs/THIRD_PARTY_NOTICES.md";
 const PRIVACY_URL: &str = "https://github.com/TixXin/fuyu/blob/main/docs/privacy.md";
 
-const LINK_ROWS: [[(&str, &str, UpdateWord, UpdateWord, &str); 2]; 2] = [
+type AboutLink = (&'static str, &'static str, UpdateWord, UpdateWord, &'static str);
+
+const LINK_ROWS: [[AboutLink; 2]; 2] = [
     [
         ("history", "history", UpdateWord::LinkHistory, UpdateWord::LinkHistorySub, RELEASES_URL),
         ("site", "globe", UpdateWord::LinkSite, UpdateWord::LinkSiteSub, "https://fuyu.ing"),
@@ -666,7 +668,7 @@ impl FreshSettings {
             matches!(news.stage, Stage::Ready(_) | Stage::Portable(_) | Stage::Downloading(_))
                 || news.undone.is_some()
         });
-        let make_card = |(id, icon, word, help, link): (&'static str, &'static str, UpdateWord, UpdateWord, &'static str)| {
+        let make_card = |(id, icon, word, help, link): AboutLink| {
             let source = Arc::clone(&self.source);
             let open_dialog = id == "history" && has_dialog;
             let hover = theme.colors.hover;

@@ -94,6 +94,7 @@ use self::{home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{Hea
 use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, writes::Writes};
 
 type FlushCallback = Box<dyn FnOnce(Shared<Task<()>>, &mut App)>;
+type PendingScroll = (f32, (usize, f32), (usize, f32));
 
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
@@ -161,7 +162,7 @@ pub struct FreshSettings {
     rows: Vec<SharedString>,
     bare: bool,
     scroll: ScrollHandle,
-    pending_scroll: Option<(f32, (usize, f32), (usize, f32))>,
+    pending_scroll: Option<PendingScroll>,
     wanted: Option<SharedString>,
     pointed_card: Option<(SharedString, Task<()>)>,
     later: Option<Target>,
