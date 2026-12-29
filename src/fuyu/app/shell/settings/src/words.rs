@@ -5,19 +5,14 @@ macro_rules! words {
     ($($name:ident: $zh:literal, $en:literal;)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum Word { $($name),* }
-
         impl Word {
             pub const ALL: &'static [Self] = &[$(Self::$name),*];
-
             pub const fn text(self, lang: Lang) -> &'static str {
                 match (self, lang) {
                     $((Self::$name, Lang::Zh) => $zh, (Self::$name, Lang::En) => $en,)*
                 }
             }
-
-            pub fn shared(self, lang: Lang) -> SharedString {
-                self.text(lang).into()
-            }
+            pub fn shared(self, lang: Lang) -> SharedString { self.text(lang).into() }
         }
     };
 }
