@@ -85,6 +85,7 @@ pub struct Subscription {
     pub source: &'static str,
     pub matchers: Vec<ToastMatcher>,
     pub executables: Vec<String>,
+    pub needs_process: bool,
     pub on_poll: PollCallback,
     pub on_foreground: ForegroundCallback,
 }
@@ -95,6 +96,7 @@ struct RegisteredSource {
     was_front: bool,
     matchers: Vec<ToastMatcher>,
     executables: Vec<String>,
+    needs_process: bool,
     on_poll: PollCallback,
     on_foreground: ForegroundCallback,
 }
@@ -113,6 +115,7 @@ impl Dispatcher {
         {
             existing.matchers = subscription.matchers;
             existing.executables = subscription.executables;
+            existing.needs_process = subscription.needs_process;
             existing.on_poll = subscription.on_poll;
             existing.on_foreground = subscription.on_foreground;
             return;
@@ -123,6 +126,7 @@ impl Dispatcher {
             was_front: false,
             matchers: subscription.matchers,
             executables: subscription.executables,
+            needs_process: subscription.needs_process,
             on_poll: subscription.on_poll,
             on_foreground: subscription.on_foreground,
         });
@@ -167,6 +171,17 @@ impl Dispatcher {
             }
         }
         matchers
+    }
+
+    pub fn awaited_executables(&self) -> Option<Vec<String>> {
+        let mut executables = Vec::new();
+        for entry in self.sources.iter().filter(|entry| entry.enabled) {
+            if !entry.needs_process {
+                return None;
+            }
+            executables.extend(entry.executables.iter().cloned());
+        }
+        Some(executables)
     }
 
     pub fn dispatch_poll(

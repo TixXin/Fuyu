@@ -150,6 +150,7 @@ fn dispatcher_routes_polls_and_foreground_transitions_only_to_enabled_sources() 
         source: "qq",
         matchers: vec![ToastMatcher::AumidExact("QQ".into())],
         executables: vec!["QQ.exe".into()],
+        needs_process: true,
         on_poll: Arc::new(move |poll| qq_sink.lock().unwrap().push(poll)),
         on_foreground: Arc::new(move |_| {
             qq_fg.fetch_add(1, Ordering::SeqCst);
@@ -162,6 +163,7 @@ fn dispatcher_routes_polls_and_foreground_transitions_only_to_enabled_sources() 
         source: "telegram",
         matchers: vec![ToastMatcher::AumidPrefix("Telegram.TelegramDesktop".into())],
         executables: vec!["Telegram.exe".into()],
+        needs_process: true,
         on_poll: Arc::new(move |poll| tg_sink.lock().unwrap().push(poll)),
         on_foreground: Arc::new(move |_| {
             tg_fg.fetch_add(1, Ordering::SeqCst);
@@ -248,6 +250,7 @@ fn claimed_by_names_another_enabled_source_that_matches_the_app() {
             source,
             matchers,
             executables: Vec::new(),
+            needs_process: true,
             on_poll: Arc::new(|_| {}),
             on_foreground: Arc::new(|_| {}),
         });

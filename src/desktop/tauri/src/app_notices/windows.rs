@@ -79,6 +79,7 @@ fn subscribe(service: &Arc<Service>, selected: &[SelectedApp]) {
             .map(|app| ToastMatcher::AumidExact(app.id.clone()))
             .collect(),
         executables: Vec::new(),
+        needs_process: false,
         on_poll: Arc::new(move |poll| polled.on_poll(poll)),
         on_foreground: Arc::new(|_| {}),
     });
