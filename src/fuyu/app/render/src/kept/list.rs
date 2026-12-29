@@ -1,4 +1,5 @@
 mod reading;
+mod reorder;
 
 use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, path::PathBuf, rc::Rc};
 
@@ -24,14 +25,18 @@ fn mark(marked: &ById, id: &SharedString, row: &Rc<view::Row>, has: bool) {
     }
 }
 
-fn owner(menus: &ById, rows: &[SharedString]) -> Option<Rc<view::Row>> {
+fn owner(menus: &ById, rows: &[SharedString], revision: u64) -> Option<(Rc<view::Row>, String)> {
     let menus = menus.borrow();
-    rows.iter().find_map(|id| menus.get(id).cloned())
+    rows.iter().enumerate().find_map(|(index, id)| Some((menus.get(id)?.clone(), format!("{revision}:{index}:"))))
 }
 
-fn row_menu(menus: ById, at: At) -> RowMenu {
+fn row_menu(menus: ById, at: At, revision: u64) -> RowMenu {
     Rc::new(move |rows, _, cx| {
-        owner(&menus, rows).and_then(|row| row.menu.as_deref().map(|menu| draw::menu_spec(menu, &at, cx))).unwrap_or_default()
+        let Some((row, prefix)) = owner(&menus, rows, revision) else { return Default::default() };
+        let Some(menu) = row.menu.as_deref() else { return Default::default() };
+        let mut spec = draw::menu_spec(menu, &at, cx);
+        reorder::tag_menu(&mut spec.groups, &prefix);
+        spec
     })
 }
 
@@ -133,7 +138,7 @@ fn hear<T: EventEmitter<ListEvent> + EventEmitter<ListDone> + 'static>(entity: &
 pub(crate) struct ListKept {
     pub entity: Shown,
     cells: Option<view::Cells>,
-    pub rows: BTreeMap<usize, Held>,
+    pub rows: BTreeMap<usize, Rc<Held>>,
     positions: HashMap<SharedString, usize>,
     revision: u64,
     fresh: HashSet<usize>,
@@ -268,8 +273,8 @@ impl ListKept {
         self.invalidate_file_targets();
         self.revision += 1;
         self.fresh.clear();
-        self.menus.borrow_mut().clear();
-        self.files.borrow_mut().clear();
+        std::mem::take(&mut self.menus).borrow_mut().clear();
+        std::mem::take(&mut self.files).borrow_mut().clear();
     }
 
     fn fresh_place(&self, id: &SharedString) -> Option<usize> {
@@ -297,21 +302,16 @@ impl ListKept {
         for (place, made) in (from..self.spec.total).zip(rows) {
             let stateful = stateful(&made);
             let made = Rc::new(made);
-            drawn.push(row(name, &made, top));
+            let held = Rc::new(Held { row: Rc::clone(&made), stateful });
+            drawn.push(reorder::while_cached(row(name, &made, top), &held));
             let id = SharedString::from(made.id.clone());
-            if let Some(old) = self.rows.get(&place)
-                && self.positions.get(old.row.id.as_str()) == Some(&place)
-            {
-                self.positions.remove(old.row.id.as_str());
-                self.menus.borrow_mut().remove(old.row.id.as_str());
-                self.files.borrow_mut().remove(old.row.id.as_str());
-            }
+            let old = self.remove_at(place);
             mark(&self.menus, &id, &made, made.menu.is_some());
             mark(&self.files, &id, &made, !made.files.is_empty());
             self.positions.insert(id, place);
             let new = self.fresh.insert(place);
             replaced_target |= self.ways.takes && !new;
-            let old = self.rows.insert(place, Held { row: made, stateful });
+            self.rows.insert(place, held);
             self.controls_changed |= stateful || old.is_some_and(|old| old.stateful);
         }
         let end = from + drawn.len();
@@ -329,7 +329,7 @@ impl ListKept {
         let mut ways = self.ways.clone();
         self.menued = !self.menus.borrow().is_empty();
         if self.menued {
-            ways.menu = Some(row_menu(Rc::clone(&self.menus), top.clone()));
+            ways.menu = Some(row_menu(Rc::clone(&self.menus), top.clone(), self.revision));
         }
         self.filed = !self.files.borrow().is_empty();
         if self.filed {
@@ -460,33 +460,19 @@ impl Page {
     }
 
     pub(crate) fn take_rows(&mut self, list: &str, from: usize, rows: Vec<view::Row>, cx: &mut Context<Self>) -> Option<usize> {
-        let kept = self.kept.lists.get(list)?;
-        let end = from.checked_add(rows.len())?;
-        let replaced = from..end;
-        let mut seen = HashSet::new();
-        let mut keys = Vec::new();
-        for row in &rows {
-            if !seen.insert(&row.id) || kept.positions.get(row.id.as_str()).is_some_and(|at| !replaced.contains(at)) {
-                return None;
-            }
-            row.check_title(kept.spec.picks).ok()?;
-            walk_row(row, &mut |found| collect_ids(found, &mut keys));
-        }
-        let mut unique = HashSet::new();
-        for key in keys {
-            if !unique.insert(key) || self.kept.page_ids.contains(key) {
-                return None;
-            }
-            if let Some(owner) = self.shared.typing.borrow().get(key) {
-                let (name, id) = owner.row.as_ref()?;
-                if name.as_ref() != list || !replaced.contains(kept.positions.get(id)?) {
-                    return None;
-                }
+        let name = SharedString::from(list.to_owned());
+        let displaced = self.displaced_rows(&name, from, &rows)?;
+        let mut controls_changed = false;
+        for (source, place) in displaced {
+            if let Some(kept) = self.kept.lists.get_mut(source.as_ref()) {
+                controls_changed |= kept.remove_at(place).is_some_and(|old| old.stateful);
             }
         }
         let top = At::top(&self.shared);
         let kept = self.kept.lists.get_mut(list)?;
-        Some(kept.put(&SharedString::from(list.to_owned()), from, rows, &top, cx))
+        let end = kept.put(&name, from, rows, &top, cx);
+        kept.controls_changed |= controls_changed;
+        Some(end)
     }
 
     pub fn rows_failed(&mut self, list: &str, from: u32, cx: &mut Context<Self>) {
@@ -545,7 +531,8 @@ impl Page {
                 if !rows.iter().all(|id| kept.fresh_place(id).is_some()) {
                     return;
                 }
-                let Some(row) = owner(&kept.menus, rows) else { return };
+                let Some((row, prefix)) = owner(&kept.menus, rows, kept.revision) else { return };
+                let Some(item) = item.strip_prefix(&prefix) else { return };
                 let Some(item) = row.menu.as_ref().and_then(|menu| draw::menu_item(&menu.groups, item)) else { return };
                 if item.renames {
                     let id = SharedString::from(row.id.clone());
