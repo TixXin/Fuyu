@@ -79,14 +79,14 @@ impl History {
 }
 
 enum Action {
-    Apply(ThemeRequest),
+    Apply(Box<ThemeRequest>),
     Undo(ThemeUndo),
 }
 
 impl Action {
     fn run(self, source: &dyn Source) -> ThemeReceipt {
         match self {
-            Self::Apply(request) => source.edit_theme(request),
+            Self::Apply(request) => source.edit_theme(*request),
             Self::Undo(undo) => undo.undo(),
         }
     }
@@ -178,7 +178,7 @@ impl FreshSettings {
             return;
         }
         self.worn.reveal.set(Some(dress));
-        self.save_theme(dress, Action::Apply(shown.request(dress)), window, cx);
+        self.save_theme(dress, Action::Apply(Box::new(shown.request(dress))), window, cx);
     }
 
     pub(in crate::fresh) fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
