@@ -29,7 +29,7 @@ pub(super) struct Listening {
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Caught {
+pub enum Caught {
     Keys(String),
     Clear,
     Leave,
@@ -50,7 +50,7 @@ fn named(key: &str) -> Option<String> {
     function.map(|number| format!("F{number}")).or_else(|| NAMED.iter().find(|(known, _)| *known == key).map(|(_, name)| (*name).to_owned()))
 }
 
-pub(super) fn caught(pressed: &Keystroke, cx: &gpui::App) -> Caught {
+pub fn caught(pressed: &Keystroke, cx: &gpui::App) -> Caught {
     let pressed = shortcut::with_digit(pressed, cx);
     let held = pressed.modifiers;
     let key = pressed.key.to_ascii_lowercase();
@@ -84,7 +84,7 @@ pub(super) fn drawn(value: &str) -> SharedString {
     Keys::system_wide(value).shown()
 }
 
-pub(super) fn naming(words: &str) -> SharedString {
+pub fn naming(words: &str) -> SharedString {
     ["Ctrl", "Alt"].into_iter().fold(words.to_owned(), |words, key| words.replace(key, &drawn(key))).into()
 }
 

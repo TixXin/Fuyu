@@ -150,7 +150,7 @@ impl FreshSettings {
                 return;
             }
             Checked::Login(Some(now)) => {
-                self.known.facts.at_login = Some(now);
+                Arc::make_mut(&mut self.known.facts).at_login = Some(now);
                 Problem::Changed
             }
             Checked::Preference(KeepResult::Changed(Preference::Language(now))) => {
@@ -165,7 +165,7 @@ impl FreshSettings {
                 match attempt.value {
                     Setting::Language(_) => self.known.language_error = Some(String::new()),
                     Setting::Show(_) => self.known.visibility_error = Some(String::new()),
-                    Setting::Login(_) => self.known.facts.at_login = None,
+                    Setting::Login(_) => Arc::make_mut(&mut self.known.facts).at_login = None,
                 }
                 Problem::Unread
             }

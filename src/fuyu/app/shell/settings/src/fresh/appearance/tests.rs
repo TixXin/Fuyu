@@ -158,3 +158,108 @@ fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation
     assert_eq!(kept.get::<serde_json::Value>("look").unwrap().unwrap(),
         json!({"island_opacity": 0.85, "idle_dim": true, "material": "clear", "opacity": 0.65}));
 }
+
+#[test]
+fn brief_sections_keep_dynamic_diagnostics_and_drop_static_help() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    let desk = Desk::new(kept.clone());
+    kept.set("look", &json!({
+        "base": 0x11_22_33,
+        "font": "Missing Example",
+        "accent_from_system": true,
+        "idle_dim": false,
+        "opacity": 0.8
+    })).unwrap();
+    let known = Known::read(&desk);
+    let page = Page {
+        fonts: Some(Vec::new()),
+        comfort: Some(Comfort { less_see_through: true, accent: None, ..Comfort::default() }),
+        ..Page::default()
+    };
+    let colors = page.brief_sections(&known.look, pages::COLORS, Lang::Zh);
+    assert!(colors[0].hint.is_empty());
+    let find = |groups: &[app_kit::form::Section], key: &str| {
+        groups.iter().flat_map(|g| &g.fields).find(|f| f.key == key).cloned()
+    };
+    assert_eq!(find(&colors, "look/shade").unwrap().help, Word::LookOverride.shared(Lang::Zh));
+    assert_eq!(find(&colors, FOLLOW).unwrap().help, Word::LookAccentFallback.shared(Lang::Zh));
+    assert_eq!(find(&colors, "look/base").unwrap().help, Word::LookBase.shared(Lang::Zh));
+
+    let text = page.brief_sections(&known.look, pages::TEXT, Lang::Zh);
+    assert!(find(&text, FONT).unwrap().help.contains("Missing Example"));
+
+    let material = page.brief_sections(&known.look, pages::MATERIAL, Lang::Zh);
+    assert_eq!(material[0].hint, Word::LookSolid.shared(Lang::Zh));
+    assert!(find(&material, "look/opacity").unwrap().help.is_empty());
+    assert!(find(&material, IDLE).unwrap().help.contains("30"));
+
+    let fade = page.brief_sections(&known.look, pages::FADE, Lang::Zh);
+    assert!(fade.iter().all(|g| g.hint.is_empty() && g.fields.iter().all(|f| f.help.is_empty())));
+}
+
+#[test]
+fn fonts_accessor_drives_face_family_resolution() {
+    let mut page = Page::default();
+    assert!(page.fonts().is_none());
+    page.fonts = Some(vec!["Consolas".to_owned(), "SimSun".to_owned()]);
+    let fonts = page.fonts().unwrap();
+    assert_eq!(app_shell_core::settings::Face::Mono.family(fonts), Some("Consolas"));
+    assert_eq!(app_shell_core::settings::Face::Serif.family(fonts), Some("SimSun"));
+}
+
+#[gpui::test]
+fn side_edits_keep_undo_stack_validate_short_hex_and_undo_after_corner_fades(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    let source = Arc::new(Desk::new(kept.clone()));
+    let opened = OpenFresh { source, kept: kept.clone(), island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        view.stage.side = Side::Closed;
+        view.go(pages::COLORS.into(), window, cx);
+    });
+    cx.run_until_parked();
+    for (key, value) in [
+        ("look/base", "#112233"),
+        ("look/accent", "#445566"),
+        ("look/ink", "#AABBCC"),
+    ] {
+        view.update_in(cx, |view, window, cx| {
+            view.body_event(&FormEvent::Change { key: key.into(), value: Value::Text(value.into()) }, window, cx);
+        });
+        cx.run_until_parked();
+    }
+    view.update_in(cx, |view, window, cx| {
+        assert_eq!(view.worn.len(), 3);
+        assert!(view.tab_undoable());
+        assert!(reset::side_override(&view.known.look.shown, Side::Closed, "base"));
+        assert!(!reset::side_override(&view.known.look.shown, Side::Closed, "shade"));
+        view.body_event(&FormEvent::Change { key: "look/base".into(), value: Value::Text("#FFF".into()) }, window, cx);
+        assert!(view.problem.is_some());
+        assert_eq!(view.worn.len(), 3);
+        assert_eq!(view.known.look.shown.when_closed.get("base"), Some(&json!(0x11_22_33)));
+        window.blur(cx);
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(10));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let undo_key = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
+    for left in [2, 1, 0] {
+        view.update_in(cx, |view, window, cx| {
+            view.back_key(&gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke::parse(undo_key).unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            }, window, cx);
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| assert_eq!(view.worn.len(), left));
+    }
+    view.read_with(cx, |view, _| {
+        assert!(!view.tab_undoable());
+        assert!(!reset::side_override(&view.known.look.shown, Side::Closed, "base"));
+    });
+}

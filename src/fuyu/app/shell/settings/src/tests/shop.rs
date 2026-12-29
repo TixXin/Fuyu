@@ -1,15 +1,34 @@
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+};
+
 use app_kernel::Status;
+use app_shell_core::{
+    desktop::settings::Saved,
+    settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
+};
+use futures::channel::oneshot;
 use fuyu_api::PluginRuntime;
 use gpui::{Role, TestAppContext};
+use serde_json::Value;
 
 use super::{
     lock,
-    source::{Said, card, facts},
-    screen::{has, press, show, show_with, wait},
+    screen::{has, nodes, open_on, press, show, show_with, wait},
+    source::{Said, Told, card, facts},
     words,
 };
 use crate::{
-    Act, Facts, Going, Good, Hitch, Moved, Shop, Stock, Target, good_icon,
+    Act, Doing, Facts, Going, Good, Hitch, Moved, NodeCache, NodeFailure, NodeManager,
+    NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask, Offer, Proxy, PutError, Reopen,
+    Reporting, Searching, Shop, ShopListing, ShopReader, Source, Step, Stock, Target, Tell, Watching,
+    good_icon,
     pages::{MARKET, PLUGINS},
 };
 
@@ -118,4 +137,214 @@ fn without_a_market_the_page_still_explains_what_is_missing(cx: &mut TestAppCont
 fn a_picture_that_is_not_one_is_left_out() {
     assert!(good_icon("puzzle").is_some() && good_icon("<svg/>").is_some());
     assert!(good_icon("C:\\a.svg").is_none() && good_icon("").is_none());
+}
+
+struct FakeNode {
+    snapshot: Mutex<NodeSnapshot>,
+    cache: Mutex<NodeCache>,
+    prepared: AtomicBool,
+    removed: AtomicBool,
+}
+
+impl FakeNode {
+    fn new(phase: NodePhase) -> Self {
+        Self {
+            snapshot: Mutex::new(NodeSnapshot {
+                package: Some(NodePackage {
+                    target: "darwin-arm64".into(),
+                    version: "22.0.0".into(),
+                    file: "node-v22.0.0-darwin-arm64.tar.xz".into(),
+                    bytes: 40 * 1_048_576,
+                }),
+                phase,
+                active_version: None,
+            }),
+            cache: Mutex::new(NodeCache { bytes: 12 * 1_048_576, installed: 0, removable: true }),
+            prepared: AtomicBool::new(false),
+            removed: AtomicBool::new(false),
+        }
+    }
+}
+
+impl NodeManager for FakeNode {
+    fn snapshot(&self) -> NodeSnapshot {
+        lock(&self.snapshot).clone()
+    }
+
+    fn preparations(&self) -> BTreeMap<String, NodePreparation> {
+        BTreeMap::new()
+    }
+
+    fn cache(&self) -> NodeTask<NodeCache> {
+        let cache = *lock(&self.cache);
+        Box::pin(async move { Ok(cache) })
+    }
+
+    fn prepare(&self) -> NodeTask<String> {
+        self.prepared.store(true, Ordering::SeqCst);
+        let mut snapshot = lock(&self.snapshot);
+        snapshot.phase = NodePhase::Ready;
+        snapshot.active_version = Some("22.0.0".into());
+        Box::pin(async { Ok("22.0.0".into()) })
+    }
+
+    fn import(&self, _: PathBuf) -> NodeTask<String> {
+        Box::pin(async { Err(NodeFailure::WrongTarget) })
+    }
+
+    fn remove(&self, _: &NodeCache) -> NodeTask<()> {
+        self.removed.store(true, Ordering::SeqCst);
+        *lock(&self.cache) = NodeCache { bytes: 0, installed: 0, removable: false };
+        Box::pin(async { Ok(()) })
+    }
+}
+
+struct MarketSource {
+    inner: Told,
+    reader: Option<ShopReader>,
+    node: Option<Arc<dyn NodeManager>>,
+    cancelled: Arc<Mutex<Vec<String>>>,
+    checks: Arc<AtomicUsize>,
+    check_gate: Mutex<Option<oneshot::Receiver<()>>>,
+}
+
+impl Source for MarketSource {
+    fn island(&self) -> (IslandSettings, Option<String>) { self.inner.island() }
+    fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> { self.inner.set_island(settings) }
+    fn look(&self) -> (LookSettings, Option<String>) { self.inner.look() }
+    fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> { self.inner.set_look(settings) }
+    fn desktop(&self) -> (Saved, Option<String>) { self.inner.desktop() }
+    fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String> { self.inner.set_desktop(settings) }
+    fn tray(&self) -> (TraySettings, Option<String>) { self.inner.tray() }
+    fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String> { self.inner.set_tray(settings) }
+    fn tray_cards(&self) -> Vec<Offer> { self.inner.tray_cards() }
+    fn language(&self) -> (Language, Option<String>) { self.inner.language() }
+    fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> { self.inner.set_language(language) }
+    fn proxy(&self) -> (Proxy, Option<String>) { self.inner.proxy() }
+    fn set_proxy(&self, settings: &Proxy) -> Result<Option<PathBuf>, String> { self.inner.set_proxy(settings) }
+    fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> { self.inner.set_proxy_password(password) }
+    fn set_at_login(&self, on: bool) -> Result<(), String> { self.inner.set_at_login(on) }
+    fn open_permission(&self, name: &str) -> Result<(), String> { self.inner.open_permission(name) }
+    fn watch_permissions(&self, tell: Tell) -> Option<Watching> { self.inner.watch_permissions(tell) }
+    fn facts(&self) -> Facts { self.inner.facts() }
+    fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> { self.inner.set(plugin, key, value) }
+    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> { self.inner.choose_deputy(plugin) }
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> { self.inner.choose_hooks(agent, plugin) }
+    fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> { self.inner.set_key(plugin, command, key) }
+    fn act(&self, plugin: &str, act: Act) -> Doing { self.inner.act(plugin, act) }
+    fn cancel_put(&self, plugin: &str) { lock(&self.cancelled).push(plugin.to_owned()); }
+    fn shop_with_offers(&self) -> Option<crate::OfferedShop> { self.reader.as_ref().map(ShopReader::read) }
+    fn node_manager(&self) -> Option<Arc<dyn NodeManager>> { self.node.clone() }
+    fn check_market(&self) -> Doing {
+        self.checks.fetch_add(1, Ordering::SeqCst);
+        let gate = lock(&self.check_gate).take();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                let _ = gate.await;
+            }
+            Ok(())
+        })
+    }
+    fn update_by_itself(&self, on: bool) -> Result<(), String> { self.inner.update_by_itself(on) }
+    fn take_betas(&self, plugin: &str, on: bool) -> Result<(), String> { self.inner.take_betas(plugin, on) }
+    fn search(&self, step: Step) -> Searching { self.inner.search(step) }
+    fn report(&self, touched: bool) -> Reporting { self.inner.report(touched) }
+    fn copy_unrecorded(&self, text: &str) -> bool { self.inner.copy_unrecorded(text) }
+    fn reopen(&self, how: Reopen) -> Result<(), String> { self.inner.reopen(how) }
+}
+
+#[gpui::test]
+fn uninstalling_the_last_plugin_leaves_its_settings_page(cx: &mut TestAppContext) {
+    let only = Facts { cards: vec![card("first", Status::Running)], ..facts() };
+    let (told, shown, cx) = show_with(cx, only, Target::Plugin("first".into()), 980.0);
+    assert!(!has(cx, "No plugins installed"));
+    lock(&told.facts).cards.clear();
+    shown.update_in(cx, |shown, _, cx| shown.reload(cx));
+    cx.run_until_parked();
+    assert!(has(cx, "No plugins installed"));
+}
+
+#[gpui::test]
+fn market_install_uses_offers_reports_errors_cancels_and_guards_check_reentry(cx: &mut TestAppContext) {
+    let cancelled = Arc::new(Mutex::new(Vec::new()));
+    let checks = Arc::new(AtomicUsize::new(0));
+    let (release, gate) = oneshot::channel();
+    let reader = ShopReader::new(
+        || {
+            let mut downloading = good("big", None);
+            downloading.going = Some(Going::Downloading(0.3));
+            ShopListing {
+                stock: Stock::Ready,
+                rows: vec![(good("fresh", None), Some(1usize)), (downloading, Some(2usize))],
+                by_itself: false,
+                is_checking: false,
+                checked: None,
+                hitch: None,
+            }
+        },
+        |a, b| a == b,
+        |a| *a,
+        |_| Box::pin(async { Err(PutError::Stale) }),
+    );
+    let source = Arc::new(MarketSource {
+        inner: Told::default(),
+        reader: Some(reader),
+        node: None,
+        cancelled: Arc::clone(&cancelled),
+        checks: Arc::clone(&checks),
+        check_gate: Mutex::new(Some(gate)),
+    });
+    *lock(&source.inner.facts) = facts();
+    let (_, cx) = open_on(cx, Arc::clone(&source) as Arc<dyn Source>, Target::Page(MARKET), 980.0);
+    press(cx, Role::Button, "fresh: Install");
+    assert!(has(cx, "This offer is stale or the plugin just changed. Refresh and try again"));
+    press(cx, Role::Button, "big: Cancel");
+    assert_eq!(*lock(&cancelled), ["big"]);
+    press(cx, Role::Button, "Market settings");
+    press(cx, Role::Button, "Look for new ones");
+    press(cx, Role::Button, "Look for new ones");
+    assert_eq!(checks.load(Ordering::SeqCst), 1);
+    let _ = release.send(());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn node_drawer_prepares_clears_cache_and_blocks_unsupported_platforms(cx: &mut TestAppContext) {
+    let mut missing = card("fresh", Status::Broken { why: Status::NODE_UNAVAILABLE.into() });
+    missing.runtime = PluginRuntime::Node;
+    let mut installed = good("fresh", Some("2.0.0"));
+    installed.runtime = PluginRuntime::Node;
+    let mut offered = good("other", None);
+    offered.runtime = PluginRuntime::Node;
+    let node = Arc::new(FakeNode::new(NodePhase::Missing));
+    let source = Arc::new(MarketSource {
+        inner: Told::default(),
+        reader: None,
+        node: Some(Arc::clone(&node) as Arc<dyn NodeManager>),
+        cancelled: Arc::default(),
+        checks: Arc::default(),
+        check_gate: Mutex::new(None),
+    });
+    *lock(&source.inner.facts) = Facts { cards: vec![missing], ..stocked(vec![installed, offered]) };
+    let (_, cx) = open_on(cx, Arc::clone(&source) as Arc<dyn Source>, Target::Page(MARKET), 980.0);
+    if app_kernel::supports_runtime(PluginRuntime::Node) {
+        press(cx, Role::Button, "fresh: Prepare Node");
+        assert!(node.prepared.load(Ordering::SeqCst));
+        press(cx, Role::Button, "Market settings");
+        assert!(has(cx, "Node runtime"));
+        assert!(has(cx, "Ready · 22.0.0"));
+        press(cx, Role::Button, "Clear cache");
+        wait(cx);
+        press(cx, Role::Button, "Press again to clear cache");
+        assert!(node.removed.load(Ordering::SeqCst));
+        press(cx, Role::Button, "Close");
+    } else {
+        let disabled = nodes(cx).into_iter().find(|n| n.label() == Some("other: Install")).unwrap().is_disabled();
+        assert!(disabled);
+    }
+    lock(&node.snapshot).phase = NodePhase::Failed(NodeFailure::Unsupported);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let disabled = nodes(cx).into_iter().find(|n| n.label() == Some("other: Install")).unwrap().is_disabled();
+    assert!(disabled);
 }

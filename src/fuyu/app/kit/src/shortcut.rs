@@ -23,7 +23,7 @@ pub enum EditorFocus {
     Composing,
 }
 
-pub(crate) type Catch = Rc<dyn Fn(&Keystroke, &mut Window, &mut App) -> bool>;
+pub type Catch = Rc<dyn Fn(&Keystroke, &mut Window, &mut App) -> bool>;
 pub(crate) type Shortcut = (SharedString, Keystroke);
 
 #[derive(Default)]
@@ -232,7 +232,7 @@ pub fn editor_focus(window: &Window, cx: &App) -> EditorFocus {
     }
 }
 
-pub(crate) fn catch(owner: EntityId, catch: Option<Catch>, window: &Window, cx: &App) {
+pub fn catch(owner: EntityId, catch: Option<Catch>, window: &Window, cx: &App) {
     within(window, cx, |room| match catch {
         Some(catch) => room.catch = Some((owner, catch)),
         None if room.catch.as_ref().is_some_and(|(holder, _)| *holder == owner) => room.catch = None,

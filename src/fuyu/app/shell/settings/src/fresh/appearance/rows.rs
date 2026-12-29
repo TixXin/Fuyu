@@ -142,7 +142,16 @@ impl Snapshot {
 }
 
 impl Page {
+    #[cfg(test)]
     pub(in crate::fresh) fn sections(&self, shown: &Snapshot, page: &str, lang: Lang) -> Vec<Section> {
+        self.build_sections(shown, page, lang, false)
+    }
+
+    pub(in crate::fresh) fn brief_sections(&self, shown: &Snapshot, page: &str, lang: Lang) -> Vec<Section> {
+        self.build_sections(shown, page, lang, true)
+    }
+
+    fn build_sections(&self, shown: &Snapshot, page: &str, lang: Lang, brief: bool) -> Vec<Section> {
         let snapshot = match &shown.raw {
             Ok(snapshot) => snapshot,
             Err(error) => {
@@ -159,12 +168,22 @@ impl Page {
         let now = snapshot.settings();
         let is_solid = now.material() == Material::Solid;
         for group in &mut groups {
+            if brief {
+                group.hint = SharedString::default();
+            }
             group.fields.retain(|field| match field.key.as_ref() {
                 look::MATERIAL | look::FADE => false,
                 key if key.starts_with(look::FADE) => now.fade || !field.blocked.is_empty(),
                 "look/opacity" => !is_solid || !field.blocked.is_empty(),
                 _ => true,
             });
+            if brief {
+                for field in &mut group.fields {
+                    if !matches!(field.key.as_ref(), "look/base" | "look/ink") {
+                        field.help = SharedString::default();
+                    }
+                }
+            }
             idle_details(group, snapshot, lang);
             for field in &mut group.fields {
                 if !field.blocked.is_empty() {

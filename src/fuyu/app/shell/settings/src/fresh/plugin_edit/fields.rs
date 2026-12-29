@@ -26,6 +26,13 @@ pub(super) fn message(error: Error) -> Word {
     }
 }
 
+fn inline_error(error: Error, lang: Lang) -> SharedString {
+    match error {
+        Error::InvalidPath => spec::text(lang, "路径不符合要求，请检查文件类型和位置", "This path does not fit. Check its type and location."),
+        _ => spec::text(lang, "格式不对，修改后再试", "That does not fit. Edit it and try again."),
+    }
+}
+
 fn display(control: &mut Control, input: &Given) {
     let Given::Plain(input) = input else { return };
     match (control, input) {
@@ -233,6 +240,11 @@ impl FreshSettings {
                         }
                         row.help = if row.help.is_empty() { Word::SavingSetting.shared(lang) }
                             else { format!("{} · {}", Word::SavingSetting.text(lang), row.help).into() };
+                    } else if let Some(invalid) = state.invalid.get(&row.key) {
+                        if !state.typing.contains_key(&row.key) {
+                            display(&mut row.control, &Given::Plain(invalid.value.clone()));
+                        }
+                        row.wrong = inline_error(invalid.error, lang);
                     }
                 }
                 true
@@ -275,6 +287,7 @@ impl FreshSettings {
             if issue.discard { return; }
             issue.discard = true;
         }
+        self.plugin_edit.invalid.retain(|key, _| spec::parts(key).is_none_or(|(owner, _)| owner != plugin));
         self.problem = None;
         self.fill(window, cx);
         self.reload(cx);

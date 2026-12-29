@@ -18,7 +18,7 @@ use gpui::{
 use crate::{
     banner::Card,
     host::{Deed, Host, PageEntry, Standing},
-    island::Island,
+    island::{Island, UpdateCue},
     letters::lettered,
     tabs::tabs,
     words::{Word, turn_to},
@@ -79,6 +79,7 @@ pub struct Panel<'a> {
     pub scale: f32,
     pub radius: f32,
     pub locked: bool,
+    pub update_cue: Option<&'a UpdateCue>,
     pub glass: bool,
 }
 
@@ -153,7 +154,7 @@ impl Panel<'_> {
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
-        let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, inset, cx));
+        let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, self.update_cue, inset, cx));
         panel
             .relative()
             .w(px(self.width))
@@ -479,10 +480,11 @@ fn circles(told: impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static) 
     div().flex().flex_none().items_center().gap(unit(BETWEEN)).on_children_prepainted(told)
 }
 
-fn footer(theme: &Theme, locked: bool, inset: f32, cx: &mut Context<Island>) -> impl IntoElement + use<> {
+fn footer(theme: &Theme, locked: bool, update_cue: Option<&UpdateCue>, inset: f32, cx: &mut Context<Island>) -> impl IntoElement + use<> {
     let island = cx.weak_entity();
     let asking = island.clone();
     let locking = island.clone();
+    let updating = island.clone();
     let ask = move |_: &mut Window, cx: &mut App| {
         drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
     };
@@ -494,9 +496,40 @@ fn footer(theme: &Theme, locked: bool, inset: f32, cx: &mut Context<Island>) -> 
     let lock = Button::icon_only("lock", icon, says.text(theme.lang)).style(style).on_press(move |window, cx| {
         drop(locking.update(cx, |island, cx| island.toggle_lock(window, cx)));
     });
+    let pill = update_cue.map(|cue| {
+        let label = if cue.version.is_empty() {
+            cue.label.clone()
+        } else {
+            SharedString::from(format!("v{}", cue.version))
+        };
+        Button::new("panel-update", label)
+            .icon(cue.icon)
+            .name(cue.label.clone())
+            .size(Size::S)
+            .style(ButtonStyle::Plain)
+            .tone(cue.tone)
+            .on_press(move |_, cx| {
+                drop(updating.update(cx, |island, cx| island.ask_update(cx)));
+            })
+    });
+    let gear = div()
+        .relative()
+        .child(Button::icon_only("settings", "settings", Word::Settings.text(theme.lang)).on_press(ask))
+        .when_some(update_cue, |wrap, cue| {
+            wrap.child(
+                div()
+                    .absolute()
+                    .top(unit(3.0))
+                    .right(unit(3.0))
+                    .size(unit(7.0))
+                    .rounded_full()
+                    .bg(theme.tone(cue.tone)),
+            )
+        });
     let buttons = circles(protect(island, |row| row))
+        .children(pill)
         .child(lock)
-        .child(Button::icon_only("settings", "settings", Word::Settings.text(theme.lang)).on_press(ask));
+        .child(gear);
     div().absolute().right(px(inset)).bottom(px(inset)).child(scope(Theme::of(cx), buttons).circles())
 }
 

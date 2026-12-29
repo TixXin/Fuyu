@@ -31,7 +31,18 @@ pub struct Hit {
 }
 
 pub(crate) const MOST: usize = 80;
+pub(crate) const CACHE_LIMIT: usize = 2048;
 pub(crate) type Ranked = (u8, Hit, Option<Hidden>);
+
+pub(crate) fn cached<'a>(cache: &'a mut HashMap<String, String>, key: &str, make: impl FnOnce() -> String) -> &'a str {
+    if !cache.contains_key(key) {
+        if cache.len() >= CACHE_LIMIT {
+            cache.clear();
+        }
+        cache.insert(key.to_owned(), make());
+    }
+    cache.get(key).map_or("", String::as_str)
+}
 
 pub(crate) struct Hidden {
     pub key: SharedString,
@@ -81,7 +92,7 @@ pub(crate) fn sounds_like(title: &str, word: &str) -> bool {
         return false;
     }
     SPELLED.with_borrow_mut(|spelled| {
-        let spelling = spelled.entry(title.to_owned()).or_insert_with(|| spell(title));
+        let spelling = cached(spelled, title, || spell(title));
         spelling.split(' ').next().is_some_and(|initials| initials.contains(word)) || is_spelled(spelling, word)
     })
 }
@@ -112,7 +123,7 @@ impl<'a> Query<'a> {
                 continue;
             }
             if word.len() >= 2 && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !zh.is_ascii() {
-                let spelling = self.initials.entry(zh.clone()).or_insert_with(|| spell(&zh));
+                let spelling = cached(self.initials, &zh, || spell(&zh));
                 if spelling.split(' ').next().is_some_and(|initials| initials.contains(word)) {
                     continue;
                 }
@@ -354,5 +365,16 @@ mod spelling {
         assert!(sounds_like("过滤", "guolv"));
         assert!(sounds_like("计算器", "jsq") && sounds_like("计算器", "jisuan"));
         assert!(!sounds_like("计算器", "ji") && !sounds_like("Calculator", "cal"));
+    }
+
+    #[test]
+    fn spelling_cache_stays_within_limit() {
+        let mut cache = HashMap::new();
+        for index in 0..(CACHE_LIMIT + 100) {
+            let key = format!("词条{index}");
+            assert_eq!(cached(&mut cache, &key, || format!("v{index}")), format!("v{index}"));
+            assert!(cache.len() <= CACHE_LIMIT);
+        }
+        assert!(cache.len() <= CACHE_LIMIT);
     }
 }

@@ -122,6 +122,13 @@ impl NodeManager for Stall {
         })
     }
 
+    fn prepare(&self) -> NodeTask<String> {
+        let market = Arc::clone(&self.market);
+        self.node_task(async move {
+            market.prepare_node_now().await.map(|active| active.version).map_err(failure)
+        })
+    }
+
     fn import(&self, archive: PathBuf) -> NodeTask<String> {
         let market = Arc::clone(&self.market);
         self.node_task(async move {

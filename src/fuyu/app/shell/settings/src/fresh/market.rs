@@ -1,4 +1,8 @@
-use std::{collections::HashSet, rc::Rc, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+    sync::{Arc, atomic::{AtomicBool, Ordering}},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -25,11 +29,11 @@ use gpui::{
 
 use super::{
     FreshSettings, abilities, before::Before, pages, panels::looks,
-    plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, sort_choice, view_switch}},
-    toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
+    plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, say, second_row, sort_choice, view_switch}},
+    toolbar::{Maker, NodePanel, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
 };
 use crate::{
-    Act, Doing, Source, Word,
+    Act, Doing, PutError, Source, Word,
     shop::{Going, Good, Hitch, Moved, Shop, Stock},
     spec::said,
     search::hits::Query,
@@ -125,6 +129,9 @@ pub(super) struct Market {
     pub(super) group: Group,
     closed: HashSet<&'static str>,
     pub(super) peeking: bool,
+    pub(super) checking: bool,
+    cancels: HashMap<String, Arc<AtomicBool>>,
+    pub(super) node: NodePanel,
     side: ScrollHandle,
     query: SharedString,
     search: Entity<Input>,
@@ -147,6 +154,9 @@ impl Market {
             group: Group::default(),
             closed: HashSet::new(),
             peeking: false,
+            checking: false,
+            cancels: HashMap::new(),
+            node: NodePanel::default(),
             side: ScrollHandle::new(),
             query: SharedString::default(),
             search,
@@ -177,7 +187,7 @@ const fn moved_to(moved: Moved) -> Word {
     }
 }
 
-fn hitch(hitch: &Hitch, lang: Lang) -> AnyElement {
+fn hitch_text(hitch: &Hitch, lang: Lang) -> SharedString {
     let (word, detail) = match hitch {
         Hitch::Offline => (Word::HitchOffline, None),
         Hitch::NotTrusted => (Word::HitchNotTrusted, None),
@@ -188,8 +198,24 @@ fn hitch(hitch: &Hitch, lang: Lang) -> AnyElement {
         Hitch::Withdrawn(why) => (Word::StateRevoked, Some(why)),
         Hitch::Other(why) => (Word::NotDone, Some(why)),
     };
-    let text = detail.map_or_else(|| word.shared(lang), |detail| format!("{}: {detail}", word.text(lang)).into());
-    Text::plain("hitch", text).size(Size::S).paint(Tone::Warn).lines(3).into_any_element()
+    detail.map_or_else(|| word.shared(lang), |detail| format!("{}: {detail}", word.text(lang)).into())
+}
+
+fn hitch(item: &Hitch, lang: Lang) -> AnyElement {
+    Text::plain("hitch", hitch_text(item, lang)).size(Size::S).paint(Tone::Warn).lines(3).into_any_element()
+}
+
+fn put_error_text(error: &PutError, lang: Lang) -> SharedString {
+    match error {
+        PutError::Unavailable => say(lang, ("市场现在不可用，请稍后再试", "The market is unavailable right now. Try again later")),
+        PutError::Missing => say(lang, ("市场里已经找不到这个插件，已刷新列表", "This plugin is no longer listed in the market")),
+        PutError::Ambiguous => say(lang, ("市场存在重复条目，无法安全安装", "Duplicate market entries prevent safe installation")),
+        PutError::Stale => say(lang, ("报价已过期或插件状态刚变过，请刷新后再试", "This offer is stale or the plugin just changed. Refresh and try again")),
+        PutError::Busy => say(lang, ("这个插件正在处理中，请稍候", "This plugin is already busy. Please wait")),
+        PutError::NeedsConfirmation(moved) => moved_to(*moved).shared(lang),
+        PutError::WriteFailed(why) => format!("{}: {why}", say(lang, ("写入失败", "Write failed"))).into(),
+        PutError::Failed(item) => hitch_text(item, lang),
+    }
 }
 
 const fn is_barred(good: &Good) -> bool {
@@ -212,12 +238,99 @@ fn on_its_way(good: &Good, lang: Lang) -> Option<AnyElement> {
 }
 
 impl FreshSettings {
+    fn node_blocked(&self, good: &Good) -> bool {
+        good.runtime == fuyu_api::PluginRuntime::Node
+            && (!app_kernel::supports_runtime(good.runtime) || self.node_unsupported())
+    }
+
+    fn good_title(&self, id: &str, lang: Lang) -> SharedString {
+        self.known.facts.shop.as_ref()
+            .and_then(|shop| shop.goods.iter().find(|good| good.id == id))
+            .map_or_else(|| id.to_owned().into(), |good| said(&good.title, lang))
+    }
+
+    fn finish_market_put(&mut self, id: String, cancelled: Arc<AtomicBool>, result: Result<(), SharedString>, cx: &mut Context<Self>) {
+        if self.market.cancels.get(&id).is_some_and(|now| Arc::ptr_eq(now, &cancelled)) {
+            self.market.cancels.remove(&id);
+            self.busy.remove(&id);
+        }
+        if !cancelled.load(Ordering::Acquire) {
+            if let Err(why) = result {
+                let title = self.good_title(&id, Theme::of(cx).lang);
+                self.say_problem_of(&title, Word::NotDone, &why, cx);
+            }
+            self.reload(cx);
+        }
+    }
+
+    fn cancel_in_market(&mut self, id: String, cx: &mut Context<Self>) {
+        if let Some(flag) = self.market.cancels.remove(&id) {
+            flag.store(true, Ordering::Release);
+        }
+        self.busy.remove(&id);
+        self.source.cancel_put(&id);
+        cx.notify();
+        self.reload(cx);
+    }
+
+    fn put_in_market(&mut self, id: String, also_moved: bool, cx: &mut Context<Self>) {
+        if self.busy.contains_key(&id) {
+            return;
+        }
+        let lang = Theme::of(cx).lang;
+        if let Some(offered) = &self.known.offered_shop {
+            let offer = match offered.for_plugin(&id).and_then(|row| row.offer.map(Clone::clone)) {
+                Ok(offer) => offer,
+                Err(why) => {
+                    let title = self.good_title(&id, lang);
+                    self.say_problem_of(&title, Word::NotDone, &put_error_text(&why, lang), cx);
+                    self.reload(cx);
+                    return;
+                }
+            };
+            let cancelled = Arc::new(AtomicBool::new(false));
+            self.market.cancels.insert(id.clone(), Arc::clone(&cancelled));
+            self.busy.insert(id.clone(), true);
+            self.problem = None;
+            cx.notify();
+            cx.spawn(async move |this, cx| {
+                let done = cx.background_spawn(async move {
+                    if also_moved { offer.put_confirmed().await } else { offer.put().await }
+                }).await;
+                let _ = this.update(cx, |this, cx| {
+                    let result = done.map(drop).map_err(|why| put_error_text(&why, Theme::of(cx).lang));
+                    this.finish_market_put(id, cancelled, result, cx);
+                });
+            }).detach();
+            return;
+        }
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.market.cancels.insert(id.clone(), Arc::clone(&cancelled));
+        self.busy.insert(id.clone(), true);
+        self.problem = None;
+        cx.notify();
+        let source = Arc::clone(&self.source);
+        let name = id.clone();
+        cx.spawn(async move |this, cx| {
+            let done = cx.background_spawn(async move { source.act(&name, Act::Put { also_moved }).await }).await;
+            let _ = this.update(cx, |this, cx| {
+                let result = done.map_err(SharedString::from);
+                this.finish_market_put(id, cancelled, result, cx);
+            });
+        }).detach();
+    }
+
     pub(super) fn do_in_market(&mut self, plugin: Option<String>, work: impl FnOnce(&dyn Source) -> Doing + Send + 'static, cx: &mut Context<Self>) {
         if let Some(plugin) = &plugin {
             if self.busy.contains_key(plugin) {
                 return;
             }
             self.busy.insert(plugin.clone(), true);
+        } else {
+            if self.market.checking {
+                return;
+            }
+            self.market.checking = true;
         }
         self.problem = None;
         cx.notify();
@@ -227,6 +340,8 @@ impl FreshSettings {
             let _ = this.update(cx, |this, cx| {
                 if let Some(plugin) = &plugin {
                     this.busy.remove(plugin);
+                } else {
+                    this.market.checking = false;
                 }
                 if let Err(why) = done {
                     this.say_problem(Word::NotDone, &why, cx);
@@ -380,7 +495,18 @@ impl FreshSettings {
         let card = theme.on_sheet(self.ground).colors.card;
         let right = match chosen {
             Some(good) => {
-                let sheet = self.detail(&good.id, theme, cx).map(|sheet| div().w_full().flex().flex_col().gap(theme.space(Size::L)).child(sheet.head).child(sheet.body).children(sheet.foot));
+                let cancel = self.cancel_button(good, lang, cx);
+                let has_cancel = cancel.is_some();
+                let sheet = self.detail(&good.id, theme, cx).map(|sheet| {
+                    div().w_full().flex().flex_col().gap(theme.space(Size::L))
+                        .child(sheet.head)
+                        .child(sheet.body)
+                        .children(sheet.foot.or_else(|| has_cancel.then(|| div().into_any_element())).map(|foot| {
+                            div().w_full().flex().items_center().gap(theme.space(Size::S))
+                                .child(div().flex_1().min_w_0().child(foot))
+                                .children(cancel)
+                        }))
+                });
                 div().id("market-detail").size_full().overflow_y_scroll().rounded(unit(Entry::ROUND)).bg(card).p(theme.space(Size::L)).children(sheet).into_any_element()
             },
             None => div().children(nothing).into_any_element(),
@@ -422,6 +548,8 @@ impl FreshSettings {
         }
         if good.hitch.is_some() || good.moved.is_some() {
             entry = entry.badge(Word::NotDone.shared(lang), Tone::Warn);
+        } else if self.node_blocked(good) {
+            entry = entry.badge(say(lang, ("不支持", "Unsupported")), Tone::Warn);
         }
         if view == View::Split {
             if good.can_update {
@@ -431,6 +559,9 @@ impl FreshSettings {
         }
         if view == View::Cards && good.installed.is_some() {
             entry = entry.after(self.good_settings(good, lang, cx));
+        }
+        if let Some(cancel) = self.cancel_button(good, lang, cx) {
+            entry = entry.after(cancel);
         }
         entry = match self.put_button(good, lang, cx) {
             Some(button) => entry.after(button.size(Size::S)),
@@ -448,7 +579,13 @@ impl FreshSettings {
     }
 
     pub(super) fn good_notices(good: &Good, lang: Lang) -> Vec<AnyElement> {
-        let runtime = (!app_kernel::supports_runtime(good.runtime)).then(|| Text::plain("runtime", Word::NodeUnavailable.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3).into_any_element());
+        let runtime = (!app_kernel::supports_runtime(good.runtime)).then(|| {
+            Text::plain("runtime", say(lang, ("此系统不支持 Node 插件", "Node plugins are unavailable on this system")))
+                .size(Size::S)
+                .paint(Tone::Warn)
+                .lines(3)
+                .into_any_element()
+        });
         let barred = is_barred(good).then(|| Text::plain("barred", Word::ShopBarred.shared(lang)).size(Size::S).paint(Tone::Warn).into_any_element());
         runtime
             .into_iter()
@@ -459,10 +596,68 @@ impl FreshSettings {
             .collect()
     }
 
+    fn good_notices_for(&self, good: &Good, lang: Lang) -> Vec<AnyElement> {
+        let mut notices = Self::good_notices(good, lang);
+        if good.runtime == fuyu_api::PluginRuntime::Node
+            && app_kernel::supports_runtime(good.runtime)
+            && self.node_unsupported()
+        {
+            notices.insert(
+                0,
+                Text::plain("runtime", say(lang, ("此系统不支持 Node 插件", "Node plugins are unavailable on this system")))
+                    .size(Size::S)
+                    .paint(Tone::Warn)
+                    .lines(3)
+                    .into_any_element(),
+            );
+        } else if good.installed.is_some() && !good.can_update && self.is_node_missing_for(&good.id) {
+            notices.insert(
+                0,
+                Text::plain("node-missing", Word::NodeUnavailable.shared(lang))
+                    .size(Size::S)
+                    .paint(Tone::Warn)
+                    .lines(3)
+                    .into_any_element(),
+            );
+        }
+        notices
+    }
+
+    fn cancel_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
+        let cancellable = matches!(good.going, Some(Going::Waiting | Going::Downloading(_)))
+            || (good.going.is_none() && self.market.cancels.contains_key(&good.id));
+        if !cancellable {
+            return None;
+        }
+        let (this, id) = (cx.weak_entity(), good.id.clone());
+        let cancel_word = say(lang, ("取消", "Cancel"));
+        Some(Button::new("cancel-put", cancel_word.clone())
+            .name(format!("{}: {cancel_word}", said(&good.title, lang)))
+            .style(ButtonStyle::Ghost)
+            .size(Size::S)
+            .on_press(move |_, cx| {
+                let id = id.clone();
+                let _ = this.update(cx, |this, cx| this.cancel_in_market(id, cx));
+            }))
+    }
+
     pub(super) fn put_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
         let word = match (&good.installed, good.can_update) {
             (None, _) => Word::ShopInstall,
             (Some(_), true) => Word::ShopUpdate,
+            (Some(_), false) if self.is_node_missing_for(&good.id) && self.source.node_manager().is_some() => {
+                let unsupported = self.node_blocked(good);
+                let this = cx.weak_entity();
+                let label = say(lang, ("准备 Node", "Prepare Node"));
+                return Some(Button::new("prepare-node", label.clone())
+                    .name(format!("{}: {label}", said(&good.title, lang)))
+                    .style(ButtonStyle::Primary)
+                    .busy(self.market.node.busy)
+                    .disabled(unsupported)
+                    .on_press(move |_, cx| {
+                        let _ = this.update(cx, |this, cx| this.prepare_node(cx));
+                    }));
+            }
             (Some(_), false) => return None,
         };
         let word = match good.going {
@@ -475,14 +670,11 @@ impl FreshSettings {
             .name(format!("{}: {}", said(&good.title, lang), word.text(lang)))
             .style(if good.can_update { ButtonStyle::Primary } else { ButtonStyle::Plain })
             .busy(good.going.is_some() || self.busy.contains_key(&good.id))
-            .disabled(!app_kernel::supports_runtime(good.runtime) || is_barred(good))
+            .disabled(self.node_blocked(good) || is_barred(good))
             .when(also_moved, |button| button.confirm(Word::ShopUpdateMoved.shared(lang)))
             .on_press(move |_, cx| {
                 let id = plugin.clone();
-                let _ = this.update(cx, |this, cx| {
-                    let name = id.clone();
-                    this.do_in_market(Some(id), move |source| source.act(&name, Act::Put { also_moved }), cx);
-                });
+                let _ = this.update(cx, |this, cx| this.put_in_market(id, also_moved, cx));
             }))
     }
 
@@ -504,7 +696,7 @@ impl FreshSettings {
         let about = Stack::new("about").gap(Size::Xs)
             .child(heading)
             .child(Text::plain("summary", said(&good.summary, lang)).size(Size::S).paint(Tone::Dim).lines(2))
-            .children(Self::good_notices(good, lang));
+            .children(self.good_notices_for(good, lang));
         let (this, id) = (cx.weak_entity(), good.id.clone());
         let details = Button::icon_only("details", if is_open { "chevron-up" } else { "chevron-down" }, format!("{title}: {}", Word::PluginDetails.text(lang)))
             .style(ButtonStyle::Ghost).expanded(is_open)
@@ -520,7 +712,7 @@ impl FreshSettings {
             .child(div().flex_1().min_w(unit(230.0)).flex().items_center().gap(theme.space(Size::L))
                 .child(Icon::new(icon).size(Size::Xl).paint(Tone::Accent))
                 .child(div().flex_1().min_w_0().child(about)))
-            .child(div().flex_none().ml_auto().flex().items_center().gap(theme.space(Size::Xs)).children(self.put_button(good, lang, cx)).children(settings).child(details));
+            .child(div().flex_none().ml_auto().flex().items_center().gap(theme.space(Size::Xs)).children(self.cancel_button(good, lang, cx)).children(self.put_button(good, lang, cx)).children(settings).child(details));
         Stack::new(SharedString::from(good.id.clone())).name(title).padded(Size::L).gap(Size::L)
             .child(line)
             .children(is_open.then(|| self.more_of(good, lang, cx)))

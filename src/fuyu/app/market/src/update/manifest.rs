@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, HashMap};
 use semver::Version;
 use serde::Deserialize;
 
+use super::changelog::Changelog;
+
 const MOST_NOTES: usize = 32 * 1024;
 
 #[derive(Deserialize)]
@@ -10,6 +12,10 @@ struct Latest {
     version: String,
     #[serde(default)]
     notes: String,
+    #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
+    changelog: Option<Changelog>,
     #[serde(default)]
     platforms: HashMap<String, Package>,
     #[serde(default)]
@@ -28,6 +34,8 @@ struct Package {
 pub struct Offer {
     pub version: Version,
     pub notes: String,
+    pub published_at: Option<String>,
+    pub changelog: Changelog,
     pub url: String,
     pub signature: String,
     pub companions: BTreeMap<String, Version>,
@@ -55,10 +63,22 @@ pub(super) fn offer(document: &str, platforms: &[&str]) -> Result<Offer, String>
     let package = package.ok_or_else(|| format!("{version} has no package for this computer"))?;
     let mut notes = latest.notes;
     notes.truncate(notes.floor_char_boundary(MOST_NOTES));
+    let changelog = latest
+        .changelog
+        .filter(|parsed| !parsed.is_empty())
+        .unwrap_or_else(|| Changelog::from_markdown(&notes));
     if latest.companions.keys().any(|id| !app_kernel::is_plugin_id(id)) {
         return Err("invalid companion plugin id".into());
     }
-    let offer = Offer { version, notes, url: package.url.clone(), signature: package.signature.clone(), companions: latest.companions };
+    let offer = Offer {
+        version,
+        notes,
+        published_at: latest.published_at,
+        changelog,
+        url: package.url.clone(),
+        signature: package.signature.clone(),
+        companions: latest.companions,
+    };
     if !may_fetch(&offer.url) || offer.file_name().is_none() || offer.signature.is_empty() {
         return Err(format!("the package of {} cannot be taken", offer.version));
     }

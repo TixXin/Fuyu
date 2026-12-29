@@ -64,7 +64,7 @@ enum Step {
 use Step::{Fold, Hide, Open, Peek, Point, PointAtClose, Press, Put, Show, Turn, Unpoint, Wait};
 
 fn clock(cx: &gpui::App) -> Duration {
-    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+    app_kit::monotonic(cx)
 }
 
 const fn keeps_time(act: Act) -> bool {
@@ -285,8 +285,6 @@ impl FreshSettings {
         let still = self.quiet_preview(cx);
         let set = &self.known.island;
         let theme = app_kit::Theme::of(cx).motion;
-        let rest = theme.rest * 9;
-        let between = theme.rest * 2;
         let steps = |act| match act {
             Act::Sample(direction, rate) if !still => {
                 let (shown, shut, opens) = motion::timetable(motion::scaled(set.motion, rate), theme);
@@ -309,7 +307,7 @@ impl FreshSettings {
             let lasts = match act {
                 _ if still => Duration::ZERO,
                 _ if keeps_time(act) => Duration::from_millis(waits),
-                _ => Duration::from_millis(waits) + rest + between,
+                _ => Duration::from_millis(waits) + Motion::STANDARD.encore + Motion::STANDARD.interlude,
             };
             (act, steps, lasts)
         }).collect();
@@ -338,18 +336,18 @@ impl FreshSettings {
                         return;
                     }
                     if matches!(act, Act::Sample(Some(_), _)) {
-                        cx.background_executor().timer(rest).await;
+                        cx.background_executor().timer(Motion::STANDARD.encore).await;
                         let _ = this.update_in(cx, |this, window, cx| this.end_act(window, cx));
                         return;
                     }
                     if keeps_time(*act) {
                         continue;
                     }
-                    cx.background_executor().timer(rest).await;
+                    cx.background_executor().timer(Motion::STANDARD.encore).await;
                     if this.update_in(cx, |this, window, cx| this.show_shown(None, window, cx)).is_err() {
                         return;
                     }
-                    cx.background_executor().timer(between).await;
+                    cx.background_executor().timer(Motion::STANDARD.interlude).await;
                 }
             }
         });

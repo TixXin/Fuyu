@@ -83,6 +83,12 @@ fn spread(field: &mut Field) {
     }
 }
 
+fn keeps_help(key: &str, island: &app_shell_core::settings::IslandSettings) -> bool {
+    key == "island/collapse" && island.collapse == app_shell_core::open::collapse::CollapseMode::Outside
+        || key == "island/gestures.double_click" && island.gestures.double_click != app_shell_core::bar::gestures::Gesture::Nothing
+        || key.starts_with("island/scenes.apps.action.")
+}
+
 impl FreshSettings {
     pub(super) fn topic_sections(&self, lang: Lang) -> Vec<Section> {
         if self.at == pages::HOME {
@@ -133,14 +139,18 @@ impl FreshSettings {
                 ..Section::default()
             });
         }
-        for section in &mut sections {
-            self.tidy_plugins(section, lang);
-        }
         if pages::is_tab(&self.at) {
             for section in &mut sections {
                 section.hint = SharedString::default();
-                section.fields.iter_mut().for_each(|field| field.help = SharedString::default());
+                for field in &mut section.fields {
+                    if !keeps_help(&field.key, &self.known.island) {
+                        field.help = SharedString::default();
+                    }
+                }
             }
+        }
+        for section in &mut sections {
+            self.tidy_plugins(section, lang);
         }
         if self.at == old::WINGS && !crate::wings::is_on(&self.known.wings) && let Some(section) = sections.first_mut() {
             section.hint = Word::WingsOffHint.text(lang).replace("{}", &self.known.facts.pages.len().to_string()).into();
@@ -230,6 +240,9 @@ impl FreshSettings {
         self.topics.docks.leave();
         self.topics.watching = None;
         self.topics.replay = None;
+        if self.at == super::backup::PAGE {
+            self.leave_backups();
+        }
     }
 
     pub(super) fn watch_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -263,7 +276,7 @@ impl FreshSettings {
                 if request != this.reading.get() || now == this.known.facts.permissions {
                     return;
                 }
-                this.known.facts.permissions = now;
+                Arc::make_mut(&mut this.known.facts).permissions = now;
                 if this.at == PERMISSIONS {
                     this.fill(window, cx);
                 }
@@ -332,12 +345,55 @@ impl FreshSettings {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose_deputy(None, window, cx),
             FormEvent::Press(key) if key.as_ref() == proxy::SAVE => {
                 self.take_topic_typed();
-                match self.known.save_proxy() {
-                    Ok(write) => {
-                        self.tell(write, window, cx);
-                        self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
+                let lang = Theme::of(cx).lang;
+                let pending_password = self.form.read(cx).secret_typed(proxy::PASSWORD, cx).map(|text| text.to_string());
+                let has_pending_password = pending_password.is_some();
+                let pasted_auth = self.known.draft.drops_credentials();
+                let prev_proxy = self.known.proxy.clone();
+                match self.known.save_proxy(pending_password) {
+                    Ok((next, write)) => {
+                        let title = if has_pending_password {
+                            crate::row::say(("网络与密码", "Network and password"), lang)
+                        } else {
+                            Word::TabNetwork.shared(lang)
+                        };
+                        self.changes += 1;
+                        self.problem = None;
+                        self.save(
+                            write,
+                            move |this, result, window, cx| {
+                                match result {
+                                    Ok(aside) => {
+                                        this.known.proxy = next.clone();
+                                        this.known.draft = proxy::Draft::of(&next);
+                                        if has_pending_password {
+                                            this.known.facts.proxy_password = Some(true);
+                                            this.form.update(cx, |form, cx| {
+                                                form.clear_secret(proxy::PASSWORD, window, cx);
+                                            });
+                                        }
+                                        this.remember(proxy::SAVE.into(), title, Some(Before::Proxy(Box::new(prev_proxy))), cx);
+                                        if let Some(path) = aside {
+                                            this.say_problem(Word::SetAside, &path.display().to_string(), cx);
+                                        } else if pasted_auth {
+                                            this.problem = Some(super::changes::Problem {
+                                                what: crate::row::say(("链接里的账号和密码未自动保存", "Credentials in the link were not saved"), lang),
+                                                why: crate::row::say(("请在「用户名」和「密码」栏重新填写并确认", "Re-enter and confirm them in User name and Password"), lang),
+                                                is_note: true,
+                                            });
+                                        }
+                                    }
+                                    Err(why) => this.say_problem(Word::NotSaved, &why, cx),
+                                }
+                                this.fill(window, cx);
+                                this.panels.look_again(&this.known, cx);
+                                cx.notify();
+                            },
+                            window,
+                            cx,
+                        );
                     }
-                    Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
+                    Err(why) => self.say_problem(Word::NotSaved, why.text(lang), cx),
                 }
             }
             FormEvent::Press(key) => {
@@ -492,7 +548,7 @@ impl FreshSettings {
             return false;
         } else if key == updates::CHANNEL {
             let beta = text().as_deref() == Some("beta");
-            if let Some(news) = &mut self.known.facts.updates {
+            if let Some(news) = &mut Arc::make_mut(&mut self.known.facts).updates {
                 news.beta = beta;
             }
             self.tell(move |source| source.take_beta_updates(beta).map(|()| None), window, cx);
@@ -500,19 +556,71 @@ impl FreshSettings {
             self.choose_deputy(text().filter(|id| !id.is_empty()), window, cx);
         } else if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
             let (Some(chosen), agent) = (text(), agent.to_owned()) else { return false };
-            if let Some(hook) = self.known.facts.hooks.iter_mut().find(|hook| hook.agent == agent) {
+            if let Some(hook) = Arc::make_mut(&mut self.known.facts).hooks.iter_mut().find(|hook| hook.agent == agent) {
                 hook.taker = Some(chosen.clone());
             }
             self.tell(move |source| source.choose_hooks(&agent, &chosen).map(|()| None), window, cx);
         } else if let Some(public) = key.strip_prefix(phones::PREFIX) {
             let (Value::Flag(may), public) = (value.clone(), public.to_owned()) else { return false };
-            if let Some(phone) = self.known.facts.phones.iter_mut().find(|phone| phone.public == public) {
+            if let Some(phone) = Arc::make_mut(&mut self.known.facts).phones.iter_mut().find(|phone| phone.public == public) {
                 phone.may_allow = may;
             }
             self.tell(move |source| source.let_phone_allow(&public, may).map(|()| None), window, cx);
         } else if commands::parts(key).is_some() {
             let Some(keys) = text() else { return false };
             return self.set_keys(key, keys, window, cx);
+        } else if key == proxy::PASSWORD {
+            let Value::Text(text) = value else { return false };
+            let password = Some(text.to_string()).filter(|text| !text.is_empty());
+            let has_password = password.is_some();
+            let lang = Theme::of(cx).lang;
+            let title = crate::row::say(("密码", "Password"), lang);
+            self.changes += 1;
+            self.problem = None;
+            self.save(
+                move |source| source.set_proxy_password(password.as_deref()),
+                move |this, result, window, cx| {
+                    match result {
+                        Ok(()) => {
+                            this.known.facts.proxy_password = Some(has_password);
+                            this.remember_as(proxy::PASSWORD.into(), title, None, Stage::Saved, cx);
+                        }
+                        Err(why) => this.say_problem(Word::NotSaved, &why, cx),
+                    }
+                    this.fill(window, cx);
+                    this.panels.look_again(&this.known, cx);
+                },
+                window,
+                cx,
+            );
+            return false;
+        } else if key.starts_with(proxy::PREFIX) {
+            let is_host = key == "proxy/host";
+            match self.known.keep_proxy(key, value) {
+                Ok(Some(write)) => {
+                    self.topics.typed.clear();
+                    self.tell(write, window, cx);
+                }
+                Ok(None) => {
+                    let lang = Theme::of(cx).lang;
+                    if is_host && self.known.draft.drops_credentials() {
+                        self.problem = Some(super::changes::Problem {
+                            what: crate::row::say(("链接里的账号和密码不会自动保存", "Credentials in the link are not saved automatically"), lang),
+                            why: crate::row::say(("请在下方「用户名」和「密码」栏重新填写并确认", "Re-enter and confirm them in User name and Password below"), lang),
+                            is_note: true,
+                        });
+                    } else {
+                        self.problem = None;
+                    }
+                    self.fill(window, cx);
+                    return false;
+                }
+                Err(why) => {
+                    self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx);
+                    self.fill(window, cx);
+                    return false;
+                }
+            }
         } else if let Some(write) = self.written(key, value) {
             self.tell(write, window, cx);
             if key.starts_with(desktop::PREFIX) {
@@ -530,8 +638,9 @@ impl FreshSettings {
     }
 
     fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.known.facts.deputy.chosen.clone_from(&chosen);
-        self.known.facts.deputy.lapsed = None;
+        let deputy = &mut Arc::make_mut(&mut self.known.facts).deputy;
+        deputy.chosen.clone_from(&chosen);
+        deputy.lapsed = None;
         self.tell(move |source| source.choose_deputy(chosen.as_deref()).map(|()| None), window, cx);
     }
 
@@ -574,18 +683,36 @@ impl FreshSettings {
         self.undid(UndoOf::Topic);
         let serial = self.changes;
         let undone = self.return_to(&done.key, from, window, cx);
-        if pages::is_tab(&self.at) && serial != self.changes {
-            done.stage = Stage::Writing(self.changes);
-        }
-        self.topics.done = undone.then(|| Done { undone, ..done });
-        if !undone && self.problem.is_none() {
-            self.say_problem(Word::UndoFailed, "", cx);
+        if undone {
+            if pages::is_tab(&self.at) && serial != self.changes {
+                done.stage = Stage::Writing(self.changes);
+            } else if pages::plugin_of(&self.at).is_some() {
+                if let Some(current) = &self.topics.done
+                    && current.key == done.key
+                    && matches!(current.stage, Stage::Saving(_) | Stage::Waiting)
+                {
+                    done.stage = current.stage;
+                } else if self.plugin_edit.has_table_draft(&done.key) {
+                    done.stage = Stage::Waiting;
+                } else if serial != self.changes {
+                    done.stage = Stage::Saving(self.changes);
+                }
+            }
+            self.topics.done = Some(Done { undone: true, ..done });
+        } else {
+            self.topics.done = None;
+            if self.problem.is_none() {
+                self.say_problem(Word::UndoFailed, "", cx);
+            }
         }
         cx.notify();
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
         if self.tab_writing() {
+            return false;
+        }
+        if self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Saving(_))) {
             return false;
         }
         if self.at == old::WINGS && self.topics.docks.waiting() {
@@ -603,7 +730,7 @@ impl FreshSettings {
 
     pub(super) fn topic_said(&self, lang: Lang) -> Option<SharedString> {
         let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && (self.problem.is_none() || done.stage == Stage::Missed))?;
-        let word = if done.undone && !self.tab_writing() { Word::UndoneSetting } else { done.stage.word() };
+        let word = if done.undone && !self.tab_writing() && !matches!(done.stage, Stage::Saving(_) | Stage::Waiting) { Word::UndoneSetting } else { done.stage.word() };
         Some(format!("{} · {}", done.title, word.text(lang)).into())
     }
 

@@ -10,6 +10,10 @@ use crate::{Word, row::say};
 
 const LAYOUTS: [&str; 3] = ["settings-bar-layout-1", "settings-bar-layout-2", "settings-bar-layout-3"];
 
+pub(in crate::fresh) fn load_layouts(kept: &app_kernel::Preferences) -> [Option<Vec<app_shell_core::bar::items::Placement>>; 3] {
+    LAYOUTS.map(|key| kept.get(key).ok().flatten())
+}
+
 impl FreshSettings {
     fn items_head(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
@@ -63,7 +67,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let at = stage.layout_slot;
         let key = LAYOUTS[at];
-        let saved = self.kept.get::<Vec<app_shell_core::bar::items::Placement>>(key).ok().flatten();
+        let saved = stage.saved_layouts[at].clone();
         let disabled = stage.busy || stage.drag.is_some() || stage.pending_edits > 0;
         let mut options = Vec::new();
         for item in &board.items {
@@ -96,12 +100,14 @@ impl FreshSettings {
                     return;
                 }
                 let items = this.stage.board.items.clone();
+                let stored = items.clone();
                 let kept = this.kept.clone();
                 this.stage.pending_edits += 1;
-                this.save(move |_| kept.set(key, &items), |this, result, _, cx| {
+                this.save(move |_| kept.set(key, &items), move |this, result, _, cx| {
                     this.stage.pending_edits -= 1;
-                    if let Err(why) = result {
-                        this.say_problem(Word::NotSaved, &why, cx);
+                    match result {
+                        Ok(()) => this.stage.saved_layouts[at] = Some(stored),
+                        Err(why) => this.say_problem(Word::NotSaved, &why, cx),
                     }
                     cx.notify();
                 }, window, cx);

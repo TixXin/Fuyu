@@ -14,6 +14,7 @@ use std::{collections::{HashMap, HashSet}, rc::Rc};
 use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
 pub use blocks::{FormAction, Record, RecordEdit, Request};
+pub use catch::{Caught, caught, naming};
 pub use reset::FormReset;
 pub use search::{FormSearched, SEARCH_SETTLES};
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
@@ -261,6 +262,7 @@ impl Form {
                 spec.name = format!("{add} {}", field.title).into();
                 spec.placeholder = if placeholder.is_empty() { add } else { placeholder.clone() };
                 spec.send = SendWhen::Enter;
+                spec.max_chars = field.max_length;
             }
             _ => {}
         }
@@ -327,6 +329,23 @@ impl Form {
         true
     }
 
+    pub fn secret_typed(&self, key: &str, cx: &gpui::App) -> Option<SharedString> {
+        let field = self.field(key).filter(|field| field.blocked.is_empty())?;
+        if !matches!(field.control, Control::Secret { .. }) {
+            return None;
+        }
+        self.inputs.get(key)?.0.read(cx).held(cx)
+    }
+
+    pub fn clear_secret(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.field(key).map(|field| &field.control), Some(Control::Secret { .. })) {
+            return false;
+        }
+        let Some((input, _)) = self.inputs.get(key) else { return false };
+        input.update(cx, |input, cx| input.set_text("", window, cx));
+        true
+    }
+
     pub fn is_searching(&self) -> bool {
         self.spec.search && !self.query.is_empty()
     }
@@ -377,8 +396,9 @@ impl Form {
             Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
             Control::Number { .. } | Control::Text { .. } | Control::Time { .. } => self.input(field, window, cx).into_any_element(),
             Control::Credential { kept: None, .. } => {
-                let pending = self.load_data(field, cx);
-                self.retry_button(field, theme, cx).disabled(off || pending).into_any_element()
+                let word = Word::Loading.shared(theme.lang);
+                div().id("control").role(Role::Status).aria_label(word.clone())
+                    .text_color(theme.colors.dim).child(word).into_any_element()
             }
             Control::Secret { kept, .. } | Control::Credential { kept: Some(kept), .. } => {
                 let input = self.input(field, window, cx);

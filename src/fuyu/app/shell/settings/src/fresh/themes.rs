@@ -97,10 +97,25 @@ fn columns(window: &Window) -> u16 {
 }
 
 impl FreshSettings {
-    fn save_dress(&mut self, before: LookSettings, after: LookSettings, window: &mut Window, cx: &mut Context<Self>) {
+    fn save_dress(&mut self, before: LookSettings, after: LookSettings, clear_defaults: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.pending_edits += 1;
         self.stage.compare = false;
-        self.save(move |source| source.change_look(&before, &after), |this, result, _, cx| {
+        self.save(move |source| {
+            if before != after {
+                source.change_look(&before, &after)?;
+            }
+            if !clear_defaults.is_empty() {
+                let mut latest = source.read_look().map_err(|error| format!("{error:?}"))?;
+                for key in &clear_defaults {
+                    let receipt = source.reset_look(&latest, key);
+                    receipt.result.map_err(|error| format!("{error:?}"))?;
+                    if let Ok(next_snapshot) = receipt.latest {
+                        latest = next_snapshot;
+                    }
+                }
+            }
+            Ok::<(), String>(())
+        }, |this, result, _, cx| {
             this.stage.pending_edits -= 1;
             if let Err(why) = result {
                 this.worn.clear();
@@ -113,23 +128,41 @@ impl FreshSettings {
     }
 
     fn dress_change(&mut self, next: LookSettings, window: &mut Window, cx: &mut Context<Self>) {
-        if next == self.known.look.shown {
+        self.commit_dress(next, Vec::new(), window, cx);
+    }
+
+    fn commit_dress(&mut self, next: LookSettings, clear_defaults: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if next == self.known.look.shown && clear_defaults.is_empty() {
             return;
         }
+        let changed = next != self.known.look.shown;
         let before = std::mem::replace(&mut self.known.look.shown, next.clone());
-        self.worn.push(Worn(before.clone(), next.clone()));
-        let extra = self.worn.len().saturating_sub(super::undo::MOST);
-        self.worn.drain(..extra);
-        self.can_undo(UndoOf::Theme);
+        if changed {
+            self.known.look.preview(&before, &next);
+        }
+        self.known.look.preview_clear(&clear_defaults);
+        if changed {
+            self.worn.push(Worn(before.clone(), next.clone()));
+            let extra = self.worn.len().saturating_sub(super::undo::MOST);
+            self.worn.drain(..extra);
+            self.can_undo(UndoOf::Theme);
+        }
         self.changes += 1;
         self.problem = None;
-        self.save_dress(before, next, window, cx);
+        self.save_dress(before, next, clear_defaults, window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
     }
 
     pub(super) fn reset_dress(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        const STYLE_KEYS: [&str; 18] = [
+            "look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink",
+            "look/material", "look/opacity", "look/island_opacity",
+            "look/fade", "look/fade_start", "look/fade_end", "look/fade_floor",
+            "look/fade_curve", "look/fade_toward", "look/fade_color",
+            "look/idle_dim", "look/idle_dim_seconds", "look/idle_dim_opacity",
+        ];
         let mut next = LookSettings::default();
         let current = &self.known.look.shown;
         next.face = current.face;
@@ -143,8 +176,9 @@ impl FreshSettings {
                 }
             }
         }
+        let clear_defaults = self.known.look.explicit_defaults(&STYLE_KEYS);
         self.appearance.set_all_aside();
-        self.dress_change(next, window, cx);
+        self.commit_dress(next, clear_defaults, window, cx);
     }
 
     fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
@@ -158,10 +192,35 @@ impl FreshSettings {
         self.dress_change(next, window, cx);
     }
 
+    fn reject_side(&mut self, error: crate::LookError, window: &mut Window, cx: &mut Context<Self>) {
+        let word = match error {
+            crate::LookError::InvalidColor => Word::LookBadColor,
+            crate::LookError::NonFinite | crate::LookError::OutOfRange => Word::LookRange,
+            _ => Word::LookInput,
+        };
+        let lang = Theme::of(cx).lang;
+        self.say_problem(Word::NotSaved, word.text(lang), cx);
+        self.fill(window, cx);
+        cx.notify();
+    }
+
     pub(super) fn apply_side(&mut self, side: Side, key: &str, name: String, value: Option<Value>, window: &mut Window, cx: &mut Context<Self>) {
         let mut next = self.known.look.shown.clone();
         match value {
-            Some(value) => next.change(side, |own| { crate::look::store(own, key, &value); }),
+            Some(value) => {
+                let mut current = next.on(side);
+                if let Err(error) = crate::look::validate(&current, key, &value) {
+                    self.reject_side(error, window, cx);
+                    return;
+                }
+                if !crate::look::store(&mut current, key, &value) {
+                    self.reject_side(crate::LookError::InvalidInput, window, cx);
+                    return;
+                }
+                next.change(side, |own| {
+                    *own = current;
+                });
+            }
             None => next.follow(side, &name),
         }
         self.dress_change(next, window, cx);
@@ -225,7 +284,7 @@ impl FreshSettings {
 
     pub(super) fn themed(&self, look: LookSettings, cx: &App) -> Rc<Theme> {
         let around = Theme::of(cx);
-        let face = look.face.family(&self.known.facts.fonts).map(str::to_owned);
+        let face = look.face.family(self.appearance.fonts().unwrap_or_default()).map(str::to_owned);
         Rc::new(Theme::new(&Spec {
             look: if look.is_dark(around.look == Look::Dark) { Look::Dark } else { Look::Light },
             lang: around.lang,
@@ -266,9 +325,10 @@ impl FreshSettings {
         let Some(Worn(before, after)) = self.worn.pop() else { return };
         if self.known.look.shown == after {
             self.known.look.shown.clone_from(&before);
+            self.known.look.preview(&after, &before);
         }
         self.changes += 1;
-        self.save_dress(after, before, window, cx);
+        self.save_dress(after, before, Vec::new(), window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
@@ -277,14 +337,7 @@ impl FreshSettings {
     fn colors(&self, most: usize, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
         let look = &self.known.look.shown.on(self.side_shown());
         let worn = PRESETS.iter().position(|preset| look.wears(preset));
-        let mut shown: Vec<_> = PRESETS.iter().enumerate().collect();
-        if most < PRESETS.len() {
-            shown.sort_by_key(|(_, preset)| FIRST_COLORS.iter().position(|id| *id == preset.id).unwrap_or(FIRST_COLORS.len()));
-            shown.truncate(most);
-        }
-        if let Some(at) = worn.filter(|at| *at >= most) && let Some(last) = shown.last_mut() {
-            *last = (at, &PRESETS[at]);
-        }
+        let shown = pick_colors(worn, most);
         let cards = shown.into_iter().map(|(at, preset)| {
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
             Self::dressing(LookCard::new(preset.id, say(preset.name, theme.lang), colors).picked(worn == Some(at)), Dress::Colors(preset), cx)
@@ -339,7 +392,7 @@ impl FreshSettings {
             let fade = seen.fade.map_or_else(|| vec![(0.0, base.opacity(seen.ground as f32)), (1.0, base.opacity(seen.ground as f32))], |fade| {
                 fade.stops().into_iter().map(|(at, faded)| (at as f32, base.opacity(fade.opacity(faded) as f32))).collect()
             });
-            let pane = Pane { wall: self.stage.wall_picture(), behind: self.stage.mist(seen.material), opacity: 1.0, rim: false, fade };
+            let pane = Pane { wall: self.stage.backdrop_picture(), behind: self.stage.backdrop_mist(seen.material), opacity: 1.0, rim: false, fade };
             let id = format!("fade-{}", preset.id());
             Self::dressing(LookCard::new(id, dress.name(theme.lang), colors).picked(dress.is_on(look)).pane(pane), dress, cx)
         });
@@ -354,8 +407,8 @@ impl FreshSettings {
         let cards = Material::ALL.into_iter().map(|material| {
             let dress = Dress::Material(material);
             let card = LookCard::new(material.id(), dress.name(lang), colors).picked(material == now).pane(Pane {
-                wall: self.stage.wall_picture(),
-                behind: self.stage.mist(material),
+                wall: self.stage.backdrop_picture(),
+                behind: self.stage.backdrop_mist(material),
                 opacity: material.usual_opacity() as f32,
                 rim: material == Material::Liquid,
                 fade: Vec::new(),
@@ -399,4 +452,36 @@ pub(super) fn head(id: &'static str, title: SharedString, more: Button, theme: &
         .child(Text::plain("title", title).size(Size::S).bold(true))
         .child(div().flex_1())
         .child(div().flex_none().child(more))
+}
+
+fn pick_colors(worn: Option<usize>, most: usize) -> Vec<(usize, &'static Preset)> {
+    let mut shown: Vec<_> = PRESETS.iter().enumerate().collect();
+    if most < PRESETS.len() {
+        shown.sort_by_key(|(_, preset)| FIRST_COLORS.iter().position(|id| *id == preset.id).unwrap_or(FIRST_COLORS.len()));
+        shown.truncate(most);
+    }
+    if let Some(at) = worn.filter(|at| !shown.iter().any(|(i, _)| *i == *at)) && let Some(last) = shown.last_mut() {
+        *last = (at, &PRESETS[at]);
+    }
+    shown
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn pick_colors_never_duplicates_or_hides_selected_preset() {
+        for most in [2, 3, 4, 5, PRESETS.len()] {
+            for at in 0..PRESETS.len() {
+                let shown = pick_colors(Some(at), most);
+                assert_eq!(shown.len(), most.min(PRESETS.len()));
+                let unique: HashSet<_> = shown.iter().map(|(_, preset)| preset.id).collect();
+                assert_eq!(unique.len(), shown.len(), "duplicate for {} with most={most}", PRESETS[at].id);
+                assert!(shown.iter().any(|(i, _)| *i == at), "missing {} with most={most}", PRESETS[at].id);
+            }
+        }
+    }
 }

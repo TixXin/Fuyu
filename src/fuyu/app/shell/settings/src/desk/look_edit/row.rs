@@ -5,7 +5,7 @@ use std::{
 
 use app_kit::{
     Lang,
-    form::{Control, Field, Section, Value as FormValue},
+    form::{Field, Section, Value as FormValue},
 };
 use app_shell_core::settings::{APART, LookSettings, Side};
 use gpui::SharedString;
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::{
     Fields, LookError,
-    LookError::{InvalidColor, InvalidData, InvalidInput, InvalidKey, NonFinite, OutOfRange},
+    LookError::{InvalidData, InvalidInput, InvalidKey},
 };
 use crate::{Word, look};
 
@@ -174,6 +174,28 @@ impl LookSnapshot {
         Self { raw, settings, values: Arc::default(), ..self.clone() }
     }
 
+    pub(crate) fn preview(&mut self, before: &LookSettings, after: &LookSettings) {
+        if super::apply_change(&mut self.raw, before, after, None).is_ok()
+            && let Ok(next) = Self::new(self.raw.clone())
+        {
+            *self = next;
+        }
+    }
+
+    pub(crate) fn preview_clear(&mut self, keys: &[String]) {
+        if keys.is_empty() {
+            return;
+        }
+        for key in keys {
+            if let Some(name) = key.strip_prefix(look::PREFIX) {
+                self.raw.remove(name);
+            }
+        }
+        if let Ok(next) = Self::new(self.raw.clone()) {
+            *self = next;
+        }
+    }
+
     pub fn settings(&self) -> &LookSettings {
         &self.settings
     }
@@ -259,35 +281,14 @@ pub(super) fn proposal(
     key: &str,
     value: Option<&FormValue>,
 ) -> Result<Proposal, LookError> {
-    let field = fields(original.settings()).find(|field| field.key == key).ok_or(InvalidKey)?;
     let Some(value) = value else {
+        fields(original.settings()).find(|field| field.key == key).ok_or(InvalidKey)?;
         return Ok(Proposal::Reset);
     };
-    match (&field.control, value) {
-        (Control::Color { .. }, FormValue::Text(text)) if !text.is_empty() => {
-            let digits = text.strip_prefix('#').ok_or(InvalidColor)?;
-            if digits.len() != 6 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err(InvalidColor);
-            }
-        }
-        (Control::Select { .. }, FormValue::Text(name))
-            if name.trim() != name.as_ref() || name.contains(char::is_control) =>
-        {
-            return Err(InvalidInput);
-        }
-        (Control::Slider { limits, .. } | Control::Number { limits, .. }, FormValue::Number(n)) => {
-            if !n.is_finite() {
-                return Err(NonFinite);
-            }
-            if !(limits.min..=limits.max).contains(n) {
-                return Err(OutOfRange);
-            }
-        }
-        _ => {}
-    }
+    let same_form_value = look::validate(original.settings(), key, value)?;
     let mut settings = LookSettings::default();
     if !look::store(&mut settings, key, value) {
         return Err(InvalidInput);
     }
-    Ok(Proposal::Edit { settings: Box::new(settings), same_form_value: field.control.value().as_ref() == Some(value) })
+    Ok(Proposal::Edit { settings: Box::new(settings), same_form_value })
 }

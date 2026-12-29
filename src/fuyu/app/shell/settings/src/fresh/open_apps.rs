@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 use app_kit::{
     Size, Theme,
@@ -7,12 +7,27 @@ use app_kit::{
 };
 use app_shell_core::open::apps::{add, find};
 use app_shell_native::OpenApp;
-use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window, div};
+use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window, div};
 
 use super::{FreshSettings, before::Before, kept::read};
 use crate::{Word, row};
 
 pub(super) const PAGE: &str = "yielding";
+
+#[derive(Default)]
+pub(super) struct OpenApps {
+    list: Vec<OpenApp>,
+    reading: Option<Task<()>>,
+    epoch: u64,
+}
+
+impl OpenApps {
+    fn clear(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.reading = None;
+        self.list.clear();
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum List {
@@ -32,8 +47,27 @@ impl List {
 }
 
 impl FreshSettings {
-    pub(super) fn look_at_apps(&mut self) {
-        self.open_apps = if self.at == PAGE { self.source.open_apps() } else { Vec::new() };
+    pub(super) fn look_at_apps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at != PAGE {
+            self.open_apps.clear();
+            return;
+        }
+        self.open_apps.epoch = self.open_apps.epoch.wrapping_add(1);
+        let epoch = self.open_apps.epoch;
+        let source = Arc::clone(&self.source);
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let apps = cx.background_spawn(async move { source.open_apps() }).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.at != PAGE || this.open_apps.epoch != epoch {
+                    return;
+                }
+                this.open_apps.reading = None;
+                this.open_apps.list = apps;
+                this.fill(window, cx);
+                cx.notify();
+            });
+        });
+        self.open_apps.reading = Some(task);
     }
 
     fn add_app(&mut self, list: List, app: OpenApp, window: &mut Window, cx: &mut Context<Self>) {
@@ -64,7 +98,7 @@ impl FreshSettings {
 
     fn offered_apps(&self, list: List, lang: app_kit::Lang) -> Option<Field> {
         let scenes = &self.known.island.scenes;
-        let rest: Vec<OpenApp> = self.open_apps.iter().filter(|app| match list {
+        let rest: Vec<OpenApp> = self.open_apps.list.iter().filter(|app| match list {
             List::Chosen => find(&scenes.apps, &app.process).is_none(),
             List::Never => find(&scenes.never_fullscreen, &app.process).is_none(),
         }).cloned().collect();

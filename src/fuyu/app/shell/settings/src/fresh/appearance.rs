@@ -50,6 +50,27 @@ pub(super) struct Snapshot {
 }
 
 impl Snapshot {
+    pub(super) fn preview(&mut self, before: &LookSettings, after: &LookSettings) {
+        if let Ok(snapshot) = &mut self.raw {
+            snapshot.preview(before, after);
+        }
+    }
+
+    pub(super) fn preview_clear(&mut self, keys: &[String]) {
+        if let Ok(snapshot) = &mut self.raw {
+            snapshot.preview_clear(keys);
+        }
+    }
+
+    pub(super) fn explicit_defaults(&self, keys: &[&str]) -> Vec<String> {
+        let Ok(snapshot) = &self.raw else { return Vec::new() };
+        keys.iter()
+            .copied()
+            .filter(|key| snapshot.is_explicit(key) == Ok(true) && snapshot.changed(key) == Ok(false))
+            .map(str::to_owned)
+            .collect()
+    }
+
     pub(super) fn on(&self, side: Side) -> Self {
         let raw = match &self.raw {
             Ok(raw) => Ok(raw.on(side)),
@@ -156,6 +177,10 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn fonts(&self) -> Option<&[String]> {
+        self.fonts.as_deref()
+    }
+
     pub(super) fn system_accent(&self) -> Option<u32> {
         self.comfort?.accent
     }
@@ -293,7 +318,7 @@ impl FreshSettings {
         }
         if self.appearance.hidden {
             if self.appearance.fonts.is_none() {
-                self.appearance.fonts = Some(std::mem::take(&mut self.known.facts.fonts));
+                self.appearance.fonts = Some(std::mem::take(&mut Arc::make_mut(&mut self.known.facts).fonts));
             }
             return;
         }
@@ -315,6 +340,7 @@ impl FreshSettings {
                 this.appearance.listing = false;
                 if changed && is_look(&this.at) {
                     this.fill(window, cx);
+                    cx.notify();
                 }
             });
         }).detach();

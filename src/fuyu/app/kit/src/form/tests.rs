@@ -616,3 +616,47 @@ fn a_refused_credential_goes_back_into_its_empty_box_for_another_try(cx: &mut Te
     cx.keys("enter");
     assert_eq!(log.take(), ["key Some(\"made-up\")"]);
 }
+
+#[test]
+fn items_respect_limits_above_hundred_and_files_set_clears_empty_text() {
+    assert!(!items::full(100, 150));
+    assert!(!items::full(149, 150));
+    assert!(items::full(150, 150));
+    assert!(items::full(100, 0));
+    assert!(items::full(3, 3));
+    let mut files = Control::Files { paths: vec!["/a".into()], multiple: false, folder: false };
+    files.set(&Value::Text("".into()));
+    assert_eq!(files.value(), Some(Value::Text("".into())));
+}
+
+#[gpui::test]
+fn embed_shows_loading_until_load_fails(cx: &mut TestAppContext) {
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let requests = Rc::new(RefCell::new(Vec::new()));
+    let logged = Rc::clone(&requests);
+    let cx = show(cx, move |_, cx| {
+        let form = kept.borrow_mut().get_or_insert_with(|| {
+            let fields = vec![Field::new("view", "预览", Control::Embed { revision: 1, height: 120, fallback: "加载失败".into() })];
+            let form = cx.new(|cx| Form::new(FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }, cx));
+            let logged = Rc::clone(&logged);
+            cx.subscribe(&form, move |_, event: &FormAction, _| {
+                if let FormAction::Load { key, request } = event {
+                    logged.borrow_mut().push((key.clone(), *request));
+                }
+            }).detach();
+            form
+        }).clone();
+        div().child(form)
+    });
+    cx.simulate_resize(gpui::size(gpui::px(420.0), gpui::px(300.0)));
+    cx.run_until_parked();
+    cx.need(Role::Status, "加载中");
+    assert!(cx.node(Role::Button, "重试").is_none());
+    let (key, request) = requests.borrow().last().cloned().expect("load requested");
+    let form: Entity<Form> = made.borrow().clone().expect("form created");
+    cx.update(|_, cx| form.update(cx, |form, cx| form.loaded(&key, request, None, cx)));
+    cx.run_until_parked();
+    assert!(cx.node(Role::Status, "加载中").is_none());
+    cx.need(Role::Button, "重试");
+}

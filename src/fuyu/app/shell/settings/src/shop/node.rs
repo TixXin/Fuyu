@@ -69,6 +69,10 @@ pub trait NodeManager: Send + Sync + 'static {
 
     fn cache(&self) -> NodeTask<NodeCache>;
 
+    fn prepare(&self) -> NodeTask<String> {
+        Box::pin(async { Err(NodeFailure::Unsupported) })
+    }
+
     fn import(&self, archive: PathBuf) -> NodeTask<String>;
 
     fn remove(&self, cache: &NodeCache) -> NodeTask<()>;

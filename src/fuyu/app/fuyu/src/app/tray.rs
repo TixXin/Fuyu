@@ -7,12 +7,12 @@ use app_shell_core::{
     tray::{Deed, IslandNow, IslandStep, icon_shown},
 };
 use app_shell_native::Pixels;
-use app_shell_settings::{PLUGIN_SETTINGS, Target, island_keys};
+use app_shell_settings::{PLUGIN_SETTINGS, Target, Updater, island_keys};
 use app_shell_ui::{Island, board::welcome::Action, tray::Feature};
 use gpui::{AsyncApp, Context, Window};
 
-use super::{Engine, Event, Front, Updates};
-use crate::words::Lang;
+use super::{Engine, Event, Front, Updated, Updates};
+use crate::{greeting, words::Lang};
 pub(super) use login::Login;
 pub use login::LoginEvent;
 pub(super) use quiet::Quiet;
@@ -46,6 +46,52 @@ impl Front {
     pub(super) fn pick_update(&self, version: Option<String>) {
         if let Some(updates) = &self.updates {
             updates.pick(version);
+        }
+    }
+
+    pub(super) fn sync_update_ui(&self, cx: &mut AsyncApp) {
+        let lang = self.lang.get();
+        let news = self.updates.as_ref().map(Updater::news);
+        let cue = news.as_ref().and_then(|news| greeting::update_cue(news, lang));
+        let hovers: Vec<_> = news.as_ref().and_then(|news| greeting::update_hover(news, lang)).into_iter().collect();
+        drop(self.island().update(cx, |island, window, cx| {
+            island.set_update_cue(cue, window, cx);
+            island.set_host_hovers(hovers, cx);
+        }));
+    }
+
+    pub(super) fn sync_update_lang(&self, lang: Lang, cx: &mut AsyncApp) {
+        if let Some(updates) = &self.updates {
+            updates.speak(lang == Lang::Zh);
+        }
+        self.sync_update_ui(cx);
+    }
+
+    pub(super) fn updated(&self, said: Updated, cx: &mut AsyncApp) {
+        if said == Updated::Leaving {
+            return self.hear(Event::TrayDeed(Deed::Quit), cx);
+        }
+        let waiting = self.updates.as_ref().and_then(Updates::waiting).map(Into::into);
+        cx.update(|cx| {
+            self.tray_card.update(cx, |card, cx| card.update_state(|state| state.update = waiting, cx));
+            self.settings.reload(cx);
+        });
+        self.list_in_tray();
+        self.sync_update_ui(cx);
+        let lang = self.lang.get();
+        let quieted = match &said {
+            Updated::Ready(version) | Updated::Portable(version) => {
+                self.updates.as_ref().is_some_and(|updates| updates.is_quieted(version))
+            }
+            _ => false,
+        };
+        if quieted {
+            return;
+        }
+        let summary = self.updates.as_ref().map(|u| u.summary_line(lang == Lang::Zh)).unwrap_or_default();
+        let now = app_system_base::clock::wall_ms() as f64;
+        if let Some(notice) = greeting::about_update(&said, &summary, lang, now) {
+            drop(self.island().update(cx, |island, window, cx| log::info!("about an update: {:?}", island.notify_user(notice, window, cx))));
         }
     }
 

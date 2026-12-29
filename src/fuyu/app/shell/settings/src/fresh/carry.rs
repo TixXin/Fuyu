@@ -14,6 +14,7 @@ use app_shell_core::{
     tray::TraySettings,
     wing::WingSettings,
 };
+use futures::FutureExt;
 use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, div};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -26,21 +27,116 @@ const FORMAT: u32 = 1;
 const FILE: &str = "fuyu-settings.json";
 
 type Parts = BTreeMap<String, Value>;
-type Check = fn(&Value) -> bool;
 
-fn reads<T: DeserializeOwned>(value: &Value) -> bool {
-    T::deserialize(value).is_ok()
+#[derive(Clone, Copy)]
+struct PartSpec {
+    name: &'static str,
+    word: Word,
+    clean: fn(&Value) -> Option<Value>,
+    merge: fn(Option<&Value>, &Value) -> Value,
 }
 
-const PARTS: [(&str, Word, Check); 8] = [
-    ("island", Word::CarryIsland, reads::<IslandSettings>),
-    ("look", Word::TabLook, reads::<LookSettings>),
-    ("language", Word::CarryLanguage, reads::<Language>),
-    ("notices", Word::TabNotices, reads::<Notices>),
-    ("tray", if cfg!(target_os = "macos") { Word::TabMenuBar } else { Word::TabTray }, reads::<TraySettings>),
-    ("wings", Word::TabWings, reads::<WingSettings>),
-    ("mac", Word::CarryMac, reads::<MacSettings>),
-    (GROUND, Word::CarryGround, reads::<String>),
+fn clean_with<T: DeserializeOwned + Serialize>(value: &Value, tidy: fn(T) -> T) -> Option<Value> {
+    let parsed = T::deserialize(value).ok()?;
+    serde_json::to_value(tidy(parsed)).ok()
+}
+
+fn clean_plain<T: DeserializeOwned + Serialize>(value: &Value) -> Option<Value> {
+    clean_with::<T>(value, |parsed| parsed)
+}
+
+fn clean_ground(value: &Value) -> Option<Value> {
+    let id = value.as_str()?;
+    Ground::find(id).map(|ground| Value::String(ground.id().to_owned()))
+}
+
+fn merge_direct(_: Option<&Value>, incoming: &Value) -> Value {
+    incoming.clone()
+}
+
+fn merge_unknown(was: &Value, known: &Value, incoming: &Value) -> Value {
+    let (Value::Object(was), Value::Object(known), Value::Object(incoming)) = (was, known, incoming) else {
+        return incoming.clone();
+    };
+    let mut merged = incoming.clone();
+    for (key, old_value) in was {
+        match (known.get(key), merged.get(key)) {
+            (Some(known_value), Some(new_value)) => {
+                let value = merge_unknown(old_value, known_value, new_value);
+                merged.insert(key.clone(), value);
+            }
+            (None, None) => {
+                merged.insert(key.clone(), old_value.clone());
+            }
+            _ => {}
+        }
+    }
+    Value::Object(merged)
+}
+
+fn merge_with<T: Default + Serialize + DeserializeOwned>(was: Option<&Value>, incoming: &Value) -> Value {
+    let Some(was) = was else {
+        return incoming.clone();
+    };
+    let known = T::deserialize(was)
+        .ok()
+        .and_then(|value| serde_json::to_value(value).ok())
+        .or_else(|| serde_json::to_value(T::default()).ok());
+    let Some(known) = known else {
+        return incoming.clone();
+    };
+    merge_unknown(was, &known, incoming)
+}
+
+const PARTS: [PartSpec; 8] = [
+    PartSpec {
+        name: "island",
+        word: Word::CarryIsland,
+        clean: |value| clean_with::<IslandSettings>(value, IslandSettings::cleaned),
+        merge: merge_with::<IslandSettings>,
+    },
+    PartSpec {
+        name: "look",
+        word: Word::TabLook,
+        clean: |value| clean_with::<LookSettings>(value, LookSettings::cleaned),
+        merge: merge_with::<LookSettings>,
+    },
+    PartSpec {
+        name: "language",
+        word: Word::CarryLanguage,
+        clean: clean_plain::<Language>,
+        merge: merge_direct,
+    },
+    PartSpec {
+        name: "notices",
+        word: Word::TabNotices,
+        clean: |value| clean_with::<Notices>(value, Notices::cleaned),
+        merge: merge_with::<Notices>,
+    },
+    PartSpec {
+        name: "tray",
+        word: if cfg!(target_os = "macos") { Word::TabMenuBar } else { Word::TabTray },
+        clean: |value| clean_with::<TraySettings>(value, TraySettings::cleaned),
+        merge: merge_with::<TraySettings>,
+    },
+    PartSpec {
+        name: "wings",
+        word: Word::TabWings,
+        clean: |value| clean_with::<WingSettings>(value, WingSettings::cleaned),
+        merge: merge_with::<WingSettings>,
+    },
+    PartSpec {
+        name: "mac",
+        word: Word::CarryMac,
+        clean: clean_plain::<MacSettings>,
+        merge: merge_with::<MacSettings>,
+    },
+    PartSpec {
+        name: GROUND,
+        word: Word::CarryGround,
+        clean: clean_ground,
+        merge: merge_direct,
+    },
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -55,17 +151,48 @@ pub(super) struct Carry {
     pending: Option<Sheet>,
     before: Option<Vec<(String, Option<Value>)>>,
     said: Option<(Word, Tone)>,
+    is_saving: bool,
 }
 
 impl Carry {
     pub(super) const fn has_undo(&self) -> bool {
-        self.before.is_some()
+        self.before.is_some() && !self.is_saving
     }
 }
 
-fn collect(kept: &Preferences) -> Sheet {
-    let parts = PARTS.iter().filter_map(|(part, ..)| Some(((*part).to_owned(), kept.get::<Value>(part).ok().flatten()?))).collect();
+fn default_part(part: &str, is_mac: bool) -> Option<Value> {
+    let value = match part {
+        "island" => serde_json::to_value(IslandSettings::default()),
+        "look" => serde_json::to_value(LookSettings::default()),
+        "language" => serde_json::to_value(Language::default()),
+        "notices" => serde_json::to_value(Notices::default()),
+        "tray" => serde_json::to_value(TraySettings::default()),
+        "wings" => serde_json::to_value(WingSettings::default()),
+        "mac" if is_mac => serde_json::to_value(MacSettings::for_system(true)),
+        GROUND => serde_json::to_value(Ground::default().id()),
+        _ => return None,
+    };
+    value.ok()
+}
+
+fn collect_for(kept: &Preferences, is_mac: bool) -> Sheet {
+    let parts = PARTS.iter().filter_map(|spec| {
+        if spec.name == "mac" && !is_mac {
+            return None;
+        }
+        let value = kept
+            .get::<Value>(spec.name)
+            .ok()
+            .flatten()
+            .filter(|value| (spec.clean)(value).is_some())
+            .or_else(|| default_part(spec.name, is_mac))?;
+        Some((spec.name.to_owned(), value))
+    }).collect();
     Sheet { fuyu_settings: FORMAT, version: env!("CARGO_PKG_VERSION").to_owned(), parts }
+}
+
+fn collect(kept: &Preferences) -> Sheet {
+    collect_for(kept, cfg!(target_os = "macos"))
 }
 
 fn load(path: &PathBuf) -> Result<Sheet, Word> {
@@ -78,19 +205,40 @@ fn load(path: &PathBuf) -> Result<Sheet, Word> {
     if sheet.fuyu_settings > FORMAT {
         return Err(Word::CarryNewer);
     }
-    sheet.parts.retain(|part, value| PARTS.iter().any(|(known, _, check)| known == part && check(value)));
+    let mut cleaned = Parts::new();
+    for (part, value) in std::mem::take(&mut sheet.parts) {
+        let Some(spec) = PARTS.iter().find(|spec| spec.name == part) else { continue };
+        if let Some(value) = (spec.clean)(&value) {
+            cleaned.insert(part, value);
+        }
+    }
+    sheet.parts = cleaned;
     if sheet.parts.is_empty() { Err(Word::CarryNothing) } else { Ok(sheet) }
 }
 
-fn put(kept: &Preferences, parts: Vec<(String, Option<Value>)>) -> Result<Vec<(String, Option<Value>)>, String> {
+fn put(
+    kept: &Preferences,
+    parts: Vec<(String, Option<Value>)>,
+    merge_incoming: bool,
+) -> Result<Vec<(String, Option<Value>)>, String> {
     kept.edit(|now| {
-        Ok(parts.into_iter().map(|(part, value)| {
-            let before = match value {
+        let mut before = Vec::with_capacity(parts.len());
+        for (part, value) in parts {
+            let next = match (merge_incoming, value) {
+                (true, Some(value)) => {
+                    let Some(spec) = PARTS.iter().find(|spec| spec.name == part) else { continue };
+                    let Some(cleaned) = (spec.clean)(&value) else { continue };
+                    Some((spec.merge)(now.get(&part), &cleaned))
+                }
+                (_, value) => value,
+            };
+            let old = match next {
                 Some(value) => now.insert(part.clone(), value),
                 None => now.remove(&part),
             };
-            (part, before)
-        }).collect())
+            before.push((part, old));
+        }
+        Ok(before)
     })
 }
 
@@ -153,35 +301,71 @@ impl FreshSettings {
     }
 
     fn swap_parts(&mut self, parts: Vec<(String, Option<Value>)>, is_undo: bool, cx: &mut Context<Self>) {
+        if self.carry.is_saving {
+            return;
+        }
         let kept = self.kept.clone();
+        self.carry.is_saving = true;
         self.changes += 1;
-        self.carry.pending = None;
-        self.carry.before = None;
+        if !is_undo {
+            self.carry.pending = None;
+        }
+        let previous = self.carry.before.take();
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            let done = cx.background_spawn(async move { put(&kept, parts) }).await;
-            let _ = this.update(cx, |this, cx| {
-                match done {
-                    Ok(before) => {
-                        this.carry.before = (!is_undo).then_some(before);
+        let (sent, answer) = futures::channel::oneshot::channel();
+        self.send(Box::new(move |_| {
+            let _ = sent.send(put(&kept, parts, !is_undo));
+            Ok(None)
+        }), cx);
+        let before = self.writing.clone();
+        self.writing = cx.spawn(async move |this, cx| {
+            before.await;
+            let Ok(done) = answer.await else {
+                let _ = this.update(cx, |this, cx| {
+                    this.carry.is_saving = false;
+                    this.carry.before = previous;
+                    if this.carry.before.is_some() {
                         this.can_undo(UndoOf::Carry);
-                        this.say_carry(if is_undo { Word::CarryUndone } else { Word::CarryApplied }, Tone::Good, cx);
                     }
-                    Err(why) => this.say_problem(Word::NotSaved, &why, cx),
+                    cx.notify();
+                });
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.carry.is_saving = false;
+                match done {
+                    Ok(old) => {
+                        if is_undo {
+                            this.carry.before = None;
+                            this.cannot_undo(UndoOf::Carry);
+                            this.say_carry(Word::CarryUndone, Tone::Good, cx);
+                        } else {
+                            this.carry.before = Some(old);
+                            this.can_undo(UndoOf::Carry);
+                            this.say_carry(Word::CarryApplied, Tone::Good, cx);
+                        }
+                    }
+                    Err(why) => {
+                        this.carry.before = previous;
+                        if this.carry.before.is_some() {
+                            this.can_undo(UndoOf::Carry);
+                        }
+                        this.say_problem(Word::NotSaved, &why, cx);
+                    }
                 }
                 this.ground = this.kept.get::<String>(GROUND).ok().flatten().and_then(|id| Ground::find(&id)).unwrap_or_default();
                 this.reload(cx);
             });
-        }).detach();
+        }).shared();
     }
 
     fn carry_pending(&self, sheet: &Sheet, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
-        let names = PARTS.iter().filter(|(part, ..)| sheet.parts.contains_key(*part)).map(|(_, word, _)| word.text(lang)).collect::<Vec<_>>();
+        let names = PARTS.iter().filter(|spec| sheet.parts.contains_key(spec.name)).map(|spec| spec.word.text(lang)).collect::<Vec<_>>();
         let names = names.join(if lang == Lang::Zh { "、" } else { ", " });
         let words = Word::CarryAsk.text(lang).replace("{from}", &sheet.version).replace("{parts}", &names);
         let (yes, no) = (cx.weak_entity(), cx.weak_entity());
-        let apply = Button::new("apply", Word::CarryApply.shared(lang)).style(ButtonStyle::Primary).on_press(move |_, cx| {
+        let apply = Button::new("apply", Word::CarryApply.shared(lang)).style(ButtonStyle::Primary).disabled(self.carry.is_saving).on_press(move |_, cx| {
             let _ = yes.update(cx, |this, cx| this.apply_carried(cx));
         });
         let cancel = Button::new("cancel", Word::CarryCancel.shared(lang)).style(ButtonStyle::Ghost).on_press(move |_, cx| {
@@ -205,9 +389,9 @@ impl FreshSettings {
         let import = Button::new("import", Word::CarryIn.shared(lang)).icon("download").on_press(move |_, cx| {
             let _ = load.update(cx, |this, cx| this.carry_in(cx));
         });
-        let undo = self.carry.before.is_some().then(|| Button::undo("undo-carry", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Carry, cx)).on_press(move |_, cx| {
+        let undo = self.carry.before.is_some().then(|| Button::undo("undo-carry", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Carry, cx)).disabled(self.carry.is_saving).on_press(move |_, cx| {
             let _ = back.update(cx, |this, cx| {
-                if let Some(before) = this.carry.before.take() {
+                if let Some(before) = this.carry.before.clone() {
                     this.swap_parts(before, true, cx);
                 }
             });
@@ -229,9 +413,14 @@ impl FreshSettings {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use app_kit::{Spec, Theme};
+    use gpui::TestAppContext;
     use serde_json::json;
 
     use super::*;
+    use crate::{fresh::OpenFresh, tests::source::Told};
 
     #[test]
     fn a_file_only_brings_parts_that_can_be_read_and_the_old_ones_come_back() {
@@ -243,10 +432,46 @@ mod tests {
         std::fs::write(&path, sheet.to_string()).unwrap();
         let loaded = load(&path).unwrap_or_else(|_| panic!("the file is ours"));
         assert_eq!(loaded.parts.keys().collect::<Vec<_>>(), ["look"]);
-        let before = put(&kept, loaded.parts.into_iter().map(|(part, value)| (part, Some(value))).collect()).unwrap();
+        let before = put(&kept, loaded.parts.into_iter().map(|(part, value)| (part, Some(value))).collect(), true).unwrap();
         assert_eq!(kept.get::<Value>("look").unwrap().unwrap()["font_scale"], 0.9);
-        put(&kept, before).unwrap();
+        put(&kept, before, false).unwrap();
         assert_eq!(kept.get::<Value>("look").unwrap().unwrap()["font_scale"], 1.1);
+    }
+
+    #[test]
+    fn default_export_is_self_importable_and_excludes_mac_off_macos() {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        let path = folder.path().join("exported.json");
+        let non_mac = collect_for(&kept, false);
+        assert!(!non_mac.parts.contains_key("mac"));
+        assert_eq!(non_mac.parts.len(), 7);
+        std::fs::write(&path, serde_json::to_vec_pretty(&non_mac).unwrap()).unwrap();
+        assert_eq!(load(&path).unwrap().parts.len(), 7);
+        let mac = collect_for(&kept, true);
+        assert!(mac.parts.contains_key("mac"));
+        assert_eq!(mac.parts.len(), 8);
+    }
+
+    #[test]
+    fn import_clamps_values_and_preserves_unknown_fields() {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        kept.set("look", &json!({"font_scale": 1.0, "future_key": "stay"})).unwrap();
+        kept.set("island", &json!({"panel": {"width": 600.0, "height": 400.0, "future_panel": 7}, "future_top": true})).unwrap();
+        let path = folder.path().join("out-of-range.json");
+        let sheet = json!({"fuyu_settings": 1, "version": "1.0.0", "parts": {"look": {"font_scale": 99.0}, "island": {"corner_radius": 9999.0}, "settings-ground": "unknown-ground"}});
+        std::fs::write(&path, sheet.to_string()).unwrap();
+        let loaded = load(&path).unwrap();
+        assert!(!loaded.parts.contains_key(GROUND));
+        assert_eq!(loaded.parts["look"]["font_scale"], 1.25);
+        put(&kept, loaded.parts.into_iter().map(|(part, value)| (part, Some(value))).collect(), true).unwrap();
+        let look = kept.get::<Value>("look").unwrap().unwrap();
+        assert_eq!(look["font_scale"], 1.25);
+        assert_eq!(look["future_key"], "stay");
+        let island = kept.get::<Value>("island").unwrap().unwrap();
+        assert_eq!(island["future_top"], true);
+        assert_eq!(island["panel"]["future_panel"], 7);
     }
 
     #[test]
@@ -257,5 +482,38 @@ mod tests {
             std::fs::write(&path, text).unwrap();
             assert_eq!(load(&path).err(), Some(why));
         }
+    }
+
+    #[gpui::test]
+    fn undo_keeps_snapshot_on_failure_and_clears_undo_stack_on_success(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("settings.json");
+        let kept = Preferences::open(file.clone()).0;
+        kept.set("look", &json!({"font_scale": 1.0})).unwrap();
+        cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+        let opened = OpenFresh { source: Arc::new(Told::default()), kept: kept.clone(), island: None };
+        let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(opened, window, cx));
+        cx.run_until_parked();
+        let sheet = folder.path().join("carry.json");
+        std::fs::write(&sheet, json!({"fuyu_settings": 1, "version": "1.0.0", "parts": {"look": {"font_scale": 0.9}}}).to_string()).unwrap();
+        view.update(cx, |view, cx| view.capture_carry(&sheet, true, cx));
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| view.carry.has_undo() && view.undos.contains(&UndoOf::Carry)));
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        view.update(cx, |view, cx| {
+            let before = view.carry.before.clone().unwrap();
+            view.swap_parts(before, true, cx);
+        });
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| view.carry.has_undo() && view.undos.contains(&UndoOf::Carry)));
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, "{}").unwrap();
+        view.update(cx, |view, cx| {
+            let before = view.carry.before.clone().unwrap();
+            view.swap_parts(before, true, cx);
+        });
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| !view.carry.has_undo() && !view.undos.contains(&UndoOf::Carry)));
     }
 }

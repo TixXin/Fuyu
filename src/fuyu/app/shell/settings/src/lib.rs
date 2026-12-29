@@ -56,7 +56,7 @@ pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
 pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
-pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh, quit_prompt};
+pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt};
 pub use mac::MacSettings;
 pub use pages::{
     DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
@@ -78,7 +78,10 @@ pub use store::{Entry, Store};
 pub use trouble::{
     Answer, Helper, Level, Reopen, Reporting, Safe, Searching, Step, Trouble,
 };
-pub use updates::{Last, News, Stage, Undone, Updater};
+pub use updates::{
+    Last, News, Stage, Undone, UpdateCategory, UpdateCategoryKind, UpdateChangeGroup,
+    UpdateChangeItem, UpdateChangelog, Updater,
+};
 pub use actions::{CloseWindow, MinimizeWindow, ZoomWindow};
 pub use target::Target;
 pub use words::Word;

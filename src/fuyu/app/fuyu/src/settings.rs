@@ -1,4 +1,5 @@
 mod quit;
+mod update_dialog;
 mod view_mount;
 
 use std::{
@@ -31,6 +32,7 @@ pub struct Settings {
     island: Rc<OnceCell<IslandRoute>>,
     fresh: Rc<RefCell<Fresh>>,
     quit: Rc<RefCell<quit::Prompt>>,
+    update_dialog: Rc<RefCell<update_dialog::Dialog>>,
     #[cfg(debug_assertions)]
     layout: Rc<RefCell<Option<app_shell_settings::SettingsLayout>>>,
     #[cfg(debug_assertions)]
@@ -46,6 +48,7 @@ impl Settings {
             kept,
             fresh: Rc::default(),
             quit: Rc::default(),
+            update_dialog: Rc::default(),
             #[cfg(debug_assertions)]
             layout: Rc::default(),
             #[cfg(debug_assertions)]
@@ -179,6 +182,9 @@ impl Settings {
     }
 
     fn closed(&self, id: WindowId, cx: &mut App) {
+        if self.close_update_dialog(id) {
+            return;
+        }
         if matches!(*self.quit.borrow(), quit::Prompt::Open(window) if window.window_id() == id) {
             self.quit.replace(quit::Prompt::Closed);
             return;
@@ -195,6 +201,7 @@ impl Settings {
 
     pub fn reload(&self, cx: &mut App) {
         self.connect_fresh(cx);
+        self.reload_update_dialog(cx);
         if let Some(window) = self.fresh_window() {
             drop(window.update(cx, |settings, _, cx| settings.reload(cx)));
         }

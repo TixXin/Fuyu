@@ -1,4 +1,4 @@
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc, time::{Duration, Instant}};
 
 use gpui::{AbsoluteLength, AnyElement, App, Bounds, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, TextOverflow, Window, canvas, div, point, prelude::FluentBuilder, px, transparent_black};
 
@@ -95,8 +95,24 @@ pub(crate) trait Outlined: ParentElement + Styled + Sized {
 
 impl<E: ParentElement + Styled> Outlined for E {}
 
+struct ClockOrigin(Instant);
+
+impl Global for ClockOrigin {}
+
+pub(crate) fn init_clock(cx: &mut App) {
+    if !cx.has_global::<ClockOrigin>() {
+        cx.set_global(ClockOrigin(cx.background_executor().now()));
+    }
+}
+
+pub fn monotonic(cx: &App) -> Duration {
+    let now = cx.background_executor().now();
+    let origin = cx.try_global::<ClockOrigin>().map_or(now, |kept| kept.0);
+    now.saturating_duration_since(origin)
+}
+
 pub(crate) fn clock(cx: &App) -> Duration {
-    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+    monotonic(cx)
 }
 
 pub(crate) fn by_keyboard(handle: &gpui::FocusHandle, window: &Window) -> bool {

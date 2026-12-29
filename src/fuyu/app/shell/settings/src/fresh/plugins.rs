@@ -303,7 +303,8 @@ impl FreshSettings {
         if lang != Lang::Zh {
             return title.to_lowercase();
         }
-        self.shelf.sounds.borrow_mut().entry(title.to_owned()).or_insert_with(|| crate::search::hits::sound(title)).clone()
+        let mut sounds = self.shelf.sounds.borrow_mut();
+        crate::search::hits::cached(&mut sounds, title, || crate::search::hits::sound(title)).to_owned()
     }
 
     fn plugin_bar(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {

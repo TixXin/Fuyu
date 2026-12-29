@@ -41,6 +41,7 @@ fn copy(_: &Copy, window: &mut Window, cx: &mut App) {
 }
 
 pub fn install(theme: Theme, cx: &mut App) {
+    crate::control::init_clock(cx);
     bind(cx);
     shortcut::install(cx);
     theme.install(cx);

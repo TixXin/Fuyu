@@ -23,7 +23,7 @@ fn search_and_changes_share_the_three_general_rows_in_both_languages() {
     let mut known = Known::read(&source);
     assert!(pages::Index::read(&known, Lang::Zh, &layout).1.is_empty());
     known.island_off = true;
-    known.facts.at_login = Some(AtLogin::On);
+    Arc::make_mut(&mut known.facts).at_login = Some(AtLogin::On);
     known.language = Language::English;
     for lang in [Lang::Zh, Lang::En] {
         let (mut index, changes) = pages::Index::read(&known, lang, &layout);

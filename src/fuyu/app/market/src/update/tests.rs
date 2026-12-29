@@ -27,7 +27,15 @@ fn list(version: &str, url: &str) -> String {
 }
 
 fn offer() -> Offer {
-    Offer { version: version("1.2.0"), notes: String::new(), url: URL.into(), signature: SIGNATURE.into(), companions: Default::default() }
+    Offer {
+        version: version("1.2.0"),
+        notes: String::new(),
+        published_at: None,
+        changelog: Changelog::default(),
+        url: URL.into(),
+        signature: SIGNATURE.into(),
+        companions: Default::default(),
+    }
 }
 
 #[derive(Default)]

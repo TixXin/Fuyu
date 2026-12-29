@@ -394,3 +394,57 @@ fn only_a_group_with_damaged_json_waits_for_another_start() {
     assert!(bring_from(&kept, &install).is_empty());
     assert_eq!(kept.get::<bool>(WINGS_BROUGHT).unwrap(), Some(true));
 }
+
+#[test]
+fn fill_merges_peek_and_preserves_unknown_fields() {
+    let mut parts = Map::new();
+    parts.insert(
+        ISLAND.to_owned(),
+        serde_json::json!({
+            "future_key": "keep",
+            "close_delay_ms": 0,
+            "trigger": "click",
+            "motion": { "future_motion": 1 },
+            "peek": { "wider": 60, "future_peek": true, "layout": "dual" },
+        }),
+    );
+    let old = serde_json::json!({
+        "trigger": "hover",
+        "close_delay_ms": 400.0,
+        "motion": { "speed": 1.0 },
+        "peek": { "empty": "summary", "layout": "single", "order": ["@fuyu/music#main"] },
+    });
+    fill::<IslandSettings>(&mut parts, ISLAND, old.as_object().unwrap()).unwrap();
+    assert_eq!(
+        parts[ISLAND],
+        serde_json::json!({
+            "future_key": "keep",
+            "close_delay_ms": 400.0,
+            "trigger": "click",
+            "motion": { "future_motion": 1, "speed": 1.0 },
+            "peek": { "wider": 60, "future_peek": true, "layout": "dual", "empty": "summary", "order": ["@fuyu/music#main"] },
+        })
+    );
+    let before = parts.clone();
+    let bad = serde_json::json!({ "trigger": "invalid" });
+    assert!(fill::<IslandSettings>(&mut parts, ISLAND, bad.as_object().unwrap()).is_err());
+    assert_eq!(parts, before);
+}
+
+#[test]
+fn before_display_skips_language_when_island_settings_were_brought() {
+    let computer = profile();
+    let mut document = settings::Document::empty("");
+    document.set("fuyu-locale", "en");
+    std::fs::write(computer.path().join(".fuyu").join(settings::FILE), document.to_bytes().unwrap()).unwrap();
+    let read = |name: &str| (name == OLD).then(|| computer.path().as_os_str().to_owned());
+    let install = install(false, read, None);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("settings.json");
+    std::fs::write(&file, r#"{"island_settings_brought":true}"#).unwrap();
+    before_display(file.clone(), &install);
+    assert_eq!(Preferences::open(file.clone()).0.get::<Language>(LANGUAGE), Ok(None));
+    std::fs::write(&file, "{}").unwrap();
+    before_display(file.clone(), &install);
+    assert_eq!(Preferences::open(file).0.get::<Language>(LANGUAGE), Ok(Some(Language::English)));
+}

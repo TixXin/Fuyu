@@ -551,6 +551,8 @@ pub trait Source: Send + Sync + 'static {
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
 
+    fn cancel_put(&self, _plugin: &str) {}
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         None
     }
@@ -568,6 +570,14 @@ pub trait Source: Send + Sync + 'static {
     }
 
     fn pick_update(&self, _version: Option<String>) {}
+
+    fn skip_update(&self, _version: Option<String>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn snooze_update(&self, _version: String) {}
+
+    fn open_update_dialog(&self) {}
 
     fn take_beta_updates(&self, _on: bool) -> Result<(), String> {
         Ok(())

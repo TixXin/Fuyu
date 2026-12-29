@@ -35,6 +35,7 @@ pub(super) struct Picture {
     saved_peek: Option<(Trigger, WhenEmpty)>,
     plays: u64,
     at: Rc<Cell<Point<Pixels>>>,
+    _real_sub: Option<gpui::Subscription>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -108,10 +109,10 @@ impl Island {
     pub fn picture_of(real: &Entity<Self>, cx: &mut App) -> Entity<Self> {
         let host = Rc::new(Quiet(Rc::clone(&real.read(cx).host)));
         let made = cx.new(|cx| {
-            cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx)).detach();
+            let real_sub = cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx));
             let room = Room { width: 0.0, height: 0.0 };
             let mut made = Self::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), room);
-            made.picture = Some(Picture::default());
+            made.picture = Some(Picture { _real_sub: Some(real_sub), ..Picture::default() });
             made
         });
         made.update(cx, |island, cx| island.look_like(real, cx));

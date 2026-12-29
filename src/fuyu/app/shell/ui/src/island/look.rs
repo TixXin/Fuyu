@@ -76,6 +76,7 @@ impl Island {
             scale: self.panel_scale() as f32,
             radius: (self.settings.corner_radius * self.panel_scale()) as f32,
             locked: self.is_locked(),
+            update_cue: self.update_cue(),
             glass: self.panel_material() == Material::Liquid,
         };
         let glass = panel.glass;
@@ -287,6 +288,7 @@ impl Render for Island {
                 routes: self.trail_routes(),
             };
             let drawn = bar.draw(&theme, cx);
+            let drawn = self.with_update_badge(drawn, &theme, cx);
             let drawn = self.with_lock(drawn, &theme, cx);
             let inside = dressed(&theme, scaled(self.settings.collapsed_scale, drawn));
             layer(self.bar_size().0 as f32, frame.collapsed, inside)

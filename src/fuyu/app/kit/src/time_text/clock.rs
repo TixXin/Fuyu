@@ -2,7 +2,6 @@ use std::time::Duration;
 
 use jiff::{Timestamp, tz::TimeZone};
 
-use super::system;
 use crate::words::{Lang, Word};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -29,7 +28,7 @@ const LONGEST: u64 = 365 * DAY;
 const WIDER: [u64; 3] = [HOUR, 10 * HOUR, DAY];
 
 impl Clock {
-    pub(crate) fn read(&self, now: u64, lang: Lang, zone: &TimeZone) -> Reading {
+    pub(crate) fn read(&self, now: u64, lang: Lang, zone: &TimeZone, hour12: bool) -> Reading {
         match self {
             Self::Countdown(until) => {
                 let left = until.saturating_sub(now);
@@ -46,21 +45,17 @@ impl Clock {
                 Reading { text: length(gone / SECOND, lang), next: Some(Duration::from_millis(next)) }
             }
             Self::Ago(at) => ago(*at, now, lang, zone),
-            Self::At { at, zone: own } => Reading { text: hour_minute(*at, lang, &named(own.as_deref(), zone)), next: None },
-            Self::Now { zone: own } => Reading { text: hour_minute(now, lang, &named(own.as_deref(), zone)), next: Some(Duration::from_millis(MINUTE - now % MINUTE)) },
+            Self::At { at, zone: own } => Reading { text: hour_minute(*at, lang, &named(own.as_deref(), zone), hour12), next: None },
+            Self::Now { zone: own } => Reading { text: hour_minute(now, lang, &named(own.as_deref(), zone), hour12), next: Some(Duration::from_millis(MINUTE - now % MINUTE)) },
             Self::Held(millis) => Reading { text: length(millis / SECOND, lang), next: None },
         }
     }
 
-    pub(crate) fn follows_system(&self, now: u64) -> bool {
-        match self {
-            Self::At { .. } | Self::Now { .. } => true,
-            Self::Ago(at) => now.saturating_sub(*at) >= 7 * DAY,
-            _ => false,
-        }
+    pub(crate) fn follows_system(&self, _now: u64) -> bool {
+        matches!(self, Self::At { .. } | Self::Now { .. })
     }
 
-    pub(crate) fn resized_in(&self, now: u64, lang: Lang, zone: &TimeZone) -> Option<Duration> {
+    pub(crate) fn resized_in(&self, now: u64, lang: Lang, zone: &TimeZone, hour12: bool) -> Option<Duration> {
         let wait = match self {
             Self::Countdown(until) if until.saturating_sub(now) <= DAY - SECOND => {
                 let left = until.saturating_sub(now);
@@ -73,7 +68,7 @@ impl Clock {
                 from + edge - now
             }
             Self::Now { .. } => return None,
-            _ => return self.read(now, lang, zone).next,
+            _ => return self.read(now, lang, zone, hour12).next,
         };
         Some(Duration::from_millis(wait))
     }
@@ -130,8 +125,8 @@ fn date(at: u64, now: u64, lang: Lang, zone: &TimeZone) -> String {
     }
 }
 
-pub(crate) fn hour_minute(at: u64, lang: Lang, zone: &TimeZone) -> String {
-    local(at, zone).map_or_else(|| "—".to_owned(), |at| face(at.hour(), at.minute(), system::hour12(), lang))
+pub(crate) fn hour_minute(at: u64, lang: Lang, zone: &TimeZone, hour12: bool) -> String {
+    local(at, zone).map_or_else(|| "—".to_owned(), |at| face(at.hour(), at.minute(), hour12, lang))
 }
 
 fn face(hour: i8, minute: i8, hour12: bool, lang: Lang) -> String {

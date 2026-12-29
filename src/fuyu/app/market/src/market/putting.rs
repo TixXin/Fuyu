@@ -18,14 +18,58 @@ mod tests;
 
 const TOLD_EVERY: u64 = 64 << 10;
 
+pub(super) struct Stop(tokio::sync::watch::Sender<bool>);
+
+impl Default for Stop {
+    fn default() -> Self {
+        Self(tokio::sync::watch::channel(false).0)
+    }
+}
+
+impl Stop {
+    fn cancel(&self) {
+        self.0.send_replace(true);
+    }
+
+    fn is_set(&self) -> bool {
+        *self.0.borrow()
+    }
+
+    async fn cancelled(&self) {
+        let mut seen = self.0.subscribe();
+        let _ = seen.wait_for(|&stopped| stopped).await;
+    }
+}
+
 async fn while_wanted<T>(
-    stop: Option<&AtomicBool>,
+    batch: Option<&AtomicBool>,
+    own: Option<&Stop>,
     work: impl Future<Output = Result<T, Stuck>>,
 ) -> Result<T, Stuck> {
-    let Some(stop) = stop else { return work.await };
+    if batch.is_none() && own.is_none() {
+        return work.await;
+    }
     let cancelled = async {
-        while !stop.load(Ordering::Acquire) {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+        match (batch, own) {
+            (Some(batch), Some(own)) => {
+                let wait_batch = async {
+                    while !batch.load(Ordering::Acquire) {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                };
+                tokio::select! {
+                    biased;
+                    () = own.cancelled() => {}
+                    () = wait_batch => {}
+                }
+            }
+            (None, Some(own)) => own.cancelled().await,
+            (Some(batch), None) => {
+                while !batch.load(Ordering::Acquire) {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            }
+            (None, None) => std::future::pending().await,
         }
     };
     tokio::select! {
@@ -67,6 +111,7 @@ impl From<PutError> for OfferError {
 pub(super) struct Busy<'a> {
     market: &'a Market,
     id: &'a str,
+    stop: Arc<Stop>,
 }
 
 impl Drop for Busy<'_> {
@@ -75,12 +120,20 @@ impl Drop for Busy<'_> {
         now.doing.remove(self.id);
         now.using_node.remove(self.id);
         now.retrying.remove(self.id);
+        now.cancels.remove(self.id);
         drop(now);
         (self.market.tell)();
     }
 }
 
 impl Market {
+    pub fn cancel(&self, id: &str) -> bool {
+        let stop = self.now().cancels.get(id).cloned();
+        let Some(stop) = stop else { return false };
+        stop.cancel();
+        true
+    }
+
     pub fn before_first_install(&self, id: &str, on: bool, settings: Vec<(&'static str, bool)>) {
         self.now().previous.insert(id.to_owned(), super::Previous { on, settings });
     }
@@ -94,10 +147,12 @@ impl Market {
             now.retrying.insert(id.to_owned());
         }
         now.node_failures.remove(id);
+        let stop = Arc::new(Stop::default());
+        now.cancels.insert(id.to_owned(), Arc::clone(&stop));
         now.doing.insert(id.to_owned(), Doing::Waiting);
         drop(now);
         (self.tell)();
-        Ok(Busy { market: self, id })
+        Ok(Busy { market: self, id, stop })
     }
 
     pub(super) fn does(&self, id: &str, doing: Doing) {
@@ -190,8 +245,8 @@ impl Market {
     pub async fn put_offer(&self, offer: &Offer) -> Result<String, OfferError> {
         self.review_offer(offer)?;
         let id = offer.id();
-        let _busy = self.busy(id).map_err(OfferError::Failed)?;
-        let result = self.put_in(id, Patience::User, offer.agreed(), None, None, Some(offer)).await
+        let busy = self.busy(id).map_err(OfferError::Failed)?;
+        let result = self.put_in(id, Patience::User, offer.agreed(), None, None, Some(offer), Some(&busy.stop)).await
             .map_err(OfferError::from);
         match &result {
             Err(OfferError::Failed(why)) => self.report(id, why),
@@ -211,8 +266,8 @@ impl Market {
         batch: Option<(&BatchItem, &AtomicBool)>,
         expected: Option<PluginRuntime>,
     ) -> Result<String, PutError> {
-        let _busy = self.busy(id)?;
-        let done = self.put_in(id, patience, agreed, batch, expected, None).await;
+        let busy = self.busy(id)?;
+        let done = self.put_in(id, patience, agreed, batch, expected, None, Some(&busy.stop)).await;
         match &done {
             Err(PutError::Stuck(why)) => self.report(id, why),
             Err(PutError::NeedsConfirmation) => {
@@ -256,11 +311,12 @@ impl Market {
         batch: Option<(&BatchItem, &AtomicBool)>,
         expected: Option<PluginRuntime>,
         offer: Option<&Offer>,
+        own: Option<&Stop>,
     ) -> Result<String, PutError> {
         let stop = batch.map(|(_, stop)| stop);
-        let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire));
+        let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire)) || own.is_some_and(Stop::is_set);
         if offer.is_none() && self.index().is_err() && agreed != Agreed::OnlyByItself {
-            while_wanted(stop, self.refresh()).await?;
+            while_wanted(stop, own, self.refresh()).await?;
         }
         let (index, _) = self.index()?;
         let listing = index.get(id).ok_or(Stuck::NothingNewer)?;
@@ -286,17 +342,20 @@ impl Market {
                     && self.node_program().is_none()
                     && self.allows_installed(plugin) =>
             {
-                while_wanted(stop, self.prepare_node(id)).await?;
+                while_wanted(stop, own, self.prepare_node(id)).await?;
                 self.wake_node_plugins().await;
                 return Ok(plugin.version.clone());
             }
             Err(why) => return Err(why),
         };
         let recheck = || -> Result<(), PutError> {
+            if stopped() {
+                return Err(Stuck::NothingNewer.into());
+            }
             if let Some(offer) = offer {
                 return self.review_offer(offer);
             }
-            if stopped() || installed.is_none() && (self.installed(id).is_some() || batch.is_some() && self.was_installed(id)) {
+            if installed.is_none() && (self.installed(id).is_some() || batch.is_some() && self.was_installed(id)) {
                 return Err(Stuck::NothingNewer.into());
             }
             let (current, _) = self.index()?;
@@ -309,7 +368,7 @@ impl Market {
             }
             Ok(())
         };
-        let bytes = while_wanted(stop, self.download(id, release)).await;
+        let bytes = while_wanted(stop, own, self.download(id, release)).await;
         if expected.is_some() {
             recheck()?;
         }
@@ -333,7 +392,7 @@ impl Market {
             if guarded {
                 recheck()?;
             }
-            let prepared = while_wanted(stop, self.prepare_node(id)).await;
+            let prepared = while_wanted(stop, own, self.prepare_node(id)).await;
             if guarded && prepared.is_err() {
                 recheck()?;
             }

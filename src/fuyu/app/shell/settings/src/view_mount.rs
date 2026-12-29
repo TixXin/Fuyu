@@ -28,11 +28,17 @@ pub struct ViewForm<'a> {
     form: &'a Entity<Form>,
     entries: &'a [Entry],
     typed: &'a HashMap<SharedString, Value>,
+    tables: Option<&'a HashMap<SharedString, Json>>,
 }
 
 impl<'a> ViewForm<'a> {
     pub fn new(form: &'a Entity<Form>, entries: &'a [Entry], typed: &'a HashMap<SharedString, Value>) -> Self {
-        Self { form, entries, typed }
+        Self { form, entries, typed, tables: None }
+    }
+
+    pub fn with_tables(mut self, tables: &'a HashMap<SharedString, Json>) -> Self {
+        self.tables = Some(tables);
+        self
     }
 
     fn preview(&self, entry: &Entry, block: &SettingsBlock) -> Option<Draft> {
@@ -40,9 +46,12 @@ impl<'a> ViewForm<'a> {
         let mut draft = entry.watching(&block.watch)?;
         for field in &entry.settings {
             if let Some(value) = draft.get_mut(&field.key) {
-                if let Some(typed) = self.typed.get(&spec::key(&entry.plugin, &field.key))
+                let full_key = spec::key(&entry.plugin, &field.key);
+                if let Some(typed) = self.typed.get(&full_key)
                     && let Some(now) = spec::stored(field, typed) {
                     *value = now;
+                } else if let Some(table) = self.tables.and_then(|tables| tables.get(&full_key)) {
+                    value.clone_from(table);
                 } else {
                     value.clone_from(entry.draft(field));
                 }
@@ -162,7 +171,14 @@ impl ViewMount {
         let typed = cx.subscribe_in(form, window, move |this, form, event: &FormTyped, window, cx| {
             if window.window_handle().window_id() != owner { return; }
             let Some(now) = read(this, window).filter(|now| now.form.entity_id() == form.entity_id()) else { return };
-            let Some((plugin, name)) = spec::parts(&event.key) else { return };
+            let target_key = if event.key.starts_with("record ") {
+                let probe = event.value.clone().unwrap_or_else(|| Value::Text(SharedString::default()));
+                form.read(cx).cell_edit(&event.key, &probe).map(|(key, _)| key)
+            } else {
+                Some(event.key.clone())
+            };
+            let Some(target_key) = target_key else { return };
+            let Some((plugin, name)) = spec::parts(&target_key) else { return };
             let Some(entry) = now.entries.iter().find(|entry| entry.plugin == plugin && !entry.values.failed) else { return };
             for (key, block) in entry.plugin_views() {
                 if block.kind != BlockKind::Preview || !block.watch.iter().any(|watched| watched == name) { continue; }

@@ -84,10 +84,10 @@ impl FreshSettings {
             return;
         }
         let Ok(details) = target.field.details() else { return };
-        let value = if paths.is_empty() {
-            Value::Text(SharedString::default())
-        } else if details.multiple {
+        let value = if details.multiple {
             Value::Many(paths)
+        } else if paths.is_empty() {
+            Value::Text(SharedString::default())
         } else {
             Value::Text(paths[0].clone())
         };

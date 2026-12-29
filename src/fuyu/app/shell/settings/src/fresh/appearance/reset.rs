@@ -8,6 +8,14 @@ use gpui::{Context, Entity, SharedString, Window};
 use super::{Edit, FreshSettings, LookReceipt, Notice, Request, SECONDS};
 use crate::{Word, fresh::{pages::is_look, undo::UndoOf}};
 
+pub(super) fn side_override(settings: &app_shell_core::settings::LookSettings, side: Side, name: &str) -> bool {
+    match side {
+        Side::Open => false,
+        Side::Peek => settings.when_peek.contains_key(name),
+        Side::Closed => settings.when_closed.contains_key(name) || (name == "fade" && !settings.fade_bar),
+    }
+}
+
 impl FreshSettings {
     fn editing_seconds(&self, window: &Window, cx: &Context<Self>) -> bool {
         matches!(editor_focus(window, cx), EditorFocus::Filled | EditorFocus::Empty | EditorFocus::Composing)
@@ -19,6 +27,7 @@ impl FreshSettings {
             return;
         }
         let focused = self.editing_seconds(window, cx);
+        let side = self.side_shown();
         let page = &mut self.appearance;
         let seconds = page.registered.remove(SECONDS);
         page.registered.clear();
@@ -28,13 +37,23 @@ impl FreshSettings {
         if !self.loaded || page.reading.get() {
             return;
         }
+        let side_look = look.on(side);
         let shown = Arc::new(snapshot.clone());
         let mut keys = Vec::new();
         for key in &self.rows {
-            if !page.editable(key, look) {
+            if !page.editable(key, &side_look) {
                 continue;
             }
-            let Ok(explicit) = snapshot.is_explicit(key) else { continue };
+            let apart = side != Side::Open
+                && key.strip_prefix(look::PREFIX).is_some_and(|name| APART.contains(&name));
+            let explicit = if apart {
+                key.strip_prefix(look::PREFIX).is_some_and(|name| side_override(&look.shown, side, name))
+            } else {
+                match snapshot.is_explicit(key) {
+                    Ok(explicit) => explicit,
+                    Err(_) => continue,
+                }
+            };
             page.registered.insert(key.clone(), Arc::clone(&shown));
             keys.push((key.clone(), explicit));
         }

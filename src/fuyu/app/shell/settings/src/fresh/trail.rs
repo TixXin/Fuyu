@@ -100,7 +100,7 @@ impl FreshSettings {
 
     pub(super) fn leave_gone_plugin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let facts = &self.known.facts;
-        let is_gone = !facts.cards.is_empty() && pages::plugin_of(&self.at).is_some_and(|plugin| !facts.has_plugin(plugin));
+        let is_gone = facts.trouble.is_running && pages::plugin_of(&self.at).is_some_and(|plugin| !facts.has_plugin(plugin));
         if is_gone && let Some(above) = self.parent() {
             self.walk(above.into(), window, cx);
         }

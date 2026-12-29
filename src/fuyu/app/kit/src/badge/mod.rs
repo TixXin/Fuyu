@@ -64,8 +64,14 @@ impl RenderOnce for Badge {
             let (front, back, edge) = if self.solid {
                 let front = best_on(color);
                 (front, front.opacity(0.12), front.opacity(0.45))
-            } else {
+            } else if plain {
                 (theme.colors.dim, theme.colors.hover, theme.colors.line_strong)
+            } else {
+                let wash = match self.paint {
+                    Paint::Tone(tone) => theme.wash(tone),
+                    Paint::Custom(_) => color.opacity(0.16),
+                };
+                (color, wash, color)
             };
             div()
                 .flex_none()

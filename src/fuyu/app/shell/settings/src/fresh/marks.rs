@@ -40,12 +40,13 @@ mod tests {
     #[test]
     fn a_page_is_marked_only_while_something_there_needs_a_look() {
         let mut known = Known::default();
-        known.facts.cards = vec![card("one", Status::Running), card("two", Status::Running)];
-        for card in &mut known.facts.cards {
+        let facts = std::sync::Arc::make_mut(&mut known.facts);
+        facts.cards = vec![card("one", Status::Running), card("two", Status::Running)];
+        for card in &mut facts.cards {
             card.official = true;
         }
         assert!(read(&known, Lang::En).is_empty());
-        known.facts.cards[1].status = Status::Broken { why: "x".into() };
+        std::sync::Arc::make_mut(&mut known.facts).cards[1].status = Status::Broken { why: "x".into() };
         let marks = read(&known, Lang::En);
         let mark = of(&marks, pages::PLUGIN_LIST).unwrap();
         assert_eq!((mark.count, mark.says.as_ref()), (1, "Needs attention: 1"));

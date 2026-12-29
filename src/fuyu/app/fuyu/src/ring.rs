@@ -386,6 +386,10 @@ impl Host for Desktop {
         drop(self.events.unbounded_send(Event::FreshSettings));
     }
 
+    fn update_wanted(&self, _: &mut App) {
+        drop(self.events.unbounded_send(Event::OpenUpdateDialog));
+    }
+
     fn page_order_wanted(&self, _: &mut App) {
         drop(self.events.unbounded_send(Event::PageOrder));
     }
@@ -490,6 +494,9 @@ impl Host for Desktop {
                 self.last_page.note(key.to_string());
                 let last_page = self.last_page.clone();
                 cx.background_executor().spawn(async move { last_page.save() }).detach();
+            }
+            Deed::HoverPressed { key, action } if key.as_ref() == greeting::UPDATE_HOVER_KEY => {
+                drop(self.events.unbounded_send(greeting::hover_pressed(action.as_deref())));
             }
             Deed::BannerPressed { plugin, id, action } if plugin == FUYU && id.starts_with(crate::handed::CHOOSE) => {
                 if let Ok(index) = id[crate::handed::CHOOSE.len()..].parse() {

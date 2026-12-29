@@ -1,4 +1,4 @@
-use std::{rc::Rc, time::Duration};
+use std::{rc::Rc, time::{Duration, Instant}};
 
 use gpui::{App, Entity, SharedString, Window};
 
@@ -75,31 +75,74 @@ pub(crate) fn now_ms(cx: &App) -> u64 {
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
 }
 
-#[derive(Default)]
 struct Wake {
-    due: Option<u64>,
-    _walking: Option<gpui::Task<()>>,
+    due: Option<Instant>,
+    paused: bool,
+    walking: Option<gpui::Task<()>>,
+    _watch: gpui::Subscription,
+}
+
+impl Wake {
+    fn new(window: &mut Window, cx: &mut gpui::Context<Self>) -> Self {
+        let watch = cx.observe_window_visibility(window, |wake, visibility, _, cx| {
+            if !visibility.is_visible() {
+                let had = wake.due.is_some() || wake.walking.is_some();
+                wake.due = None;
+                wake.walking = None;
+                if had {
+                    wake.paused = true;
+                }
+            } else if wake.paused {
+                wake.paused = false;
+                cx.notify();
+            }
+        });
+        Self { due: None, paused: false, walking: None, _watch: watch }
+    }
 }
 
 pub(crate) fn wake_in(id: impl Into<gpui::ElementId>, wait: Option<Duration>, window: &mut Window, cx: &mut App) {
-    let wake = window.use_keyed_state(id, cx, |_, _| Wake::default());
+    let wake = window.use_keyed_state(id, cx, Wake::new);
     let Some(wait) = wait else {
-        return wake.update(cx, |wake, _| *wake = Wake::default());
+        return wake.update(cx, |wake, _| {
+            wake.due = None;
+            wake.paused = false;
+            wake.walking = None;
+        });
     };
-    let now = now_ms(cx);
-    let due = now.saturating_add(u64::try_from(wait.as_millis()).unwrap_or(u64::MAX)).max(now + 1);
+    if !window.is_visible() {
+        return wake.update(cx, |wake, _| {
+            wake.due = None;
+            wake.paused = true;
+            wake.walking = None;
+        });
+    }
+    let now = cx.background_executor().now();
+    let step = wait.max(Duration::from_millis(1));
+    let Some(due) = now.checked_add(step) else {
+        return wake.update(cx, |wake, _| {
+            wake.due = None;
+            wake.paused = false;
+            wake.walking = None;
+        });
+    };
     if wake.read(cx).due.is_some_and(|set| set > now && set <= due) {
         return;
     }
     let weak = wake.downgrade();
     let task = cx.spawn(async move |cx| {
-        cx.background_executor().timer(Duration::from_millis(due - now)).await;
+        cx.background_executor().timer(due.saturating_duration_since(now)).await;
         let _ = weak.update(cx, |wake, cx| {
             wake.due = None;
+            wake.walking = None;
             cx.notify();
         });
     });
-    wake.update(cx, |wake, _| *wake = Wake { due: Some(due), _walking: Some(task) });
+    wake.update(cx, |wake, _| {
+        wake.due = Some(due);
+        wake.paused = false;
+        wake.walking = Some(task);
+    });
 }
 
 impl Amount {
@@ -145,5 +188,32 @@ mod tests {
         assert_eq!(span_wait(0, 1000, 10), Some(FEWEST));
         assert_eq!(span_wait(0, 86_400_000, 10), Some(MOST));
         assert_eq!(span_wait(0, 1000, 990), Some(Duration::from_millis(10)));
+    }
+
+    #[gpui::test]
+    fn wake_pauses_while_hidden_and_resumes_when_visible(cx: &mut gpui::TestAppContext) {
+        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+        use gpui::{WindowVisibility, div};
+        use crate::testing::show;
+
+        let drawn = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&drawn);
+        let cx = show(cx, move |window, cx| {
+            count.fetch_add(1, Ordering::SeqCst);
+            wake_in("probe", Some(Duration::from_secs(10)), window, cx);
+            div()
+        });
+        cx.simulate_visibility_change(WindowVisibility::Hidden);
+        let paused = drawn.load(Ordering::SeqCst);
+        cx.executor().advance_clock(Duration::from_secs(30));
+        cx.run_until_parked();
+        assert_eq!(drawn.load(Ordering::SeqCst), paused);
+        cx.simulate_visibility_change(WindowVisibility::Visible);
+        cx.run_until_parked();
+        let resumed = drawn.load(Ordering::SeqCst);
+        assert!(resumed > paused);
+        cx.executor().advance_clock(Duration::from_secs(10));
+        cx.run_until_parked();
+        assert!(drawn.load(Ordering::SeqCst) > resumed);
     }
 }

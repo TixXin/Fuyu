@@ -11,6 +11,7 @@ const INSET: f32 = 10.0;
 pub(super) struct Corner {
     pub(super) stamp: u64,
     pub(super) child: Option<AnyElement>,
+    pub(super) idle: Option<AnyElement>,
 }
 
 struct Passing {
@@ -24,7 +25,7 @@ struct Passing {
 
 impl RenderOnce for Corner {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { stamp, child } = self;
+        let Self { stamp, child, idle } = self;
         let state = window.use_keyed_state("corner", cx, |_, _| Passing { stamp, is_due: false, is_up: false, is_held: false, along: Tween::new(0.0), wait: None });
         let shown = state.update(cx, |state, cx| {
             if state.stamp != stamp {
@@ -40,7 +41,7 @@ impl RenderOnce for Corner {
             state.along.now(window, cx)
         });
         let theme = Theme::of(cx);
-        div().children(child.filter(|_| shown > 0.0).map(|child| {
+        let bubble = child.filter(|_| shown > 0.0).map(|child| {
             div()
                 .id("corner")
                 .absolute()
@@ -62,7 +63,25 @@ impl RenderOnce for Corner {
                     });
                 })
                 .child(child)
-        }))
+        });
+        let shown_item = bubble.or_else(|| idle.map(|idle| {
+            div()
+                .id("corner-idle")
+                .absolute()
+                .top(unit(INSET))
+                .right(unit(INSET))
+                .occlude()
+                .flex()
+                .items_center()
+                .p(unit(2.0))
+                .rounded_full()
+                .bg(theme.colors.base)
+                .shadow(vec![theme.sheet_rim()])
+                .opacity(0.75)
+                .hover(|style| style.opacity(1.0))
+                .child(idle)
+        }));
+        div().children(shown_item)
     }
 }
 

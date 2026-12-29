@@ -17,6 +17,7 @@ pub(super) struct PluginForm {
     pub(super) options: OptionLoad,
     pub(super) kernel: Option<Arc<Kernel>>,
     typed: HashMap<SharedString, Value>,
+    table_drafts: HashMap<SharedString, serde_json::Value>,
     _run: Subscription,
     _reset: Subscription,
     _listening: Subscription,
@@ -28,18 +29,19 @@ impl PluginForm {
     ) -> Self {
         let mount = ViewMount::subscribe(form, window, cx, |this, _| {
             pages::plugin_of(&this.at)?;
-            Some(ViewForm::new(&this.form, &this.known.facts.entries, &this.plugin_form.typed))
+            Some(ViewForm::new(&this.form, &this.known.facts.entries, &this.plugin_form.typed)
+                .with_tables(&this.plugin_form.table_drafts))
         });
         let options = OptionLoad::subscribe(form, window, cx, |this, _| {
             let plugin = pages::plugin_of(&this.at).filter(|_| this.loaded)?;
             let installed = this.option_problem(plugin).is_none();
-            Some(OptionForm::new(&this.form, &mut this.known.facts.entries, plugin)?.installed(installed))
+            Some(OptionForm::new(&this.form, &mut Arc::make_mut(&mut this.known.facts).entries, plugin)?.installed(installed))
         }, FreshSettings::fill);
         if let Some(kernel) = &kernel {
             options.connect_kernel(Arc::clone(kernel), cx);
         }
         Self {
-            mount, options, kernel, typed: HashMap::new(),
+            mount, options, kernel, typed: HashMap::new(), table_drafts: HashMap::new(),
             _run: cx.subscribe_in(form, window, FreshSettings::run_plugin_action),
             _reset: cx.subscribe_in(form, window, FreshSettings::form_reset),
             _listening: cx.subscribe_in(form, window, FreshSettings::keys_listening),
@@ -118,7 +120,7 @@ impl FreshSettings {
             return;
         };
         let runs = self.known.facts.card(&plugin).is_some_and(|card| supports_runtime(card.runtime));
-        let Some(entry) = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
+        let Some(entry) = Arc::make_mut(&mut self.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
         let Some(block) = entry.values.blocks.iter().find(|block| block.id == id && block.kind == BlockKind::Action) else { return };
         if !runs || !entry.values.running || entry.values.busy.contains_key(&id) {
             return;
@@ -131,7 +133,7 @@ impl FreshSettings {
         cx.spawn_in(window, async move |this, cx| {
             let done = kernel.command(&plugin, &command, None).await.is_ok();
             let _ = this.update_in(cx, |this, window, cx| {
-                if let Some(entry) = this.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) {
+                if let Some(entry) = Arc::make_mut(&mut this.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin) {
                     entry.values.busy.remove(&id);
                     entry.values.results.insert(id, done);
                 }
@@ -235,6 +237,8 @@ impl FreshSettings {
                     None => self.plugin_form.typed.remove(&event.key),
                 };
                 self.plugin_typed(event, cx);
+            } else {
+                self.plugin_form.table_drafts = self.plugin_edit.preview_tables(&self.known.facts.entries);
             }
             if before != self.plugin_edit.has_input(&event.key) && self.options_watch(&event.key) {
                 self.fill(window, cx);
@@ -261,6 +265,7 @@ impl FreshSettings {
         }
         self.check_tables();
         self.show_tables();
+        self.plugin_form.table_drafts = self.plugin_edit.preview_tables(&self.known.facts.entries);
         let lang = app_kit::Theme::of(cx).lang;
         let mut made = FormSpec::default();
         if let Some(plugin) = pages::plugin_of(&self.at) {
@@ -271,6 +276,10 @@ impl FreshSettings {
                 section.title = SharedString::default();
             }
             self.plugin_fields(&mut made, lang);
+            made.search = made.sections.iter()
+                .flat_map(|section| &section.fields)
+                .filter(|field| !matches!(field.control, app_kit::form::Control::Group { .. }) && !field.key.starts_with(' '))
+                .count() > 16;
         } else if pages::is_notices(&self.at) {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
             made.sections = notices::on_page(self.notices.sections(&self.known.notices, lang), &self.at, lang);

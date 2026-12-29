@@ -32,7 +32,7 @@
 
 ## 验证
 
-- **开发中不跑任何测试，推 PR 时才跑**（用户定，Windows 和 Mac 一样）：改代码时、提交前都不跑 `pnpm test:changed`、`pnpm test`、`pnpm test:regression`、`cargo test`，也不跑 `pnpm check`、`pnpm verify`、`pnpm build`、`pnpm build:exe`、`pnpm mq:try`，除非用户点名。测试会占满机器，用户自己开 `pnpm dev:next` 都要排队。测试由 PR 的 CI 跑，下一条列的几种情况再由推手跑 `pnpm mq:verify`。子目录规则、skill、文档和简报里写的「提交前跑测试」都以这条为准。
+- **开发中不跑任何测试，推 PR 时才跑**（用户定，Windows 和 Mac 一样）：改代码时、提交前都不跑 `pnpm test:changed`、`pnpm test`、`pnpm test:regression`、`cargo test`，也不跑 `pnpm check`、`pnpm verify`、`pnpm build`、`pnpm build:exe`、`pnpm mq:try`，除非用户点名。测试会占满机器，用户自己开 `pnpm dev:next` 都要排队。改 `src/fuyu/` 完工提交前，若用户正开着 `pnpm dev:next`，先读 `src/fuyu/app/target/dev/last-build.log` 把落在自己改动上的编译错误和警告修干净再交（细则见 `src/fuyu/AGENTS.md`「编译和测试」）。测试由 PR 的 CI 跑，下一条列的几种情况再由推手跑 `pnpm mq:verify`。子目录规则、skill、文档和简报里写的「提交前跑测试」都以这条为准。
 - **常规改动靠 PR 的 CI 把关**（用户定）：推手用 `pnpm mq:land --yes --unverified --upto <提交>` 推，不先跑本地全量验证。这一批改了旧版（`src/desktop/tauri/`）的 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities），或者是发版时，才先跑 `pnpm mq:verify`（在 `../Fuyu-verify` 跑 `pnpm verify`、回归页、`build:exe` 与 try CI；挂了修好再验，可 `--only <项>`、`--pages <词…>` 重跑挂项）。本地验证一台只能排一个、一次 20–40 分钟，是合入卡住的主因。
 - **等结果在前台等**：等 `pnpm heavy`、CI、`mq:wait` 时用前台命令或 Monitor 等到出结果，不放后台后结束回合；每结束一个回合都会叫醒派活的会话，白耗额度。
 - **推时修了别的会话的提交**，用 SendMessage 告知对方改了什么、为什么（找不到就 `pnpm tasks note <任务> "<内容>"`）。

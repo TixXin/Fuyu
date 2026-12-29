@@ -1,7 +1,7 @@
 pub(crate) mod clock;
 pub(crate) mod system;
 
-use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
+use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
 pub use clock::Clock;
 
@@ -43,15 +43,41 @@ impl TimeText {
     }
 }
 
+struct ZoneWatch {
+    _subs: [Subscription; 2],
+}
+
+pub fn refresh_zone(cx: &mut App) -> bool {
+    system::refresh(cx)
+}
+
+pub(crate) fn watch_zone(window: &mut Window, cx: &mut App) {
+    let _ = window.use_keyed_state("time-zone-watch", cx, |window, cx| {
+        let on_active = cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() && system::refresh(cx) {
+                window.refresh();
+            }
+        });
+        let on_visible = window.observe_window_visibility(|visibility, window, cx| {
+            if visibility.is_visible() && system::refresh(cx) {
+                window.refresh();
+            }
+        });
+        ZoneWatch { _subs: [on_active, on_visible] }
+    });
+}
+
 pub(crate) fn read(id: impl Into<gpui::ElementId>, clock: &Clock, theme: &Theme, window: &mut Window, cx: &mut App) -> SharedString {
     said(id, clock, false, theme, window, cx)
 }
 
 fn said(id: impl Into<gpui::ElementId>, clock: &Clock, measured: bool, theme: &Theme, window: &mut Window, cx: &mut App) -> SharedString {
-    let zone = clock::named(theme.zone.as_deref(), &system::zone());
+    watch_zone(window, cx);
+    let current = system::cached(cx);
+    let zone = clock::named(theme.zone.as_deref(), &current.zone);
     let now = now_ms(cx);
-    let reading = clock.read(now, theme.lang, &zone);
-    let next = if measured { clock.resized_in(now, theme.lang, &zone) } else { reading.next };
+    let reading = clock.read(now, theme.lang, &zone, current.hour12);
+    let next = if measured { clock.resized_in(now, theme.lang, &zone, current.hour12) } else { reading.next };
     let next = if clock.follows_system(now) { Some(next.map_or(system::RECHECK, |next| next.min(system::RECHECK))) } else { next };
     wake_in(id, next.map(clock::capped), window, cx);
     reading.text.into()

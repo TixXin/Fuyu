@@ -36,6 +36,7 @@ mod plugin_edit;
 mod plugins;
 mod route;
 mod save_issues;
+mod shortcuts;
 mod size;
 mod themes;
 mod topics;
@@ -44,6 +45,8 @@ mod toolbar;
 mod turning;
 mod trouble;
 mod undo;
+mod update_dialog;
+mod update_words;
 mod ways;
 #[cfg(test)]
 mod tests;
@@ -51,6 +54,7 @@ mod tests;
 pub use about::quit_prompt;
 pub use layout::SettingsLayout;
 pub use place::SettingsPlace;
+pub use update_dialog::{UpdateDialog, open_update_dialog};
 
 use std::{
     cell::Cell,
@@ -143,6 +147,7 @@ pub struct FreshSettings {
     curves_open: bool,
     shelf: Shelf,
     places: places::Places,
+    shortcuts: shortcuts::Shortcuts,
     form: Entity<Form>,
     plugin_form: changes::PluginForm,
     command_keys: command_keys::State,
@@ -156,7 +161,7 @@ pub struct FreshSettings {
     touched: Entity<Table>,
     worn: Vec<themes::Worn>,
     tried: Option<themes::Dress>,
-    open_apps: Vec<app_shell_native::OpenApp>,
+    open_apps: open_apps::OpenApps,
     busy: HashMap<String, bool>,
     problem: Option<changes::Problem>,
     changes: u64,
@@ -231,6 +236,7 @@ impl FreshSettings {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if !window.is_window_active() {
                     this.stop_replay();
+                    this.stop_shortcut_listen(window, cx);
                     this.end_act(window, cx);
                     this.stage.drop_pull(cx);
                     this.turn_stage(window, cx);
@@ -283,6 +289,7 @@ impl FreshSettings {
             curves_open: false,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
+            shortcuts: shortcuts::Shortcuts::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
             beside: plugin_beside::Beside::new(window, cx),
             command_keys: command_keys::State::default(),
@@ -296,7 +303,7 @@ impl FreshSettings {
             touched: cx.new(|cx| Table::new(TableSpec { sort: plugin_trail::sorted_first(), ..TableSpec::default() }, cx)),
             worn: Vec::new(),
             tried: None,
-            open_apps: Vec::new(),
+            open_apps: open_apps::OpenApps::default(),
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -329,6 +336,7 @@ impl FreshSettings {
         made.market.view = made.kept.get(plugins::views::MARKET_VIEW).ok().flatten().unwrap_or_default();
         made.market.group = made.kept.get(plugins::views::MARKET_GROUP).ok().flatten().unwrap_or_default();
         made.stage.tour_off = made.kept.get(demo::TOUR_OFF).ok().flatten().unwrap_or_default();
+        made.stage.load_layouts(&made.kept);
         made.turn_stage(window, cx);
         made.tour(window, cx);
         made.reload(cx);
@@ -348,8 +356,8 @@ impl FreshSettings {
         self.appearance.begin_read();
         cx.spawn(async move |this, cx| {
             writing.await;
-            let (known, bar_error) = cx.background_spawn(async move {
-                (Known::read(&*source).checked(&kept), source.island().1.is_some())
+            let (known, bar_error, bar_layouts) = cx.background_spawn(async move {
+                (Known::read(&*source).checked(&kept), source.island().1.is_some(), home::load_layouts(&kept))
             }).await;
             let _ = window.update(cx, |_, window, cx| {
                 this.update(cx, |this, cx| {
@@ -360,6 +368,7 @@ impl FreshSettings {
                         this.reload(cx);
                         return;
                     }
+                    this.stage.set_layouts(bar_layouts);
                     if this.stage.original.is_none() {
                         this.stage.original = Some(known.look.shown.clone());
                     }
@@ -369,7 +378,7 @@ impl FreshSettings {
                     }
                     this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
-                    this.plugin_edit.reloaded(request);
+                    this.plugin_edit.reloaded(request, &this.known, &known);
                     let before = std::mem::replace(&mut this.known, known);
                     this.known.same_draft(&before);
                     if !std::mem::replace(&mut this.loaded, true) {
@@ -434,6 +443,7 @@ impl FreshSettings {
             let offset = self.trail.hold(&self.at, &to, self.scroll.offset().y, goes_in);
             let is_deep = [&self.at, &to].into_iter().any(|page| pages::is_deep(page));
             let left = std::mem::replace(&mut self.at, to);
+            self.enter_shortcuts(&self.at.clone(), &left, window, cx);
             if !stays || is_deep {
                 self.trail.left((left, origin));
             }
@@ -442,7 +452,7 @@ impl FreshSettings {
                 self.left_page();
             }
             self.restoration_page(cx);
-            self.look_at_apps();
+            self.look_at_apps(window, cx);
             self.problem = None;
             if !stays {
                 self.arrive.start(deeper, cx);
@@ -528,6 +538,17 @@ impl FreshSettings {
             cx.stop_propagation();
             return;
         }
+        let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
+        if command && held.number_of_modifiers() == 1 && key.eq_ignore_ascii_case("z")
+            && !event.is_held && !window.default_prevented() && !cx.has_active_drag() && !DragOut::is_on(cx)
+            && !self.asking_quit && !self.options && !self.sides.read(cx).is_drawer_open()
+            && pages::is_tab(&self.at) && self.tab_undoable()
+            && matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
+        {
+            self.undo_tab(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.window_key(event, window, cx) {
             cx.stop_propagation();
             return;
@@ -589,7 +610,7 @@ impl FreshSettings {
         let settings = if self.bare && self.loaded {
             self.beside.is_bare().then(|| Text::plain("none", Word::NoPluginSettings.shared(lang)).paint(Tone::Dim).into_any_element())
         } else {
-            Some(self.form.clone().into_any_element())
+            Some(Form::in_scroll(&self.form, &self.scroll).into_any_element())
         };
         let latest = self.topic_feedback(theme, cx);
         let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };
@@ -631,6 +652,7 @@ impl Render for FreshSettings {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
             self.places.speak(theme.lang, window, cx);
+            self.shortcuts.speak(theme.lang, window, cx);
             self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);
             self.fill(window, cx);

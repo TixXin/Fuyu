@@ -174,6 +174,10 @@ pub(super) fn is_shortcuts(page: &str) -> bool {
     matches!(page, SHORTCUTS | PLUGIN_KEYS)
 }
 
+pub(super) fn is_shortcut_area(page: &str) -> bool {
+    matches!(page, SHORTCUTS | PLUGIN_KEYS | WINDOW_KEYS)
+}
+
 pub(super) fn has_above(page: &str) -> bool {
     !is_tab(page) || is_deep(page)
 }
@@ -220,7 +224,7 @@ pub(super) fn top_of(page: &str) -> &str {
 }
 
 pub(super) fn is_same_place(one: &str, other: &str) -> bool {
-    one == other || is_tab(one) && is_tab(other)
+    one == other || is_tab(one) && is_tab(other) || is_shortcut_area(one) && is_shortcut_area(other)
 }
 
 pub(super) fn stays(page: &str, key: &str) -> bool {

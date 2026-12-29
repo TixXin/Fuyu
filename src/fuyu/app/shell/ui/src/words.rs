@@ -45,6 +45,7 @@ words! {
     Open: "展开浮屿", "Open Fuyu";
     Fold: "收起", "Close";
     Settings: "设置", "Settings";
+    UpdateAvailable: "查看更新", "View update";
     PauseNotices: "暂停提醒", "Pause notifications";
     ResumeNotices: "恢复提醒", "Resume notifications";
     PauseDuringQuiet: "勿扰中，可手动暂停", "Do Not Disturb is on. Pause manually";

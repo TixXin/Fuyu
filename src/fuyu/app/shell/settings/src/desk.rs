@@ -15,6 +15,8 @@ pub(crate) mod plugin_switch;
 mod plugin_state;
 pub(crate) mod save_issues;
 mod secrets;
+mod updates;
+mod wing_edit;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
@@ -36,7 +38,7 @@ use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
-    wing::{Side, WingEdge, WingSettings},
+    wing::WingSettings,
 };
 use app_shell_ui::restoration::Subscription;
 use fuyu_api::{Manifest, Point, Words};
@@ -76,7 +78,7 @@ struct RegisteredSeller {
 }
 
 pub struct Desk {
-    kept: Preferences,
+    pub(crate) kept: Preferences,
     restoration: std::sync::OnceLock<Box<dyn Fn() -> Option<Subscription> + Send + Sync>>,
     save_issues: crate::SaveIssues,
     widget_targets: crate::widget_target::Openings,
@@ -90,7 +92,7 @@ pub struct Desk {
     granted_seen: Mutex<Option<Vec<(&'static str, State)>>>,
     helper: Mutex<Option<Arc<dyn Helper>>>,
     seller: Mutex<Option<RegisteredSeller>>,
-    updater: Mutex<Option<Arc<dyn Updater>>>,
+    updates: updates::UpdateSlot,
 }
 
 impl Desk {
@@ -110,9 +112,11 @@ impl Desk {
             granted_seen: Mutex::new(None),
             helper: Mutex::new(None),
             seller: Mutex::new(None),
-            updater: Mutex::new(None),
+            updates: Default::default(),
         }
     }
+
+    pub fn update_dialog_ready(&self, open: impl Fn() + Send + Sync + 'static) { self.updates.set_dialog(open); }
 
     pub fn restoration_ready(&self, subscribe: impl Fn() -> Option<Subscription> + Send + Sync + 'static) {
         self.restoration.get_or_init(|| Box::new(subscribe));
@@ -162,13 +166,8 @@ impl Desk {
         helper.clone()
     }
 
-    pub fn updates_ready(&self, updater: Arc<dyn Updater>) {
-        *self.updater.lock().unwrap_or_else(PoisonError::into_inner) = Some(updater);
-    }
-
-    fn updater(&self) -> Option<Arc<dyn Updater>> {
-        self.updater.lock().unwrap_or_else(PoisonError::into_inner).clone()
-    }
+    pub fn updates_ready(&self, updater: Arc<dyn Updater>) { self.updates.set_updater(updater); }
+    fn updater(&self) -> Option<Arc<dyn Updater>> { self.updates.updater() }
 
     pub fn market_ready(&self, seller: Arc<dyn Seller>) {
         let reader = Arc::clone(&seller).shop_reader();
@@ -539,16 +538,7 @@ impl Source for Desk {
     }
 
     fn set_wings(&self, settings: &WingSettings) -> Result<Option<PathBuf>, String> {
-        let (kept, _) = self.wings();
-        let mut settings = settings.clone();
-        for edge in WingEdge::BOTH {
-            let on = settings.side(edge).on;
-            *settings.side_mut(edge) = Side {
-                on,
-                ..kept.side(edge).clone()
-            };
-        }
-        self.kept.replace(WINGS, &settings)
+        wing_edit::save(&self.kept, settings)
     }
 
     fn tray_cards(&self) -> Vec<Offer> {
@@ -716,6 +706,10 @@ impl Source for Desk {
         })
     }
 
+    fn cancel_put(&self, plugin: &str) {
+        if let Ok(seller) = self.seller() { seller.cancel_put(plugin); }
+    }
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         let reader = self.seller.lock().unwrap_or_else(PoisonError::into_inner).as_ref()?.reader.clone()?;
         Some(reader.read())
@@ -734,15 +728,11 @@ impl Source for Desk {
         self.seller()?.update_by_itself(on)
     }
 
-    fn pick_update(&self, version: Option<String>) {
-        if let Some(updater) = self.updater() {
-            updater.pick(version);
-        }
-    }
-
-    fn take_beta_updates(&self, on: bool) -> Result<(), String> {
-        self.updater().map_or(Ok(()), |updater| updater.take_betas(on))
-    }
+    fn pick_update(&self, version: Option<String>) { self.updates.pick(version); }
+    fn skip_update(&self, version: Option<String>) -> Result<(), String> { self.updates.skip(version) }
+    fn snooze_update(&self, version: String) { self.updates.snooze(version); }
+    fn open_update_dialog(&self) { self.updates.open_dialog(); }
+    fn take_beta_updates(&self, on: bool) -> Result<(), String> { self.updates.take_betas(on) }
 
     fn take_betas(&self, plugin: &str, on: bool) -> Result<(), String> {
         self.seller()?.take_betas(plugin, on)

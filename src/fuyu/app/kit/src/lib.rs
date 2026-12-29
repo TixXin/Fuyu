@@ -77,11 +77,11 @@ mod words;
 
 pub use arrive::Arrive;
 pub use assets::{Assets, has_icon, icon_names};
-pub use control::{Choose, Cut, Draw, Opt, Press, Tip};
+pub use control::{Choose, Cut, Draw, Opt, Press, Tip, monotonic};
 pub use drag_out::DragOut;
 pub use live::{Amount, Live, Pace};
 pub use paste_hold::hold_while_pasting;
-pub use shortcut::{Keys, measuring, on_escape_after_confirmation};
+pub use shortcut::{Catch, Keys, catch as catch_keys, measuring, on_escape_after_confirmation};
 pub use smaller::smaller;
 pub use stage::{install, stage};
 pub use theme::{Ground, Look, Motion, Paint, Palette, PopupStack, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, glassy, hex, legible, lively, openings, over, scope, unit, with_latin_letters};

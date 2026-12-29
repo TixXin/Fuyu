@@ -38,12 +38,93 @@ pub struct Undone {
     pub installed: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum UpdateCategoryKind {
+    Added,
+    Improved,
+    Fixed,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UpdateChangeItem {
+    pub title: String,
+    pub detail: String,
+    pub platforms: Vec<String>,
+    pub path: String,
+    pub default_off: bool,
+    pub highlight: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UpdateChangeGroup {
+    pub name: String,
+    pub items: Vec<UpdateChangeItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateCategory {
+    pub kind: UpdateCategoryKind,
+    pub groups: Vec<UpdateChangeGroup>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UpdateChangelog {
+    pub summary: String,
+    pub notice: String,
+    pub categories: Vec<UpdateCategory>,
+    pub known_issues: Vec<String>,
+}
+
+impl UpdateChangelog {
+    pub fn is_empty(&self) -> bool {
+        self.categories.iter().all(|cat| cat.groups.iter().all(|group| group.items.is_empty()))
+            && self.summary.trim().is_empty()
+            && self.known_issues.is_empty()
+    }
+
+    pub fn counts(&self) -> (usize, usize, usize) {
+        let mut counts = (0, 0, 0);
+        for cat in &self.categories {
+            let total: usize = cat.groups.iter().map(|group| group.items.len()).sum();
+            match cat.kind {
+                UpdateCategoryKind::Added => counts.0 += total,
+                UpdateCategoryKind::Improved => counts.1 += total,
+                UpdateCategoryKind::Fixed => counts.2 += total,
+            }
+        }
+        counts
+    }
+
+    pub fn summary_line(&self, lang: Lang) -> String {
+        let (added, improved, fixed) = self.counts();
+        let mut parts = Vec::new();
+        match lang {
+            Lang::Zh => {
+                if added > 0 { parts.push(format!("{added} 项新功能")); }
+                if improved > 0 { parts.push(format!("{improved} 项改进")); }
+                if fixed > 0 { parts.push(format!("{fixed} 项修复")); }
+            }
+            Lang::En => {
+                if added > 0 { parts.push(format!("{added} new")); }
+                if improved > 0 { parts.push(format!("{improved} improved")); }
+                if fixed > 0 { parts.push(format!("{fixed} fixed")); }
+            }
+        }
+        parts.join(" · ")
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct News {
     pub stage: Stage,
     pub beta: bool,
     pub last: Last,
     pub undone: Option<Undone>,
+    pub published_at: Option<String>,
+    pub changelog: UpdateChangelog,
+    pub skipped: Option<String>,
+    pub snoozed: bool,
+    pub progress: Option<u8>,
 }
 
 pub trait Updater: Send + Sync + 'static {
@@ -52,6 +133,12 @@ pub trait Updater: Send + Sync + 'static {
     fn pick(&self, version: Option<String>);
 
     fn take_betas(&self, on: bool) -> Result<(), String>;
+
+    fn skip(&self, _version: Option<String>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn snooze(&self, _version: String) {}
 }
 
 fn status(words: String, tone: Tone) -> Control {

@@ -5,17 +5,41 @@ use super::{Island, changed, language};
 #[test]
 fn settings_left_as_they_were_bring_nothing() {
     let old = json!({
-        "expandTrigger": "hover", "hoverExpandDelayMs": 0, "collapseMode": "leave", "pageCollapseModes": {},
-        "panelWidth": 800, "maxPanelHeight": 320, "pageSizes": {}, "collapsedHeightPreset": "standard",
-        "islandMotion": "unified", "islandMotionSpeed": 1, "themeMode": "dark", "darkBackgroundColor": "#030303",
-        "darkInkColor": "", "accentMode": "default", "accentColor": "#74d6ff", "fontFamily": "system",
-        "fontScale": 100, "autoTuck": false, "gameAutoTuck": true, "maximizedAutoTuck": false,
-        "browserAutoTuck": false, "appAutoTuck": true, "gameModeApps": [], "tuckLipHeight": 0,
-        "previewSources": ["agent", "music", "meeting", "todo", "unread", "timer"], "previewEmptyAction": "summary",
-        "previewLayout": "single", "previewRotate": true, "previewChipContext": true, "previewAutoExpandMs": 0,
+        "expandTrigger": "preview", "hoverExpandDelayMs": 0, "collapseMode": "leave", "pageCollapseModes": {},
+        "panelWidth": 800, "maxPanelHeight": 320, "pageSizes": {}, "collapsedWidthMode": "fixed",
+        "collapsedFixedWidth": 220, "islandMotion": "unified", "islandMotionSpeed": 1.5, "themeMode": "dark",
+        "darkBackgroundColor": "#030303", "darkInkColor": "", "accentMode": "default", "accentColor": "#74d6ff",
+        "fontFamily": "system", "fontScale": 100, "autoTuck": false, "gameAutoTuck": true,
+        "maximizedAutoTuck": false, "browserAutoTuck": false, "appAutoTuck": true, "gameModeApps": [],
+        "tuckLipHeight": 0, "previewSources": ["agent", "music", "meeting", "todo", "unread", "timer"],
+        "previewEmptyAction": "clock", "previewLayout": "single", "previewRotate": true,
+        "previewChipContext": true, "previewAutoExpandMs": 0,
     });
     assert_eq!(changed(&old, &json!({ "order": [], "hidden": [] })), Island::default());
     assert_eq!(changed(&Value::Null, &Value::Null), Island::default());
+}
+
+#[test]
+fn old_defaults_that_now_differ_are_preserved() {
+    let old = json!({
+        "expandTrigger": "hover", "collapsedWidthMode": "auto", "collapsedFixedWidth": 480,
+        "collapsedHeightPreset": "standard", "islandMotionSpeed": 1, "previewEmptyAction": "summary",
+        "appearanceMode": "classic", "opacity": 100, "panelFade": false,
+    });
+    let got = changed(&old, &Value::Null);
+    assert_eq!(
+        Value::Object(got.island),
+        json!({
+            "trigger": "hover", "bar_mode": "auto", "bar_fixed_width": 480.0, "bar_height": 38.0,
+            "motion": { "speed": 1.0 }, "peek": { "empty": "summary" },
+        })
+    );
+    assert_eq!(
+        Value::Object(got.look),
+        json!({ "material": "solid", "opacity": 1.0, "fade": false })
+    );
+    let solid = changed(&json!({ "appearanceMode": "solid" }), &Value::Null);
+    assert_eq!(Value::Object(solid.look), json!({ "material": "solid", "opacity": 1.0 }));
 }
 
 #[test]
@@ -104,7 +128,7 @@ fn the_hover_preview_keeps_its_order_and_what_was_left_out() {
         "empty": "hide", "layout": "dual", "rotates": false, "follows_item": false,
     });
     let brought = changed(&old, &Value::Null).island;
-    assert_eq!(Value::Object(brought), json!({ "trigger": "preview", "peek_auto_expand_ms": 1_500.0, "peek": peek }));
+    assert_eq!(Value::Object(brought), json!({ "peek_auto_expand_ms": 1_500.0, "peek": peek }));
 }
 
 #[test]
@@ -161,5 +185,5 @@ fn an_old_panel_fade_comes_over_with_the_floor_of_its_own_look() {
     (fade["fade_floor"], fade["material"], fade["opacity"]) = (json!(0.15), json!("frosted"), json!(0.25));
     assert_eq!(Value::Object(changed(&old, &Value::Null).look), fade);
     old["panelFade"] = json!(false);
-    assert_eq!(changed(&old, &Value::Null).look.get("fade"), None);
+    assert_eq!(changed(&old, &Value::Null).look.get("fade"), Some(&Value::Bool(false)));
 }

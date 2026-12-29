@@ -10,7 +10,7 @@ use super::{
 use crate::{
     Desk, Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme, Source, Target, Word,
     pages::{NETWORK},
-    proxy::{Draft, sections}};
+    proxy::{Draft, drops_credentials, sections}};
 
 fn text(value: &str) -> Value {
     Value::Text(value.to_owned().into())
@@ -161,6 +161,37 @@ fn a_user_name_without_a_password_asks_for_it_again() {
     assert!(!asks("me", Some(true)));
     assert!(!asks("me", None));
     assert!(!asks("", Some(false)));
+    let mut unsaved = Draft::default();
+    assert!(unsaved.take("proxy/mode", &text("manual")));
+    assert!(unsaved.take("proxy/username", &text("me")));
+    let made = sections(&Proxy::default(), &unsaved, Some(false), Lang::Zh);
+    assert!(made.iter().flat_map(|section| &section.fields).any(|field| field.help.contains("重新填一次")));
+}
+
+#[test]
+fn non_manual_modes_skip_validation_and_keep_saved_server() {
+    let mut direct = Draft::default();
+    assert!(direct.take("proxy/mode", &text("direct")));
+    assert_eq!(direct.checked_keeping(&Proxy::default()), Ok(Proxy { mode: ProxyMode::Direct, ..Proxy::default() }));
+    let saved = server("10.0.0.1", 1080, ProxyScheme::Socks5);
+    let mut bad = draft("bad host", "not-a-port");
+    assert!(bad.take("proxy/mode", &text("system")));
+    assert_eq!(bad.checked_keeping(&saved), Ok(Proxy { mode: ProxyMode::System, ..saved.clone() }));
+    assert!(bad.take("proxy/mode", &text("direct")));
+    assert_eq!(bad.checked_keeping(&saved), Ok(Proxy { mode: ProxyMode::Direct, ..saved }));
+}
+
+#[test]
+fn pasted_credentials_warn_without_exposing_password() {
+    assert!(drops_credentials("socks5://bob:p%40ss@10.0.0.1:1080/"));
+    assert!(drops_credentials("bob:pass@10.0.0.1:8080"));
+    assert!(!drops_credentials("10.0.0.1:8080"));
+    assert!(!drops_credentials("10.0.0.1:8080/a@b"));
+    let pasted = draft("socks5://bob:p%40ss@10.0.0.1:1080/", "");
+    let made = sections(&Proxy::default(), &pasted, Some(false), Lang::Zh);
+    let host = made.iter().flat_map(|section| &section.fields).find(|field| field.key == "proxy/host").unwrap();
+    assert!(host.help.contains("用户名") && host.help.contains("密码"));
+    assert!(!host.help.contains("p%40ss") && !host.help.contains("bob"));
 }
 
 #[derive(Default)]
@@ -237,13 +268,43 @@ fn a_server_is_used_only_after_it_was_saved(cx: &mut TestAppContext) {
     cx.simulate_input("unconfirmed");
     press(cx, Role::Button, "Save and use");
     let wanted = server("127.0.0.1", 7890, ProxyScheme::Http);
-    assert_eq!(told.take(), [Said::Proxy(wanted.clone())]);
+    assert_eq!(
+        told.take(),
+        [
+            Said::ProxyPassword(Some("unconfirmed".into())),
+            Said::Proxy(wanted.clone()),
+        ]
+    );
+    assert!(!has(cx, "unconfirmed"));
     press(cx, Role::RadioButton, "No proxy");
     let off = Proxy {
         mode: ProxyMode::Direct,
         ..wanted
     };
     assert_eq!(told.take(), [Said::Proxy(off)]);
+}
+
+#[gpui::test]
+fn empty_host_direct_switch_saves_and_undoes_and_failed_password_blocks_save(cx: &mut TestAppContext) {
+    let (told, _, cx) = show(cx, Target::Page(NETWORK), 980.0);
+    cx.update(|window, _| window.activate_window());
+    press(cx, Role::RadioButton, "No proxy");
+    assert_eq!(told.take(), [Said::Proxy(Proxy { mode: ProxyMode::Direct, ..Proxy::default() })]);
+    press(cx, Role::Button, "Undo");
+    assert_eq!(told.take(), [Said::Proxy(Proxy::default())]);
+    press(cx, Role::RadioButton, "Manual");
+    type_in(cx, "Host", "bad host");
+    press(cx, Role::RadioButton, "Follow the system");
+    assert_eq!(told.take(), [Said::Proxy(Proxy::default())]);
+    press(cx, Role::RadioButton, "Manual");
+    type_in(cx, "Host", "127.0.0.1");
+    type_in(cx, "Port", "7890");
+    press(cx, Role::PasswordInput, "Password");
+    cx.simulate_input("secret");
+    *lock(&told.refuses) = true;
+    press(cx, Role::Button, "Save and use");
+    assert!(told.take().is_empty());
+    assert!(has(cx, "Save and use"));
 }
 
 #[gpui::test]

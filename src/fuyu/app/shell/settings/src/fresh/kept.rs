@@ -1,17 +1,25 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    sync::Arc,
+};
 
-use app_kernel::{PluginRecord, PluginState, PluginStates, Status};
+use app_kernel::{PluginRecord, PluginState, PluginStates, Preferences, Status};
 use app_kit::form::Value;
 use app_shell_core::{
     bar::items::Placement,
     desktop::{cards::Card, settings::Saved},
     pages::layout::{Dock, PageLayout},
-    settings::IslandSettings,
+    settings::{IslandSettings, LookSettings},
+    tray::TraySettings,
+    wing::WingSettings,
 };
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value as Json, json};
 
 use super::{FreshSettings, known::Known};
 use crate::{
-    DesktopSave, Facts, Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray,
+    DesktopSave, Facts, MacSettings, Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray,
     writes::Write, wings,
 };
 
@@ -81,6 +89,193 @@ pub(super) fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> 
     trouble.map_or(Ok(now), Err)
 }
 
+fn patch_value(target: &mut Json, before: &Json, after: &Json) {
+    if before == after {
+        return;
+    }
+    match (target, before, after) {
+        (Json::Object(dst), Json::Object(old), Json::Object(new)) => {
+            for (key, next) in new {
+                if let Some(prev) = old.get(key) {
+                    if prev != next {
+                        match dst.get_mut(key) {
+                            Some(slot) => patch_value(slot, prev, next),
+                            None => {
+                                dst.insert(key.clone(), next.clone());
+                            }
+                        }
+                    }
+                } else {
+                    dst.insert(key.clone(), next.clone());
+                }
+            }
+            for key in old.keys() {
+                if !new.contains_key(key) {
+                    dst.remove(key);
+                }
+            }
+        }
+        (slot, _, next) => *slot = next.clone(),
+    }
+}
+
+fn edit_part<T, F>(
+    kept: &Preferences,
+    section: &str,
+    clean: fn(T) -> T,
+    apply: F,
+) -> Result<Option<PathBuf>, String>
+where
+    T: Default + Clone + Serialize + DeserializeOwned,
+    F: FnOnce(&mut T) -> bool,
+{
+    kept.edit(|parts| {
+        let raw = parts.get(section);
+        if let Some(value) = raw
+            && !value.is_object()
+        {
+            return Err(format!("the settings of {section} cannot be understood"));
+        }
+        let had_section = raw.is_some();
+        let mut target = raw.cloned().unwrap_or_else(|| json!({}));
+        let current = match raw {
+            Some(value) => serde_json::from_value::<T>(value.clone())
+                .map(clean)
+                .map_err(|error| format!("the settings of {section} cannot be understood: {error}"))?,
+            None => T::default(),
+        };
+        let mut next = current.clone();
+        if !apply(&mut next) {
+            return Ok(None);
+        }
+        let before = serde_json::to_value(&current).map_err(|error| error.to_string())?;
+        let after = serde_json::to_value(&next).map_err(|error| error.to_string())?;
+        patch_value(&mut target, &before, &after);
+        if had_section || target != json!({}) {
+            parts.insert(section.to_owned(), target);
+        }
+        Ok(None)
+    })
+}
+
+fn edit_page_seat(
+    kept: &Preferences,
+    page: &str,
+    hidden: bool,
+    dock: Dock,
+) -> Result<Option<PathBuf>, String> {
+    kept.edit(|parts| {
+        let had_island = parts.contains_key("island");
+        let mut island = match parts.get("island") {
+            None => Map::new(),
+            Some(value) => value
+                .as_object()
+                .cloned()
+                .ok_or_else(|| "the settings of island cannot be understood".to_owned())?,
+        };
+        let mut layout = match island.get("layout") {
+            None => Map::new(),
+            Some(value) => value
+                .as_object()
+                .cloned()
+                .ok_or_else(|| "the settings of island.layout cannot be understood".to_owned())?,
+        };
+        let mut hidden_pages: Vec<String> = match layout.get("hidden") {
+            None => Vec::new(),
+            Some(value) => serde_json::from_value(value.clone())
+                .map_err(|_| "the settings of island.layout.hidden cannot be understood".to_owned())?,
+        };
+        let mut docks: BTreeMap<String, Dock> = match layout.get("docks") {
+            None => BTreeMap::new(),
+            Some(value) => serde_json::from_value(value.clone())
+                .map_err(|_| "the settings of island.layout.docks cannot be understood".to_owned())?,
+        };
+        let before_hidden = hidden_pages.clone();
+        let before_docks = docks.clone();
+        hidden_pages.retain(|known| known != page);
+        if hidden {
+            hidden_pages.push(page.to_owned());
+        }
+        match dock {
+            Dock::Top => {
+                docks.remove(page);
+            }
+            side => {
+                docks.insert(page.to_owned(), side);
+            }
+        }
+        if hidden_pages != before_hidden {
+            layout.insert(
+                "hidden".to_owned(),
+                serde_json::to_value(&hidden_pages).map_err(|error| error.to_string())?,
+            );
+        }
+        if docks != before_docks {
+            layout.insert(
+                "docks".to_owned(),
+                serde_json::to_value(&docks).map_err(|error| error.to_string())?,
+            );
+        }
+        if hidden_pages != before_hidden || docks != before_docks {
+            island.insert("layout".to_owned(), Json::Object(layout));
+            if had_island || !island.is_empty() {
+                parts.insert("island".to_owned(), Json::Object(island));
+            }
+        }
+        Ok(None)
+    })
+}
+
+fn edit_bar_items(kept: &Preferences, items: &[Placement]) -> Result<Option<PathBuf>, String> {
+    kept.edit(|parts| {
+        let had_island = parts.contains_key("island");
+        let mut island = match parts.get("island") {
+            None => Map::new(),
+            Some(value) => value
+                .as_object()
+                .cloned()
+                .ok_or_else(|| "the settings of island cannot be understood".to_owned())?,
+        };
+        let raw_items = match island.get("bar_items") {
+            None => None,
+            Some(value) => Some(
+                value
+                    .as_array()
+                    .ok_or_else(|| "invalid bar items list".to_owned())?,
+            ),
+        };
+        if raw_items.is_none() && items.is_empty() {
+            return Ok(None);
+        }
+        let mut previous: BTreeMap<String, Json> = raw_items
+            .into_iter()
+            .flatten()
+            .filter_map(|value| Some((value.get("id")?.as_str()?.to_owned(), value.clone())))
+            .collect();
+        let mut next = Vec::with_capacity(items.len());
+        for item in items {
+            if let Some(mut value) = previous.remove(&item.id)
+                && let Some(obj) = value.as_object_mut()
+            {
+                obj.insert(
+                    "zone".to_owned(),
+                    serde_json::to_value(item.zone).map_err(|error| error.to_string())?,
+                );
+                obj.insert("hidden".to_owned(), Json::Bool(item.hidden));
+                obj.insert("in_more".to_owned(), Json::Bool(item.in_more));
+                next.push(value);
+            } else {
+                next.push(serde_json::to_value(item).map_err(|error| error.to_string())?);
+            }
+        }
+        island.insert("bar_items".to_owned(), Json::Array(next));
+        if had_island || !island.is_empty() {
+            parts.insert("island".to_owned(), Json::Object(island));
+        }
+        Ok(None)
+    })
+}
+
 impl Known {
     pub(super) fn seat_page(&mut self, page: &str, hidden: bool, dock: Dock) -> Write {
         let seat = move |layout: &mut PageLayout, page: &str| {
@@ -90,6 +285,9 @@ impl Known {
         seat(&mut self.island.layout, page);
         let page = page.to_owned();
         Box::new(move |source: &dyn Source| {
+            if let Some(desk) = source.review_desk() {
+                return edit_page_seat(&desk.kept, &page, hidden, dock);
+            }
             let mut now = read(source.island())?;
             seat(&mut now.layout, &page);
             source.set_island(&now)
@@ -102,7 +300,7 @@ impl Known {
         }
         let (name, new) = (key.to_owned(), value.clone());
         if key.starts_with(row::PREFIX) {
-            let facts = self.facts.clone();
+            let facts = Arc::clone(&self.facts);
             if key == "island/layout.pages" {
                 let from = self.island.clone();
                 if !island::store(&mut self.island, &facts, key, value) {
@@ -125,6 +323,11 @@ impl Known {
             }
             return island::store(&mut self.island, &facts, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "island", IslandSettings::cleaned, move |now| {
+                            island::store(now, &facts, &name, &new)
+                        });
+                    }
                     let mut now = read(source.island())?;
                     island::store(&mut now, &facts, &name, &new);
                     source.set_island(&now)
@@ -135,6 +338,11 @@ impl Known {
             let mut now = self.look.shown.clone();
             return look::store(&mut now, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "look", LookSettings::cleaned, move |now| {
+                            look::store(now, &name, &new)
+                        });
+                    }
                     let mut now = read(source.look())?;
                     look::store(&mut now, &name, &new);
                     source.set_look(&now)
@@ -148,6 +356,11 @@ impl Known {
             let cards = self.tray_cards.clone();
             return tray::store(&mut self.tray, &cards, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "tray", TraySettings::cleaned, move |now| {
+                            tray::store(now, &cards, &name, &new)
+                        });
+                    }
                     let mut now = read(source.tray())?;
                     tray::store(&mut now, &cards, &name, &new);
                     source.set_tray(&now)
@@ -157,6 +370,11 @@ impl Known {
         if key.starts_with(wings::PREFIX) {
             return wings::store(&mut self.wings, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "wings", WingSettings::cleaned, move |now| {
+                            wings::store(now, &name, &new)
+                        });
+                    }
                     let mut now = read(source.wings())?;
                     wings::store(&mut now, &name, &new);
                     source.set_wings(&now)
@@ -166,6 +384,11 @@ impl Known {
         if key.starts_with(mac::PREFIX) {
             return mac::store(&mut self.mac, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "mac", |now| now, move |now| {
+                            mac::store(now, &name, &new)
+                        });
+                    }
                     let mut now = read(source.mac())?;
                     mac::store(&mut now, &name, &new);
                     source.set_mac(&now)
@@ -289,6 +512,9 @@ impl Known {
     pub(super) fn keep_bar(&mut self, items: Vec<Placement>) -> Write {
         self.island.bar_items.clone_from(&items);
         Box::new(move |source: &dyn Source| {
+            if let Some(desk) = source.review_desk() {
+                return edit_bar_items(&desk.kept, &items);
+            }
             let mut now = read(source.island())?;
             now.bar_items = items;
             source.set_island(&now)
@@ -296,24 +522,23 @@ impl Known {
     }
 
     fn use_proxy(&mut self) -> Result<Write, crate::Word> {
-        let next = self.draft.checked()?;
+        let next = self.draft.checked_keeping(&self.proxy)?;
         self.draft = Draft::of(&next);
         self.proxy = next.clone();
         Ok(Box::new(move |source| source.set_proxy(&next)))
     }
 
-    pub(super) fn keep_proxy(&mut self, key: &str, value: &Value) -> Option<Write> {
+    pub(super) fn keep_proxy(&mut self, key: &str, value: &Value) -> Result<Option<Write>, crate::Word> {
         if key == proxy::PASSWORD {
-            let Value::Text(text) = value else { return None };
+            let Value::Text(text) = value else { return Ok(None) };
             let password = Some(text.to_string()).filter(|text| !text.is_empty());
-            self.facts.proxy_password = Some(password.is_some());
-            return Some(Box::new(move |source| source.set_proxy_password(password.as_deref()).map(|()| None)));
+            return Ok(Some(Box::new(move |source| source.set_proxy_password(password.as_deref()).map(|()| None))));
         }
         let before = self.draft.mode;
         if !self.draft.take(key, value) || self.draft.mode == before || self.draft.mode == proxy::ProxyMode::Manual {
-            return None;
+            return Ok(None);
         }
-        self.use_proxy().ok()
+        self.use_proxy().map(Some)
     }
 
     pub(super) fn swap_proxy(&mut self, proxy: proxy::Proxy) -> Write {
@@ -322,8 +547,28 @@ impl Known {
         Box::new(move |source| source.set_proxy(&proxy))
     }
 
-    pub(super) fn save_proxy(&mut self) -> Result<Write, crate::Word> {
-        self.use_proxy()
+    pub(super) fn save_proxy(&self, password: Option<String>) -> Result<(proxy::Proxy, Write), crate::Word> {
+        let next = self.draft.checked_keeping(&self.proxy)?;
+        let had_password = self.facts.proxy_password == Some(true);
+        let saved = next.clone();
+        let password = password.filter(|text| !text.is_empty());
+        let write: Write = Box::new(move |source| {
+            if let Some(password) = password.as_deref() {
+                source.set_proxy_password(Some(password))?;
+                match source.set_proxy(&saved) {
+                    Ok(aside) => Ok(aside),
+                    Err(why) => {
+                        if !had_password {
+                            let _ = source.set_proxy_password(None);
+                        }
+                        Err(why)
+                    }
+                }
+            } else {
+                source.set_proxy(&saved)
+            }
+        });
+        Ok((next, write))
     }
 
     pub(super) fn same_draft(&mut self, before: &Self) {
@@ -335,7 +580,7 @@ impl Known {
 
 impl FreshSettings {
     pub(super) fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
-        if key.starts_with(proxy::PREFIX) { self.known.keep_proxy(key, value) } else { self.known.keep(key, value) }
+        if key.starts_with(proxy::PREFIX) { None } else { self.known.keep(key, value) }
     }
 }
 
@@ -356,7 +601,7 @@ mod tests {
     fn a_widget_of_an_unverified_plugin_is_not_written() {
         let (_folder, desk) = desk();
         let mut known = Known::default();
-        known.facts.widgets = vec![offer("demo/clock#small")];
+        Arc::make_mut(&mut known.facts).widgets = vec![offer("demo/clock#small")];
         let write = known.keep(&desktop::card_key("demo/clock#small"), &Value::Flag(true)).unwrap();
         assert_eq!(write(&desk), Err("conflict".to_owned()));
         assert_eq!(desk.desktop().0, Saved::default());
@@ -387,5 +632,60 @@ mod tests {
         assert_eq!(write(&desk), Ok(None));
         let saved = desk.desktop().0;
         assert!(saved.settings.on && saved.cards.has("demo/clock", "small"));
+    }
+
+    #[test]
+    fn keep_reuses_facts_arc_without_cloning() {
+        let mut known = Known::default();
+        let before = Arc::clone(&known.facts);
+        let _write = known.keep("island/arrows", &Value::Flag(true)).unwrap();
+        assert!(Arc::ptr_eq(&known.facts, &before));
+        assert!(Arc::strong_count(&known.facts) >= 3);
+    }
+
+    #[test]
+    fn locked_field_patches_keep_unrelated_and_unknown_fields() {
+        let (_folder, desk) = desk();
+        desk.kept
+            .edit(|parts| {
+                parts.insert(
+                    "island".to_owned(),
+                    json!({
+                        "future": {"keep": true},
+                        "arrows": false,
+                        "layout": {"order": ["a"], "hidden": []},
+                        "bar_items": [{"id": "demo#x", "zone": "left", "hidden": false, "in_more": false, "extra": 7}]
+                    }),
+                );
+                parts.insert(
+                    "wings".to_owned(),
+                    json!({"right": {"on": false, "along": 0.25}, "unknown": 1}),
+                );
+                Ok(())
+            })
+            .unwrap();
+        let mut known = Known::default();
+        known.keep("island/arrows", &Value::Flag(true)).unwrap()(&desk).unwrap();
+        known.seat_page("demo#p", true, Dock::Right)(&desk).unwrap();
+        known.keep("wings/radius", &Value::Number(12.0)).unwrap()(&desk).unwrap();
+        known.keep_bar(vec![Placement {
+            id: "demo#x".to_owned(),
+            zone: app_shell_core::bar::items::Zone::Right,
+            hidden: true,
+            in_more: false,
+        }])(&desk)
+        .unwrap();
+        let island: Json = desk.kept.get("island").unwrap().unwrap();
+        assert_eq!(island["arrows"], true);
+        assert_eq!(island["future"]["keep"], true);
+        assert_eq!(island["layout"]["order"], json!(["a"]));
+        assert_eq!(island["layout"]["hidden"], json!(["demo#p"]));
+        assert_eq!(island["layout"]["docks"]["demo#p"], "right");
+        assert_eq!(island["bar_items"][0]["extra"], 7);
+        assert_eq!(island["bar_items"][0]["hidden"], true);
+        let wings: Json = desk.kept.get("wings").unwrap().unwrap();
+        assert_eq!(wings["right"]["along"], 0.25);
+        assert_eq!(wings["unknown"], 1);
+        assert_eq!(wings["radius"], 12.0);
     }
 }

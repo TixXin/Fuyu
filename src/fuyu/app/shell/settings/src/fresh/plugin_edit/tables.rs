@@ -1,4 +1,4 @@
-use std::mem;
+use std::{mem, sync::Arc};
 
 use app_kit::form::{Form, FormTyped, RecordEdit};
 use gpui::{Context, Entity, SharedString, Window};
@@ -10,8 +10,8 @@ use crate::{
 };
 
 pub(super) struct Typing {
-    target: Target,
-    edit: RecordEdit,
+    pub(super) target: Target,
+    pub(super) edit: RecordEdit,
 }
 
 pub(super) struct Held {
@@ -63,6 +63,16 @@ impl State {
         }
     }
 
+    pub(super) fn fold_cell(&mut self, key: &SharedString) -> Option<String> {
+        let Typing { target, edit } = self.cells.remove(key)?;
+        let plugin = target.plugin().to_owned();
+        let now = self.table_now(&target);
+        if let Some(next) = edited(&target.field, &now, &edit).filter(|next| *next != now) {
+            self.hold(target, next);
+        }
+        Some(plugin)
+    }
+
     pub(super) fn fold_cells(&mut self) {
         for (_, Typing { target, edit }) in mem::take(&mut self.cells) {
             let now = self.table_now(&target);
@@ -70,6 +80,23 @@ impl State {
                 self.hold(target, next);
             }
         }
+    }
+
+    pub(in crate::fresh) fn preview_tables(&self, entries: &[super::Entry]) -> std::collections::HashMap<SharedString, Json> {
+        let mut drafts = std::collections::HashMap::new();
+        for Typing { target, edit } in self.cells.values() {
+            let key = &target.row.key;
+            let now = drafts.get(key).cloned().unwrap_or_else(|| {
+                entries.iter().find(|entry| entry.plugin == target.plugin())
+                    .and_then(|entry| entry.values.drafts.get(&target.field.key))
+                    .cloned()
+                    .unwrap_or_else(|| self.table_now(target))
+            });
+            if let Some(next) = edited(&target.field, &now, edit) {
+                drafts.insert(key.clone(), next);
+            }
+        }
+        drafts
     }
 
     pub(super) fn stop_tables(&mut self, plugin: &str, reason: Word) {
@@ -119,7 +146,7 @@ impl FreshSettings {
 
     pub(in crate::fresh) fn show_tables(&mut self) {
         let Some(plugin) = pages::plugin_of(&self.at) else { return };
-        let Some(entry) = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
+        let Some(entry) = Arc::make_mut(&mut self.known.facts).entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
         let state = &self.plugin_edit;
         entry.values.drafts.clear();
         for field in entry.settings.iter().filter(|field| is_table(field)) {

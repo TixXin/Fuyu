@@ -143,7 +143,14 @@ impl DeskCard {
     }
 
     pub fn corner(mut self, stamp: u64, child: Option<AnyElement>) -> Self {
-        self.corner = Some(Corner { stamp, child });
+        self.corner = Some(Corner { stamp, child, idle: None });
+        self
+    }
+
+    pub fn corner_rest(mut self, idle: Option<AnyElement>) -> Self {
+        if let Some(corner) = &mut self.corner {
+            corner.idle = idle;
+        }
         self
     }
 
