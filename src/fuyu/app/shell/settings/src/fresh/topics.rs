@@ -60,6 +60,7 @@ const HOME_PAGE: &str = "fuyu#home";
 
 #[derive(Default)]
 pub(super) struct Topics {
+    pub(super) visibility: super::places::bar::State,
     docks: docks::State,
     gestures: gestures::State,
     pub(in crate::fresh) confirm: Option<confirm::ConfirmAction>,
@@ -72,6 +73,7 @@ pub(super) struct Topics {
 
 impl FreshSettings {
     pub(super) fn leave_topic(&mut self, stays: bool) {
+        self.topics.visibility.leave();
         if !stays {
             self.forget_topic();
             self.topics.gestures.leave();
@@ -352,22 +354,55 @@ impl FreshSettings {
         if pages::is_on_bar(&key) {
             self.forget_bar_undo();
         }
+        let done = Done { page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage };
+        self.topics.visibility.show_previous = false;
+        if self.topics.visibility.busy() {
+            self.topics.visibility.newer += 1;
+        } else if matches!(&done.from, Some(Before::Visibility(_))) && self.topics.visibility.newer > 0 && self.topics.done.is_some() {
+            let older = &mut self.topics.older;
+            let at = (older.len() + 1).saturating_sub(self.topics.visibility.newer);
+            older.insert(at, done);
+            if older.len() > MOST {
+                older.remove(0);
+            }
+            self.can_undo(UndoOf::Topic);
+            cx.notify();
+            return;
+        }
         if let Some(prior) = self.topics.done.take().filter(|done| pages::is_same_place(&done.page, &self.at) && !done.undone && done.from.is_some()) {
             if self.topics.older.len() >= MOST {
                 self.topics.older.remove(0);
             }
             self.topics.older.push(prior);
         }
-        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage });
+        self.topics.done = Some(done);
         if self.has_topic_undo() || self.tab_writing() {
             self.can_undo(UndoOf::Topic);
         }
         cx.notify();
     }
 
+    pub(super) fn visibility_undone(&mut self, saved: &Arc<super::places::bar::Saved>) {
+        let same = |done: &Done| matches!(&done.from, Some(Before::Visibility(entry)) if Arc::ptr_eq(entry, saved));
+        let done = if self.topics.done.as_ref().is_some_and(same) {
+            self.topics.done.take()
+        } else {
+            self.topics.older.iter().position(same).map(|index| self.topics.older.remove(index))
+        };
+        let Some(done) = done else { return };
+        self.undid(UndoOf::Topic);
+        if self.topics.done.as_ref().is_none_or(|latest| latest.undone) {
+            self.topics.done = Some(Done { undone: true, from: None, ..done });
+        }
+    }
+
     pub(super) fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.has_topic_undo() {
+        if self.topics.visibility.busy() || !self.has_topic_undo() {
             return;
+        }
+        let next = self.topics.done.as_ref().filter(|done| !done.undone).or_else(|| self.topics.older.last());
+        if let Some(Before::Visibility(saved)) = next.and_then(|done| done.from.as_ref()) {
+            return self.undo_visibility(Arc::clone(saved), window, cx);
         }
         if self.undo_dock(window, cx) || self.undo_gesture(window, cx) {
             return;
@@ -430,6 +465,9 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.topics.visibility.busy() {
+            return Some(said("visibility-saving", Word::BarSaving.shared(theme.lang), None, theme));
+        }
         if self.at == old::WINGS && let Some(feedback) = self.dock_feedback(theme) {
             return Some(feedback);
         }
@@ -437,8 +475,13 @@ impl FreshSettings {
             return Some(feedback);
         }
         let lang = theme.lang;
-        let message = self.topic_said(lang)?;
         let done = self.topics.done.as_ref()?;
+        let message = if self.topics.visibility.show_previous && self.problem.is_some() && self.has_topic_undo() {
+            let prior = if done.undone { self.topics.older.last()? } else { done };
+            format!("{} · {}", Word::PlaceBarPrevious.text(lang), prior.title).into()
+        } else {
+            self.topic_said(lang)?
+        };
         let this = cx.weak_entity();
         let undo = self.has_topic_undo().then(|| {
             let label = if done.undone { Word::UndoMore } else { Word::UndoSetting };

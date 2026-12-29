@@ -1,8 +1,11 @@
+use std::rc::Rc;
+
 use app_kit::{
-    Lang, Theme,
+    Lang, Theme, Tone,
     form::{Control, Field, Form, FormEvent, FormSpec, Section, Value},
+    switch_table::Switch, toggle::Toggle,
 };
-use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ScrollHandle, SharedString, Subscription, Window};
+use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, ScrollHandle, SharedString, Styled, Subscription, Window, div};
 
 use super::{
     FreshSettings, pages,
@@ -11,6 +14,7 @@ use super::{
 use crate::{Word, commands, island, spec::said, wings};
 
 const PLACE: &str = "place/";
+const RELOAD_BAR: &str = "reload-places-bar";
 const WING: &str = "island/wing_page/";
 
 pub(super) struct Beside {
@@ -36,7 +40,32 @@ impl Beside {
 }
 
 impl FreshSettings {
-    fn placed_fields(&self, plugin: &str, lang: Lang) -> Vec<Field> {
+    fn bar_field(&self, field: &mut Field, mut switch: Switch, lang: Lang, cx: &Context<Self>) {
+        let blocked = switch.is_blocked();
+        self.topics.visibility.bind(&mut switch, self.known.stamp, lang);
+        let this = cx.weak_entity();
+        let page = self.at.clone();
+        let title = field.title.clone();
+        let hint = if switch.is_blocked() { switch.blocked.clone() } else { field.help.clone() };
+        field.beside = true;
+        field.blocked = switch.blocked.clone();
+        field.control = Control::Custom(Rc::new(move |_, _| {
+            let this = this.clone();
+            let page = page.clone();
+            let key = switch.id.clone();
+            let toggle = Toggle::new("control", title.clone(), switch.on).bare().hint(hint.clone())
+                .disabled(blocked).on_change(move |on, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        if this.at == page && let Some(plugin) = pages::plugin_of(&page) {
+                            this.place_bar(plugin, &key, on, window, cx);
+                        }
+                    });
+                });
+            div().w_full().flex().justify_end().child(toggle).into_any_element()
+        }));
+    }
+
+    fn placed_fields(&self, plugin: &str, lang: Lang, cx: &Context<Self>) -> Vec<Field> {
         let known = &self.known;
         let tray_off = if cfg!(target_os = "macos") { Word::PlacesMenuBarOff } else { Word::PlacesTrayOff };
         let hidden = [
@@ -45,15 +74,30 @@ impl FreshSettings {
             (!known.desktop.settings.on).then_some(Word::PlacesDeskOff),
             (!known.tray.visible).then_some(tray_off),
         ];
-        ways(&rows::OWN, lang).into_iter().zip(rows::of(known, plugin, lang)).zip(hidden).flat_map(|((way, switches), hidden)| {
+        let switches = rows::of(known, plugin, lang);
+        let reload = switches[0].iter().any(|switch| switch.is_blocked());
+        let mut fields = Vec::new();
+        for ((way, switches), hidden) in ways(&rows::OWN, lang).into_iter().zip(switches).zip(hidden) {
             let many = switches.len() > 1;
-            switches.into_iter().map(move |switch| {
-                let title = if many { format!("{} · {}", way.title, switch.title).into() } else { way.title.clone() };
-                Field::new(format!("{PLACE}{}/{}", way.id, switch.id), title, Control::Toggle(switch.on))
-                    .help(hidden.map(|word| word.shared(lang)).unwrap_or_default())
-                    .blocked(switch.blocked)
-            })
-        }).collect()
+            for switch in switches {
+                let named = many || (way.id == rows::BAR && reload && !switch.title.is_empty());
+                let title = if named { format!("{} · {}", way.title, switch.title).into() } else { way.title.clone() };
+                let mut field = Field::new(format!("{PLACE}{}/{}", way.id, switch.id), title, Control::Toggle(switch.on))
+                    .help(hidden.map(|word| word.shared(lang)).unwrap_or_default());
+                if way.id == rows::BAR {
+                    self.bar_field(&mut field, switch, lang, cx);
+                } else {
+                    field.blocked = switch.blocked;
+                }
+                fields.push(field);
+            }
+            if way.id == rows::BAR && reload {
+                fields.push(Field::new(RELOAD_BAR, Word::BarItems.shared(lang), Control::Button {
+                    label: Word::ReadAgain.shared(lang), tone: Tone::Plain, confirm: None,
+                }));
+            }
+        }
+        fields
     }
 
     fn wing_fields(&self, plugin: &str, lang: Lang) -> Vec<Field> {
@@ -93,7 +137,7 @@ impl FreshSettings {
         };
         let lang = Theme::of(cx).lang;
         let sections: Vec<_> = [
-            (Word::PluginPlaces, self.placed_fields(plugin, lang).into_iter().chain(self.wing_fields(plugin, lang)).collect()),
+            (Word::PluginPlaces, self.placed_fields(plugin, lang, cx).into_iter().chain(self.wing_fields(plugin, lang)).collect()),
             (Word::TabShortcuts, self.key_fields(plugin, lang)),
         ].into_iter().filter(|(_, fields)| !fields.is_empty())
             .map(|(title, fields)| Section { title: title.shared(lang), fields, ..Section::default() })
@@ -103,10 +147,14 @@ impl FreshSettings {
         self.beside.form.update(cx, |form, cx| form.respec(FormSpec { name, sections, search: false }, window, cx));
     }
 
-    fn beside_event(&mut self, _: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn beside_event(&mut self, form: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if form != &self.beside.form { return }
+        if let FormEvent::Press(key) = event && key == RELOAD_BAR {
+            return self.reload(cx);
+        }
         let FormEvent::Change { key, value } = event else { return };
         if let Some((way, switch)) = key.strip_prefix(PLACE).and_then(|place| place.split_once('/')) {
-            if let Value::Flag(on) = value {
+            if way != rows::BAR && let Value::Flag(on) = value {
                 self.place(way, switch, *on, window, cx);
             }
         } else if let (Some(page), Value::Text(side)) = (key.strip_prefix(WING), value) {
@@ -124,6 +172,6 @@ impl FreshSettings {
     }
 
     pub(super) fn plugin_beside(&self) -> Option<AnyElement> {
-        (!self.beside.is_bare).then(|| self.beside.form.clone().into_any_element())
+        (!self.beside.is_bare).then(|| Form::in_scroll(&self.beside.form, &self.scroll).into_any_element())
     }
 }

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use app_kit::{
     Lang,
@@ -9,7 +9,7 @@ use gpui::SharedString;
 
 use crate::{Offer, Word, desktop, fresh::known::Known, island, spec::said, tray, search::text::{Query, Text, narrow}, wings};
 
-pub(super) const BAR: &str = "bar";
+pub(in crate::fresh) const BAR: &str = "bar";
 pub(super) const PAGES: &str = "pages";
 pub(super) const WINGS: &str = "wings";
 pub(super) const WIDGETS: &str = "widgets";
@@ -33,6 +33,7 @@ struct Owned {
 
 struct Tally<'a> {
     known: &'a Known,
+    bar: super::bar::Items<'a>,
     owned: HashMap<String, usize>,
     on_top: usize,
     tray_full: bool,
@@ -60,6 +61,7 @@ impl<'a> Tally<'a> {
         });
         Self {
             known,
+            bar: super::bar::Items::read(known),
             owned,
             on_top: pages.iter().filter(|page| is_on_top(known, &page.key)).count(),
             tray_full: tray::is_full(&known.tray, &known.tray_cards),
@@ -102,7 +104,10 @@ pub(super) fn is_on_top(known: &Known, page: &str) -> bool {
 fn offers<'a>(known: &'a Known, way: &str) -> Vec<&'a Offer> {
     let facts = &known.facts;
     match way {
-        BAR => facts.bar.iter().collect(),
+        BAR => {
+            let mut seen = HashSet::new();
+            facts.bar.iter().filter(|offer| seen.insert(&offer.key)).collect()
+        }
         PAGES | WINGS => facts.pages.iter().collect(),
         WIDGETS => facts.widgets.iter().collect(),
         _ => known.tray_cards.iter().collect(),
@@ -137,7 +142,7 @@ fn switches(tally: &Tally, way: &str, offer: &Offer, lang: Lang) -> Vec<Switch> 
         }).collect();
     }
     let (on, blocked) = match way {
-        BAR => (island::is_on_island(&known.island, key), None),
+        BAR => return vec![tally.bar.switch(key, title, lang)],
         PAGES => {
             let on = is_on_top(known, key);
             let is_last = on && tally.on_top <= 1;
@@ -159,11 +164,30 @@ fn switches(tally: &Tally, way: &str, offer: &Offer, lang: Lang) -> Vec<Switch> 
     }]
 }
 
+fn distinguish_items(items: &mut [Switch]) {
+    if items.len() < 2 {
+        return;
+    }
+    let mut titles = HashMap::new();
+    for item in items.iter() {
+        *titles.entry(item.title.clone()).or_insert(0) += 1;
+    }
+    for item in items {
+        if titles[&item.title] > 1 && let Some((_, id)) = item.id.split_once('#') {
+            item.title = format!("{} · {id}", item.title).into();
+        }
+    }
+}
+
 pub(in crate::fresh) fn of(known: &Known, plugin: &str, lang: Lang) -> [Vec<Switch>; 4] {
     let tally = Tally::read(known);
     OWN.map(|way| {
         let own = offers(known, way).into_iter().filter(|offer| known.facts.owner(&offer.key) == plugin);
-        own.flat_map(|offer| switches(&tally, way, offer, lang)).collect()
+        let mut items = own.flat_map(|offer| switches(&tally, way, offer, lang)).collect::<Vec<_>>();
+        if way == BAR {
+            distinguish_items(&mut items);
+        }
+        items
     })
 }
 
@@ -190,6 +214,9 @@ pub(super) fn made(known: &Known, query: Option<&Query>, lang: Lang, order: impl
     let rest = facts.cards.iter().filter(|card| !owners.contains_key(&card.plugin)).count();
     let mut names = HashMap::new();
     let rows: Vec<_> = owners.into_iter().map(|(plugin, mut owned)| {
+        if let Some(items) = owned.cells.get_mut(BAR) {
+            distinguish_items(items);
+        }
         let card = facts.card(&plugin);
         names.insert(SharedString::from(plugin.clone()), card.map_or(owned.words, |card| [card.title.zh.clone(), card.title.en.clone()]));
         let title = card.map(|card| said(&card.title, lang)).filter(|title| !title.is_empty())

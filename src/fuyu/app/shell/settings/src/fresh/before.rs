@@ -18,6 +18,7 @@ pub(super) enum Again {
 pub(super) enum Before {
     Value(Value),
     Bar(Vec<Placement>),
+    Visibility(Arc<super::places::bar::Saved>),
     Preview(Box<(IslandSettings, IslandSettings)>),
     Proxy(Box<Proxy>),
     Widgets(Box<Widgets>),
@@ -91,6 +92,7 @@ impl FreshSettings {
                 })
             }
             Before::Bar(items) => known.keep_bar(items),
+            Before::Visibility(_) => return false,
             Before::Preview(size) => known.keep_preview(size.1, size.0),
             Before::Page { hidden, dock } => known.seat_page(key, hidden, dock),
             Before::Proxy(before) => known.swap_proxy(*before),
