@@ -443,7 +443,7 @@ impl RenderOnce for VacantPanel {
             Button::new("show-pages", Word::OpenSettings.text(lang))
                 .style(ButtonStyle::Primary)
                 .on_press(move |_, cx| {
-                    drop(island.update(cx, |island, cx| island.ask_settings(cx)));
+                    drop(island.update(cx, |island, cx| island.host().page_order_wanted(cx)));
                 })
         });
         let row = f32::from(theme.control_height(Size::M).to_pixels(window.rem_size()));
