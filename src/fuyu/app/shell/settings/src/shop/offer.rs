@@ -1,9 +1,11 @@
 use std::{
-    collections::{HashMap, HashSet},
-    sync::{Arc, Mutex, PoisonError, Weak},
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{Arc, Condvar, Mutex, PoisonError, Weak},
+    thread::{self, ThreadId},
 };
 
 use futures::future::BoxFuture;
+use fuyu_api::PluginRuntime;
 
 use super::{Good, Hitch, Moved, Shop, Stock};
 
@@ -43,16 +45,21 @@ enum Approval {
 
 impl ShopOffer {
     fn bind<T: Send + Sync + 'static>(
-        identity: Arc<T>,
+        identity: Arc<Identity<T>>,
         candidate: Arc<T>,
         moved: Option<Moved>,
         confirm_move: fn(&T) -> T,
+        owner: Weak<Reader>,
         put: Weak<impl Fn(Arc<T>) -> PutTask + Send + Sync + 'static>,
     ) -> Self {
         let submit = Arc::new(move |approval| -> PutTask {
             let candidate = Arc::clone(&candidate);
+            let owner = owner.clone();
             let put = put.clone();
             Box::pin(async move {
+                if owner.strong_count() == 0 {
+                    return Err(PutError::Unavailable);
+                }
                 let put = put.upgrade().ok_or(PutError::Unavailable)?;
                 let offer = match approval {
                     Approval::Pressed => candidate,
@@ -112,8 +119,86 @@ impl OfferedShop {
     }
 }
 
+struct Identity<T> {
+    candidate: Arc<T>,
+    runtime: PluginRuntime,
+    version: String,
+    installed: Option<String>,
+    publisher: String,
+    official: bool,
+    beta: bool,
+    moved: Option<Moved>,
+}
+
+impl<T> Identity<T> {
+    fn new(good: &Good, candidate: &Arc<T>) -> Self {
+        Self {
+            candidate: Arc::clone(candidate),
+            runtime: good.runtime,
+            version: good.version.clone(),
+            installed: good.installed.clone(),
+            publisher: good.publisher.clone(),
+            official: good.official,
+            beta: good.beta,
+            moved: good.moved,
+        }
+    }
+
+    fn matches(&self, good: &Good, candidate: &T, same: fn(&T, &T) -> bool) -> bool {
+        self.runtime == good.runtime
+            && self.version == good.version
+            && self.installed == good.installed
+            && self.publisher == good.publisher
+            && self.official == good.official
+            && self.beta == good.beta
+            && self.moved == good.moved
+            && same(&self.candidate, candidate)
+    }
+}
+
+type Read = Box<dyn FnMut(Weak<Reader>) -> OfferedShop + Send>;
+
+struct Queue {
+    order: VecDeque<ThreadId>,
+    read: Option<Read>,
+}
+
+struct Reader {
+    queue: Mutex<Queue>,
+    ready: Condvar,
+}
+
+struct Turn<'a> {
+    reader: &'a Reader,
+    read: Option<Read>,
+}
+
+impl Reader {
+    fn enter(&self) -> Option<Turn<'_>> {
+        let id = thread::current().id();
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if queue.order.front() == Some(&id) {
+            return None;
+        }
+        queue.order.push_back(id);
+        let mut queue = self.ready.wait_while(queue, |q| q.order.front() != Some(&id))
+            .unwrap_or_else(PoisonError::into_inner);
+        Some(Turn { reader: self, read: queue.read.take() })
+    }
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        let mut queue = self.reader.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.read = self.read.take();
+        queue.order.pop_front();
+        drop(queue);
+        self.reader.ready.notify_all();
+    }
+}
+
 #[derive(Clone)]
-pub struct ShopReader(Arc<dyn Fn() -> OfferedShop + Send + Sync>);
+pub struct ShopReader(Arc<Reader>);
 
 impl ShopReader {
     pub fn new<T: Send + Sync + 'static>(
@@ -122,28 +207,36 @@ impl ShopReader {
         confirm_move: fn(&T) -> T,
         put: impl Fn(Arc<T>) -> PutTask + Send + Sync + 'static,
     ) -> Self {
-        let identities = Mutex::new(HashMap::<String, Weak<T>>::new());
+        let mut identities = HashMap::<String, Weak<Identity<T>>>::new();
         let put = Arc::new(put);
-        Self(Arc::new(move || {
+        let paired = move |owner: Weak<Reader>| {
+            let previous = std::mem::take(&mut identities);
             let listing = read();
-            let mut previous = identities.lock().unwrap_or_else(PoisonError::into_inner);
             let mut next = HashMap::with_capacity(listing.rows.len());
             let shown = listing.pair(|good, candidate| {
                 let candidate = Arc::new(candidate);
                 let identity = previous.get(&good.id)
                     .and_then(Weak::upgrade)
-                    .filter(|old| same_candidate(old, &candidate))
-                    .unwrap_or_else(|| Arc::clone(&candidate));
+                    .filter(|old| old.matches(good, &candidate, same_candidate))
+                    .unwrap_or_else(|| Arc::new(Identity::new(good, &candidate)));
                 next.insert(good.id.clone(), Arc::downgrade(&identity));
-                ShopOffer::bind(identity, candidate, good.moved, confirm_move, Arc::downgrade(&put))
+                ShopOffer::bind(identity, candidate, good.moved, confirm_move, owner.clone(), Arc::downgrade(&put))
             });
-            *previous = next;
+            identities = next;
             shown
+        };
+        Self(Arc::new(Reader {
+            queue: Mutex::new(Queue { order: VecDeque::new(), read: Some(Box::new(paired)) }),
+            ready: Condvar::new(),
         }))
     }
 
     pub fn read(&self) -> OfferedShop {
-        (self.0)()
+        let Some(mut turn) = self.0.enter() else {
+            return OfferedShop { shop: Shop::default(), offers: Vec::new() };
+        };
+        let read = turn.read.as_mut().expect("the first reader owns the listing");
+        read(Arc::downgrade(&self.0))
     }
 }
 
