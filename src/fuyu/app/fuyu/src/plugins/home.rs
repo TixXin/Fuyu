@@ -256,6 +256,7 @@ impl Bridge {
         let kinds = self.kinds(kernel, plugins);
         self.note_hidden_widgets(plugins);
         self.furnish_desktop(&kinds, cx);
+        self.resume_desktop(plugins, cx);
         let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.ready()));
         let Some((board, chosen, old, ready)) = found else { return };
         pages.push(self.home_entry());
