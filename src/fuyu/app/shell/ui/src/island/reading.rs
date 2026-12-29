@@ -10,17 +10,13 @@ use app_shell_core::{
 use gpui::{Bounds, Context, Pixels, Task, Window, point, px};
 
 use super::{Island, now};
-use crate::{CardKeyTarget, banner::{AnswerSlot, CardScroll}};
+use crate::{CardKeyTarget, banner::{AnswerKey, AnswerSlot, CardScroll}};
+
+mod keys;
+use keys::Published;
 
 #[cfg(test)]
 mod tests;
-
-#[derive(Default)]
-struct Published {
-    serial: Option<u64>,
-    targets: Vec<(usize, CardKeyTarget)>,
-    measured: bool,
-}
 
 #[derive(Default)]
 pub(super) struct Shown {
@@ -138,12 +134,13 @@ impl Island {
         if key.is_empty() || self.picture.is_some() {
             return false;
         }
-        let mut matches = banner.buttons.iter().enumerate().filter(|(_, button)| button.shortcut == key);
-        let Some((index, button)) = matches.next() else { return false };
-        if matches.next().is_some() {
+        let Some((index, target)) = self.shown.published.targets.iter().find(|(index, target)| {
+            target.key() == key && matches!(self.shown.scroll.keys.get(*index), Some(AnswerKey::Window(_)))
+        }) else {
             return false;
-        }
-        let slot = AnswerSlot::new(banner, self.shown.scroll.serial, index, button);
+        };
+        let Some(button) = target.button(banner, self.shown.scroll.serial) else { return false };
+        let slot = AnswerSlot::new(banner, self.shown.scroll.serial, *index, button);
         self.press_card_button(slot, None, window, cx);
         true
     }
@@ -155,7 +152,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.picture.is_some() {
+        if self.picture.is_some() || !self.shown.published.measured {
             return false;
         }
         let published = &self.shown.published.targets;
@@ -166,6 +163,9 @@ impl Island {
             return false;
         };
         let Some(button) = target.button(banner, self.shown.scroll.serial) else { return false };
+        if !self.shown.published.accepts(self.host.as_ref(), target, self.shown.scroll.keys.get(index)) {
+            return false;
+        }
         let slot = AnswerSlot::new(banner, self.shown.scroll.serial, index, button);
         self.press_card_button(slot, Some(pressed_at), window, cx)
     }
@@ -268,6 +268,10 @@ impl Island {
             published: std::mem::take(&mut self.shown.published),
             ..Shown::default()
         };
+        if self.picture.is_some() && let Some(banner) = self.shown.of.as_ref() {
+            self.shown.scroll.keys = banner.buttons.iter()
+                .map(|button| AnswerKey::hint(&button.shortcut)).collect();
+        }
     }
 
     fn sync_card(&mut self, cx: &mut Context<Self>) {
@@ -285,42 +289,6 @@ impl Island {
         let shown = self.visible_banner();
         self.host.banner_seen(shown.map(|banner| (banner.plugin.as_str(), banner.id.as_str())), cx);
         self.publish_targets(cx);
-    }
-
-    fn publish_targets(&mut self, cx: &mut Context<Self>) {
-        if self.picture.is_some() {
-            return;
-        }
-        let visible = self.visible_banner();
-        let serial = visible.map(|_| self.shown.scroll.serial);
-        if serial == self.shown.published.serial {
-            return;
-        }
-        let mut targets = Vec::new();
-        if let Some(banner) = visible {
-            for (index, button) in banner.buttons.iter().enumerate() {
-                if !button.disabled && !button.busy && !button.shortcut.is_empty() {
-                    targets.push((index, CardKeyTarget::new(banner, self.shown.scroll.serial, index)));
-                }
-            }
-        }
-        let previous = &self.shown.published.targets;
-        if !targets.is_empty() || !previous.is_empty() {
-            let offered: Vec<_> = targets.iter().map(|(_, target)| target.clone()).collect();
-            let keys_changed = previous.iter().map(|(_, target)| target.key())
-                .ne(offered.iter().map(CardKeyTarget::key));
-            self.host.card_targets(&offered, keys_changed, cx);
-        }
-        self.shown.published = Published { serial, targets, measured: false };
-        if serial.is_none() {
-            if self.shown.of.is_some() {
-                self.shown.scroll.serial = self.shown.scroll.serial.wrapping_add(1);
-                self.shown.unlock = None;
-            }
-            self.shown.asking = None;
-            self.shown.asked_at = None;
-            self.shown.forget = None;
-        }
     }
 
     pub(super) fn turn_to_card(&mut self, _window: &mut Window, cx: &mut Context<Self>) {

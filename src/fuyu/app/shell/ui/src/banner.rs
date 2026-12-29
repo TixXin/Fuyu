@@ -1,7 +1,9 @@
 mod intent;
+mod keys;
 mod labels;
 mod layout;
 
+pub(crate) use keys::{AnswerKey, local_keys};
 pub(crate) use labels::{actions, for_display};
 
 use std::rc::Rc;
@@ -10,7 +12,6 @@ use intent::{Hovered, Reason, close_name};
 use layout::Layout;
 use app_kit::{
     Radius, Size, Theme, Tone,
-    badge::Keys,
     button::{Button, ButtonStyle},
     icon::Icon,
     unit,
@@ -40,11 +41,17 @@ pub(crate) fn below_notch(notch: Option<Notch>) -> Option<DefiniteLength> {
     notch.map(|notch| px(notch.height as f32 + UNDER_NOTCH).into())
 }
 
-fn answer_button(id: impl Into<gpui::ElementId>, button: &Answer, label: &str) -> Button {
-    Button::new(id, label.to_owned())
-        .busy(button.busy)
-        .shortcut(Keys::system_wide(&button.shortcut).shown())
-        .size(Size::S)
+fn answer_button(
+    id: impl Into<gpui::ElementId>,
+    button: &Answer,
+    label: &str,
+    key: Option<&AnswerKey>,
+) -> Button {
+    let answer = Button::new(id, label.to_owned()).busy(button.busy).size(Size::S);
+    match key {
+        Some(key) => key.apply(answer),
+        None => answer,
+    }
 }
 
 fn edged(edge: Hsla) -> Vec<BoxShadow> {
@@ -67,6 +74,7 @@ fn dragged(from: Point<Pixels>, to: Point<Pixels>) -> bool {
 pub(crate) struct CardScroll {
     pub handle: ScrollHandle,
     pub serial: u64,
+    pub keys: Vec<AnswerKey>,
     pub shown_at: Option<f64>,
     pub read_at: Option<f64>,
 }
@@ -324,7 +332,8 @@ impl Card<'_> {
                 });
                 let label = if asking && !choice.question_above { &button.confirm } else { &choice.label };
                 let spoken = if asking { &button.confirm } else { &choice.name };
-                let answer = answer_button((name, index), button, label)
+                let shortcut = self.scroll.keys.get(index);
+                let answer = answer_button((name, index), button, label, shortcut)
                     .name(spoken.clone())
                     .wide(choice.width.is_some())
                     .style(style)
@@ -335,7 +344,8 @@ impl Card<'_> {
                             island.press_answer(&offered, question.as_ref(), window, cx);
                         }));
                     });
-                let reason = self.reason(button, at, asking);
+                let reason = self.reason(button, at, asking)
+                    .or_else(|| shortcut.and_then(AnswerKey::reason));
                 if let Some(reason) = reason {
                     hints.push((index, reason));
                 }
@@ -361,7 +371,7 @@ impl Card<'_> {
                 Some(detail) => detail.draw(theme),
                 None => Layout::caption("", close_label.clone(), theme),
             })
-        } else if let Some(detail) = preview.filter(|_| hints.is_empty()) {
+        } else if let Some(detail) = preview.filter(|_| hints.iter().all(|(_, why)| why.is_shortcut())) {
             Some(detail.draw(theme))
         } else {
             let hovered = match hovered {
@@ -374,6 +384,12 @@ impl Card<'_> {
                     && let Some(detail) = choice.and_then(|choice| choice.confirmation.as_ref())
                 {
                     return detail.draw(theme);
+                }
+                if reason.is_shortcut() {
+                    if hovered == index && let Some(detail) = choice.and_then(|choice| choice.preview.as_ref()) {
+                        return detail.draw(theme);
+                    }
+                    return Layout::caption("", reason.text(theme.lang).into(), theme);
                 }
                 let label = choice.map_or("", |choice| choice.label.as_str());
                 let brief = layout.icon_hint && hovered.is_none()
