@@ -1,6 +1,7 @@
 mod adjust;
 #[cfg(test)]
 mod adjust_button;
+mod drop_files;
 mod menu_source;
 mod reveal;
 mod save;
@@ -95,41 +96,66 @@ pub(super) struct Home {
     pub(super) steps: Option<Steps>,
 }
 
-struct Shelf(Weak<Bridge>, EntityId, sync::Weak<()>);
+struct Shelf {
+    bridge: Weak<Bridge>,
+    board: EntityId,
+    owner: sync::Weak<()>,
+    cards: drop_files::Cards,
+}
+
+impl Shelf {
+    fn new(bridge: Weak<Bridge>, board: EntityId, owner: &Arc<()>) -> Self {
+        Self { bridge, board, owner: Arc::downgrade(owner), cards: Default::default() }
+    }
+}
 
 impl BoardHost for Shelf {
     fn restoration(&self, board: EntityId) -> Option<Subscription> {
-        if board != self.1 || self.2.strong_count() == 0 {
+        if board != self.board || self.owner.strong_count() == 0 {
             return None;
         }
-        let bridge = self.0.upgrade()?;
+        let bridge = self.bridge.upgrade()?;
         let subscribe = bridge.restoration.get()?;
-        subscribe(self.2.clone())
+        subscribe(self.owner.clone())
     }
 
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement {
-        let inside = self.0.upgrade().and_then(|bridge| {
+        let inside = self.bridge.upgrade().and_then(|bridge| {
             let picture = bridge.faces.borrow().previews.contains(&window.window_handle().window_id());
             if picture && bridge.board().is_none_or(|board| board.entity_id() != window.current_view()) {
                 Some(bridge.widget_picture(piece, window, cx).unwrap_or_else(super::preview::missing))
             } else {
+                if !picture && window.current_view() == self.board {
+                    self.cards.paint(&bridge, piece, window, cx);
+                }
                 bridge.face_of(&piece.id).map(IntoElement::into_any_element)
             }
         });
         div().size_full().overflow_hidden().children(inside).into_any_element()
     }
 
+    fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, cx: &mut App) {
+        if !paths.is_empty() && let Some(bridge) = self.bridge.upgrade()
+            && self.accepts(&bridge, piece, cx)
+        {
+            bridge.card_dropped(&piece.id, paths);
+        }
+    }
+
     fn step(&self, key: &SharedString, window: &mut Window, cx: &mut App) -> AnyElement {
-        match self.0.upgrade() {
+        match self.bridge.upgrade() {
             Some(bridge) => bridge.step_view(key, window, cx),
             None => div().into_any_element(),
         }
     }
 
     fn told(&self, deed: BoardDeed, cx: &mut App) {
-        if let Some(bridge) = self.0.upgrade()
-            && bridge.board().is_some_and(|board| board.entity_id() == self.1)
+        if let Some(bridge) = self.bridge.upgrade()
+            && bridge.board().is_some_and(|board| board.entity_id() == self.board)
         {
+            if let BoardDeed::Showing(pieces) = &deed {
+                self.cards.showing(&bridge, pieces, cx);
+            }
             bridge.board_told(deed, cx);
         }
     }
@@ -191,7 +217,7 @@ impl Bridge {
     fn new_home(&self, window: &mut Window, cx: &mut App) -> Home {
         let owner = Arc::new(());
         let board = cx.new(|cx| {
-            let host = Rc::new(Shelf(self.me.clone(), cx.entity_id(), Arc::downgrade(&owner)));
+            let host = Rc::new(Shelf::new(self.me.clone(), cx.entity_id(), &owner));
             let mut board = Board::new(host, Layout::default(), window, cx);
             board.set_shown(false, cx);
             board
@@ -414,7 +440,7 @@ mod tests {
             island.update(cx, |island, window, cx| bridge.begin_home(|_| {}, island, window, cx)).unwrap();
             let here = bridge.home.borrow();
             let home = here.as_ref().unwrap();
-            let shelf = Shelf(bridge.me.clone(), home.board.entity_id(), Arc::downgrade(&home._owner));
+            let shelf = Shelf::new(bridge.me.clone(), home.board.entity_id(), &home._owner);
             (home.board.clone(), shelf)
         };
         let (real, old) = rebuild(cx);

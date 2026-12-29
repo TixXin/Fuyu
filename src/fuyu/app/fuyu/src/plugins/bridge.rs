@@ -567,6 +567,9 @@ impl Host for Bridge {
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {
+        if page.as_ref() == home::HOME {
+            return;
+        }
         self.files_for(page, paths);
     }
 
