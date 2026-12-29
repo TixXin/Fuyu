@@ -330,7 +330,7 @@ impl FreshSettings {
             });
         });
         let sheet = theme.on_sheet(self.ground);
-        board(view, columns, sections, &self.market.closed, &sheet, |good| good.id.clone(), |good| {
+        board((view, columns), sections, &self.market.closed, &sheet, |good| good.id.clone(), |good| {
             if view == View::List { self.good(good, theme, cx) } else { self.good_cell(good, view, lang, cx) }
         }, fold).lines
     }

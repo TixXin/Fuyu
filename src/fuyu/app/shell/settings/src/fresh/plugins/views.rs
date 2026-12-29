@@ -167,8 +167,7 @@ pub(in crate::fresh) struct Board {
 type FoldSection = Rc<dyn Fn(&'static str, &mut App)>;
 
 pub(in crate::fresh) fn board<T>(
-    view: View,
-    columns: usize,
+    (view, columns): (View, usize),
     sections: Vec<Section<T>>,
     closed: &HashSet<&'static str>,
     theme: &Theme,

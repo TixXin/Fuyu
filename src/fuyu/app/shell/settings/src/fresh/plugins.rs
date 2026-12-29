@@ -418,7 +418,7 @@ impl FreshSettings {
             })
         };
         let open = super::pages::plugin_of(&self.at);
-        let made = board(view, columns, sections, &self.shelf.closed, &theme, |&at| self.known.facts.cards[at].plugin.clone(), |&at| {
+        let made = board((view, columns), sections, &self.shelf.closed, &theme, |&at| self.known.facts.cards[at].plugin.clone(), |&at| {
             let card = &self.known.facts.cards[at];
             let handle = previous.get(&card.plugin).cloned().unwrap_or_else(|| cx.focus_handle());
             self.shelf.visible.borrow_mut().insert(card.plugin.clone(), handle.clone());
