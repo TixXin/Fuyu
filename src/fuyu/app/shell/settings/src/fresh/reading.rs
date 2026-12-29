@@ -4,13 +4,14 @@ use std::{
     time::Duration,
 };
 
+use app_kit::Motion;
 use futures::{FutureExt, future::Shared};
 use gpui::{AppContext, AsyncApp, Context, Task, WeakEntity, Window};
 
 use super::{FreshSettings, home, known::Known, panels::Found};
 use crate::{OfferedShop, shop::Shifted};
 
-const SHOP_GAP: Duration = Duration::from_millis(100);
+const SHOP_GAP: Duration = Motion::STANDARD.echo;
 
 #[derive(Default)]
 pub(super) struct Reads {

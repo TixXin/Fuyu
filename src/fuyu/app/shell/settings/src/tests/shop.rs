@@ -521,10 +521,11 @@ fn a_download_shows_its_progress_and_reads_everything_again_only_once_installed(
     assert!(once > 0);
     let (before, looks) = (reads(), source.looks.load(Ordering::SeqCst));
     let rounds = shown.read_with(cx, |shown, _| shown.rounds());
+    let progress_interval = Duration::from_secs(1) / 50;
     for part in 1..=20 {
         lock(&goods)[0].going = Some(Going::Downloading(f64::from(part) / 20.0));
         shown.update_in(cx, |shown, _, cx| shown.market_moved(cx));
-        cx.executor().advance_clock(Duration::from_millis(20));
+        cx.executor().advance_clock(progress_interval);
         cx.run_until_parked();
     }
     wait(cx);

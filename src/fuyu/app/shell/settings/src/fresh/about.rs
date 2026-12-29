@@ -1,7 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use app_kit::{
-    APP_ICON_ASSET, Lang, Radius, Size, Theme, Tone,
+    APP_ICON_ASSET, Lang, Motion, Radius, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     icon::Icon,
@@ -227,7 +227,7 @@ impl FreshSettings {
     fn copy_env_info(&mut self, text: String, cx: &mut Context<Self>) {
         let _ = self.source.copy_unrecorded(&text);
         let reset = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(1800)).await;
+            cx.background_executor().timer(Motion::STANDARD.encore).await;
             let _ = this.update(cx, |this, cx| {
                 this.helping.clear_env_copied();
                 cx.notify();
