@@ -1,6 +1,6 @@
 # Fuyu Next 的内存：查到什么，改了什么
 
-2026-12-30 查。对象是纯 Rust 新版（`src/fuyu/`，装机名 Fuyu Next）。做法和坑写在 `.claude/skills/fuyu-next-memory/SKILL.md`，各家资料在 [rust-memory-optimization.md](../../research/platform/rust-memory-optimization.md)，这里只留数字、来由和没做的。
+2026-12-30 查。图版在 [next-memory-report.html](next-memory-report.html)。对象是纯 Rust 新版（`src/fuyu/`，装机名 Fuyu Next）。做法和坑写在 `.claude/skills/fuyu-next-memory/SKILL.md`，各家资料在 [rust-memory-optimization.md](../../research/platform/rust-memory-optimization.md)，这里只留数字、来由和没做的。
 
 ## 结论
 
