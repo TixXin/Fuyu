@@ -38,12 +38,13 @@ struct Card {
 
 struct Button {
     id: String,
+    index: usize,
     binding: Binding,
 }
 
 enum Binding {
     Disabled,
-    Plain(Action),
+    Plain,
     Sealed(Admission),
 }
 
@@ -89,17 +90,19 @@ impl Card {
             && kernel.placed(Point::Hover).iter().any(|placed| self.matches(placed))
     }
 
-    fn submit_or_plain(&mut self, id: &str, kernel: &Kernel) -> Option<Action> {
+    fn submit(&mut self, id: &str, kernel: &Kernel) {
         if self.id == id {
-            return (!self.body.is_empty()).then(|| self.body.clone());
+            if !self.body.is_empty() {
+                drop(kernel.press_hover_body(&self.placed, &self.owner));
+            }
+            return;
         }
-        let index = self.buttons.iter().position(|button| button.id == id)?;
-        match &mut self.buttons[index].binding {
-            Binding::Disabled => None,
-            Binding::Plain(action) => Some(action.clone()),
+        let Some(button) = self.buttons.iter_mut().find(|button| button.id == id) else { return };
+        match &mut button.binding {
+            Binding::Disabled => {}
+            Binding::Plain => drop(kernel.press_hover_plain(&self.placed, &self.owner, button.index)),
             Binding::Sealed(admission) => {
-                admission.confirm(|| kernel.press_hover(&self.placed, &self.owner, index));
-                None
+                admission.confirm(|| kernel.press_hover(&self.placed, &self.owner, button.index));
             }
         }
     }
@@ -112,12 +115,13 @@ impl Hovers {
             format!("hover/{}/{}", placed.revision, self.next_press)
         };
         let id = issue();
-        let buttons = hover.buttons.into_iter().take(count).map(|button| Button {
+        let buttons = hover.buttons.into_iter().enumerate().take(count).map(|(index, button)| Button {
             id: issue(),
+            index,
             binding: if failed || button.disabled || button.busy || button.on.is_empty() {
                 Binding::Disabled
             } else if button.seal.is_empty() {
-                Binding::Plain(button.on)
+                Binding::Plain
             } else {
                 Binding::Sealed(Admission::Fresh)
             },
@@ -223,10 +227,12 @@ impl Bridge {
             return;
         }
         let id = id.as_deref().unwrap_or(&seen.body_at_show);
-        if let Some(action) = card.submit_or_plain(id, &kernel)
-            && card.current(&kernel) && !self.retry_failed(&seen.at, &action)
-        {
-            self.act(&seen.at, action, String::new());
+        if card.failed {
+            if id == card.id && card.current(&kernel) {
+                self.retry_failed(&seen.at, &card.body);
+            }
+        } else {
+            card.submit(id, &kernel);
         }
     }
 }

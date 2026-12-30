@@ -1,3 +1,5 @@
+mod plain;
+
 use std::sync::Mutex;
 
 use fuyu_api::{Inbound, PluginRuntime::{Node, Rust}, raw, view::{Action, Hover, button}};
