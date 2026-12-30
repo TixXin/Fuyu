@@ -15,10 +15,16 @@ impl Review {
     pub(super) fn summary(&self, lang: Lang) -> Summary {
         let mut count = self.shown.omitted;
         let mut waiting = self.shown.omitted_pending;
+        let mut listed = 0;
         let mut certain = count == 0;
         for entry in &self.shown.entries {
             match entry.outcome {
-                None => waiting += 1,
+                None => {
+                    waiting += 1;
+                    if entry.notice().is_some() {
+                        listed += 1;
+                    }
+                }
                 Some(outcome) if outcome.needs_attention() => {
                     count += 1;
                     certain &= outcome == SaveOutcome::NotWritten && !self.changed.contains(&entry.id.number());
@@ -28,15 +34,17 @@ impl Review {
         }
         let label = if count == 0 && waiting == 0 {
             text(lang, "已核对", "Review complete")
+        } else if count == 0 && listed == waiting {
+            format!("{} · {waiting}", text(lang, "正在保存通知设置", "Saving notification settings")).into()
         } else if count == 0 {
             format!("{} · {waiting}", text(lang, "正在处理", "Saving")).into()
         } else {
-            let title = if certain {
+            let title = if certain && listed == 0 {
                 text(lang, "查看未保存的更改", "Review unsaved changes")
             } else {
                 text(lang, "查看待核对的更改", "Review changes")
             };
-            format!("{title} · {count}").into()
+            format!("{title} · {}", count + listed).into()
         };
         let mut extra = Vec::new();
         if self.shown.omitted > 0 {
@@ -46,7 +54,8 @@ impl Review {
                 Lang::En => format!("{n} more not listed. Check the settings directly."),
             });
         }
-        if waiting > 0 {
+        if waiting > listed {
+            let waiting = waiting - listed;
             extra.push(match lang {
                 Lang::Zh => format!("{waiting} 项仍在处理，请稍候。"),
                 Lang::En => format!("Still saving {waiting}. Please wait."),

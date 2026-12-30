@@ -4,6 +4,7 @@ mod feedback;
 mod focus;
 mod history;
 mod receipt;
+mod reopen;
 mod selection;
 mod setting;
 mod sources;
@@ -411,22 +412,39 @@ impl FreshSettings {
         self.notices.focus.forget(&key);
         let attempt = Attempt { change: change.clone(), result: None, confirmed };
         self.notices.revision += 1;
-        self.notices.attempts.insert(key.clone(), attempt);
+        let previous = self.notices.attempts.insert(key.clone(), attempt);
         if let Err(reason) = self.known.notices.check(&change) {
             self.watch_notice(&key, window, cx);
             self.notices.finish(&key, Err(Issue::Blocked(reason)), &self.known.notices);
             self.show_notice(&key, window, cx);
             return;
         }
+        let edit = change.target.edit();
+        let request = self.issues.as_ref().and_then(|review| {
+            if !matches!(change.target, Setting::Paused(_) | Setting::Mode(_) | Setting::Seconds(_)) {
+                return None;
+            }
+            let action = change.action(previous.as_ref(), confirmed);
+            review.notice_owner().begin_notice(&change.from, &edit, action)
+        });
+        let id = request.as_ref().map(crate::NoticeRequest::id);
         let stamp = self.next_undo_stamp();
         self.notices.saving.insert(key.clone(), stamp);
         self.changes += 1;
         self.watch_notice(&key, window, cx);
         self.fill(window, cx);
         self.save(
-            move |source| change.run(source),
+            move |source| change.run_tracked(source, &edit, request),
             move |this, (result, latest), window, cx| {
                 if this.notices.saving.get(&key) != Some(&stamp) {
+                    return;
+                }
+                if let Some(id) = &id && !this.issues.as_ref().is_some_and(|review| review.owns_notice(id, &key)) {
+                    this.notices.discard_reply(&key);
+                    if pages::is_notices(&this.at) {
+                        this.fill(window, cx);
+                    }
+                    cx.notify();
                     return;
                 }
                 if stamp > this.notices.latest {

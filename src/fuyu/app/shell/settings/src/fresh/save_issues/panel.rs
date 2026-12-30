@@ -13,7 +13,7 @@ use gpui::{
     ParentElement, Role, StatefulInteractiveElement, Styled, WeakEntity, Window, canvas, div, prelude::FluentBuilder,
 };
 
-use super::{FreshSettings, GENERAL, Known, PER_PAGE, Review, Setting, attention, copy, field, focus::Row, pending};
+use super::{FreshSettings, GENERAL, Known, PER_PAGE, Review, Setting, attention, copy, field, focus::Row, notice, pending};
 use crate::{SaveId, SaveIssue, SaveSnapshot, Word, spec::text};
 
 #[derive(Clone, Copy)]
@@ -21,6 +21,7 @@ enum Action {
     Retry,
     Keep(Setting),
     Locate,
+    Acknowledge,
 }
 
 impl FreshSettings {
@@ -28,7 +29,7 @@ impl FreshSettings {
         let review = self.issues.as_ref()?;
         let summary = review.summary(theme.lang);
         let holder = div().flex_none().px(unit(SideShell::INSET)).pt(theme.space(Size::M));
-        if summary.count == 0 && !review.open && !review.done {
+        if summary.count == 0 && review.rows.is_empty() && !review.open && !review.done {
             return (summary.waiting > 0 && (self.at != GENERAL || review.shown.omitted_pending > 0))
                 .then(|| holder.child(Text::plain("saving", summary.label).size(Size::S).paint(Tone::Dim)).into_any_element());
         }
@@ -96,6 +97,22 @@ impl FreshSettings {
         let Some(row) = review.rows.iter().skip(review.start).take(PER_PAGE).find(|row| row.id == *id)
         else { return };
         let Some(entry) = shown.entries.iter().find(|entry| entry.id == *id) else { return };
+        if let Some(key) = notice::key(&entry.target) {
+            if !matches!(action, Action::Locate | Action::Acknowledge)
+                || !review.notice_ready(entry)
+            {
+                return;
+            }
+            review.last = Some(Instant::now());
+            window.focus(&row.focus, cx);
+            if matches!(action, Action::Acknowledge) {
+                review.log.acknowledge_shown(shown, id);
+            } else {
+                self.locate_notice_setting(key, window, cx);
+            }
+            cx.notify();
+            return;
+        }
         let Some(key) = field(&entry.target) else { return };
         if self.general.saving(key) || pending(shown, key) {
             return;
@@ -106,6 +123,7 @@ impl FreshSettings {
         review.last = Some(Instant::now());
         window.focus(&row.focus, cx);
         match action {
+            Action::Acknowledge => return,
             Action::Keep(value) => self.keep_current(shown.clone(), id.clone(), value, window, cx),
             Action::Retry => {
                 if let Some(change) = review.retry(entry, &self.known) {
@@ -246,8 +264,16 @@ impl Review {
     ) -> AnyElement {
         let lang = theme.lang;
         let now = self.value(entry, known);
-        let words = self.words(entry, now, lang);
-        let available = !self.checking && field(&entry.target).is_some_and(|key| !pending(&self.shown, key));
+        let notice = entry.notice();
+        let words = match notice {
+            Some(record) => self.notice_words(entry, record, known, lang),
+            None => self.words(entry, now, lang),
+        };
+        let available = if notice.is_some() {
+            self.notice_ready(entry)
+        } else {
+            !self.checking && field(&entry.target).is_some_and(|key| !pending(&self.shown, key))
+        };
         let name = format!("{} · {} · {} · {}", words.title, words.values, words.status, words.hint);
         let generation = self.generation;
         let button = |key: &'static str, label: gpui::SharedString, action| {
@@ -266,9 +292,12 @@ impl Review {
             button("retry", label.shared(lang), Action::Retry).tone(Tone::Accent)
         });
         let keep = now.map(|value| button("keep", Word::KeepSetting.shared(lang), Action::Keep(value)));
-        let locate = field(&entry.target).map(|_| button("locate", text(lang, "去设置", "Go to setting"), Action::Locate));
+        let locate = (field(&entry.target).is_some() || notice.is_some())
+            .then(|| button("locate", text(lang, "去设置", "Go to setting"), Action::Locate));
+        let acknowledge = notice.filter(|record| record.completion.is_some())
+            .map(|_| button("ack-notice", text(lang, "已阅", "Mark as read"), Action::Acknowledge));
         let actions = div().flex().flex_wrap().gap(theme.space(Size::S))
-            .children(retry).children(keep).children(locate);
+            .children(retry).children(keep).children(locate).children(acknowledge);
         let heading = div().flex().items_center().flex_wrap().gap(theme.space(Size::M))
             .child(Text::plain("title", words.title).bold(true))
             .child(Text::plain("status", words.status).size(Size::S).paint(Tone::Warn));
@@ -286,7 +315,7 @@ impl Review {
             .child(heading)
             .child(Text::plain("values", words.values))
             .child(Text::plain("hint", words.hint).size(Size::S).paint(Tone::Dim))
-            .when(field(&entry.target).is_some(), |row| row.child(actions))
+            .when(field(&entry.target).is_some() || notice.is_some(), |row| row.child(actions))
             .into_any_element()
     }
 }
