@@ -69,10 +69,22 @@ pub fn has(cx: &mut VisualTestContext, name: &str) -> bool {
 }
 
 pub fn press(cx: &mut VisualTestContext, role: Role, name: &str) {
+    press_where(cx, role, name, |label| label == name);
+}
+
+pub fn press_starting(cx: &mut VisualTestContext, role: Role, start: &str) {
+    press_where(cx, role, start, |label| label.starts_with(start));
+}
+
+pub fn has_starting(cx: &mut VisualTestContext, start: &str) -> bool {
+    nodes(cx).iter().any(|node| node.label().is_some_and(|label| label.starts_with(start)))
+}
+
+fn press_where(cx: &mut VisualTestContext, role: Role, name: &str, is_named: impl Fn(&str) -> bool) {
     let all = nodes(cx);
     let node = all
         .iter()
-        .find(|node| node.role() == role && node.label() == Some(name))
+        .find(|node| node.role() == role && node.label().is_some_and(&is_named))
         .unwrap_or_else(|| {
             let known: Vec<_> = all.iter().filter_map(|node| node.label()).collect();
             panic!("no {role:?} named {name} among {known:?}")

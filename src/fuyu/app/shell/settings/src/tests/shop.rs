@@ -22,7 +22,8 @@ use serde_json::Value;
 
 use super::{
     lock,
-    screen::{has, nodes, open_on, press, show, show_with, wait},
+    installed::{FIRST, Installed, SECOND, local, show_installed},
+    screen::{has, has_starting, nodes, open_on, press, press_starting, show, show_with, wait},
     source::{Said, Told, card, command, facts},
     words,
 };
@@ -64,20 +65,56 @@ fn stocked(goods: Vec<Good>) -> Facts {
     Facts { shop: Some(shop), ..facts() }
 }
 
+type Puts = Arc<Mutex<Vec<(String, bool)>>>;
+
+fn offering(goods: Vec<Good>) -> (Arc<MarketSource>, Puts) {
+    let puts = Puts::default();
+    let heard = Arc::clone(&puts);
+    let listed = goods.clone();
+    let reader = ShopReader::new(
+        move || ShopListing {
+            stock: Stock::Ready,
+            rows: listed.iter().map(|good| (good.clone(), Some((good.id.clone(), false)))).collect(),
+            by_itself: true,
+            is_checking: false,
+            checked: None,
+            hitch: None,
+        },
+        |a, b| a == b,
+        |(id, _)| (id.clone(), true),
+        move |offer| {
+            lock(&heard).push((*offer).clone());
+            Box::pin(async { Ok("2.0.0".into()) })
+        },
+    );
+    let source = MarketSource {
+        inner: Told::default(),
+        reader: Some(reader),
+        node: None,
+        cancelled: Arc::default(),
+        checks: Arc::default(),
+        check_gate: Mutex::new(None),
+        reads: AtomicUsize::new(0),
+        looks: AtomicUsize::new(0),
+    };
+    *lock(&source.inner.facts) = stocked(goods);
+    (Arc::new(source), puts)
+}
+
 #[gpui::test]
 fn a_plugin_is_installed_and_updated_from_the_market(cx: &mut TestAppContext) {
     let fresh = Good { runtime: PluginRuntime::Node, ..good("fresh", None) };
     let goods = vec![good("have", Some("2.0.0")), fresh, good("old", Some("1.0.0"))];
-    let (told, _, cx) = show_with(cx, stocked(goods), Target::Page(MARKET), 980.0);
+    let (source, puts) = offering(goods);
+    let (_, cx) = open_on(cx, source as Arc<dyn Source>, Target::Page(MARKET), 980.0);
     assert!(!has(cx, "This version cannot run Node plugins yet"));
     assert!(!has(cx, "Download Node to run this plugin"));
     press(cx, Role::Tab, "List");
     assert!(has(cx, "ann · 1.0.0 → 2.0.0"));
-    assert!(!has(cx, "have: Update") && !has(cx, "have: Install"));
-    press(cx, Role::Button, "fresh: Install");
-    press(cx, Role::Button, "old: Update");
-    let put = |id: &str| Said::Act(id.into(), Act::Put { also_moved: false });
-    assert_eq!(told.take(), [put("fresh"), put("old")]);
+    assert!(!has_starting(cx, "Update · have ·") && !has_starting(cx, "Install · have ·"));
+    press_starting(cx, Role::Button, "Install · fresh ·");
+    press_starting(cx, Role::Button, "Update · old ·");
+    assert_eq!(*lock(&puts), [("fresh".to_owned(), false), ("old".to_owned(), false)]);
 }
 
 #[gpui::test]
@@ -100,15 +137,17 @@ fn the_switches_and_the_button_reach_the_market(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_plugin_somebody_else_signs_now_asks_twice(cx: &mut TestAppContext) {
     let moved = Good { moved: Some(Moved::Signer), ..good("first", Some("1.0.0")) };
-    let (told, shown, cx) = show_with(cx, stocked(vec![moved]), Target::Page(MARKET), 980.0);
-    press(cx, Role::Button, "first: Update");
-    assert!(told.take().is_empty());
+    let (source, puts) = offering(vec![moved]);
+    let (shown, cx) = open_on(cx, source as Arc<dyn Source>, Target::Page(MARKET), 980.0);
+    press_starting(cx, Role::Button, "Update · first ·");
+    assert!(lock(&puts).is_empty());
     wait(cx);
-    press(cx, Role::Button, "Press again to update anyway");
-    assert_eq!(told.take(), [Said::Act("first".into(), Act::Put { also_moved: true })]);
+    press_starting(cx, Role::Button, "Confirm new source · Update · first ·");
+    assert_eq!(*lock(&puts), [("first".to_owned(), true)]);
     shown.update_in(cx, |shown, window, cx| shown.visit(Target::Page(PLUGINS), window, cx));
     cx.run_until_parked();
-    assert!(has(cx, "Enabled · first") && !has(cx, "first: Update"));
+    wait(cx);
+    assert!(has_starting(cx, "first · Rust plugin · ") && !has_starting(cx, "Update · first ·"));
 }
 
 #[gpui::test]
@@ -323,11 +362,12 @@ fn market_install_uses_offers_reports_errors_cancels_and_guards_check_reentry(cx
     });
     *lock(&source.inner.facts) = facts();
     let (_, cx) = open_on(cx, Arc::clone(&source) as Arc<dyn Source>, Target::Page(MARKET), 980.0);
-    press(cx, Role::Button, "fresh: Install");
-    assert!(has(cx, "This offer is stale or the plugin just changed. Refresh and try again"));
+    press_starting(cx, Role::Button, "Install · fresh ·");
+    assert!(has(cx, "fresh · fresh · Rust plugin · ann · 2.0.0 · It did not work. The package or its source changed. Review the listing before trying again."));
     press(cx, Role::Button, "big: Cancel");
     assert_eq!(*lock(&cancelled), ["big"]);
     press(cx, Role::Button, "Market settings");
+    wait(cx);
     press(cx, Role::Button, "Look for new ones");
     press(cx, Role::Button, "Look for new ones");
     assert_eq!(checks.load(Ordering::SeqCst), 1);
@@ -344,9 +384,22 @@ fn node_drawer_prepares_clears_cache_and_blocks_unsupported_platforms(cx: &mut T
     let mut offered = good("other", None);
     offered.runtime = PluginRuntime::Node;
     let node = Arc::new(FakeNode::new(NodePhase::Missing));
+    let listed = vec![installed.clone(), offered.clone()];
     let source = Arc::new(MarketSource {
         inner: Told::default(),
-        reader: None,
+        reader: Some(ShopReader::new(
+            move || ShopListing {
+                stock: Stock::Ready,
+                rows: listed.iter().map(|good| (good.clone(), Some(good.id.clone()))).collect(),
+                by_itself: true,
+                is_checking: false,
+                checked: None,
+                hitch: None,
+            },
+            |a, b| a == b,
+            String::clone,
+            |_| Box::pin(async { Err(PutError::Stale) }),
+        )),
         node: Some(Arc::clone(&node) as Arc<dyn NodeManager>),
         cancelled: Arc::default(),
         checks: Arc::default(),
@@ -360,6 +413,7 @@ fn node_drawer_prepares_clears_cache_and_blocks_unsupported_platforms(cx: &mut T
         press(cx, Role::Button, "fresh: Prepare Node");
         assert!(node.prepared.load(Ordering::SeqCst));
         press(cx, Role::Button, "Market settings");
+        wait(cx);
         assert!(has(cx, "Node runtime"));
         assert!(has(cx, "Ready · 22.0.0"));
         press(cx, Role::Button, "Clear cache");
@@ -368,31 +422,38 @@ fn node_drawer_prepares_clears_cache_and_blocks_unsupported_platforms(cx: &mut T
         assert!(node.removed.load(Ordering::SeqCst));
         press(cx, Role::Button, "Close");
     } else {
-        let disabled = nodes(cx).into_iter().find(|n| n.label() == Some("other: Install")).unwrap().is_disabled();
+        let disabled = nodes(cx).into_iter().find(|n| n.label().is_some_and(|label| label.starts_with("Install · other ·"))).unwrap().is_disabled();
         assert!(disabled);
     }
     lock(&node.snapshot).phase = NodePhase::Failed(NodeFailure::Unsupported);
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    let disabled = nodes(cx).into_iter().find(|n| n.label() == Some("other: Install")).unwrap().is_disabled();
+    let disabled = nodes(cx).into_iter().find(|n| n.label().is_some_and(|label| label.starts_with("Unsupported · other ·"))).unwrap().is_disabled();
     assert!(disabled);
 }
 
 #[gpui::test]
 fn broken_and_faulted_plugin_drawers_show_reason_and_retry(cx: &mut TestAppContext) {
-    let broken = card("broken", Status::Broken { why: "bad manifest".into() });
-    let faulted = card("faulted", Status::Off { why: Some(Why::Faults { detail: "crash loop".into() }) });
-    let facts = Facts { cards: vec![broken, faulted], ..facts() };
-    let (told, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
-    press(cx, Role::Button, "broken · Rust plugin · About it · Failed");
-    assert!(has(cx, "Not working · bad manifest"));
-    press(cx, Role::Button, "Retry · broken");
-    assert_eq!(told.take(), [Said::Act("broken".into(), Act::TurnOn)]);
-    press(cx, Role::Button, "Close");
-    press(cx, Role::Button, "faulted · Rust plugin · About it · Stopped on error");
-    assert!(has(cx, "Stopped after errors · crash loop"));
-    press(cx, Role::Button, "Retry · faulted");
-    assert_eq!(told.take(), [Said::Act("faulted".into(), Act::TurnOn)]);
+    let node = |card: crate::Card| crate::Card { runtime: PluginRuntime::Node, ..card };
+    let broken = node(local(FIRST, Status::Broken { why: "bad manifest".into() }));
+    let faulted = node(local(SECOND, Status::Off { why: Some(Why::Faults { detail: "crash loop".into() }) }));
+    cx.executor().allow_parking();
+    let told = Arc::new(Told::default());
+    *lock(&told.facts) = Facts { cards: vec![broken, faulted], ..facts() };
+    let installed = Installed::of(&told, &[(FIRST, true), (SECOND, true)], PluginRuntime::Node);
+    installed.blocked_without_node();
+    let (_, cx) = open_on(cx, told, Target::Page(PLUGINS), 980.0);
+    installed.allow_node();
+    for (id, reason) in [(FIRST, "Not working · bad manifest"), (SECOND, "Stopped after errors · crash loop")] {
+        press_starting(cx, Role::Button, &format!("{id} · Node plugin · Community · About it · "));
+        wait(cx);
+        assert!(has(cx, reason));
+        let before = installed.launches.load(Ordering::SeqCst);
+        press_starting(cx, Role::Button, &format!("Retry start · {id} ·"));
+        installed.settle(cx, |_| installed.launches.load(Ordering::SeqCst) > before);
+        press(cx, Role::Button, "Close");
+        wait(cx);
+    }
 }
 
 #[gpui::test]
@@ -420,15 +481,21 @@ fn detail_drawer_shows_settings_button_only_with_settings_or_beside(cx: &mut Tes
 
 #[gpui::test]
 fn uninstalling_clears_peeked_drawer_and_plugin_list_shows_undo_bar(cx: &mut TestAppContext) {
-    let facts = stocked(vec![good("have", Some("2.0.0"))]);
-    let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
-    press(cx, Role::Button, "first · Rust plugin · About it · Running");
-    assert!(has(cx, "Uninstall, keep its data"));
-    press(cx, Role::Button, "Uninstall, keep its data");
+    let cards = vec![local(FIRST, Status::Running), local(SECOND, Status::Off { why: None })];
+    let facts = Facts { cards, ..stocked(vec![good("have", Some("2.0.0"))]) };
+    let plugins = [(FIRST, true), (SECOND, false)];
+    let (_, installed, _, cx) = show_installed(cx, facts, &plugins, Target::Page(PLUGINS), 980.0);
+    press(cx, Role::Button, "@demo/first · Rust plugin · Community · About it · Running");
     wait(cx);
-    press(cx, Role::Button, "Press again to uninstall");
-    assert!(!has(cx, "Uninstall, keep its data"));
+    assert!(has_starting(cx, "Uninstall, keep its data"));
+    press_starting(cx, Role::Button, "Uninstall, keep its data");
+    wait(cx);
+    press_starting(cx, Role::Button, "Confirm uninstall and keep data · @demo/first ·");
+    installed.settle(cx, |cx| !has_starting(cx, "Uninstall, keep its data"));
+    wait(cx);
+    assert_eq!(installed.saved_on(FIRST), None);
     press(cx, Role::Button, "Plugin settings");
+    wait(cx);
     press(cx, Role::Switch, "Update plugins automatically");
     press(cx, Role::Button, "Close");
     assert!(has(cx, "Undo"));
@@ -459,18 +526,25 @@ fn market_split_narrowing_skips_drawer_and_list_uses_drawer_without_leaking(cx: 
 
 #[gpui::test]
 fn plugin_settings_split_collapses_sidebar_when_narrowed(cx: &mut TestAppContext) {
-    let (_, _, cx) = show(cx, Target::Page(PLUGINS), 980.0);
+    let facts = Facts {
+        cards: vec![local(FIRST, Status::Running), local(SECOND, Status::Off { why: None })],
+        ..facts()
+    };
+    let plugins = [(FIRST, true), (SECOND, false)];
+    let (_, _installed, _, cx) = show_installed(cx, facts, &plugins, Target::Page(PLUGINS), 980.0);
     press(cx, Role::Tab, "Split");
-    press(cx, Role::Button, "first · Rust plugin · About it · Running");
-    assert!(has(cx, "second · Rust plugin · About it · Off"));
+    press(cx, Role::Button, "@demo/first · Rust plugin · Community · @demo/first · On · Running");
+    wait(cx);
+    let second = "@demo/second · Rust plugin · Community · ";
+    assert!(has_starting(cx, second));
     cx.simulate_resize(size(px(520.0), px(900.0)));
     cx.run_until_parked();
-    let _ = nodes(cx);
-    assert!(!has(cx, "second · Rust plugin · About it · Off"));
+    wait(cx);
+    assert!(!has_starting(cx, second));
     cx.simulate_resize(size(px(980.0), px(900.0)));
     cx.run_until_parked();
-    let _ = nodes(cx);
-    assert!(has(cx, "second · Rust plugin · About it · Off"));
+    wait(cx);
+    assert!(has_starting(cx, second));
 }
 
 #[test]
