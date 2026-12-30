@@ -1,3 +1,5 @@
+pub(crate) mod picking;
+
 use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui_base::input::{InputBaseState, InputModeKind};
@@ -38,6 +40,7 @@ struct Room {
     pending: Option<(Keystroke, WeakEntity<Pressing>)>,
     catch: Option<(EntityId, Catch)>,
     measuring: bool,
+    picking: Rc<picking::History>,
 }
 
 impl Room {
