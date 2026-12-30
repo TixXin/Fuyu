@@ -15,6 +15,8 @@ pub(super) enum Again {
 }
 
 pub(super) enum Before {
+    Field(Option<Arc<super::plugin_edit::FieldStep>>),
+    Beside(std::rc::Rc<super::topics::order::BesideStep>),
     Value(Value),
     Bar(Vec<Placement>),
     Visibility(Arc<super::places::bar::Saved>),
@@ -25,6 +27,14 @@ pub(super) enum Before {
     Page { hidden: bool, dock: Dock },
     Table(Arc<super::plugin_edit::table_undo::TableUndo>),
     Market { beta_of: Option<String>, on: bool },
+}
+
+pub(super) fn put_tray_back(cards: Vec<String>) -> Write {
+    Box::new(move |source| {
+        let mut now = read(source.tray())?;
+        now.cards = cards;
+        source.set_tray(&now)
+    })
 }
 
 impl FreshSettings {
@@ -78,7 +88,7 @@ impl FreshSettings {
         let write: Write = match before {
             Before::Value(value) if spec::parts(key).is_some_and(|(plugin, _)| pages::plugin_of(&self.at) == Some(plugin)) => return self.return_plugin(key, value, window, cx),
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
-            Before::Table(_) => return false,
+            Before::Table(_) | Before::Field(_) | Before::Beside(_) => return false,
             Before::Market { beta_of, on } => {
                 let shop = Arc::make_mut(&mut known.facts).shop.as_mut();
                 match &beta_of {
@@ -97,11 +107,7 @@ impl FreshSettings {
             Before::Proxy(before) => known.swap_proxy(*before),
             Before::Tray(cards) => {
                 known.tray.cards.clone_from(&cards);
-                Box::new(move |source: &dyn Source| {
-                    let mut now = read(source.tray())?;
-                    now.cards = cards;
-                    source.set_tray(&now)
-                })
+                put_tray_back(cards)
             }
             Before::Widgets(widgets) => return self.put_widgets_back(key, widgets, Again::Page, window, cx),
         };
