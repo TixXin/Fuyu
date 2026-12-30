@@ -101,6 +101,32 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let entered = self.update_scene(front);
+        self.look_where(cx);
+        if entered && self.session.close() {
+            self.closed(window, cx);
+        }
+        self.changed(window, cx);
+    }
+
+    pub(crate) fn scene_on_show(
+        &mut self,
+        front: Option<&Front>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entered = self.update_scene(front);
+        let asked = matches!(self.session.opened_by(), Some(OpenedBy::Click | OpenedBy::Shortcut));
+        if self.is_open() && (asked || self.keyboard.holds()) {
+            if self.away.yielding.tuck {
+                let _ = self.next_yield();
+            }
+        } else if entered && self.session.close() {
+            self.closed(window, cx);
+        }
+    }
+
+    fn update_scene(&mut self, front: Option<&Front>) -> bool {
         let filled = Filled {
             somewhere: self.fullscreen.somewhere,
             here: self.fullscreen.here,
@@ -115,11 +141,7 @@ impl Island {
             log::info!(target: "app_island_visibility", "full={} tuck={} quiet={} pass={}", filled.here, seen.tuck, seen.quiet, seen.lets_through);
         }
         self.away.yielding = seen;
-        self.look_where(cx);
-        if seen.lets_through && !before.lets_through && self.session.close() {
-            self.closed(window, cx);
-        }
-        self.changed(window, cx);
+        seen.lets_through && !before.lets_through
     }
 
     pub fn stay_out(
@@ -226,10 +248,14 @@ impl Island {
         }
     }
 
-    pub(super) fn give_way(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn next_yield(&mut self) -> Option<Move> {
         let (open, tucked) = (self.is_open(), self.is_tucked());
         let (tuck, by) = (self.away.yielding.tuck, self.away.tuck.by());
-        match self.away.giving.next(tuck, open, tucked, by) {
+        self.away.giving.next(tuck, open, tucked, by)
+    }
+
+    pub(super) fn give_way(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.next_yield() {
             Some(Move::Tuck) => self.tuck_by(TuckedBy::Rule, Some(RULE_RETRACT_MS), window, cx),
             Some(Move::Show) => {
                 self.away.tuck.show();

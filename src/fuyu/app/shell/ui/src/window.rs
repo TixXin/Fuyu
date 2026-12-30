@@ -2,11 +2,11 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use app_shell_core::{
     arbiter::desk::Desk,
-    open::scenes::Front,
+    open::scenes::{Front, Scene},
     place::{Edge, Stage, blocks_push, chosen_screen, place_sized, settle},
     settings::IslandSettings,
 };
-use app_shell_native::{Kind, Panel, Point as Spot, Press, Screen, Signals, Told};
+use app_shell_native::{Fullscreen, Kind, Panel, Point as Spot, Press, Screen, Signals, Told, nearest};
 use gpui::{
     AppContext, AsyncApp, Bounds, Context, Keystroke, Modifiers, Window,
     WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px,
@@ -252,6 +252,7 @@ pub async fn open(asked: OpenIsland, cx: &mut AsyncApp) -> gpui::Result<WindowHa
                 island.set_ground(Ground::system(), cx);
                 island.watch_carrying(window, cx);
                 if seated.is_ok() {
+                    island.set_hidden(true);
                     island.show(true, window, cx);
                 }
                 island
@@ -306,20 +307,52 @@ impl Island {
     }
 
     pub fn show(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if on && self.relay.is_some() && self.seat().is_none() {
-            return;
-        }
-        let changed = self.is_hidden() == on;
         if on {
+            if !self.is_hidden() || self.relay == Some(window.window_handle()) {
+                return;
+            }
+            if self.seat().map_or(self.relay.is_some(), |seat| !seat.panel.alive()) {
+                return;
+            }
+            self.read_scene_before_show(window, cx);
             self.set_hidden(false);
+            self.changed(window, cx);
+            self.appear(true, window, cx);
         } else {
             self.cancel_mount_focus();
+            self.appear(false, window, cx);
+            if !self.is_hidden() {
+                self.set_hidden(true);
+                self.changed(window, cx);
+            }
         }
-        self.appear(on, window, cx);
-        if changed {
-            self.set_hidden(!on);
-            self.changed(window, cx);
+    }
+
+    fn on_target_screen(&self, panel: &Panel) -> bool {
+        let Some(layout) = self.put.layout() else { return false };
+        let Some(index) = chosen_screen(self.put.stage(), &layout.known, layout.primary) else {
+            return false;
+        };
+        let target = &layout.real[index];
+        let frame = panel.frame();
+        target.area.overlap(&frame).is_some()
+            && nearest(&layout.real, app_shell_native::Spot::Over(frame)) == Some(target)
+    }
+
+    fn read_scene_before_show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(seat) = self.seat() else { return };
+        let scenes = &self.settings().scenes;
+        let fullscreen = scenes.watches_fullscreen()
+            || (scenes.tucks_in.contains(&Scene::Apps)
+                && scenes.apps.iter().any(|rule| rule.action.tucks()));
+        if (fullscreen || self.watches_front()) && !self.on_target_screen(&seat.panel) {
+            return;
         }
+        if fullscreen {
+            self.fullscreen = self.read_fullscreen(&seat.panel);
+        }
+        let front = self.read_front();
+        self.scene_on_show(front.as_ref(), window, cx);
     }
 
     pub fn close_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -347,12 +380,15 @@ impl Island {
         }
     }
 
+    fn read_fullscreen(&self, panel: &Panel) -> Fullscreen {
+        panel.fullscreen(&self.never_fullscreen(), self.fullscreen)
+    }
+
     pub fn hold_top(&mut self, at: Duration) {
         let Some(seat) = self.seat().filter(|seat| seat.panel.visible()) else {
             return;
         };
-        let never = self.never_fullscreen();
-        let full = seat.panel.fullscreen(&never, self.fullscreen);
+        let full = self.read_fullscreen(&seat.panel);
         let rests = full.here || self.is_behind();
         let stage = self.put.stage();
         let above = stage.attached_edge == Some(Edge::Top) && !stage.under_menu_bar
@@ -380,6 +416,11 @@ impl Island {
     pub fn look_above(&mut self, at: Duration, window: &mut Window, cx: &mut Context<Self>) {
         self.low_power = app_shell_native::low_power();
         self.hold_top(at);
+        let front = self.read_front();
+        self.look_around(front.as_ref(), window, cx);
+    }
+
+    fn read_front(&mut self) -> Option<Front> {
         let app = self
             .seat()
             .filter(|_| self.watches_front())
@@ -391,7 +432,7 @@ impl Island {
             browser: app.browser,
         });
         self.front_app = app;
-        self.look_around(front.as_ref(), window, cx);
+        front
     }
 
     pub fn pressed(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
