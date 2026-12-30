@@ -42,6 +42,7 @@ pub(crate) fn read_codes(width: u32, height: u32, rgba: &[u8]) -> Vec<Screenshot
     let mut codes: Vec<ScreenshotQrCode> = Vec::new();
     for grid in prepared.detect_grids() {
         let Ok((_, text)) = grid.decode() else { continue };
+        let text = text.replace('\0', "");
         if text.is_empty() || codes.iter().any(|code| code.text == text) {
             continue;
         }

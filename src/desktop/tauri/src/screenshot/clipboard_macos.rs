@@ -5,8 +5,14 @@ use crate::macos::{input, pasteboard};
 
 const PASTE_DELAY: Duration = Duration::from_millis(220);
 
+fn strip_nul(text: &str) -> String {
+    text.replace('\0', "")
+}
+
 pub(super) fn put_on_clipboard(_picture: &Picture, png: &[u8], file: Option<&Path>) -> Result<(), String> {
-    let file = file.map(|path| path.to_string_lossy().into_owned());
+    let file = file
+        .map(|path| strip_nul(&path.to_string_lossy()))
+        .filter(|path| !path.is_empty());
     if pasteboard::write_image(png, file.as_deref()) {
         Ok(())
     } else {
@@ -15,9 +21,17 @@ pub(super) fn put_on_clipboard(_picture: &Picture, png: &[u8], file: Option<&Pat
 }
 
 pub(super) fn paste_path(path: &Path, text: Option<&str>) -> Result<(), String> {
-    let file = path.to_string_lossy();
-    let quoted = format!("\"{file}\"");
-    if !pasteboard::write_file_with_text(&file, text.unwrap_or(&quoted)) {
+    let clean_path = strip_nul(&path.to_string_lossy());
+    if clean_path.is_empty() {
+        return Err("Failed to copy the screenshot.".to_string());
+    }
+    let quoted = format!("\"{clean_path}\"");
+    let clean_text = text.map(strip_nul);
+    let payload = clean_text
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(&quoted);
+    if !pasteboard::write_file_with_text(&clean_path, payload) {
         return Err("Failed to copy the screenshot.".to_string());
     }
     thread::sleep(PASTE_DELAY);
@@ -26,7 +40,7 @@ pub(super) fn paste_path(path: &Path, text: Option<&str>) -> Result<(), String> 
 }
 
 pub(super) fn copy_text(text: &str) -> Result<(), String> {
-    if pasteboard::write_text(text) {
+    if pasteboard::write_text(&strip_nul(text)) {
         Ok(())
     } else {
         Err("Failed to copy the text.".to_string())
