@@ -335,6 +335,7 @@ impl RenderOnce for Button {
             (false, self.delay.is_zero(), None, None)
         };
         let off = self.disabled || !ready;
+        let holds = interactive && pressed.is_none() && self.on_press.is_some();
         let bare = self.icon_only && !asking;
         let circle = bare && circles(cx);
         let style = if circle && self.style == ButtonStyle::Ghost { ButtonStyle::Plain } else { self.style };
@@ -439,6 +440,7 @@ impl RenderOnce for Button {
             .when(off, |made| made.opacity(FADED))
             .when(interactive && !off, |made| made.focusable().tab_stop(true))
             .when_some(focus.as_ref(), |made, focus| made.track_focus(focus))
+            .when(holds, |made| made.on_click(|_, _, cx| cx.stop_propagation()))
             .when_some(pressed, |made, pressed| {
                 made.cursor_pointer()
                     .hover(move |style| if glass { style.bg(over).shadow(gloss) } else { style.bg(over).edged(rim) })
