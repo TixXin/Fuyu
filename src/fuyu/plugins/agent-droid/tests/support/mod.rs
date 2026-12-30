@@ -91,8 +91,8 @@ impl World {
 
 impl World {
     fn handed(&self, method: &str) -> Option<Value> {
-        let calls = self.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == method);
-        calls.last().map(|call| call.body.clone())
+        let mut calls = self.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == method);
+        calls.next_back().map(|call| call.body.clone())
     }
 
     pub fn about(&self) -> About {
