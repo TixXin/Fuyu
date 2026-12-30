@@ -66,7 +66,7 @@ fn declared(manifest: &Manifest, entry: &Entry, query: &SettingsQuery) -> bool {
 }
 
 impl Query {
-    pub fn new(entry: &Entry, field: &str, source: &Source) -> Option<Self> {
+    fn checked(entry: &Entry, field: &str) -> Option<SettingsQuery> {
         let query = entry.query(field)?;
         let setting = entry.settings.iter().find(|s| s.key == field)?;
         if !crate::spec::shown(setting) || !setting.condition_problems(&entry.settings).is_empty()
@@ -77,6 +77,11 @@ impl Query {
             })) {
             return None;
         }
+        Some(query)
+    }
+
+    pub fn new(entry: &Entry, field: &str, source: &Source) -> Option<Self> {
+        let query = Self::checked(entry, field)?;
         let manifest = match source {
             Source::Kernel(kernel) => Some(installed(kernel, entry).filter(|m| declared(m, entry, &query))?),
             #[cfg(test)]
@@ -106,11 +111,22 @@ impl Query {
         }
     }
 
-    pub fn suggest(self, entry: &Entry, source: &Source, answer: Answer) -> Option<(String, Vec<Value>)> {
-        let base = SettingsQuery { query: String::new(), ..self.query.clone() };
-        if !self.same_place(entry, source) || entry.query(&self.query.key).as_ref() != Some(&base) {
-            return None;
-        }
+    pub fn can_suggest(&self, entry: &Entry, source: &Source) -> bool {
+        let key = &self.query.key;
+        if !self.was_ready || !self.same_place(entry, source) || !entry.suggests(key)
+            || entry.values.results.get(key) == Some(&false) { return false; }
+        let Some(base) = Self::checked(entry, key) else { return false };
+        let Some(field) = entry.settings.iter().find(|s| s.key == *key) else { return false };
+        let now = |s: &Setting| entry.now(s).clone();
+        base.options_from == self.query.options_from && base.values == self.query.values
+            && entry.values.queried.get(key) == Some(&base)
+            && self.manifest.as_ref().is_none_or(|m| declared(m, entry, &base))
+            && fuyu_api::is_wanted(&entry.settings, key, &now)
+            && field.disabled_if().is_ok_and(|tests| tests.is_empty() || !fuyu_api::conditions_hold(&entry.settings, &tests, &now))
+    }
+
+    pub fn suggest(&self, entry: &Entry, source: &Source, answer: Answer) -> Option<(String, Vec<Value>)> {
+        if !self.can_suggest(entry, source) { return None; }
         let options = answer.ok()?;
         (options.key == self.query.key && Setting::check_options(&options.items).is_ok())
             .then_some((options.key, options.items))

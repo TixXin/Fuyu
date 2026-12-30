@@ -50,7 +50,7 @@ struct State {
     form: WeakEntity<Form>,
     source: RefCell<Option<Rc<Source>>>,
     jobs: RefCell<HashMap<SharedString, Job>>,
-    typing: RefCell<Option<Task<()>>>,
+    typing: RefCell<Option<search::Search>>,
     watches: revision::Watches,
     before_write: RefCell<Vec<Observed>>,
     check_write: Cell<bool>,
@@ -99,7 +99,10 @@ impl OptionLoad {
             }
             if now.entry.suggests(field) {
                 let name = spec::key(plugin, field);
-                form.update(cx, |form, cx| form.suggests(name, cx));
+                form.update(cx, |form, cx| {
+                    form.suggests(name.clone(), cx);
+                    form.set_matches(name, SharedString::default(), Vec::new(), cx);
+                });
             }
             active.check_dependencies(now.entry);
             let Some(source) = active.ready() else {
@@ -152,6 +155,10 @@ impl OptionLoad {
         let resized = cx.observe_window_bounds(window, move |this, window, cx| {
             watch.check_page(this, read, window, cx);
         });
+        let watch = state.clone();
+        let activation = cx.observe_window_activation(window, move |_, window, _| {
+            if !window.is_window_active() { watch.typing.take(); }
+        });
         let closing = state.clone();
         let closed = cx.on_window_closed(move |_, id| {
             if closing.owner == id { closing.close(); }
@@ -161,7 +168,7 @@ impl OptionLoad {
             closing.close();
             async {}
         });
-        Self { state, _heard: vec![load, searched, changed, resized, closed, quit] }
+        Self { state, _heard: vec![load, searched, changed, resized, activation, closed, quit] }
     }
 
     pub fn window_id(&self) -> WindowId {
@@ -200,6 +207,7 @@ impl OptionLoad {
             self.state.check_write.set(true);
         } else {
             self.state.failed.set(true);
+            self.cancel_search();
             self.state.forget_write();
         }
         if self.state.ready().is_some() { self.state.retry(true, cx); }
@@ -210,6 +218,10 @@ impl OptionLoad {
         self.state.failed.set(false);
         self.state.forget_write();
         self.state.retry(false, cx);
+    }
+
+    pub(crate) fn cancel_search(&self) {
+        self.state.typing.take();
     }
 
     pub fn cancel(&self, cx: &mut App) {
@@ -239,12 +251,16 @@ impl State {
     fn join(self: &Rc<Self>, form: &Entity<Form>, key: &SharedString, request: Request, cx: &mut App) -> bool {
         if let Some(job) = self.jobs.borrow_mut().get_mut(key) {
             if job.request == request { return false; }
+            self.leave_search(key);
             *job = Job { request, deferred: true, pending: None };
             return true;
         }
         let (active, name) = (Rc::downgrade(self), key.clone());
         let joined = form.update(cx, |form, _| form.on_leave(key, request, move || {
-            if let Some(active) = active.upgrade() { active.jobs.borrow_mut().remove(&name); }
+            if let Some(active) = active.upgrade() {
+                active.leave_search(&name);
+                active.jobs.borrow_mut().remove(&name);
+            }
         }));
         if joined {
             self.jobs.borrow_mut().insert(key.clone(), Job { request, deferred: true, pending: None });
@@ -268,6 +284,7 @@ impl State {
     }
 
     fn retry(&self, deferred_only: bool, cx: &mut App) {
+        if !deferred_only { self.typing.take(); }
         let keys: Vec<_> = self.jobs.borrow().iter()
             .filter(|(_, job)| !deferred_only || job.deferred)
             .map(|(key, _)| key.clone()).collect();
@@ -305,6 +322,7 @@ impl State {
         };
         self.watches.review(now.installed.then_some(&*now.entry));
         if now.installed && self.check_write.get() { self.check_dependencies(now.entry); }
+        self.check_search(&now, window, cx);
         if !self.jobs.borrow().keys().all(|key| parts(key).is_some_and(|(plugin, _)| plugin == now.entry.plugin)) {
             self.retry(false, cx);
         }
