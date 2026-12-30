@@ -3,7 +3,7 @@ import { useTranslation } from "../../../i18n";
 import { bucketOf, groupRuns, type FeedBucket } from "../feed/feedModel";
 import type { MessageSource } from "../messagePreview";
 import { FeedEmpty } from "./FeedEmpty";
-import { FeedMoreMenu, LayoutMenu } from "./FeedMenus";
+import { FeedMoreMenu, FeedTopActions, LayoutMenu } from "./FeedMenus";
 import { FeedNotices } from "./FeedNotices";
 import { FeedOtp } from "./FeedOtp";
 import { clockText } from "./FeedTime";
@@ -51,7 +51,7 @@ export function TimelineLayout({ feed, chrome, onOpenSettings }: FeedLayoutProps
               </button>
             ))}
           </span>
-          <span className="feed-tools"><LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} /><FeedMoreMenu feed={feed} chrome={chrome} /></span>
+          <span className="feed-tools"><FeedTopActions feed={feed} /><LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} /><FeedMoreMenu feed={feed} chrome={chrome} /></span>
         </div>
         {items.length > 0 && <TimelineStrip items={items} now={now} hidden={hidden} />}
       </header>

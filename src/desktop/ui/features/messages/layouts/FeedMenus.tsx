@@ -42,6 +42,50 @@ export function LayoutMenu({ layout, onLayout }: Pick<FeedChrome, "layout" | "on
   );
 }
 
+export function FeedTopActions({
+  feed,
+  source = null,
+  compact = false,
+  readAllClassName,
+}: {
+  feed: MessageFeed;
+  source?: MessageSource | null;
+  compact?: boolean;
+  readAllClassName?: string;
+}) {
+  const text = useTranslation().messages.feed;
+  const unread = feed.items.some((item) => item.unread > 0 && (!source || item.source === source));
+  const buttonClass = compact ? "feed-icon-button" : "feed-button feed-tool-button";
+  const readAllClasses = [buttonClass, readAllClassName].filter(Boolean).join(" ");
+  return (
+    <>
+      <button
+        type="button"
+        className={readAllClasses}
+        data-window-drag="false"
+        aria-label={text.readAll}
+        title={text.readAll}
+        disabled={!unread}
+        onClick={() => feed.actions.readAll(source ?? undefined)}
+      >
+        <CheckCheck size={compact ? 15 : 14} strokeWidth={1.8} aria-hidden="true" />
+        {!compact && <span className="feed-tool-button__label">{text.readAll}</span>}
+      </button>
+      <button
+        type="button"
+        className={buttonClass}
+        data-window-drag="false"
+        aria-label={text.refresh}
+        title={text.refresh}
+        onClick={() => feed.actions.refresh(source ?? undefined)}
+      >
+        <RefreshCw size={compact ? 14 : 13} strokeWidth={1.8} aria-hidden="true" />
+        {!compact && <span className="feed-tool-button__label">{text.refresh}</span>}
+      </button>
+    </>
+  );
+}
+
 export function FeedMoreMenu({ feed, chrome, source = null }: { feed: MessageFeed; chrome: FeedChrome; source?: MessageSource | null }) {
   const t = useTranslation();
   const text = t.messages.feed;
