@@ -118,6 +118,7 @@ impl Page {
             return false;
         }
         self.frames.discard_rows(list);
+        self.shared.drawn.borrow_mut().menus.forget_rows(list);
         cx.notify();
         true
     }

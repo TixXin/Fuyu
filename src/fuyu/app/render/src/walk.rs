@@ -11,6 +11,7 @@ pub(crate) struct Cell<'a> {
 }
 
 pub(crate) enum Found<'a> {
+    Menu,
     Input(&'a Input),
     Form(&'a Form, Vec<&'a str>),
     Slider(&'a fuyu_view::Slider, Vec<&'a str>, Option<Cell<'a>>),
@@ -44,6 +45,7 @@ fn visit<'a>(node: &'a Node, keys: &mut Vec<&'a str>, cell: Option<Cell<'a>>, st
             stack.children.iter().for_each(|child| visit(child, keys, cell, still, found));
             keys.truncate(depth);
         }
+        Node::Menu(_) if !still => found(Found::Menu),
         Node::Input(input) => found(Found::Input(input)),
         Node::Form(form) => {
             for field in form.sections.iter().flat_map(|section| &section.rows) {

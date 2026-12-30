@@ -1,11 +1,11 @@
-use std::rc::Rc;
+use std::rc::Weak;
 
 use app_kit::{
     Theme, Word,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuPicked, MenuSpec},
 };
 use fuyu_view as view;
-use gpui::{AnyElement, App, IntoElement, SharedString};
+use gpui::{AnyElement, App, ElementId, IntoElement, RenderOnce, SharedString, Window};
 use serde_json::Value;
 
 use crate::{at::At, convert};
@@ -41,19 +41,50 @@ pub(crate) fn spec(made: &view::Menu, at: &At, cx: &App) -> MenuSpec {
     MenuSpec { name, groups: groups(&made.groups, at), search: made.search }
 }
 
+pub(super) fn cell(node: &view::Node, id: &SharedString, at: &At) -> Option<At> {
+    (matches!(node, view::Node::Stack(_) | view::Node::Menu(_)) && (id.starts_with("cell:") || id.starts_with("total:") || id.as_ref() == "empty"))
+        .then(|| At { menu_cell: Some(id.clone()), ..at.clone() })
+}
+
 pub(super) fn button(made: &view::Menu, id: SharedString, at: &At) -> AnyElement {
-    let made = Rc::new(made.clone());
-    let (menu, within) = (Rc::clone(&made), at.clone());
-    let mut button = MenuButton::new(id, move |_, cx| spec(&menu, &within, cx)).name(made.name.clone()).label(made.label.clone()).size(convert::size(made.size));
+    let ticket = if at.still { None } else { at.shared.drawn.borrow().menus.ticket(made, &at.row, at.menu_cell.as_ref()) };
+    let (id, binding) = match ticket {
+        Some((number, binding)) => (SharedString::from(format!("plugin-menu:{number}:{id}")), Some(binding)),
+        None => (id, None),
+    };
+    let (current, within) = (binding.clone(), at.clone());
+    let mut button = MenuButton::new(id.clone(), move |_, cx| {
+        current.as_ref().and_then(Weak::upgrade).map(|menu| spec(&menu, &within, cx)).unwrap_or_default()
+    }).name(made.name.clone()).label(made.label.clone()).size(convert::size(made.size));
     if let Some(source) = &made.icon {
         button = button.icon(convert::icon(source, at));
     }
-    let at = at.clone();
-    button
-        .on_choice(move |MenuPicked(picked, checked), _, _| {
-            if let Some(item) = enabled(&made.groups, &picked) {
+    match binding {
+        Some(binding) => Bound { id, button, at: at.clone(), binding }.into_any_element(),
+        None => button.into_any_element(),
+    }
+}
+
+#[derive(IntoElement)]
+struct Bound {
+    id: SharedString,
+    button: MenuButton,
+    at: At,
+    binding: Weak<view::Menu>,
+}
+
+impl RenderOnce for Bound {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { id, button, at, binding } = self;
+        let mount = window.use_keyed_state((ElementId::from(id), "mounted-menu"), cx, |_, _| ()).downgrade();
+        button.on_choice(move |MenuPicked(picked, checked), _, _| {
+            if mount.upgrade().is_some()
+                && let Some(made) = binding.upgrade()
+                && let Some(item) = enabled(&made.groups, &picked)
+                && !item.on.is_empty() && item.checked.is_some() == checked.is_some()
+            {
                 at.act(&item.on, checked.map(Value::Bool));
             }
         })
-        .into_any_element()
+    }
 }

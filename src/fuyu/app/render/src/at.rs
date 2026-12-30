@@ -34,6 +34,7 @@ pub(crate) struct Shared {
 
 #[derive(Default)]
 pub(crate) struct Drawn {
+    pub menus: crate::kept::Menus,
     pub chats: HashMap<String, Entity<app_kit::chat::Chat>>,
     pub inputs: HashMap<String, Entity<Input>>,
     pub forms: HashMap<usize, Entity<Form>>,
@@ -59,12 +60,13 @@ impl Shared {
 pub(crate) struct At {
     pub shared: Rc<Shared>,
     pub row: Option<(SharedString, SharedString)>,
+    pub menu_cell: Option<SharedString>,
     pub still: bool,
 }
 
 impl At {
     pub fn top(shared: &Rc<Shared>) -> Self {
-        Self { shared: Rc::clone(shared), row: None, still: shared.still }
+        Self { shared: Rc::clone(shared), row: None, menu_cell: None, still: shared.still }
     }
 
     fn place(&self) -> (Option<String>, Option<String>) {
