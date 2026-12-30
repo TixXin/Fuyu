@@ -1,3 +1,5 @@
+mod lifetime;
+
 use std::{fs, sync::{Arc, mpsc}, time::Duration};
 
 use app_kernel::{

@@ -372,6 +372,19 @@ pub trait Source: Send + Sync + 'static {
         Err("desktop card editing unavailable".to_owned())
     }
 
+    fn set_desktop_card_checked(
+        &self,
+        original: &Saved,
+        proposed: &Saved,
+        id: &str,
+        expected: &app_kernel::PluginStates,
+        kernel: &std::sync::Weak<app_kernel::Kernel>,
+        instance: &std::sync::Weak<()>,
+    ) -> Result<crate::DesktopSave, String> {
+        let Some(desk) = self.review_desk() else { return Ok(crate::DesktopSave::Conflict) };
+        desk.save_desktop_card_checked(original, proposed, id, expected, kernel, instance)
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>);
 
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;
