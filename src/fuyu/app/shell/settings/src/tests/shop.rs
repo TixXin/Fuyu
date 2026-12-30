@@ -23,7 +23,7 @@ use serde_json::Value;
 use super::{
     lock,
     installed::{FIRST, Installed, SECOND, local, show_installed},
-    screen::{has, has_starting, nodes, open_on, press, press_starting, show, show_with, wait},
+    screen::{has, has_starting, nodes, open_on, press, press_across_a_menu, press_starting, show, show_with, wait},
     source::{Said, Told, card, command, facts},
     words,
 };
@@ -411,6 +411,9 @@ fn node_drawer_prepares_clears_cache_and_blocks_unsupported_platforms(cx: &mut T
     *lock(&source.inner.facts) = Facts { cards: vec![missing], ..stocked(vec![installed, offered]) };
     let (_, cx) = open_on(cx, Arc::clone(&source) as Arc<dyn Source>, Target::Page(MARKET), 980.0);
     if app_kernel::supports_runtime(PluginRuntime::Node) {
+        press_across_a_menu(cx, "fresh: Prepare Node");
+        assert!(!node.prepared.load(Ordering::SeqCst));
+        wait(cx);
         press(cx, Role::Button, "fresh: Prepare Node");
         assert!(node.prepared.load(Ordering::SeqCst));
         press(cx, Role::Button, "Market settings");

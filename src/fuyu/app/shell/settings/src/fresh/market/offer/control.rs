@@ -12,6 +12,7 @@ pub(in crate::fresh) struct Control {
     view: WeakEntity<FreshSettings>,
     button: Button,
     request: Option<Request>,
+    prepare: bool,
     wide: bool,
 }
 
@@ -63,7 +64,7 @@ impl Shown {
 
 impl RenderOnce for Control {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { view, button, request, wide } = self;
+        let Self { view, button, request, prepare, wide } = self;
         let state = window.use_keyed_state("market-offer", cx, |_, cx| Shown {
             focus: cx.focus_handle(),
             focused: false,
@@ -83,16 +84,20 @@ impl RenderOnce for Control {
         let shown = state.read(cx);
         let number = shown.number;
         let held = state.downgrade();
-        let button = button.when(shown.request.is_some(), |button| button.on_press(move |window, cx| {
+        let button = button.when(prepare || shown.request.is_some(), |button| button.on_press(move |window, cx| {
             let Some(held) = held.upgrade() else { return };
             let sample = held.update(cx, |shown, _| shown.menu.take());
             if sample.is_some_and(|sample| sample.check(window, cx) != MenuActivity::Idle) {
                 return;
             }
             let shown = held.read(cx);
-            if shown.number == number && let Some(request) = shown.request.clone() {
-                view.try_update(cx, |this, cx| this.submit_offer(request, cx));
+            if shown.number != number {
+                return;
             }
+            match shown.request.clone() {
+                Some(request) => view.try_update(cx, |this, cx| this.submit_offer(request, cx)),
+                None => view.try_update(cx, |this, cx| this.prepare_node(cx)),
+            };
         }));
         let pressed = state.clone();
         let touched = state.clone();
@@ -134,20 +139,16 @@ impl RenderOnce for Control {
 }
 
 impl FreshSettings {
-    fn prepare_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
+    fn prepare_button(&self, good: &Good, lang: Lang) -> Option<Button> {
         if !self.is_node_missing_for(&good.id) || self.source.node_manager().is_none() {
             return None;
         }
-        let this = cx.weak_entity();
         let label = say(lang, ("准备 Node", "Prepare Node"));
         Some(Button::new("prepare-node", label.clone())
             .name(format!("{}: {label}", said(&good.title, lang)))
             .style(ButtonStyle::Primary)
             .busy(self.node.busy)
-            .disabled(self.node_blocked(good))
-            .on_press(move |_, cx| {
-                let _ = this.update(cx, |this, cx| this.prepare_node(cx));
-            }))
+            .disabled(self.node_blocked(good)))
     }
 
     pub(in crate::fresh) fn put_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Control> {
@@ -176,8 +177,8 @@ impl FreshSettings {
     pub(super) fn offer_control(&self, good: &Good, layout: Option<View>, lang: Lang, cx: &Context<Self>) -> Option<Control> {
         let view = cx.weak_entity();
         let Some(action) = action(good) else {
-            let button = self.prepare_button(good, lang, cx)?;
-            return Some(Control { view, button, request: None, wide: false });
+            let button = self.prepare_button(good, lang)?;
+            return Some(Control { view, button, request: None, prepare: true, wide: false });
         };
         let detail = layout.is_none();
         let offer = self.known.market_row(good).and_then(|row| row.offer);
@@ -218,7 +219,7 @@ impl FreshSettings {
             };
             button = button.confirm(prompt.shared(lang)).confirm_name(format!("{} · {name}", Word::MarketAgree.text(lang)));
         }
-        Some(Control { view, button, request, wide: false })
+        Some(Control { view, button, request, prepare: false, wide: false })
     }
 
     pub(in crate::fresh::market) fn cancel_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
