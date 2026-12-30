@@ -27,7 +27,7 @@
 | `icon` | 图标、表情、图片、文件类型、色块 | 单独出现、又有意思的，用 `name` 起个名字给读屏 |
 | `badge` | 小标签、数字、小点、快捷键 | 数字超过 99 写成 99+ |
 | `empty` | 没内容、没搜到、加载中、出错、没权限 | 标题留空就用现成的话；`rows(3)` 画三行骨架，`carded()` 让每行长得像一张设置卡。骨架等一下才淡入，读得快就看不到 |
-| `button` | 按钮、只有图标的按钮 | 「撤销」一律用 `Button::undo(id, 字, 快捷键)`，各处长得一样；`confirm` 要再点一次；连点两下只算一次，除非 `repeats`；`shortcut` 见下。同名按钮用 `.name("保留，来源甲").confirm("确认保留").confirm_name("确认保留，来源甲")`。确认名只给读屏用，不填或全是空白就读短问句。改确认名会取消上次确认。需要知道谁被 Esc 取消时，加 `.on_confirm_escape(|event, window, cx| …)`。每个目标用独立、稳定的 ID。换目标、撤回再发或只在回调里换了动作，都要换 ID。只有旁边已有同义说明时，才用 `.without_tooltip()` 关掉这个按钮的悬停提示，读屏名照常保留。 |
+| `button` | 按钮、只有图标的按钮 | 「撤销」一律用 `Button::undo(id, 字, 快捷键)`，各处长得一样；`confirm` 要再点一次；连点两下只算一次，除非 `repeats`；`shortcut` 见下。同名按钮用 `.name("保留，来源甲").confirm("确认保留").confirm_name("确认保留，来源甲")`。确认名只给读屏用，不填或全是空白就读短问句。改确认名会取消上次确认。需要知道谁被 Esc 取消时，加 `.on_confirm_escape(|event, window, cx| …)`。每个目标用独立、稳定的 ID。换目标、撤回再发或只在回调里换了动作，都要换 ID。只有旁边已有同义说明时，才用 `.without_tooltip()` 关掉这个按钮的悬停提示，读屏名照常保留。 刚换上来、用户还没来得及看到的按钮用 `shortcut_settles(true)`：头一小会儿（`motion.press_gap`）只接点击，不接快捷键。 |
 | `toggle` | 开关 | 整行能点；`bare` 只画开关本身 |
 | `choice` | 几个里选一个或几个 | 选项多于六七个就换 `select` |
 | `select` | 下拉选择 | `search(true)` 加搜索框，打字也能跳到对应的项。`on_pick` 只报与当前值不同的选择。要区分重选和取消，改用 `on_selection`。打开时的回调先收 `Selection::Opened`，再收一次 `Changed(id)`、`Reselected(id)` 或 `Cancelled`。重选按打开时的值判断，重画不换回调。 |

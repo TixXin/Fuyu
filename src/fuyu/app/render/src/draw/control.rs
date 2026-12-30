@@ -14,7 +14,7 @@ pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
         let Some((id, press)) = at.read_press(made, &id) else {
             return control(made, id, at).disabled(true);
         };
-        return control(made, id, at).on_press(move |_, _| press());
+        return control(made, id, at).shortcut_settles(at.reading_was_revoked()).on_press(move |_, _| press());
     }
     let id = if made.seal.is_empty() { id } else { format!("{id} {}", made.seal).into() };
     let button = control(made, id, at);

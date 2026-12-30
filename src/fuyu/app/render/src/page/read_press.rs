@@ -66,6 +66,10 @@ impl ReadPresses {
 }
 
 impl At {
+    pub(crate) fn reading_was_revoked(&self) -> bool {
+        self.shared.drawn.borrow().read_presses.generation > 0
+    }
+
     pub(crate) fn read_press(&self, made: &Button, id: &SharedString) -> Option<(SharedString, impl Fn() + use<>)> {
         let drawn = self.shared.drawn.borrow();
         let presses = &drawn.read_presses;

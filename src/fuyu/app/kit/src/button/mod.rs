@@ -50,6 +50,7 @@ pub struct Button {
     tooltip: bool,
     more: SharedString,
     repeats: bool,
+    settles: bool,
     expanded: Option<bool>,
     focus: Option<gpui::FocusHandle>,
     on_press: Option<Press>,
@@ -76,6 +77,7 @@ pub(crate) struct Pressing {
     waiting: Option<Task<()>>,
     last: Option<Duration>,
     born: Option<Duration>,
+    pub keys_from: Duration,
 }
 
 impl Pressing {
@@ -116,6 +118,7 @@ impl Button {
             tooltip: true,
             more: SharedString::default(),
             repeats: false,
+            settles: false,
             expanded: None,
             focus: None,
             on_press: None,
@@ -225,6 +228,11 @@ impl Button {
         self
     }
 
+    pub fn shortcut_settles(mut self, settles: bool) -> Self {
+        self.settles = settles;
+        self
+    }
+
     pub fn on_press(mut self, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Rc::new(press));
         self
@@ -305,6 +313,7 @@ impl Button {
             }
             state.shortcut_layer = local.and_then(|_| crate::theme::Scope::current_shortcut_layer(cx));
             state.press = live.then_some(pressed);
+            state.keys_from = if self.settles { born + theme.motion.press_gap } else { born };
             fresh && state.shortcut.is_some()
         });
         if fresh {

@@ -620,7 +620,7 @@ pub(crate) fn key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) 
     if event.is_held {
         return;
     }
-    if let Some(button) = button.upgrade() && let Some(press) = button.read(cx).press.clone() {
+    if let Some(button) = button.upgrade() && clock(cx) >= button.read(cx).keys_from && let Some(press) = button.read(cx).press.clone() {
         press(window, cx);
     }
 }
