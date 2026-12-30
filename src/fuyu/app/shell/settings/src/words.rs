@@ -62,6 +62,8 @@ macro_rules! with_place_words {
             RestoreSetConfirmOne: "确认恢复 1 项默认值", "Confirm restoring 1 item to its default";
             RestoreSetSkip: "跳过的项目不受影响", "Skipped items stay unchanged";
             RestoreSetReview: "清单已变，请重新确认", "List changed. Confirm again.";
+            SizeSlot: "第 {} 档", "Slot {}";
+            SizeCopy: "重复", "Duplicate";
         }
     };
 }
