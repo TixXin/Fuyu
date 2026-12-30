@@ -7,7 +7,7 @@ use gpui::{App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, KeyD
 use crate::{
     Choose, Lang, Theme, Tone, control::{Ring, by_keyboard, plain_key},
     image::{Got, Seen, Wanted, picture}, live::{now_ms, wake_in},
-    shortcut::{EditorFocus, editor_focus}, theme::{lively, unit},
+    theme::{lively, unit},
 };
 
 pub type Spot = (f32, f32);
@@ -128,10 +128,6 @@ impl Hand {
     }
 
     fn follow(&self, pos: Point<Pixels>, up: bool, window: &mut Window, cx: &mut App) {
-        if !window.is_window_active() {
-            self.cancel(window, cx);
-            return;
-        }
         let Some(start) = self.state.read(cx).down else { return };
         let here = local(self.state.read(cx).bounds, pos, self.extent);
         let (first, drag) = self.state.update(cx, |board, cx| {
@@ -164,17 +160,6 @@ impl Hand {
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase.capture() && event.button == MouseButton::Left {
                 upper.follow(event.position, true, window, cx);
-            }
-        });
-        window.on_key_event(move |event: &KeyDownEvent, phase, window, cx| {
-            if phase.capture()
-                && event.keystroke.key == "escape"
-                && !event.keystroke.modifiers.modified()
-                && !event.is_held
-                && editor_focus(window, cx) != EditorFocus::Composing
-                && self.cancel(window, cx)
-            {
-                cx.stop_propagation();
             }
         });
     }
@@ -299,7 +284,14 @@ impl RenderOnce for Canvas {
                         });
                     })
                     .on_key_down(move |event, window, cx| {
+                        if plain_key(event) == Some("escape") && !event.is_held && keyboard.cancel(window, cx) {
+                            cx.stop_propagation();
+                            return;
+                        }
                         if let Some(custom_key) = &custom_key && custom_key(event, window, cx) {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                keyboard.state.update(cx, |board, _| board.canceled = true);
+                            }
                             cx.stop_propagation();
                             return;
                         }
