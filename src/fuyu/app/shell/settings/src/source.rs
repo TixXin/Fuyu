@@ -457,6 +457,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn facts(&self) -> Facts;
 
+    fn news(&self) -> Option<News> {
+        self.facts().updates
+    }
+
     fn fresh_facts(&self) -> crate::FreshFacts {
         crate::FreshFacts::read_only(self.facts())
     }

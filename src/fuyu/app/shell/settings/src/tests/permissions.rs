@@ -13,7 +13,8 @@ use super::{
     screen::{has, press, show_with, wait},
 };
 use crate::{
-    Desk, Facts, Grants, Source, Target, Tell, Watching, pages::PERMISSIONS, permissions,
+    Desk, Facts, Grants, News, Source, Target, Tell, Updater, Watching, pages::PERMISSIONS,
+    permissions,
 };
 
 const PAGE: &str = "System permissions";
@@ -202,6 +203,44 @@ fn the_desk_lists_what_this_system_has_and_nothing_where_none_is_needed() {
     let desk = Desk::new(kept());
     desk.permissions_ready(Arc::new(Windows));
     assert!(desk.facts().permissions.is_empty());
+}
+
+#[test]
+fn the_news_of_updates_is_read_without_asking_about_permissions() {
+    struct Beta;
+    impl Updater for Beta {
+        fn news(&self) -> News {
+            News { beta: true, ..News::default() }
+        }
+
+        fn pick(&self, _: Option<String>) {}
+
+        fn take_betas(&self, _: bool) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    struct Unasked;
+    impl Grants for Unasked {
+        fn state(&self, name: &str) -> State {
+            panic!("{name} was asked about")
+        }
+
+        fn open(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn watch(&self, _: Tell) -> Watching {
+            Box::new(())
+        }
+    }
+
+    let path = std::env::temp_dir().join(format!("fuyu-news-{}.json", std::process::id()));
+    let desk = Desk::new(Preferences::open(path).0);
+    desk.permissions_ready(Arc::new(Unasked));
+    assert_eq!(desk.news(), None);
+    desk.updates_ready(Arc::new(Beta));
+    assert_eq!(desk.news(), Some(News { beta: true, ..News::default() }));
 }
 
 #[gpui::test]

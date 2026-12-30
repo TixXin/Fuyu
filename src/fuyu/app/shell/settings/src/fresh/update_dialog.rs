@@ -35,7 +35,7 @@ pub struct UpdateDialog {
 
 impl UpdateDialog {
     pub fn new(source: Arc<dyn Source>) -> Self {
-        let news = source.facts().updates;
+        let news = source.news();
         Self {
             source,
             news,
@@ -48,7 +48,7 @@ impl UpdateDialog {
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        self.news = self.source.facts().updates;
+        self.news = self.source.news();
         cx.notify();
     }
 

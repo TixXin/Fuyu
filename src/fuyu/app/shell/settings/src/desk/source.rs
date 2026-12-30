@@ -364,6 +364,10 @@ impl Source for Desk {
         self.facts_with(|kernel, plugins| crate::store::read_entries(plugins, &self.art, |id| kernel.settings(id)))
     }
 
+    fn news(&self) -> Option<crate::News> {
+        self.updater().map(|updater| updater.news())
+    }
+
     fn fresh_facts(&self) -> crate::FreshFacts {
         plugin_patch::read(self)
     }

@@ -1,4 +1,9 @@
-use std::{fmt::Write, path::Path};
+use std::{
+    fmt::Write,
+    fs::File,
+    io::{self, Read, Seek, SeekFrom},
+    path::Path,
+};
 
 use crate::{
     kernel::{Kernel, Plugin, Which},
@@ -10,6 +15,7 @@ use crate::{
 
 const LONGEST: usize = 16 << 10;
 const LINES: usize = 10;
+const TAIL: u64 = 64 << 10;
 const CUT: &str = "\n... (truncated)";
 
 #[derive(Debug, Clone, Copy)]
@@ -47,6 +53,21 @@ fn told(plugin: &Plugin) -> String {
         "{} {} ({status}{slowed}{official})",
         plugin.id, plugin.version
     )
+}
+
+fn tail(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let start = file.metadata()?.len().saturating_sub(TAIL);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    let whole = if start == 0 {
+        0
+    } else {
+        let end = bytes.iter().position(|byte| *byte == b'\n');
+        end.map_or(bytes.len(), |end| end + 1)
+    };
+    Ok(String::from_utf8_lossy(&bytes[whole..]).into_owned())
 }
 
 fn last_lines(text: &str) -> Vec<&str> {
@@ -106,9 +127,9 @@ impl Report {
 
     fn add_logs(&mut self, about: &About<'_>) {
         for path in about.logs {
-            let bytes = std::fs::read(path).unwrap_or_default();
+            let text = tail(path).unwrap_or_default();
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            self.add(&name, &last_lines(&String::from_utf8_lossy(&bytes)));
+            self.add(&name, &last_lines(&text));
         }
     }
 

@@ -252,9 +252,6 @@ impl Front {
                 }
                 self.login.layout(settings.style, card, cx);
                 card.set_settings(settings, cx);
-                if shown {
-                    card.warm(cx);
-                }
             });
         });
     }
