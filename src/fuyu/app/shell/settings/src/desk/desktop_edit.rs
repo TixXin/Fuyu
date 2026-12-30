@@ -1,4 +1,5 @@
 mod card;
+mod group;
 
 use std::collections::BTreeSet;
 
@@ -227,9 +228,7 @@ impl<'a> WidgetEdit<'a> {
                     !cards.has(&card.plugin, &card.widget)
                         && card.id.parse::<u64>().is_ok_and(|number| number > cards.made)
                 }),
-            Self::Remove(group) => original.cards.items.iter()
-                .filter(|card| card.plugin == group.plugin && card.widget == group.widget)
-                .all(|card| cards.get(&card.id).is_none() || numbered(raw, &card.id)),
+            Self::Remove(card) => group::accepts(card, original, current, raw),
         }
     }
 }
@@ -288,13 +287,16 @@ fn commit(
             return Ok(DesktopSave::Conflict);
         }
         let merged = merge(original, &current, proposed)?;
+        if let Some(WidgetEdit::Remove(card)) = widget
+            && (merged.conflict || merged.desktop.cards.has(&card.plugin, &card.widget))
+        {
+            return Ok(DesktopSave::Conflict);
+        }
         let changed = merged.desktop != current;
         if changed {
             write(parts, &current, &merged.desktop)?;
         }
-        let remaining = matches!(widget, Some(WidgetEdit::Remove(card))
-            if merged.desktop.cards.has(&card.plugin, &card.widget));
-        Ok(if merged.conflict || remaining {
+        Ok(if merged.conflict {
             DesktopSave::Conflict
         } else if changed {
             DesktopSave::Saved
