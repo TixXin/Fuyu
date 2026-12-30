@@ -150,7 +150,7 @@ fn restore_show_island_and_look_keep_sync_immediately(cx: &mut TestAppContext) {
         assert!(view.known.island_off);
         assert!(view.topic_change(crate::fresh::general::SHOW, &Value::Flag(true), window, cx));
         assert!(!view.known.island_off);
-        assert!(view.known.keep("look/font_scale", &Value::Number(1.1)).is_some());
+        assert!(view.known.keep("look/font_scale", &Value::Number(110.0)).is_some());
         assert_eq!(view.known.look.shown.font_scale, 1.1);
     });
     cx.run_until_parked();
