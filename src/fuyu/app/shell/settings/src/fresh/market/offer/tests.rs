@@ -210,7 +210,7 @@ fn movement_and_unrelated_progress_preserve_the_original_choice_but_switching_it
     };
     assert!(sent <= shown && latest > shown);
     stand.reply(0, Ok("2.0.1".into()), cx);
-    assert!(nodes(cx).iter().any(|n| n.role() == Role::Status && n.label().unwrap_or_default().contains("2.0.1")));
+    assert!(nodes(cx).iter().any(|n| n.role() == Role::Status && n.label().unwrap_or_default().contains("Twin · 2.0.1")));
 }
 
 #[gpui::test]
