@@ -32,6 +32,11 @@ fn named_button(label: impl Into<String>, name: impl Into<String>) -> Button {
     made
 }
 
+fn is_short(env: &Env) -> bool {
+    let height = env.frame().height;
+    height > 0 && height < TALL_HEIGHT
+}
+
 fn head(icon_name: &str, title: &str, aside: Option<Node>) -> Node {
     let mut items = vec![
         Node::from(icon(icon_name).tone(Tone::Accent)),
@@ -471,10 +476,12 @@ fn streak_card(state: &DailyWidgets, env: &Env) -> Node {
     }
 
     let mut parts = vec![head("flame", crowded(env.t("streak.title"), compact), Some(count_badge.into()))];
-    if !compact && state.checkins.is_empty() {
-        parts.push(text(env.t("streak.empty")).dim().size(Size::S).lines(1).into());
+    if !is_short(env) {
+        if !compact && state.checkins.is_empty() {
+            parts.push(text(env.t("streak.empty")).dim().size(Size::S).lines(1).into());
+        }
+        parts.push(heat.into());
     }
-    parts.push(heat.into());
     parts.push(action_btn.into());
 
     wrap_card(parts, state, compact, env)
@@ -573,34 +580,28 @@ fn sun_card(state: &DailyWidgets, env: &Env) -> Node {
     let rise_text = minutes_text(day.rise);
     let set_text = minutes_text(day.set);
 
-    let times_row = if compact {
-        row([
+    let (aside, times_row) = if compact {
+        let times = row([
             Node::from(text(rise_text).size(Size::S)),
-            picker.into(),
             text(set_text).dim().size(Size::S).into(),
-        ])
-        .align(Align::Between)
-        .gap(Size::Xs)
+        ]);
+        (Node::from(picker), times)
     } else {
-        row([
+        let times = row([
             Node::from(text(format!("{} {rise_text}", env.t("sun.sunrise"))).size(Size::S)),
             picker.into(),
             text(format!("{} {set_text}", env.t("sun.sunset")))
                 .dim()
                 .size(Size::S)
                 .into(),
-        ])
-        .align(Align::Between)
-        .gap(Size::Xs)
+        ]);
+        (state_badge.into(), times)
     };
+    let times_row = times_row.align(Align::Between).gap(Size::Xs);
 
     wrap_card(
         vec![
-            head(
-                "sunrise",
-                env.t("sun.title"),
-                if compact { None } else { Some(state_badge.into()) },
-            ),
+            head("sunrise", if compact { "" } else { env.t("sun.title") }, Some(aside)),
             daylight.into(),
             times_row.into(),
         ],
