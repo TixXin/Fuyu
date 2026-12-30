@@ -284,7 +284,7 @@ impl Island {
         }
         self.settings = settings.cleaned();
         self.sync_home_motion(cx);
-        self.paging = Default::default();
+        self.reset_page_layout(now(cx));
         self.label_pages();
         if self.is_open() && self.active.as_deref().is_none_or(|key| !self.book().is_shown(key)) {
             self.active = self.first_page();
@@ -334,7 +334,7 @@ impl Island {
             .iter()
             .map(|page| Page::new(page.key.to_string(), page.rank))
             .collect();
-        self.paging = Default::default();
+        self.reset_page_layout(now(cx));
         self.declared = pages;
         self.label_pages();
         self.quiet_button(cx);
