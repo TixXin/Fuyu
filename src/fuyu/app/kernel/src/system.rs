@@ -1,12 +1,12 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     marker::PhantomData,
     panic::{AssertUnwindSafe, catch_unwind},
     sync::Arc,
 };
 
 use fuyu_api::{
-    BoxFuture, Caller, Contract, Failure, Out, Parts, Signal, SignalKind, Wire, decode,
+    BoxFuture, Caller, Contract, Failure, Out, Parts, Point, Signal, SignalKind, Wire, decode,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -158,6 +158,12 @@ impl Systems {
 }
 
 impl Kernel {
+    pub fn offered(&self) -> BTreeSet<String> {
+        let points = Point::ALL.iter().map(|point| point.name().to_owned());
+        let wires = lock(&self.0.systems);
+        points.chain(wires.wires.keys().map(|name| (*name).to_owned())).collect()
+    }
+
     pub fn system_with_result(
         &self,
         name: &str,

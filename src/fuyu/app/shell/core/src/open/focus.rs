@@ -46,6 +46,7 @@ enum Grip {
     Free,
     Asked(u32),
     Held,
+    Away,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,11 +57,21 @@ pub struct Keyboard {
 
 impl Keyboard {
     pub fn holds(&self) -> bool {
-        self.grip == Grip::Held
+        matches!(self.grip, Grip::Held | Grip::Away)
+    }
+
+    pub fn is_away(&self) -> bool {
+        self.grip == Grip::Away
+    }
+
+    pub fn moved(&mut self, here: bool) {
+        if self.holds() {
+            self.grip = if here { Grip::Held } else { Grip::Away };
+        }
     }
 
     pub fn ask(&mut self) -> Option<u32> {
-        if self.holds() {
+        if self.grip == Grip::Held {
             return None;
         }
         self.asked = self.asked.wrapping_add(1);

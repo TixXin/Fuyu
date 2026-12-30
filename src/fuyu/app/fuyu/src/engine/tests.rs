@@ -200,3 +200,35 @@ fn it_opens_in_an_empty_folder_and_closes_twice() {
         engine.close();
     }
 }
+
+struct NoToasts;
+
+impl crate::toasts::Post for NoToasts {
+    fn show(&self, _: app_shell_native::Toast) {}
+    fn close(&self, _: &str) {}
+    fn sweep(&self) {}
+    fn finish(&self, _: Duration) {}
+}
+
+#[test]
+fn the_market_knows_every_name_the_main_program_offers() {
+    #[derive(serde::Deserialize)]
+    struct Listed {
+        everywhere: BTreeSet<String>,
+        windows: BTreeSet<String>,
+        macos: BTreeSet<String>,
+    }
+    let listed: Listed = serde_json::from_str(include_str!("../../../packaging/offers.json")).unwrap();
+    let here = if cfg!(windows) { listed.windows } else { listed.macos };
+    let listed: BTreeSet<String> = listed.everywhere.into_iter().chain(here).collect();
+    let folder = tempfile::tempdir().unwrap();
+    let mut setup = setup(folder.path(), Some(Level::Nothing));
+    let slips = crate::toasts::Slips::with(Box::new(NoToasts), Box::new(|_, _| None), Box::new(|| None), Lang::En, folder.path().join("tray.png"));
+    setup.slips = Some(Arc::new(slips));
+    let engine = Engine::start(setup).unwrap();
+    let offered = engine.kernel.offered();
+    engine.close();
+    let missing: Vec<_> = offered.difference(&listed).collect();
+    let extra: Vec<_> = listed.difference(&offered).collect();
+    assert!(missing.is_empty() && extra.is_empty(), "app/packaging/offers.json is out of date\nmissing from it: {missing:?}\nno longer offered: {extra:?}");
+}
