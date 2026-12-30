@@ -260,7 +260,7 @@ impl FreshSettings {
             return false;
         }
         if key == startup::KEY && (self.general.login.is_some() || self.source.login_saves().is_some()) {
-            self.submit_login(change, retry, window, cx);
+            self.submit_login(change, retry, change.undo || retry.is_some(), window, cx);
             return false;
         }
         if change.from == change.to || self.general.saving(key) {
