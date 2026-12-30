@@ -17,7 +17,7 @@ use crate::{
 };
 
 pub const COMPACT_WIDTH: u32 = 160;
-pub const HABITS_WIDE_WIDTH: u32 = 190;
+pub const HABITS_WIDE_WIDTH: u32 = 260;
 const TALL_HEIGHT: u32 = 150;
 const STREAK_HEAT_DAYS: usize = 35;
 
@@ -302,7 +302,7 @@ fn habits_card(state: &DailyWidgets, env: &Env) -> Node {
         row(tools).align(Align::Center).gap(Size::Xs).into()
     } else {
         let mut tools = Vec::new();
-        if !compact {
+        if !compact && !(narrow_week && is_short(env)) {
             tools.push(Node::from(text(env.t("habits.thisWeek")).dim().size(Size::S)));
         }
         tools.push(
@@ -316,6 +316,8 @@ fn habits_card(state: &DailyWidgets, env: &Env) -> Node {
 
     let mut rows: Vec<Node> = Vec::with_capacity(raw_names.len());
     let mut any_checked_this_week = false;
+
+    let chips = narrow_week && is_short(env) && !state.screen.editing_habits;
 
     for (at, raw) in raw_names.iter().enumerate() {
         let shown = &shown_names[at];
@@ -343,6 +345,8 @@ fn habits_card(state: &DailyWidgets, env: &Env) -> Node {
                 );
             }
             rows.push(row(line).align(Align::Center).gap(Size::Xs).into());
+        } else if chips {
+            continue;
         } else if narrow_week {
             let done_today = state.is_habit_done(&today_key, idx);
             let week_done = week
@@ -410,11 +414,25 @@ fn habits_card(state: &DailyWidgets, env: &Env) -> Node {
         }
     }
 
+    if chips {
+        let today = shown_names.iter().take(raw_names.len()).enumerate().map(|(at, shown)| {
+            let idx = at as u8;
+            let done = state.is_habit_done(&today_key, idx);
+            any_checked_this_week |= done;
+            let mut chip = named_button(shown.as_str(), env.tf("habits.toggleToday", &[("habit", shown)]))
+                .on(Act::ToggleHabit { day: today_key.clone(), habit: idx });
+            chip.size = Size::Xs;
+            Node::from(if done { chip.primary() } else { chip })
+        });
+        let today: Vec<Node> = today.collect();
+        rows.extend(today.chunks(2).map(|pair| row(pair.to_vec()).align(Align::Center).gap(Size::Xs).into()));
+    }
+
     let mut parts = vec![
         head("repeat", env.t("habits.title"), Some(aside)),
         column(rows).gap(Size::Xs).into(),
     ];
-    if !state.screen.editing_habits && !any_checked_this_week && !compact {
+    if !state.screen.editing_habits && !any_checked_this_week && !compact && !is_short(env) {
         parts.push(text(env.t("habits.empty")).dim().size(Size::S).lines(1).into());
     }
 
