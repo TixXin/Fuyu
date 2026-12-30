@@ -159,6 +159,7 @@ fn remember_status_into(
     }
 }
 
+#[cfg(test)]
 fn remember_into(
     synced: &mut BTreeMap<String, i64>,
     health: &mut BTreeMap<String, HealthTracker>,
@@ -201,6 +202,7 @@ fn remember_with_skipped(snapshot: &CalendarSnapshot, sources: &[CalendarSource]
     }
 }
 
+#[cfg(test)]
 fn remember(snapshot: &CalendarSnapshot, sources: &[CalendarSource], at: i64) {
     let skipped = HashSet::new();
     remember_with_skipped(snapshot, sources, at, &skipped);
