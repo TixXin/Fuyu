@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use app_kernel::{Kernel, Plugin, PluginRecord, Status};
+use app_kernel::{Kernel, Plugin, PluginRecord, Status, SwitchSnapshot};
 use app_shell_core::{
     open::session::OpenedBy,
     pages::layout::{Dock, PageLayout, arrange},
@@ -19,7 +19,10 @@ use super::{
     pages::standing,
 };
 
+mod retry;
 mod visit;
+
+use retry::TrayRetry;
 
 fn binding(entry: &PageEntry, plugins: &[Plugin], previous: &[TrayPage]) -> Option<PageBinding> {
     let old = previous.iter().find(|page| page.key == entry.key).and_then(|page| page.binding.as_ref());
@@ -122,10 +125,10 @@ impl Bridge {
         Some(At::new(plugin, Point::Tray, &point.id))
     }
 
-    fn tray_cards(&self, plugins: &[Plugin]) -> Vec<Card> {
+    fn tray_cards(&self, plugins: &[(Plugin, SwitchSnapshot)]) -> Vec<(Card, Option<TrayRetry>)> {
         let locale = self.locale();
         let mut cards = Vec::new();
-        for plugin in plugins {
+        for (plugin, target) in plugins {
             let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { continue };
             let Some(point) = manifest.points.iter().find(|point| point.kind == Point::Tray) else { continue };
             let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
@@ -133,13 +136,14 @@ impl Bridge {
             let from: SharedString = manifest.title.get(locale).to_owned().into();
             let title = point.title.get(locale);
             let title = if title.is_empty() { from.clone() } else { title.to_owned().into() };
-            cards.push(Card {
+            let card = Card {
                 plugin: plugin.id.to_string().into(),
                 from,
                 title,
                 standing: if replaced && drawn { Standing::Ready } else { standing },
                 empty: false,
-            });
+            };
+            cards.push((card, TrayRetry::new(plugin, &point.id, target)));
         }
         cards
     }
@@ -178,14 +182,17 @@ impl Bridge {
 
     pub(super) fn sync_tray(&self, cx: &mut App) {
         let (Some(kernel), Some(tray)) = (self.kernel(), self.tray_card.borrow().clone()) else { return };
-        let plugins = kernel.plugins();
-        let cards = self.tray_cards(&plugins);
+        let paired = kernel.plugins_with_switches();
+        let cards = self.tray_cards(&paired);
+        let plugins: Vec<_> = paired.into_iter().map(|(plugin, _)| plugin).collect();
         let pages = self.tray_pages(&kernel, &plugins, &tray.read(cx).state().pages);
         let commands = self.tray_commands(&kernel);
+        let deliver = self.tray_retry(tray.entity_id());
         tray.update(cx, |card, cx| {
-            card.update_state(
+            card.update_with_retries(
+                cards,
+                deliver,
                 |state| {
-                    state.cards = cards;
                     state.pages = pages;
                     state.commands = commands;
                 },
@@ -208,11 +215,8 @@ impl Bridge {
 
 impl TrayHost for Bridge {
     fn deed(&self, deed: TrayDeed, cx: &mut App) {
-        if matches!(deed, TrayDeed::Page { .. }) {
+        if matches!(deed, TrayDeed::Page { .. } | TrayDeed::Retry { .. }) {
             return;
-        }
-        if let TrayDeed::Retry { plugin } = &deed {
-            self.retry(plugin.clone(), cx);
         }
         if let Some(take) = self.tray_deed.borrow().as_ref() {
             take(deed, cx);

@@ -25,6 +25,7 @@ use tokio::runtime::Builder;
 use super::{Bridge, World};
 use crate::offer::fake::{lock, plain};
 
+mod tray;
 mod view;
 
 const RUST: &str = "@north/clock";
@@ -39,12 +40,17 @@ async fn install(world: &World, id: &str, runtime: PluginRuntime, script: &str) 
         }
         Ok(())
     }));
-    let more = format!("runtime = \"{}\"\n{PAGE}", runtime.as_str());
+    let folder = package(world, id, runtime, script, PAGE);
+    world.kernel.install(folder, false, Patience::User).await.unwrap();
+}
+
+fn package(world: &World, id: &str, runtime: PluginRuntime, script: &str, points: &str) -> std::path::PathBuf {
+    let more = format!("runtime = \"{}\"\n{points}", runtime.as_str());
     let folder = world.package(id, "1.0.0", script, &more);
     if runtime == Node {
         fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
     }
-    world.kernel.install(folder, false, Patience::User).await.unwrap();
+    folder
 }
 
 async fn pair() -> (World, Rc<Bridge>) {

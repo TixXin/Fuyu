@@ -1,6 +1,7 @@
 mod draw;
 mod menu;
 mod parts;
+mod retry;
 mod state;
 mod walk;
 pub mod words;
@@ -90,6 +91,7 @@ fn sight() -> Sight {
 pub struct TrayCard {
     host: Rc<dyn TrayHost>,
     state: TrayState,
+    retries: retry::Retries,
     settings: TraySettings,
     popup: Entity<Popup>,
     window: Rc<Cell<Option<AnyWindowHandle>>>,
@@ -98,6 +100,12 @@ pub struct TrayCard {
     closed_at: Option<Instant>,
     walk: Walk,
     seen: Vec<SharedString>,
+}
+
+struct DrawnCard {
+    card: Card,
+    body: Option<AnyElement>,
+    retry: Option<retry::Button>,
 }
 
 struct Inside {
@@ -109,19 +117,25 @@ impl PopupHost for Inside {
     fn content(&self, window: &mut Window, cx: &mut App) -> AnyElement {
         self.window.set(Some(window.window_handle()));
         let asked = self.card.read_with(cx, |card, _| {
-            let cards = card.state.shown_cards(&card.settings);
+            let cards = card.state.shown_cards(&card.settings)
+                .into_iter()
+                .map(|shown| DrawnCard {
+                    retry: card.retries.button(&shown),
+                    card: shown,
+                    body: None,
+                })
+                .collect::<Vec<_>>();
             (Rc::clone(&card.host), cards)
         });
-        let Ok((host, cards)) = asked else {
+        let Ok((host, mut cards)) = asked else {
             return div().into_any_element();
         };
-        let mut drawn = Vec::new();
-        for card in cards {
-            let body = (card.standing == crate::Standing::Ready)
-                .then(|| host.card(&card.plugin, window, cx));
-            drawn.push((card, body));
+        for shown in &mut cards {
+            if shown.card.standing == crate::Standing::Ready {
+                shown.body = Some(host.card(&shown.card.plugin, window, cx));
+            }
         }
-        let made = self.card.update(cx, |card, cx| card.draw(drawn, cx));
+        let made = self.card.update(cx, |card, cx| card.draw(cards, cx));
         made.unwrap_or_else(|_| div().into_any_element())
     }
 
@@ -137,6 +151,7 @@ impl PopupHost for Inside {
                 card.walk.begin(window, cx);
             } else {
                 card.closed_at = Some(cx.background_executor().now());
+                card.retries.closed();
             }
             card.tell_seen(cx);
         }));
@@ -197,6 +212,7 @@ impl TrayCard {
         Self {
             host,
             state: TrayState::default(),
+            retries: retry::Retries::default(),
             settings: TraySettings::default(),
             popup,
             window,
@@ -219,16 +235,27 @@ impl TrayCard {
     }
 
     pub fn set_state(&mut self, state: TrayState, cx: &mut Context<Self>) {
+        if self.state.cards != state.cards {
+            self.retries.retain(&state);
+            self.retries.show(&state, &self.settings);
+        }
+        self.replace_state(state, false, cx);
+    }
+
+    fn replace_state(&mut self, state: TrayState, retries_changed: bool, cx: &mut Context<Self>) {
         if self.state != state {
             self.state = state;
             self.tell_seen(cx);
-            self.refresh(cx);
+        } else if !retries_changed {
+            return;
         }
+        self.refresh(cx);
     }
 
     pub fn set_settings(&mut self, settings: TraySettings, cx: &mut Context<Self>) {
         let settings = settings.cleaned();
         if self.settings != settings {
+            self.retries.show(&self.state, &settings);
             self.settings = settings;
             self.tell_seen(cx);
             self.refresh(cx);
