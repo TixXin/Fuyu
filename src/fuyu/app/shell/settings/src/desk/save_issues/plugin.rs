@@ -150,7 +150,7 @@ impl SaveWindow {
         let (location, field) = PluginLocation::setting(entry, key, runtime)?;
         let installation = Installation::capture(&location, field, original)?;
         let target = SaveTarget::PluginSetting(location);
-        let request = self.register(self.issues.0.lock(), target, None, Some(installation));
+        let request = self.register(self.issues.0.lock(), target, None, Some(installation), None);
         Some(PluginRequest(request))
     }
 }

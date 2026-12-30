@@ -18,7 +18,7 @@ use super::{
     known::Known,
 };
 use crate::{
-    SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveSnapshot, SaveTarget,
+    AtLogin, SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveSnapshot, SaveTarget,
     SaveWindow, Word, language, pages::GENERAL, startup,
 };
 
@@ -94,7 +94,12 @@ impl Review {
             } else if pending(&shown, key) {
                 return None;
             }
-            self.owner.begin(target)
+            match change.to {
+                Setting::Login(AtLogin::On) => self.owner.begin_login(true),
+                Setting::Login(AtLogin::Off) => self.owner.begin_login(false),
+                Setting::Login(_) => return None,
+                _ => self.owner.begin(target),
+            }
         };
         self.local.insert(key, (request.id(), change));
         Some(request)

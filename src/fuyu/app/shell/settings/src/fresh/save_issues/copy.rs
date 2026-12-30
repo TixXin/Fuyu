@@ -76,14 +76,26 @@ impl Review {
             let hint = text(lang, "请到对应插件核对。", "Check this plugin directly.");
             return Words { title, values, status, hint };
         }
-        let change = self.change(entry);
+        let login = entry.target == SaveTarget::AtLogin;
+        let proposed = if login {
+            entry.id.login_choice().map(|on| Setting::Login(if on { AtLogin::On } else { AtLogin::Off }))
+        } else {
+            self.change(entry).map(|change| change.to)
+        };
         let mut title = match entry.target {
             SaveTarget::AtLogin => Word::LoginFeedback,
             SaveTarget::Language { .. } => Word::AppLanguage,
             SaveTarget::IslandShown { .. } => Word::ShowFuyu,
             _ => Word::Settings,
         }.shared(lang);
-        if let Some(key) = field(&entry.target)
+        if login {
+            let number = entry.id.number();
+            title = match lang {
+                Lang::Zh if entry.id.superseded() => format!("{title} #{number}（较早的请求）"),
+                Lang::En if entry.id.superseded() => format!("{title} #{number} (earlier request)"),
+                _ => format!("{title} #{number}"),
+            }.into();
+        } else if let Some(key) = field(&entry.target)
             && self.shown.entries.iter().filter(attention).any(|other| {
                 other.id != entry.id && field(&other.target) == Some(key)
             })
@@ -93,16 +105,22 @@ impl Review {
         let current = now.map(|value| value.label().shared(lang)).unwrap_or_else(|| {
             if self.checking { Word::ReadingSetting.shared(lang) } else { text(lang, "未知", "Unknown") }
         });
-        let values = if let Some(change) = change {
-            let proposed = match change.to {
+        let values = if let Some(to) = proposed {
+            let proposed = match to {
                 Setting::Show(true) => Word::ShowIsland,
                 Setting::Show(false) => Word::HideIsland,
                 other => other.label(),
             }.text(lang);
             match lang {
+                Lang::Zh if login => format!("当前「{current}」 · 当时选了「{proposed}」"),
                 Lang::Zh if matches!(now, Some(Setting::Show(_))) => format!("{current}，你选了{proposed}"),
                 Lang::Zh => format!("现在是{current}，你选了{proposed}"),
                 Lang::En => format!("Now: {current}  ·  You chose: {proposed}"),
+            }
+        } else if login {
+            match lang {
+                Lang::Zh => format!("当前「{current}」 · 这次的选择未记录"),
+                Lang::En => format!("Now: {current}  ·  No choice recorded for this request"),
             }
         } else {
             match lang {
@@ -120,7 +138,7 @@ impl Review {
             });
         let saving = field(&entry.target).is_some_and(|key| pending(&self.shown, key));
         let problem = self.feedback.get(&entry.id.number()).filter(|_| !self.checking && !saving);
-        let chosen = change.is_some_and(|change| Some(change.to) == now);
+        let chosen = proposed.is_some_and(|to| Some(to) == now);
         let status = if self.checking {
             Word::ReadingSetting.shared(lang)
         } else if saving {
@@ -138,6 +156,12 @@ impl Review {
             }
         } else if now == Some(Setting::Login(AtLogin::Elsewhere)) {
             text(lang, "登录时打开另一份浮屿", "Another copy opens at login")
+        } else if login && chosen {
+            if matches!(problem, Some(Problem::Changed(_))) {
+                text(lang, "当前值已变，与当时的选择一致", "Value changed and now matches")
+            } else {
+                text(lang, "当前值与选择一致", "Current value matches")
+            }
         } else if chosen {
             text(lang, "已是你的选择，无需重试", "Already set as chosen. No retry needed.")
         } else if matches!(problem, Some(Problem::Changed(_))) {
@@ -161,6 +185,9 @@ impl Review {
                 }.into()
             }
             _ if saving => text(lang, "请等保存完成，再核对这一项。", "Wait for this save to finish before checking the value."),
+            SaveTarget::AtLogin if chosen => {
+                text(lang, "无法确认这次是否存上。核对后可选「保留当前值」。", "Save unconfirmed. If correct, choose Keep current value.")
+            }
             _ if chosen => {
                 text(lang, "核对无误后，可选「保留当前值」。", "If correct, choose Keep current value.")
             }
