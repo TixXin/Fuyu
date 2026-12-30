@@ -10,7 +10,7 @@ mod cover;
 pub use cover::Plugins;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -37,6 +37,7 @@ trait Native: Send + Sync {
     fn words_when_locked(&self) -> bool;
     fn show(&self, tag: &str, post: &Post, passive: bool) -> Result<()>;
     fn close(&self, tag: &str) -> Result<()>;
+    fn present(&self) -> Result<HashSet<String>>;
 }
 
 type Click = Arc<dyn Fn(&str, Option<usize>) + Send + Sync>;
@@ -58,6 +59,13 @@ struct Book {
     entries: HashMap<Key, Entry>,
     pending: HashMap<Key, u64>,
     lifting: bool,
+}
+
+impl Book {
+    fn is_full(&self, key: &Key) -> bool {
+        let held = self.entries.keys().chain(self.pending.keys());
+        held.filter(|other| other.0 == key.0).count() >= 64 && !self.entries.contains_key(key)
+    }
 }
 
 struct Routes {
@@ -232,6 +240,9 @@ impl Posting {
         }
         let key = (owner.to_owned(), post.id.clone());
         let installation = self.routes.plugins.installation(owner);
+        if !update && self.routes.lock().is_full(&key) {
+            self.make_room(owner);
+        }
         let mut stale = Vec::new();
         let reserved = self.reserve(&key, update, &installation, &mut stale);
         for tag in stale {
@@ -289,6 +300,28 @@ impl Posting {
         Ok(())
     }
 
+    fn make_room(&self, owner: &str) {
+        let _sending = lock(&self.routes.sending);
+        let Ok(present) = self.routes.native.present() else {
+            return;
+        };
+        let mut book = self.routes.lock();
+        let oldest = book
+            .entries
+            .iter()
+            .filter(|(key, entry)| {
+                key.0 == owner && !book.pending.contains_key(*key) && !present.contains(&entry.tag)
+            })
+            .map(|(key, entry)| (&entry.tag, key))
+            .min()
+            .map(|(_, key)| key.clone());
+        let gone = oldest.and_then(|key| book.entries.remove(&key));
+        drop(book);
+        if let Some(entry) = gone {
+            let _ = self.routes.native.close(&entry.tag);
+        }
+    }
+
     fn reserve(
         &self,
         key: &Key,
@@ -307,8 +340,7 @@ impl Posting {
         if update && !book.entries.contains_key(key) {
             return Err(Error::not_found("notification is gone"));
         }
-        let held = book.entries.keys().chain(book.pending.keys());
-        if held.filter(|other| other.0 == key.0).count() >= 64 && !book.entries.contains_key(key) {
+        if book.is_full(key) {
             return Err(Error::busy("too many notifications"));
         }
         if book.next == 0 {

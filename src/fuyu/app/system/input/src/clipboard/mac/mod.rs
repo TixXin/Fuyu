@@ -132,10 +132,12 @@ fn trimmed_text(string: Option<Retained<NSString>>) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
+fn raw_data(item: &AnyObject, kind: &str) -> Option<Retained<NSData>> {
+    unsafe { msg_send![item, dataForType: &*NSString::from_str(kind)] }
+}
+
 fn data_of(item: &AnyObject, kind: &str) -> Option<Vec<u8>> {
-    let data: Option<Retained<NSData>> =
-        unsafe { msg_send![item, dataForType: &*NSString::from_str(kind)] };
-    data.map(|data| data.to_vec())
+    raw_data(item, kind).map(|data| data.to_vec())
 }
 
 fn resolved(url: Vec<u8>) -> Option<Vec<u8>> {
@@ -252,11 +254,11 @@ impl Session for MacSession {
     }
 
     fn converted_png(&mut self, item: usize) -> Option<Vec<u8>> {
-        let tiff = data_of(self.items.get(item)?, MAC_TIFF)?;
+        let tiff = raw_data(self.items.get(item)?, MAC_TIFF)?;
         let class = AnyClass::get(c"NSBitmapImageRep")?;
         let empty = AnyClass::get(c"NSDictionary")?;
         let image: Option<Retained<AnyObject>> =
-            unsafe { msg_send![class, imageRepWithData: &*NSData::with_bytes(&tiff)] };
+            unsafe { msg_send![class, imageRepWithData: &*tiff] };
         let image = image?;
         let wide: isize = unsafe { msg_send![&*image, pixelsWide] };
         let high: isize = unsafe { msg_send![&*image, pixelsHigh] };

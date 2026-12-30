@@ -76,6 +76,10 @@ impl Native for Arc<Desk> {
         self.shown.lock().unwrap().retain(|t| t != tag);
         Ok(())
     }
+
+    fn present(&self) -> Result<HashSet<String>> {
+        Ok(self.shown.lock().unwrap().iter().cloned().collect())
+    }
 }
 
 fn posting(desk: &Arc<Desk>, installed: Arc<Installed>) -> Posting {
@@ -195,4 +199,34 @@ fn a_locked_screen_takes_the_words_buttons_and_picture_until_it_opens() {
     assert_eq!((shown.body, shown.buttons), (post.body, post.buttons));
     posts.routes.clicked(&tag, Some(0));
     assert_eq!(heard.take(), [json!({"id":"1","button":"open"})]);
+}
+
+#[test]
+fn a_full_list_makes_room_only_for_what_the_user_has_cleared_away() {
+    let desk = Arc::new(Desk::default());
+    let posts = posting(&desk, Arc::default());
+    let show = |id: usize| {
+        let post = Post {
+            id: id.to_string(),
+            ..notice()
+        };
+        posts.put("a", post, false, true, &silent(), || false)
+    };
+    for id in 0..64 {
+        show(id).unwrap();
+    }
+    assert_eq!(show(64).unwrap_err().code, Code::Busy);
+    let tags = desk.shown.lock().unwrap().clone();
+    let cleared = [&tags[5], &tags[9]];
+    desk.shown.lock().unwrap().retain(|tag| !cleared.contains(&tag));
+    let heard = Heard::default();
+    let mut watch = posts.watch("a", heard.out());
+    assert!(begin(&mut watch).is_pending());
+    show(64).unwrap();
+    posts.routes.clicked(&tags[5], None);
+    assert!(heard.take().is_empty());
+    show(65).unwrap();
+    assert_eq!(show(66).unwrap_err().code, Code::Busy);
+    posts.routes.clicked(&tags[0], None);
+    assert_eq!(heard.take(), [json!({"id":"0","button":null})]);
 }
