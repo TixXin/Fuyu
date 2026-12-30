@@ -1,7 +1,7 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use app_kit::{
-    Lang, Radius, Ring, Size, Theme, Tone,
+    Radius, Ring, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
     lively, plain_key,
@@ -12,7 +12,7 @@ use app_kit::{
 use gpui::{
     Context, EventEmitter, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, transparent_black,
+    WeakFocusHandle, Window, div, prelude::FluentBuilder, transparent_black,
 };
 
 use super::pages;
@@ -69,17 +69,31 @@ fn alone(group: &NavSection) -> Option<NavItem> {
     Some(NavItem { icon: group.icon.clone(), label, ..item.clone() })
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Entry {
-    Group { at: usize, page: SharedString, folded: bool },
-    Row(SharedString),
+    Common,
+    Total(usize),
+    Group(usize),
+    Row { group: usize, item: usize },
+}
+
+fn group_key(group: &NavSection) -> (&str, bool) {
+    let id = &group.items[0].id;
+    (pages::page_of(id), pages::good_of(id).is_some())
+}
+
+struct Heading {
+    focus: FocusHandle,
+    folded: bool,
 }
 
 pub(super) struct Results {
     pub(super) is_idle: bool,
     pub(super) words: Vec<String>,
     pub(super) groups: Vec<NavSection>,
-    folded: HashSet<usize>,
+    entries: Vec<Entry>,
+    headings: HashMap<usize, Heading>,
+    last_focus: Option<WeakFocusHandle>,
     pub(super) picked: SharedString,
     picked_group: Option<usize>,
     pub(super) focus: FocusHandle,
@@ -94,7 +108,9 @@ impl Results {
             is_idle: true,
             words: Vec::new(),
             groups: Vec::new(),
-            folded: HashSet::new(),
+            entries: Vec::new(),
+            headings: HashMap::new(),
+            last_focus: None,
             picked: SharedString::default(),
             picked_group: None,
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
@@ -106,141 +122,191 @@ impl Results {
         for group in groups.iter_mut().filter(|group| group.items.len() > 1) {
             group.items.retain(|item| pages::field_of(&item.id).is_some());
         }
-        fn page(group: &NavSection) -> Option<&str> {
-            group.items.first().map(|item| pages::page_of(&item.id))
+        groups.retain(|group| !group.items.is_empty());
+        let changed = typed || self.is_idle != matches!(self.entries.first(), Some(Entry::Common))
+            || self.groups.len() != groups.len()
+            || self.groups.iter().zip(&groups).any(|(old, new)| {
+                old.title != new.title || old.items.len() != new.items.len()
+                    || old.items.iter().zip(&new.items).any(|(a, b)| a.id != b.id || a.label != b.label)
+            });
+        if !changed {
+            self.groups = groups;
+            cx.notify();
+            return;
         }
-        if typed || !self.groups.iter().map(page).eq(groups.iter().map(page)) {
-            self.folded = (OPEN_GROUPS..groups.len()).collect();
+        let mut previous = HashMap::new();
+        if typed {
+            self.headings.clear();
+            self.picked = SharedString::default();
             self.picked_group = None;
+        } else {
+            for (at, heading) in self.headings.drain() {
+                previous.insert(group_key(&self.groups[at]), heading);
+            }
+            self.picked_group = self.picked_group.and_then(|at| {
+                let key = group_key(&self.groups[at]);
+                groups.iter().position(|group| group.items.len() > 1 && group_key(group) == key)
+            });
+        }
+        for (at, group) in groups.iter().enumerate().filter(|(_, group)| group.items.len() > 1) {
+            let mut heading = previous.remove(&group_key(group)).unwrap_or_else(|| Heading {
+                focus: cx.focus_handle().tab_index(0),
+                folded: at >= OPEN_GROUPS,
+            });
+            if group.items.iter().any(|item| item.id == self.picked) {
+                heading.folded = false;
+            }
+            self.headings.insert(at, heading);
         }
         self.groups = groups;
-        if self.picked_group.is_some_and(|at| at >= self.groups.len()) {
-            self.picked_group = None;
-        }
-        if typed || !self.groups.iter().flat_map(|group| &group.items).any(|row| row.id == self.picked) {
+        self.layout();
+        self.last_focus = None;
+        let current = self.current();
+        if current.is_none() {
             self.picked = SharedString::default();
-            if self.picked_group.is_none() {
-                self.scroll.scroll_to_item(0);
+        }
+        self.scroll.scroll_to_item(current.unwrap_or(0));
+        cx.notify();
+    }
+
+    fn layout(&mut self) {
+        self.entries.clear();
+        if self.is_idle {
+            self.entries.push(Entry::Common);
+        } else {
+            let total = self.groups.iter().map(|group| group.items.len()).sum();
+            if total > MANY {
+                self.entries.push(Entry::Total(total));
             }
+        }
+        for (at, group) in self.groups.iter().enumerate() {
+            if let Some(heading) = self.headings.get(&at) {
+                self.entries.push(Entry::Group(at));
+                if heading.folded {
+                    continue;
+                }
+            }
+            self.entries.extend((0..group.items.len()).map(|item| Entry::Row { group: at, item }));
+        }
+    }
+
+    fn current(&self) -> Option<usize> {
+        self.entries.iter().position(|&entry| match entry {
+            Entry::Group(at) => self.picked_group == Some(at),
+            Entry::Row { group, item } => self.picked_group.is_none() && self.groups[group].items[item].id == self.picked,
+            Entry::Common | Entry::Total(_) => false,
+        })
+    }
+
+    fn follow_focus(&mut self, window: &Window, cx: &Context<Self>) {
+        let focus = window.focused(cx).map(|handle| handle.downgrade());
+        if focus == self.last_focus {
+            return;
+        }
+        self.last_focus = focus;
+        if !window.last_input_was_keyboard() || !self.focus.contains_focused(window, cx) {
+            return;
+        }
+        let position = if self.focus.is_focused(window) {
+            self.current()
+        } else {
+            self.entries.iter().position(|entry| {
+                matches!(entry, Entry::Group(at) if self.headings[at].focus.contains_focused(window, cx))
+            })
+        };
+        if let Some(at) = position {
+            self.scroll.scroll_to_item(at);
+        }
+    }
+
+    fn fold(&mut self, at: usize, folded: bool, cx: &mut Context<Self>) {
+        let Some(heading) = self.headings.get_mut(&at) else { return };
+        if folded == heading.folded {
+            return;
+        }
+        heading.folded = folded;
+        if folded && self.groups[at].items.iter().any(|item| item.id == self.picked) {
+            self.picked = SharedString::default();
+            self.picked_group = Some(at);
+        }
+        self.layout();
+        if let Some(pos) = self.entries.iter().position(|entry| *entry == Entry::Group(at)) {
+            self.scroll.scroll_to_item(pos);
         }
         cx.notify();
     }
 
-    fn has_caption(&self) -> bool {
-        if self.is_idle {
-            return true;
-        }
-        let total: usize = self.groups.iter().map(|group| group.items.len()).sum();
-        total > MANY
-    }
-
-    fn caption(&self, lang: Lang) -> Option<SharedString> {
-        if self.is_idle {
-            Some(Word::SearchCommon.shared(lang))
-        } else {
-            let total: usize = self.groups.iter().map(|group| group.items.len()).sum();
-            (total > MANY).then(|| Word::SearchTotal.text(lang).replace("{}", &total.to_string()).into())
-        }
-    }
-
-    fn entries(&self) -> Vec<(usize, Entry)> {
-        let mut cursor = usize::from(self.has_caption());
-        let mut made = Vec::new();
-        for (at, group) in self.groups.iter().enumerate() {
-            if let Some(item) = alone(group) {
-                made.push((cursor, Entry::Row(item.id)));
-                cursor += 1;
-                continue;
-            }
-            let folded = self.folded.contains(&at);
-            let page = group.items.first().map(|item| SharedString::from(pages::page_of(&item.id).to_owned())).unwrap_or_default();
-            made.push((cursor, Entry::Group { at, page, folded }));
-            cursor += 1;
-            if !folded {
-                for row in &group.items {
-                    made.push((cursor, Entry::Row(row.id.clone())));
-                    cursor += 1;
-                }
-            }
-        }
-        made
-    }
-
-    fn pick(&mut self, id: SharedString, cx: &mut Context<Self>) {
-        self.picked_group = None;
+    fn pick(&mut self, id: SharedString, group: Option<usize>, cx: &mut Context<Self>) {
+        self.picked_group = group;
         self.picked = id.clone();
         cx.emit(NavPicked(id));
         cx.notify();
     }
 
+    fn open_group(&mut self, at: usize, cx: &mut Context<Self>) {
+        let page = group_key(&self.groups[at]).0;
+        self.pick(page.to_owned().into(), Some(at), cx);
+    }
+
     pub(super) fn first(&mut self, cx: &mut Context<Self>) -> bool {
-        let found = self.entries().into_iter().find_map(|(at, entry)| match entry {
-            Entry::Row(id) => Some((at, id)),
-            Entry::Group { .. } => None,
-        });
-        let Some((at, id)) = found else { return false };
-        self.scroll.scroll_to_item(at.saturating_sub(1));
-        self.pick(id, cx);
+        let Some(at) = self.entries.iter().position(|entry| matches!(entry, Entry::Row { .. })) else { return false };
+        self.select(at, false, cx);
         true
     }
 
     fn navigate(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = plain_key(event) else { return };
-        let rows = self.entries();
-        let current = rows.iter().position(|(_, entry)| match entry {
-            Entry::Group { at, .. } => self.picked_group == Some(*at),
-            Entry::Row(id) => self.picked_group.is_none() && *id == self.picked,
-        });
+        let current = self.current();
         if matches!(key, "left" | "right") {
-            let Some((_, Entry::Group { at, folded, .. })) = current.and_then(|pos| rows.get(pos)) else { return };
-            let want_open = key == "right";
-            if want_open == *folded {
+            let Some(Entry::Group(at)) = current.map(|pos| self.entries[pos]) else { return };
+            if (key == "right") == self.headings[&at].folded {
                 cx.stop_propagation();
-                if want_open {
-                    self.folded.remove(at);
-                } else {
-                    self.folded.insert(*at);
-                }
-                cx.notify();
+                self.fold(at, key == "left", cx);
             }
             return;
         }
-        let last = rows.len().saturating_sub(1);
+        let Some(first) = self.entries.iter().position(|entry| matches!(entry, Entry::Group(_) | Entry::Row { .. })) else { return };
+        let last = self.entries.len() - 1;
         let next = match key {
-            "home" => 0,
+            "home" => first,
             "end" => last,
-            "up" => current.unwrap_or(0).saturating_sub(1),
-            "down" => current.map_or(0, |at| (at + 1).min(last)),
-            "enter" | "space" => current.unwrap_or(0),
+            "up" => current.unwrap_or(first).saturating_sub(1).max(first),
+            "down" => current.map_or(first, |at| (at + 1).min(last)),
+            "enter" | "space" => current.unwrap_or(first),
             _ => return,
         };
-        let Some((child_at, entry)) = rows.get(next).cloned() else { return };
         let activating = matches!(key, "enter" | "space");
         if !activating {
             cx.stop_propagation();
         }
-        self.scroll.scroll_to_item(child_at);
-        match entry {
-            Entry::Row(id) => self.pick(id, cx),
-            Entry::Group { at, page, folded } => {
+        self.select(next, activating, cx);
+    }
+
+    fn select(&mut self, at: usize, activating: bool, cx: &mut Context<Self>) {
+        self.scroll.scroll_to_item(at);
+        match self.entries[at] {
+            Entry::Row { group, item } => self.pick(self.groups[group].items[item].id.clone(), None, cx),
+            Entry::Group(at) => {
+                self.picked_group = Some(at);
+                self.picked = SharedString::default();
                 if activating {
                     cx.stop_propagation();
-                    if folded {
-                        self.folded.remove(&at);
-                        cx.notify();
-                    } else if !page.is_empty() {
-                        self.pick(page, cx);
+                    if self.headings[&at].folded {
+                        self.fold(at, false, cx);
+                    } else {
+                        self.open_group(at, cx);
                     }
                 } else {
-                    self.picked_group = Some(at);
-                    self.picked = SharedString::default();
                     cx.notify();
                 }
             }
+            Entry::Common | Entry::Total(_) => {}
         }
     }
 
-    fn row(&self, item: &NavItem, theme: &Theme, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn row(&self, group: &NavSection, item: usize, theme: &Theme, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let single = alone(group);
+        let item = single.as_ref().unwrap_or(&group.items[item]);
         let picked = self.picked_group.is_none() && self.picked == item.id;
         let colors = theme.colors;
         let edge = if self.focus.is_focused(window) { colors.focus } else { colors.edge_on };
@@ -250,7 +316,9 @@ impl Results {
             .id(id.clone())
             .role(Role::ListBoxOption)
             .aria_label(item.label.clone())
+            .when(single.is_none(), |row| row.aria_description(group.title.clone()))
             .aria_selected(picked)
+            .when(picked && self.focus.is_focused(window), |row| row.aria_active_descendant())
             .flex_none()
             .when(item.icon.is_none(), |row| row.ml(unit(24.0)))
             .pl(theme.space(Size::M))
@@ -264,7 +332,7 @@ impl Results {
             .when(!picked, |row| row.hover(move |style| style.bg(colors.hover).border_color(colors.edge_over)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 window.focus(&this.focus, cx);
-                this.pick(id.clone(), cx);
+                this.pick(id.clone(), None, cx);
             }))
             .child(div().flex().items_center().gap(theme.space(Size::M))
                 .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
@@ -272,17 +340,79 @@ impl Results {
             .when(!detail.is_empty(), |row| row.child(div().when(item.icon.is_some(), |line| line.pl(theme.icon_size(Size::M) + theme.space(Size::M)))
                 .child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim))))
     }
+
+    fn heading(&self, at: usize, theme: &Theme, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let group = &self.groups[at];
+        let folded = self.headings[&at].folded;
+        let picked = self.picked_group == Some(at);
+        let focused = self.focus.is_focused(window);
+        let colors = theme.colors;
+        let (page, offered) = group_key(group);
+        let id = (SharedString::from(page.to_owned()), usize::from(offered));
+        let fold = Button::icon_only("fold", if folded { "chevron-right" } else { "chevron-down" }, format!("{} · {}", Word::FoldGroup.text(theme.lang), group.title))
+            .style(ButtonStyle::Ghost).size(Size::S).expanded(!folded)
+            .on_press({
+                let this = cx.weak_entity();
+                move |_, cx| {
+                    let _ = this.update(cx, |this, cx| this.fold(at, !folded, cx));
+                }
+            });
+        div()
+            .id(id)
+            .track_focus(&self.headings[&at].focus.clone().tab_stop(lively(cx)))
+            .ring(theme)
+            .when(picked && !focused, |row| row.border_color(colors.edge_on))
+            .when(picked && focused, |row| row.ring_when(true, theme).aria_active_descendant())
+            .when(picked, |row| row.bg(colors.hover))
+            .role(Role::Button)
+            .aria_label(group.title.clone())
+            .aria_expanded(!folded)
+            .flex_none()
+            .flex().items_center().gap(theme.space(Size::M))
+            .when(at > 0, |row| row.mt(theme.space(Size::M)))
+            .px(theme.space(Size::M)).py(theme.space(Size::S))
+            .rounded(theme.radius(Radius::Medium))
+            .cursor_pointer()
+            .hover(move |style| style.bg(colors.hover))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                window.focus(&this.focus, cx);
+                this.open_group(at, cx);
+            }))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                let Some(key) = plain_key(event) else { return };
+                match key {
+                    "enter" | "space" if !event.is_held => {
+                        cx.stop_propagation();
+                        window.focus(&this.focus, cx);
+                        this.open_group(at, cx);
+                    }
+                    "left" | "right" => {
+                        cx.stop_propagation();
+                        this.fold(at, key == "left", cx);
+                    }
+                    "up" | "down" | "home" | "end" => {
+                        window.focus(&this.focus, cx);
+                        this.picked_group = Some(at);
+                        this.navigate(event, window, cx);
+                    }
+                    _ => {}
+                }
+            }))
+            .children(group.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
+            .child(div().flex_1().min_w_0().child(Text::plain("page", group.title.clone())))
+            .children(folded.then(|| Text::plain("count", group.items.len().to_string()).size(Size::S).paint(Tone::Dim)))
+            .child(fold)
+    }
 }
 
 impl Render for Results {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_focus(window, cx);
         let theme = Theme::of(cx);
-        let colors = theme.colors;
-        let live = lively(cx);
-        let focused = self.focus.is_focused(window);
         let mut list = div()
             .id("search-results")
             .role(Role::ListBox)
+            .aria_label(Word::SearchResults.shared(theme.lang))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::navigate))
             .size_full()
@@ -290,84 +420,15 @@ impl Render for Results {
             .px(unit(8.0)).pb(unit(8.0))
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
-        if let Some(caption) = self.caption(theme.lang) {
-            list = list.child(div().flex_none().px(theme.space(Size::M)).py(theme.space(Size::S)).child(Text::plain("caption", caption).size(Size::S).paint(Tone::Dim)));
-        }
-        for (at, group) in self.groups.iter().enumerate() {
-            if let Some(item) = alone(group) {
-                list = list.child(self.row(&item, &theme, window, cx));
-                continue;
-            }
-            let folded = self.folded.contains(&at);
-            let group_picked = self.picked_group == Some(at);
-            let page = group.items.first().map(|item| SharedString::from(pages::page_of(&item.id).to_owned()));
-            let key_page = page.clone();
-            let fold = Button::icon_only("fold", if folded { "chevron-right" } else { "chevron-down" }, format!("{} · {}", Word::FoldGroup.text(theme.lang), group.title))
-                .style(ButtonStyle::Ghost).size(Size::S).expanded(!folded)
-                .on_press({
-                    let this = cx.weak_entity();
-                    move |_, cx| {
-                        let _ = this.update(cx, |this, cx| {
-                            if !this.folded.remove(&at) {
-                                this.folded.insert(at);
-                            }
-                            cx.notify();
-                        });
-                    }
-                });
-            let heading = div()
-                .id(("group", at))
-                .tab_index(0)
-                .tab_stop(live)
-                .ring(&theme)
-                .when(group_picked && !focused, |row| row.border_color(colors.edge_on))
-                .when(group_picked && focused, |row| row.ring_when(true, &theme))
-                .when(group_picked, |row| row.bg(colors.hover))
-                .role(Role::Button)
-                .aria_label(group.title.clone())
-                .aria_expanded(!folded)
-                .flex_none()
-                .flex().items_center().gap(theme.space(Size::M))
-                .when(at > 0, |row| row.mt(theme.space(Size::M)))
-                .px(theme.space(Size::M)).py(theme.space(Size::S))
-                .rounded(theme.radius(Radius::Medium))
-                .cursor_pointer()
-                .hover(move |style| style.bg(colors.hover))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    window.focus(&this.focus, cx);
-                    if let Some(page) = &page {
-                        this.pick(page.clone(), cx);
-                    }
-                }))
-                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                    let Some(key) = plain_key(event) else { return };
-                    match key {
-                        "enter" | "space" if !event.is_held => {
-                            cx.stop_propagation();
-                            window.focus(&this.focus, cx);
-                            if let Some(page) = &key_page {
-                                this.pick(page.clone(), cx);
-                            }
-                        }
-                        "right" if this.folded.remove(&at) => {
-                            cx.stop_propagation();
-                            cx.notify();
-                        }
-                        "left" if this.folded.insert(at) => {
-                            cx.stop_propagation();
-                            cx.notify();
-                        }
-                        _ => {}
-                    }
-                }))
-                .children(group.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
-                .child(div().flex_1().min_w_0().child(Text::plain("page", group.title.clone())))
-                .children(folded.then(|| Text::plain("count", group.items.len().to_string()).size(Size::S).paint(Tone::Dim)))
-                .child(fold);
-            list = list.child(heading);
-            if !folded {
-                list = list.children(group.items.iter().map(|item| self.row(item, &theme, window, cx)));
-            }
+        let caption = |text: SharedString| div().flex_none().px(theme.space(Size::M)).py(theme.space(Size::S))
+            .child(Text::plain("caption", text).size(Size::S).paint(Tone::Dim));
+        for &entry in &self.entries {
+            list = match entry {
+                Entry::Common => list.child(caption(Word::SearchCommon.shared(theme.lang))),
+                Entry::Total(total) => list.child(caption(Word::SearchTotal.text(theme.lang).replace("{}", &total.to_string()).into())),
+                Entry::Group(at) => list.child(self.heading(at, &theme, window, cx)),
+                Entry::Row { group, item } => list.child(self.row(&self.groups[group], item, &theme, window, cx)),
+            };
         }
         list
     }
@@ -407,14 +468,61 @@ mod tests {
         results.update(cx, |results, cx| {
             results.is_idle = false;
             results.replace(groups, true, cx);
-            assert!(results.has_caption());
-            let entries = results.entries();
-            assert_eq!(entries[0].0, 1);
-            assert!(matches!(entries[0].1, Entry::Group { at: 0, folded: false, .. }));
-            let last = entries.last().unwrap();
-            assert!(matches!(last.1, Entry::Group { at: 9, folded: true, .. }));
-            assert_eq!(last.0, 1 + 8 * 3 + 1);
+            assert_eq!(results.entries.first(), Some(&Entry::Total(20)));
+            assert_eq!(results.entries[1], Entry::Group(0));
+            assert_eq!(results.entries[2], Entry::Row { group: 0, item: 0 });
+            assert_eq!(results.entries[1 + 8 * 3..], [Entry::Group(8), Entry::Group(9)]);
+
+            let mut singles: Vec<_> = (0..11).map(|i| {
+                NavSection::new([NavItem::new(format!("p{i}"), "Page"), NavItem::new(format!("p{i}|a"), "Field")])
+            }).collect();
+            results.replace(singles.clone(), true, cx);
+            assert!(results.first(cx));
+            assert_eq!(results.picked, "p0|a");
+            assert_eq!(results.current(), Some(1));
+            singles.pop();
+            results.replace(singles, false, cx);
+            assert_eq!(results.picked, "p0|a");
+            assert_eq!(results.current(), Some(0));
         });
+    }
+
+    #[gpui::test]
+    fn focused_result_includes_its_source_and_fits_inside_the_list(cx: &mut TestAppContext) {
+        use app_kit::{Lang, Spec, install};
+        use gpui::{px, size};
+
+        cx.update(|cx| install(Theme::new(&Spec { lang: Lang::En, font_scale: 1.25, ..Spec::default() }), cx));
+        let (results, cx) = cx.add_window_view(|_, cx| Results::new(cx));
+        cx.simulate_resize(size(px(250.0), px(280.0)));
+        cx.simulate_accessibility_activation();
+        for (idle, count) in [(false, 10), (false, 11), (false, 61), (true, 5), (false, 1)] {
+            let groups = (1..=count).map(|n| {
+                NavSection::new([NavItem::new(format!("p{n}|language"), "Language")]).titled(format!("Plugins · #{n}"))
+            }).collect();
+            results.update_in(cx, |results, window, cx| {
+                results.is_idle = idle;
+                results.replace(groups, true, cx);
+                window.focus(&results.focus, cx);
+                assert!(results.first(cx));
+            });
+            cx.run_until_parked();
+            for (key, expected) in [("end", count), ("up", (count - 1).max(1)), ("down", count), ("home", 1)] {
+                cx.simulate_keystrokes(key);
+                cx.run_until_parked();
+                cx.update(|window, _| {
+                    let tree = window.last_a11y_tree_update().unwrap();
+                    let (_, list) = tree.nodes.iter().find(|(_, node)| node.role() == Role::ListBox).unwrap();
+                    assert_eq!(list.label(), Some("Settings search results"));
+                    let (_, row) = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
+                    assert_eq!(row.role(), Role::ListBoxOption);
+                    assert_eq!(row.is_selected(), Some(true));
+                    assert_eq!(row.label().unwrap(), format!("Language\nPlugins · #{expected}"));
+                    let (list, row) = (list.bounds().unwrap(), row.bounds().unwrap());
+                    assert!(row.y0 >= list.y0 && row.y1 <= list.y1 && row.y0 < row.y1);
+                });
+            }
+        }
     }
 
     #[gpui::test]
@@ -439,11 +547,25 @@ mod tests {
             assert!(results.picked.is_empty());
             results.navigate(&event("end", gpui::Modifiers::default()), window, cx);
             assert_eq!(results.picked_group, Some(9));
-            assert!(results.folded.contains(&9));
+            assert!(results.headings[&9].folded);
             results.navigate(&event("right", gpui::Modifiers::default()), window, cx);
-            assert!(!results.folded.contains(&9));
+            assert!(!results.headings[&9].folded);
             results.navigate(&event("down", gpui::Modifiers::default()), window, cx);
             assert_eq!(results.picked, "p9|a");
+            results.fold(9, true, cx);
+            assert!(results.picked.is_empty());
+            assert_eq!(results.picked_group, Some(9));
+            let mut refreshed = results.groups.clone();
+            refreshed.remove(0);
+            results.replace(refreshed, false, cx);
+            results.navigate(&event("enter", gpui::Modifiers::default()), window, cx);
+            assert!(results.picked.is_empty());
+            assert!(!results.headings[&8].folded);
+            results.navigate(&event("down", gpui::Modifiers::default()), window, cx);
+            assert_eq!(results.picked, "p9|a");
+            results.replace(Vec::new(), true, cx);
+            assert!(results.picked.is_empty());
+            assert!(!results.first(cx));
         });
     }
 }

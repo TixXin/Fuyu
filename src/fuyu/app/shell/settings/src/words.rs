@@ -26,6 +26,7 @@ macro_rules! with_place_words {
     ($($before:tt)*) => {
         with_status_words! {
             $($before)*
+            SearchResults: "设置搜索结果", "Settings search results";
             DetailKeySource: "无法确认快捷键来自哪个插件", "Can’t verify the source of this shortcut";
             DetailKeyRepeated: "插件或命令编号重复，暂时不能改", "Duplicate plugin or command ID. Editing is disabled";
             PlaceBarRepeated: "收起组件的排列有重复，暂时不能改", "Duplicate items in the closed island layout";
