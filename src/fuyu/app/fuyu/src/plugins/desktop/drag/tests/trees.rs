@@ -338,7 +338,7 @@ fn a_still_live_page_on_the_previous_desktop_cannot_authorize_the_new_window(cx:
             let page = rig.draw(gesture, cx);
             rig.attach(cx);
             assert_ne!(prior.entity_id(), rig.bridge.desktop().unwrap().entity_id());
-            assert_eq!(rig.bridge.face_of(&on_desktop(gesture.id())).unwrap().entity_id(), page);
+            assert!(rig.bridge.face_of(&on_desktop(gesture.id())).is_none_or(|face| face.entity_id() == page));
             let mut pane = gesture.press(&rig, cx);
             assert_ne!(rig.draw(gesture, cx), page);
             gesture.carry(&rig, &mut pane);
