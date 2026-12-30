@@ -9,6 +9,8 @@ use gpui::{Context, size};
 
 use super::{Popup, Stays, edge_drag::Resize, look::rect, reveal::AutoHide};
 
+mod work;
+
 #[cfg(test)]
 mod retarget;
 
@@ -16,6 +18,7 @@ pub(super) struct Docked {
     bar: EdgeBar,
     screen: Option<String>,
     requested: Option<Rect>,
+    work: work::Work,
     pub(super) waiting: bool,
     repairing: bool,
     moving: Option<Rc<()>>,
@@ -36,6 +39,10 @@ impl Docked {
             self.screen = Some(screen.id.clone());
             self.requested = None;
         }
+        self.preferred(screens)
+    }
+
+    fn preferred<'a>(&self, screens: &'a [Screen]) -> Option<&'a Screen> {
         screens.iter()
             .filter(|screen| screen.area.overlap(&screen.work).is_some() && screen.scale.is_finite() && screen.scale > 0.0)
             .max_by_key(|screen| (Some(&screen.id) == self.screen.as_ref(), screen.primary))
@@ -46,7 +53,10 @@ impl Popup {
     pub fn on_edge(mut self, bar: EdgeBar, waiting: bool) -> Self {
         self.spec.stays = Stays::UntilClosed;
         self.spec.pinned = None;
-        self.edge = Some(Docked { bar, screen: None, requested: None, waiting, repairing: false, moving: None, auto: None, resize: None });
+        self.edge = Some(Docked {
+            bar, screen: None, requested: None, work: work::Work::default(), waiting,
+            repairing: false, moving: None, auto: None, resize: None,
+        });
         self
     }
 
@@ -55,22 +65,11 @@ impl Popup {
     }
 
     pub fn retarget_edge(&mut self, area: Option<Rect>, cx: &mut Context<Self>) {
-        let Some(edge) = &mut self.edge else { return };
-        edge.screen = None;
-        edge.moving = None;
-        self.edge_screen(area, cx);
+        self.select_edge(area, true, screens, cx);
     }
 
     pub fn edge_screen(&mut self, area: Option<Rect>, cx: &mut Context<Self>) {
-        let Some(edge) = &mut self.edge else { return };
-        edge.requested = area;
-        let first = std::mem::take(&mut edge.waiting);
-        if first && self.is_open() {
-            self.aim_edge();
-            self.present(cx);
-        } else {
-            self.realign(cx);
-        }
+        self.select_edge(area, false, screens, cx);
     }
 
     pub(super) fn aim_edge(&mut self) {
@@ -82,10 +81,12 @@ impl Popup {
 
     fn aim_edge_among(&mut self, screens: &[Screen]) {
         let Some(edge) = &mut self.edge else { return };
-        if edge.resize.is_some() {
-            self.at = None;
+        self.at = None;
+        let target = edge.target(screens);
+        if edge.work.remember(target) {
+            edge.repairing = false;
         }
-        let Some(screen) = edge.target(screens) else {
+        let Some(screen) = target else {
             if let Some(auto) = &mut edge.auto {
                 auto.layout(None);
             }
@@ -113,13 +114,15 @@ impl Popup {
     }
 
     pub(super) fn realign(&mut self, cx: &mut Context<Self>) {
-        if !self.is_open() {
+        let Some(edge) = &self.edge else { return };
+        if !self.is_open() || edge.waiting || edge.work.defer_realign() {
             return;
         }
         self.realign_among(&screens(), cx);
     }
 
     pub(super) fn realign_among(&mut self, screens: &[Screen], cx: &mut Context<Self>) {
+        let before = (self.at, self.spec.size);
         self.stop_edge_drag();
         let Some(edge) = &mut self.edge else { return };
         edge.moving = None;
@@ -128,19 +131,10 @@ impl Popup {
         }
         edge.repairing = false;
         self.aim_edge_among(screens);
-        if self.at.is_none() {
+        if self.at.is_none() || self.window.is_none() {
             return;
         }
-        if self.edge_tucked() {
-            self.report(cx);
-            return;
-        }
-        if self.window.is_some() {
-            if self.frame() != self.at {
-                self.place_edge(cx);
-            }
-            self.moved(cx);
-        }
+        self.apply_edge_work(self.edge_tucked(), before != (self.at, self.spec.size), cx);
     }
 
     fn place_edge(&mut self, cx: &mut Context<Self>) {
@@ -149,8 +143,9 @@ impl Popup {
             return self.put_edge(cx);
         }
         let pending = Rc::downgrade(edge.moving.insert(Rc::new(())));
+        let hiding = self.hiding.clone();
         panel.soon(move |panel| {
-            if pending.upgrade().is_some() && panel.alive() {
+            if pending.upgrade().is_some() && !hiding.get() && panel.alive() {
                 Self::fit_panel(panel, frame);
             }
         });
@@ -160,26 +155,17 @@ impl Popup {
         if self.edge_tucked() {
             return;
         }
+        let actual = self.frame();
         if self.dragging_edge() {
-            if self.frame() == self.at {
+            if actual == self.at {
                 self.report(cx);
             }
             return;
         }
-        self.aim_edge();
-        if self.at.is_none() {
-            return;
+        if self.at.is_none() || actual != self.at {
+            self.aim_edge();
         }
-        if self.frame() != self.at && let Some(edge) = &mut self.edge && !edge.repairing {
-            edge.repairing = true;
-            self.place_edge(cx);
-            self.moved(cx);
-            return;
-        }
-        if let Some(edge) = &mut self.edge {
-            edge.repairing = false;
-        }
-        self.report(cx);
+        self.confirm_edge_work(actual, cx);
     }
 }
 
@@ -207,7 +193,7 @@ mod tests {
         let mut connected = vec![screen("main", true, 0), screen("external", false, -1000)];
         let mut dock = Docked {
             bar: EdgeBar { side: Edge::Right, thickness: 48, length: None },
-            screen: None, waiting: false, repairing: false, moving: None, auto: None, resize: None,
+            screen: None, work: work::Work::default(), waiting: false, repairing: false, moving: None, auto: None, resize: None,
             requested: Some(Rect::new(-1000, 0, 1000, 800)),
         };
         let mut pick = |screens: &[Screen]| dock.target(screens).map(|screen| screen.id.clone());
