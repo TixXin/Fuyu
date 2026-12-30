@@ -416,11 +416,14 @@ impl Render for Island {
                 .child(island)
                 .into_any_element();
         }
+        let keys = self.frame_keys(drawn_panel, window, cx);
+        let down = keys.clone();
+        let up = keys.clone();
         div()
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
-            .capture_key_down(cx.listener(|island, event: &KeyDownEvent, window, cx| {
-                if island.is_hidden() {
+            .capture_key_down(cx.listener(move |island, event: &KeyDownEvent, window, cx| {
+                if island.is_hidden() || down.blocks(island, event, window, cx) {
                     cx.stop_propagation();
                     return;
                 }
@@ -487,7 +490,8 @@ impl Render for Island {
                     island.more_key_up(&up, event, window, cx);
                 }))
             })
-            .on_key_down(cx.listener(Self::key_down))
+            .capture_key_up(move |event, _, cx| up.release(&event.keystroke.key, cx))
+            .on_key_down(cx.listener(move |island, event, window, cx| keys.dispatch(island, event, window, cx)))
             .on_drag_move(cx.listener(
                 |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {
                     if !island.is_hidden() {
