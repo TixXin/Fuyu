@@ -73,6 +73,9 @@ description: >
 3. **预检计划**：在 `origin/main` 包含该提交后跑 `pnpm release:next --plan`（可加 `--revision <提交>`），核对输出的 `version`、`release: next-v<版本号>`、`channels` 无误且目标 tag 尚未存在。
 4. **构建、签名与发布**：先跑 `node scripts/release/notify.mjs "Fuyu Next v<版本号> · 开始发版" "启动 release-next.yml 构建 Win/Mac 包"`，再运行 `pnpm release:next`（日志写到 scratchpad，前台等到出结果）。它会自动触发 `release-next.yml` 编 Windows（setup + portable）与 macOS（dmg + app.tar.gz）、下载回来用本机签名私钥签 `.sig`、生成 `latest.json` 与 `SHA256SUMS.txt`、建草稿并校验每个资产 SHA-256、公开 Release、更新 `next-beta-channel` / `next-channel` 并回读验证。
    - 只验证构建与签名不公开时加 `--no-publish`；复用已跑好的 workflow run 加 `--run <run_id>`。
+   - **GitHub 排不到 Mac 机器**：包在自己的机器上编，再用 `pnpm release:next --revision <提交> --from <文件夹>` 发。在主工作区分别经 `pnpm heavy` 跑 `src/fuyu/app/packaging/windows/build.mjs`（转到 winrel）和 `src/fuyu/app/packaging/mac/build.mjs`（`FUYU_HEAVY_REMOTE=off`，加 `--sign`、`--notarize`、`--dmg`），都带 `--identity next --commit <提交>`；再照 `release-next.yml` 的「Collect and check」改名、打 `.app.tar.gz`、验签名和公证。脚本核对不了包是从哪个提交编的，两边必须写同一个完整提交号。
+   - 公开后它自动画更新图推到群里（用户定，和旧版一样），日志要看到 `Posted to the WeChat group`；没推成按日志给的命令补。说明里有实测数字的改进单独成一节、数字写进加粗短语：图上每条只画加粗短语。
+   - **别删 `next-channel`、`next-beta-channel` 两个 Release**：它们只有一个 `latest.json`，看着像空版本，却是所有已装用户检查更新的地址，删了就报 404。刚更新完读回旧版本是 GitHub 的缓存，等几分钟再读。
    - 发布完成看到 `Published next-v<版本号>` 后再推一条 Bark 告知用户 Release 链接与通道回读结果。
 
 ## 出问题
