@@ -11,6 +11,7 @@ use crate::model::{
 use crate::{Act, SystemMonitor, WIDGET_APPS_LIST_ID};
 
 const WIDGET_MEDIUM_AT: u32 = 260;
+const WIDGET_SHORT_BELOW: u32 = 120;
 
 fn widget_rings(sample: Option<&MonitorSample>, env: &Env) -> Node {
     let placeholder = env.t("widget.placeholder");
@@ -66,7 +67,7 @@ fn widget_rings(sample: Option<&MonitorSample>, env: &Env) -> Node {
         .into(),
     ])
     .align(Align::Center)
-    .gap(Size::M)
+    .gap(if env.frame().width > 0 && env.frame().width < WIDGET_MEDIUM_AT { Size::Xs } else { Size::M })
     .wrap()
     .into()
 }
@@ -152,13 +153,20 @@ pub fn render_status_widget(state: &SystemMonitor, env: &Env) -> Node {
         .into();
     }
 
+    let rings = widget_rings(state.sample.as_ref(), env);
+    let open: Node = button(env.t("widget.openMemoryTop"))
+        .ghost()
+        .on(Act::ShowWidgetMemoryTop(true))
+        .into();
+    let height = env.frame().height;
+    if height > 0 && height < WIDGET_SHORT_BELOW {
+        return column([rings, open]).gap(Size::Xs).into();
+    }
+
     column([
         Node::from(text(env.t("widget.systemStatus")).size(Size::S).bold()),
-        widget_rings(state.sample.as_ref(), env),
-        button(env.t("widget.openMemoryTop"))
-            .ghost()
-            .on(Act::ShowWidgetMemoryTop(true))
-            .into(),
+        rings,
+        open,
     ])
     .gap(Size::S)
     .padded()
