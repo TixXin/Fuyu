@@ -91,6 +91,7 @@ fn the_switches_and_the_button_reach_the_market(cx: &mut TestAppContext) {
     wait(cx);
     press(cx, Role::Tab, "List");
     press(cx, Role::Button, "have: Details");
+    wait(cx);
     assert!(has(cx, "Mended") && has(cx, "Close"));
     press(cx, Role::Switch, "Betas as well");
     assert_eq!(told.take(), [Said::ByItself(false), Said::Check, Said::Betas("have".into(), true)]);
@@ -277,9 +278,14 @@ fn uninstalling_the_last_plugin_leaves_its_settings_page(cx: &mut TestAppContext
     let only = Facts { cards: vec![card("first", Status::Running)], ..facts() };
     let (told, shown, cx) = show_with(cx, only, Target::Plugin("first".into()), 980.0);
     assert!(!has(cx, "No plugins installed"));
-    lock(&told.facts).cards.clear();
+    {
+        let mut facts = lock(&told.facts);
+        facts.cards.clear();
+        facts.entries.clear();
+    }
     shown.update_in(cx, |shown, _, cx| shown.reload(cx));
     cx.run_until_parked();
+    wait(cx);
     assert!(has(cx, "No plugins installed"));
 }
 
@@ -403,9 +409,12 @@ fn detail_drawer_shows_settings_button_only_with_settings_or_beside(cx: &mut Tes
         nodes(cx).into_iter().filter(|n| n.role() == Role::Button && n.label() == Some("Plugin settings")).count()
     };
     press(cx, Role::Button, "plain · Rust plugin · About it · Running");
+    wait(cx);
     assert_eq!(count(cx), 1);
     press(cx, Role::Button, "Close");
+    wait(cx);
     press(cx, Role::Button, "with-cmd · Rust plugin · About it · Running");
+    wait(cx);
     assert_eq!(count(cx), 2);
 }
 
@@ -438,8 +447,10 @@ fn market_split_narrowing_skips_drawer_and_list_uses_drawer_without_leaking(cx: 
     assert!(!has(cx, "Close"));
     press(cx, Role::Tab, "List");
     press(cx, Role::Button, "have: Details");
+    wait(cx);
     assert!(has(cx, "Mended") && has(cx, "Close"));
     press(cx, Role::Button, "Close");
+    wait(cx);
     assert!(!has(cx, "Mended"));
     press(cx, Role::Tab, "Cards");
     press(cx, Role::Tab, "List");
