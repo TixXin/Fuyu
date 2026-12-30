@@ -6,6 +6,7 @@ pub(crate) mod pick;
 mod reveal;
 pub(crate) mod row_acts;
 pub(crate) mod rows;
+pub(crate) mod visibility;
 
 use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};
 
@@ -23,6 +24,8 @@ use reveal::Reveal;
 pub use row_acts::{RowFiles, RowMenu};
 use row_acts::Acts;
 use rows::{Held, Item, items};
+pub use visibility::{TailChanged, TailSnapshot, TailVisibility};
+use visibility::{TailView, Watch};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Group {
@@ -109,6 +112,7 @@ pub struct List {
     badges: HashMap<SharedString, SharedString>,
     items: Vec<Item>,
     held: Held,
+    tail: Watch,
     closed: HashSet<SharedString>,
     opened: HashSet<SharedString>,
     picked: Option<SharedString>,
@@ -145,10 +149,11 @@ impl List {
         let items = items(spec.total, &spec.groups, &closed);
         let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
         state.set_scroll_handler(cx.listener(|this, _, _, _| this.reveal = None));
-        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, reveal: None, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false, fed: None }
+        Self { tail: Watch::new(spec.total), spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, reveal: None, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false, fed: None }
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
+        self.tail.restart(spec.total);
         self.check_source(&spec);
         if let Some(fed) = &mut self.fed {
             fed.waiting = false;
@@ -156,6 +161,7 @@ impl List {
         self.picks.cancel();
         if self.hold_spec(&spec, cx) {
             self.held.stale(self.spec.total);
+            self.tail.postponed(cx);
         } else {
             self.take_spec(spec, cx);
         }
@@ -196,12 +202,14 @@ impl List {
         if self.fed.as_ref().is_some_and(|fed| fed.waiting) {
             return;
         }
+        self.tail.received(from, rows.len());
         if !self.hold_rows(from, &rows, cx) {
             self.take_rows(from, rows, cx);
         }
     }
 
     pub fn rows_failed(&mut self, from: usize, cx: &mut Context<Self>) {
+        self.tail.failed(from);
         self.held.failed(from);
         self.finish_picks(cx);
     }
@@ -251,6 +259,7 @@ impl List {
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
+        self.tail.invalidate();
         let new = items(self.spec.total, &self.spec.groups, &self.closed);
         let same = self.items.iter().zip(&new).take_while(|(old, new)| old == new).count();
         let rest = self.items[same..].iter().rev().zip(new[same..].iter().rev()).take_while(|(old, new)| old == new).count();
@@ -284,6 +293,7 @@ impl List {
         };
         let changed = if open { self.opened.insert(id.clone()) } else { self.opened.remove(&id) };
         if changed {
+            self.tail.invalidate();
             self.state.remeasure_items(item..item + 1);
             cx.emit(ListEvent::Open { id, open });
             cx.notify();
@@ -693,10 +703,11 @@ impl Render for List {
             self.space_gone(cx);
         }
         self.keyboard = fed || inner && window.last_input_was_keyboard();
+        let (sample, finish) = self.tail.sample(self.source(), &self.state, cx);
         let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0().when(self.ways.takes, |made| takes_files(made, &theme, cx.listener(|_, paths: &ExternalPaths, _, cx| cx.emit(ListDone::Files(paths.paths().to_vec())))));
         if self.spec.total == 0 && self.spec.groups.is_empty() {
             self.tall.set(None);
-            return self.empty_view(whole, &theme, window, cx);
+            return self.empty_view(whole, &theme, window, cx).child(finish);
         }
         let this = cx.entity().downgrade();
         let given = Rc::clone(&theme);
@@ -704,7 +715,7 @@ impl Render for List {
             this.update(cx, |this, cx| {
                 let made = match this.items.get(item).copied() {
                     Some(Item::Head(group)) => this.heading(item, group, &given, cx),
-                    Some(Item::Row(at)) => this.row(item, at, &given, window, cx),
+                    Some(Item::Row(at)) => sample.mark(at, this.row(item, at, &given, window, cx)),
                     None => div().into_any_element(),
                 };
                 this.ask_later(cx);
@@ -717,6 +728,7 @@ impl Render for List {
                 None => made.h_full().child(rows.size_full()),
                 Some(tallest) => made.child(fitted(&self.state, rows, tallest, &self.tall)),
             })
+            .child(finish)
             .children(reveal)
             .child(bar(&theme, &self.state))
             .children(self.menu())
