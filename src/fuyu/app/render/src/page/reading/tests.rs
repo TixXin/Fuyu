@@ -6,6 +6,8 @@ use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
 
 use crate::{ListEnd, Page, at::At};
 
+mod order;
+
 fn show(cx: &mut TestAppContext) -> (Entity<Page>, &mut VisualTestContext) {
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
     cx.add_window_view(|_, _| Page::new(|_| {}).unread())
@@ -25,8 +27,10 @@ fn inline_rows_are_loaded_without_marking_the_page_read(cx: &mut TestAppContext)
     let (view, cx) = show(cx);
     cx.update(|window, cx| view.update(cx, |page, cx| {
         assert_eq!(page.list_ends(), None);
+        assert_eq!(page.body_list_ends(), None);
         page.set(text("正文").into(), window, cx);
         assert_eq!(page.list_ends(), Some(vec![]));
+        assert_eq!(page.body_list_ends(), Some(vec![]));
         page.set(List::of("items", rows(0..12)).into(), window, cx);
         let end = only(page);
         assert_eq!((end.id.as_str(), end.total, end.last_loaded), ("items", 12, true));
@@ -141,6 +145,7 @@ fn an_empty_list_and_a_pending_grid_are_independent(cx: &mut TestAppContext) {
         let ends = page.list_ends().unwrap();
         let states: Vec<_> = ends.iter().map(|end| (end.id.as_str(), end.total, end.last_loaded)).collect();
         assert_eq!(states, [("empty", 0, false), ("items", 12, false)]);
+        assert_eq!(page.body_list_ends().unwrap(), [ends[1].clone(), ends[0].clone()]);
         assert!(page.put_rows("items", 0, rows(0..12), window, cx));
         let loaded = page.list_ends().unwrap();
         assert_eq!(loaded[0], ends[0]);
@@ -159,6 +164,7 @@ fn a_still_page_has_no_evidence_even_when_its_truncated_list_is_full(cx: &mut Te
             page.set(List::of("items", rows(0..40)).into(), window, cx);
             assert!(page.list("items").is_some());
             assert_eq!(page.list_ends(), None);
+            assert_eq!(page.body_list_ends(), None);
         });
     });
 }
