@@ -182,7 +182,11 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     };
     if let Some(id) = shot.page.strip_prefix("look-") {
         let mut look = source.look().0;
-        match Material::ALL.into_iter().find(|one| one.id() == id) {
+        let on_light = id.strip_suffix("-light");
+        if on_light.is_some() {
+            look.shade = app_shell_core::settings::Shade::Light;
+        }
+        match Material::ALL.into_iter().find(|one| one.id() == on_light.unwrap_or(id)) {
             Some(material) => look.put_on(material),
             None => look.fade_like(FadePreset::Airy),
         }

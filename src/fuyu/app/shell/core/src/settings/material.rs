@@ -37,4 +37,23 @@ impl Material {
     pub fn shows_windows(self) -> bool {
         matches!(self, Self::Frosted | Self::Liquid)
     }
+
+    pub fn readable_ground(self, ground: f64, is_light: bool) -> f64 {
+        if self == Self::Liquid && is_light { ground.mul_add(0.5, 0.5) } else { ground }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn light_liquid_glass_keeps_enough_ground_for_dark_words() {
+        let usual = Material::Liquid.usual_opacity();
+        assert!(Material::Liquid.readable_ground(usual, true) > 0.65);
+        assert!(Material::Liquid.readable_ground(0.0, true) >= 0.5);
+        assert_eq!(Material::Liquid.readable_ground(1.0, true), 1.0);
+        assert_eq!(Material::Liquid.readable_ground(usual, false), usual);
+        assert_eq!(Material::Frosted.readable_ground(0.5, true), 0.5);
+    }
 }
