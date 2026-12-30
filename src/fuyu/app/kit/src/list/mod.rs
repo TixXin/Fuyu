@@ -123,6 +123,7 @@ pub struct List {
     tall: Tall,
     handle: FocusHandle,
     keyboard: bool,
+    claims: bool,
     asking: bool,
     fed: Option<Fed>,
 }
@@ -145,7 +146,7 @@ impl List {
         let items = items(spec.total, &spec.groups, &closed);
         let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
         state.set_scroll_handler(cx.listener(|this, _, _, _| this.reveal = None));
-        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, reveal: None, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false, fed: None }
+        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, reveal: None, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, claims: false, asking: false, fed: None }
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
@@ -417,7 +418,7 @@ impl List {
     fn heading(&self, item: usize, group: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let Group { id, title, count, .. } = self.spec.groups[group].clone();
         heading(&id, title, self.badge(&id, count), !self.closed.contains(&id), theme)
-            .when(item == self.at, |made| made.aria_active_descendant())
+            .when(self.claims && item == self.at, |made| made.aria_active_descendant())
             .ring_when(self.keyboard && item == self.at, theme)
             .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -547,7 +548,7 @@ impl List {
             .aria_size_of_set(total)
             .when(self.spec.picks || self.ways.many, |made| made.aria_selected(picked))
             .when(folds, |made| made.aria_expanded(open))
-            .when(here, |made| made.aria_active_descendant())
+            .when(here && self.claims, |made| made.aria_active_descendant())
             .relative()
             .w_full()
             .flex()
@@ -693,6 +694,7 @@ impl Render for List {
             self.space_gone(cx);
         }
         self.keyboard = fed || inner && window.last_input_was_keyboard();
+        self.claims = fed || self.handle.is_focused(window);
         let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0().when(self.ways.takes, |made| takes_files(made, &theme, cx.listener(|_, paths: &ExternalPaths, _, cx| cx.emit(ListDone::Files(paths.paths().to_vec())))));
         if self.spec.total == 0 && self.spec.groups.is_empty() {
             self.tall.set(None);

@@ -430,7 +430,7 @@ impl RenderOnce for CalendarMonth {
                     None => div().flex_1().into_any_element(),
                     Some(day) => {
                         let on = *day == cursor;
-                        let cell = Cell { day: *day, note: notes.get(day).copied(), inside: month.has(*day), today: *day == now, selected: Some(*day) == self.selected, open: hand.open(*day), ringed: ringed && on, cursor: on, compact: self.compact }.draw(&theme, &hand, active);
+                        let cell = Cell { day: *day, note: notes.get(day).copied(), inside: month.has(*day), today: *day == now, selected: Some(*day) == self.selected, open: hand.open(*day), ringed: ringed && on, cursor: focused && on, compact: self.compact }.draw(&theme, &hand, active);
                         if on && focused { target.measure(cell) } else { cell }
                     }
                 }))
