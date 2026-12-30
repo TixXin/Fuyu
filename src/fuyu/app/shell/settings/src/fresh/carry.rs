@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 
 use app_kernel::Preferences;
 use app_kit::{
@@ -27,6 +30,7 @@ const FORMAT: u32 = 1;
 const FILE: &str = "fuyu-settings.json";
 
 type Parts = BTreeMap<String, Value>;
+type Swap = (String, Option<Value>, Option<Value>);
 
 #[derive(Clone, Copy)]
 struct PartSpec {
@@ -144,12 +148,15 @@ struct Sheet {
     fuyu_settings: u32,
     version: String,
     parts: Parts,
+    #[serde(skip)]
+    file: String,
 }
 
 #[derive(Default)]
 pub(super) struct Carry {
     pending: Option<Sheet>,
-    before: Option<Vec<(String, Option<Value>)>>,
+    offers: u64,
+    before: Option<Vec<Swap>>,
     said: Option<(Word, Tone)>,
     is_saving: bool,
     picking: Option<Task<()>>,
@@ -189,7 +196,7 @@ fn collect_for(kept: &Preferences, is_mac: bool) -> Sheet {
             .or_else(|| default_part(spec.name, is_mac))?;
         Some((spec.name.to_owned(), value))
     }).collect();
-    Sheet { fuyu_settings: FORMAT, version: env!("CARGO_PKG_VERSION").to_owned(), parts }
+    Sheet { fuyu_settings: FORMAT, version: env!("CARGO_PKG_VERSION").to_owned(), parts, file: String::new() }
 }
 
 fn collect(kept: &Preferences) -> Sheet {
@@ -214,32 +221,59 @@ fn load(path: &PathBuf) -> Result<Sheet, Word> {
         }
     }
     sheet.parts = cleaned;
+    sheet.file = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     if sheet.parts.is_empty() { Err(Word::CarryNothing) } else { Ok(sheet) }
 }
 
-fn put(
-    kept: &Preferences,
-    parts: Vec<(String, Option<Value>)>,
-    merge_incoming: bool,
-) -> Result<Vec<(String, Option<Value>)>, String> {
+fn take_back(current: Option<&Value>, was: Option<&Value>, wrote: Option<&Value>) -> Option<Value> {
+    if current == wrote {
+        return was.cloned();
+    }
+    let (Some(Value::Object(held)), Some(Value::Object(put))) = (current, wrote) else {
+        return current.cloned();
+    };
+    let old = match was {
+        Some(Value::Object(old)) => Some(old),
+        None => None,
+        Some(_) => return current.cloned(),
+    };
+    if old == Some(put) {
+        return current.cloned();
+    }
+    let keys = held.keys().chain(put.keys()).chain(old.into_iter().flat_map(|old| old.keys())).collect::<BTreeSet<_>>();
+    let back = keys.into_iter().filter_map(|key| {
+        let value = take_back(held.get(key), old.and_then(|old| old.get(key)), put.get(key))?;
+        Some((key.clone(), value))
+    }).collect::<serde_json::Map<_, _>>();
+    (old.is_some() || !back.is_empty()).then(|| Value::Object(back))
+}
+
+fn put(kept: &Preferences, swaps: Vec<Swap>, is_undo: bool) -> Result<Vec<Swap>, String> {
     kept.edit(|now| {
-        let mut before = Vec::with_capacity(parts.len());
-        for (part, value) in parts {
-            let next = match (merge_incoming, value) {
-                (true, Some(value)) => {
-                    let Some(spec) = PARTS.iter().find(|spec| spec.name == part) else { continue };
-                    let Some(cleaned) = (spec.clean)(&value) else { continue };
-                    Some((spec.merge)(now.get(&part), &cleaned))
+        let mut done = Vec::with_capacity(swaps.len());
+        for (part, was, wrote) in swaps {
+            let Some(spec) = PARTS.iter().find(|spec| spec.name == part) else { continue };
+            let current = now.get(&part).cloned();
+            let next = if is_undo {
+                let back = take_back(current.as_ref(), was.as_ref(), wrote.as_ref());
+                if back.as_ref().is_some_and(|value| (spec.clean)(value).is_none()) {
+                    continue;
                 }
-                (_, value) => value,
+                back
+            } else {
+                let Some(cleaned) = wrote.as_ref().and_then(spec.clean) else { continue };
+                Some((spec.merge)(current.as_ref(), &cleaned))
             };
-            let old = match next {
-                Some(value) => now.insert(part.clone(), value),
-                None => now.remove(&part),
-            };
-            before.push((part, old));
+            if next == current {
+                continue;
+            }
+            match next.clone() {
+                Some(value) => drop(now.insert(part.clone(), value)),
+                None => drop(now.remove(&part)),
+            }
+            done.push((part, current, next));
         }
-        Ok(before)
+        Ok(done)
     })
 }
 
@@ -271,6 +305,13 @@ impl FreshSettings {
         self.carry.picking = Some(cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = chosen.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
+            let gone = this.update(cx, |this, cx| {
+                this.carry.pending = None;
+                cx.notify();
+            });
+            if gone.is_err() {
+                return;
+            }
             let read = cx.background_spawn(async move { load(&path) }).await;
             this.try_update(cx, |this, cx| this.offer(read, cx));
         }));
@@ -280,6 +321,7 @@ impl FreshSettings {
         match read {
             Ok(sheet) => {
                 self.carry.said = None;
+                self.carry.offers += 1;
                 self.carry.pending = Some(sheet);
             }
             Err(why) => self.say_carry(why, Tone::Warn, cx),
@@ -290,7 +332,7 @@ impl FreshSettings {
 
     fn apply_carried(&mut self, cx: &mut Context<Self>) {
         if let Some(sheet) = self.carry.pending.take() {
-            self.swap_parts(sheet.parts.into_iter().map(|(part, value)| (part, Some(value))).collect(), false, cx);
+            self.swap_parts(sheet.parts.into_iter().map(|(part, value)| (part, None, Some(value))).collect(), false, cx);
         }
     }
 
@@ -301,7 +343,7 @@ impl FreshSettings {
         }
     }
 
-    fn swap_parts(&mut self, parts: Vec<(String, Option<Value>)>, is_undo: bool, cx: &mut Context<Self>) {
+    fn swap_parts(&mut self, parts: Vec<Swap>, is_undo: bool, cx: &mut Context<Self>) {
         if self.carry.is_saving {
             return;
         }
@@ -315,7 +357,7 @@ impl FreshSettings {
         cx.notify();
         let (sent, answer) = futures::channel::oneshot::channel();
         self.send(Box::new(move |_| {
-            let _ = sent.send(put(&kept, parts, !is_undo));
+            let _ = sent.send(put(&kept, parts, is_undo));
             Ok(None)
         }), cx);
         let before = self.writing.clone();
@@ -341,8 +383,10 @@ impl FreshSettings {
                             this.cannot_undo(UndoOf::Carry);
                             this.say_carry(Word::CarryUndone, Tone::Good, cx);
                         } else {
-                            this.carry.before = Some(old);
-                            this.can_undo(UndoOf::Carry);
+                            this.carry.before = if old.is_empty() { previous } else { Some(old) };
+                            if this.carry.before.is_some() {
+                                this.can_undo(UndoOf::Carry);
+                            }
                             this.say_carry(Word::CarryApplied, Tone::Good, cx);
                         }
                     }
@@ -366,7 +410,7 @@ impl FreshSettings {
         let names = names.join(if lang == Lang::Zh { "、" } else { ", " });
         let words = Word::CarryAsk.text(lang).replace("{from}", &sheet.version).replace("{parts}", &names);
         let (yes, no) = (cx.weak_entity(), cx.weak_entity());
-        let apply = Button::new("apply", Word::CarryApply.shared(lang)).style(ButtonStyle::Primary).disabled(self.carry.is_saving).on_press(move |_, cx| {
+        let apply = Button::new(("apply", self.carry.offers), Word::CarryApply.shared(lang)).style(ButtonStyle::Primary).disabled(self.carry.is_saving).on_press(move |_, cx| {
             let _ = yes.update(cx, |this, cx| this.apply_carried(cx));
         });
         let cancel = Button::new("cancel", Word::CarryCancel.shared(lang)).style(ButtonStyle::Ghost).on_press(move |_, cx| {
@@ -376,6 +420,7 @@ impl FreshSettings {
             });
         });
         Stack::new("pending").fill(Fill::Sunken).padded(Size::L).gap(Size::M)
+            .child(Text::plain("file", sheet.file.clone()).bold(true).lines(2))
             .child(Text::plain("ask", words).lines(6))
             .child(div().flex().flex_wrap().gap(theme.space(Size::S)).child(apply).child(cancel))
             .into_any_element()
@@ -433,9 +478,9 @@ mod tests {
         std::fs::write(&path, sheet.to_string()).unwrap();
         let loaded = load(&path).unwrap_or_else(|_| panic!("the file is ours"));
         assert_eq!(loaded.parts.keys().collect::<Vec<_>>(), ["look"]);
-        let before = put(&kept, loaded.parts.into_iter().map(|(part, value)| (part, Some(value))).collect(), true).unwrap();
+        let before = put(&kept, loaded.parts.into_iter().map(|(part, value)| (part, None, Some(value))).collect(), false).unwrap();
         assert_eq!(kept.get::<Value>("look").unwrap().unwrap()["font_scale"], 0.9);
-        put(&kept, before, false).unwrap();
+        put(&kept, before, true).unwrap();
         assert_eq!(kept.get::<Value>("look").unwrap().unwrap()["font_scale"], 1.1);
     }
 
@@ -466,13 +511,27 @@ mod tests {
         let loaded = load(&path).unwrap();
         assert!(!loaded.parts.contains_key(GROUND));
         assert_eq!(loaded.parts["look"]["font_scale"], 1.25);
-        put(&kept, loaded.parts.into_iter().map(|(part, value)| (part, Some(value))).collect(), true).unwrap();
+        put(&kept, loaded.parts.into_iter().map(|(part, value)| (part, None, Some(value))).collect(), false).unwrap();
         let look = kept.get::<Value>("look").unwrap().unwrap();
         assert_eq!(look["font_scale"], 1.25);
         assert_eq!(look["future_key"], "stay");
         let island = kept.get::<Value>("island").unwrap().unwrap();
         assert_eq!(island["future_top"], true);
         assert_eq!(island["panel"]["future_panel"], 7);
+    }
+
+    #[test]
+    fn undo_only_takes_back_what_the_file_wrote_and_nothing_changed_since() {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        let swaps = vec![("look".to_owned(), None, Some(json!({"font_scale": 0.9})))];
+        let done = put(&kept, swaps.clone(), false).unwrap();
+        assert!(put(&kept, swaps, false).unwrap().is_empty());
+        let mut later = kept.get::<Value>("look").unwrap().unwrap();
+        later["shade"] = json!("light");
+        kept.set("look", &later).unwrap();
+        put(&kept, done, true).unwrap();
+        assert_eq!(kept.get::<Value>("look").unwrap().unwrap(), json!({"shade": "light"}));
     }
 
     #[test]
