@@ -126,24 +126,53 @@ impl Changelog {
     }
 
     pub fn from_markdown(notes: &str) -> Self {
+        let rule = |line: &str| line.trim() == "---";
+        let mut halves = notes.split_inclusive('\n');
+        let first: String = halves.by_ref().take_while(|line| !rule(line)).collect();
+        let second: String = halves.take_while(|line| !rule(line)).collect();
+        let mut out = Self::one_language(&first);
+        out.add_english(Self::one_language(&second));
+        out
+    }
+
+    fn add_english(&mut self, english: Self) {
+        fn pair(known: &mut Localized, english: Localized) {
+            known.en = english.en;
+        }
+        if self.known_issues.len() == english.known_issues.len() {
+            self.known_issues.iter_mut().zip(english.known_issues).for_each(|(known, english)| pair(known, english));
+        }
+        if let Some((known, english)) = self.summary.as_mut().zip(english.summary) {
+            pair(known, english);
+        }
+        for category in english.categories {
+            let Some(own) = self.categories.iter_mut().find(|own| own.kind == category.kind) else { continue };
+            let sizes = |groups: &[ChangeGroup]| groups.iter().map(|group| group.items.len()).collect::<Vec<_>>();
+            if sizes(&own.groups) != sizes(&category.groups) {
+                continue;
+            }
+            for (group, english) in own.groups.iter_mut().zip(category.groups) {
+                if let Some((known, english)) = group.name.as_mut().zip(english.name) {
+                    pair(known, english);
+                }
+                for (item, english) in group.items.iter_mut().zip(english.items) {
+                    pair(&mut item.title, english.title);
+                    if let Some((known, english)) = item.detail.as_mut().zip(english.detail) {
+                        pair(known, english);
+                    }
+                }
+            }
+        }
+    }
+
+    fn one_language(notes: &str) -> Self {
         let mut out = Self::default();
         let mut current_kind: Option<CategoryKind> = None;
         let mut in_known = false;
         let mut current_group: Option<String> = None;
-        let mut seen_english = false;
         for raw in notes.lines() {
             let line = raw.trim();
             if line.is_empty() {
-                continue;
-            }
-            if line == "---" {
-                seen_english = true;
-                current_kind = None;
-                in_known = false;
-                current_group = None;
-                continue;
-            }
-            if seen_english {
                 continue;
             }
             if let Some(heading) = line.strip_prefix("### ") {
@@ -184,7 +213,7 @@ impl Changelog {
                 continue;
             }
             if in_known {
-                out.known_issues.push(Localized::same(strip_bold(bullet)));
+                out.known_issues.push(Localized::same(plain(bullet)));
                 continue;
             }
             let kind = current_kind.unwrap_or(CategoryKind::Improved);
@@ -223,8 +252,8 @@ fn push_item(
     group.items.push(item);
 }
 
-fn strip_bold(text: &str) -> String {
-    text.replace("**", "")
+fn plain(text: &str) -> String {
+    text.replace("**", "").replace('`', "")
 }
 
 fn extract_platforms(mut text: &str) -> (Vec<String>, &str) {
@@ -248,24 +277,43 @@ fn extract_platforms(mut text: &str) -> (Vec<String>, &str) {
 }
 
 fn parse_item(bullet: &str) -> ChangeItem {
-    let (platforms, rest) = extract_platforms(bullet);
-    let (title, detail) = if let Some(after) = rest.strip_prefix("**")
-        && let Some((head, tail)) = after.split_once("**")
-    {
-        let tail = tail.trim_start().trim_start_matches(['：', ':']).trim();
-        let detail = (!tail.is_empty()).then(|| Localized::same(tail));
-        (head.trim().to_owned(), detail)
-    } else if let Some((head, tail)) = rest.split_once('：').or_else(|| rest.split_once(": ")) {
-        let tail = tail.trim();
-        let detail = (!tail.is_empty()).then(|| Localized::same(tail));
-        (head.trim().to_owned(), detail)
+    let (mut platforms, rest) = extract_platforms(bullet);
+    let (title, detail) = if let Some((head, tail)) = rest.strip_prefix("**").and_then(|after| after.split_once("**")) {
+        let (more, head) = extract_platforms(head);
+        platforms.extend(more);
+        (head, tail.trim_start().trim_start_matches(['：', ':']))
     } else {
-        (rest.to_owned(), None)
+        rest.split_once('：').or_else(|| rest.split_once(": ")).unwrap_or((rest, ""))
     };
+    let detail = plain(detail.trim());
     ChangeItem {
-        title: Localized::same(title),
-        detail,
+        title: Localized::same(plain(title.trim())),
+        detail: (!detail.is_empty()).then(|| Localized::same(detail)),
         platforms,
         ..ChangeItem::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_languages_of_the_released_notes_are_read() {
+        let notes = Changelog::from_markdown(include_str!("../../../../../../docs/releases/next/v0.1.1.md"));
+        assert_eq!(notes.counts(), (3, 6, 12));
+        let improved = notes.categories.iter().find(|category| category.kind == CategoryKind::Improved).unwrap();
+        let items = &improved.groups[0].items;
+        assert_eq!(items[0].title.text(true), "岛收起 113 → 47 MB");
+        assert_eq!(items[0].title.text(false), "Island collapsed, 113 → 47 MB");
+        assert_eq!(items[0].platforms, ["mac"]);
+        assert_eq!(items[5].detail.as_ref().unwrap().text(false), "the title bar blends into the window, Ctrl+C copies and Ctrl+W closes.");
+    }
+
+    #[test]
+    fn halves_that_do_not_line_up_keep_the_first_language() {
+        let notes = Changelog::from_markdown("### 修复\n- 甲\n- 乙\n\n---\n\n### Fixes\n- One\n");
+        assert_eq!(notes.counts(), (0, 0, 2));
+        assert_eq!(notes.categories[0].groups[0].items[0].title.text(false), "甲");
     }
 }
