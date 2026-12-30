@@ -1,18 +1,7 @@
-use app_kernel::PluginRecord;
 use app_kit::form::{Form, FormReset};
 use gpui::{Context, Entity, SharedString, Window};
 
-use super::{FreshSettings, Given, Input, Source, Status, Target, is_table, pages, spec};
-
-impl Target {
-    pub(super) fn installed(&self, source: &dyn Source) -> bool {
-        if self.snapshot.is_demo() { return true; }
-        let Some(PluginRecord::Installed(state)) = source.plugin_states().and_then(|mut all| all.remove(self.plugin()))
-            else { return false };
-        !state.update_pending && !matches!(state.status, Some(Status::Updating))
-            && self.snapshot.matches_state(&state)
-    }
-}
+use super::{FreshSettings, Given, Input, is_table, pages, spec};
 
 impl FreshSettings {
     pub(in crate::fresh) fn register_form_resets(&mut self, window: &mut Window, cx: &mut Context<Self>) {

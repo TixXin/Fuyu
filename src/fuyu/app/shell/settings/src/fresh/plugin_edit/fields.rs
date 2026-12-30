@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, rc::Rc};
+use std::rc::Rc;
 
 use app_kit::{
     Lang, Tone,
@@ -8,7 +8,10 @@ use app_kit::{
 use fuyu_api::{Setting, Words};
 use gpui::{Context, IntoElement, SharedString, Window};
 
-use super::{Error, FreshSettings, Given, Input, Json, Word, drafts, ordinary, pages, secrets::is_secret, spec};
+use super::{
+    Error, FreshSettings, Given, Input, Json, Word, availability::Access, drafts, options, ordinary, pages,
+    secrets::is_secret, spec,
+};
 
 const RELOAD: &str = " reload ";
 
@@ -111,6 +114,17 @@ fn written(text: SharedString, tone: Tone) -> Control {
     }))
 }
 
+fn last_value(row: &mut Field, lang: Lang) {
+    let text = describe(&row.control).text(lang);
+    row.default = None;
+    row.blocked = SharedString::default();
+    row.control = if text.chars().count() <= 24 && !text.contains(['\r', '\n']) {
+        Control::Status { text, tone: Tone::Dim }
+    } else {
+        written(text, Tone::Plain)
+    };
+}
+
 fn table_read_only(field: &Setting, table: &Json, lang: Lang, tone: Tone) -> Control {
     let text = spec::table::written_out(field, table, lang);
     if text.is_empty() { Control::Status { text: Word::PluginEditEmpty.shared(lang), tone } } else { written(text, tone) }
@@ -140,58 +154,46 @@ impl Draft {
 }
 
 impl FreshSettings {
-    fn plugin_errors(&self) -> BTreeMap<String, Word> {
-        let mut errors = BTreeMap::new();
-        let Some(page) = pages::plugin_of(&self.at).filter(|_| self.loaded) else { return errors };
-        if let Some(failure) = self.plugin_edit.failed.get(page) {
-            errors.insert(page.to_owned(), failure.reason);
-        }
-        if let Some(Err(error)) = self.known.plugins.get(page) {
-            let reason = match error {
-                Error::NotInstalled => Word::PluginEditMissing,
-                Error::Conflict => Word::PluginEditUnavailable,
-                _ => message(*error),
-            };
-            errors.entry(page.to_owned()).or_insert(reason);
-        } else if !self.known.plugins.contains_key(page) {
-            if self.known.facts.entries.iter().any(|entry| entry.plugin == page) {
-                errors.entry(page.to_owned()).or_insert(Word::PluginEditUnavailable);
-            } else if page != crate::deputy::KEY && self.known.facts.card(page).is_none() {
-                errors.entry(page.to_owned()).or_insert(Word::PluginEditMissing);
-            }
-        }
-        errors
-    }
-
     pub(in crate::fresh) fn plugin_feedback(&self, lang: Lang, _: &Context<Self>) -> Option<Text> {
-        if self.at == pages::PLUGIN_LIST { return None; }
-        if let Some(id) = pages::plugin_of(&self.at)
-            && let Some(failure) = self.plugin_edit.failed.get(id)
-            && !failure.source.current(self, id)
-        {
+        let page = pages::plugin_of(&self.at)?;
+        if self.plugin_edit.unverified_draft {
             return Some(Text::plain("draft-unverified", spec::text(lang,
                 "无法核实原安装，设置只读。请到插件列表查看草稿。",
                 "Original installation unverified. Settings are read-only. Review drafts in Plugins.")));
         }
-        self.plugin_errors().values().next().copied().or(self.plugin_edit.picker)
-            .map(|why| Text::plain("plugin-problem", why.shared(lang)))
+        let error = match self.plugin_edit.access {
+            Access::Locked(why) if self.plugin_edit.failed.contains_key(page)
+                || !self.known.plugins.get(page).is_some_and(Result::is_ok) => Some(why),
+            Access::Locked(_) => None,
+            _ => self.plugin_edit.picker,
+        };
+        error.map(|why| Text::plain("plugin-problem", why.shared(lang)))
     }
 
     pub(in crate::fresh) fn plugin_fields(&mut self, made: &mut FormSpec, lang: Lang) {
-        let mut errors = self.plugin_errors();
-        let blocked = self.option_blocks(lang, &mut errors);
-        if !blocked.is_empty() && pages::plugin_of(&self.at).is_some_and(|plugin| errors.contains_key(plugin)) {
-            self.forget_topic();
+        let at = self.at.clone();
+        let Some(page) = pages::plugin_of(&at) else { return };
+        let access = self.plugin_access(page);
+        let blocked = self.option_blocks(lang, access);
+        if let Access::Locked(why) = access {
+            self.plugin_edit.keep_blocked(page, why);
+            if !blocked.is_empty() { self.forget_topic(); }
         }
-        let verified = pages::plugin_of(&self.at).filter(|id| self.plugin_edit.failed.get(*id)
-            .is_some_and(|failure| failure.source.current(self, id)));
+        self.name_refreshes(made, lang);
+        let verified = self.plugin_edit.failed.get(page).is_some_and(|failure| failure.source.current(self, page));
+        let entry = self.known.facts.entries.iter().find(|entry| entry.plugin == page);
+        let owner = self.known.plugins.get(page).and_then(|source| source.as_ref().ok());
+        let locked = matches!(access, Access::Locked(_));
         let state = &mut self.plugin_edit;
+        state.access = access;
+        state.unverified_draft = !verified && state.failed.contains_key(page);
         state.lang = lang;
         state.fields.clear();
         for section in &mut made.sections {
             let mut last_known = false;
             section.fields.retain_mut(|row| {
                 let Some((plugin, key)) = spec::parts(&row.key) else { return true };
+                if plugin != page { return true; }
                 if let Some(reason) = blocked.get(&row.key) {
                     row.default = None;
                     row.blocked = reason.clone();
@@ -199,12 +201,14 @@ impl FreshSettings {
                         return true;
                     }
                 }
-                if key == spec::RETRY && errors.contains_key(plugin) {
+                if key == spec::RETRY && locked {
                     return false;
                 }
-                let Some(entry) = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin) else {
-                    return true;
-                };
+                let Some(entry) = entry else { return true };
+                if access != Access::Ready && let Some(name) = key.strip_prefix("current ")
+                    && entry.settings.iter().any(|s| s.key == name && options::dynamic(s) && !entry.ready(s)) {
+                    return false;
+                }
                 let Some(field) = entry.settings.iter().find(|s| s.key == key) else { return true };
                 let (table, secret) = (matches!(row.control, Control::Records { .. }), is_secret(field));
                 if !secret && !table && row.control.value().is_none() { return true; }
@@ -212,31 +216,25 @@ impl FreshSettings {
                     row.blocked = Word::PluginEditLocked.shared(lang);
                     return true;
                 }
-                let source = self.known.plugins.get(plugin);
-                let problem = match source {
-                    Some(Ok(owner)) if secret || owner.confirmed.values().contains_key(key) => None,
-                    Some(Err(error)) => Some(*error),
-                    _ => Some(Error::Unavailable),
-                };
-                if let Some(reason) = problem {
-                    errors.entry(plugin.to_owned()).or_insert(message(reason));
-                }
-                let is_off = state.failed.contains_key(plugin) || problem.is_some();
+                let unconfirmed = !secret && owner.is_none_or(|owner| {
+                    owner.confirmed.values().get(key) != Some(entry.now(field))
+                });
+                let is_off = locked || unconfirmed;
+                let choices_off = options::dynamic(field) && matches!(access, Access::Choices(_));
                 if secret && is_off {
                     row.control = Control::Status { text: Word::PluginEditLocked.shared(lang), tone: Tone::Dim };
                 } else if secret {
                     state.show_secret(row, lang);
                 } else if table && (is_off || !row.blocked.is_empty()) {
-                    last_known |= state.failed.contains_key(plugin);
+                    last_known |= locked;
                     row.wrong = SharedString::default();
                     row.control = table_read_only(field, entry.now(field), lang, Tone::Plain);
-                    if problem.is_some() { row.blocked = Word::PluginEditLocked.shared(lang); }
-                } else if state.failed.contains_key(plugin) {
-                    last_known = true;
-                    row.default = None;
-                    row.control = written(describe(&row.control).text(lang), Tone::Plain);
-                } else if problem.is_some() {
-                    row.blocked = Word::PluginEditLocked.shared(lang);
+                } else if is_off || choices_off {
+                    last_known |= locked;
+                    if options::dynamic(field) {
+                        row.help = field.help.as_ref().map(|help| spec::said(help, lang)).unwrap_or_default();
+                    }
+                    last_value(row, lang);
                 } else if row.blocked.is_empty() && entry.editable(field) {
                     state.fields.insert(row.key.clone(), row.clone());
                     let pending = state.pending.get(&row.key);
@@ -264,21 +262,24 @@ impl FreshSettings {
                         row.wrong = inline_error(invalid.error, lang);
                     }
                 }
+                if unconfirmed && !locked {
+                    row.blocked = spec::text(lang, "无法核实这项设置，请重新读取", "Can’t verify this setting. Reload to try again");
+                }
                 true
             });
             if last_known {
-                section.title = if verified.is_some() { Word::PluginEditPrevious } else { Word::PluginEditLocked }.shared(lang);
+                section.title = Word::PluginEditPrevious.shared(lang);
             }
         }
         made.sections.retain(|section| !section.fields.is_empty());
-        for (plugin, error) in errors.into_iter().rev() {
-            let failure = state.failed.get(&plugin).filter(|_| verified == Some(plugin.as_str()));
+        if let Access::Locked(error) = access {
+            let failure = state.failed.get(page).filter(|_| verified);
             let mut action = match failure {
-                Some(issue) => drafts::discard_field(&self.form, &plugin, issue, lang),
-                None => Field::new(format!("{RELOAD}{plugin}"), Word::PluginSettings.shared(lang),
+                Some(issue) => drafts::discard_field(&self.form, page, issue, lang),
+                None => Field::new(format!("{RELOAD}{page}"), Word::PluginSettings.shared(lang),
                     Control::Button { label: Word::ReadAgain.shared(lang), tone: Tone::Plain, confirm: None }),
             };
-            if !state.failed.contains_key(&plugin) && self.known.plugins.get(&plugin).is_some_and(Result::is_ok) {
+            if !state.failed.contains_key(page) && owner.is_some() {
                 action.help = error.shared(lang);
             }
             let mut fields = vec![action];

@@ -1,3 +1,4 @@
+mod availability;
 mod condition;
 mod drafts;
 mod fields;
@@ -36,6 +37,7 @@ pub(super) struct Owner {
     confirmed: PluginSnapshot,
     session: PluginEdits,
     stopped: Arc<OnceLock<Error>>,
+    unverified: OnceLock<Word>,
     issued: u64,
     answered: u64,
     writing: BTreeMap<u64, EntityId>,
@@ -78,6 +80,7 @@ impl Owner {
             session: snapshot.edits(),
             confirmed: snapshot,
             stopped: Arc::default(),
+            unverified: OnceLock::new(),
             issued: 0,
             answered: 0,
             writing: BTreeMap::new(),
@@ -201,6 +204,9 @@ pub(super) struct State {
     read: u64,
     page: Option<SharedString>,
     origin: Option<PluginSnapshot>,
+    access: availability::Access,
+    refresh_access: Option<availability::Refresh>,
+    unverified_draft: bool,
     listeners: Vec<Subscription>,
     fields: HashMap<SharedString, Field>,
     picker: Option<Word>,
@@ -224,6 +230,7 @@ impl State {
     pub(super) fn new(form: &Entity<Form>, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
         Self {
             listeners: Self::listen(form, window, cx),
+            refresh_access: Some(availability::Refresh::new(window, cx)),
             ..Self::default()
         }
     }
@@ -304,6 +311,8 @@ impl FreshSettings {
         }
         self.plugin_edit.origin = origin;
         self.plugin_edit.page = page;
+        self.plugin_edit.access = availability::Access::default();
+        self.plugin_edit.unverified_draft = false;
         self.plugin_edit.picker = None;
         self.plugin_edit.fields.clear();
         self.plugin_edit.reselect.clear();
@@ -331,7 +340,7 @@ impl FreshSettings {
             || self.rows.iter().filter(|k| *k == key).count() != 1) {
             return None;
         }
-        if owner.confirmed.plugin() != plugin || !ordinary(field) || !entry.editable(field)
+        if owner.unverified.get().is_some() || owner.confirmed.plugin() != plugin || !ordinary(field) || !entry.editable(field)
             || owner.confirmed.values().get(name) != Some(entry.now(field)) {
             return None;
         }
@@ -366,7 +375,7 @@ impl FreshSettings {
                 field == &target.field && owner.session.same_session(&target.session)
                     && owner.confirmed.same_owner(&target.snapshot)
             })
-            && (is_table(&target.field) || target.installed(self.source.as_ref()))
+            && (is_table(&target.field) || target.installed(self))
     }
 
     pub(super) fn plugin_typed(&mut self, event: &FormTyped, cx: &mut Context<Self>) {
