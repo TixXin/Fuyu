@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet, hash_map::Entry},
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
@@ -13,6 +13,9 @@ use gpui::App;
 use tokio::sync::watch;
 
 use crate::app::Event;
+
+mod entry;
+use entry::{Listener, Mark};
 
 #[cfg(test)]
 mod tests;
@@ -34,7 +37,7 @@ struct State {
     statuses: HashMap<CardKeyTarget, CardKeyStatus>,
     held: HashMap<Accelerator, Registration>,
     releasing: HashSet<Accelerator>,
-    down: HashMap<Accelerator, Instant>,
+    down: HashMap<Accelerator, Mark>,
     dirty: bool,
     working: bool,
 }
@@ -58,70 +61,16 @@ impl State {
     }
 }
 
-#[derive(Default)]
-struct Listener {
-    pending: Mutex<Vec<(Press, Instant)>>,
-}
-
-impl Listener {
-    fn pending(&self) -> MutexGuard<'_, Vec<(Press, Instant)>> {
-        self.pending.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn observe(&self, press: Press) {
-        let mut pending = self.pending();
-        pending.push((press, Instant::now()));
-    }
-}
-
 struct Registration {
     token: Arc<Listener>,
     target: Option<CardKeyTarget>,
-    ready: Option<Instant>,
+    ready: Option<Mark>,
+    last_turn: u64,
     release: Option<oneshot::Sender<()>>,
 }
 
 impl Registration {
-    fn waiting_for_release(&self, down: Option<Instant>) -> bool {
-        self.target.is_some() && matches!((down, self.ready), (Some(at), Some(start)) if at <= start)
-    }
-
-    fn handover(&self, key: Accelerator, down: &mut HashMap<Accelerator, Instant>) -> Instant {
-        self.drain(key, down, |_, _| {})
-    }
-
-    fn drain(
-        &self,
-        key: Accelerator,
-        down: &mut HashMap<Accelerator, Instant>,
-        mut hit: impl FnMut(&CardKeyTarget, Instant),
-    ) -> Instant {
-        let (through, pending) = {
-            let mut pending = self.token.pending();
-            (Instant::now(), std::mem::take(&mut *pending))
-        };
-        let detached = self.target.is_none() && self.ready.is_some();
-        for (press, at) in pending {
-            if detached && (self.release.is_none() || press == Press::Down) {
-                continue;
-            }
-            match press {
-                Press::Up => {
-                    down.remove(&key);
-                }
-                Press::Down => {
-                    let Entry::Vacant(first) = down.entry(key) else { continue };
-                    first.insert(at);
-                    if let (Some(target), Some(start)) = (&self.target, self.ready) && at > start {
-                        hit(target, at);
-                    }
-                }
-            }
-        }
-        through
-    }
-
-    fn released(&mut self, down: Option<Instant>) -> Option<oneshot::Sender<()>> {
+    fn released(&mut self, down: Option<Mark>) -> Option<oneshot::Sender<()>> {
         if down.is_none() { self.release.take() } else { None }
     }
 }
@@ -322,21 +271,24 @@ impl CardKeys {
     }
 
     fn bind(self: &Arc<Self>, hotkeys: &Hotkeys, key: Accelerator, target: CardKeyTarget) {
-        let token = Arc::new(Listener::default());
-        {
+        let token = {
             let mut state = self.state();
             if !state.wanted.iter().any(|(_, wanted)| wanted == &target) {
                 return;
             }
+            let token = Arc::new(Listener::new(state.down.contains_key(&key)));
             state.held.insert(key, Registration {
-                token: Arc::clone(&token), target: Some(target.clone()), ready: None, release: None,
+                token: Arc::clone(&token), target: Some(target.clone()), ready: None, last_turn: 0, release: None,
             });
-        }
+            token
+        };
         let keys = Arc::downgrade(self);
+        let input = Arc::clone(&token.input);
         let listener = Arc::downgrade(&token);
         let on = Arc::new(move |press| {
+            let Some(edge) = input.enter(press, Instant::now) else { return };
             let Some(listener) = listener.upgrade() else { return };
-            listener.observe(press);
+            listener.enqueue(edge);
             if let Some(keys) = keys.upgrade() {
                 keys.deliver(key, &listener);
             }
@@ -375,7 +327,7 @@ impl CardKeys {
         let Some(slot) = held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, token)) else { return };
         let waiting = slot.waiting_for_release(down.get(&key).copied());
         let mut hits = Vec::new();
-        slot.drain(key, down, |target, at| hits.push(Event::CardKey(target.clone(), at)));
+        slot.drain(key, down, |target, edge| hits.push(Event::CardKey(target.clone(), edge.at)));
         let after = down.get(&key).copied();
         let changed = waiting != slot.waiting_for_release(after);
         let release = slot.released(after);
