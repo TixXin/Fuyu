@@ -46,6 +46,10 @@ pub enum BoardDeed {
 pub trait BoardHost {
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement;
 
+    fn face_drawn(&self, _piece: &Piece, _cx: &App) -> bool {
+        true
+    }
+
     fn files_dropped(&self, _piece: &Piece, _paths: Vec<std::path::PathBuf>, _cx: &mut App) {}
 
     fn restoration(&self, _board: gpui::EntityId) -> Option<crate::restoration::Subscription> {

@@ -193,6 +193,11 @@ impl Bridge {
         self.faces.borrow().faces.get(piece).map(|face| face.page.clone())
     }
 
+    pub(super) fn face_drawn(&self, piece: &str) -> bool {
+        let at = self.face_at(piece);
+        at.is_some_and(|at| !self.failed.borrow().contains(&at))
+    }
+
     pub(super) fn face_at(&self, piece: &str) -> Option<At> {
         self.faces.borrow().faces.get(piece).map(|face| face.at.clone())
     }

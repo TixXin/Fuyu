@@ -136,6 +136,10 @@ impl BoardHost for Shelf {
         div().size_full().overflow_hidden().children(inside).into_any_element()
     }
 
+    fn face_drawn(&self, piece: &Piece, _: &App) -> bool {
+        self.bridge.upgrade().is_some_and(|bridge| bridge.face_drawn(&piece.id))
+    }
+
     fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, cx: &mut App) {
         if !paths.is_empty() && let Some(bridge) = self.bridge.upgrade()
             && self.accepts(&bridge, piece, cx)
