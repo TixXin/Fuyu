@@ -71,12 +71,17 @@ impl Order {
     }
 
     fn save(&self, source: &dyn Source, registration: Option<SaveRequest>) -> Option<LoginReceipt> {
-        let receipt = source.login_saves().filter(|_| self.latest(source)).map(|saves| saves.save(&self.request));
+        let saved = source.login_saves().filter(|_| self.latest(source)).map(|saves| saves.save_traced(&self.request));
+        let wrote = saved.as_ref().is_some_and(|(_, wrote)| *wrote);
+        let receipt = saved.map(|(receipt, _)| receipt);
         let latest = self.latest(source);
         let saves = source.login_saves();
         let mut sequence = lock(&self.sequence);
         let current = latest && self.id.as_ref().is_none_or(|id| !id.superseded())
             && saves.is_some_and(|saves| saves.is_current(&self.request));
+        if wrote {
+            sequence.wrote(self.change.to);
+        }
         let outcome = sequence.record(self.change, receipt.as_ref(), current);
         if let Some(registration) = registration {
             registration.finish(outcome);

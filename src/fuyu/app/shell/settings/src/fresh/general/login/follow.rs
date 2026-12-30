@@ -21,6 +21,10 @@ impl Sequence {
         change.from != change.to && self.written == Some(change.to)
     }
 
+    pub(super) fn wrote(&mut self, to: Setting) {
+        self.written = Some(to);
+    }
+
     pub(super) fn record(&mut self, change: Change, reply: Option<&LoginReceipt>, current: bool) -> SaveOutcome {
         let Some(reply) = reply else { return SaveOutcome::Cancelled };
         if reply.result == LoginOutcome::Saved && reply.now.map(Setting::Login) == Some(change.to) {
