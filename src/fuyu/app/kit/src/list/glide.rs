@@ -44,6 +44,11 @@ impl Rest {
 }
 
 impl Glide {
+    pub(super) fn located(&mut self) {
+        self.stay = None;
+        self.moved = true;
+    }
+
     pub fn forget(&mut self, id: &SharedString) {
         self.from.remove(id);
     }
@@ -97,6 +102,7 @@ impl List {
     }
 
     pub(super) fn start_over(&mut self, cx: &Context<Self>) {
+        self.reveal = None;
         self.at = 0;
         self.glide.moved = false;
         self.glide.stay = None;
