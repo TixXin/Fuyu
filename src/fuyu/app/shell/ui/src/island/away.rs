@@ -43,6 +43,7 @@ struct Calm {
     low_power: bool,
     hidden: bool,
     hovering: bool,
+    cards: Vec<SharedString>,
     quiet: bool,
     room: Room,
     faded: bool,
@@ -142,7 +143,7 @@ impl Island {
 
     fn calm(&self, cx: &App) -> Option<Calm> {
         let face = self.wanted_face();
-        let still = matches!(face, Face::Bar | Face::Strip | Face::Panel) && self.face == face
+        let still = matches!(face, Face::Bar | Face::Strip | Face::Peek | Face::Panel) && self.face == face
             && !self.put.waits_for_a_draw()
             && self.lights.due_at().is_none() && !self.moving(now(cx), cx);
         still.then(|| {
@@ -154,6 +155,7 @@ impl Island {
                 low_power: self.low_power,
                 hidden: self.away.hidden,
                 hovering: self.session.is_hovering(),
+                cards: self.peek.seen.clone(),
                 quiet: self.desk.is_quiet(),
                 room: self.desk.room(),
                 faded: self.is_long_quiet(now(cx)),

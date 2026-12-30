@@ -29,7 +29,7 @@ pub(super) struct PeekState {
     plugin_entries: Vec<HoverEntry>,
     host_entries: Vec<HoverEntry>,
     since: HashMap<SharedString, (bool, f64)>,
-    seen: Vec<SharedString>,
+    pub(super) seen: Vec<SharedString>,
     targets: targets::Targets,
     pub(super) item_spots: ItemSpots,
     pub(super) pressed_item: Option<(AnyWindowHandle, SharedString)>,
