@@ -41,6 +41,8 @@ pub(in crate::fresh) struct Index {
     look_rows: HashSet<SharedString>,
     values: HashMap<SharedString, [Value; 2]>,
     together: HashMap<SharedString, Vec<SharedString>>,
+    bar_items: Vec<app_shell_core::bar::items::Placement>,
+    pub(in crate::fresh) sidebar_bar: Option<bool>,
     turns: HashMap<SharedString, SharedString>,
     lang: Lang,
 }
@@ -344,10 +346,12 @@ impl Index {
                 index.names.push((at, Text::new(&entry.title.zh, &entry.title.en, &[], spells)));
             }
         }
+        index.bar_items.clone_from(&now.island.bar_items);
         index.distinguish_plugins(now.facts, lang);
         index.common = index.listed_first();
         index.lines = hits::lines(&now, spells);
-        let changes = changes.finish(&index.pages, &index.parents);
+        let mut changes = changes.finish(&index.pages, &index.parents);
+        index.include_bar(known, &mut changes);
         (index, changes)
     }
 
@@ -457,8 +461,46 @@ impl Index {
         self.together.contains_key(id)
     }
 
+    pub(in crate::fresh) fn include_bar(&mut self, known: &Known, changes: &mut Vec<NavSection>) {
+        let stored = known.gestures.as_ref().and_then(|snapshot| snapshot.raw.as_ref().ok())
+            .and_then(|raw| raw.get("bar_items"));
+        if self.bar_items.is_empty() && stored.is_none_or(|items| items.as_array().is_some_and(Vec::is_empty)) {
+            return;
+        }
+        let id: SharedString = format!("{}|{BAR}", super::HOME).into();
+        if self.is_bar_group(&id) {
+            return;
+        }
+        let Some(at) = self.pages.iter().position(|page| page.id == super::HOME) else { return };
+        self.together.insert(id.clone(), Vec::new());
+        let row = NavItem::new(id, Word::BarItems.shared(self.lang));
+        if let Some(home) = changes.iter_mut().find(|group| {
+            group.items.iter().any(|item| super::page_of(&item.id) == super::HOME)
+        }) {
+            home.items.push(row);
+        } else {
+            let mut home = NavSection::new([row]).titled(path(&self.pages, &self.parents, at));
+            home.icon = self.pages[at].icon.clone();
+            changes.insert(0, home);
+        }
+    }
+
+    pub(in crate::fresh) fn bar_scope(&self, id: &str) -> Option<&[app_shell_core::bar::items::Placement]> {
+        let keys = self.together.get(id)?;
+        let mut members = HashSet::new();
+        for key in keys {
+            let item = super::field_of(key)?.strip_prefix(crate::row::PREFIX)?.strip_prefix("bar_items.")?;
+            if !self.values.contains_key(key) || !members.insert(item) {
+                return None;
+            }
+        }
+        let saved = &self.bar_items;
+        (!saved.is_empty() && saved.len() == members.len()
+            && saved.iter().all(|item| members.remove(item.id.as_str()))).then_some(saved)
+    }
+
     pub(in crate::fresh) fn usual(&self, id: &str) -> Vec<(SharedString, [Value; 2])> {
-        if Self::on_page_only(id) {
+        if Self::on_page_only(id) || self.sidebar_bar.is_some() && self.is_bar_group(id) {
             return Vec::new();
         }
         let one = [SharedString::from(id.to_owned())];
@@ -484,7 +526,10 @@ impl Index {
         if self.look_rows.contains(id) {
             return !self.prerequisites.contains_key(id);
         }
-        !Self::on_page_only(id) && (self.together.contains_key(id) || self.values.contains_key(id))
+        if self.is_bar_group(id) {
+            return self.sidebar_bar != Some(false) && self.bar_scope(id).is_some();
+        }
+        !Self::on_page_only(id) && self.values.contains_key(id)
     }
 
     pub(in crate::fresh) fn look_row(&self, id: &str) -> Option<&std::sync::Arc<crate::LookSnapshot>> {
