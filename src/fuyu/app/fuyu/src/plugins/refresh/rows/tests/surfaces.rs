@@ -16,6 +16,7 @@ use crate::plugins::{faces::Place, recovery::{Problem, Recorder}};
 
 fn open(rig: &Rig, name: &str, cx: &mut TestAppContext) -> At {
     let host = cx.update(|cx| rig.bridge.window_host(cx));
+    rig.bridge.places.connected.set(false);
     let request = OpenInstance { window: "doc".into(), instance: Some(name.into()), at: None };
     let at = At::new(ID, Point::Window, &request.id());
     let mut opened = host.open_window(Caller::of(&at.plugin).with_by_user(true), request);
