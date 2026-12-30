@@ -189,6 +189,7 @@ impl Form {
             (_, Lang::En) => "Retry",
         };
         Button::new("retry", label)
+            .when(matches!(field.control, Control::Refresh { .. }), |button| button.name(field.title.clone()))
             .disabled(!field.blocked.is_empty())
             .on_press(move |_, cx| {
                 let _ = this.update(cx, |this, cx| this.retry(&key, cx));

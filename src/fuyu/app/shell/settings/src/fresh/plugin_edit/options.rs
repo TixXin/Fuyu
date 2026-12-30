@@ -1,11 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use app_kernel::{PluginRecord, PluginState, Status};
-use app_kit::{Lang, form::Control};
+use app_kit::{Lang, form::{Control, FormSpec}};
 use fuyu_api::Setting;
 use gpui::SharedString;
 
-use super::{Entry, FreshSettings, Owner, State, Ticket, Word, pages, spec};
+use super::{Entry, FreshSettings, Owner, State, Ticket, Word, availability::Access, pages, spec};
 
 fn available(state: &PluginState) -> bool {
     state.saved_on() && !state.paused && !state.runtime_blocked && !state.update_pending
@@ -67,6 +67,53 @@ impl State {
 }
 
 impl FreshSettings {
+    pub(super) fn name_refreshes(&self, made: &mut FormSpec, lang: Lang) {
+        let Some(plugin) = pages::plugin_of(&self.at) else { return };
+        let facts = &self.known.facts;
+        let rows = made.sections.iter().flat_map(|s| &s.fields);
+        let mut titles: HashMap<_, _> = rows.clone().filter_map(|row| {
+            let (id, name) = spec::parts(&row.key)?;
+            if id != plugin || !matches!(row.control, Control::Refresh { .. }) { return None; }
+            Some((name.strip_prefix(spec::OPTIONS)?.to_owned(), SharedString::default()))
+        }).collect();
+        if titles.is_empty() { return; }
+        let mut counts = HashMap::new();
+        for field in rows {
+            let Some((id, key)) = spec::parts(&field.key) else { continue };
+            if id != plugin { continue; }
+            let Some(title) = titles.get_mut(key) else { continue };
+            *title = if field.title.trim().is_empty() { key.to_owned().into() } else { field.title.clone() };
+            *counts.entry(title.clone()).or_insert(0) += 1;
+        }
+        let suffix = facts.card(plugin).and_then(|card| {
+            let mut same = facts.cards.iter().filter(|other| other.plugin != plugin
+                && spec::said(&other.title, lang) == made.name);
+            let first = same.next()?;
+            Some(if first.runtime == card.runtime || same.any(|other| other.runtime == card.runtime) {
+                plugin
+            } else {
+                Word::runtime(card.runtime).text(lang)
+            })
+        });
+        for row in made.sections.iter_mut().flat_map(|s| &mut s.fields) {
+            if !matches!(row.control, Control::Refresh { .. }) { continue; }
+            let Some((id, name)) = spec::parts(&row.key) else { continue };
+            let Some(key) = name.strip_prefix(spec::OPTIONS).filter(|_| id == plugin) else { continue };
+            let name = titles.get(key).filter(|title| !title.is_empty()).map_or(key, |title| title.as_ref());
+            let mut label = match lang {
+                Lang::Zh => format!("刷新{name}选项"),
+                Lang::En => format!("Refresh {name} choices"),
+            };
+            if counts.get(name).is_some_and(|count| *count > 1) {
+                label.push_str(&format!(" · {key}"));
+            }
+            if let Some(source) = suffix {
+                label.push_str(&format!(" · {source}"));
+            }
+            row.title = label.into();
+        }
+    }
+
     pub(super) fn start_option_write(&mut self, ticket: &Ticket) {
         if let Some(Ok(owner)) = self.known.plugins.get_mut(&ticket.plugin) {
             owner.writing.insert(ticket.serial, self.form.entity_id());
@@ -93,25 +140,21 @@ impl FreshSettings {
         })
     }
 
+    pub(super) fn choice_access(&self, plugin: &str, source: &PluginState) -> Access {
+        let offline = Access::Choices(Word::PluginChoicesOffline);
+        let stopped = Access::Choices(Word::PluginChoicesStopped);
+        if !available(source) { return if source.status.is_none() { offline } else { stopped }; }
+        let Some(kernel) = &self.plugin_form.kernel else { return offline };
+        let Some(PluginRecord::Installed(active)) = kernel.plugin_states().remove(plugin) else { return offline };
+        if source.same_package(&active) != Some(true) || active.status.is_none() || active.update_pending { return offline; }
+        if !available(&active) { return stopped; }
+        Access::Ready
+    }
+
     pub(in crate::fresh) fn option_problem(&self, plugin: &str) -> Option<Word> {
-        if !self.loaded || self.reading.get() != self.plugin_edit.read {
-            return Some(Word::ReadingSetting);
-        }
-        if let Some(failed) = self.plugin_edit.failed.get(plugin) {
-            return Some(failed.reason);
-        }
-        let unavailable = Some(Word::PluginEditUnavailable);
-        let Some(Ok(owner)) = self.known.plugins.get(plugin) else { return unavailable };
-        if let Some(error) = owner.stopped.get() { return Some(super::fields::message(*error)); }
-        let Some(kernel) = &self.plugin_form.kernel else { return unavailable };
-        let Some(PluginRecord::Installed(source)) = self.source.plugin_states().and_then(|mut all| all.remove(plugin))
-            else { return unavailable };
-        let Some(PluginRecord::Installed(active)) = kernel.plugin_states().remove(plugin) else { return unavailable };
-        if !available(&source) || !available(&active) || !owner.confirmed.matches_state(&source)
-            || source.same_package(&active) != Some(true) {
-            return unavailable;
-        }
-        None
+        let access = self.plugin_access(plugin);
+        self.refresh_if_blocked(access);
+        access.problem()
     }
 
     pub(super) fn choice_available(&self, entry: &Entry, field: &Setting) -> bool {
@@ -122,22 +165,20 @@ impl FreshSettings {
             && entry.values.results.get(&field.key) != Some(&false) && entry.ready(field)
     }
 
-    pub(super) fn option_blocks(&self, lang: Lang, errors: &mut BTreeMap<String, Word>) -> HashMap<SharedString, SharedString> {
+    pub(super) fn option_blocks(&self, lang: Lang, access: Access) -> HashMap<SharedString, SharedString> {
         let mut blocked = HashMap::new();
         let Some(plugin) = pages::plugin_of(&self.at) else { return blocked };
         let Some(entry) = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin) else { return blocked };
-        if !entry.values.running || !entry.settings.iter().any(dynamic) { return blocked; }
-        let problem = self.option_problem(plugin).map(|why| {
-            if why == Word::ReadingSetting { return why.shared(lang); }
-            errors.entry(plugin.to_owned()).or_insert(why);
-            Word::PluginEditLocked.shared(lang)
-        });
+        if !entry.values.running { return blocked; }
+        let problem = access.problem().map(|why| why.shared(lang));
         let owner = self.known.plugins.get(plugin).and_then(|source| source.as_ref().ok());
         for field in entry.settings.iter().filter(|s| dynamic(s)) {
             let key = spec::key(plugin, &field.key);
             if let Some(why) = problem.clone().or_else(|| self.plugin_edit.waiting(entry, field, owner?, lang)) {
                 let refresh = spec::key(plugin, &format!("{}{}", spec::OPTIONS, field.key));
-                blocked.insert(refresh, Word::PluginEditLocked.shared(lang));
+                let refresh_reason = if matches!(access, Access::Choices(_)) { why.clone() }
+                    else { Word::PluginEditLocked.shared(lang) };
+                blocked.insert(refresh, refresh_reason);
                 blocked.insert(key, why);
             } else if entry.values.results.get(&field.key) == Some(&false) && entry.ready(field) {
                 blocked.insert(key, spec::text(lang, "没取到选项，请刷新重试", "Could not load choices. Refresh to retry."));

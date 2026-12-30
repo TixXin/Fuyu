@@ -28,6 +28,11 @@ macro_rules! with_place_words {
             $($before)*
             DetailKeySource: "无法确认快捷键来自哪个插件", "Can’t verify the source of this shortcut";
             DetailKeyRepeated: "插件或命令编号重复，暂时不能改", "Duplicate plugin or command ID. Editing is disabled";
+            PluginSourceChanged: "这页对应的安装已变。请重新读取后再改", "This installation has changed. Reload before editing";
+            PluginSourceUnknown: "无法核实原安装。请重新读取后再改", "Can’t verify the original installation. Reload before editing";
+            PluginChoicesOffline: "暂时无法获取选项，请稍后重新读取", "Choices are unavailable. Reload later";
+            PluginChoicesDemo: "演示时无法刷新选项", "Refreshing choices is unavailable in this demo";
+            PluginChoicesStopped: "插件未运行，暂时无法刷新", "The plugin isn’t running. Refresh is unavailable";
             PlaceBarRepeated: "收起组件的排列有重复，暂时不能改", "Duplicate items in the closed island layout";
             PlaceBarUnknown: "读不到收起组件的排列", "Can’t read the closed island layout";
             PlaceBarOffer: "插件重复声明了这个收起组件", "The plugin lists this item more than once";
