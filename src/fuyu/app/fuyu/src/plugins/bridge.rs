@@ -34,6 +34,7 @@ use super::{
 
 pub(super) mod answer;
 mod body;
+mod page_act;
 mod trail;
 
 type Keeping = (PathBuf, home::OldLayout);
@@ -45,6 +46,7 @@ pub(super) enum Msg {
     Ready(Arc<Kernel>),
     News(News),
     Told { at: At, source: EntityId, version: u64, event: Event },
+    Pressed { at: At, source: EntityId, origin: Option<page_act::Origin>, event: Event },
     BannerBody(body::Input),
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
@@ -326,6 +328,12 @@ impl Bridge {
                 }
                 if told.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
                     if let Some(bridge) = host.upgrade() { bridge.tell_body(&told, source, event); }
+                    return;
+                }
+                if page_act::guarded(&told, &event) {
+                    let Some(bridge) = host.upgrade() else { return };
+                    let origin = bridge.press_origin(&told, source);
+                    drop(inbox.unbounded_send(Msg::Pressed { at: told.clone(), source, origin, event }));
                     return;
                 }
                 let version = match &event {

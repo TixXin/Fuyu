@@ -62,6 +62,7 @@ impl Bridge {
             }
             Msg::News(news) => self.news(news, island, window, cx),
             Msg::Told { at, source, version, event } => self.heard(at, source, version, event, cx),
+            Msg::Pressed { at, source, origin, event } => self.page_pressed(at, source, origin, event),
             Msg::BannerBody(input) => { self.receive_body(input, island, window, cx); }
             Msg::Seen { key, seen } => {
                 if At::of(Point::IslandPage, &key).is_none_or(|at| self.wings.window_of(&at).is_none()) {
