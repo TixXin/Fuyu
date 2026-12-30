@@ -51,6 +51,7 @@ pub struct Button {
     more: SharedString,
     repeats: bool,
     expanded: Option<bool>,
+    focus: Option<gpui::FocusHandle>,
     on_press: Option<Press>,
 }
 
@@ -116,6 +117,7 @@ impl Button {
             more: SharedString::default(),
             repeats: false,
             expanded: None,
+            focus: None,
             on_press: None,
         }
     }
@@ -218,6 +220,11 @@ impl Button {
         self
     }
 
+    pub(crate) fn track_focus(mut self, focus: gpui::FocusHandle) -> Self {
+        self.focus = Some(focus);
+        self
+    }
+
     pub fn on_press(mut self, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Rc::new(press));
         self
@@ -304,7 +311,8 @@ impl Button {
             shortcut::button(state.downgrade(), window, cx);
         }
         let state = state.read(cx);
-        (state.asking(), state.ready, state.press.clone(), state.escape.as_ref().map(|target| target.focus.clone()))
+        let focus = state.escape.as_ref().map(|target| &target.focus).or(self.focus.as_ref());
+        (state.asking(), state.ready, state.press.clone(), focus.cloned())
     }
 }
 
