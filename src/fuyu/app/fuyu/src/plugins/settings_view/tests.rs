@@ -106,9 +106,9 @@ fn the_settings_window_without_an_island_round_trips_input_and_closes_its_page(c
     let at = At::new("@demo/one", Point::Settings, "sample");
     let host = At::new("@demo/two", Point::Settings, "sample");
     until(cx, |_| bridge.element(&at).is_some() && bridge.element(&host).is_some());
-    let stale = bridge.element(&at).unwrap().entity_id();
+    let kept_page = bridge.element(&at).unwrap().entity_id();
     cx.update(|_, cx| settings.update(cx, |settings, cx| settings.reload(cx)));
-    until(cx, |_| bridge.element(&at).is_some_and(|page| page.entity_id() != stale) && bridge.element(&host).is_some());
+    until(cx, |_| bridge.element(&at).is_some_and(|page| page.entity_id() == kept_page) && bridge.element(&host).is_some());
     let first = bridge.element(&at).unwrap();
     let second = bridge.element(&host).unwrap();
     assert_ne!(first.entity_id(), second.entity_id());
@@ -790,7 +790,8 @@ fn a_page_jumped_to_keeps_hearing_the_plugin_after_the_window_reads_again(cx: &m
             pair.edit(text);
             pair.wait(cx, |cx| label(&page, cx) == text);
             handle.update(cx, |settings, _, cx| settings.reload(cx)).unwrap();
-            pair.wait(cx, |_| pair.page(id).is_some_and(|now| now.entity_id() != page.entity_id()));
+            cx.run_until_parked();
+            assert_eq!(pair.page(id).map(|now| now.entity_id()), Some(page.entity_id()));
         }
         handle.update(cx, |_, window, _| window.remove_window()).unwrap();
         cx.run_until_parked();
