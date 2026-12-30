@@ -52,6 +52,8 @@ macro_rules! with_place_words {
             LookSolidFirst: "纯色下不能改，请先换材质", "Switch from Solid to edit this";
             LookResetAfter: "写入后又有变化，请核对", "Changed after saving. Check again";
             LookResetUnread: "写入后读不到，请核对", "Couldn’t read back. Check again";
+            SizeSlot: "第 {} 档", "Slot {}";
+            SizeCopy: "重复", "Duplicate";
         }
     };
 }

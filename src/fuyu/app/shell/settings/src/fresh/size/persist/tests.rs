@@ -40,7 +40,7 @@ fn open(kept: &Preferences) -> Sizes {
 }
 
 fn choices(sizes: &mut Sizes, now: Dimensions) -> Vec<app_kit::context_menu::MenuItem> {
-    sizes.slots.open(&sizes.saved, now);
+    sizes.slots.open(&sizes.saved, now, &sizes.record);
     let mut menu = sizes.menu(now, None, false, app_kit::Lang::Zh);
     menu.groups.remove(menu.groups.len() - 2).items
 }
@@ -89,8 +89,14 @@ fn deleting_a_neighbour_does_not_delete_both_and_undo_cannot_erase_a_later_addit
     let mut sizes = open(&kept);
     let actions = choices(&mut sizes, C);
     let targets = &actions[1].inside[0].items;
-    assert!(targets[2].disabled && targets[3].disabled);
-    assert!(sizes.change(&targets[2].id, C, false).is_err());
+    let menu = sizes.menu(C, None, false, Lang::Zh);
+    let direct = &menu.groups[1].items;
+    assert!(direct[2].disabled && direct[3].disabled);
+    assert!(sizes.change(&direct[2].id, C, false).is_err());
+    assert!(sizes.change(&sizes.slots.target("drop", 2, A), C, false).is_err());
+    assert!(sizes.change("drop 920 640", C, false).is_err());
+    assert_ne!(targets[2].label, targets[3].label);
+    assert_eq!(sizes.change(&targets[2].id, C, false).unwrap().proposed, json!([[900,700], [901,700], A]));
     let change = sizes.change(&targets[0].id, C, false).unwrap();
     let before = sizes.saved.clone();
     let edit = sizes.edit_saved(&before, change.proposed).unwrap().unwrap();
@@ -110,6 +116,123 @@ fn deleting_a_neighbour_does_not_delete_both_and_undo_cannot_erase_a_later_addit
     close(&mut sizes, &kept);
     assert_eq!(raw(&kept), Some(other));
     assert_eq!(writes.try_iter().count(), 2);
+}
+
+#[test]
+fn only_one_size_matches_and_the_save_note_uses_the_same_choice() {
+    let list = json!([[900,700], [902,700], [900,702], [841,580], [840,580], [991,749], [990,749.75], [990,750.125]]);
+    let (_folder, kept, writes) = setup(Some(json!({"saved":list})));
+    let mut sizes = open(&kept);
+    for (now, expected, note) in [
+        ((901., 700.), "900 × 700", "900 × 700"),
+        ((900., 701.), "900 × 700", "900 × 700"),
+        ((901., 701.), "900 × 700", "900 × 700"),
+        ((839., 580.), "小", "840 × 580"),
+        ((840., 580.), "小", "840 × 580"),
+        ((841., 580.), "841 × 580", "841 × 580"),
+        ((990., 750.), "990 × 750.125", "990 × 750.125"),
+    ] {
+        let actions = choices(&mut sizes, now);
+        let menu = sizes.menu(now, None, false, Lang::Zh);
+        let checked: Vec<_> = menu.groups[..2].iter().flat_map(|group| &group.items)
+            .filter(|item| item.checked == Some(true)).map(|item| item.label.as_ref()).collect();
+        assert_eq!(checked, [expected]);
+        assert!(actions[0].disabled);
+        assert_eq!(actions[0].note, note);
+        assert!(sizes.change(&sizes.slots.id("save"), now, false).is_err());
+    }
+    for (now, full) in [((901., 700.), true), ((910., 700.), false)] {
+        let menu = sizes.menu(now, None, full, Lang::En);
+        assert!(menu.groups[..2].iter().flat_map(|group| &group.items).all(|item| item.checked != Some(true)));
+        if full {
+            assert_eq!(menu.groups[2].items[0].note, "901 × 700");
+        }
+    }
+    assert_eq!(writes.try_iter().count(), 0);
+}
+
+#[test]
+fn cycling_skips_neighbours_disabled_copies_and_oversized_choices_even_at_the_end() {
+    let list = json!([[900,700], [902,700], [910,710], [910,710], [990,750], [900,702], [900,704]]);
+    let (_folder, kept, _) = setup(Some(json!({"saved":list})));
+    let mut sizes = open(&kept);
+    assert_eq!(sizes.after((901., 700.), None), Some((990., 750.)));
+    assert_eq!(sizes.after((901., 700.), Some((980., 730.))), Some((900., 702.)));
+    assert_eq!(sizes.after((900., 703.), None), Some((840., 580.)));
+    assert_eq!(sizes.after((900., 703.), Some((800., 580.))), None);
+    assert!(!sizes.can_pick((910., 710.)));
+    let now = (901., 700.);
+    let save = choices(&mut sizes, now);
+    assert!(save[0].disabled);
+    assert!(sizes.change(&save[0].id, now, false).is_err());
+}
+
+#[test]
+fn eight_identical_sizes_can_be_edited_one_at_a_time_and_put_back() {
+    let list = json!(vec![[990, 750]; 8]);
+    let (_folder, kept, writes) = setup(Some(json!({"saved":list, "extra":true})));
+    let mut sizes = open(&kept);
+    let stale = choices(&mut sizes, C);
+    for replace in [false, true] {
+        let actions = choices(&mut sizes, C);
+        let action = if replace { 0 } else { 1 };
+        let targets = &actions[action].inside[0].items;
+        assert_eq!(targets.len(), 8);
+        assert!(targets.iter().all(|item| !item.disabled && item.danger));
+        assert!(targets[2].label.starts_with("第 3 档 · 990 × 750"));
+        assert!(sizes.change(&stale[action].inside[0].items[2].id, C, false).is_err());
+        assert!(sizes.change(&sizes.slots.target("replace", 2, (990., 750.)), C, false).is_err());
+        let change = sizes.change(&targets[2].id, C, false).unwrap();
+        let mut expected = list.clone();
+        if replace {
+            expected[2] = json!(C);
+        } else {
+            expected.as_array_mut().unwrap().remove(2);
+        }
+        let before = sizes.saved.clone();
+        sizes.edit_saved(&before, change.proposed).unwrap().unwrap().write(&kept).unwrap();
+        sizes.slots.undo = change.undo;
+        assert_eq!(raw(&kept).unwrap()["saved"], expected);
+        assert!(sizes.change(&targets[2].id, C, false).is_err());
+        let actions = choices(&mut sizes, C);
+        if !replace {
+            assert!(!actions[0].disabled);
+            let mut added = expected;
+            added.as_array_mut().unwrap().push(json!(C));
+            assert_eq!(sizes.change(&actions[0].id, C, false).unwrap().proposed, added);
+        }
+        let undo = sizes.change(&actions.last().unwrap().id, C, false).unwrap();
+        let before = sizes.saved.clone();
+        sizes.edit_saved(&before, undo.proposed).unwrap().unwrap().write(&kept).unwrap();
+        sizes.slots.undo = None;
+        assert_eq!(raw(&kept), Some(json!({"saved":list, "extra":true})));
+    }
+    assert_eq!(writes.try_iter().count(), 4);
+}
+
+#[test]
+fn a_slot_uses_the_raw_list_even_when_rounding_hides_a_reorder() {
+    let list = json!([[840,580], [990.000001,750], [990.000002,750], [990,750]]);
+    let (_folder, kept, writes) = setup(Some(json!({"saved":list})));
+    let mut sizes = open(&kept);
+    let actions = choices(&mut sizes, C);
+    let targets = &actions[1].inside[0].items;
+    let copy = sizes.change(&targets[0].id, C, false).unwrap();
+    assert_eq!(copy.proposed, json!([[990.000001,750], [990.000002,750], [990,750]]));
+    let third = sizes.change(&targets[2].id, C, false).unwrap();
+    assert_eq!(third.proposed, json!([[840,580], [990.000001,750], [990,750]]));
+    let mut other = list;
+    other.as_array_mut().unwrap().swap(1, 2);
+    kept.set(SIZES, &json!({"saved":other})).unwrap();
+    let mut reloaded = open(&kept);
+    assert_eq!(sizes.saved, reloaded.saved);
+    std::mem::swap(&mut reloaded.slots, &mut sizes.slots);
+    assert!(reloaded.change(&targets[2].id, C, false).is_err());
+    let before = sizes.saved.clone();
+    let edit = sizes.edit_saved(&before, third.proposed).unwrap().unwrap();
+    assert!(edit.write(&kept).is_err());
+    assert_eq!(raw(&kept).unwrap()["saved"], other);
+    assert_eq!(writes.try_iter().count(), 1);
 }
 
 fn close(sizes: &mut Sizes, kept: &Preferences) {
