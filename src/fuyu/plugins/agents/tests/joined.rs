@@ -81,17 +81,27 @@ fn an_agent_of_somebody_else_is_named_as_it_says_in_the_session_list() {
 }
 
 #[test]
-fn a_part_that_said_nothing_is_named_as_absent() {
+fn the_order_does_not_depend_on_who_speaks_first() {
+    let mut world = World::new();
+    describe(&mut world, CODEX, &about("codex", "Codex", Hooks::Missing));
+    describe(&mut world, CLAUDE, &about("claudeCode", "Claude Code", Hooks::Missing));
+    let drawn = settings_page(&mut world).to_string();
+    assert!(drawn.find("Claude Code") < drawn.find("Codex"), "{drawn}");
+}
+
+#[test]
+fn only_a_part_whose_program_is_not_here_is_named_as_absent() {
     let set = Set::default();
-    let mut plugins = installed(&[(PLUGIN_ID, true), (CLAUDE, true), (CODEX, true)]);
+    let mut plugins = installed(&[(PLUGIN_ID, true), (CLAUDE, true), (CODEX, true), ("@fuyu/agent-notices", true)]);
     for plugin in &mut plugins[1..] {
         plugin.part_of = PLUGIN_ID.into();
+        plugin.absent = plugin.id == CODEX;
     }
     set.commands.set_plugins(plugins);
     let mut world = World::start(set);
     describe(&mut world, CLAUDE, &about("claudeCode", "Claude Code", Hooks::Ours));
     let drawn = settings_page(&mut world).to_string();
-    assert!(drawn.contains(&format!("这台电脑上没找到：{CODEX}")), "{drawn}");
+    assert!(drawn.contains(&format!("这台电脑上没找到：{CODEX}\"")), "{drawn}");
 }
 
 fn carrying(legacy: FakeLegacy, state: Option<Value>, settings: BTreeMap<String, Value>) -> (World, Arc<FakeLegacy>) {

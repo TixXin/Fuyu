@@ -82,6 +82,7 @@ pub struct Screen {
     seq: u64,
     last_waiting: Option<String>,
     asked_by_command: Option<Key>,
+    handed_back: Option<Key>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -227,7 +228,15 @@ impl Agents {
         self.refresh(cx);
     }
 
+    pub(crate) fn jump_after_handing_back(&mut self, key: Key, cx: &mut Cx<Act>) {
+        self.screen.handed_back = Some(key.clone());
+        self.jump_to(key, cx);
+    }
+
     pub(crate) fn jumped(&mut self, key: Key, landed: Result<Landed, Failure>, cx: &mut Cx<Act>) {
+        if self.screen.handed_back.take_if(|asked| *asked == key).is_some() && landed.is_err() {
+            return;
+        }
         let by_command = self.screen.asked_by_command.take_if(|asked| *asked == key).is_some();
         let nowhere = !matches!(&landed, Ok(landed) if landed.reach != Reach::Nowhere);
         let said = match landed {

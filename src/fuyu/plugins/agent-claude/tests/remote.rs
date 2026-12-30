@@ -35,7 +35,9 @@ fn an_allow_from_elsewhere_is_refused_and_the_card_stays() {
     let unknown = Decide::new("2".into(), "digest-2".into(), Verdict::Deny);
     assert_eq!(world.fake.emit(HarnessV1::decide(), &unknown), 1);
     assert!(world.relay.answered().is_empty());
-    assert_eq!(world.answers(), [("1".into(), Some("not-user".into())), ("1".into(), Some("changed".into()))]);
+    let said = ["not-user", "changed", "unknown"].map(|why| Some(why.to_owned()));
+    let ids = ["1", "1", "2"].map(str::to_owned);
+    assert_eq!(world.answers(), ids.into_iter().zip(said).collect::<Vec<_>>());
     assert_eq!(world.cards().len(), 1);
 }
 
@@ -69,5 +71,14 @@ fn words_from_elsewhere_do_not_stay_on_the_card() {
     assert_eq!(world.cards(), before);
     world.decide_with("1", Verdict::Answers, |_| {});
     assert_eq!(world.answers().last(), Some(&("1".into(), Some("unsupported".into()))));
+    assert!(world.relay.answered().is_empty());
+}
+
+#[test]
+fn a_decision_about_a_request_that_is_not_here_is_answered_and_not_swallowed() {
+    let mut world = World::new(None);
+    let decide = Decide::new("gone".to_owned(), "digest-gone".to_owned(), Verdict::HandBack);
+    assert_eq!(world.fake.emit(HarnessV1::decide(), &decide), 1);
+    assert_eq!(world.answers(), [("gone".to_owned(), Some("unknown".to_owned()))]);
     assert!(world.relay.answered().is_empty());
 }

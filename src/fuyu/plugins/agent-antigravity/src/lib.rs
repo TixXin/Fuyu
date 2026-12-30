@@ -107,6 +107,12 @@ pub struct Antigravity {
     #[serde(skip)]
     pub(crate) approve: Option<bool>,
     #[serde(skip)]
+    pub(crate) listed: bool,
+    #[serde(skip)]
+    pub(crate) late: Vec<Decide>,
+    #[serde(skip)]
+    pub(crate) later: Option<Setup>,
+    #[serde(skip)]
     pub(crate) sent_about: Option<About>,
     #[serde(skip)]
     pub(crate) sent_cards: Option<Vec<Approval>>,
@@ -281,6 +287,7 @@ impl Plugin for Antigravity {
                 for asked in list {
                     self.handle_asked(asked, cx);
                 }
+                self.now_listed(cx);
             }
             Act::Told(told) => self.handle_told(told, cx),
             Act::Gone(gone) => self.handle_gone(&gone.id, cx),
@@ -288,8 +295,15 @@ impl Plugin for Antigravity {
                 self.home = home;
                 self.program = program;
                 self.sync_or_check_hooks(cx);
+                if let Some(setup) = self.later.take() {
+                    self.set_up(&setup, cx);
+                }
             }
-            Act::Placed(Err(err)) | Act::Trouble(err) => self.trouble = err,
+            Act::Placed(Err(err)) => self.trouble = err,
+            Act::Trouble(err) => {
+                self.trouble = err;
+                self.now_listed(cx);
+            }
             Act::Imported(Some(outcome)) => self.finish_import(outcome, cx),
             Act::Imported(None) => {}
             Act::AiChecked(Some((ready, local))) => {
@@ -297,7 +311,10 @@ impl Plugin for Antigravity {
             }
             Act::AiChecked(None) => {}
             Act::AiChanged => self.refresh_ai(cx),
-            Act::Taken => self.taken = true,
+            Act::Taken => {
+                self.taken = true;
+                self.now_listed(cx);
+            }
             Act::Listened(taken) => self.taken = taken,
             Act::Checked(found) => {
                 self.hooks = found;

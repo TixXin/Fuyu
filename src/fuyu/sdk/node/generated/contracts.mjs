@@ -235,7 +235,7 @@ export default {
   "contracts.plugins.backup.Restore": ["object",{"name":"String"}],
   "contracts.plugins.commands.Command": ["object",{"plugin?":"String","id?":"String","title?":"String","pluginTitle?":"String","words?":["known","String"],"key?":["option","String"],"opensIsland?":"bool","takesSelection?":"bool","takesHanded?":"bool","actionSlots?":["known","contracts.plugins.commands.ActionSlot"]}],
   "contracts.plugins.commands.ActionSlot": ["object",{"owner":"String","name":"String","version":"u32"}],
-  "contracts.plugins.commands.Plugin": ["object",{"id?":"String","title?":"String","on?":"bool","part_of?":"String"}],
+  "contracts.plugins.commands.Plugin": ["object",{"id?":"String","title?":"String","on?":"bool","part_of?":"String","absent?":"bool"}],
   "contracts.plugins.commands.Run": ["object",{"plugin":"String","id":"String"}],
   "contracts.plugins.intents.Find": ["object",{"kind":"contracts.plugins.intents.Kind","count":"u32"}],
   "contracts.plugins.intents.Kind": ["enum",{"text":null,"files":null,"image":null,"url":null},null],

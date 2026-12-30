@@ -87,6 +87,8 @@ pub struct Plugin {
     pub on: bool,
     /// The plugin it says it is part of; empty when it stands on its own.
     pub part_of: String,
+    /// It is on but does not run, because the program it works with is not on this computer.
+    pub absent: bool,
 }
 
 impl Plugin {
@@ -95,7 +97,7 @@ impl Plugin {
     }
 }
 
-fuyu_api::setters!(Plugin { with_id => id: String, with_title => title: String, with_on => on: bool, with_part_of => part_of: String });
+fuyu_api::setters!(Plugin { with_id => id: String, with_title => title: String, with_on => on: bool, with_part_of => part_of: String, with_absent => absent: bool });
 
 /// Which command to run.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

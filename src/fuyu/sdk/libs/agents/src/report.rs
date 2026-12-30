@@ -198,7 +198,14 @@ impl<H: Harness> Desk<H> {
     }
 
     pub(crate) fn remote(&mut self, decide: Decide, cx: &mut Cx<Act>) {
-        let Some(card) = self.cards.iter_mut().find(|card| card.asked.id == decide.id) else { return };
+        let Some(card) = self.cards.iter_mut().find(|card| card.asked.id == decide.id) else {
+            if self.is_ready() {
+                self.answered(decide.id, Some(approvals::code::UNKNOWN.to_owned()), cx);
+            } else {
+                self.late.push(decide);
+            }
+            return;
+        };
         let verdict = match decide.verdict {
             approvals::Verdict::Allow => Verdict::Allow,
             approvals::Verdict::Always => Verdict::Always,

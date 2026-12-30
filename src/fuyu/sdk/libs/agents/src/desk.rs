@@ -72,6 +72,12 @@ pub struct Desk<H> {
     #[serde(skip)]
     early: Vec<Asked>,
     #[serde(skip)]
+    listed: bool,
+    #[serde(skip)]
+    pub(crate) late: Vec<Decide>,
+    #[serde(skip)]
+    later: Option<Wish>,
+    #[serde(skip)]
     pub(crate) hooks: Found,
     #[serde(skip)]
     home: String,
@@ -193,7 +199,11 @@ impl<H: Harness> Plugin for Desk<H> {
                 self.heard = true;
                 self.asked(asked, cx);
             }
-            Act::Pending(waiting) => waiting.into_iter().for_each(|asked| self.asked(asked, cx)),
+            Act::Pending(waiting) => {
+                waiting.into_iter().for_each(|asked| self.asked(asked, cx));
+                self.listed = true;
+                self.catch_up(cx);
+            }
             Act::Rules(rules) => self.switch(rules.approve, cx),
             Act::NoRules => {
                 if self.approve.is_none() {
@@ -215,9 +225,21 @@ impl<H: Harness> Plugin for Desk<H> {
                 self.place = place;
                 self.check(cx);
                 self.scan(cx);
+                if let Some(wish) = self.later.take() {
+                    self.wish(wish, cx);
+                }
             }
-            Act::Placed(Err(trouble)) | Act::Trouble(trouble) => self.trouble = trouble,
-            Act::Taken => self.taken = true,
+            Act::Placed(Err(trouble)) => self.trouble = trouble,
+            Act::Trouble(trouble) => {
+                self.trouble = trouble;
+                self.listed = true;
+                self.catch_up(cx);
+            }
+            Act::Taken => {
+                self.taken = true;
+                self.listed = true;
+                self.catch_up(cx);
+            }
             Act::Listened(taken) => self.taken = taken,
             Act::Checked(found) => {
                 self.hooks = found;
@@ -237,15 +259,7 @@ impl<H: Harness> Plugin for Desk<H> {
                     self.install(cx);
                 }
             }
-            Act::Setup(setup) if setup.is_for(agents::<H>()[0]) => match setup.wish {
-                Wish::Check => {
-                    self.locate(cx);
-                    self.listen_again(cx);
-                }
-                Wish::Install => self.install(cx),
-                Wish::Uninstall => self.uninstall(cx),
-                _ => {}
-            },
+            Act::Setup(setup) if setup.is_for(agents::<H>()[0]) => self.wish(setup.wish, cx),
             Act::Setup(_) => {}
             Act::Installed(done) => {
                 self.busy = false;
@@ -308,6 +322,29 @@ impl<H: Harness> Plugin for Desk<H> {
 impl<H: Harness> Desk<H> {
     pub(crate) fn card(&mut self, id: &str) -> Option<&mut Card> {
         self.cards.iter_mut().find(|card| card.asked.id == id)
+    }
+
+    pub(crate) fn is_ready(&self) -> bool {
+        self.listed && (self.approve.is_some() || !H::APPROVES)
+    }
+
+    fn catch_up(&mut self, cx: &mut Cx<Act>) {
+        if self.is_ready() {
+            std::mem::take(&mut self.late).into_iter().for_each(|decide| self.remote(decide, cx));
+        }
+    }
+
+    fn wish(&mut self, wish: Wish, cx: &mut Cx<Act>) {
+        match wish {
+            Wish::Check => {
+                self.locate(cx);
+                self.listen_again(cx);
+            }
+            Wish::Install | Wish::Uninstall if self.place.path.is_empty() => self.later = Some(wish),
+            Wish::Install => self.install(cx),
+            Wish::Uninstall => self.uninstall(cx),
+            _ => {}
+        }
     }
 
     fn listen_again(&mut self, cx: &mut Cx<Act>) {
@@ -496,6 +533,7 @@ impl<H: Harness> Desk<H> {
             }
         }
         std::mem::take(&mut self.early).into_iter().for_each(|asked| self.asked(asked, cx));
+        self.catch_up(cx);
     }
 
     fn tag(&mut self, session: &str, args: &[String]) {

@@ -126,8 +126,20 @@ impl Antigravity {
         self.sent_sessions = None;
     }
 
+    pub(crate) fn now_listed(&mut self, cx: &mut Cx<Act>) {
+        self.listed = true;
+        std::mem::take(&mut self.late).into_iter().for_each(|decide| self.chosen(decide, cx));
+    }
+
     pub(crate) fn chosen(&mut self, decide: Decide, cx: &mut Cx<Act>) {
-        let Some(card) = self.queue.active_mut(&decide.id) else { return };
+        let Some(card) = self.queue.active_mut(&decide.id) else {
+            if self.listed {
+                self.answered(decide.id, Some(approvals::code::UNKNOWN.to_owned()), cx);
+            } else {
+                self.late.push(decide);
+            }
+            return;
+        };
         let verdict = match decide.verdict {
             approvals::Verdict::Allow if decide.phone.is_empty() => Some(Verdict::Allow),
             approvals::Verdict::Deny => Some(Verdict::Deny),
@@ -164,6 +176,7 @@ impl Antigravity {
                     Act::Listened(done.is_err_and(|failure| failure.code == fuyu_system_relay::code::TAKEN))
                 });
             }
+            Wish::Install | Wish::Uninstall if self.home.is_empty() || self.program.is_empty() => self.later = Some(setup.clone()),
             Wish::Install => self.install_hooks(cx),
             Wish::Uninstall => self.uninstall_hooks(cx),
             _ => {}

@@ -79,7 +79,10 @@ impl Agents {
     pub(crate) fn described(&mut self, plugin: String, about: About, cx: &mut Cx<Act>) {
         match self.joined.iter_mut().find(|one| one.plugin == plugin) {
             Some(one) => one.about = about,
-            None => self.joined.push(Joined { plugin, about }),
+            None => {
+                let at = self.joined.partition_point(|one| one.plugin < plugin);
+                self.joined.insert(at, Joined { plugin, about });
+            }
         }
         self.refresh(cx);
     }
@@ -134,7 +137,7 @@ impl Agents {
         let absent: Vec<&str> = self
             .parts
             .iter()
-            .filter(|part| !self.joined.iter().any(|one| one.plugin == part.id))
+            .filter(|part| part.absent)
             .map(|part| part.title.as_str())
             .collect();
         if nodes.is_empty() {

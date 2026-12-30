@@ -235,7 +235,7 @@ impl Agents {
         }
         cx.publish(HarnessV1::decide(), &decide);
         if self.session_of(&key).is_some() {
-            self.jump_to(key, cx);
+            self.jump_after_handing_back(key, cx);
         }
     }
 
