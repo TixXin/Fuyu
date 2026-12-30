@@ -628,6 +628,7 @@ dependencies = [
  "block2 0.6.2",
  "bytes",
  "encoding_rs",
+ "flate2",
  "futures-util",
  "fuyu-system-base",
  "fuyu-system-net",

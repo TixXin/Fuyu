@@ -14,6 +14,7 @@ mod sockets;
 mod status;
 mod tcp;
 mod tls;
+mod unpack;
 
 pub use body::{DataFolder, Kept, SecretSource, Sources};
 pub use charset::CharsetService;
