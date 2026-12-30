@@ -435,6 +435,13 @@ fn missing_sysinfo_not_ready_runtime_error_and_monitor_service_snapshot() {
 }
 
 #[test]
+fn the_icon_is_an_outline_the_island_can_tint() {
+    let icon = include_str!("../assets/icon.svg");
+    assert!(icon.contains("stroke=\"currentColor\""));
+    assert!(!icon.contains("<rect"));
+}
+
+#[test]
 fn a_short_status_widget_leaves_room_for_the_memory_ring() {
     let frame = Frame::new(96, 98, true);
     let card = render_at_frame("macos", "zh-CN", "auto", &status_widget(), frame, true);

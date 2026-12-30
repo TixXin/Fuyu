@@ -377,3 +377,10 @@ fn the_island_page_is_tall_enough_for_the_play_controls() {
     let height: u32 = height.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
     assert!(height >= 400, "{height}");
 }
+
+#[test]
+fn the_icon_is_an_outline_the_island_can_tint() {
+    let icon = include_str!("../assets/icon.svg");
+    assert!(icon.contains("stroke=\"currentColor\""));
+    assert!(!icon.contains("<rect"));
+}
