@@ -177,11 +177,11 @@ impl FreshSettings {
                     field.key == *key && field.blocked.is_empty() && field.control.value().as_ref() != Some(value)) {
                 self.place(way, switch, *on, Some((field.key, field.title)), window, cx);
             }
-        } else if let (Some(page), Value::Text(side)) = (key.strip_prefix(WING), value) {
-            if let Some(field) = self.wing_fields(owner, Theme::of(cx).lang).into_iter().find(|field|
-                field.key == *key && field.blocked.is_empty() && field.control.value().as_ref() != Some(value)) {
-                self.seat(page, side, (field.key, field.title), window, cx);
-            }
+        } else if let (Some(page), Value::Text(side)) = (key.strip_prefix(WING), value)
+            && let Some(field) = self.wing_fields(owner, Theme::of(cx).lang).into_iter().find(|field|
+                field.key == *key && field.blocked.is_empty() && field.control.value().as_ref() != Some(value))
+        {
+            self.seat(page, side, (field.key, field.title), window, cx);
         }
         self.show_beside(window, cx);
     }
