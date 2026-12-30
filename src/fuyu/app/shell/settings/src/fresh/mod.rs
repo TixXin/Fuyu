@@ -189,6 +189,8 @@ pub struct FreshSettings {
     sizes: Sizes,
     heading: Option<Heading>,
     glider: Option<app_shell_native::Glider>,
+    #[cfg(target_os = "macos")]
+    resting: Option<Task<()>>,
     window: AnyWindowHandle,
     _heard: Vec<Subscription>,
 }
@@ -350,6 +352,8 @@ impl FreshSettings {
             sizes,
             heading: None,
             glider: None,
+            #[cfg(target_os = "macos")]
+            resting: None,
             _heard: heard,
         };
         if !hidden {

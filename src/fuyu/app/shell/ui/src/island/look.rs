@@ -231,6 +231,10 @@ impl Render for Island {
         self.check_trail_layer(window, cx);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
+        #[cfg(target_os = "macos")]
+        if self.picture.is_none() {
+            self.give_back_canvases_at_rest(cx);
+        }
         if self.is_hidden() && self.picture.is_none() {
             self.panel_drawn(window, None);
             return self.draw_hidden(window, cx);

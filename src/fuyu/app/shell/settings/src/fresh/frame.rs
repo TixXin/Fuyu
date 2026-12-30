@@ -12,6 +12,9 @@ use gpui::{
 use super::{FreshSettings, body, keys, pages, panels::Panels, undo};
 use crate::{CloseWindow, MinimizeWindow, Word, ZoomWindow};
 
+#[cfg(target_os = "macos")]
+const AT_REST: std::time::Duration = std::time::Duration::from_secs(2);
+
 impl FreshSettings {
     fn page(&mut self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let lang = theme.lang;
@@ -85,8 +88,21 @@ impl FreshSettings {
     }
 }
 
+#[cfg(target_os = "macos")]
+impl FreshSettings {
+    fn give_back_canvases_at_rest(&mut self, window: &Window, cx: &Context<Self>) {
+        let window = window.window_handle();
+        self.resting = Some(cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(AT_REST).await;
+            drop(window.update(cx, |_, window, _| app_shell_native::give_back_canvases(window)));
+        }));
+    }
+}
+
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        self.give_back_canvases_at_rest(window, cx);
         let theme = Theme::of(cx);
         self.prepare_restoration(theme.lang, window, cx);
         if self.panels.speak(window, cx) {

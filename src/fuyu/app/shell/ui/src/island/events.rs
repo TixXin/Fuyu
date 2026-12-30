@@ -88,6 +88,11 @@ impl Island {
     }
 
     pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.catch_up(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn catch_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.away.redraw_hidden) && self.relay != Some(window.window_handle()) {
             self.release_keyboard(window, cx);
             self.interrupt_page_gestures(now(cx));
@@ -102,13 +107,12 @@ impl Island {
         self.peek_sync(now(cx));
         self.note_tuck(cx);
         self.check_trail_layer(window, cx);
-        self.turn_lines(cx);
+        self.settle_lines(cx);
         self.watch_quiet(now(cx));
         self.report_page(cx);
         self.report_hovers(cx);
         self.report_keys(cx);
         self.schedule(window, cx);
-        cx.notify();
     }
 
     fn live_page(&self, window: &Window, cx: &Context<Self>) -> Option<SharedString> {

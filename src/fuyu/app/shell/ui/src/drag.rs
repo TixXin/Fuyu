@@ -117,6 +117,10 @@ impl Put {
         (self.ground.as_ref()?.cursor)()
     }
 
+    pub fn waits_for_a_draw(&self) -> bool {
+        self.waiting.is_some()
+    }
+
     pub fn is_dragging(&self) -> bool {
         self.hand.is_some()
     }

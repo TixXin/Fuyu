@@ -6,6 +6,7 @@ use app_shell_core::{
     },
     settings::Material,
 };
+use app_shell_native::Fullscreen;
 use gpui::TestAppContext;
 
 use super::{AWAY, BAR, Bench, bench, notice, trail};
@@ -123,4 +124,41 @@ fn it_stays_clear_while_somebody_waits_for_an_answer(cx: &mut TestAppContext) {
     };
     bench.ask(|island, _, cx| island.set_lines(vec![line], cx));
     assert_eq!(seen(&mut bench), 0.9);
+}
+
+fn draws_after_looking(bench: &mut Bench<'_>, fullscreen: Fullscreen) -> usize {
+    let before = bench.ask(|island, _, _| island.draws());
+    let island = bench.island.clone();
+    bench.cx.update(|window, cx| island.update(cx, |island, cx| {
+        island.fullscreen = fullscreen;
+        island.look_around(None, window, cx);
+    }));
+    bench.cx.run_until_parked();
+    bench.ask(|island, _, _| island.draws()) - before
+}
+
+fn looks_without_drawing(bench: &mut Bench<'_>) {
+    draws_after_looking(bench, Fullscreen::default());
+    for _ in 0..3 {
+        bench.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        assert_eq!(draws_after_looking(bench, Fullscreen::default()), 0);
+    }
+}
+
+#[gpui::test]
+fn looking_around_draws_only_when_something_changed(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.wait(1_000);
+    looks_without_drawing(&mut bench);
+    let covered = Fullscreen { somewhere: true, here: false };
+    assert!(draws_after_looking(&mut bench, covered) > 0);
+    assert_eq!(draws_after_looking(&mut bench, covered), 0);
+}
+
+#[gpui::test]
+fn an_open_panel_nobody_touches_is_not_drawn_again_and_again(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Plugin, window, cx));
+    bench.wait(1_000);
+    looks_without_drawing(&mut bench);
 }

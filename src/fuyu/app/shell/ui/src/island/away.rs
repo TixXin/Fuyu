@@ -10,7 +10,8 @@ use app_shell_core::{
     },
     place::TUCKED_HOT_ZONE_HEIGHT,
 };
-use gpui::{Context, Window};
+use app_shell_native::Fullscreen;
+use gpui::{App, Context, SharedString, Window};
 
 use super::{Face, Island, now};
 use crate::host::Deed;
@@ -28,6 +29,24 @@ pub(super) struct Away {
     pub pressing: bool,
     pub carrying: bool,
     pub passed: bool,
+    calm: Option<Calm>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Calm {
+    face: Face,
+    fullscreen: Fullscreen,
+    yielding: Yielding,
+    low_power: bool,
+    hidden: bool,
+    quiet: bool,
+    room: Room,
+    faded: bool,
+    banner: Option<(String, String, u64)>,
+    line: Option<SharedString>,
+    retired: bool,
+    trail: Vec<SharedString>,
+    page: Option<SharedString>,
 }
 
 impl Away {
@@ -106,7 +125,37 @@ impl Island {
         if entered && self.session.close() {
             self.closed(window, cx);
         }
-        self.changed(window, cx);
+        self.catch_up(window, cx);
+        let calm = self.calm(cx);
+        if calm.is_none() || calm != self.away.calm {
+            cx.notify();
+        }
+        self.away.calm = calm;
+    }
+
+    fn calm(&self, cx: &App) -> Option<Calm> {
+        let face = self.wanted_face();
+        let still = matches!(face, Face::Bar | Face::Strip | Face::Panel) && self.face == face
+            && !self.session.is_hovering() && !self.put.waits_for_a_draw()
+            && self.lights.due_at().is_none() && !self.moving(now(cx), cx);
+        still.then(|| {
+            let (line, retired) = self.lines.showing();
+            Calm {
+                face,
+                fullscreen: self.fullscreen,
+                yielding: self.away.yielding,
+                low_power: self.low_power,
+                hidden: self.away.hidden,
+                quiet: self.desk.is_quiet(),
+                room: self.desk.room(),
+                faded: self.is_long_quiet(now(cx)),
+                banner: self.desk.banners().shown().map(|banner| (banner.plugin.clone(), banner.id.clone(), banner.revision)),
+                line: line.cloned(),
+                retired,
+                trail: self.trail.iter().map(|entry| entry.key.clone()).collect(),
+                page: self.seen.clone(),
+            }
+        })
     }
 
     pub(crate) fn scene_on_show(

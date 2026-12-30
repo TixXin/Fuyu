@@ -129,6 +129,10 @@ impl Lines {
         has_row && !had_row
     }
 
+    pub(super) fn showing(&self) -> (Option<&SharedString>, bool) {
+        (self.preview.as_ref().or_else(|| self.front()).map(|entry| &entry.key), self.retired)
+    }
+
     fn front(&self) -> Option<&LineEntry> {
         let key = self.book.front()?;
         self.entries.iter().find(|entry| entry.key == key)
@@ -228,6 +232,11 @@ impl Island {
     }
 
     pub(super) fn turn_lines(&mut self, cx: &mut Context<Self>) {
+        self.settle_lines(cx);
+        cx.notify();
+    }
+
+    pub(super) fn settle_lines(&mut self, cx: &mut Context<Self>) {
         let at = now(cx);
         self.lines.preview = self.notice_preview();
         let visible = !self.is_hidden() && self.wanted_face() == Face::Bar && !self.flashing() && self.lines.preview.is_none();
@@ -267,7 +276,6 @@ impl Island {
         for over in ended {
             self.host.line_over(&over.key.into(), over.revision, cx);
         }
-        cx.notify();
     }
 
     pub(super) fn line_acts_without_page(&self) -> bool {
