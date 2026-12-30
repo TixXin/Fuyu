@@ -724,7 +724,7 @@ canvas("日出", 300, 120, [
 - `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
 - `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
 - `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
-- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
+- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`；按 Esc 或窗口失焦打断时，没有 `end`，改发一次 `cancel`，插件丢掉这一笔。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
 
 ### 图表
 
