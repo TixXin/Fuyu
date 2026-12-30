@@ -18,6 +18,7 @@ pub(super) enum Before {
     Field(Option<Arc<super::plugin_edit::FieldStep>>),
     Beside(std::rc::Rc<super::topics::order::BesideStep>),
     Value(Value),
+    Gesture(Option<SharedString>),
     Bar(Vec<Placement>),
     Visibility(Arc<super::places::bar::Saved>),
     Preview(Box<(IslandSettings, IslandSettings)>),
@@ -88,7 +89,7 @@ impl FreshSettings {
         let write: Write = match before {
             Before::Value(value) if spec::parts(key).is_some_and(|(plugin, _)| pages::plugin_of(&self.at) == Some(plugin)) => return self.return_plugin(key, value, window, cx),
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
-            Before::Table(_) | Before::Field(_) | Before::Beside(_) => return false,
+            Before::Table(_) | Before::Field(_) | Before::Beside(_) | Before::Gesture(_) => return false,
             Before::Market { beta_of, on } => {
                 let shop = Arc::make_mut(&mut known.facts).shop.as_mut();
                 match &beta_of {

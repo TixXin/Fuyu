@@ -49,6 +49,9 @@ macro_rules! with_place_words {
             MarketReview: "请核对新来源，确认后再操作。", "Review the new source and confirm before continuing.";
             MarketAgree: "确认使用新来源", "Confirm new source";
             MarketRow: "条目", "Listing";
+            GestureUnknownAction: "未知动作", "Unknown action";
+            GestureUnsetFailed: "没能恢复到未设置，请重试", "Could not unset this gesture. Try again.";
+            GestureUndoConflict: "设置变了。现在是「{now}」，原来是「{want}」。已保留当前设置", "The setting changed. Current action is '{now}'. Previous action was '{want}'. Kept the current setting.";
             DetailKeySource: "无法确认快捷键来自哪个插件", "Can’t verify the source of this shortcut";
             DetailKeyRepeated: "插件或命令编号重复，暂时不能改", "Duplicate plugin or command ID. Editing is disabled";
             PluginSourceChanged: "这页对应的安装已变。请重新读取后再改", "This installation has changed. Reload before editing";

@@ -86,8 +86,8 @@ impl FreshSettings {
         self.topics.visibility.leave();
         if !stays {
             self.forget_topic();
-            self.topics.gestures.leave();
         }
+        self.topics.gestures.leave();
         self.topics.docks.leave();
         self.topics.watching = None;
         self.topics.replay = None;
@@ -634,7 +634,7 @@ impl FreshSettings {
         if self.at == old::WINGS && let Some(feedback) = self.dock_feedback(theme) {
             return Some(feedback);
         }
-        if self.at == pages::GESTURES && let Some(feedback) = self.gesture_feedback(theme) {
+        if let Some(feedback) = self.gesture_feedback(theme) {
             return Some(feedback);
         }
         let lang = theme.lang;

@@ -11,7 +11,7 @@ use app_kit::{
 use gpui::{InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, div};
 
 use super::{
-    AnyElement, Context, Control, Field, FreshSettings, Gesture, IslandError, Known, Lang, Row, SharedString,
+    AnyElement, Change, Context, Control, Field, FreshSettings, Gesture, IslandError, Known, Lang, Row, SharedString,
     Theme, Value, Word, binding, handles, island, pages, raw, trigger,
 };
 use crate::fresh::changes::Problem;
@@ -35,7 +35,22 @@ fn short(text: &str) -> String {
     label
 }
 
-fn action(field: &Field, id: &str) -> String {
+fn source(known: &Known, plugin: &str, lang: Lang) -> String {
+    let name = short(plugin);
+    match known.facts.card(plugin) {
+        Some(card) => format!("{} · {name}", Word::runtime(card.runtime).text(lang)),
+        None => name,
+    }
+}
+
+fn action(field: &Field, id: Option<&str>, known: &Known, lang: Lang) -> String {
+    let Some(id) = id else { return Word::PluginEditEmpty.text(lang).to_owned() };
+    if let Gesture::Command { plugin, command } = Gesture::from_name(id) {
+        return format!("{} · {}", source(known, &plugin, lang), short(&command));
+    }
+    if id.starts_with("command:") {
+        return Word::GestureUnknownAction.text(lang).to_owned();
+    }
     if let Control::Select { options, .. } = &field.control
         && let Some(option) = options.iter().find(|option| option.id == id)
     {
@@ -55,21 +70,19 @@ pub(in crate::fresh) fn changed_rows(groups: &mut Vec<NavSection>, known: &Known
     let Some(snapshot) = known.gestures.as_deref() else { return };
     let Ok(part) = raw(snapshot) else { return };
     let Some(part) = part.get("gestures") else { return };
-    let mut extra = Vec::new();
     for field in fields(known, lang) {
-        if trigger(&field.key).is_some_and(|(name, _)| part.get(name).is_some())
-            && binding(snapshot, &field.key).is_err() && !field.changed()
+        let Some(page) = super::page(&field.key) else { continue };
+        if !trigger(&field.key).is_some_and(|(name, _)| part.get(name).is_some())
+            || binding(snapshot, &field.key).is_ok() || field.changed()
         {
-            extra.push(NavItem::new(format!("{}|{}", pages::GESTURES, field.key), title(&field.key, lang)));
+            continue;
         }
-    }
-    if extra.is_empty() {
-        return;
-    }
-    if let Some(group) = groups.iter_mut().find(|section| section.items.iter().any(|row| pages::page_of(&row.id) == pages::GESTURES)) {
-        group.items.extend(extra);
-    } else {
-        groups.push(NavSection::new(extra).titled(Word::TabGestures.shared(lang)));
+        let extra = NavItem::new(format!("{page}|{}", field.key), title(&field.key, lang));
+        if let Some(group) = groups.iter_mut().find(|section| section.items.iter().any(|row| pages::page_of(&row.id) == page)) {
+            group.items.push(extra);
+        } else {
+            groups.push(NavSection::new([extra]).titled(Word::TabGestures.shared(lang)));
+        }
     }
 }
 
@@ -108,13 +121,14 @@ impl FreshSettings {
                 };
                 if binding(snapshot, &field.key).is_err() {
                     let label = raw(snapshot).ok().and_then(|data| data["gestures"][name].as_str())
-                        .map(short).filter(|text| !text.trim().is_empty()).unwrap_or_else(|| Word::ReadFailed.text(lang).into());
+                        .map(|id| action(field, Some(id), &self.known, lang))
+                        .filter(|text| !text.trim().is_empty()).unwrap_or_else(|| Word::ReadFailed.text(lang).into());
                     field.default = None;
                     field.blocked = Word::GestureUnknown.shared(lang);
                     field.control = Control::Status { text: label.into(), tone: Tone::Warn };
                     continue;
                 }
-                let row = Row { key: field.key.clone(), revision, snapshot: snapshot.clone() };
+                let row = Row { key: field.key.clone(), revision, visit: state.visit, snapshot: snapshot.clone() };
                 self.gesture_select(field, row, lang);
             }
         }
@@ -125,26 +139,27 @@ impl FreshSettings {
         let Some(Value::Text(usual)) = field.default.clone() else { return };
         let changed = value != usual;
         let pending = self.topics.gestures.pending.contains_key(&row.key);
+        let mut turn = field.turn(lang).unwrap_or_default();
         if let Gesture::Command { plugin, command } = Gesture::from_name(&value)
             && let Some(current) = options.iter_mut().find(|option| option.id == value)
         {
             current.label = short(&command).into();
-            let owner = self.known.facts.card(&plugin).map(|card| Word::runtime(card.runtime).text(lang));
-            let name = short(&plugin);
-            let label = owner.map_or_else(|| name.clone(), |runtime| format!("{runtime} · {name}"));
+            let label = source(&self.known, &plugin, lang);
+            turn = turn.replace(value.as_ref(), &format!("{label} · {}", current.label));
             field.help = if field.help.is_empty() { label.into() } else { format!("{}\n{label}", field.help).into() };
         }
         let title = field.title.clone();
         let back = self.panels.back.clone();
         let reset = format!("{} · {}", Word::RestoreOne.text(lang), title);
-        let turn = field.turn(lang).unwrap_or_default();
+        let select_id = SharedString::from(format!("{}-visit-{}", row.key, row.visit));
+        let reset_id = SharedString::from(format!("{}-reset-{}", row.key, row.revision));
         if !changed {
             field.default = None;
         }
         field.beside = true;
         field.control = Control::Custom(Rc::new(move |_, cx| {
             let (start, owner) = (row.clone(), back.clone());
-            let select = Select::new(row.key.clone(), title.clone(), options.clone()).value(value.clone())
+            let select = Select::new(select_id.clone(), title.clone(), options.clone()).value(value.clone())
                 .disabled(pending)
                 .on_selection(move |event, window, cx| {
                     let Selection::Changed(target) = event else { return };
@@ -152,7 +167,7 @@ impl FreshSettings {
                 });
             let button = changed.then(|| {
                 let (row, owner, usual) = (row.clone(), back.clone(), usual.clone());
-                Button::icon_only(("gesture-reset", row.revision), "rotate-ccw", reset.clone())
+                Button::icon_only(reset_id.clone(), "rotate-ccw", reset.clone())
                     .size(Size::Xs).disabled(pending).explain(turn.clone())
                     .on_press(move |window, cx| {
                         let _ = owner.update(cx, |this, cx| this.choose_gesture(&row, usual.clone(), window, cx));
@@ -164,11 +179,12 @@ impl FreshSettings {
     }
 
     pub(super) fn gesture_problem(
-        &mut self, key: &str, target: &str, undo: bool, error: IslandError, cx: &mut Context<Self>,
+        &mut self, key: &str, change: &Change, error: IslandError, cx: &mut Context<Self>,
     ) {
         let lang = Theme::of(cx).lang;
         let Some(field) = fields(&self.known, lang).find(|field| field.key == key) else { return };
-        let want = action(&field, target);
+        let undo = matches!(change, Change::Undo(..));
+        let want = action(&field, change.target(), &self.known, lang);
         let what = if undo { Word::UndoFailed } else if error == IslandError::Unavailable {
             Word::GestureUnconfirmed
         } else {
@@ -178,16 +194,19 @@ impl FreshSettings {
             IslandError::Conflict => {
                 let current = self.known.gestures.as_deref().map(|snapshot| binding(snapshot, key));
                 let now = match current {
-                    Some(Ok(id)) => action(&field, id.unwrap_or("none")),
+                    Some(Ok(id)) => action(&field, id, &self.known, lang),
                     Some(Err(IslandError::Invalid)) => self.known.gestures.as_deref().and_then(|snapshot| {
-                        raw(snapshot).ok()?["gestures"][trigger(key)?.0].as_str().map(short)
-                    }).unwrap_or_else(|| Word::GestureUnknown.text(lang).to_owned()),
+                        let id = raw(snapshot).ok()?["gestures"][trigger(key)?.0].as_str()?;
+                        Some(action(&field, Some(id), &self.known, lang))
+                    }).unwrap_or_else(|| Word::GestureUnknownAction.text(lang).to_owned()),
                     _ => Word::ReadFailed.text(lang).to_owned(),
                 };
-                Word::GestureConflict.text(lang).replace("{now}", &now).replace("{want}", &want)
+                let conflict = if undo { Word::GestureUndoConflict } else { Word::GestureConflict };
+                conflict.text(lang).replace("{now}", &now).replace("{want}", &want)
             }
             IslandError::Invalid => Word::GestureUnknown.text(lang).to_owned(),
             IslandError::Unavailable => Word::GestureUnread.text(lang).to_owned(),
+            _ if change.target().is_none() => Word::GestureUnsetFailed.text(lang).to_owned(),
             _ => Word::GestureFailed.text(lang).replace("{}", &want),
         };
         self.problem = Some(Problem {
@@ -210,12 +229,13 @@ impl FreshSettings {
             done.gesture.as_ref()?;
             if !self.gesture_matches(done) {
                 (&done.key, Word::ChangedOutside)
-            } else if !done.undone && done.from.is_none() {
-                (&done.key, Word::GestureFirst)
             } else {
                 return None;
             }
         };
+        if !self.shows_gesture(key) {
+            return None;
+        }
         let text = format!("{} · {}", title(key, lang), word.text(lang));
         Some(div().id("gesture-feedback").role(Role::Status).aria_label(text.clone()).w_full()
             .child(Text::plain("result", text).size(Size::S).paint(Tone::Dim)).into_any_element())
