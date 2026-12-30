@@ -30,6 +30,7 @@ pub(super) fn close_name(buttons: &[Answer], action: Option<&str>, lang: Lang) -
 pub(super) enum Reason {
     Confirm,
     Read,
+    Lists,
     AtEnd,
     Wait,
     Disabled,
@@ -46,6 +47,10 @@ impl Reason {
     pub fn text(self, lang: Lang) -> &'static str {
         match self {
             Self::Read => Word::ReadToEnd.text(lang),
+            Self::Lists => match lang {
+                Lang::Zh => "请读完清单",
+                Lang::En => "Read all lists",
+            },
             Self::Wait => Word::WaitBriefly.text(lang),
             Self::AtEnd => Word::AtEndWait.text(lang),
             Self::Disabled => Word::AnswerDisabled.text(lang),
@@ -66,7 +71,11 @@ impl Card<'_> {
             return Some(Reason::Disabled);
         }
         if button.after_reading && !self.is_read {
-            return self.has_more.then_some(Reason::Read);
+            return if self.has_more {
+                Some(Reason::Read)
+            } else {
+                (self.notice.banner.has_view && self.scroll.shown_at.is_some()).then_some(Reason::Lists)
+            };
         }
         if at < self.scroll.ready_at(button)? {
             let at_end = button.after_reading && !self.has_more

@@ -18,12 +18,14 @@ use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div
 mod answer;
 mod card_keys;
 mod pause;
+mod reading;
 mod trail;
 pub use crate::island::trail::TrailTarget;
 pub use answer::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use card_keys::CardKeyTarget;
 pub use card_keys::{CardKeyChanges, CardKeyStatus};
 pub use pause::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
+pub use reading::BannerReading;
 pub use trail::{TrailId, TrailReply};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -344,6 +346,25 @@ pub trait Host {
     fn banner_seen(&self, _visible: Option<(&str, &str)>, _cx: &mut App) {}
 
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
+
+    fn banner_reading(&self, _plugin: &str, _id: &str, _revision: u64, _cx: &App) -> BannerReading {
+        BannerReading::Legacy
+    }
+
+    fn banner_read_for(
+        &self,
+        plugin: &str,
+        id: &str,
+        revision: u64,
+        generation: u64,
+        read: bool,
+        cx: &mut App,
+    ) {
+        let state = self.banner_reading(plugin, id, revision, cx);
+        if state.generation() == Some(generation) && (!read || state.ready()) {
+            self.banner_read(plugin, id, read, cx);
+        }
+    }
 
     fn card_keys(&self, _keys: &[String], _cx: &mut App) {}
 
