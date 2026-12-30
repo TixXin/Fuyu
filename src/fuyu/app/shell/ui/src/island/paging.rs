@@ -14,6 +14,8 @@ pub(super) struct Paging {
     over: Option<SharedString>,
     pending: Option<Task<()>>,
     wheel: Wheel,
+    horizontal_wheel: bool,
+    swipe_live: bool,
 }
 
 impl Paging {
@@ -53,6 +55,12 @@ impl Island {
         self.swipe.discard_pending();
         self.paging.wheel.discard_pending(now);
         self.paging.leave();
+    }
+
+    pub(super) fn reset_page_layout(&mut self, at: f64) {
+        self.interrupt_page_gestures(at);
+        self.paging.tabs.clear();
+        self.paging.gate = HoverGate::default();
     }
 
     pub(super) fn cancel_page_waits(&mut self) {
@@ -120,15 +128,56 @@ impl Island {
             },
             ScrollDelta::Lines(d) => Scroll::Lines { x: -f64::from(d.x), y: -f64::from(d.y) },
         };
+        let at = now(cx);
         let scale = f64::from(window.scale_factor());
         if track_only {
-            self.paging.wheel.track_inertia(delta, scale, now(cx));
+            self.paging.wheel.track_inertia(delta, scale, at);
             return false;
         }
         cx.stop_propagation();
-        if let Some(step) = self.paging.wheel.feed(delta, scale, now(cx)) {
+        let horizontal = !keys.modified() && matches!(delta, Scroll::Pixels { x, y } if x.abs() > y.abs());
+        self.swipe.discard_pending();
+        if horizontal && self.paging.swipe_live {
+            self.paging.swipe_live = self.swipe.track_inertia(delta.pixels(), at);
+            if self.paging.swipe_live {
+                return true;
+            }
+        }
+        if let Some(step) = self.paging.wheel.feed(delta, scale, at) {
+            self.paging.horizontal_wheel = horizontal;
+            self.paging.swipe_live = false;
             self.step(step == Step::Forward, window, cx);
         }
         true
+    }
+
+    pub(super) fn page_swipe(&mut self, x: f64, y: f64, window: &mut Window, cx: &mut Context<Self>) {
+        let at = now(cx);
+        if self.resizing() {
+            if self.paging.swipe_live {
+                self.paging.swipe_live = self.swipe.track_inertia(x, at);
+            }
+            return;
+        }
+        if self.paging.horizontal_wheel && x.abs() > y.abs() {
+            let scale = f64::from(window.scale_factor());
+            self.paging.horizontal_wheel = self.paging.wheel.track_inertia(Scroll::Pixels { x, y }, scale, at);
+            if self.paging.horizontal_wheel {
+                self.paging.swipe_live = false;
+                return;
+            }
+        }
+        if !self.settings.swipe {
+            return;
+        }
+        self.paging.wheel.discard_pending(at);
+        if !self.paging.swipe_live {
+            self.swipe = Default::default();
+            self.paging.swipe_live = true;
+        }
+        if let Some(step) = self.swipe.feed(x, y, at) {
+            self.paging.horizontal_wheel = false;
+            self.step(step == Step::Forward, window, cx);
+        }
     }
 }

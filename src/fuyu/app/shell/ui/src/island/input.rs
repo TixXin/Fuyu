@@ -9,7 +9,7 @@ use app_shell_core::{
 };
 use gpui::{Context, KeyDownEvent, KeyUpEvent, ScrollDelta, ScrollEvent, Window, point, px};
 
-use super::{Island, more::{More, Press}, now};
+use super::{Island, more::{More, Press}};
 
 const LEAF: f32 = 0.85;
 
@@ -233,15 +233,11 @@ impl Island {
         let ScrollDelta::Pixels(delta) = event.delta else {
             return;
         };
-        if !self.is_open() || !self.settings.swipe || event.modifiers.modified() {
+        if !self.is_open() || event.modifiers.modified() {
             return;
         }
         let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
-        if self.resizing() {
-            self.swipe.track_inertia(-x, now(cx));
-        } else if let Some(step) = self.swipe.feed(-x, -y, now(cx)) {
-            self.step(step == Step::Forward, window, cx);
-        }
+        self.page_swipe(-x, -y, window, cx);
     }
 }
 
