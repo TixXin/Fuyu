@@ -33,6 +33,7 @@ use super::{
 };
 
 pub(super) mod answer;
+mod body;
 mod trail;
 
 type Keeping = (PathBuf, home::OldLayout);
@@ -44,6 +45,7 @@ pub(super) enum Msg {
     Ready(Arc<Kernel>),
     News(News),
     Told { at: At, source: EntityId, version: u64, event: Event },
+    BannerBody(body::Input),
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     Center { key: Option<SharedString> },
@@ -119,6 +121,7 @@ pub struct Bridge {
     read: RefCell<HashSet<At>>,
     pub(super) banner_visible: RefCell<Option<At>>,
     pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
+    pub(super) bodies: RefCell<HashMap<At, Arc<body::Installed>>>,
     pub(super) pending_banners: RefCell<HashMap<At, u64>>,
     pub(super) presses: RefCell<Presses>,
     rejected_page: RefCell<Option<SharedString>>,
@@ -174,6 +177,7 @@ impl Bridge {
             banner_visible: RefCell::default(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
+            bodies: RefCell::default(),
             pending_banners: RefCell::default(),
             presses: RefCell::default(),
             rejected_page: RefCell::default(),
@@ -320,6 +324,10 @@ impl Bridge {
                     if let Some(bridge) = host.upgrade() { bridge.tell_settings(&told, source, event); }
                     return;
                 }
+                if told.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
+                    if let Some(bridge) = host.upgrade() { bridge.tell_body(&told, source, event); }
+                    return;
+                }
                 let version = match &event {
                     Event::Rows { list, .. } => {
                         let Some(bridge) = host.upgrade() else { return };
@@ -346,6 +354,7 @@ impl Bridge {
         self.failed.borrow_mut().remove(at);
         self.mark_read(at.clone(), false, cx);
         self.drawn.borrow_mut().remove(at);
+        self.bodies.borrow_mut().remove(at);
         self.views.borrow_mut().remove(at);
         self.refresh.borrow_mut().cancel(at);
         self.pictures.forget(at, cx);

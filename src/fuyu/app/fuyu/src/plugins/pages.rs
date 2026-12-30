@@ -62,6 +62,7 @@ impl Bridge {
             }
             Msg::News(news) => self.news(news, island, window, cx),
             Msg::Told { at, source, version, event } => self.heard(at, source, version, event, cx),
+            Msg::BannerBody(input) => { self.receive_body(input, island, window, cx); }
             Msg::Seen { key, seen } => {
                 if At::of(Point::IslandPage, &key).is_none_or(|at| self.wings.window_of(&at).is_none()) {
                     self.seen(&key, seen, cx);
@@ -79,7 +80,11 @@ impl Bridge {
                 }
             }
             Msg::ToastOpened { plugin } => self.toast_opened(&plugin, island, window, cx),
-            Msg::RetryView(at) => self.retry_view(at, island, window, cx),
+            Msg::RetryView(at) => {
+                if at.surface.point != Point::Banner {
+                    self.retry_view(at, island, window, cx);
+                }
+            }
             Msg::Recovery(reply) => {
                 self.recovered(reply, Some(window), cx);
                 cx.notify();
@@ -171,6 +176,7 @@ impl Bridge {
                     self.owners.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.views.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.drawn.borrow_mut().retain(|at, _| at.plugin != plugin);
+                    self.bodies.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.pending_banners.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.faces_gone(&plugin);
                     self.popups_gone(&plugin, cx);
@@ -201,6 +207,9 @@ impl Bridge {
     }
 
     pub(super) fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {
+        if at.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
+            return;
+        }
         let Some((view, _)) = self.face(&at).filter(|(view, _)| view.entity_id() == source) else { return };
         if self.failed.borrow().contains(&at) {
             if let Event::Press { act, .. } | Event::Act(act) = event {
