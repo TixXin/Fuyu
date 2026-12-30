@@ -1,0 +1,99 @@
+[
+  {
+    "file": "src/fuyu/app/fuyu/src/app/first.rs",
+    "rule": "unbounded",
+    "reason": "只装首次安装和恢复这一页的操作、市场和开关的变化，都是不带大块数据的枚举；收的一边不等网络，安装另开任务跑"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/app/island.rs",
+    "rule": "unbounded",
+    "reason": "用户拖完一次大小或改一次栏目才有一条，拖的过程中不发"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/main.rs",
+    "rule": "unbounded",
+    "reason": "主程序的事件总线，发的是点击、开关、窗口和托盘变化这类偶尔才有的事，发的一边有系统回调，不能等；界面线程一直在取"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/offer/cleanup.rs",
+    "rule": "unbounded",
+    "reason": "预览一个插件包才有一条，内容是一个临时文件夹的句柄，后台收到就删"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/pins/mod.rs",
+    "rule": "unbounded",
+    "reason": "除了换显示器和放掉贴图，每条都等到回执才算完，贴图只传路径不传像素"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/plugins/bridge.rs",
+    "rule": "unbounded",
+    "reason": "待改：内核的消息都从这里进界面线程，插件日志整行、列表整份都在里面，界面线程卡住时没有上限；现在只靠插件唤醒限速压着，改成同一处只留最新一条后删掉这一条"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/plugins/home/save.rs",
+    "rule": "unbounded",
+    "count": 2,
+    "reason": "用户改一次主页布局才有一条，布局用 Arc 共用一份；存储就绪前最多攒下这段时间里手动改的几次，就绪后马上写完"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/plugins/popups.rs",
+    "rule": "unbounded",
+    "reason": "插件开关和改窗口的请求，每条都等回执；内核让每个插件同时最多有 limits.in_flight（64）个没答完的调用"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/plugins/popups/edge/monitor.rs",
+    "rule": "unbounded",
+    "reason": "只有显示器变化和电脑唤醒才发，不带数据，窗口关掉就一起没了"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/plugins/popups/taskbar.rs",
+    "rule": "unbounded",
+    "reason": "只有显示器列表变化才发，一条是几块屏的信息，窗口关掉就一起没了"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/plugins/recovery.rs",
+    "rule": "unbounded",
+    "reason": "插件界面开画和画完各一条，同时只画一个，后面的在 Recovery.waiting 里排"
+  },
+  {
+    "file": "src/fuyu/app/fuyu/src/waiting.rs",
+    "rule": "unbounded",
+    "reason": "只在等旧版退出时用，等到或者不等了进程就换掉"
+  },
+  {
+    "file": "src/fuyu/app/kernel/src/unit/mod.rs",
+    "rule": "unbounded",
+    "reason": "每个插件一条信箱，收到就分拣：请求进 queue 有 limits.queued 上限，超了退回 busy；分段回复先拿 parts::Budget 的 16 MB 名额才能进来"
+  },
+  {
+    "file": "src/fuyu/app/sandbox/src/serve/mod.rs",
+    "rule": "unbounded",
+    "count": 2,
+    "reason": "主程序对每个插件一次只发一轮，上一轮答完才有下一轮，所以每个插件最多压着一轮"
+  },
+  {
+    "file": "src/fuyu/app/shell/native/src/win/browsers.rs",
+    "rule": "global-growth",
+    "reason": "第一次用时读一遍本机装的浏览器，之后只读不加"
+  },
+  {
+    "file": "src/fuyu/app/shell/settings/src/fresh/general/restoration.rs",
+    "rule": "unbounded",
+    "reason": "用户在恢复那一栏点一次才有一条，离开设置就一起没了"
+  },
+  {
+    "file": "src/fuyu/app/shell/settings/src/fresh/topics.rs",
+    "rule": "unbounded",
+    "reason": "只有系统权限变了才发，内容是空的，离开权限页就停"
+  },
+  {
+    "file": "src/fuyu/app/system/capture/src/screen/mac.rs",
+    "rule": "global-growth",
+    "reason": "记上一次的显示器列表，每次整份换掉，长度就是接着的显示器数"
+  },
+  {
+    "file": "src/fuyu/app/system/integration/src/osd/win.rs",
+    "rule": "global-growth",
+    "reason": "一个系统事件钩子一条，Drop 时从表里删掉再解除钩子"
+  }
+]

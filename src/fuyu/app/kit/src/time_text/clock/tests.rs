@@ -3,11 +3,11 @@ use super::*;
 const NOON: u64 = 1_785_000_000_000;
 
 fn text(clock: &Clock, now: u64, lang: Lang) -> String {
-    clock.read(now, lang, &TimeZone::UTC).text
+    clock.read(now, lang, &TimeZone::UTC, false).text
 }
 
 fn next(clock: &Clock, now: u64) -> Option<u64> {
-    clock.read(now, Lang::Zh, &TimeZone::UTC).next.map(|wait| u64::try_from(wait.as_millis()).unwrap())
+    clock.read(now, Lang::Zh, &TimeZone::UTC, false).next.map(|wait| u64::try_from(wait.as_millis()).unwrap())
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn a_twelve_hour_face_counts_noon_and_midnight_as_twelve() {
 fn only_words_that_depend_on_the_system_are_looked_at_again() {
     assert!(Clock::At { at: 0, zone: None }.follows_system(0));
     assert!(Clock::Now { zone: None }.follows_system(0));
-    assert!(Clock::Ago(0).follows_system(7 * DAY));
+    assert!(!Clock::Ago(0).follows_system(7 * DAY));
     assert!(!Clock::Ago(0).follows_system(DAY));
     assert!(!Clock::Countdown(DAY).follows_system(0));
     assert!(!Clock::Held(DAY).follows_system(0));

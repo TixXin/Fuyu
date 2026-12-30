@@ -1,3 +1,5 @@
+mod retry;
+
 use app_shell_core::tray::{Deed, TrayStyle};
 use gpui::{SharedString, TestAppContext};
 

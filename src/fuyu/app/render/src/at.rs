@@ -1,12 +1,12 @@
-use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc};
+use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc, sync::Arc};
 
-use app_kit::{Live, form::Form, icon::IconSource, image::Trouble, image_viewer::ImageViewer, input::Input, table::Table, textarea::{Pasted, Textarea}, timeline::Timeline};
+use app_kit::{Live, form::Form, icon::IconSource, image::Trouble, image_viewer::ImageViewer, input::Input, slider::{SlideEvent, SlidePhase}, table::Table, textarea::{Pasted, Textarea}, timeline::Timeline};
 use fuyu_api::UserAct;
 use fuyu_view::{Action, Node};
 use gpui::{App, Entity, SharedString, Task};
 use serde_json::Value;
 
-use crate::{event::{Event, Writers}, kept::{Shown, Typed, Typing}};
+use crate::{event::{DriveValue, Event, Writers}, kept::{Shown, Typed, Typing}};
 
 type Svgs = Box<dyn Fn(&str) -> Option<IconSource>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
@@ -34,6 +34,8 @@ pub(crate) struct Shared {
 
 #[derive(Default)]
 pub(crate) struct Drawn {
+    pub menus: crate::kept::Menus,
+    pub read_presses: crate::page::read_press::ReadPresses,
     pub chats: HashMap<String, Entity<app_kit::chat::Chat>>,
     pub inputs: HashMap<String, Entity<Input>>,
     pub forms: HashMap<usize, Entity<Form>>,
@@ -48,6 +50,17 @@ pub(crate) struct Drawn {
 }
 
 impl Shared {
+    pub fn set_read(&self, read: bool) -> bool {
+        let unread = !read;
+        if self.unread.replace(unread) == unread {
+            return false;
+        }
+        if unread {
+            self.drawn.borrow_mut().read_presses.revoke();
+        }
+        true
+    }
+
     pub fn act(&self, action: &Action, list: Option<String>, row: Option<String>, value: Option<Value>) {
         if !self.still && !action.is_empty() {
             (self.send)(Event::Act(UserAct::new(action.clone()).with_list(list).with_row(row).with_value(value)));
@@ -59,12 +72,13 @@ impl Shared {
 pub(crate) struct At {
     pub shared: Rc<Shared>,
     pub row: Option<(SharedString, SharedString)>,
+    pub menu_cell: Option<SharedString>,
     pub still: bool,
 }
 
 impl At {
     pub fn top(shared: &Rc<Shared>) -> Self {
-        Self { shared: Rc::clone(shared), row: None, still: shared.still }
+        Self { shared: Rc::clone(shared), row: None, menu_cell: None, still: shared.still }
     }
 
     fn place(&self) -> (Option<String>, Option<String>) {
@@ -113,8 +127,25 @@ impl At {
         }
         let channel = self.shared.drawn.borrow().writers.ticket(slot).cloned();
         if let Some(channel) = channel {
-            (self.shared.send)(Event::Drive { channel, value, final_value });
+            (self.shared.send)(Event::Drive { channel, value: DriveValue::Form(value), final_value });
         }
+    }
+
+    pub fn slide(&self, slot: SharedString) -> Option<impl Fn(SlideEvent) + use<>> {
+        if self.still {
+            return None;
+        }
+        let channel = self.shared.drawn.borrow().writers.ticket(&slot)?.clone();
+        let shared = self.shared.clone();
+        Some(move |event: SlideEvent| {
+            if shared.drawn.borrow().writers.ticket(&slot).is_some_and(|current| Arc::ptr_eq(current, &channel)) {
+                (shared.send)(Event::Drive {
+                    channel: channel.clone(),
+                    value: DriveValue::Slide(event),
+                    final_value: event.phase == SlidePhase::Commit,
+                });
+            }
+        })
     }
 
     pub fn link(&self, url: &str) {

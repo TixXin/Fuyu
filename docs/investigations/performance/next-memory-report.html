@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>Fuyu Next 内存优化报告</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1080px;margin:0 auto;padding:48px 44px 40px;background:#f7f7f5;color:#1c1c1a;font:25px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+h1{font-size:46px;line-height:1.25;font-weight:700}
+.lead{margin-top:14px;font-size:27px;color:#4b4b47}
+section{margin-top:28px;background:#fff;border-radius:22px;padding:30px 34px}
+h2{font-size:30px;margin-bottom:18px}
+.row{margin-top:20px}.row:first-of-type{margin-top:0}
+.name{display:flex;justify-content:space-between;font-size:26px;font-weight:600}
+.name span{color:#0b6b57}
+.bar{display:flex;align-items:center;gap:14px;margin-top:8px;font-size:23px;font-variant-numeric:tabular-nums}
+.bar em{font-style:normal;width:58px;color:#6b6b66;flex:none}
+.bar i{display:block;height:28px;border-radius:6px;flex:none}
+.old{background:#c9c8c2}.new{background:#15967a}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:22px;color:#6b6b66;font-weight:500;padding:0 12px 10px 0}
+td{padding:13px 12px 13px 0;border-top:1px solid #ebeae6;vertical-align:top}
+td:not(:first-child),th:not(:first-child){text-align:right;white-space:nowrap}
+.left td,.left th{text-align:left!important;white-space:normal!important}
+ul{padding-left:28px}li{margin-top:9px}li:first-child{margin-top:0}
+small{display:block;margin-top:16px;font-size:21px;color:#6b6b66;line-height:1.5}
+.ask b{color:#9a4a00}
+footer{margin-top:24px;font-size:20px;color:#6b6b66}
+</style>
+<h1>Fuyu Next 内存优化报告</h1>
+<p class="lead">Mac 上三种状态的占用都降了一半左右。省下的主要是显卡内存：岛没有变化时也一直在重画，系统收不回去。</p>
+<section><h2>Mac 改前和改后</h2>
+<div class="row"><div class="name">岛收起，静置<span>少 62 MB 以上</span></div><div class="bar"><em>改前</em><i class="old" style="width:329px"></i>119–139 MB</div><div class="bar"><em>改后</em><i class="new" style="width:158px"></i>57 MB</div></div>
+<div class="row"><div class="name">设置窗口开着<span>少 128 MB</span></div><div class="bar"><em>改前</em><i class="old" style="width:750px"></i>271 MB</div><div class="bar"><em>改后</em><i class="new" style="width:396px"></i>143 MB</div></div>
+<div class="row"><div class="name">关掉设置 12 秒后<span>少 92 MB</span></div><div class="bar"><em>改前</em><i class="old" style="width:446px"></i>161 MB</div><div class="bar"><em>改后</em><i class="new" style="width:191px"></i>69 MB</div></div>
+<small>同一台 Mac、同一份设置、同样的步骤，都用开发版量主进程。第一条灰色画的是 119。</small></section>
+<section><h2>你装着的正式版（还没更新）</h2><table>
+<tr><th></th><th>现在</th><th>最高到过</th><th>目标</th></tr>
+<tr><td>Mac</td><td>142 MB</td><td>464 MB</td><td>180 MB</td></tr>
+<tr><td>Windows</td><td>84 MB，另有显存 39 MB</td><td>218 MB</td><td>200 MB</td></tr></table>
+<small>放着约半小时都没有往上涨。改后的安装包两边都还没量，要先出新包。</small></section>
+<section><h2>主要改了什么</h2><table class="left">
+<tr><th style="width:44%">改的地方</th><th>效果</th></tr>
+<tr><td>岛没变化就不再重画</td><td>系统能收回约 50 MB 显卡内存</td></tr>
+<tr><td>静止 2 秒后还掉多余的画面缓冲</td><td>岛约 28 MB，设置窗口约 50 MB</td></tr>
+<tr><td>壁纸和材质图按显示大小来读</td><td>34.5 → 19.8 MB，峰值 119 → 19 MB</td></tr>
+<tr><td>设置搜索的拼音词典</td><td>4.9 MB → 75 KB</td></tr>
+<tr><td>更新包、截图、大图分块处理</td><td>瞬间冲高的那一下明显变小</td></tr>
+<tr><td>消息、日志、通知登记加上限</td><td>这几样不会再越积越多</td></tr></table>
+<small>后四行按文件和图片大小推算，没有逐项实测。共查出 84 处，核实成立 81 处，值得改的 47 处。</small></section>
+<section><h2>以后怎么守住</h2><ul>
+<li>一条命令量内存，和存好的基线比，超了就报</li>
+<li>检查脚本会拦住没有上限的写法</li>
+<li>新增两份新版技能，并订正了开发规范，写明踩到新坑时该改哪份文件</li></ul></section>
+<section class="ask"><h2>等你定的</h2><ul>
+<li><b>要不要出新安装包</b>，两台机器装上复测</li>
+<li><b>收起时把岛的窗口也缩小</b>：Mac 再省约 14 MB，展开第一帧可能闪</li>
+<li><b>打开 Mac 的省内存开关</b>：再省 5–25 MB，苹果没有写进说明</li></ul></section>
+<section><h2>还没验的</h2><ul>
+<li>自动测试还没跑，已交给正在做整测的会话</li>
+<li>岛的开合手感、Windows 上的画面，还没在真机上看</li></ul></section>
+<footer>2026-12-30　数据来自本机实测；代码已提交在本地 main，还没推上去</footer></html>

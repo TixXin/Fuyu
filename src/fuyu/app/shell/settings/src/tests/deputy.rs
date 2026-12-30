@@ -82,6 +82,8 @@ fn choose(cx: &mut VisualTestContext, form: &Entity<Form>, key: &str, chosen: &s
 fn choosing_and_turning_off_reach_the_source(cx: &mut TestAppContext) {
     let (told, form, cx) = show(cx, able(), Vec::new());
     choose(cx, &form, deputy::KEY, "@fuyu/phone");
+    assert!(told.take().is_empty());
+    super::screen::press(cx, gpui::Role::Button, "Allow");
     assert_eq!(told.take(), [Said::Deputy(Some("@fuyu/phone".into()))]);
     form.update(cx, |_, cx| cx.emit(FormEvent::Press(deputy::OFF.into())));
     cx.run_until_parked();
@@ -93,6 +95,8 @@ fn a_refused_choice_is_said_and_read_back(cx: &mut TestAppContext) {
     let (told, form, cx) = show(cx, able(), Vec::new());
     *lock(&told.refuses) = true;
     choose(cx, &form, deputy::KEY, "@fuyu/phone");
+    assert!(told.take().is_empty());
+    super::screen::press(cx, gpui::Role::Button, "Allow");
     assert!(has(cx, "Not saved. The disk is full"));
     let kept = form.read_with(cx, |form, _| form.value(deputy::KEY));
     assert_eq!(kept, Some(Value::Text("".into())));
@@ -118,6 +122,16 @@ fn an_agent_is_asked_about_only_when_two_could_take_it() {
     let section = deputy::section(&none, &[], &[shared(2)], Lang::En).unwrap();
     assert_eq!(section.fields.len(), 1);
     assert_eq!(section.fields[0].key.as_ref(), "hooks:claude");
+    assert_eq!(section.fields[0].title.as_ref(), "Who handles Claude Code approvals");
+    let mut empty = shared(2);
+    empty.taker = None;
+    let empty_section = deputy::section(&none, &[], &[empty], Lang::En).unwrap();
+    let Control::Select { options, value, .. } = &empty_section.fields[0].control else {
+        panic!("not a select");
+    };
+    assert_eq!(value.as_ref(), "");
+    assert_eq!(options[0].id.as_ref(), "");
+    assert_eq!(options[0].label.as_ref(), "None");
 }
 
 #[gpui::test]
@@ -175,16 +189,21 @@ fn letting_a_phone_allow_reaches_the_source_and_nothing_else_does_it(cx: &mut Te
     let (told, shown, cx) = show_with(cx, facts, Target::Page(PROVIDERS), 980.0);
     let form = shown.read_with(cx, |shown, _| shown.form());
     assert_eq!(told.take(), []);
-    for on in [true, false] {
-        let (key, value) = ("phone-allows:AAAA".into(), Value::Flag(on));
-        form.update(cx, |_, cx| cx.emit(FormEvent::Change { key, value }));
-        cx.run_until_parked();
-        assert_eq!(told.take(), [Said::Phone("AAAA".into(), on)]);
-    }
+    let (key, value) = ("phone-allows:AAAA".into(), Value::Flag(true));
+    form.update(cx, |_, cx| cx.emit(FormEvent::Change { key, value }));
+    cx.run_until_parked();
+    assert!(told.take().is_empty());
+    super::screen::press(cx, gpui::Role::Button, "Allow");
+    assert_eq!(told.take(), [Said::Phone("AAAA".into(), true)]);
+    let (key, value) = ("phone-allows:AAAA".into(), Value::Flag(false));
+    form.update(cx, |_, cx| cx.emit(FormEvent::Change { key, value }));
+    cx.run_until_parked();
+    assert_eq!(told.take(), [Said::Phone("AAAA".into(), false)]);
     *lock(&told.refuses) = true;
     let (key, value) = ("phone-allows:AAAA".into(), Value::Flag(true));
     form.update(cx, |_, cx| cx.emit(FormEvent::Change { key, value }));
     cx.run_until_parked();
+    super::screen::press(cx, gpui::Role::Button, "Allow");
     let kept = form.read_with(cx, |form, _| form.value("phone-allows:AAAA"));
     assert_eq!(kept, Some(Value::Flag(false)));
 }

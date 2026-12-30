@@ -1,6 +1,6 @@
 ---
 name: fuyu-motion
-description: ALWAYS invoke BEFORE adding or changing motion in the Fuyu UI - a CSS transition, animation or @keyframes, a duration or easing curve, a TS timer that waits for an animation to end, the island open/close presets, or prefers-reduced-motion handling - including a one-line duration or curve tweak. Do NOT write transition, animation, cubic-bezier or @keyframes without loading this skill first. Do NOT invoke for colour, layout or copy changes that touch no motion, or for promo videos (fuyu-video). 触发：加个动画、加过渡、淡入淡出、弹出来要有动画、改一下动画、动画太慢、动画太快、调时长、换曲线、缓动、回弹、Q 弹、开合动画、加 keyframes、呼吸灯、转圈、减少动画、动画发虚、文字抖。
+description: ALWAYS invoke BEFORE adding or changing motion in the Fuyu UI - a CSS transition, animation or @keyframes, a duration or easing curve, a TS timer that waits for an animation to end, the island open/close presets, or prefers-reduced-motion handling - including a one-line duration or curve tweak. Do NOT write transition, animation, cubic-bezier or @keyframes without loading this skill first. Do NOT invoke for colour, layout or copy changes that touch no motion, for the pure Rust app under src/fuyu/ (fuyu-next), or for promo videos (fuyu-video). 触发：加个动画、加过渡、淡入淡出、弹出来要有动画、改一下动画、动画太慢、动画太快、调时长、换曲线、缓动、回弹、Q 弹、开合动画、加 keyframes、呼吸灯、转圈、减少动画、动画发虚、文字抖。
 ---
 
 # 给界面加或改动画

@@ -1,5 +1,5 @@
 mod rows;
-
+mod actions;
 use std::time::{Duration, Instant};
 
 use app_kernel::{Patience, Preferences, Why};
@@ -106,9 +106,9 @@ fn the_settings_window_without_an_island_round_trips_input_and_closes_its_page(c
     let at = At::new("@demo/one", Point::Settings, "sample");
     let host = At::new("@demo/two", Point::Settings, "sample");
     until(cx, |_| bridge.element(&at).is_some() && bridge.element(&host).is_some());
-    let stale = bridge.element(&at).unwrap().entity_id();
+    let kept_page = bridge.element(&at).unwrap().entity_id();
     cx.update(|_, cx| settings.update(cx, |settings, cx| settings.reload(cx)));
-    until(cx, |_| bridge.element(&at).is_some_and(|page| page.entity_id() != stale) && bridge.element(&host).is_some());
+    until(cx, |_| bridge.element(&at).is_some_and(|page| page.entity_id() == kept_page) && bridge.element(&host).is_some());
     let first = bridge.element(&at).unwrap();
     let second = bridge.element(&host).unwrap();
     assert_ne!(first.entity_id(), second.entity_id());
@@ -211,6 +211,10 @@ fn editor() -> fake::Act {
             Inbound::Act { surface, act, .. } => {
                 out.state = act.value.clone().unwrap_or_default();
                 out.said.push(Outbound::Changed { surface: surface.clone(), list: None });
+            }
+            Inbound::Command { id, input: Some(message), .. } => {
+                out.said.push(serde_json::from_value(message.clone()).unwrap());
+                out.done(*id, Value::Null);
             }
             _ => {}
         }
@@ -317,10 +321,16 @@ impl Pair {
         }).collect()
     }
 
+    fn pending_edit(&self, surface: fuyu_api::Surface, edit: Edit) -> News {
+        let message = Outbound::Edit { surface, key: "label".into(), edit };
+        self.runtime.block_on(self.world.kernel.command(ID, "edit", Some(json!(message)))).unwrap();
+        let mut news = fake::lock(&self.world.news);
+        let index = news.iter().position(|msg| matches!(msg, News::Edit { .. })).unwrap();
+        news.remove(index)
+    }
+
     fn edit(&self, text: &str) {
-        self.teller.news(News::Edit {
-            plugin: ID.into(), surface: self.at.surface.clone(), key: "label".into(), edit: Edit::Set(text.into()),
-        });
+        self.teller.news(self.pending_edit(self.at.surface.clone(), Edit::Set(text.into())));
     }
 
     fn finish(self) {
@@ -340,9 +350,7 @@ fn old_first_same_block_keeps_both_inputs_and_the_last_visible_copy(cx: &mut Tes
     let mut other = pair.at.clone();
     other.surface.instance = Some("1".into());
     assert!(pair.bridge.element(&other).is_none());
-    pair.teller.news(News::Edit {
-        plugin: ID.into(), surface: other.surface, key: "label".into(), edit: Edit::Clear,
-    });
+    pair.teller.news(pair.pending_edit(other.surface, Edit::Clear));
     cx.run_until_parked();
     assert_eq!(cx.update(|cx| label(&a, cx)), "initial");
     pair.edit("before");
@@ -383,9 +391,8 @@ fn old_first_same_block_keeps_both_inputs_and_the_last_visible_copy(cx: &mut Tes
         let input = a.read(cx).input("label").unwrap();
         input.update(cx, |_, cx| cx.emit(InputSent::Entered("stale".into())));
     });
-    cx.run_until_parked();
+    pair.wait(cx, |cx| label(&b, cx) == "late");
     new.update(cx, |_, window, cx| {
-        assert_eq!(label(&b, cx), "initial");
         assert!(b.read(cx).input("label").unwrap().read(cx).is_focused(window, cx));
         window.remove_window();
     }).unwrap();
@@ -640,17 +647,107 @@ fn repeated_windows_cannot_accept_edits_or_submits_from_a_previous_owner(cx: &mu
                 let old = previous.read(cx).input("label").unwrap();
                 old.update(cx, |_, cx| cx.emit(InputSent::Entered("expired".into())));
             });
-            cx.run_until_parked();
-            assert_eq!(cx.update(|cx| label(&page, cx)), "initial");
+            pair.wait(cx, |cx| label(&page, cx) == "old reply");
         }
+        let late = pair.pending_edit(pair.at.surface.clone(), Edit::Clear);
         closed.push(page);
         next.update(cx, |_, window, _| window.remove_window()).unwrap();
         visibility.push(false);
         pair.wait(cx, |_| pair.visibility() == visibility);
+        pair.teller.news(late);
+        cx.run_until_parked();
+        let kept = if closed.len() == 1 { "initial" } else { "old reply" };
+        assert_eq!(cx.update(|cx| label(closed.last().unwrap(), cx)), kept);
         assert!(pair.bridge.element(&pair.at).is_none());
         assert!(!pair.bridge.active(&pair.at));
     }
     assert!(!pair.messages().iter().any(|msg| matches!(msg, Inbound::Act { .. })));
+    pair.finish();
+}
+
+#[gpui::test]
+fn queued_edits_cannot_overwrite_a_same_version_replacement_or_restart(cx: &mut TestAppContext) {
+    use fuyu_api::PluginRuntime::{Node, Rust};
+
+    for (before, after) in [(Rust, Rust), (Rust, Node), (Node, Rust), (Node, Node)] {
+        let package = |world: &fake::World, name: &str, kind: fuyu_api::PluginRuntime| {
+            world.fakes.script(name, editor);
+            let manifest = format!("runtime = \"{}\"\n{DECLARATION}", kind.as_str());
+            let folder = world.package(ID, "1.0.0", name, &manifest);
+            if kind == Node {
+                world.fakes.node.store(true, std::sync::atomic::Ordering::SeqCst);
+                std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+            }
+            folder
+        };
+        let pair = Pair::with_package(cx, |world| package(world, "first", before));
+        let handle = pair.second(cx);
+        let id = handle.window_id();
+        let kernel = &pair.world.kernel;
+        for restart in [false, true] {
+            let previous = pair.page(id).unwrap();
+            let clear = pair.pending_edit(pair.at.surface.clone(), Edit::Clear);
+            let replace = pair.pending_edit(pair.at.surface.clone(), Edit::Set("expired".into()));
+            if restart {
+                pair.runtime.block_on(kernel.turn_off(ID, Why::User)).unwrap();
+                pair.wait(cx, |_| pair.bridge.settings_views.at(&pair.at).is_empty());
+                pair.runtime.block_on(kernel.turn_on(ID)).unwrap();
+            } else {
+                let folder = package(&pair.world, "next", after);
+                pair.runtime.block_on(kernel.install(folder, false, Patience::User)).unwrap();
+                pair.wait(cx, |_| pair.bridge.settings_views.at(&pair.at).is_empty());
+            }
+            pair.runtime.block_on(pair.world.up(ID));
+            let entry = pair.entry();
+            handle.update(cx, |second, window, cx| second.show(vec![entry], window, cx)).unwrap();
+            pair.wait(cx, |_| pair.page(id).is_some());
+            let current = pair.page(id).unwrap();
+            assert_ne!(previous.entity_id(), current.entity_id());
+            pair.edit("current");
+            pair.wait(cx, |cx| label(&current, cx) == "current");
+            for late in [clear, replace] {
+                pair.teller.news(late);
+                cx.run_until_parked();
+                assert_eq!(cx.update(|cx| label(&current, cx)), "current");
+            }
+            pair.edit("next");
+            pair.wait(cx, |cx| label(&current, cx) == "next");
+        }
+        handle.update(cx, |_, window, _| window.remove_window()).unwrap();
+        cx.run_until_parked();
+        pair.finish();
+    }
+}
+
+#[gpui::test]
+fn a_plugin_window_ignores_the_previous_runs_clear(cx: &mut TestAppContext) {
+    use app_shell_ui::{Island, Room};
+
+    let point = r#"points = [{kind="plugin-window/v1", id="main", window="normal", title={zh="窗", en="Window"}}]"#;
+    let pair = Pair::with_package(cx, |world| {
+        world.fakes.script("editor", editor);
+        world.package(ID, "1.0.0", "editor", point)
+    });
+    let at = At::new(ID, Point::Window, "main");
+    let late = pair.pending_edit(at.surface.clone(), Edit::Clear);
+    pair.runtime.block_on(pair.world.install(ID, "editor", point));
+    let (bridge, teller) = Bridge::new(false);
+    let host = bridge.clone();
+    let island = cx.add_window(move |_, _| {
+        Island::new(host, Default::default(), Default::default(), Room { width: 1000.0, height: 700.0 })
+    });
+    cx.update(|cx| bridge.feed(island, cx));
+    teller.ready(pair.world.kernel.clone());
+    cx.run_until_parked();
+    cx.update(|cx| bridge.open_popup(ID, "main", None, cx));
+    pair.wait(cx, |cx| bridge.element(&at).is_some_and(|page| page.read(cx).input("label").is_some()));
+    let page = bridge.element(&at).unwrap();
+    teller.news(pair.pending_edit(at.surface.clone(), Edit::Set("current".into())));
+    pair.wait(cx, |cx| label(&page, cx) == "current");
+    teller.news(late);
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| label(&page, cx)), "current");
+    cx.update(|cx| bridge.popups_gone(&at.plugin, cx));
     pair.finish();
 }
 
@@ -693,7 +790,8 @@ fn a_page_jumped_to_keeps_hearing_the_plugin_after_the_window_reads_again(cx: &m
             pair.edit(text);
             pair.wait(cx, |cx| label(&page, cx) == text);
             handle.update(cx, |settings, _, cx| settings.reload(cx)).unwrap();
-            pair.wait(cx, |_| pair.page(id).is_some_and(|now| now.entity_id() != page.entity_id()));
+            cx.run_until_parked();
+            assert_eq!(pair.page(id).map(|now| now.entity_id()), Some(page.entity_id()));
         }
         handle.update(cx, |_, window, _| window.remove_window()).unwrap();
         cx.run_until_parked();

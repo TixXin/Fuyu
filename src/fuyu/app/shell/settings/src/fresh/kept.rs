@@ -1,4 +1,6 @@
-use std::{collections::HashMap, path::PathBuf};
+mod patch;
+
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use app_kernel::{PluginRecord, PluginState, PluginStates, Status};
 use app_kit::form::Value;
@@ -6,10 +8,13 @@ use app_shell_core::{
     bar::items::Placement,
     desktop::{cards::Card, settings::Saved},
     pages::layout::{Dock, PageLayout},
-    settings::IslandSettings,
+    settings::{IslandSettings, LookSettings},
+    tray::TraySettings,
+    wing::WingSettings,
 };
 
 use super::{FreshSettings, known::Known};
+use self::patch::{edit_bar_items, edit_page_seat, edit_part};
 use crate::{
     DesktopSave, Facts, Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray,
     writes::Write, wings,
@@ -90,6 +95,9 @@ impl Known {
         seat(&mut self.island.layout, page);
         let page = page.to_owned();
         Box::new(move |source: &dyn Source| {
+            if let Some(desk) = source.review_desk() {
+                return edit_page_seat(&desk.kept, &page, hidden, dock);
+            }
             let mut now = read(source.island())?;
             seat(&mut now.layout, &page);
             source.set_island(&now)
@@ -97,12 +105,14 @@ impl Known {
     }
 
     pub(super) fn keep(&mut self, key: &str, value: &Value) -> Option<Write> {
-        if super::topics::gestures::handles(key) || super::topics::docks::handles(key) {
+        if super::topics::gestures::handles(key) || super::topics::docks::handles(key)
+            || super::topics::wheel::handles(key)
+        {
             return None;
         }
         let (name, new) = (key.to_owned(), value.clone());
         if key.starts_with(row::PREFIX) {
-            let facts = self.facts.clone();
+            let facts = Arc::clone(&self.facts);
             if key == "island/layout.pages" {
                 let from = self.island.clone();
                 if !island::store(&mut self.island, &facts, key, value) {
@@ -125,6 +135,11 @@ impl Known {
             }
             return island::store(&mut self.island, &facts, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "island", IslandSettings::cleaned, move |now| {
+                            island::store(now, &facts, &name, &new)
+                        });
+                    }
                     let mut now = read(source.island())?;
                     island::store(&mut now, &facts, &name, &new);
                     source.set_island(&now)
@@ -132,9 +147,17 @@ impl Known {
             });
         }
         if key.starts_with(look::PREFIX) {
-            let mut now = self.look.shown.clone();
+            let before = self.look.shown.clone();
+            let mut now = before.clone();
             return look::store(&mut now, key, value).then(|| {
+                self.look.shown = now.clone();
+                self.look.preview(&before, &now);
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "look", LookSettings::cleaned, move |now| {
+                            look::store(now, &name, &new)
+                        });
+                    }
                     let mut now = read(source.look())?;
                     look::store(&mut now, &name, &new);
                     source.set_look(&now)
@@ -148,6 +171,11 @@ impl Known {
             let cards = self.tray_cards.clone();
             return tray::store(&mut self.tray, &cards, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "tray", TraySettings::cleaned, move |now| {
+                            tray::store(now, &cards, &name, &new)
+                        });
+                    }
                     let mut now = read(source.tray())?;
                     tray::store(&mut now, &cards, &name, &new);
                     source.set_tray(&now)
@@ -157,6 +185,11 @@ impl Known {
         if key.starts_with(wings::PREFIX) {
             return wings::store(&mut self.wings, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "wings", WingSettings::cleaned, move |now| {
+                            wings::store(now, &name, &new)
+                        });
+                    }
                     let mut now = read(source.wings())?;
                     wings::store(&mut now, &name, &new);
                     source.set_wings(&now)
@@ -166,6 +199,11 @@ impl Known {
         if key.starts_with(mac::PREFIX) {
             return mac::store(&mut self.mac, key, value).then(|| {
                 Box::new(move |source: &dyn Source| {
+                    if let Some(desk) = source.review_desk() {
+                        return edit_part(&desk.kept, "mac", |now| now, move |now| {
+                            mac::store(now, &name, &new)
+                        });
+                    }
                     let mut now = read(source.mac())?;
                     mac::store(&mut now, &name, &new);
                     source.set_mac(&now)
@@ -203,6 +241,26 @@ impl Known {
             _ => None,
         });
         Widgets { saved: self.desktop.clone(), owner }
+    }
+
+    pub(super) fn remove_desktop_card(&mut self, id: &str) -> Option<Write> {
+        let original = self.desktop.clone();
+        let card = original.cards.get(id)?.clone();
+        let mut proposed = original.clone();
+        proposed.cards.remove(id)?;
+        let expected = match self.providers.get(&card.plugin) {
+            Some(Provider::Installed(owner)) => {
+                app_kernel::PluginStates::from([(card.plugin.clone(), PluginRecord::Installed(owner.clone()))])
+            }
+            Some(Provider::Absent) => app_kernel::PluginStates::new(),
+            None => return Some(Box::new(|_| settled(DesktopSave::Conflict))),
+        };
+        self.desktop = proposed.clone();
+        let id = id.to_owned();
+        Some(Box::new(move |source: &dyn Source| {
+            read(source.desktop())?;
+            settled(source.set_desktop_card_from(&original, &proposed, &id, &expected)?)
+        }))
     }
 
     pub(super) fn put_widgets(&mut self, key: &str, before: &Widgets) -> Option<Write> {
@@ -289,6 +347,9 @@ impl Known {
     pub(super) fn keep_bar(&mut self, items: Vec<Placement>) -> Write {
         self.island.bar_items.clone_from(&items);
         Box::new(move |source: &dyn Source| {
+            if let Some(desk) = source.review_desk() {
+                return edit_bar_items(&desk.kept, &items);
+            }
             let mut now = read(source.island())?;
             now.bar_items = items;
             source.set_island(&now)
@@ -296,24 +357,23 @@ impl Known {
     }
 
     fn use_proxy(&mut self) -> Result<Write, crate::Word> {
-        let next = self.draft.checked()?;
+        let next = self.draft.checked_keeping(&self.proxy)?;
         self.draft = Draft::of(&next);
         self.proxy = next.clone();
         Ok(Box::new(move |source| source.set_proxy(&next)))
     }
 
-    pub(super) fn keep_proxy(&mut self, key: &str, value: &Value) -> Option<Write> {
+    pub(super) fn keep_proxy(&mut self, key: &str, value: &Value) -> Result<Option<Write>, crate::Word> {
         if key == proxy::PASSWORD {
-            let Value::Text(text) = value else { return None };
+            let Value::Text(text) = value else { return Ok(None) };
             let password = Some(text.to_string()).filter(|text| !text.is_empty());
-            self.facts.proxy_password = Some(password.is_some());
-            return Some(Box::new(move |source| source.set_proxy_password(password.as_deref()).map(|()| None)));
+            return Ok(Some(Box::new(move |source| source.set_proxy_password(password.as_deref()).map(|()| None))));
         }
         let before = self.draft.mode;
         if !self.draft.take(key, value) || self.draft.mode == before || self.draft.mode == proxy::ProxyMode::Manual {
-            return None;
+            return Ok(None);
         }
-        self.use_proxy().ok()
+        self.use_proxy().map(Some)
     }
 
     pub(super) fn swap_proxy(&mut self, proxy: proxy::Proxy) -> Write {
@@ -322,8 +382,28 @@ impl Known {
         Box::new(move |source| source.set_proxy(&proxy))
     }
 
-    pub(super) fn save_proxy(&mut self) -> Result<Write, crate::Word> {
-        self.use_proxy()
+    pub(super) fn save_proxy(&self, password: Option<String>) -> Result<(proxy::Proxy, Write), crate::Word> {
+        let next = self.draft.checked_keeping(&self.proxy)?;
+        let had_password = self.facts.proxy_password == Some(true);
+        let saved = next.clone();
+        let password = password.filter(|text| !text.is_empty());
+        let write: Write = Box::new(move |source| {
+            if let Some(password) = password.as_deref() {
+                source.set_proxy_password(Some(password))?;
+                match source.set_proxy(&saved) {
+                    Ok(aside) => Ok(aside),
+                    Err(why) => {
+                        if !had_password {
+                            let _ = source.set_proxy_password(None);
+                        }
+                        Err(why)
+                    }
+                }
+            } else {
+                source.set_proxy(&saved)
+            }
+        });
+        Ok((next, write))
     }
 
     pub(super) fn same_draft(&mut self, before: &Self) {
@@ -335,13 +415,14 @@ impl Known {
 
 impl FreshSettings {
     pub(super) fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
-        if key.starts_with(proxy::PREFIX) { self.known.keep_proxy(key, value) } else { self.known.keep(key, value) }
+        if key.starts_with(proxy::PREFIX) { None } else { self.known.keep(key, value) }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use app_kernel::Preferences;
+    use serde_json::{Value as Json, json};
 
     use super::*;
     use crate::{Desk, tests::source::offer};
@@ -356,7 +437,7 @@ mod tests {
     fn a_widget_of_an_unverified_plugin_is_not_written() {
         let (_folder, desk) = desk();
         let mut known = Known::default();
-        known.facts.widgets = vec![offer("demo/clock#small")];
+        Arc::make_mut(&mut known.facts).widgets = vec![offer("demo/clock#small")];
         let write = known.keep(&desktop::card_key("demo/clock#small"), &Value::Flag(true)).unwrap();
         assert_eq!(write(&desk), Err("conflict".to_owned()));
         assert_eq!(desk.desktop().0, Saved::default());
@@ -387,5 +468,60 @@ mod tests {
         assert_eq!(write(&desk), Ok(None));
         let saved = desk.desktop().0;
         assert!(saved.settings.on && saved.cards.has("demo/clock", "small"));
+    }
+
+    #[test]
+    fn keep_reuses_facts_arc_without_cloning() {
+        let mut known = Known::default();
+        let before = Arc::clone(&known.facts);
+        let _write = known.keep("island/arrows", &Value::Flag(true)).unwrap();
+        assert!(Arc::ptr_eq(&known.facts, &before));
+        assert!(Arc::strong_count(&known.facts) >= 3);
+    }
+
+    #[test]
+    fn locked_field_patches_keep_unrelated_and_unknown_fields() {
+        let (_folder, desk) = desk();
+        desk.kept
+            .edit(|parts| {
+                parts.insert(
+                    "island".to_owned(),
+                    json!({
+                        "future": {"keep": true},
+                        "arrows": false,
+                        "layout": {"order": ["a"], "hidden": []},
+                        "bar_items": [{"id": "demo#x", "zone": "left", "hidden": false, "in_more": false, "extra": 7}]
+                    }),
+                );
+                parts.insert(
+                    "wings".to_owned(),
+                    json!({"right": {"on": false, "along": 0.25}, "unknown": 1}),
+                );
+                Ok(())
+            })
+            .unwrap();
+        let mut known = Known::default();
+        known.keep("island/arrows", &Value::Flag(true)).unwrap()(&desk).unwrap();
+        known.seat_page("demo#p", true, Dock::Right)(&desk).unwrap();
+        known.keep("wings/radius", &Value::Number(12.0)).unwrap()(&desk).unwrap();
+        known.keep_bar(vec![Placement {
+            id: "demo#x".to_owned(),
+            zone: app_shell_core::bar::items::Zone::Right,
+            hidden: true,
+            in_more: false,
+        }])(&desk)
+        .unwrap();
+        let island: Json = desk.kept.get("island").unwrap().unwrap();
+        assert_eq!(island["arrows"], true);
+        assert_eq!(island["future"]["keep"], true);
+        assert_eq!(island["layout"]["order"], json!(["a"]));
+        assert_eq!(island["layout"]["hidden"], json!(["demo#p"]));
+        assert_eq!(island["layout"]["docks"]["demo#p"], "right");
+        assert_eq!(island["bar_items"][0]["extra"], 7);
+        assert_eq!(island["bar_items"][0]["hidden"], true);
+        let wings: Json = desk.kept.get("wings").unwrap().unwrap();
+        assert_eq!(wings["right"]["along"], 0.25);
+        assert_eq!(wings["unknown"], 1);
+        assert_eq!(wings["radius"], 12.0);
     }
 }

@@ -1,24 +1,56 @@
+mod dots;
+
 use app_kit::{
-    Radius, Size, Theme,
+    Cut, Size, Theme, Tip,
     button::{Button, ButtonStyle},
+    measuring,
 };
 use app_shell_core::board::plan::Plan;
 use gpui::{
-    AnyElement, App, Bounds, Context, ElementId, Entity, InteractiveElement, IntoElement,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, accesskit::Live,
-    div, point, prelude::FluentBuilder, px, size,
+    AnyElement, App, AvailableSpace, Bounds, Context, ElementId, Entity, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, accesskit::Live, div, point, prelude::FluentBuilder, px, size,
 };
 
 use super::{
     Board, DOTS, TOOLS,
     view::Scene,
-    words::{Word, page as page_words, pushed},
+    words::{Word, pushed},
 };
+use dots::Dots;
 
 const NARROW: f64 = 420.0;
-const DOT: f32 = 6.0;
 const ADD_WIDE: f32 = 100.0;
 const ADD_TALL: f32 = 24.0;
+
+#[derive(IntoElement)]
+struct Bar {
+    board: Entity<Board>,
+    pages: usize,
+    status: Option<SharedString>,
+}
+
+impl RenderOnce for Bar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.board.update(cx, |board, cx| {
+            let row = div().absolute().left_0().bottom_0().w_full().flex().items_center();
+            if let Some(status) = self.status {
+                return board.tools(row, self.pages, status, window, cx).into_any_element();
+            }
+            let dots = Dots::fit(self.pages, board.page, board.room.width as f32, window, cx);
+            row.h(px(DOTS as f32))
+                .justify_center()
+                .children(board.dots(dots, window, cx))
+                .into_any_element()
+        })
+    }
+}
+
+fn width(item: impl IntoElement, window: &mut Window, cx: &mut App) -> f32 {
+    let space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+    let mut item = item.into_any_element();
+    f32::from(item.layout_as_root(space, window, cx).width).ceil()
+}
 
 impl Board {
     pub fn adjust_button(
@@ -30,7 +62,7 @@ impl Board {
     ) -> AnyElement {
         let lang = Theme::of(cx).lang;
         let live = app_kit::lively(cx);
-        let board = board.filter(|board| live && !preview && !board.read(cx).is_picture());
+        let board = board.filter(|board| live && !preview && board.read(cx).can_adjust());
         let id = board.map_or_else(|| id.into(), |board| ElementId::from((id, board.entity_id())));
         let button = if board.is_some_and(|board| board.read(cx).is_editing()) {
             Button::icon_only(id, "check", Word::FinishEditing.text(lang)).style(ButtonStyle::Primary)
@@ -43,7 +75,7 @@ impl Board {
         let board = board.downgrade();
         button
             .on_press(move |window, cx| {
-                if board.upgrade().is_some() {
+                if board.upgrade().is_some_and(|board| board.read(cx).can_adjust()) {
                     press(window, cx);
                 }
             })
@@ -56,76 +88,26 @@ impl Board {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let row = div()
-            .absolute()
-            .left_0()
-            .bottom_0()
-            .w_full()
-            .flex()
-            .items_center();
-        if self.is_editing {
-            let row = row.h(px(TOOLS as f32)).pt(theme.space(Size::M));
-            return Some(self.tools(row, scene, theme, cx).into_any_element());
-        }
-        (self.below() > 0.0).then(|| {
-            row.h(px(DOTS as f32))
-                .justify_center()
-                .children(self.dots(scene, theme, cx))
-                .into_any_element()
+        (self.is_editing || self.below() > 0.0).then(|| {
+            Bar {
+                board: cx.entity(),
+                pages: scene.pages,
+                status: self.is_editing.then(|| self.status(scene, theme)),
+            }
+            .into_any_element()
         })
-    }
-
-    fn dots(&self, scene: &Scene, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let pages = scene.pages;
-        if pages < 2 {
-            return None;
-        }
-        let dot = |at: usize, cx: &mut Context<Self>| {
-            let is_here = at == self.page;
-            let colors = theme.colors;
-            div()
-                .id(("dot", at))
-                .when(!self.is_picture(), |made| {
-                    made.role(Role::Tab)
-                        .aria_label(page_words(at + 1, pages, theme.lang))
-                        .aria_selected(is_here)
-                        .focusable()
-                        .tab_stop(is_here)
-                        .focus_visible(|style| style.border_color(colors.focus))
-                        .cursor_pointer()
-                        .hover(|style| style.bg(colors.hover).border_color(colors.edge_over))
-                        .on_click(cx.listener(move |board, _, _, cx| {
-                            cx.stop_propagation();
-                            board.turn_to(at, cx);
-                        }))
-                })
-                .size(px(DOTS as f32))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(theme.radius(Radius::Small))
-                .border_1()
-                .border_color(gpui::transparent_black())
-                .child(div().size(px(DOT)).rounded_full().bg(if is_here {
-                    colors.text
-                } else {
-                    colors.faint
-                }))
-        };
-        let dots: Vec<_> = (0..pages).map(|at| dot(at, cx)).collect();
-        let row = div().id("pages").when(!self.is_picture(), |made| made.role(Role::TabList)).flex().flex_none();
-        Some(row.children(dots).into_any_element())
     }
 
     fn tools(
         &self,
         row: gpui::Div,
-        scene: &Scene,
-        theme: &Theme,
+        pages: usize,
+        status: SharedString,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let theme = Theme::of(cx);
         let lang = theme.lang;
-        let is_narrow = self.room.width < NARROW;
         let press = |cx: &mut Context<Self>,
                      act: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             let board = cx.entity().downgrade();
@@ -135,13 +117,50 @@ impl Board {
         };
         let is_full = self.layout.is_full();
         let word = if is_full { Word::Full } else { Word::Add };
-        let add = if is_narrow {
-            Button::icon_only("add", "plus", word.text(lang)).style(ButtonStyle::Plain)
-        } else {
-            Button::new("add", word.text(lang)).icon("plus")
-        };
-        let add = add
+        let add = |compact| {
+            if compact {
+                Button::icon_only("add", "plus", word.text(lang)).style(ButtonStyle::Plain)
+            } else {
+                Button::new("add", word.text(lang)).icon("plus")
+            }
             .size(Size::S)
+        };
+        let undo = || Button::icon_only("undo", "undo-2", Word::Undo.text(lang)).size(Size::S);
+        let done = || {
+            Button::new("done", Word::Done.text(lang))
+                .style(ButtonStyle::Primary)
+                .size(Size::S)
+        };
+        let gap = theme.space(Size::S);
+        let controls = |compact| {
+            div()
+                .flex()
+                .gap(gap)
+                .child(add(compact))
+                .child(undo())
+                .child(div())
+                .when(pages > 1, |row| row.child(div()))
+                .child(done())
+        };
+        let (compact, dots, tight) = measuring(window, cx, |window, cx| {
+            let label = div()
+                .whitespace_nowrap()
+                .text_size(theme.text_size(Size::S))
+                .child(status.clone());
+            let wanted = width(label, window, cx);
+            let mut fit = |compact| {
+                let room = self.room.width as f32 - width(controls(compact), window, cx);
+                let dots = Dots::fit(pages, self.page, room - wanted, window, cx);
+                let tight = room < wanted + dots.width;
+                (compact, dots, tight)
+            };
+            if self.room.width < NARROW {
+                return fit(true);
+            }
+            let full = fit(false);
+            if full.2 { fit(true) } else { full }
+        });
+        let add = add(compact)
             .disabled(is_full || self.kinds.is_empty())
             .expanded(self.menu_for.is_none() && self.menu().is_some_and(|menu| menu.read(cx).is_open()))
             .on_press(press(cx, |board, window, cx| {
@@ -152,22 +171,25 @@ impl Board {
                 );
                 board.open_adding(place, window, cx);
             }));
-        let undo = Button::icon_only("undo", "undo-2", Word::Undo.text(lang))
-            .size(Size::S)
+        let undo = undo()
             .disabled(self.past.is_empty())
             .on_press(press(cx, |board, window, cx| {
                 board.undo(cx);
                 window.focus(&board.focus, cx);
             }));
-        let done = Button::new("done", Word::Done.text(lang))
-            .style(ButtonStyle::Primary)
-            .size(Size::S)
-            .on_press(press(cx, |board, window, cx| {
-                board.edit(false, cx);
-                window.focus(&board.focus, cx);
-            }));
-        let status = self.status(scene, theme);
-        row.gap(theme.space(Size::S))
+        let done = done().on_press(press(cx, |board, window, cx| {
+            board.edit(false, cx);
+            window.focus(&board.focus, cx);
+        }));
+        let rem = window.rem_size();
+        let tall = px(TOOLS as f32);
+        let button = theme.control_height(Size::S).to_pixels(rem);
+        let wraps = tight && theme.text_size(Size::S).to_pixels(rem) <= tall / 2.0;
+        let top = theme.space(Size::M).to_pixels(rem).min((tall - button).max(px(0.0)));
+        row.h(tall)
+            .pt(if wraps { px(0.0) } else { top })
+            .bottom((button - tall).max(px(0.0)) / 2.0)
+            .gap(gap)
             .child(add)
             .child(undo)
             .child(
@@ -178,12 +200,19 @@ impl Board {
                     .a11y_synthetic_children(|tree| tree.parent_node().set_live(Live::Polite))
                     .flex_1()
                     .min_w_0()
-                    .truncate()
                     .text_size(theme.text_size(Size::S))
                     .text_color(theme.colors.dim)
-                    .when(!is_narrow, |made| made.child(status)),
+                    .map(|made| {
+                        if wraps {
+                            made.line_height(tall / 2.0).line_clamp(2)
+                        } else {
+                            made.cut()
+                        }
+                    })
+                    .when(tight, |made| made.tip(status.clone(), &theme))
+                    .child(status),
             )
-            .children(self.dots(scene, theme, cx))
+            .children(self.dots(dots, window, cx))
             .child(done)
     }
 

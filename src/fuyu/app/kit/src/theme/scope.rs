@@ -36,6 +36,10 @@ pub(crate) fn popups(cx: &App) -> Option<PopupStack> {
     here(cx)?.popups
 }
 
+pub fn has_open_popup(cx: &App) -> bool {
+    popups(cx).is_some_and(|stack| stack.is_open())
+}
+
 pub(crate) fn popup_layer<F: Fn(&mut Window, &mut App) + 'static>(cx: &App, close: F) -> impl Fn() -> bool + use<F> {
     let stack = popups(cx);
     let at = stack.as_ref().map(|stack| {
@@ -79,6 +83,10 @@ pub(super) fn current(cx: &App) -> Rc<Theme> {
         return Rc::new(Theme::new(&Spec::default()));
     };
     installed.inner.borrow().last().map_or_else(|| Rc::clone(&installed.app), |here| Rc::clone(&here.theme))
+}
+
+pub(super) fn installed(cx: &App) -> Rc<Theme> {
+    cx.try_global::<Installed>().map_or_else(|| Rc::new(Theme::new(&Spec::default())), |installed| Rc::clone(&installed.app))
 }
 
 fn here(cx: &App) -> Option<Here> {

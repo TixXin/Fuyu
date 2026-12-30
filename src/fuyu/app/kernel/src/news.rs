@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeMap,
     fmt,
-    sync::{Arc, Weak, atomic::Ordering},
+    sync::{Arc, Mutex, Weak, atomic::Ordering},
 };
 
 use fuyu_api::{Edit, Point, Surface};
@@ -9,7 +9,7 @@ use serde_json::Value;
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockReadGuard};
 use tokio::time::Instant;
 
-use crate::{Kernel, Package, Plugin, Status, cause::recent};
+use crate::{Kernel, Package, Plugin, Status, cause::recent, copy::Run, lock, shared::Shared};
 
 #[derive(Clone, Copy, Debug)]
 pub struct UserAction(Instant);
@@ -151,6 +151,44 @@ impl PartialEq<&str> for OpenTarget {
     }
 }
 
+#[derive(Debug)]
+pub struct EditOrigin(Weak<Run>);
+
+impl EditOrigin {
+    pub(crate) fn capture(
+        shared: &Shared, package: &Arc<Package>, unit: &Arc<Mutex<Status>>, number: u64,
+    ) -> Option<Self> {
+        let launched = lock(&shared.launched);
+        let run = launched.get(&package.id)?;
+        run.matches(unit, number, package).then(|| Self(Arc::downgrade(run)))
+    }
+
+    pub fn is_current(&self, kernel: &Kernel, plugin: &str) -> bool {
+        let shared = &kernel.0;
+        let book = lock(&shared.book);
+        let Some(unit) = book.units.get(plugin) else { return false };
+        let Some(entry) = book.roster.plugins.get(plugin) else { return false };
+        let Some(package) = book.packages.get(plugin) else { return false };
+        let status = lock(&unit.status);
+        let launched = lock(&shared.launched);
+        let Some(run) = launched.get(plugin) else { return false };
+        self.0.ptr_eq(&Arc::downgrade(run))
+            && run.unit.ptr_eq(&Arc::downgrade(&unit.status))
+            && Arc::ptr_eq(package, &run.package)
+            && package.id.as_ref() == plugin
+            && package.manifest.id == plugin
+            && package.manifest.version == entry.version
+            && package.manifest.runtime == entry.runtime
+            && package.folder == shared.packages().join(&entry.folder)
+            && book.roster.on(plugin)
+            && entry.updating.is_none()
+            && matches!(*status, Status::Running | Status::Starting | Status::Updating)
+            && !unit.tx.is_closed()
+            && !run.stopping.load(Ordering::SeqCst)
+            && !shared.closing.load(Ordering::SeqCst)
+    }
+}
+
 #[derive(Clone)]
 pub struct WidgetOwner(Weak<Package>);
 
@@ -244,6 +282,7 @@ pub enum News {
     },
     Edit {
         plugin: Arc<str>,
+        origin: EditOrigin,
         surface: Surface,
         key: String,
         edit: Edit,
@@ -273,3 +312,98 @@ impl News {
 }
 
 pub type Tells = Arc<dyn Fn(News) + Send + Sync>;
+
+#[cfg(test)]
+mod tests {
+    use fuyu_api::Outbound;
+
+    use super::*;
+    use crate::{Patience, Why, fake::{self, World}};
+
+    const ID: &str = "@demo/edits";
+    const WINDOW: &str = r#"points = [{kind="plugin-window/v1", id="main", title={zh="窗口", en="Window"}}]"#;
+
+    fn editor(text: &'static str) -> fake::Act {
+        fake::plain(&[], move |message, out| {
+            if matches!(message, fuyu_api::Inbound::Start(_)) {
+                let surface = Surface::new(Point::Window, "main");
+                out.said.push(Outbound::Edit {
+                    surface: surface.clone(), key: "query".into(), edit: Edit::Set(text.into()),
+                });
+                out.said.push(Outbound::Changed { surface, list: Some(text.into()) });
+            }
+            Ok(())
+        })
+    }
+
+    async fn first_edit(world: &World, text: &str) -> EditOrigin {
+        world.up(ID).await;
+        let mut edits = Vec::new();
+        let mut changes = Vec::new();
+        for news in lock(&world.news).drain(..) {
+            match news {
+                News::Edit { plugin, origin, surface, key, edit } => {
+                    assert_eq!(plugin.as_ref(), ID);
+                    assert_eq!(surface, Surface::new(Point::Window, "main"));
+                    assert_eq!(key, "query");
+                    assert_eq!(edit, Edit::Set(text.into()));
+                    edits.push(origin);
+                }
+                News::Changed { list: Some(list), .. } => changes.push(list),
+                _ => {}
+            }
+        }
+        assert_eq!(changes, [text]);
+        assert_eq!(edits.len(), 1);
+        let origin = edits.pop().unwrap();
+        assert!(origin.is_current(&world.kernel, ID));
+        assert!(!origin.is_current(&world.kernel, "@demo/other"));
+        origin
+    }
+
+    #[tokio::test]
+    async fn startup_edits_expire_even_if_a_reader_keeps_the_run_and_the_original_folder_returns() {
+        let world = World::new();
+        let kernel = &world.kernel;
+        world.fakes.script("a", || editor("a"));
+        world.fakes.script("b", || editor("b"));
+        world.install(ID, "a", WINDOW).await;
+        let a = first_edit(&world, "a").await;
+        let reader = lock(&kernel.0.launched)[ID].clone();
+        world.install(ID, "b", WINDOW).await;
+        let b = first_edit(&world, "b").await;
+        assert!(!a.is_current(kernel, ID));
+        let snapshot = kernel.snapshots(ID).remove(0);
+        kernel.go_back_to(ID, &snapshot.name).await.unwrap();
+        let restored = first_edit(&world, "a").await;
+        assert_eq!(kernel.plugins()[0].folder, reader.package.folder);
+        assert!(!a.is_current(kernel, ID));
+        assert!(!b.is_current(kernel, ID));
+        kernel.close().await;
+        assert!(!restored.is_current(kernel, ID));
+    }
+
+    #[tokio::test]
+    async fn rejected_startup_discards_its_edits_and_does_not_revive_the_prior_run() {
+        let world = World::new();
+        let kernel = &world.kernel;
+        world.fakes.script("good", || editor("good"));
+        world.fakes.script("bad", || editor("bad"));
+        world.install(ID, "good", WINDOW).await;
+        let prior = first_edit(&world, "good").await;
+        let folder = world.package(ID, "1.0.0", "bad", &format!("{WINDOW}\nprovides = [\"echo/v1\"]"));
+        assert!(kernel.install(folder, false, Patience::User).await.is_err());
+        let restored = first_edit(&world, "good").await;
+        assert!(!prior.is_current(kernel, ID));
+        kernel.turn_off(ID, Why::User).await.unwrap();
+        assert!(!restored.is_current(kernel, ID));
+        kernel.turn_on(ID).await.unwrap();
+        let restarted = first_edit(&world, "good").await;
+        assert!(!restored.is_current(kernel, ID));
+        kernel.uninstall(ID, false).await.unwrap();
+        world.install(ID, "good", WINDOW).await;
+        let _fresh = first_edit(&world, "good").await;
+        assert!(!restarted.is_current(kernel, ID));
+        kernel.close().await;
+    }
+}

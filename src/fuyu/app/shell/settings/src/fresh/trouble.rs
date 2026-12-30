@@ -2,7 +2,7 @@ use std::{mem, sync::Arc};
 
 use app_kernel::{Status, Why};
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    Lang, Radius, Ring, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     stack::{Fill, Stack},
     text::Text,
@@ -12,11 +12,11 @@ use app_kit::{
 use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement,
-    Styled, Task, WeakEntity, Window, div, point, px, transparent_black,
+    Styled, Task, WeakEntity, Window, div, point, px,
 };
 
-use super::{FreshSettings, body::headed, pages};
-use crate::{Answer, Level, Reopen, Step, Word, spec::said, trouble::BLOCKS};
+use super::{FreshSettings, body::headed, pages, try_update::TryUpdate};
+use crate::{Answer, Level, Reopen, Step, Word, spec::{said, text}, trouble::BLOCKS};
 
 const REPORT: f32 = 280.0;
 const LINE: f32 = 40.0;
@@ -28,8 +28,36 @@ pub(super) struct Helping {
     answer: Option<Answer>,
     is_busy: bool,
     is_copied: bool,
+    is_fallback: bool,
+    dismissed_undone: Option<String>,
+    env_copied: bool,
+    env_copy_reset: Option<Task<()>>,
     scroll: ScrollHandle,
     reading: Option<Task<()>>,
+}
+
+impl Helping {
+    pub(super) fn dismissed_undone(&self) -> Option<&str> {
+        self.dismissed_undone.as_deref()
+    }
+
+    pub(super) fn dismiss_undone(&mut self, version: String) {
+        self.dismissed_undone = Some(version);
+    }
+
+    pub(super) fn env_copied(&self) -> bool {
+        self.env_copied
+    }
+
+    pub(super) fn mark_env_copied(&mut self, reset: Task<()>) {
+        self.env_copied = true;
+        self.env_copy_reset = Some(reset);
+    }
+
+    pub(super) fn clear_env_copied(&mut self) {
+        self.env_copied = false;
+        self.env_copy_reset = None;
+    }
 }
 
 fn press(
@@ -52,10 +80,11 @@ fn buttons(buttons: Vec<Button>) -> Stack {
 impl FreshSettings {
     pub(super) fn read_report(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.helping.is_copied = false;
+        self.helping.is_fallback = false;
         let reading = self.source.report(self.helping.touched);
         self.helping.reading = Some(cx.spawn_in(window, async move |this, cx| {
             let report = cx.background_spawn(reading).await;
-            let _ = this.update_in(cx, |this, _, cx| {
+            this.try_update_in(cx, |this, _, cx| {
                 this.helping.report = Some(report.into());
                 cx.notify();
             });
@@ -77,13 +106,13 @@ impl FreshSettings {
         let searching = self.source.search(step);
         cx.spawn_in(window, async move |this, cx| {
             let done = cx.background_spawn(searching).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 this.helping.is_busy = false;
                 match done {
                     Ok(answer) => {
                         let before = this.known.facts.trouble.step.unwrap_or_default();
                         let looking = answer == Answer::Looking;
-                        this.known.facts.trouble.step = looking.then_some(before + 1);
+                        Arc::make_mut(&mut this.known.facts).trouble.step = looking.then_some(before + 1);
                         this.helping.answer = Some(answer);
                     }
                     Err(why) => this.say_problem(Word::NotDone, &why, cx),
@@ -112,11 +141,14 @@ impl FreshSettings {
             let copied = cx
                 .background_spawn(async move { source.copy_unrecorded(&given) })
                 .await;
-            let _ = this.update_in(cx, |this, _, cx| {
+            this.try_update_in(cx, |this, _, cx| {
                 if !copied {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
                 }
-                this.helping.is_copied = this.helping.report.as_ref() == Some(&text);
+                if this.helping.report.as_ref() == Some(&text) {
+                    this.helping.is_copied = true;
+                    this.helping.is_fallback = !copied;
+                }
                 cx.notify();
             });
         })
@@ -164,28 +196,37 @@ impl FreshSettings {
     fn mode(&self, cx: &Context<Self>) -> Stack {
         let lang = self.panels.lang;
         let trouble = &self.known.facts.trouble;
-        let button = |id: &'static str, word: Word, how: Reopen| {
+        let button = |id: &'static str, label: SharedString, how: Reopen| {
             let this = cx.entity().downgrade();
-            Button::new(id, word.shared(lang))
+            Button::new(id, label)
                 .on_press(press(this, move |this, _, cx| this.reopen(how, cx)))
         };
+        let official = text(lang, "仅开官方插件重开", "Safe mode (official only)");
+        let nothing = text(lang, "停用全部插件重开", "Safe mode (no plugins)");
         let made = self.block(0);
         let Some(safe) = trouble.safe else {
             let missing = self.loaded && !trouble.is_running;
             let (state, usual) = if missing {
-                let again = button("usual", Word::ReopenAgain, Reopen::Usual);
+                let again = button("usual", Word::ReopenAgain.shared(lang), Reopen::Usual);
                 let state = self.line("state", Word::PluginsNotRunning, Tone::Danger);
                 (state, Some(again))
             } else {
                 (self.line("state", Word::ModeUsual, Tone::Plain), None)
             };
             let mut both: Vec<Button> = usual.into_iter().collect();
-            both.push(button("safe", Word::ReopenSafe, Reopen::Safe));
+            both.push(button("safe-official", official, Reopen::Safe(Level::Official)));
+            both.push(button("safe-nothing", nothing, Reopen::Safe(Level::Nothing)));
             return made.child(state).child(buttons(both));
         };
-        let state = match safe.level {
-            Level::Official => Word::ModeOfficial,
-            Level::Nothing => Word::ModeNothing,
+        let (state, other) = match safe.level {
+            Level::Official => (
+                Word::ModeOfficial,
+                button("safe-nothing", nothing, Reopen::Safe(Level::Nothing)),
+            ),
+            Level::Nothing => (
+                Word::ModeNothing,
+                button("safe-official", official, Reopen::Safe(Level::Official)),
+            ),
         };
         let why = if safe.crashed {
             Word::ModeCrashed
@@ -195,8 +236,8 @@ impl FreshSettings {
         made.child(self.line("state", state, Tone::Warn))
             .child(self.line("why", why, Tone::Dim).size(Size::S))
             .child(buttons(vec![
-                button("usual", Word::ReopenUsual, Reopen::Usual).style(ButtonStyle::Primary),
-                button("safe", Word::ReopenSafe, Reopen::Safe),
+                button("usual", Word::ReopenUsual.shared(lang), Reopen::Usual).style(ButtonStyle::Primary),
+                other,
             ]))
     }
 
@@ -232,22 +273,52 @@ impl FreshSettings {
         let nothing_on = !self.known.facts.cards.iter().any(|card| {
             app_kernel::supports_runtime(card.runtime) && is_on(&card.status)
         });
+        let in_safe = self.known.facts.trouble.safe.is_some();
         if let Some(step) = self.known.facts.trouble.step {
             let asks = Word::FindStep.text(lang).replace("{}", &step.to_string());
-            let hidden = self.known.facts.trouble.safe.is_some();
+            let paused: Vec<_> = self
+                .known
+                .facts
+                .cards
+                .iter()
+                .filter(|card| card.status == Status::Off { why: Some(Why::Paused) })
+                .map(|card| said(&card.title, lang).to_string())
+                .collect();
+            let paused_line = (!paused.is_empty()).then(|| {
+                let joined = paused.join(match lang { Lang::Zh => "、", Lang::En => ", " });
+                let words = match lang {
+                    Lang::Zh => format!("本轮暂停：{joined}"),
+                    Lang::En => format!("Paused this round: {joined}"),
+                };
+                Text::plain("paused", words).size(Size::S).paint(Tone::Dim)
+            });
             return made
                 .child(Text::plain("state", asks).bold(true))
-                .children(hidden.then(|| {
+                .children(paused_line)
+                .children(in_safe.then(|| {
                     self.line("hidden", Word::FindInSafe, Tone::Warn)
                         .size(Size::S)
                 }))
                 .child(buttons(vec![
                     button("still", Word::FindStill, Step::StillThere),
-                    button("gone", Word::FindGone, Step::Gone).disabled(busy || hidden),
+                    button("gone", Word::FindGone, Step::Gone).disabled(busy || in_safe),
                     button("stop", Word::FindStop, Step::Stop).style(ButtonStyle::Ghost),
                 ]));
         }
-        let again = button("begin", Word::FindAgain, Step::Begin).disabled(busy || nothing_on);
+        let blocked_start = busy || nothing_on || in_safe;
+        let safe_note = in_safe.then(|| {
+            Text::plain(
+                "in-safe",
+                text(
+                    lang,
+                    "安全模式下不会开启全部插件，先正常打开后再开始查找",
+                    "Open Fuyu normally before starting a search in safe mode",
+                ),
+            )
+            .size(Size::S)
+            .paint(Tone::Warn)
+        });
+        let again = button("begin", Word::FindAgain, Step::Begin).disabled(blocked_start);
         match &self.helping.answer {
             Some(Answer::Found(plugin)) => {
                 let found = Word::FindFound.text(lang);
@@ -260,17 +331,21 @@ impl FreshSettings {
                     },
                 ));
                 made.child(Text::plain("state", found).bold(true))
+                    .children(safe_note)
                     .child(buttons(vec![open, again]))
             }
             Some(Answer::NoPlugin) => made
                 .child(self.line("state", Word::FindNoPlugin, Tone::Plain))
+                .children(safe_note)
                 .child(buttons(vec![again])),
             _ if nothing_on && self.loaded => {
                 made.child(self.line("state", Word::FindNothingOn, Tone::Dim))
             }
-            _ => made.child(buttons(vec![
-                button("begin", Word::FindStart, Step::Begin).disabled(busy || nothing_on),
-            ])),
+            _ => made
+                .children(safe_note)
+                .child(buttons(vec![
+                    button("begin", Word::FindStart, Step::Begin).disabled(blocked_start),
+                ])),
         }
     }
 
@@ -301,7 +376,6 @@ impl FreshSettings {
                 .line("reading", Word::DiagnosticsReading, Tone::Dim)
                 .into_any_element(),
             Some(report) => {
-                let focus = theme.colors.focus;
                 div()
                     .id("report")
                     .role(Role::Code)
@@ -315,9 +389,7 @@ impl FreshSettings {
                     .track_scroll(&self.helping.scroll)
                     .p(theme.space(Size::M))
                     .rounded(theme.radius(Radius::Medium))
-                    .border_1()
-                    .border_color(transparent_black())
-                    .focus_visible(move |style| style.border_color(focus))
+                    .ring(theme)
                     .bg(theme.colors.sunken)
                     .font_family(theme.mono.clone())
                     .on_key_down(cx.listener(Self::scroll_report))
@@ -329,9 +401,22 @@ impl FreshSettings {
                     .into_any_element()
             }
         };
+        let fallback_note = (self.helping.is_copied && self.helping.is_fallback).then(|| {
+            Text::plain(
+                "copy-fallback",
+                text(
+                    lang,
+                    "已复制到普通剪贴板，未能标记为「不进历史」",
+                    "Copied to the standard clipboard; could not mark it as unrecorded",
+                ),
+            )
+            .size(Size::S)
+            .paint(Tone::Warn)
+        });
         self.block(2)
             .child(super::body::flush(touched))
             .child(shown)
+            .children(fallback_note)
             .child(buttons(vec![copy]))
     }
 

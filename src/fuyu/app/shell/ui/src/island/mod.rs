@@ -1,4 +1,5 @@
 mod aiming;
+mod answer_flow;
 mod away;
 mod banners;
 mod beside;
@@ -12,6 +13,7 @@ mod files;
 mod gestures;
 mod guides;
 mod headers;
+mod home_motion;
 mod input;
 mod layer;
 mod lights;
@@ -22,6 +24,7 @@ mod look;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
 mod more;
+mod mount_focus;
 mod notices;
 mod nearby;
 mod pace;
@@ -37,7 +40,6 @@ pub(crate) mod trail;
 mod update;
 pub use update::UpdateCue;
 mod wake;
-
 pub(crate) use aiming::Buttons;
 
 use std::{cell::Cell, collections::VecDeque, rc::Rc};
@@ -85,6 +87,7 @@ pub(crate) struct Seat {
 pub struct Island {
     host: Rc<dyn Host>,
     settings: IslandSettings,
+    home_motion: Option<home_motion::Binding>,
     room: Room,
     picture: Option<picture::Picture>,
     seat: Option<Seat>,
@@ -100,12 +103,14 @@ pub struct Island {
     trail_bindings: Option<trail::Bindings>,
     desk: Desk,
     reminders: notices::Reminders,
+    sent: answer_flow::Sent,
     lights: lights::Lights,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
     leaving: Option<Notice>,
     session: Session,
     presses: Presses,
+    header_press: Option<events::HeaderPress>,
     popups: app_kit::PopupStack,
     repaint: Option<Task<()>>,
     needs_repaint: bool,
@@ -133,6 +138,7 @@ pub struct Island {
     cut_around: Option<Outline>,
     pointer_was_in_window: bool,
     keyboard: Keyboard,
+    mount_focus: mount_focus::MountFocus,
     pub(crate) fullscreen: Fullscreen,
     pub(crate) low_power: bool,
     pub(crate) follow: Follow,
@@ -184,6 +190,7 @@ impl Island {
         Self {
             host,
             settings: settings.cleaned(),
+            home_motion: None,
             room,
             picture: None,
             seat: None,
@@ -199,12 +206,14 @@ impl Island {
             trail_bindings: None,
             desk,
             reminders: notices::Reminders::default(),
+            sent: Default::default(),
             lights: lights::Lights::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),
             leaving: None,
             session: Session::default(),
             presses: Presses::default(),
+            header_press: None,
             popups: Default::default(),
             repaint: None,
             needs_repaint: false,
@@ -232,6 +241,7 @@ impl Island {
             cut_around: None,
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
+            mount_focus: Default::default(),
             fullscreen: Fullscreen::default(),
             low_power: false,
             follow: Follow::default(),
@@ -277,7 +287,8 @@ impl Island {
             self.set_wishes(settings.wishes.clone());
         }
         self.settings = settings.cleaned();
-        self.paging = Default::default();
+        self.sync_home_motion(cx);
+        self.reset_page_layout(now(cx));
         self.label_pages();
         if self.is_open() && self.active.as_deref().is_none_or(|key| !self.book().is_shown(key)) {
             self.active = self.first_page();
@@ -327,7 +338,7 @@ impl Island {
             .iter()
             .map(|page| Page::new(page.key.to_string(), page.rank))
             .collect();
-        self.paging = Default::default();
+        self.reset_page_layout(now(cx));
         self.declared = pages;
         self.label_pages();
         self.quiet_button(cx);
@@ -347,14 +358,6 @@ impl Island {
 
     pub fn face(&self) -> Face {
         self.face
-    }
-
-    fn power(&self) -> app_shell_core::settings::PowerMode {
-        if self.low_power {
-            app_shell_core::settings::PowerMode::Saver
-        } else {
-            self.settings.power_mode
-        }
     }
 
     pub fn poll_interval(&self) -> std::time::Duration {
@@ -427,6 +430,7 @@ impl Island {
     }
 
     pub(crate) fn stop_showing(&mut self, cx: &mut Context<Self>) {
+        self.leave_pause();
         self.set_hidden(true);
         self.report_page(cx);
         self.turn_lines(cx);
@@ -434,6 +438,7 @@ impl Island {
     }
 
     fn report_page(&mut self, cx: &mut App) {
+        self.check_mount_focus();
         self.report_headers(cx);
         let showing = self.showing_page().map(|page| page.key.clone());
         if self.is_hidden() || showing != self.seen {
@@ -479,7 +484,7 @@ impl Island {
     }
 
     fn wanted_face(&self) -> Face {
-        if self.session.is_open() {
+        if self.session.is_open() && (!self.is_hidden() || self.said.is_none()) {
             Face::Panel
         } else if self.shows_card() || self.lists_more() || self.said.is_some() {
             Face::Card
@@ -500,43 +505,43 @@ impl Island {
         now: f64,
     ) -> Frame {
         let face = self.wanted_face();
-        let radius = if face == Face::Panel {
-            self.settings.corner_radius * self.panel_scale()
-        } else {
-            self.settings.bar_corner_radius * self.settings.collapsed_scale
+        let radii = match face {
+            Face::Panel => self.settings.panel_radii().map(|radius| radius * self.panel_scale()),
+            Face::Peek => self.settings.peek_radii().map(|radius| radius * self.settings.collapsed_scale),
+            _ => self.settings.bar_radii().map(|radius| radius * self.settings.collapsed_scale),
         };
         let bar_height = self.bar_height();
         let (width, height) = self.bar_size();
         let bar = Shape {
             width,
             height,
-            radius: match self.lines.notch() {
-                Some(notch) => notch.bottom_radius(false),
-                None => radius.min(bar_height / 2.0),
+            radii: match self.lines.notch() {
+                Some(notch) => [notch.bottom_radius(false); 4],
+                None => self.settings.bar_radii().map(|radius| (radius * self.settings.collapsed_scale).min(bar_height / 2.0)),
             },
         };
         let target = match face {
-            Face::Strip => Frame::bare(self.strip(radius)),
+            Face::Strip => Frame::bare(self.strip(radii)),
             Face::Bar => Frame::collapsed(bar),
             Face::Peek => {
                 let (peek_width, peek_height) = self.peek_size();
                 Frame::peek(Shape {
                     width: peek_width,
                     height: peek_height,
-                    radius,
+                    radii,
                 })
             }
             Face::Card => Frame::expanded(Shape {
                 width: crate::banner::WIDTH.max(self.bare_width),
                 height: card_height.unwrap_or(bar_height),
-                radius,
+                radii,
             }),
             Face::Panel => {
                 let panel = self.panel_size();
                 Frame::expanded(Shape {
                     width: panel.width,
                     height: panel.height,
-                    radius,
+                    radii,
                 })
             }
         };
@@ -606,12 +611,10 @@ impl Island {
     }
 
     pub(crate) fn unseat(&mut self) {
+        self.leave_pause();
         self.live = Default::default();
         self.outside = Default::default();
-        if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {
-            signals.follow_presses(false);
-        }
-        self.window.set(self.relay);
+        self.disconnect_window();
         self.carrying = None;
         self.resize = Default::default();
         self.paging = Default::default();

@@ -1,6 +1,7 @@
 use std::rc::Rc;
-use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge, settings::Material};
+use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::{layout::Step, size::PanelSize}, place::Edge, settings::Material};
 use app_kit::scope;
+use app_shell_native::Outline;
 use gpui::{
     AnyElement, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Render,
@@ -24,15 +25,12 @@ impl Island {
         if let Some(said) = self.said_as_a_card() {
             return Some(said);
         }
-        let shown = self.desk.banners().shown().filter(|_| self.draws_a_card());
-        shown
-            .and_then(|banner| {
-                self.notices
-                    .iter()
-                    .find(|notice| notice.banner.is(&banner.plugin, &banner.id))
-                    .cloned()
-            })
-            .or_else(|| self.leaving.clone())
+        let Some(banner) = self.desk.banners().shown().filter(|_| self.draws_a_card()) else {
+            return self.leaving.clone();
+        };
+        self.notices.iter().find(|notice| {
+            notice.banner.is(&banner.plugin, &banner.id) && notice.banner.revision == banner.revision
+        }).cloned()
     }
 
     fn card<'a>(&'a self, notice: &'a Notice, width: f32, inside_panel: bool) -> Card<'a> {
@@ -47,12 +45,12 @@ impl Island {
             is_read: self.shown.is_read(),
             asking: self.shown.asking.as_ref(),
             can_open: self.can_open_notice(notice),
+            answered: self.sent.phase(&notice.banner),
         }
     }
 
-    fn panel(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn panel(&self, size: PanelSize, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, bool) {
         let theme = Self::theme(cx);
-        let size = self.panel_size();
         let notice = self
             .notice()
             .filter(|_| self.desk.banners().shown().is_some());
@@ -74,14 +72,17 @@ impl Island {
             notch: self.lines.notch(),
             share: self.picture_share(),
             scale: self.panel_scale() as f32,
-            radius: (self.settings.corner_radius * self.panel_scale()) as f32,
+            radius: {
+                let [top_left, top_right, ..] = self.settings.panel_radii();
+                (top_left.max(top_right) * self.panel_scale()) as f32
+            },
             locked: self.is_locked(),
             update_cue: self.update_cue(),
             glass: self.panel_material() == Material::Liquid,
         };
         let glass = panel.glass;
-        let drawn = panel.draw(self.host.as_ref(), &theme, window, cx);
-        scope(theme, drawn).glass(glass).into_any_element()
+        let (drawn, body) = panel.draw(self.host.as_ref(), &theme, window, cx);
+        (scope(theme, drawn).glass(glass).into_any_element(), body)
     }
 
     fn beside(&self) -> Option<[&PageEntry; 2]> {
@@ -195,6 +196,24 @@ impl Island {
         let frame = self.aim(card_height, &lengths, cx.reduce_motion(), now(cx));
         (frame, card, more)
     }
+
+    pub(super) fn place_outline(&mut self, frame: Frame, more: Option<&More>, window: &Window) -> Outline {
+        if self.picture.is_none() {
+            let stage = window.viewport_size();
+            self.put.drawn_in(stage.width.into(), stage.height.into());
+        }
+        let mut corner = self.put.spot_of((frame.shape.width, frame.shape.height));
+        if frame.expanded > 0.0 && let Some(more) = more {
+            corner.1 = more.fit_top(corner.1, frame.shape.height);
+        }
+        let shape = outline(frame.shape, corner, self.put.hugs_the_top(), self.settings.corner_exponent());
+        let shape = match self.lines.notch() {
+            Some(notch) => behind(notch, shape),
+            None => shape,
+        };
+        self.cut_window(shape);
+        shape
+    }
 }
 
 fn spot(event: &MouseMoveEvent) -> (f64, f64) {
@@ -212,27 +231,22 @@ impl Render for Island {
         self.check_trail_layer(window, cx);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
-        if self.picture.is_none() && !self.is_hidden() {
+        #[cfg(target_os = "macos")]
+        if self.picture.is_none() {
+            self.give_back_canvases_at_rest(cx);
+        }
+        if self.is_hidden() && self.picture.is_none() {
+            self.panel_drawn(window, None);
+            return self.draw_hidden(window, cx);
+        }
+        if self.picture.is_none() {
             self.watch_window_edge(window, cx);
         }
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, card, more) = self.frame(window, cx);
         let (_, opacity) = self.see_through(window, cx);
-        if self.picture.is_none() {
-            let stage = window.viewport_size();
-            self.put.drawn_in(stage.width.into(), stage.height.into());
-        }
-        let mut corner = self.put.spot_of((frame.shape.width, frame.shape.height));
-        if frame.expanded > 0.0 && let Some(more) = &more {
-            corner.1 = more.fit_top(corner.1, frame.shape.height);
-        }
-        let shape = outline(frame.shape, corner, self.put.hugs_the_top(), self.settings.corner_exponent());
-        let shape = match self.lines.notch() {
-            Some(notch) => behind(notch, shape),
-            None => shape,
-        };
-        self.cut_window(shape);
+        let shape = self.place_outline(frame, more.as_ref(), window);
         let (seen, under) = self.glaze(shape, frame.expanded, opacity, window, cx);
         let (closed_theme, open_theme) = self.side_themes(&theme);
         let apart = closed_theme.colors != open_theme.colors || open_theme.colors != theme.colors;
@@ -242,9 +256,6 @@ impl Render for Island {
         };
         self.put_down(window, cx);
         self.keep_moving(window, cx);
-        if self.is_hidden() && self.said.is_none() {
-            return div().into_any_element();
-        }
         let layer = |width: f32, opacity: f64, inside: AnyElement| {
             div()
                 .absolute()
@@ -294,6 +305,7 @@ impl Render for Island {
             layer(self.bar_size().0 as f32, frame.collapsed, inside)
         });
         let mut drawer = None;
+        let mut drawn_panel = None;
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
                 Face::Peek => {
@@ -308,13 +320,16 @@ impl Render for Island {
                     inside.map(|inside| layer(width, frame.expanded, dressed(&open_theme, inside)))
                 }
                 Face::Panel => {
-                    let width = self.panel_size().width as f32;
-                    let inside = scaled(self.panel_scale(), self.panel(window, cx));
-                    Some(layer(width, frame.expanded, dressed(&open_theme, inside)))
+                    let size = self.panel_size();
+                    let (panel, body) = self.panel(size, window, cx);
+                    drawn_panel = Some((size, body));
+                    let inside = scaled(self.panel_scale(), panel);
+                    Some(layer(size.width as f32, frame.expanded, dressed(&open_theme, inside)))
                 }
                 _ => None,
             })
             .flatten();
+        self.panel_drawn(window, drawn_panel);
         #[cfg(target_os = "macos")]
         let sweep = self.draw_mac_sweep(&theme, (shape.width, shape.height), cx);
         #[cfg(not(target_os = "macos"))]
@@ -353,8 +368,9 @@ impl Render for Island {
                         .left_0()
                         .w_full()
                         .h(height)
-                        .rounded_t(px(shape.circled(shape.top_radius)))
-                        .when(!bar_only, |made| made.rounded_b(px(shape.circled(shape.bottom_radius))))
+                        .rounded_tl(px(shape.circled(shape.radii[0])))
+                        .rounded_tr(px(shape.circled(shape.radii[1])))
+                        .when(!bar_only, |made| made.rounded_br(px(shape.circled(shape.radii[2]))).rounded_bl(px(shape.circled(shape.radii[3]))))
                         .border_1()
                         .border_color(transparent_black())
                         .focus_visible(move |style| style.border_color(ring))
@@ -378,11 +394,13 @@ impl Render for Island {
                 made.child(ring(
                     &theme,
                     (shape.width, shape.height),
-                    shape.circled(shape.bottom_radius),
+                    shape.radii.map(|radius| shape.circled(radius)),
                 ))
             })
             .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {
-                island.files_dropped(paths, window, cx)
+                if !island.is_hidden() {
+                    island.files_dropped(paths, window, cx);
+                }
             }))
             .children(self.said_over(&theme))
             .children(self.grips(&theme, shape, cx))
@@ -407,10 +425,17 @@ impl Render for Island {
                 .child(island)
                 .into_any_element();
         }
+        let keys = self.frame_keys(drawn_panel, window, cx);
+        let down = keys.clone();
+        let up = keys.clone();
         div()
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
-            .capture_key_down(cx.listener(|island, event: &KeyDownEvent, window, cx| {
+            .capture_key_down(cx.listener(move |island, event: &KeyDownEvent, window, cx| {
+                if island.is_hidden() || down.blocks(island, event, window, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if !event.is_held {
                     island.cancel_trail();
                     island.cancel_line();
@@ -424,6 +449,10 @@ impl Render for Island {
                 }
             }))
             .capture_any_mouse_down(cx.listener(|island, event: &MouseDownEvent, window, cx| {
+                if island.is_hidden() {
+                    cx.stop_propagation();
+                    return;
+                }
                 island.cancel_trail();
                 island.cancel_line();
                 island.peek.item_spots.borrow_mut().input.mouse = false;
@@ -441,6 +470,10 @@ impl Render for Island {
                 island.watch_line_focus(window, cx);
             }))
             .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
+                if island.is_hidden() {
+                    cx.stop_propagation();
+                    return;
+                }
                 if island.peek.item_spots.borrow().input.mouse {
                     cx.defer_in(window, |island, window, cx| {
                         island.peek.item_spots.borrow_mut().input.mouse = false;
@@ -452,7 +485,11 @@ impl Render for Island {
                 island.files_let_go(window, cx);
                 island.pressing(false, window, cx);
             }))
-            .on_modifiers_changed(cx.listener(Self::modifiers_changed))
+            .on_modifiers_changed(cx.listener(|island, event, window, cx| {
+                if !island.is_hidden() {
+                    island.modifiers_changed(event, window, cx);
+                }
+            }))
             .when_some(more.filter(|_| self.lists_more()), |made, more| {
                 let up = more.clone();
                 made.capture_key_down(cx.listener(move |island, event, window, cx| {
@@ -462,14 +499,20 @@ impl Render for Island {
                     island.more_key_up(&up, event, window, cx);
                 }))
             })
-            .on_key_down(cx.listener(Self::key_down))
+            .capture_key_up(move |event, _, cx| up.release(&event.keystroke.key, cx))
+            .on_key_down(cx.listener(move |island, event, window, cx| keys.dispatch(island, event, window, cx)))
             .on_drag_move(cx.listener(
                 |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {
-                    island.files_moved(spot(&moved.event), window, cx);
+                    if !island.is_hidden() {
+                        island.files_moved(spot(&moved.event), window, cx);
+                    }
                 },
             ))
             .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
+                if island.is_hidden() {
+                    return;
+                }
                 island.trail_moved(event);
                 island.line_moved(event);
                 island.hears_alt(event.modifiers.alt, window, cx);

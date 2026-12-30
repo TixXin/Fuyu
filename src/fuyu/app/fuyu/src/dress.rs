@@ -1,7 +1,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use app_kit::{DragOut, Look, Spec, Theme};
-use app_shell_core::{open::dim::SeeThrough, settings::{Face, LookSettings, Side}};
+use app_shell_core::{open::dim::SeeThrough, settings::{Face, IslandSettings, LookSettings, PowerMode, Side}};
 use app_shell_native::{Comfort, comfort};
 use app_system_input::drag;
 use futures::channel::oneshot;
@@ -44,10 +44,18 @@ pub fn see_through(look: &LookSettings, less: bool) -> SeeThrough {
     if less { seen.solid() } else { seen }
 }
 
-pub fn dress(look: LookSettings, lang: Lang, cx: &mut App) {
+fn is_still(comfort: Comfort, island: &IslandSettings) -> bool {
+    comfort.less_motion || island.motion.reduced || island.power_mode == PowerMode::Saver
+}
+
+pub fn calm(island: &IslandSettings, cx: &mut App) {
+    cx.set_reduce_motion(is_still(comfort(), island));
+}
+
+pub fn dress(look: LookSettings, island: &IslandSettings, lang: Lang, cx: &mut App) {
     let dark = matches!(cx.window_appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
     let comfort = comfort();
-    cx.set_reduce_motion(comfort.less_motion);
+    cx.set_reduce_motion(is_still(comfort, island));
     let installed = match look.face {
         Face::Usual => Vec::new(),
         _ => cx.text_system().all_font_names(),
@@ -110,6 +118,19 @@ mod tests {
         let light = spec(follows, false, contrasting, &[], Lang::En);
         assert!(light.contrast);
         assert_eq!((light.look, light.accent, light.font.as_deref()), (Look::Light, Some(0x33_66_99), Some("Inter")));
+    }
+
+    #[test]
+    fn the_system_the_island_and_saving_power_can_each_still_the_motion() {
+        let calm = Comfort::default();
+        let lively = IslandSettings::default();
+        assert!(!is_still(calm, &lively));
+        assert!(is_still(Comfort { less_motion: true, ..calm }, &lively));
+        let mut reduced = lively.clone();
+        reduced.motion.reduced = true;
+        assert!(is_still(calm, &reduced));
+        assert!(is_still(calm, &IslandSettings { power_mode: PowerMode::Saver, ..lively.clone() }));
+        assert!(!is_still(calm, &IslandSettings { power_mode: PowerMode::Normal, ..lively }));
     }
 
     #[test]

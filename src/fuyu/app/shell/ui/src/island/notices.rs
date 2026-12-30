@@ -17,6 +17,9 @@ use gpui::{App, Context, SharedString, Window};
 use super::{Island, now};
 use crate::{host::{LineEntry, Notice, TrailEntry}, words::Word};
 
+mod pause;
+pub(super) use pause::PauseFrame;
+
 type Key = (String, String);
 
 #[derive(PartialEq)]
@@ -59,7 +62,8 @@ pub(super) const QUIET: &str = "fuyu#pause-notices";
 pub(super) struct Reminders {
     pub settings: Notices,
     configured: bool,
-    button_state: Option<(bool, bool, Lang)>,
+    button_state: Option<(bool, bool, Lang, bool)>,
+    pub(super) pause: pause::Pause,
     saved: Demotions,
     pending: BTreeSet<String>,
     recent: VecDeque<(Brief, f64)>,
@@ -88,7 +92,9 @@ impl Island {
         }
         self.reminders.saved = saved;
         self.reminders.configured = true;
-        self.reminders.settings = settings.cleaned();
+        let mut settings = settings.cleaned();
+        settings.paused = self.configured_pause(settings.paused, window, cx);
+        self.reminders.settings = settings;
         self.away.paused = self.reminders.settings.paused;
         if self.away.paused {
             self.look_where(cx);
@@ -118,20 +124,23 @@ impl Island {
 
     pub(super) fn sync_quiet_button(&mut self, cx: &App) {
         let state = (self.reminders.configured && self.reminders.settings.quiet_button)
-            .then(|| (self.away.paused, self.away.yielding.quiet, Self::theme(cx).lang));
+            .then(|| (self.away.paused, self.away.yielding.quiet, Self::theme(cx).lang, self.reminders.pause.saving()));
         if self.reminders.button_state == state {
             return;
         }
         self.reminders.button_state = state;
-        let Some((manual, automatic, lang)) = state else {
+        let Some((manual, automatic, lang, saving)) = state else {
             self.trail.pop_if(|entry| entry.key == QUIET);
+            self.reminders.pause.retire_button();
+            self.recheck_trail();
             return;
         };
-        let (word, icon, tone) = match (manual, automatic) {
-            (false, false) => (Word::PauseNotices, "bell", Tone::Dim),
-            (true, false) => (Word::ResumeNotices, "bell-off", Tone::Warn),
-            (false, true) => (Word::PauseDuringQuiet, "moon", Tone::Info),
-            (true, true) => (Word::EndManualPause, "circle-pause", Tone::Warn),
+        let (word, icon, tone) = match (saving, manual, automatic) {
+            (true, _, _) => (Word::SavingPause, "hourglass", Tone::Dim),
+            (_, false, false) => (Word::PauseNotices, "bell", Tone::Dim),
+            (_, true, false) => (Word::ResumeNotices, "bell-off", Tone::Warn),
+            (_, false, true) => (Word::PauseDuringQuiet, "moon", Tone::Info),
+            (_, true, true) => (Word::EndManualPause, "circle-pause", Tone::Warn),
         };
         let name = word.shared(lang);
         if let Some(entry) = self.trail.last_mut().filter(|entry| entry.key == QUIET) {

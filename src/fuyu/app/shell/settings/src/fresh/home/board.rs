@@ -143,7 +143,9 @@ impl Board {
     }
 
     fn note(&self, item: &Placement, measured: Option<&BarFrame>, facts: &Facts, lang: Lang) -> Option<SharedString> {
-        let origin = &self.origins[&item.id];
+        let Some(origin) = self.origins.get(&item.id) else {
+            return Some(Word::BarMissing.shared(lang));
+        };
         if let Some(lock) = origin.lock {
             return Some(lock.shared(lang));
         }
@@ -161,13 +163,15 @@ impl Board {
             return None;
         }
         self.origins[id].plugin.as_ref().map(|(_, from)| said(from, lang)).filter(|from| !from.is_empty() && *from != title)
-            .or_else(|| facts.told_apart(facts.card(owner)?, |_| true, lang))
+            .or_else(|| facts.told_apart(facts.card(owner)?, lang))
             .or_else(|| Some(format!("#{}", twins.iter().filter(|other| other.as_str() < id).count() + 1).into()))
     }
 
     pub fn source(&self, item: &Placement, measured: Option<&BarFrame>, facts: &Facts, lang: Lang) -> String {
         let id = &item.id;
-        let origin = &self.origins[id];
+        let Some(origin) = self.origins.get(id) else {
+            return Word::BarMissing.text(lang).to_owned();
+        };
         let mut parts = Vec::new();
         if let Some(reason) = origin.lock {
             parts.push(reason.text(lang).to_owned());

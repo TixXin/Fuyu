@@ -5,6 +5,7 @@ use fuyu_api::{BoxFuture, SettingKind};
 use gpui::{Context, Entity, PathPromptOptions, SharedString, Window};
 
 use super::{FreshSettings, Input, Target, Word};
+use crate::fresh::try_update::TryUpdate;
 
 impl FreshSettings {
     pub(super) fn browse(&mut self, form: &Entity<Form>, event: &FormBrowse, window: &mut Window, cx: &mut Context<Self>) {
@@ -52,12 +53,12 @@ impl FreshSettings {
             });
             Box::pin(async move { picked.await.map_err(|_| ())?.map_err(|_| ()) })
         };
-        self.asking = cx.spawn_in(window, async move |this, cx| {
+        self.plugin_edit.picking = Some(cx.spawn_in(window, async move |this, cx| {
             let paths = match chosen.await {
                 Ok(Some(paths)) if !paths.is_empty() => paths,
                 Ok(_) => return,
                 Err(()) => {
-                    let _ = this.update_in(cx, |this, _, cx| {
+                    this.try_update_in(cx, |this, _, cx| {
                         if this.current_target(&target) {
                             this.plugin_edit.picker = Some(Word::PluginEditPickFailed);
                             cx.notify();
@@ -67,8 +68,8 @@ impl FreshSettings {
                 }
             };
             let paths = paths.into_iter().map(|p| p.to_string_lossy().into_owned().into()).collect();
-            let _ = this.update_in(cx, |this, window, cx| this.plugin_paths(target, paths, window, cx));
-        });
+            this.try_update_in(cx, |this, window, cx| this.plugin_paths(target, paths, window, cx));
+        }));
     }
 
     fn plugin_paths(&mut self, target: Target, paths: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
@@ -84,10 +85,10 @@ impl FreshSettings {
             return;
         }
         let Ok(details) = target.field.details() else { return };
-        let value = if paths.is_empty() {
-            Value::Text(SharedString::default())
-        } else if details.multiple {
+        let value = if details.multiple {
             Value::Many(paths)
+        } else if paths.is_empty() {
+            Value::Text(SharedString::default())
         } else {
             Value::Text(paths[0].clone())
         };

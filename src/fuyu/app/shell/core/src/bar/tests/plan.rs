@@ -1,5 +1,6 @@
 use crate::bar::{
     items::{Offered, Placement, Zone},
+    line::{LineSize, plan_around, plan_beside},
     plan::{Measured, Plan, PlanRules, plan},
     width::MIN_BARE_WIDTH,
 };
@@ -157,4 +158,66 @@ fn a_held_item_leaves_its_zone_and_one_that_did_not_fit_is_not_held() {
     let away = full.more[0];
     assert!(!full.hold(away));
     assert_eq!(full.held, None);
+}
+
+#[test]
+fn a_held_item_never_drops_or_displaces_other_items() {
+    let narrow = PlanRules {
+        fixed: Some(220.0),
+        shows_more: false,
+        ..RULES
+    };
+    let items = [
+        item("a", Zone::Right, 0, 70.0),
+        item("b", Zone::Right, 1, 70.0),
+    ];
+    let plain = plan(&items, &[], narrow);
+    assert_eq!(plain.right, [0, 1]);
+    assert!(plain.more.is_empty());
+
+    let mut with_middle = items.to_vec();
+    with_middle.push(item("m", Zone::Center, u32::MAX, 60.0));
+    let mut held = plan(&with_middle, &[], narrow);
+    assert!(held.hold(items.len()));
+    assert!(held.more.is_empty());
+    assert!(!held.keeps(&plain));
+
+    let roomy = PlanRules {
+        fixed: Some(420.0),
+        ..narrow
+    };
+    let plain_roomy = plan(&items, &[], roomy);
+    let mut held_roomy = plan(&with_middle, &[], roomy);
+    assert!(held_roomy.hold(items.len()) && held_roomy.keeps(&plain_roomy));
+    assert_eq!(held_roomy.held, Some(Zone::Center));
+
+    let line = LineSize {
+        measure: "lyrics",
+        natural: 160.0,
+    };
+    let wide = PlanRules {
+        fixed: Some(500.0),
+        ..RULES
+    };
+    let centered = [item("c", Zone::Center, 0, 40.0)];
+    let plain_line = plan_beside(&centered, &[], wide, line);
+    assert_eq!(plain_line.center, [0]);
+
+    let mut crowded = centered.to_vec();
+    crowded.push(item("m", Zone::Center, u32::MAX, 150.0));
+    let mut held_line = plan_beside(&crowded, &[], wide, line);
+    assert!(held_line.hold(centered.len()));
+    assert_eq!(held_line.held, Some(Zone::Right));
+    assert!(!held_line.keeps(&plain_line));
+
+    let single = [item("a", Zone::Right, 0, 50.0)];
+    let plain_notch = plan_around(&single, &[], narrow, (200.0, 100.0), None);
+    assert_eq!((plain_notch.left.as_slice(), plain_notch.right.as_slice()), ([].as_slice(), [0].as_slice()));
+
+    let mut beside_notch = single.to_vec();
+    beside_notch.push(item("m", Zone::Center, u32::MAX, 60.0));
+    let mut held_notch = plan_around(&beside_notch, &[], narrow, (200.0, 100.0), None);
+    assert!(held_notch.hold(single.len()));
+    assert!(held_notch.more.is_empty());
+    assert!(!held_notch.keeps(&plain_notch));
 }

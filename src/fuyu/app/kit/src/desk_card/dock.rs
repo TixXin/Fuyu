@@ -1,6 +1,6 @@
-use gpui::{App, Bounds, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, black, canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, transparent_black, white};
+use gpui::{App, Bounds, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, black, canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, white};
 
-use crate::{control::{Choose, Lettered, by_keyboard}, theme::{Size, Theme, lively, unit}, tween::Tween};
+use crate::{control::{Choose, Lettered, Ring, Tip, by_keyboard, clipped, plain_key}, theme::{Size, Theme, lively, unit}, tween::Tween};
 
 pub(super) const HIGH: f32 = 54.0;
 const WIDE: f32 = 112.0;
@@ -8,6 +8,8 @@ const AROUND: f32 = 8.0;
 const ROUND: f32 = 22.0;
 const SHOULDER: f32 = 16.0;
 const RIM: f32 = 1.2;
+const WORDS_IN: f32 = 10.0;
+pub(crate) const SHADE: f32 = 0.56;
 
 #[derive(IntoElement)]
 pub(super) struct Dock {
@@ -40,7 +42,7 @@ fn glass() -> impl IntoElement {
             let mut whole = trace(PathBuilder::fill(), at, one);
             whole.close();
             if let Ok(path) = whole.build() {
-                window.paint_path(path, black().opacity(0.34));
+                window.paint_path(path, black().opacity(SHADE));
             }
             if let Ok(path) = trace(PathBuilder::stroke(px(RIM * one)), at, one).build() {
                 window.paint_path(path, linear_gradient(180.0, linear_color_stop(white().opacity(0.55), 0.0), linear_color_stop(white().opacity(0.18), 1.0)));
@@ -73,20 +75,21 @@ impl RenderOnce for Dock {
             .h(unit(HIGH - AROUND * 2.0))
             .rounded_full()
             .bg(white().opacity(0.96))
-            .border(px(2.0))
-            .border_color(if ringed { theme.colors.focus } else { transparent_black() });
+            .ring_when(ringed, &theme);
         let ids: Vec<_> = options.iter().map(|(id, _)| id.clone()).collect();
         let by_key = on_pick.clone();
         let made = options.into_iter().enumerate().map(|(index, (id, label))| {
             let share = (1.0 - (slid - index as f32).abs()).clamp(0.0, 1.0);
             let pick = on_pick.clone();
+            let (words, tip) = clipped(id.clone(), label.clone(), window, cx);
             div()
                 .id(id.clone())
                 .role(Role::Tab)
-                .aria_label(label.clone())
+                .aria_label(label)
                 .aria_selected(index == at)
                 .w(unit(WIDE))
                 .h_full()
+                .px(unit(WORDS_IN))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -95,8 +98,9 @@ impl RenderOnce for Dock {
                 .sized(&theme, Size::M)
                 .text_color(ink(share))
                 .when_some(pick, |made, pick| made.on_click(move |_, window, cx| pick(id.clone(), window, cx)))
-                .child(label)
-        });
+                .tip(tip, &theme)
+                .child(words)
+        }).collect::<Vec<_>>();
         let bar = div()
             .id("dock")
             .role(Role::TabList)
@@ -109,9 +113,9 @@ impl RenderOnce for Dock {
             .p(unit(AROUND))
             .flex()
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let to = match event.keystroke.key.as_str() {
-                    "left" => at.checked_sub(1),
-                    "right" => Some(at + 1),
+                let to = match plain_key(event) {
+                    Some("left") => at.checked_sub(1),
+                    Some("right") => Some(at + 1),
                     _ => return,
                 };
                 cx.stop_propagation();

@@ -127,6 +127,16 @@ impl LoginItem for Autostart {
         }
         Ok(())
     }
+
+    fn open_settings(&self) -> bool {
+        match &self.backend {
+            Backend::Service(service) => {
+                service.show_the_switch();
+                true
+            }
+            Backend::Windows(_) => false,
+        }
+    }
 }
 
 impl Autostart {

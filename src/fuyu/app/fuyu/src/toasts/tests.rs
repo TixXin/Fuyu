@@ -314,3 +314,16 @@ fn replacing_a_banner_closes_the_original_native_id_and_marks_late_presses() {
     let late = heard(ToastTold::Pressed { id: shown[0].id.clone(), action: None });
     assert!(matches!(late, Some(Slip::Stamped { revision: 1, .. })));
 }
+
+#[test]
+fn a_refused_banner_leaves_nothing_behind_and_its_next_version_still_goes_out() {
+    let (slips, sent, _folder) = slips(Lang::En);
+    let version = |revision| Banner { revision, ..banner("@a/tea", "cup", "Ready") };
+    slips.send(Errand::PutBack(version(1)));
+    assert_eq!((lock(&slips.revisions).len(), lock(&slips.unnoticed).len()), (1, 1));
+    slips.refused("@a/tea", "cup");
+    assert!(lock(&slips.revisions).is_empty() && lock(&slips.unnoticed).is_empty());
+    slips.send(Errand::Show(version(2)));
+    assert_eq!(sent.0.lock().unwrap().len(), 2);
+    assert!(sent.1.lock().unwrap().is_empty());
+}

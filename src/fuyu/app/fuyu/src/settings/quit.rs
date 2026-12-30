@@ -1,14 +1,14 @@
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
-use app_kit::{Radius, Size, Theme, stage};
-use app_shell_settings::{Desk, Source, Word, quit_prompt};
+use app_kit::{Ground, Radius, Size, Theme, stage};
+use app_shell_settings::{Desk, Source, Word, quit_prompt, worn_ground};
 use gpui::{
     App, AppContext, Bounds, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     Render, Role, StatefulInteractiveElement, Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions,
     div, px, size,
 };
 
-use super::{Settings, to_the_front};
+use super::{Fresh, Settings, to_the_front};
 
 #[derive(Default)]
 pub(super) enum Prompt {
@@ -18,12 +18,15 @@ pub(super) enum Prompt {
     Open(WindowHandle<Quit>),
 }
 
-pub(super) struct Quit(Arc<Desk>);
+pub(super) struct Quit {
+    desk: Arc<Desk>,
+    ground: Ground,
+}
 
 impl Render for Quit {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::of(cx);
-        let desk = self.0.clone();
+        let theme = Rc::new(Theme::of(cx).on(self.ground));
+        let desk = self.desk.clone();
         let content = quit_prompt(&theme, move |confirmed, window, _| {
             if confirmed && !desk.request_quit() {
                 log::warn!("the tray could not request shutdown");
@@ -65,6 +68,10 @@ impl Settings {
         if current.is_some_and(|window| to_the_front(window, |_, _, _| {}, cx)) {
             return;
         }
+        if let Fresh::Opening(opening) = &mut *self.fresh.borrow_mut() {
+            opening.quit = true;
+            return;
+        }
         if let Some(window) = self.fresh_window()
             && to_the_front(window, |view, _, cx| view.ask_quit(cx), cx)
         {
@@ -81,20 +88,33 @@ impl Settings {
             window_background: WindowBackgroundAppearance::Transparent,
             ..WindowOptions::default()
         };
-        let desk = self.desk();
+        let (desk, ground) = (self.desk(), worn_ground(&self.kept));
         let opening = cx.open_window(options, move |window, cx| cx.new(|cx| {
             cx.observe_window_activation(window, |_, window, _| {
                 if !window.is_window_active() {
                     window.remove_window();
                 }
             }).detach();
-            Quit(desk)
+            Quit { desk, ground }
         }));
         let slot = self.quit.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
-                slot.replace(Prompt::Open(window));
-                cx.update(|cx| to_the_front(window, |_, _, _| {}, cx));
+                let shown = cx.update(|cx| {
+                    if window.update(cx, |_, _, _| ()).is_err() {
+                        slot.replace(Prompt::Closed);
+                        return false;
+                    }
+                    slot.replace(Prompt::Open(window));
+                    if !to_the_front(window, |_, _, _| {}, cx) {
+                        slot.replace(Prompt::Closed);
+                        return false;
+                    }
+                    true
+                });
+                if !shown {
+                    log::warn!("could not show quit confirmation: window closed while opening");
+                }
             }
             Err(error) => {
                 slot.replace(Prompt::Closed);

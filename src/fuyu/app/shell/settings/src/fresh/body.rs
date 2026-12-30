@@ -56,17 +56,8 @@ impl FreshSettings {
     pub(super) fn body_spec(&self, theme: &Theme) -> Option<FormSpec> {
         let lang = theme.lang;
         let sections = match self.at.as_ref() {
-            GENERAL => self.general.sections(&self.known, lang),
-            page if pages::is_look(page) => {
-                let mut sections = self.appearance.sections(&self.known.look.on(self.side_shown()), page, lang);
-                if pages::is_tab(page) {
-                    for section in &mut sections {
-                        section.hint = SharedString::default();
-                        section.fields.iter_mut().for_each(|field| field.help = SharedString::default());
-                    }
-                }
-                sections
-            }
+            GENERAL => self.general.sections(&self.known, self.source.login_saves().is_some(), lang),
+            page if pages::is_look(page) => self.appearance.brief_sections(&self.known.look.on(self.side_shown()), page, lang),
             page if pages::is_size(page) => {
                 let mut spec = self.topic_spec(theme)?;
                 if self.stage.exact {
@@ -106,7 +97,7 @@ impl FreshSettings {
 
     fn special(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match self.at.as_ref() {
-            MARKET => self.market_page(theme, cx),
+            MARKET => Self::market_missing(theme.lang),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
             pages::ABOUT_ID => self.about_head(theme, cx),
@@ -164,6 +155,6 @@ impl FreshSettings {
                     .pb(bottom)
                     .child(column),
             );
-        div().size_full().flex().flex_col().child(scroll).children(latest.map(docked)).into_any_element()
+        div().size_full().flex().flex_col().child(scroll).children(latest.map(docked)).child(self.confirm_dialog(theme, cx)).into_any_element()
     }
 }

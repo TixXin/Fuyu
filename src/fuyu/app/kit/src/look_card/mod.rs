@@ -2,10 +2,10 @@ mod reel;
 
 use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, Background, Bounds, Corners, Div, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, rgb, size, transparent_black};
+use gpui::{App, Background, Bounds, Corners, Div, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, rgb, size};
 
 pub use self::reel::{Beat, Playing, Reel};
-use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Lettered, Press, Ring, STRONG_RING, Tip, clipped, plain_key}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -142,12 +142,13 @@ impl LookCard {
     }
 }
 
-fn play_key(card: &ElementId, is_playing: bool, hover: Hover, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+fn play_key(card: &ElementId, name: &SharedString, is_playing: bool, hover: Hover, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     let over = window.use_keyed_state((card.clone(), "over"), cx, |_, _| Tween::new(0.0));
     let near = over.read(cx).now(window, cx);
     let is_lit = is_playing || over.read(cx).target() > 0.5;
     let theme = Theme::of(cx);
     let (ground, ink) = if is_lit { (theme.colors.accent, theme.colors.on_accent) } else { (rgb(DARK_INK).opacity(0.45).into(), rgb(LIGHT_INK).into()) };
+    let (click, enter) = (Rc::clone(&hover), Rc::clone(&hover));
     let key = div()
         .size(unit(PLAY + PLAY_GROWS * near))
         .rounded_full()
@@ -162,14 +163,20 @@ fn play_key(card: &ElementId, is_playing: bool, hover: Hover, window: &mut Windo
         .child(Icon::new("play").size(Size::Xs).scale(0.8));
     div()
         .id((card.clone(), "play"))
+        .role(Role::Button)
+        .aria_label(name.clone())
+        .focusable()
+        .tab_stop(lively(cx))
+        .rounded_full()
+        .ring(&theme)
         .absolute()
-        .bottom(unit(AROUND + NAMED * 0.5 - PLAY_REACH * 0.5))
+        .bottom(unit(AROUND + NAMED * theme.font_scale.max(1.0) * 0.5 - PLAY_REACH * 0.5))
         .left_0()
         .size(unit(PLAY_REACH))
         .flex()
         .items_center()
         .justify_center()
-        .cursor_default()
+        .cursor_pointer()
         .on_hover(move |inside, window, cx| {
             over.update(cx, |over, cx| {
                 over.aim(f32::from(u8::from(*inside)), cx);
@@ -177,7 +184,16 @@ fn play_key(card: &ElementId, is_playing: bool, hover: Hover, window: &mut Windo
             });
             hover(*inside, window, cx);
         })
-        .on_click(|_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            click(!is_playing, window, cx);
+        })
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
+                cx.stop_propagation();
+                enter(!is_playing, window, cx);
+            }
+        })
         .child(key)
 }
 
@@ -232,7 +248,7 @@ fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
             }
         }
         if pane.rim {
-            paint_rim(island, px(0.0), low, SQUIRCLE, window);
+            paint_rim(island, [px(0.0); 2], [low; 2], SQUIRCLE, window);
         }
         paint_fade(island, &pane.fade, window, |color, window| window.paint_quad(fill(island, color).corner_radii(corners)));
     }).size_full())
@@ -246,7 +262,7 @@ impl RenderOnce for LookCard {
             None => scene.map(|(scene, wall)| (Beat::from(scene), wall)),
         };
         let along = self::reel::gone(playing, window, cx);
-        let play = on_hover.map(|hover| play_key(&id, playing.is_some(), hover, window, cx));
+        let play = on_hover.map(|hover| play_key(&id, &name, playing.is_some(), hover, window, cx));
         let told = played.as_ref().filter(|(beat, _)| beat.tag > 0.0 && !tag.is_empty()).map(|(beat, _)| (beat.scene.high, beat.tag));
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
@@ -268,12 +284,13 @@ impl RenderOnce for LookCard {
             .child(div().flex_none().size(unit(12.0)).rounded_full().border(unit(2.5)).border_color(accent))
             .child(div().min_w_0().cut().sized(&theme, Size::S).font_weight(FontWeight::SEMIBOLD).text_color(ink).child("09:41"))
             .child(div().flex_none().w(unit(10.0)).h(unit(4.0)).rounded_full().bg(accent));
-        let focus = theme.colors.focus;
+        let (words, tip) = clipped((id.clone(), "name"), name.clone(), window, cx);
+        let inset = unit(if theme.contrast { AROUND + EDGE - STRONG_RING } else { AROUND });
         let around = theme.wash(Tone::Accent).opacity(lit);
         let art = div()
             .relative()
             .w_full()
-            .h(unit(TALL))
+            .h(theme.grown(TALL))
             .rounded(theme.radius(Radius::Medium))
             .overflow_hidden()
             .bg(theme.colors.press)
@@ -292,7 +309,7 @@ impl RenderOnce for LookCard {
         let label = div()
             .max_w_full()
             .min_w_0()
-            .h(unit(NAMED))
+            .h(theme.grown(NAMED))
             .px(unit(9.0))
             .rounded_full()
             .bg(theme.thin(theme.colors.base, 0.92))
@@ -303,7 +320,7 @@ impl RenderOnce for LookCard {
             .sized(&theme, Size::S)
             .text_color(if picked { theme.colors.accent } else { theme.colors.text })
             .when(picked, |made| made.child(Icon::new("check").size(Size::Xs)))
-            .child(div().min_w_0().cut().child(name.clone()));
+            .child(words);
         let art = art.children(along.map(|along| {
             div().absolute().left(unit(AROUND * 2.0)).right(unit(AROUND * 2.0)).bottom(unit(1.0)).h(unit(2.0)).rounded_full()
                 .bg(rgb(LIGHT_INK).opacity(0.35))
@@ -322,10 +339,9 @@ impl RenderOnce for LookCard {
             .when_some(place, |made, (at, all)| made.aria_position_in_set(at).aria_size_of_set(all))
             .w_full()
             .min_w_0()
-            .p(unit(AROUND))
+            .p(inset)
             .rounded(theme.around(Radius::Medium, unit(AROUND + EDGE)))
-            .border(px(EDGE))
-            .border_color(transparent_black())
+            .ring(&theme)
             .bg(around)
             .flex()
             .flex_col()
@@ -334,13 +350,13 @@ impl RenderOnce for LookCard {
                 Some(handle) => made.track_focus(&handle),
                 None => made.tab_index(0).tab_stop(lively(cx)),
             })
-            .focus_visible(move |style| style.border_color(focus))
             .hover({
                 let hover = theme.colors.hover;
                 move |style| style.bg(hover)
             })
             .active(|style| style.opacity(0.7))
             .when_some(on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
+            .tip(tip, &theme)
             .child(art)
     }
 }
@@ -416,11 +432,9 @@ impl RenderOnce for LookWall {
             .grid_cols(columns)
             .gap(gap)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                if event.keystroke.modifiers.modified() {
-                    return;
-                }
+                let Some(key) = plain_key(event) else { return };
                 let Some(at) = handles.iter().position(|handle| handle.is_focused(window)) else { return };
-                if let Some(to) = stepped(&event.keystroke.key, at, columns.into(), count) {
+                if let Some(to) = stepped(key, at, columns.into(), count) {
                     cx.stop_propagation();
                     window.focus(&handles[to], cx);
                     tried.update(cx, |tried, _| *tried = Some(to));

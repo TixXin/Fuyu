@@ -1,6 +1,6 @@
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc, time::{Duration, Instant}};
 
-use gpui::{AbsoluteLength, AnyElement, App, Bounds, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, TextOverflow, Window, canvas, div, point, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AbsoluteLength, AnyElement, App, Bounds, BoxShadow, Context, Div, ElementId, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, StyledText, TextOverflow, Window, canvas, div, point, prelude::FluentBuilder, px, transparent_black};
 
 use crate::{icon::{Icon, IconSource}, popup::placed, theme::{Radius, Size, Theme, area, unit}};
 
@@ -15,7 +15,7 @@ const TIP_WIDEST: f32 = 280.0;
 const TALL: f32 = 64.0;
 pub(crate) const RING: f32 = 1.5;
 pub(crate) const FADED: f32 = 0.45;
-const STRONG_RING: f32 = 3.0;
+pub(crate) const STRONG_RING: f32 = 3.0;
 const EDGE: f32 = 1.5;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -48,7 +48,7 @@ impl Opt {
     }
 }
 
-pub(crate) trait Ring: InteractiveElement + Styled + Sized {
+pub trait Ring: InteractiveElement + Styled + Sized {
     fn ring(self, theme: &Theme) -> Self {
         let (focus, gap) = (theme.colors.focus, theme.rim(theme.colors.base));
         self.border(ring_width(theme)).border_color(transparent_black()).focus_visible(move |style| style.border_color(focus).lined(STRONG_RING + EDGE, gap))
@@ -95,8 +95,24 @@ pub(crate) trait Outlined: ParentElement + Styled + Sized {
 
 impl<E: ParentElement + Styled> Outlined for E {}
 
+struct ClockOrigin(Instant);
+
+impl Global for ClockOrigin {}
+
+pub(crate) fn init_clock(cx: &mut App) {
+    if !cx.has_global::<ClockOrigin>() {
+        cx.set_global(ClockOrigin(cx.background_executor().now()));
+    }
+}
+
+pub fn monotonic(cx: &App) -> Duration {
+    let now = cx.background_executor().now();
+    let origin = cx.try_global::<ClockOrigin>().map_or(now, |kept| kept.0);
+    now.saturating_duration_since(origin)
+}
+
 pub(crate) fn clock(cx: &App) -> Duration {
-    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+    monotonic(cx)
 }
 
 pub(crate) fn by_keyboard(handle: &gpui::FocusHandle, window: &Window) -> bool {
@@ -208,6 +224,26 @@ pub(crate) trait Lettered: Styled + Sized {
 
 impl<E: Styled> Lettered for E {}
 
+pub(crate) fn clipped(id: impl Into<ElementId>, label: SharedString, window: &mut Window, cx: &mut App) -> (Div, SharedString) {
+    let is_cut = window.use_keyed_state((id.into(), "cut"), cx, |_, _| false);
+    let tip = if *is_cut.read(cx) { label.clone() } else { SharedString::default() };
+    let styled = StyledText::new(label.clone());
+    let layout = styled.layout().clone();
+    let watch = canvas(
+        move |_, _, cx| {
+            let over = layout.len() != label.len() || layout.text() != label.as_ref();
+            if *is_cut.read(cx) != over {
+                cx.defer(move |cx| is_cut.update(cx, |cut, cx| {
+                    *cut = over;
+                    cx.notify();
+                }));
+            }
+        },
+        |_, (), _, _| {},
+    );
+    (div().min_w_0().cut().child(styled).child(watch.absolute().size_0()), tip)
+}
+
 const DOTS: SharedString = SharedString::new_static("...");
 
 pub trait Cut: Styled + Sized {
@@ -255,7 +291,7 @@ pub(crate) fn even_digits() -> FontFeatures {
     FontFeatures::new("tnum".parse::<FontFeatureTag>().ok().map(|tag| (tag, 1)))
 }
 
-pub(crate) fn plain_key(event: &gpui::KeyDownEvent) -> Option<&str> {
+pub fn plain_key(event: &gpui::KeyDownEvent) -> Option<&str> {
     let held = event.keystroke.modifiers;
     (!held.control && !held.alt && !held.platform && !held.function).then_some(event.keystroke.key.as_str())
 }

@@ -86,7 +86,6 @@ impl Field {
         if !self.blocked.is_empty() { return None; }
         match &self.control {
             Control::Embed { revision, .. } | Control::Refresh { revision, .. } => Some(*revision),
-            Control::Credential { kept: None, revision, .. } => Some(*revision),
             _ => None,
         }
     }
@@ -122,6 +121,10 @@ impl Form {
 
     pub fn current(&self, key: &str, request: Request) -> bool {
         self.blocks.loaded.get(key).is_some_and(|slot| slot.request == request && slot.pending)
+    }
+
+    pub fn showing(&self, key: &str, request: Request) -> bool {
+        self.blocks.loaded.get(key).is_some_and(|slot| slot.request == request && !slot.pending && slot.draw.is_some())
     }
 
     pub fn loaded(&mut self, key: &str, request: Request, draw: Option<Draw>, cx: &mut Context<Self>) {
@@ -186,6 +189,7 @@ impl Form {
             (_, Lang::En) => "Retry",
         };
         Button::new("retry", label)
+            .when(matches!(field.control, Control::Refresh { .. }), |button| button.name(field.title.clone()))
             .disabled(!field.blocked.is_empty())
             .on_press(move |_, cx| {
                 let _ = this.update(cx, |this, cx| this.retry(&key, cx));
@@ -197,13 +201,18 @@ impl Form {
         let theme = Theme::of(cx);
         let dark = theme.look == Look::Dark;
         let slot = self.blocks.loaded.get(&key);
-        let pending = slot.is_some_and(|slot| slot.pending);
         let draw = slot.and_then(|slot| slot.draw.clone());
+        let loading = field.blocked.is_empty() && slot.is_none_or(|slot| slot.pending);
         let contents = match draw {
             Some(draw) => draw(window, cx),
+            None if loading => {
+                let word = Word::Loading.shared(theme.lang);
+                div().id("loading").role(Role::Status).aria_label(word.clone()).w_full().flex().items_center()
+                    .text_color(theme.colors.dim).child(word).into_any_element()
+            }
             None => div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
                 .child(div().flex_1().min_w_0().text_color(theme.colors.dim).child(fallback.clone()))
-                .child(self.retry_button(field, &theme, cx).disabled(pending || !field.blocked.is_empty()))
+                .child(self.retry_button(field, &theme, cx).disabled(!field.blocked.is_empty()))
                 .into_any_element(),
         };
         div().id("view").w_full().h(unit(height as f32)).relative().overflow_y_scroll()

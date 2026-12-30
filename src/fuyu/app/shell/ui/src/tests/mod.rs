@@ -62,7 +62,10 @@ use gpui::{
     point, px, size,
 };
 
-use crate::{Deed, Face, HeaderEntry, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};
+use crate::{
+    CenterEntry, Deed, Face, HeaderEntry, Host, Island, Notice, PageEntry, Room, Standing,
+    TrailEntry,
+};
 
 pub const ROOM: Room = Room {
     width: 1000.0,
@@ -78,6 +81,7 @@ pub struct Told {
     pub keys: RefCell<Vec<Vec<String>>>,
     pub gestures: RefCell<Vec<Gesture>>,
     pub headers: RefCell<Vec<Vec<SharedString>>>,
+    pub centers: RefCell<Vec<Option<SharedString>>>,
     pub settings: Cell<usize>,
     pub line_seen: RefCell<Vec<Option<SharedString>>>,
     pub line_pressed: RefCell<Vec<SharedString>>,
@@ -200,6 +204,15 @@ impl Host for Told {
 
     fn headers_seen(&self, keys: &[SharedString], _: &mut App) {
         self.headers.borrow_mut().push(keys.to_vec());
+    }
+
+    fn center(&self, entry: &CenterEntry, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        let view = words(format!("center {}", entry.key));
+        Some(div().w(px(60.0)).h(px(20.0)).child(view).into_any_element())
+    }
+
+    fn center_seen(&self, key: Option<&SharedString>, _: &mut App) {
+        self.centers.borrow_mut().push(key.cloned());
     }
 
     fn line(&self, key: &SharedString, _: bool, _: &mut Window, _: &mut App) -> Option<AnyElement> {

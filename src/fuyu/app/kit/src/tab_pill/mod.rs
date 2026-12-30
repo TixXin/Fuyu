@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{App, Context, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{App, Context, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Lettered, Tip, by_keyboard, plain_key, step_index}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{control::{Choose, Lettered, Outlined, Ring, Tip, by_keyboard, plain_key, step_index}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const AROUND: f32 = 3.0;
 
@@ -121,8 +121,8 @@ impl RenderOnce for TabPill {
                 .rounded_full()
                 .bg(theme.glass())
                 .shadow(theme.glass_edge())
-                .border(px(1.5))
-                .border_color(if ringed { colors.focus } else { transparent_black() })
+                .ring_when(ringed, &theme)
+                .chosen(!ringed, &theme)
         });
         let ids: Vec<_> = parts.iter().map(|part| part.id.clone()).collect();
         let by_key = on_pick.clone();

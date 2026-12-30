@@ -134,7 +134,7 @@ impl Bridge {
             self.pictures.forget(at, cx);
         }
         match at.surface.point {
-            Point::Banner => self.banner_placed(at, island, window, cx),
+            Point::Banner => self.banner_placed(at, None, island, window, cx),
             Point::Collapsed => self.read_trails(Self::trails, Some(at), cx),
             Point::Line => self.read_all(Point::Line, Self::lines, cx),
             Point::Hover => self.read_all(Point::Hover, Self::hovers, cx),
@@ -208,7 +208,7 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         for placed in kernel.placed(Point::Banner) {
             let at = At { plugin: placed.plugin, surface: placed.surface };
-            self.banner_placed(&at, island, window, cx);
+            self.banner_placed(&at, None, island, window, cx);
         }
     }
 
@@ -222,9 +222,12 @@ impl Bridge {
         self.drawn_revision(at) == Some(revision) && !self.failed.borrow().contains(at)
     }
 
-    fn banner_placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+    pub(super) fn banner_placed(&self, at: &At, retry: Option<u64>, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let there = kernel.placed(Point::Banner).into_iter().find(|placed| placed.plugin == at.plugin && placed.surface == at.surface);
+        if retry.is_some_and(|revision| there.as_ref().is_none_or(|placed| placed.revision != revision)) {
+            return;
+        }
         let Some(there) = there else {
             self.pending_banners.borrow_mut().remove(at);
             if self.drawn.borrow().contains_key(at) {
@@ -241,18 +244,22 @@ impl Bridge {
         }
         self.forget_inspection(at);
         let (me, at) = (self.me.clone(), at.clone());
+        let publisher = kernel.clone();
         let decoded = cx.background_executor().spawn(async move {
             let banner = read::<Banner>(&there);
-            (there, banner)
+            let send = banner.as_ref().and_then(|card| card.content.as_ref())
+                .and_then(|_| publisher.bind_banner_body(&there));
+            (there, banner, send)
         });
         cx.spawn_in(window, async move |island, cx| {
-            let (there, banner) = decoded.await;
+            let (there, banner, send) = decoded.await;
             let Some(bridge) = me.upgrade() else { return };
             if bridge.pending_banners.borrow().get(&at) != Some(&revision) {
                 return;
             }
             bridge.pending_banners.borrow_mut().remove(&at);
-            if kernel.banner_revision(&at.plugin, &at.surface.id) != Some(revision)
+            if bridge.kernel().is_none_or(|current| !Arc::ptr_eq(&current, &kernel))
+                || kernel.banner_revision(&at.plugin, &at.surface.id) != Some(revision)
                 || bridge.banner_drawn(&at, revision)
             {
                 return;
@@ -292,7 +299,18 @@ impl Bridge {
                         bridge.refresh.borrow_mut().cancel(&at);
                         bridge.unbind(&at, cx);
                         if let Some(content) = banner.content {
-                            bridge.draw(&at, *content, window, cx);
+                            let retry = match &*content {
+                                Node::Button(button) if failed => Some(button.on.clone()),
+                                _ => None,
+                            };
+                            bridge.install(&at, *content, window, cx, |source| {
+                                bridge.installed_body(&kernel, &at, source, revision, send, retry);
+                                if !failed && bridge.banner_drawn(&at, revision) {
+                                    bridge.refresh.borrow_mut().installed_banner_rows(&kernel, &at, source, revision);
+                                }
+                            });
+                        } else {
+                            bridge.bodies.borrow_mut().remove(&at);
                         }
                         report(if reply == Reply::Shown { DeliveryState::Shown } else { DeliveryState::Queued });
                     }
@@ -336,7 +354,9 @@ impl Bridge {
     pub(super) fn install(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App, installed: impl FnOnce(gpui::EntityId)) {
         let Some(kernel) = self.kernel() else { return };
         let is_new_page = at.surface.point == Point::IslandPage && (self.element(at).is_none() || self.first_install(at).is_some());
-        if at.surface.point != Point::Banner {
+        if at.surface.point == Point::Banner {
+            self.bodies.borrow_mut().remove(at);
+        } else {
             self.pictures.renew(at, None, cx);
         }
         let view = self.view(&kernel, at, cx);

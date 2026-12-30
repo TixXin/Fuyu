@@ -27,7 +27,7 @@ use fuyu_system_image::{
         Output, Probe, Run, Step, Thumbnail,
     },
 };
-use image::{RgbaImage, imageops};
+use image::{DynamicImage, RgbaImage};
 
 use crate::load::{self, Loader, Stamp};
 
@@ -195,13 +195,14 @@ impl Pictures {
         let small = match &request.source {
             Source::Path(path) => {
                 let file = self.loader.file(owner, path)?;
-                let key = key_of(&file, side, false);
-                self.cached(key, || {
-                    let bytes = Arc::new(load::read(&file)?);
-                    shrink(&load::decode(&bytes)?, side)
-                })?
+                let make = || shrink(Arc::new(load::read(&file)?), side);
+                if matches!(request.output, Output::File(_)) {
+                    make()?
+                } else {
+                    self.cached(key_of(&file, side, false), make)?
+                }
             }
-            source => shrink(&self.loader.picture(owner, source)?, side)?,
+            source => shrink(self.loader.bytes(owner, source)?, side)?,
         };
         self.hand_over(owner, small, &request.output, call)
     }
@@ -336,21 +337,24 @@ fn key_of(file: &Stamp, side: u32, icon: bool) -> Key {
     }
 }
 
-fn shrink(picture: &RgbaImage, side: u32) -> Result<Small> {
+fn shrink(bytes: Arc<Vec<u8>>, side: u32) -> Result<Small> {
+    let (mut picture, orientation) = load::decode_raw(bytes)?;
+    let (width, height) = (picture.width(), picture.height());
+    let scale = f64::from(side) / f64::from(width.max(height));
+    if scale < 1.0 {
+        let scaled = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);
+        if picture.as_flat_samples_u16().is_some() {
+            picture = DynamicImage::ImageRgba8(picture.into_rgba8());
+        }
+        picture = picture.thumbnail_exact(scaled(width), scaled(height));
+    }
+    picture.apply_orientation(orientation);
+    let picture = picture.into_rgba8();
     let (width, height) = picture.dimensions();
-    let scale = (f64::from(side) / f64::from(width.max(height))).min(1.0);
-    let scaled = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);
-    let (width, height) = (scaled(width), scaled(height));
-    let png = if (width, height) == picture.dimensions() {
-        encode::encode(picture, Format::Png, None)?
-    } else {
-        let small = imageops::thumbnail(picture, width, height);
-        encode::encode(&small, Format::Png, None)?
-    };
     Ok(Small {
         width,
         height,
-        png: Arc::new(png),
+        png: Arc::new(encode::encode(&picture, Format::Png, None)?),
     })
 }
 

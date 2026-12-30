@@ -56,3 +56,39 @@ fn a_side_moves_twice_as_far_because_the_picture_stays_in_the_middle() {
     assert_eq!(Edge::Left.pulled(from, to), Pull::By { wide: -20.0, tall: 0.0 });
     assert_eq!(Edge::Bottom.pulled(from, to), Pull::By { wide: 0.0, tall: 20.0 });
 }
+
+#[gpui::test]
+fn grips_ignore_modified_escape_and_cancel_on_plain_escape(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let got = log.clone();
+    let cx = show(cx, move |_, _| {
+        let got = got.clone();
+        DeskCard::new("desk", "岛", 240.0)
+            .pulls(Bounds::new(point(px(60.0), px(20.0)), size(px(160.0), px(40.0))), move |pull, _, _| got.add(pull))
+    });
+    cx.redraw();
+    let right = point(px(220.0), px(40.0));
+    cx.simulate_mouse_down(right, gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.keys("ctrl-escape");
+    cx.simulate_mouse_move(point(px(240.0), px(40.0)), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.keys("escape");
+    let events = log.take();
+    assert_eq!(events.first(), Some(&Pull::Start));
+    assert_eq!(events.last(), Some(&Pull::Cancel));
+}
+
+#[gpui::test]
+fn the_dock_takes_plain_arrows_and_leaves_the_ones_with_alt(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let picks = given.clone();
+        DeskCard::new("desk", "岛的样子", 300.0).option("closed", "收起").option("open", "展开").picked("closed").on_pick(move |id, _, _| picks.add(id.to_string()))
+    });
+    cx.keys("tab alt-right alt-left");
+    assert!(log.take().is_empty());
+    cx.keys("right");
+    assert_eq!(log.take(), ["open"]);
+}

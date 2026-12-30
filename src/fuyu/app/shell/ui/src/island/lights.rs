@@ -92,7 +92,7 @@ impl Island {
         let lit = || Lit { plugin: banner.plugin.clone(), id: banner.id.clone(), tone, since: at };
         if self.desk.may_light(&banner.plugin) {
             self.lights.offer(notice, settings, at);
-            if settings.pulse && !cx.reduce_motion() && !self.settings.motion.reduced {
+            if settings.pulse && !self.stands_still(cx) {
                 self.lights.pulse = Some(lit());
             }
         }
@@ -163,12 +163,16 @@ impl Island {
     }
 
     pub(super) fn draw_lights(
-        &self,
+        &mut self,
         theme: &Theme,
         shape: Outline,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Hsla, Option<AnyElement>) {
+        let still = self.stands_still(cx);
+        if still {
+            self.lights.pulse = None;
+        }
         let base = theme.colors.base;
         if self.is_hidden() || self.desk.is_quiet() || self.is_tucked() {
             return (base, None);
@@ -179,10 +183,9 @@ impl Island {
         if self.picture.is_some() {
             return (ground, None);
         }
-        let still = self.settings.motion.reduced || cx.reduce_motion();
         let pulse = self.lights.pulse.as_ref().and_then(|lit| {
             let phase = (at - lit.since) / (theme.motion.slow.as_secs_f64() * 1000.0).max(1.0);
-            (!still && (0.0..2.0).contains(&phase)).then_some((lit.tone, phase))
+            (0.0..2.0).contains(&phase).then_some((lit.tone, phase))
         });
         if !still && (pulse.is_some() || glow.is_some()) {
             cx.on_next_frame(window, |_, _, cx| cx.notify());
@@ -194,8 +197,10 @@ impl Island {
         });
         let rim = ring.map(|(tone, opacity)| {
             div().absolute().top_0().left_0().size_full()
-                .rounded_t(px(shape.circled(shape.top_radius)))
-                .rounded_b(px(shape.circled(shape.bottom_radius)))
+                .rounded_tl(px(shape.circled(shape.radii[0])))
+                .rounded_tr(px(shape.circled(shape.radii[1])))
+                .rounded_br(px(shape.circled(shape.radii[2])))
+                .rounded_bl(px(shape.circled(shape.radii[3])))
                 .border_2().border_color(theme.tone(tone).opacity(opacity))
                 .into_any_element()
         });

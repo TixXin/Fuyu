@@ -50,6 +50,12 @@ words! {
     ResumeNotices: "恢复提醒", "Resume notifications";
     PauseDuringQuiet: "勿扰中，可手动暂停", "Do Not Disturb is on. Pause manually";
     EndManualPause: "取消手动暂停，勿扰仍开", "End manual pause. Do Not Disturb stays on";
+    SavingPause: "正在保存提醒设置", "Saving notification settings";
+    PauseConflict: "提醒设置已在别处更改", "Pause setting changed elsewhere";
+    PauseInvalid: "无法读取提醒设置", "Can't read notification settings";
+    PauseUnavailable: "暂时无法更改提醒设置", "Can't change notifications now";
+    PauseWriteFailed: "提醒设置没保存，请重试", "Couldn't save the pause setting";
+    PauseUnconfirmed: "无法确认提醒状态，请查看设置", "Couldn't confirm pause status";
     FreshSettings: "新设置", "New settings";
     Tuck: "收到屏幕边上", "Hide at the edge";
     LockOpen: "锁住展开", "Lock open";
@@ -65,6 +71,8 @@ words! {
     WaitBriefly: "请稍候", "Please wait";
     AnswerDisabled: "已停用", "Disabled";
     ConfirmAgain: "再按一次确认", "Press again to confirm";
+    CardKeyConflict: "快捷键冲突", "Shortcut conflict";
+    CardKeyUnavailable: "快捷键不可用", "Shortcut unavailable";
     Starting: "加载中", "Loading";
     Stuck: "没反应", "Not responding";
     StuckHint: "这个插件停下了，重试会重新启动它", "This plugin has stopped. Retry starts it again.";

@@ -13,7 +13,7 @@ use app_shell_core::{
 use app_shell_ui::{Notice, TrailEntry};
 use gpui::{AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::{FreshSettings, home::{Act, Does, Poke}, themes::island_colors};
+use super::{FreshSettings, home::{Act, Does, Poke}, themes::{fewer, island_colors}};
 use crate::row::{Say, say};
 
 const COLUMNS: u16 = 3;
@@ -121,6 +121,11 @@ fn does(gesture: &Gesture) -> Does {
 impl FreshSettings {
     fn moves(&self) -> Vec<Move> {
         let all = &self.known.island.gestures;
+        let wheel = if all.wheel_up != app_shell_core::bar::gestures::Gesture::Nothing {
+            &all.wheel_up
+        } else {
+            &all.wheel_down
+        };
         vec![
             ("glance", ("浮笺", "Glance"), ("悬停时先看摘要", "Preview before opening"), CARD, Act::Open(app_shell_core::open::collapse::Trigger::Preview)),
             ("fullscreen", ("全屏避让", "Full screen"), ("模拟藏进屏幕边缘", "Simulated tuck at the edge"), BAR, Act::Tuck(app_shell_core::open::scenes::When::Scenes)),
@@ -128,7 +133,7 @@ impl FreshSettings {
             ("turn", ("翻页", "Change pages"), ("展开后左右换页", "Move between pages when open"), PANEL, Act::Turn),
             ("double", ("双击", "Double-click"), ("在收起的岛上双击", "On the closed island"), BAR, Act::Poke(Poke::Double, does(&all.double_click))),
             ("middle", ("中键", "Middle-click"), ("在收起的岛上点中键", "On the closed island"), BAR, Act::Poke(Poke::Middle, does(&all.middle_click))),
-            ("wheel", ("滚轮", "Scroll"), ("在收起的岛上滚动", "On the closed island"), BAR, Act::Poke(Poke::Wheel, does(&all.wheel_up))),
+            ("wheel", ("滚轮", "Scroll"), ("在收起的岛上滚动", "On the closed island"), BAR, Act::Poke(Poke::Wheel, does(wheel))),
         ]
     }
 
@@ -137,53 +142,7 @@ impl FreshSettings {
         moves.chain(Shown::ALL.into_iter().map(Act::Show)).collect()
     }
 
-    fn demo_controls(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        use app_kit::button::Button as Action;
-        use super::pages;
-        let lang = theme.lang;
-        let (pause, play, link, stop) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
-        let active = self.playing_now();
-        let paused = active.is_some_and(|(_, paused)| paused);
-        let pause = Action::new("pause-demo", say(if paused { ("从本段重播", "Restart scene") } else { ("暂停轮播", "Pause playback") }, lang))
-            .size(Size::S).disabled(active.is_none() || self.quiet_preview(cx)).on_press(move |window, cx| {
-                let _ = pause.update(cx, |this, cx| this.pause_demo(window, cx));
-            });
-        let replay = Action::new("replay-demo", say(("重新演示", "Replay"), lang)).size(Size::S)
-            .disabled(!self.stage.can_play(cx)).on_press(move |window, cx| {
-                let _ = play.update(cx, |this, cx| {
-                    let act = this.playing_now().map_or(Act::Show(Shown::Notice), |(act, _)| act);
-                    this.act_again(act, window, cx);
-                });
-            });
-        let stop = Action::new("end-demo", say(("结束单项演示", "End solo preview"), lang)).size(Size::S)
-            .disabled(active.is_none() || self.stage.touring().is_some()).on_press(move |window, cx| {
-                let _ = stop.update(cx, |this, cx| {
-                    this.end_act(window, cx);
-                    this.tour(window, cx);
-                });
-            });
-        let to = match active.map(|(act, _)| act) {
-            Some(Act::Tuck(_)) => pages::TUCK,
-            Some(Act::Open(_)) => pages::OPENING,
-            Some(Act::Show(Shown::Notice | Shown::Alarm | Shown::Ask) | Act::Burst) => crate::pages::NOTICES,
-            Some(Act::Show(_)) => pages::HOME,
-            _ => pages::GESTURES,
-        };
-        let title = pages::title(to, &[], lang, &self.panels.layout);
-        let link = Action::new("demo-settings", format!("{} · {title}", say(("调整", "Edit"), lang))).size(Size::S)
-            .on_press(move |window, cx| {
-                let _ = link.update(cx, |this, cx| {
-                    this.enter(to.into(), window, cx);
-                    if to == pages::HOME {
-                        this.show_stage(false, window, cx);
-                    }
-                });
-            });
-        div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
-            .child(pause).child(replay).child(stop).child(link).into_any_element()
-    }
-
-    pub(super) fn demo(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn demo(&self, narrow: bool, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let colors = island_colors(&self.known.look.shown, theme);
         let playing = self.playing_now().map(|(act, _)| act);
@@ -215,8 +174,7 @@ impl FreshSettings {
         } else {
             None
         };
-        let looping = self.stage.touring().is_some() && !self.playing_now().is_some_and(|(_, paused)| paused);
-        let all = Toggle::new("demo-all", say(ALL, lang), reason.is_none() && looping).disabled(reason.is_some()).on_change(move |on, window, cx| {
+        let all = Toggle::new("demo-all", say(ALL, lang), reason.is_none() && !self.stage.tour_off).disabled(reason.is_some()).on_change(move |on, window, cx| {
             let _ = this.update(cx, |this, cx| this.set_tour(on, window, cx));
         });
         let part = |id: &'static str, title: Say, after: Option<AnyElement>, wall: LookWall| {
@@ -227,10 +185,9 @@ impl FreshSettings {
                     .children(after.map(|after| div().flex_none().child(after))))
                 .child(wall)
         };
-        let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), MOVES).cards(moves);
-        let states = LookWall::new("demo-states", say(("岛上会出现什么", "What the island shows"), lang), COLUMNS).cards(states);
+        let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), fewer(MOVES, narrow)).cards(moves);
+        let states = LookWall::new("demo-states", say(("岛上会出现什么", "What the island shows"), lang), fewer(COLUMNS, narrow)).cards(states);
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
-            .child(self.demo_controls(theme, cx))
             .children(reason.map(|message| Text::plain("demo-reason", say(message, lang)).size(Size::S).paint(Tone::Dim)))
             .child(part("demo-moves-head", ("怎么操作", "What you can do"), Some(all.into_any_element()), moves))
             .child(part("demo-states-head", ("岛上会出现什么", "What the island shows"), None, states))

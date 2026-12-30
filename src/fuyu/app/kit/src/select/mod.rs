@@ -8,7 +8,8 @@ use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, M
 use crate::{control::{Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
 
 pub use session::Selection;
-use session::{Listener, Session};
+use session::{Listener, Session, Tracking};
+use crate::shortcut::picking;
 
 #[derive(IntoElement)]
 pub struct Select {
@@ -34,7 +35,7 @@ struct Opened {
     handle: FocusHandle,
     scroll: ScrollHandle,
     search: Option<Entity<InputState>>,
-    _heard: Option<Session>,
+    _heard: Option<Tracking>,
 }
 
 pub(crate) fn matching(options: &[Opt], query: &str) -> Vec<Opt> {
@@ -141,6 +142,12 @@ struct Hand {
 
 impl Hand {
     fn open(&self, window: &mut Window, cx: &mut App) {
+        if !picking::interactive(window, cx) {
+            return;
+        }
+        if let Some(cancel) = self.state.read(cx).pending_cancel() {
+            cancel(Selection::Cancelled, window, cx);
+        }
         if self.state.read(cx).open {
             return;
         }
@@ -148,12 +155,15 @@ impl Hand {
         let heard = search.as_ref().map(|search| {
             let (state, asks) = (self.state.downgrade(), self.on_query.clone());
             cx.subscribe(search, move |search, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
+                if matches!(event, InputEvent::Change) && state.upgrade().is_some_and(|state| state.read(cx).search.as_ref() == Some(&search)) {
                     if let Some(asks) = &asks && !search.read(cx).is_composing() {
                         let typed = search.read(cx).value();
                         asks(typed, cx);
                     }
                     let _ = state.update(cx, |state, cx| {
+                        if state.search.as_ref() != Some(&search) {
+                            return;
+                        }
                         state.at = 0;
                         state.scroll.scroll_to_item(0);
                         cx.notify();
@@ -174,7 +184,7 @@ impl Hand {
             state.scroll = ScrollHandle::new();
             state.scroll.scroll_to_item(at);
             state.search = search;
-            state._heard = Some(Session::new(self, heard, &state.handle, window, cx));
+            state._heard = Some(Tracking::Active(Session::new(self, heard, &state.handle, window, cx)));
             cx.notify();
         });
         if let Some(Listener::Selection(listen)) = &self.on_pick {
@@ -183,7 +193,7 @@ impl Hand {
     }
 
     fn close(&self, window: &mut Window, cx: &mut App) {
-        self.finish(None, window, cx);
+        Opened::finish(&self.state, None, window, cx);
     }
 
     fn point(&self, at: usize, reveal: bool, cx: &mut App) {
@@ -199,8 +209,8 @@ impl Hand {
     }
 
     fn pick(&self, at: usize, window: &mut Window, cx: &mut App) {
-        let picked = self.shown.get(at).map(|opt| opt.id.clone());
-        self.finish(picked, window, cx);
+        let picked = self.shown.get(at).map(|opt| (self, opt.id.clone()));
+        Opened::finish(&self.state, picked, window, cx);
     }
 
     fn key(&self, key: &str, window: &mut Window, cx: &mut App) -> bool {
@@ -246,12 +256,14 @@ impl RenderOnce for Select {
             search: None,
             _heard: None,
         });
-        if (self.disabled || !lively(cx)) && state.read(cx).open {
+        let interactive = picking::interactive(window, cx);
+        if interactive && self.disabled && state.read(cx).open {
             state.update(cx, |state, cx| state.cancel(window, cx));
         }
+        let current = state.read(cx).current();
         let (open, at, target, handle, scroll, search) = {
             let state = state.read(cx);
-            (state.open, state.at, state.target, state.handle.clone(), state.scroll.clone(), state.search.clone())
+            (interactive && state.open, state.at, state.target, state.handle.clone(), state.scroll.clone(), state.search.clone())
         };
         let picked = self.options.iter().find(|opt| opt.id == self.value).cloned();
         let query = search.as_ref().map(|search| search.read(cx).value()).unwrap_or_default();
@@ -265,7 +277,6 @@ impl RenderOnce for Select {
         }
         let shown = Rc::new(found);
         let hand = Hand { state: state.clone(), options: Rc::new(self.options), shown: Rc::clone(&shown), value: self.value.clone(), search: self.search, on_pick: self.on_pick, on_query: self.on_query };
-        let interactive = lively(cx);
         let off = self.disabled;
         let ringed = by_keyboard(&handle, window) || open;
         let placeholder = if self.placeholder.is_empty() { Word::Choose.shared(theme.lang) } else { self.placeholder };
@@ -273,8 +284,13 @@ impl RenderOnce for Select {
 
         let menu = open.then(|| {
             let (over, out) = (hand.clone(), hand.clone());
-            let close = hand.clone();
-            let top = crate::theme::popup_layer(cx, move |window, cx| close.close(window, cx));
+            let close = state.downgrade();
+            let (dismiss, outside) = (current.clone(), current.clone());
+            let top = crate::theme::popup_layer(cx, move |window, cx| {
+                if dismiss() && let Some(state) = close.upgrade() {
+                    Opened::finish(&state, None, window, cx);
+                }
+            });
             let field = search.as_ref().map(|search| {
                 dress(search, &theme, &Word::Search.shared(theme.lang), &Word::Search.shared(theme.lang), false, cx);
                 div()
@@ -292,6 +308,7 @@ impl RenderOnce for Select {
                 Empty::new("none", EmptyKind::NoMatch, "").into_any_element()
             } else {
                 let pick = hand.clone();
+                let (choose, point) = (current.clone(), current.clone());
                 options(
                     &theme,
                     Options {
@@ -300,8 +317,12 @@ impl RenderOnce for Select {
                         at: at.min(shown.len() - 1),
                         scroll,
                         tallest: room(target, window, cx) - if search.is_some() { theme.control_height(Size::L).to_pixels(window.rem_size()) } else { gpui::px(0.0) },
-                        on_pick: Rc::new(move |at, window, cx| pick.pick(at, window, cx)),
-                        on_point: Rc::new(move |at, _, cx| over.point(at, false, cx)),
+                        on_pick: Rc::new(move |at, window, cx| {
+                            if choose() { pick.pick(at, window, cx); }
+                        }),
+                        on_point: Rc::new(move |at, _, cx| {
+                            if point() { over.point(at, false, cx); }
+                        }),
                     },
                 )
             };
@@ -310,7 +331,7 @@ impl RenderOnce for Select {
                 target,
                 360.0,
                 div().flex().flex_col().children(field).child(body).on_mouse_down_out(move |event: &MouseDownEvent, window, cx| {
-                    if top() && !target.contains(&event.position) {
+                    if outside() && top() && !target.contains(&event.position) {
                         out.close(window, cx);
                     }
                 }),
@@ -323,6 +344,15 @@ impl RenderOnce for Select {
         let edge = ring_width(&theme).to_pixels(window.rem_size());
         let small = self.small.is_some();
         let press = hand.clone();
+        let live = current.clone();
+        let toggle = move |window: &mut Window, cx: &mut App| {
+            if !open {
+                press.open(window, cx);
+            } else if live() {
+                press.close(window, cx);
+            }
+        };
+        let click = toggle.clone();
         let trigger = div()
             .id("trigger")
             .relative()
@@ -358,7 +388,7 @@ impl RenderOnce for Select {
             .when(interactive && !off, |made| {
                 made.cursor_pointer().hover(move |style| style.bg(colors.press).edged(colors.edge_over)).on_click(move |_, window, cx| {
                     cx.stop_propagation();
-                    if press.state.read(cx).open { press.close(window, cx) } else { press.open(window, cx) }
+                    click(window, cx);
                 })
             });
 
@@ -376,11 +406,11 @@ impl RenderOnce for Select {
         if off || !interactive {
             return whole;
         }
-        let pressed = hand.clone();
         let (up, down, enter, escape, next, previous) = (hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand.clone());
         let leave = |hand: Hand| {
+            let current = current.clone();
             move |window: &mut Window, cx: &mut App| {
-                if hand.state.read(cx).open {
+                if current() && hand.state.read(cx).open {
                     hand.close(window, cx);
                 }
                 cx.propagate();
@@ -388,8 +418,9 @@ impl RenderOnce for Select {
         };
         let (next, previous) = (leave(next), leave(previous));
         let act = |hand: Hand, key: &'static str| {
+            let current = current.clone();
             move |window: &mut Window, cx: &mut App| {
-                if hand.state.read(cx).open && hand.key(key, window, cx) {
+                if current() && hand.state.read(cx).open && hand.key(key, window, cx) {
                     cx.stop_propagation();
                 }
             }
@@ -404,11 +435,9 @@ impl RenderOnce for Select {
             .capture_action(move |_: &Escape, window, cx| escape(window, cx))
             .on_action(move |_: &NextField, window, cx| next(window, cx))
             .on_action(move |_: &PreviousField, window, cx| previous(window, cx))
-            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                if pressed.state.read(cx).open { pressed.close(window, cx) } else { pressed.open(window, cx) }
-            })
+            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| toggle(window, cx))
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                if handle.is_focused(window)
+                if current() && handle.is_focused(window)
                     && let Some(key) = plain_key(event)
                     && hand.key(key, window, cx)
                 {

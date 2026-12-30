@@ -249,6 +249,7 @@ impl Bridge {
             self.in_window(at, window, cx, |window, cx| {
                 if !self.can_install_in(&ticket, window) { return; }
                 let tree = self.failed_tree(at, issue.into());
+                self.refresh.borrow_mut().change(at, None);
                 self.draw(at, tree, window, cx);
             });
         }
@@ -265,9 +266,9 @@ impl Bridge {
         if let Some(window) = window {
             self.in_window(at, window, cx, |window, cx| {
                 if !self.can_install_in(&ticket, window) { return; }
-                self.refresh.borrow_mut().change(at, None);
                 self.failed.borrow_mut().remove(at);
                 self.install(at, *tree, window, cx, |source| {
+                    self.refresh.borrow_mut().installed_rows(at, source, Some(ticket.owner.clone()));
                     installed = true;
                     let page = Installed { source, serial: ticket.serial, owner: ticket.owner.clone() };
                     self.recovery.installed.borrow_mut().insert(at.clone(), page);

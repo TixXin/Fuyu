@@ -1,4 +1,7 @@
 mod resume;
+mod rows;
+
+pub(super) use rows::Load;
 
 use std::{collections::HashMap, sync::{Arc, Weak}};
 
@@ -57,7 +60,8 @@ pub(super) struct Request {
 pub(super) struct Refresh {
     clock: u64,
     flights: HashMap<At, Flight>,
-    versions: HashMap<At, (u64, HashMap<String, u64>)>,
+    versions: HashMap<At, rows::Versions>,
+    shown: HashMap<At, (EntityId, Arc<PluginState>)>,
     resume: resume::Resume,
 }
 
@@ -88,17 +92,11 @@ impl Refresh {
 
     pub fn change(&mut self, at: &At, list: Option<&str>) {
         let next = self.tick();
-        let (page, lists) = self.versions.entry(at.clone()).or_default();
-        if let Some(list) = list {
-            lists.insert(list.to_owned(), next);
-        } else {
-            *page = next;
-            lists.clear();
-        }
+        self.versions.entry(at.clone()).or_default().change(list, next);
     }
 
     pub fn version(&self, at: &At, list: &str) -> u64 {
-        self.versions.get(at).map_or(0, |(page, lists)| lists.get(list).copied().unwrap_or(*page))
+        self.versions.get(at).map_or(0, |versions| versions.version(list))
     }
 
     pub fn cancel(&mut self, at: &At) {
@@ -111,10 +109,15 @@ impl Refresh {
         self.versions.remove(at);
     }
 
+    pub fn forget(&mut self, at: &At) {
+        self.shown.remove(at);
+    }
+
     pub fn stop(&mut self, plugin: &str) {
         self.resume.stop(plugin);
         self.flights.retain(|at, _| &*at.plugin != plugin);
         self.versions.retain(|at, _| &*at.plugin != plugin);
+        self.shown.retain(|at, _| &*at.plugin != plugin);
     }
 
     fn schedule(&mut self, at: &At, job: Queued) -> Option<(u64, Queued, oneshot::Receiver<()>)> {
@@ -215,6 +218,9 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         if self.recovery.closed() { return; }
         let Some(job) = Queued::capture(&kernel, &at, request, manual) else { return };
+        if job.request.widget.is_some() && self.refresh.borrow_mut().defer_redraw(&at, &job.owner) {
+            return;
+        }
         self.schedule_draw(kernel, at, job, cx);
     }
 
@@ -246,11 +252,12 @@ impl Bridge {
         Some((flight.manual, flight.owner))
     }
 
-    pub(super) fn completed(&self, at: &At, serial: u64, mut request: Request, retryable: bool, cx: &mut App) -> Option<Request> {
+    pub(super) fn completed(
+        &self, at: &At, serial: u64, mut request: Request, retryable: bool, cx: &mut App,
+    ) -> Option<(Request, Arc<PluginState>)> {
         let (manual, owner) = self.finish_request(at, serial, cx)?;
         if !retryable || request.retry || manual {
-            self.refresh.borrow_mut().change(at, None);
-            return Some(request);
+            return Some((request, owner));
         }
         request.retry = true;
         self.schedule_draw(self.kernel()?, at.clone(), Queued { owner, request, manual }, cx);

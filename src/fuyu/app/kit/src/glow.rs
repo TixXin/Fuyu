@@ -1,6 +1,6 @@
 use std::{f32::consts::SQRT_2, sync::Arc, time::Duration};
 
-use gpui::{AppContext, Bounds, Context, Corners, ImageFrame, Pixels, RenderImage, Task, Window, point, px, size};
+use gpui::{App, AppContext, Bounds, Context, Corners, ImageFrame, Pixels, RenderImage, Task, Window, point, px, size};
 
 use crate::theme::{Ground, Look};
 
@@ -15,9 +15,35 @@ type Worn = (Ground, f32, f32);
 pub struct Glows {
     made: Vec<Glow>,
     coming: Option<(Worn, Task<()>)>,
+    watching: bool,
 }
 
 impl Glows {
+    fn watch_release(&mut self, cx: &mut Context<Self>) {
+        if !self.watching {
+            self.watching = true;
+            cx.on_release(Self::release).detach();
+        }
+    }
+
+    fn drain_extra(&mut self, cx: &mut App) {
+        let extra = self.made.len().saturating_sub(KEPT);
+        for old in self.made.drain(..extra) {
+            for image in old.corners.into_iter().chain(old.sides) {
+                cx.drop_image(image, None);
+            }
+        }
+    }
+
+    pub fn release(&mut self, cx: &mut App) {
+        self.coming = None;
+        for old in self.made.drain(..) {
+            for image in old.corners.into_iter().chain(old.sides) {
+                cx.drop_image(image, None);
+            }
+        }
+    }
+
     pub fn want(&mut self, ground: Ground, radius: f32, window: &Window, cx: &mut Context<Self>) {
         let wanted = (ground, radius, window.scale_factor());
         let is_coming = self.coming.as_ref().is_some_and(|(worn, _)| *worn == wanted);
@@ -25,7 +51,10 @@ impl Glows {
             return;
         }
         if self.made.is_empty() {
-            self.made.extend(Glow::new(wanted));
+            if let Some(glow) = Glow::new(wanted) {
+                self.watch_release(cx);
+                self.made.push(glow);
+            }
             return;
         }
         let making = cx.background_spawn(async move { Glow::new(wanted) });
@@ -33,13 +62,11 @@ impl Glows {
             let glow = making.await;
             let _ = this.update(cx, |this, cx| {
                 this.coming = None;
-                this.made.extend(glow);
-                let extra = this.made.len().saturating_sub(KEPT);
-                for old in this.made.drain(..extra) {
-                    for image in old.corners.into_iter().chain(old.sides) {
-                        cx.drop_image(image, None);
-                    }
+                if let Some(glow) = glow {
+                    this.watch_release(cx);
+                    this.made.push(glow);
                 }
+                this.drain_extra(cx);
                 cx.notify();
             });
         });

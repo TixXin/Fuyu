@@ -18,13 +18,15 @@ use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div
 mod answer;
 mod card_keys;
 mod pause;
+mod reading;
 mod trail;
 pub use crate::island::trail::TrailTarget;
 pub use answer::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use card_keys::CardKeyTarget;
 pub use card_keys::{CardKeyChanges, CardKeyStatus};
 pub use pause::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
-pub use trail::{TrailId, TrailReply};
+pub use reading::BannerReading;
+pub use trail::{TrailId, TrailReply, TrailSubmission};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
@@ -249,6 +251,10 @@ pub trait Host {
         cx: &mut App,
     ) -> AnyElement;
 
+    fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
+        (self.page(page, size, window, cx), true)
+    }
+
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.page(page, size, window, cx)
     }
@@ -283,6 +289,10 @@ pub trait Host {
 
     fn try_trail(&self, _target: &TrailTarget, _cx: &mut App) -> TrailReply {
         TrailReply::Rejected
+    }
+
+    fn submit_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailSubmission {
+        std::ops::ControlFlow::Break(self.try_trail(target, cx))
     }
 
     fn utc_offset_minutes(&self) -> i32;
@@ -344,6 +354,25 @@ pub trait Host {
     fn banner_seen(&self, _visible: Option<(&str, &str)>, _cx: &mut App) {}
 
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
+
+    fn banner_reading(&self, _plugin: &str, _id: &str, _revision: u64, _cx: &App) -> BannerReading {
+        BannerReading::Legacy
+    }
+
+    fn banner_read_for(
+        &self,
+        plugin: &str,
+        id: &str,
+        revision: u64,
+        generation: u64,
+        read: bool,
+        cx: &mut App,
+    ) {
+        let state = self.banner_reading(plugin, id, revision, cx);
+        if state.generation() == Some(generation) && (!read || state.ready()) {
+            self.banner_read(plugin, id, read, cx);
+        }
+    }
 
     fn card_keys(&self, _keys: &[String], _cx: &mut App) {}
 

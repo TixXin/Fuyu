@@ -5,7 +5,7 @@ use std::{
 
 use app_kit::{
     Lang,
-    form::{Control, Field, Section, Value as FormValue},
+    form::{Field, Section, Value as FormValue},
 };
 use app_shell_core::settings::{APART, LookSettings, Side};
 use gpui::SharedString;
@@ -14,9 +14,9 @@ use serde_json::{Value, json};
 
 use super::{
     Fields, LookError,
-    LookError::{InvalidColor, InvalidData, InvalidInput, InvalidKey, NonFinite, OutOfRange},
+    LookError::{InvalidData, InvalidInput, InvalidKey},
 };
-use crate::{Word, look};
+use crate::{Word, desk::side_edit, look};
 
 const FONT: &str = "font";
 const FACE: &str = "face";
@@ -126,6 +126,7 @@ impl Condition {
 #[derive(Clone)]
 pub struct LookSnapshot {
     raw: Fields,
+    original: bool,
     settings: LookSettings,
     invalid: Vec<String>,
     values: Arc<OnceLock<FormValues>>,
@@ -145,7 +146,15 @@ impl LookSnapshot {
             }
         }
         let settings = LookSettings::deserialize(&shown).map_err(|_| InvalidData)?;
-        Ok(Self { raw, settings, invalid, values: Arc::default(), require_enabled: false })
+        Ok(Self { raw, original: true, settings, invalid, values: Arc::default(), require_enabled: false })
+    }
+
+    pub(super) fn original(&self) -> Result<&Fields, LookError> {
+        self.original.then_some(&self.raw).ok_or(LookError::Unavailable)
+    }
+
+    pub fn plan_side(&self, side: Side, action: side_edit::SideAction<'_>) -> Result<side_edit::SidePlan, LookError> {
+        side_edit::SidePlan::prepare(self.original()?, side, action)
     }
 
     #[must_use]
@@ -171,7 +180,31 @@ impl LookSnapshot {
         if let (Ok(Value::Object(mine)), Ok(Value::Object(usual))) = (serde_json::to_value(&settings), serde_json::to_value(&self.settings)) {
             raw.extend(APART.iter().filter(|name| mine.get(**name) != usual.get(**name)).filter_map(|name| Some(((*name).to_owned(), mine.get(*name)?.clone()))));
         }
-        Self { raw, settings, values: Arc::default(), ..self.clone() }
+        Self { raw, original: false, settings, values: Arc::default(), ..self.clone() }
+    }
+
+    pub(crate) fn preview(&mut self, before: &LookSettings, after: &LookSettings) {
+        if super::apply_change(&mut self.raw, before, after, None).is_ok()
+            && let Ok(next) = Self::new(self.raw.clone())
+        {
+            *self = next;
+        }
+        self.original = false;
+    }
+
+    pub(crate) fn preview_clear(&mut self, keys: &[String]) {
+        if keys.is_empty() {
+            return;
+        }
+        for key in keys {
+            if let Some(name) = key.strip_prefix(look::PREFIX) {
+                self.raw.remove(name);
+            }
+        }
+        if let Ok(next) = Self::new(self.raw.clone()) {
+            *self = next;
+        }
+        self.original = false;
     }
 
     pub fn settings(&self) -> &LookSettings {
@@ -259,35 +292,14 @@ pub(super) fn proposal(
     key: &str,
     value: Option<&FormValue>,
 ) -> Result<Proposal, LookError> {
-    let field = fields(original.settings()).find(|field| field.key == key).ok_or(InvalidKey)?;
     let Some(value) = value else {
+        fields(original.settings()).find(|field| field.key == key).ok_or(InvalidKey)?;
         return Ok(Proposal::Reset);
     };
-    match (&field.control, value) {
-        (Control::Color { .. }, FormValue::Text(text)) if !text.is_empty() => {
-            let digits = text.strip_prefix('#').ok_or(InvalidColor)?;
-            if digits.len() != 6 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err(InvalidColor);
-            }
-        }
-        (Control::Select { .. }, FormValue::Text(name))
-            if name.trim() != name.as_ref() || name.contains(char::is_control) =>
-        {
-            return Err(InvalidInput);
-        }
-        (Control::Slider { limits, .. } | Control::Number { limits, .. }, FormValue::Number(n)) => {
-            if !n.is_finite() {
-                return Err(NonFinite);
-            }
-            if !(limits.min..=limits.max).contains(n) {
-                return Err(OutOfRange);
-            }
-        }
-        _ => {}
-    }
+    let same_form_value = look::validate(original.settings(), key, value)?;
     let mut settings = LookSettings::default();
     if !look::store(&mut settings, key, value) {
         return Err(InvalidInput);
     }
-    Ok(Proposal::Edit { settings: Box::new(settings), same_form_value: field.control.value().as_ref() == Some(value) })
+    Ok(Proposal::Edit { settings: Box::new(settings), same_form_value })
 }

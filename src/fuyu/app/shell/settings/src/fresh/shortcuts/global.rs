@@ -20,7 +20,7 @@ use crate::{
     Command, NoKeys, Word, commands,
     fresh::{FreshSettings, pages},
     island_keys,
-    search::hits::Query,
+    search::text::Query,
     spec::said,
 };
 
@@ -204,7 +204,7 @@ impl FreshSettings {
     pub(super) fn global_sections(
         &self,
         issues: &Issues,
-        query: &mut Option<Query<'_>>,
+        query: Option<&Query>,
         theme: &Theme,
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
@@ -372,7 +372,7 @@ impl FreshSettings {
         out
     }
 
-    fn command_visible(&self, cmd: &Command, issues: &Issues, query: &mut Option<Query<'_>>) -> bool {
+    fn command_visible(&self, cmd: &Command, issues: &Issues, query: Option<&Query>) -> bool {
         let key = commands::key(&cmd.plugin, &cmd.id);
         match self.shortcuts.filter {
             Filter::All => {}

@@ -1,11 +1,18 @@
+mod body_press;
 mod cleanup;
 mod heard;
+mod hover_press;
+mod line_expiry;
 mod pace;
+mod page_press;
 mod parts;
 mod phase;
 mod pump;
 mod render_owner;
+mod settings_action;
+mod settings_press;
 mod trail_press;
+mod visibility;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
@@ -35,7 +42,9 @@ use crate::{
     trail::{Did, Trail},
 };
 use pace::Pace;
+pub use page_press::PagePress;
 pub(crate) use render_owner::RenderOwner;
+pub(crate) use settings_action::SettingsAction;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -79,6 +88,7 @@ pub(crate) enum Question {
         from: u32,
         to: u32,
     },
+    SettingsAction(Arc<SettingsAction>),
     SettingsOptions {
         package: Arc<Package>,
         query: Arc<fuyu_api::SettingsQuery>,
@@ -112,11 +122,16 @@ pub(crate) enum Msg {
         seal: String,
         origin: Option<ActOrigin>,
     },
+    TrailPress(trail_press::TrailPress, Told<crate::AnswerOutcome>),
+    HoverPress(hover_press::HoverPress, Told<crate::AnswerOutcome>),
+    BodyPress(body_press::BodyPress, UserAct),
     BannerAnswer(crate::board::PendingAnswer),
+    LineExpired(crate::board::LineExpiry),
     Visible {
         surface: Surface,
         visible: bool,
     },
+    VisibleFor(visibility::Visibility, Told<Status>),
     Delivery {
         surface: Surface,
         revision: u64,
@@ -211,7 +226,8 @@ impl ActOrigin {
 enum Queued {
     Call(Incoming),
     Ask(Ask),
-    User(Surface, UserAct, String, Option<ActOrigin>),
+    User(Surface, UserAct, body_press::Press, Option<ActOrigin>),
+    LineExpired(crate::board::LineExpiry),
     Raw((String, Option<parts::Space>)),
 }
 
@@ -517,16 +533,26 @@ impl Unit {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
                 }
             }
-            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_trail(&surface) => {
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_trail_or_settings(&surface) => {
                 if self.owns_press(&surface, &origin) {
                     self.user(surface, act, seal, Some(origin));
                 }
+            }
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_page(&surface) => {
+                self.hear_page(surface, act, seal, origin);
             }
             Msg::Act { surface, act, seal, origin } => {
                 self.user_at = Some(Instant::now());
                 self.unopened = false;
                 self.user(surface, act, seal, origin);
             }
+            Msg::TrailPress(press, reply) => {
+                let _ = reply.send(self.enqueue_trail(press));
+            }
+            Msg::HoverPress(press, reply) => {
+                let _ = reply.send(self.enqueue_hover(press));
+            }
+            Msg::BodyPress(press, act) => self.enqueue_body(press, act),
             Msg::BannerAnswer(pending) => {
                 let (claim, reply) = pending.receive();
                 let outcome = self.enqueue_answer(claim);
@@ -540,6 +566,8 @@ impl Unit {
                     }
                 }
             }
+            Msg::LineExpired(expiry) => self.enqueue_line_expiry(expiry),
+            Msg::Closed { surface, why: fuyu_api::Closed::Expired } if surface.point == fuyu_api::Point::Line => {}
             Msg::Closed { surface, why } => {
                 let message = fuyu_api::Inbound::Closed { surface, why };
                 match self.phase {
@@ -553,16 +581,11 @@ impl Unit {
                 }
             }
             Msg::Visible { surface, visible } => {
-                self.unopened &= !visible;
-                let changed = if visible {
-                    self.visible.insert(surface.clone())
-                } else {
-                    self.visible.remove(&surface)
-                };
-                if changed && (visible || self.copy.is_some()) {
+                if self.mark_visible(&surface, visible) {
                     self.look(surface, visible);
                 }
             }
+            Msg::VisibleFor(change, reply) => self.receive_visibility(change, reply),
             Msg::Settings(settings) => {
                 self.cancel_options(|query| query.values.iter().any(|(k, v)| settings.get(k) != Some(v)));
                 self.settings.clone_from(&settings);
@@ -634,6 +657,8 @@ impl Unit {
                     let committed = self.shared.commit(&self.id, &target).map(drop);
                     if committed.is_ok() {
                         self.discard_replaced_renders();
+                        self.discard_replaced_settings_actions();
+                        self.discard_replaced_hovers();
                         self.accept();
                     }
                     committed
@@ -710,7 +735,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => Some(incoming.since),
             Self::Ask(ask) => Some(ask.since),
-            Self::User(..) | Self::Raw(_) => None,
+            Self::User(..) | Self::LineExpired(_) | Self::Raw(_) => None,
         }
     }
 }

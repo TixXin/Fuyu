@@ -2,9 +2,9 @@ use std::{cell::Cell, path::{Path as File, PathBuf}, rc::Rc, sync::Arc, time::{D
 
 use app_kit::{Look, Theme};
 use app_shell_core::{open::dim::SeeThrough, settings::{Fade, Material}};
-use app_shell_native::{Glazing, Outline, wallpaper};
+use app_shell_native::{Glazing, Outline, wallpaper::{self, Fit}};
 use gpui::{
-    AnyElement, App, AppContext, Bounds, Context, Corners, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels,
+    AnyElement, App, AppContext, Bounds, Context, Corners, Global, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels,
     Hsla, Point, RenderImage, Rgba, Styled, Task, Window, canvas, div, point, px, rgb, size,
 };
 
@@ -23,29 +23,36 @@ impl PartialEq for Backing {
     }
 }
 
-type Stamp = (PathBuf, Option<SystemTime>, usize);
+type Shapes = (f32, f32);
+type Stamp = (PathBuf, Option<SystemTime>, usize, Shapes);
 
+const SPREAD: u32 = 640;
 const GRAIN: u32 = 512;
 const COARSE: u32 = 11;
+
+struct Grain(Arc<RenderImage>);
+
+impl Global for Grain {}
 
 #[derive(Default)]
 pub(in crate::island) struct Glaze {
     given: Option<Backing>,
     matte: Option<(Stamp, Arc<RenderImage>)>,
-    grain: Option<Arc<RenderImage>>,
     reading: Option<Task<()>>,
     was_open: bool,
+    was_hidden: bool,
     peeked: bool,
     sent: Option<(Option<Glazing>, Option<Outline>, f32)>,
     missing: Rc<Cell<bool>>,
 }
 
-pub fn material_picture(file: &File, material: Material) -> Option<Arc<RenderImage>> {
+pub fn material_picture(file: &File, material: Material, shapes: Shapes) -> Option<Arc<RenderImage>> {
+    let read = |longest| wallpaper::read(file, Fit::Longest(longest));
     let picture = match material {
         Material::Solid | Material::Clear => return None,
-        Material::Matte => wallpaper::read(file, 320)?.misted(12, 1.2).enlarged(1_280),
-        Material::Frosted => wallpaper::read(file, 480)?.misted(6, 1.5),
-        Material::Liquid => wallpaper::read(file, 1_600)?.misted(1, 1.2),
+        Material::Matte => read(320)?.misted(12, 1.2).cropped(shapes).enlarged(SPREAD),
+        Material::Frosted => read(480)?.misted(6, 1.5).cropped(shapes),
+        Material::Liquid => read(1_600)?.misted(1, 1.2).cropped(shapes),
     };
     let frame = ImageFrame::from_bgra(picture.width, picture.height, picture.bgra, Duration::ZERO).ok()?;
     Some(Arc::new(RenderImage::from_frames([frame])))
@@ -64,9 +71,18 @@ fn grain() -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::from_frames([frame])))
 }
 
+fn shared_grain(cx: &mut App) -> Option<Arc<RenderImage>> {
+    if let Some(kept) = cx.try_global::<Grain>() {
+        return Some(Arc::clone(&kept.0));
+    }
+    let image = grain()?;
+    cx.set_global(Grain(Arc::clone(&image)));
+    Some(image)
+}
+
 fn corners(shape: Outline) -> Corners<Pixels> {
-    let (above, below) = (px(shape.circled(shape.top_radius)), px(shape.circled(shape.bottom_radius)));
-    Corners { top_left: above, top_right: above, bottom_right: below, bottom_left: below }
+    let [top_left, top_right, bottom_right, bottom_left] = shape.radii.map(|radius| px(shape.circled(radius)));
+    Corners { top_left, top_right, bottom_right, bottom_left }
 }
 
 fn color_at(image: &RenderImage, whole: Bounds<Pixels>, at: Point<Pixels>) -> Option<Hsla> {
@@ -113,6 +129,15 @@ fn sheet(shape: Outline, backing: Backing, grain: Option<Arc<RenderImage>>) -> i
 fn screen_behind(window: &Window, cx: &App) -> Option<Bounds<Pixels>> {
     let screen = window.display(cx)?.bounds();
     Some(Bounds::new(screen.origin - window.bounds().origin, screen.size))
+}
+
+fn screen_shapes(cx: &App) -> Shapes {
+    let sizes = cx.displays().into_iter().map(|screen| screen.bounds().size);
+    let shapes = sizes.filter(|size| size.width > px(0.0) && size.height > px(0.0)).map(|size| size.width / size.height);
+    let span = shapes.fold(None, |span: Option<Shapes>, shape| {
+        Some(span.map_or((shape, shape), |(narrowest, widest)| (narrowest.min(shape), widest.max(shape))))
+    });
+    span.unwrap_or((0.0, f32::INFINITY))
 }
 
 impl Glaze {
@@ -176,16 +201,17 @@ impl Island {
             return;
         }
         let Some(file) = wallpaper::file() else { return };
+        let shapes = screen_shapes(cx);
         let had = self.dim.glaze.matte.as_ref().map(|(stamp, _)| stamp.clone());
         self.dim.glaze.reading = Some(cx.spawn(async move |island, cx| {
             let read = cx.background_spawn(async move {
                 let changed = std::fs::metadata(&file).and_then(|facts| facts.modified()).ok();
                 let frame = wallpaper::frame(&file);
-                let stamp = (file, changed, frame);
+                let stamp = (file, changed, frame, shapes);
                 if had.as_ref() == Some(&stamp) {
                     return None;
                 }
-                let image = material_picture(&stamp.0, Material::Matte)?;
+                let image = material_picture(&stamp.0, Material::Matte, shapes)?;
                 Some((stamp, image))
             }).await;
             drop(island.update(cx, |island, cx| {
@@ -206,6 +232,13 @@ impl Island {
         if std::mem::replace(&mut self.dim.glaze.was_open, is_open) != is_open && is_open {
             self.read_wallpaper(cx);
         }
+        let is_hidden = self.is_hidden();
+        if !std::mem::replace(&mut self.dim.glaze.was_hidden, is_hidden)
+            && is_hidden
+            && let Some((_, image)) = &self.dim.glaze.matte
+        {
+            cx.drop_image(Arc::clone(image), None);
+        }
         let is_real = self.picture.is_none();
         let opened = expanded.clamp(0.0, 1.0) as f32;
         if self.shows_peek() {
@@ -219,7 +252,7 @@ impl Island {
         let behind_notch = is_real && self.lines.notch().is_some();
         let share = if behind_notch || (ground >= 1.0 && worn.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
         let share = share.min(cover);
-        let is_on = material != Material::Solid && share > 0.0 && !self.is_hidden();
+        let is_on = material != Material::Solid && share > 0.0 && !is_hidden;
         let theme: Rc<Theme> = Self::theme(cx);
         if is_real {
             let glazing = Glazing { liquid: material == Material::Liquid, dark: theme.look == Look::Dark };
@@ -243,10 +276,7 @@ impl Island {
             return (Seen::SOLID, None);
         }
         let speckled = material == Material::Matte;
-        if speckled && self.dim.glaze.grain.is_none() {
-            self.dim.glaze.grain = grain();
-        }
-        let grain = self.dim.glaze.grain.clone().filter(|_| speckled);
+        let grain = if speckled { shared_grain(cx) } else { None };
         let shines = material == Material::Liquid && !(is_real && cfg!(target_os = "macos"));
         let under = div().absolute().size_full().opacity(share)
             .children(backing.map(|backing| sheet(shape, backing, grain)))

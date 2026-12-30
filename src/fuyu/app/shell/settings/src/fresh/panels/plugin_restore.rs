@@ -12,7 +12,7 @@ use gpui::{Context, SharedString, WeakFocusHandle, Window};
 use super::{Again, Before, FreshSettings, Known, Panel, Panels, Word, docks, gestures, pages};
 use crate::{
     PluginSnapshot,
-    fresh::{plugin_edit::{State, sidebar::{Row, Trouble}}, undo::UndoOf},
+    fresh::{plugin_edit::{State, sidebar::{Row, Trouble}}, try_update::TryUpdate, undo::UndoOf},
 };
 
 type Latest = HashMap<String, PluginSnapshot>;
@@ -124,7 +124,7 @@ impl Restore {
                     fuyu_api::PluginRuntime::Node => Word::NodePlugin,
                 };
                 let name = crate::spec::said(&card.title, lang);
-                let short = known.facts.told_apart(card, |_| true, lang);
+                let short = known.facts.told_apart(card, lang);
                 let kind = runtime.text(lang);
                 match short {
                     Some(author) if author.chars().count() <= 10 => format!("{author} · {kind} · {name} · {id}"),
@@ -286,10 +286,13 @@ impl FreshSettings {
 
     fn wait_to_restore(&self, window: &mut Window, cx: &mut Context<Self>) {
         let operation = self.panels.restore.operation;
-        let writing = self.writing.clone();
+        let (writing, looking) = (self.writing.clone(), self.panels.reindexing());
         cx.spawn_in(window, async move |this, cx| {
             writing.await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            if let Some(looking) = looking {
+                looking.await;
+            }
+            this.try_update_in(cx, |this, window, cx| {
                 if this.panels.restore.operation == operation {
                     this.restore_next(window, cx);
                 }
@@ -298,7 +301,7 @@ impl FreshSettings {
     }
 
     fn restore_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.writing.peek().is_none() {
+        if self.writing.peek().is_none() || self.panels.reindexing().is_some() {
             self.wait_to_restore(window, cx);
             return;
         }
@@ -344,8 +347,25 @@ impl FreshSettings {
         self.finish_restore(batch, window, cx);
     }
 
+    pub(in crate::fresh) fn restore_show(&mut self, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Value::Flag(on) = *value else { return false };
+        if self.known.visibility_error.is_some() {
+            return false;
+        }
+        let from = !self.known.island_off;
+        if from == on {
+            return false;
+        }
+        self.known.island_off = !on;
+        self.tell(move |source| match source.set_island_shown_from(from, on) {
+            crate::GeneralSave::Saved => Ok(None),
+            crate::GeneralSave::Changed(_) => Err("conflict".to_owned()),
+            crate::GeneralSave::Unread | crate::GeneralSave::Failed(_) => Err(String::new()),
+        }, window, cx);
+        true
+    }
+
     fn finish_restore(&mut self, mut batch: Batch, window: &mut Window, cx: &mut Context<Self>) {
-        let mixed = !batch.saved.latest.is_empty();
         let has_host = !batch.host.is_empty() || !batch.back.is_empty();
         let changed = batch.read != self.panels.restore.read;
         for (id, initial) in batch.host {
@@ -353,13 +373,17 @@ impl FreshSettings {
                 batch.report.miss(id, Trouble::Skip(Word::SidebarChanged));
                 continue;
             }
+            let mut missed = false;
             for (key, [usual, now]) in initial {
                 if gestures::handles(&key) || docks::handles(&key) { continue; }
                 let is_bar = pages::is_on_bar(&key);
                 if is_bar && batch.saved.host.iter().any(|(key, _)| pages::is_on_bar(key)) {
                     continue;
                 }
-                let Some(before) = self.before(&key, Some(now)) else { continue };
+                let Some(before) = self.before(&key, Some(now)) else {
+                    missed = true;
+                    continue;
+                };
                 let kept = if is_bar {
                     self.return_to(&key, Before::Bar(Vec::new()), window, cx)
                 } else {
@@ -368,7 +392,12 @@ impl FreshSettings {
                 if kept {
                     batch.saved.host.push((key, before));
                     batch.report.done += 1;
+                } else {
+                    missed = true;
                 }
+            }
+            if missed {
+                batch.report.miss(id, Trouble::Skip(Word::SidebarChanged));
             }
         }
         for (key, before) in batch.back.into_iter().rev() {
@@ -379,6 +408,8 @@ impl FreshSettings {
             };
             if undone {
                 batch.report.done += 1;
+            } else {
+                batch.report.miss(key, Trouble::Skip(Word::SidebarChanged));
             }
         }
         batch.saved.check(&self.known, self.panels.restore.read, &mut batch.report);
@@ -391,7 +422,7 @@ impl FreshSettings {
         }
         self.panels.restore.report = batch.report;
         self.panels.restore.revision += 1;
-        if has_host && !mixed { self.reload(cx); }
+        if has_host { self.reload(cx); }
         cx.notify();
     }
 }

@@ -20,7 +20,7 @@ pub use motion::Motion;
 pub(crate) use motion::{ease_out, slide, travel};
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
-pub use scope::{PopupStack, Scope, glassy, lively, scope};
+pub use scope::{PopupStack, Scope, glassy, has_open_popup, lively, scope};
 pub(crate) use scope::{Area, area, circles, layer, popup_layer, popups, pressed_layer};
 
 use crate::words::Lang;
@@ -148,6 +148,10 @@ impl Theme {
 
     pub fn of(cx: &App) -> Rc<Self> {
         scope::current(cx)
+    }
+
+    pub fn installed(cx: &App) -> Rc<Self> {
+        scope::installed(cx)
     }
 
     pub fn install(self, cx: &mut App) {

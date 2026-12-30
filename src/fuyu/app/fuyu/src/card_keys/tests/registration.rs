@@ -1,5 +1,27 @@
 use super::*;
 
+mod entry;
+
+pub(super) struct Incoming<'a>(&'a Listener);
+
+impl Incoming<'_> {
+    pub(super) fn push(&self, (press, at): (Press, Instant)) {
+        if let Some(edge) = self.0.input.enter(press, || at) {
+            self.0.enqueue(edge);
+        }
+    }
+}
+
+impl Listener {
+    pub(super) fn pending(&self) -> Incoming<'_> {
+        Incoming(self)
+    }
+
+    fn observe(&self, press: Press) {
+        self.pending().push((press, Instant::now()));
+    }
+}
+
 fn listener(cards: &Cards) -> (Accelerator, Arc<Listener>) {
     let key = Accelerator::parse(YES).unwrap();
     let token = Arc::clone(&cards.host.keys.state().held[&key].token);

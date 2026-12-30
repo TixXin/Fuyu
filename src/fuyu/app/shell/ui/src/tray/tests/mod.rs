@@ -208,6 +208,11 @@ impl Bench<'_> {
         self.cx.run_until_parked();
     }
 
+    fn warm(&mut self) {
+        self.cx.update(|cx| self.card.update(cx, TrayCard::warm));
+        self.cx.run_until_parked();
+    }
+
     fn click(&mut self) {
         let icon = Pixels::new(1700, 1050, 24, 24);
         self.cx

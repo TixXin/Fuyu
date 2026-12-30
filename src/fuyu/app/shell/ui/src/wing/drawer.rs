@@ -73,8 +73,14 @@ fn centered(inside: impl IntoElement) -> AnyElement {
 }
 
 impl Drawer {
-    pub fn new(wing: &Entity<SideWing>, cx: &mut Context<Self>) -> Self {
+    pub fn new(wing: &Entity<SideWing>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(wing, |_, _, cx| cx.notify()).detach();
+        cx.observe_window_visibility(window, |_, _, window, cx| {
+            if window.is_visible() {
+                cx.notify();
+            }
+        })
+        .detach();
         Self {
             wing: wing.downgrade(),
         }
@@ -268,7 +274,11 @@ impl Render for Drawer {
             return div().into_any_element();
         };
         let wing = entity.read(cx);
-        let Some(pieces) = wing.pieces.filter(|_| wing.drawer.shown) else {
+        let Some(pieces) = wing.pieces.filter(|_| {
+            wing.visible()
+                && wing.drawer.visible()
+                && wing.drawer.window() == Some(window.window_handle())
+        }) else {
             return div().into_any_element();
         };
         let (edge, opening, host) = (wing.edge, wing.openings, Rc::clone(&wing.host));
@@ -284,6 +294,8 @@ impl Render for Drawer {
             &theme,
         );
         let strip = pieces.strip.map(|at| (at, strip(wing, &theme)));
+        let frame = wing.page_frame(&self.wing, window);
+        let waiting = wing.arrival.is_some() && frame.is_none();
         let strip = strip.map(|(at, strip)| put(at).child(strip(cx)));
         let drawer = drawn.then(|| {
             let at = pieces.drawer;
@@ -291,10 +303,12 @@ impl Render for Drawer {
             let inside = match &page {
                 None => self.nothing(&theme),
                 Some(page) if page.standing != Standing::Ready => self.not_ready(page, &theme),
+                Some(_) if waiting => div().into_any_element(),
                 Some(page) => host.page(page, room, window, cx),
             };
             let key = page.map(|page| page.key).unwrap_or_default();
             let body = div()
+                .when_some(frame.as_ref(), |body, frame| frame.measure(body))
                 .id(SharedString::from(format!("side-page-{key}")))
                 .role(Role::TabPanel)
                 .w(room.width)
@@ -304,7 +318,11 @@ impl Render for Drawer {
             let body = body.with_animation(
                 SharedString::from(format!("side-turn-{opening}-{key}")),
                 theme.motion.enter(),
-                |body, share| body.opacity(share),
+                move |body, share| {
+                    let visible = frame.as_ref().filter(|_| share > 0.0);
+                    body.opacity(share)
+                        .when_some(visible, |body, frame| body.child(frame.finish()))
+                },
             );
             lettered(&theme)
                 .size_full()

@@ -207,6 +207,10 @@ impl Sizes {
                     let mut place = fields.get("spot").and_then(Value::as_object).cloned().unwrap_or_default();
                     place.insert("at".into(), json!(spot.at));
                     place.insert("screen".into(), Value::String(spot.screen));
+                    match spot.offset {
+                        Some(offset) => place.insert("offset".into(), json!(offset)),
+                        None => place.remove("offset"),
+                    };
                     fields.insert("spot".into(), Value::Object(place));
                 }
                 Ok(None)
@@ -218,7 +222,7 @@ impl Sizes {
 fn same_spot(original: Option<&Value>, current: Option<&Value>) -> bool {
     match (original, current) {
         (Some(Value::Object(a)), Some(Value::Object(b))) => {
-            a.get("at") == b.get("at") && a.get("screen") == b.get("screen")
+            ["at", "screen", "offset"].iter().all(|key| a.get(*key) == b.get(*key))
         }
         _ => original == current,
     }

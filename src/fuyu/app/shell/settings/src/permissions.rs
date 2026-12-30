@@ -10,9 +10,10 @@ use fuyu_system_desktop::permission::{
 };
 use gpui::SharedString;
 
-use crate::row::{Say, say};
+use crate::{Standing, row::{Say, say}};
 
 pub const PREFIX: &str = "permission/";
+pub const CHECK: &str = "permissions-check";
 
 pub type Tell = Box<dyn Fn() + Send + Sync>;
 pub type Watching = Box<dyn Any + Send>;
@@ -114,9 +115,14 @@ const ROWS: [Row; 7] = [
 
 const OPEN_SYSTEM: Say = ("去系统设置", "Open System Settings");
 const NOT_ALLOWED: Say = ("现在没有允许。", "Not allowed. ");
+const CHECKING: Say = ("正在检查…", "Checking...");
 
-pub fn unasked() -> Vec<(&'static str, State)> {
-    ROWS.iter().map(|row| (row.name, State::Unknown)).collect()
+pub fn unasked() -> Vec<Standing> {
+    ROWS.iter().map(|row| (row.name, None)).collect()
+}
+
+pub fn heard(states: Vec<(&'static str, State)>) -> Vec<Standing> {
+    states.into_iter().map(|(name, state)| (name, Some(state))).collect()
 }
 
 pub fn asked(grants: &dyn Grants) -> Vec<(&'static str, State)> {
@@ -126,14 +132,15 @@ pub fn asked(grants: &dyn Grants) -> Vec<(&'static str, State)> {
         .collect()
 }
 
-fn field(row: &Row, state: State, lang: Lang) -> Field {
+fn field(row: &Row, state: Option<State>, lang: Lang) -> Field {
     let status = |words: Say, tone: Tone| Control::Status {
         text: say(words, lang),
         tone,
     };
     let needed_for = say(row.needed_for, lang);
     let (control, help) = match state {
-        State::Missing => {
+        None => (status(CHECKING, Tone::Dim), needed_for),
+        Some(State::Missing) => {
             let button = Control::Button {
                 label: say(OPEN_SYSTEM, lang),
                 tone: Tone::Accent,
@@ -143,7 +150,7 @@ fn field(row: &Row, state: State, lang: Lang) -> Field {
             let after = say(row.after, lang);
             (button, format!("{before}{needed_for}{after}").into())
         }
-        State::Granted => (status(("已允许", "Allowed"), Tone::Good), needed_for),
+        Some(State::Granted) => (status(("已允许", "Allowed"), Tone::Good), needed_for),
         _ => {
             let asks = ("用到时系统会问", "macOS asks when needed");
             (status(asks, Tone::Dim), needed_for)
@@ -151,10 +158,25 @@ fn field(row: &Row, state: State, lang: Lang) -> Field {
     };
     let key = format!("{PREFIX}{}", row.name);
     let field = Field::new(key, say(row.title, lang), control).help(help);
-    if state == State::Missing { field } else { field.go(say(OPEN_SYSTEM, lang)) }
+    if state == Some(State::Missing) { field } else { field.go(say(OPEN_SYSTEM, lang)) }
 }
 
-pub fn sections(granted: &[(&'static str, State)], lang: Lang) -> Vec<Section> {
+fn check(is_checking: bool, lang: Lang) -> Field {
+    let control = if is_checking {
+        Control::Status { text: say(CHECKING, lang), tone: Tone::Dim }
+    } else {
+        Control::Button { label: say(("重新检查", "Check again"), lang), tone: Tone::Plain, confirm: None }
+    };
+    Field::new(CHECK, say(("权限状态", "Permission status"), lang), control).help(say(
+        (
+            "在系统设置里改过，这里没跟着变，就重新检查一次",
+            "Check again if a change in System Settings does not show here",
+        ),
+        lang,
+    ))
+}
+
+pub fn sections(granted: &[Standing], lang: Lang) -> Vec<Section> {
     let fields: Vec<Field> = ROWS
         .iter()
         .filter_map(|row| {
@@ -165,9 +187,12 @@ pub fn sections(granted: &[(&'static str, State)], lang: Lang) -> Vec<Section> {
     if fields.is_empty() {
         return Vec::new();
     }
-    vec![Section {
-        title: SharedString::default(),
-        hint: SharedString::default(),
-        fields,
-    }]
+    let is_checking = granted.iter().any(|(_, state)| state.is_none());
+    [fields, vec![check(is_checking, lang)]]
+        .map(|fields| Section {
+            title: SharedString::default(),
+            hint: SharedString::default(),
+            fields,
+        })
+        .into()
 }

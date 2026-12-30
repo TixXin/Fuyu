@@ -106,14 +106,14 @@ impl Gpu {
         }
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&self.direct3d, format, 1, size)?;
         let (sender, receiver) = mpsc::sync_channel(1);
-        let source = pool.clone();
-        let token = pool.FrameArrived(&TypedEventHandler::new(move |_, _| {
-            let frame = source.TryGetNextFrame()?;
+        let arrived = TypedEventHandler::<Direct3D11CaptureFramePool, _>::new(move |pool, _| {
+            let frame = pool.ok()?.TryGetNextFrame()?;
             let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
             let texture: ID3D11Texture2D = unsafe { access.GetInterface() }?;
             let _ = sender.try_send(Frame(texture));
             Ok(())
-        }))?;
+        });
+        let token = pool.FrameArrived(&arrived)?;
         let session = pool.CreateCaptureSession(&item)?;
         let _ = session.SetIsCursorCaptureEnabled(false);
         let _ = session.SetIsBorderRequired(false);

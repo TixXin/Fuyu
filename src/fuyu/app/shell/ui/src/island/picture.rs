@@ -27,7 +27,7 @@ const AIR: (f32, f32) = (56.0, 20.0);
 pub(super) struct Picture {
     size: (f32, f32),
     saved_bar_items: Option<Vec<Placement>>,
-    saved_corners: Option<Corners>,
+    saved_corners: Option<Rounding>,
     saved_motion: Option<MotionSettings>,
     saved_size: Option<Box<IslandSettings>>,
     saved_trail: Option<Vec<TrailEntry>>,
@@ -35,6 +35,7 @@ pub(super) struct Picture {
     saved_peek: Option<(Trigger, WhenEmpty)>,
     plays: u64,
     at: Rc<Cell<Point<Pixels>>>,
+    _real_sub: Option<gpui::Subscription>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -88,14 +89,18 @@ impl Host for Quiet {
     fn told(&self, _: Deed, _: &mut App) {}
 }
 
-type Corners = [f64; 3];
+type Rounding = ([f64; 3], [app_shell_core::settings::Corners; 3]);
 
-fn corners(settings: &IslandSettings) -> Corners {
-    [settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing]
+fn corners(settings: &IslandSettings) -> Rounding {
+    (
+        [settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing],
+        [settings.panel_corners, settings.bar_corners, settings.peek_corners],
+    )
 }
 
-fn wear_corners(settings: &mut IslandSettings, [panel, bar, smoothing]: Corners) {
+fn wear_corners(settings: &mut IslandSettings, ([panel, bar, smoothing], split): Rounding) {
     (settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing) = (panel, bar, smoothing);
+    [settings.panel_corners, settings.bar_corners, settings.peek_corners] = split;
 }
 
 fn stays_put(settings: &IslandSettings) -> IslandSettings {
@@ -108,10 +113,10 @@ impl Island {
     pub fn picture_of(real: &Entity<Self>, cx: &mut App) -> Entity<Self> {
         let host = Rc::new(Quiet(Rc::clone(&real.read(cx).host)));
         let made = cx.new(|cx| {
-            cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx)).detach();
+            let real_sub = cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx));
             let room = Room { width: 0.0, height: 0.0 };
             let mut made = Self::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), room);
-            made.picture = Some(Picture::default());
+            made.picture = Some(Picture { _real_sub: Some(real_sub), ..Picture::default() });
             made
         });
         made.update(cx, |island, cx| island.look_like(real, cx));
@@ -308,6 +313,10 @@ impl Island {
 
     pub fn picture_is_vertical(&self) -> bool {
         self.put.stage().side().is_some()
+    }
+
+    pub fn picture_has_notch(&self) -> bool {
+        self.lines.notch().is_some()
     }
 
     pub fn picture_size(&self) -> PictureSize {

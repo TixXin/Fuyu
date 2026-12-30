@@ -557,3 +557,60 @@ fn failed_writes_keep_the_previous_snapshot_and_do_not_notify() {
     assert_eq!(stored(&kept), Some(json!({"font_scale":1.15})));
     assert!(heard.try_recv().is_err());
 }
+
+#[test]
+fn change_removes_keys_that_return_to_default_and_preview_syncs_raw() {
+    let (_home, kept, desk) = setup();
+    kept.set("look", &json!({
+        "shade": "light",
+        "base": 0x112233,
+        "accent": 0x445566,
+        "future": {"keep": 1},
+        "when_closed": {"base": 0x223344}
+    })).unwrap();
+    let before = desk.read_look().unwrap().settings().clone();
+    let after = LookSettings {
+        accent: Some(0x445566),
+        ..LookSettings::default()
+    };
+    desk.change_look(&before, &after).unwrap();
+    assert_eq!(stored(&kept), Some(json!({
+        "accent": 0x445566,
+        "future": {"keep": 1}
+    })));
+
+    let mut snap = LookSnapshot::new(serde_json::from_value(json!({
+        "shade": "light",
+        "base": 0x112233,
+        "accent": 0x445566
+    })).unwrap()).unwrap();
+    snap.preview(&before, &after);
+    assert_eq!(snap.is_explicit("look/shade"), Ok(false));
+    assert_eq!(snap.is_explicit("look/base"), Ok(false));
+    assert_eq!(snap.is_explicit("look/accent"), Ok(true));
+    assert_eq!(snap.value("look/shade"), Ok(text("dark")));
+    snap.preview_clear(&["look/accent".to_owned()]);
+    assert_eq!(snap.is_explicit("look/accent"), Ok(false));
+}
+
+#[test]
+fn strict_color_validation_rejects_short_hex_across_store_and_validate() {
+    let defaults = LookSettings::default();
+    for bad in [
+        text(" "), text("#FFF"), text("FFF"), text("123456"),
+        text("#+12345"), text("##123456"), color(0x11_22_33_44), text("#GGHHII"),
+    ] {
+        let mut settings = defaults.clone();
+        assert!(!crate::look::store(&mut settings, ACCENT, &bad), "{bad:?}");
+        assert_eq!(settings, defaults, "{bad:?}");
+        assert_eq!(crate::look::validate(&defaults, ACCENT, &bad), Err(InvalidColor), "{bad:?}");
+    }
+    let mut settings = defaults.clone();
+    let mixed = Text(format!("#{:02x}{:02X}{:02x}", 0xA1, 0xB2, 0xC3).into());
+    assert!(crate::look::store(&mut settings, ACCENT, &mixed));
+    assert_eq!(settings.accent, Some(0xA1_B2_C3));
+    assert!(crate::look::validate(&defaults, ACCENT, &mixed).is_ok());
+    assert!(crate::look::store(&mut settings, ACCENT, &text("")));
+    assert_eq!(settings.accent, None);
+    assert!(crate::look::validate(&defaults, ACCENT, &text("")).is_ok());
+}

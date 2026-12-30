@@ -1,3 +1,7 @@
+mod escape;
+
+pub use escape::ConfirmEscape;
+
 use std::{rc::Rc, time::Duration};
 
 use gpui::{App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, accesskit::Live, div, prelude::FluentBuilder, relative};
@@ -40,12 +44,15 @@ pub struct Button {
     shortcut: Option<ButtonShortcut>,
     confirm: Option<SharedString>,
     confirm_name: Option<SharedString>,
+    on_confirm_escape: Option<escape::Callback>,
     delay: Duration,
     name: SharedString,
     tooltip: bool,
     more: SharedString,
     repeats: bool,
+    settles: bool,
     expanded: Option<bool>,
+    focus: Option<gpui::FocusHandle>,
     on_press: Option<Press>,
 }
 
@@ -65,10 +72,12 @@ pub(crate) struct Pressing {
     pub press: Option<Press>,
     question: Option<Question>,
     asking: Option<Task<()>>,
+    escape: Option<Box<escape::Target>>,
     ready: bool,
     waiting: Option<Task<()>>,
     last: Option<Duration>,
     born: Option<Duration>,
+    pub keys_from: Duration,
 }
 
 impl Pressing {
@@ -103,12 +112,15 @@ impl Button {
             shortcut: None,
             confirm: None,
             confirm_name: None,
+            on_confirm_escape: None,
             delay: Duration::ZERO,
             name: SharedString::default(),
             tooltip: true,
             more: SharedString::default(),
             repeats: false,
+            settles: false,
             expanded: None,
+            focus: None,
             on_press: None,
         }
     }
@@ -211,6 +223,16 @@ impl Button {
         self
     }
 
+    pub(crate) fn track_focus(mut self, focus: gpui::FocusHandle) -> Self {
+        self.focus = Some(focus);
+        self
+    }
+
+    pub fn shortcut_settles(mut self, settles: bool) -> Self {
+        self.settles = settles;
+        self
+    }
+
     pub fn on_press(mut self, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Rc::new(press));
         self
@@ -228,6 +250,9 @@ impl Button {
                 }
                 state.last = Some(now);
                 if state.question.is_some() && !state.asking() {
+                    if let Some(target) = &mut state.escape {
+                        target.cancelled = None;
+                    }
                     state.asking = Some(cx.spawn(async move |state, cx| {
                         cx.background_executor().timer(patience).await;
                         let _ = state.update(cx, Pressing::cancel);
@@ -247,7 +272,7 @@ impl Button {
         })
     }
 
-    fn bind(&self, theme: &Theme, window: &mut Window, cx: &mut App) -> (bool, bool, Option<Press>) {
+    fn bind(&self, theme: &Theme, window: &mut Window, cx: &mut App) -> (bool, bool, Option<Press>, Option<gpui::FocusHandle>) {
         let state = window.use_keyed_state((self.id.clone(), "press"), cx, |_, _| Pressing::default());
         let now = clock(cx);
         let delay = self.delay;
@@ -277,6 +302,7 @@ impl Button {
                 state.asking = None;
                 state.last = None;
             }
+            state.bind_escape(self, live, question.as_ref(), cx);
             state.question = question;
             let local = self.shortcut.as_ref()
                 .filter(|keys| keys.mode != ShortcutMode::Hint)
@@ -287,13 +313,15 @@ impl Button {
             }
             state.shortcut_layer = local.and_then(|_| crate::theme::Scope::current_shortcut_layer(cx));
             state.press = live.then_some(pressed);
+            state.keys_from = if self.settles { born + theme.motion.press_gap } else { born };
             fresh && state.shortcut.is_some()
         });
         if fresh {
             shortcut::button(state.downgrade(), window, cx);
         }
         let state = state.read(cx);
-        (state.asking(), state.ready, state.press.clone())
+        let focus = state.escape.as_ref().map(|target| &target.focus).or(self.focus.as_ref());
+        (state.asking(), state.ready, state.press.clone(), focus.cloned())
     }
 }
 
@@ -301,10 +329,10 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
         let interactive = lively(cx) && !shortcut::is_measuring(window, cx);
-        let (asking, ready, pressed) = if interactive {
+        let (asking, ready, pressed, focus) = if interactive {
             self.bind(&theme, window, cx)
         } else {
-            (false, self.delay.is_zero(), None)
+            (false, self.delay.is_zero(), None, None)
         };
         let off = self.disabled || !ready;
         let bare = self.icon_only && !asking;
@@ -369,7 +397,11 @@ impl RenderOnce for Button {
             Size::Xl => Size::L,
         }));
         let tip = if bare { name.clone() } else if self.name != self.label { self.name.clone() } else { SharedString::default() };
-        let tip = if self.more.is_empty() { tip } else { format!("{tip}\n{}", self.more).into() };
+        let tip = match (tip.is_empty(), self.more.is_empty()) {
+            (_, true) => tip,
+            (true, false) => self.more.clone(),
+            (false, false) => format!("{tip}\n{}", self.more).into(),
+        };
 
         div()
             .id(self.id)
@@ -406,6 +438,7 @@ impl RenderOnce for Button {
             .when(interactive && self.tooltip, |made| made.tip(tip, &theme))
             .when(off, |made| made.opacity(FADED))
             .when(interactive && !off, |made| made.focusable().tab_stop(true))
+            .when_some(focus.as_ref(), |made, focus| made.track_focus(focus))
             .when_some(pressed, |made, pressed| {
                 made.cursor_pointer()
                     .hover(move |style| if glass { style.bg(over).shadow(gloss) } else { style.bg(over).edged(rim) })

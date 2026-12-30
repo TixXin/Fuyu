@@ -1,6 +1,6 @@
 use std::{fs, path::{Path, PathBuf}};
 
-const SHARED: [&str; 2] = ["popup", "theme"];
+const SHARED: [&str; 3] = ["popup", "roll", "theme"];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -14,7 +14,7 @@ fn components() -> Vec<String> {
     let mut names: Vec<_> = fs::read_dir(root().join("src"))
         .expect("the sources can be listed")
         .map(|entry| entry.expect("the entry can be read"))
-        .filter(|entry| entry.path().is_dir())
+        .filter(|entry| entry.path().join("mod.rs").is_file())
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| !SHARED.contains(&name.as_str()))
         .collect();

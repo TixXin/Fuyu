@@ -7,7 +7,7 @@ use tokio::time::{Duration, Instant};
 use super::{Afresh, Msg, Outgoing, Phase, Unit, Waiting, is_fresh};
 use crate::{
     hub::Publish,
-    news::News,
+    news::{EditOrigin, News},
     shared::{STATE, Shared},
 };
 
@@ -56,6 +56,10 @@ impl Held {
     pub(super) fn messages(self) -> impl Iterator<Item = Outbound> {
         self.items.into_iter().map(|(message, _)| message)
     }
+}
+
+fn bytes_of(body: Box<RawValue>) -> Vec<u8> {
+    Box::<str>::from(body).into_string().into_bytes()
 }
 
 fn first_look(body: &RawValue) -> Result<(), Failure> {
@@ -112,7 +116,7 @@ impl Unit {
             Outbound::Done { .. } | Outbound::Failed { .. } => unreachable!(),
             Outbound::Part { id, body } => {
                 if let Some(Waiting::Call { parts, .. }) = self.waiting.get(&id)
-                    && let Err(failure) = parts.try_give(body.get().as_bytes().to_vec())
+                    && let Err(failure) = parts.try_give(bytes_of(body))
                     && let Some(Waiting::Call { reply, .. }) = self.waiting.remove(&id)
                 {
                     let _ = reply.send(Err(failure));
@@ -127,7 +131,7 @@ impl Unit {
                 budget_ms,
                 during,
             } => {
-                self.calls(id, &service, &method, &body, budget_ms, during);
+                self.calls(id, &service, &method, body, budget_ms, during);
             }
             Outbound::Cancel { id } => {
                 if let Some(call) = self.outgoing.remove(&id) {
@@ -186,6 +190,8 @@ impl Unit {
                 let placed = if surface.point == fuyu_api::Point::Banner {
                     let owner = self.package.as_ref().map(Arc::downgrade).unwrap_or_default();
                     board.put_from(&self.id, &surface, content.into(), self.run, by_user, owner)
+                } else if surface.point == fuyu_api::Point::Line {
+                    board.put_line(&self.id, &surface, content.into(), self.run, by_user, self.line_publisher())
                 } else {
                     board.put(&self.id, &surface, content.into(), self.run, by_user)
                 };
@@ -217,8 +223,12 @@ impl Unit {
                 }
             }
             Outbound::Edit { surface, key, edit } => {
+                if !self.open() || self.is_closing() { return; }
+                let Some(package) = &self.package else { return };
+                let Some(origin) = EditOrigin::capture(&self.shared, package, &self.status, self.run) else { return };
                 self.shared.tell(News::Edit {
                     plugin: Arc::clone(&self.id),
+                    origin,
                     surface,
                     key,
                     edit,
@@ -290,9 +300,6 @@ impl Unit {
     }
 
     async fn answered(&mut self, id: u64, result: Result<Box<RawValue>, Failure>) {
-        let whole = |result: Result<Box<RawValue>, Failure>| {
-            result.map(|body| body.get().as_bytes().to_vec())
-        };
         match self.waiting.remove(&id) {
             Some(Waiting::Start) => self.started(result).await,
             Some(Waiting::Stop) => {
@@ -306,7 +313,7 @@ impl Unit {
                 Err(failure) => self.fault(format!("its page could not be drawn: {failure}")).await,
             },
             Some(Waiting::Call { reply, .. } | Waiting::Ask { reply, .. }) => {
-                drop(reply.send(whole(result)))
+                drop(reply.send(result.map(bytes_of)))
             }
             None => {}
         }
@@ -317,7 +324,7 @@ impl Unit {
         id: u64,
         service: &str,
         method: &str,
-        body: &RawValue,
+        body: Box<RawValue>,
         budget_ms: u32,
         during: Option<u64>,
     ) {
@@ -365,13 +372,7 @@ impl Unit {
         let tx = self.tx.clone();
         let (live, alive) = tokio::sync::watch::channel(());
         let parts = self.parts.parts(tx.clone(), id, alive.clone());
-        let work = self.shared.call(
-            cause,
-            service,
-            method,
-            body.get().as_bytes().to_vec(),
-            parts,
-        );
+        let work = self.shared.call(cause, service, method, bytes_of(body), parts);
         let task = tokio::spawn(async move {
             let result = work.await;
             let _ = tx.send(Msg::Reply { alive, id, result });

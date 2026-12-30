@@ -1,4 +1,7 @@
+mod actions;
 mod rows;
+#[cfg(test)]
+mod edit_request;
 
 use gpui::EntityId;
 
@@ -34,16 +37,22 @@ impl Bridge {
                     cx.update(|cx| self.card_changed(&plugin, &surface, list.as_deref(), cx));
                 }
             }
-            Msg::News(News::Edit { plugin, surface, key, edit }) if surface.point == Point::Settings => {
+            Msg::News(News::Edit { plugin, origin, surface, key, edit }) if surface.point == Point::Settings => {
                 if surface.instance.is_some() {
-                    cx.update(|cx| self.card_edit(&plugin, &surface, &key, edit, cx));
+                    cx.update(|cx| {
+                        if self.kernel().is_some_and(|kernel| origin.is_current(&kernel, &plugin)) {
+                            self.card_edit(&plugin, &surface, &key, edit, cx);
+                        }
+                    });
                     return None;
                 }
                 let block = self.settings_views.unique(&At { plugin, surface })?;
                 let slot = block.current()?;
                 if !slot.accepts_edit() { return None; }
                 let _ = slot.window.update(cx, |_, window, cx| {
-                    block.page.update(cx, |page, cx| page.edit(&key, edit, window, cx))
+                    if slot.showing(block.request.get(), cx) && origin.is_current(slot.kernel(), &slot.plugin) {
+                        block.page.update(cx, |page, cx| page.edit(&key, edit, window, cx));
+                    }
                 });
             }
             Msg::News(News::Status { ref plugin, ref status }) => {
@@ -61,7 +70,7 @@ impl Bridge {
                 });
                 return Some(msg);
             }
-            Msg::Told { source, event, .. } if self.is_card_page(source) => {
+            Msg::Told { source, event, .. } | Msg::Pressed { source, event, .. } if self.is_card_page(source) => {
                 cx.update(|cx| self.card_told(source, event, cx));
             }
             Msg::Told { at, source, version, event } if at.surface.point == Point::Settings => {
@@ -72,8 +81,8 @@ impl Bridge {
                     Event::Rows { list, from, to } => {
                         self.settings_rows(&block, &slot, Range { source, version, list, from, to }, cx);
                     }
-                    Event::Act(act) => slot.kernel().act(&slot.plugin, slot.surface.clone(), act),
-                    Event::Press { act, seal } => slot.kernel().press(&slot.plugin, slot.surface.clone(), act, seal),
+                    Event::Act(act) => self.settings_action(&slot, act, String::new()),
+                    Event::Press { act, seal } => self.settings_action(&slot, act, seal),
                     Event::Drive { channel: writer, value, final_value } => self.drive(&block.local, writer, value, final_value, cx),
                     Event::Link(url) if ["https://", "http://", "mailto:"].iter().any(|start| url.starts_with(start)) => cx.open_url(&url),
                     Event::Link(_) => log::warn!("plugins: {} linked to an address that is not opened", at.plugin),

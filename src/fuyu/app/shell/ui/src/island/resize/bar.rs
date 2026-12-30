@@ -1,26 +1,66 @@
+mod choice;
+
+use std::{collections::HashMap, time::{Duration, Instant}};
+
 use app_kit::{Theme, unit};
 use app_shell_core::{
-    bar::{line::LineSize, menu::{MenuItem, menu_rows, toggle}, room::WidthMode},
+    bar::{line::LineSize, menu::{MenuItem, menu_rows}, room::WidthMode},
     place::{Notch, resize::{BarWidth, Grips, Handle, REACH, bar_width}},
     settings::{BAR_FIXED_RANGE, BarResize, IslandSettings},
 };
 use app_shell_native::{Outline, Row};
 use gpui::{
-    AnyElement, App, Bounds, Context, CursorStyle, IntoElement, ParentElement, PathBuilder, Pixels,
-    Point, SharedString, Styled, Window, canvas, div, fill, point, px, size,
+    AnyElement, AnyWindowHandle, App, Bounds, Context, CursorStyle, IntoElement, ParentElement,
+    PathBuilder, Pixels, Point, SharedString, Styled, Subscription, Task, Window, canvas, div, fill,
+    point, px, size,
 };
 
 use super::{Drag, Face, Hover, Island};
 use crate::{SizeChange, bar::measured_plan, island::guides::label, outline::SHOULDER, words::Word};
+use choice::{Choice, Items};
 
-const MENU: &str = "island-bar";
-const SPLIT: char = '|';
+const MENU: &str = "island-bar|";
+const MENU_LIFETIME: Duration = Duration::from_secs(120);
 const LINE_AWAY: f32 = 5.0;
 const LABEL_AWAY: f32 = 8.0;
 const LABEL_HEIGHT: f32 = 26.0;
 
-fn command(act: &str, label: String, on: Option<bool>) -> Row {
-    Row::Command { id: format!("{MENU}{SPLIT}{act}"), label, on, enabled: true }
+pub(super) struct Menu {
+    window: AnyWindowHandle,
+    expires: Instant,
+    commands: HashMap<String, Option<Choice>>,
+    _watch: [Subscription; 2],
+    _timeout: Task<()>,
+}
+
+impl Menu {
+    fn current(&self, island: &Island, cx: &App) -> bool {
+        cx.background_executor().now() < self.expires
+            && island.window.get() == Some(self.window)
+            && island.relay != Some(self.window)
+    }
+
+    fn refresh(island: &mut Island, cx: &App) {
+        let Some(mut menu) = island.resize.bar_menu.take() else { return };
+        if !menu.current(island, cx) {
+            return;
+        }
+        if island.accepts_bar_menu(menu.window) {
+            let items = Items::new(island);
+            for command in menu.commands.values_mut() {
+                command.take_if(|choice| !choice.current(island, items.as_ref()));
+            }
+        }
+        island.resize.bar_menu = Some(menu);
+    }
+
+    fn pick(island: &mut Island, row: &str, cx: &App) -> Option<Choice> {
+        let mut menu = island.resize.bar_menu.take_if(|menu| menu.commands.contains_key(row))?;
+        if !menu.current(island, cx) || !cx.windows().contains(&menu.window) {
+            return None;
+        }
+        menu.commands.remove(row)?
+    }
 }
 
 fn upright(x: f32, top: f32, bottom: f32, width: f32) -> Bounds<Pixels> {
@@ -29,11 +69,13 @@ fn upright(x: f32, top: f32, bottom: f32, width: f32) -> Bounds<Pixels> {
 
 impl Island {
     pub(super) fn bar_pulls(&self) -> bool {
+        self.face == Face::Bar && !self.grips_blocked() && self.bar_resizable()
+    }
+
+    fn bar_resizable(&self) -> bool {
         let stage = self.put.stage();
-        self.face == Face::Bar
-            && !self.is_open()
+        !self.is_open()
             && self.settings.bar_resize != BarResize::Off
-            && !self.grips_blocked()
             && stage.side().is_none()
             && !stage.wants_taskbar()
             && self.lines.notch().is_none()
@@ -97,7 +139,7 @@ impl Island {
             let shape = self.drawn?;
             let more = LABEL_AWAY + LABEL_HEIGHT;
             let up = if self.put.stage().is_anchored_below() { more } else { 0.0 };
-            return Some(Outline { top: shape.top - up, height: shape.height + more, top_radius: 0.0, bottom_radius: 0.0, shoulder: 0.0, ..shape });
+            return Some(Outline { top: shape.top - up, height: shape.height + more, radii: [0.0; 4], flush: true, shoulder: 0.0, ..shape });
         }
         self.bar_rim().filter(|_| self.resize.ready(self.resize.hover).is_some())
     }
@@ -215,52 +257,78 @@ impl Island {
         }).collect()
     }
 
+    fn accepts_bar_menu(&self, owner: AnyWindowHandle) -> bool {
+        self.window.get() == Some(owner)
+            && self.relay != Some(owner)
+            && self.face == Face::Bar
+            && self.wanted_face() == Face::Bar
+            && !self.grips_blocked()
+            && !self.resizing()
+    }
+
     pub(super) fn open_bar_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let owner = window.window_handle();
+        if !self.accepts_bar_menu(owner) || self.painted(window).is_none() {
+            return;
+        }
+        self.resize.bar_menu = None;
+        let Some(round) = self.resize.bar_round.checked_add(1) else { return };
+        self.resize.bar_round = round;
+        let prefix = format!("{MENU}menu|{}|{}|{round}", cx.entity_id().as_u64(), owner.window_id().as_u64());
+        let mut commands = HashMap::new();
+        let mut command = |choice: Option<Choice>, label, on| {
+            let id = format!("{prefix}|{}", commands.len());
+            let enabled = choice.is_some();
+            commands.insert(id.clone(), choice);
+            Row::Command { id, label, on, enabled }
+        };
         let theme = Self::theme(cx);
+        let items = Items::new(self);
         let mut rows: Vec<Row> = menu_rows(&self.menu_items(), &self.settings.bar_items).into_iter()
-            .map(|row| command(&format!("show{SPLIT}{}", row.id), row.name, Some(row.shown)))
+            .map(|row| {
+                let choice = items.as_ref().and_then(|items| items.visibility(self, row.id, row.shown));
+                command(choice, row.name, Some(row.shown))
+            })
             .collect();
         if !rows.is_empty() {
             rows.push(Row::Line);
         }
         if self.bar_pulls() {
             let fits = self.settings.bar_mode == WidthMode::Auto;
-            rows.push(command("fit", Word::BarWidthFits.text(theme.lang).to_owned(), Some(fits)));
+            rows.push(command(Some(Choice::width(self)), Word::BarWidthFits.text(theme.lang).to_owned(), Some(fits)));
         }
-        rows.push(command("arrange", Word::ArrangeItems.text(theme.lang).to_owned(), None));
+        rows.push(command(Some(Choice::Arrange), Word::ArrangeItems.text(theme.lang).to_owned(), None));
         rows.push(Row::Line);
-        rows.push(command("settings", Word::Settings.text(theme.lang).to_owned(), None));
+        rows.push(command(Some(Choice::Settings), Word::Settings.text(theme.lang).to_owned(), None));
+        let watch = cx.observe(&cx.entity(), |island, _, cx| Menu::refresh(island, cx));
+        let cancel = cx.observe_keystrokes(move |island, event, window, _| {
+            if window.window_handle() == owner && event.keystroke.key == "escape" {
+                island.resize.bar_menu = None;
+            }
+        });
+        self.resize.bar_menu = Some(Menu {
+            window: owner,
+            expires: cx.background_executor().now() + MENU_LIFETIME,
+            commands,
+            _watch: [watch, cancel],
+            _timeout: cx.spawn(async move |island, cx| {
+                cx.background_executor().timer(MENU_LIFETIME).await;
+                drop(island.update(cx, |island, cx| Menu::refresh(island, cx)));
+            }),
+        });
         self.session.stand_down();
         self.close_peek(true);
         self.host.show_menu(rows, window, cx);
     }
 
     pub fn menu_picked(&mut self, row: &str, cx: &mut Context<Self>) -> bool {
-        let Some(act) = row.strip_prefix(MENU).and_then(|act| act.strip_prefix(SPLIT)) else { return false };
-        match act.split_once(SPLIT) {
-            Some(("show", id)) => {
-                let items = toggle(&self.menu_items(), &self.settings.bar_items, id);
-                self.settings.bar_items.clone_from(&items);
-                self.host.resized(SizeChange::BarItems(items), cx);
-            }
-            None if act == "fit" => {
-                let change = if self.settings.bar_mode == WidthMode::Auto {
-                    let width = (self.plan.width / self.settings.collapsed_scale).round().clamp(BAR_FIXED_RANGE.0, BAR_FIXED_RANGE.1);
-                    self.settings.bar_mode = WidthMode::Fixed;
-                    self.settings.bar_fixed_width = width;
-                    SizeChange::Bar(width)
-                } else {
-                    self.settings.bar_mode = WidthMode::Auto;
-                    SizeChange::BarFits
-                };
-                self.host.resized(change, cx);
-            }
-            None if act == "arrange" => self.ask_fresh_settings(cx),
-            None if act == "settings" => self.ask_settings(cx),
-            _ => return false,
+        let Some(act) = row.strip_prefix(MENU) else { return false };
+        let legacy = self.resize.bar_round == 0 && self.relay.is_none();
+        let choice = if legacy { Choice::legacy(self, act, cx) } else { Menu::pick(self, row, cx) };
+        if let Some(choice) = choice && choice.apply(self, legacy, cx) {
+            self.sit(cx);
+            cx.notify();
         }
-        self.sit(cx);
-        cx.notify();
         true
     }
 

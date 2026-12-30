@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use crate::day::parse_timestamp_ms;
@@ -49,12 +51,16 @@ impl Tokens {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CostEntry {
     pub at_ms: i64,
-    pub model: String,
-    pub cwd: Option<String>,
+    pub model: Arc<str>,
+    pub cwd: Option<Arc<str>>,
     pub tokens: Tokens,
     pub fast: bool,
     pub cost_usd: Option<f64>,
-    pub key: Option<String>,
+    pub key: Option<u64>,
+}
+
+pub fn fnv1a_64(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -96,13 +102,13 @@ pub fn claude_entry(state: &mut ClaudeState, line: &str) -> Option<CostEntry> {
         .unwrap_or(0)
         .min(written);
     let key = match (message["id"].as_str(), parsed["requestId"].as_str()) {
-        (Some(id), Some(req)) if !id.is_empty() && !req.is_empty() => Some(format!("{id}:{req}")),
+        (Some(id), Some(req)) if !id.is_empty() && !req.is_empty() => Some(fnv1a_64(format!("{id}:{req}").as_bytes())),
         _ => None,
     };
     Some(CostEntry {
         at_ms,
-        model: message["model"].as_str().unwrap_or_default().to_owned(),
-        cwd: found_cwd.or_else(|| state.cwd.clone()),
+        model: message["model"].as_str().unwrap_or_default().into(),
+        cwd: found_cwd.or_else(|| state.cwd.clone()).map(Into::into),
         tokens: Tokens {
             input,
             output,
@@ -229,8 +235,9 @@ pub fn codex_entry(state: &mut CodexState, line: &str) -> Option<CostEntry> {
         at_ms,
         model: found
             .or_else(|| state.model.clone())
-            .unwrap_or_else(|| CODEX_FALLBACK_MODEL.to_owned()),
-        cwd: state.cwd.clone(),
+            .unwrap_or_else(|| CODEX_FALLBACK_MODEL.to_owned())
+            .into(),
+        cwd: state.cwd.as_deref().map(Into::into),
         tokens,
         fast: false,
         cost_usd: None,

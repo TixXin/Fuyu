@@ -1,4 +1,5 @@
 mod fault;
+mod relaunch;
 
 use std::sync::{Arc, atomic::Ordering};
 
@@ -115,9 +116,8 @@ impl Unit {
         let Some(code) = package.code.clone() else {
             return;
         };
-        let active = Arc::new(crate::copy::Run::new(Arc::clone(&package)));
-        lock(&self.shared.launched).insert(Arc::clone(&self.id), Arc::clone(&active));
-        self.run += 1;
+        let recovery = self.recovery();
+        let Some(active) = self.register_run(&package, recovery.as_deref()) else { return };
         self.unsaved.told = false;
         self.unsaved.too_large = false;
         self.phase = Phase::Launching;
@@ -169,7 +169,7 @@ impl Unit {
                 Ok(Ok(digest)) => tokio::select! {
                     biased;
                     _ = cancelled => return Err(Refusal::Failed("launch cancelled".into())),
-                    result = runner.launch(launch, ears) => {
+                    result = relaunch::dispatch(recovery.as_deref(), &*runner, launch, ears, &active) => {
                         if result.is_ok() && let Some(digest) = digest {
                             let _ = active.digest.set(digest);
                         }
@@ -194,6 +194,9 @@ impl Unit {
         let Some(beginning) = self.beginning.take() else { return };
         let result = beginning.task.await
             .unwrap_or_else(|error| Err(Refusal::Failed(error.to_string())));
+        if result.is_err() && !self.may_resume() {
+            return;
+        }
         match result {
             Ok(copy) => {
                 self.copy = Some(copy);
@@ -457,8 +460,8 @@ impl Unit {
         if let Phase::Stopping { .. } = self.phase {
             return self.stopped().await;
         }
-        if self.is_closing() {
-            return self.phase = Phase::Resting;
+        if self.finish_pending_rest() || !self.may_resume() {
+            return;
         }
         match wait {
             None => self.launch(),
@@ -471,7 +474,17 @@ impl Unit {
         }
     }
 
+    fn revoke_edits(&self) {
+        if let Some(package) = &self.package
+            && let Some(run) = lock(&self.shared.launched).get(&self.id)
+            && run.matches(&self.status, self.run, package)
+        {
+            run.stopping.store(true, Ordering::SeqCst);
+        }
+    }
+
     pub(super) fn stop(&mut self, then: After) {
+        self.revoke_edits();
         self.phase = Phase::Stopping {
             by: Instant::now() + self.shared.limits.stop,
             then,
@@ -537,10 +550,11 @@ impl Unit {
             || self
                 .queue
                 .iter()
-                .any(|queued| !matches!(queued, Queued::Raw(_)))
+                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_)))
     }
 
     pub(super) fn rest(&mut self, patience: Option<Duration>, done: Told<Option<Box<RawValue>>>) {
+        self.discard_line_expiries();
         self.rest = Some((patience.map(|patience| Instant::now() + patience), done));
     }
 
@@ -565,6 +579,7 @@ impl Unit {
             return;
         }
         if !self.is_closing() {
+            self.revoke_edits();
             self.show(Status::Updating);
         }
         if still || cut {
@@ -612,6 +627,7 @@ impl Unit {
 
     pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
+        self.discard_line_expiries();
         self.discard_replaced_answers();
         self.discard_replaced_trails();
         self.memory_before = None;
@@ -708,10 +724,7 @@ impl Unit {
         }
         match &self.phase {
             Phase::Pausing { until: Some(until) } if *until <= now => {
-                match self.shared.finish_cleanup(&self.id).await {
-                    Ok(_) => self.launch(),
-                    Err(error) => self.launch_later(error),
-                }
+                self.resume_after_cleanup().await;
             }
             Phase::Starting { by } if *by <= now => {
                 self.fault("it did not finish starting in time".into()).await
@@ -771,7 +784,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => drop(incoming.reply.send(Err(failure.clone()))),
             Self::Ask(ask) => drop(ask.reply.send(Err(failure.clone()))),
-            Self::User(..) | Self::Raw(_) => {}
+            Self::User(..) | Self::LineExpired(_) | Self::Raw(_) => {}
         }
     }
 }

@@ -165,7 +165,7 @@ impl Desktop {
 
     pub fn remove(&mut self, card: &str, cx: &mut Context<Self>) {
         if self.cards.remove(card).is_some() {
-            self.hold = None;
+            self.hold.take_if(|hold| hold.now.id == card);
             self.changed(cx);
         }
     }

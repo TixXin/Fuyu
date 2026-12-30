@@ -36,6 +36,7 @@ test('streaming request uses serde tags and the action sequence, and cancels on 
   host.part(1n, { type: 'head', status: 200, url: 'about:blank', headers: [], notModified: false, validators: {} })
   host.part(1n, { type: 'bytes', data: 'AAE=' })
   controller.abort()
+  await host.settle()
   assert.ok(host.messages.some(m => m.cancel?.id === 1n))
   host.reply(1n, null)
   await host.settle()
@@ -228,7 +229,7 @@ test('audio outputs list, watch state and switch default output through fake hos
     start(_, cx) {
       cx.watch(AudioV1.states.outputs, null, outputs => ({ outputs }))
     },
-    view: state => view.column(state.ids.map(id => view.button(id, { pick: id }))),
+    view: state => view.column(state.ids.map(id => view.button(id, { pick: id.split(':')[0] }))),
     act(state, act, cx) {
       if ('outputs' in act) { state.ids = act.outputs.map(o => `${o.id}:${o.kind}:${o.isDefault}`); return }
       if ('err' in act) { state.err = act.err; return }
@@ -238,10 +239,11 @@ test('audio outputs list, watch state and switch default output through fake hos
     outputs: () => list(),
     set_output({ id }) { chosen = id }
   }).start()
-  assert.equal(host.emit(AudioV1.states.outputs, [
+  const [watch] = host.watches()
+  host.send({ signal: { watch: watch.id, seq: 1000n, body: [
     ...list(),
     { id: 'vr', name: 'VR Headset', kind: 'future-kind', isDefault: false }
-  ]), 1)
+  ] } })
   assert.deepEqual(host.saved().ids, ['spk:speaker:true', 'pods:bluetooth:false', 'vr:other:false'])
   host.show(page())
   host.click(page(), 'pods:bluetooth:false')

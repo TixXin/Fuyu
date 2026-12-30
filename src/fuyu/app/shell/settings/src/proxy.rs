@@ -133,6 +133,15 @@ pub struct Draft {
     bypass: String,
 }
 
+pub fn drops_credentials(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    let rest = trimmed
+        .split_once("://")
+        .map_or(trimmed, |(_, rest)| rest);
+    let server = rest.split('/').next().unwrap_or_default();
+    server.contains('@')
+}
+
 impl Draft {
     pub fn of(kept: &Proxy) -> Self {
         Self {
@@ -143,6 +152,10 @@ impl Draft {
             username: kept.username.clone(),
             bypass: kept.bypass.clone(),
         }
+    }
+
+    pub fn drops_credentials(&self) -> bool {
+        drops_credentials(&self.host)
     }
 
     pub fn take(&mut self, key: &str, value: &Value) -> bool {
@@ -167,7 +180,18 @@ impl Draft {
         true
     }
 
+    #[cfg(test)]
     pub fn checked(&self) -> Result<Proxy, Word> {
+        self.checked_keeping(&Proxy::default())
+    }
+
+    pub fn checked_keeping(&self, kept: &Proxy) -> Result<Proxy, Word> {
+        if self.mode != ProxyMode::Manual {
+            return Ok(Proxy {
+                mode: self.mode,
+                ..kept.clone()
+            });
+        }
         let (scheme, rest) = match self.host.trim().split_once("://") {
             Some((named, rest)) => match named.to_ascii_lowercase().as_str() {
                 "http" => (ProxyScheme::Http, rest),
@@ -273,13 +297,13 @@ fn password(is_kept: Option<bool>, has_name: bool, lang: Lang) -> Field {
     };
     let help = if has_name && is_kept == Some(false) {
         (
-            "已填用户名，但还没存密码。如果需要密码，请重新填一次，按回车保存。",
-            "A user name is set but no password is saved. If needed, re-enter the password and press Enter to save it.",
+            "已填用户名，但还没存密码。如果需要密码，请重新填一次，点「保存并启用」或按回车保存。",
+            "A user name is set but no password is saved. If needed, re-enter the password and click Save and use or press Enter to save it.",
         )
     } else {
         (
-            "按回车把密码单独存进系统凭据库，不写进设置文件",
-            "Press Enter to save the password separately in the system's password store, never in the settings file.",
+            "密码单独存进系统凭据库，不写进设置文件；点「保存并启用」或按回车都会保存",
+            "Saved separately in the system's password store, never in the settings file. Saved when you click Save and use or press Enter.",
         )
     };
     let field =
@@ -317,6 +341,17 @@ pub fn sections(kept: &Proxy, draft: &Draft, has: Option<bool>, lang: Lang) -> V
     let row = |name: &str, title: Say, help: Say, control: Control| {
         Field::new(key(name), say(title, lang), control).help(say(help, lang))
     };
+    let host_help = if drops_credentials(&draft.host) {
+        (
+            "链接里的用户名和密码不会自动保存，请在下方「用户名」和「密码」栏重新填写并确认",
+            "The user name and password from the link are not saved automatically. Re-enter and confirm them in User name and Password below",
+        )
+    } else {
+        (
+            "整条代理链接也可以直接贴进来",
+            "You can also paste a whole proxy link",
+        )
+    };
     all.push(section(
         ("代理服务器", "Proxy server"),
         vec![
@@ -329,10 +364,7 @@ pub fn sections(kept: &Proxy, draft: &Draft, has: Option<bool>, lang: Lang) -> V
             row(
                 HOST,
                 ("主机", "Host"),
-                (
-                    "整条代理链接也可以直接贴进来",
-                    "You can also paste a whole proxy link",
-                ),
+                host_help,
                 typed(&draft.host, ("127.0.0.1", "127.0.0.1"), lang),
             ),
             row(
@@ -347,7 +379,7 @@ pub fn sections(kept: &Proxy, draft: &Draft, has: Option<bool>, lang: Lang) -> V
                 ("代理要登录时才填", "Only if the proxy asks for one"),
                 typed(&draft.username, ("", ""), lang),
             ),
-            password(has, !kept.username.is_empty(), lang),
+            password(has, !draft.username.trim().is_empty(), lang),
             row(
                 BYPASS,
                 ("不走代理的地址", "Addresses that skip the proxy"),

@@ -4,7 +4,7 @@ use app_kit::{Lang, Motion, look_card::Playing, pointer::Pointer};
 use app_shell_core::{motion::preset::{Direction, MotionSettings, Preset}, open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
 use gpui::{Context, Task, Window};
 
-use super::super::{FreshSettings, demo::{self, Shown}, motion, pages};
+use super::super::{FreshSettings, demo::{self, Shown}, motion, pages, try_update::TryUpdate};
 use crate::row::{Say, say};
 
 const AWAY: (f32, f32) = (0.8, 0.66);
@@ -64,7 +64,7 @@ enum Step {
 use Step::{Fold, Hide, Open, Peek, Point, PointAtClose, Press, Put, Show, Turn, Unpoint, Wait};
 
 fn clock(cx: &gpui::App) -> Duration {
-    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+    app_kit::monotonic(cx)
 }
 
 const fn keeps_time(act: Act) -> bool {
@@ -135,6 +135,18 @@ fn outcome(act: Act, set: &IslandSettings) -> Vec<Step> {
     if act == Act::Open(Trigger::Preview) {
         steps.retain(|step| *step != Open);
     }
+    if act == Act::Turn {
+        let mut turned = false;
+        steps.retain(|step| {
+            if *step == Turn {
+                let keep = !turned;
+                turned = true;
+                keep
+            } else {
+                true
+            }
+        });
+    }
     if let Act::Tuck(When::Scenes | When::Idle) = act {
         let last = steps.iter().position(|step| *step == Hide).unwrap_or(0);
         steps.truncate(last + 1);
@@ -163,6 +175,10 @@ impl Acting {
 
     pub(in crate::fresh) fn playing(&self, act: Act) -> Option<Playing> {
         (!self.paused && !self.lasts.is_zero() && self.act == act).then_some(Playing { since: self.since, lasts: self.lasts })
+    }
+
+    pub(super) fn caption(&self, lang: Lang) -> Option<gpui::SharedString> {
+        self.words.map(|words| say(words, lang))
     }
 
     pub(super) fn drawn(&self, lang: Lang, told: bool) -> Pointer {
@@ -215,30 +231,6 @@ impl FreshSettings {
         }
     }
 
-    pub(in crate::fresh) fn playing_now(&self) -> Option<(Act, bool)> {
-        self.stage.acting.as_ref().map(|a| (a.act, a.paused))
-    }
-
-    pub(in crate::fresh) fn pause_demo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(acting) = &mut self.stage.acting else { return };
-        if acting.paused {
-            let act = acting.act;
-            if acting.is_tour {
-                let mut acts = self.touring_acts();
-                if let Some(i) = acts.iter().position(|a| *a == act) {
-                    acts.rotate_left(i);
-                }
-                self.play_all(acts, true, window, cx);
-            } else {
-                self.act_again(act, window, cx);
-            }
-        } else {
-            acting.paused = true;
-            acting._playing = Task::ready(());
-            cx.notify();
-        }
-    }
-
     pub(in crate::fresh) fn stop_sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.stage.acting.as_ref().is_some_and(|a| matches!(a.act, Act::Sample(..))) {
             self.end_act(window, cx);
@@ -271,6 +263,10 @@ impl FreshSettings {
     fn start_act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_replay();
         self.play_all(vec![act], false, window, cx);
+    }
+
+    pub(in crate::fresh) fn playing_now(&self) -> Option<(Act, bool)> {
+        self.stage.acting.as_ref().map(|a| (a.act, a.paused))
     }
 
     fn play_all(&mut self, acts: Vec<Act>, is_tour: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -337,7 +333,7 @@ impl FreshSettings {
                     }
                     if matches!(act, Act::Sample(Some(_), _)) {
                         cx.background_executor().timer(Motion::STANDARD.encore).await;
-                        let _ = this.update_in(cx, |this, window, cx| this.end_act(window, cx));
+                        this.try_update_in(cx, |this, window, cx| this.end_act(window, cx));
                         return;
                     }
                     if keeps_time(*act) {
@@ -373,6 +369,9 @@ impl FreshSettings {
         let close_at = self.stage.island.as_ref().and_then(|island| {
             let island = island.read(cx);
             let (at, desk) = (island.outline_drawn()?, self.stage.desk_at.get().size);
+            if desk.width <= gpui::px(0.0) || desk.height <= gpui::px(0.0) {
+                return None;
+            }
             let one = at.size.width / island.picture_size().width.max(1.0) as f32;
             Some(((at.right() - one * CLOSE_AT.0) / desk.width, (at.top() + one * CLOSE_AT.1) / desk.height))
         });
@@ -448,6 +447,7 @@ mod tests {
         assert_eq!(last(Act::Close(CollapseMode::Manual)), Some(Fold));
         assert_eq!(last(Act::Tuck(When::Idle)), Some(Hide));
         assert_eq!(last(Act::Edge(TuckStyle::Hidden)), Some(Hide));
+        assert_eq!(outcome(Act::Turn, &set).into_iter().filter(|step| *step == Turn).count(), 1);
         for act in [Act::Open(Trigger::Click), Act::Close(CollapseMode::Outside), Act::Tuck(When::Never)] {
             assert!(!outcome(act, &set).iter().any(|step| matches!(step, Wait(_) | Point(_) | Press)));
         }

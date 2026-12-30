@@ -122,7 +122,7 @@ impl World {
             assert_eq!(slot.window.window_id(), window.window_handle().window_id());
             let caption = draft.map_or(Json::Null, |draft| {
                 assert_eq!(draft.len(), 1);
-                draft["caption"].clone()
+                draft.get("caption").or_else(|| draft.get("hosts")).expect("drafted field").clone()
             });
             log.borrow_mut().push((slot.window.window_id(), caption));
             Some(Rc::new(|_, _| div().into_any_element()))
@@ -159,7 +159,7 @@ impl World {
         self.put(name, PluginRuntime::Node, &palette(PREVIEW, Some(TARGET)));
     }
 
-    fn put(&self, name: &str, kind: PluginRuntime, declaration: &str) {
+    pub fn put(&self, name: &str, kind: PluginRuntime, declaration: &str) {
         let folder = self.package(name, kind, declaration);
         let id = self.runtime.block_on(self.kernel.install(folder, false, Patience::User)).unwrap();
         self.wait(|| matches!(self.kernel.status(&id), Some(Status::Idle | Status::Running)));

@@ -1,6 +1,11 @@
-use std::sync::Arc;
+use std::{ops::ControlFlow, sync::Arc};
 
+use futures::future::BoxFuture;
 use gpui::SharedString;
+
+use super::AnswerOutcome;
+
+pub type TrailSubmission = ControlFlow<TrailReply, Result<BoxFuture<'static, AnswerOutcome>, AnswerOutcome>>;
 
 #[derive(Clone, Debug)]
 pub struct TrailId(Arc<bool>);

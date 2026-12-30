@@ -11,11 +11,13 @@ use crate::{button::Button, control::{Choose, Cut, FADED, Lettered, Outlined, Pr
 pub use spec::{MenuGroup, MenuItem, MenuShortcut, MenuSpec};
 use keys::KeyPass;
 use spec::{Binding, found};
+use crate::shortcut::picking::{Picking, interactive};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MenuPicked(pub SharedString, pub Option<bool>);
 
 struct Open {
+    picking: Rc<Picking>,
     spec: MenuSpec,
     original: Option<MenuSpec>,
     place: Bounds<Pixels>,
@@ -77,21 +79,20 @@ impl Menu {
     }
 
     pub fn open(&mut self, spec: MenuSpec, place: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if !interactive(window, cx) {
+            return;
+        }
         if spec.groups.iter().all(|group| group.items.is_empty()) {
             self.close(window, cx);
             return;
         }
         let before = self.take_open(window, cx).map_or_else(|| window.focused(cx), |open| open.before);
-        let mut heard = vec![cx.observe_window_activation(window, |this, window, cx| {
-            if !window.is_window_active() {
-                this.close(window, cx);
-            }
-        })];
+        let mut heard = Vec::new();
         let search = spec.search.then(|| cx.new(|cx| crate::input::search_state(window, cx)));
         if let Some(search) = &search {
             keys::bind_search(cx);
-            heard.push(cx.subscribe(search, |this, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
+            heard.push(cx.subscribe(search, |this, source, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) && this.open.as_ref().and_then(|open| open.search.as_ref()) == Some(&source) {
                     this.new_rows(cx);
                     this.point(0, true, cx);
                 }
@@ -103,7 +104,8 @@ impl Menu {
         let at = (search.is_some() || window.last_input_was_keyboard()).then_some(0);
         let mut reserved = Vec::new();
         spec.reserve_page_keys(&mut reserved);
-        self.open = Some(Open { spec, original: None, place, path: Vec::new(), at, reselect: false, reserved, release_keys: None, search, before, button: None, _heard: heard });
+        let picking = Self::begin(window, cx, &mut heard);
+        self.open = Some(Open { picking, spec, original: None, place, path: Vec::new(), at, reselect: false, reserved, release_keys: None, search, before, button: None, _heard: heard });
         self.new_rows(cx);
     }
 
@@ -146,9 +148,13 @@ impl Menu {
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !interactive(window, cx) {
+            return;
+        }
         let Some(open) = self.take_open(window, cx) else {
             return;
         };
+        drop(open.picking);
         let inside = self.handle.contains_focused(window, cx) || open.search.as_ref().is_some_and(|search| search.focus_handle(cx).is_focused(window));
         if inside {
             match open.before {
@@ -431,6 +437,7 @@ fn enabled<'a>(groups: &'a mut [MenuGroup], id: &SharedString) -> Option<&'a mut
 
 impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !interactive(window, cx) { return div(); }
         self.reserve_shortcuts(window, cx);
         let Some(open) = &self.open else {
             return div();
@@ -438,8 +445,11 @@ impl Render for Menu {
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let menu = cx.weak_entity();
+        let dismiss = open.picking.current();
         let top = crate::theme::popup_layer(cx, move |window, cx| {
-            drop(menu.update(cx, |menu, cx| menu.close(window, cx)));
+            if dismiss() {
+                drop(menu.update(cx, |menu, cx| menu.close(window, cx)));
+            }
         });
         let (place, at, search) = (open.place, open.at, open.search.clone());
         let name = open.spec.name.clone();
@@ -461,6 +471,7 @@ impl Render for Menu {
                 .child(div().flex_1().min_w_0().when(!search.read(cx).is_composing(), |field| field.key_context(keys::SEARCH)).pasted_in_turn().child(Editor::new(search)))
         });
         let above = field.is_some();
+        let back = open.picking.current();
         let heading = parent.map(|title| {
             div()
                 .id("back")
@@ -478,8 +489,8 @@ impl Render for Menu {
                 .hover(move |style| style.text_color(colors.text))
                 .child(Icon::new("chevron-left").size(Size::S))
                 .child(div().min_w_0().cut().child(title))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.back(window, cx);
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if back() { this.back(window, cx); }
                 }))
         });
         let taken = [above.then(|| theme.control_height(Size::L)), heading.is_some().then(|| theme.control_height(Size::M))].into_iter().flatten().map(|height| height.to_pixels(window.rem_size())).fold(gpui::px(0.0), |sum, one| sum + one);
@@ -499,6 +510,7 @@ impl Render for Menu {
             }
             div().id(("items", self.revision)).role(Role::Menu).aria_label(name).aria_size_of_set(count).p(unit(4.0)).max_h(tallest.max(gpui::px(0.0))).overflow_y_scroll().track_scroll(&self.scroll).children(rows).into_any_element()
         };
+        let (outside, down, protect) = (open.picking.current(), open.picking.current(), open.picking.current());
         let sheet = div()
             .id("menu")
             .key_context(TYPING)
@@ -510,17 +522,17 @@ impl Render for Menu {
             .children(heading)
             .child(body)
             .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                if top() && this.open.as_ref().is_none_or(|open| open.button.is_none_or(|button| !button.contains(&event.position))) {
+                if outside() && top() && this.open.as_ref().is_some_and(|open| open.button.is_none_or(|button| !button.contains(&event.position))) {
                     this.close(window, cx);
                 }
             }))
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if !event.prefer_character_input && this.handle_key(&event.keystroke, KeyPass::Down { repeated: event.is_held }, window, cx) {
+            .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if down() && !event.prefer_character_input && this.handle_key(&event.keystroke, KeyPass::Down { repeated: event.is_held }, window, cx) {
                     cx.stop_propagation();
                 }
             }))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if let Some(open) = &this.open && keys::protect(open, event, window, cx) {
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if protect() && let Some(open) = &this.open && keys::protect(open, event, window, cx) {
                     cx.stop_propagation();
                 }
             }));
@@ -591,7 +603,7 @@ impl ContextMenu {
 
 impl RenderOnce for ContextMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if !crate::theme::lively(cx) {
+        if !interactive(window, cx) {
             return div().id(self.id).relative().min_w_0().child(self.child);
         }
         let state = kept(&self.id, self.on_pick, window, cx);
@@ -733,23 +745,27 @@ impl RenderOnce for MenuButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
         let name = if self.name.is_empty() { Word::Others.shared(theme.lang) } else { self.name };
-        if !crate::theme::lively(cx) && self.in_the_strip {
+        if !interactive(window, cx) && self.in_the_strip {
             let button = StripButton::new("more", name, strip_icon(self.icon, self.swap));
             return div().id(self.id).relative().flex_none().w_full().child(button);
         }
-        if !crate::theme::lively(cx) {
+        if !interactive(window, cx) {
             let button = if self.label.is_empty() { Button::icon_only("more", self.icon, name) } else { Button::new("more", self.label).icon(self.icon) };
             return div().id(self.id).relative().flex_none().child(button.size(self.size));
         }
         let state = kept(&self.id, self.on_pick, window, cx);
         let menu = state.read(cx).menu.clone();
-        let open = menu.read(cx).is_open();
+        let current = menu.read(cx).open.as_ref().map(|open| open.picking.current());
+        let open = current.is_some();
         if open {
             let spec = (self.menu)(window, cx);
             menu.update(cx, |menu, cx| menu.respec(spec, cx));
         }
         let (made, on, shown) = (self.menu, state.clone(), menu.clone());
         let press = move |window: &mut Window, cx: &mut App| {
+            if open != shown.read(cx).is_open() || current.as_ref().is_some_and(|live| !live()) {
+                return;
+            }
             let spec = made(window, cx);
             let target = on.read(cx).target;
             shown.update(cx, |menu, cx| menu.toggle(spec, target, window, cx));

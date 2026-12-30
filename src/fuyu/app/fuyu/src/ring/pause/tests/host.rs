@@ -124,9 +124,9 @@ fn a_locked_screen_gets_a_failure_receipt_without_a_toast(cx: &mut TestAppContex
     let request = PauseRequest::new(false, true);
     let reply = cx.update(|cx| host.set_notices_paused(request.clone(), cx));
     cx.run_until_parked();
-    let expected = PauseReceipt { request, outcome: WriteFailed, current: Some(false) };
+    let expected = PauseReceipt { request, outcome: WriteFailed, current: None };
     assert_eq!(reply.now_or_never(), Some(expected));
-    store.check(0, Some(false));
+    store.check(0, None);
     assert_eq!(store.stored(), None);
 }
 

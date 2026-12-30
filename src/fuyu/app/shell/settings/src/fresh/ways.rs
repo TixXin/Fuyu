@@ -4,9 +4,9 @@ use app_kit::{
     look_card::{LookCard, LookWall, Scene},
 };
 use app_shell_core::{open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle};
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::{FreshSettings, home::Act, pages, themes::{head, island_colors}};
+use super::{FreshSettings, home::Act, pages, themes::{fewer, head, island_colors}};
 use crate::{Word, pages as old, row::{Say, say}};
 
 pub(super) const OPENS: &str = "island/trigger";
@@ -126,7 +126,7 @@ impl FreshSettings {
         }
     }
 
-    fn way_wall(&self, key: &'static str, theme: &Theme, cx: &Context<Self>) -> Option<LookWall> {
+    fn way_wall(&self, key: &'static str, narrow: bool, theme: &Theme, cx: &Context<Self>) -> Option<LookWall> {
         let (title, options, value) = self.choices(key, theme.lang)?;
         let colors = island_colors(&self.known.look.shown, theme);
         let cards = options.into_iter().filter_map(|option| {
@@ -145,10 +145,10 @@ impl FreshSettings {
                     let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
                 }))
         }).collect::<Vec<_>>();
-        Some(LookWall::new(key, title, COLUMNS).cards(cards))
+        Some(LookWall::new(key, title, fewer(COLUMNS, narrow)).cards(cards))
     }
 
-    pub(super) fn ways(&self, theme: &Theme, _: &Window, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn ways(&self, narrow: bool, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let is_deep = pages::is_deep(&self.at);
         let parts = [(pages::OPENING, OPENS, Word::TabOpening), (pages::CLOSING, CLOSES, Word::TabClosing), (pages::TUCK, TUCKS, Word::TabTuck)];
@@ -158,11 +158,11 @@ impl FreshSettings {
                 let more = self.more(page, &title, lang, cx);
                 head(page, title, more, theme).into_any_element()
             };
-            div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head).children(self.way_wall(key, theme, cx))
+            div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head).children(self.way_wall(key, narrow, theme, cx).map(|wall| self.highlight_card(key, wall, theme)))
         });
         let edge = (self.at == pages::TUCK).then(|| {
             let title = self.choices(EDGE, lang).map(|(title, ..)| title).unwrap_or_default();
-            super::body::headed(title, div().w_full().children(self.way_wall(EDGE, theme, cx)), theme)
+            super::body::headed(title, div().w_full().children(self.way_wall(EDGE, narrow, theme, cx).map(|wall| self.highlight_card(EDGE, wall, theme))), theme)
         });
         div().w_full().flex().flex_col().gap(theme.space(Size::L)).children(parts).children(edge).into_any_element()
     }

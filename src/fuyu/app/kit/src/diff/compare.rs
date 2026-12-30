@@ -17,22 +17,22 @@ enum Step {
 }
 
 fn walk(old: &[u32], new: &[u32]) -> Option<Vec<Step>> {
-    let (rows, columns) = (old.len() as isize, new.len() as isize);
+    let (rows, columns) = (old.len() as i32, new.len() as i32);
     let most = MOST_STEPS.min(old.len() + new.len());
-    let middle = most as isize + 1;
-    let mut far = vec![0isize; 2 * most + 3];
-    let mut trail: Vec<Vec<isize>> = Vec::new();
-    let at = |line: isize| (middle + line) as usize;
-    let down = |far: &[isize], line: isize, steps: isize| line == -steps || (line != steps && far[at(line - 1)] < far[at(line + 1)]);
+    let middle = most as i32 + 1;
+    let mut far = vec![0i32; 2 * most + 3];
+    let mut trail: Vec<Vec<i32>> = Vec::new();
+    let at = |middle: i32, line: i32| (middle + line) as usize;
+    let down = |far: &[i32], middle: i32, line: i32, steps: i32| line == -steps || (line != steps && far[at(middle, line - 1)] < far[at(middle, line + 1)]);
     let mut end = None;
-    'search: for steps in 0..=most as isize {
-        trail.push(far.clone());
+    'search: for steps in 0..=most as i32 {
+        trail.push(far[at(middle, -steps)..=at(middle, steps)].to_vec());
         for line in (-steps..=steps).step_by(2) {
-            let mut row = if down(&far, line, steps) { far[at(line + 1)] } else { far[at(line - 1)] + 1 };
+            let mut row = if down(&far, middle, line, steps) { far[at(middle, line + 1)] } else { far[at(middle, line - 1)] + 1 };
             while row < rows && row - line < columns && row - line >= 0 && old[row as usize] == new[(row - line) as usize] {
                 row += 1;
             }
-            far[at(line)] = row;
+            far[at(middle, line)] = row;
             if row >= rows && row - line >= columns {
                 end = Some(steps);
                 break 'search;
@@ -44,8 +44,8 @@ fn walk(old: &[u32], new: &[u32]) -> Option<Vec<Step>> {
     for steps in (0..=end?).rev() {
         let far = &trail[steps as usize];
         let line = row - column;
-        let before = if down(far, line, steps) { line + 1 } else { line - 1 };
-        let (from_row, from_column) = if steps == 0 { (0, 0) } else { (far[at(before)], far[at(before)] - before) };
+        let before = if down(far, steps, line, steps) { line + 1 } else { line - 1 };
+        let (from_row, from_column) = if steps == 0 { (0, 0) } else { (far[at(steps, before)], far[at(steps, before)] - before) };
         while row > from_row && column > from_column {
             row -= 1;
             column -= 1;

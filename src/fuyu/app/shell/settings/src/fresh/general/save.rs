@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use app_kernel::Preferences;
 use app_kit::form::Value;
@@ -15,7 +15,7 @@ pub(in crate::fresh) enum Setting {
 }
 
 impl Setting {
-    pub(super) fn from_field(key: &str, value: &Value) -> Option<Self> {
+    pub(in crate::fresh) fn from_field(key: &str, value: &Value) -> Option<Self> {
         match (key, value) {
             (startup::KEY, Value::Flag(on)) => Some(Self::Login(if *on { AtLogin::On } else { AtLogin::Off })),
             (SHOW, Value::Flag(on)) => Some(Self::Show(*on)),
@@ -82,7 +82,7 @@ impl Change {
         Receipt { now: now.ok_or_else(String::new), result }
     }
 
-    pub(super) fn reverse(self) -> Option<Self> {
+    pub(in crate::fresh) fn reverse(self) -> Option<Self> {
         if self.undo || self.from == self.to || matches!(self.from, Setting::Login(AtLogin::Blocked | AtLogin::Elsewhere)) {
             return None;
         }
@@ -166,7 +166,7 @@ impl Receipt {
 
     pub(super) fn apply(self, target: Setting, known: &mut Known) -> Outcome {
         match self.now {
-            Ok(Setting::Login(now)) => known.facts.at_login = Some(now),
+            Ok(Setting::Login(now)) => Arc::make_mut(&mut known.facts).at_login = Some(now),
             Ok(Setting::Show(on)) => {
                 known.island_off = !on;
                 known.visibility_error = None;
@@ -176,7 +176,7 @@ impl Receipt {
                 known.language_error = None;
             }
             Err(why) => match target {
-                Setting::Login(_) => known.facts.at_login = None,
+                Setting::Login(_) => Arc::make_mut(&mut known.facts).at_login = None,
                 Setting::Show(_) => known.visibility_error = Some(why),
                 Setting::Language(_) => known.language_error = Some(why),
             },

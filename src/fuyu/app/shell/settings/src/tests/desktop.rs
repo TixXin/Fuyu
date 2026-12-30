@@ -42,6 +42,15 @@ fn a_widget_is_put_on_the_desktop_without_a_place_and_taken_off_with_all_its_car
     assert!(store(&mut now, "desktop/card/tea#card", &Value::Flag(true)));
     assert_eq!(now.cards.items.len(), 1);
     now.cards.add("tea", "card", Home::default(), Frame::default());
+    let multi = fields(&now, Lang::En);
+    let card_row = multi.iter().find(|field| field.key == "desktop/card/tea#card").unwrap();
+    assert!(card_row.help.contains("2 copies"));
+    assert!(multi.iter().any(|field| field.key == "desktop/remove/1"));
+    assert!(multi.iter().any(|field| field.key == "desktop/remove/2"));
+    let residual = sections(&now, &[], 0, Lang::En).pop().unwrap().fields;
+    let first_click = residual.iter().find(|field| field.key == "desktop/click_through/1").unwrap();
+    assert!(!first_click.blocked.is_empty());
+    assert!(residual.iter().any(|field| field.key == "desktop/remove/1"));
     now.cards.add("tea", "pot", Home::default(), Frame::default());
     assert!(store(&mut now, "desktop/card/tea#card", &Value::Flag(false)));
     assert_eq!(now.cards.items.len(), 1);

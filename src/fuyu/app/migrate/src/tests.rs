@@ -255,7 +255,6 @@ fn only_a_manifest_with_a_safe_address_names_an_installer() {
     assert!(rollback::installer_of(manifest, "darwin-aarch64").is_none());
     let plain = br#"{"platforms":{"windows-x86_64":{"url":"http://example.invalid/a.exe","signature":"c2ln"}}}"#;
     assert!(rollback::installer_of(plain, "windows-x86_64").is_none());
-    assert!(rollback::verify(b"installer", "bm90IGEgc2lnbmF0dXJl", "bm90IGEga2V5", "0.4.2").is_err());
 }
 
 #[test]

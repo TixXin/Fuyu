@@ -225,7 +225,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         return state;
     }
     let dirs = roots(&facts, &options.dir_setting);
-    let mut files: Vec<(i64, String, Option<&'static str>)> = Vec::new();
+    let mut files: Vec<(i64, String, u64, Option<&'static str>)> = Vec::new();
     for root in &dirs {
         let edition = edition_of(root);
         let projects = join(root, "projects");
@@ -239,6 +239,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
                     files.push((
                         entry.modified_ms.unwrap_or(0),
                         join(&folder, &entry.name),
+                        entry.size,
                         edition,
                     ));
                 }
@@ -257,7 +258,7 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         return state;
     }
     let mut editions = Vec::new();
-    for (_, _, edition) in &files {
+    for (_, _, _, edition) in &files {
         if let Some(edition) = edition
             && !editions.iter().any(|known| known == edition)
         {
@@ -266,13 +267,18 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
     }
     let day_start = options.now - options.local_now.rem_euclid(DAY_MS);
     let mut accum = Accumulator::new(day_start, options.now.saturating_sub(SEVEN_DAYS_MS));
-    for (modified, path, _) in &files {
+    for (modified, path, size, _) in &files {
         let fallback_ts = (*modified > 0).then_some(*modified);
         let mut offset = 0u64;
         let mut carry = Vec::new();
         while offset < MAX_FILE_BYTES {
             let ask = READ_CHUNK_BYTES.min(MAX_FILE_BYTES - offset);
-            let Some(bytes) = host.bytes(path, offset, Some(ask)).await else {
+            let piece = if *size > READ_CHUNK_BYTES {
+                host.fetch(path, offset, Some(ask)).await
+            } else {
+                host.bytes(path, offset, Some(ask)).await
+            };
+            let Some(bytes) = piece else {
                 break;
             };
             if bytes.is_empty() {

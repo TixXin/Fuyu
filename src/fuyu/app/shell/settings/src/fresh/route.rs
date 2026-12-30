@@ -1,5 +1,5 @@
-use app_kit::Theme;
-use gpui::{Context, SharedString, Window};
+use app_kit::{Motion, Radius, Theme, Tone};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder};
 
 use super::{FreshSettings, pages, panels::Panel, ways};
 use crate::{
@@ -127,10 +127,21 @@ impl FreshSettings {
         self.say_note(what, why, cx);
     }
 
-    fn point_wanted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn point_wanted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.wanted.take() else { return };
         let lang = Theme::of(cx).lang;
+        if self.at == pages::MOTION && super::motion::is_curve_points(&key) {
+            if !self.curves_open {
+                self.curves_open = true;
+                self.fill(window, cx);
+            }
+            self.point_card(key.clone(), cx);
+            let scroll = self.scroll.clone();
+            self.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
+            return;
+        }
         if pages::is_card(&key) || super::motion::is_card(&key) {
+            self.point_card(key, cx);
             return;
         }
         if key == super::market::BY_ITSELF {
@@ -160,6 +171,34 @@ impl FreshSettings {
         }
         let scroll = self.scroll.clone();
         self.form.update(cx, |form, cx| form.point(row, Some(scroll), cx));
+    }
+
+    pub(super) fn is_card_pointed(&self, key: &str) -> bool {
+        self.pointed_card.as_ref().is_some_and(|(pointed, _)| pointed.as_ref() == key)
+    }
+
+    pub(super) fn highlight_card(&self, key: &str, child: impl IntoElement, theme: &Theme) -> AnyElement {
+        let lit = self.is_card_pointed(key);
+        div()
+            .w_full()
+            .rounded(theme.radius(Radius::Large))
+            .border_1()
+            .border_color(if lit { theme.colors.accent } else { gpui::transparent_black() })
+            .when(lit, |made| made.bg(theme.wash(Tone::Accent)))
+            .child(child)
+            .into_any_element()
+    }
+
+    fn point_card(&mut self, key: SharedString, cx: &mut Context<Self>) {
+        let timer = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Motion::STANDARD.encore).await;
+            let _ = this.update(cx, |this, cx| {
+                this.pointed_card = None;
+                cx.notify();
+            });
+        });
+        self.pointed_card = Some((key, timer));
+        cx.notify();
     }
 }
 

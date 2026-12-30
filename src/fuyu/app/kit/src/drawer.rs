@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{App, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, anchored, div, prelude::FluentBuilder};
 use gpui_base::input::Escape;
 
-use crate::{button::Button, control::{Press, plain_key}, popup::{give_back, raise, sheet}, shortcut::on_floor, theme::{Radius, Size, Theme, area, popup_layer, unit}, tween::Tween};
+use crate::{button::Button, control::{Press, plain_key}, popup::{give_back, raise, sheet}, shortcut::{EditorFocus, editor_focus, has_active_confirmation, on_floor, try_cancel_confirmation}, stage::{NextField, PreviousField}, theme::{Radius, Size, Theme, area, lively, popup_layer, scope, unit}, tween::Tween};
 
 const WIDE: f32 = 340.0;
 const GAP: f32 = 8.0;
@@ -28,6 +28,7 @@ pub struct Drawer {
 struct Held {
     slid: Tween,
     inside: FocusHandle,
+    end: FocusHandle,
     before: Option<FocusHandle>,
     open: bool,
 }
@@ -67,7 +68,7 @@ impl ParentElement for Drawer {
 impl RenderOnce for Drawer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
-        let state = window.use_keyed_state((self.id.clone(), "drawer"), cx, |_, cx| Held { slid: Tween::new(0.0), inside: cx.focus_handle(), before: None, open: false });
+        let state = window.use_keyed_state((self.id.clone(), "drawer"), cx, |_, cx| Held { slid: Tween::new(0.0), inside: cx.focus_handle(), end: cx.focus_handle(), before: None, open: false });
         let open = self.open;
         state.update(cx, |held, cx| {
             if held.open == open {
@@ -85,9 +86,9 @@ impl RenderOnce for Drawer {
                 }
             }
         });
-        let (slid, inside) = {
+        let (slid, inside, end) = {
             let held = state.read(cx);
-            (held.slid.now(window, cx), held.inside.clone())
+            (held.slid.now(window, cx), held.inside.clone(), held.end.clone())
         };
         let whole = div().id(self.id);
         if !open && slid <= 0.0 {
@@ -144,6 +145,68 @@ impl RenderOnce for Drawer {
             .pb(theme.space(Size::L))
             .child(div().relative().left(unit(TRAIL * (1.0 - late))).opacity(late).flex().flex_col().gap(theme.space(Size::L)).children(self.children));
         let (escape, key) = (Rc::clone(&close), close);
+        let (next_inside, prev_inside, prev_end) = (inside.clone(), inside.clone(), end.clone());
+        let body_panel = div()
+            .id("panel")
+            .role(Role::Dialog)
+            .aria_label(self.title)
+            .track_focus(&inside)
+            .size_full()
+            .flex()
+            .flex_col()
+            .on_action(move |_: &NextField, window, cx| {
+                if editor_focus(window, cx) == EditorFocus::Composing {
+                    return;
+                }
+                cx.stop_propagation();
+                window.focus_next(cx);
+                if !next_inside.contains_focused(window, cx) {
+                    window.focus(&next_inside, cx);
+                    window.focus_next(cx);
+                    if !next_inside.contains_focused(window, cx) {
+                        window.focus(&next_inside, cx);
+                    }
+                }
+            })
+            .on_action(move |_: &PreviousField, window, cx| {
+                if editor_focus(window, cx) == EditorFocus::Composing {
+                    return;
+                }
+                cx.stop_propagation();
+                window.focus_prev(cx);
+                if !prev_inside.contains_focused(window, cx) || prev_inside.is_focused(window) {
+                    window.focus(&prev_end, cx);
+                    window.focus_prev(cx);
+                    if !prev_inside.contains_focused(window, cx) {
+                        window.focus(&prev_inside, cx);
+                    }
+                }
+            })
+            .on_action(move |_: &Escape, window, cx| {
+                if editor_focus(window, cx) == EditorFocus::Composing || has_active_confirmation(window, cx) {
+                    return;
+                }
+                cx.stop_propagation();
+                escape(window, cx);
+            })
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if plain_key(event) == Some("escape") && !event.is_held {
+                    if editor_focus(window, cx) == EditorFocus::Composing || try_cancel_confirmation(event, window, cx) {
+                        return;
+                    }
+                    cx.stop_propagation();
+                    key(window, cx);
+                }
+            })
+            .child(head)
+            .child(body)
+            .children(self.foot.map(|foot| div().flex_none().w_full().p(theme.space(Size::M)).border_t_1().border_color(theme.colors.line).child(foot)))
+            .child(div().size_0().track_focus(&end));
+        let body_panel = if open && lively(cx) && !crate::shortcut::is_measuring(window, cx) {
+            scope(Rc::clone(&theme), body_panel).shortcut_layer(state.entity_id()).into_any_element()
+        } else {
+            body_panel.into_any_element()
+        };
         let panel = sheet(&theme)
             .absolute()
             .top(gap)
@@ -151,29 +214,7 @@ impl RenderOnce for Drawer {
             .right(gap - (width + gap * 2.0) * (1.0 - slid))
             .w(width)
             .rounded(theme.radius(Radius::Large))
-            .child(
-                div()
-                    .id("panel")
-                    .role(Role::Dialog)
-                    .aria_label(self.title)
-                    .track_focus(&inside)
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .on_action(move |_: &Escape, window, cx| {
-                        cx.stop_propagation();
-                        escape(window, cx);
-                    })
-                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                        if plain_key(event) == Some("escape") {
-                            cx.stop_propagation();
-                            key(window, cx);
-                        }
-                    })
-                    .child(head)
-                    .child(body)
-                    .children(self.foot.map(|foot| div().flex_none().w_full().p(theme.space(Size::M)).border_t_1().border_color(theme.colors.line).child(foot))),
-            );
+            .child(body_panel);
         let cover = div().w(area.size.width).h(area.size.height).relative().overflow_hidden().child(scrim).child(panel);
         whole.child(raise(&theme, anchored().position(area.origin), cover, cx))
     }

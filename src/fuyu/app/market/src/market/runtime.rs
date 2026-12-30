@@ -8,6 +8,7 @@ use crate::node::{Failure, NodeRuntime, Package, Phase, Program, State, Usage};
 
 #[cfg(test)]
 mod tests;
+mod wake;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeCache {
@@ -73,6 +74,19 @@ impl Market {
         let removable = bytes > 0 && usage.installed == 0 && !usage.running
             && !usage.installing && !usage.rollback && !matches!(node.status(), State::Downloading(_));
         Ok(NodeCache { bytes, installed: usage.installed, removable })
+    }
+
+    pub async fn prepare_node_now(&self) -> Result<Program, Failure> {
+        let node = self.node.as_ref().map_err(Clone::clone)?;
+        if self.node_running.get().is_none() {
+            return Err(Failure::Worker("Node 宿主未连接 / Node host not connected".into()));
+        }
+        let result = self.follow_node(node, None, node.prepare()).await;
+        (self.tell)();
+        if result.is_ok() {
+            self.wake_node_plugins().await;
+        }
+        result
     }
 
     pub async fn import_node(&self, archive: &Path) -> Result<Program, Failure> {
@@ -165,28 +179,7 @@ impl Market {
     }
 
     pub(super) async fn wake_node_plugins(&self) {
-        let mut changed = {
-            let mut now = self.now();
-            let had = !now.node_failures.is_empty();
-            now.node_failures.clear();
-            had
-        };
-        for plugin in self.kernel.plugins() {
-            if plugin.runtime == PluginRuntime::Node
-                && matches!(&plugin.status, app_kernel::Status::Broken { why } if why == app_kernel::Status::NODE_UNAVAILABLE)
-                && self.allows_installed(&plugin)
-            {
-                match self.kernel.turn_on(&plugin.id).await {
-                    Ok(()) => {
-                        changed |= self.now().stuck.remove(&*plugin.id).is_some();
-                    }
-                    Err(error) => log::warn!("{}: {error}", plugin.id),
-                }
-            }
-        }
-        if changed {
-            (self.tell)();
-        }
+        wake::recover(self).await;
     }
 
     pub(super) async fn ensure_node(&self) {

@@ -3,7 +3,7 @@ use std::{cell::RefCell, rc::Rc};
 use gpui::{AppContext, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, TestAppContext, VisualTestContext, size};
 
 use super::*;
-use crate::testing::{Log, Seen, show};
+use crate::{button::Button, testing::{Log, Seen, show}};
 
 #[gpui::test]
 fn the_sidebar_hides_and_a_hidden_one_opens_on_the_side_it_moves_to(cx: &mut TestAppContext) {
@@ -37,6 +37,39 @@ fn the_sidebar_hides_and_a_hidden_one_opens_on_the_side_it_moves_to(cx: &mut Tes
     assert_eq!(drawn.borrow().iter().find(|on_right| !**on_right), None);
     assert!(!drawn.borrow().is_empty());
     assert_eq!(log.take(), [(false, false), (true, true)]);
+}
+
+#[gpui::test]
+fn a_shortcut_in_the_sidebar_works_once_while_it_changes_sides(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let heard = log.clone();
+    let painted = Log::default();
+    let painting = painted.clone();
+    let sides = cx.update(|cx| cx.new(|cx| Sides::new(true, false, cx)));
+    let given = sides.clone();
+    let cx = show(cx, move |_, _| {
+        let heard = heard.clone();
+        let painting = painting.clone();
+        SideShell::new(&given, Ground::SoftDark).sidebar("页面", move |on_right, _, _| {
+            painting.add(on_right);
+            let heard = heard.clone();
+            Button::undo("undo", "撤销", "Ctrl+Z").on_press(move |_, _| heard.add(on_right))
+        })
+    });
+    cx.simulate_resize(size(px(980.0), px(420.0)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    for on_right in [true, false] {
+        cx.update(|_, cx| sides.update(cx, |sides, cx| sides.put(on_right, cx)));
+        cx.wait(40);
+        painted.take();
+        cx.redraw();
+        let drawn = painted.take();
+        assert!(drawn.contains(&false) && drawn.contains(&true), "{drawn:?}");
+        cx.keys("secondary-z");
+        assert_eq!(log.take(), [on_right]);
+        cx.wait(1000);
+    }
 }
 
 fn embedded(cx: &mut TestAppContext, open: bool) -> (Log<(bool, bool)>, &mut VisualTestContext) {
@@ -144,4 +177,32 @@ fn a_cancelled_hold_cannot_turn_into_a_click_or_a_late_drop(cx: &mut TestAppCont
     cx.deactivate_window();
     cx.simulate_mouse_up(right, left, none);
     assert!(log.take().is_empty());
+}
+
+fn near(one: gpui::Hsla, other: gpui::Hsla) -> bool {
+    let (one, other) = (gpui::Rgba::from(one), gpui::Rgba::from(other));
+    [one.r - other.r, one.g - other.g, one.b - other.b, one.a - other.a].into_iter().all(|gap| gap.abs() < 0.01)
+}
+
+#[gpui::test]
+fn turning_back_half_way_starts_from_the_colours_on_screen(cx: &mut TestAppContext) {
+    let (theme, style) = (Theme::new(&crate::theme::Spec::default()), ShellStyle::default());
+    let mut shift = Shift::new(Ground::SoftDark);
+    cx.update(|cx| shift.turn(Ground::Light, &theme, style, cx));
+    cx.executor().advance_clock(crate::theme::Motion::STANDARD.slide / 3);
+    cx.update(|cx| {
+        let colors = |shift: &Shift| shift.worn(&theme, style, shift.along.seen(cx)).map(|worn| (worn.colors.base, worn.colors.text));
+        let (before, glow) = (colors(&shift), shift.glow(shift.along.seen(cx)));
+        assert_ne!(before[0].0, theme.on(Ground::SoftDark).colors.base);
+        assert_ne!(before[0].0, theme.on(Ground::Light).colors.base);
+        shift.turn(Ground::SoftDark, &theme, style, cx);
+        for ((base, text), (base_before, text_before)) in colors(&shift).into_iter().zip(before) {
+            assert!(near(base, base_before) && near(text, text_before));
+        }
+        let now = shift.glow(shift.along.seen(cx));
+        assert!(now.0 == glow.0 && (now.1 - glow.1).abs() < 0.01, "{now:?} {glow:?}");
+    });
+    cx.executor().advance_clock(crate::theme::Motion::STANDARD.slide);
+    let [rested, _] = cx.update(|cx| shift.worn(&theme, style, shift.along.seen(cx)));
+    assert_eq!(rested.colors, theme.on(Ground::SoftDark).colors);
 }

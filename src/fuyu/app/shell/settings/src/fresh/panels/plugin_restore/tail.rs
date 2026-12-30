@@ -60,8 +60,9 @@ impl Panels {
         let gestures = rows.clone().filter(|row| gestures::in_sidebar(&row.id)).count();
         let docks = rows.clone().filter(|row| docks::in_sidebar(&row.id)).count();
         let picked = self.changed.read(cx).picked();
-        let selected = rows.clone().find(|row| &row.id == picked && plugin(picked).is_some())
-            .map(|row| (row.id.clone(), row.label.clone()));
+        let selected = rows.clone().find(|row| {
+            &row.id == picked && (self.allowed(&row.id) || (plugin(&row.id).is_some() && self.restore.blocked(&row.id).is_some()))
+        }).map(|row| (row.id.clone(), row.label.clone()));
         let other = rows.filter(|row| !gestures::in_sidebar(&row.id) && !docks::in_sidebar(&row.id));
         let ids: Vec<_> = other.clone().filter(|row| self.allowed(&row.id)).map(|row| row.id.clone()).collect();
         let excluded = other.clone().filter(|row| self.restore.blocked(&row.id).is_some()).count();
@@ -86,7 +87,7 @@ impl Panels {
         }).collect();
         let selected = selected.map(|(id, title)| {
             let why = restore.blocked(&id);
-            let label = format!("{} · {title}", source(&id));
+            let label = if plugin(&id).is_some() { format!("{} · {title}", source(&id)) } else { title.to_string() };
             (id, label, why)
         });
         if ids.is_empty() && undo == 0 && excluded + skipped + gestures + docks == 0 && summary.is_empty() {
@@ -122,7 +123,7 @@ impl Panels {
                             }
                             view.land(window, cx);
                             view.go(page.to_owned().into(), window, cx);
-                            view.point_field(super::Panel::Changed, &id, cx);
+                            view.point_field(super::Panel::Changed, &id, window, cx);
                         });
                     })
                 }))

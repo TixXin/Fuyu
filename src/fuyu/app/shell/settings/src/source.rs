@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::PathBuf, pin::Pin};
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, icon::IconSource};
 use app_shell_core::{
-    arbiter::notices::{Demotions, Mode, Notices},
+    arbiter::notices::{Demotions, Notices},
     bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
@@ -15,10 +15,17 @@ use fuyu_system_desktop::permission::State;
 use gpui::SharedString;
 use serde_json::Value;
 
+use crate::desk::theme_edit::{ThemeError, ThemeReceipt, ThemeRequest, ThemeSnapshot};
 use crate::{
     AtLogin, Deputy, Entry, Hook, MacSettings, News, Phone, Reopen, Reporting, Searching, Step, Tell, Trouble,
     Watching, commands::Command, proxy::Proxy, shop::Shop, spec::said,
 };
+
+mod notice;
+mod roster;
+
+pub use notice::{NoticeEdit, NoticeSave, NoticeSaveError, NoticeSourceEdit, NoticeSwitchEdit};
+pub use roster::Roster;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
@@ -61,6 +68,8 @@ pub struct Card {
     pub traces: Vec<Trace>,
 }
 
+pub type Standing = (&'static str, Option<State>);
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
     pub entries: Vec<Entry>,
@@ -76,10 +85,11 @@ pub struct Facts {
     pub fonts: Vec<String>,
     pub proxy_password: Option<bool>,
     pub at_login: Option<AtLogin>,
-    pub permissions: Vec<(&'static str, State)>,
+    pub permissions: Vec<Standing>,
     pub trouble: Trouble,
     pub shop: Option<Shop>,
     pub updates: Option<News>,
+    pub roster: Roster,
 }
 
 impl Card {
@@ -92,25 +102,6 @@ impl Card {
 }
 
 impl Facts {
-    pub fn told_apart(&self, card: &Card, among: impl Fn(&Card) -> bool, lang: Lang) -> Option<SharedString> {
-        let title = said(&card.title, lang);
-        let twins: Vec<_> = self.cards.iter().filter(|other| other.plugin != card.plugin && among(other) && said(&other.title, lang) == title).collect();
-        let author = card.author(lang);
-        let is_shared = twins.iter().any(|twin| twin.author(lang) == author);
-        let before = || self.cards.iter().filter(|other| other.plugin < card.plugin && said(&other.title, lang) == title).count();
-        (!twins.is_empty()).then(|| if is_shared { format!("#{}", before() + 1).into() } else { author })
-    }
-
-    pub fn card(&self, id: &str) -> Option<&Card> {
-        self.cards.iter().find(|card| card.plugin == id)
-    }
-
-    pub fn page_name(&self, page: &Offer, lang: Lang) -> SharedString {
-        let owner = page.plugin();
-        let alone = self.pages.iter().filter(|other| other.plugin() == owner).count() == 1;
-        Some(said(&page.from, lang)).filter(|from| alone && !from.is_empty()).unwrap_or_else(|| page.name(lang))
-    }
-
     pub fn has_plugin(&self, id: &str) -> bool {
         self.card(id).is_some() || self.entries.iter().any(|entry| entry.plugin == id)
     }
@@ -140,49 +131,6 @@ pub enum BarMoveSave {
     Saved(crate::BarMoveReceipt),
     Unchanged,
     Conflict,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NoticeSourceEdit {
-    pub enabled: Option<Option<bool>>,
-    pub mode: Option<Option<Mode>>,
-    pub glow: Option<bool>,
-    pub tint: Option<bool>,
-    pub flash: Option<bool>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NoticeSwitchEdit {
-    pub interrupts: Option<bool>,
-    pub lights: Option<bool>,
-    pub busy: Option<bool>,
-    pub holds: Option<bool>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct NoticeEdit {
-    pub mode: Option<Mode>,
-    pub panel_seconds: Option<u8>,
-    pub paused: Option<bool>,
-    pub quiet_button: Option<bool>,
-    pub pulse: Option<bool>,
-    pub sources: BTreeMap<(String, String), NoticeSourceEdit>,
-    pub switches: BTreeMap<String, NoticeSwitchEdit>,
-    pub order: Option<Vec<String>>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoticeSave {
-    Saved,
-    Unchanged,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoticeSaveError {
-    Conflict,
-    InvalidData,
-    WriteFailed,
-    Unavailable,
 }
 
 #[must_use]
@@ -279,6 +227,10 @@ pub trait Source: Send + Sync + 'static {
         Err(crate::IslandError::Unavailable)
     }
 
+    fn edit_island_with_receipt(&self, edit: &crate::IslandEdit) -> crate::IslandReceipt {
+        crate::IslandReceipt::Unknown(self.edit_island(edit).map(drop))
+    }
+
     fn read_behavior(&self) -> Result<crate::BehaviorSnapshot, crate::BehaviorError> {
         Err(crate::BehaviorError::Unavailable)
     }
@@ -348,6 +300,21 @@ pub trait Source: Send + Sync + 'static {
         self.set_look(after).map(drop)
     }
 
+    fn theme_desk(&self) -> Option<&crate::Desk> {
+        None
+    }
+
+    fn read_theme(&self) -> Result<ThemeSnapshot, ThemeError> {
+        self.theme_desk().ok_or(ThemeError::Unavailable)?.read_theme()
+    }
+
+    fn edit_theme(&self, request: ThemeRequest) -> ThemeReceipt {
+        match self.theme_desk() {
+            Some(desk) => desk.edit_theme(request),
+            None => ThemeReceipt::unavailable(),
+        }
+    }
+
     fn read_look(&self) -> Result<crate::LookSnapshot, crate::LookError> {
         Err(crate::LookError::Unavailable)
     }
@@ -403,6 +370,19 @@ pub trait Source: Send + Sync + 'static {
         _expected: &app_kernel::PluginStates,
     ) -> Result<crate::DesktopSave, String> {
         Err("desktop card editing unavailable".to_owned())
+    }
+
+    fn set_desktop_card_checked(
+        &self,
+        original: &Saved,
+        proposed: &Saved,
+        id: &str,
+        expected: &app_kernel::PluginStates,
+        kernel: &std::sync::Weak<app_kernel::Kernel>,
+        instance: &std::sync::Weak<()>,
+    ) -> Result<crate::DesktopSave, String> {
+        let Some(desk) = self.review_desk() else { return Ok(crate::DesktopSave::Conflict) };
+        desk.save_desktop_card_checked(original, proposed, id, expected, kernel, instance)
     }
 
     fn tray(&self) -> (TraySettings, Option<String>);
@@ -477,6 +457,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn facts(&self) -> Facts;
 
+    fn news(&self) -> Option<News> {
+        self.facts().updates
+    }
+
     fn fresh_facts(&self) -> crate::FreshFacts {
         crate::FreshFacts::read_only(self.facts())
     }
@@ -550,6 +534,8 @@ pub trait Source: Send + Sync + 'static {
     }
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
+
+    fn cancel_put(&self, _plugin: &str) {}
 
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         None

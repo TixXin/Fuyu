@@ -129,7 +129,7 @@ fn opening(places: &Places, install: &Install) -> Result<Startup, (Word, String)
         may_move = false;
         notices.push(Said { title: Word::OldRestoring, body: None });
     }
-    if !matches!(opening.restored, Some(Err(_))) && !matches!(opening.made, Some(Err(_)))
+    if opening.restored.is_none() && !matches!(opening.made, Some(Err(_)))
         && (install.home().is_some() || install.web_data.as_ref().is_some_and(|path| path.is_dir()))
     {
         old::before_display(places.settings(), install);
@@ -252,6 +252,30 @@ mod tests {
         std::fs::write(places.settings(), "{}").unwrap();
         opening(&places, &install).unwrap();
         assert_eq!(crate::tastes::language_in(&places.settings()), Language::Chinese);
+        assert_eq!(std::fs::read(&old).unwrap(), bytes);
+    }
+
+    #[test]
+    fn restoring_a_backup_without_a_language_keeps_the_system_language() {
+        use app_shell_core::settings::Language;
+        use app_market::backup::Reason;
+        let folder = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let places = Places { data: folder.path().to_path_buf(), plugins: None };
+        let install = Install { asked: Some(home.path().to_string_lossy().into_owned()), ..Install::default() };
+        let mut document = app_migrate::settings::Document::empty("");
+        document.set("fuyu-locale", "en");
+        let old = home.path().join("settings.json");
+        let bytes = document.to_bytes().unwrap();
+        std::fs::write(&old, &bytes).unwrap();
+        std::fs::create_dir_all(places.engine()).unwrap();
+        std::fs::write(places.settings(), "{}").unwrap();
+        let backups = Backups::new(&places.data, &os::room);
+        let name = backups.make(VERSION, Reason::Asked, None).unwrap();
+        backups.ask_restore(&name).unwrap();
+        std::fs::write(places.settings(), r#"{"language":"english"}"#).unwrap();
+        opening(&places, &install).unwrap();
+        assert_eq!(crate::tastes::language_in(&places.settings()), Language::System);
         assert_eq!(std::fs::read(&old).unwrap(), bytes);
     }
 

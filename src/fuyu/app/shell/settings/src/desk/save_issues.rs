@@ -31,6 +31,7 @@ struct Order {
     window: u64,
     number: u64,
     retry_field: Option<RetryField>,
+    login_choice: Option<bool>,
     notice: Option<(NoticeAction, NoticeChange)>,
     plugin: Option<plugin::Installation>,
     superseded: AtomicBool,
@@ -61,7 +62,11 @@ impl SaveId {
         self.0.completion.get().map(|done| (done.revision, done.outcome))
     }
 
-    fn superseded(&self) -> bool {
+    pub(crate) fn login_choice(&self) -> Option<bool> {
+        self.0.login_choice
+    }
+
+    pub(crate) fn superseded(&self) -> bool {
         self.0.superseded.load(Ordering::Relaxed)
     }
 }
@@ -146,7 +151,10 @@ impl SaveSnapshot {
         if outcome != SaveOutcome::Cancelled && !superseded {
             let target = current.target.clone();
             self.entries.retain(|entry| {
-                entry.outcome.is_none() || entry.id.number() >= id.number() || !target.same_field(&entry.target)
+                entry.outcome.is_none()
+                    || entry.id.number() >= id.number()
+                    || !target.same_field(&entry.target)
+                    || target == SaveTarget::AtLogin && entry.outcome.is_some_and(SaveOutcome::needs_attention)
             });
         }
     }
@@ -441,6 +449,10 @@ impl SaveWindow {
         self.begin_locked(self.issues.0.lock(), target, None)
     }
 
+    pub(crate) fn begin_login(&self, on: bool) -> SaveRequest {
+        self.register(self.issues.0.lock(), SaveTarget::AtLogin, None, None, Some(on))
+    }
+
     pub fn claim_retry(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> Option<(SaveTarget, SaveRequest)> {
         let mut state = self.issues.0.lock_shown(shown)?;
         let target = state.retry_target(id)?;
@@ -454,7 +466,7 @@ impl SaveWindow {
         target: SaveTarget,
         notice: Option<(NoticeAction, NoticeChange)>,
     ) -> SaveRequest {
-        self.register(state, target, notice, None)
+        self.register(state, target, notice, None, None)
     }
 
     fn register(
@@ -463,6 +475,7 @@ impl SaveWindow {
         target: SaveTarget,
         notice: Option<(NoticeAction, NoticeChange)>,
         plugin: Option<plugin::Installation>,
+        login_choice: Option<bool>,
     ) -> SaveRequest {
         state.number += 1;
         let retry_field = match &target {
@@ -477,6 +490,7 @@ impl SaveWindow {
             window: self.generation,
             number: state.number,
             retry_field,
+            login_choice,
             notice,
             plugin,
             superseded: AtomicBool::new(false),

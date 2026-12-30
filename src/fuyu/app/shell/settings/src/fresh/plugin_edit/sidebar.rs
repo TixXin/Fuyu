@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::PluginRecord;
 use gpui::{Context, SharedString, Window};
@@ -39,7 +39,7 @@ impl State {
         for plugin in self.failed.keys() {
             held.insert(plugin.clone(), Word::PluginEditDraft);
         }
-        for key in self.typing.keys().chain(self.cells.keys()).chain(self.tables.keys()) {
+        for key in self.typing.keys().chain(self.cells.keys()).chain(self.tables.keys()).chain(self.invalid.keys()) {
             if let Some((plugin, _)) = spec::parts(key) {
                 held.insert(plugin.to_owned(), Word::PluginEditDraft);
             }
@@ -291,7 +291,7 @@ impl FreshSettings {
                 return Err(Unconfirmed);
             }
             let (_, name) = spec::parts(&key).ok_or(Unconfirmed)?;
-            let entry = self.known.facts.entries.iter_mut().find(|e| e.plugin == plugin).ok_or(Unconfirmed)?;
+            let entry = Arc::make_mut(&mut self.known.facts).entries.iter_mut().find(|e| e.plugin == plugin).ok_or(Unconfirmed)?;
             entry.set_current(name, saved.values().get(name).ok_or(Unconfirmed)?.clone());
             owner.confirmed = saved.clone();
             Ok(saved)
@@ -303,7 +303,7 @@ impl FreshSettings {
             if pages::plugin_of(&self.at) == Some(&plugin) {
                 self.fill(window, cx);
             }
-            self.panels.look_again(&self.known, cx);
+            self.panels.look_again(cx);
         }
         result
     }

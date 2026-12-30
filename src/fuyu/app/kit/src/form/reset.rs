@@ -1,3 +1,5 @@
+mod focus;
+
 use std::{collections::HashMap, mem::discriminant};
 
 use gpui::{AnyElement, App, AppContext, Context, EventEmitter, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString, Styled, Window, div};
@@ -18,15 +20,24 @@ pub(super) struct ResetPress {
 }
 
 impl Form {
+    pub(super) fn invalidate_reset_actions(&mut self) {
+        self.reset_press = None;
+        self.reset_revision += 1;
+    }
+
     pub fn set_reset_keys(&mut self, keys: impl IntoIterator<Item = (SharedString, bool)>, cx: &mut Context<Self>) {
         let requested: HashMap<_, _> = keys.into_iter().collect();
-        self.reset_keys.clear();
+        let mut registered = HashMap::new();
         for field in self.spec.sections.iter().flat_map(|section| &section.fields) {
             if let Some(&overridden) = requested.get(&field.key)
                 && field.default.is_some() && field.control.value().is_some()
             {
-                self.reset_keys.insert(field.key.clone(), overridden);
+                registered.insert(field.key.clone(), overridden);
             }
+        }
+        if self.reset_keys != registered {
+            self.invalidate_reset_actions();
+            self.reset_keys = registered;
         }
         cx.notify();
     }
@@ -45,7 +56,7 @@ impl Form {
             && (default != &value || self.reset_keys.get(&field.key) == Some(&true))
     }
 
-    pub(super) fn reset_button(&self, field: &Field, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn reset_button(&self, field: &Field, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.can_reset(field, cx) { return None; }
         let (this, key, revision) = (cx.entity().downgrade(), field.key.clone(), self.reset_revision);
         let name = format!("{} {}", Word::Reset.text(theme.lang), field.title);
@@ -58,12 +69,17 @@ impl Form {
                 reset(window, cx);
             }
         });
-        if !lively(cx) || shortcut::is_measuring(window, cx) || matches!(field.control, Control::Records { .. }) {
+        if !lively(cx) || shortcut::is_measuring(window, cx) {
             return Some(button.into_any_element());
+        }
+        let button = self.track_reset(button, field, window, cx);
+        let guard = div().flex_none().capture_key_down(focus::ignore_repeat);
+        if matches!(field.control, Control::Records { .. }) {
+            return Some(guard.child(button).into_any_element());
         }
         let (down, key) = (cx.entity().downgrade(), field.key.clone());
         let (up, released) = (down.clone(), key.clone());
-        Some(div().flex_none()
+        Some(guard
             .capture_any_mouse_down(move |event, window, cx| {
                 if event.button != MouseButton::Left { return; }
                 if !matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control) {
@@ -77,6 +93,7 @@ impl Form {
             })
             .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
                 if let Some(form) = up.upgrade()
+                    && form.read(cx).reset_revision == revision
                     && form.read(cx).reset_press.as_ref().is_some_and(|press| press.key == released)
                 {
                     form.update(cx, Self::cancel_reset);

@@ -4,7 +4,7 @@ use app_kit::{
 };
 use app_shell_core::{
     pages::layout::arrange,
-    settings::{IslandSettings, MAX_CORNER_RADIUS, MIN_PANEL_HEIGHT},
+    settings::{CornerSplit, IslandSettings, MAX_CORNER_RADIUS, MIN_PANEL_HEIGHT},
 };
 use gpui::SharedString;
 
@@ -71,6 +71,7 @@ pub const PARTS: &[Part] = &[
 pub const CORNERS: &[Part] = &[Part {
     title: ("形状", "Shape"),
     items: &[
+        Item::Own(super::corners::PANEL),
         row(
             "corner_radius",
             ("面板圆角", "Panel corners"),
@@ -81,6 +82,7 @@ pub const CORNERS: &[Part] = &[Part {
                 unit: PIXELS,
             },
         )
+        .when(|now| now.panel_corners.split == CornerSplit::All)
         .item(),
         row(
             "corner_smoothing",

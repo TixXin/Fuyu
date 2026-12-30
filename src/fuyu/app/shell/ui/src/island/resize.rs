@@ -46,6 +46,8 @@ pub(super) struct Resize {
     alt: bool,
     pub menu: bool,
     owner: Option<menu::Menu>,
+    bar_round: u64,
+    bar_menu: Option<bar::Menu>,
     pub released: bool,
 }
 
@@ -127,7 +129,12 @@ fn cursor(handle: Handle, flipped: bool) -> CursorStyle {
 }
 
 fn paint_corner(handle: Handle, above: bool, shape: Outline, color: Hsla, window: &mut Window) {
-    let radius = if above { shape.top_radius } else { shape.bottom_radius };
+    let radius = match (above, handle.is_left()) {
+        (true, true) => shape.radii[0],
+        (true, false) => shape.radii[1],
+        (false, false) => shape.radii[2],
+        (false, true) => shape.radii[3],
+    };
     let round = (radius - MARK_INSET).max(0.0);
     let (left, top) = (shape.left + MARK_INSET, shape.top + MARK_INSET);
     let (right, bottom) = (shape.left + shape.width - MARK_INSET, shape.top + shape.height - MARK_INSET);
@@ -149,7 +156,7 @@ impl Island {
     }
 
     pub(crate) fn reset_grip(&mut self) {
-        self.resize = Resize::default();
+        self.resize = Resize { bar_round: self.resize.bar_round, ..Resize::default() };
     }
 
     pub(super) fn resize_alt(&mut self, alt: bool, cx: &mut Context<Self>) {
@@ -253,8 +260,8 @@ impl Island {
             top: drawn.top - reach.top as f32,
             width: drawn.width + (reach.left + reach.right) as f32,
             height: drawn.height + (reach.top + reach.bottom) as f32,
-            top_radius: grown(drawn.top_radius, reach.top),
-            bottom_radius: grown(drawn.bottom_radius, reach.bottom),
+            radii: std::array::from_fn(|at| grown(drawn.radii[at], if at < 2 { reach.top } else { reach.bottom })),
+            flush: drawn.flush,
             shoulder: 0.0,
             exponent: drawn.exponent,
         })

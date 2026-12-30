@@ -1,4 +1,5 @@
 mod actions;
+mod art;
 pub mod backups;
 mod card_state;
 mod commands;
@@ -39,6 +40,8 @@ pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
 pub use desk::command_edit::{CommandKey, CommandKeys};
 pub use desk::island_edit::{IslandEdit, IslandError, IslandSnapshot};
+pub use desk::island_edit::{IslandAfter, IslandReceipt};
+pub use desk::island_edit::{AppListEdit, AppListReceipt, AppListSave, AppListUndo};
 pub use desk::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
@@ -56,10 +59,10 @@ pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
 pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
-pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt};
+pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt, worn_ground};
 pub use mac::MacSettings;
 pub use pages::{
-    DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
+    DEVELOPER, GENERAL, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
     WINGS, ids as pages,
 };
 pub use permissions::{Grants, Tell, Watching};
@@ -68,7 +71,7 @@ pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
 pub use shop::node::{NodeCache, NodeFailure, NodeManager, NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask};
 pub use shop::offer::{OfferedShop, PutError, PutTask, ShopListing, ShopOffer, ShopReader, ShopRow};
-pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source};
+pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source, Standing};
 pub use source::BarMoveSave;
 pub use source::GeneralSave;
 pub use source::{NoticeEdit, NoticeSave, NoticeSaveError, NoticeSourceEdit, NoticeSwitchEdit};
@@ -79,8 +82,8 @@ pub use trouble::{
     Answer, Helper, Level, Reopen, Reporting, Safe, Searching, Step, Trouble,
 };
 pub use updates::{
-    Last, News, Stage, Undone, UpdateCategory, UpdateCategoryKind, UpdateChangeGroup,
-    UpdateChangeItem, UpdateChangelog, Updater,
+    Last, News, REMINDER_MODE, ReminderMode, Stage, Undone, UpdateCategory, UpdateCategoryKind,
+    UpdateChangeGroup, UpdateChangeItem, UpdateChangelog, Updater,
 };
 pub use actions::{CloseWindow, MinimizeWindow, ZoomWindow};
 pub use target::Target;

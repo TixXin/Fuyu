@@ -97,7 +97,7 @@ impl Front {
     }
 
     pub(super) fn is_there(&self) -> bool {
-        !self.text("title").is_empty() && self.number("processIdentifier") != Some(own_process())
+        !self.str("title").is_empty() && self.number("processIdentifier") != Some(own_process())
     }
 
     pub(super) fn is_known(&self) -> bool {
@@ -134,14 +134,16 @@ impl Front {
                 .with_artist(self.text("artist"))
                 .with_album(self.text("album"))
                 .with_id(None),
-            artwork: !self.text(ARTWORK).is_empty(),
+            artwork: !self.str(ARTWORK).is_empty(),
         }
     }
 
     pub(super) fn picture(&self) -> Option<Vec<u8>> {
         let data = self.info.get(ARTWORK)?.as_str()?;
-        let clean: String = data.split_whitespace().collect();
-        STANDARD.decode(clean).ok()
+        STANDARD
+            .decode(data.trim())
+            .or_else(|_| STANDARD.decode(data.split_whitespace().collect::<String>()))
+            .ok()
     }
 
     pub(super) fn playing(&self, force_playing: bool) -> Playing {
@@ -188,9 +190,13 @@ impl Front {
         }
     }
 
-    fn text(&self, key: &str) -> String {
+    fn str(&self, key: &str) -> &str {
         let text = self.info.get(key).and_then(Value::as_str);
-        text.unwrap_or_default().trim().to_owned()
+        text.unwrap_or_default().trim()
+    }
+
+    fn text(&self, key: &str) -> String {
+        self.str(key).to_owned()
     }
 
     fn flag(&self, key: &str) -> bool {

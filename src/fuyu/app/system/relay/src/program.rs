@@ -1,11 +1,14 @@
 use std::{
-    fs, io,
+    fs::{self, File},
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
 use fuyu_relay::{Shell, bash_hook, git_bash, plain_hook, short_path, system_directory, unquoted_hook};
 use fuyu_system_base::Failure;
 use fuyu_system_relay::HookCommand;
+
+const CHUNK: u64 = 64 * 1024;
 
 pub fn path(home: &Path) -> PathBuf {
     home.join("bin").join(if cfg!(windows) { "fuyu.exe" } else { "fuyu" })
@@ -16,8 +19,7 @@ pub fn shown(path: &Path) -> String {
 }
 
 pub fn place(from: &Path, to: &Path) -> io::Result<()> {
-    let bytes = fs::read(from)?;
-    let there = fs::read(to).is_ok_and(|there| there == bytes);
+    let there = same(from, to)?;
     #[cfg(target_os = "macos")]
     let there = there && !to.is_symlink();
     if there {
@@ -43,6 +45,27 @@ pub fn place(from: &Path, to: &Path) -> io::Result<()> {
     }
     let _ = fs::remove_file(&old);
     Ok(())
+}
+
+fn same(from: &Path, to: &Path) -> io::Result<bool> {
+    let mut from = File::open(from)?;
+    let Ok(mut to) = File::open(to) else { return Ok(false) };
+    let length = from.metadata()?.len();
+    if !to.metadata().is_ok_and(|to| to.len() == length) {
+        return Ok(false);
+    }
+    let (mut wanted, mut there) = (Vec::new(), Vec::new());
+    loop {
+        wanted.clear();
+        there.clear();
+        from.by_ref().take(CHUNK).read_to_end(&mut wanted)?;
+        if to.by_ref().take(CHUNK).read_to_end(&mut there).is_err() || wanted != there {
+            return Ok(false);
+        }
+        if wanted.is_empty() {
+            return Ok(true);
+        }
+    }
 }
 
 fn aside(to: &Path) -> PathBuf {

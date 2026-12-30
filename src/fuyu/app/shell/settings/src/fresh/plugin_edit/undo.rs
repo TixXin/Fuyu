@@ -48,6 +48,7 @@ impl Notice {
         let state = &view.plugin_edit;
         self.here(view) && view.problem.is_none() && state.picker.is_none()
             && !state.has_plugin_draft(&self.ticket.plugin) && state.pending.is_empty()
+            && !state.invalid.contains_key(&self.ticket.key)
             && view.known.plugins.get(&self.ticket.plugin).and_then(|result| result.as_ref().ok())
                 .is_some_and(|owner| owner.writing.is_empty() && owner.answered == self.ticket.serial)
     }
@@ -175,7 +176,12 @@ impl FreshSettings {
         let (owner, entry, field) = notice.target(self, change)?;
         let condition = Condition::capture(entry, field, owner.answered).ok()?;
         let choices = if options::dynamic(field) {
-            Some((self.plugin_form.kernel.clone()?, entry.query(&field.key)?))
+            let manifest = entry.values.read_owner.upgrade()?;
+            if manifest.id != entry.plugin || manifest.version != entry.values.version
+                || manifest.settings.iter().find(|s| s.key == field.key)?.kind != field.kind {
+                return None;
+            }
+            Some((self.plugin_form.kernel.clone()?, manifest, entry.query(&field.key)?))
         } else {
             None
         };
@@ -247,7 +253,7 @@ impl RenderOnce for TopicStatus {
         };
         let this = view.downgrade();
         let (word, button) = if notice.target(settings, change).is_some() {
-            let keys = if settings.undo_keys(UndoOf::Restore, cx).is_empty() && !settings.is_drawer_out { KEYS } else { "" };
+            let keys = if settings.undo_keys(UndoOf::Restore, cx).is_empty() && !settings.sides.read(cx).is_drawer_open() { KEYS } else { "" };
             let action = Word::UndoSetting;
             let undo = Button::undo(format!("plugin-undo-{serial}"), action.shared(lang), keys)
                 .name(format!("{} · {title}", action.text(lang)))

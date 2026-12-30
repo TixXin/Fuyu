@@ -115,14 +115,14 @@ impl ViewHost {
 
     pub(super) fn join(&self, slot: &Rc<ViewSlot>) {
         let mut first = true;
+        let window = slot.window.window_id();
+        let editor = *self.0.editors.borrow_mut().entry((slot.plugin.clone(), slot.surface.clone())).or_insert(window);
         for other in self.slots() {
             if other.plugin == slot.plugin && other.surface == slot.surface {
                 if other.manifest.ptr_eq(&slot.manifest) { first = false; }
-                other.editable.set(false);
+                if editor == window { other.editable.set(false); }
             }
         }
-        let window = slot.window.window_id();
-        let editor = *self.0.editors.borrow_mut().entry((slot.plugin.clone(), slot.surface.clone())).or_insert(window);
         slot.editable.set(editor == window);
         self.0.slots.borrow_mut().push(Rc::downgrade(slot));
         slot.active.set(true);
@@ -161,6 +161,7 @@ impl ViewHost {
         for slot in self.slots() {
             if slot.window.window_id() == id { slot.retry(cx); }
         }
+        self.0.editors.borrow_mut().retain(|_, owner| *owner != id);
     }
 }
 
@@ -249,6 +250,11 @@ impl ViewSlot {
             && self.form.upgrade().is_some_and(|form| form.read(cx).current(&self.key, request))
     }
 
+    pub fn showing(&self, request: Request, cx: &App) -> bool {
+        self.active.get() && self.request() == request
+            && self.form.upgrade().is_some_and(|form| form.read(cx).showing(&self.key, request))
+    }
+
     pub(super) fn reject(&self, request: Request, cx: &mut App) {
         if self.active.get() && self.request() == request
             && self.form.update(cx, |form, cx| form.loaded(&self.key, request, None, cx)).is_err() {
@@ -279,8 +285,28 @@ impl ViewSlot {
         self.dispatch.take();
         self.task.take();
         self.host.0.slots.borrow_mut().retain(|slot| slot.strong_count() != 0 && !std::ptr::eq(slot.as_ptr(), self));
-        if !self.host.slots().iter().any(|other| other.plugin == self.plugin && other.surface == self.surface
-            && (self.manifest.ptr_eq(&other.manifest) || other.render_owner().is_some())) && self.owner().is_some() {
+        let remaining: Vec<_> = self.host.slots().into_iter()
+            .filter(|other| other.plugin == self.plugin && other.surface == self.surface)
+            .collect();
+        let pair = (self.plugin.clone(), self.surface.clone());
+        let mut editors = self.host.0.editors.borrow_mut();
+        if editors.get(&pair).copied() == Some(self.window.window_id()) {
+            let next = remaining.iter().rev().find(|other| other.window.window_id() == self.window.window_id())
+                .or_else(|| remaining.last());
+            if let Some(next) = next {
+                let target_window = next.window.window_id();
+                editors.insert(pair, target_window);
+                if !remaining.iter().any(|other| other.window.window_id() == target_window && other.editable.get()) {
+                    next.editable.set(true);
+                }
+            } else {
+                editors.remove(&pair);
+            }
+        }
+        drop(editors);
+        if !remaining.iter().any(|other| self.manifest.ptr_eq(&other.manifest) || other.render_owner().is_some())
+            && self.owner().is_some()
+        {
             self.kernel().visible(&self.plugin, self.surface.clone(), false);
         }
     }

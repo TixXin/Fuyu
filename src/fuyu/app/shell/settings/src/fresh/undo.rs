@@ -1,13 +1,13 @@
 use app_kit::form::FormEvent;
+use app_shell_core::settings::{APART, Side};
 use gpui::{App, Context, Window};
 
 use super::{FreshSettings, backup, pages};
-use crate::pages::{GENERAL, NOTICES};
-
+use crate::{look, pages::GENERAL};
 
 pub(super) const KEYS: &str = "Ctrl+Z";
 pub(super) const MOST: usize = 50;
-const DRESS: [&str; 10] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/opacity", "look/fade_start", "look/fade_end", "look/fade_floor", "look/fade_curve"];
+const DRESS: [&str; 13] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/font", "look/material", "look/opacity", "look/fade", "look/fade_start", "look/fade_end", "look/fade_floor", "look/fade_curve"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum UndoOf {
@@ -16,44 +16,74 @@ pub(super) enum UndoOf {
     Restore,
     Tabs,
     Theme,
+    Dress,
     Topic,
     Page,
+    Notice,
+}
+
+#[derive(Default)]
+pub(super) struct History {
+    entries: Vec<(u64, UndoOf)>,
+}
+
+impl History {
+    pub(super) fn contains(&self, what: &UndoOf) -> bool {
+        self.entries.iter().any(|(_, kind)| kind == what)
+    }
 }
 
 impl FreshSettings {
-    pub(super) fn can_undo(&mut self, what: UndoOf) {
-        if !matches!(what, UndoOf::Page | UndoOf::Topic | UndoOf::Theme | UndoOf::Bar | UndoOf::Tabs) {
-            self.undos.retain(|one| *one != what);
-        } else if self.undos.len() >= MOST {
-            self.undos.remove(0);
-        }
-        self.undos.push(what);
+    pub(super) fn next_undo_stamp(&mut self) -> u64 {
         self.undo_stamp += 1;
+        self.undo_stamp
+    }
+
+    pub(super) fn can_undo(&mut self, what: UndoOf) {
+        if !matches!(what, UndoOf::Page | UndoOf::Topic | UndoOf::Theme | UndoOf::Dress | UndoOf::Bar | UndoOf::Tabs) {
+            self.cannot_undo(what);
+        } else if self.undos.entries.len() >= MOST {
+            self.undos.entries.remove(0);
+        }
+        let stamp = self.next_undo_stamp();
+        self.undos.entries.push((stamp, what));
     }
 
     pub(super) fn undid(&mut self, what: UndoOf) {
-        if let Some(at) = self.undos.iter().rposition(|one| *one == what) {
-            self.undos.remove(at);
+        if let Some(at) = self.undos.entries.iter().rposition(|(_, one)| *one == what) {
+            self.undos.entries.remove(at);
         }
+        self.undo_stamp += 1;
     }
 
     pub(super) fn cannot_undo(&mut self, what: UndoOf) {
-        self.undos.retain(|one| *one != what);
+        self.undos.entries.retain(|(_, one)| *one != what);
     }
 
     pub(super) fn page_heard(&mut self, event: &FormEvent) {
         let FormEvent::Change { key, .. } = event else { return };
-        if !matches!(self.at.as_ref(), GENERAL | NOTICES | pages::SOURCES) && !pages::is_look(&self.at) {
+        if self.at != GENERAL && !pages::is_look(&self.at) {
+            return;
+        }
+        if pages::is_look(&self.at) && self.side_shown() != Side::Open
+            && key.strip_prefix(look::PREFIX).is_some_and(|name| APART.contains(&name))
+        {
             return;
         }
         if DRESS.contains(&key.as_ref()) {
             self.worn.clear();
+            self.cannot_undo(UndoOf::Theme);
+            self.dresses.clear();
+            self.cannot_undo(UndoOf::Dress);
         }
         self.can_undo(UndoOf::Page);
     }
 
     pub(super) fn left_page(&mut self) {
-        self.undos.retain(|one| !matches!(one, UndoOf::Page | UndoOf::Theme));
+        self.dresses.clear();
+        self.notices.leave();
+        self.undos.entries.retain(|(_, one)| !matches!(one, UndoOf::Page | UndoOf::Theme | UndoOf::Dress));
+        self.appearance.clear_undo();
     }
 
     fn waits(&self, what: UndoOf) -> bool {
@@ -63,39 +93,57 @@ impl FreshSettings {
             UndoOf::Tabs => is_tab && self.stage.has_tabs_undo(),
             UndoOf::Carry => self.at == backup::PAGE && self.carry.has_undo(),
             UndoOf::Restore => self.panels.is_restoring(),
-            UndoOf::Theme => is_tab && !self.worn.is_empty(),
+            UndoOf::Theme => is_tab && self.theme_waits(),
+            UndoOf::Dress => is_tab && !self.dresses.is_empty(),
             UndoOf::Topic => self.has_topic_undo(),
             UndoOf::Page => self.page_waits(),
+            UndoOf::Notice => self.loaded && !self.bare && pages::is_notices(&self.at),
         }
     }
 
     fn page_waits(&self) -> bool {
         match self.at.as_ref() {
             GENERAL => self.general.has_undo(),
-            NOTICES | pages::SOURCES => self.notices.has_undo(),
             page => pages::is_tab(page) && self.appearance.has_undo(&self.known.look),
         }
     }
 
-    fn last_undo(&self) -> Option<UndoOf> {
+    fn last_undo(&self, show_restore: bool) -> Option<UndoOf> {
         if pages::is_tab(&self.at) && (self.tab_writing() || self.stage.pending_edits > 0 || self.stage.is_busy()) {
             return None;
         }
-        self.undos.iter().rev().copied().find(|one| self.waits(*one))
+        if self.theme_pending().is_some() || matches!(self.undos.entries.last(), Some((_, UndoOf::Theme | UndoOf::Dress))) && self.worn.busy() {
+            return None;
+        }
+        let last = self.undos.entries.iter().rev().copied()
+            .find(|(_, one)| (*one != UndoOf::Restore || show_restore) && self.waits(*one));
+        if self.waits(UndoOf::Notice)
+            && let Some(stamp) = self.notices.undo_stamp()
+            && last.is_none_or(|(other, _)| stamp > other)
+        {
+            return Some(UndoOf::Notice);
+        }
+        last.map(|(_, kind)| kind)
             .or_else(|| self.page_waits().then_some(UndoOf::Page))
             .or_else(|| self.has_topic_undo().then_some(UndoOf::Topic))
     }
 
-    pub(super) fn undo_keys(&self, what: UndoOf, _: &App) -> &'static str {
-        if self.last_undo() == Some(what) { KEYS } else { "" }
+    pub(super) fn undo_keys(&self, what: UndoOf, cx: &App) -> &'static str {
+        let side = self.sides.read(cx);
+        let last = if pages::is_notices(&self.at) && side.is_drawer_open() {
+            (self.undos.contains(&UndoOf::Restore) && self.panels.is_restoring()).then_some(UndoOf::Restore)
+        } else {
+            self.last_undo(!pages::is_notices(&self.at) || side.is_open())
+        };
+        if last == Some(what) { KEYS } else { "" }
     }
 
     pub(super) fn tab_undoable(&self) -> bool {
-        self.last_undo().is_some_and(|last| last != UndoOf::Restore)
+        self.last_undo(true).is_some_and(|last| last != UndoOf::Restore)
     }
 
     pub(super) fn undo_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.last_undo() {
+        match self.last_undo(true) {
             Some(UndoOf::Bar) => {
                 self.go(pages::HOME.into(), window, cx);
                 self.show_stage(false, window, cx);
@@ -108,8 +156,8 @@ impl FreshSettings {
             }
             Some(UndoOf::Theme) => {
                 self.take_off(window, cx);
-                self.undid(UndoOf::Theme);
             }
+            Some(UndoOf::Dress) => self.undo_dress(window, cx),
             Some(UndoOf::Page) => self.undo_look(window, cx),
             Some(UndoOf::Topic) => self.undo_topic(window, cx),
             _ => {}

@@ -20,6 +20,7 @@ const OFF: &str = "off";
 pub(super) struct Tabs {
     order: Entity<GroupOrder>,
     before: Vec<Vec<SharedString>>,
+    busy: bool,
 }
 
 impl Tabs {
@@ -38,7 +39,7 @@ impl Tabs {
     pub(super) fn new(window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
         let order = cx.new(|cx| GroupOrder::new(OrderSpec::default(), window, cx));
         cx.subscribe_in(&order, window, FreshSettings::tabs_ordered).detach();
-        Self { order, before: Vec::new() }
+        Self { order, before: Vec::new(), busy: false }
     }
 }
 
@@ -73,14 +74,14 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn show_tabs(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let theme = Theme::of(cx);
+    fn tabs_spec(&self, theme: &Theme, cx: &Context<Self>) -> OrderSpec {
         let lang = theme.lang;
         let mut spec = OrderSpec::new(Word::TabsTitle.shared(lang));
         spec.scroll = Some(self.scroll.clone());
         spec.empty_reason = Word::TabsNone.shared(lang);
         spec.next = Some(self.to_market(lang, cx));
-        if let Some(Shown { options, on, least }) = self.tabs_shown(&theme) {
+        spec.disabled = !self.loaded || self.stage.tabs.busy;
+        if let Some(Shown { options, on, least }) = self.tabs_shown(theme) {
             let made = |option: &Opt| {
                 let facts = &self.known.facts;
                 let icon = option.icon.clone()
@@ -107,16 +108,34 @@ impl FreshSettings {
         spec.on_action = Some(Rc::new(move |(id, action), window, cx| {
             let _ = this.update(cx, |this, cx| this.place_tab(&id, &action, None, window, cx));
         }));
+        spec
+    }
+
+    pub(super) fn lock_tabs(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut spec = self.tabs_spec(&Theme::of(cx), cx);
+        spec.disabled = true;
+        self.stage.tabs.order.update(cx, |order, cx| order.respec(spec, window, cx));
+        self.stage.tabs.order.read(cx).landings().set(Vec::new());
+    }
+
+    pub(super) fn show_tabs(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let spec = self.tabs_spec(&Theme::of(cx), cx);
         self.stage.tabs.order.update(cx, |order, cx| order.respec(spec, window, cx));
     }
 
     fn tabs_ordered(&mut self, _: &Entity<GroupOrder>, event: &OrderEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at != pages::HOME || self.side_shown() != app_shell_core::settings::Side::Open || self.stage.tabs.busy {
+            return;
+        }
         if let OrderEvent::Confirm(to) = event {
             self.place_tab(&to.id, &to.group, to.before.as_ref(), window, cx);
         }
     }
 
     fn place_tab(&mut self, id: &SharedString, group: &str, before: Option<&SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.stage.tabs.busy {
+            return;
+        }
         let Some(Shown { on, least, .. }) = self.tabs_shown(&Theme::of(cx)) else { return };
         let mut next: Vec<_> = on.iter().filter(|one| *one != id).cloned().collect();
         if group == ON {
@@ -124,45 +143,68 @@ impl FreshSettings {
             next.insert(at, id.clone());
         }
         if next != on && next.len() >= least {
-            self.write_tabs(next, window, cx);
-            let before = &mut self.stage.tabs.before;
-            if before.len() >= MOST {
-                before.remove(0);
-            }
-            before.push(on);
-            self.can_undo(UndoOf::Tabs);
+            self.write_tabs(next, on, false, window, cx);
         }
         self.show_tabs(window, cx);
     }
 
-    fn write_tabs(&mut self, next: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(write) = self.known.keep(&row::key(FIELD), &Value::Many(next)) else { return };
+    fn write_tabs(&mut self, next: Vec<SharedString>, saved_before: Vec<SharedString>, undoing: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.stage.tabs.busy {
+            return false;
+        }
+        let Some(write) = self.known.keep(&row::key(FIELD), &Value::Many(next)) else { return false };
+        self.stage.tabs.busy = true;
         self.changes += 1;
         self.problem = None;
         self.stage.pending_edits += 1;
-        self.save(write, |this, result, _, cx| {
+        if undoing {
+            self.undid(UndoOf::Tabs);
+        } else {
+            let before = &mut self.stage.tabs.before;
+            if before.len() >= MOST {
+                before.remove(0);
+            }
+            before.push(saved_before.clone());
+            self.can_undo(UndoOf::Tabs);
+        }
+        self.save(write, move |this, result, window, cx| {
+            this.stage.tabs.busy = false;
             this.stage.pending_edits -= 1;
             match result {
                 Ok(None) => {}
                 Ok(Some(path)) => this.say_problem(Word::SetAside, &path.display().to_string(), cx),
                 Err(why) => {
-                    this.stage.tabs.before.clear();
-                    this.cannot_undo(UndoOf::Tabs);
+                    if undoing {
+                        let before = &mut this.stage.tabs.before;
+                        if before.len() >= MOST {
+                            before.remove(0);
+                        }
+                        before.push(saved_before);
+                        this.can_undo(UndoOf::Tabs);
+                    } else if this.stage.tabs.before.last() == Some(&saved_before) {
+                        this.stage.tabs.before.pop();
+                        this.undid(UndoOf::Tabs);
+                    }
                     this.say_problem(Word::NotSaved, &why, cx);
                 }
             }
+            this.show_tabs(window, cx);
             this.reload(cx);
             cx.notify();
         }, window, cx);
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         self.show_tabs(window, cx);
         cx.notify();
+        true
     }
 
     pub(in crate::fresh) fn undo_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(before) = self.stage.tabs.before.pop() {
-            self.undid(UndoOf::Tabs);
-            self.write_tabs(before, window, cx);
+        if self.stage.tabs.busy {
+            return;
+        }
+        let Some(before) = self.stage.tabs.before.pop() else { return };
+        if !self.write_tabs(before.clone(), before.clone(), true, window, cx) {
+            self.stage.tabs.before.push(before);
         }
     }
 

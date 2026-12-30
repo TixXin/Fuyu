@@ -31,6 +31,7 @@ pub(super) fn canvas(made: &view::Canvas, id: SharedString, at: &At) -> AnyEleme
                 Phase::Start => CanvasPhase::Start,
                 Phase::Drag => CanvasPhase::Drag,
                 Phase::End => CanvasPhase::End,
+                Phase::Cancel => return,
             };
             let value = serde_json::to_value(CanvasPoint { phase, x, y }).ok();
             if phase == CanvasPhase::Drag {

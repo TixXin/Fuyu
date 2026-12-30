@@ -93,13 +93,23 @@ impl Setting {
         }
     }
 
-    pub(super) fn title(&self, lang: Lang) -> SharedString {
+    pub(super) fn title(&self, snapshot: &Snapshot, fallback: &crate::NoticeSnapshot, lang: Lang) -> SharedString {
         match self {
             Self::Paused(_) => Word::NoticePause.shared(lang),
             Self::Bell(_) => Word::NoticeBell.shared(lang),
             Self::Mode(_) => Word::NoticeMode.shared(lang),
             Self::Seconds(_) => Word::NoticeDuration.shared(lang),
-            Self::Source((plugin, id), _) => format!("{plugin}#{id}").into(),
+            Self::Source((plugin, id), _) => {
+                if let Some(label) = snapshot.source_label(plugin, id, lang) {
+                    return label;
+                }
+                let offers = super::sources::available(fallback.sources().unwrap_or_default().to_vec());
+                let wanted = format!("{plugin}#{id}");
+                let labels = super::sources::labels(&offers, lang);
+                offers.iter().zip(labels).find(|(offer, _)| offer.key == wanted)
+                    .map(|(_, label)| label)
+                    .unwrap_or_else(|| wanted.into())
+            }
         }
     }
 

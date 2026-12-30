@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use super::{APART, GAP, NavItem, NavSection, ROUND, ROW, SIDE};
-use crate::{control::{Choose, Tip, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, unit}};
+use crate::{control::{Choose, Ring, Tip, plain_key, step_index}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 type Open = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -49,7 +49,7 @@ impl NavRail {
     }
 }
 
-fn spot(id: ElementId, icon: Option<IconSource>, name: SharedString, picked: bool, theme: &Rc<Theme>) -> gpui::Stateful<gpui::Div> {
+fn spot(id: ElementId, icon: Option<IconSource>, name: SharedString, picked: bool, focus: &FocusHandle, tab_stop: bool, theme: &Rc<Theme>) -> gpui::Stateful<gpui::Div> {
     let colors = theme.colors;
     let tone = if picked { Tone::Plain } else { Tone::Dim };
     div()
@@ -57,17 +57,15 @@ fn spot(id: ElementId, icon: Option<IconSource>, name: SharedString, picked: boo
         .relative()
         .flex_none()
         .w_full()
-        .h(unit(ROW))
+        .h(theme.grown(ROW))
         .rounded(unit(ROUND))
-        .border(ring_width(theme))
-        .border_color(if picked { colors.edge_on } else { gpui::transparent_black() })
+        .ring(theme)
+        .when(picked, |made| made.border_color(colors.edge_on))
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .focusable()
-        .tab_stop(true)
-        .focus_visible(move |style| style.border_color(colors.focus))
+        .track_focus(&focus.clone().tab_stop(tab_stop))
         .when(picked, |made| made.bg(colors.hover))
         .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5))))
         .aria_label(name.clone())
@@ -75,10 +73,10 @@ fn spot(id: ElementId, icon: Option<IconSource>, name: SharedString, picked: boo
         .children(icon.map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
 }
 
-fn row(item: &NavItem, picked: bool, on_pick: Option<&Choose<SharedString>>, theme: &Rc<Theme>) -> impl IntoElement + use<> {
+fn row(item: &NavItem, picked: bool, on_pick: Option<&Choose<SharedString>>, focus: &FocusHandle, tab_stop: bool, theme: &Rc<Theme>) -> impl IntoElement + use<> {
     let (id, pick) = (item.id.clone(), on_pick.cloned());
     let name = item.mark.as_ref().map_or_else(|| item.label.clone(), |mark| format!("{} · {}", item.label, mark.says).into());
-    spot(ElementId::from(item.id.clone()), item.icon.clone(), name, picked, theme)
+    spot(ElementId::from(item.id.clone()), item.icon.clone(), name, picked, focus, tab_stop, theme)
         .role(Role::Tab)
         .aria_selected(picked)
         .on_click(move |_, window, cx| {
@@ -96,14 +94,22 @@ fn divider(top: f32, theme: &Theme) -> impl IntoElement + use<> {
 }
 
 impl RenderOnce for NavRail {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { id, picked, sections, foot, foot_action, on_pick, on_group } = self;
         let theme = Theme::of(cx);
+        let live = lively(cx);
+        let count: usize = sections.iter().map(|section| usize::from(!section.title.is_empty()) + section.items.len()).sum::<usize>() + foot.len();
+        let handles = window.use_keyed_state((id.clone(), "spots"), cx, |_, _| Vec::<FocusHandle>::new());
+        handles.update(cx, |handles, cx| handles.resize_with(count, || cx.focus_handle()));
+        let handles = handles.read(cx).clone();
+        let mut cursor = 0usize;
         let mut list = div().w_full().px(unit(SIDE)).pb(unit(SIDE)).flex().flex_col();
         for (at, section) in sections.into_iter().enumerate() {
             let title = (!section.title.is_empty()).then(|| {
                 let open = on_group.clone();
-                spot(ElementId::from(("group", at)), section.icon.clone(), section.title.clone(), false, &theme)
+                let handle = &handles[cursor];
+                cursor += 1;
+                spot(ElementId::from(("group", at)), section.icon.clone(), section.title.clone(), false, handle, live, &theme)
                     .role(Role::Button)
                     .on_click(move |_, window, cx| {
                         if let Some(open) = &open {
@@ -111,6 +117,11 @@ impl RenderOnce for NavRail {
                         }
                     })
             });
+            let items: Vec<_> = section.items.iter().map(|item| {
+                let handle = &handles[cursor];
+                cursor += 1;
+                row(item, item.id == picked, on_pick.as_ref(), handle, live, &theme)
+            }).collect();
             list = list.child(
                 div()
                     .relative()
@@ -120,10 +131,15 @@ impl RenderOnce for NavRail {
                     .gap(unit(GAP))
                     .when(at > 0, |made| made.pt(unit(APART)).child(divider(APART * 0.5, &theme)))
                     .children(title)
-                    .children(section.items.iter().map(|item| row(item, item.id == picked, on_pick.as_ref(), &theme))),
+                    .children(items),
             );
         }
         let foot = (!foot.is_empty()).then(|| {
+            let items: Vec<_> = foot.iter().map(|item| {
+                let handle = &handles[cursor];
+                cursor += 1;
+                row(item, item.id == picked, on_pick.as_ref(), handle, live, &theme)
+            }).collect();
             div()
                 .relative()
                 .flex_none()
@@ -133,8 +149,8 @@ impl RenderOnce for NavRail {
                 .flex_col()
                 .gap(unit(GAP))
                 .child(divider(SIDE * 0.5, &theme))
-                .children(foot_action.map(|action| div().flex_none().w_full().h(unit(ROW)).child(action)))
-                .children(foot.iter().map(|item| row(item, item.id == picked, on_pick.as_ref(), &theme)))
+                .children(foot_action.map(|action| div().flex_none().w_full().h(theme.grown(ROW)).child(action)))
+                .children(items)
         });
         div()
             .id(id)
@@ -142,6 +158,14 @@ impl RenderOnce for NavRail {
             .size_full()
             .flex()
             .flex_col()
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let Some(key) = plain_key(event) else { return };
+                let Some(at) = handles.iter().position(|handle| handle.is_focused(window)) else { return };
+                if let Some(to) = step_index(key, at, handles.len()) {
+                    cx.stop_propagation();
+                    window.focus(&handles[to], cx);
+                }
+            })
             .child(div().id("rows").flex_1().min_h_0().w_full().overflow_y_scroll().child(list))
             .children(foot)
     }

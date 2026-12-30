@@ -25,6 +25,7 @@ use fuyu_plugin::api::Contract;
 use fuyu_system_base::timer::{FakeTimer, Timer};
 use fuyu_system_data::{db::DbV1, fs::FsV1, scan::ScanV1};
 use fuyu_system_machine::process::ProcessV1;
+use serde_json::json;
 
 use crate::support::{HOME_DIR, NOW_MS, TODAY_KEY, World, claude_line, codex_last_line, codex_total_line, codex_turn};
 
@@ -155,6 +156,60 @@ fn incremental_scan_skips_unchanged_reads_only_appended_bytes_resets_truncated_a
     let fourth = scan_world(&world, Arc::clone(&world.timer) as Arc<_>, after_restart.index, default_options());
     assert_eq!(world.fs.reads()[0].1, 0);
     assert_eq!(fourth.index.days[TODAY_KEY].claude.total(), 400);
+}
+
+#[test]
+fn an_index_saved_with_text_keys_neither_counts_a_message_twice_nor_drops_one() {
+    let world = World::new();
+    let path = format!("{HOME_DIR}/.claude/projects/demo/long.jsonl");
+    let fork = format!("{HOME_DIR}/.claude/projects/demo/fork.jsonl");
+    let said_at = "2027-01-15T01:00:00Z";
+    let line = |id: &str| {
+        let line = claude_line(said_at, "claude-sonnet-4-5", "E:/work/demo", [1_000, 200, 0, 0], id);
+        format!("{line}\n")
+    };
+    let known = line("r00");
+    let keys: Vec<String> = (0..100).map(|n| format!("msg_r{n:02}:r{n:02}")).collect();
+    let saved = json!({
+        "source": "claude",
+        "offset": known.len(),
+        "size": known.len(),
+        "mtimeMs": NOW_MS - 10_000,
+        "claude": { "cwd": "E:/work/demo" },
+        "codex": { "model": null, "cwd": null, "totals": null },
+        "seenKeys": keys,
+        "days": { "2027-01-15": { "input": 1_000, "output": 200, "cacheWrite": 0, "cacheRead": 0 } },
+        "recent": [{
+            "atMs": parse_timestamp_ms(said_at),
+            "model": "claude-sonnet-4-5",
+            "cwd": "E:/work/demo",
+            "tokens": { "input": 1_000, "output": 200, "cacheWrite": 0, "cacheWriteHour": 0, "cacheRead": 0 },
+            "fast": false,
+            "costUsd": null,
+            "key": "msg_r00:r00"
+        }]
+    });
+    let mut index = Index::default();
+    index.upsert_file(path.clone(), TrackedFile::from_json(&saved.to_string()).expect("old row"));
+    world.put_file(&path, format!("{known}{known}{}", line("new")), NOW_MS - 5_000);
+    world.put_file(&fork, known, NOW_MS - 5_000);
+
+    let scanned = scan_world(&world, Arc::clone(&world.timer) as Arc<_>, index, default_options()).index;
+    assert_eq!(scanned.files[&path].days[TODAY_KEY].total(), 2_400);
+    assert_eq!(scanned.files[&path].seen_keys.len(), 64);
+    let periods = agent_cost::day::periods(NOW_MS as i64, 480);
+    let report = scanned.cost_report(&built_in(), periods, true, true);
+    assert!((report.claude.today - 0.012).abs() < 1e-9, "{}", report.claude.today);
+
+    let loaded = poll_ready(open(db_proxy(&world))).expect("open db");
+    let diff = loaded.saved.diff(&scanned);
+    poll_ready(persist(db_proxy(&world), loaded.db, diff)).expect("persist db");
+    let reopened = poll_ready(open(db_proxy(&world))).expect("reopen db");
+    assert_eq!(reopened.index.files, scanned.files);
+    assert!(reopened.saved.diff(&reopened.index).statements.is_empty());
+
+    let again = scan_world(&world, Arc::clone(&world.timer) as Arc<_>, scanned.clone(), default_options()).index;
+    assert!(Arc::ptr_eq(&again.files[&path], &scanned.files[&path]));
 }
 
 #[test]

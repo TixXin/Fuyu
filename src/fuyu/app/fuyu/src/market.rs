@@ -1,10 +1,13 @@
 mod node;
+#[cfg_attr(not(test), expect(dead_code))]
+mod offers;
+mod ticket;
 
 use std::{path::Path, sync::Arc};
 
 use app_kernel::{Kernel, Patience};
-use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Place, Setup, State, Stuck};
-use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
+use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, Place, Setup, State, Stuck};
+use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Seller, Shop, ShopReader, Stock, good_icon};
 use app_system_net::Net;
 use futures::channel::mpsc::UnboundedSender;
 use tokio::runtime::Handle;
@@ -52,10 +55,11 @@ pub struct Stall {
     pub runtime: Handle,
 }
 
-impl Stall {
-    fn run(&self, work: impl Future<Output = ()> + Send + 'static) -> Doing {
-        let work = self.runtime.spawn(work);
-        Box::pin(async move { work.await.map_err(|error| error.to_string()) })
+const fn stock(state: State) -> Stock {
+    match state {
+        State::Never => Stock::Never,
+        State::Ready => Stock::Ready,
+        State::TooOld => Stock::TooOld,
     }
 }
 
@@ -109,6 +113,10 @@ fn good(item: Item) -> Good {
 }
 
 impl Seller for Stall {
+    fn shop_reader(self: Arc<Self>) -> Option<ShopReader> {
+        Some(ticket::reader(self))
+    }
+
     fn node_manager(self: Arc<Self>) -> Option<Arc<dyn app_shell_settings::NodeManager>> {
         Some(self)
     }
@@ -116,11 +124,7 @@ impl Seller for Stall {
     fn shop(&self) -> Shop {
         let shelf = self.market.shelf();
         Shop {
-            stock: match shelf.state {
-                State::Never => Stock::Never,
-                State::Ready => Stock::Ready,
-                State::TooOld => Stock::TooOld,
-            },
+            stock: stock(shelf.state),
             goods: shelf.items.into_iter().map(good).collect(),
             by_itself: shelf.by_itself,
             is_checking: shelf.is_checking,
@@ -132,21 +136,34 @@ impl Seller for Stall {
     fn put(&self, plugin: &str, also_moved: bool) -> Doing {
         let (market, plugin) = (Arc::clone(&self.market), plugin.to_owned());
         let agreed = if also_moved { Agreed::AlsoMoved } else { Agreed::Pressed };
-        self.run(async move {
+        let work = self.runtime.spawn(async move {
             match market.put(&plugin, Patience::User, agreed).await {
-                Ok(version) => log::info!("{plugin} {version} is installed from the market"),
-                Err(why) => log::warn!("{plugin} was not installed from the market: {why}"),
+                Ok(version) => {
+                    log::info!("{plugin} {version} is installed from the market");
+                    Ok(())
+                }
+                Err(why) => {
+                    log::warn!("{plugin} was not installed from the market: {why}");
+                    Err(why.to_string())
+                }
             }
-        })
+        });
+        Box::pin(async move { work.await.map_err(|error| error.to_string())? })
+    }
+
+    fn cancel_put(&self, plugin: &str) {
+        self.market.cancel(plugin);
     }
 
     fn check(&self) -> Doing {
         let market = Arc::clone(&self.market);
-        self.run(async move {
-            if let Err(why) = market.refresh().await {
+        let work = self.runtime.spawn(async move {
+            market.refresh().await.map_err(|why| {
                 log::warn!("the market: {why}");
-            }
-        })
+                why.to_string()
+            })
+        });
+        Box::pin(async move { work.await.map_err(|error| error.to_string())? })
     }
 
     fn update_by_itself(&self, on: bool) -> Result<(), String> {

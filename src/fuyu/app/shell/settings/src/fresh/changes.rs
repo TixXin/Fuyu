@@ -1,12 +1,16 @@
+mod actions;
+
+pub(super) use actions::Actions;
+
 use std::{collections::HashMap, sync::Arc};
 
-use app_kernel::{Kernel, supports_runtime};
+use app_kernel::Kernel;
 use app_kit::form::{Form, FormAction, FormEvent, FormSpec, FormTyped, Value};
 use fuyu_api::{BlockKind, SettingKind};
-use futures::FutureExt;
-use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
+use futures::{FutureExt, future::Shared};
+use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Task, Window};
 
-use super::{FreshSettings, SIZES, notices, pages};
+use super::{FreshSettings, SIZES, home, notices, pages, try_update::TryUpdate};
 use crate::{
     Source, Word, option_load::{OptionForm, OptionLoad}, pages as old, spec,
     view_mount::{ViewForm, ViewMount}, writes::Write,
@@ -17,6 +21,7 @@ pub(super) struct PluginForm {
     pub(super) options: OptionLoad,
     pub(super) kernel: Option<Arc<Kernel>>,
     typed: HashMap<SharedString, Value>,
+    table_drafts: HashMap<SharedString, serde_json::Value>,
     _run: Subscription,
     _reset: Subscription,
     _listening: Subscription,
@@ -28,18 +33,19 @@ impl PluginForm {
     ) -> Self {
         let mount = ViewMount::subscribe(form, window, cx, |this, _| {
             pages::plugin_of(&this.at)?;
-            Some(ViewForm::new(&this.form, &this.known.facts.entries, &this.plugin_form.typed))
+            Some(ViewForm::new(&this.form, &this.known.facts.entries, &this.plugin_form.typed)
+                .with_tables(&this.plugin_form.table_drafts))
         });
         let options = OptionLoad::subscribe(form, window, cx, |this, _| {
             let plugin = pages::plugin_of(&this.at).filter(|_| this.loaded)?;
             let installed = this.option_problem(plugin).is_none();
-            Some(OptionForm::new(&this.form, &mut this.known.facts.entries, plugin)?.installed(installed))
+            Some(OptionForm::new(&this.form, &mut Arc::make_mut(&mut this.known.facts).entries, plugin)?.installed(installed))
         }, FreshSettings::fill);
         if let Some(kernel) = &kernel {
             options.connect_kernel(Arc::clone(kernel), cx);
         }
         Self {
-            mount, options, kernel, typed: HashMap::new(),
+            mount, options, kernel, typed: HashMap::new(), table_drafts: HashMap::new(),
             _run: cx.subscribe_in(form, window, FreshSettings::run_plugin_action),
             _reset: cx.subscribe_in(form, window, FreshSettings::form_reset),
             _listening: cx.subscribe_in(form, window, FreshSettings::keys_listening),
@@ -92,7 +98,14 @@ impl FreshSettings {
         if name == spec::RETRY {
             self.reload(cx);
         } else if let Some(id) = name.strip_prefix(spec::BLOCK) {
-            self.run_block(plugin.to_owned(), id.to_owned(), window, cx);
+            let drawn = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin).is_some_and(|entry| {
+                entry.values.blocks.iter().any(|block| block.id == id && matches!(block.kind, BlockKind::View | BlockKind::Preview))
+            });
+            if drawn {
+                self.start(plugin, cx);
+            } else {
+                self.run_block(key, window, cx);
+            }
         } else if let Some(command) = self.command_of(plugin, name) {
             self.point_command(plugin, &command, window, cx);
         }
@@ -104,45 +117,6 @@ impl FreshSettings {
         field.details().ok().map(|details| details.command.clone()).filter(|command| !command.is_empty())
     }
 
-    fn run_block(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        let drawn = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin).is_some_and(|entry| {
-            entry.values.blocks.iter().any(|block| block.id == id && matches!(block.kind, BlockKind::View | BlockKind::Preview))
-        });
-        if drawn {
-            self.turn(plugin, true, cx);
-            return;
-        }
-        let lang = app_kit::Theme::of(cx).lang;
-        let Some(kernel) = self.plugin_form.kernel.clone() else {
-            self.say_problem(Word::NotDone, Word::PluginsNotRunning.text(lang), cx);
-            return;
-        };
-        let runs = self.known.facts.card(&plugin).is_some_and(|card| supports_runtime(card.runtime));
-        let Some(entry) = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
-        let Some(block) = entry.values.blocks.iter().find(|block| block.id == id && block.kind == BlockKind::Action) else { return };
-        if !runs || !entry.values.running || entry.values.busy.contains_key(&id) {
-            return;
-        }
-        let command = block.command.clone();
-        let watched = entry.settings.iter()
-            .any(|field| field.key == block.result_from && field.kind != SettingKind::Password);
-        entry.values.busy.insert(id.clone(), true);
-        self.fill(window, cx);
-        cx.spawn_in(window, async move |this, cx| {
-            let done = kernel.command(&plugin, &command, None).await.is_ok();
-            let _ = this.update_in(cx, |this, window, cx| {
-                if let Some(entry) = this.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) {
-                    entry.values.busy.remove(&id);
-                    entry.values.results.insert(id, done);
-                }
-                if watched {
-                    this.reload(cx);
-                }
-                this.fill(window, cx);
-            });
-        }).detach();
-    }
-
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
         self.say_problem_of("", what, why, cx);
     }
@@ -150,9 +124,13 @@ impl FreshSettings {
     pub(super) fn say_problem_of(&mut self, name: &str, what: Word, why: &str, cx: &mut Context<Self>) {
         let lang = app_kit::Theme::of(cx).lang;
         let what = what.text(lang);
+        let cleaned = || {
+            let home = std::env::var("HOME").ok().or_else(|| std::env::var("USERPROFILE").ok());
+            app_kernel::redacted(why.trim(), home.as_deref()).into()
+        };
         self.problem = Some(Problem {
             what: if name.is_empty() { what.into() } else { format!("{name} · {what}").into() },
-            why: in_words(why).map_or_else(|| why.trim().to_owned().into(), |word| word.shared(lang)),
+            why: in_words(why).map_or_else(cleaned, |word| word.shared(lang)),
             is_note: false,
         });
         cx.notify();
@@ -170,7 +148,7 @@ impl FreshSettings {
         self.writing = cx.spawn(async move |this, cx| {
             before.await;
             let written = cx.background_spawn(async move { writes.next(source.as_ref()) }).await;
-            let _ = this.update(cx, |this, cx| match written {
+            this.try_update(cx, |this, cx| match written {
                 Ok(None) => {}
                 Ok(Some(aside)) => this.say_problem(Word::SetAside, &aside.display().to_string(), cx),
                 Err(why) => {
@@ -197,15 +175,20 @@ impl FreshSettings {
         self.writing = cx.spawn_in(window, async move |this, cx| {
             before.await;
             if let Ok(result) = answer.await {
-                let _ = this.update_in(cx, |this, window, cx| reply(this, result, window, cx));
+                this.try_update_in(cx, |this, window, cx| reply(this, result, window, cx));
             }
         }).shared();
     }
 
     pub(super) fn hear(&mut self, form: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         if form != &self.form { return; }
+        if matches!(event, FormEvent::Change { key, .. } if key == super::appearance::SECONDS) {
+            if self.at == pages::MATERIAL {
+                self.appearance_event(event, window, cx);
+            }
+            return;
+        }
         if pages::is_notices(&self.at) {
-            self.page_heard(event);
             self.notice_event(event, window, cx);
         } else if pages::plugin_of(&self.at).is_none() {
             self.body_event(event, window, cx);
@@ -220,8 +203,14 @@ impl FreshSettings {
     pub(super) fn note_typed(&mut self, form: &Entity<Form>, event: &FormTyped, window: &mut Window, cx: &mut Context<Self>) {
         if form != &self.form { return; }
         if event.key == super::appearance::SECONDS {
-            if pages::is_look(&self.at) {
-                self.appearance.typed(event, &self.known.look);
+            if self.at == pages::MATERIAL {
+                self.seconds_typed(event, window, cx);
+            }
+            return;
+        }
+        if home::is_size_field(&event.key) {
+            if pages::is_size(&self.at) {
+                self.note_size_typed(event);
             }
             return;
         }
@@ -235,6 +224,8 @@ impl FreshSettings {
                     None => self.plugin_form.typed.remove(&event.key),
                 };
                 self.plugin_typed(event, cx);
+            } else {
+                self.plugin_form.table_drafts = self.plugin_edit.preview_tables(&self.known.facts.entries);
             }
             if before != self.plugin_edit.has_input(&event.key) && self.options_watch(&event.key) {
                 self.fill(window, cx);
@@ -246,6 +237,7 @@ impl FreshSettings {
         if pages::is_look(&self.at) {
             self.send_look_typed(window, cx);
         }
+        self.send_size_typed(window, cx);
         self.take_topic_typed();
         self.send_plugin_typed(window, cx);
     }
@@ -261,6 +253,7 @@ impl FreshSettings {
         }
         self.check_tables();
         self.show_tables();
+        self.plugin_form.table_drafts = self.plugin_edit.preview_tables(&self.known.facts.entries);
         let lang = app_kit::Theme::of(cx).lang;
         let mut made = FormSpec::default();
         if let Some(plugin) = pages::plugin_of(&self.at) {
@@ -271,6 +264,11 @@ impl FreshSettings {
                 section.title = SharedString::default();
             }
             self.plugin_fields(&mut made, lang);
+            made.search = made.sections.iter()
+                .flat_map(|section| &section.fields)
+                .filter(|field| !matches!(field.control, app_kit::form::Control::Group { .. }) && !field.key.starts_with(' '))
+                .count() > 16;
+            self.actions.show(&mut made, &self.known.facts, &self.form, lang);
         } else if pages::is_notices(&self.at) {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
             made.sections = notices::on_page(self.notices.sections(&self.known.notices, lang), &self.at, lang);
@@ -278,6 +276,7 @@ impl FreshSettings {
             made = spec;
             self.show_worn_colors(&mut made.sections, cx);
         }
+        self.keep_seconds(&mut made, window, cx);
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
         self.plugin_form.mount.respec(&self.form, made, &self.known.facts.entries, lang, window, cx);
@@ -288,18 +287,61 @@ impl FreshSettings {
             self.tend_tables(window, cx);
             self.tend_secrets(window, cx);
         }
+        self.resume_seconds(window, cx);
     }
 
-    pub(super) fn rest(&mut self, cx: &App) -> impl FnOnce() + Send + 'static + use<> {
+    pub fn on_flush(&mut self, report: impl FnOnce(Shared<Task<()>>, &mut App) + 'static) {
+        self.on_flush = Some(Box::new(report));
+    }
+
+    pub fn drain_close(&mut self, cx: &mut App) -> Shared<Task<()>> {
+        self.issues = None;
+        let pending = self.stage.take_pending();
+        self.drain_with(pending, cx)
+    }
+
+    pub(super) fn drain_with(&mut self, pending: Option<home::Pending>, cx: &mut App) -> Shared<Task<()>> {
+        self.plugin_form.options.cancel_removals();
+        let pushed = self.enqueue_rest(cx);
+        if let Some(existing) = &self.flushing && !pushed && pending.is_none() {
+            return existing.clone();
+        }
+        let prev = self.flushing.take();
+        let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
+        let work = cx.background_executor().spawn(async move {
+            writes.rest(source.as_ref());
+            drop(pending);
+        });
+        let task = match prev {
+            Some(prev) => cx.spawn(async move |_| {
+                prev.await;
+                work.await;
+            }).shared(),
+            None => work.shared(),
+        };
+        self.flushing = Some(task.clone());
+        task
+    }
+
+    fn enqueue_rest(&mut self, cx: &App) -> bool {
+        let before = self.writes.pushed();
         if let Some(write) = self.appearance.rest(&self.known.look) {
             self.writes.push(write);
         }
+        if let Some(write) = self.take_size_rest() {
+            self.writes.push(write);
+        }
         self.finish_plugin_edits();
-        self.finish_secrets(cx);
+        if !self.flushed_secrets {
+            self.flushed_secrets = true;
+            self.finish_secrets(cx);
+        }
+        if let Some(heading) = self.heading.take() {
+            self.sizes.finish_heading(heading.to(), heading.spot().cloned());
+        }
         if let Some(write) = self.sizes.rest(SIZES, &self.kept) {
             self.writes.push(write);
         }
-        let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
-        move || writes.rest(source.as_ref())
+        self.writes.pushed() != before
     }
 }

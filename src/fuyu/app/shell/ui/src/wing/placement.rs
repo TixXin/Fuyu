@@ -144,6 +144,7 @@ impl SideWing {
     }
 
     pub fn screens_changed(&mut self, cx: &mut Context<Self>) {
+        self.reset_frame();
         self.retry_failed();
         self.handle.at = None;
         self.drawer.at = None;
@@ -171,6 +172,9 @@ impl SideWing {
             self.ground = self.eyes.ground(self.edge);
         }
         let open = self.on && self.is_open();
+        if !open || !self.visible() {
+            self.fallback = None;
+        }
         if open {
             self.park(Which::Handle, cx);
             if self.settings.side(self.edge).pinned && self.handle.made.is_some() {
@@ -178,15 +182,15 @@ impl SideWing {
             }
             self.leaving = None;
         } else {
+            self.cancel_arrival();
             self.park(Which::Drawer, cx);
             if self.on && self.drawer.made.is_some() && self.leaving.is_none() {
                 self.leave_later(cx);
             }
         }
-        if !open || !self.visible() {
-            self.wants_keyboard = false;
-        }
         if !self.visible() {
+            self.reset_frame();
+            self.wants_keyboard = false;
             self.view.forget_pointer();
             self.grab = None;
         }
@@ -222,9 +226,7 @@ impl SideWing {
             self.pieces = None;
             self.leaving = None;
         }
-        if self.wants_keyboard {
-            self.take_keyboard();
-        }
+        self.keyboard_after_placement();
         self.watch(cx);
         self.wait(cx);
         cx.notify();
@@ -302,6 +304,9 @@ impl SideWing {
     }
 
     fn send(&mut self, which: Which, work: Placement, panel: &Panel, cx: &mut Context<Self>) {
+        if which == Which::Drawer {
+            self.loan = None;
+        }
         let pane = self.pane_mut(which);
         let Some(window) = pane.window() else { return };
         if pane
@@ -351,9 +356,7 @@ impl SideWing {
                 pane.outlines = outlines;
                 self.mark_shown(which);
                 self.report_page(cx);
-                if self.wants_keyboard {
-                    self.take_keyboard();
-                }
+                self.keyboard_after_placement();
                 self.watch(cx);
                 self.wait(cx);
                 cx.notify();
@@ -387,8 +390,8 @@ impl SideWing {
             top: at.top as f32,
             width: at.width as f32,
             height: at.height as f32,
-            top_radius: radius,
-            bottom_radius: radius,
+            radii: [radius; 4],
+            flush: false,
             shoulder: 0.0,
             exponent: 2.0,
         })

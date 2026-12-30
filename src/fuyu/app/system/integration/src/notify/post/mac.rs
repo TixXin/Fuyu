@@ -2,6 +2,7 @@ mod delegate;
 mod image;
 
 use std::{
+    collections::HashSet,
     hash::{DefaultHasher, Hash, Hasher},
     ptr::NonNull,
     sync::{Arc, Mutex, PoisonError, mpsc},
@@ -18,7 +19,7 @@ use objc2::{
 };
 use objc2_foundation::{NSArray, NSBundle, NSError, NSSet, NSString};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent,
+    UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
     UNNotificationAction, UNNotificationActionOptions, UNNotificationCategory,
     UNNotificationCategoryOptions, UNNotificationInterruptionLevel, UNNotificationRequest,
     UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
@@ -241,6 +242,22 @@ impl Native for System {
             let center = permission_center()?;
             take_back(&center, tag);
             Ok(())
+        })
+    }
+
+    fn present(&self) -> Result<HashSet<String>> {
+        autoreleasepool(|_| {
+            let center = permission_center()?;
+            let (tx, rx) = mpsc::channel::<HashSet<String>>();
+            let handler = RcBlock::new(move |shown: NonNull<NSArray<UNNotification>>| {
+                let shown = unsafe { shown.as_ref() }.iter();
+                let ids = shown.map(|one| one.request().identifier().to_string());
+                let tags = ids.filter_map(|id| id.strip_prefix(OURS).map(str::to_owned));
+                let _ = tx.send(tags.collect());
+            });
+            center.getDeliveredNotificationsWithCompletionHandler(&handler);
+            rx.recv_timeout(WAIT)
+                .map_err(|_| Error::timeout("delivered notifications"))
         })
     }
 }

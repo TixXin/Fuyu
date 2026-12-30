@@ -186,14 +186,19 @@ pub(crate) fn probe_file(file: &Stamp) -> Result<(u32, u32, Format)> {
     probe(BufReader::new(input))
 }
 
-pub(crate) fn decode(bytes: &Arc<Vec<u8>>) -> Result<RgbaImage> {
-    let (decoder, _, orientation) = open(Cursor::new(Held(Arc::clone(bytes))))?;
+pub(crate) fn decode_raw(bytes: Arc<Vec<u8>>) -> Result<(DynamicImage, Orientation)> {
+    let (decoder, _, orientation) = open(Cursor::new(Held(bytes)))?;
     let (width, height) = decoder.dimensions();
     check_size(width.into(), height.into())?;
     if decoder.total_bytes() > MAX_DECODED * 2 {
         return Err(too_large());
     }
-    let mut picture = DynamicImage::from_decoder(decoder).map_err(refused)?;
+    let picture = DynamicImage::from_decoder(decoder).map_err(refused)?;
+    Ok((picture, orientation))
+}
+
+pub(crate) fn decode(bytes: &Arc<Vec<u8>>) -> Result<RgbaImage> {
+    let (mut picture, orientation) = decode_raw(Arc::clone(bytes))?;
     picture.apply_orientation(orientation);
     Ok(picture.into_rgba8())
 }

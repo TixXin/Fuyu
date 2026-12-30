@@ -9,7 +9,12 @@ use tokio::{sync::watch, time::Instant};
 
 use crate::{Kernel, Package, lock, shared::Shared, unit::Msg};
 
+mod banner_rows;
+mod body;
+mod line;
 mod trail_stamp;
+pub(crate) use body::BodyCard;
+pub(crate) use line::{LineExpiry, LinePublisher};
 pub use trail_stamp::TrailStamp;
 
 #[derive(Debug, Clone)]
@@ -26,6 +31,8 @@ struct Stored {
     acted: bool,
     pending: Weak<Reservation>,
     answer_owner: Weak<Package>,
+    has_body: bool,
+    line: Option<Box<LinePublisher>>,
     presses: Box<[(Action, String)]>,
     trail: Option<Box<trail_stamp::StoredTrail>>,
     content: Arc<RawValue>,
@@ -175,15 +182,16 @@ pub(crate) fn button_action(button: view::Button) -> Option<(Action, String)> {
     (!button.disabled && !button.busy && !button.on.is_empty()).then_some((button.on, button.seal))
 }
 
-fn banner_presses(surface: &Surface, content: &RawValue) -> Box<[(Action, String)]> {
+fn banner_presses(surface: &Surface, content: &RawValue) -> (Box<[(Action, String)]>, bool) {
     if surface.point != Point::Banner || content.get().len() > view::BYTE_LIMIT {
-        return Box::default();
+        return Default::default();
     }
-    let Ok(banner) = serde_json::from_str::<view::Banner>(content.get()) else { return Box::default() };
+    let Ok(banner) = serde_json::from_str::<view::Banner>(content.get()) else { return Default::default() };
     let body = !banner.on.is_empty() && !is_request(&banner);
-    banner.buttons.into_iter().filter_map(button_action)
+    let presses = banner.buttons.into_iter().filter_map(button_action)
         .chain(body.then_some((banner.on, String::new())))
-        .collect()
+        .collect();
+    (presses, banner.content.is_some())
 }
 
 impl AnswerTicket {
@@ -292,7 +300,19 @@ impl Board {
         by_user: bool,
         answer_owner: Weak<Package>,
     ) -> Result<Option<u64>, (u64, String)> {
-        let presses = banner_presses(surface, &content);
+        self.store(plugin, surface, content, run, by_user, (answer_owner, None))
+    }
+
+    fn store(
+        &self,
+        plugin: &Arc<str>,
+        surface: &Surface,
+        content: Arc<RawValue>,
+        run: u64,
+        by_user: bool,
+        (answer_owner, line): (Weak<Package>, Option<Box<LinePublisher>>),
+    ) -> Result<Option<u64>, (u64, String)> {
+        let (presses, has_body) = banner_presses(surface, &content);
         let trail = (surface.point == Point::Collapsed).then(|| trail_stamp::action(&content));
         let mut table = lock(&self.0);
         let key = (Arc::clone(plugin), surface.clone());
@@ -331,6 +351,8 @@ impl Board {
                 acted: false,
                 pending: Weak::new(),
                 answer_owner,
+                has_body,
+                line,
                 presses,
                 trail,
                 content,
@@ -383,7 +405,8 @@ impl Board {
         let there = table.all.get_mut(&(Arc::clone(plugin), surface.clone()));
         let same = there.filter(|stored| {
             stored.content.get() == content.get()
-                && (stored.presses.is_empty() || package.is_some_and(|now| stored.answer_owner.ptr_eq(&Arc::downgrade(now))))
+                && ((!stored.has_body && stored.presses.is_empty())
+                    || package.is_some_and(|now| stored.answer_owner.ptr_eq(&Arc::downgrade(now))))
         });
         same.map(|stored| stored.run = run).is_some()
     }

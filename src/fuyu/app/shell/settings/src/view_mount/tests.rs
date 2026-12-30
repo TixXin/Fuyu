@@ -1,12 +1,17 @@
 mod fixture;
 mod read_owner;
+mod edit_request;
+
+use std::collections::HashMap;
 
 use app_kernel::{Status, Why};
+use app_kit::form::{FormTyped, Value};
 use fuyu_api::PluginRuntime::{Node, Rust};
-use gpui::{TestAppContext, VisualTestContext, WindowHandle, px, size};
+use gpui::{SharedString, TestAppContext, VisualTestContext, WindowHandle, px, size};
 use serde_json::json;
 
 use super::{FormAction, Lang, Rc};
+use crate::spec;
 use fixture::{ID, KEY, Page, World, close, done, finish, start};
 
 fn deliver(world: &World, page: WindowHandle<Page>, cx: &mut TestAppContext) {
@@ -356,4 +361,59 @@ fn an_explicit_host_reloads_a_view_without_attaching_preview_values(cx: &mut Tes
         assert!(world.mounted.borrow().iter().all(|(_, value)| value.is_null()));
         close(page, cx);
     }
+}
+
+#[gpui::test]
+fn reopening_a_window_transfers_edit_ownership_to_the_new_slot(cx: &mut TestAppContext) {
+    let world = World::new(cx, Rust);
+    let a = world.open(cx, false);
+    let first = start(a, cx);
+    let node = world.runtime.block_on(first.render).unwrap();
+    finish(a, cx, &first.load, Some(node));
+    assert!(a.update(cx, |page, _, _| page.slot().unwrap().accepts_edit()).unwrap());
+
+    let b = world.open(cx, false);
+    let second = start(b, cx);
+    let node = world.runtime.block_on(second.render).unwrap();
+    finish(b, cx, &second.load, Some(node));
+    assert!(a.update(cx, |page, _, _| page.slot().unwrap().accepts_edit()).unwrap());
+    assert!(!b.update(cx, |page, _, _| page.slot().unwrap().accepts_edit()).unwrap());
+
+    close(a, cx);
+    assert!(b.update(cx, |page, _, _| page.slot().unwrap().accepts_edit()).unwrap());
+    close(b, cx);
+
+    let c = world.open(cx, false);
+    let third = start(c, cx);
+    let node = world.runtime.block_on(third.render).unwrap();
+    finish(c, cx, &third.load, Some(node));
+    assert!(c.update(cx, |page, _, _| page.slot().unwrap().accepts_edit()).unwrap());
+    close(c, cx);
+}
+
+#[gpui::test]
+fn table_cell_form_typed_redraws_preview_with_draft(cx: &mut TestAppContext) {
+    let world = World::new(cx, Rust);
+    world.put("table-preview", Rust, &format!(
+        "id = \"{ID}\"\n\
+        points = [{{kind=\"settings.page/v2\", id=\"sample\", title={{zh=\"预览\", en=\"Preview\"}}}}]\n\
+        settings = [{{key=\"hosts\", kind=\"list\", id_key=\"id\", default=[{{id=\"a\", name=\"one\"}}], item_fields=[{{key=\"id\", kind=\"text\", default=\"\", title={{zh=\"ID\", en=\"ID\"}}}}, {{key=\"name\", kind=\"text\", default=\"\", title={{zh=\"名称\", en=\"Name\"}}}}], title={{zh=\"主机\", en=\"Hosts\"}}}}]\n\
+        settings_blocks = [{{id=\"swatch\", kind=\"preview\", view_id=\"sample\", watch=[\"hosts\"], height=160}}]"
+    ));
+    let page = world.open(cx, true);
+    world.mounted(cx, 1);
+    let mut drafts = HashMap::new();
+    drafts.insert(spec::key(ID, "hosts"), json!([{"id": "a", "name": "edited"}]));
+    page.update(cx, |page, _, _| {
+        let preview = page.view().with_tables(&drafts).preview(&page.entries[0], &page.entries[0].values.blocks[0]);
+        assert_eq!(preview.unwrap()["hosts"][0]["name"], json!("edited"));
+    }).unwrap();
+    let before = page.update(cx, |page, _, _| page.requests.len()).unwrap();
+    page.update(cx, |page, _, cx| {
+        let key: SharedString = format!("record {} 1:a name", spec::key(ID, "hosts")).into();
+        page.form.update(cx, |_, cx| cx.emit(FormTyped { key, value: Some(Value::Text("edited".into())) }));
+    }).unwrap();
+    cx.run_until_parked();
+    assert!(page.update(cx, |page, _, _| page.requests.len()).unwrap() > before);
+    close(page, cx);
 }

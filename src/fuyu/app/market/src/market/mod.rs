@@ -32,6 +32,7 @@ pub use kept::{Chosen, FOLDER};
 pub use offer::{Offer, OfferError, OfferedShelf};
 pub use place::Place;
 pub use putting::Agreed;
+pub use putting::ticket::{OfferOutcome, OfferStop, OfferTicket, StopStatus};
 pub use runtime::NodeCache;
 pub use shelf::{Item, Shelf, State};
 pub use sign::{Key, Trust};
@@ -101,6 +102,7 @@ struct Now {
     known: BTreeMap<String, Known>,
     chosen: Chosen,
     doing: BTreeMap<String, Doing>,
+    cancels: BTreeMap<String, Arc<putting::Stop>>,
     retrying: BTreeSet<String>,
     using_node: BTreeSet<String>,
     node_failures: BTreeMap<String, crate::node::Failure>,

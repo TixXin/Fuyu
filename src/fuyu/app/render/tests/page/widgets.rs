@@ -10,6 +10,8 @@ use serde_json::json;
 
 use crate::support::{Seen, act, set, show};
 
+mod menu;
+
 fn middle(cx: &mut VisualTestContext, role: Role, label: &str) -> gpui::Point<gpui::Pixels> {
     let bounds = cx.need(role, label).bounds().expect("a drawn node has bounds");
     let scale = cx.update(|window, _| f64::from(window.scale_factor()));

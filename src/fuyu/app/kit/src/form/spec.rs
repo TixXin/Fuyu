@@ -101,7 +101,9 @@ impl Control {
             }
             (Self::AutoColor { value } | Self::Limited { value, .. }, Value::Text(new)) => *value = new.clone(),
             (Self::Files { paths, .. }, Value::Many(new)) => *paths = new.clone(),
-            (Self::Files { paths, .. }, Value::Text(new)) => *paths = vec![new.clone()],
+            (Self::Files { paths, .. }, Value::Text(new)) => {
+                *paths = (!new.is_empty()).then(|| new.clone()).into_iter().collect();
+            }
             (Self::Secret { kept, .. }, Value::Text(new)) => *kept = !new.is_empty(),
             (Self::Switches { options, on, .. }, Value::Many(new)) => {
                 *on = new.clone();
@@ -164,11 +166,17 @@ pub struct Field {
     pub go: SharedString,
     pub icon: Option<IconSource>,
     pub inherited: Option<Hsla>,
+    pub max_length: usize,
 }
 
 impl Field {
     pub fn new(key: impl Into<SharedString>, title: impl Into<SharedString>, control: Control) -> Self {
-        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), wrong: SharedString::default(), new: false, beside: false, go: SharedString::default(), icon: None, inherited: None }
+        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), wrong: SharedString::default(), new: false, beside: false, go: SharedString::default(), icon: None, inherited: None, max_length: 0 }
+    }
+
+    pub fn max_length(mut self, max: usize) -> Self {
+        self.max_length = max;
+        self
     }
 
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {

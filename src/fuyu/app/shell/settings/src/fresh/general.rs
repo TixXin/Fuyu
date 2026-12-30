@@ -14,10 +14,11 @@ use app_kit::{
 use app_shell_core::settings::Language;
 use gpui::{AnyElement, Context, FocusHandle, SharedString, Window};
 
+pub(super) use self::restoration::copy::title as restoration_title;
 pub(super) use self::save::{Change, Setting};
 use self::save::{Outcome, Receipt};
 use super::{FreshSettings, known::Known, undo::UndoOf};
-use crate::{AtLogin, SaveId, SaveRequest, Word, language, pages::GENERAL, startup};
+use crate::{AtLogin, SaveId, SaveOutcome, SaveRequest, Word, language, pages::GENERAL, startup};
 
 pub(super) const SHOW: &str = "show-island";
 
@@ -31,9 +32,13 @@ fn unread(key: &'static str, title: Word, help: Word, lang: Lang) -> Field {
 }
 
 pub(super) fn sections(known: &Known, lang: Lang) -> Vec<Section> {
+    sections_with(known, true, lang)
+}
+
+fn sections_with(known: &Known, has_login_backend: bool, lang: Lang) -> Vec<Section> {
     let mut startup = Section {
         title: Word::StartupDisplay.shared(lang),
-        fields: vec![login::field(known.facts.at_login, lang)],
+        fields: vec![login::field(known.facts.at_login, has_login_backend, lang)],
         ..Section::default()
     };
     let help = if known.island_off && cfg!(target_os = "macos") {
@@ -106,8 +111,8 @@ impl General {
         self.pending.contains(key) || self.outstanding.contains(key)
     }
 
-    pub(super) fn sections(&self, known: &Known, lang: Lang) -> Vec<Section> {
-        let mut groups = sections(known, lang);
+    pub(super) fn sections(&self, known: &Known, has_login_backend: bool, lang: Lang) -> Vec<Section> {
+        let mut groups = sections_with(known, has_login_backend, lang);
         for field in groups.iter_mut().flat_map(|section| &mut section.fields) {
             if field.key == startup::KEY {
                 if self.awaiting_approval && known.facts.at_login == Some(AtLogin::Blocked) {
@@ -156,6 +161,14 @@ impl General {
         });
     }
 
+    fn push_older(&mut self, prior: Change) {
+        if self.older.len() >= super::undo::MOST {
+            let excess = self.older.len() + 1 - super::undo::MOST;
+            self.older.drain(0..excess);
+        }
+        self.older.push(prior);
+    }
+
     fn received(&mut self, change: Change, receipt: Receipt, known: &mut Known) {
         self.pending.remove(change.to.key());
         let result = receipt.apply(change.to, known);
@@ -169,7 +182,9 @@ impl General {
         {
             self.undo = None;
         } else if saved && !change.undo {
-            self.older.extend(self.undo.take());
+            if let Some(prior) = self.undo.take() {
+                self.push_older(prior);
+            }
             self.undo = change.reverse();
         }
         self.reconcile(known);
@@ -194,6 +209,9 @@ impl FreshSettings {
                 if key == startup::KEY && !matches!(self.known.facts.at_login, Some(AtLogin::On | AtLogin::Off)) {
                     return;
                 }
+                if self.intercept_confirm(key, value, window, cx) {
+                    return;
+                }
                 if let Some(to) = Setting::from_field(key, value)
                     && let Some(from) = to.current(&self.known)
                 {
@@ -201,6 +219,12 @@ impl FreshSettings {
                 }
             }
             _ => {}
+        }
+    }
+
+    pub(in crate::fresh) fn apply_hide_island(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(from) = Setting::Show(false).current(&self.known) {
+            self.save_general(Change { from, to: Setting::Show(false), undo: false }, window, cx);
         }
     }
 
@@ -217,31 +241,50 @@ impl FreshSettings {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.queue_general(change, retry, None, window, cx);
+    }
+
+    pub(super) fn queue_general(
+        &mut self,
+        change: Change,
+        retry: Option<&SaveId>,
+        batch: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let key = change.to.key();
         if change.from.current(&self.known) != Some(change.from) || change.target().is_none() {
-            return;
+            return false;
+        }
+        if batch.is_some() && (self.general.reading.contains(key) || self.general.saving(key)) {
+            return false;
         }
         if key == startup::KEY && (self.general.login.is_some() || self.source.login_saves().is_some()) {
-            self.submit_login(change, retry, window, cx);
-            return;
+            let checked = batch.is_some() || change.undo || retry.is_some();
+            let sent = self.submit_login(change, retry, batch, checked, window, cx);
+            return batch.is_some() && sent;
         }
         if change.from == change.to || self.general.saving(key) {
-            return;
+            return false;
         }
         let registration = match &mut self.issues {
             Some(review) => {
                 let Some(request) = review.register(change, retry, None) else {
                     self.reload(cx);
-                    return;
+                    return false;
                 };
                 Some(request)
             }
-            None if retry.is_some() => return,
+            None if retry.is_some() => return false,
             None => None,
         };
         let id = registration.as_ref().map(SaveRequest::id);
         let retrying = retry.is_some();
-        let request = self.start_general(change, window, cx);
+        let request = if batch.is_some() {
+            self.mark_general_pending(key, window, cx)
+        } else {
+            self.start_general(change, window, cx)
+        };
         let kept = self.kept.clone();
         self.save(
             move |source| {
@@ -254,7 +297,27 @@ impl FreshSettings {
             move |this, receipt, window, cx| {
                 if let Some(id) = &id && !this.issues.as_ref().is_some_and(|review| review.current(id, change)) {
                     this.general.pending.remove(key);
+                    if let Some(batch) = batch {
+                        this.general_reply(batch, change, SaveOutcome::Unknown, None, cx);
+                    }
                     this.reload(cx);
+                    return;
+                }
+                if let Some(batch) = batch {
+                    let outcome = receipt.outcome(change);
+                    this.general.pending.remove(key);
+                    receipt.apply(change.to, &mut this.known);
+                    if outcome == SaveOutcome::Saved || change.from.current(&this.known) != Some(change.from) {
+                        this.general.undo.take_if(|undo| undo.to.key() == key);
+                        this.general.older.retain(|undo| undo.to.key() != key);
+                        this.general.notices.retain(|notice| notice.change.to.key() != key);
+                    }
+                    this.general.reconcile(&this.known);
+                    this.general_reply(batch, change, outcome, id, cx);
+                    if this.at == GENERAL {
+                        this.fill(window, cx);
+                    }
+                    this.panels.look_again(cx);
                     return;
                 }
                 let locate = !retrying && this.changes == request;
@@ -263,13 +326,18 @@ impl FreshSettings {
             window,
             cx,
         );
+        true
     }
 
     fn start_general(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) -> u64 {
         if change.undo {
             self.undid(UndoOf::Page);
         }
-        self.general.pending.insert(change.to.key());
+        self.mark_general_pending(change.to.key(), window, cx)
+    }
+
+    fn mark_general_pending(&mut self, key: &'static str, window: &mut Window, cx: &mut Context<Self>) -> u64 {
+        self.general.pending.insert(key);
         self.changes += 1;
         if self.at == GENERAL {
             self.fill(window, cx);
@@ -303,7 +371,7 @@ impl FreshSettings {
                 self.point_general(key, cx);
             }
         }
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         cx.notify();
     }
 

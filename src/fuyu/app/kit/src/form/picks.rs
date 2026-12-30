@@ -192,11 +192,27 @@ impl Form {
         let over = theme.colors.accent;
         let shown = paths.iter().map(|path| div().w_full().child(path.clone()));
         div().id("files").w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
+            .p(unit(1.0))
+            .rounded(theme.radius(Radius::Medium))
+            .border_1()
+            .border_color(gpui::transparent_black())
             .when(!off, |made| made
+                .can_drop(move |dragged, _, _| dragged.downcast_ref::<ExternalPaths>().is_some_and(|paths| {
+                    if multiple {
+                        paths.paths().iter().any(|path| takes(path, folder))
+                    } else {
+                        paths.paths().first().is_some_and(|path| takes(path, folder))
+                    }
+                }))
                 .drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(over))
                 .on_drop(move |paths: &ExternalPaths, _, cx| {
-                    let paths: Vec<_> = paths.paths().iter().take(if multiple { usize::MAX } else { 1 })
-                        .map(|path| path.to_string_lossy().into_owned().into()).collect();
+                    let paths: Vec<_> = if multiple {
+                        paths.paths().iter().filter(|path| takes(path, folder))
+                            .map(|path| path.to_string_lossy().into_owned().into()).collect()
+                    } else {
+                        paths.paths().first().filter(|path| takes(path, folder))
+                            .map(|path| path.to_string_lossy().into_owned().into()).into_iter().collect()
+                    };
                     if !paths.is_empty() {
                         let _ = this.update(cx, |_, cx| cx.emit(FormAction::Paths { key: key.clone(), paths }));
                     }

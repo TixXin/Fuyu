@@ -30,14 +30,18 @@ impl Source {
         let Some(item) = board.layout.items.get(target.index()) else {
             return false;
         };
+        self.current_for(board, &item.plugin, &item.widget)
+    }
+
+    pub(super) fn current_for(&self, board: &Board, plugin: &str, widget: &str) -> bool {
         if !board.is_ready
             || self.check.is_some() != board.menu_sources.current.is_some()
-            || self.missing != board.kind(&item.plugin, &item.widget).is_none()
+            || self.missing != board.kind(plugin, widget).is_none()
         {
             return false;
         }
         let Some(check) = &self.check else { return true };
-        match check(&item.plugin, &item.widget, self.missing) {
+        match check(plugin, widget, self.missing) {
             WidgetSource::SamePackage => !self.missing,
             WidgetSource::Missing => self.missing,
             WidgetSource::Unknown => false,

@@ -1,16 +1,17 @@
 mod corner;
-mod dock;
+pub(crate) mod dock;
 mod foot;
 mod grips;
+mod keys;
 mod shine;
 mod stuck;
 mod wall;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
+use gpui::{AnyElement, App, Bounds, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
 
-use crate::{control::{Choose, Press, Tip}, popup::{notify_later, watch_bounds}, theme::{Theme, scope, unit}, tween::Tween};
+use crate::{control::{Choose, Press, Ring, Tip, plain_key, step_index}, popup::{notify_later, watch_bounds}, shortcut, theme::{Theme, lively, scope, unit}, tween::Tween};
 
 use corner::Corner;
 use dock::Dock;
@@ -77,7 +78,7 @@ pub struct DeskCard {
     picture: Option<Picture>,
     spot: Option<Spot>,
     marks: Vec<Mark>,
-    pulls: Option<(Bounds<Pixels>, OnPull)>,
+    pulls: Option<(Bounds<Pixels>, bool, OnPull)>,
     foot: Option<OnFoot>,
     above: Option<AnyElement>,
     hint: Option<Hint>,
@@ -87,6 +88,7 @@ pub struct DeskCard {
     picked: SharedString,
     on_pick: Option<Choose<SharedString>>,
     corner: Option<Corner>,
+    lead: Option<AnyElement>,
 }
 
 impl DeskCard {
@@ -95,7 +97,7 @@ impl DeskCard {
     pub const ABOVE: f32 = 30.0;
 
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
-        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, above: None, hint: None, back: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None, corner: None }
+        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, above: None, hint: None, back: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None, corner: None, lead: None }
     }
 
     pub fn wall(mut self, wall: Wall) -> Self {
@@ -128,7 +130,14 @@ impl DeskCard {
     }
 
     pub fn pulls(mut self, at: Bounds<Pixels>, pull: impl Fn(Pull, &mut Window, &mut App) + 'static) -> Self {
-        self.pulls = Some((at, Rc::new(pull)));
+        self.pulls = Some((at, true, Rc::new(pull)));
+        self
+    }
+
+    pub fn pull_bottom(mut self, bottom: bool) -> Self {
+        if let Some((_, keep, _)) = &mut self.pulls {
+            *keep = bottom;
+        }
         self
     }
 
@@ -142,8 +151,20 @@ impl DeskCard {
         self
     }
 
+    pub fn lead(mut self, child: Option<AnyElement>) -> Self {
+        self.lead = child;
+        self
+    }
+
     pub fn corner(mut self, stamp: u64, child: Option<AnyElement>) -> Self {
-        self.corner = Some(Corner { stamp, child });
+        self.corner = Some(Corner { stamp, child, idle: None });
+        self
+    }
+
+    pub fn corner_rest(mut self, idle: Option<AnyElement>) -> Self {
+        if let Some(corner) = &mut self.corner {
+            corner.idle = idle;
+        }
         self
     }
 
@@ -178,9 +199,26 @@ impl DeskCard {
     }
 }
 
+fn with_arrow_entry(child: impl IntoElement, handles: &[FocusHandle]) -> AnyElement {
+    let (Some(first), Some(last)) = (handles.first(), handles.last()) else { return child.into_any_element() };
+    let (first, last) = (first.clone(), last.clone());
+    div().absolute().inset_0()
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            let target = match plain_key(event) {
+                Some("down") => &first,
+                Some("up") => &last,
+                _ => return,
+            };
+            cx.stop_propagation();
+            window.focus(target, cx);
+        })
+        .child(child)
+        .into_any_element()
+}
+
 impl RenderOnce for DeskCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, back, glow, options, picked, on_pick, corner } = self;
+        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, back, glow, options, picked, on_pick, corner, lead } = self;
         let around = Theme::of(cx);
         let seen = window.use_keyed_state((id.clone(), "size"), cx, |_, _| None::<Size<Pixels>>);
         let size = *seen.read(cx);
@@ -200,44 +238,60 @@ impl RenderOnce for DeskCard {
             let theme = worn.update(cx, |worn, cx| worn.wear(theme, window, cx));
             div().absolute().inset_0().child(scope(theme, div().size_full().child(inside)).still())
         });
-        let spot = spot.map(|Spot { at, name, press }| {
-            div()
-                .id("spot")
-                .role(Role::Button)
-                .aria_label(name.clone())
-                .absolute()
-                .left(at.left())
-                .top(at.top())
-                .w(at.size.width)
-                .h(at.size.height)
-                .cursor_pointer()
-                .on_click(move |_, window, cx| press(window, cx))
+        let interactive = lively(cx) && !shortcut::is_measuring(window, cx);
+        let can_pick = interactive && on_pick.is_some() && options.windows(2).any(|pair| pair[0].0 != pair[1].0);
+        let spot = spot.filter(|_| interactive).and_then(|mut spot| {
+            if let Some(size) = size {
+                spot.at = spot.at.intersect(&Bounds::new(Default::default(), size));
+            }
+            (!spot.at.is_empty()).then_some(spot)
         });
+        let tab_marks = spot.is_none() && !can_pick;
+        let mut handles = Vec::new();
+        let mut button = |key: SharedString, spot: Spot| {
+            let focus = window.use_keyed_state((id.clone(), key.clone()), cx, |_, cx| cx.focus_handle());
+            let handle = focus.read(cx).clone().tab_stop(tab_marks);
+            handles.push(handle.clone());
+            keys::button(key, spot, cx)
+                .track_focus(&handle)
+                .ring(&around)
+                .capture_key_down(|event, window, cx| {
+                    if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                })
+        };
+        let (body, overlay) = if can_pick { (None, spot) } else { (spot, None) };
+        let overlay = overlay.map(|spot| button("spot".into(), spot).rounded(unit(ROUND)).into_any_element());
         let wash = around.wash(crate::Tone::Accent);
-        let marks = marks.into_iter().map(|Mark { key, spot: Spot { at, name, press }, hover }| {
-            div()
-                .id(SharedString::from(format!("mark-{key}")))
-                .role(Role::Button)
-                .aria_label(name.clone())
-                .absolute()
-                .left(at.left())
-                .top(at.top())
-                .w(at.size.width)
-                .h(at.size.height)
+        let marks = marks.into_iter().filter(|_| interactive).map(|Mark { key, spot, hover }| {
+            let name = spot.name.clone();
+            button(format!("mark-{key}").into(), spot)
                 .rounded_full()
-                .cursor_pointer()
                 .occlude()
                 .hover(move |style| style.bg(wash))
-                .on_click(move |_, window, cx| press(window, cx))
                 .on_hover(move |over, window, cx| hover(*over, window, cx))
                 .tip(name, &around)
         }).collect::<Vec<_>>();
+        let spot = body.map(|spot| with_arrow_entry(keys::body(spot, true, &around, cx), &handles)).or(overlay);
         let shine = Shine { id: id.clone(), at: glow };
-        let dock = (!options.is_empty()).then(|| Dock { name: name.clone(), options, picked, on_pick });
+        let dock = (!options.is_empty()).then(|| {
+            let dock = Dock { name: name.clone(), options, picked, on_pick };
+            if can_pick { with_arrow_entry(dock, &handles) } else { keys::inactive(dock, around).into_any_element() }
+        });
         div()
             .id(id)
             .role(Role::Group)
             .aria_label(name)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let Some(key) = plain_key(event) else { return };
+                let Some(at) = handles.iter().position(|handle| handle.is_focused(window)) else { return };
+                if let Some(to) = step_index(key, at, handles.len()) {
+                    cx.stop_propagation();
+                    window.focus(&handles[to], cx);
+                }
+            })
             .relative()
             .flex_none()
             .w_full()
@@ -251,10 +305,11 @@ impl RenderOnce for DeskCard {
             .child(shine)
             .children(spot)
             .children(marks)
-            .children(pulls.map(|(at, on_pull)| Grips { at, on_pull }))
+            .children(pulls.map(|(at, bottom, on_pull)| Grips { at, bottom, on_pull }))
             .children(dock)
             .children(size.filter(|_| foot.is_some() || above.is_some() || hint.is_some() || back.is_some()).map(|size| Foot { wide: size.width, foot, above, hint, back }))
             .children(corner)
+            .children(lead.map(corner::leading))
     }
 }
 

@@ -1,6 +1,7 @@
 mod deputy;
 mod desk;
 mod desktop;
+pub(crate) mod installed;
 mod inventory;
 mod island;
 mod keys;
@@ -12,8 +13,8 @@ mod menu;
 mod navigation;
 mod permissions;
 mod proxy;
-mod screen;
-mod shop;
+pub(crate) mod screen;
+pub(crate) mod shop;
 pub(crate) mod source;
 mod spec;
 mod startup;

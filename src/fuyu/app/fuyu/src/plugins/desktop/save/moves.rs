@@ -1,11 +1,14 @@
+mod commit;
+
 use std::collections::BTreeMap;
 
 use app_kernel::{Kernel, PluginState, PluginStates};
 use app_shell_core::desktop::{MOST, cards::Card, frame::Frame, ground::Home, settings::Saved};
-use app_shell_settings::{DesktopSave, Source};
+use app_shell_settings::Source;
 
-use super::configuration::{installed, same_card, same_config, unique};
+use super::{configuration::{installed, same_card, same_config, unique}, drag::Origin};
 
+#[derive(PartialEq)]
 struct Geometry(Home, Frame);
 
 impl Geometry {
@@ -23,29 +26,62 @@ impl Geometry {
     }
 }
 
+enum Owner {
+    Drag(Origin),
+    Rejected,
+    Observed(PluginState),
+}
+
 struct Move {
     before: Geometry,
     after: Geometry,
-    owner: PluginState,
+    owner: Owner,
 }
 
 impl Move {
-    fn still_owned(&self, states: &PluginStates, card: &Card) -> bool {
-        installed(states, card).is_some_and(|now| {
-            self.owner.same_package(now) == Some(true)
-                && self.owner.runtime == now.runtime && self.owner.since == now.since
-        })
+    fn dragged(&self) -> bool {
+        !matches!(self.owner, Owner::Observed(_))
+    }
+
+    fn still_owned(&self, kernel: &Kernel, states: &PluginStates, card: &Card) -> bool {
+        match &self.owner {
+            Owner::Drag(origin) => origin.permits(kernel, states, card),
+            Owner::Rejected => false,
+            Owner::Observed(owner) => installed(states, card).is_some_and(|now| {
+                owner.same_package(now) == Some(true)
+                    && owner.runtime == now.runtime && owner.since == now.since
+            }),
+        }
     }
 }
 
 #[derive(Default)]
 pub(super) struct Moves(BTreeMap<String, Move>);
 
-fn continuing(before: &Card, now: &Card) -> bool {
+pub(super) fn continuing(before: &Card, now: &Card) -> bool {
     same_card(before, now) && (now.revision > before.revision || same_config(before, now))
 }
 
 impl Moves {
+    pub(super) fn land(&mut self, id: &str, from: (Home, Frame), to: (Home, Frame), origin: Origin) {
+        let mut before = Geometry(from.0, from.1);
+        let after = Geometry(to.0, to.1);
+        if let Some(prior) = self.0.remove(id) && prior.after == before {
+            before = prior.before;
+        }
+        if before != after {
+            self.0.insert(id.to_owned(), Move { before, after, owner: Owner::Drag(origin) });
+        }
+    }
+
+    pub(super) fn take_layout(&mut self, recovered: bool) -> Self {
+        let mut pending = std::mem::take(self);
+        if !recovered {
+            pending.0.retain(|_, movement| movement.dragged());
+        }
+        pending
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -63,22 +99,37 @@ impl Moves {
         visible: &Saved,
         source: &dyn Source,
         kernel: Option<&Kernel>,
+        track_recovery: bool,
     ) {
-        if confirmed.settings.locked || previous.settings.locked || visible.settings.locked
-            || visible.cards.items.len() > MOST
-        {
-            self.0.clear();
-            return;
-        }
+        let track = track_recovery && !confirmed.settings.locked && !previous.settings.locked
+            && !visible.settings.locked && visible.cards.items.len() <= MOST;
+        let mut snapshot = None;
         self.0.retain(|id, movement| {
-            unique(previous, id).is_some_and(|before| movement.after.matches(before)
+            if movement.dragged() {
+                if !unique(visible, id).is_some_and(|card| movement.after.matches(card)) {
+                    return false;
+                }
+                let (raw, trouble) = snapshot.get_or_insert_with(|| source.desktop_before_cleanup());
+                if trouble.is_some() || raw.settings.locked
+                    || !unique(confirmed, id).zip(unique(raw, id)).is_some_and(|(base, now)| continuing(base, now))
+                {
+                    movement.owner = Owner::Rejected;
+                }
+                return true;
+            }
+            track && unique(previous, id).is_some_and(|before| movement.after.matches(before)
                 && unique(visible, id).is_some_and(|after| same_card(before, after)))
         });
-        let mut evidence = None;
+        if !track {
+            return;
+        }
+        let mut states = None;
         for after in &visible.cards.items {
             let id = &after.id;
             let Some(before) = unique(previous, id) else { continue };
-            if before.frame == after.frame && before.home == after.home {
+            if self.0.get(id).is_some_and(Move::dragged)
+                || (before.frame == after.frame && before.home == after.home)
+            {
                 continue;
             }
             let prior = self.0.remove(id);
@@ -89,22 +140,21 @@ impl Moves {
                 continue;
             }
             let Some(kernel) = kernel else { continue };
-            let (states, (raw, trouble)) = evidence.get_or_insert_with(|| {
-                (kernel.plugin_states(), source.desktop_before_cleanup())
-            });
-            let Some(owner) = installed(states, base) else { continue };
+            let current = states.get_or_insert_with(|| kernel.plugin_states());
+            let (raw, trouble) = snapshot.get_or_insert_with(|| source.desktop_before_cleanup());
+            let Some(owner) = installed(current, base) else { continue };
             if trouble.is_none() && (raw.settings.locked
                 || !unique(raw, id).is_some_and(|card| continuing(base, card)))
             {
                 continue;
             }
             let start = match prior {
-                Some(prior) if prior.still_owned(states, base) => prior.before,
+                Some(prior) if prior.still_owned(kernel, current, base) => prior.before,
                 None if trouble.is_none() => Geometry::of(before),
                 _ => continue,
             };
             if !start.matches(after) {
-                self.0.insert(id.clone(), Move { before: start, after: Geometry::of(after), owner: owner.clone() });
+                self.0.insert(id.clone(), Move { before: start, after: Geometry::of(after), owner: Owner::Observed(owner.clone()) });
             }
         }
     }
@@ -113,15 +163,14 @@ impl Moves {
         self.0.retain(|id, movement| {
             let Some(before) = unique(base, id) else { return false };
             let Some(after) = unique(visible, id) else { return false };
-            if base.settings.locked || visible.settings.locked || !same_card(before, after)
-                || !movement.after.matches(after) || movement.after.matches(before)
-            {
+            if !movement.after.matches(after) || movement.after.matches(before) {
                 return false;
             }
             if write_failed {
                 movement.before = Geometry::of(before);
             }
-            movement.before.matches(before)
+            movement.dragged() || (!base.settings.locked && !visible.settings.locked
+                && same_card(before, after) && movement.before.matches(before))
         });
     }
 
@@ -134,7 +183,8 @@ impl Moves {
             let Some(after) = unique(visible, id) else { return false };
             let Some(card) = show.cards.items.iter_mut().find(|card| card.id == *id) else { return false };
             if visible.settings.locked || !same_card(card, after)
-                || !movement.after.matches(after) || !movement.still_owned(&states, card)
+                || !movement.after.matches(after)
+                || !kernel.is_some_and(|kernel| movement.still_owned(kernel, &states, card))
             {
                 return false;
             }
@@ -161,7 +211,8 @@ impl Moves {
             let Some(before) = base.cards.items.iter_mut().find(|card| card.id == *id) else { return false };
             let Some(after) = proposal.cards.items.iter_mut().find(|card| card.id == *id) else { return false };
             if latest.settings.locked || visible.settings.locked || raw.settings.locked
-                || latest.cards.made < base.cards.made || !movement.still_owned(&states, before)
+                || latest.cards.made < base.cards.made
+                || !kernel.is_some_and(|kernel| movement.still_owned(kernel, &states, before))
                 || !unique(visible, id).is_some_and(|card| same_card(before, card) && movement.after.matches(card))
                 || !unique(raw, id).is_some_and(|card| continuing(before, card))
                 || !unique(latest, id).is_some_and(|card| continuing(before, card))
@@ -173,45 +224,5 @@ impl Moves {
             true
         });
         proposal
-    }
-
-    pub(super) fn commit(
-        &self,
-        store: &dyn Source,
-        kernel: Option<&Kernel>,
-        original: &Saved,
-        layout: &Saved,
-    ) -> Result<DesktopSave, String> {
-        if self.is_empty() {
-            return store.set_desktop_from(original, layout);
-        }
-        let Some(kernel) = kernel else { return Ok(DesktopSave::Conflict) };
-        let plugins = self.0.keys().filter_map(|id| unique(original, id).map(|card| card.plugin.as_str())).collect();
-        kernel.try_with_installed_providers(plugins, || {
-            let states = kernel.plugin_states();
-            let (raw, trouble) = store.desktop_before_cleanup();
-            if let Some(error) = trouble {
-                return Err(error);
-            }
-            if raw.settings.locked {
-                return Ok(DesktopSave::Conflict);
-            }
-            let mut checked = original.clone();
-            for card in &mut checked.cards.items {
-                let Some(movement) = self.0.get(&card.id) else { continue };
-                let Some(now) = unique(&raw, &card.id) else { continue };
-                if movement.still_owned(&states, card) && continuing(card, now)
-                    && now.home == card.home && now.frame.is_good() && now.frame.sized() == card.frame
-                    && movement.before.matches(card)
-                    && unique(layout, &card.id).is_some_and(|next| movement.after.matches(next))
-                {
-                    movement.after.put(card);
-                }
-            }
-            if checked == *original {
-                return Ok(DesktopSave::Conflict);
-            }
-            store.set_desktop_from(original, &checked)
-        }).unwrap_or(Ok(DesktopSave::Conflict))
     }
 }

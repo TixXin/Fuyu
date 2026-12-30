@@ -266,6 +266,9 @@ fn field(entry: &Entry, s: &Setting, d: &SettingDetails, lang: Lang) -> Field {
         Field::new(name, label, control)
     } else {
         let mut made = Field::new(name, label, control(entry, s, d, value, lang));
+        if s.kind == Kind::List && let Some(max) = d.max_length {
+            made.max_length = max;
+        }
         if !s.default.is_null() {
             made.default = if d.options_from.is_empty() {
                 control(entry, s, d, &s.default, lang).value()

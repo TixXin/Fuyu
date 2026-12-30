@@ -1,4 +1,6 @@
+mod drag_origin;
 mod host;
+mod lifetime;
 mod menu;
 mod recovery;
 

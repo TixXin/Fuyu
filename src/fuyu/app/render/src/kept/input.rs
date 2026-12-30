@@ -39,7 +39,7 @@ impl Typing {
         Self { row, on, send, kind, now: first.clone(), first, told: None, behind: None }
     }
 
-    fn known(&self) -> &SharedString {
+    pub(crate) fn known(&self) -> &SharedString {
         self.told.as_ref().unwrap_or(&self.first)
     }
 

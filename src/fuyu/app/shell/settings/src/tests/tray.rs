@@ -152,6 +152,8 @@ fn tray_settings_can_be_found_and_changed_in_the_window(cx: &mut TestAppContext)
     );
     cx.run_until_parked();
     assert!(!lock(&told.tray).visible);
+    assert!(!sections(&lock(&told.tray), &[offer("first")], Lang::Zh)[0].hint.is_empty());
+    assert!(!sections(&lock(&told.tray), &[offer("first")], Lang::En)[0].hint.is_empty());
 
     changes(cx);
     assert!(has(cx, "first"));

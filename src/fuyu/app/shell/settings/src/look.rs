@@ -322,9 +322,41 @@ fn read_color(text: &str) -> Option<Option<u32>> {
     if text.is_empty() {
         return Some(None);
     }
-    u32::from_str_radix(text.trim_start_matches('#'), 16)
-        .ok()
-        .map(Some)
+    let digits = text.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(digits, 16).ok().map(Some)
+}
+
+pub(crate) fn validate(settings: &LookSettings, key: &str, value: &Value) -> Result<bool, crate::LookError> {
+    let field = sections(settings, &[], Lang::Zh)
+        .into_iter()
+        .flat_map(|section| section.fields)
+        .find(|field| field.key == key)
+        .ok_or(crate::LookError::InvalidKey)?;
+    match (&field.control, value) {
+        (Control::Color { .. }, Value::Text(text)) if !text.is_empty() => {
+            if read_color(text).is_none() {
+                return Err(crate::LookError::InvalidColor);
+            }
+        }
+        (Control::Select { .. }, Value::Text(name))
+            if name.trim() != name.as_ref() || name.contains(char::is_control) =>
+        {
+            return Err(crate::LookError::InvalidInput);
+        }
+        (Control::Slider { limits, .. } | Control::Number { limits, .. }, Value::Number(n)) => {
+            if !n.is_finite() {
+                return Err(crate::LookError::NonFinite);
+            }
+            if !(limits.min..=limits.max).contains(n) {
+                return Err(crate::LookError::OutOfRange);
+            }
+        }
+        _ => {}
+    }
+    Ok(field.control.value().as_ref() == Some(value))
 }
 
 pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {

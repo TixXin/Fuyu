@@ -9,6 +9,7 @@ const HIGH: f32 = 20.0;
 const KNOB: f32 = 16.0;
 const EDGE: f32 = 2.0;
 const SMALL: f32 = 0.75;
+const REACH: f32 = 28.0;
 
 pub(crate) fn track(value: bool, small: bool, theme: &Theme) -> gpui::Div {
     let colors = theme.colors;
@@ -97,13 +98,14 @@ impl RenderOnce for Toggle {
                         .when(!self.hint.is_empty(), |made| made.child(div().sized(&theme, Size::S).text_color(colors.dim).child(self.hint))),
                 )
             })
-            .when(self.bare, |made| made.flex_none().rounded_full())
+            .when(self.bare, |made| made.flex_none().h(unit(REACH)).my(unit(-2.0)).px(unit(2.0)).rounded_full())
             .child(track)
             .when(self.disabled, |made| made.opacity(FADED))
             .when(!self.disabled && lively(cx), |made| {
                 made.focusable()
                     .tab_stop(true)
                     .cursor_pointer()
+                    .when(self.bare, |made| made.hover(move |style| style.bg(colors.hover)))
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
                         if let Some(change) = &change {

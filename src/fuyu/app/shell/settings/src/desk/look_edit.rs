@@ -1,4 +1,5 @@
 mod row;
+pub(crate) mod side;
 #[cfg(test)]
 mod tests;
 
@@ -13,24 +14,38 @@ pub use row::LookSnapshot;
 
 type Fields = Map<String, Value>;
 
-pub(super) fn change(kept: &Preferences, before: &app_shell_core::settings::LookSettings, after: &app_shell_core::settings::LookSettings) -> Result<(), String> {
+pub(super) fn apply_change(
+    target: &mut Fields,
+    before: &app_shell_core::settings::LookSettings,
+    after: &app_shell_core::settings::LookSettings,
+    current: Option<&app_shell_core::settings::LookSettings>,
+) -> Result<(), String> {
     let expected = json!(before);
     let proposed = json!(after);
+    let defaults = json!(app_shell_core::settings::LookSettings::default());
+    let now = current.map(|shown| json!(shown));
+    for (key, next) in proposed.as_object().ok_or_else(|| "conflict".to_owned())? {
+        if expected.get(key) == Some(next) {
+            continue;
+        }
+        if let Some(now) = &now && expected.get(key) != now.get(key) {
+            return Err("conflict".into());
+        }
+        if defaults.get(key) == Some(next) {
+            target.remove(key);
+        } else {
+            target.insert(key.clone(), next.clone());
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn change(kept: &Preferences, before: &app_shell_core::settings::LookSettings, after: &app_shell_core::settings::LookSettings) -> Result<(), String> {
     kept.edit(|parts| {
         let raw = parts.entry(LOOK).or_insert_with(|| json!({}));
         let shown = serde_json::from_value::<app_shell_core::settings::LookSettings>(raw.clone()).map_err(|_| "conflict".to_owned())?;
-        let current = json!(shown);
         let target = raw.as_object_mut().ok_or_else(|| "conflict".to_owned())?;
-        for (key, next) in proposed.as_object().ok_or_else(|| "conflict".to_owned())? {
-            if expected.get(key) == Some(next) {
-                continue;
-            }
-            if expected.get(key) != current.get(key) {
-                return Err("conflict".into());
-            }
-            target.insert(key.clone(), next.clone());
-        }
-        Ok(())
+        apply_change(target, before, after, Some(&shown))
     })
 }
 
@@ -55,6 +70,7 @@ pub enum LookSave {
 
 #[must_use]
 pub struct LookReceipt {
+    pub written: bool,
     pub result: Result<LookSave, LookError>,
     pub latest: Result<LookSnapshot, LookError>,
 }
@@ -78,11 +94,15 @@ pub(super) fn read(kept: &Preferences) -> Result<LookSnapshot, LookError> {
 
 impl LookReceipt {
     pub(crate) fn unavailable() -> Self {
-        Self { result: Err(Unavailable), latest: Err(Unavailable) }
+        Self::rejected(Unavailable, Err(Unavailable))
     }
 
     fn failed(kept: &Preferences, error: LookError) -> Self {
-        Self { result: Err(error), latest: read(kept) }
+        Self::rejected(error, read(kept))
+    }
+
+    pub(crate) fn rejected(error: LookError, latest: Result<LookSnapshot, LookError>) -> Self {
+        Self { written: false, result: Err(error), latest }
     }
 }
 
@@ -165,26 +185,30 @@ impl Request<'_> {
         };
         let apply = |parts: &mut Fields| {
             let before = self.current(parts, name, condition)?;
-            let Some(after) = self.target(name, &before)? else { return Ok(None) };
-            if after == before {
-                return Ok(None);
-            }
+            let Some(after) = self.target(name, &before)?.filter(|after| *after != before) else {
+                return Ok((before, None));
+            };
             let created = !parts.contains_key(LOOK);
             let remove_empty = matches!(&self, Self::Undo(undo) if undo.created);
             put(parts, name, &after, remove_empty)?;
-            Ok(Some((before, after, created)))
+            Ok((before, Some((after, created))))
         };
-        let written = kept.edit(|parts| Ok(apply(parts))).unwrap_or(Err(WriteFailed));
+        let applied = kept.edit(|parts| Ok(apply(parts))).unwrap_or(Err(WriteFailed));
+        let written = matches!(&applied, Ok((_, Some(_))));
         let latest = read(kept);
-        let result = written.and_then(|change| {
-            let now = latest.as_ref().map_err(|error| *error);
-            if let Some(condition) = condition && !now?.enabled_by(condition)? {
+        let result = applied.and_then(|(before, change)| {
+            let now = latest.as_ref().map_err(|error| *error)?;
+            let expected = change.as_ref().map_or(&before, |(after, _)| after);
+            if !now.valid(name) {
+                return Err(InvalidData);
+            }
+            if let Some(condition) = condition && !now.enabled_by(condition)? {
                 return Err(Conflict);
             }
-            let Some((before, after, created)) = change else { return Ok(LookSave::Unchanged) };
-            if !now?.matches_raw(name, &after) {
+            if !now.matches_raw(name, expected) {
                 return Err(Conflict);
             }
+            let Some((after, created)) = change else { return Ok(LookSave::Unchanged) };
             if matches!(self, Self::Undo(_)) {
                 return Ok(LookSave::Undone);
             }
@@ -197,7 +221,7 @@ impl Request<'_> {
                 created,
             }))
         });
-        LookReceipt { result, latest }
+        LookReceipt { written, result, latest }
     }
 }
 
@@ -213,7 +237,19 @@ pub(super) fn save(
     }
 }
 
+impl LookSnapshot {
+    pub(crate) fn target_row(&self, key: &str, value: Option<&FormValue>) -> Option<Self> {
+        let name = key.strip_prefix(look::PREFIX)?;
+        let proposed = row::proposal(self, key, value).ok()?;
+        Self::new(proposed.stored(name)).ok()
+    }
+}
+
 impl LookUndo {
+    pub(crate) fn restored_row(&self) -> Option<LookSnapshot> {
+        LookSnapshot::new(self.before.clone()).ok()
+    }
+
     pub fn key(&self) -> &str {
         &self.key
     }

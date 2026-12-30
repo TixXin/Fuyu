@@ -21,12 +21,12 @@ fn search_and_changes_share_the_three_general_rows_in_both_languages() {
     let source = Told::default();
     let layout = SettingsLayout::default();
     let mut known = Known::read(&source);
-    assert!(pages::Index::read(&known, Lang::Zh, &layout).1.is_empty());
+    assert!(pages::Index::read(&known, Lang::Zh, &layout, &Default::default()).1.is_empty());
     known.island_off = true;
-    known.facts.at_login = Some(AtLogin::On);
+    Arc::make_mut(&mut known.facts).at_login = Some(AtLogin::On);
     known.language = Language::English;
     for lang in [Lang::Zh, Lang::En] {
-        let (mut index, changes) = pages::Index::read(&known, lang, &layout);
+        let (mut index, changes) = pages::Index::read(&known, lang, &layout, &Default::default());
         assert_eq!(ids(&changes), ["general|at-login", "general|show-island", "general|language"]);
         for (term, target) in [
             ("登录启动", "general|at-login"),
@@ -39,7 +39,7 @@ fn search_and_changes_share_the_three_general_rows_in_both_languages() {
             ("跟随系统", "general|language"),
             ("English", "general|language"),
         ] {
-            let hits = index.search(term, &known, lang);
+            let hits = index.search(term);
             assert_eq!(ids(&hits).into_iter().filter(|id| *id == target).count(), 1, "{term}");
         }
     }
@@ -124,4 +124,18 @@ fn queued_changes_survive_a_reread_and_undo_checks_for_external_edits(cx: &mut T
         assert!(view.general.undo.is_some_and(|undo| undo.to == Setting::Show(true)));
         assert_eq!(view.form.read(cx).value(language::KEY), Some(Value::Text("en".into())));
     });
+}
+
+#[test]
+fn undo_history_is_capped_at_most() {
+    let mut general = General::default();
+    for index in 0..(super::super::undo::MOST + 10) {
+        let (from, to) = if index % 2 == 0 {
+            (Setting::Show(true), Setting::Show(false))
+        } else {
+            (Setting::Show(false), Setting::Show(true))
+        };
+        general.push_older(Change { from, to, undo: true });
+    }
+    assert_eq!(general.older.len(), super::super::undo::MOST);
 }

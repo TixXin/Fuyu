@@ -7,7 +7,7 @@ use app_shell_core::{
     tray::{Deed, IslandNow, IslandStep, icon_shown},
 };
 use app_shell_native::Pixels;
-use app_shell_settings::{PLUGIN_SETTINGS, Target, Updater, island_keys};
+use app_shell_settings::{PLUGIN_SETTINGS, REMINDER_MODE, ReminderMode, Target, Updater, island_keys};
 use app_shell_ui::{Island, board::welcome::Action, tray::Feature};
 use gpui::{AsyncApp, Context, Window};
 
@@ -49,11 +49,23 @@ impl Front {
         }
     }
 
+    fn update_reminder_mode(&self) -> ReminderMode {
+        let saved = self.settings.kept().get::<String>(REMINDER_MODE).ok().flatten();
+        ReminderMode::parse(saved.as_deref())
+    }
+
     pub(super) fn sync_update_ui(&self, cx: &mut AsyncApp) {
         let lang = self.lang.get();
+        let mode = self.update_reminder_mode();
         let news = self.updates.as_ref().map(Updater::news);
-        let cue = news.as_ref().and_then(|news| greeting::update_cue(news, lang));
-        let hovers: Vec<_> = news.as_ref().and_then(|news| greeting::update_hover(news, lang)).into_iter().collect();
+        let cue = (mode != ReminderMode::Manual)
+            .then(|| news.as_ref().and_then(|news| greeting::update_cue(news, lang)))
+            .flatten();
+        let hovers: Vec<_> = (mode != ReminderMode::Manual)
+            .then(|| news.as_ref().and_then(|news| greeting::update_hover(news, lang)))
+            .flatten()
+            .into_iter()
+            .collect();
         drop(self.island().update(cx, |island, window, cx| {
             island.set_update_cue(cue, window, cx);
             island.set_host_hovers(hovers, cx);
@@ -81,7 +93,8 @@ impl Front {
         let lang = self.lang.get();
         let quieted = match &said {
             Updated::Ready(version) | Updated::Portable(version) => {
-                self.updates.as_ref().is_some_and(|updates| updates.is_quieted(version))
+                self.update_reminder_mode() != ReminderMode::Full
+                    || self.updates.as_ref().is_some_and(|updates| updates.is_quieted(version))
             }
             _ => false,
         };
@@ -239,9 +252,6 @@ impl Front {
                 }
                 self.login.layout(settings.style, card, cx);
                 card.set_settings(settings, cx);
-                if shown {
-                    card.warm(cx);
-                }
             });
         });
     }

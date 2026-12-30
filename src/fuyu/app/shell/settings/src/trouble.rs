@@ -17,7 +17,7 @@ pub struct Safe {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reopen {
     Usual,
-    Safe,
+    Safe(Level),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

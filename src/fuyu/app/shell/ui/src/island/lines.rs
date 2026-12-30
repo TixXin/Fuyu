@@ -21,10 +21,13 @@ use gpui::{
     px, size,
 };
 
-use super::{Face, Island, live::Source, now};
+use super::{Face, Island, now};
 use crate::{host::LineEntry, letters::lettered, words::named};
 
+mod opened;
 mod press;
+
+pub(super) use opened::{DrawnLine, Opening};
 
 #[derive(Clone, Copy, Debug)]
 struct Fade {
@@ -121,13 +124,13 @@ impl Lines {
         self.front().is_some_and(|line| line.lane == Lane::NeedsYou)
     }
 
-    pub(super) fn looked(&mut self, now: f64) {
-        self.book.looked(now);
-    }
-
     pub(super) fn grew(&mut self, has_row: bool) -> bool {
         let had_row = std::mem::replace(&mut self.has_row, has_row);
         has_row && !had_row
+    }
+
+    pub(super) fn showing(&self) -> (Option<&SharedString>, bool) {
+        (self.preview.as_ref().or_else(|| self.front()).map(|entry| &entry.key), self.retired)
     }
 
     fn front(&self) -> Option<&LineEntry> {
@@ -222,12 +225,18 @@ impl Island {
     }
 
     pub(super) fn drop_lines(&mut self, plugin: &str, cx: &mut Context<Self>) {
+        self.forget_opened_plugin(plugin);
         let kept = self.lines.entries.iter();
         let kept = kept.filter(|entry| entry.plugin != plugin).cloned();
         self.set_lines(kept.collect(), cx);
     }
 
     pub(super) fn turn_lines(&mut self, cx: &mut Context<Self>) {
+        self.settle_lines(cx);
+        cx.notify();
+    }
+
+    pub(super) fn settle_lines(&mut self, cx: &mut Context<Self>) {
         let at = now(cx);
         self.lines.preview = self.notice_preview();
         let visible = !self.is_hidden() && self.wanted_face() == Face::Bar && !self.flashing() && self.lines.preview.is_none();
@@ -249,6 +258,7 @@ impl Island {
         self.live.borrow_mut().line.take_if(|line| {
             !valid(&line.key, &line.plugin, Some(&line.page))
         });
+        self.check_opened_line(&ended);
         self.recheck_line(cx);
         self.lines.wake = self.lines.book.due_at(at).map(|due| {
             let wait = Duration::from_secs_f64((due - at).max(0.0) / 1000.0);
@@ -266,7 +276,6 @@ impl Island {
         for over in ended {
             self.host.line_over(&over.key.into(), over.revision, cx);
         }
-        cx.notify();
     }
 
     pub(super) fn line_acts_without_page(&self) -> bool {
@@ -288,9 +297,10 @@ impl Island {
         {
             return None;
         }
-        let source = entry.page.clone().filter(|page| !page.is_empty()).map(|page| Source {
+        let source = entry.page.clone().filter(|page| !page.is_empty()).map(|page| DrawnLine {
             key: entry.key.clone(),
             plugin: entry.plugin.clone(),
+            revision: self.drawn_revision(entry, &page),
             page,
         });
         let painted = self.lines.input.painted.clone();

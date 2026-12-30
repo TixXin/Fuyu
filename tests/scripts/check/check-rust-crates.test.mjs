@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { edgeProblem, expectedName, lockProblems, packageProblems, sourceProblems, wasmProblems } from "../../../scripts/check/check-rust-crates.mjs";
+import { edgeProblem, expectedName, lockProblems, nodeKitProblems, packageProblems, sourceProblems, wasmProblems } from "../../../scripts/check/check-rust-crates.mjs";
 
 test("package names follow the folder, and the command line keeps clear of the old fuyu-cli", () => {
   assert.equal(expectedName("plugins/system-indicators"), "system-indicators");
@@ -55,7 +55,23 @@ test("new code does not reach into the old tree, name a plugin in the app, or us
   assert.match(check("src/fuyu/app/kernel/src/lib.rs", 'start("@fuyu/todos");')[0], /插件名/);
   assert.deepEqual(check("src/fuyu/app/packaging/defaults.rs", 'start("@fuyu/todos");'), []);
   assert.match(check("src/fuyu/plugins/todos/src/lib.rs", "unsafe { go() }")[0], /unsafe/);
+  assert.match(check("src/fuyu/app/kit/src/lib.rs", "unsafe { go() }")[0], /win\.rs/);
+  for (const file of ["kit/src/win.rs", "kit/src/mac/window.rs", "kit/src/tests.rs", "system/input/src/wheel.rs"]) assert.deepEqual(check(`src/fuyu/app/${file}`, "unsafe { go() }"), []);
+  assert.deepEqual(check("src/fuyu/app/kit/src/code.rs", 'const WORDS: &str = "type unsafe use";'), []);
+  assert.match(check("src/fuyu/app/system/input/src/wheel.rs", "go();")[0], /UNSAFE_LEFT/);
   assert.match(check("src/fuyu/app/render/src/lib.rs", "let c = rgb(0xff0000);")[0], /颜色/);
+});
+
+test("a Node kit left behind by a changed contract is reported with the command that brings it up to date", (context) => {
+  const root = mkdtempSync(join(tmpdir(), "fuyu-node-kit-"));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(nodeKitProblems(root), []);
+  const scripts = join(root, "src/fuyu/sdk/node/scripts");
+  mkdirSync(scripts, { recursive: true });
+  writeFileSync(join(scripts, "generate.mjs"), 'throw Error("stale: names.json");');
+  assert.match(nodeKitProblems(root)[0], /stale: names\.json.*重新生成：node src\/fuyu\/sdk\/node\/scripts\/generate\.mjs/);
+  writeFileSync(join(scripts, "generate.mjs"), "");
+  assert.deepEqual(nodeKitProblems(root), []);
 });
 
 test("a packaged plugin stays under 600 KB unless it is listed as a big one, never passes 1 MB, and nothing to measure fails", (context) => {

@@ -1,7 +1,7 @@
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::mpsc::{self, Sender},
     time::Duration,
 };
@@ -57,6 +57,10 @@ impl log::Log for Journal {
     }
 }
 
+fn append(path: &Path) -> io::Result<File> {
+    OpenOptions::new().create(true).append(true).open(path)
+}
+
 fn open(path: &Path) -> io::Result<File> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
@@ -64,7 +68,36 @@ fn open(path: &Path) -> io::Result<File> {
     if fs::metadata(path).is_ok_and(|about| about.len() > LONGEST) {
         fs::rename(path, path.with_extension("old.log"))?;
     }
-    OpenOptions::new().create(true).append(true).open(path)
+    append(path)
+}
+
+struct Writing {
+    path: PathBuf,
+    file: Option<File>,
+    long: u64,
+}
+
+impl Writing {
+    fn begin(path: &Path) -> io::Result<Self> {
+        let file = open(path)?;
+        let long = file.metadata()?.len();
+        Ok(Self { path: path.to_owned(), file: Some(file), long })
+    }
+
+    fn add(&mut self, text: &str) {
+        if self.long > LONGEST {
+            self.file = None;
+            self.file = open(&self.path).ok();
+            self.long = 0;
+        }
+        if self.file.is_none() {
+            self.file = append(&self.path).ok();
+        }
+        if let Some(file) = &mut self.file {
+            drop(file.write_all(text.as_bytes()));
+            self.long += text.len() as u64;
+        }
+    }
 }
 
 fn visibility(path: &Path, text: &str) -> io::Result<()> {
@@ -87,13 +120,13 @@ fn visibility(path: &Path, text: &str) -> io::Result<()> {
 }
 
 pub fn start(path: &Path) -> io::Result<()> {
-    let mut file = open(path)?;
+    let mut writing = Writing::begin(path)?;
     let visible = path.with_file_name("island-visibility.log");
     let (lines, inbox) = mpsc::channel();
     std::thread::Builder::new().name("journal".into()).spawn(move || {
         for line in inbox {
             match line {
-                Line::Text(text) => drop(file.write_all(text.as_bytes())),
+                Line::Text(text) => writing.add(&text),
                 Line::Visibility(text) => drop(visibility(&visible, &text)),
                 Line::Flush(done) => drop(done.send(())),
             }
@@ -123,6 +156,32 @@ mod tests {
         last_words(&path, "three");
         assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 1);
         assert!(folder.path().join("logs").join("fuyu.old.log").exists());
+    }
+
+    #[test]
+    fn a_running_journal_is_put_aside_once_it_is_long() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("fuyu.log");
+        fs::write(&path, vec![b'a'; LONGEST as usize]).unwrap();
+        let mut writing = Writing::begin(&path).unwrap();
+        for line in ["one\n", "two\n", "three\n"] {
+            writing.add(line);
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), "two\nthree\n");
+        let aside = fs::metadata(folder.path().join("fuyu.old.log")).unwrap();
+        assert_eq!(aside.len(), LONGEST + 4);
+    }
+
+    #[test]
+    fn a_journal_that_cannot_be_put_aside_goes_on_in_the_same_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("fuyu.log");
+        fs::create_dir_all(folder.path().join("fuyu.old.log").join("taken")).unwrap();
+        let mut writing = Writing::begin(&path).unwrap();
+        writing.add(&"a".repeat(LONGEST as usize + 1));
+        writing.add("two\n");
+        writing.add("three\n");
+        assert!(fs::read_to_string(&path).unwrap().ends_with("atwo\nthree\n"));
     }
 
     #[test]

@@ -90,8 +90,9 @@ impl Glass {
 
     pub(super) fn fit(&self, outline: Outline, opacity: f32) -> Result<()> {
         self.root.SetOpacity(opacity)?;
-        let flush = outline.top_radius <= 0.0;
-        let radius = (outline.circled(outline.bottom_radius) - TUCK).max(0.0);
+        let flush = outline.flush;
+        let shown = if flush { &outline.radii[2..] } else { &outline.radii[..] };
+        let radius = (outline.circled(shown.iter().copied().fold(0.0, f32::max)) - TUCK).max(0.0);
         let above = if flush { radius } else { -TUCK };
         self.lid.SetTopInset(outline.top.max(0.0))?;
         self.shape.SetOffset(Vector2 { X: outline.left + TUCK, Y: outline.top - above })?;

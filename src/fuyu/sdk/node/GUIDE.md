@@ -470,6 +470,24 @@ cx.onDispose(off)
 cx.run(cx.service(TranscriptV1).tool_output({ ...key, callId: 'call-1', maxBytes: 65536 }), out => ({ out }))
 ```
 
+### 计时、番茄钟、倒数日与世界时钟 / Timers, pomodoro, countdowns and world clocks
+
+从 `@fuyu-app/plugin` 导入 `TimersV1`（`timers/v1`）、`PomodoroV1`（`pomodoro/v1`）、`CountdownsV1`（`countdowns/v1`）、`WorldClocksV1`（`world-clocks/v1`），按需写进 `fuyu.uses`。Windows 和 macOS 完全一致，没有不支持的平台；运行期需启用对应的提供方插件，未装或未启用时回 `not-ready`。
+
+- **共享计时 `TimersV1`**：`list()`、`start({ kind: 'countdown', durationMs: 1500000n, hidden: true })`（秒表传 `{ kind: 'stopwatch' }`）、`pause({ id })`、`resume({ id })`、`extend({ id, byMs })`、`remove({ id })`、`dismiss_ringing()`、`adopt({ timers })`，事件 `TimersV1.events.changed` 与 `TimersV1.events.due`。毫秒和时间戳都是 `bigint`。最多 12 条（超限回 `limit`），时长 1 秒到 24 小时（越界回 `bad-duration`）；插件只能操作自己建的计时，动别人的回 `not-found`（`remove` 回 `false`）。
+- **只读聚合 `PomodoroV1`、`CountdownsV1`、`WorldClocksV1`**：分别调 `status()` / `today()`、`list()` / `primary()`、`cities()` / `focused()`，并订阅各自的 `events.changed`（状态、日期或城市变化时才推，不每秒广播）。测试用 `host.serve(PomodoroV1, { status: () => snap, today: () => day })` 等模拟调用，用 `host.emit(PomodoroV1.events.changed, snap)` 推事件。
+
+```ts
+import { CountdownsV1, PomodoroV1, TimersV1, WorldClocksV1 } from '@fuyu-app/plugin'
+
+cx.onDispose(cx.watch(PomodoroV1.events.changed, null, status => ({ status })))
+cx.run(Promise.all([
+  cx.service(TimersV1).list(),
+  cx.service(CountdownsV1).primary(),
+  cx.service(WorldClocksV1).focused()
+]), ([timers, countdown, clock]) => ({ timers, countdown, clock }))
+```
+
 ### 窗口可见时每秒读一次 / Sample while visible
 
 沿用[选屏示例的清单](../examples/taskbar-screen/node/package.json)和[文案](../examples/taskbar-screen/node/text/)。接入点只取岛页 `main` 和窗口 `strip`，保留 `display` 设置。下面是精简的 `src/index.ts`。用户点开窗口后，上行显示已用内存，下行显示下载速度。
@@ -1079,28 +1097,32 @@ Use a manifest `id` to change that button (empty fields keep the manifest values
 
 ### 收起条正中和引导步骤 / Centre of the closed bar and setup steps
 
-清单里声明，内容都由 `view` 画。 / Declare them in the manifest; `view` draws both.
+在 `package.json` 的 `fuyu.points` 里声明，内容都由 `view` 画。 / Declare them under `fuyu.points` in `package.json`; `view` draws both.
 
-```toml
-points = [
-  { kind = "island.center/v2", id = "center", title = { zh = "读数", en = "Count" } },
-  { kind = "onboarding.step/v1", id = "setup", title = { zh = "连接账号", en = "Connect" } },
-]
+```json
+{
+  "fuyu": {
+    "points": [
+      { "kind": "island.center/v2", "id": "center", "title": { "zh": "读数", "en": "Count" } },
+      { "kind": "onboarding.step/v1", "id": "setup", "title": { "zh": "连接账号", "en": "Connect" } }
+    ]
+  }
+}
 ```
 
 ```js
 view(state, surface) {
-  if (surface.point === 'island.center/v2') return view.text(String(state.count))
-  if (surface.point === 'onboarding.step/v1') return view.button('连接', { connect: true })
+  if (surface.point === points.Center) return view.text(String(state.count))
+  if (surface.point === points.Onboarding) return view.button('连接', { connect: true })
   return view.text('')
 }
 ```
 
-- 正中：每个插件 1 个，几个插件都声明时只取排在最前的一个。最高 26，宽过 200 的裁掉。放不下或岛竖着贴边时不显示。
+- 正中：每个插件 1 个，几个插件都声明时只取排在最前的一个。最高 26，宽过 200 的裁掉。放不下或岛竖着贴边时不显示，也不会挤掉用户的收起条项目。
 - 引导步骤：每个插件 2 步。内置引导走完后在首页逐张出现，点过“下一步 / 完成”就记住。没有单独的完成回调，离开屏幕时 `visible` 收到 `false`。
-- Windows 和 Mac 一样，Mac 版还没在真机上看过。假宿主用 `host.render({ point: 'island.center/v2', id: 'center' })`。
+- Windows 和 Mac 一样，Mac 版还没在真机上看过。假宿主用 `host.render({ point: points.Center, id: 'center' })`。
 
-The centre takes one plugin, the first that declares it; at most 26 high and 200 wide, and it gives way when the bar is full or docked at a side. Setup steps (two per plugin) appear on Home after the built-in guide; the host owns the Next / Done button and there is no completion callback beyond `visible` turning `false`. Same on Windows and macOS; macOS is not verified on real hardware.
+The centre takes one plugin, the first that declares it; at most 26 high and 200 wide, and it gives way when the bar is full or docked at a side without displacing bar items. Setup steps (two per plugin) appear on Home after the built-in guide; the host owns the Next / Done button and there is no completion callback beyond `visible` turning `false`. Same on Windows and macOS; macOS is not verified on real hardware.
 
 ## 4. 测试和打包 / Test and bundle
 

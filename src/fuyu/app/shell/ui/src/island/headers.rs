@@ -127,7 +127,8 @@ impl Island {
         let one = f32::from(unit(1.0).to_pixels(rem));
         let circle = f32::from(theme.control_height(Size::M).to_pixels(rem));
         let gap = BETWEEN * one;
-        let radius = (self.settings.corner_radius * f64::from(scale)) as f32;
+        let [top_left, top_right, ..] = self.settings.panel_radii();
+        let radius = (top_left.max(top_right) * f64::from(scale)) as f32;
         let radius = radius.min(size.height as f32 / 2.0).min(size.width as f32 / 2.0);
         let inset = header_inset(radius, circle, scale);
         let row = (size.width as f32 - 2.0 * inset).max(0.0);

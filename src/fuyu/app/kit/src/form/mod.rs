@@ -19,7 +19,7 @@ pub use reset::FormReset;
 pub use search::{FormSearched, SEARCH_SETTLES};
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
-use crate::{badge::Badge, button::{Button, ButtonStyle}, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
+use crate::{badge::Badge, button::{Button, ButtonStyle}, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::{SlidePhase, Slider}, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
 
 use catch::Listening;
 use items::Items;
@@ -34,9 +34,20 @@ pub enum FormEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct FormSlide {
+    pub key: SharedString,
+    pub event: crate::slider::SlideEvent,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct FormMoved {
     pub key: SharedString,
     pub value: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormCanceled {
+    pub key: SharedString,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,7 +94,11 @@ impl EventEmitter<FormEvent> for Form {}
 
 impl EventEmitter<FormAction> for Form {}
 
+impl EventEmitter<FormSlide> for Form {}
+
 impl EventEmitter<FormMoved> for Form {}
+
+impl EventEmitter<FormCanceled> for Form {}
 
 impl EventEmitter<FormListening> for Form {}
 
@@ -103,25 +118,34 @@ impl Form {
 
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
         self.reset_keys.clear();
-        self.reset_press = None;
-        self.reset_revision += 1;
-        let heard = self.listening.as_ref().map(|listening| (listening.key.clone(), self.value(&listening.key)));
+        self.invalidate_reset_actions();
+        let heard = self.listening.as_ref().and_then(|listening| self.shortcut_target(&listening.key));
         self.inputs.retain(|key, _| {
             let credential = |spec: &FormSpec| spec.sections.iter().flat_map(|s| &s.fields)
                 .any(|f| f.key == *key && matches!(f.control, Control::Credential { .. } | Control::Secret { .. }));
             credential(&self.spec) == credential(&spec)
         });
-        self.is_stale |= self.spec.name != spec.name;
-        self.spec = spec;
+        let switched = self.spec.name != spec.name;
+        self.is_stale |= switched;
+        let previous = std::mem::replace(&mut self.spec, spec);
         self.prune_blocks();
-        if let Some((key, before)) = heard && (self.value(&key) != before || self.field(&key).is_none_or(|field| !field.blocked.is_empty())) {
+        if let Some(listening) = &self.listening
+            && (switched || heard.is_none() || heard != self.shortcut_target(&listening.key))
+        {
             self.unlisten(window, cx);
         }
         let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())).map(|field| {
-            let slider = matches!(field.control, Control::Slider { .. }) && field.blocked.is_empty();
-            (field.key.clone(), (typed(&field.control), slider))
+            (field.key.clone(), (typed(&field.control), slider_target(field)))
         }).collect();
-        self.sliders.retain(|key, _| matches!(fields.get(key), Some((_, true))));
+        for field in previous.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())) {
+            if !matches!(field.control, Control::Slider { .. }) {
+                continue;
+            }
+            let target = fields.get(&field.key).and_then(|(_, target)| *target);
+            if target.is_none() || target != slider_target(field) {
+                self.sliders.remove(&field.key);
+            }
+        }
         self.inputs.retain(|key, _| fields.contains_key(key));
         for (key, (input, _)) in &self.inputs {
             let Some((Some(text), _)) = fields.get(key) else {
@@ -155,6 +179,10 @@ impl Form {
 
     pub fn value(&self, key: &str) -> Option<Value> {
         self.field(key)?.control.value()
+    }
+
+    pub fn holding_slide(&self, key: &str) -> bool {
+        self.sliders.contains_key(key) && self.reset_press.as_ref().is_some_and(|press| press.key == key && press.edit.is_some())
     }
 
     fn field(&self, key: &str) -> Option<&Field> {
@@ -262,6 +290,7 @@ impl Form {
                 spec.name = format!("{add} {}", field.title).into();
                 spec.placeholder = if placeholder.is_empty() { add } else { placeholder.clone() };
                 spec.send = SendWhen::Enter;
+                spec.max_chars = field.max_length;
             }
             _ => {}
         }
@@ -328,6 +357,23 @@ impl Form {
         true
     }
 
+    pub fn secret_typed(&self, key: &str, cx: &gpui::App) -> Option<SharedString> {
+        let field = self.field(key).filter(|field| field.blocked.is_empty())?;
+        if !matches!(field.control, Control::Secret { .. }) {
+            return None;
+        }
+        self.inputs.get(key)?.0.read(cx).held(cx)
+    }
+
+    pub fn clear_secret(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.field(key).map(|field| &field.control), Some(Control::Secret { .. })) {
+            return false;
+        }
+        let Some((input, _)) = self.inputs.get(key) else { return false };
+        input.update(cx, |input, cx| input.set_text("", window, cx));
+        true
+    }
+
     pub fn is_searching(&self) -> bool {
         self.spec.search && !self.query.is_empty()
     }
@@ -378,8 +424,9 @@ impl Form {
             Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
             Control::Number { .. } | Control::Text { .. } | Control::Time { .. } => self.input(field, window, cx).into_any_element(),
             Control::Credential { kept: None, .. } => {
-                let pending = self.load_data(field, cx);
-                self.retry_button(field, theme, cx).disabled(off || pending).into_any_element()
+                let word = Word::Loading.shared(theme.lang);
+                div().id("control").role(Role::Status).aria_label(word.clone())
+                    .text_color(theme.colors.dim).child(word).into_any_element()
             }
             Control::Secret { kept, .. } | Control::Credential { kept: Some(kept), .. } => {
                 let input = self.input(field, window, cx);
@@ -410,11 +457,12 @@ impl Form {
             Control::Path { value, folder } => Self::path(field, value, *folder, theme, cx),
             Control::Switches { options, on, least } => Self::switches(field, &Switches { options, on, least: *least }, theme, cx),
             Control::Long { placeholder, lines, .. } => self.long(field, placeholder, *lines, window, cx).into_any_element(),
-            Control::Shortcut { value, .. } => self.shortcut(field, value, theme, cx),
+            Control::Shortcut { value, .. } => self.shortcut(field, value, theme, window, cx),
             Control::Slider { value, limits, unit, bound } => {
                 let slot = self.sliders.entry(field.key.clone()).or_insert_with(|| cx.new(|cx| cx.focus_handle()));
-                let (moving, done) = (slot.downgrade(), slot.downgrade());
-                let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                let (moving, done, sliding) = (slot.downgrade(), slot.downgrade(), slot.downgrade());
+                let (this, key) = (cx.weak_entity(), field.key.clone());
+                let (owner, slide_key) = (this.clone(), key.clone());
                 let slider = Slider::new(("control", slot.entity_id()), name, limits.min, limits.max, *value)
                     .step(limits.step)
                     .unit(unit.clone())
@@ -422,6 +470,18 @@ impl Form {
                     .wheel(false)
                     .disabled(off)
                     .when_some(bound.clone(), Slider::bound)
+                    .on_slide(move |event, _, cx| {
+                        let current = sliding.upgrade().is_some();
+                        if !current && matches!(event.phase, SlidePhase::Start | SlidePhase::Move) {
+                            return;
+                        }
+                        let _ = owner.update(cx, |_, cx| {
+                            cx.emit(FormSlide { key: slide_key.clone(), event });
+                            if current && matches!(event.phase, SlidePhase::Cancel | SlidePhase::Unchanged) {
+                                cx.emit(FormCanceled { key: slide_key.clone() });
+                            }
+                        });
+                    })
                     .on_move(move |value, _, cx| {
                         if moving.upgrade().is_some() {
                             let _ = this.update(cx, |_, cx| cx.emit(FormMoved { key: key.clone(), value }));
@@ -586,6 +646,11 @@ impl Form {
     }
 }
 
+fn slider_target(field: &Field) -> Option<(crate::input::Limits, Option<gpui::EntityId>)> {
+    let Control::Slider { limits, bound, .. } = &field.control else { return None };
+    field.blocked.is_empty().then(|| (*limits, bound.as_ref().map(Entity::entity_id)))
+}
+
 fn typed(control: &Control) -> Option<SharedString> {
     match control {
         Control::Number { value, .. } => Some(number_text(*value).into()),
@@ -596,6 +661,7 @@ fn typed(control: &Control) -> Option<SharedString> {
 
 impl Render for Form {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.check_listening(window, cx);
         let theme = Theme::of(cx);
         if std::mem::take(&mut self.is_stale) && !self.query.is_empty() {
             self.query = SharedString::default();
@@ -633,6 +699,7 @@ impl Render for Form {
         div()
             .id(("form", cx.entity_id()))
             .role(Role::Form)
+            .capture_key_up(catch::release)
             .aria_label(self.spec.name.clone())
             .w_full()
             .min_w_0()

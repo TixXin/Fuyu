@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 use app_shell_ui::Popup;
 use fuyu_api::{Failure, Point};
@@ -34,20 +34,21 @@ impl Bridge {
             return answer(send, Err(error));
         }
         let pending = dock.next_read();
-        let declared = dock.declared.clone();
         let weak = Rc::downgrade(host);
         cx.spawn(async move |cx| {
-            let target = declared.target(&kernel, &at.plugin).await;
+            let target = pending.target(&kernel, &at.plugin).await;
             if send.is_canceled() {
                 return;
             }
             let result = cx.update(|cx| {
                 let host = weak.upgrade().ok_or_else(reconcile::closed)?;
                 let bridge = host.bridge().ok_or_else(reconcile::closed)?;
-                if pending.upgrade().is_none() {
+                if !pending.active() {
                     return Err(Failure::new(Failure::CANCELLED, "已有更新的选屏请求 / Edge screen update superseded"));
                 }
-                if !declared.current(&kernel, &at.plugin) {
+                if !bridge.kernel().is_some_and(|active| Arc::ptr_eq(&active, &kernel))
+                    || !pending.declared.current(&kernel, &at.plugin)
+                {
                     return Err(reconcile::closed());
                 }
                 let target = target?;
@@ -78,11 +79,7 @@ impl Inside {
         self: &Rc<Self>, popup: Entity<Popup>, request: &UpdateWindow, current: &WindowInfo, next: &WindowInfo,
         target: Option<Target>, cx: &mut App,
     ) -> Result<(), Failure> {
-        let dock = target.map(|target| {
-            let dock = self.edge.as_ref().ok_or_else(missing)?;
-            let kernel = self.bridge.upgrade().and_then(|bridge| bridge.kernel()).ok_or_else(missing)?;
-            Ok::<_, Failure>((dock, kernel, target))
-        }).transpose()?;
+        let dock = target.map(|target| self.edge.as_ref().map(|dock| (dock, target)).ok_or_else(missing)).transpose()?;
         popup.update(cx, |popup, cx| {
             if next.topmost != current.topmost && !popup.topmost(next.topmost) {
                 if next.hide_from_capture != current.hide_from_capture {
@@ -102,8 +99,8 @@ impl Inside {
             if let Some(frame) = requested_frame(request) {
                 popup.move_resize(frame, cx);
             }
-            if let Some((dock, kernel, target)) = dock {
-                dock.apply(kernel, self, target, popup, cx);
+            if let Some((dock, target)) = dock {
+                dock.apply(target, popup, cx);
             }
             if request.visible == Some(true) && self.hidden.get() {
                 popup.open(cx);

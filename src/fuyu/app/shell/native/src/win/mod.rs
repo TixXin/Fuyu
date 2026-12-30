@@ -21,4 +21,4 @@ pub use signals::Signals;
 pub use fullscreen::covered;
 pub use taskbar::{taskbar_at_top, taskbars};
 pub use wallpaper::{wallpaper_file, wallpaper_frame, wallpaper_picture};
-pub use window::{in_dock, pop_up_menu, to_front};
+pub use window::{give_back_canvases, in_dock, pop_up_menu, to_front};

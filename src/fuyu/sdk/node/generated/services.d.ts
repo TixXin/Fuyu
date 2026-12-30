@@ -106,6 +106,14 @@ export declare const CalendarSourceV1: Service<"calendar.source/v1",
   { window: Method<null, import('./contracts.js').PlannerCalendarSourceWindow, false>; put: Method<import('./contracts.js').PlannerCalendarSourceFeed, null, false>; remove: Method<import('./contracts.js').PlannerCalendarSourceId, boolean, false> },
   {  },
   { wanted: Signal<null, import('./contracts.js').PlannerCalendarSourceWindow, "event"> }>
+export declare const WorldClocksV1: Service<"world-clocks/v1",
+  { cities: Method<null, import('./contracts.js').PlannerClocksCities, false>; focused: Method<null, import('./contracts.js').PlannerClocksFocused, false> },
+  {  },
+  { changed: Signal<null, import('./contracts.js').PlannerClocksCities, "event"> }>
+export declare const CountdownsV1: Service<"countdowns/v1",
+  { list: Method<null, import('./contracts.js').PlannerCountdownsListing, false>; primary: Method<null, import('./contracts.js').PlannerCountdownsPrimary, false> },
+  {  },
+  { changed: Signal<null, import('./contracts.js').PlannerCountdownsListing, "event"> }>
 export declare const HolidaysV1: Service<"holidays/v1",
   { days: Method<import('./contracts.js').PlannerHolidaysBetween, import('./contracts.js').PlannerHolidaysDays, false> },
   {  },
@@ -114,6 +122,14 @@ export declare const NotesV1: Service<"notes/v1",
   { get: Method<import('./contracts.js').PlannerNotesAsk, import('./contracts.js').PlannerNotesDaily, false>; set: Method<import('./contracts.js').PlannerNotesWrite, import('./contracts.js').PlannerNotesDaily, false>; attach: Method<import('./contracts.js').PlannerNotesAttach, import('./contracts.js').PlannerNotesDaily, false>; days: Method<import('./contracts.js').PlannerNotesRange, import('./contracts.js').PlannerNotesDays, false> },
   {  },
   { changed: Signal<null, import('./contracts.js').PlannerNotesChanged, "event"> }>
+export declare const PomodoroV1: Service<"pomodoro/v1",
+  { status: Method<null, import('./contracts.js').PlannerPomodoroStatus, false>; today: Method<null, import('./contracts.js').PlannerPomodoroToday, false> },
+  {  },
+  { changed: Signal<null, import('./contracts.js').PlannerPomodoroStatus, "event"> }>
+export declare const TimersV1: Service<"timers/v1",
+  { list: Method<null, import('./contracts.js').PlannerTimersListing, false>; start: Method<import('./contracts.js').PlannerTimersStart, import('./contracts.js').PlannerTimersTimer, false>; pause: Method<import('./contracts.js').PlannerTimersId, import('./contracts.js').PlannerTimersTimer, false>; resume: Method<import('./contracts.js').PlannerTimersId, import('./contracts.js').PlannerTimersTimer, false>; extend: Method<import('./contracts.js').PlannerTimersExtend, import('./contracts.js').PlannerTimersTimer, false>; remove: Method<import('./contracts.js').PlannerTimersId, boolean, false>; dismiss_ringing: Method<null, number, false>; adopt: Method<import('./contracts.js').PlannerTimersAdopt, import('./contracts.js').PlannerTimersAdopted, false> },
+  {  },
+  { changed: Signal<null, import('./contracts.js').PlannerTimersListing, "event">; due: Signal<null, import('./contracts.js').PlannerTimersDue, "event"> }>
 export declare const TodosV1: Service<"todos/v1",
   { list: Method<import('./contracts.js').PlannerTodosList, import('./contracts.js').PlannerTodosListing, false>; get: Method<import('./contracts.js').PlannerTodosId, import('./contracts.js').PlannerTodosTodo, false>; days: Method<import('./contracts.js').PlannerTodosRange, Array<import('./contracts.js').PlannerTodosDay>, false>; add: Method<import('./contracts.js').PlannerTodosAdd, import('./contracts.js').PlannerTodosTodo, false>; update: Method<import('./contracts.js').PlannerTodosUpdate, import('./contracts.js').PlannerTodosTodo, false>; remove: Method<import('./contracts.js').PlannerTodosId, null, false> },
   {  },

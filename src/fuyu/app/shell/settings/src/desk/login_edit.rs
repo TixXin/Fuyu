@@ -185,6 +185,11 @@ impl LoginSaves {
         item.now()
     }
 
+    pub fn open_settings(&self) -> bool {
+        let item = self.queue().item.clone();
+        item.open_settings()
+    }
+
     pub fn begin(&self, from: AtLogin, on: bool) -> LoginRequest {
         self.queue().register(Change { expected: from, on, strict: false }, None)
     }
@@ -223,20 +228,26 @@ impl LoginSaves {
     }
 
     pub fn save(&self, request: &LoginRequest) -> LoginReceipt {
+        self.save_traced(request).0
+    }
+
+    pub(crate) fn save_traced(&self, request: &LoginRequest) -> (LoginReceipt, bool) {
         let _system = self.system.lock().unwrap_or_else(PoisonError::into_inner);
         let item = {
             let mut queue = self.queue();
             if let Some(Phase::Finished { receipt, .. }) = queue.phase(request) {
-                return receipt.clone();
+                return (receipt.clone(), false);
             }
             queue.item.clone()
         };
         let before = item.now();
         let Some(change) = self.queue().start(request) else {
-            return LoginReceipt { request: request.clone(), result: LoginOutcome::Superseded, now: before };
+            let receipt = LoginReceipt { request: request.clone(), result: LoginOutcome::Superseded, now: before };
+            return (receipt, false);
         };
         let (result, now) = change.apply(item.as_ref(), before);
+        let wrote = result == LoginOutcome::Saved;
         let receipt = LoginReceipt { request: request.clone(), result, now };
-        self.queue().finish(&item, change, receipt)
+        (self.queue().finish(&item, change, receipt), wrote)
     }
 }

@@ -1,6 +1,6 @@
 use app_kit::{
     Lang, Opt, Tone,
-    form::{Control, Field, Section},
+    form::{Control, Field, Section, Value},
 };
 use gpui::SharedString;
 
@@ -8,8 +8,35 @@ use crate::row::{Say, say};
 
 pub const CHECK: &str = "update-check";
 pub const CHANNEL: &str = "update-channel";
+pub const REMINDER_MODE: &str = "update-reminder-mode";
 const STABLE: &str = "stable";
 const BETA: &str = "beta";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReminderMode {
+    #[default]
+    Full,
+    Quiet,
+    Manual,
+}
+
+impl ReminderMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Quiet => "quiet",
+            Self::Manual => "manual",
+        }
+    }
+
+    pub fn parse(value: Option<&str>) -> Self {
+        match value {
+            Some("quiet") => Self::Quiet,
+            Some("manual") => Self::Manual,
+            _ => Self::Full,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Stage {
@@ -180,10 +207,12 @@ fn channel(news: &News, lang: Lang) -> Field {
     ];
     let value = if news.beta { BETA } else { STABLE };
     let control = Control::Choice { options, value: value.into(), cards: false };
-    Field::new(CHANNEL, say(("版本通道", "Channel"), lang), control).help(say(
-        ("测试版更早拿到新功能，也更容易出问题", "Beta gets new things earlier and breaks more often"),
-        lang,
-    ))
+    Field::new(CHANNEL, say(("版本通道", "Channel"), lang), control)
+        .default(Value::Text(STABLE.into()))
+        .help(say(
+            ("测试版更早拿到新功能，也更容易出问题", "Beta gets new things earlier and breaks more often"),
+            lang,
+        ))
 }
 
 fn trouble(news: &News, lang: Lang) -> Option<Field> {
@@ -242,5 +271,11 @@ mod tests {
         news.last = Last::Current;
         news.undone = Some(Undone { version: "9.0.0".into(), installed: true });
         assert_eq!(keys(Some(&news)).len(), 4);
+        let channel_field = |beta| {
+            let news = News { beta, ..News::default() };
+            sections(Some(&news), Lang::En).remove(0).fields.into_iter().find(|field| field.key == CHANNEL).unwrap()
+        };
+        assert!(!channel_field(false).changed());
+        assert!(channel_field(true).changed());
     }
 }

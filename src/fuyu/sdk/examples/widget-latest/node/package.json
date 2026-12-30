@@ -1,0 +1,29 @@
+{
+  "name": "@sample/widget-latest-node",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu-app/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "选城市 · Node", "en": "City picker · Node" },
+    "summary": { "zh": "每张卡只请求最后选的城市。", "en": "Each card requests only its latest choice." },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "uses": ["timer/v1"],
+    "points": [
+      {
+        "kind": "widget/v2",
+        "id": "city",
+        "title": { "zh": "选城市 · Node", "en": "City picker · Node" },
+        "sizes": ["m", "l", "w"]
+      }
+    ]
+  }
+}

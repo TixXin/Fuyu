@@ -1,0 +1,1660 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>新 Rust 浮屿 · 空首页引导方案预览</title>
+<style>
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI Variable Text", "Microsoft YaHei UI", system-ui, sans-serif;
+  --page-bg: #0c0d10;
+  --page-panel: #15171c;
+  --page-border: rgba(255, 255, 255, 0.08);
+  --page-text: rgba(245, 247, 250, 0.94);
+  --page-muted: rgba(245, 247, 250, 0.58);
+
+  --accent: #72c8f0;
+  --accent-strong: #87d6fa;
+  --accent-text: #061b26;
+  --accent-soft: rgba(114, 200, 240, 0.14);
+  --accent-line: rgba(114, 200, 240, 0.36);
+
+  --island-bg: rgba(7, 8, 11, 0.88);
+  --island-border: rgba(255, 255, 255, 0.11);
+  --island-shadow: 0 26px 70px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  --island-ink: rgba(248, 250, 252, 0.94);
+  --island-dim: rgba(248, 250, 252, 0.56);
+  --island-faint: rgba(248, 250, 252, 0.36);
+  --island-line: rgba(255, 255, 255, 0.12);
+  --island-line-soft: rgba(255, 255, 255, 0.075);
+  --island-surface: rgba(255, 255, 255, 0.045);
+  --island-surface-hover: rgba(255, 255, 255, 0.085);
+  --island-pill-bg: rgba(255, 255, 255, 0.07);
+  --island-pill-border: rgba(255, 255, 255, 0.14);
+  --island-icon-bg: rgba(255, 255, 255, 0.06);
+  --island-icon-border: rgba(255, 255, 255, 0.14);
+  --desk-bg:
+    radial-gradient(620px 260px at 16% 0%, rgba(54, 110, 178, 0.36), transparent 65%),
+    radial-gradient(520px 240px at 88% 12%, rgba(92, 68, 162, 0.28), transparent 65%),
+    linear-gradient(180deg, #101622 0%, #0b0e14 100%);
+  --desk-mock-ink: rgba(255, 255, 255, 0.11);
+}
+
+[data-theme="light"] {
+  --page-bg: #eef1f6;
+  --page-panel: #ffffff;
+  --page-border: rgba(20, 24, 34, 0.1);
+  --page-text: rgba(18, 22, 32, 0.94);
+  --page-muted: rgba(18, 22, 32, 0.58);
+
+  --accent: #0f82c8;
+  --accent-strong: #0a74b5;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(15, 130, 200, 0.11);
+  --accent-line: rgba(15, 130, 200, 0.34);
+
+  --island-bg: rgba(248, 250, 253, 0.9);
+  --island-border: rgba(20, 26, 38, 0.12);
+  --island-shadow: 0 24px 60px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.7) inset;
+  --island-ink: rgba(18, 22, 32, 0.92);
+  --island-dim: rgba(18, 22, 32, 0.58);
+  --island-faint: rgba(18, 22, 32, 0.4);
+  --island-line: rgba(18, 22, 32, 0.13);
+  --island-line-soft: rgba(18, 22, 32, 0.08);
+  --island-surface: rgba(18, 22, 32, 0.038);
+  --island-surface-hover: rgba(18, 22, 32, 0.072);
+  --island-pill-bg: rgba(18, 22, 32, 0.055);
+  --island-pill-border: rgba(18, 22, 32, 0.13);
+  --island-icon-bg: rgba(18, 22, 32, 0.05);
+  --island-icon-border: rgba(18, 22, 32, 0.12);
+  --desk-bg:
+    radial-gradient(620px 260px at 16% 0%, rgba(122, 184, 245, 0.38), transparent 65%),
+    radial-gradient(520px 240px at 88% 12%, rgba(185, 165, 245, 0.34), transparent 65%),
+    linear-gradient(180deg, #dde6f4 0%, #cfd8e8 100%);
+  --desk-mock-ink: rgba(18, 22, 32, 0.09);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--page-bg);
+  color: var(--page-text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 24px 72px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.head h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.head p {
+  margin: 0;
+  color: var(--page-muted);
+  font-size: 13.5px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  background: var(--page-panel);
+  border: 1px solid var(--page-border);
+  border-radius: 14px;
+  margin-bottom: 22px;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-label {
+  font-size: 12px;
+  color: var(--page-muted);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(128, 134, 150, 0.12);
+  border: 1px solid var(--page-border);
+}
+
+.seg button {
+  border: 0;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--page-muted);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+  white-space: nowrap;
+}
+
+.seg button:hover {
+  color: var(--page-text);
+}
+
+.seg button.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.plan-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.plan-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--page-border);
+  background: var(--page-panel);
+  color: var(--page-muted);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.plan-tab:hover {
+  color: var(--page-text);
+  border-color: var(--accent-line);
+}
+
+.plan-tab.active {
+  color: var(--page-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.plan-badge {
+  font-size: 11px;
+  font-weight: 650;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(128, 134, 150, 0.18);
+  color: var(--page-text);
+}
+
+.plan-tab.active .plan-badge {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.plan-tab.rec .plan-badge {
+  background: rgba(114, 200, 240, 0.22);
+  color: var(--accent-strong);
+}
+
+.plan-tab.active.rec .plan-badge {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.stage-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 22px;
+}
+
+.showcase {
+  background: var(--page-panel);
+  border: 1px solid var(--page-border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.showcase-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--page-border);
+}
+
+.showcase-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.showcase-title h2 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 650;
+}
+
+.tag {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(128, 134, 150, 0.14);
+  color: var(--page-muted);
+}
+
+.tag.accent {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.tag.warn {
+  background: rgba(245, 165, 85, 0.16);
+  color: #f4b266;
+}
+
+.showcase-note {
+  font-size: 12.5px;
+  color: var(--page-muted);
+}
+
+.desk {
+  position: relative;
+  min-height: 360px;
+  padding: 0 20px 30px;
+  background: var(--desk-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+}
+
+.desk-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 28px 34px;
+  gap: 14px;
+  opacity: 0.7;
+}
+
+.desk-nav {
+  display: flex;
+  gap: 22px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--desk-mock-ink);
+}
+
+.desk-bars {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 14px;
+}
+
+.desk-box {
+  height: 54px;
+  border-radius: 10px;
+  border: 1px solid var(--desk-mock-ink);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.island {
+  position: relative;
+  z-index: 2;
+  width: 760px;
+  max-width: 100%;
+  min-height: 296px;
+  border-radius: 0 0 28px 28px;
+  background: var(--island-bg);
+  backdrop-filter: blur(26px) saturate(135%);
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
+  border: 1px solid var(--island-border);
+  border-top: 0;
+  box-shadow: var(--island-shadow);
+  color: var(--island-ink);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 14px;
+  transition: width 220ms cubic-bezier(0.2, 0.8, 0.2, 1), min-height 220ms ease;
+}
+
+.island.narrow {
+  width: 520px;
+  min-height: 286px;
+}
+
+.island-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.island-top-left,
+.island-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.circle-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--island-icon-border);
+  background: var(--island-icon-bg);
+  color: var(--island-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.circle-btn:hover {
+  background: var(--island-surface-hover);
+}
+
+.circle-btn.active {
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.circle-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--island-dim);
+}
+
+.circle-btn.ghost:hover {
+  background: var(--island-surface);
+  color: var(--island-ink);
+}
+
+.circle-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.island-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 24px;
+}
+
+.island-foot {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 4;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--island-pill-border);
+  background: var(--island-pill-bg);
+  color: var(--island-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease, opacity 140ms ease;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: var(--island-surface-hover);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn.primary {
+  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+  color: var(--accent-text);
+  border-color: rgba(255, 255, 255, 0.2);
+  font-weight: 600;
+}
+
+.btn.primary:hover {
+  filter: brightness(1.06);
+}
+
+.btn.subtle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--island-dim);
+  padding: 0 9px;
+}
+
+.btn.subtle:hover {
+  color: var(--island-ink);
+  background: var(--island-surface);
+}
+
+.btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toast {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  z-index: 6;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(114, 200, 240, 0.16);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-strong);
+  font-size: 12px;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.cur-card {
+  border: 1px solid var(--island-line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cur-title {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.cur-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-a {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 8px 20px 6px;
+}
+
+.plan-a-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-strong);
+  display: grid;
+  place-items: center;
+  margin-bottom: 2px;
+}
+
+.plan-a-icon svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.plan-a h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.plan-a p {
+  margin: 0;
+  max-width: 390px;
+  font-size: 12.5px;
+  color: var(--island-dim);
+}
+
+.plan-a-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.plan-b {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 4px 6px 2px;
+}
+
+.plan-b-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.plan-b-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.plan-b-head span {
+  font-size: 12px;
+  color: var(--island-dim);
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.island.narrow .preset-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.preset-card {
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--island-line-soft);
+  background: var(--island-surface);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.preset-card:hover {
+  border-color: var(--accent-line);
+  background: var(--island-surface-hover);
+  transform: translateY(-1px);
+}
+
+.preset-card.picked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.preset-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.preset-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.preset-name svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent-strong);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.preset-count {
+  font-size: 11px;
+  color: var(--island-faint);
+}
+
+.preset-card.picked .preset-count {
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.preset-items {
+  font-size: 11.5px;
+  color: var(--island-dim);
+  line-height: 1.4;
+}
+
+.plan-b-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 76px;
+  flex-wrap: wrap;
+}
+
+.plan-b-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-c {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 2px 4px;
+}
+
+.plan-c-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.plan-c-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.plan-c-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--island-dim);
+}
+
+.widget-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.island.narrow .widget-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.w-slot {
+  text-align: left;
+  border: 1px dashed var(--island-line);
+  background: var(--island-surface);
+  border-radius: 13px;
+  padding: 10px 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 140ms ease, background 140ms ease, border-style 140ms ease;
+}
+
+.w-slot:hover {
+  border-color: var(--accent-line);
+  background: var(--island-surface-hover);
+}
+
+.w-slot.on {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.w-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.w-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--island-line);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: var(--island-dim);
+}
+
+.w-slot.on .w-check {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.w-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(128, 134, 150, 0.08);
+  min-height: 48px;
+  justify-content: center;
+}
+
+.mini-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--island-dim);
+}
+
+.mini-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.mini-dot.ok { background: #4cd97b; }
+.mini-dot.warn { background: #f2c15a; }
+
+.mini-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--island-line);
+  flex: 1;
+}
+
+.mini-timer {
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--island-ink);
+}
+
+.plan-c-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 76px;
+}
+
+.plan-d {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 4px 6px 2px;
+}
+
+.island.narrow .plan-d {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.plan-d-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  padding-right: 6px;
+}
+
+.plan-d-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.plan-d-left h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.plan-d-left p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--island-dim);
+}
+
+.plan-d-right {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.quick-row {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--island-line-soft);
+  background: var(--island-surface);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.quick-row:hover {
+  border-color: var(--accent-line);
+  background: var(--island-surface-hover);
+}
+
+.quick-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.quick-row-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--island-icon-bg);
+  color: var(--accent-strong);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.quick-row-ico svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.quick-row-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.quick-row-sub {
+  font-size: 11.5px;
+  color: var(--island-dim);
+}
+
+.quick-row-arrow {
+  color: var(--island-faint);
+  font-size: 14px;
+}
+
+.showcase-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--page-border);
+  font-size: 12.5px;
+}
+
+@media (max-width: 720px) {
+  .showcase-meta {
+    grid-template-columns: 1fr;
+  }
+}
+
+.meta-col strong {
+  display: block;
+  font-size: 11.5px;
+  color: var(--page-muted);
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+
+.compare-table-wrap {
+  margin-top: 26px;
+  background: var(--page-panel);
+  border: 1px solid var(--page-border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.compare-table-wrap h3 {
+  margin: 0;
+  padding: 14px 18px;
+  font-size: 14.5px;
+  border-bottom: 1px solid var(--page-border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th, td {
+  padding: 10px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--page-border);
+  vertical-align: top;
+}
+
+th {
+  font-size: 12px;
+  color: var(--page-muted);
+  font-weight: 600;
+}
+
+tr:last-child td {
+  border-bottom: 0;
+}
+
+.hidden {
+  display: none !important;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>新 Rust 浮屿 · 空首页引导方案预览</h1>
+      <p>还原灵动岛真实尺寸与暗色玻璃视觉，可切换语言、场景状态、岛宽和明暗主题，直接点击按钮体验交互。</p>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="group">
+      <span class="group-label">视图</span>
+      <div class="seg" id="viewSeg">
+        <button data-view="single" class="active">单个细看</button>
+        <button data-view="all">全部对比</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <span class="group-label">场景</span>
+      <div class="seg" id="sceneSeg">
+        <button data-scene="no_widgets" class="active">仅有非组件插件（截图现状）</button>
+        <button data-scene="no_plugins">零插件新装</button>
+        <button data-scene="disabled">插件全停用</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <span class="group-label">岛宽</span>
+      <div class="seg" id="sizeSeg">
+        <button data-size="wide" class="active">宽岛</button>
+        <button data-size="narrow">窄岛</button>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="group">
+      <div class="seg" id="langSeg">
+        <button data-lang="zh" class="active">中文</button>
+        <button data-lang="en">EN</button>
+      </div>
+      <div class="seg" id="themeSeg">
+        <button data-theme="dark" class="active">深色</button>
+        <button data-theme="light">浅色</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="plan-tabs" id="planTabs">
+    <button class="plan-tab active rec" data-plan="a">
+      <span class="plan-badge">方案 A</span>
+      <span>极简居中空态</span>
+    </button>
+    <button class="plan-tab rec" data-plan="b">
+      <span class="plan-badge">方案 B</span>
+      <span>场景预设一键配好</span>
+    </button>
+    <button class="plan-tab" data-plan="c">
+      <span class="plan-badge">方案 C</span>
+      <span>首页小组件积木卡</span>
+    </button>
+    <button class="plan-tab" data-plan="d">
+      <span class="plan-badge">方案 D</span>
+      <span>左右双栏（留本地安装）</span>
+    </button>
+    <button class="plan-tab" data-plan="before">
+      <span class="plan-badge">现状</span>
+      <span>当前实现对照</span>
+    </button>
+  </div>
+
+  <div class="stage-grid" id="stageGrid"></div>
+
+  <div class="compare-table-wrap">
+    <h3>方案对比速览</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 140px;">方案</th>
+          <th>核心思路</th>
+          <th>改动范围（Rust / GPUI）</th>
+          <th>最适合什么产品定位</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>方案 A · 极简居中</strong></td>
+          <td>去外框、居中排版、说人话、拿掉“从文件安装”</td>
+          <td>只改 <code>welcome.rs</code>，直接复用 <code>app-kit</code> 风格，最小最稳</td>
+          <td>克制、干净、把选插件交给插件市场或引导流程</td>
+        </tr>
+        <tr>
+          <td><strong>方案 B · 场景预设</strong></td>
+          <td>把 <code>first.json</code> 的 4 组场景直接摆在空首页，点一下就能一键装</td>
+          <td>改 <code>welcome.rs</code> + 复用 <code>first.rs</code> 已有 <code>Action::Profile</code></td>
+          <td>新装零冷启动，不想让用户先点“打开引导”再选</td>
+        </tr>
+        <tr>
+          <td><strong>方案 C · 积木组件卡</strong></td>
+          <td>用 4 张微缩虚线组件卡，直观告诉用户“首页是摆小组件的地方”</td>
+          <td>改 <code>welcome.rs</code> + 精选推荐组件列表与批量安装触发</td>
+          <td>强可视化、让新用户一眼明白“插件”和“首页组件”的关系</td>
+        </tr>
+        <tr>
+          <td><strong>方案 D · 左右双栏</strong></td>
+          <td>左说明主按钮、右 3 条低噪快捷入口（保留从文件安装但降权）</td>
+          <td>改 <code>welcome.rs</code> 布局，不改状态机</td>
+          <td>兼顾极客/开发者（常从本地装 <code>.fuyu</code> 包）和普通用户</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const state = {
+  view: 'single',
+  plan: 'a',
+  scene: 'no_widgets',
+  size: 'wide',
+  lang: 'zh',
+  theme: 'dark',
+  pickedPreset: 0,
+  pickedWidgets: new Set(['todos', 'agents'])
+};
+
+const ICONS = {
+  home: '<svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  plugin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 5v2.5"/></svg>',
+  market: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>',
+  tuck: '<svg viewBox="0 0 24 24"><path d="M5 6h14"/><path d="M12 18V10"/><path d="m8.5 13.5 3.5-3.5 3.5 3.5"/></svg>',
+  fold: '<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  spark: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><path d="M17 14v6"/><path d="M14 17h6"/></svg>',
+  code: '<svg viewBox="0 0 24 24"><path d="m8 9-4 3 4 3"/><path d="m16 9 4 3-4 3"/><path d="m13.5 7-3 10"/></svg>',
+  brief: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 5.5v16"/></svg>',
+  music: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
+  compass: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 5.2-5.2 2.2 2.2-5.2z"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6"/><path d="m9.5 14.5 2.5-2.5 2.5 2.5"/></svg>',
+  power: '<svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M17.5 6.5a8 8 0 1 1-11 0"/></svg>'
+};
+
+const COPY = {
+  zh: {
+    scenes: {
+      no_widgets: {
+        beforeTitle: '已装的插件没有组件',
+        aTitle: '给首页添点小组件',
+        aSub: '当前已装插件不含首页卡片。去市场挑几个待办、日历或 AI 会话，浮屿首页就会亮起来。',
+        aPrimary: '逛插件市场',
+        aSecondary: '打开快速引导',
+        bTitle: '首页还是空的，选一种用法直接开始',
+        bSub: '一键装好常用首页组件，之后随时增删',
+        cTitle: '点几个小组件摆上首页',
+        cSub: '已装的后台插件照常运行，首页可以自由拼装常用卡片',
+        dEyebrow: '首页待配置',
+        dTitle: '还没有首页小组件',
+        dSub: '已装插件正在顶栏或后台运行。去市场添加卡片，或直接按使用场景一键配好。'
+      },
+      no_plugins: {
+        beforeTitle: '还没有插件',
+        aTitle: '欢迎来到浮屿',
+        aSub: '所有功能都以插件形式按需安装。挑几个顺手的工具，几秒就能配好你的灵动岛。',
+        aPrimary: '去插件市场逛逛',
+        aSecondary: '开始 30 秒引导',
+        bTitle: '欢迎使用浮屿，想拿它做什么？',
+        bSub: '先选一个场景一键安装，随时可换',
+        cTitle: '挑几个首页组件开始使用',
+        cSub: '零负担按需安装，选中即可自动下载并摆上首页',
+        dEyebrow: '首次使用',
+        dTitle: '欢迎来到浮屿',
+        dSub: '浮屿把每个功能做成轻量插件。从市场挑几个常用的，或者选一套场景直接上手。'
+      },
+      disabled: {
+        beforeTitle: '插件都已停用',
+        aTitle: '插件已全部停用',
+        aSub: '重新开启需要的插件，首页小组件和快捷入口就会自动恢复回来。',
+        aPrimary: '管理已装插件',
+        aSecondary: '逛插件市场',
+        bTitle: '当前所有插件都已停用',
+        bSub: '可以直接重新启用，或再选一组新场景',
+        cTitle: '插件已全部停用',
+        cSub: '可在插件管理中一键恢复，或继续挑选新的首页组件',
+        dEyebrow: '已停用',
+        dTitle: '已装插件目前都关着',
+        dSub: '去插件管理重新打开它们即可恢复首页布局，不用重新配置。'
+      }
+    },
+    presets: [
+      { name: '写代码', icon: 'code', count: '6 个插件', items: 'AI 会话 · 剪贴板 · 截图 · 待办 · 计时' },
+      { name: '办公', icon: 'brief', count: '7 个插件', items: '待办 · 日历 · 邮件 · 翻译 · 文件中转' },
+      { name: '学习', icon: 'book', count: '7 个插件', items: '待办 · 日历 · 翻译 · 音乐 · 计时' },
+      { name: '休闲', icon: 'music', count: '3 个插件', items: '音乐 · 文件中转 · 截图' }
+    ],
+    widgets: [
+      { id: 'todos', name: '待办清单', body: '<div class="mini-line"><span class="mini-dot"></span><span>整理首页引导稿</span></div><div class="mini-line"><span class="mini-dot ok"></span><span>下午 3 点评审</span></div>' },
+      { id: 'calendar', name: '今日日程', body: '<div class="mini-line"><span class="mini-dot warn"></span><span>10:30 站会</span></div><div class="mini-line"><span class="mini-dot"></span><span>15:00 设计对齐</span></div>' },
+      { id: 'agents', name: 'AI 会话', body: '<div class="mini-line"><span class="mini-dot ok"></span><span>Claude · 运行中</span></div><div class="mini-line"><span class="mini-dot warn"></span><span>Codex · 等待回复</span></div>' },
+      { id: 'timer', name: '专注计时', body: '<div class="mini-timer">25:00</div><div class="mini-line"><div class="mini-bar"></div></div>' }
+    ],
+    btn: {
+      market: '逛插件市场',
+      file: '从文件安装',
+      guide: '打开引导',
+      manage: '管理插件',
+      installPreset: (name, count) => `一键安装「${name}」(${count})`,
+      installWidgets: (n) => n ? `添加已选 ${n} 个组件` : '请先点选组件',
+      browseAll: '去市场看全部',
+      tour: '30 秒用法演示',
+      quickPreset: '按场景一键配好',
+      quickPresetSub: '写代码 / 办公 / 学习 / 休闲',
+      quickTour: '了解浮屿怎么用',
+      quickTourSub: '悬停展开、收起与外观设置',
+      quickFile: '从本地文件安装',
+      quickFileSub: '导入 .fuyu 或开发中的插件包'
+    }
+  },
+  en: {
+    scenes: {
+      no_widgets: {
+        beforeTitle: 'Your plugins have no widgets',
+        aTitle: 'Add widgets to Home',
+        aSub: 'Your installed plugins don’t include Home cards yet. Pick Tasks, Calendar, or AI Sessions from the market.',
+        aPrimary: 'Browse plugins',
+        aSecondary: 'Open quick guide',
+        bTitle: 'Home is empty — pick a starter setup',
+        bSub: 'Install a curated bundle in one click, change anytime',
+        cTitle: 'Pick a few widgets for Home',
+        cSub: 'Background plugins keep running; assemble Home cards as you like',
+        dEyebrow: 'Home empty',
+        dTitle: 'No Home widgets yet',
+        dSub: 'Installed plugins live in the bar or background. Add Home cards from the market or pick a starter pack.'
+      },
+      no_plugins: {
+        beforeTitle: 'No plugins yet',
+        aTitle: 'Welcome to Fuyu',
+        aSub: 'Every feature is a lightweight plugin. Pick the tools you use to shape your island in seconds.',
+        aPrimary: 'Browse plugins',
+        aSecondary: 'Take a quick tour',
+        bTitle: 'Welcome to Fuyu — what will you use it for?',
+        bSub: 'Pick a preset to install defaults in one click',
+        cTitle: 'Pick starter widgets for Home',
+        cSub: 'Install only what you need; selected cards appear right here',
+        dEyebrow: 'First open',
+        dTitle: 'Welcome to Fuyu',
+        dSub: 'Everything in Fuyu is modular. Browse the market or start with a ready-made setup.'
+      },
+      disabled: {
+        beforeTitle: 'All plugins are off',
+        aTitle: 'All plugins are turned off',
+        aSub: 'Turn plugins back on in settings to restore your Home widgets and shortcuts.',
+        aPrimary: 'Manage plugins',
+        aSecondary: 'Browse plugins',
+        bTitle: 'All installed plugins are off',
+        bSub: 'Re-enable them anytime, or install another starter setup',
+        cTitle: 'All plugins are turned off',
+        cSub: 'Re-enable them in plugin settings or pick new widgets below',
+        dEyebrow: 'Paused',
+        dTitle: 'Your plugins are currently off',
+        dSub: 'Re-enable them in Manage Plugins to bring back your previous Home layout.'
+      }
+    },
+    presets: [
+      { name: 'Coding', icon: 'code', count: '6 plugins', items: 'AI Sessions · Clipboard · Shot · Tasks · Timer' },
+      { name: 'Office', icon: 'brief', count: '7 plugins', items: 'Tasks · Calendar · Mail · Translate · Shelf' },
+      { name: 'Study', icon: 'book', count: '7 plugins', items: 'Tasks · Calendar · Translate · Music · Timer' },
+      { name: 'Fun', icon: 'music', count: '3 plugins', items: 'Music · File Shelf · Screenshots' }
+    ],
+    widgets: [
+      { id: 'todos', name: 'Tasks', body: '<div class="mini-line"><span class="mini-dot"></span><span>Review empty home</span></div><div class="mini-line"><span class="mini-dot ok"></span><span>3 PM sync</span></div>' },
+      { id: 'calendar', name: 'Calendar', body: '<div class="mini-line"><span class="mini-dot warn"></span><span>10:30 Standup</span></div><div class="mini-line"><span class="mini-dot"></span><span>15:00 Design</span></div>' },
+      { id: 'agents', name: 'AI Sessions', body: '<div class="mini-line"><span class="mini-dot ok"></span><span>Claude · Running</span></div><div class="mini-line"><span class="mini-dot warn"></span><span>Codex · Waiting</span></div>' },
+      { id: 'timer', name: 'Timer', body: '<div class="mini-timer">25:00</div><div class="mini-line"><div class="mini-bar"></div></div>' }
+    ],
+    btn: {
+      market: 'Browse plugins',
+      file: 'Install from file',
+      guide: 'Open guide',
+      manage: 'Manage plugins',
+      installPreset: (name, count) => `Install "${name}" (${count})`,
+      installWidgets: (n) => n ? `Add ${n} selected` : 'Select widgets first',
+      browseAll: 'Browse all in market',
+      tour: 'Quick tour',
+      quickPreset: 'Pick a starter pack',
+      quickPresetSub: 'Coding / Office / Study / Fun',
+      quickTour: 'See how Fuyu works',
+      quickTourSub: 'Hover to open, fold & customize',
+      quickFile: 'Install from local file',
+      quickFileSub: 'Import a .fuyu package'
+    }
+  }
+};
+
+const PLANS = [
+  {
+    id: 'a',
+    title: '方案 A · 极简居中空态',
+    tag: '最稳 · 零噪音',
+    tagClass: 'accent',
+    note: '去外框、居中对齐、补一行人话副标题，把「从文件安装」收进市场/设置',
+    pros: '视觉最干净，直接贴合 macOS / Raycast 质感；不增加新概念，也不挑岛宽。',
+    cons: '需要跳转去市场挑插件，冷启动比 B/C 多一步。',
+    fit: '适合希望首页克制纯粹、把探索交给插件市场的方向。'
+  },
+  {
+    id: 'b',
+    title: '方案 B · 场景预设一键配好',
+    tag: '推荐 · 最适合新装',
+    tagClass: 'accent',
+    note: '把 first.json 里现成的 4 套场景直接露在空首页，点一下就能开始装',
+    pros: '解决“新装落空态还得自己点打开引导”的断层；直接复用现有 Profile 与批量安装逻辑。',
+    cons: '若用户已用过一段时间只是删光了组件，显示 4 组大预设会稍显隆重（可仅对首次/未选过用户显示，否则自动退回方案 A）。',
+    fit: '适合把首次打开转化率做到最高，B + A 组合用尤其顺手。'
+  },
+  {
+    id: 'c',
+    title: '方案 C · 首页小组件积木卡',
+    tag: '最直观 · 所见即所得',
+    tagClass: '',
+    note: '用微缩虚线小组件卡片填满画布，一眼看懂「首页是放小组件的地方」',
+    pros: '彻底消除“插件 vs 组件”的理解成本，视觉精致、仪式感强，且可直接勾选安装。',
+    cons: '需要在前端维护 4 个精选组件的静态微缩预览，和市场包列表有一点耦合。',
+    fit: '适合希望新用户第一眼就感受到浮屿首页丰富卡片感的路线。'
+  },
+  {
+    id: 'd',
+    title: '方案 D · 左右双栏（保留本地安装）',
+    tag: '均衡 · 照顾开发者',
+    tagClass: '',
+    note: '左侧主叙事与市场主按钮，右侧 3 条轻量入口，把本地安装包降噪收纳',
+    pros: '宽岛空间利用率很舒服；既不丢「从文件安装」也不再抢视觉焦点。',
+    cons: '窄岛下会折成上下两段，略紧凑。',
+    fit: '适合既面向普通用户，又经常需要从本地装测试包的内测期。'
+  },
+  {
+    id: 'before',
+    title: '现状对照 · 当前实现',
+    tag: '待改进',
+    tagClass: 'warn',
+    note: 'welcome.rs 当前呈现：顶部全宽细边框卡片 + 无副文案 + 三个平权按钮',
+    pros: '代码极其简单。',
+    cons: '下方大面积黑空、像报错文案、暴露内部术语、「从文件安装」太突兀。',
+    fit: '作为优化前参照基线。'
+  }
+];
+
+function islandShell(planId, bodyHtml) {
+  const narrow = state.size === 'narrow' ? 'narrow' : '';
+  const hasPluginIcon = state.scene !== 'no_plugins';
+  return `
+    <div class="desk">
+      <div class="desk-backdrop" aria-hidden="true">
+        <div class="desk-nav">
+          <span>Code</span><span>Issues</span><span>Pull requests</span><span>Discussions</span><span>Actions</span><span>Projects</span><span>Insights</span>
+        </div>
+        <div class="desk-bars">
+          <div class="desk-box"></div>
+          <div class="desk-box"></div>
+        </div>
+      </div>
+      <div class="island ${narrow}" data-island="${planId}">
+        <div class="island-top">
+          <div class="island-top-left">
+            <button class="circle-btn active" title="首页">${ICONS.home}</button>
+            ${hasPluginIcon ? `<button class="circle-btn ghost" title="已装插件">${ICONS.plugin}</button>` : ''}
+          </div>
+          <div class="island-top-right">
+            <button class="circle-btn" data-toast="打开插件市场" title="插件市场">${ICONS.market}</button>
+            <button class="circle-btn" data-toast="收到屏幕顶部" title="收到顶边">${ICONS.tuck}</button>
+            <button class="circle-btn" data-toast="收起浮屿" title="收起">${ICONS.fold}</button>
+          </div>
+        </div>
+        <div class="island-body">
+          ${bodyHtml}
+        </div>
+        <div class="island-foot">
+          <button class="circle-btn" data-toast="锁住展开" title="锁住展开">${ICONS.lock}</button>
+          <button class="circle-btn" data-toast="打开设置" title="设置">${ICONS.gear}</button>
+        </div>
+        <div class="toast" id="toast-${planId}"></div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPlanBody(planId) {
+  const c = COPY[state.lang];
+  const s = c.scenes[state.scene];
+  const b = c.btn;
+  const isDisabled = state.scene === 'disabled';
+
+  if (planId === 'before') {
+    const firstBtn = isDisabled
+      ? `<button class="btn primary" data-toast="${b.manage}">${b.manage}</button><button class="btn" data-toast="${b.market}">${b.market}</button>`
+      : `<button class="btn primary" data-toast="${b.market}">${b.market}</button>`;
+    return `
+      <div class="cur-card">
+        <div class="cur-title">${s.beforeTitle}</div>
+        <div class="cur-actions">
+          ${firstBtn}
+          <button class="btn" data-toast="${b.file}">${b.file}</button>
+          <button class="btn" data-toast="${b.guide}">${b.guide}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (planId === 'a') {
+    const icon = isDisabled ? ICONS.power : ICONS.spark;
+    return `
+      <div class="plan-a">
+        <div class="plan-a-icon">${icon}</div>
+        <h3>${s.aTitle}</h3>
+        <p>${s.aSub}</p>
+        <div class="plan-a-actions">
+          <button class="btn primary" data-toast="${s.aPrimary}">${s.aPrimary}</button>
+          <button class="btn subtle" data-toast="${s.aSecondary}">${s.aSecondary}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (planId === 'b') {
+    const picked = c.presets[state.pickedPreset] || c.presets[0];
+    const cards = c.presets.map((p, idx) => `
+      <button class="preset-card ${idx === state.pickedPreset ? 'picked' : ''}" data-pick-preset="${idx}">
+        <div class="preset-top">
+          <span class="preset-name">${ICONS[p.icon]}${p.name}</span>
+          <span class="preset-count">${p.count}</span>
+        </div>
+        <div class="preset-items">${p.items}</div>
+      </button>
+    `).join('');
+    return `
+      <div class="plan-b">
+        <div class="plan-b-head">
+          <h3>${s.bTitle}</h3>
+          <span>${s.bSub}</span>
+        </div>
+        <div class="preset-grid">${cards}</div>
+        <div class="plan-b-foot">
+          <button class="btn primary" data-toast="${b.installPreset(picked.name, picked.count)}">${b.installPreset(picked.name, picked.count)}</button>
+          <div class="plan-b-links">
+            ${isDisabled ? `<button class="btn subtle" data-toast="${b.manage}">${b.manage}</button>` : ''}
+            <button class="btn subtle" data-toast="${b.browseAll}">${b.browseAll}</button>
+            <button class="btn subtle" data-toast="${b.tour}">${b.tour}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (planId === 'c') {
+    const slots = c.widgets.map(w => {
+      const on = state.pickedWidgets.has(w.id);
+      return `
+        <button class="w-slot ${on ? 'on' : ''}" data-toggle-widget="${w.id}">
+          <div class="w-slot-head">
+            <span>${w.name}</span>
+            <span class="w-check">${on ? '✓' : '+'}</span>
+          </div>
+          <div class="w-mini">${w.body}</div>
+        </button>
+      `;
+    }).join('');
+    const count = state.pickedWidgets.size;
+    return `
+      <div class="plan-c">
+        <div class="plan-c-head">
+          <div>
+            <h3>${s.cTitle}</h3>
+            <p>${s.cSub}</p>
+          </div>
+          <button class="btn subtle" data-toast="${b.browseAll}">${b.browseAll} →</button>
+        </div>
+        <div class="widget-grid">${slots}</div>
+        <div class="plan-c-foot">
+          <button class="btn primary" ${count === 0 ? 'disabled style="opacity:.45;cursor:not-allowed"' : ''} data-toast="${b.installWidgets(count)}">${b.installWidgets(count)}</button>
+          <button class="btn subtle" data-toast="${isDisabled ? b.manage : b.tour}">${isDisabled ? b.manage : b.tour}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const primaryLabel = isDisabled ? b.manage : b.market;
+  return `
+    <div class="plan-d">
+      <div class="plan-d-left">
+        <span class="plan-d-eyebrow">${s.dEyebrow}</span>
+        <h3>${s.dTitle}</h3>
+        <p>${s.dSub}</p>
+        <button class="btn primary" style="margin-top:4px" data-toast="${primaryLabel}">${primaryLabel}</button>
+      </div>
+      <div class="plan-d-right">
+        <button class="quick-row" data-toast="${b.quickPreset}">
+          <div class="quick-row-main">
+            <span class="quick-row-ico">${ICONS.spark}</span>
+            <div>
+              <div class="quick-row-title">${b.quickPreset}</div>
+              <div class="quick-row-sub">${b.quickPresetSub}</div>
+            </div>
+          </div>
+          <span class="quick-row-arrow">›</span>
+        </button>
+        <button class="quick-row" data-toast="${b.quickTour}">
+          <div class="quick-row-main">
+            <span class="quick-row-ico">${ICONS.compass}</span>
+            <div>
+              <div class="quick-row-title">${b.quickTour}</div>
+              <div class="quick-row-sub">${b.quickTourSub}</div>
+            </div>
+          </div>
+          <span class="quick-row-arrow">›</span>
+        </button>
+        <button class="quick-row" data-toast="${b.quickFile}">
+          <div class="quick-row-main">
+            <span class="quick-row-ico">${ICONS.file}</span>
+            <div>
+              <div class="quick-row-title">${b.quickFile}</div>
+              <div class="quick-row-sub">${b.quickFileSub}</div>
+            </div>
+          </div>
+          <span class="quick-row-arrow">›</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+const toastTimers = new Map();
+
+function showToast(planId, text) {
+  const el = document.getElementById(`toast-${planId}`);
+  if (!el) return;
+  el.textContent = `触发：${text}`;
+  el.classList.add('show');
+  clearTimeout(toastTimers.get(planId));
+  toastTimers.set(planId, setTimeout(() => el.classList.remove('show'), 1800));
+}
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  document.getElementById('planTabs').classList.toggle('hidden', state.view === 'all');
+
+  const list = state.view === 'all' ? PLANS : PLANS.filter(p => p.id === state.plan);
+  const grid = document.getElementById('stageGrid');
+  grid.innerHTML = list.map(p => `
+    <section class="showcase">
+      <div class="showcase-head">
+        <div class="showcase-title">
+          <h2>${p.title}</h2>
+          <span class="tag ${p.tagClass}">${p.tag}</span>
+        </div>
+        <div class="showcase-note">${p.note}</div>
+      </div>
+      ${islandShell(p.id, renderPlanBody(p.id))}
+      <div class="showcase-meta">
+        <div class="meta-col"><strong>优势</strong>${p.pros}</div>
+        <div class="meta-col"><strong>取舍</strong>${p.cons}</div>
+        <div class="meta-col"><strong>适用定位</strong>${p.fit}</div>
+      </div>
+    </section>
+  `).join('');
+
+  grid.querySelectorAll('[data-toast]').forEach(el => {
+    el.addEventListener('click', () => {
+      const island = el.closest('[data-island]');
+      if (island) showToast(island.dataset.island, el.dataset.toast);
+    });
+  });
+
+  grid.querySelectorAll('[data-pick-preset]').forEach(el => {
+    el.addEventListener('click', () => {
+      state.pickedPreset = Number(el.dataset.pickPreset);
+      render();
+    });
+  });
+
+  grid.querySelectorAll('[data-toggle-widget]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.toggleWidget;
+      if (state.pickedWidgets.has(id)) state.pickedWidgets.delete(id);
+      else state.pickedWidgets.add(id);
+      render();
+    });
+  });
+}
+
+function bindSeg(id, key, attr) {
+  const root = document.getElementById(id);
+  root.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      root.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state[key] = btn.dataset[attr];
+      render();
+    });
+  });
+}
+
+bindSeg('viewSeg', 'view', 'view');
+bindSeg('sceneSeg', 'scene', 'scene');
+bindSeg('sizeSeg', 'size', 'size');
+bindSeg('langSeg', 'lang', 'lang');
+bindSeg('themeSeg', 'theme', 'theme');
+
+document.getElementById('planTabs').querySelectorAll('.plan-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.plan-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    state.plan = tab.dataset.plan;
+    render();
+  });
+});
+
+render();
+</script>
+</body>
+</html>

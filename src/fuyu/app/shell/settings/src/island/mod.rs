@@ -1,5 +1,6 @@
 mod apps;
 mod bar;
+mod corners;
 mod keys;
 pub(crate) mod motion;
 mod opening;

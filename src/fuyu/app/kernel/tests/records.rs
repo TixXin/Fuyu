@@ -139,4 +139,8 @@ async fn what_is_copied_for_the_author_names_no_person_and_no_secret() {
     );
     std::fs::write(&main, "错".repeat(20_000)).unwrap();
     assert!(world.kernel.diagnostics(about).await.len() <= 16 << 10);
+    let long = format!("token={}\nthe last line\n", "x".repeat(70_000));
+    std::fs::write(&main, long).unwrap();
+    let alone = about.without_plugins();
+    assert!(alone.contains("the last line") && !alone.contains("xxx"), "{alone}");
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { docProblems, finishedPlan, inScope, pathsIn, repoPaths, staleAllowances } from "../../../scripts/check/check-doc-paths.mjs";
+import { commandProblems, docProblems, finishedPlan, inScope, pathsIn, repoPaths, staleAllowances } from "../../../scripts/check/check-doc-paths.mjs";
 
 const files = {
   "src/desktop/tauri/crates/fuyu-kernel/src/outlet.rs": "",
@@ -51,4 +51,20 @@ test("folders count as existing when the repo has a file in them", () => {
   const known = repoPaths(["docs/architecture/workflow/land.md", "AGENTS.md"]);
   assert.deepEqual(["docs/architecture", "docs/architecture/workflow/land.md", "AGENTS.md"].map((found) => known.has(found)), [true, true, true]);
   assert.equal(known.has("docs/architecture/plugins"), false);
+});
+
+test("the rule files only name commands, packages and folders of the new app that exist", () => {
+  const known = repoPaths(["src/fuyu/sdk/view/Cargo.toml", "src/fuyu/app/shell/core/Cargo.toml", "src/fuyu/Cargo.toml", "scripts/a.mjs"]);
+  const said = (text, file = "src/fuyu/app/AGENTS.md") => commandProblems({
+    file, text, scripts: new Set(["heavy", "dev:next"]), packages: new Set(["fuyu-view", "fuyu"]), skills: ["fuyu-next"], exists: (found) => known.has(found),
+  }).map((problem) => `${problem.line} ${problem.text}`);
+  assert.deepEqual(said("`pnpm heavy -- cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-view`，`pnpm check:*`，`pnpm <命令>`，`pnpm install`"), []);
+  assert.deepEqual(said("\n先跑 `pnpm dev:old`"), ["2 package.json 里没有 pnpm dev:old"]);
+  assert.deepEqual(said("```bash\npnpm heavy -- cargo test --manifest-path src/gone/Cargo.toml -p fuyu-gone\nnode scripts/gone.mjs\n```"), [
+    "2 没有叫 fuyu-gone 的 cargo 包", "2 命令里的文件不存在：src/gone/Cargo.toml", "3 命令里的文件不存在：scripts/gone.mjs",
+  ]);
+  assert.deepEqual(said("`sdk/view` → `fuyu-view`，见 `fuyu-next`；`shell/core/`、`system/<组>/`、`shell/*`、`fs/v1`、`text/zh.toml`"), []);
+  assert.deepEqual(said("`sdk/gone` → `fuyu-gone`，`shell/gone/`"), ["1 src/fuyu 下没有 sdk/gone", "1 没有叫 fuyu-gone 的 cargo 包或 skill", "1 src/fuyu 下没有 shell/gone/"]);
+  assert.deepEqual(said("`sdk/gone`，`pnpm dev:old`", "AGENTS.md"), ["1 package.json 里没有 pnpm dev:old"]);
+  assert.deepEqual(said("`sdk/gone`，`pnpm dev:old`", "docs/features/sync.md"), []);
 });

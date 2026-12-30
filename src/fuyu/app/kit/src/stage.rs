@@ -8,7 +8,7 @@ use crate::{control::{frame, note_press}, drag_out, popup::watch_bounds, shortcu
 actions!(kit, [NextField, PreviousField]);
 
 const CONTEXT: &str = "Stage";
-const COPIES_CHOSEN_WORDS: bool = cfg!(target_os = "macos");
+const COPY: &str = if cfg!(target_os = "macos") { "cmd-c" } else { "ctrl-c" };
 
 struct Bound;
 
@@ -25,10 +25,8 @@ fn bind(cx: &mut App) {
         KeyBinding::new("shift-tab", PreviousField, Some(CONTEXT)),
         KeyBinding::new("tab", NextField, Some("Stage > Input")),
         KeyBinding::new("shift-tab", PreviousField, Some("Stage > Input")),
+        KeyBinding::new(COPY, Copy, Some(CONTEXT)),
     ]);
-    if COPIES_CHOSEN_WORDS {
-        cx.bind_keys([KeyBinding::new("cmd-c", Copy, Some(CONTEXT))]);
-    }
 }
 
 fn copy(_: &Copy, window: &mut Window, cx: &mut App) {
@@ -41,6 +39,7 @@ fn copy(_: &Copy, window: &mut Window, cx: &mut App) {
 }
 
 pub fn install(theme: Theme, cx: &mut App) {
+    crate::control::init_clock(cx);
     bind(cx);
     shortcut::install(cx);
     theme.install(cx);
@@ -58,7 +57,7 @@ struct Stage {
 impl RenderOnce for Stage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let held = window.use_keyed_state("stage", cx, |window, cx| {
-            cx.observe_window_activation(window, |_, window, cx| shortcut::release_escape(window, cx)).detach();
+            cx.observe_window_activation(window, |_, window, cx| shortcut::release_keys(window, cx)).detach();
             cx.on_focus_lost(window, |(floor, _): &mut (FocusHandle, Area), window, cx| {
                 let back = window.focus_lost_restore_target(cx).unwrap_or_else(|| floor.clone());
                 window.focus(&back, cx);
@@ -84,6 +83,7 @@ impl RenderOnce for Stage {
             .size_full()
             .relative()
             .capture_any_mouse_down(|event, _, cx| note_press(event.position, cx))
+            .capture_key_down(shortcut::key_down)
             .capture_key_up(|event, window, cx| shortcut::lifted(&event.keystroke, window, cx))
             .on_key_down(move |event, window, cx| {
                 if !popups.as_ref().is_some_and(|stack| stack.is_open()) {
@@ -92,7 +92,7 @@ impl RenderOnce for Stage {
             })
             .on_action(|_: &NextField, window, cx| window.focus_next(cx))
             .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
-            .when(COPIES_CHOSEN_WORDS && TextSelection::has_selection(window, cx), |made| made.on_action(copy))
+            .when(TextSelection::has_selection(window, cx), |made| made.on_action(copy))
             .child(div().absolute().size_full().child(TextSelectionLayer))
             .child(watch_bounds(move |bounds, _| watched.set(bounds)))
             .child(drag_out::watch())
@@ -101,7 +101,7 @@ impl RenderOnce for Stage {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use gpui::{Modifiers, MouseButton, Pixels, Point, Role, TestAppContext, VisualTestContext, point, px};
@@ -138,7 +138,7 @@ mod tests {
         });
         cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("before".into())));
         assert!(!may_copy(cx), "there is nothing to copy yet");
-        cx.keys("cmd-c");
+        cx.keys(COPY);
         assert_eq!(in_the_clipboard(cx).as_deref(), Some("before"));
 
         let text = edges(Role::Label, "some words", cx);
@@ -150,7 +150,7 @@ mod tests {
         let (from, to) = edges(Role::Code, "  let a = 1", cx);
         drag((from + point(px(14.0), px(0.0)), to - point(px(60.0), px(0.0))), cx);
         assert!(may_copy(cx));
-        cx.keys("cmd-c");
+        cx.keys(COPY);
         assert!(in_the_clipboard(cx).is_some_and(|copied| copied.ends_with("let a = 1") && !copied.contains("words")));
 
         cx.simulate_click(point(px(180.0), px(390.0)), Modifiers::default());

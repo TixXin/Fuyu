@@ -111,3 +111,48 @@ fn what_is_still_being_typed_is_part_of_the_proxy_that_is_saved(cx: &mut TestApp
     let saved = source.take().into_iter().find_map(|said| if let Said::Proxy(proxy) = said { Some(proxy) } else { None }).unwrap();
     assert_eq!((saved.host.as_str(), saved.port), ("127.0.0.1", Some(1234)));
 }
+
+#[gpui::test]
+fn market_auto_update_opens_options_and_curve_points_unfold_and_menu_stays_on_tabs(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, view, cx) = opened(folder.path(), cx);
+    view.update_in(cx, |view, window, cx| {
+        assert_eq!(view.menu_target(pages::HOME.into()), pages::ENTRY);
+        view.go(pages::BEHAVIOR.into(), window, cx);
+        assert_eq!(view.menu_target(pages::HOME.into()), pages::BEHAVIOR);
+        view.go(crate::pages::GENERAL.into(), window, cx);
+        assert_eq!(view.menu_target(pages::HOME.into()), pages::ENTRY);
+        view.go(MARKET.into(), window, cx);
+        view.wanted = Some(crate::fresh::market::BY_ITSELF.into());
+        view.point_wanted(window, cx);
+        assert!(view.options);
+        view.go(pages::MOTION.into(), window, cx);
+        assert!(!view.curves_open);
+        view.wanted = Some("island/motion.open_bend".into());
+        view.point_wanted(window, cx);
+        assert!(view.curves_open);
+        assert!(view.is_card_pointed("island/motion.open_bend"));
+    });
+}
+
+#[gpui::test]
+fn restore_show_island_and_look_keep_sync_immediately(cx: &mut TestAppContext) {
+    use crate::Source;
+    let folder = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(folder.path().join("settings.json")).0;
+    let source = Arc::new(crate::Desk::new(kept.clone()));
+    assert_eq!(source.set_island_shown_from(true, false), crate::GeneralSave::Saved);
+    let given = OpenFresh { source: source.clone(), kept, island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        assert!(view.known.island_off);
+        assert!(view.topic_change(crate::fresh::general::SHOW, &Value::Flag(true), window, cx));
+        assert!(!view.known.island_off);
+        assert!(view.known.keep("look/font_scale", &Value::Number(110.0)).is_some());
+        assert_eq!(view.known.look.shown.font_scale, 1.1);
+    });
+    cx.run_until_parked();
+    assert!(!source.island_off());
+}

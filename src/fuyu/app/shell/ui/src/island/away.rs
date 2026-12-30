@@ -10,7 +10,8 @@ use app_shell_core::{
     },
     place::TUCKED_HOT_ZONE_HEIGHT,
 };
-use gpui::{Context, Window};
+use app_shell_native::Fullscreen;
+use gpui::{App, Context, SharedString, Window};
 
 use super::{Face, Island, now};
 use crate::host::Deed;
@@ -23,9 +24,29 @@ pub(super) struct Away {
     giving: Yield,
     pub paused: bool,
     pub hidden: bool,
+    pub redraw_hidden: bool,
+    pub toast_serial: u64,
     pub pressing: bool,
     pub carrying: bool,
     pub passed: bool,
+    calm: Option<Calm>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Calm {
+    face: Face,
+    fullscreen: Fullscreen,
+    yielding: Yielding,
+    low_power: bool,
+    hidden: bool,
+    quiet: bool,
+    room: Room,
+    faded: bool,
+    banner: Option<(String, String, u64)>,
+    line: Option<SharedString>,
+    retired: bool,
+    trail: Vec<SharedString>,
+    page: Option<SharedString>,
 }
 
 impl Away {
@@ -54,10 +75,33 @@ impl Island {
     }
 
     pub(crate) fn set_hidden(&mut self, hidden: bool) {
+        if self.away.hidden == hidden {
+            return;
+        }
         self.away.hidden = hidden;
+        self.away.redraw_hidden = hidden;
+        self.said = None;
+        self.morph = None;
         if hidden {
             self.live = Default::default();
             self.gestures = Default::default();
+            if self.files.stands_aside() {
+                self.stops_standing_aside();
+            }
+            self.files = Default::default();
+            self.presses.reset();
+            self.cancel_trail();
+            self.cancel_line();
+            self.peek.item_spots.borrow_mut().input.mouse = false;
+            self.close_peek(false);
+            self.listing = false;
+            self.away.pressing = false;
+            self.away.carrying = false;
+            self.spot = None;
+            self.linger.reset();
+            self.pointer_was_in_window = false;
+            self.dwells_since = None;
+            self.session.stand_down();
         }
     }
 
@@ -76,6 +120,62 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let entered = self.update_scene(front);
+        self.look_where(cx);
+        if entered && self.session.close() {
+            self.closed(window, cx);
+        }
+        self.catch_up(window, cx);
+        let calm = self.calm(cx);
+        if calm.is_none() || calm != self.away.calm {
+            cx.notify();
+        }
+        self.away.calm = calm;
+    }
+
+    fn calm(&self, cx: &App) -> Option<Calm> {
+        let face = self.wanted_face();
+        let still = matches!(face, Face::Bar | Face::Strip | Face::Panel) && self.face == face
+            && !self.session.is_hovering() && !self.put.waits_for_a_draw()
+            && self.lights.due_at().is_none() && !self.moving(now(cx), cx);
+        still.then(|| {
+            let (line, retired) = self.lines.showing();
+            Calm {
+                face,
+                fullscreen: self.fullscreen,
+                yielding: self.away.yielding,
+                low_power: self.low_power,
+                hidden: self.away.hidden,
+                quiet: self.desk.is_quiet(),
+                room: self.desk.room(),
+                faded: self.is_long_quiet(now(cx)),
+                banner: self.desk.banners().shown().map(|banner| (banner.plugin.clone(), banner.id.clone(), banner.revision)),
+                line: line.cloned(),
+                retired,
+                trail: self.trail.iter().map(|entry| entry.key.clone()).collect(),
+                page: self.seen.clone(),
+            }
+        })
+    }
+
+    pub(crate) fn scene_on_show(
+        &mut self,
+        front: Option<&Front>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entered = self.update_scene(front);
+        let asked = matches!(self.session.opened_by(), Some(OpenedBy::Click | OpenedBy::Shortcut));
+        if self.is_open() && (asked || self.keyboard.holds()) {
+            if self.away.yielding.tuck {
+                let _ = self.next_yield();
+            }
+        } else if entered && self.session.close() {
+            self.closed(window, cx);
+        }
+    }
+
+    fn update_scene(&mut self, front: Option<&Front>) -> bool {
         let filled = Filled {
             somewhere: self.fullscreen.somewhere,
             here: self.fullscreen.here,
@@ -90,11 +190,7 @@ impl Island {
             log::info!(target: "app_island_visibility", "full={} tuck={} quiet={} pass={}", filled.here, seen.tuck, seen.quiet, seen.lets_through);
         }
         self.away.yielding = seen;
-        self.look_where(cx);
-        if seen.lets_through && !before.lets_through && self.session.close() {
-            self.closed(window, cx);
-        }
-        self.changed(window, cx);
+        seen.lets_through && !before.lets_through
     }
 
     pub fn stay_out(
@@ -201,10 +297,14 @@ impl Island {
         }
     }
 
-    pub(super) fn give_way(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn next_yield(&mut self) -> Option<Move> {
         let (open, tucked) = (self.is_open(), self.is_tucked());
         let (tuck, by) = (self.away.yielding.tuck, self.away.tuck.by());
-        match self.away.giving.next(tuck, open, tucked, by) {
+        self.away.giving.next(tuck, open, tucked, by)
+    }
+
+    pub(super) fn give_way(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.next_yield() {
             Some(Move::Tuck) => self.tuck_by(TuckedBy::Rule, Some(RULE_RETRACT_MS), window, cx),
             Some(Move::Show) => {
                 self.away.tuck.show();
@@ -270,30 +370,30 @@ impl Island {
         }
     }
 
-    pub(super) fn strip(&self, radius: f64) -> Shape {
+    pub(super) fn strip(&self, radii: [f64; 4]) -> Shape {
         let tuck = &self.settings.tuck;
-        let (width, height, radius) = match self.lines.notch() {
+        let (width, height, radii) = match self.lines.notch() {
             _ if self.put.stage().side().is_some() => (
                 app_shell_core::place::SIDE_HANDLE_WIDTH,
                 app_shell_core::place::SIDE_HANDLE_HEIGHT,
-                app_shell_core::place::SIDE_HANDLE_RADIUS,
+                [app_shell_core::place::SIDE_HANDLE_RADIUS; 4],
             ),
-            Some(notch) if notch.simulated => (notch.width.max(self.plan.width), 6.0, notch.bottom_radius(true)),
+            Some(notch) if notch.simulated => (notch.width.max(self.plan.width), 6.0, [notch.bottom_radius(true); 4]),
             Some(notch) => {
                 let (width, height) = notch.tucked_size();
-                (width, height, notch.bottom_radius(true))
+                (width, height, [notch.bottom_radius(true); 4])
             }
             None => (
                 tuck.strip_width(self.bare_width),
                 tuck.strip_height(),
-                radius,
+                radii,
             ),
         };
         let gone = self.away.yielding.leaves_no_strip;
         Shape {
             width,
             height: if gone { 0.0 } else { height },
-            radius,
+            radii,
         }
     }
 

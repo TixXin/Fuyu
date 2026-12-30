@@ -1,6 +1,7 @@
 use std::{
     collections::VecDeque,
-    fs,
+    fs::{self, File},
+    io::{self, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -58,9 +59,34 @@ struct Head {
     files: Vec<String>,
 }
 
+impl Head {
+    fn size(&self) -> usize {
+        let parts: usize = [self.text, self.html, self.png].into_iter().flatten().sum();
+        let files: usize = self.files.iter().map(String::len).sum();
+        parts + files
+    }
+}
+
+#[derive(Clone)]
+pub struct Slot {
+    pub stamp: Stamp,
+    size: usize,
+    file: PathBuf,
+    unsaved: Option<Arc<Entry>>,
+}
+
+impl Slot {
+    pub fn entry(&self) -> Option<Entry> {
+        match &self.unsaved {
+            Some(entry) => Some(Entry::clone(entry)),
+            None => read(&self.file).ok(),
+        }
+    }
+}
+
 pub struct Kept {
     folder: PathBuf,
-    entries: VecDeque<Arc<Entry>>,
+    slots: VecDeque<Slot>,
     bytes: usize,
 }
 
@@ -71,19 +97,24 @@ impl Kept {
             let path = file.path();
             let suffix = path.extension().and_then(|suffix| suffix.to_str());
             match suffix {
-                Some(SUFFIX) => match read(&path) {
-                    Some(entry) => found.push(entry),
-                    None => drop(fs::remove_file(&path)),
+                Some(SUFFIX) => match open(&path) {
+                    Ok((head, _)) => found.push(Slot {
+                        size: head.size(),
+                        stamp: head.stamp,
+                        file: path,
+                        unsaved: None,
+                    }),
+                    Err(_) => drop(fs::remove_file(&path)),
                 },
                 Some("tmp") => drop(fs::remove_file(&path)),
                 _ => {}
             }
         }
-        found.sort_by_key(|entry| entry.stamp.seq);
-        let bytes = found.iter().map(Entry::size).sum();
+        found.sort_by_key(|slot| slot.stamp.seq);
+        let bytes = found.iter().map(|slot| slot.size).sum();
         let mut kept = Self {
             folder,
-            entries: found.into_iter().map(Arc::new).collect(),
+            slots: found.into(),
             bytes,
         };
         kept.purge(now);
@@ -102,43 +133,49 @@ impl Kept {
     }
 
     pub fn last(&self) -> u64 {
-        self.entries.back().map_or(0, |entry| entry.stamp.seq)
+        self.slots.back().map_or(0, |slot| slot.stamp.seq)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.slots.is_empty()
     }
 
     pub fn push(&mut self, entry: Arc<Entry>, now: i64) -> Result<()> {
-        if entry.private || entry.size() > KEEP_BYTES {
+        let size = entry.size();
+        if entry.private || size > KEEP_BYTES {
             return Ok(());
         }
         let written = write(&self.folder, &entry);
-        self.bytes += entry.size();
-        self.entries.push_back(entry);
+        self.bytes += size;
+        self.slots.push_back(Slot {
+            stamp: entry.stamp.clone(),
+            size,
+            file: path(&self.folder, entry.stamp.seq),
+            unsaved: written.is_err().then_some(entry),
+        });
         self.purge(now);
         written
     }
 
     pub fn purge(&mut self, now: i64) {
-        let is_old = |entry: &Arc<Entry>| now.saturating_sub(entry.stamp.at_ms).abs() >= KEEP_MS;
-        let (old, fresh): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.entries)
+        let is_old = |slot: &Slot| now.saturating_sub(slot.stamp.at_ms).abs() >= KEEP_MS;
+        let (old, fresh): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.slots)
             .into_iter()
             .partition(is_old);
-        self.entries = fresh;
-        for entry in old {
-            self.forget(&entry);
+        self.slots = fresh;
+        for slot in old {
+            self.forget(&slot);
         }
-        while self.entries.len() > KEEP_CHANGES || self.bytes > KEEP_BYTES {
-            let Some(entry) = self.entries.pop_front() else {
+        while self.slots.len() > KEEP_CHANGES || self.bytes > KEEP_BYTES {
+            let Some(slot) = self.slots.pop_front() else {
                 break;
             };
-            self.forget(&entry);
+            self.forget(&slot);
         }
     }
 
     pub fn clear(&mut self) {
-        self.entries.clear();
+        self.slots.clear();
         self.bytes = 0;
         for file in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = file.path();
@@ -149,22 +186,22 @@ impl Kept {
         }
     }
 
-    pub fn get(&self, seq: u64) -> Option<Arc<Entry>> {
-        let found = self.entries.iter().find(|entry| entry.stamp.seq == seq);
+    pub fn get(&self, seq: u64) -> Option<Slot> {
+        let found = self.slots.iter().find(|slot| slot.stamp.seq == seq);
         found.cloned()
     }
 
-    pub fn after(&self, seq: u64) -> Vec<Arc<Entry>> {
-        self.entries
+    pub fn after(&self, seq: u64) -> Vec<Slot> {
+        self.slots
             .iter()
-            .filter(|entry| entry.stamp.seq > seq)
+            .filter(|slot| slot.stamp.seq > seq)
             .cloned()
             .collect()
     }
 
-    fn forget(&mut self, entry: &Entry) {
-        self.bytes -= entry.size();
-        let _ = fs::remove_file(path(&self.folder, entry.stamp.seq));
+    fn forget(&mut self, slot: &Slot) {
+        self.bytes -= slot.size;
+        let _ = fs::remove_file(&slot.file);
     }
 }
 
@@ -173,7 +210,7 @@ fn path(folder: &Path, seq: u64) -> PathBuf {
 }
 
 fn write(folder: &Path, entry: &Entry) -> Result<()> {
-    let failed = |error: std::io::Error| Error::failed(format!("{}: {error}", folder.display()));
+    let failed = |error: io::Error| Error::failed(format!("{}: {error}", folder.display()));
     let head = Head {
         stamp: entry.stamp.clone(),
         text: entry.text.as_ref().map(String::len),
@@ -183,46 +220,64 @@ fn write(folder: &Path, entry: &Entry) -> Result<()> {
     };
     let head = serde_json::to_vec(&head).map_err(|error| Error::failed(error.to_string()))?;
     let length = u32::try_from(head.len()).map_err(|error| Error::failed(error.to_string()))?;
-    let mut bytes = length.to_le_bytes().to_vec();
-    bytes.extend(head);
-    for part in [
-        entry.text.as_ref().map(String::as_bytes),
-        entry.html.as_ref().map(String::as_bytes),
-        entry.png.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        bytes.extend_from_slice(part);
-    }
     fs::create_dir_all(folder).map_err(failed)?;
     let file = path(folder, entry.stamp.seq);
     let fresh = file.with_extension("tmp");
-    let done = fs::write(&fresh, bytes).and_then(|()| fs::rename(&fresh, &file));
+    let fill = || -> io::Result<()> {
+        let mut out = BufWriter::new(File::create(&fresh)?);
+        out.write_all(&length.to_le_bytes())?;
+        out.write_all(&head)?;
+        for part in [
+            entry.text.as_ref().map(String::as_bytes),
+            entry.html.as_ref().map(String::as_bytes),
+            entry.png.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            out.write_all(part)?;
+        }
+        out.flush()
+    };
+    let done = fill().and_then(|()| fs::rename(&fresh, &file));
     done.map_err(|error| {
         let _ = fs::remove_file(&fresh);
         failed(error)
     })
 }
 
-fn read(path: &Path) -> Option<Entry> {
-    let bytes = fs::read(path).ok()?;
-    let (length, rest) = bytes.split_first_chunk::<4>()?;
-    let length = u32::from_le_bytes(*length) as usize;
-    let head: Head = serde_json::from_slice(rest.get(..length)?).ok()?;
-    let mut rest = rest.get(length..)?;
-    let mut take = |length: Option<usize>| -> Option<Option<Vec<u8>>> {
-        let Some(length) = length else {
-            return Some(None);
-        };
-        let (part, left) = rest.split_at_checked(length)?;
-        rest = left;
-        Some(Some(part.to_vec()))
+fn open(path: &Path) -> io::Result<(Head, BufReader<File>)> {
+    let file = File::open(path)?;
+    let whole = file.metadata()?.len();
+    let mut file = BufReader::new(file);
+    let mut length = [0; 4];
+    file.read_exact(&mut length)?;
+    let length = u64::from(u32::from_le_bytes(length));
+    let mut head = Vec::new();
+    file.by_ref().take(length).read_to_end(&mut head)?;
+    let head: Head = serde_json::from_slice(&head)?;
+    let end = [head.text, head.html, head.png]
+        .into_iter()
+        .flatten()
+        .try_fold(4 + length, |end, part| end.checked_add(part as u64));
+    if end != Some(whole) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok((head, file))
+}
+
+fn read(path: &Path) -> io::Result<Entry> {
+    let (head, mut file) = open(path)?;
+    let mut bytes = |length: usize| -> io::Result<Vec<u8>> {
+        let mut bytes = vec![0; length];
+        file.read_exact(&mut bytes)?;
+        Ok(bytes)
     };
-    let text = take(head.text)?.map(String::from_utf8).transpose().ok()?;
-    let html = take(head.html)?.map(String::from_utf8).transpose().ok()?;
-    let png = take(head.png)?;
-    rest.is_empty().then_some(Entry {
+    let mut string = |length| String::from_utf8(bytes(length)?).map_err(io::Error::other);
+    let text = head.text.map(&mut string).transpose()?;
+    let html = head.html.map(string).transpose()?;
+    let png = head.png.map(bytes).transpose()?;
+    Ok(Entry {
         stamp: head.stamp,
         private: false,
         text,

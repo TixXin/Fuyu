@@ -1,0 +1,47 @@
+{
+  "mac": {
+    "release": {},
+    "dev": {
+      "collapsed": {
+        "totalMb": 56,
+        "byKind": {
+          "canvas": 14.2,
+          "gpu": 4.6,
+          "heap": 14.1,
+          "other": 23.1
+        },
+        "commit": "110a6f1964",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件"
+      },
+      "settings": {
+        "totalMb": 138,
+        "byKind": {
+          "canvas": 39,
+          "gpu": 16.2,
+          "heap": 41.2,
+          "other": 41.5
+        },
+        "commit": "110a6f1964",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件"
+      },
+      "after-settings": {
+        "totalMb": 91.7,
+        "byKind": {
+          "canvas": 14.2,
+          "gpu": 5.7,
+          "heap": 41.5,
+          "other": 30.3
+        },
+        "commit": "110a6f1964",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件"
+      }
+    }
+  },
+  "windows": {
+    "release": {},
+    "dev": {}
+  }
+}

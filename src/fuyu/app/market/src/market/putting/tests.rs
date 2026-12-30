@@ -5,6 +5,8 @@ use app_system_net::{DataFolder, Net};
 use fuyu_api::PluginRuntime::{Node, Rust};
 use serde_json::json;
 
+mod ticket;
+
 use super::*;
 use crate::{
     fake::{World, quick},
@@ -326,5 +328,27 @@ async fn delisting_does_not_repair_node_or_reuse_an_old_click_on_another_market(
     assert!(first.shelf_with_offers().items.is_empty());
     stale(&first, &offer).await;
     assert!(!world.home.path().join("runtime").exists());
+    world.kernel.close().await;
+}
+
+#[tokio::test]
+async fn cancelling_an_active_put_stops_immediately_and_clears_busy_state() {
+    let world = World::new();
+    let market = market(&world, Rust);
+    assert!(!market.cancel(ID));
+    let busy = market.busy(ID).unwrap();
+    let cancelled = Arc::clone(&busy.stop);
+    assert!(market.cancel(ID));
+    assert!(cancelled.is_set());
+    let done = tokio::time::timeout(
+        Duration::from_secs(1),
+        while_wanted(None, Some(&busy.stop), std::future::pending::<Result<(), Stuck>>()),
+    ).await.unwrap();
+    assert_eq!(done, Err(Stuck::NothingNewer));
+    drop(busy);
+    {
+        let now = market.now();
+        assert!(now.doing.is_empty() && now.cancels.is_empty() && now.using_node.is_empty());
+    }
     world.kernel.close().await;
 }

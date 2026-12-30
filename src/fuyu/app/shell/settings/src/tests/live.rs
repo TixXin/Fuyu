@@ -76,7 +76,10 @@ settings = [{}]
         desk.ready(self.kernel.clone());
         let (shown, cx) = open_on(cx, desk.clone(), target, 980.0);
         let kernel = self.kernel.clone();
-        cx.update(|_, cx| shown.update(cx, |shown, cx| shown.connect_plugins(kernel, cx)));
+        cx.update(|_, cx| shown.update(cx, |shown, cx| {
+            shown.on_flush(|task, cx| cx.spawn(async move |_| task.await).detach());
+            shown.connect_plugins(kernel, cx);
+        }));
         self.until(cx, |cx| shown.read_with(cx, |shown, _| shown.has_read(ID)));
         (desk, shown, cx)
     }

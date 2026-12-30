@@ -14,6 +14,8 @@ struct Item {
     value: Mutex<AtLogin>,
     writes: Mutex<Vec<bool>>,
     approval: bool,
+    opened: Mutex<usize>,
+    fail_with: Mutex<Option<String>>,
 }
 
 impl LoginItem for Item {
@@ -23,12 +25,20 @@ impl LoginItem for Item {
 
     fn set(&self, on: bool) -> Result<(), String> {
         lock(&self.writes).push(on);
+        if let Some(err) = lock(&self.fail_with).clone() {
+            return Err(err);
+        }
         *lock(&self.value) = match (on, self.approval) {
             (true, true) => Blocked,
             (true, false) => On,
             (false, _) => Off,
         };
         Ok(())
+    }
+
+    fn open_settings(&self) -> bool {
+        *lock(&self.opened) += 1;
+        true
     }
 }
 
@@ -43,7 +53,13 @@ fn open(cx: &mut TestAppContext, value: AtLogin, approval: bool) -> (Window, &mu
     let folder = tempfile::tempdir().unwrap();
     let kept = Preferences::open(folder.path().join("settings.json")).0;
     let desk = Arc::new(Desk::new(kept.clone()));
-    let item = Arc::new(Item { value: Mutex::new(value), writes: Mutex::default(), approval });
+    let item = Arc::new(Item {
+        value: Mutex::new(value),
+        writes: Mutex::default(),
+        approval,
+        opened: Mutex::default(),
+        fail_with: Mutex::default(),
+    });
     desk.login_ready(item.clone());
     let opened = OpenFresh { source: desk.clone(), kept, island: None };
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
@@ -134,4 +150,31 @@ fn rechecking_approval_does_not_submit_another_change(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(*lock(&case.item.writes), [true]);
     assert_eq!(log.view().revision, revision);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn macos_blocked_login_opens_system_settings_without_writing(cx: &mut TestAppContext) {
+    let (case, cx) = open(cx, Blocked, false);
+    case.shown.update_in(cx, |view, window, cx| {
+        view.general_event(&FormEvent::Press(startup::KEY.into()), window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(*lock(&case.item.opened), 1);
+    assert!(lock(&case.item.writes).is_empty());
+}
+
+#[gpui::test]
+fn switching_page_while_saving_login_keeps_the_fine_grained_warning(cx: &mut TestAppContext) {
+    let (case, cx) = open(cx, Off, false);
+    *lock(&case.item.fail_with) = Some("autostart command exceeds 260 UTF-16 characters".into());
+    case.shown.update_in(cx, |view, window, cx| {
+        view.general_event(&switch(true), window, cx);
+        view.go(crate::pages::NOTICES.into(), window, cx);
+    });
+    cx.run_until_parked();
+    case.shown.read_with(cx, |view, _| {
+        let warning = view.issues.as_ref().and_then(|review| review.login_warning.as_ref());
+        assert_eq!(warning.map(|(_, _, word)| *word), Some(crate::Word::LoginPathLong));
+    });
 }

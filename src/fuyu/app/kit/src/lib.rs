@@ -36,6 +36,7 @@ pub mod popover;
 pub mod preview;
 pub mod progress;
 pub mod rim;
+pub mod roll;
 pub mod screen_pick;
 pub mod select;
 pub mod side_nav;
@@ -76,15 +77,15 @@ mod tween;
 mod words;
 
 pub use arrive::Arrive;
-pub use assets::{Assets, has_icon, icon_names};
-pub use control::{Choose, Cut, Draw, Opt, Press, Tip};
+pub use assets::{APP_ICON_ASSET, Assets, has_icon, icon_names};
+pub use control::{Choose, Cut, Draw, Opt, Press, Ring, Tip, monotonic, plain_key};
 pub use drag_out::DragOut;
 pub use live::{Amount, Live, Pace};
 pub use paste_hold::hold_while_pasting;
-pub use shortcut::{Catch, Keys, catch as catch_keys, measuring, on_escape_after_confirmation};
+pub use shortcut::{Catch, Keys, cancel_latest_confirmation, catch as catch_keys, measuring, on_escape_after_confirmation};
 pub use smaller::smaller;
 pub use stage::{install, stage};
-pub use theme::{Ground, Look, Motion, Paint, Palette, PopupStack, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, glassy, hex, legible, lively, openings, over, scope, unit, with_latin_letters};
+pub use theme::{Ground, Look, Motion, Paint, Palette, PopupStack, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, glassy, has_open_popup, hex, legible, lively, openings, over, scope, unit, with_latin_letters};
 pub use tween::Tween;
 pub use words::{Lang, Word};
 

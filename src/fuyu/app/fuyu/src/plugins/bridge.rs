@@ -12,7 +12,7 @@ use app_shell_core::arbiter::banner::Closed as BannerClosed;
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
 use app_shell_ui::{AnswerCard, AnswerReceipt, AnswerReply, AnswerRequest};
-use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
+use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailSubmission, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -25,7 +25,7 @@ use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoE
 
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
-    pictures, live::Bindings, refresh::{Refresh, Range, Request},
+    pictures, live::Bindings, refresh::{Load, Refresh, Request},
     placed::{LinePress, Presses},
     popups::{Held, Places},
     takes::Takes,
@@ -33,6 +33,9 @@ use super::{
 };
 
 pub(super) mod answer;
+mod body;
+mod page_act;
+mod trail;
 
 type Keeping = (PathBuf, home::OldLayout);
 type OpenSettings = Box<dyn Fn(super::widget_target::Pick)>;
@@ -43,6 +46,8 @@ pub(super) enum Msg {
     Ready(Arc<Kernel>),
     News(News),
     Told { at: At, source: EntityId, version: u64, event: Event },
+    Pressed { at: At, source: EntityId, origin: Option<page_act::Origin>, event: Event },
+    BannerBody(body::Input),
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     Center { key: Option<SharedString> },
@@ -50,7 +55,7 @@ pub(super) enum Msg {
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
     Recovery(super::recovery::Reply),
     RetryView(At),
-    Rows { at: At, range: Range, rows: Option<Rows> },
+    Rows { load: Arc<Load>, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
@@ -114,10 +119,12 @@ pub struct Bridge {
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
     pub(super) failed: RefCell<HashSet<At>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
+    pub(super) replacing: RefCell<HashSet<String>>,
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
     pub(super) banner_visible: RefCell<Option<At>>,
     pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
+    pub(super) bodies: RefCell<HashMap<At, Arc<body::Installed>>>,
     pub(super) pending_banners: RefCell<HashMap<At, u64>>,
     pub(super) presses: RefCell<Presses>,
     rejected_page: RefCell<Option<SharedString>>,
@@ -169,10 +176,12 @@ impl Bridge {
             views: RefCell::default(),
             failed: RefCell::default(),
             failures: RefCell::default(),
+            replacing: RefCell::default(),
             read: RefCell::default(),
             banner_visible: RefCell::default(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
+            bodies: RefCell::default(),
             pending_banners: RefCell::default(),
             presses: RefCell::default(),
             rejected_page: RefCell::default(),
@@ -319,8 +328,22 @@ impl Bridge {
                     if let Some(bridge) = host.upgrade() { bridge.tell_settings(&told, source, event); }
                     return;
                 }
+                if told.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
+                    if let Some(bridge) = host.upgrade() { bridge.tell_body(&told, source, event); }
+                    return;
+                }
+                if page_act::guarded(&told, &event) {
+                    let Some(bridge) = host.upgrade() else { return };
+                    let origin = bridge.press_origin(&told, source);
+                    drop(inbox.unbounded_send(Msg::Pressed { at: told.clone(), source, origin, event }));
+                    return;
+                }
                 let version = match &event {
-                    Event::Rows { list, .. } => host.upgrade().map_or(0, |bridge| bridge.refresh.borrow().version(&told, list)),
+                    Event::Rows { list, .. } => {
+                        let Some(bridge) = host.upgrade() else { return };
+                        let Some(version) = bridge.refresh.borrow().row_version(&told, source, list) else { return };
+                        version
+                    }
                     _ => 0,
                 };
                 drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
@@ -341,6 +364,7 @@ impl Bridge {
         self.failed.borrow_mut().remove(at);
         self.mark_read(at.clone(), false, cx);
         self.drawn.borrow_mut().remove(at);
+        self.bodies.borrow_mut().remove(at);
         self.views.borrow_mut().remove(at);
         self.refresh.borrow_mut().cancel(at);
         self.pictures.forget(at, cx);
@@ -375,6 +399,13 @@ impl Bridge {
         let missing = at.filter(|_| inside.is_none()).map(|at| self.missing_page(at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
         div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
+    }
+
+    fn holds_body(&self, at: &At, cx: &App) -> bool {
+        !self.failed.borrow().contains(at)
+            && !self.failures.borrow().contains_key(&at.plugin)
+            && !self.replacing.borrow().contains(&*at.plugin)
+            && self.element(at).is_some_and(|view| view.read(cx).has_tree())
     }
 
     pub(super) fn act(&self, at: &At, action: Action, seal: String) {
@@ -424,6 +455,13 @@ impl Host for Bridge {
             }
         }
         self.page_body(at.as_ref(), size, cx)
+    }
+
+    fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
+        let element = Host::page(self, page, size, window, cx);
+        let filled = page.key == home::HOME
+            || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.holds_body(&at, cx));
+        (element, filled)
     }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -521,25 +559,24 @@ impl Host for Bridge {
         }
     }
 
-    fn try_trail(&self, target: &TrailTarget, _: &mut App) -> TrailReply {
-        let Some((at, action, owner)) = self.checked_trail(target) else { return TrailReply::Rejected };
-        if action.is_empty() {
-            return target.page().cloned().map_or(TrailReply::Rejected, TrailReply::Open);
+    fn try_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailReply {
+        use std::ops::ControlFlow::{Break, Continue};
+        match self.submit_trail(target, cx) {
+            Break(reply) => reply,
+            Continue(Err(_)) => TrailReply::Rejected,
+            Continue(Ok(_)) => TrailReply::Accepted,
         }
-        if self.retry_failed(&at, &action)
-            || self.kernel().is_some_and(|kernel| kernel.press_trail(&at.plugin, &owner, at.surface, action))
-        {
-            TrailReply::Accepted
-        } else {
-            TrailReply::Rejected
-        }
+    }
+
+    fn submit_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailSubmission {
+        Bridge::submit_trail(self, target, cx)
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
         if let Some(kernel) = self.kernel()
             && let Some(at) = self.presses.borrow_mut().expired_line(&kernel, key, revision)
         {
-            kernel.closed(&at.plugin, at.surface, Closed::Expired);
+            kernel.close_line(&at.plugin, at.surface, revision, Closed::Expired);
         }
     }
 
@@ -563,6 +600,9 @@ impl Host for Bridge {
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {
+        if page.as_ref() == home::HOME {
+            return;
+        }
         self.files_for(page, paths);
     }
 
@@ -683,7 +723,11 @@ fn only_the_corrected_request_can_answer_after_an_invalid_replacement(cx: &mut g
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     assert!(press(cx));
-    assert!(!press(cx));
+    press(cx);
+    for _ in 0..3 {
+        runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
+        cx.run_until_parked();
+    }
     runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
     let mut deliveries = Vec::new();
     let mut answers = Vec::new();

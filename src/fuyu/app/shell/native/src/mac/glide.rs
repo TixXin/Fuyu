@@ -57,6 +57,11 @@ impl Glider {
     }
 
     #[must_use]
+    pub fn is_free(&self) -> bool {
+        self.0.window.load().is_some_and(|window| is_free(&window))
+    }
+
+    #[must_use]
     pub fn place(&self, by: Edges) -> Option<NSRect> {
         Some(moved(self.0.window.load()?.frame(), by))
     }
@@ -85,7 +90,7 @@ impl Glider {
     }
 
     pub fn land(&self) {
-        if let Some((stage, window)) = self.0.stage.borrow().as_ref().zip(self.0.window.load()) && window.frame() != stage.to {
+        if let Some((stage, window)) = self.0.stage.borrow().as_ref().zip(self.0.window.load()) && is_free(&window) && window.frame() != stage.to {
             window.setFrame_display(stage.to, true);
             settle(&window);
         }
@@ -262,6 +267,10 @@ impl Drop for Stage {
         self.cover.orderOut(None);
         self.cover.close();
     }
+}
+
+fn is_free(window: &NSWindow) -> bool {
+    !window.isMiniaturized() && !window.styleMask().contains(NSWindowStyleMask::FullScreen)
 }
 
 fn quietly(work: impl FnOnce()) {

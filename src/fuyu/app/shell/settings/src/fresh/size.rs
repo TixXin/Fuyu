@@ -1,4 +1,5 @@
 mod glide;
+mod matching;
 mod persist;
 mod slots;
 
@@ -31,9 +32,11 @@ const TO: &str = "to ";
 const STAY: &str = "stay";
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-struct Spot {
+pub(super) struct Spot {
     at: (f32, f32),
     screen: String,
+    #[serde(default)]
+    offset: Option<(f32, f32)>,
 }
 
 type Dimensions = (f32, f32);
@@ -88,6 +91,10 @@ fn sides(size: Size<Pixels>) -> (f32, f32) {
     (f32::from(size.width).round(), f32::from(size.height).round())
 }
 
+fn room(area: Bounds<Pixels>) -> Dimensions {
+    (area.size.width.into(), area.size.height.into())
+}
+
 fn kept_in(area: Bounds<Pixels>, mut bounds: Bounds<Pixels>) -> Bounds<Pixels> {
     let (at, size) = (&mut bounds.origin, bounds.size);
     at.x = at.x.min(area.right() - size.width).max(area.left());
@@ -130,8 +137,23 @@ fn origin(bounds: Bounds<Pixels>) -> (f32, f32) {
 }
 
 impl Spot {
+    fn on(display: &Rc<dyn PlatformDisplay>, bounds: Bounds<Pixels>) -> Option<Self> {
+        Some(Self::within(display.bounds(), bounds, name(display)?)).filter(Self::valid)
+    }
+
+    fn within(screen: Bounds<Pixels>, bounds: Bounds<Pixels>, name: String) -> Self {
+        let (at, ground) = (origin(bounds), origin(screen));
+        Self { at, screen: name, offset: Some((at.0 - ground.0, at.1 - ground.1)) }
+    }
+
+    fn place(&self, screen: Bounds<Pixels>) -> (f32, f32) {
+        let ground = origin(screen);
+        self.offset.map_or(self.at, |(x, y)| (ground.0 + x, ground.1 + y))
+    }
+
     fn valid(&self) -> bool {
-        self.at.0.is_finite() && self.at.1.is_finite() && !self.screen.is_empty()
+        let offset = self.offset.unwrap_or_default();
+        [self.at.0, self.at.1, offset.0, offset.1].into_iter().all(f32::is_finite) && !self.screen.is_empty()
     }
 }
 
@@ -142,11 +164,7 @@ impl Geometry {
         if !valid(last) {
             return Self::default();
         }
-        let spot = if stay && let Some(screen) = window.display(cx).as_ref().and_then(name) {
-            Some(Spot { at: origin(bounds), screen }).filter(Spot::valid)
-        } else {
-            None
-        };
+        let spot = window.display(cx).filter(|_| stay).and_then(|display| Spot::on(&display, bounds));
         Self { last: Some(last), spot }
     }
 }
@@ -173,11 +191,19 @@ impl Sizes {
         }
     }
 
+    pub(super) fn finish_heading(&mut self, to: Bounds<Pixels>, spot: Option<Spot>) {
+        let last = sides(to.size);
+        if !valid(last) {
+            return;
+        }
+        self.observed(Geometry { last: Some(last), spot: spot.filter(|_| self.stay) });
+    }
+
     pub(super) fn first(&self, cx: &App) -> (Bounds<Pixels>, Option<DisplayId>) {
         let spot = self.spot.as_ref().filter(|spot| self.stay && spot.valid());
         let there = spot.and_then(|spot| {
             let screen = cx.displays().into_iter().find(|display| name(display).as_ref() == Some(&spot.screen))?;
-            Some((spot.at, screen))
+            Some((spot.place(screen.bounds()), screen))
         });
         let screen = there.as_ref().map(|(_, screen)| screen.clone()).or_else(|| cx.primary_display());
         let room = screen.map(|screen| sides(screen.visible_bounds().size));
@@ -192,41 +218,24 @@ impl Sizes {
         }
     }
 
-    fn all(&self) -> impl Iterator<Item = (f32, f32)> {
-        BUILT_IN.iter().map(|(_, one)| *one).chain(self.saved.iter().copied())
-    }
-
-    fn listed(&self, sides: (f32, f32)) -> Option<(f32, f32)> {
-        self.all().find(|one| same(*one, sides))
-    }
-
-    fn after(&self, now: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
-        let all: Vec<_> = self.all().filter(|one| fits(*one, room)).collect();
-        let next = match all.iter().position(|one| same(*one, now)) {
-            Some(at) => at + 1,
-            None => all.iter().position(|one| one.0 * one.1 > now.0 * now.1).unwrap_or_default(),
-        };
-        all.get(next).or_else(|| all.first()).copied().filter(|one| !same(*one, now))
-    }
-
     fn targets(&self, new: Option<Dimensions>, lang: Lang) -> Vec<MenuGroup> {
+        let verified = self.verified_slots();
         let items = self.saved.iter().enumerate().map(|(at, &old)| {
-            let action = if new.is_some() { "replace" } else { "drop" };
+            let action = if new.is_some() { "replace-slot" } else { "drop-slot" };
             let id = self.slots.target(action, at, old);
-            if self.ambiguous(old) {
-                let label = format!("{} · {}", shown(old), Word::SizeDuplicate.text(lang));
-                MenuItem::new(id, label).disabled(true)
-            } else if let Some(new) = new {
-                MenuItem::new(id, slots::replacement(old, new)).danger()
+            let item = MenuItem::new(id, slots::label(at, old, new, lang));
+            if !verified {
+                item.disabled(true).hint(Word::SizeChanged.shared(lang))
+            } else if new.is_some() {
+                item.danger()
             } else {
-                MenuItem::new(id, shown(old)).icon("trash-2").danger()
+                item.icon("trash-2").danger()
             }
         });
         vec![MenuGroup::new(items.collect())]
     }
 
-    fn save_item(&self, now: Dimensions, full: bool, lang: Lang) -> MenuItem {
-        let listed = self.listed(now);
+    fn save_item(&self, now: Dimensions, listed: Option<Dimensions>, full: bool, lang: Lang) -> MenuItem {
         let save = MenuItem::new(self.slots.id("save"), Word::SizeSave.shared(lang)).note(shown(listed.unwrap_or(now)));
         let reason = if full {
             Word::SizeFull
@@ -249,8 +258,10 @@ impl Sizes {
     }
 
     fn menu(&self, now: Dimensions, room: Option<Dimensions>, is_full: bool, lang: Lang) -> MenuSpec {
-        let to = |id: SharedString, label: SharedString, sides: Dimensions| {
-            let made = MenuItem::new(id, label).checked(!is_full && same(now, sides));
+        let current = self.current(now, is_full);
+        let checked = |index| current.is_some_and(|item| item.index == index);
+        let to = |index, label: SharedString, sides: Dimensions| {
+            let made = MenuItem::new(key(TO, sides), label).checked(checked(index));
             if is_full {
                 made.disabled(true)
             } else if !fits(sides, room) {
@@ -259,25 +270,29 @@ impl Sizes {
                 made
             }
         };
-        let built_in = BUILT_IN.map(|(word, sides)| to(key(TO, sides), word.shared(lang), sides).note(shown(sides)));
-        let mut groups = vec![MenuGroup::new(built_in.into())];
+        let built_in = BUILT_IN.into_iter().enumerate().map(|(index, (word, sides))| {
+            to(index, word.shared(lang), sides).note(shown(sides))
+        });
+        let mut groups = vec![MenuGroup::new(built_in.collect())];
         if !self.saved.is_empty() {
             let saved = self.saved.iter().enumerate().map(|(at, &sides)| {
-                if self.ambiguous(sides) || BUILT_IN.iter().any(|(_, size)| *size == sides) {
-                    return MenuItem::new(self.slots.target("duplicate", at, sides), shown(sides))
-                        .disabled(true).hint(Word::SizeDuplicate.shared(lang));
+                let index = BUILT_IN.len() + at;
+                if self.duplicate(sides) {
+                    let label = format!("{} · {}", slots::label(at, sides, None, lang), Word::SizeCopy.text(lang));
+                    return MenuItem::new(self.slots.target("duplicate", at, sides), label)
+                        .checked(checked(index)).disabled(true);
                 }
-                to(key(TO, sides), shown(sides), sides)
+                to(index, shown(sides), sides)
             });
             groups.push(MenuGroup::titled(Word::SizeMine.shared(lang), saved.collect()));
         }
-        let mut last = vec![self.save_item(now, is_full, lang)];
+        let mut last = vec![self.save_item(now, current.map(|item| item.size), is_full, lang)];
         if !self.saved.is_empty() {
             last.push(MenuItem::new("drop", Word::SizeDrop.shared(lang))
                 .disabled(self.slots.saving).inside(self.targets(None, lang)));
         }
         if !self.slots.saving && let Some(undo) = &self.slots.undo {
-            let (word, object) = undo.description();
+            let (word, object) = undo.description(lang);
             last.push(MenuItem::new(self.slots.id("undo"), word.shared(lang)).hint(object));
         }
         groups.push(MenuGroup::new(last));
@@ -290,19 +305,29 @@ impl FreshSettings {
     pub(super) fn size_menu(&mut self, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> MenuSpec {
         if !self.sizes.slots.focus.as_ref().is_some_and(|focus| focus.is_focused(window)) {
             let now = sides(self.stands(window).size);
-            self.sizes.slots.open(&self.sizes.saved, now);
+            self.sizes.slots.open(&self.sizes.saved, now, &self.sizes.record);
             cx.defer_in(window, |this, window, cx| {
                 this.sizes.slots.focus = window.focused(cx);
             });
         }
-        let room = window.display(cx).map(|display| sides(display.visible_bounds().size));
+        let room = window.display(cx).map(|display| room(display.visible_bounds()));
         self.sizes.menu(self.sizes.slots.now, room, window.is_fullscreen(), lang)
     }
 
     pub(super) fn size_tip(&self, lang: Lang, window: &Window) -> SharedString {
         let now = sides(self.stands(window).size);
-        let word = BUILT_IN.iter().find(|(_, one)| same(*one, now)).map_or(Word::SizeName, |(word, _)| *word);
-        format!("{} · {}\n{}", word.text(lang), shown(now), Word::SizeMore.text(lang)).into()
+        let full = window.is_fullscreen();
+        let actual = format!("{} · {}", Word::SizeName.text(lang), shown(now));
+        let title = match self.sizes.current(now, full) {
+            Some(item) => {
+                let word = BUILT_IN.get(item.index).map_or(Word::SizeMine, |(word, _)| *word);
+                let title = format!("{} · {}", word.text(lang), shown(item.size));
+                if item.size == now { title } else { format!("{actual}\n{title}") }
+            }
+            None => actual,
+        };
+        let help = if full { Word::SizeFull } else { Word::SizeMore };
+        format!("{title}\n{}", help.text(lang)).into()
     }
 
     pub(super) fn next_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -311,7 +336,7 @@ impl FreshSettings {
         }
         let area = window.display(cx).map(|display| display.visible_bounds());
         let now = self.stands(window);
-        if let Some(next) = self.sizes.after(sides(now.size), area.map(|area| sides(area.size))) {
+        if let Some(next) = self.sizes.after(sides(now.size), area.map(room)) {
             self.glide_to(hung(now, next, area), window, cx);
         }
     }
@@ -319,7 +344,7 @@ impl FreshSettings {
     pub(super) fn size_picked(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(to) = id.strip_prefix(TO).and_then(read) {
             let area = window.display(cx).map(|display| display.visible_bounds());
-            if !window.is_fullscreen() && self.sizes.all().any(|size| size == to) && fits(to, area.map(|area| sides(area.size))) {
+            if !window.is_fullscreen() && self.sizes.can_pick(to) && fits(to, area.map(room)) {
                 self.glide_to(moved(self.stands(window), to, area), window, cx);
             }
         } else if id == STAY {
@@ -335,6 +360,9 @@ impl FreshSettings {
     }
 
     pub(super) fn sized(&mut self, window: &Window, cx: &App) {
+        if window.is_fullscreen() {
+            self.heading = None;
+        }
         if self.heading.is_none() {
             self.sizes.observed(Geometry::sample(window, cx, self.sizes.stay));
         }
@@ -363,11 +391,14 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let kept = app_kernel::Preferences::open(folder.path().join("settings.json")).0;
         kept.set(crate::fresh::SIZES, &serde_json::json!({"saved":[[900,700]]})).unwrap();
-        let sizes = Sizes::load(&kept);
-        let menu = sizes.menu((903.0, 640.0), None, false, Lang::Zh);
+        let mut sizes = Sizes::load(&kept);
+        let now = (903.0, 640.0);
+        sizes.slots.open(&sizes.saved, now, &sizes.record);
+        let menu = sizes.menu(now, None, false, Lang::Zh);
         assert_eq!(labels(&menu, 1), [("to 900 700".to_owned(), false, false)]);
         assert!(!menu.groups[2].items[0].disabled);
-        assert_eq!(menu.groups[2].items[1].inside[0].items[0].label, "900 × 700");
+        assert!(!menu.groups[2].items[1].inside[0].items[0].disabled);
+        assert_eq!(menu.groups[2].items[1].inside[0].items[0].label, "第 1 档 · 900 × 700");
         assert_eq!(read("900 700"), Some((900.0, 700.0)));
         let menu = sizes.menu((901.0, 700.0), None, false, Lang::Zh);
         assert_eq!(menu.groups[2].items[0].note, "900 × 700");
@@ -385,6 +416,8 @@ mod tests {
         assert_eq!(sizes.after((1000.0, 700.0), None), Some(USUAL));
         assert_eq!(sizes.after((1700.0, 1000.0), None), Some((840.0, 580.0)));
         assert_eq!(sizes.after(USUAL, Some((500.0, 400.0))), None);
+        let area = Bounds::new(point(px(0.), px(0.)), size(px(839.75), px(580.)));
+        assert_eq!(sizes.after(USUAL, Some(room(area))), None);
     }
 
     #[test]
@@ -393,6 +426,18 @@ mod tests {
         let screen = Some(at(0.0, 30.0, 1500.0, 900.0));
         assert_eq!(hung(at(500.0, 100.0, 900.0, 600.0), (1000.0, 700.0), screen), at(400.0, 100.0, 1000.0, 700.0));
         assert_eq!(hung(at(100.0, 400.0, 600.0, 400.0), (1000.0, 700.0), screen), at(0.0, 230.0, 1000.0, 700.0));
+    }
+
+    #[test]
+    fn a_window_comes_back_to_the_same_place_on_a_screen_that_moved() {
+        let at = |x: f32, y: f32, wide: f32, high: f32| Bounds::new(point(px(x), px(y)), size(px(wide), px(high)));
+        let left = Spot::within(at(-1920.0, 0.0, 1920.0, 1080.0), at(-1800.0, 90.0, 900.0, 600.0), "two".into());
+        assert_eq!((left.at, left.offset), ((-1800.0, 90.0), Some((120.0, 90.0))));
+        assert_eq!(left.place(at(1500.0, 200.0, 1920.0, 1080.0)), (1620.0, 290.0));
+        let old: Spot = serde_json::from_value(serde_json::json!({"at":[-1800,90],"screen":"two"})).unwrap();
+        assert!(old.valid());
+        assert_eq!(old.place(at(1500.0, 200.0, 1920.0, 1080.0)), (-1800.0, 90.0));
+        assert!(!Spot { offset: Some((f32::NAN, 0.0)), ..old }.valid());
     }
 
     #[test]

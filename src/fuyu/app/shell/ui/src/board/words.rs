@@ -36,7 +36,7 @@ words! {
     RustPlugin: "Rust 插件", "Rust plugin";
     NodePlugin: "Node 插件", "Node plugin";
     SkipRestore: "跳过，不再提醒", "Skip and stop reminders";
-    SkipPrompt: "跳过后，浮屿不会再提醒你补装这些插件。", "If you skip, Fuyu won't remind you about these plugins again.";
+    SkipPrompt: "要关闭这批插件的补装提醒吗？浮屿也可能不再提醒你补装未列出的旧插件。以后可手动安装。", "Stop reminders for these plugins? They may also stop for old plugins not listed here. You can install them manually later.";
     ConfirmSkip: "确认跳过", "Confirm skip";
     ConfirmRestore: "确认补装", "Confirm install";
     Cancel: "取消", "Cancel";
@@ -80,10 +80,26 @@ pub fn about(word: Word, name: &str, lang: Lang) -> SharedString {
     }
 }
 
+pub fn removal_position(page: Option<usize>, row: usize, col: usize, lang: Lang) -> String {
+    match (lang, page) {
+        (Lang::Zh, Some(page)) => format!("第{page}页 {row}行{col}列"),
+        (Lang::En, Some(page)) => format!("Page {page} · Row {row}, Col {col}"),
+        (Lang::Zh, None) => format!("{row} 行 {col} 列"),
+        (Lang::En, None) => format!("Row {row}, Col {col}"),
+    }
+}
+
 pub fn removed(name: &str, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => format!("拿掉了「{name}」").into(),
         Lang::En => format!("Removed {name}").into(),
+    }
+}
+
+pub fn unseen(name: &str, at: usize, count: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("「{name}」第 {at} 个（共 {count} 个）内容没出来，按回车从菜单拿掉").into(),
+        Lang::En => format!("{name}, {at} of {count}, not loaded. Press Enter to remove it").into(),
     }
 }
 

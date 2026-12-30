@@ -114,7 +114,7 @@ Node 插件把下面的字段合到 `package.json` 的 `fuyu` 里。
 }
 ```
 
-从 `@fuyu/plugin` 导入 `IslandV1`。在用户点击的 `act` 里打开两份。`failed` 是插件处理错误的回调。
+从 `@fuyu-app/plugin` 导入 `IslandV1`。在用户点击的 `act` 里打开两份。`failed` 是插件处理错误的回调。
 
 ```ts
 const island = cx.service(IslandV1)

@@ -1,7 +1,9 @@
 use gpui::{App, Context, EventEmitter, FocusHandle, Window};
 
 use super::icon::SideIcon;
-use crate::tween::Tween;
+use crate::{input::{EditorFocus, editor_focus}, tween::Tween};
+
+pub(super) const PAGES: &str = "SideShellPages";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SidesChanged {
@@ -48,8 +50,14 @@ impl Sides {
         matches!(self.is_narrow, Some(true))
     }
 
-    pub(super) fn fit(&mut self, is_narrow: bool, cx: &mut Context<Self>) {
+    pub(super) fn fit(&mut self, is_narrow: bool, window: &Window, cx: &mut Context<Self>) {
         if self.is_narrow == Some(is_narrow) {
+            return;
+        }
+        if self.is_narrow.is_some() && self.is_open() && editor_focus(window, cx) == EditorFocus::Composing
+            && window.context_stack().iter().any(|context| context.contains(PAGES))
+        {
+            window.request_animation_frame();
             return;
         }
         let is_first = self.is_narrow.replace(is_narrow).is_none();
@@ -63,6 +71,7 @@ impl Sides {
         } else {
             side.aim(shown, cx);
             self.bar.aim(SideIcon::bar(self.is_open(), false), cx);
+            cx.notify();
         }
     }
 
@@ -152,7 +161,10 @@ impl Sides {
     }
 
     pub(super) fn shown(&self, window: &Window, cx: &App) -> (f32, f32) {
-        (self.left.now(window, cx), self.right.now(window, cx))
+        let left = self.left.now(window, cx);
+        let right = self.right.now(window, cx);
+        let total = (left + right).max(1.0);
+        (left / total, right / total)
     }
 
     pub(super) fn button(&self, window: &Window, cx: &App) -> (f32, f32) {

@@ -1,0 +1,152 @@
+use app_kit::{
+    Lang, Size, Theme, Tone,
+    button::{Button, ButtonStyle},
+    text::Text,
+};
+use gpui::{
+    AnyElement, App, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, SharedString, Styled, WeakEntity, Window, div, prelude::FluentBuilder, relative,
+};
+
+use super::{FreshSettings, Request, TryUpdate, Word, pages};
+use crate::{Card, spec::said};
+
+fn target(card: &Card, lang: Lang) -> SharedString {
+    let title = said(&card.title, lang);
+    let runtime = Word::runtime(card.runtime).text(lang);
+    format!("{title} · {} · {runtime} · {}", card.plugin, card.version).into()
+}
+
+impl FreshSettings {
+    pub(in crate::fresh) fn away_button(&self, card: &Card, keep_data: bool, lang: Lang, cx: &Context<Self>) -> Control {
+        let target = target(card, lang);
+        let expected = self.known.switch_for(card).ok();
+        let busy = self.uninstalls.inactive || self.busy.contains_key(&card.plugin) || self.uninstalls.pending.contains_key(&card.plugin);
+        let request = expected.filter(|_| !busy).map(|expected| Request {
+            page: self.at.clone(),
+            visit: self.arrive.visit,
+            generation: self.uninstalls.generation,
+            expected: expected.clone(),
+            keep_data,
+            target: target.clone(),
+        });
+        Control {
+            view: cx.weak_entity(), request, keep_data, target, lang,
+            in_page: pages::plugin_of(&self.at).is_some(), wide: false,
+        }
+    }
+
+    pub(in crate::fresh::plugin_about) fn plugin_away(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        let actions = div().w_full().flex().flex_wrap().gap(theme.space(Size::S))
+            .child(self.away_button(card, true, lang, cx))
+            .child(self.away_button(card, false, lang, cx));
+        div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
+            .child(Text::plain("uninstall-target", target(card, lang)).size(Size::S).bold(true))
+            .child(Text::plain("uninstall-loss", Word::UninstallLoss.shared(lang)).size(Size::S).paint(Tone::Dim))
+            .child(actions)
+            .into_any_element()
+    }
+}
+
+#[derive(IntoElement)]
+pub(in crate::fresh) struct Control {
+    view: WeakEntity<FreshSettings>,
+    request: Option<Request>,
+    keep_data: bool,
+    target: SharedString,
+    lang: Lang,
+    in_page: bool,
+    wide: bool,
+}
+
+#[derive(Default)]
+struct Shown {
+    number: usize,
+    request: Option<Request>,
+    down: Option<&'static str>,
+}
+
+impl Shown {
+    fn bind(&mut self, request: Option<Request>) -> usize {
+        let same = match (&self.request, &request) {
+            (Some(before), Some(now)) => before.same(now),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.number += 1;
+            self.request = request;
+            self.down = None;
+        }
+        self.number
+    }
+}
+
+impl Control {
+    pub(in crate::fresh) fn wide(mut self, wide: bool) -> Self {
+        self.wide = wide;
+        self
+    }
+}
+
+impl RenderOnce for Control {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { view, request, keep_data, target, lang, in_page, wide } = self;
+        let (slot, label, ask) = if keep_data {
+            ("uninstall", Word::Uninstall, Word::UninstallKeepAsk)
+        } else {
+            ("uninstall-all", Word::UninstallAll, Word::UninstallDeleteAsk)
+        };
+        let more = if keep_data { String::new() } else { format!(" · {}", Word::UninstallLoss.text(lang)) };
+        let name = format!("{} · {target}{more}", label.text(lang));
+        let confirm = if keep_data { Word::ConfirmKeepData } else { Word::ConfirmDeleteData };
+        let confirm_name = format!("{} · {target}{more}", confirm.text(lang));
+        let prompt = match (in_page, keep_data) {
+            (true, _) => ask,
+            (false, true) => Word::UninstallAsk,
+            (false, false) => Word::UninstallAllAsk,
+        };
+        let state = window.use_keyed_state((ElementId::from(slot), "shown"), cx, |_, _| Shown::default());
+        let disabled = request.is_none();
+        let number = state.update(cx, |state, _| state.bind(request));
+        let shown = state.downgrade();
+        let button = Button::new((slot, number), label.shared(lang))
+            .name(name).confirm(prompt.shared(lang)).confirm_name(confirm_name)
+            .tone(Tone::Danger).style(ButtonStyle::Ghost).wide(wide).disabled(disabled)
+            .when(in_page, Button::without_tooltip)
+            .on_press(move |window, cx| {
+                let Some(shown) = shown.upgrade() else { return };
+                let current = shown.read(cx);
+                if current.number == number && let Some(request) = current.request.clone() {
+                    view.try_update(cx, |view, cx| view.uninstall(request, window, cx));
+                }
+            });
+        let pressed = state.clone();
+        div().flex().flex_none().max_w(relative(1.0)).when(wide, |row| row.w_full())
+            .capture_key_down(move |event, window, cx| {
+                let key = match event.keystroke.key.as_str() {
+                    "enter" => Some("enter"),
+                    "space" => Some("space"),
+                    _ => None,
+                };
+                let held = event.is_held && key.is_some();
+                pressed.update(cx, |state, _| {
+                    state.down = key.filter(|_| state.number == number && !held && !event.keystroke.modifiers.modified());
+                });
+                if held {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
+            .capture_key_up(move |event, window, cx| {
+                let key = event.keystroke.key.as_str();
+                let down = state.update(cx, |state, _| state.down.take());
+                if matches!(key, "enter" | "space") && down != Some(key) {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
+            .child(button)
+    }
+}
