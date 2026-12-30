@@ -21,7 +21,7 @@ use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
 use app_shell_settings::widget_target::Place as WidgetPlace;
 use app_shell_ui::{
     HeaderEntry, Island, PageEntry, Standing,
-    board::{Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
+    board::{Absent, Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
     restoration::Subscription,
 };
 use fuyu_api::{Point, PointEntry};
@@ -300,6 +300,18 @@ impl Bridge {
         kinds
     }
 
+    fn absent(&self, plugins: &[Plugin]) -> Absent {
+        let locale = self.locale();
+        let mut names = std::collections::BTreeMap::new();
+        for plugin in plugins.iter().filter(|plugin| standing(&plugin.status).is_none()) {
+            let Some(manifest) = &plugin.manifest else { continue };
+            for point in manifest.points.iter().filter(|point| point.kind == Point::Widget) {
+                names.insert((plugin.id.to_string(), point.id.clone()), point.title.get(locale).to_owned().into());
+            }
+        }
+        Absent { names, unnamed: if self.chinese.get() { "组件" } else { "Widget" }.into() }
+    }
+
     pub(super) fn furnish(&self, kernel: &Arc<Kernel>, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
         let kinds = self.kinds(kernel, plugins);
         self.note_hidden_widgets(plugins);
@@ -315,6 +327,7 @@ impl Bridge {
         let check = menu_source::check(&self.me, board.entity_id(), kernel, plugins);
         board.update(cx, |board, cx| {
             board.inventory(inventory(plugins), chosen, cx);
+            board.set_absent(self.absent(plugins), cx);
             board.set_kinds_checked(kinds, check, cx);
             if let Some(first) = first.filter(|_| !board.is_editing()) {
                 board.set_layout(first, cx);
