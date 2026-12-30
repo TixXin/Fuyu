@@ -1,4 +1,5 @@
 mod copy;
+mod focus;
 mod keep;
 mod panel;
 mod refresh;
@@ -59,7 +60,12 @@ pub(super) struct Review {
     done: bool,
     start: usize,
     entry: FocusHandle,
-    rows: [FocusHandle; PER_PAGE],
+    heading: FocusHandle,
+    previous: FocusHandle,
+    next: FocusHandle,
+    reload: FocusHandle,
+    omitted: FocusHandle,
+    rows: Vec<focus::Row>,
     last: Option<Instant>,
     _watch: Task<()>,
 }
@@ -144,6 +150,7 @@ impl Review {
 
     pub(super) fn read(&mut self, known: &Known) {
         self.refreshing = None;
+        self.feedback.retain(|_, problem| problem.current(known));
         self.checked_keep(known);
         self.login_warning.take_if(|(_, value, _)| *value != known.facts.at_login.map(Setting::Login));
         for entry in self.shown.entries.iter().filter(attention) {
@@ -157,28 +164,22 @@ impl Review {
         [language::KEY, SHOW, startup::KEY].into_iter().filter(|key| pending(&self.shown, key)).collect()
     }
 
-    fn update(&mut self, shown: Arc<SaveSnapshot>, window: &mut Window, cx: &mut Context<FreshSettings>) {
-        if !Arc::ptr_eq(&self.shown, &shown) {
-            self.cancel_keep();
+    fn update(&mut self, shown: Arc<SaveSnapshot>, reloading: bool, window: &mut Window, cx: &mut Context<FreshSettings>) {
+        if Arc::ptr_eq(&self.shown, &shown) {
+            return;
         }
-        let focused = self.rows.iter().position(|row| row.contains_focused(window, cx));
-        let before = focused.and_then(|slot| self.shown.entries.iter().filter(attention).nth(self.start + slot));
-        let remaining = shown.entries.iter().filter(attention).count();
-        let moved = before.is_some_and(|old| !shown.entries.iter().any(|entry| entry.id == old.id));
+        self.list_changed(&shown);
+        self.follow(&shown, reloading, window, cx);
         self.changed.retain(|number| shown.entries.iter().any(|entry| entry.id.number() == *number));
         self.feedback.retain(|number, _| shown.entries.iter().any(|entry| entry.id.number() == *number));
         self.local.retain(|_, (id, _)| shown.entries.iter().any(|entry| *id == entry.id));
-        self.start = self.start.min(remaining.saturating_sub(1) / PER_PAGE * PER_PAGE);
         self.shown = shown;
-        if remaining > 0 || self.shown.omitted > 0 {
+        if !self.rows.is_empty() || self.shown.omitted > 0 {
             self.done = false;
         } else if self.open && self.shown.omitted_pending == 0 && self.shown.entries.iter().all(|e| e.outcome.is_some()) {
             self.open = false;
             self.done = true;
             self.last = Some(Instant::now());
-        }
-        if self.open && moved && remaining > 0 && let Some(slot) = focused {
-            window.focus(&self.rows[slot.min(remaining - self.start - 1)], cx);
         }
     }
 }
@@ -208,7 +209,7 @@ impl FreshSettings {
                     let Some(review) = &mut this.issues else { return };
                     let refresh = review.refresh(&shown, completed, reload);
                     review.completed = completed;
-                    review.update(shown, window, cx);
+                    review.update(shown, !matches!(refresh, refresh::Refresh::None), window, cx);
                     this.general.outstanding = review.waiting();
                     this.refresh_saves(refresh, window, cx);
                     if this.at == GENERAL {
@@ -226,6 +227,7 @@ impl FreshSettings {
                 this.close_review(cx);
             }
         }));
+        let rows = focus::rows(&shown, &[], cx);
         let review = Review {
             log,
             owner,
@@ -243,7 +245,12 @@ impl FreshSettings {
             done: false,
             start: 0,
             entry,
-            rows: std::array::from_fn(|_| cx.focus_handle()),
+            heading: cx.focus_handle(),
+            previous: cx.focus_handle(),
+            next: cx.focus_handle(),
+            reload: cx.focus_handle(),
+            omitted: cx.focus_handle(),
+            rows,
             last: None,
             _watch: watch,
         };
