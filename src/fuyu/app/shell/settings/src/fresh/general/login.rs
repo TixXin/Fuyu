@@ -202,7 +202,7 @@ impl FreshSettings {
         let change = Change { from: Setting::Login(from), to: Setting::Login(to), undo: false };
         let before = self.changes;
         if self.general.login.is_some() || self.source.login_saves().is_some() {
-            self.submit_login(change, None, true, window, cx);
+            self.submit_login(change, None, None, true, window, cx);
         } else {
             self.submit_general(change, None, window, cx);
         }
@@ -213,26 +213,27 @@ impl FreshSettings {
         &mut self,
         change: Change,
         retry: Option<&SaveId>,
+        batch: Option<u64>,
         checked: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        let (Setting::Login(from), Setting::Login(to @ (AtLogin::On | AtLogin::Off))) = (change.from, change.to) else { return };
+    ) -> bool {
+        let (Setting::Login(from), Setting::Login(to @ (AtLogin::On | AtLogin::Off))) = (change.from, change.to) else { return false };
         let previous = self.general.changing_login();
         if self.general.reading.contains(startup::KEY)
             || (cfg!(target_os = "macos") || self.general.awaiting_approval) && from == AtLogin::Blocked
             || matches!(from, AtLogin::Blocked | AtLogin::Elsewhere) && to != AtLogin::On
         {
-            return;
+            return false;
         }
         if let Some(previous) = previous {
             if checked || previous.checked || !previous.visible || self.at != GENERAL || previous.change.to == change.to
                 || !matches!(previous.change.from, Setting::Login(AtLogin::On | AtLogin::Off))
             {
-                return;
+                return false;
             }
         } else if from == to || self.general.saving(startup::KEY) {
-            return;
+            return false;
         }
         let Some((order, registration)) = self.begin_login(change, retry, checked) else {
             if self.general.changing_login().is_some() {
@@ -245,17 +246,26 @@ impl FreshSettings {
             } else {
                 self.read_login(window, cx);
             }
-            return;
+            return false;
         };
         self.general.clear_login_feedback();
         self.general.login = Some(order.clone());
-        let serial = self.start_general(order.change, window, cx);
+        let serial = if batch.is_some() {
+            self.mark_general_pending(startup::KEY, window, cx)
+        } else {
+            self.start_general(order.change, window, cx)
+        };
         let page = self.at.clone();
         let request = order.request.clone();
         self.save(
             move |source| order.save(source, registration),
             move |this, reply, window, cx| {
-                let Some(order) = this.general.changing_login().filter(|order| order.request == request) else { return };
+                let Some(order) = this.general.changing_login().filter(|order| order.request == request) else {
+                    if let Some(batch) = batch {
+                        this.general_reply(batch, change, SaveOutcome::Unknown, None, cx);
+                    }
+                    return;
+                };
                 let id = order.id.clone();
                 let visible = order.visible && this.at == page;
                 let receipt = reply
@@ -263,9 +273,21 @@ impl FreshSettings {
                     .and_then(|reply| order.take(this.source.as_ref(), reply));
                 let Some((change, receipt)) = receipt else {
                     this.general.pending.remove(startup::KEY);
+                    if let Some(batch) = batch {
+                        this.general_reply(batch, change, SaveOutcome::Unknown, None, cx);
+                    }
                     this.read_login(window, cx);
                     return;
                 };
+                if let Some(batch) = batch {
+                    let outcome = receipt.outcome(change);
+                    this.general.pending.remove(startup::KEY);
+                    this.general.awaiting_approval = matches!(receipt.result, Outcome::Pending) && !cfg!(target_os = "macos");
+                    receipt.apply(change.to, &mut this.known);
+                    this.general_reply(batch, change, outcome, id, cx);
+                    this.show_login(window, cx);
+                    return;
+                }
                 if !visible {
                     this.general.pending.remove(startup::KEY);
                     if let (Some(id), Some(review)) = (id, &mut this.issues)
@@ -283,5 +305,6 @@ impl FreshSettings {
             window,
             cx,
         );
+        true
     }
 }
