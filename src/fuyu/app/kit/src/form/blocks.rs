@@ -52,6 +52,8 @@ struct Loaded {
     leave: Option<Box<dyn FnOnce()>>,
 }
 
+const FRAME: u32 = 160;
+
 impl Drop for Loaded {
     fn drop(&mut self) {
         if let Some(leave) = self.leave.take() { leave(); }
@@ -196,13 +198,14 @@ impl Form {
             })
     }
 
-    pub(super) fn embed(&self, field: &Field, height: u32, fallback: &SharedString, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn embed(&self, field: &Field, height: Option<u32>, fallback: &SharedString, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (this, key) = (cx.entity().downgrade(), field.key.clone());
         let theme = Theme::of(cx);
         let dark = theme.look == Look::Dark;
         let slot = self.blocks.loaded.get(&key);
         let draw = slot.and_then(|slot| slot.draw.clone());
         let loading = field.blocked.is_empty() && slot.is_none_or(|slot| slot.pending);
+        let grows = height.is_none() && draw.is_some();
         let contents = match draw {
             Some(draw) => draw(window, cx),
             None if loading => {
@@ -215,13 +218,16 @@ impl Form {
                 .child(self.retry_button(field, &theme, cx).disabled(!field.blocked.is_empty()))
                 .into_any_element(),
         };
-        div().id("view").w_full().h(unit(height as f32)).relative().overflow_y_scroll()
+        div().id("view").w_full().relative()
+            .when(!grows, |view| view.h(unit(height.unwrap_or(FRAME) as f32)))
+            .when(height.is_some(), |view| view.overflow_y_scroll())
             .child(contents)
             .child(watch_bounds(move |bounds, cx| {
                 let width: f32 = bounds.size.width.into();
-                let height: f32 = bounds.size.height.into();
-                if width > 0.0 && height > 0.0 {
-                    let _ = this.update(cx, |this, cx| this.load(key, width.round() as u32, height.round() as u32, dark, cx));
+                let shown: f32 = bounds.size.height.into();
+                let frame = height.map_or(FRAME, |_| shown.round() as u32);
+                if width > 0.0 && frame > 0 {
+                    let _ = this.update(cx, |this, cx| this.load(key, width.round() as u32, frame, dark, cx));
                 }
             }))
             .into_any_element()

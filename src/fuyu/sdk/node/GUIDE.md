@@ -301,10 +301,10 @@ Open Label preview from the plugin list in the settings window. Edit the text in
 ```
 
 - 只加 `points` 时，设置窗自动补一个 `id` 和 `view_id` 都为 `sample` 的 `view` 块。仍要写 `view` 回调。Node 插件始终写 `"runtime": "node"`。
-- 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
+- 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，超出的部分在框里滚动。`view` 不写就按内容高，插件读到的框高是 160；`preview` 不写是 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
 - 要显示普通表单里正在改的文字，用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也能用 `watch` 跟踪变化，但没有文字替换。
 
-A point alone gives you a `view` block with both ids set to `sample`. Provide a `view` callback and keep `"runtime": "node"`. Set `section` to a group id and `order` to an integer (ascending, default 0). Height is 80–360 logical pixels, default 160. Optional `fallback` needs both languages. Both kinds can watch local non-password keys. Only `preview` substitutes draft text.
+A point alone gives you a `view` block with both ids set to `sample`. Provide a `view` callback and keep `"runtime": "node"`. Set `section` to a group id and `order` to an integer (ascending, default 0). Height is 80–360 logical pixels and taller content scrolls. A `view` without it grows to its content (the frame height it reads is 160); a `preview` without it is 160. Optional `fallback` needs both languages. Both kinds can watch local non-password keys. Only `preview` substitutes draft text.
 
 #### 画面、输入和离页 / View, input and cleanup
 

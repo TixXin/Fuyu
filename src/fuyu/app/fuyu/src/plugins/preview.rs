@@ -31,7 +31,7 @@ impl Bridge {
         if matches!(status, Status::Running | Status::Idle) {
             return;
         }
-        self.faces.borrow_mut().forget_previews(plugin, cx);
+        self.faces.borrow_mut().forget_previews(plugin, matches!(status, Status::Starting), cx);
         for (at, page) in self.views.borrow().iter() {
             if at.plugin == *plugin && matches!(at.surface.point, Point::IslandPage | Point::Header) {
                 page.update(cx, Page::forget_picture);

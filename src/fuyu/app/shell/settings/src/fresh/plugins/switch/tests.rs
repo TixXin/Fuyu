@@ -100,6 +100,59 @@ summary = {{ zh = "", en = "" }}
 }
 
 #[gpui::test]
+fn a_switch_turned_in_the_list_is_reported_by_the_plugins_name(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_time().build().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("sample");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("plugin.mjs"), "").unwrap();
+    fs::write(folder.join("plugin.toml"), format!(r#"
+id = "{ID}"
+runtime = "node"
+version = "1.0.0"
+license = "MIT"
+icon = "clock"
+title = {{ zh = "时钟", en = "Clock" }}
+summary = {{ zh = "", en = "" }}
+"#)).unwrap();
+    let kernel = Arc::new(Kernel::new(Options {
+        home: home.path().join("engine"),
+        runner: Arc::new(NoNode),
+        tells: Arc::new(|_| {}),
+        locale: "en".into(),
+        utc_offset_min: Box::new(|| 0),
+        fallback: Default::default(),
+        limits: Default::default(),
+        runtime: runtime.handle().clone(),
+    }));
+    runtime.block_on(kernel.install_local(folder, Source::File, Patience::User, true)).unwrap();
+    let desk = Arc::new(Desk::new(Preferences::open(home.path().join("prefs.json")).0));
+    desk.ready(kernel.clone());
+    let (view, cx) = open_on(cx, desk, Target::Page(crate::PLUGINS), 980.0);
+    wait(cx);
+    let on = !kernel.plugins_with_switches()[0].1.saved_on();
+    let all = nodes(cx);
+    let switch = all.iter().find(|node| node.role() == Role::Switch && node.label().is_some_and(|s| s.contains(ID))).unwrap();
+    let bounds = switch.bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    cx.simulate_click(point(
+        px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32),
+        px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32),
+    ), Modifiers::default());
+    settle(cx, |cx| {
+        kernel.plugins_with_switches()[0].1.saved_on() == on && view.read_with(cx, |view, _| !view.switch_busy(ID))
+    });
+    let said: Vec<String> = nodes(cx).iter()
+        .filter(|node| node.role() == Role::Status)
+        .filter_map(|node| node.label().map(str::to_owned))
+        .collect();
+    assert!(said.iter().any(|line| line.starts_with("Clock · ")), "{said:?}");
+    assert!(!said.iter().any(|line| line.starts_with(ID)), "{said:?}");
+    runtime.block_on(kernel.close());
+}
+
+#[gpui::test]
 fn a_source_without_installation_snapshots_is_read_only(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(crate::PLUGINS), 980.0);
     let all = nodes(cx);

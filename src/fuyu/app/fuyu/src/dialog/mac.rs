@@ -119,6 +119,11 @@ fn accepted(status: i32, response: CFOptionFlags) -> bool {
 }
 
 fn show(title: &str, text: &str, default_label: &str, alternate_label: Option<&str>) -> bool {
+    let (status, response) = display(title, text, default_label, alternate_label);
+    accepted(status, response)
+}
+
+fn display(title: &str, text: &str, default_label: &str, alternate_label: Option<&str>) -> (i32, CFOptionFlags) {
     let header = CfStr::new(title);
     let message = CfStr::new(text);
     let default_button = CfStr::new(default_label);
@@ -139,7 +144,7 @@ fn show(title: &str, text: &str, default_label: &str, alternate_label: Option<&s
             &mut response,
         )
     };
-    accepted(status, response)
+    (status, response)
 }
 
 pub fn ask(title: &str, text: &str, lang: Lang) -> bool {
@@ -147,8 +152,14 @@ pub fn ask(title: &str, text: &str, lang: Lang) -> bool {
     show(title, text, yes, Some(no))
 }
 
-fn agreed_to_remove(response: CFOptionFlags) -> bool {
+fn took_the_other_button(response: CFOptionFlags) -> bool {
     (response & RESPONSE_MASK) == ALTERNATE_RESPONSE
+}
+
+pub fn ask_overwrite(title: &str, text: &str, lang: Lang) -> bool {
+    let (yes, no) = ask_buttons(lang);
+    let (status, response) = display(title, text, no, Some(yes));
+    status == 0 && took_the_other_button(response)
 }
 
 pub fn ask_removal(title: &str, text: &str, lang: Lang, gone: &AtomicBool) -> bool {
@@ -189,7 +200,7 @@ pub fn ask_removal(title: &str, text: &str, lang: Lang, gone: &AtomicBool) -> bo
                 break false;
             }
             if CFUserNotificationReceiveResponse(alert, LOOK.as_secs_f64(), &mut response) == 0 {
-                break agreed_to_remove(response);
+                break took_the_other_button(response);
             }
             thread::sleep(LOOK);
         };
@@ -234,12 +245,12 @@ mod tests {
     }
 
     #[test]
-    fn removal_needs_the_button_that_is_not_the_default() {
-        assert!(agreed_to_remove(ALTERNATE_RESPONSE));
-        assert!(agreed_to_remove(0x100 | ALTERNATE_RESPONSE));
-        assert!(!agreed_to_remove(DEFAULT_RESPONSE));
-        assert!(!agreed_to_remove(2));
-        assert!(!agreed_to_remove(3));
+    fn removing_and_overwriting_need_the_button_that_is_not_the_default() {
+        assert!(took_the_other_button(ALTERNATE_RESPONSE));
+        assert!(took_the_other_button(0x100 | ALTERNATE_RESPONSE));
+        assert!(!took_the_other_button(DEFAULT_RESPONSE));
+        assert!(!took_the_other_button(2));
+        assert!(!took_the_other_button(3));
     }
 
     #[test]

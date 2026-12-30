@@ -162,13 +162,15 @@ impl FreshSettings {
         state.pending.remove(&request.id);
         self.busy.remove(&request.id);
         let latest = state.next == number && self.problem.is_none() && request.place.here(self);
+        let lang = Theme::of(cx).lang;
+        let named = request.current(self).map(|good| said(&good.title, lang));
         match result {
-            Ok(version) if latest && request.current(self).is_some() => {
-                self.say_note(format!("{} · {version}", request.id).into(), Word::ShopInstalled, cx);
+            Ok(version) => {
+                if let Some(name) = named.filter(|_| latest) {
+                    self.say_note(format!("{name} · {version}").into(), Word::ShopInstalled, cx);
+                }
             }
-            Ok(_) => {}
             Err(why) => {
-                let lang = Theme::of(cx).lang;
                 let title: &str = if self.list_width.now() < 540.0 { &request.id } else { &request.target };
                 self.say_problem_of(title, Word::NotDone, &error_text(&why, lang), cx);
             }
