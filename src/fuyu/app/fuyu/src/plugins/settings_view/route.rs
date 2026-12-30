@@ -1,5 +1,7 @@
 mod actions;
 mod rows;
+#[cfg(test)]
+mod edit_request;
 
 use gpui::EntityId;
 
@@ -48,7 +50,7 @@ impl Bridge {
                 let slot = block.current()?;
                 if !slot.accepts_edit() { return None; }
                 let _ = slot.window.update(cx, |_, window, cx| {
-                    if origin.is_current(slot.kernel(), &slot.plugin) {
+                    if slot.showing(block.request.get(), cx) && origin.is_current(slot.kernel(), &slot.plugin) {
                         block.page.update(cx, |page, cx| page.edit(&key, edit, window, cx));
                     }
                 });
