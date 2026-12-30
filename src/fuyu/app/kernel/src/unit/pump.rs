@@ -1,12 +1,12 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use fuyu_api::{Failure, Inbound, SettingsQuery, Surface, UserAct, view};
+use fuyu_api::{Failure, Inbound, SettingsQuery, UserAct, view};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
 use super::{
     ActOrigin, After, Ask, Incoming, Phase, Question, Queued, Status, Turn, Unit, Waiting,
-    is_fresh, not_ready,
+    body_press::Press, is_fresh, not_ready,
 };
 use crate::{
     AnswerOutcome, board::{self, AnswerChoice, AnswerClaim}, cause::Cause, hub::Content, lock, news::News,
@@ -77,20 +77,6 @@ impl Unit {
         }
     }
 
-    pub(super) fn user(
-        &mut self,
-        surface: Surface,
-        act: UserAct,
-        seal: String,
-        origin: Option<ActOrigin>,
-    ) -> bool {
-        if matches!(self.phase, Phase::Off) || self.queue.len() >= self.shared.limits.queued {
-            return false;
-        }
-        self.queue.push_back(Queued::User(surface, act, seal, origin));
-        true
-    }
-
     fn answer_action(&self, claim: &AnswerClaim) -> Option<(view::Action, String)> {
         let index = match claim.choice() {
             AnswerChoice::Pressed(press) => return Some(press.clone()),
@@ -150,25 +136,6 @@ impl Unit {
         self.user_at = self.user_at.max(Some(claim.pressed));
         self.unopened = false;
         Queued
-    }
-
-    pub(super) fn discard_replaced_answers(&mut self) {
-        let before = self.queue.len();
-        self.queue.retain(|queued| {
-            let Queued::User(surface, _, _, Some(origin)) = queued else { return true };
-            if surface.point != fuyu_api::Point::Banner || origin.window.is_some()
-                || self.package.as_ref().is_some_and(|now| origin.owner.ptr_eq(&Arc::downgrade(now)))
-            {
-                return true;
-            }
-            if self.user_at == origin.pressed {
-                self.user_at = None;
-            }
-            false
-        });
-        if self.queue.len() != before {
-            self.log("pending banner replies were discarded because the plugin was replaced");
-        }
     }
 
     fn refusal(&self) -> Option<Failure> {
@@ -382,6 +349,7 @@ impl Unit {
         let mut texts: Vec<String> = Vec::new();
         let mut expiries = Vec::new();
         let mut actions = Vec::new();
+        let mut bodies = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
         if open && std::mem::take(&mut self.news) {
@@ -401,7 +369,25 @@ impl Unit {
             }
             let (text, space, request) = match queued {
                 Queued::Raw((text, space)) => (text, space, None),
-                Queued::User(surface, act, seal, origin) => {
+                Queued::User(surface, act, Press::Body(press), _) => {
+                    if !self.owns_body(&surface, &press) { continue; }
+                    let seq = self.next + 1;
+                    let message = Inbound::Act { seq, surface, act };
+                    let Some(text) = self.text(&message) else { continue };
+                    if text.len() > LARGEST {
+                        self.log(too_large("the request", text.len()).to_string());
+                        continue;
+                    }
+                    if size > 0 && size + text.len() > LARGEST {
+                        let Inbound::Act { surface, act, .. } = message else { unreachable!() };
+                        kept.push_back(Queued::User(surface, act, Press::Body(press), None));
+                        break;
+                    }
+                    self.next = seq;
+                    bodies.push((texts.len(), seq, press));
+                    (text, None, None)
+                }
+                Queued::User(surface, act, Press::Other(seal), origin) => {
                     if let Some(origin) = &origin && !self.owns_press(&surface, origin) {
                         continue;
                     }
@@ -432,7 +418,7 @@ impl Unit {
                     if let Some((origin, seal)) = bound {
                         if size > 0 && size + text.len() > LARGEST {
                             let Inbound::Act { surface, act, .. } = message else { unreachable!() };
-                            kept.push_back(Queued::User(surface, act, seal, Some(origin)));
+                            kept.push_back(Queued::User(surface, act, Press::Other(seal), Some(origin)));
                             break;
                         }
                         if trail_or_settings || hover {
@@ -489,8 +475,9 @@ impl Unit {
         self.busy_at = Instant::now();
         if open && !by_user { self.count_wake(); }
         let (views, removed) = self.commit_settings_actions(&mut texts, actions);
+        let bodies_removed = self.commit_bodies(&mut texts, bodies);
         self.recheck_lines(&mut texts, expiries);
-        if removed { texts.retain(|text| !text.is_empty()); }
+        if removed || bodies_removed { texts.retain(|text| !text.is_empty()); }
         if texts.is_empty() { return; }
         self.turn = Some(turn);
         let messages = texts.len() as u32;
@@ -651,9 +638,9 @@ impl Queued {
 #[cfg(test)]
 pub(super) mod tests {
     use super::super::{Msg, UnitHandle, UnitSeed};
-    use super::{Arc, Inbound, Instant, Phase, Status, Surface, Unit, lock, view};
+    use super::{Arc, Inbound, Instant, Phase, Status, Unit, lock, view};
     use crate::{AnswerOutcome::*, AnswerTicket, Hears, Kernel, Launch, Launching, Limits, Options, Package, Runner, Running};
-    use fuyu_api::{Manifest, PluginRuntime::{self, Node, Rust}, Point, raw};
+    use fuyu_api::{Manifest, PluginRuntime::{self, Node, Rust}, Point, Surface, raw};
     use tokio::sync::mpsc;
 
     const ID: &str = "@sample/ask";
@@ -674,18 +661,18 @@ pub(super) mod tests {
         }
     }
 
-    pub(in crate::unit) fn setup(runtime: PluginRuntime) -> (Kernel, Unit, mpsc::UnboundedReceiver<Msg>) {
+    pub(in crate::unit) fn setup(runtime: PluginRuntime) -> (Kernel, Unit, mpsc::UnboundedReceiver<Msg>) { setup_with_capacity(runtime, 1) }
+
+    pub(in crate::unit) fn setup_with_capacity(runtime: PluginRuntime, queued: usize) -> (Kernel, Unit, mpsc::UnboundedReceiver<Msg>) {
         let home = tempfile::tempdir().unwrap();
         let kernel = Kernel::new(Options {
             home: home.path().to_owned(), runner: Arc::new(Host), tells: Arc::new(drop),
             locale: "zh".into(), utc_offset_min: Box::new(|| 0), fallback: Default::default(),
-            limits: Limits { queued: 1, ..Default::default() }, runtime: tokio::runtime::Handle::current(),
+            limits: Limits { queued, ..Default::default() }, runtime: tokio::runtime::Handle::current(),
         });
         let (tx, rx) = mpsc::unbounded_channel();
-        let seed = UnitSeed {
-            id: ID.into(), shared: kernel.0.clone(), tx, slowed: Arc::default(),
-            status: Arc::new(std::sync::Mutex::new(Status::Idle)),
-        };
+        let status = Arc::new(std::sync::Mutex::new(Status::Idle));
+        let seed = UnitSeed { id: ID.into(), shared: kernel.0.clone(), tx, slowed: Arc::default(), status };
         let mut unit = Unit::new(&seed);
         let manifest = Manifest::new(ID.into(), "1".into(), "MIT".into(), Default::default(), Default::default(), "i".into());
         let package = Arc::new(Package {

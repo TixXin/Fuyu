@@ -1,3 +1,4 @@
+mod body_press;
 mod cleanup;
 mod heard;
 mod hover_press;
@@ -121,6 +122,7 @@ pub(crate) enum Msg {
     },
     TrailPress(trail_press::TrailPress, Told<crate::AnswerOutcome>),
     HoverPress(hover_press::HoverPress, Told<crate::AnswerOutcome>),
+    BodyPress(body_press::BodyPress, UserAct),
     BannerAnswer(crate::board::PendingAnswer),
     LineExpired(crate::board::LineExpiry),
     Visible {
@@ -222,7 +224,7 @@ impl ActOrigin {
 enum Queued {
     Call(Incoming),
     Ask(Ask),
-    User(Surface, UserAct, String, Option<ActOrigin>),
+    User(Surface, UserAct, body_press::Press, Option<ActOrigin>),
     LineExpired(crate::board::LineExpiry),
     Raw((String, Option<parts::Space>)),
 }
@@ -545,6 +547,7 @@ impl Unit {
             Msg::HoverPress(press, reply) => {
                 let _ = reply.send(self.enqueue_hover(press));
             }
+            Msg::BodyPress(press, act) => self.enqueue_body(press, act),
             Msg::BannerAnswer(pending) => {
                 let (claim, reply) = pending.receive();
                 let outcome = self.enqueue_answer(claim);
