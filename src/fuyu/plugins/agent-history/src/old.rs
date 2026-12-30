@@ -4,10 +4,11 @@ use std::sync::Arc;
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::timer::{Pace, Timer};
-use fuyu_system_data::fs::{At, Fs, Kind};
+use fuyu_system_data::fs::{At, Kind};
 use fuyu_system_legacy::Legacy;
 use serde_json::Value;
 
+use crate::services::Fs;
 use crate::day;
 use crate::model::{Record, RetentionCheck, Settings, normalize_settings, strict_retention};
 use crate::store::{parse_jsonl, read_text_file};

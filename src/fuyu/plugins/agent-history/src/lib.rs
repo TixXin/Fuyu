@@ -4,6 +4,7 @@ mod focus;
 pub mod model;
 mod old;
 mod page;
+mod services;
 pub mod store;
 mod sync;
 
@@ -13,7 +14,7 @@ use fuyu_contracts_agents::{
     Session,
     jump::{Goto, Landed},
 };
-use fuyu_contracts_island::{IslandV1, Settings as IslandSettings};
+use fuyu_contracts_island::Settings as IslandSettings;
 use fuyu_plugin::api::{BoxFuture, Caller, Edit, SettingsOptions, SettingsQuery};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, SettingsContext, Surface, Texts, Watch};
 use fuyu_system_base::timer::{Due, Now, TimerV1};
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{MAX_RECORDS, Record, Settings, matches_query, merge_record, record_changed};
 use crate::old::Old;
+use crate::services::IslandV1;
 use crate::store::{FlushResult, Loaded, PurgeResult};
 
 pub const PLUGIN_ID: &str = "@fuyu/agent-history";

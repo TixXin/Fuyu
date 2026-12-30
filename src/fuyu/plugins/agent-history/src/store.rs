@@ -6,8 +6,9 @@ use fuyu_plugin::api::Caller;
 use fuyu_system_base::pieces::Text;
 use fuyu_system_base::timer::{Pace, Timer};
 use fuyu_system_base::{Bytes, Content};
-use fuyu_system_data::fs::{At, Contents, Fs, Kind, Put, Read, Remove, Rename};
+use fuyu_system_data::fs::{At, Contents, Kind, Put, Read, Remove, Rename};
 
+use crate::services::Fs;
 use crate::day;
 use crate::model::{MAX_RECORDS, Record, merge_record, parse_line};
 
