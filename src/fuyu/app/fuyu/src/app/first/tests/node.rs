@@ -134,7 +134,7 @@ async fn first_open_and_settings_share_one_verified_node_and_each_render_a_page(
     let two = "@fuyu/sample-two";
     let blocked = data.path().join("runtime");
     std::fs::write(&blocked, b"occupied").unwrap();
-    stall.put(one, false).await.unwrap();
+    assert!(stall.put(one, false).await.unwrap_err().contains("Node"));
     let shop = stall.shop();
     let failed = shop.goods.iter().find(|good| good.id == one).unwrap();
     assert!(failed.hitch.is_some() && failed.going.is_none() && failed.installed.is_none());
