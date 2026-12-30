@@ -1,20 +1,29 @@
 use app_kit::{
     Lang, Size,
     button::{Button, ButtonStyle},
+    input::{EditorFocus, editor_focus},
 };
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div};
 
-use super::{FreshSettings, keys, pages};
-use crate::{Facts, Word};
+use super::{FreshSettings, keys, pages, plugins::Filter};
+use crate::{Facts, Word, pages::MARKET};
 
 const MOST: usize = 50;
 
 type Stop = (SharedString, Option<&'static str>);
+type Visit = (SharedString, Option<&'static str>, Option<Position>);
+
+#[derive(Debug, PartialEq)]
+enum Position {
+    Plugins(Filter, SharedString, (usize, f32)),
+    Market((usize, f32)),
+}
 
 #[derive(Default)]
 pub(super) struct Trail {
-    past: Vec<Stop>,
-    ahead: Vec<Stop>,
+    past: Vec<Visit>,
+    ahead: Vec<Visit>,
+    position: Option<Position>,
     is_walking: bool,
     held: Option<(SharedString, Pixels)>,
 }
@@ -25,13 +34,21 @@ impl Trail {
             return;
         }
         self.ahead.clear();
-        self.past.push(page);
+        self.past.push((page.0, page.1, self.position.take()));
         if self.past.len() > MOST {
             self.past.remove(0);
         }
     }
 
     pub(super) fn hold(&mut self, from: &SharedString, to: &str, offset: Pixels, goes_in: bool) -> Option<Pixels> {
+        let keep = match from.as_ref() {
+            pages::PLUGIN_LIST => to == MARKET,
+            MARKET => to == pages::PLUGIN_LIST || pages::plugin_of(to).is_some(),
+            _ => false,
+        };
+        if !keep {
+            self.position = None;
+        }
         if goes_in {
             self.held = Some((from.clone(), offset));
             return None;
@@ -43,7 +60,7 @@ impl Trail {
         self.held = Some((from, offset));
     }
 
-    fn next(&mut self, back: bool, stands: impl Fn(&str) -> bool) -> Option<Stop> {
+    fn next(&mut self, back: bool, stands: impl Fn(&str) -> bool) -> Option<Visit> {
         let pages = if back { &mut self.past } else { &mut self.ahead };
         while let Some(page) = pages.pop() {
             if stands(&page.0) {
@@ -55,11 +72,12 @@ impl Trail {
 
     fn has(&self, back: bool, stands: impl Fn(&str) -> bool) -> bool {
         let pages = if back { &self.past } else { &self.ahead };
-        pages.iter().any(|(page, _)| stands(page))
+        pages.iter().any(|(page, _, _)| stands(page))
     }
 
     fn came(&mut self, back: bool, from: Stop) {
-        if back { &mut self.ahead } else { &mut self.past }.push(from);
+        let visit = (from.0, from.1, self.position.take());
+        if back { &mut self.ahead } else { &mut self.past }.push(visit);
     }
 }
 
@@ -68,7 +86,15 @@ fn stands(page: &str, at: &str, facts: &Facts) -> bool {
 }
 
 impl FreshSettings {
-    pub(super) fn steps(&self, lang: Lang, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn steps(&mut self, lang: Lang, cx: &Context<Self>) -> Option<AnyElement> {
+        self.trail.position = match self.at.as_ref() {
+            pages::PLUGIN_LIST => {
+                let (filter, query, line) = self.shelf.trail_position();
+                Some(Position::Plugins(filter, query, line))
+            }
+            MARKET => Some(Position::Market(self.market.line())),
+            _ => None,
+        };
         let can = [
             self.trail.has(true, |page| stands(page, &self.at, &self.known.facts))
                 || self.parent().is_some_and(|_| pages::has_above(&self.at)),
@@ -90,19 +116,46 @@ impl FreshSettings {
     pub(super) fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         let (at, facts) = ((self.at.clone(), self.origin), &self.known.facts);
         let to = self.trail.next(back, |page| stands(page, &at.0, facts));
-        let Some((to, origin)) = to.or_else(|| Some((self.parent().filter(|_| back && pages::has_above(&self.at))?.into(), None))) else { return };
+        let Some((to, origin, position)) = to.or_else(|| {
+            let parent = self.parent().filter(|_| back && pages::has_above(&self.at))?;
+            Some((parent.into(), None, None))
+        }) else { return };
+        let focus = back && at.0 == MARKET && to == pages::PLUGIN_LIST
+            && window.last_input_was_keyboard() && (self.hidden || window.is_window_active())
+            && !self.sides.read(cx).is_drawer_open() && !window.has_active_prompt()
+            && matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
+            && !self.panels.is_in_list(window, cx);
         self.walk(to, window, cx);
         self.origin = origin;
         if let Some(origin) = origin {
             self.panels.point(&self.at, &origin.into(), cx);
         }
         self.trail.came(back, at);
+        match position {
+            Some(Position::Plugins(filter, query, line)) => {
+                self.shelf.resume(filter, query.to_string(), window, cx);
+                self.shelf.restore_line(line);
+            }
+            Some(Position::Market(line)) => self.market.restore_line(line),
+            None => {}
+        }
+        if focus {
+            self.focus_plugin_list(window, cx);
+        }
         cx.stop_propagation();
     }
 
     fn walk(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         self.trail.is_walking = true;
-        self.enter(to, window, cx);
+        if (self.at == MARKET || to == MARKET)
+            && (self.panels.search.read(cx).is_focused(window, cx) || self.panels.is_in_list(window, cx))
+        {
+            self.shelf.close_peek();
+            self.market.close_peek();
+            self.go(to, window, cx);
+        } else {
+            self.enter(to, window, cx);
+        }
         self.trail.is_walking = false;
     }
 

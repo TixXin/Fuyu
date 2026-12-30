@@ -180,6 +180,7 @@ pub(super) struct Shelf {
     peeked: Option<String>,
     peeking: bool,
     visible: RefCell<HashMap<String, FocusHandle>>,
+    empty_focus: FocusHandle,
     revealed: Option<(usize, Room)>,
     _heard: Subscription,
 }
@@ -223,6 +224,7 @@ impl Shelf {
             peeked: None,
             peeking: false,
             visible: RefCell::default(),
+            empty_focus: cx.focus_handle().tab_stop(false),
             revealed: None,
             _heard: heard,
         }
@@ -290,7 +292,12 @@ impl Shelf {
     }
 
     pub(super) fn bookmark(&self) -> (Filter, String, (usize, f32)) {
-        (self.filter, self.query.to_string(), self.listing.roll.place())
+        let (filter, query, line) = self.trail_position();
+        (filter, query.to_string(), line)
+    }
+
+    pub(super) fn trail_position(&self) -> (Filter, SharedString, (usize, f32)) {
+        (self.filter, self.query.clone(), self.listing.roll.place())
     }
 
     pub(super) fn resume(&mut self, filter: Filter, query: String, window: &mut Window, cx: &mut App) {
@@ -488,6 +495,17 @@ impl FreshSettings {
         Some(div().flex_none().h_full().min_h_0().w(unit(views::SIDE_WIDE)).pl(unit(SideShell::INSET)).py(unit(super::body::TOP)).child(rows).into_any_element())
     }
 
+    pub(super) fn focus_plugin_list(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.loaded {
+            return;
+        }
+        if self.known.facts.cards.is_empty() {
+            window.focus(&self.shelf.empty_focus, cx);
+        } else {
+            self.shelf.search.update(cx, |search, cx| search.focus(window, cx));
+        }
+    }
+
     pub(super) fn plugin_list(&mut self, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(6).carded().into_any_element();
@@ -514,7 +532,16 @@ impl FreshSettings {
         };
         let is_bare = empty.is_some();
         let list = if let Some(empty) = empty {
-            empty.into_any_element()
+            let focus = self.shelf.empty_focus.clone();
+            if focus.is_focused(window) {
+                let hidden = self.hidden;
+                window.defer(cx, move |window, cx| {
+                    if focus.is_focused(window) && focus.is_rendered(window) && (hidden || window.is_window_active()) {
+                        window.focus_next(cx);
+                    }
+                });
+            }
+            div().w_full().track_focus(&self.shelf.empty_focus).child(empty).into_any_element()
         } else if self.shelf.listing.order.is_empty() {
             self.shelf.visible.borrow_mut().clear();
             self.no_match(lang, cx)
