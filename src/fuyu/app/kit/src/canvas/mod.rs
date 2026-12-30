@@ -288,6 +288,9 @@ impl RenderOnce for Canvas {
                             cx.stop_propagation();
                             return;
                         }
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            keyboard.state.update(cx, |board, _| board.canceled &= board.down.is_some());
+                        }
                         if let Some(custom_key) = &custom_key && custom_key(event, window, cx) {
                             if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 keyboard.state.update(cx, |board, _| board.canceled = true);
