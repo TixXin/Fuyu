@@ -384,7 +384,7 @@ fn node_drawer_prepares_clears_cache_and_blocks_unsupported_platforms(cx: &mut T
     let mut offered = good("other", None);
     offered.runtime = PluginRuntime::Node;
     let node = Arc::new(FakeNode::new(NodePhase::Missing));
-    let listed = vec![installed.clone(), offered.clone()];
+    let listed = [installed.clone(), offered.clone()];
     let source = Arc::new(MarketSource {
         inner: Told::default(),
         reader: Some(ShopReader::new(
