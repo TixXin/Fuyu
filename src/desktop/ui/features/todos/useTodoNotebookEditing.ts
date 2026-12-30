@@ -1,5 +1,23 @@
-import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { TodoItem } from "./types";
+
+const DRAG_THRESHOLD_PX = 6;
+const ROW_DRAG_IGNORE = ".todo-island-row__grip, .todo-island-row__check, .todo-island-row__actions, .todo-island-row__meta, .todo-tag-button, .todo-island-row__details, input, textarea, select, a";
+
+type DragState = {
+  todoId: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  active: boolean;
+  captureElement: HTMLElement | null;
+};
+
+type WindowDragHandlers = {
+  move: (event: PointerEvent) => void;
+  up: (event: PointerEvent) => void;
+  cancel: (event: PointerEvent) => void;
+};
 
 export function useTodoNotebookEditing(
   isTodayMode: boolean,
@@ -16,6 +34,60 @@ export function useTodoNotebookEditing(
   const [dragOverTodoId, setDragOverTodoId] = useState<string | null>(null);
   const [dragOverProject, setDragOverProject] = useState<string | null>(null);
   const draggedTodoIdRef = useRef<string | null>(null);
+  const dragOverTodoIdRef = useRef<string | null>(null);
+  const dragOverProjectRef = useRef<string | null>(null);
+  const dragStateRef = useRef<DragState | null>(null);
+  const windowListenersRef = useRef<WindowDragHandlers | null>(null);
+  const suppressClickRef = useRef<{ todoId: string | null; timer: number | null }>({ todoId: null, timer: null });
+
+  const canDragTodos = canReorderTodos || (canMoveProject && Boolean(onMoveTodoProject));
+  const editingTodoIdRef = useRef(editingTodoId);
+  const canReorderTodosRef = useRef(canReorderTodos);
+  const canDragTodosRef = useRef(canDragTodos);
+  const onReorderTodoRef = useRef(onReorderTodo);
+  const onMoveTodoProjectRef = useRef(onMoveTodoProject);
+  editingTodoIdRef.current = editingTodoId;
+  canReorderTodosRef.current = canReorderTodos;
+  canDragTodosRef.current = canDragTodos;
+  onReorderTodoRef.current = onReorderTodo;
+  onMoveTodoProjectRef.current = onMoveTodoProject;
+
+  const clearSuppressClick = useCallback(() => {
+    suppressClickRef.current.todoId = null;
+    if (suppressClickRef.current.timer !== null) {
+      window.clearTimeout(suppressClickRef.current.timer);
+      suppressClickRef.current.timer = null;
+    }
+  }, []);
+
+  const scheduleSuppressClick = useCallback((todoId: string) => {
+    clearSuppressClick();
+    suppressClickRef.current.todoId = todoId;
+    suppressClickRef.current.timer = window.setTimeout(() => {
+      suppressClickRef.current.todoId = null;
+      suppressClickRef.current.timer = null;
+    }, 0);
+  }, [clearSuppressClick]);
+
+  const consumeSuppressedTitleClick = useCallback((todoId: string) => {
+    if (suppressClickRef.current.todoId !== todoId) return false;
+    clearSuppressClick();
+    return true;
+  }, [clearSuppressClick]);
+
+  const detachWindowListeners = useCallback(() => {
+    const handlers = windowListenersRef.current;
+    if (!handlers) return;
+    window.removeEventListener("pointermove", handlers.move);
+    window.removeEventListener("pointerup", handlers.up);
+    window.removeEventListener("pointercancel", handlers.cancel);
+    windowListenersRef.current = null;
+  }, []);
+
+  useEffect(() => () => {
+    detachWindowListeners();
+    clearSuppressClick();
+  }, [clearSuppressClick, detachWindowListeners]);
 
   const startTodoTitleEdit = useCallback((todo: TodoItem) => {
     if (!isTodayMode) {
@@ -60,88 +132,199 @@ export function useTodoNotebookEditing(
     return { todoId: null, project: null };
   }, []);
 
-  const canDragTodos = canReorderTodos || (canMoveProject && Boolean(onMoveTodoProject));
+  const updateDragTarget = useCallback((clientX: number, clientY: number, activeId: string) => {
+    const target = getDropTargetAtPoint(clientX, clientY);
+    if (canReorderTodosRef.current && target.todoId && target.todoId !== activeId) {
+      dragOverTodoIdRef.current = target.todoId;
+      dragOverProjectRef.current = null;
+      setDragOverTodoId(target.todoId);
+      setDragOverProject(null);
+    } else if (onMoveTodoProjectRef.current && target.project !== null) {
+      dragOverTodoIdRef.current = null;
+      dragOverProjectRef.current = target.project;
+      setDragOverTodoId(null);
+      setDragOverProject(target.project);
+    } else {
+      dragOverTodoIdRef.current = null;
+      dragOverProjectRef.current = null;
+      setDragOverTodoId(null);
+      setDragOverProject(null);
+    }
+  }, [getDropTargetAtPoint]);
 
-  const startTodoDrag = useCallback(
-    (event: ReactPointerEvent<HTMLButtonElement>, todoId: string) => {
-      if (!canDragTodos || editingTodoId === todoId) {
-        return;
-      }
+  const commitDrop = useCallback((clientX: number, clientY: number, activeId: string) => {
+    const liveTarget = getDropTargetAtPoint(clientX, clientY);
+    const canReorderNow = canReorderTodosRef.current;
+    const moveProjectNow = onMoveTodoProjectRef.current;
+    const hasLiveTarget = Boolean((canReorderNow && liveTarget.todoId) || (moveProjectNow && liveTarget.project !== null));
+    const targetTodoId = canReorderNow ? (liveTarget.todoId ?? (hasLiveTarget ? null : dragOverTodoIdRef.current)) : null;
+    const targetProject = liveTarget.project !== null ? liveTarget.project : (hasLiveTarget ? null : dragOverProjectRef.current);
 
-      event.preventDefault();
+    if (targetTodoId && targetTodoId !== activeId) {
+      onReorderTodoRef.current(activeId, targetTodoId);
+    } else if (moveProjectNow && targetProject !== null) {
+      moveProjectNow(activeId, targetProject || undefined);
+    }
+  }, [getDropTargetAtPoint]);
+
+  const resetDrag = useCallback(() => {
+    detachWindowListeners();
+    const state = dragStateRef.current;
+    dragStateRef.current = null;
+    if (state?.captureElement) {
       try {
-        event.currentTarget.setPointerCapture(event.pointerId);
+        if (state.captureElement.hasPointerCapture(state.pointerId)) {
+          state.captureElement.releasePointerCapture(state.pointerId);
+        }
       } catch {
         void 0;
       }
+    }
+    draggedTodoIdRef.current = null;
+    dragOverTodoIdRef.current = null;
+    dragOverProjectRef.current = null;
+    setDraggedTodoId(null);
+    setDragOverTodoId(null);
+    setDragOverProject(null);
+  }, [detachWindowListeners]);
+
+  const attachWindowListeners = useCallback(() => {
+    detachWindowListeners();
+    const handlers: WindowDragHandlers = {
+      move: (event) => {
+        const state = dragStateRef.current;
+        if (!state || event.pointerId !== state.pointerId) return;
+        if (event.pointerType === "mouse" && event.buttons === 0) {
+          resetDrag();
+          return;
+        }
+        if (!state.active) {
+          if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) < DRAG_THRESHOLD_PX) return;
+          state.active = true;
+          window.getSelection()?.removeAllRanges();
+          draggedTodoIdRef.current = state.todoId;
+          setDraggedTodoId(state.todoId);
+        }
+        event.preventDefault();
+        updateDragTarget(event.clientX, event.clientY, state.todoId);
+      },
+      up: (event) => {
+        const state = dragStateRef.current;
+        if (!state || event.pointerId !== state.pointerId) return;
+        if (!state.active) {
+          resetDrag();
+          return;
+        }
+        event.preventDefault();
+        scheduleSuppressClick(state.todoId);
+        commitDrop(event.clientX, event.clientY, state.todoId);
+        resetDrag();
+      },
+      cancel: (event) => {
+        const state = dragStateRef.current;
+        if (!state || event.pointerId !== state.pointerId) return;
+        resetDrag();
+      },
+    };
+    windowListenersRef.current = handlers;
+    window.addEventListener("pointermove", handlers.move);
+    window.addEventListener("pointerup", handlers.up);
+    window.addEventListener("pointercancel", handlers.cancel);
+  }, [commitDrop, detachWindowListeners, resetDrag, scheduleSuppressClick, updateDragTarget]);
+
+  const startTodoDrag = useCallback(
+    (event: ReactPointerEvent<HTMLButtonElement>, todoId: string) => {
+      if (!canDragTodos || editingTodoId === todoId || event.button !== 0) {
+        return;
+      }
+
+      clearSuppressClick();
+      event.stopPropagation();
+      event.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      let captureElement: HTMLElement | null = null;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        captureElement = event.currentTarget;
+      } catch {
+        captureElement = null;
+      }
+      dragStateRef.current = {
+        todoId,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        active: true,
+        captureElement,
+      };
       draggedTodoIdRef.current = todoId;
+      dragOverTodoIdRef.current = null;
+      dragOverProjectRef.current = null;
       setDraggedTodoId(todoId);
       setDragOverTodoId(null);
       setDragOverProject(null);
+      if (!captureElement) attachWindowListeners();
     },
-    [canDragTodos, editingTodoId],
+    [attachWindowListeners, canDragTodos, clearSuppressClick, editingTodoId],
+  );
+
+  const startTodoRowPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLElement>, todoId: string) => {
+      if (!canDragTodosRef.current || editingTodoIdRef.current === todoId || event.button !== 0) {
+        return;
+      }
+      if (event.target instanceof Element && event.target.closest(ROW_DRAG_IGNORE)) {
+        return;
+      }
+
+      clearSuppressClick();
+      dragStateRef.current = {
+        todoId,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        active: false,
+        captureElement: null,
+      };
+      attachWindowListeners();
+    },
+    [attachWindowListeners, clearSuppressClick],
   );
 
   const moveTodoDrag = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>) => {
-      const activeId = draggedTodoIdRef.current;
-      if (!activeId) {
+      const state = dragStateRef.current;
+      if (!state || !state.active || event.pointerId !== state.pointerId) {
+        return;
+      }
+      if (event.pointerType === "mouse" && event.buttons === 0) {
+        resetDrag();
         return;
       }
 
       event.preventDefault();
-      const target = getDropTargetAtPoint(event.clientX, event.clientY);
-      if (canReorderTodos && target.todoId && target.todoId !== activeId) {
-        setDragOverTodoId(target.todoId);
-        setDragOverProject(null);
-      } else if (onMoveTodoProject && target.project !== null) {
-        setDragOverTodoId(null);
-        setDragOverProject(target.project);
-      } else {
-        setDragOverTodoId(null);
-        setDragOverProject(null);
-      }
+      updateDragTarget(event.clientX, event.clientY, state.todoId);
     },
-    [canReorderTodos, getDropTargetAtPoint, onMoveTodoProject],
+    [resetDrag, updateDragTarget],
   );
 
   const finishTodoDrag = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>) => {
-      const activeId = draggedTodoIdRef.current;
-      if (!activeId) {
+      const state = dragStateRef.current;
+      if (!state || !state.active || event.pointerId !== state.pointerId) {
         return;
       }
 
       event.preventDefault();
-      const liveTarget = getDropTargetAtPoint(event.clientX, event.clientY);
-      const hasLiveTarget = Boolean((canReorderTodos && liveTarget.todoId) || (onMoveTodoProject && liveTarget.project !== null));
-      const targetTodoId = canReorderTodos ? (liveTarget.todoId ?? (hasLiveTarget ? null : dragOverTodoId)) : null;
-      const targetProject = liveTarget.project !== null ? liveTarget.project : (hasLiveTarget ? null : dragOverProject);
-
-      if (targetTodoId && targetTodoId !== activeId) {
-        onReorderTodo(activeId, targetTodoId);
-      } else if (onMoveTodoProject && targetProject !== null) {
-        onMoveTodoProject(activeId, targetProject || undefined);
-      }
-
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId);
-      }
-
-      draggedTodoIdRef.current = null;
-      setDraggedTodoId(null);
-      setDragOverTodoId(null);
-      setDragOverProject(null);
+      commitDrop(event.clientX, event.clientY, state.todoId);
+      resetDrag();
     },
-    [canReorderTodos, dragOverProject, dragOverTodoId, getDropTargetAtPoint, onMoveTodoProject, onReorderTodo],
+    [commitDrop, resetDrag],
   );
 
   const cancelTodoDrag = useCallback(() => {
-    draggedTodoIdRef.current = null;
-    setDraggedTodoId(null);
-    setDragOverTodoId(null);
-    setDragOverProject(null);
-  }, []);
+    resetDrag();
+  }, [resetDrag]);
 
   return {
     editingTodoId,
@@ -154,6 +337,8 @@ export function useTodoNotebookEditing(
     commitTodoTitleEdit,
     cancelTodoTitleEdit,
     startTodoDrag,
+    startTodoRowPointerDown,
+    consumeSuppressedTitleClick,
     moveTodoDrag,
     finishTodoDrag,
     cancelTodoDrag,

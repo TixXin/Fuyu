@@ -126,6 +126,7 @@ export type TodoPageProps = {
   defaultProject?: string;
   canCreateProject: boolean;
   onCreateProject: (name: string) => string | undefined;
+  onRenameProject?: (oldName: string, newName: string) => string | undefined;
   onTogglePinProject?: (name: string) => void;
   onReorderProject?: (sourceName: string, targetName: string) => void;
   onShowUpcoming: () => void;
