@@ -24,7 +24,7 @@ pub(super) use self::setting::{BELL, MODE, PAUSED, SECONDS, SOURCE};
 use self::receipt::{Issue, Outcome};
 use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::{FreshSettings, pages};
-use crate::{NoticeReceipt, NoticeSave, NoticeSaveError, NoticeSeconds, NoticeSnapshot, NoticeSourceState, NoticeValue,
+use crate::{NoticeReceipt, NoticeSaveError, NoticeSeconds, NoticeSnapshot, NoticeSourceState, NoticeValue,
     Offer, Source, Word};
 
 const RELOAD: &str = "notices/reload";
@@ -262,6 +262,7 @@ struct Attempt {
 pub(super) struct Page {
     attempts: BTreeMap<SharedString, Attempt>,
     checking: BTreeMap<SharedString, u64>,
+    checked_through: u64,
     saving: BTreeMap<SharedString, u64>,
     latest: u64,
     feedback: Option<SharedString>,
@@ -291,23 +292,20 @@ impl Page {
     fn reconcile(&mut self, snapshot: &Snapshot) {
         self.revision += 1;
         self.refresh_undo(snapshot);
-        if snapshot.problem().is_some() {
-            return;
-        }
+        let readable = snapshot.problem().is_none();
         for (key, attempt) in &mut self.attempts {
-            if let Some(Ok(receipt)) = attempt.result && !attempt.change.applied(snapshot) {
+            if attempt.result == Some(Err(Issue::SelectionChanged))
+                && let Err(reason) = snapshot.check(&attempt.change)
+            {
+                attempt.result = Some(Err(Issue::Blocked(reason)));
+            }
+            if readable && let Some(Ok(receipt)) = attempt.result && !attempt.change.applied(snapshot)
+            {
+                self.checking.remove(key);
                 attempt.result = Some(Err(Issue::Reported(receipt)));
                 self.focus.failed(key, self.revision);
             }
         }
-    }
-
-    fn received(&mut self, key: &SharedString, selection: Result<NoticeSave, NoticeSaveError>, snapshot: &Snapshot) {
-        let result = match selection {
-            Ok(NoticeSave::Unchanged) => Ok(NoticeReceipt::Unchanged),
-            _ => Err(Issue::SelectionChanged),
-        };
-        self.finish(key, result, snapshot);
     }
 
     fn finish(&mut self, key: &SharedString, result: Outcome, snapshot: &Snapshot) {
