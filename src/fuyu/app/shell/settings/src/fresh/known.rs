@@ -135,6 +135,7 @@ impl Known {
             facts: Arc::clone(&self.facts),
             notices: self.notices.clone(),
             island: self.island.clone(),
+            gestures: self.gestures.clone(),
             look: self.look.clone(),
             language: self.language,
             language_error: self.language_error.clone(),
