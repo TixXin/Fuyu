@@ -127,7 +127,8 @@ impl Queue {
     fn push(&mut self, confirmed: &Saved, source: &dyn Source, instances: &mut Instances, edit: CardEdit) -> bool {
         let before = &edit.before;
         let id = &before.id;
-        let Some(stored) = unique(confirmed, id) else { return false };
+        let returned = instances.returned(id).cloned();
+        let Some(stored) = returned.as_ref().or_else(|| unique(confirmed, id)) else { return false };
         let mut chain = self.0.iter().filter(|prior| prior.same_instance(&edit));
         if self.0.len() >= MAX_PENDING || chain.clone().count() >= MAX_PER_CARD {
             return false;

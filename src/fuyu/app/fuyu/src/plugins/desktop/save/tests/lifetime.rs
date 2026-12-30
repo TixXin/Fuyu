@@ -246,6 +246,36 @@ fn an_old_success_matching_the_new_copy_cannot_confirm_the_next_revision(cx: &mu
 }
 
 #[gpui::test]
+fn the_first_edit_on_a_card_that_came_back_during_a_write_is_saved(cx: &mut TestAppContext) {
+    for kind in [Rust, Node] {
+        let host = Host::new(kind, cx);
+        host.external(&original());
+        let mut job = cx.update(|cx| {
+            host.bridge.set_desktop(original(), cx);
+            host.hold_card(cx, |cx| host.patch(41, 0, "A1", cx))
+        });
+        let mut latest = original();
+        city(&mut latest, 0, 1, "A1");
+        let result = host.write_waiting(&mut job, &original(), &latest, || {});
+        assert_eq!(result, Ok(Written));
+        host.stored(&[(Card(41, 1), Ok(Written))], 1, &latest);
+        let mut missing = latest.clone();
+        missing.cards.remove("41").unwrap();
+        host.external_edit(&latest, &missing);
+        cx.update(|cx| host.bridge.set_desktop(missing, cx));
+        host.external(&latest);
+        cx.update(|cx| {
+            host.bridge.set_desktop(latest.clone(), cx);
+            host.patch(41, 1, "A2", cx);
+            receipt(&host, &job, result, cx);
+        });
+        city(&mut latest, 0, 2, "A2");
+        host.check(cx, &[(Card(41, 2), Ok(Written))], 1, &latest);
+        host.close();
+    }
+}
+
+#[gpui::test]
 fn a_new_chain_can_start_before_the_old_menu_receipt_for_the_same_number(cx: &mut TestAppContext) {
     for kind in [Rust, Node] {
         let menu = Menu::open(kind, cx);
