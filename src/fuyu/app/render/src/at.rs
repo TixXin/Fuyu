@@ -35,6 +35,7 @@ pub(crate) struct Shared {
 #[derive(Default)]
 pub(crate) struct Drawn {
     pub menus: crate::kept::Menus,
+    pub read_presses: crate::page::read_press::ReadPresses,
     pub chats: HashMap<String, Entity<app_kit::chat::Chat>>,
     pub inputs: HashMap<String, Entity<Input>>,
     pub forms: HashMap<usize, Entity<Form>>,
@@ -49,6 +50,17 @@ pub(crate) struct Drawn {
 }
 
 impl Shared {
+    pub fn set_read(&self, read: bool) -> bool {
+        let unread = !read;
+        if self.unread.replace(unread) == unread {
+            return false;
+        }
+        if unread {
+            self.drawn.borrow_mut().read_presses.revoke();
+        }
+        true
+    }
+
     pub fn act(&self, action: &Action, list: Option<String>, row: Option<String>, value: Option<Value>) {
         if !self.still && !action.is_empty() {
             (self.send)(Event::Act(UserAct::new(action.clone()).with_list(list).with_row(row).with_value(value)));

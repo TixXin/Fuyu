@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod list_height;
 mod picture;
+pub(crate) mod read_press;
 mod reading;
 
 use std::{cell::{Ref, RefCell}, rc::Rc};
@@ -68,12 +69,12 @@ impl Page {
     }
 
     pub fn unread(self) -> Self {
-        self.shared.unread.set(true);
+        self.shared.set_read(false);
         self
     }
 
     pub fn set_read(&mut self, read: bool, cx: &mut Context<Self>) {
-        if self.shared.unread.replace(!read) == read {
+        if self.shared.set_read(read) {
             cx.notify();
         }
     }
@@ -96,6 +97,7 @@ impl Page {
         self.keep_lists(window, cx);
         self.keep_data(cx);
         self.keep(&Renew::All, window, cx);
+        self.bind_read_presses(&Renew::All);
         cx.notify();
     }
 
@@ -108,7 +110,9 @@ impl Page {
             return false;
         };
         self.frames.received(list, from..end, &self.kept);
-        self.keep(&Renew::Rows(SharedString::from(list.to_owned()), from..end), window, cx);
+        let renew = Renew::Rows(SharedString::from(list.to_owned()), from..end);
+        self.keep(&renew, window, cx);
+        self.bind_read_presses(&renew);
         cx.notify();
         true
     }
@@ -119,6 +123,7 @@ impl Page {
         }
         self.frames.discard_rows(list);
         self.shared.drawn.borrow_mut().menus.forget_rows(list);
+        self.shared.drawn.borrow_mut().read_presses.forget_rows(list);
         cx.notify();
         true
     }
