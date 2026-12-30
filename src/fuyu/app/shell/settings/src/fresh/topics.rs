@@ -1,6 +1,7 @@
 pub(super) mod confirm;
 pub(super) mod docks;
 pub(super) mod gestures;
+pub(super) mod order;
 mod change;
 mod sections;
 
@@ -42,6 +43,7 @@ impl Stage {
 }
 
 struct Done {
+    stamp: u64,
     page: SharedString,
     key: SharedString,
     title: SharedString,
@@ -299,6 +301,7 @@ impl FreshSettings {
     }
 
     pub(super) fn forget_change(&mut self, key: &str) {
+        if self.field_note(key) { return; }
         let topics = &mut self.topics;
         if topics.done.as_ref().is_some_and(|done| done.key == key) {
             topics.done = topics.older.pop();
@@ -366,7 +369,7 @@ impl FreshSettings {
 
     fn next_table(&self) -> Option<(&SharedString, &Arc<TableUndo>, Stage)> {
         let done = self.topics.done.as_ref()?;
-        let next = if done.undone { self.topics.older.last()? } else { done };
+        let next = if done.undone || done.status_only() { self.topics.older.last()? } else { done };
         if next.page != self.at { return None; }
         let Before::Table(step) = next.from.as_ref()? else { return None };
         Some((&next.key, step, next.stage))
@@ -412,9 +415,12 @@ impl FreshSettings {
     }
 
     pub(super) fn forget_unsaved(&mut self, plugin: &str) {
-        let is_lost = |done: &mut Done| done.is_of(plugin) && matches!(done.stage, Stage::Saving(_) | Stage::Waiting);
+        let is_lost = |done: &mut Done| done.is_of(plugin) && !matches!(done.from, Some(Before::Field(_)))
+            && matches!(done.stage, Stage::Saving(_) | Stage::Waiting);
         self.topics.older.extract_if(.., is_lost).for_each(drop);
-        self.topics.done.take_if(is_lost);
+        if self.topics.done.take_if(is_lost).is_some() {
+            self.topics.done = self.topics.older.pop();
+        }
     }
 
     pub(super) fn has_topic_note(&self) -> bool {
@@ -426,10 +432,13 @@ impl FreshSettings {
     }
 
     pub(super) fn remember_as(&mut self, key: SharedString, title: SharedString, from: Option<Before>, stage: Stage, cx: &mut Context<Self>) {
+        if from.is_none() && self.field_notice(&key, &title, stage) {
+            return;
+        }
         if pages::is_on_bar(&key) {
             self.forget_bar_undo();
         }
-        let done = Done { page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage };
+        let done = Done { stamp: 0, page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage };
         self.topics.visibility.show_previous = false;
         if self.topics.visibility.busy() {
             self.topics.visibility.newer += 1;
@@ -444,15 +453,18 @@ impl FreshSettings {
             cx.notify();
             return;
         }
-        if let Some(prior) = self.topics.done.take().filter(|done| pages::is_same_place(&done.page, &self.at) && !done.undone && done.from.is_some()) {
+        if let Some(prior) = self.topics.done.take().filter(|done| pages::is_same_place(&done.page, &self.at) && !done.undone && !done.status_only() && done.from.is_some()) {
             if self.topics.older.len() >= MOST {
                 self.topics.older.remove(0);
             }
             self.topics.older.push(prior);
         }
         self.topics.done = Some(done);
-        if self.next_table().is_some() || self.has_topic_undo() || self.tab_writing() {
+        if self.next_table().is_some() || self.detail_note() || self.has_topic_undo() || self.tab_writing() {
             self.can_undo(UndoOf::Topic);
+            if let Some(done) = &mut self.topics.done {
+                done.stamp = self.undo_stamp;
+            }
         }
         cx.notify();
     }
@@ -475,10 +487,13 @@ impl FreshSettings {
         if self.topics.visibility.busy() || !self.has_topic_undo() {
             return;
         }
+        if pages::plugin_of(&self.at).is_some() && (self.detail_blocked(window, cx) || self.undo_detail(window, cx)) {
+            return;
+        }
         if let Some((key, step, stage)) = self.next_table() {
             let (key, step) = (key.clone(), step.clone());
             if let Some((next, stage)) = self.undo_table(&key, step, stage, window, cx) {
-                let latest = self.topics.done.take().filter(|done| !done.undone);
+                let latest = self.topics.done.take().filter(|done| !done.undone && !done.status_only());
                 let Some(mut done) = latest.or_else(|| self.topics.older.pop()) else { return };
                 done.undone = next.is_none();
                 done.from = next.map(Before::Table);
@@ -494,14 +509,14 @@ impl FreshSettings {
             }
             return;
         }
-        let next = self.topics.done.as_ref().filter(|done| !done.undone).or_else(|| self.topics.older.last());
+        let next = self.topics.done.as_ref().filter(|done| !done.undone && !done.status_only()).or_else(|| self.topics.older.last());
         if let Some(Before::Visibility(saved)) = next.and_then(|done| done.from.as_ref()) {
             return self.undo_visibility(Arc::clone(saved), window, cx);
         }
         if self.undo_dock(window, cx) || self.undo_gesture(window, cx) {
             return;
         }
-        let latest = self.topics.done.take().filter(|done| !done.undone);
+        let latest = self.topics.done.take().filter(|done| !done.undone && !done.status_only());
         let Some(mut done) = latest.or_else(|| self.topics.older.pop()) else { return };
         let Some(from) = done.from.take() else { return };
         self.undid(UndoOf::Topic);
@@ -533,6 +548,9 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
+        if pages::plugin_of(&self.at).is_some() && let Some(ready) = self.detail_ready() {
+            return ready;
+        }
         if self.tab_writing() {
             return false;
         }
@@ -573,26 +591,41 @@ impl FreshSettings {
         }
         let lang = theme.lang;
         let done = self.topics.done.as_ref()?;
-        let message = if self.topics.visibility.show_previous && self.problem.is_some() && self.has_topic_undo() {
-            let prior = if done.undone { self.topics.older.last()? } else { done };
-            format!("{} · {}", Word::PlaceBarPrevious.text(lang), prior.title).into()
+        let detail = pages::plugin_of(&self.at).is_some();
+        let can_undo = self.has_topic_undo();
+        let previous = (self.topics.visibility.show_previous || detail) && self.problem.is_some();
+        let message = if (previous || done.status_only()) && can_undo && done.stage != Stage::Missed {
+            let prior = if done.undone || done.status_only() { self.topics.older.last()? } else { done };
+            let action = format!("{} · {}", Word::PlaceBarPrevious.text(lang), prior.title);
+            if previous { action.into() } else { format!("{} · {action}", self.topic_said(lang)?).into() }
         } else {
             self.topic_said(lang)?
         };
+        if detail && self.show_field_notice() && !self.table_modal(cx) {
+            return Some(said("topic-feedback", message, None, theme));
+        }
         let this = cx.weak_entity();
-        let undo = self.has_topic_undo().then(|| {
+        let undo = can_undo.then(|| {
             let label = if done.undone { Word::UndoMore } else { Word::UndoSetting };
             let table = self.table_button();
-            let id = table.map_or_else(|| "undo-topic".into(), |(serial, stamp, change)| format!("undo-table-{serial}-{stamp}-{change}"));
-            let keys = if table.is_some() && self.table_modal(cx) { "" } else { self.undo_keys(UndoOf::Topic, cx) };
+            let stamp = detail.then_some((self.undo_stamp, self.changes, self.reading.get()));
+            let id = match (table, stamp) {
+                (Some((serial, stamp, change)), _) => format!("undo-table-{serial}-{stamp}-{change}"),
+                (_, Some((stamp, change, read))) => format!("undo-topic-{stamp}-{change}-{read}"),
+                _ => "undo-topic".into(),
+            };
+            let keys = if detail && self.table_modal(cx) { "" } else { self.undo_keys(UndoOf::Topic, cx) };
             Button::undo(id, label.shared(lang), keys).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| {
-                    if table == this.table_button() {
+                    if table == this.table_button() && stamp.is_none_or(|id| id == (this.undo_stamp, this.changes, this.reading.get())) {
                         this.undo_topic(window, cx);
                     }
                 });
             })
         });
+        if detail && (self.detail_note() || done.status_only() || self.table_modal(cx)) {
+            return Some(super::body::status("topic-feedback", message, undo, theme));
+        }
         Some(said("topic-feedback", message, undo, theme))
     }
 

@@ -21,14 +21,101 @@ use gpui::{
     Role, StatefulInteractiveElement, Subscription, WeakEntity, Window, div,
 };
 
-use super::{FreshSettings, before::Before, body::FORM_WIDTH, pages, panels::looks};
+use super::{FreshSettings, before::Before, body::FORM_WIDTH, kept::{Provider, read}, pages, panels::looks, topics::order::BesideStep};
 use crate::{
-    Word, desktop, island,
+    Source, Word, desktop, island, writes::Write,
     pages::{DESKTOP, GENERAL, LAYOUT, MARKET, TRAY},
     tray,
 };
 
 const OUTDENT: f32 = 8.0;
+
+#[derive(Clone, PartialEq)]
+enum Position {
+    Tray(Vec<String>),
+    Widget(bool),
+    Page(bool),
+    Dock(Dock, bool),
+}
+
+impl Position {
+    fn matches(&self, source: &dyn Source, id: &str) -> Result<bool, String> {
+        Ok(match self {
+            Self::Tray(cards) => read(source.tray())?.cards == *cards,
+            Self::Widget(on) => desktop::is_on(&read(source.desktop())?, id) == *on,
+            Self::Page(on) => island::is_page_on(&read(source.island())?, id) == *on,
+            Self::Dock(side, hidden) => {
+                let layout = read(source.island())?.layout;
+                layout.docks.get(id).copied().unwrap_or_default() == *side && layout.is_hidden(id) == *hidden
+            }
+        })
+    }
+}
+
+#[derive(Clone)]
+struct Target {
+    plugin: String,
+    id: String,
+    owner: Option<app_kernel::PluginState>,
+    before: Position,
+    after: Position,
+}
+
+impl Target {
+    fn installed(&self, source: &dyn Source) -> bool {
+        match (&self.owner, source.plugin_states()) {
+            (Some(original), Some(states)) => matches!(states.get(&self.plugin), Some(app_kernel::PluginRecord::Installed(now))
+                if !now.update_pending && !matches!(now.status, Some(app_kernel::Status::Updating))
+                    && now.same_package(original) == Some(true)),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    fn run(self, source: &dyn Source, reverting: bool, write: Write) -> Result<Option<std::path::PathBuf>, String> {
+        let (old, new) = if reverting { (&self.after, &self.before) } else { (&self.before, &self.after) };
+        if old == new || !self.installed(source) || !old.matches(source, &self.id)? {
+            return Err("conflict".into());
+        }
+        let aside = write(source)?;
+        if !new.matches(source, &self.id)? || !self.installed(source) {
+            return Err("conflict".into());
+        }
+        Ok(aside)
+    }
+}
+
+pub(super) struct PlaceStep {
+    target: Target,
+    field: SharedString,
+    before: Before,
+}
+
+impl PlaceStep {
+    pub(super) fn confirmed(&self) -> bool {
+        self.target.owner.is_some()
+    }
+
+    pub(super) fn current(&self, view: &FreshSettings, plugin: &str, key: &str) -> bool {
+        let target = &self.target;
+        let known = &view.known;
+        let id = &target.id;
+        if target.plugin != plugin || known.facts.owner(id) != plugin || !target.installed(view.source.as_ref()) {
+            return false;
+        }
+        let (offers, same) = match &target.after {
+            Position::Tray(cards) => (&known.tray_cards, known.tray.cards == *cards),
+            Position::Widget(on) => (&known.facts.widgets, desktop::is_on(&known.desktop, id) == *on),
+            Position::Page(on) => (&known.facts.pages, island::is_page_on(&known.island, id) == *on),
+            Position::Dock(side, hidden) => {
+                let layout = &known.island.layout;
+                (&known.facts.pages, layout.docks.get(id).copied().unwrap_or_default() == *side
+                    && layout.is_hidden(id) == *hidden && (!key.starts_with("island/wing_page/") || crate::wings::is_on(&known.wings)))
+            }
+        };
+        same && offers.iter().filter(|offer| offer.key == *id).count() == 1
+    }
+}
 
 pub(super) struct Places {
     table: Entity<SwitchTable>,
@@ -188,11 +275,19 @@ impl FreshSettings {
                     self.show_places(cx);
                 }
             }
-            SwitchEvent::Turn { way, switch, on, .. } => self.place(way, switch, *on, window, cx),
+            SwitchEvent::Turn { way, switch, on, .. } => self.place(way, switch, *on, None, window, cx),
         }
     }
 
-    fn dock(&mut self, page: &str, dock: Dock, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn seat(
+        &mut self, page: &str, side: &str, control: (SharedString, SharedString), window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        self.dock(page, rows::dock_named(side), Some(control), window, cx);
+    }
+
+    fn dock(
+        &mut self, page: &str, dock: Dock, control: Option<(SharedString, SharedString)>, window: &mut Window, cx: &mut Context<Self>,
+    ) {
         let lang = Theme::of(cx).lang;
         if dock != Dock::Top && rows::is_on_top(&self.known, page)
             && self.known.facts.pages.iter().filter(|one| rows::is_on_top(&self.known, &one.key)).count() <= 1
@@ -230,6 +325,20 @@ impl FreshSettings {
             None
         };
         let page_id = page.to_owned();
+        if let Some((control, name)) = control {
+            let original = Position::Dock(row.before_dock(), was_hidden);
+            let after = Position::Dock(dock, self.known.island.layout.is_hidden(page));
+            let Some(target) = self.place_target(page, original, after) else { return self.reload(cx) };
+            let step = PlaceStep { target: target.clone(), field: page_id.into(), before };
+            self.begin_beside(control, name.clone(), BesideStep::Place(step), cx);
+            let write: Write = Box::new(move |source| {
+                let aside = unhide.map(|write| write(source)).transpose()?.flatten();
+                row.write(source, &edit, dock).map_err(|why| why.message(lang).to_string())?;
+                Ok(aside)
+            });
+            self.write_place(target, name, write, false, window, cx);
+            return;
+        }
         if let Some(write) = unhide {
             self.send(write, cx);
         }
@@ -263,17 +372,14 @@ impl FreshSettings {
         cx.notify();
     }
 
-    pub(super) fn seat(&mut self, page: &str, side: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let dock = rows::dock_named(side);
-        self.dock(page, dock, window, cx);
-    }
-
-    pub(super) fn place(&mut self, way: &str, key: &str, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn place(
+        &mut self, way: &str, key: &str, on: bool, control: Option<(SharedString, SharedString)>, window: &mut Window, cx: &mut Context<Self>,
+    ) {
         if let Some((dock, page)) = rows::side_of(key).filter(|_| way == rows::WINGS) {
-            return self.dock(page, if on { dock } else { Dock::Top }, window, cx);
+            return self.dock(page, if on { dock } else { Dock::Top }, control, window, cx);
         }
         if way == rows::PAGES && on && rows::docked(&self.known, key) != Dock::Top {
-            return self.dock(key, Dock::Top, window, cx);
+            return self.dock(key, Dock::Top, control, window, cx);
         }
         if way == rows::PAGES && !on && rows::is_on_top(&self.known, key)
             && self.known.facts.pages.iter().filter(|page| rows::is_on_top(&self.known, &page.key)).count() <= 1
@@ -293,6 +399,20 @@ impl FreshSettings {
         let tabs = (way == rows::PAGES).then(|| island::turned_page(&self.known.island, &self.known.facts, key, !on).1);
         let undo = self.before(&field, tabs);
         if let Some(write) = self.known.keep(&field, &value) {
+            if let Some((control, name)) = control {
+                let Some(before) = undo else { return self.reload(cx) };
+                let (original, after) = match &before {
+                    Before::Tray(cards) => (Position::Tray(cards.clone()), Position::Tray(self.known.tray.cards.clone())),
+                    Before::Widgets(_) => (Position::Widget(!on), Position::Widget(on)),
+                    Before::Value(_) => (Position::Page(!on), Position::Page(on)),
+                    _ => return self.reload(cx),
+                };
+                let Some(target) = self.place_target(key, original, after) else { return self.reload(cx) };
+                let step = PlaceStep { target: target.clone(), field, before };
+                self.begin_beside(control, name.clone(), BesideStep::Place(step), cx);
+                self.write_place(target, name, write, false, window, cx);
+                return;
+            }
             self.changes += 1;
             self.problem = None;
             self.send(write, cx);
@@ -304,6 +424,90 @@ impl FreshSettings {
         }
         self.show_places(cx);
         cx.notify();
+    }
+
+    fn place_target(&self, id: &str, before: Position, after: Position) -> Option<Target> {
+        let plugin = pages::plugin_of(&self.at)?;
+        if before == after || self.known.facts.owner(id) != plugin { return None; }
+        let owner = match self.known.providers.get(plugin) {
+            Some(Provider::Installed(owner)) => Some(owner.clone()),
+            None if !self.known.switches.available() && self.source.plugin_states().is_none() => None,
+            _ => return None,
+        };
+        Some(Target { plugin: plugin.to_owned(), id: id.to_owned(), owner, before, after })
+    }
+
+    pub(super) fn undo_place(&mut self, step: &PlaceStep, title: SharedString, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let field = &step.field;
+        let write: Write = match &step.before {
+            Before::Value(_) => {
+                let Position::Page(on) = step.target.before else { return false };
+                let (_, value) = island::turned_page(&self.known.island, &self.known.facts, &step.target.id, on);
+                let Some(write) = self.known.keep(field, &value) else { return false };
+                write
+            }
+            Before::Widgets(widgets) => {
+                let Some(write) = self.known.put_widgets(field, widgets) else { return false };
+                write
+            }
+            Before::Tray(cards) => super::before::put_tray_back(cards.clone()),
+            Before::Page { hidden, dock } => {
+                let key = format!("island/wing_page/{field}").into();
+                let Ok(row) = super::topics::docks::Row::read(&self.known, key, title.clone()) else { return false };
+                let Ok(edit) = row.plan(&self.known, *dock) else { return false };
+                let hide = if *hidden != self.known.island.layout.is_hidden(field) {
+                    let (key, value) = island::turned_page(&self.known.island, &self.known.facts, field, !hidden);
+                    let Some(write) = self.known.keep(&key, &value) else { return false };
+                    Some(write)
+                } else {
+                    None
+                };
+                let dock = *dock;
+                let lang = Theme::of(cx).lang;
+                Box::new(move |source| {
+                    row.write(source, &edit, dock).map_err(|why| why.message(lang).to_string())?;
+                    hide.map(|write| write(source)).transpose().map(Option::flatten)
+                })
+            }
+            _ => return false,
+        };
+        self.changes += 1;
+        self.write_place(step.target.clone(), title, write, true, window, cx);
+        true
+    }
+
+    fn write_place(
+        &mut self, target: Target, title: SharedString, write: Write, reverting: bool, window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        let serial = self.changes;
+        let reload = matches!(target.after, Position::Dock(..) | Position::Widget(_));
+        let tray = match if reverting { &target.before } else { &target.after } {
+            Position::Tray(cards) => Some(cards.clone()),
+            _ => None,
+        };
+        self.save(move |source| target.run(source, reverting, write), move |this, result, window, cx| {
+            if !this.pending_detail(serial) {
+                this.reload(cx);
+                return;
+            }
+            this.detail_answer(serial, result.is_ok(), reverting, cx);
+            let reload = reload || result.is_err();
+            if let Some(cards) = tray && result.is_ok() {
+                this.known.tray.cards = cards;
+            }
+            match result {
+                Ok(Some(path)) => this.say_problem_of(&title, Word::SetAside, &path.display().to_string(), cx),
+                Ok(None) => {}
+                Err(why) => {
+                    let what = if reverting { Word::UndoFailed } else { Word::NotSaved };
+                    this.say_problem_of(&title, what, &why, cx);
+                }
+            }
+            this.panels.look_again(cx);
+            this.show_beside(window, cx);
+            if reload { this.reload(cx); }
+            cx.notify();
+        }, window, cx);
     }
 
     fn places_notes(&self, theme: &Rc<Theme>, cx: &Context<Self>) -> Vec<AnyElement> {
