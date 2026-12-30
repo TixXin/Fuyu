@@ -143,7 +143,9 @@ impl Board {
     }
 
     fn note(&self, item: &Placement, measured: Option<&BarFrame>, facts: &Facts, lang: Lang) -> Option<SharedString> {
-        let origin = &self.origins[&item.id];
+        let Some(origin) = self.origins.get(&item.id) else {
+            return Some(Word::BarMissing.shared(lang));
+        };
         if let Some(lock) = origin.lock {
             return Some(lock.shared(lang));
         }
@@ -167,7 +169,9 @@ impl Board {
 
     pub fn source(&self, item: &Placement, measured: Option<&BarFrame>, facts: &Facts, lang: Lang) -> String {
         let id = &item.id;
-        let origin = &self.origins[id];
+        let Some(origin) = self.origins.get(id) else {
+            return Word::BarMissing.text(lang).to_owned();
+        };
         let mut parts = Vec::new();
         if let Some(reason) = origin.lock {
             parts.push(reason.text(lang).to_owned());
