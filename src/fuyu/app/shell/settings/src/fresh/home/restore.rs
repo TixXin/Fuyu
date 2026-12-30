@@ -87,6 +87,7 @@ impl FreshSettings {
             self.reset_tabs(window, cx);
         }
         let mut done = Vec::new();
+        self.topics.open_batch();
         loop {
             let theme = Theme::of(cx);
             let Some((key, value)) = self.changed_fields(&theme).into_iter().find(|(key, _)| !done.contains(key)) else {
@@ -99,5 +100,6 @@ impl FreshSettings {
                 self.body_event(&FormEvent::Change { key, value }, window, cx);
             }
         }
+        self.topics.close_batch();
     }
 }

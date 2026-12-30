@@ -187,7 +187,7 @@ impl FreshSettings {
         true
     }
 
-    fn send_wheel(
+    pub(super) fn send_wheel(
         &mut self, key: SharedString, target: Option<Value>, undo: Option<u64>,
         window: &mut Window, cx: &mut Context<Self>,
     ) {

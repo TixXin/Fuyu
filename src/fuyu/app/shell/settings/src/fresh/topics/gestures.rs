@@ -54,6 +54,7 @@ struct Request {
     change: Change,
     serial: u64,
     visit: u64,
+    batch: u64,
 }
 
 #[derive(Clone)]
@@ -208,7 +209,7 @@ impl FreshSettings {
         let serial = self.changes;
         let visit = self.topics.gestures.visit;
         self.topics.gestures.pending.insert(key.clone(), serial);
-        let request = Request { key, before, change, serial, visit };
+        let request = Request { key, before, change, serial, visit, batch: self.topics.batch };
         self.problem = None;
         self.fill(window, cx);
         cx.notify();
@@ -232,7 +233,7 @@ impl FreshSettings {
         &mut self, request: Request, result: Result<(), IslandError>, snapshot: IslandSnapshot,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
-        let Request { key, change, before, serial, visit } = request;
+        let Request { key, change, before, serial, visit, batch } = request;
         let state = &mut self.topics.gestures;
         if state.pending.get(&key) != Some(&serial) {
             return;
@@ -260,6 +261,7 @@ impl FreshSettings {
                 self.remember(key, title, Some(Before::Gesture(before)), cx);
                 if let Some(done) = &mut self.topics.done {
                     done.gesture = Some(Saved { request: serial, after: target });
+                    done.batch = batch;
                 }
             }
         }
@@ -287,6 +289,19 @@ impl FreshSettings {
         let change = Change::Undo(saved.clone(), original.clone());
         self.send_gesture(done.key.clone(), &snapshot, change, window, cx);
         true
+    }
+
+    pub(super) fn undo_gesture_to(
+        &mut self, key: SharedString, saved: Saved, original: Option<SharedString>,
+        window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        if !self.shows_gesture(&key) {
+            return;
+        }
+        let Some(snapshot) = self.known.gestures.clone() else {
+            return self.say_problem(Word::UndoFailed, Word::GestureUnread.text(Theme::of(cx).lang), cx);
+        };
+        self.send_gesture(key, &snapshot, Change::Undo(saved, original), window, cx);
     }
 
     fn gesture_undone(&mut self, key: &str, original: u64, target: Option<SharedString>) {
