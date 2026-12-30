@@ -80,6 +80,15 @@ pub fn about(word: Word, name: &str, lang: Lang) -> SharedString {
     }
 }
 
+pub fn removal_position(page: Option<usize>, row: usize, col: usize, lang: Lang) -> String {
+    match (lang, page) {
+        (Lang::Zh, Some(page)) => format!("第{page}页 {row}行{col}列"),
+        (Lang::En, Some(page)) => format!("Page {page} · Row {row}, Col {col}"),
+        (Lang::Zh, None) => format!("{row} 行 {col} 列"),
+        (Lang::En, None) => format!("Row {row}, Col {col}"),
+    }
+}
+
 pub fn removed(name: &str, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => format!("拿掉了「{name}」").into(),
