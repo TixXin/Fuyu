@@ -113,8 +113,12 @@ fn save_if(
     let Some(kernel) = desk.plugin_kernel() else { return Ok(Conflict) };
     let plugin = before.plugin.as_str();
     let owner = expected.get(plugin);
+    let unreadable = match owner {
+        Some(PluginRecord::Installed(first)) if matches!(change, Change::Remove) && !first.readable() => Some(first),
+        _ => None,
+    };
     let commit = || desk.kept.edit(|parts| {
-        if let Some(PluginRecord::Installed(first)) = owner {
+        if let Some(PluginRecord::Installed(first)) = owner && unreadable.is_none() {
             let states = kernel.plugin_states();
             let Some(PluginRecord::Installed(last)) = states.get(plugin) else { return Ok(Conflict) };
             if !change.permits(first, last, &before.widget) {
@@ -142,6 +146,9 @@ fn save_if(
         write(parts, &current, &merged.desktop)?;
         Ok(DesktopSave::Saved)
     });
+    if let Some(first) = unreadable {
+        return kernel.with_unreadable_plugin(plugin, first, commit).unwrap_or(Ok(Conflict));
+    }
     match owner {
         Some(PluginRecord::Installed(_)) => kernel.try_with_installed_providers([plugin].into(), commit)
             .unwrap_or(Ok(Conflict)),

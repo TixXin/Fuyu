@@ -1,7 +1,7 @@
 use std::sync::{Arc, atomic::Ordering};
 
 use fuyu_api::{Point, Surface, UserAct};
-use tokio::{sync::mpsc::WeakUnboundedSender, time::Instant};
+use tokio::{sync::mpsc::{self, WeakUnboundedSender}, time::Instant};
 
 use super::{ActOrigin, Msg, Phase, Queued, Status, Unit};
 use crate::{
@@ -22,6 +22,11 @@ pub(crate) struct BodyPress {
     source: Arc<Source>,
     pressed: Instant,
     seal: String,
+}
+
+enum Busy {
+    Locked,
+    Refused,
 }
 
 pub(super) enum Press {
@@ -46,21 +51,38 @@ impl Source {
         Some(unit)
     }
 
-    fn send(self: &Arc<Self>, shared: &Shared, act: UserAct, seal: String, pressed: Instant) -> Option<()> {
+    fn send(self: &Arc<Self>, shared: &Arc<Shared>, act: UserAct, seal: String, pressed: Instant) -> bool {
         if act.action.is_empty() {
-            return None;
+            return false;
         }
-        let book = shared.book.try_lock().ok()?;
-        let unit = self.target(shared, &book)?;
-        if !matches!(*unit.status.try_lock().ok()?, Status::Idle | Status::Starting | Status::Running) {
-            return None;
-        }
-        let bodies = shared.board.try_bodies()?;
-        if !bodies.contains(&self.card) {
-            return None;
-        }
+        let waits = seal.is_empty();
         let press = BodyPress { source: self.clone(), pressed, seal };
-        unit.tx.send(Msg::BodyPress(press, act)).ok()
+        match self.sender(shared, false) {
+            Err(Busy::Locked) if waits => {
+                let (source, shared) = (self.clone(), shared.clone());
+                shared.runtime.clone().spawn(async move {
+                    if let Ok(tx) = source.sender(&shared, true) {
+                        let _ = tx.send(Msg::BodyPress(press, act));
+                    }
+                });
+                true
+            }
+            sender => sender.is_ok_and(|tx| tx.send(Msg::BodyPress(press, act)).is_ok()),
+        }
+    }
+
+    fn sender(&self, shared: &Shared, wait: bool) -> Result<mpsc::UnboundedSender<Msg>, Busy> {
+        let book = if wait { lock(&shared.book) } else { shared.book.try_lock().map_err(|_| Busy::Locked)? };
+        let unit = self.target(shared, &book).ok_or(Busy::Refused)?;
+        let status = if wait { lock(&unit.status) } else { unit.status.try_lock().map_err(|_| Busy::Locked)? };
+        if !matches!(*status, Status::Idle | Status::Starting | Status::Running) {
+            return Err(Busy::Refused);
+        }
+        let bodies = if wait { shared.board.bodies() } else { shared.board.try_bodies().ok_or(Busy::Locked)? };
+        if !bodies.contains(&self.card) {
+            return Err(Busy::Refused);
+        }
+        Ok(unit.tx.clone())
     }
 
     fn registered(&self, unit: &Unit, book: &Book) -> bool {
@@ -86,7 +108,7 @@ impl Kernel {
         source.target(&self.0, &book)?;
         let shared = Arc::downgrade(&self.0);
         Some(move |act, seal, pressed| {
-            shared.upgrade().is_some_and(|shared| source.send(&shared, act, seal, pressed).is_some())
+            shared.upgrade().is_some_and(|shared| source.send(&shared, act, seal, pressed))
         })
     }
 }

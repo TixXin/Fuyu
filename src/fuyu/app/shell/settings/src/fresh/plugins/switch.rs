@@ -195,7 +195,12 @@ impl FreshSettings {
                 }
                 this.shelf.switching.pending.remove(&id);
                 this.busy.remove(&id);
-                if request.place == Place::of(this) && this.shelf.switching.next == number {
+                let here = request.place == Place::of(this) && this.shelf.switching.next == number;
+                if !here && let Err(why) = result {
+                    let lang = Theme::of(cx).lang;
+                    this.say_problem_of(&id, Word::NotDone, &say(lang, message::error(why)), cx);
+                }
+                if here {
                     let report = Report::received(number, request, result, &this.known);
                     if let Err(why) = report.result && pages::plugin_of(&this.at).is_some() {
                         let lang = Theme::of(cx).lang;

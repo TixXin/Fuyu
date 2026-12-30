@@ -214,6 +214,24 @@ async fn no_body_or_no_original_publication_cannot_be_bound() {
     }
 }
 
+#[tokio::test]
+async fn an_unsealed_body_press_made_while_the_kernel_is_busy_arrives_afterwards() {
+    for runtime in [Rust, Node] {
+        let mut rig = Rig::new(runtime);
+        let placed = rig.publish(&card("正文"));
+        let send = rig.kernel.bind_banner_body(&placed).unwrap();
+        {
+            let _book = lock(&rig.kernel.0.book);
+            assert!(send(input(None), String::new(), Instant::now()));
+            assert!(rig.mail.is_empty());
+        }
+        let message = rig.mail.recv().await.unwrap();
+        assert!(matches!(message, Msg::BodyPress(..)));
+        rig.unit.hear(message).await;
+        assert_eq!(rig.unit.queue.len(), 1);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn accepting_a_trial_needs_its_own_publication_even_for_identical_body_bytes() {
     for runtime in [Rust, Node] {

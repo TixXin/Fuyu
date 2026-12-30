@@ -287,20 +287,20 @@ impl SideWing {
             .or_else(|| pages.first())
     }
 
-    fn editing(&self, cx: &App) -> bool {
+    fn editing(&self, cx: &mut App) -> bool {
         if self.arrival.is_some() || self.seen_retired {
             return false;
         }
         let Some((page, _)) = self.showing() else { return false };
         let Some(window) = self.drawer.window() else { return false };
-        self.seen.as_ref() == Some(&page) && self.host.page_editing(&page.key, window, cx)
+        self.seen.as_ref() == Some(&page) && (self.is_typing(cx) || self.host.page_editing(&page.key, window, cx))
     }
 
     fn keep_fallback(
         &self,
         pages: &[PageEntry],
         key: Option<&SharedString>,
-        cx: &App,
+        cx: &mut App,
     ) -> Option<SharedString> {
         let seen = self.seen.as_ref()?;
         if self.fallback.is_none()
@@ -538,7 +538,7 @@ impl SideWing {
         self.drawer.visible() && self.drawer.panel().is_none_or(|panel| panel.in_front())
     }
 
-    fn is_typing(&self, cx: &mut Context<Self>) -> bool {
+    fn is_typing(&self, cx: &mut App) -> bool {
         let made = self.drawer.made.as_ref().filter(|_| self.has_keyboard());
         made.is_some_and(|made| {
             let stack = made

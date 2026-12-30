@@ -7,9 +7,7 @@ use app_shell_core::settings::Side;
 use gpui::{AnyElement, Context, IntoElement, SharedString, Window};
 
 use super::{FreshSettings, pages};
-use crate::row::say;
-
-const PAGE_ORDER: &str = "island/layout.pages";
+use crate::{fresh::topics::gestures, row::say};
 
 impl FreshSettings {
     fn resets_dress(&self) -> bool {
@@ -17,6 +15,9 @@ impl FreshSettings {
     }
 
     fn changed_fields(&self, theme: &Theme) -> Vec<(SharedString, Value)> {
+        if self.at == pages::HOME && self.side_shown() == Side::Open {
+            return Vec::new();
+        }
         let sections = if pages::is_look(&self.at) {
             self.body_spec(theme).map(|spec| spec.sections).unwrap_or_default()
         } else {
@@ -33,13 +34,10 @@ impl FreshSettings {
             .collect()
     }
 
-    fn moved_tabs(&self) -> Option<(SharedString, Value)> {
+    fn moved_tabs(&self) -> bool {
         let layout = &self.known.island.layout;
         let moved = !layout.order.is_empty() || !layout.hidden.is_empty();
-        (self.at == pages::HOME && self.side_shown() == Side::Open && moved).then(|| {
-            let all = self.known.facts.pages.iter().map(|page| page.key.clone().into()).collect();
-            (PAGE_ORDER.into(), Value::Many(all))
-        })
+        self.at == pages::HOME && self.side_shown() == Side::Open && moved
     }
 
     fn moved_items(&self) -> bool {
@@ -53,7 +51,7 @@ impl FreshSettings {
         let changed = if self.resets_dress() {
             self.stage.pending_edits == 0 && self.dress_changed()
         } else {
-            self.moved_items() || self.moved_tabs().is_some() || !self.changed_fields(theme).is_empty()
+            self.moved_items() || self.moved_tabs() || !self.changed_fields(theme).is_empty()
         };
         let lang = theme.lang;
         let this = cx.weak_entity();
@@ -85,17 +83,23 @@ impl FreshSettings {
         if self.moved_items() {
             self.reset_bar(window, cx);
         }
-        if let Some((key, value)) = self.moved_tabs() {
-            self.body_event(&FormEvent::Change { key, value }, window, cx);
+        if self.moved_tabs() {
+            self.reset_tabs(window, cx);
         }
         let mut done = Vec::new();
+        self.topics.open_batch();
         loop {
             let theme = Theme::of(cx);
             let Some((key, value)) = self.changed_fields(&theme).into_iter().find(|(key, _)| !done.contains(key)) else {
                 break;
             };
             done.push(key.clone());
-            self.body_event(&FormEvent::Change { key, value }, window, cx);
+            if gestures::handles(&key) {
+                self.restore_gesture(key, &value, window, cx);
+            } else {
+                self.body_event(&FormEvent::Change { key, value }, window, cx);
+            }
         }
+        self.topics.close_batch();
     }
 }

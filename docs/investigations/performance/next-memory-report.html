@@ -23,17 +23,18 @@ small{display:block;margin-top:16px;font-size:21px;color:#6b6b66;line-height:1.5
 footer{margin-top:24px;font-size:20px;color:#6b6b66}
 </style>
 <h1>Fuyu Next 内存优化报告</h1>
-<p class="lead">Mac 上三种状态的占用都降了一半左右。省下的主要是显卡内存：岛没有变化时也一直在重画，系统收不回去。</p>
-<section><h2>Mac 改前和改后</h2>
-<div class="row"><div class="name">岛收起，静置<span>少 62 MB 以上</span></div><div class="bar"><em>改前</em><i class="old" style="width:329px"></i>119–139 MB</div><div class="bar"><em>改后</em><i class="new" style="width:158px"></i>57 MB</div></div>
-<div class="row"><div class="name">设置窗口开着<span>少 128 MB</span></div><div class="bar"><em>改前</em><i class="old" style="width:750px"></i>271 MB</div><div class="bar"><em>改后</em><i class="new" style="width:396px"></i>143 MB</div></div>
-<div class="row"><div class="name">关掉设置 12 秒后<span>少 92 MB</span></div><div class="bar"><em>改前</em><i class="old" style="width:446px"></i>161 MB</div><div class="bar"><em>改后</em><i class="new" style="width:191px"></i>69 MB</div></div>
-<small>同一台 Mac、同一份设置、同样的步骤，都用开发版量主进程。第一条灰色画的是 119。</small></section>
-<section><h2>你装着的正式版（还没更新）</h2><table>
-<tr><th></th><th>现在</th><th>最高到过</th><th>目标</th></tr>
-<tr><td>Mac</td><td>142 MB</td><td>464 MB</td><td>180 MB</td></tr>
-<tr><td>Windows</td><td>84 MB，另有显存 39 MB</td><td>218 MB</td><td>200 MB</td></tr></table>
-<small>放着约半小时都没有往上涨。改后的安装包两边都还没量，要先出新包。</small></section>
+<p class="lead">Mac 上占用降了一半左右，Windows 基本持平。省下的主要是显卡内存：岛没有变化时也一直在重画，系统收不回去。</p>
+<section><h2>Mac 正式包</h2>
+<div class="row"><div class="name">岛收起，静置<span>少 66 MB</span></div><div class="bar"><em>旧版</em><i class="old" style="width:322px"></i>113 MB</div><div class="bar"><em>新版</em><i class="new" style="width:133px"></i>42–47 MB</div></div>
+<div class="row"><div class="name">设置窗口开着<span>少 126 MB 以上</span></div><div class="bar"><em>旧版</em><i class="old" style="width:738px"></i>259 MB</div><div class="bar"><em>新版</em><i class="new" style="width:379px"></i>122–133 MB</div></div>
+<div class="row"><div class="name">关掉设置 14 秒后<span>少 89 MB 以上</span></div><div class="bar"><em>旧版</em><i class="old" style="width:475px"></i>167 MB</div><div class="bar"><em>新版</em><i class="new" style="width:222px"></i>75–78 MB</div></div>
+<small>新旧两版安装包，同样的步骤各量两轮以上，数是主进程加插件进程。绿条画的是较大的那个数。收起时偶尔重画一次会跳到约 110 MB，5 秒内回落。</small></section>
+<section><h2>Windows 正式包</h2><table>
+<tr><th></th><th>旧版</th><th>新版</th></tr>
+<tr><td>岛收起，静置</td><td>77 MB</td><td>77 MB</td></tr>
+<tr><td>设置窗口开着</td><td>119 MB</td><td>115 MB</td></tr>
+<tr><td>关掉设置 14 秒后</td><td>83 MB</td><td>83 MB</td></tr></table>
+<small>第一版改完 Windows 反而多了最多 20 MB，复测时发现，已修好。两边都在 200 MB 的目标以内。</small></section>
 <section><h2>主要改了什么</h2><table class="left">
 <tr><th style="width:44%">改的地方</th><th>效果</th></tr>
 <tr><td>岛没变化就不再重画</td><td>系统能收回约 50 MB 显卡内存</td></tr>
@@ -46,12 +47,12 @@ footer{margin-top:24px;font-size:20px;color:#6b6b66}
 <section><h2>以后怎么守住</h2><ul>
 <li>一条命令量内存，和存好的基线比，超了就报</li>
 <li>检查脚本会拦住没有上限的写法</li>
+<li>写了一份内存手册，按现象就能查到原因和现成的写法</li>
 <li>新增两份新版技能，并订正了开发规范，写明踩到新坑时该改哪份文件</li></ul></section>
 <section class="ask"><h2>等你定的</h2><ul>
-<li><b>要不要出新安装包</b>，两台机器装上复测</li>
 <li><b>收起时把岛的窗口也缩小</b>：Mac 再省约 14 MB，展开第一帧可能闪</li>
 <li><b>打开 Mac 的省内存开关</b>：再省 5–25 MB，苹果没有写进说明</li></ul></section>
-<section><h2>还没验的</h2><ul>
-<li>自动测试还没跑，已交给正在做整测的会话</li>
-<li>岛的开合手感、Windows 上的画面，还没在真机上看</li></ul></section>
-<footer>2026-12-30　数据来自本机实测；代码已提交在本地 main，还没推上去</footer></html>
+<section><h2>还没做到的</h2><ul>
+<li>打开设置那一下，Mac 仍会冲到约 300 MB，原因没查</li>
+<li>装了插件之后的占用没量，现在两边都没装插件</li></ul></section>
+<footer>2026-12-30　两台机器都已装上新包（提交 ab592f29e7）</footer></html>

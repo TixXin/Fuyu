@@ -13,7 +13,7 @@ export default {
   "view.CanvasMove": ["object",{"key":"String","from":["tuple","f32","f32"],"to":["tuple","f32","f32"],"millis":"u16"}],
   "view.Canvas": ["object",{"name":"String","width":"u16","height":"u16","ops":["array","view.CanvasOp"],"motion?":["option","view.CanvasMove"],"on?":"view.Action"}],
   "view.CanvasPoint": ["object",{"phase":"view.CanvasPhase","x":"f32","y":"f32"}],
-  "view.CanvasPhase": ["enum",{"click":null,"start":null,"drag":null,"end":null},null],
+  "view.CanvasPhase": ["enum",{"click":null,"start":null,"drag":null,"end":null,"cancel":null},null],
   "view.ChartKind": ["enum",{"line":null,"area":null,"bars":null,"spark":null,"heat":null,"share":null,"unknown":null},null,"unknown"],
   "view.Series": ["object",{"name?":"String","values":["array",["option","f64"]],"tone?":"view.Tone"}],
   "view.RefLine": ["object",{"value":"f64","label?":"String","tone?":"view.Tone"}],

@@ -16,6 +16,8 @@ use gpui::{App, Context, SharedString, Window};
 use super::{Face, Island, now};
 use crate::host::Deed;
 
+const SETTLING_LOOKS: u32 = if cfg!(windows) { 15 } else { 0 };
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct Away {
     pub tuck: Tuck,
@@ -30,6 +32,7 @@ pub(super) struct Away {
     pub carrying: bool,
     pub passed: bool,
     calm: Option<Calm>,
+    settling: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +50,7 @@ struct Calm {
     retired: bool,
     trail: Vec<SharedString>,
     page: Option<SharedString>,
+    windows: usize,
 }
 
 impl Away {
@@ -127,7 +131,9 @@ impl Island {
         }
         self.catch_up(window, cx);
         let calm = self.calm(cx);
-        if calm.is_none() || calm != self.away.calm {
+        let same = calm.is_some() && calm == self.away.calm;
+        self.away.settling = if same { self.away.settling.saturating_sub(1) } else { SETTLING_LOOKS + 1 };
+        if self.away.settling > 0 {
             cx.notify();
         }
         self.away.calm = calm;
@@ -154,6 +160,7 @@ impl Island {
                 retired,
                 trail: self.trail.iter().map(|entry| entry.key.clone()).collect(),
                 page: self.seen.clone(),
+                windows: cx.windows().len(),
             }
         })
     }

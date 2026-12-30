@@ -5,7 +5,7 @@ use std::{
 
 use fuyu_api::{Manifest, PluginRuntime, Point};
 
-use crate::{Kernel, Status, Why, is_plugin_id, is_version, lock, paper::Written};
+use crate::{Kernel, Status, Why, is_plugin_id, is_version, lock, package::Package, paper::Written};
 
 pub type PluginStates = BTreeMap<String, PluginRecord>;
 
@@ -37,6 +37,10 @@ struct Declarations {
 impl PluginState {
     pub fn saved_on(&self) -> bool {
         self.off.is_none()
+    }
+
+    pub fn readable(&self) -> bool {
+        self.declarations.is_some()
     }
 
     pub fn declares_widget(&self, widget: &str) -> Option<bool> {
@@ -133,6 +137,34 @@ impl Kernel {
             {
                 return None;
             }
+        }
+        Some(save())
+    }
+
+    pub fn with_unreadable_plugin<T>(
+        &self,
+        plugin: &str,
+        expected: &PluginState,
+        save: impl FnOnce() -> T,
+    ) -> Option<T> {
+        if expected.readable() {
+            return None;
+        }
+        let _exclusive = self.0.changes.try_write().ok()?;
+        let folder = {
+            let book = lock(&self.0.book);
+            let entry = book.roster.plugins.get(plugin)?;
+            if book.packages.contains_key(plugin)
+                || entry.updating.is_some()
+                || entry.since != expected.since
+                || entry.runtime != expected.runtime
+            {
+                return None;
+            }
+            self.0.packages().join(&entry.folder)
+        };
+        if Package::installed(&folder, plugin, expected.runtime).is_ok() {
+            return None;
         }
         Some(save())
     }

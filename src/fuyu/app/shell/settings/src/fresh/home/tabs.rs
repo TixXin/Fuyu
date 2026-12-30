@@ -198,6 +198,13 @@ impl FreshSettings {
         true
     }
 
+    pub(super) fn reset_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Shown { on, .. }) = self.tabs_shown(&Theme::of(cx)) else { return };
+        let all = self.known.facts.pages.iter().map(|page| page.key.clone().into()).collect();
+        self.write_tabs(all, on, false, window, cx);
+        self.show_tabs(window, cx);
+    }
+
     pub(in crate::fresh) fn undo_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.stage.tabs.busy {
             return;

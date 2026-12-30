@@ -5,6 +5,17 @@ use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, 
 
 use crate::{Last, News, Stage, Word, fresh::{FreshSettings, update_words::UpdateWord}};
 
+fn reason(detail: &str, lang: Lang) -> SharedString {
+    if detail == "the network is not up" {
+        return UpdateWord::ReasonOffline.shared(lang);
+    }
+    match detail.strip_prefix("the server answered ") {
+        Some("404") => UpdateWord::ReasonMissing.shared(lang),
+        Some(code) => UpdateWord::ReasonAnswer.text(lang).replace("{}", code).into(),
+        None => detail.to_owned().into(),
+    }
+}
+
 fn state(news: Option<&News>, dismissed_undone: Option<&str>, lang: Lang) -> (SharedString, SharedString, Tone, Option<String>) {
     let filled = |word: Word, version: &str| word.text(lang).replace("{}", version).into();
     let Some(news) = news else {
@@ -13,9 +24,9 @@ fn state(news: Option<&News>, dismissed_undone: Option<&str>, lang: Lang) -> (Sh
     let active_undone = news.undone.as_ref().filter(|undone| dismissed_undone != Some(undone.version.as_str()));
     match &news.stage {
         Stage::Idle => match &news.last {
-            Last::NotChecked(detail) | Last::NotDownloaded(detail) | Last::NotStarted(detail) => {
-                (Word::AboutIdle.shared(lang), detail.clone().into(), Tone::Warn, None)
-            }
+            Last::NotChecked(detail) => (UpdateWord::NotChecked.shared(lang), reason(detail, lang), Tone::Warn, None),
+            Last::NotDownloaded(detail) => (UpdateWord::NotDownloaded.shared(lang), reason(detail, lang), Tone::Warn, None),
+            Last::NotStarted(detail) => (UpdateWord::NotStarted.shared(lang), reason(detail, lang), Tone::Warn, None),
             _ if let Some(undone) = active_undone => {
                 let headline = UpdateWord::DialogFailed.text(lang).replace("{}", &undone.version).into();
                 (headline, UpdateWord::DialogRollback.shared(lang), Tone::Warn, Some(undone.version.clone()))
@@ -212,5 +223,18 @@ impl FreshSettings {
             .children(progress)
             .children(strip)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_check_is_told_in_the_readers_language() {
+        assert_eq!(reason("the server answered 404", Lang::Zh), UpdateWord::ReasonMissing.shared(Lang::Zh));
+        assert_eq!(reason("the server answered 503", Lang::Zh).as_ref(), "更新服务器没有正常回应（503），请稍后再试。");
+        assert_eq!(reason("the network is not up", Lang::En), UpdateWord::ReasonOffline.shared(Lang::En));
+        assert_eq!(reason("disk full", Lang::Zh).as_ref(), "disk full");
     }
 }

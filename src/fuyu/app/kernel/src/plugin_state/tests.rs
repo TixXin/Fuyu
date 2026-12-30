@@ -111,6 +111,8 @@ async fn unread_roster_entry_missing_manifest_and_absence_are_different() {
     assert_eq!(one.declares_widget("clock"), None);
     assert!(matches!(before.get(OTHER), Some(PluginRecord::Unknown)));
     assert_eq!(kernel.with_desktop_widget(ID, "clock", Some(one), true, || ()).await, None);
+    assert_eq!(kernel.with_unreadable_plugin(ID, one, || ()), Some(()));
+    assert_eq!(kernel.with_unreadable_plugin(OTHER, one, || ()), None);
     for id in [ID, OTHER] {
         assert_eq!(kernel.with_desktop_widget(id, "clock", None, true, || ()).await, None);
     }

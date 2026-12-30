@@ -99,7 +99,7 @@ impl Card<'_> {
     }
 }
 
-pub(super) fn answer_words(outcome: Option<AnswerOutcome>, lang: Lang) -> &'static str {
+pub(crate) fn answer_words(outcome: Option<AnswerOutcome>, lang: Lang) -> &'static str {
     let (zh, en) = match outcome {
         None => ("正在送出…", "Sending…"),
         Some(AnswerOutcome::NotQueued) => ("没送出，可以再点一次", "Not sent. Try again"),

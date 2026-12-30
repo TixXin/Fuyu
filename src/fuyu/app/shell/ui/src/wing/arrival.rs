@@ -8,6 +8,7 @@ use app_shell_native::Reason;
 use gpui::{Bounds, Div, IntoElement, Pixels, SharedString, Styled, WeakEntity, Window, canvas, px};
 
 use super::{PageEntry, SideWing};
+use crate::Standing;
 
 mod tray;
 use tray::Tray;
@@ -181,7 +182,8 @@ impl SideWing {
     }
 
     pub(super) fn keyboard_after_placement(&mut self) {
-        if self.wants_keyboard && self.arrival.is_none() {
+        let waits = self.active().is_some_and(|page| page.standing != Standing::Ready);
+        if self.wants_keyboard && (self.arrival.is_none() || waits) {
             self.borrow_keyboard(None);
         }
     }

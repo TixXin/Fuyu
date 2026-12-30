@@ -1,4 +1,5 @@
-//! `timers/v1`: shared countdowns and stopwatches, provided by the timer plugin.
+//! `timers/v1`: shared countdowns and stopwatches, meant for the timer plugin to provide. No plugin
+//! provides it yet, so outside tests every call fails with `not-ready`.
 //!
 //! System wake-ups belonging to a single plugin are `timer/v1`; `timers/v1` is the user's shared
 //! list of countdowns and stopwatches. A plugin may also start a hidden countdown (`hidden: true`),
@@ -360,20 +361,19 @@ struct Held {
     now_ms: i64,
     next: u64,
     timers: Vec<Timer>,
+    due: Vec<Timer>,
 }
 
 impl Held {
-    fn settle(&mut self) -> Vec<Timer> {
+    fn settle(&mut self) {
         let now_ms = self.now_ms;
-        let mut due = Vec::new();
         for timer in &mut self.timers {
             if timer.kind == Kind::Countdown && !timer.alerted && timer.remaining_at(now_ms) == 0 {
                 pause_at(timer, now_ms);
                 timer.alerted = true;
-                due.push(timer.clone());
+                self.due.push(timer.clone());
             }
         }
-        due
     }
 
     fn fresh_id(&mut self) -> String {
@@ -399,17 +399,20 @@ impl FakeTimers {
         held.settle();
     }
 
-    /// Advance the fake clock by `delta_ms` and return any countdowns that just became due.
+    /// Advance the fake clock by `delta_ms` and return the countdowns that became due since the last
+    /// call, including those [`set_now_ms`](Self::set_now_ms) or another call already noticed.
     pub fn advance_ms(&self, delta_ms: i64) -> Vec<Timer> {
         let mut held = self.lock();
         held.now_ms = held.now_ms.saturating_add(delta_ms.max(0));
-        held.settle()
+        held.settle();
+        std::mem::take(&mut held.due)
     }
 
     /// Replace the held timers.
     pub fn set(&self, timers: Vec<Timer>) {
         let mut held = self.lock();
         held.timers = timers;
+        held.due.clear();
         held.settle();
     }
 

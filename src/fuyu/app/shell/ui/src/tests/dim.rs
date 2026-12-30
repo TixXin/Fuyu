@@ -137,11 +137,14 @@ fn draws_after_looking(bench: &mut Bench<'_>, fullscreen: Fullscreen) -> usize {
     bench.ask(|island, _, _| island.draws()) - before
 }
 
-fn looks_without_drawing(bench: &mut Bench<'_>) {
-    draws_after_looking(bench, Fullscreen::default());
+fn comes_to_rest(bench: &mut Bench<'_>, fullscreen: Fullscreen) {
+    assert!(draws_after_looking(bench, fullscreen) > 0);
+    for _ in 0..20 {
+        draws_after_looking(bench, fullscreen);
+    }
     for _ in 0..3 {
         bench.cx.executor().advance_clock(std::time::Duration::from_secs(1));
-        assert_eq!(draws_after_looking(bench, Fullscreen::default()), 0);
+        assert_eq!(draws_after_looking(bench, fullscreen), 0);
     }
 }
 
@@ -149,10 +152,20 @@ fn looks_without_drawing(bench: &mut Bench<'_>) {
 fn looking_around_draws_only_when_something_changed(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.wait(1_000);
-    looks_without_drawing(&mut bench);
+    comes_to_rest(&mut bench, Fullscreen::default());
+    comes_to_rest(&mut bench, Fullscreen { somewhere: true, here: false });
+}
+
+#[cfg(windows)]
+#[gpui::test]
+fn a_change_is_followed_by_enough_draws_for_the_driver_to_clean_up(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.wait(1_000);
+    comes_to_rest(&mut bench, Fullscreen::default());
     let covered = Fullscreen { somewhere: true, here: false };
-    assert!(draws_after_looking(&mut bench, covered) > 0);
-    assert_eq!(draws_after_looking(&mut bench, covered), 0);
+    for _ in 0..10 {
+        assert!(draws_after_looking(&mut bench, covered) > 0);
+    }
 }
 
 #[gpui::test]
@@ -160,5 +173,5 @@ fn an_open_panel_nobody_touches_is_not_drawn_again_and_again(cx: &mut TestAppCon
     let mut bench = bench(cx);
     bench.ask(|island, window, cx| island.unfold(OpenedBy::Plugin, window, cx));
     bench.wait(1_000);
-    looks_without_drawing(&mut bench);
+    comes_to_rest(&mut bench, Fullscreen::default());
 }

@@ -18,7 +18,7 @@ use crate::{
     totals::{BLOCK_MS, CostReport, CostTotals, breakdown, totals},
 };
 
-const MAX_SEEN_KEYS_PER_FILE: usize = 64;
+const MAX_SEEN_KEYS_PER_FILE: usize = 4_096;
 
 pub fn counts_to_val(counts: TokenCounts) -> Value {
     json!({

@@ -1,5 +1,7 @@
 # Your first Fuyu plugin in ten minutes
 
+> These docs cover v4 plugins for **Fuyu Next** (pure Rust + GPUI) only. For v3 plugins for **Fuyu** (the stable version, Tauri + WebView), see [the other docs](../README.md), in Chinese. A plugin for one does not run in the other.
+
 | Choosing a runtime | Rust plugin | Node plugin |
 |---|---|---|
 | Edit cycle | Recompile Wasm. The first build also compiles dependencies | Type-check and bundle. Small edits are usually quicker |
