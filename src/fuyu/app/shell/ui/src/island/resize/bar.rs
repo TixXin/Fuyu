@@ -139,7 +139,7 @@ impl Island {
             let shape = self.drawn?;
             let more = LABEL_AWAY + LABEL_HEIGHT;
             let up = if self.put.stage().is_anchored_below() { more } else { 0.0 };
-            return Some(Outline { top: shape.top - up, height: shape.height + more, top_radius: 0.0, bottom_radius: 0.0, shoulder: 0.0, ..shape });
+            return Some(Outline { top: shape.top - up, height: shape.height + more, radii: [0.0; 4], flush: true, shoulder: 0.0, ..shape });
         }
         self.bar_rim().filter(|_| self.resize.ready(self.resize.hover).is_some())
     }

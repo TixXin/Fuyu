@@ -74,7 +74,7 @@ impl Island {
         let frame = Frame::expanded(Shape {
             width,
             height: f64::from(placed.height),
-            radius: self.settings.bar_corner_radius * self.settings.collapsed_scale,
+            radii: self.settings.bar_radii().map(|radius| radius * self.settings.collapsed_scale),
         });
         let shape = self.place_outline(frame, None, window);
         self.glaze(shape, 1.0, 1.0, window, cx);

@@ -77,8 +77,8 @@ fn shared_grain(cx: &mut App) -> Option<Arc<RenderImage>> {
 }
 
 fn corners(shape: Outline) -> Corners<Pixels> {
-    let (above, below) = (px(shape.circled(shape.top_radius)), px(shape.circled(shape.bottom_radius)));
-    Corners { top_left: above, top_right: above, bottom_right: below, bottom_left: below }
+    let [top_left, top_right, bottom_right, bottom_left] = shape.radii.map(|radius| px(shape.circled(radius)));
+    Corners { top_left, top_right, bottom_right, bottom_left }
 }
 
 fn color_at(image: &RenderImage, whole: Bounds<Pixels>, at: Point<Pixels>) -> Option<Hsla> {

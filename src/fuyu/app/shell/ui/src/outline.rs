@@ -9,20 +9,20 @@ pub const SHOULDER: f32 = 12.0;
 
 pub fn outline(shape: Shape, (left, top): (f64, f64), hugs_the_top: bool, exponent: f32) -> Outline {
     let (width, height) = (shape.width as f32, shape.height as f32);
-    let radius = (shape.radius as f32).min(height / 2.0).min(width / 2.0);
-    let radius = radius.max(0.0);
-    let (top_radius, shoulder) = if hugs_the_top {
-        (0.0, SHOULDER.min((height - radius).max(0.0)))
+    let radii = shape.radii.map(|radius| (radius as f32).min(height / 2.0).min(width / 2.0).max(0.0));
+    let (radii, shoulder) = if hugs_the_top {
+        let below = [0.0, 0.0, radii[2], radii[3]];
+        (below, SHOULDER.min((height - radii[2].max(radii[3])).max(0.0)))
     } else {
-        (radius, 0.0)
+        (radii, 0.0)
     };
     Outline {
         left: left as f32,
         top: top as f32,
         width,
         height,
-        top_radius,
-        bottom_radius: radius,
+        radii,
+        flush: hugs_the_top,
         shoulder,
         exponent,
     }
@@ -41,29 +41,30 @@ fn path(outline: &Outline, origin: Point<Pixels>, mut path: PathBuilder) -> Opti
     let round = |radius: f32| point(px(radius), px(radius));
     let (left, top) = (outline.left, outline.top);
     let (right, bottom) = (left + outline.width, top + outline.height);
-    let (shoulder, below, exponent) = (outline.shoulder, outline.bottom_radius, outline.exponent);
-    let floats = outline.top_radius > 0.0;
-    let (corner, reach) = if floats {
-        (outline.top_radius, -outline.top_radius)
+    let (shoulder, exponent) = (outline.shoulder, outline.exponent);
+    let [top_left, top_right, bottom_right, bottom_left] = outline.radii;
+    let floats = !outline.flush;
+    let (first, last, start, end) = if floats {
+        (top_left, top_right, -top_left, -top_right)
     } else {
-        (shoulder, shoulder)
+        (shoulder, shoulder, shoulder, shoulder)
     };
-    path.move_to(at(left - reach, top));
-    path.line_to(at(right + reach, top));
+    path.move_to(at(left - start, top));
+    path.line_to(at(right + end, top));
     if floats {
-        turn(&mut path, at(right + reach, top), at(right, top), at(right, top + corner), exponent);
+        turn(&mut path, at(right + end, top), at(right, top), at(right, top + last), exponent);
     } else {
-        path.arc_to(round(corner), px(0.0), false, false, at(right, top + corner));
+        path.arc_to(round(last), px(0.0), false, false, at(right, top + last));
     }
-    path.line_to(at(right, bottom - below));
-    turn(&mut path, at(right, bottom - below), at(right, bottom), at(right - below, bottom), exponent);
-    path.line_to(at(left + below, bottom));
-    turn(&mut path, at(left + below, bottom), at(left, bottom), at(left, bottom - below), exponent);
-    path.line_to(at(left, top + corner));
+    path.line_to(at(right, bottom - bottom_right));
+    turn(&mut path, at(right, bottom - bottom_right), at(right, bottom), at(right - bottom_right, bottom), exponent);
+    path.line_to(at(left + bottom_left, bottom));
+    turn(&mut path, at(left + bottom_left, bottom), at(left, bottom), at(left, bottom - bottom_left), exponent);
+    path.line_to(at(left, top + first));
     if floats {
-        turn(&mut path, at(left, top + corner), at(left, top), at(left - reach, top), exponent);
+        turn(&mut path, at(left, top + first), at(left, top), at(left - start, top), exponent);
     } else {
-        path.arc_to(round(corner), px(0.0), false, false, at(left - reach, top));
+        path.arc_to(round(first), px(0.0), false, false, at(left - start, top));
     }
     path.close();
     path.build().ok()
@@ -96,7 +97,9 @@ pub fn rim(outline: Outline) -> impl IntoElement {
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, (), window: &mut Window, _| {
             let at = Bounds::new(bounds.origin + point(px(outline.left), px(outline.top)), size(px(outline.width), px(outline.height)));
-            paint_rim(at, px(outline.top_radius.max(outline.shoulder)), px(outline.bottom_radius), outline.exponent, window);
+            let [top_left, top_right, bottom_right, bottom_left] = outline.radii;
+            let above = [top_left, top_right].map(|radius| px(radius.max(outline.shoulder)));
+            paint_rim(at, above, [px(bottom_left), px(bottom_right)], outline.exponent, window);
         },
     )
     .absolute()

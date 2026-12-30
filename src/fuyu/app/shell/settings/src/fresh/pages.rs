@@ -209,6 +209,7 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
     let field = key.strip_prefix(crate::row::PREFIX)?;
     Some(match field {
         "corner_radius" | "corner_smoothing" => OPEN_PANEL,
+        _ if field.starts_with("panel_corners.") => OPEN_PANEL,
         "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
         "trigger" | "collapse" | "scenes.when" => BEHAVIOR,
         "screen" | "form" | "margin_y" | "menu_bar_placement" => PLACE,

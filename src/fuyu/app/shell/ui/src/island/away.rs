@@ -321,30 +321,30 @@ impl Island {
         }
     }
 
-    pub(super) fn strip(&self, radius: f64) -> Shape {
+    pub(super) fn strip(&self, radii: [f64; 4]) -> Shape {
         let tuck = &self.settings.tuck;
-        let (width, height, radius) = match self.lines.notch() {
+        let (width, height, radii) = match self.lines.notch() {
             _ if self.put.stage().side().is_some() => (
                 app_shell_core::place::SIDE_HANDLE_WIDTH,
                 app_shell_core::place::SIDE_HANDLE_HEIGHT,
-                app_shell_core::place::SIDE_HANDLE_RADIUS,
+                [app_shell_core::place::SIDE_HANDLE_RADIUS; 4],
             ),
-            Some(notch) if notch.simulated => (notch.width.max(self.plan.width), 6.0, notch.bottom_radius(true)),
+            Some(notch) if notch.simulated => (notch.width.max(self.plan.width), 6.0, [notch.bottom_radius(true); 4]),
             Some(notch) => {
                 let (width, height) = notch.tucked_size();
-                (width, height, notch.bottom_radius(true))
+                (width, height, [notch.bottom_radius(true); 4])
             }
             None => (
                 tuck.strip_width(self.bare_width),
                 tuck.strip_height(),
-                radius,
+                radii,
             ),
         };
         let gone = self.away.yielding.leaves_no_strip;
         Shape {
             width,
             height: if gone { 0.0 } else { height },
-            radius,
+            radii,
         }
     }
 

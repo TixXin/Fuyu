@@ -248,7 +248,7 @@ fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
             }
         }
         if pane.rim {
-            paint_rim(island, px(0.0), low, SQUIRCLE, window);
+            paint_rim(island, [px(0.0); 2], [low; 2], SQUIRCLE, window);
         }
         paint_fade(island, &pane.fade, window, |color, window| window.paint_quad(fill(island, color).corner_radii(corners)));
     }).size_full())
