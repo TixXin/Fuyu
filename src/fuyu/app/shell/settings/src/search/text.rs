@@ -1,12 +1,9 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
-use pinyin_pro::{
-    options::{PinyinOptions, PinyinOutput, ToneType, TypeMode, VMode},
-    pinyin,
-};
+use super::reading::Readings;
 
 const KEPT: usize = 8192;
 const NEAR: u8 = 3;
@@ -23,20 +20,14 @@ struct Spelling {
     units: Vec<Unit>,
 }
 
+#[derive(Default)]
+struct Kept {
+    readings: OnceLock<Readings>,
+    made: Mutex<HashMap<String, Arc<Spelling>>>,
+}
+
 #[derive(Clone, Default)]
-pub(crate) struct Spells(Arc<Mutex<HashMap<String, Arc<Spelling>>>>);
-
-fn syllables(title: &str) -> Option<Vec<String>> {
-    let options = PinyinOptions { tone_type: ToneType::None, type_mode: TypeMode::Array, v: VMode::V, ..PinyinOptions::default() };
-    match pinyin(title, options) {
-        PinyinOutput::Arr(syllables) => Some(syllables),
-        _ => None,
-    }
-}
-
-pub(crate) fn sound(title: &str) -> String {
-    syllables(title).map_or_else(|| title.to_lowercase(), |syllables| syllables.concat().to_lowercase())
-}
+pub(crate) struct Spells(Arc<Kept>);
 
 fn reads(units: &[Unit], word: &str) -> bool {
     if word.is_empty() {
@@ -72,12 +63,10 @@ fn starts_nearly(text: &[char], word: &[char]) -> bool {
 }
 
 impl Spelling {
-    fn of(title: &str) -> Self {
-        let letters: Vec<char> = title.chars().collect();
-        let sounds = syllables(title).filter(|sounds| sounds.len() == letters.len()).unwrap_or_else(|| letters.iter().map(char::to_string).collect());
-        let mut units = Vec::with_capacity(letters.len());
+    fn of(title: &str, sounds: Vec<String>) -> Self {
+        let mut units = Vec::with_capacity(sounds.len());
         let mut in_word = false;
-        for (letter, sound) in letters.into_iter().zip(sounds) {
+        for (letter, sound) in title.chars().zip(sounds) {
             if !letter.is_alphanumeric() {
                 in_word = false;
                 continue;
@@ -124,14 +113,22 @@ impl Spelling {
 }
 
 impl Spells {
+    fn syllables(&self, title: &str) -> Vec<String> {
+        self.0.readings.get_or_init(Readings::new).syllables(title)
+    }
+
+    pub(crate) fn sound(&self, title: &str) -> String {
+        self.syllables(title).concat().to_lowercase()
+    }
+
     fn of(&self, title: &str) -> Option<Arc<Spelling>> {
         if title.is_ascii() {
             return None;
         }
-        let all = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = || self.0.made.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = all().get(title).cloned();
         Some(kept.unwrap_or_else(|| {
-            let made = Arc::new(Spelling::of(title));
+            let made = Arc::new(Spelling::of(title, self.syllables(title)));
             let mut all = all();
             if all.len() >= KEPT {
                 all.clear();
@@ -313,8 +310,8 @@ mod tests {
         let spells = Spells::default();
         let first = spells.of("计算器").unwrap();
         assert!(Arc::ptr_eq(&first, &spells.of("计算器").unwrap()));
-        spells.0.lock().unwrap().extend((0..KEPT).map(|at| (at.to_string(), Arc::clone(&first))));
+        spells.0.made.lock().unwrap().extend((0..KEPT).map(|at| (at.to_string(), Arc::clone(&first))));
         spells.of("时钟");
-        assert!(spells.0.lock().unwrap().len() <= KEPT);
+        assert!(spells.0.made.lock().unwrap().len() <= KEPT);
     }
 }

@@ -2,7 +2,7 @@ use std::{cell::RefCell, collections::HashMap};
 
 use app_kit::Lang;
 
-use crate::search::{hits::cached, text::{Query, Spells, sound}};
+use crate::search::{hits::cached, text::{Query, Spells}};
 
 pub(super) struct Spelling {
     spells: Spells,
@@ -22,6 +22,6 @@ impl Spelling {
         if lang != Lang::Zh {
             return title.to_lowercase();
         }
-        cached(&mut self.sounds.borrow_mut(), title, || sound(title)).to_owned()
+        cached(&mut self.sounds.borrow_mut(), title, || self.spells.sound(title)).to_owned()
     }
 }
