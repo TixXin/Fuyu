@@ -1,4 +1,4 @@
-use app_kit::{corner::turn, fade::paint_fade, rim::paint_rim};
+use app_kit::{Look, corner::turn, fade::paint_fade, rim::{Bends, paint_rim}};
 use app_shell_core::{motion::shape::Shape, place::Notch};
 use app_shell_native::Outline;
 use gpui::{
@@ -91,12 +91,13 @@ pub fn ground(outline: Outline, stops: Vec<(f32, Hsla)>) -> impl IntoElement {
     .size_full()
 }
 
-pub fn rim(outline: Outline) -> impl IntoElement {
+pub fn rim(outline: Outline, look: Look) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, (), window: &mut Window, _| {
             let at = Bounds::new(bounds.origin + point(px(outline.left), px(outline.top)), size(px(outline.width), px(outline.height)));
-            paint_rim(at, px(outline.top_radius.max(outline.shoulder)), px(outline.bottom_radius), outline.exponent, window);
+            let bends = Bends { above: px(outline.top_radius), shoulder: px(outline.shoulder), below: px(outline.bottom_radius), exponent: outline.exponent };
+            paint_rim(at, bends, look, window);
         },
     )
     .absolute()

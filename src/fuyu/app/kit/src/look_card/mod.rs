@@ -5,7 +5,7 @@ use std::{rc::Rc, sync::Arc};
 use gpui::{App, Background, Bounds, Corners, Div, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, rgb, size};
 
 pub use self::reel::{Beat, Playing, Reel};
-use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Lettered, Press, Ring, STRONG_RING, Tip, clipped, plain_key}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Lettered, Press, Ring, STRONG_RING, Tip, clipped, plain_key}, icon::Icon, pointer::paint_pointer, rim::{Bends, paint_rim}, theme::{Look, Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -40,7 +40,7 @@ pub struct Pane {
     pub wall: Option<Arc<RenderImage>>,
     pub behind: Option<Arc<RenderImage>>,
     pub opacity: f32,
-    pub rim: bool,
+    pub rim: Option<Look>,
     pub fade: Vec<(f32, Hsla)>,
 }
 
@@ -247,8 +247,8 @@ fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
                 drop(window.paint_image(island, whole, corners, behind, 0, false));
             }
         }
-        if pane.rim {
-            paint_rim(island, px(0.0), low, SQUIRCLE, window);
+        if let Some(look) = pane.rim {
+            paint_rim(island, Bends { above: px(0.0), shoulder: px(0.0), below: low, exponent: SQUIRCLE }, look, window);
         }
         paint_fade(island, &pane.fade, window, |color, window| window.paint_quad(fill(island, color).corner_radii(corners)));
     }).size_full())

@@ -466,6 +466,10 @@ impl Source for Desk {
         if let Ok(seller) = self.seller() { seller.cancel_put(plugin); }
     }
 
+    fn good_picture(&self, picture: &crate::GoodPicture) -> Option<crate::Picturing> {
+        self.seller().ok()?.picture(picture)
+    }
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         let reader = self.seller.lock().unwrap_or_else(PoisonError::into_inner).as_ref()?.reader.clone()?;
         Some(reader.read())

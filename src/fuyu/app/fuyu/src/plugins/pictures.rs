@@ -9,6 +9,7 @@ use super::{bridge::At, decode::unpack};
 
 const MOST_FILE: u64 = 25 << 20;
 const MOST_KEPT: usize = 64 << 20;
+const LISTED_LONGEST: u32 = 1280;
 
 const BLOB: &str = "blob\n";
 
@@ -165,6 +166,11 @@ pub(super) fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32
 fn decode(path: &Path, longest: Option<u32>) -> Result<Decoded, Trouble> {
     let bytes = read(path)?;
     unpack(format(path).ok_or(Trouble::Broken)?, bytes, longest)
+}
+
+pub fn from_market(bytes: &[u8]) -> Result<Decoded, Trouble> {
+    let format = sniffed(bytes).filter(|format| *format != ImageFormat::SVG).ok_or(Trouble::Broken)?;
+    unpack(format, bytes.to_vec(), Some(LISTED_LONGEST))
 }
 
 fn held(blobs: &Blobs, plugin: &str, id: u64, longest: Option<u32>) -> Result<Decoded, Trouble> {

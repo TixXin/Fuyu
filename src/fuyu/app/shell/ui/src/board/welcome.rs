@@ -367,9 +367,12 @@ impl Arrival {
             }
             Welcome::Fresh { tour: None } => {
                 card.title = text("欢迎使用浮屿", "Welcome to Fuyu");
-                line("插件市场刚开张，插件会陆续上架。", "The plugin market has just opened. Plugins will arrive over time.");
-                card.button(Action::Tour, text("看看用法", "Take a tour"));
+                card.centered = empty;
+                card.icon = Some(("sparkles", Tone::Accent));
+                line("这是用纯 Rust 重写的预览版，功能正以插件的形式陆续搬过来。", "This is a preview rebuilt in pure Rust. Features are moving over as plugins.");
+                line("常用的功能到齐之前，建议先留着旧版。", "Keep the old version until the features you rely on have arrived.");
                 card.button(Action::Market, market);
+                card.button(Action::Tour, text("看看用法", "Take a tour"));
                 card.button(Action::File, file);
                 card.button(Action::Empty, text("开始使用", "Get started"));
             }
@@ -486,7 +489,8 @@ impl Arrival {
                     Inventory::None => {
                         card.icon = Some(("grid-2x2-plus", Tone::Accent));
                         card.title = text("给浮屿装几个插件", "Add plugins to Fuyu");
-                        line("功能以插件形式按需安装。市场上架后就能装。", "Features come as plugins. Install them as they reach the market.");
+                        line("这是用纯 Rust 重写的预览版，功能正以插件的形式陆续搬过来，需要哪个装哪个。", "This is a preview rebuilt in pure Rust. Features are moving over as plugins, so install only what you need.");
+                        line("常用的功能到齐之前，建议先留着旧版。", "Keep the old version until the features you rely on have arrived.");
                         card.button(Action::Market, market);
                         if !self.chosen {
                             card.button(Action::Guide, guide);

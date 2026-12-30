@@ -6,6 +6,7 @@ mod index;
 mod kept;
 mod keeping;
 mod offer;
+mod picture;
 mod place;
 mod putting;
 mod revoked;
@@ -30,6 +31,7 @@ pub use batch::{BatchItem, BatchMode, Outcome, Skipped};
 pub use index::Hosts;
 pub use kept::{Chosen, FOLDER};
 pub use offer::{Offer, OfferError, OfferedShelf};
+pub use picture::Shot;
 pub use place::Place;
 pub use putting::Agreed;
 pub use putting::ticket::{OfferOutcome, OfferStop, OfferTicket, StopStatus};
@@ -124,6 +126,7 @@ pub struct Market {
     node: Result<crate::node::NodeRuntime, crate::node::Failure>,
     node_running: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
     fetcher: Fetcher,
+    pictures: picture::Pictures,
     kept: Kept,
     place: Place,
     version: Version,
@@ -182,6 +185,7 @@ impl Market {
             node_running: OnceLock::new(),
             kernel: setup.kernel,
             fetcher: Fetcher::new(setup.net, &setup.place),
+            pictures: picture::Pictures::default(),
             place: setup.place,
             version,
             clock: setup.now,

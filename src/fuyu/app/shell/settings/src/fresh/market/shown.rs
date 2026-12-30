@@ -93,9 +93,10 @@ impl FreshSettings {
         div().id("market-list").size_full().child(rows).into_any_element()
     }
 
-    fn market_row(&self, at: usize, view: View, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    fn market_row(&self, at: usize, view: View, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
         let Some(good) = self.known.facts.shop.as_ref().and_then(|shop| shop.goods.get(at)) else { return div().into_any_element() };
-        if view == View::List { self.good(good, theme, cx) } else { self.good_cell(good, view, theme.lang, cx) }
+        let cell = if view == View::List { self.good(good, theme, cx) } else { self.good_cell(good, view, theme.lang, cx) };
+        if view == View::Split { cell } else { self.glimpsed(good, cell, theme) }
     }
 
     fn market_chosen(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {

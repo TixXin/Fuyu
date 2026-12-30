@@ -49,7 +49,7 @@ impl Island {
     }
 
     fn panel(&self, size: PanelSize, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, bool) {
-        let theme = Self::theme(cx);
+        let (_, theme) = self.side_themes(&Self::theme(cx));
         let notice = self
             .notice()
             .filter(|_| self.desk.banners().shown().is_some());

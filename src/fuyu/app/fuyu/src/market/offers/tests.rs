@@ -62,6 +62,7 @@ fn item(id: &str, runtime: PluginRuntime) -> Item {
         title: Words::new("时钟".into(), "Clock".into()),
         summary: Words::new("显示时间".into(), "Show time".into()),
         icon: "<svg></svg>".into(),
+        shot: None,
         publisher: format!("publisher-{id}"),
         official: runtime == Rust,
         categories: vec!["tools".into(), "time".into()],

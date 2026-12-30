@@ -533,6 +533,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn cancel_put(&self, _plugin: &str) {}
 
+    fn good_picture(&self, _picture: &crate::GoodPicture) -> Option<crate::Picturing> {
+        None
+    }
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         None
     }

@@ -73,6 +73,15 @@ const ONYX_DARK: Seeds = Seeds { base: 0x00_0000, ink: 0xf3_f3f5, accent: 0x86_c
 const ONYX_LIGHT: Seeds = Seeds { base: 0xf5_f8ff, ink: 0x18_191d, accent: 0x0b_6b96, good: 0x1b_7843, warn: 0x94_5200, danger: 0xb8_2d25, info: 0x6b_38b8, card: 0.05, line: 0.13 };
 
 impl Palette {
+    pub(super) fn on_glass(&self) -> Self {
+        if self.text.l > self.base.l {
+            return *self;
+        }
+        let ink = |share: f32| self.text.opacity(share);
+        let firmer = |color: Hsla, share: f32| Hsla { a: color.a.max(share), ..color };
+        Self { dim: firmer(self.dim, 0.90), faint: firmer(self.faint, 0.82), line: ink(0.20), line_strong: ink(0.34), hover: ink(0.10), press: ink(0.16), ..*self }
+    }
+
     pub fn new(spec: &Spec) -> Self {
         let plain = Self::plain(spec);
         if spec.contrast { strong::palette(&plain, spec) } else { plain }

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::{
     author::{AuthorKey, author},
+    picture::Shot,
     seal::{Document, Head},
     sign::Signature,
 };
@@ -78,6 +79,8 @@ pub struct Release {
     pub license: String,
     #[serde(default)]
     pub notes: Words,
+    #[serde(skip)]
+    pub shot: Option<Shot>,
 }
 
 const fn nothing() -> Version {
@@ -134,7 +137,7 @@ fn owner(repository: &str) -> Option<&str> {
     (plain(owner) && plain(name)).then_some(owner)
 }
 
-fn is_hex(text: &str, length: usize) -> bool {
+pub(super) fn is_hex(text: &str, length: usize) -> bool {
     text.len() == length && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
@@ -145,8 +148,10 @@ impl Release {
 
     fn read(value: Value, id: &str, official: bool, hosts: Hosts) -> Result<Self, String> {
         let legacy_signature = value.get("runtime").is_none();
+        let shot = Shot::first(&value, hosts);
         let mut release: Self = serde_json::from_value(value).map_err(|error| error.to_string())?;
         release.legacy_signature = legacy_signature;
+        release.shot = shot;
         release.version = Version::parse(&release.text).map_err(|error| error.to_string())?;
         let scope = id.trim_start_matches('@').split('/').next().unwrap_or_default();
         let owner = owner(&release.repository).ok_or("its repository is not one on GitHub")?;

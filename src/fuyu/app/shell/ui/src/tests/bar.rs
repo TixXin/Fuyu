@@ -6,7 +6,7 @@ use app_shell_core::{
     },
     open::session::OpenedBy,
     pages::start::StartPage,
-    place::Notch,
+    place::{Notch, Stage},
     settings::{BarTextAlign, IslandSettings},
 };
 use gpui::TestAppContext;
@@ -446,6 +446,22 @@ fn a_corner_tried_on_the_picture_goes_back_to_the_latest_saved_one(cx: &mut Test
     assert_eq!(tries(&mut bench, Some(8.0)), 8.0);
     bench.ask(|real, _, cx| real.set_settings(IslandSettings { corner_radius: 18.0, ..wide() }, cx));
     assert_eq!(tries(&mut bench, None), 18.0);
+}
+
+#[gpui::test]
+fn a_floating_island_floats_in_its_picture_so_all_four_corners_show(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, wide());
+    let picture = bench.cx.update(|_, cx| Island::picture_of(&bench.island, cx));
+    bench.cx.update(|_, cx| picture.update(cx, |island, _| {
+        assert!(island.put.hugs_the_top());
+        let floating = Stage { attached_edge: None, ..Stage::default() };
+        island.put.picture_of(&floating);
+        island.put.picture_room(600.0, 300.0);
+        assert!(!island.put.hugs_the_top());
+        assert!(island.put.spot_of((200.0, 36.0)).1 > 0.0);
+        island.put.picture_of(&Stage::default());
+        assert_eq!(island.put.spot_of((200.0, 36.0)).1, 0.0);
+    }));
 }
 
 fn active_settings() -> IslandSettings {

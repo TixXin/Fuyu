@@ -1,9 +1,9 @@
 pub mod node;
 pub mod offer;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, pin::Pin};
 
-use app_kit::{has_icon, icon::IconSource};
+use app_kit::{has_icon, icon::IconSource, image::{Decoded, Trouble}};
 use fuyu_api::{PluginRuntime, Words};
 
 use crate::Doing;
@@ -41,6 +41,14 @@ pub enum Going {
     Installing,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GoodPicture {
+    pub url: String,
+    pub sha256: String,
+}
+
+pub type Picturing = Pin<Box<dyn Future<Output = Result<Decoded, Trouble>> + Send>>;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Good {
     pub runtime: PluginRuntime,
@@ -49,6 +57,7 @@ pub struct Good {
     pub summary: Words,
     pub notes: Words,
     pub icon: Option<IconSource>,
+    pub picture: Option<GoodPicture>,
     pub categories: Vec<String>,
     pub publisher: String,
     pub official: bool,
@@ -94,6 +103,7 @@ impl Good {
             && self.title == other.title
             && self.summary == other.summary
             && self.categories == other.categories
+            && self.picture == other.picture
     }
 }
 
@@ -126,6 +136,10 @@ pub trait Seller: Send + Sync + 'static {
     fn put(&self, plugin: &str, also_moved: bool) -> Doing;
 
     fn cancel_put(&self, _plugin: &str) {}
+
+    fn picture(&self, _picture: &GoodPicture) -> Option<Picturing> {
+        None
+    }
 
     fn check(&self) -> Doing;
 

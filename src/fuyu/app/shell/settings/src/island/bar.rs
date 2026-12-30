@@ -159,6 +159,10 @@ pub const PARTS: &[Part] = &[
                     unit: PIXELS,
                 },
             )
+            .help(
+                "悬浮时四个角一起变，贴着屏幕顶边时只变下面两个",
+                "A floating island changes all four corners. One on the top edge changes only the lower two",
+            )
             .item(),
             row(
                 "collapsed_scale",
