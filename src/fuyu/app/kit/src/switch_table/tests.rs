@@ -1,7 +1,7 @@
 use gpui::TestAppContext;
 
 use super::*;
-use crate::{testing::{Seen, show}, words::Lang};
+use crate::{testing::{Seen, show}, theme::Spec, words::Lang};
 
 fn spec() -> SwitchTableSpec {
     let ways = vec![Way::new("bar", "收起的岛", "rectangle-horizontal"), Way::new("pages", "展开的页面", "app-window"), Way::new("desk", "桌面组件", "layout-grid")];
@@ -81,4 +81,20 @@ fn a_long_table_draws_what_is_in_sight_and_keys_still_reach_the_end(cx: &mut Tes
         (table.index(), table.at.as_ref().and_then(|spot| table.handles.get(spot)).is_some_and(|handle| handle.is_focused(window) && handle.is_rendered(window)))
     });
     assert_eq!((at, is_focused), (Some((499, 0)), true));
+}
+
+#[gpui::test]
+fn larger_text_widens_the_column_heads(cx: &mut TestAppContext) {
+    let made = RefCell::new(None);
+    let cx = show(cx, move |_, cx| {
+        let table = made.borrow_mut().get_or_insert_with(|| cx.new(|cx| SwitchTable::new(spec(), cx))).clone();
+        div().size_full().child(table)
+    });
+    cx.update(|_, cx| Theme::new(&Spec { font_scale: 1.25, ..Spec::default() }).install(cx));
+    cx.simulate_resize(gpui::size(px(900.0), px(400.0)));
+    cx.redraw();
+    let head = cx.need(Role::ColumnHeader, "收起的岛").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let wide = (head.x1 - head.x0) / scale;
+    assert!((wide - 130.0).abs() < 1.0, "{wide}");
 }
