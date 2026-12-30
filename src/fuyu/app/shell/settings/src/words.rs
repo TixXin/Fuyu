@@ -26,6 +26,28 @@ macro_rules! with_place_words {
     ($($before:tt)*) => {
         with_status_words! {
             $($before)*
+            MarketReadOnly: "仅可查看", "Read only";
+            MarketNoOffer: "缺安装包", "No package";
+            MarketDuplicate: "编号重复", "Duplicate ID";
+            MarketRemoved: "已撤下", "Withdrawn";
+            MarketBlocked: "已阻止", "Blocked";
+            MarketUnavailable: "暂不可用", "Unavailable";
+            MarketUnsupported: "不支持", "Unsupported";
+            MarketMismatch: "安装信息不符", "Install mismatch";
+            MarketRefresh: "包或来源已更新，请核对后再操作。", "The package or its source changed. Review the listing before trying again.";
+            MarketNoReader: "只能查看市场，暂时不能安装或更新。", "The market is read only. Installation and updates are unavailable.";
+            MarketMissing: "这个包已不在市场，请查看最新列表。", "This package is no longer available. Check the latest listing.";
+            MarketConflict: "市场里有重复编号，请等发布者修正后再试。", "Two listings share an ID. Try again after the publisher fixes it.";
+            MarketBusy: "插件正忙，请稍后再试。", "This plugin is busy. Try again later.";
+            MarketWrite: "写入失败，请检查磁盘空间和写入权限。", "Write failed. Check disk space and permissions.";
+            MarketOffline: "市场暂不可用，请稍后再试。", "The market is unavailable. Try again later.";
+            MarketRepo: "仓库已变", "New repository";
+            MarketSigner: "签名人已变", "New signer";
+            MarketAskRepo: "换仓库？", "New repo?";
+            MarketAskSigner: "换签名人？", "New signer?";
+            MarketReview: "请核对新来源，确认后再操作。", "Review the new source and confirm before continuing.";
+            MarketAgree: "确认使用新来源", "Confirm new source";
+            MarketRow: "条目", "Listing";
             DetailKeySource: "无法确认快捷键来自哪个插件", "Can’t verify the source of this shortcut";
             DetailKeyRepeated: "插件或命令编号重复，暂时不能改", "Duplicate plugin or command ID. Editing is disabled";
             PlaceBarRepeated: "收起组件的排列有重复，暂时不能改", "Duplicate items in the closed island layout";

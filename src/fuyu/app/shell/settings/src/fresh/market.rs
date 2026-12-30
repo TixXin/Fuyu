@@ -1,9 +1,8 @@
-mod goods;
 mod notes;
-mod put;
+mod offer;
 mod shown;
 
-use std::{collections::{HashMap, HashSet}, sync::{Arc, atomic::AtomicBool}};
+use std::{collections::HashSet, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +21,7 @@ use super::{
     plugins::{Kind, listing::Listing, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, View, arrange_button, category_tabs, group_choice, second_row, sort_choice, view_switch}},
     toolbar::{Maker, chips, filter_button, group, header_bar, maker_switch, switch, toolbar},
 };
-use crate::{Word, shop::{Good, Hitch, Shop, Stock}, spec::said};
+use crate::{Doing, Source, Word, fresh::try_update::TryUpdate, shop::{Good, Hitch, Shop, Stock}};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Have {
@@ -123,7 +122,7 @@ pub(super) struct Market {
     closed: HashSet<&'static str>,
     peeking: bool,
     checking: bool,
-    cancels: HashMap<String, Arc<AtomicBool>>,
+    offers: offer::Offers,
     listing: Listing<Narrowed, Sort>,
     query: SharedString,
     search: Entity<Input>,
@@ -150,7 +149,7 @@ impl Market {
             closed: HashSet::new(),
             peeking: false,
             checking: false,
-            cancels: HashMap::new(),
+            offers: offer::Offers::default(),
             listing: Listing::default(),
             query: SharedString::default(),
             search,
@@ -160,7 +159,7 @@ impl Market {
     }
 
     pub(super) fn is_putting(&self, plugin: &str) -> bool {
-        self.cancels.contains_key(plugin)
+        self.offers.pending.contains_key(plugin)
     }
 
     pub(super) fn is_checking(&self) -> bool {
@@ -206,10 +205,35 @@ impl FreshSettings {
             && (!app_kernel::supports_runtime(good.runtime) || self.node_unsupported())
     }
 
-    fn good_title(&self, id: &str, lang: Lang) -> SharedString {
-        self.known.facts.shop.as_ref()
-            .and_then(|shop| shop.goods.iter().find(|good| good.id == id))
-            .map_or_else(|| id.to_owned().into(), |good| said(&good.title, lang))
+    pub(in crate::fresh) fn do_in_market(&mut self, plugin: Option<String>, work: impl FnOnce(&dyn Source) -> Doing + Send + 'static, cx: &mut Context<Self>) {
+        if let Some(plugin) = &plugin {
+            if self.busy.contains_key(plugin) {
+                return;
+            }
+            self.busy.insert(plugin.clone(), true);
+        } else {
+            if self.market.checking {
+                return;
+            }
+            self.market.checking = true;
+        }
+        self.problem = None;
+        cx.notify();
+        let source = Arc::clone(&self.source);
+        cx.spawn(async move |this, cx| {
+            let done = cx.background_spawn(async move { work(source.as_ref()).await }).await;
+            this.try_update(cx, |this, cx| {
+                if let Some(plugin) = &plugin {
+                    this.busy.remove(plugin);
+                } else {
+                    this.market.checking = false;
+                }
+                if let Err(why) = done {
+                    this.say_problem(Word::NotDone, &why, cx);
+                }
+                this.reload(cx);
+            });
+        }).detach();
     }
 
     pub(super) fn reset_market_scroll(&mut self) {
@@ -271,6 +295,9 @@ impl FreshSettings {
 
     fn market_trouble(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
+        if self.known.offered_shop.is_none() && !shop.goods.is_empty() && shop.hitch.is_none() {
+            return Some(Text::plain("read-only", Word::MarketNoReader.shared(lang)).size(Size::S).paint(Tone::Warn).into_any_element());
+        }
         let said = shop.hitch.as_ref().map(|why| match why {
             Hitch::Offline => Text::plain("hitch", Word::HitchNoMarket.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3).into_any_element(),
             why => hitch(why, lang),

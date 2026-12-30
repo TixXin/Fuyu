@@ -50,6 +50,17 @@ fn without_idle_widgets(facts: &mut Facts, desk: &Saved) {
 }
 
 impl Known {
+    pub(super) fn market_row(&self, good: &crate::Good) -> Result<crate::ShopRow<'_>, crate::PutError> {
+        let shop = self.facts.shop.as_ref().ok_or(crate::PutError::Missing)?;
+        let at = shop.goods.iter().position(|item| std::ptr::eq(item, good)).ok_or(crate::PutError::Stale)?;
+        let offered = self.offered_shop.as_ref().ok_or(crate::PutError::Unavailable)?;
+        let row = offered.rows().nth(at).ok_or(crate::PutError::Missing)?;
+        if row.good != good {
+            return Err(crate::PutError::Stale);
+        }
+        Ok(row)
+    }
+
     pub(super) fn switch_for(&self, card: &crate::Card) -> Result<&SwitchSnapshot, SwitchError> {
         if !self.facts.card(&card.plugin).is_some_and(|own| std::ptr::eq(own, card)) {
             return Err(SwitchError::Conflict);
