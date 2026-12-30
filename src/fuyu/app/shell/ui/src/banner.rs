@@ -8,7 +8,8 @@ pub(crate) use labels::{actions, for_display};
 
 use std::rc::Rc;
 
-use intent::{Hovered, Reason, answer_words, close_name};
+pub(crate) use intent::answer_words;
+use intent::{Hovered, Reason, close_name};
 use layout::Layout;
 use app_kit::{
     Radius, Size, Theme, Tone,

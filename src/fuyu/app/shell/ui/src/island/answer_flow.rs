@@ -1,11 +1,14 @@
+use app_kit::{Tone, toast::Toast};
 use app_shell_core::arbiter::banner::Banner;
 use futures::future::BoxFuture;
 use gpui::{Context, FocusHandle, Window};
 
 use super::{Island, now, trail::Drawn};
+use crate::banner::answer_words;
 use crate::host::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerState, Deed, TrailTarget};
 
 const HELD_TRAILS: usize = 32;
+const UNSENT: &str = "fuyu#trail-unsent";
 
 #[derive(Default)]
 pub(super) struct Sent {
@@ -144,7 +147,8 @@ impl Island {
             Ok(receipt) => receipt,
             Err(AnswerOutcome::Unknown) => return self.sent.hold_trail(target),
             Err(AnswerOutcome::Stale) => return self.recheck_trail(),
-            Err(_) => return,
+            Err(AnswerOutcome::NotQueued) => return self.trail_unsent(window, cx),
+            Err(AnswerOutcome::Queued) => return,
         };
         self.sent.hold_trail(target.clone());
         let keyboard = keyboard.cloned();
@@ -157,6 +161,7 @@ impl Island {
                 island.sent.trails.retain(|held| held != &target);
                 match outcome {
                     AnswerOutcome::Stale => island.recheck_trail(),
+                    AnswerOutcome::NotQueued => island.trail_unsent(window, cx),
                     AnswerOutcome::Queued
                         if drawn.in_more() && !island.is_open() && island.current_trail(&drawn, window, cx) =>
                     {
@@ -168,5 +173,10 @@ impl Island {
             }));
         })
         .detach();
+    }
+
+    fn trail_unsent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let words = answer_words(Some(AnswerOutcome::NotQueued), Self::theme(cx).lang);
+        self.say(Toast::new(UNSENT, words).tone(Tone::Warn).icon("triangle-alert"), window, cx);
     }
 }
