@@ -1,12 +1,14 @@
 {
   "name": "@fuyu/stock",
-  "version": "1.6.5",
+  "version": "1.7.0",
   "type": "module",
   "description": "Your watchlist on the island: A-share, Hong Kong and US quotes take turns on the bar, the page lists them all.",
   "keywords": [
     "股票",
     "自选股",
     "行情",
+    "分时图",
+    "成交量",
     "股价",
     "A股",
     "港股",
@@ -18,6 +20,7 @@
     "stocks",
     "watchlist",
     "quote",
+    "volume",
     "market",
     "index"
   ],

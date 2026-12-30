@@ -9,6 +9,7 @@ import { CurrencyPanel } from "./panels/CurrencyPanel.tsx";
 import { DatePanel } from "./panels/DatePanel.tsx";
 import { KinshipPanel } from "./panels/KinshipPanel.tsx";
 import { LoanPanel } from "./panels/LoanPanel.tsx";
+import { PaperPanel } from "./panels/PaperPanel.tsx";
 import { RadixPanel } from "./panels/RadixPanel.tsx";
 import { TaxPanel } from "./panels/TaxPanel.tsx";
 import { UnitPanel } from "./panels/UnitPanel.tsx";
@@ -20,6 +21,7 @@ import "./styles.css";
 import "./nav.css";
 import "./panels.css";
 import "./keypad.css";
+import "./paper.css";
 
 function isUnitTab(tab: Tab): tab is UnitCategory {
   return (UNIT_CATEGORIES as string[]).includes(tab);
@@ -28,6 +30,8 @@ function isUnitTab(tab: Tab): tab is UnitCategory {
 function Panel({ tab, api, host }: { tab: Tab; api: PrefsApi; host: Context["host"] }) {
   if (isUnitTab(tab)) return <UnitPanel key={tab} api={api} category={tab} />;
   switch (tab) {
+    case "paper":
+      return <PaperPanel api={api} />;
     case "currency":
       return <CurrencyPanel api={api} host={host} />;
     case "date":
@@ -70,7 +74,7 @@ export default function apply(ctx: Context) {
         first.current = false;
         if (tab !== "calc") return;
       }
-      const target = body.current?.querySelector<HTMLInputElement>("input:not([type=checkbox]), select");
+      const target = body.current?.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea");
       target?.focus({ preventScroll: true });
     }, [tab]);
     const move = (step: number) => {

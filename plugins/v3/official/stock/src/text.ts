@@ -1,4 +1,8 @@
 import { currentLocale, onLocaleChange } from "./locale.ts";
+import { formatCount, type Market } from "./model.ts";
+
+const enUnits: Record<Market, string> = { cn: " lots", hk: "", us: "", other: "" };
+const zhUnits: Record<Market, string> = { cn: "手", hk: "股", us: "股", other: "" };
 
 const en = {
   title: "Stocks",
@@ -14,6 +18,8 @@ const en = {
   low: "Low",
   preClose: "Prev",
   dayRange: "Day range",
+  volume: "Volume",
+  volumeOf: (value: number, market: Market) => `${formatCount(value, false)}${enUnits[market]}`,
   noStocks: "No stocks on your watchlist yet.",
   noStocksHint: "Add them in Settings → Plugins → Stocks.",
   goSettings: "Add in settings",
@@ -103,6 +109,8 @@ const zhCN: typeof en = {
   low: "最低",
   preClose: "昨收",
   dayRange: "日内区间",
+  volume: "成交量",
+  volumeOf: (value: number, market: Market) => `${formatCount(value, true)}${zhUnits[market]}`,
   noStocks: "还没有自选股。",
   noStocksHint: "在「设置 → 插件 → 自选股」里添加。",
   goSettings: "去设置里添加",
