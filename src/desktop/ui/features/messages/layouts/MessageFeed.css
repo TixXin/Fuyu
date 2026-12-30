@@ -56,9 +56,14 @@
 }
 
 .feed-head__count {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-3);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .feed-tools {
@@ -96,6 +101,22 @@
   padding: 0 10px;
   font-size: 12px;
   white-space: nowrap;
+}
+
+.feed-tool-button {
+  padding: 0 8px;
+  gap: 5px;
+}
+
+@container (max-width: 660px) {
+  .feed-tool-button {
+    width: 28px;
+    padding: 0;
+  }
+
+  .feed-tool-button__label {
+    display: none;
+  }
 }
 
 .feed-icon-button:hover,

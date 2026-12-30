@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { panelInterval } from "../../components/island-widget/panelAwake";
 import { ArchivedNotice } from "./ArchivedNotice";
+import { AgentSessionDetail, isHeadlessCodexCli } from "./AgentSessionDetail";
+import { WorkbuddyRefreshContext } from "./credits/WorkbuddyRefresh";
 import { EditorExtensionHint } from "./EditorExtensionHint";
 import { useEditorExtensionHint } from "./useEditorExtensionHint";
 import { useArchiveMotion } from "./useArchiveMotion";
@@ -18,6 +20,7 @@ import { arrangeSessions, modelLabel } from "./sessionList";
 import { shownEffort } from "./effortLabels";
 import { useEffortLabels } from "./useEffortLabels";
 import { useScrollFade } from "./useScrollFade";
+import { getAgentProviderLabel } from "./status";
 import { sessionKey } from "./unseen";
 import { isTestSession } from "./testNotice";
 import type { UnseenSessions } from "./useUnseenSessions";
@@ -80,46 +83,20 @@ export function AgentSessionsPanel({
   onClearRecent,
   stackMode = "peek",
   notch = "band",
-  showUsage: usageOn = false,
-  usages,
-  officialResetFeed = null,
-  usageView,
-  empty,
-  approvals,
-  notice = DEFAULT_AGENT_NOTICE_OPTIONS,
-  onOpenAgentPage,
+  showUsage: usageOn = false, usages, onRefreshWorkbuddy, refreshingWorkbuddy = false,
+  officialResetFeed = null, usageView, empty, approvals, notice = DEFAULT_AGENT_NOTICE_OPTIONS, onOpenAgentPage,
 }: {
-  sessions: AgentSessionSummary[];
-  view?: AgentSessionView;
-  sort?: AgentSessionSort;
-  group?: AgentSessionGroup;
-  archiveMotion?: AgentArchiveMotion;
-  cardEffects?: AgentCardEffects;
-  hostDisplay: AgentHostDisplay;
-  showElapsed?: boolean;
-  showModel?: boolean;
-  showActivity?: boolean;
-  expandChildren?: boolean;
-  hideFinished?: boolean;
-  onArrangeChange?: (patch: Partial<AgentSettingValues>) => void;
-  unseen?: UnseenSessions;
-  removal?: SessionRemoval;
-  reveal?: AlertedSession | null;
-  stack?: readonly AlertedNotice[];
-  recentNotices?: readonly RecentNotice[];
-  onRecallRecent?: (entry: RecentNotice) => void;
-  onDismissRecent?: (key: string) => void;
-  onClearRecent?: () => void;
-  stackMode?: NoticeStackMode;
-  notch?: AgentNoticeNotch;
-  showUsage?: boolean;
-  usages?: AgentUsages;
-  officialResetFeed?: ResetFeedSnapshot | null;
-  usageView?: UsageView & { onChange?: UsageViewChange };
+  sessions: AgentSessionSummary[]; view?: AgentSessionView; sort?: AgentSessionSort; group?: AgentSessionGroup;
+  archiveMotion?: AgentArchiveMotion; cardEffects?: AgentCardEffects; hostDisplay: AgentHostDisplay;
+  showElapsed?: boolean; showModel?: boolean; showActivity?: boolean; expandChildren?: boolean; hideFinished?: boolean;
+  onArrangeChange?: (patch: Partial<AgentSettingValues>) => void; unseen?: UnseenSessions; removal?: SessionRemoval;
+  reveal?: AlertedSession | null; stack?: readonly AlertedNotice[]; recentNotices?: readonly RecentNotice[];
+  onRecallRecent?: (entry: RecentNotice) => void; onDismissRecent?: (key: string) => void; onClearRecent?: () => void;
+  stackMode?: NoticeStackMode; notch?: AgentNoticeNotch; showUsage?: boolean; usages?: AgentUsages;
+  onRefreshWorkbuddy?: () => void; refreshingWorkbuddy?: boolean;
+  officialResetFeed?: ResetFeedSnapshot | null; usageView?: UsageView & { onChange?: UsageViewChange };
   empty?: ReactNode | ((headerAction?: ReactNode, onOpenUsageOverview?: () => void) => ReactNode);
-  approvals?: AgentApprovals;
-  notice?: AgentNoticeOptions;
-  onOpenAgentPage?: () => void;
+  approvals?: AgentApprovals; notice?: AgentNoticeOptions; onOpenAgentPage?: () => void;
 }) {
   const t = useTranslation();
   const notchLive = useNotchBandLive();
@@ -134,6 +111,12 @@ export function AgentSessionsPanel({
   const [rowNotice, setRowNotice] = useState<{ key: string; text: string } | null>(null);
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [usageOverview, setUsageOverview] = useState(false);
+  const [detailKey, setDetailKey] = useState<string | null>(null);
+  const detailSession = detailKey && !reveal ? listed.find((session) => sessionKey(session) === detailKey) ?? null : null;
+  const workbuddyRefresh = useMemo(
+    () => (onRefreshWorkbuddy ? { refresh: onRefreshWorkbuddy, refreshing: refreshingWorkbuddy } : null),
+    [onRefreshWorkbuddy, refreshingWorkbuddy],
+  );
   const openSubagents = useRowExpansion(expandChildren);
   const openChildren = useRowExpansion(expandChildren);
   const extensionHint = useEditorExtensionHint();
@@ -220,7 +203,7 @@ export function AgentSessionsPanel({
       : null,
   );
 
-  const focus = (session: AgentSessionSummary) => {
+  const focus = (session: AgentSessionSummary, fromDetail = false) => {
     if (isTestSession(session)) return;
     setNotFoundId(null);
     setRowNotice(null);
@@ -228,11 +211,15 @@ export function AgentSessionsPanel({
     unseen?.markSeen(session);
     void focusAgentWindow(session.provider, session.cwd, session.title, session.remoteHost ? "" : session.sessionId)
       .then((found) => {
-        if (!found) setNotFoundId(session.sessionId);
+        if (!found) {
+          setNotFoundId(session.sessionId);
+          if (!fromDetail && !reveal && isHeadlessCodexCli(session)) setDetailKey(sessionKey(session));
+        }
       })
       .catch((error) => {
         console.error("Failed to focus the agent window", error);
         setNotFoundId(session.sessionId);
+        if (!fromDetail && !reveal && isHeadlessCodexCli(session)) setDetailKey(sessionKey(session));
       });
   };
 
@@ -242,8 +229,22 @@ export function AgentSessionsPanel({
 
   if (usageOverview && showUsage && !reveal) {
     return (
-      <section className="agent-sessions agent-sessions--overview" aria-label={t.agent.usage.overview}>
-        <AgentUsageOverview usages={usages} view={usageView} onBack={() => setUsageOverview(false)} />
+      <WorkbuddyRefreshContext.Provider value={workbuddyRefresh}>
+        <section className="agent-sessions agent-sessions--overview" aria-label={t.agent.usage.overview}>
+          <AgentUsageOverview usages={usages} view={usageView} onBack={() => setUsageOverview(false)} />
+        </section>
+      </WorkbuddyRefreshContext.Provider>
+    );
+  }
+
+  if (detailSession && !reveal) {
+    const reason = notFoundReason.reasonFor(detailSession.sessionId);
+    const detailNotFound = notFoundId === detailSession.sessionId
+      ? (reason ? t.agent.sessions.notFoundReason[reason](getAgentProviderLabel(detailSession.provider)) : t.agent.sessions.notFoundEnded)
+      : null;
+    return (
+      <section className="agent-sessions agent-sessions--detail" aria-label={t.agent.sessions.title}>
+        <AgentSessionDetail session={detailSession} now={now} effortLabels={effortLabels} notFound={detailNotFound} onBack={() => setDetailKey(null)} onRetryFocus={() => focus(detailSession, true)} />
       </section>
     );
   }
@@ -295,18 +296,20 @@ export function AgentSessionsPanel({
   if (sessions.length === 0) {
     const emptyContent = typeof empty === "function" ? empty(headerAction, () => setUsageOverview(true)) : empty;
     return (
-      <section className="agent-sessions" aria-label={t.agent.sessions.title}>
-        {recentBar}
-        {emptyContent ?? (
-          <>
-            {showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} onOpenOverview={() => setUsageOverview(true)} /></div>}
-            {!reveal && <OfficialResetStrip snapshot={officialResetFeed} usages={usages} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
-            {headerAction && <div className="agent-v__bar agent-v__bar--end">{headerAction}</div>}
-            <div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div>
-          </>
-        )}
-        {removedNotice}
-      </section>
+      <WorkbuddyRefreshContext.Provider value={workbuddyRefresh}>
+        <section className="agent-sessions" aria-label={t.agent.sessions.title}>
+          {recentBar}
+          {emptyContent ?? (
+            <>
+              {showUsage && <div className="agent-sessions__usage"><AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} onOpenOverview={() => setUsageOverview(true)} /></div>}
+              {!reveal && <OfficialResetStrip snapshot={officialResetFeed} usages={usages} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
+              {headerAction && <div className="agent-v__bar agent-v__bar--end">{headerAction}</div>}
+              <div className="agent-sessions__empty"><strong>{t.agent.sessions.empty}</strong><span>{t.agent.sessions.emptyHint}</span></div>
+            </>
+          )}
+          {removedNotice}
+        </section>
+      </WorkbuddyRefreshContext.Provider>
     );
   }
 
@@ -376,19 +379,21 @@ export function AgentSessionsPanel({
   };
 
   return (
-    <section className="agent-sessions" data-view={view} aria-label={t.agent.sessions.title}>
-      {showUsage && (
-        <div className="agent-sessions__usage">
-          <AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} onOpenOverview={() => setUsageOverview(true)} />
+    <WorkbuddyRefreshContext.Provider value={workbuddyRefresh}>
+      <section className="agent-sessions" data-view={view} aria-label={t.agent.sessions.title}>
+        {showUsage && (
+          <div className="agent-sessions__usage">
+            <AgentUsageBar usages={usages} view={usageView} onViewChange={usageView?.onChange} onOpenOverview={() => setUsageOverview(true)} />
+          </div>
+        )}
+        {!reveal && <OfficialResetStrip snapshot={officialResetFeed} usages={usages} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
+        {recentBar}
+        <div key={view} className="agent-sessions__stage">
+          {renderView()}
         </div>
-      )}
-      {!reveal && <OfficialResetStrip snapshot={officialResetFeed} usages={usages} hiddenProviders={usageView?.agentsOff ?? []} now={now} />}
-      {recentBar}
-      <div key={view} className="agent-sessions__stage">
-        {renderView()}
-      </div>
-      {removedNotice}
-      {!removal?.removed && <EditorExtensionHint hint={extensionHint} />}
-    </section>
+        {removedNotice}
+        {!removal?.removed && <EditorExtensionHint hint={extensionHint} />}
+      </section>
+    </WorkbuddyRefreshContext.Provider>
   );
 }

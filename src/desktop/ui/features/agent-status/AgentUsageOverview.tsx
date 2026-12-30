@@ -5,6 +5,7 @@ import { useTranslation } from "../../i18n";
 import { useIslandBack } from "../../lib/island-back/useIslandBack";
 import { AgentProviderIcon } from "./AgentProviderIcon";
 import { AgentTokenHistory } from "./AgentTokenHistory";
+import { WorkbuddyRefreshButton } from "./credits/WorkbuddyRefresh";
 import { creditParts, InlineCreditsLink, usagePercentLabel, useLineHover } from "./UsageBits";
 import { DEFAULT_USAGE_VIEW, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type AgentUsages, type UsageView } from "./usage";
 import { buildOverviewCards, type OverviewCard, type QuotaTone } from "./usageOverview";
@@ -189,6 +190,7 @@ export function AgentUsageOverview({
                             <AgentProviderIcon provider={USAGE_SOURCE_ICONS[card.source]} size={14} />
                             <span className="usage-overview__name">{name}</span>
                           </span>
+                          {card.source === "workbuddy" && <WorkbuddyRefreshButton variant="icon" />}
                           {stale && (
                             <span className="usage-overview__stale" role="img" aria-label={text.stale} title={text.stale}>
                               <Clock size={12} strokeWidth={2} aria-hidden="true" />

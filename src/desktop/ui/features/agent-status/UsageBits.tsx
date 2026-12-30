@@ -1,3 +1,4 @@
+import { useContext } from "react";
 import type { HoverCardLine } from "../../components/IslandHoverCard";
 import { MiniRing } from "../../components/MiniRing";
 import { useTranslation, type Translations } from "../../i18n";
@@ -9,6 +10,7 @@ import { groupPeaks, usageRows } from "../../lib/agent-usage/groups";
 import { balanceLines, balanceView } from "../../lib/agent-usage/balance";
 import { BalanceSettingsLink } from "./credits/BalanceSettingsLink";
 import { CreditsLink } from "./credits/CreditsLink";
+import { WorkbuddyRefreshButton, WorkbuddyRefreshContext } from "./credits/WorkbuddyRefresh";
 import { creditEditions, formatCredit, shownUsagePercent, tightestWindow, untilReset, usageLevel, usageSourceLines, usageWindows, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, type CreditFigures, type UsageLine, type UsageWindowCell } from "./usage";
 
 export const LEVEL_COLOR = { low: "var(--mint-text, var(--color-agent-idle))", medium: "var(--color-agent-waiting)", high: "var(--color-warning)" } as const;
@@ -85,6 +87,7 @@ export function usagePercentLabel(used: number, show: AgentUsageShow | undefined
 
 export function useLineHover(show: AgentUsageShow = "used") {
   const t = useTranslation();
+  const refreshCtx = useContext(WorkbuddyRefreshContext);
   return (line: UsageLine, now: number): HoverCardLine[] => {
     const name = USAGE_SOURCE_LABELS[line.source];
     if (!line.usage) {
@@ -105,12 +108,13 @@ export function useLineHover(show: AgentUsageShow = "used") {
             { text: t.agent.usage.sevenDay, value: formatCredit(line.credit.sevenDay) },
             { text: t.agent.usage.today, value: formatCredit(line.credit.today) },
           ];
+      const refreshLine = line.source === "workbuddy" && refreshCtx ? [{ text: t.common.refresh, content: <WorkbuddyRefreshButton variant="card" /> }] : [];
       const settingsLine = balance ? [{ text: available.openSettings, content: <BalanceSettingsLink /> }] : [];
       const links = editions.map((edition) => ({
         text: named ? t.agent.usage.viewCreditsOf[edition] : t.agent.usage.viewCredits,
         content: <CreditsLink edition={edition} inCard named={named} />,
       }));
-      return [{ text: name }, ...planLine, ...leftLines, ...usedLines, ...settingsLine, ...hintLine, ...links];
+      return [{ text: name }, ...planLine, ...leftLines, ...usedLines, ...refreshLine, ...settingsLine, ...hintLine, ...links];
     }
     const text = t.agent.usage;
     const rows = usageRows(line.usage, {

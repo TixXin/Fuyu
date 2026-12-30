@@ -14,6 +14,8 @@ export const CLAUDE_USAGE_RING_SIZE = 24;
 export const CLAUDE_USAGE_GAUGE_WIDTH = CLAUDE_USAGE_RING_SIZE + 6;
 export const HOVER_ONLY_ITEM_ID = "usage:hover";
 export const HOVER_ONLY_HINT = "usage.hover";
+export const WORKBUDDY_ITEM_ID = "usage:workbuddy";
+export const WORKBUDDY_HINT = "usage.workbuddy";
 
 export const USAGE_COLORS = {
   normal: "var(--usage-claude)",
@@ -60,8 +62,14 @@ export function shownHoverProviders(settings: Record<string, unknown>): HoverUsa
   return HOVER_USAGE_PROVIDERS.filter(({ id, defaultOn }) => (typeof settings[id] === "boolean" ? settings[id] : defaultOn));
 }
 
+export const WORKBUDDY_PROVIDER: HoverUsageProvider = HOVER_USAGE_PROVIDERS[0];
+
+export function showsWorkbuddyItem(settings: Record<string, unknown>): boolean {
+  return settings.workbuddy === true;
+}
+
 export function needsHoverOnlyGauge(settings: Record<string, unknown>): boolean {
-  return shownUsageProviders(settings).length === 0 && shownHoverProviders(settings).length > 0;
+  return shownUsageProviders(settings).length === 0 && shownHoverProviders(settings).some((provider) => provider.id !== "workbuddy");
 }
 
 export function isUsageStale(usage: AgentUsage | null, now: number) {

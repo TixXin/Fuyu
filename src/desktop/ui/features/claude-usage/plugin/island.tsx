@@ -20,6 +20,8 @@ import {
   USAGE_PROVIDERS,
   usageHint,
   usageItemId,
+  WORKBUDDY_HINT,
+  WORKBUDDY_PROVIDER,
   type UsageProvider,
 } from "../usageRing";
 import { useHoverUsages } from "../useHoverUsages";
@@ -59,7 +61,7 @@ function UsageGaugeSlot({ provider, listenIslandHover }: { provider: UsageProvid
   const hovered = useHovered(listenIslandHover);
   const raw = useBuiltinConfig(OWNER);
   const [{ show }] = useUsageConfig();
-  const hoverProviders = useMemo(() => shownHoverProviders(raw), [raw]);
+  const hoverProviders = useMemo(() => shownHoverProviders(raw).filter((hp) => hp.id !== "workbuddy"), [raw]);
   const { items, now, refresh, askBalance } = useHoverUsages(hoverProviders);
   const extraLines = useMemo(
     () => hoverProviders.flatMap((hp) => hoverProviderLines(items[hp.id], hp, now, t.claudeUsage)),
@@ -80,8 +82,15 @@ function UsageGaugeSlot({ provider, listenIslandHover }: { provider: UsageProvid
 function HoverOnlyGaugeSlot({ listenIslandHover }: GaugeContext) {
   const hovered = useHovered(listenIslandHover);
   const raw = useBuiltinConfig(OWNER);
-  const hoverProviders = useMemo(() => shownHoverProviders(raw), [raw]);
+  const hoverProviders = useMemo(() => shownHoverProviders(raw).filter((hp) => hp.id !== "workbuddy"), [raw]);
   return <HoverOnlyUsageGauge providers={hoverProviders} islandHovered={hovered} />;
+}
+
+const WORKBUDDY_PROVIDERS = [WORKBUDDY_PROVIDER] as const;
+
+function WorkbuddyGaugeSlot({ listenIslandHover }: GaugeContext) {
+  const hovered = useHovered(listenIslandHover);
+  return <HoverOnlyUsageGauge providers={WORKBUDDY_PROVIDERS} islandHovered={hovered} dataProvider="workbuddy" accentColor={WORKBUDDY_PROVIDER.color} />;
 }
 
 function CompactUsageBarSlot({ listenIslandHover }: GaugeContext) {
@@ -119,6 +128,19 @@ const GAUGE_ITEMS = new Map<string, SlotInput<GaugeContext, IslandCollapsedMeta<
       component: usageGauge(provider),
     },
   ]),
+  [
+    "usage:workbuddy",
+    {
+      id: "usage:workbuddy",
+      order: 70,
+      group: "gauges",
+      width: CLAUDE_USAGE_GAUGE_WIDTH,
+      hideable: true,
+      label: (t) => t.settings.collapsedItems.item.usage(WORKBUDDY_PROVIDER.name),
+      shown: ({ hints }) => hints.has(WORKBUDDY_HINT),
+      component: WorkbuddyGaugeSlot,
+    },
+  ],
   [
     HOVER_ONLY_ITEM_ID,
     {

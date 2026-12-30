@@ -10,9 +10,11 @@ import "./ClaudeUsageGauge.css";
 type HoverOnlyUsageGaugeProps = {
   providers: readonly HoverUsageProvider[];
   islandHovered?: boolean;
+  dataProvider?: string;
+  accentColor?: string;
 };
 
-export function HoverOnlyUsageGauge({ providers, islandHovered = true }: HoverOnlyUsageGaugeProps) {
+export function HoverOnlyUsageGauge({ providers, islandHovered = true, dataProvider = "hover", accentColor }: HoverOnlyUsageGaugeProps) {
   const t = useTranslation();
   const { items, now, refresh, askBalance } = useHoverUsages(providers);
   const lines = useMemo(
@@ -26,14 +28,14 @@ export function HoverOnlyUsageGauge({ providers, islandHovered = true }: HoverOn
       <button
         className="claude-usage-gauge"
         type="button"
-        data-provider="hover"
+        data-provider={dataProvider}
         aria-label={label}
         onClick={(event) => {
           event.stopPropagation();
           refresh();
         }}
       >
-        <Gauge size={14} strokeWidth={2.1} aria-hidden="true" />
+        <Gauge size={14} strokeWidth={2.1} color={accentColor} aria-hidden="true" />
       </button>
     </IslandHoverCard>
   );
