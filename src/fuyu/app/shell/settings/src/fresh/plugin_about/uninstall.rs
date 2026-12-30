@@ -120,7 +120,7 @@ impl FreshSettings {
                 this.uninstalls.pending.remove(&id);
                 this.busy.remove(&id);
                 cx.notify();
-                if this.uninstalls.next == number {
+                if this.uninstalls.next == number || result.is_err() {
                     this.report_uninstall(&request, parent, result, window, cx);
                 }
             });
@@ -136,16 +136,6 @@ impl FreshSettings {
         cx: &mut Context<Self>,
     ) {
         let id = request.expected.id();
-        let returned = match self.known.switches.current_for(&request.expected) {
-            Ok(_) => false,
-            Err(SwitchError::NotInstalled) if !self.known.facts.has_plugin(id) => {
-                self.arrive.visit == request.visit + 1 && parent == Some(self.at.as_ref())
-            }
-            Err(_) => return,
-        };
-        if !request.here(self) && !returned {
-            return;
-        }
         let lang = Theme::of(cx).lang;
         if let Err(error) = result {
             let why = match error {
@@ -154,6 +144,16 @@ impl FreshSettings {
                 _ => Word::UninstallUnknown,
             };
             self.say_problem_of(&request.target, Word::NotDone, why.text(lang), cx);
+            return;
+        }
+        let returned = match self.known.switches.current_for(&request.expected) {
+            Ok(_) => false,
+            Err(SwitchError::NotInstalled) if !self.known.facts.has_plugin(id) => {
+                self.arrive.visit == request.visit + 1 && parent == Some(self.at.as_ref())
+            }
+            Err(_) => return,
+        };
+        if !request.here(self) && !returned {
             return;
         }
         self.shelf.uninstalled(id);
