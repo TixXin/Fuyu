@@ -2,6 +2,8 @@ use gpui::EntityId;
 
 use super::Page;
 
+mod order;
+
 #[cfg(test)]
 mod tests;
 
