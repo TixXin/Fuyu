@@ -102,7 +102,7 @@ impl FreshSettings {
                 entry.values.blocks.iter().any(|block| block.id == id && matches!(block.kind, BlockKind::View | BlockKind::Preview))
             });
             if drawn {
-                self.turn(plugin.to_owned(), true, cx);
+                self.start(plugin, cx);
             } else {
                 self.run_block(key, window, cx);
             }

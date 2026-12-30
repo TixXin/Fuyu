@@ -14,7 +14,7 @@ use app_kit::{Lang, Size, Theme, Tone, button::Button, text::Text};
 use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div};
 
 use super::{FreshSettings, views::say};
-use crate::{Card, Word, fresh::{known::Known, try_update::TryUpdate}};
+use crate::{Card, Word, fresh::{known::Known, pages, try_update::TryUpdate}};
 
 pub(super) use message::UNKNOWN;
 pub(in crate::fresh) use control::Switch;
@@ -196,7 +196,12 @@ impl FreshSettings {
                 this.shelf.switching.pending.remove(&id);
                 this.busy.remove(&id);
                 if request.place == Place::of(this) && this.shelf.switching.next == number {
-                    this.shelf.switching.report = Some(Report::received(number, request, result, &this.known));
+                    let report = Report::received(number, request, result, &this.known);
+                    if let Err(why) = report.result && pages::plugin_of(&this.at).is_some() {
+                        let lang = Theme::of(cx).lang;
+                        this.say_problem(Word::NotDone, &say(lang, message::error(why)), cx);
+                    }
+                    this.shelf.switching.report = Some(report);
                 }
                 cx.notify();
             });
@@ -229,8 +234,12 @@ impl FreshSettings {
             .child(close).into_any_element())
     }
 
-    pub(in crate::fresh) fn turn(&mut self, _plugin: String, _on: bool, cx: &mut Context<Self>) {
+    pub(in crate::fresh) fn start(&mut self, plugin: &str, cx: &mut Context<Self>) {
         let lang = Theme::of(cx).lang;
+        let request = self.known.facts.card(plugin).and_then(|card| Switch::new(self, card, lang).start());
+        if let Some(request) = request {
+            return self.apply_switch(request, cx);
+        }
         let hint = say(lang, ("请在插件列表里确认来源，再用卡片上的开关。", "Check the source in Plugins and use the switch on its card."));
         self.say_problem(Word::NotDone, &hint, cx);
     }
