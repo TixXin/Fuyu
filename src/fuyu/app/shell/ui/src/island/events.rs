@@ -547,7 +547,7 @@ impl Island {
     }
 
     fn ask_keyboard(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_hidden() || self.waiting_for_mount() {
+        if self.is_hidden() || self.waiting_for_mount() || (self.keyboard.is_away() && ask == Ask::First(Reason::Hover)) {
             return;
         }
         let Some(seat) = &self.seat else {
