@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
-use app_kernel::{Kernel, Listening};
+use app_kernel::Listening;
 use app_kit::{Live, slider::SlideId};
 use app_render::{DriveValue, Page};
 use fuyu_api::{Caller, LiveValue, Point};
@@ -10,11 +10,13 @@ use gpui::{App, Entity, WeakEntity};
 
 use super::bridge::{At, Bridge, Msg};
 
+mod owner;
 mod queue;
 #[cfg(test)]
 mod tests;
 
-use queue::{Input, Pending};
+use owner::{Owner, Owners};
+use queue::{Input, Pending, Slide};
 
 const AUDIO: &str = "audio.volume";
 const SCREEN: &str = "screen.brightness";
@@ -56,7 +58,8 @@ fn reading(value: LiveValue) -> Option<Live> {
 struct Watcher {
     page: WeakEntity<Page>,
     binding: u64,
-    slides: HashMap<SlideId, Arc<str>>,
+    owner: Option<Owner>,
+    slides: HashMap<SlideId, Slide>,
 }
 
 #[derive(Default)]
@@ -69,11 +72,12 @@ struct Source {
 }
 
 impl Source {
-    fn watch(&mut self, at: &At, page: &Entity<Page>, binding: u64) -> bool {
-        if self.watchers.get(at).is_some_and(|watcher| watcher.page.entity_id() == page.entity_id()) {
+    fn watch(&mut self, at: &At, page: &Entity<Page>, binding: u64, owner: Option<Owner>) -> bool {
+        if let Some(watcher) = self.watchers.get_mut(at).filter(|watcher| watcher.page.entity_id() == page.entity_id()) {
+            watcher.owner = owner;
             return false;
         }
-        self.watchers.insert(at.clone(), Watcher { page: page.downgrade(), binding, slides: HashMap::new() });
+        self.watchers.insert(at.clone(), Watcher { page: page.downgrade(), binding, owner, slides: HashMap::new() });
         true
     }
 
@@ -102,6 +106,7 @@ impl Source {
 #[derive(Default)]
 pub(super) struct Bindings {
     channels: HashMap<Key, Source>,
+    owners: Owners,
     clock: u64,
     pending: HashMap<Key, Pending>,
 }
@@ -130,7 +135,7 @@ impl Bindings {
         self.pending.retain(|_, queue| queue.retain(|input| input.at.plugin != *plugin));
     }
 
-    fn changed(&mut self, channel: &Key, cx: &mut App) {
+    fn changed(&mut self, channel: &Key, was_writable: bool, cx: &mut App) {
         let Some(source) = self.channels.get_mut(channel) else { return };
         if source.writable().is_none() {
             for watcher in source.watchers.values_mut() {
@@ -141,6 +146,11 @@ impl Bindings {
             }
         }
         source.show(&channel.1, cx);
+        if channel.0.is_empty() && !was_writable && source.writable().is_some() {
+            for page in source.watchers.values().filter_map(|watcher| watcher.page.upgrade()) {
+                self.owners.remember(&page, &channel.1, cx);
+            }
+        }
     }
 }
 
@@ -154,21 +164,32 @@ impl Bridge {
     }
 
     pub(super) fn bind(&self, at: &At, page: &Entity<Page>, cx: &mut App) {
-        let Some(kernel) = self.kernel().filter(|_| self.active(at)) else { return };
+        let Some(kernel) = self.kernel() else { return };
+        let active = self.active(at);
         let names = page.read(cx).channels();
         let mut bindings = self.bindings.borrow_mut();
-        bindings.retain(at, &names);
+        if active {
+            bindings.retain(at, &names);
+        }
+        let captured = std::cell::OnceCell::new();
         for name in names {
+            let system = matches!(name.as_str(), AUDIO | SCREEN);
+            let owner = if system {
+                bindings.owners.bind(page, &name, cx, || captured.get_or_init(|| Owner::capture(&kernel, at)).clone())
+            } else {
+                None
+            };
+            if !active { continue; }
             let channel = key(&at.plugin, &name);
             bindings.clock += 1;
             let generation = bindings.clock;
             let source = bindings.channels.entry(channel).or_default();
-            let rebound = source.watch(at, page, generation);
+            let rebound = source.watch(at, page, generation, owner);
             if let Some(watcher) = source.watchers.get_mut(at) && !watcher.slides.is_empty() {
                 let writers = page.read(cx).writers();
-                watcher.slides.retain(|_, writer| writers.accepts(writer));
+                watcher.slides.retain(|_, slide| writers.accepts(&slide.writer));
             }
-            if source.listening.is_none() && matches!(name.as_str(), AUDIO | SCREEN) {
+            if source.listening.is_none() && system {
                 source.generation = generation;
                 let inbox = self.inbox.clone();
                 let send = move |name, value, writable| {
@@ -186,7 +207,11 @@ impl Bridge {
             }
             let live = source.now.clone().unwrap_or_else(unknown);
             page.update(cx, |page, cx| page.bind_live(&name, live, rebound, cx));
+            if system && source.writable().is_some() {
+                bindings.owners.remember(page, &name, cx);
+            }
         }
+        if !active { return; }
         let writers = page.read(cx).writers();
         bindings.pending.retain(|_, queue| {
             queue.retain(|input| input.finished || input.at != *at || writers.accepts(&input.writer))
@@ -231,7 +256,7 @@ impl Bridge {
         }
         let source = bindings.channels.entry(channel.clone()).or_default();
         if source.put(seq, value) {
-            bindings.changed(&channel, cx);
+            bindings.changed(&channel, false, cx);
         }
     }
 
@@ -246,36 +271,38 @@ impl Bridge {
             read_only: !level.writable,
             ..Live::number(f64::from(value))
         });
+        let was_writable = source.writable().is_some();
         source.now = Some(live.unwrap_or_else(unknown));
-        bindings.changed(&channel, cx);
+        bindings.changed(&channel, was_writable, cx);
     }
 
     pub(super) fn drive(&self, at: &At, writer: Arc<str>, value: DriveValue, final_value: bool, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let channel = key(&at.plugin, &writer);
         let Some(input) = self.input(at, &channel, writer, value, final_value, cx) else { return };
-        if input.finished && !channel.0.is_empty() {
+        if channel.0.is_empty() {
+            self.queue(channel, input, cx, write);
+        } else if input.finished {
             self.bindings.borrow_mut().pending.remove(&channel);
             kernel.drive(&at.plugin, channel.1, input.value, true);
-            return;
+        } else {
+            let kernel = Arc::downgrade(&kernel);
+            self.queue(channel, input, cx, async move |channel: &Key, input: Input| {
+                let Some(kernel) = kernel.upgrade() else { return false };
+                kernel.drive(&channel.0, channel.1.clone(), input.value, input.finished);
+                true
+            });
         }
-        let kernel = Arc::downgrade(&kernel);
-        self.queue(channel, input, cx, async move |channel: &Key, input: Input| {
-            let Some(kernel) = kernel.upgrade() else { return false };
-            write(&kernel, channel, input).await
-        });
     }
 }
 
-async fn write(kernel: &Kernel, channel: &Key, input: Input) -> bool {
+async fn write(channel: &Key, input: Input) -> bool {
+    let Some(kernel) = input.owner.as_ref().and_then(Owner::kernel) else { return false };
     let level = input.value.clamp(0.0, 1.0) as f32;
     let caller = Caller::new().with_by_user(true);
     match channel.1.as_str() {
         AUDIO => kernel.service::<AudioV1>().set_volume(caller, SetVolume::new(level).with_from(input.from)).await.is_ok(),
         SCREEN => kernel.service::<ScreenV1>().set_brightness(caller, SetBrightness::new(level)).await.is_ok(),
-        _ => {
-            kernel.drive(&channel.0, channel.1.clone(), input.value, input.finished);
-            true
-        }
+        _ => false,
     }
 }
