@@ -1,3 +1,5 @@
+mod owner;
+
 use std::{rc::Rc, sync::{Arc, atomic::Ordering}};
 
 use app_kernel::{News, Patience, Why};
@@ -137,13 +139,22 @@ impl Rig {
         cx.update(|cx| self.bridge.feed(self.island, cx));
     }
 
-    fn flush(&self, cx: &mut TestAppContext) {
-        cx.run_until_parked();
+    fn sync(&self) {
         for plugin in [A, B] {
             if self.world.kernel.status(plugin) == Some(Status::Running) {
                 self.runtime.block_on(self.world.kernel.command(plugin, "sync", None)).unwrap();
             }
         }
+    }
+
+    fn flush(&self, cx: &mut TestAppContext) {
+        cx.run_until_parked();
+        if !self.bridge.refresh.borrow().resume.receipts.is_empty() {
+            self.sync();
+            cx.run_until_parked();
+            assert!(self.bridge.refresh.borrow().resume.receipts.is_empty());
+        }
+        self.sync();
         cx.run_until_parked();
     }
 
