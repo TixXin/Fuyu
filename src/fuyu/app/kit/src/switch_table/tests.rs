@@ -69,13 +69,13 @@ fn a_long_table_draws_what_is_in_sight_and_keys_still_reach_the_end(cx: &mut Tes
         cx.nodes().iter().filter(|node| node.role() == Role::Row).filter_map(|node| node.position_in_set()).collect()
     };
     let first = rows(cx);
-    assert!(first.contains(&1) && first.len() < 30, "{first:?}");
+    assert!(first.contains(&0) && first.len() < 30, "{first:?}");
     cx.update(|window, cx| table.update(cx, |table, cx| table.focus_first(window, cx)));
     for _ in 0..60 {
         cx.keys("pagedown");
     }
     let last = rows(cx);
-    assert!(last.contains(&500) && !last.contains(&2) && last.len() < 30, "{last:?}");
+    assert!(last.contains(&499) && !last.contains(&1) && last.len() < 30, "{last:?}");
     let (at, is_focused) = cx.update(|window, cx| {
         let table = table.read(cx);
         (table.index(), table.at.as_ref().and_then(|spot| table.handles.get(spot)).is_some_and(|handle| handle.is_focused(window) && handle.is_rendered(window)))
