@@ -93,6 +93,13 @@ impl Harness for Server {
         Box::pin(self.cards_of(plugin, cards))
     }
 
+    fn describe(&self, caller: Caller, about: fuyu_contracts_agents::harness::About) -> Reply<'_, ()> {
+        if let Some(plugin) = caller.plugin() {
+            self.handle.post(Act::About(plugin.to_owned(), about));
+        }
+        Box::pin(std::future::ready(Ok(())))
+    }
+
     fn answered(&self, caller: Caller, answered: Answered) -> Reply<'_, ()> {
         if let Some(plugin) = caller.plugin() {
             self.heard(plugin, answered);

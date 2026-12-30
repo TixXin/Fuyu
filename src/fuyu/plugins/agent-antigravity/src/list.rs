@@ -75,47 +75,9 @@ impl<'de, V: Deserialize<'de>> Deserialize<'de> for Table<V> {
     }
 }
 
-#[derive(Default, Serialize)]
-pub struct Set(Vec<String>);
-
-impl Set {
-    pub fn contains(&self, id: &str) -> bool {
-        self.0.binary_search_by(|known| known.as_str().cmp(id)).is_ok()
-    }
-
-    pub fn insert(&mut self, id: String) {
-        if let Err(at) = self.0.binary_search(&id) {
-            self.0.insert(at, id);
-        }
-    }
-
-    pub fn remove(&mut self, id: &str) -> bool {
-        let at = self.0.binary_search_by(|known| known.as_str().cmp(id)).ok();
-        at.map(|at| self.0.remove(at)).is_some()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) {
-        self.0.retain(|id| keep(id));
-    }
-}
-
-impl<'de> Deserialize<'de> for Set {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut set = Self::default();
-        for id in Vec::<String>::deserialize(deserializer)? {
-            set.insert(id);
-        }
-        Ok(set)
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
 
     use super::*;
 
@@ -129,12 +91,5 @@ mod tests {
         new.insert("a".to_owned(), "4".to_owned());
         new.retain(|key| key != "b");
         assert_eq!(serde_json::to_string(&new).unwrap(), r#"{"a":"4","c":"x"}"#);
-
-        let stored = r#"["b","a","b"]"#;
-        let old: BTreeSet<String> = serde_json::from_str(stored).unwrap();
-        let mut new: Set = serde_json::from_str(stored).unwrap();
-        assert_eq!(serde_json::to_string(&new).unwrap(), serde_json::to_string(&old).unwrap());
-        new.insert("a".to_owned());
-        assert!(new.contains("a") && new.remove("a") && !new.remove("a") && !new.is_empty());
     }
 }

@@ -1,30 +1,24 @@
-mod approve;
 mod borrowed;
 mod card;
 mod crew;
 mod desk;
-mod detail;
 mod files;
 mod harness;
 mod hook;
 pub mod hookfile;
 mod host;
-mod jumps;
-mod links;
 mod map;
 mod mask;
 mod old;
 pub mod record;
 mod report;
 mod scan;
-mod seen;
 mod sessions;
 mod state;
 mod toml_lines;
 mod toml_tree;
 mod transcript;
 mod upkeep;
-mod view;
 
 pub use card::Verdict;
 pub use crew::{named, overall, there};
@@ -33,6 +27,11 @@ pub use toml_tree::toml_table;
 pub use files::{CHANGED, Found, RETRIES, SET_ASIDE, config_file, edit, read, set_aside, undo};
 pub use harness::{Desktop, Harness, HookContext, Uninstall};
 pub use hook::{Body, renamed};
+
+/// Text from an agent, made safe to show.
+pub mod text {
+    pub use crate::hook::{cut, first_line, folder_name, replaces, shown, tool_text};
+}
 pub use scan::{Chat, Recorded, Stamp, TAIL, base_name, files, folders, head, lines, look, said, tail, timestamp, tool_line};
 pub use toml_lines::{Quote, heading};
 pub use transcript::{CHUNK, page};

@@ -16,15 +16,14 @@ use crate::map::Map;
 use crate::{
     harness::Harness,
     hook::{Body, first_line},
-    seen,
     sessions::{self, DETAIL, PROMPT, TITLE},
-    view::STALE_MS,
 };
 
 /// How far back a conversation is still listed.
 pub const WINDOW_MS: u64 = 24 * 3_600_000;
 /// The most bytes read from the end of a file.
 pub const TAIL: u64 = 256 << 10;
+const STALE_MS: u64 = 30 * 60_000;
 const LIMIT: usize = 50;
 const TELLING: [&str; 8] = ["command", "file_path", "target_file", "path", "pattern", "url", "query", "description"];
 
@@ -225,13 +224,7 @@ pub(crate) async fn scan<H: Harness>(
 }
 
 /// Puts what the records say into the list. What a hook said later stays.
-pub(crate) fn merge(
-    list: &mut Vec<Session>,
-    replies: &mut Map<String>,
-    cleared: &Map<u64>,
-    found: Vec<Recorded>,
-    now: u64,
-) {
+pub(crate) fn merge(list: &mut Vec<Session>, found: Vec<Recorded>, now: u64) {
     for one in found {
         if one.id.is_empty() {
             continue;
@@ -243,8 +236,7 @@ pub(crate) fn merge(
         let (at, newer) = match list.iter().position(|session| session.id == one.id) {
             Some(at) => (at, one.at_ms > list[at].updated_ms),
             None => {
-                let old = now.saturating_sub(one.at_ms) >= WINDOW_MS;
-                if old || cleared.get(&one.id).is_some_and(|cleared| one.at_ms <= *cleared) {
+                if now.saturating_sub(one.at_ms) >= WINDOW_MS {
                     continue;
                 }
                 list.push(Session::new(one.id.clone()).with_started_ms(one.at_ms));
@@ -294,7 +286,7 @@ pub(crate) fn merge(
             session.turn_ms = one.turn_ms;
         }
         if !one.reply.trim().is_empty() {
-            replies.insert(one.id, seen::ending(&one.reply));
+            session.reply_end = sessions::ending(&one.reply);
         }
     }
     sessions::trim(list);

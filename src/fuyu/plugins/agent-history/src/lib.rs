@@ -14,8 +14,8 @@ use fuyu_contracts_agents::{
     jump::{Goto, Landed},
 };
 use fuyu_contracts_island::{IslandV1, Settings as IslandSettings};
-use fuyu_plugin::api::{Caller, Edit};
-use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts, Watch};
+use fuyu_plugin::api::{BoxFuture, Caller, Edit, SettingsOptions, SettingsQuery};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, SettingsContext, Surface, Texts, Watch};
 use fuyu_system_base::timer::{Due, Now, TimerV1};
 use serde::{Deserialize, Serialize};
 
@@ -172,6 +172,27 @@ impl AgentHistory {
         out
     }
 
+    pub fn name_of(&self, provider: &str) -> String {
+        let newest = self.days.values().rev().flat_map(BTreeMap::values);
+        let named = newest.into_iter().find(|record| record.provider == provider && !record.provider_name.is_empty());
+        named.map_or_else(|| agents::provider_label(provider).to_owned(), |record| record.provider_name.clone())
+    }
+
+    fn agent_options(&self, chosen: &[String]) -> Vec<serde_json::Value> {
+        let mut providers: Vec<&str> = Vec::new();
+        let seen = self.days.values().flat_map(BTreeMap::values).map(|record| record.provider.as_str());
+        for provider in seen.chain(chosen.iter().map(String::as_str)) {
+            if !provider.is_empty() && !providers.contains(&provider) {
+                providers.push(provider);
+            }
+        }
+        let option = |provider: &str| {
+            let name = self.name_of(provider);
+            serde_json::json!({ "value": provider, "zh": name, "en": name })
+        };
+        providers.into_iter().map(option).collect()
+    }
+
     pub fn providers_in(&self, records: &[&Record]) -> Vec<String> {
         let mut set = BTreeSet::new();
         for record in records {
@@ -266,6 +287,17 @@ impl Plugin for AgentHistory {
         } else {
             self.screen.note = None;
         }
+    }
+
+    fn settings_options(
+        &self,
+        query: SettingsQuery,
+        cx: SettingsContext<'_, Act>,
+    ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
+        let chosen = cx.settings().get("excludedProviders").cloned().unwrap_or_default();
+        let chosen: Vec<String> = serde_json::from_value(chosen).unwrap_or_default();
+        let items = self.agent_options(&chosen);
+        Box::pin(std::future::ready(Ok(SettingsOptions { key: query.key, items })))
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {

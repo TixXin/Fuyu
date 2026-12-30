@@ -28,20 +28,13 @@ fuyu-system-base.workspace = true
 id = "@fuyu/agent-droid"
 title = { zh = "Droid", en = "Droid" }
 summary = { zh = "在岛上看 Droid 的会话、答它的审批", en = "See Droid sessions on the island and answer its approvals" }
+part_of = "@fuyu/agents"
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["droid", "factory", "agent", "approval", "审批", "会话"]
-uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1", "legacy/v1"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1"]
 hooks = ["droid"]
 start_if = ["~/.factory", "$FACTORY_HOME", "setting:configDir"]
-
-points = [
-  { kind = "island.page/v2", id = "sessions", title = { zh = "Droid", en = "Droid" } },
-  { kind = "island.collapsed/v2", id = "status", title = { zh = "Droid 状态", en = "Droid status" } },
-  { kind = "island.banner/v2", id = "approval", title = { zh = "审批", en = "Approvals" } },
-  { kind = "island.banner/v2", id = "approval-next", title = { zh = "下一张审批", en = "Next approval" } },
-  { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
-]
 
 settings = [
   { key = "doneNotice", kind = "toggle", title = { zh = "做完时提醒", en = "Notify when a turn ends" }, default = true },

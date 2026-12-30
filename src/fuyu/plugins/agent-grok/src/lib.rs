@@ -57,6 +57,10 @@ impl Harness for GrokCli {
     const APPROVES: bool = false;
     const RECORDS: &'static str = "sessions";
 
+    fn name(_agent: &str) -> &'static str {
+        "Grok CLI"
+    }
+
     fn body(text: &str) -> Option<Body> {
         let mut object = renamed(text, &NAMES)?;
         if object.get("hook_event_name").and_then(Value::as_str) == Some("StopCancelled") {

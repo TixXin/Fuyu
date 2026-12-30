@@ -53,6 +53,10 @@ impl Harness for CopilotCli {
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
     const RECORDS: &'static str = "session-state";
 
+    fn name(_agent: &str) -> &'static str {
+        "GitHub Copilot CLI"
+    }
+
     fn body(text: &str) -> Option<Body> {
         let mut object = renamed(text, &NAMES)?;
         let written = object.get("tool_input").and_then(Value::as_str).and_then(|input| serde_json::from_str(input).ok());

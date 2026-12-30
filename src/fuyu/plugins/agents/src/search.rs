@@ -77,7 +77,7 @@ fn item(env: &Env, session: &Session) -> Option<Item> {
     if id.chars().count() > ID {
         return None;
     }
-    let agent = label(&session.agent);
+    let agent = jump::agent_name(session);
     let folder = folder_name(&session.folder);
     let title = Some(jump::shown_title(session))
         .filter(|title| !title.is_empty())

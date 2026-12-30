@@ -66,7 +66,7 @@ pub trait Harness: Default + 'static {
     const TRUST_NOTE: bool = false;
     /// A tool result can arrive after the turn ended and must not reopen it.
     const LATE_RESULTS: bool = false;
-    /// A card also shows the reason the agent gives for the request.
+    /// The request says in its `description` why the agent asks.
     const SHOWS_REASON: bool = false;
     /// The agent rewrites the file with the hooks itself: look at it again when a session starts.
     const REWRITES_CONFIG: bool = false;
@@ -74,8 +74,7 @@ pub trait Harness: Default + 'static {
     const LINKS: bool = false;
     /// Hooks carry an `agent_id` for subagents that run under the parent session.
     const SUBAGENTS: bool = false;
-    /// Its permission requests are answered on a card. Without it the page and the strip only say
-    /// that a session waits.
+    /// Its permission requests are answered on a card. Without it a session only says that it waits.
     const APPROVES: bool = true;
     /// The folder under [`Harness::folder`] that holds what it records of its conversations; empty
     /// reads none.
@@ -92,11 +91,8 @@ pub trait Harness: Default + 'static {
     /// `{"reply":"once"|"reject","message"?}` or `{"answers":[[…]]}`.
     const OWN_ANSWERS: bool = false;
 
-    /// What one of [`Harness::AGENTS`] is called; the words get it as `{name}`.
-    fn name(agent: &str) -> &'static str {
-        let _ = agent;
-        ""
-    }
+    /// What people call one of [`Harness::AGENTS`], or [`Harness::AGENT`].
+    fn name(agent: &str) -> &'static str;
 
     /// What one hook call said, in the names Claude Code uses.
     fn body(text: &str) -> Option<Body> {

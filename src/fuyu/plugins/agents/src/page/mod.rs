@@ -67,6 +67,7 @@ impl UndoState {
 pub struct Screen {
     pub server: Option<Arc<Server>>,
     open: Option<reading::Open>,
+    joined: bool,
     archived: bool,
     visible: bool,
     boxes: u64,
@@ -156,9 +157,22 @@ impl Agents {
 
     pub(crate) fn view_page(&self, env: &Env) -> Node {
         match &self.screen.open {
+            _ if self.screen.joined => self.joined_page(env),
             Some(open) => self.view_session(open, env),
             None => view::page(self, env),
         }
+    }
+
+    pub(crate) fn screen_joined(&mut self, on: bool) {
+        self.screen.joined = on;
+    }
+
+    pub(crate) fn screen_problem(&mut self, words: String, tone: Tone) {
+        self.screen.problem = Some((words, tone));
+    }
+
+    pub(crate) fn said_by_phone(&self, phone: &str, tool: &str, cx: &mut Cx<Act>) {
+        show_banner(cx.tf("card.byPhone", &[("phone", &phone), ("tool", &tool)]), Tone::Accent, cx);
     }
 
     pub(crate) fn view_rows(&self, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
@@ -271,7 +285,7 @@ impl Agents {
             let Some(session) = self.session_of(&key) else { continue };
             if first_title.is_empty() {
                 let raw = jump::shown_title(session).trim();
-                first_title = if raw.is_empty() { crate::label(&session.agent) } else { raw }.to_owned();
+                first_title = if raw.is_empty() { jump::agent_name(session) } else { raw }.to_owned();
             }
             self.book.archive(&key);
             archived.push(key);
