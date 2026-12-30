@@ -62,11 +62,11 @@ async fn a_plain_press_cannot_use_a_seal_an_empty_action_or_a_neighbour() {
 #[tokio::test]
 async fn body_and_plain_presses_made_while_the_book_is_busy_are_delivered_afterwards() {
     for runtime in [Rust, Node] {
-        let (kernel, mut unit, mut mail) = setup(runtime);
-        let _author = running(&mut unit);
-        let placed = publish(&unit, &surface(), &view());
-        let package = owner(&kernel, &unit);
         for body in [true, false] {
+            let (kernel, mut unit, mut mail) = setup(runtime);
+            let _author = running(&mut unit);
+            let placed = publish(&unit, &surface(), &view());
+            let package = owner(&kernel, &unit);
             let receipt = {
                 let _book = lock(&kernel.0.book);
                 if body {
