@@ -175,7 +175,7 @@
             </span>
           </div>
           <div class="todo-island-row todo-island-row--active todo-island-row--reorderable" data-todo-id="t1" role="listitem">
-            <button aria-label="拖动排序：整理曜石主题岛内各页配色与描边" class="todo-island-row__grip" type="button">
+            <button aria-label="拖动排序：整理曜石主题岛内各页配色与描边" class="todo-island-row__grip" data-window-drag="false" type="button">
               <svg aria-hidden="true" class="lucide lucide-grip-vertical" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
             <button aria-label="完成：整理曜石主题岛内各页配色与描边" aria-pressed="false" class="todo-island-row__check" type="button"></button>
@@ -211,7 +211,7 @@
             </span>
           </div>
           <div class="todo-island-row todo-island-row--reorderable" data-todo-id="t2" role="listitem">
-            <button aria-label="拖动排序：核对浅色与液态玻璃对比度" class="todo-island-row__grip" type="button">
+            <button aria-label="拖动排序：核对浅色与液态玻璃对比度" class="todo-island-row__grip" data-window-drag="false" type="button">
               <svg aria-hidden="true" class="lucide lucide-grip-vertical" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
             <button aria-label="完成：核对浅色与液态玻璃对比度" aria-pressed="false" class="todo-island-row__check" type="button"></button>
@@ -239,7 +239,7 @@
             </button>
           </div>
           <div class="todo-island-row todo-island-row--done todo-island-row--reorderable" data-todo-id="t3" role="listitem">
-            <button aria-label="拖动排序：补齐回归页与快照" class="todo-island-row__grip" type="button">
+            <button aria-label="拖动排序：补齐回归页与快照" class="todo-island-row__grip" data-window-drag="false" type="button">
               <svg aria-hidden="true" class="lucide lucide-grip-vertical" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5714285714285716" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
             </button>
             <button aria-label="标记未完成：补齐回归页与快照" aria-pressed="true" class="todo-island-row__check" type="button">
@@ -1223,10 +1223,16 @@
               </button>
             </div>
             <span class="feed-tools">
-              <button aria-label="全部已读" class="feed-button inbox-layout__read-all" type="button">
+              <button aria-label="全部已读" class="feed-button feed-tool-button inbox-layout__read-all" data-window-drag="false" title="全部已读" type="button">
                 <svg aria-hidden="true" class="lucide lucide-check-check" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
-                <span>
+                <span class="feed-tool-button__label">
                   全部已读
+                </span>
+              </button>
+              <button aria-label="刷新" class="feed-button feed-tool-button" data-window-drag="false" title="刷新" type="button">
+                <svg aria-hidden="true" class="lucide lucide-refresh-cw" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="feed-tool-button__label">
+                  刷新
                 </span>
               </button>
               <button aria-expanded="false" aria-haspopup="menu" aria-label="消息页布局：统一收件箱" class="island-view-pill feed-layout-pill" data-window-drag="false" title="消息页布局：统一收件箱" type="button">

@@ -20,8 +20,9 @@ use super::session_process::running_sessions_in;
 use super::session_files;
 use super::session_records;
 use super::sessions::{
-    claude_turn_started_at, codex_originator, codex_user_prompt, expire_stale_background, parse_claude_tail,
-    parse_codex_meta, parse_codex_tail, record_cwd, session_phase, AgentSessionSummary, SessionTail, TurnState,
+    claude_turn_started_at, codex_originator, codex_source, codex_user_prompt, expire_stale_background,
+    is_codex_exec, parse_claude_tail, parse_codex_meta, parse_codex_tail, record_cwd, session_phase,
+    AgentSessionSummary, SessionTail, TurnState,
 };
 use super::snapshot::{current_unix_millis, system_time_to_unix_millis};
 use super::title::{codex_thread_name, folder_title, user_prompt_in_record};
@@ -106,10 +107,13 @@ fn scan(
             if let Some((mut summary, state)) =
                 cache.summary(provider, &path, modified, codex_index.as_deref(), now)
             {
+                let mut codex_exec = false;
                 match provider {
                     "codex" => {
                         let thread = threads.iter().find(|thread| thread.id == summary.session_id);
                         merge_thread(&mut summary, thread);
+                        codex_exec = cache.is_codex_exec(&path)
+                            || thread.is_some_and(|t| is_codex_exec(t.originator.as_deref(), t.source.as_deref()));
                     }
                     "claudeCode" => {
                         let session = desktop.get(&summary.session_id);
@@ -136,7 +140,7 @@ fn scan(
                     }
                     _ => false,
                 });
-                settle(&mut summary, state, asked_user, compacting, now, ended == Some(false));
+                settle(&mut summary, state, asked_user, compacting, now, ended == Some(false), codex_exec);
                 sessions.push(summary);
             }
         }
@@ -157,7 +161,8 @@ fn scan(
         let ended = has_ended(app_dir, recorded.as_ref(), &summary.session_id);
         summary.closed = ended.unwrap_or(false);
         let asked_user = is_waiting(waiting, &summary.session_id, summary.updated_at);
-        settle(&mut summary, state, asked_user, compacting, now, ended == Some(false));
+        let codex_exec = is_codex_exec(thread.originator.as_deref(), thread.source.as_deref());
+        settle(&mut summary, state, asked_user, compacting, now, ended == Some(false), codex_exec);
         sessions.push(summary);
     }
     let roots = ScanRoots { home_dir, local_app_dir: app_dir };
@@ -187,6 +192,7 @@ fn settle(
     compacting: &HashMap<String, i64>,
     now: i64,
     process_alive: bool,
+    codex_exec: bool,
 ) {
     let stale_after_ms = if summary.provider == codex::PROVIDER && process_alive {
         i64::MAX
@@ -202,7 +208,12 @@ fn settle(
     } else if state == TurnState::Working && asked_user {
         "waiting"
     } else {
-        session_phase(state, now - summary.updated_at, stale_after_ms)
+        let phase = session_phase(state, now - summary.updated_at, stale_after_ms);
+        if phase == "stale" && codex_exec && !process_alive {
+            "completed"
+        } else {
+            phase
+        }
     };
     if summary.phase != "failed" {
         summary.failure_reason = None;
@@ -297,6 +308,7 @@ struct CachedSession {
     summary: AgentSessionSummary,
     state: TurnState,
     head: SessionHead,
+    codex_exec: bool,
     last_seen_ms: i64,
     read_at_ms: i64,
 }
@@ -320,6 +332,13 @@ impl SessionCache {
             #[cfg(test)]
             head_scans: 0,
         }
+    }
+
+    fn is_codex_exec(&self, path: &Path) -> bool {
+        self.sessions
+            .as_ref()
+            .and_then(|sessions| sessions.get(path))
+            .is_some_and(|cached| cached.codex_exec)
     }
 
     fn summary(
@@ -365,10 +384,14 @@ impl SessionCache {
             .map(|cached| cached.head.clone());
         let tail = read_tail(path)?;
         let mut host = None;
+        let mut codex_exec = false;
         let (mut parsed, session_id, cwd) = if provider == "codex" {
             let first_line = read_first_line(path)?;
             let (id, cwd) = parse_codex_meta(&first_line)?;
-            host = codex_originator(&first_line).map(|origin| codex_host(&origin));
+            let originator = codex_originator(&first_line);
+            let source = codex_source(&first_line);
+            codex_exec = is_codex_exec(originator.as_deref(), source.as_deref());
+            host = originator.map(|origin| codex_host(&origin));
             (parse_codex_tail(&tail), id, cwd)
         } else {
             let parsed = if provider == workbuddy::PROVIDER {
@@ -437,6 +460,7 @@ impl SessionCache {
                 summary: summary.clone(),
                 state,
                 head,
+                codex_exec,
                 last_seen_ms: now,
                 read_at_ms: now,
             },

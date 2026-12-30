@@ -293,8 +293,8 @@ export function getCursorUsage() {
   return invoke<AgentUsage>("get_cursor_usage", { refresh: false });
 }
 
-export function getHoverUsage(provider: HoverProviderId | RelayProviderId) {
-  return invoke<HoverUsage>("get_hover_usage", { provider, refresh: false });
+export function getHoverUsage(provider: HoverProviderId | RelayProviderId, refresh = false) {
+  return invoke<HoverUsage>("get_hover_usage", { provider, refresh });
 }
 
 export type RelayProvider = RelayProviderId;

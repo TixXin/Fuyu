@@ -53,8 +53,9 @@ import { islandSideOf, useIslandEdge } from "./useIslandSide";
 import { sideColumnFor } from "./sideColumn";
 import { notifyIslandManualTuck } from "../../features/plugin-kernel/islandSurfaceDismiss";
 import { IslandRunners } from "./IslandRunners";
-import { islandMarginY } from "./islandForm";
+import { islandMarginY, shownIslandForm } from "./islandForm";
 import { useAutoIslandForm } from "./autoIslandForm";
+import { useIndicatorSlim } from "./useIndicatorSlim";
 import { NOTCH_WING, hasNotchDrop, notchBarWidth, notchExpandedExtra, notchFittedWidth, notchPanelWidth, useIslandNotch, useNotchDropSync, useNotchTextRow, useNotchWingNeed } from "./notch";
 import { anyNotchText } from "./notchText";
 import { useNotchTextModes } from "../../lib/settings/collapsedText";
@@ -136,11 +137,13 @@ export function IslandApp() {
   const layerNotice = useIslandLayerNotice({ mode, isTucked, shortcut: settings.islandLayerShortcut });
   const space = useSpaceSwitch({ sweepOn: settings.notchRingSpaceSwitch, numberOn: settings.notchRingSpaceNumber, active: notch !== null && !notch.simulated && mode === "collapsed" && !isTucked && !game.quiet });
   const autoForm = useAutoIslandForm();
+  const islandNotice = useIslandNotice({ firstHints, emptyGreeting, v2Upgrade, layer: layerNotice, space: space.notice });
+  const indicatorWatch = shownIslandForm(settings.islandForm, autoForm) === "indicator" && !notch && !onTaskbar.docked && side === null;
+  const indicatorSlim = useIndicatorSlim({ watchHover: indicatorWatch, enabled: indicatorWatch && mode === "collapsed" && !isTucked, activeContent: barPreview !== null || alerts.size > 0 || islandNotice !== null || contributedLines.some((line) => line.drop === true || line.interjection === true) });
   const barText = settings.showCollapsedText && !notch;
   const notchModes = useNotchTextModes();
   const notchText = notch !== null && settings.showCollapsedText && anyNotchText(notchModes);
   const notchRow = useNotchTextRow();
-  const islandNotice = useIslandNotice({ firstHints, emptyGreeting, v2Upgrade, layer: layerNotice, space: space.notice });
   const grow = barMode === "collapsed" && !isTucked && notch === null && side === null ? (islandNotice ? (islandNotice.grow ?? null) : summaryGrow) : null;
   const effectiveWidthMode = notch || onTaskbar.docked ? "auto" : settings.collapsedWidthMode;
   const notchWingCap = useNotchWingCap(settings.collapsedScale, notch?.width);
@@ -233,7 +236,7 @@ export function IslandApp() {
   const collapsePolicy = useIslandCollapsePolicy(settings, mode, page);
   const { isPositionDetached, nativeGlassState, minimizeIsland, startIslandDrag, resetIslandPosition } = useIslandWindow({
     mode, previewOpen: hoverPreview.previewOpen, previewWidth: hoverPreview.previewWidth, previewHeight: hoverPreview.previewHeight,
-    isTucked, isDimmed, gamePassthrough: game.passthrough, hideTuckStrip: game.hideTuckStrip, settings, setSettings, reloadSettings, backgroundColor: look.islandBackgroundColor,
+    isTucked, isDimmed, gamePassthrough: game.passthrough, hideTuckStrip: game.hideTuckStrip, indicatorSlim, settings, setSettings, reloadSettings, backgroundColor: look.islandBackgroundColor,
     expandedIslandHeight, expandedIslandWidth, widestIslandWidth, collapsedIslandWidth, collapsedIslandHeight,
     notchRingExtra: ringExtra, ready: settled, collapseOnBlur: collapsePolicy.collapseOnBlur, onCollapse: collapseIsland,
   });
@@ -294,6 +297,7 @@ export function IslandApp() {
     tuckStyle: effectiveGameTuckStyle(settings.tuckStyle, game.hideTuckStrip),
     tuckLipHeight: settings.tuckLipHeight,
     tuckLipWidth: settings.tuckLipWidth,
+    indicatorSlim,
     tuckHint: game.hideTuckStrip ? undefined : settings,
     isDetached: isPositionDetached || islandMarginY(settings, autoForm) > 0,
     side,

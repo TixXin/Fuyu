@@ -84,3 +84,61 @@
 .usage-widget__empty button:hover {
   background: color-mix(in srgb, var(--color-accent) 28%, transparent);
 }
+
+.usage-widget--workbuddy {
+  position: relative;
+}
+
+.usage-widget__refresh {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--widget-text-3);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.usage-widget__refresh:hover:not(:disabled) {
+  color: var(--widget-text-1);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.16);
+}
+
+.usage-widget__refresh:disabled,
+.usage-widget__empty button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.usage-widget__refresh:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.usage-widget__credit {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.usage-widget__credit strong {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--usage-workbuddy);
+}
+
+.usage-widget__credit small {
+  overflow: hidden;
+  color: var(--widget-text-3);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

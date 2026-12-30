@@ -8,7 +8,14 @@ import {
   compactBarProviders,
 } from "../compactBar";
 import { usageConfig } from "../usageConfig";
-import { HOVER_ONLY_HINT, shownHoverProviders, shownUsageProviders, usageHint } from "../usageRing";
+import {
+  HOVER_ONLY_HINT,
+  needsHoverOnlyGauge,
+  shownUsageProviders,
+  showsWorkbuddyItem,
+  usageHint,
+  WORKBUDDY_HINT,
+} from "../usageRing";
 import { useCompactUsageBar } from "../useCompactUsageBar";
 import { useUsagePresence } from "../useUsagePresence";
 import { compactUsageState } from "./compactState";
@@ -41,7 +48,10 @@ function UsageRings({ openSettings }: RunnerProps) {
   compactUsageState.useProvide(snapshot);
   const list = useMemo<IslandContribution[]>(() => {
     const rings: IslandContribution[] = shown.map((provider) => ({ kind: "hint" as const, key: usageHint(provider) }));
-    if (rings.length === 0 && shownHoverProviders(raw).length > 0) {
+    if (showsWorkbuddyItem(raw)) {
+      rings.push({ kind: "hint", key: WORKBUDDY_HINT });
+    }
+    if (rings.length === 0 && needsHoverOnlyGauge(raw)) {
       rings.push({ kind: "hint", key: HOVER_ONLY_HINT });
     }
     if (compact.reading) {

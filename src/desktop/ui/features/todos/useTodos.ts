@@ -115,6 +115,15 @@ export function useTodos({
     if (projects.some((project) => project.name === name)) return name;
     return editProjects({ type: "add", name }) ? name : undefined;
   }, [editProjects, projects]);
+  const renameProject = useCallback((oldName: string, nextValue: string) => {
+    const name = readProject(nextValue);
+    if (!name) return undefined;
+    if (name === oldName) return oldName;
+    const found = projects.find((project) => project.name === oldName);
+    if (!found) return undefined;
+    if (projects.some((project) => project.id !== found.id && project.name === name)) return undefined;
+    return editProjects({ type: "rename", id: found.id, name }) ? name : undefined;
+  }, [editProjects, projects]);
   const togglePinProject = useCallback((name: string) => {
     const found = projects.find((project) => project.name === name);
     if (found) editProjects({ type: "togglePin", id: found.id });
@@ -302,6 +311,7 @@ export function useTodos({
       defaultProject,
       canCreateProject: projects.length < MAX_TODO_PROJECTS,
       onCreateProject: createProject,
+      onRenameProject: renameProject,
       onTogglePinProject: togglePinProject,
       onReorderProject: reorderProject,
       onShowUpcoming: showUpcoming,

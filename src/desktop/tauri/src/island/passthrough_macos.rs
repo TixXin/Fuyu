@@ -14,6 +14,7 @@ use super::{
     drag_passthrough::{external_drag_passthrough, ExternalDragGuard},
     hover_haptic::{perform_strength, HoverHapticTracker},
     edge_hover::EdgeHover,
+    edge_push::{EdgePush, ISLAND_EDGE_PUSH_EVENT},
     hover_linger::HoverLinger,
     hover_report::HoverReport,
     resize,
@@ -380,6 +381,7 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
         let mut external_drag_guard = ExternalDragGuard::default();
         let mut linger = HoverLinger::default();
         let mut edge_hover = EdgeHover::default();
+        let mut edge_push = EdgePush::default();
         let mut hover_haptic = HoverHapticTracker::default();
 
         while super::lifecycle::alive(generation) {
@@ -394,6 +396,7 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
                 external_drag_guard = ExternalDragGuard::default();
                 linger = HoverLinger::default();
                 edge_hover = EdgeHover::default();
+                edge_push = EdgePush::default();
                 hover_haptic.reset();
                 emit_hover(&window, hover.hidden());
                 thread::park_timeout(passthrough_sleep_duration(false, false));
@@ -418,19 +421,24 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
             }
             let panel = pointer.map(|p| island_rect(p.left, p.top, p.width, p.height, state));
             let is_on_banner = pointer.is_some_and(|p| on_banner(state, p));
+            let button_down = crate::macos::input::is_left_button_down();
             let external_drag = external_drag_guard.poll(
-                crate::macos::input::is_left_button_down(),
+                button_down,
                 raw_inside,
                 is_on_banner,
                 state.is_dragging || resize::is_resizing(),
             );
             let drag_passthrough = external_drag_passthrough(state, external_drag);
+            let stage = pointer.map(|p| (p.left, p.top, p.width, p.height));
             let is_inside = if drag_passthrough {
                 edge_hover.forget();
+                edge_push.forget();
                 false
             } else {
                 let hovered = linger.poll(state, hover_inside(state, raw_inside), panel, raw_cursor);
-                let stage = pointer.map(|p| (p.left, p.top, p.width, p.height));
+                if edge_push.poll(state, stage, raw_cursor, button_down, now) {
+                    let _ = window.emit(ISLAND_EDGE_PUSH_EVENT, ());
+                }
                 edge_hover.poll(state, hovered, stage, raw_cursor) || resize::is_resizing()
             };
             let slide = slide_target();

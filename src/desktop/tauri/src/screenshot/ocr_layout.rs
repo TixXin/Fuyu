@@ -27,11 +27,18 @@ fn glue(text: &mut String, next: &str) {
 }
 
 fn line_of(words: &[OcrWord]) -> Option<Line> {
-    let words: Vec<&OcrWord> = words.iter().filter(|word| !word.text.trim().is_empty()).collect();
-    let first = words.first()?;
+    let words: Vec<(String, &OcrWord)> = words
+        .iter()
+        .filter_map(|word| {
+            let clean = word.text.replace('\0', "");
+            let trimmed = clean.trim();
+            (!trimmed.is_empty()).then(|| (trimmed.to_owned(), word))
+        })
+        .collect();
+    let (_, first) = words.first()?;
     let mut line = Line { text: String::new(), left: first.x, top: first.y, right: first.x + first.width, bottom: first.y + first.height };
-    for word in &words {
-        glue(&mut line.text, word.text.trim());
+    for (text, word) in &words {
+        glue(&mut line.text, text);
         line.left = line.left.min(word.x);
         line.top = line.top.min(word.y);
         line.right = line.right.max(word.x + word.width);

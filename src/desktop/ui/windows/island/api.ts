@@ -79,12 +79,12 @@ export function listenIslandEdge(
 }
 
 export const ISLAND_HOVER_CHANGED_EVENT = "island-hover-changed";
+export const listenIslandHover = (handler: (inside: boolean) => void): Promise<UnlistenFn> =>
+  listen<boolean>(ISLAND_HOVER_CHANGED_EVENT, ({ payload }) => handler(payload));
 
-export function listenIslandHover(
-  handler: (inside: boolean) => void,
-): Promise<UnlistenFn> {
-  return listen<boolean>(ISLAND_HOVER_CHANGED_EVENT, ({ payload }) => handler(payload));
-}
+export const ISLAND_EDGE_PUSH_EVENT = "island-edge-push";
+export const listenIslandEdgePush = (handler: () => void): Promise<UnlistenFn> =>
+  listen(ISLAND_EDGE_PUSH_EVENT, () => handler());
 
 export const ISLAND_REVEAL_REQUESTED_EVENT = "island-reveal-requested";
 
@@ -175,6 +175,7 @@ export type IslandInteraction = {
   motionSpeed?: number;
   hoverHaptic?: boolean;
   hoverHapticStrength?: HoverHapticStrength;
+  indicatorSlim?: boolean;
 };
 
 export function setIslandLayout(layout: IslandLayout) {

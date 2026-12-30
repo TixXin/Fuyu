@@ -2,7 +2,7 @@
   "name": "fuyu",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.4.5-beta.2",
+  "version": "0.4.5-beta.3",
   "type": "module",
   "scripts": {
     "prepare": "node scripts/githooks/install-git-hooks.mjs",
@@ -53,6 +53,7 @@
     "downloads": "node scripts/release/downloads.mjs",
     "dls": "node scripts/release/downloads.mjs",
     "issue": "node scripts/issues/issues.mjs",
+    "fuxi:watch": "node scripts/fuxi/watch-feedback.mjs",
     "progress": "node scripts/progress/progress.mjs",
     "task:claim": "node scripts/tasks/tasks.mjs claim",
     "verify": "node scripts/heavy/heavy.mjs --label verify --lane target:agents -- node scripts/mq/land-check.mjs",

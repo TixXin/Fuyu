@@ -404,9 +404,14 @@ pub fn parse_codex_tail(tail: &str) -> SessionTail {
                             .as_deref()
                             .and_then(prompt_title);
                     }
-                    Some("assistant") if result.last_message.is_none() => {
-                        if let Some(text) = codex_message_content_text(&payload["content"], false) {
-                            result.take_reply(&text);
+                    Some("assistant") => {
+                        if result.state == TurnState::Unknown && payload["phase"] == "final_answer" {
+                            result.state = TurnState::Done;
+                        }
+                        if result.last_message.is_none() {
+                            if let Some(text) = codex_message_content_text(&payload["content"], false) {
+                                result.take_reply(&text);
+                            }
                         }
                     }
                     _ => {}
@@ -485,6 +490,17 @@ pub fn codex_originator(first_line: &str) -> Option<String> {
     (record["type"] == "session_meta")
         .then(|| string_field(&record["payload"], "originator"))
         .flatten()
+}
+
+pub fn codex_source(first_line: &str) -> Option<String> {
+    let record = serde_json::from_str::<Value>(first_line).ok()?;
+    (record["type"] == "session_meta")
+        .then(|| string_field(&record["payload"], "source"))
+        .flatten()
+}
+
+pub fn is_codex_exec(originator: Option<&str>, source: Option<&str>) -> bool {
+    originator == Some("codex_exec") || source == Some("exec")
 }
 
 pub(crate) fn is_codex_injected_user_text(raw: &str) -> bool {

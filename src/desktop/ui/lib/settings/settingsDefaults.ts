@@ -88,7 +88,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   notchWingAlign: "in",
   showIdleTodoCount: true,
   carryOverIncompleteTodos: false,
-  enableTodoReorder: false,
+  enableTodoReorder: true,
   todoProjects: [],
   rotateTodos: false,
   todoRotationSeconds: 5,

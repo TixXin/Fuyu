@@ -87,7 +87,7 @@ test("the island window's dictionary carries the built-in item names the menu sh
 test("activeUsageGaugeIds registers only enabled usage providers and active compact/hover gauges", () => {
   assert.deepEqual(activeUsageGaugeIds({}), ["usage:claudeCode"]);
   assert.deepEqual(activeUsageGaugeIds({ glm: true, codex: true }), ["usage:claudeCode", "usage:codex", "usage:glm"]);
-  assert.deepEqual(activeUsageGaugeIds({ claudeCode: false, workbuddy: true }), ["usage:hover"]);
+  assert.deepEqual(activeUsageGaugeIds({ claudeCode: false, workbuddy: true }), ["usage:workbuddy"]);
   assert.deepEqual(activeUsageGaugeIds({ collapsedBar: "high" }), ["usage:claudeCode", "usage:compact-bar"]);
   assert.deepEqual(activeUsageGaugeIds({ claudeCode: false, collapsedBar: "off" }), []);
 });

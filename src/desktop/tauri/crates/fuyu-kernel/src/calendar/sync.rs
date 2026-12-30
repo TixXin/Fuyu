@@ -1,7 +1,7 @@
 use super::{
     fetch::read_source,
     ics::CalendarEvent,
-    snapshot::{window, window_for, CalendarSnapshot, SourceProblem, REFRESH_AFTER},
+    snapshot::{is_holiday_source, window, window_for, CalendarSnapshot, SourceProblem, REFRESH_AFTER},
     sources,
 };
 use crate::integration_health::HealthTracker;
@@ -9,7 +9,7 @@ use fuyu_base::user_error::UserError;
 use chrono::{DateTime, Local, Utc};
 use sources::{CalendarSource, SourceKind};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -17,6 +17,7 @@ use std::{
 
 const WAIT: Duration = Duration::from_secs(40);
 const STUCK_AFTER: Duration = Duration::from_secs(10 * 60);
+const HOLIDAY_MAX_BACKOFF_MS: i64 = 6 * 60 * 60_000;
 
 struct Cached {
     snapshot: CalendarSnapshot,
@@ -40,6 +41,8 @@ static ROUND: Mutex<Option<Arc<Round>>> = Mutex::new(None);
 static KEPT: Mutex<BTreeMap<String, Kept>> = Mutex::new(BTreeMap::new());
 static SYNCED: Mutex<BTreeMap<String, i64>> = Mutex::new(BTreeMap::new());
 static HEALTH: Mutex<BTreeMap<String, HealthTracker>> = Mutex::new(BTreeMap::new());
+static LAST_ATTEMPT: Mutex<BTreeMap<String, i64>> = Mutex::new(BTreeMap::new());
+static LAST_PROBLEM: Mutex<BTreeMap<String, UserError>> = Mutex::new(BTreeMap::new());
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -47,6 +50,26 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub fn refresh_due(last_ms: i64, now_ms: i64) -> bool {
     !(0..REFRESH_AFTER.as_millis() as i64).contains(&now_ms.saturating_sub(last_ms))
+}
+
+pub fn holiday_backoff_ms(consecutive_failures: u32) -> i64 {
+    if consecutive_failures == 0 {
+        return 0;
+    }
+    let base = REFRESH_AFTER.as_millis() as i64;
+    let shift = consecutive_failures.saturating_sub(1).min(5);
+    base.saturating_mul(1_i64 << shift).min(HOLIDAY_MAX_BACKOFF_MS)
+}
+
+fn in_holiday_backoff(source: &CalendarSource, failures: u32, last_attempt_ms: Option<i64>, now_ms: i64) -> bool {
+    if !is_holiday_source(source) || failures == 0 {
+        return false;
+    }
+    let Some(last) = last_attempt_ms else {
+        return false;
+    };
+    let elapsed = now_ms.saturating_sub(last);
+    elapsed >= 0 && elapsed < holiday_backoff_ms(failures)
 }
 
 pub async fn read_events(dir: &Path, refresh: bool) -> Result<CalendarSnapshot, UserError> {
@@ -74,10 +97,10 @@ fn start(dir: PathBuf, sources: Vec<CalendarSource>, retry: bool) -> Arc<Round> 
     let shared = round.clone();
     tokio::spawn(async move {
         let mut sources = sources;
-        let (snapshot, changed) = read_all(&mut sources, retry).await;
+        let (snapshot, changed, skipped) = read_all(&mut sources, retry).await;
         let sources = if changed { save_discovered(&dir, &sources).unwrap_or(sources) } else { sources };
         let at_ms = Utc::now().timestamp_millis();
-        remember(&snapshot, &sources, at_ms);
+        remember_with_skipped(&snapshot, &sources, at_ms, &skipped);
         let published = with_sync(snapshot.clone());
         *lock(&CACHE) = Some(Cached { snapshot: snapshot.clone(), at_ms, sources: sources.clone() });
         super::host::snapshot_updated(&published, &sources);
@@ -110,16 +133,20 @@ fn save_discovered(dir: &Path, read: &[CalendarSource]) -> Option<Vec<CalendarSo
     .ok()
 }
 
-fn remember_into(
+fn remember_status_into(
     synced: &mut BTreeMap<String, i64>,
     health: &mut BTreeMap<String, HealthTracker>,
     snapshot: &CalendarSnapshot,
     sources: &[CalendarSource],
     at: i64,
+    skipped: &HashSet<String>,
 ) {
     synced.retain(|id, _| sources.iter().any(|source| &source.id == id));
     health.retain(|id, _| sources.iter().any(|source| &source.id == id));
     for source in sources {
+        if skipped.contains(&source.id) {
+            continue;
+        }
         let tracker = health.entry(source.id.clone()).or_default();
         if let Some(problem) = snapshot.problems.iter().find(|problem| problem.source_id == source.id) {
             if problem.message.code() != "calendar.syncing" {
@@ -132,10 +159,53 @@ fn remember_into(
     }
 }
 
+#[cfg(test)]
+fn remember_into(
+    synced: &mut BTreeMap<String, i64>,
+    health: &mut BTreeMap<String, HealthTracker>,
+    snapshot: &CalendarSnapshot,
+    sources: &[CalendarSource],
+    at: i64,
+) {
+    let skipped = HashSet::new();
+    remember_status_into(synced, health, snapshot, sources, at, &skipped);
+}
+
+fn remember_with_skipped(snapshot: &CalendarSnapshot, sources: &[CalendarSource], at: i64, skipped: &HashSet<String>) {
+    {
+        let mut synced = lock(&SYNCED);
+        let mut health = lock(&HEALTH);
+        remember_status_into(&mut synced, &mut health, snapshot, sources, at, skipped);
+    }
+    {
+        let mut attempts = lock(&LAST_ATTEMPT);
+        attempts.retain(|id, _| sources.iter().any(|source| &source.id == id));
+        for source in sources {
+            if !skipped.contains(&source.id) {
+                attempts.insert(source.id.clone(), at);
+            }
+        }
+    }
+    let mut problems = lock(&LAST_PROBLEM);
+    problems.retain(|id, _| sources.iter().any(|source| &source.id == id));
+    for source in sources {
+        if skipped.contains(&source.id) {
+            continue;
+        }
+        if let Some(problem) = snapshot.problems.iter().find(|problem| problem.source_id == source.id) {
+            if problem.message.code() != "calendar.syncing" {
+                problems.insert(source.id.clone(), problem.message.clone());
+            }
+        } else {
+            problems.remove(&source.id);
+        }
+    }
+}
+
+#[cfg(test)]
 fn remember(snapshot: &CalendarSnapshot, sources: &[CalendarSource], at: i64) {
-    let mut synced = lock(&SYNCED);
-    let mut health = lock(&HEALTH);
-    remember_into(&mut synced, &mut health, snapshot, sources, at);
+    let skipped = HashSet::new();
+    remember_with_skipped(snapshot, sources, at, &skipped);
 }
 
 fn with_sync(mut snapshot: CalendarSnapshot) -> CalendarSnapshot {
@@ -211,21 +281,45 @@ fn events_to_show(
         .unwrap_or_default()
 }
 
-async fn read_all(sources: &mut [CalendarSource], retry: bool) -> (CalendarSnapshot, bool) {
+async fn read_all(sources: &mut [CalendarSource], retry: bool) -> (CalendarSnapshot, bool, HashSet<String>) {
+    let now_ms = Utc::now().timestamp_millis();
     let (from, to) = window(Local::now());
     let mut snapshot = CalendarSnapshot {
-        fetched_at: Utc::now().timestamp_millis(),
+        fetched_at: now_ms,
         from_ms: from.timestamp_millis(),
         to_ms: to.timestamp_millis(),
         source_count: sources.len(),
         ..CalendarSnapshot::default()
     };
-    let tasks: Vec<_> = sources.iter().cloned().map(|source| tokio::spawn(read_one(source, retry))).collect();
+    let mut skipped = HashSet::new();
+    let mut tasks = Vec::with_capacity(sources.len());
+    for source in sources.iter() {
+        let deferred = if !retry && is_holiday_source(source) {
+            let failures = lock(&HEALTH).get(&source.id).map(|tracker| tracker.snapshot().consecutive_failures).unwrap_or(0);
+            let last_attempt = lock(&LAST_ATTEMPT).get(&source.id).copied();
+            if in_holiday_backoff(source, failures, last_attempt, now_ms) {
+                lock(&LAST_PROBLEM).get(&source.id).cloned()
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(problem) = deferred {
+            skipped.insert(source.id.clone());
+            tasks.push(Err(problem));
+        } else {
+            tasks.push(Ok(tokio::spawn(read_one(source.clone(), retry))));
+        }
+    }
     let mut changed = false;
     lock(&KEPT).retain(|id, _| sources.iter().any(|source| &source.id == id));
     for (source, task) in sources.iter_mut().zip(tasks) {
         let range = window_for(source, Local::now());
-        let result = task.await.unwrap_or_else(|error| Err(UserError::new("internal", "Something went wrong inside the island.").detail(error)));
+        let result = match task {
+            Ok(handle) => handle.await.unwrap_or_else(|error| Err(UserError::new("internal", "Something went wrong inside the island.").detail(error))),
+            Err(problem) => Err(problem),
+        };
         match result {
             Ok((events, calendars)) => {
                 if matches!(source.kind, SourceKind::Caldav | SourceKind::MicrosoftGraph) && !calendars.is_empty() && source.calendars != calendars {
@@ -253,7 +347,7 @@ async fn read_all(sources: &mut [CalendarSource], retry: bool) -> (CalendarSnaps
     snapshot.events.sort_by(|a, b| (a.start_ms, &a.uid).cmp(&(b.start_ms, &b.uid)));
     snapshot.events.dedup_by(|a, b| a.uid == b.uid && a.start_ms == b.start_ms);
     snapshot.fetched_at = Utc::now().timestamp_millis();
-    (snapshot, changed)
+    (snapshot, changed, skipped)
 }
 
 #[cfg(test)]

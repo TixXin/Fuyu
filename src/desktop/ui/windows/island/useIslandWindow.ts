@@ -44,6 +44,7 @@ type InteractionSnapshot = {
   isDimmed: boolean;
   gamePassthrough: boolean;
   hideTuckStrip: boolean;
+  indicatorSlim: boolean;
   glassHidden: boolean;
   backgroundColor?: string;
 };
@@ -57,6 +58,7 @@ type IslandWindowOptions = {
   isDimmed?: boolean;
   gamePassthrough?: boolean;
   hideTuckStrip?: boolean;
+  indicatorSlim?: boolean;
   settings: IslandSettings;
   setSettings: Dispatch<SetStateAction<IslandSettings>>;
   reloadSettings?: () => boolean;
@@ -81,6 +83,7 @@ export function useIslandWindow({
   isDimmed = false,
   gamePassthrough = false,
   hideTuckStrip = false,
+  indicatorSlim = false,
   settings,
   setSettings,
   reloadSettings,
@@ -125,6 +128,7 @@ export function useIslandWindow({
       isDimmed: nextIsDimmed,
       gamePassthrough: nextGamePassthrough,
       hideTuckStrip: nextHideTuckStrip,
+      indicatorSlim: nextIndicatorSlim,
       glassHidden,
       backgroundColor: nextBackgroundColor,
     }: InteractionSnapshot) => {
@@ -168,6 +172,7 @@ export function useIslandWindow({
           motionSpeed: reducedMotion ? 1 : nextSettings.islandMotionSpeed,
           hoverHaptic: nextSettings.hoverHaptic,
           hoverHapticStrength: nextSettings.hoverHapticStrength,
+          indicatorSlim: nextIndicatorSlim,
         });
         interactionFailedRef.current = false;
         setNativeGlassState(glassState);
@@ -306,6 +311,7 @@ export function useIslandWindow({
       isDimmed,
       gamePassthrough,
       hideTuckStrip,
+      indicatorSlim,
       glassHidden,
       backgroundColor,
     });
@@ -330,6 +336,7 @@ export function useIslandWindow({
     isDimmed,
     gamePassthrough,
     hideTuckStrip,
+    indicatorSlim,
     glassHidden,
     mode,
     marginY,

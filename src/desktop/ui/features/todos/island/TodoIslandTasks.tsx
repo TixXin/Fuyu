@@ -31,6 +31,7 @@ export function TodoIslandTasks({
   pinnedProjects,
   defaultProject,
   onCreateProject,
+  onRenameProject,
   onTogglePinProject,
   onReorderProject,
   onToggleTodo,
@@ -63,6 +64,7 @@ export function TodoIslandTasks({
   pinnedProjects?: readonly string[];
   defaultProject?: string;
   onCreateProject?: (name: string) => string | undefined;
+  onRenameProject?: (oldName: string, newName: string) => string | undefined;
   onTogglePinProject?: (name: string) => void;
   onReorderProject?: (sourceName: string, targetName: string) => void;
   onToggleTodo: (id: string) => void;
@@ -119,6 +121,16 @@ export function TodoIslandTasks({
     setPickedProject(project);
     setPickedTarget(null);
   };
+  const renameProject = onRenameProject
+    ? (oldName: string, newName: string) => {
+      const next = onRenameProject(oldName, newName);
+      if (next && next !== oldName) {
+        if (pickedProject === oldName) setPickedProject(next);
+        if (pickedTarget === oldName) setPickedTarget(next);
+      }
+      return next;
+    }
+    : undefined;
   const grouped = projects.length > 0 && filter === null;
   const sorted = editable ? sortTodos(shown, prefs.sortBy) : shown;
   const open = !editable || prefs.doneDisplay === "inline" ? sorted : sorted.filter((todo) => !todo.completed);
@@ -171,6 +183,8 @@ export function TodoIslandTasks({
         onDeleteSubtask={onDeleteSubtask}
         onUpdateTodoNote={onUpdateTodoNote}
         onDragStart={editing.startTodoDrag}
+        onRowPointerDown={editing.startTodoRowPointerDown}
+        consumeSuppressedTitleClick={editing.consumeSuppressedTitleClick}
         onDragMove={editing.moveTodoDrag}
         onDragEnd={editing.finishTodoDrag}
         onDragCancel={editing.cancelTodoDrag}
@@ -202,6 +216,7 @@ export function TodoIslandTasks({
           inbox={editable}
           dragOverProject={editing.dragOverProject}
           onCreate={editable ? onCreateProject : undefined}
+          onRenameProject={editable ? renameProject : undefined}
           onReorderProject={editable ? onReorderProject : undefined}
         />
       )}
@@ -236,6 +251,7 @@ export function TodoIslandTasks({
                       canMoveUp={canMoveUp}
                       canMoveDown={canMoveDown}
                       onTogglePin={editable && name && onTogglePinProject ? () => onTogglePinProject(name) : undefined}
+                      onRenameProject={editable && name && renameProject ? (nextName) => renameProject(name, nextName) : undefined}
                       onMoveUp={editable && name && onReorderProject ? () => { if (prevNamed) onReorderProject(name, prevNamed); } : undefined}
                       onMoveDown={editable && name && onReorderProject ? () => { if (nextNamed) onReorderProject(name, nextNamed); } : undefined}
                     />,

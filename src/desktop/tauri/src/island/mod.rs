@@ -19,6 +19,7 @@ mod drag_passthrough;
 pub(crate) mod entry;
 mod edge;
 mod edge_hover;
+mod edge_push;
 #[cfg_attr(target_os = "macos", path = "expand_hotkey_macos.rs")]
 mod expand_hotkey;
 pub(crate) mod expand_shortcut;
@@ -219,6 +220,7 @@ pub fn set_island_interaction(
     motion_speed: Option<f64>,
     hover_haptic: Option<bool>,
     hover_haptic_strength: Option<String>,
+    indicator_slim: Option<bool>,
 ) -> Result<String, String> {
     let window = main_window(&app)?;
     let mode = IslandMode::from_value(&mode)?;
@@ -300,6 +302,7 @@ pub fn set_island_interaction(
             state.tuck_style = tuck_style;
         }
         set_tuck_lip(state, tuck_lip_height, tuck_lip_width);
+        state.indicator_slim = indicator_slim.unwrap_or(false);
         if let Some(speed) = motion_speed.filter(|value| value.is_finite()) {
             state.motion_speed = speed.clamp(MIN_MOTION_SPEED, MAX_MOTION_SPEED);
         }

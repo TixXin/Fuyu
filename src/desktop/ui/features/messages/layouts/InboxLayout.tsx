@@ -1,10 +1,9 @@
-import { CheckCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n";
 import { groupByBucket, groupRuns } from "../feed/feedModel";
 import type { MessageSource } from "../messagePreview";
 import { FeedEmpty } from "./FeedEmpty";
-import { FeedMoreMenu, LayoutMenu } from "./FeedMenus";
+import { FeedMoreMenu, FeedTopActions, LayoutMenu } from "./FeedMenus";
 import { FeedNotices } from "./FeedNotices";
 import { FeedStatusLine } from "./FeedStatusLine";
 import { InboxRow } from "./InboxRow";
@@ -20,13 +19,12 @@ export function InboxLayout({ feed, chrome, onOpenSettings }: FeedLayoutProps) {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const shown = useMemo(() => items.filter((item) => !filter || item.source === filter), [filter, items]);
   const groups = useMemo(() => groupByBucket(shown, now).map((group) => ({ bucket: group.bucket, runs: groupRuns(group.items) })), [now, shown]);
-  const unread = shown.some((item) => item.unread > 0);
   return (
     <section className="feed-layout inbox-layout" aria-label={text.layouts.inbox.name}>
       <header className="feed-head">
         <SourceChips sources={sources} items={items} value={filter} onChange={(next) => { setFilter(next); setOpenKey(null); }} />
         <span className="feed-tools">
-          <button type="button" className="feed-button inbox-layout__read-all" aria-label={text.readAll} disabled={!unread} onClick={() => actions.readAll(filter ?? undefined)}><CheckCheck size={14} strokeWidth={1.8} aria-hidden="true" /><span>{text.readAll}</span></button>
+          <FeedTopActions feed={feed} source={filter} readAllClassName="inbox-layout__read-all" />
           <LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} />
           <FeedMoreMenu feed={feed} chrome={chrome} source={filter} />
         </span>

@@ -92,6 +92,7 @@ export type SettingsCalendarText = {
   holidaysName: string;
   holidayRegionsRow: string;
   holidayRegionsHint: string;
+  holidayNetworkHint: string;
   subscribeRegion: string;
   regionSubscribed: string;
   holidayRegionName: (region: string) => string;
@@ -212,6 +213,7 @@ export const zhCN: SettingsCalendarText = {
   holidaysName: "中国节假日",
   holidayRegionsRow: "国家/地区节假日订阅",
   holidayRegionsHint: "按需订阅各国家/地区官方 iCloud 公共假期日历，可同时订阅多个地区，无需账号。",
+  holidayNetworkHint: "节假日订阅网络异常时会自动退避重试，不再在收起岛提示；开启代理时已尝试直连兜底，可稍后点「重试」。",
   subscribeRegion: "订阅",
   regionSubscribed: "已订阅",
   holidayRegionName: (region) => `${region}节假日`,
@@ -355,6 +357,7 @@ export const en: SettingsCalendarText = {
   holidaysName: "China holidays",
   holidayRegionsRow: "Regional public holidays",
   holidayRegionsHint: "Subscribe to official iCloud public holiday calendars by country or region; multiple regions can be active together without an account.",
+  holidayNetworkHint: "Public holiday feeds back off automatically and stay off the collapsed bar. Direct fallback was tried when a proxy is active; click Retry later.",
   subscribeRegion: "Subscribe",
   regionSubscribed: "Subscribed",
   holidayRegionName: (region) => `${region} holidays`,

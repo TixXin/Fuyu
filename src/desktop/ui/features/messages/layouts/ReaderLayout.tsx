@@ -8,7 +8,7 @@ import type { MessageSource } from "../messagePreview";
 import { MessageSourceIcon } from "../MessageSourceIcon";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedEmpty } from "./FeedEmpty";
-import { FeedMoreMenu, LayoutMenu } from "./FeedMenus";
+import { FeedMoreMenu, FeedTopActions, LayoutMenu } from "./FeedMenus";
 import { FeedNotices } from "./FeedNotices";
 import { FeedStatus } from "./FeedStatusLine";
 import { FeedTime } from "./FeedTime";
@@ -59,7 +59,7 @@ export function ReaderLayout({ feed, chrome, mail, onOpenSettings }: FeedLayoutP
         <header className="feed-head">
           <span className="feed-head__title">{current?.label ?? text.all}</span>
           {current ? <FeedStatus source={current} /> : <span className="feed-head__count">{text.unread(unreadTotal(shown))}</span>}
-          <span className="feed-tools"><LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} /><FeedMoreMenu feed={feed} chrome={chrome} source={filter} /></span>
+          <span className="feed-tools"><FeedTopActions feed={feed} source={filter} compact /><LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} /><FeedMoreMenu feed={feed} chrome={chrome} source={filter} /></span>
         </header>
         <FeedNotices sources={sources} actions={actions} only={filter} compact />
         <div className="reader-list__items feed-scroll" role="listbox" aria-label={text.list}>

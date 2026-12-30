@@ -23,7 +23,7 @@ export type SettingsLayoutText = {
   expandedSizeTitle: string;
   cornersTitle: string;
   form: string;
-  formOptions: Record<"auto" | "top" | "pill" | "notch", string>;
+  formOptions: Record<"auto" | "top" | "pill" | "notch" | "indicator", string>;
   formHint: string;
   formHintMac: string;
   formOffTopHint: string;
@@ -129,9 +129,9 @@ export const zhCN: SettingsLayoutText = {
   expandedSizeTitle: "展开的面板",
   cornersTitle: "圆角",
   form: "岛的形态",
-  formOptions: { auto: "自动", top: "贴顶", pill: "悬空药丸", notch: "刘海" },
-  formHint: "药丸离顶 10px，带投影；刘海是顶部正中 240×32 的黑色刘海，收起时两边放图标，选它时岛会回到屏幕正中。",
-  formHintMac: "自动：有刘海的屏幕用刘海，其他屏幕贴顶。药丸从菜单栏下沿离开 10px；刘海在有刘海的屏幕上贴合刘海，选它时岛会回到屏幕正中。有刘海时选贴顶或药丸，岛会让到菜单栏下面。",
+  formOptions: { auto: "自动", top: "贴顶", pill: "悬空药丸", notch: "刘海", indicator: "指示条" },
+  formHint: "药丸离顶 10px，带投影；刘海是顶部正中 240×32 的黑色刘海，收起时两边放图标，选它时岛会回到屏幕正中；指示条平时只留 112×6 的细长条不挡点击，来消息或鼠标悬停时展开。",
+  formHintMac: "自动：有刘海的屏幕用刘海，其他屏幕贴顶。药丸从菜单栏下沿离开 10px；刘海在有刘海的屏幕上贴合刘海，选它时岛会回到屏幕正中；指示条平时只留细长条，来消息或悬停时展开。有刘海时选贴顶、药丸或指示条，岛会让到菜单栏下面。",
   formOffTopHint: "吸在底边或侧边时不生效，回到顶边后照这里的形态。",
   dragTitle: "拖动",
   dragGrid: "拖动时显示中线辅助线",
@@ -239,9 +239,9 @@ export const en: SettingsLayoutText = {
   expandedSizeTitle: "Expanded panel",
   cornersTitle: "Corners",
   form: "Island form",
-  formOptions: { auto: "Auto", top: "Top", pill: "Floating pill", notch: "Notch" },
-  formHint: "The pill floats 10px below the top with a shadow; the notch is a 240×32 black notch at the top centre with icons on both sides when collapsed, and choosing it moves the island back to the centre of the screen.",
-  formHintMac: "Auto uses the notch on screens that have one and Top on other screens. The pill floats 10px below the menu bar; the notch hugs the camera notch on screens that have one, and choosing it moves the island back to the centre of the screen. On a notched screen, Top and Pill move below the menu bar.",
+  formOptions: { auto: "Auto", top: "Top", pill: "Floating pill", notch: "Notch", indicator: "Indicator" },
+  formHint: "The pill floats 10px below the top with a shadow; the notch is a 240×32 black notch at the top centre with icons on both sides when collapsed, and choosing it moves the island back to the centre of the screen; the indicator keeps only a slim 112×6 bar when idle so clicks pass through below, expanding on messages or hover.",
+  formHintMac: "Auto uses the notch on screens that have one and Top on other screens. The pill floats 10px below the menu bar; the notch hugs the camera notch on screens that have one, and choosing it moves the island back to the centre of the screen; the indicator keeps only a slim bar when idle, expanding on messages or hover. On a notched screen, Top, Pill and Indicator move below the menu bar.",
   formOffTopHint: "Has no effect while the island is docked to the bottom or a side; it applies again once back at the top.",
   dragTitle: "Dragging",
   dragGrid: "Show centre lines while dragging",

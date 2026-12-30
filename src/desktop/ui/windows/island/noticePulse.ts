@@ -55,8 +55,11 @@ export function noticePulseSignal({
   return null;
 }
 
+const isRemembered = (signature: string | null) =>
+  signature !== null && (signature.startsWith("preview:") || signature.startsWith("glow:"));
+
 export function initialNoticePulse(signature: string | null): NoticePulseState {
-  return { ...INITIAL_NOTICE_PULSE_STATE, lastSignature: signature, pulsed: signature?.startsWith("preview:") ? [signature] : [] };
+  return { ...INITIAL_NOTICE_PULSE_STATE, lastSignature: signature, pulsed: signature !== null && isRemembered(signature) ? [signature] : [] };
 }
 
 export function shouldTriggerNoticePulse(
@@ -82,7 +85,7 @@ export function reconcileNoticePulse(
     return current.active ? { ...current, active: false } : current;
   }
   const nextSignature = signal?.signature ?? null;
-  const repeat = nextSignature !== null && nextSignature.startsWith("preview:") && current.pulsed.includes(nextSignature);
+  const repeat = nextSignature !== null && isRemembered(nextSignature) && current.pulsed.includes(nextSignature);
   if (repeat || !shouldTriggerNoticePulse(current.lastSignature, signal)) {
     if (!signal) {
       if (!current.active && current.lastSignature === null) return current;
@@ -99,7 +102,7 @@ export function reconcileNoticePulse(
     color: signal?.color ?? null,
     staticOnly,
     lastSignature: nextSignature,
-    pulsed: nextSignature?.startsWith("preview:") ? [...current.pulsed, nextSignature].slice(-NOTICE_PULSE_MEMORY) : current.pulsed,
+    pulsed: nextSignature !== null && isRemembered(nextSignature) ? [...current.pulsed, nextSignature].slice(-NOTICE_PULSE_MEMORY) : current.pulsed,
   };
 }
 

@@ -6,11 +6,13 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     alerts::{
-        due_meeting_banner, evaluate_health_notices, format_health_reminder, format_holiday_eve_reminder,
-        format_meeting_reminder, holiday_eve, HealthNoticeInput, HolidayEve, EVE_HOUR, HEALTH_REMINDER_PREFIX,
+        due_meeting_banner, evaluate_health_notices, failure_notice_signature, format_health_reminder,
+        format_holiday_eve_reminder, format_meeting_reminder, holiday_eve, suppresses_health_notice,
+        HealthNoticeInput, HolidayEve, EVE_HOUR, HEALTH_REMINDER_PREFIX,
     },
     ics::CalendarEvent,
     prefs::CalendarPrefs,
+    snapshot::is_holiday_source,
     sources::CalendarSource,
 };
 use crate::{
@@ -148,16 +150,31 @@ pub fn evaluate_state(
     }
     if !ctx.health.is_empty() {
         let names: HashMap<&str, &str> = ctx.sources.iter().map(|source| (source.id.as_str(), source.name.as_str())).collect();
-        let fallback = fallback_calendar_label(ctx.locale);
-        let entries: Vec<HealthNoticeInput> = ctx
-            .health
+        let holidays: HashSet<&str> = ctx
+            .sources
             .iter()
-            .map(|(source_id, item)| HealthNoticeInput {
+            .filter(|source| is_holiday_source(source))
+            .map(|source| source.id.as_str())
+            .collect();
+        let fallback = fallback_calendar_label(ctx.locale);
+        let mut entries = Vec::new();
+        for (source_id, item) in ctx.health {
+            if suppresses_health_notice(holidays.contains(source_id.as_str()), item) {
+                let source_key = format!("calendar:{source_id}");
+                let signature = failure_notice_signature(&source_key, item);
+                if persisted.health_dismissed.get(&source_key).map(String::as_str) != Some(signature.as_str()) {
+                    persisted.health_dismissed.insert(source_key, signature);
+                    out.persisted_changed = true;
+                    out.dismiss.push(format!("{HEALTH_REMINDER_PREFIX}{source_id}"));
+                }
+                continue;
+            }
+            entries.push(HealthNoticeInput {
                 source_id: source_id.clone(),
                 label: names.get(source_id.as_str()).copied().filter(|name| !name.is_empty()).unwrap_or(fallback).to_owned(),
                 health: item.clone(),
-            })
-            .collect();
+            });
+        }
         let eval = evaluate_health_notices(&entries, ctx.now, &persisted.health_dismissed);
         if eval.changed {
             for source_key in persisted.health_dismissed.keys() {

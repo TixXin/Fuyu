@@ -59,7 +59,7 @@ export type IslandShellProps = {
   isDimmed?: boolean;
   hoverGrow?: IslandHover;
   hoverBounce?: IslandBounce;
-  tuckStyle?: TuckStyle; tuckLipHeight?: number; tuckLipWidth?: number;
+  tuckStyle?: TuckStyle; tuckLipHeight?: number; tuckLipWidth?: number; indicatorSlim?: boolean;
   tuckHint?: TuckHintSettings;
   isDetached: boolean;
   side?: IslandSide | null;
@@ -161,7 +161,7 @@ export function IslandShell({
   nativeGlassState,
   glass,
   isTucked, isDimmed = false, hoverGrow = "near", hoverBounce = "regular",
-  tuckStyle = "edge", tuckLipHeight = 0, tuckLipWidth = 0, tuckHint,
+  tuckStyle = "edge", tuckLipHeight = 0, tuckLipWidth = 0, indicatorSlim = false, tuckHint,
   isDetached, side = null, sideHeight = null,
   showTitle, showCollapsedText, overflowMore = true,
   notchWingMax, notchWingAlign, barCap, iconOnly, collapsedWidthPx, centerConflict, textAlign, showQuietButton, notchText = false, notchRim = null, notchRing = null, noticePulse = true,
@@ -236,6 +236,7 @@ export function IslandShell({
     isDetached ? "island--detached" : "island--docked",
     isTucked ? "island--tucked" : "",
     tuckEdge ? "island--tuck-edge" : "",
+    indicatorSlim ? "island--indicator-slim" : "",
     isTucked && tuckStyle === "hidden" ? "island--tucked-hidden" : "",
     narrowTuck ? "island--tuck-narrow" : "",
     isDimmed ? "island--dimmed" : "",

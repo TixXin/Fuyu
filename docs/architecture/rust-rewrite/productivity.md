@@ -77,7 +77,8 @@ last_reviewed: 2026-12-23
 |---|---|---|---|
 | todoEnabled | true | 开关 | `fuyu-settings`，仅首次；只是镜像，真正的开关见表下 |
 | carryOverIncompleteTodos | 新装 false；旧设置缺这项按 true | 开关 | `fuyu-settings`，同步 |
-| enableTodoReorder、rotateTodos | false | 开关 | 同上 |
+| enableTodoReorder | true | 开关 | 同上 |
+| rotateTodos | false | 开关 | 同上 |
 | todoRotationSeconds | 5 | 1–3600 | 同上 |
 | showIdleTodoCount | true | 开关 | 同上 |
 | todoProjects | [] | ≤50 个，名字 ≤20 字 | `fuyu-settings`，按条目同步 |
@@ -125,7 +126,8 @@ last_reviewed: 2026-12-23
 - 「重置所有设置」要留住用户建的项目（`todoProjects`）（3c97f11ac）。
 - `localStorage` 被禁时岛仍能用（eeb40abf8）；截图关掉时 `todos/v1` 照常提供（532cfb609）。
 - 行高按标题折行算；结束按钮悬停不变尺寸（a1a60e710、c3bf01f58）。
-- 项目能置顶、拖动，待办能跨项目拖（85456962d）。
+- 项目能置顶、拖动，也能在面板内直接行内改名（分组标题双击/编辑按钮、项目芯片双击，Enter 确认、Esc 取消，兼容输入法）；待办默认可拖（抓手常驻低透明，空白处与标题超过 6px 也能拖，轻点标题照常编辑），可跨项目拖（85456962d、D305.5）。
+- 待办二级导航（今天/笔记/已安排/归档）与顶栏主导航用底部分隔线和下划线指示条区分，窄宽/英文下支持横向滚动并收拢进度条（D305.5）。
 - 每日摘要读不到待办时重试；正在打的时间不被改掉（dac88e292、b84a48093）。
 - 待办环：晚一天完成的不算逾期（16d79edd7）。
 

@@ -90,6 +90,9 @@ export function desiredLabels(issue, { tasks = [], children = new Map(), landed 
 
 export function keepClaim(issue, desired) {
   const names = labelNames(issue);
+  if (names.has(PROGRESS.review) && (desired.progress === PROGRESS.todo || desired.progress === PROGRESS.triage || desired.progress === PROGRESS.doing)) {
+    return { ...desired, progress: PROGRESS.review, modes: [] };
+  }
   if (!names.has(PROGRESS.doing) || (desired.progress !== PROGRESS.todo && desired.progress !== PROGRESS.triage)) return desired;
   const modes = [...names].filter((name) => name.startsWith(MODE_PREFIX) && !EXTERNAL_LABELS.has(name)).sort();
   return { ...desired, progress: PROGRESS.doing, modes };

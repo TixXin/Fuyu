@@ -1,9 +1,8 @@
-import { CheckCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n";
 import { groupByConversation, unreadTotal } from "../feed/feedModel";
 import { FeedEmpty } from "./FeedEmpty";
-import { FeedMoreMenu, LayoutMenu } from "./FeedMenus";
+import { FeedMoreMenu, FeedTopActions, LayoutMenu } from "./FeedMenus";
 import { FeedNotices } from "./FeedNotices";
 import type { FeedLayoutProps } from "./layoutProps";
 import { StackCard } from "./StackCard";
@@ -21,7 +20,7 @@ export function StacksLayout({ feed, chrome, onOpenSettings }: FeedLayoutProps) 
       <header className="feed-head">
         <span className="stacks-layout__summary">{text.conversations(unread, groups.filter((group) => group.unread > 0).length)}</span>
         <span className="feed-tools">
-          <button type="button" className="feed-icon-button" aria-label={text.readAll} disabled={unread === 0} onClick={() => actions.readAll()}><CheckCheck size={15} strokeWidth={1.8} /></button>
+          <FeedTopActions feed={feed} />
           <LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} />
           <FeedMoreMenu feed={feed} chrome={chrome} />
         </span>
