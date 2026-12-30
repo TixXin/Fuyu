@@ -251,6 +251,10 @@ pub trait Host {
         cx: &mut App,
     ) -> AnyElement;
 
+    fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
+        (self.page(page, size, window, cx), true)
+    }
+
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.page(page, size, window, cx)
     }

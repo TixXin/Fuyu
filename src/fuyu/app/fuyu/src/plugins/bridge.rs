@@ -119,6 +119,7 @@ pub struct Bridge {
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
     pub(super) failed: RefCell<HashSet<At>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
+    pub(super) replacing: RefCell<HashSet<String>>,
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
     pub(super) banner_visible: RefCell<Option<At>>,
@@ -175,6 +176,7 @@ impl Bridge {
             views: RefCell::default(),
             failed: RefCell::default(),
             failures: RefCell::default(),
+            replacing: RefCell::default(),
             read: RefCell::default(),
             banner_visible: RefCell::default(),
             shown: RefCell::default(),
@@ -399,6 +401,13 @@ impl Bridge {
         div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
     }
 
+    fn holds_body(&self, at: &At, cx: &App) -> bool {
+        !self.failed.borrow().contains(at)
+            && !self.failures.borrow().contains_key(&at.plugin)
+            && !self.replacing.borrow().contains(&*at.plugin)
+            && self.element(at).is_some_and(|view| view.read(cx).has_tree())
+    }
+
     pub(super) fn act(&self, at: &At, action: Action, seal: String) {
         if let Some(kernel) = self.kernel()
             && !action.is_empty()
@@ -446,6 +455,13 @@ impl Host for Bridge {
             }
         }
         self.page_body(at.as_ref(), size, cx)
+    }
+
+    fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
+        let element = Host::page(self, page, size, window, cx);
+        let filled = page.key == home::HOME
+            || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.holds_body(&at, cx));
+        (element, filled)
     }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {

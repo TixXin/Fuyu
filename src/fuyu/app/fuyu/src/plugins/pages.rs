@@ -323,6 +323,11 @@ impl Bridge {
         let assets = self.svgs.of(plugin);
         let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
         let drawn = |id: &str| self.views.borrow().contains_key(&At::new(&plugin.id, Point::IslandPage, id));
+        if replaced {
+            self.replacing.borrow_mut().insert(plugin.id.to_string());
+        } else {
+            self.replacing.borrow_mut().remove(&*plugin.id.to_string());
+        }
         manifest
             .points
             .iter()
