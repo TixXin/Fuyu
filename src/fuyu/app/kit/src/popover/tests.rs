@@ -169,3 +169,31 @@ fn middle_dialog_traps_tab_and_escape_cancels_confirmation_first(cx: &mut TestAp
     cx.keys("escape");
     assert_eq!(log.take().len(), 1);
 }
+
+#[gpui::test]
+fn escape_from_a_text_box_takes_back_the_question_before_it_closes(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let closed = log.clone();
+    let input = std::cell::RefCell::new(None);
+    let cx = show(cx, move |window, cx| {
+        use gpui::AppContext;
+        let closed = closed.clone();
+        let spec = crate::input::InputSpec { name: "备注".into(), ..Default::default() };
+        let input = input.borrow_mut().get_or_insert_with(|| cx.new(|cx| crate::input::Input::new(spec, window, cx))).clone();
+        div().child(Popover::middle("modal", true, move |_, _| {
+            div()
+                .child(input.clone())
+                .child(Button::new("drop", "删除").shortcut("Ctrl+Enter").confirm("确定删除？"))
+                .into_any_element()
+        }).name("确认框").on_open(move |open, _, _| closed.add(open)))
+    });
+    cx.press(Role::TextInput, "备注");
+    cx.wait(300);
+    cx.keys("secondary-enter");
+    cx.need(Role::Button, "确定删除？");
+    cx.keys("escape");
+    cx.need(Role::Button, "删除");
+    assert!(log.take().is_empty());
+    cx.keys("escape");
+    assert_eq!(log.take(), [false]);
+}
