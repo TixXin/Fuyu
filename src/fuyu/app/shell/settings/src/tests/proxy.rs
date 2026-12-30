@@ -271,8 +271,8 @@ fn a_server_is_used_only_after_it_was_saved(cx: &mut TestAppContext) {
     assert_eq!(
         told.take(),
         [
-            Said::ProxyPassword(Some("unconfirmed".into())),
             Said::Proxy(wanted.clone()),
+            Said::ProxyPassword(Some("unconfirmed".into())),
         ]
     );
     assert!(!has(cx, "unconfirmed"));
