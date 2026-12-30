@@ -33,6 +33,7 @@ use super::{
 };
 
 pub(super) mod answer;
+mod trail;
 
 type Keeping = (PathBuf, home::OldLayout);
 type OpenSettings = Box<dyn Fn(super::widget_target::Pick)>;
@@ -525,17 +526,12 @@ impl Host for Bridge {
         }
     }
 
-    fn try_trail(&self, target: &TrailTarget, _: &mut App) -> TrailReply {
-        let Some((at, action, owner)) = self.checked_trail(target) else { return TrailReply::Rejected };
-        if action.is_empty() {
-            return target.page().cloned().map_or(TrailReply::Rejected, TrailReply::Open);
-        }
-        if self.retry_failed(&at, &action)
-            || self.kernel().is_some_and(|kernel| kernel.press_trail(&at.plugin, &owner, at.surface, action))
-        {
-            TrailReply::Accepted
-        } else {
-            TrailReply::Rejected
+    fn try_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailReply {
+        use std::ops::ControlFlow::{Break, Continue};
+        match self.submit_trail(target, cx) {
+            Break(reply) => reply,
+            Continue(Err(_)) => TrailReply::Rejected,
+            Continue(Ok(_)) => TrailReply::Accepted,
         }
     }
 
