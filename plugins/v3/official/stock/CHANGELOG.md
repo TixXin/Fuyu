@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 1.7.0
+
+- 「左图右表」的分时图下面新增成交量柱状图：每根柱是 5 分钟，颜色跟随你选的涨跌配色，持平是灰色；底部一行多了当天总成交量。
+- 分时图的横轴固定为交易时段：A 股 09:30–15:00、港股 09:30–16:00、美股 09:30–16:00（当地时间），午休并在一起。盘中走势只画到当前时间，不再拉满整张图。
+- 鼠标停在分时图上时，同时显示时间和那 5 分钟的成交量。
+
+- Added volume bars under the intraday chart in the Split chart layout: each bar covers 5 minutes and follows your up and down colors, with grey for no change. The bottom row now shows the day's total volume.
+- The intraday chart now has a fixed time axis for the trading day: 09:30–15:00 for A-shares, 09:30–16:00 for Hong Kong and 09:30–16:00 for the US (local time), with the lunch break folded. During the day the line stops at the current time instead of stretching across the chart.
+- Hovering the intraday chart also shows the time and the volume of that 5-minute bar.
+
 ## 1.6.5
 
 - 修复：文件一时读不出或损坏时，你的自选股会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
