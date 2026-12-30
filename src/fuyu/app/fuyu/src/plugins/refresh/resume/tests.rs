@@ -1,4 +1,5 @@
 mod owner;
+mod redraw;
 
 use std::{rc::Rc, sync::{Arc, atomic::Ordering}};
 
