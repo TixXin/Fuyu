@@ -10,8 +10,20 @@ use serde_json::Value;
 use crate::{at::At, convert};
 
 pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
-    let icon = made.icon.as_ref().map(|source| convert::icon(source, at));
+    if made.after_reading && !at.still {
+        let Some((id, press)) = at.read_press(made, &id) else {
+            return control(made, id, at).disabled(true);
+        };
+        return control(made, id, at).on_press(move |_, _| press());
+    }
     let id = if made.seal.is_empty() { id } else { format!("{id} {}", made.seal).into() };
+    let button = control(made, id, at);
+    let (at, on, seal) = (at.clone(), made.on.clone(), made.seal.clone());
+    button.on_press(move |_, _| at.press(&on, &seal))
+}
+
+fn control(made: &view::Button, id: SharedString, at: &At) -> Button {
+    let icon = made.icon.as_ref().map(|source| convert::icon(source, at));
     let mut button = match icon {
         Some(icon) if made.label.is_empty() => Button::icon_only(id, icon, made.name.clone()),
         Some(icon) => Button::new(id, made.label.clone()).icon(icon).name(made.name.clone()),
@@ -34,8 +46,7 @@ pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
     if !made.confirm.is_empty() {
         button = button.confirm(made.confirm.clone());
     }
-    let (at, on, seal) = (at.clone(), made.on.clone(), made.seal.clone());
-    button.on_press(move |_, _| at.press(&on, &seal))
+    button
 }
 
 pub(super) fn toggle(made: &view::Toggle, id: SharedString, at: &At) -> AnyElement {

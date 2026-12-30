@@ -5,6 +5,8 @@ use serde_json::json;
 
 use crate::support::{Seen, act, show};
 
+mod reading;
+
 fn tree(save: Button) -> Node {
     column([Node::from(input("title", "标题").on("typed")), save.into()]).into()
 }
