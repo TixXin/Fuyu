@@ -1,4 +1,8 @@
-mod shared;
+mod search;
+mod shared {
+    include!("tests/shared.rs");
+    include!("tests/search/runner.rs");
+}
 
 use std::time::Duration;
 
@@ -55,6 +59,8 @@ struct Page {
     entries: Vec<Entry>,
     chosen: Option<String>,
     load: OptionLoad,
+    installed: bool,
+    refreshes: usize,
     store: Arc<Told>,
 }
 
@@ -68,10 +74,13 @@ impl Page {
     fn new(store: Arc<Told>, entries: Vec<Entry>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let form = cx.new(|cx| Form::new(Default::default(), cx));
         let load = OptionLoad::subscribe(&form, window, cx, |this, _| {
-            OptionForm::new(&this.form, &mut this.entries, this.chosen.as_deref()?)
-        }, Self::rebuild);
+            Some(OptionForm::new(&this.form, &mut this.entries, this.chosen.as_deref()?)?.installed(this.installed))
+        }, |this, window, cx| {
+            this.refreshes += 1;
+            this.rebuild(window, cx);
+        });
         let chosen = Some(entries[0].plugin.clone());
-        let mut page = Self { form, shown: FormSpec::default(), entries, chosen, load, store };
+        let mut page = Self { form, shown: FormSpec::default(), entries, chosen, load, installed: true, refreshes: 0, store };
         page.rebuild(window, cx);
         page
     }
