@@ -1,6 +1,8 @@
 mod cover;
+mod header_blank;
 mod outside;
 
+pub(super) use header_blank::HeaderPress;
 pub(super) use outside::OutsidePresses;
 
 use std::rc::Rc;
@@ -12,7 +14,6 @@ use app_shell_core::{
         desk::Wishes,
     },
     open::{
-        blank::BlankClick,
         collapse::{Leaving, Trigger},
         focus::{DWELL_MS, FocusMove, Pointer},
         session::{Change, OpenedBy},
@@ -21,7 +22,7 @@ use app_shell_core::{
 };
 use app_shell_native::{Panel, Reason};
 use futures::channel::oneshot;
-use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Task, Window, px};
+use gpui::{Context, Pixels, Point, ScrollHandle, SharedString, Task, Window, px};
 
 use super::{Face, Island, now, trail::{Drawn, Slot, TrailRoute}};
 use crate::{NotBack, TrailReply, back, drag::is_beyond, host::Deed, panel::Pulse};
@@ -647,29 +648,6 @@ impl Island {
     pub(crate) fn bar_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_hidden() && !self.locked_shut() {
             self.unfold(OpenedBy::Click, window, cx);
-        }
-    }
-
-    pub(crate) fn header_down(
-        &mut self,
-        event: &MouseDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.popups.is_open() {
-            self.hand_down(event, window, cx);
-        }
-    }
-
-    pub(crate) fn header_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.put.was_dragged() || self.resize.released {
-            return;
-        }
-        let mut presses = std::mem::take(&mut self.presses);
-        let click = presses.blank_click(true, || self.back_one_layer(window, cx));
-        self.presses = presses;
-        if click == BlankClick::Collapses && !self.locked && self.collapse_rules().on_blank_click() {
-            self.fold(window, cx);
         }
     }
 

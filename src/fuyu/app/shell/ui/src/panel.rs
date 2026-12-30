@@ -541,15 +541,23 @@ fn footer(theme: &Theme, locked: bool, update_cue: Option<&UpdateCue>, inset: f3
 }
 
 fn blank(id: &'static str, cx: &mut Context<Island>) -> impl IntoElement + use<> {
+    let owner = cx.weak_entity();
     div()
+        .on_children_prepainted(move |_, _, cx| {
+            drop(owner.update(cx, |island, cx| island.check_header_press(cx)));
+        })
         .id(id)
         .h_full()
         .flex_1()
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(|island, event, window, cx| island.header_down(event, window, cx)),
+            cx.listener(move |island, event, window, cx| island.header_down(id, event, window, cx)),
         )
-        .on_click(cx.listener(|island, _, window, cx| island.header_clicked(window, cx)))
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(move |island, _, _, _| island.cancel_header_press(id)),
+        )
+        .on_click(cx.listener(move |island, click, window, cx| island.header_clicked(id, click, window, cx)))
 }
 
 fn centered(inside: impl IntoElement) -> gpui::Div {
