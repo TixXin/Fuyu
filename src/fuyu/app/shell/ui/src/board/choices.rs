@@ -107,6 +107,7 @@ impl Board {
                 };
                 item(name, icon, word, lang)
                     .shortcut(Keys::in_window(keys).shown())
+                    .limit_shortcut_to_page()
                     .disabled(to.is_none())
             });
             groups.push(MenuGroup::titled(Word::Order.shared(lang), moves.collect()));
