@@ -86,7 +86,7 @@ fn only_a_confirmed_current_write_offers_undo() {
     kept.set("look", &json!({"font_scale": 0.95})).unwrap();
     page.reloaded(&desk.read_look().into());
     assert!(matches!(page.notices[0].outcome, Outcome::Error(LookError::Conflict)));
-    let receipt = LookReceipt { result: Ok(LookSave::Unchanged), latest: Err(LookError::Unavailable) };
+    let receipt = LookReceipt { written: false, result: Ok(LookSave::Unchanged), latest: Err(LookError::Unavailable) };
     page.receive(Notice::new(2, IDLE, &look), receipt, None, &mut look);
     assert_eq!(page.notices.len(), 2);
     assert!(matches!(page.notices[1].outcome, Outcome::Unconfirmed));
@@ -109,6 +109,7 @@ fn changing_one_row_twice_can_be_undone_twice() {
         let prior = if shown.is_saved() { shown } else { page.older.remove(page.next_undo(&look).unwrap()) };
         let Outcome::Saved(undo) = prior.outcome else { panic!() };
         let mut notice = Notice::new(serial, SIZE, &look);
+        notice.target_row = undo.restored_row().map(Box::new);
         notice.intent = prior.intent.undo();
         page.receive(notice, undo.undo(), None, &mut look);
         assert!(matches!(page.notices[0].outcome, Outcome::Undone));

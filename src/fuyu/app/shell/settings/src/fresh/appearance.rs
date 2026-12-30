@@ -14,7 +14,7 @@ use app_shell_core::settings::LookSettings;
 use app_shell_native::Comfort;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 
-use self::feedback::{Notice, Outcome};
+use self::feedback::{Attempt, Notice, Outcome};
 use self::values::Intent;
 use app_shell_core::settings::Side;
 use super::{FreshSettings, pages::{is_look, is_tab}, try_update::TryUpdate, undo::MOST};
@@ -112,6 +112,10 @@ impl Edit {
             && enabled(&self.original, &self.key)
     }
 
+    fn target_row(&self) -> Option<LookSnapshot> {
+        self.original.target_row(&self.key, self.value.as_ref())
+    }
+
     fn run(&self, source: &dyn Source) -> LookReceipt {
         let original = self.original.requiring_enabled();
         match &self.value {
@@ -149,7 +153,7 @@ impl Request {
             Self::Edit(edit) | Self::Retry(edit) => Some(edit),
             Self::Undo(..) => None,
         };
-        (LookReceipt { result: Err(error), latest }, edit)
+        (LookReceipt::rejected(error, latest), edit)
     }
 
     fn send(self, source: &dyn Source) -> (LookReceipt, Option<Edit>) {
@@ -212,7 +216,7 @@ impl Page {
 
     pub(super) fn reloaded(&mut self, look: &Snapshot) {
         self.reading.set(false);
-        self.reconcile(look, self.rechecking);
+        self.reconcile(look, self.rechecking, None);
         self.rechecking = false;
         if self.notices.is_empty() && let Some(at) = self.next_undo(look) {
             self.notices.push(self.older.remove(at));
@@ -234,9 +238,14 @@ impl Page {
         self.older.iter().rposition(|prior| prior.can_undo(look))
     }
 
-    fn reconcile(&mut self, look: &Snapshot, rechecking: bool) {
-        self.older.retain(|notice| prerequisite(&notice.key).is_none()
-            || look.raw.as_ref().is_ok_and(|snapshot| enabled(snapshot, &notice.key)));
+    fn reconcile(&mut self, look: &Snapshot, rechecking: bool, continuing: Option<&str>) {
+        let mut valid = HashMap::new();
+        for notice in self.older.iter().chain(&self.notices).rev().filter(|notice| notice.is_saved()) {
+            valid.entry(notice.key.clone()).or_insert_with(|| {
+                continuing == Some(notice.key.as_ref()) || notice.can_undo(look)
+            });
+        }
+        self.older.retain(|notice| valid.get(&notice.key) == Some(&true));
         for notice in &mut self.notices {
             notice.review(look, rechecking, self.fonts.is_some());
         }
@@ -265,25 +274,46 @@ impl Page {
         }
         Some(Box::new(move |source| {
             let (receipt, edit) = Request::Edit(edit).send(source);
-            if matches!(receipt.result, Err(LookError::Conflict | LookError::InvalidData))
-                && let (Some(edit), Ok(now)) = (edit, &receipt.latest)
-                && Intent::edit(&edit).reached(values::Reading::read(now, &edit.key).as_ref())
+            if receipt.written && receipt.result.is_ok() {
+                return Ok(None);
+            }
+            let verified = edit.as_ref().zip(receipt.latest.as_ref().ok()).and_then(|(edit, now)| {
+                let target = edit.target_row()?;
+                let matches = now.same_raw(&edit.key, &target).ok()?;
+                let blocked = blocked_by(now, &edit.key).ok()?;
+                Some((matches, blocked))
+            });
+            if receipt.written {
+                match verified {
+                    Some((false, _)) => log::warn!("settings: idle delay saved on close, then changed"),
+                    Some((true, Some(_))) => log::info!("settings: idle delay saved on close, idle fading is off"),
+                    _ => log::warn!("settings: idle delay saved on close, current settings unverified"),
+                }
+                return Ok(None);
+            }
+            if matches!(receipt.result, Ok(LookSave::Unchanged) | Err(LookError::Conflict))
+                && matches!(verified, Some((true, _)))
             {
                 return Ok(None);
             }
-            receipt.result.and(receipt.latest).map(|_| None).map_err(|why| format!("{why:?}"))
+            Err(format!("{:?}", receipt.result.err().unwrap_or(LookError::Conflict)))
         }))
     }
 
     fn receive(&mut self, mut notice: Notice, receipt: LookReceipt, edit: Option<Edit>, look: &mut Snapshot) {
         self.pending.remove(&notice.key);
         *look = receipt.latest.into();
-        if matches!(receipt.result, Ok(LookSave::Saved(_))) {
+        let saved = matches!(receipt.result, Ok(LookSave::Saved(_)));
+        if saved {
             self.set_aside(|prior| prior.key == notice.key);
+        } else if receipt.written && receipt.result.is_err() {
+            self.older.retain(|prior| prior.key != notice.key);
+            self.notices.retain(|prior| prior.key != notice.key);
         }
-        self.reconcile(look, false);
+        self.reconcile(look, false, saved.then_some(notice.key.as_ref()));
         if let Some(edit) = &edit {
             notice.intent = Intent::edit(edit);
+            notice.target_row = edit.target_row().map(Box::new);
             if matches!(receipt.result, Err(LookError::Conflict)) && let Ok(snapshot) = &look.raw {
                 notice.raw_difference = notice.intent.before == values::Reading::read(snapshot, &edit.key)
                     && snapshot.same_raw(&edit.key, &edit.original) == Ok(false);
@@ -294,6 +324,13 @@ impl Page {
                 notice.intent.target = None;
             }
         }
+        notice.attempt = match &receipt.result {
+            _ if receipt.written => Attempt::Written,
+            Err(LookError::WriteFailed) => Attempt::Failed,
+            Ok(LookSave::Unchanged) | Err(LookError::Conflict) if notice.set_elsewhere(look) => Attempt::Elsewhere,
+            Ok(LookSave::Unchanged) => Attempt::Unchanged,
+            _ => Attempt::Skipped,
+        };
         notice.outcome = match receipt.result {
             Ok(LookSave::Saved(undo)) => Outcome::Saved(undo),
             Ok(LookSave::Unchanged) => Outcome::Unchanged,
@@ -444,7 +481,8 @@ impl FreshSettings {
             Notice::new(serial, key, &self.known.look)
         };
         notice.retrying = matches!(request, Request::Retry(_));
-        if let Request::Undo(_, intent) = &mut request {
+        if let Request::Undo(undo, intent) = &mut request {
+            notice.target_row = undo.restored_row().map(Box::new);
             notice.intent = std::mem::take(intent);
         }
         let key = notice.key.as_ref();

@@ -6,7 +6,7 @@ use app_kit::form::{Form, FormReset, Value};
 use gpui::{Context, Entity, SharedString, Window};
 
 use super::{Edit, FreshSettings, LookReceipt, Notice, Request, SECONDS};
-use crate::{Word, fresh::{pages::is_look, undo::UndoOf}};
+use crate::fresh::{pages::is_look, undo::UndoOf};
 
 pub(super) fn side_override(settings: &app_shell_core::settings::LookSettings, side: Side, name: &str) -> bool {
     match side {
@@ -114,25 +114,18 @@ impl FreshSettings {
     pub(super) fn receive_look(
         &mut self, notice: Notice, receipt: LookReceipt, edit: Option<Edit>, window: &mut Window, cx: &mut Context<Self>,
     ) {
-        let seconds = notice.key == SECONDS;
-        let failed = receipt.result.is_err().then_some(if edit.is_some() { Word::NotSaved } else { Word::UndoFailed });
         self.appearance.receive(notice, receipt, edit, &mut self.known.look);
         if is_look(&self.at) {
             self.fill(window, cx);
-        } else if seconds && let Some(notice) = self.appearance.notices.last().filter(|notice| notice.outcome.problem()) {
-            let snapshot = self.known.look.snapshot();
-            let current = snapshot.and_then(|now| super::values::Reading::read(now, SECONDS));
-            let blocked = snapshot.and_then(|now| super::blocked_by(now, SECONDS).ok().flatten());
-            let lines = notice.lines(current.as_ref(), blocked, app_kit::Theme::of(cx).lang);
-            if self.problem.is_none() {
-                self.problem = Some(crate::fresh::changes::Problem {
-                    what: lines.heading.into(),
-                    why: format!("{} · {}", lines.current, lines.intended).into(),
-                    is_note: false,
-                });
-            }
-        } else if let Some(word) = failed {
-            self.say_problem(word, "", cx);
+        } else if self.problem.is_none()
+            && let Some(notice) = self.appearance.notices.last().filter(|notice| notice.outcome.problem())
+        {
+            let lines = notice.lines(&self.known.look, app_kit::Theme::of(cx).lang);
+            self.problem = Some(crate::fresh::changes::Problem {
+                what: lines.heading.clone().into(),
+                why: lines.summary().into(),
+                is_note: false,
+            });
         }
     }
 }
