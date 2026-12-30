@@ -3,6 +3,7 @@ use app_render::{ListGeneration, Page};
 use gpui::{Entity, Window};
 
 use super::*;
+use crate::plugins::bridge::page_act::Installed;
 
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ pub(super) struct Versions {
     page: u64,
     lists: HashMap<String, u64>,
     tree: Option<Tree>,
+    input: Option<Arc<Installed>>,
     desktop: Option<Attached>,
 }
 
@@ -73,11 +75,15 @@ impl Refresh {
     }
 
     pub(in crate::plugins) fn installed_rows(&mut self, at: &At, source: EntityId, owner: Option<Arc<PluginState>>) {
-        self.installed_tree(at, source, owner, None, || None);
+        self.installed_tree(at, source, owner, None, None, || None);
+    }
+
+    pub(in crate::plugins) fn page_input(&self, at: &At) -> Option<&Arc<Installed>> {
+        self.versions.get(at)?.input.as_ref()
     }
 
     pub(in crate::plugins) fn installed_tree(
-        &mut self, at: &At, source: EntityId, owner: Option<Arc<PluginState>>, desktop: Option<EntityId>,
+        &mut self, at: &At, source: EntityId, owner: Option<Arc<PluginState>>, input: Option<Arc<Installed>>, desktop: Option<EntityId>,
         instance: impl FnOnce() -> Option<Weak<()>>,
     ) {
         let page = self.tick();
@@ -89,7 +95,7 @@ impl Refresh {
             Attached { desktop, source, instance: prior.cloned().or_else(instance) }
         });
         let tree = owner.map(|owner| Tree { source, owner, banner_revision: None, pending: HashMap::new() });
-        self.versions.insert(at.clone(), Versions { page, tree, desktop, lists: HashMap::new() });
+        self.versions.insert(at.clone(), Versions { page, tree, input, desktop, lists: HashMap::new() });
     }
 
     pub(in crate::plugins) fn has_installed_tree(&self, at: &At) -> bool {

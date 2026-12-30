@@ -11,7 +11,7 @@ use gpui::{App, AppContext, Context, EntityId, SharedString, Window};
 use super::pictures;
 use super::{
     centers, convert, headers,
-    bridge::{At, Bridge, Msg},
+    bridge::{At, Bridge, Msg, page_act},
     home::HOME,
     onboarding,
     refresh::{Range, Request},
@@ -61,7 +61,9 @@ impl Bridge {
                 self.banners(island, window, cx);
             }
             Msg::News(news) => self.news(news, island, window, cx),
+            Msg::Told { ref at, ref event, .. } if page_act::handles(at, event) => {}
             Msg::Told { at, source, version, event } => self.heard(at, source, version, event, cx),
+            Msg::PageAct(input) => self.receive_page(input, cx),
             Msg::BannerBody(input) => { self.receive_body(input, island, window, cx); }
             Msg::Seen { key, seen } => {
                 if At::of(Point::IslandPage, &key).is_none_or(|at| self.wings.window_of(&at).is_none()) {
@@ -98,15 +100,24 @@ impl Bridge {
                 };
                 let retry = tree.as_ref().is_err_and(|issue| issue.automatic());
                 let Some((request, owner)) = self.completed(&at, serial, *request, retry, cx) else { return };
-                let owner = tree.is_ok().then_some(owner);
-                self.failed.borrow_mut().remove(&at);
-                let tree = tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)));
                 if let Some((piece, _)) = request.widget {
-                    self.drew_widget(&piece, *tree, owner, window, cx);
+                    if super::faces::surface_of(&piece) != at { return; }
+                    self.install_widget(&piece, tree.map(|tree| *tree), Some(owner), window, cx);
                 } else {
+                    let failed = tree.is_err();
+                    let tree = if at.surface.point == Point::Window {
+                        tree.unwrap_or_else(|issue| Box::new(self.failure_node(&at, issue)))
+                    } else {
+                        self.failed.borrow_mut().remove(&at);
+                        tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)))
+                    };
                     self.in_window(&at, window, cx, |window, cx| {
                         self.install(&at, *tree, window, cx, |source| {
-                            self.refresh.borrow_mut().installed_rows(&at, source, owner);
+                            if at.surface.point == Point::Window {
+                                self.installed_page(&at, source, Some(owner), failed, None);
+                            } else {
+                                self.refresh.borrow_mut().installed_rows(&at, source, (!failed).then_some(owner));
+                            }
                         });
                     });
                     if request.escaped != self.escaped(&at) {
@@ -244,24 +255,26 @@ impl Bridge {
     }
 
     pub(super) fn render_page(&self, at: At, manual: bool, cx: &mut App) {
-        let measured = self.rooms.borrow().get(&at).copied();
+        let Some(request) = self.page_request(&at, cx) else { return };
+        self.request_from(at, request, manual, cx);
+    }
+
+    pub(super) fn page_request(&self, at: &At, cx: &mut App) -> Option<Request> {
+        let measured = self.rooms.borrow().get(at).copied();
         let (width, height) = match at.surface.point {
             Point::Header => (measured.map_or(640, |room| room.0), headers::ROW),
             Point::Center => centers::FRAME,
             Point::Onboarding => (self.board().map_or(560, |board| board.read(cx).step_width() as u32), onboarding::HEIGHT),
             Point::Tray => app_shell_ui::tray::CARD_ROOM,
-            _ => {
-                let Some(room) = self.wings.room_of(&at).or(measured) else { return };
-                room
-            }
+            _ => self.wings.room_of(at).or(measured)?,
         };
         let dark = match at.surface.point {
-            Point::Window if self.active(&at) => self.taskbar_dark(&at, cx),
+            Point::Window if self.active(at) => self.taskbar_dark(at, cx),
             _ => None,
         };
         let frame = Frame::new(width, height, dark.unwrap_or_else(|| is_dark(cx)));
-        let escaped = self.escaped(&at);
-        self.request_from(at, Request { frame, escaped, widget: None, retry: false }, manual, cx);
+        let escaped = self.escaped(at);
+        Some(Request { frame, escaped, widget: None, retry: false })
     }
 
     fn built(&self, plugin: Arc<str>, failure: Option<String>, window: &mut Window, cx: &mut Context<Island>) {

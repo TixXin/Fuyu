@@ -350,6 +350,7 @@ impl Unit {
         let mut expiries = Vec::new();
         let mut actions = Vec::new();
         let mut bodies = Vec::new();
+        let mut pages = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
         if open && std::mem::take(&mut self.news) {
@@ -396,7 +397,8 @@ impl Unit {
                     if hover && !self.taking_hover() {
                         continue;
                     }
-                    let seq = self.number();
+                    let page = origin.as_ref().is_some_and(ActOrigin::is_page);
+                    let seq = if page { self.next + 1 } else { self.number() };
                     let bound = match origin {
                         Some(mut origin) => {
                             origin.pressed.get_or_insert_with(Instant::now);
@@ -421,15 +423,21 @@ impl Unit {
                             kept.push_back(Queued::User(surface, act, Press::Other(seal), Some(origin)));
                             break;
                         }
-                        if trail_or_settings || hover {
-                            self.user_at = self.user_at.max(origin.pressed);
-                            self.unopened = false;
+                        if page {
+                            let Inbound::Act { surface, .. } = message else { unreachable!() };
+                            self.next = seq;
+                            pages.push((texts.len(), seq, surface, origin, seal));
+                        } else {
+                            if trail_or_settings || hover {
+                                self.user_at = self.user_at.max(origin.pressed);
+                                self.unopened = false;
+                            }
+                            self.causes.remember(seq, Cause {
+                                by_user: origin.pressed,
+                                window: origin.native_window(),
+                                ..Cause::by_a_press(seal)
+                            });
                         }
-                        self.causes.remember(seq, Cause {
-                            by_user: origin.pressed,
-                            window: origin.window,
-                            ..Cause::by_a_press(seal)
-                        });
                     }
                     (text, None, None)
                 }
@@ -476,8 +484,9 @@ impl Unit {
         if open && !by_user { self.count_wake(); }
         let (views, removed) = self.commit_settings_actions(&mut texts, actions);
         let bodies_removed = self.commit_bodies(&mut texts, bodies);
+        let pages_removed = self.commit_pages(&mut texts, pages);
         self.recheck_lines(&mut texts, expiries);
-        if removed || bodies_removed { texts.retain(|text| !text.is_empty()); }
+        if removed || bodies_removed || pages_removed { texts.retain(|text| !text.is_empty()); }
         if texts.is_empty() { return; }
         self.turn = Some(turn);
         let messages = texts.len() as u32;
