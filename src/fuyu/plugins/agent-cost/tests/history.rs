@@ -196,7 +196,7 @@ fn an_index_saved_with_text_keys_neither_counts_a_message_twice_nor_drops_one() 
 
     let scanned = scan_world(&world, Arc::clone(&world.timer) as Arc<_>, index, default_options()).index;
     assert_eq!(scanned.files[&path].days[TODAY_KEY].total(), 2_400);
-    assert_eq!(scanned.files[&path].seen_keys.len(), 64);
+    assert_eq!(scanned.files[&path].seen_keys.len(), 101);
     let periods = agent_cost::day::periods(NOW_MS as i64, 480);
     let report = scanned.cost_report(&built_in(), periods, true, true);
     assert!((report.claude.today - 0.012).abs() < 1e-9, "{}", report.claude.today);
@@ -210,6 +210,28 @@ fn an_index_saved_with_text_keys_neither_counts_a_message_twice_nor_drops_one() 
 
     let again = scan_world(&world, Arc::clone(&world.timer) as Arc<_>, scanned.clone(), default_options()).index;
     assert!(Arc::ptr_eq(&again.files[&path], &scanned.files[&path]));
+}
+
+#[test]
+fn a_history_written_again_into_the_same_file_is_counted_once() {
+    let world = World::new();
+    let path = format!("{HOME_DIR}/.claude/projects/demo/again.jsonl");
+    let said: String = (0..500)
+        .map(|n| {
+            let line = claude_line(
+                "2027-01-15T01:00:00Z",
+                "claude-sonnet-4-5",
+                "E:/work/demo",
+                [10, 2, 0, 0],
+                &format!("r{n}"),
+            );
+            format!("{line}\n")
+        })
+        .collect();
+    world.put_file(&path, said.repeat(2).as_bytes(), NOW_MS - 5_000);
+
+    let scanned = scan_world(&world, Arc::clone(&world.timer) as Arc<_>, Index::default(), default_options()).index;
+    assert_eq!(scanned.files[&path].days[TODAY_KEY].total(), 500 * 12);
 }
 
 #[test]
