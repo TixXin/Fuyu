@@ -111,16 +111,19 @@ impl Form {
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
         self.reset_keys.clear();
         self.invalidate_reset_actions();
-        let heard = self.listening.as_ref().map(|listening| (listening.key.clone(), self.value(&listening.key)));
+        let heard = self.listening.as_ref().and_then(|listening| self.shortcut_target(&listening.key));
         self.inputs.retain(|key, _| {
             let credential = |spec: &FormSpec| spec.sections.iter().flat_map(|s| &s.fields)
                 .any(|f| f.key == *key && matches!(f.control, Control::Credential { .. } | Control::Secret { .. }));
             credential(&self.spec) == credential(&spec)
         });
-        self.is_stale |= self.spec.name != spec.name;
+        let switched = self.spec.name != spec.name;
+        self.is_stale |= switched;
         self.spec = spec;
         self.prune_blocks();
-        if let Some((key, before)) = heard && (self.value(&key) != before || self.field(&key).is_none_or(|field| !field.blocked.is_empty())) {
+        if let Some(listening) = &self.listening
+            && (switched || heard.is_none() || heard != self.shortcut_target(&listening.key))
+        {
             self.unlisten(window, cx);
         }
         let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())).map(|field| {
@@ -435,7 +438,7 @@ impl Form {
             Control::Path { value, folder } => Self::path(field, value, *folder, theme, cx),
             Control::Switches { options, on, least } => Self::switches(field, &Switches { options, on, least: *least }, theme, cx),
             Control::Long { placeholder, lines, .. } => self.long(field, placeholder, *lines, window, cx).into_any_element(),
-            Control::Shortcut { value, .. } => self.shortcut(field, value, theme, cx),
+            Control::Shortcut { value, .. } => self.shortcut(field, value, theme, window, cx),
             Control::Slider { value, limits, unit, bound } => {
                 let slot = self.sliders.entry(field.key.clone()).or_insert_with(|| cx.new(|cx| cx.focus_handle()));
                 let (moving, done, canceled) = (slot.downgrade(), slot.downgrade(), slot.downgrade());
@@ -626,6 +629,7 @@ fn typed(control: &Control) -> Option<SharedString> {
 
 impl Render for Form {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.check_listening(window, cx);
         let theme = Theme::of(cx);
         if std::mem::take(&mut self.is_stale) && !self.query.is_empty() {
             self.query = SharedString::default();
@@ -663,6 +667,7 @@ impl Render for Form {
         div()
             .id(("form", cx.entity_id()))
             .role(Role::Form)
+            .capture_key_up(catch::release)
             .aria_label(self.spec.name.clone())
             .w_full()
             .min_w_0()
