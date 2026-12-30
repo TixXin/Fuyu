@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, Room, switch::Switch, views::{View, say}};
-use crate::{Card, Word, fresh::{pages, try_update::TryUpdate}, spec::said};
+use crate::{Card, Word, card_state::state, fresh::{pages, try_update::TryUpdate}, spec::said};
 
 pub(super) struct Row {
     plugin: String,
@@ -187,10 +187,13 @@ impl FreshSettings {
             .gap(unit(8.0))
             .child(Text::plain("status", row.switch.description.clone()).size(Size::S).paint(row.switch.tone).grow(true).lines(4))
             .children(row.switch.retry(&this));
+        let (word, _, why) = state(card);
+        let fault = why.filter(|why| !why.is_empty()).map(|why| format!("{} · {why}", word.text(lang)));
         let info = Stack::new(SharedString::from(format!("about-{}", row.plugin)))
             .gap(Size::M)
             .child(identity)
             .child(notice)
+            .children(fault.map(|why| Text::plain("why", why).size(Size::S).paint(row.switch.tone).lines(4)))
             .children(self.switch_feedback(Some(card), lang, cx))
             .when(summary && !row.summary.is_empty(), |made| {
                 made.child(Text::plain("summary", row.summary).size(Size::S).paint(Tone::Dim).lines(2))
