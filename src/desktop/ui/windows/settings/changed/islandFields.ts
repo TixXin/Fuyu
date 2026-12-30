@@ -90,7 +90,7 @@ export const PLACE_FIELDS: readonly SettingField[] = [
 ];
 
 export const MOTION_FIELDS: readonly SettingField[] = [
-  choice("expandTrigger", "behavior", (s) => s.expand.trigger, (s) => ({ click: s.expand.click, hover: s.expand.hover, preview: s.expand.preview })),
+  choice("expandTrigger", "behavior", (s) => s.expand.trigger, (s) => ({ click: s.expand.click, hover: s.expand.hover, preview: s.expand.preview, edgePush: s.expand.edgePush })),
   other("previewSources", "behavior", (s) => s.expand.previewSources, { offIndex: true }),
   choice("previewEmptyAction", "behavior", (s) => s.expand.previewEmptyAction, (s) => s.expand.previewEmptyActions, { offIndex: true }),
   choice("previewLayout", "behavior", (s) => s.expand.previewLayout, (s) => s.expand.previewLayouts, { offIndex: true }),

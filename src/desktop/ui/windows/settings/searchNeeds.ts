@@ -78,7 +78,7 @@ export const ROW_NEEDS: readonly RowNeed[] = [
     rows: (s) => [s.expand.hoverDelay],
     parent: (s) => s.expand.trigger,
     choice: (s) => s.expand.hover,
-    met: (settings) => settings.expandTrigger !== "click",
+    met: (settings) => settings.expandTrigger === "hover" || settings.expandTrigger === "preview",
   },
   {
     page: "behavior",
