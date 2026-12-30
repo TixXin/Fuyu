@@ -23,7 +23,7 @@ use crate::{
 };
 
 const PROBATION: Duration = Duration::from_secs(600);
-const UNUSED: Duration = Duration::from_secs(60);
+const UNUSED: Duration = SLOW;
 const AGAIN: Duration = Duration::from_millis(50);
 const PATIENT: Duration = Duration::from_secs(60);
 const QUICK_TIMES: usize = 3;
@@ -389,23 +389,43 @@ mod tests {
         assert_eq!(sandbox.0.hello(&Key::Official).reopen, None);
     }
 
-    #[test]
-    fn only_the_official_process_on_guard_may_reopen_the_main_program() {
+    fn idle(reopen: Option<Reopen>) -> Sandbox {
         let (program, args) = if cfg!(windows) {
             ("ping", vec!["-n", "60", "127.0.0.1"])
         } else {
             ("sleep", vec!["60"])
         };
+        Sandbox::new(Options {
+            program: program.into(),
+            args: args.into_iter().map(OsString::from).collect(),
+            reopen,
+            note: Arc::new(|_| {}),
+        })
+    }
+
+    #[test]
+    fn a_process_emptied_right_after_its_start_is_closed_by_the_sweep_that_follows() {
+        let sandbox = idle(None);
+        sandbox.stand_guard().unwrap();
+        let official = sandbox.0.lane(&Key::Official).unwrap();
+        let others = sandbox.0.lane(&Key::Others).unwrap();
+        sandbox.0.sweep_later();
+        let began = Instant::now();
+        while !others.dead() && began.elapsed() < SLOW * 4 {
+            std::thread::sleep(AGAIN);
+        }
+        assert!(others.dead() && !official.dead());
+        sandbox.stand_down();
+        sandbox.kill_all();
+    }
+
+    #[test]
+    fn only_the_official_process_on_guard_may_reopen_the_main_program() {
         let reopen = Reopen {
             program: "fuyu".into(),
             args: Vec::new(),
         };
-        let sandbox = Sandbox::new(Options {
-            program: program.into(),
-            args: args.into_iter().map(OsString::from).collect(),
-            reopen: Some(reopen.clone()),
-            note: Arc::new(|_| {}),
-        });
+        let sandbox = idle(Some(reopen.clone()));
         let keys = [Key::Official, Key::Others, Key::Alone("@a/one".into())];
         let told = || {
             keys.each_ref()

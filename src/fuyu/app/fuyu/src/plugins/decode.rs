@@ -2,10 +2,10 @@ use std::{io::Cursor, time::Duration};
 
 use app_kit::image::{Decoded, Frame, Trouble};
 use gpui::ImageFormat;
-use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageReader, Limits, codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder}};
+use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageReader, Limits, codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder}, metadata::Orientation};
 use resvg::{tiny_skia::{Pixmap, Transform}, usvg};
 
-use super::pictures::within;
+use super::pictures::{smaller, within};
 
 const SIDE: u32 = 8192;
 const PIXELS: u64 = 16 * 1024 * 1024;
@@ -202,17 +202,43 @@ pub(super) fn unpack(format: ImageFormat, bytes: Vec<u8>, longest: Option<u32>) 
     if decoder.total_bytes() > PIXELS * 8 {
         return Err(Trouble::TooBig);
     }
-    let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut decoded = DynamicImage::from_decoder(decoder).map_err(failure)?;
+    if let Some((narrow, short)) = smaller(width, height, longest) {
+        decoded = decoded.thumbnail_exact(narrow, short);
+    }
     decoded.apply_orientation(orientation);
-    let (width, height) = (decoded.width(), decoded.height());
-    let one = frame(width, height, decoded.into_rgba8().into_raw(), Duration::ZERO, longest)?;
+    let one = frame(decoded.width(), decoded.height(), decoded.into_rgba8().into_raw(), Duration::ZERO, None)?;
+    let (width, height) = match orientation {
+        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH => (height, width),
+        _ => (width, height),
+    };
     Ok(Decoded { width, height, frames: vec![one] })
 }
 
 #[cfg(test)]
 mod tests {
+    use image::{ImageEncoder, Rgb, RgbImage, codecs::jpeg::JpegEncoder};
+
     use super::*;
+
+    #[test]
+    fn a_photo_taken_sideways_is_shrunk_and_stands_upright() {
+        let photo = RgbImage::from_fn(200, 100, |x, _| if x < 100 { Rgb([250, 0, 0]) } else { Rgb([0, 0, 250]) });
+        let mut bytes = Vec::new();
+        let mut encoder = JpegEncoder::new_with_quality(&mut bytes, 95);
+        encoder.set_exif_metadata(b"II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".to_vec()).unwrap();
+        encoder.encode_image(&photo).unwrap();
+        for (longest, size) in [(Some(64), (32, 64)), (None, (100, 200))] {
+            let upright = unpack(ImageFormat::JPEG, bytes.clone(), longest).unwrap();
+            assert_eq!((upright.width, upright.height), (100, 200));
+            let one = &upright.frames[0];
+            assert_eq!((one.width, one.height), size);
+            let (top, bottom) = (one.bgra.first_chunk::<4>().unwrap(), one.bgra.last_chunk::<4>().unwrap());
+            assert!(top[2] > 200 && top[0] < 50 && top[3] == 255, "{top:?}");
+            assert!(bottom[0] > 200 && bottom[2] < 50 && bottom[3] == 255, "{bottom:?}");
+        }
+    }
 
     #[test]
     fn even_a_thumbnail_rejects_excessive_canvas_and_animation_cost_before_pixels() {

@@ -153,11 +153,15 @@ fn sniffed(bytes: &[u8]) -> Option<ImageFormat> {
     })
 }
 
-pub(super) fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32>) -> Option<(u32, u32, Vec<u8>)> {
+pub(super) fn smaller(width: u32, height: u32, longest: Option<u32>) -> Option<(u32, u32)> {
     let long = width.max(height);
-    let Some(most) = longest.filter(|most| long > *most) else { return Some((width, height, bgra)) };
+    let most = longest.filter(|most| long > *most)?;
     let scaled = |side: u32| u32::try_from(u64::from(side) * u64::from(most) / u64::from(long)).unwrap_or(most).max(1);
-    let (narrow, short) = (scaled(width), scaled(height));
+    Some((scaled(width), scaled(height)))
+}
+
+pub(super) fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32>) -> Option<(u32, u32, Vec<u8>)> {
+    let Some((narrow, short)) = smaller(width, height, longest) else { return Some((width, height, bgra)) };
     let whole = image::RgbaImage::from_raw(width, height, bgra)?;
     Some((narrow, short, image::imageops::thumbnail(&whole, narrow, short).into_raw()))
 }
