@@ -1,0 +1,7 @@
+part_of = "@fuyu/agents"
+hooks = ["{{name}}"]
+start_if = ["~/.{{name}}", "setting:configDir"]
+uses = ["agents.harness/v1", "fs/v1", "relay/v1", "timer/v1"]
+settings = [
+  { key = "configDir", kind = "folder", title = { zh = "配置文件夹", en = "Configuration folder" }, help = { zh = "空着用 ~/.{{name}}", en = "Empty uses ~/.{{name}}" }, default = "", sync = "local" },
+]

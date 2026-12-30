@@ -1,9 +1,9 @@
 use fuyu_contracts_agents::harness::{HarnessV1, Rules};
-use fuyu_contracts_plugins::own_settings::{OwnSettingsV1, Patch};
 use fuyu_plugin::{Cx, api::Caller};
-use fuyu_system_legacy::{Legacy, LegacyV1, Wanted};
-use serde_json::Value;
+use fuyu_system_legacy::Wanted;
+use serde_json::{Value, json};
 
+use crate::services::{Legacy, LegacyV1};
 use crate::{Act, Agents};
 
 const SETTING: &str = "approveOnIsland";
@@ -31,14 +31,12 @@ impl Agents {
         if self.carried {
             return self.tell_rules(cx);
         }
-        let (legacy, own) = (cx.service::<LegacyV1>(), cx.service::<OwnSettingsV1>());
-        let off = Patch::new().put(cx.settings(), SETTING, false);
+        let legacy = cx.service::<LegacyV1>();
         cx.run(
             async move {
-                match carried(&*legacy).await? {
-                    true => Some(true),
-                    false => own.patch(Caller::default(), off).await.is_ok().then_some(false),
-                }
+                let on = carried(&*legacy).await?;
+                let chosen = [(SETTING.to_owned(), json!(on))].into();
+                legacy.adopt_settings(Caller::default(), chosen).await.ok().map(|_| on)
             },
             Act::Carried,
         );

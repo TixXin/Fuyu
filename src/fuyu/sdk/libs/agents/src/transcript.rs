@@ -1,7 +1,9 @@
 use fuyu_contracts_agents::transcript::{Entry, Missing, Page, Who};
-use fuyu_system_data::fs::{Fs, Read};
+use fuyu_plugin::api::{Caller, service};
+use fuyu_system_base::Content;
+use fuyu_system_data::fs::{Contents, Read, Stat, State, Status};
 
-use crate::{mask::mask, record::Format, record::Limits, record::Reader, scan};
+use crate::{mask::mask, record::Format, record::Limits, record::Reader};
 
 /// The bytes of a record read at a time.
 pub const CHUNK: u64 = 256 * 1024;
@@ -9,6 +11,27 @@ const MOST_CHUNK: u64 = 2 * 1024 * 1024;
 const MOST_TEXT: usize = 96 * 1024;
 const MOST_ENTRIES: usize = 40;
 const MOST_ROUNDS: usize = 8;
+
+service! {
+    /// What [`page`] needs of `fs/v1`, so that a plugin that only reads records carries no more.
+    pub trait Records as RecordsV1 = "fs/v1" {
+        async fn read(Read) -> Contents;
+        async fn stat(Stat) -> Vec<Status>;
+    }
+}
+
+async fn size_of(fs: &dyn Records, path: &str) -> Option<u64> {
+    let found = fs.stat(Caller::default(), Stat::new(vec![path.to_owned()])).await.ok()?;
+    found.first().filter(|one| one.state == State::Present).map(|one| one.size)
+}
+
+async fn bytes(fs: &dyn Records, read: Read) -> Option<Vec<u8>> {
+    match fs.read(Caller::default(), read).await.ok()?.content {
+        Content::Bytes(bytes) => Some(bytes.0),
+        Content::Text(text) => Some(text.into_bytes()),
+        Content::Blob(_) => None,
+    }
+}
 
 struct Said {
     entries: Vec<Entry>,
@@ -52,13 +75,13 @@ fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
     Some(Said { entries: found, before })
 }
 
-async fn back(fs: &dyn Fs, path: &str, end: u64) -> Option<(Vec<u8>, u64)> {
+async fn back(fs: &dyn Records, path: &str, end: u64) -> Option<(Vec<u8>, u64)> {
     let mut pieces: Vec<Vec<u8>> = Vec::new();
     let mut start = end;
     loop {
         let from = start.saturating_sub(CHUNK);
         let read = Read::new(path.to_owned()).with_offset(from).with_length(Some(start - from));
-        let piece = scan::bytes(fs, read).await?;
+        let piece = bytes(fs, read).await?;
         let newline = piece.iter().position(|byte| *byte == b'\n');
         let begins = from == 0 || newline.is_some_and(|at| at + 1 < piece.len() || !pieces.is_empty());
         start = from;
@@ -74,9 +97,9 @@ async fn back(fs: &dyn Fs, path: &str, end: u64) -> Option<(Vec<u8>, u64)> {
 
 /// The page of the record at `path` that ends before the byte `before`, or the newest one when
 /// that is 0. The file is read in pieces from there backwards, never as a whole.
-pub async fn page(fs: &dyn Fs, path: &str, format: Format, before: u64) -> Page {
+pub async fn page(fs: &dyn Records, path: &str, format: Format, before: u64) -> Page {
     let gone = Page::new().with_missing(Some(Missing::Gone));
-    let Some((size, _)) = scan::look(fs, &[path.to_owned()]).await.pop().flatten() else { return gone };
+    let Some(size) = size_of(fs, path).await else { return gone };
     let mut end = if before == 0 { size } else { before.min(size) };
     for _ in 0..MOST_ROUNDS {
         let Some((chunk, start)) = back(fs, path, end).await else { return gone };

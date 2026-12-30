@@ -471,6 +471,7 @@ impl<H: Harness> Desk<H> {
             return;
         };
         card.own = H::OWN_ANSWERS;
+        card.words = H::answer;
         let now = cx.now_ms();
         sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         if let Some(session) = self.sessions.iter_mut().find(|one| one.id == card.body.session_id) {

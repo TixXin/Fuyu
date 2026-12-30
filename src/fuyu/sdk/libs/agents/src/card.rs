@@ -73,6 +73,21 @@ pub struct Card {
     pub feedback: String,
     pub sending: bool,
     pub own: bool,
+    pub words: Words,
+}
+
+type Words = fn(&Body, Verdict, &str) -> Option<String>;
+
+/// The answer to a permission request as Claude Code reads it, for the agents that took over its
+/// hooks.
+pub fn like_claude(body: &Body, verdict: Verdict, message: &str) -> Option<String> {
+    let decision = match verdict {
+        Verdict::Allow => json!({ "behavior": "allow", "updatedInput": body.tool_input }),
+        Verdict::Deny if message.is_empty() => json!({ "behavior": "deny" }),
+        Verdict::Deny => json!({ "behavior": "deny", "message": message }),
+        _ => return None,
+    };
+    Some(permission(decision).to_string())
 }
 
 impl Card {
@@ -88,11 +103,13 @@ impl Card {
             "approval" if !question => Kind::Tool,
             _ => return None,
         };
-        Some(Card { asked, body, kind, feedback: String::new(), sending: false, own: false })
+        Some(Card { asked, body, kind, feedback: String::new(), sending: false, own: false, words: |_, _, _| None })
     }
 
     pub fn respond(&self, verdict: Verdict) -> Option<Respond> {
+        let own = (self.words)(&self.body, verdict, self.feedback.trim()).filter(|_| verdict != Verdict::HandBack);
         let reply = match verdict {
+            _ if own.is_some() => Reply::Answer(own?),
             Verdict::HandBack => Reply::HandBack,
             _ if self.own => Reply::Answer(self.plain(verdict)?),
             Verdict::Allow => Reply::Allow,

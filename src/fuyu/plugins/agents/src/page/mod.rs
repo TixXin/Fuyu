@@ -1,7 +1,6 @@
 pub mod arrange;
 mod detail;
 mod reading;
-mod services;
 mod view;
 
 use std::sync::Arc;
@@ -26,7 +25,7 @@ use crate::{Act, Agents, book};
 
 pub use crate::page::arrange::Store;
 use crate::page::arrange::{FilterTab, GroupBy, Sort, ViewMode, arrange as arrange_list, next_waiting, prepare};
-use crate::page::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
+use crate::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
 
 pub const LIST: &str = "sessions";
 pub const BAR: &str = "status";

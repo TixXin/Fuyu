@@ -120,6 +120,9 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     if shot.page.starts_with("layout") {
         return Ok("layout".to_owned());
     }
+    if shot.page == "family" {
+        return Ok("plugin:demo/agents".to_owned());
+    }
     if shot.page == "secrets" {
         return Ok("plugin:demo/more-10".to_owned());
     }

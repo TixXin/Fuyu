@@ -11,6 +11,7 @@ mod rule;
 pub mod rules;
 mod search;
 mod serve;
+mod services;
 mod vouch;
 
 use std::collections::BTreeSet;
@@ -25,13 +26,12 @@ use fuyu_contracts_agents::{
     jump::{Landed, TerminalsV1},
     transcript::{Page, TranscriptV1},
 };
-use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
-use fuyu_contracts_search::source::{Run, SearchSourceV1};
+use fuyu_contracts_plugins::commands::Plugin as Installed;
+use fuyu_contracts_search::source::Run;
 use fuyu_plugin::api::{BoxFuture, Caller, SettingsOptions, SettingsQuery, SmallMap};
 use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Point, Row, SettingsContext, Surface, Texts};
-use fuyu_system_data::fs::FsV1;
-use fuyu_system_machine::process::{Follow, ProcessV1, Said};
-use fuyu_system_relay::RelayV1;
+use fuyu_libs_agents::RecordsV1;
+use fuyu_system_machine::process::{Follow, Said};
 use serde::{Deserialize, Serialize};
 
 use crate::book::Book;
@@ -40,6 +40,7 @@ use crate::joined::{Joined, JoinedAct};
 use crate::page::Screen;
 use crate::search::Index;
 use crate::serve::{Server, Shared, lock};
+use crate::services::{CommandsV1, ProcessV1, RelayV1, SearchSourceV1};
 
 pub use crate::page::LIST;
 pub use crate::search::{SOURCE, label};
@@ -240,7 +241,7 @@ impl Plugin for Agents {
             terminals: cx.service::<TerminalsV1>(),
             relay: cx.service::<RelayV1>(),
             process: cx.service::<ProcessV1>(),
-            fs: cx.service::<FsV1>(),
+            fs: cx.service::<RecordsV1>(),
             handle: cx.handle(),
         });
         cx.provide::<HarnessV1>(server.clone());

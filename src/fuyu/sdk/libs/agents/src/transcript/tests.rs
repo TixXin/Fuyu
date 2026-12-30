@@ -3,11 +3,22 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use fuyu_contracts_agents::transcript::{Missing, Page, Who};
-use fuyu_system_data::fs::FakeFs;
+use fuyu_plugin::api::{BoxFuture, Caller, Failure};
+use fuyu_system_data::fs::{Contents, FakeFs, Fs, Read, Stat, Status};
 use serde_json::json;
 
 use super::{CHUNK, page};
 use crate::record::Format;
+
+impl<T: Fs> super::Records for T {
+    fn read(&self, caller: Caller, read: Read) -> BoxFuture<'_, Result<Contents, Failure>> {
+        Fs::read(self, caller, read)
+    }
+
+    fn stat(&self, caller: Caller, stat: Stat) -> BoxFuture<'_, Result<Vec<Status>, Failure>> {
+        Fs::stat(self, caller, stat)
+    }
+}
 
 const PATH: &str = "C:/u/.claude/projects/p/s.jsonl";
 

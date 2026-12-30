@@ -166,6 +166,7 @@ impl<H: Harness> Desk<H> {
         let note = match self.hooks {
             _ if self.taken => "",
             Found::Old => "hooks.oldNote",
+            Found::Refused => "hooks.refused",
             Found::Ours if H::TRUST_NOTE && !self.heard => "hooks.trust",
             Found::Ours if !self.kept.is_empty() => "hooks.keptNote",
             _ => "",
@@ -225,8 +226,9 @@ impl<H: Harness> Desk<H> {
             card.feedback = decide.message;
             if let Kind::Question(questions) = &mut card.kind {
                 for one in questions {
-                    one.typed = decide.answers.get(&one.question).cloned().unwrap_or_default();
-                    one.picked.clear();
+                    let said = decide.answers.get(&one.question).cloned().unwrap_or_default();
+                    one.picked = one.options.iter().position(|choice| choice.label == said).into_iter().collect();
+                    one.typed = if one.picked.is_empty() { said } else { String::new() };
                 }
             }
             card.respond(verdict).is_none().then_some(approvals::code::UNSUPPORTED)
@@ -279,7 +281,8 @@ fn cut_bytes(text: &str, limit: usize) -> String {
 fn approval(card: &Card, family: &str, shows_reason: bool) -> Approval {
     let reason = card.body.tool_input["description"].as_str().filter(|_| shows_reason).unwrap_or_default();
     let input = serde_json::to_string(&card.body.tool_input).unwrap_or_default();
-    let can_decide = within_phone_limit(card, &input)
+    let speaks = (card.words)(&card.body, Verdict::Allow, "").is_some();
+    let can_decide = within_phone_limit(card, &input) && !speaks
         && (!card.own || matches!(card.kind, Kind::Question(_)) || relay_allows_own(card));
     let (kind, questions) = match &card.kind {
         Kind::Tool => (approvals::Kind::Tool, Vec::new()),

@@ -6,7 +6,7 @@ use super::{Done, find};
 use crate::sixty;
 
 const USAGE: &str = "fresh --shoot <目录 / folder> [sixty|find] [<page> [enter|down] [zh|en] [dark|soft-dark|soft-light|light] [600x420|1120x760|1600x1000] [left-open|right-open|left-closed|right-closed] [big]]";
-const PAGES: [&str; 97] = [
+const PAGES: [&str; 98] = [
     "secrets",
     "carry", "carry-done", "carry-other",
     "drawer",
@@ -27,7 +27,7 @@ const PAGES: [&str; 97] = [
     "home-empty", "home-long", "home-missing", "home-hidden", "home-offline", "home-menu",
     "home", "general", "look", "behavior", "notices", "shortcuts", "plugin-list",
     "plugin-drawer", "plugin-filter", "market-drawer", "market-filter",
-    "about", "rust", "node", "search", "changed",
+    "about", "family", "rust", "node", "search", "changed",
 ];
 const SAMPLES: [&str; 18] = [
     "home zh soft-dark 1120x760 left-open",

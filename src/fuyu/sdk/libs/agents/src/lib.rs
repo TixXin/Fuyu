@@ -20,7 +20,7 @@ mod toml_tree;
 mod transcript;
 mod upkeep;
 
-pub use card::Verdict;
+pub use card::{Verdict, like_claude};
 pub use crew::{named, overall, there};
 pub use desk::{Act, Desk, Place};
 pub use toml_tree::toml_table;
@@ -34,4 +34,4 @@ pub mod text {
 }
 pub use scan::{Chat, Recorded, Stamp, TAIL, base_name, files, folders, head, lines, look, said, tail, timestamp, tool_line};
 pub use toml_lines::{Quote, heading};
-pub use transcript::{CHUNK, page};
+pub use transcript::{CHUNK, Records, RecordsV1, page};

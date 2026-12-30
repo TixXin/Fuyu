@@ -5,6 +5,7 @@ use fuyu_system_data::fs::Fs;
 use fuyu_system_relay::Relay;
 
 use crate::{
+    card::Verdict,
     files::Found,
     hook::Body,
     scan::{Chat, Recorded},
@@ -93,6 +94,14 @@ pub trait Harness: Default + 'static {
 
     /// What people call one of [`Harness::AGENTS`], or [`Harness::AGENT`].
     fn name(agent: &str) -> &'static str;
+
+    /// What the hook prints for this answer, for an agent Fuyu does not know how to answer; its own
+    /// way is used when this gives nothing. [`like_claude`](crate::like_claude) writes it for the
+    /// agents that read what Claude Code reads.
+    fn answer(body: &Body, verdict: Verdict, message: &str) -> Option<String> {
+        let _ = (body, verdict, message);
+        None
+    }
 
     /// What one hook call said, in the names Claude Code uses.
     fn body(text: &str) -> Option<Body> {

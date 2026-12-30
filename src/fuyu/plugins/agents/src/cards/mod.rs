@@ -8,12 +8,12 @@ use fuyu_contracts_agents::{
     harness::HarnessV1,
 };
 use fuyu_libs_agents::text::tool_text;
-use fuyu_plugin::{Closed, Cx, Env, Node, api::Caller, sort_few, view::{Banner, Tone}};
-use fuyu_system_relay::{RelayV1, Shown, code as relay};
+use fuyu_plugin::{Closed, Cx, Env, Node, api::Caller, sort_few, view::Tone};
+use fuyu_system_relay::{Shown, code as relay};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Act, Agents};
+use crate::{Act, Agents, services::RelayV1};
 
 const SLOTS: [&str; 2] = ["approval", "approval-next"];
 const SENDING_MS: u64 = 12_000;
@@ -38,7 +38,7 @@ pub struct Card {
 #[derive(Default)]
 pub struct Deck {
     pub cards: Vec<Card>,
-    banner: Option<Banner>,
+    banner: Option<String>,
     showing: String,
     slot: usize,
 }
@@ -75,7 +75,7 @@ impl Card {
     }
 
     pub fn seal(&self, verdict: Verdict) -> String {
-        if needs_press(verdict) { self.shown().seal() } else { String::new() }
+        if verdict == Verdict::HandBack { String::new() } else { self.shown().seal() }
     }
 
     fn shown(&self) -> Shown {
@@ -174,9 +174,10 @@ impl Agents {
             }
             deck.showing = card;
         }
-        if deck.banner.as_ref() != Some(&banner) {
+        let drawn = serde_json::to_string(&banner).unwrap_or_default();
+        if deck.banner.as_ref() != Some(&drawn) {
             cx.banner(SLOTS[deck.slot], &banner);
-            deck.banner = Some(banner);
+            deck.banner = Some(drawn);
         }
     }
 
@@ -225,7 +226,7 @@ impl Agents {
         card.trouble.clear();
         let (key, shown) = (card.key(), card.shown());
         self.book.see(&key);
-        if needs_press(verdict) {
+        if verdict != Verdict::HandBack {
             let relay = cx.service::<RelayV1>();
             cx.run(async move { relay.by_press(Caller::default(), shown).await }, move |done| {
                 Act::Pressed(decide, done.err().map(|failure| failure.code))
@@ -233,7 +234,7 @@ impl Agents {
             return;
         }
         cx.publish(HarnessV1::decide(), &decide);
-        if verdict == Verdict::HandBack && self.session_of(&key).is_some() {
+        if self.session_of(&key).is_some() {
             self.jump_to(key, cx);
         }
     }
@@ -241,6 +242,7 @@ impl Agents {
     pub(crate) fn pressed(&mut self, decide: &Decide, failure: Option<String>, cx: &mut Cx<Act>) {
         match failure {
             None => cx.publish(HarnessV1::decide(), decide),
+            Some(_) if !needs_press(decide.verdict) => cx.publish(HarnessV1::decide(), decide),
             Some(why) => self.card_answered(&decide.id, Some(why), cx),
         }
     }

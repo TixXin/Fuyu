@@ -10,11 +10,10 @@ use fuyu_contracts_agents::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
-use fuyu_system_data::fs::Fs;
-use fuyu_system_machine::process::Process;
-use fuyu_system_relay::Relay;
+use fuyu_libs_agents::Records;
 
 use crate::approvals::Waiting;
+use crate::services::{Process, Relay};
 use crate::{Act, jump, vouch};
 
 #[derive(Default)]
@@ -47,7 +46,7 @@ pub struct Server {
     pub terminals: Arc<dyn Terminals>,
     pub relay: Arc<dyn Relay>,
     pub process: Arc<dyn Process>,
-    pub fs: Arc<dyn Fs>,
+    pub fs: Arc<dyn Records>,
     pub handle: Handle<Act>,
 }
 
