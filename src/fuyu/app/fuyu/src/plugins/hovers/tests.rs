@@ -1,3 +1,5 @@
+mod plain;
+
 use std::{rc::Rc, sync::atomic::Ordering};
 
 use app_kernel::{AnswerOutcome, Limits, Patience, Status, Why};

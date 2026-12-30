@@ -12,8 +12,25 @@ use crate::{
 
 pub(crate) struct HoverPress {
     placed: Placed,
-    button: usize,
+    target: HoverTarget,
     origin: ActOrigin,
+}
+
+enum HoverTarget {
+    Body,
+    Plain(usize),
+    Sealed(usize),
+}
+
+impl HoverTarget {
+    fn action(self, card: view::Hover) -> Option<(view::Action, String)> {
+        let button = |index| card.buttons.into_iter().nth(index).and_then(board::button_action);
+        match self {
+            Self::Body => (!card.on.is_empty()).then_some((card.on, String::new())),
+            Self::Plain(index) => button(index).filter(|(_, seal)| seal.is_empty()),
+            Self::Sealed(index) => button(index).filter(|(_, seal)| !seal.is_empty()),
+        }
+    }
 }
 
 fn current(board: &Board, placed: &Placed) -> bool {
@@ -53,12 +70,30 @@ impl Kernel {
     pub fn press_hover(
         &self, placed: &Placed, owner: &Weak<Package>, button: usize,
     ) -> oneshot::Receiver<AnswerOutcome> {
+        self.submit_hover(placed, owner, HoverTarget::Sealed(button))
+    }
+
+    pub fn press_hover_body(
+        &self, placed: &Placed, owner: &Weak<Package>,
+    ) -> oneshot::Receiver<AnswerOutcome> {
+        self.submit_hover(placed, owner, HoverTarget::Body)
+    }
+
+    pub fn press_hover_plain(
+        &self, placed: &Placed, owner: &Weak<Package>, button: usize,
+    ) -> oneshot::Receiver<AnswerOutcome> {
+        self.submit_hover(placed, owner, HoverTarget::Plain(button))
+    }
+
+    fn submit_hover(
+        &self, placed: &Placed, owner: &Weak<Package>, target: HoverTarget,
+    ) -> oneshot::Receiver<AnswerOutcome> {
         let pressed = Instant::now();
         let (reply, receipt) = oneshot::channel();
         match self.hover_sender(placed, owner) {
             Ok(tx) => {
                 let origin = ActOrigin { owner: owner.clone(), pressed: Some(pressed), window: None };
-                let press = HoverPress { placed: placed.clone(), button, origin };
+                let press = HoverPress { placed: placed.clone(), target, origin };
                 if let Err(error) = tx.send(Msg::HoverPress(press, reply))
                     && let Msg::HoverPress(_, reply) = error.0
                 {
@@ -112,15 +147,14 @@ impl Unit {
     }
 
     pub(super) fn enqueue_hover(&mut self, press: HoverPress) -> AnswerOutcome {
-        let HoverPress { placed, button, origin } = press;
+        let HoverPress { placed, target, origin } = press;
         if placed.plugin != self.id || !self.owns_press(&placed.surface, &origin)
             || !current(&self.shared.board, &placed) || placed.content.get().len() > view::BYTE_LIMIT
         {
             return Stale;
         }
         let Ok(card) = serde_json::from_str::<view::Hover>(placed.content.get()) else { return Stale };
-        let Some((action, seal)) = card.buttons.into_iter().nth(button).and_then(board::button_action)
-            .filter(|(_, seal)| !seal.is_empty()) else { return Stale };
+        let Some((action, seal)) = target.action(card) else { return Stale };
         if !self.taking_answers() {
             return NotQueued;
         }
