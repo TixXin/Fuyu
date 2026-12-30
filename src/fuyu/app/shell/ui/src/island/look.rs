@@ -232,6 +232,7 @@ impl Render for Island {
             return self.draw_hidden(window, cx);
         }
         if self.picture.is_none() {
+            self.check_file_window(window, cx);
             self.watch_window_edge(window, cx);
         }
         self.turn_to_card(window, cx);
@@ -473,7 +474,6 @@ impl Render for Island {
                         island.finish_peek_press(window, cx);
                     });
                 }
-                island.files_let_go(window, cx);
                 island.pressing(false, window, cx);
             }))
             .on_modifiers_changed(cx.listener(|island, event, window, cx| {
@@ -494,12 +494,10 @@ impl Render for Island {
             .on_key_down(cx.listener(move |island, event, window, cx| keys.dispatch(island, event, window, cx)))
             .on_drag_move(cx.listener(
                 |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {
-                    if !island.is_hidden() {
-                        island.files_moved(spot(&moved.event), window, cx);
-                    }
+                    let payload = std::ptr::from_ref(moved.drag(cx));
+                    island.files_moved(spot(&moved.event), payload, window, cx);
                 },
             ))
-            .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
                 if island.is_hidden() {
                     return;
@@ -511,6 +509,7 @@ impl Render for Island {
                     island.pointer_seen(Some(spot(event)), window, cx);
                 }
             }))
+            .child(Self::file_events(cx))
             .child(hand(cx))
             .children(under)
             .child(ground(shape, color))
