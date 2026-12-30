@@ -266,6 +266,20 @@ fn words_waiting_for_the_pause_are_handed_over_when_a_redraw_ends_the_waiting(cx
 }
 
 #[gpui::test]
+fn lines_added_by_the_plugin_reach_a_draft_at_its_end_once(cx: &mut TestAppContext) {
+    let area = note().send(SendWhen::Pause).value("甲");
+    let ([card], cx) = cards(cx, area.clone());
+    type_in(cx, "备注", "乙丙");
+    cx.keys("left");
+    for on in ["v2", "v3"] {
+        set(&card.page, cx, area.clone().on(on).value("甲\n丙"));
+        let now = cx.need(Role::MultilineTextInput, "备注").value().map(str::to_owned);
+        assert_eq!(now.as_deref().map(|now| now.matches("丙").count()), Some(2));
+        assert!(now.is_some_and(|now| now.ends_with("\n丙")));
+    }
+}
+
+#[gpui::test]
 fn a_row_redraw_keeps_its_work_but_the_same_key_in_a_new_row_cannot_inherit_it(cx: &mut TestAppContext) {
     let ([card], cx) = cards(cx, in_row("a", note()));
     two(cx);

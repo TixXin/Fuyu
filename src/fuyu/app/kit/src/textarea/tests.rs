@@ -405,3 +405,26 @@ fn removing_the_last_pending_picture_resumes_send_once(cx: &mut TestAppContext) 
     cx.wait(200);
     assert!(log.take().is_empty());
 }
+
+#[gpui::test]
+fn an_appended_line_goes_to_the_end_and_leaves_the_cursor_where_it_was(cx: &mut TestAppContext) {
+    let (area, _, cx) = area(cx, chat());
+    cx.simulate_input("abcd");
+    cx.keys("left left");
+    cx.update(|window, cx| area.update(cx, |area, cx| area.append("\nxy", window, cx)));
+    cx.simulate_input("_");
+    assert_eq!(cx.update(|_, cx| area.read(cx).text(cx)), "ab_cd\nxy");
+}
+
+#[gpui::test]
+fn a_line_appended_while_a_word_is_composed_waits_for_the_word(cx: &mut TestAppContext) {
+    let (area, _, cx) = area(cx, chat());
+    let state = cx.update(|_, cx| area.read(cx).state.clone());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, "ni", None, window, cx)));
+    cx.update(|window, cx| area.update(cx, |area, cx| area.append("\nxy", window, cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| area.read(cx).text(cx)), "ni");
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_text_in_range(None, "你", window, cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| area.read(cx).text(cx)), "你\nxy");
+}

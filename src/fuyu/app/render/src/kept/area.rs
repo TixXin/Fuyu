@@ -151,16 +151,18 @@ impl AreaKept {
             if writing_changed {
                 let draft = if changed_field && !made.disabled {
                     let known = at.shared.typing.borrow().get(&made.key).map(|typing| typing.known().clone());
-                    known.zip(area.settled(cx)).and_then(|(known, mine)| appended(&known, &mine, &made.value).map(|added| (known, added)))
+                    known.and_then(|known| appended(&known, &area.text(cx), &made.value))
                 } else {
                     None
                 };
-                let typing = if let Some((known, added)) = draft {
+                let typing = if let Some(added) = draft {
                     if !added.is_empty() {
-                        area.insert(added.to_owned(), window, cx);
+                        area.append(added, window, cx);
                     }
-                    let mut typing = self.typing(known);
-                    typing.edited(area.text(cx), true);
+                    let mut typing = self.typing(given.value.clone());
+                    if let Some(text) = area.settled(cx) {
+                        typing.edited(text, true);
+                    }
                     typing
                 } else {
                     let first = if changed_field { given.value.clone() } else { area.text(cx) };
@@ -181,7 +183,7 @@ fn appended<'a>(known: &str, mine: &str, value: &'a str) -> Option<&'a str> {
         return None;
     }
     let added = value.strip_prefix(known).filter(|added| added.is_empty() || added.starts_with('\n'))?;
-    Some(if mine.contains(added.trim()) { "" } else { added })
+    Some(if mine == value { "" } else { added })
 }
 
 impl Page {
