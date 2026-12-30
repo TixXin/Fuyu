@@ -1,4 +1,5 @@
 mod dock;
+mod flyout;
 mod layout;
 mod preview;
 mod snapshot;
