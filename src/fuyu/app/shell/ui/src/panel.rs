@@ -352,6 +352,8 @@ impl Panel<'_> {
         );
         let (wanted, measured) = *bounds.read(cx);
         let room = if wanted == initial { measured } else { initial };
+        let ready = (page.standing == Standing::Ready && !self.turned)
+            .then(|| (cx.weak_entity(), page.key.clone()));
         let measure = canvas(move |area, _, cx| {
             if *bounds.read(cx) != (initial, area.size) && area.size.height > px(0.0) {
                 bounds.update(cx, |known, _| *known = (initial, area.size));
@@ -359,7 +361,11 @@ impl Panel<'_> {
                     cx.defer(move |cx| bounds.update(cx, |_, cx| cx.notify()));
                 }
             }
-        }, |_, (), _, _| {}).absolute().size_full();
+        }, move |area, (), window, cx| {
+            if let Some((weak, key)) = ready && let Some(island) = weak.upgrade() {
+                island.read(cx).line_body_painted(&key, area, window);
+            }
+        }).absolute().size_full();
         let inside = match page.standing {
             Standing::Ready => host.page(page, room, window, cx),
             Standing::Starting => centered(Empty::new(

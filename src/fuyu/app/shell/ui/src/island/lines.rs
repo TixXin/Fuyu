@@ -21,10 +21,13 @@ use gpui::{
     px, size,
 };
 
-use super::{Face, Island, live::Source, now};
+use super::{Face, Island, now};
 use crate::{host::LineEntry, letters::lettered, words::named};
 
+mod opened;
 mod press;
+
+pub(super) use opened::{DrawnLine, Opening};
 
 #[derive(Clone, Copy, Debug)]
 struct Fade {
@@ -119,10 +122,6 @@ impl Lines {
 
     pub(super) fn needs_you(&self) -> bool {
         self.front().is_some_and(|line| line.lane == Lane::NeedsYou)
-    }
-
-    pub(super) fn looked(&mut self, now: f64) {
-        self.book.looked(now);
     }
 
     pub(super) fn grew(&mut self, has_row: bool) -> bool {
@@ -222,6 +221,7 @@ impl Island {
     }
 
     pub(super) fn drop_lines(&mut self, plugin: &str, cx: &mut Context<Self>) {
+        self.forget_opened_plugin(plugin);
         let kept = self.lines.entries.iter();
         let kept = kept.filter(|entry| entry.plugin != plugin).cloned();
         self.set_lines(kept.collect(), cx);
@@ -249,6 +249,7 @@ impl Island {
         self.live.borrow_mut().line.take_if(|line| {
             !valid(&line.key, &line.plugin, Some(&line.page))
         });
+        self.check_opened_line(&ended);
         self.recheck_line(cx);
         self.lines.wake = self.lines.book.due_at(at).map(|due| {
             let wait = Duration::from_secs_f64((due - at).max(0.0) / 1000.0);
@@ -288,9 +289,10 @@ impl Island {
         {
             return None;
         }
-        let source = entry.page.clone().filter(|page| !page.is_empty()).map(|page| Source {
+        let source = entry.page.clone().filter(|page| !page.is_empty()).map(|page| DrawnLine {
             key: entry.key.clone(),
             plugin: entry.plugin.clone(),
+            revision: self.drawn_revision(entry, &page),
             page,
         });
         let painted = self.lines.input.painted.clone();

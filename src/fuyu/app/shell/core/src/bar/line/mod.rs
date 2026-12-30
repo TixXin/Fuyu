@@ -81,6 +81,16 @@ impl Held {
             })
     }
 
+    fn looked(&mut self, now: f64) -> bool {
+        if self.line.lane != Lane::NeedsYou || self.is_over(now) {
+            return false;
+        }
+        self.owed = 0.0;
+        self.turn_ends = None;
+        self.until = Some(self.until.map_or(now, |until| until.min(now)));
+        true
+    }
+
     fn start_turn(&mut self, now: f64) {
         self.turn_ends.get_or_insert(now + self.owed);
     }
@@ -123,7 +133,7 @@ impl Lines {
             }
             let known = before
                 .iter()
-                .position(|held| held.line.key == line.key)
+                .position(|held| held.line.key == line.key && held.line.plugin == line.plugin)
                 .map(|at| before.remove(at));
             self.held.push(match known {
                 Some(held) if held.line.revision == line.revision => held,
@@ -187,13 +197,21 @@ impl Lines {
     }
 
     pub fn looked(&mut self, now: f64) {
-        for held in &mut self.held {
-            held.owed = 0.0;
-            held.turn_ends = None;
-            if held.line.lane == Lane::NeedsYou {
-                held.until = Some(held.until.map_or(now, |until| until.min(now)));
-            }
+        let mut urgent = self.held.iter_mut().filter(|held| {
+            held.line.lane == Lane::NeedsYou && !held.is_over(now)
+        });
+        if let Some(held) = urgent.next() && urgent.next().is_none() && held.turn_ends.is_some() {
+            held.looked(now);
         }
+    }
+
+    pub fn looked_at(&mut self, plugin: &str, key: &str, revision: u64, now: f64) -> bool {
+        self.held
+            .iter_mut()
+            .find(|held| {
+                held.line.key == key && held.line.plugin == plugin && held.line.revision == revision
+            })
+            .is_some_and(|held| held.looked(now))
     }
 
     pub fn due_at(&self, now: f64) -> Option<f64> {

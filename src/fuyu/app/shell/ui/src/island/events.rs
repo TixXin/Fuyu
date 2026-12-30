@@ -237,7 +237,7 @@ impl Island {
         .page(&book)
         .map(|page| SharedString::from(page.to_owned()));
         self.active = chosen.filter(|key| self.entry(key).is_some());
-        self.lines.looked(now(cx));
+        self.opened_line(window, cx);
         self.turned = false;
         self.pulse = None;
         self.forget_arrows();

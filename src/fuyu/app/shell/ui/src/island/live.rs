@@ -10,8 +10,11 @@ use gpui::{
     canvas, point, px,
 };
 
-use super::{Face, Island};
-use crate::PageEntry;
+use super::{
+    Face, Island,
+    lines::{DrawnLine, Opening},
+};
+use crate::{PageEntry, Standing};
 
 pub(super) type Live = Rc<RefCell<Painted>>;
 
@@ -19,7 +22,8 @@ pub(super) type Live = Rc<RefCell<Painted>>;
 pub(super) struct Painted {
     window: Option<AnyWindowHandle>,
     pub bar: bool,
-    pub line: Option<Source>,
+    pub line: Option<DrawnLine>,
+    pub opening: Option<Rc<Opening>>,
     pub peeked: bool,
     pub cards: [Option<Card>; 2],
 }
@@ -38,14 +42,21 @@ pub(super) struct Card {
 
 impl Painted {
     pub(super) fn retain_pages(&mut self, previous: &[PageEntry], pages: &[PageEntry]) {
-        let changed = |source: &Source| {
-            let was = previous.iter().find(|page| page.key == source.page);
-            let now = pages.iter().find(|page| page.key == source.page);
+        let changed = |key: &SharedString| {
+            let was = previous.iter().find(|page| page.key == *key);
+            let now = pages.iter().find(|page| page.key == *key);
             was.zip(now).is_none_or(|(was, now)| was.plugin != now.plugin)
         };
-        self.line.take_if(|line| changed(line));
+        self.line.take_if(|line| changed(&line.page));
+        let ready = |key: &SharedString| {
+            pages.iter().any(|page| page.key == *key && page.standing == Standing::Ready)
+        };
+        if let Some(line) = &mut self.line && !ready(&line.page) {
+            line.revision = None;
+        }
+        self.opening.take_if(|opening| changed(&opening.line.page) || !ready(&opening.line.page));
         for card in &mut self.cards {
-            card.take_if(|card| changed(&card.source));
+            card.take_if(|card| changed(&card.source.page));
         }
     }
 }
@@ -105,12 +116,19 @@ impl Island {
         let visible = !self.is_hidden() && self.face != Face::Strip && opacity > 0.0;
         let bar = frame.collapsed as f32 > 0.0 && !self.flashing();
         let panel = self.face == Face::Panel && frame.collapsed == 0.0;
+        let opening = self.face == Face::Panel && self.is_open() && !self.turned;
         Some(canvas(
             |_, _, _| (),
-            move |bounds, (), window, _| {
+            move |bounds, (), window, cx| {
                 let mut drawn = live.borrow_mut();
                 let clip = bounds.intersect(&window.content_mask().bounds);
                 let shown = visible && !clip.is_empty();
+                let opening = drawn.opening.take().filter(|pending| {
+                    shown && opening && pending.window == window.window_handle()
+                });
+                if let Some(pending) = &opening && frame.expanded as f32 > 0.0 {
+                    pending.confirm_after_paint(frame.expanded < 1.0, window, cx);
+                }
                 let peeked = drawer.is_some() || (drawn.peeked && !panel);
                 let cards = drawer
                     .filter(|_| shown && frame.expanded as f32 > 0.0)
@@ -122,6 +140,7 @@ impl Island {
                     peeked,
                     cards,
                     line: None,
+                    opening,
                 };
             },
         ).absolute().top_0().left_0().size_full().into_any_element())
