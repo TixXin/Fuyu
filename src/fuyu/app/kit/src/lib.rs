@@ -69,6 +69,7 @@ mod live;
 mod paste_hold;
 mod places;
 mod popup;
+mod reach;
 mod shortcut;
 mod smaller;
 mod smooth;

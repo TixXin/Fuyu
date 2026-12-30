@@ -1,6 +1,6 @@
 use gpui::{App, Bounds, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, black, canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, white};
 
-use crate::{control::{Choose, Lettered, Ring, Tip, by_keyboard, clipped, plain_key}, theme::{Size, Theme, lively, unit}, tween::Tween};
+use crate::{reach::Reached, control::{Choose, Lettered, Ring, Tip, by_keyboard, clipped, plain_key}, theme::{Size, Theme, lively, unit}, tween::Tween};
 
 pub(super) const HIGH: f32 = 54.0;
 const WIDE: f32 = 112.0;
@@ -97,7 +97,7 @@ impl RenderOnce for Dock {
                 .font_weight(FontWeight::SEMIBOLD)
                 .sized(&theme, Size::M)
                 .text_color(ink(share))
-                .when_some(pick, |made, pick| made.on_click(move |_, window, cx| pick(id.clone(), window, cx)))
+                .when_some(pick, |made, pick| made.on_activate(move |_, window, cx| pick(id.clone(), window, cx)))
                 .tip(tip, &theme)
                 .child(words)
         }).collect::<Vec<_>>();

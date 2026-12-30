@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui::{App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, fill, point, prelude::FluentBuilder, px, size};
 
-use crate::{
+use crate::{reach::Reached, 
     Choose, Lang, Theme, Tone, control::{Ring, by_keyboard, plain_key},
     image::{Got, Seen, Wanted, picture}, live::{now_ms, wake_in},
     theme::{lively, unit},
@@ -300,7 +300,7 @@ impl RenderOnce for Canvas {
                         }
                         keyboard.key(event, window, cx);
                     })
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         let (skip, at) = hand.state.update(cx, |board, _| {
                             let canceled = std::mem::take(&mut board.canceled);

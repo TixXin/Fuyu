@@ -50,3 +50,33 @@ fn nothing_that_was_here_is_gone() {
     let there = components();
     assert!(wanted.iter().all(|name| there.iter().any(|one| one == name)), "{there:?}");
 }
+
+const OWN_PRESS: [&str; 5] = ["desk_card/keys.rs", "reach.rs", "screen_pick/overlays.rs", "strip/mod.rs", "text/mod.rs"];
+
+fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(folder).expect("the sources can be listed") {
+        let path = entry.expect("the entry can be read").path();
+        if path.is_dir() {
+            sources(&path, found);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            found.push(path);
+        }
+    }
+}
+
+#[test]
+fn every_click_is_one_a_screen_reader_can_reach_out_of_sight() {
+    let mut found = Vec::new();
+    sources(&root().join("src"), &mut found);
+    let mut bare = Vec::new();
+    for path in found {
+        let name = path.strip_prefix(root().join("src")).expect("under src").to_string_lossy().replace('\\', "/");
+        let clicks = read(&path).matches(".on_click(").count();
+        let allowed = usize::from(OWN_PRESS.contains(&name.as_str()));
+        if clicks != allowed && !name.ends_with("tests.rs") {
+            bare.push(format!("{name} has {clicks} bare on_click, {allowed} expected: use Reached::on_activate"));
+        }
+    }
+    bare.sort();
+    assert!(bare.is_empty(), "{}", bare.join("\n"));
+}

@@ -8,7 +8,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{AnyElement, App, Bounds, Entity, Hsla, InteractiveElement, IntoElement, KeyDownEvent, MouseMoveEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, fill, point, prelude::FluentBuilder, px, relative, size};
 
-use crate::{calendar_month::{Day, WeekStart}, control::{Choose, Cut, Lettered, Ring, by_keyboard, even_digits, plain_key}, popup::{popup, watch_bounds}, theme::{lively, Paint, Radius, Size, Theme, unit}, words::Word};
+use crate::{reach::Reached, calendar_month::{Day, WeekStart}, control::{Choose, Cut, Lettered, Ring, by_keyboard, even_digits, plain_key}, popup::{popup, watch_bounds}, theme::{lively, Paint, Radius, Size, Theme, unit}, words::Word};
 
 pub use colors::MOST as MOST_SERIES;
 use heat::Weeks;
@@ -524,7 +524,7 @@ impl RenderOnce for Chart {
             })
             .when(clicker.1.is_some(), |made| {
                 let (hand, pick) = clicker;
-                made.cursor_pointer().on_click(move |event, window, cx| {
+                made.cursor_pointer().on_activate(move |event, window, cx| {
                     if let (Some(at), Some(pick)) = (hand.under(event.position(), cx), &pick) {
                         cx.stop_propagation();
                         pick(at, window, cx);

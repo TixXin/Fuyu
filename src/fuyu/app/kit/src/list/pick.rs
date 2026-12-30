@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use gpui::{AnyElement, App, ClickEvent, Context, InteractiveElement, IntoElement, Modifiers, Role, SharedString, StatefulInteractiveElement, Toggled};
 
-use crate::{control::mark, theme::Theme};
+use crate::{reach::Reached, control::mark, theme::Theme};
 
 use super::{List, ListDone, ListEvent, rows::{Held, Item}};
 
@@ -211,7 +211,7 @@ impl List {
             .role(Role::CheckBox)
             .aria_label(name.clone())
             .aria_toggled(Toggled::from(picked))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+            .on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 if let Some(item) = this.clicked(&id, window, cx)
                     && let Item::Row(at) = this.items[item]

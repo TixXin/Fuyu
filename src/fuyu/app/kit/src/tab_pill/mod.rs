@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, Context, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Lettered, Outlined, Ring, Tip, by_keyboard, plain_key, step_index}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{reach::Reached, control::{Choose, Lettered, Outlined, Ring, Tip, by_keyboard, plain_key, step_index}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const AROUND: f32 = 3.0;
 
@@ -175,7 +175,7 @@ impl RenderOnce for TabPill {
                     .children((icons || !words).then(|| Icon::new(part.icon).size(Size::S).paint(if on { Tone::Plain } else { Tone::Dim })))
                     .children(words.then(|| part.label.clone()))
                     .when(!words, |made| made.tip(part.label, &theme))
-                    .when_some(pick.filter(|_| !on), |made, pick| made.on_click(move |_, window, cx| pick(id.clone(), window, cx)))
+                    .when_some(pick.filter(|_| !on), |made, pick| made.on_activate(move |_, window, cx| pick(id.clone(), window, cx)))
             }))
     }
 }

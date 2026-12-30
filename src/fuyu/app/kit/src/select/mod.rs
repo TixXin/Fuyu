@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{AccessibleAction, App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{control::{Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
+use crate::{reach::Reached, control::{Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
 
 pub use session::Selection;
 use session::{Listener, Session, Tracking};
@@ -386,7 +386,7 @@ impl RenderOnce for Select {
                     .child(Icon::new("chevrons-up-down").size(Size::Xs).paint(crate::Tone::Dim)),
             })
             .when(interactive && !off, |made| {
-                made.cursor_pointer().hover(move |style| style.bg(colors.press).edged(colors.edge_over)).on_click(move |_, window, cx| {
+                made.cursor_pointer().hover(move |style| style.bg(colors.press).edged(colors.edge_over)).on_activate(move |_, window, cx| {
                     cx.stop_propagation();
                     click(window, cx);
                 })

@@ -2,7 +2,7 @@ use std::{path::Path, rc::Rc};
 
 use gpui::{AnyElement, Context, ExternalPaths, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, div, prelude::FluentBuilder};
 
-use crate::{button::{Button, ButtonStyle}, calendar_month::{CalendarMonth, Day}, control::{Cut, Lettered, Ring}, icon::Icon, popover::Popover, slider::Slider, theme::{Radius, Size, Theme, Tone, best_on, hex, unit}, words::{Lang, Word}};
+use crate::{reach::Reached, button::{Button, ButtonStyle}, calendar_month::{CalendarMonth, Day}, control::{Cut, Lettered, Ring}, icon::Icon, popover::Popover, slider::Slider, theme::{Radius, Size, Theme, Tone, best_on, hex, unit}, words::{Lang, Word}};
 
 use super::{Field, Form, FormBrowse, Value};
 
@@ -95,7 +95,7 @@ impl Form {
                     .bg(made)
                     .text_color(best_on(made))
                     .when(picked, |one| one.child(Icon::new("check").size(Size::S)))
-                    .on_click(move |_, _, cx| tell(write(made), cx))
+                    .on_activate(move |_, _, cx| tell(write(made), cx))
             });
             let slide = |id: &'static str, word: Word, most: f64, value: f32, set: fn(Hsla, f32) -> Hsla| {
                 let tell = Rc::clone(&tell);

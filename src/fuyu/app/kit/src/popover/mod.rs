@@ -3,7 +3,7 @@ use std::{rc::Rc, time::Duration};
 use gpui::{AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, div, prelude::FluentBuilder};
 use gpui_base::input::Escape;
 
-use crate::{button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, notify_later, popup, raise, sheet, watch_bounds}, shortcut::{EditorFocus, editor_focus, has_active_confirmation, on_floor, try_cancel_confirmation}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
+use crate::{reach::Reached, button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, notify_later, popup, raise, sheet, watch_bounds}, shortcut::{EditorFocus, editor_focus, has_active_confirmation, on_floor, try_cancel_confirmation}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
 
 const WIDE: f32 = 320.0;
 
@@ -358,7 +358,7 @@ impl RenderOnce for Popover {
             .child(trigger);
         let (hover, escape) = (state.downgrade(), state.downgrade());
         let holder = match how {
-            How::Click => holder.role(Role::Button).cursor_pointer().on_click(move |_, window, cx| {
+            How::Click => holder.role(Role::Button).cursor_pointer().on_activate(move |_, window, cx| {
                 cx.stop_propagation();
                 toggle(window, cx);
             }),

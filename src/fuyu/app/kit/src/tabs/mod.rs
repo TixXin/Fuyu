@@ -2,7 +2,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind, count_text}, control::{Choose, Edged, Lettered, Opt, Outlined, Ring, by_keyboard, even_digits, plain_key, step_index}, popup::{notify_later, watch_bounds}, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind, count_text}, control::{Choose, Edged, Lettered, Opt, Outlined, Ring, by_keyboard, even_digits, plain_key, step_index}, popup::{notify_later, watch_bounds}, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tab {
@@ -187,7 +187,7 @@ impl RenderOnce for Tabs {
                         }
                     }))
                     .when(tab.dot, |made| made.child(Badge::new(BadgeKind::Dot).paint(Tone::Danger)))
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         if let (false, Some(pick)) = (on, &pick) {
                             pick(id.clone(), window, cx);

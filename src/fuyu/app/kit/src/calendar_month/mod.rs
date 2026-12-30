@@ -6,7 +6,7 @@ use std::{collections::HashMap, rc::Rc, time::Duration};
 use gpui::{AnimationExt, AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative, transparent_black};
 use jiff::tz::TimeZone;
 
-use crate::{button::{Button, ButtonStyle}, control::{Choose, Cut, Edged, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
+use crate::{reach::Reached, button::{Button, ButtonStyle}, control::{Choose, Cut, Edged, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
 
 pub use day::{Day, Month, WeekStart};
 
@@ -239,7 +239,7 @@ impl Cell<'_> {
             .when(!self.open || (!self.inside && !theme.contrast), |made| made.opacity(FADED))
             .child(face)
             .when(active && self.open, |made| {
-                made.cursor_pointer().on_click(move |_, window, cx| {
+                made.cursor_pointer().on_activate(move |_, window, cx| {
                     cx.stop_propagation();
                     hand.pick(day, window, cx);
                 })

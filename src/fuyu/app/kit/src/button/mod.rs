@@ -6,7 +6,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, accesskit::Live, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, glassy, lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, glassy, lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -440,12 +440,12 @@ impl RenderOnce for Button {
             .when(off, |made| made.opacity(FADED))
             .when(interactive && !off, |made| made.focusable().tab_stop(true))
             .when_some(focus.as_ref(), |made, focus| made.track_focus(focus))
-            .when(holds, |made| made.on_click(|_, _, cx| cx.stop_propagation()))
+            .when(holds, |made| made.on_activate(|_, _, cx| cx.stop_propagation()))
             .when_some(pressed, |made, pressed| {
                 made.cursor_pointer()
                     .hover(move |style| if glass { style.bg(over).shadow(gloss) } else { style.bg(over).edged(rim) })
                     .active(move |style| style.bg(down).lined(3.0, held))
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         pressed(window, cx);
                     })

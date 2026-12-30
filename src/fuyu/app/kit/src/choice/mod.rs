@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, transparent_black};
 
-use crate::{control::{Choose, Cut, Edged, FADED, Lettered, Opt, Outlined, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{reach::Reached, control::{Choose, Cut, Edged, FADED, Lettered, Opt, Outlined, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 type Picks = Vec<SharedString>;
 
@@ -109,7 +109,7 @@ impl RenderOnce for Choice {
                 .flex()
                 .when(!off, |made| {
                     let over = if on { theme.wash_more(Tone::Accent, 0.24) } else { colors.press };
-                    made.cursor_pointer().hover(move |style| style.bg(over).edged(colors.edge_over)).on_click(move |_, window, cx| {
+                    made.cursor_pointer().hover(move |style| style.bg(over).edged(colors.edge_over)).on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         choose(index, window, cx);
                     })

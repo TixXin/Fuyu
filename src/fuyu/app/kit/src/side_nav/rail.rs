@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use super::{APART, GAP, NavItem, NavSection, ROUND, ROW, SIDE};
-use crate::{control::{Choose, Ring, Tip, plain_key, step_index}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{reach::Reached, control::{Choose, Ring, Tip, plain_key, step_index}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 type Open = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -79,7 +79,7 @@ fn row(item: &NavItem, picked: bool, on_pick: Option<&Choose<SharedString>>, foc
     spot(ElementId::from(item.id.clone()), item.icon.clone(), name, picked, focus, tab_stop, theme)
         .role(Role::Tab)
         .aria_selected(picked)
-        .on_click(move |_, window, cx| {
+        .on_activate(move |_, window, cx| {
             if let Some(pick) = &pick {
                 pick(id.clone(), window, cx);
             }
@@ -111,7 +111,7 @@ impl RenderOnce for NavRail {
                 cursor += 1;
                 spot(ElementId::from(("group", at)), section.icon.clone(), section.title.clone(), false, handle, live, &theme)
                     .role(Role::Button)
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         if let Some(open) = &open {
                             open(window, cx);
                         }
