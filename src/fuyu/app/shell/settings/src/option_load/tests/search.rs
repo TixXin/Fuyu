@@ -6,6 +6,10 @@ use super::*;
 const KEY: &str = "first layout";
 const REFRESH: &str = "first options layout";
 
+pub(super) fn typing_interval() -> Duration {
+    SEARCH_SETTLES * 2 / 5
+}
+
 pub(super) fn type_word(page: WindowHandle<Page>, key: &'static str, word: &str, cx: &mut TestAppContext) {
     page.update(cx, |page, _, cx| {
         page.form.update(cx, |_, cx| cx.emit(FormSearched { key: key.into(), query: word.to_owned().into() }));
@@ -96,7 +100,7 @@ fn opened(cx: &mut TestAppContext) -> (WindowHandle<Page>, Calls) {
 fn reload_retires_the_word_before_it_can_displace_the_new_first_question(cx: &mut TestAppContext) {
     let (page, calls) = opened(cx);
     type_word(page, KEY, "red", cx);
-    advance(cx, Duration::from_millis(100));
+    advance(cx, typing_interval());
     page.update(cx, |page, window, cx| {
         page.entries[0] = searchable();
         page.entries[0].values.read_at = Some(std::time::Instant::now());
@@ -266,9 +270,10 @@ fn leaving_and_returning_to_the_same_slot_does_not_rearm_the_word(cx: &mut TestA
 #[gpui::test]
 fn each_input_has_its_own_delay_and_unrelated_edits_keep_the_last_one(cx: &mut TestAppContext) {
     let (page, calls) = opened(cx);
+    let interval = typing_interval();
     for word in ["red", "blue", " red "] {
         type_word(page, KEY, word, cx);
-        advance(cx, Duration::from_millis(100));
+        advance(cx, interval);
     }
     page.update(cx, |page, window, cx| {
         page.load.writing();
@@ -276,9 +281,10 @@ fn each_input_has_its_own_delay_and_unrelated_edits_keep_the_last_one(cx: &mut T
         page.load.written(true, cx);
         page.rebuild(window, cx);
     }).unwrap();
-    advance(cx, SEARCH_SETTLES - Duration::from_millis(101));
+    let last_step = interval / 100;
+    advance(cx, SEARCH_SETTLES - interval - last_step);
     calls.expect(&[""], &[]);
-    advance(cx, Duration::from_millis(1));
+    advance(cx, last_step);
     calls.expect(&["", "red"], &[]);
     type_word(page, KEY, "blue", cx);
     type_word(page, KEY, "red", cx);

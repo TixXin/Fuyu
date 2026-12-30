@@ -1,6 +1,6 @@
 use app_kit::form::SEARCH_SETTLES;
 
-use super::search::{advance, received, type_word};
+use super::search::{advance, received, type_word, typing_interval};
 
 impl World {
     fn searchable(cx: &mut TestAppContext, kind: &str) -> Self {
@@ -39,7 +39,7 @@ fn a_retained_form_receives_both_first_answers_and_never_sends_the_old_word(cx: 
         let world = World::searchable(cx, kind);
         let page = world.first(cx);
         type_word(page, LAYOUT, "red", cx);
-        advance(cx, Duration::from_millis(100));
+        advance(cx, typing_interval());
         let manifest = world.kernel.plugins().pop().unwrap().manifest.unwrap();
         let mut entry = Entry::from_manifest(&manifest, world.kernel.settings(ID), true);
         entry.values.drafts.insert("note".into(), json!("uncommitted"));
@@ -84,7 +84,7 @@ fn the_replacement_receives_its_own_first_question_at_the_same_version(cx: &mut 
         let old = world.first(cx);
         let before = world.kernel.plugins().pop().unwrap().manifest.unwrap();
         type_word(old, LAYOUT, "red", cx);
-        advance(cx, Duration::from_millis(100));
+        advance(cx, typing_interval());
         world.install(cx);
         let after = world.kernel.plugins().pop().unwrap().manifest.unwrap();
         assert_eq!(before.version, after.version);
@@ -129,7 +129,7 @@ fn only_the_last_settled_word_is_delivered_after_typing_back_to_red(cx: &mut Tes
         let page = world.first(cx);
         for word in ["red", "blue", "red"] {
             type_word(page, LAYOUT, word, cx);
-            advance(cx, Duration::from_millis(100));
+            advance(cx, typing_interval());
         }
         page.update(cx, |page, _, cx| page.load.connect_kernel(world.kernel.clone(), cx)).unwrap();
         advance(cx, SEARCH_SETTLES);
