@@ -452,10 +452,11 @@ mod tests {
             note: Arc::new(|_| {}),
         });
         assert!(sandbox.stand_guard().is_err());
+        lock(&sandbox.0.losses).extend([Instant::now(); QUICK_TIMES]);
         for _ in 0..5 {
             sandbox.0.tidy();
         }
-        assert_eq!(lock(&sandbox.0.losses).len(), 1);
+        assert_eq!(lock(&sandbox.0.losses).len(), QUICK_TIMES + 1);
         sandbox.close();
     }
 }
