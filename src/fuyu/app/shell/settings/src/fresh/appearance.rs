@@ -3,6 +3,7 @@ mod feedback;
 mod reset;
 mod rows;
 mod seconds;
+mod slide;
 mod values;
 #[cfg(test)]
 mod tests;
@@ -180,7 +181,7 @@ pub(super) struct Page {
     seconds: seconds::Seconds,
     pending: HashSet<SharedString>,
     reveal: Option<u64>,
-    moving: HashMap<SharedString, LookSnapshot>,
+    moving: HashMap<SharedString, slide::Movement>,
     notices: Vec<Notice>,
     older: Vec<Notice>,
 }
@@ -385,6 +386,9 @@ impl FreshSettings {
 
     pub(super) fn look_moved(&mut self, form: Entity<Form>, event: &FormMoved, cx: &mut Context<Self>) {
         if form == self.form && is_look(&self.at) {
+            if !self.appearance.moving.contains_key(&event.key) {
+                self.begin_look_slide(&event.key, None);
+            }
             let key = match event.key.as_ref() {
                 "look/island_opacity" => Some("look/island_opacity"),
                 TARGET => Some(TARGET),
@@ -401,33 +405,15 @@ impl FreshSettings {
         if form == self.form && is_tab(&self.at) {
             self.size_moved(event, cx);
         }
-        if form == self.form && is_look(&self.at) && let Some(snapshot) = self.appearance.registered.get(&event.key) {
-            let value = Value::Number(event.value);
-            if form.read(cx).value(&event.key).as_ref() == Some(&value)
-                && self.appearance.moving.get(&event.key).is_some_and(|start| {
-                    start.value(&event.key) == Ok(value) && snapshot.same_raw(&event.key, start) == Ok(true)
-                })
-            {
-                self.appearance.moving.remove(&event.key);
-            } else {
-                self.appearance.moving.entry(event.key.clone()).or_insert_with(|| snapshot.as_ref().clone());
-            }
-        }
     }
 
     pub(super) fn look_canceled(&mut self, form: Entity<Form>, event: &FormCanceled, cx: &mut Context<Self>) {
         if form != self.form {
             return;
         }
-        if is_look(&self.at) {
-            if self.stage.opacity.as_ref().is_some_and(|(key, _)| *key == event.key.as_ref()) {
-                let was_target = event.key.as_ref() == TARGET;
-                self.stage.opacity = None;
-                if was_target {
-                    self.stage.dimmed = false;
-                }
-            }
+        if is_look(&self.at) && self.appearance.moving.get(&event.key).is_some_and(slide::Movement::untagged) {
             self.appearance.moving.remove(&event.key);
+            self.clear_slide_preview(&event.key);
             cx.notify();
         }
         if is_tab(&self.at) && event.key.starts_with(crate::row::PREFIX) {

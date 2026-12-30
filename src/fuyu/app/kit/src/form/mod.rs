@@ -34,6 +34,12 @@ pub enum FormEvent {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct FormSlide {
+    pub key: SharedString,
+    pub event: crate::slider::SlideEvent,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct FormMoved {
     pub key: SharedString,
     pub value: f64,
@@ -88,6 +94,8 @@ impl EventEmitter<FormEvent> for Form {}
 
 impl EventEmitter<FormAction> for Form {}
 
+impl EventEmitter<FormSlide> for Form {}
+
 impl EventEmitter<FormMoved> for Form {}
 
 impl EventEmitter<FormCanceled> for Form {}
@@ -119,7 +127,7 @@ impl Form {
         });
         let switched = self.spec.name != spec.name;
         self.is_stale |= switched;
-        self.spec = spec;
+        let previous = std::mem::replace(&mut self.spec, spec);
         self.prune_blocks();
         if let Some(listening) = &self.listening
             && (switched || heard.is_none() || heard != self.shortcut_target(&listening.key))
@@ -127,10 +135,17 @@ impl Form {
             self.unlisten(window, cx);
         }
         let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())).map(|field| {
-            let slider = matches!(field.control, Control::Slider { .. }) && field.blocked.is_empty();
-            (field.key.clone(), (typed(&field.control), slider))
+            (field.key.clone(), (typed(&field.control), slider_target(field)))
         }).collect();
-        self.sliders.retain(|key, _| matches!(fields.get(key), Some((_, true))));
+        for field in previous.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())) {
+            if !matches!(field.control, Control::Slider { .. }) {
+                continue;
+            }
+            let target = fields.get(&field.key).and_then(|(_, target)| *target);
+            if target.is_none() || target != slider_target(field) {
+                self.sliders.remove(&field.key);
+            }
+        }
         self.inputs.retain(|key, _| fields.contains_key(key));
         for (key, (input, _)) in &self.inputs {
             let Some((Some(text), _)) = fields.get(key) else {
@@ -164,6 +179,10 @@ impl Form {
 
     pub fn value(&self, key: &str) -> Option<Value> {
         self.field(key)?.control.value()
+    }
+
+    pub fn holding_slide(&self, key: &str) -> bool {
+        self.sliders.contains_key(key) && self.reset_press.as_ref().is_some_and(|press| press.key == key && press.edit.is_some())
     }
 
     fn field(&self, key: &str) -> Option<&Field> {
@@ -441,8 +460,9 @@ impl Form {
             Control::Shortcut { value, .. } => self.shortcut(field, value, theme, window, cx),
             Control::Slider { value, limits, unit, bound } => {
                 let slot = self.sliders.entry(field.key.clone()).or_insert_with(|| cx.new(|cx| cx.focus_handle()));
-                let (moving, done, canceled) = (slot.downgrade(), slot.downgrade(), slot.downgrade());
-                let (this, cancel_this, key, cancel_key) = (cx.entity().downgrade(), cx.entity().downgrade(), field.key.clone(), field.key.clone());
+                let (moving, done, sliding) = (slot.downgrade(), slot.downgrade(), slot.downgrade());
+                let (this, key) = (cx.weak_entity(), field.key.clone());
+                let (owner, slide_key) = (this.clone(), key.clone());
                 let slider = Slider::new(("control", slot.entity_id()), name, limits.min, limits.max, *value)
                     .step(limits.step)
                     .unit(unit.clone())
@@ -451,9 +471,16 @@ impl Form {
                     .disabled(off)
                     .when_some(bound.clone(), Slider::bound)
                     .on_slide(move |event, _, cx| {
-                        if matches!(event.phase, SlidePhase::Cancel | SlidePhase::Unchanged) && canceled.upgrade().is_some() {
-                            let _ = cancel_this.update(cx, |_, cx| cx.emit(FormCanceled { key: cancel_key.clone() }));
+                        let current = sliding.upgrade().is_some();
+                        if !current && matches!(event.phase, SlidePhase::Start | SlidePhase::Move) {
+                            return;
                         }
+                        let _ = owner.update(cx, |_, cx| {
+                            cx.emit(FormSlide { key: slide_key.clone(), event });
+                            if current && matches!(event.phase, SlidePhase::Cancel | SlidePhase::Unchanged) {
+                                cx.emit(FormCanceled { key: slide_key.clone() });
+                            }
+                        });
                     })
                     .on_move(move |value, _, cx| {
                         if moving.upgrade().is_some() {
@@ -617,6 +644,11 @@ impl Form {
             .map(|made| if field.control.below() && !field.beside { made.flex_col().gap(theme.space(Size::S)).child(label.w_full()).child(div().w_full().child(control)) } else { made.flex_wrap().items_center().gap(theme.space(Size::M)).child(label).child(holder.child(control)) })
             .into_any_element()
     }
+}
+
+fn slider_target(field: &Field) -> Option<(crate::input::Limits, Option<gpui::EntityId>)> {
+    let Control::Slider { limits, bound, .. } = &field.control else { return None };
+    field.blocked.is_empty().then(|| (*limits, bound.as_ref().map(Entity::entity_id)))
 }
 
 fn typed(control: &Control) -> Option<SharedString> {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use app_kit::form::{Form, FormReset, Value};
 use gpui::{Context, Entity, SharedString, Window};
 
-use super::{Edit, FreshSettings, LookReceipt, Notice, Request, SECONDS};
+use super::{Edit, FreshSettings, LookReceipt, Notice, Request, SECONDS, Word};
 use crate::fresh::{pages::is_look, undo::UndoOf};
 
 pub(super) fn side_override(settings: &app_shell_core::settings::LookSettings, side: Side, name: &str) -> bool {
@@ -36,6 +36,7 @@ impl FreshSettings {
             keys.push((SECONDS.into(), original.is_explicit(SECONDS) == Ok(true)));
         }
         let Ok(snapshot) = &look.raw else {
+            self.prune_look_slides();
             self.form.update(cx, |form, cx| form.set_reset_keys(keys, cx));
             return;
         };
@@ -58,6 +59,7 @@ impl FreshSettings {
             page.registered.insert(key.clone(), Arc::clone(&shown));
             keys.push((key.clone(), explicit));
         }
+        self.prune_look_slides();
         self.form.update(cx, |form, cx| form.set_reset_keys(keys, cx));
     }
 
@@ -86,13 +88,30 @@ impl FreshSettings {
         if !is_look(&self.at) || !self.loaded || !self.rows.contains(key) {
             return;
         }
-        if let Some(name) = key.strip_prefix(look::PREFIX).filter(|name| APART.contains(name)) {
-            let side = self.side_shown();
-            if side != Side::Open {
-                self.appearance.moving.remove(key);
-                self.apply_side(side, key, name.to_owned(), value, window, cx);
+        let side = self.side_shown();
+        let movement = self.appearance.moving.remove(key);
+        let original = if let (Some(movement), Some(value)) = (&movement, &value) {
+            let Some(original) = movement.original(self.form.entity_id(), side, value) else {
+                self.fill(window, cx);
                 return;
+            };
+            Some(original)
+        } else {
+            self.clear_slide_preview(key);
+            None
+        };
+        if side != Side::Open && let Some(name) = key.strip_prefix(look::PREFIX).filter(|name| APART.contains(name)) {
+            if let Some(original) = original {
+                let Some(shown) = self.appearance.registered.get(key) else { return };
+                if !super::slide::same_side(side, key, name, original, shown) {
+                    let lang = app_kit::Theme::of(cx).lang;
+                    self.say_problem(Word::NotSaved, Word::ThemeChanged.text(lang), cx);
+                    self.fill(window, cx);
+                    return;
+                }
             }
+            self.apply_side(side, key, name.to_owned(), value, window, cx);
+            return;
         }
         let page = &mut self.appearance;
         let Some(shown) = page.registered.get(key) else { return };
@@ -103,7 +122,7 @@ impl FreshSettings {
         if value.is_none() && !self.known.look.raw.as_ref().is_ok_and(|now| now.is_explicit(key) == Ok(true)) {
             return;
         }
-        let original = page.moving.remove(key).unwrap_or_else(|| shown.as_ref().clone());
+        let original = original.unwrap_or(shown).clone();
         if value.is_none() {
             self.can_undo(UndoOf::Page);
         }

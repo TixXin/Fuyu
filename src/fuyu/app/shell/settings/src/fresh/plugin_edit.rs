@@ -241,6 +241,7 @@ impl State {
             cx.subscribe(form, FreshSettings::plugin_draft),
             cx.subscribe(form, FreshSettings::plugin_drag),
             cx.subscribe_in(form, window, FreshSettings::hear),
+            cx.subscribe(form, FreshSettings::look_slide),
             cx.subscribe(form, FreshSettings::look_moved),
             cx.subscribe(form, FreshSettings::look_canceled),
             cx.subscribe_in(form, window, FreshSettings::browse),
