@@ -438,7 +438,7 @@ mod tests {
         )
         .unwrap();
         let began = Instant::now();
-        while !lane.dead() && began.elapsed() < Duration::from_secs(5) {
+        while losses.load(Ordering::SeqCst) == 0 && began.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(lane.dead());
