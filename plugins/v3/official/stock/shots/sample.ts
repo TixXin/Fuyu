@@ -1,6 +1,10 @@
 import { DEFAULT_SETTINGS, type Quote, type StockItem, type StockState, type TrendSeries } from "../src/model.ts";
+import { buildTrendSeries, type TrendSample } from "../src/trendSeries.ts";
 
-const NOW = Date.parse("2026-11-26T10:24:00");
+const NOW = Date.parse("2026-11-26T14:24:00");
+const OPEN = 9 * 60 + 30;
+const LUNCH = 11 * 60 + 30;
+const REOPEN = 13 * 60;
 
 type Row = [id: string, code: string, name: string, kind: string, price: number, change: number, curve: number[]];
 
@@ -61,12 +65,32 @@ const rows: Row[] = [
   ],
 ];
 
+function intraday(curve: readonly number[], close: number, lunch: boolean, scale: number): TrendSample[] {
+  const clocks: number[] = [];
+  for (let clock = OPEN; clock <= close; clock += 1) if (!lunch || clock <= LUNCH || clock > REOPEN) clocks.push(clock);
+  const swing = (Math.max(...curve) - Math.min(...curve)) * 0.05;
+  return clocks.map((clock, index) => {
+    const place = (index / (clocks.length - 1)) * (curve.length - 1);
+    const from = Math.floor(place);
+    const to = Math.min(curve.length - 1, from + 1);
+    const ripple = index === 0 || index === clocks.length - 1 ? 0 : Math.sin(index * 1.7) * swing + Math.sin(index * 0.6) * swing;
+    const price = Math.round((curve[from] + (curve[to] - curve[from]) * (place - from) + ripple) * 100) / 100;
+    const busy = 0.35 + 1.6 * Math.exp(-index / 14) + 0.25 * Math.abs(Math.sin(index * 0.37)) + 0.3 * Math.abs(Math.sin(index * 0.083));
+    return { clock, price, volume: Math.round(busy * scale) };
+  });
+}
+
 const stocks: StockItem[] = rows.map(([id, code, name, kind]) => ({ id, code, name, kind }));
 const quotes: Record<string, Quote> = {};
 const trends: Record<string, TrendSeries> = {};
 for (const [id, , , , price, change, curve] of rows) {
   const us = id.startsWith("105.");
   const preClose = Math.round((price - change) * 100) / 100;
+  const isIndex = id === "1.000001";
+  const series = us
+    ? buildTrendSeries(id, preClose, intraday(curve, 16 * 60, false, 98_000))
+    : buildTrendSeries(id, preClose, intraday(curve, 14 * 60 + 24, true, isIndex ? 1_900_000 : 180));
+  if (series) trends[id] = series;
   quotes[id] = {
     id,
     price,
@@ -78,7 +102,6 @@ for (const [id, , , , price, change, curve] of rows) {
     low: Math.min(...curve),
     preClose,
   };
-  trends[id] = { id, preClose, points: curve, updatedAt: NOW - 20_000 };
 }
 
 const state: StockState = {

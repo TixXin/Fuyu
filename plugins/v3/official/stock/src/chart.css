@@ -1,7 +1,11 @@
 .fuyu-stock__chart {
-  position: relative;
-  height: 82px;
+  display: flex;
+  flex: 1 1 124px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  min-height: 64px;
+  max-height: 180px;
   color: var(--fuyu-plugin-accent);
   cursor: crosshair;
 }
@@ -9,7 +13,51 @@
 .fuyu-stock__chart.is-up { color: var(--fuyu-stock-up); }
 .fuyu-stock__chart.is-down { color: var(--fuyu-stock-down); }
 
+.fuyu-stock__plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.fuyu-stock__volume {
+  position: relative;
+  flex: 0 1 26px;
+  min-height: 14px;
+}
+
+.fuyu-stock__bar { fill: var(--fuyu-plugin-text-muted); }
+.fuyu-stock__bar.is-up { fill: var(--fuyu-stock-up); }
+.fuyu-stock__bar.is-down { fill: var(--fuyu-stock-down); }
+.fuyu-stock__bar.is-dim { opacity: 0.45; }
+
+.fuyu-stock__gridline {
+  stroke: color-mix(in srgb, var(--fuyu-plugin-border) 55%, transparent);
+  stroke-width: 1;
+}
+
+.fuyu-stock__axis {
+  position: relative;
+  flex: none;
+  height: 11px;
+  color: var(--fuyu-plugin-text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 11px;
+  pointer-events: none;
+}
+
+.fuyu-stock__axis > span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.fuyu-stock__axis > .is-first { transform: none; }
+.fuyu-stock__axis > .is-last { transform: translateX(-100%); }
+
 .fuyu-stock__svg {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
