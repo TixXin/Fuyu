@@ -7,7 +7,7 @@ use app_shell_core::settings::Side;
 use gpui::{AnyElement, Context, IntoElement, SharedString, Window};
 
 use super::{FreshSettings, pages};
-use crate::row::say;
+use crate::{fresh::topics::gestures, row::say};
 
 impl FreshSettings {
     fn resets_dress(&self) -> bool {
@@ -93,7 +93,11 @@ impl FreshSettings {
                 break;
             };
             done.push(key.clone());
-            self.body_event(&FormEvent::Change { key, value }, window, cx);
+            if gestures::handles(&key) {
+                self.restore_gesture(key, &value, window, cx);
+            } else {
+                self.body_event(&FormEvent::Change { key, value }, window, cx);
+            }
         }
     }
 }

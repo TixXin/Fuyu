@@ -166,6 +166,17 @@ impl FreshSettings {
         self.send_gesture(row.key.clone(), &row.snapshot, change, window, cx);
     }
 
+    pub(in crate::fresh) fn restore_gesture(
+        &mut self, key: SharedString, usual: &Value, window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        let (Value::Text(target), true) = (usual, self.shows_gesture(&key)) else { return };
+        let change = Change::Set(target.clone());
+        let Some(snapshot) = self.known.gestures.clone() else {
+            return self.gesture_problem(&key, &change, IslandError::Unavailable, cx);
+        };
+        self.send_gesture(key, &snapshot, change, window, cx);
+    }
+
     fn send_gesture(
         &mut self, key: SharedString, snapshot: &IslandSnapshot, change: Change,
         window: &mut Window, cx: &mut Context<Self>,
