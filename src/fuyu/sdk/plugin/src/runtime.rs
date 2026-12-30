@@ -132,10 +132,10 @@ impl<P: Plugin> Runtime<P> {
                 if queue.clocks.remove(&id).is_some() {
                     self.core.env.clock.update(body.get().as_bytes());
                 }
-                drop(queue.answers.insert(id, Ok(bytes_of(body))));
+                queue.answer(id, Ok(bytes_of(body)));
             }
             Inbound::Failed { id, failure } if self.core.watches.get(&id).is_some() => self.watch_failed(id, failure, false),
-            Inbound::Failed { id, failure } => drop(self.core.link.lock().answers.insert(id, Err(failure))),
+            Inbound::Failed { id, failure } => self.core.link.lock().answer(id, Err(failure)),
             Inbound::WatchFailed { watch, failure, retrying } => self.watch_failed(watch, failure, retrying),
             Inbound::Gap { watch, from, to } => {
                 if self.core.watches.get(&watch).is_some() {
@@ -458,7 +458,7 @@ impl<P: Plugin> Runtime<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Env, Node, api::{BoxFuture, SettingsOptions, SettingsQuery}};
+    use crate::{Env, Node, api::{BoxFuture, SettingsOptions, SettingsQuery, Wire}, link::HostWire};
     use serde::{Deserialize, Serialize};
     use serde_json::json;
 
@@ -510,6 +510,21 @@ mod tests {
         assert_eq!(answer.items, [json!("left"), json!(1)]);
         assert_eq!(runtime.plugin().0, 1);
         assert!(runtime.turn(vec![Ok(ask()), Ok(Inbound::Cancel { id: 67 })]).is_empty());
+    }
+
+    #[test]
+    fn an_answer_nobody_waits_for_any_more_is_not_kept() {
+        let mut runtime = Runtime::<Older>::default();
+        let wire = HostWire { link: runtime.core.link.clone(), service: "slow/v1", within: &[] };
+        let mut calls: Vec<_> = (0..3)
+            .map(|_| wire.call(Caller::default(), "think", b"null".to_vec(), Parts::default()))
+            .collect();
+        calls.truncate(1);
+        let done = |id| Ok(Inbound::Done { id, body: raw(&7).unwrap() });
+        let failure = Failure::new("dry", "no water");
+        runtime.turn(vec![done(1), done(2), Ok(Inbound::Failed { id: 3, failure })]);
+        let queue = runtime.core.link.lock();
+        assert!(matches!(queue.answers.entries(), [(1, Ok(body))] if body == b"7"));
     }
 
     #[test]

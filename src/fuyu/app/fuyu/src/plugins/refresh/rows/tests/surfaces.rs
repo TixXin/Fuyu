@@ -60,8 +60,11 @@ fn two_windows_with_the_same_list_do_not_exchange_rows_on_reopen(cx: &mut TestAp
         let queued = rig.event(&one, ITEMS, 80, 120);
         let first = rig.reply(&one, ITEMS, 40, 80, cx);
         let second = rig.reply(&two, ITEMS, 40, 80, cx);
+        assert!(rig.bridge.refresh.borrow().shown.contains_key(&one));
         cx.update(|cx| rig.bridge.close_popup(ID, &one.surface.id, cx));
         assert!(rig.bridge.face(&one).is_none());
+        assert!(!rig.bridge.refresh.borrow().shown.contains_key(&one));
+        assert!(rig.bridge.refresh.borrow().shown.contains_key(&two));
         assert_eq!(open(&rig, "one", cx), one);
         let new = rig.page(&one);
         assert_ne!(old.entity_id(), new.entity_id());

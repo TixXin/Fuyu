@@ -78,3 +78,27 @@ fn escape_cancels_a_drag_without_sending_click(cx: &mut TestAppContext) {
     let phases: Vec<_> = got.take().into_iter().map(|(phase, _)| phase).collect();
     assert_eq!(phases, [Phase::Start, Phase::Drag, Phase::Cancel]);
 }
+
+#[gpui::test]
+fn a_canvas_that_goes_away_while_pressed_lets_go_of_its_handler(cx: &mut TestAppContext) {
+    use gpui::Modifiers;
+    use std::cell::Cell;
+    let (held, there) = (Rc::new(()), Rc::new(Cell::new(true)));
+    let (kept, shown) = (held.clone(), there.clone());
+    let cx = show(cx, move |_, _| {
+        div().children(shown.get().then(|| {
+            let kept = kept.clone();
+            Canvas::new("board", "画布", 600, 200, vec![]).on_point(move |_, _, _| drop(kept.clone()))
+        }))
+    });
+    let bounds = cx.need(Role::Button, "画布").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let middle = point(px(((bounds.x0 + bounds.x1) / (scale * 2.0)) as f32), px(((bounds.y0 + bounds.y1) / (scale * 2.0)) as f32));
+    cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert!(Rc::strong_count(&held) > 2);
+    there.set(false);
+    cx.redraw();
+    cx.redraw();
+    assert_eq!(Rc::strong_count(&held), 2);
+}

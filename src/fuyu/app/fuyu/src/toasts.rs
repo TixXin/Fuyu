@@ -409,7 +409,10 @@ impl Slips {
     }
 
     pub fn refused(&self, plugin: &str, id: &str) {
-        self.uncover(&packed(plugin, id));
+        let id = packed(plugin, id);
+        self.uncover(&id);
+        lock(&self.unnoticed).remove(&id);
+        lock(&self.revisions).remove(&id);
         self.warn_once();
     }
 

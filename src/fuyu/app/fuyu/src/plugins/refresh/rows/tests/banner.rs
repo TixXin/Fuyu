@@ -311,6 +311,7 @@ fn withdrawing_one_card_leaves_the_same_range_on_another_card_in_flight(cx: &mut
         rig.flush(cx);
         rig.pending(&one, 2);
         rig.pending(&two, 1);
+        assert!(!rig.bridge.refresh.borrow().shown.contains_key(&one));
         rig.deliver(rig.change_card(&one, None), cx);
         assert!(rig.bridge.element(&one).is_none());
         assert!(!rig.bridge.refresh.borrow().has_installed_tree(&one));

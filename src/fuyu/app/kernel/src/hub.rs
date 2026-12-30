@@ -136,8 +136,11 @@ impl Topic {
     }
 
     fn trim(&mut self, limits: &Limits) {
-        while self.events.front().is_some_and(|(at, _)| {
-            at.elapsed() > limits.events_for
+        let watches = self.subs.values().flat_map(|sub| &sub.watches);
+        let read = watches.map(|watch| watch.got).min().unwrap_or(u64::MAX);
+        while self.events.front().is_some_and(|(at, item)| {
+            item.seq <= read
+                || at.elapsed() > limits.events_for
                 || self.events.len() > limits.events
                 || self.bytes > limits.event_bytes
         }) {
@@ -361,6 +364,7 @@ impl Hub {
                 topic.subs.remove(plugin);
             }
         }
+        topic.trim(&self.limits);
         if topic.done() {
             tables.remove(key);
         }
@@ -621,6 +625,7 @@ impl Hub {
                 {
                     confirmations.push(confirm);
                 }
+                topic.trim(&self.limits);
             }
         }
         drop(tables);
@@ -705,6 +710,7 @@ impl Hub {
         let Tables { topics, left, .. } = &mut *tables;
         topics.retain(|key, topic| {
             change(key, topic);
+            topic.trim(&self.limits);
             let done = topic.done();
             if done {
                 dropped(left, topic);
@@ -718,15 +724,68 @@ impl Hub {
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn old_source_endings_and_old_runs_cannot_detach_the_replacement() {
-        let hub = Hub::new(Limits::default());
-        let key = Key {
+    fn rang() -> Key {
+        Key {
             service: "bells/v1".into(),
             signal: "rang".into(),
             param: "null".into(),
             owner: None,
+        }
+    }
+
+    #[test]
+    fn an_event_is_let_go_once_every_reader_has_it() {
+        let hub = Hub::new(Limits::default());
+        let key = rang();
+        let [bell, one, two] = ["bell", "one", "two"].map(Arc::<str>::from);
+        let ring = || {
+            let told = hub.publish(&key, Publish {
+                provider: &bell,
+                source: None,
+                confirm: None,
+                active: true,
+                kind: SignalKind::Event,
+                path: Vec::new(),
+                body: RawValue::from_string("5".into()).unwrap().into(),
+                by_user: false,
+            });
+            told.unwrap().len()
         };
+        let read = |plugin: &str| {
+            let (found, more) = hub.collect(plugin, 1, &|_| None, 10, 4096);
+            assert!(!more && found.iter().all(|one| matches!(one.content, Content::Signal(_))));
+            let receipts: Vec<_> = found.into_iter().map(|one| one.receipt).collect();
+            assert!(hub.received(plugin, &receipts).is_empty());
+            receipts.len()
+        };
+        let held = || {
+            let tables = lock(&hub.tables);
+            let topic = &tables.topics[&key];
+            (topic.events.len(), topic.bytes)
+        };
+        hub.watch(&one, 1, 7, &key, SignalKind::Event);
+        hub.watch(&two, 1, 7, &key, SignalKind::Event);
+        assert_eq!((ring(), read(&one), held()), (2, 1, (1, 1)));
+        assert_eq!((read(&two), held()), (1, (0, 0)));
+        assert_eq!((ring(), read(&one)), (2, 1));
+        hub.park(&two);
+        assert_eq!(held(), (1, 1));
+        hub.drop_parked(&two);
+        assert_eq!(held(), (0, 0));
+        hub.watch(&two, 1, 7, &key, SignalKind::Event);
+        assert_eq!((ring(), read(&one), held()), (2, 1, (1, 1)));
+        hub.unwatch(&two, 7, &key);
+        assert_eq!(held(), (0, 0));
+        assert_eq!((ring(), read(&one), held()), (1, 1, (0, 0)));
+        hub.listen(&key, SignalKind::Event, None, Arc::new(|_: &RawValue| {}));
+        hub.unwatch(&one, 7, &key);
+        assert_eq!((ring(), held()), (0, (0, 0)));
+    }
+
+    #[tokio::test]
+    async fn old_source_endings_and_old_runs_cannot_detach_the_replacement() {
+        let hub = Hub::new(Limits::default());
+        let key = rang();
         let plugin = Arc::from("reader");
         let begin = |run| {
             hub.watch(&plugin, run, 7, &key, SignalKind::Event);

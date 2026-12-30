@@ -259,7 +259,7 @@ impl RenderOnce for Canvas {
                     .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                         window.focus(&focus, cx);
                         cx.stop_propagation();
-                        let activation_hand = down.clone();
+                        let (extent, send) = (down.extent, down.send.clone());
                         down.state.update(cx, |board, cx| {
                             board.down = Some(local(board.bounds, event.position, down.extent));
                             board.cursor = board.down;
@@ -272,9 +272,9 @@ impl RenderOnce for Canvas {
                                     let dragging = std::mem::take(&mut board.dragging);
                                     if had || dragging {
                                         board.canceled = true;
-                                        let at = board.cursor.unwrap_or((activation_hand.extent.0 / 2.0, activation_hand.extent.1 / 2.0));
+                                        let at = board.cursor.unwrap_or((extent.0 / 2.0, extent.1 / 2.0));
                                         if dragging {
-                                            let send = activation_hand.send.clone();
+                                            let send = send.clone();
                                             window.defer(cx, move |window, cx| send((Phase::Cancel, at), window, cx));
                                         }
                                         cx.notify();
