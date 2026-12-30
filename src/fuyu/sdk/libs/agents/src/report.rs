@@ -210,7 +210,7 @@ impl<H: Harness> Desk<H> {
         };
         let answers = matches!(card.kind, Kind::Question(_)) == (verdict == Verdict::Answers);
         let whole = serde_json::to_string(&card.body.tool_input)
-            .is_ok_and(|input| within_phone_limit(card, &input));
+            .is_ok_and(|input| input.len() <= MOST_INPUT && (decide.phone.is_empty() || within_phone_limit(card, &input)));
         let by_phone = !decide.phone.is_empty() && verdict == Verdict::Allow;
         let kept = (card.feedback.clone(), card.kind.clone(), card.own);
         if matches!(verdict, Verdict::Allow | Verdict::Deny) && relay_allows_own(card) {

@@ -1,5 +1,7 @@
 # Antigravity
 
+是「AI 会话」（`@fuyu/agents`）的子插件：会话清单、审批卡、提醒和「接上」「断开」按钮都在那里，这里只管接入。它关着时本插件不启动。
+
 在岛上看 Antigravity（IDE、桌面版与 `agy` CLI）的会话状态，接听它的提问，并按需在岛上审批 `run_command` 命令。
 
 - **两套钩子合一**：把旧版主程序的状态钩子（`config/plugins/fuyu/`）与旧官方插件「Antigravity 岛上审批」（`config/plugins/fuyu-antigravity-approval/`）合进同一个插件，装在 `<gemini>/config/plugins/fuyu-next/`，直接调用 `fuyu relay`，不再依赖 Node 中转脚本与本机 HTTP 端口。
