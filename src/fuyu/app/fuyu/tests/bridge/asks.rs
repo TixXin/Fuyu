@@ -20,6 +20,7 @@ use crate::{fake, plugins};
 
 #[path = "asks/inspect.rs"]
 mod inspect;
+#[path = "asks/scoped.rs"] mod scoped;
 
 pub struct Rig {
     pub runtime: tokio::runtime::Runtime,
