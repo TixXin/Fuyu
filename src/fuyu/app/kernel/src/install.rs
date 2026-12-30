@@ -201,6 +201,7 @@ impl Shared {
         }
         self.listen_ahead();
         self.commands_changed();
+        self.move_parts();
     }
 
     pub fn commands_changed(&self) {

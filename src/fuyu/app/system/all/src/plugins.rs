@@ -91,6 +91,7 @@ impl Commands for Desk {
                     |manifest| manifest.title.get(&locale).to_owned(),
                 ))
                 .with_on(is_on(&plugin.status))
+                .with_part_of(plugin.manifest.as_ref().and_then(|manifest| manifest.part_of()).unwrap_or_default().to_owned())
                 .with_id(plugin.id.to_string()));
             Ok(all.collect())
         })

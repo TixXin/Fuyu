@@ -85,6 +85,8 @@ pub struct Plugin {
     pub title: String,
     /// Whether it is on; a plugin that sleeps until it is needed is on.
     pub on: bool,
+    /// The plugin it says it is part of; empty when it stands on its own.
+    pub part_of: String,
 }
 
 impl Plugin {
@@ -93,7 +95,7 @@ impl Plugin {
     }
 }
 
-fuyu_api::setters!(Plugin { with_id => id: String, with_title => title: String, with_on => on: bool });
+fuyu_api::setters!(Plugin { with_id => id: String, with_title => title: String, with_on => on: bool, with_part_of => part_of: String });
 
 /// Which command to run.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

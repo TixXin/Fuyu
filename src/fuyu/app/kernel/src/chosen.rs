@@ -42,7 +42,7 @@ impl Shared {
         let able: Vec<Arc<str>> = holders
             .filter(|id| book.roster.on(id))
             .filter_map(|id| book.packages.get(id.as_str()))
-            .filter(|package| package.hooks().any(|name| name == agent))
+            .filter(|package| package.hooks().any(|name| name == agent) && book.has_head(&package.manifest))
             .map(|package| Arc::clone(&package.id))
             .collect();
         Hooked {
