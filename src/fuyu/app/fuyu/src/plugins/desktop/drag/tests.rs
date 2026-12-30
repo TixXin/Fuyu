@@ -1,4 +1,6 @@
+mod probe;
 mod saved;
+mod trees;
 
 use std::{
     cell::{Cell, RefCell},
@@ -64,10 +66,15 @@ struct Rig {
     bridge: Rc<Bridge>,
     cursor: Rc<Cell<Point>>,
     saves: Rc<RefCell<Vec<Saved>>>,
+    calls: Option<Rc<probe::Calls>>,
 }
 
 impl Rig {
     fn new(kind: Option<PluginRuntime>, cx: &mut TestAppContext) -> Self {
+        Self::setup(kind, None, cx)
+    }
+
+    fn setup(kind: Option<PluginRuntime>, calls: Option<Rc<probe::Calls>>, cx: &mut TestAppContext) -> Self {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async { fake::World::new() });
         world.fakes.node.store(true, Ordering::SeqCst);
@@ -77,7 +84,7 @@ impl Rig {
             cx.set_quit_mode(gpui::QuitMode::Explicit);
             app_kit::install(Theme::new(&Spec::default()), cx);
         });
-        let rig = Self { world, runtime, bridge, cursor: Rc::default(), saves: Rc::default() };
+        let rig = Self { world, runtime, bridge, cursor: Rc::default(), saves: Rc::default(), calls };
         if let Some(kind) = kind {
             rig.install(kind, "first", "clock");
         }
@@ -120,7 +127,10 @@ points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "钟", en = "C
         };
         let saves = self.saves.clone();
         cx.update(|cx| {
-            self.bridge.keeps_desktop(eyes, move |saved| saves.borrow_mut().push(saved), cx);
+            self.bridge.keeps_desktop(eyes.clone(), move |saved| saves.borrow_mut().push(saved), cx);
+            if let Some(calls) = &self.calls {
+                calls.observe(&self.bridge, eyes, cx);
+            }
             self.bridge.set_desktop(pair(), cx);
         });
         self.refresh(cx);
@@ -158,13 +168,23 @@ points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "钟", en = "C
         pane
     }
 
-    fn resize(&self, cx: &mut TestAppContext) -> VisualTestContext {
+    fn press_resize(&self, cx: &mut TestAppContext) -> VisualTestContext {
         let mut pane = self.pane("2", cx);
         let at = pane.update(|window, _| point(px(80.0), window.viewport_size().height - px(3.0)));
         self.cursor.set(Point { x: 2016, y: 573 });
         pane.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        pane
+    }
+
+    fn stretch(&self, pane: &mut VisualTestContext) {
+        let at = pane.update(|window, _| point(px(80.0), window.viewport_size().height - px(3.0)));
         self.cursor.set(Point { x: 2016, y: 669 });
         pane.simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
+    }
+
+    fn resize(&self, cx: &mut TestAppContext) -> VisualTestContext {
+        let mut pane = self.press_resize(cx);
+        self.stretch(&mut pane);
         pane
     }
 

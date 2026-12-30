@@ -32,6 +32,12 @@ pub(super) enum Place {
     Desktop,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DesktopFace {
+    Empty,
+    Page(gpui::EntityId, WindowId),
+}
+
 struct Face {
     at: At,
     size: WidgetSize,
@@ -51,12 +57,29 @@ pub(super) struct Faces {
     faces: HashMap<SharedString, Face>,
     home: Vec<Piece>,
     desktop: Vec<Piece>,
+    reported_desktop: Option<gpui::EntityId>,
     last: HashMap<At, Last>,
     requested: HashMap<At, (WidgetSize, u64)>,
     pub(super) previews: HashSet<WindowId>,
 }
 
 impl Faces {
+    pub(super) fn desktop_face(&self, desktop: gpui::EntityId, at: &At) -> Option<DesktopFace> {
+        let id = at.surface.instance.as_deref()?;
+        let mut pieces = self.desktop.iter().filter(|piece| piece.id == id);
+        let shown = pieces.next();
+        if pieces.next().is_some() || shown.is_some_and(|piece| !matches_piece(at, piece))
+            || self.reported_desktop.is_some_and(|current| current != desktop || shown.is_none())
+        {
+            return None;
+        }
+        let Some(face) = self.faces.get(id) else { return Some(DesktopFace::Empty) };
+        if shown.is_none() || face.at != *at {
+            return None;
+        }
+        Some(DesktopFace::Page(face.page.entity_id(), face.own?.window_id()))
+    }
+
     pub(super) fn showing(&self) -> impl Iterator<Item = &Piece> {
         self.home.iter().chain(&self.desktop)
     }
@@ -191,7 +214,13 @@ impl Bridge {
         let (before, old, new) = {
             let mut faces = self.faces.borrow_mut();
             let old = faces.surfaces();
-            let showing = if place == Place::Home { &mut faces.home } else { &mut faces.desktop };
+            let showing = match place {
+                Place::Home => &mut faces.home,
+                Place::Desktop => {
+                    faces.reported_desktop = self.desktop().map(|desk| desk.entity_id());
+                    &mut faces.desktop
+                }
+            };
             let before = std::mem::replace(showing, pieces.clone());
             (before, old, faces.surfaces())
         };
@@ -249,10 +278,13 @@ impl Bridge {
         let is_wanted = self.faces.borrow().showing().any(|one| same_room(one, piece));
         let Some(kernel) = self.kernel().filter(|_| is_wanted) else { return };
         let card = piece.id.strip_prefix(DESKTOP);
-        let own = card.and_then(|card| self.desktop_window(card, cx));
-        if card.is_some() && own.is_none() {
-            return;
-        }
+        let (own, desktop) = if let Some(card) = card {
+            let Some(desk) = self.desktop() else { return };
+            let Some(window) = desk.read(cx).window_of(card) else { return };
+            (Some(window), Some(desk.entity_id()))
+        } else {
+            (None, None)
+        };
         let revision = if card.is_none() {
             self.board().and_then(|board| self.faces.borrow_mut().drawn_revision(board.read(cx).layout(), &at, piece.widget_size))
         } else {
@@ -277,7 +309,9 @@ impl Bridge {
             self.pictures.renew(&at, None, cx);
             page.update(cx, |view, cx| {
                 view.set(tree, window, cx);
-                self.refresh.borrow_mut().installed_rows(&at, page.entity_id(), owner);
+                self.refresh.borrow_mut().installed_tree(&at, page.entity_id(), owner, desktop, || {
+                    self.desktop_instance(&at)
+                });
             });
             self.bind(&at, &page, cx);
             window.refresh();

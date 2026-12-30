@@ -12,6 +12,13 @@ pub(super) struct Versions {
     page: u64,
     lists: HashMap<String, u64>,
     tree: Option<Tree>,
+    desktop: Option<Attached>,
+}
+
+struct Attached {
+    desktop: EntityId,
+    source: EntityId,
+    instance: Option<Weak<()>>,
 }
 
 struct Tree {
@@ -53,9 +60,44 @@ impl Versions {
 
 impl Refresh {
     pub(in crate::plugins) fn installed_rows(&mut self, at: &At, source: EntityId, owner: Option<Arc<PluginState>>) {
+        self.installed_tree(at, source, owner, None, || None);
+    }
+
+    pub(in crate::plugins) fn installed_tree(
+        &mut self, at: &At, source: EntityId, owner: Option<Arc<PluginState>>, desktop: Option<EntityId>,
+        instance: impl FnOnce() -> Option<Weak<()>>,
+    ) {
         let page = self.tick();
+        let desktop = desktop.filter(|_| owner.is_some()).map(|desktop| {
+            let prior = self.versions.get(at).and_then(|versions| versions.desktop.as_ref())
+                .filter(|old| old.desktop == desktop)
+                .and_then(|old| old.instance.as_ref())
+                .filter(|bound| bound.strong_count() != 0);
+            Attached { desktop, source, instance: prior.cloned().or_else(instance) }
+        });
         let tree = owner.map(|owner| Tree { source, owner, pending: HashMap::new() });
-        self.versions.insert(at.clone(), Versions { page, tree, lists: HashMap::new() });
+        self.versions.insert(at.clone(), Versions { page, tree, desktop, lists: HashMap::new() });
+    }
+
+    pub(in crate::plugins) fn has_installed_tree(&self, at: &At) -> bool {
+        self.versions.get(at).is_some_and(|versions| versions.desktop.is_some() || versions.tree.is_some())
+    }
+
+    pub(in crate::plugins) fn desktop_owner(
+        &self, at: &At, desktop: EntityId, source: EntityId, instance: &Weak<()>, pressed_here: bool,
+    ) -> Option<&PluginState> {
+        let versions = self.versions.get(at)?;
+        let attached = versions.desktop.as_ref()?;
+        if attached.desktop != desktop || attached.source != source
+            || attached.instance.as_ref().is_some_and(|old| !old.ptr_eq(instance))
+        {
+            return None;
+        }
+        match &versions.tree {
+            Some(tree) => (tree.source == source).then_some(&tree.owner),
+            None if pressed_here => self.flights.get(at)?.latest_owner(),
+            None => None,
+        }
     }
 
     pub(in crate::plugins) fn row_version(&self, at: &At, source: EntityId, list: &str) -> Option<u64> {
