@@ -128,12 +128,8 @@ impl FreshSettings {
         if !pages::is_look(&self.at) {
             return;
         }
-        let radius = if self.stage.compare {
-            Some(self.original_radius)
-        } else {
-            self.tried.filter(|_| self.side_shown() == Side::Open)
-                .and_then(Dress::style).map(|(_, radius)| radius).or(self.known.theme.radius)
-        };
+        let radius = self.tried.filter(|_| self.side_shown() == Side::Open)
+            .and_then(Dress::style).map(|(_, radius)| radius).or(self.known.theme.radius);
         let corners = radius.map(|corner_radius| IslandSettings { corner_radius, ..self.known.island.clone() });
         self.stage.try_corner(corners.as_ref(), cx);
     }
@@ -147,9 +143,6 @@ impl FreshSettings {
     }
 
     pub(super) fn picture_look(&self) -> LookSettings {
-        if self.stage.compare && let Some(look) = &self.stage.original {
-            return look.clone();
-        }
         let mut look = self.shown_look().clone();
         if let Some((key, amount)) = self.stage.opacity {
             if key == "look/opacity" {

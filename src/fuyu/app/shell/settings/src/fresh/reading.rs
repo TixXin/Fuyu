@@ -89,10 +89,6 @@ impl FreshSettings {
     fn take_in(&mut self, taken: Taken, window: &mut Window, cx: &mut Context<Self>) {
         let Taken { request, restocked, known, found, is_bar_unreadable, layouts } = taken;
         self.stage.set_layouts(layouts);
-        if self.stage.original.is_none() {
-            self.stage.original = Some(known.look.shown.clone());
-            self.original_radius = known.island.corner_radius;
-        }
         self.general.reloaded(&known);
         if let Some(review) = &mut self.issues {
             review.read(&known);

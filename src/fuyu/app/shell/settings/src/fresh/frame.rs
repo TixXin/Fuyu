@@ -74,10 +74,6 @@ impl FreshSettings {
 
     fn sheet(&mut self, problem: Option<Stateful<Div>>, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let is_tab = pages::is_tab(&self.at);
-        if self.comparing != self.stage.compare {
-            self.comparing = self.stage.compare;
-            self.preview_corner(cx);
-        }
         let theme_feedback = if is_tab && self.loaded { self.theme_feedback(theme, cx) } else { None };
         let mut content = self.page(theme, window, cx);
         if !is_tab {

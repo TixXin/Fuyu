@@ -85,6 +85,32 @@ impl RenderOnce for Corner {
     }
 }
 
+pub(super) fn leading(child: AnyElement) -> impl IntoElement {
+    Leading(child)
+}
+
+#[derive(IntoElement)]
+struct Leading(AnyElement);
+
+impl RenderOnce for Leading {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        div()
+            .id("corner-lead")
+            .absolute()
+            .top(unit(INSET))
+            .left(unit(INSET))
+            .occlude()
+            .flex()
+            .items_center()
+            .p(unit(2.0))
+            .rounded_full()
+            .bg(theme.colors.base)
+            .shadow(vec![theme.sheet_rim()])
+            .child(self.0)
+    }
+}
+
 fn leaving(cx: &mut Context<Passing>) -> Task<()> {
     cx.spawn(async move |state, cx| {
         cx.background_executor().timer(STAY).await;

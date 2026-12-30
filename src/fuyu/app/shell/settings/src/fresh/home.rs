@@ -6,6 +6,7 @@ mod idle;
 mod link;
 mod panel;
 mod pull;
+mod restore;
 mod samples;
 mod save;
 mod tabs;
@@ -27,7 +28,7 @@ use app_kit::{
     tab_pill::TabPill,
     unit,
 };
-use app_shell_core::{bar::items::Placement, motion::curve::Curve, settings::{IslandSettings, LookSettings, Material, Side}, open::collapse::Trigger};
+use app_shell_core::{bar::items::Placement, motion::curve::Curve, settings::{IslandSettings, Material, Side}, open::collapse::Trigger};
 use app_shell_ui::{Backing, BarFrame, Island};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels,
@@ -60,8 +61,6 @@ pub(super) struct Stage {
     pattern_mists: Vec<(Material, Arc<RenderImage>)>,
     _reading: Task<()>,
     processing: Option<((bool, Material), Task<()>)>,
-    pub(super) original: Option<LookSettings>,
-    pub(super) compare: bool,
     pub(super) dimmed: bool,
     pub(super) backdrop: usize,
     pub(super) opacity: Option<(&'static str, f64)>,
@@ -161,8 +160,6 @@ impl Stage {
             island, wall, mists: Vec::new(), pattern: None, pattern_mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
             board: Board::default(),
             processing: None,
-            original: None,
-            compare: false,
             dimmed: false,
             backdrop: 0,
             opacity: None,
@@ -462,7 +459,8 @@ impl FreshSettings {
             .children(motion.as_deref().and_then(|fields| self.sides(fields, narrow, theme, cx)))
             .children(self.topic_links(theme, cx))
             .children((!self.bare).then(|| self.form.clone()))
-            .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx))).into_any_element()
+            .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx)))
+            .children(pages::is_size(&self.at).then(|| self.exact_toggle(theme, cx))).into_any_element()
     }
 
     fn tab_trouble(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
@@ -486,6 +484,7 @@ impl FreshSettings {
         }
         let stamp = self.undo_stamp * 2 + u64::from(self.topic_failed());
         let card = self.desk(theme, tall, window, cx)
+            .lead(self.page_restore(theme, cx))
             .corner(stamp, self.tab_undo(theme, cx))
             .corner_rest(self.tab_undo_idle(theme, cx));
         let scroll = self.scroll.clone();

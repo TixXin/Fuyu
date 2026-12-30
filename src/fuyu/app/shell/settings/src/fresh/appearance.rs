@@ -396,7 +396,6 @@ impl FreshSettings {
                 _ => None,
             };
             if let Some(key) = key {
-                self.stage.compare = false;
                 self.stage.dimmed = key == TARGET;
                 self.stage.opacity = Some((key, event.value));
                 cx.notify();
@@ -431,7 +430,6 @@ impl FreshSettings {
         let clear_dim = self.stage.opacity.is_some_and(|(key, _)| key == TARGET)
             || matches!(event, FormEvent::Change { key, .. } if key.as_ref() == TARGET);
         self.stage.opacity = None;
-        self.stage.compare = false;
         if clear_dim {
             self.stage.dimmed = false;
         }
