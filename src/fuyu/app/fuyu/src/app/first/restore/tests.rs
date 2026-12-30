@@ -26,6 +26,7 @@ fn shelf(guide: &Guide, names: &[(&str, PluginRuntime)]) -> Shelf {
         categories: Vec::new(),
         version: "1.0.0".to_owned(),
         notes: Default::default(),
+        pictures: Vec::new(),
         size: 1,
         needs: Vec::new(),
         part_of: None,
