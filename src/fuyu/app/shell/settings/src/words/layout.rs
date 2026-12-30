@@ -234,7 +234,7 @@ macro_rules! with_layout_words {
             ThemeUndoChanged: "别处刚改过，没有撤销", "Changed elsewhere. Undo skipped";
             ThemeExpired: "主题已变，不能撤销上次更改", "Theme changed. Undo is no longer available";
             ThemeReload: "重新读取主题", "Reload theme settings";
-            ThemeUndoing: "正在撤销…", "Undoing…";
+            ThemeUndoing: "正在撤销…", "Undoing...";
             TabBackup: "备份", "Backups";
             ShownWhich: "只看哪些", "Which ones to show";
             MarkTrouble: "{} 个出了问题", "Needs attention: {}";
