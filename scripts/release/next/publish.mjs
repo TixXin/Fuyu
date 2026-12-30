@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -20,6 +20,7 @@ const { values } = parseArgs({
     "no-share-image": { type: "boolean", default: false },
     revision: { type: "string", default: "origin/main" },
     run: { type: "string" },
+    from: { type: "string" },
   },
 });
 
@@ -73,14 +74,23 @@ const dir = join(root, "src/fuyu/app/target/publish", version);
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 
+const names = assetNames(version);
+const path = (name) => join(dir, name);
+const downloads = [names.setup, names.portable, names.dmg, names.archive];
+if (values.from) {
+  if (values.run) fail("--from and --run cannot be used together");
+  const missing = downloads.filter((name) => !existsSync(join(resolve(values.from), name)));
+  if (missing.length) fail(`${values.from} has no ${missing.join(", ")}`);
+  for (const name of downloads) copyFileSync(join(resolve(values.from), name), path(name));
+}
 let runId = values.run ? Number(values.run) : null;
 let since = null;
-if (!runId) {
+if (!values.from && !runId) {
   const started = startCiBuild(run, { workflow: WORKFLOW, repo: REPO, revision, version });
   if (started.problem) fail(started.problem);
   since = started.since;
 }
-for (const [label, artifact] of [["Windows", `fuyu-next-windows-${version}`], ["macOS", `fuyu-next-macos-${version}`]]) {
+for (const [label, artifact] of values.from ? [] : [["Windows", `fuyu-next-windows-${version}`], ["macOS", `fuyu-next-macos-${version}`]]) {
   const problem = downloadCiBuild(run, {
     workflow: WORKFLOW, label, repo: REPO, artifact, since, runId, revision, version, dir,
     onBuilt: (built) => { runId = built.databaseId; },
@@ -88,8 +98,6 @@ for (const [label, artifact] of [["Windows", `fuyu-next-windows-${version}`], ["
   if (problem) fail(problem);
 }
 
-const names = assetNames(version);
-const path = (name) => join(dir, name);
 const signatures = {};
 for (const key of ["setup", "archive"]) {
   if (!signUpdate(path(names[key]), version)) fail(`could not sign ${names[key]}`);
@@ -101,7 +109,6 @@ for (const key of ["setup", "archive"]) {
 const date = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 writeFileSync(path("latest.json"), `${JSON.stringify(manifest({ version, notes, signatures, date }), null, 2)}\n`);
 writeFileSync(path("notes.md"), `${notes}\n`);
-const downloads = [names.setup, names.portable, names.dmg, names.archive];
 writeFileSync(path("SHA256SUMS.txt"), `${downloads.map((name) => `${createHash("sha256").update(readFileSync(path(name))).digest("hex")}  ${name}`).join("\n")}\n`);
 
 if (values["no-publish"]) {
