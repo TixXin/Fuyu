@@ -5,6 +5,7 @@ use gpui::{AnyElement, AnyWindowHandle, App, Context, Entity, EntityId, Pixels, 
 
 use super::{Beside, Bridge, PageEntry, SideWing, WingDeed, WingEdge, WingHost, Wings};
 
+mod input;
 mod visit;
 use visit::Waiting;
 
@@ -178,15 +179,17 @@ impl WingHost for Attached {
     }
 
     fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
-        self.host.escape(page, cx)
+        self.accepts_input(page) && self.host.escape(page, cx)
     }
 
     fn takes_files(&self, page: &SharedString, cx: &App) -> bool {
-        self.host.takes_files(page, cx)
+        self.accepts_input(page) && self.host.takes_files(page, cx)
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, cx: &mut App) {
-        self.host.files_dropped(page, paths, cx);
+        if self.accepts_input(page) {
+            self.host.files_dropped(page, paths, cx);
+        }
     }
 }
 
