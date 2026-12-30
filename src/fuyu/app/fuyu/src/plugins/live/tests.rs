@@ -1,5 +1,6 @@
 use std::{cell::RefCell, rc::Rc, sync::{Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 
+use app_kernel::Kernel;
 use app_kit::slider::{SlideEvent, SlidePhase};
 use app_render::Event;
 use futures::channel::oneshot;
@@ -12,10 +13,13 @@ use gpui::{AppContext, EntityId, TestAppContext};
 use super::*;
 use crate::offer::fake;
 
+mod owner;
+
 type Sent = (At, f64, Option<f32>, bool);
 
 struct Rig {
     bridge: Rc<Bridge>,
+    host: Option<owner::Host>,
     name: &'static str,
     sent: Rc<RefCell<Vec<Sent>>>,
     hold: Rc<RefCell<Option<oneshot::Receiver<()>>>>,
@@ -23,7 +27,17 @@ struct Rig {
 
 impl Rig {
     fn new(name: &'static str) -> Self {
-        Self { bridge: Bridge::new(false).0, name, sent: Rc::default(), hold: Rc::default() }
+        let mut rig = Self::empty(name);
+        if matches!(name, AUDIO | SCREEN) {
+            let host = owner::Host::new();
+            rig.bridge.kernel.replace(Some(host.world.kernel.clone()));
+            rig.host = Some(host);
+        }
+        rig
+    }
+
+    fn empty(name: &'static str) -> Self {
+        Self { bridge: Bridge::new(false).0, host: None, name, sent: Rc::default(), hold: Rc::default() }
     }
 
     fn watch(&self, at: &At, page: Entity<Page>, from: f64) {
@@ -31,7 +45,8 @@ impl Rig {
         bindings.clock += 1;
         let binding = bindings.clock;
         let source = bindings.channels.entry(key(&at.plugin, self.name)).or_default();
-        source.watch(at, &page, binding);
+        let owner = self.bridge.kernel().and_then(|kernel| Owner::capture(&kernel, at));
+        source.watch(at, &page, binding, owner);
         source.now = Some(Live::number(from));
         self.bridge.views.borrow_mut().insert(at.clone(), page);
         self.bridge.shown.borrow_mut().insert(at.clone());
@@ -41,7 +56,13 @@ impl Rig {
         self.open_at(At::new(plugin, Point::Window, id), from, cx)
     }
 
-    fn open_at(&self, at: At, from: f64, cx: &mut TestAppContext) -> At {
+    fn open_at(&self, mut at: At, from: f64, cx: &mut TestAppContext) -> At {
+        if !at.plugin.starts_with('@') {
+            at.plugin = format!("@a/{}", at.plugin).into();
+        }
+        if let Some(host) = &self.host && host.world.kernel.status(&at.plugin).is_none() {
+            host.install(&at.plugin, "levels", fuyu_api::PluginRuntime::Rust);
+        }
         let page = cx.new(|_| Page::new(|_| {}));
         draw(&page, plain(self.name), cx);
         self.watch(&at, page, from);
@@ -100,13 +121,18 @@ struct Requests {
     muted: AtomicBool,
     volume: Mutex<Vec<(bool, SetVolume)>>,
     brightness: Mutex<Vec<SetBrightness>>,
+    hold: Mutex<Option<oneshot::Receiver<()>>>,
+    successes: std::sync::atomic::AtomicUsize,
+    unmutes: std::sync::atomic::AtomicUsize,
+    fail: AtomicBool,
 }
 
 impl Audio for Requests {
     fn set_volume(&self, caller: Caller, request: SetVolume) -> BoxFuture<'_, Result<(), Failure>> {
         assert!(caller.by_user);
-        fake::lock(&self.volume).push((self.muted.load(Ordering::SeqCst), request));
-        Box::pin(async { Ok(()) })
+        let muted = self.muted.load(Ordering::SeqCst);
+        fake::lock(&self.volume).push((muted, request));
+        self.finish(muted && (request.level == 1.0 || request.from.is_some_and(|start| request.level > start)))
     }
 }
 
@@ -114,16 +140,34 @@ impl Screen for Requests {
     fn set_brightness(&self, caller: Caller, request: SetBrightness) -> BoxFuture<'_, Result<(), Failure>> {
         assert!(caller.by_user);
         fake::lock(&self.brightness).push(request);
-        Box::pin(async { Ok(()) })
+        self.finish(false)
     }
 }
 
 impl Requests {
+    fn finish(&self, unmute: bool) -> BoxFuture<'_, Result<(), Failure>> {
+        let hold = fake::lock(&self.hold).take();
+        Box::pin(async move {
+            if let Some(hold) = hold { hold.await.unwrap(); }
+            if self.fail.swap(false, Ordering::SeqCst) {
+                return Err(Failure::new(Failure::NOT_READY, "设备不可用"));
+            }
+            self.successes.fetch_add(1, Ordering::SeqCst);
+            if unmute {
+                self.muted.store(false, Ordering::SeqCst);
+                self.unmutes.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(())
+        })
+    }
+
     fn install(kernel: &Kernel) -> Arc<Self> {
         let requests = Arc::new(Self::default());
         kernel.system("controls", |_| {}, |ctx| {
-            ctx.provide::<AudioV1>(requests.clone());
-            ctx.provide::<ScreenV1>(requests.clone());
+            ctx.provide::<AudioV1>(requests.clone())
+                .state(AudioV1::volume(), |_, (), _| Box::pin(std::future::pending()));
+            ctx.provide::<ScreenV1>(requests.clone())
+                .state(ScreenV1::brightness(), |_, (), _| Box::pin(std::future::pending()));
             Ok(())
         }).unwrap();
         requests
@@ -131,10 +175,9 @@ impl Requests {
 }
 
 fn with_services(run: impl FnOnce(&Arc<Kernel>, &Requests)) {
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let world = runtime.block_on(async { fake::World::new() });
-    run(&world.kernel, &Requests::install(&world.kernel));
-    runtime.block_on(world.kernel.close());
+    let host = owner::Host::new();
+    host.install("@a/one", "levels", fuyu_api::PluginRuntime::Rust);
+    run(&host.world.kernel, &host.requests);
 }
 
 struct Drag {
@@ -158,14 +201,14 @@ impl Drag {
 
 impl Rig {
     fn system(name: &'static str, kernel: &Arc<Kernel>) -> Self {
-        let rig = Self::new(name);
+        let rig = Self::empty(name);
         rig.bridge.kernel.replace(Some(kernel.clone()));
         rig
     }
 
     fn drag(&self, at: &At, sequence: u64, origin: Option<f64>, cx: &mut TestAppContext) -> Drag {
-        let page = self.bridge.element(at).unwrap();
-        let writer = cx.update(|cx| page.read(cx).writers().active().next().unwrap().clone());
+        let page = self.bridge.face(at).unwrap().0;
+        let writer = cx.update(|cx| page.read(cx).writers().active().find(|writer| writer.as_ref() == self.name).unwrap().clone());
         let source = page.entity_id();
         let id = SlideId { control: source, sequence };
         let start = SlideEvent { id, origin, start: 0.25, value: 0.25, phase: SlidePhase::Start };
