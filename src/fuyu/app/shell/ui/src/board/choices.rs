@@ -1,4 +1,5 @@
 mod beside;
+mod forward;
 
 use app_kit::{
     Lang, Size, Theme,
@@ -367,8 +368,12 @@ impl Board {
             return;
         }
         match picked.as_ref() {
-            "settings" if self.kind_of(&id).is_some_and(|kind| kind.settings) => {
-                self.tell(BoardDeed::Settings { id: id.into() }, cx)
+            "settings" => {
+                if let Some(kind) = self.kind_of(&id).filter(|kind| kind.settings)
+                    && let Some(source) = owner.source
+                {
+                    forward::settings(id, kind, source, window, cx);
+                }
             }
             _ if !self.is_editing => {}
             "earlier" => self.nudge(&id, false, cx),
