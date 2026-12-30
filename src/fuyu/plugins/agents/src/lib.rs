@@ -93,7 +93,7 @@ pub enum Act {
     #[serde(skip)]
     About(String, About),
     #[serde(skip)]
-    Carried(Option<bool>),
+    Carried(Option<Option<bool>>),
     Archive(Key),
     Restore(Key),
     Pin(Key, bool),

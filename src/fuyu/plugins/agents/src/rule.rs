@@ -36,18 +36,18 @@ impl Agents {
             async move {
                 let on = carried(&*legacy).await?;
                 let chosen = [(SETTING.to_owned(), json!(on))].into();
-                legacy.adopt_settings(Caller::default(), chosen).await.ok().map(|_| on)
+                let written = legacy.adopt_settings(Caller::default(), chosen).await.ok()?;
+                Some((!written.is_empty()).then_some(on))
             },
             Act::Carried,
         );
     }
 
-    pub(crate) fn rule_carried(&mut self, on: Option<bool>, cx: &mut Cx<Act>) {
-        match on {
-            Some(on) => {
-                self.carried = true;
-                cx.publish(HarnessV1::rules(), &Rules::new(on));
-            }
+    pub(crate) fn rule_carried(&mut self, carried: Option<Option<bool>>, cx: &mut Cx<Act>) {
+        self.carried = carried.is_some();
+        match carried {
+            Some(Some(on)) => cx.publish(HarnessV1::rules(), &Rules::new(on)),
+            Some(None) => self.tell_rules(cx),
             None => cx.publish(HarnessV1::rules(), &Rules::new(false)),
         }
     }

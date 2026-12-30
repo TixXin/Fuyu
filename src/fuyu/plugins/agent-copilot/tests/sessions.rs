@@ -11,7 +11,7 @@ fn hooks_make_the_list_and_a_turn_ends() {
     world.says("UserPromptSubmit", json!({ "prompt": "修一下登录\n细节" }));
     let session = world.session("s");
     assert_eq!((session.agent.as_str(), session.title.as_str(), session.status.clone()), ("copilot", "修一下登录", Status::Working));
-    assert_eq!(world.about().agents[0].name, "Copilot CLI");
+    assert_eq!(world.about().agents[0].name, "GitHub Copilot CLI");
     world.says("Stop", json!({ "stop_reason": "end_turn" }));
     assert_eq!(world.session("s").status, Status::Done);
     world.says("SessionEnd", json!({}));

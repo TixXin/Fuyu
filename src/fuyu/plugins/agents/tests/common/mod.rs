@@ -9,7 +9,6 @@ use fuyu_contracts_agents::Session;
 use fuyu_contracts_agents::Status;
 use fuyu_contracts_agents::jump::{FakeTerminals, TerminalsV1};
 use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as Installed};
-use fuyu_contracts_plugins::own_settings::{FakeOwnSettings, OwnSettingsV1};
 use fuyu_contracts_search::source::{FakeSources, Run, SearchSourceV1};
 use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{
@@ -60,7 +59,7 @@ pub struct Set {
     pub relay: Arc<FakeRelay>,
     pub fs: Arc<FakeFs>,
     pub process: Arc<FakeProcess>,
-    pub old: Option<(Arc<FakeLegacy>, Arc<FakeOwnSettings>)>,
+    pub old: Option<Arc<FakeLegacy>>,
 }
 
 pub struct World {
@@ -113,9 +112,8 @@ impl World {
             wire::<ProcessV1>(set.process.clone()),
         ];
         let mut all = Vec::from(all);
-        if let Some((legacy, own)) = set.old {
+        if let Some(legacy) = set.old {
             all.push(wire::<LegacyV1>(legacy));
-            all.push(wire::<OwnSettingsV1>(own));
         }
         let mut runtime = Runtime::<Agents>::default();
         runtime.set_clock(NOW);

@@ -7,7 +7,6 @@ use agents::PLUGIN_ID;
 use common::{CLAUDE, CODEX, NOW, Set, World, buttons, installed, session};
 use fuyu_contracts_agents::Status;
 use fuyu_contracts_agents::harness::{About, Hooks, Joined};
-use fuyu_contracts_plugins::own_settings::FakeOwnSettings;
 use fuyu_plugin::api::{Inbound, Point, Surface};
 use fuyu_system_legacy::FakeLegacy;
 use serde_json::{Value, json};
@@ -95,14 +94,10 @@ fn a_part_that_said_nothing_is_named_as_absent() {
     assert!(drawn.contains(&format!("这台电脑上没找到：{CODEX}")), "{drawn}");
 }
 
-fn carrying(
-    legacy: FakeLegacy,
-    state: Option<Value>,
-    settings: BTreeMap<String, Value>,
-) -> (World, Arc<FakeOwnSettings>) {
-    let own = Arc::new(FakeOwnSettings::default());
-    let set = Set { state, settings, old: Some((Arc::new(legacy), own.clone())), ..Set::default() };
-    (World::start(set), own)
+fn carrying(legacy: FakeLegacy, state: Option<Value>, settings: BTreeMap<String, Value>) -> (World, Arc<FakeLegacy>) {
+    let legacy = Arc::new(legacy);
+    let set = Set { state, settings, old: Some(legacy.clone()), ..Set::default() };
+    (World::start(set), legacy)
 }
 
 fn approves(world: &mut World) -> Vec<Value> {
@@ -116,9 +111,8 @@ fn switch(world: &mut World, on: bool) {
 
 #[test]
 fn a_new_computer_starts_with_approving_on_and_the_switch_is_told_to_every_part() {
-    let (mut world, own) = carrying(FakeLegacy::default(), None, BTreeMap::new());
+    let (mut world, _) = carrying(FakeLegacy::default(), None, BTreeMap::new());
     assert_eq!(approves(&mut world), [true]);
-    assert!(own.patches().is_empty());
     switch(&mut world, false);
     assert_eq!(approves(&mut world), [false]);
     switch(&mut world, true);
@@ -134,16 +128,30 @@ fn what_the_old_fuyu_had_is_carried_and_never_turned_on_for_the_user() {
             legacy.put(key, value);
         }
         legacy.set_incomplete(incomplete);
-        let (mut world, own) = carrying(legacy, None, BTreeMap::new());
-        (approves(&mut world).last().cloned(), own.patches().len())
+        let (mut world, legacy) = carrying(legacy, None, BTreeMap::new());
+        (approves(&mut world).last().cloned(), legacy.carried().get("approveOnIsland").cloned())
     };
     let (on, off) = (Some(Value::Bool(true)), Some(Value::Bool(false)));
-    assert_eq!(had(&[("fuyu-agent-approval", r#"{"onIsland":true,"whenInFront":false}"#)], false), (on, 0));
-    assert_eq!(had(&[("fuyu-agent-approval", r#"{"onIsland":false}"#)], false), (off.clone(), 1));
-    assert_eq!(had(&[("fuyu-agent-approval", "broken")], false), (off.clone(), 1));
-    assert_eq!(had(&[("fuyu-settings", "{}")], false), (off.clone(), 1));
-    assert_eq!(had(&[], false), (off.clone(), 1));
-    assert_eq!(had(&[], true), (off, 0));
+    let on = (on.clone(), on);
+    let unread = (off.clone(), None);
+    let off = (off.clone(), off);
+    assert_eq!(had(&[("fuyu-agent-approval", r#"{"onIsland":true,"whenInFront":false}"#)], false), on);
+    assert_eq!(had(&[("fuyu-agent-approval", r#"{"onIsland":false}"#)], false), off);
+    assert_eq!(had(&[("fuyu-agent-approval", "broken")], false), off);
+    assert_eq!(had(&[("fuyu-settings", "{}")], false), off);
+    assert_eq!(had(&[], false), off);
+    assert_eq!(had(&[], true), unread);
+}
+
+#[test]
+fn a_choice_already_made_here_wins_over_the_old_one() {
+    let legacy = FakeLegacy::default();
+    legacy.set_home("C:/old");
+    legacy.put("fuyu-agent-approval", r#"{"onIsland":false}"#);
+    legacy.choose("approveOnIsland");
+    let chosen = BTreeMap::from([("approveOnIsland".to_owned(), Value::Bool(true))]);
+    let (mut world, _) = carrying(legacy, None, chosen);
+    assert_eq!(approves(&mut world), [true]);
 }
 
 #[test]
@@ -154,8 +162,8 @@ fn the_old_switch_is_carried_once() {
     let (world, _) = carrying(legacy, None, BTreeMap::new());
     let state = world.state.clone().expect("state");
     let off = BTreeMap::from([("approveOnIsland".to_owned(), Value::Bool(false))]);
-    let (mut again, own) = carrying(FakeLegacy::default(), Some(state), off);
+    let (mut again, legacy) = carrying(FakeLegacy::default(), Some(state), off);
     assert!(!again.called.iter().any(|call| call.starts_with("legacy/v1")), "{:?}", again.called);
     assert_eq!(approves(&mut again), [false]);
-    assert!(own.patches().is_empty());
+    assert!(legacy.carried().is_empty());
 }

@@ -23,7 +23,7 @@ fn allow_goes_back_in_the_words_the_plugin_reads() {
     assert!(card.input.contains("cargo publish") && card.always.is_empty(), "{card:?}");
     assert!(world.relay.answered().is_empty());
     world.decide("1", Verdict::Allow);
-    assert_eq!(world.sent(), json!({ "reply": "once" }));
+    assert_eq!(world.relay.answered().last().expect("answer").reply, Reply::Allow);
     assert!(world.cards().is_empty());
 }
 
@@ -32,7 +32,7 @@ fn deny_and_always_go_back_and_the_terminal_gets_no_answer() {
     let mut world = World::new();
     world.ask("approval", "1", request(json!({})));
     world.decide("1", Verdict::Deny);
-    assert_eq!(world.sent(), json!({ "reply": "reject", "message": "" }));
+    assert_eq!(world.relay.answered().last().expect("answer").reply, Reply::Deny(None));
     let rules = json!([{ "type": "addRules", "behavior": "allow", "rules": [{ "toolName": "Bash", "ruleContent": "cargo *" }] }]);
     world.ask("approval", "2", request(json!({ "permission_suggestions": rules })));
     let card = world.cards().remove(0);
