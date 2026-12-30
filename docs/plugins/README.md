@@ -1,6 +1,6 @@
-# 浮屿插件
+# Fuyu 插件概览
 
-> 写新版（第 4 版）插件，从[十分钟写出第一个 Rust 或 Node 插件](next/README.md)开始。下面讲的是第 3 版。
+> 这一套文档只讲 **Fuyu**（正式版，Tauri + WebView）的第 3 版插件，用 TypeScript 和 React 写。给 **Fuyu Next**（纯 Rust + GPUI）写第 4 版插件，看[另一套文档](next/README.md)。两边的插件不通用。
 
 > 插件从 2026-11-18（E54）起默认开启，设环境变量 `FUYU_PLUGINS_V3=0` 可以关掉。[服务、接缝与插槽](services-and-slots.md)、清单和包的格式已经转正，之后只增不改。浮屿能从市场或 `.fuyu` 文件装第三方插件，官方市场 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins) 上已经有官方插件和第三方插件，全部列在官网的[插件页](https://fuyu.ing/zh/plugins/)。2026-11 之前的旧版插件（清单是 `fuyu-plugin.json` 的那一套）已经下线，旧插件要重写，见[从旧版插件迁移](migrate-from-v2.md)。
 
@@ -50,7 +50,7 @@ npm create fuyu-plugin@latest
 
 还没有的：从类型声明生成的参考。
 
-这套文档也是一个网站：<https://tixxin.github.io/Fuyu/>（VitePress）。`main` 上 `docs/plugins/` 一有改动，工作流 [`plugin-docs.yml`](../../.github/workflows/plugin-docs.yml) 就重新构建并发到 GitHub Pages。在浮屿仓库里运行 `node scripts/plugin-docs/site.mjs dev` 边改边看，`build` 生成到 `docs/plugins/.vitepress/dist/`，`preview` 看生成的结果。指向仓库里别处的链接在网站上换成 GitHub 地址。
+这套文档也在官网上：<https://fuyu.ing/zh/docs/>，先选 Fuyu 还是 Fuyu Next。另有一个只放第 3 版的网站：<https://tixxin.github.io/Fuyu/>（VitePress）。`main` 上 `docs/plugins/` 一有改动，工作流 [`plugin-docs.yml`](../../.github/workflows/plugin-docs.yml) 就重新构建并发到 GitHub Pages。在浮屿仓库里运行 `node scripts/plugin-docs/site.mjs dev` 边改边看，`build` 生成到 `docs/plugins/.vitepress/dist/`，`preview` 看生成的结果。指向仓库里别处的链接在网站上换成 GitHub 地址。
 
 ## 想了解内部设计
 
