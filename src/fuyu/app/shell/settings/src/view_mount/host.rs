@@ -250,6 +250,11 @@ impl ViewSlot {
             && self.form.upgrade().is_some_and(|form| form.read(cx).current(&self.key, request))
     }
 
+    pub fn showing(&self, request: Request, cx: &App) -> bool {
+        self.active.get() && self.request() == request
+            && self.form.upgrade().is_some_and(|form| form.read(cx).showing(&self.key, request))
+    }
+
     pub(super) fn reject(&self, request: Request, cx: &mut App) {
         if self.active.get() && self.request() == request
             && self.form.update(cx, |form, cx| form.loaded(&self.key, request, None, cx)).is_err() {
