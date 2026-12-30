@@ -54,6 +54,14 @@ macro_rules! with_place_words {
             LookSolidFirst: "纯色下不能改，请先换材质", "Switch from Solid to edit this";
             LookResetAfter: "写入后又有变化，请核对", "Changed after saving. Check again";
             LookResetUnread: "写入后读不到，请核对", "Couldn’t read back. Check again";
+            RestoreSet: "恢复 {} 项默认值", "Restore {} items";
+            RestoreSetOne: "恢复 1 项默认值", "Restore 1 item";
+            RestoreSetAsk: "确认恢复 {} 项？", "Restore {} items?";
+            RestoreSetAskOne: "确认恢复 1 项？", "Restore 1 item?";
+            RestoreSetConfirm: "确认恢复 {} 项默认值", "Confirm restoring {} items to defaults";
+            RestoreSetConfirmOne: "确认恢复 1 项默认值", "Confirm restoring 1 item to its default";
+            RestoreSetSkip: "跳过的项目不受影响", "Skipped items stay unchanged";
+            RestoreSetReview: "清单已变，请重新确认", "List changed. Confirm again.";
         }
     };
 }
