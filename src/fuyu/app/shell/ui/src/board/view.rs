@@ -56,6 +56,11 @@ impl Board {
             (None, None) => self.layout.clone(),
         };
         let plan = Plan::of(&layout, grid);
+        let tools_top = self.is_editing.then(|| self.down + self.view_height());
+        let above_tools = |top: f64, height: f64| match tools_top {
+            Some(bottom) => top.min((bottom - height).max(self.down)),
+            None => top,
+        };
         let (mut cells, mut slot) = (Vec::new(), None);
         let mut free: Vec<_> = grid.slots().collect();
         let mut spots = std::collections::BTreeMap::new();
@@ -89,7 +94,12 @@ impl Board {
                 .filter(|before| before.page == self.page);
             if let Some(before) = before.filter(|before| **before != spot) {
                 let (x, y) = self.glides.offset(&id, length, time);
-                let away = (before.left + x - spot.left, before.top + y - spot.top);
+                let start = if self.at.as_ref() == Some(&id) {
+                    above_tools(before.top + y, drawn.height)
+                } else {
+                    before.top + y
+                };
+                let away = (before.left + x - spot.left, start - spot.top);
                 self.glides.start(&id, away.0, away.1, time);
             }
             let (x, y) = self.glides.offset(&id, length, time);
@@ -104,13 +114,14 @@ impl Board {
             .zip(self.hand.carry.as_ref())
             .map(|(spot, carry)| {
                 let cells = carry.lifted.item.size;
+                let height = app_shell_core::board::size::length(cells.rows()) * scale;
                 Drawn {
                     id: carry.id.clone(),
                     index: layout.index(&carry.id).unwrap_or(layout.items.len()),
                     left: spot.left,
-                    top: spot.top - self.down,
+                    top: above_tools(spot.top, height) - self.down,
                     width: app_shell_core::board::size::length(cells.columns()) * scale,
-                    height: app_shell_core::board::size::length(cells.rows()) * scale,
+                    height,
                 }
             });
         Scene {
@@ -250,11 +261,15 @@ impl Board {
         let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
         self.check_painted_menu(window, cx);
         let files = scene.files.clone();
+        let is_cut = self.is_editing || self.deepest() > 0.0 || (moving && self.below() > 0.0);
         let page = div()
             .when_some(watch.as_ref(), |page, watch| watch.measure(page))
             .id("widgets")
             .role(Role::List)
             .aria_label(Word::Board.text(lang))
+            .when(is_cut, |page| {
+                page.a11y_synthetic_children(|tree| tree.parent_node().set_clips_children())
+            })
             .absolute()
             .size_full()
             .children(cells)
@@ -264,7 +279,6 @@ impl Board {
                     page.child(watch.finish(share))
                 })
             });
-        let is_cut = self.deepest() > 0.0;
         let window_on_page = div()
             .absolute()
             .w_full()
@@ -278,7 +292,24 @@ impl Board {
                 } else {
                     made.child(page)
                 }
-            });
+            })
+            .children(float);
+        let bar = self.bar(&scene, &theme, cx).map(|bar| {
+            let (role, label) = if self.is_editing {
+                (Role::Toolbar, Word::Edit)
+            } else {
+                (Role::Group, Word::Board)
+            };
+            div()
+                .id("board-bar")
+                .role(role)
+                .aria_label(label.text(lang))
+                .absolute()
+                .bottom_0()
+                .w_full()
+                .h(px(self.below() as f32))
+                .child(bar)
+        });
         let is_plain = is_walked && (!self.is_editing || self.at.is_none());
         let board = lettered(&theme)
             .id("board")
@@ -306,8 +337,7 @@ impl Board {
                     .child(self.eyes(cx))
             })
             .child(window_on_page)
-            .children(float)
-            .children(self.bar(&scene, &theme, cx))
+            .children(bar)
             .when(is_plain, |made| {
                 let ring = div()
                     .absolute()
