@@ -1,6 +1,6 @@
-use std::{path::PathBuf, sync::atomic::AtomicUsize};
+use std::{path::PathBuf, sync::{Weak, atomic::AtomicUsize}};
 
-use app_kernel::PluginStates;
+use app_kernel::{Kernel, PluginStates};
 use app_shell_core::{settings::{IslandSettings, Language, LookSettings}, tray::TraySettings};
 use app_shell_settings::{
     Act, DesktopSave, Doing, Facts, Offer, Proxy, Reopen, Reporting, Searching, Source, Step, Tell, Watching,
@@ -45,8 +45,8 @@ impl Source for Store {
         (self.saved.clone(), None)
     }
 
-    fn set_desktop_card_from(
-        &self, original: &Saved, proposed: &Saved, id: &str, _: &PluginStates,
+    fn set_desktop_card_checked(
+        &self, original: &Saved, proposed: &Saved, id: &str, _: &PluginStates, _: &Weak<Kernel>, _: &Weak<()>,
     ) -> Result<DesktopSave, String> {
         assert_eq!(original, &self.saved);
         let before = original.cards.get(id).unwrap();
