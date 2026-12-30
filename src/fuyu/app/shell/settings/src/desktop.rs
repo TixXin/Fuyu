@@ -314,15 +314,17 @@ mod tests {
         for lang in [Lang::Zh, Lang::En] {
             let offers = std::slice::from_ref(&offer);
             let rows = sections(&saved, offers, 0, lang).pop().unwrap().fields;
-            assert_eq!(rows.len(), 2);
-            assert_eq!((rows[0].key.as_ref(), rows[1].key.as_ref()), (one, two));
-            assert_ne!(rows[0].title, rows[1].title);
+            assert_eq!(
+                rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>(),
+                [one.into(), remove_key("1"), two.into(), remove_key("2")],
+            );
+            assert_ne!(rows[0].title, rows[2].title);
             assert!(rows[0].title.ends_with(offer.name(lang).as_ref()));
-            assert_ne!(rows[0].help, rows[1].help);
-            assert!(rows.iter().all(|row| row.changed() && row.blocked.is_empty()));
+            assert_ne!(rows[0].help, rows[2].help);
+            assert!([&rows[0], &rows[2]].iter().all(|row| row.changed() && row.blocked.is_empty()));
         }
         let missing = sections(&saved, &[], 0, Lang::Zh).pop().unwrap().fields;
-        assert_eq!(missing.len(), 2);
+        assert_eq!(missing.len(), 4);
         assert!(missing[0].title.contains("p#w"));
         assert!(!store(&mut saved, "desktop/click_through/3", &Value::Flag(false)));
         assert!(!store(&mut saved, one, &Value::Text("false".into())));
