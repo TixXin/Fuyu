@@ -151,8 +151,12 @@ impl Report {
             }
         }
         let (words, tone) = message::receipt(self.result, lang)?;
-        Some((format!("{} · {words}", self.target).into(), tone))
+        Some((format!("{} · {words}", name_of(known, &self.target, lang)).into(), tone))
     }
+}
+
+fn name_of(known: &Known, id: &str, lang: Lang) -> SharedString {
+    known.facts.card(id).map_or_else(|| id.to_owned().into(), |card| crate::spec::said(&card.title, lang))
 }
 
 impl FreshSettings {
@@ -198,7 +202,8 @@ impl FreshSettings {
                 let here = request.place == Place::of(this) && this.shelf.switching.next == number;
                 if !here && let Err(why) = result {
                     let lang = Theme::of(cx).lang;
-                    this.say_problem_of(&id, Word::NotDone, &say(lang, message::error(why)), cx);
+                    let name = name_of(&this.known, &id, lang);
+                    this.say_problem_of(&name, Word::NotDone, &say(lang, message::error(why)), cx);
                 }
                 if here {
                     let report = Report::received(number, request, result, &this.known);
