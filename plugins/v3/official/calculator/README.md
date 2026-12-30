@@ -11,6 +11,7 @@
 | 分类 | 能算什么 |
 |---|---|
 | 计算 | 四则、括号、乘方 `^`、百分号（`100+10%` 是 110）、阶乘 `!`，`sqrt`、`sin`（角度）、`ln`、`log` 等函数；回车记进历史，结果留在框里接着算，`ans` 是上一个结果，↑ ↓ 翻历史；右边有小键盘。也能直接写「5 km to mi」「100 美元换成人民币」「3 斤是多少公斤」 |
+| 稿纸 | 一行一条算式，边写边在右边出结果，点结果就复制；`ans` 是上面一行的结果，写过的内容会留着 |
 | 汇率 | 30 种常用货币互换 |
 | 长度、面积、体积、重量、温度、速度、时间、数据、角度、压强、能量、功率 | 公制、市制（里、亩、斤、两）、英美制，一次列出全部单位；点某一行旁边的按钮，把它设为起点接着换算 |
 | 日期 | 两个日期相隔几天、几周、几个月，工作日数；某天加减若干天、工作日或月；按生日算周岁、虚岁、农历生日、生肖、星座和离下次生日几天 |
@@ -51,7 +52,7 @@
 
 Expand the island and click the calculator button in the header. Pick a category on the left and work it out on the right; click a result to copy it. The last category, the units you picked and the numbers you typed are remembered.
 
-Expressions (with `^`, `%` where `100+10%` is 110, `!`, `sqrt`, `sin` in degrees, `ln`, `log` and more; Enter keeps the result to go on with, `ans` is the last result, ↑ ↓ go through the history, and there is a keypad), direct conversions typed as "5 km to mi" or "100 usd to cny", exchange rates for 30 currencies, length, area, volume, weight, temperature, speed, time, data size, angle, pressure, energy and power (metric, Chinese and imperial units; a button on each row makes it the new starting value), days between dates, date arithmetic and age (full years, East Asian age, lunar birthday, zodiac and star sign), number bases 2–36, Chinese numerals and RMB amounts in words, mainland China income tax (cumulative withholding, with the cheaper way to tax an annual bonus), mortgages (equal payments vs equal principal, commercial, housing fund or both), Chinese kinship terms both ways, and BMI by the Chinese or WHO bands.
+Expressions (with `^`, `%` where `100+10%` is 110, `!`, `sqrt`, `sin` in degrees, `ln`, `log` and more; Enter keeps the result to go on with, `ans` is the last result, ↑ ↓ go through the history, and there is a keypad), scratch paper (one sum per line with the results next to them as you type; click a result to copy it, `ans` is the result above, and what you wrote is kept), direct conversions typed as "5 km to mi" or "100 usd to cny", exchange rates for 30 currencies, length, area, volume, weight, temperature, speed, time, data size, angle, pressure, energy and power (metric, Chinese and imperial units; a button on each row makes it the new starting value), days between dates, date arithmetic and age (full years, East Asian age, lunar birthday, zodiac and star sign), number bases 2–36, Chinese numerals and RMB amounts in words, mainland China income tax (cumulative withholding, with the cheaper way to tax an annual bonus), mortgages (equal payments vs equal principal, commercial, housing fund or both), Chinese kinship terms both ways, and BMI by the Chinese or WHO bands.
 
 Every number field takes an expression such as `12*3` and shows what it works out to. Arrow keys move between categories.
 

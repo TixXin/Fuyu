@@ -1,12 +1,13 @@
-import { EXCHANGES, zonedToUtc } from "./market.ts";
+import { EXCHANGES, zonedParts, zonedToUtc } from "./market.ts";
 import { cnExchange, marketOf, type Quote, type SourceId, type StockItem, type TrendSeries } from "./model.ts";
+import { buildTrendSeries, type TrendSample } from "./trendSeries.ts";
 
 export type HttpFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 const TIMEOUT_MS = 8000;
 const SEARCH_TOKEN = "D43BF722C8E33BDC906FB84D85E326E8";
 const EASTMONEY_FIELDS = "f2,f3,f4,f12,f13,f14,f15,f16,f17,f18,f124";
-const MAX_TREND_POINTS = 64;
+const DAY_MINUTES = 24 * 60;
 
 export const QUOTE_URL = "https://push2.eastmoney.com/api/qt/ulist.np/get";
 export const TREND_URL = "https://push2.eastmoney.com/api/qt/stock/trends2/get";
@@ -133,47 +134,58 @@ export function parseTencent(body: string, ids: readonly string[]): Quote[] {
   return quotes;
 }
 
-export function downsample(points: readonly number[], max: number = MAX_TREND_POINTS): number[] {
-  if (points.length <= max) return [...points];
-  const out: number[] = [];
-  const step = (points.length - 1) / (max - 1);
-  for (let i = 0; i < max; i += 1) {
-    out.push(points[Math.round(i * step)]);
-  }
-  return out;
+function tencentLotSize(id: string): number {
+  return /^1\.68[89]/.test(id) ? 100 : 1;
 }
 
 export function parseTencentMinute(body: string, id: string, code: string): TrendSeries | null {
   const parsed = JSON.parse(body) as { data?: Record<string, { data?: { data?: unknown }; qt?: Record<string, unknown[]> }> };
   const bucket = parsed?.data?.[code] ?? Object.values(parsed?.data ?? {})[0];
   const rows = bucket?.data?.data;
-  if (!Array.isArray(rows) || rows.length < 2) return null;
-  const rawPoints: number[] = [];
+  if (!Array.isArray(rows)) return null;
+  const samples: TrendSample[] = [];
+  const lotSize = tencentLotSize(id);
+  let traded = 0;
   for (const row of rows) {
     if (typeof row !== "string") continue;
-    const parts = row.trim().split(/\s+/);
-    const val = positiveNum(parts[1]);
-    if (val !== null) rawPoints.push(val);
+    const [stamp, rawPrice, rawTotal] = row.trim().split(/\s+/);
+    const time = /^(\d{2})(\d{2})$/.exec(stamp);
+    const price = positiveNum(rawPrice);
+    if (!time || price === null) continue;
+    const total = Math.max(traded, positiveNum(rawTotal) ?? 0);
+    samples.push({ clock: Number(time[1]) * 60 + Number(time[2]), price, volume: (total - traded) / lotSize });
+    traded = total;
   }
-  if (rawPoints.length < 2) return null;
   const qtRow = bucket?.qt?.[code] ?? Object.values(bucket?.qt ?? {})[0];
-  const preClose = Array.isArray(qtRow) ? positiveNum(qtRow[4]) : null;
-  return { id, preClose, points: downsample(rawPoints), updatedAt: Date.now() };
+  return buildTrendSeries(id, Array.isArray(qtRow) ? positiveNum(qtRow[4]) : null, samples);
+}
+
+function beijingShift(stamp: readonly number[], id: string): number {
+  const market = marketOf(id);
+  if (market === "other") return 0;
+  const [year, month, day, hour, minute] = stamp;
+  const at = zonedToUtc(year, month, day, hour, minute, 0, EXCHANGES.cn.zone);
+  return zonedParts(at, EXCHANGES[market].zone).minutes - (hour * 60 + minute);
 }
 
 export function parseEastmoneyTrend(body: string, id: string): TrendSeries | null {
   const parsed = JSON.parse(body) as { data?: { preClose?: unknown; trends?: unknown } | null };
   const rows = parsed?.data?.trends;
-  if (!Array.isArray(rows) || rows.length < 2) return null;
-  const rawPoints: number[] = [];
+  if (!Array.isArray(rows)) return null;
+  const samples: TrendSample[] = [];
+  let shift: number | null = null;
   for (const row of rows) {
     if (typeof row !== "string") continue;
-    const parts = row.split(",");
-    const val = positiveNum(parts[1]);
-    if (val !== null) rawPoints.push(val);
+    const [stamp, rawPrice, rawVolume] = row.split(",");
+    const time = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(stamp);
+    const price = positiveNum(rawPrice);
+    if (!time || price === null) continue;
+    const parts = time.slice(1).map(Number);
+    shift ??= beijingShift(parts, id);
+    const clock = (parts[3] * 60 + parts[4] + shift + DAY_MINUTES) % DAY_MINUTES;
+    samples.push({ clock, price, volume: positiveNum(rawVolume) ?? 0 });
   }
-  if (rawPoints.length < 2) return null;
-  return { id, preClose: positiveNum(parsed?.data?.preClose), points: downsample(rawPoints), updatedAt: Date.now() };
+  return buildTrendSeries(id, positiveNum(parsed?.data?.preClose), samples);
 }
 
 async function fetchTencentTrend(fetcher: HttpFetch, id: string): Promise<TrendSeries | null> {
@@ -191,7 +203,7 @@ export async function fetchTrend(fetcher: HttpFetch, id: string): Promise<TrendS
   const fromTencent = await fetchTencentTrend(fetcher, id);
   if (fromTencent) return fromTencent;
   try {
-    const url = `${TREND_URL}?fields1=f1,f2,f3,f5,f8,f10&fields2=f51,f53&secid=${encodeURIComponent(id)}&ndays=1&iscr=0`;
+    const url = `${TREND_URL}?fields1=f1,f2,f3,f5,f8,f10&fields2=f51,f53,f56&secid=${encodeURIComponent(id)}&ndays=1&iscr=0`;
     return parseEastmoneyTrend(await getText(fetcher, url), id);
   } catch {
     return null;

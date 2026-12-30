@@ -19,6 +19,7 @@ export const TOPICS = {
 
 export const TABS = [
   "calc",
+  "paper",
   "currency",
   "length",
   "area",
@@ -39,7 +40,7 @@ export const TABS = [
   "pressure",
   "energy",
   "power",
-] as const satisfies readonly (UnitCategory | "calc" | "currency" | "date" | "radix" | "upper" | "tax" | "loan" | "kinship" | "bmi")[];
+] as const satisfies readonly (UnitCategory | "calc" | "paper" | "currency" | "date" | "radix" | "upper" | "tax" | "loan" | "kinship" | "bmi")[];
 
 export type Tab = (typeof TABS)[number];
 
@@ -62,6 +63,7 @@ export interface Prefs {
   settings: CalculatorSettings;
   units: Record<UnitCategory, string>;
   history: string[];
+  paper: string;
   fields: Record<string, string>;
 }
 
@@ -77,6 +79,7 @@ export interface RatesSnapshot {
 export const EMPTY_RATES: RatesSnapshot = { base: "USD", rates: {}, updatedAt: null, fetchedAt: null, loading: false, error: null };
 
 export const MAX_HISTORY = 8;
+export const MAX_PAPER_LENGTH = 4000;
 const MAX_FIELDS = 120;
 const MAX_FIELD_LENGTH = 200;
 
@@ -85,7 +88,7 @@ export function isTab(value: unknown): value is Tab {
 }
 
 export function defaultPrefs(): Prefs {
-  return { tab: "calc", settings: { ...DEFAULT_SETTINGS, hidden: [] }, units: { ...DEFAULT_UNIT }, history: [], fields: {} };
+  return { tab: "calc", settings: { ...DEFAULT_SETTINGS, hidden: [] }, units: { ...DEFAULT_UNIT }, history: [], paper: "", fields: {} };
 }
 
 function normalizeUnits(raw: unknown): Record<UnitCategory, string> {
@@ -151,6 +154,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     settings: normalizeSettings(source.settings),
     units: normalizeUnits(source.units),
     history: normalizeHistory(source.history),
+    paper: typeof source.paper === "string" ? source.paper.slice(0, MAX_PAPER_LENGTH) : "",
     fields: normalizeFields(source.fields),
   };
 }
@@ -163,6 +167,7 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
     settings: source.settings && typeof source.settings === "object" ? { ...current.settings, ...source.settings } : current.settings,
     units: { ...current.units, ...(source.units && typeof source.units === "object" ? source.units : {}) },
     history: source.history ?? current.history,
+    paper: source.paper ?? current.paper,
     fields: { ...current.fields, ...(source.fields && typeof source.fields === "object" ? source.fields : {}) },
   });
 }

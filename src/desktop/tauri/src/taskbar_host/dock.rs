@@ -10,6 +10,7 @@ use tauri::{Emitter, WebviewWindow};
 use windows::Win32::Foundation::{HWND, RECT};
 
 use super::{
+    flyout::{self, FlyoutWatch},
     layout::{self, BarEdge, Rect},
     snapshot::{self, Bar, Widest},
 };
@@ -216,6 +217,7 @@ pub(crate) fn undock(window: &WebviewWindow) {
 
 fn run() {
     let mut cached: Option<(Instant, Vec<Bar>)> = None;
+    let mut flyouts = FlyoutWatch::default();
     loop {
         let woken = {
             let mut shared = shared();
@@ -235,7 +237,7 @@ fn run() {
             cached = Some((Instant::now(), snapshot::read()));
         }
         if let Some((_, bars)) = &cached {
-            tick(bars);
+            tick(bars, flyouts.is_open());
         }
     }
 }
@@ -311,7 +313,7 @@ fn status_of(bar: &Bar, covered: bool, rect: Option<Rect>) -> DockStatus {
     }
 }
 
-fn tick(bars: &[Bar]) {
+fn tick(bars: &[Bar], flyout_open: bool) {
     let covered = covered_bars(notification_state::fullscreen_report(), fullscreen::reports_a_fullscreen_app, fullscreen::windows_filling_screens);
     let light = taskbar_shell::uses_light_theme();
     let mut shared = shared();
@@ -333,6 +335,13 @@ fn tick(bars: &[Bar]) {
             let rect = spans[slot].map(|span| layout::place(bar.rect, bar.edge.horizontal(), span));
             let room = if matches!(docked[*index].kind, Kind::Reserved { .. }) { longest } else { 0 };
             states[*index] = DockState { status: status_of(bar, is_covered, rect), rect, edge: Some(bar.edge), light, bar: Some(bar.rect), room };
+        }
+        if flyout_open {
+            let mut places: Vec<_> = members.iter().map(|index| (docked[*index].last, states[*index])).collect();
+            flyout::hold_places(&mut places);
+            for (index, (_, state)) in members.iter().zip(places) {
+                states[*index] = state;
+            }
         }
     }
     for (item, target) in docked.iter_mut().zip(&targets) {
