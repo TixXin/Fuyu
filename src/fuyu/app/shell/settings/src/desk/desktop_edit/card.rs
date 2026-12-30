@@ -1,4 +1,6 @@
-use app_kernel::{PluginRecord, PluginState, PluginStates, Status};
+use std::sync::{Arc, Weak};
+
+use app_kernel::{Kernel, PluginRecord, PluginState, PluginStates, Status};
 use futures::FutureExt;
 
 use super::{
@@ -78,6 +80,33 @@ pub(in crate::desk) fn save_card(
     id: &str,
     expected: &PluginStates,
 ) -> Result<DesktopSave, String> {
+    save_if(desk, original, proposed, id, expected, |_| true)
+}
+
+pub(in crate::desk) fn save_card_checked(
+    desk: &Desk,
+    original: &Saved,
+    proposed: &Saved,
+    id: &str,
+    expected: &PluginStates,
+    origin: &Weak<Kernel>,
+    instance: &Weak<()>,
+) -> Result<DesktopSave, String> {
+    save_if(desk, original, proposed, id, expected, |kernel| {
+        std::ptr::eq(origin.as_ptr(), Arc::as_ptr(kernel))
+            && desk.plugin_kernel().is_some_and(|current| Arc::ptr_eq(kernel, &current))
+            && instance.strong_count() != 0
+    })
+}
+
+fn save_if(
+    desk: &Desk,
+    original: &Saved,
+    proposed: &Saved,
+    id: &str,
+    expected: &PluginStates,
+    valid: impl FnOnce(&Arc<Kernel>) -> bool,
+) -> Result<DesktopSave, String> {
     let Some((before, change)) = Change::between(original, proposed, id) else {
         return Ok(Conflict);
     };
@@ -103,10 +132,11 @@ pub(in crate::desk) fn save_card(
             return Ok(Conflict);
         }
         let merged = merge(original, &current, proposed)?;
-        if merged.conflict {
+        let unchanged = merged.desktop == current;
+        if merged.conflict || !valid(&kernel) {
             return Ok(Conflict);
         }
-        if merged.desktop == current {
+        if unchanged {
             return Ok(Unchanged);
         }
         write(parts, &current, &merged.desktop)?;

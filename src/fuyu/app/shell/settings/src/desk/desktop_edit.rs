@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use super::DESKTOP;
 use crate::Desk;
 pub(super) use card::save_card;
+pub(super) use card::save_card_checked;
 
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

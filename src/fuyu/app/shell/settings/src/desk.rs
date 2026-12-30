@@ -179,6 +179,18 @@ impl Desk {
         self.kernel().ok()
     }
 
+    pub(crate) fn save_desktop_card_checked(
+        &self,
+        original: &app_shell_core::desktop::settings::Saved,
+        proposed: &app_shell_core::desktop::settings::Saved,
+        id: &str,
+        expected: &app_kernel::PluginStates,
+        kernel: &std::sync::Weak<Kernel>,
+        instance: &std::sync::Weak<()>,
+    ) -> Result<DesktopSave, String> {
+        desktop_edit::save_card_checked(self, original, proposed, id, expected, kernel, instance)
+    }
+
     fn kernel(&self) -> Result<Arc<Kernel>, String> {
         let kernel = self.kernel.lock().unwrap_or_else(PoisonError::into_inner);
         kernel.clone().ok_or_else(|| NOT_READY.to_owned())
