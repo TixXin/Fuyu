@@ -453,6 +453,10 @@ impl Index {
         }).collect()
     }
 
+    pub(in crate::fresh) fn is_bar_group(&self, id: &str) -> bool {
+        self.together.contains_key(id)
+    }
+
     pub(in crate::fresh) fn usual(&self, id: &str) -> Vec<(SharedString, [Value; 2])> {
         if Self::on_page_only(id) {
             return Vec::new();

@@ -10,6 +10,7 @@ mod changed {
     use general_restore::List as Panels;
 }
 use changed::{general_restore, look_restore};
+mod restore_set;
 mod results;
 
 use std::{cell::RefCell, rc::Rc};
@@ -62,6 +63,7 @@ impl Panel {
 
 pub(super) struct Panels {
     list: general_restore::List,
+    restore_set: restore_set::State,
     look: look_restore::State,
     pub(super) layout: super::SettingsLayout,
     menu: Entity<NavState>,
@@ -143,6 +145,7 @@ impl Panels {
         ];
         Self {
             list: general_restore::List::new(changed, lang, cx),
+            restore_set: restore_set::State::default(),
             look: look_restore::State::default(),
             layout: super::SettingsLayout::default(),
             menu,
@@ -392,7 +395,7 @@ impl Panels {
         let search = (panel == Panel::Search).then(|| self.search.clone());
         let results = self.found.clone();
         let about = pages::about(lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
-        let tail = self.sidebar_footer(window, cx);
+        let tail = self.restore_footer(window, cx);
         let restore_focus = self.restore_focus.clone();
         let reserve_undo = separate && self.undo_keys.is_empty() && !self.look.has_shortcut();
         let docks = self.docks.clone();
@@ -504,7 +507,7 @@ impl Panels {
                         .flex_none().px(unit(16.0)).py(unit(8.0))
                         .child(Text::plain("prerequisite", note).size(Size::S).paint(Tone::Dim))
                 }))
-                .children(tail.as_ref().map(|tail| tail(cx)))
+                .children(tail.as_ref().map(|tail| tail(on_right, window, cx)))
                 .into_any_element()
         }
     }
@@ -638,6 +641,7 @@ impl FreshSettings {
         let before = self.panels.panel;
         if before != panel {
             self.panels.after_read = None;
+            self.panels.restore_set.leave();
             self.panels.list.leave();
             self.panels.look.clear();
             self.cannot_undo(super::undo::UndoOf::Restore);
