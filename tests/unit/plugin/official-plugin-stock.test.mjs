@@ -6,9 +6,10 @@ import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createTestHost } from "../../../packages/plugin-base/src/testing/index.mjs";
 import { build, check } from "../../../packages/plugin-cli/src/index.mjs";
-import { isSessionTime, looksLikeHoliday, nextOpenAt } from "../../../plugins/v3/official/stock/src/market.ts";
-import { METHODS, displayCode, formatPercent, normalizeSettings, sampleStocks } from "../../../plugins/v3/official/stock/src/model.ts";
-import { parseEastmoney, parseSearch, parseTencent, tencentSymbol } from "../../../plugins/v3/official/stock/src/sources.ts";
+import { axisTicks, isSessionTime, looksLikeHoliday, nextOpenAt, tradingClock, tradingMinute } from "../../../plugins/v3/official/stock/src/market.ts";
+import { METHODS, displayCode, formatCount, formatPercent, normalizeSettings, sampleStocks } from "../../../plugins/v3/official/stock/src/model.ts";
+import { parseEastmoney, parseEastmoneyTrend, parseSearch, parseTencent, parseTencentMinute, tencentSymbol } from "../../../plugins/v3/official/stock/src/sources.ts";
+import { buildTrendSeries } from "../../../plugins/v3/official/stock/src/trendSeries.ts";
 import { tallyQuotes, widgetPlan } from "../../../plugins/v3/official/stock/src/widgetLayout.ts";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../../../plugins/v3/official/stock", import.meta.url));
@@ -82,6 +83,59 @@ test("quote ids map to Tencent symbols and readable codes", () => {
   assert.equal(displayCode({ id: "116.00700", code: "00700", name: "", kind: "" }), "HK00700");
   assert.equal(formatPercent(-0.7), "−0.70%");
   assert.equal(formatPercent(1.5), "+1.50%");
+});
+
+const minuteBody = (code, rows, preClose) => JSON.stringify({ data: { [code]: { data: { data: rows }, qt: { [code]: ["1", "", "", "", preClose] } } } });
+
+test("the intraday axis is fixed to each market's trading hours with the lunch break folded", () => {
+  assert.deepEqual(axisTicks("cn").map((tick) => [tick.at, tick.label]), [[0, "09:30"], [60, "10:30"], [120, "11:30/13:00"], [180, "14:00"], [240, "15:00"]]);
+  assert.deepEqual([axisTicks("hk").at(-1), axisTicks("us").at(-1)], [{ at: 330, label: "16:00" }, { at: 390, label: "16:00" }]);
+  assert.deepEqual(axisTicks("other"), []);
+  assert.equal(tradingMinute("cn", 9 * 60 + 15), 0);
+  assert.equal(tradingMinute("cn", 12 * 60), 120);
+  assert.equal(tradingMinute("cn", 13 * 60 + 1), 121);
+  assert.equal(tradingMinute("cn", 15 * 60 + 30), 240);
+  assert.equal(tradingClock("cn", 120), "11:30");
+  assert.equal(tradingClock("cn", 121), "13:01");
+});
+
+test("Tencent minutes turn running totals into 5-minute volume bars colored by their own move", () => {
+  const rows = ["0930 10.00 100 1", "0931 10.10 150 1", "0936 10.05 400 1", "1130 10.05 500 1", "1300 10.05 500 1", "1301 10.20 560 1"];
+  const series = parseTencentMinute(minuteBody("sh600519", rows, "9.90"), "1.600519", "sh600519");
+  assert.equal(series.preClose, 9.9);
+  assert.equal(series.span, 240);
+  assert.deepEqual(series.minutes, [0, 1, 6, 120, 121]);
+  assert.deepEqual(series.points, [10, 10.1, 10.05, 10.05, 10.2]);
+  assert.equal(series.volumes.length, 48);
+  assert.deepEqual([series.volumes[0], series.volumes[1], series.volumes[23], series.volumes[24]], [150, 250, 100, 60]);
+  assert.deepEqual([series.moves[0], series.moves[1], series.moves[23], series.moves[24]], [1, -1, 0, 1]);
+  assert.equal(series.volumes[47], 0, "the rest of the day stays empty");
+  const star = parseTencentMinute(minuteBody("sh688981", ["0930 100 5000 1", "0931 101 20000 1"], "99"), "1.688981", "sh688981");
+  assert.equal(star.volumes[0], 200, "STAR market totals come in shares and are shown in lots");
+  assert.equal(parseTencentMinute(minuteBody("sh600519", ["0930 10 1 1"], "9.9"), "1.600519", "sh600519"), null);
+});
+
+test("Eastmoney trends move Beijing time to the exchange's clock and keep per-minute volumes", () => {
+  const trends = ["2026-12-29 22:30,344.25,100", "2026-12-29 22:36,344.70,50", "2026-12-30 05:00,343.40,70"];
+  const us = parseEastmoneyTrend(JSON.stringify({ data: { preClose: 343.76, trends } }), "105.AAPL");
+  assert.deepEqual(us.minutes, [0, 6, 390]);
+  assert.deepEqual([us.volumes[0], us.volumes[1], us.volumes.at(-1)], [100, 50, 70]);
+  const summer = parseEastmoneyTrend(JSON.stringify({ data: { trends: ["2026-07-15 21:30,1,1", "2026-07-16 04:00,2,1"] } }), "105.AAPL");
+  assert.deepEqual(summer.minutes, [0, 390]);
+});
+
+test("a full day keeps every volume while the line is thinned out, and unknown markets spread evenly", () => {
+  const samples = Array.from({ length: 121 }, (_, index) => ({ clock: 570 + index, price: 10 + index / 100, volume: 2 }));
+  const series = buildTrendSeries("1.600519", null, samples);
+  assert.equal(series.points.length, 64);
+  assert.equal(series.points.at(-1), 11.2);
+  assert.equal(series.volumes.reduce((total, volume) => total + volume, 0), 242);
+  const other = buildTrendSeries("100.NDX", null, samples);
+  assert.equal(other.span, 120);
+  assert.equal(formatCount(441_883_803, true), "4.42亿");
+  assert.equal(formatCount(41_678, true), "4.17万");
+  assert.equal(formatCount(20_697_101, false), "20.7M");
+  assert.equal(formatCount(950, false), "950");
 });
 
 test("search results keep the quote id, skip duplicates and rows without one", () => {
@@ -254,7 +308,7 @@ test("sample stocks localize names and market kinds for zh-CN and en", () => {
 
 test("the stock plugin passes the official market check with no warnings and declares island.widget/v1", async () => {
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "widget-built") });
-  assert.equal(built.manifest.version, "1.6.5");
+  assert.equal(built.manifest.version, "1.7.0");
   assert.ok(built.manifest.fuyu.provides.includes("fuyu.stock/v1"));
   assert.ok(built.manifest.fuyu.slots.includes("island.widget/v1"));
   const result = await check(PLUGIN_DIR, { official: true, market: true, allowExperimental: false });

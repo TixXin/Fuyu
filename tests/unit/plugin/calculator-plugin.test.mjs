@@ -317,7 +317,7 @@ test("C155 settings and tabs", () => {
   assert.equal(DEFAULT_SETTINGS.keypad, true);
   assert.equal(normalizeSettings({ keypad: false }).keypad, false);
   assert.equal(normalizeSettings({ keypad: "no" }).keypad, true);
-  assert.deepEqual(TABS.slice(0, 2), ["calc", "currency"]);
+  assert.deepEqual(TABS.slice(0, 3), ["calc", "paper", "currency"]);
   for (const tab of ["angle", "pressure", "energy", "power"]) assert.ok(TABS.includes(tab), tab);
   assert.equal(new Set(TABS).size, TABS.length);
 });

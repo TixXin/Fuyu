@@ -170,7 +170,7 @@
 
 .fuyu-stock__metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
   padding-top: 7px;
   border-top: 1px solid color-mix(in srgb, var(--fuyu-plugin-border) 60%, transparent);
@@ -403,7 +403,8 @@
 
 @container (max-width: 520px) {
   .fuyu-stock__layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
-  .fuyu-stock__chart { height: 64px; }
+  .fuyu-stock__chart { flex: none; height: 64px; gap: 1px; }
+  .fuyu-stock__volume { flex-basis: 16px; }
   .fuyu-stock__row { grid-template-columns: 3px minmax(0, 1fr) auto 58px; }
   .fuyu-stock__spark-cell { display: none; }
 }
