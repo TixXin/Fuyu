@@ -1,13 +1,13 @@
-use std::{cell::OnceCell, rc::Rc};
+use std::{borrow::Cow, cell::OnceCell, rc::Rc};
 
-use app_kit::{Radius, Size, Theme, stack::{Align, Stack}};
+use app_kit::{Amount, Radius, Size, Theme, stack::{Align, Stack}};
 use gpui::{
     AccessibleAction, App, ClickEvent, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
     prelude::FluentBuilder, relative, transparent_black,
 };
 
-use super::{Island, More, Press};
+use super::{Island, More, Press, actionable};
 use crate::{TrailEntry, bar::contents, island::trail::{Bindings, Drawn, Slot}};
 
 struct Row {
@@ -67,10 +67,19 @@ impl More {
     ) -> gpui::AnyElement {
         let height = self.layout.row;
         let cursor = self.cursor.as_ref();
-        let Some(row) = self.rows.entries.get(at) else {
+        let Some(target) = self.rows.target(at) else {
             return div().h(height).into_any_element();
         };
-        let entry = &row.entry;
+        let button = actionable(target);
+        let mut entry = Cow::Borrowed(&self.rows.entries[at].entry);
+        if !button && entry.text.trim().is_empty() && entry.sung.is_none() && entry.time.is_none()
+            && let Some(Amount::Value(value)) = entry.progress
+            && value.is_finite()
+        {
+            let percent = (value.clamp(0.0, 1.0) * 100.0).round() as u8;
+            entry.to_mut().text = format!("{percent}%").into();
+        }
+        let entry = entry.as_ref();
         let colors = theme.colors;
         let source = if entry.plugin.is_empty() { &entry.key } else { &entry.plugin };
         let name = if entry.name.is_empty() { source } else { &entry.name };
@@ -128,11 +137,21 @@ impl More {
             return made.id(("more-exit", at)).into_any_element();
         };
         let current = cursor.read(cx);
-        let Some(target) = self.rows.target(at) else { return made.into_any_element() };
         let selected = current.at == at && current.current == *target;
         let here = selected && current.focus.is_focused(window);
         let ring = here && window.last_input_was_keyboard();
         let node = current.display.node(cursor.entity_id(), at, target);
+        let made = made.id(node.id.clone())
+            .child(current.display.mark(node.clone()))
+            .aria_label(label)
+            .aria_position_in_set(at + 1)
+            .aria_size_of_set(self.rows.entries.len())
+            .when(distinct, |made| made.aria_description(source.clone()))
+            .when(here, |made| made.aria_active_descendant())
+            .when(ring, |made| made.border_color(colors.focus));
+        if !button {
+            return made.role(Role::ListItem).into_any_element();
+        }
         let down = self.clone();
         let up = self.clone();
         let accessible = self.clone();
@@ -141,15 +160,8 @@ impl More {
         let on_down = island.clone();
         let on_up = island.clone();
         let on_action = island.clone();
-        made.id(node.id.clone())
-            .child(current.display.mark(node.clone()))
-            .role(Role::Button)
-            .aria_label(label)
-            .aria_position_in_set(at + 1)
-            .aria_size_of_set(self.rows.entries.len())
-            .when(distinct, |made| made.aria_description(source.clone()))
-            .when(here, |made| made.aria_active_descendant())
-            .when(ring, |made| made.border_color(colors.focus).bg(colors.press))
+        made.role(Role::Button)
+            .when(ring, |made| made.bg(colors.press))
             .when(!ring, |made| {
                 made.hover(move |style| style.bg(colors.hover).border_color(colors.edge_over))
             })

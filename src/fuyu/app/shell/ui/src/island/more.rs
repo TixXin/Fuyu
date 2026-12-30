@@ -14,7 +14,7 @@ use gpui::{
     Styled, Window, list, prelude::FluentBuilder, px,
 };
 
-use super::{Face, Island, trail::Drawn};
+use super::{Face, Island, trail::{Drawn, TrailRoute}};
 use crate::{banner::below_notch, host::TrailEntry, letters::lettered, words::Word};
 
 const ROW: f32 = 34.0;
@@ -30,6 +30,14 @@ struct Layout {
 }
 
 pub(super) use super::trail::Press;
+
+fn actionable(target: &Drawn) -> bool {
+    match &target.route {
+        TrailRoute::Bound(bound) => bound.id().interactive(),
+        TrailRoute::Legacy => true,
+        TrailRoute::Rejected => target.local() && target.manual_pause().is_some(),
+    }
+}
 
 struct Cursor {
     focus: FocusHandle,
@@ -179,6 +187,7 @@ impl More {
                             self.reveal(cursor);
                             return None;
                         }
+                        Visibility::Whole if !actionable(&cursor.current) => return None,
                         Visibility::Whole => {}
                     }
                     let source = if key == "enter" { Press::Enter } else { Press::Space };
