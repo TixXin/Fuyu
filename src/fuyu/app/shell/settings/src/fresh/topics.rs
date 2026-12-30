@@ -55,6 +55,12 @@ struct Done {
 }
 
 impl Done {
+    fn command(&self) -> Option<&super::plugin_beside::CommandStep> {
+        let Before::Beside(step) = self.from.as_ref()? else { return None };
+        let order::BesideStep::Command(command) = step.as_ref() else { return None };
+        Some(command)
+    }
+
     fn is_of(&self, plugin: &str) -> bool {
         spec::parts(&self.key).is_some_and(|(owner, _)| owner == plugin)
     }
@@ -420,6 +426,48 @@ impl FreshSettings {
         self.topics.older.extract_if(.., is_lost).for_each(drop);
         if self.topics.done.take_if(is_lost).is_some() {
             self.topics.done = self.topics.older.pop();
+        }
+    }
+
+    pub(super) fn latest_command(&self, serial: u64) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| done.page == self.at && done.stage == Stage::Saving(serial)
+            && done.command().is_some())
+    }
+
+    pub(super) fn command_receipt(&mut self, serial: u64, saved: app_kernel::KeySnapshot, reverting: bool) {
+        let topics = &mut self.topics;
+        let mut actions = topics.done.iter_mut().chain(topics.older.iter_mut().rev());
+        let Some(done) = actions.find(|done| done.page == self.at && done.stage == Stage::Saving(serial)) else { return };
+        let Some(step) = done.command() else { return };
+        let target = if reverting {
+            let Some(prior) = actions.find(|prior| prior.page == done.page && prior.key == done.key) else { return };
+            if !prior.command().is_some_and(|previous| previous.leads_to(step)) { return; }
+            prior
+        } else {
+            done
+        };
+        if let Some(step) = target.command() {
+            let command = order::BesideStep::Command(step.with_receipt(saved));
+            target.from = Some(Before::Beside(std::rc::Rc::new(command)));
+        }
+    }
+
+    pub(super) fn forget_stale_commands(&mut self) {
+        if !self.plugin_edit.has_read(self.reading.get()) { return; }
+        loop {
+            let Some(top) = self.topics.done.as_ref() else { return };
+            let previous = top.undone || top.status_only();
+            let Some(done) = (if previous { self.topics.older.last() } else { Some(top) }) else { return };
+            if done.page != self.at || !matches!(done.stage, Stage::Saved | Stage::Missed)
+                || !done.command().is_some_and(|step| step.stale(&self.known.keys))
+            {
+                return;
+            }
+            let older = self.topics.older.pop();
+            if !previous {
+                self.topics.done = older;
+            }
+            self.undid(UndoOf::Topic);
         }
     }
 
