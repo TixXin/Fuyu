@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 
 use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks, Tap}, rows::Held, takes_files}, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks, Tap}, rows::Held, takes_files}, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use gpui_base::input::Escape;
 
@@ -458,7 +458,7 @@ impl Grid {
                 .role(Role::CheckBox)
                 .aria_label(name.clone())
                 .aria_toggled(Toggled::from(picked))
-                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                .on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     if let Some(at) = this.clicked(&id, window, cx) {
                         let how = How::from(event.modifiers(), cx);
@@ -466,7 +466,13 @@ impl Grid {
                     }
                 }));
             let place = div().absolute().top(theme.space(Size::M)).left(theme.space(Size::M)).child(box_of);
-            if picked || shown || !self.picks.ids.is_empty() { place } else { place.invisible().group_hover("cell", |style| style.visible()) }
+            if picked || shown || !self.picks.ids.is_empty() {
+                place
+            } else if window.is_a11y_active() {
+                place.opacity(0.0).group_hover("cell", |style| style.opacity(1.0))
+            } else {
+                place.invisible().group_hover("cell", |style| style.visible())
+            }
         });
         let corner = (!trail.is_empty() || digit.is_some()).then(|| div().absolute().top(theme.space(Size::M)).right(theme.space(Size::M)).flex().items_center().gap(theme.space(Size::Xs)).sized(theme, Size::S).children(trail).children(digit));
         let tools = (!buttons.is_empty() || more.is_some()).then(|| {
@@ -557,7 +563,7 @@ impl Grid {
                 if side == Side::Before { line.left(unit(-3.0)) } else { line.right(unit(-3.0)) }
             }))
             .when(acts && still, |made| {
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if let Some(at) = this.clicked(&id, window, cx) {
                         let how = How::from(event.modifiers(), cx);
                         match this.picks.tap(&id, event.click_count()) {
@@ -581,7 +587,7 @@ impl Grid {
                     .when(here, |made| made.aria_active_descendant())
                     .ring_when(here && self.keyboard, theme)
                     .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_activate(cx.listener(move |this, _, _, cx| {
                         if let Some(group) = this.spec.groups.iter().position(|group| group.id == id) {
                             this.act(Spot::Head(group), How::Plain, cx);
                         }

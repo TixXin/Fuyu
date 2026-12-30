@@ -4,7 +4,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{AnyElement, App, AppContext, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px};
 
-use crate::{code::hold_sideways, control::{Cut, Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{reach::Reached, code::hold_sideways, control::{Cut, Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use cells::{Cell, Column, Key, Line, Side, Sort, Width};
 use cells::{order, starts_down, widths};
@@ -234,7 +234,7 @@ impl Table {
                     cx.stop_propagation();
                     this.pulled = Some((wide, event.position.x));
                 }))
-                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                .on_activate(cx.listener(move |this, event: &ClickEvent, _, cx| {
                     cx.stop_propagation();
                     if event.click_count() == 2 && this.set.remove(&reset).is_some() {
                         cx.emit(TableEvent::Width { column: reset.clone(), wide: None });
@@ -251,7 +251,7 @@ impl Table {
             .gap(theme.space(Size::Xs))
             .rounded(theme.radius(Radius::Small))
             .ring(theme)
-            .when(column.sorts, |made| made.tab_index(0).tab_stop(lively(cx)).cursor_pointer().hover(move |style| style.text_color(colors.text)).on_click(cx.listener(move |this, _, _, cx| this.sort(&id, cx))))
+            .when(column.sorts, |made| made.tab_index(0).tab_stop(lively(cx)).cursor_pointer().hover(move |style| style.text_color(colors.text)).on_activate(cx.listener(move |this, _, _, cx| this.sort(&id, cx))))
             .when(sorted.is_some(), |made| made.text_color(colors.text))
             .map(|made| if column.side == Side::End { made.children(arrow).child(words) } else { made.child(words).children(arrow) })
             .child(edge)
@@ -304,7 +304,7 @@ impl Table {
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
             .chosen(picked, theme)
             .when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over)))
-            .when(line.presses || self.spec.picks, |made| made.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.press(&id, cx))))
+            .when(line.presses || self.spec.picks, |made| made.cursor_pointer().on_activate(cx.listener(move |this, _, _, cx| this.press(&id, cx))))
             .children(cells)
             .into_any_element()
     }

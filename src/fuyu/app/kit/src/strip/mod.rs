@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, Press, Ring, Tip, plain_key}, icon::Icon, theme::{Size, Theme, Tone, lively, scope, unit}, tween::Tween};
+use crate::{reach::Reached, control::{Choose, Press, Ring, Tip, plain_key}, icon::Icon, theme::{Size, Theme, Tone, lively, scope, unit}, tween::Tween};
 
 use captions::Captions;
 pub(crate) use drag::SideDrag;
@@ -312,11 +312,14 @@ impl RenderOnce for StripButton {
                 })
             })
             .when_some(self.on_hover, |made, hover| made.on_hover(move |hovered, window, cx| hover(*hovered, window, cx)))
-            .when_some(self.on_press, |made, press| made.on_click(move |event, window, cx| {
+            .when_some(self.on_press, |made, press| {
+                let read = Rc::clone(&press);
+                made.reached(move |_, window, cx| read(window, cx)).on_click(move |event, window, cx| {
                 if !draggable || !matches!(event, gpui::ClickEvent::Mouse(_)) {
                     press(window, cx);
                 }
-            }))
+            })
+            })
             .when(!pressed, |made| made.tip(self.tip, &theme))
             .child((self.draw)(scale))
     }

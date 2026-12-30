@@ -1,7 +1,7 @@
 use gpui::{AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use super::stuck::stuck;
-use crate::{control::{Lettered, Press, Ring, Tip, by_keyboard, clipped}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{reach::Reached, control::{Lettered, Press, Ring, Tip, by_keyboard, clipped}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 pub(super) const HIGH: f32 = 34.0;
 pub(super) const GAP: f32 = 12.0;
@@ -115,7 +115,7 @@ fn backing(Back { label, name, press }: Back, Beside { edge, whole, .. }: Beside
         .tab_stop(lively(cx))
         .cursor_pointer()
         .hover(move |style| style.bg(over))
-        .on_click(move |_, window, cx| press(window, cx))
+        .on_activate(move |_, window, cx| press(window, cx))
         .child(Icon::new("chevron-left").size(Size::S))
         .when(is_named, |made| made.child(words))
         .tip(tip, &theme)

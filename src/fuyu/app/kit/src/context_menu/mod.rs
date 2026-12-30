@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Input as Editor, InputEvent, InputState};
 
-use crate::{button::Button, control::{Choose, Cut, FADED, Lettered, Outlined, Press, plain_key}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{reach::Reached, button::Button, control::{Choose, Cut, FADED, Lettered, Outlined, Press, plain_key}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuShortcut, MenuSpec};
 use keys::KeyPass;
@@ -397,7 +397,7 @@ impl Menu {
                     if this.revision == revision {
                         this.point(at, false, cx);
                     }
-                })).on_click(cx.listener(move |this, _, window, cx| {
+                })).on_activate(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     if this.revision == revision {
                         this.point(at, false, cx);
@@ -489,7 +489,7 @@ impl Render for Menu {
                 .hover(move |style| style.text_color(colors.text))
                 .child(Icon::new("chevron-left").size(Size::S))
                 .child(div().min_w_0().cut().child(title))
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_activate(cx.listener(move |this, _, window, cx| {
                     if back() { this.back(window, cx); }
                 }))
         });

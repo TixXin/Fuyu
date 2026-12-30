@@ -7,7 +7,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{AnyElement, App, Entity, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, ScrollDelta, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Cut, Edged, Lettered, Outlined, Ring, by_keyboard, plain_key}, live::{Live, now_ms, wake_in}, theme::{Paint, Radius, Size, Theme, Tone, ease_out, lively, unit}, words::Word};
+use crate::{reach::Reached, control::{Choose, Cut, Edged, Lettered, Outlined, Ring, by_keyboard, plain_key}, live::{Live, now_ms, wake_in}, theme::{Paint, Radius, Size, Theme, Tone, ease_out, lively, unit}, words::Word};
 
 use draw::{Lit, Singing, singing};
 use look::Cover;
@@ -402,7 +402,7 @@ impl RenderOnce for TimedText {
                 let body = match hand.clone().filter(|_| !blank) {
                     Some(hand) => {
                         let (hover, edge) = (theme.colors.hover, theme.colors.edge_over);
-                        body.role(Role::Button).cursor_pointer().hover(move |style| style.bg(hover).edged(edge)).when(cursor == Some(row), |made| made.bg(hover)).chosen(cursor == Some(row), &theme).on_click(move |_, window, cx| {
+                        body.role(Role::Button).cursor_pointer().hover(move |style| style.bg(hover).edged(edge)).when(cursor == Some(row), |made| made.bg(hover)).chosen(cursor == Some(row), &theme).on_activate(move |_, window, cx| {
                             cx.stop_propagation();
                             hand.pick(row, window, cx);
                         })

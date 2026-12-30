@@ -1,23 +1,34 @@
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{App, InteractiveElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, StatefulInteractiveElement, Styled, Window, accesskit, canvas};
+use gpui::{App, ClickEvent, InteractiveElement, Modifiers, MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, StatefulInteractiveElement, Styled, Window, accesskit, canvas};
 
 use crate::control::Press;
 
 pub(crate) trait Reached: StatefulInteractiveElement + ParentElement + Sized {
-    fn reached(self, act: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+    fn on_activate(self, listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        let listener = Rc::new(listener);
+        let read = Rc::clone(&listener);
+        self.reached(move |middle, window, cx| {
+            let (down, up) = pressed_and_let_go(middle);
+            read(&ClickEvent::Mouse(MouseClickEvent { down, up }), window, cx);
+        })
+        .on_click(move |event, window, cx| listener(event, window, cx))
+    }
+
+    fn reached(self, unseen: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static) -> Self {
         let spot = Rc::new(Cell::new(None::<(Point<Pixels>, bool)>));
         let seen = Rc::clone(&spot);
         let read: Press = Rc::new(move |window, cx| match seen.get() {
             Some((middle, true)) => click(middle, window, cx),
-            _ => act(window, cx),
+            Some((middle, false)) => unseen(middle, window, cx),
+            None => {}
         });
         #[cfg(test)]
         let noted = Rc::clone(&read);
         let watch = canvas(
             move |bounds, window, _cx| {
                 let middle = bounds.center();
-                spot.set(Some((middle, window.content_mask().bounds.contains(&middle))));
+                spot.set(Some((middle, !bounds.is_empty() && window.content_mask().bounds.contains(&middle))));
                 #[cfg(test)]
                 crate::testing::Readers::note(middle, Rc::clone(&noted), _cx);
             },
@@ -29,11 +40,16 @@ pub(crate) trait Reached: StatefulInteractiveElement + ParentElement + Sized {
 
 impl<E: StatefulInteractiveElement + ParentElement + InteractiveElement> Reached for E {}
 
-fn click(position: Point<Pixels>, window: &mut Window, cx: &mut App) {
+fn pressed_and_let_go(position: Point<Pixels>) -> (MouseDownEvent, MouseUpEvent) {
     let button = MouseButton::Left;
     let modifiers = Modifiers::default();
-    window.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }), cx);
-    window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count: 1 }), cx);
+    (MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }, MouseUpEvent { button, position, modifiers, click_count: 1 })
+}
+
+fn click(position: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    let (down, up) = pressed_and_let_go(position);
+    window.dispatch_event(PlatformInput::MouseDown(down), cx);
+    window.dispatch_event(PlatformInput::MouseUp(up), cx);
 }
 
 #[cfg(test)]
@@ -43,6 +59,9 @@ mod tests {
     use crate::{
         Opt,
         button::Button,
+        crumbs::Crumbs,
+        tab_pill::TabPill,
+        tabs::{Tab, Tabs},
         choice::Choice,
         side_nav::{NavItem, NavRail, NavSection, NavState, SideNav},
         testing::{Log, Seen, show},
@@ -114,5 +133,53 @@ mod tests {
         cx.wait(1_000);
         cx.press(Role::Button, "退出");
         assert_eq!(log.take(), ["退出"]);
+    }
+
+    #[gpui::test]
+    fn a_reader_press_on_anything_scrolled_out_of_its_box_works_that_thing_alone(cx: &mut TestAppContext) {
+        let log = Log::default();
+        let heard = log.clone();
+        let cx = show(cx, move |_, _| {
+            let (tab, day, option, under) = (heard.clone(), heard.clone(), heard.clone(), heard.clone());
+            let rows = div()
+                .id("rows")
+                .h(px(20.0))
+                .w_full()
+                .overflow_y_scroll()
+                .child(div().h(px(40.0)))
+                .child(Tabs::new("tabs", "页", [Tab::new("a", "甲"), Tab::new("b", "乙")], "a").on_pick(move |id, _, _| tab.add(id.to_string())))
+                .child(TabPill::new("pill", "材质").tab("c", "丙", "palette").tab("d", "丁", "layout-grid").picked("c").on_pick(move |id, _, _| day.add(id.to_string())))
+                .child(Crumbs::new("way", "路").crumb("e", "戊").crumb("f", "己").on_pick(move |id, _, _| option.add(id.to_string())));
+            div().w(px(300.0)).flex().flex_col().child(rows).child(Button::new("quit", "退出").wide(true).on_press(move |_, _| under.add("退出".to_string())))
+        });
+        for (role, name, told) in [(Role::Tab, "乙", "b"), (Role::Tab, "丁", "d"), (Role::Link, "戊", "e")] {
+            cx.reader_press(role, name);
+            assert_eq!(log.take(), [told], "{name}");
+        }
+    }
+
+    #[gpui::test]
+    fn a_reader_press_out_of_sight_keeps_the_question_and_the_wait(cx: &mut TestAppContext) {
+        let log = Log::default();
+        let heard = log.clone();
+        let cx = show(cx, move |_, _| {
+            let (delete, busy, under) = (heard.clone(), heard.clone(), heard.clone());
+            let rows = div()
+                .id("rows")
+                .h(px(20.0))
+                .w_full()
+                .overflow_y_scroll()
+                .child(div().h(px(28.0)))
+                .child(Button::new("delete", "删除").confirm("确认删除").on_press(move |_, _| delete.add("删除".to_string())))
+                .child(Button::new("wait", "保存").busy(true).on_press(move |_, _| busy.add("保存".to_string())));
+            div().w(px(300.0)).flex().flex_col().child(rows).child(Button::new("quit", "退出").wide(true).on_press(move |_, _| under.add("退出".to_string())))
+        });
+        cx.reader_press(Role::Button, "删除");
+        assert!(log.take().is_empty(), "it asks first");
+        cx.wait(1_000);
+        cx.reader_press(Role::Button, "确认删除");
+        assert_eq!(log.take(), ["删除"]);
+        cx.reader_press(Role::Button, "保存");
+        assert!(log.take().is_empty());
     }
 }

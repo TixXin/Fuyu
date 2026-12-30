@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Ring, Tip, by_keyboard, clipped, plain_key, ring_width}, icon::{Icon, IconSource}, reach::Reached, theme::{Size, Theme, Tone, lively, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Ring, Tip, by_keyboard, clipped, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}, words::Word};
 
 pub use rail::NavRail;
 pub use state::{NavPicked, NavState};
@@ -149,7 +149,6 @@ impl SideNav {
 fn act(item: &NavItem, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>) -> Option<impl IntoElement + use<>> {
     let (icon, name) = item.act.clone()?;
     let (choose, id, colors) = (on_act?.clone(), item.id.clone(), theme.colors);
-    let (read_choose, read_id) = (Rc::clone(&choose), id.clone());
     Some(div()
         .id("act")
         .role(Role::Button)
@@ -165,11 +164,10 @@ fn act(item: &NavItem, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>)
         .cursor_pointer()
         .hover(move |style| style.bg(colors.press).text_color(colors.text))
         .tip(name, theme)
-        .on_click(move |_, window, cx| {
+        .on_activate(move |_, window, cx| {
             cx.stop_propagation();
             choose(id.clone(), window, cx);
         })
-        .reached(move |window, cx| read_choose(read_id.clone(), window, cx))
         .child(Icon::new(icon).size(Size::S)))
 }
 
@@ -191,7 +189,6 @@ fn row(item: &NavItem, picked: bool, live: bool, around: &Around, window: &mut W
         _ => says,
     };
     let (id, press) = (item.id.clone(), state.clone());
-    let (read_id, read) = (id.clone(), press.clone());
     let tone = if picked { Tone::Plain } else { Tone::Dim };
     div()
         .id(ElementId::from(item.id.clone()))
@@ -212,8 +209,7 @@ fn row(item: &NavItem, picked: bool, live: bool, around: &Around, window: &mut W
                 .tip(tip, theme)
                 .cursor_pointer()
                 .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
-                .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
-                .reached(move |_, cx| read.update(cx, |state, cx| state.pick(&read_id, cx)))
+                .on_activate(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
         })
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
         .child(words.flex_1().sized(theme, Size::M))
@@ -261,7 +257,6 @@ impl RenderOnce for SideNav {
                 let (press, fold) = (state.clone(), state.clone());
                 let (title_key, arrow_key, id) = (key.clone(), key.clone(), section.id.clone());
                 let has_id = id.is_some();
-                let (read, read_key, read_id) = (state.clone(), key.clone(), id.clone());
                 let focused = body.focus.as_ref().is_some_and(|handle| by_keyboard(handle, window));
                 div()
                     .id(key.clone())
@@ -282,11 +277,10 @@ impl RenderOnce for SideNav {
                     .cursor_pointer()
                     .text_color(colors.text)
                     .hover(move |style| style.bg(colors.hover.opacity(0.5)))
-                    .on_click(move |_, _, cx| {
+                    .on_activate(move |_, _, cx| {
                         cx.stop_propagation();
                         press.update(cx, |state, cx| state.press_title(&title_key, id.as_ref(), cx));
                     })
-                    .reached(move |_, cx| read.update(cx, |state, cx| state.press_title(&read_key, read_id.as_ref(), cx)))
                     .tip(section.title.clone(), &theme)
                     .when(focused, |made| made.child(div().absolute().inset_0().rounded(unit(ROUND)).border(ring_width(&theme)).border_color(colors.focus)))
                     .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
@@ -294,7 +288,6 @@ impl RenderOnce for SideNav {
                     .child({
                         let fold_key = arrow_key.clone();
                         let fold_state = fold.clone();
-                        let (read, read_key) = (fold.clone(), arrow_key.clone());
                         let fold_word = if is_open { Word::Less } else { Word::More }.shared(theme.lang);
                         let fold_label: SharedString = format!("{fold_word} · {}", section.title).into();
                         div()
@@ -312,11 +305,10 @@ impl RenderOnce for SideNav {
                             .rounded(unit(6.0))
                             .ring(&theme)
                             .hover(move |style| style.bg(colors.hover))
-                            .on_click(move |_, _, cx| {
+                            .on_activate(move |_, _, cx| {
                                 cx.stop_propagation();
                                 fold.update(cx, |state, cx| state.expand(&arrow_key, None, cx));
                             })
-                            .reached(move |_, cx| read.update(cx, |state, cx| state.expand(&read_key, None, cx)))
                             .on_key_down(move |event: &KeyDownEvent, _, cx| {
                                 if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
                                     cx.stop_propagation();

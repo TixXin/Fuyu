@@ -7,7 +7,7 @@ use super::{
     mark::{Change, INKS, Level, Tool},
     words,
 };
-use crate::{
+use crate::{reach::Reached, 
     button::{Button, ButtonStyle},
     control::{Choose, Ring, Tip},
     icon::IconSource,
@@ -71,7 +71,7 @@ fn chip(theme: &Rc<Theme>, id: (&'static str, usize), name: String, on: bool, ac
         .border_color(if on { theme.colors.accent } else { transparent_black() })
         .cursor_pointer()
         .tip(name, theme)
-        .on_click(move |_, window, cx| told(act.clone(), window, cx))
+        .on_activate(move |_, window, cx| told(act.clone(), window, cx))
         .child(inside)
 }
 

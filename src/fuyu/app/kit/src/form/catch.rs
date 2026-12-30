@@ -4,7 +4,7 @@ pub(super) use record::release;
 
 use gpui::{AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, Keystroke, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, WindowId, div, prelude::FluentBuilder};
 
-use crate::{badge::{Badge, BadgeKind, Keys}, button::{Button, ButtonStyle}, control::{Edged, FADED, Ring}, shortcut, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind, Keys}, button::{Button, ButtonStyle}, control::{Edged, FADED, Ring}, shortcut, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 use super::{Control, Field, Form, FormEvent, FormListening, Value};
 
@@ -251,7 +251,7 @@ impl Form {
             .map(|made| if on || value.is_empty() { made.text_color(if on { colors.accent } else { colors.dim }).child(words) } else { made.child(Badge::new(BadgeKind::Key(drawn(value))).paint(Tone::Dim)) })
             .when(off, |made| made.opacity(FADED))
             .when(!off && !on, |made| {
-                made.focusable().tab_stop(lively(cx)).cursor_pointer().hover(move |style| style.border_color(colors.line_strong)).on_click(move |_, window, cx| {
+                made.focusable().tab_stop(lively(cx)).cursor_pointer().hover(move |style| style.border_color(colors.line_strong)).on_activate(move |_, window, cx| {
                     let _ = this.update(cx, |this, cx| this.listen(key.clone(), revision, window, cx));
                 })
             })

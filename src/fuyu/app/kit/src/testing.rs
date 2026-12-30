@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::{Rc, Weak}};
 
 use gpui::{AnyElement, App, Context, Entity, Global, Hsla, IntoElement, KeyUpEvent, Keystroke, Modifiers, Pixels, Point, Render, Role, TestAppContext, VisualTestContext, Window, accesskit, point, px, size};
 
@@ -6,8 +6,10 @@ use crate::{Press, Spec, Theme, install, stage};
 
 type Draw = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
+type Read = dyn Fn(&mut Window, &mut App);
+
 #[derive(Default)]
-pub struct Readers(HashMap<(i32, i32), Press>);
+pub struct Readers(HashMap<(i32, i32), Weak<Read>>);
 
 impl Global for Readers {}
 
@@ -17,13 +19,13 @@ impl Readers {
     }
 
     pub fn note(at: Point<Pixels>, read: Press, cx: &mut App) {
-        cx.default_global::<Self>().0.insert(Self::key(at), read);
+        cx.default_global::<Self>().0.insert(Self::key(at), Rc::downgrade(&read));
     }
 
     fn at(at: Point<Pixels>, cx: &App) -> Option<Press> {
         let (x, y) = Self::key(at);
         let held = cx.try_global::<Self>()?;
-        (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy))).find_map(|near| held.0.get(&near).cloned())
+        (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy))).find_map(|near| held.0.get(&near).and_then(Weak::upgrade))
     }
 }
 

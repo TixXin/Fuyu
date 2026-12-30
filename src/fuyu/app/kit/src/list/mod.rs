@@ -13,7 +13,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitte
 
 use gpui_base::input::Escape;
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::bone, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::bone, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use fed::Fed;
@@ -421,7 +421,7 @@ impl List {
             .when(self.claims && item == self.at, |made| made.aria_active_descendant())
             .ring_when(self.keyboard && item == self.at, theme)
             .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_activate(cx.listener(move |this, _, _, cx| {
                 if let Some(group) = this.spec.groups.iter().position(|group| group.id == id)
                     && let Some(item) = this.items.iter().position(|item| *item == Item::Head(group))
                 {
@@ -600,7 +600,7 @@ impl List {
             .children(inside.map(|inside| div().w_full().px(theme.space(Size::M)).pb(theme.space(Size::M)).child(inside)))
             .when(acts && renaming.is_none(), |made| {
                 let id = row.id;
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if let Some(item) = this.clicked(&id, window, cx) {
                         let how = How::from(event.modifiers(), cx);
                         match this.picks.tap(&id, event.click_count()) {

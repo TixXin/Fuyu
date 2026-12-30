@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnimationExt, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, FADED, Lettered, Outlined, Ring}, reach::Reached, theme::{lively, Radius, Size, Theme, unit}};
+use crate::{reach::Reached, control::{Choose, FADED, Lettered, Outlined, Ring}, theme::{lively, Radius, Size, Theme, unit}};
 
 const WIDE: f32 = 34.0;
 const HIGH: f32 = 20.0;
@@ -79,7 +79,6 @@ impl RenderOnce for Toggle {
         let value = self.value;
         let track = track(value, false, &theme);
         let change = self.on_change;
-        let read = change.clone();
         div()
             .id(self.id)
             .when(lively(cx), |made| made.role(Role::Switch).aria_label(self.label.clone()))
@@ -107,14 +106,9 @@ impl RenderOnce for Toggle {
                     .tab_stop(true)
                     .cursor_pointer()
                     .when(self.bare, |made| made.hover(move |style| style.bg(colors.hover)))
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         if let Some(change) = &change {
-                            change(!value, window, cx);
-                        }
-                    })
-                    .reached(move |window, cx| {
-                        if let Some(change) = &read {
                             change(!value, window, cx);
                         }
                     })

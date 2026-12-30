@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px};
 
-use crate::{
+use crate::{reach::Reached, 
     Lang, Radius, Size, Theme, Tone, Word,
     control::{Cut, Edged, FADED, Lettered, Ring, Tip, by_keyboard},
     icon::Icon,
@@ -154,7 +154,7 @@ impl GroupOrder {
                 let id = id.clone();
                 made.cursor_pointer()
                     .hover(move |style| style.bg(colors.press).edged(colors.edge_over).text_color(colors.text))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_activate(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.open_menu(id.clone(), lang, window, cx);
                     }))

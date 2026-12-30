@@ -8,7 +8,7 @@ use gpui::{
     Toggled, Window, div, prelude::FluentBuilder, px,
 };
 
-use crate::{
+use crate::{reach::Reached, 
     context_menu::{Menu, MenuGroup, MenuItem, MenuPicked, MenuSpec},
     control::{Cut, Edged, FADED, Lettered, Ring, Tip, even_digits, plain_key},
     empty::{Empty, EmptyKind},
@@ -211,7 +211,7 @@ impl SwitchTable {
             .id(SharedString::from(format!("{id}#{column}")))
             .ring(&drawn.theme)
             .when(drawn.lively, |made| {
-                made.track_focus(&handle.tab_stop(stop)).cursor_pointer().on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                made.track_focus(&handle.tab_stop(stop)).cursor_pointer().on_activate(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     this.press(&id, column, window, cx);
                 }))

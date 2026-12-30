@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, AppContext, BorderStyle, Bounds, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, quad, transparent_black};
 
-use crate::{
+use crate::{reach::Reached, 
     Draw, Lang, Opt, Radius, Size, Theme, Tone,
     control::{Cut, FADED, Lettered, Ring, Tip, by_keyboard, frame},
     icon::Icon,
@@ -289,7 +289,7 @@ impl GroupOrder {
             .sized(theme, Size::S)
             .text_color(colors.dim)
             .hover(move |style| style.bg(colors.hover).text_color(colors.text))
-            .on_click(cx.listener(|this, _, _, cx| {
+            .on_activate(cx.listener(|this, _, _, cx| {
                 this.unfolded = !this.unfolded;
                 cx.notify();
             }))
@@ -356,7 +356,7 @@ impl GroupOrder {
             .active(|style| style.opacity(0.6))
             .tip(quick.label.clone(), theme)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .on_activate(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.act(id.clone(), act.clone(), window, cx);
             }))

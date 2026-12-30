@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use super::{APART, GAP, NavItem, NavSection, ROUND, ROW, SIDE};
-use crate::{control::{Choose, Ring, Tip, plain_key, step_index}, icon::{Icon, IconSource}, reach::Reached, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{reach::Reached, control::{Choose, Ring, Tip, plain_key, step_index}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 type Open = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -75,19 +75,13 @@ fn spot(id: ElementId, icon: Option<IconSource>, name: SharedString, picked: boo
 
 fn row(item: &NavItem, picked: bool, on_pick: Option<&Choose<SharedString>>, focus: &FocusHandle, tab_stop: bool, theme: &Rc<Theme>) -> impl IntoElement + use<> {
     let (id, pick) = (item.id.clone(), on_pick.cloned());
-    let (read_id, read) = (id.clone(), pick.clone());
     let name = item.mark.as_ref().map_or_else(|| item.label.clone(), |mark| format!("{} · {}", item.label, mark.says).into());
     spot(ElementId::from(item.id.clone()), item.icon.clone(), name, picked, focus, tab_stop, theme)
         .role(Role::Tab)
         .aria_selected(picked)
-        .on_click(move |_, window, cx| {
+        .on_activate(move |_, window, cx| {
             if let Some(pick) = &pick {
                 pick(id.clone(), window, cx);
-            }
-        })
-        .reached(move |window, cx| {
-            if let Some(pick) = &read {
-                pick(read_id.clone(), window, cx);
             }
         })
         .children(item.mark.as_ref().map(|mark| {
@@ -113,18 +107,12 @@ impl RenderOnce for NavRail {
         for (at, section) in sections.into_iter().enumerate() {
             let title = (!section.title.is_empty()).then(|| {
                 let open = on_group.clone();
-                let read = on_group.clone();
                 let handle = &handles[cursor];
                 cursor += 1;
                 spot(ElementId::from(("group", at)), section.icon.clone(), section.title.clone(), false, handle, live, &theme)
                     .role(Role::Button)
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         if let Some(open) = &open {
-                            open(window, cx);
-                        }
-                    })
-                    .reached(move |window, cx| {
-                        if let Some(open) = &read {
                             open(window, cx);
                         }
                     })
