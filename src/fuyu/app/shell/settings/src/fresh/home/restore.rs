@@ -17,6 +17,9 @@ impl FreshSettings {
     }
 
     fn changed_fields(&self, theme: &Theme) -> Vec<(SharedString, Value)> {
+        if self.at == pages::HOME && self.side_shown() == Side::Open {
+            return Vec::new();
+        }
         let sections = if pages::is_look(&self.at) {
             self.body_spec(theme).map(|spec| spec.sections).unwrap_or_default()
         } else {
