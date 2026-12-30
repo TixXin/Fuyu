@@ -425,7 +425,7 @@ impl Panels {
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         if event.keystroke.key == "down" && editor_focus(window, cx) != EditorFocus::Composing {
                             down.update(cx, |results, cx| {
-                                if results.first(cx) {
+                                if !event.keystroke.modifiers.modified() && results.first(cx) {
                                     cx.stop_propagation();
                                     window.focus(&results.focus, cx);
                                 }
