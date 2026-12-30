@@ -1,10 +1,11 @@
 use app_kit::{
     Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
+    input::{MenuActivity, MenuSample},
     text::Text,
 };
 use gpui::{
-    AnyElement, App, Context, ElementId, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, Context, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
     RenderOnce, SharedString, Styled, WeakEntity, Window, div, prelude::FluentBuilder, relative,
 };
 
@@ -65,6 +66,7 @@ struct Shown {
     number: usize,
     request: Option<Request>,
     down: Option<&'static str>,
+    menu: Option<MenuSample>,
 }
 
 impl Shown {
@@ -117,13 +119,24 @@ impl RenderOnce for Control {
             .when(in_page, Button::without_tooltip)
             .on_press(move |window, cx| {
                 let Some(shown) = shown.upgrade() else { return };
+                let sample = shown.update(cx, |state, _| state.menu.take());
+                if sample.is_some_and(|sample| sample.check(window, cx) != MenuActivity::Idle) {
+                    return;
+                }
                 let current = shown.read(cx);
                 if current.number == number && let Some(request) = current.request.clone() {
                     view.try_update(cx, |view, cx| view.uninstall(request, window, cx));
                 }
             });
         let pressed = state.clone();
+        let touched = state.clone();
         div().flex().flex_none().max_w(relative(1.0)).when(wide, |row| row.w_full())
+            .capture_any_mouse_down(move |event, window, cx| {
+                if event.button == MouseButton::Left {
+                    let sample = MenuSample::take(window, cx);
+                    touched.update(cx, |state, _| state.menu = Some(sample));
+                }
+            })
             .capture_key_down(move |event, window, cx| {
                 let key = match event.keystroke.key.as_str() {
                     "enter" => Some("enter"),
@@ -131,7 +144,9 @@ impl RenderOnce for Control {
                     _ => None,
                 };
                 let held = event.is_held && key.is_some();
+                let sample = key.filter(|_| !held).map(|_| MenuSample::take(window, cx));
                 pressed.update(cx, |state, _| {
+                    state.menu = sample.or_else(|| state.menu.take());
                     state.down = key.filter(|_| state.number == number && !held && !event.keystroke.modifiers.modified());
                 });
                 if held {

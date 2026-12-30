@@ -1,6 +1,6 @@
-use app_kit::{Lang, Size, button::{Button, ButtonStyle}};
+use app_kit::{Lang, Size, button::{Button, ButtonStyle}, input::{MenuActivity, MenuSample}};
 use gpui::{
-    App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    App, Context, FocusHandle, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce,
     Styled, WeakEntity, Window, div, prelude::FluentBuilder, relative,
 };
 
@@ -39,6 +39,7 @@ struct Shown {
     number: usize,
     down: Option<&'static str>,
     request: Option<Request>,
+    menu: Option<MenuSample>,
 }
 
 impl Shown {
@@ -69,6 +70,7 @@ impl RenderOnce for Control {
             number: 0,
             down: None,
             request: None,
+            menu: None,
         });
         state.update(cx, |shown, cx| {
             let focused = shown.focus.contains_focused(window, cx);
@@ -81,16 +83,27 @@ impl RenderOnce for Control {
         let shown = state.read(cx);
         let number = shown.number;
         let held = state.downgrade();
-        let button = button.when(shown.request.is_some(), |button| button.on_press(move |_, cx| {
+        let button = button.when(shown.request.is_some(), |button| button.on_press(move |window, cx| {
             let Some(held) = held.upgrade() else { return };
+            let sample = held.update(cx, |shown, _| shown.menu.take());
+            if sample.is_some_and(|sample| sample.check(window, cx) != MenuActivity::Idle) {
+                return;
+            }
             let shown = held.read(cx);
             if shown.number == number && let Some(request) = shown.request.clone() {
                 view.try_update(cx, |this, cx| this.submit_offer(request, cx));
             }
         }));
         let pressed = state.clone();
+        let touched = state.clone();
         div().id("market-action").flex_none().flex().max_w(relative(1.0)).when(wide, |row| row.w_full())
             .track_focus(&shown.focus)
+            .capture_any_mouse_down(move |event, window, cx| {
+                if event.button == MouseButton::Left {
+                    let sample = MenuSample::take(window, cx);
+                    touched.update(cx, |shown, _| shown.menu = Some(sample));
+                }
+            })
             .capture_key_down(move |event, window, cx| {
                 let key = match event.keystroke.key.as_str() {
                     "enter" => Some("enter"),
@@ -102,8 +115,10 @@ impl RenderOnce for Control {
                     cx.stop_propagation();
                     return;
                 }
+                let sample = key.map(|_| MenuSample::take(window, cx));
                 pressed.update(cx, |shown, _| {
                     shown.down = key.filter(|_| shown.number == number && !event.keystroke.modifiers.modified());
+                    shown.menu = sample.or_else(|| shown.menu.take());
                 });
             })
             .capture_key_up(move |event, window, cx| {
