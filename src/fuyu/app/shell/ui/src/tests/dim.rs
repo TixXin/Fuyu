@@ -169,6 +169,14 @@ fn a_change_is_followed_by_enough_draws_for_the_driver_to_clean_up(cx: &mut Test
 }
 
 #[gpui::test]
+fn a_pointer_resting_on_the_bar_does_not_keep_it_drawing(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    comes_to_rest(&mut bench, Fullscreen::default());
+}
+
+#[gpui::test]
 fn an_open_panel_nobody_touches_is_not_drawn_again_and_again(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.ask(|island, window, cx| island.unfold(OpenedBy::Plugin, window, cx));
