@@ -1,12 +1,14 @@
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+mod redraw;
 
-use app_kernel::{Plugin, PluginState, Status};
+use std::{collections::{HashMap, HashSet}, rc::Rc};
+
+use app_kernel::{Plugin, Status};
 use app_shell_ui::desktop::Desktop;
-use fuyu_api::{Frame, Manifest};
 use gpui::{Entity, Subscription, Task};
 
-use super::{App, At, Bridge, Flight, Piece, Point, Queued, Request, installed, matching_install};
-use crate::plugins::{faces::on_desktop, pages::is_dark};
+use super::{App, At, Bridge, Piece, Point, installed};
+use crate::plugins::faces::on_desktop;
+use redraw::Redraw;
 
 #[cfg(test)]
 mod tests;
@@ -14,8 +16,13 @@ mod tests;
 #[derive(Default)]
 pub(super) struct Resume {
     stopped: HashSet<String>,
-    waiting: HashMap<At, Subscription>,
-    receipts: HashMap<At, Task<()>>,
+    waiting: HashMap<At, Pending<Subscription>>,
+    receipts: HashMap<At, Pending<Task<()>>>,
+}
+
+struct Pending<T> {
+    redraw: Rc<Redraw>,
+    _work: T,
 }
 
 impl Resume {
@@ -44,29 +51,27 @@ impl Bridge {
                 return None;
             }
             let plugin = plugins.iter().find(|plugin| piece.plugin == *plugin.id)?;
-            let manifest = Arc::downgrade(plugin.manifest.as_ref()?);
+            let redraw = Redraw::new(plugin)?;
             let mut at = At::new(&piece.plugin, Point::Widget, &piece.widget);
             at.surface.instance = Some(piece.id.to_string());
-            Some((at, manifest, plugin.since))
+            Some((at, redraw))
         }).collect();
-        for (at, manifest, since) in targets {
-            self.confirm_resume(&desktop, at, cx, move |bridge, at, piece, cx| {
-                if let Some(manifest) = manifest.upgrade() {
-                    bridge.resume_piece(at, piece, &manifest, since, cx);
-                }
-            });
+        for (at, redraw) in targets {
+            self.confirm_resume(&desktop, at, redraw, cx, Self::resume_piece);
         }
     }
 
     fn confirm_resume(
-        &self, desktop: &Entity<Desktop>, at: At, cx: &mut App,
-        ready: impl FnOnce(&Bridge, &At, Piece, &mut App) + 'static,
+        &self, desktop: &Entity<Desktop>, at: At, redraw: Rc<Redraw>, cx: &mut App,
+        ready: impl FnOnce(&Bridge, &At, Piece, Rc<Redraw>, &mut App) + 'static,
     ) {
         let Some(card) = at.surface.instance.as_deref().and_then(|id| id.strip_prefix("desktop/")) else { return };
         let original = desktop.entity_id();
         let me = self.me.clone();
         let target = at.clone();
+        let current = Rc::downgrade(&redraw);
         let pending = Desktop::confirm_shown(desktop, card, cx, move |piece, cx| {
+            let Some(redraw) = current.upgrade() else { return };
             let Some(bridge) = me.upgrade() else { return };
             bridge.refresh.borrow_mut().resume.waiting.remove(&target);
             let Some(mut piece) = piece else { return };
@@ -76,63 +81,50 @@ impl Bridge {
                 && target.surface.instance.as_deref() == Some(&*piece.id)
                 && bridge.faces.borrow().showing().any(|shown| *shown == piece)
             {
-                ready(&bridge, &target, piece, cx);
+                ready(&bridge, &target, piece, redraw, cx);
             }
         });
-        if let Some(pending) = pending {
-            self.refresh.borrow_mut().resume.waiting.insert(at, pending);
+        if let Some(work) = pending {
+            self.refresh.borrow_mut().resume.waiting.insert(at, Pending { redraw, _work: work });
         }
     }
 
-    fn resume_piece(&self, at: &At, piece: Piece, manifest: &Arc<Manifest>, since: u64, cx: &mut App) {
+    fn resume_piece(&self, at: &At, piece: Piece, redraw: Rc<Redraw>, cx: &mut App) {
         let Some(desktop) = self.desktop() else { return };
         let Some(card) = piece.id.strip_prefix("desktop/") else { return };
         let Some(window) = desktop.read(cx).window_of(card) else { return };
         let original = desktop.entity_id();
         let Some(kernel) = self.kernel() else { return };
         let Some(owner) = installed(&kernel, at) else { return };
-        if owner.since != since || owner.matches_manifest(manifest) != Some(true)
-            || owner.declares_widget(&at.surface.id) != Some(true)
-        {
+        if !redraw.matches(&owner) || owner.declares_widget(&at.surface.id) != Some(true) {
             return;
         }
         let Some(receipt) = kernel.visible_for(&at.plugin, &owner, at.surface.clone(), true) else { return };
         let me = self.me.clone();
         let target = at.clone();
+        let current = Rc::downgrade(&redraw);
         let task = cx.spawn(async move |cx| {
             let result = receipt.await;
+            let Some(redraw) = current.upgrade() else { return };
             let Some(bridge) = me.upgrade() else { return };
             bridge.refresh.borrow_mut().resume.receipts.remove(&target);
-            if !matches!(result, Ok(Status::Running)) || bridge.recovery.closed() {
-                return;
+            if bridge.recovery.closed() { return; }
+            match result {
+                Ok(Status::Running) => {}
+                Ok(Status::Idle | Status::Starting) if redraw.requested_while_running() => {}
+                _ => return,
             }
             cx.update(|cx| {
                 let Some(desktop) = bridge.desktop().filter(|now| now.entity_id() == original) else { return };
-                bridge.confirm_resume(&desktop, target, cx, move |bridge, at, now, cx| {
-                    if piece == now && let Some(card) = now.id.strip_prefix("desktop/")
+                bridge.confirm_resume(&desktop, target, redraw, cx, move |bridge, at, now, redraw, cx| {
+                    if let Some(card) = now.id.strip_prefix("desktop/")
                         && bridge.desktop_window(card, cx) == Some(window)
                     {
-                        bridge.draw_resumed(at, now, owner, cx);
+                        bridge.draw_resumed(at, now, owner, &redraw, cx);
                     }
                 });
             });
         });
-        self.refresh.borrow_mut().resume.receipts.insert(at.clone(), task);
-    }
-
-    fn draw_resumed(&self, at: &At, piece: Piece, owner: PluginState, cx: &mut App) {
-        let drawing = self.refresh.borrow().flights.get(at).and_then(Flight::latest_owner)
-            .is_some_and(|queued| queued.same_package(&owner) == Some(true));
-        if self.face(at).is_some() || self.failed.borrow().contains(at) || drawing {
-            return;
-        }
-        let Some(kernel) = self.kernel() else { return };
-        let Some(now) = matching_install(&kernel, at, &owner) else { return };
-        if now.since != owner.since || now.update_pending || now.status != Some(Status::Running) { return; }
-        let widget = self.context_for(&piece, cx);
-        let frame = Frame::new(piece.room.width as u32, piece.room.height as u32, is_dark(cx));
-        let request = Request { frame, widget: Some((piece, Box::new(widget))), escaped: 0, retry: false };
-        let job = Queued { owner: Arc::new(owner), request, manual: false };
-        self.schedule_draw(kernel, at.clone(), job, cx);
+        self.refresh.borrow_mut().resume.receipts.insert(at.clone(), Pending { redraw, _work: task });
     }
 }

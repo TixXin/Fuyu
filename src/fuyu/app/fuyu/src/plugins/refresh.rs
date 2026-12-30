@@ -212,6 +212,9 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         if self.recovery.closed() { return; }
         let Some(job) = Queued::capture(&kernel, &at, request, manual) else { return };
+        if job.request.widget.is_some() && self.refresh.borrow_mut().defer_redraw(&at, &job.owner) {
+            return;
+        }
         self.schedule_draw(kernel, at, job, cx);
     }
 
