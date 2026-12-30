@@ -162,6 +162,15 @@ fn cancel_latest(button: Entity<Pressing>, window: &mut Window, cx: &mut App) {
     cx.stop_propagation();
 }
 
+pub fn cancel_latest_confirmation(window: &mut Window, cx: &mut App) -> bool {
+    let Some(button) = within(window, cx, |room| room.latest(cx)).flatten() else {
+        return false;
+    };
+    within(window, cx, |room| room.asking.pop());
+    button.update(cx, Pressing::cancel);
+    true
+}
+
 pub(crate) fn try_cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
         return false;
