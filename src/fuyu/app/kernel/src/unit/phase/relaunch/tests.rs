@@ -600,7 +600,13 @@ async fn a_hunt_blocks_recovery_before_the_pause_receipt_and_resumes_the_same_pa
         rig.choice(None, false);
         assert!(switch(&rig.world, ID).paused());
         assert_eq!(kernel.status(ID), Some(Status::Off { why: Some(Why::Paused) }));
-        kernel.end_hunt().await.unwrap();
+        let release = async {
+            let released = receive(&mut rig.rx).await;
+            assert!(matches!(released, Msg::Released(_)));
+            rig.unit.hear(released).await;
+        };
+        let (ended, ()) = tokio::join!(kernel.end_hunt(), release);
+        ended.unwrap();
         rig.consume_on().await;
         rig.counts(4, 2, 1, 1);
         assert_eq!(switch(&rig.world, ID), before);
