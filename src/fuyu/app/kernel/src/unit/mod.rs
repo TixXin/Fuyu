@@ -10,6 +10,7 @@ mod render_owner;
 mod settings_action;
 mod settings_press;
 mod trail_press;
+mod visibility;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
@@ -125,6 +126,7 @@ pub(crate) enum Msg {
         surface: Surface,
         visible: bool,
     },
+    VisibleFor(visibility::Visibility, Told<Status>),
     Delivery {
         surface: Surface,
         revision: u64,
@@ -567,16 +569,11 @@ impl Unit {
                 }
             }
             Msg::Visible { surface, visible } => {
-                self.unopened &= !visible;
-                let changed = if visible {
-                    self.visible.insert(surface.clone())
-                } else {
-                    self.visible.remove(&surface)
-                };
-                if changed && (visible || self.copy.is_some()) {
+                if self.mark_visible(&surface, visible) {
                     self.look(surface, visible);
                 }
             }
+            Msg::VisibleFor(change, reply) => self.receive_visibility(change, reply),
             Msg::Settings(settings) => {
                 self.cancel_options(|query| query.values.iter().any(|(k, v)| settings.get(k) != Some(v)));
                 self.settings.clone_from(&settings);
