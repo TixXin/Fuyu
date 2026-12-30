@@ -2,10 +2,10 @@ use std::{sync::Arc, time::Duration};
 
 use app_kit::desk_card::Wall;
 use app_shell_core::settings::{LookSettings, Material, Side};
-use app_shell_native::wallpaper::{self, Picture};
-use gpui::{AppContext, Context, ImageFrame, RenderImage, Task};
+use app_shell_native::wallpaper::{self, Fit, Picture};
+use gpui::{AppContext, Context, ImageFrame, RenderImage, Task, Window};
 
-use super::{LONGEST, Stage};
+use super::{BARE, LEAST_ACROSS, MOST_ACROSS, NARROWEST, Stage, TALLEST, WIDEST};
 use crate::fresh::{FreshSettings, pages, try_update::TryUpdate};
 
 pub(super) fn effective_material(look: &LookSettings, side: Side) -> Material {
@@ -15,6 +15,24 @@ pub(super) fn effective_material(look: &LookSettings, side: Side) -> Material {
         Side::Peek => seen.peek.map_or(seen.material, |worn| worn.material),
         Side::Open => seen.material,
     }
+}
+
+pub(super) fn across(window: &Window) -> u32 {
+    let shown = WIDEST * f32::from(window.rem_size()) / 16.0 * window.scale_factor();
+    shown.clamp(LEAST_ACROSS, MOST_ACROSS).round() as u32
+}
+
+fn covering(across: u32) -> Fit {
+    Fit::Cover { width: across, height: (across as f32 * TALLEST / WIDEST) as u32, shapes: (NARROWEST, WIDEST / BARE) }
+}
+
+fn edge_within(edge: u32, longest: u32, whole: u32) -> u32 {
+    let share = f64::from(longest) / f64::from(whole.max(longest).max(1));
+    ((f64::from(edge) * share).round() as u32).clamp(1, longest.max(1))
+}
+
+fn is_heavy(material: Material) -> bool {
+    material == Material::Liquid
 }
 
 fn drawn_pattern() -> Option<Picture> {
@@ -62,22 +80,32 @@ fn drawn_pattern() -> Option<Picture> {
             bgra.push(u8::MAX);
         }
     }
-    Some(Picture { width, height, bgra })
+    Some(Picture { width, height, whole: width, bgra })
 }
 
 fn image(picture: Picture) -> Option<Arc<RenderImage>> {
-    let Picture { width, height, bgra } = picture;
+    let Picture { width, height, bgra, .. } = picture;
     let frame = ImageFrame::from_bgra(width, height, bgra, Duration::ZERO).ok()?;
     Some(Arc::new(RenderImage::from_frames([frame])))
 }
 
 impl Stage {
-    pub(super) fn wallpaper(cx: &mut Context<FreshSettings>) -> Task<()> {
+    pub(super) fn wallpaper(across: u32, cx: &mut Context<FreshSettings>) -> Task<()> {
         let file = wallpaper::file();
         cx.spawn(async move |this, cx| {
-            let wall = cx.background_spawn(async move { image(wallpaper::read(&file?, LONGEST)?) }).await;
+            let read = cx.background_spawn(async move {
+                let picture = wallpaper::read(&file?, covering(across))?;
+                Some((picture.whole, image(picture)?))
+            }).await;
             this.try_update(cx, |this: &mut FreshSettings, cx| {
-                this.stage.wall = wall.map_or(Wall::Drawn, Wall::Picture);
+                if let Some((whole, wall)) = read {
+                    this.stage.wall_whole = whole;
+                    if let Wall::Picture(old) = std::mem::replace(&mut this.stage.wall, Wall::Picture(wall)) {
+                        cx.drop_image(old, None);
+                    }
+                } else if matches!(this.stage.wall, Wall::Coming) {
+                    this.stage.wall = Wall::Drawn;
+                }
                 cx.notify();
             });
         })
@@ -111,6 +139,40 @@ impl Stage {
 }
 
 impl FreshSettings {
+    pub(super) fn sharpen_wall(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let across = across(window);
+        if across > self.stage.wall_across && matches!(self.stage.wall, Wall::Picture(_)) {
+            self.stage.wall_across = across;
+            self.stage._reading = Stage::wallpaper(across, cx);
+        }
+    }
+
+    fn shows_every_mist(&self) -> bool {
+        matches!(self.at.as_ref(), pages::MATERIAL | pages::FADE | crate::pages::LOOK)
+    }
+
+    pub(super) fn rest_backdrop(&mut self, cx: &mut Context<Self>) {
+        let mut gone = Vec::new();
+        if self.stage.backdrop != 3 && self.stage.wall_picture().is_some() {
+            gone.extend(self.stage.pattern.take());
+            gone.extend(self.stage.pattern_mists.drain(..).map(|(_, image)| image));
+        }
+        if !self.shows_every_mist() && self.stage.mists.iter().any(|(material, _)| is_heavy(*material)) {
+            let look = self.picture_look();
+            let worn = [Side::Closed, Side::Peek, Side::Open].map(|side| effective_material(&look, side));
+            let unworn = self.stage.mists.extract_if(.., |(material, _)| is_heavy(*material) && !worn.contains(material));
+            gone.extend(unworn.map(|(_, image)| image));
+        }
+        let is_seen = pages::is_tab(&self.at);
+        if std::mem::replace(&mut self.stage.was_seen, is_seen) && !is_seen {
+            let mists = self.stage.mists.iter().map(|(_, image)| Arc::clone(image));
+            gone.extend(self.stage.wall_picture().into_iter().chain(mists));
+        }
+        for image in gone {
+            cx.drop_image(image, None);
+        }
+    }
+
     pub(super) fn prepare_mist(&mut self, cx: &mut Context<Self>) {
         if matches!(self.stage.backdrop, 1 | 2) {
             return;
@@ -121,7 +183,7 @@ impl FreshSettings {
             return;
         }
         let selected = effective_material(&self.picture_look(), self.side_shown());
-        let show_all = matches!(self.at.as_ref(), pages::MATERIAL | pages::FADE | crate::pages::LOOK);
+        let show_all = self.shows_every_mist();
         let already = |one| {
             if is_pattern {
                 self.stage.pattern_mists.iter().any(|(m, _)| *m == one)
@@ -136,24 +198,26 @@ impl FreshSettings {
             return;
         }
         let need_pattern = is_pattern && self.stage.pattern.is_none();
+        let whole = if is_pattern { 0 } else { self.stage.wall_whole };
         let task = cx.spawn(async move |this, cx| {
             let made = cx.background_spawn(async move {
-                let (pattern, raw) = if is_pattern {
-                    let pattern = need_pattern.then(drawn_pattern).flatten().and_then(image);
-                    (pattern, drawn_pattern()?)
-                } else {
-                    let wall = wall?;
-                    let size = wall.size(0);
-                    (None, Picture { width: size.width.into(), height: size.height.into(), bgra: wall.as_bytes(0)?.to_vec() })
+                let drawn = if is_pattern { Some(drawn_pattern()?) } else { None };
+                let (size, bgra): ((u32, u32), &[u8]) = match (&drawn, &wall) {
+                    (Some(drawn), _) => ((drawn.width, drawn.height), drawn.bgra.as_slice()),
+                    (None, Some(wall)) => {
+                        let size = wall.size(0);
+                        ((size.width.into(), size.height.into()), wall.as_bytes(0)?)
+                    }
+                    (None, None) => return None,
                 };
-                let small = |edge: u32| raw.enlarged(edge.min(raw.width.max(raw.height)));
+                let small = |edge: u32| Picture::resized(bgra, size, edge_within(edge, size.0.max(size.1), whole));
                 let mist = image(match material {
-                    Material::Matte => small(320_u32).misted(12, 1.2).enlarged(1280),
+                    Material::Matte => small(320).misted(12, 1.2).enlarged(640),
                     Material::Frosted => small(480).misted(6, 1.5),
                     Material::Liquid => small(1600).misted(1, 1.2),
                     _ => return None,
                 })?;
-                Some((pattern, mist))
+                Some((drawn.filter(|_| need_pattern).and_then(image), mist))
             }).await;
             if let Some((pattern, mist)) = made {
                 this.try_update(cx, |this, cx| {
@@ -187,5 +251,26 @@ impl FreshSettings {
             }
         });
         self.stage.processing = Some(((is_pattern, material), task));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fresh::home::SHORTEST;
+
+    #[test]
+    fn a_mist_is_as_soft_on_a_cut_wallpaper_as_on_the_whole_one() {
+        assert_eq!(edge_within(320, 1840, 1840), 320);
+        assert_eq!(edge_within(1600, 1840, 3680), 800);
+        assert_eq!(edge_within(480, 440, 0), 440);
+        assert_eq!(edge_within(320, 0, 0), 1);
+    }
+
+    #[test]
+    fn the_wallpaper_keeps_every_shape_the_page_may_show() {
+        let Fit::Cover { width, height, shapes: (narrowest, widest) } = covering(1840) else { panic!("the page is covered") };
+        assert_eq!((width, height), (1840, 600));
+        assert!(narrowest <= 1.35 && widest >= WIDEST / SHORTEST);
     }
 }
