@@ -119,6 +119,7 @@ pub(crate) enum Msg {
         seal: String,
         origin: Option<ActOrigin>,
     },
+    TrailPress(trail_press::TrailPress, Told<crate::AnswerOutcome>),
     HoverPress(hover_press::HoverPress, Told<crate::AnswerOutcome>),
     BannerAnswer(crate::board::PendingAnswer),
     LineExpired(crate::board::LineExpiry),
@@ -537,6 +538,9 @@ impl Unit {
                 self.user_at = Some(Instant::now());
                 self.unopened = false;
                 self.user(surface, act, seal, origin);
+            }
+            Msg::TrailPress(press, reply) => {
+                let _ = reply.send(self.enqueue_trail(press));
             }
             Msg::HoverPress(press, reply) => {
                 let _ = reply.send(self.enqueue_hover(press));

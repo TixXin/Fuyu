@@ -6,6 +6,8 @@ use tokio::{sync::oneshot, time::{Duration, Instant, advance}};
 use crate::{Kernel, Package, PluginRecord, PluginState, Running, Why, lock};
 use crate::unit::{Msg, Phase, Status, Unit, pump::tests::setup};
 
+mod admit;
+
 fn selected(kernel: &Kernel, unit: &Unit) -> PluginState {
     let Some(PluginRecord::Installed(state)) = kernel.plugin_states().remove(&*unit.id) else { panic!() };
     state
