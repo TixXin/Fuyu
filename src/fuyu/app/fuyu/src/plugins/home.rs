@@ -3,6 +3,8 @@ mod adjust;
 mod adjust_button;
 mod drop_files;
 mod menu_source;
+#[cfg(test)]
+mod motion_tests;
 mod reveal;
 mod save;
 
@@ -229,6 +231,7 @@ impl Bridge {
     #[cfg_attr(test, allow(dead_code))]
     pub fn begin_home(&self, send: impl Fn(Action) + 'static, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let mut home = self.new_home(window, cx);
+        island.bind_home_motion(&home.board, cx);
         home.board.update(cx, |board, _| board.on_welcome(send));
         home.may_open_welcome = true;
         *self.home.borrow_mut() = Some(home);
@@ -252,7 +255,8 @@ impl Bridge {
     pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Kept { layout, old, done, store } = kept;
         let mut home = self.home.take().unwrap_or_else(|| self.new_home(window, cx));
-        if !home.chosen {
+        island.bind_home_motion(&home.board, cx);
+        if !home.chosen && (!home.save.ready() || !home.board.read(cx).is_editing()) {
             home.chosen = layout.is_some();
             home.old = old;
             home.board.update(cx, |board, cx| board.set_layout(layout.unwrap_or_default(), cx));
