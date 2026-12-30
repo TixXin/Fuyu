@@ -15,6 +15,9 @@ use crate::{Facts, IslandEdit, IslandError, IslandSnapshot, Word, fresh::known::
 
 pub(in crate::fresh) use editor::changed_rows;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Default)]
 pub(super) struct State {
     revision: Cell<u64>,
@@ -89,9 +92,6 @@ pub(in crate::fresh) fn in_sidebar(id: &str) -> bool {
 }
 
 fn raw(snapshot: &IslandSnapshot) -> Result<&Json, IslandError> {
-    if snapshot.trouble.is_some() {
-        return Err(IslandError::Unavailable);
-    }
     let raw = snapshot.raw.as_ref().map_err(Clone::clone)?;
     if !raw.is_object() || raw.get("gestures").is_some_and(|part| !part.is_object()) {
         return Err(IslandError::Invalid);

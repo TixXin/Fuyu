@@ -247,7 +247,7 @@ impl FreshSettings {
                 }
                 this.known.island.wheel_switch = snapshot.shown.wheel_switch;
                 this.known.island.wheel_modifier = snapshot.shown.wheel_modifier;
-                if snapshot.trouble.is_none() && snapshot.raw.is_ok() {
+                if snapshot.raw.is_ok() {
                     this.known.island.gestures.clone_from(&snapshot.shown.gestures);
                 }
                 this.known.gestures = Some(Arc::new(snapshot));

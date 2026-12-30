@@ -5,7 +5,7 @@ use app_shell_core::bar::gestures::{BarGestures, Gesture};
 
 use super::{
     Conflict, Input, Invalid, IslandEdit, IslandError, IslandSettings, IslandSnapshot, Operation,
-    Unavailable, Value, fields,
+    Value, fields,
 };
 
 pub(crate) struct Snapshot<'a> {
@@ -15,12 +15,7 @@ pub(crate) struct Snapshot<'a> {
 
 impl<'a> From<&'a IslandSnapshot> for Snapshot<'a> {
     fn from(snapshot: &'a IslandSnapshot) -> Self {
-        let raw = if snapshot.trouble.is_some() {
-            Err(Unavailable)
-        } else {
-            snapshot.raw.as_ref().map_err(Clone::clone)
-        };
-        Self { raw, shown: &snapshot.shown.gestures }
+        Self { raw: snapshot.raw.as_ref().map_err(Clone::clone), shown: &snapshot.shown.gestures }
     }
 }
 
