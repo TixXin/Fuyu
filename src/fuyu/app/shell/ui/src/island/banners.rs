@@ -9,7 +9,7 @@ use app_shell_core::{
 use gpui::{Context, SharedString, Window};
 
 use super::{Island, now};
-use crate::host::{Deed, Notice};
+use crate::host::{AnswerCard, Deed, Notice};
 
 const KEPT_BANNERS: usize = 256;
 
@@ -133,6 +133,13 @@ impl Island {
     ) {
         if self.said_is(plugin, id) {
             return self.unsay(window, cx);
+        }
+        if self.window.get() != Some(window.window_handle())
+            && self.desk.banners().banner(plugin, id).is_some_and(|banner| {
+                banner.revision != 0 && banner.is_request() && self.host.plugin_banner(plugin)
+            })
+        {
+            return;
         }
         let told = self.desk.dismiss(plugin, id, now(cx));
         self.hear(told, cx);
@@ -346,38 +353,50 @@ impl Island {
 
     pub(super) fn hear(&mut self, told: Vec<Told>, cx: &mut Context<Self>) {
         for one in told {
-            let deed = match one {
+            match one {
                 Told::Shown(banner) => {
                     if self.draws_a_card() {
                         self.leaving = None;
                     }
                     self.listing = false;
-                    Deed::BannerShown {
+                    self.tell(Deed::BannerShown {
                         plugin: banner.plugin,
                         id: banner.id,
-                    }
+                    }, cx);
                 }
-                Told::Closed(banner, why) => {
-                    let at = self
-                        .notices
-                        .iter()
-                        .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
-                    self.lights.close(&banner, why);
-                    let gone = at.map(|at| self.notices.remove(at));
-                    if let Some(notice) = &gone {
-                        self.reminders.closed(&crate::banner::actions(notice), now(cx));
-                    }
-                    if self.shown.is_card(&banner) && self.face != super::Face::Bar {
-                        self.leaving = gone;
-                    }
-                    why_closed(banner.plugin, banner.id, why)
-                }
-            };
-            self.tell(deed, cx);
+                Told::Closed(banner, why) => self.close_banner(banner, why, cx),
+            }
         }
     }
-}
 
-fn why_closed(plugin: String, id: String, why: Closed) -> Deed {
-    Deed::BannerClosed { plugin, id, why }
+    fn close_banner(&mut self, banner: Banner, why: Closed, cx: &mut Context<Self>) {
+        let card = if why == Closed::Acted || self.picture.is_some() {
+            None
+        } else {
+            AnswerCard::new(self.host.as_ref(), &banner)
+        };
+        let at = self.notices.iter().position(|notice| notice.banner.is(&banner.plugin, &banner.id));
+        if let Some(card) = &card
+            && (at.is_none_or(|at| !card.matches(&self.notices[at].banner))
+                || self.desk.banners().banner(card.plugin(), card.id()).is_some())
+        {
+            return;
+        }
+        self.lights.close(&banner, why);
+        let mut gone = at.map(|at| self.notices.remove(at));
+        if let Some(notice) = &gone {
+            self.reminders.closed(&crate::banner::actions(notice), now(cx));
+        }
+        if self.shown.is_card(&banner) && self.face != super::Face::Bar {
+            if card.is_some() && let Some(notice) = &mut gone {
+                notice.banner.has_view = false;
+            }
+            self.leaving = gone;
+        }
+        if let Some(card) = card {
+            self.host.request_closed(&card, why, cx);
+        } else {
+            self.tell(Deed::BannerClosed { plugin: banner.plugin, id: banner.id, why }, cx);
+        }
+    }
 }
