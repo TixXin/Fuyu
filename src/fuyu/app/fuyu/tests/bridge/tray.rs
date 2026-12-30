@@ -260,8 +260,18 @@ fn install_pages(rig: &Rig, plugin: &str, script: &str, node: bool, points: &str
     if node {
         std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
     }
+    let before = fake::lock(&rig.world.fakes.heard).len();
     rig.runtime.block_on(rig.world.kernel.install(folder, false, Patience::User)).unwrap();
     rig.runtime.block_on(rig.world.up(plugin));
+    forget_first_looks(rig, before);
+}
+
+fn forget_first_looks(rig: &Rig, before: usize) {
+    let mut at = 0;
+    fake::lock(&rig.world.fakes.heard).retain(|(_, text)| {
+        at += 1;
+        at <= before || !matches!(serde_json::from_str::<Inbound>(text), Ok(Inbound::Render { .. }))
+    });
 }
 
 struct Arrivals {
