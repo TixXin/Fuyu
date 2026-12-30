@@ -1,5 +1,6 @@
 //! `countdowns/v1`: the user's countdown dates and anniversaries with precomputed day deltas,
-//! provided by the countdown plugin.
+//! meant for the countdown plugin to provide. No plugin provides it yet, so outside tests every call
+//! fails with `not-ready`.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

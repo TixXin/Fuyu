@@ -1,5 +1,6 @@
-//! `world-clocks/v1`: the user's configured world clock cities and display format, provided by
-//! the world clock plugin.
+//! `world-clocks/v1`: the user's configured world clock cities and display format, meant for
+//! the world clock plugin to provide. No plugin provides it yet, so outside tests every call fails
+//! with `not-ready`.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

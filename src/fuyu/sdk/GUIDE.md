@@ -1957,7 +1957,7 @@ AI 会话契约在 `fuyu-contracts-agents`（清单写 `agents.transcript/v1`、
 
 ### 计时、番茄钟、倒数日和世界时钟
 
-四个共享契约都在 `fuyu-contracts-planner`（`Cargo.toml` 加 `fuyu-contracts-planner = { path = "<sdk>/contracts/planner" }`，清单 `uses` 按需写服务名）。Windows 和 macOS 共用同一套契约，没有不支持的平台；运行期需装有并启用提供对应服务的插件，否则调用回 `not-ready`。
+四个共享契约都在 `fuyu-contracts-planner`（`Cargo.toml` 加 `fuyu-contracts-planner = { path = "<sdk>/contracts/planner" }`，清单 `uses` 按需写服务名）。Windows 和 macOS 共用同一套契约，没有不支持的平台；运行期需装有并启用提供对应服务的插件，否则调用回 `not-ready`。**目前还没有任何插件提供这四个服务**：契约和假实现可以用来写代码和测试，装到主程序里调用只会一直回 `not-ready`。
 
 | 服务 | 模块与契约 | 调用与事件 | 假实现 |
 |---|---|---|---|
