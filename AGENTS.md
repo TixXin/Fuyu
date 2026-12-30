@@ -2,7 +2,7 @@
 
 本文件是仓库总规则，面向 AI 编程代理与协作者。规则按目录就近生效（冲突时以子目录为准）：
 
-- 修改 `src/fuyu/`（纯 Rust 新版）先读 [src/fuyu/AGENTS.md](src/fuyu/AGENTS.md)，改 `src/fuyu/app/` 再读 [src/fuyu/app/AGENTS.md](src/fuyu/app/AGENTS.md)。
+- 修改 `src/fuyu/`（纯 Rust 新版）先加载 `fuyu-next` skill、读 [src/fuyu/AGENTS.md](src/fuyu/AGENTS.md)，改 `src/fuyu/app/` 再读 [src/fuyu/app/AGENTS.md](src/fuyu/app/AGENTS.md)。
 - 修改 `src/desktop/ui/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src/desktop/tauri/` 先读 [src/desktop/tauri/AGENTS.md](src/desktop/tauri/AGENTS.md)。`src/website/`（官网）、`src/mobile/`（手机 App）、`src/video/`（宣传视频）、`src/bot/`（QQ 机器人插件）是独立应用，只守本文件；颜色、动效、多语言、无障碍检查不扫它们（`scripts/check/app-dirs.mjs`）。
 - 目标架构、窗口清单与目录细节见 [docs/architecture/overview.md](docs/architecture/overview.md)。
 - 做 `docs/tasks` 任务或处理 issue：先读 [docs/tasks/README.md](docs/tasks/README.md) 并加载 `fuyu-task` skill。

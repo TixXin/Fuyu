@@ -4,7 +4,8 @@ description: >
   ALWAYS invoke BEFORE creating, editing, testing, or debugging an official v3 plugin under
   plugins/v3/official/ (including a small fix, UI tweak, setting addition, or screenshot refresh).
   Do NOT edit files in plugins/v3/official/ without loading this skill first. Do NOT invoke for
-  built-in features under src/desktop/ui/features/, frozen v2 market files under plugins/packages/, or
+  built-in features under src/desktop/ui/features/, the Rust plugins of Fuyu Next under
+  src/fuyu/plugins/ (fuyu-next), frozen v2 market files under plugins/packages/, or
   plugin host/SDK work under packages/.
   触发：开发官方插件、改天气插件、完善插件、加个官方插件、插件在 dev 没更新、热重载官方插件、插件截图、官方插件发版准备、上架官方插件、自动上架插件。
 ---

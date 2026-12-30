@@ -10,7 +10,7 @@
 | `shell/*`、`market/`、`migrate/`、`sandbox/`、`system/all/` | `kernel/` 的接口 |
 | `kernel/` | 没有，只引 `sdk/` |
 | `shell/*` → `render/` → `kit/` | 画面单独一条链；`render` 在 `app/` 里只引 `kit`，`kit` 只认识 GPUI |
-| `system/<组>/` | `sdk/system/` 和排在下面的组：`base` < `data`、`net`、`machine` < `desktop` < `input`、`integration`、`image`、`sound` < `capture` |
+| `system/<组>/` | `sdk/system/` 和排在下面的组：`base` < `data`、`net`、`machine`、`relay` < `desktop` < `input`、`integration`、`image`、`sound` < `capture`；`relay` 另可引 `sdk/relay` |
 
 - 直接用系统能力的只有 `shell/native/`、`market/`、`migrate/`、`system/all/` 和入口。
 - GPUI 只许 `kit/`、`render/`、`shell/ui/`、`shell/settings/` 和入口用。`shell/native/` 不碰，所以选文件的系统窗口放 `shell/ui/`。
@@ -20,16 +20,37 @@
 ## 写法
 
 - 界面线程不读文件、不联网、不等插件。
-- `unsafe` 只许在 `win.rs`、`mac.rs`。
+- `unsafe` 只许在 `win.rs`、`mac.rs` 和同名文件夹。
 - 没有全局变量，状态放进能力自己的对象里。
 - 谁开的归谁：插件停用，它起的程序、监听、快捷键、防睡眠、录屏一起收掉。
 - 系统能力在后台线程跑，不依赖 GPUI；非主线程不可的事，由外壳递一个「到主线程去做」的入口进来。
 - 能在任何系统上判断的逻辑写进 `shell/core/`，Windows 上就能测；`mac.rs` 只剩调系统接口。
 
+## 界面和输入
+
+- **先找现成组件**（用户定）：写界面前查 `kit/README.md` 的表，有就用。没有、别的页面也用得上的，当场在 `kit/` 建，照它的「加一个组件」登记。写在某一页里，下一页又会重写一遍。
+- **点按、确认、撤销认画面当时那一份**：把画出它的那次安装、那张卡的修订、按下的时刻一起带走，执行时对不上就作废，不按 id 或序号重新找目标。排队期间插件会换版，列表会重排。
+- **锁忙不等于过期**：收用户的点按和输入时 `try_lock` 失败，不能悄悄丢。挪到后台等锁，或者回「没排上」，让界面能再按一次。
+- **重画不盖没交出去的字**：正在编辑、还在等停顿的草稿留着，绑到新的动作上；那个值真的变了才换。插件常把版本号写进动作里，一重画动作就变了。
+- **存好了才算数**：收到写盘结果才显示改好、才给撤销。回执按请求对号，晚到的旧回执不盖后来的改动。撤销前核对现在的值还是当时写进去的那个，别的窗口可能改过。
+- **异步回来时页面可能没了**：失败照样要报，写明是哪个插件，成功可以不说。`WeakEntity` 更新不到，要分清是关了还是丢了，不一律 `.ok()`，写法照 `shell/settings/src/fresh/try_update.rs`。
+- **关窗和退出先排空**：没失焦的草稿和排着队的写都交完，再关 `Engine`，要有时限。重新打开的窗口等上一次写完再读盘，不然读到旧值。
+- **按到一半的状态**（按住、等确认）在失焦、窗口藏起、换屏时清掉，写法照 `shell/ui/src/island/events/header_blank.rs`。岛和小窗多半是藏起来，实体还在，不清就留到下次打开。
+- **GPUI 的三个坑**：在实体自己的 `update` 里再 `update` 它会直接 panic，改用 `cx.defer`；`notify` 会让上层一起重画，拆子实体省不了，一直在变的值绑 `kit` 的 `Live`；有焦点的元素 `on_click` 已经管回车和空格，`on_key_down` 里再管就触发两次。
+
 ## 加一项系统能力
 
 先过三问：是系统接口或重计算吗、名字里没有业务词吗、别的插件用得上吗。有一个答不上来就放进插件。共用规矩（大块数据、订阅、错误码、取消和时限）在 `docs/architecture/rust-rewrite/system-capabilities.md`「所有能力共用的规矩」。先写 `sdk/system/<组>/` 的契约和假实现，再写这里。
 
-## Mac
+## 画面和内存
 
-改了 `mac.rs`、`mac/`，Windows 上编不到：推上去后看 CI 的 `next-app-macos`，红了自己修。
+加窗口、轮询、图片、缓存或常驻线程前加载 `fuyu-next-memory` skill。每处都要守的四条：
+
+- **没变化不 `cx.notify()`**：定时看一眼的代码先比再画。空画一次不涨堆，却让几十 MB 显卡内存一直还不回去。
+- **看不见就放掉**：窗口藏起来按时销毁，图片按显示大小解，换掉时 `cx.drop_image`。窗口按像素占内存，透明的地方一样算。
+- **会换新键的表和带正文的队列要有上限和删除口**，按总字节算，不只按条数。无界通道、不限线程的 runtime、进程级缓存由 `check-next-memory.mjs` 拦。
+- **大文件流式处理**：比较、验签、解包一次一块，不把整份读进内存。
+
+## 两个系统
+
+`win.rs`、`mac.rs` 和同名文件夹只在自己的系统上编得到，本机编过只算一半。汇报里写明哪一半没编过；推手推上去后 CI 的 `next-app` 编 Windows，`next-app-macos` 编 Mac，红了自己修。只有一个系统用到的 `use` 和函数也要带 `#[cfg]`，不然另一边当没用到的代码报错。

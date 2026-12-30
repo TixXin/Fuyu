@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,6 +10,10 @@ const GPUI_ALLOWED = ["app/kit", "app/render", "app/shell/ui", "app/shell/settin
 const UI_WITHOUT_LITERALS = ["app/render", "app/shell/ui", "app/shell/settings"];
 const PLUGIN_NAMES_ALLOWED = ["app/packaging/", "app/migrate/", "app/tests/"];
 const OUTSIDE_ALLOWED = "docs/releases/";
+const UNSAFE = /\bunsafe\s*(?:\{|(?:fn|impl|extern|trait)\b)/;
+const UNSAFE_ALLOWED = /\/(?:win|mac|tests)(?:\.rs$|\/)/;
+const UNSAFE_LEFT = ["app/fuyu/src/goodbye.rs", "app/system/input/src/wheel.rs", "app/system/net/src/sockets.rs"];
+const NODE_KIT = `${NEXT_DIR}/sdk/node/scripts/generate.mjs`;
 const REQUIRED_METADATA = ["id", "title", "summary", "icon", "categories"];
 export const WASM_LIMIT = 1024 * 1024;
 export const SMALL_WASM_LIMIT = 600 * 1024;
@@ -130,6 +135,9 @@ export function sourceProblems(file, text, { packageDir, plugins }) {
     for (const plugin of plugins) if (text.includes(`"@fuyu/${plugin}"`)) problems.push(`${file}: 主程序里不许出现插件名 @fuyu/${plugin}`);
   }
   if (rel.startsWith("plugins/") && /\bunsafe\b/.test(text)) problems.push(`${file}: 插件不许写 unsafe`);
+  if (rel.startsWith("app/") && !UNSAFE_ALLOWED.test(file) && UNSAFE.test(text) !== UNSAFE_LEFT.includes(rel)) {
+    problems.push(UNSAFE_LEFT.includes(rel) ? `${file}: 已经没有 unsafe，把它从 UNSAFE_LEFT 里删掉` : `${file}: unsafe 只许写在 win.rs、mac.rs 或同名文件夹里`);
+  }
   if (UI_WITHOUT_LITERALS.some((dir) => rel.startsWith(`${dir}/`))) {
     if (/\b(?:rgb|rgba|hsla)\s*\(\s*(?:0x|\d)|"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?"/.test(text)) problems.push(`${file}: 颜色值只写在 kit 里`);
     if (/from_millis\s*\(\s*\d/.test(text)) problems.push(`${file}: 毫秒数只写在 kit 里`);
@@ -164,6 +172,14 @@ function rustFiles(root, dir) {
   });
 }
 
+export function nodeKitProblems(root) {
+  if (!existsSync(join(root, NODE_KIT))) return [];
+  const { status, stderr } = spawnSync(process.execPath, [join(root, NODE_KIT), "--check"], { encoding: "utf8" });
+  if (status === 0) return [];
+  const why = /^Error: (.+)$/m.exec(stderr ?? "")?.[1] ?? "没跑成";
+  return [`${NODE_KIT}: ${why}。契约改了，Node 开发包要跟着重新生成：node ${NODE_KIT}`];
+}
+
 export function checkCrates(root) {
   const [desktop, next, app] = RUST_WORKSPACES;
   const top = readManifest(root, next.manifest);
@@ -181,6 +197,7 @@ export function checkCrates(root) {
     problems.push(...sourceProblems(file, readFileSync(join(root, file), "utf8"), { packageDir, plugins: pluginIds }));
   }
   for (const found of plugins) problems.push(...pluginProblems(root, found));
+  problems.push(...nodeKitProblems(root));
   return { checked: packages.length, problems };
 }
 
