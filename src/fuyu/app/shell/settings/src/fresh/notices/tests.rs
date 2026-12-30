@@ -575,6 +575,6 @@ fn notice_undo_history_is_capped_at_most_and_source_titles_are_localized() {
         ..Snapshot::default()
     };
     let target = Setting::Source(("@north/clock".into(), "ring".into()), Some(true));
-    assert_eq!(target.title(&snapshot, &raw, Lang::Zh).as_ref(), "闹铃");
-    assert_eq!(target.title(&snapshot, &raw, Lang::En).as_ref(), "Alarm");
+    assert_eq!(target.title(&snapshot, &raw, Lang::Zh).as_ref(), "时钟 · 闹铃");
+    assert_eq!(target.title(&snapshot, &raw, Lang::En).as_ref(), "Clock · Alarm");
 }
