@@ -1,0 +1,118 @@
+use std::{cell::Cell, rc::Rc};
+
+use gpui::{App, InteractiveElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, StatefulInteractiveElement, Styled, Window, accesskit, canvas};
+
+use crate::control::Press;
+
+pub(crate) trait Reached: StatefulInteractiveElement + ParentElement + Sized {
+    fn reached(self, act: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        let spot = Rc::new(Cell::new(None::<(Point<Pixels>, bool)>));
+        let seen = Rc::clone(&spot);
+        let read: Press = Rc::new(move |window, cx| match seen.get() {
+            Some((middle, true)) => click(middle, window, cx),
+            _ => act(window, cx),
+        });
+        #[cfg(test)]
+        let noted = Rc::clone(&read);
+        let watch = canvas(
+            move |bounds, window, _cx| {
+                let middle = bounds.center();
+                spot.set(Some((middle, window.content_mask().bounds.contains(&middle))));
+                #[cfg(test)]
+                crate::testing::Readers::note(middle, Rc::clone(&noted), _cx);
+            },
+            |_, (), _, _| {},
+        );
+        self.child(watch.absolute().top_0().left_0().size_full()).on_a11y_action(accesskit::Action::Click, move |_, window, cx| read(window, cx))
+    }
+}
+
+impl<E: StatefulInteractiveElement + ParentElement + InteractiveElement> Reached for E {}
+
+fn click(position: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    let button = MouseButton::Left;
+    let modifiers = Modifiers::default();
+    window.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }), cx);
+    window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count: 1 }), cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{InteractiveElement, ParentElement, Role, StatefulInteractiveElement, Styled, TestAppContext, div, px};
+
+    use crate::{
+        Opt,
+        button::Button,
+        choice::Choice,
+        side_nav::{NavItem, NavRail, NavSection, NavState, SideNav},
+        testing::{Log, Seen, show},
+        toggle::Toggle,
+    };
+
+    const PAGES: [&str; 8] = ["一", "二", "三", "四", "五", "六", "七", "八"];
+
+    fn pages() -> NavSection {
+        NavSection::new(PAGES.map(|name| NavItem::new(name, name)))
+    }
+
+    #[gpui::test]
+    fn a_reader_press_on_a_rail_item_scrolled_out_of_sight_picks_that_item(cx: &mut TestAppContext) {
+        let log = Log::default();
+        let heard = log.clone();
+        let cx = show(cx, move |_, _| {
+            let heard = heard.clone();
+            let rail = NavRail::new("rail", "一").section(pages()).foot(NavItem::new("退出", "退出")).on_pick(move |id, _, _| heard.add(id.to_string()));
+            div().w(px(60.0)).h(px(150.0)).child(rail)
+        });
+        for name in PAGES {
+            cx.reader_press(Role::Tab, name);
+            assert_eq!(log.take(), [name]);
+        }
+    }
+
+    #[gpui::test]
+    fn a_reader_press_on_a_nav_row_scrolled_out_of_sight_picks_that_row(cx: &mut TestAppContext) {
+        let log = Log::default();
+        let heard = log.clone();
+        let state = cx.update(|cx| {
+            use gpui::AppContext;
+            let state = cx.new(|cx| NavState::new("退出", cx));
+            cx.subscribe(&state, move |_, picked: &crate::side_nav::NavPicked, _| heard.add(picked.0.to_string())).detach();
+            state
+        });
+        let cx = show(cx, move |_, _| {
+            let nav = SideNav::new("nav", &state).section(pages()).foot(NavItem::new("退出", "退出"));
+            div().w(px(200.0)).h(px(150.0)).child(nav)
+        });
+        for name in PAGES.iter().rev().chain(&PAGES) {
+            cx.reader_press(Role::Tab, name);
+            assert_eq!(log.take(), [*name]);
+        }
+    }
+
+    #[gpui::test]
+    fn a_reader_press_on_a_control_under_the_footer_works_that_control_once(cx: &mut TestAppContext) {
+        let log = Log::default();
+        let heard = log.clone();
+        let cx = show(cx, move |_, _| {
+            let (button, toggle, choice, foot) = (heard.clone(), heard.clone(), heard.clone(), heard.clone());
+            let rows = div()
+                .id("rows")
+                .h(px(40.0))
+                .w_full()
+                .overflow_y_scroll()
+                .child(div().h(px(48.0)))
+                .child(Button::new("go", "执行").on_press(move |_, _| button.add("执行")))
+                .child(Toggle::new("on", "开关", false).on_change(move |_, _, _| toggle.add("开关")))
+                .child(Choice::new("pick", "样子", [Opt::new("a", "纯色")]).on_pick(move |_, _, _| choice.add("纯色")));
+            div().w(px(200.0)).flex().flex_col().child(rows).child(Button::new("quit", "退出").wide(true).on_press(move |_, _| foot.add("退出")))
+        });
+        for (role, name) in [(Role::Button, "执行"), (Role::Switch, "开关"), (Role::RadioButton, "纯色"), (Role::Button, "退出")] {
+            cx.reader_press(role, name);
+            assert_eq!(log.take(), [name]);
+        }
+        cx.wait(1_000);
+        cx.press(Role::Button, "退出");
+        assert_eq!(log.take(), ["退出"]);
+    }
+}
