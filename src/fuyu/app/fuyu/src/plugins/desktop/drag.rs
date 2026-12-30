@@ -1,3 +1,5 @@
+mod tree;
+
 use std::{rc::Weak, sync::{self, Arc}};
 
 use app_kernel::{Kernel, PluginRecord, PluginState, PluginStates, Status};
@@ -7,6 +9,7 @@ use futures::FutureExt;
 use gpui::EntityId;
 
 use super::{Bridge, super::pages::standing};
+use tree::Candidate;
 
 pub(super) type Guard = Box<dyn FnOnce(&str, (Home, Frame), (Home, Frame), &mut dyn FnMut() -> bool)>;
 
@@ -34,14 +37,16 @@ impl Origin {
         }
         match (&self.first, states.get(&card.plugin)) {
             (Some(first), Some(PluginRecord::Installed(last))) => {
-                first.same_package(last) == Some(true)
-                    && first.runtime == last.runtime && first.since == last.since
-                    && matches_card(last, &card.widget, self.shown)
+                same_install(first, last) && matches_card(last, &card.widget, self.shown)
             }
             (None, None) => true,
             _ => false,
         }
     }
+}
+
+fn same_install(first: &PluginState, last: &PluginState) -> bool {
+    first.same_package(last) == Some(true) && first.runtime == last.runtime && first.since == last.since
 }
 
 fn matches_card(owner: &PluginState, widget: &str, shown: Option<Standing>) -> bool {
@@ -67,30 +72,41 @@ pub(super) fn guard(
 ) -> Option<Guard> {
     let current = bridge.upgrade()?;
     let candidates = {
-        let desks = current.desktop.borrow();
+        let desks = current.desktop.try_borrow().ok()?;
         let desk = desks.as_ref().filter(|desk| desk.desktop.entity_id() == desktop)?;
         desk.state.candidates(plugin, widget)
     };
-    let kernel = current.kernel()?;
+    let kernel = current.kernel.try_borrow().ok()?.clone()?;
     let before = match kernel.plugin_states().remove(plugin) {
         Some(PluginRecord::Installed(owner)) if matches_card(&owner, widget, shown) => Some(owner),
         None if shown.is_none() => None,
         _ => return None,
     };
+    let candidates: Vec<_> = candidates.into_iter().filter_map(|(card, instance)| {
+        Candidate::capture(&current, desktop, card, instance, shown, before.as_ref())
+    }).collect();
+    if candidates.is_empty() {
+        return None;
+    }
     let original = Arc::downgrade(&kernel);
     let bridge = bridge.clone();
     Some(Box::new(move |id, from, to, put| {
         let Some(bridge) = bridge.upgrade() else { return };
-        let Some(kernel) = bridge.kernel() else { return };
-        let mut desks = bridge.desktop.borrow_mut();
-        let Some(desk) = desks.as_mut().filter(|desk| desk.desktop.entity_id() == desktop) else { return };
-        let mut matching = candidates.into_iter().filter(|(card, _)| card.id == id);
-        let Some((card, instance)) = matching.next() else { return };
-        if matching.next().is_some() || from == to {
+        let Some(kernel) = bridge.kernel.try_borrow().ok().and_then(|kernel| kernel.clone()) else { return };
+        let mut matching = candidates.into_iter().filter(|candidate| candidate.card.id == id);
+        let Some(candidate) = matching.next() else { return };
+        if matching.next().is_some() || from == to || !candidate.current(&bridge, desktop, before.as_ref()) {
             return;
         }
-        let origin = Origin { kernel: original, instance, first: before, shown };
-        if origin.guarded(&kernel, &card, put) {
+        let here = |desk: &super::Desk| desk.desktop.entity_id() == desktop;
+        if !bridge.desktop.try_borrow_mut().is_ok_and(|desk| desk.as_ref().is_some_and(here)) {
+            return;
+        }
+        let origin = Origin { kernel: original, instance: candidate.instance, first: before, shown };
+        if origin.guarded(&kernel, &candidate.card, put)
+            && let Ok(mut desks) = bridge.desktop.try_borrow_mut()
+            && let Some(desk) = desks.as_mut().filter(|desk| here(desk))
+        {
             desk.state.landed(id, from, to, origin);
         }
     }))
