@@ -17,7 +17,11 @@ mod words;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::BTreeMap, rc::Rc};
+use std::{
+    cell::Cell,
+    collections::BTreeMap,
+    rc::{Rc, Weak},
+};
 
 use app_kit::{
     Theme,
@@ -89,6 +93,7 @@ pub struct Board {
     mode: Mode,
     menu_for: Option<choices::Owner>,
     hand: Hand,
+    home_motion: Weak<Cell<bool>>,
     glides: Glides,
     spots: BTreeMap<String, Spot>,
     drawn_at: (f64, f64),
@@ -142,6 +147,7 @@ impl Board {
             mode,
             menu_for: None,
             hand: Hand::default(),
+            home_motion: Weak::new(),
             glides: Glides::default(),
             spots: BTreeMap::new(),
             drawn_at: (0.0, 0.0),
@@ -174,6 +180,8 @@ impl Board {
         };
         self.menu_sources.paint();
         if *bound != window.window_handle() {
+            self.glides.stop();
+            self.spots.clear();
             self.hand.cancel_press();
             self.dismiss_menu(cx);
             self.mode = Self::island(window, cx);
@@ -238,7 +246,7 @@ impl Board {
         }
     }
 
-    fn is_picture(&self) -> bool {
+    pub(crate) fn is_picture(&self) -> bool {
         matches!(self.mode, Mode::Picture { .. })
     }
 
@@ -562,8 +570,31 @@ impl Board {
         cx.notify();
     }
 
+    pub(crate) fn follows_motion(&self, reduced: &Rc<Cell<bool>>) -> bool {
+        self.home_motion.ptr_eq(&Rc::downgrade(reduced))
+    }
+
+    pub(crate) fn bind_motion(&mut self, reduced: &Rc<Cell<bool>>, cx: &mut Context<Self>) {
+        let was_reduced = self.home_reduced();
+        self.home_motion = Rc::downgrade(reduced);
+        if was_reduced != reduced.get() {
+            self.motion_changed(cx);
+        }
+    }
+
+    pub(crate) fn motion_changed(&mut self, cx: &mut Context<Self>) {
+        if self.home_reduced() {
+            self.glides.stop();
+        }
+        cx.notify();
+    }
+
+    fn home_reduced(&self) -> bool {
+        self.home_motion.upgrade().is_some_and(|reduced| reduced.get())
+    }
+
     fn length(&self, cx: &App) -> f64 {
-        if cx.reduce_motion() {
+        if self.is_picture() || self.home_reduced() || cx.reduce_motion() {
             return 0.0;
         }
         Theme::of(cx).motion.medium.as_secs_f64() * 1000.0

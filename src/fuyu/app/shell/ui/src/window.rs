@@ -414,7 +414,7 @@ impl Island {
     }
 
     pub fn look_above(&mut self, at: Duration, window: &mut Window, cx: &mut Context<Self>) {
-        self.low_power = app_shell_native::low_power();
+        self.sample_low_power(app_shell_native::low_power(), cx);
         self.hold_top(at);
         let front = self.read_front();
         self.look_around(front.as_ref(), window, cx);

@@ -12,6 +12,7 @@ mod files;
 mod gestures;
 mod guides;
 mod headers;
+mod home_motion;
 mod input;
 mod layer;
 mod lights;
@@ -86,6 +87,7 @@ pub(crate) struct Seat {
 pub struct Island {
     host: Rc<dyn Host>,
     settings: IslandSettings,
+    home_motion: Option<home_motion::Binding>,
     room: Room,
     picture: Option<picture::Picture>,
     seat: Option<Seat>,
@@ -186,6 +188,7 @@ impl Island {
         Self {
             host,
             settings: settings.cleaned(),
+            home_motion: None,
             room,
             picture: None,
             seat: None,
@@ -280,6 +283,7 @@ impl Island {
             self.set_wishes(settings.wishes.clone());
         }
         self.settings = settings.cleaned();
+        self.sync_home_motion(cx);
         self.paging = Default::default();
         self.label_pages();
         if self.is_open() && self.active.as_deref().is_none_or(|key| !self.book().is_shown(key)) {
@@ -350,14 +354,6 @@ impl Island {
 
     pub fn face(&self) -> Face {
         self.face
-    }
-
-    fn power(&self) -> app_shell_core::settings::PowerMode {
-        if self.low_power {
-            app_shell_core::settings::PowerMode::Saver
-        } else {
-            self.settings.power_mode
-        }
     }
 
     pub fn poll_interval(&self) -> std::time::Duration {
