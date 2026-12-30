@@ -1,4 +1,5 @@
 use super::{Attempt, Change, NoticeReceipt, NoticeSaveError, Setting, Snapshot, Source, Word};
+use crate::{NoticeEdit, NoticeRequest};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Issue {
@@ -37,21 +38,45 @@ impl Change {
     }
 
     pub(super) fn applied(&self, latest: &Snapshot) -> bool {
-        latest.check(self).is_ok() && latest.matches(&self.target)
-            && latest.raw.as_ref().is_some_and(|after| self.from.check_applied(after, &self.target.edit()).is_ok())
+        self.verify(latest, &self.target.edit()).is_ok()
     }
 
+    fn verify(&self, latest: &Snapshot, edit: &NoticeEdit) -> Result<(), NoticeSaveError> {
+        let after = latest.raw.as_ref().ok_or(NoticeSaveError::Unavailable)?;
+        self.from.check_applied(after, edit)?;
+        latest.check(self).map_err(|reason| match reason {
+            Word::NoticeInvalid | Word::NoticeSecondsInvalid => NoticeSaveError::InvalidData,
+            Word::NoticeDurationFirst | Word::NoticeReplaced => NoticeSaveError::Conflict,
+            _ => NoticeSaveError::Unavailable,
+        })?;
+        latest.matches(&self.target).then_some(()).ok_or(NoticeSaveError::Conflict)
+    }
+
+    #[cfg(test)]
     pub(super) fn run(&self, source: &dyn Source) -> (Outcome, Snapshot) {
+        self.run_tracked(source, &self.target.edit(), None)
+    }
+
+    pub(super) fn run_tracked(
+        &self, source: &dyn Source, edit: &NoticeEdit, request: Option<NoticeRequest>,
+    ) -> (Outcome, Snapshot) {
         if matches!(self.target, Setting::Seconds(_)) {
             let latest = Snapshot::read(source);
             if let Err(reason) = latest.check(self) {
+                if let Some(request) = request {
+                    request.cancel();
+                }
                 return (Err(Issue::Blocked(reason)), latest);
             }
         }
-        let receipt = source.edit_notices_with_receipt(&self.from, &self.target.edit());
+        let receipt = source.edit_notices_with_receipt(&self.from, edit);
         let latest = Snapshot::read(source);
+        let checked = self.verify(&latest, edit);
+        if let Some(request) = request {
+            request.finish(receipt, checked);
+        }
         let verified = matches!(receipt, NoticeReceipt::Written(Ok(())) | NoticeReceipt::Unchanged)
-            && self.applied(&latest);
+            && checked.is_ok();
         let result = if verified { Ok(receipt) } else { Err(Issue::Reported(receipt)) };
         (result, latest)
     }

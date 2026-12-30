@@ -1,6 +1,7 @@
 mod copy;
 mod focus;
 mod keep;
+mod notice;
 mod panel;
 mod refresh;
 
@@ -35,12 +36,12 @@ fn field(target: &SaveTarget) -> Option<&'static str> {
 
 fn pending(shown: &SaveSnapshot, key: &str) -> bool {
     shown.omitted_pending > 0 || shown.entries.iter().any(|entry| {
-        entry.outcome.is_none() && field(&entry.target) == Some(key)
+        entry.outcome.is_none() && field(&entry.target).or_else(|| notice::key(&entry.target)) == Some(key)
     })
 }
 
 fn attention(entry: &&SaveIssue) -> bool {
-    entry.outcome.is_some_and(SaveOutcome::needs_attention)
+    entry.outcome.map_or_else(|| entry.notice().is_some(), SaveOutcome::needs_attention)
 }
 
 pub(super) struct Review {
@@ -212,7 +213,7 @@ impl FreshSettings {
                 let reload = changes.reload_revision();
                 if this.update_in(cx, |this, window, cx| {
                     let Some(review) = &mut this.issues else { return };
-                    let refresh = review.refresh(&shown, completed, reload);
+                    let refresh = review.refresh_with_notices(&shown, completed, reload, &this.at);
                     review.completed = completed;
                     review.update(shown, !matches!(refresh, refresh::Refresh::None), window, cx);
                     this.general.outstanding = review.waiting();
