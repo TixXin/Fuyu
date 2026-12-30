@@ -96,6 +96,7 @@ impl Unit {
 
     pub(super) async fn off(&mut self, why: Option<Why>) -> Result<(), String> {
         self.phase = Phase::Off;
+        lock(&self.shared.book).expire_key_edits(self.package.as_ref(), &self.tx, &self.status);
         self.shared.hub.leave(&self.id);
         self.memory = None;
         self.memory_before = None;
@@ -131,6 +132,7 @@ impl Unit {
             }
             Err(error) => self.show(Status::Broken { why: error.clone() }),
         }
+        lock(&self.shared.book).expire_key_edits(self.package.as_ref(), &self.tx, &self.status);
         result
     }
 }
