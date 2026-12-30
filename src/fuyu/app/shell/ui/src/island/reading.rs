@@ -13,6 +13,7 @@ use super::{Island, now};
 use crate::{CardKeyTarget, banner::{AnswerKey, AnswerSlot, CardScroll}};
 
 mod keys;
+mod press;
 mod tail;
 use keys::Published;
 use tail::Tail;
@@ -34,6 +35,7 @@ pub(super) struct Shown {
     pub has_more: bool,
     pub asking: Option<Rc<AnswerSlot>>,
     asked_at: Option<Instant>,
+    held: Option<press::Held>,
     forget: Option<Task<()>>,
     unlock: Option<(f64, Task<()>)>,
 }
@@ -199,7 +201,7 @@ impl Island {
         self.try_answer(&slot, pressed_at, window, cx)
     }
 
-    pub(crate) fn press_answer(
+    fn press_answer(
         &mut self,
         slot: &AnswerSlot,
         question: Option<&Rc<AnswerSlot>>,
@@ -241,6 +243,7 @@ impl Island {
                 }
             } else {
                 let asked = Rc::new(slot.clone());
+                self.shown.held = None;
                 self.shown.asking = Some(asked.clone());
                 self.shown.asked_at = Some(at);
                 self.shown.ignore_through = Some(at);

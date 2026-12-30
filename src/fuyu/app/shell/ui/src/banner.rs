@@ -301,7 +301,6 @@ impl Card<'_> {
             .iter()
             .enumerate()
             .map(|(index, button)| {
-                let island = cx.entity().downgrade();
                 let offered = AnswerSlot::new(banner, serial, index, button);
                 let action = button.action.clone();
                 let first = !one_is_primary && index == 0 && !button.danger;
@@ -338,12 +337,7 @@ impl Card<'_> {
                     .wide(choice.width.is_some())
                     .style(style)
                     .tone(tone)
-                    .disabled(locked)
-                    .on_press(move |window, cx| {
-                        drop(island.update(cx, |island, cx| {
-                            island.press_answer(&offered, question.as_ref(), window, cx);
-                        }));
-                    });
+                    .disabled(locked);
                 let reason = self.reason(button, at, asking)
                     .or_else(|| shortcut.and_then(AnswerKey::reason));
                 if let Some(reason) = reason {
@@ -362,7 +356,7 @@ impl Card<'_> {
                             .aria_description(named(spoken, reason.text(theme.lang), theme.lang))
                     })
                     .on_hover(track(Hovered::Answer(index)))
-                    .child(answer)
+                    .map(|item| Island::bind_answer(item, answer, offered, question, cx))
                     .into_any_element()
             })
             .collect();
