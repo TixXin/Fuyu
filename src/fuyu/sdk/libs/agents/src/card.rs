@@ -1,4 +1,3 @@
-use fuyu_plugin::sort_few;
 use fuyu_system_relay::{Asked, Reply, Respond};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -73,9 +72,22 @@ pub struct Card {
     pub kind: Kind,
     pub feedback: String,
     pub sending: bool,
-    pub reason: bool,
-    pub name: &'static str,
     pub own: bool,
+    pub words: Words,
+}
+
+type Words = fn(&Body, Verdict, &str) -> Option<String>;
+
+/// The answer to a permission request as Claude Code reads it, for the agents that took over its
+/// hooks.
+pub fn like_claude(body: &Body, verdict: Verdict, message: &str) -> Option<String> {
+    let decision = match verdict {
+        Verdict::Allow => json!({ "behavior": "allow", "updatedInput": body.tool_input }),
+        Verdict::Deny if message.is_empty() => json!({ "behavior": "deny" }),
+        Verdict::Deny => json!({ "behavior": "deny", "message": message }),
+        _ => return None,
+    };
+    Some(permission(decision).to_string())
 }
 
 impl Card {
@@ -91,27 +103,13 @@ impl Card {
             "approval" if !question => Kind::Tool,
             _ => return None,
         };
-        Some(Card { asked, body, kind, feedback: String::new(), sending: false, reason: false, name: "", own: false })
-    }
-
-    pub fn pick(&mut self, question: usize, option: usize) -> bool {
-        let Kind::Question(questions) = &mut self.kind else { return false };
-        let alone = questions.len() == 1;
-        let Some(one) = questions.get_mut(question) else { return false };
-        one.typed.clear();
-        if !one.multi {
-            one.picked = vec![option];
-        } else if let Some(at) = one.picked.iter().position(|picked| *picked == option) {
-            one.picked.remove(at);
-        } else {
-            one.picked.push(option);
-            sort_few(&mut one.picked, Ord::cmp);
-        }
-        alone && !one.multi
+        Some(Card { asked, body, kind, feedback: String::new(), sending: false, own: false, words: |_, _, _| None })
     }
 
     pub fn respond(&self, verdict: Verdict) -> Option<Respond> {
+        let own = (self.words)(&self.body, verdict, self.feedback.trim()).filter(|_| verdict != Verdict::HandBack);
         let reply = match verdict {
+            _ if own.is_some() => Reply::Answer(own?),
             Verdict::HandBack => Reply::HandBack,
             _ if self.own => Reply::Answer(self.plain(verdict)?),
             Verdict::Allow => Reply::Allow,
@@ -137,15 +135,6 @@ impl Card {
             Verdict::AcceptEdits | Verdict::HandBack => return None,
         };
         Some(answer.to_string())
-    }
-
-    pub fn seal(&self, verdict: Verdict) -> String {
-        self.respond(verdict).filter(|respond| respond.reply.allows()).map(|respond| respond.seal()).unwrap_or_default()
-    }
-
-    pub fn seal_of_pick(&self, question: usize, option: usize) -> String {
-        let mut picked = self.clone();
-        if picked.pick(question, option) { picked.seal(Verdict::Answers) } else { String::new() }
     }
 
     pub fn text(&self) -> String {

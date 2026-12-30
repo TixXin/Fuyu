@@ -57,7 +57,10 @@ impl Server {
         if other {
             return;
         }
-        let Some(waiting) = mirror.waiting.get_mut(&answered.id) else { return };
+        let Some(waiting) = mirror.waiting.get_mut(&answered.id) else {
+            self.handle.post(Act::CardAnswered(answered));
+            return;
+        };
         let (verdict, failed) = (waiting.verdict, answered.failure.is_some());
         waiting.result = Some(answered.failure);
         if !failed {
@@ -99,7 +102,7 @@ impl Server {
             String::new()
         };
         let origin = caller.path.first().map(ToString::to_string).unwrap_or_default();
-        self.handle.post(Act::Ask(decide.with_origin(origin).with_phone(phone)));
+        self.handle.post(Act::Ask(decide.with_origin(origin).with_phone(phone.clone())));
         let result = poll_fn(|_| {
             let mirror = lock(&held.shared);
             match mirror.waiting.get(&held.id).and_then(|waiting| waiting.result.clone()) {
@@ -108,6 +111,9 @@ impl Server {
             }
         })
         .await;
+        if result.is_none() && !phone.is_empty() {
+            self.handle.post(Act::ByPhone(phone, found.tool));
+        }
         result.map_or(Ok(()), |why| Err(refused(&why)))
     }
 }

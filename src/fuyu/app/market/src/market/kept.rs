@@ -12,6 +12,7 @@ use super::{BatchItem, author::Pin, fetch::PART, revoked::Revoked};
 pub const FOLDER: &str = "market";
 const STATE: &str = "state.json";
 const DOWNLOADS: &str = "downloads";
+const PICTURES: &str = "pictures";
 const SIGNATURE: &str = "sig";
 const SEEN: &str = "seen";
 const REVOKED: &str = "revoked";
@@ -76,6 +77,10 @@ impl Kept {
 
     pub fn downloads(&self) -> PathBuf {
         self.folder.join(DOWNLOADS)
+    }
+
+    pub fn pictures(&self) -> PathBuf {
+        self.folder.join(PICTURES)
     }
 
     pub fn sealed(&self, name: &str) -> Option<(Vec<u8>, Vec<u8>)> {

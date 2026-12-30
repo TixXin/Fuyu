@@ -231,3 +231,28 @@ fn a_bound_shortcut_still_reaches_its_button_when_the_window_listens_outside_the
     cx.simulate_keystrokes("tab");
     assert_eq!(log.take().len(), 1);
 }
+
+#[gpui::test]
+fn a_button_that_cannot_be_pressed_does_not_press_the_card_around_it(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let (card, off, busy) = (given.clone(), given.clone(), given.clone());
+        let waiting = given.clone();
+        div().child(
+            crate::stack::Stack::new("card")
+                .name("卡片")
+                .on_press(move |_, _| card.add(1))
+                .children(vec![
+                    Button::new("off", "停").disabled(true).on_press(move |_, _| off.add(2)).into_any_element(),
+                    Button::new("busy", "忙").busy(true).on_press(move |_, _| busy.add(3)).into_any_element(),
+                    Button::new("wait", "等").delay(std::time::Duration::from_secs(60)).on_press(move |_, _| waiting.add(4)).into_any_element(),
+                ]),
+        )
+    });
+    for name in ["停", "忙", "等"] {
+        cx.press(Role::Button, name);
+        cx.wait(300);
+    }
+    assert!(log.take().is_empty());
+}

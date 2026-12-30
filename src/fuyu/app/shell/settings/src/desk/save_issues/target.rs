@@ -85,6 +85,8 @@ pub enum SaveTarget {
     Ground,
     Sidebar,
     Sizes,
+    WheelSwitch,
+    WheelModifier,
 }
 
 impl SaveTarget {

@@ -42,7 +42,7 @@ pub(in crate::fresh) const SEARCH: [(&str, Say, &[&str]); 2] = [
     ]),
 ];
 
-pub(super) fn title(key: &str, lang: Lang) -> SharedString {
+pub(in crate::fresh) fn title(key: &str, lang: Lang) -> SharedString {
     say(if key == HEADER { SCROLL } else { HOLD }, lang)
 }
 

@@ -1,8 +1,8 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs, io,
     path::{Component, Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -40,15 +40,35 @@ enum Probe {
 
 #[derive(Default)]
 struct Book {
-    workers: HashMap<(PathBuf, bool), usize>,
-    probing: HashSet<Probe>,
+    workers: HashMap<(PathBuf, bool), Vec<(u64, Instant)>>,
+    hired: u64,
+    probing: HashMap<Probe, Instant>,
     rest: HashMap<Probe, Instant>,
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Disks(Arc<Mutex<Book>>);
+pub(super) struct Disks(Arc<(Mutex<Book>, Condvar)>);
 
 type Wanted = Vec<(usize, PathBuf)>;
+
+impl Book {
+    fn is_stuck(&self, probe: &Probe, now: Instant) -> bool {
+        self.rest.contains_key(probe) || self.probing.get(probe).is_some_and(|until| *until <= now)
+    }
+
+    fn has_room(&self, key: &(PathBuf, bool)) -> bool {
+        self.workers.values().map(Vec::len).sum::<usize>() < MAX_WORKERS
+            && self.workers.get(key).map_or(0, Vec::len) < WORKERS_PER_KIND
+    }
+
+    fn room_may_come(&self, key: &(PathBuf, bool), now: Instant) -> bool {
+        let moves = |busy: &Vec<(u64, Instant)>| busy.iter().any(|(_, until)| *until > now);
+        match self.workers.get(key) {
+            Some(busy) if busy.len() >= WORKERS_PER_KIND => moves(busy),
+            _ => self.workers.values().any(moves),
+        }
+    }
+}
 
 impl Fs {
     pub fn stat(&self, owner: &str, paths: &[String]) -> Result<Vec<Status>> {
@@ -110,7 +130,7 @@ impl Disks {
             if Instant::now() >= deadline {
                 break;
             }
-            if let Some(slot) = self.worker(&root, &wanted, true) {
+            if let Some(slot) = self.worker(&root, &wanted, true, deadline) {
                 let (disks, wanted) = (self.clone(), wanted.clone());
                 let (send, follow) = (send.clone(), follow.clone());
                 let _ = thread::Builder::new()
@@ -132,7 +152,7 @@ impl Disks {
                         }
                     });
             }
-            if let Some(slot) = self.worker(&root, &wanted, false) {
+            if let Some(slot) = self.worker(&root, &wanted, false, deadline) {
                 let (disks, send) = (self.clone(), send.clone());
                 let (look, alive) = (look.clone(), alive.clone());
                 let _ = thread::Builder::new()
@@ -187,50 +207,64 @@ impl Disks {
         root: &Path,
         wanted: &[(usize, PathBuf)],
         links: bool,
+        deadline: Instant,
     ) -> Option<Subscription> {
         let key = (root.to_owned(), links);
         let mut book = self.lock();
-        let now = Instant::now();
-        book.rest.retain(|_, until| *until > now);
-        let blocked =
-            |probe: Probe| book.probing.contains(&probe) || book.rest.contains_key(&probe);
-        if (!links && blocked(Probe::Root(root.to_owned())))
-            || wanted.iter().all(|(_, path)| {
-                blocked(if links {
-                    Probe::Link(path.clone())
-                } else {
-                    Probe::File(path.clone())
+        loop {
+            let now = Instant::now();
+            book.rest.retain(|_, until| *until > now);
+            let stuck = |probe: Probe| book.is_stuck(&probe, now);
+            if now >= deadline
+                || (!links && stuck(Probe::Root(root.to_owned())))
+                || wanted.iter().all(|(_, path)| {
+                    stuck(if links {
+                        Probe::Link(path.clone())
+                    } else {
+                        Probe::File(path.clone())
+                    })
                 })
-            })
-            || book.workers.values().sum::<usize>() >= MAX_WORKERS
-            || book.workers.get(&key).copied().unwrap_or_default() >= WORKERS_PER_KIND
-        {
-            return None;
+            {
+                return None;
+            }
+            if book.has_room(&key) {
+                break;
+            }
+            if !book.room_may_come(&key, now) {
+                return None;
+            }
+            book = self.wait(book, deadline - now);
         }
-        *book.workers.entry(key.clone()).or_default() += 1;
+        book.hired += 1;
+        let number = book.hired;
+        book.workers.entry(key.clone()).or_default().push((number, deadline));
         let disks = self.clone();
         Some(Subscription::new(move || {
             let mut book = disks.lock();
-            if let Some(active) = book.workers.get_mut(&key) {
-                *active -= 1;
-                if *active == 0 {
+            if let Some(busy) = book.workers.get_mut(&key) {
+                busy.retain(|(known, _)| *known != number);
+                if busy.is_empty() {
                     book.workers.remove(&key);
                 }
             }
+            drop(book);
+            disks.0.1.notify_all();
         }))
     }
 
     fn probe<T>(&self, key: Probe, deadline: Instant, read: impl FnOnce() -> T) -> Option<T> {
         {
             let mut book = self.lock();
-            let now = Instant::now();
-            if now >= deadline
-                || book.probing.contains(&key)
-                || book.rest.get(&key).is_some_and(|end| *end > now)
-            {
-                return None;
+            loop {
+                let now = Instant::now();
+                book.rest.retain(|_, until| *until > now);
+                if now >= deadline || book.is_stuck(&key, now) {
+                    return None;
+                }
+                let Some(until) = book.probing.get(&key).copied() else { break };
+                book = self.wait(book, until.min(deadline) - now);
             }
-            book.probing.insert(key.clone());
+            book.probing.insert(key.clone(), deadline);
         }
         let _done = Subscription::new({
             let disks = self.clone();
@@ -241,13 +275,19 @@ impl Disks {
                 if now >= deadline {
                     book.rest.insert(key, now + BACKOFF);
                 }
+                drop(book);
+                disks.0.1.notify_all();
             }
         });
         Some(read())
     }
 
     fn lock(&self) -> MutexGuard<'_, Book> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn wait<'a>(&self, book: MutexGuard<'a, Book>, most: Duration) -> MutexGuard<'a, Book> {
+        self.0.1.wait_timeout(book, most).unwrap_or_else(PoisonError::into_inner).0
     }
 }
 

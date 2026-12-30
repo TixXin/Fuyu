@@ -97,9 +97,8 @@ fn only_exact_keys_and_the_exact_saved_command_are_accepted() {
 #[test]
 fn unreliable_or_inconsistent_snapshots_cannot_authorize_removal() {
     let mut saved = snapshot(json!({"gestures":{"wheel_up":"volume-up"}}));
-    saved.trouble = Some("unreadable".into());
-    assert!(matches!(remove(&saved, UP, "volume-up"), Err(Unavailable)));
-    saved.trouble = None;
+    saved.trouble = Some("island: wheel_modifier".into());
+    assert!(remove(&saved, UP, "volume-up").is_ok());
     saved.shown.gestures.wheel_up = Gesture::VolumeDown;
     assert!(matches!(remove(&saved, UP, "volume-up"), Err(Invalid)));
     saved.raw = Err(Unavailable);

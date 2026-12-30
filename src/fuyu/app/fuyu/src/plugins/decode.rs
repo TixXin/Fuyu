@@ -11,6 +11,19 @@ const SIDE: u32 = 8192;
 const PIXELS: u64 = 16 * 1024 * 1024;
 const FRAMES: usize = 120;
 
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) fn still(bytes: Vec<u8>, longest: u32) -> Option<Decoded> {
+    let format = match image::guess_format(&bytes).ok()? {
+        image::ImageFormat::Png => ImageFormat::PNG,
+        image::ImageFormat::Jpeg => ImageFormat::JPEG,
+        image::ImageFormat::WebP => ImageFormat::WEBP,
+        _ => return None,
+    };
+    let mut decoded = unpack(format, bytes, Some(longest)).ok()?;
+    decoded.frames.truncate(1);
+    Some(decoded)
+}
+
 fn check(width: u32, height: u32, count: usize) -> Result<(), Trouble> {
     if width == 0 || height == 0 || count == 0 {
         return Err(Trouble::Broken);

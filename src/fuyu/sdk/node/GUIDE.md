@@ -389,6 +389,20 @@ Return up to 60 rows in `[from, to)`, in order. Use `onlyRowsChanged` for row co
 
 Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up to four distinct settings points. Use each local point at most once. Avoid collisions with setting keys and implicit blocks. Check visibility conditions, plugin status and tree validation before retrying. Windows and macOS share this API. Verify native behavior and hot reload separately from the offscreen example.
 
+### 滑条松手 / Slider release
+
+没绑通道的滑条只用 `on`：默认停下来交一次，`act` 里读 `cx.value`。要边拖边响应，又要知道松手那一下，就给滑条写 `bind: '名字'`，用 `cx.livePut(名字, 递增的 seq, 值)` 送当前值（没送过值的滑条拖不动），再实现 `drive`。`finalValue` 是 `true` 的那次就是松手；只有这次做完会重画和存状态。松手时 `on` 不是 `""` 的话还会再交一次。
+
+A bound slider calls `drive` while it moves, and once with `finalValue` set to `true` on release. Push a value with `cx.livePut` first, or the slider cannot be dragged.
+
+```js
+start(state, cx) { cx.livePut('level', 1n, state.level) },
+view: state => view.slider({ name: 'Level', min: 0, max: 100, step: 1, value: state.level, bind: 'level', on: '' }),
+drive(state, name, value, finalValue) {
+  if (name === 'level' && finalValue) state.level = value
+}
+```
+
 ## 3. 调用和订阅 / Calls and subscriptions
 
 打包时从源码认出 `cx.service`、`cx.watch` 和 `cx.patchSettings` 用到的服务，补进打包的清单。手写的保留，只补不删。服务名是运行时拼出来的，或订阅写在依赖包里，就要自己写进 `fuyu.uses`。主程序拒绝调用和订阅清单外的服务，错误码是 `undeclared`，说明里写着该补哪个名字。自己 `provides` 的服务、`own-settings/v1` 和 `services/v1` 不用声明。这不是权限，没有弹窗。

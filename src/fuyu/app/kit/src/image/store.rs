@@ -110,7 +110,7 @@ pub fn serve_pictures(load: LoadPicture, most_bytes: usize, cx: &mut App) {
     cx.set_global(Pictures { load, most: most_bytes, kept: HashMap::new(), turn: 0, sweep: None });
 }
 
-fn drawn(decoded: Decoded) -> Result<(Shown, usize), Trouble> {
+pub(crate) fn drawn(decoded: Decoded) -> Result<(Shown, usize), Trouble> {
     let Decoded { width, height, frames } = decoded;
     let bytes = frames.iter().map(|frame| frame.bgra.len()).sum();
     let frames: Result<Vec<_>, _> = frames.into_iter().map(|frame| ImageFrame::from_bgra(frame.width, frame.height, frame.bgra, frame.delay)).collect();

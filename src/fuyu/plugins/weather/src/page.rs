@@ -221,7 +221,7 @@ pub fn view(weather: &Weather, env: &Env) -> Node {
             if width > 0 && width <= NARROW {
                 blocks.push(column(parts).gap(Size::M).into());
             } else {
-                let mut both = row(parts).gap(Size::M);
+                let mut both = row(parts).gap(Size::M).align(Align::Start);
                 both.narrow = NARROW;
                 blocks.push(both.into());
             }

@@ -53,7 +53,9 @@ impl FreshSettings {
                     .children(card.map(|card| Stack::new("head").fill(Fill::Card).padded(Size::L).child(self.plugin_head(card, lang, cx))))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .children(card.and_then(|card| Self::plugin_off(card, theme)).filter(|_| !self.bare))
+                    .children(card.and_then(|card| self.head_link(&card.plugin, card.part_of.as_deref(), theme, cx)))
                     .children(settings)
+                    .children(card.and_then(|card| self.family(&card.plugin, theme, cx)))
                     .children(self.plugin_beside())
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             );

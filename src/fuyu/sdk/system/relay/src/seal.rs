@@ -1,6 +1,6 @@
 use sha2::{Digest, Sha256};
 
-use crate::{Reply, Respond};
+use crate::{Reply, Respond, Shown};
 
 impl Respond {
     /// What a button that gives exactly this answer carries: `button(…).seals(respond.seal())`.
@@ -13,13 +13,25 @@ impl Respond {
             Reply::Deny(reason) => ("deny", reason.as_deref().unwrap_or_default()),
             Reply::Answer(answer) => ("answer", answer.as_str()),
         };
-        let mut hasher = Sha256::new();
-        for part in [crate::SERVICE, &self.id, &self.digest, kind, words] {
-            hasher.update((part.len() as u64).to_le_bytes());
-            hasher.update(part.as_bytes());
-        }
-        hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+        sealed([crate::SERVICE, &self.id, &self.digest, kind, words])
     }
+}
+
+impl Shown {
+    /// What a button carries that lets the plugin holding this request answer it, drawn by the
+    /// plugin that one is part of. See [`crate::Relay::by_press`].
+    pub fn seal(&self) -> String {
+        sealed([crate::SERVICE, &self.id, &self.digest, "by-press", ""])
+    }
+}
+
+fn sealed(parts: [&str; 5]) -> String {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update((part.len() as u64).to_le_bytes());
+        hasher.update(part.as_bytes());
+    }
+    hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]
@@ -41,5 +53,8 @@ mod tests {
         let different: std::collections::BTreeSet<_> = seals.iter().collect();
         assert_eq!(different.len(), seals.len());
         assert_eq!(seals[0], one("1", "d", Reply::Allow));
+        let passed_on = Shown::new("1".into(), "d".into()).seal();
+        assert!(!seals.contains(&passed_on));
+        assert_ne!(passed_on, Shown::new("1".into(), "e".into()).seal());
     }
 }

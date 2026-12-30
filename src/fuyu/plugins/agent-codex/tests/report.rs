@@ -1,6 +1,6 @@
 mod support;
 
-use fuyu_contracts_agents::{Session, Status, harness::HarnessV1};
+use fuyu_contracts_agents::{Session, Status, approvals::Verdict, harness::HarnessV1};
 use fuyu_system_relay::{Gone, RelayV1};
 use serde_json::{Value, json};
 use support::{World, request};
@@ -26,7 +26,7 @@ fn the_whole_list_is_handed_over_when_it_changes_or_is_asked_for() {
     let mut world = World::new(None);
     world.says("UserPromptSubmit", json!({ "prompt": "走" }));
     let session = reported(&world);
-    assert_eq!((session.agent.as_str(), session.title.as_str(), session.status), ("codex", "走", Status::Working));
+    assert_eq!((session.agent.as_str(), session.title.as_str(), session.status.clone()), ("codex", "走", Status::Working));
     let before = puts(&world).len();
     assert_eq!(world.fake.emit(HarnessV1::wanted(), &()), 1);
     assert_eq!(puts(&world).len(), before + 1);
@@ -53,7 +53,7 @@ fn a_session_with_a_card_is_handed_over_as_waiting_until_the_card_is_over() {
         world.says(event, extra);
         waits(&world, event);
     }
-    world.click("允许");
+    world.decide("1", Verdict::Allow);
     assert_eq!(reported(&world).status, Status::Working);
     world.ask("2", request("Bash", json!({ "command": "ls" })));
     waits(&world, "asked again");

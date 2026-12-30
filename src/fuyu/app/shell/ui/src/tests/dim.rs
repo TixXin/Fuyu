@@ -1,16 +1,17 @@
 use app_shell_core::{
     arbiter::lane::Lane,
     open::{
+        collapse::Trigger,
         dim::{Fading, SeeThrough},
         session::OpenedBy,
     },
-    settings::Material,
+    settings::{IslandSettings, Material},
 };
 use app_shell_native::Fullscreen;
 use gpui::TestAppContext;
 
 use super::{AWAY, BAR, Bench, bench, notice, trail};
-use crate::{TrailEntry, host::LineEntry};
+use crate::{Face, TrailEntry, host::LineEntry};
 
 const LOOK: SeeThrough = SeeThrough {
     material: Material::Clear,
@@ -166,6 +167,29 @@ fn a_change_is_followed_by_enough_draws_for_the_driver_to_clean_up(cx: &mut Test
     for _ in 0..10 {
         assert!(draws_after_looking(&mut bench, covered) > 0);
     }
+}
+
+#[gpui::test]
+fn a_pointer_resting_on_the_bar_does_not_keep_it_drawing(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    comes_to_rest(&mut bench, Fullscreen::default());
+}
+
+#[gpui::test]
+fn the_hover_card_rests_too_and_its_clock_still_turns(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let settings = IslandSettings { trigger: Trigger::Preview, ..super::plain() };
+    bench.ask(|island, _, cx| island.set_settings(settings, cx));
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Peek);
+    comes_to_rest(&mut bench, Fullscreen::default());
+    let before = bench.ask(|island, _, _| island.draws());
+    bench.cx.executor().advance_clock(std::time::Duration::from_secs(61));
+    bench.cx.run_until_parked();
+    assert!(bench.ask(|island, _, _| island.draws()) > before);
 }
 
 #[gpui::test]

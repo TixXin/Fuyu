@@ -10,6 +10,8 @@ mod notices;
 mod plugin_edit;
 #[path = "demo/shop.rs"]
 mod shop;
+#[path = "demo/family.rs"]
+mod family;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -33,7 +35,7 @@ use app_shell_settings::{
     FreshFacts, PluginPatchError, PluginSnapshot, SecretError,
     NoticeEdit, NoticeSave, NoticeSaveError, NoticeSnapshot,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
-    DesktopSave, GeneralSave, MacSettings, Moved, Offer, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
+    DesktopSave, GeneralSave, MacSettings, Moved, Offer, Picture, PictureTask, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
     Stock, Tell, Trouble, Watching, good_icon,
 };
 use fuyu_api::{Setting, SettingKind, Words};
@@ -121,6 +123,8 @@ fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
         categories: Vec::new(),
         settings: !plugin.contains("issues"),
         status,
+        part_of: None,
+        head_off: false,
         official: !plugin.contains("weather"),
         slowed: false,
         services: Vec::new(),
@@ -188,6 +192,9 @@ fn cards(fresh: bool) -> Vec<Card> {
             broken,
         ),
     ];
+    if fresh {
+        all.extend(family::agents());
+    }
     all.extend(MORE.iter().enumerate().map(|(at, (zh, en))| {
         let mut demo = card(&format!("demo/more-{at}"), words(zh, en), Words::default(), Status::Idle);
         if fresh {
@@ -396,6 +403,11 @@ impl Demo {
 }
 
 impl Source for Demo {
+    fn picture(&self, _: &str, sha256: &str, longest: u32) -> PictureTask {
+        let made = shop::picture(sha256, longest);
+        Box::pin(async move { Some(made) })
+    }
+
     fn notices(&self) -> (Notices, Option<String>) {
         self.notices.read()
     }

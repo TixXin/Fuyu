@@ -114,7 +114,7 @@ impl Offer {
         Self { target: Arc::new(target), confirmed: false }
     }
 
-    pub(super) fn id(&self) -> &str {
+    pub fn id(&self) -> &str {
         &self.target.candidate.id
     }
 

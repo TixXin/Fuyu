@@ -29,6 +29,12 @@ impl Deputies {
     pub fn taker(&self, agent: &str) -> Option<Arc<str>> {
         self.0.upgrade()?.hooked(agent).taker
     }
+
+    pub fn head(&self, plugin: &str) -> Option<String> {
+        let shared = self.0.upgrade()?;
+        let book = lock(&shared.book);
+        book.packages.get(plugin)?.manifest.part_of().map(str::to_owned)
+    }
 }
 
 impl Shared {
@@ -42,7 +48,7 @@ impl Shared {
         let able: Vec<Arc<str>> = holders
             .filter(|id| book.roster.on(id))
             .filter_map(|id| book.packages.get(id.as_str()))
-            .filter(|package| package.hooks().any(|name| name == agent))
+            .filter(|package| package.hooks().any(|name| name == agent) && book.has_head(&package.manifest))
             .map(|package| Arc::clone(&package.id))
             .collect();
         Hooked {

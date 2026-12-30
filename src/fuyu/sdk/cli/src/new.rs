@@ -60,7 +60,15 @@ fn template(name: &str) -> Result<Template, Failed> {
             metadata: include_str!("../../templates/command/metadata.toml.tmpl"),
             behavior: "执行加一命令后页面上的数字增加一",
         },
-        _ => return Err(Failed(format!("未知模板 / unknown template: {name}. basic | page | settings | service | command"))),
+        "agent" => Template {
+            code: include_str!("../../templates/agent/lib.rs.tmpl"),
+            test: include_str!("../../templates/agent/test.rs.tmpl"),
+            zh: include_str!("../../templates/agent/zh.toml.tmpl"),
+            en: include_str!("../../templates/agent/en.toml.tmpl"),
+            metadata: include_str!("../../templates/agent/metadata.toml.tmpl"),
+            behavior: "在「AI 会话」的代理接入里点接上后，会话和审批出现在岛上",
+        },
+        _ => return Err(Failed(format!("未知模板 / unknown template: {name}. basic | page | settings | service | command | agent"))),
     })
 }
 
@@ -108,7 +116,7 @@ pub fn scaffold_with(dir: &Path, author: &str, sdk: &Sdk, choice: &str) -> Resul
         }
         std::fs::write(path, fill(text))?;
     }
-    let cargo = package_toml(sdk, choice == "service");
+    let cargo = package_toml(sdk, choice);
     std::fs::write(dir.join("Cargo.toml"), fill(&format!("{cargo}{}", sample.metadata)))?;
     Ok(())
 }
@@ -122,7 +130,7 @@ fn dependency(sdk: &Sdk, name: &str, folder: &str) -> String {
     }
 }
 
-fn package_toml(sdk: &Sdk, service: bool) -> String {
+fn package_toml(sdk: &Sdk, choice: &str) -> String {
     let (head, tail) = match sdk {
         Sdk::Workspace => (
             "edition.workspace = true\nlicense = \"AGPL-3.0-only\"\nrepository.workspace = true\npublish = false\n\n[lints]\nworkspace = true\n",
@@ -131,12 +139,23 @@ fn package_toml(sdk: &Sdk, service: bool) -> String {
         _ => ("edition = \"2024\"\nlicense = \"MIT\"\npublish = false\n", "serde = { version = \"1\", features = [\"derive\"] }\n\n[workspace]\n"),
     };
     let mut dependencies = dependency(sdk, "fuyu-plugin", "plugin");
-    if service {
+    let more: &[(&str, &str)] = match choice {
+        "service" => &[("fuyu-system-base", "system/base")],
+        "agent" => &[("fuyu-libs-agents", "libs/agents")],
+        _ => &[],
+    };
+    for (name, folder) in more {
         dependencies.push('\n');
-        dependencies.push_str(&dependency(sdk, "fuyu-system-base", "system/base"));
+        dependencies.push_str(&dependency(sdk, name, folder));
     }
+    let about = include_str!("../template/metadata.toml.tmpl");
+    let about = if choice == "agent" {
+        let from = about.find("points = [").unwrap_or(about.len());
+        about[..from].replace("[\"tools\"]", "[\"ai\"]")
+    } else {
+        about.to_owned()
+    };
     format!(
-        "[package]\nname = \"{{{{name}}}}\"\nversion = \"0.1.0\"\n{head}\n[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n\n[dependencies]\n{dependencies}\n{tail}\n{}",
-        include_str!("../template/metadata.toml.tmpl")
+        "[package]\nname = \"{{{{name}}}}\"\nversion = \"0.1.0\"\n{head}\n[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n\n[dependencies]\n{dependencies}\n{tail}\n{about}"
     )
 }

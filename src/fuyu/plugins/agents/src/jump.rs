@@ -14,13 +14,17 @@ pub fn shown_title(session: &Session) -> &str {
     }
 }
 
+pub fn agent_name(session: &Session) -> &str {
+    if session.agent_name.is_empty() { crate::label(&session.agent) } else { &session.agent_name }
+}
+
 pub fn goto(session: &Session) -> Goto {
     Goto::new()
         .with_agent(session.agent.clone())
         .with_session(session.id.clone())
         .with_folder(session.folder.clone())
         .with_title(shown_title(session).to_owned())
-        .with_reply(String::new())
+        .with_reply(session.reply_end.clone())
         .with_host(if session.remote {
             Host::default()
         } else {
@@ -28,7 +32,7 @@ pub fn goto(session: &Session) -> Goto {
         })
         .with_remote(session.remote)
         .with_link(session.link.clone())
-        .with_apps(Vec::new())
+        .with_apps(session.apps.clone())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

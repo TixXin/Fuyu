@@ -218,8 +218,8 @@ impl Gone {
 
 /// What to tell the agent. Everything but `HandBack`, `Silent` and `Deny` counts as allowing, and is taken
 /// only when the user pressed the button that carries [`Respond::seal`] of this very answer, or
-/// when the plugin is the one the user chose to answer for them. `Allow`, and only that, is also
-/// taken after [`Relay::by_phone`].
+/// when the plugin is the one the user chose to answer for them. It is also taken once after
+/// [`Relay::by_press`]. `Allow`, and only that, is also taken after [`Relay::by_phone`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Reply {
@@ -390,6 +390,11 @@ service! {
         /// have to come one after the other: the phone remote, the plugin that lists the requests,
         /// then the plugin that holds it. The answer is the name of the phone.
         async fn by_phone(Shown) -> String;
+        /// Let the plugin that holds this request answer it once, within ten seconds, because the
+        /// user just pressed a button that carries [`Shown::seal`]. Only for the plugin that the
+        /// holder is `part_of`, straight from the press. It fails with [`code::NOT_USER`]
+        /// otherwise.
+        async fn by_press(Shown) -> ();
         /// A hook waits for an answer.
         event asked -> Asked;
         /// A hook reported something.

@@ -2,6 +2,7 @@ mod gate;
 #[cfg(target_os = "macos")]
 mod mac;
 mod phones;
+mod presses;
 mod program;
 mod service;
 mod state;
@@ -25,6 +26,7 @@ use serde_json::Value;
 pub use gate::{Gate, Noted};
 pub use phones::{Kept, Paired, Phones, Roles, Shipped};
 pub use service::RelayService;
+use presses::Presses;
 use state::{Dropped, State, agent_of};
 
 const LARGEST_ASKED: usize = MESSAGE_LIMIT - (64 << 10);
@@ -74,6 +76,7 @@ struct Inner {
     events: Arc<dyn Events>,
     gate: Arc<dyn Gate>,
     phones: Phones,
+    presses: Presses,
     choosing: Mutex<()>,
     state: Mutex<State>,
     opened: Instant,
@@ -108,7 +111,7 @@ impl Relay {
         let (choosing, state) = (Mutex::new(()), Mutex::new(state));
         let sweeper = OnceLock::new();
         let inner = Arc::new(Inner {
-            home: setup.home, desk, events, gate, phones: setup.phones, choosing, state, opened, grace,
+            home: setup.home, desk, events, gate, phones: setup.phones, presses: Presses::default(), choosing, state, opened, grace,
             sweeper, stopped: AtomicBool::default(),
         });
         let workers = Arc::new(Workers { inner: Arc::clone(&inner), threads: Mutex::default() });
@@ -262,6 +265,20 @@ impl Relay {
         Ok(passed.map(|phone| self.0.phones.called(&phone)).unwrap_or_default())
     }
 
+    pub fn by_press(&self, caller: &Caller, shown: Shown) -> Result<(), Failure> {
+        let agent = self.state().waiting(&shown.id, &shown.digest).map(|asked| agent_of(&asked.args));
+        let Some(holder) = agent.and_then(|agent| self.0.gate.taker(&agent)) else {
+            return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
+        };
+        let head = caller.plugin().unwrap_or_default();
+        let is_head = caller.path.len() == 1 && self.0.gate.head(&holder).as_deref() == Some(head);
+        if !is_head || !caller.click.as_ref().is_some_and(|click| click.take(&shown.seal())) {
+            return Err(Failure::new(code::NOT_USER, "only a press on a button of the plugin this one is part of"));
+        }
+        self.0.presses.keep(shown, holder);
+        Ok(())
+    }
+
     fn redeem(&self, caller: &Caller, owner: &str, respond: &Respond) -> Option<String> {
         let shown = Shown::new(respond.id.clone(), respond.digest.clone());
         let phone = self.0.phones.redeem(caller, owner, &shown)?;
@@ -287,6 +304,7 @@ impl Relay {
             } else {
                 self.0.gate.by_user(caller)
             };
+        let clicked = clicked || allowed && self.0.presses.take(&respond.id, &respond.digest, owner);
         let proxied = !matches!(respond.reply, Reply::HandBack | Reply::Silent) && !clicked;
         let phone = if allowed && proxied && !chosen { self.redeem(caller, owner, &respond) } else { None };
         if let Some(phone) = phone.clone() {
@@ -336,6 +354,7 @@ impl Relay {
     fn forget(&self, id: &str) -> Option<state::Held> {
         let held = self.state().remove(id);
         self.0.phones.over(id);
+        self.0.presses.over(id);
         held
     }
 

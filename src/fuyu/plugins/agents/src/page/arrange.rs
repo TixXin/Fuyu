@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::nest;
 use crate::rules::{MOST_FILTERS, Rules, folder_key, folder_name};
-use crate::{book, jump, label};
+use crate::{book, jump};
 
 const ACTIVITY_LIMIT: usize = 140;
 const TITLE_LIMIT: usize = 120;
@@ -327,7 +327,7 @@ impl Entry {
         let id = book::name(&session);
         let key = Key::new(session.agent.clone(), session.id.clone());
         let folder = folder_name(&session.folder).to_owned();
-        let agent_label = label(&session.agent).to_owned();
+        let agent_label = jump::agent_name(&session).to_owned();
         let raw_title = jump::shown_title(&session).trim();
         let title = if !raw_title.is_empty() {
             one_line(raw_title, TITLE_LIMIT)

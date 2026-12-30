@@ -4,6 +4,7 @@ pub trait Gate: Send + Sync {
     fn by_user(&self, caller: &Caller) -> bool;
     fn proxy(&self) -> Option<String>;
     fn taker(&self, agent: &str) -> Option<String>;
+    fn head(&self, plugin: &str) -> Option<String>;
     fn note(&self, plugin: &str, noted: &Noted);
     fn write_down(&self, plugin: &str, noted: &Noted) -> Result<(), String>;
 }

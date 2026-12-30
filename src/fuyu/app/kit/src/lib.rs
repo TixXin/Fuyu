@@ -31,6 +31,7 @@ pub mod list;
 pub mod look_card;
 pub mod markdown;
 pub mod metric;
+pub mod peek;
 pub mod pointer;
 pub mod popover;
 pub mod preview;

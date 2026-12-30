@@ -73,6 +73,7 @@ impl RenderOnce for Choice {
         let first = self.options.iter().position(|opt| self.picked.contains(&opt.id));
         let at = at.filter(|_| self.multiple).or(first).unwrap_or(0).min(count.saturating_sub(1));
         let ringed = by_keyboard(&handle, window);
+        let focused = handle.is_focused(window);
         let off = self.disabled;
 
         let choose: Choose<usize> = {
@@ -100,7 +101,7 @@ impl RenderOnce for Choice {
                 .aria_position_in_set(index + 1)
                 .aria_size_of_set(count)
                 .when(!opt.hint.is_empty(), |made| made.aria_description(opt.hint.clone()))
-                .when(index == at, |made| made.aria_active_descendant())
+                .when(focused && index == at, |made| made.aria_active_descendant())
                 .when(!on, |made| made.edged(colors.edge))
                 .ring_when(ringed && index == at, &theme)
                 .min_w_0()

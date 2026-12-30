@@ -118,6 +118,8 @@ pub fn card(plugin: &str, status: Status) -> Card {
         icon: None,
         categories: Vec::new(),
         status,
+        part_of: None,
+        head_off: false,
         official: true,
         slowed: false,
         settings: true,

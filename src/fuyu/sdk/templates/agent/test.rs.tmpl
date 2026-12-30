@@ -1,0 +1,17 @@
+use fuyu_libs_agents::{Body, Harness, Verdict};
+use fuyu_plugin::fake::assert_texts;
+use {{crate}}::Agent;
+
+#[test]
+fn the_hooks_go_into_the_chosen_folder_or_the_usual_one() {
+    assert_texts(Agent::TEXT);
+    assert_eq!(Agent::path("", "", "/home/me"), "/home/me/.{{name}}/settings.json");
+    assert_eq!(Agent::path("/work/agent", "", "/home/me"), "/work/agent/settings.json");
+}
+
+#[test]
+fn an_allowed_request_is_answered_the_way_the_agent_reads_it() {
+    let body = Body::read(r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#).unwrap();
+    let answer = Agent::answer(&body, Verdict::Allow, "").unwrap();
+    assert!(answer.contains(r#""behavior":"allow""#));
+}

@@ -76,6 +76,29 @@ pub fn press_starting(cx: &mut VisualTestContext, role: Role, start: &str) {
     press_where(cx, role, start, |label| label.starts_with(start));
 }
 
+pub fn press_across_a_menu(cx: &mut VisualTestContext, label: &str) {
+    use gpui::AppContext;
+    let found = nodes(cx).into_iter().find(|node| node.label().is_some_and(|name| name.starts_with(label)));
+    let rect = found.and_then(|node| node.bounds()).expect("the button is on screen");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let at = gpui::point(
+        gpui::px(((rect.x0 + rect.x1) / 2. / scale) as f32),
+        gpui::px(((rect.y0 + rect.y1) / 2. / scale) as f32),
+    );
+    cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.update(|window, cx| {
+        let menu = cx.new(app_kit::context_menu::Menu::new);
+        let items = vec![app_kit::context_menu::MenuItem::new("one", "One")];
+        let spec = app_kit::context_menu::MenuSpec::new("Menu", vec![app_kit::context_menu::MenuGroup::new(items)]);
+        menu.update(cx, |menu, cx| {
+            menu.open(spec, gpui::Bounds::default(), window, cx);
+            menu.close(window, cx);
+        });
+    });
+    cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.run_until_parked();
+}
+
 pub fn has_starting(cx: &mut VisualTestContext, start: &str) -> bool {
     nodes(cx).iter().any(|node| node.label().is_some_and(|label| label.starts_with(start)))
 }

@@ -148,11 +148,12 @@ impl Glaze {
 
 pub(in crate::island) struct Seen {
     ground: f32,
+    least: f32,
     fade: Option<(Fade, f32)>,
 }
 
 impl Seen {
-    const SOLID: Self = Self { ground: 1.0, fade: None };
+    const SOLID: Self = Self { ground: 1.0, least: 0.0, fade: None };
 
     pub fn stops(&self, base: Hsla, at_the_bottom: bool) -> Vec<(f32, Hsla)> {
         let Some((fade, share)) = &self.fade else { return vec![(0.0, base.opacity(self.ground))] };
@@ -161,7 +162,7 @@ impl Seen {
         let mix = |one: f32, two: f32, part: f32| (two - one).mul_add(part, one);
         let mut stops: Vec<_> = fade.stops().into_iter().map(|(at, faded)| {
             let part = faded as f32 * share;
-            let opacity = mix(self.ground, fade.opacity(faded) as f32, *share);
+            let opacity = mix(self.ground, (fade.opacity(faded) as f32).max(self.least), *share);
             let color = Rgba { r: mix(from.r, to.r, part), g: mix(from.g, to.g, part), b: mix(from.b, to.b, part), a: from.a * opacity };
             (at as f32, Hsla::from(color))
         }).collect();
@@ -247,13 +248,15 @@ impl Island {
             self.dim.glaze.peeked = false;
         }
         let (worn, cover, fade) = self.dim.look.worn(f64::from(opened), self.dim.glaze.peeked);
-        let (material, ground, cover) = (worn.material, worn.ground as f32, cover as f32);
+        let theme: Rc<Theme> = Self::theme(cx);
+        let ground = worn.material.readable_ground(worn.ground, theme.look != Look::Dark);
+        let least = worn.material.readable_ground(0.0, theme.look != Look::Dark) as f32;
+        let (material, ground, cover) = (worn.material, ground as f32, cover as f32);
         let fade = fade.map(|(fade, share)| (fade, if fade.bar { share as f32 } else { opened })).filter(|(_, share)| *share > 0.0);
         let behind_notch = is_real && self.lines.notch().is_some();
         let share = if behind_notch || (ground >= 1.0 && worn.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
         let share = share.min(cover);
         let is_on = material != Material::Solid && share > 0.0 && !is_hidden;
-        let theme: Rc<Theme> = Self::theme(cx);
         if is_real {
             let glazing = Glazing { liquid: material == Material::Liquid, dark: theme.look == Look::Dark };
             self.send_glass(material.shows_windows().then_some(glazing), is_on.then_some(shape), opacity * share);
@@ -282,7 +285,7 @@ impl Island {
             .children(backing.map(|backing| sheet(shape, backing, grain)))
             .children(shines.then(|| rim(shape)));
         let fade = fade.map(|(fade, own)| (fade, own.min(share)));
-        (Seen { ground: 1.0 - (1.0 - ground) * share, fade }, Some(under.into_any_element()))
+        (Seen { ground: 1.0 - (1.0 - ground) * share, least, fade }, Some(under.into_any_element()))
     }
 
     fn send_glass(&mut self, glazing: Option<Glazing>, shape: Option<Outline>, opacity: f32) {

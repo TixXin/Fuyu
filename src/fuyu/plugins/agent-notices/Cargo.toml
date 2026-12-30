@@ -29,6 +29,7 @@ serde_json.workspace = true
 id = "@fuyu/agent-notices"
 title = { zh = "会话提醒", en = "Agent notices" }
 summary = { zh = "AI 会话做完、出错或等你确认和回答时，在岛上弹提醒、出声，也能回看刚收起的提醒", en = "Banners, sounds and a recent list when an AI session finishes, fails or waits for your approval or answer" }
+part_of = "@fuyu/agents"
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["agent", "notice", "alert", "sound", "claude", "codex", "会话", "提醒", "通知", "音效"]

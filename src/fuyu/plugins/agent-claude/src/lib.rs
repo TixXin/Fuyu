@@ -33,6 +33,10 @@ impl Harness for ClaudeCode {
     const LINKS: bool = true;
     const SUBAGENTS: bool = true;
 
+    fn name(_agent: &str) -> &'static str {
+        "Claude Code"
+    }
+
     fn link(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = String> + Movable + 'static {
         desktop::link(fs, session, since_ms)
     }

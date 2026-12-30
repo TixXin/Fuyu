@@ -48,6 +48,8 @@
 
 ## 分享图
 
+新版 Fuyu Next 用同一张图：`pnpm release:share <版本号> --next` 读 `docs/releases/next/`，标题写「Fuyu Next 已更新」，链接指向 `next-v<版本号>`，输出在 `release-share/next-v<版本号>/`。`pnpm release:next` 公开后自动画图并推到群里，和旧版用同样的 `FUYU_BOT_INBOX`、`FUYU_FUXI`；不想推加 `--no-share-image`。
+
 `pnpm release:share` 把最新一版说明（`docs/releases` 里版本号最大的那份）画成一张分享图，中英文各一张，写到 `src/desktop/tauri/target/release-share/v<版本号>/`，画完把中文那张复制进剪贴板（英文的不复制），再打开这个文件夹，直接粘贴就能发。图宽 1080 的两倍（2160px），高度随内容：顶上一座黑色的岛写版本号，下面按「更新内容」的 `###` 分组排成两列，每条只写加粗的短语，但每一条都列出来、不写「还有几项」；修复单独一块，写整句，超过 10 条时字小一号。没分组的旧说明合成一块、块里排成两列，`**修复**：` 下面的子项进修复那块。
 
 - 指定版本：`pnpm release:share 0.3.9`；只要一种语言：`--lang zh`；倍率：`--scale 1`；不复制：`--no-copy`；不打开文件夹：`--no-open`。

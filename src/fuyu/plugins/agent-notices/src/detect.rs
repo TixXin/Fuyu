@@ -142,6 +142,10 @@ pub fn is_test_session(session: &Session) -> bool {
     session.id.starts_with(TEST_SESSION_PREFIX)
 }
 
+pub fn agent_label(session: &Session) -> &str {
+    if session.agent_name.is_empty() { provider_label(&session.agent) } else { &session.agent_name }
+}
+
 pub fn provider_label(agent: &str) -> &str {
     match agent {
         "claudeCode" => "Claude Code",
@@ -199,7 +203,7 @@ pub fn session_title(session: &Session) -> String {
     if !title.is_empty() {
         return title.to_owned();
     }
-    project_of(&session.folder).unwrap_or_else(|| provider_label(&session.agent).to_owned())
+    project_of(&session.folder).unwrap_or_else(|| agent_label(session).to_owned())
 }
 
 pub fn reply_marker(detail: &str) -> Option<ReplyEnd> {

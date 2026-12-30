@@ -1,14 +1,14 @@
 use fuyu_plugin::sort_few;
-use fuyu_contracts_agents::{Session, Status, approvals::Decide, harness::HarnessV1, jump::Landed};
-use fuyu_plugin::{
-    Closed, Cx, Env, Failure, Node, Plugin, Surface, Texts, Watch,
-    api::Caller,
-    view::{Banner, Trail},
+use fuyu_contracts_agents::{
+    Session, Status,
+    approvals::Decide,
+    harness::{HarnessV1, Rules, Setup, Wish},
 };
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts, Watch, api::Caller, view::text};
 use fuyu_system_base::timer::{Due, TimerV1, Wait};
 use fuyu_system_data::fs::{FsV1, State, Stat, Watch as Follow};
 use fuyu_system_legacy::LegacyV1;
-use fuyu_system_relay::{Asked, Gone, RelayV1, Reply, Respond, Told, code};
+use fuyu_system_relay::{Asked, Gone, RelayV1, Reply, Told, code};
 use serde::{Deserialize, Serialize};
 use std::{
     marker::PhantomData,
@@ -16,25 +16,21 @@ use std::{
 
 use crate::{
     map::{self, Map},
-    approve,
     borrowed::borrowed,
     card::{Card, Kind, Verdict},
-    crew::{listen, moved, places},
+    crew::{agents, listen, moved, places},
     files::{CHANGED, Found},
     harness::{Harness, HookContext, Uninstall},
     hook::{Body, first_line},
     host,
-    jumps::Said,
     old,
-    report::Elsewhere,
+    report::{Elsewhere, Part},
     scan::{self, Scanned, Stamp, WINDOW_MS},
-    seen,
-    sessions::{self, Happened},
-    upkeep, view,
+    sessions, upkeep,
 };
 
 const SETTLE_MS: u64 = 2_000;
-const SLOTS: [&str; 2] = ["approval", "approval-next"];
+const RULES_WITHIN_MS: u64 = 5_000;
 
 /// Where the configuration file and the relay program are.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -43,7 +39,8 @@ pub struct Place {
     program: String,
 }
 
-/// The plugin of one agent: the session list, the approval cards, the notices and the hooks.
+/// The plugin of one agent: its sessions, the requests that wait and the hooks. It draws nothing; the
+/// AI sessions plugin does.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, bound = "H: Harness")]
 pub struct Desk<H> {
@@ -56,9 +53,6 @@ pub struct Desk<H> {
     pub(crate) kept: Vec<String>,
     pub(crate) heard: bool,
     folder_taken: bool,
-    pub(crate) replies: Map<String>,
-    pub(crate) unseen: Vec<String>,
-    cleared: Map<u64>,
     #[serde(skip)]
     stamps: Map<Vec<Stamp>>,
     #[serde(skip)]
@@ -78,6 +72,12 @@ pub struct Desk<H> {
     #[serde(skip)]
     early: Vec<Asked>,
     #[serde(skip)]
+    listed: bool,
+    #[serde(skip)]
+    pub(crate) late: Vec<Decide>,
+    #[serde(skip)]
+    later: Option<Wish>,
+    #[serde(skip)]
     pub(crate) hooks: Found,
     #[serde(skip)]
     home: String,
@@ -92,27 +92,11 @@ pub struct Desk<H> {
     #[serde(skip)]
     pub(crate) taken: bool,
     #[serde(skip)]
-    banner: Option<Banner>,
-    #[serde(skip)]
-    showing: String,
-    #[serde(skip)]
-    slot: usize,
-    #[serde(skip)]
-    trail: Option<Trail>,
-    #[serde(skip)]
     looking: Vec<String>,
     #[serde(skip)]
     pub(crate) alarm: Option<u64>,
     #[serde(skip)]
     pub(crate) elsewhere: Elsewhere,
-    #[serde(skip)]
-    pub(crate) watching: Option<Watch>,
-    #[serde(skip)]
-    pub(crate) front: Option<u64>,
-    #[serde(skip)]
-    pub(crate) said: Option<Said>,
-    #[serde(skip)]
-    pub(crate) said_count: u64,
     #[serde(skip)]
     harness: PhantomData<H>,
 }
@@ -127,27 +111,21 @@ fn failed(cx: &Cx<Act>, trouble: String) -> String {
 pub enum Act {
     Asked(Asked),
     Pending(Vec<Asked>),
-    Ready { approve: Option<bool>, then: Box<Act> },
-    Approve,
-    Kept(Result<(), String>),
+    #[serde(skip)]
+    Rules(Rules),
+    NoRules,
     Told(Told),
     Gone(Gone),
     Placed(Result<(String, Place, bool), String>),
     Checked(Found),
     Resume(bool),
-    Refresh,
-    Install,
+    #[serde(skip)]
+    Setup(Setup),
     Installed(Result<Vec<String>, String>),
-    Uninstall,
     Uninstalled(Result<(), String>),
-    Decide { id: String, verdict: Verdict },
     Decided { id: String, verdict: Verdict, failure: Option<String> },
     #[serde(skip)]
     Remote(Decide),
-    Pick { id: String, question: usize, option: usize },
-    Type { id: String, question: usize },
-    Feedback { id: String },
-    Clear,
     Trouble(String),
     Taken,
     Listened(bool),
@@ -161,14 +139,9 @@ pub enum Act {
     Due(Due),
     Wanted,
     #[serde(skip)]
-    Reported { cards: bool, revision: u64, success: bool },
+    Reported { what: Part, revision: u64, success: bool },
     #[serde(skip)]
     RetryReport,
-    Jump { id: String },
-    Jumped { id: String, banner: bool, asked: bool, landed: Option<Landed> },
-    SaidGone,
-    Front(Option<u64>),
-    Looked { front: Option<String> },
     Changed,
     Scan,
     Scanned(Scanned),
@@ -179,8 +152,8 @@ impl<H: Harness> Plugin for Desk<H> {
 
     const TEXT: Texts = H::TEXT;
 
-    fn view(&self, _surface: &Surface, env: &Env) -> Node {
-        view::page(self, env)
+    fn view(&self, _surface: &Surface, _env: &Env) -> Node {
+        text("").into()
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -191,31 +164,25 @@ impl<H: Harness> Plugin for Desk<H> {
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(HarnessV1::wanted(), (), |()| Act::Wanted);
         cx.watch(HarnessV1::decide(), (), Act::Remote);
+        cx.watch(HarnessV1::setup(), (), Act::Setup);
+        cx.watch(HarnessV1::rules(), (), Act::Rules);
+        if H::APPROVES {
+            let timer = cx.service::<TimerV1>();
+            cx.run(async move { timer.wait(Caller::default(), Wait::new(RULES_WITHIN_MS)).await.is_ok() }, |_| Act::NoRules);
+        }
         let relay = cx.service::<RelayV1>();
-        let switch = H::APPROVES.then(|| (cx.service::<FsV1>(), cx.service::<LegacyV1>()));
         cx.run(
             async move {
-                let approve = match switch {
-                    Some((fs, legacy)) => Some(approve::load(&*fs, &*legacy).await),
-                    None => None,
-                };
-                let found = async {
-                    listen::<H>(&*relay).await?;
-                    relay.pending(Caller::default(), ()).await
-                };
-                (approve, found.await)
+                listen::<H>(&*relay).await?;
+                relay.pending(Caller::default(), ()).await
             },
-            |(approve, found)| {
-                let then = match found {
-                    Ok(waiting) => Act::Pending(waiting),
-                    Err(failure) if failure.code == code::TAKEN => Act::Taken,
-                    Err(failure) => Act::Trouble(failure.to_string()),
-                };
-                Act::Ready { approve, then: Box::new(then) }
+            |found| match found {
+                Ok(waiting) => Act::Pending(waiting),
+                Err(failure) if failure.code == code::TAKEN => Act::Taken,
+                Err(failure) => Act::Trouble(failure.to_string()),
             },
         );
         self.resume = true;
-        self.watch_front(cx);
         self.locate(cx);
     }
 
@@ -225,20 +192,6 @@ impl<H: Harness> Plugin for Desk<H> {
         self.show(cx);
     }
 
-    fn banner_closed(&mut self, id: &str, why: Closed, cx: &mut Cx<Act>) {
-        if matches!(why, Closed::Dismissed | Closed::HandedBack) && self.banner.is_some() && id == SLOTS[self.slot] {
-            self.give_back_the_shown(cx);
-        }
-    }
-
-    fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
-        if visible {
-            self.check(cx);
-            self.scan(cx);
-            self.listen_again(cx);
-        }
-    }
-
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         match act {
             Act::Asked(asked) => {
@@ -246,19 +199,15 @@ impl<H: Harness> Plugin for Desk<H> {
                 self.heard = true;
                 self.asked(asked, cx);
             }
-            Act::Pending(waiting) => waiting.into_iter().for_each(|asked| self.asked(asked, cx)),
-            Act::Ready { approve, then } => {
-                self.approve = approve;
-                std::mem::take(&mut self.early).into_iter().for_each(|asked| self.asked(asked, cx));
-                self.act(*then, cx);
+            Act::Pending(waiting) => {
+                waiting.into_iter().for_each(|asked| self.asked(asked, cx));
+                self.listed = true;
+                self.catch_up(cx);
             }
-            Act::Approve => {
-                let on: bool = cx.value().unwrap_or_default();
-                self.switch(on, cx);
-            }
-            Act::Kept(done) => {
-                if let Err(trouble) = done {
-                    self.trouble = trouble;
+            Act::Rules(rules) => self.switch(rules.approve, cx),
+            Act::NoRules => {
+                if self.approve.is_none() {
+                    self.switch(false, cx);
                 }
             }
             Act::Told(told) => {
@@ -276,9 +225,21 @@ impl<H: Harness> Plugin for Desk<H> {
                 self.place = place;
                 self.check(cx);
                 self.scan(cx);
+                if let Some(wish) = self.later.take() {
+                    self.wish(wish, cx);
+                }
             }
-            Act::Placed(Err(trouble)) | Act::Trouble(trouble) => self.trouble = trouble,
-            Act::Taken => self.taken = true,
+            Act::Placed(Err(trouble)) => self.trouble = trouble,
+            Act::Trouble(trouble) => {
+                self.trouble = trouble;
+                self.listed = true;
+                self.catch_up(cx);
+            }
+            Act::Taken => {
+                self.taken = true;
+                self.listed = true;
+                self.catch_up(cx);
+            }
             Act::Listened(taken) => self.taken = taken,
             Act::Checked(found) => {
                 self.hooks = found;
@@ -298,8 +259,8 @@ impl<H: Harness> Plugin for Desk<H> {
                     self.install(cx);
                 }
             }
-            Act::Refresh => self.locate(cx),
-            Act::Install => self.install(cx),
+            Act::Setup(setup) if setup.is_for(agents::<H>()[0]) => self.wish(setup.wish, cx),
+            Act::Setup(_) => {}
             Act::Installed(done) => {
                 self.busy = false;
                 match done {
@@ -315,7 +276,6 @@ impl<H: Harness> Plugin for Desk<H> {
                 }
                 self.check(cx);
             }
-            Act::Uninstall => self.uninstall(cx),
             Act::Uninstalled(done) => {
                 self.busy = false;
                 match done {
@@ -327,25 +287,8 @@ impl<H: Harness> Plugin for Desk<H> {
                 }
                 self.check(cx);
             }
-            Act::Decide { id, verdict } => self.decide(&id, verdict, cx),
             Act::Decided { id, verdict, failure } => self.landed(&id, verdict, failure, cx),
-            Act::Pick { id, question, option } => self.pick(&id, question, option, cx),
             Act::Remote(decide) => self.remote(decide, cx),
-            Act::Type { id, question } => {
-                let typed: String = cx.value().unwrap_or_default();
-                if let Some(Kind::Question(questions)) = self.card(&id).map(|card| &mut card.kind)
-                    && let Some(one) = questions.get_mut(question)
-                {
-                    one.typed = typed;
-                }
-            }
-            Act::Feedback { id } => {
-                let feedback: String = cx.value().unwrap_or_default();
-                if let Some(card) = self.card(&id) {
-                    card.feedback = feedback;
-                }
-            }
-            Act::Clear => self.clear(cx),
             Act::Linked { id, link, parent_id } => {
                 map::take(&mut self.looking, &id);
                 if let Some(session) = self.sessions.iter_mut().find(|one| one.id == id) {
@@ -363,13 +306,8 @@ impl<H: Harness> Plugin for Desk<H> {
                 }
             }
             Act::Wanted => self.elsewhere.request_all(),
-            Act::Reported { cards, revision, success } => return self.reported(cards, revision, success, cx),
+            Act::Reported { what, revision, success } => return self.reported(what, revision, success, cx),
             Act::RetryReport => return self.report(cx),
-            Act::Jump { id } => self.jump(&id, true, cx),
-            Act::Jumped { id, banner, asked, landed } => self.jumped(&id, banner, asked, landed, cx),
-            Act::SaidGone => self.said = None,
-            Act::Front(window) => self.front_changed(window, cx),
-            Act::Looked { front } => self.looked(front, cx),
             Act::Changed => self.changed(cx),
             Act::Scan => {
                 self.scan_soon = false;
@@ -384,6 +322,29 @@ impl<H: Harness> Plugin for Desk<H> {
 impl<H: Harness> Desk<H> {
     pub(crate) fn card(&mut self, id: &str) -> Option<&mut Card> {
         self.cards.iter_mut().find(|card| card.asked.id == id)
+    }
+
+    pub(crate) fn is_ready(&self) -> bool {
+        self.listed && (self.approve.is_some() || !H::APPROVES)
+    }
+
+    fn catch_up(&mut self, cx: &mut Cx<Act>) {
+        if self.is_ready() {
+            std::mem::take(&mut self.late).into_iter().for_each(|decide| self.remote(decide, cx));
+        }
+    }
+
+    fn wish(&mut self, wish: Wish, cx: &mut Cx<Act>) {
+        match wish {
+            Wish::Check => {
+                self.locate(cx);
+                self.listen_again(cx);
+            }
+            Wish::Install | Wish::Uninstall if self.place.path.is_empty() => self.later = Some(wish),
+            Wish::Install => self.install(cx),
+            Wish::Uninstall => self.uninstall(cx),
+            _ => {}
+        }
     }
 
     fn listen_again(&mut self, cx: &mut Cx<Act>) {
@@ -445,7 +406,7 @@ impl<H: Harness> Desk<H> {
         self.follow(scanned.present.then(|| format!("{}/{}", scanned.folder, H::RECORDS)), cx);
         self.stamps = scanned.stamps;
         let now = cx.now_ms();
-        scan::merge(&mut self.sessions, &mut self.replies, &self.cleared, scanned.found, now);
+        scan::merge(&mut self.sessions, scanned.found, now);
         for card in &self.cards {
             sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         }
@@ -473,16 +434,6 @@ impl<H: Harness> Desk<H> {
         }
         let timer = cx.service::<TimerV1>();
         cx.run(async move { timer.wait(Caller::default(), Wait::new(SETTLE_MS)).await.is_ok() }, |_| Act::Scan);
-    }
-
-    fn clear(&mut self, cx: &mut Cx<Act>) {
-        if !H::RECORDS.is_empty() {
-            let now = cx.now_ms();
-            self.cleared.retain(|_, at| now.saturating_sub(*at) < WINDOW_MS);
-            let ended = self.sessions.iter().filter(|one| one.ended);
-            ended.for_each(|one| self.cleared.insert(one.id.clone(), now));
-        }
-        self.sessions.retain(|one| !one.ended);
     }
 
     fn check(&mut self, cx: &mut Cx<Act>) {
@@ -556,9 +507,8 @@ impl<H: Harness> Desk<H> {
             self.respond(asked.id, asked.digest, Reply::Silent, cx);
             return;
         };
-        card.reason = H::SHOWS_REASON;
         card.own = H::OWN_ANSWERS;
-        card.name = H::name(card.asked.args.first().map_or("", String::as_str));
+        card.words = H::answer;
         let now = cx.now_ms();
         sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         if let Some(session) = self.sessions.iter_mut().find(|one| one.id == card.body.session_id) {
@@ -571,7 +521,6 @@ impl<H: Harness> Desk<H> {
         host::place(&mut self.sessions, &card.body.session_id, &card.asked.ancestors, &card.asked.env);
         self.tag(&card.body.session_id, &card.asked.args);
         self.find_link(&card.body.session_id, cx);
-        map::add(&mut self.unseen, &card.body.session_id);
         self.cards.push(card);
         sort_few(&mut self.cards, |a, b| (a.asked.arrived_ms, &a.asked.id).cmp(&(b.asked.arrived_ms, &b.asked.id)));
     }
@@ -583,8 +532,8 @@ impl<H: Harness> Desk<H> {
                 self.respond(card.asked.id, card.asked.digest, Reply::HandBack, cx);
             }
         }
-        let fs = cx.service::<FsV1>();
-        cx.run(async move { approve::keep(&*fs, on).await }, Act::Kept);
+        std::mem::take(&mut self.early).into_iter().for_each(|asked| self.asked(asked, cx));
+        self.catch_up(cx);
     }
 
     fn tag(&mut self, session: &str, args: &[String]) {
@@ -596,7 +545,7 @@ impl<H: Harness> Desk<H> {
 
     fn respond(&mut self, id: String, digest: String, reply: Reply, cx: &mut Cx<Act>) {
         let relay = cx.service::<RelayV1>();
-        cx.send(async move { relay.respond(Caller::default(), Respond::new(id, digest, reply)).await });
+        cx.send(async move { relay.respond(Caller::default(), fuyu_system_relay::Respond::new(id, digest, reply)).await });
     }
 
     fn find_link(&mut self, id: &str, cx: &mut Cx<Act>) {
@@ -630,14 +579,17 @@ impl<H: Harness> Desk<H> {
         if H::REWRITES_CONFIG && body.hook_event_name == "SessionStart" {
             self.check(cx);
         }
-        let (target_id, happened) = sessions::apply(&mut self.sessions, &body, now, H::LATE_RESULTS, H::SUBAGENTS);
+        let target_id = sessions::apply(&mut self.sessions, &body, now, H::LATE_RESULTS, H::SUBAGENTS);
         host::place(&mut self.sessions, &body.session_id, &told.ancestors, &told.env);
         self.tag(&body.session_id, &told.args);
         if target_id != body.session_id && !target_id.is_empty() {
             host::place(&mut self.sessions, &target_id, &told.ancestors, &told.env);
         }
         if body.agent_id.is_none() && !body.last_assistant_message.trim().is_empty() {
-            self.replies.insert(body.session_id.clone(), seen::ending(&body.last_assistant_message));
+            let its = self.sessions.iter_mut().find(|one| one.id == body.session_id);
+            if let Some(session) = its {
+                session.reply_end = sessions::ending(&body.last_assistant_message);
+            }
         }
         if matches!(body.hook_event_name.as_str(), "SessionStart" | "UserPromptSubmit" | "Stop") {
             self.find_link(&body.session_id, cx);
@@ -647,12 +599,6 @@ impl<H: Harness> Desk<H> {
         }
         for card in &self.cards {
             sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
-        }
-        if told.arrived_ms != 0 {
-            if happened != Happened::Nothing {
-                map::add(&mut self.unseen, &body.session_id);
-            }
-            self.notify(happened, &body.session_id, cx);
         }
     }
 
@@ -693,11 +639,6 @@ impl<H: Harness> Desk<H> {
         }
         let Some(respond) = card.respond(verdict) else { return };
         card.sending = true;
-        let session = card.body.session_id.clone();
-        self.saw(&session, cx);
-        if verdict == Verdict::HandBack {
-            self.jump(&session, false, cx);
-        }
         let (relay, id) = (cx.service::<RelayV1>(), id.to_owned());
         cx.run(async move { relay.respond(Caller::default(), respond).await }, move |done| Act::Decided {
             id,
@@ -706,90 +647,27 @@ impl<H: Harness> Desk<H> {
         });
     }
 
-    pub(crate) fn decided(&mut self, id: &str, verdict: Verdict, failure: Option<String>, cx: &mut Cx<Act>) {
+    pub(crate) fn decided(&mut self, id: &str, verdict: Verdict, failure: Option<&str>, cx: &mut Cx<Act>) {
         let now = cx.now_ms();
-        match failure.as_deref() {
+        match failure {
             None => {
-                self.trouble.clear();
                 let Some(at) = self.cards.iter().position(|card| card.asked.id == id) else { return };
-                let card = self.cards.remove(at);
-                let session = card.body.session_id;
+                let session = self.cards.remove(at).body.session_id;
                 if verdict != Verdict::HandBack && !self.cards.iter().any(|card| card.body.session_id == session) {
                     sessions::set(&mut self.sessions, &session, Status::Working, now);
                 }
             }
-            Some(refused @ (code::CHANGED | code::UNSUPPORTED | code::NOT_USER)) => {
-                let words = if refused == code::NOT_USER { "card.notUser" } else { "card.refused" };
-                self.trouble = cx.t(words).to_owned();
+            Some(code::CHANGED | code::UNSUPPORTED | code::NOT_USER | code::AWAY) => {
                 if let Some(card) = self.card(id) {
                     card.sending = false;
                 }
             }
-            Some(code::AWAY) => {
-                self.trouble = cx.t("card.away").to_owned();
-                if let Some(card) = self.card(id) {
-                    card.sending = false;
-                }
-            }
-            Some(_) => {
-                self.trouble = cx.t("card.expired").to_owned();
-                self.cards.retain(|card| card.asked.id != id);
-            }
+            Some(_) => self.cards.retain(|card| card.asked.id != id),
         }
-    }
-
-    fn pick(&mut self, id: &str, question: usize, option: usize, cx: &mut Cx<Act>) {
-        if self.card(id).is_some_and(|card| card.pick(question, option)) {
-            self.decide(id, Verdict::Answers, cx);
-        }
-    }
-
-    fn notify(&mut self, happened: Happened, session: &str, cx: &mut Cx<Act>) {
-        if happened != Happened::Nothing && !self.cards.iter().any(|card| card.body.session_id == session) {
-            self.look(Some(session.to_owned()), cx);
-        }
-    }
-
-    fn give_back_the_shown(&mut self, cx: &mut Cx<Act>) {
-        self.banner = None;
-        if let Some(at) = self.cards.iter().position(|card| card.asked.id == self.showing) {
-            let card = self.cards.remove(at);
-            self.respond(card.asked.id, card.asked.digest, Reply::HandBack, cx);
-        }
-        self.show(cx);
     }
 
     fn show(&mut self, cx: &mut Cx<Act>) {
         self.upkeep(cx);
-        self.prune();
-        self.watch_front(cx);
         self.report(cx);
-        let trail = view::trail(self, cx);
-        if trail != self.trail {
-            match &trail {
-                Some(trail) => cx.trail("status", trail),
-                None => cx.hide_trail("status"),
-            }
-            self.trail = trail;
-        }
-        let Some((card, banner)) = view::banner(self, cx) else {
-            if self.banner.take().is_some() {
-                cx.hide_banner(SLOTS[self.slot]);
-            }
-            return;
-        };
-        if card != self.showing {
-            if !self.showing.is_empty() {
-                if self.banner.take().is_some() {
-                    cx.hide_banner(SLOTS[self.slot]);
-                }
-                self.slot = 1 - self.slot;
-            }
-            self.showing = card;
-        }
-        if self.banner.as_ref() != Some(&banner) {
-            cx.banner(SLOTS[self.slot], &banner);
-            self.banner = Some(banner);
-        }
     }
 }

@@ -94,6 +94,7 @@ impl RenderOnce for Tabs {
         let measured = window.use_keyed_state((self.id.clone(), "widths"), cx, |_, _| Measured::default());
         let handle = window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
         let ringed = by_keyboard(&handle, window);
+        let focused = handle.is_focused(window);
         let rem = f32::from(window.rem_size());
         let active = self.items.iter().position(|tab| tab.id == self.active);
         let key = |tab: &Tab| (tab.label.clone(), tab.count, tab.dot);
@@ -141,7 +142,7 @@ impl RenderOnce for Tabs {
                     .aria_position_in_set(at + 1)
                     .aria_size_of_set(count)
                     .when(tab.dot, |made| made.aria_description(Word::Unread.shared(theme.lang)))
-                    .when(on, |made| made.aria_active_descendant())
+                    .when(focused && on, |made| made.aria_active_descendant())
                     .relative()
                     .flex_none()
                     .flex()

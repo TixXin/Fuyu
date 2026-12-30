@@ -3,7 +3,8 @@ pub mod offer;
 
 use std::collections::HashMap;
 
-use app_kit::{has_icon, icon::IconSource};
+use app_kit::{has_icon, icon::IconSource, image::Decoded};
+use futures::future::BoxFuture;
 use fuyu_api::{PluginRuntime, Words};
 
 use crate::Doing;
@@ -41,6 +42,15 @@ pub enum Going {
     Installing,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub sha256: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub type PictureTask = BoxFuture<'static, Option<Decoded>>;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Good {
     pub runtime: PluginRuntime,
@@ -48,6 +58,7 @@ pub struct Good {
     pub title: Words,
     pub summary: Words,
     pub notes: Words,
+    pub pictures: Vec<Picture>,
     pub icon: Option<IconSource>,
     pub categories: Vec<String>,
     pub publisher: String,
@@ -55,6 +66,7 @@ pub struct Good {
     pub version: String,
     pub size: u64,
     pub needs: Vec<String>,
+    pub part_of: Option<String>,
     pub installed: Option<String>,
     pub can_update: bool,
     pub moved: Option<Moved>,
@@ -93,7 +105,9 @@ impl Good {
             && self.publisher == other.publisher
             && self.title == other.title
             && self.summary == other.summary
+            && self.pictures == other.pictures
             && self.categories == other.categories
+            && self.part_of == other.part_of
     }
 }
 
@@ -121,6 +135,10 @@ pub trait Seller: Send + Sync + 'static {
 
     fn node_manager(self: std::sync::Arc<Self>) -> Option<std::sync::Arc<dyn node::NodeManager>> {
         None
+    }
+
+    fn picture(&self, _plugin: &str, _sha256: &str, _longest: u32) -> PictureTask {
+        Box::pin(async { None })
     }
 
     fn put(&self, plugin: &str, also_moved: bool) -> Doing;

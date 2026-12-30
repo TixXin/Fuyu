@@ -6,22 +6,19 @@ use std::sync::{Arc, Mutex};
 use agent_antigravity::Antigravity;
 use fuyu_contracts_agents::{
     Session,
-    agents::{Agents, AgentsV1, Key},
-    harness::{Answered, Harness, HarnessV1},
-    jump::{FakeTerminals, Landed, TerminalsV1},
+    approvals::{Approval, Decide, Verdict},
+    harness::{About, Answered, Approvals, Harness, HarnessV1, Hooks, Put, Rules, Seen, Setup, Wish},
 };
 use fuyu_contracts_ai::{ai::AiV1, fake::FakeAi};
-use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::{
     Failure, Surface,
     api::{BoxFuture, Caller, Point},
     fake::Fake,
-    view::Banner,
 };
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
-use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Told};
+use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Shown, Told};
 use serde_json::{Value, json};
 
 pub const CARGO: &str = include_str!("../../Cargo.toml");
@@ -31,58 +28,35 @@ pub const GEMINI: &str = "C:/home/.gemini";
 pub const PROGRAM: &str = "C:/Fuyu/bin/fuyu.exe";
 
 #[derive(Default)]
-pub struct Others(pub Mutex<Vec<Session>>);
-
-impl Agents for Others {
-    fn sessions(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Vec<Session>, Failure>> {
-        let list = self.0.lock().expect("others").clone();
-        Box::pin(async move { Ok(list) })
-    }
-
-    fn open(&self, _: Caller, _: Key) -> BoxFuture<'_, Result<Landed, Failure>> {
-        Box::pin(async { Ok(Landed::default()) })
-    }
-}
-
-#[derive(Default)]
 pub struct RecordedHarness {
     pub puts: Mutex<Vec<Vec<Session>>>,
-    pub seen: Mutex<Vec<Key>>,
-}
-
-impl RecordedHarness {
-    pub fn latest(&self) -> Vec<Session> {
-        self.puts.lock().expect("puts").last().cloned().unwrap_or_default()
-    }
-
-    pub fn seen_ids(&self) -> Vec<String> {
-        self.seen
-            .lock()
-            .expect("seen")
-            .iter()
-            .map(|k| k.id.clone())
-            .collect()
-    }
+    pub cards: Mutex<Vec<Approval>>,
+    pub about: Mutex<Option<About>>,
+    pub answered: Mutex<Vec<(String, Option<String>)>>,
 }
 
 impl Harness for RecordedHarness {
-    fn put(&self, _: Caller, request: fuyu_contracts_agents::harness::Put) -> BoxFuture<'_, Result<(), Failure>> {
-        let sessions = request.sessions;
-        self.puts.lock().expect("puts").push(sessions);
+    fn put(&self, _: Caller, request: Put) -> BoxFuture<'_, Result<(), Failure>> {
+        self.puts.lock().expect("puts").push(request.sessions);
         Box::pin(async { Ok(()) })
     }
 
-    fn seen(&self, _: Caller, request: fuyu_contracts_agents::harness::Seen) -> BoxFuture<'_, Result<(), Failure>> {
-        let keys = request.keys;
-        self.seen.lock().expect("seen").extend(keys);
+    fn seen(&self, _: Caller, _: Seen) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async { Ok(()) })
     }
 
-    fn approvals(&self, _: Caller, _: fuyu_contracts_agents::harness::Approvals) -> BoxFuture<'_, Result<(), Failure>> {
+    fn approvals(&self, _: Caller, request: Approvals) -> BoxFuture<'_, Result<(), Failure>> {
+        *self.cards.lock().expect("cards") = request.approvals;
         Box::pin(async { Ok(()) })
     }
 
-    fn answered(&self, _: Caller, _: Answered) -> BoxFuture<'_, Result<(), Failure>> {
+    fn answered(&self, _: Caller, answered: Answered) -> BoxFuture<'_, Result<(), Failure>> {
+        self.answered.lock().expect("answered").push((answered.id, answered.failure));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn describe(&self, _: Caller, about: About) -> BoxFuture<'_, Result<(), Failure>> {
+        *self.about.lock().expect("about") = Some(about);
         Box::pin(async { Ok(()) })
     }
 }
@@ -92,11 +66,8 @@ pub struct World {
     pub relay: Arc<FakeRelay>,
     pub fs: Arc<FakeFs>,
     pub timer: Arc<FakeTimer>,
-    pub terminals: Arc<FakeTerminals>,
     pub ai: Arc<FakeAi>,
     pub legacy: Arc<FakeLegacy>,
-    pub island: Arc<FakeIsland>,
-    pub others: Arc<Others>,
     pub harness: Arc<RecordedHarness>,
 }
 
@@ -104,11 +75,8 @@ pub struct Builder {
     pub relay: Arc<FakeRelay>,
     pub fs: Arc<FakeFs>,
     pub timer: Arc<FakeTimer>,
-    pub terminals: Arc<FakeTerminals>,
     pub ai: Arc<FakeAi>,
     pub legacy: Arc<FakeLegacy>,
-    pub island: Arc<FakeIsland>,
-    pub others: Arc<Others>,
     pub harness: Arc<RecordedHarness>,
     pub locale: String,
     pub system: String,
@@ -133,11 +101,8 @@ impl Builder {
             relay,
             fs,
             timer: Arc::new(FakeTimer::default()),
-            terminals: Arc::new(FakeTerminals::default()),
             ai: Arc::new(FakeAi::default()),
             legacy: Arc::new(FakeLegacy::default()),
-            island: Arc::new(FakeIsland::default()),
-            others: Arc::new(Others::default()),
             harness: Arc::new(RecordedHarness::default()),
             locale: "zh-CN".to_owned(),
             system: "windows".to_owned(),
@@ -181,11 +146,8 @@ impl Builder {
             .serve::<RelayV1>(self.relay.clone())
             .serve::<FsV1>(self.fs.clone())
             .serve::<TimerV1>(self.timer.clone())
-            .serve::<TerminalsV1>(self.terminals.clone())
             .serve::<AiV1>(self.ai.clone())
             .serve::<LegacyV1>(self.legacy.clone())
-            .serve::<IslandV1>(self.island.clone())
-            .serve::<AgentsV1>(self.others.clone())
             .serve::<HarnessV1>(self.harness.clone());
         for (k, v) in self.settings {
             fake = fake.setting(&k, v);
@@ -198,11 +160,8 @@ impl Builder {
             relay: self.relay,
             fs: self.fs,
             timer: self.timer,
-            terminals: self.terminals,
             ai: self.ai,
             legacy: self.legacy,
-            island: self.island,
-            others: self.others,
             harness: self.harness,
         }
     }
@@ -222,27 +181,7 @@ impl World {
     }
 
     pub fn page(&self) -> Surface {
-        Surface::page("sessions")
-    }
-
-    pub fn click(&mut self, label: &str) {
-        let page = self.page();
-        self.fake.click(&page, label);
-    }
-
-    pub fn press_banner(&mut self, slot: &str, label: &str) {
-        self.fake.click(&Surface::new(Point::Banner, slot), label);
-    }
-
-    pub fn banner(&self, slot: &str) -> Option<Banner> {
-        self.fake.banner(slot)
-    }
-
-    pub fn active_banner(&self) -> Option<(&'static str, Banner)> {
-        self.fake
-            .banner("approval")
-            .map(|b| ("approval", b))
-            .or_else(|| self.fake.banner("approval-next").map(|b| ("approval-next", b)))
+        Surface::new(Point::Settings, "recent")
     }
 
     pub fn texts(&mut self) -> Vec<String> {
@@ -254,9 +193,71 @@ impl World {
         self.texts().iter().any(|t| t.contains(needle))
     }
 
-    pub fn rows(&mut self) -> Vec<String> {
-        let page = self.page();
-        self.fake.row_texts(&page, "sessions", 0, 50)
+    pub fn about(&self) -> About {
+        self.harness.about.lock().expect("about").clone().expect("described")
+    }
+
+    pub fn hooks(&self) -> Hooks {
+        self.about().hooks
+    }
+
+    pub fn note(&self) -> String {
+        self.about().note
+    }
+
+    pub fn trouble(&self) -> String {
+        self.about().trouble
+    }
+
+    pub fn sessions(&self) -> Vec<Session> {
+        self.harness.puts.lock().expect("puts").last().cloned().unwrap_or_default()
+    }
+
+    pub fn session(&self, id: &str) -> Session {
+        self.sessions().into_iter().find(|one| one.id == id).expect("session")
+    }
+
+    pub fn cards(&self) -> Vec<Approval> {
+        self.harness.cards.lock().expect("cards").clone()
+    }
+
+    pub fn answers(&self) -> Vec<(String, Option<String>)> {
+        self.harness.answered.lock().expect("answered").clone()
+    }
+
+    pub fn setup(&mut self, wish: Wish) {
+        assert_eq!(self.fake.emit(HarnessV1::setup(), &Setup::new(String::new(), wish)), 1);
+    }
+
+    pub fn install(&mut self) {
+        self.setup(Wish::Install);
+    }
+
+    pub fn uninstall(&mut self) {
+        self.setup(Wish::Uninstall);
+    }
+
+    pub fn check(&mut self) {
+        self.setup(Wish::Check);
+    }
+
+    pub fn rules(&mut self, approve: bool) {
+        assert_eq!(self.fake.emit(HarnessV1::rules(), &Rules::new(approve)), 1);
+    }
+
+    pub fn decide_with(&mut self, id: &str, verdict: Verdict, change: impl FnOnce(&mut Decide)) {
+        let card = self.cards().into_iter().find(|card| card.id == id).expect("card");
+        let mut decide = Decide::new(card.id, card.digest, verdict);
+        change(&mut decide);
+        assert_eq!(self.fake.emit(HarnessV1::decide(), &decide), 1);
+    }
+
+    pub fn decide(&mut self, id: &str, verdict: Verdict) {
+        if verdict == Verdict::Allow {
+            let card = self.cards().into_iter().find(|card| card.id == id).expect("card");
+            self.relay.press(Shown::new(card.id, card.digest));
+        }
+        self.decide_with(id, verdict, |_| {});
     }
 
     pub fn set_setting(&mut self, key: &str, val: impl Into<Value>) {

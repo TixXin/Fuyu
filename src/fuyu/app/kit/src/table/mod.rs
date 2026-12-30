@@ -295,7 +295,7 @@ impl Table {
             .aria_position_in_set(at + 1)
             .aria_size_of_set(self.order.len())
             .when(self.spec.picks, |made| made.aria_selected(picked))
-            .when(here, |made| made.aria_active_descendant())
+            .when(here && self.handle.is_focused(window), |made| made.aria_active_descendant())
             .w_full()
             .flex()
             .items_center()

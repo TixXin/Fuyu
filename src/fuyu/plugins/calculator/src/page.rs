@@ -322,7 +322,7 @@ fn calc_panel(state: &Calculator, narrow: bool, env: &Env) -> Node {
         if narrow {
             column([left.into(), keypad_node(env)]).gap(Size::S).into()
         } else {
-            let mut split = row([left.into(), keypad_node(env)]).gap(Size::M);
+            let mut split = row([left.into(), keypad_node(env)]).gap(Size::M).align(Align::Start);
             split.narrow = KEYPAD_BESIDE_WIDTH;
             split.into()
         }
@@ -504,7 +504,7 @@ pub fn render(state: &Calculator, env: &Env) -> Node {
             .gap(Size::S)
             .into()
     } else {
-        let mut layout = row([nav_sidebar(&tabs, active, env), body.into()]).gap(Size::M);
+        let mut layout = row([nav_sidebar(&tabs, active, env), body.into()]).gap(Size::M).align(Align::Start);
         layout.narrow = NARROW_WIDTH;
         layout.into()
     }

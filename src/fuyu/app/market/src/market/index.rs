@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::{
     author::{AuthorKey, author},
+    pictures::{self, Picture},
     seal::{Document, Head},
     sign::Signature,
 };
@@ -56,6 +57,8 @@ pub struct Release {
     #[serde(default)]
     pub needs: Vec<String>,
     #[serde(default)]
+    pub part_of: Option<String>,
+    #[serde(default)]
     pub provides: Vec<String>,
     #[serde(default)]
     pub systems: Vec<String>,
@@ -78,6 +81,8 @@ pub struct Release {
     pub license: String,
     #[serde(default)]
     pub notes: Words,
+    #[serde(default, deserialize_with = "pictures::listed")]
+    pub pictures: Vec<Picture>,
 }
 
 const fn nothing() -> Version {
@@ -134,7 +139,7 @@ fn owner(repository: &str) -> Option<&str> {
     (plain(owner) && plain(name)).then_some(owner)
 }
 
-fn is_hex(text: &str, length: usize) -> bool {
+pub(super) fn is_hex(text: &str, length: usize) -> bool {
     text.len() == length && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
@@ -172,6 +177,7 @@ impl Release {
         if said.iter().any(|words| words.zh.len().max(words.en.len()) > WORDS_MOST) {
             return Err("it says too much about itself".into());
         }
+        pictures::usable(&mut release.pictures, hosts);
         Ok(release)
     }
 }

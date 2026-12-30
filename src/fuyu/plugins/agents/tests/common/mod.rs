@@ -12,11 +12,12 @@ use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin as Insta
 use fuyu_contracts_search::source::{FakeSources, Run, SearchSourceV1};
 use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{
-    Caller, Contract, Failure, Frame, Inbound, Outbound, Parts, Start, Surface, UserAct, Wire,
-    raw, read_batch,
+    Caller, Click, Closed, Contract, Failure, Frame, Inbound, Outbound, Parts, Point, Start, Surface,
+    UserAct, Wire, raw, read_batch,
 };
 use fuyu_plugin::view::{Action, Node, check};
 use fuyu_system_data::fs::{FakeFs, FsV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::process::{FakeProcess, ProcessV1};
 use fuyu_system_relay::{FakeRelay, RelayV1};
 use serde::Serialize;
@@ -58,6 +59,7 @@ pub struct Set {
     pub relay: Arc<FakeRelay>,
     pub fs: Arc<FakeFs>,
     pub process: Arc<FakeProcess>,
+    pub old: Option<Arc<FakeLegacy>>,
 }
 
 pub struct World {
@@ -79,6 +81,8 @@ pub struct World {
     pub called: Vec<String>,
     pub waiting: Vec<Call>,
     pub state: Option<Value>,
+    pub banners: BTreeMap<String, Value>,
+    clicks: BTreeMap<u64, Click>,
 }
 
 pub fn installed(ids: &[(&str, bool)]) -> Vec<Installed> {
@@ -107,6 +111,10 @@ impl World {
             wire::<FsV1>(set.fs.clone()),
             wire::<ProcessV1>(set.process.clone()),
         ];
+        let mut all = Vec::from(all);
+        if let Some(legacy) = set.old {
+            all.push(wire::<LegacyV1>(legacy));
+        }
         let mut runtime = Runtime::<Agents>::default();
         runtime.set_clock(NOW);
         let mut world = Self {
@@ -131,6 +139,8 @@ impl World {
             called: Vec::new(),
             waiting: Vec::new(),
             state: set.state.clone(),
+            banners: BTreeMap::new(),
+            clicks: BTreeMap::new(),
         };
         world.send(Inbound::Start(Box::new(Start::new(1)
             .with_memory(None)
@@ -176,6 +186,12 @@ impl World {
             Outbound::State { body } => {
                 self.state = Some(serde_json::from_str(body.get()).unwrap())
             }
+            Outbound::Put { surface, content } if surface.point == Point::Banner => {
+                self.banners.insert(surface.id, serde_json::from_str(content.get()).unwrap());
+            }
+            Outbound::Remove { surface } if surface.point == Point::Banner => {
+                self.banners.remove(&surface.id);
+            }
             Outbound::Watch {
                 id,
                 service,
@@ -187,11 +203,12 @@ impl World {
                 service,
                 method,
                 body,
+                during,
                 ..
             } => {
                 self.called.push(format!("{service} {method}"));
                 match self.services.get(&service).cloned() {
-                    Some(wire) => self.answer(&*wire, id, &method, body.get()),
+                    Some(wire) => self.answer(&*wire, id, &method, body.get(), during),
                     None => self.waiting.push(Call {
                         id,
                         service,
@@ -203,8 +220,9 @@ impl World {
         }
     }
 
-    fn answer(&mut self, wire: &dyn Wire, id: u64, method: &str, body: &str) {
-        let caller = Caller::of(&Arc::from(agents::PLUGIN_ID));
+    fn answer(&mut self, wire: &dyn Wire, id: u64, method: &str, body: &str, during: Option<u64>) {
+        let click = during.and_then(|seq| self.clicks.get(&seq).cloned());
+        let caller = Caller::of(&Arc::from(agents::PLUGIN_ID)).with_click(click);
         let mut future = wire.call(caller, method, body.as_bytes().to_vec(), Parts::default());
         let Poll::Ready(result) = future
             .as_mut()
@@ -394,6 +412,50 @@ impl World {
         });
     }
 
+    pub fn tree(&mut self, surface: Surface) -> Value {
+        self.next += 1;
+        let id = self.next;
+        self.send(Inbound::Render { id, surface, frame: Frame::new(640, 360, true) });
+        let tree = self.done.remove(&id).expect("no tree").expect("tree");
+        let node: Node = serde_json::from_value(tree.clone()).expect("a node");
+        if let Err(broken) = check(&node) {
+            panic!("{broken}");
+        }
+        tree
+    }
+
+    pub fn press(&mut self, surface: Surface, tree: &Value, label: &str) {
+        let button = buttons(tree).into_iter().find(|one| one["label"] == label);
+        let button = button.unwrap_or_else(|| panic!("no button {label} in {tree}"));
+        assert!(button["disabled"] != true, "{label} is disabled");
+        self.next += 1;
+        let seq = self.next;
+        if let Some(seal) = button["seal"].as_str().filter(|seal| !seal.is_empty()) {
+            self.clicks.insert(seq, Click::new(seal));
+        }
+        let act = UserAct::new(serde_json::from_value(button["on"].clone()).expect("action"));
+        self.send(Inbound::Act { seq, surface, act });
+    }
+
+    pub fn type_into(&mut self, surface: Surface, tree: &Value, key: &str, text: &str) {
+        let input = maps(tree).into_iter().find(|one| one["key"] == key && one.get("on").is_some());
+        let input = input.unwrap_or_else(|| panic!("no input {key} in {tree}"));
+        self.next += 1;
+        let act = UserAct::new(serde_json::from_value(input["on"].clone()).expect("action"));
+        self.send(Inbound::Act { seq: self.next, surface, act: act.with_value(Some(text.into())) });
+    }
+
+    pub fn close_banner(&mut self, id: &str, why: Closed) {
+        self.banners.remove(id);
+        self.send(Inbound::Closed { surface: Surface::new(Point::Banner, id), why });
+    }
+
+    pub fn told(&mut self, signal: &str) -> Vec<Value> {
+        let (found, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.news).into_iter().partition(|(name, _)| name == signal);
+        self.news = rest;
+        found.into_iter().map(|(_, body)| body).collect()
+    }
+
     pub fn plugin(&self) -> &Agents {
         self.runtime.plugin()
     }
@@ -401,4 +463,24 @@ impl World {
     pub fn set_clock(&mut self, now: u64) {
         self.runtime.set_clock(now);
     }
+}
+
+pub fn maps(tree: &Value) -> Vec<&Value> {
+    let mut found = Vec::new();
+    let mut left = vec![tree];
+    while let Some(value) = left.pop() {
+        match value {
+            Value::Object(map) => {
+                found.push(value);
+                left.extend(map.values().rev());
+            }
+            Value::Array(items) => left.extend(items.iter().rev()),
+            _ => {}
+        }
+    }
+    found
+}
+
+pub fn buttons(tree: &Value) -> Vec<&Value> {
+    maps(tree).into_iter().filter(|one| one.get("label").is_some() && one.get("on").is_some()).collect()
 }

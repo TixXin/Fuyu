@@ -1,4 +1,6 @@
 mod editor;
+#[cfg(test)]
+mod tests;
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -9,11 +11,12 @@ use serde_json::{Value as Json, json};
 
 use super::{Before, Done, FreshSettings, Stage, UndoOf, pages};
 use crate::{
-    Facts, IslandEdit, IslandError, IslandSnapshot, Source, Word, fresh::known::Known, island, row,
+    Facts, IslandEdit, IslandError, IslandSnapshot, SaveOutcome, SaveTarget, Source, Word,
+    fresh::known::Known, island, row,
 };
 use IslandError::{Conflict, Invalid, Unavailable, WriteFailed};
 
-pub(in crate::fresh) use editor::{SEARCH, describe, sidebar_title};
+pub(in crate::fresh) use editor::{SEARCH, describe, sidebar_title, title};
 
 const HEADER: &str = "island/wheel_switch";
 const MODIFIER: &str = "island/wheel_modifier";
@@ -131,7 +134,7 @@ impl Write {
     fn save(self, source: &dyn Source, key: &str, target: Option<&Value>) -> (Result<(), IslandError>, IslandSnapshot) {
         let result = self.apply(source);
         let snapshot = source.island_snapshot();
-        let verified = result.and_then(|()| {
+        let verified = result.clone().and_then(|()| {
             if original(&snapshot, key)?.as_ref() != target {
                 return Err(Conflict);
             }
@@ -142,6 +145,21 @@ impl Write {
             }
             Ok(())
         });
+        if let Some(log) = source.save_issues() {
+            let target = if key == HEADER { SaveTarget::WheelSwitch } else { SaveTarget::WheelModifier };
+            match &verified {
+                Ok(()) => {
+                    for entry in log.view().entries.iter().filter(|entry| entry.target == target) {
+                        log.acknowledge(&entry.id);
+                    }
+                }
+                Err(error) => log.window().begin(target).finish(match (result, error) {
+                    (Ok(()), _) => SaveOutcome::NeedsCheck,
+                    (_, WriteFailed) => SaveOutcome::Unknown,
+                    _ => SaveOutcome::NotWritten,
+                }),
+            }
+        }
         (verified, snapshot)
     }
 }
@@ -247,7 +265,7 @@ impl FreshSettings {
                 }
                 this.known.island.wheel_switch = snapshot.shown.wheel_switch;
                 this.known.island.wheel_modifier = snapshot.shown.wheel_modifier;
-                if snapshot.trouble.is_none() && snapshot.raw.is_ok() {
+                if snapshot.raw.is_ok() {
                     this.known.island.gestures.clone_from(&snapshot.shown.gestures);
                 }
                 this.known.gestures = Some(Arc::new(snapshot));

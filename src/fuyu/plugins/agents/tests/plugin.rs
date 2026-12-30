@@ -113,7 +113,7 @@ fn publishes_the_list_only_when_it_changed() {
     world.put(CLAUDE, vec![one.clone()]);
     world.put(CODEX, Vec::new());
     assert_eq!(world.published.len(), 2);
-    let listed = one.with_listed(true);
+    let listed = one.with_listed(true).with_agent_name("Claude Code".to_owned());
     assert_eq!(world.published[1], [listed]);
     world.put(CLAUDE, vec![claude("a", Status::Done, NOW + 1)]);
     assert_eq!(world.published.len(), 3);
@@ -417,7 +417,7 @@ fn hands_on_status_stale_remote_and_ended_as_they_were_given() {
     let expected: Vec<Session> = given
         .into_iter()
         .zip(flags)
-        .map(|(session, (listed, unseen))| session.with_listed(listed).with_unseen(unseen))
+        .map(|(session, (listed, unseen))| session.with_listed(listed).with_unseen(unseen).with_agent_name("Claude Code".to_owned()))
         .collect();
     assert_eq!(world.sessions(), expected);
     assert_eq!(world.published.last(), Some(&expected));

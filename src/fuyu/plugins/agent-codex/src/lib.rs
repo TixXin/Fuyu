@@ -22,6 +22,10 @@ impl Harness for CodexCli {
     const SHOWS_REASON: bool = true;
     const REWRITES_CONFIG: bool = true;
 
+    fn name(_agent: &str) -> &'static str {
+        "Codex"
+    }
+
     fn path(configured: &str, from_env: &str, home: &str) -> String {
         config_file(configured, from_env, home, ".codex", "config.toml")
     }

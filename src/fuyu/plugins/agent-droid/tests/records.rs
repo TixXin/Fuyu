@@ -1,5 +1,6 @@
 mod support;
 
+use fuyu_contracts_agents::Status;
 use fuyu_plugin::fake::Fake;
 use serde_json::{Value, json};
 use support::{FOLDER, World, fakes};
@@ -24,7 +25,10 @@ fn sessions_on_disk_are_listed_with_what_they_are_doing() {
     fs.put(&format!("{FOLDER}/sessions/-C-work-app/a.jsonl"), jsonl(&records));
     let empty = [json!({ "type": "session_start", "id": "b", "title": "没说过话" })];
     fs.put(&format!("{FOLDER}/sessions/-C-work-app/b.jsonl"), jsonl(&empty));
-    let mut world = World::on(relay, fs, Fake::new());
-    assert!(world.has("登录问题") && world.has("工作中") && world.has("app"), "{:?}", world.rows());
-    assert!(world.has("Read a.log") && !world.has("没说过话"), "{:?}", world.rows());
+    let world = World::on(relay, fs, Fake::new());
+    let listed: Vec<String> = world.sessions().into_iter().map(|one| one.id).collect();
+    assert_eq!(listed, ["a"]);
+    let found = world.session("a");
+    assert_eq!((found.title.as_str(), found.status.clone(), found.folder.as_str()), ("登录问题", Status::Working, "C:/work/app"), "{found:?}");
+    assert_eq!(found.detail, "Read a.log");
 }

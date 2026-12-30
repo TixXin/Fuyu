@@ -120,6 +120,8 @@ last_reviewed: 2026-12-23
 | [外部存储](features/media-messages.md)<br>`external-storage` | 插上 U 盘就提示，能浏览、复制、推出 | 3,388 | 中 | 一次可能复制几十 GB，字节不能经过插件 | — |
 | [关于](features/platform.md)<br>`about` | 看贡献者名单，扫码进交流群 | 6,014 | 小 | — | — |
 
+**2026-12-30 起代理相关的收成一个主插件。** 「AI 会话」`agents` 是主插件，会话提醒、会话历史和各家代理适配是它的子插件，设置和市场里只占一行；审批卡并进主插件，不再有单独的 `agent-approval`。设计见 [AI 会话和子插件](agent-suite.md)。
+
 「其余 17 家代理和 Orca」拆成 14 个小插件：Qoder、CodeBuddy、Qwen Code `agent-qoder`；opencode、MiMo Code `agent-opencode`；TRAE、TRAE CN `agent-trae`；WorkBuddy `agent-workbuddy`；DeepSeek Harness `agent-dsh`；ZCode `agent-zcode`；Kimi Code `agent-kimi`；Grok CLI `agent-grok`；Copilot CLI `agent-copilot`；Droid `agent-droid`；pi `agent-pi`；Cursor `agent-cursor`；Hermes `agent-hermes`；Orca 会话 `agent-orca`。
 
 ## 主程序要做的

@@ -13,8 +13,8 @@ use gpui::{
     ParentElement, Role, StatefulInteractiveElement, Styled, WeakEntity, Window, canvas, div, prelude::FluentBuilder,
 };
 
-use super::{FreshSettings, GENERAL, Known, PER_PAGE, Review, Setting, attention, copy, field, focus::Row, notice, pending};
-use crate::{SaveId, SaveIssue, SaveSnapshot, Word, spec::text};
+use super::{FreshSettings, GENERAL, Known, PER_PAGE, Review, Setting, attention, copy, field, focus::Row, notice, pending, wheel_key};
+use crate::{SaveId, SaveIssue, SaveSnapshot, Word, fresh::pages, spec::text};
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -109,6 +109,20 @@ impl FreshSettings {
                 review.log.acknowledge_shown(shown, id);
             } else {
                 self.locate_notice_setting(key, window, cx);
+            }
+            cx.notify();
+            return;
+        }
+        if let Some(key) = wheel_key(&entry.target) {
+            review.last = Some(Instant::now());
+            window.focus(&row.focus, cx);
+            if matches!(action, Action::Acknowledge) {
+                review.log.acknowledge_shown(shown, id);
+            } else if matches!(action, Action::Locate) {
+                self.close_review(cx);
+                self.go(pages::GESTURES.into(), window, cx);
+                let (row, scroll) = (gpui::SharedString::from(key), self.scroll.clone());
+                self.form.update(cx, |form, cx| form.point(row, Some(scroll), cx));
             }
             cx.notify();
             return;
@@ -271,6 +285,8 @@ impl Review {
         };
         let available = if notice.is_some() {
             self.notice_ready(entry)
+        } else if wheel_key(&entry.target).is_some() {
+            !self.checking
         } else {
             !self.checking && field(&entry.target).is_some_and(|key| !pending(&self.shown, key))
         };
@@ -292,9 +308,10 @@ impl Review {
             button("retry", label.shared(lang), Action::Retry).tone(Tone::Accent)
         });
         let keep = now.map(|value| button("keep", Word::KeepSetting.shared(lang), Action::Keep(value)));
-        let locate = (field(&entry.target).is_some() || notice.is_some())
+        let wheel = wheel_key(&entry.target).is_some();
+        let locate = (field(&entry.target).is_some() || notice.is_some() || wheel)
             .then(|| button("locate", text(lang, "去设置", "Go to setting"), Action::Locate));
-        let acknowledge = notice.filter(|record| record.completion.is_some())
+        let acknowledge = (wheel || notice.is_some_and(|record| record.completion.is_some())).then_some(())
             .map(|_| button("ack-notice", text(lang, "已阅", "Mark as read"), Action::Acknowledge));
         let actions = div().flex().flex_wrap().gap(theme.space(Size::S))
             .children(retry).children(keep).children(locate).children(acknowledge);
@@ -315,7 +332,7 @@ impl Review {
             .child(heading)
             .child(Text::plain("values", words.values))
             .child(Text::plain("hint", words.hint).size(Size::S).paint(Tone::Dim))
-            .when(field(&entry.target).is_some() || notice.is_some(), |row| row.child(actions))
+            .when(field(&entry.target).is_some() || notice.is_some() || wheel, |row| row.child(actions))
             .into_any_element()
     }
 }

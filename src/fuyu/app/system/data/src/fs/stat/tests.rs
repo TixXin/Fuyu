@@ -1,5 +1,6 @@
 use std::{
     cell::Cell,
+    collections::HashSet,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -444,4 +445,25 @@ fn a_folder_is_judged_once_for_a_whole_batch() {
         assert!(!ways.follow(path, &mut plain).remote);
     }
     assert!(read.get() <= places.len() && asked.get() <= places.len(), "{asked:?} {read:?}");
+}
+
+#[test]
+fn many_who_ask_at_once_are_all_told() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("settings.json");
+    std::fs::write(&file, "{}").unwrap();
+    let disks = Disks::default();
+    let look: Look = Arc::new(|path| {
+        thread::sleep(Duration::from_millis(5));
+        super::look(path)
+    });
+    let asking: Vec<_> = (0..12)
+        .map(|_| {
+            let (disks, look, file) = (disks.clone(), look.clone(), file.clone());
+            thread::spawn(move || disks.ask(&[file], LONG, look, Arc::new(|_| true), nowhere())[0].state)
+        })
+        .collect();
+    for one in asking {
+        assert_eq!(one.join().unwrap(), State::Present);
+    }
 }

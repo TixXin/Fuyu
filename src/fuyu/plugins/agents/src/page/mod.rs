@@ -1,7 +1,6 @@
 pub mod arrange;
 mod detail;
 mod reading;
-mod services;
 mod view;
 
 use std::sync::Arc;
@@ -26,7 +25,7 @@ use crate::{Act, Agents, book};
 
 pub use crate::page::arrange::Store;
 use crate::page::arrange::{FilterTab, GroupBy, Sort, ViewMode, arrange as arrange_list, next_waiting, prepare};
-use crate::page::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
+use crate::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
 
 pub const LIST: &str = "sessions";
 pub const BAR: &str = "status";
@@ -67,6 +66,7 @@ impl UndoState {
 pub struct Screen {
     pub server: Option<Arc<Server>>,
     open: Option<reading::Open>,
+    joined: bool,
     archived: bool,
     visible: bool,
     boxes: u64,
@@ -82,6 +82,7 @@ pub struct Screen {
     seq: u64,
     last_waiting: Option<String>,
     asked_by_command: Option<Key>,
+    handed_back: Option<Key>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -156,9 +157,22 @@ impl Agents {
 
     pub(crate) fn view_page(&self, env: &Env) -> Node {
         match &self.screen.open {
+            _ if self.screen.joined => self.joined_page(env),
             Some(open) => self.view_session(open, env),
             None => view::page(self, env),
         }
+    }
+
+    pub(crate) fn screen_joined(&mut self, on: bool) {
+        self.screen.joined = on;
+    }
+
+    pub(crate) fn screen_problem(&mut self, words: String, tone: Tone) {
+        self.screen.problem = Some((words, tone));
+    }
+
+    pub(crate) fn said_by_phone(&self, phone: &str, tool: &str, cx: &mut Cx<Act>) {
+        show_banner(cx.tf("card.byPhone", &[("phone", &phone), ("tool", &tool)]), Tone::Accent, cx);
     }
 
     pub(crate) fn view_rows(&self, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
@@ -214,7 +228,15 @@ impl Agents {
         self.refresh(cx);
     }
 
+    pub(crate) fn jump_after_handing_back(&mut self, key: Key, cx: &mut Cx<Act>) {
+        self.screen.handed_back = Some(key.clone());
+        self.jump_to(key, cx);
+    }
+
     pub(crate) fn jumped(&mut self, key: Key, landed: Result<Landed, Failure>, cx: &mut Cx<Act>) {
+        if self.screen.handed_back.take_if(|asked| *asked == key).is_some() && landed.is_err() {
+            return;
+        }
         let by_command = self.screen.asked_by_command.take_if(|asked| *asked == key).is_some();
         let nowhere = !matches!(&landed, Ok(landed) if landed.reach != Reach::Nowhere);
         let said = match landed {
@@ -271,7 +293,7 @@ impl Agents {
             let Some(session) = self.session_of(&key) else { continue };
             if first_title.is_empty() {
                 let raw = jump::shown_title(session).trim();
-                first_title = if raw.is_empty() { crate::label(&session.agent) } else { raw }.to_owned();
+                first_title = if raw.is_empty() { jump::agent_name(session) } else { raw }.to_owned();
             }
             self.book.archive(&key);
             archived.push(key);

@@ -1,5 +1,6 @@
 mod support;
 
+use fuyu_contracts_agents::Status;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_data::fs::FakeFs;
 use serde_json::{Value, json};
@@ -33,10 +34,10 @@ fn sessions_on_disk_are_listed_with_what_they_are_doing() {
     let call = json!({ "name": "read_file", "arguments": "{\"target_file\":\"a.log\"}" });
     let reply = json!({ "type": "assistant", "content": "我来看", "tool_calls": [call] });
     session(&fs, "a", Some("登录问题"), &[started("primary"), tool], &[typed, added, reply]);
-    let mut world = World::on(relay, fs, Fake::new());
-    assert!(world.has("登录问题") && world.has("工作中") && world.has("app"), "{:?}", world.rows());
-    assert!(world.has("read_file a.log"), "{:?}", world.rows());
-    assert_eq!(world.strip(), "Grok CLI 工作中 1");
+    let world = World::on(relay, fs, Fake::new());
+    let found = world.session("a");
+    assert_eq!((found.title.as_str(), found.status.clone(), found.folder.as_str()), ("登录问题", Status::Working, "C:/work/app"), "{found:?}");
+    assert_eq!(found.detail, "read_file a.log");
 }
 
 #[test]
@@ -46,6 +47,7 @@ fn a_session_without_a_name_is_named_after_its_first_prompt_and_sub_agents_are_l
     let typed = |text: &str| json!({ "type": "user", "content": text });
     session(&fs, "a", None, &[started("primary"), ended.clone()], &[typed("第一句"), typed("第二句")]);
     session(&fs, "b", Some("子代理"), &[started("subagent"), ended], &[typed("帮忙")]);
-    let mut world = World::on(relay, fs, Fake::new());
-    assert!(world.has("第一句") && world.has("做完了") && !world.has("子代理"), "{:?}", world.rows());
+    let world = World::on(relay, fs, Fake::new());
+    let listed: Vec<(String, Status)> = world.sessions().into_iter().map(|one| (one.title, one.status)).collect();
+    assert_eq!(listed, [("第一句".to_owned(), Status::Done)]);
 }

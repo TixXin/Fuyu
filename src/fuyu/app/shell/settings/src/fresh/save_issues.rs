@@ -34,6 +34,14 @@ fn field(target: &SaveTarget) -> Option<&'static str> {
     }
 }
 
+fn wheel_key(target: &SaveTarget) -> Option<&'static str> {
+    match target {
+        SaveTarget::WheelSwitch => Some("island/wheel_switch"),
+        SaveTarget::WheelModifier => Some("island/wheel_modifier"),
+        _ => None,
+    }
+}
+
 fn pending(shown: &SaveSnapshot, key: &str) -> bool {
     shown.omitted_pending > 0 || shown.entries.iter().any(|entry| {
         entry.outcome.is_none() && field(&entry.target).or_else(|| notice::key(&entry.target)) == Some(key)

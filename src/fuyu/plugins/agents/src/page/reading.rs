@@ -10,7 +10,7 @@ use fuyu_plugin::view::{
 use fuyu_plugin::{Cx, Env};
 
 use crate::rules::folder_name;
-use crate::{Act, Agents, jump, label};
+use crate::{Act, Agents, jump};
 
 const MOST_BYTES: usize = 120 * 1024;
 
@@ -63,7 +63,7 @@ fn status(session: &Session) -> &'static str {
 
 fn title(session: &Session) -> &str {
     let shown = jump::shown_title(session);
-    if shown.is_empty() { label(&session.agent) } else { shown }
+    if shown.is_empty() { jump::agent_name(session) } else { shown }
 }
 
 fn key(session: &Session) -> Key {
@@ -84,7 +84,7 @@ fn archive_button(env: &Env, session: &Session) -> Button {
 }
 
 fn line(env: &Env, session: &Session) -> String {
-    let parts = [label(&session.agent), folder_name(&session.folder), env.t(status(session))];
+    let parts = [jump::agent_name(session), folder_name(&session.folder), env.t(status(session))];
     parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
@@ -100,7 +100,7 @@ fn newest_that_fit(entries: &[Entry]) -> &[Entry] {
 fn said(env: &Env, agent: &str, entry: &Entry) -> Node {
     let who = match entry.who {
         Who::User => env.t("page.you"),
-        Who::Agent => label(agent),
+        Who::Agent => agent,
         _ => "",
     };
     let mut block: Vec<Node> = vec![text(who).dim().into(), markdown(entry.text.clone()).into()];
@@ -111,7 +111,7 @@ fn said(env: &Env, agent: &str, entry: &Entry) -> Node {
     if entry.who == Who::User { block.card().into() } else { block.into() }
 }
 
-fn transcript(env: &Env, open: &Open) -> Vec<Node> {
+fn transcript(env: &Env, open: &Open, speaker: &str) -> Vec<Node> {
     let Some(found) = &open.page else {
         return vec![text(env.t("page.reading")).dim().into()];
     };
@@ -136,7 +136,7 @@ fn transcript(env: &Env, open: &Open) -> Vec<Node> {
     if shown.is_empty() {
         body.push(empty(env.t("page.nothingSaid")).into());
     }
-    body.extend(shown.iter().map(|entry| said(env, &open.key.agent, entry)));
+    body.extend(shown.iter().map(|entry| said(env, speaker, entry)));
     if open.before > 0 {
         body.push(button(env.t("page.newest")).ghost().on(Act::Older(0)).into());
     }
@@ -174,7 +174,7 @@ fn controls(env: &Env, open: &Open, boxes: u64) -> Vec<Node> {
     body
 }
 
-fn session_page(env: &Env, boxes: u64, open: &Open, session: Option<&Session>) -> Node {
+fn session_page(env: &Env, boxes: u64, open: &Open, session: Option<&Session>, speaker: &str) -> Node {
     let back = Button::icon_only("arrow-left", env.t("page.back")).on(Act::Close);
     let mut head: Vec<Node> = vec![back.into()];
     if let Some(session) = session {
@@ -187,14 +187,14 @@ fn session_page(env: &Env, boxes: u64, open: &Open, session: Option<&Session>) -
     if let Some(session) = session {
         page.push(text(line(env, session)).dim().into());
     }
-    page.extend(transcript(env, open));
+    page.extend(transcript(env, open, speaker));
     page.extend(controls(env, open, boxes));
     column(page).on_escape(Act::Close).into()
 }
 
 impl Agents {
     pub(super) fn view_session(&self, open: &Open, env: &Env) -> Node {
-        session_page(env, self.screen.boxes, open, self.session_of(&open.key))
+        session_page(env, self.screen.boxes, open, self.session_of(&open.key), &self.agent_name(&open.key.agent))
     }
 
     pub(super) fn note_on_session(&mut self, key: &Key, words: Option<String>) {

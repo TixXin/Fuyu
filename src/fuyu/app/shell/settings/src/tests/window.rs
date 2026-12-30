@@ -10,7 +10,7 @@ use serde_json::json;
 use super::{
     installed::{FIRST, SECOND, local, show_installed},
     lock, sample,
-    screen::{changes, has, has_starting, nodes, press, press_starting, show, show_with, wait},
+    screen::{changes, has, has_starting, nodes, press, press_across_a_menu, press_starting, show, show_with, wait},
     source::{Said, card, facts}};
 use crate::{
     Desk, Entry, Facts, FreshSettings, OpenFresh, Source, Target, Word,
@@ -184,6 +184,20 @@ fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
     assert!(right <= wide + 1.0, "the question ends at {right}");
     press_starting(cx, Role::Button, ask);
     installed.settle(cx, |_| installed.saved_on(FIRST).is_none());
+}
+
+#[gpui::test]
+fn an_uninstall_released_after_a_menu_came_and_went_does_nothing(cx: &mut TestAppContext) {
+    let facts = Facts { cards: vec![local(FIRST, Status::Running)], ..facts() };
+    let (told, _installed, _, cx) = show_installed(cx, facts, &[(FIRST, true)], Target::Page(PLUGINS), 480.0);
+    press(cx, Role::Button, "@demo/first · Rust plugin · Community · About it · Running");
+    cx.simulate_resize(size(px(480.0), px(3000.0)));
+    wait(cx);
+    press_starting(cx, Role::Button, "Uninstall and delete its data");
+    wait(cx);
+    press_across_a_menu(cx, "Confirm uninstall and delete data · @demo/first ·");
+    wait(cx);
+    assert_eq!(lock(&told.facts).cards.len(), 1);
 }
 
 #[gpui::test]

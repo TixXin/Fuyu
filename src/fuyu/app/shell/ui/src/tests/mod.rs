@@ -21,6 +21,7 @@ mod pages;
 mod peek;
 mod popup;
 mod said;
+mod size_menu;
 mod stage;
 mod sung;
 mod timing;
@@ -99,6 +100,7 @@ pub struct Told {
     pub positions: RefCell<Vec<Option<Position>>>,
     pub sizes: RefCell<Vec<crate::SizeChange>>,
     pub menus: RefCell<Vec<Vec<app_shell_native::Row>>>,
+    pub board: RefCell<Option<Entity<crate::board::Board>>>,
     search: RefCell<Option<Entity<Input>>>,
     answer: RefCell<Option<Entity<Input>>>,
     shelf: RefCell<Option<Entity<List>>>,
@@ -117,6 +119,11 @@ impl Host for Told {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
+        if page.key == "board"
+            && let Some(board) = self.board.borrow().clone()
+        {
+            return board.into_any_element();
+        }
         if page.key == "box" {
             let made = || {
                 let spec = InputSpec {
