@@ -252,7 +252,8 @@ impl Bridge {
                 return;
             }
             bridge.pending_banners.borrow_mut().remove(&at);
-            if kernel.banner_revision(&at.plugin, &at.surface.id) != Some(revision)
+            if bridge.kernel().is_none_or(|current| !Arc::ptr_eq(&current, &kernel))
+                || kernel.banner_revision(&at.plugin, &at.surface.id) != Some(revision)
                 || bridge.banner_drawn(&at, revision)
             {
                 return;
@@ -292,7 +293,11 @@ impl Bridge {
                         bridge.refresh.borrow_mut().cancel(&at);
                         bridge.unbind(&at, cx);
                         if let Some(content) = banner.content {
-                            bridge.draw(&at, *content, window, cx);
+                            bridge.install(&at, *content, window, cx, |source| {
+                                if !failed && bridge.banner_drawn(&at, revision) {
+                                    bridge.refresh.borrow_mut().installed_banner_rows(&kernel, &at, source, revision);
+                                }
+                            });
                         }
                         report(if reply == Reply::Shown { DeliveryState::Shown } else { DeliveryState::Queued });
                     }
