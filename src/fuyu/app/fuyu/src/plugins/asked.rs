@@ -113,6 +113,14 @@ impl Bridge {
 
     pub(super) fn retry(&self, plugin: String, cx: &mut App) {
         let Some(request) = self.prepare_retry(&plugin) else { return };
+        Self::submit_retry(plugin, request, cx);
+    }
+
+    pub(super) fn submit_retry(
+        plugin: String,
+        request: impl Future<Output = Result<app_kernel::SwitchOutcome, app_kernel::SwitchError>> + Send + 'static,
+        cx: &mut App,
+    ) {
         cx.background_executor().spawn(async move {
             retry::report(&plugin, request.await);
         })

@@ -1,4 +1,6 @@
-use app_kernel::{SwitchAction, SwitchError, SwitchOutcome, SwitchStart};
+use std::sync::Arc;
+
+use app_kernel::{Kernel, SwitchAction, SwitchError, SwitchOutcome, SwitchSnapshot, SwitchStart};
 
 use super::Bridge;
 
@@ -14,8 +16,15 @@ impl Bridge {
             log::debug!("plugins: retry skipped for missing plugin {plugin}");
             return None;
         };
+        Self::prepare_retry_switch(kernel, target)
+    }
+
+    pub(in crate::plugins) fn prepare_retry_switch(
+        kernel: Arc<Kernel>,
+        target: SwitchSnapshot,
+    ) -> Option<impl Future<Output = Result<SwitchOutcome, SwitchError>> + use<>> {
         if !target.can_retry() {
-            log::debug!("plugins: {plugin} is not eligible for retry");
+            log::debug!("plugins: {} is not eligible for retry", target.id());
             return None;
         }
         Some(async move { kernel.apply_plugin_switch(&target, SwitchAction::Retry).await })
