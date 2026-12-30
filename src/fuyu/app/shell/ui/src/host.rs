@@ -26,7 +26,7 @@ pub use card_keys::CardKeyTarget;
 pub use card_keys::{CardKeyChanges, CardKeyStatus};
 pub use pause::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use reading::BannerReading;
-pub use trail::{TrailId, TrailReply};
+pub use trail::{TrailId, TrailReply, TrailSubmission};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
@@ -285,6 +285,10 @@ pub trait Host {
 
     fn try_trail(&self, _target: &TrailTarget, _cx: &mut App) -> TrailReply {
         TrailReply::Rejected
+    }
+
+    fn submit_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailSubmission {
+        std::ops::ControlFlow::Break(self.try_trail(target, cx))
     }
 
     fn utc_offset_minutes(&self) -> i32;

@@ -5,7 +5,7 @@ mod outside;
 pub(super) use header_blank::HeaderPress;
 pub(super) use outside::OutsidePresses;
 
-use std::rc::Rc;
+use std::{ops::ControlFlow, rc::Rc};
 
 use app_kit::DragOut;
 use app_shell_core::{
@@ -674,13 +674,17 @@ impl Island {
                 self.tell(Deed::TrailPressed { key: drawn.key.clone() }, cx);
                 drawn.page.as_ref()
             }
-            TrailRoute::Bound(target) => match self.host.try_trail(target, cx) {
-                TrailReply::Rejected => return,
-                TrailReply::Accepted => {
+            TrailRoute::Bound(target) if self.sent.holds_trail(target) => return,
+            TrailRoute::Bound(target) => match self.host.submit_trail(target, cx) {
+                ControlFlow::Continue(receipt) => {
+                    return self.await_trail(drawn.clone(), target.clone(), receipt, keyboard, window, cx);
+                }
+                ControlFlow::Break(TrailReply::Rejected) => return,
+                ControlFlow::Break(TrailReply::Accepted) => {
                     restore = keyboard;
                     None
                 }
-                TrailReply::Open(page) => {
+                ControlFlow::Break(TrailReply::Open(page)) => {
                     if target.page() != Some(&page) || !self.current_trail(drawn, window, cx) {
                         return;
                     }

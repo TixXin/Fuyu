@@ -68,6 +68,7 @@ impl Island {
             is_read: false,
             asking: None,
             can_open: false,
+            answered: None,
         };
         let placed = card.place(self.room.height as f32, 0.0, self.host.as_ref(), &theme, window, cx);
         let frame = Frame::expanded(Shape {

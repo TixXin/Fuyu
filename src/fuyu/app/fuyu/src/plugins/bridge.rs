@@ -12,7 +12,7 @@ use app_shell_core::arbiter::banner::Closed as BannerClosed;
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
 use app_shell_ui::{AnswerCard, AnswerReceipt, AnswerReply, AnswerRequest};
-use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
+use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailSubmission, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -550,6 +550,10 @@ impl Host for Bridge {
             Continue(Err(_)) => TrailReply::Rejected,
             Continue(Ok(_)) => TrailReply::Accepted,
         }
+    }
+
+    fn submit_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailSubmission {
+        Bridge::submit_trail(self, target, cx)
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {

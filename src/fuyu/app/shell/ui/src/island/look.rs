@@ -45,6 +45,7 @@ impl Island {
             is_read: self.shown.is_read(),
             asking: self.shown.asking.as_ref(),
             can_open: self.can_open_notice(notice),
+            answered: self.sent.phase(&notice.banner),
         }
     }
 

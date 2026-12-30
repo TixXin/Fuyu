@@ -68,6 +68,10 @@ pub(crate) struct Drawn {
 }
 
 impl Drawn {
+    pub(super) fn in_more(&self) -> bool {
+        matches!(self.slot, Slot::More(_))
+    }
+
     pub(crate) fn same_item(&self, entry: &TrailEntry) -> bool {
         self.key == entry.key && self.plugin == entry.plugin
     }

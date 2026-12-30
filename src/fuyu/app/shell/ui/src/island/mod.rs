@@ -1,4 +1,5 @@
 mod aiming;
+mod answer_flow;
 mod away;
 mod banners;
 mod beside;
@@ -39,7 +40,6 @@ pub(crate) mod trail;
 mod update;
 pub use update::UpdateCue;
 mod wake;
-
 pub(crate) use aiming::Buttons;
 
 use std::{cell::Cell, collections::VecDeque, rc::Rc};
@@ -103,6 +103,7 @@ pub struct Island {
     trail_bindings: Option<trail::Bindings>,
     desk: Desk,
     reminders: notices::Reminders,
+    sent: answer_flow::Sent,
     lights: lights::Lights,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
@@ -205,6 +206,7 @@ impl Island {
             trail_bindings: None,
             desk,
             reminders: notices::Reminders::default(),
+            sent: Default::default(),
             lights: lights::Lights::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),

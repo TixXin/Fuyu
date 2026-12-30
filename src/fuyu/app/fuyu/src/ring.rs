@@ -17,7 +17,7 @@ use app_shell_core::{
     place::Position,
 };
 use app_shell_ui::{
-    CenterEntry, Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply,
+    CenterEntry, Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply, TrailSubmission,
     TrailTarget,
 };
 use app_shell_ui::{PauseReply, PauseRequest};
@@ -424,6 +424,10 @@ impl Host for Desktop {
 
     fn try_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailReply {
         self.plugins.try_trail(target, cx)
+    }
+
+    fn submit_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailSubmission {
+        self.plugins.submit_trail(target, cx)
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, cx: &mut App) {
