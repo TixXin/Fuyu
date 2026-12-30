@@ -9,8 +9,6 @@ use gpui::{AnyElement, Context, IntoElement, SharedString, Window};
 use super::{FreshSettings, pages};
 use crate::row::say;
 
-const PAGE_ORDER: &str = "island/layout.pages";
-
 impl FreshSettings {
     fn resets_dress(&self) -> bool {
         pages::is_look(&self.at) && self.at != pages::TEXT
@@ -36,13 +34,10 @@ impl FreshSettings {
             .collect()
     }
 
-    fn moved_tabs(&self) -> Option<(SharedString, Value)> {
+    fn moved_tabs(&self) -> bool {
         let layout = &self.known.island.layout;
         let moved = !layout.order.is_empty() || !layout.hidden.is_empty();
-        (self.at == pages::HOME && self.side_shown() == Side::Open && moved).then(|| {
-            let all = self.known.facts.pages.iter().map(|page| page.key.clone().into()).collect();
-            (PAGE_ORDER.into(), Value::Many(all))
-        })
+        self.at == pages::HOME && self.side_shown() == Side::Open && moved
     }
 
     fn moved_items(&self) -> bool {
@@ -56,7 +51,7 @@ impl FreshSettings {
         let changed = if self.resets_dress() {
             self.stage.pending_edits == 0 && self.dress_changed()
         } else {
-            self.moved_items() || self.moved_tabs().is_some() || !self.changed_fields(theme).is_empty()
+            self.moved_items() || self.moved_tabs() || !self.changed_fields(theme).is_empty()
         };
         let lang = theme.lang;
         let this = cx.weak_entity();
@@ -88,8 +83,8 @@ impl FreshSettings {
         if self.moved_items() {
             self.reset_bar(window, cx);
         }
-        if let Some((key, value)) = self.moved_tabs() {
-            self.body_event(&FormEvent::Change { key, value }, window, cx);
+        if self.moved_tabs() {
+            self.reset_tabs(window, cx);
         }
         let mut done = Vec::new();
         loop {
