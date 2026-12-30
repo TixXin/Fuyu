@@ -207,7 +207,7 @@ async fn saved_stops_before_or_after_end_own_the_remaining_cleanup() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn replacing_the_same_version_does_not_inherit_an_old_pause_release() {
+async fn an_update_during_a_search_is_resumed_and_a_reinstall_stays_off() {
     for reinstall in [false, true] {
         let (world, blocked) = interrupted(Rust, true).await;
         let old = snapshot(&world, ID);
@@ -227,16 +227,14 @@ async fn replacing_the_same_version_does_not_inherit_an_old_pause_release() {
         world.kernel.end_hunt().await.unwrap();
         world.up(OTHER).await;
         starts_and_ready(&world, OTHER, 2);
-        starts_and_ready(&world, ID, 1);
-        let current = snapshot(&world, ID);
         if reinstall {
-            assert_eq!(current.off(), Some(SwitchReason::User));
+            starts_and_ready(&world, ID, 1);
+            assert_eq!(snapshot(&world, ID).off(), Some(SwitchReason::User));
         } else {
-            assert!(current.saved_on() && current.paused() && !current.hunted());
-            assert_eq!(world.kernel.apply_plugin_switch(&current, SwitchAction::Enable).await,
-                Ok(SwitchOutcome::Enabled { written: false, start: SwitchStart::Requested }));
             world.up(ID).await;
-            starts_and_ready(&world, ID, 2);
+            let current = snapshot(&world, ID);
+            assert!(current.saved_on() && !current.paused() && !current.hunted());
+            assert_eq!(world.heard(ID, "\"start\""), 2);
         }
         world.kernel.close().await;
     }
@@ -262,7 +260,7 @@ async fn a_restored_search_respects_the_current_startup_mode() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn replacing_a_paused_package_before_the_first_answer_after_restart_does_not_resume_it() {
+async fn a_package_updated_before_the_first_answer_after_restart_is_resumed() {
     let world = running(Rust).await;
     world.kernel.begin_hunt().await.unwrap();
     let world = world.again().await;
@@ -271,8 +269,8 @@ async fn replacing_a_paused_package_before_the_first_answer_after_restart_does_n
     assert!(!original.same_installation(&snapshot(&world, ID)));
     world.kernel.end_hunt().await.unwrap();
     world.kernel.end_hunt().await.unwrap();
-    assert_eq!(world.kernel.status(ID), Some(paused()));
-    assert!(snapshot(&world, ID).paused());
-    assert_eq!(world.heard(ID, "\"start\""), 1);
+    world.up(ID).await;
+    assert!(!snapshot(&world, ID).paused());
+    assert_eq!(world.heard(ID, "\"start\""), 2);
     world.kernel.close().await;
 }

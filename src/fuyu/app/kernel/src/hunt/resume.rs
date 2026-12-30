@@ -71,6 +71,17 @@ impl Book {
         self.hunting.pauses.insert(Arc::clone(id), Arc::new(pause));
     }
 
+    pub(crate) fn follow_update(&mut self, id: &Arc<str>) {
+        if let Some(entry) = self.roster.plugins.get(&**id)
+            && let Some(restored) = self.hunting.restored.get_mut(&**id)
+        {
+            restored.clone_from(entry);
+        }
+        if self.hunting.pauses.contains_key(id) {
+            self.remember_pause(id);
+        }
+    }
+
     pub(super) fn prepare_resumes(&mut self) {
         for (id, entry) in std::mem::take(&mut self.hunting.restored) {
             if !self.units.contains_key(id.as_str()) {
@@ -137,6 +148,8 @@ impl Shared {
         let Some(gate) = pause.gate.upgrade() else { return Ok(()) };
         let _one_at_a_time = timeout(self.limits.update_wait, gate.serial.lock()).await
             .map_err(|_| format!("{id} 仍在忙，请重试 / {id} is still busy, try again"))?;
+        let Some(pause) = lock(&self.book).hunting.pauses.get(id).cloned() else { return Ok(()) };
+        let pause = &pause;
         if !self.can_resume(&lock(&self.book), pause) {
             return Ok(());
         }
