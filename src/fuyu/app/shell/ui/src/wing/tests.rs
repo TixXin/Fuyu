@@ -156,6 +156,13 @@ impl Bench<'_> {
         self.cx.run_until_parked();
     }
 
+    fn draw(&mut self) {
+        let window = self.drawer().expect("no drawer");
+        let mut there = VisualTestContext::from_window(window, self.cx);
+        there.update(|window, _| window.refresh());
+        there.run_until_parked();
+    }
+
     fn after(&mut self, ms: u64) {
         self.cx.executor().advance_clock(Duration::from_millis(ms));
         self.cx.run_until_parked();
@@ -506,7 +513,11 @@ fn dragging_the_handle_moves_it_and_does_not_open_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_page_that_goes_away_leaves_its_neighbour_in_the_drawer(cx: &mut TestAppContext) {
     let mut bench = bench(on(Side::default()), cx);
+    bench.heard.select.set(true);
     bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
+    bench.draw();
+    bench.after(300);
+    bench.draw();
     bench.heard.seen.take();
     bench.ask(|wing, cx| wing.set_pages(vec![page("notes")], Vec::new(), cx));
     assert_eq!(
