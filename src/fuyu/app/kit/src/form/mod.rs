@@ -110,8 +110,7 @@ impl Form {
 
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
         self.reset_keys.clear();
-        self.reset_press = None;
-        self.reset_revision += 1;
+        self.invalidate_reset_actions();
         let heard = self.listening.as_ref().map(|listening| (listening.key.clone(), self.value(&listening.key)));
         self.inputs.retain(|key, _| {
             let credential = |spec: &FormSpec| spec.sections.iter().flat_map(|s| &s.fields)
