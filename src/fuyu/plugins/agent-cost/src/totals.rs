@@ -190,7 +190,7 @@ pub fn totals(entries: &[&CostEntry], table: &PriceTable, periods: Periods) -> C
     let mut seen = BTreeSet::new();
     let mut unique = Vec::with_capacity(entries.len());
     for entry in entries {
-        if entry.key.as_ref().is_none_or(|key| seen.insert(key.as_str())) {
+        if entry.key.is_none_or(|key| seen.insert(key)) {
             unique.push(*entry);
         }
     }
@@ -212,7 +212,7 @@ pub fn totals(entries: &[&CostEntry], table: &PriceTable, periods: Periods) -> C
             Some(cost) => cost,
             None => {
                 if !entry.tokens.is_empty() && !entry.model.is_empty() && !entry.model.starts_with('<') {
-                    unpriced.insert(entry.model.clone());
+                    unpriced.insert(entry.model.to_string());
                 }
                 continue;
             }
@@ -321,7 +321,7 @@ fn add_entries(
 ) {
     let mut seen = BTreeSet::new();
     for entry in entries {
-        if entry.key.as_deref().is_some_and(|key| !seen.insert(key)) {
+        if entry.key.is_some_and(|key| !seen.insert(key)) {
             continue;
         }
         if entry.at_ms < periods.week_start && entry.at_ms < periods.day_start {

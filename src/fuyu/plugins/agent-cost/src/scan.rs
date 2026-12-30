@@ -518,7 +518,7 @@ pub async fn run_scan(
     let active: BTreeSet<String> = files.iter().map(|f| f.path.clone()).collect();
     let to_read: Vec<DiscoveredFile> = files
         .into_iter()
-        .filter(|file| needs_read(index.files.get(&file.path), file))
+        .filter(|file| needs_read(index.files.get(&file.path).map(Arc::as_ref), file))
         .collect();
 
     let mut pace = Pace::new(timer);
@@ -534,7 +534,7 @@ pub async fn run_scan(
             let mut tracked = index
                 .files
                 .get(&file.path)
-                .cloned()
+                .map(|known| TrackedFile::clone(known))
                 .unwrap_or_else(|| TrackedFile {
                     source: file.source,
                     ..TrackedFile::default()

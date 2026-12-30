@@ -10,7 +10,7 @@ use std::{
 use agent_cost::{
     budget::{BudgetPeriod, BudgetWatch, Budgets},
     day::{DAY_MS, HOUR_MS, periods},
-    entries::{ClaudeState, CodexState, CostEntry, Tokens, claude_entry, codex_entry},
+    entries::{ClaudeState, CodexState, CostEntry, Tokens, claude_entry, codex_entry, fnv1a_64},
     prices::{
         Price, PriceTable, REFRESH_AFTER_MS, RETRY_AFTER_MS, SOURCE, built_in, download, lookup,
         needs_refresh, parse_table, parse_table_paced,
@@ -61,7 +61,7 @@ fn claude_splits_5m_and_1h_cache_and_applies_fast_and_cost_override() {
 
     let parsed = claude_entry(&mut state, &fast_line).expect("parsed claude entry");
     assert_eq!(parsed.cwd.as_deref(), Some("E:/repo/app"));
-    assert_eq!(parsed.key.as_deref(), Some("msg_1:req_1"));
+    assert_eq!(parsed.key, Some(fnv1a_64(b"msg_1:req_1")));
     assert!(parsed.fast);
     assert_eq!(
         parsed.tokens,
@@ -113,7 +113,7 @@ fn codex_prefers_last_usage_dedups_identical_totals_and_splits_cached_input() {
 
     let fallback_line = support::codex_total_line("2027-01-15T01:01:00Z", 1000, 300, 100, 250);
     let first = codex_entry(&mut state, &fallback_line).expect("first codex");
-    assert_eq!(first.model, "gpt-5");
+    assert_eq!(&*first.model, "gpt-5");
     assert_eq!(first.cwd.as_deref(), Some("/work/alpha"));
     assert_eq!(
         first.tokens,
@@ -133,7 +133,7 @@ fn codex_prefers_last_usage_dedups_identical_totals_and_splits_cached_input() {
 
     let second_total = support::codex_total_line("2027-01-15T01:03:00Z", 1500, 400, 150, 350);
     let second = codex_entry(&mut state, &second_total).expect("delta codex");
-    assert_eq!(second.model, "gpt-5-codex");
+    assert_eq!(&*second.model, "gpt-5-codex");
     assert_eq!(second.cwd.as_deref(), Some("/work/beta"));
     assert_eq!(
         second.tokens,
@@ -168,7 +168,7 @@ fn codex_prefers_last_usage_dedups_identical_totals_and_splits_cached_input() {
     })
     .to_string();
     let third = codex_entry(&mut state, &both).expect("last_token_usage wins");
-    assert_eq!(third.model, "o3-mini");
+    assert_eq!(&*third.model, "o3-mini");
     assert_eq!(third.tokens.input, 150);
     assert_eq!(third.tokens.cache_read, 50);
     assert_eq!(third.tokens.output, 80);
@@ -291,44 +291,44 @@ fn windows_5h_block_day_monday_week_and_unpriced_models_follow_rules() {
 
     let week_only = CostEntry {
         at_ms: p.week_start + HOUR_MS,
-        model: "claude-sonnet-4-5".to_owned(),
-        cwd: Some("E:\\Work\\Fuyu".to_owned()),
+        model: "claude-sonnet-4-5".into(),
+        cwd: Some("E:\\Work\\Fuyu".into()),
         tokens: Tokens {
             input: 100,
             output: 50,
             ..Tokens::default()
         },
-        key: Some("m1:r1".to_owned()),
+        key: Some(1),
         ..CostEntry::default()
     };
     let today_morning = CostEntry {
         at_ms: p.day_start + HOUR_MS,
-        model: "claude-sonnet-4-5".to_owned(),
-        cwd: Some("e:/Work/Fuyu/.claude/worktrees/fix-bug".to_owned()),
+        model: "claude-sonnet-4-5".into(),
+        cwd: Some("e:/Work/Fuyu/.claude/worktrees/fix-bug".into()),
         tokens: Tokens {
             input: 200,
             output: 50,
             ..Tokens::default()
         },
-        key: Some("m2:r2".to_owned()),
+        key: Some(2),
         ..CostEntry::default()
     };
     let in_block = CostEntry {
         at_ms: now_ms - 20 * 60_000,
-        model: "claude-sonnet-4-5".to_owned(),
-        cwd: Some("E:/Work/Fuyu-lane-3".to_owned()),
+        model: "claude-sonnet-4-5".into(),
+        cwd: Some("E:/Work/Fuyu-lane-3".into()),
         tokens: Tokens {
             input: 100,
             output: 100,
             ..Tokens::default()
         },
-        key: Some("m3:r3".to_owned()),
+        key: Some(3),
         ..CostEntry::default()
     };
     let duplicate_in_block = in_block.clone();
     let unpriced_real = CostEntry {
         at_ms: now_ms - 10 * 60_000,
-        model: "custom-model-v9".to_owned(),
+        model: "custom-model-v9".into(),
         tokens: Tokens {
             input: 500,
             output: 500,
@@ -338,7 +338,7 @@ fn windows_5h_block_day_monday_week_and_unpriced_models_follow_rules() {
     };
     let synthetic = CostEntry {
         at_ms: now_ms - 5 * 60_000,
-        model: "<synthetic>".to_owned(),
+        model: "<synthetic>".into(),
         tokens: Tokens {
             input: 500,
             output: 500,
