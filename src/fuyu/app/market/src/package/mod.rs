@@ -138,7 +138,8 @@ pub(crate) fn unpack_bytes(bytes: &[u8], to: &Path, market: &[Key]) -> Result<Op
     let mut made = BTreeSet::new();
     let (mut sums, mut signature) = (Vec::new(), None);
     for entry in archive.entries.iter().filter(|entry| !entry.folder) {
-        let content = archive.content(entry)?;
+        let mut content = Vec::with_capacity(entry.size as usize);
+        archive.pour::<Refused>(entry, &mut content)?;
         if rules::is_program(&entry.name, &content) {
             return Err(Refused::Program(entry.name.clone()));
         }

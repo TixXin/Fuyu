@@ -14,9 +14,6 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use minisign_verify::{PublicKey, Signature};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -200,19 +197,4 @@ pub fn installer_of(manifest: &[u8], platform: &str) -> Option<Installer> {
     let text = |name: &str| entry[name].as_str().filter(|text| !text.is_empty()).map(str::to_owned);
     let installer = Installer { url: text("url")?, signature: text("signature")? };
     installer.url.starts_with("https://").then_some(installer)
-}
-
-pub fn verify(installer: &[u8], signature: &str, public_key: &str, version: &str) -> Result<(), String> {
-    let text = |encoded: &str| {
-        let bytes = STANDARD.decode(encoded.trim()).map_err(|error| error.to_string())?;
-        String::from_utf8(bytes).map_err(|error| error.to_string())
-    };
-    let key = PublicKey::decode(&text(public_key)?).map_err(|error| error.to_string())?;
-    let signature = Signature::decode(&text(signature)?).map_err(|error| error.to_string())?;
-    key.verify(installer, &signature, true).map_err(|error| error.to_string())?;
-    let signed_for = signature.trusted_comment().split_whitespace().find_map(|part| part.strip_prefix("version:"));
-    match signed_for {
-        Some(signed_for) if signed_for != version => Err(format!("the installer is signed for {signed_for}")),
-        _ => Ok(()),
-    }
 }

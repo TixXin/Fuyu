@@ -13,7 +13,7 @@ mod tests;
 pub use changelog::{CategoryKind, ChangeCategory, ChangeGroup, ChangeItem, Changelog, Localized};
 pub use get::{Channel, Endpoints, Fetch, check, check_again, download};
 pub use manifest::Offer;
-pub use signed::{check_comment, verify};
+pub use signed::{check_comment, verify, verify_older};
 #[cfg(target_os = "macos")]
 pub use kept::copy_tree;
 pub use kept::{INSTALLED, PREVIOUS, cancel_handoff, keep_previous, restore};

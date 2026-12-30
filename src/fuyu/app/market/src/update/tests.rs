@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use semver::Version;
 
 use super::*;
@@ -164,6 +165,35 @@ fn a_changed_package_or_a_signature_for_another_version_is_refused_and_not_kept(
     std::fs::write(&changed, PACKAGE).unwrap();
     assert!(verify(&changed, SIGNATURE, KEY, "1.2.0").is_ok());
     assert!(verify(&changed, SIGNATURE, KEY, "1.2.1").is_err());
+}
+
+#[test]
+fn an_older_package_may_leave_its_version_out_but_not_name_another() {
+    let folder = tempfile::tempdir().unwrap();
+    let package = folder.path().join("package");
+    std::fs::write(&package, PACKAGE).unwrap();
+    assert!(verify_older(&package, SIGNATURE, KEY, "1.2.0").is_ok());
+    assert!(verify_older(&package, SIGNATURE, KEY, "1.2.1").unwrap_err().contains("signed for 1.2.0"));
+
+    let key = STANDARD.encode("untrusted comment: key\nRWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3");
+    let unnamed = STANDARD.encode(
+        "untrusted comment: signature\n\
+         RUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\n\
+         trusted comment: timestamp:1556193335\tfile:test\n\
+         y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==",
+    );
+    let unhashed = STANDARD.encode(
+        "untrusted comment: signature\n\
+         RWQf6LRCGA9i59SLOFxz6NxvASXDJeRtuZykwQepbDEGt87ig1BNpWaVWuNrm73YiIiJbq71Wi+dP9eKL8OC351vwIasSSbXxwA=\n\
+         trusted comment: timestamp:1555779966\tfile:test\n\
+         QtKMXWyYcwdpZAlPF7tE2ENJkRd1ujvKjlj1m9RtHTBnZPa5WKU5uWRs5GoP5M/VqE81QFuMKI5k/SfNQUaOAA==",
+    );
+    std::fs::write(&package, "test").unwrap();
+    assert!(verify_older(&package, &unnamed, &key, "1.2.0").is_ok());
+    assert!(verify(&package, &unnamed, &key, "1.2.0").is_err());
+    assert!(verify_older(&package, &unhashed, &key, "1.2.0").is_err());
+    std::fs::write(&package, "Test").unwrap();
+    assert!(verify_older(&package, &unnamed, &key, "1.2.0").is_err());
 }
 
 struct Pages(Web);
