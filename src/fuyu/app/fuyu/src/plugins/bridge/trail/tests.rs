@@ -3,6 +3,7 @@ use std::{rc::Rc, sync::atomic::Ordering};
 use app_kernel::{Limits, Patience, Why};
 use app_shell_ui::{Host, Island, Room};
 use fuyu_api::{Inbound, Outbound, Point, Surface, raw};
+use futures::future::BoxFuture;
 use fuyu_view::{Action, Amount, Trail};
 use gpui::{TestAppContext, WindowHandle};
 use serde_json::{Value, json};
