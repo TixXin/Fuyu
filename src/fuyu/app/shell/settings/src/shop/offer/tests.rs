@@ -54,6 +54,7 @@ fn good(id: &str, runtime: PluginRuntime) -> Good {
         moved: None,
         beta: false,
         has_beta: true,
+        pictures: Vec::new(),
         going: None,
         hitch: None,
     }

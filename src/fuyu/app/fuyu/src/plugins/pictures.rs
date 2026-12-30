@@ -265,6 +265,21 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_is_one_still_png_jpeg_or_webp_no_larger_than_asked() {
+        let drawn = |format| {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::from(image::RgbImage::new(300, 150)).write_to(&mut bytes, format).expect("drawn");
+            crate::plugins::still(bytes.into_inner(), 100)
+        };
+        for format in [image::ImageFormat::Png, image::ImageFormat::Jpeg, image::ImageFormat::WebP] {
+            let made = drawn(format).expect("read");
+            assert_eq!((made.frames.len(), made.frames[0].width, made.frames[0].height), (1, 100, 50));
+        }
+        assert!(drawn(image::ImageFormat::Gif).is_none() && drawn(image::ImageFormat::Bmp).is_none());
+        assert!(crate::plugins::still(b"<svg/>".to_vec(), 100).is_none());
+    }
+
+    #[test]
     fn a_blob_key_names_its_owner_and_the_bytes_say_what_they_are() {
         assert_eq!(blob_of(&of_blob("@a/one", 7)), Some((7, "@a/one")));
         assert_eq!(blob_of("home/blob/7"), None);

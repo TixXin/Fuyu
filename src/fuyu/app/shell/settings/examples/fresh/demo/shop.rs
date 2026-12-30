@@ -1,3 +1,5 @@
+use app_kit::image::{Decoded, Frame};
+
 use super::*;
 
 fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<&str>) -> Good {
@@ -20,6 +22,7 @@ fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<
         moved: None,
         beta: false,
         has_beta: false,
+        pictures: (1..=3).map(|number| Picture { sha256: format!("{name}-{number}"), width: 960, height: 600 }).collect(),
         going: None,
         hitch: None,
     }
@@ -48,4 +51,25 @@ pub(super) fn shop() -> Shop {
         checked: None,
         hitch: None,
     }
+}
+
+pub(super) fn picture(sha256: &str, longest: u32) -> Decoded {
+    let (width, height) = (longest.min(960), longest.min(960) * 5 / 8);
+    let shade = sha256.bytes().fold(0u8, |all, byte| all.wrapping_mul(31).wrapping_add(byte));
+    let bgra = (0..height).flat_map(|y| (0..width).flat_map(move |x| {
+        let (across, down) = (x * 100 / width, y * 100 / height);
+        let bar = down < 18;
+        let card = (8..92).contains(&across) && (28..58).contains(&down);
+        let tile = (68..88).contains(&down) && (8..92).contains(&across) && (across - 8) % 29 < 26;
+        if bar {
+            [70, 60, 50, 255]
+        } else if card {
+            [220, shade, 90, 255]
+        } else if tile {
+            [235, 235, 235, 255]
+        } else {
+            [150, 110, shade / 2, 255]
+        }
+    })).collect();
+    Decoded { width, height, frames: vec![Frame { width, height, bgra, delay: std::time::Duration::ZERO }] }
 }

@@ -470,6 +470,13 @@ impl Source for Desk {
         if let Ok(seller) = self.seller() { seller.cancel_put(plugin); }
     }
 
+    fn picture(&self, plugin: &str, sha256: &str, longest: u32) -> crate::PictureTask {
+        match self.seller() {
+            Ok(seller) => seller.picture(plugin, sha256, longest),
+            Err(_) => Box::pin(async { None }),
+        }
+    }
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         let reader = self.seller.lock().unwrap_or_else(PoisonError::into_inner).as_ref()?.reader.clone()?;
         Some(reader.read())

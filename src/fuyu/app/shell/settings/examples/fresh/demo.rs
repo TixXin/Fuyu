@@ -35,7 +35,7 @@ use app_shell_settings::{
     FreshFacts, PluginPatchError, PluginSnapshot, SecretError,
     NoticeEdit, NoticeSave, NoticeSaveError, NoticeSnapshot,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
-    DesktopSave, GeneralSave, MacSettings, Moved, Offer, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
+    DesktopSave, GeneralSave, MacSettings, Moved, Offer, Picture, PictureTask, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
     Stock, Tell, Trouble, Watching, good_icon,
 };
 use fuyu_api::{Setting, SettingKind, Words};
@@ -403,6 +403,11 @@ impl Demo {
 }
 
 impl Source for Demo {
+    fn picture(&self, _: &str, sha256: &str, longest: u32) -> PictureTask {
+        let made = shop::picture(sha256, longest);
+        Box::pin(async move { Some(made) })
+    }
+
     fn notices(&self) -> (Notices, Option<String>) {
         self.notices.read()
     }

@@ -4,6 +4,8 @@ mod bridge;
 mod centers;
 mod convert;
 mod decode;
+#[cfg_attr(test, allow(unused_imports))]
+pub(crate) use decode::still;
 mod desktop;
 mod escape;
 mod faces;

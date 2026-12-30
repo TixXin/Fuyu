@@ -547,6 +547,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn cancel_put(&self, _plugin: &str) {}
 
+    fn picture(&self, _plugin: &str, _sha256: &str, _longest: u32) -> crate::PictureTask {
+        Box::pin(async { None })
+    }
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         None
     }

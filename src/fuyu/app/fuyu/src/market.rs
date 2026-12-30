@@ -7,7 +7,7 @@ use std::{path::Path, sync::Arc};
 
 use app_kernel::{Kernel, Patience};
 use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, Place, Setup, State, Stuck};
-use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Seller, Shop, ShopReader, Stock, good_icon};
+use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Picture, PictureTask, Seller, Shop, ShopReader, Stock, good_icon};
 use app_system_net::Net;
 use futures::channel::mpsc::UnboundedSender;
 use tokio::runtime::Handle;
@@ -98,6 +98,7 @@ fn good(item: Item) -> Good {
         title: item.title,
         summary: item.summary,
         notes: item.notes,
+        pictures: item.pictures.into_iter().map(|one| Picture { sha256: one.sha256, width: one.width, height: one.height }).collect(),
         categories: item.categories,
         publisher: item.publisher,
         official: item.official,
@@ -137,6 +138,15 @@ impl Seller for Stall {
             checked: shelf.checked.and_then(|at| at.try_into().ok()),
             hitch: shelf.trouble.as_ref().and_then(hitch),
         }
+    }
+
+    fn picture(&self, plugin: &str, sha256: &str, longest: u32) -> PictureTask {
+        let (market, plugin, sha256) = (Arc::clone(&self.market), plugin.to_owned(), sha256.to_owned());
+        let work = self.runtime.spawn(async move {
+            let bytes = market.picture(&plugin, &sha256).await.inspect_err(|why| log::warn!("{plugin}: a picture of it did not come: {why}")).ok()?;
+            tokio::task::spawn_blocking(move || crate::plugins::still(bytes, longest)).await.ok()?
+        });
+        Box::pin(async move { work.await.ok()? })
     }
 
     fn put(&self, plugin: &str, also_moved: bool) -> Doing {

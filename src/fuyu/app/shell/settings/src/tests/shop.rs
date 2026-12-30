@@ -56,6 +56,7 @@ pub fn good(id: &str, installed: Option<&str>) -> Good {
         moved: None,
         beta: false,
         has_beta: true,
+        pictures: Vec::new(),
         going: None,
         hitch: None,
     }

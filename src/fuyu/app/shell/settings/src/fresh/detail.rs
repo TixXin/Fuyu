@@ -344,6 +344,7 @@ mod tests {
             moved: None,
             beta: false,
             has_beta: false,
+            pictures: Vec::new(),
             going: None,
             hitch: None,
         };

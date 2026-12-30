@@ -138,6 +138,9 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     if let Some((page, _)) = opened(shot.page) {
         return Ok(page.to_owned());
     }
+    if shot.page.starts_with("market-peek") {
+        return Ok("market".to_owned());
+    }
     let runtime = match shot.page {
         "node" => PluginRuntime::Node,
         "rust" | "changed" | "search" => PluginRuntime::Rust,
@@ -283,6 +286,17 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             cx.background_executor().timer(frame).await;
         }
     }
+    if let Some((x, y)) = rested(shot) {
+        let position = gpui::point(px(x), px(y));
+        let event = gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position, ..Default::default() });
+        cx.update(|cx| home::pointer(shown, event, cx))?;
+        let rest = cx.update(|cx| Theme::of(cx).motion.rest);
+        cx.background_executor().timer(rest).await;
+        for _ in 0..5 {
+            cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
+    }
     if shot.page.starts_with("home-") {
         home::prepare(shown, shot, prefs, cx).await?;
     }
@@ -395,6 +409,15 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
         pictures.push((shot, picture));
         Done::Ok(pictures)
     })
+}
+
+fn rested(shot: Shot) -> Option<(f32, f32)> {
+    let narrow = shot.size.0 < 800;
+    match shot.page {
+        "market-peek" => Some(if narrow { (300.0, 300.0) } else { (683.0, 322.0) }),
+        "market-peek-low" => Some(if narrow { (300.0, 390.0) } else { (410.0, 645.0) }),
+        _ => None,
+    }
 }
 
 fn layout_keys(page: &str) -> Option<&'static [&'static str]> {
