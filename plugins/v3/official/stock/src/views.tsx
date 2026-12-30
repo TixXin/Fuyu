@@ -6,6 +6,8 @@ import {
   formatPercent,
   formatPrice,
   marketBadge,
+  marketOf,
+  tradedVolume,
   trendOf,
   type Quote,
   type StockItem,
@@ -165,6 +167,7 @@ export function SplitView({ state, activeStock, now, gradId, onSelect, onRefresh
   const statusLabel = text.status[state.status];
   const updated = state.updatedAt ? clock(state.updatedAt) : "";
   const preClose = quote?.preClose ?? series?.preClose ?? null;
+  const traded = tradedVolume(series);
   return (
     <div className="fuyu-stock__layout">
       <div className={`fuyu-stock__focus is-${trend}`}>
@@ -205,6 +208,10 @@ export function SplitView({ state, activeStock, now, gradId, onSelect, onRefresh
           <span className="fuyu-stock__metric">
             <span className="fuyu-stock__metric-label">{text.preClose}</span>
             <span className="fuyu-stock__metric-val">{formatPrice(preClose)}</span>
+          </span>
+          <span className="fuyu-stock__metric">
+            <span className="fuyu-stock__metric-label">{text.volume}</span>
+            <span className="fuyu-stock__metric-val">{traded > 0 ? text.volumeOf(traded, marketOf(activeStock.id)) : "--"}</span>
           </span>
         </div>
       </div>
