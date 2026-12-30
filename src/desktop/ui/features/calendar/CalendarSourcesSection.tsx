@@ -19,6 +19,7 @@ import {
   type CalendarSource,
 } from "./api";
 import { addHolidayRegion, hasHolidayRegion, HOLIDAY_REGIONS, systemHolidayRegion, type HolidayRegionId } from "./holidays";
+import { ICLOUD_HOLIDAYS_HOST } from "./holidayRegions";
 import { CALENDAR_PRESETS, guessKind, needsServer, presetOf, type CalendarService } from "./presets";
 import { notifyCalendarRefresh } from "./storage";
 import { SubCalendarList } from "./SubCalendarList";
@@ -194,6 +195,7 @@ export function CalendarSourcesSection() {
           const health = sourceHealth(sync, source.id);
           const syncInfo = syncLine(source.id);
           const failed = health !== null ? health.status !== "ok" : syncInfo.failed;
+          const holidayNetworkFailed = source.kind === "ics" && source.host.toLowerCase() === ICLOUD_HOLIDAYS_HOST && health?.status === "networkFailed";
           const sourceKey = source.name.trim();
           const sourceHidden = !hasSubs && Boolean(sourceKey) && prefs.hiddenCalendars.includes(sourceKey);
           const hiddenSubCount = hasSubs ? subs.filter((sub) => prefs.hiddenCalendars.includes(sub.name.trim())).length : 0;
@@ -220,6 +222,7 @@ export function CalendarSourcesSection() {
                   <>
                     {source.kind === "ics" ? text.icsFrom(source.host) : `${source.username} · ${source.host}`}
                     <span className={`calendar-source__sync${syncInfo.failed ? " calendar-source__sync--failed" : ""}`}>{syncInfo.text}</span>
+                    {holidayNetworkFailed && <span className="calendar-source__sync">{text.holidayNetworkHint}</span>}
                   </>
                 }
                 control={

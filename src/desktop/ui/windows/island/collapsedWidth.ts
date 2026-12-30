@@ -5,6 +5,7 @@ import { alignCollapsedIslandWidth, getBareCollapsedWidth, getCollapsedIslandWid
 
 const TODO_CENTER_GAP = 6;
 const NOTICE_EXTRA_WIDTH = 180;
+const CENTER_CLEARANCE_PAIR = 8;
 
 export type CollapsedWidthInput = {
   lines: readonly IslandLineContribution[];
@@ -18,6 +19,8 @@ export type CollapsedWidthInput = {
   sideWidth: number;
   fitWidth?: number;
   contentWidth?: number;
+  contentLinearWidth?: number;
+  contentHasCenter?: boolean;
   overflowHeld?: boolean;
   alerted?: boolean;
   collapsedScale?: number;
@@ -35,7 +38,7 @@ export function noticeWidthText(notice: { measure?: string | null } | null, fall
   return [notice.measure, ...fallbacks].find((text) => text != null) ?? "";
 }
 
-export function collapsedWidth({ lines, noticeText, appName, showTitle, widthExtra, peeking, center, centerWidth, sideWidth, fitWidth = 0, contentWidth = 0, overflowHeld = false, alerted = false, collapsedScale = 1, widthMode = "auto", fixedWidth = 480, stripPercent = 85, roomWidth, cap = maxCollapsedIslandWidth(collapsedScale, { widthExtra, roomWidth }, widthMode), viewportWidth, devicePixelRatio }: CollapsedWidthInput) {
+export function collapsedWidth({ lines, noticeText, appName, showTitle, widthExtra, peeking, center, centerWidth, sideWidth, fitWidth = 0, contentWidth = 0, contentLinearWidth = 0, contentHasCenter = false, overflowHeld = false, alerted = false, collapsedScale = 1, widthMode = "auto", fixedWidth = 480, stripPercent = 85, roomWidth, cap = maxCollapsedIslandWidth(collapsedScale, { widthExtra, roomWidth }, widthMode), viewportWidth, devicePixelRatio }: CollapsedWidthInput) {
   const modeTarget = resolveCollapsedModeWidth({ mode: widthMode, fixedWidth, stripPercent, scale: collapsedScale, roomWidth, cap });
   if (modeTarget !== null) {
     return alignCollapsedIslandWidth(modeTarget, viewportWidth, devicePixelRatio, 0, cap, modeTarget);
@@ -50,7 +53,9 @@ export function collapsedWidth({ lines, noticeText, appName, showTitle, widthExt
   const line = measuredLine(lines);
   const text = line?.measure ?? (showTitle ? appName : "");
   if (text === "" && contentWidth > 0 && !peeking && !alerted && !overflowHeld && shownLine(lines) === null) {
-    const width = Math.min(cap, getBareCollapsedWidth(contentWidth, widthExtra));
+    const centerCrowded = contentHasCenter && contentLinearWidth > 0 && contentWidth + CENTER_CLEARANCE_PAIR > cap;
+    const chosen = centerCrowded ? contentLinearWidth : contentWidth;
+    const width = Math.min(cap, getBareCollapsedWidth(chosen, widthExtra));
     return alignCollapsedIslandWidth(width, viewportWidth, devicePixelRatio, widthExtra, cap, width);
   }
   const patternWidth = !center ? 0 : line?.center ? centerWidth + TODO_CENTER_GAP : text === "" && !peeking ? centerWidth : 0;
