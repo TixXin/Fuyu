@@ -142,7 +142,8 @@ pub struct FreshSettings {
     trail: trail::Trail,
     undos: undo::History,
     undo_stamp: u64,
-    arrive: Arrive,
+    arrive: plugin_about::PageArrival,
+    uninstalls: plugin_about::Uninstalls,
     filled: Arrive,
     turn: Arrive,
     turning: Option<SharedString>,
@@ -249,9 +250,11 @@ impl FreshSettings {
             moved,
             slid,
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
+            cx.observe_self(Self::forget_replaced_uninstalls),
         ];
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
+                this.uninstalls.activation(window.is_window_active(), cx);
                 if !window.is_window_active() {
                     this.stop_replay();
                     this.stop_shortcut_listen(window, cx);
@@ -299,7 +302,8 @@ impl FreshSettings {
             trail: trail::Trail::default(),
             undos: undo::History::default(),
             undo_stamp: 0,
-            arrive: Arrive::default(),
+            arrive: plugin_about::PageArrival::default(),
+            uninstalls: plugin_about::Uninstalls::default(),
             filled: Arrive::default(),
             turn: Arrive::default(),
             turning: None,

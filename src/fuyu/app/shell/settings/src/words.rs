@@ -36,6 +36,14 @@ macro_rules! with_place_words {
             PlaceBarPrevious: "上次更改", "Previous change";
             TableUndoLost: "旧行或旧列无法还原，不能撤销", "Can’t undo. Old rows or columns can’t be restored";
             TableUndoChanged: "表格或插件已变，不能撤销", "Can’t undo. The table or plugin changed";
+            UninstallKeepAsk: "卸载并保留数据？", "Uninstall and keep data?";
+            UninstallDeleteAsk: "卸载并删除数据？", "Uninstall and delete data?";
+            UninstallLoss: "删除数据也会删除已存密码，两者都无法恢复。", "Deleting data also removes saved passwords. Neither can be recovered.";
+            ConfirmKeepData: "确认卸载并保留数据", "Confirm uninstall and keep data";
+            ConfirmDeleteData: "确认卸载并删除数据", "Confirm uninstall and delete data";
+            UninstallChanged: "插件状态已变，请核对后再试。", "The plugin status changed. Check it and try again.";
+            UninstallBusy: "插件正忙，请稍后再试。", "The plugin is busy. Try again later.";
+            UninstallUnknown: "无法确认卸载结果，请核对插件列表。", "Couldn’t confirm the removal. Check the plugin list.";
         }
     };
 }

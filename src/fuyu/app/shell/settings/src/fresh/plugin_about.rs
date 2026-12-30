@@ -1,52 +1,22 @@
+mod uninstall;
+
+pub(super) use uninstall::{PageArrival, Uninstalls};
+
 use app_kernel::{ServicePhase, Status};
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     icon::Icon,
     stack::{Fill, Stack},
     text::Text,
-    toast::Toast,
 };
-use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::{FreshSettings, abilities, body::headed, pages, plugins::{switch::Switch, views::say}, try_update::TryUpdate};
-use crate::{Act, Card, Word, spec::said};
+use super::{FreshSettings, abilities, body::headed, pages, plugins::{switch::Switch, views::say}};
+use crate::{Card, Word, spec::said};
 
 impl FreshSettings {
-    fn uninstall(&mut self, plugin: String, keep_data: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.busy.contains_key(&plugin) {
-            return;
-        }
-        let lang = Theme::of(cx).lang;
-        let title = self.known.facts.card(&plugin).map_or_else(|| plugin.clone().into(), |card| said(&card.title, lang));
-        self.busy.insert(plugin.clone(), true);
-        self.problem = None;
-        cx.notify();
-        let (source, id) = (std::sync::Arc::clone(&self.source), plugin.clone());
-        cx.spawn_in(window, async move |this, cx| {
-            let done = cx.background_spawn(async move { source.act(&id, Act::Uninstall { keep_data }).await }).await;
-            this.try_update_in(cx, |this, window, cx| {
-                this.busy.remove(&plugin);
-                match done {
-                    Ok(()) => {
-                        this.shelf.uninstalled(&plugin);
-                        if pages::plugin_of(&this.at) == Some(plugin.as_str()) && let Some(above) = this.parent() {
-                            this.enter(above.into(), window, cx);
-                        }
-                        let handle = window.window_handle();
-                        let words = Word::Uninstalled.text(lang).replace("{}", &title);
-                        cx.defer(move |cx| {
-                            Toast::new("uninstalled", words).show_over(handle, cx);
-                        });
-                    }
-                    Err(why) => this.say_problem_of(&title, Word::NotDone, &why, cx),
-                }
-                this.reload(cx);
-            });
-        }).detach();
-    }
-
     fn plugin_update(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
         let good = self.known.facts.shop.as_ref()?.goods.iter().find(|good| good.id == card.plugin && good.can_update)?;
@@ -101,24 +71,6 @@ impl FreshSettings {
                 .child(div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::Xs)).children(open).children(start)))
         }).collect();
         (!rows.is_empty()).then(|| headed(Word::PluginNeeds.shared(lang), Stack::new("services").fill(Fill::Card).padded(Size::L).gap(Size::M).children(rows), theme))
-    }
-
-    pub(super) fn away_button(&self, card: &Card, keep_data: bool, lang: Lang, cx: &Context<Self>) -> Button {
-        let (id, word, ask) = if keep_data { ("uninstall", Word::Uninstall, Word::UninstallAsk) } else { ("uninstall-all", Word::UninstallAll, Word::UninstallAllAsk) };
-        let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-        Button::new(id, word.shared(lang)).tone(Tone::Danger).style(ButtonStyle::Ghost).confirm(ask.shared(lang))
-            .disabled(self.busy.contains_key(&card.plugin))
-            .on_press(move |window, cx| {
-                let plugin = plugin.clone();
-                let _ = this.update(cx, |this, cx| this.uninstall(plugin, keep_data, window, cx));
-            })
-    }
-
-    fn plugin_away(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        div().w_full().flex().flex_wrap().gap(theme.space(Size::S))
-            .child(self.away_button(card, true, theme.lang, cx))
-            .child(self.away_button(card, false, theme.lang, cx))
-            .into_any_element()
     }
 
     pub(super) fn plugin_about(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
