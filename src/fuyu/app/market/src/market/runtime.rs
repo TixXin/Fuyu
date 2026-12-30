@@ -8,6 +8,7 @@ use crate::node::{Failure, NodeRuntime, Package, Phase, Program, State, Usage};
 
 #[cfg(test)]
 mod tests;
+mod wake;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeCache {
@@ -178,28 +179,7 @@ impl Market {
     }
 
     pub(super) async fn wake_node_plugins(&self) {
-        let mut changed = {
-            let mut now = self.now();
-            let had = !now.node_failures.is_empty();
-            now.node_failures.clear();
-            had
-        };
-        for plugin in self.kernel.plugins() {
-            if plugin.runtime == PluginRuntime::Node
-                && matches!(&plugin.status, app_kernel::Status::Broken { why } if why == app_kernel::Status::NODE_UNAVAILABLE)
-                && self.allows_installed(&plugin)
-            {
-                match self.kernel.turn_on(&plugin.id).await {
-                    Ok(()) => {
-                        changed |= self.now().stuck.remove(&*plugin.id).is_some();
-                    }
-                    Err(error) => log::warn!("{}: {error}", plugin.id),
-                }
-            }
-        }
-        if changed {
-            (self.tell)();
-        }
+        wake::recover(self).await;
     }
 
     pub(super) async fn ensure_node(&self) {

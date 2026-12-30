@@ -1,4 +1,5 @@
 mod render_owner;
+mod settings_action;
 mod settings_options;
 pub(crate) mod settings_patch;
 
@@ -681,9 +682,10 @@ impl Kernel {
 
     pub(crate) async fn question_within(&self, plugin: &str, question: Question, limit: Duration) -> Result<Vec<u8>, Failure> {
         let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
-        let unit = match question.render_owner() {
-            Some(owner) => owner.current(&lock(&self.0.book), plugin)?.tx.clone(),
-            None => self.question_target(plugin, &question)?.ok_or_else(missing)?,
+        let unit = match (&question, question.render_owner()) {
+            (Question::SettingsAction(action), _) => action.target(&self.0, plugin)?,
+            (_, Some(owner)) => owner.current(&lock(&self.0.book), plugin)?.tx.clone(),
+            _ => self.question_target(plugin, &question)?.ok_or_else(missing)?,
         };
         let (reply, answer) = oneshot::channel();
         let ticket = self.0.tickets.fetch_add(1, Ordering::Relaxed);
@@ -694,6 +696,7 @@ impl Kernel {
             since: Instant::now(),
         }))
         .map_err(|error| match error.0 {
+            Msg::Ask(Ask { question: Question::SettingsAction(_), .. }) => crate::unit::SettingsAction::stale(),
             Msg::Ask(ask) if ask.question.render_owner().is_some() => RenderOwner::stale(),
             _ => missing(),
         })?;

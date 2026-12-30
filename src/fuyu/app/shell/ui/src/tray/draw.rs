@@ -6,7 +6,7 @@ use gpui::{
     canvas, div, px, transparent_black,
 };
 
-use super::{Card, TrayCard, words::Word};
+use super::{DrawnCard, TrayCard, words::Word};
 use crate::letters::lettered;
 
 pub(super) const FRAME: f32 = 2.0;
@@ -56,7 +56,7 @@ impl TrayCard {
 
     pub(super) fn draw(
         &mut self,
-        mut cards: Vec<(Card, Option<AnyElement>)>,
+        mut cards: Vec<DrawnCard>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = Theme::of(cx);

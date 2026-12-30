@@ -130,7 +130,7 @@ fn an_agent_is_asked_about_only_when_two_could_take_it() {
         panic!("not a select");
     };
     assert_eq!(value.as_ref(), "");
-    assert_eq!(options[0].value.as_ref(), "");
+    assert_eq!(options[0].id.as_ref(), "");
     assert_eq!(options[0].label.as_ref(), "None");
 }
 

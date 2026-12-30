@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-29",
+  "updatedAt": "2026-12-30",
   "groups": [
     {
       "id": "wechat-users",
       "platform": "wechat",
       "name": { "zh-CN": "浮屿用户交流群", "en": "Fuyu users" },
       "qr": "wechat-group.png",
-      "expiresAt": "2027-01-04"
+      "expiresAt": "2027-01-05"
     },
     {
       "id": "qq-users",

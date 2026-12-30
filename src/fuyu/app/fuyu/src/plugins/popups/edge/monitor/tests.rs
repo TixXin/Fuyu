@@ -3,9 +3,10 @@ use std::{rc::Rc, sync::Arc, time::{Duration, Instant}};
 use app_kernel::Patience;
 use app_kit::{Spec, Theme, install};
 use app_system_base::flow::{Flow, Heard, begin};
-use fuyu_api::Failure;
+use fuyu_api::{Failure, Out};
 use fuyu_contracts_island::{OpenInstance, UpdateWindow, WindowBounds, WindowInfo};
-use fuyu_system_capture::screen::{FakeScreen, ScreenV1};
+use fuyu_system_capture::screen::{Displays, FakeScreen, Screen, ScreenV1};
+use fuyu_system_machine::power::{FakePower, PowerV1};
 use futures::channel::oneshot;
 use gpui::TestAppContext;
 use serde_json::json;
@@ -13,6 +14,8 @@ use tokio::{runtime::{Builder, Runtime}, sync::mpsc, time::timeout};
 
 use super::super::{Bridge, Inside};
 use crate::offer::fake::{World, quiet};
+
+mod sample;
 
 const PLUGIN: &str = "@sample/docks";
 const PACKAGE: &str = r#"
@@ -32,7 +35,7 @@ fn refresh(id: &str) -> UpdateWindow {
     UpdateWindow { id: id.into(), ..Default::default() }
 }
 
-fn wait(cx: &mut TestAppContext, mut reply: Reply) -> Result<(), Failure> {
+fn wait<T>(cx: &mut TestAppContext, mut reply: oneshot::Receiver<T>) -> T {
     let start = Instant::now();
     loop {
         cx.run_until_parked();
@@ -45,7 +48,8 @@ fn wait(cx: &mut TestAppContext, mut reply: Reply) -> Result<(), Failure> {
 }
 
 fn display(host: &Inside) -> Option<String> {
-    host.edge.as_ref().unwrap().watch.borrow().as_ref().unwrap().display.clone()
+    let watch = host.edge.as_ref().unwrap().watch.borrow();
+    watch.as_ref().unwrap().current.as_ref().unwrap().display.clone()
 }
 
 struct Rig {
@@ -54,30 +58,49 @@ struct Rig {
     runtime: Runtime,
     heard: Heard,
     _flow: Flow,
-    subscriptions: mpsc::UnboundedReceiver<oneshot::Sender<()>>,
+    subscriptions: mpsc::UnboundedReceiver<(Out<Displays>, oneshot::Sender<()>)>,
+    wakes: mpsc::UnboundedReceiver<Out<()>>,
 }
 
 impl Rig {
     fn new(cx: &mut TestAppContext) -> Self {
+        Self::with_screen(cx, Arc::new(FakeScreen::default()), false)
+    }
+
+    fn with_screen(cx: &mut TestAppContext, screen: Arc<dyn Screen>, node: bool) -> Self {
+        cx.executor().allow_parking();
         cx.update(|cx| install(Theme::new(&Spec::default()), cx));
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let (listening, subscriptions) = mpsc::unbounded_channel();
+        let (waking, wakes) = mpsc::unbounded_channel();
         let world = runtime.block_on(async {
             let world = World::new();
             world.kernel.system("screen", |_| {}, |ctx| {
-                ctx.provide::<ScreenV1>(Arc::new(FakeScreen::default()))
-                    .state(ScreenV1::displays(), move |_, (), _| {
+                ctx.provide::<ScreenV1>(screen)
+                    .state(ScreenV1::displays(), move |_, (), out| {
                         let (send, stopped) = oneshot::channel();
-                        listening.send(send).unwrap();
+                        listening.send((out, send)).unwrap();
                         Box::pin(async move {
                             _ = stopped.await;
                             Ok(())
                         })
                     });
+                ctx.provide::<PowerV1>(Arc::new(FakePower::default()))
+                    .event(PowerV1::wake(), move |_, (), out| {
+                        waking.send(out).unwrap();
+                        Box::pin(std::future::pending())
+                    });
                 Ok(())
             }).unwrap();
             world.fakes.script("ok", quiet);
-            world.install(PLUGIN, "ok", PACKAGE).await;
+            if node {
+                world.fakes.node.store(true, std::sync::atomic::Ordering::SeqCst);
+                let folder = world.package(PLUGIN, "1.0.0", "ok", &format!("runtime = \"node\"\n{PACKAGE}"));
+                std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+                world.kernel.install(folder, false, Patience::User).await.unwrap();
+            } else {
+                world.install(PLUGIN, "ok", PACKAGE).await;
+            }
             world.up(PLUGIN).await;
             world
         });
@@ -86,7 +109,7 @@ impl Rig {
         let heard = Heard::default();
         let mut flow = bridge.places.changes.listen(PLUGIN, heard.out());
         assert!(begin(&mut flow).is_pending());
-        Self { bridge, world, runtime, heard, _flow: flow, subscriptions }
+        Self { bridge, world, runtime, heard, _flow: flow, subscriptions, wakes }
     }
 
     fn set(&self, key: &str, value: &str) {
@@ -245,7 +268,7 @@ fn a_hidden_dock_keeps_watching_until_the_last_instance_closes(cx: &mut TestAppC
     let mut rig = Rig::new(cx);
     let left = rig.open(cx, "left");
     let right = rig.open(cx, "right");
-    let mut source = rig.runtime.block_on(async {
+    let (_, mut source) = rig.runtime.block_on(async {
         timeout(Duration::from_secs(5), rig.subscriptions.recv()).await.unwrap().unwrap()
     });
     cx.update(|cx| rig.bridge.close_popup(PLUGIN, "bar#left", cx));

@@ -25,7 +25,7 @@ use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoE
 
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
-    pictures, live::Bindings, refresh::{Refresh, Range, Request},
+    pictures, live::Bindings, refresh::{Load, Refresh, Request},
     placed::{LinePress, Presses},
     popups::{Held, Places},
     takes::Takes,
@@ -33,6 +33,9 @@ use super::{
 };
 
 pub(super) mod answer;
+mod body;
+mod page_act;
+mod trail;
 
 type Keeping = (PathBuf, home::OldLayout);
 type OpenSettings = Box<dyn Fn(super::widget_target::Pick)>;
@@ -43,6 +46,8 @@ pub(super) enum Msg {
     Ready(Arc<Kernel>),
     News(News),
     Told { at: At, source: EntityId, version: u64, event: Event },
+    Pressed { at: At, source: EntityId, origin: Option<page_act::Origin>, event: Event },
+    BannerBody(body::Input),
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     Center { key: Option<SharedString> },
@@ -50,7 +55,7 @@ pub(super) enum Msg {
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
     Recovery(super::recovery::Reply),
     RetryView(At),
-    Rows { at: At, range: Range, rows: Option<Rows> },
+    Rows { load: Arc<Load>, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
@@ -118,6 +123,7 @@ pub struct Bridge {
     read: RefCell<HashSet<At>>,
     pub(super) banner_visible: RefCell<Option<At>>,
     pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
+    pub(super) bodies: RefCell<HashMap<At, Arc<body::Installed>>>,
     pub(super) pending_banners: RefCell<HashMap<At, u64>>,
     pub(super) presses: RefCell<Presses>,
     rejected_page: RefCell<Option<SharedString>>,
@@ -173,6 +179,7 @@ impl Bridge {
             banner_visible: RefCell::default(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
+            bodies: RefCell::default(),
             pending_banners: RefCell::default(),
             presses: RefCell::default(),
             rejected_page: RefCell::default(),
@@ -319,8 +326,22 @@ impl Bridge {
                     if let Some(bridge) = host.upgrade() { bridge.tell_settings(&told, source, event); }
                     return;
                 }
+                if told.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
+                    if let Some(bridge) = host.upgrade() { bridge.tell_body(&told, source, event); }
+                    return;
+                }
+                if page_act::guarded(&told, &event) {
+                    let Some(bridge) = host.upgrade() else { return };
+                    let origin = bridge.press_origin(&told, source);
+                    drop(inbox.unbounded_send(Msg::Pressed { at: told.clone(), source, origin, event }));
+                    return;
+                }
                 let version = match &event {
-                    Event::Rows { list, .. } => host.upgrade().map_or(0, |bridge| bridge.refresh.borrow().version(&told, list)),
+                    Event::Rows { list, .. } => {
+                        let Some(bridge) = host.upgrade() else { return };
+                        let Some(version) = bridge.refresh.borrow().row_version(&told, source, list) else { return };
+                        version
+                    }
                     _ => 0,
                 };
                 drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
@@ -341,6 +362,7 @@ impl Bridge {
         self.failed.borrow_mut().remove(at);
         self.mark_read(at.clone(), false, cx);
         self.drawn.borrow_mut().remove(at);
+        self.bodies.borrow_mut().remove(at);
         self.views.borrow_mut().remove(at);
         self.refresh.borrow_mut().cancel(at);
         self.pictures.forget(at, cx);
@@ -521,17 +543,12 @@ impl Host for Bridge {
         }
     }
 
-    fn try_trail(&self, target: &TrailTarget, _: &mut App) -> TrailReply {
-        let Some((at, action, owner)) = self.checked_trail(target) else { return TrailReply::Rejected };
-        if action.is_empty() {
-            return target.page().cloned().map_or(TrailReply::Rejected, TrailReply::Open);
-        }
-        if self.retry_failed(&at, &action)
-            || self.kernel().is_some_and(|kernel| kernel.press_trail(&at.plugin, &owner, at.surface, action))
-        {
-            TrailReply::Accepted
-        } else {
-            TrailReply::Rejected
+    fn try_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailReply {
+        use std::ops::ControlFlow::{Break, Continue};
+        match self.submit_trail(target, cx) {
+            Break(reply) => reply,
+            Continue(Err(_)) => TrailReply::Rejected,
+            Continue(Ok(_)) => TrailReply::Accepted,
         }
     }
 
@@ -539,7 +556,7 @@ impl Host for Bridge {
         if let Some(kernel) = self.kernel()
             && let Some(at) = self.presses.borrow_mut().expired_line(&kernel, key, revision)
         {
-            kernel.closed(&at.plugin, at.surface, Closed::Expired);
+            kernel.close_line(&at.plugin, at.surface, revision, Closed::Expired);
         }
     }
 
@@ -563,6 +580,9 @@ impl Host for Bridge {
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {
+        if page.as_ref() == home::HOME {
+            return;
+        }
         self.files_for(page, paths);
     }
 

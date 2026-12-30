@@ -23,6 +23,8 @@ pub(super) struct Away {
     giving: Yield,
     pub paused: bool,
     pub hidden: bool,
+    pub redraw_hidden: bool,
+    pub toast_serial: u64,
     pub pressing: bool,
     pub carrying: bool,
     pub passed: bool,
@@ -54,10 +56,33 @@ impl Island {
     }
 
     pub(crate) fn set_hidden(&mut self, hidden: bool) {
+        if self.away.hidden == hidden {
+            return;
+        }
         self.away.hidden = hidden;
+        self.away.redraw_hidden = hidden;
+        self.said = None;
+        self.morph = None;
         if hidden {
             self.live = Default::default();
             self.gestures = Default::default();
+            if self.files.stands_aside() {
+                self.stops_standing_aside();
+            }
+            self.files = Default::default();
+            self.presses.reset();
+            self.cancel_trail();
+            self.cancel_line();
+            self.peek.item_spots.borrow_mut().input.mouse = false;
+            self.close_peek(false);
+            self.listing = false;
+            self.away.pressing = false;
+            self.away.carrying = false;
+            self.spot = None;
+            self.linger.reset();
+            self.pointer_was_in_window = false;
+            self.dwells_since = None;
+            self.session.stand_down();
         }
     }
 
@@ -76,6 +101,32 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let entered = self.update_scene(front);
+        self.look_where(cx);
+        if entered && self.session.close() {
+            self.closed(window, cx);
+        }
+        self.changed(window, cx);
+    }
+
+    pub(crate) fn scene_on_show(
+        &mut self,
+        front: Option<&Front>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entered = self.update_scene(front);
+        let asked = matches!(self.session.opened_by(), Some(OpenedBy::Click | OpenedBy::Shortcut));
+        if self.is_open() && (asked || self.keyboard.holds()) {
+            if self.away.yielding.tuck {
+                let _ = self.next_yield();
+            }
+        } else if entered && self.session.close() {
+            self.closed(window, cx);
+        }
+    }
+
+    fn update_scene(&mut self, front: Option<&Front>) -> bool {
         let filled = Filled {
             somewhere: self.fullscreen.somewhere,
             here: self.fullscreen.here,
@@ -90,11 +141,7 @@ impl Island {
             log::info!(target: "app_island_visibility", "full={} tuck={} quiet={} pass={}", filled.here, seen.tuck, seen.quiet, seen.lets_through);
         }
         self.away.yielding = seen;
-        self.look_where(cx);
-        if seen.lets_through && !before.lets_through && self.session.close() {
-            self.closed(window, cx);
-        }
-        self.changed(window, cx);
+        seen.lets_through && !before.lets_through
     }
 
     pub fn stay_out(
@@ -201,10 +248,14 @@ impl Island {
         }
     }
 
-    pub(super) fn give_way(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn next_yield(&mut self) -> Option<Move> {
         let (open, tucked) = (self.is_open(), self.is_tucked());
         let (tuck, by) = (self.away.yielding.tuck, self.away.tuck.by());
-        match self.away.giving.next(tuck, open, tucked, by) {
+        self.away.giving.next(tuck, open, tucked, by)
+    }
+
+    pub(super) fn give_way(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.next_yield() {
             Some(Move::Tuck) => self.tuck_by(TuckedBy::Rule, Some(RULE_RETRACT_MS), window, cx),
             Some(Move::Show) => {
                 self.away.tuck.show();

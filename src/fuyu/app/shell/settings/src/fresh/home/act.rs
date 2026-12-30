@@ -4,7 +4,7 @@ use app_kit::{Lang, Motion, look_card::Playing, pointer::Pointer};
 use app_shell_core::{motion::preset::{Direction, MotionSettings, Preset}, open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
 use gpui::{Context, Task, Window};
 
-use super::super::{FreshSettings, demo::{self, Shown}, motion, pages};
+use super::super::{FreshSettings, demo::{self, Shown}, motion, pages, try_update::TryUpdate};
 use crate::row::{Say, say};
 
 const AWAY: (f32, f32) = (0.8, 0.66);
@@ -363,7 +363,7 @@ impl FreshSettings {
                     }
                     if matches!(act, Act::Sample(Some(_), _)) {
                         cx.background_executor().timer(Motion::STANDARD.encore).await;
-                        let _ = this.update_in(cx, |this, window, cx| this.end_act(window, cx));
+                        this.try_update_in(cx, |this, window, cx| this.end_act(window, cx));
                         return;
                     }
                     if keeps_time(*act) {

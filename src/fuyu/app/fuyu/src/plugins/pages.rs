@@ -5,7 +5,7 @@ use app_kit::{Look, Theme, icon::IconSource};
 use app_render::Event;
 use app_shell_ui::{Island, PageEntry, Standing};
 use fuyu_api::{Frame, Point};
-use fuyu_view::{Node, Rows, Tone};
+use fuyu_view::{Node, Tone};
 use gpui::{App, AppContext, Context, EntityId, SharedString, Window};
 
 use super::pictures;
@@ -14,7 +14,6 @@ use super::{
     bridge::{At, Bridge, Msg},
     home::HOME,
     onboarding,
-    placed::decode,
     refresh::{Range, Request},
 };
 
@@ -63,6 +62,8 @@ impl Bridge {
             }
             Msg::News(news) => self.news(news, island, window, cx),
             Msg::Told { at, source, version, event } => self.heard(at, source, version, event, cx),
+            Msg::Pressed { at, source, origin, event } => self.page_pressed(at, source, origin, event),
+            Msg::BannerBody(input) => { self.receive_body(input, island, window, cx); }
             Msg::Seen { key, seen } => {
                 if At::of(Point::IslandPage, &key).is_none_or(|at| self.wings.window_of(&at).is_none()) {
                     self.seen(&key, seen, cx);
@@ -80,7 +81,11 @@ impl Bridge {
                 }
             }
             Msg::ToastOpened { plugin } => self.toast_opened(&plugin, island, window, cx),
-            Msg::RetryView(at) => self.retry_view(at, island, window, cx),
+            Msg::RetryView(at) => {
+                if at.surface.point != Point::Banner {
+                    self.retry_view(at, island, window, cx);
+                }
+            }
             Msg::Recovery(reply) => {
                 self.recovered(reply, Some(window), cx);
                 cx.notify();
@@ -93,13 +98,18 @@ impl Bridge {
                     result => result,
                 };
                 let retry = tree.as_ref().is_err_and(|issue| issue.automatic());
-                let Some(request) = self.completed(&at, serial, *request, retry, cx) else { return };
+                let Some((request, owner)) = self.completed(&at, serial, *request, retry, cx) else { return };
+                let owner = tree.is_ok().then_some(owner);
                 self.failed.borrow_mut().remove(&at);
                 let tree = tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)));
                 if let Some((piece, _)) = request.widget {
-                    self.drew_widget(&piece, *tree, window, cx);
+                    self.drew_widget(&piece, *tree, owner, window, cx);
                 } else {
-                    self.in_window(&at, window, cx, |window, cx| self.draw(&at, *tree, window, cx));
+                    self.in_window(&at, window, cx, |window, cx| {
+                        self.install(&at, *tree, window, cx, |source| {
+                            self.refresh.borrow_mut().installed_rows(&at, source, owner);
+                        });
+                    });
                     if request.escaped != self.escaped(&at) {
                         self.escape_forgotten(&at);
                     }
@@ -110,24 +120,7 @@ impl Bridge {
                 self.built(plugin, failure, window, cx);
                 cx.notify();
             }
-            Msg::Rows { at, range, rows } => {
-                let Some((view, own)) = self.face(&at) else { return };
-                let version = self.refresh.borrow().version(&at, &range.list);
-                if !self.active(&at) || range.source != view.entity_id() || range.version != version {
-                    return;
-                }
-                let Some(rows) = rows.filter(|rows| range.accepts(view.entity_id(), version, rows)) else {
-                    view.update(cx, |page, cx| page.rows_failed(&range.list, range.from, cx));
-                    return;
-                };
-                self.in_face(&at, own, window, cx, |window, cx| {
-                    if view.update(cx, |page, cx| page.put_rows(&range.list, rows.from, rows.rows, window, cx)) {
-                        self.bind(&at, &view, cx);
-                    } else {
-                        view.update(cx, |page, cx| page.rows_failed(&range.list, range.from, cx));
-                    }
-                });
-            }
+            Msg::Rows { load, rows } => self.receive_rows(load, rows, window, cx),
         }
     }
 
@@ -151,9 +144,13 @@ impl Bridge {
                     self.render(at, cx);
                 }
             }
-            News::Edit { plugin, surface, key, edit } => {
+            News::Edit { plugin, origin, surface, key, edit } => {
                 if let Some((at, view, own)) = self.target(&At { plugin, surface }) {
-                    self.in_face(&at, own, window, cx, |window, cx| _ = view.update(cx, |page, cx| page.edit(&key, edit, window, cx)));
+                    self.in_face(&at, own, window, cx, |window, cx| {
+                        if self.kernel().is_some_and(|kernel| origin.is_current(&kernel, &at.plugin)) {
+                            view.update(cx, |page, cx| page.edit(&key, edit, window, cx));
+                        }
+                    });
                 }
             }
             News::Live { plugin, name, seq, value } => self.live_put(plugin, name, seq, value, cx),
@@ -180,6 +177,7 @@ impl Bridge {
                     self.owners.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.views.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.drawn.borrow_mut().retain(|at, _| at.plugin != plugin);
+                    self.bodies.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.pending_banners.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.faces_gone(&plugin);
                     self.popups_gone(&plugin, cx);
@@ -210,9 +208,10 @@ impl Bridge {
     }
 
     pub(super) fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {
-        if self.face(&at).is_none_or(|(view, _)| view.entity_id() != source) {
+        if at.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
             return;
         }
+        let Some((view, _)) = self.face(&at).filter(|(view, _)| view.entity_id() == source) else { return };
         if self.failed.borrow().contains(&at) {
             if let Event::Press { act, .. } | Event::Act(act) = event {
                 self.retry_failed(&at, &act.action);
@@ -224,23 +223,7 @@ impl Bridge {
             Event::Act(act) => kernel.act(&at.plugin, at.surface, act),
             Event::Press { act, seal } => kernel.press(&at.plugin, at.surface, act, seal),
             Event::Rows { list, from, to } => {
-                if !self.active(&at) || version != self.refresh.borrow().version(&at, &list) {
-                    return;
-                }
-                let inbox = self.inbox.clone();
-                cx.background_executor().spawn(async move {
-                    let answer = kernel.rows(&at.plugin, at.surface.clone(), list.clone(), from, to).await;
-                    let rows = match answer.map(|bytes| decode::<Rows>(&bytes)) {
-                        Ok(Ok(rows)) => Some(rows),
-                        other => {
-                            log::warn!("plugins: {} gave no rows: {other:?}", at.plugin);
-                            None
-                        }
-                    };
-                    let range = Range { source, version, list, from, to };
-                    drop(inbox.unbounded_send(Msg::Rows { at, range, rows }));
-                })
-                .detach();
+                self.request_rows(&kernel, at, &view, Range { source, version, list, from, to }, cx);
             }
             Event::Drive { channel: writer, value, final_value } => self.drive(&at, writer, value, final_value, cx),
             Event::Link(url) if opens(&url) => cx.open_url(&url),

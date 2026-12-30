@@ -6,6 +6,7 @@ use futures::{channel::oneshot, future::select};
 use gpui::{App, AsyncWindowContext, Bounds, Context, Pixels, Task, Window};
 
 use super::{FreshSettings, Spot};
+use crate::fresh::try_update::TryUpdate;
 
 const FRAMES: usize = 2;
 
@@ -109,7 +110,7 @@ impl FreshSettings {
                 drawn(motion.base, cx).await;
             }
             let stays = glides || !glider.is_free();
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 this.heading = None;
                 if stays { this.sized(window, cx) } else { window.set_bounds(to, None) }
             });

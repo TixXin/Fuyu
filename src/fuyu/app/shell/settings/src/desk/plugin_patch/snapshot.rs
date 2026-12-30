@@ -151,11 +151,11 @@ impl PluginEdits {
         check: impl FnOnce(&PluginSnapshot, &BTreeMap<String, u64>) -> Result<(), PluginPatchError>,
     ) -> Result<PluginSnapshot, PluginPatchError> {
         self.with_latest(plugin, Some((key, serial)), |expected, changed_at| {
-            check(expected, changed_at)?;
             let (values, clear) = match value {
                 Some(value) => ([(key.to_owned(), value)].into(), BTreeSet::new()),
                 None => (BTreeMap::new(), [key.to_owned()].into()),
             };
+            check(expected, changed_at)?;
             source.patch_plugin(plugin, expected, values, clear)
         })
     }

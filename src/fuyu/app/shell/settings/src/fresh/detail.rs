@@ -14,7 +14,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::{FreshSettings, abilities, body::headed, pages, places::rows::owner, plugin_trail, plugins::{self, views::{Category, say}}};
+use super::{FreshSettings, abilities, body::headed, pages, plugin_trail, plugins::{self, views::{Category, say}}};
 use crate::{Card, Good, Word, card_state::{did, state}, spec::said};
 
 const WIDE: f32 = 400.0;
@@ -191,8 +191,7 @@ impl FreshSettings {
         if has_settings {
             return true;
         }
-        let cards = &known.facts.cards;
-        let owns = |offer: &crate::Offer| owner(&offer.key, cards) == id;
+        let owns = |offer: &crate::Offer| known.facts.owner(&offer.key) == id;
         known.facts.bar.iter().any(owns)
             || known.facts.pages.iter().any(owns)
             || known.facts.widgets.iter().any(owns)
@@ -303,7 +302,8 @@ impl FreshSettings {
         let lang = theme.lang;
         let mut latest: Vec<_> = card.traces.iter().collect();
         if latest.is_empty() {
-            return None;
+            let nothing = Text::plain("nothing", Word::TrailNothing.shared(lang)).size(Size::S).paint(Tone::Dim);
+            return Some(headed(Word::Trail.shared(lang), Stack::new("latest").fill(Fill::Sunken).padded(Size::L).child(nothing), theme));
         }
         latest.sort_by_key(|trace| std::cmp::Reverse(trace.last));
         let home = std::env::home_dir();

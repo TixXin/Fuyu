@@ -47,7 +47,7 @@ fn both_indexes_point_to_the_switch_until_the_saved_choice_is_editable() {
         })).unwrap();
         let known = Known::read(&desk);
         for lang in [Lang::Zh, Lang::En] {
-            let (mut index, changes) = pages::Index::read(&known, lang, &SettingsLayout::default());
+            let (mut index, changes) = pages::Index::read(&known, lang, &SettingsLayout::default(), &Default::default());
             for (query, row, parent) in [
                 ("手动强调色", ACCENT, FOLLOW), ("Idle delay", SECONDS, IDLE),
             ] {
@@ -56,11 +56,11 @@ fn both_indexes_point_to_the_switch_until_the_saved_choice_is_editable() {
                 let id = format!("{page}|{row}");
                 assert!(changes.iter().flat_map(|group| &group.items).any(|item| item.id == id));
                 assert_eq!(index.changed_target(&id), Some(expected));
-                let results = index.search(query, &known, lang);
+                let results = index.search(query);
                 assert!(results.iter().flat_map(|group| &group.items).any(|item| item.id == id));
                 assert_eq!(index.target(&id), Some(expected));
             }
-            let motion = index.search("animation", &known, lang);
+            let motion = index.search("animation");
             assert!(!motion.iter().flat_map(|group| &group.items).any(|item| item.id.starts_with("look")));
         }
     }
@@ -86,7 +86,7 @@ fn only_a_confirmed_current_write_offers_undo() {
     kept.set("look", &json!({"font_scale": 0.95})).unwrap();
     page.reloaded(&desk.read_look().into());
     assert!(matches!(page.notices[0].outcome, Outcome::Error(LookError::Conflict)));
-    let receipt = LookReceipt { result: Ok(LookSave::Unchanged), latest: Err(LookError::Unavailable) };
+    let receipt = LookReceipt { written: false, result: Ok(LookSave::Unchanged), latest: Err(LookError::Unavailable) };
     page.receive(Notice::new(2, IDLE, &look), receipt, None, &mut look);
     assert_eq!(page.notices.len(), 2);
     assert!(matches!(page.notices[1].outcome, Outcome::Unconfirmed));
@@ -109,6 +109,7 @@ fn changing_one_row_twice_can_be_undone_twice() {
         let prior = if shown.is_saved() { shown } else { page.older.remove(page.next_undo(&look).unwrap()) };
         let Outcome::Saved(undo) = prior.outcome else { panic!() };
         let mut notice = Notice::new(serial, SIZE, &look);
+        notice.target_row = undo.restored_row().map(Box::new);
         notice.intent = prior.intent.undo();
         page.receive(notice, undo.undo(), None, &mut look);
         assert!(matches!(page.notices[0].outcome, Outcome::Undone));
@@ -222,24 +223,25 @@ fn side_edits_keep_undo_stack_validate_short_hex_and_undo_after_corner_fades(cx:
         view.go(pages::COLORS.into(), window, cx);
     });
     cx.run_until_parked();
-    for (key, value) in [
-        ("look/base", "#112233"),
-        ("look/accent", "#445566"),
-        ("look/ink", "#AABBCC"),
+    for (key, color) in [
+        ("look/base", 0x11_22_33),
+        ("look/accent", 0x44_55_66),
+        ("look/ink", 0xAA_BB_CC),
     ] {
+        let value = Value::Text(format!("#{color:06X}").into());
         view.update_in(cx, |view, window, cx| {
-            view.body_event(&FormEvent::Change { key: key.into(), value: Value::Text(value.into()) }, window, cx);
+            view.body_event(&FormEvent::Change { key: key.into(), value }, window, cx);
         });
         cx.run_until_parked();
     }
     view.update_in(cx, |view, window, cx| {
-        assert_eq!(view.worn.len(), 3);
+        assert_eq!(view.dresses.len(), 3);
         assert!(view.tab_undoable());
         assert!(reset::side_override(&view.known.look.shown, Side::Closed, "base"));
         assert!(!reset::side_override(&view.known.look.shown, Side::Closed, "shade"));
         view.body_event(&FormEvent::Change { key: "look/base".into(), value: Value::Text("#FFF".into()) }, window, cx);
         assert!(view.problem.is_some());
-        assert_eq!(view.worn.len(), 3);
+        assert_eq!(view.dresses.len(), 3);
         assert_eq!(view.known.look.shown.when_closed.get("base"), Some(&json!(0x11_22_33)));
         window.blur(cx);
     });
@@ -256,7 +258,7 @@ fn side_edits_keep_undo_stack_validate_short_hex_and_undo_after_corner_fades(cx:
             }, window, cx);
         });
         cx.run_until_parked();
-        view.read_with(cx, |view, _| assert_eq!(view.worn.len(), left));
+        view.read_with(cx, |view, _| assert_eq!(view.dresses.len(), left));
     }
     view.read_with(cx, |view, _| {
         assert!(!view.tab_undoable());

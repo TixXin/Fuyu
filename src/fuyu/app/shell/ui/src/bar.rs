@@ -292,7 +292,7 @@ pub fn measured_plan(
         let plain = planned(&items, line);
         let Some(all) = &with_middle else { return plain };
         let mut held = planned(all, line);
-        if held.hold(items.len()) && held.more.len() == plain.more.len() { held } else { plain }
+        if held.hold(items.len()) && held.keeps(&plain) { held } else { plain }
     };
     let bare = made(None);
     Plans {

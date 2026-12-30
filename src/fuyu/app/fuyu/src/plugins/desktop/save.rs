@@ -1,17 +1,17 @@
 mod configuration;
 mod moves;
 
-use std::{collections::BTreeMap, rc::Rc, sync::{Arc, Weak}};
+use std::{rc::Rc, sync::{Arc, Weak}};
 
 use app_kernel::Kernel;
-use app_shell_core::desktop::{cards::Card, edit::merge, settings::Saved};
+use app_shell_core::desktop::{cards::Card, edit::merge, frame::Frame, ground::Home, settings::Saved};
 use app_shell_settings::{DesktopSave, Source};
 use app_shell_ui::desktop::Desktop;
 use futures::channel::oneshot;
 use gpui::{App, Entity};
 
-use super::{Bridge, menu};
-use configuration::{CardEdit, Queue, layout_only, same_card, unique};
+use super::{Bridge, drag, menu};
+use configuration::{CardEdit, Instances, Queue, layout_only};
 use moves::Moves;
 
 pub(super) enum Write {
@@ -44,8 +44,8 @@ impl Job {
         }
     }
 
-    fn commit(&self, store: &dyn Source, kernel: Option<&Kernel>) -> Result<DesktopSave, String> {
-        match &self.edit {
+    fn commit(&mut self, store: &dyn Source, kernel: Option<&Kernel>) -> Result<DesktopSave, String> {
+        match &mut self.edit {
             Edit::Card(card) => card.commit(store, kernel, &self.original),
             Edit::Layout(layout, moves) => moves.commit(store, kernel, &self.original, layout),
             Edit::Read | Edit::Recover(_) => Ok(DesktopSave::Unchanged),
@@ -56,7 +56,7 @@ impl Job {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) picking: Option<menu::Picking>,
-    instances: BTreeMap<String, Arc<()>>,
+    instances: Instances,
     confirmed: Option<Saved>,
     observed: Option<Saved>,
     cards: Queue,
@@ -67,25 +67,20 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn landed(&mut self, id: &str, from: (Home, Frame), to: (Home, Frame), origin: drag::Origin) {
+        self.moves.land(id, from, to, origin);
+        self.wake();
+    }
+
     pub(super) fn candidates(&self, plugin: &str, widget: &str) -> Vec<(Card, Weak<()>)> {
         let Some(visible) = self.observed.as_ref().or(self.confirmed.as_ref()) else { return Vec::new() };
         visible.cards.items.iter().filter(|card| card.plugin == plugin && card.widget == widget)
-            .filter_map(|card| Some((card.clone(), Arc::downgrade(self.instances.get(&card.id)?))))
+            .filter_map(|card| Some((card.clone(), self.instances.bind(&card.id)?)))
             .collect()
     }
 
-    fn retire_missing(&mut self, saved: &Saved) {
-        let Some(confirmed) = &self.confirmed else { return };
-        self.instances.retain(|id, _| {
-            unique(confirmed, id).zip(unique(saved, id)).is_some_and(|(before, now)| same_card(before, now))
-        });
-    }
-
     fn confirm(&mut self, saved: &Saved) -> Option<Saved> {
-        self.retire_missing(saved);
-        for card in &saved.cards.items {
-            self.instances.entry(card.id.clone()).or_default();
-        }
+        self.instances.confirm(self.confirmed.as_ref(), saved);
         self.confirmed.replace(saved.clone())
     }
 
@@ -97,11 +92,13 @@ impl State {
 
     pub(super) fn receive(&mut self, saved: &Saved) -> bool {
         self.wake();
-        if self.writing {
-            self.retire_missing(saved);
+        if self.writing || !self.moves.is_empty() {
+            if let Some(confirmed) = &self.confirmed {
+                self.instances.receive(confirmed, self.observed.as_ref().unwrap_or(confirmed), saved);
+            }
             return false;
         }
-        if self.confirmed.as_ref() == Some(saved) {
+        if self.confirmed.as_ref() == Some(saved) && self.instances.complete(saved) {
             return false;
         }
         if let Some(store) = self.failure.as_ref().and_then(|failure| failure.unreadable.as_ref()) {
@@ -119,24 +116,26 @@ impl State {
 
     pub(super) fn select(&mut self, before: &Saved, after: &Saved, approval: menu::Approval, source: &dyn Source) -> bool {
         let Some(confirmed) = &self.confirmed else { return false };
-        self.cards.select(confirmed, before, after, approval, source)
+        self.cards.select(confirmed, before, after, approval, source, &mut self.instances)
     }
 
-    fn observe(&mut self, visible: Saved, store: &dyn Source, kernel: Option<&Kernel>) -> Option<Job> {
+    fn observe(&mut self, visible: Saved, store: &dyn Source, kernel: Option<&Arc<Kernel>>) -> Option<Job> {
         let refresh = self.failure.as_ref().is_some_and(|failure| {
             failure.unreadable.is_some() && failure.shown != visible
         });
         if let Some(confirmed) = &self.confirmed {
             let previous = self.observed.as_ref().unwrap_or(confirmed);
-            self.instances.retain(|id, _| previous.cards.get(id).is_some() || visible.cards.get(id).is_none());
-            self.cards.observe(confirmed, previous, &visible, store, kernel);
+            self.instances.observe(previous, &visible);
+            self.cards.observe(confirmed, previous, &visible, store, kernel, &mut self.instances);
+            let kernel = kernel.map(Arc::as_ref);
             if self.cards.has_removal() {
                 let (mut old, mut new) = (previous.clone(), visible.clone());
-                self.cards.without_menu(confirmed, &mut old);
-                self.cards.without_menu(confirmed, &mut new);
-                self.moves.observe(confirmed, &old, &new, store, kernel);
-            } else if self.writing || refresh || self.cards.front().is_some() {
-                self.moves.observe(confirmed, previous, &visible, store, kernel);
+                self.cards.without_menu(confirmed, &mut old, &self.instances);
+                self.cards.without_menu(confirmed, &mut new, &self.instances);
+                self.moves.observe(confirmed, &old, &new, store, kernel, true);
+            } else {
+                let recoverable = self.writing || refresh || self.cards.front().is_some();
+                self.moves.observe(confirmed, previous, &visible, store, kernel, recoverable);
             }
             if previous != &visible {
                 self.wake();
@@ -149,6 +148,9 @@ impl State {
         } else {
             self.next(&visible, None)
         };
+        if next.is_none() && !self.writing {
+            self.moves = Moves::default();
+        }
         self.observed = Some(visible);
         next
     }
@@ -187,15 +189,12 @@ impl State {
         }
         let original = self.begin(visible)?;
         let mut layout = layout_only(&original, visible);
-        self.cards.without_menu(&original, &mut layout);
+        self.cards.without_menu(&original, &mut layout, &self.instances);
         let recovered = matches!(after, Some(Edit::Recover(_)));
         let layout_first = recovered || matches!(after, Some(Edit::Card(_)));
         let edit = match self.cards.front() {
             Some(card) if layout == original || (!layout_first && !card.waiting_for_position(&original)) => Edit::Card(card),
-            _ if layout != original => {
-                let pending = std::mem::take(&mut self.moves);
-                Edit::Layout(layout, if recovered { pending } else { Moves::default() })
-            }
+            _ if layout != original => Edit::Layout(layout, self.moves.take_layout(recovered)),
             _ => Edit::Read,
         };
         Some(Job { original, edit })
@@ -309,11 +308,25 @@ impl Bridge {
                 Write::Source(source) => Arc::clone(source),
                 Write::Callback(save) => {
                     let save = Rc::clone(save);
+                    let pending = desk.state.moves.take_layout(false);
+                    let Some(original) = desk.state.confirmed.as_ref().filter(|_| !pending.is_empty()) else {
+                        drop(desks);
+                        return save(proposed);
+                    };
+                    let checked = pending.checked(self.kernel().as_deref(), original, &proposed, Some(original));
+                    let changed = checked != *original;
+                    desk.state.confirm(&checked);
                     drop(desks);
-                    return save(proposed);
+                    if checked != proposed {
+                        self.show_desktop(desktop, checked.clone(), cx);
+                    }
+                    if changed {
+                        save(checked);
+                    }
+                    return;
                 }
             };
-            let Some(job) = desk.state.observe(proposed, source.as_ref(), self.kernel().as_deref()) else { return };
+            let Some(job) = desk.state.observe(proposed, source.as_ref(), self.kernel().as_ref()) else { return };
             (job, source)
         };
         self.dispatch_desktop(desktop, job, store, cx);
@@ -367,7 +380,10 @@ impl Bridge {
                 return;
             }
             let mut visible = snapshot(desktop, cx);
-            state.cards.without_menu(job.layout(), &mut visible);
+            state.cards.without_menu(job.layout(), &mut visible, &state.instances);
+            if let Edit::Layout(sent, rejected) = &job.edit {
+                state.moves.discard_rejected(rejected, sent, &mut visible);
+            }
             let recovering = matches!(job.edit, Edit::Recover(_));
             let (latest, mut trouble) = source.desktop();
             let raw = if recovering && trouble.is_none() && !state.moves.is_empty() {

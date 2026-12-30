@@ -1,4 +1,4 @@
-use gpui::{Modifiers, MouseButton, TestAppContext};
+use gpui::{Modifiers, MouseButton, TestAppContext, px};
 
 use super::*;
 use crate::testing::{Log, Seen, show};

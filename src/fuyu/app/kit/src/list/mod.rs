@@ -3,6 +3,7 @@ mod drop_target;
 mod fed;
 mod glide;
 pub(crate) mod pick;
+mod reveal;
 pub(crate) mod row_acts;
 pub(crate) mod rows;
 
@@ -12,12 +13,13 @@ use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitte
 
 use gpui_base::input::Escape;
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::bone, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use fed::Fed;
 use glide::{Glide, Rest};
 use pick::{How, Picks, Tap};
+use reveal::Reveal;
 pub use row_acts::{RowFiles, RowMenu};
 use row_acts::Acts;
 use rows::{Held, Item, items};
@@ -117,6 +119,7 @@ pub struct List {
     rest: Rest,
     at: usize,
     state: ListState,
+    reveal: Option<Reveal>,
     tall: Tall,
     handle: FocusHandle,
     keyboard: bool,
@@ -141,10 +144,12 @@ impl List {
         let closed = spec.groups.iter().filter(|group| group.collapsed).map(|group| group.id.clone()).collect();
         let items = items(spec.total, &spec.groups, &closed);
         let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
-        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false, fed: None }
+        state.set_scroll_handler(cx.listener(|this, _, _, _| this.reveal = None));
+        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, reveal: None, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false, fed: None }
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
+        self.check_source(&spec);
         if let Some(fed) = &mut self.fed {
             fed.waiting = false;
         }
@@ -217,6 +222,7 @@ impl List {
         };
         self.state.remeasure_items(place(from)..place(end));
         self.settle(cx);
+        self.bind_row();
         self.finish_picks(cx);
         cx.notify();
     }
@@ -231,10 +237,10 @@ impl List {
     }
 
     pub fn show(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.reveal = None;
         if let Some(at) = self.items.iter().position(|item| *item == Item::Row(row)) {
-            self.at = at;
+            self.locate(at, false);
             self.stand(at);
-            self.state.scroll_to_reveal_item(at);
             cx.notify();
         }
     }
@@ -260,6 +266,7 @@ impl List {
         let Some(id) = self.spec.groups.get(group).map(|group| group.id.clone()) else {
             return;
         };
+        self.reveal = None;
         let open = self.closed.remove(&id);
         if !open {
             self.closed.insert(id.clone());
@@ -393,14 +400,12 @@ impl List {
             }
             _ => return false,
         };
-        self.at = next;
-        self.glide.moved = true;
+        self.locate(next, true);
         if !held.shift {
             self.stand(next);
         } else if self.ways.many && let Item::Row(row) = self.items[next] {
             self.choose_one(row, How::Reach, cx);
         }
-        self.state.scroll_to_reveal_item(next);
         cx.notify();
         true
     }
@@ -501,6 +506,13 @@ impl List {
             })
             .when(!meta.is_empty(), |made| made.child(div().min_w_0().flex().flex_wrap().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(meta)))
             .children(extra.map(|extra| div().min_w_0().child(extra)));
+        let rem = window.rem_size();
+        let padding = theme.space(Size::M).to_pixels(rem);
+        let vertical = self.spec.tallest.map_or(padding, |limit| {
+            let line = (theme.line_height(Size::M) + unit(2.0)).to_pixels(rem);
+            let edge = crate::control::ring_width(theme).to_pixels(rem);
+            ((unit(limit).to_pixels(rem) - line) / 2.0 - edge).clamp(px(0.0), padding)
+        });
         let line = div()
             .group("row")
             .relative()
@@ -508,7 +520,8 @@ impl List {
             .flex()
             .items_center()
             .gap(theme.space(Size::M))
-            .p(theme.space(Size::M))
+            .px(theme.space(Size::M))
+            .py(vertical)
             .children(tick)
             .children(lead.map(|lead| div().flex_none().child(lead)))
             .child(middle)
@@ -673,6 +686,7 @@ impl Render for List {
         if fed {
             self.off_heads();
         }
+        let reveal = self.follow(window, cx);
         self.carry_on(window, cx);
         self.glide_on(window, cx);
         if !inner {
@@ -681,11 +695,8 @@ impl Render for List {
         self.keyboard = fed || inner && window.last_input_was_keyboard();
         let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0().when(self.ways.takes, |made| takes_files(made, &theme, cx.listener(|_, paths: &ExternalPaths, _, cx| cx.emit(ListDone::Files(paths.paths().to_vec())))));
         if self.spec.total == 0 && self.spec.groups.is_empty() {
-            let empty = match &self.spec.empty {
-                Some(empty) => empty(window, cx),
-                None => Empty::new("empty", EmptyKind::Nothing, Word::Nothing.shared(theme.lang)).into_any_element(),
-            };
-            return whole.child(empty);
+            self.tall.set(None);
+            return self.empty_view(whole, &theme, window, cx);
         }
         let this = cx.entity().downgrade();
         let given = Rc::clone(&theme);
@@ -706,10 +717,14 @@ impl Render for List {
                 None => made.h_full().child(rows.size_full()),
                 Some(tallest) => made.child(fitted(&self.state, rows, tallest, &self.tall)),
             })
+            .children(reveal)
             .child(bar(&theme, &self.state))
             .children(self.menu())
             .on_hover(cx.listener(|this, inside: &bool, _, cx| this.pointer(*inside, cx)))
-            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| this.rest.acted = Some(clock(cx))))
+            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                this.reveal = None;
+                this.rest.acted = Some(clock(cx));
+            }))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
                 if this.acts.renaming.is_some() {
                     cx.stop_propagation();

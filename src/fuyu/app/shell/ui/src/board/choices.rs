@@ -1,5 +1,8 @@
+mod beside;
+mod forward;
+
 use app_kit::{
-    Lang, Theme,
+    Lang, Size, Theme,
     badge::Keys,
     context_menu::{MenuGroup, MenuItem, MenuSpec},
 };
@@ -7,13 +10,13 @@ use app_shell_core::board::{
     size::WidgetSize,
     target::{nudged, to_page},
 };
-use gpui::{App, Bounds, Context, Focusable, Pixels, SharedString, Window};
+use gpui::{App, Bounds, Context, Focusable, Pixels, SharedString, TruncateFrom, Window, font};
 
 use super::{
     Board, BoardDeed, Mode,
     menu_source::Source,
     visibility::Target,
-    words::{Word, size},
+    words::{Word, removal_position, size},
 };
 
 const SEARCH_FROM: usize = 9;
@@ -43,17 +46,6 @@ fn item(id: &'static str, icon: &'static str, word: Word, lang: Lang) -> MenuIte
     MenuItem::new(id, word.shared(lang)).icon(icon)
 }
 
-fn removal_hint(name: &str, number: usize, lang: Lang) -> SharedString {
-    let mut short: String = name.chars().take(16).collect();
-    if short.len() < name.len() {
-        short.push('…');
-    }
-    match lang {
-        Lang::Zh => format!("第 {number} 个 · {short}").into(),
-        Lang::En => format!("#{number} · {short}").into(),
-    }
-}
-
 fn ids(key: &str) -> Option<(&str, &str)> {
     let (length, pair) = key.split_once(':')?;
     pair.split_at_checked(length.parse().ok()?)
@@ -75,7 +67,60 @@ impl Board {
         )
     }
 
-    fn for_widget(&self, index: usize, name: &str, lang: Lang) -> Vec<MenuGroup> {
+    fn removal_detail(
+        &self,
+        target: &Target,
+        name: &str,
+        window: &Window,
+        cx: &App,
+    ) -> SharedString {
+        let theme = Theme::of(cx);
+        let rem = window.rem_size();
+        let letter = theme.text_size(Size::S).to_pixels(rem);
+        let controls = theme.control_height(Size::Xs).to_pixels(rem) * 2.0
+            + theme.space(Size::M).to_pixels(rem) * 2.0;
+        let room = (target.place(self).size.width - controls).clamp(letter, letter * 8.0);
+        let mut line = cx.text_system().line_wrapper(font(theme.font.clone()), letter);
+        let name = name.trim();
+        let cut = line.truncation_range(name, room, "…", TruncateFrom::End);
+        let prefix = cut.as_ref().map_or(name, |range| &name[..range.start]);
+        let index = target.index();
+        let repeated = self.layout.items.iter().enumerate().any(|(at, item)| {
+            if at == index {
+                return false;
+            }
+            let other = self
+                .kind(&item.plugin, &item.widget)
+                .map_or(Word::GoneShort.text(theme.lang), |kind| kind.title.trim());
+            other == name || cut.is_some() && other.starts_with(prefix)
+        });
+        let detail = if repeated || prefix.is_empty() || prefix.contains(['\r', '\n']) {
+            let plan = self.plan();
+            let cell = plan.cells[index];
+            let column = cell.column % plan.grid.columns.max(1);
+            let page = (plan.pages() > 1).then(|| plan.page_of(index) + 1);
+            removal_position(page, cell.row + 1, column + 1, theme.lang)
+        } else if cut.is_some() {
+            format!("{prefix}…")
+        } else {
+            name.to_owned()
+        };
+        let number = index + 1;
+        match theme.lang {
+            Lang::Zh => format!("第 {number} 个 · {detail}").into(),
+            Lang::En => format!("#{number} · {detail}").into(),
+        }
+    }
+
+    fn for_widget(
+        &self,
+        target: &Target,
+        name: &str,
+        window: &Window,
+        cx: &App,
+    ) -> Vec<MenuGroup> {
+        let index = target.index();
+        let lang = Theme::of(cx).lang;
         let shown = &self.layout.items[index];
         let id = shown.id.as_str();
         let mut groups = Vec::new();
@@ -107,6 +152,7 @@ impl Board {
                 };
                 item(name, icon, word, lang)
                     .shortcut(Keys::in_window(keys).shown())
+                    .limit_shortcut_to_page()
                     .disabled(to.is_none())
             });
             groups.push(MenuGroup::titled(Word::Order.shared(lang), moves.collect()));
@@ -118,7 +164,7 @@ impl Board {
         if self.is_editing {
             last.push(
                 item("remove", "trash-2", Word::Remove, lang)
-                    .hint(removal_hint(name, index + 1, lang))
+                    .hint(self.removal_detail(target, name, window, cx))
                     .shortcut(Keys::in_window("Delete").shown())
                     .danger(),
             );
@@ -226,13 +272,15 @@ impl Board {
         if self.at.as_deref() != target.as_ref().map(Target::id) {
             self.at = None;
         }
-        let lang = Theme::of(cx).lang;
+        let theme = Theme::of(cx);
+        let lang = theme.lang;
         let mut valid = true;
+        let mut anchor = place;
         let spec = if let Some(target) = target {
             let name = self
                 .kind_of(target.id())
                 .map_or_else(|| Word::GoneShort.shared(lang), |kind| kind.title.clone());
-            let actions = self.for_widget(target.index(), &name, lang);
+            let actions = self.for_widget(&target, &name, window, cx);
             let owner = Owner {
                 source: self.painted_source(&target),
                 target,
@@ -240,12 +288,14 @@ impl Board {
                 actions: actions.clone(),
             };
             valid = owner.visible(self, window, cx) && owner.source_current(self);
+            let spec = self.menu_spec(name, actions, lang);
+            anchor = self.beside(&owner.target, place, &spec, &theme, window);
             self.menu_for = Some(owner);
-            self.menu_spec(name, actions, lang)
+            spec
         } else {
             self.menu_spec(Word::Board.shared(lang), Vec::new(), lang)
         };
-        menu.update(cx, |menu, cx| menu.open(spec, place, window, cx));
+        menu.update(cx, |menu, cx| menu.open(spec, anchor, window, cx));
         if !valid {
             self.disable_card_actions(cx);
         }
@@ -318,8 +368,12 @@ impl Board {
             return;
         }
         match picked.as_ref() {
-            "settings" if self.kind_of(&id).is_some_and(|kind| kind.settings) => {
-                self.tell(BoardDeed::Settings { id: id.into() }, cx)
+            "settings" => {
+                if let Some(kind) = self.kind_of(&id).filter(|kind| kind.settings)
+                    && let Some(source) = owner.source
+                {
+                    forward::settings(id, kind, source, window, cx);
+                }
             }
             _ if !self.is_editing => {}
             "earlier" => self.nudge(&id, false, cx),

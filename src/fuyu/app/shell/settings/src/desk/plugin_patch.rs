@@ -98,6 +98,7 @@ impl Desk {
             };
         };
         let plugins = list(&kernel);
+        self.art.keep(&plugins);
         let entries = read(&kernel, &plugins);
         let settings = store::settings_pages(&entries);
         Facts {
@@ -117,7 +118,7 @@ impl Desk {
                 .into_iter()
                 .map(|plugin| {
                     let listed = settings.contains(plugin.id.as_ref());
-                    card(&kernel, plugin, listed)
+                    card(&kernel, &self.art, plugin, listed)
                 })
                 .collect(),
             fonts: Vec::new(),
@@ -131,6 +132,7 @@ impl Desk {
             },
             shop,
             updates,
+            roster: Default::default(),
         }
     }
 }
@@ -196,7 +198,7 @@ pub(super) fn read_with(desk: &Desk, list: impl FnOnce(&Kernel) -> Vec<Plugin>) 
             });
             let values = snapshot.as_ref().ok().map(|saved| saved.values().clone());
             let plugin = item.plugin;
-            let mut entry = item.entry(values);
+            let mut entry = item.entry(values, &desk.art);
             if entry.plugin != plugin.id.as_ref() {
                 entry.plugin = plugin.id.to_string();
             }

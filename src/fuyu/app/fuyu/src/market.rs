@@ -1,10 +1,13 @@
 mod node;
+#[cfg_attr(not(test), expect(dead_code))]
+mod offers;
+mod ticket;
 
 use std::{path::Path, sync::Arc};
 
 use app_kernel::{Kernel, Patience};
-use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, OfferError, OfferedShelf, Place, Setup, State, Stuck};
-use app_shell_settings::{Doing, Going, Good, Hitch, Moved, PutError, Seller, Shop, ShopListing, ShopReader, Stock, good_icon};
+use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, Place, Setup, State, Stuck};
+use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Seller, Shop, ShopReader, Stock, good_icon};
 use app_system_net::Net;
 use futures::channel::mpsc::UnboundedSender;
 use tokio::runtime::Handle;
@@ -52,30 +55,11 @@ pub struct Stall {
     pub runtime: Handle,
 }
 
-fn put_error(error: OfferError) -> PutError {
-    match error {
-        OfferError::Stale => PutError::Stale,
-        OfferError::NeedsConfirmation(was) => PutError::NeedsConfirmation(moved(was)),
-        OfferError::Failed(Stuck::Busy) => PutError::Busy,
-        OfferError::Failed(Stuck::NothingNewer | Stuck::Expired) => PutError::Stale,
-        OfferError::Failed(Stuck::Moved(was)) => PutError::NeedsConfirmation(moved(was)),
-        OfferError::Failed(Stuck::Disk(why)) => PutError::WriteFailed(why),
-        OfferError::Failed(why) => PutError::Failed(hitch(&why).unwrap_or_else(|| Hitch::Other(why.to_string()))),
-    }
-}
-
-fn listing_of(shelf: OfferedShelf) -> ShopListing<Offer> {
-    ShopListing {
-        stock: match shelf.state {
-            State::Never => Stock::Never,
-            State::Ready => Stock::Ready,
-            State::TooOld => Stock::TooOld,
-        },
-        rows: shelf.items.into_iter().map(|(item, offer)| (good(item), offer)).collect(),
-        by_itself: shelf.by_itself,
-        is_checking: shelf.is_checking,
-        checked: shelf.checked.and_then(|at| at.try_into().ok()),
-        hitch: shelf.trouble.as_ref().and_then(hitch),
+const fn stock(state: State) -> Stock {
+    match state {
+        State::Never => Stock::Never,
+        State::Ready => Stock::Ready,
+        State::TooOld => Stock::TooOld,
     }
 }
 
@@ -130,32 +114,7 @@ fn good(item: Item) -> Good {
 
 impl Seller for Stall {
     fn shop_reader(self: Arc<Self>) -> Option<ShopReader> {
-        let read_market = Arc::clone(&self.market);
-        let put_market = Arc::clone(&self.market);
-        let runtime = self.runtime.clone();
-        Some(ShopReader::new(
-            move || listing_of(read_market.shelf_with_offers()),
-            Offer::same_candidate,
-            Offer::confirm_move,
-            move |offer| {
-                let market = Arc::clone(&put_market);
-                let task = runtime.spawn(async move {
-                    match market.put_offer(&offer).await {
-                        Ok(version) => {
-                            log::info!("installed plugin version {version} from the market");
-                            Ok(version)
-                        }
-                        Err(why) => {
-                            log::warn!("plugin was not installed from the market: {why:?}");
-                            Err(put_error(why))
-                        }
-                    }
-                });
-                Box::pin(async move {
-                    task.await.map_err(|error| PutError::Failed(Hitch::Other(error.to_string())))?
-                })
-            },
-        ))
+        Some(ticket::reader(self))
     }
 
     fn node_manager(self: Arc<Self>) -> Option<Arc<dyn app_shell_settings::NodeManager>> {
@@ -165,11 +124,7 @@ impl Seller for Stall {
     fn shop(&self) -> Shop {
         let shelf = self.market.shelf();
         Shop {
-            stock: match shelf.state {
-                State::Never => Stock::Never,
-                State::Ready => Stock::Ready,
-                State::TooOld => Stock::TooOld,
-            },
+            stock: stock(shelf.state),
             goods: shelf.items.into_iter().map(good).collect(),
             by_itself: shelf.by_itself,
             is_checking: shelf.is_checking,
@@ -262,16 +217,5 @@ mod tests {
         assert_eq!(hitch(&Stuck::Busy), None);
         assert_eq!(hitch(&Stuck::Moved(Was::Signer)), Some(Hitch::Moved(Moved::Signer)));
         assert_eq!(hitch(&Stuck::NotTrusted("a key and an address".into())), Some(Hitch::NotTrusted));
-    }
-
-    #[test]
-    fn offer_errors_are_forwarded_without_swallowing() {
-        assert_eq!(put_error(OfferError::Stale), PutError::Stale);
-        assert_eq!(put_error(OfferError::NeedsConfirmation(Was::Repository)), PutError::NeedsConfirmation(Moved::Repository));
-        assert_eq!(put_error(OfferError::Failed(Stuck::Busy)), PutError::Busy);
-        assert_eq!(put_error(OfferError::Failed(Stuck::NothingNewer)), PutError::Stale);
-        assert_eq!(put_error(OfferError::Failed(Stuck::Expired)), PutError::Stale);
-        assert_eq!(put_error(OfferError::Failed(Stuck::Disk("full".into()))), PutError::WriteFailed("full".into()));
-        assert_eq!(put_error(OfferError::Failed(Stuck::Offline("down".into()))), PutError::Failed(Hitch::Offline));
     }
 }

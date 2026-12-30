@@ -2,21 +2,23 @@ mod copy;
 mod feedback;
 mod reset;
 mod rows;
+mod seconds;
+mod slide;
 mod values;
 #[cfg(test)]
 mod tests;
 
 use std::{cell::Cell, collections::{HashMap, HashSet}, sync::Arc};
 
-use app_kit::{Lang, form::{Form, FormCanceled, FormEvent, FormMoved, FormTyped, Value}};
+use app_kit::{Lang, form::{Form, FormCanceled, FormEvent, FormMoved, Value}};
 use app_shell_core::settings::LookSettings;
 use app_shell_native::Comfort;
-use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
+use gpui::{AppContext, Context, Entity, SharedString, Window};
 
-use self::feedback::{Notice, Outcome};
+use self::feedback::{Attempt, Notice, Outcome};
 use self::values::Intent;
 use app_shell_core::settings::Side;
-use super::{FreshSettings, pages::{is_look, is_tab}, undo::MOST};
+use super::{FreshSettings, pages::{is_look, is_tab}, try_update::TryUpdate, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
     writes::Write,
@@ -44,12 +46,17 @@ fn enabled(snapshot: &LookSnapshot, key: &str) -> bool {
     blocked_by(snapshot, key) == Ok(None)
 }
 
+#[derive(Clone)]
 pub(super) struct Snapshot {
     raw: Result<LookSnapshot, LookError>,
     pub(super) shown: LookSettings,
 }
 
 impl Snapshot {
+    pub(super) fn snapshot(&self) -> Option<&LookSnapshot> {
+        self.raw.as_ref().ok()
+    }
+
     pub(super) fn preview(&mut self, before: &LookSettings, after: &LookSettings) {
         if let Ok(snapshot) = &mut self.raw {
             snapshot.preview(before, after);
@@ -106,6 +113,10 @@ impl Edit {
             && enabled(&self.original, &self.key)
     }
 
+    fn target_row(&self) -> Option<LookSnapshot> {
+        self.original.target_row(&self.key, self.value.as_ref())
+    }
+
     fn run(&self, source: &dyn Source) -> LookReceipt {
         let original = self.original.requiring_enabled();
         match &self.value {
@@ -143,7 +154,7 @@ impl Request {
             Self::Edit(edit) | Self::Retry(edit) => Some(edit),
             Self::Undo(..) => None,
         };
-        (LookReceipt { result: Err(error), latest }, edit)
+        (LookReceipt::rejected(error, latest), edit)
     }
 
     fn send(self, source: &dyn Source) -> (LookReceipt, Option<Edit>) {
@@ -167,11 +178,10 @@ pub(super) struct Page {
     reading: Cell<bool>,
     rechecking: bool,
     registered: HashMap<SharedString, Arc<LookSnapshot>>,
-    release_seconds: Option<Subscription>,
+    seconds: seconds::Seconds,
     pending: HashSet<SharedString>,
     reveal: Option<u64>,
-    moving: HashMap<SharedString, LookSnapshot>,
-    typed: Option<Edit>,
+    moving: HashMap<SharedString, slide::Movement>,
     notices: Vec<Notice>,
     older: Vec<Notice>,
 }
@@ -192,9 +202,8 @@ impl Page {
     pub(super) fn leave(&mut self) {
         self.reveal = None;
         self.registered.clear();
-        self.release_seconds = None;
+        self.seconds.leave();
         self.moving.clear();
-        self.typed = None;
     }
 
     pub(super) fn clear_undo(&mut self) {
@@ -208,7 +217,7 @@ impl Page {
 
     pub(super) fn reloaded(&mut self, look: &Snapshot) {
         self.reading.set(false);
-        self.reconcile(look, self.rechecking);
+        self.reconcile(look, self.rechecking, None);
         self.rechecking = false;
         if self.notices.is_empty() && let Some(at) = self.next_undo(look) {
             self.notices.push(self.older.remove(at));
@@ -230,9 +239,14 @@ impl Page {
         self.older.iter().rposition(|prior| prior.can_undo(look))
     }
 
-    fn reconcile(&mut self, look: &Snapshot, rechecking: bool) {
-        self.older.retain(|notice| prerequisite(&notice.key).is_none()
-            || look.raw.as_ref().is_ok_and(|snapshot| enabled(snapshot, &notice.key)));
+    fn reconcile(&mut self, look: &Snapshot, rechecking: bool, continuing: Option<&str>) {
+        let mut valid = HashMap::new();
+        for notice in self.older.iter().chain(&self.notices).rev().filter(|notice| notice.is_saved()) {
+            valid.entry(notice.key.clone()).or_insert_with(|| {
+                continuing == Some(notice.key.as_ref()) || notice.can_undo(look)
+            });
+        }
+        self.older.retain(|notice| valid.get(&notice.key) == Some(&true));
         for notice in &mut self.notices {
             notice.review(look, rechecking, self.fonts.is_some());
         }
@@ -242,53 +256,65 @@ impl Page {
         self.pending.contains(key) || prerequisite(key).is_some_and(|parent| self.pending.contains(parent))
     }
 
+    pub(super) fn sidebar_busy(&self, key: &str) -> bool {
+        self.reading.get() || self.pending_change(key) || self.moving.contains_key(key)
+            || self.seconds.busy() && matches!(key, IDLE | SECONDS)
+            || self.pending.iter().chain(self.moving.keys()).any(|child| prerequisite(child) == Some(key))
+    }
+
     fn editable(&self, key: &str, look: &Snapshot) -> bool {
         let Ok(snapshot) = &look.raw else { return false };
         !self.reading.get() && !self.pending_change(key) && snapshot.value(key).is_ok()
             && (key != FONT || self.fonts.is_some()) && enabled(snapshot, key)
     }
 
-    pub(super) fn typed(&mut self, event: &FormTyped, look: &Snapshot) {
-        if event.key != SECONDS {
-            return;
-        }
-        let Some(value) = event.value.clone() else {
-            self.typed = None;
-            return;
-        };
-        if let Some(draft) = &mut self.typed {
-            draft.value = Some(value);
-        } else if self.editable(SECONDS, look) && let Some(original) = self.registered.get(SECONDS) {
-            self.typed = Some(Edit { original: original.as_ref().clone(), key: event.key.clone(), value: Some(value) });
-        }
-    }
-
     pub(super) fn rest(&mut self, look: &Snapshot) -> Option<Write> {
-        let edit = self.typed.take()?;
+        let edit = self.seconds.take()?;
         if self.pending_change(&edit.key) || !look.raw.as_ref().is_ok_and(|snapshot| edit.applies(snapshot)) {
             return None;
         }
         Some(Box::new(move |source| {
             let (receipt, edit) = Request::Edit(edit).send(source);
-            if matches!(receipt.result, Err(LookError::Conflict | LookError::InvalidData))
-                && let (Some(edit), Ok(now)) = (edit, &receipt.latest)
-                && Intent::edit(&edit).reached(values::Reading::read(now, &edit.key).as_ref())
+            if receipt.written && receipt.result.is_ok() {
+                return Ok(None);
+            }
+            let verified = edit.as_ref().zip(receipt.latest.as_ref().ok()).and_then(|(edit, now)| {
+                let target = edit.target_row()?;
+                let matches = now.same_raw(&edit.key, &target).ok()?;
+                let blocked = blocked_by(now, &edit.key).ok()?;
+                Some((matches, blocked))
+            });
+            if receipt.written {
+                match verified {
+                    Some((false, _)) => log::warn!("settings: idle delay saved on close, then changed"),
+                    Some((true, Some(_))) => log::info!("settings: idle delay saved on close, idle fading is off"),
+                    _ => log::warn!("settings: idle delay saved on close, current settings unverified"),
+                }
+                return Ok(None);
+            }
+            if matches!(receipt.result, Ok(LookSave::Unchanged) | Err(LookError::Conflict))
+                && matches!(verified, Some((true, _)))
             {
                 return Ok(None);
             }
-            receipt.result.and(receipt.latest).map(|_| None).map_err(|why| format!("{why:?}"))
+            Err(format!("{:?}", receipt.result.err().unwrap_or(LookError::Conflict)))
         }))
     }
 
     fn receive(&mut self, mut notice: Notice, receipt: LookReceipt, edit: Option<Edit>, look: &mut Snapshot) {
         self.pending.remove(&notice.key);
         *look = receipt.latest.into();
-        if matches!(receipt.result, Ok(LookSave::Saved(_))) {
+        let saved = matches!(receipt.result, Ok(LookSave::Saved(_)));
+        if saved {
             self.set_aside(|prior| prior.key == notice.key);
+        } else if receipt.written && receipt.result.is_err() {
+            self.older.retain(|prior| prior.key != notice.key);
+            self.notices.retain(|prior| prior.key != notice.key);
         }
-        self.reconcile(look, false);
+        self.reconcile(look, false, saved.then_some(notice.key.as_ref()));
         if let Some(edit) = &edit {
             notice.intent = Intent::edit(edit);
+            notice.target_row = edit.target_row().map(Box::new);
             if matches!(receipt.result, Err(LookError::Conflict)) && let Ok(snapshot) = &look.raw {
                 notice.raw_difference = notice.intent.before == values::Reading::read(snapshot, &edit.key)
                     && snapshot.same_raw(&edit.key, &edit.original) == Ok(false);
@@ -299,6 +325,13 @@ impl Page {
                 notice.intent.target = None;
             }
         }
+        notice.attempt = match &receipt.result {
+            _ if receipt.written => Attempt::Written,
+            Err(LookError::WriteFailed) => Attempt::Failed,
+            Ok(LookSave::Unchanged) | Err(LookError::Conflict) if notice.set_elsewhere(look) => Attempt::Elsewhere,
+            Ok(LookSave::Unchanged) => Attempt::Unchanged,
+            _ => Attempt::Skipped,
+        };
         notice.outcome = match receipt.result {
             Ok(LookSave::Saved(undo)) => Outcome::Saved(undo),
             Ok(LookSave::Unchanged) => Outcome::Unchanged,
@@ -336,7 +369,7 @@ impl FreshSettings {
             let (comfort, fonts) = cx.background_spawn(async move {
                 (app_shell_native::comfort(), text.map(|text| look::listed(text.all_font_names())))
             }).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 let changed = fonts.is_some() || this.appearance.comfort != Some(comfort);
                 this.appearance.comfort = Some(comfort);
                 if let Some(fonts) = fonts {
@@ -353,6 +386,9 @@ impl FreshSettings {
 
     pub(super) fn look_moved(&mut self, form: Entity<Form>, event: &FormMoved, cx: &mut Context<Self>) {
         if form == self.form && is_look(&self.at) {
+            if !self.appearance.moving.contains_key(&event.key) {
+                self.begin_look_slide(&event.key, None);
+            }
             let key = match event.key.as_ref() {
                 "look/island_opacity" => Some("look/island_opacity"),
                 TARGET => Some(TARGET),
@@ -369,33 +405,15 @@ impl FreshSettings {
         if form == self.form && is_tab(&self.at) {
             self.size_moved(event, cx);
         }
-        if form == self.form && is_look(&self.at) && let Some(snapshot) = self.appearance.registered.get(&event.key) {
-            let value = Value::Number(event.value);
-            if form.read(cx).value(&event.key).as_ref() == Some(&value)
-                && self.appearance.moving.get(&event.key).is_some_and(|start| {
-                    start.value(&event.key) == Ok(value) && snapshot.same_raw(&event.key, start) == Ok(true)
-                })
-            {
-                self.appearance.moving.remove(&event.key);
-            } else {
-                self.appearance.moving.entry(event.key.clone()).or_insert_with(|| snapshot.as_ref().clone());
-            }
-        }
     }
 
     pub(super) fn look_canceled(&mut self, form: Entity<Form>, event: &FormCanceled, cx: &mut Context<Self>) {
         if form != self.form {
             return;
         }
-        if is_look(&self.at) {
-            if self.stage.opacity.as_ref().is_some_and(|(key, _)| *key == event.key.as_ref()) {
-                let was_target = event.key.as_ref() == TARGET;
-                self.stage.opacity = None;
-                if was_target {
-                    self.stage.dimmed = false;
-                }
-            }
+        if is_look(&self.at) && self.appearance.moving.get(&event.key).is_some_and(slide::Movement::untagged) {
             self.appearance.moving.remove(&event.key);
+            self.clear_slide_preview(&event.key);
             cx.notify();
         }
         if is_tab(&self.at) && event.key.starts_with(crate::row::PREFIX) {
@@ -404,13 +422,12 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn send_look_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(edit) = self.appearance.typed.take() {
-            self.save_look(Request::Edit(edit), window, cx);
-        }
-    }
-
     pub(super) fn appearance_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let FormEvent::Change { key, value } = event && key == SECONDS
+            && self.appearance.seconds.draft().and_then(|edit| edit.value.as_ref()) != Some(value)
+        {
+            return;
+        }
         let clear_dim = self.stage.opacity.is_some_and(|(key, _)| key == TARGET)
             || matches!(event, FormEvent::Change { key, .. } if key.as_ref() == TARGET);
         self.stage.opacity = None;
@@ -420,6 +437,7 @@ impl FreshSettings {
         }
         match event {
             FormEvent::Press(key) if self.rows.contains(key) => self.reload_look(window, cx),
+            FormEvent::Change { key, .. } if key == SECONDS => self.send_look_typed(window, cx),
             FormEvent::Change { key, value } => {
                 self.apply_look(key, Some(value.clone()), window, cx);
             }
@@ -437,14 +455,20 @@ impl FreshSettings {
 
     fn save_look(&mut self, mut request: Request, window: &mut Window, cx: &mut Context<Self>) {
         let key = request.key();
-        if !is_tab(&self.at) || !self.loaded || self.appearance.reading.get() || self.appearance.pending.contains(key) {
+        let seconds_edit = key == SECONDS && matches!(request, Request::Edit(_));
+        if (!is_tab(&self.at) && !seconds_edit) || !self.loaded || self.appearance.reading.get() || self.appearance.pending.contains(key) {
             return;
         }
         self.changes += 1;
         let serial = self.changes;
-        let mut notice = Notice::new(serial, key, &self.known.look);
+        let mut notice = if let Request::Edit(edit) = &request && seconds_edit && self.known.look.raw.is_err() {
+            Notice::new(serial, key, &Snapshot::from(Ok(edit.original.clone())))
+        } else {
+            Notice::new(serial, key, &self.known.look)
+        };
         notice.retrying = matches!(request, Request::Retry(_));
-        if let Request::Undo(_, intent) = &mut request {
+        if let Request::Undo(undo, intent) = &mut request {
+            notice.target_row = undo.restored_row().map(Box::new);
             notice.intent = std::mem::take(intent);
         }
         let key = notice.key.as_ref();
@@ -457,22 +481,31 @@ impl FreshSettings {
             return;
         }
         let offset = self.scroll.offset();
-        self.appearance.reveal = matches!(key, IDLE | SECONDS | TARGET).then_some(serial);
+        let stamp = self.undo_stamp;
+        self.appearance.reveal = (matches!(key, IDLE | SECONDS | TARGET) && !seconds_edit).then_some(serial);
         self.appearance.pending.insert(notice.key.clone());
-        self.fill(window, cx);
+        if !seconds_edit || self.at == super::pages::MATERIAL {
+            self.fill(window, cx);
+        }
         cx.notify();
         self.save(
             move |source| request.send(source),
             move |this, (receipt, edit), window, cx| {
                 let reveal = receipt.result.is_ok() && this.appearance.reveal == Some(serial) && this.scroll.offset() == offset;
                 let row = notice.key.clone();
+                let saved = row == SECONDS && matches!(receipt.result, Ok(LookSave::Saved(_)));
                 this.receive_look(notice, receipt, edit, window, cx);
+                if saved && is_tab(&this.at) && this.undo_stamp == stamp
+                    && this.appearance.notices.last().is_some_and(|n| n.key == SECONDS && n.can_undo(&this.known.look))
+                {
+                    this.can_undo(super::undo::UndoOf::Page);
+                }
                 if is_look(&this.at) && reveal && this.known.look.shown.idle_dim {
                     let key = if row == IDLE { SECONDS.into() } else { row };
                     let scroll = this.scroll.clone();
                     this.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
                 }
-                this.panels.look_again(&this.known, cx);
+                this.panels.look_again(cx);
                 cx.notify();
             },
             window,

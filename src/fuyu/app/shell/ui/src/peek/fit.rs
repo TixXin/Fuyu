@@ -1,5 +1,5 @@
 use app_kit::{
-    Size, Theme,
+    Keys, Size, Theme,
     badge::{Badge, BadgeKind},
     button::Button,
     measuring,
@@ -19,6 +19,7 @@ const MAX_ACTION: f32 = 160.0;
 pub(super) struct Action {
     pub name: SharedString,
     pub confirm_name: Option<SharedString>,
+    pub shortcut: Option<SharedString>,
     pub label: SharedString,
     pub width: f32,
     pub scale: f32,
@@ -85,13 +86,17 @@ impl Measure<'_> {
             name
         };
         let bare = spec.icon.is_some() && spec.label.is_empty();
+        let shortcut = cell.targets.as_ref().and_then(|_| {
+            let key = Keys::in_window(&spec.shortcut).keystroke()?;
+            (key.key != "escape" || key.modifiers.modified()).then(|| spec.shortcut.clone())
+        });
         let mut measure = |value: &SharedString, asking: bool| {
             let id = ("peek-measure", at * 2 + usize::from(asking));
             let sample = Button::new(id, value.clone())
                 .style(spec.style)
                 .size(Size::Xs)
                 .disabled(true)
-                .shortcut(spec.shortcut.clone())
+                .when_some(shortcut.clone(), Button::shortcut)
                 .when(spec.icon.is_some() || spec.busy, |button| {
                     button.icon("circle")
                 });
@@ -110,6 +115,7 @@ impl Measure<'_> {
         Action {
             name,
             confirm_name,
+            shortcut,
             label,
             width,
             scale: 1.0,
@@ -130,13 +136,10 @@ impl Action {
             self.icon = false;
         }
         self.width = self.width.max(square).min(limit);
-        if clipped || self.name != self.label || self.bare && !spec.shortcut.is_empty() {
+        if clipped || self.name != self.label || self.bare && self.shortcut.is_some() {
             let mut tip = self.name.to_string();
-            if !spec.shortcut.is_empty() {
-                tip.push_str(&format!(
-                    " ({})",
-                    app_kit::Keys::in_window(&spec.shortcut).shown()
-                ));
+            if let Some(shortcut) = &self.shortcut {
+                tip.push_str(&format!(" ({})", Keys::in_window(shortcut).shown()));
             }
             if let Some(confirm) = &spec.confirm && !confirm.is_empty() {
                 tip.push('\n');
@@ -179,11 +182,15 @@ pub(super) fn layout(
     );
     let keys: Vec<_> = buttons
         .iter()
-        .map(|spec| {
-            if spec.shortcut.is_empty() || spec.icon.is_some() && spec.confirm.is_none() {
+        .zip(&actions)
+        .map(|(spec, action)| {
+            let Some(shortcut) = &action.shortcut else {
+                return 0.0;
+            };
+            if spec.icon.is_some() && spec.confirm.is_none() {
                 return 0.0;
             }
-            let caps = measure.width(Badge::new(BadgeKind::Key(spec.shortcut.clone())));
+            let caps = measure.width(Badge::new(BadgeKind::Key(shortcut.clone())));
             caps + 21.0 + line * 2.5
         })
         .collect();

@@ -59,8 +59,9 @@ impl Swipe {
         }
     }
 
-    pub fn track_inertia(&mut self, dx: f64, now: f64) {
+    pub fn track_inertia(&mut self, dx: f64, now: f64) -> bool {
         self.update(dx, 0.0, now, false);
+        self.fired.is_some()
     }
 
     pub fn feed(&mut self, dx: f64, dy: f64, now: f64) -> Option<Step> {

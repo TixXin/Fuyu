@@ -3,6 +3,7 @@ mod chat;
 mod form;
 mod input;
 mod list;
+mod menu;
 mod table;
 mod timeline;
 mod toast;
@@ -18,6 +19,7 @@ use crate::{at::At, page::Page, walk::{Found, pop, walk, walk_empty, walk_moment
 pub(crate) use form::{FormKept, FormKey, Typed};
 pub(crate) use input::{InputKept, Typing};
 pub(crate) use list::{ListKept, Shown};
+pub(crate) use menu::Menus;
 pub(crate) use table::TableKept;
 pub(crate) use timeline::TimelineKept;
 use area::AreaKept;
@@ -112,6 +114,7 @@ impl Page {
         let mut lives = HashSet::new();
         let mut areas = HashSet::new();
         let mut viewers = HashSet::new();
+        let mut has_menus = false;
         let mut counted = HashMap::<(Option<(SharedString, SharedString)>, String), usize>::new();
         let mut shown = HashMap::<(Option<(SharedString, SharedString)>, String), usize>::new();
         if !top.still {
@@ -133,6 +136,7 @@ impl Page {
                 self.kept.areas.remove(key);
             }
             match found {
+                Found::Menu => has_menus = true,
                 Found::Input(input) => {
                     inputs.insert(input.key.clone());
                     self.keep_input(input, at, new, window, cx);
@@ -188,6 +192,9 @@ impl Page {
         });
         self.kept.lives.retain(|channel, _| lives.contains(channel));
         let mut drawn = self.shared.drawn.borrow_mut();
+        if !top.still {
+            drawn.menus.rebuild(tree.as_deref().filter(|_| has_menus), &self.kept, &popovers, renew);
+        }
         for (name, entity) in &self.kept.lives {
             let live = entity.read(cx);
             drawn.writers.enable(name, !live.read_only && !live.unknown, false);

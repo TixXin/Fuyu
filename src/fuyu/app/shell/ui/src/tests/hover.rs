@@ -37,7 +37,7 @@ fn a_button_has_no_deadline_but_a_pointer_heading_for_it_does() {
     let buttons = [Bounds { left: 90.0, top: 5.0, right: 110.0, bottom: 30.0 }];
     let mut heading = Heading::default();
     let mut session = Session::default();
-    session.hover(true, IslandSettings::default().hover_rules(false, true), 0.0);
+    session.hover(true, crate::tests::plain().hover_rules(false, true), 0.0);
     heading.moved(Sample { x: 10.0, y: 20.0, at: 100.0 });
     heading.moved(Sample { x: 50.0, y: 20.0, at: 200.0 });
     session.wait_to_open(heading.wait(&buttons, Some(0.0), 230.0).unwrap());
@@ -57,7 +57,7 @@ fn fixed(trigger: Trigger) -> IslandSettings {
         trigger,
         bar_mode: WidthMode::Fixed,
         open_delay_ms: 900.0,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     }
 }
 
@@ -153,7 +153,7 @@ fn a_button_cannot_reopen_a_hidden_island_or_override_click_mode(cx: &mut TestAp
 fn a_button_on_the_bar_can_be_reached_and_the_rest_of_the_bar_still_opens(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         bar_mode: WidthMode::Fixed,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     put(&mut bench, vec![trail("play", None)]);
@@ -208,7 +208,7 @@ fn an_item_that_only_leads_to_a_page_does_not_hold_the_island_back(cx: &mut Test
 fn crowded(cx: &mut TestAppContext) -> (Bench<'_>, String) {
     let settings = IslandSettings {
         trigger: Trigger::Click,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     put(&mut bench, crowded_items());
@@ -252,7 +252,7 @@ fn sixty(cx: &mut TestAppContext) -> (Bench<'_>, Vec<TrailEntry>) {
             in_more: true,
             ..Placement::new(&entry.key, Zone::Right)
         }).collect(),
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     bench.cx.simulate_scale_factor_change(1.25);
@@ -437,7 +437,7 @@ fn a_press_beside_a_card_puts_it_away_without_counting_against_the_plugin(cx: &m
 fn what_is_going_on_decides_the_page_when_asked_to(cx: &mut TestAppContext) {
     let settings = IslandSettings {
         start: StartPage::Active,
-        ..IslandSettings::default()
+        ..crate::tests::plain()
     };
     let mut bench = bench_with(cx, settings);
     bench.ask(|island, _, cx| island.set_pages(vec![page("a"), page("b"), page("c")], cx));

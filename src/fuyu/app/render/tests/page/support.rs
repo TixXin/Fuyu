@@ -1,7 +1,7 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use app_kit::{Spec, Theme, image::Trouble, install, stage, textarea::Pasted};
-use app_render::{Event, Page};
+use app_render::{DriveValue, Event, Page};
 use fuyu_view::Node;
 use gpui::{
     App, AppContext, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, ParentElement, Render, Role, Styled, Task, TestAppContext, VisualTestContext,
@@ -21,11 +21,15 @@ impl Render for Root {
 }
 
 #[derive(Clone, Default)]
-pub struct Told(Rc<RefCell<Vec<Value>>>);
+pub struct Told(Rc<RefCell<Vec<Event>>>);
 
 impl Told {
     pub fn take(&self) -> Vec<Value> {
-        std::mem::take(&mut self.0.borrow_mut())
+        self.events().into_iter().map(plain).collect()
+    }
+
+    pub fn events(&self) -> Vec<Event> {
+        self.0.take()
     }
 }
 
@@ -34,8 +38,11 @@ fn plain(event: Event) -> Value {
         Event::Act(act) => serde_json::to_value(act).expect("an act is json"),
         Event::Press { act, seal } => json!({ "act": act, "seal": seal }),
         Event::Rows { list, from, to } => json!({ "rows": list, "from": from, "to": to }),
-        Event::Drive { channel, value, final_value: true } => json!({ "drive": channel, "value": value, "final": true }),
-        Event::Drive { channel, value, final_value: false } => json!({ "drive": channel, "value": value }),
+        Event::Drive { channel, value: DriveValue::Form(value), final_value: true } => json!({ "drive": channel, "value": value, "final": true }),
+        Event::Drive { channel, value: DriveValue::Form(value), final_value: false } => json!({ "drive": channel, "value": value }),
+        Event::Drive { channel, value: DriveValue::Slide(event), final_value } => json!({
+            "drive": channel, "value": event.value, "final": final_value, "phase": format!("{:?}", event.phase), "origin": event.origin,
+        }),
         Event::Link(url) => json!({ "link": url }),
     }
 }
@@ -63,7 +70,7 @@ pub fn show(cx: &mut TestAppContext, tree: impl Into<Node>) -> (Entity<Page>, To
     let told = Told::default();
     let given = told.clone();
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
-    let (root, cx) = cx.add_window_view(|_, cx| Root { page: cx.new(|_| Page::new(move |event| given.0.borrow_mut().push(plain(event))).pictures(|path| Some(format!("plug/{path}").into())).keeps(keep)) });
+    let (root, cx) = cx.add_window_view(|_, cx| Root { page: cx.new(|_| Page::new(move |event| given.0.borrow_mut().push(event)).pictures(|path| Some(format!("plug/{path}").into())).keeps(keep)) });
     cx.simulate_resize(size(px(420.0), px(800.0)));
     cx.simulate_accessibility_activation();
     let page = cx.update(|_, cx| root.read(cx).page.clone());

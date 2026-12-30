@@ -159,9 +159,7 @@ fn action_button(
         .size(Size::Xs)
         .busy(spec.busy)
         .disabled(spec.disabled || spec.action.is_empty() || target.is_none())
-        .when(target.is_some(), |button| {
-            button.shortcut(spec.shortcut.clone())
-        })
+        .when_some(fit.shortcut, Button::shortcut)
         .when_some(spec.confirm.clone(), Button::confirm)
         .when_some(fit.confirm_name, Button::confirm_name)
         .when(spec.confirm.is_some() && !fit.tip.is_empty(), |button| {

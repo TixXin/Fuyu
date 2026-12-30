@@ -1,11 +1,11 @@
 use std::{
     fmt,
     path::{Component, Path},
-    sync::{Arc, MutexGuard, Weak, atomic::Ordering},
+    sync::{Arc, Mutex, MutexGuard, Weak, atomic::Ordering},
 };
 
 use fuyu_api::{Command, PluginRuntime, Words};
-use tokio::sync::mpsc::WeakUnboundedSender;
+use tokio::sync::mpsc::{UnboundedSender, WeakUnboundedSender};
 
 use super::{Listed, Resolved, same_key};
 use crate::{
@@ -117,6 +117,25 @@ impl KeySnapshot {
             && self.runtime() == other.runtime()
             && self.command() == other.command()
             && self.default_key() == other.default_key()
+    }
+}
+
+impl Book {
+    pub(crate) fn expire_key_edits(
+        &mut self,
+        package: Option<&Arc<Package>>,
+        tx: &UnboundedSender<Msg>,
+        status: &Arc<Mutex<Status>>,
+    ) {
+        let Some(package) = package else { return };
+        let id = &package.id;
+        let Some(unit) = self.units.get(id) else { return };
+        if unit.tx.same_channel(tx)
+            && Arc::ptr_eq(&unit.status, status)
+            && self.packages.get(id).is_some_and(|installed| Arc::ptr_eq(installed, package))
+        {
+            self.keys.revisions.retain(|(plugin, _), _| plugin != id);
+        }
     }
 }
 
@@ -294,3 +313,6 @@ impl Kernel {
         Ok((KeyOutcome::Saved, receipt))
     }
 }
+
+#[cfg(test)]
+mod tests;

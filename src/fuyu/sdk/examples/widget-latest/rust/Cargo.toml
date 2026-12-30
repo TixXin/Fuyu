@@ -1,0 +1,28 @@
+[package]
+name = "widget-latest-rust"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+fuyu-system-base = { path = "../../../system/base" }
+serde = { version = "1", features = ["derive"] }
+
+[package.metadata.fuyu]
+id = "@sample/widget-latest-rust"
+runtime = "rust"
+title = { zh = "选城市 · Rust", en = "City picker · Rust" }
+summary = { zh = "每张卡只请求最后选的城市。", en = "Each card requests only its latest choice." }
+icon = "assets/icon.svg"
+categories = ["tools"]
+uses = ["timer/v1"]
+points = [
+  { kind = "widget/v2", id = "city", title = { zh = "选城市 · Rust", en = "City picker · Rust" }, sizes = ["m", "l", "w"] },
+]

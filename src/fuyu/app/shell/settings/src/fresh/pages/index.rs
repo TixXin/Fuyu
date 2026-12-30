@@ -1,5 +1,6 @@
 mod nicknames;
 mod ordinary;
+mod restore;
 
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 
@@ -14,27 +15,34 @@ pub(in crate::fresh) use nicknames::asks_to_reset;
 
 use super::{ABOUT, INSIDE, SettingsLayout, item, plugin_of, plugin_page, visible};
 use crate::{
-    Facts, Word,
-    fresh::{appearance, known::Known},
+    Facts, Good, Word,
+    fresh::{appearance, known::Known, topics::{gestures, wheel}},
     pages::{self as old, PLUGINS},
     spec,
-    search::hits,
+    search::{hits, text::{Query, Spells, Text}},
 };
 
 #[derive(Default)]
 pub(in crate::fresh) struct Index {
     pages: Vec<NavItem>,
-    names: Vec<(usize, [SharedString; 2])>,
+    names: Vec<(usize, Text)>,
     sources: HashMap<&'static str, Vec<usize>>,
     plugins: HashMap<String, usize>,
     fields: HashMap<(&'static str, SharedString), Row>,
     ordinary: Vec<ordinary::Names>,
     prerequisites: HashMap<SharedString, SharedString>,
     redirects: HashMap<SharedString, SharedString>,
-    initials: HashMap<String, String>,
+    lines: Vec<hits::Line>,
+    goods: Vec<Offered>,
+    common: Vec<NavSection>,
+    spells: Spells,
     parents: Parents,
+    look: Option<std::sync::Arc<crate::LookSnapshot>>,
+    look_rows: HashSet<SharedString>,
     values: HashMap<SharedString, [Value; 2]>,
     together: HashMap<SharedString, Vec<SharedString>>,
+    bar_items: Vec<app_shell_core::bar::items::Placement>,
+    pub(in crate::fresh) sidebar_bar: Option<bool>,
     turns: HashMap<SharedString, SharedString>,
     lang: Lang,
 }
@@ -47,6 +55,15 @@ struct Row {
     hint: SharedString,
 }
 
+struct Offered {
+    at: usize,
+    id: SharedString,
+    title: SharedString,
+    hint: SharedString,
+    text: Text,
+}
+
+const GOOD: &str = "good/";
 const BAR: &str = "bar";
 const COMMON: [&str; 9] = [
     "at-login", "language", "look/font_scale", "island/trigger", "island/collapse", "notices/paused",
@@ -125,6 +142,8 @@ enum Rank {
     Plugin,
     TitlePart,
     Related,
+    Loose,
+    Offered,
 }
 
 impl Rank {
@@ -132,7 +151,8 @@ impl Rank {
         match score {
             0 => exact,
             1 => Self::TitlePart,
-            _ => Self::Related,
+            2 => Self::Related,
+            _ => Self::Loose,
         }
     }
 }
@@ -179,15 +199,15 @@ impl Matches {
         });
     }
 
-    fn field(&mut self, page: &NavItem, row: &Row, key: &SharedString, rank: u8, hidden: Option<(hits::Hidden, hits::Hit)>, lang: Lang) {
+    fn field(&mut self, page: &NavItem, row: &Row, key: &SharedString, rank: u8, hidden: Option<(&hits::Hidden, &hits::Hit)>, lang: Lang) {
         let kind = if plugin_of(&page.id).is_some() { Rank::PluginField } else { Rank::SystemField };
         let (source, label, group, hint, redirect) = if let Some((origin, hit)) = hidden {
             let hint = match (row.off, lang) {
                 (true, Lang::Zh) => format!("先开启「{}」", row.title).into(),
                 (true, Lang::En) => format!("Turn on “{}” first", row.title).into(),
-                _ => hit.help,
+                _ => hit.help.clone(),
             };
-            (origin.key, hit.title, origin.section, hint, Some(key.clone()))
+            (origin.key.clone(), hit.title.clone(), origin.section.clone(), hint, Some(key.clone()))
         } else {
             (key.clone(), row.title.clone(), row.group.clone(), row.hint.clone(), None)
         };
@@ -195,7 +215,7 @@ impl Matches {
         self.push(id, Match { at: row.at, rank: Rank::from_match(rank, kind), label, group, hint, redirect });
     }
 
-    fn finish(self, pages: &[NavItem], parents: &Parents, redirects: &mut HashMap<SharedString, SharedString>) -> Vec<NavSection> {
+    fn finish(self, pages: &[NavItem], parents: &Parents, lang: Lang, redirects: &mut HashMap<SharedString, SharedString>) -> Vec<NavSection> {
         let mut rows = self.rows;
         rows.sort_by_key(|(_, row)| (row.rank, row.at));
         rows.truncate(hits::MOST);
@@ -209,9 +229,14 @@ impl Matches {
         let mut groups = Vec::new();
         let mut positions = HashMap::new();
         for (id, row) in rows {
-            let at = *positions.entry(row.at).or_insert_with(|| {
+            let is_offered = row.rank == Rank::Offered;
+            let at = *positions.entry((row.at, is_offered)).or_insert_with(|| {
                 let page = &pages[row.at];
-                let mut section = NavSection::default().titled(path(pages, parents, row.at));
+                let mut title = path(pages, parents, row.at);
+                if is_offered {
+                    title = format!("{title} › {}", Word::ShopMissing.text(lang)).into();
+                }
+                let mut section = NavSection::default().titled(title);
                 section.icon = page.icon.clone();
                 groups.push(section);
                 groups.len() - 1
@@ -235,9 +260,10 @@ impl Matches {
 }
 
 impl Index {
-    pub(in crate::fresh) fn read(known: &Known, lang: Lang, layout: &SettingsLayout) -> (Self, Vec<NavSection>) {
+    pub(in crate::fresh) fn read(known: &Known, lang: Lang, layout: &SettingsLayout, spells: &Spells) -> (Self, Vec<NavSection>) {
         let now = known.now(lang);
-        let mut index = Self { lang, ..Self::default() };
+        let look = known.look.snapshot().cloned().map(std::sync::Arc::new);
+        let mut index = Self { lang, look, spells: spells.clone(), ..Self::default() };
         let mut changes = Changes::default();
         let mut moved = Vec::new();
         let plugins = plugin_pages(now.facts, lang);
@@ -245,8 +271,8 @@ impl Index {
         for page @ (id, _, word, sources) in menu.chain([ABOUT]).chain(INSIDE.into_iter().map(|(_, page)| page)) {
             let at = index.pages.len();
             index.pages.push(item(page, lang, layout));
-            let names = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang));
-            index.names.push((at, names));
+            let [zh, en] = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang));
+            index.names.push((at, Text::new(&zh, &en, &[], spells)));
             if id == super::OPEN_PANEL && let Some(look) = old::find(old::LOOK) {
                 for mut section in look.sections(&now) {
                     section.fields.retain(|field| super::moved(&field.key) == Some(id));
@@ -262,6 +288,8 @@ impl Index {
                     .default(Value::Flag(true))
                     .help(Word::ShopByItselfHelp.shared(lang));
                 index.rows(old::MARKET, at, Section { fields: vec![by_itself], ..Section::default() }, &mut changes);
+                let missing = shop.goods.iter().filter(|good| good.installed.is_none() && now.facts.card(&good.id).is_none());
+                index.goods.extend(missing.map(|good| Offered::new(at, good, lang, spells)));
             }
             for source in sources.iter().filter_map(|id| old::find(id)) {
                 if !source.is_listed(now.facts) {
@@ -290,6 +318,9 @@ impl Index {
                 }
                 for mut section in source.sections(&now) {
                     section.fields.retain(|field| super::stays(id, &field.key));
+                    if source.id == BAR {
+                        wheel::describe(&mut section, known, lang);
+                    }
                     let placed = section.fields.extract_if(.., |field| super::is_placed_at_home(&field.key)).collect();
                     let at_home = Section { title: Word::BarItems.shared(lang), fields: placed, ..Section::default() };
                     if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
@@ -315,11 +346,15 @@ impl Index {
         }
         for entry in &now.facts.entries {
             if let Some(&at) = index.plugins.get(&entry.plugin) && now.facts.card(&entry.plugin).is_none() {
-                index.names.push((at, [Lang::Zh, Lang::En].map(|lang| spec::said(&entry.title, lang))));
+                index.names.push((at, Text::new(&entry.title.zh, &entry.title.en, &[], spells)));
             }
         }
+        index.bar_items.clone_from(&now.island.bar_items);
         index.distinguish_plugins(now.facts, lang);
-        let changes = changes.finish(&index.pages, &index.parents);
+        index.common = index.listed_first();
+        index.lines = hits::lines(&now, spells);
+        let mut changes = changes.finish(&index.pages, &index.parents);
+        index.include_bar(known, &mut changes);
         (index, changes)
     }
 
@@ -334,7 +369,7 @@ impl Index {
         for page in &mut self.pages {
             if let Some(id) = plugin_of(&page.id) && repeated.contains(&page.label) {
                 let Some(card) = facts.card(id) else { continue };
-                let apart = facts.told_apart(card, |_| true, lang).unwrap_or_else(|| card.author(lang));
+                let apart = facts.told_apart(card, lang).unwrap_or_else(|| card.author(lang));
                 page.label = format!("{} · {apart}", page.label).into();
             }
         }
@@ -361,12 +396,27 @@ impl Index {
             self.prerequisites.insert(id.into(), key.into());
             hint = field.blocked.clone();
         }
-        if field.changed() {
-            let turn = field.turn(self.lang);
-            let label = if hint.is_empty() {
+        let appearance = source == old::LOOK && super::is_look(&self.pages[at].id);
+        let changed = if appearance {
+            self.look.as_ref().is_some_and(|raw| raw.is_explicit(&field.key) == Ok(true))
+        } else {
+            field.changed()
+        };
+        if changed {
+            let mut reason = hint.clone();
+            if appearance && field.key == "look/opacity" && self.look.as_ref().is_some_and(|raw| {
+                raw.settings().material() == app_shell_core::settings::Material::Solid
+            }) {
+                let id = format!("{}|{}", self.pages[at].id, field.key);
+                self.prerequisites.insert(id.into(), crate::look::MATERIAL.into());
+                reason = Word::LookSolidFirst.shared(self.lang);
+            }
+            let label = if source == BAR && wheel::handles(&field.key) {
+                wheel::sidebar_title(&field.key, self.lang)
+            } else if reason.is_empty() {
                 field.title.clone()
             } else {
-                format!("{}\n{hint}", field.title).into()
+                format!("{}\n{reason}", field.title).into()
             };
             if super::is_on_bar(&field.key) {
                 let id: SharedString = format!("{}|{BAR}", self.pages[at].id).into();
@@ -375,9 +425,14 @@ impl Index {
             } else {
                 changes.push(at, &self.pages[at], &field.key, label);
             }
-            if source != old::NOTICES && let (Some(usual), Some(now)) = (field.default.clone(), field.control.value()) {
+            if appearance {
                 let id: SharedString = format!("{}|{}", self.pages[at].id, field.key).into();
-                if let Some(turn) = turn {
+                let turn = if field.changed() { field.turn(self.lang) } else { None };
+                self.turns.insert(id.clone(), turn.map(Into::into).unwrap_or_else(|| Word::LookClearOverride.shared(self.lang)));
+                self.look_rows.insert(id);
+            } else if source != old::NOTICES && let (Some(usual), Some(now)) = (field.default.clone(), field.control.value()) {
+                let id: SharedString = format!("{}|{}", self.pages[at].id, field.key).into();
+                if let Some(turn) = field.turn(self.lang) {
                     self.turns.insert(id.clone(), turn.into());
                 }
                 self.values.insert(id, [usual, now]);
@@ -394,6 +449,10 @@ impl Index {
     }
 
     pub(in crate::fresh) fn common(&self) -> Vec<NavSection> {
+        self.common.clone()
+    }
+
+    fn listed_first(&self) -> Vec<NavSection> {
         COMMON.iter().filter_map(|key| {
             let (_, row) = self.fields.iter().find(|((_, field), _)| field.as_ref() == *key)?;
             let page = &self.pages[row.at];
@@ -403,8 +462,50 @@ impl Index {
         }).collect()
     }
 
+    pub(in crate::fresh) fn is_bar_group(&self, id: &str) -> bool {
+        self.together.contains_key(id)
+    }
+
+    pub(in crate::fresh) fn include_bar(&mut self, known: &Known, changes: &mut Vec<NavSection>) {
+        let stored = known.gestures.as_ref().and_then(|snapshot| snapshot.raw.as_ref().ok())
+            .and_then(|raw| raw.get("bar_items"));
+        if self.bar_items.is_empty() && stored.is_none_or(|items| items.as_array().is_some_and(Vec::is_empty)) {
+            return;
+        }
+        let id: SharedString = format!("{}|{BAR}", super::HOME).into();
+        if self.is_bar_group(&id) {
+            return;
+        }
+        let Some(at) = self.pages.iter().position(|page| page.id == super::HOME) else { return };
+        self.together.insert(id.clone(), Vec::new());
+        let row = NavItem::new(id, Word::BarItems.shared(self.lang));
+        if let Some(home) = changes.iter_mut().find(|group| {
+            group.items.iter().any(|item| super::page_of(&item.id) == super::HOME)
+        }) {
+            home.items.push(row);
+        } else {
+            let mut home = NavSection::new([row]).titled(path(&self.pages, &self.parents, at));
+            home.icon = self.pages[at].icon.clone();
+            changes.insert(0, home);
+        }
+    }
+
+    pub(in crate::fresh) fn bar_scope(&self, id: &str) -> Option<&[app_shell_core::bar::items::Placement]> {
+        let keys = self.together.get(id)?;
+        let mut members = HashSet::new();
+        for key in keys {
+            let item = super::field_of(key)?.strip_prefix(crate::row::PREFIX)?.strip_prefix("bar_items.")?;
+            if !self.values.contains_key(key) || !members.insert(item) {
+                return None;
+            }
+        }
+        let saved = &self.bar_items;
+        (!saved.is_empty() && saved.len() == members.len()
+            && saved.iter().all(|item| members.remove(item.id.as_str()))).then_some(saved)
+    }
+
     pub(in crate::fresh) fn usual(&self, id: &str) -> Vec<(SharedString, [Value; 2])> {
-        if Self::on_page_only(id) {
+        if Self::on_page_only(id) || self.sidebar_bar.is_some() && self.is_bar_group(id) {
             return Vec::new();
         }
         let one = [SharedString::from(id.to_owned())];
@@ -420,6 +521,7 @@ impl Index {
 
     pub(in crate::fresh) fn on_page_only(id: &str) -> bool {
         match (super::page_of(id), super::field_of(id)) {
+            (super::GESTURES, Some(key)) if wheel::handles(key) => true,
             (old::DESKTOP, Some(key)) => crate::desktop::is_card(key),
             (crate::fresh::open_apps::PAGE, Some("island/scenes.apps" | "island/scenes.never_fullscreen")) => true,
             _ => false,
@@ -427,7 +529,17 @@ impl Index {
     }
 
     pub(in crate::fresh) fn can_restore(&self, id: &str) -> bool {
-        !Self::on_page_only(id) && (self.together.contains_key(id) || self.values.contains_key(id))
+        if self.look_rows.contains(id) {
+            return !self.prerequisites.contains_key(id);
+        }
+        if self.is_bar_group(id) {
+            return self.sidebar_bar != Some(false) && self.bar_scope(id).is_some();
+        }
+        !Self::on_page_only(id) && self.values.contains_key(id)
+    }
+
+    pub(in crate::fresh) fn look_row(&self, id: &str) -> Option<&std::sync::Arc<crate::LookSnapshot>> {
+        self.look.as_ref().filter(|_| self.look_rows.contains(id))
     }
 
     pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
@@ -435,46 +547,98 @@ impl Index {
     }
 
     pub(in crate::fresh) fn changed_target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
+        if id == Self::RESTORATION {
+            return None;
+        }
         self.prerequisites.get(id).map(AsRef::as_ref).or_else(|| super::field_of(id))
     }
 
-    pub(in crate::fresh) fn search(&mut self, text: &str, known: &Known, lang: Lang) -> Vec<NavSection> {
+    #[cfg(test)]
+    pub(in crate::fresh) fn search(&mut self, text: &str) -> Vec<NavSection> {
+        self.search_in(text, false)
+    }
+
+    pub(in crate::fresh) fn search_in(&mut self, text: &str, restoration: bool) -> Vec<NavSection> {
         self.redirects.clear();
-        let Some(mut query) = hits::Query::new(text, &mut self.initials, true) else { return Vec::new() };
+        let Some(query) = Query::new(text, &self.spells) else { return Vec::new() };
+        let mut found = self.matches(&query, false);
+        if restoration {
+            self.match_restoration(&query, &mut found);
+        }
+        self.nicknamed(text, &mut found);
+        if found.rows.is_empty() {
+            found = self.matches(&query, true);
+        }
+        if text.trim().eq_ignore_ascii_case("wheel") || text.trim() == "滚轮" {
+            found.rows.retain(|(id, _)| !gestures::in_sidebar(id));
+        }
+        found.finish(&self.pages, &self.parents, self.lang, &mut self.redirects)
+    }
+
+    fn matches(&self, query: &Query, loosely: bool) -> Matches {
         let mut found = Matches::default();
-        for (at, [zh, en]) in &self.names {
-            if let Some(rank) = query.rank(zh, en, &[]) {
+        let weigh = |text: &Text| if loosely { query.weigh_loosely(text) } else { query.weigh(text) };
+        for (key, title, terms) in wheel::SEARCH {
+            let key = SharedString::from(key);
+            if let Some(row) = self.fields.get(&(BAR, key.clone()))
+                && let Some(rank) = weigh(&query.text(title.0, title.1, terms))
+            {
+                found.field(&self.pages[row.at], row, &key, rank, None, self.lang);
+            }
+        }
+        for (at, text) in &self.names {
+            if let Some(rank) = weigh(text) {
                 found.page(*at, &self.pages[*at], rank, self.parents.get(at).cloned().unwrap_or_default());
             }
         }
         for names in &self.ordinary {
-            if let Some(rank) = names.rank(&mut query)
+            if let Some(rank) = names.rank(weigh)
                 && let Some(row) = self.fields.get(&names.field)
             {
-                found.field(&self.pages[row.at], row, &names.field.1, rank, None, lang);
+                found.field(&self.pages[row.at], row, &names.field.1, rank, None, self.lang);
             }
         }
-        let now = known.now(lang);
-        for (rank, hit, hidden) in hits::candidates(&mut query, &now).flatten() {
-            if let Some(key) = hit.field.clone() {
-                if let Some(row) = self.fields.get(&(hit.page, key.clone())) {
-                    found.field(&self.pages[row.at], row, &key, rank, hidden.map(|origin| (origin, hit)), lang);
-                }
-            } else if let Some(plugin) = hit.plugin {
-                if hit.page == PLUGINS && let Some(&at) = self.plugins.get(&plugin) {
-                    found.page(at, &self.pages[at], rank, self.parents.get(&at).cloned().unwrap_or_default());
-                }
-            } else if let Some(destinations) = self.sources.get(hit.page) {
-                for &at in destinations {
-                    found.page(at, &self.pages[at], rank, SharedString::default());
-                }
+        for line in &self.lines {
+            if let Some(rank) = line.weigh(query, loosely) {
+                self.lead(line, rank, &mut found);
             }
         }
+        for good in &self.goods {
+            if weigh(&good.text).is_some() {
+                found.push(good.id.clone(), Match {
+                    at: good.at, rank: Rank::Offered, label: good.title.clone(),
+                    group: SharedString::default(), hint: good.hint.clone(), redirect: None,
+                });
+            }
+        }
+        found
+    }
+
+    fn lead(&self, line: &hits::Line, rank: u8, found: &mut Matches) {
+        let hit = &line.hit;
+        if let Some(key) = &hit.field {
+            if let Some(row) = self.fields.get(&(hit.page, key.clone())) {
+                found.field(&self.pages[row.at], row, key, rank, line.hidden.as_ref().map(|origin| (origin, hit)), self.lang);
+            }
+        } else if let Some(plugin) = &hit.plugin {
+            if hit.page == PLUGINS && let Some(&at) = self.plugins.get(plugin) {
+                found.page(at, &self.pages[at], rank, self.parents.get(&at).cloned().unwrap_or_default());
+            }
+        } else if let Some(destinations) = self.sources.get(hit.page) {
+            for &at in destinations {
+                found.page(at, &self.pages[at], rank, SharedString::default());
+            }
+        }
+    }
+
+    fn nicknamed(&self, text: &str, found: &mut Matches) {
         for target in nicknames::targets(text) {
             match target.split_once('|') {
                 Some((_, key)) => {
                     if let Some(((_, key), row)) = self.fields.iter().find(|((_, field), _)| field.as_ref() == key) {
-                        found.field(&self.pages[row.at], row, key, 2, None, lang);
+                        found.field(&self.pages[row.at], row, key, 2, None, self.lang);
+                    } else if let Some(line) = self.lines.iter().find(|line| line.hidden.as_ref().is_some_and(|hidden| hidden.key == key)) {
+                        self.lead(line, 2, found);
                     }
                 }
                 None => {
@@ -484,7 +648,25 @@ impl Index {
                 }
             }
         }
-        found.finish(&self.pages, &self.parents, &mut self.redirects)
+    }
+}
+
+pub(in crate::fresh) fn good_of(id: &str) -> Option<&str> {
+    super::field_of(id)?.strip_prefix(GOOD).filter(|_| super::page_of(id) == old::MARKET)
+}
+
+impl Offered {
+    fn new(at: usize, good: &Good, lang: Lang, spells: &Spells) -> Self {
+        let (title, summary, label) = (&good.title, &good.summary, Word::runtime(good.runtime));
+        Self {
+            at,
+            id: format!("{}|{GOOD}{}", old::MARKET, good.id).into(),
+            title: spec::said(title, lang),
+            hint: spec::said(summary, lang),
+            text: Text::new(&title.zh, &title.en, &[
+                &summary.zh, &summary.en, &good.id, &good.publisher, label.text(Lang::Zh), label.text(Lang::En),
+            ], spells),
+        }
     }
 }
 

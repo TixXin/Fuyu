@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use app_kernel::{PluginRecord, PluginState, Status};
 use fuyu_api::{Setting, SettingKind, SettingsQuery, is_wanted};
 
+use crate::option_load::{OptionLoad, Revision};
 use super::{Entry, Error, Field, Given, Json, PluginSnapshot, SharedString, Source, Value, is_table, ordinary, spec};
 
 #[cfg(test)]
@@ -24,6 +25,7 @@ struct Removal {
     action: Value,
     clear: bool,
     package: Option<PluginState>,
+    revision: Option<Revision>,
 }
 
 fn installed(source: &dyn Source, plugin: &str) -> Result<PluginState, Error> {
@@ -79,12 +81,24 @@ impl Condition {
         }));
         if missing {
             self.removal = Some(Box::new(Removal {
+                revision: None,
                 key: row.key.clone(), selected: selected.clone(),
                 overridden: original.is_set(&field.key), action: action.clone(), clear: stored.is_none(),
                 package: if original.is_demo() { None } else { Some(installed(source, original.plugin())?) },
             }));
         }
         Ok(self)
+    }
+
+    pub(super) fn watch_removal(&mut self, options: &OptionLoad, entry: &Entry) -> Option<Revision> {
+        let removal = self.removal.as_mut()?;
+        let revision = options.watch_choices(entry, &self.field);
+        removal.revision = Some(revision.clone());
+        Some(revision)
+    }
+
+    pub(super) fn revision(&self) -> Option<Revision> {
+        self.removal.as_ref()?.revision.clone()
     }
 
     pub(super) fn before_write<'a>(
@@ -124,7 +138,7 @@ impl Condition {
         if !entry.editable(field) {
             return Err(Error::Conflict);
         }
-        if let Some(removal) = self.removal {
+        if let Some(removal) = &self.removal {
             if spec::parts(&removal.key) != Some((expected.plugin(), key.as_str()))
                 || changed_at.get(&key).is_some_and(|at| *at > self.answered)
                 || expected.is_set(&key) != removal.overridden || entry.now(field) != &removal.selected {
@@ -134,21 +148,28 @@ impl Condition {
             if removal.clear != proposed.is_none() || proposed.unwrap_or(&field.default) != &kept {
                 return Err(Error::Conflict);
             }
-            if let Some(package) = removal.package
-                && package.same_package(&installed(source, expected.plugin())?) != Some(true) {
+        }
+        if !entry.settings.iter().all(spec::shown) {
+            for field in &mut entry.settings {
+                if !spec::shown(field) {
+                    field.extra.insert("hidden".into(), Json::Bool(true));
+                }
+            }
+            if !is_wanted(&entry.settings, &key, &|s| entry.now(s).clone()) {
                 return Err(Error::Conflict);
             }
         }
-        if entry.settings.iter().all(spec::shown) {
-            return Ok(());
-        }
-        for field in &mut entry.settings {
-            if !spec::shown(field) {
-                field.extra.insert("hidden".into(), Json::Bool(true));
+        if let Some(removal) = self.removal {
+            if let Some(package) = removal.package {
+                let current = installed(source, expected.plugin())?;
+                if package.same_package(&current) != Some(true)
+                    || removal.revision.as_ref().is_some_and(|revision| !revision.installed(expected.plugin(), &current)) {
+                    return Err(Error::Conflict);
+                }
             }
-        }
-        if !is_wanted(&entry.settings, &key, &|s| entry.now(s).clone()) {
-            return Err(Error::Conflict);
+            if let Some(revision) = removal.revision && !revision.admit() {
+                return Err(Error::Conflict);
+            }
         }
         Ok(())
     }

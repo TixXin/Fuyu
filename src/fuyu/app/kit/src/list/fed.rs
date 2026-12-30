@@ -23,6 +23,7 @@ impl List {
         if old == input.map(Entity::entity_id) {
             return;
         }
+        self.reveal = None;
         self.space_gone(cx);
         let this = cx.weak_entity();
         self.fed = input.map(|input| Fed {
@@ -161,12 +162,14 @@ impl List {
 
     fn walk(&mut self, down: bool, steps: usize, cx: &mut Context<Self>) {
         let Some(next) = self.next_row(self.at, down, steps) else {
+            if matches!(self.items.get(self.at), Some(Item::Row(_))) {
+                self.locate(self.at, true);
+                cx.notify();
+            }
             return;
         };
-        self.at = next;
-        self.glide.moved = true;
+        self.locate(next, true);
         self.stand(next);
-        self.state.scroll_to_reveal_item(next);
         if matches!(self.acts.peek, Peek::Kept(_) | Peek::Showing(_))
             && let Some(id) = self.id_here()
         {

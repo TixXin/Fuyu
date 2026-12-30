@@ -1,0 +1,50 @@
+{
+  "name": "@sample/dual-dock-node",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu-app/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "双 Dock · Node", "en": "Dual Dock · Node" },
+    "summary": { "zh": "从控制页打开两条 Dock，给乙单独选屏。", "en": "Open two docks and choose a separate display for B." },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "uses": ["island/v1", "screen/v1", "own-settings/v1"],
+    "commands": [
+      { "id": "controls", "title": { "zh": "双 Dock 控制页 · Node", "en": "Dual Dock controls · Node" }, "in_tray": true, "opens_island": true, "view": "main" }
+    ],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "双 Dock · Node", "en": "Dual Dock · Node" } },
+      {
+        "kind": "plugin-window/v1", "id": "bar", "window": "small",
+        "title": { "zh": "底部 Dock · Node", "en": "Bottom dock · Node" },
+        "edge": { "side": "bottom", "thickness": 64, "length": 352, "display": "primary", "resizable": true },
+        "screen_setting": "screen",
+        "screen_setting_by_instance": { "b": "b_screen" }
+      }
+    ],
+    "settings": [
+      {
+        "key": "screen", "kind": "select", "title": { "zh": "默认屏幕", "en": "Default display" },
+        "help": { "zh": "甲始终用这块屏幕。乙没单独选屏时也用它。", "en": "A always uses this display. B uses it until you choose an override." },
+        "sync": "local", "default": "primary",
+        "options": [{ "value": "primary", "zh": "跟随主屏", "en": "Follow primary" }],
+        "options_from": "screens"
+      },
+      {
+        "key": "b_screen", "kind": "select", "order": 1, "title": { "zh": "乙的屏幕", "en": "Display for B" },
+        "help": { "zh": "选主屏会覆盖默认屏幕。要取消，请在控制页点「乙跟随默认」。", "en": "Primary overrides the default. Use “B follows default” in the controls to clear it." },
+        "sync": "local",
+        "options": [{ "value": "primary", "zh": "跟随主屏", "en": "Follow primary" }],
+        "options_from": "screens"
+      }
+    ]
+  }
+}

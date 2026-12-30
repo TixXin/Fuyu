@@ -16,6 +16,7 @@ const TRIAL: &str = "FUYU_NEXT_UPDATE";
 const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc0NjAzNzhCNUVGQTEzNTIKUldSU0UvcGVpemRnZE4wS3NHdzQ1eGFPY0lBNjRnNDAvUnFmNG82b3Zld2o3TFlqdFpLRnpRUzMK";
 const SITE: &str = "https://fuyu.tix.xin/api/update";
 const HUB: &str = "https://github.com/TixXin/fuyu/releases";
+pub const TAG: &str = if crate::places::EDITION_NEXT { "next-v" } else { "v" };
 const MIRRORS: [&str; 2] = ["https://gh-proxy.org/", "https://gh-proxy.com/"];
 const FIRST: Duration = Duration::from_secs(20);
 const SETTLED: Duration = Duration::from_secs(30);
@@ -50,6 +51,13 @@ impl Default for Trial {
 }
 
 fn official() -> Endpoints {
+    if crate::places::EDITION_NEXT {
+        return Endpoints {
+            stable: vec![format!("{HUB}/download/next-channel/latest.json")],
+            beta: vec![format!("{HUB}/download/next-beta-channel/latest.json")],
+            mirrors: MIRRORS.map(str::to_owned).to_vec(),
+        };
+    }
     Endpoints {
         stable: vec![format!("{SITE}/stable/latest.json"), format!("{HUB}/latest/download/latest.json")],
         beta: vec![format!("{SITE}/beta/latest.json"), format!("{HUB}/download/beta-channel/latest.json")],

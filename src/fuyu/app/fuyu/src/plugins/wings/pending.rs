@@ -5,6 +5,10 @@ use gpui::{AnyElement, AnyWindowHandle, App, Context, Entity, EntityId, Pixels, 
 
 use super::{Beside, Bridge, PageEntry, SideWing, WingDeed, WingEdge, WingHost, Wings};
 
+mod input;
+mod visit;
+use visit::Waiting;
+
 pub(super) struct Request {
     pub(super) page: SharedString,
     pub(super) keyboard: bool,
@@ -12,7 +16,7 @@ pub(super) struct Request {
 
 pub(super) struct Selection {
     instance: EntityId,
-    waiting: Option<SharedString>,
+    waiting: Option<Waiting>,
     reported: Option<(SharedString, AnyWindowHandle)>,
     last_lost: Option<AnyWindowHandle>,
 }
@@ -27,8 +31,9 @@ impl Selection {
     }
 
     fn check(&mut self, wing: &SideWing) {
-        if let Some(key) = &self.waiting
-            && active(wing).is_none_or(|page| page.key != *key || page.standing == Standing::Stuck)
+        if let Some(waiting) = &self.waiting
+            && (waiting.expired()
+                || active(wing).is_none_or(|page| page.key != waiting.page || page.standing == Standing::Stuck))
         {
             self.waiting = None;
         }
@@ -41,7 +46,7 @@ impl Selection {
             return;
         }
         let confirmed = saved == Some(key) && self.reported.as_ref().is_some_and(|(seen, _)| *seen == page.key);
-        if self.waiting.as_deref() == Some(key) || confirmed {
+        if self.waiting.as_ref().is_some_and(|wait| !wait.expired() && wait.page == key) || confirmed {
             *incoming = Some(key.to_owned());
         }
     }
@@ -51,7 +56,7 @@ impl Selection {
             return false;
         }
         self.reported = Some((page.clone(), window));
-        if self.waiting.as_ref() == Some(page) {
+        if self.waiting.as_ref().is_some_and(|wait| wait.page == *page) {
             self.waiting = None;
         }
         true
@@ -71,13 +76,13 @@ impl Wings {
     pub(super) fn request(&self, edge: WingEdge, wing: &Entity<SideWing>, page: &str, by_user: bool, cx: &App) -> Option<Request> {
         self.selection(edge, wing.entity_id(), |choice| {
             choice.check(wing.read(cx));
-            if !by_user && choice.waiting.as_deref().is_some_and(|key| key != page) {
+            if !by_user && choice.waiting.as_ref().is_some_and(|wait| wait.page != page) {
                 return None;
             }
             let page = SharedString::from(page.to_owned());
             if by_user {
                 let arrived = choice.reported.as_ref().is_some_and(|(key, _)| *key == page);
-                choice.waiting = (!arrived).then(|| page.clone());
+                choice.waiting = (!arrived).then(|| Waiting::ordinary(page.clone()));
             }
             Some(Request { page, keyboard: by_user })
         })
@@ -115,6 +120,7 @@ impl Bridge {
         let entity = cx.entity();
         cx.observe(&entity, move |wing, _, cx| {
             if let Some(bridge) = bridge.upgrade() {
+                bridge.check_tray_visit(edge, wing, None, cx);
                 bridge.wings.recheck(edge, cx.entity_id(), wing);
             }
         }).detach();
@@ -134,10 +140,13 @@ impl WingHost for Attached {
     fn seen(&self, page: &SharedString, size: Option<Size<Pixels>>, window: &mut Window, cx: &mut App) {
         if size.is_some() {
             let Some((bridge, wing)) = self.current() else { return };
+            let handle = window.window_handle();
+            if !wing.update(cx, |wing, cx| bridge.check_tray_visit(self.edge, wing, Some((page, handle)), cx)) {
+                return;
+            }
             if active(wing.read(cx)).is_none_or(|entry| entry.key != *page || entry.standing != Standing::Ready) {
                 return;
             }
-            let handle = window.window_handle();
             if !bridge.wings.selection(self.edge, self.instance, |choice| choice.arrive(page, handle)) {
                 return;
             }
@@ -170,15 +179,17 @@ impl WingHost for Attached {
     }
 
     fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
-        self.host.escape(page, cx)
+        self.accepts_input(page) && self.host.escape(page, cx)
     }
 
     fn takes_files(&self, page: &SharedString, cx: &App) -> bool {
-        self.host.takes_files(page, cx)
+        self.accepts_input(page) && self.host.takes_files(page, cx)
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, cx: &mut App) {
-        self.host.files_dropped(page, paths, cx);
+        if self.accepts_input(page) {
+            self.host.files_dropped(page, paths, cx);
+        }
     }
 }
 

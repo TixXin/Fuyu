@@ -34,7 +34,7 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         ("look/ink", color(0xFF_FFFF)),
         ("look/font", text("Consolas")),
         ("look/font_scale", Value::Number(115.0)),
-        ("look/fade", Value::Flag(true)),
+        ("look/fade", Value::Flag(false)),
         ("look/fade_start", Value::Number(30.0)),
         ("look/fade_end", Value::Number(80.0)),
         ("look/fade_floor", Value::Number(25.0)),
@@ -59,7 +59,7 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         ink: Some(0xFF_FFFF),
         font: Some("Consolas".into()),
         font_scale: 1.15,
-        fade: true,
+        fade: false,
         fade_start: 0.3,
         fade_end: 0.8,
         fade_floor: 0.25,
@@ -85,11 +85,7 @@ fn every_row_of_the_look_can_be_changed_and_put_back() {
         let usual = field.control.value().expect("a value");
         assert!(store(&mut look, &field.key, &usual));
     }
-    let put_back = LookSettings {
-        material: Some(Material::Solid),
-        ..LookSettings::default()
-    };
-    assert_eq!(look, put_back);
+    assert_eq!(look, LookSettings::default());
 }
 
 #[test]

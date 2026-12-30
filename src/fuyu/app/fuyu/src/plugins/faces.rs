@@ -1,12 +1,21 @@
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-use app_kit::{Lang, Radius, Size, Theme, Tone, smaller, text::Text, unit};
+use app_kernel::PluginState;
+
+#[cfg(test)]
+use app_kit::{Lang, Theme, smaller};
+#[cfg(test)]
+use gpui::IntoElement;
 use app_render::{Page, PagePicture};
 use app_shell_core::board::{layout::Layout, size::WidgetSize};
 use app_shell_ui::board::Piece;
 use fuyu_api::{Frame, Point};
 use fuyu_view::Node;
-use gpui::{AnyElement, AnyWindowHandle, App, Entity, IntoElement, ParentElement, SharedString, Styled, Window, WindowId, div};
+use gpui::{AnyElement, AnyWindowHandle, App, Entity, SharedString, Window, WindowId};
+
+mod history;
+
+use history::Preview;
 
 use super::{
     bridge::{At, Bridge},
@@ -23,6 +32,12 @@ pub(super) enum Place {
     Desktop,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DesktopFace {
+    Empty,
+    Page(gpui::EntityId, WindowId),
+}
+
 struct Face {
     at: At,
     size: WidgetSize,
@@ -37,55 +52,34 @@ struct Last {
     picture: PagePicture,
 }
 
-enum Preview {
-    Current(Entity<Page>),
-    Last(PagePicture),
-}
-
-impl Preview {
-    fn element(self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-        let picture = match self {
-            Self::Current(page) => return Page::picture_of(&page, window, cx),
-            Self::Last(picture) => picture.element(window, cx),
-        };
-        let theme = Theme::of(cx);
-        let caption = match theme.lang {
-            Lang::Zh => "上次画面",
-            Lang::En => "Last preview",
-        };
-        let scale = f32::from(unit(1.0).to_pixels(window.rem_size())).max(f32::EPSILON);
-        let label = div()
-            .absolute()
-            .right_0()
-            .bottom_0()
-            .max_w_full()
-            .px(theme.space(Size::Xs))
-            .rounded(theme.radius(Radius::Small))
-            .bg(theme.colors.popup)
-            .child(Text::plain("last-preview", caption).size(Size::Xs).paint(Tone::Plain));
-        Some(
-            div()
-                .relative()
-                .size_full()
-                .overflow_hidden()
-                .child(picture)
-                .child(smaller(1.0 / scale, label))
-                .into_any_element(),
-        )
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Faces {
     faces: HashMap<SharedString, Face>,
     home: Vec<Piece>,
     desktop: Vec<Piece>,
+    reported_desktop: Option<gpui::EntityId>,
     last: HashMap<At, Last>,
     requested: HashMap<At, (WidgetSize, u64)>,
     pub(super) previews: HashSet<WindowId>,
 }
 
 impl Faces {
+    pub(super) fn desktop_face(&self, desktop: gpui::EntityId, at: &At) -> Option<DesktopFace> {
+        let id = at.surface.instance.as_deref()?;
+        let mut pieces = self.desktop.iter().filter(|piece| piece.id == id);
+        let shown = pieces.next();
+        if pieces.next().is_some() || shown.is_some_and(|piece| !matches_piece(at, piece))
+            || self.reported_desktop.is_some_and(|current| current != desktop || shown.is_none())
+        {
+            return None;
+        }
+        let Some(face) = self.faces.get(id) else { return Some(DesktopFace::Empty) };
+        if shown.is_none() || face.at != *at {
+            return None;
+        }
+        Some(DesktopFace::Page(face.page.entity_id(), face.own?.window_id()))
+    }
+
     pub(super) fn showing(&self) -> impl Iterator<Item = &Piece> {
         self.home.iter().chain(&self.desktop)
     }
@@ -199,15 +193,24 @@ impl Bridge {
         self.faces.borrow().faces.get(piece).map(|face| face.page.clone())
     }
 
+    pub(super) fn face_drawn(&self, piece: &str) -> bool {
+        let at = self.face_at(piece);
+        at.is_some_and(|at| !self.failed.borrow().contains(&at))
+    }
+
     pub(super) fn face_at(&self, piece: &str) -> Option<At> {
         self.faces.borrow().faces.get(piece).map(|face| face.at.clone())
     }
 
     pub(super) fn keep_faces(&self, place: Place, is_there: impl Fn(&str) -> bool) {
-        self.faces.borrow_mut().faces.retain(|id, _| match (place, id.strip_prefix(DESKTOP)) {
-            (Place::Home, None) => is_there(id),
-            (Place::Desktop, Some(card)) => is_there(card),
-            _ => true,
+        self.faces.borrow_mut().faces.retain(|id, face| {
+            let keep = match (place, id.strip_prefix(DESKTOP)) {
+                (Place::Home, None) => is_there(id),
+                (Place::Desktop, Some(card)) => is_there(card),
+                _ => true,
+            };
+            if !keep { self.refresh.borrow_mut().cancel(&face.at); }
+            keep
         });
     }
 
@@ -216,7 +219,13 @@ impl Bridge {
         let (before, old, new) = {
             let mut faces = self.faces.borrow_mut();
             let old = faces.surfaces();
-            let showing = if place == Place::Home { &mut faces.home } else { &mut faces.desktop };
+            let showing = match place {
+                Place::Home => &mut faces.home,
+                Place::Desktop => {
+                    faces.reported_desktop = self.desktop().map(|desk| desk.entity_id());
+                    &mut faces.desktop
+                }
+            };
             let before = std::mem::replace(showing, pieces.clone());
             (before, old, faces.surfaces())
         };
@@ -269,15 +278,18 @@ impl Bridge {
         self.redraw_pieces(|_| true, cx);
     }
 
-    pub(super) fn drew_widget(&self, piece: &Piece, tree: Node, window: &mut Window, cx: &mut App) {
+    pub(super) fn drew_widget(&self, piece: &Piece, tree: Node, owner: Option<Arc<PluginState>>, window: &mut Window, cx: &mut App) {
         let at = surface_of(piece);
         let is_wanted = self.faces.borrow().showing().any(|one| same_room(one, piece));
         let Some(kernel) = self.kernel().filter(|_| is_wanted) else { return };
         let card = piece.id.strip_prefix(DESKTOP);
-        let own = card.and_then(|card| self.desktop_window(card, cx));
-        if card.is_some() && own.is_none() {
-            return;
-        }
+        let (own, desktop) = if let Some(card) = card {
+            let Some(desk) = self.desktop() else { return };
+            let Some(window) = desk.read(cx).window_of(card) else { return };
+            (Some(window), Some(desk.entity_id()))
+        } else {
+            (None, None)
+        };
         let revision = if card.is_none() {
             self.board().and_then(|board| self.faces.borrow_mut().drawn_revision(board.read(cx).layout(), &at, piece.widget_size))
         } else {
@@ -300,7 +312,12 @@ impl Bridge {
         let takes = Takes::of(&tree);
         self.in_face(&at, own, window, cx, |window, cx| {
             self.pictures.renew(&at, None, cx);
-            page.update(cx, |page, cx| page.set(tree, window, cx));
+            page.update(cx, |view, cx| {
+                view.set(tree, window, cx);
+                self.refresh.borrow_mut().installed_tree(&at, page.entity_id(), owner, desktop, || {
+                    self.desktop_instance(&at)
+                });
+            });
             self.bind(&at, &page, cx);
             window.refresh();
         });

@@ -118,7 +118,7 @@ impl Panel<'_> {
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Island>,
-    ) -> AnyElement {
+    ) -> (AnyElement, bool) {
         let rem = window.rem_size() * self.scale;
         let inset = self.inset(theme, rem);
         let above = self.header_height(theme, rem);
@@ -155,7 +155,7 @@ impl Panel<'_> {
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
         let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, self.update_cue, inset, cx));
-        panel
+        let drawn = panel
             .relative()
             .w(px(self.width))
             .h(px(self.height))
@@ -168,7 +168,8 @@ impl Panel<'_> {
             .children(card.map(|card| card.element))
             .children(body)
             .children(footer)
-            .into_any_element()
+            .into_any_element();
+        (drawn, !alone)
     }
 
     fn arrow(&self, forward: bool, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
@@ -351,6 +352,8 @@ impl Panel<'_> {
         );
         let (wanted, measured) = *bounds.read(cx);
         let room = if wanted == initial { measured } else { initial };
+        let ready = (page.standing == Standing::Ready && !self.turned)
+            .then(|| (cx.weak_entity(), page.key.clone()));
         let measure = canvas(move |area, _, cx| {
             if *bounds.read(cx) != (initial, area.size) && area.size.height > px(0.0) {
                 bounds.update(cx, |known, _| *known = (initial, area.size));
@@ -358,7 +361,11 @@ impl Panel<'_> {
                     cx.defer(move |cx| bounds.update(cx, |_, cx| cx.notify()));
                 }
             }
-        }, |_, (), _, _| {}).absolute().size_full();
+        }, move |area, (), window, cx| {
+            if let Some((weak, key)) = ready && let Some(island) = weak.upgrade() {
+                island.read(cx).line_body_painted(&key, area, window);
+            }
+        }).absolute().size_full();
         let inside = match page.standing {
             Standing::Ready => host.page(page, room, window, cx),
             Standing::Starting => centered(Empty::new(
@@ -443,7 +450,7 @@ impl RenderOnce for VacantPanel {
             Button::new("show-pages", Word::OpenSettings.text(lang))
                 .style(ButtonStyle::Primary)
                 .on_press(move |_, cx| {
-                    drop(island.update(cx, |island, cx| island.ask_settings(cx)));
+                    drop(island.update(cx, |island, cx| island.host().page_order_wanted(cx)));
                 })
         });
         let row = f32::from(theme.control_height(Size::M).to_pixels(window.rem_size()));
@@ -534,15 +541,23 @@ fn footer(theme: &Theme, locked: bool, update_cue: Option<&UpdateCue>, inset: f3
 }
 
 fn blank(id: &'static str, cx: &mut Context<Island>) -> impl IntoElement + use<> {
+    let owner = cx.weak_entity();
     div()
+        .on_children_prepainted(move |_, _, cx| {
+            drop(owner.update(cx, |island, cx| island.check_header_press(cx)));
+        })
         .id(id)
         .h_full()
         .flex_1()
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(|island, event, window, cx| island.header_down(event, window, cx)),
+            cx.listener(move |island, event, window, cx| island.header_down(id, event, window, cx)),
         )
-        .on_click(cx.listener(|island, _, window, cx| island.header_clicked(window, cx)))
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(move |island, _, _, _| island.cancel_header_press(id)),
+        )
+        .on_click(cx.listener(move |island, click, window, cx| island.header_clicked(id, click, window, cx)))
 }
 
 fn centered(inside: impl IntoElement) -> gpui::Div {

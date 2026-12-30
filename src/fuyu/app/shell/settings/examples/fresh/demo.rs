@@ -499,6 +499,10 @@ impl Source for Demo {
         self.appearance.desk().read_look()
     }
 
+    fn theme_desk(&self) -> Option<&app_shell_settings::Desk> {
+        Some(self.appearance.desk())
+    }
+
     fn edit_look(&self, original: &LookSnapshot, key: &str, value: &app_kit::form::Value) -> LookReceipt {
         self.appearance.desk().edit_look(original, key, value)
     }
@@ -648,6 +652,7 @@ impl Source for Demo {
             }),
             widgets: self.places.as_ref().map_or_else(|| self.tray_cards().into_iter().map(|card| Offer { key: format!("{}#card", card.key), ..card }).collect(), |places| places[2].clone()),
             waiting_cards: 2,
+            roster: Default::default(),
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(self.held.at_login.read(|| AtLogin::Blocked).0),

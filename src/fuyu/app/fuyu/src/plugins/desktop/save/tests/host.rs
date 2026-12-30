@@ -1,6 +1,7 @@
 use std::{
     path::PathBuf,
-    sync::{Mutex, atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst}},
+    sync::{Mutex, Weak, atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst}, mpsc},
+    time::Duration,
 };
 
 use app_kernel::{News, Patience, PluginRecord, PluginState, PluginStates, Preferences};
@@ -13,7 +14,7 @@ use fuyu_api::{Inbound, Outbound, PluginRuntime};
 use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
 
-use super::{App, Arc, Bridge, DesktopSave, Node, PLUGIN, Rc, Saved, Source, TestAppContext, pair, snapshot};
+use super::{App, Arc, Bridge, DesktopSave, Job, Kernel, Node, PLUGIN, Rc, Saved, Source, TestAppContext, pair, snapshot};
 use crate::offer::fake;
 
 #[derive(Debug, PartialEq)]
@@ -28,6 +29,8 @@ type Receipt = (Call, Result<DesktopSave, String>);
 
 struct Store {
     desk: Desk,
+    kept: Preferences,
+    entered: Mutex<Option<mpsc::Sender<(Saved, Saved)>>>,
     calls: Mutex<Vec<Receipt>>,
     selections: Mutex<Vec<PluginStates>>,
     writes: Arc<AtomicUsize>,
@@ -71,12 +74,14 @@ impl Source for Store {
         result
     }
 
-    fn set_desktop_card_from(
+    fn set_desktop_card_checked(
         &self,
         original: &Saved,
         proposed: &Saved,
         id: &str,
         expected: &PluginStates,
+        kernel: &Weak<Kernel>,
+        instance: &Weak<()>,
     ) -> Result<DesktopSave, String> {
         let mut only = original.clone();
         let number = id.parse().unwrap();
@@ -101,10 +106,13 @@ impl Source for Store {
             fake::lock(&self.selections).push(expected.clone());
         }
         assert_eq!(&only, proposed);
+        if let Some(entered) = fake::lock(&self.entered).take() {
+            entered.send((original.clone(), proposed.clone())).unwrap();
+        }
         let result = if self.fail.swap(false, SeqCst) {
             Err("disk full".into())
         } else {
-            self.desk.set_desktop_card_from(original, proposed, id, expected)
+            self.desk.set_desktop_card_checked(original, proposed, id, expected, kernel, instance)
         };
         fake::lock(&self.calls).push((call, result.clone()));
         result
@@ -164,6 +172,7 @@ impl Host {
             count.fetch_add(1, SeqCst);
         });
         let store = Arc::new(Store {
+            kept, entered: Mutex::default(),
             desk, writes, calls: Mutex::default(), fail: AtomicBool::new(false),
             selections: Mutex::default(), fail_raw: AtomicBool::new(false),
             reads: AtomicUsize::new(0), unreadable: Mutex::new(0..0), fail_layout: AtomicBool::new(false),
@@ -273,6 +282,56 @@ points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "城市", en =
             .observe(visible, self.store.as_ref(), Some(&self.world.kernel)).unwrap();
         let (bridge, store) = (self.bridge.clone(), self.store.clone());
         move |cx| bridge.dispatch_desktop(&desktop, job, store, cx)
+    }
+
+    pub(super) fn hold_card(&self, cx: &mut App, submit: impl FnOnce(&mut App)) -> Job {
+        {
+            let mut desks = self.bridge.desktop.borrow_mut();
+            let state = &mut desks.as_mut().unwrap().state;
+            assert!(!state.writing);
+            state.writing = true;
+        }
+        submit(cx);
+        let visible = self.visible(cx);
+        let mut desks = self.bridge.desktop.borrow_mut();
+        let state = &mut desks.as_mut().unwrap().state;
+        state.writing = false;
+        let job = state.next(&visible, None).unwrap();
+        assert!(matches!(job.edit, super::Edit::Card(_)));
+        job
+    }
+
+    pub(super) fn write_waiting(
+        &self,
+        job: &mut Job,
+        current: &Saved,
+        proposed: &Saved,
+        waiting: impl FnOnce(),
+    ) -> Result<DesktopSave, String> {
+        let store = self.store.as_ref();
+        let kernel = self.bridge.kernel().unwrap();
+        let original = job.original.clone();
+        let (send, entered) = mpsc::channel();
+        *fake::lock(&store.entered) = Some(send);
+        std::thread::scope(|scope| {
+            let (acquired, ready) = mpsc::channel();
+            let (release, wait) = mpsc::channel();
+            let holding = scope.spawn(move || store.kept.edit(|parts| {
+                let locked: Saved = serde_json::from_value(parts["desktop"].clone()).unwrap();
+                acquired.send(locked).unwrap();
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                Ok(())
+            }));
+            assert_eq!(&ready.recv_timeout(Duration::from_secs(5)).unwrap(), current);
+            let writer = scope.spawn(|| job.commit(store, Some(&kernel)));
+            let sent = entered.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(sent, (original, proposed.clone()));
+            waiting();
+            assert!(!writer.is_finished());
+            release.send(()).unwrap();
+            holding.join().unwrap().unwrap();
+            writer.join().unwrap()
+        })
     }
 
     pub(super) fn visible(&self, cx: &App) -> Saved {

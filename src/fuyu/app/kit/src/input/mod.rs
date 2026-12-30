@@ -9,6 +9,7 @@ use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorS
 use crate::{button::Button, control::{Cut, Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use crate::shortcut::{EditorFocus, editor_focus};
+pub use crate::shortcut::picking::{MenuActivity, MenuSample};
 pub use autofocus::Autofocus;
 pub use words::{InputKind, Limits, number_text};
 pub(crate) use words::Past;

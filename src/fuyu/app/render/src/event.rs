@@ -1,16 +1,23 @@
 use std::{collections::{HashMap, HashSet, hash_map::Entry}, sync::Arc};
 
+use app_kit::slider::SlideEvent;
 use fuyu_api::UserAct;
 use gpui::SharedString;
 
 use crate::walk::{Cell, Found};
+
+#[derive(Clone, Copy, Debug)]
+pub enum DriveValue {
+    Form(f64),
+    Slide(SlideEvent),
+}
 
 #[derive(Debug)]
 pub enum Event {
     Act(UserAct),
     Press { act: UserAct, seal: String },
     Rows { list: String, from: u32, to: u32 },
-    Drive { channel: Arc<str>, value: f64, final_value: bool },
+    Drive { channel: Arc<str>, value: DriveValue, final_value: bool },
     Link(String),
 }
 

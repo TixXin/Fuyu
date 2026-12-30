@@ -5,7 +5,7 @@ use app_kit::{Lang, form::{Control, Field, Value as Input}};
 use fuyu_api::{Manifest, PluginRuntime, Point, PointEntry, SettingKind as Kind, SettingsOptions};
 use serde_json::{Value, json};
 
-use super::{check_write, read_entries, settings_pages};
+use super::{Art, check_write, read_entries, settings_pages};
 use crate::{Entry, Source as SettingsSource, spec, tests::{entry, setting, source::{Said, Told}, words}};
 
 fn manifest(id: &str) -> Manifest {
@@ -77,7 +77,7 @@ fn dynamic_choices_and_object_lists_keep_their_json_types() {
     list.extra.insert("item_fields".into(), json!([setting("id", Kind::Text, json!(""))]));
     let mut plugins = [installed(manifest("@demo/n").with_runtime(PluginRuntime::Node).with_settings(vec![multi, list]))];
     plugins[0].status = Status::Running;
-    let mut entries = read_entries(&plugins, |_| Ok(BTreeMap::new()));
+    let mut entries = read_entries(&plugins, &Art::default(), |_| Ok(BTreeMap::new()));
     let query = entries[0].query("choices").unwrap();
     let answer = SettingsOptions { key: "choices".into(), items: vec![json!("a"), json!(2), json!(false)] };
     assert!(entries[0].receive_options(query, answer));
@@ -100,7 +100,7 @@ fn layouts(runtime: PluginRuntime, kind: Kind, default: Value, current: Value) -
     let fields = vec![layout, setting("screen", Kind::Text, json!("A")), setting("locked", Kind::Toggle, json!(false))];
     let mut plugin = installed(manifest("@demo/screens").with_runtime(runtime).with_settings(fields));
     plugin.status = Status::Running;
-    read_entries(&[plugin], |_| Ok(BTreeMap::from([("layout".into(), current.clone())]))).pop().unwrap()
+    read_entries(&[plugin], &Art::default(), |_| Ok(BTreeMap::from([("layout".into(), current.clone())]))).pop().unwrap()
 }
 
 fn answer(entry: &mut Entry, items: Vec<Value>) -> bool {
@@ -266,7 +266,7 @@ fn every_path_must_fit_the_current_declaration_and_system() {
 
 fn check_pages(plugins: &[Plugin], failed: Option<&str>, expected: &[&str]) {
     let mut reads = BTreeSet::new();
-    let entries = read_entries(plugins, |id| {
+    let entries = read_entries(plugins, &Art::default(), |id| {
         assert!(reads.insert(id.to_owned()));
         if Some(id) == failed { Err("unreadable".into()) } else { Ok(BTreeMap::new()) }
     });
@@ -319,7 +319,7 @@ fn a_view_and_its_point_share_the_owner_condition_and_the_point_destination() {
         .with_settings(vec![setting("on", Kind::Toggle, json!(false))]);
     let plugins = [installed(owner), installed(manifest("@demo/target"))];
     check_pages(&plugins, None, &["@demo/owner"]);
-    let entries = read_entries(&plugins, |id| Ok(BTreeMap::from([("on".into(), json!(id == "@demo/owner"))])));
+    let entries = read_entries(&plugins, &Art::default(), |id| Ok(BTreeMap::from([("on".into(), json!(id == "@demo/owner"))])));
     let pages = settings_pages(&entries);
     assert!(pages.contains("@demo/target"));
     assert!(check_write(&plugins, "@demo/target", "on", Some(&json!(true))).is_err());

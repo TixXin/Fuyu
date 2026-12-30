@@ -5,7 +5,7 @@ use super::{Bridge, HOME, Island, Welcome};
 
 impl Bridge {
     pub(crate) fn receive_welcome(&self, card: Welcome, target: Option<WindowHandle<Island>>, cx: &mut App) {
-        let reveal = matches!(card, Welcome::Hello | Welcome::Changes(_)) && self.take_welcome_open();
+        let reveal = matches!(card, Welcome::Hello | Welcome::Fresh { tour: None } | Welcome::Changes(_)) && self.take_welcome_open();
         self.welcome(card, cx);
         if reveal && let Some(target) = target {
             drop(target.update(cx, |island, window, cx| self.open_welcome(island, window, cx)));

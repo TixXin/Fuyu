@@ -24,7 +24,7 @@ pub(super) enum Action {
 }
 
 impl Change {
-    fn runtime(&self) -> Option<Word> {
+    pub(super) fn runtime(&self) -> Option<Word> {
         let Setting::Source((plugin, id), _) = &self.target else { return None };
         let NoticeSourceState::Ready(runtime) = self.from.source_state(plugin, id) else { return None };
         Some(match runtime {
@@ -90,7 +90,13 @@ impl Attempt {
             None | Some(NoticeReceipt::Rejected(_)) => Word::NoticeNotWritten,
             Some(NoticeReceipt::Unknown(_)) => Word::NoticeUnknown,
             Some(NoticeReceipt::Unchanged) => Word::NoticeAlreadySet,
-            Some(NoticeReceipt::Written(_)) if self.change.undo => Word::NoticeRestored,
+            Some(NoticeReceipt::Written(_)) if self.change.undo => {
+                if self.result == Some(Ok(NoticeReceipt::Written(Ok(())))) {
+                    Word::NoticeRestored
+                } else {
+                    Word::NoticeUnverified
+                }
+            }
             Some(NoticeReceipt::Written(_)) if matches!(self.change.target, Setting::Seconds(_)) => Word::NoticeWritten,
             Some(NoticeReceipt::Written(_)) => Word::NoticeWrittenChoice,
         };
@@ -103,7 +109,8 @@ impl Attempt {
         if standalone {
             parts.push(self.headline(lang).to_string());
         }
-        let includes_target = matches!(self.receipt(), Some(NoticeReceipt::Written(_) | NoticeReceipt::Unchanged));
+        let includes_target = matches!(self.receipt(), Some(NoticeReceipt::Written(_) | NoticeReceipt::Unchanged))
+            && !(self.change.undo && matches!(self.result, Some(Err(_))));
         if let Setting::Seconds(wanted) = target {
             let seconds = snapshot.seconds();
             match seconds {
@@ -170,7 +177,7 @@ impl Attempt {
             if seconds {
                 return message;
             }
-            return format!("{} · {message}", self.change.title(snapshot, lang)).into();
+            return format!("{} · {message}", self.change.decision_title(snapshot, lang)).into();
         }
         let title = self.change.title(snapshot, lang);
         format!("{title} · {}", self.headline(lang)).into()
@@ -258,13 +265,17 @@ impl Page {
         &self, key: SharedString, attempt: &Attempt, snapshot: &Snapshot, lang: Lang, detached: bool,
     ) -> Field {
         let (reason, next) = self.choices(&key, attempt, snapshot);
-        let title = attempt.change.title(snapshot, lang);
+        let title = attempt.change.decision_title(snapshot, lang);
         let message = attempt.message(snapshot, lang, true);
-        let keep = match next {
-            Some(Action::Apply | Action::Retry) => Word::NoticeKeepCurrent,
-            _ => Word::Close,
+        let target = &attempt.change.target;
+        let (keep, choice) = match next {
+            Some(Action::Apply | Action::Retry) => (Word::NoticeKeepCurrent, target.current(&snapshot.values).label(lang)),
+            _ if matches!(attempt.receipt(), None | Some(NoticeReceipt::Rejected(_))) => {
+                (Word::Close, format!("{} · {}", Word::NoticeDrop.text(lang), target.label(lang)).into())
+            }
+            _ => (Word::Close, message.clone()),
         };
-        let keep = self.action(&key, Action::Keep, keep, &message, snapshot, lang);
+        let keep = self.action(&key, Action::Keep, keep, &title, &choice, lang);
         let apply = next.map(|action| {
             let word = match action {
                 Action::Apply => Word::NoticeApplyMine,
@@ -272,7 +283,7 @@ impl Page {
                 _ if attempt.change.undo => Word::RetryUndo,
                 _ => Word::RetrySetting,
             };
-            self.action(&key, action, word, &message, snapshot, lang)
+            self.action(&key, action, word, &title, &message, lang)
         });
         let cancel = self.handler(&key, Action::Keep);
         let anchor = self.focus.anchor(&key);
@@ -283,9 +294,9 @@ impl Page {
             let choice = apply.as_ref().map(|button| {
                 if next == Some(Action::Apply) {
                     div().flex_none().w(apply_width(lang, window, cx)).max_w_full()
-                        .child(button().wide(true)).into_any_element()
+                        .child(button(window).wide(true)).into_any_element()
                 } else {
-                    button().into_any_element()
+                    button(window).into_any_element()
                 }
             });
             div()
@@ -295,7 +306,7 @@ impl Page {
                 .aria_label(name.clone())
                 .w_full().flex().gap(Theme::of(cx).space(Size::S))
                 .map(|row| if narrow { row.flex_col().items_start() } else { row.flex_wrap() })
-                .child(keep())
+                .child(keep(window))
                 .children(choice)
                 .capture_key_down(|event, window, cx| {
                     if event.is_held && matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -337,31 +348,48 @@ impl Page {
     }
 
     fn action(
-        &self, key: &SharedString, action: Action, word: Word, message: &str, snapshot: &Snapshot, lang: Lang,
-    ) -> impl Fn() -> Button + use<> {
+        &self, key: &SharedString, action: Action, word: Word, title: &str, details: &SharedString, lang: Lang,
+    ) -> impl Fn(&Window) -> Button + use<> {
         let handler = self.handler(key, action);
-        let revision = if action == Action::Apply {
-            self.revision
-        } else {
-            self.focus.issue(key).map_or(self.revision, |issue| issue.revision)
+        let id = self.action_id(key, action);
+        let id = if word == Word::Close { format!("{id}/close").into() } else { id };
+        let choice = match action {
+            Action::Apply | Action::Retry => self.attempts[key].change.target.label(lang),
+            _ => details.clone(),
         };
-        let id = SharedString::from(format!("{key}/{revision}-{action:?}"));
-        let title = self.attempts[key].change.title(snapshot, lang);
-        let confirm = format!("{} · {title} · {message}", Word::NoticeConfirm.text(lang));
+        let name = SharedString::from(format!("{} · {title} · {choice}", word.text(lang)));
+        let confirm = (action == Action::Apply).then(|| {
+            SharedString::from(format!("{} · {title} · {details}", Word::NoticeConfirm.text(lang)))
+        });
+        let revision = self.revision;
+        let key = key.clone();
         let disabled = self.reading;
-        move || {
+        move |window| {
+            let owner = window.window_handle();
             let handler = Rc::clone(&handler);
             let button = Button::new(id.clone(), word.shared(lang))
-                .name(format!("{} · {title}", word.text(lang)))
+                .name(name.clone())
                 .without_tooltip()
                 .size(Size::S)
                 .disabled(disabled)
-                .on_press(move |window, cx| handler(window, cx));
-            match action {
-                Action::Apply => button.tone(Tone::Warn).confirm(Word::NoticeConfirm.shared(lang))
-                    .confirm_name(confirm.clone()),
-                Action::Retry | Action::Reload => button.tone(Tone::Accent),
-                _ => button,
+                .on_press(move |window, cx| {
+                    if window.window_handle() == owner {
+                        handler(window, cx);
+                    }
+                });
+            if let Some(confirm) = &confirm {
+                let key = key.clone();
+                button.tone(Tone::Warn).confirm(Word::NoticeConfirm.shared(lang))
+                    .confirm_name(confirm.clone())
+                    .on_confirm_escape(move |event, window, cx| {
+                        if window.window_handle() == owner && let Some(view) = window.root::<FreshSettings>().flatten() {
+                            view.update(cx, |this, cx| this.cancelled_notice(&key, revision, event, window, cx));
+                        }
+                    })
+            } else if matches!(action, Action::Retry | Action::Reload) {
+                button.tone(Tone::Accent)
+            } else {
+                button
             }
         }
     }
@@ -385,8 +413,10 @@ impl FreshSettings {
         let page = &self.notices;
         let lang = theme.lang;
         let issue = page.focus.next_issue();
-        let saved = page.attempts.values().find(|attempt| matches!(attempt.result, Some(Ok(_))));
-        let pending = page.attempts.values().find(|attempt| attempt.result.is_none());
+        let saved = page.feedback.as_ref().and_then(|key| page.attempts.get(key))
+            .filter(|attempt| matches!(attempt.result, Some(Ok(_))));
+        let pending = page.saving.iter().max_by_key(|(_, order)| **order)
+            .and_then(|(key, _)| page.attempts.get(key));
         let attempt = issue.and_then(|(key, _)| page.attempts.get(key)).or(pending).or(saved);
         let snapshot = &self.known.notices;
         let message = match attempt {
@@ -396,7 +426,7 @@ impl FreshSettings {
         let also_saved = saved.filter(|_| issue.is_some() && pending.is_none()).map(|saved| saved.status(snapshot, lang));
         let review = issue.map(|(key, count)| {
             let attempt = &page.attempts[key];
-            let title = attempt.change.title(snapshot, lang);
+            let title = attempt.change.decision_title(snapshot, lang);
             let label = if count == 1 && page.choices(key, attempt, snapshot).1.is_none() {
                 Word::PluginDetails.text(lang).to_owned()
             } else if count == 1 {
@@ -407,7 +437,8 @@ impl FreshSettings {
             let revision = page.revision;
             let key = key.clone();
             let view = cx.weak_entity();
-            Button::new("review-notice", label.clone())
+            let target = page.focus.issue(&key).map_or(revision, |issue| issue.revision);
+            Button::new(SharedString::from(format!("review-notice/{key}/{target}")), label.clone())
                 .name(format!("{label} · {title}")).size(Size::S).tone(Tone::Warn)
                 .disabled(page.reading)
                 .on_press(move |window, cx| {
@@ -419,10 +450,12 @@ impl FreshSettings {
                 })
         });
         let next = page.undo.as_ref().filter(|(key, _)| pending.is_none() && page.focus.issue(key).is_none());
+        let mut hint = None;
         let undo = next.map(|(key, change)| {
             let label = match saved {
-                Some(attempt) if attempt.change.undo => Word::UndoMore,
-                Some(attempt) if attempt.result == Some(Ok(NoticeReceipt::Written(Ok(())))) => Word::UndoSetting,
+                Some(attempt) if attempt.result == Some(Ok(NoticeReceipt::Written(Ok(())))) => {
+                    if attempt.change.undo { Word::UndoMore } else { Word::UndoSetting }
+                }
                 _ => Word::UndoLastSave,
             };
             let handler = page.handler(key, Action::Undo);
@@ -431,11 +464,24 @@ impl FreshSettings {
                 Setting::Paused(false) => format!("{} · {}", label.text(lang), Word::NoticeResume.text(lang)),
                 _ => format!("{} · {} · {}", label.text(lang), change.title(snapshot, lang), change.target.label(lang)),
             };
-            Button::undo("undo-notice", label.shared(lang), self.undo_keys(UndoOf::Page, cx)).name(name).disabled(page.reading)
+            if attempt.is_some() && (label != Word::UndoSetting || page.feedback.as_ref() != Some(key)) {
+                hint = Some(match (&change.target, change.runtime()) {
+                    (Setting::Source((plugin, id), _), Some(kind)) => format!(
+                        "{} · {plugin}#{id} · {} → {}",
+                        Word::UndoSetting.text(lang), kind.text(lang), change.target.label(lang)
+                    ).into(),
+                    _ => SharedString::from(name.clone()),
+                });
+            }
+            let id = SharedString::from(format!("undo-notice/{}", page.order));
+            Button::undo(id, label.shared(lang), self.undo_keys(UndoOf::Notice, cx))
+                .name(name).disabled(page.reading)
                 .on_press(move |window, cx| handler(window, cx))
         });
         let tone = if issue.is_some() { Tone::Warn } else { Tone::Dim };
-        let spoken = also_saved.as_ref().map_or_else(|| message.clone(), |saved| format!("{message} · {saved}").into());
+        let cancelled = page.cancellation(snapshot, lang);
+        let status = cancelled.as_ref().map_or(&message, |(_, spoken)| spoken);
+        let spoken = also_saved.as_ref().map_or_else(|| status.clone(), |saved| format!("{status} · {saved}").into());
         let summary_text = issue.and_then(|(key, _)| {
             let attempt = &page.attempts[key];
             let issue = page.focus.issue(key)?;
@@ -452,13 +498,16 @@ impl FreshSettings {
                 Setting::Paused(true) => Word::NoticePauseShort.shared(lang),
                 Setting::Paused(false) => Word::NoticeResumeShort.shared(lang),
                 Setting::Bell(_) => Word::NoticeIslandBell.shared(lang),
+                Setting::Source(..) if snapshot.check(&attempt.change).is_err() => attempt.change.decision_title(snapshot, lang),
                 _ => attempt.change.title(snapshot, lang),
             };
             Some(format!("{item} · {state}").into())
         }).unwrap_or(message);
+        let summary_text = cancelled.map_or(summary_text, |(short, _)| short);
         let summary = div().flex_1().min_w_0().flex().flex_col()
             .child(Text::plain("result", summary_text).size(Size::S).paint(tone).lines(2))
-            .children(also_saved.map(|saved| Text::plain("saved", saved).size(Size::S).paint(Tone::Dim).lines(2)));
+            .children(also_saved.map(|saved| Text::plain("saved", saved).size(Size::S).paint(Tone::Dim).lines(2)))
+            .children(hint.map(|name| Text::plain("next", name).size(Size::S).lines(2)));
         Some(div().id("notice-feedback").role(Role::Status).aria_label(spoken)
             .w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::S))
             .child(page.focus.listen())
@@ -473,11 +522,10 @@ impl FreshSettings {
             return;
         }
         if action == Action::Undo {
-            if !self.notices.pending() && self.notices.focus.issue(key).is_none()
+            if self.notices.undo_stamp().is_some()
                 && let Some((saved, change)) = &self.notices.undo && saved == key
             {
                 let change = change.clone();
-                self.undid(UndoOf::Page);
                 self.save_notice(key.clone(), change, false, window, cx);
             }
             return;

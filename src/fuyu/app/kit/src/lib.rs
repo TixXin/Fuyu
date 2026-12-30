@@ -36,6 +36,7 @@ pub mod popover;
 pub mod preview;
 pub mod progress;
 pub mod rim;
+pub mod roll;
 pub mod screen_pick;
 pub mod select;
 pub mod side_nav;
@@ -76,7 +77,7 @@ mod tween;
 mod words;
 
 pub use arrive::Arrive;
-pub use assets::{Assets, has_icon, icon_names};
+pub use assets::{APP_ICON_ASSET, Assets, has_icon, icon_names};
 pub use control::{Choose, Cut, Draw, Opt, Press, Ring, Tip, monotonic, plain_key};
 pub use drag_out::DragOut;
 pub use live::{Amount, Live, Pace};

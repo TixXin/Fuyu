@@ -45,7 +45,7 @@ impl Restoration {
         }
         let owner = self.owner.clone();
         let revision = self.revision;
-        let mut sheet = lettered(theme)
+        let panel = lettered(theme)
             .id("home-restoration")
             .role(Role::Group)
             .aria_label(Word::Restore.text(self.lang))
@@ -53,27 +53,49 @@ impl Restoration {
             .h(room.1)
             .flex()
             .flex_col()
+            .on_key_down(move |event, window, cx| {
+                let _ = owner.update(cx, |board, cx| board.review_key(revision, event, window, cx));
+            });
+        let mut sheet = div()
+            .id("restore-scroll")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
             .gap(theme.space(Size::S))
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.scroll)
-            .on_key_down(move |event, window, cx| {
-                let _ = owner.update(cx, |board, cx| board.review_key(revision, event, window, cx));
-            })
             .child(self.heading(theme));
+        let mut pinned = None;
         if self.expanded()
             && let State::Ready(plan) = &self.notice.state
         {
-            sheet = sheet
-                .child(self.list(plan, theme))
-                .child(self.actions(plan, theme));
+            sheet = sheet.child(self.list(plan, theme));
+            let pin = self.step == Step::Ask(Choice::Skip)
+                && (room.1 < px(144.)
+                    || self.scroll.bounds_for_item(1).is_some_and(|list| list.size.height > room.1));
+            let actions = self.actions(plan, theme, pin);
+            if pin {
+                sheet = sheet.child(
+                    div()
+                        .flex_none()
+                        .max_w(unit(760.))
+                        .px(theme.space(Size::M))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(Word::SkipPrompt.text(self.lang)),
+                );
+                pinned = Some(actions.py(theme.space(Size::Xs)));
+            } else {
+                sheet = sheet.child(actions);
+            }
         }
-        sheet
+        sheet = sheet
             .when_some(greeting, |sheet, greeting| {
                 sheet.child(div().flex_none().track_focus(&self.greeting).child(greeting))
             })
-            .when_some(board, |sheet, board| sheet.child(self.widgets(board)))
-            .into_any_element()
+            .when_some(board, |sheet, board| sheet.child(self.widgets(board)));
+        panel.child(sheet).children(pinned).into_any_element()
     }
 
     fn widgets(&self, board: AnyElement) -> Div {
@@ -241,7 +263,7 @@ impl Restoration {
             })
     }
 
-    fn actions(&self, plan: &Plan, theme: &Theme) -> Div {
+    fn actions(&self, plan: &Plan, theme: &Theme, pinned: bool) -> Div {
         let lang = self.lang;
         let count = plan.items.len();
         let mut footer = div()
@@ -266,13 +288,17 @@ impl Restoration {
                     Word::ConfirmRestore,
                 ),
             };
-            footer = footer.child(div().font_weight(FontWeight::SEMIBOLD).child(question));
+            if !pinned {
+                footer = footer.child(div().font_weight(FontWeight::SEMIBOLD).child(question.clone()));
+            }
+            let button = |press, word: Word| {
+                self.button(press, word.text(lang)).when(choice == Choice::Skip, |button| {
+                    button.explain(question.clone()).without_tooltip()
+                })
+            };
             (
-                Some(self.button(Press::Cancel, Word::Cancel.text(lang))),
-                Some(
-                    self.button(Press::Confirm, confirm.text(lang))
-                        .style(ButtonStyle::Primary),
-                ),
+                Some(button(Press::Cancel, Word::Cancel)),
+                Some(button(Press::Confirm, confirm).style(ButtonStyle::Primary)),
             )
         } else {
             let install = (count > 0 && self.notice.confirm.is_some()).then(|| {

@@ -6,6 +6,8 @@ use serde_json::json;
 
 use crate::support::{Seen, act, secondary_alt, set, show};
 
+mod purpose;
+
 fn type_in(cx: &mut VisualTestContext, name: &str, words: &str) {
     cx.press(Role::MultilineTextInput, name);
     cx.simulate_input(words);

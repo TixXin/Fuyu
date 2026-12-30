@@ -1,6 +1,11 @@
+mod cover;
+mod header_blank;
 mod outside;
 
+pub(super) use header_blank::HeaderPress;
 pub(super) use outside::OutsidePresses;
+
+use std::rc::Rc;
 
 use app_kit::DragOut;
 use app_shell_core::{
@@ -9,7 +14,6 @@ use app_shell_core::{
         desk::Wishes,
     },
     open::{
-        blank::BlankClick,
         collapse::{Leaving, Trigger},
         focus::{DWELL_MS, FocusMove, Pointer},
         session::{Change, OpenedBy},
@@ -18,7 +22,7 @@ use app_shell_core::{
 };
 use app_shell_native::{Panel, Reason};
 use futures::channel::oneshot;
-use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Task, Window, px};
+use gpui::{Context, Pixels, Point, ScrollHandle, SharedString, Task, Window, px};
 
 use super::{Face, Island, now, trail::{Drawn, Slot, TrailRoute}};
 use crate::{NotBack, TrailReply, back, drag::is_beyond, host::Deed, panel::Pulse};
@@ -84,6 +88,12 @@ impl Island {
     }
 
     pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.away.redraw_hidden) && self.relay != Some(window.window_handle()) {
+            self.release_keyboard(window, cx);
+            self.interrupt_page_gestures(now(cx));
+            self.redraw_hidden(window, cx);
+        }
+        self.track_pause(window, cx);
         self.look_where(cx);
         self.present_notice(window, cx);
         self.lights.tick(&self.desk, &self.reminders.settings, now(cx));
@@ -133,6 +143,8 @@ impl Island {
         if !self.lets_open(by) {
             return;
         }
+        let asked = matches!(by, OpenedBy::Click | OpenedBy::Shortcut);
+        if asked { self.cancel_mount_focus(); }
         self.take_over_panel();
         if let Some(page) = page
             && self.host.opens_beside(page, by != OpenedBy::Plugin, cx)
@@ -147,8 +159,8 @@ impl Island {
         } else if let Some(page) = page {
             self.go(page, window, cx);
         }
-        if by != OpenedBy::Hover && by != OpenedBy::Plugin {
-            self.move_keyboard(Reason::Asked, window, cx);
+        if asked {
+            self.focus_opening(page, window, cx);
         }
         self.changed(window, cx);
     }
@@ -167,7 +179,9 @@ impl Island {
 
     pub fn open_beside(&mut self, plugin: &str, cx: &mut Context<Self>) -> bool {
         let page = self.page_of(plugin);
-        page.is_some_and(|page| self.host.opens_beside(&page, true, cx))
+        let opened = page.is_some_and(|page| self.host.opens_beside(&page, true, cx));
+        if opened { self.cancel_mount_focus(); }
+        opened
     }
 
     pub fn open_page_of(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -224,7 +238,7 @@ impl Island {
         .page(&book)
         .map(|page| SharedString::from(page.to_owned()));
         self.active = chosen.filter(|key| self.entry(key).is_some());
-        self.lines.looked(now(cx));
+        self.opened_line(window, cx);
         self.turned = false;
         self.pulse = None;
         self.forget_arrows();
@@ -235,6 +249,7 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_mount_focus();
         self.locked = false;
         self.outside.page_ended();
         self.pace.turned(false, now(cx));
@@ -344,6 +359,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_hidden() {
+            return;
+        }
         if DragOut::is_on(cx) || (self.away.pressing && cx.has_active_drag()) {
             self.spot = spot;
             self.away.carrying = true;
@@ -390,7 +408,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.put.is_dragging() || self.resizing() {
+        if self.is_hidden() || self.put.is_dragging() || self.resizing() {
             return;
         }
         self.track_grip(spot, cx);
@@ -525,6 +543,9 @@ impl Island {
     }
 
     fn ask_keyboard(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_hidden() || self.waiting_for_mount() {
+            return;
+        }
         let Some(seat) = &self.seat else {
             return;
         };
@@ -536,7 +557,11 @@ impl Island {
             Ask::Again => Reason::Asked,
         };
         let (answer, answered) = oneshot::channel();
+        let live = Rc::downgrade(&self.live);
         seat.panel.soon(move |panel| {
+            if live.upgrade().is_none() {
+                return;
+            }
             if answer.send(panel.take_keyboard(why)).is_err() {
                 panel.give_back_keyboard(why);
             }
@@ -587,11 +612,18 @@ impl Island {
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_press_window(window.window_handle()) {
+            return;
+        }
         self.cancel_trail();
-        if self.is_hidden() || self.back_one_layer(window, cx) {
+        if self.dismiss_overlay(window, cx) {
             return;
         }
         if self.is_open() {
+            let Some(body) = self.current_panel_body() else { return };
+            if body && self.back_from_page(cx) {
+                return;
+            }
             if self.collapse_rules().on_blur() {
                 self.fold(window, cx);
             }
@@ -605,54 +637,36 @@ impl Island {
     }
 
     pub(super) fn pressed_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.defer_in(window, |island, window, cx| {
-            if island.is_open() {
-                island.move_keyboard(Reason::Asked, window, cx);
+        let live = Rc::downgrade(&self.live);
+        cx.defer_in(window, move |island, window, cx| {
+            if !island.is_hidden() && island.is_open() && live.ptr_eq(&Rc::downgrade(&island.live)) {
+                island.focus_opening(None, window, cx);
             }
         });
     }
 
     pub(crate) fn bar_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.locked_shut() {
+        if !self.is_hidden() && !self.locked_shut() {
             self.unfold(OpenedBy::Click, window, cx);
         }
     }
 
-    pub(crate) fn header_down(
-        &mut self,
-        event: &MouseDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.popups.is_open() {
-            self.hand_down(event, window, cx);
-        }
-    }
-
-    pub(crate) fn header_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.put.was_dragged() || self.resize.released {
-            return;
-        }
-        let mut presses = std::mem::take(&mut self.presses);
-        let click = presses.blank_click(true, || self.back_one_layer(window, cx));
-        self.presses = presses;
-        if click == BlankClick::Collapses && !self.locked && self.collapse_rules().on_blank_click() {
-            self.fold(window, cx);
-        }
-    }
-
-    pub(crate) fn trail_pressed(
+    pub(super) fn perform_trail(
         &mut self,
         drawn: &Drawn,
+        keyboard: Option<&gpui::FocusHandle>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !self.current_trail(drawn, window, cx) {
             return;
         }
+        let mut restore = None;
         let page = match &drawn.route {
             TrailRoute::Rejected if drawn.local() => {
-                self.host.toggle_notices(cx);
+                let Some(original) = drawn.manual_pause() else { return };
+                self.apply_pause(original, window, cx);
+                restore = keyboard;
                 None
             }
             TrailRoute::Rejected => return,
@@ -662,7 +676,10 @@ impl Island {
             }
             TrailRoute::Bound(target) => match self.host.try_trail(target, cx) {
                 TrailReply::Rejected => return,
-                TrailReply::Accepted => None,
+                TrailReply::Accepted => {
+                    restore = keyboard;
+                    None
+                }
                 TrailReply::Open(page) => {
                     if target.page() != Some(&page) || !self.current_trail(drawn, window, cx) {
                         return;
@@ -683,14 +700,14 @@ impl Island {
             }
         }
         if more && !self.is_open() {
-            self.listing = false;
-            self.changed(window, cx);
+            self.close_more(restore, window, cx);
         }
     }
 
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.resize.plugin_stopped(plugin);
         if self.active_entry().is_some_and(|page| page.plugin == plugin) {
+            self.cancel_mount_focus();
             self.outside.page_ended();
             self.cancel_page_waits();
         }
@@ -712,6 +729,8 @@ impl Island {
     }
 
     pub fn set_quiet(&mut self, quiet: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.reminders.pause.invalidate_read();
+        self.reminders.settings.paused = quiet;
         self.away.paused = quiet;
         self.look_where(cx);
         self.changed(window, cx);

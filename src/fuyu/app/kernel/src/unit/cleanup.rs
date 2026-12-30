@@ -10,7 +10,7 @@ impl Unit {
     pub(super) async fn end_run(&mut self, by_itself: bool) {
         if let Some(package) = &self.package {
             let mut launched = lock(&self.shared.launched);
-            if launched.get(&self.id).is_some_and(|run| std::sync::Arc::ptr_eq(package, &run.package)) {
+            if launched.get(&self.id).is_some_and(|run| run.matches(&self.status, self.run, package)) {
                 launched.remove(&self.id);
             }
         }
@@ -50,7 +50,7 @@ impl Unit {
             }
         }
         self.queue
-            .retain(|queued| !matches!(queued, Queued::Raw(_)));
+            .retain(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_)));
         if let Some(copy) = copy {
             copy.stopped().await;
             self.shared.runner.wait_stopped(&self.id).await;
@@ -96,6 +96,7 @@ impl Unit {
 
     pub(super) async fn off(&mut self, why: Option<Why>) -> Result<(), String> {
         self.phase = Phase::Off;
+        lock(&self.shared.book).expire_key_edits(self.package.as_ref(), &self.tx, &self.status);
         self.shared.hub.leave(&self.id);
         self.memory = None;
         self.memory_before = None;
@@ -106,6 +107,7 @@ impl Unit {
             queued.refuse(&not_ready(&self.id, "is off"));
         }
         self.clear_board(u64::MAX, &|_| false);
+        self.shared.record_hunt_stop(&self.id, &self.tx, why.as_ref());
         let result = self.release(why.clone()).await;
         self.shared.put_back_soon(&self.id, Undo::after(why.as_ref()));
         result
@@ -121,9 +123,16 @@ impl Unit {
         }
         self.releases = Some(steps);
         match &result {
-            Ok(()) => self.show(Status::Off { why }),
+            Ok(()) => {
+                let paused = matches!(why, Some(Why::Paused));
+                self.show(Status::Off { why });
+                if paused {
+                    self.shared.hunt_released(&self.id, &self.tx);
+                }
+            }
             Err(error) => self.show(Status::Broken { why: error.clone() }),
         }
+        lock(&self.shared.book).expire_key_edits(self.package.as_ref(), &self.tx, &self.status);
         result
     }
 }

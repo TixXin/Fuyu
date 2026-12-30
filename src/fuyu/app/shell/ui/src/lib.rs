@@ -31,6 +31,7 @@ pub use bar::{BarFrame, BarLayout};
 pub use covers::{CoverScreen, Covers, CoversEvent, Longs};
 pub use drag::{DisplayMoveError, Ground};
 pub use host::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
+pub use host::BannerReading;
 pub use host::CardKeyTarget;
 pub use host::{CardKeyChanges, CardKeyStatus};
 pub use host::{CenterEntry, Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};

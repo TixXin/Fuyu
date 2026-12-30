@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{AppContext, Context, Window};
 
-use super::FreshSettings;
+use super::{FreshSettings, try_update::TryUpdate};
 use crate::{Standing, pages::PERMISSIONS, permissions};
 
 impl FreshSettings {
@@ -10,7 +10,7 @@ impl FreshSettings {
         let source = Arc::clone(&self.source);
         cx.spawn_in(window, async move |this, cx| {
             let Some(now) = cx.background_spawn(async move { source.slow_permissions() }).await else { return };
-            let _ = this.update_in(cx, |this, window, cx| {
+            this.try_update_in(cx, |this, window, cx| {
                 if request == this.reading.get() {
                     this.show_permissions(permissions::heard(now), window, cx);
                 }
@@ -24,7 +24,7 @@ impl FreshSettings {
         let (source, request) = (Arc::clone(&self.source), self.reading.get());
         cx.spawn_in(window, async move |this, cx| {
             let now = cx.background_spawn(async move { source.slow_permissions() }).await;
-            let _ = this.update_in(cx, |this, window, cx| match now {
+            this.try_update_in(cx, |this, window, cx| match now {
                 Some(now) if request == this.reading.get() => this.show_permissions(permissions::heard(now), window, cx),
                 Some(_) => {}
                 None => this.reload(cx),
@@ -40,7 +40,7 @@ impl FreshSettings {
         if self.at == PERMISSIONS {
             self.fill(window, cx);
         }
-        self.panels.look_again(&self.known, cx);
+        self.panels.look_again(cx);
         cx.notify();
     }
 }

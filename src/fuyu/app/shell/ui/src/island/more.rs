@@ -1,9 +1,11 @@
 mod activate;
+mod focus;
 mod rows;
 
 use std::rc::Rc;
 
 use activate::{Display, Visibility};
+pub(super) use focus::ReturnFocus;
 pub(super) use rows::Rows;
 use app_kit::{Size, Theme, unit};
 use gpui::{
@@ -12,7 +14,7 @@ use gpui::{
     Styled, Window, list, prelude::FluentBuilder, px,
 };
 
-use super::{Face, Island, trail::Drawn};
+use super::{Face, Island, trail::{Drawn, TrailRoute}};
 use crate::{banner::below_notch, host::TrailEntry, letters::lettered, words::Word};
 
 const ROW: f32 = 34.0;
@@ -28,6 +30,14 @@ struct Layout {
 }
 
 pub(super) use super::trail::Press;
+
+fn actionable(target: &Drawn) -> bool {
+    match &target.route {
+        TrailRoute::Bound(bound) => bound.id().interactive(),
+        TrailRoute::Legacy => true,
+        TrailRoute::Rejected => target.local() && target.manual_pause().is_some(),
+    }
+}
 
 struct Cursor {
     focus: FocusHandle,
@@ -45,7 +55,6 @@ pub(super) struct More {
     rows: Rc<Rows>,
     scroll: ListState,
     cursor: Option<Entity<Cursor>>,
-    before: Option<FocusHandle>,
 }
 
 impl More {
@@ -66,7 +75,6 @@ impl More {
         window: &mut Window,
         cx: &mut App,
     ) -> Self {
-        let before = window.focused(cx);
         let cursor = cx.new(|cx: &mut Context<Cursor>| {
             let focus = cx.focus_handle().tab_stop(true);
             cx.on_blur(&focus, window, |cursor, _, _| cursor.pressed = None)
@@ -101,7 +109,7 @@ impl More {
                 cursor.pressed = None;
             }));
         });
-        Self { layout, rows, scroll, cursor: Some(cursor), before }
+        Self { layout, rows, scroll, cursor: Some(cursor) }
     }
 
     fn sync(&mut self, island: &Island, layout: Layout, cx: &mut App) {
@@ -179,6 +187,7 @@ impl More {
                             self.reveal(cursor);
                             return None;
                         }
+                        Visibility::Whole if !actionable(&cursor.current) => return None,
                         Visibility::Whole => {}
                     }
                     let source = if key == "enter" { Press::Enter } else { Press::Space };
@@ -223,13 +232,8 @@ impl More {
             return;
         }
         self.cancel_press(cx);
-        island.listing = false;
-        island.changed(window, cx);
-        if let Some(before) = self.before.clone().filter(|_| window.is_window_active()) {
-            cx.on_next_frame(window, move |island, window, cx| {
-                island.restore_more(before, window, cx);
-            });
-        }
+        let focus = self.cursor.as_ref().map(|cursor| cursor.read(cx).focus.clone());
+        island.close_more(focus.as_ref(), window, cx);
     }
 }
 
@@ -257,25 +261,14 @@ impl Island {
         }
         self.session.stand_down();
         self.leaving = None;
-        self.peek.item_spots.borrow_mut().input.more = Default::default();
+        let focus = ReturnFocus::new(self, window, cx);
+        {
+            let mut spots = self.peek.item_spots.borrow_mut();
+            spots.input.more = Default::default();
+            spots.input.more_focus = focus;
+        }
         self.listing = true;
         self.changed(window, cx);
-    }
-
-    fn restore_more(&self, before: FocusHandle, window: &mut Window, cx: &mut Context<Self>) {
-        if !window.is_window_active()
-            || self.wanted_face() != Face::Bar
-            || self.plan.more.is_empty()
-            || !self.can_list_more()
-            || self.window.get() != Some(window.window_handle())
-        {
-            return;
-        }
-        if before.is_rendered(window) {
-            window.focus(&before, cx);
-        } else if self.face == Face::Card || self.moving(super::now(cx), cx) {
-            cx.on_next_frame(window, move |island, window, cx| island.restore_more(before, window, cx));
-        }
     }
 
     fn more_entry(&self, at: usize) -> Option<&TrailEntry> {
@@ -323,6 +316,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<More> {
+        self.follow_more_focus(window, cx);
         if self.listing && !self.lists_more() {
             self.listing = false;
             cx.defer_in(window, Self::changed);
@@ -339,7 +333,6 @@ impl Island {
             if !self.listing {
                 let more = held.as_mut()?;
                 more.cursor = None;
-                more.before = None;
                 return Some(more.clone());
             }
             let layout = self.more_layout(window, &Self::theme(cx));
@@ -348,13 +341,7 @@ impl Island {
             } else {
                 let rows = Rc::new(Rows::new(self));
                 let first = rows.target(0)?.clone();
-                let mut more = More::new(rows, first, self.plan.more.len(), layout, window, cx);
-                if let Some(old) = held.as_ref()
-                    && old.cursor.as_ref().is_some_and(|c| c.read(cx).focus.is_focused(window))
-                {
-                    more.before = old.before.clone();
-                }
-                *held = Some(more);
+                *held = Some(More::new(rows, first, self.plan.more.len(), layout, window, cx));
             }
             self.peek.item_spots.borrow_mut().input.more = Rc::downgrade(&held.as_ref()?.rows);
             held.clone()

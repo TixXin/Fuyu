@@ -1,7 +1,10 @@
+mod decision;
 mod editor;
 mod feedback;
 mod focus;
+mod history;
 mod receipt;
+mod reopen;
 mod selection;
 mod setting;
 mod sources;
@@ -22,13 +25,13 @@ pub(super) use self::setting::{BELL, MODE, PAUSED, SECONDS, SOURCE};
 use self::receipt::{Issue, Outcome};
 use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::{FreshSettings, pages};
-use crate::{NoticeReceipt, NoticeSave, NoticeSaveError, NoticeSeconds, NoticeSnapshot, NoticeSourceState, NoticeValue,
+use crate::{NoticeReceipt, NoticeSaveError, NoticeSeconds, NoticeSnapshot, NoticeSourceState, NoticeValue,
     Offer, Source, Word};
 
 const RELOAD: &str = "notices/reload";
 const RESOLVE: &str = "resolve/";
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Snapshot {
     values: Notices,
     error: Option<String>,
@@ -260,9 +263,15 @@ struct Attempt {
 pub(super) struct Page {
     attempts: BTreeMap<SharedString, Attempt>,
     checking: BTreeMap<SharedString, u64>,
-    undo: Option<(SharedString, Change)>,
-    older: Vec<(SharedString, Change)>,
+    checked_through: u64,
+    saving: BTreeMap<SharedString, u64>,
+    latest: u64,
+    feedback: Option<SharedString>,
+    undo: Option<history::Record>,
+    order: u64,
+    older: Vec<(u64, history::Record)>,
     focus: focus::Attention,
+    cancelled: Option<decision::Cancelled>,
     revision: u64,
     reading: bool,
 }
@@ -281,41 +290,23 @@ impl Page {
         self.reconcile(snapshot);
     }
 
-    fn push_older(&mut self, prior: (SharedString, Change)) {
-        if self.older.len() >= super::undo::MOST {
-            let excess = self.older.len() + 1 - super::undo::MOST;
-            self.older.drain(0..excess);
-        }
-        self.older.push(prior);
-    }
-
     fn reconcile(&mut self, snapshot: &Snapshot) {
         self.revision += 1;
-        if snapshot.problem().is_some() {
-            if let Some(prior) = self.undo.take() {
-                self.push_older(prior);
-            }
-            return;
-        }
-        let stands = |(_, change): &(SharedString, Change)| change.same_original(snapshot);
-        self.undo = self.undo.take().filter(stands);
-        while self.undo.is_none() && let Some(prior) = self.older.pop() {
-            self.undo = Some(prior).filter(stands);
-        }
+        self.refresh_undo(snapshot);
+        let readable = snapshot.problem().is_none();
         for (key, attempt) in &mut self.attempts {
-            if let Some(Ok(receipt)) = attempt.result && !attempt.change.applied(snapshot) {
+            if attempt.result == Some(Err(Issue::SelectionChanged))
+                && let Err(reason) = snapshot.check(&attempt.change)
+            {
+                attempt.result = Some(Err(Issue::Blocked(reason)));
+            }
+            if readable && let Some(Ok(receipt)) = attempt.result && !attempt.change.applied(snapshot)
+            {
+                self.checking.remove(key);
                 attempt.result = Some(Err(Issue::Reported(receipt)));
                 self.focus.failed(key, self.revision);
             }
         }
-    }
-
-    fn received(&mut self, key: &SharedString, selection: Result<NoticeSave, NoticeSaveError>, snapshot: &Snapshot) {
-        let result = match selection {
-            Ok(NoticeSave::Unchanged) => Ok(NoticeReceipt::Unchanged),
-            _ => Err(Issue::SelectionChanged),
-        };
-        self.finish(key, result, snapshot);
     }
 
     fn finish(&mut self, key: &SharedString, result: Outcome, snapshot: &Snapshot) {
@@ -323,33 +314,34 @@ impl Page {
         if attempt.result.is_some() {
             return;
         }
+        let request = self.saving.remove(key);
+        let stamp = request.unwrap_or(self.order + 1);
         self.focus.forget(key);
         if result.is_err() {
             self.focus.failed(key, self.revision);
         }
-        let change = &attempt.change;
         attempt.result = Some(result);
-        if result == Ok(NoticeReceipt::Written(Ok(()))) && let Some(after) = &snapshot.raw {
-            if change.undo {
-                self.undo = None;
-            } else {
-                let next = (key.clone(), Change { from: Arc::clone(after), target: change.original(), undo: true });
-                if let Some(prior) = self.undo.replace(next) {
-                    self.push_older(prior);
-                }
-            }
-        } else if !attempt.can_retry(snapshot) {
-            self.undo = self.undo.take().filter(|(saved, _)| saved != key);
-            self.older.retain(|(saved, _)| saved != key);
+        if result == Ok(NoticeReceipt::Written(Ok(()))) && attempt.change.applied(snapshot)
+            && let Some(after) = &snapshot.raw
+        {
+            let change = attempt.change.clone();
+            self.record(stamp, key, &change, after);
+        } else if attempt.change.undo && !attempt.can_retry(snapshot) {
+            let change = attempt.change.clone();
+            self.retire(key, &change);
         }
         if result.is_ok() {
-            self.attempts.retain(|other, attempt| key == other || !matches!(attempt.result, Some(Ok(_))));
+            if request.is_none_or(|stamp| stamp >= self.latest) {
+                self.feedback = Some(key.clone());
+                self.attempts.retain(|other, attempt| key == other || !matches!(attempt.result, Some(Ok(_))));
+            } else {
+                self.attempts.remove(key);
+            }
+        }
+        if let Some(stamp) = request {
+            self.latest = self.latest.max(stamp);
         }
         self.reconcile(snapshot);
-    }
-
-    pub(super) fn has_undo(&self) -> bool {
-        self.pending() || self.undo.is_some()
     }
 
     fn pending(&self) -> bool {
@@ -420,27 +412,51 @@ impl FreshSettings {
         self.notices.focus.forget(&key);
         let attempt = Attempt { change: change.clone(), result: None, confirmed };
         self.notices.revision += 1;
-        self.notices.attempts.insert(key.clone(), attempt);
+        let previous = self.notices.attempts.insert(key.clone(), attempt);
         if let Err(reason) = self.known.notices.check(&change) {
             self.watch_notice(&key, window, cx);
             self.notices.finish(&key, Err(Issue::Blocked(reason)), &self.known.notices);
             self.show_notice(&key, window, cx);
             return;
         }
+        let edit = change.target.edit();
+        let request = self.issues.as_ref().and_then(|review| {
+            if !matches!(change.target, Setting::Paused(_) | Setting::Mode(_) | Setting::Seconds(_)) {
+                return None;
+            }
+            let action = change.action(previous.as_ref(), confirmed);
+            review.notice_owner().begin_notice(&change.from, &edit, action)
+        });
+        let id = request.as_ref().map(crate::NoticeRequest::id);
+        let stamp = self.next_undo_stamp();
+        self.notices.saving.insert(key.clone(), stamp);
         self.changes += 1;
         self.watch_notice(&key, window, cx);
         self.fill(window, cx);
         self.save(
-            move |source| change.run(source),
+            move |source| change.run_tracked(source, &edit, request),
             move |this, (result, latest), window, cx| {
-                this.notices.finish(&key, result, &latest);
-                this.known.notices = latest;
+                if this.notices.saving.get(&key) != Some(&stamp) {
+                    return;
+                }
+                if let Some(id) = &id && !this.issues.as_ref().is_some_and(|review| review.owns_notice(id, &key)) {
+                    this.notices.discard_reply(&key);
+                    if pages::is_notices(&this.at) {
+                        this.fill(window, cx);
+                    }
+                    cx.notify();
+                    return;
+                }
+                if stamp > this.notices.latest {
+                    this.known.notices = latest;
+                }
+                this.notices.finish(&key, result, &this.known.notices);
                 if pages::is_notices(&this.at) {
                     this.show_notice(&key, window, cx);
                 } else {
                     this.notices.focus.cancel();
                 }
-                this.panels.look_again(&this.known, cx);
+                this.panels.look_again(cx);
             },
             window,
             cx,

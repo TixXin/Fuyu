@@ -1,4 +1,5 @@
 mod query;
+mod revision;
 mod search;
 #[cfg(test)]
 mod tests;
@@ -12,10 +13,10 @@ use std::{
 
 use app_kernel::Kernel;
 use app_kit::form::{Form, FormAction, FormSearched, Request};
-use fuyu_api::{BoxFuture, Failure, SettingsOptions, SettingsQuery};
 use gpui::{App, Context, Entity, SharedString, Subscription, Task, WeakEntity, Window, WindowId};
 
 use self::query::{Observed, Query, Source, Wait};
+pub(crate) use self::revision::Revision;
 use crate::{Entry, spec};
 
 type Read<V> = for<'a> fn(&'a mut V, &Window) -> Option<OptionForm<'a>>;
@@ -49,7 +50,8 @@ struct State {
     form: WeakEntity<Form>,
     source: RefCell<Option<Rc<Source>>>,
     jobs: RefCell<HashMap<SharedString, Job>>,
-    typing: RefCell<Option<Task<()>>>,
+    typing: RefCell<Option<search::Search>>,
+    watches: revision::Watches,
     before_write: RefCell<Vec<Observed>>,
     check_write: Cell<bool>,
     writes: Cell<usize>,
@@ -70,6 +72,7 @@ impl OptionLoad {
         let state = Rc::new(State {
             owner: window.window_handle().window_id(), form: form.downgrade(),
             source: RefCell::default(), jobs: RefCell::default(), typing: RefCell::default(),
+            watches: revision::Watches::default(),
             before_write: RefCell::default(), check_write: Cell::new(false),
             writes: Cell::new(0), failed: Cell::new(false), closed: Cell::new(false),
         });
@@ -84,17 +87,22 @@ impl OptionLoad {
             let Some(now) = read(this, window).filter(|now| {
                 now.form.entity_id() == form.entity_id() && now.entry.plugin == plugin
             }) else {
+                active.watches.review(None);
                 form.update(cx, |form, cx| form.retry(key, cx));
                 return;
             };
             if !active.join(form, key, *request, cx) { return; }
             if !now.installed {
+                active.watches.review(None);
                 active.finish(key, cx);
                 return;
             }
             if now.entry.suggests(field) {
                 let name = spec::key(plugin, field);
-                form.update(cx, |form, cx| form.suggests(name, cx));
+                form.update(cx, |form, cx| {
+                    form.suggests(name.clone(), cx);
+                    form.set_matches(name, SharedString::default(), Vec::new(), cx);
+                });
             }
             active.check_dependencies(now.entry);
             let Some(source) = active.ready() else {
@@ -116,10 +124,14 @@ impl OptionLoad {
                 let _ = this.update_in(cx, |this, window, cx| {
                     if !active.current(&name, ticket, &source, window, cx) { return; }
                     let Some(now) = read(this, window).filter(|now| now.form.entity_id() == active.form.entity_id()) else {
+                        active.watches.review(None);
                         active.retry(false, cx);
                         return;
                     };
                     let changed = now.installed && query.receive(now.entry, &source, answer);
+                    if !now.installed || changed {
+                        active.watches.review(now.installed.then_some(&*now.entry));
+                    }
                     active.finish(&name, cx);
                     if changed {
                         refresh(this, window, cx);
@@ -143,6 +155,10 @@ impl OptionLoad {
         let resized = cx.observe_window_bounds(window, move |this, window, cx| {
             watch.check_page(this, read, window, cx);
         });
+        let watch = state.clone();
+        let activation = cx.observe_window_activation(window, move |_, window, _| {
+            if !window.is_window_active() { watch.typing.take(); }
+        });
         let closing = state.clone();
         let closed = cx.on_window_closed(move |_, id| {
             if closing.owner == id { closing.close(); }
@@ -152,7 +168,7 @@ impl OptionLoad {
             closing.close();
             async {}
         });
-        Self { state, _heard: vec![load, searched, changed, resized, closed, quit] }
+        Self { state, _heard: vec![load, searched, changed, resized, activation, closed, quit] }
     }
 
     pub fn window_id(&self) -> WindowId {
@@ -160,19 +176,16 @@ impl OptionLoad {
     }
 
     pub fn connect_kernel(&self, kernel: Arc<Kernel>, cx: &mut App) {
-        self.connect(Some(kernel.clone()), move |plugin, query| kernel.settings_options(plugin, query), cx);
+        if matches!(self.state.source.borrow().as_deref(), Some(Source::Kernel(old)) if Arc::ptr_eq(old, &kernel)) {
+            return;
+        }
+        self.connect(Source::Kernel(kernel), cx);
     }
 
-    pub(crate) fn connect(
-        &self, kernel: Option<Arc<Kernel>>,
-        ask: impl Fn(String, SettingsQuery) -> BoxFuture<'static, Result<SettingsOptions, Failure>> + 'static,
-        cx: &mut App,
-    ) {
+    fn connect(&self, source: Source, cx: &mut App) {
         if self.state.closed.get() { return; }
-        if let Some(previous) = self.state.source.borrow().as_ref()
-            && let (Some(old), Some(next)) = (&previous.kernel, &kernel)
-            && Arc::ptr_eq(old, next) { return; }
-        self.state.source.replace(Some(Rc::new(Source { kernel, ask: Box::new(ask) })));
+        self.cancel_removals();
+        self.state.source.replace(Some(Rc::new(source)));
         self.state.forget_write();
         self.state.retry(false, cx);
     }
@@ -194,18 +207,25 @@ impl OptionLoad {
             self.state.check_write.set(true);
         } else {
             self.state.failed.set(true);
+            self.cancel_search();
             self.state.forget_write();
         }
         if self.state.ready().is_some() { self.state.retry(true, cx); }
     }
 
     pub fn reloaded(&self, cx: &mut App) {
+        self.cancel_removals();
         self.state.failed.set(false);
         self.state.forget_write();
         self.state.retry(false, cx);
     }
 
+    pub(crate) fn cancel_search(&self) {
+        self.state.typing.take();
+    }
+
     pub fn cancel(&self, cx: &mut App) {
+        self.cancel_removals();
         self.state.forget_write();
         self.state.retry(false, cx);
     }
@@ -231,12 +251,16 @@ impl State {
     fn join(self: &Rc<Self>, form: &Entity<Form>, key: &SharedString, request: Request, cx: &mut App) -> bool {
         if let Some(job) = self.jobs.borrow_mut().get_mut(key) {
             if job.request == request { return false; }
+            self.leave_search(key);
             *job = Job { request, deferred: true, pending: None };
             return true;
         }
         let (active, name) = (Rc::downgrade(self), key.clone());
         let joined = form.update(cx, |form, _| form.on_leave(key, request, move || {
-            if let Some(active) = active.upgrade() { active.jobs.borrow_mut().remove(&name); }
+            if let Some(active) = active.upgrade() {
+                active.leave_search(&name);
+                active.jobs.borrow_mut().remove(&name);
+            }
         }));
         if joined {
             self.jobs.borrow_mut().insert(key.clone(), Job { request, deferred: true, pending: None });
@@ -260,6 +284,7 @@ impl State {
     }
 
     fn retry(&self, deferred_only: bool, cx: &mut App) {
+        if !deferred_only { self.typing.take(); }
         let keys: Vec<_> = self.jobs.borrow().iter()
             .filter(|(_, job)| !deferred_only || job.deferred)
             .map(|(key, _)| key.clone()).collect();
@@ -288,19 +313,23 @@ impl State {
     }
 
     fn check_page<V>(&self, this: &mut V, read: Read<V>, window: &Window, cx: &mut App) {
-        if self.jobs.borrow().is_empty() && !self.check_write.get() { return; }
+        if self.jobs.borrow().is_empty() && !self.check_write.get() && self.watches.is_empty() { return; }
         let Some(now) = read(this, window).filter(|now| now.form.entity_id() == self.form.entity_id()) else {
+            self.watches.review(None);
             self.forget_write();
             self.retry(false, cx);
             return;
         };
+        self.watches.review(now.installed.then_some(&*now.entry));
         if now.installed && self.check_write.get() { self.check_dependencies(now.entry); }
+        self.check_search(&now, window, cx);
         if !self.jobs.borrow().keys().all(|key| parts(key).is_some_and(|(plugin, _)| plugin == now.entry.plugin)) {
             self.retry(false, cx);
         }
     }
 
     fn close(&self) {
+        self.watches.review(None);
         self.closed.set(true);
         self.jobs.borrow_mut().clear();
         self.typing.take();

@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use super::{
-    Card, Feature, Switch, TrayCard,
+    DrawnCard, Feature, Switch, TrayCard,
     draw::icon,
     words::{Word, open_page, turned_off, update_to, version_and},
 };
@@ -370,7 +370,7 @@ impl TrayCard {
 
     pub(super) fn cards(
         &mut self,
-        cards: Vec<(Card, Option<AnyElement>)>,
+        cards: Vec<DrawnCard>,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -381,16 +381,15 @@ impl TrayCard {
             .flex()
             .flex_col()
             .gap(theme.space(Size::S));
-        for (card, body) in cards {
-            made = made.child(self.card(card, body, theme, cx));
+        for card in cards {
+            made = made.child(self.card(card, theme, cx));
         }
         made.into_any_element()
     }
 
     fn card(
         &mut self,
-        card: Card,
-        body: Option<AnyElement>,
+        DrawnCard { card, body, retry }: DrawnCard,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -411,21 +410,16 @@ impl TrayCard {
                 .child(body)
                 .into_any_element(),
             (Standing::Stuck, _) => {
-                let deed = Deed::Retry {
-                    plugin: card.plugin.to_string(),
-                };
-                let press = move |tray: &mut Self, cx: &mut Context<Self>| {
-                    tray.act(deed.clone(), cx);
-                };
                 let says = crate::Word::Retry.shared(lang);
-                let id = format!("retry\n{}", card.plugin);
+                let turn = retry.as_ref().map_or(0, |button| button.turn);
                 let retry = self
-                    .tap(id, says.clone(), Role::Button, theme, press, cx)
+                    .retry_button(card.plugin.clone(), retry, says.clone(), theme, cx)
                     .flex_none()
                     .px(theme.space(Size::M))
                     .bg(theme.colors.press)
                     .child(label(says));
                 div()
+                    .id(("retry-target", turn))
                     .flex()
                     .items_center()
                     .gap(theme.space(Size::M))

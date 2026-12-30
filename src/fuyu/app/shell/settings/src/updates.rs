@@ -8,8 +8,35 @@ use crate::row::{Say, say};
 
 pub const CHECK: &str = "update-check";
 pub const CHANNEL: &str = "update-channel";
+pub const REMINDER_MODE: &str = "update-reminder-mode";
 const STABLE: &str = "stable";
 const BETA: &str = "beta";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReminderMode {
+    #[default]
+    Full,
+    Quiet,
+    Manual,
+}
+
+impl ReminderMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Quiet => "quiet",
+            Self::Manual => "manual",
+        }
+    }
+
+    pub fn parse(value: Option<&str>) -> Self {
+        match value {
+            Some("quiet") => Self::Quiet,
+            Some("manual") => Self::Manual,
+            _ => Self::Full,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Stage {

@@ -43,6 +43,9 @@ use app_kit::{
     list::List,
 };
 use app_shell_core::{
+    bar::{peek::WhenEmpty, room::WidthMode},
+    motion::preset::Preset,
+    open::collapse::Trigger,
     arbiter::{
         banner::{Banner, Button},
         desk::{Desk, Wishes},
@@ -59,7 +62,10 @@ use gpui::{
     point, px, size,
 };
 
-use crate::{Deed, Face, HeaderEntry, Host, Island, Notice, PageEntry, Room, Standing, TrailEntry};
+use crate::{
+    CenterEntry, Deed, Face, HeaderEntry, Host, Island, Notice, PageEntry, Room, Standing,
+    TrailEntry,
+};
 
 pub const ROOM: Room = Room {
     width: 1000.0,
@@ -75,6 +81,7 @@ pub struct Told {
     pub keys: RefCell<Vec<Vec<String>>>,
     pub gestures: RefCell<Vec<Gesture>>,
     pub headers: RefCell<Vec<Vec<SharedString>>>,
+    pub centers: RefCell<Vec<Option<SharedString>>>,
     pub settings: Cell<usize>,
     pub line_seen: RefCell<Vec<Option<SharedString>>>,
     pub line_pressed: RefCell<Vec<SharedString>>,
@@ -197,6 +204,15 @@ impl Host for Told {
 
     fn headers_seen(&self, keys: &[SharedString], _: &mut App) {
         self.headers.borrow_mut().push(keys.to_vec());
+    }
+
+    fn center(&self, entry: &CenterEntry, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        let view = words(format!("center {}", entry.key));
+        Some(div().w(px(60.0)).h(px(20.0)).child(view).into_any_element())
+    }
+
+    fn center_seen(&self, key: Option<&SharedString>, _: &mut App) {
+        self.centers.borrow_mut().push(key.cloned());
     }
 
     fn line(&self, key: &SharedString, _: bool, _: &mut Window, _: &mut App) -> Option<AnyElement> {
@@ -331,8 +347,21 @@ pub struct Bench<'a> {
     pub cx: &'a mut VisualTestContext,
 }
 
+pub fn plain() -> IslandSettings {
+    let mut settings = IslandSettings {
+        trigger: Trigger::Hover,
+        bar_mode: WidthMode::Auto,
+        bar_fixed_width: 480.0,
+        bar_height: 38.0,
+        ..IslandSettings::default()
+    };
+    settings.peek.empty = WhenEmpty::Summary;
+    settings.motion.preset = Preset::Spring;
+    settings
+}
+
 pub fn bench(cx: &mut TestAppContext) -> Bench<'_> {
-    bench_with(cx, IslandSettings::default())
+    bench_with(cx, crate::tests::plain())
 }
 
 pub fn bench_with(cx: &mut TestAppContext, settings: IslandSettings) -> Bench<'_> {

@@ -79,6 +79,8 @@
   </p>
 </div>
 
+> **Die Neufassung in reinem Rust kann schon ausprobiert werden** (sie wird als Fuyu Next installiert und läuft neben der aktuellen Version; alle Funktionen kommen als Plugins, der Plugin-Marktplatz ist noch leer): [Download und Hinweise](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)
+
 ## Was ist das?
 
 Fuyu (浮屿, „schwebende Insel“) ist eine leichte, rahmenlose Insel, die immer über allen anderen Fenstern schwebt. Sie bleibt eingeklappt oben am Bildschirm, klappt auf, wenn du sie brauchst, und zieht sich danach von selbst wieder ein. Was du jeden Tag brauchst, steckt in der Insel, also musst du nicht für einen kurzen Blick das Fenster wechseln.

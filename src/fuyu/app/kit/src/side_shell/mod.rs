@@ -217,7 +217,7 @@ impl RenderOnce for SideShell {
             kept.paint(glowing)
         });
         let is_narrow = is_narrow(window.viewport_size().width, one, &around);
-        sides.update(cx, |sides, cx| sides.fit(is_narrow, cx));
+        sides.update(cx, |sides, cx| sides.fit(is_narrow, window, cx));
         let (on_left, on_right) = sides.read(cx).shown(window, cx);
         let (slid, at_right) = (sides.read(cx).drawer(window, cx), sides.read(cx).is_on_right());
         let (hop, bar) = sides.read(cx).button(window, cx);
@@ -238,37 +238,52 @@ impl RenderOnce for SideShell {
                 paint(Bounds::from_corners(from, to), window);
             },
         );
+        let in_drawer = slid > 0.0 || sides.read(cx).is_drawer_open();
+        let open = sides.read(cx).is_open();
+        let compact = !open && spare > on_left + on_right;
+        let (left, right) = if compact { (rail_left, rail_right) } else { (on_left, on_right) };
+        let active_right = match (left > 0.0, right > 0.0) {
+            (true, false) => false,
+            (false, true) => true,
+            _ => at_right,
+        };
+        let settled = |side: AnyElement, active: bool| {
+            if active { side } else { scope(Rc::clone(&theme), side).still().into_any_element() }
+        };
         let mut beside = |right: bool, shown: f32, narrowed: f32| {
-            let inside = (shown > 0.0).then(|| {
+            let active = !in_drawer && right == active_right;
+            let inside = (shown > 0.0 || active && open).then(|| {
+                let live = active && !compact;
                 div()
                     .id(("sidebar", usize::from(right)))
-                    .role(Role::Navigation)
-                    .aria_label(name.clone())
+                    .when(live, |made| made.role(Role::Navigation).aria_label(name.clone()).key_context(sides::PAGES))
                     .absolute()
                     .top(unit(OVER_SIDEBAR))
                     .bottom_0()
                     .map(|made| if right && rail.is_none() { made.right_0() } else { made.left_0() })
                     .w(unit(Self::SIDE))
                     .opacity(shown)
-                    .children(sidebar.as_ref().map(|draw| draw(right, window, cx)))
+                    .children(sidebar.as_ref().map(|draw| settled(draw(right, window, cx), live)))
+                    .when(!live, |made| made.child(div().absolute().inset_0().occlude()))
             });
             let icons = rail.as_ref().filter(|_| narrowed > 0.0 && slid <= 0.5).map(|draw| {
+                let live = active && compact;
                 div()
                     .id(("rail", usize::from(right)))
-                    .role(Role::Navigation)
-                    .aria_label(name.clone())
+                    .when(live, |made| made.role(Role::Navigation).aria_label(name.clone()))
                     .absolute()
                     .top(unit(OVER_SIDEBAR))
                     .bottom_0()
                     .left_0()
                     .w(unit(Self::RAIL))
                     .opacity(narrowed)
-                    .child(draw(right, window, cx))
+                    .child(settled(draw(right, window, cx), live))
+                    .when(!live, |made| made.child(div().absolute().inset_0().occlude()))
             });
             div().relative().flex_none().w(unit(wide(shown, narrowed))).h_full().overflow_hidden().children(inside).children(icons)
         };
         let (left_side, right_side) = (beside(false, on_left, rail_left), beside(true, on_right, rail_right));
-        let drawer = (slid > 0.0).then(|| {
+        let drawer = in_drawer.then(|| {
             let close = sides.clone();
             let inside = sidebar.as_ref().map(|draw| draw(at_right, window, cx));
             let away = unit(gap - (Self::SIDE + gap * 5.0) * (1.0 - slid));
@@ -293,7 +308,7 @@ impl RenderOnce for SideShell {
                 .border_1()
                 .border_color(theme.colors.line)
                 .shadow_lg()
-                .child(div().id("drawer-pages").role(Role::Navigation).aria_label(name.clone()).size_full().children(inside));
+                .child(div().id("drawer-pages").role(Role::Navigation).aria_label(name.clone()).key_context(sides::PAGES).size_full().children(inside));
             div().absolute().top(unit(Strip::HEIGHT)).left_0().right_0().bottom_0().overflow_hidden().child(scrim).child(panel)
         });
         let card = div()
@@ -306,7 +321,11 @@ impl RenderOnce for SideShell {
             .overflow_hidden()
             .children(sheet);
         let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left, rail_left))).pr(unit(margin(on_right, rail_right))).pb(unit(gap)).child(if slid > 0.5 { scope(inner, card).still() } else { scope(inner, card) });
-        let (seen_left, seen_right) = if at_right { (on_left, on_right.max(slid)) } else { (on_left.max(slid), on_right) };
+        let (seen_left, seen_right) = if at_right {
+            (on_left.min(1.0 - slid), on_right.max(slid))
+        } else {
+            (on_left.max(slid), on_right.min(1.0 - slid))
+        };
         let strip = if slid > 0.5 { strip.hushed(&theme) } else { strip };
         let strip = match shut {
             Some(shut) => {

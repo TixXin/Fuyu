@@ -1,4 +1,3 @@
-use app_kernel::{Status, Why, supports_runtime};
 use app_kit::{
     Lang, Size, Tone,
     badge::{Badge, BadgeKind},
@@ -7,16 +6,15 @@ use app_kit::{
     icon::{Icon, IconSource},
     stack::Stack,
     text::Text,
-    toggle::Toggle,
     unit,
 };
 use gpui::{
-    AnyElement, App, Context, FocusHandle, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window,
+    AnyElement, App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window,
     div, prelude::FluentBuilder,
 };
 
-use super::{FreshSettings, Room, enabled, views::View};
-use crate::{Card, Word, fresh::pages, spec::said, card_state::state};
+use super::{FreshSettings, Room, switch::Switch, views::{View, say}};
+use crate::{Card, Word, fresh::{pages, try_update::TryUpdate}, spec::said};
 
 pub(super) struct Row {
     plugin: String,
@@ -24,36 +22,26 @@ pub(super) struct Row {
     runtime: Word,
     brief: &'static str,
     official: bool,
-    is_node: bool,
     summary: SharedString,
     twin: Option<SharedString>,
     icon: IconSource,
-    status: Word,
-    tone: Tone,
     settings: bool,
-    on: bool,
-    disabled: bool,
+    switch: Switch,
 }
 
 impl Row {
     pub(super) fn new(view: &FreshSettings, card: &Card, lang: Lang) -> Self {
-        let (status, tone, _) = state(card);
-        let wanted = view.busy.get(&card.plugin).copied();
         Self {
             plugin: card.plugin.clone(),
             title: said(&card.title, lang),
             runtime: Word::runtime(card.runtime),
             brief: Word::runtime_brief(card.runtime),
             official: card.official,
-            is_node: Word::runtime(card.runtime) == Word::NodePlugin,
             summary: said(&card.summary, lang),
-            twin: view.known.facts.told_apart(card, |_| true, lang),
+            twin: view.known.facts.told_apart(card, lang),
             icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
-            status: if status == Word::StateBroken { Word::PluginFailed } else { status },
-            tone,
             settings: card.settings,
-            on: wanted.unwrap_or_else(|| enabled(card)),
-            disabled: !supports_runtime(card.runtime) || wanted.is_some(),
+            switch: Switch::new(view, card, lang),
         }
     }
 
@@ -62,24 +50,12 @@ impl Row {
         format!("{} · {}{twin}", action.text(lang), self.title)
     }
 
-    fn toggle(&self, this: &WeakEntity<FreshSettings>, lang: Lang) -> Toggle {
-        let (this, plugin) = (this.clone(), self.plugin.clone());
-        Toggle::new("on", self.name(Word::PluginEnabled, lang), self.on)
-            .bare()
-            .disabled(self.disabled)
-            .hint(self.status.shared(lang))
-            .on_change(move |on, _, cx| {
-                let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), on, cx));
-            })
-    }
-
-    fn label(&self, room: Room) -> Word {
-        match self.status {
+    fn label(&self) -> Word {
+        match self.switch.status {
             Word::NodeUnavailable => Word::PluginNeedsNode,
-            Word::StateNotNeeded if room != Room::Wide => Word::PluginNeedsApp,
-            Word::StateWaiting if room != Room::Wide => Word::PluginWaiting,
-            Word::StateSlowed if room != Room::Wide => Word::PluginSlowed,
-            Word::StateFaults if room != Room::Wide => Word::PluginStopped,
+            Word::StateWaiting => Word::PluginWaiting,
+            Word::StateSlowed => Word::PluginSlowed,
+            Word::StateFaults => Word::PluginStopped,
             word => word,
         }
     }
@@ -92,13 +68,13 @@ impl Row {
         };
         let (to, plugin) = (this.clone(), self.plugin.clone());
         let open = move |window: &mut Window, cx: &mut App| {
-            let _ = to.update(cx, |this, cx| {
+            to.try_update(cx, |this, cx| {
                 this.enter(pages::plugin_page(&plugin).into(), window, cx);
             });
         };
         let (to, plugin) = (this.clone(), self.plugin.clone());
         let peek = move |_: &mut Window, cx: &mut App| {
-            let _ = to.update(cx, |this, cx| {
+            to.try_update(cx, |this, cx| {
                 this.shelf.peeked = Some(plugin.clone());
                 this.shelf.peeking = true;
                 cx.notify();
@@ -110,10 +86,32 @@ impl Row {
             (None, true) => self.plugin.clone(),
             _ => self.summary.to_string(),
         };
+        let source = if self.official { Word::ShopOfficial } else { Word::ShownCommunity };
+        let origin = format!("{} · {} · {}", self.runtime.text(lang), source.text(lang), self.plugin);
+        let tip = format!("{}\n{origin}\n{}\n{note}", self.title, self.switch.description);
+        let brief = self.label();
+        let state = match brief {
+            Word::StateNotNeeded => say(lang, ("暂时无需运行", "Not needed now")),
+            Word::StateOff if self.switch.saved != Some(false) => say(lang, ("未运行", "Not running")),
+            _ => brief.shared(lang),
+        };
         let source = if self.official { String::new() } else { format!(" · {}", Word::ShownCommunity.text(lang)) };
-        let name = format!("{} · {}{source} · {note} · {}", self.title, self.runtime.text(lang), self.label(Room::Narrow).text(lang));
-        let tip = format!("{}\n{note}\n{}\n{}", self.title, self.plugin, self.status.text(lang));
-        let mut entry = Entry::new(SharedString::from(self.plugin.clone()), self.title.clone())
+        let name = if view == View::Split {
+            format!("{} · {origin} · {}", self.title, self.switch.description)
+        } else {
+            format!("{} · {}{source} · {note} · {state}", self.title, self.runtime.text(lang))
+        };
+        let active = !matches!(brief, Word::StateOff | Word::StateRunning | Word::StateIdle);
+        let note = match view {
+            View::Cards | View::List if active => format!("{} · {state} · {note}", self.runtime.text(lang)),
+            View::Cards | View::List => format!("{} · {note}", self.runtime.text(lang)),
+            _ => note,
+        };
+        let title = match (&self.twin, shape) {
+            (Some(twin), Shape::Compact) => format!("{twin} · {}", self.title).into(),
+            _ => self.title.clone(),
+        };
+        let mut entry = Entry::new(SharedString::from(self.plugin.clone()), title)
             .shape(shape)
             .selected(selected)
             .name(name)
@@ -123,22 +121,25 @@ impl Row {
                 let (open, split) = (open.clone(), view == View::Split);
                 move |window, cx| if split { open(window, cx) } else { peek(window, cx) }
             });
-        if !self.official && view != View::Split {
+        if !self.official && view == View::List && room == Room::Wide {
             entry = entry.badge(Word::ShownCommunity.shared(lang), Tone::Accent);
         }
-        if self.is_node && view == View::List {
-            let kind = if room == Room::Narrow { self.brief.into() } else { self.runtime.shared(lang) };
-            entry = entry.badge(kind, Tone::Dim);
-        }
-        if view != View::Split && !matches!(self.status, Word::StateRunning | Word::StateIdle | Word::StateOff) {
-            entry = entry.badge(self.label(room).shared(lang), self.tone);
+        if view == View::Compact {
+            entry = entry.badge(self.runtime.shared(lang), Tone::Dim);
+            if active && room != Room::Narrow {
+                entry = entry.badge(state, self.switch.tone);
+            }
+        } else if view == View::Split {
+            entry = entry.badge(self.brief, if active { self.switch.tone } else { Tone::Dim });
         }
         if room != Room::Narrow || view != View::List {
             entry = entry.icon(self.icon.clone());
         }
         if view == View::Split {
-            if self.on {
+            if self.switch.saved == Some(true) {
                 entry = entry.after(Badge::new(BadgeKind::Dot).paint(Tone::Good));
+            } else if self.switch.saved.is_none() {
+                entry = entry.after(Badge::text("?").paint(Tone::Dim));
             }
             return Stack::new(SharedString::from(self.plugin.clone())).tip(tip).child(entry);
         }
@@ -146,63 +147,54 @@ impl Row {
             let name = self.name(Word::PluginSettingsOpen, lang);
             entry = entry.after(Button::icon_only("gear", "settings", name).on_press(open));
         }
-        let entry = entry.after(self.toggle(this, lang));
+        let entry = entry.after(self.switch.toggle(this));
         Stack::new(SharedString::from(self.plugin.clone())).tip(tip).child(entry)
     }
 }
 
 impl FreshSettings {
     pub(in crate::fresh) fn plugin_head(&self, card: &Card, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let (heading, info) = self.installed_head(card, true, lang, cx);
+        Stack::new("plugin-head").gap(Size::M).child(heading).child(info).into_any_element()
+    }
+
+    pub(super) fn installed_head(&self, card: &Card, summary: bool, lang: Lang, cx: &Context<Self>) -> (AnyElement, AnyElement) {
         let row = Row::new(self, card, lang);
         let this = cx.entity().downgrade();
         let heading = div()
+            .id(SharedString::from(row.plugin.clone()))
             .flex()
             .w_full()
             .items_center()
             .gap(unit(12.0))
             .child(Icon::new(row.icon.clone()).size(Size::L).paint(Tone::Dim))
-            .child(Text::plain("title", row.title.clone()).bold(true).size(Size::L).grow(true))
-            .child(row.toggle(&this, lang));
+            .child(Text::plain("title", row.title.clone()).bold(true).size(Size::L).grow(true).lines(2))
+            .child(row.switch.toggle(&this));
         let identity = Stack::new("identity")
             .across()
             .wrap(true)
             .gap(Size::M)
             .child(Badge::text(row.runtime.shared(lang)).paint(Tone::Dim))
+            .when(card.official, |made| made.child(Badge::text(Word::ShopOfficial.shared(lang)).paint(Tone::Dim)))
             .child(Text::plain("id", row.plugin.clone()).size(Size::S).paint(Tone::Dim).selectable(true))
             .when(!card.version.is_empty(), |made| {
                 made.child(Text::plain("version", card.version.clone()).size(Size::S).paint(Tone::Dim))
             });
-        let mut message = row.status.text(lang).to_owned();
-        if let Some(why) = state(card).2.filter(|why| !why.is_empty()) {
-            message.push_str(" · ");
-            message.push_str(why);
-        }
-        let retry = matches!(card.status, Status::Broken { .. } | Status::Off { why: Some(Why::Faults { .. }) });
         let notice = div()
             .w_full()
             .flex()
             .items_center()
             .gap(unit(8.0))
-            .child(Text::plain("status", message).size(Size::S).paint(row.tone).grow(true).lines(4))
-            .when(retry, |made| {
-                let plugin = row.plugin.clone();
-                let button = Button::new("retry", Word::PluginRetry.shared(lang))
-                    .name(row.name(Word::PluginRetry, lang))
-                    .disabled(row.disabled)
-                    .size(Size::S)
-                    .on_press(move |_, cx| {
-                        let _ = this.update(cx, |this, cx| this.retry_plugin(plugin.clone(), cx));
-                    });
-                made.child(button)
-            });
-        Stack::new(SharedString::from(row.plugin))
+            .child(Text::plain("status", row.switch.description.clone()).size(Size::S).paint(row.switch.tone).grow(true).lines(4))
+            .children(row.switch.retry(&this));
+        let info = Stack::new(SharedString::from(format!("about-{}", row.plugin)))
             .gap(Size::M)
-            .child(heading)
             .child(identity)
             .child(notice)
-            .when(!row.summary.is_empty(), |made| {
+            .children(self.switch_feedback(Some(card), lang, cx))
+            .when(summary && !row.summary.is_empty(), |made| {
                 made.child(Text::plain("summary", row.summary).size(Size::S).paint(Tone::Dim).lines(2))
-            })
-            .into_any_element()
+            });
+        (heading.into_any_element(), info.into_any_element())
     }
 }

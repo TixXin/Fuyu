@@ -1,7 +1,7 @@
 use app_shell_core::pages::size::PanelSize;
 use gpui::{ScrollDelta, ScrollEvent, TestAppContext, point, px};
 
-use super::{Desktop, Edge, IslandSettings, Position, desktop, desktop_with};
+use super::{Desktop, Edge, Position, desktop, desktop_with};
 use crate::{SizeChange, tests::banner::{answers, approval}};
 
 fn arrow(desk: &mut Desktop<'_>, label: &str, outward: i32) -> (i32, i32) {
@@ -21,7 +21,7 @@ fn a_moved_arrow_leaves_no_width_grip_under_the_pointer(cx: &mut TestAppContext)
         (None, "上一页：page c", "c", -1),
         (Some(bottom), "下一页：page b", "b", 1),
     ] {
-        let mut desk = desktop_with(cx, IslandSettings::default(), position);
+        let mut desk = desktop_with(cx, crate::tests::plain(), position);
         desk.unfold();
         if position.is_some() {
             insert(&mut desk);
@@ -145,7 +145,7 @@ fn swipes_on_either_side_of_a_grip_do_not_add_up(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_floating_panel_pulled_from_above_keeps_its_bottom_and_remembers_its_new_place(cx: &mut TestAppContext) {
-    let mut desk = desktop_with(cx, IslandSettings::default(), Some(Position::at(550, 300)));
+    let mut desk = desktop_with(cx, crate::tests::plain(), Some(Position::at(550, 300)));
     desk.unfold();
     desk.told();
     let before = desk.shown();

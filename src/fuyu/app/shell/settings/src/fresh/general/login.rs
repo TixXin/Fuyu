@@ -1,3 +1,7 @@
+mod follow;
+
+use std::sync::{Arc, Mutex};
+
 use app_kit::{
     Lang, Tone,
     form::{Control, Field, Value},
@@ -7,7 +11,7 @@ use gpui::{AppContext, Context, Window};
 use super::{Change, FreshSettings, GENERAL, General, Outcome, Receipt, Setting, unread};
 use crate::{
     AtLogin, LoginOutcome, LoginReceipt, LoginRequest, SaveId, SaveOutcome, SaveRequest, SaveTarget,
-    Source, Word, spec::text, startup,
+    Source, Word, fresh::try_update::TryUpdate, spec::text, startup, writes::lock,
 };
 
 #[cfg(test)]
@@ -53,6 +57,8 @@ pub(super) struct Order {
     change: Change,
     id: Option<SaveId>,
     visible: bool,
+    checked: bool,
+    sequence: Arc<Mutex<follow::Sequence>>,
 }
 
 impl Order {
@@ -61,40 +67,44 @@ impl Order {
         let Some(log) = source.save_issues() else { return false };
         let shown = log.view();
         let latest = shown.entries.iter().rev().find(|entry| entry.target == SaveTarget::AtLogin);
-        latest.is_some_and(|entry| entry.id == *id)
+        latest.is_some_and(|entry| entry.id == *id && !id.superseded())
     }
 
     fn save(&self, source: &dyn Source, registration: Option<SaveRequest>) -> Option<LoginReceipt> {
+        let receipt = source.login_saves().filter(|_| self.latest(source)).map(|saves| saves.save(&self.request));
+        let latest = self.latest(source);
         let saves = source.login_saves();
-        let receipt = saves.filter(|_| self.latest(source)).map(|saves| saves.save(&self.request));
-        let current = saves.is_some_and(|saves| saves.is_current(&self.request)) && self.latest(source);
+        let mut sequence = lock(&self.sequence);
+        let current = latest && self.id.as_ref().is_none_or(|id| !id.superseded())
+            && saves.is_some_and(|saves| saves.is_current(&self.request));
+        let outcome = sequence.record(self.change, receipt.as_ref(), current);
         if let Some(registration) = registration {
-            let outcome = match receipt.as_ref().map(|reply| &reply.result) {
-                _ if !current => SaveOutcome::Cancelled,
-                Some(LoginOutcome::Saved) => SaveOutcome::Saved,
-                None | Some(LoginOutcome::Superseded | LoginOutcome::Unchanged) => SaveOutcome::Cancelled,
-                _ => SaveOutcome::NeedsCheck,
-            };
             registration.finish(outcome);
         }
         receipt
     }
 
-    fn take(&self, source: &dyn Source, reply: LoginReceipt) -> Option<Receipt> {
+    fn take(&self, source: &dyn Source, reply: LoginReceipt) -> Option<(Change, Receipt)> {
         if reply.request != self.request || !source.login_saves()?.take(&reply) {
             return None;
         }
+        let mut change = self.change;
+        let sequence = lock(&self.sequence);
         let result = match reply.result {
             LoginOutcome::Saved => Outcome::Saved(None),
+            LoginOutcome::Unchanged if sequence.saved(change) => Outcome::Saved(None),
             LoginOutcome::Unchanged => Outcome::Unchanged,
             LoginOutcome::Superseded => return None,
             LoginOutcome::Changed => Outcome::Changed,
             LoginOutcome::Pending => Outcome::Pending,
             LoginOutcome::Unread => Outcome::Unread,
-            LoginOutcome::Failed(why) => Outcome::Failed(why),
+            LoginOutcome::Failed(why) => {
+                change.from = sequence.before(change.from);
+                Outcome::Failed(why)
+            }
         };
         let now = reply.now.map(Setting::Login).ok_or_else(String::new);
-        Some(Receipt { now, result })
+        Some((change, Receipt { now, result }))
     }
 }
 
@@ -116,15 +126,17 @@ impl General {
         }
         field.control = Control::Toggle(order.change.to == Setting::Login(AtLogin::On));
         field.default = None;
+        if order.checked {
+            return false;
+        }
         field.title = format!("{} · {}", field.title, Word::SavingSetting.text(lang)).into();
         true
     }
 
-    fn start_login(&mut self, order: Order) {
+    fn clear_login_feedback(&mut self) {
         self.undo.take_if(|undo| undo.to.key() == startup::KEY);
         self.older.retain(|undo| undo.to.key() != startup::KEY);
         self.notices.retain(|notice| notice.change.to.key() != startup::KEY);
-        self.login = Some(order);
     }
 }
 
@@ -132,7 +144,9 @@ impl FreshSettings {
     pub(super) fn login_current(&self) -> bool {
         self.general.login.as_ref().is_none_or(|order| {
             self.source.login_saves().is_some_and(|saves| saves.is_current(&order.request))
-                && order.id.as_ref().is_none_or(|id| self.issues.as_ref().is_some_and(|review| review.current(id, order.change)))
+                && order.id.as_ref().is_none_or(|id| {
+                    !id.superseded() && self.issues.as_ref().is_some_and(|review| review.current(id, order.change))
+                })
         })
     }
 
@@ -146,30 +160,24 @@ impl FreshSettings {
         }
         if cfg!(target_os = "macos") && now == Some(AtLogin::Blocked) {
             if self.source.login_saves().is_some() {
-                let source = std::sync::Arc::clone(&self.source);
+                let source = Arc::clone(&self.source);
                 cx.spawn_in(window, async move |this, cx| {
                     let opened = cx.background_spawn(async move {
                         source.login_saves().is_some_and(crate::LoginSaves::open_settings)
                     }).await;
                     if !opened {
-                        let _ = this.update_in(cx, |this, window, cx| {
-                            this.general.reading.insert(startup::KEY.into());
-                            this.fill(window, cx);
-                            this.reload(cx);
+                        this.try_update_in(cx, |this, window, cx| {
+                            this.read_login(window, cx);
                         });
                     }
                 }).detach();
                 return;
             }
-            self.general.reading.insert(startup::KEY.into());
-            self.fill(window, cx);
-            self.reload(cx);
+            self.read_login(window, cx);
             return;
         }
         if now.is_none() || self.general.awaiting_approval && now == Some(AtLogin::Blocked) {
-            self.general.reading.insert(startup::KEY.into());
-            self.fill(window, cx);
-            self.reload(cx);
+            self.read_login(window, cx);
         } else if let Some(from @ (AtLogin::Blocked | AtLogin::Elsewhere)) = now {
             let change = Change { from: Setting::Login(from), to: Setting::Login(AtLogin::On), undo: false };
             self.save_general(change, window, cx);
@@ -188,7 +196,11 @@ impl FreshSettings {
         };
         let change = Change { from: Setting::Login(from), to: Setting::Login(to), undo: false };
         let before = self.changes;
-        self.submit_general(change, None, window, cx);
+        if self.general.login.is_some() || self.source.login_saves().is_some() {
+            self.submit_login(change, None, true, window, cx);
+        } else {
+            self.submit_general(change, None, window, cx);
+        }
         self.changes != before
     }
 
@@ -196,51 +208,43 @@ impl FreshSettings {
         &mut self,
         change: Change,
         retry: Option<&SaveId>,
+        checked: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let (Setting::Login(from), Setting::Login(to @ (AtLogin::On | AtLogin::Off))) = (change.from, change.to) else { return };
-        let checked = change.undo || retry.is_some();
         let previous = self.general.changing_login();
         if self.general.reading.contains(startup::KEY)
             || (cfg!(target_os = "macos") || self.general.awaiting_approval) && from == AtLogin::Blocked
             || matches!(from, AtLogin::Blocked | AtLogin::Elsewhere) && to != AtLogin::On
-            || checked && !self.login_current()
         {
             return;
         }
         if let Some(previous) = previous {
-            if checked || !previous.visible || previous.change.to == change.to || !self.login_current() {
+            if checked || previous.checked || !previous.visible || self.at != GENERAL || previous.change.to == change.to
+                || !matches!(previous.change.from, Setting::Login(AtLogin::On | AtLogin::Off))
+            {
                 return;
             }
         } else if from == to || self.general.saving(startup::KEY) {
             return;
         }
-        let Some(saves) = self.source.login_saves() else { return };
-        let registration = match &mut self.issues {
-            Some(review) => {
-                let Some(ticket) = review.register(change, retry, previous.and_then(|order| order.id.as_ref())) else {
-                    self.reload(cx);
-                    return;
-                };
-                Some(ticket)
+        let Some((order, registration)) = self.begin_login(change, retry, checked) else {
+            if self.general.changing_login().is_some() {
+                if !self.login_current() {
+                    self.general.dismiss_login();
+                }
+                if self.at == GENERAL {
+                    self.fill(window, cx);
+                }
+            } else {
+                self.read_login(window, cx);
             }
-            None if retry.is_some() => return,
-            None => None,
+            return;
         };
-        let from = if let Some(order) = previous
-            && let Some((_, SaveOutcome::Saved)) = order.id.as_ref().and_then(SaveId::completion)
-            && let Setting::Login(confirmed) = order.change.to
-        {
-            confirmed
-        } else {
-            from
-        };
-        let on = to == AtLogin::On;
-        let request = if checked { saves.begin_checked(from, on) } else { saves.begin(from, on) };
-        let order = Order { request, change, id: registration.as_ref().map(SaveRequest::id), visible: true };
-        self.general.start_login(order.clone());
-        let serial = self.start_general(change, window, cx);
+        self.general.clear_login_feedback();
+        self.general.login = Some(order.clone());
+        let serial = self.start_general(order.change, window, cx);
         let page = self.at.clone();
         let request = order.request.clone();
         self.save(
@@ -252,9 +256,9 @@ impl FreshSettings {
                 let receipt = reply
                     .filter(|_| this.login_current())
                     .and_then(|reply| order.take(this.source.as_ref(), reply));
-                let Some(receipt) = receipt else {
+                let Some((change, receipt)) = receipt else {
                     this.general.pending.remove(startup::KEY);
-                    this.reload(cx);
+                    this.read_login(window, cx);
                     return;
                 };
                 if !visible {
@@ -264,8 +268,9 @@ impl FreshSettings {
                     {
                         review.login_warning = Some((id, current, word));
                     }
-                    this.reload(cx);
-                    cx.notify();
+                    this.general.awaiting_approval = matches!(receipt.result, Outcome::Pending) && !cfg!(target_os = "macos");
+                    receipt.apply(change.to, &mut this.known);
+                    this.show_login(window, cx);
                     return;
                 }
                 this.receive_general(change, receipt, id, this.changes == serial, window, cx);

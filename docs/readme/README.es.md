@@ -79,6 +79,8 @@
   </p>
 </div>
 
+> **También puedes probar ya la reescritura en Rust puro** (se instala como Fuyu Next, convive con la versión actual y todo llega como plugin; el mercado de plugins aún está vacío): [descarga y notas](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)
+
 ## ¿Qué es esto?
 
 Fuyu (浮屿, «islote flotante») es una isla flotante ligera, sin bordes y siempre visible encima de las demás ventanas. Se queda recogida en la parte superior de la pantalla, se despliega cuando la necesitas y se vuelve a recoger sola al terminar. Lo que usas a diario está en la isla, así que no tienes que cambiar de ventana solo para echar un vistazo.

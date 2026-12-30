@@ -5,6 +5,8 @@ use app_system_net::{DataFolder, Net};
 use fuyu_api::PluginRuntime::{Node, Rust};
 use serde_json::json;
 
+mod ticket;
+
 use super::*;
 use crate::{
     fake::{World, quick},
@@ -344,7 +346,9 @@ async fn cancelling_an_active_put_stops_immediately_and_clears_busy_state() {
     ).await.unwrap();
     assert_eq!(done, Err(Stuck::NothingNewer));
     drop(busy);
-    let now = market.now();
-    assert!(now.doing.is_empty() && now.cancels.is_empty() && now.using_node.is_empty());
+    {
+        let now = market.now();
+        assert!(now.doing.is_empty() && now.cancels.is_empty() && now.using_node.is_empty());
+    }
     world.kernel.close().await;
 }

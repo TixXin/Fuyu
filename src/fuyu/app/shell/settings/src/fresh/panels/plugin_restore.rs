@@ -12,7 +12,7 @@ use gpui::{Context, SharedString, WeakFocusHandle, Window};
 use super::{Again, Before, FreshSettings, Known, Panel, Panels, Word, docks, gestures, pages};
 use crate::{
     PluginSnapshot,
-    fresh::{plugin_edit::{State, sidebar::{Row, Trouble}}, undo::UndoOf},
+    fresh::{plugin_edit::{State, sidebar::{Row, Trouble}}, try_update::TryUpdate, undo::UndoOf},
 };
 
 type Latest = HashMap<String, PluginSnapshot>;
@@ -124,7 +124,7 @@ impl Restore {
                     fuyu_api::PluginRuntime::Node => Word::NodePlugin,
                 };
                 let name = crate::spec::said(&card.title, lang);
-                let short = known.facts.told_apart(card, |_| true, lang);
+                let short = known.facts.told_apart(card, lang);
                 let kind = runtime.text(lang);
                 match short {
                     Some(author) if author.chars().count() <= 10 => format!("{author} · {kind} · {name} · {id}"),
@@ -286,10 +286,13 @@ impl FreshSettings {
 
     fn wait_to_restore(&self, window: &mut Window, cx: &mut Context<Self>) {
         let operation = self.panels.restore.operation;
-        let writing = self.writing.clone();
+        let (writing, looking) = (self.writing.clone(), self.panels.reindexing());
         cx.spawn_in(window, async move |this, cx| {
             writing.await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            if let Some(looking) = looking {
+                looking.await;
+            }
+            this.try_update_in(cx, |this, window, cx| {
                 if this.panels.restore.operation == operation {
                     this.restore_next(window, cx);
                 }
@@ -298,7 +301,7 @@ impl FreshSettings {
     }
 
     fn restore_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.writing.peek().is_none() {
+        if self.writing.peek().is_none() || self.panels.reindexing().is_some() {
             self.wait_to_restore(window, cx);
             return;
         }

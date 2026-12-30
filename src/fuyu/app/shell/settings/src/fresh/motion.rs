@@ -321,6 +321,10 @@ impl FreshSettings {
         Some(self.highlight_card(&field.key, labelled(say(("曲线", "Curve"), theme.lang), select, theme), theme))
     }
 
+    fn traced(&self, curve: Curve) -> Rc<[f64]> {
+        self.stage.traced.get(curve, |curve| (0..=TRACED).map(|step| curve.at(f64::from(step) / f64::from(TRACED))).collect())
+    }
+
     fn curve_row(&self, fields: &[Section], ends: &str, direction: Direction, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let (_, field) = Self::motion_field(fields, ends)?;
         if !self.curves_open {
@@ -328,17 +332,14 @@ impl FreshSettings {
         }
         let curve = app_shell_ui::opening_timing(&self.known.island.motion, &theme.motion, direction).height.curve;
         let trace = if matches!(curve, Curve::Bezier(..)) {
-            Vec::new()
+            Rc::default()
         } else {
-            (0..=TRACED).map(|step| curve.at(f64::from(step) / f64::from(TRACED))).collect()
+            self.traced(curve)
         };
         let [x1, y1, x2, y2] = fitted(curve).0;
         let (key, picked) = (field.key.clone(), cx.weak_entity());
         let pad = CurvePad::new(SharedString::from(format!("motion-{ends}")), field.title, [x1, y1, x2, y2], (BEND_LOW, BEND_HIGH))
-            .reference({
-                let original = app_shell_ui::opening_timing(&MotionSettings::default(), &theme.motion, direction).height.curve;
-                (0..=TRACED).map(|step| original.at(f64::from(step) / f64::from(TRACED))).collect()
-            })
+            .reference(self.traced(app_shell_ui::opening_timing(&MotionSettings::default(), &theme.motion, direction).height.curve))
             .trace(trace)
             .on_change(move |points, window, cx| {
                 let event = FormEvent::Change { key: key.clone(), value: Value::Text(Bend(points).written().into()) };

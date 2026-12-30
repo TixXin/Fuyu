@@ -59,7 +59,7 @@ impl Question {
     pub(crate) fn render_owner(&self) -> Option<&RenderOwner> {
         match self {
             Self::Render { owner, .. } | Self::Rows { owner, .. } => Some(owner),
-            Self::SettingsOptions { .. } | Self::Command { .. } => None,
+            Self::SettingsAction(_) | Self::SettingsOptions { .. } | Self::Command { .. } => None,
         }
     }
 }

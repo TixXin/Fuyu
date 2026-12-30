@@ -447,7 +447,7 @@ impl Front {
             }
             Event::Market => {
                 self.first.market();
-                cx.update(|cx| self.settings.reload(cx));
+                cx.update(|cx| self.settings.market_moved(cx));
             }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, request, cx)),
@@ -563,7 +563,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) -> 
     started
 }
 
-async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, recording: crate::plugins::recovery::Recording, settings_slot: Rc<std::cell::OnceCell<Settings>>, cx: &mut AsyncApp) {
+async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>, Arc<Again>), slips: Arc<Slips>, recording: crate::plugins::recovery::Recording, settings_slot: Rc<std::cell::OnceCell<Settings>>, cx: &mut AsyncApp) {
     let Boot { begun, mood, backed_up, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     bridge.protect(recording).await;
@@ -787,6 +787,6 @@ pub fn run(mut boot: Boot) {
         let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips, recording.clone());
         let settings_slot = Rc::new(std::cell::OnceCell::new());
         say_goodbye(cx, &goodbye, &restart, drained, &settings_slot);
-        cx.spawn(async move |cx| run_desk(boot, engine, goodbye, restart, slips, recording, settings_slot, cx).await).detach();
+        cx.spawn(async move |cx| run_desk(boot, engine, (goodbye, restart), slips, recording, settings_slot, cx).await).detach();
     });
 }

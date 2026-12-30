@@ -1,10 +1,14 @@
-mod shared;
+mod search;
+mod shared {
+    include!("tests/shared.rs");
+    include!("tests/search/runner.rs");
+}
 
 use std::time::Duration;
 
 use app_kit::{Spec, Theme, Tone, form::{Control, Field, FormSpec, Value}, install};
 use futures::channel::oneshot;
-use fuyu_api::SettingKind;
+use fuyu_api::{BoxFuture, Failure, SettingKind, SettingsOptions, SettingsQuery};
 use gpui::{AppContext, IntoElement, Render, TestAppContext, VisualTestContext, px, size};
 use serde_json::json;
 
@@ -55,6 +59,8 @@ struct Page {
     entries: Vec<Entry>,
     chosen: Option<String>,
     load: OptionLoad,
+    installed: bool,
+    refreshes: usize,
     store: Arc<Told>,
 }
 
@@ -68,10 +74,13 @@ impl Page {
     fn new(store: Arc<Told>, entries: Vec<Entry>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let form = cx.new(|cx| Form::new(Default::default(), cx));
         let load = OptionLoad::subscribe(&form, window, cx, |this, _| {
-            OptionForm::new(&this.form, &mut this.entries, this.chosen.as_deref()?)
-        }, Self::rebuild);
+            Some(OptionForm::new(&this.form, &mut this.entries, this.chosen.as_deref()?)?.installed(this.installed))
+        }, |this, window, cx| {
+            this.refreshes += 1;
+            this.rebuild(window, cx);
+        });
         let chosen = Some(entries[0].plugin.clone());
-        let mut page = Self { form, shown: FormSpec::default(), entries, chosen, load, store };
+        let mut page = Self { form, shown: FormSpec::default(), entries, chosen, load, installed: true, refreshes: 0, store };
         page.rebuild(window, cx);
         page
     }
@@ -94,7 +103,7 @@ impl Page {
         &self, ask: impl Fn(String, SettingsQuery) -> BoxFuture<'static, query::Answer> + 'static,
         _: &mut Window, cx: &mut Context<Self>,
     ) {
-        self.load.connect(None, ask, cx);
+        self.load.connect(Source::Custom(Box::new(ask)), cx);
     }
 
     fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
@@ -262,7 +271,7 @@ fn refused_write_reloads_without_querying_the_rejected_value(cx: &mut TestAppCon
 }
 
 fn without_kernel() -> Source {
-    Source { kernel: None, ask: Box::new(|_, _| panic!()) }
+    Source::Custom(Box::new(|_, _| panic!()))
 }
 
 fn rows(entry: &Entry) -> Vec<Field> {

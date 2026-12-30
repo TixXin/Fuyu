@@ -8,7 +8,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 ## 谁来推：每台一个推手
 
-两台机器配了对时，平时只有 Mac 推：Windows 的提交由 `mq:peer` 带到 Mac，跟 Mac 的一起推；Windows 上的 `mq:land`、`mq:autoland` 默认拒绝，例外加 `--peer-offline`（见 [tasks-and-machines.md](tasks-and-machines.md)「两台机器」）。
+Mac 和 Windows 各自推本机做的 PR（用户定）：哪台机器上的会话做的提交，就在那台机器上由本机推手或本机 `pnpm mq:autoland` 用各自的 `land/<GitHub 用户名>/<机器名>-main` 分支推 PR，不再跨机搬运；合入后各自通过 `pnpm mq:sync` 跟上 `origin/main`。只有两台显式配了 `fuyu.peer` 互相同步时，才只由配了地址的那台统一推（另一台的 `mq:land`、`mq:autoland` 默认拒绝，例外加 `--peer-offline`，见 [tasks-and-machines.md](tasks-and-machines.md)「两台机器」）。
 
 用户定：干活的会话只在本地 `main` 上提交（提交前不跑测试），报提交号就停下；每台机器只有一个推手整批推。推手由总管指定（写在总管手册 `~/.fuyu-dispatch/coordinator-handbook.md`），没指定时总管自己推。原因：一台机器只有一条 land 分支（F84）和一把验证锁，几个会话各自 land 会互相顶掉 PR、排队等验证，会话都卡在「等合入」上。
 
@@ -21,7 +21,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 ### 脚本自动推：`pnpm mq:autoland`
 
-用户定（2026-12-10）：上面的固定步骤交给 `pnpm mq:autoland`，由定时任务每 10 分钟跑一次（12-10 从 30 分钟改短，受保护批次少等一轮），只有挂了或要审 diff 才叫人。推手会话（「[推手] Mac 推 PR 与故障处理」）只处理报警和审受保护路径的 diff。每一轮：
+用户定（2026-12-10）：上面的固定步骤交给 `pnpm mq:autoland`，由本机定时任务每 10 分钟跑一次（12-10 从 30 分钟改短，受保护批次少等一轮），只有挂了或要审 diff 才叫人。推手会话（「[推手] 推 PR 与发版」）只处理报警和审受保护路径的 diff。每一轮：
 
 要总管审的批次（定义在 `scripts/mq/autolandPlan.mjs` 的 `GATED`，外加 `src/desktop/tauri/` 里含 `#[host_service]` 的改动文件：手机远控和插件权限闸门）：autoland 先挂 `kind: manual` 的报警，照常验证但不推。推手把提交号发给总管，拿到上限后手动推，再删报警。
 

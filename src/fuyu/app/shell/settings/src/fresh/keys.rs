@@ -108,11 +108,11 @@ impl FreshSettings {
         }
         let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
         let drawer_open = self.sides.read(cx).is_drawer_open();
-        if key == "escape" && !held.modified() && !event.is_held {
-            if self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) || self.leave_search(window, cx) {
-                cx.stop_propagation();
-                return;
-            }
+        if key == "escape" && !held.modified() && !event.is_held
+            && (self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) || self.leave_search(window, cx))
+        {
+            cx.stop_propagation();
+            return;
         }
         if matches!(key, "enter" | "space") && !held.modified() && !event.is_held && drawer_open && self.panels.is_in_list(window, cx) {
             self.land(window, cx);

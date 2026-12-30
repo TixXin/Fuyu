@@ -111,8 +111,9 @@ impl Wheel {
         }
     }
 
-    pub fn track_inertia(&mut self, scroll: Scroll, scale: f64, now: f64) {
+    pub fn track_inertia(&mut self, scroll: Scroll, scale: f64, now: f64) -> bool {
         self.update(scroll, scale, now, false);
+        self.settle.is_some_and(|settle| now < settle.until)
     }
 
     pub fn feed(&mut self, scroll: Scroll, scale: f64, now: f64) -> Option<Step> {

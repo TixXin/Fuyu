@@ -22,6 +22,8 @@ use gpui::{
 use super::super::{At, Bridge, HOME, layout_tests::{NODE, RUST, plugins}};
 use crate::{offer::fake, plugins::bridge::Msg};
 
+mod input;
+
 struct Routes {
     bridge: Rc<Bridge>,
     calls: RefCell<Vec<(String, bool)>>,
@@ -45,6 +47,7 @@ struct Rig {
     island: WindowHandle<Island>,
     desktop: Rc<RefCell<Seen>>,
     left: Rc<dyn WingHost>,
+    right: Rc<dyn WingHost>,
 }
 
 fn attach(bridge: &Bridge, desktop: Rc<RefCell<Seen>>, edge: WingEdge, cx: &mut App) -> Rc<dyn WingHost> {
@@ -73,19 +76,19 @@ impl Rig {
             Island::new(host, settings, Default::default(), Room { width: 1000.0, height: 700.0 })
         });
         let desktop = Rc::new(RefCell::new(Seen::default()));
-        let left = island.update(cx, |island, window, cx| {
+        let (left, right) = island.update(cx, |island, window, cx| {
             bridge.begin_home(|_| {}, island, window, cx);
             bridge.set_tray_layout(layout, cx);
             let left = attach(&bridge, desktop.clone(), Left, cx);
-            attach(&bridge, desktop.clone(), Right, cx);
+            let right = attach(&bridge, desktop.clone(), Right, cx);
             let mut settings = WingSettings::default();
             settings.left.on = true;
             settings.right.on = true;
             bridge.set_wings(settings, cx);
             bridge.book(island, cx);
-            left
+            (left, right)
         }).unwrap();
-        Self { bridge, routes, island, desktop, left }
+        Self { bridge, routes, island, desktop, left, right }
     }
 
     fn wing(&self, edge: WingEdge) -> Entity<SideWing> {
@@ -134,15 +137,21 @@ impl Rig {
     }
 }
 
-fn both(cx: &mut TestAppContext, run: impl Fn(&Rig, &str, &str, &mut TestAppContext)) {
+fn with_plugins(cx: &mut TestAppContext, run: impl FnOnce(&fake::World, &tokio::runtime::Runtime, &mut TestAppContext)) {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let world = runtime.block_on(plugins());
     cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
-    for (first, other) in [(RUST, NODE), (NODE, RUST)] {
-        let rig = Rig::new(&world, cx);
-        run(&rig, first, other, cx);
-    }
+    run(&world, &runtime, cx);
     runtime.block_on(world.kernel.close());
+}
+
+fn both(cx: &mut TestAppContext, run: impl Fn(&Rig, &str, &str, &mut TestAppContext)) {
+    with_plugins(cx, |world, _, cx| {
+        for (first, other) in [(RUST, NODE), (NODE, RUST)] {
+            let rig = Rig::new(world, cx);
+            run(&rig, first, other, cx);
+        }
+    });
 }
 
 #[gpui::test]

@@ -9,7 +9,7 @@ use app_kit::{
 };
 use gpui::SharedString;
 
-use super::{Changes, Index, hits, old, searchable};
+use super::{Changes, Index, Spells, Text, old, searchable};
 use crate::{
     Word,
     fresh::{general, known::Known, notices},
@@ -20,28 +20,19 @@ const LANGS: [Lang; 2] = [Lang::Zh, Lang::En];
 
 pub(super) struct Names {
     pub(super) field: (&'static str, SharedString),
-    titles: [SharedString; 2],
-    aliases: Vec<[SharedString; 2]>,
-    terms: String,
+    name: Text,
+    aliases: Vec<Text>,
 }
 
 impl Names {
-    pub(super) fn rank(&self, query: &mut hits::Query<'_>) -> Option<u8> {
-        let [zh, en] = &self.titles;
-        let mut rank = query.rank(zh, en, &[&self.terms]);
-        for [zh, en] in &self.aliases {
-            if rank == Some(0) {
-                break;
-            }
-            rank = rank.into_iter().chain(query.rank(zh, en, &[])).min();
-        }
-        rank
+    pub(super) fn rank(&self, weigh: impl Fn(&Text) -> Option<u8>) -> Option<u8> {
+        std::iter::once(&self.name).chain(&self.aliases).filter_map(weigh).min()
     }
 
-    fn new(source: &'static str, fields: [&Field; 2], groups: [&SharedString; 2]) -> Self {
+    fn new(source: &'static str, fields: [&Field; 2], groups: [&SharedString; 2], spells: &Spells) -> Self {
         let [zh, en] = fields;
         let mut terms = vec![zh.key.as_ref(), groups[0].as_ref(), groups[1].as_ref()];
-        let mut aliases = Vec::new();
+        let mut aliases: Vec<[SharedString; 2]> = Vec::new();
         match (source, zh.key.as_ref()) {
             (old::GENERAL, general::SHOW) => terms.push("显示岛屿 隐藏岛屿 隐藏浮屿 关闭岛 开启岛 后台运行 托盘 show island hide island hide fuyu visibility island_off tray"),
             (old::GENERAL, startup::KEY) => terms.push("开机自启 自动启动 登录启动 启动应用 login startup launch autostart"),
@@ -70,9 +61,8 @@ impl Names {
         }
         Self {
             field: (source, zh.key.clone()),
-            titles: fields.map(|field| field.title.clone()),
-            aliases,
-            terms: terms.join(" "),
+            name: Text::new(&zh.title, &en.title, &[&terms.join(" ")], spells),
+            aliases: aliases.iter().map(|[zh, en]| Text::new(zh, en, &[], spells)).collect(),
         }
     }
 }
@@ -98,8 +88,8 @@ impl Index {
             for field in section.fields.into_iter().filter(searchable) {
                 let (twin, group) = by_key.get(&field.key).copied().unwrap_or((&field, &section.title));
                 let names = match lang {
-                    Lang::Zh => Names::new(source, [&field, twin], [&section.title, group]),
-                    Lang::En => Names::new(source, [twin, &field], [group, &section.title]),
+                    Lang::Zh => Names::new(source, [&field, twin], [&section.title, group], &self.spells),
+                    Lang::En => Names::new(source, [twin, &field], [group, &section.title], &self.spells),
                 };
                 let mut hint = SharedString::default();
                 if source == old::NOTICES && field.key == notices::SECONDS && !field.blocked.is_empty() {

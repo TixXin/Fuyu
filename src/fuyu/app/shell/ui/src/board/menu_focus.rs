@@ -145,6 +145,7 @@ impl Board {
                     widget: item.widget.clone(),
                     size: item.size,
                     spot,
+                    face: false,
                     row,
                     rows: Cell::default(),
                     painted: Cell::default(),

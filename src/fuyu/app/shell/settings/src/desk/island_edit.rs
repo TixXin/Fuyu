@@ -1,19 +1,23 @@
 mod apps;
 mod fields;
 mod gesture;
+mod receipt;
 #[cfg(test)]
 mod tests;
 
 use std::path::PathBuf;
 
+use app_kernel::Preferences;
 use app_kit::form::Value as Input;
 use app_shell_core::{bar::items::Placement, settings::IslandSettings};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{Desk, ISLAND, WINGS};
 use crate::{BarItemsSave, BehaviorError, BehaviorSnapshot, Facts, Source, row::PREFIX};
 use IslandError::{Conflict, Invalid, Unavailable, WriteFailed};
+pub use apps::history::{AppListEdit, AppListReceipt, AppListSave, AppListUndo};
+pub use receipt::{IslandAfter, IslandReceipt};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IslandError {
@@ -37,21 +41,33 @@ impl IslandSnapshot {
 }
 
 fn raw(desk: &Desk) -> Result<Value, IslandError> {
-    desk.kept.get::<Value>(ISLAND).map(|v| v.unwrap_or_else(|| json!({}))).map_err(|_| Invalid)
+    raw_island(&desk.kept)
+}
+
+fn raw_island(kept: &Preferences) -> Result<Value, IslandError> {
+    kept.get::<Value>(ISLAND).map(|v| v.unwrap_or_else(|| json!({}))).map_err(|_| Invalid)
 }
 
 pub(super) fn read(desk: &Desk) -> IslandSnapshot {
+    read_island(&desk.kept)
+}
+
+fn read_island(kept: &Preferences) -> IslandSnapshot {
+    let fallback = || {
+        let (shown, trouble) = kept.read::<IslandSettings>(ISLAND);
+        (shown.cleaned(), trouble)
+    };
     for _ in 0..3 {
-        let Ok(value) = raw(desk) else { break };
+        let Ok(value) = raw_island(kept) else { break };
         if let Ok(settings) = IslandSettings::deserialize(&value) {
             return IslandSnapshot { shown: settings.cleaned(), trouble: None, raw: Ok(value) };
         }
-        let (shown, trouble) = desk.island();
-        if raw(desk).as_ref() == Ok(&value) {
+        let (shown, trouble) = fallback();
+        if raw_island(kept).as_ref() == Ok(&value) {
             return IslandSnapshot { shown, trouble, raw: Ok(value) };
         }
     }
-    IslandSnapshot::unavailable(desk.island())
+    IslandSnapshot::unavailable(fallback())
 }
 
 pub struct IslandEdit {
@@ -61,6 +77,7 @@ pub struct IslandEdit {
 
 enum Operation {
     Fields(fields::Patch),
+    General(fields::Patch),
     Rule(Box<apps::Rule>),
     List(apps::List),
     Bar {
@@ -74,7 +91,7 @@ impl IslandEdit {
     pub(crate) fn preview_change(snapshot: &IslandSnapshot, from: &IslandSettings, to: &IslandSettings) -> Result<Self, IslandError> {
         let raw = snapshot.raw.as_ref().map_err(Clone::clone)?;
         let patch = fields::Patch::preview_change(raw, &snapshot.shown, from, to)?;
-        Ok(Self { op: Operation::Fields(patch), wings: None })
+        Ok(Self { op: Operation::General(patch), wings: None })
     }
 
     pub(crate) fn plan(
@@ -93,6 +110,7 @@ impl IslandEdit {
         if path == "gestures" || path.starts_with("gestures.") {
             return gesture::plan(raw, shown, proposed, key, value);
         }
+        let wings = path.starts_with("wing_page/").then_some(sides);
         let op = if let Some(id) = path.strip_prefix("bar_items.") {
             if id.trim().is_empty() {
                 return Err(Invalid);
@@ -113,18 +131,19 @@ impl IslandEdit {
                 reset: matches!(value, Input::Text(t) if t.is_empty()).then(|| id.to_owned()),
             }
         } else if matches!(path, "scenes.apps" | "scenes.never_fullscreen") {
-            Operation::List(apps::List::new(raw, shown, proposed, path)?)
+            Operation::List(apps::List::new(raw, shown, proposed, path, value)?)
         } else if path.starts_with("scenes.apps.") {
             Operation::Rule(Box::new(apps::Rule::new(raw, shown, proposed, path)?))
         } else {
-            Operation::Fields(fields::Patch::new(raw, shown, proposed, facts, key, value)?)
+            let patch = fields::Patch::new(raw, shown, proposed, facts, key, value)?;
+            if wings.is_some() { Operation::Fields(patch) } else { Operation::General(patch) }
         };
-        Ok(Self { op, wings: path.starts_with("wing_page/").then_some(sides) })
+        Ok(Self { op, wings })
     }
 
     pub(crate) fn apply(&self, raw: &mut Value) -> Result<(), IslandError> {
         match &self.op {
-            Operation::Fields(patch) => patch.apply(raw),
+            Operation::Fields(patch) | Operation::General(patch) => patch.apply(raw),
             Operation::Rule(rule) => rule.apply(raw),
             Operation::List(list) => list.apply(raw),
             Operation::Bar { before, after, .. } => {
@@ -139,12 +158,52 @@ impl IslandEdit {
 
     pub(crate) fn current(&self, raw: &Value) -> bool {
         match &self.op {
-            Operation::Fields(patch) => patch.current(raw),
+            Operation::Fields(patch) | Operation::General(patch) => patch.current(raw),
             Operation::Rule(rule) => rule.current(raw),
             Operation::List(list) => list.current(raw),
             Operation::Bar { after, .. } => placements(raw).as_ref() == Ok(after),
         }
     }
+
+    fn write<T>(
+        &self,
+        desk: &Desk,
+        capture: impl FnOnce(&Value, &Value) -> Result<T, IslandError>,
+    ) -> Result<Option<T>, IslandError> {
+        write_island(&desk.kept, self.wings, false, |next| self.apply(next), |before, next, _| {
+            capture(before, next)
+        })
+    }
+}
+
+fn write_island<T>(
+    kept: &Preferences,
+    wings: Option<[bool; 2]>,
+    remove_empty: bool,
+    apply: impl FnOnce(&mut Value) -> Result<(), IslandError>,
+    capture: impl FnOnce(&Value, &Value, bool) -> Result<T, IslandError>,
+) -> Result<Option<T>, IslandError> {
+    let merge = |parts: &mut Map<String, Value>| {
+        if let Some(sides) = wings {
+            check_sides(parts.get(WINGS), sides)?;
+        }
+        let empty = json!({});
+        let original = parts.get(ISLAND);
+        let before = original.unwrap_or(&empty);
+        let mut next = before.clone();
+        apply(&mut next)?;
+        if next == *before {
+            return Ok(None);
+        }
+        let saved = capture(before, &next, original.is_none())?;
+        if remove_empty && next == empty {
+            parts.remove(ISLAND);
+        } else {
+            parts.insert(ISLAND.into(), next);
+        }
+        Ok(Some(saved))
+    };
+    kept.edit(|parts| Ok(merge(parts))).map_err(|_| WriteFailed)?
 }
 
 fn placements(raw: &Value) -> Result<Vec<Placement>, IslandError> {
@@ -188,28 +247,12 @@ pub(super) fn save(desk: &Desk, edit: &IslandEdit) -> Result<Option<PathBuf>, Is
                 _ => {}
             }
         }
-        Operation::Fields(patch) if let Some((key, input)) = &patch.behavior => {
+        Operation::General(patch) if let Some((key, input)) = &patch.behavior => {
             let snapshot = desk.read_behavior().map_err(behavior_error)?;
             patch.check_behavior(&snapshot, &raw(desk)?)?;
             desk.edit_behavior(&snapshot, key, input).result.map_err(behavior_error)?;
         }
-        _ => {
-            desk.kept.edit(|parts| {
-                if let Some(sides) = edit.wings
-                    && let Err(error) = check_sides(parts.get(WINGS), sides)
-                {
-                    return Ok(Err(error));
-                }
-                let mut next = parts.get(ISLAND).cloned().unwrap_or_else(|| json!({}));
-                if let Err(error) = edit.apply(&mut next) {
-                    return Ok(Err(error));
-                }
-                if parts.contains_key(ISLAND) || next != json!({}) {
-                    parts.insert(ISLAND.into(), next);
-                }
-                Ok(Ok(()))
-            }).map_err(|_| WriteFailed)??;
-        }
+        _ => edit.write(desk, |_, _| Ok(())).map(drop)?,
     }
     if !edit.current(&raw(desk)?) {
         return Err(Conflict);

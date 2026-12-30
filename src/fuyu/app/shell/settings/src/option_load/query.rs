@@ -15,11 +15,24 @@ use gpui::{App, AppContext, Global, Task, WindowId};
 use crate::Entry;
 
 pub(super) type Answer = Result<SettingsOptions, Failure>;
-pub(super) type Ask = dyn Fn(String, SettingsQuery) -> BoxFuture<'static, Answer>;
 
-pub(super) struct Source {
-    pub kernel: Option<Arc<Kernel>>,
-    pub ask: Box<Ask>,
+pub(super) enum Source {
+    Kernel(Arc<Kernel>),
+    #[cfg(test)]
+    Custom(Box<dyn Fn(String, SettingsQuery) -> BoxFuture<'static, Answer>>),
+}
+
+impl Source {
+    fn ask(&self, query: &Query) -> BoxFuture<'static, Answer> {
+        match self {
+            Self::Kernel(kernel) => match &query.manifest {
+                Some(manifest) => kernel.settings_options_for(Arc::clone(manifest), query.query.clone()),
+                None => Box::pin(async { Err(Failure::new(Failure::PEER_GONE, "missing settings owner")) }),
+            },
+            #[cfg(test)]
+            Self::Custom(ask) => ask(query.plugin.clone(), query.query.clone()),
+        }
+    }
 }
 
 pub(super) struct Query {
@@ -32,12 +45,14 @@ pub(super) struct Query {
 }
 
 fn installed(kernel: &Kernel, entry: &Entry) -> Option<Arc<Manifest>> {
+    let owner = entry.values.read_owner.upgrade()?;
     let plugin = kernel.plugins().into_iter().find(|plugin| plugin.id.as_ref() == entry.plugin)?;
     if !matches!(plugin.status, Status::Running | Status::Idle | Status::Starting)
-        || plugin.version != entry.values.version {
+        || plugin.version != entry.values.version || owner.id != entry.plugin || owner.version != plugin.version
+        || !Arc::ptr_eq(&owner, plugin.manifest.as_ref()?) {
         return None;
     }
-    plugin.manifest.filter(|m| m.id == entry.plugin && m.version == plugin.version)
+    Some(owner)
 }
 
 fn declared(manifest: &Manifest, entry: &Entry, query: &SettingsQuery) -> bool {
@@ -51,7 +66,7 @@ fn declared(manifest: &Manifest, entry: &Entry, query: &SettingsQuery) -> bool {
 }
 
 impl Query {
-    pub fn new(entry: &Entry, field: &str, source: &Source) -> Option<Self> {
+    fn checked(entry: &Entry, field: &str) -> Option<SettingsQuery> {
         let query = entry.query(field)?;
         let setting = entry.settings.iter().find(|s| s.key == field)?;
         if !crate::spec::shown(setting) || !setting.condition_problems(&entry.settings).is_empty()
@@ -62,9 +77,15 @@ impl Query {
             })) {
             return None;
         }
-        let manifest = match &source.kernel {
-            Some(kernel) => Some(installed(kernel, entry).filter(|m| declared(m, entry, &query))?),
-            None => None,
+        Some(query)
+    }
+
+    pub fn new(entry: &Entry, field: &str, source: &Source) -> Option<Self> {
+        let query = Self::checked(entry, field)?;
+        let manifest = match source {
+            Source::Kernel(kernel) => Some(installed(kernel, entry).filter(|m| declared(m, entry, &query))?),
+            #[cfg(test)]
+            Source::Custom(_) => None,
         };
         Some(Self {
             plugin: entry.plugin.clone(), read_at: entry.values.read_at,
@@ -82,18 +103,30 @@ impl Query {
         if entry.plugin != self.plugin || entry.values.read_at != self.read_at || entry.values.version != self.version {
             return false;
         }
-        match (&source.kernel, &self.manifest) {
-            (Some(kernel), Some(was)) => installed(kernel, entry).is_some_and(|now| Arc::ptr_eq(&now, was)),
-            (None, None) => true,
+        match (source, &self.manifest) {
+            (Source::Kernel(kernel), Some(was)) => installed(kernel, entry).is_some_and(|now| Arc::ptr_eq(&now, was)),
+            #[cfg(test)]
+            (Source::Custom(_), None) => true,
             _ => false,
         }
     }
 
-    pub fn suggest(self, entry: &Entry, source: &Source, answer: Answer) -> Option<(String, Vec<Value>)> {
-        let base = SettingsQuery { query: String::new(), ..self.query.clone() };
-        if !self.same_place(entry, source) || entry.query(&self.query.key).as_ref() != Some(&base) {
-            return None;
-        }
+    pub fn can_suggest(&self, entry: &Entry, source: &Source) -> bool {
+        let key = &self.query.key;
+        if !self.was_ready || !self.same_place(entry, source) || !entry.suggests(key)
+            || entry.values.results.get(key) == Some(&false) { return false; }
+        let Some(base) = Self::checked(entry, key) else { return false };
+        let Some(field) = entry.settings.iter().find(|s| s.key == *key) else { return false };
+        let now = |s: &Setting| entry.now(s).clone();
+        base.options_from == self.query.options_from && base.values == self.query.values
+            && entry.values.queried.get(key) == Some(&base)
+            && self.manifest.as_ref().is_none_or(|m| declared(m, entry, &base))
+            && fuyu_api::is_wanted(&entry.settings, key, &now)
+            && field.disabled_if().is_ok_and(|tests| tests.is_empty() || !fuyu_api::conditions_hold(&entry.settings, &tests, &now))
+    }
+
+    pub fn suggest(&self, entry: &Entry, source: &Source, answer: Answer) -> Option<(String, Vec<Value>)> {
+        if !self.can_suggest(entry, source) { return None; }
         let options = answer.ok()?;
         (options.key == self.query.key && Setting::check_options(&options.items).is_ok())
             .then_some((options.key, options.items))
@@ -124,7 +157,7 @@ impl Query {
                 }
             }
         }
-        let ask = (source.ask)(self.plugin.clone(), self.query.clone());
+        let ask = source.ask(self);
         let deadline = cx.background_executor().timer(Duration::from_secs(8));
         let (cancel, cancelled) = AbortHandle::new_pair();
         let answer = cx.background_spawn(async move {
@@ -183,8 +216,9 @@ pub(super) struct Observed {
 impl Observed {
     pub fn check_saved(&self, entry: &Entry) -> bool {
         let Some(flight) = self.flight.upgrade() else { return false };
-        if self.read_at != entry.values.read_at
-            || !flight.manifest.as_ref().is_some_and(|m| m.id == entry.plugin && m.version == entry.values.version) {
+        let Some(owner) = entry.values.read_owner.upgrade() else { return false };
+        if self.read_at != entry.values.read_at || owner.id != entry.plugin || owner.version != entry.values.version
+            || !flight.manifest.as_ref().is_some_and(|m| Arc::ptr_eq(m, &owner)) {
             return false;
         }
         if entry.query(&flight.query.key).is_some_and(|now| now != flight.query) {
@@ -251,11 +285,11 @@ mod tests {
         };
         let pending = Rc::new(RefCell::new(Vec::new()));
         let sent = pending.clone();
-        let source = Source { kernel: None, ask: Box::new(move |_, _| {
+        let source = Source::Custom(Box::new(move |_, _| {
             let (send, answer) = oneshot::channel();
             sent.borrow_mut().push(send);
             Box::pin(async move { answer.await.unwrap() })
-        }) };
+        }));
         (query, source, pending)
     }
 

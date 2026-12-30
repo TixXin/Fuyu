@@ -26,8 +26,8 @@ pub struct CurvePad {
     name: SharedString,
     points: [f64; 4],
     range: (f64, f64),
-    trace: Vec<f64>,
-    reference: Vec<f64>,
+    trace: Rc<[f64]>,
+    reference: Rc<[f64]>,
     send: Option<Choose<[f64; 4]>>,
 }
 
@@ -39,16 +39,16 @@ struct Held {
 
 impl CurvePad {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, points: [f64; 4], range: (f64, f64)) -> Self {
-        Self { id: id.into(), name: name.into(), points, range, trace: Vec::new(), reference: Vec::new(), send: None }
+        Self { id: id.into(), name: name.into(), points, range, trace: Rc::default(), reference: Rc::default(), send: None }
     }
 
-    pub fn reference(mut self, values: Vec<f64>) -> Self {
-        self.reference = values;
+    pub fn reference(mut self, values: impl Into<Rc<[f64]>>) -> Self {
+        self.reference = values.into();
         self
     }
 
-    pub fn trace(mut self, values: Vec<f64>) -> Self {
-        self.trace = values;
+    pub fn trace(mut self, values: impl Into<Rc<[f64]>>) -> Self {
+        self.trace = values.into();
         self
     }
 
@@ -138,7 +138,7 @@ impl RenderOnce for CurvePad {
         let plot = Plot { low: self.range.0, high: self.range.1 };
         let saved = self.points;
         let current = *held.read(cx);
-        let trace = if current.draft.is_some() { Vec::new() } else { self.trace };
+        let trace = if current.draft.is_some() { Rc::default() } else { self.trace };
         let shown = current.draft.unwrap_or(saved);
         let send = self.send;
         let key_send = send.clone();
@@ -146,7 +146,7 @@ impl RenderOnce for CurvePad {
         let mut ops = plot.ops(shown, current.handle, &trace);
         if self.reference.len() > 1 {
             let last = (self.reference.len() - 1) as f64;
-            let path = self.reference.into_iter().enumerate().map(|(at, value)| plot.spot(at as f64 / last, value.clamp(plot.low, plot.high))).collect();
+            let path = self.reference.iter().enumerate().map(|(at, value)| plot.spot(at as f64 / last, value.clamp(plot.low, plot.high))).collect();
             ops.insert(0, Op::Path(path, 1.0, Tone::Dim));
         }
         let hint = match lang {

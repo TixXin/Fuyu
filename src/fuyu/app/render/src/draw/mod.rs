@@ -25,6 +25,8 @@ fn blank() -> AnyElement {
 }
 
 pub(crate) fn node(node: &Node, id: SharedString, at: &At, window: &mut Window, cx: &mut App) -> AnyElement {
+    let cell = menu::cell(node, &id, at);
+    let at = cell.as_ref().unwrap_or(at);
     match node {
         Node::Stack(made) => stack::stack(made, id, at, window, cx),
         Node::Text(made) => show::text(made, id, at),

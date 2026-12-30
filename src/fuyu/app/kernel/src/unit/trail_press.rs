@@ -1,49 +1,37 @@
-use std::sync::{Arc, atomic::Ordering};
+use std::sync::Arc;
 
-use fuyu_api::{Point, Surface, UserAct, view::Action};
-use tokio::time::Instant;
+use fuyu_api::{Point, Surface};
 
-use super::{ActOrigin, After, Msg, Phase, Queued, Status, Unit};
-use crate::{Kernel, Package, PluginState, lock, shared::{Book, UnitHandle}};
+use super::{ActOrigin, After, Phase, Queued, Status, Unit, settings_press::is_settings_block};
+use crate::{Package, lock, shared::{Book, UnitHandle}};
 
+mod admit;
+pub(crate) use admit::TrailPress;
 #[cfg(test)]
 mod tests;
 
+fn accepts_press(status: &Status) -> bool {
+    matches!(status, Status::Running | Status::Idle | Status::Starting)
+}
+
 impl Book {
-    fn trail_target(&self, plugin: &str) -> Option<(&Arc<Package>, &UnitHandle)> {
+    fn press_candidate(&self, plugin: &str) -> Option<(&Arc<Package>, &UnitHandle)> {
         let package = self.packages.get(plugin)?;
         let unit = self.units.get(plugin)?;
-        if !self.roster.on(plugin) || self.roster.plugins.get(plugin)?.updating.is_some()
-            || package.code.is_none() || unit.tx.is_closed()
-            || !matches!(*lock(&unit.status), Status::Running | Status::Idle | Status::Starting)
-        {
+        if !self.roster.on(plugin) || self.roster.plugins.get(plugin)?.updating.is_some() || package.code.is_none() {
             return None;
         }
         Some((package, unit))
     }
-}
 
-impl Kernel {
-    pub fn press_trail(&self, plugin: &str, expected: &PluginState, surface: Surface, action: Action) -> bool {
-        let pressed = Instant::now();
-        if surface.point != Point::Collapsed || action.is_empty() || self.0.closing.load(Ordering::SeqCst) {
-            return false;
-        }
-        let book = lock(&self.0.book);
-        let Some((package, unit)) = book.trail_target(plugin) else { return false };
-        if expected.matches_manifest(&package.manifest) != Some(true) {
-            return false;
-        }
-        let origin = ActOrigin { owner: Arc::downgrade(package), pressed: Some(pressed), window: None };
-        unit.tx.send(Msg::Act {
-            surface, act: UserAct::new(action), seal: String::new(), origin: Some(origin),
-        }).is_ok()
+    pub(super) fn press_target(&self, plugin: &str) -> Option<(&Arc<Package>, &UnitHandle)> {
+        self.press_candidate(plugin).filter(|(_, unit)| !unit.tx.is_closed() && accepts_press(&lock(&unit.status)))
     }
 }
 
 impl ActOrigin {
-    pub(super) fn is_trail(&self, surface: &Surface) -> bool {
-        surface.point == Point::Collapsed && self.window.is_none()
+    pub(super) fn is_trail_or_settings(&self, surface: &Surface) -> bool {
+        self.window.is_none() && (surface.point == Point::Collapsed || is_settings_block(surface))
     }
 
     fn matches(&self, package: Option<&Arc<Package>>) -> bool {
@@ -53,19 +41,25 @@ impl ActOrigin {
 
 impl Unit {
     pub(super) fn owns_press(&self, surface: &Surface, origin: &ActOrigin) -> bool {
-        if !origin.matches(self.package.as_ref()) {
-            return false;
+        if !origin.is_trail_or_settings(surface) {
+            return origin.matches(self.package.as_ref());
         }
-        if !origin.is_trail(surface) {
-            return true;
-        }
-        if self.is_closing() || self.trial.is_some() || !matches!(self.phase,
+        self.owns_bound_press(&lock(&self.shared.book), surface, origin)
+    }
+
+    fn owns_bound_press(&self, book: &Book, surface: &Surface, origin: &ActOrigin) -> bool {
+        if !origin.matches(self.package.as_ref()) || self.is_closing() || self.trial.is_some() || !matches!(self.phase,
             Phase::Running | Phase::Idle | Phase::Launching | Phase::Starting { .. }
             | Phase::Stopping { then: After::Idle | After::Afresh, .. })
         {
             return false;
         }
-        lock(&self.shared.book).trail_target(&self.id).is_some_and(|(package, unit)| {
+        let target = if surface.point == Point::Settings {
+            self.settings_target(book, surface, origin)
+        } else {
+            self.trail_target(book)
+        };
+        target.is_some_and(|(package, unit)| {
             unit.tx.same_channel(&self.tx) && origin.matches(Some(package))
         })
     }
@@ -73,7 +67,7 @@ impl Unit {
     pub(super) fn discard_replaced_trails(&mut self) {
         self.queue.retain(|queued| {
             let Queued::User(surface, _, _, Some(origin)) = queued else { return true };
-            !origin.is_trail(surface) || origin.matches(self.package.as_ref())
+            !origin.is_trail_or_settings(surface) || origin.matches(self.package.as_ref())
         });
     }
 }

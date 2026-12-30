@@ -1,4 +1,5 @@
 mod actions;
+mod art;
 pub mod backups;
 mod card_state;
 mod commands;
@@ -39,6 +40,8 @@ pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
 pub use desk::command_edit::{CommandKey, CommandKeys};
 pub use desk::island_edit::{IslandEdit, IslandError, IslandSnapshot};
+pub use desk::island_edit::{IslandAfter, IslandReceipt};
+pub use desk::island_edit::{AppListEdit, AppListReceipt, AppListSave, AppListUndo};
 pub use desk::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
@@ -79,8 +82,8 @@ pub use trouble::{
     Answer, Helper, Level, Reopen, Reporting, Safe, Searching, Step, Trouble,
 };
 pub use updates::{
-    Last, News, Stage, Undone, UpdateCategory, UpdateCategoryKind, UpdateChangeGroup,
-    UpdateChangeItem, UpdateChangelog, Updater,
+    Last, News, REMINDER_MODE, ReminderMode, Stage, Undone, UpdateCategory, UpdateCategoryKind,
+    UpdateChangeGroup, UpdateChangeItem, UpdateChangelog, Updater,
 };
 pub use actions::{CloseWindow, MinimizeWindow, ZoomWindow};
 pub use target::Target;

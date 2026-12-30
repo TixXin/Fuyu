@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use fuyu_api::{BoxFuture, Failure, Inbound, Setting, SettingKind, SettingsOptions, SettingsQuery};
+use fuyu_api::{
+    BoxFuture, Failure, Inbound, Manifest, Setting, SettingKind, SettingsOptions, SettingsQuery,
+};
 
 use crate::{Kernel, Package, Status, lock, unit::Question};
 
@@ -10,34 +12,49 @@ impl Kernel {
         plugin: impl Into<String>,
         query: SettingsQuery,
     ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
-        let kernel = Kernel(Arc::clone(&self.0));
         let plugin = plugin.into();
+        let manifest = lock(&self.0.book).packages.get(plugin.as_str()).map(|p| Arc::clone(&p.manifest));
+        match manifest {
+            Some(manifest) => self.settings_options_for(manifest, query),
+            None => Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "plugin not found")) }),
+        }
+    }
+
+    pub fn settings_options_for(
+        &self,
+        manifest: Arc<Manifest>,
+        query: SettingsQuery,
+    ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
+        let kernel = Kernel(Arc::clone(&self.0));
         Box::pin(async move {
-            let package = kernel.options_target(&plugin)?;
+            let package = kernel.options_target(&manifest)?;
             check_query(&package.manifest.settings, &query)?;
             let key = query.key.clone();
             let question = Question::SettingsOptions {
                 package: Arc::clone(&package),
                 query: Arc::new(query),
             };
-            let answer = kernel.question(&plugin, question).await.map_err(|failure| {
+            let answer = kernel.question(&manifest.id, question).await;
+            if !Arc::ptr_eq(&package, &kernel.options_target(&manifest)?) {
+                return Err(Failure::new(Failure::PEER_GONE, "the plugin was replaced"));
+            }
+            let answer = answer.map_err(|failure| {
                 if failure.is(Failure::NOT_READY) && failure.message == Inbound::SETTINGS_SERVICE {
                     Failure::new(Failure::UNSUPPORTED, "settings.options")
                 } else {
                     failure
                 }
             })?;
-            if !Arc::ptr_eq(&package, &kernel.options_target(&plugin)?) {
-                return Err(Failure::new(Failure::PEER_GONE, "the plugin was replaced"));
-            }
             read_options(&key, &answer)
         })
     }
 
-    fn options_target(&self, plugin: &str) -> Result<Arc<Package>, Failure> {
+    fn options_target(&self, manifest: &Arc<Manifest>) -> Result<Arc<Package>, Failure> {
         let book = lock(&self.0.book);
+        let plugin = manifest.id.as_str();
         let package = book.packages.get(plugin)
-            .ok_or_else(|| Failure::new(Failure::NOT_FOUND, "plugin not found"))?;
+            .filter(|p| Arc::ptr_eq(&p.manifest, manifest))
+            .ok_or_else(|| Failure::new(Failure::PEER_GONE, "the plugin was replaced"))?;
         if !book.roster.on(plugin)
             || !book.units.get(plugin).is_some_and(|unit| {
                 matches!(*lock(&unit.status), Status::Running | Status::Idle | Status::Starting)

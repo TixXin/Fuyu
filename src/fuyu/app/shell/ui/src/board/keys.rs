@@ -13,7 +13,7 @@ use gpui::{
     Bounds, Context, KeyDownEvent, Pixels, ScrollDelta, ScrollEvent, Window, point, px, size,
 };
 
-use super::{Board, Mode};
+use super::{Board, Mode, words::unseen};
 use crate::island::now;
 
 const REST_MS: f64 = 420.0;
@@ -166,7 +166,7 @@ impl Board {
                     ("pagedown", true) => self.send(&id, true, cx),
                     ("delete" | "backspace", false) => {
                         if self.key_target(&id, window, cx).is_some_and(|card| card.was_visible) {
-                            self.remove(&id, cx);
+                            self.remove_seen(&id, cx);
                         }
                         self.await_paint(window, cx);
                     }
@@ -177,6 +177,26 @@ impl Board {
             }
         }
         true
+    }
+
+    fn remove_seen(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(at) = self.unseen_twin(id, cx) else {
+            self.remove(id, cx);
+            return;
+        };
+        let lang = Theme::of(cx).lang;
+        self.said = unseen(&self.name_of(id), at + 1, self.layout.items.len(), lang);
+        cx.notify();
+    }
+
+    fn unseen_twin(&self, id: &str, cx: &Context<Self>) -> Option<usize> {
+        let piece = self.piece(id)?;
+        if self.face_seen() && self.host.face_drawn(&piece, cx) {
+            return None;
+        }
+        let name = self.name_of(id);
+        let twin = self.layout.items.iter().any(|item| item.id != id && self.name_of(&item.id) == name);
+        twin.then(|| self.layout.index(id)).flatten()
     }
 
     fn key_target(&mut self, id: &str, window: &Window, cx: &mut Context<Self>) -> Option<KeyTarget> {
