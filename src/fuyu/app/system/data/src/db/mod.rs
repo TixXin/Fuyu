@@ -35,6 +35,7 @@ use self::connection::{Access, Store};
 
 const BUDGET: Duration = Duration::from_secs(10);
 const LONG_BUDGET: Duration = Duration::from_secs(30);
+const IDLE: Duration = Duration::from_secs(60);
 const MAX_SHARED_FILES: usize = 1_024;
 const MEMORY: &str = ":memory:";
 
@@ -350,8 +351,15 @@ impl Db {
                         inner.tell(key, changes);
                     }
                 };
-                for job in queue {
-                    job(&mut store, &tell);
+                while let Ok(mut job) = queue.recv() {
+                    loop {
+                        job(&mut store, &tell);
+                        let Ok(next) = queue.recv_timeout(IDLE) else {
+                            break;
+                        };
+                        job = next;
+                    }
+                    store.rest();
                 }
             })
             .map_err(|error| Error::failed(error.to_string()))?;

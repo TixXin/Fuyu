@@ -6,6 +6,7 @@ use std::{
 use fuyu_system_relay::{Asked, Listen, Told};
 
 const REPORTS: usize = 200;
+const REPORT_BYTES: usize = 8 * 1024 * 1024;
 
 pub struct Held {
     pub asked: Asked,
@@ -160,8 +161,10 @@ impl State {
 
     pub fn keep_report(&mut self, told: Told) {
         self.reports.push_back(told);
-        while self.reports.len() > REPORTS {
-            self.reports.pop_front();
+        let mut bytes: usize = self.reports.iter().map(|told| told.body.len()).sum();
+        while self.reports.len() > REPORTS || (bytes > REPORT_BYTES && self.reports.len() > 1) {
+            let Some(oldest) = self.reports.pop_front() else { break };
+            bytes -= oldest.body.len();
         }
     }
 

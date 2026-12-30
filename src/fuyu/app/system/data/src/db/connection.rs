@@ -224,6 +224,10 @@ impl Store {
         (result, changes)
     }
 
+    pub fn rest(&self) {
+        let _ = self.connection.release_memory();
+    }
+
     pub fn execute(&mut self, statement: &Statement) -> Result<Changes> {
         run(&self.connection, statement)
     }

@@ -557,6 +557,28 @@ fn reports_are_kept_until_somebody_takes_them() {
 }
 
 #[test]
+fn reports_nobody_takes_are_held_to_a_size_and_waiting_requests_stay() {
+    const MB: usize = 1024 * 1024;
+    let mut state = State::default();
+    state.name("claudeCode", Some("@a/b".to_owned()));
+    state.want("@a/b", &hooks_of("claudeCode"));
+    let args = vec!["claudeCode".to_owned()];
+    let waiting = Asked::new().with_id("1".to_owned()).with_channel("approval".to_owned()).with_args(args.clone());
+    state.hold(waiting.clone(), Instant::now());
+    let mut kept = |sizes: &[usize]| {
+        for size in sizes {
+            state.keep_report(Told::new().with_channel("status".to_owned()).with_args(args.clone()).with_body("x".repeat(*size)));
+        }
+        assert_eq!(state.owned("@a/b"), vec![waiting.clone()]);
+        state.reports_for("@a/b").iter().map(|told| told.body.len()).collect::<Vec<_>>()
+    };
+    assert_eq!(kept(&[3 * MB, 4 * MB, 4 * MB]), [4 * MB, 4 * MB]);
+    assert_eq!(kept(&[4 * MB, 4 * MB, 1]), [4 * MB, 1]);
+    assert_eq!(kept(&[1, 9 * MB]), [9 * MB]);
+    assert_eq!(kept(&(0..205).collect::<Vec<usize>>()), (5..205).collect::<Vec<usize>>());
+}
+
+#[test]
 fn the_program_is_put_in_place_and_hooks_name_it() {
     let home = Home::new();
     let source = home.0.join("source.exe");
@@ -570,6 +592,23 @@ fn the_program_is_put_in_place_and_hooks_name_it() {
     assert!(line.command.contains(&program::shown(&target)), "{}", line.command);
     assert!(line.command.contains("claudeCode"));
     assert!(program::hook(&home.0, &["a b".to_owned()]).is_err());
+}
+
+#[test]
+fn the_program_is_copied_again_only_when_a_byte_of_it_differs() {
+    let home = Home::new();
+    let (source, target) = (home.0.join("source.exe"), program::path(&home.0));
+    let mut bytes = vec![7_u8; 200_000];
+    std::fs::write(&source, &bytes).unwrap();
+    program::place(&source, &target).unwrap();
+    let in_the_way = target.with_extension("new");
+    std::fs::create_dir(&in_the_way).unwrap();
+    program::place(&source, &target).unwrap();
+    std::fs::remove_dir(&in_the_way).unwrap();
+    bytes[199_999] = 8;
+    std::fs::write(&source, &bytes).unwrap();
+    program::place(&source, &target).unwrap();
+    assert!(std::fs::read(&target).unwrap() == bytes);
 }
 
 #[test]
