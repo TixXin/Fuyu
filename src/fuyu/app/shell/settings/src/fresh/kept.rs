@@ -34,7 +34,8 @@ pub(super) fn providers(before: Option<PluginStates>, after: Option<PluginStates
         let id = &card.plugin;
         let (Some(PluginRecord::Installed(first)), Some(PluginRecord::Installed(last))) =
             (before.get(id), after.get(id)) else { return None };
-        let settled = first.same_package(last) == Some(true)
+        let unreadable = !first.readable() && !last.readable() && first.since == last.since;
+        let settled = (first.same_package(last) == Some(true) || unreadable)
             && first.runtime == card.runtime
             && first.version.as_ref() == Some(&card.version)
             && !first.update_pending
