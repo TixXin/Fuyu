@@ -24,6 +24,7 @@ struct Attached {
 struct Tree {
     source: EntityId,
     owner: Arc<PluginState>,
+    banner_revision: Option<u64>,
     pending: HashMap<String, HashMap<u32, Pending>>,
 }
 
@@ -36,6 +37,7 @@ pub(in crate::plugins) struct Load {
     at: At,
     range: Range,
     owner: Arc<PluginState>,
+    banner_revision: Option<u64>,
     generation: ListGeneration,
 }
 
@@ -59,6 +61,17 @@ impl Versions {
 }
 
 impl Refresh {
+    pub(in crate::plugins) fn installed_banner_rows(&mut self, kernel: &Kernel, at: &At, source: EntityId, revision: u64) {
+        let Some(candidate) = installed(kernel, at) else { return };
+        if !kernel.banner_rows_match(&at.plugin, &at.surface, revision, &candidate) {
+            return;
+        }
+        self.installed_rows(at, source, Some(Arc::new(candidate)));
+        if let Some(tree) = self.versions.get_mut(at).and_then(|versions| versions.tree.as_mut()) {
+            tree.banner_revision = Some(revision);
+        }
+    }
+
     pub(in crate::plugins) fn installed_rows(&mut self, at: &At, source: EntityId, owner: Option<Arc<PluginState>>) {
         self.installed_tree(at, source, owner, None, || None);
     }
@@ -75,7 +88,7 @@ impl Refresh {
                 .filter(|bound| bound.strong_count() != 0);
             Attached { desktop, source, instance: prior.cloned().or_else(instance) }
         });
-        let tree = owner.map(|owner| Tree { source, owner, pending: HashMap::new() });
+        let tree = owner.map(|owner| Tree { source, owner, banner_revision: None, pending: HashMap::new() });
         self.versions.insert(at.clone(), Versions { page, tree, desktop, lists: HashMap::new() });
     }
 
@@ -113,7 +126,9 @@ impl Refresh {
         }
         let generation = generation(page, &range)?;
         let tree = self.versions.get_mut(&at)?.tree.as_mut()?;
-        let load = Arc::new(Load { at, range, owner: tree.owner.clone(), generation });
+        let load = Arc::new(Load {
+            at, range, owner: tree.owner.clone(), banner_revision: tree.banner_revision, generation,
+        });
         if !load.current(kernel) { return None; }
         let (stop, mut stopped) = oneshot::channel();
         let range = &load.range;
@@ -122,9 +137,15 @@ impl Refresh {
         let read = kernel.rows_for(
             &load.at.plugin, &load.owner, load.at.surface.clone(), range.list.clone(), range.from, range.to,
         );
+        let original = load.banner_revision.map(|_| kernel.downgrade());
         Some(async move {
-            let answer = while_running(&mut stopped, read).await?;
-            let rows = answer.ok().and_then(|bytes| decode::<Rows>(&bytes).ok());
+            let rows = while_running(&mut stopped, async {
+                if let Some(original) = original && original.upgrade().is_none_or(|kernel| !load.same_banner(&kernel)) {
+                    return None;
+                }
+                let bytes = read.await.ok()?;
+                decode::<Rows>(&bytes).ok()
+            }).await?;
             Some(Msg::Rows { load, rows })
         })
     }
@@ -143,10 +164,17 @@ impl Refresh {
 }
 
 impl Load {
+    fn same_banner(&self, kernel: &Kernel) -> bool {
+        match self.banner_revision {
+            Some(revision) => kernel.banner_rows_match(&self.at.plugin, &self.at.surface, revision, &self.owner),
+            None => self.at.surface.point != Point::Banner,
+        }
+    }
+
     fn current(&self, kernel: &Kernel) -> bool {
         matching_install(kernel, &self.at, &self.owner).is_some_and(|state| {
             !state.update_pending && matches!(state.status, Some(Status::Running | Status::Starting | Status::Idle))
-        })
+        }) && self.same_banner(kernel)
     }
 }
 

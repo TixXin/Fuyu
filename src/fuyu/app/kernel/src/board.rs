@@ -9,6 +9,7 @@ use tokio::{sync::watch, time::Instant};
 
 use crate::{Kernel, Package, lock, shared::Shared, unit::Msg};
 
+mod banner_rows;
 mod line;
 mod trail_stamp;
 pub(crate) use line::{LineExpiry, LinePublisher};

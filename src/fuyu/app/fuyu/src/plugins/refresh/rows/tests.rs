@@ -1,3 +1,4 @@
+mod banner;
 mod fixture;
 mod surfaces;
 

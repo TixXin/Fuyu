@@ -12,6 +12,8 @@ use super::*;
 
 const POINTS: &str = r#"points = [
     { kind = "island.page/v2", id = "main", title = { zh = "页", en = "Page" } },
+    { kind = "island.banner/v2", id = "ask", title = { zh = "审批", en = "Review" } },
+    { kind = "island.banner/v2", id = "other", title = { zh = "另一张", en = "Other" } },
     { kind = "plugin-window/v1", id = "doc", window = "normal", height = 260, title = { zh = "文档", en = "Document" } },
     { kind = "widget/v2", id = "card", title = { zh = "卡", en = "Card" } }
 ]"#;
@@ -43,6 +45,8 @@ fn tree(inline: u32) -> Node {
 }
 
 fn script(package: &'static str, log: Arc<Mutex<Log>>) -> fake::Act {
+    let mut delay = false;
+    let mut held = None;
     fake::plain(&[], move |message, out| {
         match message {
             Inbound::Render { id, surface, .. } => {
@@ -64,8 +68,27 @@ fn script(package: &'static str, log: Arc<Mutex<Log>>) -> fake::Act {
                     let start = *from + u32::from(std::mem::take(&mut log.wrong));
                     out.done(*id, json!(Rows::new().with_from(start).with_rows(rows)));
                 }
+                if std::mem::take(&mut delay) {
+                    assert!(held.is_none());
+                    held = out.said.pop();
+                }
             }
-            Inbound::Command { id, .. } | Inbound::Cancel { id } => out.done(*id, Value::Null),
+            Inbound::Command { id, command, input } => {
+                match command.as_str() {
+                    "ask" | "other" => {
+                        let surface = Surface::new(Point::Banner, command.as_str());
+                        out.said.push(match input {
+                            Some(card) => Outbound::Put { surface, content: fuyu_api::raw(card).unwrap() },
+                            None => Outbound::Remove { surface },
+                        });
+                    }
+                    "delay" => delay = true,
+                    "release" => out.said.push(held.take().unwrap()),
+                    _ => {}
+                }
+                out.done(*id, Value::Null);
+            }
+            Inbound::Cancel { id } => out.done(*id, Value::Null),
             _ => {}
         }
         Ok(())
