@@ -1,5 +1,5 @@
 import { createAnswers } from './answer.mjs'
-import { decode, encode, error, failure, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
+import { decode, encode, error, failure, frames, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
 import { points, protocol } from './generated/services.mjs'
 import { Services, blobs, settingsWriter } from './service.mjs'
 import { checkRows, checkView, surface } from './view.mjs'
@@ -13,23 +13,6 @@ const synced = result => {
   }
   return result
 }
-function frames(messages) {
-  const batches = []
-  let current = [], used = 2
-  for (const item of messages) {
-    const length = size(stringifyWire(item))
-    if (used + length + Number(current.length > 0) > messageLimit) {
-      batches.push(current)
-      current = []
-      used = 2
-    }
-    used += length + Number(current.length > 0)
-    current.push(item)
-  }
-  batches.push(current)
-  return batches
-}
-
 function snapshot(value) {
   const body = json(value, false)
   const text = JSON.stringify(body)
