@@ -602,11 +602,29 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
     if target.is_none() {
         return false;
     }
-    if repeated || window.has_pending_keystrokes() {
+    if repeated {
         return true;
     }
-    let (bindings, pending) = cx.key_bindings().borrow().bindings_for_input(std::slice::from_ref(pressed), contexts);
-    pending || bindings.iter().any(|binding| window.is_action_available(binding.action(), cx))
+    let held_back = window.has_pending_keystrokes() || {
+        let (bindings, pending) = cx.key_bindings().borrow().bindings_for_input(std::slice::from_ref(pressed), contexts);
+        pending || bindings.iter().any(|binding| window.is_action_available(binding.action(), cx))
+    };
+    if held_back {
+        window.defer(cx, fire_pending);
+    }
+    held_back
+}
+
+fn fire_pending(window: &mut Window, cx: &mut App) {
+    if let Some((_, button)) = within(window, cx, |room| room.pending.take()).flatten() {
+        fire(&button, window, cx);
+    }
+}
+
+fn fire(button: &WeakEntity<Pressing>, window: &mut Window, cx: &mut App) {
+    if let Some(button) = button.upgrade() && clock(cx) >= button.read(cx).keys_from && let Some(press) = button.read(cx).press.clone() {
+        press(window, cx);
+    }
 }
 
 pub(crate) fn key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
@@ -617,11 +635,8 @@ pub(crate) fn key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) 
         return;
     }
     cx.stop_propagation();
-    if event.is_held {
-        return;
-    }
-    if let Some(button) = button.upgrade() && clock(cx) >= button.read(cx).keys_from && let Some(press) = button.read(cx).press.clone() {
-        press(window, cx);
+    if !event.is_held {
+        fire(&button, window, cx);
     }
 }
 

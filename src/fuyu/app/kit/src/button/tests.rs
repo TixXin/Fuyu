@@ -201,3 +201,33 @@ fn the_name_of_a_button_hangs_to_the_left_of_the_pointer(cx: &mut TestAppContext
     assert!((tip.right() - there.x).abs() <= px(1.0), "the words end at the pointer: {tip:?}");
     assert!(tip.top() - there.y >= px(20.0), "and start below it: {tip:?}");
 }
+
+struct Outer;
+
+impl gpui::Render for Outer {
+    fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let spec = div().child(Button::new("wrap", "换行").shortcut("Tab").on_press({
+            let log = cx.global::<Heard>().0.clone();
+            move |_, _| log.add(())
+        }));
+        div().size_full().on_key_down(|_, _, _| {}).child(crate::stage(Theme::of(cx), spec))
+    }
+}
+
+struct Heard(Log<()>);
+
+impl gpui::Global for Heard {}
+
+#[gpui::test]
+fn a_bound_shortcut_still_reaches_its_button_when_the_window_listens_outside_the_stage(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    cx.update(|cx| {
+        crate::install(Theme::new(&crate::Spec::default()), cx);
+        cx.set_global(Heard(given));
+    });
+    let (_, cx) = cx.add_window_view(|_, _| Outer);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab");
+    assert_eq!(log.take().len(), 1);
+}
