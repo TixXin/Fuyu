@@ -4,6 +4,7 @@ mod heard;
 mod hover_press;
 mod line_expiry;
 mod pace;
+mod page_press;
 mod parts;
 mod phase;
 mod pump;
@@ -212,12 +213,17 @@ pub(crate) enum Msg {
 pub(crate) struct ActOrigin {
     owner: Weak<Package>,
     pressed: Option<Instant>,
-    window: Option<crate::WindowSource>,
+    window: Option<WindowBinding>,
+}
+
+enum WindowBinding {
+    Native(crate::WindowSource),
+    Page(Weak<page_press::Source>),
 }
 
 impl ActOrigin {
     pub fn window(owner: &Arc<Package>, source: crate::WindowSource) -> Self {
-        Self { owner: Arc::downgrade(owner), pressed: None, window: Some(source) }
+        Self { owner: Arc::downgrade(owner), pressed: None, window: Some(WindowBinding::Native(source)) }
     }
 }
 
@@ -531,7 +537,7 @@ impl Unit {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
                 }
             }
-            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_trail_or_settings(&surface) => {
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_page() || origin.is_trail_or_settings(&surface) => {
                 if self.owns_press(&surface, &origin) {
                     self.user(surface, act, seal, Some(origin));
                 }

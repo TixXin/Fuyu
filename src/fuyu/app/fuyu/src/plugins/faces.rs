@@ -120,7 +120,7 @@ impl Faces {
     }
 }
 
-fn surface_of(piece: &Piece) -> At {
+pub(super) fn surface_of(piece: &Piece) -> At {
     let mut at = At::new(&piece.plugin, Point::Widget, &piece.widget);
     at.surface.instance = Some(piece.id.to_string());
     at
@@ -250,12 +250,22 @@ impl Bridge {
 
     fn render_piece(&self, piece: Piece, cx: &mut App) {
         let at = surface_of(&piece);
+        let request = self.piece_request(&at, piece, cx);
+        self.request(at, request, cx);
+    }
+
+    pub(super) fn retry_piece(&self, at: &At, cx: &mut App) -> Option<Request> {
+        let piece = self.faces.borrow().showing().find(|piece| surface_of(piece) == *at)?.clone();
+        Some(self.piece_request(at, piece, cx))
+    }
+
+    fn piece_request(&self, at: &At, piece: Piece, cx: &mut App) -> Request {
         let widget = self.context_for(&piece, cx);
         if !piece.id.starts_with(DESKTOP) {
             self.faces.borrow_mut().requested.insert(at.clone(), (piece.widget_size, widget.revision));
         }
         let frame = Frame::new(piece.room.width as u32, piece.room.height as u32, is_dark(cx));
-        self.request(at, Request { frame, widget: Some((piece, Box::new(widget))), escaped: 0, retry: false }, cx);
+        Request { frame, widget: Some((piece, Box::new(widget))), escaped: 0, retry: false }
     }
 
     fn redraw_pieces(&self, wanted: impl Fn(&Piece) -> bool, cx: &mut App) {
@@ -273,7 +283,14 @@ impl Bridge {
         self.redraw_pieces(|_| true, cx);
     }
 
+    #[cfg(test)]
     pub(super) fn drew_widget(&self, piece: &Piece, tree: Node, owner: Option<Arc<PluginState>>, window: &mut Window, cx: &mut App) {
+        self.install_widget(piece, Ok(tree), owner, window, cx);
+    }
+
+    pub(super) fn install_widget(
+        &self, piece: &Piece, tree: Result<Node, super::failed::Issue>, owner: Option<Arc<PluginState>>, window: &mut Window, cx: &mut App,
+    ) {
         let at = surface_of(piece);
         let is_wanted = self.faces.borrow().showing().any(|one| same_room(one, piece));
         let Some(kernel) = self.kernel().filter(|_| is_wanted) else { return };
@@ -304,14 +321,14 @@ impl Bridge {
             self.faces.borrow_mut().faces.insert(piece.id.clone(), face);
             page
         });
+        let failed = tree.is_err();
+        let tree = tree.unwrap_or_else(|issue| self.failure_node(&at, issue));
         let takes = Takes::of(&tree);
         self.in_face(&at, own, window, cx, |window, cx| {
             self.pictures.renew(&at, None, cx);
             page.update(cx, |view, cx| {
                 view.set(tree, window, cx);
-                self.refresh.borrow_mut().installed_tree(&at, page.entity_id(), owner, desktop, || {
-                    self.desktop_instance(&at)
-                });
+                self.installed_page(&at, page.entity_id(), owner, failed, desktop);
             });
             self.bind(&at, &page, cx);
             window.refresh();
