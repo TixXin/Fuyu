@@ -178,6 +178,7 @@ macro_rules! with_layout_words {
             CarryWritten: "导出好了", "Exported";
             CarryApplied: "已经换上，不合适可以撤销", "Replaced. Undo it if it does not suit you";
             CarryUndone: "换回原来的了", "Your settings are back";
+            CarrySame: "和现在的设置一样，没有改动", "These match your settings. Nothing changed";
             CarryNotRead: "这个文件打不开", "This file cannot be opened";
             CarryNotOurs: "这不是浮屿导出的设置文件", "This is not a settings file from Fuyu";
             CarryNewer: "这个文件来自更新的浮屿，先更新再导入", "This file comes from a newer Fuyu. Update first";

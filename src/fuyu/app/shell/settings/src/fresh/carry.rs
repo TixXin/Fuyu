@@ -18,7 +18,7 @@ use app_shell_core::{
     wing::WingSettings,
 };
 use futures::FutureExt;
-use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, Task, div};
+use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, Task, div};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -383,11 +383,12 @@ impl FreshSettings {
                             this.cannot_undo(UndoOf::Carry);
                             this.say_carry(Word::CarryUndone, Tone::Good, cx);
                         } else {
+                            let word = if old.is_empty() { Word::CarrySame } else { Word::CarryApplied };
                             this.carry.before = if old.is_empty() { previous } else { Some(old) };
                             if this.carry.before.is_some() {
                                 this.can_undo(UndoOf::Carry);
                             }
-                            this.say_carry(Word::CarryApplied, Tone::Good, cx);
+                            this.say_carry(word, Tone::Good, cx);
                         }
                     }
                     Err(why) => {
@@ -435,24 +436,30 @@ impl FreshSettings {
         let import = Button::new("import", Word::CarryIn.shared(lang)).icon("download").on_press(move |_, cx| {
             let _ = load.update(cx, |this, cx| this.carry_in(cx));
         });
-        let undo = self.carry.before.is_some().then(|| Button::undo("undo-carry", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Carry, cx)).disabled(self.carry.is_saving).on_press(move |_, cx| {
-            let _ = back.update(cx, |this, cx| {
-                if let Some(before) = this.carry.before.clone() {
-                    this.swap_parts(before, true, cx);
-                }
+        let line = |word: Word, tone: Tone| {
+            div().flex_1().min_w_0().child(Text::plain("said", word.shared(lang)).size(Size::S).paint(tone))
+        };
+        let row = || div().w_full().flex().items_center().gap(theme.space(Size::M));
+        let undo = self.carry.before.is_some().then(|| {
+            let button = Button::undo("undo-carry", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Carry, cx)).disabled(self.carry.is_saving).on_press(move |_, cx| {
+                let _ = back.update(cx, |this, cx| {
+                    if let Some(before) = this.carry.before.clone() {
+                        this.swap_parts(before, true, cx);
+                    }
+                });
             });
-        }));
-        let said = self.carry.said.map(|(word, tone)| {
-            div().w_full().flex().items_center().gap(theme.space(Size::M))
-                .child(div().flex_1().min_w_0().child(Text::plain("said", word.shared(lang)).size(Size::S).paint(tone)))
-                .children(undo)
+            row().id("carry-applied").child(line(Word::CarryApplied, Tone::Good)).child(button)
         });
+        let said = self.carry.said
+            .filter(|(word, _)| undo.is_none() || *word != Word::CarryApplied)
+            .map(|(word, tone)| row().id("carry-said").child(line(word, tone)));
         let head = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::L))
             .child(div().flex_1().min_w(unit(220.0)).child(Text::plain("help", Word::CarryHelp.shared(lang)).size(Size::S).paint(Tone::Dim)))
             .child(div().flex_none().flex().gap(theme.space(Size::S)).child(export).child(import));
         let card = Stack::new("carry").fill(Fill::Card).padded(Size::L).gap(Size::M).child(head)
             .children(self.carry.pending.as_ref().map(|sheet| self.carry_pending(sheet, theme, cx)))
-            .children(said);
+            .children(said)
+            .children(undo);
         headed(SharedString::from(Word::CarryTitle.text(lang)), card, theme)
     }
 }
