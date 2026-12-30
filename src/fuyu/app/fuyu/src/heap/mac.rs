@@ -57,7 +57,7 @@ mod tests {
 
     fn resident(at: *mut u8) -> bool {
         let mut seen = 0;
-        unsafe { libc::mincore(at.cast(), 1, &raw mut seen) == 0 && seen != 0 }
+        unsafe { libc::mincore(at.cast(), 1, &raw mut seen) == 0 && i32::from(seen) & libc::MINCORE_INCORE != 0 }
     }
 
     #[test]
