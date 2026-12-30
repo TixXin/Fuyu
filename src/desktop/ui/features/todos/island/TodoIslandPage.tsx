@@ -67,6 +67,7 @@ export function TodoIslandPage(props: TodoPageProps) {
       pinnedProjects={props.pinnedProjects}
       defaultProject={props.defaultProject}
       onCreateProject={props.canCreateProject ? props.onCreateProject : undefined}
+      onRenameProject={props.onRenameProject}
       onTogglePinProject={props.onTogglePinProject}
       onReorderProject={props.onReorderProject}
       onToggleTodo={props.onToggleTodo}
