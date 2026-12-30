@@ -1,3 +1,4 @@
+mod glimpse;
 mod notes;
 mod offer;
 mod shown;

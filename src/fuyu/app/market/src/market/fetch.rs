@@ -14,7 +14,7 @@ use app_system_net::Net;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_net::net::{Chunk, Receive, Request};
 
-use super::{Stuck, index::Hosts, place::Place, sign::sha256};
+use super::{Stuck, index::Hosts, picture::LARGEST, place::Place, sign::sha256};
 
 const OWNER: &str = "fuyu";
 const CONNECT: Duration = Duration::from_secs(10);
@@ -134,6 +134,18 @@ impl Fetcher {
         self.ask(url, 0, SMALL, send).await?;
         let mut whole = whole.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(std::mem::take(&mut *whole))
+    }
+
+    pub async fn picture(&self, url: &str, wanted: &str) -> Result<Vec<u8>, Stuck> {
+        let mut why = Stuck::Offline(String::new());
+        for (_, url) in self.ways(url) {
+            why = match self.small(url, LARGEST).await {
+                Ok(bytes) if sha256(&bytes) == wanted => return Ok(bytes),
+                Ok(_) => Stuck::NotTrusted(NOT_IT.into()),
+                Err(error) => Stuck::Offline(error),
+            };
+        }
+        Err(why)
     }
 
     async fn rest_of(

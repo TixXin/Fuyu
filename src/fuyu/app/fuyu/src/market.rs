@@ -6,8 +6,9 @@ mod ticket;
 use std::{path::Path, sync::Arc};
 
 use app_kernel::{Kernel, Patience};
-use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, Place, Setup, State, Stuck};
-use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Seller, Shop, ShopReader, Stock, good_icon};
+use app_kit::image::Trouble;
+use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, Place, Setup, Shot, State, Stuck};
+use app_shell_settings::{Doing, Going, Good, GoodPicture, Hitch, Moved, Picturing, Seller, Shop, ShopReader, Stock, good_icon};
 use app_system_net::Net;
 use futures::channel::mpsc::UnboundedSender;
 use tokio::runtime::Handle;
@@ -87,6 +88,7 @@ const fn moved(was: Was) -> Moved {
 fn good(item: Item) -> Good {
     Good {
         icon: good_icon(&item.icon),
+        picture: item.shot.map(|shot| GoodPicture { url: shot.url, sha256: shot.sha256 }),
         moved: item.moved.map(moved),
         going: item.doing.map(|doing| match doing {
             At::Waiting => Going::Waiting,
@@ -153,6 +155,19 @@ impl Seller for Stall {
 
     fn cancel_put(&self, plugin: &str) {
         self.market.cancel(plugin);
+    }
+
+    fn picture(&self, picture: &GoodPicture) -> Option<Picturing> {
+        let (market, shot) = (Arc::clone(&self.market), Shot { url: picture.url.clone(), sha256: picture.sha256.clone() });
+        let work = self.runtime.spawn(async move {
+            let bytes = market.picture(&shot).await.map_err(|why| {
+                log::warn!("a picture of the market: {why}");
+                if matches!(why, Stuck::NotTrusted(_)) { Trouble::Broken } else { Trouble::Missing }
+            })?;
+            let drawn = tokio::task::spawn_blocking(move || crate::plugins::market_picture(&bytes));
+            drawn.await.map_err(|_| Trouble::Broken)?
+        });
+        Some(Box::pin(async move { work.await.map_err(|_| Trouble::Missing)? }))
     }
 
     fn check(&self) -> Doing {

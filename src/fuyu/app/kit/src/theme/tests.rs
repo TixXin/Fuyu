@@ -224,6 +224,21 @@ fn the_dock_can_be_read_over_a_white_wallpaper() {
 }
 
 #[test]
+fn words_on_light_glass_can_be_read_over_a_wallpaper_of_any_brightness() {
+    let light = Theme::new(&Spec { look: Look::Light, ..Spec::default() });
+    let worn = light.on_glass().expect("a light theme has its own words on glass");
+    for wallpaper in [gpui::black(), Hsla { l: 0.5, ..gpui::black() }, gpui::white()] {
+        let pane = over(worn.colors.base.opacity(crate::glass::thickened(0.35, 1.0)), wallpaper);
+        assert!(contrast(worn.colors.text, pane) >= 4.5, "text {}", contrast(worn.colors.text, pane));
+        for quiet in [worn.colors.dim, worn.colors.faint] {
+            assert!(contrast(quiet, pane) >= 3.0, "quiet {}", contrast(quiet, pane));
+        }
+    }
+    assert!(Theme::new(&Spec::default()).on_glass().is_none());
+    assert_eq!((crate::glass::thickened(0.35, 0.0), crate::glass::thickened(1.0, 1.0)), (0.35, 1.0));
+}
+
+#[test]
 fn a_settings_ground_keeps_the_skin_and_the_picked_colours() {
     let picked = Spec { skin: Skin::Onyx, accent: Some(0xff_8800), ink: Some(0x80_8080), font_scale: 1.25, ..Spec::default() };
     let theme = Theme::new(&picked);

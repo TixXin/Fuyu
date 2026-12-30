@@ -285,6 +285,7 @@ impl FreshSettings {
         let forget = shown.card.map(|card| div().w_full().flex().child(self.away_button(card, false, lang, cx)));
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(notices)
+            .children(shown.good.and_then(|good| self.good_picture(good, lang)))
             .children(shown.card.and_then(|card| self.detail_status(card, theme, cx)))
             .children(shown.card.and_then(|card| Self::plugin_off(card, theme)))
             .child(Text::plain("summary", shown.summary(lang)).size(Size::S))
@@ -340,6 +341,7 @@ mod tests {
             summary: fuyu_api::Words::default(),
             notes: fuyu_api::Words::default(),
             icon: None,
+            picture: None,
             categories: Vec::new(),
             publisher: "ann".into(),
             official: false,

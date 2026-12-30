@@ -31,3 +31,4 @@ mod window_height;
 mod wings;
 
 pub use bridge::{Bridge, Teller};
+pub(crate) use pictures::from_market as market_picture;

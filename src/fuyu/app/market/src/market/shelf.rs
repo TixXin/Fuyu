@@ -1,7 +1,7 @@
 use app_kernel::{Source, Status};
 use fuyu_api::{PluginRuntime, Words};
 
-use super::{Doing, Market, Offer, OfferedShelf, Stuck, author::{self, Moved}};
+use super::{Doing, Market, Offer, OfferedShelf, Shot, Stuck, author::{self, Moved}};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum State {
@@ -18,6 +18,7 @@ pub struct Item {
     pub title: Words,
     pub summary: Words,
     pub icon: String,
+    pub shot: Option<Shot>,
     pub publisher: String,
     pub official: bool,
     pub categories: Vec<String>,
@@ -116,6 +117,7 @@ impl Market {
                 title: shown.title.clone(),
                 summary: shown.summary.clone(),
                 icon: shown.icon.clone(),
+                shot: shown.shot.clone(),
                 publisher: listing.publisher.clone(),
                 official: listing.official,
                 categories: shown.categories.clone(),

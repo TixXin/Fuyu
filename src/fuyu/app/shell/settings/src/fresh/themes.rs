@@ -374,7 +374,7 @@ impl FreshSettings {
             let fade = seen.fade.map_or_else(|| vec![(0.0, base.opacity(seen.ground as f32)), (1.0, base.opacity(seen.ground as f32))], |fade| {
                 fade.stops().into_iter().map(|(at, faded)| (at as f32, base.opacity(fade.opacity(faded) as f32))).collect()
             });
-            let pane = Pane { wall: self.stage.backdrop_picture(), behind: self.stage.backdrop_mist(seen.material), opacity: 1.0, rim: false, fade };
+            let pane = Pane { wall: self.stage.backdrop_picture(), behind: self.stage.backdrop_mist(seen.material), opacity: 1.0, rim: None, fade };
             let id = format!("fade-{}", preset.id());
             self.dressing(LookCard::new(id, dress.name(theme.lang), colors).note(tip.clone()).picked(self.wears(dress, look)).pane(pane), dress, cx)
         });
@@ -385,13 +385,16 @@ impl FreshSettings {
         let lang = theme.lang;
         let look = self.shown_look().on(self.side_shown());
         let colors = island_colors(&look, theme);
+        let shade = if look.is_dark(Theme::installed(cx).look == Look::Dark) { Look::Dark } else { Look::Light };
         let cards = Material::ALL.into_iter().map(|material| {
             let dress = Dress::Material(material);
+            let is_liquid = material == Material::Liquid;
+            let pale = if is_liquid && shade == Look::Light { 1.0 } else { 0.0 };
             let card = LookCard::new(material.id(), dress.name(lang), colors).picked(self.wears(dress, &look)).pane(Pane {
                 wall: self.stage.backdrop_picture(),
                 behind: self.stage.backdrop_mist(material),
-                opacity: material.usual_opacity() as f32,
-                rim: material == Material::Liquid,
+                opacity: app_kit::glass::thickened(material.usual_opacity() as f32, pale),
+                rim: is_liquid.then_some(shade),
                 fade: Vec::new(),
             });
             self.dressing(card, dress, cx)

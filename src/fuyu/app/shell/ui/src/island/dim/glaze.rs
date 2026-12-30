@@ -1,6 +1,6 @@
 use std::{cell::Cell, path::{Path as File, PathBuf}, rc::Rc, sync::Arc, time::{Duration, SystemTime}};
 
-use app_kit::{Look, Theme};
+use app_kit::{Look, Theme, glass::thickened};
 use app_shell_core::{open::dim::SeeThrough, settings::{Fade, Material}};
 use app_shell_native::{Glazing, Outline, wallpaper};
 use gpui::{
@@ -136,19 +136,20 @@ impl Glaze {
 pub(in crate::island) struct Seen {
     ground: f32,
     fade: Option<(Fade, f32)>,
+    pale: f32,
 }
 
 impl Seen {
-    const SOLID: Self = Self { ground: 1.0, fade: None };
+    const SOLID: Self = Self { ground: 1.0, fade: None, pale: 0.0 };
 
     pub fn stops(&self, base: Hsla, at_the_bottom: bool) -> Vec<(f32, Hsla)> {
-        let Some((fade, share)) = &self.fade else { return vec![(0.0, base.opacity(self.ground))] };
+        let Some((fade, share)) = &self.fade else { return vec![(0.0, base.opacity(thickened(self.ground, self.pale)))] };
         let from = Rgba::from(base);
         let to = fade.color.map_or(from, rgb);
         let mix = |one: f32, two: f32, part: f32| (two - one).mul_add(part, one);
         let mut stops: Vec<_> = fade.stops().into_iter().map(|(at, faded)| {
             let part = faded as f32 * share;
-            let opacity = mix(self.ground, fade.opacity(faded) as f32, *share);
+            let opacity = thickened(mix(self.ground, fade.opacity(faded) as f32, *share), self.pale);
             let color = Rgba { r: mix(from.r, to.r, part), g: mix(from.g, to.g, part), b: mix(from.b, to.b, part), a: from.a * opacity };
             (at as f32, Hsla::from(color))
         }).collect();
@@ -233,6 +234,10 @@ impl Island {
         let share = share.min(cover);
         let is_on = material != Material::Solid && share > 0.0 && !self.is_hidden();
         let theme: Rc<Theme> = Self::theme(cx);
+        let (closed_look, open_look) = self.side_looks(&theme);
+        let is_pale = |look: Look| f32::from(u8::from(look == Look::Light));
+        let pale = (is_pale(open_look) - is_pale(closed_look)).mul_add(opened, is_pale(closed_look));
+        let pale = if material == Material::Liquid { pale } else { 0.0 };
         if is_real {
             let glazing = Glazing { liquid: material == Material::Liquid, dark: theme.look == Look::Dark };
             self.send_glass(material.shows_windows().then_some(glazing), is_on.then_some(shape), opacity * share);
@@ -259,9 +264,9 @@ impl Island {
         let shines = material == Material::Liquid && !(is_real && cfg!(target_os = "macos"));
         let under = div().absolute().size_full().opacity(share)
             .children(backing.map(|backing| sheet(shape, backing, grain)))
-            .children(shines.then(|| rim(shape)));
+            .children(shines.then(|| rim(shape, if pale > 0.5 { Look::Light } else { Look::Dark })));
         let fade = fade.map(|(fade, own)| (fade, own.min(share)));
-        (Seen { ground: 1.0 - (1.0 - ground) * share, fade }, Some(under.into_any_element()))
+        (Seen { ground: 1.0 - (1.0 - ground) * share, fade, pale }, Some(under.into_any_element()))
     }
 
     fn send_glass(&mut self, glazing: Option<Glazing>, shape: Option<Outline>, opacity: f32) {

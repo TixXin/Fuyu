@@ -8,6 +8,7 @@ fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<
         summary,
         notes: words("修了几处毛病", "Mends a few things"),
         icon: good_icon(icon),
+        picture: None,
         categories: Vec::new(),
         publisher: "TixXin".into(),
         official: true,
