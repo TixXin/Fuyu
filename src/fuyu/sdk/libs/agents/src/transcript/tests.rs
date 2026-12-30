@@ -32,6 +32,11 @@ fn tool_result(bytes: usize) -> String {
     json!({"type": "user", "message": {"role": "user", "content": [block]}}).to_string() + "\n"
 }
 
+fn picture(text: &str, bytes: usize) -> String {
+    let image = json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "x".repeat(bytes)}});
+    json!({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}, image]}}).to_string() + "\n"
+}
+
 fn read(record: &str, before: u64) -> Page {
     let fs = FakeFs::default();
     fs.put(PATH, record);
@@ -80,6 +85,17 @@ fn a_line_longer_than_a_piece_and_one_too_long_to_read_do_not_hide_what_is_older
     assert_eq!(whole(&record).0, ["开头", "好", "读完了"]);
     let record = user("开头") + &tool_result(20 * CHUNK as usize) + &agent("读完了");
     assert_eq!(whole(&record).0, ["开头", "读完了"]);
+    let record = user("开头") + &tool_result(6 * CHUNK as usize).repeat(3);
+    assert_eq!(whole(&record), (vec!["开头".to_owned()], 1));
+}
+
+#[test]
+fn what_is_said_beside_a_picture_longer_than_a_piece_is_kept() {
+    let piece = CHUNK as usize;
+    for bytes in [piece - picture("看图", 0).len(), 3 * piece, 7 * piece] {
+        let record = agent("好") + &tool_result(2 * piece) + &picture("看图", bytes);
+        assert_eq!(whole(&record).0, ["好", "看图"]);
+    }
 }
 
 #[test]

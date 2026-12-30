@@ -8,7 +8,7 @@ pub const CHUNK: u64 = 256 * 1024;
 const MOST_CHUNK: u64 = 2 * 1024 * 1024;
 const MOST_TEXT: usize = 96 * 1024;
 const MOST_ENTRIES: usize = 40;
-const MOST_READS: usize = 8;
+const MOST_ROUNDS: usize = 8;
 
 struct Said {
     entries: Vec<Entry>,
@@ -52,23 +52,39 @@ fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
     Some(Said { entries: found, before })
 }
 
+async fn back(fs: &dyn Fs, path: &str, end: u64) -> Option<(Vec<u8>, u64)> {
+    let mut pieces: Vec<Vec<u8>> = Vec::new();
+    let mut start = end;
+    loop {
+        let from = start.saturating_sub(CHUNK);
+        let read = Read::new(path.to_owned()).with_offset(from).with_length(Some(start - from));
+        let piece = scan::bytes(fs, read).await?;
+        let newline = piece.iter().position(|byte| *byte == b'\n');
+        let begins = from == 0 || newline.is_some_and(|at| at + 1 < piece.len() || !pieces.is_empty());
+        start = from;
+        pieces.insert(0, piece);
+        if begins {
+            return Some((pieces.concat(), start));
+        }
+        if end - start >= MOST_CHUNK {
+            return Some((Vec::new(), start));
+        }
+    }
+}
+
 /// The page of the record at `path` that ends before the byte `before`, or the newest one when
 /// that is 0. The file is read in pieces from there backwards, never as a whole.
 pub async fn page(fs: &dyn Fs, path: &str, format: Format, before: u64) -> Page {
     let gone = Page::new().with_missing(Some(Missing::Gone));
     let Some((size, _)) = scan::look(fs, &[path.to_owned()]).await.pop().flatten() else { return gone };
     let mut end = if before == 0 { size } else { before.min(size) };
-    let mut long = CHUNK;
-    for _ in 0..MOST_READS {
-        let start = end.saturating_sub(long);
-        let read = Read::new(path.to_owned()).with_offset(start).with_length(Some(end - start));
-        let Some(chunk) = scan::bytes(fs, read).await else { return gone };
+    for _ in 0..MOST_ROUNDS {
+        let Some((chunk, start)) = back(fs, path, end).await else { return gone };
         match said(format, &chunk, start) {
             Some(found) if !found.entries.is_empty() || found.before == 0 => {
                 return Page::new().with_entries(found.entries).with_before(found.before).with_missing(None);
             }
-            Some(found) => (end, long) = (found.before, CHUNK),
-            None if long < MOST_CHUNK => long *= 2,
+            Some(found) => end = found.before,
             None => end = start,
         }
         if end == 0 {
