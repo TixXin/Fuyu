@@ -45,3 +45,10 @@ test("the package signature covers the runtime in plugin.toml", (t) => {
   files.find((file) => file.path === "plugin.toml").data = manifest("rust");
   assert.ok(!verify());
 });
+
+test("a release is listed for the systems plugin.toml names unless the release file says otherwise", () => {
+  const release = (fields, about) => releaseOf({ manifest: { id: "@a/b", version: "1.0.0", ...fields }, bytes: Buffer.from("a") }, { ...options, about });
+  assert.deepEqual(release({}).systems, []);
+  assert.deepEqual(release({ systems: ["windows"] }).systems, ["windows"]);
+  assert.deepEqual(release({ systems: ["windows"] }, { systems: ["macos"] }).systems, ["macos"]);
+});
