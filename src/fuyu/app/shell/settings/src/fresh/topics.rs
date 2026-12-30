@@ -2,6 +2,7 @@ pub(super) mod confirm;
 pub(super) mod docks;
 pub(super) mod gestures;
 pub(super) mod order;
+pub(super) mod wheel;
 mod change;
 mod sections;
 
@@ -49,6 +50,7 @@ struct Done {
     title: SharedString,
     from: Option<Before>,
     gesture: Option<gestures::Saved>,
+    wheel: Option<Value>,
     dock: Option<docks::Saved>,
     undone: bool,
     stage: Stage,
@@ -73,6 +75,7 @@ pub(super) struct Topics {
     pub(super) visibility: super::places::bar::State,
     docks: docks::State,
     gestures: gestures::State,
+    wheel: wheel::State,
     pub(in crate::fresh) confirm: Option<confirm::ConfirmAction>,
     done: Option<Done>,
     older: Vec<Done>,
@@ -88,6 +91,7 @@ impl FreshSettings {
             self.forget_topic();
         }
         self.topics.gestures.leave();
+        self.topics.wheel.leave();
         self.topics.docks.leave();
         self.topics.watching = None;
         self.topics.replay = None;
@@ -98,6 +102,9 @@ impl FreshSettings {
 
     pub(super) fn watch_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.turn_stage(window, cx);
+        if self.at == pages::GESTURES {
+            self.watch_wheel(window, cx);
+        }
         if self.at == old::TROUBLE {
             self.read_report(window, cx);
         }
@@ -160,7 +167,7 @@ impl FreshSettings {
     }
 
     pub(super) fn tab_writing(&self) -> bool {
-        self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Writing(_)))
+        self.topics.wheel.busy() || self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Writing(_)))
     }
 
     pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -245,6 +252,7 @@ impl FreshSettings {
                 }
             }
             FormEvent::Change { key, value } if docks::handles(key) => self.choose_dock(key, value, window, cx),
+            FormEvent::Change { key, value } if wheel::handles(key) => self.choose_wheel(key, value, window, cx),
             FormEvent::Change { key, value } => {
                 let lang = Theme::of(cx).lang;
                 if self.intercept_confirm(key, value, window, cx) {
@@ -486,7 +494,7 @@ impl FreshSettings {
         if pages::is_on_bar(&key) {
             self.forget_bar_undo();
         }
-        let done = Done { stamp: 0, page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage };
+        let done = Done { stamp: 0, page: self.at.clone(), key, title, from, gesture: None, wheel: None, dock: None, undone: false, stage };
         self.topics.visibility.show_previous = false;
         if self.topics.visibility.busy() {
             self.topics.visibility.newer += 1;
@@ -501,7 +509,7 @@ impl FreshSettings {
             cx.notify();
             return;
         }
-        if let Some(prior) = self.topics.done.take().filter(|done| pages::is_same_place(&done.page, &self.at) && !done.undone && !done.status_only() && done.from.is_some()) {
+        if let Some(prior) = self.topics.done.take().filter(|done| pages::is_same_place(&done.page, &self.at) && !done.undone && !done.status_only() && done.has_before()) {
             if self.topics.older.len() >= MOST {
                 self.topics.older.remove(0);
             }
@@ -561,7 +569,7 @@ impl FreshSettings {
         if let Some(Before::Visibility(saved)) = next.and_then(|done| done.from.as_ref()) {
             return self.undo_visibility(Arc::clone(saved), window, cx);
         }
-        if self.undo_dock(window, cx) || self.undo_gesture(window, cx) {
+        if self.undo_dock(window, cx) || self.undo_gesture(window, cx) || self.undo_wheel(window, cx) {
             return;
         }
         let latest = self.topics.done.take().filter(|done| !done.undone && !done.status_only());
@@ -611,10 +619,10 @@ impl FreshSettings {
         if self.at == old::WINGS && self.topics.docks.waiting() {
             return false;
         }
-        if pages::is_tab(&self.at) && self.gesture_blocks_undo() {
+        if pages::is_tab(&self.at) && (self.gesture_blocks_undo() || self.wheel_blocks_undo()) {
             return false;
         }
-        self.topics.done.as_ref().is_some_and(|done| pages::is_same_place(&done.page, &self.at) && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
+        self.topics.done.as_ref().is_some_and(|done| pages::is_same_place(&done.page, &self.at) && if done.undone { !self.topics.older.is_empty() } else { done.has_before() })
     }
 
     pub(super) fn topic_failed(&self) -> bool {

@@ -16,7 +16,7 @@ pub(in crate::fresh) use nicknames::asks_to_reset;
 use super::{ABOUT, INSIDE, SettingsLayout, item, plugin_of, plugin_page, visible};
 use crate::{
     Facts, Good, Word,
-    fresh::{appearance, known::Known},
+    fresh::{appearance, known::Known, topics::{gestures, wheel}},
     pages::{self as old, PLUGINS},
     spec,
     search::{hits, text::{Query, Spells, Text}},
@@ -318,6 +318,9 @@ impl Index {
                 }
                 for mut section in source.sections(&now) {
                     section.fields.retain(|field| super::stays(id, &field.key));
+                    if source.id == BAR {
+                        wheel::describe(&mut section, known, lang);
+                    }
                     let placed = section.fields.extract_if(.., |field| super::is_placed_at_home(&field.key)).collect();
                     let at_home = Section { title: Word::BarItems.shared(lang), fields: placed, ..Section::default() };
                     if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
@@ -408,7 +411,9 @@ impl Index {
                 self.prerequisites.insert(id.into(), crate::look::MATERIAL.into());
                 reason = Word::LookSolidFirst.shared(self.lang);
             }
-            let label = if reason.is_empty() {
+            let label = if source == BAR && wheel::handles(&field.key) {
+                wheel::sidebar_title(&field.key, self.lang)
+            } else if reason.is_empty() {
                 field.title.clone()
             } else {
                 format!("{}\n{reason}", field.title).into()
@@ -516,6 +521,7 @@ impl Index {
 
     pub(in crate::fresh) fn on_page_only(id: &str) -> bool {
         match (super::page_of(id), super::field_of(id)) {
+            (super::GESTURES, Some(key)) if wheel::handles(key) => true,
             (old::DESKTOP, Some(key)) => crate::desktop::is_card(key),
             (crate::fresh::open_apps::PAGE, Some("island/scenes.apps" | "island/scenes.never_fullscreen")) => true,
             _ => false,
@@ -563,12 +569,23 @@ impl Index {
         if found.rows.is_empty() {
             found = self.matches(&query, true);
         }
+        if text.trim().eq_ignore_ascii_case("wheel") || text.trim() == "滚轮" {
+            found.rows.retain(|(id, _)| !gestures::in_sidebar(id));
+        }
         found.finish(&self.pages, &self.parents, self.lang, &mut self.redirects)
     }
 
     fn matches(&self, query: &Query, loosely: bool) -> Matches {
         let mut found = Matches::default();
         let weigh = |text: &Text| if loosely { query.weigh_loosely(text) } else { query.weigh(text) };
+        for (key, title, terms) in wheel::SEARCH {
+            let key = SharedString::from(key);
+            if let Some(row) = self.fields.get(&(BAR, key.clone()))
+                && let Some(rank) = weigh(&query.text(title.0, title.1, terms))
+            {
+                found.field(&self.pages[row.at], row, &key, rank, None, self.lang);
+            }
+        }
         for (at, text) in &self.names {
             if let Some(rank) = weigh(text) {
                 found.page(*at, &self.pages[*at], rank, self.parents.get(at).cloned().unwrap_or_default());

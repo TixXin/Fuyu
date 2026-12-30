@@ -105,7 +105,9 @@ impl Known {
     }
 
     pub(super) fn keep(&mut self, key: &str, value: &Value) -> Option<Write> {
-        if super::topics::gestures::handles(key) || super::topics::docks::handles(key) {
+        if super::topics::gestures::handles(key) || super::topics::docks::handles(key)
+            || super::topics::wheel::handles(key)
+        {
             return None;
         }
         let (name, new) = (key.to_owned(), value.clone());
