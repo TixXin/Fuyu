@@ -1,6 +1,7 @@
 mod monitor;
 mod preference;
 mod update;
+mod work;
 
 pub(super) use monitor::{Dock, Target};
 pub(super) use preference::Declaration;

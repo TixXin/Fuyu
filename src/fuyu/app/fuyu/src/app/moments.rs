@@ -25,11 +25,12 @@ impl Front {
         if matches!(moment, Moment::ScreensChanged | Moment::Resumed) {
             self.pins.screens_changed();
         }
-        if matches!(moment, Moment::ScreensChanged | Moment::Resumed | Moment::Rescaled(_) | Moment::SpaceChanged) {
+        let layout = matches!(moment, Moment::ScreensChanged | Moment::Resumed | Moment::Rescaled(_) | Moment::SpaceChanged);
+        if layout {
             cx.update(|cx| self.plugins.wing_screens_changed(cx));
         }
-        if matches!(moment, Moment::ScreensChanged | Moment::Resumed | Moment::FrontChanged) {
-            cx.update(|cx| self.plugins.desktop_looks(cx));
+        if layout || moment == Moment::FrontChanged {
+            cx.update(|cx| self.plugins.popup_screens(moment, cx));
         }
         match moment {
             Moment::Rescaled(_) | Moment::ScreensChanged | Moment::Resumed => drop(self.island().update(cx, |island, _, cx| island.screens_changed(cx))),
