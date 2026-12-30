@@ -97,6 +97,12 @@ pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, chil
     raise(theme, within(target, area, below), shell, cx)
 }
 
+pub(crate) fn beside(theme: &Rc<Theme>, target: Bounds<Pixels>, below: bool, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {
+    let shell = paper(theme).child(child);
+    let placed = within(target, area(window, cx), below).child(shell);
+    deferred(scope(Rc::clone(theme), placed).raised()).with_priority(10 + layer(cx) as usize)
+}
+
 pub(crate) struct Options {
     pub shown: Vec<Opt>,
     pub picked: SharedString,
