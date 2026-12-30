@@ -432,7 +432,10 @@ impl Render for Island {
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
             .capture_key_down(cx.listener(move |island, event: &KeyDownEvent, window, cx| {
-                if island.is_hidden() || down.blocks(island, event, window, cx) {
+                if island.is_hidden()
+                    || island.size_menu_holds(event, window, cx)
+                    || down.blocks(island, event, window, cx)
+                {
                     cx.stop_propagation();
                     return;
                 }
