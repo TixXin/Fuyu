@@ -93,7 +93,7 @@ summary = {{ zh = "", en = "" }}
         let start = Instant::now();
         while !self.kernel.plugins_with_switches().iter().all(|(_, switch)| switch.can_retry()) {
             assert!(start.elapsed() < Duration::from_secs(5), "缺少 Node 的插件没有停下");
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::yield_now();
         }
     }
 
