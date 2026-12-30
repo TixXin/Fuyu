@@ -62,6 +62,10 @@ impl Gate for Judge {
         self.deputies.taker(agent).map(|id| id.to_string())
     }
 
+    fn head(&self, plugin: &str) -> Option<String> {
+        self.deputies.head(plugin)
+    }
+
     fn note(&self, plugin: &str, noted: &Noted) {
         let line = line(noted);
         self.trail.note(plugin, Did::Approval, &line);

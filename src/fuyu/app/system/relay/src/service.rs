@@ -86,6 +86,10 @@ impl Contract for RelayService {
         self.slowly(move |relay| Ok(relay.0.phones.is_phone(&caller)))
     }
 
+    fn by_press(&self, caller: Caller, request: Shown) -> BoxFuture<'_, Result<(), Failure>> {
+        answer(self.relay.by_press(&caller, request))
+    }
+
     fn by_phone(&self, caller: Caller, request: Shown) -> BoxFuture<'_, Result<String, Failure>> {
         self.slowly(move |relay| relay.by_phone(&caller, &request))
     }

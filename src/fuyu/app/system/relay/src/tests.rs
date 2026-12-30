@@ -1,4 +1,5 @@
 mod phones;
+mod presses;
 
 use std::{
     path::{Path, PathBuf},
@@ -91,6 +92,10 @@ impl Gate for Chosen {
 
     fn taker(&self, _agent: &str) -> Option<String> {
         self.taker.lock().unwrap().clone()
+    }
+
+    fn head(&self, plugin: &str) -> Option<String> {
+        (plugin == "@a/b").then(|| "@a/head".to_owned())
     }
 
     fn note(&self, plugin: &str, noted: &Noted) {

@@ -29,6 +29,12 @@ impl Deputies {
     pub fn taker(&self, agent: &str) -> Option<Arc<str>> {
         self.0.upgrade()?.hooked(agent).taker
     }
+
+    pub fn head(&self, plugin: &str) -> Option<String> {
+        let shared = self.0.upgrade()?;
+        let book = lock(&shared.book);
+        book.packages.get(plugin)?.manifest.part_of().map(str::to_owned)
+    }
 }
 
 impl Shared {
