@@ -13,7 +13,9 @@ use super::{Island, now};
 use crate::{CardKeyTarget, banner::{AnswerKey, AnswerSlot, CardScroll}};
 
 mod keys;
+mod tail;
 use keys::Published;
+use tail::Tail;
 
 #[cfg(test)]
 mod tests;
@@ -23,6 +25,7 @@ pub(super) struct Shown {
     of: Option<Banner>,
     pub scroll: CardScroll,
     reading: Reading,
+    tail: Tail,
     page_step: f64,
     published: Published,
     shown_at: Option<Instant>,
@@ -36,8 +39,12 @@ pub(super) struct Shown {
 }
 
 impl Shown {
+    fn can_finish(&self) -> bool {
+        self.of.as_ref().is_some_and(|card| !card.has_view || self.tail.ready())
+    }
+
     pub fn is_read(&self) -> bool {
-        self.reading.is_done()
+        self.reading.is_done() && self.can_finish()
     }
 
     pub fn is_card(&self, banner: &Banner) -> bool {
@@ -109,7 +116,7 @@ impl Island {
     }
 
     pub fn page_card(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.measured_card().is_none() {
+        if self.picture.is_some() || self.measured_card().is_none() {
             return false;
         }
         let view = self.shown.view();
@@ -178,7 +185,7 @@ impl Island {
         cx: &mut Context<Self>,
     ) -> bool {
         let button = &slot.button;
-        if button.disabled || button.busy {
+        if button.disabled || button.busy || !self.reading_current(cx) {
             return false;
         }
         if let Some(pressed) = pressed_at
@@ -199,7 +206,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.shown.same_question(question) {
+        if self.shown.same_question(question) && self.reading_current(cx) {
             self.try_answer(slot, None, window, cx);
         }
     }
@@ -214,7 +221,8 @@ impl Island {
         let Some(banner) = self.measured_card() else { return false };
         let button = &slot.button;
         if self.picture.is_some() || !self.shown.published.measured
-            || !slot.matches(banner, self.shown.scroll.serial)
+            || !self.shown.same_request(banner) || !slot.matches(banner, self.shown.scroll.serial)
+            || (button.after_reading && !self.shown.is_read())
             || button.disabled || button.busy || !self.shown.scroll.is_ready(button, now(cx))
         {
             return false;
@@ -255,16 +263,14 @@ impl Island {
     }
 
     pub(super) fn reset_card(&mut self, cx: &mut Context<Self>) {
-        if self.shown.is_read()
-            && let Some(old) = &self.shown.of
-            && self.desk.banners().banner(&old.plugin, &old.id).is_some()
-        {
-            self.host.banner_read(&old.plugin, &old.id, false, cx);
+        if self.shown.is_read() {
+            self.report_reading(false, cx);
         }
         let serial = self.shown.scroll.serial.wrapping_add(1);
         self.shown = Shown {
             of: self.desk.banners().shown().cloned(),
             scroll: CardScroll { serial, ..CardScroll::default() },
+            tail: self.shown.tail.next_card(),
             published: std::mem::take(&mut self.shown.published),
             ..Shown::default()
         };
@@ -282,6 +288,7 @@ impl Island {
         if !same {
             self.reset_card(cx);
         }
+        self.sync_reading(cx);
     }
 
     pub(super) fn report_keys(&mut self, cx: &mut Context<Self>) {
@@ -332,8 +339,11 @@ impl Island {
         scroll_buttons: bool,
         cx: &mut Context<Self>,
     ) {
+        if serial != self.shown.scroll.serial || height <= 0.0 || !self.reading_current(cx) {
+            return;
+        }
         let Some(banner) = self.visible_banner() else { return };
-        if serial != self.shown.scroll.serial || !self.shown.is_card(banner) || height <= 0.0 {
+        if !self.shown.is_card(banner) {
             return;
         }
         let has_text = banner.has_view || !banner.body.is_empty();
@@ -344,13 +354,14 @@ impl Island {
         } else {
             View { top: 0.0, height, whole: height }
         };
-        let visible_height = if scrollable {
+        let (visible_height, visible) = if scrollable {
             let bounds = self.shown.scroll.handle.bounds();
-            f64::from(f32::from(bounds.intersect(&clip).size.height)).max(0.0)
+            let area = bounds.intersect(&clip).size;
+            let seen = f64::from(f32::from(area.height)).max(0.0);
+            (seen, seen > 0.0 && seen + 1.0 >= view.height && area.width > px(0.0))
         } else {
-            0.0
+            (0.0, true)
         };
-        let visible = !scrollable || visible_height + 1.0 >= view.height;
         self.shown.page_step = visible_height - line.min(visible_height * 0.5);
         let first = self.shown.scroll.shown_at.is_none();
         let at = now(cx);
@@ -363,14 +374,13 @@ impl Island {
         }
         let has_more = view.height > 0.0 && view.next_page().is_some();
         let changed = std::mem::replace(&mut self.shown.has_more, has_more) != has_more;
-        if needs_reading && visible && !self.shown.is_read() && !has_more
+        if self.picture.is_none() && needs_reading && visible && !has_more
+            && self.shown.can_finish() && !self.shown.reading.is_done()
             && self.shown.reading.look(view)
         {
             self.shown.scroll.read_at = Some(at);
             self.shown.read_at = Some(measured);
-            if let Some(shown) = &self.shown.of {
-                self.host.banner_read(&shown.plugin, &shown.id, true, cx);
-            }
+            self.report_reading(true, cx);
             cx.notify();
         } else if first || changed {
             cx.notify();
