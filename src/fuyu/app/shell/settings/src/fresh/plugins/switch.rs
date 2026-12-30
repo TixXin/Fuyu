@@ -234,8 +234,4 @@ impl FreshSettings {
         let hint = say(lang, ("请在插件列表里确认来源，再用卡片上的开关。", "Check the source in Plugins and use the switch on its card."));
         self.say_problem(Word::NotDone, &hint, cx);
     }
-
-    pub(in crate::fresh) fn retry_plugin(&mut self, plugin: String, cx: &mut Context<Self>) {
-        self.turn(plugin, true, cx);
-    }
 }

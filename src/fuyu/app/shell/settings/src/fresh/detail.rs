@@ -9,12 +9,11 @@ use app_kit::{
     stack::{Fill, Stack},
     text::Text,
     time_text::{Clock, TimeText},
-    toggle::Toggle,
     unit,
 };
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::{FreshSettings, abilities, body::headed, pages, plugin_trail, plugins::{self, views::{Category, say}}};
+use super::{FreshSettings, abilities, body::headed, pages, plugin_trail, plugins::{switch::Switch, views::{Category, say}}};
 use crate::{Card, Good, Word, card_state::{did, state}, spec::said};
 
 const WIDE: f32 = 400.0;
@@ -162,14 +161,7 @@ impl FreshSettings {
             .children(status.map(|(word, tone, _)| Badge::text(word.shared(lang)).paint(tone)))
             .children((shown.card.is_none() && shown.installed()).then(|| Badge::text(Word::ShopInstalled.shared(lang)).paint(Tone::Good)));
         let toggle = shown.card.map(|card| {
-            let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-            let wanted = self.busy.get(&card.plugin).copied();
-            Toggle::new("detail-on", format!("{} · {title}", Word::PluginEnabled.text(lang)), wanted.unwrap_or_else(|| plugins::enabled(card)))
-                .bare()
-                .disabled(!app_kernel::supports_runtime(card.runtime) || wanted.is_some())
-                .on_change(move |on, _, cx| {
-                    let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), on, cx));
-                })
+            div().id("detail-switch").child(Switch::new(self, card, lang).toggle(&cx.weak_entity()))
         });
         div().w_full().flex().items_center().gap(theme.space(Size::M))
             .child(div().flex_none().size(unit(ICON)).flex().items_center().justify_center()
@@ -212,18 +204,10 @@ impl FreshSettings {
             message.push_str(" · ");
             message.push_str(why);
         }
-        let disabled = !app_kernel::supports_runtime(card.runtime) || self.busy.contains_key(&card.plugin);
-        let retry_button = retry.then(|| {
-            let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-            let title = said(&card.title, lang);
-            Button::new("detail-retry", Word::PluginRetry.shared(lang))
-                .name(format!("{} · {title}", Word::PluginRetry.text(lang)))
-                .size(Size::S)
-                .disabled(disabled)
-                .on_press(move |_, cx| {
-                    let _ = this.update(cx, |this, cx| this.retry_plugin(plugin.clone(), cx));
-                })
-        });
+        let retry_button = retry
+            .then(|| Switch::new(self, card, lang).retry(&cx.weak_entity()))
+            .flatten()
+            .map(|button| div().id("detail-retry").child(button));
         let row = div().w_full().flex().items_center().gap(theme.space(Size::S))
             .child(Text::plain("status-why", message).size(Size::S).paint(tone).grow(true).lines(4))
             .children(retry_button);
@@ -286,6 +270,7 @@ impl FreshSettings {
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(notices)
             .children(shown.card.and_then(|card| self.detail_status(card, theme, cx)))
+            .children(shown.card.filter(|_| !self.shelf.is_peeking()).and_then(|card| self.switch_feedback(Some(card), lang, cx)))
             .children(shown.card.and_then(|card| Self::plugin_off(card, theme)))
             .child(Text::plain("summary", shown.summary(lang)).size(Size::S))
             .child(Facts::new(shown.facts(lang)))

@@ -5,7 +5,7 @@ pub(in crate::fresh) mod views;
 
 use std::{cell::RefCell, collections::{HashMap, HashSet}, rc::Rc, sync::Arc};
 
-use app_kernel::{Preferences, Status, supports_runtime};
+use app_kernel::Preferences;
 use fuyu_api::PluginRuntime;
 use serde::{Deserialize, Serialize};
 use app_kit::{
@@ -185,10 +185,6 @@ pub(super) struct Shelf {
     _heard: Subscription,
 }
 
-pub(super) fn enabled(card: &Card) -> bool {
-    supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. })
-}
-
 pub(super) fn needs_care(card: &Card) -> bool {
     matches!(crate::card_state::state(card).1, Tone::Warn | Tone::Danger)
 }
@@ -271,6 +267,10 @@ impl Shelf {
 
     fn splits(&self, width: f32) -> bool {
         self.view == View::Split && width >= views::SPLIT_LEAST
+    }
+
+    pub(super) const fn is_peeking(&self) -> bool {
+        self.peeking
     }
 
     pub(super) fn close_peek(&mut self) {
