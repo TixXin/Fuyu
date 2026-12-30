@@ -1,7 +1,7 @@
 use app_kit::Lang;
 use gpui::SharedString;
 
-use super::{Review, Setting, attention, field, pending};
+use super::{Review, Setting, attention, field, keep::Problem, pending};
 use crate::{AtLogin, SaveIssue, SaveOutcome, SaveTarget, Word, spec::text};
 
 pub(super) struct Summary {
@@ -56,13 +56,40 @@ impl Review {
     }
 
     pub(super) fn words(&self, entry: &SaveIssue, now: Option<Setting>, lang: Lang) -> Words {
+        if let SaveTarget::PluginSwitch(location) | SaveTarget::PluginSetting(location)
+            | SaveTarget::NoticeSource(location) = &entry.target
+        {
+            let mut title = Word::runtime(location.runtime()).shared(lang);
+            if let Some(plugin) = location.plugin() {
+                title = format!("{title} · {plugin}").into();
+            }
+            let values = match &entry.target {
+                SaveTarget::PluginSwitch(_) => text(lang, "插件开关", "Plugin switch"),
+                SaveTarget::NoticeSource(_) => text(lang, "通知来源", "Notification source"),
+                _ => text(lang, "插件设置", "Plugin setting"),
+            };
+            let status = if entry.outcome == Some(SaveOutcome::NotWritten) {
+                Word::NotApplied.shared(lang)
+            } else {
+                text(lang, "结果待核对", "Check the result")
+            };
+            let hint = text(lang, "请到对应插件核对。", "Check this plugin directly.");
+            return Words { title, values, status, hint };
+        }
         let change = self.change(entry);
-        let title = match entry.target {
+        let mut title = match entry.target {
             SaveTarget::AtLogin => Word::LoginFeedback,
             SaveTarget::Language { .. } => Word::AppLanguage,
             SaveTarget::IslandShown { .. } => Word::ShowFuyu,
             _ => Word::Settings,
         }.shared(lang);
+        if let Some(key) = field(&entry.target)
+            && self.shown.entries.iter().filter(attention).any(|other| {
+                other.id != entry.id && field(&other.target) == Some(key)
+            })
+        {
+            title = format!("{title} #{}", entry.id.number()).into();
+        }
         let current = now.map(|value| value.label().shared(lang)).unwrap_or_else(|| {
             if self.checking { Word::ReadingSetting.shared(lang) } else { text(lang, "未知", "Unknown") }
         });
@@ -85,11 +112,21 @@ impl Review {
         };
         let warning = self.login_warning.as_ref()
             .filter(|(id, value, _)| *id == entry.id && *value == now)
-            .map(|(_, _, word)| *word);
+            .map(|(_, _, word)| *word)
+            .or(match now {
+                Some(Setting::Login(AtLogin::Blocked)) if cfg!(target_os = "macos") => Some(Word::LoginPendingMac),
+                Some(Setting::Login(AtLogin::Blocked)) => Some(Word::LoginPending),
+                _ => None,
+            });
+        let saving = field(&entry.target).is_some_and(|key| pending(&self.shown, key));
+        let problem = self.feedback.get(&entry.id.number()).filter(|_| !self.checking && !saving);
+        let chosen = change.is_some_and(|change| Some(change.to) == now);
         let status = if self.checking {
             Word::ReadingSetting.shared(lang)
-        } else if field(&entry.target).is_some_and(|key| pending(&self.shown, key)) {
+        } else if saving {
             Word::SavingSetting.shared(lang)
+        } else if now.is_none() && matches!(problem, Some(Problem::Unread(_))) {
+            text(lang, "无法核对", "Could not verify")
         } else if now.is_none() {
             text(lang, "请重新读取", "Reload to check")
         } else if let Some(word) = warning {
@@ -99,18 +136,47 @@ impl Review {
                 Word::LoginFailed | Word::LoginFailedMac | Word::LoginPathLong | Word::LoginPathInvalid => Word::NotApplied.shared(lang),
                 _ => word.shared(lang),
             }
-        } else if change.is_some_and(|change| Some(change.to) == now) {
-            text(lang, "已是所选值，无需再改", "Already set as chosen")
+        } else if now == Some(Setting::Login(AtLogin::Elsewhere)) {
+            text(lang, "登录时打开另一份浮屿", "Another copy opens at login")
+        } else if chosen {
+            text(lang, "已是你的选择，无需重试", "Already set as chosen. No retry needed.")
+        } else if matches!(problem, Some(Problem::Changed(_))) {
+            text(lang, "当前值已变", "Value changed")
         } else if self.changed.contains(&entry.id.number()) {
-            text(lang, "值有变化，请核对", "Value changed")
+            if entry.outcome == Some(SaveOutcome::NotWritten) {
+                text(lang, "未保存，请核对当前值", "Not saved. Check the current value.")
+            } else {
+                text(lang, "请核对当前值", "Check the current value")
+            }
         } else if entry.outcome == Some(SaveOutcome::NotWritten) {
             Word::NotApplied.shared(lang)
         } else {
             text(lang, "结果待核对", "Check the result")
         };
         let hint = match entry.target {
+            _ if matches!(problem, Some(Problem::ListChanged)) => {
+                match lang {
+                    Lang::Zh => format!("清单已更新。「{title}」未保留，请核对后再选。"),
+                    Lang::En => format!("List changed. “{title}” wasn’t confirmed. Check and choose again."),
+                }.into()
+            }
+            _ if saving => text(lang, "请等保存完成，再核对这一项。", "Wait for this save to finish before checking the value."),
+            _ if chosen => {
+                text(lang, "核对无误后，可选「保留当前值」。", "If correct, choose Keep current value.")
+            }
+            SaveTarget::Language { .. } | SaveTarget::IslandShown { .. }
+                if !self.checking && now.is_none() => {
+                text(lang, "请重新读取，再核对当前值。", "Reload to check the current value.")
+            }
+            SaveTarget::Language { .. } | SaveTarget::IslandShown { .. }
+                if matches!(problem, Some(Problem::Changed(_))) => {
+                text(lang, "请核对新值。这次保留没有改动设置。", "Check the new value. No settings were changed.")
+            }
             SaveTarget::AtLogin if let Some(word @ (Word::LoginPathLong | Word::LoginPathInvalid)) = warning => {
                 word.shared(lang)
+            }
+            SaveTarget::Language { .. } if self.rows.len() > 1 => {
+                text(lang, "切换语言会重启部分插件，可能中断运行。", "Switching restarts some plugins and may interrupt their work.")
             }
             SaveTarget::Language { .. } => Word::AppLanguageHelp.shared(lang),
             SaveTarget::IslandShown { .. } if cfg!(target_os = "macos") => {
@@ -119,9 +185,7 @@ impl Review {
             SaveTarget::IslandShown { .. } => {
                 text(lang, "隐藏后浮屿仍在运行，可从系统托盘找回岛", "Fuyu keeps running. Restore the island from the system tray")
             }
-            SaveTarget::AtLogin if now == Some(Setting::Login(AtLogin::Blocked)) => {
-                if cfg!(target_os = "macos") { Word::LoginPendingMac } else { Word::LoginPending }.shared(lang)
-            }
+            SaveTarget::AtLogin if let Some(word @ (Word::LoginPendingMac | Word::LoginPending)) = warning => word.shared(lang),
             SaveTarget::AtLogin if cfg!(target_os = "macos") => {
                 text(lang, "请在「系统设置」的「登录项」中核对浮屿。", "Check Fuyu in Login Items in System Settings.")
             }
@@ -143,7 +207,7 @@ pub(super) struct Words {
 
 pub(super) fn page_name(review: &Review, lang: Lang) -> SharedString {
     let number = review.start + 1;
-    let total = review.shown.entries.iter().filter(attention).count();
+    let total = review.rows.len();
     let end = total.min(review.start + super::PER_PAGE);
     let title = text(lang, "核对更改", "Review changes");
     if total > super::PER_PAGE {
