@@ -146,15 +146,39 @@ impl AreaKept {
                 area.respec(TextareaSpec { send: SendWhen::Leave, enter_submits: enters, ..given.clone() }, window, cx);
             }
             if writing_changed {
-                let first = if changed_field { given.value.clone() } else { area.text(cx) };
-                if changed_field || area.settled(cx).is_some() {
-                    area.set_text(first.clone(), window, cx);
-                }
-                at.shared.typing.borrow_mut().insert(made.key.clone(), self.typing(first));
+                let draft = if changed_field && !made.disabled {
+                    let known = at.shared.typing.borrow().get(&made.key).map(|typing| typing.known().clone());
+                    known.zip(area.settled(cx)).and_then(|(known, mine)| appended(&known, &mine, &made.value).map(|added| (known, added)))
+                } else {
+                    None
+                };
+                let typing = if let Some((known, added)) = draft {
+                    if !added.is_empty() {
+                        area.insert(added.to_owned(), window, cx);
+                    }
+                    let mut typing = self.typing(known);
+                    typing.edited(area.text(cx), true);
+                    typing
+                } else {
+                    let first = if changed_field { given.value.clone() } else { area.text(cx) };
+                    if changed_field || area.settled(cx).is_some() {
+                        area.set_text(first.clone(), window, cx);
+                    }
+                    self.typing(first)
+                };
+                at.shared.typing.borrow_mut().insert(made.key.clone(), typing);
             }
             area.respec(given, window, cx);
         });
     }
+}
+
+fn appended<'a>(known: &str, mine: &str, value: &'a str) -> Option<&'a str> {
+    if known.is_empty() || mine == known {
+        return None;
+    }
+    let added = value.strip_prefix(known).filter(|added| added.is_empty() || added.starts_with('\n'))?;
+    Some(if mine.contains(added.trim()) { "" } else { added })
 }
 
 impl Page {
