@@ -6,7 +6,7 @@ import type { IslandForm, IslandSettings } from "../../../lib/settings/types";
 import { recenterForNotch } from "../storage";
 import { useIslandDock } from "./useIslandDock";
 
-const FORMS = ["top", "pill", "notch"] as const satisfies readonly IslandForm[];
+const FORMS = ["top", "pill", "notch", "indicator"] as const satisfies readonly IslandForm[];
 const MAC_FORMS = ["auto", ...FORMS] as const satisfies readonly IslandForm[];
 
 export function IslandFormRow({ settings, onSettingsChange }: {

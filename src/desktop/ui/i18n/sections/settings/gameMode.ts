@@ -63,7 +63,7 @@ export const zhCN: SettingsGameModeText = {
   autoTuckHint: "全屏程序（游戏、视频、演示）占住岛所在的屏幕时贴到顶部，退出后自动露出。",
   windowTuck: {
     title: "窗口自动贴边",
-    hint: "仅贴边避让、不开启勿扰，移到顶边仍可悬停查看；有消息预览或已手动贴边时不会抢占。",
+    hint: "仅贴边避让、不开启勿扰，移到顶边仍可悬停查看；有消息预览或已手动贴边时不会抢占。如果岛置顶遮挡了浏览器标签栏或某个软件的顶栏，请在下方「按应用」添加它并设为「贴边隐藏」，也可在「展开方式」里改用「推屏幕边缘」减少误触。",
     maximized: "前台窗口最大化时自动贴边",
     maximizedHint: "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。",
     browser: "浏览器在前台时自动贴边",
@@ -73,7 +73,7 @@ export const zhCN: SettingsGameModeText = {
   },
   apps: {
     title: "按应用",
-    hint: "和「贴边隐藏」页里的是同一份名单，在哪边改都一样。名单里的应用默认一到前台就生效，也可以改成只在它全屏、最大化时；切到别的应用后恢复。应用没占满屏幕时，勿扰只是不弹消息，悬停和点击照常。",
+    hint: "和「贴边隐藏」页里的是同一份名单，在哪边改都一样。若常驻置顶遮挡了特定软件的标题栏或标签页，建议在这里添加该软件并设为「贴边隐藏」；切到别的应用后会自动恢复。名单里的应用默认一到前台就生效，也可以改成只在它全屏、最大化时。应用没占满屏幕时，勿扰只是不弹消息，悬停和点击照常。",
     tuckTitle: "指定的软件",
     tuckHint: "和「全屏与省电」页的「按应用」是同一份名单，在哪边改都一样。",
     timings: { always: "在前台就生效", filled: "只在全屏、最大化时" },
@@ -120,7 +120,7 @@ export const en: SettingsGameModeText = {
   autoTuckHint: "Tucks to the top edge while a full-screen app (a game, a video, slides) fills the island's screen, and slides back out afterwards.",
   windowTuck: {
     title: "Window auto-tuck",
-    hint: "Tucks without do-not-disturb so top-edge hover still peeks; yields to full-screen games, message previews and manual tucking.",
+    hint: "Tucks without do-not-disturb so top-edge hover still peeks; yields to full-screen games, message previews and manual tucking. If the always-on-top island covers browser tabs or an app's title bar, add it under By app below and choose Tuck away; you can also switch Expand trigger to Push screen edge to prevent accidental opens.",
     maximized: "Tuck when the front window is maximized",
     maximizedHint: "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards.",
     browser: "Tuck while a browser is in front",
@@ -130,7 +130,7 @@ export const en: SettingsGameModeText = {
   },
   apps: {
     title: "By app",
-    hint: "This is the same list as on the Tucking page. Applies as soon as an app on the list is in front, or only while it is full screen or maximized if you choose so, and stops when you switch away. While the app is in a window, do not disturb only holds back message pop-ups. Hovering and clicking work as usual.",
+    hint: "This is the same list as on the Tucking page. When the always-on-top island covers a specific app's title bar or tabs, add it here and set it to Tuck away; it restores when you switch away. Applies as soon as an app on the list is in front, or only while it is full screen or maximized if you choose so. While the app is in a window, do not disturb only holds back message pop-ups. Hovering and clicking work as usual.",
     tuckTitle: "Chosen apps",
     tuckHint: "This is the same list as By app on the Full screen and power page. A change on either page counts for both.",
     timings: { always: "Whenever in front", filled: "Only full screen or maximized" },

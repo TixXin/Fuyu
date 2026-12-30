@@ -63,7 +63,7 @@ function normalizeCollapseSettings(
 }
 
 export function normalizeBehaviorSettings(settings: LegacyIslandSettings | null | undefined) {
-  const expandTrigger: IslandSettings["expandTrigger"] = settings?.expandTrigger === "hover" ? "hover" : settings?.expandTrigger === "preview" ? "preview" : "click";
+  const expandTrigger: IslandSettings["expandTrigger"] = settings?.expandTrigger === "hover" ? "hover" : settings?.expandTrigger === "preview" ? "preview" : settings?.expandTrigger === "edgePush" ? "edgePush" : "click";
   const clickCollapseOnLeave = settings?.clickCollapseOnLeave === true;
   return {
     idleDim: settings?.idleDim === true,
