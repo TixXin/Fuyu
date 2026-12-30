@@ -296,7 +296,14 @@ async fn a_full_batch_keeps_the_expiry_bound_until_the_next_turn() {
             if replace {
                 assert!(lock(&first.0).is_empty());
             }
-            let batch = lock(&next.0);
+            let mut batch = std::mem::take(&mut *lock(&next.0));
+            if by_bytes && !replace {
+                assert_eq!(batch.len(), 1);
+                assert_eq!(u.queue.len(), 1);
+                u.heard(b"[]", true).await;
+                u.pump();
+                batch.append(&mut lock(&next.0));
+            }
             assert!(matches!(batch.last(), Some(Inbound::Cancel { id: 999 })));
             assert_eq!(batch.len(), if replace { 1 } else { 2 });
             if !replace {
