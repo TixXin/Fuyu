@@ -51,6 +51,10 @@ pub(super) struct Snapshot {
 }
 
 impl Snapshot {
+    pub(super) fn snapshot(&self) -> Option<&LookSnapshot> {
+        self.raw.as_ref().ok()
+    }
+
     pub(super) fn preview(&mut self, before: &LookSettings, after: &LookSettings) {
         if let Ok(snapshot) = &mut self.raw {
             snapshot.preview(before, after);
@@ -241,6 +245,12 @@ impl Page {
 
     fn pending_change(&self, key: &str) -> bool {
         self.pending.contains(key) || prerequisite(key).is_some_and(|parent| self.pending.contains(parent))
+    }
+
+    pub(super) fn sidebar_busy(&self, key: &str) -> bool {
+        self.reading.get() || self.pending_change(key) || self.moving.contains_key(key)
+            || self.typed.as_ref().is_some_and(|edit| edit.key == key || prerequisite(&edit.key) == Some(key))
+            || self.pending.iter().chain(self.moving.keys()).any(|child| prerequisite(child) == Some(key))
     }
 
     fn editable(&self, key: &str, look: &Snapshot) -> bool {

@@ -36,6 +36,14 @@ macro_rules! with_place_words {
             PlaceBarPrevious: "上次更改", "Previous change";
             TableUndoLost: "旧行或旧列无法还原，不能撤销", "Can’t undo. Old rows or columns can’t be restored";
             TableUndoChanged: "表格或插件已变，不能撤销", "Can’t undo. The table or plugin changed";
+            LookClearOverride: "清除手动值，跟随默认设置", "Clear the manual value and follow the default";
+            LookAlreadyDefault: "已跟随默认设置，无需还原", "Already using the default";
+            LookAlreadyBack: "已是原值，无需撤销", "Already at the previous value";
+            LookReviewRow: "请到外观页核对", "Check in Appearance";
+            LookLocked: "受限", "Locked";
+            LookSolidFirst: "纯色下不能改，请先换材质", "Switch from Solid to edit this";
+            LookResetAfter: "写入后又有变化，请核对", "Changed after saving. Check again";
+            LookResetUnread: "写入后读不到，请核对", "Couldn’t read back. Check again";
         }
     };
 }

@@ -37,6 +37,8 @@ pub(in crate::fresh) struct Index {
     common: Vec<NavSection>,
     spells: Spells,
     parents: Parents,
+    look: Option<std::sync::Arc<crate::LookSnapshot>>,
+    look_rows: HashSet<SharedString>,
     values: HashMap<SharedString, [Value; 2]>,
     together: HashMap<SharedString, Vec<SharedString>>,
     turns: HashMap<SharedString, SharedString>,
@@ -258,7 +260,8 @@ impl Matches {
 impl Index {
     pub(in crate::fresh) fn read(known: &Known, lang: Lang, layout: &SettingsLayout, spells: &Spells) -> (Self, Vec<NavSection>) {
         let now = known.now(lang);
-        let mut index = Self { lang, spells: spells.clone(), ..Self::default() };
+        let look = known.look.snapshot().cloned().map(std::sync::Arc::new);
+        let mut index = Self { lang, look, spells: spells.clone(), ..Self::default() };
         let mut changes = Changes::default();
         let mut moved = Vec::new();
         let plugins = plugin_pages(now.facts, lang);
@@ -386,12 +389,25 @@ impl Index {
             self.prerequisites.insert(id.into(), key.into());
             hint = field.blocked.clone();
         }
-        if field.changed() {
-            let turn = field.turn(self.lang);
-            let label = if hint.is_empty() {
+        let appearance = source == old::LOOK && super::is_look(&self.pages[at].id);
+        let changed = if appearance {
+            self.look.as_ref().is_some_and(|raw| raw.is_explicit(&field.key) == Ok(true))
+        } else {
+            field.changed()
+        };
+        if changed {
+            let mut reason = hint.clone();
+            if appearance && field.key == "look/opacity" && self.look.as_ref().is_some_and(|raw| {
+                raw.settings().material() == app_shell_core::settings::Material::Solid
+            }) {
+                let id = format!("{}|{}", self.pages[at].id, field.key);
+                self.prerequisites.insert(id.into(), crate::look::MATERIAL.into());
+                reason = Word::LookSolidFirst.shared(self.lang);
+            }
+            let label = if reason.is_empty() {
                 field.title.clone()
             } else {
-                format!("{}\n{hint}", field.title).into()
+                format!("{}\n{reason}", field.title).into()
             };
             if super::is_on_bar(&field.key) {
                 let id: SharedString = format!("{}|{BAR}", self.pages[at].id).into();
@@ -400,9 +416,14 @@ impl Index {
             } else {
                 changes.push(at, &self.pages[at], &field.key, label);
             }
-            if source != old::NOTICES && let (Some(usual), Some(now)) = (field.default.clone(), field.control.value()) {
+            if appearance {
                 let id: SharedString = format!("{}|{}", self.pages[at].id, field.key).into();
-                if let Some(turn) = turn {
+                let turn = if field.changed() { field.turn(self.lang) } else { None };
+                self.turns.insert(id.clone(), turn.map(Into::into).unwrap_or_else(|| Word::LookClearOverride.shared(self.lang)));
+                self.look_rows.insert(id);
+            } else if source != old::NOTICES && let (Some(usual), Some(now)) = (field.default.clone(), field.control.value()) {
+                let id: SharedString = format!("{}|{}", self.pages[at].id, field.key).into();
+                if let Some(turn) = field.turn(self.lang) {
                     self.turns.insert(id.clone(), turn.into());
                 }
                 self.values.insert(id, [usual, now]);
@@ -456,7 +477,14 @@ impl Index {
     }
 
     pub(in crate::fresh) fn can_restore(&self, id: &str) -> bool {
+        if self.look_rows.contains(id) {
+            return !self.prerequisites.contains_key(id);
+        }
         !Self::on_page_only(id) && (self.together.contains_key(id) || self.values.contains_key(id))
+    }
+
+    pub(in crate::fresh) fn look_row(&self, id: &str) -> Option<&std::sync::Arc<crate::LookSnapshot>> {
+        self.look.as_ref().filter(|_| self.look_rows.contains(id))
     }
 
     pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
