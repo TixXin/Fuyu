@@ -389,9 +389,13 @@ impl FreshSettings {
             .into_any_element()
     }
 
+    fn is_folded(&self, card: &Card) -> bool {
+        self.shelf.query.trim().is_empty() && self.shelf.filter == Filter::default() && self.known.facts.head_of(card).is_some()
+    }
+
     fn shown_cards(&self, given: &Given, lang: Lang) -> Vec<usize> {
         let cards = &self.known.facts.cards;
-        let is_in = |card: &Card| self.shelf.filter.takes(card, given, self.known.saved_on(card));
+        let is_in = |card: &Card| !self.is_folded(card) && self.shelf.filter.takes(card, given, self.known.saved_on(card));
         let shown: Vec<usize> = (0..cards.len()).filter(|&at| is_in(&cards[at])).collect();
         let query = self.spelling.query(&self.shelf.query);
         let mut shown = narrow(query.as_ref(), shown, |query, &at| text_of(&cards[at], query));
@@ -446,7 +450,7 @@ impl FreshSettings {
         let facts = Arc::clone(&self.known.facts);
         let given = Given::read(shelf.filter, &facts);
         let among = Filter { category: None, ..shelf.filter };
-        let categories = facts.cards.iter().filter(|card| among.takes(card, &given, self.known.saved_on(card))).map(|card| Category::of(&card.categories)).collect();
+        let categories = facts.cards.iter().filter(|card| !self.is_folded(card) && among.takes(card, &given, self.known.saved_on(card))).map(|card| Category::of(&card.categories)).collect();
         let order = self.shown_cards(&given, lang);
         let lines = board(shape, self.plugin_sections(order.clone(), lang), &asked.closed);
         let place = |(at, line): (usize, &Line)| line.items().iter().map(|&card| (facts.cards[card].plugin.clone(), at)).collect::<Vec<_>>();

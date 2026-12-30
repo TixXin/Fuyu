@@ -28,6 +28,7 @@ fn shelf(guide: &Guide, names: &[(&str, PluginRuntime)]) -> Shelf {
         notes: Default::default(),
         size: 1,
         needs: Vec::new(),
+        part_of: None,
         installed: None,
         can_update: false,
         moved: None,

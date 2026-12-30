@@ -64,6 +64,11 @@ impl Shown<'_> {
         }
     }
 
+    fn part_of(&self) -> Option<&str> {
+        let good = || self.good.and_then(|good| good.part_of.as_deref());
+        self.card.and_then(|card| card.part_of.as_deref()).or_else(good)
+    }
+
     fn installed(&self) -> bool {
         self.card.is_some() || self.good.is_some_and(|good| good.installed.is_some())
     }
@@ -180,7 +185,7 @@ impl FreshSettings {
             || known.facts.entries.iter().any(|entry| {
                 entry.plugin == id && (!entry.settings.is_empty() || entry.values.failed || !entry.values.blocks.is_empty())
             });
-        if has_settings {
+        if has_settings || known.facts.parts_of(id).next().is_some() {
             return true;
         }
         let owns = |offer: &crate::Offer| known.facts.owner(&offer.key) == id;
@@ -273,7 +278,9 @@ impl FreshSettings {
             .children(shown.card.filter(|_| !self.shelf.is_peeking()).and_then(|card| self.switch_feedback(Some(card), lang, cx)))
             .children(shown.card.and_then(|card| Self::plugin_off(card, theme)))
             .child(Text::plain("summary", shown.summary(lang)).size(Size::S))
+            .children(self.head_link(&shown.id(), shown.part_of(), theme, cx))
             .child(Facts::new(shown.facts(lang)))
+            .children(self.family(&shown.id(), theme, cx))
             .children(notes)
             .children(abilities.map(|lines| headed(Word::Abilities.shared(lang), lines, theme)))
             .children(shown.card.and_then(|card| self.plugin_services(card, theme, cx)))
@@ -331,6 +338,7 @@ mod tests {
             version: "2.0.0".into(),
             size: 100,
             needs: Vec::new(),
+            part_of: None,
             installed: Some("1.0.0".into()),
             can_update: true,
             moved: None,

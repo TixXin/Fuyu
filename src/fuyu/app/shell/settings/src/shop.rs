@@ -55,6 +55,7 @@ pub struct Good {
     pub version: String,
     pub size: u64,
     pub needs: Vec<String>,
+    pub part_of: Option<String>,
     pub installed: Option<String>,
     pub can_update: bool,
     pub moved: Option<Moved>,
@@ -94,6 +95,7 @@ impl Good {
             && self.title == other.title
             && self.summary == other.summary
             && self.categories == other.categories
+            && self.part_of == other.part_of
     }
 }
 

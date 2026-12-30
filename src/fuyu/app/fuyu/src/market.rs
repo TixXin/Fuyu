@@ -105,11 +105,17 @@ fn good(item: Item) -> Good {
         runtime: item.runtime,
         size: item.size,
         needs: item.needs,
+        part_of: item.part_of,
         installed: item.installed,
         can_update: item.can_update,
         beta: item.beta,
         has_beta: item.has_beta,
     }
+}
+
+fn bring_parts(market: &Arc<Market>, plugin: String) {
+    let market = Arc::clone(market);
+    drop(tokio::spawn(async move { market.put_parts(&plugin).await }));
 }
 
 impl Seller for Stall {
@@ -140,6 +146,7 @@ impl Seller for Stall {
             match market.put(&plugin, Patience::User, agreed).await {
                 Ok(version) => {
                     log::info!("{plugin} {version} is installed from the market");
+                    bring_parts(&market, plugin);
                     Ok(())
                 }
                 Err(why) => {

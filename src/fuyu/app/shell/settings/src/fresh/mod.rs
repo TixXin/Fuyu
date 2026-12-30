@@ -11,6 +11,7 @@ mod carry;
 mod changes;
 mod command_keys;
 mod demo;
+mod family;
 mod frame;
 mod general;
 mod granted;

@@ -317,6 +317,8 @@ mod tests {
     fn only_rows_with_the_same_name_say_whose_they_are() {
         let named = |plugin: &str, title: &str| crate::Card {
             title: fuyu_api::Words::new(title.to_owned(), title.to_owned()),
+            part_of: None,
+            head_off: false,
             official: false,
             ..card(plugin)
         };

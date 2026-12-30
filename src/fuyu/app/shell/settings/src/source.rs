@@ -64,6 +64,8 @@ pub struct Card {
     pub slowed: bool,
     pub official: bool,
     pub settings: bool,
+    pub part_of: Option<String>,
+    pub head_off: bool,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
 }
@@ -102,6 +104,14 @@ impl Card {
 }
 
 impl Facts {
+    pub fn head_of(&self, card: &Card) -> Option<&Card> {
+        self.card(card.part_of.as_deref()?).filter(|head| head.part_of.is_none())
+    }
+
+    pub fn parts_of(&self, head: &str) -> impl Iterator<Item = &Card> {
+        self.cards.iter().filter(move |card| card.part_of.as_deref() == Some(head))
+    }
+
     pub fn has_plugin(&self, id: &str) -> bool {
         self.card(id).is_some() || self.entries.iter().any(|entry| entry.plugin == id)
     }

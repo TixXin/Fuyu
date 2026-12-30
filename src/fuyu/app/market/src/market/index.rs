@@ -56,6 +56,8 @@ pub struct Release {
     #[serde(default)]
     pub needs: Vec<String>,
     #[serde(default)]
+    pub part_of: Option<String>,
+    #[serde(default)]
     pub provides: Vec<String>,
     #[serde(default)]
     pub systems: Vec<String>,

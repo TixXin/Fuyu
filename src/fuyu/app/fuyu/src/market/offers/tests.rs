@@ -69,6 +69,7 @@ fn item(id: &str, runtime: PluginRuntime) -> Item {
         notes: Words::new("新版".into(), "New version".into()),
         size: 1234,
         needs: vec!["time/v1".into()],
+        part_of: None,
         installed: None,
         can_update: false,
         moved: None,

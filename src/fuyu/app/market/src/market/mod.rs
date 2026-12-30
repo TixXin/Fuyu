@@ -1,6 +1,7 @@
 mod author;
 mod batch;
 mod choose;
+mod family;
 mod fetch;
 mod index;
 mod kept;
