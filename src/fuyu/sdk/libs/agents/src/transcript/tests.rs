@@ -10,19 +10,7 @@ use serde_json::json;
 use super::{CHUNK, page};
 use crate::record::Format;
 
-struct CappedFs(FakeFs);
-
 impl super::Records for FakeFs {
-    fn read(&self, caller: Caller, read: Read) -> BoxFuture<'_, Result<Contents, Failure>> {
-        Fs::read(self, caller, read)
-    }
-
-    fn stat(&self, caller: Caller, stat: Stat) -> BoxFuture<'_, Result<Vec<Status>, Failure>> {
-        Fs::stat(self, caller, stat)
-    }
-}
-
-impl super::Records for CappedFs {
     fn read(&self, caller: Caller, read: Read) -> BoxFuture<'_, Result<Contents, Failure>> {
         Fs::read(self, caller, read)
     }
@@ -169,6 +157,18 @@ fn a_line_past_two_megabytes_stays_within_the_host_read_limit_and_never_says_gon
     use fuyu_plugin::{Failure, api::{BoxFuture, Caller}};
     use fuyu_system_base::blob::MAX_READ;
     use fuyu_system_data::fs::{At, Contents, Edit, Fs, KnownDirs, Listing, Put, Read, Remove, Rename, Stat, Status};
+
+    struct CappedFs(FakeFs);
+
+    impl super::Records for CappedFs {
+        fn read(&self, caller: Caller, read: Read) -> BoxFuture<'_, Result<Contents, Failure>> {
+            Fs::read(self, caller, read)
+        }
+
+        fn stat(&self, caller: Caller, stat: Stat) -> BoxFuture<'_, Result<Vec<Status>, Failure>> {
+            Fs::stat(self, caller, stat)
+        }
+    }
 
     impl Fs for CappedFs {
         fn read(&self, caller: Caller, request: Read) -> BoxFuture<'_, Result<Contents, Failure>> {
