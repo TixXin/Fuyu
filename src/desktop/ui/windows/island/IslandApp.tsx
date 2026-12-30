@@ -137,13 +137,13 @@ export function IslandApp() {
   const layerNotice = useIslandLayerNotice({ mode, isTucked, shortcut: settings.islandLayerShortcut });
   const space = useSpaceSwitch({ sweepOn: settings.notchRingSpaceSwitch, numberOn: settings.notchRingSpaceNumber, active: notch !== null && !notch.simulated && mode === "collapsed" && !isTucked && !game.quiet });
   const autoForm = useAutoIslandForm();
+  const islandNotice = useIslandNotice({ firstHints, emptyGreeting, v2Upgrade, layer: layerNotice, space: space.notice });
   const indicatorWatch = shownIslandForm(settings.islandForm, autoForm) === "indicator" && !notch && !onTaskbar.docked && side === null;
   const indicatorSlim = useIndicatorSlim({ watchHover: indicatorWatch, enabled: indicatorWatch && mode === "collapsed" && !isTucked, activeContent: barPreview !== null || alerts.size > 0 || islandNotice !== null || contributedLines.some((line) => line.drop === true || line.interjection === true) });
   const barText = settings.showCollapsedText && !notch;
   const notchModes = useNotchTextModes();
   const notchText = notch !== null && settings.showCollapsedText && anyNotchText(notchModes);
   const notchRow = useNotchTextRow();
-  const islandNotice = useIslandNotice({ firstHints, emptyGreeting, v2Upgrade, layer: layerNotice, space: space.notice });
   const grow = barMode === "collapsed" && !isTucked && notch === null && side === null ? (islandNotice ? (islandNotice.grow ?? null) : summaryGrow) : null;
   const effectiveWidthMode = notch || onTaskbar.docked ? "auto" : settings.collapsedWidthMode;
   const notchWingCap = useNotchWingCap(settings.collapsedScale, notch?.width);
