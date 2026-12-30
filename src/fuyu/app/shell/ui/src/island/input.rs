@@ -1,3 +1,5 @@
+mod covered;
+
 use app_kit::{badge::with_digit, input::{EditorFocus, editor_focus}};
 use app_shell_core::{
     open::session::OpenedBy,
@@ -66,9 +68,19 @@ impl Island {
         more.release(self, press, window, cx);
     }
 
-    pub(super) fn key_down(
+    fn key_down(
         &mut self,
         event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.route_key(event, false, window, cx);
+    }
+
+    fn route_key(
+        &mut self,
+        event: &KeyDownEvent,
+        covered: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -96,15 +108,15 @@ impl Island {
             held,
             repeat: event.is_held,
             composing: editor == EditorFocus::Composing,
-            handled: false,
+            handled: covered && (window.default_prevented() || event.prefer_character_input),
         };
-        if press.composing {
+        if press.composing || press.handled {
             return;
         }
         if escape_closes(&press, false) && (self.popups.is_open() || self.shown.asking.is_some() || self.resize.menu) {
             cx.stop_propagation();
             if !press.repeat {
-                self.back_one_layer(window, cx);
+                self.dismiss_overlay(window, cx);
             }
             return;
         }
@@ -139,7 +151,7 @@ impl Island {
         }
         if escape_closes(&press, false) {
             cx.stop_propagation();
-            if !press.repeat && !self.back_one_layer(window, cx) {
+            if !covered && !press.repeat && !self.back_one_layer(window, cx) {
                 self.fold(window, cx);
             }
             return;
@@ -158,7 +170,9 @@ impl Island {
             .filter(|_| self.settings.arrow_keys && press.key != "tab");
         if plain == Some(KeyAction::Collapse) {
             cx.stop_propagation();
-            if !self.back_to_top(cx) {
+            if covered {
+                self.card_up(window, cx);
+            } else if !self.back_to_top(cx) {
                 self.fold(window, cx);
             }
             return;
@@ -170,8 +184,15 @@ impl Island {
         if !self.resizing() && let Some(step) = cycled.or(turned) {
             cx.stop_propagation();
             self.step(step == Step::Forward, window, cx);
-        } else if !matches!(focus, Focus::FilledText | Focus::ArrowOwner) && !modifiers.modified() && self.leaf(press.key, cx) {
+        } else if !matches!(focus, Focus::FilledText | Focus::ArrowOwner) && !modifiers.modified()
+            && matches!(press.key, "pageup" | "pagedown")
+        {
             cx.stop_propagation();
+            if !covered {
+                Self::leaf(&self.scroll, press.key, cx);
+            } else if !press.repeat {
+                self.leaf_card(press.key, cx);
+            }
         }
     }
 
@@ -195,18 +216,12 @@ impl Island {
         page.is_some_and(|page| self.host.escape(page, cx))
     }
 
-    fn leaf(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        let share = match key {
-            "pagedown" => -LEAF,
-            "pageup" => LEAF,
-            _ => return false,
-        };
-        let (at, most) = (self.scroll.offset(), self.scroll.max_offset().y);
-        let down = at.y + self.scroll.bounds().size.height * share;
-        self.scroll
-            .set_offset(point(at.x, down.clamp(-most, px(0.0))));
+    fn leaf(scroll: &gpui::ScrollHandle, key: &str, cx: &mut Context<Self>) {
+        let share = if key == "pagedown" { -LEAF } else { LEAF };
+        let (at, most) = (scroll.offset(), scroll.max_offset().y);
+        let down = at.y + scroll.bounds().size.height * share;
+        scroll.set_offset(point(at.x, down.clamp(-most, px(0.0))));
         cx.notify();
-        true
     }
 
     pub(super) fn scrolled(
