@@ -10,6 +10,15 @@ use super::{
 };
 use crate::fresh::{pages::is_tab, undo::UndoOf};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Attempt {
+    Skipped,
+    Elsewhere,
+    Unchanged,
+    Failed,
+    Written,
+}
+
 pub(super) enum Outcome {
     Saved(LookUndo),
     Unchanged,
@@ -43,6 +52,8 @@ pub(super) struct Notice {
     pub(super) key: SharedString,
     titles: [SharedString; 2],
     pub(super) intent: Intent,
+    pub(super) attempt: Attempt,
+    pub(super) target_row: Option<Box<super::LookSnapshot>>,
     pub(super) last_known: Option<Reading>,
     pub(super) retrying: bool,
     pub(super) raw_difference: bool,
@@ -56,6 +67,7 @@ impl Notice {
         });
         Self {
             serial, key: key.to_owned().into(), titles, intent: Intent::default(),
+            attempt: Attempt::Skipped, target_row: None,
             last_known: None, retrying: false, raw_difference: false, outcome: Outcome::Unconfirmed,
         }
     }
@@ -73,7 +85,19 @@ impl Notice {
         look.raw.as_ref().is_ok_and(|snapshot| self.key == undo.key() && undo.is_current(snapshot) && enabled(snapshot, &self.key))
     }
 
-    fn current(&self, look: &Snapshot) -> Option<Reading> {
+    pub(super) fn at_target(&self, look: &Snapshot, current: Option<&Reading>) -> bool {
+        self.intent.reached(current) && self.target_row.as_ref().is_some_and(|target| {
+            look.raw.as_ref().is_ok_and(|now| now.same_raw(&self.key, target) == Ok(true))
+        })
+    }
+
+    pub(super) fn set_elsewhere(&self, look: &Snapshot) -> bool {
+        self.intent.before.is_some() && self.intent.before != self.intent.target
+            && self.at_target(look, self.current(look).as_ref())
+            && look.snapshot().is_some_and(|now| blocked_by(now, &self.key).is_ok())
+    }
+
+    pub(super) fn current(&self, look: &Snapshot) -> Option<Reading> {
         Reading::read(look.raw.as_ref().ok()?, &self.key)
     }
 
@@ -104,7 +128,7 @@ impl Notice {
             self.outcome = Outcome::Checked;
             return;
         }
-        let reached = self.intent.reached(Some(&current));
+        let reached = self.at_target(look, Some(&current));
         let stale = match &self.outcome {
             Outcome::Saved(_) => !reached || self.intent.before.is_none() || !self.can_undo(look),
             Outcome::Failed(edit) => {
@@ -113,7 +137,8 @@ impl Notice {
                 reached || self.key != edit.key || !edit.applies(snapshot)
                     || self.intent.target.is_none() || self.key == FONT && !fonts_ready
             }
-            Outcome::Undone | Outcome::Unchanged => !reached,
+            Outcome::Undone => !reached,
+            Outcome::Unchanged => !reached || self.intent.before != self.intent.target,
             _ => false,
         };
         if stale {
@@ -149,7 +174,8 @@ impl Page {
         match &notice.outcome {
             Outcome::Unconfirmed | Outcome::UndoFailed
             | Outcome::Error(LookError::Unavailable | LookError::InvalidData) => vec![Action::Reload],
-            _ if notice.current(look).is_none() => vec![Action::Reload],
+            _ if notice.current(look).is_none()
+                || look.snapshot().is_some_and(|now| blocked_by(now, key).is_err()) => vec![Action::Reload],
             _ if notice.blocked(look).is_some() => vec![Action::Keep, Action::Parent],
             Outcome::Saved(_) if writable && notice.can_undo(look) => vec![Action::Undo],
             Outcome::Failed(edit) if writable && key == edit.key.as_ref()
@@ -197,8 +223,7 @@ impl Page {
     pub(in crate::fresh) fn feedback(&self, look: &Snapshot, keys: &'static str, theme: &Theme, cx: &Context<FreshSettings>) -> Vec<AnyElement> {
         let lang = theme.lang;
         self.notices.iter().enumerate().map(|(index, notice)| {
-            let current = notice.current(look);
-            let lines = notice.lines(current.as_ref(), notice.blocked(look), lang);
+            let lines = notice.lines(look, lang);
             let mut actions = self.actions(notice, look);
             let last = index + 1 == self.notices.len();
             if index > 0 && last {

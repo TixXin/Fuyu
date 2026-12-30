@@ -64,6 +64,7 @@ fn either_snapshot_can_block_a_change_even_when_the_target_has_been_reached() {
             let heard = listen(&kept);
             for reset in [false, true] {
                 let rejected = row.send(&desk, &start, reset);
+                assert!(!rejected.written);
                 assert_eq!(rejected.result.err(), Some(error));
                 assert_eq!(rejected.latest.unwrap().same_raw(row.key, &start), Ok(true));
             }
@@ -75,7 +76,9 @@ fn either_snapshot_can_block_a_change_even_when_the_target_has_been_reached() {
                 assert_eq!(row.send(&desk, &disabled, reset).result.err(), Some(error));
                 let reached = row.target(blocked.clone(), reset);
                 kept.set("look", &reached).unwrap();
-                assert_eq!(row.send(&desk, &start, reset).result.err(), Some(error));
+                let skipped = row.send(&desk, &start, reset);
+                assert!(!skipped.written);
+                assert_eq!(skipped.result.err(), Some(error));
                 assert_eq!(stored(&kept), Some(reached));
                 kept.set("look", &initial()).unwrap();
             }
@@ -100,7 +103,9 @@ fn guarded_writes_keep_other_fields_and_undo_the_exact_row() {
             let (latest, undo) = saved(row.send(&desk, &start, reset));
             assert_eq!(stored(&kept), Some(row.target(before.clone(), reset)));
             assert_eq!(latest.is_explicit(row.key), Ok(!reset));
-            assert!(matches!(row.send(&desk, &start, reset).result, Ok(Unchanged)));
+            let unchanged = row.send(&desk, &start, reset);
+            assert!(!unchanged.written);
+            assert!(matches!(unchanged.result, Ok(Unchanged)));
             assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["look"]);
             assert!(matches!(undo.undo().result, Ok(Undone)));
             assert_eq!(stored(&kept), Some(before));
@@ -152,6 +157,7 @@ fn a_switch_during_notification_keeps_both_writes_without_reporting_success() {
                     Some(undo) => undo.undo(),
                     None => row.send(&desk, &start, reset),
                 };
+                assert!(receipt.written);
                 assert!(matches!(receipt.result, Err(Conflict)));
                 assert_eq!(receipt.latest.unwrap().value(row.parent), Ok(Flag(!row.required)));
                 assert_eq!(stored(&kept), Some(after));
@@ -175,6 +181,7 @@ fn a_malformed_switch_is_reported_before_and_after_writing() {
     let broken = json!({"accent":9,"accent_from_system":null});
     replace_on_change(&kept, broken.clone());
     let receipt = desk.edit_look(&original, ACCENT, &color(9));
+    assert!(receipt.written);
     assert!(matches!(receipt.result, Err(InvalidData)));
     assert_eq!(receipt.latest.unwrap().value(FOLLOW), Err(InvalidData));
     assert_eq!(stored(&kept), Some(broken));
@@ -219,6 +226,7 @@ fn retrying_the_original_request_after_a_write_failure_checks_the_switch_again()
     for row in cases() {
         for reset in [false, true] {
             let failed = row.send(&desk, &original.requiring_enabled(), reset);
+            assert!(!failed.written);
             assert!(matches!(failed.result, Err(WriteFailed)));
             assert_eq!(failed.latest.unwrap().same_raw(row.key, &original), Ok(true));
         }
