@@ -17,6 +17,7 @@ const { values } = parseArgs({
   options: {
     plan: { type: "boolean", default: false },
     "no-publish": { type: "boolean", default: false },
+    "no-share-image": { type: "boolean", default: false },
     revision: { type: "string", default: "origin/main" },
     run: { type: "string" },
   },
@@ -122,7 +123,7 @@ run("gh", ["release", "edit", tag, "--repo", REPO, "--draft=false", ...NOT_LATES
 
 for (const channel of channels) {
   if (run("gh", ["release", "view", channel, "--repo", REPO], { capture: true, allowFailure: true }).status !== 0) {
-    run("gh", ["release", "create", channel, "--repo", REPO, "--target", revision, ...NOT_LATEST, "--title", `Fuyu Next ${channel}`, "--notes", "Holds the update list that installed copies of Fuyu Next read."]);
+    run("gh", ["release", "create", channel, "--repo", REPO, "--target", revision, ...NOT_LATEST, "--title", `Fuyu Next ${channel}`, "--notes", "请勿删除。装好的 Fuyu Next 靠这里的 latest.json 检查更新，删掉后所有用户检查更新都会报 404。Do not delete: installed copies of Fuyu Next read latest.json here to find updates."]);
   }
   run("gh", ["release", "upload", channel, path("latest.json"), "--repo", REPO, "--clobber"]);
   const now = await publishedOn(channel);
@@ -130,3 +131,10 @@ for (const channel of channels) {
 }
 
 console.log(`\nPublished ${tag}${isPrerelease(version) ? " to the beta channel" : ""}: https://github.com/${REPO}/releases/tag/${tag}`);
+
+if (!values["no-share-image"]) {
+  const push = Boolean(process.env.FUYU_BOT_INBOX || process.env.FUYU_FUXI);
+  const shared = run(process.execPath, [join("scripts", "release", "share-card.mjs"), version, "--next", "--no-open", "--no-copy", ...(push ? ["--push"] : [])], { allowFailure: true });
+  if (shared.status !== 0) console.error(`! The share image did not reach every group; run pnpm release:share ${version} --next --no-open --push, leaving FUYU_BOT_INBOX or FUYU_FUXI empty for the group that already has it`);
+  else if (!push) console.error("! The share image was not pushed: neither FUYU_BOT_INBOX nor FUYU_FUXI is set on this machine");
+}
