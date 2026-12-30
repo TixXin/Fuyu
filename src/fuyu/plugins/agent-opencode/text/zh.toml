@@ -1,5 +1,6 @@
 [hooks]
 oldNote = "接管后，这几家的状态和审批改发到这里，旧浮屿和手机都收不到。旧版的 fuyu-island.js 会换成一个什么都不做的空插件，原文件另存为同一个文件夹里的 fuyu-island.js.before-fuyu-next。先在旧浮屿关掉「自动连接新 Agent」和「自动更新旧版连接」。要还回去：点「移除插件」或停用本插件，原样写回。"
 keptNote = "旧浮屿的插件收在这里：点「移除插件」或停用本插件就原样写回。整份原文件在它旁边的 fuyu-island.js.before-fuyu-next。"
+refused = "plugin 文件夹里的 fuyu-relay.js 不是本程序写的，挪走后再看"
 failed = "插件没改成：{reason}"
 changed = "配置文件一直在被别的程序改，这次没有写，过一会儿再试"

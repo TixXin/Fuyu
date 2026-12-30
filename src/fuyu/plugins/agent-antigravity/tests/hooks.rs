@@ -1,5 +1,6 @@
 mod support;
 
+use fuyu_contracts_agents::harness::Hooks;
 use agent_antigravity::hooks::{MARKER_BEGIN, MARKER_END, PLUGIN_DIR_NAME, STATUSLINE_NEXT_FILE};
 use serde_json::{Value, json};
 use support::{Builder, GEMINI, World};
@@ -16,13 +17,13 @@ const CLI_SETTINGS_PATH: &str = "C:/home/.gemini/antigravity-cli/settings.json";
 #[test]
 fn fresh_start_touches_no_files_and_absent_gemini_will_not_create_dirs() {
     let _ = PLUGIN_DIR_NAME;
-    let mut absent = Builder::new().start();
-    assert!(absent.shows("没找到 Antigravity"));
+    let absent = Builder::new().start();
+    assert!(absent.note().contains("没找到 Antigravity"));
     assert!(absent.fs.file(HOOKS_PATH).is_none());
 
-    let mut world = World::new();
+    let world = World::new();
     assert_eq!(world.relay.listens()[0].agent, "antigravity");
-    assert!(world.shows("还没接上 Antigravity"));
+    assert!(world.hooks() == Hooks::Missing);
     assert!(world.fs.file(HOOKS_PATH).is_none());
     assert!(world.fs.file(MANIFEST_PATH).is_none());
 }
@@ -30,8 +31,8 @@ fn fresh_start_touches_no_files_and_absent_gemini_will_not_create_dirs() {
 #[test]
 fn install_in_turbo_omits_command_hook_and_mode_switch_adds_and_removes_it() {
     let mut world = World::new();
-    world.click("安装钩子");
-    assert!(world.shows("已接上 Antigravity"));
+    world.install();
+    assert!(world.hooks() == Hooks::Ours);
 
     let manifest: Value = serde_json::from_str(&world.read_file(MANIFEST_PATH).expect("manifest")).expect("json");
     assert_eq!(manifest["name"], "fuyu-next");
@@ -43,7 +44,7 @@ fn install_in_turbo_omits_command_hook_and_mode_switch_adds_and_removes_it() {
     assert!(!world.read_file(HOOKS_PATH).expect("hooks").contains("fuyu-agent-"));
 
     world.set_setting("mode", "strict");
-    assert!(world.shows("正在按规则拦命令"));
+    assert!(world.hooks() == Hooks::Ours);
     let hooks_strict: Value = serde_json::from_str(&world.read_file(HOOKS_PATH).expect("hooks")).expect("json");
     let pre_strict = hooks_strict["fuyu-next"]["PreToolUse"].as_array().expect("pre");
     assert_eq!(pre_strict.len(), 2);
@@ -73,15 +74,14 @@ fn takes_over_three_old_hook_files_backs_them_up_and_restores_byte_for_byte() {
     builder.fs.put(OLD_APPROVAL_PATH, old_approval);
     let mut world = builder.start();
 
-    assert!(world.shows("现在接的是旧版浮屿或旧审批插件"));
-    assert!(world.shows("接管前请先在旧版浮屿关掉"));
+    assert!(world.hooks() == Hooks::Old);
+    assert!(world.note().contains("接管前请先在旧版浮屿关掉"));
+    assert!(world.fs.file(HOOKS_PATH).is_none());
 
-    world.click("接管");
-    assert!(world.fs.file(HOOKS_PATH).is_none(), "single click only asks confirm");
-    world.click("接管");
+    world.install();
 
-    assert!(world.shows("正在按规则拦命令"));
-    assert!(world.shows("旧版浮屿与旧审批插件的钩子已收好"));
+    assert!(world.hooks() == Hooks::Ours);
+    assert!(world.note().contains("旧版浮屿与旧审批插件的钩子已收好"));
 
     assert_eq!(
         world.read_file(&format!("{OLD_STATUS_PATH}.before-fuyu-next")).as_deref(),
@@ -100,8 +100,7 @@ fn takes_over_three_old_hook_files_backs_them_up_and_restores_byte_for_byte() {
     assert!(top_after.starts_with('\u{feff}') && top_after.contains("\"mine\""));
     assert!(!top_after.contains("\"fuyu\""));
 
-    world.click("移除钩子");
-    world.click("移除钩子");
+    world.uninstall();
 
     assert_eq!(world.read_file(OLD_STATUS_PATH).as_deref(), Some(old_status));
     assert_eq!(world.read_file(OLD_TOP_PATH).as_deref(), Some(old_top));
@@ -111,8 +110,7 @@ fn takes_over_three_old_hook_files_backs_them_up_and_restores_byte_for_byte() {
 
     let old_status_v2 = "{\n  \"fuyu\": { \"Stop\": [{ \"type\": \"command\", \"command\": \"v2\" }] }\n}\n";
     world.fs.put(OLD_STATUS_PATH, old_status_v2);
-    world.click("接管");
-    world.click("接管");
+    world.install();
     assert_eq!(
         world.read_file(&format!("{OLD_STATUS_PATH}.before-fuyu-next")).as_deref(),
         Some(old_status)
@@ -134,13 +132,13 @@ fn disabled_in_antigravity_and_broken_configs_and_busy_writes_are_handled_safely
         AGY_CONFIG_PATH,
         r#"{"plugins":{"fuyu-next":{"enabled":false}}}"#,
     );
-    let mut w_dis = disabled.start();
-    assert!(w_dis.shows("已在 Antigravity 里关闭浮屿插件"));
+    let w_dis = disabled.start();
+    assert!(w_dis.note().contains("已在 Antigravity 里关闭浮屿插件"));
 
     let broken = Builder::new().with_gemini_dir();
     broken.fs.put(HOOKS_PATH, b"\xff\xfe\x00bad".to_vec());
-    let mut w_bad = broken.start();
-    assert!(w_bad.shows("读不懂 Antigravity 的配置文件"));
+    let w_bad = broken.start();
+    assert!(w_bad.hooks() == Hooks::Broken);
     assert_eq!(w_bad.fs.file(HOOKS_PATH).expect("untouched"), b"\xff\xfe\x00bad");
 
     let busy = Builder::new().with_gemini_dir();
@@ -154,8 +152,8 @@ fn disabled_in_antigravity_and_broken_configs_and_busy_writes_are_handled_safely
         ],
     );
     let mut w_busy = busy.start();
-    w_busy.click("安装钩子");
-    assert!(w_busy.shows("一直在被别的程序改"));
+    w_busy.install();
+    assert!(w_busy.trouble().contains("一直在被别的程序改"));
     assert_eq!(
         w_busy.read_file(HOOKS_PATH).as_deref(),
         Some("{\n  \"other\": { \"n\": 3 }\n}\n")
@@ -174,7 +172,7 @@ fn reply_marker_and_cli_statusline_and_config_dir_switching_restore_cleanly() {
     builder.fs.put(CLI_SETTINGS_PATH, cli_orig);
 
     let mut world = builder.start();
-    world.click("安装钩子");
+    world.install();
 
     let rules_after = world.read_file(RULES_PATH).expect("rules");
     assert!(rules_after.contains("Keep code clean."));
@@ -203,9 +201,9 @@ fn reply_marker_and_cli_statusline_and_config_dir_switching_restore_cleanly() {
 
     assert_eq!(world.read_file(CLI_SETTINGS_PATH).as_deref(), Some(cli_orig));
     assert!(world.fs.file(HOOKS_PATH).is_none());
-    assert!(world.shows("还没接上 Antigravity"));
+    assert!(world.hooks() == Hooks::Missing);
 
-    world.click("安装钩子");
+    world.install();
     let second_cli: Value = serde_json::from_str(
         &world
             .read_file("D:/second-gemini/antigravity-cli/settings.json")
@@ -225,16 +223,14 @@ fn reply_marker_and_cli_statusline_and_config_dir_switching_restore_cleanly() {
 #[test]
 fn moved_fuyu_program_shows_partial_and_repairs_in_place() {
     let mut world = World::new();
-    world.click("安装钩子");
-    assert!(world.shows("已接上 Antigravity"));
+    world.install();
+    assert!(world.hooks() == Hooks::Ours);
 
     world.relay.set_program("D:/NewFuyu/bin/fuyu.exe");
-    world.click("打开设置");
-    let page = world.page();
-    world.fake.show(&page);
-    assert!(world.shows("钩子不全"));
+    world.check();
+    assert!(world.hooks() == Hooks::Partial);
 
-    world.click("修复钩子");
-    assert!(world.shows("已接上 Antigravity"));
+    world.install();
+    assert!(world.hooks() == Hooks::Ours);
     assert!(world.read_file(HOOKS_PATH).expect("hooks").contains("D:/NewFuyu/bin/fuyu.exe"));
 }

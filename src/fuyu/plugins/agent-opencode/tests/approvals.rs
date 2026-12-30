@@ -1,5 +1,7 @@
 mod support;
 
+use fuyu_contracts_agents::Status;
+use fuyu_contracts_agents::approvals::{Kind, Verdict};
 use fuyu_system_relay::Reply;
 use serde_json::{Value, json};
 use support::World;
@@ -15,27 +17,30 @@ fn request(extra: Value) -> Value {
 fn allow_goes_back_in_the_words_the_plugin_reads() {
     let mut world = World::new();
     world.ask("approval", "1", request(json!({})));
-    assert_eq!(world.strip(), "opencode 等你确认");
-    assert!(world.shows("opencode 想运行 Bash") && world.shows("cargo publish") && !world.shows("总是允许"));
+    assert_eq!(world.session("s").status, Status::Waiting);
+    let card = world.cards().remove(0);
+    assert_eq!((card.agent.as_str(), card.tool.as_str()), ("opencode", "Bash"));
+    assert!(card.input.contains("cargo publish") && card.always.is_empty(), "{card:?}");
     assert!(world.relay.answered().is_empty());
-    world.click("允许");
+    world.decide("1", Verdict::Allow);
     assert_eq!(world.sent(), json!({ "reply": "once" }));
-    assert!(world.fake.banner("approval").is_none());
+    assert!(world.cards().is_empty());
 }
 
 #[test]
 fn deny_and_always_go_back_and_the_terminal_gets_no_answer() {
     let mut world = World::new();
     world.ask("approval", "1", request(json!({})));
-    world.click("拒绝");
+    world.decide("1", Verdict::Deny);
     assert_eq!(world.sent(), json!({ "reply": "reject", "message": "" }));
     let rules = json!([{ "type": "addRules", "behavior": "allow", "rules": [{ "toolName": "Bash", "ruleContent": "cargo *" }] }]);
     world.ask("approval", "2", request(json!({ "permission_suggestions": rules })));
-    assert!(world.shows("cargo *"), "{:?}", world.texts());
-    world.click("总是允许");
+    let card = world.cards().remove(0);
+    assert!(card.always.iter().any(|rule| rule.contains("cargo *")), "{card:?}");
+    world.decide("2", Verdict::Always);
     assert_eq!(world.sent(), json!({ "reply": "always" }));
     world.ask("approval", "3", request(json!({})));
-    world.click("回终端处理");
+    world.decide("3", Verdict::HandBack);
     assert_eq!(world.relay.answered().last().expect("answer").reply, Reply::HandBack);
 }
 
@@ -46,28 +51,32 @@ fn a_question_is_answered_with_the_picked_labels() {
     let questions = json!([{ "question": "哪个", "header": "选", "multiSelect": false, "options": options }]);
     let asked = json!({ "tool_name": "AskUserQuestion", "tool_input": { "questions": questions } });
     world.ask("ask", "1", request(asked));
-    assert!(world.shows("opencode 在提问") && world.shows("哪个"), "{:?}", world.texts());
-    world.click("B");
+    let card = world.cards().remove(0);
+    assert_eq!((card.kind, card.questions[0].question.as_str()), (Kind::Question, "哪个"));
+    world.relay.press(fuyu_system_relay::Shown::new(card.id.clone(), card.digest.clone()));
+    world.decide_with("1", Verdict::Answers, |said| {
+        said.answers.insert("哪个".into(), "B".into());
+    });
     assert_eq!(world.sent(), json!({ "answers": [["B"]] }));
 }
 
 #[test]
-fn always_is_offered_only_when_the_card_lists_every_rule() {
+fn always_is_offered_only_when_every_rule_can_be_listed() {
     let mut world = World::new();
     let rules = json!([{ "toolName": "Bash", "ruleContent": "ls *" }, { "toolName": "Bash", "ruleContent": "a\nb" }]);
     let suggested = json!([{ "type": "addRules", "behavior": "allow", "rules": rules }]);
     world.ask("approval", "1", request(json!({ "permission_suggestions": suggested })));
-    assert!(world.shows("允许") && !world.shows("总是允许"), "{:?}", world.texts());
+    let card = world.cards().remove(0);
+    assert!(card.always.is_empty(), "{card:?}");
 }
 
 #[test]
 fn with_the_switch_off_approvals_and_questions_get_no_word() {
     let mut world = World::new();
-    let page = world.page();
-    world.fake.toggle(&page, "在岛上批准", false);
+    world.rules(false);
     world.ask("approval", "1", request(json!({})));
     world.ask("ask", "2", request(json!({ "tool_name": "AskUserQuestion" })));
     let replies: Vec<Reply> = world.relay.answered().into_iter().map(|answer| answer.reply).collect();
     assert_eq!(replies, [Reply::Silent, Reply::Silent]);
-    assert!(world.fake.banner("approval").is_none());
+    assert!(world.cards().is_empty());
 }

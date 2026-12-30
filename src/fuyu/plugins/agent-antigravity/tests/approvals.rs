@@ -2,93 +2,57 @@ mod support;
 
 use agent_antigravity::cards::ALLOW_JSON;
 use fuyu_contracts_ai::ai::{AiV1, Status as AiStatus};
-use fuyu_plugin::{Closed, Surface, api::Point};
+use fuyu_contracts_agents::approvals::Verdict;
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_relay::{Asked, Gone, RelayV1, Reply, code};
 use serde_json::json;
 use support::{Builder, GEMINI, NOW, World};
 
+fn ids(world: &World) -> Vec<String> {
+    world.cards().into_iter().map(|card| card.id).collect()
+}
+
 #[test]
-fn user_click_seals_allow_while_deny_and_handback_and_banner_slots_follow_rules() {
+fn a_decision_reaches_antigravity_and_only_the_two_oldest_are_handed_over() {
     let mut world = World::strict();
     world.ask_cmd("1", "s1", "pnpm build");
-
-    let (slot, banner) = world.active_banner().expect("banner");
-    assert_eq!(slot, "approval");
-    assert_eq!(banner.body, "pnpm build");
-    let keys: Vec<(&str, &str, u32, bool)> = banner
-        .buttons
-        .iter()
-        .map(|b| (b.label.as_str(), b.shortcut.as_str(), b.delay_ms, b.after_reading))
-        .collect();
-    assert_eq!(
-        keys,
-        [
-            ("拒绝", "Ctrl+Alt+N", 500, false),
-            ("允许", "Ctrl+Alt+Y", 500, true),
-            ("交回 Antigravity", "Ctrl+Alt+E", 0, false),
-        ]
-    );
-
-    world.press_banner("approval", "允许");
-    assert_eq!(
-        world.relay.answered()[0].reply,
-        Reply::Answer(ALLOW_JSON.to_owned())
-    );
-    assert!(world.active_banner().is_none());
+    let card = world.cards().remove(0);
+    assert_eq!((card.agent.as_str(), card.tool.as_str(), card.session.as_str()), ("antigravity", "run_command", "s1"));
+    assert!(card.input.contains("pnpm build"), "{card:?}");
+    world.decide("1", Verdict::Allow);
+    assert_eq!(world.relay.answered()[0].reply, Reply::Answer(ALLOW_JSON.to_owned()));
+    assert!(world.cards().is_empty());
+    assert_eq!(world.answers(), [("1".into(), None)]);
 
     world.ask_cmd("2", "s2", "cargo clippy");
     world.ask_cmd("3", "s3", "npm publish");
-    assert_eq!(
-        world.banner("approval-next").map(|b| b.body),
-        Some("cargo clippy · 还有 1 个".to_owned())
-    );
-    let banner_surface = Surface::new(Point::Banner, "approval-next");
-    world.fake.submit(&banner_surface, "feedback-2", "先跑单测");
-    world.press_banner("approval-next", "拒绝");
-    assert_eq!(
-        world.relay.answered()[1].reply,
-        Reply::Deny(Some("先跑单测".to_owned()))
-    );
-
-    assert_eq!(
-        world.banner("approval").map(|b| b.body),
-        Some("npm publish".to_owned())
-    );
-    world.fake.close_banner("approval", Closed::Withdrawn);
-    assert_eq!(world.relay.answered().len(), 2);
-
-    world.ask_cmd("4", "s4", "git push");
-    world.fake.close_banner("approval", Closed::Dismissed);
+    assert_eq!(ids(&world), ["2", "3"]);
+    world.decide_with("2", Verdict::Deny, |said| said.message = "先跑单测".into());
+    assert_eq!(world.relay.answered()[1].reply, Reply::Deny(Some("先跑单测".to_owned())));
+    assert_eq!(ids(&world), ["3"]);
+    world.decide("3", Verdict::HandBack);
     assert_eq!(world.relay.answered()[2].reply, Reply::HandBack);
-    assert_eq!(
-        world.banner("approval-next").map(|b| b.body),
-        Some("git push".to_owned())
-    );
-    world.fake.close_banner("approval-next", Closed::HandedBack);
-    assert_eq!(world.relay.answered()[3].reply, Reply::HandBack);
+    assert!(world.cards().is_empty());
 }
 
 #[test]
-fn unsealed_or_refused_allow_never_passes_and_shows_explanation() {
+fn an_allow_nobody_pressed_or_the_program_refused_never_passes() {
     let mut world = World::strict();
     world.ask_cmd("1", "s1", "pnpm build");
+    world.decide_with("1", Verdict::Allow, |_| {});
     world.relay.refuse(Some(code::NOT_USER));
-    world.click("允许");
+    world.decide("1", Verdict::Allow);
     assert!(world.relay.answered().is_empty());
-    assert!(world.shows("刚才点的和卡上现在的对不上"));
-    assert!(world.active_banner().is_some());
+    assert_eq!(world.answers(), [("1".into(), Some(code::NOT_USER.into())), ("1".into(), Some(code::NOT_USER.into()))]);
+    assert_eq!(world.cards().len(), 1);
 
     world.relay.refuse(None);
-    world.click("拒绝");
-    assert_eq!(
-        world.relay.answered()[0].reply,
-        Reply::Deny(Some("Denied on the Fuyu island".to_owned()))
-    );
+    world.decide("1", Verdict::Deny);
+    assert_eq!(world.relay.answered()[0].reply, Reply::Deny(Some("Denied on the Fuyu island".to_owned())));
 }
 
 #[test]
-fn truncated_and_four_megabyte_commands_omit_allow_and_escape_hidden_chars() {
+fn a_huge_command_is_handed_over_bounded() {
     let cases = [
         format!("echo start_{}_end", "x".repeat(17_000)),
         format!("{}rm -rf build", "echo line\n".repeat(405)),
@@ -96,22 +60,11 @@ fn truncated_and_four_megabyte_commands_omit_allow_and_escape_hidden_chars() {
     ];
     for (idx, cmd) in cases.iter().enumerate() {
         let mut world = World::strict();
-        let id = format!("cut-{idx}");
-        world.ask_cmd(&id, "s1", cmd);
-        let (_, banner) = world.active_banner().expect("banner");
-        let labels: Vec<&str> = banner.buttons.iter().map(|b| b.label.as_str()).collect();
-        assert_eq!(labels, ["拒绝", "交回 Antigravity"], "case {idx}");
-        assert!(world.shows("不提供岛上放行"), "case {idx}");
-        assert!(!world.texts().iter().any(|t| t == "允许"), "case {idx}");
+        world.ask_cmd(&format!("cut-{idx}"), "s1", cmd);
+        let card = world.cards().remove(0);
+        assert!(card.input.len() <= 64 * 1024, "case {idx}: {}", card.input.len());
+        assert!(card.input.len() >= cmd.len().min(16_000), "case {idx}");
     }
-
-    let mut bidi = World::strict();
-    bidi.ask_cmd("b1", "s1", &format!("npm publish a\u{202e}b\n{}", ["echo ok"; 11].join("\n")));
-    let tree_json = serde_json::to_string(&bidi.fake.render(&bidi.page())).expect("json");
-    assert!(tree_json.contains(r"\u{202e}"), "{tree_json}");
-    let scroll_pos = tree_json.find("往下滚").unwrap_or_else(|| panic!("no scroll warning in {tree_json}"));
-    let code_pos = tree_json.find(r#""language":"bash""#).expect("code block");
-    assert!(scroll_pos < code_pos);
 }
 
 #[test]
@@ -124,10 +77,7 @@ fn per_session_queue_and_concurrent_burst_and_gone_cleanup_work() {
 
     assert_eq!(world.fake.plugin().queue.active.len(), 2);
     assert_eq!(world.fake.plugin().queue.queued.len(), 14);
-    assert_eq!(
-        world.banner("approval").map(|b| b.body),
-        Some("npm publish --tag v1 · 还有 15 个".to_owned())
-    );
+    assert_eq!(ids(&world), ["same-1", "other-1"]);
 
     assert_eq!(
         world.fake.emit(
@@ -180,7 +130,7 @@ fn unanswered_timeouts_and_stop_and_turbo_switch_follow_mode_policy() {
         .with_digest("digest-late".to_owned())
         .with_arrived_ms(NOW - 125_000);
     short_left.fake.emit(RelayV1::asked(), &late_asked);
-    assert!(short_left.active_banner().is_none());
+    assert!(short_left.cards().is_empty());
     let Reply::Deny(Some(unasked_msg)) = &short_left.relay.answered()[0].reply else {
         panic!("expected unasked deny when <20s left");
     };
@@ -188,7 +138,7 @@ fn unanswered_timeouts_and_stop_and_turbo_switch_follow_mode_policy() {
 
     let mut stopping = World::triage();
     stopping.ask_cmd("stop-1", "s4", "rm -rf build");
-    assert!(stopping.active_banner().is_some());
+    assert_eq!(stopping.cards().len(), 1);
     let _ = stopping.fake.stop();
     let Reply::Deny(Some(stop_msg)) = &stopping.relay.answered()[0].reply else {
         panic!("expected deny on plugin stop in triage");
@@ -199,7 +149,7 @@ fn unanswered_timeouts_and_stop_and_turbo_switch_follow_mode_policy() {
     to_turbo.ask_cmd("t-1", "s5", "pnpm build");
     to_turbo.set_setting("mode", "turbo");
     assert_eq!(to_turbo.relay.answered()[0].reply, Reply::HandBack);
-    assert!(to_turbo.active_banner().is_none());
+    assert!(to_turbo.cards().is_empty());
 }
 
 #[test]
@@ -228,13 +178,13 @@ fn ai_triage_screens_commands_respects_cloud_switch_high_risk_and_timeout() {
 
     no_ai.ai.answer(&["ALLOW"]);
     no_ai.ask_cmd("4", "s1", "mv a.txt b.txt");
-    assert!(no_ai.active_banner().is_some(), "ALLOW must never pass, only LOW");
-    no_ai.click("拒绝");
+    assert_eq!(no_ai.cards().len(), 1, "ALLOW must never pass, only LOW");
+    no_ai.decide("4", Verdict::Deny);
 
     let asked_before = no_ai.ai.asked().len();
     no_ai.ask_cmd("5", "s2", "git push --force origin main");
     assert_eq!(no_ai.ai.asked().len(), asked_before, "high risk bypasses AI");
-    assert!(no_ai.active_banner().is_some());
+    assert_eq!(no_ai.cards().len(), 1);
 }
 
 #[test]
@@ -266,7 +216,7 @@ fn cli_rules_and_recent_memory_only_and_taken_notice_work() {
     let taken_builder = Builder::new().with_gemini_dir();
     taken_builder.relay.hold_elsewhere();
     let mut taken_world = taken_builder.start();
-    assert!(taken_world.shows("另一个插件接"));
+    assert!(taken_world.about().taken);
     taken_world.ask_cmd("k1", "s1", "ls");
-    assert!(!taken_world.shows("另一个插件接"));
+    assert!(!taken_world.about().taken);
 }

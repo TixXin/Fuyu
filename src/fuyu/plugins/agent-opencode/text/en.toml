@@ -1,5 +1,6 @@
 [hooks]
 oldNote = "After taking over, status and approvals come here; the old Fuyu and the phone get none. The old fuyu-island.js becomes an empty plugin, and the file as it was is saved beside it as fuyu-island.js.before-fuyu-next. First turn off both auto connect and auto update in the old Fuyu. To give it back, remove the plugin or switch this plugin off."
 keptNote = "The old Fuyu's plugin is kept here: remove the plugin or switch this plugin off to write it back. The whole file is beside it as fuyu-island.js.before-fuyu-next."
+refused = "fuyu-relay.js in the plugin folder was not written by this app; move it away and look again"
 failed = "The plugin was not changed: {reason}"
 changed = "Another program kept changing the settings file, so nothing was written. Try again in a moment."

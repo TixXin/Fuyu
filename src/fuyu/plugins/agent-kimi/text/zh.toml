@@ -1,6 +1,7 @@
 [hooks]
 oldNote = "接管后，Kimi Code 的状态改发到这里，旧浮屿和手机都收不到。接管前先把原文件另存为同一个文件夹里的 config.toml.before-fuyu-next。先在旧浮屿关掉「自动连接新 Agent」和「自动更新旧版连接」。要还回去：点「断开」或停用本插件，原样写回；整个删掉本程序的话，钩子自动失效、不挡 Kimi Code，再到旧浮屿的「设置 → AI Agent」里重新连接。"
 keptNote = "旧浮屿的钩子收在这里：点「断开」或停用本插件就原样写回。接管前的整份原文件在 config.toml.before-fuyu-next（再次接管时不盖掉它，另存成末尾带 -2、-3 的），也可以退出 Kimi Code 后把它改回 config.toml（之后改过的设置会一起退回）。"
+refused = "config.toml 把 hooks 写成了内联数组或表，加不进 [[hooks]]；改成一条一个 [[hooks]] 写法后再看"
 failed = "钩子没改成：{reason}"
 changed = "配置文件一直在被别的程序改，这次没有写，过一会儿再试"
 trust = "装好后一直收不到消息的话，在 Kimi Code 里运行 /reload，或者重开一次。"

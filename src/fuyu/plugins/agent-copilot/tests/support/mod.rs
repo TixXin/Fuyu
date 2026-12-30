@@ -1,18 +1,16 @@
 #![allow(dead_code)]
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use agent_copilot::Copilot;
 use fuyu_contracts_agents::Session;
-use fuyu_contracts_agents::agents::{Agents, AgentsV1, Key};
-use fuyu_contracts_agents::jump::{FakeTerminals, Landed, TerminalsV1};
-use fuyu_plugin::api::{BoxFuture, Caller};
+use fuyu_contracts_agents::approvals::{Approval, Decide, Verdict};
+use fuyu_contracts_agents::harness::{About, Answered, Approvals, HarnessV1, Hooks, Put, Rules, Setup, Wish};
+use agent_copilot::Copilot;
 use fuyu_plugin::fake::Fake;
-use fuyu_plugin::{Failure, Surface};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1, KnownDirs};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
-use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Told};
+use fuyu_system_relay::{Asked, FakeRelay, RelayV1, Shown, Told};
 use serde_json::{Value, json};
 
 pub const CARGO: &str = include_str!("../../Cargo.toml");
@@ -26,20 +24,6 @@ pub struct World {
     pub fake: Fake<Copilot>,
     pub relay: Arc<FakeRelay>,
     pub fs: Arc<FakeFs>,
-}
-
-#[derive(Default)]
-pub struct Others(pub Mutex<Vec<Session>>);
-
-impl Agents for Others {
-    fn sessions(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Vec<Session>, Failure>> {
-        let sessions = self.0.lock().expect("others").clone();
-        Box::pin(async move { Ok(sessions) })
-    }
-
-    fn open(&self, _: Caller, _: Key) -> BoxFuture<'_, Result<Landed, Failure>> {
-        Box::pin(async { Ok(Landed::default()) })
-    }
 }
 
 pub fn fakes(config: Option<&str>) -> (Arc<FakeRelay>, Arc<FakeFs>) {
@@ -65,46 +49,10 @@ impl World {
             .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
             .serve::<FsV1>(fs.clone())
             .serve::<TimerV1>(Arc::new(FakeTimer::default()))
-            .serve::<TerminalsV1>(Arc::new(FakeTerminals::default()))
-            .serve::<AgentsV1>(Arc::new(Others::default()))
             .start();
-        Self { fake, relay, fs }
-    }
-
-    pub fn page(&self) -> Surface {
-        Surface::page("sessions")
-    }
-
-    pub fn click(&mut self, label: &str) {
-        let page = self.page();
-        self.fake.click(&page, label);
-    }
-
-    pub fn twice(&mut self, label: &str) {
-        self.click(label);
-        self.click(label);
-    }
-
-    pub fn texts(&mut self) -> Vec<String> {
-        let page = self.page();
-        self.fake.texts(&page)
-    }
-
-    pub fn shows(&mut self, words: &str) -> bool {
-        self.texts().iter().any(|text| text.contains(words))
-    }
-
-    pub fn rows(&mut self) -> Vec<String> {
-        let page = self.page();
-        self.fake.row_texts(&page, "sessions", 0, 10)
-    }
-
-    pub fn has(&mut self, words: &str) -> bool {
-        self.rows().iter().any(|text| text == words)
-    }
-
-    pub fn strip(&self) -> String {
-        self.fake.trail("status").map(|trail| trail.text).unwrap_or_default()
+        let mut world = Self { fake, relay, fs };
+        world.rules(true);
+        world
     }
 
     pub fn says(&mut self, event: &str, extra: Value) {
@@ -136,5 +84,83 @@ impl World {
         let config: Value = serde_json::from_str(&self.file()).expect("json");
         let hooks = config["hooks"][event].as_array().cloned().unwrap_or_default();
         hooks.iter().filter_map(|hook| hook["command"].as_str().map(str::to_owned)).collect()
+    }
+}
+
+impl World {
+    fn handed(&self, method: &str) -> Option<Value> {
+        let calls = self.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == method);
+        calls.last().map(|call| call.body.clone())
+    }
+
+    pub fn about(&self) -> About {
+        serde_json::from_value(self.handed("describe").expect("described")).expect("about")
+    }
+
+    pub fn hooks(&self) -> Hooks {
+        self.about().hooks
+    }
+
+    pub fn note(&self) -> String {
+        self.about().note
+    }
+
+    pub fn trouble(&self) -> String {
+        self.about().trouble
+    }
+
+    pub fn sessions(&self) -> Vec<Session> {
+        let put = self.handed("put").map(|body| serde_json::from_value::<Put>(body).expect("put"));
+        put.map(|put| put.sessions).unwrap_or_default()
+    }
+
+    pub fn session(&self, id: &str) -> Session {
+        self.sessions().into_iter().find(|one| one.id == id).expect("session")
+    }
+
+    pub fn cards(&self) -> Vec<Approval> {
+        let list = self.handed("approvals").map(|body| serde_json::from_value::<Approvals>(body).expect("approvals"));
+        list.map(|list| list.approvals).unwrap_or_default()
+    }
+
+    pub fn answers(&self) -> Vec<(String, Option<String>)> {
+        let calls = self.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == "answered");
+        let all = calls.map(|call| serde_json::from_value::<Answered>(call.body.clone()).expect("answered"));
+        all.map(|one| (one.id, one.failure)).collect()
+    }
+
+    pub fn setup(&mut self, wish: Wish) {
+        assert_eq!(self.fake.emit(HarnessV1::setup(), &Setup::new(String::new(), wish)), 1);
+    }
+
+    pub fn install(&mut self) {
+        self.setup(Wish::Install);
+    }
+
+    pub fn uninstall(&mut self) {
+        self.setup(Wish::Uninstall);
+    }
+
+    pub fn check(&mut self) {
+        self.setup(Wish::Check);
+    }
+
+    pub fn rules(&mut self, approve: bool) {
+        assert_eq!(self.fake.emit(HarnessV1::rules(), &Rules::new(approve)), 1);
+    }
+
+    pub fn decide_with(&mut self, id: &str, verdict: Verdict, change: impl FnOnce(&mut Decide)) {
+        let card = self.cards().into_iter().find(|card| card.id == id).expect("card");
+        let mut decide = Decide::new(card.id, card.digest, verdict);
+        change(&mut decide);
+        assert_eq!(self.fake.emit(HarnessV1::decide(), &decide), 1);
+    }
+
+    pub fn decide(&mut self, id: &str, verdict: Verdict) {
+        if !matches!(verdict, Verdict::Deny | Verdict::HandBack) {
+            let card = self.cards().into_iter().find(|card| card.id == id).expect("card");
+            self.relay.press(Shown::new(card.id, card.digest));
+        }
+        self.decide_with(id, verdict, |_| {});
     }
 }

@@ -1,6 +1,7 @@
 [hooks]
 oldNote = "After taking over, Kimi Code status comes here; the old Fuyu and the phone get none. The file as it was is first saved beside it as config.toml.before-fuyu-next. First turn off both auto connect and auto update in the old Fuyu. To give it back, disconnect it or switch this plugin off and the old ones are written back as they were. If you just delete this app, the hooks do nothing and never block Kimi Code; then reconnect it in the old Fuyu under Settings → AI Agent."
 keptNote = "The old Fuyu's hooks are kept here: disconnect it or switch this plugin off to write them back. The whole file from before is config.toml.before-fuyu-next (taking over again never replaces it: later ones end in -2, -3): you can also quit Kimi Code and rename it back to config.toml, which also undoes later changes."
+refused = "config.toml writes hooks as an inline array or table, which [[hooks]] cannot be added to; write one [[hooks]] table for each and look again"
 failed = "The hooks were not changed: {reason}"
 changed = "Another program kept changing the settings file, so nothing was written. Try again in a moment."
 trust = "If nothing arrives after installing, run /reload in Kimi Code or start it again."
