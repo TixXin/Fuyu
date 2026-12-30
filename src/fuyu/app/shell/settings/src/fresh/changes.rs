@@ -182,6 +182,12 @@ impl FreshSettings {
 
     pub(super) fn hear(&mut self, form: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         if form != &self.form { return; }
+        if matches!(event, FormEvent::Change { key, .. } if key == super::appearance::SECONDS) {
+            if self.at == pages::MATERIAL {
+                self.appearance_event(event, window, cx);
+            }
+            return;
+        }
         if pages::is_notices(&self.at) {
             self.notice_event(event, window, cx);
         } else if pages::plugin_of(&self.at).is_none() {
@@ -197,8 +203,8 @@ impl FreshSettings {
     pub(super) fn note_typed(&mut self, form: &Entity<Form>, event: &FormTyped, window: &mut Window, cx: &mut Context<Self>) {
         if form != &self.form { return; }
         if event.key == super::appearance::SECONDS {
-            if pages::is_look(&self.at) {
-                self.appearance.typed(event, &self.known.look);
+            if self.at == pages::MATERIAL {
+                self.seconds_typed(event, window, cx);
             }
             return;
         }
@@ -270,6 +276,7 @@ impl FreshSettings {
             made = spec;
             self.show_worn_colors(&mut made.sections, cx);
         }
+        self.keep_seconds(&mut made, window, cx);
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
         self.plugin_form.mount.respec(&self.form, made, &self.known.facts.entries, lang, window, cx);
@@ -280,6 +287,7 @@ impl FreshSettings {
             self.tend_tables(window, cx);
             self.tend_secrets(window, cx);
         }
+        self.resume_seconds(window, cx);
     }
 
     pub fn on_flush(&mut self, report: impl FnOnce(Shared<Task<()>>, &mut App) + 'static) {
