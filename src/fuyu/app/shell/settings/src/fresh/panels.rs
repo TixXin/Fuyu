@@ -12,6 +12,8 @@ mod changed {
 }
 use changed::{general_restore, look_restore};
 mod restore_set;
+#[path = "panels/restore_set/scope.rs"]
+mod restore_set_scope;
 mod results;
 
 use std::{cell::RefCell, rc::Rc};
@@ -478,12 +480,12 @@ impl Panels {
                             let _ = back.update(cx, |this, cx| {
                                 if id == bar_restore::ID {
                                     this.ask_bar(&bar, before, on_right, window, cx);
-                                } else if this.panels.bar.busy() {
-                                    return;
-                                } else if let Some(row) = docks.get(&id) {
-                                    this.restore_dock(row.clone(), window, cx);
-                                } else {
-                                    this.restore_rows(before, vec![id], window, cx);
+                                } else if !this.panels.bar.busy() {
+                                    if let Some(row) = docks.get(&id) {
+                                        this.restore_dock(row.clone(), window, cx);
+                                    } else {
+                                        this.restore_rows(before, vec![id], window, cx);
+                                    }
                                 }
                             });
                         });

@@ -1,16 +1,14 @@
 mod footer;
 mod snapshot;
-#[path = "restore_set/scope.rs"]
-mod scope;
 
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Instant};
 
 use app_kit::{Keys, Lang, Theme, input::editor_focus, side_nav::NavItem};
 use gpui::{App, AppContext, Context, SharedString, Subscription, Window};
 
+use super::restore_set_scope::{Rows, Scope};
 use super::{FreshSettings, Panel, Panels, Word, general_restore};
 use crate::{BarMoveReceipt, fresh::{try_update::TryUpdate, undo::{KEYS, UndoOf}}};
-use scope::{Rows, Scope};
 use snapshot::{Plan, Written};
 
 pub(super) const ID: &str = "home|bar";

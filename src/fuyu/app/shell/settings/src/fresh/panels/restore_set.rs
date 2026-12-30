@@ -1,5 +1,3 @@
-mod scope;
-
 use std::{cell::Cell, rc::Rc};
 
 use app_kit::{
@@ -13,9 +11,9 @@ use gpui::{
     Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
 
+use super::restore_set_scope::{Rows, Scope};
 use super::{FreshSettings, Panel, Panels, Word};
 use crate::fresh::try_update::TryUpdate;
-use scope::{Rows, Scope};
 
 type Footer = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
 
