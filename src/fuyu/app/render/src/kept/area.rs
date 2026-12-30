@@ -128,6 +128,9 @@ impl AreaKept {
         let changed_field = self.on != made.on;
         let writing_changed = changed_field || send_changed || self.disabled != made.disabled;
         let submit_changed = writing_changed || self.submit != made.submit || self.enters != enters;
+        if (made.disabled && !self.disabled) || (send_changed && !changed_field) {
+            at.shared.hand_over_box(&made.key);
+        }
         if submit_changed || pictures_changed {
             self.entered = self.field.entered(&self.entity, made.submit.clone(), cx);
             self.submit = made.submit.clone();

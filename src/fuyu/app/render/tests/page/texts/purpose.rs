@@ -251,6 +251,21 @@ fn a_send_mode_change_does_not_turn_an_enter_only_draft_into_an_edit(cx: &mut Te
 }
 
 #[gpui::test]
+fn words_waiting_for_the_pause_are_handed_over_when_a_redraw_ends_the_waiting(cx: &mut TestAppContext) {
+    let area = note().send(SendWhen::Pause);
+    let ([card], cx) = cards(cx, area.clone());
+    for changed in [area.clone().disabled(true), note()] {
+        type_in(cx, "备注", "尾");
+        let typed = cx.need(Role::MultilineTextInput, "备注").value().map(str::to_owned);
+        set(&card.page, cx, changed);
+        assert_eq!(card.take(), [act("words", typed)]);
+        cx.wait(1_000);
+        assert!(card.take().is_empty());
+        set(&card.page, cx, area.clone());
+    }
+}
+
+#[gpui::test]
 fn a_row_redraw_keeps_its_work_but_the_same_key_in_a_new_row_cannot_inherit_it(cx: &mut TestAppContext) {
     let ([card], cx) = cards(cx, in_row("a", note()));
     two(cx);

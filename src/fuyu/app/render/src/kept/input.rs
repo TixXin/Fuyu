@@ -69,6 +69,13 @@ impl Shared {
         self.act(action.unwrap_or(&on), list, row, Some(Value::String(text.to_string())));
     }
 
+    pub(crate) fn hand_over_box(&self, key: &str) {
+        let text = self.typing.borrow().get(key).filter(|typing| typing.pending()).map(|typing| typing.now.clone());
+        if let Some(text) = text {
+            self.say(key, None, text);
+        }
+    }
+
     pub(crate) fn hand_over(&self) {
         let pending: Vec<_> = self
             .typing
