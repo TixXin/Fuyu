@@ -1,5 +1,5 @@
 import type { Closed, DeliveryState, Edit, Failure, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
-import type { WingAction } from './generated/api.js'
+import type { LiveValue, WingAction } from './generated/api.js'
 import type { Action, Banner, Button, Hover, Line, Node, Row, Stack, Text, Trail } from './generated/view.js'
 import type { nodes, points } from './generated/services.js'
 import type { Blobs, CustomService, Json, ServiceContext, ServiceSpec, Stored } from './service.js'
@@ -91,6 +91,8 @@ export interface Context<A> extends ServiceContext<A>, WidgetControls, Omit<User
   rowsChanged(surface: Surface, list: string): void
   edit(surface: Surface, key: string, edit: Edit): void
   startAfresh(wanted: boolean): void
+  /** 给本插件的实时通道 `name` 送值，`seq` 要递增。绑着这一路的滑条只有收到过值才能拖。 */
+  livePut(name: string, seq: bigint, value: LiveValue): void
   /**
    * 改本插件自己的普通设置，`null` 是恢复默认值。以调用时 `env.settings` 里的值为准：
    * 这期间被别人改过就整批不写，拒绝原因是 `conflict`。密码项和没声明的键是 `bad-params`。
@@ -116,6 +118,11 @@ export interface Plugin<S, A> {
   start?(state: S, cx: Context<A>): SyncResult
   rows?(state: Readonly<S>, surface: Surface, list: string, from: number, to: number, env: Env): Row[]
   visible?(state: S, surface: Surface, visible: boolean, cx: Context<A>): SyncResult
+  /**
+   * 用户在拖绑着本插件实时通道 `name` 的滑条。拖动中 `finalValue` 是 `false`，松手那一次是 `true`。
+   * 只有 `true` 那次做完会重画和存状态。
+   */
+  drive?(state: S, name: string, value: number, finalValue: boolean, cx: Context<A>): SyncResult
   bannerDelivery?(state: S, id: string, delivery: DeliveryState, cx: Context<A>): SyncResult
   bannerClosed?(state: S, id: string, why: Closed, cx: Context<A>): SyncResult
   command?(state: S, command: string, cx: Context<A>): SyncResult
