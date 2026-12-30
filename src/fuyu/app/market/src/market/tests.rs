@@ -385,3 +385,18 @@ fn nothing_is_read_before_its_signature() {
     let unread = unseal::<Index>(b"{\"a\":1}\r\n", signature.as_bytes(), &[seven()], 0, Hosts::Any);
     assert!(matches!(unread, Err(Unsealed::Unread(_))), "{unread:?}");
 }
+
+#[test]
+fn a_plugin_alone_on_the_list_is_offered_without_those_it_only_could_use() {
+    let listed: serde_json::Value = serde_json::from_str(include_str!("../../../packaging/offers.json")).unwrap();
+    let ours: Vec<&str> = listed["everywhere"].as_array().unwrap().iter().filter_map(serde_json::Value::as_str).collect();
+    let uses = ["clipboard/v1", "fs/v1", "island/v1", "legacy/v1", "net/v1", "search.source/v1", "timer/v1"];
+    let needs: Vec<&str> = uses.into_iter().filter(|name| ours.contains(name)).collect();
+    let offered = |needs: &[&str]| {
+        let read = index(&json!([official(&[version("1.0.0", json!({ "needs": needs }))])]));
+        let host = Host { version: &Version::new(1, 2, 0), system: "windows", offers: &|name| ours.contains(&name) };
+        choose(read.get("@fuyu/b").unwrap(), &host, &Revoked::default(), None, false, 0).install.is_some()
+    };
+    assert!(offered(&needs));
+    assert!(!offered(&uses));
+}

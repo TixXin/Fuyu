@@ -113,3 +113,15 @@ test("the pretend market serves its folder, goes on where a download stopped and
   assert.equal((await ask("/..%2fkeys%2fmarket.json")).status, 404);
   assert.equal((await ask("/nothing")).status, 404);
 });
+
+test("needs holds only what the main program offers, and a name nobody knows is told", (t) => {
+  const all = bench(t);
+  all.plugin("1.0.0");
+  const manifest = join(all.base, "plugins", "tea", "plugin.toml");
+  writeFileSync(manifest, readFileSync(manifest, "utf8").replace('uses = ["timer/v1"]', 'uses = ["timer/v1", "search.source/v1", "ai/v1", "nett/v1"]'));
+  const [release] = all.run(NOW).plugins[0].versions;
+  assert.deepEqual(release.needs, ["island.page/v2", "timer/v1"]);
+  const strangers = all.said.filter((line) => line.includes("认不出"));
+  assert.equal(strangers.length, 1);
+  assert.match(strangers[0], /@fuyu\/tea .*nett\/v1/);
+});

@@ -10,6 +10,7 @@ import { signDigest, signatureFileFor } from "../../packages/plugin-manifest/src
 import { createZip } from "../../packages/plugin-manifest/src/zip.mjs";
 import { publicKeyOf, signText } from "../../packages/plugin-market/src/keys.mjs";
 import { parseToml } from "../check/toml.mjs";
+import { needsOf, strangersIn } from "./market-needs.mjs";
 import { picturesOf } from "./market-pictures.mjs";
 
 const HERE = fileURLToPath(import.meta.url);
@@ -111,14 +112,13 @@ export function packed(folder, key) {
 export function releaseOf({ bytes, manifest, icon, pictures = [] }, { packagesUrl, commit, now, about = {} }) {
   const base = packagesUrl.replace(/\/+$/, "");
   const file = `${basename(manifest.id)}-${manifest.version}.fuyu`;
-  const kinds = (manifest.points ?? []).map((point) => point.kind);
   return {
     version: manifest.version,
     runtime: runtimeOf(manifest),
     repository: REPOSITORY,
     commit,
     ...(about.minFuyu ? { minFuyu: about.minFuyu } : {}),
-    needs: [...new Set([...(manifest.uses ?? []), ...kinds])].sort(),
+    needs: needsOf(manifest),
     ...(manifest.part_of ? { partOf: manifest.part_of } : {}),
     provides: [...new Set(manifest.provides ?? [])].sort(),
     systems: about.systems ?? [],
@@ -184,6 +184,7 @@ export function build({ from, out, packagesUrl, indexKey, revocationKey, release
   const folders = readdirSync(from).map((name) => join(from, name)).filter((folder) => existsSync(join(folder, "plugin.toml")));
   for (const folder of folders) {
     const one = packed(folder, indexKey);
+    for (const name of strangersIn(one.manifest)) say(`${one.manifest.id} 用了认不出的名字 ${name}：主程序和 sdk 契约里都没有，看看是不是写错了`);
     const release = releaseOf(one, { packagesUrl, commit, now, about: releases[one.manifest.id] });
     const next = withRelease(plugins, one.manifest.id, release);
     const listed = plugins.find((plugin) => plugin.id === one.manifest.id)?.versions.find((version) => version.version === release.version);
