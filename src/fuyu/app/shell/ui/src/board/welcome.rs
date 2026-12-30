@@ -91,6 +91,18 @@ pub(super) struct Arrival {
     send: Rc<dyn Fn(Action)>,
 }
 
+enum Greeting {
+    Hidden,
+    Alone,
+    AboveBoard,
+}
+
+impl Greeting {
+    fn shows_board(&self) -> bool {
+        !matches!(self, Self::Alone)
+    }
+}
+
 impl Board {
     pub fn on_welcome(&mut self, send: impl Fn(Action) + 'static) {
         self.close_review();
@@ -123,22 +135,44 @@ impl Board {
         }
     }
 
-    pub(super) fn greeted(&mut self, board: AnyElement, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn greeting(&self) -> Greeting {
+        let Some(here) = &self.arrival else { return Greeting::Hidden };
         if self.is_editing {
-            return board;
+            return Greeting::Hidden;
         }
-        let empty = self.layout.items.is_empty();
+        let occupied = !self.layout.items.is_empty();
+        match (&here.welcome, here.inventory) {
+            (_, Inventory::Loading) => Greeting::Alone,
+            (Welcome::Safe, _) if occupied => Greeting::Hidden,
+            (Welcome::Idle, Inventory::Active) if self.step.is_none() && (occupied || !self.kinds.is_empty()) => {
+                Greeting::Hidden
+            }
+            (Welcome::Idle | Welcome::Changes(_) | Welcome::Pending { .. }, _) if occupied => {
+                Greeting::AboveBoard
+            }
+            _ => Greeting::Alone,
+        }
+    }
+
+    pub(super) fn can_adjust(&self) -> bool {
+        !self.is_picture() && self.greeting().shows_board()
+    }
+
+    pub(super) fn greeted(&mut self, board: AnyElement, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let greeting = self.greeting();
+        let together = greeting.shows_board();
         let room = (px(self.room.width as f32), px(self.room.height as f32));
         let reviewing = self.can_review() && self.restoration.as_ref().is_some_and(Restoration::visible);
         let fill = (!reviewing).then_some(room.1);
-        let (together, body) = if let Some(step) = self.step_card(theme, window, cx) {
-            (!empty, Some(step))
+        let body = if matches!(greeting, Greeting::Hidden) {
+            None
+        } else if let Some(step) = self.step_card(theme, window, cx) {
+            Some(step)
         } else {
-            let card = self.arrival.as_ref().and_then(|here| {
-                here.card(theme.lang, empty, !self.kinds.is_empty()).map(|card| (here, card))
-            });
-            let together = card.as_ref().is_none_or(|(_, card)| card.above_board);
-            (together, card.map(|(here, card)| here.body(card, theme, fill)))
+            self.arrival.as_ref().map(|here| {
+                let card = here.card(theme.lang, self.layout.items.is_empty(), !self.kinds.is_empty());
+                here.body(card, theme, fill)
+            })
         };
         if reviewing
             && let Some(review) = &mut self.restoration
@@ -283,7 +317,6 @@ struct Card {
     title: String,
     lines: Vec<String>,
     buttons: Vec<Item>,
-    above_board: bool,
     centered: bool,
     icon: Option<(&'static str, Tone)>,
     demo: Option<bool>,
@@ -301,7 +334,7 @@ impl Card {
 }
 
 impl Arrival {
-    fn card(&self, lang: Lang, empty: bool, can_add: bool) -> Option<Card> {
+    fn card(&self, lang: Lang, empty: bool, can_add: bool) -> Card {
         let zh = lang == Lang::Zh;
         let text = |cn: &str, en: &str| if zh { cn.to_owned() } else { en.to_owned() };
         let mut card = Card::default();
@@ -327,12 +360,11 @@ impl Arrival {
             _ if self.inventory == Inventory::Loading => {
                 card.title = text("正在准备首页", "Getting Home ready");
             }
-            Welcome::Safe if empty => {
+            Welcome::Safe => {
                 card.title = text("浮屿在安全模式下运行", "Fuyu is in safe mode");
                 line("自动安装已暂停。", "Automatic installs are paused.");
                 card.button(Action::Trouble, trouble);
             }
-            Welcome::Safe => return None,
             Welcome::Fresh { tour: None } => {
                 card.title = text("欢迎使用浮屿", "Welcome to Fuyu");
                 line("插件市场刚开张，插件会陆续上架。", "The plugin market has just opened. Plugins will arrive over time.");
@@ -401,7 +433,6 @@ impl Arrival {
                 card.title = text("这版有什么新变化", "What’s new");
                 card.lines.clone_from(lines);
                 card.button(Action::Read, text("知道了", "Got it"));
-                card.above_board = !empty;
             }
             Welcome::Pending { stage, names, total, details } => {
                 let left = names.len();
@@ -428,11 +459,8 @@ impl Arrival {
                     card.button(Action::Market, market);
                 }
                 card.button(Action::Stop, text("停止安装", "Stop installs"));
-                card.above_board = !empty;
             }
-            Welcome::Idle if !empty && self.inventory == Inventory::Active => return None,
             Welcome::Idle => {
-                card.above_board = !empty;
                 card.centered = empty;
                 match self.inventory {
                     Inventory::Disabled => {
@@ -464,7 +492,6 @@ impl Arrival {
                             card.button(Action::Guide, guide);
                         }
                     }
-                    Inventory::Active if can_add => return None,
                     Inventory::Active => {
                         card.icon = Some(("grid-2x2-plus", Tone::Accent));
                         card.title = text("给首页添点小组件", "Add widgets to Home");
@@ -474,10 +501,10 @@ impl Arrival {
                             card.button(Action::Guide, guide);
                         }
                     }
-                    Inventory::Loading => return None,
+                    Inventory::Loading => unreachable!(),
                 }
             }
         }
-        Some(card)
+        card
     }
 }

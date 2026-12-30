@@ -62,7 +62,7 @@ impl Board {
     ) -> AnyElement {
         let lang = Theme::of(cx).lang;
         let live = app_kit::lively(cx);
-        let board = board.filter(|board| live && !preview && !board.read(cx).is_picture());
+        let board = board.filter(|board| live && !preview && board.read(cx).can_adjust());
         let id = board.map_or_else(|| id.into(), |board| ElementId::from((id, board.entity_id())));
         let button = if board.is_some_and(|board| board.read(cx).is_editing()) {
             Button::icon_only(id, "check", Word::FinishEditing.text(lang)).style(ButtonStyle::Primary)
@@ -75,7 +75,7 @@ impl Board {
         let board = board.downgrade();
         button
             .on_press(move |window, cx| {
-                if board.upgrade().is_some() {
+                if board.upgrade().is_some_and(|board| board.read(cx).can_adjust()) {
                     press(window, cx);
                 }
             })
