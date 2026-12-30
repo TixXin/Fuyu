@@ -16,6 +16,8 @@ use gpui::{App, Context, SharedString, Window};
 use super::{Face, Island, now};
 use crate::host::Deed;
 
+const STILL_DRAWS_MS: Option<f64> = if cfg!(windows) { Some(10_000.0) } else { None };
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct Away {
     pub tuck: Tuck,
@@ -30,6 +32,7 @@ pub(super) struct Away {
     pub carrying: bool,
     pub passed: bool,
     calm: Option<Calm>,
+    looked_at: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,8 +129,10 @@ impl Island {
             self.closed(window, cx);
         }
         self.catch_up(window, cx);
-        let calm = self.calm(cx);
-        if calm.is_none() || calm != self.away.calm {
+        let (calm, at) = (self.calm(cx), now(cx));
+        let stale = STILL_DRAWS_MS.is_some_and(|every| (at - self.away.looked_at).abs() >= every);
+        if calm.is_none() || calm != self.away.calm || stale {
+            self.away.looked_at = at;
             cx.notify();
         }
         self.away.calm = calm;

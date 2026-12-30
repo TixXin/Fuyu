@@ -155,6 +155,17 @@ fn looking_around_draws_only_when_something_changed(cx: &mut TestAppContext) {
     assert_eq!(draws_after_looking(&mut bench, covered), 0);
 }
 
+#[cfg(windows)]
+#[gpui::test]
+fn a_still_island_draws_now_and_then_so_the_driver_can_clean_up(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.wait(1_000);
+    looks_without_drawing(&mut bench);
+    bench.cx.executor().advance_clock(std::time::Duration::from_secs(10));
+    assert!(draws_after_looking(&mut bench, Fullscreen::default()) > 0);
+    assert_eq!(draws_after_looking(&mut bench, Fullscreen::default()), 0);
+}
+
 #[gpui::test]
 fn an_open_panel_nobody_touches_is_not_drawn_again_and_again(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
