@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, Context, EntityInputHandler, Focusable, Global, KeyBinding, KeyDownEvent, Keystroke, NoAction, ScrollHandle, Window};
 
-use super::{Binding, Menu, Open};
+use super::{Binding, Menu, Open, Picking};
 use crate::shortcut;
 
 pub(super) const SEARCH: &str = "MenuSearch";
@@ -50,14 +50,26 @@ impl Open {
 }
 
 impl Menu {
+    pub(super) fn begin(window: &mut Window, cx: &mut Context<Self>, heard: &mut Vec<gpui::Subscription>) -> Rc<Picking> {
+        let picking = Picking::start(window, cx);
+        let current = picking.current();
+        heard.push(cx.observe_window_activation(window, move |this, window, cx| {
+            if current() && !window.is_window_active() {
+                this.close(window, cx);
+            }
+        }));
+        picking
+    }
+
     pub(super) fn reserve_shortcuts(&mut self, window: &Window, cx: &mut Context<Self>) {
         let Some(open) = self.open.as_mut().filter(|open| open.release_keys.is_none() && !open.reserved.is_empty()) else {
             return;
         };
         let owner = cx.entity_id();
         let menu = cx.weak_entity();
+        let current = open.picking.current();
         shortcut::catch(owner, Some(Rc::new(move |stroke, window, cx| {
-            menu.update(cx, |menu, cx| menu.handle_key(stroke, KeyPass::BeforeButtons, window, cx)).unwrap_or(false)
+            current() && menu.update(cx, |menu, cx| menu.handle_key(stroke, KeyPass::BeforeButtons, window, cx)).unwrap_or(false)
         })), window, cx);
         open.release_keys = Some(cx.on_release_in(window, move |_, window, cx| shortcut::catch(owner, None, window, cx)));
     }

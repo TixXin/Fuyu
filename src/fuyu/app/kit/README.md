@@ -15,6 +15,8 @@
 
 弹出来的东西（下拉、菜单、弹层）不会超出最外面那层 `stage` 的范围，岛比窗口小也一样，所以 `stage` 要正好包住岛。弹层里面还能再开下拉和菜单，点里面那层不会关掉外面那层。
 
+设置、岛和 Rust、Node 插件视图的宿主都可以用 `app_kit::input::{MenuSample, MenuActivity}`。先照常调用 `app_kit::install`。首次按下时，在分发前用 `let start = MenuSample::take(window, cx);` 留样，长按重复时别覆盖。松开时用 `start.check(window, cx) == MenuActivity::Idle` 判断同一窗口是否一直没有菜单。延后执行的动作在提交前用原样再查一次。`Open` 表示还有菜单开着，`Changed` 表示期间有菜单开关、现在已关，`Invalid` 表示跨窗或缺少有效记录。后三种、没留样或原窗已销毁都放弃本次动作，下次按下重新取样。`start.sequence()` 只用于同窗核对，每次打开和结束各加一。只算 kit 的上下文菜单和下拉，不含系统菜单、输入法、提示气泡和受控浮层。组字、焦点和目标仍由宿主另查。
+
 ## 组件
 
 | 名字 | 做什么 | 要知道的 |
