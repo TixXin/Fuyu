@@ -27,6 +27,9 @@ macro_rules! with_place_words {
         with_status_words! {
             $($before)*
             SearchResults: "设置搜索结果", "Settings search results";
+            GestureUnknownAction: "未知动作", "Unknown action";
+            GestureUnsetFailed: "没能恢复到未设置，请重试", "Could not unset this gesture. Try again.";
+            GestureUndoConflict: "设置变了。现在是「{now}」，原来是「{want}」。已保留当前设置", "The setting changed. Current action is '{now}'. Previous action was '{want}'. Kept the current setting.";
             DetailKeySource: "无法确认快捷键来自哪个插件", "Can’t verify the source of this shortcut";
             DetailKeyRepeated: "插件或命令编号重复，暂时不能改", "Duplicate plugin or command ID. Editing is disabled";
             PlaceBarRepeated: "收起组件的排列有重复，暂时不能改", "Duplicate items in the closed island layout";
