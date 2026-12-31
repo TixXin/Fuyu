@@ -23,7 +23,7 @@
 | [features/](features/) | 功能说明：怎么用、怎么接入、怎么配置（面向用户和维护者） | 设计取舍、排查过程 |
 | [architecture/](architecture/) | 整体架构、对外契约、开发流程和还在做的大方案，逐份见[下面](#architecture-里有什么) | 单个功能的说明 |
 | [design/](design/) | [界面设计约定](design/README.md)，按区域分文件；[品牌文案与 Slogan](design/brand-slogans.md) 收录中英文定稿、README 导语和场景用语 | 还没定的方案 |
-| [plugins/](plugins/) | 给插件作者的对外文档，也显示在官网 fuyu.ing/docs/。Fuyu 从 [plugins/README.md](plugins/README.md) 读起，Fuyu Next 从 [plugins/next/README.md](plugins/next/README.md) 读起 | 浮屿内部实现 |
+| [plugins/](plugins/) | 给插件作者的对外文档，也显示在官网 fuyu.tix.xin/docs/。Fuyu 从 [plugins/README.md](plugins/README.md) 读起，Fuyu Next 从 [plugins/next/README.md](plugins/next/README.md) 读起 | 浮屿内部实现 |
 | [investigations/](investigations/README.md) | 对**我们自己的应用**做的排查、技术验证、实测和验收，按主题分子文件夹 | 外部资料 |
 | [research/](research/) | 对**外部**的调研：联网搜索、GitHub 项目、竞品和参考软件，按领域分子文件夹，规则见 [research/README.md](research/README.md) | 我们自己应用的实测 |
 | [releases/](releases/) | 每个版本的发布说明，写法见 [releases/README.md](releases/README.md)；还没发的草稿用 `draft-` 开头；手机 App 上架材料在 [releases/mobile/](releases/mobile/README.md)，上线状态看 [launch-status](releases/mobile/launch-status.md) | |
@@ -107,6 +107,7 @@
 | 旧版行为逐条对照 | [shell](architecture/rust-rewrite/shell.md)、[productivity](architecture/rust-rewrite/productivity.md)、[agents-and-messages](architecture/rust-rewrite/agents-and-messages.md)、[capture-ai-media](architecture/rust-rewrite/capture-ai-media.md)、[data-and-contracts](architecture/rust-rewrite/data-and-contracts.md)，单个插件的在 [checklists/](architecture/rust-rewrite/checklists/) |
 | 外壳、组件、系统能力 | [shell-framework](architecture/rust-rewrite/shell-framework.md)、[view-components](architecture/rust-rewrite/view-components.md)、[system-capabilities](architecture/rust-rewrite/system-capabilities.md)、[os-permission](architecture/rust-rewrite/os-permission.md)、[island-materials](architecture/rust-rewrite/island-materials.md) |
 | 设置窗口 | [settings-old-window-removal](architecture/rust-rewrite/settings-old-window-removal.md)（代码现在在哪）、[settings-behavior](architecture/rust-rewrite/settings-behavior.md)；[settings-menu](architecture/rust-rewrite/settings-menu.md) 和 [plugin-gui](architecture/rust-rewrite/plugin-gui.md) 是动工前的设计稿 |
+| 插件界面能自定义到什么程度 | [plugin-ui-layers](architecture/rust-rewrite/plugin-ui-layers.md)，前两层已写，网页窗口两个系统都试过 |
 | AI 会话和子插件 | [agent-suite](architecture/rust-rewrite/agent-suite.md) |
 | 市场上架 | [market-publishing](architecture/rust-rewrite/market-publishing.md)（官方插件）、[market-third-party](architecture/rust-rewrite/market-third-party.md)（别人的插件） |
 | 内存 | [memory](architecture/rust-rewrite/memory.md) |

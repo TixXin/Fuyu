@@ -51,6 +51,17 @@ impl Uninstall {
     }
 }
 
+/// What the record of a conversation says of it; what is empty is not known.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Known {
+    /// The name the user or the agent gave it.
+    pub title: String,
+    /// What people call its model.
+    pub model: String,
+    /// How full its context is, in percent.
+    pub context: Option<u8>,
+}
+
 /// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.
 pub trait Harness: Default + 'static {
     /// The agent's name in `relay/v1` and in the manifest's `hooks`.
@@ -75,6 +86,8 @@ pub trait Harness: Default + 'static {
     const LINKS: bool = false;
     /// Hooks carry an `agent_id` for subagents that run under the parent session.
     const SUBAGENTS: bool = false;
+    /// Its record says more of a conversation than its hooks: [`Harness::known`] is asked for it.
+    const KNOWS: bool = false;
     /// Its permission requests are answered on a card. Without it a session only says that it waits.
     const APPROVES: bool = true;
     /// The folder under [`Harness::folder`] that holds what it records of its conversations; empty
@@ -94,6 +107,12 @@ pub trait Harness: Default + 'static {
 
     /// What people call one of [`Harness::AGENTS`], or [`Harness::AGENT`].
     fn name(agent: &str) -> &'static str;
+
+    /// What the record of a conversation says of it: its name, model and how full its context is.
+    fn known(fs: Arc<dyn Fs>, record: String) -> impl Future<Output = Known> + Movable + 'static {
+        drop((fs, record));
+        std::future::ready(Known::default())
+    }
 
     /// What the hook prints for this answer, for an agent Fuyu does not know how to answer; its own
     /// way is used when this gives nothing. [`like_claude`](crate::like_claude) writes it for the

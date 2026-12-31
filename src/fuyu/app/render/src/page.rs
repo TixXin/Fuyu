@@ -6,12 +6,12 @@ mod reading;
 
 use std::{cell::{Ref, RefCell}, rc::Rc};
 
-use app_kit::{Live, grid::Grid, image::Trouble, input::{Autofocus, Input}, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
+use app_kit::{Live, Theme, scope, grid::Grid, image::Trouble, input::{Autofocus, Input}, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
-use fuyu_view::{Node, Row};
-use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
+use fuyu_view::{Node, Row, Tone};
+use gpui::{App, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
 
-use crate::{at::{At, Drawn, Shared}, draw, event::{Event, Writers}, kept::{Kept, Renew}};
+use crate::{at::{At, Drawn, Shared}, convert, draw, event::{Event, Writers}, kept::{Kept, Renew}, leaving};
 
 pub use picture::PagePicture;
 pub use reading::{ListEnd, ListGeneration};
@@ -46,6 +46,11 @@ impl Page {
             typing: RefCell::default(),
             typed: RefCell::default(),
             unread: Default::default(),
+            is_shared_place: Default::default(),
+            is_plain: Default::default(),
+            is_calm: Default::default(),
+            moving: Default::default(),
+            ghosts: Default::default(),
         };
         Self {
             shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST,
@@ -73,6 +78,44 @@ impl Page {
         self
     }
 
+    pub fn shared_place(self, shared: bool) -> Self {
+        self.shared.is_shared_place.set(shared);
+        self
+    }
+
+    pub fn calm(self, calm: bool) -> Self {
+        self.shared.is_calm.set(calm);
+        self
+    }
+
+    pub fn plain(self, plain: bool) -> Self {
+        self.shared.is_plain.set(plain);
+        self
+    }
+
+    pub fn ground(&self, cx: &App) -> Option<Hsla> {
+        let theme = Theme::of(cx);
+        let Some(Node::Stack(root)) = self.tree.as_deref() else { return None };
+        if self.is_plain() || self.shared.is_shared_place.get() || theme.contrast {
+            return None;
+        }
+        let color = match &root.backdrop {
+            Some(backdrop) => (backdrop.to.is_none() && backdrop.border.is_none()).then_some(backdrop.color),
+            None => root.colors.as_ref().and_then(|colors| colors.base),
+        };
+        color.map(|color| theme.exact(convert::own(color, Tone::Plain)))
+    }
+
+    pub fn is_plain(&self) -> bool {
+        self.shared.is_plain.get()
+    }
+
+    pub fn set_plain(&mut self, plain: bool, cx: &mut Context<Self>) {
+        if self.shared.is_plain.replace(plain) != plain {
+            cx.notify();
+        }
+    }
+
     pub fn set_read(&mut self, read: bool, cx: &mut Context<Self>) {
         if self.shared.set_read(read) {
             cx.notify();
@@ -97,6 +140,9 @@ impl Page {
             self.shared.resolved.take();
         }
         self.frames.replace();
+        if !self.shared.still && !cx.reduce_motion() {
+            leaving::replaced(&mut self.shared.ghosts.borrow_mut(), self.tree.as_deref(), &tree, cx.background_executor().now());
+        }
         self.tree = Some(Rc::new(tree));
         self.keep_lists(window, cx);
         self.keep_data(cx);
@@ -227,8 +273,14 @@ impl Page {
 
 impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        leaving::forget_gone(&mut self.shared.ghosts.borrow_mut(), cx.background_executor().now());
+        self.shared.moving.set(0);
         let at = At::top(&self.shared);
         let tree = self.tree.clone().map(|tree| draw::node(&tree, "root".into(), &at, window, cx));
-        div().id(("page", cx.entity_id())).w_full().min_w_0().flex().flex_col().children(tree)
+        let page = div().id(("page", cx.entity_id())).w_full().min_w_0().flex().flex_col().children(tree);
+        if self.shared.is_plain.get() {
+            return scope(Rc::new(Theme::of(cx).plainly()), page).into_any_element();
+        }
+        page.into_any_element()
     }
 }

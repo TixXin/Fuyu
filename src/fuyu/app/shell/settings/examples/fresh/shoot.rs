@@ -19,7 +19,7 @@ use fuyu_api::PluginRuntime;
 use gpui::{App, AppContext, Application, AsyncApp, BgraImage, InputEvent, KeyUpEvent, QuitMode, WindowHandle, px, size};
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 
-use crate::{demo::Demo, items, sixty};
+use crate::{developing, demo::Demo, items, sixty};
 use plan::Shot;
 
 type Done<T> = Result<T, Box<dyn std::error::Error>>;
@@ -120,6 +120,12 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     if shot.page.starts_with("layout") {
         return Ok("layout".to_owned());
     }
+    if shot.page == "developer-list" {
+        return Ok("plugin-list".to_owned());
+    }
+    if shot.page.starts_with("developer") {
+        return Ok("developer".to_owned());
+    }
     if shot.page == "family" {
         return Ok("plugin:demo/agents".to_owned());
     }
@@ -176,6 +182,9 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     } else {
         Demo::new(shot.page == "layout-empty", shot.page != "node")
     };
+    if shot.page.starts_with("developer") {
+        source.developing = developing::sample(shot.page);
+    }
     if !shot.sixty && shot.page.starts_with("layout") && shot.page != "layout-empty" {
         source.places = Some(sixty::places(&source.facts().cards));
     }

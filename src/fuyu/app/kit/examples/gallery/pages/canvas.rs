@@ -1,4 +1,4 @@
-use app_kit::{Tone, canvas::{Canvas, Op}};
+use app_kit::{Paint, Tone, canvas::{Canvas, Op, Tint}};
 use gpui::{App, AppContext, Window};
 
 use super::{State, say, state};
@@ -20,5 +20,14 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
             Op::Text((8.0, 104.0), format!("{:.0}, {:.0}", here.0, here.1).into(), 14.0, Tone::Plain),
             Op::Image((303.0, 100.0, 50.0, 28.0), "shot".into()),
         ]).on_point(move |(_, point), _, cx| place.update(cx, |p, cx| { *p = point; cx.notify(); }))
+    }), state("own colours, one pair for light and dark", |_, cx| {
+        Canvas::new("own", say(cx, "自选颜色", "Own colours"), 360, 60, vec![
+            Op::Gradient((0.0, 0.0, 360.0, 60.0), Tone::Info, Tone::Info, false),
+            Op::Circle((60.0, 30.0), 18.0, Tone::Plain),
+            Op::Circle((120.0, 30.0), 18.0, Tone::Plain),
+        ]).tints([
+            Tint { ops: 0..1, from: Paint::Custom(0x6a_11cb), to: Paint::Custom(0xff_7e5f) },
+            Tint { ops: 1..2, from: Paint::Picked { light: 0xff_ffff, dark: 0xff_e066, instead: Tone::Warn }, to: Paint::Custom(0xff_ffff) },
+        ])
     })]
 }

@@ -15,6 +15,7 @@ use app_shell_core::{
 use app_shell_ui::restoration::Subscription;
 use fuyu_api::Point;
 use fuyu_system_desktop::permission::State;
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::{
@@ -54,12 +55,28 @@ impl Source for Desk {
 
     fn review_desk(&self) -> Option<&Desk> { Some(self) }
 
+    fn developer(&self) -> Option<crate::developer::Developer> {
+        Some(self.developer_tools())
+    }
+
     fn backups(&self) -> Option<crate::backups::Backups> {
         Some(crate::backups::Backups::new(self.plugin_kernel()))
     }
 
     fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
         Some(&self.widget_targets)
+    }
+
+    fn set_own_look(&self, plugin: &str, on: bool) -> Result<(), String> {
+        self.kept.edit(|parts| {
+            let mut plain = match parts.get(super::PLAIN_PLUGINS) {
+                Some(saved) => std::collections::BTreeSet::<String>::deserialize(saved).map_err(|error| error.to_string())?,
+                None => Default::default(),
+            };
+            if on { plain.remove(plugin) } else { plain.insert(plugin.to_owned()) };
+            parts.insert(super::PLAIN_PLUGINS.to_owned(), serde_json::json!(plain));
+            Ok(())
+        })
     }
 
     fn notices(&self) -> (Notices, Option<String>) {

@@ -14,7 +14,7 @@ use super::known::Known;
 use crate::{
     Card, Facts, Word, look,
     pages::{
-        DESKTOP, GENERAL, LAYOUT, LOOK, MARKET, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
+        DESKTOP, DEVELOPER, GENERAL, LAYOUT, LOOK, MARKET, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
         PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE, UPDATES, WINGS,
     },
     spec::said,
@@ -42,7 +42,7 @@ pub(super) const WINDOW_KEYS: &str = "window-keys";
 const PLUGIN: &str = "plugin:";
 pub(super) const PLUGIN_LIST: &str = "plugin-list";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
-pub(super) const PAGES: [Page; 15] = [
+pub(super) const PAGES: [Page; 16] = [
     (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
@@ -58,6 +58,7 @@ pub(super) const PAGES: [Page; 15] = [
     (PERMISSIONS, "shield-check", Word::TabPermissions, &[PERMISSIONS]),
     (super::backup::PAGE, "archive", Word::TabBackup, &[]),
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE]),
+    (DEVELOPER, "code", Word::TabDeveloper, &[DEVELOPER]),
 ];
 
 pub(super) const INSIDE: [(&str, Page); 20] = [

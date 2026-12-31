@@ -17,7 +17,7 @@ use app_shell_core::arbiter::{
     lane::Lane,
 };
 use app_shell_ui::{Island, Notice};
-use fuyu_api::PluginRuntime;
+use fuyu_api::{PluginRuntime, Words};
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{AsyncApp, WindowHandle};
 use tempfile::TempDir;
@@ -58,6 +58,8 @@ pub enum Told {
     Unread { file: String, why: Unfit },
     Pressed { key: String, action: String },
     Installed { title: String, well: bool, off: bool },
+    NotDeveloping,
+    Clashes { title: Words },
 }
 
 struct Pending {
@@ -206,6 +208,15 @@ pub fn installed(title: &str, well: bool, off: bool, lang: Lang) -> Notice {
         (true, false) => (Word::Installed, ""),
     };
     say(format!("installed {title}"), word.text(lang).replace("{}", title), body.to_owned())
+}
+
+pub fn not_developing(lang: Lang) -> Notice {
+    say("developer mode".into(), Word::DeveloperOff.text(lang).to_owned(), Word::DeveloperOffHelp.text(lang).to_owned())
+}
+
+pub fn clashes(title: &Words, lang: Lang) -> Notice {
+    let title = title.get(lang.locale());
+    say(format!("clash {title}"), Word::DeveloperClash.text(lang).replace("{}", title), Word::DeveloperClashHelp.text(lang).to_owned())
 }
 
 impl Offers {

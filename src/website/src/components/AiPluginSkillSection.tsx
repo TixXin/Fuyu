@@ -35,8 +35,8 @@ const SKILL_PRESETS: SkillDemoPreset[] = [
     labelZh: "天气预报",
     labelEn: "Weather",
     folder: "weather",
-    promptZh: "照 fuyu.ing/zh/docs 做一个插件：岛上显示今天的天气，点开看未来三天。",
-    promptEn: "Follow fuyu.ing/docs to build a plugin: show today's weather on the bar and a 3-day forecast inside.",
+    promptZh: "照 fuyu.tix.xin/zh/docs 做一个插件：岛上显示今天的天气，点开看未来三天。",
+    promptEn: "Follow fuyu.tix.xin/docs to build a plugin: show today's weather on the bar and a 3-day forecast inside.",
     stepsZh: [
       "读文档：清单和安装包、服务与插槽、命令行",
       "npm create fuyu-plugin@latest weather",

@@ -13,7 +13,7 @@ Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. 
 | `version`、`license`、`repository` | 前两项必填。发布前写源码地址。 / Version and license are required. Add the source URL before publishing. |
 | `fuyu.runtime` | 明写 `"node"`。 / Set `"node"` explicitly. |
 | `fuyu.title`、`fuyu.summary` | 各写 `zh` 和 `en`。 / Supply `zh` and `en` for both. |
-| `fuyu.icon`、`fuyu.categories` | 图标放 `assets/`。至少写一个分类。 / Put the icon under `assets/`. Provide at least one category. |
+| `fuyu.icon`、`fuyu.categories` | 图标放 `assets/`，用没有底色的单色线条：岛上只取形状、按文字颜色画，带底色块的会变成实心方块。至少写一个分类。 / Put the icon under `assets/`. Draw it as plain single-colour lines: the island keeps only its shape, so a filled background becomes a solid square. Provide at least one category. |
 | `fuyu.points` | 例如 `{"kind":"island.page/v2","id":"main","title":{"zh":"计数","en":"Count"}}`。 / Register each surface with its kind, id and title. |
 | `fuyu.commands`、`fuyu.settings` | 用 Rust 清单的键名，例如 `opens_files`、`show_if`。 / Keep the Rust manifest spelling. |
 | `fuyu.settings_groups`、`fuyu.settings_blocks` | 和 `fuyu.points` 一起声明[自画设置块](#自画设置块)。 / Use with `fuyu.points` for custom settings blocks. |
@@ -57,6 +57,24 @@ The SDK exports all three builders below. Each requires a nonblank `name`. The `
 | `view.chat` | 给非空且唯一的 `id`，最多 200 轮。不能放在列表行、表格单元格或预览内容里。 / Use a unique, nonblank `id` and up to 200 turns. Keep it outside list rows, table cells and previews. |
 | `view.sprite` | `atlas` 用本地图片，填 `cell` 和非空的 `action`。`frames` 给 1 到 256 帧，每帧至少 20 毫秒。 / Supply a local atlas, cell size, nonblank action and 1–256 frames of at least 20 ms each. |
 | `view.canvas` | `width` 和 `height` 各为 1 到 4096，`ops` 最多 512 条，`clip` 要配对 `restore`。 / Use dimensions of 1–4096 and at most 512 operations. Balance clips with restores. |
+
+文字、图标、角标、数字、进度和图表的每组数据都能填 `color: view.color('#b3261e', '#ff6b6b')`，第二个是深色外观用的，可省。和底色太近时浮屿会调深浅。老主程序忽略它，按 `tone` 画。`env.supports('color')` 查主程序认不认识。
+
+Set `color: view.color('#b3261e', '#ff6b6b')` on text, icons, badges, metrics, progress and chart series. The second value is for the dark look and may be left out. Fuyu adjusts lightness when the color is too close to the background. Older hosts ignore it and use `tone`. Check with `env.supports('color')`.
+
+`view.column` 和 `view.row` 还能填三样：
+
+```ts
+view.column(cards, {
+  colors: { base: view.color('#fff7ed', '#2b1a10'), accent: view.color('#c2410c') },
+  backdrop: { color: view.color('#1e1b4b'), to: view.color('#7c3aed'), radius: 'medium' },
+  motion: { enter: { opacity: 0, y: 12 }, stagger: 40, millis: 240 }
+})
+```
+
+`backdrop` 铺自己的底，`colors` 换里面的整套配色，字的深浅由浮屿调。有自己的配色就在清单的 `fuyu` 里写 `"own_look": true`，用户能在设置里关掉。`motion` 写从哪进场，离场写 `leave` 并填 `key`，一直明暗交替写 `pulse: { lowest: 0.4, millis: 1600 }`。上限和在哪里不生效见[Rust 指南的同名几节](../GUIDE.md#整块的底和整页配色)，两边一样。
+
+`backdrop` paints a block's own ground and `colors` recolors everything inside; Fuyu keeps the text readable. Set `"own_look": true` under `fuyu` in the manifest so people can switch it off in settings. `motion.enter` is where a block comes from. `leave` needs a `key`. `pulse` breathes. Motion is at most 600 ms, delay plus stagger at most 400 ms, and it ends at once with reduced motion.
 
 按清单读设置时，从 `@fuyu-app/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
 
@@ -1165,7 +1183,7 @@ test('count', () => {
 
 ### 在主程序里调试
 
-`fuyu plugin dev` 监听改动并重编。用 `--app` 或 `FUYU_APP` 指向调试版主程序，没指定时只重编。安全模式下不会加载开发包。
+`fuyu plugin dev` 监听改动并重编。用 `--app` 或 `FUYU_APP` 指向主程序，没指定时只重编。装好的 Fuyu Next 要先在「设置 → 更多 → 开发者」打开「开发者模式」。安全模式下不会加载开发包。
 
 主程序的 Worker 会调用默认导出的 `createRuntime`，优先用 `turnJson` 处理消息。上面的模拟宿主可以测插件逻辑。开窗、点穿和多屏位置要在主程序里确认。
 

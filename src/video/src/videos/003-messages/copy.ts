@@ -4,7 +4,7 @@ const zh = {
   title: "消息，都在一座岛上",
   end: {
     name: "浮屿", latin: "Fuyu", tagline: "Windows 上的桌面灵动岛",
-    facts: ["开源", "免费", "QQ · 微信 · 邮件"], url: "官网:https://fuyu.ing",
+    facts: ["开源", "免费", "QQ · 微信 · 邮件"], url: "官网:https://fuyu.tix.xin",
   },
   todos: ["写完发布说明", "回复 issue #44", "给插件市场加搜索"],
   qq: { title: "小林", body: "下午三点的评审，会议室改到 302 了" },
@@ -27,7 +27,7 @@ const en: typeof zh = {
   title: "Every message, on one island",
   end: {
     name: "浮屿", latin: "Fuyu", tagline: "A dynamic island for the Windows desktop",
-    facts: ["Open source", "Free", "QQ · WeChat · Mail"], url: "Website: https://fuyu.ing",
+    facts: ["Open source", "Free", "QQ · WeChat · Mail"], url: "Website: https://fuyu.tix.xin",
   },
   todos: ["Finish the release notes", "Reply to issue #44", "Add search to the plugin market"],
   qq: { title: "Lin", body: "The 3 pm review moved to room 302" },

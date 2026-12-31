@@ -265,7 +265,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 - **签名与公证（G1.12 账号就绪后，2026-12-11）**：runner 用 Developer ID Application 证书签名（`MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_SIGNING_IDENTITY`，身份名以 `Developer ID Application:` 开头），Tauri 在 `tauri build` 里公证并 staple `.app`（要 `APPLE_API_KEY_P8`（`.p8` 的 base64）、`APPLE_API_KEY`（Key ID）、`APPLE_API_ISSUER`（Issuer ID，36 位带横线的 UUID）；工作流把 `.p8` 写成 `$RUNNER_TEMP` 下的临时文件、设 `APPLE_API_KEY_PATH`，最后一步删掉）；dmg 由工作流单独 `codesign`、`xcrun notarytool submit`，再每分钟用 `notarytool info` 查一次（最多 90 分钟，查询断网不算失败），通过后 `stapler staple`。整个 job 上限 150 分钟：2026-12-14 苹果一次公证约 30 分钟，app 和 dmg 两次加编译超过了原来的 60 分钟。随后核对 `stapler validate`（app、dmg、`.app.tar.gz` 解开的 app）、`spctl -a -vv -t exec`、hardened runtime，并启动 15 秒看会不会退出。身份名不是 Developer ID 时跳过公证并警告；是 Developer ID 而缺公证三项或 Issuer ID 格式不对时直接失败，不会悄悄发出没公证的包。
 - **Secrets 放哪里**：六项现在是仓库级的，Environment `release` 里没有（2026-12-14 核对）。建议放 Environment `release`（只允许 `main` 上的 workflow 读，F35），要用户本人重新填。Environment 里的同名 Secret 优先于仓库级的，所以不要对它跑 `scripts/macos/self-signed-cert.mjs --upload`，那会把签名换回自签名；脚本看到仓库里有 `APPLE_API_*` 就拒绝。旧的自签名证书文件（`~/.tauri/fuyu/macos/`）保留，不再用于发布。
 - **用户侧的一次性影响**：Developer ID 的指定要求和自签名证书不同，从自签名版本更新到第一个正式签名版本后，辅助功能、屏幕录制、自动化授权要重新勾一次，之后跨版本保留（只要继续用这张证书）。换成 Developer ID 后不要吊销证书；到期前申请新证书即可。
-- **Intel 实验版**（D302）：同一个 `release-macos.yml` 带 `arch=x64` 再跑一次（`macos-15-intel`），产物是 `Fuyu_<版本>_x64.dmg` 和 `.app.tar.gz`，`latest.json` 加 `darwin-x86_64` 和 `darwin-x86_64-app`。它失败只打警告，这一版不带 Intel，Intel 用户检查更新时拿不到这一版；`--no-intel` 跳过。本机编 Mac 版（`--mac-local`、`--local`、GitHub 排不到机器）不含 Intel；预编译不复用它；Homebrew cask 仍只有 Apple 芯片。
+- **Intel 实验版**（D302）：同一个 `release-macos.yml` 带 `arch=x64` 再跑一次（`macos-15-intel`），产物是 `Fuyu_<版本>_x64.dmg` 和 `.app.tar.gz`，`latest.json` 加 `darwin-x86_64` 和 `darwin-x86_64-app`，说明里自动加上 Intel 的下载链接。它总在 GitHub 上编：用了 `--local`、`--mac-local`，或者 Mac 版因为排不到机器改在本机编，都照样有。`release:prebuild` 会提前开始编，`pnpm release` 按标题认领同一提交已有的运行。发布不等它：公开前编好了就一起发；没编好就先公开，收尾时等它编完再补进这一版（排不到机器会自动重跑），补不上会报错、推 Bark，并给出补的命令。`--no-intel` 跳过。Homebrew cask 仍只有 Apple 芯片。
 - 本机等 runner 跑完，下载 `Fuyu_<版本>_aarch64.app.tar.gz` 和 dmg，用本机的 updater 私钥签出 `.sig`（私钥不上传到 GitHub），`latest.json` 加 `darwin-aarch64` 和 `darwin-aarch64-app` 两个键，和 Windows 的产物一起上传、核对 SHA-256，`SHA256SUMS.txt` 包含 dmg。
 - GitHub 排不到 macOS 机器、把任务取消（注释里是 `not acquired by Runner`）时，`pnpm release` 自动重跑这次运行，直到从开始等构建算起满 90 分钟（`ci-build.mjs` 的 `SHORTAGE_LIMIT_MS`；它和后台下载共用同一个截止时间，经环境变量 `FUYU_RELEASE_GIVE_UP_AT` 传过去）才放弃，不再是重跑 2 次就停（v0.3.17-beta.4 复盘 #1）。Windows 那份按上面的「断点续跑」留着，Mac 放弃后再跑 `pnpm release` 直接拿它，不重编 Windows。
 - Mac 构建失败时什么都不发布；要先只发 Windows 版，加 `--no-mac`（那样 Mac 用户检查更新会看不到 darwin 条目，之后按下面「补 Mac 包」补上）。`--no-upload` 时不出 Mac 版。
@@ -283,9 +283,11 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 3. **改清单**：下载这个 Release 现在的 `latest.json` 和 `SHA256SUMS.txt`，先各留一份原样。`latest.json` 的 `platforms` 加 `darwin-aarch64` 和 `darwin-aarch64-app`（内容相同：`.sig` 的文字和 `.app.tar.gz` 的下载地址），`notes` 换成带 Mac 下载链接的说明；`SHA256SUMS.txt` 加 dmg 一行。别的条目不动。
 4. **上传**：先传 dmg、`.app.tar.gz`、`.sig`，再用 `--clobber` 覆盖 `latest.json` 和 `SHA256SUMS.txt`，`gh release edit <tag> --notes-file <说明>` 换说明。顺序不能反：清单先指过去而文件还没到，用户会下载失败。已经发出去的 Windows 文件一个都不换。
 5. **通道**：测试版把同一份 `latest.json` 传到 `beta-channel`（`gh release upload beta-channel latest.json --clobber`）；正式版的稳定通道读的就是这个 Release，不用另传。
-6. **官网**：`pnpm releases:import <tag>` 遇到已有的版本会报错，不能用。官网现在要在 `fuyu-desktop` 的接口容器里给已有版本追加文件（先 `server.ts backup` 备份数据库，再用 `releases.ts` 的 `updateRelease` 带上原有文件和新增的 dmg、更新包、签名）。这一步会直接改线上数据，正式命令做出来之前由推手做，做之前告诉用户。
+6. **官网**：在 `fuyu-desktop` 跑 `pnpm releases:import --add <tag>`：只加官网这一版缺的文件、换上新的发布说明，已有的文件必须和 GitHub 上的一样，发布时间不变。这一步会直接改线上数据。
 7. **核对**：发布页上 dmg 和 `.app.tar.gz` 的 SHA-256 和第 2 步验过的文件一致；读回两个 GitHub 通道和官网 `https://fuyu.tix.xin/api/update/{beta,stable}/latest.json`，该有的通道都有 `darwin-aarch64`、签名和 `.sig` 一致、下载地址能打开；另一个通道的版本没变。
 8. 把仓库里的 `docs/releases/v<版本号>.md` 改回带 Mac 链接的内容并提交，免得和线上不一致。
+
+**补 Intel 包**：`pnpm release:intel <版本号>`（`scripts/release/intel.mjs`），在持有 updater 私钥的机器上跑，一条命令做完上面第 1–7 步：用这一版 tag 的提交在 GitHub 上编（6 天内编过就直接拿），下载、签名、先传文件再改清单和说明、刷新测试版通道、补进官网并读回。可以重复跑；`--no-publish` 只准备文件不上传，`--no-site` 不动官网。0.4.5-beta.3 是第一个这样补的版本（2026-12-31）。官网按文件名把 Intel 的包存成单独的 `dmg-intel`、`app-intel` 两类，下载页和更新清单都有它。
 
 ### 在本机编 Mac 版
 

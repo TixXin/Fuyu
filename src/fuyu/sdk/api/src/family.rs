@@ -14,6 +14,11 @@ impl Manifest {
         (owner_id(head) && head != self.id).then_some(head)
     }
 
+    /// 插件有自己的配色。清单里写 `own_look = true`，设置里就会给用户一个换回浮屿配色的开关。
+    pub fn has_own_look(&self) -> bool {
+        self.extra.get("own_look").and_then(Value::as_bool).unwrap_or_default()
+    }
+
     /// 装这个插件时一起装的子插件。清单里写 `parts = ["@fuyu/agent-claude"]`。
     ///
     /// 写在这里的才能随主插件一起装。别人写的子插件由用户自己到市场里挑。

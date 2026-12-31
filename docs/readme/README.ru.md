@@ -1,6 +1,6 @@
 <div align="center">
   <a name="readme-top"></a>
-  <a href="https://fuyu.ing/"><img src="../assets/readme/island-en.svg" alt="Маленький остров у верхнего края страницы с маленькой медузой слева и надписью Fuyu 浮屿; время от времени он раскрывается и показывает «Free · Your island up top»; под ним рукописным курсивом адрес сайта https://fuyu.ing и маленькая стрелка, указывающая на остров" width="540" height="100"></a>
+  <a href="https://fuyu.tix.xin/"><img src="../assets/readme/island-en.svg" alt="Маленький остров у верхнего края страницы с маленькой медузой слева и надписью Fuyu 浮屿; время от времени он раскрывается и показывает «Free · Your island up top»; под ним рукописным курсивом адрес сайта https://fuyu.ing и маленькая стрелка, указывающая на остров" width="540" height="100"></a>
 
   <h1>Fuyu</h1>
 
@@ -21,7 +21,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Скачать для macOS (Apple silicon)" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Руководство по установке на Mac: около 3 минут по шагам" width="114" height="22"></a>
+    <a href="https://fuyu.tix.xin/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Руководство по установке на Mac: около 3 минут по шагам" width="114" height="22"></a>
   </p>
 
   <p>
@@ -63,9 +63,9 @@
   <p><sub>Переведено с <a href="../../README.md">README на упрощённом китайском</a> по состоянию на 2026-12-21; перевод может отставать. Будем рады исправлениям от носителей языка.</sub></p>
 
   <p>
-    <a href="https://fuyu.ing/">Сайт</a>
+    <a href="https://fuyu.tix.xin/">Сайт</a>
     ·
-    <a href="https://fuyu.ing/plugins/">Маркетплейс плагинов</a>
+    <a href="https://fuyu.tix.xin/plugins/">Маркетплейс плагинов</a>
     ·
     <a href="../plugins/README.md">Написать плагин</a>
     ·
@@ -98,37 +98,37 @@ Fuyu (浮屿, «плавучий островок») — лёгкий плава
 <details open>
 <summary><b>01 · Задачи и заметки</b></summary>
 <p>Задачи на день, та, на которой вы сосредоточены, ежедневная заметка и архив прошлых дней.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/todo-en.webp" alt="Раскрытый остров со списком задач на сегодня; выполненные зачёркнуты внизу" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/todo-en.webp" alt="Раскрытый остров со списком задач на сегодня; выполненные зачёркнуты внизу" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>02 · Музыка</b></summary>
 <p>Управление тем, что сейчас играет, со звуковой волной и синхронным текстом песни.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/music-en.webp" alt="Страница музыки на острове: обложка, синхронный текст песни, полоса прогресса и кнопки управления" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/music-en.webp" alt="Страница музыки на острове: обложка, синхронный текст песни, полоса прогресса и кнопки управления" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>03 · Сообщения</b></summary>
 <p>Новые сообщения из Telegram, Discord, WhatsApp, QQ, WeChat, WeCom, TIM, Feishu и DingTalk появляются на острове и открывают приложение одним щелчком; а ещё несколько почтовых ящиков; письма можно читать и отвечать на них прямо на острове.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/messages-en.webp" alt="Новые сообщения выезжают из острова: письмо, сообщение WeChat и сообщение QQ" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/messages-en.webp" alt="Новые сообщения выезжают из острова: письмо, сообщение WeChat и сообщение QQ" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>04 · Буфер обмена и лоток для файлов</b></summary>
 <p>История буфера обмена с текстом и изображениями; бросьте файлы на остров, а потом перетащите их в другое приложение.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/clipboard-en.webp" alt="История буфера обмена на острове: команда, ссылка, текст и изображение, у каждого указано приложение, из которого оно скопировано" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/clipboard-en.webp" alt="История буфера обмена на острове: команда, ссылка, текст и изображение, у каждого указано приложение, из которого оно скопировано" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>05 · Быстрый перевод</b></summary>
 <p>Открывается сочетанием клавиш, поддерживает несколько сервисов перевода на основе LLM.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/translate-en.webp" alt="Страница перевода на острове: исходный текст слева, перевод справа" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/translate-en.webp" alt="Страница перевода на острове: исходный текст слева, перевод справа" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>06 · ИИ-агенты</b></summary>
 <p>Поддержка 21 ИИ-агентов, включая Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code и Copilot CLI: статус и квоты сессий на острове, одобрение запросов прямо на острове, переход к окну в один клик, мониторинг удалённых SSH-хостов, а когда вы не за компьютером — продолжение работы и одобрение запросов в приложении Fuyu для телефона (см. пункт 12 ниже) или уведомления в Telegram, Discord, Feishu или Bark.</p>
-<p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Запрос на одобрение от Claude Code на острове: команда, которую он хочет выполнить, и кнопки «Отклонить» и «Разрешить»" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#agent"><img src="../assets/readme/agents-en.webp" alt="Запрос на одобрение от Claude Code на острове: команда, которую он хочет выполнить, и кнопки «Отклонить» и «Разрешить»" width="800" height="450"></a></p>
 </details>
 
 <details>
@@ -180,7 +180,7 @@ Fuyu (浮屿, «плавучий островок») — лёгкий плава
 1. **Скачайте и установите**: загрузите установщик со страницы [Releases](https://github.com/TixXin/fuyu/releases/latest).
    - **Windows**: установите из [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (подписывается и обновляется магазином, также доступно через `winget install --id 9NBVDB94KX37 --source msstore`) или скачайте `_x64-setup.exe`. Отдельные установщики пока не подписаны; если SmartScreen покажет предупреждение, выберите «Подробнее → Выполнить в любом случае».
    - **Windows, портативная версия**: не хотите устанавливать? Скачайте `_x64-portable.zip`, распакуйте его туда, куда можно записывать (на другой диск, флешку), и запустите `fuyu.exe` двойным щелчком; данные хранятся в папке `data` рядом с ним. Портативная версия не обновляется сама; подробнее — в разделе «便携模式» (портативный режим) файла [data-home.md](../features/data-home.md) (на китайском).
-   - **macOS**: требуется macOS 15 или новее (Apple silicon). Скачайте `_aarch64.dmg` и перетащите Fuyu в «Программы»; сборки подписаны Apple Developer ID и прошли нотаризацию, поэтому при первом запуске достаточно нажать «Открыть». Также можно установить через официальный tap Homebrew ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. Пошаговая инструкция — в [руководстве по установке на Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: требуется macOS 15 или новее (Apple silicon). Скачайте `_aarch64.dmg` и перетащите Fuyu в «Программы»; сборки подписаны Apple Developer ID и прошли нотаризацию, поэтому при первом запуске достаточно нажать «Открыть». Также можно установить через официальный tap Homebrew ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. Пошаговая инструкция — в [руководстве по установке на Mac](https://fuyu.tix.xin/#mac-install).
    - **Приложение для телефона** (по желанию): на iPhone установите его из [App Store](https://apps.apple.com/app/id6848802657); на Android скачайте APK со [страницы релиза приложения](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0) и разрешите установку неизвестных приложений, когда система спросит. Затем на компьютере установите плагин «Phone remote» в «Настройки → Маркетплейс плагинов» и отсканируйте код телефоном.
 2. **Раскройте остров**: наведите указатель на остров у верхнего края экрана, чтобы раскрыть его; кнопка с шестерёнкой или значок в системном трее (на Mac — значок в строке меню) открывает настройки. На Mac приветственное руководство поможет включить нужные системные разрешения.
 3. **Документация по функциям**: как настроить почту, перевод, ИИ-агентов, синхронизацию и другое, описано в отдельных инструкциях: [почта](../features/mail.md), [ИИ-агенты](../features/agent-status-hooks.md), [буфер обмена](../features/clipboard.md), [музыка и тексты песен](../features/music-and-lyrics.md), [скриншоты и запись экрана](../features/screenshot.md), [синхронизация между устройствами](../features/sync.md), [системные подсказки](../features/system-alerts.md), [голосовой ввод](../features/voice-input.md) и [оповещения на телефон](../features/cc-connect.md) (на китайском).
@@ -196,7 +196,7 @@ Fuyu (浮屿, «плавучий островок») — лёгкий плава
 npm create fuyu-plugin@latest
 ```
 
-- **Установите готовый**: через «Настройки → Маркетплейс плагинов» на острове или сначала загляните в [маркетплейс плагинов на сайте](https://fuyu.ing/plugins/).
+- **Установите готовый**: через «Настройки → Маркетплейс плагинов» на острове или сначала загляните в [маркетплейс плагинов на сайте](https://fuyu.tix.xin/plugins/).
 - **Напишите свой**: создайте проект командой выше и запустите в нём `npm run dev` — он загрузится в работающий остров и будет пересобираться при каждом изменении; [документация по плагинам](../plugins/README.md) и [командная строка](../plugins/cli.md) охватывают всё остальное (на китайском).
 - **Поделитесь им**: передайте коммит в [маркетплейс плагинов](https://github.com/TixXin/fuyu-plugins), который соберёт плагин из исходников и проверит каждую версию перед публикацией; или упакуйте файл `.fuyu` и отправьте его сами. Шаги описаны в разделе [публикация](../plugins/publish.md) (на китайском).
 

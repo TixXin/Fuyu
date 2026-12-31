@@ -312,7 +312,9 @@ impl Bridge {
         let takes = Takes::of(&tree);
         self.in_face(&at, own, window, cx, |window, cx| {
             self.pictures.renew(&at, None, cx);
+            let is_plain = self.is_plain(&at.plugin);
             page.update(cx, |view, cx| {
+                view.set_plain(is_plain, cx);
                 view.set(tree, window, cx);
                 self.refresh.borrow_mut().installed_tree(&at, page.entity_id(), owner, desktop, || {
                     self.desktop_instance(&at)

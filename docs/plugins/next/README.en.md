@@ -56,7 +56,7 @@ On a Mac:
 open -a "Fuyu Next" out/my-count.fuyu
 ```
 
-Double-clicking works only when Fuyu Next is the one version installed; with both, the system hands the file to Fuyu, which cannot install it. Check the name on the island and confirm. Click the island to open it: the header has a new icon for the plugin's page. The Node template is called "Counter" until you change `fuyu.title` in `package.json`. Installing the first Node plugin also downloads Node. The prompt says the file has not been reviewed, because it did not come from the market.
+Double-clicking works only when Fuyu Next is the one version installed; with both, the system hands the file to Fuyu, which cannot install it. Check the name on the island and confirm. Click the island to open it: the header has a new icon for the plugin's page. Installing the first Node plugin also downloads Node. The prompt says the file has not been reviewed, because it did not come from the market.
 
 An installed release does not reload plugins while you edit them. For that, run a debug build from source with `pnpm dev:next` and point `fuyu plugin dev my-count --app <path to the debug app>` at it.
 

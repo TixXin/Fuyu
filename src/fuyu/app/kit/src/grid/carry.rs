@@ -59,6 +59,7 @@ impl Grid {
                     let mates = span(groups, total, Some(*group));
                     Gap { group: Some(*group), at: if self.closed.contains(&groups[*group].id) { mates.end } else { mates.start } }
                 }
+                Line::Band(_) => return None,
                 Line::Cells(range) => {
                     let across = ((point.x - bounds.left()) / (bounds.size.width / self.columns as f32)).round().max(0.0) as usize;
                     Gap { group: home(groups, total, range.start), at: range.start + across.min(range.len()) }

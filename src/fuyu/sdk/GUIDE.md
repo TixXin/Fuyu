@@ -66,9 +66,9 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 ### 边改边看
 
-先启动浮屿调试版，退出安全模式。用 `FUYU plugin dev <插件文件夹> --app <主程序路径>`，也可以把路径放进 `FUYU_APP`。Mac 可以给 `.app` 目录。没给路径时只编译打包。
+先打开浮屿，退出安全模式。装好的 Fuyu Next（0.1.2 之后的版本）就行，在「设置 → 更多 → 开发者」里打开「开发者模式」；那一页有带好路径的命令可以复制，也能直接「加载文件夹」。自己编的调试版不用打开这个开关。用 `FUYU plugin dev <插件文件夹> --app <主程序路径>`，也可以把路径放进 `FUYU_APP`。Mac 可以给 `.app` 目录。没给路径时只编译打包。
 
-第一次先打包，之后盯着 `src/`、`Cargo.toml`、`build.rs`、`plugin.toml`、`text/`、`assets/` 和随包分发的说明文件。编译失败时看终端里的 Cargo 报错和源码位置。能认出插件时，调试版也会显示错误，上一份包仍可用。修好保存就重试。按 Ctrl+C 停止监听并清理临时错误文件，保留打好的包。
+第一次先打包，之后盯着 `src/`、`Cargo.toml`、`build.rs`、`plugin.toml`、`text/`、`assets/` 和随包分发的说明文件。编译失败时看终端里的 Cargo 报错和源码位置。能认出插件时，浮屿也会显示错误，上一份包仍可用。已经从市场或文件装过同名插件时不会直接换掉，要在「开发者」页点「换成这一份」；调试版直接换。修好保存就重试。按 Ctrl+C 停止监听并清理临时错误文件，保留打好的包。
 
 也可以用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动开发版。这里填绝对路径。
 
@@ -210,7 +210,7 @@ pub enum Act {
 
 Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu-app/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
 
-颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
+颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。要用自己的颜色，看[自己的颜色](#自己的颜色)。
 
 **`column` 和 `row` 里放不同种类的节点时**，第一个写 `Node::from(…)`，后面的写 `.into()`，否则编不过。同一种的直接放。
 
@@ -239,6 +239,48 @@ Badge::of(BadgeKind::Count(12))
 - 几点几分（`At`、`Now`，时间线左边的时间也是）按系统的 12 / 24 小时制和时区画，系统里改了约 10 秒内跟着变，插件不用管。自己用 `format!` 拼的时间不会跟着变，而且插件读不到系统的时制，所以要显示时刻就用 `time_text`。
 - 带链接、加粗混排用 `Text::rich([Span::new("看"), Span::new("这里").link("https://…")])`。
 - 图标名是 [Lucide](https://lucide.dev/icons/) 的名字。写错了不报错，只是画不出来。要放自己的图或 `IconSource` 的其他来源，用 `Icon::of(IconSource::Asset("blob:7".into()))`，按钮、菜单项、提示条、选项上接 `.icon_of(…)`：`IconSource::Asset` 里没有前缀、以 `.svg` 结尾的是包里的 SVG，跟着文字颜色走；其余的（包里的 png/jpg/webp/gif/bmp、`"data:…"`、`"blob:7"`）当图片画，用它自己的颜色，动图只画第一帧。
+
+### 自己的颜色
+
+```rust
+text("工作").color(Color::new(0xe04f9b))
+badge("录制中").color(Color::pair(0xb3261e, 0xff6b6b))
+series("心率", self.beats.iter().copied()).color(Color::new(0xff5a5f))
+```
+
+- `Color::new(0xRRGGBB)` 深浅两种外观共用，`Color::pair(浅色用的, 深色用的)` 各写一个。Node 写 `view.color('#b3261e', '#ff6b6b')`，填在 `color` 里。
+- 能填的有 `text` 和里面的 `Span`、`time_text`、`icon`、`badge`、`metric`、`progress`、图表的每组数据。填了就不看 `tone`。`progress` 写了 `steps`，到了那一档仍用那一档的语气。
+- 颜色和底色太近时，浮屿保住色相、调深浅，保证看得清。画布里的颜色照原样画，自己看深浅。
+- 能表达「好、坏、提醒」的仍写语气，用户换主题时跟着变。
+- 老主程序不认识颜色，按 `tone` 画，不用另写退路。真要分两种画法就查 `env.supports_feature("color")`，Node 用 `env.supports('color')`。
+
+### 整块的底和整页配色
+
+```rust
+column([…]).backdrop(Backdrop::new(Color::new(0x1e1b4b)).fading(Color::new(0x7c3aed)).border(Color::new(0xa78bfa)))
+column([…]).colors(Colors::new().base(Color::pair(0xfff7ed, 0x2b1a10)).accent(Color::new(0xc2410c)))
+```
+
+- `.backdrop(…)` 给一块铺纯色或双色渐变，可以加边框和圆角。里面的字、按钮、输入框按这个底重新配，不用自己算深浅。渐变按 `color` 那一头配，另一头别差太远。
+- `.colors(…)` 换强调色、底色、文字色，写在最外面那层就是整页换。只填要换的。
+- 横幅、托盘卡、页头和收起条正中和别的插件挨着，那里只认强调色。
+- 有自己的配色就在清单里写 `own_look = true`。设置里会给用户一个「用插件自己的配色」开关。用户关掉、或者开着高对比度时，`color`、`backdrop`、`colors` 都不生效，按 `tone` 和 `card` 画，所以语气和 `.card()` 照样写上。
+
+### 进场、离场和呼吸
+
+```rust
+column(cards).motion(Motion::enter(Pose::hidden().shifted(0.0, 12.0)).stagger(40))
+column([…]).key("tip").motion(Motion::enter(Pose::hidden()).leave(Pose::hidden().shifted(24.0, 0.0)))
+row([…]).motion(Motion::new().pulse(0.4, 1600))
+```
+
+- 只有 `column` 和 `row` 能写。插件说从哪到哪，每一帧由浮屿画，插件不会被叫醒。能改的是透明度和位置，不能整块缩放、旋转。
+- `.stagger(40)` 让里面的东西一个接一个进场，外面这层自己不动。
+- `.leave(…)` 要写 `key`。那一块从界面里拿掉以后，浮屿把它原样多留一会儿，点不了；里面的列表和输入框这时是空的。播完它占的地方才收起来。
+- `.millis(…)` 最长 600，延迟加错开最长 400，超了按上限算。曲线有 `Out`（默认）、`InOut`、`Linear` 和 `Curve::Bezier((x1, y1, x2, y2))`。
+- 同一块留着不动就不会重播。想重播换一个 `key`。
+- 一个画面最多 40 块同时动，多的直接到位。列表的行里不动。首页组件、桌面卡片、横幅和托盘卡里 `pulse` 不动。
+- 用户开了减少动态效果就直接到终点，别把要紧的信息只放在动画里。
 
 ### 整块没内容
 
@@ -568,6 +610,19 @@ list("shots", total).grid(Columns::Least(140.0)).look(Look::Picture).gap(Size::S
 
 `Columns::Count(4)` 固定几列，`Columns::Least(140.0)` 是一格至少多宽、能放几列放几列。`Look::Picture`（默认）把 `.lead` 当图铺满、标题在下面；`Look::Tile` 是图标加名字的格子。分组、选中、拖动、收文件、行菜单和按行要数据都照列表的；宫格里没有就地改名、展开子内容和组头的自定义计数。
 
+**瀑布流**：一样宽、高低错落。
+
+```rust
+list("photos", self.photos.len() as u32).waterfall(Columns::Least(160.0), self.photos.iter().map(|photo| photo.width / photo.height))
+```
+
+- 第二个参数是每一行图片的宽除以高，要一次给齐，浮屿靠它先算出总高。图还是照 `rows` 按需给，`.lead(image(…))` 铺满整格。Node 写 `cells: { look: 'waterfall', columns: { least: 160 } }` 和 `ratios: [1.5, 0.7, …]`。
+- 总放进当时最矮的那一列。比例在 0.34 到 3 之间，超出的按边界算，图会裁掉一点。
+- 标题、第二行、第三行不画，标题仍要写，读屏念它。右上角的 `.trail`、按钮、多选、行菜单、拖出文件照常。
+- 最多 5000 格，不能分组，不能拖动排序。
+- 上下键沿着这一列走，左右键按顺序走。
+- 老主程序画成普通宫格。`env.supports_feature("waterfall")` 能查。
+
 ### 菜单
 
 ```rust
@@ -724,6 +779,8 @@ canvas("日出", 300, 120, [
 - 左上角是原点。宽高各 1 到 4096，最多 512 条指令。窄窗口等比缩小。每次交完整一帧，重画前连交几次只画最后一帧。
 - `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
 - `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
+- 自己的颜色用 `.colored(Color::new(0x6a11cb), [指令…])`，接着画的这几条都用它。渐变用 `.washed(从, 到, [指令…])`。Node 写 `tints: [{ from: 0, until: 2, color: view.color('#6a11cb') }]`，数的是第几条指令，不含 `until`。
+- 只让几条动，用 `.moving(CanvasMove { … }, [指令…])`，最多 32 段，`key` 各不相同。Node 写 `parts: [{ from: 0, until: 2, motion: { key, from, to, millis } }]`。
 - `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
 - `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`；按 Esc 或窗口失焦打断时，没有 `end`，改发一次 `cancel`，插件丢掉这一笔。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
 
@@ -3272,12 +3329,13 @@ for locale in LOCALES {
 | `runtime` | `"rust"` 表示 Rust 插件，`"node"` 表示 Node 插件。省略按 `"rust"` 处理 |
 | `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。`uses` 打包时自动补。见第 9 节 |
 | `title`、`summary` | `{ zh, en }`，必填 |
-| `icon` | 图标文件，例如 `assets/icon.svg`，必填 |
+| `icon` | 图标文件，例如 `assets/icon.svg`，必填。用没有底色的单色线条：岛上只取形状、按文字颜色画，带底色块的会变成一个实心方块 |
 | `categories` | 至少一个，例如 `["tools"]` |
 | `keywords` | 搜索词 |
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
 | `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节。`settings.page/v2` 的声明和取行见[自画设置块](#自画设置块)。命令里的 `mac_menu_item` 和 `mac_menu_anchor` 见[点 Mac 菜单栏项目打开弹窗](#点-mac-菜单栏项目打开弹窗) |
+| `own_look` | 写 `true` 表示插件有自己的配色，设置里给用户一个关掉它的开关。见[整块的底和整页配色](#整块的底和整页配色) |
 | `part_of` | 这个插件是谁的子插件，写主插件的完整 ID，例如 `"@fuyu/agents"`。见[给别的插件写子插件](#给别的插件写子插件) |
 | `parts` | 从市场装这个插件时一起装的子插件，最多 32 个完整 ID。只带同一个作者的 |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |

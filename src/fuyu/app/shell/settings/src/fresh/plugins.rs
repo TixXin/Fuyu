@@ -545,7 +545,10 @@ impl FreshSettings {
                     }
                 });
             }
-            div().w_full().track_focus(&self.shelf.empty_focus).child(empty).into_any_element()
+            let load = self.load_button(lang, cx).filter(|_| facts.trouble.is_running);
+            div().w_full().track_focus(&self.shelf.empty_focus).child(empty)
+                .children(load.map(|load| div().w_full().flex().justify_center().child(load)))
+                .into_any_element()
         } else if self.shelf.listing.order.is_empty() {
             self.shelf.visible.borrow_mut().clear();
             self.no_match(lang, cx)

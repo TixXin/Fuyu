@@ -20,8 +20,8 @@ use crate::{
     card::{Card, Kind, Verdict},
     crew::{agents, listen, moved, places},
     files::{CHANGED, Found},
-    harness::{Harness, HookContext, Uninstall},
-    hook::{Body, first_line},
+    harness::{Harness, HookContext, Known, Uninstall},
+    hook::{Body, first_line, typed},
     host,
     old,
     report::{Elsewhere, Part},
@@ -31,6 +31,7 @@ use crate::{
 
 const SETTLE_MS: u64 = 2_000;
 const RULES_WITHIN_MS: u64 = 5_000;
+const LEARN_AT_START: usize = 12;
 
 /// Where the configuration file and the relay program are.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -94,6 +95,8 @@ pub struct Desk<H> {
     #[serde(skip)]
     looking: Vec<String>,
     #[serde(skip)]
+    learning: Vec<String>,
+    #[serde(skip)]
     pub(crate) alarm: Option<u64>,
     #[serde(skip)]
     pub(crate) elsewhere: Elsewhere,
@@ -136,6 +139,7 @@ pub enum Act {
         #[serde(default)]
         parent_id: String,
     },
+    Known { id: String, known: Known },
     Due(Due),
     Wanted,
     #[serde(skip)]
@@ -184,6 +188,13 @@ impl<H: Harness> Plugin for Desk<H> {
         );
         self.resume = true;
         self.locate(cx);
+        for session in &mut self.sessions {
+            if !session.title.is_empty() && typed(&session.title).trim().is_empty() {
+                session.title.clear();
+            }
+        }
+        let open: Vec<String> = self.sessions.iter().filter(|one| !one.ended && one.parent_id.is_empty()).map(|one| one.id.clone()).collect();
+        open.iter().rev().take(LEARN_AT_START).for_each(|id| self.learn(id, cx));
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
@@ -299,6 +310,10 @@ impl<H: Harness> Plugin for Desk<H> {
                         session.parent_id = parent_id;
                     }
                 }
+            }
+            Act::Known { id, known } => {
+                map::take(&mut self.learning, &id);
+                self.learned(&id, &known, cx);
             }
             Act::Due(due) => {
                 if due.id == upkeep::ALARM {
@@ -561,6 +576,26 @@ impl<H: Harness> Desk<H> {
         });
     }
 
+    fn learn(&mut self, id: &str, cx: &mut Cx<Act>) {
+        let record = self.sessions.iter().find(|one| one.id == id).map(|one| one.record.clone()).unwrap_or_default();
+        if !H::KNOWS || record.is_empty() || !map::add(&mut self.learning, id) {
+            return;
+        }
+        let (fs, id) = (cx.service::<FsV1>(), id.to_owned());
+        cx.run(H::known(fs, record), move |known| Act::Known { id, known });
+    }
+
+    fn learned(&mut self, id: &str, known: &Known, cx: &Cx<Act>) {
+        let context = known.context.map(|percent| cx.tf("session.context", &[("percent", &percent)]));
+        let Some(session) = self.sessions.iter_mut().find(|one| one.id == id) else { return };
+        if !known.title.trim().is_empty() {
+            session.title = first_line(&known.title, sessions::TITLE);
+        }
+        if !known.model.is_empty() {
+            session.facts = std::iter::once(known.model.clone()).chain(context).collect();
+        }
+    }
+
     fn told(&mut self, told: Told, cx: &mut Cx<Act>) {
         if borrowed(H::AGENT, &told.body, &told.ancestors) {
             return;
@@ -593,6 +628,7 @@ impl<H: Harness> Desk<H> {
         }
         if matches!(body.hook_event_name.as_str(), "SessionStart" | "UserPromptSubmit" | "Stop") {
             self.find_link(&body.session_id, cx);
+            self.learn(&body.session_id, cx);
         }
         if told.arrived_ms != 0 {
             self.settle(&body, told.arrived_ms, cx);

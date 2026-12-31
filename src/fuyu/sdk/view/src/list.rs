@@ -181,6 +181,8 @@ pub enum Look {
     Picture,
     /// 图标、按键：居中的小卡片。
     Tile,
+    /// 瀑布流：同样宽，高度照 [`List::ratios`]，`lead` 铺满整格。
+    Waterfall,
     #[serde(other)]
     Unknown,
 }
@@ -279,6 +281,9 @@ pub struct List {
     /// 填了就画成一格一格。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cells: Option<Cells>,
+    /// 瀑布流里每格的宽除以高，从第 0 行数，缺的当正方形。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ratios: Vec<f32>,
     /// `total` 是 0 时显示什么。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<Node>>,
@@ -381,6 +386,14 @@ impl List {
     pub fn look(mut self, look: Look) -> Self {
         self.cells.get_or_insert_default().look = look;
         self
+    }
+
+    /// 画成瀑布流，`ratios` 是每一行图片的宽除以高，要一次给齐。
+    ///
+    /// 最多 5000 格，不能分组，也不能拖动排序。标题不画出来，只给读屏。老主程序画成普通宫格。
+    pub fn waterfall(mut self, columns: Columns, ratios: impl IntoIterator<Item = f32>) -> Self {
+        self.ratios = ratios.into_iter().collect();
+        self.grid(columns).look(Look::Waterfall)
     }
 
     /// 格子之间的间距。

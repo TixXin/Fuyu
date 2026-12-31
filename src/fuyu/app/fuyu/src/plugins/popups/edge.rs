@@ -172,6 +172,7 @@ impl Inside {
         let bridge = self.bridge();
         let inside = bridge.as_ref().and_then(|bridge| bridge.element(&self.at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
+        let ground = inside.as_ref().and_then(|view| view.read(cx).ground(cx));
         if let Some(popup) = bridge.and_then(|bridge| bridge.popup(&self.at))
             && popup.read(cx).is_edge()
         {
@@ -202,7 +203,11 @@ impl Inside {
             .overflow_y_scroll()
             .children(inside);
         let content = div().relative().size_full().child(measure).child(body).children(toasts);
-        div().size_full().px(theme.space(Step::S)).pb(theme.space(Step::S)).child(content).into_any_element()
+        let frame = div().size_full().px(theme.space(Step::S)).pb(theme.space(Step::S)).child(content);
+        match ground {
+            Some(ground) => frame.bg(ground).into_any_element(),
+            None => frame.into_any_element(),
+        }
     }
 }
 

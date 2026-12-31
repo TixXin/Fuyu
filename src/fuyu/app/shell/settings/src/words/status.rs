@@ -289,6 +289,8 @@ macro_rules! with_status_words {
             ShopInstalled: "装好了", "Installed";
             ShopOfficial: "官方", "Official";
             ShopNotes: "这一版改了什么", "What is new";
+            OwnLook: "用插件自己的配色", "Use the plugin's own colors";
+            OwnLookHelp: "关掉就跟着浮屿的主题走", "Turn off to follow Fuyu's theme";
             Abilities: "这个插件会用到", "What this plugin uses";
             CanComputer: "可直接访问这台电脑", "Can access this computer directly";
             CanClipboard: "读写剪贴板", "Read and write the clipboard";

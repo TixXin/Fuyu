@@ -29,7 +29,7 @@ export function createRuntime(plugin, options = {}) {
   let state, saved, kept, memory, started = false, stopped = false
   let dirty = false, retrySave = false, queued = false, busy = false, out = []
   const pending = []
-  let retry, pendingBytes = 0
+  let retry, pendingBytes = 0, features = []
   const env = {
     settings: {}, locale: '', system: '', dataDir: '', frame: { width: 0, height: 0, dark: false },
     utcOffsetMinutes: 0,
@@ -37,6 +37,7 @@ export function createRuntime(plugin, options = {}) {
       const table = texts[env.locale.startsWith('zh') ? 'zh' : 'en']
       return table && Object.hasOwn(table, key) ? table[key] : key
     },
+    supports: feature => features.includes(feature),
     isVisible: s => surfaces.isVisible(s),
     time() {
       const unixMs = now()
@@ -194,6 +195,7 @@ export function createRuntime(plugin, options = {}) {
       locale: m.locale, system: m.system ?? '', settings: m.settings,
       dataDir: m.data_dir, utcOffsetMinutes: m.utc_offset_min
     })
+    features = m.view_features ?? []
     state = m.state == null ? plugin.initial() : json(m.state, false)
     saved = snapshot(state).text
     memory = m.memory == null ? null : json(m.memory, false)

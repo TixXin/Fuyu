@@ -35,6 +35,7 @@ mod places;
 mod reading;
 mod recent;
 mod detail;
+mod developer;
 mod plugin_about;
 mod plugin_beside;
 mod plugin_trail;
@@ -133,6 +134,7 @@ pub struct FreshSettings {
     node: toolbar::NodePanel,
     helping: trouble::Helping,
     safe: backup::Safe,
+    workshop: developer::Workshop,
     carry: carry::Carry,
     reading: Cell<u64>,
     reads: reading::Reads,
@@ -294,6 +296,7 @@ impl FreshSettings {
             node: toolbar::NodePanel::default(),
             helping: trouble::Helping::default(),
             safe: backup::Safe::default(),
+            workshop: developer::Workshop::default(),
             carry: carry::Carry::default(),
             reading: Cell::new(0),
             reads: reading::Reads::default(),

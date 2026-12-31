@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { contracts, points, protocol, schemas } from './read-rust.mjs'
+import { contracts, features, points, protocol, schemas } from './read-rust.mjs'
 
 const dir = fileURLToPath(new URL('../generated/', import.meta.url))
 const files = new Map()
@@ -51,7 +51,7 @@ for (const category of ['api', 'view', 'contracts', 'system']) {
 }
 
 const nodes = Object.fromEntries(Object.keys(schemas['view.Node'][1]).map(key => [camel(key), key]))
-const constants = { points, nodes, protocol }
+const constants = { points, nodes, features, protocol }
 file('names.json', [quote(Object.fromEntries(Object.entries(contracts).map(([key, service]) => [key, service.name])))])
 file('services.mjs', [
   ...Object.entries(constants).map(([key, value]) => 'export const ' + key + ' = ' + quote(value)),

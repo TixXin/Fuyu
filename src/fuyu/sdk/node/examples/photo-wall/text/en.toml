@@ -1,0 +1,6 @@
+title = "Photo wall"
+count = "{n} photos"
+open = "Open in a window"
+picked = "Photo {n} picked"
+clear = "Clear"
+photo = "Photo {n}"

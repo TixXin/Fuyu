@@ -66,6 +66,7 @@ pub struct Card {
     pub settings: bool,
     pub part_of: Option<String>,
     pub head_off: bool,
+    pub own_look: Option<bool>,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
 }
@@ -92,6 +93,7 @@ pub struct Facts {
     pub shop: Option<Shop>,
     pub updates: Option<News>,
     pub roster: Roster,
+    pub developing: crate::developer::Developing,
 }
 
 impl Card {
@@ -104,6 +106,14 @@ impl Card {
 }
 
 impl Facts {
+    pub fn maker_of(&self, card: &Card) -> crate::Word {
+        match (self.developing.has(&card.plugin), card.official) {
+            (true, _) => crate::Word::InDevelopment,
+            (false, true) => crate::Word::ShopOfficial,
+            (false, false) => crate::Word::ShownCommunity,
+        }
+    }
+
     pub fn head_of(&self, card: &Card) -> Option<&Card> {
         self.card(card.part_of.as_deref()?).filter(|head| head.part_of.is_none())
     }
@@ -169,6 +179,10 @@ pub trait Source: Send + Sync + 'static {
         None
     }
 
+    fn developer(&self) -> Option<crate::developer::Developer> {
+        None
+    }
+
     fn backups(&self) -> Option<crate::backups::Backups> {
         None
     }
@@ -179,6 +193,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn notices(&self) -> (Notices, Option<String>) {
         (Notices::default(), None)
+    }
+
+    fn set_own_look(&self, _plugin: &str, _on: bool) -> Result<(), String> {
+        Err("plugin looks unavailable".to_owned())
     }
 
     fn set_notices(&self, _notices: &Notices) -> Result<Option<PathBuf>, String> {

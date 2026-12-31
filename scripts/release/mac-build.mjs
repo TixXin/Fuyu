@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { prepareReleaseResources, releaseResources, verifyShippedResources } from "../plugins-v3/release-resources.mjs";
 import { buildCli, verifyMacCli, withCli } from "../fuyu-cli/bundle.mjs";
 import { runShortage, runStarved } from "../mq/runnerShortage.mjs";
+import { ciRunTitle } from "./ci-artifact.mjs";
 import { downloadCiBuild, signUpdate, startCiBuild } from "./ci-build.mjs";
 import { releaseClock } from "./timing.mjs";
 
@@ -35,13 +36,24 @@ export function startMacBuild(run, { repo, revision, version }) {
   return startCiBuild(run, { workflow: MAC_WORKFLOW, repo, revision, version });
 }
 
+const INTEL_RUN_KEPT_MS = 6 * 24 * 60 * 60_000;
+
+export function findIntelRun(run, { repo, revision, version, now = Date.now() }) {
+  const listed = run("gh", ["run", "list", "--repo", repo, "--workflow", MAC_WORKFLOW, "--limit", "40", "--json", "databaseId,createdAt,event,displayTitle,status,conclusion"], { capture: true, allowFailure: true });
+  if (listed.status !== 0) return null;
+  const title = ciRunTitle(MAC_WORKFLOW, version, revision, "x64");
+  return JSON.parse(listed.stdout || "[]").find((found) => found.event === "workflow_dispatch" && found.displayTitle === title && now - Date.parse(found.createdAt) < INTEL_RUN_KEPT_MS && (found.status !== "completed" || found.conclusion === "success")) ?? null;
+}
+
 export function startIntelBuild(run, { repo, revision, version }) {
+  const found = findIntelRun(run, { repo, revision, version });
+  if (found) return { runId: found.databaseId };
   return startCiBuild(run, { workflow: MAC_WORKFLOW, repo, revision, version, inputs: { arch: "x64" } });
 }
 
-export function finishIntelBuild(run, { repo, version, revision, since, dir, clock = releaseClock, wait }) {
+export function finishIntelBuild(run, { repo, version, revision, since, runId, dir, clock = releaseClock, shortage = () => false, wait }) {
   const arch = "x64";
-  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "Intel macOS", repo, artifact: macArtifact(version, arch), since, revision, version, arch, dir, clock, shortage: () => false, wait });
+  const problem = downloadCiBuild(run, { workflow: MAC_WORKFLOW, label: "Intel macOS", repo, artifact: macArtifact(version, arch), since, runId, revision, version, arch, dir, clock, shortage, wait });
   if (problem) return problem;
   const files = macFiles(dir, version, arch);
   if (!existsSync(files.archive) || !existsSync(files.dmg)) return `the Intel macOS build has no ${files.archive} or ${files.dmg}`;

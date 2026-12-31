@@ -17,7 +17,7 @@ const NODE_KIT = `${NEXT_DIR}/sdk/node/scripts/generate.mjs`;
 const REQUIRED_METADATA = ["id", "title", "summary", "icon", "categories"];
 export const WASM_LIMIT = 1024 * 1024;
 export const SMALL_WASM_LIMIT = 600 * 1024;
-export const BIG_PLUGINS = ["actions", "agent-antigravity", "agent-claude", "agent-codex", "agent-copilot", "agent-cost", "agent-cursor", "agent-droid", "agent-grok", "agent-kimi", "agent-notices", "agent-opencode", "agent-qoder", "agent-usage", "agents", "ai-services", "backup", "calculator", "calendar", "clipboard-history", "file-search", "file-shelf", "launcher", "local-api", "lyrics", "mail", "messages", "mobile-bridge", "music", "notes", "pins", "screenshot", "search", "snippets", "sync", "terminals", "todos", "translation"];
+export const BIG_PLUGINS = ["actions", "agent-antigravity", "agent-claude", "agent-codex", "agent-copilot", "agent-cost", "agent-cursor", "agent-droid", "agent-grok", "agent-kimi", "agent-notices", "agent-opencode", "agent-qoder", "agent-usage", "agents", "ai-services", "backup", "calculator", "calendar", "clipboard-history", "countdown", "file-search", "file-shelf", "launcher", "local-api", "lyrics", "mail", "messages", "mobile-bridge", "music", "notes", "pins", "screenshot", "search", "snippets", "stock", "sync", "terminals", "todos", "translation"];
 
 const inNext = (dir) => dir.slice(NEXT_DIR.length + 1);
 const sideOf = (rel) => ({ sdk: "sdk", plugins: "plugin", app: "app" })[rel.split("/")[0]] ?? null;

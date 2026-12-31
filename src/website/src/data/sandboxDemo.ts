@@ -103,7 +103,7 @@ export const DEMO_CLIPBOARD: DemoClipboardItem[] = [
     sourceEn: "Link · Browser",
     timeZh: "3 分钟前",
     timeEn: "3m ago",
-    content: "https://fuyu.ing",
+    content: "https://fuyu.tix.xin",
   },
   {
     id: "cb-3",

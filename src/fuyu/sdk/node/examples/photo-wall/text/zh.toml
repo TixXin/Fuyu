@@ -1,0 +1,6 @@
+title = "照片墙"
+count = "{n} 张"
+open = "在窗口里看"
+picked = "选了第 {n} 张"
+clear = "取消选中"
+photo = "照片 {n}"

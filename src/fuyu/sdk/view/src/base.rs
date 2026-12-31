@@ -21,6 +21,29 @@ pub enum Tone {
     Unknown,
 }
 
+/// 插件自己挑的颜色，写成 `0xRRGGBB`。字和图标的颜色太淡时，主程序保住色相、调深浅。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Color {
+    /// 浅色外观用的，没填 `dark` 时深色也用它。
+    pub light: u32,
+    /// 深色外观用的。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark: Option<u32>,
+}
+
+impl Color {
+    /// 深浅两种外观共用一个颜色。
+    pub const fn new(color: u32) -> Self {
+        Self { light: color, dark: None }
+    }
+
+    /// 深浅两种外观各用一个。
+    pub const fn pair(light: u32, dark: u32) -> Self {
+        Self { light, dark: Some(dark) }
+    }
+}
+
 /// 字号、图标、间距的档位。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

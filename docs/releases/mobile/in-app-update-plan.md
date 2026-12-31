@@ -53,5 +53,5 @@
 - [x] Android 清单**未新增** `REQUEST_INSTALL_PACKAGES` 权限，也未新增任何 npm / Expo 依赖。
 - [x] 绝不在启动时自动请求 GitHub API，只在用户点击时发起一次不带用户信息的只读请求；演示模式下禁用且不联网。
 - [x] 只允许打开 `https://github.com/TixXin/fuyu/releases/...` 白名单链接。
-- [x] 已在双语隐私政策（`https://fuyu.ing/privacy`）中注明点击「检查更新」时会向 GitHub 发一次请求、GitHub 能看到 IP。
+- [x] 已在双语隐私政策（`https://fuyu.tix.xin/privacy`）中注明点击「检查更新」时会向 GitHub 发一次请求、GitHub 能看到 IP。
 - [x] 纯函数单测覆盖预发布、乱七八糟标签、网络失败、超时、HTTP 403/429 限流与链接白名单校验（`tests/unit/mobile/mobile-android-update.test.mjs`）。

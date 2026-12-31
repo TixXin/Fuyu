@@ -27,6 +27,20 @@ export function downloadLinks(version, { mac: withMac = true } = {}) {
   };
 }
 
+export function intelNotes(text, version) {
+  const intel = `${DOWNLOADS}/v${version}/Fuyu_${version}_x64.dmg`;
+  if (text.includes(intel)) return text;
+  const mac = `${DOWNLOADS}/v${version}/Fuyu_${version}_aarch64.dmg`;
+  const item = `- \`Fuyu_${version}_aarch64.dmg\`:`;
+  return text
+    .replace(`[Mac（Apple 芯片）](${mac})`, (link) => `${link} · [Mac（Intel，实验版）](${intel})`)
+    .replace(`[Mac](${MIRROR}${mac})`, (link) => `${link} · [Mac（Intel，实验版）](${MIRROR}${intel})`)
+    .replace(`[Mac (Apple silicon)](${mac})`, (link) => `${link} · [Mac (Intel, experimental)](${intel})`)
+    .split("\n")
+    .flatMap((line) => (line.startsWith(item) ? [line, `- \`Fuyu_${version}_x64.dmg\`: experimental macOS installer for Intel Macs, macOS 15 or later; not tested on Intel hardware.`] : [line]))
+    .join("\n");
+}
+
 export function baseTag(version, tags) {
   const earlier = tags
     .filter((tag) => isVersion(tag.replace(/^v/, "")))

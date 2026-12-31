@@ -964,7 +964,7 @@ function renderAboutPage() {
   const shownVer = (st === 'whatsnew' || st === 'latest') ? CHANGELOG.version : CHANGELOG.from;
   const links = [
     ['open-modal', 'history', zh ? '更新记录' : 'Release notes', zh ? '查看本版与过往版本变化' : 'See what changed across versions'],
-    ['ext:site', 'globe', zh ? '官方网站' : 'Website', 'fuyu.ing · ' + (zh ? '文档与插件市场' : 'Docs & Plugin Market')],
+    ['ext:site', 'globe', zh ? '官方网站' : 'Website', 'fuyu.tix.xin · ' + (zh ? '文档与插件市场' : 'Docs & Plugin Market')],
     ['ext:issue', 'bug', zh ? '问题反馈' : 'Report an issue', zh ? '提交 Bug 或功能建议' : 'File bugs or feature ideas'],
     ['ext:repo', 'code', zh ? '开源仓库' : 'Source code', 'github.com/TixXin/fuyu']
   ];
@@ -1628,7 +1628,7 @@ document.addEventListener('click', (e) => {
     renderAll();
   }
   else if (act === 'open-log') showToast(zh ? '已打开数据目录下的 update/update.log' : 'Opened update/update.log');
-  else if (act === 'releases') showToast(zh ? '打开官网更新记录页 fuyu.ing/releases/' : 'Opening fuyu.ing/releases/');
+  else if (act === 'releases') showToast(zh ? '打开官网更新记录页 fuyu.tix.xin/releases/' : 'Opening fuyu.tix.xin/releases/');
   else if (act.startsWith('ext:')) showToast(zh ? '将在默认浏览器中打开外部链接' : 'Opens external link in browser');
   else if (act.startsWith('toast-')) showToast(zh ? '此处衔接现有对应功能模块 / @fuyu/about 插件页' : 'Connects to existing Settings / @fuyu/about module');
 });

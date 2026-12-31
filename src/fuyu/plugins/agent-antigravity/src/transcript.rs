@@ -333,8 +333,17 @@ pub struct ReplyEnding {
     pub asks: bool,
 }
 
+const OFFERS: [&str; 10] = [
+    "有什么我可以帮", "有什么可以帮", "有什么能帮", "还有什么", "还有其他", "随时告诉我",
+    "how can i help", "what can i help", "anything else", "what would you like to work on",
+];
+
 fn question_like(line: &str) -> bool {
     let trimmed = line.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if OFFERS.iter().any(|offer| lower.contains(offer)) {
+        return false;
+    }
     trimmed.ends_with('?')
         || trimmed.ends_with('？')
         || ["同意的话", "要的话", "需要我", "要我", "want me to", "would you like", "shall i"]
@@ -670,5 +679,23 @@ pub async fn enrich_session(
         annotation,
         head,
         tail,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_offer_to_help_is_not_a_question_that_waits() {
+        for (reply, asks) in [
+            ("你好！有什么我可以帮你的？", false),
+            ("改好了。\n\n还有什么需要处理的吗？", false),
+            ("Hi! How can I help you today?", false),
+            ("用 A 还是 B？", true),
+            ("要我现在提交吗？", true),
+        ] {
+            assert_eq!(parse_reply_ending(reply).asks, asks, "{reply}");
+        }
     }
 }

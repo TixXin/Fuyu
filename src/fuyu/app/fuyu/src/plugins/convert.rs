@@ -1,5 +1,5 @@
 use app_kit::{
-    Amount, Live, Tone,
+    Amount, Live, Paint, Tone,
     button::ButtonStyle,
     icon::IconSource,
     text::Span,
@@ -234,8 +234,9 @@ pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Optio
 }
 
 fn span(span: &view::Span) -> Span {
-    let own = (span.tone != view::Tone::Plain).then(|| tone(span.tone));
-    Span { text: span.text.clone().into(), bold: span.bold, mark: span.mark, link: span.link.clone().into(), tone: own }
+    let own = span.color.map(|color| Paint::Picked { light: color.light, dark: color.dark.unwrap_or(color.light), instead: tone(span.tone) });
+    let own = own.or_else(|| (span.tone != view::Tone::Plain).then(|| tone(span.tone).into()));
+    Span { text: span.text.clone().into(), bold: span.bold, mark: span.mark, link: span.link.clone().into(), paint: own }
 }
 
 pub fn line(plugin: &str, id: &str, line: &view::Line, page: Option<SharedString>, assets: Assets) -> LineEntry {
@@ -462,7 +463,7 @@ mod tests {
         let page = Some(SharedString::from("@a/b#p"));
         let plain = view::Line::new().with_spans(vec![view::Span::new("words").bold()]);
         let made = line("@a/b", "c", &plain, page.clone(), NONE);
-        assert_eq!((made.lasts_ms, made.page, made.spans[0].bold, made.spans[0].tone), (None, page.clone(), true, None));
+        assert_eq!((made.lasts_ms, made.page, made.spans[0].bold, made.spans[0].paint), (None, page.clone(), true, None));
         let pressed = plain.with_on(view::Action::new("1".into())).with_ttl_ms(1500);
         let made = line("@a/b", "c", &pressed, page, NONE);
         assert_eq!((made.lasts_ms, made.page), (Some(1500.0), None));

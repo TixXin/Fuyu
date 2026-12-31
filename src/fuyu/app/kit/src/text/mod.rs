@@ -11,7 +11,7 @@ pub struct Span {
     pub bold: bool,
     pub mark: bool,
     pub link: SharedString,
-    pub tone: Option<Tone>,
+    pub paint: Option<Paint>,
 }
 
 impl Span {
@@ -35,7 +35,7 @@ impl Span {
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {
-        self.tone = Some(tone);
+        self.paint = Some(tone.into());
         self
     }
 }
@@ -77,8 +77,8 @@ pub(crate) fn lay(spans: &[Span], theme: &Theme) -> Laid {
         if link {
             links.push((range.clone(), span.link.clone()));
         }
-        let color = match span.tone {
-            Some(tone) => Some(over(theme.tone(tone), theme.colors.surface)),
+        let color = match span.paint {
+            Some(paint) => Some(over(theme.paint(paint), theme.colors.surface)),
             None => link.then_some(theme.colors.accent),
         };
         let style = HighlightStyle {

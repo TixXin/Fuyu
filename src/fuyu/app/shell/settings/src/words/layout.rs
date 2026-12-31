@@ -236,6 +236,9 @@ macro_rules! with_layout_words {
             ThemeReload: "重新读取主题", "Reload theme settings";
             ThemeUndoing: "正在撤销…", "Undoing...";
             TabBackup: "备份", "Backups";
+            TabDeveloper: "开发者", "Developer";
+            DeveloperMode: "开发者模式", "Developer mode";
+            InDevelopment: "开发中", "In development";
             ShownWhich: "只看哪些", "Which ones to show";
             MarkTrouble: "{} 个出了问题", "Needs attention: {}";
             MarkUpdate: "新版本 {} 能装了", "Version {} is ready";

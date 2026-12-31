@@ -1,6 +1,6 @@
 <div align="center">
   <a name="readme-top"></a>
-  <a href="https://fuyu.ing"><img src="../assets/readme/island-en.svg" alt="페이지 위쪽에 매달린 작은 섬. 왼쪽에 작은 해파리가 있고 「Fuyu 浮屿」라고 쓰여 있으며, 가끔 펼쳐져 「Free · Your island up top」을 보여 줍니다. 오른쪽 아래에는 웹사이트 주소 https://fuyu.ing가 필기체로 적혀 있고, 작은 화살표가 섬을 가리킵니다" width="540" height="100"></a>
+  <a href="https://fuyu.tix.xin"><img src="../assets/readme/island-en.svg" alt="페이지 위쪽에 매달린 작은 섬. 왼쪽에 작은 해파리가 있고 「Fuyu 浮屿」라고 쓰여 있으며, 가끔 펼쳐져 「Free · Your island up top」을 보여 줍니다. 오른쪽 아래에는 웹사이트 주소 https://fuyu.ing가 필기체로 적혀 있고, 작은 화살표가 섬을 가리킵니다" width="540" height="100"></a>
 
   <h1>Fuyu</h1>
 
@@ -21,7 +21,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="macOS용 다운로드 (Apple 실리콘)" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac 설치 가이드: 단계별로 약 3분" width="114" height="22"></a>
+    <a href="https://fuyu.tix.xin/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac 설치 가이드: 단계별로 약 3분" width="114" height="22"></a>
   </p>
 
   <p>
@@ -62,9 +62,9 @@
   <p><sub>이 문서는 2026-12-21 기준 <a href="../../README.md">중국어 간체 README</a>를 번역한 것으로, 최신 내용보다 늦을 수 있습니다. 원어민의 수정 제안을 환영합니다.</sub></p>
 
   <p>
-    <a href="https://fuyu.ing">웹사이트</a>
+    <a href="https://fuyu.tix.xin">웹사이트</a>
     ·
-    <a href="https://fuyu.ing/plugins/">플러그인 마켓</a>
+    <a href="https://fuyu.tix.xin/plugins/">플러그인 마켓</a>
     ·
     <a href="../plugins/README.md">플러그인 만들기</a>
     ·
@@ -97,37 +97,37 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 <details open>
 <summary><b>01 · 할 일과 노트</b></summary>
 <p>오늘의 할 일, 지금 집중하는 항목, 데일리 노트와 지난 기록 보관.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/todo-en.webp" alt="펼친 섬에 오늘의 할 일이 있고, 완료한 항목은 줄이 그어져 아래에 모여 있습니다" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/todo-en.webp" alt="펼친 섬에 오늘의 할 일이 있고, 완료한 항목은 줄이 그어져 아래에 모여 있습니다" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>02 · 음악</b></summary>
 <p>재생 중인 미디어를 제어하고, 오디오 파형과 동기화된 가사를 보여 줍니다.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/music-en.webp" alt="섬의 음악 페이지: 앨범 커버, 동기화된 가사, 진행 바와 재생 컨트롤" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/music-en.webp" alt="섬의 음악 페이지: 앨범 커버, 동기화된 가사, 진행 바와 재생 컨트롤" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>03 · 메시지</b></summary>
 <p>Telegram, Discord, WhatsApp, QQ, WeChat, WeCom, TIM, Feishu, DingTalk의 새 메시지를 섬에서 알려 주고, 클릭하면 해당 앱이 열립니다. 여러 메일 계정도 지원합니다. 메일은 섬에서 바로 읽고 답장할 수 있습니다.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/messages-en.webp" alt="섬 아래로 펼쳐진 새 메시지: 메일 한 통, WeChat 메시지 하나, QQ 메시지 하나" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/messages-en.webp" alt="섬 아래로 펼쳐진 새 메시지: 메일 한 통, WeChat 메시지 하나, QQ 메시지 하나" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>04 · 클립보드와 파일 임시 보관</b></summary>
 <p>텍스트와 이미지 클립보드 기록. 파일을 섬에 끌어다 놓아 잠시 보관했다가 다른 프로그램으로 끌어 옮길 수 있습니다.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/clipboard-en.webp" alt="섬의 클립보드 기록: 명령어, 링크, 텍스트 한 줄과 이미지 한 장, 각각 출처 앱이 표시되어 있습니다" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/clipboard-en.webp" alt="섬의 클립보드 기록: 명령어, 링크, 텍스트 한 줄과 이미지 한 장, 각각 출처 앱이 표시되어 있습니다" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>05 · 빠른 번역</b></summary>
 <p>단축키 하나로 열리고, 여러 LLM 번역 서비스를 지원합니다.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/translate-en.webp" alt="섬의 번역 페이지: 왼쪽은 원문, 오른쪽은 번역문" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/translate-en.webp" alt="섬의 번역 페이지: 왼쪽은 원문, 오른쪽은 번역문" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>06 · AI 에이전트</b></summary>
 <p>Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code, Copilot CLI 등 21개 주요 AI 에이전트를 지원합니다. 섬에서 세션 상태와 사용량을 확인하고 바로 승인하며, 클릭 한 번으로 해당 창으로 이동하고, SSH 원격 호스트 모니터링도 지원합니다. 자리를 비운 동안에는 Fuyu 휴대폰 앱으로 이어서 확인하고 승인할 수 있고(아래 12번 참고), Telegram·Discord·Feishu·Bark 알림도 받을 수 있습니다.</p>
-<p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="섬에 뜬 Claude Code의 승인 요청: 실행하려는 명령어와 거부, 허용 버튼" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#agent"><img src="../assets/readme/agents-en.webp" alt="섬에 뜬 Claude Code의 승인 요청: 실행하려는 명령어와 거부, 허용 버튼" width="800" height="450"></a></p>
 </details>
 
 <details>
@@ -179,7 +179,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 1. **다운로드와 설치**: [Releases](https://github.com/TixXin/fuyu/releases/latest)에서 설치 파일을 받아 설치합니다.
    - **Windows**: [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37)에서 설치하거나(스토어 서명·업데이트, `winget install --id 9NBVDB94KX37 --source msstore` 지원) `_x64-setup.exe`를 받습니다. 독립 설치 파일에는 코드 서명이 없으므로 SmartScreen 경고가 나오면 「추가 정보 → 실행」을 누릅니다.
    - **Windows 포터블 버전**: 설치하고 싶지 않다면 `_x64-portable.zip`을 받아 쓰기 가능한 곳(다른 드라이브, USB 메모리)에 압축을 풀고 `fuyu.exe`를 더블클릭합니다. 데이터는 옆의 `data` 폴더에 저장됩니다. 포터블 버전은 자동으로 업데이트되지 않습니다. 자세한 내용은 [data-home.md](../features/data-home.md)의 「便携模式」(포터블 모드) 절을 참고하세요(중국어).
-   - **macOS**: macOS 15 이상(Apple 실리콘) 지원. `_aarch64.dmg`를 받아 Fuyu를 「응용 프로그램」으로 끌어다 놓습니다. Apple Developer ID로 서명 및 공증되어 처음 열 때 「열기」만 누르면 됩니다. 공식 Homebrew tap([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu))으로도 설치할 수 있습니다: `brew install --cask tixxin/fuyu/fuyu`. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
+   - **macOS**: macOS 15 이상(Apple 실리콘) 지원. `_aarch64.dmg`를 받아 Fuyu를 「응용 프로그램」으로 끌어다 놓습니다. Apple Developer ID로 서명 및 공증되어 처음 열 때 「열기」만 누르면 됩니다. 공식 Homebrew tap([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu))으로도 설치할 수 있습니다: `brew install --cask tixxin/fuyu/fuyu`. 단계별 설명은 [Mac 설치 가이드](https://fuyu.tix.xin/#mac-install)를 참고하세요.
    - **휴대폰 앱**(선택): iPhone은 [App Store](https://apps.apple.com/app/id6848802657)에서 설치합니다. Android는 [휴대폰 앱 릴리스 페이지](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0)에서 APK를 받고, 처음 설치할 때 「알 수 없는 앱 설치」를 허용하세요. 그다음 컴퓨터의 「설정 → 플러그인 마켓」에서 「Phone remote」를 설치하고 휴대폰으로 코드를 스캔합니다.
 2. **섬 펼치기**: 마우스를 화면 위쪽의 섬에 올리면 펼쳐집니다. 톱니바퀴나 트레이 아이콘(Mac에서는 메뉴 막대 아이콘)을 누르면 설정이 열립니다. Mac에서는 첫 실행 가이드가 필요한 시스템 권한을 여는 과정을 안내합니다.
 3. **기능 문서**: 메일, 번역, AI 에이전트, 동기화 등의 설정은 각 설명을 참고하세요(중국어): [메일](../features/mail.md), [AI 에이전트](../features/agent-status-hooks.md), [클립보드](../features/clipboard.md), [음악과 가사](../features/music-and-lyrics.md), [스크린샷과 화면 녹화](../features/screenshot.md), [기기 간 동기화](../features/sync.md), [시스템 알림](../features/system-alerts.md), [음성 입력](../features/voice-input.md), [휴대폰 알림](../features/cc-connect.md).
@@ -195,7 +195,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 npm create fuyu-plugin@latest
 ```
 
-- **만들어진 것 설치하기**: 섬의 「설정 → 플러그인 마켓」에서 설치하거나, 먼저 [웹사이트의 플러그인 마켓](https://fuyu.ing/plugins/)에서 어떤 것이 있는지 둘러볼 수 있습니다.
+- **만들어진 것 설치하기**: 섬의 「설정 → 플러그인 마켓」에서 설치하거나, 먼저 [웹사이트의 플러그인 마켓](https://fuyu.tix.xin/plugins/)에서 어떤 것이 있는지 둘러볼 수 있습니다.
 - **직접 만들기**: 위 명령으로 프로젝트를 만들고 그 안에서 `npm run dev`를 실행하면 실행 중인 섬에 불러오고, 고칠 때마다 다시 빌드합니다. 전체 설명은 [플러그인 문서](../plugins/README.md)와 [명령줄](../plugins/cli.md)을 참고하세요(모두 중국어).
 - **다른 사람과 공유하기**: 커밋을 [플러그인 마켓](https://github.com/TixXin/fuyu-plugins)에 넘기면 마켓이 소스에서 빌드하고 버전마다 검토한 뒤 올립니다. `.fuyu` 파일로 묶어 직접 보낼 수도 있습니다. 방법은 [게시하기](../plugins/publish.md)(중국어)를 참고하세요.
 

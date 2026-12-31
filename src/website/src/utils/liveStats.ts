@@ -19,8 +19,8 @@ export const FALLBACK_STATS: LiveSiteStats = {
   updates: 33613,
   releaseCount: 78,
   online: null,
-  winDirectUrl: "https://fuyu.ing/files/3e22543c68de01a4/Fuyu_0.3.16_x64-setup.exe",
-  macDirectUrl: "https://fuyu.ing/files/2085bfcfcc674901/Fuyu_0.3.16_aarch64.dmg",
+  winDirectUrl: "https://fuyu.tix.xin/files/3e22543c68de01a4/Fuyu_0.3.16_x64-setup.exe",
+  macDirectUrl: "https://fuyu.tix.xin/files/2085bfcfcc674901/Fuyu_0.3.16_aarch64.dmg",
   macIntelUrl: "",
 };
 
@@ -45,7 +45,7 @@ function parseLatestStableTag(byTag?: Record<string, number>): string | null {
 }
 
 async function fetchStatsJson(): Promise<RawStatsJson | null> {
-  const endpoints = ["/data/stats.json", "https://fuyu.ing/data/stats.json"];
+  const endpoints = ["/data/stats.json", "https://fuyu.tix.xin/data/stats.json"];
   for (const url of endpoints) {
     try {
       const res = await fetch(url, { cache: "no-cache" });
@@ -89,7 +89,7 @@ async function fetchLatestReleaseAssets(): Promise<{
 
 async function pingPulseOnline(): Promise<number | null> {
   if (typeof window === "undefined") return null;
-  if (!window.location.hostname.endsWith("fuyu.ing")) return null;
+  if (!window.location.hostname.endsWith("fuyu.tix.xin")) return null;
   try {
     const key = "fuyu-site-pulse-id";
     let id = window.sessionStorage.getItem(key);

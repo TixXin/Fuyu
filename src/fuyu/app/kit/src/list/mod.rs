@@ -464,6 +464,7 @@ impl List {
         let inside = row.inside.as_ref().filter(|_| open).map(&mut draw);
         let ground = over(colors.hover, over(colors.card, colors.base));
         let shown = here && self.keyboard;
+        let led = shown && !theme.contrast && self.is_fed(window);
         let tick = self.ways.many.then(|| self.tick(row.id.clone(), picked, &name, theme, cx));
         let digit = self.ways.digits.and_then(|first| at.checked_sub(first)).filter(|step| *step < 9).map(|step| Badge::new(BadgeKind::Key((step + 1).to_string().into())));
         let line_at = self.line(at);
@@ -593,9 +594,10 @@ impl List {
                 }))
             })
             .children(line_at.map(|line| stroke(&line, theme)))
-            .ring_when(shown, theme)
+            .ring_when(shown && !led, theme)
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
-            .chosen(picked, theme)
+            .when(led && !picked, |made| made.bg(colors.hover))
+            .chosen(picked || led, theme)
             .child(line)
             .children(inside.map(|inside| div().w_full().px(theme.space(Size::M)).pb(theme.space(Size::M)).child(inside)))
             .when(acts && renaming.is_none(), |made| {

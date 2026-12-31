@@ -1,6 +1,6 @@
 import type { Closed, DeliveryState, Edit, Failure, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
 import type { LiveValue, WingAction } from './generated/api.js'
-import type { Action, Banner, Button, Hover, Line, Node, Row, Stack, Text, Trail } from './generated/view.js'
+import type { Action, Banner, Button, Color, Hover, Line, Node, Row, Stack, Text, Trail } from './generated/view.js'
 import type { nodes, points } from './generated/services.js'
 import type { Blobs, CustomService, Json, ServiceContext, ServiceSpec, Stored } from './service.js'
 import type { WidgetControls, WidgetFrame } from './widgets.js'
@@ -43,6 +43,8 @@ type Builders = { [K in keyof Kind]: (props: Props<K>) => Tree<K> }
 export declare const view: Builders & {
   qr(text: string, name: string, props?: Omit<Tree<'image'>['image'], 'asset' | 'name' | 'fit' | 'ratio' | 'radius'>): Tree<'image'>
   action: typeof action
+  /** `#rrggbb` or `0xrrggbb`. The second one is for the dark look; leave it out to use the first for both. */
+  color(light: string | number, dark?: string | number): Color
   row(children: Node[], props?: Omit<Stack, 'children' | 'across'>): { stack: Stack }
   column(children: Node[], props?: Omit<Stack, 'children'>): { stack: Stack }
   button(label: string, act: Stored, props?: Omit<Button, 'label' | 'on'>): { button: Button }
@@ -65,6 +67,8 @@ export interface Env {
   readonly utcOffsetMinutes: number
   time(): Time
   text(key: string): string
+  /** Whether this Fuyu knows a view feature such as `color`. Older ones ignore the fields. */
+  supports(feature: string): boolean
   isVisible(surface: Surface): boolean
 }
 declare const syncOnly: unique symbol

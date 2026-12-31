@@ -1,4 +1,8 @@
+mod dressed;
+
 use std::rc::Rc;
+
+pub use dressed::{Backdrop, Dressed};
 
 use gpui::{AnimationExt, AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative};
 use gpui_base::{Scrollbar, ScrollbarMode};

@@ -6,7 +6,7 @@ cask "fuyu" do
       verified: "github.com/TixXin/fuyu/"
   name "Fuyu"
   desc "Floating desktop island for tasks, clipboard, messages, music and AI agents"
-  homepage "https://fuyu.ing/"
+  homepage "https://fuyu.tix.xin/"
 
   livecheck do
     url :url

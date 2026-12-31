@@ -1,3 +1,4 @@
+mod look;
 mod uninstall;
 
 pub(super) use uninstall::{PageArrival, Uninstalls};
@@ -82,6 +83,7 @@ impl FreshSettings {
 
     pub(super) fn plugin_about(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
+            .children(self.plugin_look(card, theme, cx))
             .children(self.plugin_services(card, theme, cx))
             .children(abilities::listed(card.services.iter().map(|service| service.name.as_str()), card.runtime, theme.lang)
                 .map(|lines| headed(Word::Abilities.shared(theme.lang), lines, theme)))

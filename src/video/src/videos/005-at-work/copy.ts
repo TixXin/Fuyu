@@ -39,7 +39,7 @@ const zh = {
   },
   end: {
     name: "浮屿", latin: "Fuyu", tagline: "Windows 上的桌面灵动岛",
-    facts: ["开源", "免费", "17 家 AI 代理"], url: "官网:https://fuyu.ing",
+    facts: ["开源", "免费", "17 家 AI 代理"], url: "官网:https://fuyu.tix.xin",
   },
   sessions: [
     { title: "设置页切换动画", message: "改完了，回归页都过了" },
@@ -165,7 +165,7 @@ const en: typeof zh = {
   },
   end: {
     name: "浮屿", latin: "Fuyu", tagline: "A dynamic island for the Windows desktop",
-    facts: ["Open source", "Free", "17 AI agents"], url: "Website: https://fuyu.ing",
+    facts: ["Open source", "Free", "17 AI agents"], url: "Website: https://fuyu.tix.xin",
   },
   sessions: [
     { title: "Settings page transition", message: "Done, all regression pages pass" },

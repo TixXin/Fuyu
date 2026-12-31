@@ -1,6 +1,7 @@
 import type { Service, Method, Signal } from '../service.js'
 export declare const points: {"IslandPage":"island.page/v2","Header":"island.header/v2","Collapsed":"island.collapsed/v2","Center":"island.center/v2","Line":"island.line/v2","Hover":"island.hover/v2","Banner":"island.banner/v2","Widget":"widget/v2","SideDock":"side-dock.action/v2","Tray":"tray.card/v2","Window":"plugin-window/v1","Settings":"settings.page/v2","Onboarding":"onboarding.step/v1"}
 export declare const nodes: {"stack":"stack","text":"text","timeText":"time-text","icon":"icon","badge":"badge","empty":"empty","button":"button","toggle":"toggle","choice":"choice","select":"select","slider":"slider","input":"input","form":"form","list":"list","tabs":"tabs","metric":"metric","progress":"progress","image":"image","menu":"menu","popover":"popover","toast":"toast","textarea":"textarea","viewer":"viewer","code":"code","diff":"diff","markdown":"markdown","table":"table","timeline":"timeline","calendar":"calendar","canvas":"canvas","chat":"chat","sprite":"sprite","chart":"chart","waveform":"waveform","timedText":"timed-text","preview":"preview"}
+export declare const features: ["color","colors","backdrop","motion","canvas-parts","waterfall"]
 export declare const protocol: 1
 export declare const AgentsV1: Service<"agents/v1",
   { sessions: Method<null, Array<import('./contracts.js').AgentsSession>, false>; open: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsJumpLanded, false> },

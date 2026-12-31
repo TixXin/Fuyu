@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Node;
-use crate::base::{Action, Size, is_default};
+use crate::base::{Action, Color, Size, is_default};
+use crate::image::Radius;
+use crate::motion::Motion;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -28,6 +30,87 @@ pub enum Fill {
     Sunken,
     #[serde(other)]
     Unknown,
+}
+
+/// 一块里面的整套配色。只填要换的，其余照浮屿的主题。
+///
+/// 换了 `base`，这一块会铺上它当底，里面的字、按钮、输入框都按它重新配。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Colors {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ink: Option<Color>,
+}
+
+impl Colors {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 强调色：主按钮、选中、开关、进度。
+    pub fn accent(mut self, color: Color) -> Self {
+        self.accent = Some(color);
+        self
+    }
+
+    /// 底色。
+    pub fn base(mut self, color: Color) -> Self {
+        self.base = Some(color);
+        self
+    }
+
+    /// 文字色。太淡时会调到看得清。
+    pub fn ink(mut self, color: Color) -> Self {
+        self.ink = Some(color);
+        self
+    }
+}
+
+/// 一块的底：纯色或双色渐变，可以加边框和圆角。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Backdrop {
+    pub color: Color,
+    /// 渐变的另一头。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Color>,
+    /// 渐变从左往右，默认从上往下。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub across: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<Radius>,
+}
+
+impl Backdrop {
+    pub const fn new(color: Color) -> Self {
+        Self { color, to: None, across: false, border: None, radius: None }
+    }
+
+    pub const fn fading(mut self, to: Color) -> Self {
+        self.to = Some(to);
+        self
+    }
+
+    pub const fn across(mut self) -> Self {
+        self.across = true;
+        self
+    }
+
+    pub const fn border(mut self, color: Color) -> Self {
+        self.border = Some(color);
+        self
+    }
+
+    pub const fn radius(mut self, radius: Radius) -> Self {
+        self.radius = Some(radius);
+        self
+    }
 }
 
 /// 排版：一排或一列。
@@ -69,6 +152,15 @@ pub struct Stack {
     /// 按 Esc 先做什么，见 [`Stack::on_escape`]。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_escape: Action,
+    /// 里面的整套配色。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Box<Colors>>,
+    /// 自己的底，填了就不看 `fill`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<Box<Backdrop>>,
+    /// 怎么进场、离场。列表的行里不动。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Box<Motion>>,
     pub children: Vec<Node>,
 }
 
@@ -121,6 +213,25 @@ impl Stack {
     pub fn card(mut self) -> Self {
         self.fill = Fill::Card;
         self.padded = true;
+        self
+    }
+
+    /// 里面换一套配色。整页都换就写在最外面那一层。
+    pub fn colors(mut self, colors: Colors) -> Self {
+        self.colors = Some(Box::new(colors));
+        self
+    }
+
+    /// 铺自己的底，里面留出边距，字按它调深浅。
+    pub fn backdrop(mut self, backdrop: Backdrop) -> Self {
+        self.backdrop = Some(Box::new(backdrop));
+        self.padded = true;
+        self
+    }
+
+    /// 怎么进场、离场，例如 `Motion::enter(Pose::hidden().shifted(0.0, 12.0))`。
+    pub fn motion(mut self, motion: Motion) -> Self {
+        self.motion = Some(Box::new(motion));
         self
     }
 

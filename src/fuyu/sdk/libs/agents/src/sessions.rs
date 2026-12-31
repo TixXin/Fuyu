@@ -1,6 +1,6 @@
 use fuyu_contracts_agents::{Session, Status};
 
-use crate::hook::{Body, first_line, one_line, tool_text, typed};
+use crate::hook::{Body, first_line, gist, one_line, tool_text, typed};
 use crate::mask::mask;
 
 const KEPT: usize = 50;
@@ -38,10 +38,22 @@ fn subagent_id(sessions: &[Session], parent_id: &str, agent_id: &str) -> String 
     }
 }
 
+const TELLING: [&str; 9] = ["description", "intro", "title", "recap", "summary", "prompt", "question", "skill", "message"];
+
 fn tool_detail(body: &Body) -> String {
-    let text = tool_text(&body.tool_name, &body.tool_input);
-    let text = if matches!(body.tool_name.as_str(), "Bash" | "PowerShell") { one_line(&text) } else { text };
-    first_line(&format!("{} {text}", body.tool_name), DETAIL)
+    let field = |key: &str| body.tool_input[key].as_str().filter(|text| !text.trim().is_empty());
+    let shell = matches!(body.tool_name.as_str(), "Bash" | "PowerShell");
+    let text = match field("description").filter(|_| shell) {
+        Some(said) => said.to_owned(),
+        None => tool_text(&body.tool_name, &body.tool_input),
+    };
+    let text = match text.starts_with('{') && !shell {
+        true => TELLING.iter().find_map(|key| field(key)).unwrap_or_default().to_owned(),
+        false if shell => one_line(&text),
+        false => text,
+    };
+    let name = body.tool_name.strip_prefix("mcp__").and_then(|rest| rest.rsplit("__").next()).unwrap_or(&body.tool_name);
+    first_line(&format!("{name} {text}"), DETAIL)
 }
 
 fn apply_subagent(
@@ -189,6 +201,9 @@ pub fn apply(
                 if session.title.is_empty() {
                     session.title = first_line(&prompt, TITLE);
                 }
+            } else if !body.prompt.trim().is_empty() {
+                session.last_prompt.clear();
+                session.detail.clear();
             }
         }
         "PreToolUse" => {
@@ -226,7 +241,7 @@ pub fn apply(
             session.your_turn = false;
         }
         "Stop" => {
-            session.last_reply = mask(&first_line(&body.last_assistant_message, PROMPT));
+            session.last_reply = mask(&first_line(&gist(&body.last_assistant_message), PROMPT));
             session.status = Status::Done;
             session.your_turn = body.your_turn();
         }

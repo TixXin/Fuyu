@@ -17,7 +17,7 @@ pub use color::{contrast, hex, legible, over};
 pub use fonts::with_latin_letters;
 pub use ground::Ground;
 pub use motion::Motion;
-pub(crate) use motion::{ease_out, slide, travel};
+pub(crate) use motion::{curve, ease_out, slide, travel};
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
 pub use scope::{PopupStack, Scope, glassy, has_open_popup, lively, scope};
@@ -55,10 +55,11 @@ impl Tone {
     pub const ALL: [Self; 7] = [Self::Plain, Self::Dim, Self::Accent, Self::Good, Self::Warn, Self::Danger, Self::Info];
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Paint {
     Tone(Tone),
     Custom(u32),
+    Picked { light: u32, dark: u32, instead: Tone },
 }
 
 impl Default for Paint {
@@ -117,6 +118,14 @@ pub struct Theme {
     pub font_scale: f32,
     pub zone: Option<SharedString>,
     pub contrast: bool,
+    plain: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Dress {
+    pub accent: Option<Paint>,
+    pub base: Option<Paint>,
+    pub ink: Option<Paint>,
 }
 
 impl Theme {
@@ -133,7 +142,41 @@ impl Theme {
             font_scale: if spec.font_scale.is_finite() { spec.font_scale.clamp(0.85, 1.25) } else { 1.0 },
             zone: spec.zone.clone(),
             contrast: spec.contrast,
+            plain: false,
         }
+    }
+
+    pub fn plainly(&self) -> Self {
+        Self { plain: true, ..self.clone() }
+    }
+
+    pub const fn is_plain(&self) -> bool {
+        self.plain
+    }
+
+    pub fn dressed(&self, dress: Dress) -> Option<Self> {
+        if self.plain || self.contrast {
+            return None;
+        }
+        let picked = |paint: Paint| match paint {
+            Paint::Tone(_) => None,
+            Paint::Custom(color) => Some(color),
+            Paint::Picked { light, dark, .. } => Some(self.pick(light, dark)),
+        };
+        let (accent, base, ink) = (dress.accent.and_then(picked), dress.base.and_then(picked), dress.ink.and_then(picked));
+        accent.or(base).or(ink)?;
+        let mut made = self.clone();
+        made.source.accent = accent.or(made.source.accent);
+        made.source.ink = ink.or(made.source.ink);
+        if let Some(base) = base {
+            let look = if best_on(hex(base)) == gpui::white() { Look::Dark } else { Look::Light };
+            if look != self.look && ink.is_none() {
+                made.source.ink = None;
+            }
+            (made.look, made.source.look, made.source.base) = (look, look, Some(base));
+        }
+        made.colors = Palette::new(&made.source);
+        Some(made)
     }
 
     pub fn with_look(&self, look: Look) -> Self {
@@ -163,6 +206,21 @@ impl Theme {
             Paint::Tone(tone) => self.tone(tone),
             Paint::Custom(color) if self.contrast => strong::custom(hex(color), &self.colors),
             Paint::Custom(color) => legible(hex(color), self.colors.surface, 4.5),
+            Paint::Picked { instead, .. } if self.plain => self.tone(instead),
+            Paint::Picked { light, dark, .. } => self.paint(Paint::Custom(self.pick(light, dark))),
+        }
+    }
+
+    fn pick(&self, light: u32, dark: u32) -> u32 {
+        if self.look == Look::Dark { dark } else { light }
+    }
+
+    pub fn exact(&self, paint: Paint) -> Hsla {
+        match paint {
+            Paint::Tone(tone) => self.tone(tone),
+            Paint::Custom(color) => hex(color),
+            Paint::Picked { instead, .. } if self.plain => self.tone(instead),
+            Paint::Picked { light, dark, .. } => hex(self.pick(light, dark)),
         }
     }
 

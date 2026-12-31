@@ -3,3 +3,5 @@ oldNote = "接管后，Claude Code 的状态和审批改发到这里，旧浮屿
 keptNote = "旧浮屿的钩子收在这里：点「断开」或停用本插件就原样写回。接管前的整份原文件在 settings.json.before-fuyu-next（再次接管时不盖掉它，另存成末尾带 -2、-3 的），也可以退出 Claude Code 后把它改回 settings.json（之后改过的设置会一起退回）。"
 failed = "钩子没改成：{reason}"
 changed = "配置文件一直在被别的程序改，这次没有写，过一会儿再试"
+[session]
+context = "上下文 {percent}%"

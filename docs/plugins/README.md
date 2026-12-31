@@ -60,7 +60,7 @@ npm create fuyu-plugin@latest
 
 还没有的：从类型声明生成的参考。
 
-这套文档也在官网上：<https://fuyu.ing/zh/docs/>，先选 Fuyu 还是 Fuyu Next。官网的页面由 `scripts/plugin-docs/pages/build.mjs` 从这里、两份 SDK 指南和服务契约生成，做法见[插件开发文档怎么组织](../research/plugin/plugin-developer-docs.md)。另有一个只放第 3 版的网站：<https://tixxin.github.io/Fuyu/>（VitePress）。`main` 上 `docs/plugins/` 一有改动，工作流 [`plugin-docs.yml`](../../.github/workflows/plugin-docs.yml) 就重新构建并发到 GitHub Pages。在浮屿仓库里运行 `node scripts/plugin-docs/site.mjs dev` 边改边看，`build` 生成到 `docs/plugins/.vitepress/dist/`，`preview` 看生成的结果。指向仓库里别处的链接在网站上换成 GitHub 地址。
+这套文档也在官网上：<https://fuyu.tix.xin/zh/docs/>，先选 Fuyu 还是 Fuyu Next。官网的页面由 `scripts/plugin-docs/pages/build.mjs` 从这里、两份 SDK 指南和服务契约生成，做法见[插件开发文档怎么组织](../research/plugin/plugin-developer-docs.md)。另有一个只放第 3 版的网站：<https://tixxin.github.io/Fuyu/>（VitePress）。`main` 上 `docs/plugins/` 一有改动，工作流 [`plugin-docs.yml`](../../.github/workflows/plugin-docs.yml) 就重新构建并发到 GitHub Pages。在浮屿仓库里运行 `node scripts/plugin-docs/site.mjs dev` 边改边看，`build` 生成到 `docs/plugins/.vitepress/dist/`，`preview` 看生成的结果。指向仓库里别处的链接在网站上换成 GitHub 地址。
 
 ## 想了解内部设计
 

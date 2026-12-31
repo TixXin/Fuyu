@@ -144,6 +144,13 @@ fn each_window_uses_its_latest_content_height_when_reusing_the_page(cx: &mut Tes
         check(&bridge, &normal, &mut main, room, (room as f32 - 140.0).max(100.0))
     };
     assert_eq!(resize(240.0), resize(600.0));
+    let page = bridge.element(&a).unwrap();
+    for is_plain in [true, false] {
+        let plain = is_plain.then(|| PLUGIN.to_owned()).into_iter().collect();
+        cx.update(|cx| bridge.set_plain(plain, cx));
+        assert_eq!((bridge.is_plain(PLUGIN), cx.read(|cx| page.read(cx).is_plain())), (is_plain, is_plain));
+        assert_eq!(bridge.element(&a).unwrap().entity_id(), page.entity_id());
+    }
     cx.update(|cx| bridge.popups_gone(&a.plugin, cx));
     cx.run_until_parked();
     runtime.block_on(world.kernel.close());

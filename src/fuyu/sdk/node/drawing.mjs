@@ -6,6 +6,7 @@ const rect = ([x, y, w, h]) => point([x, y, w, h]) && w > 0 && h > 0
 
 export function canvas(p) {
   check(p.width && p.height && p.width <= 4096 && p.height <= 4096 && p.ops.length <= 512, 'canvas')
+  for (const t of p.tints ?? []) check(t.from <= t.until && t.until <= p.ops.length, 'tint')
   if (p.motion) check(p.motion.millis && point(p.motion.from) && point(p.motion.to), 'motion')
   let clips = 0, points = 0, images = 0
   for (const op of p.ops) {

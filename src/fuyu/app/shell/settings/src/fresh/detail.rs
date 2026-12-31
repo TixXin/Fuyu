@@ -280,6 +280,7 @@ impl FreshSettings {
             .child(Text::plain("summary", shown.summary(lang)).size(Size::S))
             .children(self.head_link(&shown.id(), shown.part_of(), theme, cx))
             .child(Facts::new(shown.facts(lang)))
+            .children(shown.card.and_then(|card| self.plugin_look(card, theme, cx)))
             .children(self.family(&shown.id(), theme, cx))
             .children(notes)
             .children(abilities.map(|lines| headed(Word::Abilities.shared(lang), lines, theme)))

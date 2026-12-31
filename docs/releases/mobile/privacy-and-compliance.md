@@ -52,7 +52,7 @@
 |---|---|---|
 | Does your app collect or share any of the required user data types?（是否收集或分享用户数据） | **按是否启用官方托管节点决定**：仅直连/自托管 → **No**；启用官方托管推送网关 / 中继 → **Yes**（仅勾选「Device or other IDs」，且勾选 **Collected**、**Not shared**；若说明临时内存处理则勾选 **Processed ephemerally**） | `packages/mobile-relay/src/pushGateway.mjs`（令牌与房间哈希不落盘、单请求内存处理）；`src/mobile/modules/fuyu-push/android/build.gradle`（含 `firebase-messaging`，不含 `firebase-analytics`） |
 | Is all of the user data collected by your app encrypted in transit?（传输中是否全部加密） | **Yes**（全部通过 HTTPS / WSS 或 ECDH P-256 + AES-256-GCM 端到端加密传输） | `packages/mobile-client/src/pushWake.mjs`（强制 `https://` 推送网关，仅本地调试允许 `localhost`）；`handshake.mjs`（所有直连与中继业务帧均为 AES-256-GCM 密文） |
-| Does your app provide a way for users to request that their data is deleted?（是否提供删除方式） | **不需要账号删除入口**（App 无账号创建功能）。若问卷询问非账号数据删除机制，可填 **Yes** 并指向 `https://fuyu.ing/privacy#deletion`（App 内支持取消配对并即时作废推送凭据，卸载/清除存储即删全部本地数据） | `src/mobile/src/core/pairStore.ts`（`device.unpair`）；`packages/mobile-relay/src/pushGateway.mjs`（`/v1/push/revoke`） |
+| Does your app provide a way for users to request that their data is deleted?（是否提供删除方式） | **不需要账号删除入口**（App 无账号创建功能）。若问卷询问非账号数据删除机制，可填 **Yes** 并指向 `https://fuyu.tix.xin/privacy#deletion`（App 内支持取消配对并即时作废推送凭据，卸载/清除存储即删全部本地数据） | `src/mobile/src/core/pairStore.ts`（`device.unpair`）；`packages/mobile-relay/src/pushGateway.mjs`（`/v1/push/revoke`） |
 
 ### 2. 数据类型明细（启用官方推送网关 / 官方中继口径）
 

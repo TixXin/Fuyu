@@ -97,6 +97,7 @@ pub enum Event {
     IslandRead(Box<tray::IslandRead>),
     Notices,
     Look,
+    PlainPlugins,
     Language,
     #[cfg(target_os = "macos")]
     Mac,
@@ -477,6 +478,7 @@ impl Front {
                 self.offers.borrow_mut().lost(self.island(), cx);
                 self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
             }
+            Event::PlainPlugins => cx.update(|cx| self.plugins.set_plain(self.tastes.plain_plugins(), cx)),
             Event::WindowGone | Event::Reopen(_) => {}
             Event::Work(work) => work(),
         }
@@ -514,6 +516,8 @@ impl Front {
                     engine.put_in(offer, self.events.clone());
                 }
             }
+            Told::NotDeveloping => self.show_host_notice(offer::not_developing(self.lang.get()), cx),
+            Told::Clashes { title } => self.show_host_notice(offer::clashes(&title, self.lang.get()), cx),
             Told::Installed { title, well, off } => {
                 if well {
                     self.first.plugins();
@@ -595,6 +599,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
     beside::windows(&bridge, &tastes);
+    cx.update(|cx| bridge.set_plain(tastes.plain_plugins(), cx));
     let reload_wings = settings.clone();
     let wing_saves = beside::wings(&bridge, &tastes, events.clone(), move |cx| reload_wings.reload(cx), cx);
     let last_page = tastes.last_page();
@@ -607,7 +612,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
         sandbox: Arc::clone(&sandbox), teller, slips: Some(Arc::clone(&slips)),
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime, card_keys: Arc::clone(&card_keys), stage: pick::stage(events.clone()),
-        pins: pins.clone(), kept: tastes.kept(),
+        pins: pins.clone(), kept: tastes.kept(), notes: settings.desk().developer_notes(),
         changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
         not_free: {
             let desk = settings.desk();

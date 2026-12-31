@@ -54,7 +54,7 @@ update_words! {
     LinkHistory: "更新记录", "Release notes";
     LinkHistorySub: "查看本版与过往版本变化", "See what changed across versions";
     LinkSite: "官方网站", "Website";
-    LinkSiteSub: "fuyu.ing · 文档与插件市场", "fuyu.ing · Docs & Plugin Market";
+    LinkSiteSub: "fuyu.tix.xin · 文档与插件市场", "fuyu.tix.xin · Docs & Plugin Market";
     LinkReport: "问题反馈", "Report an issue";
     LinkReportSub: "提交 Bug 或功能建议", "File bugs or feature ideas";
     LinkSource: "开源仓库", "Source code";

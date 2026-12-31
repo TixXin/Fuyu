@@ -336,7 +336,8 @@ impl Entry {
         } else {
             String::new()
         };
-        let detail = one_line(&session.detail, ACTIVITY_LIMIT);
+        let answered = session.status == Status::Done && !session.last_reply.trim().is_empty();
+        let detail = one_line(if answered { &session.last_reply } else { &session.detail }, ACTIVITY_LIMIT);
         let (activity, activity_is_prompt) = if !detail.is_empty() {
             (detail, false)
         } else {
@@ -354,6 +355,7 @@ impl Entry {
             session.id.as_str(),
             session.detail.as_str(),
             session.last_prompt.as_str(),
+            session.last_reply.as_str(),
         ]
         .join(" ")
         .to_lowercase();
