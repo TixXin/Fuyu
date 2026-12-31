@@ -121,7 +121,7 @@ export function releaseOf({ bytes, manifest, icon, pictures = [] }, { packagesUr
     needs: needsOf(manifest),
     ...(manifest.part_of ? { partOf: manifest.part_of } : {}),
     provides: [...new Set(manifest.provides ?? [])].sort(),
-    systems: about.systems ?? [],
+    systems: about.systems ?? manifest.systems ?? [],
     url: `${base}/${file}`,
     sha256: sha256Hex(bytes),
     size: bytes.length,
