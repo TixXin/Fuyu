@@ -40,6 +40,30 @@ button{cursor:pointer}
 .menubar span+span{margin-left:14px}
 .app{position:absolute;left:7%;right:7%;top:74px;bottom:-20px;border-radius:12px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.16)}
 .desk.light .app{background:rgba(255,255,255,.6)}
+.app{left:37%;right:5%;top:92px;color:#fff;font-size:12px;transition:background .2s}
+.desk.light .app{color:#2b2f38}
+.app .note{padding:38px 16px;line-height:1.7}
+.pick.on{background:rgba(90,150,255,.55)}
+.nearby{position:absolute;left:150px;top:62px;display:flex;align-items:flex-start;opacity:0;transform:scale(.6);transform-origin:0 0;transition:opacity .16s,transform .26s cubic-bezier(.3,1.5,.5,1);pointer-events:none}
+.nearby.on{opacity:1;transform:none}
+.nearby svg.arrow{width:18px;height:22px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.nearby .chip{margin:20px 0 0 2px;background:#030303;color:#f8f6f0;border-radius:15px;padding:7px 13px;display:flex;gap:7px;align-items:center;white-space:nowrap;font-weight:600}
+.nearby .chip svg{width:15px;height:15px;color:#3ae489}
+.term{position:absolute;left:5%;width:43%;top:186px;bottom:-14px;z-index:1}
+.term .shell{position:absolute;inset:0;border-radius:11px;background:#1b1f2a;color:#d5dbe8;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:34px 14px;border:2px solid transparent;transition:border-color .3s,box-shadow .3s}
+.term .shell::before{content:"终端";position:absolute;inset:0 0 auto;height:25px;padding:3px 12px;border-radius:9px 9px 0 0;background:#2a3040;color:#aab3c5;font:11.5px/19px inherit}
+.term .tab{position:absolute;left:14px;top:-25px;height:28px;border:0;border-radius:9px 9px 0 0;background:#030303;color:#ffd166;font-size:12.5px;font-weight:600;padding:0 12px;display:flex;gap:6px;align-items:center;transform:translateY(27px);transition:transform .36s cubic-bezier(.3,1.5,.5,1);visibility:hidden}
+.term .tab svg{width:15px;height:15px}
+.term.wanted .shell{border-color:#ffd166;box-shadow:0 0 24px rgba(255,209,102,.6)}
+.term.wanted .tab{transform:none;visibility:visible}
+.movie,.locked{position:absolute;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;color:rgba(255,255,255,.6);background:radial-gradient(circle at 70% 40%,#33507a,#0b0f18 70%);opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
+.locked{background:#0c1020;color:#fff;z-index:8;gap:6px}
+.locked b{font-size:44px;font-weight:600}
+.locked svg{width:20px;height:20px}
+.movie.on,.locked.on{opacity:1;visibility:visible}
+.rim{position:absolute;inset:0 0 auto;height:4px;z-index:6;background:#ffd166;box-shadow:0 0 28px 9px rgba(255,209,102,.6);transform:scaleX(0);opacity:0}
+.rim.on{animation:rim 2.2s cubic-bezier(.2,.9,.25,1) forwards}
+@keyframes rim{0%{transform:scaleX(0);opacity:1}45%{transform:none;opacity:1}100%{transform:scaleX(.4);opacity:.9}}
 .app::before{content:"";position:absolute;left:14px;top:13px;width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.35);box-shadow:16px 0 rgba(255,255,255,.35),32px 0 rgba(255,255,255,.35)}
 .hang{position:absolute;top:0;left:50%;transform:translateX(-50%) scale(var(--fit,1));transform-origin:top center;z-index:2}
 
@@ -52,7 +76,43 @@ button{cursor:pointer}
 .isle.glow-amber{box-shadow:0 1px 0 1px var(--amber),0 4px 16px rgba(255,209,102,.55)}
 .isle.glow-red{box-shadow:0 1px 0 1px var(--red),0 4px 16px rgba(255,122,122,.55)}
 .isle.glow-blue{box-shadow:0 1px 0 1px var(--blue),0 4px 16px rgba(116,214,255,.5)}
-.bar{position:absolute;inset:0 0 auto;height:36px;overflow:hidden}
+.bar{position:absolute;inset:0 0 auto;height:36px;overflow:hidden;border-radius:0 0 18px 18px}
+.isle .wave{position:absolute;left:0;top:0;width:200%;height:64px;display:none}
+.tide .wave{display:block;animation:tide 20s linear forwards}
+@keyframes tide{0%{transform:translate(0,35px);color:#7d6012}55%{transform:translate(-25%,19px);color:#8d5c18}100%{transform:translate(-50%,2px);color:#a83a3a}}
+.tide .item svg{color:inherit}
+.turner{position:relative;perspective:240px}
+.turner .pivot{display:inline-flex;gap:5px;align-items:center;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,1.4,.5,1)}
+.turner .facet{display:inline-flex;gap:5px;align-items:center;backface-visibility:hidden}
+.turner .back{position:absolute;inset:0;justify-content:center;transform:rotateX(180deg);font-weight:600}
+.turner .back svg{color:inherit}
+.turner.on .pivot{transform:rotateX(180deg)}
+.mark.held{background:none;border:2px solid var(--blue)}
+.ripple{position:absolute;top:-2px;left:50%;transform:translateX(-50%);border:2px solid;border-radius:0 0 28px 28px;pointer-events:none}
+.float{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:flex-start;transition:top .3s,opacity .2s;font-size:12.5px;line-height:1.35;color:#f8f6f0;--ink:#f8f6f0;--faint:rgba(248,246,240,.68);--veil:rgba(248,246,240,.09);--amber:#ffd166;--red:#ff7a7a;--blue:#74d6ff;--green:#3ae489}
+.float.off{opacity:0;pointer-events:none}
+.float svg{width:15px;height:15px;flex:none}
+.hangtag{transform-origin:50% 0;animation:swing 1.5s ease-in-out both;cursor:grab;touch-action:none;user-select:none}
+@keyframes swing{0%{transform:translateY(-90px)}35%{transform:rotate(9deg)}55%{transform:rotate(-6deg)}75%{transform:rotate(3deg)}100%{transform:none}}
+.string{display:block;width:1.5px;height:22px;margin:0 auto;background:rgba(248,246,240,.8);transition:height .36s cubic-bezier(.3,1.5,.5,1)}
+.hangtag:nth-child(even) .string{height:36px}
+.hangtag.pulled{width:98px;z-index:2}
+.hangtag.pulled .string{height:80px}
+.label{background:#030303;border:0;color:inherit;border-radius:10px;padding:7px 12px;display:flex;gap:6px;align-items:center;white-space:nowrap;font-weight:600;box-shadow:0 5px 16px rgba(0,0,0,.28)}
+.pulled .label{padding:8px;border-radius:14px;font-weight:400;height:58px;width:360px;margin-left:-131px}
+.pulled .label .thing{flex:1;background:none;padding:0 4px}
+.bead{margin-top:14px;height:36px;width:36px;border-radius:18px;background:#030303;overflow:hidden;box-shadow:0 5px 16px rgba(0,0,0,.28);transition:width .34s cubic-bezier(.2,.9,.25,1),height .34s cubic-bezier(.2,.9,.25,1);animation:fall .8s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes fall{0%{transform:translateY(-52px) scale(.7,1)}45%{transform:translateY(-16px) scale(.82,1.3)}100%{transform:none}}
+.bead .thing{width:320px;height:36px;background:none;padding:0 4px 0 0;gap:4px}
+.bead .face{width:36px!important;height:36px!important;background:none!important}
+.bead:hover,.bead:focus-within{width:320px}
+.bead .say{display:flex;gap:8px}
+.jelly{border:0;background:none;padding:0;width:66px;height:86px;position:relative;margin-top:8px;animation:dive .85s cubic-bezier(.3,1.5,.5,1) both,bob 1.7s .85s ease-in-out 3}
+@keyframes dive{0%{transform:translateY(-104px)}100%{transform:none}}
+@keyframes bob{50%{transform:translateY(7px)}}
+.jelly>svg{position:absolute;left:0;top:0;width:64px;height:48px;overflow:visible}
+.jelly .letter{position:absolute;left:19px;top:48px;width:27px;height:20px;border-radius:3px;background:#fff;color:#2b5fb8;display:grid;place-items:center}
+.jelly .letter svg{width:24px;height:24px}
 .bar.drop{height:64px}
 .items,.words{position:absolute;left:0;right:0;top:0;height:36px;display:flex;align-items:center;justify-content:center;gap:14px;padding:0 26px;white-space:nowrap;transition:transform .3s cubic-bezier(.2,.9,.25,1),opacity .2s}
 .items.split{justify-content:space-between;padding:0 19px}
@@ -127,7 +187,8 @@ button{cursor:pointer}
 .banner.on{opacity:1;visibility:visible;transform:none}
 .banner .thing,.pane .thing{background:none;padding:0 4px}
 .pane.peek{height:64px;padding:2px 10px}
-.pane.panel{padding:6px 14px}
+.pane.panel,.pane.brief{padding:6px 14px}
+.pane.brief .old{height:34px}
 .home .title{font-size:15px;display:block;margin-bottom:8px}
 .home .fresh{height:62px;background:var(--veil);border-radius:12px;padding:0 6px;margin-bottom:8px}
 .home .old{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;border-radius:10px;color:var(--faint)}
@@ -135,8 +196,14 @@ button{cursor:pointer}
 .home .old+.old{margin-top:4px}
 
 .fire{padding:12px 14px 14px;border-top:1px solid var(--line)}
-.fire .row{display:flex;flex-wrap:wrap;gap:8px}
-.log{margin-top:12px;color:var(--dim);min-height:22px}
+.fire .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fire h3{margin-top:16px}
+.log+h3{margin-top:0}
+.kinds{display:grid;grid-template-columns:96px minmax(0,1fr);gap:7px 10px;align-items:center}
+.kinds>span{font-size:12.5px;color:var(--dim)}
+.kinds .btn{padding:4px 10px}
+@media (max-width:640px){.kinds{grid-template-columns:minmax(0,1fr)}}
+.log{color:var(--dim);min-height:22px;margin-bottom:14px}
 .log b{color:var(--text)}
 .side{padding:16px}
 .block{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
@@ -174,13 +241,13 @@ section.near{margin-top:22px}
 #probe{position:absolute;visibility:hidden;left:-9999px;top:0;white-space:nowrap}
 @media (max-width:980px){.pops{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.trio .card{grid-template-columns:minmax(0,1fr)}.desk .menubar div{display:none}}
-@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;transition-delay:0s!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}}
 </style>
 </head>
 <body>
 <main>
 <h1>收起的岛、浮笺和通知</h1>
-<p class="sub">把鼠标停到岛上看浮笺，滚轮或左右拖动翻页。点下面的按钮，看同一件事在不同设置下出现在哪。这只是预览，应用还没改，内容都是示例。更多点子见<a href="ideas.html" style="color:var(--accent)">十二种通知形式</a>。</p>
+<p class="sub">把鼠标停到岛上看浮笺，滚轮或左右拖动翻页。下面「挨个试」能把每种通知形式演一遍，右边可以自己搭配。这只是预览，应用还没改，内容都是示例。十二种新形式也有<a href="ideas.html" style="color:var(--accent)">单独的小样</a>。</p>
 
 <div class="top">
 <div class="left">
@@ -192,13 +259,20 @@ section.near{margin-top:22px}
 </div>
 <div class="desk" id="desk">
 <div class="menubar"><div><span>文件</span><span>编辑</span><span>显示</span></div><div><span>Wi-Fi</span><span>电池</span></div></div>
-<div class="app"></div>
+<div class="app"><div class="note">浮屿的意思是 <span class="pick">a floating isle</span><br><span id="typed"></span>▍</div><div class="nearby" id="near"></div></div>
+<div class="term" id="term"><button class="tab" id="tab"></button><div class="shell">claude<br>要不要顺手更新文档？<br>▍</div></div>
+<div class="movie" id="movie">全屏看电影中</div><div class="rim" id="rim"></div>
+<div class="locked" id="locked"></div>
 <div class="hang" id="live"><div class="banner" id="banner" role="status"></div></div>
 </div>
 <div class="fire">
+<p class="log" id="log" aria-live="polite"></p>
+<h3>挨个试</h3>
+<div class="kinds" id="kinds"></div>
 <h3>让它发生</h3>
 <div class="row" id="events"></div>
-<p class="log" id="log" aria-live="polite"></p>
+<h3>你正在</h3>
+<div class="row"><div class="seg" data-group="doing"><button data-v="calm">随便看看</button><button data-v="type">打字</button><button data-v="full">全屏看电影</button></div><button class="btn" id="away">离开 40 分钟再回来</button></div>
 </div>
 </div>
 <section class="more near">
@@ -211,7 +285,7 @@ section.near{margin-top:22px}
 <aside class="card side" id="side">
 <div class="block">
 <h3>一键预设</h3>
-<div class="seg full" data-group="preset"><button data-v="quiet">安静</button><button data-v="balanced">平衡</button><button data-v="timely">及时</button></div>
+<div class="seg full" data-group="preset"><button data-v="quiet">安静</button><button data-v="balanced">平衡</button><button data-v="timely">及时</button><button data-v="playful">好玩</button></div>
 <p class="hint" id="presetHint"></p>
 </div>
 <div class="block">
@@ -236,6 +310,14 @@ section.near{margin-top:22px}
 <div id="routes"></div>
 <label class="check"><input type="checkbox" id="paused">暂停提醒，什么都不弹</label>
 </div>
+<div class="block" id="when">
+<h3>什么时候说</h3>
+<label class="check"><input type="checkbox" data-flag="hold">打字时先攒着，停手再说</label>
+<label class="check"><input type="checkbox" data-flag="batch">一串消息攒成一句</label>
+<label class="check"><input type="checkbox" data-flag="brief">离开回来给一份简报</label>
+<label class="check"><input type="checkbox" data-flag="edge">全屏时有急事，屏幕边缘亮一下</label>
+<label class="check"><input type="checkbox" data-flag="tide">批准快到时间，岛里涨水</label>
+</div>
 </aside>
 </div>
 
@@ -251,6 +333,7 @@ section.near{margin-top:22px}
 <tr><th>问题</th><th>我的建议</th><th>为什么</th></tr>
 <tr><td>新用户默认用哪个预设</td><td>平衡</td><td>岛上内容稳定，要你处理的事也不会漏。老用户保持现在的样子。</td></tr>
 <tr><td>消息默认怎么弹</td><td>浮笺弹出</td><td>和平时看的浮笺长一个样，错过了也还在同一个地方找。批准内容可能很长，仍用横幅。</td></tr>
+<tr><td>十六种形式怎么给用户</td><td>先给四个预设，细调再选</td><td>全摊开会挑花眼。右边按「弹出来、看一眼、一直挂着、安静」分好组，每种通知只列合适的。</td></tr>
 <tr><td>固定时怎么提示有事</td><td>小色点</td><td>位置一直留着，亮不亮都不改变岛的宽度。边缘发光更显眼，但桌面亮时不好看清。</td></tr>
 <tr><td>浮笺多高</td><td>一行格子</td><td>现在约 90，一行约 166，两行约 276。两行已经接近展开面板，留给想多放的人。</td></tr>
 <tr><td>错过的通知怎么消失</td><td>看过就清</td><td>在「现在」页停一下再移开就算看过。等你处理的事不会被清掉。</td></tr>
@@ -283,7 +366,10 @@ const ICONS = {"clock":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l
 "scaling":"<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M14 15H9v-5\"/><path d=\"M16 3h5v5\"/><path d=\"M21 3 9 15\"/>",
 "circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>",
 "party-popper":"<path d=\"M5.8 11.3 2 22l10.7-3.79\"/><path d=\"M4 3h.01\"/><path d=\"M22 8h.01\"/><path d=\"M15 2h.01\"/><path d=\"M22 20h.01\"/><path d=\"m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10\"/><path d=\"m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11c-.11.7-.72 1.22-1.43 1.22H17\"/><path d=\"m11 2 .33.82c.34.86-.2 1.82-1.11 1.98C9.52 4.9 9 5.52 9 6.23V7\"/><path d=\"M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z\"/>",
-"activity":"<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\"/>"};
+"activity":"<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\"/>",
+"mail":"<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\"/><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/>",
+"lock":"<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>",
+"languages":"<path d=\"m5 8 6 6\"/><path d=\"m4 14 6-6 2-3\"/><path d=\"M2 5h12\"/><path d=\"M7 2h1\"/><path d=\"m22 22-5-10-5 10\"/><path d=\"M14 18h6\"/>"};
 const icon = (name, tone = '') => `<svg class="${tone}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 const $ = id => document.getElementById(id);
 const LEAF = 456, CELL = 102, GAP = 8, BAR = 36, NOTCH = 190;
@@ -298,23 +384,49 @@ const ITEMS = {
   agenda: ['下个日程', 'calendar', () => '10:30 周会'],
 };
 const EVENTS = {
-  waiting: { name: '会话等你回答', icon: 'hand', tone: 'amber', rank: 3, title: 'General Greeting', body: 'Claude Code 在等你回答', acts: ['去看看'], stays: true },
-  approval: { name: '请求批准', icon: 'shield-alert', tone: 'red', rank: 4, title: '想运行一条命令', body: 'pnpm build，在 Fuyu 里', acts: ['允许', '拒绝'], stays: true, must: true },
+  waiting: { name: '会话等你回答', icon: 'hand', tone: 'amber', rank: 3, title: 'General Greeting', body: 'Claude Code 在等你回答', acts: ['去看看'], stays: true, short: '等你回答' },
+  approval: { name: '请求批准', icon: 'shield-alert', tone: 'red', rank: 4, title: '想运行一条命令', body: 'pnpm build，在 Fuyu 里', acts: ['允许', '拒绝'], stays: true, must: true, short: '等你批准' },
   message: { name: '新消息', icon: 'message-circle', tone: 'blue', rank: 1, title: '小林', body: '晚上八点还开会吗？', acts: ['打开'] },
-  rain: { name: '快下雨了', icon: 'cloud-rain', tone: 'blue', rank: 1, title: '20 分钟后有雨', body: '大约下到 18:00', acts: [] },
-  timer: { name: '计时器到点', icon: 'alarm-clock', tone: 'amber', rank: 2, title: '番茄钟到点了', body: '专注了 25 分钟', acts: ['休息 5 分钟'], must: true },
+  rain: { name: '快下雨了', icon: 'cloud-rain', tone: 'blue', rank: 1, title: '20 分钟后有雨', body: '大约下到 18:00', acts: [], short: '有雨' },
+  timer: { name: '计时器到点', icon: 'alarm-clock', tone: 'amber', rank: 2, title: '番茄钟到点了', body: '专注了 25 分钟', acts: ['休息 5 分钟'], must: true, short: '到点了' },
+  result: { name: '翻译好了', icon: 'languages', tone: 'green', rank: 1, title: '一座漂着的小岛', body: 'a floating isle', short: '译好了', acts: ['复制'] },
   song: { name: '开始放歌', icon: 'music', tone: 'green', rank: 0, title: '夜航', body: '示例歌手', acts: ['暂停'], stays: true },
 };
-const ROUTES = { peek: '浮笺弹出', banner: '弹横幅', panel: '自动展开', line: '收起的岛上一行', glance: '只进浮笺', none: '不提醒' };
+const ROUTES = {
+  peek: '浮笺弹出', banner: '弹横幅', panel: '自动展开',
+  flip: '只翻一格', line: '收起的岛上一行', drop: '水滴', cursor: '跟着鼠标',
+  tag: '挂签', window: '贴在窗口上',
+  jelly: '水母送信', ripple: '涟漪', glance: '只进浮笺', none: '不提醒',
+};
+const SORTS = [['弹出来', ['peek', 'banner', 'panel', 'jelly']], ['看一眼就走', ['flip', 'line', 'drop', 'cursor']], ['一直挂着', ['tag', 'window']], ['安静', ['ripple', 'glance', 'none']]];
+const MESSAGE = ['peek', 'banner', 'panel', 'jelly', 'flip', 'line', 'drop', 'tag', 'ripple', 'glance', 'none'];
+const ALLOWED = {
+  waiting: ['peek', 'banner', 'panel', 'jelly', 'flip', 'line', 'drop', 'tag', 'window', 'ripple', 'glance', 'none'],
+  approval: ['peek', 'banner', 'panel', 'drop', 'tag', 'window'],
+  message: MESSAGE, rain: MESSAGE,
+  timer: ['peek', 'banner', 'panel', 'jelly', 'drop', 'tag'],
+  result: ['cursor', 'peek', 'banner', 'flip', 'line', 'glance', 'none'],
+};
+const FORMS = {
+  ripple: '岛边荡开几圈光，内容在浮笺「现在」里。',
+  jelly: '水母举着信出来，点它看信。不理它，过几秒自己回去。',
+  flip: '岛上只有一格翻过去，过几秒翻回来，宽度不变。',
+  drop: '滴下一颗小水珠，停上去就化开。',
+  tag: '挂在岛下面。点一下或往下拉就能处理，往上推是稍后再说。',
+  window: '标签贴在等你的那个终端窗口上，点标签就过去。',
+  cursor: '出现在鼠标旁边，几秒后消失。这是你刚做的事，不进浮笺。',
+};
+const PEOPLE = [['小林', '晚上八点还开会吗？'], ['项目群', '构建过了'], ['妈妈', '明天回来吃饭吗'], ['摄影群', '周末去拍日出？']];
 const MODES = {
   auto: ['自动', '和现在一样，谁急显示谁，宽度跟着变。'],
   fixed: ['固定', '只显示你选的，宽度不变。有事只亮一个记号，停上去就能看到。'],
   borrow: ['固定，急事借用', '平时固定，有事等你时换几秒再换回来，之后留一个记号。'],
 };
 const PRESETS = {
-  quiet: { hint: '岛上固定，事情都进浮笺。批准和计时器照常弹。', mode: 'fixed', routes: { waiting: 'glance', approval: 'banner', message: 'glance', rain: 'glance', timer: 'peek' } },
-  balanced: { hint: '岛上固定，等你的事借用几秒，消息从岛里滑出浮笺。', mode: 'borrow', routes: { waiting: 'line', approval: 'banner', message: 'peek', rain: 'peek', timer: 'peek' } },
-  timely: { hint: '岛上谁急显示谁，消息直接展开。', mode: 'auto', routes: { waiting: 'peek', approval: 'panel', message: 'panel', rain: 'peek', timer: 'peek' } },
+  quiet: { hint: '岛上固定，事情都进浮笺。批准和计时器照常弹。', mode: 'fixed', routes: { waiting: 'ripple', approval: 'banner', message: 'glance', rain: 'glance', timer: 'peek', result: 'cursor' } },
+  balanced: { hint: '岛上固定，等你的事借用几秒，消息从岛里滑出浮笺。', mode: 'borrow', routes: { waiting: 'line', approval: 'banner', message: 'peek', rain: 'flip', timer: 'peek', result: 'cursor' } },
+  timely: { hint: '岛上谁急显示谁，消息直接展开。', mode: 'auto', routes: { waiting: 'peek', approval: 'panel', message: 'panel', rain: 'peek', timer: 'peek', result: 'cursor' } },
+  playful: { hint: '等你的事挂成小签，消息由水母送来，下雨滴水珠。', mode: 'fixed', routes: { waiting: 'tag', approval: 'tag', message: 'jelly', rain: 'drop', timer: 'jelly', result: 'cursor' } },
 };
 const POPS = {
   peek: ['浮笺弹出', '从岛里滑出一条，看完缩回去。往下滚就接着看完整的浮笺。', '高 108'],
@@ -346,7 +458,8 @@ const S = {
   screen: 'plain', ground: 'color', mark: 'dot', borrow: 5, rows: 1, paused: false,
   mode: 'borrow', routes: { ...PRESETS.balanced.routes }, fixed: ['clock', 'weather', 'memory'],
   pages: [[['weather', 'm'], ['clock', 's'], ['memory', 's']], [['agenda', 'm'], ['todos', 'm']], [['music', 'm'], ['water', 's'], ['countdown', 's']]],
-  page: 1, last: 1, entries: [], queue: [], alert: null, flash: null, open: false, pinned: false, edit: false, seenAt: 0, note: '现在什么事都没有。',
+  page: 1, last: 1, entries: [], queue: [], alert: null, flash: null, open: false, pinned: false, edit: false, seenAt: 0, doing: 'calm', held: [], floats: [], flip: null, cursor: null, trying: '',
+  hold: true, batch: true, brief: true, edge: true, tide: true, note: '现在什么事都没有。',
 };
 let serial = 0, alertTimer, flashTimer, hoverTimer, alertHeld = false;
 
@@ -357,6 +470,10 @@ const routeOf = src => S.routes[src] === 'line' && S.mode === 'fixed' ? 'glance'
 const glanceOn = () => (S.open || S.pinned || S.edit) && !S.alert;
 const sorted = () => [...S.entries].sort((a, b) => EVENTS[b.src].rank - EVENTS[a.src].rank || b.id - a.id);
 const pending = () => sorted().filter(e => e.src !== 'song');
+const hung = e => S.floats.some(f => f.id === e.id);
+const titleOf = e => e.title ?? EVENTS[e.src].title;
+const bodyOf = e => e.body ?? EVENTS[e.src].body;
+const shortOf = e => e.count > 1 ? `${e.count} 条` : e.src === 'message' ? titleOf(e) : EVENTS[e.src].short;
 
 const COLS = { s: 1, m: 2, l: 2 };
 const fitSize = size => size === 'l' && S.rows === 1 ? 'm' : size;
@@ -385,21 +502,25 @@ function reflow() {
   }
 }
 
-function lineFor(mode) {
-  const flash = S.flash && EVENTS[S.flash];
+function lineFor(mode, own) {
+  const flash = S.flash && !(own && S.flip) && EVENTS[S.flash];
   if (mode === 'fixed') return null;
   if (mode === 'borrow') return flash || null;
   if (flash) return flash;
-  const top = sorted().find(e => EVENTS[e.src].stays);
+  const top = sorted().find(e => EVENTS[e.src].stays && !(own && hung(e)));
   return top ? EVENTS[top.src] : null;
 }
-function markFor(mode) {
-  const shown = lineFor(mode);
-  const left = pending().filter(e => EVENTS[e.src] !== shown);
+function markFor(mode, own) {
+  const shown = lineFor(mode, own);
+  const left = pending().filter(e => EVENTS[e.src] !== shown && !(own && hung(e)));
   return left.length ? EVENTS[left[0].src].tone : null;
 }
-function itemsHtml() {
-  const made = S.fixed.map(id => `<span class="item">${icon(ITEMS[id][1])}${ITEMS[id][2]()}</span>`);
+function itemsHtml(own) {
+  const made = S.fixed.map((id, i) => {
+    const inner = icon(ITEMS[id][1]) + ITEMS[id][2]();
+    if (!own || i < S.fixed.length - 1) return `<span class="item">${inner}</span>`;
+    return `<span class="item turner"><span class="pivot"><span class="facet">${inner}</span><span class="facet back"></span></span></span>`;
+  });
   if (S.screen !== 'notch') return made.join('');
   const half = Math.ceil(made.length / 2);
   return `<div>${made.slice(0, half).join('')}</div><div>${made.slice(half).join('')}</div>`;
@@ -414,13 +535,17 @@ class Isle {
   constructor(host) {
     this.root = document.createElement('div');
     this.root.className = 'isle';
-    this.root.innerHTML = '<div class="bar"><div class="items"></div><div class="words"></div><i class="mark"></i></div><div class="body"></div>';
+    this.root.innerHTML = '<div class="bar"><svg class="wave" viewBox="0 0 400 60" preserveAspectRatio="none"><path d="M0 6Q25 0 50 6T100 6T150 6T200 6T250 6T300 6T350 6T400 6V60H0Z" fill="currentColor"/></svg><div class="items"></div><div class="words"></div><i class="mark"></i></div><div class="body"></div>';
     host.append(this.root);
     [this.bar, this.items, this.words, this.mark, this.body] = ['.bar', '.items', '.words', '.mark', '.body'].map(q => this.root.querySelector(q));
   }
-  draw(mode, face) {
-    const notch = S.screen === 'notch', line = lineFor(mode), html = itemsHtml();
-    if (this.items.innerHTML !== html) this.items.innerHTML = html;
+  draw(mode, face, own = false) {
+    const notch = S.screen === 'notch', line = lineFor(mode, own), html = itemsHtml(own);
+    if (this.html !== html) { this.items.innerHTML = html; this.html = html; }
+    const turner = this.items.querySelector('.turner');
+    if (turner && S.flip) { const back = turner.querySelector('.back'); back.className = `facet back t-${EVENTS[S.flip.src].tone}`; back.innerHTML = icon(EVENTS[S.flip.src].icon) + shortOf(S.flip); }
+    if (turner) requestAnimationFrame(() => turner.classList.toggle('on', !!S.flip));
+    this.bar.classList.toggle('tide', S.tide && S.entries.some(e => e.src === 'approval'));
     if (line) this.words.innerHTML = wordsHtml(line);
     this.items.classList.toggle('split', notch);
     this.root.classList.toggle('lined', !!line && !notch);
@@ -436,8 +561,8 @@ class Isle {
       const own = measure(html, 14) + 52;
       width = mode === 'auto' ? (line ? Math.min(340, measure(wordsHtml(line), 7) + 66) : Math.max(120, own)) : Math.max(mode === 'borrow' ? 230 : 130, own);
     }
-    const tone = markFor(mode), dot = tone && S.mark === 'dot';
-    this.mark.className = `mark${dot ? ' on' : ''}${notch ? ' split-mark' : ''} b-${tone || 'blue'}`;
+    const tone = markFor(mode, own), waits = own && S.held.length > 0, dot = tone && S.mark === 'dot';
+    this.mark.className = `mark${dot || waits ? ' on' : ''}${waits ? ' held' : ''}${notch ? ' split-mark' : ''} b-${tone || 'blue'}`;
     this.root.classList.remove('glow-amber', 'glow-red', 'glow-blue');
     if (tone && S.mark === 'glow') this.root.classList.add('glow-' + tone);
     if (face) { width = Math.max(width, face.width); height = BAR + face.height; }
@@ -451,7 +576,7 @@ function thing(entry, most, slim = false) {
   const event = EVENTS[entry.src];
   const acts = event.acts.slice(0, most).map((label, i) => `<button class="act${i === 0 && event.must ? ' main' : ''}" data-act="${label}" data-id="${entry.id}">${label}</button>`).join('');
   const close = event.stays || (slim && event.acts.length) ? '' : `<button class="act bare" data-act="关掉" data-id="${entry.id}" aria-label="关掉">${icon('x')}</button>`;
-  return `<div class="thing${slim ? ' slim' : ''}"><div class="face">${icon(event.icon, 't-' + event.tone)}</div><div class="say"><b>${event.title}</b><span>${event.body}</span></div>${entry.missed && !slim ? '<span class="tag">刚才</span>' : ''}${acts}${close}</div>`;
+  return `<div class="thing${slim ? ' slim' : ''}"><div class="face">${icon(event.icon, 't-' + event.tone)}</div><div class="say"><b>${titleOf(entry)}</b><span>${bodyOf(entry)}</span></div>${entry.missed && !slim ? '<span class="tag">刚才</span>' : ''}${acts}${close}</div>`;
 }
 function nowHtml(height) {
   const all = sorted();
@@ -481,8 +606,9 @@ function pageHtml(items, at) {
   return `<div class="grid" data-page="${at}">${cells.join('') || empty}</div>`;
 }
 
-const FACES = { peek: { width: LEAF, height: 72 }, panel: { width: LEAF, height: 230 } };
+const FACES = { peek: () => ({ width: LEAF, height: 72 }), panel: () => ({ width: LEAF, height: 230 }), brief: () => ({ width: LEAF, height: 46 + Math.min(5, S.entries.length) * 38 }) };
 function popHtml(entry, kind) {
+  if (kind === 'brief') return `<div class="home"><b class="title">你离开了 40 分钟</b>${sorted().slice(0, 5).map(e => `<div class="old">${icon(EVENTS[e.src].icon, 't-' + EVENTS[e.src].tone)}<b>${titleOf(e)}</b><span>${bodyOf(e)}</span></div>`).join('')}</div>`;
   if (kind !== 'panel') return thing(entry, 2);
   const [title, rows] = HOMES[entry.src], event = EVENTS[entry.src];
   return `<div class="home"><b class="title">${title}</b><div class="fresh">${thing(entry, 2)}</div>${rows.map(([a, b]) => `<div class="old">${icon(event.icon)}<b>${a}</b><span>${b}</span></div>`).join('')}</div>`;
@@ -500,7 +626,9 @@ live.root.setAttribute('role', 'group');
 live.root.setAttribute('aria-label', '岛，按回车看浮笺');
 live.body.innerHTML = '<div class="track"></div><div class="pane"></div><div class="dots"></div>';
 const [track, pane, dots] = live.body.children;
-$('live').append($('banner'));
+const float = document.createElement('div');
+float.className = 'float';
+$('live').append(float, $('banner'));
 
 const trio = Object.entries(MODES).map(([mode, [name, words]]) => {
   const card = document.createElement('div');
@@ -528,6 +656,46 @@ const put = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html;
 const pressed = (el, on) => el.setAttribute('aria-pressed', String(on));
 const presetNow = () => Object.keys(PRESETS).find(k => PRESETS[k].mode === S.mode && Object.entries(PRESETS[k].routes).every(([a, b]) => S.routes[a] === b));
 
+const JELLY = '<svg viewBox="0 0 64 48"><g fill="#ffcd3c">' + [18, 27.3, 36.7, 46].map(x => `<circle cx="${x}" cy="39" r="6.6"/>`).join('') + '<path d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H10.4C7.4 36 5 33.5 5 30.5Z"/></g><g fill="#1d1b22"><ellipse cx="24" cy="25" rx="2.6" ry="3.6"/><ellipse cx="40" cy="25" rx="2.6" ry="3.6"/></g><g fill="#ff8fa0"><ellipse cx="17.6" cy="31.5" rx="3" ry="1.8"/><ellipse cx="46.4" cy="31.5" rx="3" ry="1.8"/></g></svg>';
+const ARROW = '<svg class="arrow" viewBox="0 0 18 22"><path d="M2 1v16l4.4-4 2.9 6.8 2.8-1.2-2.8-6.6H15z" fill="#111" stroke="#fff" stroke-width="1.4"/></svg>';
+const nodes = new Map();
+function floatHtml(e) {
+  const event = EVENTS[e.src];
+  if (e.form === 'jelly') return `${JELLY}<span class="letter">${icon('mail')}</span>`;
+  if (e.form === 'drop') return thing(e, 2);
+  return `<i class="string"></i><div class="label">${e.pulled ? `${thing({ ...e, missed: false }, 2)}<button class="act" data-later="${e.id}">稍后</button>` : `${icon(event.icon, 't-' + event.tone)}${shortOf(e)}`}</div>`;
+}
+function drawFloats(top, covered) {
+  const shown = S.floats.filter(e => e.form !== 'window');
+  float.style.top = top + 'px';
+  float.classList.toggle('off', covered);
+  float.inert = covered;
+  for (const [id, el] of nodes) if (!shown.some(e => e.id === id)) { el.remove(); nodes.delete(id); }
+  shown.forEach(e => {
+    let el = nodes.get(e.id);
+    if (!el) {
+      el = document.createElement(e.form === 'jelly' ? 'button' : 'div');
+      el.className = { jelly: 'jelly', drop: 'bead', tag: 'hangtag' }[e.form];
+      el.dataset.float = e.id;
+      if (e.form === 'jelly') el.setAttribute('aria-label', `水母送来的信：${titleOf(e)}`);
+      else el.tabIndex = 0;
+      nodes.set(e.id, el);
+      float.append(el);
+    }
+    el.classList.toggle('pulled', !!e.pulled);
+    put(el, floatHtml(e));
+  });
+  const stuck = S.floats.find(e => e.form === 'window');
+  $('term').classList.toggle('wanted', !!stuck);
+  $('tab').tabIndex = stuck ? 0 : -1;
+  if (stuck) { put($('tab'), icon(EVENTS[stuck.src].icon) + EVENTS[stuck.src].short); $('tab').dataset.id = stuck.id; }
+  if (S.cursor) put($('near'), `${ARROW}<span class="chip">${icon('circle-check')}${titleOf(S.cursor)}</span>`);
+  $('near').classList.toggle('on', !!S.cursor);
+  document.querySelector('.pick').classList.toggle('on', !!S.cursor);
+  $('movie').classList.toggle('on', S.doing === 'full');
+  $('live').style.visibility = S.doing === 'full' ? 'hidden' : '';
+}
+
 function render() {
   const area = S.rows * CELL + (S.rows - 1) * GAP;
   const on = glanceOn(), panel = !!FACES[S.alert?.kind];
@@ -541,12 +709,13 @@ function render() {
   put(dots, ['现在', ...S.pages.map((_, i) => `第 ${i + 1} 页`)].map((name, i) => `<button data-to="${i}" aria-label="${name}"${i === S.page ? ' aria-current="true"' : ''}${i === 0 && pending().length && S.page !== 0 ? ' class="urgent"' : ''}></button>`).join(''));
   live.body.classList.toggle('on', on || panel);
   live.body.classList.toggle('editing', S.edit);
-  live.draw(S.mode, panel ? FACES[S.alert.kind] : on ? { width: LEAF, height: area + 28 } : null);
+  live.draw(S.mode, panel ? FACES[S.alert.kind]() : on ? { width: LEAF, height: area + 28 } : null, true);
   if (on || panel) plain(live);
   const banner = S.alert?.kind === 'banner';
   if (banner) put($('banner'), thing(S.alert, 2));
   $('banner').classList.toggle('on', banner);
   $('banner').style.top = live.height + 8 + 'px';
+  drawFloats(live.height + (banner ? 76 : 0), on || panel);
   trio.forEach(({ mode, card, isle }) => {
     isle.draw(mode);
     card.classList.toggle('picked', S.mode === mode);
@@ -555,14 +724,14 @@ function render() {
     button.textContent = S.mode === mode ? '正在用' : '用这种';
   });
   pops.forEach(({ kind, card, isle }) => {
-    isle.draw('fixed', FACES[kind]);
+    isle.draw('fixed', FACES[kind]?.());
     plain(isle);
     const button = card.querySelector('.btn'), used = S.routes.message === kind;
     card.classList.toggle('picked', used);
     pressed(button, used);
     button.textContent = used ? '新消息正在用' : '新消息用这种';
   });
-  const values = { screen: S.screen, ground: S.ground, mode: S.mode, mark: S.mark, borrow: S.borrow, rows: S.rows, preset: presetNow() };
+  const values = { screen: S.screen, ground: S.ground, mode: S.mode, mark: S.mark, borrow: S.borrow, rows: S.rows, doing: S.doing, preset: presetNow() };
   document.querySelectorAll('.seg button').forEach(b => pressed(b, String(values[b.parentNode.dataset.group]) === b.dataset.v));
   document.querySelectorAll('.desk').forEach(d => d.classList.toggle('light', S.ground === 'light'));
   $('presetHint').textContent = presetNow() ? PRESETS[presetNow()].hint : '已经改成你自己的搭配。';
@@ -576,15 +745,32 @@ function render() {
   $('paused').checked = S.paused;
   document.querySelectorAll('#fixed .btn').forEach(b => pressed(b, S.fixed.includes(b.dataset.id)));
   document.querySelectorAll('#routes select').forEach(s => { s.querySelector('[value=line]')?.toggleAttribute('disabled', S.mode === 'fixed'); s.value = routeOf(s.dataset.src); });
+  document.querySelectorAll('[data-flag]').forEach(box => { box.checked = S[box.dataset.flag]; });
+  document.querySelectorAll('#kinds .btn').forEach(b => pressed(b, S.trying === b.dataset.try));
   const playing = S.entries.some(e => e.src === 'song');
   $('events').querySelector('[data-src=song] span').textContent = playing ? '停止放歌' : '开始放歌';
   $('log').innerHTML = S.note;
 }
 
 const say = (name, words) => { S.note = `<b>${name}</b>：${words}`; };
-function add(src, missed) {
-  if (EVENTS[src].stays) S.entries = S.entries.filter(e => e.src !== src);
-  S.entries.push({ id: ++serial, src, missed });
+let samples = 0;
+function make(src) {
+  const one = { id: ++serial, src };
+  if (src === 'message') { const [who, words] = PEOPLE[samples++ % PEOPLE.length]; Object.assign(one, { title: who, body: words, who: [who], count: 1 }); }
+  return one;
+}
+function merge(target, one) {
+  target.who = [...new Set([...one.who, ...target.who])];
+  target.count += one.count;
+  target.title = `${target.count} 条新消息`;
+  target.body = `来自${target.who.join('、')}`;
+}
+function add(given, missed) {
+  const one = { ...(typeof given === 'string' ? make(given) : given), missed };
+  delete one.kind; delete one.form; delete one.pulled;
+  if (EVENTS[one.src].stays) S.entries = S.entries.filter(e => e.src !== one.src);
+  const same = S.batch && one.src === 'message' && S.entries.find(e => e.src === 'message');
+  if (same) merge(same, one); else S.entries.push(one);
 }
 function flash(src) {
   clearTimeout(flashTimer);
@@ -602,11 +788,12 @@ function waitAlert() {
   if (!current || current.src === 'approval' || alertHeld) return;
   alertTimer = setTimeout(() => {
     const event = EVENTS[current.src];
-    if (!event.stays) add(current.src, true);
-    say(event.name, '没点它，已收进浮笺第一页「现在」。');
+    if (!event.stays) add(current, true);
+    if (current.kind === 'brief') say('回来简报', '看过就收起。等你处理的还在，岛上留个小色点。');
+    else say(event.name, '没点它，已收进浮笺第一页「现在」。');
     nextAlert();
     render();
-  }, current.kind === 'panel' ? 8000 : 6000);
+  }, current.kind === 'panel' || current.kind === 'brief' ? 8000 : 6000);
 }
 function fire(src) {
   const event = EVENTS[src];
@@ -615,31 +802,163 @@ function fire(src) {
     else { add('song'); say(event.name, S.mode === 'auto' ? '不算通知。岛上那行没别的事时显示歌名，浮笺「现在」里也有。' : '不算通知，不动收起的岛，只在浮笺「现在」里出现。'); }
     return render();
   }
-  const route = S.paused ? 'glance' : routeOf(src);
+  const route = S.paused ? 'glance' : routeOf(src), one = make(src);
   if (route === 'none') { say(event.name, '设成了不提醒，只在插件自己的页面里看得到。'); return render(); }
+  if (S.doing === 'full') {
+    add(one, !event.stays);
+    const lit = S.edge && !S.paused && (event.stays || event.must);
+    if (lit) shine();
+    say(event.name, lit ? '岛藏着，屏幕顶边亮一下。退出全屏再处理。' : '全屏时不打扰，退出后在浮笺「现在」里看。');
+    return render();
+  }
+  if (S.doing === 'type' && S.hold && !event.must && src !== 'result' && !S.paused) {
+    const same = S.batch && src === 'message' && S.held.find(e => e.src === 'message');
+    if (same) merge(same, one); else S.held.push(one);
+    say(event.name, '你在打字，先攒着。岛上只亮一个空心圈，停手后再说。');
+    return render();
+  }
   if (glanceOn()) {
-    add(src, !event.stays);
+    add(one, !event.stays);
     S.page = 0;
     say(event.name, '浮笺正开着，直接翻到「现在」，不再另外弹。');
     return render();
   }
-  if (event.stays) add(src);
-  if (!S.paused && (route === 'line' || event.stays)) flash(src);
+  deliver(one, route);
+  render();
+}
+function deliver(one, route) {
+  const { src } = one, event = EVENTS[src];
+  const same = S.batch && src === 'message' && [S.alert, ...S.queue, ...S.floats, S.flip].find(e => e?.src === 'message' && (e.kind || e.form || 'flip') === route);
+  if (same) {
+    merge(same, one);
+    if (same === S.alert) waitAlert();
+    if (same.form) expire(same);
+    say('攒成一句', `前面那条还在，合成「${same.title}」，不再多弹一次。`);
+    return;
+  }
+  if (event.stays) add(one);
+  if (!S.paused && (route === 'line' || (event.stays && !FORMS[route]))) flash(src);
   if (POPS[route]) {
-    if (!(S.alert?.src === src || S.queue.some(q => q.src === src))) S.queue.push({ id: S.entries.find(e => e.src === src)?.id ?? ++serial, src, kind: route });
-    say(event.name, src === 'approval' ? `${ROUTES[route]}，一直留到你回答。` : `${ROUTES[route]}。不管它，过几秒会收进浮笺「现在」。`);
+    if (!event.stays || !(S.alert?.src === src || S.queue.some(q => q.src === src))) S.queue.push({ ...one, kind: route });
+    say(event.name, src === 'approval' ? `${ROUTES[route]}，一直留到你回答。${S.tide ? '岛里的水涨满就是快到时间了。' : ''}` : `${ROUTES[route]}。不管它，过几秒会收进浮笺「现在」。`);
     if (!S.alert) nextAlert();
+  } else if (route === 'flip') {
+    if (S.flip && !EVENTS[S.flip.src].stays) add(S.flip, true);
+    S.flip = one;
+    clearTimeout(flipTimer);
+    flipTimer = setTimeout(() => { if (S.flip === one) { S.flip = null; if (!event.stays) { add(one, true); say(event.name, '翻回来了，已收进浮笺「现在」，岛上留个小色点。'); } render(); } }, S.borrow * 1000);
+    say(event.name, FORMS.flip);
+  } else if (route === 'cursor') {
+    S.cursor = one;
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(() => { S.cursor = null; render(); }, 4000);
+    say(event.name, FORMS.cursor);
+  } else if (route === 'ripple') {
+    if (!event.stays) add(one, true);
+    ripple(event.tone);
+    say(event.name, FORMS.ripple);
+  } else if (FORMS[route]) {
+    if (event.stays) S.floats = S.floats.filter(f => f.src !== src);
+    const made = { ...one, form: route };
+    S.floats.push(made);
+    if (S.floats.length > 4) { const old = S.floats.shift(); if (!EVENTS[old.src].stays) add(old, true); }
+    if (route === 'jelly' || (route === 'drop' && !event.stays)) expire(made);
+    say(event.name, FORMS[route]);
   } else {
-    if (!event.stays) add(src, true);
+    if (!event.stays) add(one, true);
     const mark = S.mark === 'none' ? '岛上不提示' : S.mark === 'dot' ? '岛上亮小色点' : '岛的边缘发光';
     say(event.name, S.paused ? `提醒暂停中，只进浮笺「现在」，${mark}。` : route === 'line' ? `在岛上显示${S.mode === 'borrow' ? ` ${S.borrow} 秒再换回来` : '一行'}，同时进浮笺「现在」。` : `只进浮笺「现在」。${S.mode === 'auto' && event.stays ? '自动方式下岛上那行也会显示。' : mark + '。'}`);
   }
+}
+let flipTimer, cursorTimer, tryTimers = [], typeTimer;
+function expire(made) {
+  clearTimeout(made.timer);
+  made.timer = setTimeout(() => {
+    if (!S.floats.includes(made)) return;
+    if (nodes.get(made.id)?.matches(':hover,:focus-within')) return expire(made);
+    S.floats = S.floats.filter(f => f !== made);
+    if (!EVENTS[made.src].stays) add(made, true);
+    render();
+  }, 8000);
+}
+function ripple(tone) {
+  const color = { amber: '#ffd166', red: '#ff7a7a', blue: '#74d6ff', green: '#3ae489' }[tone];
+  const width = live.root.offsetWidth, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  [0, 1, 2].forEach(i => {
+    const ring = document.createElement('div');
+    ring.className = 'ripple';
+    ring.style.color = color;
+    $('live').prepend(ring);
+    ring.animate([{ width: width + 'px', height: '38px', opacity: 1 }, { width: width + 130 + 'px', height: '104px', opacity: 0 }], { duration: still ? 1 : 1500, delay: still ? 0 : i * 330, easing: 'ease-out', fill: 'both' }).finished.then(() => ring.remove());
+  });
+}
+function shine() { $('rim').classList.remove('on'); void $('rim').offsetWidth; $('rim').classList.add('on'); }
+function setDoing(next) {
+  const before = S.doing;
+  clearInterval(typeTimer);
+  S.doing = next;
+  if (before === 'type' && next !== 'type') {
+    const held = S.held;
+    S.held = [];
+    if (held.length && next === 'calm') { held.forEach(one => deliver(one, S.paused ? 'glance' : routeOf(one.src))); S.note = `<b>停手了</b>：刚才攒的 ${held.length} 件现在出来。`; }
+    else held.forEach(one => add(one, !EVENTS[one.src].stays));
+  }
+  if (before === 'full') {
+    $('rim').classList.remove('on');
+    const wait = S.entries.find(e => e.src === 'approval');
+    if (wait) deliver(wait, routeOf('approval'));
+  }
+  if (next === 'type') {
+    const words = '周会记录：先把固定模式做完，再做浮笺翻页，通知形式挑几种默认打开。';
+    let at = 0;
+    S.note = '<b>打字中</b>：这时点「新消息」，它会先攒着。大约 6 秒后停手。';
+    typeTimer = setInterval(() => {
+      at += 1;
+      $('typed').textContent = words.slice(0, at);
+      if (at >= words.length + 10) { setDoing('calm'); render(); }
+    }, 130);
+  }
+}
+function goAway() {
+  stopAll();
+  put($('locked'), `${icon('lock')}<b>${clock()}</b>你不在`);
+  $('locked').classList.add('on');
+  tryTimers.push(setTimeout(() => {
+    $('locked').classList.remove('on');
+    ['waiting', 'message', 'message', 'rain'].forEach(src => add(src, !EVENTS[src].stays));
+    if (S.brief) { S.queue.push({ id: ++serial, src: 'waiting', kind: 'brief' }); nextAlert(); say('回来简报', '离开时发生的事一次说清。点它或往下滚，去浮笺「现在」处理。'); }
+    else say('回来了', '不给简报，只在岛上亮小色点，内容在浮笺「现在」里。');
+    render();
+  }, 1500));
   render();
 }
+function stopAll() {
+  [alertTimer, flashTimer, flipTimer, cursorTimer, ...tryTimers].forEach(clearTimeout);
+  clearInterval(typeTimer);
+  tryTimers = [];
+  S.floats.forEach(f => clearTimeout(f.timer));
+  $('rim').classList.remove('on');
+  $('locked').classList.remove('on');
+  $('typed').textContent = '';
+  samples = 0;
+  alertHeld = false;
+  Object.assign(S, { entries: [], queue: [], alert: null, flash: null, floats: [], held: [], flip: null, cursor: null, doing: 'calm', trying: '', note: '现在什么事都没有。' });
+}
+const soon = (ms, run) => tryTimers.push(setTimeout(run, ms));
+const use = (routes, ...events) => () => { Object.assign(S.routes, routes); events.forEach((src, i) => i ? soon(i * 450, () => fire(src)) : fire(src)); };
+const TRIES = [
+  ['余光里知道', { ripple: ['涟漪', use({ message: 'ripple' }, 'message')], jelly: ['水母送信', use({ message: 'jelly' }, 'message')], edge: ['屏幕边缘亮一下', () => { S.edge = true; setDoing('full'); soon(700, () => fire('approval')); }] }],
+  ['看一眼就走', { flip: ['只翻一格', use({ message: 'flip' }, 'message')], drop: ['水滴', use({ message: 'drop', rain: 'drop' }, 'message', 'rain')], cursor: ['跟着鼠标', use({ result: 'cursor' }, 'result')], line: ['岛上一行', () => { if (S.mode === 'fixed') S.mode = 'borrow'; use({ waiting: 'line' }, 'waiting')(); }] }],
+  ['弹出来', { peek: ['浮笺弹出', use({ message: 'peek' }, 'message')], banner: ['弹横幅', use({ message: 'banner' }, 'message')], panel: ['自动展开', use({ message: 'panel' }, 'message')] }],
+  ['一直挂着等你', { tag: ['挂签', use({ waiting: 'tag', approval: 'tag' }, 'approval', 'waiting')], tide: ['涨水', () => { S.tide = true; use({ approval: 'banner' }, 'approval')(); }], window: ['贴在窗口上', use({ waiting: 'window' }, 'waiting')] }],
+  ['挑个好时候', { hold: ['等你停手', () => { S.hold = true; S.routes.message = 'peek'; setDoing('type'); soon(1200, () => fire('message')); }], batch: ['攒成一句', () => { S.batch = true; use({ message: 'peek' }, 'message', 'message', 'message', 'message')(); }], brief: ['回来简报', () => { S.brief = true; goAway(); }] }],
+];
 function answer(id, label) {
-  const at = S.alert?.id === id ? S.alert : S.entries.find(e => e.id === id);
+  const at = [S.alert, ...S.entries, ...S.floats, S.flip].find(e => e?.id === id);
   if (!at) return;
   S.entries = S.entries.filter(e => e.id !== id);
+  S.floats = S.floats.filter(f => f.id !== id);
+  if (S.flip?.id === id) S.flip = null;
   if (S.flash === at.src) S.flash = null;
   if (S.alert?.id === id) { alertHeld = false; nextAlert(); }
   say(EVENTS[at.src].name, `你点了「${label}」，处理完就从所有地方消失。`);
@@ -662,9 +981,25 @@ function closeGlance() {
   }
   render();
 }
+function pull(id) {
+  const tag = S.floats.find(f => f.id === id);
+  if (!tag) return;
+  const open = !tag.pulled;
+  S.floats.forEach(f => { f.pulled = false; });
+  tag.pulled = open;
+  render();
+}
+function later(id) {
+  const tag = S.floats.find(f => f.id === id);
+  if (!tag) return;
+  S.floats = S.floats.filter(f => f !== tag);
+  if (!EVENTS[tag.src].stays) add(tag, true);
+  say(EVENTS[tag.src].name, '稍后再说。签收起来了，还在浮笺「现在」里。');
+  render();
+}
 function unfold() {
   const held = [S.alert, ...S.queue];
-  held.forEach(a => { if (!EVENTS[a.src].stays) add(a.src, true); });
+  held.forEach(a => { if (!EVENTS[a.src].stays) add(a, true); });
   clearTimeout(alertTimer);
   Object.assign(S, { alert: null, queue: [], open: true, page: 0, seenAt: Date.now() });
   alertHeld = false;
@@ -708,6 +1043,16 @@ addEventListener('pointerup', e => { if (swipe !== null && glanceOn() && Math.ab
 $('live').addEventListener('click', e => {
   const button = e.target.closest('button');
   if (!button) { if (e.target.closest('.isle')) { if (S.alert?.kind === 'peek') unfold(); else openGlance(); } return; }
+  if (button.dataset.later) return later(Number(button.dataset.later));
+  if (button.dataset.float) {
+    const letter = S.floats.find(f => f.id === Number(button.dataset.float));
+    S.floats = S.floats.filter(f => f !== letter);
+    clearTimeout(letter.timer);
+    S.queue.unshift({ ...letter, form: undefined, kind: 'peek' });
+    if (!S.alert) nextAlert();
+    say(EVENTS[letter.src].name, '信打开了，和浮笺弹出是同一张卡。');
+    return render();
+  }
   const { act, id, to, kill, grow } = button.dataset, items = S.pages[S.page - 1];
   if (act) answer(Number(id), act);
   else if (to !== undefined) turn(Number(to));
@@ -724,6 +1069,28 @@ $('live').addEventListener('click', e => {
   el.addEventListener('mouseenter', () => { alertHeld = true; clearTimeout(alertTimer); });
   el.addEventListener('mouseleave', () => { alertHeld = false; waitAlert(); });
 });
+let tugged = null;
+float.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.hangtag');
+  if (!el || e.target.closest('button')) return;
+  tugged = { el, id: Number(el.dataset.float), y: e.clientY, base: el.querySelector('.string').offsetHeight };
+  el.setPointerCapture(e.pointerId);
+});
+float.addEventListener('pointermove', e => {
+  if (tugged) tugged.el.querySelector('.string').style.height = Math.max(4, Math.min(90, tugged.base + e.clientY - tugged.y)) + 'px';
+});
+float.addEventListener('pointerup', e => {
+  if (!tugged) return;
+  const { el, id, y } = tugged, moved = e.clientY - y;
+  tugged = null;
+  el.querySelector('.string').style.height = '';
+  if (moved < -12) later(id); else pull(id);
+});
+float.addEventListener('pointercancel', () => { if (tugged) tugged.el.querySelector('.string').style.height = ''; tugged = null; });
+float.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.classList.contains('hangtag')) pull(Number(e.target.dataset.float));
+});
+$('tab').onclick = () => { answer(Number($('tab').dataset.id), '标签'); S.note = '<b>会话等你回答</b>：直接跳到那个终端，标签撕掉。'; render(); };
 let dragged = null;
 track.addEventListener('dragstart', e => { const cell = e.target.closest('.cell'); dragged = S.edit && cell ? Number(cell.dataset.cell) : null; e.dataTransfer.setData('text/plain', 'cell'); });
 track.addEventListener('dragover', e => { if (dragged !== null) e.preventDefault(); });
@@ -741,7 +1108,8 @@ track.addEventListener('drop', e => {
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
   const value = e.target.closest('button')?.dataset.v, group = seg.dataset.group;
   if (!value) return;
-  if (group === 'preset') { S.mode = PRESETS[value].mode; S.routes = { ...PRESETS[value].routes }; }
+  if (group === 'doing') { if (value === S.doing) return; S.trying = ''; setDoing(value); if (value === 'full') S.note = '<b>全屏中</b>：岛藏起来了。这时点「请求批准」和「新消息」比一比。'; }
+  else if (group === 'preset') { S.mode = PRESETS[value].mode; S.routes = { ...PRESETS[value].routes }; }
   else S[group] = group === 'rows' || group === 'borrow' ? Number(value) : value;
   if (group === 'rows') reflow();
   render();
@@ -750,7 +1118,7 @@ $('events').innerHTML = Object.entries(EVENTS).map(([src, e]) => `<button class=
 $('events').addEventListener('click', e => {
   const button = e.target.closest('button');
   if (!button) return;
-  if (button.id === 'clear') { clearTimeout(alertTimer); Object.assign(S, { entries: [], queue: [], alert: null, flash: null, note: '现在什么事都没有。' }); render(); }
+  if (button.id === 'clear') { stopAll(); render(); }
   else fire(button.dataset.src);
 });
 $('fixed').innerHTML = Object.entries(ITEMS).map(([id, [name]]) => `<button class="btn" data-id="${id}">${name}</button>`).join('');
@@ -762,11 +1130,25 @@ $('fixed').addEventListener('click', e => {
   else S.note = '最多放四样，再多就挡住菜单栏了。';
   render();
 });
-$('routes').innerHTML = Object.entries(EVENTS).filter(([src]) => src !== 'song').map(([src, e]) => `<label class="route"><span>${e.name}</span><select data-src="${src}">${Object.entries(ROUTES).filter(([k]) => !e.must || POPS[k]).map(([k, name]) => `<option value="${k}">${name}</option>`).join('')}</select></label>`).join('') + '<p class="hint">批准和计时器一定会弹，免得漏掉。</p>';
+$('routes').innerHTML = Object.entries(ALLOWED).map(([src, allowed]) => `<label class="route"><span>${EVENTS[src].name}</span><select data-src="${src}">${SORTS.map(([sort, kinds]) => [sort, kinds.filter(k => allowed.includes(k))]).filter(([, kinds]) => kinds.length).map(([sort, kinds]) => `<optgroup label="${sort}">${kinds.map(k => `<option value="${k}">${ROUTES[k]}</option>`).join('')}</optgroup>`).join('')}</select></label>`).join('') + '<p class="hint">批准和计时器一定看得到，所以没有安静的选项。</p>';
+$('kinds').innerHTML = TRIES.map(([sort, tries]) => `<span>${sort}</span><div class="chips">${Object.entries(tries).map(([id, [name]]) => `<button class="btn" data-try="${id}">${name}</button>`).join('')}</div>`).join('');
+const RUNS = Object.assign({}, ...TRIES.map(([, tries]) => tries));
+$('kinds').addEventListener('click', e => {
+  const id = e.target.closest('button')?.dataset.try;
+  if (!id) return;
+  stopAll();
+  Object.assign(S, { pinned: false, edit: false, open: false, paused: false });
+  render();
+  RUNS[id][1]();
+  S.trying = id;
+  render();
+});
+$('when').addEventListener('change', e => { S[e.target.dataset.flag] = e.target.checked; render(); });
+$('away').onclick = goAway;
 $('routes').addEventListener('change', e => { S.routes[e.target.dataset.src] = e.target.value; render(); });
 $('paused').onchange = e => { S.paused = e.target.checked; render(); };
 $('pin').onclick = () => { S.pinned = !S.pinned; render(); };
-$('edit').onclick = () => { S.edit = !S.edit; if (S.edit) { S.page = S.page || S.last; S.alert = null; S.queue = []; clearTimeout(alertTimer); } render(); };
+$('edit').onclick = () => { S.edit = !S.edit; if (S.edit) { S.page = S.page || S.last; stopAll(); } render(); };
 $('addPage').onclick = () => { S.pages.push([]); S.page = S.last = S.pages.length; S.edit = true; S.alert = null; render(); };
 $('dropPage').onclick = () => { S.pages.splice(S.page - 1, 1); S.page = S.last = Math.max(1, S.page - 1); render(); };
 $('widgets').innerHTML = Object.entries(WIDGETS).map(([id, [name, mark]]) => `<button class="btn" data-id="${id}">${icon(mark)}${name}</button>`).join('');
