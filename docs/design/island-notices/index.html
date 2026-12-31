@@ -126,7 +126,13 @@ button{cursor:pointer}
 .banner{position:absolute;top:0;left:50%;width:400px;margin-left:-200px;background:#030303;border-radius:18px;padding:10px;height:68px;color:#f8f6f0;opacity:0;visibility:hidden;transform:translateY(-14px) scale(.96);transition:opacity .2s,transform .3s cubic-bezier(.2,.9,.25,1),visibility .2s;box-shadow:0 10px 28px rgba(0,0,0,.35)}
 .banner.on{opacity:1;visibility:visible;transform:none}
 .banner .thing,.pane .thing{background:none;padding:0 4px}
-.pane{height:64px;padding:2px 10px}
+.pane.peek{height:64px;padding:2px 10px}
+.pane.panel{padding:6px 14px}
+.home .title{font-size:15px;display:block;margin-bottom:8px}
+.home .fresh{height:62px;background:var(--veil);border-radius:12px;padding:0 6px;margin-bottom:8px}
+.home .old{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;border-radius:10px;color:var(--faint)}
+.home .old b{color:var(--ink);font-weight:500}
+.home .old+.old{margin-top:4px}
 
 .fire{padding:12px 14px 14px;border-top:1px solid var(--line)}
 .fire .row{display:flex;flex-wrap:wrap;gap:8px}
@@ -153,13 +159,20 @@ section.near{margin-top:22px}
 .trio .text{padding:12px 14px 14px}
 .trio .text p{color:var(--dim);margin:2px 0 10px}
 .trio .card.picked{border-color:var(--accent)}
+.pops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+.pops .card{overflow:hidden}
+.pops .desk{height:250px}
+.pops .text{padding:12px 14px 14px}
+.pops .text p{color:var(--dim);margin:2px 0 10px;min-height:44px}
+.pops .picked{border-color:var(--accent)}
+.size{margin-left:8px;font-weight:400;color:var(--dim)}
 .asks{margin-top:14px;width:100%;border-collapse:collapse}
 .asks th,.asks td{text-align:left;padding:10px 14px;border-top:1px solid var(--line);vertical-align:top}
 .asks tr:first-child th{border-top:0}
 .asks th{font-size:12.5px;color:var(--dim);font-weight:600}
 .scroll{overflow-x:auto}
 #probe{position:absolute;visibility:hidden;left:-9999px;top:0;white-space:nowrap}
-@media (max-width:980px){.top{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:980px){.pops{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.trio .card{grid-template-columns:minmax(0,1fr)}.desk .menubar div{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;transition-delay:0s!important}}
 </style>
@@ -227,10 +240,17 @@ section.near{margin-top:22px}
 </div>
 
 <section class="more">
+<h2>同一条通知，三种弹法</h2>
+<p class="sub" style="margin-bottom:0">想看它怎么出来，选好后点上面的「新消息」。</p>
+<div class="pops" id="pops"></div>
+</section>
+
+<section class="more">
 <h2>想请你定的</h2>
 <div class="card scroll" style="margin-top:14px"><table class="asks" style="margin:0">
 <tr><th>问题</th><th>我的建议</th><th>为什么</th></tr>
 <tr><td>新用户默认用哪个预设</td><td>平衡</td><td>岛上内容稳定，要你处理的事也不会漏。老用户保持现在的样子。</td></tr>
+<tr><td>消息默认怎么弹</td><td>浮笺弹出</td><td>和平时看的浮笺长一个样，错过了也还在同一个地方找。批准内容可能很长，仍用横幅。</td></tr>
 <tr><td>固定时怎么提示有事</td><td>小色点</td><td>位置一直留着，亮不亮都不改变岛的宽度。边缘发光更显眼，但桌面亮时不好看清。</td></tr>
 <tr><td>浮笺多高</td><td>一行格子</td><td>现在约 90，一行约 166，两行约 276。两行已经接近展开面板，留给想多放的人。</td></tr>
 <tr><td>错过的通知怎么消失</td><td>看过就清</td><td>在「现在」页停一下再移开就算看过。等你处理的事不会被清掉。</td></tr>
@@ -285,16 +305,28 @@ const EVENTS = {
   timer: { name: '计时器到点', icon: 'alarm-clock', tone: 'amber', rank: 2, title: '番茄钟到点了', body: '专注了 25 分钟', acts: ['休息 5 分钟'], must: true },
   song: { name: '开始放歌', icon: 'music', tone: 'green', rank: 0, title: '夜航', body: '示例歌手', acts: ['暂停'], stays: true },
 };
-const ROUTES = { banner: '弹横幅', panel: '自动展开', line: '收起的岛上一行', glance: '只进浮笺', none: '不提醒' };
+const ROUTES = { peek: '浮笺弹出', banner: '弹横幅', panel: '自动展开', line: '收起的岛上一行', glance: '只进浮笺', none: '不提醒' };
 const MODES = {
   auto: ['自动', '和现在一样，谁急显示谁，宽度跟着变。'],
   fixed: ['固定', '只显示你选的，宽度不变。有事只亮一个记号，停上去就能看到。'],
   borrow: ['固定，急事借用', '平时固定，有事等你时换几秒再换回来，之后留一个记号。'],
 };
 const PRESETS = {
-  quiet: { hint: '岛上固定，事情都进浮笺。批准和计时器照常弹。', mode: 'fixed', routes: { waiting: 'glance', approval: 'banner', message: 'glance', rain: 'glance', timer: 'banner' } },
-  balanced: { hint: '岛上固定，等你的事借用几秒，消息弹横幅。', mode: 'borrow', routes: { waiting: 'line', approval: 'banner', message: 'banner', rain: 'banner', timer: 'banner' } },
-  timely: { hint: '岛上谁急显示谁，消息直接展开。', mode: 'auto', routes: { waiting: 'banner', approval: 'panel', message: 'panel', rain: 'banner', timer: 'banner' } },
+  quiet: { hint: '岛上固定，事情都进浮笺。批准和计时器照常弹。', mode: 'fixed', routes: { waiting: 'glance', approval: 'banner', message: 'glance', rain: 'glance', timer: 'peek' } },
+  balanced: { hint: '岛上固定，等你的事借用几秒，消息从岛里滑出浮笺。', mode: 'borrow', routes: { waiting: 'line', approval: 'banner', message: 'peek', rain: 'peek', timer: 'peek' } },
+  timely: { hint: '岛上谁急显示谁，消息直接展开。', mode: 'auto', routes: { waiting: 'peek', approval: 'panel', message: 'panel', rain: 'peek', timer: 'peek' } },
+};
+const POPS = {
+  peek: ['浮笺弹出', '从岛里滑出一条，看完缩回去。往下滚就接着看完整的浮笺。', '高 108'],
+  banner: ['弹横幅', '岛不动，下面另外浮出一张卡。放得下长内容，适合批准。', '高 68，在岛外'],
+  panel: ['自动展开', '整个面板打开到对应的页面，看得最全，也挡得最多。', '示意，真面板更大'],
+};
+const HOMES = {
+  message: ['消息', [['妈妈', '明天回来吃饭吗'], ['项目群', '构建过了']]],
+  waiting: ['AI 会话', [['整理发布说明', '正在运行'], ['修复翻译', '已经做完']]],
+  approval: ['AI 会话', [['整理发布说明', '正在运行'], ['修复翻译', '已经做完']]],
+  rain: ['天气', [['今天', '1° 到 4°，傍晚有雨'], ['明天', '0° 到 6°，晴']]],
+  timer: ['计时器', [['今天', '专注 3 次，共 75 分钟'], ['下一轮', '25 分钟']]],
 };
 const list = rows => `<div class="lines">${rows.map(([a, b]) => `<div><i>${a}</i>${b}</div>`).join('')}</div>`;
 const cap = (name, words) => `<div class="cap">${icon(name)}${words}</div>`;
@@ -449,6 +481,19 @@ function pageHtml(items, at) {
   return `<div class="grid" data-page="${at}">${cells.join('') || empty}</div>`;
 }
 
+const FACES = { peek: { width: LEAF, height: 72 }, panel: { width: LEAF, height: 230 } };
+function popHtml(entry, kind) {
+  if (kind !== 'panel') return thing(entry, 2);
+  const [title, rows] = HOMES[entry.src], event = EVENTS[entry.src];
+  return `<div class="home"><b class="title">${title}</b><div class="fresh">${thing(entry, 2)}</div>${rows.map(([a, b]) => `<div class="old">${icon(event.icon)}<b>${a}</b><span>${b}</span></div>`).join('')}</div>`;
+}
+function plain(isle) {
+  isle.root.classList.remove('lined', 'glow-amber', 'glow-red', 'glow-blue');
+  isle.mark.classList.remove('on');
+  isle.bar.classList.remove('drop');
+  if (S.screen === 'notch') isle.words.style.display = 'none';
+}
+
 const live = new Isle($('live'));
 live.root.tabIndex = 0;
 live.root.setAttribute('role', 'group');
@@ -466,25 +511,38 @@ const trio = Object.entries(MODES).map(([mode, [name, words]]) => {
   return { mode, card, isle: new Isle(card.querySelector('.hang')) };
 });
 
+const pops = Object.entries(POPS).map(([kind, [name, words, size]]) => {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<div class="desk"><div class="hang" inert></div></div><div class="text"><h3 style="margin:0">${name}<span class="size">${size}</span></h3><p>${words}</p><button class="btn"></button></div>`;
+  card.querySelector('.btn').onclick = () => { S.routes.message = kind; render(); };
+  $('pops').append(card);
+  const isle = new Isle(card.querySelector('.hang')), sample = { id: 0, src: 'message' };
+  isle.root.style.zIndex = 1;
+  if (kind === 'banner') card.querySelector('.hang').insertAdjacentHTML('beforeend', `<div class="banner on" style="top:44px">${thing(sample, 2)}</div>`);
+  else { isle.body.innerHTML = `<div class="pane ${kind}">${popHtml(sample, kind)}</div>`; isle.body.classList.add('on'); }
+  return { kind, card, isle };
+});
+
 const put = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
 const pressed = (el, on) => el.setAttribute('aria-pressed', String(on));
 const presetNow = () => Object.keys(PRESETS).find(k => PRESETS[k].mode === S.mode && Object.entries(PRESETS[k].routes).every(([a, b]) => S.routes[a] === b));
 
 function render() {
   const area = S.rows * CELL + (S.rows - 1) * GAP;
-  const on = glanceOn(), panel = S.alert?.kind === 'panel';
+  const on = glanceOn(), panel = !!FACES[S.alert?.kind];
   S.page = Math.max(0, Math.min(S.page, S.pages.length));
   if (!panel) put(track, `<div class="leaf">${nowHtml(area)}</div>` + S.pages.map((items, i) => `<div class="leaf">${pageHtml(items, i)}</div>`).join(''));
   [...track.children].forEach((leaf, i) => { leaf.inert = i !== S.page; });
   track.style.transform = `translateX(${-S.page * LEAF}px)`;
   track.style.display = dots.style.display = panel ? 'none' : '';
   pane.style.display = panel ? '' : 'none';
-  if (panel) put(pane, thing(S.alert, 2));
+  if (panel) { pane.className = 'pane ' + S.alert.kind; put(pane, popHtml(S.alert, S.alert.kind)); }
   put(dots, ['现在', ...S.pages.map((_, i) => `第 ${i + 1} 页`)].map((name, i) => `<button data-to="${i}" aria-label="${name}"${i === S.page ? ' aria-current="true"' : ''}${i === 0 && pending().length && S.page !== 0 ? ' class="urgent"' : ''}></button>`).join(''));
   live.body.classList.toggle('on', on || panel);
   live.body.classList.toggle('editing', S.edit);
-  live.draw(S.mode, panel ? { width: 400, height: 72 } : on ? { width: LEAF, height: area + 28 } : null);
-  if (on || panel) { live.root.classList.remove('lined'); live.mark.classList.remove('on'); live.bar.classList.remove('drop'); if (S.screen === 'notch') live.words.style.display = 'none'; }
+  live.draw(S.mode, panel ? FACES[S.alert.kind] : on ? { width: LEAF, height: area + 28 } : null);
+  if (on || panel) plain(live);
   const banner = S.alert?.kind === 'banner';
   if (banner) put($('banner'), thing(S.alert, 2));
   $('banner').classList.toggle('on', banner);
@@ -495,6 +553,14 @@ function render() {
     const button = card.querySelector('.btn');
     pressed(button, S.mode === mode);
     button.textContent = S.mode === mode ? '正在用' : '用这种';
+  });
+  pops.forEach(({ kind, card, isle }) => {
+    isle.draw('fixed', FACES[kind]);
+    plain(isle);
+    const button = card.querySelector('.btn'), used = S.routes.message === kind;
+    card.classList.toggle('picked', used);
+    pressed(button, used);
+    button.textContent = used ? '新消息正在用' : '新消息用这种';
   });
   const values = { screen: S.screen, ground: S.ground, mode: S.mode, mark: S.mark, borrow: S.borrow, rows: S.rows, preset: presetNow() };
   document.querySelectorAll('.seg button').forEach(b => pressed(b, String(values[b.parentNode.dataset.group]) === b.dataset.v));
@@ -559,7 +625,7 @@ function fire(src) {
   }
   if (event.stays) add(src);
   if (!S.paused && (route === 'line' || event.stays)) flash(src);
-  if (route === 'banner' || route === 'panel') {
+  if (POPS[route]) {
     if (!(S.alert?.src === src || S.queue.some(q => q.src === src))) S.queue.push({ id: S.entries.find(e => e.src === src)?.id ?? ++serial, src, kind: route });
     say(event.name, src === 'approval' ? `${ROUTES[route]}，一直留到你回答。` : `${ROUTES[route]}。不管它，过几秒会收进浮笺「现在」。`);
     if (!S.alert) nextAlert();
@@ -596,6 +662,15 @@ function closeGlance() {
   }
   render();
 }
+function unfold() {
+  const held = [S.alert, ...S.queue];
+  held.forEach(a => { if (!EVENTS[a.src].stays) add(a.src, true); });
+  clearTimeout(alertTimer);
+  Object.assign(S, { alert: null, queue: [], open: true, page: 0, seenAt: Date.now() });
+  alertHeld = false;
+  say(EVENTS[held[0].src].name, '接着打开完整的浮笺，停在第一页「现在」。');
+  render();
+}
 function turn(to) {
   const next = Math.max(0, Math.min(S.pages.length, to));
   if (next === S.page) return;
@@ -618,6 +693,7 @@ live.root.addEventListener('keydown', e => {
 });
 let wheelAt = 0;
 live.root.addEventListener('wheel', e => {
+  if (S.alert?.kind === 'peek') { e.preventDefault(); wheelAt = Date.now(); return unfold(); }
   if (!glanceOn()) return;
   e.preventDefault();
   const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -631,7 +707,7 @@ addEventListener('pointerup', e => { if (swipe !== null && glanceOn() && Math.ab
 
 $('live').addEventListener('click', e => {
   const button = e.target.closest('button');
-  if (!button) { if (e.target.closest('.isle')) openGlance(); return; }
+  if (!button) { if (e.target.closest('.isle')) { if (S.alert?.kind === 'peek') unfold(); else openGlance(); } return; }
   const { act, id, to, kill, grow } = button.dataset, items = S.pages[S.page - 1];
   if (act) answer(Number(id), act);
   else if (to !== undefined) turn(Number(to));
@@ -686,7 +762,7 @@ $('fixed').addEventListener('click', e => {
   else S.note = '最多放四样，再多就挡住菜单栏了。';
   render();
 });
-$('routes').innerHTML = Object.entries(EVENTS).filter(([src]) => src !== 'song').map(([src, e]) => `<label class="route"><span>${e.name}</span><select data-src="${src}">${Object.entries(ROUTES).filter(([k]) => !e.must || k === 'banner' || k === 'panel').map(([k, name]) => `<option value="${k}">${name}</option>`).join('')}</select></label>`).join('') + '<p class="hint">批准和计时器只能选弹横幅或自动展开，免得漏掉。</p>';
+$('routes').innerHTML = Object.entries(EVENTS).filter(([src]) => src !== 'song').map(([src, e]) => `<label class="route"><span>${e.name}</span><select data-src="${src}">${Object.entries(ROUTES).filter(([k]) => !e.must || POPS[k]).map(([k, name]) => `<option value="${k}">${name}</option>`).join('')}</select></label>`).join('') + '<p class="hint">批准和计时器一定会弹，免得漏掉。</p>';
 $('routes').addEventListener('change', e => { S.routes[e.target.dataset.src] = e.target.value; render(); });
 $('paused').onchange = e => { S.paused = e.target.checked; render(); };
 $('pin').onclick = () => { S.pinned = !S.pinned; render(); };
