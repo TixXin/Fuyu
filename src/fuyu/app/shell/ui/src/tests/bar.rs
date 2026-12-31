@@ -450,7 +450,7 @@ fn a_corner_tried_on_the_picture_goes_back_to_the_latest_saved_one(cx: &mut Test
 
 #[gpui::test]
 fn a_floating_island_floats_in_its_picture_so_all_four_corners_show(cx: &mut TestAppContext) {
-    let mut bench = bench_with(cx, wide());
+    let bench = bench_with(cx, wide());
     let picture = bench.cx.update(|_, cx| Island::picture_of(&bench.island, cx));
     bench.cx.update(|_, cx| picture.update(cx, |island, _| {
         assert!(island.put.hugs_the_top());
