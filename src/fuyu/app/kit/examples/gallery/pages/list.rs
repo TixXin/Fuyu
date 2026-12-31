@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use app_kit::{Size, Tone, badge::{Badge, BadgeKind}, button::Button, icon::Icon, input::draw, list::{Group, List, ListEvent, ListSpec, Row, Ways}, progress::Progress, text::{Span, Text}, time_text::{Clock, TimeText}, Amount};
-use gpui::{App, AppContext, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
+use app_kit::{Look, Size, Theme, Tone, scope, badge::{Badge, BadgeKind}, button::Button, icon::Icon, input::draw, list::{Group, List, ListEvent, ListSpec, Row, Ways}, progress::Progress, text::{Span, Text}, time_text::{Clock, TimeText}, Amount};
+use gpui::{App, AppContext, IntoElement, ParentElement, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, px};
 
 use super::{State, now, say, state};
 
@@ -87,7 +87,19 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
         list.put_rows(0, clips, cx);
         list.choose(vec!["clip-1".into(), "clip-2".into()], cx);
     });
+    let slabs = cx.new(|cx| List::new(ListSpec { name: say(cx, "会话", "Sessions"), total: 4, tallest: Some(320.0), ..ListSpec::default() }, cx));
+    let cards = [Tone::Dim, Tone::Accent, Tone::Warn, Tone::Dim].into_iter().enumerate().map(|(at, tone)| Row {
+        card: Some(tone),
+        extra: (at < 3).then(|| draw(|_, cx| Text::plain("extra", say(cx, "工作中 · 运行命令", "Working · Running a command")).size(Size::S).into_any_element())),
+        ..clip(at, start, cx)
+    }).collect();
+    slabs.update(cx, |list, cx| list.put_rows(0, cards, cx));
     vec![
+        state("glass cards", move |_, cx| {
+            let ground = if Theme::of(cx).look == Look::Dark { [0x00_0000, 0x2d_2d3d] } else { [0xff_ffff, 0xc8_ccd8] }.map(gpui::rgb);
+            let ground = linear_gradient(180.0, linear_color_stop(ground[0], 0.0), linear_color_stop(ground[1], 1.0));
+            div().p(px(12.0)).bg(ground).child(scope(Theme::of(cx), slabs.clone()).glass(true))
+        }),
         state("many picked, sorted by dragging, digits", move |_, _| many.clone()),
         state("groups, picked, open row", move |_, _| grouped.clone()),
         state("5000 rows", move |_, _| div().h(px(130.0)).child(long.clone())),

@@ -14,7 +14,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitte
 
 use gpui_base::input::Escape;
 
-use crate::{reach::Reached, badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::bone, icon::Icon, stack::bar, text::{Span, Text}, theme::{glassy, lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::bone, glass::{SLAB_RADIUS, slab}, icon::Icon, stack::bar, text::{Span, Text}, theme::{glassy, lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use fed::Fed;
@@ -144,6 +144,7 @@ impl Focusable for List {
 
 const SPARE: f32 = 300.0;
 const CARD_APART: f32 = 6.0;
+const SLAB_APART: f32 = 8.0;
 const ACTIONS_WIDE: f32 = 56.0;
 
 impl List {
@@ -454,6 +455,7 @@ impl List {
         let here = item == self.at;
         let glass = glassy(cx) && !theme.contrast;
         let card = row.card.filter(|tone| glass || *tone != Tone::Dim);
+        let over_slab = card.filter(|_| glass).map(|tone| slab(theme, tone, true));
         let id = row.id.clone();
         let picked = if self.ways.many { self.picks.ids.contains(&row.id) } else { self.picked.as_ref() == Some(&row.id) };
         let open = self.opened.contains(&row.id);
@@ -585,7 +587,11 @@ impl List {
             .w_full()
             .flex()
             .flex_col()
-            .rounded(theme.radius(if card.is_some() { Radius::Large } else { Radius::Medium }))
+            .map(|made| match card {
+                Some(_) if glass => made.rounded(unit(SLAB_RADIUS)),
+                Some(_) => made.rounded(theme.radius(Radius::Large)),
+                None => made.rounded(theme.radius(Radius::Medium)),
+            })
             .when(faded, |made| made.opacity(FADED))
             .when(off != px(0.0), |made| made.top(off))
             .when_some(self.ways.file_target(&self.held, at, &row.id), |made, target| {
@@ -634,7 +640,7 @@ impl List {
             .children(inside.map(|inside| div().w_full().px(theme.space(Size::M)).pb(theme.space(Size::M)).child(inside)))
             .when(acts && renaming.is_none(), |made| {
                 let id = row.id;
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| if card.is_some() { style.border_color(colors.edge_over) } else { style.bg(colors.hover).edged(colors.edge_over) })).on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| match (card, over_slab) { (_, Some(slab)) => style.bg(slab), (Some(_), None) => style.border_color(colors.edge_over), (None, None) => style.bg(colors.hover).edged(colors.edge_over) })).on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if let Some(item) = this.clicked(&id, window, cx) {
                         let how = How::from(event.modifiers(), cx);
                         match this.picks.tap(&id, event.click_count()) {
@@ -645,7 +651,7 @@ impl List {
                     }
                 }))
             });
-        if card.is_some() { div().w_full().py(unit(CARD_APART / 2.0)).child(made).into_any_element() } else { made.into_any_element() }
+        if card.is_some() { div().w_full().py(unit(if glass { SLAB_APART } else { CARD_APART } / 2.0)).child(made).into_any_element() } else { made.into_any_element() }
     }
 
     fn ask_later(&mut self, cx: &mut Context<Self>) {
