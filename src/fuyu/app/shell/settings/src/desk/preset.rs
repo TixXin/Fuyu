@@ -33,6 +33,7 @@ pub fn wear(kept: &Preferences, preset: Preset) -> Result<(), String> {
         kept.insert("missed".into(), json!(notices.missed));
         kept.insert("merges".into(), json!(notices.merges));
         kept.insert("brief".into(), json!(notices.brief));
+        kept.insert("tide".into(), json!(notices.tide));
         Ok(())
     })
 }

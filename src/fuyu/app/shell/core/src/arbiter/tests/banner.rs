@@ -292,3 +292,16 @@ fn only_what_waits_for_the_user_can_be_parked() {
     assert!(queue.park("a", "chat", &[], 1.0).is_empty());
     assert_eq!((shown(&queue), queue.parked().count()), (Some("chat"), 0));
 }
+
+#[test]
+fn the_soonest_deadline_counts_even_while_its_question_is_parked() {
+    let mut queue = Queue::default();
+    assert_eq!(queue.next_deadline(), None);
+    put(&mut queue, Banner { expires_at: Some(90_000.0), ..question("a", "late") }, 0.0);
+    put(&mut queue, Banner { expires_at: Some(60_000.0), ..question("a", "soon") }, 1.0);
+    put(&mut queue, Banner { expires_at: Some(10_000.0), ..banner("b", "chat") }, 2.0);
+    queue.park("a", "soon", &[], 3.0);
+    assert_eq!(queue.next_deadline(), Some(60_000.0));
+    queue.take("a", "soon", Closed::Acted, &[], 4.0);
+    assert_eq!(queue.next_deadline(), Some(90_000.0));
+}

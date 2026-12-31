@@ -21,7 +21,7 @@ use app_kit::{
 use app_shell_core::{arbiter::{form::Preset, notices::{Mode, Notices}}, bar::closed::ClosedBar};
 use gpui::{Context, SharedString, Window};
 
-pub(super) use self::setting::{BELL, BRIEF, FORM, MERGES, MISSED, MODE, PAUSED, PRESET, SECONDS, SOURCE, WAITS};
+pub(super) use self::setting::{BELL, BRIEF, FORM, MERGES, MISSED, MODE, PAUSED, PRESET, SECONDS, SOURCE, TIDE, WAITS};
 use self::receipt::{Issue, Outcome};
 use self::setting::{FOLLOWS, PRESETS, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::{FreshSettings, pages};
@@ -191,7 +191,7 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
         fields: vec![select(
             MODE,
             Word::NoticeMode.shared(lang),
-            Mode::ALL.into_iter().filter(|mode| *mode != Mode::Tag).map(mode_option).map(option).collect(),
+            Mode::ALL.into_iter().filter(|mode| mode.suits_everything()).map(mode_option).map(option).collect(),
             mode_option(values.mode).0,
             mode_option(defaults.mode).0,
         )],
@@ -228,6 +228,9 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     style.fields.push(Field::new(BRIEF, Word::NoticeBrief.shared(lang), Control::Toggle(values.brief))
         .default(Value::Flag(defaults.brief))
         .help(Word::NoticeBriefHint.shared(lang)));
+    style.fields.push(Field::new(TIDE, Word::NoticeTide.shared(lang), Control::Toggle(values.tide))
+        .default(Value::Flag(defaults.tide))
+        .help(Word::NoticeTideHint.shared(lang)));
     let worn = Preset::of(&snapshot.closed, values);
     let preset = Field::new(PRESET, Word::NoticePreset.shared(lang), Control::Choice {
         options: PRESETS.into_iter().map(|(_, id, word)| option((id, word))).collect(),
@@ -237,6 +240,7 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
         Some(Preset::Quiet) => Word::PresetQuietHint,
         Some(Preset::Balanced) => Word::PresetBalancedHint,
         Some(Preset::Timely) => Word::PresetTimelyHint,
+        Some(Preset::Playful) => Word::PresetPlayfulHint,
         None => Word::PresetOwnHint,
     }.shared(lang));
 

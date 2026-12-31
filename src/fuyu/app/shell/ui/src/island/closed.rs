@@ -350,7 +350,7 @@ impl Island {
     pub(super) fn settle_card_place(&mut self, notice: Option<&Notice>) {
         if let Some(notice) = notice {
             let banner = &notice.banner;
-            self.closed.over = !banner.plugin.is_empty() && self.mode_of(banner) == Mode::Peek;
+            self.closed.over = !banner.plugin.is_empty() && matches!(self.mode_of(banner), Mode::Peek | Mode::Jelly);
         }
     }
 

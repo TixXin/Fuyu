@@ -68,6 +68,8 @@ impl Island {
         self.end_borrowing(at);
         self.let_waiting_out(window, cx);
         self.fold_tag_in_time(at, window, cx);
+        self.end_pointed_in_time(at, cx);
+        self.ripple.finish(at);
         let told = self.desk.tick(at);
         self.hear(told, cx);
         if self
@@ -106,6 +108,7 @@ impl Island {
         self.settle_tags(cx);
         self.present_notice(window, cx);
         self.sync_turning(now(cx));
+        self.sync_jelly(cx);
         self.lights.tick(&self.desk, &self.reminders.settings, now(cx));
         self.send_toasts(cx);
         self.give_way(window, cx);
@@ -738,9 +741,7 @@ impl Island {
         self.banner_notes.retain(|((owner, _), _)| owner != plugin);
         self.trail.retain(|entry| entry.plugin != plugin);
         self.closed.stopped(plugin);
-        self.waiting.stopped(plugin);
-        self.missing.stopped(plugin);
-        self.merging.stopped(plugin);
+        self.drop_alerts(plugin, cx);
         self.recheck_trail();
         self.drop_headers(plugin);
         self.drop_center(plugin, cx);

@@ -32,7 +32,7 @@ impl NoticeChange {
     fn from_edit(original: &NoticeSnapshot, edit: &NoticeEdit) -> Option<Self> {
         let NoticeEdit {
             paused, mode, panel_seconds, quiet_button: None, pulse: None, waits: None, missed: None,
-            merges: None, brief: None, sources, switches, order: None,
+            merges: None, brief: None, tide: None, sources, switches, order: None,
         } = edit else { return None };
         if !sources.is_empty() || !switches.is_empty() {
             return None;

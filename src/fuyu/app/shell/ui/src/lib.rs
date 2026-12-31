@@ -37,6 +37,7 @@ pub use host::{CardKeyChanges, CardKeyStatus};
 pub use host::{CenterEntry, Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};
 pub use host::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use host::{TrailId, TrailReply, TrailSubmission, TrailTarget};
+pub use island::pointed;
 pub use island::{Backing, Face, Island, PictureSize, PictureSpots, Room, UpdateCue, material_picture, wear_size};
 pub use outline::SHOULDER;
 pub use pins::{Eyes, Pin, PinChange, PinDeed, PinSource, PinSpec, PinState, open_pin};

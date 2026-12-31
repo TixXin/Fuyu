@@ -9,7 +9,7 @@ use crate::{
     bar::closed::{ClosedBar, Content},
 };
 
-const TOP: Place = Place { content: Content::Auto, upright: false, flips: true };
+const TOP: Place = Place { content: Content::Auto, upright: false, flips: true, just_acted: false };
 
 fn usual(mode: Mode) -> Notices {
     Notices { mode, ..Notices::default() }
@@ -23,7 +23,7 @@ fn alarm() -> Banner {
 fn an_ordinary_alert_comes_the_way_the_user_chose() {
     let chat = banner("a", "chat");
     for mode in Mode::ALL {
-        let shown = if mode == Mode::Tag { Mode::Peek } else { mode };
+        let shown = if mode.suits_everything() { mode } else { Mode::Peek };
         assert_eq!(mode_of(&usual(mode), &chat, TOP), shown);
     }
     let mut settings = usual(Mode::Peek);
@@ -49,14 +49,17 @@ fn a_question_stays_a_full_card_unless_its_own_source_asks_for_a_peek() {
 fn an_alert_with_its_own_view_keeps_to_the_card_where_it_always_did() {
     let rich = Banner { has_view: true, ..banner("a", "done") };
     let shown = Mode::ALL.map(|mode| mode_of(&usual(mode), &rich, TOP));
-    assert_eq!(shown, [Mode::Peek, Mode::Banner, Mode::Banner, Mode::Flip, Mode::Banner, Mode::Peek, Mode::Glance]);
+    assert_eq!(shown, [
+        Mode::Peek, Mode::Banner, Mode::Banner, Mode::Flip, Mode::Banner,
+        Mode::Jelly, Mode::Ripple, Mode::Peek, Mode::Peek, Mode::Glance,
+    ]);
 }
 
 #[test]
 fn an_alarm_is_never_reduced_to_something_easy_to_miss() {
     for mode in Mode::ALL {
         let shown = mode_of(&usual(mode), &alarm(), TOP);
-        assert!(matches!(shown, Mode::Banner | Mode::Peek), "{mode:?} became {shown:?}");
+        assert!(matches!(shown, Mode::Banner | Mode::Peek | Mode::Jelly), "{mode:?} became {shown:?}");
     }
 }
 
@@ -65,12 +68,30 @@ fn a_form_the_place_cannot_draw_becomes_the_nearest_one() {
     let chat = banner("a", "chat");
     let side = Place { upright: true, flips: false, ..TOP };
     assert_eq!(mode_of(&usual(Mode::Peek), &chat, side), Mode::Banner);
+    assert_eq!(mode_of(&usual(Mode::Jelly), &chat, side), Mode::Banner);
     assert_eq!(mode_of(&usual(Mode::Flip), &chat, side), Mode::Banner);
     assert_eq!(mode_of(&usual(Mode::Flip), &chat, Place { flips: false, ..TOP }), Mode::Peek);
     let fixed = Place { content: Content::Fixed, ..TOP };
     assert_eq!(mode_of(&usual(Mode::Line), &chat, fixed), Mode::Glance);
     let borrow = Place { content: Content::Borrow, ..TOP };
     assert_eq!(mode_of(&usual(Mode::Line), &chat, borrow), Mode::Line);
+}
+
+#[test]
+fn only_what_the_user_just_did_comes_up_at_the_pointer() {
+    let acting = Place { just_acted: true, ..TOP };
+    let copied = Banner { near_pointer: true, ..banner("a", "copied") };
+    assert_eq!(mode_of(&usual(Mode::Glance), &copied, acting), Mode::Pointer);
+    assert_eq!(mode_of(&usual(Mode::Glance), &copied, TOP), Mode::Glance);
+    let by_hand = Banner { cause: Cause::UserEvent { at: 0.0 }, ..copied.clone() };
+    assert_eq!(mode_of(&usual(Mode::Panel), &by_hand, TOP), Mode::Pointer);
+    let mut settings = usual(Mode::Panel);
+    settings.routes.insert("a#copied".into(), Route { mode: Some(Mode::Banner), ..Route::default() });
+    assert_eq!(mode_of(&settings, &copied, acting), Mode::Banner);
+    settings.routes.insert("a#copied".into(), Route { mode: Some(Mode::Pointer), ..Route::default() });
+    assert_eq!(mode_of(&settings, &copied, TOP), Mode::Peek);
+    let rich = Banner { has_view: true, ..copied };
+    assert_eq!(mode_of(&settings, &rich, acting), Mode::Peek);
 }
 
 #[test]
@@ -124,6 +145,6 @@ fn a_preset_is_known_by_what_it_sets_and_leaves_the_rest_alone() {
         assert_eq!((&notices.wishes, notices.paused), (&before.wishes, true));
         assert_eq!(closed.items, ["a#clock"]);
     }
-    notices.waits = true;
+    notices.waits = !notices.waits;
     assert_eq!(Preset::of(&closed, &notices), None);
 }

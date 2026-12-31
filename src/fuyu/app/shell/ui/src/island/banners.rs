@@ -64,6 +64,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Reply {
+        if let Some(reply) = self.say_at_pointer(&notice, cx) {
+            return reply;
+        }
         if let Some(reply) = self.keep_for_later(&notice, window, cx) {
             return reply;
         }
@@ -138,7 +141,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.take_merged(plugin, id, window, cx) {
+        if self.take_pointed(plugin, id, cx) || self.take_merged(plugin, id, window, cx) {
             return;
         }
         self.take_waiting(plugin, id, cx);

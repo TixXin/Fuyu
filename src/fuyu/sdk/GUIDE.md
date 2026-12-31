@@ -925,6 +925,8 @@ cx.banner("remind", &banner);
 ```
 
 - 同一个 `id` 再放一次就是改它。`ttl_ms` 是多久后自己收走，0 用默认。用户点了按钮要撤掉就调 `cx.hide_banner(id)`。
+- 有期限的事写 `with_expires_ms(时间戳)`：用户开了「快到期时涨水」，最后两分钟岛里的水慢慢涨满。只对等用户处理的（`Urgent` 又能回答的）有用，到期后要做什么还是插件自己管。
+- 用户刚动手的结果（译文、复制好了）写 `with_near_pointer(true)`，会直接出现在鼠标旁边，4 秒，给了 `ttl_ms` 就照它，最多 8 秒。不占岛、不计打断次数。带按钮或 `content` 的、用户 10 秒没碰键盘鼠标的、用户给这类提醒另选了样子的，照平常的样子出来。先给用户一个选项，别默认打开。
 - `content: Some(Box::new(节点))` 可以放一根滑条或进度条；要更新内容就重新 `cx.banner`。
 - 点横幅本身：写了 `on` 就把这个动作交回来，没写就打开插件的第一页，没有页的点不动。点完横幅收走，`why` 是 `Acted`；等用户回答的只打开，不收走，也不算回答：`Urgent` 又带按钮的，或者有按钮标了危险、要等一会或要读完才能按的。点按钮和 `content` 里的控件不算点横幅。
 - 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。

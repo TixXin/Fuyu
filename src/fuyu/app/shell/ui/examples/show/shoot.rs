@@ -71,6 +71,48 @@ fn tagged(island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
     island.configure_notices(notices, Default::default(), window, cx);
 }
 
+fn ebbing(island: &mut Island, fake: &Rc<Fake>, seconds: f64, mode: Mode, window: &mut Window, cx: &mut Context<Island>) {
+    let mut notices = Notices { tide: true, ..Notices::default() };
+    notices.routes.entry("agent#short".to_owned()).or_default().mode = Some(mode);
+    island.configure_notices(notices, Default::default(), window, cx);
+    let mut asks = fake.request("short");
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+    asks.banner.expires_at = Some((now + seconds) * 1000.0);
+    island.notify_user(asks, window, cx);
+}
+
+async fn bubble(shot: Shot, folder: &Path, cx: &mut AsyncApp) -> Done<()> {
+    let corner = shot.name == "pointer-corner";
+    let lang = shot.spec().lang;
+    let options = hidden(size(px(app_shell_ui::pointed::WIDE), px(app_shell_ui::pointed::TALL)));
+    let opening = cx.update(|cx| {
+        let mut said = Fake::new(lang, 0, cx).chat();
+        said.icon = Some(if corner { "clipboard" } else { "languages" }.into());
+        said.banner.title = match (corner, lang) {
+            (true, app_kit::Lang::Zh) => "复制了一条",
+            (true, app_kit::Lang::En) => "Copied one item",
+            (false, app_kit::Lang::Zh) => "一座漂着的小岛，停在屏幕边上，不挡路。它平时只有一条，要用的时候往下长。",
+            (false, app_kit::Lang::En) => "A small island that floats at the edge of the screen and stays out of the way until you need it.",
+        }.into();
+        said.banner.body.clear();
+        said.page = Some("main".into());
+        cx.open_window(options, move |_, cx| cx.new(|_| app_shell_ui::pointed::Bubble::picture(said, corner)))
+    });
+    let window = opening.await?;
+    let rest = cx.update(|cx| Theme::of(cx).motion.fast);
+    cx.background_executor().timer(rest).await;
+    let file = folder.join(format!("{}-{}.png", shot.style, shot.name));
+    cx.update(|cx| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })?;
+        let image = window.update(cx, |_, window, _| window.render_to_image())??;
+        window.update(cx, |_, window, _| window.remove_window())?;
+        save(image, &file)
+    })
+}
+
 pub const STATES: &[(&str, Set)] = &[
     ("bar-empty", |island, _, _, cx| {
         island.set_trail(Vec::new(), cx)
@@ -287,6 +329,28 @@ pub const STATES: &[(&str, Set)] = &[
         fake.locked.set(false);
         island.look_back(window, cx);
     }),
+    ("ripple", |island, fake, window, cx| {
+        fixed(island, Content::Fixed, Mode::Ripple, window, cx);
+        island.notify_user(fake.chat(), window, cx);
+    }),
+    ("jelly", |island, fake, window, cx| {
+        fixed(island, Content::Borrow, Mode::Jelly, window, cx);
+        island.notify_user(fake.chat(), window, cx);
+    }),
+    ("jelly-still", |island, fake, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        fixed(island, Content::Borrow, Mode::Jelly, window, cx);
+        let mut done = fake.chat();
+        done.tone = app_kit::Tone::Good;
+        done.icon = Some("check".into());
+        island.notify_user(done, window, cx);
+    }),
+    ("tide-tag", |island, fake, window, cx| ebbing(island, fake, 80.0, Mode::Tag, window, cx)),
+    ("tide-last", |island, fake, window, cx| ebbing(island, fake, 20.0, Mode::Tag, window, cx)),
+    ("tide-card", |island, fake, window, cx| ebbing(island, fake, 50.0, Mode::Banner, window, cx)),
+    ("tide-still", |island, fake, window, cx| ebbing(island, fake, 20.0, Mode::Tag, window, cx)),
+    ("pointer", |_, _, _, _| {}),
+    ("pointer-corner", |_, _, _, _| {}),
     ("notch-panel", |island, _, window, cx| {
         island.set_notch(Some(CAMERA), cx);
         island.unfold(OpenedBy::Click, window, cx);
@@ -474,11 +538,14 @@ async fn take(shot: Shot, folder: &Path, now: u64, cx: &mut AsyncApp) -> Done<()
     let spec = shot.spec();
     let lang = spec.lang;
     cx.update(|cx| {
-        cx.set_reduce_motion(shot.name != "bar-sung");
+        cx.set_reduce_motion(!matches!(shot.name, "bar-sung" | "ripple" | "jelly" | "tide-tag" | "tide-last" | "tide-card"));
         Theme::new(&spec).install(cx);
     });
     if matches!(shot.scene, Scene::Popup) {
         return crate::popup::shoot(folder, lang, shot.style, cx).await;
+    }
+    if shot.name.starts_with("pointer") {
+        return bubble(shot, folder, cx).await;
     }
     let canvas = shot.scene.canvas();
     let dimensions = size(px(canvas.width as f32), px(canvas.height as f32));
@@ -509,6 +576,12 @@ async fn take(shot: Shot, folder: &Path, now: u64, cx: &mut AsyncApp) -> Done<()
             island.update(cx, |island, window, cx| island.notify_user(fake.chat(), window, cx))?;
         }
         cx.background_executor().timer(rest).await;
+    }
+    if shot.name == "jelly" {
+        for _ in 0..8 {
+            cx.background_executor().timer(rest).await;
+            cx.update(|cx| draw(&island, cx))?;
+        }
     }
     let file = folder.join(format!("{}-{}.png", shot.style, shot.name));
     cx.update(|cx| {

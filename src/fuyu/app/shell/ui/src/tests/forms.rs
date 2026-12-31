@@ -200,3 +200,70 @@ fn a_plugin_that_stops_takes_its_waiting_and_missed_alerts_along(cx: &mut TestAp
     let shown = |bench: &mut Bench<'_>, id: &str| bench.shows(&SharedString::from(format!("title {id}")));
     assert!(!shown(&mut bench, "one") && !shown(&mut bench, "two"));
 }
+
+#[gpui::test]
+fn a_ripple_says_nothing_and_leaves_the_alert_in_the_glance(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, picked(Content::Fixed));
+    use_mode(&mut bench, Mode::Ripple);
+    bench.ask(|island, window, cx| island.notify_user(chat("one"), window, cx));
+    bench.wait(700);
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(!bench.shows("title one"));
+    bench.wait(1_500);
+    bench.move_to(BAR);
+    bench.wait(1_500);
+    assert!(bench.shows("title one"));
+}
+
+#[gpui::test]
+fn a_jellyfish_waits_eight_seconds_and_a_press_opens_its_letter(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, picked(Content::Borrow));
+    use_mode(&mut bench, Mode::Jelly);
+    bench.ask(|island, window, cx| island.notify_user(chat("one"), window, cx));
+    bench.wait(3_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.press("title one");
+    bench.wait(700);
+    assert_eq!(bench.face(), Face::Card);
+    bench.ask(|island, window, cx| island.withdraw("b", "one", window, cx));
+    bench.ask(|island, window, cx| island.notify_user(chat("two"), window, cx));
+    bench.wait(7_000);
+    assert!(bench.shows("title two"));
+    bench.wait(1_500);
+    bench.wait(500);
+    assert!(!bench.shows("title two"));
+    let expired = Deed::BannerClosed { plugin: "b".into(), id: "two".into(), why: Closed::Expired };
+    assert!(bench.deeds().contains(&expired));
+}
+
+#[gpui::test]
+fn once_it_has_played_nothing_is_drawn_any_more(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, picked(Content::Fixed));
+    for mode in [Mode::Ripple, Mode::Jelly] {
+        use_mode(&mut bench, mode);
+        bench.ask(|island, window, cx| island.notify_user(chat(&format!("{mode:?}")), window, cx));
+        for _ in 0..12 {
+            bench.wait(1_000);
+        }
+        let before = bench.ask(|island, _, _| island.draws());
+        bench.cx.executor().advance_clock(std::time::Duration::from_secs(300));
+        bench.cx.run_until_parked();
+        assert_eq!(bench.ask(|island, _, _| island.draws()), before, "{mode:?}");
+    }
+}
+
+#[gpui::test]
+fn the_water_is_drawn_again_only_when_it_rises(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, plain());
+    configure(&mut bench, Notices { tide: true, ..Notices::default() });
+    let mut ask = question_like("b", "ask");
+    let now = bench.cx.executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() * 1_000.0;
+    ask.banner.expires_at = Some(now + 100_000.0);
+    bench.ask(|island, window, cx| island.notify_user(ask, window, cx));
+    bench.wait(3_000);
+    let before = bench.ask(|island, _, _| island.draws());
+    bench.cx.executor().advance_clock(std::time::Duration::from_secs(30));
+    bench.cx.run_until_parked();
+    let drawn = bench.ask(|island, _, _| island.draws()) - before;
+    assert!((5..=12).contains(&drawn), "{drawn}");
+}

@@ -36,6 +36,8 @@ pub struct Banner {
     pub has_view: bool,
     pub sealed: bool,
     pub lasts_ms: Option<f64>,
+    pub expires_at: Option<f64>,
+    pub near_pointer: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -309,6 +311,16 @@ impl Queue {
         self.waiting[at].parked = true;
         self.waiting[at].asked = false;
         self.settle(order, now)
+    }
+
+    pub fn next_deadline(&self) -> Option<f64> {
+        if self.quiet || self.room != Room::Open {
+            return None;
+        }
+        self.waiting.iter()
+            .filter(|waiting| waiting.banner.stays())
+            .filter_map(|waiting| waiting.banner.expires_at)
+            .min_by(f64::total_cmp)
     }
 
     pub fn parked(&self) -> impl Iterator<Item = &Banner> {

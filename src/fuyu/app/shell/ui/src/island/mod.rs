@@ -18,6 +18,7 @@ mod guides;
 mod headers;
 mod home_motion;
 mod input;
+mod jelly;
 mod layer;
 mod lights;
 mod lines;
@@ -37,14 +38,17 @@ mod missed;
 mod peek;
 mod paging;
 mod picture;
+pub mod pointed;
 pub use picture::{Backing, PictureSize, PictureSpots, material_picture, wear_size};
 mod reading;
+mod ripple;
 mod resize;
 mod said;
 pub(crate) mod trail;
 mod update;
 pub use update::UpdateCue;
 mod tags;
+mod tide;
 mod waiting;
 mod wake;
 pub(crate) use aiming::Buttons;
@@ -116,6 +120,9 @@ pub struct Island {
     merging: merging::Merging,
     brief: brief::Brief,
     tags: tags::Tags,
+    jelly: jelly::Jelly,
+    ripple: ripple::Ripple,
+    pointed: pointed::Pointed,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
     leaving: Option<Notice>,
@@ -146,7 +153,7 @@ pub struct Island {
     bare_width: f64,
     drawn: Option<Outline>,
     cut: Option<Outline>,
-    cut_around: [Option<Outline>; 2],
+    cut_around: [Option<Outline>; 4],
     pointer_was_in_window: bool,
     keyboard: Keyboard,
     mount_focus: mount_focus::MountFocus,
@@ -225,6 +232,9 @@ impl Island {
             merging: merging::Merging::default(),
             brief: brief::Brief::default(),
             tags: tags::Tags::default(),
+            jelly: jelly::Jelly::default(),
+            ripple: ripple::Ripple::default(),
+            pointed: pointed::Pointed::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),
             leaving: None,
@@ -255,7 +265,7 @@ impl Island {
             bare_width: 0.0,
             drawn: None,
             cut: None,
-            cut_around: [None; 2],
+            cut_around: [None; 4],
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
             mount_focus: Default::default(),
@@ -539,6 +549,8 @@ impl Island {
         mac_moves
             || self.lines.is_fading()
             || self.dim.is_fading()
+            || self.jelly.is_moving(now)
+            || self.ripple.is_moving(now)
             || self.is_turning(now, Self::theme(cx).motion.slide.as_secs_f64() * 1_000.0)
             || self.morph.as_ref().is_some_and(|morph| !morph.done(now))
     }
@@ -715,7 +727,7 @@ impl Island {
             height: (bottom - top) as f32,
             ..drawn
         };
-        let around = [self.around(drawn), self.tags_area(drawn)];
+        let around = [self.around(drawn), self.tags_area(drawn), self.jelly_area(drawn), self.ripple_area(drawn)];
         self.share_rim();
         if self.cut == Some(outline) && self.cut_around == around && self.away.passed == self.lets_through() {
             return;

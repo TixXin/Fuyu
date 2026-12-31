@@ -422,6 +422,9 @@ impl Render for Island {
             .children(self.size_menu(&theme, cx));
         let color = seen.stops(color, self.put.stage().attached_edge == Some(Edge::Bottom));
         let tags = self.draw_tags(&closed_theme, shape, cx);
+        let jelly = self.draw_jelly(&closed_theme, shape, cx);
+        let ripple = self.draw_ripple(&closed_theme, shape, cx);
+        let tide = self.draw_tide(&closed_theme, shape, cx);
         let guides = self.size_guides(&theme, shape).or_else(|| self.bar_guides(&theme, shape, window, cx));
         let island = div()
             .absolute()
@@ -539,8 +542,11 @@ impl Render for Island {
                 }
             }))
             .child(hand(cx))
+            .children(jelly)
+            .children(ripple)
             .children(under)
             .child(ground(shape, color))
+            .children(tide)
             .child(island)
             .children(guides)
             .children(tags)

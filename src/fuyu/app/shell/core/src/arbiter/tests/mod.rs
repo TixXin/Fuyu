@@ -2,6 +2,7 @@ mod attention;
 mod banner;
 mod desk;
 mod form;
+mod tide;
 mod fuzz;
 mod gate;
 mod hold;

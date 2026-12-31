@@ -74,6 +74,13 @@ impl Island {
         Some(Reply::Queued { ahead: self.waiting.held.len() - 1 })
     }
 
+    pub(super) fn drop_alerts(&mut self, plugin: &str, cx: &mut Context<Self>) {
+        self.waiting.stopped(plugin);
+        self.missing.stopped(plugin);
+        self.merging.stopped(plugin);
+        self.drop_pointed(plugin, cx);
+    }
+
     pub(super) fn take_waiting(&mut self, plugin: &str, id: &str, cx: &mut Context<Self>) {
         if let Some(at) = self.waiting.position(plugin, id) {
             self.waiting.held.remove(at);

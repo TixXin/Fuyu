@@ -219,6 +219,7 @@ impl Island {
             content: self.settings.closed.acts_as(),
             upright: self.shows_column(),
             flips: self.turns_an_item(),
+            just_acted: self.just_acted(),
         };
         mode_of(&self.reminders.settings, banner, place)
     }
@@ -255,9 +256,13 @@ impl Island {
         {
             self.open_banner(&plugin, &id, window, cx);
         } else {
-            self.reminders.revealed = Some((plugin, id));
-            self.changed(window, cx);
+            self.reveal(plugin, id, window, cx);
         }
+    }
+
+    pub(super) fn reveal(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.reminders.revealed = Some((plugin, id));
+        self.changed(window, cx);
     }
 
     pub(super) fn take_over_panel(&mut self) {
@@ -312,8 +317,11 @@ impl Island {
             let banner = banner.clone();
             self.start_lights(&banner, at, cx);
             let target = self.mode_of(&banner);
-            if target != Mode::Glance {
+            if !matches!(target, Mode::Glance | Mode::Ripple) {
                 break (banner, target, key);
+            }
+            if target == Mode::Ripple {
+                self.start_ripple(&key.0, &key.1, at, cx);
             }
             let told = self.desk.looked_away(at);
             self.hear(told, cx);
