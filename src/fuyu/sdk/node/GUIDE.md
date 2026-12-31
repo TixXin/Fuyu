@@ -13,7 +13,7 @@ Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. 
 | `version`、`license`、`repository` | 前两项必填。发布前写源码地址。 / Version and license are required. Add the source URL before publishing. |
 | `fuyu.runtime` | 明写 `"node"`。 / Set `"node"` explicitly. |
 | `fuyu.title`、`fuyu.summary` | 各写 `zh` 和 `en`。 / Supply `zh` and `en` for both. |
-| `fuyu.icon`、`fuyu.categories` | 图标放 `assets/`。至少写一个分类。 / Put the icon under `assets/`. Provide at least one category. |
+| `fuyu.icon`、`fuyu.categories` | 图标放 `assets/`，用没有底色的单色线条：岛上只取形状、按文字颜色画，带底色块的会变成实心方块。至少写一个分类。 / Put the icon under `assets/`. Draw it as plain single-colour lines: the island keeps only its shape, so a filled background becomes a solid square. Provide at least one category. |
 | `fuyu.points` | 例如 `{"kind":"island.page/v2","id":"main","title":{"zh":"计数","en":"Count"}}`。 / Register each surface with its kind, id and title. |
 | `fuyu.commands`、`fuyu.settings` | 用 Rust 清单的键名，例如 `opens_files`、`show_if`。 / Keep the Rust manifest spelling. |
 | `fuyu.settings_groups`、`fuyu.settings_blocks` | 和 `fuyu.points` 一起声明[自画设置块](#自画设置块)。 / Use with `fuyu.points` for custom settings blocks. |

@@ -3272,7 +3272,7 @@ for locale in LOCALES {
 | `runtime` | `"rust"` 表示 Rust 插件，`"node"` 表示 Node 插件。省略按 `"rust"` 处理 |
 | `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。`uses` 打包时自动补。见第 9 节 |
 | `title`、`summary` | `{ zh, en }`，必填 |
-| `icon` | 图标文件，例如 `assets/icon.svg`，必填 |
+| `icon` | 图标文件，例如 `assets/icon.svg`，必填。用没有底色的单色线条：岛上只取形状、按文字颜色画，带底色块的会变成一个实心方块 |
 | `categories` | 至少一个，例如 `["tools"]` |
 | `keywords` | 搜索词 |
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
