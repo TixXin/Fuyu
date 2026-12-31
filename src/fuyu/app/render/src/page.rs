@@ -100,7 +100,7 @@ impl Page {
             return None;
         }
         let color = match &root.backdrop {
-            Some(backdrop) => Some(backdrop.color).filter(|_| backdrop.to.is_none() && backdrop.border.is_none()),
+            Some(backdrop) => (backdrop.to.is_none() && backdrop.border.is_none()).then_some(backdrop.color),
             None => root.colors.as_ref().and_then(|colors| colors.base),
         };
         color.map(|color| theme.exact(convert::own(color, Tone::Plain)))
