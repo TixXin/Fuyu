@@ -231,7 +231,7 @@ pub(crate) fn context_chip(entry: &Entry, env: &Env) -> Option<String> {
     Some(format!("{} · {} tok", env.tf("row.context", &[("percent", &percent)]), tokens(used)))
 }
 
-fn when(entry: &Entry) -> Option<Node> {
+pub(crate) fn when(entry: &Entry) -> Option<Node> {
     let session = &entry.session;
     let clock = if entry.light == Light::Working && session.turn_ms > 0 { Clock::Elapsed(session.turn_ms) } else { Clock::Ago(session.updated_ms) };
     (session.updated_ms > 0).then(|| time_text(clock).size(Size::S).tone(Tone::Dim).into())

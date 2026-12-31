@@ -45,6 +45,7 @@ parts = [
 
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "AI 会话", en = "AI sessions" }, height = 460 },
+  { kind = "widget/v2", id = "sessions", title = { zh = "AI 会话", en = "AI sessions" }, sizes = ["m", "l"] },
   { kind = "island.collapsed/v2", id = "status", title = { zh = "AI 会话状态", en = "AI session status" } },
   { kind = "island.banner/v2", id = "approval", title = { zh = "审批和提问", en = "Approvals and questions" } },
   { kind = "island.banner/v2", id = "approval-next", title = { zh = "下一张审批和提问", en = "Next approval or question" } },

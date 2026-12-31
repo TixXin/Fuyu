@@ -1,7 +1,7 @@
 pub mod arrange;
 mod detail;
 mod reading;
-mod view;
+pub(crate) mod view;
 
 use std::sync::Arc;
 
@@ -198,7 +198,7 @@ impl Agents {
         self.screen.undo.as_ref().filter(|undo| now_ms.saturating_sub(undo.at_ms) <= UNDO_MS)
     }
 
-    fn row_problem(&self, key: &Key) -> Option<(&str, Tone)> {
+    pub(crate) fn row_problem(&self, key: &Key) -> Option<(&str, Tone)> {
         let found = self.screen.row_problem.as_ref().filter(|(known, _, _)| known == key);
         found.map(|(_, words, tone)| (words.as_str(), *tone))
     }

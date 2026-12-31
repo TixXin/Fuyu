@@ -259,3 +259,6 @@ all = "{n} 个会话"
 need = "{n} 个等你"
 run = "{n} 个进行中"
 done = "{n} 个已完成"
+
+[widget]
+open = "打开 AI 会话"

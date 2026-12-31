@@ -259,3 +259,6 @@ all = "{n} sessions"
 need = "{n} waiting"
 run = "{n} running"
 done = "{n} done"
+
+[widget]
+open = "Open AI sessions"

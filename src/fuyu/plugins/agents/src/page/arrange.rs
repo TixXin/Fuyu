@@ -262,7 +262,7 @@ pub fn is_active_or_unseen(session: &Session) -> bool {
     is_urgent(session) || is_running(session) || session.unseen
 }
 
-fn status_rank(session: &Session) -> u8 {
+pub(crate) fn status_rank(session: &Session) -> u8 {
     if !session.ended && session.status == Status::Waiting {
         0
     } else if is_urgent(session) {
