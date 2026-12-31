@@ -51,6 +51,7 @@ pub use desk::{NoticeReceipt, NoticeSeconds};
 pub use desk::{PluginSecrets, SecretError};
 pub use desk::plugin_patch::{FreshFacts, PluginEdits, PluginPatchError, PluginSnapshot};
 pub use desk::plugin_switch::{PluginSwitches, SwitchTask};
+pub use desk::preset::{FIRST_PRESET, wear as wear_preset};
 pub use desk::plugin_switch::UninstallTask;
 pub use desk::save_issues::{
     LookField, PluginLocation, SaveChanges, SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest,

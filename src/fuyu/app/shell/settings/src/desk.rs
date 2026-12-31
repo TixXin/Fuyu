@@ -13,6 +13,7 @@ pub(crate) mod plugin_patch;
 pub(crate) mod plugin_switch;
 #[cfg(test)]
 mod plugin_state;
+pub(crate) mod preset;
 pub(crate) mod save_issues;
 mod secrets;
 mod source;

@@ -26,6 +26,8 @@ pub struct NoticeEdit {
     pub paused: Option<bool>,
     pub quiet_button: Option<bool>,
     pub pulse: Option<bool>,
+    pub waits: Option<bool>,
+    pub missed: Option<bool>,
     pub sources: BTreeMap<(String, String), NoticeSourceEdit>,
     pub switches: BTreeMap<String, NoticeSwitchEdit>,
     pub order: Option<Vec<String>>,

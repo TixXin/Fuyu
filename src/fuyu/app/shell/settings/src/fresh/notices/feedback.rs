@@ -158,6 +158,8 @@ impl Attempt {
                 Setting::Paused(false) => Some((Word::NoticeAlerts, Word::NoticeResumed)),
                 Setting::Bell(true) => Some((Word::NoticeIslandBell, Word::NoticeOn)),
                 Setting::Bell(false) => Some((Word::NoticeIslandBell, Word::NoticeOff)),
+                Setting::Waits(on) => Some((Word::NoticeWaits, if on { Word::NoticeOn } else { Word::NoticeOff })),
+                Setting::Missed(on) => Some((Word::NoticeMissed, if on { Word::NoticeOn } else { Word::NoticeOff })),
                 _ => None,
             };
             if let Some((item, state)) = outcome {
@@ -226,7 +228,7 @@ impl Page {
                     match attempt.result {
                         None => field.blocked = Word::SavingSetting.shared(lang),
                         Some(Err(_)) => {
-                            if matches!(attempt.change.target, Setting::Source(..)) && snapshot.check(&attempt.change).is_err() {
+                            if matches!(attempt.change.target, Setting::Source(..) | Setting::Form(..)) && snapshot.check(&attempt.change).is_err() {
                                 group.fields.push(self.decision(key, attempt, snapshot, lang, true));
                                 continue;
                             }

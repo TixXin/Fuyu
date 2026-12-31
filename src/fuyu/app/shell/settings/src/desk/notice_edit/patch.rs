@@ -111,7 +111,9 @@ impl<'a> Patch<'a> {
 
     fn globals(&mut self, edit: &NoticeEdit) -> Result<(), NoticeSaveError> {
         let usual = Notices::default();
-        self.set(&["mode"], usual.mode, edit.mode)?;
+        let split = edit.mode.map(Mode::split);
+        self.set(&["mode"], usual.mode, split.map(|(mode, _)| mode))?;
+        self.set(&["form"], usual.form, split.map(|(_, form)| form))?;
         if edit.panel_seconds.is_some() && edit.mode.is_none() {
             let before = self.original.get(&["mode"])?;
             let current = self.now.get(&["mode"])?;
@@ -122,14 +124,18 @@ impl<'a> Patch<'a> {
         self.set(&["panel_seconds"], usual.panel_seconds, edit.panel_seconds)?;
         self.set(&["paused"], usual.paused, edit.paused)?;
         self.set(&["quiet_button"], usual.quiet_button, edit.quiet_button)?;
-        self.set(&["pulse"], usual.pulse, edit.pulse)
+        self.set(&["pulse"], usual.pulse, edit.pulse)?;
+        self.set(&["waits"], usual.waits, edit.waits)?;
+        self.set(&["missed"], usual.missed, edit.missed)
     }
 
     fn routes(&mut self, edit: &NoticeEdit) -> Result<(), NoticeSaveError> {
         let usual = Route::default();
         for ((plugin, id), source) in &edit.sources {
             let key = format!("{plugin}#{id}");
-            self.set(&["routes", &key, "mode"], usual.mode, source.mode)?;
+            let split = source.mode.map(|mode| mode.map(Mode::split));
+            self.set(&["routes", &key, "mode"], usual.mode, split.map(|split| split.map(|(mode, _)| mode)))?;
+            self.set(&["routes", &key, "form"], usual.form, split.map(|split| split.and_then(|(_, form)| form)))?;
             self.set(&["routes", &key, "glow"], usual.glow, source.glow)?;
             self.set(&["routes", &key, "tint"], usual.tint, source.tint)?;
             self.set(&["routes", &key, "flash"], usual.flash, source.flash)?;

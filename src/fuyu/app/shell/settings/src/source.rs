@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::PathBuf, pin::Pin};
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, icon::IconSource};
 use app_shell_core::{
-    arbiter::notices::{Demotions, Notices},
+    arbiter::{form::Preset, notices::{Demotions, Notices}},
     bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
@@ -200,6 +200,10 @@ pub trait Source: Send + Sync + 'static {
     }
 
     fn set_notices(&self, _notices: &Notices) -> Result<Option<PathBuf>, String> {
+        Err("notice settings unavailable".to_owned())
+    }
+
+    fn wear_preset(&self, _preset: Preset) -> Result<(), String> {
         Err("notice settings unavailable".to_owned())
     }
 

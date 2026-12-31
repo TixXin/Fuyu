@@ -309,6 +309,7 @@ impl First {
             let mut turn = 0;
             let mut saved = None;
             let mut checked = None;
+            let mut is_new = false;
             let mut last = Welcome::Starting;
             let show = |card| drop(events.unbounded_send(Event::Welcome(card)));
             while let Some(input) = inbox.next().await {
@@ -331,6 +332,7 @@ impl First {
                 let kernel = engine.kernel();
                 if guide.is_none() {
                     let known = returning || !kernel.plugins().is_empty();
+                    is_new = !known && matches!(kept.get::<serde_json::Value>(KEY), Ok(None));
                     match Guide::load(&kept, known, lang) {
                         Ok(loaded) => guide = Some(loaded),
                         Err(error) => {
@@ -443,6 +445,11 @@ impl First {
                     publish(restore::State::Storage);
                     show(last.clone());
                     continue;
+                }
+                if std::mem::take(&mut is_new)
+                    && let Err(error) = app_shell_settings::wear_preset(&kept, app_shell_settings::FIRST_PRESET)
+                {
+                    log::warn!("first install: the alert preset was not kept: {error}");
                 }
                 if !guide.record.pending.is_empty() && batch.is_none() && guide.stage == Stage::Installing {
                     if let Some(stall) = engine.stall() {

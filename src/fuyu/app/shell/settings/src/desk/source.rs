@@ -5,6 +5,7 @@ use std::{
 
 use app_kernel::{About, Kernel, Verdict, Why};
 use app_shell_core::{
+    arbiter::form::Preset,
     arbiter::notices::{DEMOTIONS, Demotions, NOTICES, Notices},
     bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
@@ -84,7 +85,11 @@ impl Source for Desk {
     }
 
     fn set_notices(&self, notices: &Notices) -> Result<Option<PathBuf>, String> {
-        self.kept.replace(NOTICES, &notices.clone().cleaned())
+        self.kept.replace(NOTICES, &notices.clone().cleaned().stored())
+    }
+
+    fn wear_preset(&self, preset: Preset) -> Result<(), String> {
+        super::preset::wear(&self.kept, preset)
     }
 
     fn edit_notices(

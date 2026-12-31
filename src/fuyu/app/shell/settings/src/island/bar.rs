@@ -4,6 +4,7 @@ use app_kit::{
 };
 use app_shell_core::{
     bar::{
+        closed::{BORROW_SECONDS, Content},
         items::{Placement, Zone},
         room::{MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode},
     },
@@ -39,6 +40,35 @@ pub const PARTS: &[Part] = &[
     Part {
         title: ("收起的岛上放什么", "On the closed island"),
         items: &[
+            row(
+                "closed.content",
+                ("显示方式", "What to show"),
+                Kind::Pick(&[
+                    ("auto", "自动", "Automatic"),
+                    ("fixed", "固定", "Only my picks"),
+                    ("borrow", "固定，急事借用", "My picks, urgent first"),
+                ]),
+            )
+            .help(
+                "固定时只放下面选的，别的不会自己冒出来",
+                "With your own picks, nothing else appears by itself",
+            )
+            .item(),
+            Item::Own(Own {
+                fields: picks,
+                store: store_picks,
+            }),
+            row(
+                "closed.mark",
+                ("有事没处理时", "When something is waiting"),
+                Kind::Pick(&[
+                    ("dot", "小色点", "Dot"),
+                    ("glow", "边缘发光", "Glowing edge"),
+                    ("none", "不提示", "Nothing"),
+                ]),
+            )
+            .when(|now| now.closed.content != Content::Auto)
+            .item(),
             Item::Own(Own {
                 fields: items,
                 store: store_item,
@@ -309,6 +339,62 @@ pub const PARTS: &[Part] = &[
         ],
     },
 ];
+
+const PICKS: &str = "closed.items";
+const BORROW: &str = "closed.borrow_seconds";
+
+fn picks(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
+    if now.closed.content == Content::Auto {
+        return Vec::new();
+    }
+    let mut options: Vec<Opt> = facts.bar.iter().map(|item| Opt::new(item.key.clone(), item.name(lang))).collect();
+    let gone = now.closed.items.iter().filter(|id| !facts.bar.iter().any(|item| item.key == **id));
+    options.extend(gone.map(|id| Opt::new(id.clone(), id.clone())));
+    let mut fields = Vec::new();
+    if options.is_empty() {
+        let none = Control::Note(app_kit::Tone::Dim);
+        fields.push(Field::new(key("closed.none"), say(("装了插件，这里就有得选", "Install plugins to have something to pick"), lang), none));
+    } else {
+        let values = now.closed.items.iter().map(|id| SharedString::from(id.clone())).collect();
+        let help = ("最多四样。还没选时，先照自动的放", "Up to four. Until you pick, it works like Automatic");
+        fields.push(Field::new(key(PICKS), say(("平时放什么", "Your picks"), lang), Control::Multi { options, values })
+            .help(say(help, lang)).default(Value::Many(Vec::new())));
+    }
+    if now.closed.content == Content::Borrow {
+        let seconds = |n: u8| Opt::new(n.to_string(), format!("{n}{}", say((" 秒", " s"), lang)));
+        let control = Control::Choice {
+            options: BORROW_SECONDS.into_iter().map(seconds).collect(),
+            value: now.closed.borrow_seconds.to_string().into(),
+            cards: false,
+        };
+        fields.push(Field::new(key(BORROW), say(("急事借用多久", "Urgent items stay for"), lang), control)
+            .default(Value::Text("5".into())));
+    }
+    fields
+}
+
+fn store_picks(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) -> bool {
+    match (path, value) {
+        (PICKS, Value::Many(all)) => {
+            now.closed.items = all.iter().map(ToString::to_string).collect();
+            now.closed = now.closed.clone().cleaned();
+            for placed in &mut now.bar_items {
+                if now.closed.items.contains(&placed.id) {
+                    (placed.hidden, placed.in_more) = (false, false);
+                }
+            }
+            true
+        }
+        (BORROW, Value::Text(chosen)) => match chosen.parse() {
+            Ok(seconds) if BORROW_SECONDS.contains(&seconds) => {
+                now.closed.borrow_seconds = seconds;
+                true
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
 
 fn place(now: &IslandSettings, item: &str) -> &'static str {
     let placed = now.bar_items.iter().find(|placed| placed.id == item);
