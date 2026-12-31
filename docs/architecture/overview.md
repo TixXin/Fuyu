@@ -1,13 +1,47 @@
 ---
 status: active
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-30
 ---
 
 # 架构总览
 
-本文描述 浮屿 / Fuyu 的运行时架构、平台层、前端依赖方向和仓库目录。目录地图见 [src-map.md](src-map.md) 和 [src-tauri-map.md](src-tauri-map.md)，对外契约见 [contracts.md](contracts.md)，结构重构时旧文件到新位置的对照见 [migration-map.md](history/migration-map.md)。编码规则见 [AGENTS.md](../../AGENTS.md)、[src/desktop/ui/AGENTS.md](../../src/desktop/ui/AGENTS.md) 和 [src/desktop/tauri/AGENTS.md](../../src/desktop/tauri/AGENTS.md)，迁移步骤见 [refactor-plan.md](history/refactor-plan.md)，插件系统（第 3 版，万物皆插件）的方案见 [v3-everything-plugin.md](plugins/v3-everything-plugin.md)，协议和边界见 [v3-boundary.md](plugins/v3-boundary.md)。
+本文描述 浮屿 / Fuyu 的运行时架构、平台层、前端依赖方向和仓库目录。
 
-## 运行时架构
+仓库里有两个同时在发、互不影响的桌面版：
+
+| | Fuyu（正式版） | Fuyu Next（纯 Rust 新版，抢先试用） |
+|---|---|---|
+| 代码 | `src/desktop/` | `src/fuyu/` |
+| 界面 | React 跑在系统 WebView 里（Tauri 2） | GPUI 原生绘制，没有网页 |
+| 功能 | 内置功能加第 3 版插件 | 主程序里没有具体功能，全由第 4 版插件提供 |
+| 标识 | `com.tixxin.fuyu` | `com.tixxin.fuyu-next` |
+| 版本标签 | `v<版本>` | `next-v<版本>` |
+
+「Fuyu Next 的架构」一节讲新版，本文其余各节讲正式版。
+
+目录地图见 [src-map.md](src-map.md) 和 [src-tauri-map.md](src-tauri-map.md)，对外契约见 [contracts.md](contracts.md)，结构重构时旧文件到新位置的对照见 [migration-map.md](history/migration-map.md)。编码规则见 [AGENTS.md](../../AGENTS.md)、[src/desktop/ui/AGENTS.md](../../src/desktop/ui/AGENTS.md) 和 [src/desktop/tauri/AGENTS.md](../../src/desktop/tauri/AGENTS.md)，迁移步骤见 [refactor-plan.md](history/refactor-plan.md)，插件系统（第 3 版，万物皆插件）的方案见 [v3-everything-plugin.md](plugins/v3-everything-plugin.md)，协议和边界见 [v3-boundary.md](plugins/v3-boundary.md)。
+
+## Fuyu Next 的架构
+
+```text
+插件（sdk/ 写的，Rust 编成 .wasm，Node 打成 .mjs）
+  │ 只交界面树和动作，用服务名调能力
+  ▼
+sandbox：插件进程。Rust 插件跑在 wasmi 里；Node 插件共用一个 Node 进程，每个插件一个 Worker
+  ▼
+kernel：插件启停、服务和事件、接入点、谁当家、设置和快捷键
+  ├─ system/：系统能力（文件、联网、剪贴板、截屏、通知……），契约在 sdk/system/
+  ├─ market/：市场目录、验签、装卸和更新，按需下载 Node，主程序自己的更新
+  └─ render/ → kit/：把界面树画成 GPUI 组件；窗口、岛和设置在 shell/，入口在 fuyu/
+```
+
+- 三个文件夹互相隔开：`app/` 看不见插件，`plugins/` 只能引 `sdk/`，`sdk/` 谁都不引。由 `scripts/check/check-rust-crates.mjs` 检查。
+- 安装包不带插件，也不带 Node。插件从市场或 `.fuyu` 文件装，第一次装 Node 插件时才下载 Node。
+- 官方插件和第三方插件用同一套接口，不设插件权限；调用没写进清单 `uses` 的服务会被拒绝（错误码 `undeclared`）。
+
+包的引用方向见 [src/fuyu/app/AGENTS.md](../../src/fuyu/app/AGENTS.md)，目录见 [rust-rewrite/layout.md](rust-rewrite/layout.md)，插件能放在哪见 [plugins/v4-everything.md](plugins/v4-everything.md)，三种打包身份见 [打包说明](../../src/fuyu/app/packaging/README.md)。
+
+## 运行时架构（Fuyu）
 
 ```text
 ┌──────────── WebView2 / WKWebView（同一前端包，按 ?window= 分发）────────────────┐
@@ -83,11 +117,9 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 ## 仓库目录
 
-新版 Rust 工作区见[新版目录和体积规则](rust-rewrite/layout.md)。其中 `src/fuyu/sdk/wasm-opt/` 只负责构建期的插件体积优化，不进入应用安装包。
-
 根 [AGENTS.md](../../AGENTS.md)「目录总览」每个目录只写一行用途，下面是其中几个目录的细节。
 
-- `src/`：按应用分。`desktop/ui/` 桌面端 React 界面，`desktop/tauri/` 桌面端 Tauri / Rust（Cargo 工作区根，构建缓存在它的 `target/`；`crates/` 含 `fuyu-base`、`fuyu-platform`、`fuyu-kernel`、`plugin-base`、`plugin-base-macros`、`fuyu-cli`、`sherpa-runtime`），`website/` 官网，`mobile/` 手机 App（E113.6 起），`video/` 宣传视频，`bot/` QQ 机器人插件。`packages/`、`plugins/`、`tests/` 服务所有端，不放进 `src/`。搬迁经过见 [src-layout-plan.md](history/src-layout-plan.md)。
+- `src/`：按应用分。`fuyu/` 纯 Rust 新版（`app/` 主程序、`sdk/` 插件开发包、`plugins/` 官方插件，两个 Cargo 工作区，见 [rust-rewrite/layout.md](rust-rewrite/layout.md)；其中 `sdk/wasm-opt/` 只在构建时压插件体积，不进安装包），`desktop/ui/` 正式版的 React 界面，`desktop/tauri/` 正式版的 Tauri / Rust（Cargo 工作区根，构建缓存在它的 `target/`；`crates/` 含 `fuyu-base`、`fuyu-platform`、`fuyu-kernel`、`plugin-base`、`plugin-base-macros`、`fuyu-cli`、`sherpa-runtime`），`website/` 官网，`mobile/` 手机 App（E113.6 起），`video/` 宣传视频，`bot/` QQ 机器人插件。`packages/`、`plugins/`、`tests/` 服务所有端，不放进 `src/`。搬迁经过见 [src-layout-plan.md](history/src-layout-plan.md)。
 - `vendor/`：拷进仓库的第三方代码。`cordis/` 是插件平台第 3 版的内核（Cordis 的 6 个包，npm 构建产物）。不受行数和「不写注释」的约束；版本、上游提交和本地改动记在 [vendor/README.md](../../vendor/README.md)。
 - `packages/`：不进入岛屿的发布产物。
   - `plugin-base`：插件平台第 3 版的基座（宿主、插件接口、协议）；不能 import `src/`，有测试检查。
@@ -101,6 +133,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
   - `v3/official/` 第 3 版的官方插件。
   - 冻结的第 2 版市场，只给切换到 `TixXin/fuyu-plugins` 之前发布的旧岛屿读，内容不再改（E36.6.6）：`index.json` 与 `index.json.sig` 索引，`revoked.json` 与 `revoked.json.sig` 撤销名单，`packages/` 已签名的 zip；`signing-keys.json`（旧岛屿编译进去的可信公钥）、`legacy-index-key.json`（给索引签名的旧密钥）、`author-key.json`（官方作者公钥）。紧急撤销时用 `pnpm plugins:resign` 重签，见 [market-ops.md](plugins/market-ops.md)。第 2 版的示例插件、草稿、单文件 SDK 和协议描述已删除。
 - `scripts/`：
+  - `next/` Fuyu Next 的开发监听（`pnpm dev:next`）、市场打包和内存测量；它的发版在 `release/next/`（`pnpm release:next`）。
   - `release/` 发布、签名与 `latest.json` 生成；`msix/` 打 Microsoft Store 的 MSIX 包（`pnpm msix`，清单模板和商店身份在 `src/desktop/tauri/msix/`，D116）；`readme/` 生成仓库首页 README 用的 SVG；`plugins/` 冻结的第 2 版市场的重签；`plugins-v3/` 第 3 版的内置插件构建、宿主打包和 npm SDK 打包。
   - `mq/` 攒批开 PR 合入（`pnpm mq:*` 和 pre-push 检查）；`island-lab/` 岛屿实验台（`pnpm lab`）；`progress/` 进度汇总（`pnpm progress`）。
   - `githooks/` git 钩子（`core.hooksPath` 指向这里，`pnpm install` 时由同目录的 `install-git-hooks.mjs` 设置，之前设成 `.githooks` 的会自动改过来）：
@@ -112,7 +145,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
   - 顶层不放文件，脚本按用途进子目录：`check/` 各项 `check:*` 检查和它们的放行名单；`build/` 构建与开发流程（`build:exe`、dev 前停止运行中的岛屿、设置搜索索引）；`regression/` 浏览器回归页运行器（`run-regression.mjs`）和 `test:changed`；`mq/` 里还有合并队列的检查（`land-check.mjs`）；门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/desktop/ui/`、`src/desktop/tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow/gate.md](workflow/gate.md)）。
 - `src/video/`：宣传视频。真的前端加假后端在浏览器里跑，按时间表逐帧渲染成 MP4；自带 `package.json`，不在 workspace 里（用法见 [src/video/README.md](../../src/video/README.md)）；成片不进仓库。
 - `src/bot/`：本项目的 QQ 机器人插件，不进入发布产物。`astrbot/` 下每个 AstrBot 插件一个目录（目录名就是插件名），跑在用户自己的 AstrBot + NapCat 上；第一个是 `astrbot_plugin_fuyu_release`，`pnpm release` 发布后把分享图推到 QQ。部署和本地测试见 [src/bot/README.md](../../src/bot/README.md)。
-- `docs/`：按文档性质分目录，索引和各目录放什么见 [docs/README.md](../README.md)。`features/` 功能说明，`architecture/` 架构与契约（`agent/`、`plugins/` 内部设计，`history/` 做完的计划），`design/` 界面约定，`plugins/` 插件开发，`investigations/` 自己应用的排查与验收，`research/` 外部调研，`reviews/` PR 评审，`releases/` 发布说明，`assets/` 演示视频与图片，`tasks/` 任务（`README.md` 是规则，按编号首字母分文件夹，`0-archive/` 放已结束的）。
+- `docs/`：按文档性质分目录，索引和各目录放什么见 [docs/README.md](../README.md)。`features/` 功能说明，`architecture/` 架构与契约（`agent/`、`plugins/` 内部设计，`history/` 做完的计划），`design/` 界面约定，`plugins/` 插件开发，`investigations/` 自己应用的排查与验收，`research/` 外部调研，`releases/` 发布说明，`assets/` 演示视频与图片，`tasks/` 任务（`README.md` 是规则，按编号首字母分文件夹，`0-archive/` 放已结束的）。
 
 ## 其他文档
 
