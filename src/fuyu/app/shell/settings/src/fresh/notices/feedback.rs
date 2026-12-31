@@ -160,6 +160,8 @@ impl Attempt {
                 Setting::Bell(false) => Some((Word::NoticeIslandBell, Word::NoticeOff)),
                 Setting::Waits(on) => Some((Word::NoticeWaits, if on { Word::NoticeOn } else { Word::NoticeOff })),
                 Setting::Missed(on) => Some((Word::NoticeMissed, if on { Word::NoticeOn } else { Word::NoticeOff })),
+                Setting::Merges(on) => Some((Word::NoticeMerges, if on { Word::NoticeOn } else { Word::NoticeOff })),
+                Setting::Brief(on) => Some((Word::NoticeBrief, if on { Word::NoticeOn } else { Word::NoticeOff })),
                 _ => None,
             };
             if let Some((item, state)) = outcome {

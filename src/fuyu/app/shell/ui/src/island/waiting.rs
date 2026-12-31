@@ -30,6 +30,14 @@ impl Waiting {
         self.held.retain(|held| held.notice.banner.plugin != plugin);
     }
 
+    pub(super) fn held(&self, plugin: &str, id: &str) -> Option<&Notice> {
+        self.position(plugin, id).map(|at| &self.held[at].notice)
+    }
+
+    pub(super) fn of_plugin<'a>(&'a self, plugin: &'a str) -> impl Iterator<Item = &'a Notice> {
+        self.held.iter().map(|held| &held.notice).filter(move |notice| notice.banner.plugin == plugin)
+    }
+
     fn position(&self, plugin: &str, id: &str) -> Option<usize> {
         self.held.iter().position(|held| held.notice.banner.is(plugin, id))
     }
@@ -69,6 +77,7 @@ impl Island {
     pub(super) fn take_waiting(&mut self, plugin: &str, id: &str, cx: &mut Context<Self>) {
         if let Some(at) = self.waiting.position(plugin, id) {
             self.waiting.held.remove(at);
+            self.end_bundle(plugin, id, Closed::Withdrawn, cx);
             self.tell_gone(plugin, id, Closed::Withdrawn, cx);
         }
     }
@@ -88,12 +97,13 @@ impl Island {
         for held in out {
             let (plugin, id) = (held.notice.banner.plugin.clone(), held.notice.banner.id.clone());
             if !matches!(self.deliver(held.notice, window, cx), Reply::Shown | Reply::Queued { .. }) {
+                self.end_bundle(&plugin, &id, Closed::Expired, cx);
                 self.tell_gone(&plugin, &id, Closed::Expired, cx);
             }
         }
     }
 
-    fn tell_gone(&self, plugin: &str, id: &str, why: Closed, cx: &mut Context<Self>) {
+    pub(super) fn tell_gone(&self, plugin: &str, id: &str, why: Closed, cx: &mut Context<Self>) {
         self.tell(Deed::BannerClosed { plugin: plugin.to_owned(), id: id.to_owned(), why }, cx);
     }
 }

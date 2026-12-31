@@ -64,6 +64,13 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Reply {
+        if let Some(reply) = self.keep_for_later(&notice, window, cx) {
+            return reply;
+        }
+        let notice = match self.merge_in(notice, window, cx) {
+            Ok(reply) => return reply,
+            Err(notice) => notice,
+        };
         match self.hold_back(&notice, window, cx) {
             Some(reply) => reply,
             None => self.deliver(notice, window, cx),
@@ -131,6 +138,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.take_merged(plugin, id, window, cx) {
+            return;
+        }
         self.take_waiting(plugin, id, cx);
         let told = self.desk.withdraw(plugin, id, now(cx));
         self.hear(told, cx);
@@ -191,6 +201,9 @@ impl Island {
     fn what_opens(&self, plugin: &str, note: Option<&BannerNote>) -> Option<BannerOpen> {
         if let Some(on) = note.map(|note| &note.on).filter(|on| !on.is_empty()) {
             return Some(BannerOpen::Act(on.clone()));
+        }
+        if note.is_some_and(|note| note.page.as_deref() == Some(super::brief::NOW_PAGE)) {
+            return Some(BannerOpen::Host);
         }
         let page = note
             .and_then(|note| note.page.clone())
@@ -272,6 +285,11 @@ impl Island {
         let Some(banner) = self.desk.banners().shown().filter(|banner| banner.is(plugin, id)) else {
             return;
         };
+        if self.is_brief(banner) && self.picture.is_none() {
+            let told = self.desk.act(plugin, id, now(cx));
+            self.hear(told, cx);
+            return self.open_now(window, cx);
+        }
         let waits = waits_for_answer(banner);
         if self.picture.is_some() || (waits && self.measured_card().is_none()) {
             return;
@@ -392,6 +410,7 @@ impl Island {
             return;
         }
         self.sent.forget(&banner.plugin, &banner.id);
+        self.end_bundle(&banner.plugin, &banner.id, why, cx);
         self.lights.close(&banner, why);
         let mut gone = at.map(|at| self.notices.remove(at));
         if let Some(notice) = &gone {

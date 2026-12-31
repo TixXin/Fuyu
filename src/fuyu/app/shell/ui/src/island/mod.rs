@@ -5,6 +5,7 @@ mod away;
 mod banners;
 mod beside;
 mod center;
+mod brief;
 mod closed;
 mod column;
 mod dim;
@@ -31,6 +32,8 @@ mod notices;
 mod nearby;
 mod pace;
 mod page_return;
+mod merging;
+mod missed;
 mod peek;
 mod paging;
 mod picture;
@@ -41,6 +44,7 @@ mod said;
 pub(crate) mod trail;
 mod update;
 pub use update::UpdateCue;
+mod tags;
 mod waiting;
 mod wake;
 pub(crate) use aiming::Buttons;
@@ -108,6 +112,10 @@ pub struct Island {
     lights: lights::Lights,
     closed: closed::Closed,
     waiting: waiting::Waiting,
+    missing: missed::Missing,
+    merging: merging::Merging,
+    brief: brief::Brief,
+    tags: tags::Tags,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
     leaving: Option<Notice>,
@@ -138,7 +146,7 @@ pub struct Island {
     bare_width: f64,
     drawn: Option<Outline>,
     cut: Option<Outline>,
-    cut_around: Option<Outline>,
+    cut_around: [Option<Outline>; 2],
     pointer_was_in_window: bool,
     keyboard: Keyboard,
     mount_focus: mount_focus::MountFocus,
@@ -213,6 +221,10 @@ impl Island {
             lights: lights::Lights::default(),
             closed: closed::Closed::default(),
             waiting: waiting::Waiting::default(),
+            missing: missed::Missing::default(),
+            merging: merging::Merging::default(),
+            brief: brief::Brief::default(),
+            tags: tags::Tags::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),
             leaving: None,
@@ -243,7 +255,7 @@ impl Island {
             bare_width: 0.0,
             drawn: None,
             cut: None,
-            cut_around: None,
+            cut_around: [None; 2],
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
             mount_focus: Default::default(),
@@ -292,7 +304,11 @@ impl Island {
             self.set_wishes(settings.wishes.clone());
         }
         let refit = self.settings.closed != settings.closed;
+        let rows = self.settings.peek.rows;
         self.settings = settings.cleaned();
+        if rows != self.settings.peek.rows {
+            self.host.glance_fits(self.glance_room(), cx);
+        }
         if refit {
             self.refit_bar(cx);
         }
@@ -699,7 +715,7 @@ impl Island {
             height: (bottom - top) as f32,
             ..drawn
         };
-        let around = self.around(drawn);
+        let around = [self.around(drawn), self.tags_area(drawn)];
         self.share_rim();
         if self.cut == Some(outline) && self.cut_around == around && self.away.passed == self.lets_through() {
             return;
@@ -711,10 +727,8 @@ impl Island {
             self.pass_clicks(through);
         }
         if let Some(seat) = &self.seat {
-            seat.panel.soon(move |panel| match around {
-                Some(around) => panel.outline(&[outline, around]),
-                None => panel.outline(&[outline]),
-            });
+            let outlines: Vec<_> = std::iter::once(outline).chain(around.into_iter().flatten()).collect();
+            seat.panel.soon(move |panel| panel.outline(&outlines));
         }
         self.away.passed = through;
     }

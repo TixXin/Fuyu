@@ -126,7 +126,9 @@ impl<'a> Patch<'a> {
         self.set(&["quiet_button"], usual.quiet_button, edit.quiet_button)?;
         self.set(&["pulse"], usual.pulse, edit.pulse)?;
         self.set(&["waits"], usual.waits, edit.waits)?;
-        self.set(&["missed"], usual.missed, edit.missed)
+        self.set(&["missed"], usual.missed, edit.missed)?;
+        self.set(&["merges"], usual.merges, edit.merges)?;
+        self.set(&["brief"], usual.brief, edit.brief)
     }
 
     fn routes(&mut self, edit: &NoticeEdit) -> Result<(), NoticeSaveError> {

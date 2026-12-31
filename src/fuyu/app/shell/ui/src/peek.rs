@@ -12,6 +12,7 @@ use app_kit::{
     text::Text,
     unit,
 };
+use app_shell_core::bar::peek::{PAGE_DOTS, PAGE_TOP};
 use gpui::{
     AnyElement, App, Context, Div, InteractiveElement, IntoElement, ParentElement, RenderOnce,
     Role, SharedString, Stateful, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
@@ -22,7 +23,7 @@ use crate::{
     host::{HoverButton, HoverCover, HoverEntry},
     island::Island,
     letters::lettered,
-    words::{Word, named},
+    words::{Word, more_things, named},
 };
 
 use fit::{Action, BADGE_GAP, END, GAP, Layout};
@@ -48,6 +49,11 @@ pub(crate) fn button_count(card: &HoverEntry, dual: bool) -> usize {
 }
 
 pub(crate) struct PeekDrawer {
+    pub own: Option<AnyElement>,
+    pub dual: bool,
+    pub more: usize,
+    pub paged: bool,
+    pub lines: usize,
     pub width: f32,
     pub height: f32,
     pub top: f32,
@@ -56,10 +62,14 @@ pub(crate) struct PeekDrawer {
     pub dots: Vec<Dot>,
 }
 
+fn is_named(plugin: &str) -> bool {
+    !plugin.is_empty() && !plugin.starts_with("fuyu#")
+}
+
 fn card_title(card: &HoverEntry, lang: Lang) -> SharedString {
     if !card.title.is_empty() {
         card.title.clone()
-    } else if !card.plugin.is_empty() {
+    } else if is_named(&card.plugin) {
         card.plugin.clone()
     } else {
         Word::HoverPreview.shared(lang)
@@ -73,7 +83,7 @@ fn card_label(card: &HoverEntry, lang: Lang) -> SharedString {
     } else {
         format!("{base} {}", card.badge).into()
     };
-    if card.plugin == card.title || card.title.is_empty() {
+    if card.plugin == card.title || card.title.is_empty() || !is_named(&card.plugin) {
         head
     } else {
         named(&card.plugin, &head, lang)
@@ -356,7 +366,7 @@ impl Card {
     }
 }
 
-fn draw_dots(dots: &[Dot], live: bool, theme: &Theme, cx: &mut Context<Island>) -> Stateful<Div> {
+fn draw_dots(dots: &[Dot], tall: f32, live: bool, theme: &Theme, cx: &mut Context<Island>) -> Stateful<Div> {
     let focus = theme.colors.focus;
     let items = dots.iter().map(|dot| {
         let turn = dot.turn;
@@ -396,7 +406,7 @@ fn draw_dots(dots: &[Dot], live: bool, theme: &Theme, cx: &mut Context<Island>) 
         .role(Role::TabList)
         .aria_label(Word::HoverPreview.shared(theme.lang))
         .w_full()
-        .h(unit(10.0))
+        .h(unit(tall))
         .flex()
         .items_center()
         .justify_center()
@@ -405,16 +415,15 @@ fn draw_dots(dots: &[Dot], live: bool, theme: &Theme, cx: &mut Context<Island>) 
 }
 
 impl PeekDrawer {
-    pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+    pub fn draw(mut self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
         let live = !self.targets.is_empty();
-        let dual = self.cards.len() > 1;
-        let has_dots = self.dots.len() > 1;
-        let same_title = dual && self.cards[0].title == self.cards[1].title;
+        let dual = self.dual;
+        let has_dots = self.dots.len() > 1 && !self.paged;
+        let same_title = dual && self.cards.len() == 2 && self.cards[0].title == self.cards[1].title;
         let gap = if dual { 8.0 } else { 0.0 };
         let width = ((self.width - 2.0 * SIDE - gap) / if dual { 2.0 } else { 1.0 }).max(0.0);
         let island = cx.entity().downgrade();
-        let cards = self
-            .cards
+        let cards = std::mem::take(&mut self.cards)
             .into_iter()
             .enumerate()
             .map(|(index, entry)| Card {
@@ -427,6 +436,10 @@ impl PeekDrawer {
                 same_title,
                 island: island.clone(),
             });
+        if self.paged {
+            let cards: Vec<_> = cards.map(IntoElement::into_any_element).collect();
+            return self.draw_paged(cards, gap, theme, cx);
+        }
         let row = div()
             .w_full()
             .flex()
@@ -452,12 +465,70 @@ impl PeekDrawer {
                     made.justify_center()
                 }
             })
+            .on_mouse_down(gpui::MouseButton::Right, cx.listener(|island, _, window, cx| {
+                cx.stop_propagation();
+                island.glance_menu(window, cx);
+            }))
             .border_t_1()
             .border_color(theme.colors.line)
             .child(row)
             .when(has_dots, |made| {
-                made.child(draw_dots(&self.dots, live, theme, cx))
+                made.child(draw_dots(&self.dots, 10.0, live, theme, cx))
             });
+        div()
+            .w(px(self.width))
+            .h(px(self.height))
+            .pt(px(self.top))
+            .child(drawer)
+            .into_any_element()
+    }
+
+    fn draw_paged(self, cards: Vec<AnyElement>, gap: f32, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+        let columns = if self.dual { 2 } else { 1 };
+        let in_middle = cards.len() <= columns && self.lines <= 2;
+        let line = px((self.height - self.top - PAGE_TOP as f32 - PAGE_DOTS as f32 - 1.0) / self.lines.max(1) as f32);
+        let content = match self.own {
+            Some(own) => div().w_full().h_full().flex().justify_center().child(own),
+            None => div()
+                .w_full()
+                .h_full()
+                .flex()
+                .flex_wrap()
+                .map(|made| if in_middle { made.content_center() } else { made.content_start() })
+                .gap_x(unit(gap))
+                .children(cards.into_iter().map(|card| div().h(line).flex().items_center().child(card))),
+        };
+        let more = (self.more > 0).then(|| {
+            div()
+                .absolute()
+                .right(unit(SIDE))
+                .bottom_0()
+                .h(unit(PAGE_DOTS as f32))
+                .flex()
+                .items_center()
+                .text_size(theme.text_size(Size::Xs))
+                .text_color(theme.colors.dim)
+                .child(more_things(self.more, theme.lang))
+        });
+        let drawer = lettered(theme)
+            .id("hover-preview")
+            .role(Role::Region)
+            .aria_label(Word::HoverPreview.shared(theme.lang))
+            .relative()
+            .w(px(self.width))
+            .h(px((self.height - self.top).max(0.0)))
+            .pt(px(PAGE_TOP as f32))
+            .border_t_1()
+            .border_color(theme.colors.line)
+            .flex()
+            .flex_col()
+            .on_mouse_down(gpui::MouseButton::Right, cx.listener(|island, _, window, cx| {
+                cx.stop_propagation();
+                island.glance_menu(window, cx);
+            }))
+            .child(div().flex_1().min_h_0().px(unit(SIDE)).child(content))
+            .child(draw_dots(&self.dots, PAGE_DOTS as f32, true, theme, cx))
+            .children(more);
         div()
             .w(px(self.width))
             .h(px(self.height))

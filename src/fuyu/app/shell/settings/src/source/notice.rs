@@ -28,6 +28,8 @@ pub struct NoticeEdit {
     pub pulse: Option<bool>,
     pub waits: Option<bool>,
     pub missed: Option<bool>,
+    pub merges: Option<bool>,
+    pub brief: Option<bool>,
     pub sources: BTreeMap<(String, String), NoticeSourceEdit>,
     pub switches: BTreeMap<String, NoticeSwitchEdit>,
     pub order: Option<Vec<String>>,

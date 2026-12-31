@@ -18,15 +18,16 @@ pub enum Mode {
     Peek,
     Flip,
     Glance,
+    Tag,
 }
 
 impl Mode {
-    pub const ALL: [Self; 6] = [Self::Peek, Self::Banner, Self::Panel, Self::Flip, Self::Line, Self::Glance];
+    pub const ALL: [Self; 7] = [Self::Peek, Self::Banner, Self::Panel, Self::Flip, Self::Line, Self::Tag, Self::Glance];
 
     pub fn split(self) -> (Self, Option<Self>) {
         match self {
             Self::Line | Self::Banner | Self::Panel => (self, None),
-            Self::Peek => (Self::Banner, Some(self)),
+            Self::Peek | Self::Tag => (Self::Banner, Some(self)),
             Self::Flip | Self::Glance => (Self::Line, Some(self)),
         }
     }
@@ -60,6 +61,8 @@ pub struct Notices {
     pub pulse: bool,
     pub waits: bool,
     pub missed: bool,
+    pub merges: bool,
+    pub brief: bool,
     pub routes: BTreeMap<String, Route>,
 }
 
@@ -75,6 +78,8 @@ impl Default for Notices {
             pulse: true,
             waits: false,
             missed: false,
+            merges: false,
+            brief: false,
             routes: BTreeMap::new(),
         }
     }

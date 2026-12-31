@@ -7,6 +7,7 @@ mod drag;
 mod escape;
 mod files;
 mod forms;
+mod glance;
 mod gestures;
 mod header;
 mod hover;
@@ -95,6 +96,8 @@ pub struct Told {
     pub pulled: carry::Pulled,
     pub takes_escape: Cell<bool>,
     pub idle_ms: Cell<Option<f64>>,
+    pub locked: Cell<bool>,
+    pub glances: RefCell<Vec<Option<usize>>>,
     pub refused_trail: Cell<Option<bool>>,
     pub escapes: RefCell<Vec<SharedString>>,
     pub kept: Cell<Option<Position>>,
@@ -112,6 +115,19 @@ pub struct Told {
 impl Host for Told {
     fn input_idle_ms(&self) -> Option<f64> {
         self.idle_ms.get()
+    }
+
+    fn is_screen_locked(&self) -> bool {
+        self.locked.get()
+    }
+
+    fn glance_page(&self, page: usize, _: gpui::Size<f32>, _: &mut Window, _: &mut App) -> AnyElement {
+        let name = SharedString::from(format!("own page {page}"));
+        div().id("own-page").role(Role::Group).aria_label(name).size_full().into_any_element()
+    }
+
+    fn glance_seen(&self, page: Option<usize>, _: &mut App) {
+        self.glances.borrow_mut().push(page);
     }
 
     fn utc_offset_minutes(&self) -> i32 {

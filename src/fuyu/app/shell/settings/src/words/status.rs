@@ -49,6 +49,11 @@ macro_rules! with_status_words {
             NoticeWaitsHint: "键盘和鼠标停两秒再提醒，最多攒 20 秒，要你处理的不等", "Alerts come after two still seconds, 20 at most. Urgent ones never wait";
             NoticeMissed: "错过的放进浮笺", "Keep missed alerts in Glance";
             NoticeMissedHint: "没理它就收起的提醒，悬停时还能看到，看过就清掉", "Point at the island to see alerts you missed. They clear once seen";
+            NoticeTag: "挂签（要你处理的）", "Hanging tag (needs you)";
+            NoticeMerges: "同一个插件的攒成一句", "Combine alerts from one plugin";
+            NoticeMergesHint: "前一条还没走时，新的并进去写「3 条新提醒」，不另弹", "New ones join the alert on screen as one line instead of popping up again";
+            NoticeBrief: "回来时说一声", "Catch me up when I return";
+            NoticeBriefHint: "锁屏或离开满 10 分钟，回来时一次说完这段时间的提醒", "After a lock or 10 minutes away, one card sums up what came in";
             NoticeFormOf: "{} · 样子", "{} · Style";
             NoticePreset: "一键搭配", "Preset";
             PresetQuiet: "安静", "Quiet"; PresetBalanced: "平衡", "Balanced"; PresetTimely: "及时", "Timely";

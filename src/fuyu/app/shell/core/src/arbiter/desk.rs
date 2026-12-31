@@ -356,8 +356,22 @@ impl Desk {
         (reply, told)
     }
 
+    pub fn wishes_off(&self, plugin: &str, id: &str) -> bool {
+        self.wishes.sources_off.contains(&(plugin.to_owned(), id.to_owned()))
+    }
+
     pub fn withdraw(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
         self.take(plugin, id, Closed::Withdrawn, now)
+    }
+
+    pub fn park(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
+        let told = self.banners.park(plugin, id, &self.wishes.order, now);
+        self.outlet.heard(&told);
+        told
+    }
+
+    pub fn fold_in(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
+        self.take(plugin, id, Closed::Expired, now)
     }
 
     pub fn dismiss(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {

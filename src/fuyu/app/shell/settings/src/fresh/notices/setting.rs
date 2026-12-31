@@ -14,6 +14,8 @@ pub(in crate::fresh) const SOURCE: &str = "notices/source/";
 pub(in crate::fresh) const PRESET: &str = "notices/preset";
 pub(in crate::fresh) const WAITS: &str = "notices/waits";
 pub(in crate::fresh) const MISSED: &str = "notices/missed";
+pub(in crate::fresh) const MERGES: &str = "notices/merges";
+pub(in crate::fresh) const BRIEF: &str = "notices/brief";
 pub(in crate::fresh) const FORM: &str = "notices/form/";
 
 pub(super) const FOLLOWS: &str = "default";
@@ -32,6 +34,7 @@ pub(super) fn mode_option(mode: Mode) -> (&'static str, Word) {
         Mode::Peek => ("peek", Word::NoticePeek),
         Mode::Flip => ("flip", Word::NoticeFlip),
         Mode::Glance => ("glance", Word::NoticeGlance),
+        Mode::Tag => ("tag", Word::NoticeTag),
     }
 }
 
@@ -63,6 +66,8 @@ pub(super) enum Setting {
     Mode(Mode),
     Waits(bool),
     Missed(bool),
+    Merges(bool),
+    Brief(bool),
     Form((String, String), Option<Mode>),
     Seconds(u8),
     Source((String, String), Option<bool>),
@@ -75,6 +80,8 @@ impl Setting {
             (BELL, Value::Flag(on)) => Some(Self::Bell(*on)),
             (WAITS, Value::Flag(on)) => Some(Self::Waits(*on)),
             (MISSED, Value::Flag(on)) => Some(Self::Missed(*on)),
+            (MERGES, Value::Flag(on)) => Some(Self::Merges(*on)),
+            (BRIEF, Value::Flag(on)) => Some(Self::Brief(*on)),
             (MODE, Value::Text(pick)) => Mode::ALL.into_iter()
                 .find(|mode| pick == mode_option(*mode).0)
                 .map(Self::Mode),
@@ -105,6 +112,8 @@ impl Setting {
             Self::Mode(mode) => *mode == values.mode,
             Self::Waits(on) => *on == values.waits,
             Self::Missed(on) => *on == values.missed,
+            Self::Merges(on) => *on == values.merges,
+            Self::Brief(on) => *on == values.brief,
             Self::Form((plugin, id), mode) => *mode == values.route(plugin, id).mode,
             Self::Seconds(seconds) => *seconds == values.panel_seconds,
             Self::Source(pair, on) => *on == enabled(values, pair),
@@ -118,6 +127,8 @@ impl Setting {
             Self::Mode(_) => Self::Mode(values.mode),
             Self::Waits(_) => Self::Waits(values.waits),
             Self::Missed(_) => Self::Missed(values.missed),
+            Self::Merges(_) => Self::Merges(values.merges),
+            Self::Brief(_) => Self::Brief(values.brief),
             Self::Form(pair, _) => Self::Form(pair.clone(), values.route(&pair.0, &pair.1).mode),
             Self::Seconds(_) => Self::Seconds(values.panel_seconds),
             Self::Source(pair, _) => Self::Source(pair.clone(), enabled(values, pair)),
@@ -131,6 +142,8 @@ impl Setting {
             Self::Mode(_) => Word::NoticeMode.shared(lang),
             Self::Waits(_) => Word::NoticeWaits.shared(lang),
             Self::Missed(_) => Word::NoticeMissed.shared(lang),
+            Self::Merges(_) => Word::NoticeMerges.shared(lang),
+            Self::Brief(_) => Word::NoticeBrief.shared(lang),
             Self::Seconds(_) => Word::NoticeDuration.shared(lang),
             Self::Source((plugin, id), _) | Self::Form((plugin, id), _) => {
                 if let Some(label) = snapshot.source_label(plugin, id, lang) {
@@ -150,7 +163,7 @@ impl Setting {
         match self {
             Self::Paused(true) => Word::NoticeSuspended.shared(lang),
             Self::Paused(false) => Word::NoticeActive.shared(lang),
-            Self::Bell(on) | Self::Waits(on) | Self::Missed(on) => state_option(Some(*on)).1.shared(lang),
+            Self::Bell(on) | Self::Waits(on) | Self::Missed(on) | Self::Merges(on) | Self::Brief(on) => state_option(Some(*on)).1.shared(lang),
             Self::Mode(mode) => mode_option(*mode).1.shared(lang),
             Self::Form(_, mode) => mode.map_or(Word::NoticeDefault, |mode| mode_option(mode).1).shared(lang),
             Self::Seconds(n) => format!("{n}{}", Word::NoticeSeconds.text(lang)).into(),
@@ -166,6 +179,8 @@ impl Setting {
             Self::Mode(mode) => edit.mode = Some(*mode),
             Self::Waits(on) => edit.waits = Some(*on),
             Self::Missed(on) => edit.missed = Some(*on),
+            Self::Merges(on) => edit.merges = Some(*on),
+            Self::Brief(on) => edit.brief = Some(*on),
             Self::Form(pair, mode) => {
                 edit.sources.insert(pair.clone(), NoticeSourceEdit {
                     mode: Some(*mode),

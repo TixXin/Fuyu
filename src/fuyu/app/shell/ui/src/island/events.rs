@@ -67,6 +67,7 @@ impl Island {
         self.finish_flash(at, cx);
         self.end_borrowing(at);
         self.let_waiting_out(window, cx);
+        self.fold_tag_in_time(at, window, cx);
         let told = self.desk.tick(at);
         self.hear(told, cx);
         if self
@@ -102,6 +103,7 @@ impl Island {
         }
         self.track_pause(window, cx);
         self.look_where(cx);
+        self.settle_tags(cx);
         self.present_notice(window, cx);
         self.sync_turning(now(cx));
         self.lights.tick(&self.desk, &self.reminders.settings, now(cx));
@@ -528,6 +530,7 @@ impl Island {
         self.peek_hover(inside, at);
         self.desk.hover_banner(inside, at);
         self.touch_card(inside);
+        self.tags.hover(inside, self.settings.close_delay_ms, at);
         let dwells = inside && !quiet && self.settings.hover_takes_keyboard;
         self.dwells_since = dwells.then_some(at);
         if !inside {
@@ -640,6 +643,7 @@ impl Island {
         }
         self.listing = false;
         self.close_peek(false);
+        self.fold_tag();
         let told = self.desk.looked_away(now(cx));
         self.hear(told, cx);
         self.changed(window, cx);
@@ -735,6 +739,8 @@ impl Island {
         self.trail.retain(|entry| entry.plugin != plugin);
         self.closed.stopped(plugin);
         self.waiting.stopped(plugin);
+        self.missing.stopped(plugin);
+        self.merging.stopped(plugin);
         self.recheck_trail();
         self.drop_headers(plugin);
         self.drop_center(plugin, cx);

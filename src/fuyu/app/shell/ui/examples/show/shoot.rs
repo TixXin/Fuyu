@@ -42,6 +42,35 @@ fn fixed(island: &mut Island, content: Content, mode: Mode, window: &mut Window,
     island.configure_notices(notices, Default::default(), window, cx);
 }
 
+fn paged(island: &mut Island, fake: &Rc<Fake>, (rows, dual): (u8, bool), window: &mut Window, cx: &mut Context<Island>) {
+    let mut settings = IslandSettings { trigger: Trigger::Preview, ..IslandSettings::default() };
+    settings.peek.rows = rows;
+    settings.peek.layout = if dual { PeekLayout::Dual } else { PeekLayout::Single };
+    island.set_settings(settings, cx);
+    let glance = fake.glance.get_or_init(|| crate::home::Glance::new(fake.lang, false, window, cx));
+    let own = glance.pages(island.glance_room(), cx);
+    island.set_own_pages(own, window, cx);
+}
+
+fn missed(island: &mut Island, fake: &Rc<Fake>, count: usize, window: &mut Window, cx: &mut Context<Island>) {
+    island.configure_notices(Notices { mode: Mode::Glance, missed: true, ..Notices::default() }, Default::default(), window, cx);
+    for at in 0..count {
+        let mut one = fake.chat();
+        one.banner.id = format!("chat-{at}");
+        one.banner.title = format!("{} {}", one.banner.title, at + 1);
+        island.notify_user(one, window, cx);
+    }
+}
+
+fn tagged(island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+    let mut notices = Notices { missed: true, merges: true, brief: true, mode: Mode::Peek, ..Notices::default() };
+    for (plugin, id) in [("issues", "3"), ("agent", "short"), ("agent", "next"), ("issues", "4")] {
+        let route = notices.routes.entry(format!("{plugin}#{id}")).or_default();
+        route.mode = Some(Mode::Tag);
+    }
+    island.configure_notices(notices, Default::default(), window, cx);
+}
+
 pub const STATES: &[(&str, Set)] = &[
     ("bar-empty", |island, _, _, cx| {
         island.set_trail(Vec::new(), cx)
@@ -195,6 +224,68 @@ pub const STATES: &[(&str, Set)] = &[
         fixed(island, Content::Fixed, Mode::Peek, window, cx);
         island.set_trail(fake.waiting_trail(), cx);
         island.notify_user(fake.chat(), window, cx);
+    }),
+    ("glance-now", |island, fake, window, cx| {
+        paged(island, fake, (1, false), window, cx);
+        missed(island, fake, 4, window, cx);
+        island.peek(window, cx);
+    }),
+    ("glance-now-tall", |island, fake, window, cx| {
+        paged(island, fake, (2, true), window, cx);
+        island.set_hovers(fake.hover_dual(), cx);
+        missed(island, fake, 3, window, cx);
+        island.peek(window, cx);
+    }),
+    ("glance-empty", |island, fake, window, cx| {
+        paged(island, fake, (1, false), window, cx);
+        island.peek(window, cx);
+        island.go_glance(0, window, cx);
+    }),
+    ("glance-own", |island, fake, window, cx| {
+        paged(island, fake, (1, false), window, cx);
+        island.peek(window, cx);
+    }),
+    ("glance-own-tall", |island, fake, window, cx| {
+        paged(island, fake, (2, false), window, cx);
+        island.peek(window, cx);
+    }),
+    ("glance-edit", |island, fake, window, cx| {
+        fake.glance.get_or_init(|| crate::home::Glance::new(fake.lang, true, window, cx));
+        let entry = app_shell_ui::PageEntry { key: "fuyu#glance".into(), title: fake.say("浮笺", "Glance").into(), ..crate::home::entry(fake) };
+        island.set_pages(vec![entry], cx);
+        island.open_at(Some("fuyu#glance"), OpenedBy::Click, window, cx);
+    }),
+    ("tags", |island, fake, window, cx| {
+        tagged(island, window, cx);
+        island.notify_user(fake.question("3"), window, cx);
+        island.notify_user(fake.request("short"), window, cx);
+        island.notify_user(fake.request("next"), window, cx);
+    }),
+    ("tags-one", |island, fake, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        tagged(island, window, cx);
+        island.notify_user(fake.request("short"), window, cx);
+    }),
+    ("merged", |island, fake, window, cx| {
+        tagged(island, window, cx);
+        for (id, title) in [("a", "小林"), ("b", "产品群"), ("c", "老王")] {
+            let mut one = fake.chat();
+            one.banner.id = id.into();
+            one.banner.title = title.into();
+            island.notify_user(one, window, cx);
+        }
+    }),
+    ("brief", |island, fake, window, cx| {
+        tagged(island, window, cx);
+        fake.locked.set(true);
+        for title in ["小林：晚上八点还开会吗？", "构建完成", "产品群有 6 条新消息", "快递到了", "明天有雨", "老王：收到"] {
+            let mut one = fake.chat();
+            one.banner.id = title.into();
+            one.banner.title = title.into();
+            island.notify_user(one, window, cx);
+        }
+        fake.locked.set(false);
+        island.look_back(window, cx);
     }),
     ("notch-panel", |island, _, window, cx| {
         island.set_notch(Some(CAMERA), cx);

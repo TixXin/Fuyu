@@ -57,7 +57,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         WidthMode::Strip => "bar_strip_percent",
     });
     if mode != WidthMode::Auto {
-        add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty peek.wider peek.taller
+        add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty peek.rows peek.arrange peek.wider peek.taller
             peek_auto_expand_ms motion.bounce tuck.idle_seconds tuck.waits tuck.lip_width
             scenes.apps.action.editor scenes.apps.filled.editor
             hover_switch_delay_ms");

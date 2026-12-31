@@ -186,6 +186,10 @@ impl Reminders {
         self.seen.retain(|(owner, _)| owner != plugin);
     }
 
+    pub(super) fn first_seen(&mut self, banner: &Banner) -> bool {
+        self.seen.insert((banner.plugin.clone(), banner.id.clone()))
+    }
+
     pub(super) fn is_revealed(&self, banner: &Banner) -> bool {
         self.revealed.as_ref().is_some_and(|(plugin, id)| banner.is(plugin, id))
     }
@@ -208,6 +212,9 @@ impl Island {
     }
 
     pub(super) fn mode_of(&self, banner: &Banner) -> Mode {
+        if self.is_brief(banner) {
+            return if self.shows_column() { Mode::Banner } else { Mode::Peek };
+        }
         let place = Place {
             content: self.settings.closed.acts_as(),
             upright: self.shows_column(),

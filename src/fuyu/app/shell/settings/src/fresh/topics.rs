@@ -244,6 +244,11 @@ impl FreshSettings {
                     Err(why) => self.say_problem(Word::NotSaved, why.text(lang), cx),
                 }
             }
+            FormEvent::Press(key) if key.as_ref() == crate::island::ARRANGE_GLANCE => {
+                if !self.source.arrange_glance() {
+                    self.say_problem(Word::NotDone, Word::ArrangeUnavailable.text(Theme::of(cx).lang), cx);
+                }
+            }
             FormEvent::Press(key) => {
                 if key.as_ref() == updates::CHECK {
                     self.pick_update(window, cx);

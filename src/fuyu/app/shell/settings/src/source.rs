@@ -623,5 +623,9 @@ pub trait Source: Send + Sync + 'static {
         false
     }
 
+    fn arrange_glance(&self) -> bool {
+        false
+    }
+
     fn reopen(&self, how: Reopen) -> Result<(), String>;
 }

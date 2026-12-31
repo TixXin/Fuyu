@@ -131,7 +131,7 @@ impl Fields {
             fields.field(raw, &["mode"], mode);
             fields.field(raw, &["form"], |v| v.is_null() || mode(v));
             fields.field(raw, &["panel_seconds"], |v| u8::deserialize(v).is_ok());
-            for flag in ["paused", "quiet_button", "pulse", "waits", "missed"] {
+            for flag in ["paused", "quiet_button", "pulse", "waits", "missed", "merges", "brief"] {
                 fields.field(raw, &[flag], Value::is_boolean);
             }
             fields.routes(raw);

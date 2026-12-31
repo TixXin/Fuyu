@@ -16,6 +16,7 @@ impl Island {
             self.lights.due_at(),
             self.closed.due_at(),
             self.waiting.due_at(),
+            self.tags.due_at(),
             self.retry.due_at(),
             self.away.tuck.due_at(),
             self.away.idle.due_at(),

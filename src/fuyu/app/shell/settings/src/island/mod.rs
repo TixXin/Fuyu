@@ -25,6 +25,7 @@ pub const PANEL: &[Part] = panel::PARTS;
 pub const CORNERS: &[Part] = panel::CORNERS;
 pub const KEYS: &[Part] = keys::PARTS;
 pub const GLANCE: &[Part] = peek::SIZE;
+pub(crate) use peek::ARRANGE as ARRANGE_GLANCE;
 
 pub use bar::{is_on_island, turned as turned_item};
 pub use panel::{is_page_on, turned_page};

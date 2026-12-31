@@ -563,6 +563,10 @@ impl Source for Desk {
             .is_some_and(|helper| helper.copy_unrecorded(text))
     }
 
+    fn arrange_glance(&self) -> bool {
+        self.helper().is_some_and(|helper| helper.arrange_glance())
+    }
+
     fn request_quit(&self) -> bool {
         self.helper().is_some_and(|helper| helper.request_quit())
     }

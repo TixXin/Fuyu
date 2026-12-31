@@ -531,7 +531,10 @@ impl Card<'_> {
             .a11y_synthetic_children(move |tree| tree.parent_node().set_live(live))
             .w(px(self.width))
             .flex_none()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .on_scroll(cx.listener(|island, event, window, cx| {
+                cx.stop_propagation();
+                island.card_scrolled(event, window, cx);
+            }))
             .when(self.inside_panel, |made| {
                 made.px(theme.space(if layout.compact { Size::M } else { Size::L }))
                     .py(theme.space(if layout.compact { Size::Xs } else { Size::L }))

@@ -62,7 +62,7 @@ impl<'a> Rig<'a> {
             board
         });
         let store = Preferences::open(world.home.path().join("home.json")).0;
-        let mut save = save::State::new(board.entity_id());
+        let mut save = save::State::new(board.entity_id(), super::super::super::PART);
         view.update(|_, cx| save.start(store, &bridge, cx));
         bridge.home.replace(Some(Home {
             board: board.clone(),

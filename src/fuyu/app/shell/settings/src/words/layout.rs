@@ -290,6 +290,7 @@ macro_rules! with_layout_words {
             QuitConfirm: "确认退出", "Confirm Quit";
             QuitCancel: "取消", "Cancel";
             QuitFuyu: "退出浮屿", "Quit Fuyu";
+            ArrangeUnavailable: "岛还没准备好，稍后再试", "The island isn't ready yet. Try again later.";
             QuitUnavailable: "暂时无法退出浮屿，请稍后重试", "Couldn't quit Fuyu. Try again later.";
             PanelMenu: "菜单", "Menu";
             PanelSearch: "搜索", "Search";

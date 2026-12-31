@@ -73,6 +73,9 @@ impl Bridge {
             Msg::Center { key } => self.center_now(key.as_ref(), cx),
             Msg::TrayCards { plugins } => self.tray_cards_now(&plugins, cx),
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
+            Msg::GlancePages(own) => island.set_own_pages(own, window, cx),
+            Msg::GlanceEdited(editing) => self.glance_edited(editing, island, window, cx),
+            Msg::ArrangeGlance => self.begin_arranging(island, window, cx),
             Msg::HomeSaveResult(report) => self.home_save_result(report, island, window, cx),
             Msg::Level(level) => self.level(level, cx),
             Msg::Editing(editing) => {
@@ -292,6 +295,9 @@ impl Bridge {
     pub(super) fn seen(&self, key: &str, seen: bool, cx: &mut App) {
         if key == HOME {
             return self.home_seen(seen, cx);
+        }
+        if key == super::home::glance::GLANCE {
+            return self.arranging_seen(seen, cx);
         }
         if let Some(at) = At::of(Point::IslandPage, key) {
             self.surface_seen(&at, seen, cx);

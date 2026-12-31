@@ -31,6 +31,8 @@ pub fn wear(kept: &Preferences, preset: Preset) -> Result<(), String> {
         kept.insert("form".into(), json!(notices.form));
         kept.insert("waits".into(), json!(notices.waits));
         kept.insert("missed".into(), json!(notices.missed));
+        kept.insert("merges".into(), json!(notices.merges));
+        kept.insert("brief".into(), json!(notices.brief));
         Ok(())
     })
 }

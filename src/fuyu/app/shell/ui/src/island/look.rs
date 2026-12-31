@@ -234,6 +234,7 @@ impl Render for Island {
         #[cfg(test)]
         self.draws.set(self.draws.get() + 1);
         self.check_trail_layer(window, cx);
+        self.report_glance(cx);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
         #[cfg(target_os = "macos")]
@@ -322,7 +323,7 @@ impl Render for Island {
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
                 Face::Peek => {
-                    let (inside, cards) = self.draw_peek(&open_theme, cx);
+                    let (inside, cards) = self.draw_peek(&open_theme, window, cx);
                     let width = cards.width;
                     drawer = Some(cards);
                     Some(layer(width, frame.expanded, dressed(&open_theme, inside)))
@@ -420,6 +421,7 @@ impl Render for Island {
             .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
         let color = seen.stops(color, self.put.stage().attached_edge == Some(Edge::Bottom));
+        let tags = self.draw_tags(&closed_theme, shape, cx);
         let guides = self.size_guides(&theme, shape).or_else(|| self.bar_guides(&theme, shape, window, cx));
         let island = div()
             .absolute()
@@ -541,6 +543,7 @@ impl Render for Island {
             .child(ground(shape, color))
             .child(island)
             .children(guides)
+            .children(tags)
             .into_any_element()
     }
 }

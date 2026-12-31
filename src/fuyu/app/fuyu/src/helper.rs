@@ -44,6 +44,10 @@ impl Helper for Help {
         self.events.unbounded_send(Event::Moment(app_shell_native::Moment::AskedToClose)).is_ok()
     }
 
+    fn arrange_glance(&self) -> bool {
+        self.events.unbounded_send(Event::ArrangeGlance).is_ok()
+    }
+
     fn reopen(&self, how: Reopen) {
         drop(self.events.unbounded_send(Event::Reopen(how)));
     }

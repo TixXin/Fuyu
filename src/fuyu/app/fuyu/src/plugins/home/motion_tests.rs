@@ -27,7 +27,7 @@ fn saver() -> IslandSettings {
 }
 
 fn kept(bridge: &Bridge, island: WindowHandle<Island>, store: &Preferences, layout: Option<Layout>, cx: &mut TestAppContext) {
-    let kept = Kept { layout, old: None, done: Default::default(), store: store.clone() };
+    let kept = Kept { glance: None, layout, old: None, done: Default::default(), store: store.clone() };
     island.update(cx, |island, window, cx| {
         bridge.take(Msg::Kept(Box::new(kept)), island, window, cx);
     }).unwrap();

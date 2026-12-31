@@ -81,7 +81,7 @@ pub(super) struct Patch {
 fn dependencies(path: &str) -> &'static [&'static str] {
     match path {
         "open_delay_ms" | "peek_auto_expand_ms" | "peek.layout" | "peek.rotates"
-        | "peek.follows_item" | "peek.empty" => &["trigger"],
+        | "peek.follows_item" | "peek.empty" | "peek.rows" => &["trigger"],
         "close_delay_ms" => &["collapse"],
         "fixed_page" => &["start"],
         "hover_switch_delay_ms" => &["hover_switch"],

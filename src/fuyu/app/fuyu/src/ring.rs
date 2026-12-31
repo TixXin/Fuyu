@@ -307,6 +307,26 @@ impl Host for Desktop {
         app_system_machine::power::idle_millis().ok().map(|idle| idle as f64)
     }
 
+    fn is_screen_locked(&self) -> bool {
+        app_system_machine::power::is_locked().unwrap_or(false)
+    }
+
+    fn glance_page(&self, page: usize, room: Size<f32>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.plugins.glance_page(page, room, window, cx)
+    }
+
+    fn glance_seen(&self, page: Option<usize>, cx: &mut App) {
+        self.plugins.glance_seen(page, cx);
+    }
+
+    fn glance_fits(&self, room: Size<f32>, cx: &mut App) {
+        self.plugins.glance_fits(room, cx);
+    }
+
+    fn arrange_glance(&self, cx: &mut App) {
+        self.plugins.arrange_glance(cx);
+    }
+
     fn read_notices_paused(&self, cx: &mut App) -> gpui::Task<Option<bool>> {
         let desk = Arc::clone(&self.notices);
         cx.background_executor().spawn(async move { pause::read(&desk) })

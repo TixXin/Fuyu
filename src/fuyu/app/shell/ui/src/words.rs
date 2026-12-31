@@ -90,6 +90,11 @@ words! {
     NoWingPagesHint: "在设置里选几个插件的页面放到这里", "Pick the plugin pages to keep here in Settings";
     ChoosePages: "选页面", "Choose pages";
     HoverPreview: "悬停预览", "Hover preview";
+    Now: "现在", "Now";
+    NothingNow: "现在没有事", "Nothing right now";
+    ArrangeGlance: "调整浮笺", "Arrange the glance";
+    Tags: "等你处理的", "Waiting for you";
+    TagHint: "点开看全文，往上推稍后处理", "Open to read it all, push up to put it off";
     TodaySummary: "今日一切就绪 · 点击展开", "All clear today - click to open";
 }
 
@@ -120,6 +125,39 @@ pub fn more_banners(count: usize, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => format!("还有 {count} 条").into(),
         Lang::En => format!("{count} more").into(),
+    }
+}
+
+pub fn more_things(count: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("还有 {count} 件").into(),
+        Lang::En => format!("{count} more").into(),
+    }
+}
+
+pub fn glance_page(at: usize, count: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("第 {at} 页，共 {count} 页").into(),
+        Lang::En => format!("Page {at} of {count}").into(),
+    }
+}
+
+pub fn merged_title(count: usize, lang: Lang) -> String {
+    match lang {
+        Lang::Zh => format!("{count} 条新提醒"),
+        Lang::En => format!("{count} new alerts"),
+    }
+}
+
+pub fn away_for(minutes: u64, lang: Lang) -> String {
+    let (hours, rest) = (minutes / 60, minutes % 60);
+    match (lang, hours, rest) {
+        (Lang::Zh, 0, _) => format!("你离开了 {minutes} 分钟"),
+        (Lang::Zh, _, 0) => format!("你离开了 {hours} 小时"),
+        (Lang::Zh, ..) => format!("你离开了 {hours} 小时 {rest} 分钟"),
+        (Lang::En, 0, _) => format!("You were away for {minutes} min"),
+        (Lang::En, _, 0) => format!("You were away for {hours} h"),
+        (Lang::En, ..) => format!("You were away for {hours} h {rest} min"),
     }
 }
 

@@ -25,7 +25,7 @@ pub(super) struct Painted {
     pub line: Option<DrawnLine>,
     pub opening: Option<Rc<Opening>>,
     pub peeked: bool,
-    pub cards: [Option<Card>; 2],
+    pub cards: Vec<Option<Card>>,
 }
 
 pub(super) struct Source {
@@ -66,7 +66,8 @@ pub(super) struct Drawer {
     pub height: f32,
     pub top: f32,
     pub dual: bool,
-    pub cards: [Option<Card>; 2],
+    pub lines: usize,
+    pub cards: Vec<Option<Card>>,
 }
 
 impl Drawer {
@@ -75,7 +76,7 @@ impl Drawer {
         bounds: Bounds<Pixels>,
         clip: Bounds<Pixels>,
         window: &Window,
-    ) -> [Option<Card>; 2] {
+    ) -> Vec<Option<Card>> {
         let side = 12.0;
         let between = if self.dual { 8.0 } else { 0.0 };
         let inset = unit(side).to_pixels(window.rem_size());
@@ -83,11 +84,11 @@ impl Drawer {
         let width = px((self.width - side * 2.0 - between) / if self.dual { 2.0 } else { 1.0 });
         let start = bounds.left() + (bounds.size.width - px(self.width)) / 2.0 + inset;
         for (index, card) in self.cards.iter_mut().enumerate() {
-            let left = start + (width + gap) * index as f32;
-            let area = Bounds::from_corners(
-                point(left, bounds.top() + px(self.top)),
-                point(left + width, bounds.top() + px(self.height)),
-            );
+            let (row, column) = if self.dual { (index / 2, index % 2) } else { (index, 0) };
+            let left = start + (width + gap) * column as f32;
+            let tall = (self.height - self.top) / self.lines.max(1) as f32;
+            let top = bounds.top() + px(self.top + tall * row as f32);
+            let area = Bounds::from_corners(point(left, top), point(left + width, top + px(tall)));
             if width <= px(0.0) || area.intersect(&clip).is_empty() {
                 *card = None;
             }

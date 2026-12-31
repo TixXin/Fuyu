@@ -125,6 +125,7 @@ pub enum Event {
     Overview,
     FreshSettings,
     PageOrder,
+    ArrangeGlance,
     Trouble,
     Reopen(Reopen),
     CardKey(app_shell_ui::CardKeyTarget, Instant),
@@ -455,6 +456,7 @@ impl Front {
             Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, request, cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
+            Event::ArrangeGlance => self.plugins.arrange_glance(),
             Event::PageOrder => cx.update(|cx| self.settings.show(Target::Field {
                 page: "panel", plugin: None, key: "island/layout.pages".into(),
             }, cx)),

@@ -3,7 +3,7 @@ use crate::{
     arbiter::{
         attention::Cause,
         banner::Banner,
-        form::{LONGEST_WAIT_MS, Place, Preset, can_wait, keeps_waiting, mode_of},
+        form::{AWAY_MS, LONGEST_WAIT_MS, Place, Preset, can_wait, is_away, is_back, keeps_waiting, mode_of},
         notices::{Mode, Notices, Route},
     },
     bar::closed::{ClosedBar, Content},
@@ -23,7 +23,8 @@ fn alarm() -> Banner {
 fn an_ordinary_alert_comes_the_way_the_user_chose() {
     let chat = banner("a", "chat");
     for mode in Mode::ALL {
-        assert_eq!(mode_of(&usual(mode), &chat, TOP), mode);
+        let shown = if mode == Mode::Tag { Mode::Peek } else { mode };
+        assert_eq!(mode_of(&usual(mode), &chat, TOP), shown);
     }
     let mut settings = usual(Mode::Peek);
     settings.routes.insert("a#chat".into(), Route { mode: Some(Mode::Flip), ..Route::default() });
@@ -38,7 +39,7 @@ fn a_question_stays_a_full_card_unless_its_own_source_asks_for_a_peek() {
         assert_eq!(mode_of(&usual(mode), &ask, TOP), Mode::Banner);
     }
     let mut settings = usual(Mode::Glance);
-    for (own, shown) in [(Mode::Peek, Mode::Peek), (Mode::Flip, Mode::Banner), (Mode::Glance, Mode::Banner)] {
+    for (own, shown) in [(Mode::Peek, Mode::Peek), (Mode::Tag, Mode::Tag), (Mode::Flip, Mode::Banner), (Mode::Glance, Mode::Banner)] {
         settings.routes.insert("a#ask".into(), Route { mode: Some(own), ..Route::default() });
         assert_eq!(mode_of(&settings, &ask, TOP), shown);
     }
@@ -48,7 +49,7 @@ fn a_question_stays_a_full_card_unless_its_own_source_asks_for_a_peek() {
 fn an_alert_with_its_own_view_keeps_to_the_card_where_it_always_did() {
     let rich = Banner { has_view: true, ..banner("a", "done") };
     let shown = Mode::ALL.map(|mode| mode_of(&usual(mode), &rich, TOP));
-    assert_eq!(shown, [Mode::Peek, Mode::Banner, Mode::Banner, Mode::Flip, Mode::Banner, Mode::Glance]);
+    assert_eq!(shown, [Mode::Peek, Mode::Banner, Mode::Banner, Mode::Flip, Mode::Banner, Mode::Peek, Mode::Glance]);
 }
 
 #[test]
@@ -70,6 +71,13 @@ fn a_form_the_place_cannot_draw_becomes_the_nearest_one() {
     assert_eq!(mode_of(&usual(Mode::Line), &chat, fixed), Mode::Glance);
     let borrow = Place { content: Content::Borrow, ..TOP };
     assert_eq!(mode_of(&usual(Mode::Line), &chat, borrow), Mode::Line);
+}
+
+#[test]
+fn being_away_starts_at_ten_minutes_or_a_locked_screen_and_ends_with_a_touch() {
+    assert!(!is_away(Some(AWAY_MS - 1.0), false) && is_away(Some(AWAY_MS), false));
+    assert!(is_away(Some(0.0), true) && !is_away(None, false));
+    assert!(is_back(Some(10.0), false) && !is_back(Some(10.0), true) && !is_back(Some(5_000.0), false));
 }
 
 #[test]

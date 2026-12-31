@@ -13,10 +13,11 @@ use futures::{
 };
 use gpui::{App, Context, EntityId, Task, Window};
 
-use super::{Bridge, Msg, PART};
+use super::{Bridge, Msg};
 
 const HOST: &str = "fuyu";
 const UNSAVED: &str = "home-layout-unsaved";
+const GLANCE_UNSAVED: &str = "glance-layout-unsaved";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Ticket {
@@ -61,6 +62,7 @@ enum Worker {
 }
 
 pub(super) struct State {
+    part: &'static str,
     current: Ticket,
     pending: Option<Arc<Layout>>,
     failed: Option<Failure>,
@@ -70,9 +72,10 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn new(owner: EntityId) -> Self {
+    pub(super) fn new(owner: EntityId, part: &'static str) -> Self {
         let (send, receive) = unbounded();
         Self {
+            part,
             current: Ticket { owner, serial: 0 },
             pending: None,
             failed: None,
@@ -95,8 +98,7 @@ impl State {
         let bridge = bridge.me.clone();
         cx.on_app_quit(move |_| {
             let drain = bridge.upgrade().and_then(|bridge| {
-                let mut home = bridge.home.borrow_mut();
-                home.as_mut().filter(|home| home.board.entity_id() == owner)?.save.stop()
+                bridge.with_save(owner, Self::stop)?
             });
             async move {
                 if let Some(task) = drain {
@@ -125,13 +127,14 @@ impl State {
             Worker::Stopped => return,
         };
         let kept = store.clone();
+        let part = self.part;
         let inbox = inbox.clone();
         let task = cx.background_executor().spawn(async move {
             if let Some(previous) = previous {
                 previous.await;
             }
             while let Some(Write { ticket, layout }) = receive.next().await {
-                let result = kept.set(PART, layout.as_ref()).map_err(|_| Failure::Write);
+                let result = kept.set(part, layout.as_ref()).map_err(|_| Failure::Write);
                 Report { ticket, result }.send(&inbox);
             }
         });
@@ -180,15 +183,19 @@ impl State {
     }
 }
 
-fn notice(chinese: bool, at: f64) -> Notice {
-    let (title, body) = if chinese {
+fn notice(home: bool, chinese: bool, at: f64) -> Notice {
+    let (title, body) = if !home && chinese {
+        ("浮笺的改动尚未保存", "再调整一次可重试")
+    } else if !home {
+        ("Glance changes not saved", "Arrange it again to retry.")
+    } else if chinese {
         ("首页组件的改动尚未保存", "重新打开首页可重试")
     } else {
         ("Home widget changes not saved", "Reopen Home to retry.")
     };
     let banner = Banner {
         plugin: HOST.to_owned(),
-        id: UNSAVED.to_owned(),
+        id: if home { UNSAVED } else { GLANCE_UNSAVED }.to_owned(),
         cause: Cause::UserEvent { at },
         title: title.to_owned(),
         body: body.to_owned(),
@@ -198,40 +205,44 @@ fn notice(chinese: bool, at: f64) -> Notice {
 }
 
 impl Bridge {
+    fn with_save<Done>(&self, owner: EntityId, work: impl FnOnce(&mut State) -> Done) -> Option<Done> {
+        if let Some(home) = self.home.borrow_mut().as_mut().filter(|home| home.board.entity_id() == owner) {
+            return Some(work(&mut home.save));
+        }
+        self.glance_save(owner).map(|mut save| work(&mut save))
+    }
+
+    #[cfg(test)]
     pub(crate) fn home_save_pending(&self) -> bool {
         self.home.borrow().as_ref().is_some_and(|home| home.save.pending.is_some())
     }
 
+    #[cfg(test)]
     pub(crate) fn home_save_failed(&self) -> bool {
         self.home.borrow().as_ref().is_some_and(|home| home.save.failed.is_some())
     }
 
     pub(in super::super) fn home_save_result(&self, report: Report, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let warned = {
-            let mut home = self.home.borrow_mut();
-            let Some(home) = home.as_mut() else { return };
-            let warned = home.save.warned;
-            if !home.save.receive(report) {
-                return;
-            }
-            warned
-        };
-        if !self.home_save_pending() {
+        let owner = report.ticket.owner;
+        let home = self.board().is_some_and(|board| board.entity_id() == owner);
+        let found = self.with_save(owner, |save| {
+            let warned = save.warned;
+            save.receive(report).then(|| (warned, save.pending.is_some(), save.failed.is_some()))
+        }).flatten();
+        let Some((warned, pending, failed)) = found else { return };
+        if !pending {
             if warned {
-                island.withdraw(HOST, UNSAVED, window, cx);
+                island.withdraw(HOST, if home { UNSAVED } else { GLANCE_UNSAVED }, window, cx);
             }
             return;
         }
-        if warned || island.is_hidden() || !self.home_save_failed() {
+        if warned || island.is_hidden() || !failed {
             return;
         }
         let now = cx.background_executor().utc_now().duration_since(UNIX_EPOCH).unwrap_or_default();
-        let reply = island.notify_user(notice(self.chinese.get(), now.as_secs_f64() * 1000.0), window, cx);
-        if matches!(reply, Reply::Shown | Reply::Queued { .. })
-            && let Some(home) = self.home.borrow_mut().as_mut()
-            && home.save.current == report.ticket
-        {
-            home.save.warned = true;
+        let reply = island.notify_user(notice(home, self.chinese.get(), now.as_secs_f64() * 1000.0), window, cx);
+        if matches!(reply, Reply::Shown | Reply::Queued { .. }) {
+            self.with_save(owner, |save| save.warned |= save.current == report.ticket);
         }
     }
 }

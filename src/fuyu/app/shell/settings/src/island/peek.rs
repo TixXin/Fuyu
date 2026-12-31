@@ -3,7 +3,7 @@ use app_kit::{
     form::{Control, Field, Value},
 };
 use app_shell_core::{
-    bar::peek::{MAX_TALLER, MAX_WIDER},
+    bar::peek::{MAX_TALLER, MAX_WIDER, MOST_ROWS},
     open::collapse::Trigger,
     settings::IslandSettings,
 };
@@ -123,6 +123,50 @@ pub const PART: Part = Part {
         }),
     ],
 };
+
+pub const PAGES: Part = Part {
+    title: ("自己排的页", "Your own pages"),
+    items: &[Item::Own(Own { fields: own_pages, store: store_rows })],
+};
+
+const ROWS: &str = "peek.rows";
+pub(crate) const ARRANGE: &str = "island/peek.arrange";
+
+fn own_pages(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
+    if !is_preview(now) {
+        return Vec::new();
+    }
+    let option = |rows: u8| {
+        let label = if rows == 1 { ("一行", "One row") } else { ("两行", "Two rows") };
+        Opt::new(rows.to_string(), say(label, lang))
+    };
+    let button = Control::Button { label: say(("去岛上排", "Arrange on the island"), lang), tone: app_kit::Tone::Accent, confirm: None };
+    let rows = Control::Choice {
+        options: (1..=MOST_ROWS).map(option).collect(),
+        value: now.peek.rows.to_string().into(),
+        cards: false,
+    };
+    vec![
+        Field::new(ARRANGE, say(("放哪些组件", "What goes there"), lang), button)
+            .help(say(("和首页用同一套组件，放得多了自动分页。在浮笺上点右键也能进来", "Uses the same widgets as Home and splits into pages. Right-click Glance to get here too"), lang)),
+        Field::new(key(ROWS), say(("每页几行", "Rows per page"), lang), rows)
+            .default(Value::Text("1".into()))
+            .help(say(("改回一行时，大号组件会换成中号", "Back to one row turns large widgets into medium ones"), lang)),
+    ]
+}
+
+fn store_rows(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) -> bool {
+    match (path, value) {
+        (ROWS, Value::Text(chosen)) => match chosen.parse() {
+            Ok(rows) if (1..=MOST_ROWS).contains(&rows) => {
+                now.peek.rows = rows;
+                true
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
 
 fn auto_expand(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
     if !is_preview(now) {

@@ -1,9 +1,7 @@
-use std::collections::VecDeque;
-
 use app_kit::{Theme, Tone, icon::IconSource, lively, unit};
 use app_shell_core::{
     arbiter::{
-        banner::{Banner, Closed as Why},
+        banner::Banner,
         lane::Lane,
         notices::Mode,
     },
@@ -20,29 +18,17 @@ use gpui::{
 use super::{Face, Island, now};
 use crate::{
     bar::{ITEM_HEIGHT, Turn},
-    host::{HoverEntry, LineEntry, Notice, TrailEntry},
+    host::{LineEntry, Notice, TrailEntry},
     words::named,
 };
 
-pub(super) const MISSED: &str = "fuyu#missed";
 const BORROWED: &str = "notice borrowed ";
-const MOST_MISSED: usize = 20;
-const LOOKED_MS: f64 = 800.0;
 const LEAST_TURNING: f64 = 30.0;
 const DOT: f32 = 7.0;
 
 struct Borrowed {
     entry: TrailEntry,
     until: f64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct Missed {
-    plugin: String,
-    title: String,
-    body: String,
-    icon: Option<IconSource>,
-    page: Option<SharedString>,
 }
 
 #[derive(Clone, Debug)]
@@ -65,9 +51,7 @@ pub(super) struct Closed {
     pub(super) widths: Vec<f64>,
     pub(super) over: bool,
     turning: Option<Turning>,
-    missed: VecDeque<Missed>,
-    missed_since: Option<f64>,
-    touched: bool,
+    pub(super) touched: bool,
 }
 
 impl Closed {
@@ -79,7 +63,6 @@ impl Closed {
         self.offered.retain(|entry| entry.plugin != plugin);
         self.lines.retain(|entry| entry.plugin != plugin);
         self.borrowed.take_if(|held| held.entry.plugin == plugin);
-        self.missed.retain(|one| one.plugin != plugin);
     }
 }
 
@@ -211,7 +194,13 @@ impl Island {
     }
 
     fn pending(&self) -> Option<Tone> {
-        if !self.settings.closed.is_fixed() || self.closed.borrowed.is_some() {
+        if self.closed.borrowed.is_some() {
+            return None;
+        }
+        if self.has_put_off() {
+            return Some(Tone::Warn);
+        }
+        if !self.settings.closed.is_fixed() {
             return None;
         }
         let away = self.closed.offered.iter().filter(|entry| {
@@ -226,7 +215,7 @@ impl Island {
         if first == Some(Tone::Danger) || tones.any(|tone| tone == Tone::Danger) {
             return Some(Tone::Danger);
         }
-        first.or_else(|| (!self.closed.missed.is_empty()).then_some(Tone::Info))
+        first.or_else(|| self.has_missed().then_some(Tone::Info))
     }
 
     fn mark_shown(&self, mark: Mark) -> Option<Tone> {
@@ -354,65 +343,6 @@ impl Island {
 
     pub(super) fn card_changed(&mut self) {
         self.closed.touched = false;
-    }
-
-    pub(super) fn note_missed(&mut self, notice: &Notice, why: Why) {
-        let banner = &notice.banner;
-        let seen = self.closed.touched || self.is_open();
-        if !self.reminders.settings.missed || why != Why::Expired || seen || banner.stays()
-            || self.picture.is_some() || banner.title.is_empty() && banner.body.is_empty()
-        {
-            return;
-        }
-        let page = notice.page.clone().filter(|key| self.entry(key).is_some()).or_else(|| self.page_of(&banner.plugin));
-        if self.closed.missed.len() >= MOST_MISSED {
-            self.closed.missed.pop_back();
-        }
-        self.closed.missed.push_front(Missed {
-            plugin: banner.plugin.clone(),
-            title: banner.title.clone(),
-            body: banner.body.clone(),
-            icon: notice.icon.clone(),
-            page,
-        });
-        self.closed.missed_since = None;
-    }
-
-    pub(super) fn missed_card(&self) -> Option<HoverEntry> {
-        let first = self.closed.missed.front()?;
-        let others = self.closed.missed.len() - 1;
-        Some(HoverEntry {
-            key: MISSED.into(),
-            plugin: MISSED.into(),
-            title: if first.title.is_empty() { first.body.clone().into() } else { first.title.clone().into() },
-            body: if first.title.is_empty() { SharedString::default() } else { first.body.clone().into() },
-            badge: if others > 0 { format!("+{others}").into() } else { SharedString::default() },
-            icon: first.icon.clone().or_else(|| Some(IconSource::Name("bell".into()))),
-            tone: Tone::Info,
-            page: first.page.clone(),
-            ..HoverEntry::default()
-        })
-    }
-
-    pub(super) fn follow_missed(&mut self, cx: &mut Context<Self>) {
-        let (at, before) = (now(cx), self.closed.missed.len());
-        if self.peek.seen.iter().any(|key| key == MISSED) {
-            self.closed.missed_since.get_or_insert(at);
-        } else if let Some(since) = self.closed.missed_since.take()
-            && at - since >= LOOKED_MS
-        {
-            self.closed.missed.clear();
-        }
-        if before != self.closed.missed.len() {
-            self.sync_hover_entries(cx);
-        }
-    }
-
-    pub(super) fn open_missed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let page = self.closed.missed.front().and_then(|one| one.page.clone());
-        self.closed.missed.clear();
-        self.sync_hover_entries(cx);
-        self.open_at(page.as_deref(), OpenedBy::Click, window, cx);
     }
 }
 

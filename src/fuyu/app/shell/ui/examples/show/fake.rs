@@ -44,6 +44,8 @@ pub struct Fake {
     pub lang: Lang,
     pub now: u64,
     pub home: OnceCell<crate::home::Home>,
+    pub glance: std::cell::OnceCell<crate::home::Glance>,
+    pub locked: std::cell::Cell<bool>,
     pub position: Cell<Option<Position>>,
     pub issues: Entity<List>,
     pub heard: RefCell<Vec<Deed>>,
@@ -78,6 +80,8 @@ impl Fake {
             issues,
             position: Cell::default(),
             home: OnceCell::new(),
+            glance: Default::default(),
+            locked: Default::default(),
             heard: RefCell::default(),
         })
     }
@@ -624,6 +628,14 @@ impl Fake {
 }
 
 impl Host for Fake {
+    fn glance_page(&self, page: usize, room: gpui::Size<f32>, _: &mut Window, cx: &mut App) -> AnyElement {
+        self.glance.get().map_or_else(|| div().into_any_element(), |glance| glance.page(page, room, cx))
+    }
+
+    fn is_screen_locked(&self) -> bool {
+        self.locked.get()
+    }
+
     fn position_kept(&self, _: &App) -> Option<Position> {
         self.position.get()
     }
@@ -639,6 +651,9 @@ impl Host for Fake {
         _: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
+        if page.key == "fuyu#glance" && let Some(glance) = self.glance.get() {
+            return glance.editor(size, cx);
+        }
         if let Some(home) = self.home.get() {
             return home.page(size, cx);
         }

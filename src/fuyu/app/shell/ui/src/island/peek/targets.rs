@@ -25,7 +25,7 @@ impl Targets {
         self.shown.clear();
     }
 
-    fn sync(&mut self, cards: &[HoverEntry]) {
+    fn sync(&mut self, cards: &[HoverEntry], dual: bool) {
         if self.shown.len() == cards.len()
             && self
                 .shown
@@ -51,7 +51,7 @@ impl Targets {
                     },
                 },
             };
-            let count = button_count(entry, cards.len() > 1);
+            let count = button_count(entry, dual);
             shown.ids.buttons.resize_with(count, issue);
             self.shown.push(shown);
         }
@@ -59,29 +59,38 @@ impl Targets {
 }
 
 impl Island {
-    fn peek_cards(&self, at: f64, lang: Lang) -> (Vec<HoverEntry>, Vec<Dot>) {
+    fn is_dual(&self, cards: usize) -> bool {
+        self.settings.peek.columns() > 1 && cards > 1
+    }
+
+    fn peek_cards(&self, at: f64, lang: Lang) -> (Vec<HoverEntry>, Vec<Dot>, usize) {
         let chosen = self.choose_peeks(at, lang);
+        if self.own_page().is_some() {
+            return (Vec::new(), chosen.dots, 0);
+        }
         let cards = if chosen.entries.is_empty() {
             self.empty_card(at, lang).into_iter().collect()
         } else {
             chosen.entries.into_iter().cloned().collect()
         };
-        (cards, chosen.dots)
+        (cards, chosen.dots, chosen.more)
     }
 
     pub(in crate::island) fn draw_peek(
         &mut self,
         theme: &Theme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, Drawer) {
         let (width, height) = self.peek_size();
-        let top = (height - self.settings.peek.drawer()).max(0.0);
+        let top = (height - self.peek_drawer_height()).max(0.0);
         let at = now(cx);
-        let (cards, dots) = self.peek_cards(at, theme.lang);
+        let (cards, dots, more) = self.peek_cards(at, theme.lang);
+        let dual = self.is_dual(cards.len());
         let live =
             self.picture.is_none() && self.face == Face::Peek && self.wanted_face() == Face::Peek;
         if live {
-            self.peek.targets.sync(&cards);
+            self.peek.targets.sync(&cards, dual);
         } else {
             self.peek.targets.clear();
         }
@@ -92,8 +101,10 @@ impl Island {
             .iter()
             .map(|card| card.ids.clone())
             .collect();
-        let sources = std::array::from_fn(|index| {
-            let entry = cards.get(index).filter(|entry| !entry.key.is_empty())?;
+        let sources = cards.iter().map(|entry| {
+            if entry.key.is_empty() {
+                return None;
+            }
             Some(Card {
                 source: Source {
                     key: entry.key.clone(),
@@ -103,15 +114,22 @@ impl Island {
                 revision: entry.revision,
                 urgent_until: self.is_entry_urgent(entry, at).1,
             })
-        });
+        }).collect();
         let drawer = Drawer {
             width: width as f32,
             height: height as f32,
             top: top as f32,
-            dual: cards.len() > 1,
+            dual,
+            lines: self.card_lines(),
             cards: sources,
         };
+        let own = self.own_page().map(|page| self.host.glance_page(page, self.glance_room(), window, cx));
         let inside = PeekDrawer {
+            own,
+            dual,
+            more,
+            paged: self.is_glance_paged(),
+            lines: self.card_lines(),
             width: drawer.width,
             height: drawer.height,
             top: drawer.top,
@@ -173,7 +191,9 @@ impl Island {
         } else {
             Vec::new()
         };
-        self.peek.targets.sync(&cards);
+        let dual = self.is_dual(cards.len());
+        self.peek.targets.sync(&cards, dual);
+        self.report_glance(cx);
         let showing: Vec<_> = cards
             .iter()
             .filter(|entry| !entry.key.is_empty())
@@ -204,6 +224,9 @@ impl Island {
             Some(index) => shown.ids.buttons.get(index) == Some(&id),
         })?;
         let at = now(cx);
+        if self.own_page().is_some() {
+            return None;
+        }
         let current = self.choose_peeks(at, Lang::En);
         let entry = &shown.entry;
         if entry.key.is_empty() {
@@ -214,7 +237,7 @@ impl Island {
         }
         if !self.peek.seen.contains(&entry.key)
             || !current.entries.contains(&entry)
-            || button.is_some_and(|index| index >= button_count(entry, current.entries.len() > 1))
+            || button.is_some_and(|index| index >= button_count(entry, self.is_dual(current.entries.len())))
         {
             return None;
         }
@@ -231,8 +254,10 @@ impl Island {
             return;
         };
         self.close_peek(true);
-        if entry.key == super::super::closed::MISSED {
-            self.open_missed(window, cx);
+        if super::super::missed::is_missed(&entry.key) {
+            self.open_missed(&entry.key, window, cx);
+        } else if super::super::tags::is_tag(&entry.key) {
+            self.open_tag(&entry.key, window, cx);
         } else if entry.key.is_empty() {
             self.unfold(OpenedBy::Click, window, cx);
         } else if let Some(deed) = entry.body_press() {

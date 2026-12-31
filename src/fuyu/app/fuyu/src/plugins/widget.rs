@@ -7,7 +7,7 @@ use fuyu_api::{Point, WidgetContext};
 use gpui::App;
 use serde_json::Value;
 
-use super::bridge::{At, Bridge};
+use super::{bridge::{At, Bridge}, faces::Place};
 
 fn apply(settings: &mut Settings, revision: &mut u64, expected: u64, patch: BTreeMap<String, Value>) -> bool {
     if *revision != expected || patch.len() > 64 {
@@ -47,8 +47,8 @@ impl Bridge {
                 let item = desktop.read(cx).cards().get(id)?;
                 (piece.plugin == item.plugin.as_str() && piece.widget == item.widget.as_str()).then(|| saved(&item.settings, item.revision))
             }),
-            None => self.board().and_then(|board| {
-                let item = board.read(cx).layout().item(&piece.id)?;
+            None => self.board_of(&piece.id).and_then(|(board, id)| {
+                let item = board.read(cx).layout().item(&id)?;
                 (piece.plugin == item.plugin.as_str() && piece.widget == item.widget.as_str()).then(|| saved(&item.settings, item.revision))
             }),
         }.unwrap_or_default();
@@ -58,6 +58,14 @@ impl Bridge {
             size: piece.widget_size.name().to_owned(),
             config,
             revision,
+        }
+    }
+
+    fn board_of(&self, instance: &str) -> Option<(gpui::Entity<app_shell_ui::board::Board>, String)> {
+        match Place::of(instance) {
+            (Place::Home, id) => Some((self.board()?, id.to_owned())),
+            (Place::Glance, id) => Some((self.glance_board()?, id.to_owned())),
+            (Place::Desktop, _) => None,
         }
     }
 
@@ -76,7 +84,8 @@ impl Bridge {
             let card = found.next()?;
             (found.next().is_none() && card.plugin == plugin).then(|| card.widget.clone())
         } else {
-            let mut found = layout?.items.iter().filter(|item| item.id == instance);
+            let (board, id) = self.board_of(instance)?;
+            let mut found = board.read(cx).layout().items.iter().filter(|item| item.id == id);
             let item = found.next()?;
             (found.next().is_none() && item.plugin == plugin).then(|| item.widget.clone())
         }
@@ -110,15 +119,19 @@ impl Bridge {
             self.save_desktop(&desktop, cx);
             widget
         } else {
-            let Some(board) = self.board() else { return };
+            let Some((board, id)) = self.board_of(instance) else { return };
             let mut layout = board.read(cx).layout().clone();
-            let Some(item) = layout.items.iter_mut().find(|item| item.id == instance && item.plugin == plugin) else { return };
+            let Some(item) = layout.items.iter_mut().find(|item| item.id == id && item.plugin == plugin) else { return };
             if !apply(&mut item.settings, &mut item.revision, expected, patch) {
                 return;
             }
             let widget = item.widget.clone();
             board.update(cx, |board, cx| board.set_layout(layout.clone(), cx));
-            self.board_told(BoardDeed::Changed(layout), cx);
+            if Place::of(instance).0 == Place::Glance {
+                self.glance_told(BoardDeed::Changed(layout), cx);
+            } else {
+                self.board_told(BoardDeed::Changed(layout), cx);
+            }
             widget
         };
         let mut at = At::new(plugin, Point::Widget, &widget);

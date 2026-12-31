@@ -121,6 +121,12 @@ impl Island {
             return;
         }
         if !self.is_open() {
+            if escape_closes(&press, false) && self.has_pulled_tag() {
+                cx.stop_propagation();
+                self.fold_tag();
+                self.changed(window, cx);
+                return;
+            }
             if self.listing {
                 return;
             }

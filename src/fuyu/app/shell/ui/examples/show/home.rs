@@ -26,6 +26,46 @@ pub enum View {
     Edit,
 }
 
+pub struct Glance(Entity<Board>);
+
+impl Glance {
+    pub fn new(lang: Lang, edit: bool, window: &mut Window, cx: &mut App) -> Self {
+        let samples = samples::Fake::new(lang);
+        let mut layout = Layout::default();
+        for (widget, size) in [("weather", M), ("battery", S), ("away", S), ("todos", M), ("music", M)] {
+            layout.add("sample", widget, size);
+        }
+        Self(cx.new(|cx| {
+            let mut board = Board::new(samples.clone(), layout, window, cx);
+            board.for_glance();
+            board.set_kinds(samples.kinds(), cx);
+            board.edit(edit, cx);
+            board
+        }))
+    }
+
+    pub fn page(&self, page: usize, room: Size<f32>, cx: &mut App) -> AnyElement {
+        self.0.update(cx, |board, cx| {
+            board.set_room(room, cx);
+            board.turn_to(page, cx);
+        });
+        div().w(gpui::px(room.width)).h(gpui::px(room.height)).child(self.0.clone()).into_any_element()
+    }
+
+    pub fn editor(&self, size: Size<Pixels>, cx: &mut App) -> AnyElement {
+        let room = gpui::size(432.0, 104.0 + app_shell_ui::board::EDIT_TOOLS);
+        self.0.update(cx, |board, cx| board.set_room(room, cx));
+        div().w(size.width).h(size.height).flex().items_center().justify_center().child(self.0.clone()).into_any_element()
+    }
+
+    pub fn pages(&self, room: Size<f32>, cx: &mut App) -> usize {
+        self.0.update(cx, |board, cx| {
+            board.set_room(room, cx);
+            board.pages()
+        })
+    }
+}
+
 pub struct Home {
     board: Entity<Board>,
     view: View,

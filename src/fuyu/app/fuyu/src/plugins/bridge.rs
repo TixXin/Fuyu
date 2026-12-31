@@ -60,6 +60,9 @@ pub(super) enum Msg {
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
     HomeSaveResult(home::Report),
+    GlancePages(usize),
+    GlanceEdited(bool),
+    ArrangeGlance,
     Level(super::live::Level),
     Editing(bool),
     ToastOpened { plugin: String },
@@ -150,6 +153,7 @@ pub struct Bridge {
     pub(super) escapes: RefCell<HashMap<At, Action>>,
     pub(super) escaped: RefCell<HashMap<At, u64>>,
     pub(super) home: RefCell<Option<home::Home>>,
+    pub(super) glance: RefCell<Option<home::glance::Glance>>,
     pub(super) restoration: std::cell::OnceCell<home::Subscribe>,
     pub(super) faces: RefCell<Faces>,
     pub(super) desktop: RefCell<Option<Desk>>,
@@ -209,6 +213,7 @@ impl Bridge {
             escapes: RefCell::default(),
             escaped: RefCell::default(),
             home: RefCell::default(),
+            glance: RefCell::default(),
             restoration: Default::default(),
             faces: RefCell::default(),
             desktop: RefCell::default(),
@@ -462,6 +467,22 @@ impl Bridge {
 }
 
 impl Host for Bridge {
+    fn glance_page(&self, page: usize, _: Size<f32>, _: &mut Window, cx: &mut App) -> AnyElement {
+        self.glance_view(page, cx)
+    }
+
+    fn glance_seen(&self, page: Option<usize>, cx: &mut App) {
+        self.glance_shown(page, cx);
+    }
+
+    fn glance_fits(&self, room: Size<f32>, cx: &mut App) {
+        self.glance_resized(room, cx);
+    }
+
+    fn arrange_glance(&self, _: &mut App) {
+        Self::arrange_glance(self);
+    }
+
     fn utc_offset_minutes(&self) -> i32 {
         jiff::ZonedDateTime::now().offset().seconds() / 60
     }
@@ -469,6 +490,9 @@ impl Host for Bridge {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         if page.key == home::HOME {
             return self.home_page(size, cx);
+        }
+        if page.key == home::glance::GLANCE {
+            return self.glance_editor(size, cx);
         }
         let at = At::of(Point::IslandPage, &page.key);
         if let Some(at) = &at {
@@ -482,7 +506,7 @@ impl Host for Bridge {
 
     fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
         let element = Host::page(self, page, size, window, cx);
-        let filled = page.key == home::HOME
+        let filled = page.key == home::HOME || page.key == home::glance::GLANCE
             || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.holds_body(&at, cx));
         (element, filled)
     }
@@ -618,6 +642,9 @@ impl Host for Bridge {
         if page.as_ref() == home::HOME && let Some(board) = self.board() && board.read(cx).is_editing() {
             board.update(cx, |board, cx| board.edit(false, cx));
             return true;
+        }
+        if page.as_ref() == home::glance::GLANCE {
+            return self.glance_escape(cx);
         }
         At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
     }
