@@ -427,7 +427,11 @@ pub fn arrange(
 
     sort_entries(&mut found, store.sort);
     let sessions: Vec<&Session> = found.iter().map(|entry| &entry.session).collect();
-    let parents = nest::parents(&sessions, &vec![true; sessions.len()]);
+    let parents: Vec<Option<usize>> = nest::parents(&sessions, &vec![true; sessions.len()])
+        .into_iter()
+        .enumerate()
+        .map(|(at, parent)| parent.filter(|&parent| store.sort != Sort::Status || status_rank(sessions[at]) >= status_rank(sessions[parent])))
+        .collect();
     let filtered: Vec<Entry> = nest::order(&parents).into_iter().map(|at| found[at].clone()).collect();
 
     let (rows, groups) = if store.view == ViewMode::Projects { group_by_projects(filtered, env) } else { (filtered, Vec::new()) };

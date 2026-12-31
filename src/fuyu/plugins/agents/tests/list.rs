@@ -193,3 +193,13 @@ fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() 
     assert!(page.contains("assets/agents/claudeCode.png") && !page.contains("\"app\""), "{page}");
     assert!(page.contains("3 个会话") && page.contains("1 个等你") && page.contains("1 个已完成"), "{page}");
 }
+
+#[test]
+fn a_child_that_still_runs_does_not_wait_below_its_finished_parent() {
+    let mut world = World::new();
+    let made = |id: &str, parent: &str, status: Status| session("claudeCode", id, status, NOW).with_parent_id(parent.into()).with_unseen(false);
+    world.put(CLAUDE, vec![made("root", "", Status::Done), made("kid", "root", Status::Working), made("other", "", Status::Done), made("rest", "root", Status::Done)]);
+    world.show(true);
+    let page = world.page();
+    assert!(order(&page, "task kid", "task root") && order(&page, "task root", "task rest"), "{page}");
+}

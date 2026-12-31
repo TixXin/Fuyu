@@ -1,9 +1,10 @@
-use fuyu_contracts_island::{IslandV1, Open};
+use fuyu_contracts_island::Open;
 use fuyu_plugin::view::{Align, Button, List, Node, Size, Span, Tone, column, icon, row, row_item, text};
 use fuyu_plugin::{Cx, Env, Row};
 
 use crate::page::arrange::{Entry, is_running, is_urgent, prepare, status_rank};
 use crate::page::view::{shown_title, status_icon, when};
+use crate::services::IslandV1;
 use crate::{Act, Agents};
 
 pub const WIDGET: &str = "sessions";
