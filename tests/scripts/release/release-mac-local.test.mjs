@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { gzipSync } from "node:zlib";
 import { finishMacBuild } from "../../../scripts/release/mac-build.mjs";
 import { buildMacHere, localMacProblem, signatureProblem } from "../../../scripts/release/mac-local.mjs";
 import { releaseArgsProblem, RELEASE_USAGE } from "../../../scripts/release/release-args.mjs";
@@ -51,7 +52,28 @@ test("an app signed ad hoc or by another certificate is refused, since users wou
   assert.match(signatureProblem(() => ({ status: 1, stdout: "", stderr: "a sealed resource is missing or invalid" }), "/x/Fuyu.app", IDENTITY), /codesign does not accept \/x\/Fuyu\.app: a sealed resource/);
 });
 
-function fakeMac(root, version, { signedBy = IDENTITY, notary = "Accepted" } = {}) {
+function tarGzWith(names) {
+  const blocks = names.map((name) => {
+    const header = Buffer.alloc(512);
+    header.write(name, 0, 100, "utf8");
+    header.write("0000755\0", 100, 8, "ascii");
+    header.write("0000000\0", 108, 8, "ascii");
+    header.write("0000000\0", 116, 8, "ascii");
+    header.write("00000000000\0", 124, 12, "ascii");
+    header.write("00000000000\0", 136, 12, "ascii");
+    header.fill(0x20, 148, 156);
+    header.write(name.endsWith("/") ? "5" : "0", 156, 1, "ascii");
+    header.write("ustar\0", 257, 6, "ascii");
+    header.write("00", 263, 2, "ascii");
+    let sum = 0;
+    for (let i = 0; i < 512; i += 1) sum += header[i];
+    header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, 8, "ascii");
+    return header;
+  });
+  return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+
+function fakeMac(root, version, { signedBy = IDENTITY, notary = "Accepted", archiveEntries = ["Fuyu.app/", "Fuyu.app/Contents/MacOS/fuyu"] } = {}) {
   const calls = [];
   const run = (command, args, options = {}) => {
     calls.push({ command, args, env: options.env });
@@ -64,7 +86,7 @@ function fakeMac(root, version, { signedBy = IDENTITY, notary = "Accepted" } = {
       writeFileSync(join(bundle, "dmg", "Fuyu_0.3.16_aarch64.dmg"), "an older dmg");
       writeFileSync(join(bundle, "dmg", `Fuyu_${version}_aarch64.dmg`), "dmg");
     }
-    if (command === "tar") writeFileSync(args[1], "archive");
+    if (command === "tar") writeFileSync(args[1], tarGzWith(archiveEntries));
     if (command === "codesign" && args[0] === "-dv") return ok("", `Authority=${signedBy}\n`);
     return ok();
   };
@@ -98,9 +120,24 @@ test("the local Mac build is configured and signed like the GitHub one and hands
     assert.equal(calls.find((call) => call.command === "codesign" && call.args[0] === "--force").args.at(-1), dmg);
     assert.deepEqual(calls.find((call) => call.args[0] === "notarytool").args.slice(3), ["--key", NOTARY.APPLE_API_KEY_PATH, "--key-id", NOTARY.APPLE_API_KEY, "--issuer", ISSUER, "--wait", "--timeout", "45m", "--output-format", "json"]);
     assert.equal(verified[0], join(target, "release", "bundle", "macos", "Fuyu.app"));
+    assert.deepEqual(calls.find((call) => call.command === "tar").env, { COPYFILE_DISABLE: "1" });
     assert.equal(readFileSync(join(dir, "Fuyu_0.3.17-beta.5_aarch64.dmg"), "utf8"), "dmg");
     assert.deepEqual(signed, [join(dir, "Fuyu_0.3.17-beta.5_aarch64.app.tar.gz")]);
     assert.equal(existsSync(join(dir, "stale.dmg")), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an archive containing AppleDouble metadata is refused before signing", () => {
+  const root = mkdtempSync(join(tmpdir(), "fuyu-mac-local-"));
+  try {
+    const target = join(root, "publish");
+    const { run } = fakeMac(root, "0.3.17-beta.5", { archiveEntries: ["._Fuyu.app", "Fuyu.app/", "Fuyu.app/Contents/MacOS/fuyu"] });
+    const signed = [];
+    const problem = buildMacHere(run, { version: "0.3.17-beta.5", dir: join(root, "macos"), target, clock: createClock({ log: () => {} }), verify: () => {}, sign: (file) => signed.push(file), env: NOTARY });
+    assert.match(problem, /macOS metadata entry "\._Fuyu\.app"/);
+    assert.deepEqual(signed, []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

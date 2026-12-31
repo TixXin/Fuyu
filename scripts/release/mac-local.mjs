@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { signUpdate } from "./ci-build.mjs";
-import { macFiles, verifyMacResources } from "./mac-build.mjs";
+import { macArchiveProblem, macFiles, verifyMacResources } from "./mac-build.mjs";
 import { appNotarizedProblem, developerIdentity, notarizeDmg, notaryProblem } from "./mac-notarize.mjs";
 import { releaseClock } from "./timing.mjs";
 import { loadSigningEnvironment } from "./release-signing.mjs";
@@ -38,7 +38,7 @@ export function signatureProblem(run, app, identity) {
   return null;
 }
 
-export function buildMacHere(run, { version, dir, target, clock = releaseClock, verify = verifyMacResources, sign = signUpdate, env = process.env }) {
+export function buildMacHere(run, { version, dir, target, clock = releaseClock, verify = verifyMacResources, verifyArchive = macArchiveProblem, sign = signUpdate, env = process.env }) {
   const identity = findDeveloperId(run);
   if (!identity) return localMacProblem(run, { env });
   if (run("node", ["scripts/release/mac-build.mjs", "config"], { allowFailure: true }).status !== 0) return "could not write the macOS release config";
@@ -61,7 +61,9 @@ export function buildMacHere(run, { version, dir, target, clock = releaseClock, 
   const files = macFiles(dir, version);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  if (run("tar", ["-czf", files.archive, "-C", join(bundle, "macos"), "Fuyu.app"], { allowFailure: true }).status !== 0) return `could not pack ${app}`;
+  if (run("tar", ["-czf", files.archive, "-C", join(bundle, "macos"), "Fuyu.app"], { allowFailure: true, env: { COPYFILE_DISABLE: "1" } }).status !== 0) return `could not pack ${app}`;
+  const badArchive = verifyArchive(files.archive);
+  if (badArchive) return badArchive;
   copyFileSync(join(dmgDir, dmg), files.dmg);
   clock.done("macOS local build", `Built the macOS app and dmg on this machine, signed with "${identity}" and notarized by Apple.`);
   if (!sign(files.archive, version) || !existsSync(files.signature)) return "could not sign the macOS update package with the updater key";
@@ -75,8 +77,8 @@ function cliRun(command, args, options = {}) {
 }
 
 function packedProblem(run, files) {
-  const listed = run("tar", ["-tzf", files.archive], { capture: true });
-  if (listed.status !== 0 || !listed.stdout.split("\n").includes("Fuyu.app/Contents/MacOS/fuyu")) return `${files.archive} does not hold Fuyu.app/Contents/MacOS/fuyu`;
+  const badArchive = macArchiveProblem(files.archive);
+  if (badArchive) return badArchive;
   if (run("hdiutil", ["verify", files.dmg], { capture: true }).status !== 0) return `hdiutil does not accept ${files.dmg}`;
   return null;
 }
