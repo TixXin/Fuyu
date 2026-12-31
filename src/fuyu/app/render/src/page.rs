@@ -8,10 +8,10 @@ use std::{cell::{Ref, RefCell}, rc::Rc};
 
 use app_kit::{Live, Theme, scope, grid::Grid, image::Trouble, input::{Autofocus, Input}, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
-use fuyu_view::{Node, Row};
-use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
+use fuyu_view::{Node, Row, Tone};
+use gpui::{App, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
 
-use crate::{at::{At, Drawn, Shared}, draw, event::{Event, Writers}, kept::{Kept, Renew}, leaving};
+use crate::{at::{At, Drawn, Shared}, convert, draw, event::{Event, Writers}, kept::{Kept, Renew}, leaving};
 
 pub use picture::PagePicture;
 pub use reading::{ListEnd, ListGeneration};
@@ -91,6 +91,19 @@ impl Page {
     pub fn plain(self, plain: bool) -> Self {
         self.shared.is_plain.set(plain);
         self
+    }
+
+    pub fn ground(&self, cx: &App) -> Option<Hsla> {
+        let theme = Theme::of(cx);
+        let Some(Node::Stack(root)) = self.tree.as_deref() else { return None };
+        if self.is_plain() || self.shared.is_shared_place.get() || theme.contrast {
+            return None;
+        }
+        let color = match &root.backdrop {
+            Some(backdrop) => Some(backdrop.color).filter(|_| backdrop.to.is_none() && backdrop.border.is_none()),
+            None => root.colors.as_ref().and_then(|colors| colors.base),
+        };
+        color.map(|color| theme.exact(convert::own(color, Tone::Plain)))
     }
 
     pub fn is_plain(&self) -> bool {

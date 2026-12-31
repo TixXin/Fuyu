@@ -5,7 +5,7 @@ use super::super::{FreshSettings, changes::Problem, try_update::TryUpdate};
 use crate::{Card, Word};
 
 impl FreshSettings {
-    pub(super) fn plugin_look(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(in crate::fresh) fn plugin_look(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let on = card.own_look?;
         let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
         let toggle = Toggle::new("own-look", Word::OwnLook.shared(theme.lang), on)
