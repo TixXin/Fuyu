@@ -700,6 +700,7 @@ export default definePlugin<{ status: string }, Act>({
 
 - 只有普通窗口能写 `page`，一个插件最多一扇，不能同时写 `hide_from_capture` 和 `click_through`。写错 `fuyu plugin check` 会报。
 - 路径写成 `assets/<文件夹>/<名字>.html`。页面只读得到这个文件夹里的文件，单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.`。
+- 想两套都给，加 `"page_by_choice": true`：默认照旧画你的 `view`，用户在插件设置里打开「用网页界面」才换成网页，开着的窗口当场换。插件不会收到换的通知；没换成网页时 `send_to_page` 报 `unsupported`。两套界面共用插件里的同一份数据。
 - 用 `open_window` 打开，要在用户操作里调；后台打开报 `unsupported`。所有插件的网页窗口合起来最多 3 扇，满了报 `busy`。
 - 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留。要留的东西发给插件存。
 - 带网页窗口的插件在 `min_fuyu` 写明支持它的主程序版本。旧主程序不认识 `page`，会照旧画你的 `view`。
@@ -727,11 +728,12 @@ cx.run(cx.service(IslandV1).send_to_page({ window: action.window, data: { notes:
 - 页面发来的消息不算用户操作。要用户操作才能做的事（开窗、抢焦点），放在界面树的按钮上。
 - 页面不能联网：外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，再发给页面。库打包进文件夹。
 - 摄像头、麦克风、定位和下载一律拒绝，没有开关，要用就走插件的系统能力。外部链接交给系统浏览器打开，不弹新窗口。
-- Esc 和 Cmd / Ctrl+W 关窗。页面自己要用 Esc（比如关菜单）就在处理时调 `event.preventDefault()`。
+- 窗口到最前时键盘自动交给页面，要直接能打字就给输入框写 `autofocus`。
+- Esc 和 Cmd / Ctrl+W 关窗，正在用输入法组字时 Esc 只取消组字。页面自己要用 Esc（比如关菜单）就在处理时调 `event.preventDefault()`。
 - 按钮、输入框用真的 `<button>`、`<input>`，写好名字，读屏才念得出来。
 - Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
 
-A normal window can show an HTML page from your package. Set `page` on the point, talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
+A normal window can show an HTML page from your package. Set `page` on the point (add `page_by_choice` to keep your `view` as the default and let the user switch), talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
 
 #### 不让截屏、录屏和投屏拍到
 
