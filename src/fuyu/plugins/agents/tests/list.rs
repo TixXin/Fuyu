@@ -2,7 +2,7 @@ mod common;
 
 use agents::Act;
 use agents::page::PageAct;
-use agents::page::arrange::{GroupBy, ViewMode};
+use agents::page::arrange::ViewMode;
 use common::{CLAUDE, NOW, World, maps, session};
 use fuyu_contracts_agents::{Session, Status, agents::Key};
 use fuyu_plugin::api::Surface;
@@ -59,8 +59,8 @@ fn every_view_shows_the_sessions_and_is_remembered() {
         assert!(page.contains("task a") && page.contains("task b"), "{view:?} {page}");
         assert_eq!(world.plugin().page.view, view);
     }
-    page_act(&mut world, PageAct::SetGroup(GroupBy::Status));
-    assert!(world.page().contains("运行中"));
+    let tree = world.tree(Surface::page("main"));
+    assert!(maps(&tree).iter().filter(|one| one.get("rows").is_some()).all(|one| one.get("groups").and_then(|groups| groups.as_array()).is_none_or(Vec::is_empty)), "{tree}");
 }
 
 #[test]

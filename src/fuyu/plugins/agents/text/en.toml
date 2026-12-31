@@ -62,7 +62,6 @@ prompt = "You: {text}"
 label = "Layout and arrange"
 view = "View"
 sort = "Sort"
-group = "Group"
 hideFinished = "Hide finished"
 clearMuted = "Restore hidden folders ({n})"
 reset = "Reset layout"
@@ -79,20 +78,8 @@ status = "Status first"
 recent = "Recent activity"
 firstSeen = "First seen"
 
-[group]
-computer = "By computer"
-project = "By project"
-status = "By status"
-none = "No grouping"
-
 [section]
-thisComputer = "This computer"
-remote = "Remote computers"
 noProject = "No project"
-need = "Waiting on you"
-run = "Running"
-review = "To review"
-done = "Completed"
 projectActive = "{total} · {active} active"
 
 [detail]

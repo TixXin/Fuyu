@@ -7,7 +7,7 @@ use fuyu_plugin::view::{
 use fuyu_plugin::{Env, Row};
 
 use crate::page::arrange::{
-    Arranged, Entry, GroupBy, Light, Sort, ViewMode, arrange, prepare,
+    Arranged, Entry, Light, Sort, ViewMode, arrange, prepare,
 };
 use crate::page::detail::{detail_card, peek_card};
 use crate::page::{LIST, PageAct, UNDO_SECONDS};
@@ -91,17 +91,11 @@ fn more_menu(agents: &Agents, archived: usize, env: &Env) -> Menu {
             .checked(agents.page.sort == sort)
             .on(Act::Page(PageAct::SetSort(sort)))
     });
-    let groups = GroupBy::ALL.map(|(group, id)| {
-        menu_item(format!("group-{id}"), env.t(&format!("group.{id}")))
-            .checked(agents.page.group == group)
-            .on(Act::Page(PageAct::SetGroup(group)))
-    });
     menu(env.t("arrange.label"), top)
         .icon("ellipsis")
         .size(Size::S)
         .group(env.t("arrange.view"), views)
         .group(env.t("arrange.sort"), sorts)
-        .group(env.t("arrange.group"), groups)
 }
 
 fn row_menu(entry: &Entry, title: &str, env: &Env) -> Menu {

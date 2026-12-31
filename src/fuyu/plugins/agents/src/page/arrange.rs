@@ -9,7 +9,6 @@ use crate::{book, jump};
 
 const ACTIVITY_LIMIT: usize = 140;
 const TITLE_LIMIT: usize = 120;
-const LAYOUT: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,25 +45,6 @@ impl Sort {
         (Self::Status, "status"),
         (Self::Recent, "recent"),
         (Self::FirstSeen, "firstSeen"),
-    ];
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GroupBy {
-    Computer,
-    Project,
-    #[default]
-    Status,
-    None,
-}
-
-impl GroupBy {
-    pub const ALL: [(Self, &'static str); 4] = [
-        (Self::Status, "status"),
-        (Self::Project, "project"),
-        (Self::Computer, "computer"),
-        (Self::None, "none"),
     ];
 }
 
@@ -151,31 +131,20 @@ impl Light {
 pub struct Store {
     pub view: ViewMode,
     pub sort: Sort,
-    pub group: GroupBy,
     pub hide_finished: bool,
     pub muted_folders: Vec<String>,
-    layout: u8,
 }
 
 impl Store {
-    pub fn renew(&mut self) {
-        if self.layout < LAYOUT && self.group == GroupBy::Computer {
-            self.group = GroupBy::Status;
-        }
-        self.layout = LAYOUT;
-    }
-
     pub fn is_default_arrange(&self) -> bool {
         self.view == ViewMode::Focused
             && self.sort == Sort::Status
-            && self.group == GroupBy::Status
             && !self.hide_finished
     }
 
     pub fn reset_arrange(&mut self) {
         self.view = ViewMode::Focused;
         self.sort = Sort::Status;
-        self.group = GroupBy::Status;
         self.hide_finished = false;
     }
 
@@ -376,7 +345,6 @@ fn to_u32(count: usize) -> u32 {
 
 fn group_by_projects(
     sorted: Vec<Entry>,
-    with_active_badge: bool,
     env: &Env,
 ) -> (Vec<Entry>, Vec<GroupSpec>) {
     let mut buckets: Vec<(String, String, Vec<Entry>)> = Vec::new();
@@ -410,7 +378,7 @@ fn group_by_projects(
             .iter()
             .filter(|one| is_urgent(&one.session) || is_running(&one.session))
             .count();
-        let badge = (with_active_badge && active > 0).then(|| {
+        let badge = (active > 0).then(|| {
             env.tf(
                 "section.projectActive",
                 &[("total", &total), ("active", &active)],
@@ -423,72 +391,6 @@ fn group_by_projects(
             badge,
         });
         rows.extend(members);
-    }
-    (rows, groups)
-}
-
-fn group_by_status(sorted: Vec<Entry>, env: &Env) -> (Vec<Entry>, Vec<GroupSpec>) {
-    let mut buckets: [Vec<Entry>; 5] = Default::default();
-    for entry in sorted {
-        let at = if entry.session.pinned { 0 } else { status_bucket(&entry.session) + 1 };
-        buckets[at].push(entry);
-    }
-    let labels = [
-        ("status-pinned", "row.pinned"),
-        ("status-need", "section.need"),
-        ("status-run", "section.run"),
-        ("status-review", "section.review"),
-        ("status-done", "section.done"),
-    ];
-    let mut rows = Vec::new();
-    let mut groups = Vec::new();
-    for (bucket, (id, key)) in buckets.into_iter().zip(labels) {
-        if bucket.is_empty() {
-            continue;
-        }
-        groups.push(GroupSpec {
-            id: id.to_owned(),
-            title: env.t(key).to_owned(),
-            count: to_u32(bucket.len()),
-            badge: None,
-        });
-        rows.extend(bucket);
-    }
-    (rows, groups)
-}
-
-fn group_by_computer(sorted: Vec<Entry>, env: &Env) -> (Vec<Entry>, Vec<GroupSpec>) {
-    let has_remote = sorted.iter().any(|entry| entry.session.remote);
-    if !has_remote {
-        return (sorted, Vec::new());
-    }
-    let (mut local, mut remote) = (Vec::new(), Vec::new());
-    for entry in sorted {
-        if entry.session.remote {
-            remote.push(entry);
-        } else {
-            local.push(entry);
-        }
-    }
-    let mut rows = Vec::with_capacity(local.len() + remote.len());
-    let mut groups = Vec::new();
-    if !local.is_empty() {
-        groups.push(GroupSpec {
-            id: "comp-local".to_owned(),
-            title: env.t("section.thisComputer").to_owned(),
-            count: to_u32(local.len()),
-            badge: None,
-        });
-        rows.extend(local);
-    }
-    if !remote.is_empty() {
-        groups.push(GroupSpec {
-            id: "comp-remote".to_owned(),
-            title: env.t("section.remote").to_owned(),
-            count: to_u32(remote.len()),
-            badge: None,
-        });
-        rows.extend(remote);
     }
     (rows, groups)
 }
@@ -528,21 +430,9 @@ pub fn arrange(
     let parents = nest::parents(&sessions, &vec![true; sessions.len()]);
     let filtered: Vec<Entry> = nest::order(&parents).into_iter().map(|at| found[at].clone()).collect();
 
-    let effective_group = if store.view == ViewMode::Projects {
-        GroupBy::Project
-    } else {
-        store.group
-    };
+    let (rows, groups) = if store.view == ViewMode::Projects { group_by_projects(filtered, env) } else { (filtered, Vec::new()) };
 
-    let (rows, groups) = match effective_group {
-        GroupBy::Project => group_by_projects(filtered, store.view == ViewMode::Projects, env),
-        GroupBy::Status => group_by_status(filtered, env),
-        GroupBy::Computer => group_by_computer(filtered, env),
-        GroupBy::None => (filtered, Vec::new()),
-    };
-
-    let by_project = matches!(effective_group, GroupBy::Project) && !groups.is_empty();
-    let names_folder = !by_project && rows.iter().any(|row| row.folder != rows[0].folder);
+    let names_folder = groups.is_empty() && rows.iter().any(|row| row.folder != rows[0].folder);
 
     Arranged {
         rows,

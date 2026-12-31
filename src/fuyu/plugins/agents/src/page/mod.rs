@@ -24,7 +24,7 @@ use crate::serve::Server;
 use crate::{Act, Agents, book};
 
 pub use crate::page::arrange::Store;
-use crate::page::arrange::{GroupBy, Sort, ViewMode, next_waiting, prepare};
+use crate::page::arrange::{Sort, ViewMode, next_waiting, prepare};
 use crate::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
 
 pub const LIST: &str = "sessions";
@@ -103,7 +103,6 @@ pub enum PageAct {
     MenuArchive,
     SetView(ViewMode),
     SetSort(Sort),
-    SetGroup(GroupBy),
     ToggleHideFinished,
     ClearMutedFolders,
     ResetArrange,
@@ -419,7 +418,6 @@ impl Agents {
                 self.screen.peek = None;
             }
             PageAct::SetSort(sort) => self.page.sort = sort,
-            PageAct::SetGroup(group) => self.page.group = group,
             PageAct::ToggleHideFinished => {
                 self.page.hide_finished = cx.value::<bool>().unwrap_or(!self.page.hide_finished);
             }

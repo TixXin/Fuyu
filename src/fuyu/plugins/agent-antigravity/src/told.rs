@@ -94,6 +94,10 @@ impl Antigravity {
                     told.status = Status::Done;
                     told.your_turn = true;
                 }
+                if one.status == Status::Waiting && !carded && crate::transcript::offers_help(&one.detail) {
+                    told.status = Status::Done;
+                    told.your_turn = false;
+                }
                 if told.status == Status::Done {
                     let asked = self.replies.get(&one.id).filter(|_| told.your_turn).and_then(|reply| reply.lines().rfind(|line| !line.trim().is_empty()));
                     told.last_reply = asked.map_or_else(|| one.detail.clone(), |line| line.trim().to_owned());

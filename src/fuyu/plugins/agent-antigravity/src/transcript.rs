@@ -331,7 +331,7 @@ const OFFERS: [&str; 10] = [
     "how can i help", "what can i help", "anything else", "what would you like to work on",
 ];
 
-fn offers_help(line: &str) -> bool {
+pub(crate) fn offers_help(line: &str) -> bool {
     let lower = line.to_ascii_lowercase();
     line.chars().count() <= OFFER_LENGTH && OFFERS.iter().any(|offer| lower.contains(offer))
 }

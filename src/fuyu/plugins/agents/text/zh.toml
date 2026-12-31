@@ -62,7 +62,6 @@ prompt = "你：{text}"
 label = "排列与视图"
 view = "视图"
 sort = "排序"
-group = "分组"
 hideFinished = "隐藏已完成"
 clearMuted = "恢复隐藏的目录（{n}）"
 reset = "恢复默认排列"
@@ -79,20 +78,8 @@ status = "状态优先"
 recent = "最近活动"
 firstSeen = "首次出现"
 
-[group]
-computer = "按电脑"
-project = "按项目"
-status = "按状态"
-none = "不分组"
-
 [section]
-thisComputer = "本机"
-remote = "远程电脑"
 noProject = "未知项目"
-need = "等你处理"
-run = "运行中"
-review = "待查看"
-done = "最近完成"
 projectActive = "{total} · {active} 活跃"
 
 [detail]
