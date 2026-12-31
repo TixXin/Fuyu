@@ -37,7 +37,7 @@ mod writes;
 pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
-pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
+pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave, PLAIN_PLUGINS};
 pub use desk::command_edit::{CommandKey, CommandKeys};
 pub use desk::island_edit::{IslandEdit, IslandError, IslandSnapshot};
 pub use desk::island_edit::{IslandAfter, IslandReceipt};

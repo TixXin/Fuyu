@@ -89,7 +89,7 @@ pub(super) fn viewer(made: &view::Viewer, at: &At) -> AnyElement {
 }
 
 pub(super) fn badge(made: &view::Badge) -> AnyElement {
-    Badge::new(convert::badge(&made.kind)).paint(made.color.map_or_else(|| convert::tone(made.tone).into(), convert::own)).blink(made.blink).into_any_element()
+    Badge::new(convert::badge(&made.kind)).paint(convert::ink(made.tone, made.color).unwrap_or_default()).blink(made.blink).into_any_element()
 }
 
 pub(super) fn empty(made: &view::Empty, id: SharedString, at: &At) -> AnyElement {
@@ -122,7 +122,7 @@ pub(super) fn metric(made: &view::Metric, id: SharedString, at: &At) -> AnyEleme
         .unit(made.unit.clone())
         .caption(made.caption.clone())
         .size(convert::size(made.size))
-        .paint(made.color.map_or_else(|| convert::tone(made.tone).into(), convert::own));
+        .paint(convert::ink(made.tone, made.color).unwrap_or_default());
     if let Some(delta) = &made.delta {
         metric = metric.delta(delta.text.clone(), convert::tone(delta.tone));
     }

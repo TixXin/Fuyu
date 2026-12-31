@@ -234,7 +234,7 @@ pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Optio
 }
 
 fn span(span: &view::Span) -> Span {
-    let own = span.color.map(|color| color.dark.map_or(Paint::Custom(color.light), |dark| Paint::Pair { light: color.light, dark }));
+    let own = span.color.map(|color| Paint::Picked { light: color.light, dark: color.dark.unwrap_or(color.light), instead: tone(span.tone) });
     let own = own.or_else(|| (span.tone != view::Tone::Plain).then(|| tone(span.tone).into()));
     Span { text: span.text.clone().into(), bold: span.bold, mark: span.mark, link: span.link.clone().into(), paint: own }
 }

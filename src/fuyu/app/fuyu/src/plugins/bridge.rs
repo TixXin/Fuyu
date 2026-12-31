@@ -139,6 +139,7 @@ pub struct Bridge {
     pub(super) places: Places,
     pub(super) data: RefCell<Option<PathBuf>>,
     pub(super) chinese: Cell<bool>,
+    plain: RefCell<std::collections::BTreeSet<String>>,
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
@@ -196,6 +197,7 @@ impl Bridge {
             places: Places::default(),
             data: RefCell::default(),
             chinese: Cell::new(chinese),
+            plain: RefCell::default(),
             held: RefCell::default(),
             widest: RefCell::default(),
             lined: RefCell::default(),
@@ -297,6 +299,23 @@ impl Bridge {
         drop(self.inbox.unbounded_send(Msg::News(News::Plugins)));
     }
 
+    pub fn set_plain(&self, plain: std::collections::BTreeSet<String>, cx: &mut App) {
+        if *self.plain.borrow() == plain {
+            return;
+        }
+        self.plain.replace(plain);
+        let views: Vec<_> = self.views.borrow().iter().map(|(at, view)| (self.is_plain(&at.plugin), view.clone())).collect();
+        for (plain, view) in views {
+            view.update(cx, |page, cx| page.set_plain(plain, cx));
+        }
+        self.redraw_all_widgets(cx);
+        drop(self.inbox.unbounded_send(Msg::News(News::Plugins)));
+    }
+
+    pub(super) fn is_plain(&self, plugin: &str) -> bool {
+        self.plain.borrow().contains(plugin)
+    }
+
     pub(super) fn locale(&self) -> &'static str {
         if self.chinese.get() { "zh-CN" } else { "en-US" }
     }
@@ -321,6 +340,8 @@ impl Bridge {
         let (assets, pictures) = (self.svgs.following(kernel, at.plugin.clone()), self.pictures.given(at.clone(), assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
         let keeper = pictures::keeper(at.plugin.clone());
         let host = self.me.clone();
+        let is_plain = self.is_plain(&at.plugin);
+        let is_shared = matches!(at.surface.point, Point::Banner | Point::Tray | Point::Header | Point::Center);
         cx.new(|cx| {
             let source = cx.entity_id();
             let page = Page::new(move |event| {
@@ -347,7 +368,7 @@ impl Bridge {
                     _ => 0,
                 };
                 drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
-            }).svgs(assets).pictures(pictures).keeps(keeper);
+            }).svgs(assets).pictures(pictures).keeps(keeper).shared_place(is_shared).calm(is_shared || at.surface.point == Point::Widget).plain(is_plain);
             if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
         })
     }

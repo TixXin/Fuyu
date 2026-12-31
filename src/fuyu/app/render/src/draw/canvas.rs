@@ -1,4 +1,4 @@
-use app_kit::canvas::{Canvas, Op, Phase, Tint};
+use app_kit::canvas::{Canvas, Op, Part, Phase, Tint};
 use fuyu_view::{self as view, CanvasOp, CanvasPhase, CanvasPoint};
 use gpui::{AnyElement, IntoElement, SharedString};
 
@@ -20,8 +20,13 @@ pub(super) fn canvas(made: &view::Canvas, id: SharedString, at: &At) -> AnyEleme
         CanvasOp::Restore => Op::Restore,
     }).collect();
     let mut board = Canvas::new(id, made.name.clone(), made.width, made.height, ops).tints(made.tints.iter().map(|tint| {
+        let own = |color| own(color, fuyu_view::Tone::Plain);
         let from = own(tint.color);
         Tint { ops: tint.from as usize..tint.until as usize, from, to: tint.to.map_or(from, own) }
+    }));
+    board = board.parts(made.parts.iter().map(|part| Part {
+        ops: part.from as usize..part.until as usize, key: part.motion.key.clone().into(),
+        from: part.motion.from, to: part.motion.to, millis: part.motion.millis,
     }));
     if let Some(motion) = &made.motion {
         board = board.motion(motion.key.clone(), motion.from, motion.to, motion.millis);

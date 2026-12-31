@@ -397,7 +397,10 @@ impl Bridge {
         let mut widest = HashMap::new();
         let mut entries = Vec::new();
         let mut targets = HashMap::new();
-        for (placed, line) in items {
+        for (placed, mut line) in items {
+            if self.is_plain(&placed.plugin) {
+                line.spans.iter_mut().for_each(|span| span.color = None);
+            }
             let now = said(&line);
             if now.is_empty() {
                 continue;

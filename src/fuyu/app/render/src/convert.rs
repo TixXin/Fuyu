@@ -1,4 +1,6 @@
-use app_kit::{Opt, Paint, Radius, Size, Tone, badge::BadgeKind, calendar_month::WeekStart, icon::IconSource, image::Fit, text::Span, time_text::Clock};
+use std::time::Duration;
+
+use app_kit::{Opt, Paint, Radius, Size, Tone, badge::BadgeKind, calendar_month::WeekStart, icon::IconSource, image::Fit, moving::{Course, Curve, Pose}, text::Span, time_text::Clock};
 use fuyu_view as view;
 use gpui::SharedString;
 
@@ -20,12 +22,30 @@ pub(crate) fn paint(given: view::Tone) -> Option<Paint> {
     (given != view::Tone::Plain).then(|| tone(given).into())
 }
 
-pub(crate) fn own(color: view::Color) -> Paint {
-    color.dark.map_or(Paint::Custom(color.light), |dark| Paint::Pair { light: color.light, dark })
+pub(crate) fn own(color: view::Color, instead: view::Tone) -> Paint {
+    Paint::Picked { light: color.light, dark: color.dark.unwrap_or(color.light), instead: tone(instead) }
 }
 
 pub(crate) fn ink(tone: view::Tone, color: Option<view::Color>) -> Option<Paint> {
-    color.map(own).or_else(|| paint(tone))
+    color.map(|color| own(color, tone)).or_else(|| paint(tone))
+}
+
+pub(crate) fn pose(pose: view::Pose) -> Pose {
+    Pose { opacity: pose.opacity, x: pose.x, y: pose.y }
+}
+
+pub(crate) fn course(motion: &view::Motion) -> Course {
+    let usual = Course::default();
+    Course {
+        length: if motion.millis == 0 { usual.length } else { Duration::from_millis(motion.millis.into()) },
+        wait: Duration::from_millis(motion.delay.into()),
+        curve: match motion.curve {
+            view::Curve::InOut => Curve::InOut,
+            view::Curve::Linear => Curve::Linear,
+            view::Curve::Bezier((x1, y1, x2, y2)) => Curve::Bezier([x1, y1, x2, y2]),
+            _ => Curve::Out,
+        },
+    }
 }
 
 pub(crate) fn week_start(start: view::WeekStart) -> WeekStart {

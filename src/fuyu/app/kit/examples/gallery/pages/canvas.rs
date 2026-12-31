@@ -27,7 +27,7 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
             Op::Circle((120.0, 30.0), 18.0, Tone::Plain),
         ]).tints([
             Tint { ops: 0..1, from: Paint::Custom(0x6a_11cb), to: Paint::Custom(0xff_7e5f) },
-            Tint { ops: 1..2, from: Paint::Pair { light: 0xff_ffff, dark: 0xff_e066 }, to: Paint::Custom(0xff_ffff) },
+            Tint { ops: 1..2, from: Paint::Picked { light: 0xff_ffff, dark: 0xff_e066, instead: Tone::Warn }, to: Paint::Custom(0xff_ffff) },
         ])
     })]
 }

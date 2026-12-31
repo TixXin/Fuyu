@@ -120,6 +120,7 @@ pub fn card(plugin: &str, status: Status) -> Card {
         status,
         part_of: None,
         head_off: false,
+        own_look: None,
         official: true,
         slowed: false,
         settings: true,
