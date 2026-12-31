@@ -78,7 +78,7 @@
   </p>
 </div>
 
-> **另有純 Rust 新版可搶先試用**（裝到電腦上叫 Fuyu Next，可與正式版並存，功能都以插件提供，插件市場目前還是空的）：[下載與說明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.2)
+> **另有純 Rust 新版可搶先試用**（裝到電腦上叫 Fuyu Next，可與正式版並存，功能都以插件提供，插件市場目前還是空的）：[下載與說明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.3)
 
 ## 這是什麼
 
