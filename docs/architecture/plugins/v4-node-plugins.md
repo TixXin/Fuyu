@@ -1,9 +1,11 @@
 ---
-status: proposed
-last_reviewed: 2026-12-26
+status: accepted
+last_reviewed: 2026-12-30
 ---
 
 # 第 4 版怎样接入 Node 插件
+
+> 状态（2026-12-30）：**主线已实现。** 清单的 `runtime`、Node 宿主（`app/sandbox/src/node/`）、按需下载并核验官方 Node（`app/market/src/node/`）、开发包 `@fuyu-app/plugin`（`sdk/node/`）和命令行都有了，写法看[给作者的文档](../../plugins/next/start-node.md)。旧插件的迁移工具没有做，手动改的办法见[从第 3 版迁移](../../plugins/next/from-v3.md)。正文是 12-26 的提案，「现状」和行号都是那天的。
 
 **12 月 26 日已定**　开发者可以选 Rust 插件（编成 Wasm）或 Node 插件。两种都正式支持。先把基座、设置菜单、插件管理、市场和开发工具做好。官方插件暂不加功能。安装包不带官方插件，主程序里不放具体功能，不设插件权限。
 

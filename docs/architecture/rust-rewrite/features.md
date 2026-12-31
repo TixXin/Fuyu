@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-30
 ---
 
 # 功能拆分表：旧版的每个功能去了哪
@@ -22,6 +22,19 @@ last_reviewed: 2026-12-23
 | 2 天天用的 | 16 | M3 |
 | 3 常用的 | 21 | M4 |
 | 4 其余的 | 32 | M4 |
+
+## 做到哪了
+
+2026-12-30 按 `src/fuyu/plugins/` 的文件夹数的，只看有没有代码，不代表行为清单都做完了。一共 63 个，都没上架。
+
+| 和下表不一样的 | 现在 |
+|---|---|
+| 剪贴板历史 `clipboard` | 文件夹叫 `clipboard-history` |
+| 审批和提问 `agent-approval` | 不单独做，卡片归 AI 会话 `agents`，见 [AI 会话和子插件](agent-suite.md) |
+| 其余 17 家代理和 Orca `agent-others` | 有 7 个：`agent-qoder`、`agent-opencode`、`agent-kimi`、`agent-grok`、`agent-copilot`、`agent-droid`、`agent-cursor` |
+| 录屏 `recorder`、语音输入 `voice-input`、离线词典 `ecdict`、微信联系人和内容 `wechat-content`、远程电脑的会话 `agent-remote`、`cc-connect` | 还没有文件夹 |
+
+其余的都有同名文件夹。各家代理适配、会话提醒和会话历史是 `agents` 的子插件（清单里的 `part_of`）。
 
 ## 第 1 批：试点
 

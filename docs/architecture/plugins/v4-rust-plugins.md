@@ -1,16 +1,16 @@
 ---
 status: accepted
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-30
 ---
 
 # 插件平台第 4 版：纯 Rust 的万物皆插件（方案）
 
 > **2026-12-26 决定**　Rust 插件和 Node 插件都正式支持，先做基座、设置和插件工具。下文「没有 Node」「只收纯 Rust」和旧插件一律改写的安排作废，见 [Node 插件接入方案](v4-node-plugins.md)。
-> 状态：**2026-12-23 已点头，可以做 M0。** 六件事都定了，你 12-15 定过的两条也有了结论，见[下面](#12-15-定过的两条)。
+> 状态（2026-12-30）：**已实现，Fuyu Next 在用。** 正文是 12-23 的设计稿，标着「建议」「M0 定」的地方以代码和 [SDK 说明](../../../src/fuyu/sdk/GUIDE.md)为准；插件现在能放在哪，看 [v4-everything](v4-everything.md)。
 >
 > 这份只讲插件系统怎么设计。做成什么产品、分几步，看 [PRD](../rust-rewrite/prd.md)；代码放哪，看[目录结构](../rust-rewrite/layout.md)；每个功能怎么拆，看[功能拆分](../rust-rewrite/features.md)。
 >
-> 依据：[调研](../../research/plugin/rust-everything-plugin-systems.md)、[小样实测](../../investigations/plugins/rust-plugin-kernel-spike.md)。现在在用的是[第 3 版](v3-everything-plugin.md)，它跟着旧版浮屿走，不动。
+> 依据：[调研](../../research/plugin/rust-everything-plugin-systems.md)、[小样实测](../../investigations/plugins/rust-plugin-kernel-spike.md)。[第 3 版](v3-everything-plugin.md)跟着旧版浮屿走，不动。
 
 几个词先说明：
 
