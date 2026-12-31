@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isPrerelease } from "../channel.mjs";
 import { downloadCiBuild, signUpdate, startCiBuild } from "../ci-build.mjs";
+import { macArchiveProblem } from "../mac-build.mjs";
 import { loadSigningEnvironment } from "../release-signing.mjs";
 import { signatureFileProblem } from "../signed-version.mjs";
 import { BETA_CHANNEL, NOT_LATEST, REPO, STABLE_CHANNEL, WORKFLOW, assetNames, channelsFor, downloadUrl, manifest, notesPath, tagOf, versionIn } from "./plan.mjs";
@@ -97,6 +98,9 @@ for (const [label, artifact] of values.from ? [] : [["Windows", `fuyu-next-windo
   });
   if (problem) fail(problem);
 }
+
+const badArchive = macArchiveProblem(path(names.archive), { appName: "Fuyu Next.app", binary: "Contents/MacOS/fuyu-next" });
+if (badArchive) fail(badArchive);
 
 const signatures = {};
 for (const key of ["setup", "archive"]) {
