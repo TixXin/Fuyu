@@ -58,6 +58,10 @@ The SDK exports all three builders below. Each requires a nonblank `name`. The `
 | `view.sprite` | `atlas` 用本地图片，填 `cell` 和非空的 `action`。`frames` 给 1 到 256 帧，每帧至少 20 毫秒。 / Supply a local atlas, cell size, nonblank action and 1–256 frames of at least 20 ms each. |
 | `view.canvas` | `width` 和 `height` 各为 1 到 4096，`ops` 最多 512 条，`clip` 要配对 `restore`。 / Use dimensions of 1–4096 and at most 512 operations. Balance clips with restores. |
 
+文字、图标、角标、数字、进度和图表的每组数据都能填 `color: view.color('#b3261e', '#ff6b6b')`，第二个是深色外观用的，可省。和底色太近时浮屿会调深浅。老主程序忽略它，按 `tone` 画。`env.supports('color')` 查主程序认不认识。
+
+Set `color: view.color('#b3261e', '#ff6b6b')` on text, icons, badges, metrics, progress and chart series. The second value is for the dark look and may be left out. Fuyu adjusts lightness when the color is too close to the background. Older hosts ignore it and use `tone`. Check with `env.supports('color')`.
+
 按清单读设置时，从 `@fuyu-app/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
 
 按钮和 `view.action` 只收可保存的 JSON 值。服务返回的 `bigint` 编号要先转十进制字符串，例如 `view.button('打开', { id: String(id) })`。处理动作时用 `BigInt(event.id)` 还原。列表宫格用 `cells.columns.count` 指定 1 到 32 列，或用 `cells.columns.least` 指定有限的正列宽。

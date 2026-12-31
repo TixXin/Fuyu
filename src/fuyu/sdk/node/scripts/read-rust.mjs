@@ -57,6 +57,7 @@ const items = new Map()
 const services = new Map()
 export const points = {}
 export let protocol
+export const features = Array.from(readFileSync(join(sdk, 'view/src/lib.rs'), 'utf8').match(/const FEATURES: &\[&str\] = &\[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g), ([, name]) => name)
 const primitive = /^(?:[iu](?:8|16|32|64)|f(?:32|64)|String|bool|RawValue|\(\))$/
 
 for (const root of roots) {

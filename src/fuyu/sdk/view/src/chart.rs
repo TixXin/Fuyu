@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::base::{Action, Tone, is_default};
+use crate::base::{Action, Color, Tone, is_default};
 use crate::calendar::WeekStart;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +32,9 @@ pub struct Series {
     /// 不填按第几组配色。
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+    /// 自己的颜色，填了就不看 `tone`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 impl Series {
@@ -43,10 +46,16 @@ impl Series {
 crate::setters!(Series { with_name => name: String, with_values => values: Vec<Option<f64>> });
 
 pub fn series<V: Into<Option<f64>>>(name: impl Into<String>, values: impl IntoIterator<Item = V>) -> Series {
-    Series { name: name.into(), values: values.into_iter().map(Into::into).collect(), tone: Tone::default() }
+    Series { name: name.into(), values: values.into_iter().map(Into::into).collect(), tone: Tone::default(), color: None }
 }
 
 impl Series {
+    /// 自己的颜色，填了就不看语气。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
     pub fn tone(mut self, tone: Tone) -> Self {
         self.tone = tone;
         self

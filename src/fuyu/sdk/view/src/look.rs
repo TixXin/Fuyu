@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::base::{Size, Tone, is_default};
+use crate::base::{Color, Size, Tone, is_default};
 use crate::button::Button;
 
 /// 图标从哪来。
@@ -37,6 +37,9 @@ pub struct Icon {
     pub size: Size,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+    /// 自己的颜色，填了就不看 `tone`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub badge: Option<BadgeKind>,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -52,6 +55,7 @@ impl Icon {
             source,
             size: Default::default(),
             tone: Default::default(),
+            color: None,
             badge: None,
             spin: Default::default(),
             name: Default::default(),
@@ -66,11 +70,17 @@ pub fn icon(name: impl Into<String>) -> Icon {
 
 impl Icon {
     pub fn of(source: IconSource) -> Self {
-        Self { source, size: Size::default(), tone: Tone::default(), badge: None, spin: false, name: String::new() }
+        Self { source, size: Size::default(), tone: Tone::default(), color: None, badge: None, spin: false, name: String::new() }
     }
 
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
+        self
+    }
+
+    /// 自己的颜色，填了就不看语气。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
         self
     }
 
@@ -110,13 +120,16 @@ pub struct Badge {
     pub kind: BadgeKind,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+    /// 自己的颜色，填了就不看 `tone`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub blink: bool,
 }
 
 impl Badge {
     pub fn new(kind: BadgeKind) -> Self {
-        Self { kind, tone: Default::default(), blink: Default::default() }
+        Self { kind, tone: Default::default(), color: None, blink: Default::default() }
     }
 }
 
@@ -126,7 +139,13 @@ pub fn badge(label: impl Into<String>) -> Badge {
 
 impl Badge {
     pub fn of(kind: BadgeKind) -> Self {
-        Self { kind, tone: Tone::default(), blink: false }
+        Self { kind, tone: Tone::default(), color: None, blink: false }
+    }
+
+    /// 自己的颜色，填了就不看语气。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {

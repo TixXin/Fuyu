@@ -44,6 +44,7 @@ fn start(mut fields: Fields) -> Option<Start> {
         data_dir: fields.need("data_dir")?,
         system: fields.or_default("system")?,
         view_nodes: fields.or_default("view_nodes")?,
+        view_features: fields.or_default("view_features")?,
     })
 }
 

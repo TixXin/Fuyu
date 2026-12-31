@@ -210,7 +210,7 @@ pub enum Act {
 
 Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu-app/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
 
-颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
+颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。要用自己的颜色，看[自己的颜色](#自己的颜色)。
 
 **`column` 和 `row` 里放不同种类的节点时**，第一个写 `Node::from(…)`，后面的写 `.into()`，否则编不过。同一种的直接放。
 
@@ -239,6 +239,20 @@ Badge::of(BadgeKind::Count(12))
 - 几点几分（`At`、`Now`，时间线左边的时间也是）按系统的 12 / 24 小时制和时区画，系统里改了约 10 秒内跟着变，插件不用管。自己用 `format!` 拼的时间不会跟着变，而且插件读不到系统的时制，所以要显示时刻就用 `time_text`。
 - 带链接、加粗混排用 `Text::rich([Span::new("看"), Span::new("这里").link("https://…")])`。
 - 图标名是 [Lucide](https://lucide.dev/icons/) 的名字。写错了不报错，只是画不出来。要放自己的图或 `IconSource` 的其他来源，用 `Icon::of(IconSource::Asset("blob:7".into()))`，按钮、菜单项、提示条、选项上接 `.icon_of(…)`：`IconSource::Asset` 里没有前缀、以 `.svg` 结尾的是包里的 SVG，跟着文字颜色走；其余的（包里的 png/jpg/webp/gif/bmp、`"data:…"`、`"blob:7"`）当图片画，用它自己的颜色，动图只画第一帧。
+
+### 自己的颜色
+
+```rust
+text("工作").color(Color::new(0xe04f9b))
+badge("录制中").color(Color::pair(0xb3261e, 0xff6b6b))
+series("心率", self.beats.iter().copied()).color(Color::new(0xff5a5f))
+```
+
+- `Color::new(0xRRGGBB)` 深浅两种外观共用，`Color::pair(浅色用的, 深色用的)` 各写一个。Node 写 `view.color('#b3261e', '#ff6b6b')`，填在 `color` 里。
+- 能填的有 `text` 和里面的 `Span`、`time_text`、`icon`、`badge`、`metric`、`progress`、图表的每组数据。填了就不看 `tone`。`progress` 写了 `steps`，到了那一档仍用那一档的语气。
+- 颜色和底色太近时，浮屿保住色相、调深浅，保证看得清。画布里的颜色照原样画，自己看深浅。
+- 能表达「好、坏、提醒」的仍写语气，用户换主题时跟着变。
+- 老主程序不认识颜色，按 `tone` 画，不用另写退路。真要分两种画法就查 `env.supports_feature("color")`，Node 用 `env.supports('color')`。
 
 ### 整块没内容
 
@@ -724,6 +738,7 @@ canvas("日出", 300, 120, [
 - 左上角是原点。宽高各 1 到 4096，最多 512 条指令。窄窗口等比缩小。每次交完整一帧，重画前连交几次只画最后一帧。
 - `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
 - `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
+- 自己的颜色用 `.colored(Color::new(0x6a11cb), [指令…])`，接着画的这几条都用它。渐变用 `.washed(从, 到, [指令…])`。Node 写 `tints: [{ from: 0, until: 2, color: view.color('#6a11cb') }]`，数的是第几条指令，不含 `until`。
 - `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
 - `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`；按 Esc 或窗口失焦打断时，没有 `end`，改发一次 `cancel`，插件丢掉这一笔。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
 

@@ -310,6 +310,7 @@ impl<P: Plugin> Runtime<P> {
         env.data_dir = start.data_dir;
         env.system = start.system;
         env.view_nodes = start.view_nodes;
+        env.view_features = start.view_features;
         self.saved = self.state().or(start.state);
         let (plugin, mut cx) = self.cx();
         plugin.start(&mut cx);

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::base::{Size, Tone, is_default};
+use crate::base::{Color, Size, Tone, is_default};
 
 /// 一小段字。链接填网址，点了由主程序打开。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -16,6 +16,9 @@ pub struct Span {
     pub link: String,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+    /// 自己的颜色，填了就不看 `tone`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 impl Span {
@@ -38,6 +41,12 @@ impl Span {
         self
     }
 
+    /// 自己的颜色，填了就不看语气。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
     pub fn tone(mut self, tone: Tone) -> Self {
         self.tone = tone;
         self
@@ -51,6 +60,9 @@ pub struct Text {
     pub spans: Vec<Span>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+    /// 自己的颜色，填了就不看 `tone`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub size: Size,
     /// 最多几行，0 是不限。超出的部分由主程序省略。
@@ -80,6 +92,12 @@ pub fn text(content: impl Into<String>) -> Text {
 impl Text {
     pub fn rich(spans: impl IntoIterator<Item = Span>) -> Self {
         Self { spans: spans.into_iter().collect(), ..Self::default() }
+    }
+
+    /// 自己的颜色，填了就不看语气。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {
@@ -161,21 +179,30 @@ pub struct TimeText {
     pub size: Size,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+    /// 自己的颜色，填了就不看 `tone`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 impl TimeText {
     pub fn new(clock: Clock) -> Self {
-        Self { clock, size: Default::default(), tone: Default::default() }
+        Self { clock, size: Default::default(), tone: Default::default(), color: None }
     }
 }
 
 pub fn time_text(clock: Clock) -> TimeText {
-    TimeText { clock, size: Size::default(), tone: Tone::default() }
+    TimeText { clock, size: Size::default(), tone: Tone::default(), color: None }
 }
 
 impl TimeText {
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
+        self
+    }
+
+    /// 自己的颜色，填了就不看语气。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
         self
     }
 
