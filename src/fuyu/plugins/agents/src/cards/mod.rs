@@ -6,6 +6,7 @@ use fuyu_contracts_agents::{
     agents::Key,
     approvals::{Approval, Decide, Verdict, code},
     harness::HarnessV1,
+    jump::TerminalsV1,
 };
 use fuyu_libs_agents::text::tool_text;
 use fuyu_plugin::{Closed, Cx, Env, Node, api::Caller, sort_few, view::Tone};
@@ -13,7 +14,7 @@ use fuyu_system_relay::{Shown, code as relay};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Act, Agents, services::RelayV1};
+use crate::{Act, Agents, jump, services::RelayV1};
 
 const SLOTS: [&str; 2] = ["approval", "approval-next"];
 const SENDING_MS: u64 = 12_000;
@@ -41,6 +42,8 @@ pub struct Deck {
     banner: Option<String>,
     showing: String,
     slot: usize,
+    sought: String,
+    window: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -157,7 +160,9 @@ impl Agents {
     }
 
     pub(crate) fn show_cards(&mut self, cx: &mut Cx<Act>) {
+        self.seek_window(cx);
         let next = view::banner(&self.deck, cx, &|agent| self.agent_name(agent));
+        let next = next.map(|(card, banner)| (card, banner.with_window(self.deck.window)));
         let deck = &mut self.deck;
         let Some((card, banner)) = next else {
             if deck.banner.take().is_some() {
@@ -178,6 +183,29 @@ impl Agents {
         if deck.banner.as_ref() != Some(&drawn) {
             cx.banner(SLOTS[deck.slot], &banner);
             deck.banner = Some(drawn);
+        }
+    }
+
+    fn seek_window(&mut self, cx: &mut Cx<Act>) {
+        let first = self.deck.cards.first().map(|card| (card.asked.id.clone(), card.key()));
+        let (id, key) = first.unzip();
+        let id = id.unwrap_or_default();
+        if id == self.deck.sought {
+            return;
+        }
+        (self.deck.window, self.deck.sought) = (0, id.clone());
+        let Some(goto) = key.and_then(|key| self.session_of(&key).map(jump::goto)) else { return };
+        let terminals = cx.service::<TerminalsV1>();
+        cx.run(
+            async move { terminals.window(Caller::default(), goto).await.ok().flatten() },
+            move |window| Act::InWindow(id, window),
+        );
+    }
+
+    pub(crate) fn in_window(&mut self, card: &str, window: Option<u64>, cx: &mut Cx<Act>) {
+        if self.deck.sought == card && let Some(window) = window {
+            self.deck.window = window;
+            self.show_cards(cx);
         }
     }
 

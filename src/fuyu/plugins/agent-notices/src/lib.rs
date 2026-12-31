@@ -69,6 +69,10 @@ pub struct AgentNotices {
     #[serde(skip)]
     pub stack: Vec<NoticeEntry>,
     #[serde(skip)]
+    pub(crate) sought: String,
+    #[serde(skip)]
+    pub(crate) window: u64,
+    #[serde(skip)]
     pub test_stack: Vec<NoticeEntry>,
     #[serde(skip)]
     pub recent: Vec<RecentNotice>,
@@ -137,6 +141,8 @@ pub enum Act {
     FrontWindow(Option<u64>),
     #[serde(skip)]
     FrontChecked(Vec<String>),
+    #[serde(skip)]
+    InWindow(String, Option<u64>),
     #[serde(skip)]
     Jumped(Result<Landed, Failure>),
     #[serde(skip)]
@@ -413,6 +419,12 @@ impl Plugin for AgentNotices {
                     dwell.hover_max_ms,
                 );
                 self.sync_banners_and_timers(cx);
+            }
+            Act::InWindow(key, window) => {
+                if self.sought == key && let Some(window) = window {
+                    self.window = window;
+                    self.sync_banners_and_timers(cx);
+                }
             }
             Act::Jumped(Ok(landed)) => self.jump_note = jump_message(&landed, cx),
             Act::Jumped(Err(failure)) => self.jump_note = Some((failure.message, Tone::Danger)),

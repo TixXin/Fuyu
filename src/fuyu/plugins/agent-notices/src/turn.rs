@@ -295,7 +295,9 @@ impl AgentNotices {
     }
 
     pub(crate) fn sync_banners_and_timers(&mut self, cx: &mut Cx<Act>) {
-        let banner = self.stack.first().map(|top| slot_of(top.kind)).zip(build_banner(&self.stack, cx, false));
+        self.seek_window(cx);
+        let built = build_banner(&self.stack, cx, false).map(|banner| banner.with_window(self.window));
+        let banner = self.stack.first().map(|top| slot_of(top.kind)).zip(built);
         if banner != self.shown_banner {
             if let Some((before, _)) = &self.shown_banner
                 && banner.as_ref().is_none_or(|(slot, _)| slot != before)
@@ -330,6 +332,21 @@ impl AgentNotices {
         );
         set_or_cancel_timer(TIMER_IDLE, self.idle.next_due_ms(), cx);
         set_or_cancel_timer(TIMER_TEST, next_deadline(&self.test_stack, 0), cx);
+    }
+
+    fn seek_window(&mut self, cx: &mut Cx<Act>) {
+        let waiting = self.stack.first().filter(|top| top.kind == AlertKind::Waiting && !top.session.remote);
+        let key = waiting.map(|top| top.key.clone()).unwrap_or_default();
+        if key == self.sought {
+            return;
+        }
+        (self.window, self.sought) = (0, key.clone());
+        let Some(goto) = waiting.map(|top| goto_of(&top.session)) else { return };
+        let terminals = cx.service::<TerminalsV1>();
+        cx.run(
+            async move { terminals.window(Caller::default(), goto).await.ok().flatten() },
+            move |window| Act::InWindow(key, window),
+        );
     }
 
     pub(crate) fn jump_to_key(&mut self, key_str: &str, cx: &mut Cx<Act>) {

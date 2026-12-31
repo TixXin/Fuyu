@@ -13,7 +13,7 @@ use fuyu_system_net::net::Net;
 use crate::host::{self, Chain, WORKBUDDY};
 use crate::matching::{
     self, Candidate, Hints, NOT_SESSION_HOSTS, WINDOWS_TERMINAL, best_window, is_ambiguous_terminal, preferred_window,
-    window_of_processes,
+    sure_window, window_of_processes,
 };
 use crate::memory::{self, Attempt, Seen};
 use crate::missing::{Pids, Reach, Wake};
@@ -312,6 +312,30 @@ impl Jumper {
             .with_extension(extension)
     }
 
+    pub async fn window(&self, goto: Goto) -> Option<u64> {
+        if goto.remote {
+            return None;
+        }
+        let process = self.process.as_ref();
+        let mut chain = host::chain(process, &goto.host).await;
+        if chain.pids.is_empty() {
+            return None;
+        }
+        if self.system == "macos" {
+            tmux::follow(process, self.windows.as_ref(), &mut chain).await;
+        }
+        let windows = self.candidates().await;
+        if self.system == "windows" {
+            let asked = Pids { pids: chain.pids.clone() };
+            let console = self.reach.console_window(Caller::default(), asked).await.ok().flatten();
+            if let Some(found) = windows.iter().find(|one| Some(one.id) == console && one.app == WINDOWS_TERMINAL) {
+                return Some(found.id);
+            }
+        }
+        let hints = Hints::new(&goto.folder, &goto.title, &goto.agent);
+        sure_window(&windows, &chain.pids, &hints).map(|at| windows[at].id)
+    }
+
     pub async fn in_front(&self, sessions: Vec<Goto>) -> Vec<String> {
         let Some(window) = self.windows.front(Caller::default(), ()).await.ok().flatten() else {
             return Vec::new();
@@ -356,6 +380,10 @@ impl Terminals for Jumper {
 
     fn in_front(&self, _caller: Caller, request: Sessions) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
         Box::pin(async move { Ok(Jumper::in_front(self, request.sessions).await) })
+    }
+
+    fn window(&self, _caller: Caller, request: Goto) -> BoxFuture<'_, Result<Option<u64>, Failure>> {
+        Box::pin(async move { Ok(Jumper::window(self, request).await) })
     }
 
     fn line(&self, _caller: Caller, request: Goto) -> BoxFuture<'_, Result<Line, Failure>> {

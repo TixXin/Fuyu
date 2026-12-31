@@ -88,6 +88,8 @@ pub enum Act {
     #[serde(skip)]
     Pressed(Decide, Option<String>),
     #[serde(skip)]
+    InWindow(String, Option<u64>),
+    #[serde(skip)]
     CardAnswered(Answered),
     #[serde(skip)]
     ByPhone(String, String),
@@ -324,6 +326,7 @@ impl Plugin for Agents {
             Act::Card(act) => self.card_act(act, cx),
             Act::Joined(act) => self.joined_act(act, cx),
             Act::Pressed(decide, failure) => self.pressed(&decide, failure, cx),
+            Act::InWindow(card, window) => self.in_window(&card, window, cx),
             Act::CardAnswered(answered) => self.card_answered(&answered.id, answered.failure, cx),
             Act::ByPhone(phone, tool) => self.said_by_phone(&phone, &tool, cx),
             Act::About(plugin, about) => self.described(plugin, about, cx),

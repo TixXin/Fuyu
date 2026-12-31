@@ -20,7 +20,7 @@ export declare const HarnessV1: Service<"agents.harness/v1",
   { rules: Signal<null, import('./contracts.js').AgentsHarnessRules, "state"> },
   { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; setup: Signal<null, import('./contracts.js').AgentsHarnessSetup, "event">; wanted: Signal<null, null, "event"> }>
 export declare const TerminalsV1: Service<"terminals/v1",
-  { jump: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLanded, false>; in_front: Method<import('./contracts.js').AgentsJumpSessions, Array<string>, false>; line: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLine, false>; type_words: Method<import('./contracts.js').AgentsJumpWords, import('./contracts.js').AgentsJumpWire | null, false>; escape: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpWire | null, false> },
+  { jump: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLanded, false>; in_front: Method<import('./contracts.js').AgentsJumpSessions, Array<string>, false>; window: Method<import('./contracts.js').AgentsJumpGoto, bigint | null, false>; line: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLine, false>; type_words: Method<import('./contracts.js').AgentsJumpWords, import('./contracts.js').AgentsJumpWire | null, false>; escape: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpWire | null, false> },
   {  },
   {  }>
 export declare const KeepAwakeV1: Service<"keep-awake/v1",
