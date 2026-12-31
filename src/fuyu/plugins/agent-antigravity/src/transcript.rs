@@ -453,6 +453,17 @@ pub struct TranscriptTail {
     pub turn_started_ms: Option<u64>,
     pub context_tokens: Option<u64>,
     pub context_model: Option<String>,
+    pub answers: Vec<(u64, Option<u64>, u64)>,
+}
+
+const PACED: usize = 5;
+
+impl TranscriptTail {
+    pub fn speed(&self, ended_ms: u64) -> u32 {
+        let timed = self.answers.iter().filter_map(|(from, until, tokens)| Some((until.unwrap_or(ended_ms).checked_sub(*from).filter(|ms| *ms > 0)?, *tokens)));
+        let (ms, tokens) = timed.take(PACED).fold((0, 0), |(ms, tokens), one| (ms + one.0, tokens + one.1));
+        (tokens * 1_000 + ms / 2).checked_div(ms).and_then(|speed| u32::try_from(speed).ok()).unwrap_or(0)
+    }
 }
 
 pub fn parse_transcript_tail(tail: &str, partial_first_line: bool) -> TranscriptTail {
@@ -520,7 +531,18 @@ pub fn parse_transcript_tail(tail: &str, partial_first_line: bool) -> Transcript
         }
     }
 
+    let mut answers = Vec::new();
+    let mut later = None;
+    for rec in &records {
+        let at = rec["created_at"].as_str().and_then(parse_rfc3339_ms);
+        if let (Some(at), Some(tokens)) = (at, rec["output_tokens"].as_u64().filter(|tokens| *tokens > 0)) {
+            answers.push((at, later, tokens));
+        }
+        later = at.or(later);
+    }
+
     TranscriptTail {
+        answers,
         reply: last_reply.unwrap_or_default(),
         running_tool,
         turn_started_ms,

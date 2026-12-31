@@ -54,6 +54,7 @@ pub struct SessionExtra {
     pub effort: Option<String>,
     pub context_used: u64,
     pub context_window: u64,
+    pub speed: u32,
     pub product: Option<Product>,
     pub brain_dir: Option<String>,
     pub transcript_path: Option<String>,
@@ -657,6 +658,9 @@ pub fn apply_enrichment(
                     .and_then(antigravity_window)
             });
         extra.fills(tokens.unwrap_or_default(), window.unwrap_or_default());
+        if session.status != Status::Working {
+            extra.speed = tail.speed(session.updated_ms);
+        }
     } else if let Some(snap) = statuslines.get(&session.id) {
         extra.fills(snap.current_tokens.unwrap_or_default(), snap.window_size);
     }

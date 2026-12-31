@@ -106,6 +106,7 @@ impl Antigravity {
                     .with_facts(facts(extra))
                     .with_context_used(extra.map_or(0, |extra| extra.context_used))
                     .with_context_window(extra.map_or(0, |extra| extra.context_window))
+                    .with_speed(extra.map_or(0, |extra| extra.speed))
                     .with_apps(apps_for_product(extra.and_then(|extra| extra.product)))
             })
             .collect()

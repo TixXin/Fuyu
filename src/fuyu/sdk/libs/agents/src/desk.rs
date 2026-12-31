@@ -594,6 +594,7 @@ impl<H: Harness> Desk<H> {
             session.facts = vec![known.model.clone()];
             session.context_used = known.context_used;
             session.context_window = known.context_window;
+            session.speed = known.speed;
         }
     }
 

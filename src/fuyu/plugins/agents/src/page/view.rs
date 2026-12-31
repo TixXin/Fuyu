@@ -1,7 +1,7 @@
 use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::view::{
-    Align, Amount, Button, Clock, Columns, EmptyKind, Icon, IconSource, List, Look, Menu, Node, ROWS_PER_ASK, Selection,
-    SendWhen, Size, Span, Text, Tone, badge, button, column, empty, icon, input, list, menu,
+    Align, Amount, Button, Clock, Columns, Icon, IconSource, List, Look, Menu, Node, ROWS_PER_ASK, Selection,
+    Size, Span, Text, Tone, badge, button, column, empty, icon, list, menu,
     menu_item, progress, row, row_item, text, time_text, toast,
 };
 use fuyu_plugin::{Env, Row};
@@ -10,7 +10,7 @@ use crate::page::arrange::{
     Arranged, Entry, GroupBy, Light, Sort, ViewMode, arrange, prepare,
 };
 use crate::page::detail::{detail_card, peek_card};
-use crate::page::{LIST, PageAct, SEARCH_INPUT, UNDO_SECONDS};
+use crate::page::{LIST, PageAct, UNDO_SECONDS};
 use crate::joined::JoinedAct;
 use crate::{Act, Agents};
 
@@ -51,13 +51,18 @@ pub(crate) fn shown_agent<'a>(entry: &'a Entry, env: &'a Env) -> &'a str {
     }
 }
 
-fn arrange_menu(agents: &Agents, env: &Env) -> Menu {
+fn more_menu(agents: &Agents, archived: usize, env: &Env) -> Menu {
     let mut top = vec![
+        menu_item("joined", env.t("joined.title")).icon("bot").on(Act::Joined(JoinedAct::Show(true))),
         menu_item("hide-finished", env.t("arrange.hideFinished"))
             .checked(agents.page.hide_finished)
             .stays()
             .on(Act::Page(PageAct::ToggleHideFinished)),
     ];
+    if archived > 0 {
+        let count = env.tf("page.archivedCount", &[("n", &archived)]);
+        top.push(menu_item("archived", count).icon("archive").on(Act::Archived(true)));
+    }
     if !agents.page.muted_folders.is_empty() {
         let count = agents.page.muted_folders.len();
         top.push(
@@ -92,7 +97,7 @@ fn arrange_menu(agents: &Agents, env: &Env) -> Menu {
             .on(Act::Page(PageAct::SetGroup(group)))
     });
     menu(env.t("arrange.label"), top)
-        .icon("sliders-horizontal")
+        .icon("ellipsis")
         .size(Size::S)
         .group(env.t("arrange.view"), views)
         .group(env.t("arrange.sort"), sorts)
@@ -210,17 +215,14 @@ fn tokens(count: u64) -> String {
 
 fn context(entry: &Entry, env: &Env) -> Vec<Node> {
     let (used, window) = (entry.session.context_used, entry.session.context_window);
-    if used == 0 {
-        return Vec::new();
-    }
-    let count = text(format!("{} tok", tokens(used))).dim().size(Size::S).into();
-    if window == 0 || used > window {
-        return vec![count];
+    let speed = (entry.session.speed > 0).then(|| text(format!("{} tok/s", entry.session.speed)).dim().size(Size::S).into());
+    if used == 0 || used > window {
+        return speed.into_iter().collect();
     }
     let share = used as f64 / window as f64;
     let percent = (share * 100.0).round();
     let ring = progress(env.tf("row.context", &[("percent", &percent)]), Amount::Value(share)).ring().size(Size::Xs).tone(Tone::Dim).with_steps(vec![(NEARLY_FULL, Tone::Warn)]);
-    vec![ring.into(), text(format!("{percent}%")).dim().size(Size::S).into(), count]
+    [ring.into(), text(format!("{percent}%")).dim().size(Size::S).into()].into_iter().chain(speed).collect()
 }
 
 pub(crate) fn context_chip(entry: &Entry, env: &Env) -> Option<String> {
@@ -281,6 +283,7 @@ fn draw_row(
     }
     let model = entry.session.facts.first().filter(|_| is_big && width >= NARROW_FRAME);
     about.extend(model.map(|model| text(short(model, FOLDER_WIDE)).dim().size(Size::S).into()));
+    let kept = about.len();
     about.extend(when(entry));
     about.push(agent_mark(entry, env));
 
@@ -301,26 +304,17 @@ fn draw_row(
         line = context(entry, env).into_iter().fold(line, Row::below);
     }
 
-    let archive_label = env.tf("row.archive", &[("title", &title)]);
-    line.button(
-        Button::icon_only("message-square-text", env.tf("row.read", &[("title", &title)]))
-            .on(Act::Open(entry.key.clone())),
-    )
-    .button(
-        Button::icon_only("archive", archive_label)
-            .on(Act::Page(PageAct::ArchiveOne(entry.key.clone()))),
-    )
+    if !is_tile {
+        line = line.keeps(u8::try_from(kept).unwrap_or(u8::MAX));
+        if !is_big {
+            line = line.card(Tone::Dim);
+        }
+    }
+    line.button(Button::icon_only("archive", env.tf("row.archive", &[("title", &title)])).ghost().on(Act::Page(PageAct::ArchiveOne(entry.key.clone()))))
     .menu(row_menu(entry, title, env))
 }
 
 fn empty_view(agents: &Agents, arranged: &Arranged, env: &Env) -> Node {
-    if !agents.screen.query.trim().is_empty() {
-        return empty(env.t("empty.noMatch"))
-            .kind(EmptyKind::NoMatch)
-            .hint(env.t("empty.noMatchHint"))
-            .action(button(env.t("action.clearSearch")).on(Act::Page(PageAct::ClearSearch)))
-            .into();
-    }
     if arranged.hidden_finished > 0 {
         return empty(env.t("empty.noActive"))
             .icon("circle-check")
@@ -399,7 +393,7 @@ fn build_list(agents: &Agents, arranged: &Arranged, width: u32, env: &Env) -> Li
             .look(Look::Tile)
             .gap(Size::S)
     } else {
-        table.peeks(Act::Page(PageAct::Peek)).keys_from(SEARCH_INPUT)
+        table.peeks(Act::Page(PageAct::Peek))
     }
 }
 
@@ -471,7 +465,6 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
     let arranged = arrange(
         &entries,
         &agents.page,
-        &agents.screen.query,
         env,
     );
     let width = env.frame().width;
@@ -491,24 +484,6 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
     }
 
     blocks.extend(agents.card_nodes(env));
-
-    let search = input(SEARCH_INPUT, env.t("page.search"))
-        .placeholder(env.t("page.searchHint"))
-        .value(agents.screen.query.as_str())
-        .autofocus()
-        .send(SendWhen::Every)
-        .on(Act::Page(PageAct::Search))
-        .submit(Act::Page(PageAct::SubmitSearch));
-
-    blocks.push(
-        row([
-            Node::from(column([search]).grow()),
-            arrange_menu(agents, env).into(),
-            Button::icon_only("bot", env.t("joined.title")).on(Act::Joined(JoinedAct::Show(true))).into(),
-        ])
-        .gap(Size::S)
-        .into(),
-    );
 
     if let Some(peek_id) = &agents.screen.peek
         && let Some(entry) = entries.iter().find(|one| &one.id == peek_id)
@@ -547,19 +522,14 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
     if arranged.counts[0] > 0 {
         foot.push(text(env.tf("foot.all", &[("n", &arranged.counts[0])])).dim().size(Size::S).into());
     }
-    if hidden > 0 {
-        let count = env.tf("page.archivedCount", &[("n", &hidden)]);
-        foot.push(button(count).icon("archive").ghost().on(Act::Archived(true)).into());
-    }
     foot.push(text("").grow().into());
     for (key, count, tone) in [("foot.need", arranged.counts[1], Tone::Warn), ("foot.run", arranged.counts[2], Tone::Accent), ("foot.done", arranged.counts[3], Tone::Dim)] {
         if count > 0 {
             foot.push(text(env.tf(key, &[("n", &count)])).tone(tone).size(Size::S).into());
         }
     }
-    if foot.len() > 1 {
-        blocks.push(row(foot).gap(Size::M).into());
-    }
+    foot.push(more_menu(agents, hidden, env).into());
+    blocks.push(row(foot).gap(Size::M).into());
 
     column(blocks).gap(Size::S).padded().into()
 }
@@ -572,7 +542,6 @@ pub fn rows(agents: &Agents, list_id: &str, from: u32, to: u32, env: &Env) -> Ve
     let arranged = arrange(
         &entries,
         &agents.page,
-        &agents.screen.query,
         env,
     );
     let span = to.saturating_sub(from).min(ROWS_PER_ASK) as usize;

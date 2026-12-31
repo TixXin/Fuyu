@@ -10,7 +10,7 @@ use fuyu_contracts_agents::{
     agents::Key,
     jump::{Landed, Reach, TerminalsV1},
 };
-use fuyu_plugin::api::{Caller, Edit};
+use fuyu_plugin::api::Caller;
 use fuyu_contracts_island::Open as OpenIsland;
 use fuyu_plugin::view::{Banner, Level, Tone, icon};
 use fuyu_plugin::{Cx, Env, Failure, Node, Row};
@@ -24,7 +24,7 @@ use crate::serve::Server;
 use crate::{Act, Agents, book};
 
 pub use crate::page::arrange::Store;
-use crate::page::arrange::{GroupBy, Sort, ViewMode, arrange as arrange_list, next_waiting, prepare};
+use crate::page::arrange::{GroupBy, Sort, ViewMode, next_waiting, prepare};
 use crate::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
 
 pub const LIST: &str = "sessions";
@@ -33,7 +33,6 @@ pub const JUMP_BANNER: &str = "jump";
 pub const NEXT_WAITING: &str = "next-waiting";
 const PAGE: &str = "main";
 const BANNER_TTL_MS: u64 = 4_000;
-pub const SEARCH_INPUT: &str = "search";
 const UNDO_MS: u64 = 5_000;
 const UNDO_SECONDS: u32 = 5;
 
@@ -70,7 +69,6 @@ pub struct Screen {
     archived: bool,
     visible: bool,
     boxes: u64,
-    query: String,
     selected: Option<String>,
     detail_open: bool,
     peek: Option<String>,
@@ -86,9 +84,6 @@ pub struct Screen {
 
 #[derive(Serialize, Deserialize)]
 pub enum PageAct {
-    Search,
-    SubmitSearch,
-    ClearSearch,
     Picked,
     Peek,
     SelectRow(Key),
@@ -351,22 +346,6 @@ impl Agents {
         self.offer_undo(UndoKind::MutedFolder { key: muted, label }, cx);
     }
 
-    fn submit_search(&mut self, cx: &mut Cx<Act>) {
-        if let Some(typed) = cx.value::<String>() {
-            self.screen.query = typed;
-        }
-        let entries = prepare(self.sent.as_deref().unwrap_or_default());
-        let arranged = arrange_list(&entries, &self.page, &self.screen.query, cx);
-        let selected = self.screen.selected.as_deref();
-        let chosen = selected
-            .and_then(|id| arranged.rows.iter().find(|entry| entry.id == id))
-            .or_else(|| arranged.rows.first())
-            .map(|entry| entry.key.clone());
-        if let Some(key) = chosen {
-            self.jump_to(key, cx);
-        }
-    }
-
     fn undo(&mut self, cx: &mut Cx<Act>) {
         let now = cx.now_ms();
         let Some(undo) = self.screen.undo.take() else { return };
@@ -408,17 +387,6 @@ impl Agents {
 
     pub(crate) fn page_act(&mut self, act: PageAct, cx: &mut Cx<Act>) {
         match act {
-            PageAct::Search => {
-                self.screen.query = cx.value().unwrap_or_default();
-                self.screen.detail_open = false;
-            }
-            PageAct::SubmitSearch => self.submit_search(cx),
-            PageAct::ClearSearch => {
-                self.screen.query.clear();
-                if let Some(surface) = cx.surface().cloned() {
-                    cx.edit(&surface, SEARCH_INPUT, Edit::Clear);
-                }
-            }
             PageAct::Picked => {
                 let picked: Vec<String> = cx.value().unwrap_or_default();
                 self.screen.selected = picked.into_iter().next();

@@ -225,7 +225,6 @@ pub struct Entry {
     pub activity: String,
     pub activity_is_prompt: bool,
     pub light: Light,
-    pub search_text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -329,19 +328,6 @@ impl Entry {
             (prompt, has_prompt)
         };
         let light = Light::of(&session);
-        let search_text = [
-            title.as_str(),
-            session.folder.as_str(),
-            folder.as_str(),
-            agent_label.as_str(),
-            session.agent.as_str(),
-            session.id.as_str(),
-            session.detail.as_str(),
-            session.last_prompt.as_str(),
-            session.last_reply.as_str(),
-        ]
-        .join(" ")
-        .to_lowercase();
         Self {
             id,
             key,
@@ -352,7 +338,6 @@ impl Entry {
             activity,
             activity_is_prompt,
             light,
-            search_text,
         }
     }
 
@@ -365,19 +350,6 @@ pub fn prepare(sessions: &[Session]) -> Vec<Entry> {
         .cloned()
         .map(Entry::from_session)
         .collect()
-}
-
-fn matches_query(entry: &Entry, words: &[String], env: &Env) -> bool {
-    if words.is_empty() {
-        return true;
-    }
-    let status = env.t(entry.light.status_key()).to_lowercase();
-    let light = env.t(entry.light.light_key()).to_lowercase();
-    words.iter().all(|word| {
-        entry.search_text.contains(word.as_str())
-            || status.contains(word.as_str())
-            || light.contains(word.as_str())
-    })
 }
 
 fn sort_entries(entries: &mut [&Entry], sort: Sort) {
@@ -524,12 +496,11 @@ fn group_by_computer(sorted: Vec<Entry>, env: &Env) -> (Vec<Entry>, Vec<GroupSpe
 pub fn arrange(
     entries: &[Entry],
     store: &Store,
-    query: &str,
     env: &Env,
 ) -> Arranged {
     let total_listed = entries.len();
     let mut hidden_finished = 0;
-    let visible: Vec<&Entry> = entries
+    let mut found: Vec<&Entry> = entries
         .iter()
         .filter(|entry| {
             if store.hide_finished && !is_active_or_unseen(&entry.session) {
@@ -540,30 +511,18 @@ pub fn arrange(
         })
         .collect();
 
-    let words: Vec<String> = query
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .filter(|word| !word.is_empty())
-        .collect();
-
-    let searched: Vec<&Entry> = visible
-        .into_iter()
-        .filter(|entry| matches_query(entry, &words, env))
-        .collect();
-
-    let need_count = searched
+    let need_count = found
         .iter()
         .filter(|entry| is_urgent(&entry.session))
         .count();
-    let run_count = searched
+    let run_count = found
         .iter()
         .filter(|entry| is_running(&entry.session))
         .count();
-    let all_count = searched.len();
+    let all_count = found.len();
     let done_count = all_count.saturating_sub(need_count + run_count);
     let counts = [all_count, need_count, run_count, done_count];
 
-    let mut found = searched;
     sort_entries(&mut found, store.sort);
     let sessions: Vec<&Session> = found.iter().map(|entry| &entry.session).collect();
     let parents = nest::parents(&sessions, &vec![true; sessions.len()]);

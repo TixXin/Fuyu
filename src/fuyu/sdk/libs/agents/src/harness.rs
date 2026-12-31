@@ -62,6 +62,8 @@ pub struct Known {
     pub context_used: u64,
     /// The tokens its context has room for; 0 when not known.
     pub context_window: u64,
+    /// How many tokens a second its latest answers came at; 0 when not known.
+    pub speed: u32,
 }
 
 /// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.

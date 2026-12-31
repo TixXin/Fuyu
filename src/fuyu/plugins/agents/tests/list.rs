@@ -42,12 +42,8 @@ fn what_waits_comes_first_and_a_pinned_one_before_it() {
 }
 
 #[test]
-fn search_and_hiding_the_finished_narrow_the_list() {
+fn hiding_the_finished_narrows_the_list() {
     let mut world = world(&[("asks", Status::Waiting), ("runs", Status::Working), ("done", Status::Done)]);
-    world.act_with(&Act::Page(PageAct::Search), json!("asks"));
-    let page = world.page();
-    assert!(page.contains("task asks") && !page.contains("task runs"), "{page}");
-    world.act_with(&Act::Page(PageAct::Search), json!(""));
     world.act_on_row(&Act::Page(PageAct::MenuSeen), "claudeCode/done");
     world.act_with(&Act::Page(PageAct::ToggleHideFinished), json!(true));
     let page = world.page();
@@ -177,7 +173,8 @@ fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() 
     let runs = made("runs", Status::Working)
         .with_facts(vec!["Opus 5.6 · high".into()])
         .with_context_used(267_400)
-        .with_context_window(1_000_000);
+        .with_context_window(1_000_000)
+        .with_speed(21);
     let done = made("done", Status::Done).with_last_reply("都修好了".into());
     world.put(CLAUDE, vec![done, runs, asks]);
     world.show(true);
@@ -191,8 +188,8 @@ fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() 
     assert!(order(&page, "task asks", "task runs") && order(&page, "task runs", "task done"), "{page}");
     let words = |id: &str| serde_json::to_string(&row(id)).unwrap();
     assert!(row("asks")["card"] == "warn" && words("asks").contains("等你回复"), "{page}");
-    assert!(row("runs")["card"] == "plain" && row("done").get("card").is_none() && words("done").contains("都修好了"), "{page}");
-    assert!(page.contains("Opus 5.6 · high") && page.contains("27%") && page.contains("267K tok"), "{page}");
+    assert!(row("runs")["card"] == "plain" && row("done")["card"] == "dim" && words("done").contains("都修好了"), "{page}");
+    assert!(page.contains("Opus 5.6 · high") && page.contains("27%") && page.contains("21 tok/s") && !page.contains("267K"), "{page}");
     assert!(page.contains("assets/agents/claudeCode.png") && !page.contains("\"app\""), "{page}");
     assert!(page.contains("3 个会话") && page.contains("1 个等你") && page.contains("1 个已完成"), "{page}");
 }
