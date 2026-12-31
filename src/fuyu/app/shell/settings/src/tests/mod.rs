@@ -1,6 +1,7 @@
 mod deputy;
 mod desk;
 mod desktop;
+pub(crate) mod installed;
 mod inventory;
 mod island;
 mod keys;

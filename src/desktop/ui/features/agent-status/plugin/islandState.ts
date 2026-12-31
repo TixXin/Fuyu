@@ -17,6 +17,8 @@ export type AgentPage = {
   unseen: Agents["unseenAgentSessions"];
   removal: Agents["agentRemoval"];
   usages: Agents["agentUsages"];
+  refreshWorkbuddy?: () => void;
+  refreshingWorkbuddy?: boolean;
   officialResetFeed: ResetFeedSnapshot | null;
   alerted: Alerts["alertedSession"];
   alertedStack: Alerts["alertedStack"];

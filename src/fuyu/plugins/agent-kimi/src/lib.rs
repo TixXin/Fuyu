@@ -22,6 +22,10 @@ impl Harness for KimiCode {
     const APPROVES: bool = false;
     const RECORDS: &'static str = "sessions";
 
+    fn name(_agent: &str) -> &'static str {
+        "Kimi Code"
+    }
+
     fn body(text: &str) -> Option<Body> {
         records::body(text)
     }

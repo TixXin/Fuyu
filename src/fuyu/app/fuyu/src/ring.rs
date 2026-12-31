@@ -17,7 +17,7 @@ use app_shell_core::{
     place::Position,
 };
 use app_shell_ui::{
-    CenterEntry, Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply,
+    CenterEntry, Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply, TrailSubmission,
     TrailTarget,
 };
 use app_shell_ui::{PauseReply, PauseRequest};
@@ -334,6 +334,10 @@ impl Host for Desktop {
         self.plugins.page(page, size, window, cx)
     }
 
+    fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
+        self.plugins.page_with_body(page, size, window, cx)
+    }
+
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.page_picture(page, size, window, cx)
     }
@@ -424,6 +428,10 @@ impl Host for Desktop {
 
     fn try_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailReply {
         self.plugins.try_trail(target, cx)
+    }
+
+    fn submit_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailSubmission {
+        self.plugins.submit_trail(target, cx)
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, cx: &mut App) {

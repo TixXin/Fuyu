@@ -481,7 +481,13 @@ impl Unit {
         if texts.is_empty() { return; }
         self.turn = Some(turn);
         let messages = texts.len() as u32;
-        copy.turn(messages, format!("[{}]", texts.join(",")).into_bytes());
+        let mut batch = String::with_capacity(texts.iter().map(|text| text.len() + 1).sum::<usize>() + 1);
+        for text in texts {
+            batch.push(if batch.is_empty() { '[' } else { ',' });
+            batch.push_str(&text);
+        }
+        batch.push(']');
+        copy.turn(messages, batch.into_bytes());
         self.open_settings_actions(views);
     }
 

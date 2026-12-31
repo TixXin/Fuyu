@@ -77,6 +77,7 @@ pub struct Board {
     host: Rc<dyn BoardHost>,
     layout: Layout,
     kinds: Vec<WidgetKind>,
+    absent: Absent,
     menu_sources: menu_source::Sources,
     is_ready: bool,
     room: Room,
@@ -102,6 +103,12 @@ pub struct Board {
     origin: Point<Pixels>,
     wheel: Wheel,
     showing: Vec<Piece>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Absent {
+    pub names: BTreeMap<(String, String), SharedString>,
+    pub unnamed: SharedString,
 }
 
 impl Focusable for Board {
@@ -131,6 +138,7 @@ impl Board {
             host,
             layout,
             kinds: Vec::new(),
+            absent: Absent::default(),
             menu_sources: menu_source::Sources::default(),
             is_ready: false,
             room: Room::default(),
@@ -508,9 +516,22 @@ impl Board {
     }
 
     fn name_of(&self, id: &str) -> SharedString {
-        let name = self.kind_of(id).map(|kind| kind.title.clone());
-        name.or_else(|| Some(self.layout.item(id)?.widget.clone().into()))
-            .unwrap_or_default()
+        if let Some(kind) = self.kind_of(id) {
+            return kind.title.clone();
+        }
+        let Some(item) = self.layout.item(id) else { return SharedString::default() };
+        let known = self.absent.names.get(&(item.plugin.to_string(), item.widget.to_string()));
+        known.cloned().unwrap_or_else(|| match &self.absent.unnamed {
+            unnamed if unnamed.is_empty() => item.widget.to_string().into(),
+            unnamed => unnamed.clone(),
+        })
+    }
+
+    pub fn set_absent(&mut self, absent: Absent, cx: &mut Context<Self>) {
+        if self.absent != absent {
+            self.absent = absent;
+            cx.notify();
+        }
     }
 
     fn piece(&self, id: &str) -> Option<Piece> {

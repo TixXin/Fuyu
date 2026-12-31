@@ -84,6 +84,7 @@ pub struct Textarea {
     applied: (bool, bool, usize, usize),
     good: (SharedString, usize),
     offered: Option<SharedString>,
+    tail: String,
     _heard: Vec<Subscription>,
 }
 
@@ -125,7 +126,7 @@ impl Textarea {
         ];
         let sent = spec.value.clone();
         let good = (spec.value.clone(), spec.value.len());
-        Self { spec, autofocus: None, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, _heard: heard }
+        Self { spec, autofocus: None, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, tail: String::new(), _heard: heard }
     }
 
     pub fn text(&self, cx: &App) -> SharedString {
@@ -147,6 +148,7 @@ impl Textarea {
         self.sent = text.clone();
         self.good = (text.clone(), text.len());
         self.offered = None;
+        self.tail.clear();
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
         cx.notify();
     }
@@ -166,6 +168,20 @@ impl Textarea {
     pub fn insert(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         let text = text.into();
         self.state.update(cx, |state, cx| state.insert(text, window, cx));
+    }
+
+    pub fn append(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.tail.push_str(text);
+        if self.state.read(cx).is_composing() {
+            return;
+        }
+        let tail = std::mem::take(&mut self.tail);
+        self.state.update(cx, |state, cx| {
+            let (chosen, end) = (state.selected_range(), state.value().len());
+            state.set_selected_range(end..end, cx);
+            state.insert(tail, window, cx);
+            state.set_selected_range(chosen, cx);
+        });
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -275,6 +291,9 @@ impl Textarea {
         self.offered = None;
         if self.spec.disabled || self.state.read(cx).is_composing() {
             return;
+        }
+        if !self.tail.is_empty() {
+            self.append("", window, cx);
         }
         self.waiting = None;
         match self.spec.send {

@@ -6,9 +6,8 @@ mod ticket;
 use std::{path::Path, sync::Arc};
 
 use app_kernel::{Kernel, Patience};
-use app_kit::image::Trouble;
-use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, Place, Setup, Shot, State, Stuck};
-use app_shell_settings::{Doing, Going, Good, GoodPicture, Hitch, Moved, Picturing, Seller, Shop, ShopReader, Stock, good_icon};
+use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, Place, Setup, State, Stuck};
+use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Picture, PictureTask, Seller, Shop, ShopReader, Stock, good_icon};
 use app_system_net::Net;
 use futures::channel::mpsc::UnboundedSender;
 use tokio::runtime::Handle;
@@ -88,7 +87,6 @@ const fn moved(was: Was) -> Moved {
 fn good(item: Item) -> Good {
     Good {
         icon: good_icon(&item.icon),
-        picture: item.shot.map(|shot| GoodPicture { url: shot.url, sha256: shot.sha256 }),
         moved: item.moved.map(moved),
         going: item.doing.map(|doing| match doing {
             At::Waiting => Going::Waiting,
@@ -100,6 +98,7 @@ fn good(item: Item) -> Good {
         title: item.title,
         summary: item.summary,
         notes: item.notes,
+        pictures: item.pictures.into_iter().map(|one| Picture { sha256: one.sha256, width: one.width, height: one.height }).collect(),
         categories: item.categories,
         publisher: item.publisher,
         official: item.official,
@@ -107,11 +106,17 @@ fn good(item: Item) -> Good {
         runtime: item.runtime,
         size: item.size,
         needs: item.needs,
+        part_of: item.part_of,
         installed: item.installed,
         can_update: item.can_update,
         beta: item.beta,
         has_beta: item.has_beta,
     }
+}
+
+fn bring_parts(market: &Arc<Market>, plugin: String) {
+    let market = Arc::clone(market);
+    drop(tokio::spawn(async move { market.put_parts(&plugin).await }));
 }
 
 impl Seller for Stall {
@@ -135,6 +140,15 @@ impl Seller for Stall {
         }
     }
 
+    fn picture(&self, plugin: &str, sha256: &str, longest: u32) -> PictureTask {
+        let (market, plugin, sha256) = (Arc::clone(&self.market), plugin.to_owned(), sha256.to_owned());
+        let work = self.runtime.spawn(async move {
+            let bytes = market.picture(&plugin, &sha256).await.inspect_err(|why| log::warn!("{plugin}: a picture of it did not come: {why}")).ok()?;
+            tokio::task::spawn_blocking(move || crate::plugins::still(bytes, longest)).await.ok()?
+        });
+        Box::pin(async move { work.await.ok()? })
+    }
+
     fn put(&self, plugin: &str, also_moved: bool) -> Doing {
         let (market, plugin) = (Arc::clone(&self.market), plugin.to_owned());
         let agreed = if also_moved { Agreed::AlsoMoved } else { Agreed::Pressed };
@@ -142,6 +156,7 @@ impl Seller for Stall {
             match market.put(&plugin, Patience::User, agreed).await {
                 Ok(version) => {
                     log::info!("{plugin} {version} is installed from the market");
+                    bring_parts(&market, plugin);
                     Ok(())
                 }
                 Err(why) => {
@@ -155,19 +170,6 @@ impl Seller for Stall {
 
     fn cancel_put(&self, plugin: &str) {
         self.market.cancel(plugin);
-    }
-
-    fn picture(&self, picture: &GoodPicture) -> Option<Picturing> {
-        let (market, shot) = (Arc::clone(&self.market), Shot { url: picture.url.clone(), sha256: picture.sha256.clone() });
-        let work = self.runtime.spawn(async move {
-            let bytes = market.picture(&shot).await.map_err(|why| {
-                log::warn!("a picture of the market: {why}");
-                if matches!(why, Stuck::NotTrusted(_)) { Trouble::Broken } else { Trouble::Missing }
-            })?;
-            let drawn = tokio::task::spawn_blocking(move || crate::plugins::market_picture(&bytes));
-            drawn.await.map_err(|_| Trouble::Broken)?
-        });
-        Some(Box::pin(async move { work.await.map_err(|_| Trouble::Missing)? }))
     }
 
     fn check(&self) -> Doing {

@@ -6,7 +6,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, accesskit::Live, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, glassy, lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, glassy, lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -50,6 +50,7 @@ pub struct Button {
     tooltip: bool,
     more: SharedString,
     repeats: bool,
+    settles: bool,
     expanded: Option<bool>,
     focus: Option<gpui::FocusHandle>,
     on_press: Option<Press>,
@@ -76,6 +77,7 @@ pub(crate) struct Pressing {
     waiting: Option<Task<()>>,
     last: Option<Duration>,
     born: Option<Duration>,
+    pub keys_from: Duration,
 }
 
 impl Pressing {
@@ -116,6 +118,7 @@ impl Button {
             tooltip: true,
             more: SharedString::default(),
             repeats: false,
+            settles: false,
             expanded: None,
             focus: None,
             on_press: None,
@@ -225,6 +228,11 @@ impl Button {
         self
     }
 
+    pub fn shortcut_settles(mut self, settles: bool) -> Self {
+        self.settles = settles;
+        self
+    }
+
     pub fn on_press(mut self, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Rc::new(press));
         self
@@ -305,6 +313,7 @@ impl Button {
             }
             state.shortcut_layer = local.and_then(|_| crate::theme::Scope::current_shortcut_layer(cx));
             state.press = live.then_some(pressed);
+            state.keys_from = if self.settles { born + theme.motion.press_gap } else { born };
             fresh && state.shortcut.is_some()
         });
         if fresh {
@@ -326,6 +335,7 @@ impl RenderOnce for Button {
             (false, self.delay.is_zero(), None, None)
         };
         let off = self.disabled || !ready;
+        let holds = interactive && pressed.is_none() && self.on_press.is_some();
         let bare = self.icon_only && !asking;
         let circle = bare && circles(cx);
         let style = if circle && self.style == ButtonStyle::Ghost { ButtonStyle::Plain } else { self.style };
@@ -430,11 +440,12 @@ impl RenderOnce for Button {
             .when(off, |made| made.opacity(FADED))
             .when(interactive && !off, |made| made.focusable().tab_stop(true))
             .when_some(focus.as_ref(), |made, focus| made.track_focus(focus))
+            .when(holds, |made| made.on_activate(|_, _, cx| cx.stop_propagation()))
             .when_some(pressed, |made, pressed| {
                 made.cursor_pointer()
                     .hover(move |style| if glass { style.bg(over).shadow(gloss) } else { style.bg(over).edged(rim) })
                     .active(move |style| style.bg(down).lined(3.0, held))
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         pressed(window, cx);
                     })

@@ -58,6 +58,10 @@ impl Held {
     }
 }
 
+fn bytes_of(body: Box<RawValue>) -> Vec<u8> {
+    Box::<str>::from(body).into_string().into_bytes()
+}
+
 fn first_look(body: &RawValue) -> Result<(), Failure> {
     let invalid = |why: String| Failure::new(Failure::BAD_RESULT, why);
     if body.get().len() > view::BYTE_LIMIT {
@@ -112,7 +116,7 @@ impl Unit {
             Outbound::Done { .. } | Outbound::Failed { .. } => unreachable!(),
             Outbound::Part { id, body } => {
                 if let Some(Waiting::Call { parts, .. }) = self.waiting.get(&id)
-                    && let Err(failure) = parts.try_give(body.get().as_bytes().to_vec())
+                    && let Err(failure) = parts.try_give(bytes_of(body))
                     && let Some(Waiting::Call { reply, .. }) = self.waiting.remove(&id)
                 {
                     let _ = reply.send(Err(failure));
@@ -127,7 +131,7 @@ impl Unit {
                 budget_ms,
                 during,
             } => {
-                self.calls(id, &service, &method, &body, budget_ms, during);
+                self.calls(id, &service, &method, body, budget_ms, during);
             }
             Outbound::Cancel { id } => {
                 if let Some(call) = self.outgoing.remove(&id) {
@@ -296,9 +300,6 @@ impl Unit {
     }
 
     async fn answered(&mut self, id: u64, result: Result<Box<RawValue>, Failure>) {
-        let whole = |result: Result<Box<RawValue>, Failure>| {
-            result.map(|body| body.get().as_bytes().to_vec())
-        };
         match self.waiting.remove(&id) {
             Some(Waiting::Start) => self.started(result).await,
             Some(Waiting::Stop) => {
@@ -312,7 +313,7 @@ impl Unit {
                 Err(failure) => self.fault(format!("its page could not be drawn: {failure}")).await,
             },
             Some(Waiting::Call { reply, .. } | Waiting::Ask { reply, .. }) => {
-                drop(reply.send(whole(result)))
+                drop(reply.send(result.map(bytes_of)))
             }
             None => {}
         }
@@ -323,7 +324,7 @@ impl Unit {
         id: u64,
         service: &str,
         method: &str,
-        body: &RawValue,
+        body: Box<RawValue>,
         budget_ms: u32,
         during: Option<u64>,
     ) {
@@ -371,13 +372,7 @@ impl Unit {
         let tx = self.tx.clone();
         let (live, alive) = tokio::sync::watch::channel(());
         let parts = self.parts.parts(tx.clone(), id, alive.clone());
-        let work = self.shared.call(
-            cause,
-            service,
-            method,
-            body.get().as_bytes().to_vec(),
-            parts,
-        );
+        let work = self.shared.call(cause, service, method, bytes_of(body), parts);
         let task = tokio::spawn(async move {
             let result = work.await;
             let _ = tx.send(Msg::Reply { alive, id, result });

@@ -1,9 +1,10 @@
 pub mod node;
 pub mod offer;
 
-use std::{collections::HashMap, pin::Pin};
+use std::collections::HashMap;
 
-use app_kit::{has_icon, icon::IconSource, image::{Decoded, Trouble}};
+use app_kit::{has_icon, icon::IconSource, image::Decoded};
+use futures::future::BoxFuture;
 use fuyu_api::{PluginRuntime, Words};
 
 use crate::Doing;
@@ -42,12 +43,13 @@ pub enum Going {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GoodPicture {
-    pub url: String,
+pub struct Picture {
     pub sha256: String,
+    pub width: u32,
+    pub height: u32,
 }
 
-pub type Picturing = Pin<Box<dyn Future<Output = Result<Decoded, Trouble>> + Send>>;
+pub type PictureTask = BoxFuture<'static, Option<Decoded>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Good {
@@ -56,14 +58,15 @@ pub struct Good {
     pub title: Words,
     pub summary: Words,
     pub notes: Words,
+    pub pictures: Vec<Picture>,
     pub icon: Option<IconSource>,
-    pub picture: Option<GoodPicture>,
     pub categories: Vec<String>,
     pub publisher: String,
     pub official: bool,
     pub version: String,
     pub size: u64,
     pub needs: Vec<String>,
+    pub part_of: Option<String>,
     pub installed: Option<String>,
     pub can_update: bool,
     pub moved: Option<Moved>,
@@ -102,8 +105,9 @@ impl Good {
             && self.publisher == other.publisher
             && self.title == other.title
             && self.summary == other.summary
+            && self.pictures == other.pictures
             && self.categories == other.categories
-            && self.picture == other.picture
+            && self.part_of == other.part_of
     }
 }
 
@@ -133,13 +137,13 @@ pub trait Seller: Send + Sync + 'static {
         None
     }
 
+    fn picture(&self, _plugin: &str, _sha256: &str, _longest: u32) -> PictureTask {
+        Box::pin(async { None })
+    }
+
     fn put(&self, plugin: &str, also_moved: bool) -> Doing;
 
     fn cancel_put(&self, _plugin: &str) {}
-
-    fn picture(&self, _picture: &GoodPicture) -> Option<Picturing> {
-        None
-    }
 
     fn check(&self) -> Doing;
 

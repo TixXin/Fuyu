@@ -11,7 +11,29 @@
 }
 
 :root[data-skin="onyx"] .todo-island__header {
-  gap: 4px;
+  gap: 6px;
+  border-bottom-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .todo-island__header .todo-island__tabs .todo-island__tab,
+:root[data-skin="onyx"] .todo-island__header .todo-island__tabs .todo-island__tab[aria-pressed="true"] {
+  color: var(--onyx-text-3);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .todo-island__header .todo-island__tabs .todo-island__tab:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip);
+}
+
+:root[data-skin="onyx"] .todo-island__header .todo-island__tabs .todo-island__tab[aria-pressed="true"] {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .todo-island__header .todo-island__tabs .todo-island__tab[aria-pressed="true"]::after {
+  background: var(--color-accent);
 }
 
 :root[data-skin="onyx"] .todo-island__tab-count {
@@ -114,6 +136,19 @@
   box-shadow: none;
 }
 
+:root[data-skin="onyx"] .todo-project-filter__chip--drop,
+:root[data-skin="onyx"] .todo-project-heading--drop {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+:root[data-skin="onyx"] .todo-project-heading__input {
+  background: var(--onyx-input);
+  border-color: var(--color-accent);
+  color: var(--onyx-text-1);
+}
+
 :root[data-skin="onyx"] .todo-island__list {
   gap: 6px;
 }
@@ -132,6 +167,12 @@
   background: var(--onyx-card-hover);
   border-color: var(--onyx-card-line-hover);
   box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .todo-island-row--drag-over,
+:root[data-skin="onyx"] .todo-island-row--drag-over:hover,
+:root[data-skin="onyx"] .todo-island-row--drag-over:focus-within {
+  box-shadow: inset 0 2px 0 var(--color-accent), var(--onyx-capsule-shadow);
 }
 
 :root[data-skin="onyx"] .todo-island-row--active,

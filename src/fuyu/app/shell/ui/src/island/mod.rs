@@ -1,4 +1,5 @@
 mod aiming;
+mod answer_flow;
 mod away;
 mod banners;
 mod beside;
@@ -39,7 +40,6 @@ pub(crate) mod trail;
 mod update;
 pub use update::UpdateCue;
 mod wake;
-
 pub(crate) use aiming::Buttons;
 
 use std::{cell::Cell, collections::VecDeque, rc::Rc};
@@ -103,6 +103,7 @@ pub struct Island {
     trail_bindings: Option<trail::Bindings>,
     desk: Desk,
     reminders: notices::Reminders,
+    sent: answer_flow::Sent,
     lights: lights::Lights,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
@@ -205,6 +206,7 @@ impl Island {
             trail_bindings: None,
             desk,
             reminders: notices::Reminders::default(),
+            sent: Default::default(),
             lights: lights::Lights::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),
@@ -503,43 +505,43 @@ impl Island {
         now: f64,
     ) -> Frame {
         let face = self.wanted_face();
-        let radius = if face == Face::Panel {
-            self.settings.corner_radius * self.panel_scale()
-        } else {
-            self.settings.bar_corner_radius * self.settings.collapsed_scale
+        let radii = match face {
+            Face::Panel => self.settings.panel_radii().map(|radius| radius * self.panel_scale()),
+            Face::Peek => self.settings.peek_radii().map(|radius| radius * self.settings.collapsed_scale),
+            _ => self.settings.bar_radii().map(|radius| radius * self.settings.collapsed_scale),
         };
         let bar_height = self.bar_height();
         let (width, height) = self.bar_size();
         let bar = Shape {
             width,
             height,
-            radius: match self.lines.notch() {
-                Some(notch) => notch.bottom_radius(false),
-                None => radius.min(bar_height / 2.0),
+            radii: match self.lines.notch() {
+                Some(notch) => [notch.bottom_radius(false); 4],
+                None => self.settings.bar_radii().map(|radius| (radius * self.settings.collapsed_scale).min(bar_height / 2.0)),
             },
         };
         let target = match face {
-            Face::Strip => Frame::bare(self.strip(radius)),
+            Face::Strip => Frame::bare(self.strip(radii)),
             Face::Bar => Frame::collapsed(bar),
             Face::Peek => {
                 let (peek_width, peek_height) = self.peek_size();
                 Frame::peek(Shape {
                     width: peek_width,
                     height: peek_height,
-                    radius,
+                    radii,
                 })
             }
             Face::Card => Frame::expanded(Shape {
                 width: crate::banner::WIDTH.max(self.bare_width),
                 height: card_height.unwrap_or(bar_height),
-                radius,
+                radii,
             }),
             Face::Panel => {
                 let panel = self.panel_size();
                 Frame::expanded(Shape {
                     width: panel.width,
                     height: panel.height,
-                    radius,
+                    radii,
                 })
             }
         };

@@ -5,7 +5,7 @@ import type { FeedItem } from "../feed/feedModel";
 import { MessageSourceIcon } from "../MessageSourceIcon";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedEmpty } from "./FeedEmpty";
-import { FeedMoreMenu, LayoutMenu } from "./FeedMenus";
+import { FeedMoreMenu, FeedTopActions, LayoutMenu } from "./FeedMenus";
 import { FeedNotices } from "./FeedNotices";
 import { useCopied } from "./FeedOtp";
 import { FeedStatusLine } from "./FeedStatusLine";
@@ -79,7 +79,7 @@ export function FocusLayout({ feed, chrome, onOpenSettings }: FeedLayoutProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const menus = <span className="feed-tools"><LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} /><FeedMoreMenu feed={feed} chrome={chrome} /></span>;
+  const menus = <span className="feed-tools"><FeedTopActions feed={feed} compact /><LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} /><FeedMoreMenu feed={feed} chrome={chrome} /></span>;
 
   if (!current) {
     return (

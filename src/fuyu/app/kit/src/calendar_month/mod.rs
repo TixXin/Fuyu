@@ -6,7 +6,7 @@ use std::{collections::HashMap, rc::Rc, time::Duration};
 use gpui::{AnimationExt, AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative, transparent_black};
 use jiff::tz::TimeZone;
 
-use crate::{button::{Button, ButtonStyle}, control::{Choose, Cut, Edged, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
+use crate::{reach::Reached, button::{Button, ButtonStyle}, control::{Choose, Cut, Edged, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
 
 pub use day::{Day, Month, WeekStart};
 
@@ -239,7 +239,7 @@ impl Cell<'_> {
             .when(!self.open || (!self.inside && !theme.contrast), |made| made.opacity(FADED))
             .child(face)
             .when(active && self.open, |made| {
-                made.cursor_pointer().on_click(move |_, window, cx| {
+                made.cursor_pointer().on_activate(move |_, window, cx| {
                     cx.stop_propagation();
                     hand.pick(day, window, cx);
                 })
@@ -430,7 +430,7 @@ impl RenderOnce for CalendarMonth {
                     None => div().flex_1().into_any_element(),
                     Some(day) => {
                         let on = *day == cursor;
-                        let cell = Cell { day: *day, note: notes.get(day).copied(), inside: month.has(*day), today: *day == now, selected: Some(*day) == self.selected, open: hand.open(*day), ringed: ringed && on, cursor: on, compact: self.compact }.draw(&theme, &hand, active);
+                        let cell = Cell { day: *day, note: notes.get(day).copied(), inside: month.has(*day), today: *day == now, selected: Some(*day) == self.selected, open: hand.open(*day), ringed: ringed && on, cursor: focused && on, compact: self.compact }.draw(&theme, &hand, active);
                         if on && focused { target.measure(cell) } else { cell }
                     }
                 }))

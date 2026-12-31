@@ -58,6 +58,9 @@ pub const SIZE: &[Part] = &[Part {
         .when(is_preview)
         .item(),
     ],
+}, Part {
+    title: ("形状", "Shape"),
+    items: &[Item::Own(super::corners::PEEK)],
 }];
 
 pub const PART: Part = Part {

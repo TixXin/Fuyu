@@ -16,9 +16,14 @@ use crate::{
 };
 
 impl FreshSettings {
+    fn has_head(&self, shop: &Shop, good: &Good) -> bool {
+        self.market.query.trim().is_empty() && self.market.narrowed == Narrowed::default() && !good.can_update
+            && good.part_of.as_deref().is_some_and(|head| shop.goods.iter().any(|good| good.id == head && good.part_of.is_none()))
+    }
+
     fn shown_goods(&self, shop: &Shop, lang: Lang) -> Vec<usize> {
         let goods = &shop.goods;
-        let shown: Vec<usize> = (0..goods.len()).filter(|&at| self.market.narrowed.takes(&goods[at])).collect();
+        let shown: Vec<usize> = (0..goods.len()).filter(|&at| !self.has_head(shop, &goods[at]) && self.market.narrowed.takes(&goods[at])).collect();
         let query = self.spelling.query(&self.market.query);
         let mut shown = narrow(query.as_ref(), shown, |query, &at| {
             let Good { title, summary, id, publisher, .. } = &goods[at];
@@ -68,7 +73,7 @@ impl FreshSettings {
             return;
         }
         let among = Narrowed { category: None, ..market.narrowed.clone() };
-        let categories = shop.goods.iter().filter(|good| among.takes(good)).map(|good| Category::of(&good.categories)).collect();
+        let categories = shop.goods.iter().filter(|good| !self.has_head(shop, good) && among.takes(good)).map(|good| Category::of(&good.categories)).collect();
         let order = self.shown_goods(shop, lang);
         let lines = board(shape, self.market_sections(shop, order.clone(), lang), &asked.closed);
         self.market.listing.fill(asked, categories, order, lines, cx);
@@ -93,10 +98,10 @@ impl FreshSettings {
         div().id("market-list").size_full().child(rows).into_any_element()
     }
 
-    fn market_row(&self, at: usize, view: View, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
+    fn market_row(&self, at: usize, view: View, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let Some(good) = self.known.facts.shop.as_ref().and_then(|shop| shop.goods.get(at)) else { return div().into_any_element() };
-        let cell = if view == View::List { self.good(good, theme, cx) } else { self.good_cell(good, view, theme.lang, cx) };
-        if view == View::Split { cell } else { self.glimpsed(good, cell, theme) }
+        let row = if view == View::List { self.good(good, theme, cx) } else { self.good_cell(good, view, theme.lang, cx) };
+        self.peeked(at, good, theme.lang, row)
     }
 
     fn market_chosen(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {

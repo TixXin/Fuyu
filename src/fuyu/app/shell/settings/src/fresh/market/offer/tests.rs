@@ -9,7 +9,7 @@ use gpui::{Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton, Role, TestAppC
 use super::*;
 use crate::{
     Desk, Doing, Hitch, OpenFresh, Seller, Shop, ShopListing, ShopReader, Stock,
-    tests::{lock, screen::{nodes, press, wait}, shop::good, words},
+    tests::{lock, screen::{nodes, press, press_across_a_menu, wait}, shop::good, words},
 };
 
 const RUST: &str = "demo/rust";
@@ -210,7 +210,7 @@ fn movement_and_unrelated_progress_preserve_the_original_choice_but_switching_it
     };
     assert!(sent <= shown && latest > shown);
     stand.reply(0, Ok("2.0.1".into()), cx);
-    assert!(nodes(cx).iter().any(|n| n.role() == Role::Status && n.label().unwrap_or_default().contains("2.0.1")));
+    assert!(nodes(cx).iter().any(|n| n.role() == Role::Status && n.label().unwrap_or_default().contains("Twin · 2.0.1")));
 }
 
 #[gpui::test]
@@ -308,4 +308,16 @@ fn a_cancelled_request_cannot_clear_a_later_request_or_report_success_for_its_re
     stand.reply(0, Ok("old".into()), cx);
     assert!(view.read_with(cx, |v, _| !v.market.is_putting("demo/item") && v.problem.is_none()));
     stand.expect(&[("demo/item", 1, false), ("demo/item", 1, false)]);
+}
+
+#[gpui::test]
+fn a_release_after_a_menu_came_and_went_does_not_install(app: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let stand = Stand::new(vec![(good("demo/item", None), Some(1))]);
+    let (_view, cx) = open(desk(&stand, &dir), &dir, "prefs.json", app);
+    press_across_a_menu(cx, "Install · ");
+    stand.expect(&[]);
+    wait(cx);
+    click(cx, "Install", "demo/item");
+    stand.expect(&[("demo/item", 1, false)]);
 }

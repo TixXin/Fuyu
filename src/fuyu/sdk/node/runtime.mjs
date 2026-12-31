@@ -1,5 +1,5 @@
 import { createAnswers } from './answer.mjs'
-import { decode, encode, error, failure, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
+import { decode, encode, error, failure, frames, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
 import { points, protocol } from './generated/services.mjs'
 import { Services, blobs, settingsWriter } from './service.mjs'
 import { checkRows, checkView, surface } from './view.mjs'
@@ -13,23 +13,6 @@ const synced = result => {
   }
   return result
 }
-function frames(messages) {
-  const batches = []
-  let current = [], used = 2
-  for (const item of messages) {
-    const length = size(stringifyWire(item))
-    if (used + length + Number(current.length > 0) > messageLimit) {
-      batches.push(current)
-      current = []
-      used = 2
-    }
-    used += length + Number(current.length > 0)
-    current.push(item)
-  }
-  batches.push(current)
-  return batches
-}
-
 function snapshot(value) {
   const body = json(value, false)
   const text = JSON.stringify(body)
@@ -177,6 +160,7 @@ export function createRuntime(plugin, options = {}) {
         services.provide(contract, impl)
       },
       watch: (...args) => services.watch(...args),
+      livePut: (name, seq, value) => send({ 'live.put': { name, seq, value } }),
       publish: (spec, value) => services.publish(spec, value, during), startAfresh: wanted => send({ afresh: { wanted } }),
       put, remove: surface => send({ remove: { surface } }),
       trail: (id, content) => put(surface(points.Collapsed, id), content),
@@ -193,12 +177,12 @@ export function createRuntime(plugin, options = {}) {
     return cx
   }
   let starting = false
-  function update(name, args, during, user, redraw = true) {
+  function update(name, args, during, user, redraw = true, store = true) {
     if (retrySave && name !== 'stateSaved') {
       retrySave = false
       saved = undefined
     }
-    dirty = true
+    if (store) dirty = true
     const changes = surfaces.changes(user?.surface)
     const cx = context(during, user, changes)
     synced(plugin[name]?.(state, ...args, cx))
@@ -280,6 +264,8 @@ export function createRuntime(plugin, options = {}) {
         const current = surfaces.render(env, m.surface, m.frame)
         return done(m.id, checkView(synced(plugin.view(state, m.surface, current))))
       }
+      case 'drive':
+        return update('drive', [m.name, m.value, m.final_value], undefined, {}, m.final_value, m.final_value)
       case 'rows': {
         const current = surfaces.env(env, m.surface)
         const rows = synced(plugin.rows?.(state, m.surface, m.list, m.from, m.to, current)) ?? []

@@ -98,3 +98,20 @@ fn a_kept_board_wins_over_the_old_one_and_a_plugin_that_is_off_keeps_its_place(c
     rig.see(cx, "its place without it", |frame, _| !frame.contains("drawn:quick") && frame.contains("插件没装或关着"));
     rig.close(cx);
 }
+
+#[gpui::test]
+fn a_widget_whose_plugin_is_off_is_named_by_its_title_not_its_id(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("board.json");
+    let kept = json!({ "layout": { "items": [{ "id": "1", "plugin": owner("launcher"), "widget": "quick", "size": "s" }], "made": 1 } });
+    std::fs::write(&file, kept.to_string()).expect("written");
+    let points = vec![r#"{ kind = "widget/v2", id = "quick", title = { zh = "快捷按钮", en = "Quick buttons" }, sizes = ["s", "m"] }"#.to_owned()];
+    let asked = file.clone();
+    let mut rig = Rig::with(cx, furnishing, &[(owner("launcher"), &points)], |bridge| bridge.keeps_board(asked, || None));
+    rig.ready(cx);
+    rig.open(cx, HOME);
+    rig.see(cx, "the kept widget", |frame, _| frame.contains("drawn:quick"));
+    rig.runtime.block_on(rig.world.kernel.turn_off(owner("launcher"), Why::User)).expect("turned off");
+    rig.see(cx, "its title where it was", |frame, _| frame.contains("快捷按钮") && !frame.contains("quick"));
+    rig.close(cx);
+}

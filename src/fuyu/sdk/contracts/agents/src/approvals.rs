@@ -129,6 +129,12 @@ pub struct Approval {
     pub questions: Vec<Question>,
     /// What [`Verdict::Always`] would allow from here on; empty when it is not offered.
     pub always: Vec<String>,
+    /// Why the agent asks, in its own words.
+    pub reason: String,
+    /// [`Verdict::AcceptEdits`] is offered too.
+    pub accept_edits: bool,
+    /// The plugin that holds it shows a card of its own, so nobody else should.
+    pub own_card: bool,
 }
 
 impl Approval {
@@ -152,6 +158,9 @@ fuyu_api::setters!(Approval {
     with_can_decide => can_decide: bool,
     with_questions => questions: Vec<Question>,
     with_always => always: Vec<String>,
+    with_reason => reason: String,
+    with_accept_edits => accept_edits: bool,
+    with_own_card => own_card: bool,
 });
 
 /// How far the caller may go through here.
@@ -181,11 +190,15 @@ pub enum Verdict {
     Allow,
     /// Allow it and the like from here on.
     Always,
+    /// Go ahead with the plan and accept its edits.
+    AcceptEdits,
     /// Refuse.
     #[default]
     Deny,
     /// The answers to the questions.
     Answers,
+    /// Leave it to the terminal.
+    HandBack,
     #[serde(other)]
     Unknown,
 }

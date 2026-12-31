@@ -127,7 +127,7 @@ impl Host {
         Some(bytes)
     }
 
-    async fn fetch(&self, path: &str, offset: u64, length: Option<u64>) -> Option<Vec<u8>> {
+    pub(crate) async fn fetch(&self, path: &str, offset: u64, length: Option<u64>) -> Option<Vec<u8>> {
         let asked = Read::new(path.to_owned()).with_offset(offset).with_length(length).with_blob(false);
         match self.fs.read(Caller::default(), asked).await.ok()?.content {
             Content::Bytes(bytes) => Some(bytes.0),

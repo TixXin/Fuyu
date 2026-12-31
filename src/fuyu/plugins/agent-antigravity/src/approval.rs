@@ -10,7 +10,6 @@ use crate::model::{
     AiInfo, Mode, NoAnswer, VerdictTag, WATCHED_TOOL, cli_decides_alone, is_cli_session, no_answer_denies,
     parse_cli_rules, parse_tool_call, remember_recent,
 };
-use crate::presence::visible_session_by_id;
 use crate::readonly::passes_quietly;
 use crate::services::{AiV1, FsV1, RelayV1, TimerV1};
 use crate::sessions::{find_or_insert, first_line, place_host};
@@ -101,7 +100,7 @@ impl Antigravity {
             return;
         }
         let cfg = self.effective_config(cx);
-        if cfg.mode == Mode::Turbo {
+        if cfg.mode == Mode::Turbo || self.approve == Some(false) {
             self.respond_raw(asked.id, asked.digest, Reply::HandBack, cx);
             return;
         }
@@ -282,10 +281,7 @@ impl Antigravity {
                     }
                 }
                 place_host(&mut self.sessions, &session_id, &ancestors, &env_map);
-                if visible_session_by_id(&self.sessions, &self.extras, &session_id) {
-                    self.unseen.insert(session_id.clone());
-                }
-                self.schedule_enrich(&session_id, false, false, cx);
+                self.schedule_enrich(&session_id, false, cx);
             }
             Err(expired) => {
                 self.settle_expired_list(vec![*expired], cx);
@@ -310,12 +306,7 @@ impl Antigravity {
         }
         let respond = card.respond(verdict);
         card.sending = true;
-        let session_id = card.call.session_id.clone();
         let command = card.call.command.clone();
-        self.saw(&session_id, cx);
-        if verdict == Verdict::HandBack {
-            self.jump(&session_id, false, cx);
-        }
         let (relay, id_owned) = (cx.service::<RelayV1>(), id.to_owned());
         cx.run(
             async move { relay.respond(Caller::default(), respond).await },
@@ -339,7 +330,6 @@ impl Antigravity {
         let now = cx.now_ms();
         match failure.as_deref() {
             None => {
-                self.trouble.clear();
                 let tag = match verdict {
                     Verdict::Allow => VerdictTag::Allow,
                     Verdict::Deny => VerdictTag::Deny,
@@ -359,36 +349,16 @@ impl Antigravity {
                     }
                 }
             }
-            Some(refused @ (code::CHANGED | code::UNSUPPORTED | code::NOT_USER)) => {
-                let key = if refused == code::NOT_USER {
-                    "card.notUser"
-                } else {
-                    "card.refused"
-                };
-                self.trouble = cx.t(key).to_owned();
+            Some(code::CHANGED | code::UNSUPPORTED | code::NOT_USER) => {
                 if let Some(card) = self.queue.active_mut(id) {
                     card.sending = false;
                 }
             }
             Some(_) => {
-                self.trouble = cx.t("card.expired").to_owned();
                 let (_, expired) = self.queue.remove_active(id, now);
                 self.settle_expired_list(expired, cx);
             }
         }
-    }
-
-    pub(crate) fn give_back_shown(&mut self, cx: &mut Cx<Act>) {
-        self.banner = None;
-        let now = cx.now_ms();
-        let showing = self.showing.clone();
-        let (removed, expired) = self.queue.remove_active(&showing, now);
-        if let Some(card) = removed {
-            remember_recent(&mut self.recent, now, &card.call.command, VerdictTag::Ask);
-            self.respond_raw(card.asked.id, card.asked.digest, Reply::HandBack, cx);
-        }
-        self.settle_expired_list(expired, cx);
-        self.show(cx);
     }
 
     pub(crate) fn handle_due(&mut self, due: Due, cx: &mut Cx<Act>) {

@@ -1,6 +1,6 @@
 use std::{io, path::Path};
 
-use app_market::update::Fetch;
+use app_market::update::{Fetch, verify_older};
 use app_migrate::{package::{self, Package}, rollback::{self, Contents, Installer, Prepared}};
 use semver::Version;
 use tempfile::TempDir;
@@ -74,8 +74,7 @@ impl Download {
         if !info.is_file() || info.len() > MAX_BYTES {
             return Err("安装包不可用 / Invalid installer".into());
         }
-        let bytes = std::fs::read(file).map_err(|error| error.to_string())?;
-        rollback::verify(&bytes, &self.signature, &setup.key, &self.version.to_string())
+        verify_older(&file, &self.signature, &setup.key, &self.version.to_string())
     }
 
     pub fn install(

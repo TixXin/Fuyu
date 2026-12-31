@@ -426,7 +426,7 @@ fn fill_merges_peek_and_preserves_unknown_fields() {
         })
     );
     let before = parts.clone();
-    let bad = serde_json::json!({ "trigger": "invalid" });
+    let bad = serde_json::json!({ "next": 5 });
     assert!(fill::<IslandSettings>(&mut parts, ISLAND, bad.as_object().unwrap()).is_err());
     assert_eq!(parts, before);
 }

@@ -9,7 +9,6 @@ use super::{bridge::At, decode::unpack};
 
 const MOST_FILE: u64 = 25 << 20;
 const MOST_KEPT: usize = 64 << 20;
-const LISTED_LONGEST: u32 = 1280;
 
 const BLOB: &str = "blob\n";
 
@@ -154,11 +153,15 @@ fn sniffed(bytes: &[u8]) -> Option<ImageFormat> {
     })
 }
 
-pub(super) fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32>) -> Option<(u32, u32, Vec<u8>)> {
+pub(super) fn smaller(width: u32, height: u32, longest: Option<u32>) -> Option<(u32, u32)> {
     let long = width.max(height);
-    let Some(most) = longest.filter(|most| long > *most) else { return Some((width, height, bgra)) };
+    let most = longest.filter(|most| long > *most)?;
     let scaled = |side: u32| u32::try_from(u64::from(side) * u64::from(most) / u64::from(long)).unwrap_or(most).max(1);
-    let (narrow, short) = (scaled(width), scaled(height));
+    Some((scaled(width), scaled(height)))
+}
+
+pub(super) fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32>) -> Option<(u32, u32, Vec<u8>)> {
+    let Some((narrow, short)) = smaller(width, height, longest) else { return Some((width, height, bgra)) };
     let whole = image::RgbaImage::from_raw(width, height, bgra)?;
     Some((narrow, short, image::imageops::thumbnail(&whole, narrow, short).into_raw()))
 }
@@ -166,11 +169,6 @@ pub(super) fn within(width: u32, height: u32, bgra: Vec<u8>, longest: Option<u32
 fn decode(path: &Path, longest: Option<u32>) -> Result<Decoded, Trouble> {
     let bytes = read(path)?;
     unpack(format(path).ok_or(Trouble::Broken)?, bytes, longest)
-}
-
-pub fn from_market(bytes: &[u8]) -> Result<Decoded, Trouble> {
-    let format = sniffed(bytes).filter(|format| *format != ImageFormat::SVG).ok_or(Trouble::Broken)?;
-    unpack(format, bytes.to_vec(), Some(LISTED_LONGEST))
 }
 
 fn held(blobs: &Blobs, plugin: &str, id: u64, longest: Option<u32>) -> Result<Decoded, Trouble> {
@@ -264,6 +262,21 @@ mod tests {
         assert_eq!(registry.gate(&old), Err(Trouble::Blocked));
         cx.update(|cx| registry.stop("one", cx));
         assert!(find("a.png").is_none());
+    }
+
+    #[test]
+    fn a_preview_is_one_still_png_jpeg_or_webp_no_larger_than_asked() {
+        let drawn = |format| {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::from(image::RgbImage::new(300, 150)).write_to(&mut bytes, format).expect("drawn");
+            crate::plugins::still(bytes.into_inner(), 100)
+        };
+        for format in [image::ImageFormat::Png, image::ImageFormat::Jpeg, image::ImageFormat::WebP] {
+            let made = drawn(format).expect("read");
+            assert_eq!((made.frames.len(), made.frames[0].width, made.frames[0].height), (1, 100, 50));
+        }
+        assert!(drawn(image::ImageFormat::Gif).is_none() && drawn(image::ImageFormat::Bmp).is_none());
+        assert!(crate::plugins::still(b"<svg/>".to_vec(), 100).is_none());
     }
 
     #[test]

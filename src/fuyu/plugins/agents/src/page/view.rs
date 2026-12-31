@@ -12,6 +12,7 @@ use crate::page::arrange::{
 };
 use crate::page::detail::{detail_card, peek_card};
 use crate::page::{LIST, PageAct, SEARCH_INPUT, UNDO_SECONDS};
+use crate::joined::JoinedAct;
 use crate::{Act, Agents};
 
 const INLINE_ROWS: usize = 20;
@@ -21,6 +22,7 @@ const NARROW_FRAME: u32 = 360;
 const BENTO_MIN_WIDTH: f32 = 180.0;
 const FOLDER_SHORT: usize = 18;
 const FOLDER_WIDE: usize = 32;
+const FACTS: usize = 2;
 
 fn to_u32(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
@@ -256,6 +258,11 @@ fn draw_row(
     }
 
     line = line.meta(text(shown_agent(entry, env)).dim().size(Size::S));
+    if view != ViewMode::Minimal {
+        for fact in entry.session.facts.iter().take(FACTS) {
+            line = line.meta(text(short(fact, FOLDER_WIDE)).dim().size(Size::S));
+        }
+    }
 
     if entry.session.updated_ms > 0 {
         let ago = time_text(Clock::Ago(entry.session.updated_ms))
@@ -333,6 +340,13 @@ fn empty_view(agents: &Agents, arranged: &Arranged, env: &Env) -> Node {
         return empty(env.tf("empty.noneInHours", &[("hours", &hours)]))
             .icon("clock")
             .hint(env.t("empty.sleepHint"))
+            .into();
+    }
+    if agents.none_connected() {
+        return empty(env.t("empty.notJoined"))
+            .icon("plug")
+            .hint(env.t("empty.notJoinedHint"))
+            .action(button(env.t("joined.title")).on(Act::Joined(JoinedAct::Show(true))))
             .into();
     }
     empty(env.t("empty.sleepTitle"))
@@ -471,6 +485,8 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
         );
     }
 
+    blocks.extend(agents.card_nodes(env));
+
     let search = input(SEARCH_INPUT, env.t("page.search"))
         .placeholder(env.t("page.searchHint"))
         .value(agents.screen.query.as_str())
@@ -483,6 +499,7 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
         row([
             Node::from(column([search]).grow()),
             arrange_menu(agents, env).into(),
+            Button::icon_only("bot", env.t("joined.title")).on(Act::Joined(JoinedAct::Show(true))).into(),
         ])
         .gap(Size::S)
         .into(),

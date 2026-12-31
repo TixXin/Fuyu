@@ -208,7 +208,7 @@ fn invalidation_rejects_failed_frames_and_late_replies_from_the_previous_run(cx:
         bridge.failed.borrow_mut().remove(&at);
         assert!(bridge.faces.borrow().last.is_empty());
         let layout = bridge.board().unwrap().read(cx).layout().clone();
-        for status in [Status::Updating, Status::Starting, Status::Off { why: None }, Status::NotNeeded] {
+        for status in [Status::Updating, Status::Off { why: None }, Status::NotNeeded] {
             show(&bridge, &piece(), 46.0, window, cx);
             hide(&bridge, cx);
             assert!(bridge.faces.borrow().last.contains_key(&at));
@@ -224,6 +224,27 @@ fn invalidation_rejects_failed_frames_and_late_replies_from_the_previous_run(cx:
             assert_eq!(faces.drawn_revision(&layout, &at, WidgetSize::S), expected);
         }
     }).unwrap();
+}
+
+#[gpui::test]
+fn a_restart_for_another_language_keeps_the_last_picture(cx: &mut TestAppContext) {
+    let (bridge, owner) = home(cx);
+    owner.update(cx, |_, window, cx| {
+        show(&bridge, &piece(), 46.0, window, cx);
+        hide(&bridge, cx);
+    }).unwrap();
+    let preview = HomePicture(bridge.clone());
+    let (_, cx) = cx.add_window_view(move |_, _| preview);
+    cx.simulate_resize(size(px(320.0), px(180.0)));
+    cx.simulate_accessibility_activation();
+    cx.update(|_, cx| {
+        for status in [Status::Starting, Status::Running] {
+            bridge.invalidate_previews(&Msg::News(News::Status { plugin: "one".into(), status }), cx);
+        }
+    });
+    let shown = labels(cx);
+    assert!(shown.iter().any(|text| text == "46"), "{shown:?}");
+    assert!(shown.iter().any(|text| text == "上次画面"));
 }
 
 #[gpui::test]

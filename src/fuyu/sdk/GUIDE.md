@@ -37,7 +37,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 ### 选一个起点
 
-下面五个模板只生成 Rust 插件。每个模板都带中英文案、图标和一个测试。省略 `--template` 就用计数器。
+下面六个模板只生成 Rust 插件。每个模板都带中英文案、图标和一个测试。省略 `--template` 就用计数器。
 
 要写 Node 插件，用 `FUYU plugin new <文件夹> --runtime node --sdk <sdk>`，别带 `--template`。检查和打包见 [Node 开发指南](node/GUIDE.md)。
 
@@ -48,6 +48,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 | `settings` | 在设置里切换敬语，页面跟着变 |
 | `service` | 调用 `timer/v1` 读时区，用假定时器测试 |
 | `command` | 登记一条加一命令，执行时打开页面 |
+| `agent` | 把一家 AI 代理接进「AI 会话」，见[接一家 AI 代理](#接一家-ai-代理) |
 
 注意，`service` 模板里如果写着 `timer.now(Caller::default())`，要补成 `timer.now(Caller::default(), ())`。时间服务的请求是空元组。
 
@@ -724,7 +725,7 @@ canvas("日出", 300, 120, [
 - `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
 - `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
 - `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
-- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
+- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`；按 Esc 或窗口失焦打断时，没有 `end`，改发一次 `cancel`，插件丢掉这一笔。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
 
 ### 图表
 
@@ -1613,7 +1614,7 @@ settings_blocks = [
 ```
 
 - **只画一块**时，上例只留 `points` 就能声明入口。设置窗自动补一个 `kind = "view"` 的块，`id` 和 `view_id` 都是 `sample`。插件仍要实现 `view`。旧清单没写 `runtime` 也按 Rust 插件读。
-- **指定位置**时，保留分组，把上例的 `settings_blocks` 换成 `settings_blocks = [{ id = "swatch", kind = "view", view_id = "sample", section = "labels", order = 1 }]`。`section` 指向组 id。组内普通项和块按 `order` 从小到大排，默认 0。`height` 是 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时中英文都要有字。
+- **指定位置**时，保留分组，把上例的 `settings_blocks` 换成 `settings_blocks = [{ id = "swatch", kind = "view", view_id = "sample", section = "labels", order = 1 }]`。`section` 指向组 id。组内普通项和块按 `order` 从小到大排，默认 0。`height` 是 80 到 360 之间的整数逻辑像素，超出的部分在框里滚动。`view` 不写就按内容高，`env.frame().height` 给 160；`preview` 不写是 160。`fallback` 可省，写时中英文都要有字。
 - **要看普通表单的草稿**时，按上例用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也可以用 `watch` 跟踪变化，但没有下面的文字替换。
 
 普通表单负责校验和保存 `caption`。插件从 `env` 读到已生效的值，收到设置变更时走 `settings_changed`。**草稿不会传给插件**。自画块没有写回普通设置或丢弃表单草稿的接口。
@@ -1946,6 +1947,35 @@ fuyu_plugin::service! {
 
 `changed` 带 `revision` 和可能变化的 `names`。空列表、跳号或漏事件时重取整个快照。旧快照晚到就丢掉。查询不会唤醒目标。真正调用时仍要处理 `not-ready`、目标离开和方法缺失，主页面照常打开。
 
+### 给别的插件写子插件
+
+清单里写 `part_of = "@作者/主插件"`，这个插件就成了它的子插件。谁都能写，主插件不用先登记。
+
+- 设置和市场把子插件收在主插件名下，不单独占一行。每个子插件仍有自己的开关、设置和版本。
+- 主插件没装或关着时子插件不启动，主插件再打开时接着跑。子插件改过别的程序的配置，会随主插件关掉一起还原。
+- 只有一层：写了 `part_of` 的插件不能再写 `parts`。
+- 主插件和子插件之间照常走服务和事件，没有别的通道。主插件在自己的契约里说清子插件要交什么。`commands/v1` 的 `plugins` 会给出每个插件的 `part_of`，主插件据此知道装了哪些。
+
+### 接一家 AI 代理
+
+`FUYU plugin new <文件夹> --template agent` 生成一个能编的适配插件。它是 `@fuyu/agents`（AI 会话）的子插件，不画任何界面：会话清单、审批卡、提问、提醒、历史和「接上」「断开」按钮都由「AI 会话」画。
+
+适配插件只实现 `fuyu-libs-agents` 的 `Harness`：
+
+| 要写的 | 说明 |
+|---|---|
+| `AGENT`、`name` | 代理的代号和显示的名字。代号还要写进清单的 `hooks` |
+| `CHANNELS` | 钩子走哪几路：`status` 报状态，`approval` 等审批，`ask` 等回答 |
+| `path` | 钩子写进哪个配置文件，依次看用户选的文件夹、环境变量、用户目录 |
+| `check`、`install`、`uninstall` | 看、写、撤钩子。JSON 配置用 `hookfile::Shape`，它保留用户自己的钩子，撤掉时原样还回去 |
+| `body` | 把钩子发来的内容换成 Claude Code 的叫法。格式一样的不用写 |
+| `answer` | 审批结果怎么写给代理。读法和 Claude Code 一样的用 `like_claude`；不支持审批的把 `APPROVES` 写成 `false` |
+| `chats`、`record` | 钩子说得不够时，从代理存在磁盘上的记录补标题和状态 |
+
+`Desk<你的类型>` 就是整个插件。用户在卡上点「允许」时由主程序核对，适配插件自己放行不了。
+
+代理没有钩子、要自己连服务的，直接调 `agents.harness/v1`：`describe` 报名字（`hooks` 给 `Hooks::Unneeded`），`put` 交会话，`approvals` 交等着的请求，收到 `decide` 就答复并回 `answered`，收到 `wanted` 时全部重交一遍。Node 插件也走这条。Node 目前没有画好的审批作答通道，只交会话。
+
 ### AI 会话流、工具输出和新建会话
 
 AI 会话契约在 `fuyu-contracts-agents`（清单写 `agents.transcript/v1`、`agents.control/v1`），Windows 和 macOS 共用同一套契约，没有平台不支持的项。运行期由会话插件提供：提供方未启用时回 `not-ready`，旧提供方还没实现某个新方法时回 `unsupported`。
@@ -1957,7 +1987,7 @@ AI 会话契约在 `fuyu-contracts-agents`（清单写 `agents.transcript/v1`、
 
 ### 计时、番茄钟、倒数日和世界时钟
 
-四个共享契约都在 `fuyu-contracts-planner`（`Cargo.toml` 加 `fuyu-contracts-planner = { path = "<sdk>/contracts/planner" }`，清单 `uses` 按需写服务名）。Windows 和 macOS 共用同一套契约，没有不支持的平台；运行期需装有并启用提供对应服务的插件，否则调用回 `not-ready`。
+四个共享契约都在 `fuyu-contracts-planner`（`Cargo.toml` 加 `fuyu-contracts-planner = { path = "<sdk>/contracts/planner" }`，清单 `uses` 按需写服务名）。Windows 和 macOS 共用同一套契约，没有不支持的平台；运行期需装有并启用提供对应服务的插件，否则调用回 `not-ready`。**目前还没有任何插件提供这四个服务**：契约和假实现可以用来写代码和测试，装到主程序里调用只会一直回 `not-ready`。
 
 | 服务 | 模块与契约 | 调用与事件 | 假实现 |
 |---|---|---|---|
@@ -3248,6 +3278,8 @@ for locale in LOCALES {
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
 | `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节。`settings.page/v2` 的声明和取行见[自画设置块](#自画设置块)。命令里的 `mac_menu_item` 和 `mac_menu_anchor` 见[点 Mac 菜单栏项目打开弹窗](#点-mac-菜单栏项目打开弹窗) |
+| `part_of` | 这个插件是谁的子插件，写主插件的完整 ID，例如 `"@fuyu/agents"`。见[给别的插件写子插件](#给别的插件写子插件) |
+| `parts` | 从市场装这个插件时一起装的子插件，最多 32 个完整 ID。只带同一个作者的 |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
 | `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
 

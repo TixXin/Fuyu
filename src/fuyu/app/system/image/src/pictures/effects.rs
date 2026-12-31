@@ -124,14 +124,15 @@ pub(crate) fn blur(picture: &mut RgbaImage, wanted: Blur) -> Result<()> {
     let (across, down) = (area.width as usize, area.height as usize);
     let radius = wanted.radius as usize;
     let mut scratch = vec![0.0f32; across * down];
-    let mut alpha: Vec<f32> = pixels_of(area)
-        .map(|(x, y)| f32::from(picture.get_pixel(x, y)[3]))
-        .collect();
-    let clear = alpha.iter().any(|&alpha| alpha < 255.0);
-    let mut plane = vec![0.0f32; across * down];
-    if clear {
+    let clear = pixels_of(area).any(|(x, y)| picture.get_pixel(x, y)[3] < 255);
+    let alpha = clear.then(|| {
+        let mut alpha: Vec<f32> = pixels_of(area)
+            .map(|(x, y)| f32::from(picture.get_pixel(x, y)[3]))
+            .collect();
         box_blur(&mut alpha, &mut scratch, across, down, radius);
-    }
+        alpha
+    });
+    let mut plane = vec![0.0f32; across * down];
     for channel in 0..3 {
         for (index, (x, y)) in pixels_of(area).enumerate() {
             let pixel = picture.get_pixel(x, y).0;
@@ -144,17 +145,15 @@ pub(crate) fn blur(picture: &mut RgbaImage, wanted: Blur) -> Result<()> {
         }
         box_blur(&mut plane, &mut scratch, across, down, radius);
         for (index, (x, y)) in pixels_of(area).enumerate() {
-            let value = if !clear {
-                plane[index]
-            } else if alpha[index] > 0.0 {
-                plane[index] * 255.0 / alpha[index]
-            } else {
-                0.0
+            let value = match &alpha {
+                None => plane[index],
+                Some(alpha) if alpha[index] > 0.0 => plane[index] * 255.0 / alpha[index],
+                Some(_) => 0.0,
             };
             picture.get_pixel_mut(x, y)[channel] = value.round().clamp(0.0, 255.0) as u8;
         }
     }
-    if clear {
+    if let Some(alpha) = alpha {
         for (index, (x, y)) in pixels_of(area).enumerate() {
             picture.get_pixel_mut(x, y)[3] = alpha[index].round().clamp(0.0, 255.0) as u8;
         }
@@ -214,8 +213,7 @@ pub(crate) fn shadow(picture: &mut RgbaImage, layers: &[Layer]) -> Result<()> {
         )));
     }
     let (width, height) = (picture.width() as usize, picture.height() as usize);
-    let mut dark = vec![0.0f32; width * height];
-    let mut shade = vec![0.0f32; width * height];
+    let mut dark = Vec::new();
     let mut scratch = vec![0.0f32; width * height];
     for layer in layers {
         let opacity = if layer.opacity.is_finite() {
@@ -223,13 +221,21 @@ pub(crate) fn shadow(picture: &mut RgbaImage, layers: &[Layer]) -> Result<()> {
         } else {
             0.0
         };
+        let mut shade = vec![0.0f32; width * height];
         cast(picture, layer, &mut shade);
         box_blur(&mut shade, &mut scratch, width, height, layer.blur as usize);
-        for (dark, shade) in dark.iter_mut().zip(&shade) {
-            let more = (shade * opacity).clamp(0.0, 1.0);
+        for shade in &mut shade {
+            *shade = (*shade * opacity).clamp(0.0, 1.0);
+        }
+        if dark.is_empty() {
+            dark = shade;
+            continue;
+        }
+        for (dark, more) in dark.iter_mut().zip(&shade) {
             *dark += more * (1.0 - *dark);
         }
     }
+    drop(scratch);
     for (pixel, dark) in picture.pixels_mut().zip(&dark) {
         let top = f32::from(pixel[3]) / 255.0;
         let out = top + dark * (1.0 - top);

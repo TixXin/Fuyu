@@ -12,7 +12,7 @@ export function shownIslandForm(form: IslandForm, auto: ShownIslandForm | null):
 
 export function islandMarginY({ islandForm, marginY }: Pick<IslandSettings, "islandForm" | "marginY">, auto: ShownIslandForm | null = null) {
   const form = shownIslandForm(islandForm, auto);
-  if (form === "notch") return 0;
+  if (form === "notch" || form === "indicator") return 0;
   if (form === "pill") return Math.max(marginY, PILL_TOP_GAP);
   return marginY;
 }
@@ -21,7 +21,7 @@ export function islandFormLayout(settings: FormSettings) {
   const form = shownIslandForm(settings.islandForm, null);
   return {
     marginY: islandMarginY({ islandForm: form, marginY: settings.marginY }),
-    underMenuBar: form === "pill" || (form === "top" && settings.menuBarPlacement === "below"),
+    underMenuBar: form === "pill" || ((form === "top" || form === "indicator") && settings.menuBarPlacement === "below"),
     fitNotch: form === "notch",
     autoForm: settings.islandForm === "auto",
   };

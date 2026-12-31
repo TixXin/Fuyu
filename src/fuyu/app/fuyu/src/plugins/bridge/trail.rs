@@ -1,16 +1,14 @@
-use std::ops::ControlFlow::{self, Break, Continue};
+use std::ops::ControlFlow::{Break, Continue};
 
 use app_kernel::AnswerOutcome as Intake;
-use app_shell_ui::{AnswerOutcome, TrailReply, TrailTarget};
-use futures::{FutureExt, future::BoxFuture};
+use app_shell_ui::{AnswerOutcome, TrailReply, TrailSubmission, TrailTarget};
+use futures::FutureExt;
 use gpui::App;
 
 use super::Bridge;
 
 #[cfg(test)]
 mod tests;
-
-type TrailSubmission = ControlFlow<TrailReply, Result<BoxFuture<'static, AnswerOutcome>, AnswerOutcome>>;
 
 fn outcome(value: Intake) -> AnswerOutcome {
     match value {

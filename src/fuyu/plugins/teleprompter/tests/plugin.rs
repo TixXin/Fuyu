@@ -368,3 +368,19 @@ fn audit_empty_and_unreadable_states_in_both_locales() {
         w2.fake.audit(&settings());
     }
 }
+
+#[test]
+fn the_island_page_is_tall_enough_for_the_play_controls() {
+    let cargo = include_str!("../Cargo.toml");
+    let page = cargo.lines().find(|line| line.contains("island.page/v2")).unwrap();
+    let height = page.split("height = ").nth(1).unwrap();
+    let height: u32 = height.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+    assert!(height >= 400, "{height}");
+}
+
+#[test]
+fn the_icon_is_an_outline_the_island_can_tint() {
+    let icon = include_str!("../assets/icon.svg");
+    assert!(icon.contains("stroke=\"currentColor\""));
+    assert!(!icon.contains("<rect"));
+}

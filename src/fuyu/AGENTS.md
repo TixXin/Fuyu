@@ -1,6 +1,6 @@
 # src/fuyu/AGENTS.md
 
-纯 Rust 版浮屿。根 `AGENTS.md` 照样守，这里只写新版不同的地方。设计在 `docs/architecture/rust-rewrite/`：目录和引用规矩看 `layout.md`，功能拆成哪些插件看 `features.md`，插件清单的键看 `docs/architecture/plugins/v4-rust-plugins.md`「清单」。改 `src/fuyu/app/` 另读 [app/AGENTS.md](app/AGENTS.md)。
+纯 Rust 版浮屿。根 `AGENTS.md` 照样守，这里只写新版不同的地方。设计在 `docs/architecture/rust-rewrite/`：目录和引用规矩看 `layout.md`，功能拆成哪些插件看 `features.md`，插件清单的键看 `docs/architecture/plugins/v4-rust-plugins.md`「清单」。动手前加载 `fuyu-next` skill（顺序、坑、收尾时改哪份规范）。改 `src/fuyu/app/` 另读 [app/AGENTS.md](app/AGENTS.md)，改 `sdk/` 另读 [sdk/AGENTS.md](sdk/AGENTS.md)。
 
 ## 三个文件夹，谁能引用谁
 
@@ -30,7 +30,7 @@ pnpm heavy -- cargo test --manifest-path src/fuyu/app/Cargo.toml -p <包名>
 pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- plugin build <插件的文件夹>
 ```
 
-- 依次是测插件和 `sdk`、测主程序、编插件（`plugin build` 写好之前没有这一条）。clippy 带 `--all-targets -- -D warnings`。
+- 依次是测插件和 `sdk`、测主程序、编插件。clippy 带 `--all-targets -- -D warnings`。
 - 只编改到的包：编整个工作区占的核多一倍。测试开发中不跑，推 PR 时由 CI 跑（根 `AGENTS.md`「验证」）。
 - **完工前读 `dev:next` 编译日志**（用户定）：`pnpm dev:next` 每次编译都会把最新结果写到 `src/fuyu/app/target/dev/last-build.log`（含 `status: building|ok|failed` 和去色后的完整编译输出）。改完 `src/fuyu/` 准备提交前，若存在该日志且同目录 `watch.pid` 存活（说明用户正开着 `pnpm dev:next`），读取它确认自己改过的文件没有编译错误或新警告：若 `status` 仍是 `building` 或 `started` 早于自己最后一次保存，等它落盘再看；只修落在自己文件上的问题，不要顺手改其他会话未提交文件的报错（在汇报中说明即可）。不要自己另起 `cargo` 抢核。
 - 构建目录是 `src/fuyu/target/agents` 和 `src/fuyu/app/target/agents`，`pnpm heavy` 按 `--manifest-path` 选，不手设。
@@ -38,7 +38,8 @@ pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- p
 ## 改契约
 
 - 顺序：先改 `sdk/`，再改提供它的，再改用它的。一个契约一个文件，改契约单独一个提交。
-- M5 之前可以改，谁改谁把用到的一起改掉；M5 起只加不改。
+- M5（开放第三方上架，定义见 `docs/architecture/rust-rewrite/prd.md`「分几步，你什么时候能用上」）之前可以改，谁改谁把用到的一起改掉；M5 起只加不改。
+- 契约改完跑 `node src/fuyu/sdk/node/scripts/generate.mjs`，和契约一起提交：Node 开发包的类型是从 Rust 生成的，漏了由 `check-rust-crates.mjs` 拦。
 - 第三方库的版本只写在工作区根的 `Cargo.toml`；插件要新的库先找总管。`sdk/` 用到的库在两份锁文件里版本要一样。
 - `sdk/` 的清单写坏，两个工作区一起停。提交带 `Cargo.toml` 时钩子会跑 `cargo metadata`。
 
@@ -51,11 +52,11 @@ pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- p
 
 ## 插件
 
-- 新建用 `fuyu plugin new`；它写好之前照 `plugins/system-indicators/` 手建。
-- **`CHECKLIST.md`**：建文件夹时从 `docs/architecture/rust-rewrite/` 那五份行为清单和 `checklists/` 下它自己的那份抄归它的条目，再列旧代码的全部修复提交，每条标「有测试」「新版没这回事」或「已加条目」。没标完不算做完。做完一条勾一条，转正后删。
+- 新建用上面第三条命令，把 `plugin build` 换成 `plugin new`，文件夹写 `src/fuyu/plugins/<id>`。它带出来的 `GUIDE.md`、`AGENTS.md`、`.gitignore` 是给仓库外的作者的，删掉。
+- **`CHECKLIST.md`**：建文件夹时从 `docs/architecture/rust-rewrite/features.md`「行为清单」列的五份和 `docs/architecture/rust-rewrite/checklists/` 下它自己的那份抄归它的条目，再列旧代码的全部修复提交，每条标「有测试」「新版没这回事」或「已加条目」。没标完不算做完。做完一条勾一条，转正后删。
 - 测试在 `tests/*.rs`，用假的主程序在普通电脑上跑；旧版写出来的真文件去掉隐私放 `plugins/<id>/tests/samples/`，旁边放期望结果。
 - 只能在 Mac 真机上看的，记进 `docs/architecture/rust-rewrite/mac-queue.md`，不停下来等。
 
 ## 提交
 
-- 标题写 `feat(next/<插件或部分>): …`。内部版期间不写 `Release note:`。
+- 标题写 `feat(next/<插件或部分>): …`，发旧版时靠 `next` 把新版的提交分出去。Fuyu Next 已经公开发版，用户能感觉到的照根规则写 `Release note:`。

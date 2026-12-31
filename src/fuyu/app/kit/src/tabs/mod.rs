@@ -2,7 +2,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{App, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind, count_text}, control::{Choose, Edged, Lettered, Opt, Outlined, Ring, by_keyboard, even_digits, plain_key, step_index}, popup::{notify_later, watch_bounds}, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind, count_text}, control::{Choose, Edged, Lettered, Opt, Outlined, Ring, by_keyboard, even_digits, plain_key, step_index}, popup::{notify_later, watch_bounds}, select::Select, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tab {
@@ -94,6 +94,7 @@ impl RenderOnce for Tabs {
         let measured = window.use_keyed_state((self.id.clone(), "widths"), cx, |_, _| Measured::default());
         let handle = window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
         let ringed = by_keyboard(&handle, window);
+        let focused = handle.is_focused(window);
         let rem = f32::from(window.rem_size());
         let active = self.items.iter().position(|tab| tab.id == self.active);
         let key = |tab: &Tab| (tab.label.clone(), tab.count, tab.dot);
@@ -141,7 +142,7 @@ impl RenderOnce for Tabs {
                     .aria_position_in_set(at + 1)
                     .aria_size_of_set(count)
                     .when(tab.dot, |made| made.aria_description(Word::Unread.shared(theme.lang)))
-                    .when(on, |made| made.aria_active_descendant())
+                    .when(focused && on, |made| made.aria_active_descendant())
                     .relative()
                     .flex_none()
                     .flex()
@@ -186,7 +187,7 @@ impl RenderOnce for Tabs {
                         }
                     }))
                     .when(tab.dot, |made| made.child(Badge::new(BadgeKind::Dot).paint(Tone::Danger)))
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         if let (false, Some(pick)) = (on, &pick) {
                             pick(id.clone(), window, cx);

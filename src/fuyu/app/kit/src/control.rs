@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc, time::{Duration, Instant}};
 
 use gpui::{AbsoluteLength, AnyElement, App, Bounds, BoxShadow, Context, Div, ElementId, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, StyledText, TextOverflow, Window, canvas, div, point, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{icon::{Icon, IconSource}, popup::placed, theme::{Radius, Size, Theme, area, scope, unit}};
+use crate::{icon::{Icon, IconSource}, popup::placed, theme::{Radius, Size, Theme, area, unit}};
 
 pub type Press = Rc<dyn Fn(&mut Window, &mut App)>;
 pub type Choose<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
@@ -166,74 +166,52 @@ pub trait Tip: StatefulInteractiveElement + ParentElement + Sized {
         if words.is_empty() {
             return self;
         }
-        hung(self, Told::Words(words), theme)
+        let theme = Rc::clone(theme);
+        let delay = theme.motion.tooltip;
+        let around = Rc::new(Cell::new(Around::default()));
+        let seen = Rc::clone(&around);
+        let watch = canvas(
+            move |bounds, window, cx| {
+                let control = bounds.intersect(&window.content_mask().bounds);
+                seen.set(Around { control, area: area(window, cx) });
+            },
+            |_, (), _, _| {},
+        );
+        self.child(watch.absolute().top_0().left_0().size_full()).tooltip_show_delay(delay).tooltip(move |window, cx| {
+            use gpui::AppContext;
+            if rests_after_press(window, cx) {
+                return cx.new(|_| gpui::Empty).into();
+            }
+            let (around, pointer) = (around.get(), window.mouse_position());
+            cx.new(|_| Bubble { words: words.clone(), theme: Rc::clone(&theme), around, pointer }).into()
+        })
     }
-
-    fn tip_card(self, width: f32, draw: Draw, theme: &Rc<Theme>) -> Self {
-        hung(self, Told::Card { width, draw }, theme)
-    }
-}
-
-fn hung<E: StatefulInteractiveElement + ParentElement>(made: E, told: Told, theme: &Rc<Theme>) -> E {
-    let theme = Rc::clone(theme);
-    let delay = theme.motion.tooltip;
-    let around = Rc::new(Cell::new(Around::default()));
-    let seen = Rc::clone(&around);
-    let watch = canvas(
-        move |bounds, window, cx| {
-            let control = bounds.intersect(&window.content_mask().bounds);
-            seen.set(Around { control, area: area(window, cx) });
-        },
-        |_, (), _, _| {},
-    );
-    made.child(watch.absolute().top_0().left_0().size_full()).tooltip_show_delay(delay).tooltip(move |window, cx| {
-        use gpui::AppContext;
-        if rests_after_press(window, cx) {
-            return cx.new(|_| gpui::Empty).into();
-        }
-        let (around, pointer) = (around.get(), window.mouse_position());
-        cx.new(|_| Bubble { told: told.clone(), theme: Rc::clone(&theme), around, pointer }).into()
-    })
 }
 
 impl<E: StatefulInteractiveElement + ParentElement> Tip for E {}
 
-#[derive(Clone)]
-enum Told {
-    Words(SharedString),
-    Card { width: f32, draw: Draw },
-}
-
 struct Bubble {
-    told: Told,
+    words: SharedString,
     theme: Rc<Theme>,
     around: Around,
     pointer: Point<Pixels>,
 }
 
 impl Render for Bubble {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let (around, pointer) = (self.around, self.pointer);
         let room = (around.area.size.width - px(TIP_EDGE * 2.0)).max(px(0.0));
         let bubble = frame(&self.theme)
             .debug_selector(|| "tip".into())
+            .max_w(unit(TIP_WIDEST).to_pixels(window.rem_size()).min(room))
+            .px(self.theme.space(Size::M))
+            .py(self.theme.space(Size::Xs))
+            .rounded(self.theme.radius(Radius::Small))
             .bg(self.theme.colors.popup)
             .border_1()
-            .border_color(self.theme.colors.line);
-        let bubble = match &self.told {
-            Told::Words(words) => bubble
-                .max_w(unit(TIP_WIDEST).to_pixels(window.rem_size()).min(room))
-                .px(self.theme.space(Size::M))
-                .py(self.theme.space(Size::Xs))
-                .rounded(self.theme.radius(Radius::Small))
-                .sized(&self.theme, Size::S)
-                .child(words.clone()),
-            Told::Card { width, draw } => bubble
-                .w(unit(*width).to_pixels(window.rem_size()).min(room))
-                .p(self.theme.space(Size::M))
-                .rounded(self.theme.radius(Radius::Large))
-                .child(scope(Rc::clone(&self.theme), draw(window, cx))),
-        };
+            .border_color(self.theme.colors.line)
+            .sized(&self.theme, Size::S)
+            .child(self.words.clone());
         placed(move |size| around.spot(pointer, size)).child(bubble)
     }
 }

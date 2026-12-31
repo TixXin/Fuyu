@@ -8,11 +8,12 @@ use gpui::{Entity, Role, TestAppContext, VisualTestContext, accesskit, px, size}
 use serde_json::json;
 
 use super::{
+    installed::{FIRST, SECOND, local, show_installed},
     lock, sample,
-    screen::{changes, has, nodes, press, show, show_with, wait},
+    screen::{changes, has, has_starting, nodes, press, press_across_a_menu, press_starting, show, show_with, wait},
     source::{Said, card, facts}};
 use crate::{
-    Act, Desk, Entry, Facts, FreshSettings, OpenFresh, Source, Target, Word,
+    Desk, Entry, Facts, FreshSettings, OpenFresh, Source, Target, Word,
     pages::PLUGINS};
 
 fn page(shown: &Entity<FreshSettings>, cx: &VisualTestContext) -> String {
@@ -87,13 +88,17 @@ fn only_the_plugin_picked_by_name_shows_its_settings(cx: &mut TestAppContext) {
 fn a_narrow_window_returns_to_the_same_plugin_list(cx: &mut TestAppContext) {
     for width in [480.0, 760.0] {
         let mut facts = both();
-        facts.cards = ["first", "second"].map(|name| card(name, Status::Idle)).to_vec();
-        let (_, shown, cx) = show_with(cx, facts, Target::Page(PLUGINS), width);
-        press(cx, Role::Button, "Its settings · second");
+        for entry in &mut facts.entries {
+            entry.plugin = format!("@demo/{}", entry.plugin);
+        }
+        facts.cards = [FIRST, SECOND].map(|id| local(id, Status::Idle)).to_vec();
+        let (_, _installed, shown, cx) = show_installed(cx, facts, &[(FIRST, true), (SECOND, true)], Target::Page(PLUGINS), width);
+        press(cx, Role::Button, "Its settings · @demo/second");
         assert!(has(cx, "count") && !has(cx, "sound"));
         press(cx, Role::Button, if cfg!(target_os = "macos") { "Back ⌘[" } else { "Back Alt+Left" });
+        wait(cx);
         assert_eq!(page(&shown, cx), "plugin-list");
-        assert!(has(cx, "Enabled · first") && has(cx, "Enabled · second"));
+        assert!(has_starting(cx, "Enabled · @demo/first · ") && has_starting(cx, "Enabled · @demo/second · "));
     }
 }
 
@@ -130,50 +135,69 @@ fn with_nothing_to_set_the_plugin_page_says_so(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_drawn_block_of_a_plugin_that_is_off_starts_it(cx: &mut TestAppContext) {
     let manifest: Manifest = serde_json::from_value(json!({
-        "id": "second", "version": "1.0.0", "license": "MIT", "icon": "puzzle",
+        "id": SECOND, "version": "1.0.0", "license": "MIT", "icon": "puzzle",
         "title": { "zh": "中second", "en": "second" }, "summary": { "zh": "简介", "en": "About it" },
         "points": [{ "kind": "settings.page/v2", "id": "sample", "title": { "zh": "样子", "en": "Sample" } }],
     })).unwrap();
-    let mut facts = facts();
-    facts.entries.push(Entry::from_manifest(&manifest, Ok(BTreeMap::new()), false));
-    let (told, _, cx) = show_with(cx, facts, Target::Plugin("second".into()), 980.0);
+    let facts = Facts {
+        entries: vec![Entry::from_manifest(&manifest, Ok(BTreeMap::new()), false)],
+        cards: vec![local(SECOND, Status::Off { why: None })],
+        ..facts()
+    };
+    let (_, installed, _, cx) = show_installed(cx, facts, &[(SECOND, false)], Target::Plugin(SECOND.into()), 980.0);
+    assert_eq!(installed.saved_on(SECOND), Some(false));
     press(cx, Role::Button, "Start and retry");
-    assert_eq!(told.take(), [Said::Act("second".into(), Act::TurnOn)]);
+    installed.settle(cx, |_| installed.saved_on(SECOND) == Some(true));
 }
 
 #[gpui::test]
 fn plugins_are_turned_on_and_off(cx: &mut TestAppContext) {
-    let (told, _, cx) = show(cx, Target::Page(PLUGINS), 980.0);
-    press(cx, Role::Switch, "Enabled · first");
-    press(cx, Role::Switch, "Enabled · second");
-    let said = [
-        Said::Act("first".into(), Act::TurnOff),
-        Said::Act("second".into(), Act::TurnOn),
-    ];
-    assert_eq!(told.take(), said);
+    let facts = Facts {
+        cards: vec![local(FIRST, Status::Running), local(SECOND, Status::Off { why: None })],
+        ..facts()
+    };
+    let (_, installed, _, cx) = show_installed(cx, facts, &[(FIRST, true), (SECOND, false)], Target::Page(PLUGINS), 980.0);
+    press_starting(cx, Role::Switch, "Enabled · @demo/first · ");
+    installed.settle(cx, |_| installed.saved_on(FIRST) == Some(false));
+    press_starting(cx, Role::Switch, "Enabled · @demo/second · ");
+    installed.settle(cx, |_| installed.saved_on(SECOND) == Some(true));
 }
 
 #[gpui::test]
 fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
-    let (told, _, cx) = show(cx, Target::Page(PLUGINS), 480.0);
-    press(cx, Role::Button, "first · Rust plugin · About it · Running");
+    let facts = Facts { cards: vec![local(FIRST, Status::Running)], ..facts() };
+    let (_, installed, _, cx) = show_installed(cx, facts, &[(FIRST, true)], Target::Page(PLUGINS), 480.0);
+    press(cx, Role::Button, "@demo/first · Rust plugin · Community · About it · Running");
     cx.simulate_resize(size(px(480.0), px(3000.0)));
     wait(cx);
     assert!(has(cx, "It has not touched anything outside itself"));
-    press(cx, Role::Button, "Uninstall and delete its data");
-    assert!(told.take().is_empty());
+    press_starting(cx, Role::Button, "Uninstall and delete its data");
     wait(cx);
-    let ask = "Press again; its data and saved passwords cannot be recovered";
+    assert!(installed.saved_on(FIRST).is_some());
+    let ask = "Confirm uninstall and delete data · @demo/first ·";
     let wide = cx.update(|window, _| f64::from(window.scale_factor())) * 480.0;
     let asking = nodes(cx)
         .into_iter()
-        .find(|node| node.label() == Some(ask))
+        .find(|node| node.label().is_some_and(|label| label.starts_with(ask)))
         .expect("the second press is asked for");
     let right = asking.bounds().map_or(f64::MAX, |bounds| bounds.x1);
     assert!(right <= wide + 1.0, "the question ends at {right}");
-    press(cx, Role::Button, ask);
-    let act = Act::Uninstall { keep_data: false };
-    assert_eq!(told.take(), [Said::Act("first".into(), act)]);
+    press_starting(cx, Role::Button, ask);
+    installed.settle(cx, |_| installed.saved_on(FIRST).is_none());
+}
+
+#[gpui::test]
+fn an_uninstall_released_after_a_menu_came_and_went_does_nothing(cx: &mut TestAppContext) {
+    let facts = Facts { cards: vec![local(FIRST, Status::Running)], ..facts() };
+    let (told, _installed, _, cx) = show_installed(cx, facts, &[(FIRST, true)], Target::Page(PLUGINS), 480.0);
+    press(cx, Role::Button, "@demo/first · Rust plugin · Community · About it · Running");
+    cx.simulate_resize(size(px(480.0), px(3000.0)));
+    wait(cx);
+    press_starting(cx, Role::Button, "Uninstall and delete its data");
+    wait(cx);
+    press_across_a_menu(cx, "Confirm uninstall and delete data · @demo/first ·");
+    wait(cx);
+    assert_eq!(lock(&told.facts).cards.len(), 1);
 }
 
 #[gpui::test]

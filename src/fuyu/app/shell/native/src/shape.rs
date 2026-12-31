@@ -6,8 +6,8 @@ pub struct Outline {
     pub top: f32,
     pub width: f32,
     pub height: f32,
-    pub top_radius: f32,
-    pub bottom_radius: f32,
+    pub radii: [f32; 4],
+    pub flush: bool,
     pub shoulder: f32,
     pub exponent: f32,
 }
@@ -26,16 +26,17 @@ impl Outline {
             top: self.top * scale,
             width: self.width * scale,
             height: self.height * scale,
-            top_radius: self.top_radius * scale,
-            bottom_radius: self.bottom_radius * scale,
+            radii: self.radii.map(|radius| radius * scale),
+            flush: self.flush,
             shoulder: self.shoulder * scale,
             exponent: self.exponent,
         }
     }
 
-    fn inset(&self, down: f32) -> f32 {
+    fn inset(&self, down: f32, on_right: bool) -> f32 {
         let most = (self.width / 2.0).min(self.height / 2.0).max(0.0);
-        let (above, below) = (self.top_radius.clamp(0.0, most), self.bottom_radius.clamp(0.0, most));
+        let [top_left, top_right, bottom_right, bottom_left] = self.radii.map(|radius| radius.clamp(0.0, most));
+        let (above, below) = if on_right { (top_right, bottom_right) } else { (top_left, bottom_left) };
         let curve = |radius: f32, left: f32| radius - (radius * radius - left * left).max(0.0).sqrt();
         let power = self.exponent.max(2.0);
         let corner = |radius: f32, left: f32| radius - (radius.powf(power) - left.powf(power)).max(0.0).powf(power.recip());
@@ -58,8 +59,8 @@ fn row_of(outline: &Outline, row: i32) -> Option<(i32, i32)> {
     if middle < 0.0 || middle > outline.height {
         return None;
     }
-    let inset = outline.inset(middle);
-    let (left, right) = (whole((outline.left + inset).floor()), whole((outline.left + outline.width - inset).ceil()));
+    let (near, far) = (outline.inset(middle, false), outline.inset(middle, true));
+    let (left, right) = (whole((outline.left + near).floor()), whole((outline.left + outline.width - far).ceil()));
     (left < right).then_some((left, right))
 }
 
@@ -106,7 +107,7 @@ mod tests {
     }
 
     fn pill() -> Outline {
-        Outline { left: 10.0, top: 0.0, width: 100.0, height: 40.0, bottom_radius: 20.0, ..Outline::default() }
+        Outline { left: 10.0, top: 0.0, width: 100.0, height: 40.0, radii: [0.0, 0.0, 20.0, 20.0], ..Outline::default() }
     }
 
     #[test]
@@ -123,7 +124,7 @@ mod tests {
 
     #[test]
     fn straight_sides_are_one_rectangle() {
-        let plain = Outline { bottom_radius: 0.0, ..pill() };
+        let plain = Outline { radii: [0.0; 4], ..pill() };
         assert_eq!(rows(&[plain]), vec![Pixels::new(10, 0, 100, 40)]);
         assert!(rows(&[pill()]).len() < 24);
     }
@@ -140,7 +141,7 @@ mod tests {
 
     #[test]
     fn two_shapes_leave_the_gap_between_them_open() {
-        let below = Outline { top: 50.0, height: 20.0, bottom_radius: 0.0, ..pill() };
+        let below = Outline { top: 50.0, height: 20.0, radii: [0.0; 4], ..pill() };
         let all = [pill(), below];
         let rows = rows(&all);
         assert!(hit(&rows, 60, 10));
@@ -161,7 +162,7 @@ mod tests {
 
     #[test]
     fn a_radius_bigger_than_the_shape_is_cut_to_fit() {
-        let rows = rows(&[Outline { bottom_radius: 500.0, top_radius: 500.0, ..pill() }]);
+        let rows = rows(&[Outline { radii: [500.0; 4], ..pill() }]);
         assert!(hit(&rows, 11, 20));
         assert!(!hit(&rows, 11, 1));
     }

@@ -1,12 +1,11 @@
-use std::{cell::RefCell, rc::Rc};
-use app_kit::{Look, Theme};
+use std::rc::Rc;
+use app_kit::Theme;
 mod glaze;
 
 use app_kit::Motion;
 use app_shell_core::{
     arbiter::lane::Lane,
     open::dim::{Quiet, SeeThrough},
-    settings::Material,
 };
 use gpui::{Context, Window};
 
@@ -43,28 +42,9 @@ pub(super) struct Dim {
     shown: Option<f64>,
     asked: Option<f64>,
     glaze: glaze::Glaze,
-    on_glass: RefCell<[Option<OnGlass>; 2]>,
-}
-
-struct OnGlass {
-    from: Rc<Theme>,
-    made: Rc<Theme>,
 }
 
 impl Dim {
-    fn on_glass(&self, side: usize, material: Material, theme: Rc<Theme>) -> Rc<Theme> {
-        if material != Material::Liquid || theme.look == Look::Dark {
-            return theme;
-        }
-        let mut kept = self.on_glass.borrow_mut();
-        if let Some(kept) = kept[side].as_ref().filter(|kept| Rc::ptr_eq(&kept.from, &theme)) {
-            return Rc::clone(&kept.made);
-        }
-        let made = theme.on_glass().map_or_else(|| Rc::clone(&theme), Rc::new);
-        kept[side] = Some(OnGlass { from: theme, made: Rc::clone(&made) });
-        made
-    }
-
     pub fn is_fading(&self) -> bool {
         self.fade.is_some()
     }
@@ -116,20 +96,7 @@ impl Island {
         cx.notify();
     }
 
-    fn side_looks(&self, main: &Rc<Theme>) -> (Look, Look) {
-        let (closed, open) = self.own_themes(main);
-        (closed.look, open.look)
-    }
-
     pub(super) fn side_themes(&self, main: &Rc<Theme>) -> (Rc<Theme>, Rc<Theme>) {
-        let (closed, open) = self.own_themes(main);
-        let look = &self.dim.look;
-        let open_material = look.peek.filter(|_| self.dim.glaze.peeked()).map_or(look.material, |worn| worn.material);
-        let closed_material = look.closed.map_or(look.material, |worn| worn.material);
-        (self.dim.on_glass(0, closed_material, closed), self.dim.on_glass(1, open_material, open))
-    }
-
-    fn own_themes(&self, main: &Rc<Theme>) -> (Rc<Theme>, Rc<Theme>) {
         let peeking = self.dim.glaze.peeked();
         let open = self.dim.peek_theme.clone().filter(|_| peeking).unwrap_or_else(|| Rc::clone(main));
         let closed = if peeking { Rc::clone(&open) } else { self.dim.closed_theme.clone().unwrap_or_else(|| Rc::clone(main)) };
@@ -169,6 +136,10 @@ impl Island {
     pub(super) fn watch_quiet(&mut self, at: f64) {
         let after = self.dim.look.idle.map(|idle| idle.after_ms);
         self.dim.quiet.watch(after.filter(|_| self.may_dim(at)), at);
+    }
+
+    pub(super) fn is_long_quiet(&self, at: f64) -> bool {
+        self.dim.quiet.is_long(at)
     }
 
     pub(super) fn see_through(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (f32, f32) {

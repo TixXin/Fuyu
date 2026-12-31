@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use crate::{badge::Badge, control::{Cut, Lettered, Outlined, Press, Ring}, icon::{Icon, IconSource}, text::Text, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{reach::Reached, badge::Badge, control::{Cut, Lettered, Outlined, Press, Ring}, icon::{Icon, IconSource}, text::Text, theme::{Size, Theme, Tone, lively, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
@@ -101,7 +101,7 @@ impl RenderOnce for Entry {
             Shape::Tile => words.w_full().when(!note.is_empty(), |made| made.child(Text::plain("note", note).size(Size::S).paint(Tone::Dim).lines(2).expands(false))),
         };
         let icon = icon.map(|icon| Icon::new(icon).size(if shape == Shape::Compact { Size::M } else { Size::L }).paint(Tone::Dim));
-        let after = div().id("after").flex_none().flex().items_center().gap(unit(8.0)).on_click(|_, _, cx| cx.stop_propagation()).children(after);
+        let after = div().id("after").flex_none().flex().items_center().gap(unit(8.0)).on_activate(|_, _, cx| cx.stop_propagation()).children(after);
         let base = div()
             .id(id)
             .relative()
@@ -120,7 +120,7 @@ impl RenderOnce for Entry {
                     })
                     .cursor_pointer()
                     .hover(move |style| style.bg(colors.hover.opacity(0.5)))
-                    .on_click(move |_, window, cx| press(window, cx))
+                    .on_activate(move |_, window, cx| press(window, cx))
             })
             .chosen(selected, &theme);
         match shape {

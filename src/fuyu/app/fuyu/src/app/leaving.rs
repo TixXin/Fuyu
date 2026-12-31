@@ -1,4 +1,9 @@
-use std::{cell::{Cell, OnceCell}, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::{Cell, OnceCell},
+    rc::Rc,
+    sync::{Arc, mpsc::{self, RecvTimeoutError}},
+    time::Duration,
+};
 
 use app_sandbox::Sandbox;
 use futures::{channel::oneshot, future::{Either, Shared, select}};
@@ -14,6 +19,7 @@ use crate::{
 
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 const QUIT_FLUSH_TIMEOUT: Duration = Duration::from_millis(120);
+const QUIT_GOODBYE_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(super) fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbox>, restart: &Arc<Again>, slips: &Arc<Slips>, recording: crate::plugins::recovery::Recording) -> Arc<Goodbye> {
     let guard = Arc::clone(sandbox);
@@ -83,30 +89,14 @@ pub(super) fn say_goodbye(
     let (goodbye, restart, settings) = (Arc::clone(goodbye), Arc::clone(restart), Rc::clone(settings));
     let drained = Cell::new(Some(drained));
     cx.on_app_quit(move |cx| {
-        let already = goodbye.is_said();
-        let flush = if already {
-            None
-        } else {
-            settings.get().and_then(|settings| settings.flush_for_quit(cx))
-        };
-        let clock = cx.background_executor().clone();
-        let (goodbye, drained, restart) = (Arc::clone(&goodbye), drained.take(), Arc::clone(&restart));
+        if !goodbye.is_said() {
+            let flush = settings.get().and_then(|settings| settings.flush_for_quit(cx));
+            let clock = cx.background_executor().clone();
+            cx.foreground_executor().block_on(wait_for_flush(flush, clock, QUIT_FLUSH_TIMEOUT));
+            say_before_returning(&goodbye, QUIT_GOODBYE_TIMEOUT);
+        }
+        let (drained, restart) = (drained.take(), Arc::clone(&restart));
         async move {
-            if !already {
-                wait_for_flush(flush, clock, QUIT_FLUSH_TIMEOUT).await;
-                let (said, heard) = oneshot::channel::<()>();
-                let fallback = Arc::clone(&goodbye);
-                match std::thread::Builder::new().name("goodbye".into()).spawn(move || {
-                    goodbye.say();
-                    drop(said);
-                }) {
-                    Ok(_) => _ = heard.await,
-                    Err(error) => {
-                        log::error!("nobody can say goodbye: {error}");
-                        fallback.say();
-                    }
-                }
-            }
             if let Some(drained) = drained { drained.await; }
             restart.open_if_wanted();
             log::info!("closed");
@@ -115,6 +105,26 @@ pub(super) fn say_goodbye(
         }
     })
     .detach();
+}
+
+fn say_before_returning(goodbye: &Arc<Goodbye>, limit: Duration) {
+    let (said, heard) = mpsc::channel::<()>();
+    let speaking = Arc::clone(goodbye);
+    let spawned = std::thread::Builder::new().name("goodbye".into()).spawn(move || {
+        speaking.say();
+        drop(said);
+    });
+    match spawned {
+        Ok(_) => {
+            if heard.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
+                log::warn!("the goodbye was not done after {limit:?}, closing anyway");
+            }
+        }
+        Err(error) => {
+            log::error!("nobody can say goodbye: {error}");
+            goodbye.say();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -154,6 +164,18 @@ mod tests {
         cx.run_until_parked();
         drop(done);
         assert_eq!(*order.lock().unwrap(), ["flush", "goodbye"]);
+    }
+
+    #[test]
+    fn a_slow_goodbye_is_finished_before_the_quit_handler_returns() {
+        let done = Arc::new(Mutex::new(false));
+        let said = Arc::clone(&done);
+        let step: Step = Box::new(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            *said.lock().unwrap() = true;
+        });
+        say_before_returning(&Arc::new(Goodbye::new(vec![step])), Duration::from_secs(5));
+        assert!(*done.lock().unwrap());
     }
 
     #[gpui::test]

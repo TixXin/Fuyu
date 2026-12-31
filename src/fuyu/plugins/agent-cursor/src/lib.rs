@@ -76,6 +76,10 @@ impl Harness for CursorAgent {
     const APPROVES: bool = false;
     const RECORDS: &'static str = "projects";
 
+    fn name(_agent: &str) -> &'static str {
+        "Cursor"
+    }
+
     fn body(text: &str) -> Option<Body> {
         Body::of(translated(renamed(text, &NAMES)?)?)
     }

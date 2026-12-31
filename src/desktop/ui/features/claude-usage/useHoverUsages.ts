@@ -13,6 +13,7 @@ export function useHoverUsages(providers: readonly HoverUsageProvider[]) {
   const [items, setItems] = useState<Partial<Record<HoverProviderId, HoverUsage>>>({});
   const [now, setNow] = useState(() => Date.now());
   const [nonce, setNonce] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const refreshNext = useRef(false);
   const key = useMemo(() => providers.map((p) => p.id).join(","), [providers]);
 
@@ -41,6 +42,7 @@ export function useHoverUsages(providers: readonly HoverUsageProvider[]) {
         }
         setItems(next);
         setNow(Date.now());
+        setRefreshing(false);
       });
     };
     read(refreshNext.current);
@@ -64,6 +66,7 @@ export function useHoverUsages(providers: readonly HoverUsageProvider[]) {
   const askBalance = useCallback(() => ask(false), [ask]);
 
   const refresh = useCallback(() => {
+    setRefreshing(true);
     refreshNext.current = true;
     setNonce((value) => value + 1);
     ask(true);
@@ -73,5 +76,5 @@ export function useHoverUsages(providers: readonly HoverUsageProvider[]) {
     () => (items.workbuddy ? { ...items, workbuddy: withBalance(items.workbuddy, allowed) } : items),
     [items, allowed],
   );
-  return { items: shown, now, refresh, askBalance };
+  return { items: shown, now, refresh, refreshing, askBalance };
 }

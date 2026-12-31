@@ -250,13 +250,7 @@ fn side_edits_keep_undo_stack_validate_short_hex_and_undo_after_corner_fades(cx:
     cx.run_until_parked();
     let undo_key = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
     for left in [2, 1, 0] {
-        view.update_in(cx, |view, window, cx| {
-            view.back_key(&gpui::KeyDownEvent {
-                keystroke: gpui::Keystroke::parse(undo_key).unwrap(),
-                is_held: false,
-                prefer_character_input: false,
-            }, window, cx);
-        });
+        cx.simulate_keystrokes(undo_key);
         cx.run_until_parked();
         view.read_with(cx, |view, _| assert_eq!(view.dresses.len(), left));
     }

@@ -329,6 +329,13 @@ impl Panel {
         } else {
             self.0.inner.keyboard.passing_it_on(|| self.0.inner.window.orderOut(None));
             self.0.inner.catch_afresh();
+            self.give_back_canvases();
+        }
+    }
+
+    pub fn give_back_canvases(&self) {
+        if self.alive() {
+            order::give_back_canvases(&self.0.inner.view);
         }
     }
 

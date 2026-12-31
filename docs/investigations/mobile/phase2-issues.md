@@ -1,6 +1,6 @@
 # 手机 App 第二阶段问题单
 
-第二阶段（[mobile-app-phase2-plan.md](../../architecture/mobile-app-phase2-plan.md)，#2117）开发和验收中发现的问题记在这里。每轮收尾时把没修的建成任务，再派下一轮。
+第二阶段（[mobile-app-phase2-plan.md](../../architecture/history/mobile-app-phase2-plan.md)，#2117）开发和验收中发现的问题记在这里。每轮收尾时把没修的建成任务，再派下一轮。
 
 | 编号 | 发现于 | 问题 | 级别 | 处理 |
 |---|---|---|---|---|

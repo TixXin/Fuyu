@@ -1,16 +1,18 @@
 mod support;
 
+use fuyu_contracts_agents::Status;
 use serde_json::json;
 use support::World;
 
 #[test]
-fn what_the_plugin_tells_makes_rows_named_after_their_agent() {
+fn what_the_plugin_tells_makes_sessions_named_after_their_agent() {
     let mut world = World::new();
     world.says("mimo", "UserPromptSubmit", json!({ "prompt": "修一下登录", "title": "登录问题" }));
-    assert!(world.has("登录问题") && world.has("MiMo Code"), "{:?}", world.rows());
-    assert_eq!(world.strip(), "代理工作中 1");
+    let session = world.session("mimo");
+    assert_eq!((session.agent.as_str(), session.title.as_str(), session.status.clone()), ("mimo", "登录问题", Status::Working));
+    assert!(world.about().agents.iter().any(|one| one.agent == "mimo" && one.name == "MiMo Code"), "{:?}", world.about());
     world.says("mimo", "Stop", json!({ "last_assistant_message": "好了" }));
-    assert_eq!(world.strip(), "");
+    assert_eq!(world.session("mimo").status, Status::Done);
 }
 
 #[test]
@@ -18,7 +20,7 @@ fn an_interrupted_turn_goes_quiet_and_a_deleted_session_ends() {
     let mut world = World::new();
     world.says("opencode", "UserPromptSubmit", json!({ "prompt": "走" }));
     world.says("opencode", "Interrupt", json!({}));
-    assert!(world.has("空闲") && world.strip().is_empty(), "{:?}", world.rows());
+    assert_eq!(world.session("opencode").status, Status::Idle);
     world.says("opencode", "SessionEnd", json!({}));
-    assert!(world.has("已结束") && world.shows("清掉已结束的"), "{:?}", world.rows());
+    assert!(world.session("opencode").ended);
 }

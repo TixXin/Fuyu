@@ -65,6 +65,23 @@ fn every_text_the_code_asks_for_exists() {
     assert!(wanted.len() > 100 && missing.is_empty(), "{missing:?}");
 }
 
+fn column<'a>(node: &'a Value, id: &str) -> Option<&'a Value> {
+    match node {
+        Value::Object(map) if map.get("id").and_then(Value::as_str) == Some(id) && map.contains_key("title") => Some(node),
+        Value::Object(map) => map.values().find_map(|inner| column(inner, id)),
+        Value::Array(all) => all.iter().find_map(|inner| column(inner, id)),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_long_condition_in_the_week_stays_on_one_line() {
+    let mut fake = World::sunny().fake().state(abroad()).start();
+    let drawn = serde_json::to_value(fake.render(&page())).unwrap();
+    let weather = column(&drawn, "weather").unwrap();
+    assert!(weather["least"].as_u64().is_some_and(|least| least >= 112), "{weather}");
+}
+
 #[test]
 fn the_page_says_what_the_settings_ask_for() {
     let world = World::sunny();

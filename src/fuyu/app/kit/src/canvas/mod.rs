@@ -4,10 +4,10 @@ use std::rc::Rc;
 
 use gpui::{App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, fill, point, prelude::FluentBuilder, px, size};
 
-use crate::{
+use crate::{reach::Reached, 
     Choose, Lang, Theme, Tone, control::{Ring, by_keyboard, plain_key},
     image::{Got, Seen, Wanted, picture}, live::{now_ms, wake_in},
-    shortcut::{EditorFocus, editor_focus}, theme::{lively, unit},
+    theme::{lively, unit},
 };
 
 pub type Spot = (f32, f32);
@@ -128,10 +128,6 @@ impl Hand {
     }
 
     fn follow(&self, pos: Point<Pixels>, up: bool, window: &mut Window, cx: &mut App) {
-        if !window.is_window_active() {
-            self.cancel(window, cx);
-            return;
-        }
         let Some(start) = self.state.read(cx).down else { return };
         let here = local(self.state.read(cx).bounds, pos, self.extent);
         let (first, drag) = self.state.update(cx, |board, cx| {
@@ -164,17 +160,6 @@ impl Hand {
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase.capture() && event.button == MouseButton::Left {
                 upper.follow(event.position, true, window, cx);
-            }
-        });
-        window.on_key_event(move |event: &KeyDownEvent, phase, window, cx| {
-            if phase.capture()
-                && event.keystroke.key == "escape"
-                && !event.keystroke.modifiers.modified()
-                && !event.is_held
-                && editor_focus(window, cx) != EditorFocus::Composing
-                && self.cancel(window, cx)
-            {
-                cx.stop_propagation();
             }
         });
     }
@@ -274,7 +259,7 @@ impl RenderOnce for Canvas {
                     .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                         window.focus(&focus, cx);
                         cx.stop_propagation();
-                        let activation_hand = down.clone();
+                        let (extent, send) = (down.extent, down.send.clone());
                         down.state.update(cx, |board, cx| {
                             board.down = Some(local(board.bounds, event.position, down.extent));
                             board.cursor = board.down;
@@ -287,9 +272,9 @@ impl RenderOnce for Canvas {
                                     let dragging = std::mem::take(&mut board.dragging);
                                     if had || dragging {
                                         board.canceled = true;
-                                        let at = board.cursor.unwrap_or((activation_hand.extent.0 / 2.0, activation_hand.extent.1 / 2.0));
+                                        let at = board.cursor.unwrap_or((extent.0 / 2.0, extent.1 / 2.0));
                                         if dragging {
-                                            let send = activation_hand.send.clone();
+                                            let send = send.clone();
                                             window.defer(cx, move |window, cx| send((Phase::Cancel, at), window, cx));
                                         }
                                         cx.notify();
@@ -299,13 +284,23 @@ impl RenderOnce for Canvas {
                         });
                     })
                     .on_key_down(move |event, window, cx| {
+                        if plain_key(event) == Some("escape") && !event.is_held && keyboard.cancel(window, cx) {
+                            cx.stop_propagation();
+                            return;
+                        }
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            keyboard.state.update(cx, |board, _| board.canceled &= board.down.is_some());
+                        }
                         if let Some(custom_key) = &custom_key && custom_key(event, window, cx) {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                keyboard.state.update(cx, |board, _| board.canceled = true);
+                            }
                             cx.stop_propagation();
                             return;
                         }
                         keyboard.key(event, window, cx);
                     })
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         let (skip, at) = hand.state.update(cx, |board, _| {
                             let canceled = std::mem::take(&mut board.canceled);

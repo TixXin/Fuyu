@@ -80,6 +80,12 @@ impl Switch {
         })
     }
 
+    pub(super) fn start(&self) -> Option<Request> {
+        let expected = self.expected.as_ref().ok()?;
+        let action = if expected.saved_on() && !expected.paused() { SwitchAction::Retry } else { SwitchAction::Enable };
+        self.request(action)
+    }
+
     fn name(&self, label: &str) -> SharedString {
         format!("{label} · {} · {}", self.source, self.description).into()
     }

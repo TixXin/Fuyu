@@ -92,8 +92,8 @@ impl Faces {
         self.last.clear();
     }
 
-    pub(super) fn forget_previews(&mut self, plugin: &str, cx: &mut App) {
-        self.last.retain(|at, _| &*at.plugin != plugin);
+    pub(super) fn forget_previews(&mut self, plugin: &str, keep_last: bool, cx: &mut App) {
+        self.last.retain(|at, _| keep_last || &*at.plugin != plugin);
         self.requested.retain(|at, _| &*at.plugin != plugin);
         for face in self.faces.values().filter(|face| face.own.is_none() && &*face.at.plugin == plugin) {
             face.page.update(cx, Page::forget_picture);

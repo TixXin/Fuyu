@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use fuyu_contracts_agents::{Session, harness::HarnessV1};
 use fuyu_plugin::{Cx, Failure};
-use fuyu_system_relay::{Relay, RelayV1, Vouch};
+use fuyu_system_relay::Vouch;
 
+use crate::services::{Relay, RelayV1};
 use crate::{Act, Agents, serve};
 
 const MOST_AGENTS: usize = 32;

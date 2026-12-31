@@ -711,8 +711,11 @@ fn a_damaged_or_expired_file_is_dropped_when_loading() {
     let rig = rig();
     let seen = Seen::of(&rig.clipboard, PLUGIN, None);
     rig.fake.copy_text("good");
-    seen.take(&rig.clipboard);
-    fs::write(rig.dir.join("kept").join("9.clip"), b"nonsense").expect("write");
+    let good = seq_of(&seen.take(&rig.clipboard)[0]);
+    let folder = rig.dir.join("kept");
+    let whole = fs::read(folder.join(format!("{good}.clip"))).expect("read");
+    fs::write(folder.join("8.clip"), &whole[..whole.len() - 1]).expect("write");
+    fs::write(folder.join("9.clip"), b"nonsense").expect("write");
     let (again, _) = build(&rig.dir, &rig.fake, &rig.clock, &rig.traced);
     assert_eq!(kept_files(&rig.dir), 1);
     rig.clock.pass(KEEP_MS);
@@ -760,4 +763,5 @@ fn what_the_main_program_writes_says_whom_it_was_for() {
     assert_eq!(rig.clipboard.owner().expect("owner").written_by, None);
 }
 
+mod late;
 mod writes;

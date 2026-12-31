@@ -231,6 +231,8 @@ fn a_line_that_needs_you_decides_the_page_and_is_over_once_the_island_was_opened
     assert!(bench.shows("正在播放：等你确认"));
     bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
     assert_eq!(bench.active().as_deref(), Some("c"));
+    bench.wait(1_000);
+    bench.redraw();
     bench.ask(|island, window, cx| island.fold(window, cx));
     bench.move_to(AWAY);
     bench.wait(1_000);

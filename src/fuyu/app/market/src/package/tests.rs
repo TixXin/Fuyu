@@ -3,6 +3,7 @@ use std::io::Write;
 use flate2::{Compression, Crc, write::DeflateEncoder};
 
 use super::*;
+use crate::node::Failure;
 
 #[derive(Clone)]
 struct Piece {
@@ -292,6 +293,26 @@ fn a_package_that_lies_or_was_cut_is_refused() {
         .unwrap();
     changed[at] = b'C';
     assert!(matches!(open(&changed).1, Err(Refused::Damaged(_))));
+}
+
+struct FullDisk;
+
+impl Write for FullDisk {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::StorageFull.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_full_disk_is_not_mistaken_for_a_damaged_package() {
+    let bytes = zip(&[piece("a", b"content")]);
+    let archive = Archive::read(&bytes).unwrap();
+    let poured = archive.pour::<Failure>(&archive.entries[0], &mut FullDisk);
+    assert_eq!(poured, Err(Failure::DiskFull));
 }
 
 fn with_sizes_after(content: &[u8], told: [u32; 3], marked: bool) -> Vec<u8> {

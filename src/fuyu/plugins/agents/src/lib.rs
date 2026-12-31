@@ -1,13 +1,17 @@
 mod approvals;
 pub mod book;
+pub mod cards;
 pub mod control;
 mod front;
 mod nest;
+mod joined;
 pub mod jump;
 pub mod page;
+mod rule;
 pub mod rules;
 mod search;
 mod serve;
+mod services;
 mod vouch;
 
 use std::collections::BTreeSet;
@@ -18,23 +22,25 @@ use fuyu_contracts_agents::{
     agents::{AgentsV1, Key},
     approvals::{Approval, ApprovalsV1, Decide},
     control::{Can, ControlV1, Outcome},
-    harness::HarnessV1,
+    harness::{About, Answered, HarnessV1},
     jump::{Landed, TerminalsV1},
     transcript::{Page, TranscriptV1},
 };
-use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
-use fuyu_contracts_search::source::{Run, SearchSourceV1};
-use fuyu_plugin::api::{Caller, SmallMap};
-use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
-use fuyu_system_data::fs::FsV1;
-use fuyu_system_machine::process::{Follow, ProcessV1, Said};
-use fuyu_system_relay::RelayV1;
+use fuyu_contracts_plugins::commands::Plugin as Installed;
+use fuyu_contracts_search::source::Run;
+use fuyu_plugin::api::{BoxFuture, Caller, SettingsOptions, SettingsQuery, SmallMap};
+use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Point, Row, SettingsContext, Surface, Texts};
+use fuyu_libs_agents::RecordsV1;
+use fuyu_system_machine::process::{Follow, Said};
 use serde::{Deserialize, Serialize};
 
 use crate::book::Book;
+use crate::cards::{CardAct, Deck};
+use crate::joined::{Joined, JoinedAct};
 use crate::page::Screen;
 use crate::search::Index;
 use crate::serve::{Server, Shared, lock};
+use crate::services::{CommandsV1, ProcessV1, RelayV1, SearchSourceV1};
 
 pub use crate::page::LIST;
 pub use crate::search::{SOURCE, label};
@@ -46,6 +52,13 @@ pub const PLUGIN_ID: &str = "@fuyu/agents";
 pub struct Agents {
     pub book: Book,
     pub page: page::Store,
+    carried: bool,
+    #[serde(skip)]
+    deck: Deck,
+    #[serde(skip)]
+    joined: Vec<Joined>,
+    #[serde(skip)]
+    parts: Vec<Installed>,
     #[serde(skip)]
     shared: Shared,
     #[serde(skip)]
@@ -69,6 +82,18 @@ pub enum Act {
     Page(page::PageAct),
     #[serde(skip)]
     PageBg(page::BgAct),
+    Card(CardAct),
+    Joined(JoinedAct),
+    #[serde(skip)]
+    Pressed(Decide, Option<String>),
+    #[serde(skip)]
+    CardAnswered(Answered),
+    #[serde(skip)]
+    ByPhone(String, String),
+    #[serde(skip)]
+    About(String, About),
+    #[serde(skip)]
+    Carried(Option<Option<bool>>),
     Archive(Key),
     Restore(Key),
     Pin(Key, bool),
@@ -154,7 +179,10 @@ impl Agents {
     }
 
     fn refresh(&mut self, cx: &mut Cx<Act>) {
-        let known = self.book.known(&self.effective_rules(cx), cx.now_ms());
+        let mut known = self.book.known(&self.effective_rules(cx), cx.now_ms());
+        for session in &mut known {
+            session.agent_name = self.agent_name(&session.agent);
+        }
         if self.sent.as_ref() != Some(&known) {
             lock(&self.shared).known.clone_from(&known);
             cx.publish(AgentsV1::sessions(), &known);
@@ -184,8 +212,12 @@ impl Plugin for Agents {
         en: include_str!("../text/en.toml"),
     };
 
-    fn view(&self, _surface: &Surface, env: &Env) -> Node {
-        self.view_page(env)
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point == Point::Settings { self.joined_settings(env) } else { self.view_page(env) }
+    }
+
+    fn banner_closed(&mut self, id: &str, why: Closed, cx: &mut Cx<Act>) {
+        self.card_banner_closed(id, &why, cx);
     }
 
     fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
@@ -197,6 +229,9 @@ impl Plugin for Agents {
         if surface.point == Point::IslandPage {
             self.page_visible(visible, cx);
         }
+        if visible {
+            self.check_joined(cx);
+        }
     }
 
     fn start(&mut self, cx: &mut Cx<Act>) {
@@ -206,7 +241,7 @@ impl Plugin for Agents {
             terminals: cx.service::<TerminalsV1>(),
             relay: cx.service::<RelayV1>(),
             process: cx.service::<ProcessV1>(),
-            fs: cx.service::<FsV1>(),
+            fs: cx.service::<RecordsV1>(),
             handle: cx.handle(),
         });
         cx.provide::<HarnessV1>(server.clone());
@@ -219,6 +254,7 @@ impl Plugin for Agents {
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
         cx.watch(SearchSourceV1::run(), (), Act::Run);
+        self.carry_rule(cx);
         self.ask_plugins(cx);
         self.recheck(cx);
         self.refresh(cx);
@@ -229,7 +265,18 @@ impl Plugin for Agents {
         self.run_command(id, cx);
     }
 
+    fn settings_options(
+        &self,
+        query: SettingsQuery,
+        cx: SettingsContext<'_, Act>,
+    ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
+        let hidden = cx.settings().get("hiddenAgents").and_then(|set| set.as_array()).cloned().unwrap_or_default();
+        let items = self.agent_options(hidden.iter().filter_map(|one| one.as_str()));
+        Box::pin(std::future::ready(Ok(SettingsOptions { key: query.key, items })))
+    }
+
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
+        self.tell_rules(cx);
         self.refresh(cx);
     }
 
@@ -258,7 +305,18 @@ impl Plugin for Agents {
             Act::Stop => self.stop(cx),
             Act::Jump(key) => self.jump_to(key, cx),
             Act::Read(key, before, page) => self.got_page(&key, before, page),
-            Act::Cards(plugin, cards) => self.cards(plugin, cards, cx),
+            Act::Cards(plugin, cards) => {
+                self.deck.put(&plugin, &cards);
+                self.cards(plugin, cards, cx);
+                self.show_cards(cx);
+            }
+            Act::Card(act) => self.card_act(act, cx),
+            Act::Joined(act) => self.joined_act(act, cx),
+            Act::Pressed(decide, failure) => self.pressed(&decide, failure, cx),
+            Act::CardAnswered(answered) => self.card_answered(&answered.id, answered.failure, cx),
+            Act::ByPhone(phone, tool) => self.said_by_phone(&phone, &tool, cx),
+            Act::About(plugin, about) => self.described(plugin, about, cx),
+            Act::Carried(on) => self.rule_carried(on, cx),
             Act::Ask(decide) => self.ask_holder(decide, cx),
             Act::Wake => {}
             Act::Could(key, can) => self.could(&key, can),
@@ -308,11 +366,14 @@ impl Plugin for Agents {
             }
             Act::PluginsChanged => self.ask_plugins(cx),
             Act::Plugins(asked, plugins) if !plugins.is_empty() => {
+                self.installed(&plugins);
                 let on: BTreeSet<String> = plugins
                     .into_iter()
                     .filter(|plugin| plugin.on)
                     .map(|plugin| plugin.id)
                     .collect();
+                self.deck.keep_plugins(|plugin| on.contains(plugin));
+                self.show_cards(cx);
                 if self.book.keep_only(&on, asked) {
                     cx.publish(HarnessV1::wanted(), &());
                 }

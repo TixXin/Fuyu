@@ -1,16 +1,26 @@
 ---
 name: fuyu-release
 description: >
-  This skill should be used whenever the user asks to publish a new version of the
-  island app in the Fuyu repo —
-  including 发版, 发布, 发 beta, 发测试版, 发正式版, 出个版本, release, ship a version.
-  Covers picking the version number, writing the release notes, landing the bump and
-  running `pnpm release`. Not for plugins or npm packages.
+  ALWAYS invoke BEFORE publishing a new version of Fuyu (Tauri desktop) or Fuyu Next (pure Rust)
+  in the Fuyu repo — including 发版, 发布, 发 fuyu, 发浮屿, 发旧版, 发 beta, 发测试版, 发正式版,
+  发 next, 发 fuyu next, 发 rust 版, 发新版, 出个版本, release, release:next, ship a version.
+  Covers routing between Fuyu and Fuyu Next, picking the version number, writing release notes,
+  landing the bump and running `pnpm release` or `pnpm release:next`. Not for plugins or npm packages.
 ---
 
-# 浮屿发版
+# 浮屿发版（Fuyu & Fuyu Next）
 
-**发版由置顶的 `[推手] 推 PR 与发版` 会话做**（用户定）：总管不再发版，收到「发版」就转给推手。你不是推手时，用 `list_sessions` 找到它，把请求原话转过去后停下，别自己发：两个会话同时发会各改一次版本号、互相顶掉发版 PR。
+**先分清发哪条线，绝不发混**（用户定）：
+
+| 产品线 | 触发说法 | 版本与说明位置 | Tag / 通道 | 发布命令 |
+|---|---|---|---|---|
+| **Fuyu（Tauri 桌面版）** | 「发 fuyu」「发浮屿」「发旧版」「发 fuyu beta/正式版」（未提 next 且无歧义时默认） | `package.json` 四处（`pnpm release:version`）与 `docs/releases/v<版本>.md` | `v<版本>`；`beta` / 正式通道 | `release:version` → `release:share` → `release:open` → `pnpm release` |
+| **Fuyu Next（纯 Rust 新版）** | 「发 next」「发 fuyu next」「发 rust 版」「发新版」 | `src/fuyu/app/Cargo.toml`（`[workspace.package].version`）与 `docs/releases/next/v<版本>.md` | `next-v<版本>`；`next-beta-channel` / `next-channel`（均不抢 GitHub Latest） | 改版本与说明合入 `origin/main` → `pnpm release:next --plan` → `pnpm release:next` |
+
+- 用户明说产品线（如「发 fuyu beta」「发 next 0.1.1」「发 next beta」）或上下文明确时，直接按对应线路执行，不停下确认；只有用户只说「发版」且两条线都有大量待发改动、难以判断时，简短确认一次再动。
+- 版本类型不明时默认测试版（`-beta.N`），正式版要用户明说。
+
+**发版由置顶的 `[推手] 推 PR 与发版` 会话做**（用户定）：总管不再发版，有置顶推手会话在线时用 `list_sessions` 转过去并停下，别两个会话同时发（会各改一次版本号、互相顶掉发版 PR）；用户直接在当前会话指定由你发且无其他并发发版会话时直接执行。
 
 步骤和命令以仓库为准，这里只排顺序、列判断。开始前读：
 
@@ -27,7 +37,7 @@ description: >
 
 **发版无需停下确认，直接发**（用户定的）：写好说明、生成分享图后直接提交版本号、开 PR、验证合入并跑 `pnpm release`，把版本号、更新要点、分享图路径和 `Manual check:` 项随进度告知用户即可。版本类型不明时默认测试版，正式版要用户明说。
 
-## 顺序
+## Fuyu（Tauri 桌面版）发版顺序
 
 1. **在发版目录里做，不在主工作区**：`../Fuyu-release`（主仓库的一个 detached worktree，只用来发版，不在里面开发；没有就 `git worktree add --detach ../Fuyu-release origin/main`，第一次 `pnpm install`）。先 `git fetch origin`。这样主工作区里别的会话没提交的文件、本地 `main` 上没推的提交都不挡发版，也不会混进来。
    - **定这一版带什么**：在主工作区跑 `pnpm mq:pending`（没推的提交）和 `pnpm tasks dirty`（没提交的文件，看是谁的）。本地 `main` 上已提交的改动默认一并带上，工作区干净时直接往下走，不停下问；工作区里别的会话还有未提交文件时，发版目录本身不会带进它们，除非用户明说要等某项未提交改动，否则直接按当前已提交的发。原因：开了发版 PR 再加东西，这一轮验证、PR 的 CI 和预构建全部作废，要重来一轮。
@@ -50,6 +60,24 @@ description: >
    - **重跑 `pnpm release`**（失败后或被打断）：同一版本、同一代码树上已经编成功的 Windows / Mac 构建直接复用（日志 `Reusing the … build that already succeeded`），只补编缺的那边，所以失败后直接重跑，不要加 `--no-prebuild`。
 8. **看日志，不只看退出码**（管道到 `tail` 时退出码总是 0）。要看到 `✓ Published`、`✓ Channels read back` 和 `Uploaded to the QQ bot inbox`；最后一行缺了就是没推分享图，按日志末尾的提示补推。
 9. **检查官方插件自动上架（用户定）**：发版完成后跑 `pnpm plugin:publish-official --dry-run`，有未上架或版本落后的官方插件直接跑 `pnpm plugin:publish-official --yes` 发起 `TixXin/fuyu-plugins` 上架 PR，防止随主程序合入的新官方插件漏上架。`package.json` 里 `fuyu.experimental` 非空的官方插件会被跳过（日志打 `[skip]`）：市场审核不收这类插件，放进上架 PR 只会让它挂，别手动加回去；去掉实验项后下一次运行自动补上。正式版还要确认日志末尾给出 `Microsoft Store package ready: …`，提醒用户将该 `.msix` 上传到 Partner Center 提交商店更新（见 `docs/features/microsoft-store.md`「已上架与后续发版更新」）。
+
+## Fuyu Next（纯 Rust 新版）发版顺序（`pnpm release:next`）
+
+脚本在 `scripts/release/next/publish.mjs`（规划逻辑 `plan.mjs`），工作流在 `.github/workflows/release-next.yml`；**只允许发布已经是 `origin/main` 祖先的提交**，所以版本号和发布说明必须先合入 `origin/main`。
+
+1. **定版本号**：跑 `gh release list --repo TixXin/fuyu --limit 10` 看最新的 `next-v*` 与 `src/fuyu/app/Cargo.toml` 的 `[workspace.package].version`；测试版用 `X.Y.Z-beta.N`（推 `next-beta-channel`），正式版用 `X.Y.Z`（推 `next-channel`，且高于现有 beta 时同步刷新 `next-beta-channel`）。所有 `next-*` Release 都带 `--prerelease --latest=false`，不会把 GitHub 仓库的 Latest 盖成 Next。
+2. **改版本并写说明（在 `../Fuyu-release` 或干净提交）**：
+   - 更新 `src/fuyu/app/Cargo.toml` `[workspace.package]` 下的 `version = "<版本号>"`（不碰根 `package.json` 和旧版 Tauri 版本文件）。
+   - 新建 `docs/releases/next/v<版本号>.md`（参照 `docs/releases/next/v0.1.0.md`：中英文双份，首行直链指向 `next-v<版本号>` 下的 `Fuyu_<版本>_x64-setup.exe`、`Fuyu_<版本>_x64-portable.zip`、`Fuyu_<版本>_aarch64.dmg`；只写用户可感知变化，不写内部文件名/任务号）。
+   - 提交为 `chore(release-next): <版本号>`，走 PR 合入 `origin/main`（只改 `src/fuyu/app/` 与 `docs/releases/next/` 时走 `--unverified`，靠 PR CI 把关；合入后推进本地 `main`）。
+3. **预检计划**：在 `origin/main` 包含该提交后跑 `pnpm release:next --plan`（可加 `--revision <提交>`），核对输出的 `version`、`release: next-v<版本号>`、`channels` 无误且目标 tag 尚未存在。
+4. **构建、签名与发布**：先跑 `node scripts/release/notify.mjs "Fuyu Next v<版本号> · 开始发版" "启动 release-next.yml 构建 Win/Mac 包"`，再运行 `pnpm release:next`（日志写到 scratchpad，前台等到出结果）。它会自动触发 `release-next.yml` 编 Windows（setup + portable）与 macOS（dmg + app.tar.gz）、下载回来用本机签名私钥签 `.sig`、生成 `latest.json` 与 `SHA256SUMS.txt`、建草稿并校验每个资产 SHA-256、公开 Release、更新 `next-beta-channel` / `next-channel` 并回读验证。
+   - 只验证构建与签名不公开时加 `--no-publish`；复用已跑好的 workflow run 加 `--run <run_id>`。
+   - **GitHub 排不到 Mac 机器**：包在自己的机器上编，再用 `pnpm release:next --revision <提交> --from <文件夹>` 发。在主工作区分别经 `pnpm heavy` 跑 `src/fuyu/app/packaging/windows/build.mjs`（转到 winrel）和 `src/fuyu/app/packaging/mac/build.mjs`（`FUYU_HEAVY_REMOTE=off`，加 `--sign`、`--notarize`、`--dmg`），都带 `--identity next --commit <提交>`；再照 `release-next.yml` 的「Collect and check」改名、打 `.app.tar.gz`、验签名和公证。脚本核对不了包是从哪个提交编的，两边必须写同一个完整提交号。
+   - 公开后它自动画更新图推到群里（用户定，和旧版一样），日志要看到 `Posted to the WeChat group`；没推成按日志给的命令补。说明里有实测数字的改进单独成一节、数字写进加粗短语：图上每条只画加粗短语。
+   - **别删 `next-channel`、`next-beta-channel` 两个 Release**：它们只有一个 `latest.json`，看着像空版本，却是所有已装用户检查更新的地址，删了就报 404。刚更新完读回旧版本是 GitHub 的缓存，等几分钟再读。
+   - 发布完成看到 `Published next-v<版本号>` 后再推一条 Bark 告知用户 Release 链接与通道回读结果。
+   - **正式版公开后改下载链接**：README 里的安装包是写死版本的直链，不会自己跟上。`git grep -l 'next-v<上一版>' -- README.md docs/readme docs/plugins/next` 列出文件，把标签和 `Fuyu_<版本>_` 文件名一起换成新版本，单独提交。公开前别改，链接会 404。
 
 ## 出问题
 

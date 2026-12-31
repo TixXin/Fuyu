@@ -35,12 +35,17 @@ fn check(dir: &Path, status: i32) -> Value {
 
 #[test]
 fn all_templates_make_checkable_projects_with_a_test_and_the_requested_contract() {
-    for name in ["basic", "page", "settings", "command", "service"] {
+    for name in ["basic", "page", "settings", "command", "service", "agent"] {
         let dir = generate(&format!("example-{name}"), name);
         let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
         let package: Value = toml::from_str(&cargo).unwrap();
         let fields = &package["package"]["metadata"]["fuyu"];
-        assert_eq!(fields["points"][0]["kind"], "island.page/v2");
+        if name == "agent" {
+            assert_eq!(fields["part_of"], "@fuyu/agents");
+            assert!(fields.get("points").is_none());
+        } else {
+            assert_eq!(fields["points"][0]["kind"], "island.page/v2");
+        }
         assert_eq!(fields["id"], format!("@me/example-{name}"));
         assert_eq!(std::fs::read_dir(dir.join("tests")).unwrap().count(), 1);
         match name {

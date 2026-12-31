@@ -175,3 +175,25 @@ test('an undeclared slot and an incorrect service list fail in a manifest-aware 
   assert.throws(() => fake(plugin).manifest({ points: [] }).start(), /Undeclared/)
   assert.throws(() => fake(counter).manifest({ provides: ['todos/v1'] }).start(), /serves/)
 })
+
+test('a bound slider reaches drive and only the release redraws and saves', () => {
+  const seen = []
+  const app = definePlugin({
+    initial: () => ({ level: 0 }),
+    view: () => view.text('level'),
+    start(_, cx) { cx.livePut('level', 1n, 20) },
+    act() {},
+    drive(state, name, value, finalValue) {
+      seen.push([name, value, finalValue])
+      state.level = value
+    }
+  }).createRuntime()
+  try {
+    assert.deepEqual(app.turn([start]).find(m => m['live.put'])['live.put'], { name: 'level', seq: 1n, value: 20 })
+    app.turn([{ visible: { surface: page(), visible: true } }])
+    assert.deepEqual(app.turn([{ drive: { name: 'level', value: 30, final_value: false } }]), [])
+    const released = app.turn([{ drive: { name: 'level', value: 40, final_value: true } }])
+    assert.deepEqual(released, [{ changed: { surface: page() } }, { state: { body: { level: 40 } } }])
+    assert.deepEqual(seen, [['level', 30, false], ['level', 40, true]])
+  } finally { app.dispose() }
+})

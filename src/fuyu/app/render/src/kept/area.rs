@@ -128,6 +128,9 @@ impl AreaKept {
         let changed_field = self.on != made.on;
         let writing_changed = changed_field || send_changed || self.disabled != made.disabled;
         let submit_changed = writing_changed || self.submit != made.submit || self.enters != enters;
+        if (made.disabled && !self.disabled) || (send_changed && !changed_field) {
+            at.shared.hand_over_box(&made.key);
+        }
         if submit_changed || pictures_changed {
             self.entered = self.field.entered(&self.entity, made.submit.clone(), cx);
             self.submit = made.submit.clone();
@@ -146,15 +149,41 @@ impl AreaKept {
                 area.respec(TextareaSpec { send: SendWhen::Leave, enter_submits: enters, ..given.clone() }, window, cx);
             }
             if writing_changed {
-                let first = if changed_field { given.value.clone() } else { area.text(cx) };
-                if changed_field || area.settled(cx).is_some() {
-                    area.set_text(first.clone(), window, cx);
-                }
-                at.shared.typing.borrow_mut().insert(made.key.clone(), self.typing(first));
+                let draft = if changed_field && !made.disabled {
+                    let known = at.shared.typing.borrow().get(&made.key).map(|typing| typing.known().clone());
+                    known.and_then(|known| appended(&known, &area.text(cx), &made.value))
+                } else {
+                    None
+                };
+                let typing = if let Some(added) = draft {
+                    if !added.is_empty() {
+                        area.append(added, window, cx);
+                    }
+                    let mut typing = self.typing(given.value.clone());
+                    if let Some(text) = area.settled(cx) {
+                        typing.edited(text, true);
+                    }
+                    typing
+                } else {
+                    let first = if changed_field { given.value.clone() } else { area.text(cx) };
+                    if changed_field || area.settled(cx).is_some() {
+                        area.set_text(first.clone(), window, cx);
+                    }
+                    self.typing(first)
+                };
+                at.shared.typing.borrow_mut().insert(made.key.clone(), typing);
             }
             area.respec(given, window, cx);
         });
     }
+}
+
+fn appended<'a>(known: &str, mine: &str, value: &'a str) -> Option<&'a str> {
+    if known.is_empty() || mine == known {
+        return None;
+    }
+    let added = value.strip_prefix(known).filter(|added| added.is_empty() || added.starts_with('\n'))?;
+    Some(if mine == value { "" } else { added })
 }
 
 impl Page {

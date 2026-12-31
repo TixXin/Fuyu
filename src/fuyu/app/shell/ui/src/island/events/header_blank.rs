@@ -123,7 +123,9 @@ impl Island {
         }
         let mut presses = std::mem::take(&mut self.presses);
         let click = presses.blank_click(true, || {
-            if press.body {
+            if app_kit::cancel_latest_confirmation(window, cx) {
+                true
+            } else if press.body {
                 self.back_one_layer(window, cx)
             } else {
                 self.dismiss_overlay(window, cx)

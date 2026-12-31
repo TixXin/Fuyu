@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use super::{Answer, AnswerKey, Card, Reason, answer_button, close_name, labels};
-use crate::{host::Host, island::Island, letters::lettered, words::Word};
+use crate::{host::{AnswerOutcome, Host}, island::Island, letters::lettered, words::Word};
 
 #[derive(Default)]
 pub(super) struct Layout {
@@ -267,7 +267,8 @@ impl Card<'_> {
         let banner = &self.notice.banner;
         let queued = labels::actions(self.notice);
         let card = Card { notice: &queued, ..*self };
-        let action = host.dismiss_action(&queued.banner);
+        let free = matches!(self.answered, None | Some(Some(AnswerOutcome::NotQueued)));
+        let action = free.then(|| host.dismiss_action(&queued.banner)).flatten();
         let mut layout = self.heading(action, false, theme, window, cx);
         let sample = if banner.has_view {
             line * 5.0

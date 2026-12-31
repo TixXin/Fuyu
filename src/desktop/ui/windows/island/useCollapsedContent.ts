@@ -1,5 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
-import { collapsedContent, measureCollapsedContent } from "./collapsedContent";
+import { collapsedContent, measureCollapsedContentParts } from "./collapsedContent";
 
 export function useCollapsedContent(barRef: RefObject<HTMLElement | null>, enabled: boolean) {
   useLayoutEffect(() => {
@@ -8,7 +8,7 @@ export function useCollapsedContent(barRef: RefObject<HTMLElement | null>, enabl
       collapsedContent.report(0);
       return;
     }
-    const measure = () => collapsedContent.report(measureCollapsedContent(bar));
+    const measure = () => collapsedContent.report(measureCollapsedContentParts(bar));
     measure();
     if (typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return () => collapsedContent.report(0);
     const sizes = new ResizeObserver(measure);

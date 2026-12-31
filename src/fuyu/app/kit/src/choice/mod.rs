@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, transparent_black};
 
-use crate::{control::{Choose, Cut, Edged, FADED, Lettered, Opt, Outlined, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{reach::Reached, control::{Choose, Cut, Edged, FADED, Lettered, Opt, Outlined, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 type Picks = Vec<SharedString>;
 
@@ -73,6 +73,7 @@ impl RenderOnce for Choice {
         let first = self.options.iter().position(|opt| self.picked.contains(&opt.id));
         let at = at.filter(|_| self.multiple).or(first).unwrap_or(0).min(count.saturating_sub(1));
         let ringed = by_keyboard(&handle, window);
+        let focused = handle.is_focused(window);
         let off = self.disabled;
 
         let choose: Choose<usize> = {
@@ -100,7 +101,7 @@ impl RenderOnce for Choice {
                 .aria_position_in_set(index + 1)
                 .aria_size_of_set(count)
                 .when(!opt.hint.is_empty(), |made| made.aria_description(opt.hint.clone()))
-                .when(index == at, |made| made.aria_active_descendant())
+                .when(focused && index == at, |made| made.aria_active_descendant())
                 .when(!on, |made| made.edged(colors.edge))
                 .ring_when(ringed && index == at, &theme)
                 .min_w_0()
@@ -108,7 +109,7 @@ impl RenderOnce for Choice {
                 .flex()
                 .when(!off, |made| {
                     let over = if on { theme.wash_more(Tone::Accent, 0.24) } else { colors.press };
-                    made.cursor_pointer().hover(move |style| style.bg(over).edged(colors.edge_over)).on_click(move |_, window, cx| {
+                    made.cursor_pointer().hover(move |style| style.bg(over).edged(colors.edge_over)).on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         choose(index, window, cx);
                     })

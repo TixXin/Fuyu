@@ -76,8 +76,14 @@ pub fn run(shared: &Arc<Shared>, jobs: mpsc::Receiver<Job>) {
                         let after = if after > kept.state().last { 0 } else { after };
                         kept.after(after)
                     };
-                    for entry in missed {
-                        send(shared, &sink, &entry, false);
+                    for slot in missed {
+                        let found = slot.entry();
+                        let lost = found.is_none();
+                        let entry = found.unwrap_or_else(|| Entry {
+                            stamp: slot.stamp,
+                            ..Entry::default()
+                        });
+                        send(shared, &sink, &entry, lost);
                     }
                 }
                 sinks.push(sink);

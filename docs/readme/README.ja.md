@@ -79,7 +79,7 @@
   </p>
 </div>
 
-> **Rust だけで書き直した新版も早期公開中です**（インストール名は Fuyu Next。現行版と併用でき、機能はすべてプラグインで提供されます。プラグインマーケットはまだ空です）：[ダウンロードと説明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)
+> **Rust だけで書き直した新版も早期公開中です**（インストール名は Fuyu Next。現行版と併用でき、機能はすべてプラグインで提供されます。プラグインマーケットはまだ空です）：[ダウンロードと説明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.2)
 
 ## これは何？
 

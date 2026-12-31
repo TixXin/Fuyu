@@ -142,6 +142,7 @@ macro_rules! with_status_words {
             StateFaults: "出错太多，停了", "Stopped after errors";
             StateRevoked: "已被撤下", "Withdrawn";
             StateNotNeeded: "没装它配合的软件", "Its program is not installed";
+            StateHeadOff: "等主插件开着", "Waits for its main plugin";
             StateIdle: "待命", "Ready";
             ServiceFailed: "没启动起来，去提供它的插件里看看", "It did not start. Look at the plugin that provides it";
             StateStarting: "正在启动", "Starting";

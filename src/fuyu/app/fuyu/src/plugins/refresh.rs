@@ -109,6 +109,10 @@ impl Refresh {
         self.versions.remove(at);
     }
 
+    pub fn forget(&mut self, at: &At) {
+        self.shown.remove(at);
+    }
+
     pub fn stop(&mut self, plugin: &str) {
         self.resume.stop(plugin);
         self.flights.retain(|at, _| &*at.plugin != plugin);

@@ -692,7 +692,9 @@ pub async fn screenshot_drag(window: WebviewWindow, path: String) -> Result<(), 
 #[tauri::command]
 pub async fn screenshot_paste_to_front(path: String, text: Option<String>) -> Result<(), UserError> {
     let path = card_file(&path)?;
-    let text = text.filter(|text| !text.trim().is_empty() && text.chars().count() <= PASTE_TEXT_LIMIT);
+    let text = text
+        .map(|text| text.replace('\0', ""))
+        .filter(|text| !text.trim().is_empty() && text.chars().count() <= PASTE_TEXT_LIMIT);
     tauri::async_runtime::spawn_blocking(move || clipboard::paste_path(&path, text.as_deref()))
         .await
         .map_err(errors::failed)?

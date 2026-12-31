@@ -4,6 +4,8 @@ mod bridge;
 mod centers;
 mod convert;
 mod decode;
+#[cfg_attr(test, allow(unused_imports))]
+pub(crate) use decode::still;
 mod desktop;
 mod escape;
 mod faces;
@@ -31,4 +33,3 @@ mod window_height;
 mod wings;
 
 pub use bridge::{Bridge, Teller};
-pub(crate) use pictures::from_market as market_picture;

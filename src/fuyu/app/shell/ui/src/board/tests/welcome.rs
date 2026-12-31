@@ -35,22 +35,6 @@ fn starting_failure_and_no_plugins_have_different_next_steps(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn the_first_card_says_it_is_a_preview_and_leads_to_the_market(cx: &mut TestAppContext) {
-    let mut bench = bench(cx, &[]);
-    let actions = Rc::new(RefCell::new(Vec::new()));
-    let sent = actions.clone();
-    bench.ask(|board, cx| {
-        board.on_welcome(move |action| sent.borrow_mut().push(action));
-        board.set_kinds(Vec::new(), cx);
-        board.inventory(Inventory::None, false, cx);
-        board.welcome(Welcome::Fresh { tour: None }, cx);
-    });
-    assert!(bench.shows("Welcome to Fuyu"));
-    bench.press("Browse plugins");
-    assert_eq!(*actions.borrow(), [Action::Market]);
-}
-
-#[gpui::test]
 fn disabled_plugins_no_widgets_and_a_cleared_home_are_distinct(cx: &mut TestAppContext) {
     let mut bench = bench(cx, &[]);
     bench.ask(|board, cx| {

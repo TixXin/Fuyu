@@ -59,6 +59,12 @@ impl Queue {
         self.next += 1;
         self.next
     }
+
+    pub fn answer(&mut self, id: u64, result: Result<Vec<u8>, Failure>) {
+        if self.listeners.get(&id).is_some() {
+            self.answers.insert(id, result);
+        }
+    }
 }
 
 #[derive(Clone, Default)]

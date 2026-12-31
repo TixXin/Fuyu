@@ -77,6 +77,12 @@ impl Shown {
         }
     }
 
+    pub(super) fn put_question_away(&mut self, at: Instant) {
+        self.asking = None;
+        self.forget = None;
+        self.end_confirmation(at);
+    }
+
     fn accept_hit(&mut self, pressed_at: Instant, at: Instant, button: &Button) -> bool {
         self.end_confirmation(at);
         if !self.published.measured || pressed_at > at
@@ -261,7 +267,7 @@ impl Island {
                 return true;
             }
         }
-        self.answer(&slot.plugin, &slot.id, &button.action, window, cx);
+        self.answer_at(&slot.plugin, &slot.id, slot.index(), &button.action, window, cx);
         true
     }
 

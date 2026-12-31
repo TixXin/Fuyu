@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 use app_kernel::{Patience, Why};
 use app_shell_core::arbiter::{attention::Cause, banner::{Banner, Button}, lane::Lane};
 use app_shell_ui::{Deed, Host};
+use app_shell_core::arbiter::banner::Closed as Dismissal;
 use fuyu_api::{BoxFuture, Caller, Closed, DeliveryState, Failure, Inbound, Outbound, PluginRuntime, Point, Surface, UserAct, raw};
 use fuyu_view::{Action, Banner as Card, Level, button};
 use gpui::TestAppContext;
@@ -271,6 +272,7 @@ fn a_button_spends_the_answer_before_close_and_stops_further_inspections(cx: &mu
     assert!(!inspect(&rig, cx, &banner, &card.on.0));
     cx.update(|cx| rig.bridge.told(press(), cx));
     rig.press(cx, "Deny");
+    cx.update(|cx| rig.bridge.told(Deed::BannerClosed { plugin: PLUGIN.into(), id: ID.into(), why: Dismissal::Acted }, cx));
     expect(&mut rig, cx, &[
         Event::Shown(banner.revision), viewed(&banner, "details"),
         Event::Act(Action::of(&"deny"), None), Event::Closed(Closed::Acted),

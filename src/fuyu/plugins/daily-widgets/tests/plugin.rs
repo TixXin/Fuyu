@@ -137,7 +137,7 @@ fn texts_and_all_seven_widgets_render_in_chinese_english_wide_and_narrow_frames(
     }
 
     let (zh, _) = world("zh-CN", NOW);
-    let wide_habits = render_at_frame(zh.plugin(), "zh-CN", WIDGET_HABITS, 224, 98);
+    let wide_habits = render_at_frame(zh.plugin(), "zh-CN", WIDGET_HABITS, 464, 98);
     let narrow_habits = render_at_frame(zh.plugin(), "zh-CN", WIDGET_HABITS, 96, 98);
     assert!(count_buttons(&wide_habits) >= 22);
     assert_eq!(count_buttons(&narrow_habits), 4);
@@ -478,4 +478,33 @@ fn a_narrow_english_card_leaves_out_a_title_it_would_cut_short() {
         assert!(wide.contains(&heading), "{wide}");
         assert!(!narrow.contains(&format!("{heading}, bold: true")), "{narrow}");
     }
+}
+
+fn picker_shares_a_row_with_a_time(node: &Node) -> bool {
+    let Node::Stack(stack) = node else { return false };
+    let picker = stack.children.iter().any(|child| matches!(child, Node::Menu(_)));
+    let time = stack
+        .children
+        .iter()
+        .any(|child| matches!(child, Node::Text(words) if words.spans.iter().any(|span| span.text.contains(':'))));
+    (picker && time) || stack.children.iter().any(picker_shares_a_row_with_a_time)
+}
+
+#[test]
+fn small_cards_keep_their_action_and_times_in_view() {
+    let (fake, _) = world("zh-CN", NOW);
+    let small = |id| render_at_frame(fake.plugin(), "zh-CN", id, 96, 98);
+    let streak = small(WIDGET_STREAK);
+    assert!(!has_heat_chart(&streak));
+    assert_eq!(count_buttons(&streak), 1);
+    assert!(has_heat_chart(&render_at_frame(fake.plugin(), "zh-CN", WIDGET_STREAK, 96, 226)));
+    assert!(!picker_shares_a_row_with_a_time(&small(WIDGET_SUN)));
+}
+
+#[test]
+fn a_short_narrow_habits_card_names_each_habit() {
+    let (fake, _) = world("zh-CN", NOW);
+    let card = render_at_frame(fake.plugin(), "zh-CN", WIDGET_HABITS, 224, 98);
+    assert_eq!(count_buttons(&card), 4);
+    assert!(format!("{card:?}").contains("label: \"阅读\""));
 }

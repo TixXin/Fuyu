@@ -10,10 +10,13 @@ use app_shell_core::{
     },
     place::TUCKED_HOT_ZONE_HEIGHT,
 };
-use gpui::{Context, Window};
+use app_shell_native::Fullscreen;
+use gpui::{App, Context, SharedString, Window};
 
 use super::{Face, Island, now};
 use crate::host::Deed;
+
+const SETTLING_LOOKS: u32 = if cfg!(windows) { 15 } else { 0 };
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Away {
@@ -28,6 +31,28 @@ pub(super) struct Away {
     pub pressing: bool,
     pub carrying: bool,
     pub passed: bool,
+    calm: Option<Calm>,
+    settling: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Calm {
+    face: Face,
+    fullscreen: Fullscreen,
+    yielding: Yielding,
+    low_power: bool,
+    hidden: bool,
+    hovering: bool,
+    cards: Vec<SharedString>,
+    quiet: bool,
+    room: Room,
+    faded: bool,
+    banner: Option<(String, String, u64)>,
+    line: Option<SharedString>,
+    retired: bool,
+    trail: Vec<SharedString>,
+    page: Option<SharedString>,
+    windows: usize,
 }
 
 impl Away {
@@ -106,7 +131,42 @@ impl Island {
         if entered && self.session.close() {
             self.closed(window, cx);
         }
-        self.changed(window, cx);
+        self.catch_up(window, cx);
+        let calm = self.calm(cx);
+        let same = calm.is_some() && calm == self.away.calm;
+        self.away.settling = if same { self.away.settling.saturating_sub(1) } else { SETTLING_LOOKS + 1 };
+        if self.away.settling > 0 {
+            cx.notify();
+        }
+        self.away.calm = calm;
+    }
+
+    fn calm(&self, cx: &App) -> Option<Calm> {
+        let face = self.wanted_face();
+        let still = matches!(face, Face::Bar | Face::Strip | Face::Peek | Face::Panel) && self.face == face
+            && !self.put.waits_for_a_draw()
+            && self.lights.due_at().is_none() && !self.moving(now(cx), cx);
+        still.then(|| {
+            let (line, retired) = self.lines.showing();
+            Calm {
+                face,
+                fullscreen: self.fullscreen,
+                yielding: self.away.yielding,
+                low_power: self.low_power,
+                hidden: self.away.hidden,
+                hovering: self.session.is_hovering(),
+                cards: self.peek.seen.clone(),
+                quiet: self.desk.is_quiet(),
+                room: self.desk.room(),
+                faded: self.is_long_quiet(now(cx)),
+                banner: self.desk.banners().shown().map(|banner| (banner.plugin.clone(), banner.id.clone(), banner.revision)),
+                line: line.cloned(),
+                retired,
+                trail: self.trail.iter().map(|entry| entry.key.clone()).collect(),
+                page: self.seen.clone(),
+                windows: cx.windows().len(),
+            }
+        })
     }
 
     pub(crate) fn scene_on_show(
@@ -321,30 +381,30 @@ impl Island {
         }
     }
 
-    pub(super) fn strip(&self, radius: f64) -> Shape {
+    pub(super) fn strip(&self, radii: [f64; 4]) -> Shape {
         let tuck = &self.settings.tuck;
-        let (width, height, radius) = match self.lines.notch() {
+        let (width, height, radii) = match self.lines.notch() {
             _ if self.put.stage().side().is_some() => (
                 app_shell_core::place::SIDE_HANDLE_WIDTH,
                 app_shell_core::place::SIDE_HANDLE_HEIGHT,
-                app_shell_core::place::SIDE_HANDLE_RADIUS,
+                [app_shell_core::place::SIDE_HANDLE_RADIUS; 4],
             ),
-            Some(notch) if notch.simulated => (notch.width.max(self.plan.width), 6.0, notch.bottom_radius(true)),
+            Some(notch) if notch.simulated => (notch.width.max(self.plan.width), 6.0, [notch.bottom_radius(true); 4]),
             Some(notch) => {
                 let (width, height) = notch.tucked_size();
-                (width, height, notch.bottom_radius(true))
+                (width, height, [notch.bottom_radius(true); 4])
             }
             None => (
                 tuck.strip_width(self.bare_width),
                 tuck.strip_height(),
-                radius,
+                radii,
             ),
         };
         let gone = self.away.yielding.leaves_no_strip;
         Shape {
             width,
             height: if gone { 0.0 } else { height },
-            radius,
+            radii,
         }
     }
 

@@ -12,6 +12,7 @@ fn insert_cached(cache: &mut SessionCache, path: PathBuf, id: &str, last_seen_ms
             summary: fake_summary(id),
             state: TurnState::Done,
             head: SessionHead::default(),
+            codex_exec: false,
             last_seen_ms,
             read_at_ms: 0,
         },
@@ -183,4 +184,37 @@ fn a_file_settled_before_it_was_read_is_reused_without_a_stat() {
     let changed = cache.summary("claudeCode", &path, modified + 5_000, None, read_at + 2_000);
     assert!(changed.is_none_or(|(summary, _)| summary.title.as_deref() != Some("first")));
     fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn idle_codex_exec_without_live_process_settles_completed_instead_of_stale() {
+    let now = 1_770_000_000_000;
+    let old = now - AGENT_RUNNING_STALE_AFTER_MS - 1_000;
+    let mut exec_session = summary_from("codex", "exec-1".to_string(), None, None, SessionTail::default(), old);
+    settle(&mut exec_session, TurnState::Working, false, &HashMap::new(), now, false, true);
+    assert_eq!(exec_session.phase, "completed");
+
+    let mut live_exec = summary_from("codex", "exec-2".to_string(), None, None, SessionTail::default(), old);
+    settle(&mut live_exec, TurnState::Working, false, &HashMap::new(), now, true, true);
+    assert_eq!(live_exec.phase, "running");
+
+    let mut recent_exec = summary_from("codex", "exec-3".to_string(), None, None, SessionTail::default(), now - 1_000);
+    settle(&mut recent_exec, TurnState::Working, false, &HashMap::new(), now, false, true);
+    assert_eq!(recent_exec.phase, "running");
+
+    let mut desktop_session = summary_from("codex", "desk-1".to_string(), None, None, SessionTail::default(), old);
+    settle(&mut desktop_session, TurnState::Working, false, &HashMap::new(), now, false, false);
+    assert_eq!(desktop_session.phase, "stale");
+
+    assert!(is_codex_exec(Some("codex_exec"), None));
+    assert!(is_codex_exec(Some("codex_cli_rs"), Some("exec")));
+    assert!(!is_codex_exec(Some("Codex Desktop"), Some("vscode")));
+    assert_eq!(codex_source(r#"{"type":"session_meta","payload":{"id":"1","source":"exec"}}"#).as_deref(), Some("exec"));
+    assert_eq!(codex_source(r#"{"type":"session_meta","payload":{"id":"1","source":{"subagent":"x"}}}"#), None);
+
+    let final_only = r#"{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"all set"}]}}"#;
+    let parsed = parse_codex_tail(final_only);
+    assert_eq!(parsed.state, TurnState::Done);
+    assert_eq!(parsed.last_message.as_deref(), Some("all set"));
 }

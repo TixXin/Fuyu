@@ -2,7 +2,7 @@
 
 结论（2026-12-23）：**能顶住**编译、插件进程、开窗、后台出图这四样。**签名和公证没跑**：要用正式证书，用户只批了不用密钥的那一次。
 
-对应[M0 十二样](../../architecture/rust-rewrite/m0-spikes.md)「同时要做的」第 3 件。
+对应[M0 十二样](../../architecture/history/rust-rewrite-m0-spikes.md)「同时要做的」第 3 件。
 
 ## 结果
 

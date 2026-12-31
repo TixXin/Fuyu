@@ -1,11 +1,71 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowDown, ArrowUp, Pin, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Pin, Plus } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import "./TodoProjects.css";
 import { isImeKey } from "../../../lib/imeKey";
 
 export const INBOX = "";
 const DRAG_THRESHOLD_PX = 6;
+
+function ProjectRenameInput({
+  initialValue,
+  label,
+  placeholder,
+  className,
+  onCommit,
+  onCancel,
+}: {
+  initialValue: string;
+  label: string;
+  placeholder: string;
+  className: string;
+  onCommit: (nextValue: string) => void;
+  onCancel: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const doneRef = useRef(false);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, []);
+
+  const finish = (commit: boolean, rawValue: string) => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    if (commit) onCommit(rawValue);
+    else onCancel();
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      className={className}
+      defaultValue={initialValue}
+      maxLength={20}
+      placeholder={placeholder}
+      aria-label={label}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onBlur={(event) => finish(true, event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (isImeKey(event)) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          finish(false, "");
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          finish(true, event.currentTarget.value);
+        }
+      }}
+    />
+  );
+}
 
 export function TodoProjectFilter({
   projects,
@@ -15,6 +75,7 @@ export function TodoProjectFilter({
   inbox = false,
   dragOverProject = null,
   onCreate,
+  onRenameProject,
   onReorderProject,
 }: {
   projects: readonly string[];
@@ -24,10 +85,12 @@ export function TodoProjectFilter({
   inbox?: boolean;
   dragOverProject?: string | null;
   onCreate?: (name: string) => string | undefined;
+  onRenameProject?: (oldName: string, newName: string) => string | undefined;
   onReorderProject?: (sourceName: string, targetName: string) => void;
 }) {
   const text = useTranslation().todoIsland;
   const [naming, setNaming] = useState(false);
+  const [renamingChip, setRenamingChip] = useState<string | null>(null);
   const [draggingChip, setDraggingChip] = useState<string | null>(null);
   const [dragOverChip, setDragOverChip] = useState<string | null>(null);
   const dragStartRef = useRef<{ name: string; x: number; y: number; active: boolean } | null>(null);
@@ -54,7 +117,7 @@ export function TodoProjectFilter({
   };
 
   const handleChipPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, project: string) => {
-    if (!onReorderProject || event.button !== 0) return;
+    if (!onReorderProject || event.button !== 0 || renamingChip === project) return;
     clearSuppressClick();
     dragStartRef.current = { name: project, x: event.clientX, y: event.clientY, active: false };
   };
@@ -102,11 +165,29 @@ export function TodoProjectFilter({
   };
 
   const chip = (project: string | null, label: string) => {
+    const isNamedProject = project !== null && project !== INBOX;
+    if (isNamedProject && renamingChip === project && onRenameProject) {
+      return (
+        <ProjectRenameInput
+          key={`r:${project}`}
+          initialValue={project}
+          label={text.renameProject(project)}
+          placeholder={text.renameProjectPlaceholder}
+          className="todo-project-filter__chip todo-project-filter__name"
+          onCommit={(nextValue) => {
+            setRenamingChip(null);
+            onRenameProject(project, nextValue);
+          }}
+          onCancel={() => setRenamingChip(null)}
+        />
+      );
+    }
     const isDropTarget = project !== null && dragOverProject === project;
-    const isPinned = project !== null && project !== INBOX && Boolean(pinnedProjects?.has(project));
-    const isDraggableProject = project !== null && project !== INBOX && Boolean(onReorderProject);
+    const isPinned = isNamedProject && Boolean(pinnedProjects?.has(project));
+    const isDraggableProject = isNamedProject && Boolean(onReorderProject);
     const isDragging = isDraggableProject && draggingChip === project;
     const isChipTarget = isDraggableProject && dragOverChip === project;
+    const canRename = isNamedProject && Boolean(onRenameProject);
     const className = [
       "todo-project-filter__chip",
       isDropTarget ? "todo-project-filter__chip--drop" : "",
@@ -126,6 +207,10 @@ export function TodoProjectFilter({
         onPointerMove={isDraggableProject ? handleChipPointerMove : undefined}
         onPointerUp={isDraggableProject ? (event) => endChipDrag(event, true) : undefined}
         onPointerCancel={isDraggableProject ? (event) => endChipDrag(event, false) : undefined}
+        onDoubleClick={canRename ? () => {
+          dragStartRef.current = null;
+          setRenamingChip(project);
+        } : undefined}
         onClick={() => {
           if (suppressClickRef.current) {
             clearSuppressClick();
@@ -182,6 +267,7 @@ export function TodoProjectHeading({
   canMoveUp = false,
   canMoveDown = false,
   onTogglePin,
+  onRenameProject,
   onMoveUp,
   onMoveDown,
 }: {
@@ -192,12 +278,18 @@ export function TodoProjectHeading({
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onTogglePin?: () => void;
+  onRenameProject?: (newName: string) => string | undefined;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
 }) {
   const text = useTranslation().todoIsland;
+  const [renaming, setRenaming] = useState(false);
+  useEffect(() => {
+    setRenaming(false);
+  }, [project]);
   const name = project ?? text.noProject;
-  const showActions = project !== null && Boolean(onTogglePin || onMoveUp || onMoveDown);
+  const canRename = project !== null && Boolean(onRenameProject);
+  const showActions = !renaming && project !== null && Boolean(canRename || onTogglePin || onMoveUp || onMoveDown);
   const className = [
     "todo-project-heading",
     pinned ? "todo-project-heading--pinned" : "",
@@ -211,10 +303,40 @@ export function TodoProjectHeading({
       aria-label={text.projectCount(name, open)}
       data-todo-project-drop={project ?? INBOX}
     >
-      <span className="todo-project-heading__name">{name}</span>
-      {open > 0 && <span className="todo-project-heading__count" aria-hidden="true">{open}</span>}
+      {renaming && project !== null && onRenameProject ? (
+        <ProjectRenameInput
+          initialValue={project}
+          label={text.renameProject(project)}
+          placeholder={text.renameProjectPlaceholder}
+          className="todo-project-heading__input"
+          onCommit={(nextValue) => {
+            setRenaming(false);
+            onRenameProject(nextValue);
+          }}
+          onCancel={() => setRenaming(false)}
+        />
+      ) : (
+        <span
+          className={canRename ? "todo-project-heading__name todo-project-heading__name--editable" : "todo-project-heading__name"}
+          onDoubleClick={canRename ? () => setRenaming(true) : undefined}
+        >
+          {name}
+        </span>
+      )}
+      {!renaming && open > 0 && <span className="todo-project-heading__count" aria-hidden="true">{open}</span>}
       {showActions && (
         <span className="todo-project-heading__actions">
+          {canRename && (
+            <button
+              className="todo-project-heading__action"
+              type="button"
+              aria-label={text.renameProject(name)}
+              title={text.renameProject(name)}
+              onClick={() => setRenaming(true)}
+            >
+              <Pencil size={12} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
           {onMoveUp && (
             <button
               className="todo-project-heading__action"

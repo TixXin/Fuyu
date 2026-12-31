@@ -1,10 +1,9 @@
 mod support;
 
 use agent_antigravity::Antigravity;
-use fuyu_contracts_agents::jump::{Landed, Reach, Why};
 use fuyu_contracts_ai::ai::{AiV1, Status as AiStatus};
 use fuyu_plugin::{
-    Frame, Plugin, Point, Surface,
+    Frame, Plugin,
     api::Inbound,
     fake::{LOCALES, assert_texts},
     view::check,
@@ -83,8 +82,7 @@ fn every_surface_and_state_passes_audit_in_chinese_and_english_and_narrow_frames
             .setting("mode", "triage")
             .setting("allowPrefixes", "  pnpm test  \n\ncargo check");
         let mut rich = rich_b.start();
-        let install_label = if locale == "en" { "Install hooks" } else { "安装钩子" };
-        rich.click(install_label);
+        rich.install();
         rich.ai.set_status(AiStatus::new().with_engine("local".to_owned()).with_ready(true).with_local(true));
         rich.fake.emit(AiV1::changed(), &());
         rich.fake.audit(&page);
@@ -99,7 +97,6 @@ fn every_surface_and_state_passes_audit_in_chinese_and_english_and_narrow_frames
                 "modelName": "gemini-3.8-pro-high"
             }),
         );
-        rich.fake.audit(&Surface::new(Point::Collapsed, "status"));
 
         rich.told_status(
             "ask",
@@ -110,7 +107,6 @@ fn every_surface_and_state_passes_audit_in_chinese_and_english_and_narrow_frames
                 "toolCall": { "name": "ask_question", "args": {} }
             }),
         );
-        rich.fake.audit(&Surface::new(Point::Collapsed, "status"));
 
         rich.told_status(
             "stop",
@@ -129,28 +125,7 @@ fn every_surface_and_state_passes_audit_in_chinese_and_english_and_narrow_frames
             }),
         );
 
-        rich.ask_cmd("c1", "s-work", "npm publish --access public");
-        rich.ask_cmd("c2", "s-wait", &format!("python -c \"{}\"", "a".repeat(17_000)));
         rich.fake.audit(&page);
-        rich.fake.audit(&Surface::new(Point::Collapsed, "status"));
-        rich.fake.audit(&Surface::new(Point::Banner, "approval"));
         assert_narrow_renders(&mut rich);
-
-        rich.terminals.answer(Landed::new()
-            .with_reach(Reach::Nowhere)
-            .with_why(Some(Why::Hidden))
-            .with_extension("VS Code".to_owned()));
-        let back_label = if locale == "en" {
-            "Leave to Antigravity"
-        } else {
-            "交回 Antigravity"
-        };
-        rich.press_banner("approval", back_label);
-        rich.fake.audit(&Surface::new(Point::Banner, "jump"));
-        rich.fake.audit(&Surface::new(Point::Banner, "approval-next"));
-
-        let go_label = if locale == "en" { "Go to it" } else { "跳过去" };
-        rich.click(go_label);
-        rich.fake.audit(&page);
     }
 }

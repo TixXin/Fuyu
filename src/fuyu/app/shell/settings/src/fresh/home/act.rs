@@ -231,40 +231,6 @@ impl FreshSettings {
         }
     }
 
-    pub(in crate::fresh) fn replay_in_tour(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
-        let mut acts = self.touring_acts();
-        if let Some(i) = acts.iter().position(|a| *a == act) {
-            acts.rotate_left(i);
-        } else {
-            acts.insert(0, act);
-        }
-        self.play_all(acts, true, window, cx);
-    }
-
-    pub(in crate::fresh) fn playing_now(&self) -> Option<(Act, bool)> {
-        self.stage.acting.as_ref().map(|a| (a.act, a.paused))
-    }
-
-    pub(in crate::fresh) fn pause_demo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(acting) = &mut self.stage.acting else { return };
-        if acting.paused {
-            let act = acting.act;
-            if acting.is_tour {
-                let mut acts = self.touring_acts();
-                if let Some(i) = acts.iter().position(|a| *a == act) {
-                    acts.rotate_left(i);
-                }
-                self.play_all(acts, true, window, cx);
-            } else {
-                self.act_again(act, window, cx);
-            }
-        } else {
-            acting.paused = true;
-            acting._playing = Task::ready(());
-            cx.notify();
-        }
-    }
-
     pub(in crate::fresh) fn stop_sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.stage.acting.as_ref().is_some_and(|a| matches!(a.act, Act::Sample(..))) {
             self.end_act(window, cx);
@@ -297,6 +263,10 @@ impl FreshSettings {
     fn start_act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_replay();
         self.play_all(vec![act], false, window, cx);
+    }
+
+    pub(in crate::fresh) fn playing_now(&self) -> Option<(Act, bool)> {
+        self.stage.acting.as_ref().map(|a| (a.act, a.paused))
     }
 
     fn play_all(&mut self, acts: Vec<Act>, is_tour: bool, window: &mut Window, cx: &mut Context<Self>) {

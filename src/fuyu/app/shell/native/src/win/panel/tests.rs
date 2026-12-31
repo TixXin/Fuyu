@@ -91,8 +91,8 @@ fn the_window_is_cut_to_the_outline_and_the_gaps_let_clicks_through() {
     let window = Window::open();
     let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
     let scale = panel.scale();
-    let bar = Outline { left: 20.0 / scale, width: 100.0 / scale, height: 30.0 / scale, bottom_radius: 15.0 / scale, ..Outline::default() };
-    panel.outline(&[bar, Outline { top: 50.0 / scale, height: 10.0 / scale, bottom_radius: 0.0, ..bar }]);
+    let bar = Outline { left: 20.0 / scale, width: 100.0 / scale, height: 30.0 / scale, radii: [0.0, 0.0, 15.0 / scale, 15.0 / scale], ..Outline::default() };
+    panel.outline(&[bar, Outline { top: 50.0 / scale, height: 10.0 / scale, radii: [0.0; 4], ..bar }]);
     assert!(window.cut_at(21, 0) && window.cut_at(118, 0) && window.cut_at(70, 55));
     assert!(!window.cut_at(18, 0) && !window.cut_at(21, 28) && !window.cut_at(70, 40));
     panel.outline(&[]);

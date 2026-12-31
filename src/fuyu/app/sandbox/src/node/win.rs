@@ -27,12 +27,17 @@ use windows_sys::Win32::{
     },
 };
 
+const POOL: &str = "UV_THREADPOOL_SIZE";
+
 pub(super) fn executable(path: &Path) -> bool {
     path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
 }
 
 pub(super) fn prepare(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+    if std::env::var_os(POOL).is_none() {
+        command.env(POOL, "2");
+    }
 }
 
 pub(super) fn working_dir(root: &Path) -> io::Result<PathBuf> {
@@ -97,4 +102,20 @@ fn resume(pid: u32) -> io::Result<()> {
         more = unsafe { Thread32Next(list.as_raw_handle(), &mut item) };
     }
     Err(Error::other("cannot find the Node startup thread"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+
+    use super::*;
+
+    #[test]
+    fn node_gets_two_pool_threads_unless_the_user_chose_a_number() {
+        let mut command = Command::new("node");
+        prepare(&mut command);
+        let given = command.get_envs().find(|(name, _)| *name == POOL).and_then(|(_, value)| value);
+        let chosen = std::env::var_os(POOL).is_some();
+        assert_eq!(given, (!chosen).then_some(OsStr::new("2")));
+    }
 }

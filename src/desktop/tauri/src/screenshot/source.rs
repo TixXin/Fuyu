@@ -28,11 +28,13 @@ pub(crate) struct Source {
 }
 
 fn clipped(text: &str) -> Option<String> {
+    let text = text.replace('\0', "");
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     (!text.is_empty()).then(|| text.chars().take(MAX_CHARS).collect())
 }
 
 fn web_address(text: &str) -> Option<String> {
+    let text = text.replace('\0', "");
     let text = text.trim();
     if text.is_empty() || text.contains(char::is_whitespace) || text.chars().count() > MAX_CHARS * 4 {
         return None;

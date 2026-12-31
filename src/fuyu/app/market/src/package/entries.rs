@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::io::{self, Read, Write};
 
 use flate2::{Crc, read::DeflateDecoder};
 
@@ -11,6 +11,7 @@ const END_64: u32 = 0x0706_4b50;
 const AFTER: u32 = 0x0807_4b50;
 const END_SIZE: usize = 22;
 const COMMENT_MOST: usize = 0xffff;
+const PIECE: usize = 64 << 10;
 const LOCKED: u16 = 1 | 1 << 6 | 1 << 13;
 const UTF8: u16 = 1 << 11;
 const SIZES_AFTER: u16 = 1 << 3;
@@ -129,27 +130,36 @@ impl<'a> Archive<'a> {
         Ok(Self { bytes, entries })
     }
 
-    pub fn content(&self, entry: &Entry) -> Result<Vec<u8>, Refused> {
+    pub fn pour<E: From<Refused> + From<io::Error>>(
+        &self,
+        entry: &Entry,
+        into: &mut impl Write,
+    ) -> Result<(), E> {
         let packed = &self.bytes[entry.data.clone()];
-        let size = entry.size as usize;
-        let content = if entry.method == 0 {
-            packed.to_vec()
+        let size = u64::from(entry.size);
+        let unpacked: Box<dyn Read + '_> = if entry.method == 0 {
+            Box::new(packed)
         } else {
-            let mut content = Vec::new();
-            let mut unpacked = DeflateDecoder::new(packed).take(u64::from(entry.size) + 1);
-            unpacked
-                .read_to_end(&mut content)
-                .map_err(|_| Refused::Damaged("a file cannot be unpacked"))?;
-            content
+            Box::new(DeflateDecoder::new(packed))
         };
-        let mut crc = Crc::new();
-        crc.update(&content);
-        if content.len() != size || crc.sum() != entry.crc {
-            return Err(Refused::Damaged(
-                "a file is not what the package says it is",
-            ));
+        let mut unpacked = unpacked.take(size + 1);
+        let (mut crc, mut length) = (Crc::new(), 0);
+        let mut piece = vec![0; PIECE];
+        loop {
+            let read = unpacked
+                .read(&mut piece)
+                .map_err(|_| Refused::Damaged("a file cannot be unpacked"))?;
+            if read == 0 {
+                break;
+            }
+            crc.update(&piece[..read]);
+            length += read as u64;
+            into.write_all(&piece[..read])?;
         }
-        Ok(content)
+        if length != size || crc.sum() != entry.crc {
+            return Err(Refused::Damaged("a file is not what the package says it is").into());
+        }
+        Ok(())
     }
 }
 

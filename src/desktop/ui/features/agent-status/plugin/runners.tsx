@@ -14,7 +14,9 @@ import { useFullscreenAgentAlerts } from "../useFullscreenAgentAlerts";
 import { useAgentIndicator } from "../useAgentIndicator";
 import { useIslandAgentAlerts } from "../useIslandAgentAlerts";
 import { useIslandAgents } from "../useIslandAgents";
-import { useWorkbuddyBalance } from "../credits/useWorkbuddyBalance";
+import { useWorkbuddyBalance, useWorkbuddyReread } from "../credits/useWorkbuddyBalance";
+import { readsBalance } from "../../../lib/agent-usage/balance";
+import { useBuiltinConfig } from "../../plugin-kernel/useBuiltinPlugins";
 import { useNextWaitingJump } from "../useNextWaitingJump";
 import { useOfficialResetFeed } from "../reset-feed/useOfficialResetFeed";
 import { demoAgentSessions } from "./demo";
@@ -65,7 +67,10 @@ function AgentRunner({ mode, quiet, page, settings, setSettings, features, demo,
     collapseIsland,
     host,
   });
-  const agentUsages = useWorkbuddyBalance(readUsages, settings, { mode, page, alertPopup });
+  const balancedUsages = useWorkbuddyBalance(readUsages, settings, { mode, page, alertPopup });
+  const balanceAllowed = readsBalance(useBuiltinConfig("claude-usage"));
+  const { usages: agentUsages, refresh: refreshWorkbuddy, refreshing: refreshingWorkbuddy } = useWorkbuddyReread(balancedUsages, balanceAllowed);
+  const onRefreshWorkbuddy = useCallback(() => { void refreshWorkbuddy(); }, [refreshWorkbuddy]);
   const hasPendingApproval = approvals.current !== null && !approvals.receipt;
   const pendingApprovalCount = hasPendingApproval ? 1 + approvals.queued : 0;
   const badgeCount = Math.max(activeAgentSessionCount, pendingApprovalCount);
@@ -78,8 +83,8 @@ function AgentRunner({ mode, quiet, page, settings, setSettings, features, demo,
   useIslandAction(OPEN_BALANCE_SETTINGS_ACTION, features.agents ? () => openSettings("agentRings") : null);
   useEffect(() => announceAgentsChanged(feed), [feed]);
   agentPage.useProvide(useMemo(
-    () => ({ sessions: listedAgentSessions, unseen: unseenAgentSessions, removal: agentRemoval, usages: agentUsages, officialResetFeed, alerted: alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals }),
-    [listedAgentSessions, unseenAgentSessions, agentRemoval, agentUsages, officialResetFeed, alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals],
+    () => ({ sessions: listedAgentSessions, unseen: unseenAgentSessions, removal: agentRemoval, usages: agentUsages, refreshWorkbuddy: onRefreshWorkbuddy, refreshingWorkbuddy, officialResetFeed, alerted: alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals }),
+    [listedAgentSessions, unseenAgentSessions, agentRemoval, agentUsages, onRefreshWorkbuddy, refreshingWorkbuddy, officialResetFeed, alertedSession, alertedStack, recentNotices, recallRecent, dismissRecent, clearRecent, approvals],
   ));
   const arrangeChange = useCallback<AgentArrange["onChange"]>((patch) => setSettings((current) => ({ ...current, ...patch })), [setSettings]);
   agentArrange.useProvide(useMemo(() => ({ view: settings.agentSessionView, sort: settings.agentSessionSort, group: settings.agentSessionGroup, onChange: arrangeChange }), [settings.agentSessionView, settings.agentSessionSort, settings.agentSessionGroup, arrangeChange]));

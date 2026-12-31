@@ -30,7 +30,7 @@ pub(crate) use look_edit::side as side_edit;
 pub use notice_edit::{NoticeReceipt, NoticeSeconds, NoticeSnapshot, NoticeSourceState};
 pub use secrets::{PluginSecrets, SecretError};
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{collections::HashSet, sync::{Arc, Mutex, PoisonError}};
 
 use app_kernel::{Kernel, Plugin, Preferences, Status};
 use app_shell_core::arbiter::{attention::Demotion, notices::{DEMOTIONS, NOTICES}};
@@ -201,8 +201,9 @@ fn named(id: &str) -> Words {
     Words::new(id.to_owned(), id.to_owned())
 }
 
-fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool) -> Card {
+fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet<Arc<str>>) -> Card {
     let manifest = plugin.manifest.as_deref();
+    let part_of = manifest.and_then(|manifest| manifest.part_of()).map(str::to_owned);
     Card {
         runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
@@ -210,6 +211,8 @@ fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool) -> Card {
         icon: manifest.and_then(|manifest| art.icon(&plugin, manifest)),
         categories: manifest.map_or_else(Vec::new, |manifest| manifest.categories.clone()),
         settings,
+        head_off: part_of.as_deref().is_some_and(|head| !on.contains(head)),
+        part_of,
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),

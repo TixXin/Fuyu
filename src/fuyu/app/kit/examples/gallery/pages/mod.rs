@@ -26,6 +26,7 @@ mod look_card;
 pub use list::clip;
 mod markdown;
 mod metric;
+mod peek;
 mod popover;
 mod preview;
 mod progress;
@@ -117,6 +118,7 @@ pub const ALL: &[Page] = &[
     page("side_nav", side_nav::states, &["tab", "down"]),
     page("side_shell", side_shell::states, &[]),
     page("metric", metric::states, &[]),
+    page("peek", peek::states, &[]),
     page("preview", preview::states, &[]),
     page("form_picks", form::picks, &["tab"]),
     page("form_tables", form::tables, &[]),

@@ -118,7 +118,11 @@ export function MusicPlayerPanel({
   const hasCustomLyricsView = lyricsTaskbar || lyricsCoverColor || lyricsIntro !== "todo" || !lyricsOnIsland || !lyricsKaraoke;
 
   return (
-    <section className={mediaState.available ? "music-player" : "music-player music-player--empty"} aria-label={t.music.playerLabel}>
+    <section
+      className={mediaState.available ? "music-player" : "music-player music-player--empty"}
+      aria-label={t.music.playerLabel}
+      onClick={(event) => event.stopPropagation()}
+    >
       <header className="music-player__head">
         <div className="music-player__artwork" aria-hidden="true">
           {mediaState.thumbnail ? <img src={mediaState.thumbnail} alt="" draggable={false} /> : <Music2 size={24} strokeWidth={1.7} />}

@@ -325,16 +325,18 @@ impl Clipboard {
             kept.purge(shared.clock.wall_ms());
             kept.get(seq)
         };
-        let entry = found.ok_or_else(|| Error::not_found("that change is no longer kept"))?;
+        let entry = found
+            .and_then(|slot| slot.entry())
+            .ok_or_else(|| Error::not_found("that change is no longer kept"))?;
         let wants = |kind| kinds.is_empty() || kinds.contains(&kind);
         let chosen = Entry {
-            stamp: entry.stamp.clone(),
+            stamp: entry.stamp,
             private: entry.private,
-            text: entry.text.clone().filter(|_| wants(Kind::Text)),
-            html: entry.html.clone().filter(|_| wants(Kind::Html)),
-            png: entry.png.clone().filter(|_| wants(Kind::Image)),
+            text: entry.text.filter(|_| wants(Kind::Text)),
+            html: entry.html.filter(|_| wants(Kind::Html)),
+            png: entry.png.filter(|_| wants(Kind::Image)),
             files: if wants(Kind::Files) {
-                entry.files.clone()
+                entry.files
             } else {
                 Vec::new()
             },

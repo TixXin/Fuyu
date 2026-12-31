@@ -88,6 +88,10 @@ impl Page {
         self.tallest = tallest;
     }
 
+    pub fn has_tree(&self) -> bool {
+        self.tree.is_some()
+    }
+
     pub fn set(&mut self, tree: Node, window: &mut Window, cx: &mut Context<Self>) {
         if !self.shared.still {
             self.shared.resolved.take();

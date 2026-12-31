@@ -1,6 +1,6 @@
 # 真机实测交给 AI：分组与执行方案
 
-> 日期：2026-11-27。起因：用户定了「不管是什么测试都完全交给 AI 来做」。`pnpm tasks` 里「需要你本人」的 43 条改由 AI 在两台真机上做，结果写回各任务文件。相关：[roadmap-plan.md](../../architecture/roadmap-plan.md) 阶段 0。
+> 日期：2026-11-27。起因：用户定了「不管是什么测试都完全交给 AI 来做」。`pnpm tasks` 里「需要你本人」的 43 条改由 AI 在两台真机上做，结果写回各任务文件。相关：[roadmap-plan.md](../../architecture/history/roadmap-plan.md) 阶段 0。
 
 ## 两台机器怎么操作
 

@@ -301,10 +301,10 @@ Open Label preview from the plugin list in the settings window. Edit the text in
 ```
 
 - 只加 `points` 时，设置窗自动补一个 `id` 和 `view_id` 都为 `sample` 的 `view` 块。仍要写 `view` 回调。Node 插件始终写 `"runtime": "node"`。
-- 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
+- 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，超出的部分在框里滚动。`view` 不写就按内容高，插件读到的框高是 160；`preview` 不写是 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
 - 要显示普通表单里正在改的文字，用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也能用 `watch` 跟踪变化，但没有文字替换。
 
-A point alone gives you a `view` block with both ids set to `sample`. Provide a `view` callback and keep `"runtime": "node"`. Set `section` to a group id and `order` to an integer (ascending, default 0). Height is 80–360 logical pixels, default 160. Optional `fallback` needs both languages. Both kinds can watch local non-password keys. Only `preview` substitutes draft text.
+A point alone gives you a `view` block with both ids set to `sample`. Provide a `view` callback and keep `"runtime": "node"`. Set `section` to a group id and `order` to an integer (ascending, default 0). Height is 80–360 logical pixels and taller content scrolls. A `view` without it grows to its content (the frame height it reads is 160); a `preview` without it is 160. Optional `fallback` needs both languages. Both kinds can watch local non-password keys. Only `preview` substitutes draft text.
 
 #### 画面、输入和离页 / View, input and cleanup
 
@@ -389,6 +389,20 @@ Return up to 60 rows in `[from, to)`, in order. Use `onlyRowsChanged` for row co
 
 Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up to four distinct settings points. Use each local point at most once. Avoid collisions with setting keys and implicit blocks. Check visibility conditions, plugin status and tree validation before retrying. Windows and macOS share this API. Verify native behavior and hot reload separately from the offscreen example.
 
+### 滑条松手 / Slider release
+
+没绑通道的滑条只用 `on`：默认停下来交一次，`act` 里读 `cx.value`。要边拖边响应，又要知道松手那一下，就给滑条写 `bind: '名字'`，用 `cx.livePut(名字, 递增的 seq, 值)` 送当前值（没送过值的滑条拖不动），再实现 `drive`。`finalValue` 是 `true` 的那次就是松手；只有这次做完会重画和存状态。松手时 `on` 不是 `""` 的话还会再交一次。
+
+A bound slider calls `drive` while it moves, and once with `finalValue` set to `true` on release. Push a value with `cx.livePut` first, or the slider cannot be dragged.
+
+```js
+start(state, cx) { cx.livePut('level', 1n, state.level) },
+view: state => view.slider({ name: 'Level', min: 0, max: 100, step: 1, value: state.level, bind: 'level', on: '' }),
+drive(state, name, value, finalValue) {
+  if (name === 'level' && finalValue) state.level = value
+}
+```
+
 ## 3. 调用和订阅 / Calls and subscriptions
 
 打包时从源码认出 `cx.service`、`cx.watch` 和 `cx.patchSettings` 用到的服务，补进打包的清单。手写的保留，只补不删。服务名是运行时拼出来的，或订阅写在依赖包里，就要自己写进 `fuyu.uses`。主程序拒绝调用和订阅清单外的服务，错误码是 `undeclared`，说明里写着该补哪个名字。自己 `provides` 的服务、`own-settings/v1` 和 `services/v1` 不用声明。这不是权限，没有弹窗。
@@ -472,7 +486,7 @@ cx.run(cx.service(TranscriptV1).tool_output({ ...key, callId: 'call-1', maxBytes
 
 ### 计时、番茄钟、倒数日与世界时钟 / Timers, pomodoro, countdowns and world clocks
 
-从 `@fuyu-app/plugin` 导入 `TimersV1`（`timers/v1`）、`PomodoroV1`（`pomodoro/v1`）、`CountdownsV1`（`countdowns/v1`）、`WorldClocksV1`（`world-clocks/v1`），按需写进 `fuyu.uses`。Windows 和 macOS 完全一致，没有不支持的平台；运行期需启用对应的提供方插件，未装或未启用时回 `not-ready`。
+从 `@fuyu-app/plugin` 导入 `TimersV1`（`timers/v1`）、`PomodoroV1`（`pomodoro/v1`）、`CountdownsV1`（`countdowns/v1`）、`WorldClocksV1`（`world-clocks/v1`），按需写进 `fuyu.uses`。Windows 和 macOS 完全一致，没有不支持的平台；运行期需启用对应的提供方插件，未装或未启用时回 `not-ready`。**目前还没有任何插件提供这四个服务**：可以照着写代码和测试，装到主程序里调用只会一直回 `not-ready`。
 
 - **共享计时 `TimersV1`**：`list()`、`start({ kind: 'countdown', durationMs: 1500000n, hidden: true })`（秒表传 `{ kind: 'stopwatch' }`）、`pause({ id })`、`resume({ id })`、`extend({ id, byMs })`、`remove({ id })`、`dismiss_ringing()`、`adopt({ timers })`，事件 `TimersV1.events.changed` 与 `TimersV1.events.due`。毫秒和时间戳都是 `bigint`。最多 12 条（超限回 `limit`），时长 1 秒到 24 小时（越界回 `bad-duration`）；插件只能操作自己建的计时，动别人的回 `not-found`（`remove` 回 `false`）。
 - **只读聚合 `PomodoroV1`、`CountdownsV1`、`WorldClocksV1`**：分别调 `status()` / `today()`、`list()` / `primary()`、`cities()` / `focused()`，并订阅各自的 `events.changed`（状态、日期或城市变化时才推，不每秒广播）。测试用 `host.serve(PomodoroV1, { status: () => snap, today: () => day })` 等模拟调用，用 `host.emit(PomodoroV1.events.changed, snap)` 推事件。

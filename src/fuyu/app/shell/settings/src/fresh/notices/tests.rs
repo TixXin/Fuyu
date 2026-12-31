@@ -160,6 +160,32 @@ fn only_a_reload_is_available_without_a_readable_snapshot() {
 }
 
 #[gpui::test]
+fn a_saved_pause_changed_from_the_island_is_not_reported_as_a_failed_save(cx: &mut TestAppContext) {
+    let home = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(home.path().join("settings.json")).0;
+    let source = Arc::new(Desk::new(kept.clone()));
+    let opened = OpenFresh { source: source.clone(), kept, island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| view.go(NOTICES.into(), window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        view.notice_event(&FormEvent::Change { key: PAUSED.into(), value: Value::Flag(true) }, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(source.notices().0.paused);
+
+    source.toggle_notices().unwrap();
+    view.update_in(cx, |view, _, cx| view.reload(cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, _, cx| {
+        assert!(!view.notices.attempts.contains_key(PAUSED));
+        assert_eq!(view.form.read(cx).value(PAUSED), Some(Value::Flag(false)));
+    });
+}
+
+#[gpui::test]
 fn a_failed_pause_survives_navigation_and_only_retries_on_request(cx: &mut TestAppContext) {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("settings.json");
@@ -575,6 +601,6 @@ fn notice_undo_history_is_capped_at_most_and_source_titles_are_localized() {
         ..Snapshot::default()
     };
     let target = Setting::Source(("@north/clock".into(), "ring".into()), Some(true));
-    assert_eq!(target.title(&snapshot, &raw, Lang::Zh).as_ref(), "闹铃");
-    assert_eq!(target.title(&snapshot, &raw, Lang::En).as_ref(), "Alarm");
+    assert_eq!(target.title(&snapshot, &raw, Lang::Zh).as_ref(), "时钟 · 闹铃");
+    assert_eq!(target.title(&snapshot, &raw, Lang::En).as_ref(), "Clock · Alarm");
 }

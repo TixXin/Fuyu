@@ -15,9 +15,9 @@ export declare const ControlV1: Service<"agents.control/v1",
   {  },
   {  }>
 export declare const HarnessV1: Service<"agents.harness/v1",
-  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
-  {  },
-  { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; wanted: Signal<null, null, "event"> }>
+  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false>; describe: Method<import('./contracts.js').AgentsHarnessAbout, null, false> },
+  { rules: Signal<null, import('./contracts.js').AgentsHarnessRules, "state"> },
+  { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; setup: Signal<null, import('./contracts.js').AgentsHarnessSetup, "event">; wanted: Signal<null, null, "event"> }>
 export declare const TerminalsV1: Service<"terminals/v1",
   { jump: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLanded, false>; in_front: Method<import('./contracts.js').AgentsJumpSessions, Array<string>, false>; line: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLine, false>; type_words: Method<import('./contracts.js').AgentsJumpWords, import('./contracts.js').AgentsJumpWire | null, false>; escape: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpWire | null, false> },
   {  },
@@ -343,7 +343,7 @@ export declare const TlsV1: Service<"tls/v1",
   {  },
   {  }>
 export declare const RelayV1: Service<"relay/v1",
-  { listen: Method<import('./system.js').RelayListen, null, false>; pending: Method<null, Array<import('./system.js').RelayAsked>, false>; respond: Method<import('./system.js').RelayRespond, null, false>; hook_line: Method<import('./system.js').RelayHookLine, import('./system.js').RelayHookCommand, false>; program: Method<null, import('./system.js').RelayProgram, false>; vouch: Method<import('./system.js').RelayVouch, boolean, false>; holds: Method<import('./system.js').RelayVouch, boolean, false>; phones: Method<Array<import('./system.js').RelayPhone>, null, false>; number: Method<import('./system.js').RelayShown, bigint, false>; is_phone: Method<null, boolean, false>; by_phone: Method<import('./system.js').RelayShown, string, false> },
+  { listen: Method<import('./system.js').RelayListen, null, false>; pending: Method<null, Array<import('./system.js').RelayAsked>, false>; respond: Method<import('./system.js').RelayRespond, null, false>; hook_line: Method<import('./system.js').RelayHookLine, import('./system.js').RelayHookCommand, false>; program: Method<null, import('./system.js').RelayProgram, false>; vouch: Method<import('./system.js').RelayVouch, boolean, false>; holds: Method<import('./system.js').RelayVouch, boolean, false>; phones: Method<Array<import('./system.js').RelayPhone>, null, false>; number: Method<import('./system.js').RelayShown, bigint, false>; is_phone: Method<null, boolean, false>; by_phone: Method<import('./system.js').RelayShown, string, false>; by_press: Method<import('./system.js').RelayShown, null, false> },
   {  },
   { asked: Signal<null, import('./system.js').RelayAsked, "event">; told: Signal<null, import('./system.js').RelayTold, "event">; gone: Signal<null, import('./system.js').RelayGone, "event">; holders: Signal<null, null, "event"> }>
 export declare const AudioV1: Service<"audio/v1",

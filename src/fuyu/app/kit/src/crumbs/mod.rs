@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, Cut, Lettered, Ring}, theme::{Size, Theme, lively, unit}, tween::Tween};
+use crate::{reach::Reached, control::{Choose, Cut, Lettered, Ring}, theme::{Size, Theme, lively, unit}, tween::Tween};
 
 const WIDEST: f32 = 180.0;
 const COMING: f32 = 8.0;
@@ -79,7 +79,7 @@ impl RenderOnce for Crumbs {
                         .cursor_pointer()
                         .text_color(colors.dim)
                         .hover(move |style| style.bg(colors.hover).text_color(colors.text))
-                        .when_some(pick, |made, pick| made.on_click(move |_, window, cx| pick(crumb.clone(), window, cx)))
+                        .when_some(pick, |made, pick| made.on_activate(move |_, window, cx| pick(crumb.clone(), window, cx)))
                 };
                 div()
                     .relative()

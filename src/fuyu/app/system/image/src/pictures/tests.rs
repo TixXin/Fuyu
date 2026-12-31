@@ -20,7 +20,9 @@ use fuyu_system_image::{
         Run, Step, Stitch, Thumbnail, Turn,
     },
 };
-use image::{Rgba, RgbaImage};
+use image::{
+    DynamicImage, ExtendedColorType, ImageEncoder, Rgba, RgbaImage, codecs::png::PngEncoder,
+};
 
 use super::{Pictures, encode::encode};
 use crate::load::{Loader, decode};
@@ -161,6 +163,23 @@ fn a_frame_is_round_corners_padding_shadow_and_background() {
     );
     assert_eq!(gradient.get_pixel(0, 0).0, [0, 0, 0, 255]);
     assert_eq!(gradient.get_pixel(9, 9).0, [180, 180, 180, 255]);
+}
+
+#[test]
+fn each_layer_of_a_shadow_darkens_what_is_left() {
+    let desk = desk();
+    let mut dot = RgbaImage::new(3, 1);
+    dot.put_pixel(0, 0, Rgba(RED));
+    let layer = |x| Layer::new().with_blur(0).with_x(x).with_y(0).with_opacity(0.5);
+    let shadow = |layers| desk.run(inline(&dot), vec![Step::Shadow(layers)]);
+    let row = |out: &RgbaImage| [0, 1, 2].map(|x| out.get_pixel(x, 0).0);
+    assert_eq!(shadow(Vec::new()), dot);
+    let once = shadow(vec![layer(1)]);
+    assert_eq!(row(&once), [RED, [0, 0, 0, 128], [0; 4]]);
+    let twice = shadow(vec![layer(1), layer(1)]);
+    assert_eq!(row(&twice), [RED, [0, 0, 0, 191], [0; 4]]);
+    let apart = shadow(vec![layer(1), layer(2)]);
+    assert_eq!(row(&apart), [RED, [0, 0, 0, 128], [0, 0, 0, 128]]);
 }
 
 #[test]
@@ -385,6 +404,49 @@ fn a_thumbnail_fits_its_side_never_grows_and_follows_the_file() {
         desk.pictures.thumbnail("a", zero).unwrap_err().code,
         Code::Invalid
     );
+}
+
+#[test]
+fn a_thumbnail_written_to_a_file_is_not_held() {
+    let desk = desk();
+    let source = desk.dir.join("in.png");
+    fs::write(&source, png(&two_halves(40, 20))).unwrap();
+    let make = |output| {
+        let request = Thumbnail::new(Source::Path(to_slash(&source)), 10).with_output(output);
+        let made = desk.pictures.thumbnail("a", request).unwrap();
+        assert_eq!((made.width, made.height), (10, 5));
+        desk.pictures.cache.lock().unwrap().held.len()
+    };
+    assert_eq!(make(Output::File("small.png".into())), 0);
+    assert_eq!(make(Output::Inline), 1);
+}
+
+#[test]
+fn a_thumbnail_of_a_photo_taken_sideways_stands_upright() {
+    let desk = desk();
+    let lying = DynamicImage::ImageRgba8(two_halves(200, 100)).into_rgb8();
+    let quarter_turn = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0";
+    let mut photo = Vec::new();
+    let mut encoder = PngEncoder::new(&mut photo);
+    encoder.set_exif_metadata(quarter_turn.to_vec()).unwrap();
+    encoder.write_image(&lying, 200, 100, ExtendedColorType::Rgb8).unwrap();
+    let request = Thumbnail::new(Source::Bytes(Bytes(photo)), 50).with_output(Output::Inline);
+    let made = desk.pictures.thumbnail("a", request).unwrap();
+    assert_eq!((made.width, made.height), (25, 50));
+    let small = read(made.bytes.unwrap().0);
+    assert_eq!(small.get_pixel(12, 5).0, RED);
+    assert_eq!(small.get_pixel(12, 45).0, BLUE);
+}
+
+#[test]
+fn a_picture_with_deep_colours_shrinks_to_one_dot() {
+    let desk = desk();
+    let white = vec![u8::MAX; 300 * 300 * 2];
+    let mut deep = Vec::new();
+    PngEncoder::new(&mut deep).write_image(&white, 300, 300, ExtendedColorType::L16).unwrap();
+    let request = Thumbnail::new(Source::Bytes(Bytes(deep)), 1).with_output(Output::Inline);
+    let made = desk.pictures.thumbnail("a", request).unwrap();
+    assert_eq!(read(made.bytes.unwrap().0), RgbaImage::from_pixel(1, 1, Rgba([255; 4])));
 }
 
 #[cfg(windows)]

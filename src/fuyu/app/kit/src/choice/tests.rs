@@ -73,3 +73,20 @@ fn a_blocked_one_says_so(cx: &mut TestAppContext) {
     assert!(cx.need(Role::RadioGroup, "挑").is_disabled());
     assert!(cx.need(Role::RadioButton, "甲").is_disabled());
 }
+
+#[gpui::test]
+fn choices_under_a_focused_page_do_not_claim_its_focus(cx: &mut TestAppContext) {
+    let page = cx.update(|cx| cx.focus_handle());
+    let given = page.clone();
+    let cx = show(cx, move |_, _| {
+        div()
+            .id("page")
+            .role(Role::Group)
+            .track_focus(&given)
+            .child(Choice::new("first", "第一组", three()).picked(["a"]))
+            .child(Choice::new("second", "第二组", three()).picked(["b"]))
+    });
+    cx.update(|window, cx| window.focus(&page, cx));
+    cx.redraw();
+    cx.need(Role::RadioGroup, "第二组");
+}

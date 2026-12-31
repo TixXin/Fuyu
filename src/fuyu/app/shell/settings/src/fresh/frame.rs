@@ -12,6 +12,9 @@ use gpui::{
 use super::{FreshSettings, body, keys, pages, panels::Panels, undo};
 use crate::{CloseWindow, MinimizeWindow, Word, ZoomWindow};
 
+#[cfg(target_os = "macos")]
+const AT_REST: std::time::Duration = std::time::Duration::from_secs(2);
+
 impl FreshSettings {
     fn page(&mut self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let lang = theme.lang;
@@ -50,7 +53,9 @@ impl FreshSettings {
                     .children(card.map(|card| Stack::new("head").fill(Fill::Card).padded(Size::L).child(self.plugin_head(card, lang, cx))))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .children(card.and_then(|card| Self::plugin_off(card, theme)).filter(|_| !self.bare))
+                    .children(card.and_then(|card| self.head_link(&card.plugin, card.part_of.as_deref(), theme, cx)))
                     .children(settings)
+                    .children(card.and_then(|card| self.family(&card.plugin, theme, cx)))
                     .children(self.plugin_beside())
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             );
@@ -74,10 +79,6 @@ impl FreshSettings {
 
     fn sheet(&mut self, problem: Option<Stateful<Div>>, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let is_tab = pages::is_tab(&self.at);
-        if self.comparing != self.stage.compare {
-            self.comparing = self.stage.compare;
-            self.preview_corner(cx);
-        }
         let theme_feedback = if is_tab && self.loaded { self.theme_feedback(theme, cx) } else { None };
         let mut content = self.page(theme, window, cx);
         if !is_tab {
@@ -89,8 +90,21 @@ impl FreshSettings {
     }
 }
 
+#[cfg(target_os = "macos")]
+impl FreshSettings {
+    fn give_back_canvases_at_rest(&mut self, window: &Window, cx: &Context<Self>) {
+        let window = window.window_handle();
+        self.resting = Some(cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(AT_REST).await;
+            drop(window.update(cx, |_, window, _| app_shell_native::give_back_canvases(window)));
+        }));
+    }
+}
+
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        self.give_back_canvases_at_rest(window, cx);
         let theme = Theme::of(cx);
         self.prepare_restoration(theme.lang, window, cx);
         if self.panels.speak(window, cx) {

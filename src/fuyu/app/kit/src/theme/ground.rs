@@ -76,10 +76,6 @@ impl Theme {
         Self { colors: self.colors.between(&other.colors, part), ..nearer.clone() }
     }
 
-    pub fn on_glass(&self) -> Option<Self> {
-        (self.look == Look::Light && !self.contrast).then(|| Self { colors: self.colors.on_glass(), ..self.clone() })
-    }
-
     pub fn glass_bed(&self) -> Hsla {
         if self.look == Look::Dark { white().opacity(0.022) } else { black().opacity(0.03) }
     }

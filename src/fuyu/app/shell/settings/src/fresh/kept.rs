@@ -34,7 +34,8 @@ pub(super) fn providers(before: Option<PluginStates>, after: Option<PluginStates
         let id = &card.plugin;
         let (Some(PluginRecord::Installed(first)), Some(PluginRecord::Installed(last))) =
             (before.get(id), after.get(id)) else { return None };
-        let settled = first.same_package(last) == Some(true)
+        let unreadable = !first.readable() && !last.readable() && first.since == last.since;
+        let settled = (first.same_package(last) == Some(true) || unreadable)
             && first.runtime == card.runtime
             && first.version.as_ref() == Some(&card.version)
             && !first.update_pending
@@ -384,24 +385,18 @@ impl Known {
 
     pub(super) fn save_proxy(&self, password: Option<String>) -> Result<(proxy::Proxy, Write), crate::Word> {
         let next = self.draft.checked_keeping(&self.proxy)?;
-        let had_password = self.facts.proxy_password == Some(true);
+        let previous = self.proxy.clone();
         let saved = next.clone();
         let password = password.filter(|text| !text.is_empty());
         let write: Write = Box::new(move |source| {
-            if let Some(password) = password.as_deref() {
-                source.set_proxy_password(Some(password))?;
-                match source.set_proxy(&saved) {
-                    Ok(aside) => Ok(aside),
-                    Err(why) => {
-                        if !had_password {
-                            let _ = source.set_proxy_password(None);
-                        }
-                        Err(why)
-                    }
-                }
-            } else {
-                source.set_proxy(&saved)
+            let aside = source.set_proxy(&saved)?;
+            if let Some(password) = password.as_deref()
+                && let Err(why) = source.set_proxy_password(Some(password))
+            {
+                let _ = source.set_proxy(&previous);
+                return Err(why);
             }
+            Ok(aside)
         });
         Ok((next, write))
     }
@@ -523,5 +518,29 @@ mod tests {
         assert_eq!(wings["right"]["along"], 0.25);
         assert_eq!(wings["unknown"], 1);
         assert_eq!(wings["radius"], 12.0);
+    }
+
+    struct Held(std::sync::Mutex<String>);
+
+    impl crate::ProxyPassword for Held {
+        fn is_kept(&self) -> bool {
+            true
+        }
+
+        fn keep(&self, password: Option<&str>) -> Result<(), String> {
+            *self.0.lock().unwrap() = password.unwrap_or_default().to_owned();
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_new_password_is_not_left_with_the_old_address() {
+        let (folder, desk) = desk();
+        let held = Arc::new(Held(std::sync::Mutex::new("old".into())));
+        desk.passwords_ready(held.clone());
+        std::fs::create_dir(folder.path().join("settings.json")).unwrap();
+        let (_, write) = Known::default().save_proxy(Some("new".into())).unwrap();
+        assert!(write(&desk).is_err());
+        assert_eq!(*held.0.lock().unwrap(), "old");
     }
 }

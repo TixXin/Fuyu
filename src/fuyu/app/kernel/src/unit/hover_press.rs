@@ -90,36 +90,56 @@ impl Kernel {
     ) -> oneshot::Receiver<AnswerOutcome> {
         let pressed = Instant::now();
         let (reply, receipt) = oneshot::channel();
-        match self.hover_sender(placed, owner) {
-            Ok(tx) => {
-                let origin = ActOrigin { owner: owner.clone(), pressed: Some(pressed), window: None };
-                let press = HoverPress { placed: placed.clone(), target, origin };
-                if let Err(error) = tx.send(Msg::HoverPress(press, reply))
-                    && let Msg::HoverPress(_, reply) = error.0
-                {
-                    let _ = reply.send(NotQueued);
-                }
+        let waits = !matches!(target, HoverTarget::Sealed(_));
+        let origin = ActOrigin { owner: owner.clone(), pressed: Some(pressed), window: None };
+        let press = HoverPress { placed: placed.clone(), target, origin };
+        match self.0.hover_sender(placed, owner, false) {
+            Err(None) if waits => {
+                let shared = Arc::clone(&self.0);
+                self.0.runtime.spawn(async move {
+                    let sender = shared.hover_sender(&press.placed, &press.origin.owner, true);
+                    deliver(sender, press, reply);
+                });
             }
-            Err(outcome) => {
-                let _ = reply.send(outcome);
-            }
+            sender => deliver(sender, press, reply),
         }
         receipt
     }
+}
 
+fn deliver(
+    sender: Result<mpsc::UnboundedSender<Msg>, Option<AnswerOutcome>>, press: HoverPress,
+    reply: oneshot::Sender<AnswerOutcome>,
+) {
+    match sender {
+        Ok(tx) => {
+            if let Err(error) = tx.send(Msg::HoverPress(press, reply))
+                && let Msg::HoverPress(_, reply) = error.0
+            {
+                let _ = reply.send(NotQueued);
+            }
+        }
+        Err(outcome) => {
+            let _ = reply.send(outcome.unwrap_or(NotQueued));
+        }
+    }
+}
+
+impl Shared {
     fn hover_sender(
-        &self, placed: &Placed, owner: &Weak<Package>,
-    ) -> Result<mpsc::UnboundedSender<Msg>, AnswerOutcome> {
-        if !current(&self.0.board, placed) {
-            return Err(Stale);
+        &self, placed: &Placed, owner: &Weak<Package>, wait: bool,
+    ) -> Result<mpsc::UnboundedSender<Msg>, Option<AnswerOutcome>> {
+        if !current(&self.board, placed) {
+            return Err(Some(Stale));
         }
-        if self.0.closing.load(Ordering::SeqCst) {
-            return Err(NotQueued);
+        if self.closing.load(Ordering::SeqCst) {
+            return Err(Some(NotQueued));
         }
-        let book = self.0.book.try_lock().map_err(|_| NotQueued)?;
-        let unit = self.0.hover_target(&book, &placed.plugin, owner)?;
-        if !matches!(*unit.status.try_lock().map_err(|_| NotQueued)?, Status::Idle | Status::Running) {
-            return Err(NotQueued);
+        let book = if wait { lock(&self.book) } else { self.book.try_lock().map_err(|_| None)? };
+        let unit = self.hover_target(&book, &placed.plugin, owner)?;
+        let status = if wait { lock(&unit.status) } else { unit.status.try_lock().map_err(|_| None)? };
+        if !matches!(*status, Status::Idle | Status::Running) {
+            return Err(Some(NotQueued));
         }
         Ok(unit.tx.clone())
     }

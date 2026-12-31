@@ -1,5 +1,7 @@
 mod focus;
 
+use std::{cell::Cell, rc::Rc};
+
 use app_kit::{
     Size, Theme, Tone,
     button::{Button, ButtonStyle},
@@ -354,6 +356,8 @@ impl Panel<'_> {
         let room = if wanted == initial { measured } else { initial };
         let ready = (page.standing == Standing::Ready && !self.turned)
             .then(|| (cx.weak_entity(), page.key.clone()));
+        let filled = Rc::new(Cell::new(false));
+        let drawn = Rc::clone(&filled);
         let measure = canvas(move |area, _, cx| {
             if *bounds.read(cx) != (initial, area.size) && area.size.height > px(0.0) {
                 bounds.update(cx, |known, _| *known = (initial, area.size));
@@ -362,12 +366,16 @@ impl Panel<'_> {
                 }
             }
         }, move |area, (), window, cx| {
-            if let Some((weak, key)) = ready && let Some(island) = weak.upgrade() {
+            if drawn.get() && let Some((weak, key)) = ready && let Some(island) = weak.upgrade() {
                 island.read(cx).line_body_painted(&key, area, window);
             }
         }).absolute().size_full();
         let inside = match page.standing {
-            Standing::Ready => host.page(page, room, window, cx),
+            Standing::Ready => {
+                let (element, body) = host.page_with_body(page, room, window, cx);
+                filled.set(body);
+                element
+            }
             Standing::Starting => centered(Empty::new(
                 "starting",
                 EmptyKind::Loading,

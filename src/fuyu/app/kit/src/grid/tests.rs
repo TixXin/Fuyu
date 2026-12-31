@@ -437,3 +437,10 @@ fn shift_and_the_cursor_follow_the_cell_not_its_place(cx: &mut TestAppContext) {
     cx.keys("enter");
     assert_eq!(log.take(), [Told::Event(ListEvent::Press { id: "c5".into(), at: 6 })]);
 }
+
+#[gpui::test]
+fn a_reader_press_on_a_tick_not_yet_shown_ticks_it(cx: &mut TestAppContext) {
+    let (_, log, cx) = drawn(cx, by(2, 4), Ways { many: true, ..Ways::default() }, 320.0);
+    cx.reader_press(Role::CheckBox, "第 2 张");
+    assert_eq!(log.take(), [picks(&["c2"])]);
+}

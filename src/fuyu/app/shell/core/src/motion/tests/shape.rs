@@ -8,12 +8,12 @@ use super::lengths::timed;
 const SMALL: Shape = Shape {
     width: 240.0,
     height: 36.0,
-    radius: 18.0,
+    radii: [18.0; 4],
 };
 const LARGE: Shape = Shape {
     width: 460.0,
     height: 306.0,
-    radius: 24.0,
+    radii: [24.0; 4],
 };
 
 fn unified() -> MotionSettings {

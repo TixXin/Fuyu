@@ -6,6 +6,7 @@ mod idle;
 mod link;
 mod panel;
 mod pull;
+mod restore;
 mod samples;
 mod save;
 mod tabs;
@@ -27,7 +28,7 @@ use app_kit::{
     tab_pill::TabPill,
     unit,
 };
-use app_shell_core::{bar::items::Placement, motion::curve::Curve, settings::{IslandSettings, LookSettings, Material, Side}, open::collapse::Trigger};
+use app_shell_core::{bar::items::Placement, motion::curve::Curve, settings::{IslandSettings, Material, Side}, open::collapse::Trigger};
 use app_shell_ui::{Backing, BarFrame, Island};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels,
@@ -45,7 +46,9 @@ const BARE: f32 = 128.0;
 const SHARE: f32 = 0.38;
 const LOW: f32 = 450.0;
 const WIDEST: f32 = super::body::FORM_WIDTH;
-const LONGEST: u32 = 2048;
+const NARROWEST: f32 = 4.0 / 3.0;
+const LEAST_ACROSS: f32 = 1600.0;
+const MOST_ACROSS: f32 = 2048.0;
 
 pub(super) use act::{Act, Does, Poke};
 pub(super) use pull::is_size_field;
@@ -55,13 +58,14 @@ pub(super) struct Stage {
     real: Option<gpui::WeakEntity<Island>>,
     island: Option<Entity<Island>>,
     wall: Wall,
+    wall_whole: u32,
+    wall_across: u32,
     mists: Vec<(Material, Arc<RenderImage>)>,
     pattern: Option<Arc<RenderImage>>,
     pattern_mists: Vec<(Material, Arc<RenderImage>)>,
     _reading: Task<()>,
+    was_seen: bool,
     processing: Option<((bool, Material), Task<()>)>,
-    pub(super) original: Option<LookSettings>,
-    pub(super) compare: bool,
     pub(super) dimmed: bool,
     pub(super) backdrop: usize,
     pub(super) opacity: Option<(&'static str, f64)>,
@@ -151,18 +155,19 @@ impl Stage {
         let order = cx.new(|cx| GroupOrder::new(OrderSpec::default(), window, cx));
         cx.subscribe_in(&order, window, FreshSettings::ordered).detach();
         cx.subscribe_in(&order, window, FreshSettings::hinted).detach();
+        cx.observe_self(FreshSettings::rest_backdrop).detach();
+        let wall_across = backdrop::across(window);
         let (wall, reading) = if hidden {
             (Wall::Drawn, Task::ready(()))
         } else {
-            (Wall::Coming, Self::wallpaper(cx))
+            (Wall::Coming, Self::wallpaper(wall_across, cx))
         };
         Self {
             real: real.map(Entity::downgrade),
-            island, wall, mists: Vec::new(), pattern: None, pattern_mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
+            island, wall, wall_whole: 0, wall_across, mists: Vec::new(), pattern: None, pattern_mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
+            was_seen: false,
             board: Board::default(),
             processing: None,
-            original: None,
-            compare: false,
             dimmed: false,
             backdrop: 0,
             opacity: None,
@@ -462,7 +467,8 @@ impl FreshSettings {
             .children(motion.as_deref().and_then(|fields| self.sides(fields, narrow, theme, cx)))
             .children(self.topic_links(theme, cx))
             .children((!self.bare).then(|| self.form.clone()))
-            .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx))).into_any_element()
+            .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx)))
+            .children(pages::is_size(&self.at).then(|| self.exact_toggle(theme, cx))).into_any_element()
     }
 
     fn tab_trouble(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
@@ -481,11 +487,13 @@ impl FreshSettings {
         } else {
             (sheet * SHARE).clamp(SHORTEST, TALLEST)
         };
+        self.sharpen_wall(window, cx);
         if self.loaded {
             self.prepare_mist(cx);
         }
         let stamp = self.undo_stamp * 2 + u64::from(self.topic_failed());
         let card = self.desk(theme, tall, window, cx)
+            .lead(self.page_restore(theme, cx))
             .corner(stamp, self.tab_undo(theme, cx))
             .corner_rest(self.tab_undo_idle(theme, cx));
         let scroll = self.scroll.clone();

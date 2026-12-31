@@ -2,93 +2,64 @@ mod support;
 
 use std::sync::Arc;
 
-use fuyu_contracts_agents::agents::AgentsV1;
-use fuyu_contracts_agents::jump::{FakeTerminals, TerminalsV1};
 use fuyu_plugin::fake::Fake;
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_relay::{RelayV1, Reply};
 use serde_json::json;
-use support::{CARGO, Others, World, fakes};
-
-const SWITCH: &str = "在岛上批准";
+use support::{CARGO, World, fakes};
 
 fn request() -> serde_json::Value {
     json!({ "session_id": "s", "hook_event_name": "PreToolUse", "permission_mode": "off", "tool_name": "Execute", "tool_input": { "command": "ls" } })
 }
 
-fn after(legacy: FakeLegacy) -> World {
-    let (relay, fs) = fakes(None);
-    let fake = Fake::new()
-        .manifest(CARGO)
-        .serve::<RelayV1>(relay.clone())
-        .serve::<FsV1>(fs.clone())
-        .serve::<LegacyV1>(Arc::new(legacy))
-        .serve::<TimerV1>(Arc::new(FakeTimer::default()))
-        .serve::<TerminalsV1>(Arc::new(FakeTerminals::default()))
-        .serve::<AgentsV1>(Arc::new(Others::default()))
-        .start();
-    World { fake, relay, fs }
-}
-
-fn on_island(world: &mut World) -> bool {
-    world.ask("probe", request());
-    world.relay.answered().is_empty()
+fn replies(world: &World) -> Vec<Reply> {
+    world.relay.answered().into_iter().map(|answer| answer.reply).collect()
 }
 
 #[test]
-fn switching_off_hands_back_the_shown_card_says_nothing_later_and_touches_no_hook() {
+fn switching_off_hands_back_the_waiting_card_says_nothing_later_and_touches_no_hook() {
     let mut world = World::new(None);
-    world.click("安装钩子");
+    world.install();
     let installed = world.file();
     world.ask("1", request());
-    assert!(world.fake.banner("approval").is_some());
-    let page = world.page();
-    world.fake.toggle(&page, SWITCH, false);
-    assert!(world.fake.banner("approval").is_none());
+    assert_eq!(world.cards().len(), 1);
+    world.rules(false);
+    assert!(world.cards().is_empty());
     world.ask("2", request());
-    let replies: Vec<Reply> = world.relay.answered().into_iter().map(|answer| answer.reply).collect();
-    assert_eq!(replies, [Reply::HandBack, Reply::Silent]);
-    assert!(world.fake.banner("approval").is_none() && world.shows("和没装钩子一样"), "{:?}", world.texts());
+    assert_eq!(replies(&world), [Reply::HandBack, Reply::Silent]);
+    assert!(world.cards().is_empty());
     assert_eq!(world.file(), installed);
-
-    let mut again = World::on(Arc::new(Default::default()), world.fs.clone(), Fake::new());
-    assert!(!on_island(&mut again));
-    again.fake.toggle(&page, SWITCH, true);
-    again.ask("3", request());
-    assert!(again.fake.banner("approval").is_some());
+    world.rules(true);
+    world.ask("3", request());
+    assert_eq!(world.cards().len(), 1);
 }
 
 #[test]
-fn a_new_computer_starts_with_it_on() {
-    assert!(on_island(&mut after(FakeLegacy::default())));
-}
-
-#[test]
-fn what_the_old_fuyu_had_is_kept_and_never_turned_on_for_the_user() {
-    let had = |values: &[(&str, &str)], incomplete: bool| {
-        let legacy = FakeLegacy::default();
-        legacy.set_home("C:/old");
-        for (key, value) in values {
-            legacy.put(key, value);
+fn a_request_waits_for_the_rules_and_is_given_back_when_none_come() {
+    let start = |timer: Option<Arc<FakeTimer>>| {
+        let (relay, fs) = fakes(None);
+        let mut fake = Fake::new()
+            .manifest(CARGO)
+            .serve::<RelayV1>(relay.clone())
+            .serve::<FsV1>(fs.clone())
+            .serve::<LegacyV1>(Arc::new(FakeLegacy::default()));
+        if let Some(timer) = timer {
+            fake = fake.serve::<TimerV1>(timer);
         }
-        legacy.set_incomplete(incomplete);
-        let mut world = after(legacy);
-        (on_island(&mut world), world.fs.file("data/test-plugin/approve.json").is_some())
+        World { fake: fake.start(), relay, fs }
     };
-    assert!(had(&[("fuyu-agent-approval", r#"{"onIsland":true,"whenInFront":false}"#)], false).0);
-    assert!(!had(&[("fuyu-agent-approval", r#"{"onIsland":false}"#)], false).0);
-    assert!(!had(&[("fuyu-agent-approval", "broken")], false).0);
-    assert!(!had(&[("fuyu-settings", "{}")], false).0);
-    assert!(!had(&[], false).0);
-    assert_eq!(had(&[], true), (false, false));
-}
+    let mut kept = start(None);
+    kept.ask("1", request());
+    assert!(replies(&kept).is_empty() && kept.cards().is_empty());
+    kept.rules(true);
+    assert_eq!(kept.cards().len(), 1);
 
-#[test]
-fn a_switch_that_cannot_be_read_is_off() {
-    let (relay, fs) = fakes(None);
-    fs.put("data/test-plugin/approve.json", vec![0xff, 0xfe]);
-    let mut world = World::on(relay, fs, Fake::new());
-    assert!(!on_island(&mut world));
+    let timer = Arc::new(FakeTimer::default());
+    let mut silent = start(Some(timer.clone()));
+    assert!(timer.waits().contains(&5_000), "{:?}", timer.waits());
+    silent.ask("1", request());
+    assert_eq!(replies(&silent), [Reply::Silent]);
+    assert!(silent.cards().is_empty());
 }

@@ -1,0 +1,72 @@
+use fuyu_libs_agents::{
+    Body, Desk, Found, Harness, HookContext, Uninstall, Verdict, config_file,
+    hookfile::{Hook, Shape},
+    like_claude,
+};
+use fuyu_plugin::Texts;
+
+const fn status(event: &'static str) -> Hook {
+    Hook { event, matcher: "", channel: "status", seconds: 5 }
+}
+
+const HOOKS: [Hook; 8] = [
+    status("SessionStart"),
+    status("SessionEnd"),
+    status("UserPromptSubmit"),
+    status("PreToolUse"),
+    status("PostToolUse"),
+    status("Notification"),
+    status("Stop"),
+    Hook { event: "PermissionRequest", matcher: "", channel: "approval", seconds: 150 },
+];
+
+const FILE: Shape = Shape {
+    agent: "{{name}}",
+    channels: &["status", "approval"],
+    hooks: &HOOKS,
+    nested: true,
+    flat: false,
+    limit: "timeout",
+    versioned: false,
+};
+
+#[derive(Default)]
+pub struct Agent;
+
+impl Harness for Agent {
+    const AGENT: &'static str = "{{name}}";
+    const CHANNELS: &'static [&'static str] = &["status", "approval"];
+    const CONFIG_ENV: &'static str = "";
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+
+    fn name(_agent: &str) -> &'static str {
+        "{{name}}"
+    }
+
+    fn answer(body: &Body, verdict: Verdict, message: &str) -> Option<String> {
+        like_claude(body, verdict, message)
+    }
+
+    fn path(configured: &str, from_env: &str, home: &str) -> String {
+        config_file(configured, from_env, home, ".{{name}}", "settings.json")
+    }
+
+    async fn check(context: HookContext) -> Found {
+        let HookContext { fs, relay, path, program, .. } = context;
+        FILE.check(fs, relay, path, program).await
+    }
+
+    async fn install(context: HookContext) -> Result<Vec<String>, String> {
+        let HookContext { fs, relay, path, program, .. } = context;
+        FILE.install(fs, relay, path, program).await
+    }
+
+    async fn uninstall(context: Uninstall) -> Result<(), String> {
+        let Uninstall { fs, path, program, .. } = context;
+        FILE.uninstall(fs, path, program).await
+    }
+}
+
+pub type Adapter = Desk<Agent>;
+
+fuyu_plugin::export!(Adapter);

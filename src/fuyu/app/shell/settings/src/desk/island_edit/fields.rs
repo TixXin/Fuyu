@@ -252,6 +252,15 @@ impl Patch {
             if proposed.layout.clone().cleaned().docks != proposed.layout.docks {
                 return Err(Invalid);
             }
+        } else if let Some((face @ ("panel_corners" | "bar_corners" | "peek_corners"), leaf)) = path.split_once('.') {
+            draft.field(&[face], true, false)?;
+            if leaf == "split" {
+                match face {
+                    "panel_corners" => draft.named("corner_radius", true)?,
+                    "bar_corners" => draft.named("bar_corner_radius", true)?,
+                    _ => {}
+                }
+            }
         } else {
             match path {
                 "layout.pages" => {

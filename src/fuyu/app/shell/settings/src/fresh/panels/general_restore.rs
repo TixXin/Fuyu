@@ -5,9 +5,9 @@ use gpui::{App, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, SharedS
 
 use super::{FreshSettings, Known, Panel, Word, docks, gestures, pages, plugin_restore, restore_scope};
 use crate::{
-    SaveId, SaveOutcome,
+    AtLogin, SaveId, SaveOutcome,
     fresh::{general::{Change, Setting, SHOW}, panels::Panels, try_update::TryUpdate, undo::UndoOf},
-    language, pages::GENERAL,
+    language, pages::GENERAL, startup,
 };
 use app_kit::input::EditorFocus;
 
@@ -189,6 +189,7 @@ impl Batch {
 
 pub(in crate::fresh::panels) fn target(id: &str) -> Option<Setting> {
     match (pages::page_of(id), pages::field_of(id)) {
+        (GENERAL, Some(startup::KEY)) => Some(Setting::Login(AtLogin::Off)),
         (GENERAL, Some(SHOW)) => Some(Setting::Show(true)),
         (GENERAL, Some(language::KEY)) => Some(Setting::Language(app_shell_core::settings::Language::System)),
         _ => None,
@@ -299,6 +300,7 @@ impl FreshSettings {
         let Some(at) = batch.pending.iter().position(|pending| *pending == change) else { return };
         batch.pending.remove(at);
         let current = change.to.current(&self.known);
+        let pending = matches!(current, Some(Setting::Login(AtLogin::Blocked)));
         if result == SaveOutcome::Saved && current == Some(change.to) {
             batch.done += 1;
             if let Some(undo) = change.reverse() {
@@ -308,6 +310,8 @@ impl FreshSettings {
             let reason = match (result, current) {
                 (SaveOutcome::Unknown, _) => Word::SidebarCheck,
                 (_, None) => Word::ReadFailed,
+                _ if pending && cfg!(target_os = "macos") => Word::LoginPendingMac,
+                _ if pending => Word::LoginPending,
                 (_, Some(now)) if now != change.from => Word::GeneralOtherWindow,
                 _ => Word::NotApplied,
             };

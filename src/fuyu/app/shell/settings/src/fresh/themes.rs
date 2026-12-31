@@ -128,12 +128,8 @@ impl FreshSettings {
         if !pages::is_look(&self.at) {
             return;
         }
-        let radius = if self.stage.compare {
-            Some(self.original_radius)
-        } else {
-            self.tried.filter(|_| self.side_shown() == Side::Open)
-                .and_then(Dress::style).map(|(_, radius)| radius).or(self.known.theme.radius)
-        };
+        let radius = self.tried.filter(|_| self.side_shown() == Side::Open)
+            .and_then(Dress::style).map(|(_, radius)| radius).or(self.known.theme.radius);
         let corners = radius.map(|corner_radius| IslandSettings { corner_radius, ..self.known.island.clone() });
         self.stage.try_corner(corners.as_ref(), cx);
     }
@@ -147,9 +143,6 @@ impl FreshSettings {
     }
 
     pub(super) fn picture_look(&self) -> LookSettings {
-        if self.stage.compare && let Some(look) = &self.stage.original {
-            return look.clone();
-        }
         let mut look = self.shown_look().clone();
         if let Some((key, amount)) = self.stage.opacity {
             if key == "look/opacity" {
@@ -371,10 +364,13 @@ impl FreshSettings {
             tried.fade_like(preset);
             let seen = tried.see_through();
             let base: Hsla = rgb(colors.base).into();
-            let fade = seen.fade.map_or_else(|| vec![(0.0, base.opacity(seen.ground as f32)), (1.0, base.opacity(seen.ground as f32))], |fade| {
-                fade.stops().into_iter().map(|(at, faded)| (at as f32, base.opacity(fade.opacity(faded) as f32))).collect()
+            let is_light = !look.is_dark(theme.look == Look::Dark);
+            let ground = seen.material.readable_ground(seen.ground, is_light) as f32;
+            let least = seen.material.readable_ground(0.0, is_light) as f32;
+            let fade = seen.fade.map_or_else(|| vec![(0.0, base.opacity(ground)), (1.0, base.opacity(ground))], |fade| {
+                fade.stops().into_iter().map(|(at, faded)| (at as f32, base.opacity((fade.opacity(faded) as f32).max(least)))).collect()
             });
-            let pane = Pane { wall: self.stage.backdrop_picture(), behind: self.stage.backdrop_mist(seen.material), opacity: 1.0, rim: None, fade };
+            let pane = Pane { wall: self.stage.backdrop_picture(), behind: self.stage.backdrop_mist(seen.material), opacity: 1.0, rim: false, fade };
             let id = format!("fade-{}", preset.id());
             self.dressing(LookCard::new(id, dress.name(theme.lang), colors).note(tip.clone()).picked(self.wears(dress, look)).pane(pane), dress, cx)
         });
@@ -385,16 +381,14 @@ impl FreshSettings {
         let lang = theme.lang;
         let look = self.shown_look().on(self.side_shown());
         let colors = island_colors(&look, theme);
-        let shade = if look.is_dark(Theme::installed(cx).look == Look::Dark) { Look::Dark } else { Look::Light };
+        let is_light = !look.is_dark(theme.look == Look::Dark);
         let cards = Material::ALL.into_iter().map(|material| {
             let dress = Dress::Material(material);
-            let is_liquid = material == Material::Liquid;
-            let pale = if is_liquid && shade == Look::Light { 1.0 } else { 0.0 };
             let card = LookCard::new(material.id(), dress.name(lang), colors).picked(self.wears(dress, &look)).pane(Pane {
                 wall: self.stage.backdrop_picture(),
                 behind: self.stage.backdrop_mist(material),
-                opacity: app_kit::glass::thickened(material.usual_opacity() as f32, pale),
-                rim: is_liquid.then_some(shade),
+                opacity: material.readable_ground(material.usual_opacity(), is_light) as f32,
+                rim: material == Material::Liquid,
                 fade: Vec::new(),
             });
             self.dressing(card, dress, cx)

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
 import type { IslandSettings } from "../../lib/settings/types";
-import { listenIslandBannerHover } from "./api";
+import { listenIslandBannerHover, listenIslandEdgePush } from "./api";
 import { shouldCollapseOnLeave } from "./hoverCollapse";
 import { noteHoverOpen } from "./hoverOpenClick.ts";
 import { useHoverExpand } from "./useHoverExpand";
@@ -56,6 +56,25 @@ export function useIslandHover({ settings, navigation, blocksInput, peekActsAsOu
     openCurrentPage();
     markHoverOpen();
   }, [markHoverOpen, openCurrentPage]);
+  useEffect(() => {
+    if (settings.expandTrigger !== "edgePush" || blocksInput || reveal.pauseHover || hasOpenPopup || mode !== "collapsed" || isTucked || isPeeking) {
+      return;
+    }
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    void listenIslandEdgePush(() => {
+      openFromTuckedHover();
+    })
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [blocksInput, hasOpenPopup, isPeeking, isTucked, mode, openFromTuckedHover, reveal.pauseHover, settings.expandTrigger]);
   useHoverExpand({
     expandOnHover: settings.expandTrigger === "hover" && !blocksInput,
     collapseOnLeave: shouldCollapseOnLeave({

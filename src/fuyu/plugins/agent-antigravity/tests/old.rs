@@ -101,7 +101,7 @@ fn damaged_old_settings_without_valid_backup_enforces_strictest_mode_until_user_
             }
         });
         world.ask_raw("2", "approval", cli_body);
-        assert!(world.active_banner().is_some(), "strictest mode ignores followCliRules: {bad}");
+        assert_eq!(world.cards().len(), 1, "strictest mode ignores followCliRules: {bad}");
 
         world.set_setting("mode", "turbo");
         assert!(!world.fake.plugin().settings_lost);

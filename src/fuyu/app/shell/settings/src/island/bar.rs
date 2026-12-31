@@ -7,7 +7,7 @@ use app_shell_core::{
         items::{Placement, Zone},
         room::{MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode},
     },
-    settings::{IslandForm, IslandSettings, MAX_BAR_CORNER_RADIUS},
+    settings::{CornerSplit, IslandForm, IslandSettings, MAX_BAR_CORNER_RADIUS},
 };
 use gpui::SharedString;
 
@@ -149,6 +149,7 @@ pub const PARTS: &[Part] = &[
                 },
             )
             .item(),
+            Item::Own(super::corners::BAR),
             row(
                 "bar_corner_radius",
                 ("收起的岛圆角", "Collapsed island corners"),
@@ -163,6 +164,7 @@ pub const PARTS: &[Part] = &[
                 "悬浮时四个角一起变，贴着屏幕顶边时只变下面两个",
                 "A floating island changes all four corners. One on the top edge changes only the lower two",
             )
+            .when(|now| now.bar_corners.split == CornerSplit::All)
             .item(),
             row(
                 "collapsed_scale",

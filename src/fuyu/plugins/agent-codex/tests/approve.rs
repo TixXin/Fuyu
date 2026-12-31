@@ -15,7 +15,7 @@ const WANTED: [(&str, bool, i64, bool); 7] = [
 #[test]
 fn the_hooks_are_exactly_these_and_the_switch_does_not_touch_them() {
     let mut world = World::new(None);
-    world.click("安装钩子");
+    world.install();
     let installed = world.fs.file(CONFIG).expect("config");
     let config = world.config();
     assert_eq!(config["hooks"].as_table().expect("hooks").len(), WANTED.len());
@@ -30,8 +30,7 @@ fn the_hooks_are_exactly_these_and_the_switch_does_not_touch_them() {
         assert_eq!(hook.get("async").and_then(toml::Value::as_bool), background.then_some(true), "{event}");
         assert_eq!(hook.as_table().expect("hook").len(), if background { 5 } else { 4 }, "{event}");
     }
-    let page = world.page();
-    world.fake.toggle(&page, "在岛上批准", false);
-    world.fake.toggle(&page, "在岛上批准", true);
+    world.rules(false);
+    world.rules(true);
     assert_eq!(world.fs.file(CONFIG).expect("config"), installed);
 }

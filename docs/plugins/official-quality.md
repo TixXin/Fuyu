@@ -1,6 +1,6 @@
 # 官方插件标准
 
-`plugins/v3/official/` 里的官方插件（`@fuyu/*`）上架前都要达到这份标准。第三方插件不强制，但照着做，用户用起来和官方插件一致。2026-11-19 用户定：官方插件要「设置齐全、岛上默认克制」。
+`plugins/v3/official/` 里的官方插件（`@fuyu/*`）上架前都要达到这份标准。第三方插件不强制，但照着做，用户用起来和官方插件一致。官方插件要「设置齐全、岛上默认克制」。
 
 ## 1. 设置齐全
 
@@ -32,18 +32,18 @@
 - `fuyu.displayName` 的中英文、岛页 `title`、设置分节的标题、README 的标题、市场和插件页上用同一个名字。
 - 顶层 `keywords` 写搜索用的别名（中英文都写，最多 32 个）：用户会搜、名字和说明里没有的词，例如系统监控的「任务管理器」「task manager」。市场和插件页的搜索框会搜它。
 - `fuyu.description` 一句话说对用户有什么用，不写实现方式（不写「基于 Node 原生接口」「免 API Key」「在设置中配置 owner/repo」这类）；市场卡片上最多显示两行，要放得下。英文和中文意思一致，`package.json` 顶层的 `description` 和英文描述相同。
-- **至少一张截图**（2026-11-19 用户定）：每个官方插件写 1 到 3 张截图进 `fuyu.screenshots`（`path` 指向包里的 png / jpg / webp，`caption` 中英文一句话）。没有自己界面的插件截它起作用的地方，例如词典截翻译窗口里的查词结果。以深色岛为主，第一张最能说明用处（市场卡片的封面用它，只露出顶上一段，要紧的内容放在图的上半截），后面是收起条、提醒或设置。截图是真界面，不用 CSS 画的示意图。
+- **至少一张截图**：每个官方插件写 1 到 3 张截图进 `fuyu.screenshots`（`path` 指向包里的 png / jpg / webp，`caption` 中英文一句话）。没有自己界面的插件截它起作用的地方，例如词典截翻译窗口里的查词结果。以深色岛为主，第一张最能说明用处（市场卡片的封面用它，只露出顶上一段，要紧的内容放在图的上半截），后面是收起条、提醒或设置。截图是真界面，不用 CSS 画的示意图。
   - 岛上页面和收起条可以用 `fuyu-plugin shots` 截：插件带一份示例数据 `shots/sample.ts`，命令把真的组件渲染出来截图，见[截图和封面](screenshots.md)。提醒、设置分节和没有自己界面的插件在真岛上截，或者照[截图和封面](screenshots.md#没有岛上页面的)用浮屿的真组件加示例数据截。
   - 一张都没有时 `fuyu-plugin check` 给警告 `listing:screenshots`，第三方插件不会因此被拒；加 `--strict` 当错误。
-  - 官方插件由 `tests/unit/plugin/plugin-cli-lint.test.mjs` 拦住：有一个没截图测试就失败（E77.6 起全部官方插件均已补齐）。
+  - 官方插件由 `tests/unit/plugin/plugin-cli-lint.test.mjs` 拦住：有一个没截图测试就失败。
 - README 按「怎么用 / 设置 / 开销和数据来源 / 用到的系统程序（有的话）」写，中英文各一份。
-- **这一节由 `fuyu-plugin check` 查**（E77.4）：说明两行放不下、说明里写了实现方式、顶层 `description` 和英文说明不一样、没有 README、README 标题或岛页标题里的名字和清单不一样，各有一条 `listing:` 告警，清单见[命令行](cli.md#check)。设置分节的标题读不出来，要自己对。
+- **这一节由 `fuyu-plugin check` 查**：说明两行放不下、说明里写了实现方式、顶层 `description` 和英文说明不一样、没有 README、README 标题或岛页标题里的名字和清单不一样，各有一条 `listing:` 告警，清单见[命令行](cli.md#check)。设置分节的标题读不出来，要自己对。
   - 第三方插件只是告警；`fuyu-plugin check --strict` 把它们当错误，官方插件上架前跑这一条。
-  - 官方插件由 `tests/unit/plugin/plugin-cli-lint.test.mjs` 拦住：任何一个官方插件出了 `listing:` 告警测试就失败。原来登记「还没改好」的名单在 E77.6 清空后去掉了，不再有例外。
+  - 官方插件由 `tests/unit/plugin/plugin-cli-lint.test.mjs` 拦住：任何一个官方插件出了 `listing:` 告警测试就失败。没有例外。
 
 ## 5. 图标
 
-`fuyu.icon`（`assets/icon.svg`）显示在设置的插件页和插件市场，和设置概览页的功能图标是同一个风格：浅底色的圆角方块上一个同色的线条图标。2026-11-19 用户定，当前全部官方插件主色与图标如下表。
+`fuyu.icon`（`assets/icon.svg`）显示在设置的插件页和插件市场，和设置概览页的功能图标是同一个风格：浅底色的圆角方块上一个同色的线条图标。当前全部官方插件主色与图标如下表。
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="256" height="256"><rect width="24" height="24" rx="6" fill="#f08a24" fill-opacity="0.16"/><g transform="translate(5.28 5.28) scale(0.56)" fill="none" stroke="#f08a24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><!-- lucide 图标的路径 --></g></svg>
@@ -90,9 +90,9 @@
 
 ## 6. 接上平台
 
-- `island.page/v1` 写中英文 `title`（E60.5），图标用 lucide 风格的线条图标。
-- 设置分节按插件 id 挂，设置窗口里插件行的齿轮能进到（E60.6）。
-- `island.collapsed/v1` 写 `opens`，点收起项打开自己的页（E60.9）；宽度按 E60.8 的规则声明。
+- `island.page/v1` 写中英文 `title`，图标用 lucide 风格的线条图标。
+- 设置分节按插件 id 挂，设置窗口里插件行的齿轮能进到。
+- `island.collapsed/v1` 写 `opens`，点收起项打开自己的页。
 - 命令（`commands`）给出中英文标题；常用命令考虑默认快捷键，不和内置快捷键冲突。
 
 ## 7. 发版

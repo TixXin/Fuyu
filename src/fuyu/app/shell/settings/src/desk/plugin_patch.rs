@@ -101,6 +101,7 @@ impl Desk {
         self.art.keep(&plugins);
         let entries = read(&kernel, &plugins);
         let settings = store::settings_pages(&entries);
+        let on = plugins.iter().filter(|plugin| !matches!(plugin.status, Status::Off { .. })).map(|plugin| Arc::clone(&plugin.id)).collect();
         Facts {
             entries,
             deputy: store::deputy(&kernel, &plugins),
@@ -118,7 +119,7 @@ impl Desk {
                 .into_iter()
                 .map(|plugin| {
                     let listed = settings.contains(plugin.id.as_ref());
-                    card(&kernel, &self.art, plugin, listed)
+                    card(&kernel, &self.art, plugin, listed, &on)
                 })
                 .collect(),
             fonts: Vec::new(),

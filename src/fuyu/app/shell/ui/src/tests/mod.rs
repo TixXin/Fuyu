@@ -21,13 +21,16 @@ mod pages;
 mod peek;
 mod popup;
 mod said;
+mod size_menu;
 mod stage;
 mod sung;
 mod timing;
 mod toasts;
+mod trail_press;
 mod tuck;
 mod walk;
 
+use std::ops::ControlFlow;
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -90,12 +93,14 @@ pub struct Told {
     pub takers: RefCell<Vec<&'static str>>,
     pub pulled: carry::Pulled,
     pub takes_escape: Cell<bool>,
+    pub refused_trail: Cell<Option<bool>>,
     pub escapes: RefCell<Vec<SharedString>>,
     pub kept: Cell<Option<Position>>,
     pub visits_ended: Cell<u32>,
     pub positions: RefCell<Vec<Option<Position>>>,
     pub sizes: RefCell<Vec<crate::SizeChange>>,
     pub menus: RefCell<Vec<Vec<app_shell_native::Row>>>,
+    pub board: RefCell<Option<Entity<crate::board::Board>>>,
     search: RefCell<Option<Entity<Input>>>,
     answer: RefCell<Option<Entity<Input>>>,
     shelf: RefCell<Option<Entity<List>>>,
@@ -114,6 +119,11 @@ impl Host for Told {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
+        if page.key == "board"
+            && let Some(board) = self.board.borrow().clone()
+        {
+            return board.into_any_element();
+        }
         if page.key == "box" {
             let made = || {
                 let spec = InputSpec {
@@ -230,6 +240,15 @@ impl Host for Told {
 
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
         self.line_over.borrow_mut().push((key.clone(), revision));
+    }
+
+    fn submit_trail(&self, _: &crate::TrailTarget, _: &mut App) -> crate::TrailSubmission {
+        let refused = crate::AnswerOutcome::NotQueued;
+        match self.refused_trail.get() {
+            Some(true) => ControlFlow::Continue(Ok(Box::pin(std::future::ready(refused)))),
+            Some(false) => ControlFlow::Continue(Err(refused)),
+            None => ControlFlow::Break(crate::TrailReply::Rejected),
+        }
     }
 
     fn told(&self, deed: Deed, _: &mut App) {

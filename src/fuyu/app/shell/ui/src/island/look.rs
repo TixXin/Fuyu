@@ -45,11 +45,12 @@ impl Island {
             is_read: self.shown.is_read(),
             asking: self.shown.asking.as_ref(),
             can_open: self.can_open_notice(notice),
+            answered: self.sent.phase(&notice.banner),
         }
     }
 
     fn panel(&self, size: PanelSize, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, bool) {
-        let (_, theme) = self.side_themes(&Self::theme(cx));
+        let theme = Self::theme(cx);
         let notice = self
             .notice()
             .filter(|_| self.desk.banners().shown().is_some());
@@ -71,7 +72,10 @@ impl Island {
             notch: self.lines.notch(),
             share: self.picture_share(),
             scale: self.panel_scale() as f32,
-            radius: (self.settings.corner_radius * self.panel_scale()) as f32,
+            radius: {
+                let [top_left, top_right, ..] = self.settings.panel_radii();
+                (top_left.max(top_right) * self.panel_scale()) as f32
+            },
             locked: self.is_locked(),
             update_cue: self.update_cue(),
             glass: self.panel_material() == Material::Liquid,
@@ -227,6 +231,10 @@ impl Render for Island {
         self.check_trail_layer(window, cx);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
+        #[cfg(target_os = "macos")]
+        if self.picture.is_none() {
+            self.give_back_canvases_at_rest(cx);
+        }
         if self.is_hidden() && self.picture.is_none() {
             self.panel_drawn(window, None);
             return self.draw_hidden(window, cx);
@@ -360,8 +368,9 @@ impl Render for Island {
                         .left_0()
                         .w_full()
                         .h(height)
-                        .rounded_t(px(shape.circled(shape.top_radius)))
-                        .when(!bar_only, |made| made.rounded_b(px(shape.circled(shape.bottom_radius))))
+                        .rounded_tl(px(shape.circled(shape.radii[0])))
+                        .rounded_tr(px(shape.circled(shape.radii[1])))
+                        .when(!bar_only, |made| made.rounded_br(px(shape.circled(shape.radii[2]))).rounded_bl(px(shape.circled(shape.radii[3]))))
                         .border_1()
                         .border_color(transparent_black())
                         .focus_visible(move |style| style.border_color(ring))
@@ -385,7 +394,7 @@ impl Render for Island {
                 made.child(ring(
                     &theme,
                     (shape.width, shape.height),
-                    shape.circled(shape.bottom_radius),
+                    shape.radii.map(|radius| shape.circled(radius)),
                 ))
             })
             .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {
@@ -423,7 +432,10 @@ impl Render for Island {
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
             .capture_key_down(cx.listener(move |island, event: &KeyDownEvent, window, cx| {
-                if island.is_hidden() || down.blocks(island, event, window, cx) {
+                if island.is_hidden()
+                    || island.size_menu_holds(event, window, cx)
+                    || down.blocks(island, event, window, cx)
+                {
                     cx.stop_propagation();
                     return;
                 }

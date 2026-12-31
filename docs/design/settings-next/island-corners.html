@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuyu Next · 悬浮胶囊圆角</title>
+<style>
+:root{--bg:#eef0f4;--card:#fff;--text:#1a1d23;--dim:#6b7280;--line:#e3e6ec;--accent:#3b74f0;--track:#d9dde5}
+@media (prefers-color-scheme:dark){:root{--bg:#101216;--card:#1a1d23;--text:#eceef2;--dim:#949cab;--line:#2a2f38;--track:#343a45}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:28px 20px 48px}
+h1{margin:0;font-size:22px}
+.sub{margin:4px 0 20px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stage{padding:0;overflow:hidden}
+.tools{display:flex;flex-wrap:wrap;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.desk{position:relative;height:460px;background:linear-gradient(135deg,#6f8fd8,#b98fc9 55%,#e9b08f);display:flex;justify-content:center;align-items:flex-start;padding-top:56px;transition:padding-top .2s}
+.desk.hug{padding-top:0}
+.desk.light{background:linear-gradient(135deg,#f4f5f8,#dfe4ee)}
+.desk.dark{background:linear-gradient(135deg,#0c0e13,#222838)}
+svg{display:block;overflow:visible;touch-action:none}
+.hint{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.desk.light .hint{color:#4b5563;text-shadow:none}
+.seg{display:inline-flex;background:var(--bg);border-radius:9px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--dim);font:inherit;font-size:13px;padding:4px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+h2{margin:0 0 10px;font-size:13px;color:var(--dim);font-weight:600}
+.block{margin-bottom:18px}
+.row{display:grid;grid-template-columns:62px 1fr 48px;gap:10px;align-items:center;margin:8px 0}
+.row output{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+.row.off{opacity:.35}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.presets button,.reset{border:1px solid var(--line);background:transparent;color:var(--text);font:inherit;font-size:13px;border-radius:8px;padding:5px 11px;cursor:pointer}
+.presets button:hover,.reset:hover{border-color:var(--accent)}
+.note{margin:10px 0 0;font-size:12px;color:var(--dim)}
+.handle{cursor:grab;fill:var(--accent);stroke:#fff;stroke-width:1.5}
+</style>
+</head>
+<body>
+<main>
+<h1>悬浮胶囊圆角</h1>
+<p class="sub">拖四个角上的蓝点，或用右边的滑块。画角算法和 Fuyu Next 现在用的一样。这只是预览，还没改应用。</p>
+<div class="grid">
+<section class="card stage">
+<div class="tools">
+<div class="seg" data-group="face"><button data-v="bar">收起</button><button data-v="panel">展开</button></div>
+<div class="seg" data-group="dock"><button data-v="float">悬浮</button><button data-v="hug">贴顶</button></div>
+<div class="seg" data-group="zoom"><button data-v="1">实际大小</button><button data-v="2">放大 2×</button></div>
+<div class="seg" data-group="ground"><button data-v="color">彩色</button><button data-v="light">浅色</button><button data-v="dark">深色</button></div>
+</div>
+<div class="desk" id="desk"><svg id="svg"></svg><div class="hint" id="hint"></div></div>
+</section>
+<aside class="card">
+<div class="block">
+<h2>调节方式</h2>
+<div class="seg" data-group="link"><button data-v="all">四角一起</button><button data-v="pair">上下分开</button><button data-v="each">四角独立</button></div>
+</div>
+<div class="block">
+<h2 id="sizeTitle"></h2>
+<div id="sliders"></div>
+</div>
+<div class="block">
+<h2>快捷样式</h2>
+<div class="presets" id="presets"></div>
+</div>
+<div class="block">
+<h2>圆角曲线（收起和展开共用）</h2>
+<div class="row"><span>平滑度</span><input type="range" id="smooth" min="0" max="100" step="5"><output id="smoothOut"></output></div>
+</div>
+<button class="reset" id="reset">恢复默认</button>
+<p class="note">收起的岛圆角上限 22，展开的面板上限 60；超过高度一半时按一半画。</p>
+</aside>
+</div>
+</main>
+<script>
+const SIZES = { bar: { w: 340, h: 36, max: 22 }, panel: { w: 420, h: 300, max: 60 } };
+const NAMES = ['左上', '右上', '右下', '左下'];
+const DEFAULTS = { bar: [22, 22, 22, 22], panel: [24, 24, 24, 24] };
+const state = { face: 'bar', dock: 'float', zoom: '2', ground: 'color', link: 'all', smooth: 100, radii: structuredClone(DEFAULTS) };
+const PRESETS = [
+  ['胶囊', 'all', m => [m, m, m, m]],
+  ['圆角矩形', 'all', m => Array(4).fill(Math.round(m * 0.55))],
+  ['小圆角', 'all', m => Array(4).fill(Math.round(m * 0.25))],
+  ['直角', 'all', () => [0, 0, 0, 0]],
+  ['上直下圆', 'pair', m => [6, 6, m, m]],
+  ['叶子', 'each', m => [m, 6, m, 6]],
+];
+const $ = id => document.getElementById(id);
+const svg = $('svg');
+
+const groupOf = i => state.link === 'all' ? [0, 1, 2, 3] : state.link === 'pair' ? (i < 2 ? [0, 1] : [2, 3]) : [i];
+const locked = i => state.dock === 'hug' && i < 2;
+
+function setRadius(i, value) {
+  const max = SIZES[state.face].max;
+  const next = Math.max(0, Math.min(max, Math.round(value)));
+  for (const j of groupOf(i)) state.radii[state.face][j] = next;
+  draw();
+}
+
+function setLink(link) {
+  const r = state.radii[state.face];
+  if (link === 'all') r.fill(state.dock === 'hug' ? r[3] : r[0]);
+  if (link === 'pair') { r[1] = r[0]; r[2] = r[3]; }
+  state.link = link;
+}
+
+function turn(from, corner, to) {
+  const power = 2 / Math.max(2, 2 ** (1 + state.smooth / 100));
+  const mid = [from[0] + to[0] - corner[0], from[1] + to[1] - corner[1]];
+  const points = [];
+  for (let step = 1; step < 24; step++) {
+    const a = Math.PI / 2 * step / 24;
+    const near = Math.max(0, Math.cos(a)) ** power, far = Math.max(0, Math.sin(a)) ** power;
+    points.push([0, 1].map(k => mid[k] + (from[k] - mid[k]) * near + (to[k] - mid[k]) * far));
+  }
+  points.push(to);
+  return points.map(p => 'L' + p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('');
+}
+
+function shape(w, h, radii) {
+  const [tl, tr, br, bl] = radii.map(r => Math.min(r, h / 2, w / 2));
+  if (state.dock === 'hug') {
+    const s = Math.max(0, Math.min(12, h - Math.max(br, bl)));
+    return `M${-s} 0L${w + s} 0A${s} ${s} 0 0 0 ${w} ${s}L${w} ${h - br}${turn([w, h - br], [w, h], [w - br, h])}L${bl} ${h}${turn([bl, h], [0, h], [0, h - bl])}L0 ${s}A${s} ${s} 0 0 0 ${-s} 0Z`;
+  }
+  return `M${tl} 0L${w - tr} 0${turn([w - tr, 0], [w, 0], [w, tr])}L${w} ${h - br}${turn([w, h - br], [w, h], [w - br, h])}L${bl} ${h}${turn([bl, h], [0, h], [0, h - bl])}L0 ${tl}${turn([0, tl], [0, 0], [tl, 0])}Z`;
+}
+
+function content(w) {
+  if (state.face === 'bar') {
+    return `<circle cx="22" cy="18" r="6" fill="#4ade80"/><text x="36" y="22.5" fill="#f4f5f7" font-size="12.5">Claude 正在处理</text><text x="${w - 22}" y="22.5" fill="#9aa1ad" font-size="12.5" text-anchor="end">14:32</text>`;
+  }
+  const rows = ['整理发布说明', '回复群反馈', '看一眼 CI', '晚上 8 点提醒喝水'].map((t, i) =>
+    `<rect x="18" y="${70 + i * 50}" width="${w - 36}" height="40" rx="10" fill="#1d2027"/><circle cx="38" cy="${90 + i * 50}" r="6" fill="none" stroke="#7b8290" stroke-width="1.5"/><text x="54" y="${94.5 + i * 50}" fill="#e6e8ec" font-size="13">${t}</text>`).join('');
+  return `<text x="24" y="38" fill="#f4f5f7" font-size="17" font-weight="600">待办</text><text x="${w - 24}" y="38" fill="#9aa1ad" font-size="12" text-anchor="end">12 月 30 日</text>${rows}`;
+}
+
+function draw() {
+  const { w, h, max } = SIZES[state.face];
+  const radii = state.radii[state.face];
+  const z = state.face === 'panel' ? Math.min(Number(state.zoom), 1.25) : Number(state.zoom);
+  const fit = Math.min(z, ($('desk').clientWidth - 40) / w);
+  svg.setAttribute('width', w * fit);
+  svg.setAttribute('height', h * fit);
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  const seen = radii.map(r => Math.min(r, h / 2));
+  const corners = [[0, 0, 1, 1], [w, 0, -1, 1], [w, h, -1, -1], [0, h, 1, -1]];
+  const handles = corners.map(([x, y, dx, dy], i) => locked(i) ? '' :
+    `<circle class="handle" data-i="${i}" cx="${x + dx * (seen[i] * 0.3 + 2)}" cy="${y + dy * (seen[i] * 0.3 + 2)}" r="${6 / fit}" style="stroke-width:${1.5 / fit}"><title>${NAMES[i]}</title></circle>`).join('');
+  svg.innerHTML = `<path d="${shape(w, h, radii)}" fill="#0f1115" style="filter:drop-shadow(0 8px 18px rgba(0,0,0,.35))"/><g font-family="inherit">${content(w)}</g>${handles}`;
+
+  $('desk').className = 'desk ' + (state.dock === 'hug' ? 'hug ' : '') + state.ground;
+  $('hint').textContent = state.dock === 'hug' ? '贴顶时上面两个角固定贴边，只能调下面两个' : '按住蓝点往里拖变圆，往外拖变方';
+  $('sizeTitle').textContent = (state.face === 'bar' ? '收起的岛' : '展开的面板') + '圆角';
+  const items = state.link === 'all' ? [[state.dock === 'hug' ? 3 : 0, '全部']] : state.link === 'pair' ? [[0, '上面两角'], [3, '下面两角']] : NAMES.map((n, i) => [i, n]).sort((a, b) => [0, 1, 3, 2].indexOf(a[0]) - [0, 1, 3, 2].indexOf(b[0]));
+  const box = $('sliders');
+  const key = state.link + state.face + state.dock;
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.innerHTML = items.map(([i, n]) => {
+      const off = locked(i) && !(state.link === 'all');
+      return `<div class="row${off ? ' off' : ''}"><span>${n}</span><input type="range" aria-label="${n}" data-i="${i}" min="0" max="${max}" ${off ? 'disabled' : ''}><output></output></div>`;
+    }).join('');
+  }
+  box.querySelectorAll('input').forEach(input => {
+    input.value = radii[input.dataset.i];
+    input.nextElementSibling.textContent = radii[input.dataset.i] + ' px';
+  });
+  $('smooth').value = state.smooth;
+  $('smoothOut').textContent = state.smooth + '%';
+  document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === state[seg.dataset.group])));
+}
+
+document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
+  const value = e.target.dataset.v;
+  if (!value) return;
+  if (seg.dataset.group === 'link') setLink(value);
+  else state[seg.dataset.group] = value;
+  draw();
+}));
+$('sliders').addEventListener('input', e => setRadius(Number(e.target.dataset.i), Number(e.target.value)));
+$('smooth').addEventListener('input', e => { state.smooth = Number(e.target.value); draw(); });
+$('reset').addEventListener('click', () => { state.radii = structuredClone(DEFAULTS); state.smooth = 100; state.link = 'all'; draw(); });
+PRESETS.forEach(([name, link, make]) => {
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.addEventListener('click', () => {
+    state.link = link;
+    state.radii[state.face] = make(SIZES[state.face].max);
+    if (name === '胶囊') state.smooth = 0;
+    draw();
+  });
+  $('presets').append(button);
+});
+
+let dragging = null;
+svg.addEventListener('pointerdown', e => {
+  if (e.target.dataset.i === undefined) return;
+  const i = Number(e.target.dataset.i);
+  dragging = { i, x: e.clientX, y: e.clientY, from: Math.min(state.radii[state.face][i], SIZES[state.face].h / 2) };
+  e.preventDefault();
+});
+addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const { i, x, y, from } = dragging;
+  const dx = (i === 0 || i === 3 ? 1 : -1) * (e.clientX - x);
+  const dy = (i < 2 ? 1 : -1) * (e.clientY - y);
+  setRadius(i, from + (dx + dy) / 2);
+});
+addEventListener('pointerup', () => { dragging = null; });
+addEventListener('resize', draw);
+draw();
+</script>
+</body>
+</html>

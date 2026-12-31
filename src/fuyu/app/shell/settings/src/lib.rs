@@ -68,7 +68,7 @@ pub use pages::{
 pub use permissions::{Grants, Tell, Watching};
 pub use phones::{Phone, Phones};
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
-pub use shop::{Going, Good, GoodPicture, Hitch, Moved, Picturing, Seller, Shop, Stock, good_icon};
+pub use shop::{Going, Good, Hitch, Moved, Picture, PictureTask, Seller, Shop, Stock, good_icon};
 pub use shop::node::{NodeCache, NodeFailure, NodeManager, NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask};
 pub use shop::offer::{OfferedShop, PutError, PutTask, ShopListing, ShopOffer, ShopReader, ShopRow};
 pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source, Standing};

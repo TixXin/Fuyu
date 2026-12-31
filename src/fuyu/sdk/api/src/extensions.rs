@@ -50,7 +50,7 @@ fn owner_part(s: &str) -> bool {
             && s.ends_with(|c: char| c.is_ascii_digit()))
 }
 
-fn owner_id(id: &str) -> bool {
+pub(crate) fn owner_id(id: &str) -> bool {
     id.strip_prefix('@').and_then(|rest| rest.split_once('/'))
         .is_some_and(|(author, plugin)| owner_part(author) && owner_part(plugin))
 }

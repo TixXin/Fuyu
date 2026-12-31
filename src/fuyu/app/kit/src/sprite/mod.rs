@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use gpui::{App, Bounds, ContentMask, Corners, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px, size};
 
-use crate::{
+use crate::{reach::Reached, 
     Lang, Theme, control::Ring, icon::Icon, image::{Got, Seen, Shown, Trouble, Wanted, picture},
     live::{now_ms, wake_in}, theme::{Size, Tone, lively, unit},
 };
@@ -152,7 +152,7 @@ impl RenderOnce for Sprite {
             .when_some(trouble, |made, trouble| made.aria_description(trouble.word().shared(theme.lang))
                 .child(div().absolute().inset_0().flex().items_center().justify_center().child(Icon::new("image-off").size(Size::S).paint(Tone::Dim))))
             .when(toggle, |made| made.aria_value(status).tab_index(0).tab_stop(true).ring(&theme).cursor_pointer()
-                .on_click(move |_, _, cx| {
+                .on_activate(move |_, _, cx| {
                     cx.stop_propagation();
                     state.update(cx, |play, cx| {
                         play.paused = !play.paused;

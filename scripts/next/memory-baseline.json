@@ -1,0 +1,118 @@
+{
+  "mac": {
+    "release": {
+      "collapsed": {
+        "totalMb": 46.1,
+        "byKind": {
+          "canvas": 14.2,
+          "gpu": 4.6,
+          "heap": 14.9,
+          "other": 12.4
+        },
+        "commit": "ab592f29e7",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件，临时数据目录"
+      },
+      "settings": {
+        "totalMb": 121.8,
+        "byKind": {
+          "canvas": 39,
+          "gpu": 18.3,
+          "heap": 42.1,
+          "other": 22.3
+        },
+        "commit": "ab592f29e7",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件，临时数据目录"
+      },
+      "after-settings": {
+        "totalMb": 75.7,
+        "byKind": {
+          "canvas": 14.2,
+          "gpu": 7.7,
+          "heap": 42.5,
+          "other": 11.3
+        },
+        "commit": "ab592f29e7",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件，临时数据目录"
+      }
+    },
+    "dev": {
+      "collapsed": {
+        "totalMb": 56,
+        "byKind": {
+          "canvas": 14.2,
+          "gpu": 4.6,
+          "heap": 14.1,
+          "other": 23.1
+        },
+        "commit": "110a6f1964",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件"
+      },
+      "settings": {
+        "totalMb": 138,
+        "byKind": {
+          "canvas": 39,
+          "gpu": 16.2,
+          "heap": 41.2,
+          "other": 41.5
+        },
+        "commit": "110a6f1964",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件"
+      },
+      "after-settings": {
+        "totalMb": 91.7,
+        "byKind": {
+          "canvas": 14.2,
+          "gpu": 5.7,
+          "heap": 41.5,
+          "other": 30.3
+        },
+        "commit": "110a6f1964",
+        "date": "2026-12-30",
+        "note": "macOS 27.2，2 倍屏，没装插件"
+      }
+    }
+  },
+  "windows": {
+    "release": {
+      "collapsed": {
+        "totalMb": 77.3,
+        "byKind": {
+          "main": 74.1,
+          "plugins": 3.2,
+          "gpu": 35.1
+        },
+        "commit": "ab592f29e7",
+        "date": "2026-12-30",
+        "note": "Windows 11，150% 缩放，没装插件，临时数据目录"
+      },
+      "settings": {
+        "totalMb": 115.7,
+        "byKind": {
+          "main": 112.6,
+          "plugins": 3.2,
+          "gpu": 85.1
+        },
+        "commit": "ab592f29e7",
+        "date": "2026-12-30",
+        "note": "Windows 11，150% 缩放，没装插件，临时数据目录"
+      },
+      "after-settings": {
+        "totalMb": 82.7,
+        "byKind": {
+          "main": 79.6,
+          "plugins": 3.2,
+          "gpu": 36.5
+        },
+        "commit": "ab592f29e7",
+        "date": "2026-12-30",
+        "note": "Windows 11，150% 缩放，没装插件，临时数据目录"
+      }
+    },
+    "dev": {}
+  }
+}

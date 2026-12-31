@@ -10,6 +10,8 @@ import { signDigest, signatureFileFor } from "../../packages/plugin-manifest/src
 import { createZip } from "../../packages/plugin-manifest/src/zip.mjs";
 import { publicKeyOf, signText } from "../../packages/plugin-market/src/keys.mjs";
 import { parseToml } from "../check/toml.mjs";
+import { needsOf, strangersIn } from "./market-needs.mjs";
+import { picturesOf } from "./market-pictures.mjs";
 
 const HERE = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(HERE), "..", "..");
@@ -21,6 +23,9 @@ const REPOSITORY = "https://github.com/TixXin/fuyu";
 const DAY = 24 * 60 * 60 * 1000;
 const MOST_ICON = 16 * 1024;
 const KEPT_VERSIONS = 5;
+const PICTURES = "assets/market/";
+
+const pictureName = (manifest, at, picture) => `${basename(manifest.id)}-${manifest.version}-${at + 1}.${picture.ending}`;
 
 const HELP = `node scripts/next/market.mjs <做什么> [选项]
 
@@ -90,7 +95,8 @@ function runtimeOf({ runtime = "rust" }) {
 }
 
 export function packed(folder, key) {
-  const files = collectFiles(folder).filter((file) => file.path !== SIGNATURE);
+  const all = collectFiles(folder).filter((file) => file.path !== SIGNATURE);
+  const files = all.filter((file) => !file.path.startsWith(PICTURES));
   const manifestFile = files.find((file) => file.path === "plugin.toml");
   if (!manifestFile) throw new Error(`${folder} 里没有 plugin.toml`);
   const manifest = parseToml(manifestFile.data.toString("utf8"));
@@ -98,23 +104,25 @@ export function packed(folder, key) {
   const digest = packageDigest(files);
   const subject = { role: "market", name: manifest.id, version: manifest.version, digest };
   const signature = signatureFileFor({ name: manifest.id, version: manifest.version }, digest, [signDigest(subject, key)]);
-  const all = [...files, { path: SIGNATURE, data: Buffer.from(`${JSON.stringify(signature, null, 2)}\n`) }];
-  return { bytes: createZip(all), manifest, icon: iconOf(files, manifest) };
+  const signed = [...files, { path: SIGNATURE, data: Buffer.from(`${JSON.stringify(signature, null, 2)}\n`) }];
+  const pictures = picturesOf(all.filter((file) => file.path.startsWith(PICTURES)));
+  return { bytes: createZip(signed), manifest, icon: iconOf(files, manifest), pictures };
 }
 
-export function releaseOf({ bytes, manifest, icon }, { packagesUrl, commit, now, about = {} }) {
+export function releaseOf({ bytes, manifest, icon, pictures = [] }, { packagesUrl, commit, now, about = {} }) {
+  const base = packagesUrl.replace(/\/+$/, "");
   const file = `${basename(manifest.id)}-${manifest.version}.fuyu`;
-  const kinds = (manifest.points ?? []).map((point) => point.kind);
   return {
     version: manifest.version,
     runtime: runtimeOf(manifest),
     repository: REPOSITORY,
     commit,
     ...(about.minFuyu ? { minFuyu: about.minFuyu } : {}),
-    needs: [...new Set([...(manifest.uses ?? []), ...kinds])].sort(),
+    needs: needsOf(manifest),
+    ...(manifest.part_of ? { partOf: manifest.part_of } : {}),
     provides: [...new Set(manifest.provides ?? [])].sort(),
-    systems: about.systems ?? [],
-    url: `${packagesUrl.replace(/\/+$/, "")}/${file}`,
+    systems: about.systems ?? manifest.systems ?? [],
+    url: `${base}/${file}`,
     sha256: sha256Hex(bytes),
     size: bytes.length,
     changesData: about.changesData ?? false,
@@ -126,6 +134,17 @@ export function releaseOf({ bytes, manifest, icon }, { packagesUrl, commit, now,
     categories: manifest.categories ?? [],
     license: manifest.license,
     notes: about.notes ?? { zh: "", en: "" },
+    ...(pictures.length
+      ? {
+          pictures: pictures.map((picture, at) => ({
+            url: `${base}/${pictureName(manifest, at, picture)}`,
+            sha256: sha256Hex(picture.data),
+            size: picture.data.length,
+            width: picture.width,
+            height: picture.height,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -165,6 +184,7 @@ export function build({ from, out, packagesUrl, indexKey, revocationKey, release
   const folders = readdirSync(from).map((name) => join(from, name)).filter((folder) => existsSync(join(folder, "plugin.toml")));
   for (const folder of folders) {
     const one = packed(folder, indexKey);
+    for (const name of strangersIn(one.manifest)) say(`${one.manifest.id} 用了认不出的名字 ${name}：主程序和 sdk 契约里都没有，看看是不是写错了`);
     const release = releaseOf(one, { packagesUrl, commit, now, about: releases[one.manifest.id] });
     const next = withRelease(plugins, one.manifest.id, release);
     const listed = plugins.find((plugin) => plugin.id === one.manifest.id)?.versions.find((version) => version.version === release.version);
@@ -173,6 +193,7 @@ export function build({ from, out, packagesUrl, indexKey, revocationKey, release
       continue;
     }
     put(join(out, PACKAGES, basename(new URL(release.url).pathname)), one.bytes);
+    one.pictures.forEach((picture, at) => put(join(out, PACKAGES, pictureName(one.manifest, at, picture)), picture.data));
     plugins = next;
     say(`${one.manifest.id} ${release.version} 放进去了，${Math.ceil(one.bytes.length / 1024)} KB`);
   }

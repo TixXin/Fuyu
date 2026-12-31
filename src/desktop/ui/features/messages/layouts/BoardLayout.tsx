@@ -3,7 +3,7 @@ import { useTranslation } from "../../../i18n";
 import { unreadTotal } from "../feed/feedModel";
 import { BoardColumn } from "./BoardColumn";
 import { FeedEmpty } from "./FeedEmpty";
-import { FeedMoreMenu, LayoutMenu } from "./FeedMenus";
+import { FeedMoreMenu, FeedTopActions, LayoutMenu } from "./FeedMenus";
 import type { FeedLayoutProps } from "./layoutProps";
 import "./BoardLayout.css";
 
@@ -16,7 +16,7 @@ export function BoardLayout({ feed, chrome, onOpenSettings }: FeedLayoutProps) {
       <header className="feed-head">
         <span className="feed-head__title">{text.layouts.board.name}</span>
         <span className="feed-head__count">{text.unread(unreadTotal(items))}</span>
-        <span className="feed-tools"><LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} /><FeedMoreMenu feed={feed} chrome={chrome} /></span>
+        <span className="feed-tools"><FeedTopActions feed={feed} /><LayoutMenu layout={chrome.layout} onLayout={chrome.onLayout} /><FeedMoreMenu feed={feed} chrome={chrome} /></span>
       </header>
       {sources.length === 0 ? <FeedEmpty sources={sources} items={items} now={now} onOpenSettings={onOpenSettings} /> : (
         <div className="board-layout__columns" style={{ "--board-columns": String(Math.min(sources.length, 3)) } as CSSProperties}>

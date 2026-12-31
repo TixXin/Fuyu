@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, Room, switch::Switch, views::{View, say}};
-use crate::{Card, Word, fresh::{pages, try_update::TryUpdate}, spec::said};
+use crate::{Card, Word, card_state::state, fresh::{pages, try_update::TryUpdate}, spec::said};
 
 pub(super) struct Row {
     plugin: String,
@@ -26,6 +26,7 @@ pub(super) struct Row {
     twin: Option<SharedString>,
     icon: IconSource,
     settings: bool,
+    parts: usize,
     switch: Switch,
 }
 
@@ -41,6 +42,7 @@ impl Row {
             twin: view.known.facts.told_apart(card, lang),
             icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
             settings: card.settings,
+            parts: view.known.facts.parts_of(&card.plugin).count(),
             switch: Switch::new(view, card, lang),
         }
     }
@@ -85,6 +87,12 @@ impl Row {
             (Some(twin), _) => twin.to_string(),
             (None, true) => self.plugin.clone(),
             _ => self.summary.to_string(),
+        };
+        let note = match (self.parts, lang) {
+            (0, _) => note,
+            (count, Lang::Zh) => format!("{count} 个子插件 · {note}"),
+            (1, Lang::En) => format!("1 part · {note}"),
+            (count, Lang::En) => format!("{count} parts · {note}"),
         };
         let source = if self.official { Word::ShopOfficial } else { Word::ShownCommunity };
         let origin = format!("{} · {} · {}", self.runtime.text(lang), source.text(lang), self.plugin);
@@ -187,10 +195,13 @@ impl FreshSettings {
             .gap(unit(8.0))
             .child(Text::plain("status", row.switch.description.clone()).size(Size::S).paint(row.switch.tone).grow(true).lines(4))
             .children(row.switch.retry(&this));
+        let (word, _, why) = state(card);
+        let fault = why.filter(|why| !why.is_empty()).map(|why| format!("{} · {why}", word.text(lang)));
         let info = Stack::new(SharedString::from(format!("about-{}", row.plugin)))
             .gap(Size::M)
             .child(identity)
             .child(notice)
+            .children(fault.map(|why| Text::plain("why", why).size(Size::S).paint(row.switch.tone).lines(4)))
             .children(self.switch_feedback(Some(card), lang, cx))
             .when(summary && !row.summary.is_empty(), |made| {
                 made.child(Text::plain("summary", row.summary).size(Size::S).paint(Tone::Dim).lines(2))

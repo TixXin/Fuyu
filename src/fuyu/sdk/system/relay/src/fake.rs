@@ -25,6 +25,7 @@ pub struct FakeRelay {
     phone: Mutex<bool>,
     tapped: Mutex<Option<String>>,
     passed: Mutex<Vec<Shown>>,
+    pressed: Mutex<Vec<Shown>>,
     phones: Mutex<Vec<Phone>>,
     numbered: Mutex<Vec<Shown>>,
     no_numbers: Mutex<bool>,
@@ -44,6 +45,22 @@ impl FakeRelay {
     /// Every request `by_phone` let through.
     pub fn passed(&self) -> Vec<Shown> {
         lock(&self.passed).clone()
+    }
+
+    /// Every request `by_press` let through; the plugin that holds one may allow it once.
+    pub fn pressed(&self) -> Vec<Shown> {
+        lock(&self.pressed).clone()
+    }
+
+    /// As when the plugin this one is part of called `by_press` for this request.
+    pub fn press(&self, shown: Shown) {
+        lock(&self.pressed).push(shown);
+    }
+
+    fn take_press(&self, request: &Respond) -> bool {
+        let mut pressed = lock(&self.pressed);
+        let found = pressed.iter().position(|shown| shown.id == request.id && shown.digest == request.digest);
+        found.map(|at| pressed.remove(at)).is_some()
     }
 
     /// `number` fails from here on.
@@ -131,6 +148,7 @@ impl Relay for FakeRelay {
             }
             None if request.reply.allows()
                 && !*lock(&self.chosen)
+                && !self.take_press(&request)
                 && !caller.click.is_some_and(|click| click.take(&request.seal())) =>
             {
                 Err(Failure::new(code::NOT_USER, "no press of the button sealed for this answer"))
@@ -182,6 +200,16 @@ impl Relay for FakeRelay {
             lock(&self.passed).push(shown);
         }
         Box::pin(async move { phone.ok_or_else(|| Failure::new(code::NOT_USER, "no ticked phone asked for this")) })
+    }
+
+    fn by_press(&self, caller: Caller, shown: Shown) -> BoxFuture<'_, Result<(), Failure>> {
+        let done = if caller.click.is_some_and(|click| click.take(&shown.seal())) {
+            self.press(shown);
+            Ok(())
+        } else {
+            Err(Failure::new(code::NOT_USER, "no press of the button sealed for this request"))
+        };
+        Box::pin(async { done })
     }
 
     fn holds(&self, _caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {

@@ -80,14 +80,15 @@ fn days(forecast: &Forecast, prefs: &Prefs, env: &Env) -> Node {
         .digits(0)
         .unit("°")
         .height(56);
-    let mut columns = vec![table_column("day", env.t("page.day")).share(1.2), table_column("weather", env.t("page.weather")).share(2.0)];
+    let day = table_column("day", env.t("page.day")).share(1.2).least(56);
+    let mut columns = vec![day, table_column("weather", env.t("page.weather")).share(2.0).least(116)];
     if prefs.pop {
-        columns.push(table_column("pop", env.t("stat.pop")).end());
+        columns.push(table_column("pop", env.t("stat.pop")).end().least(48));
     }
-    columns.extend([table_column("low", env.t("page.low")).end(), table_column("high", env.t("page.high")).end()]);
+    columns.extend([("low", "page.low"), ("high", "page.high")].map(|(id, title)| table_column(id, env.t(title)).end().least(44)));
     let rows = forecast.daily.iter().zip(&names).map(|(day, name)| {
         let cond = condition(day.code, false, env);
-        let look = row([condition_icon(day.code, 1, Size::S, env), text(cond.as_str()).size(Size::S).into()]).gap(Size::Xs);
+        let look = row([condition_icon(day.code, 1, Size::S, env), text(cond.as_str()).size(Size::S).lines(1).into()]).gap(Size::Xs);
         let mut cells = vec![table_cell(name.as_str()), table_cell(cond).node(look)];
         if prefs.pop {
             let pop = if day.pop >= LIKELY { format!("{}%", whole(day.pop)) } else { String::new() };
@@ -221,7 +222,7 @@ pub fn view(weather: &Weather, env: &Env) -> Node {
             if width > 0 && width <= NARROW {
                 blocks.push(column(parts).gap(Size::M).into());
             } else {
-                let mut both = row(parts).gap(Size::M);
+                let mut both = row(parts).gap(Size::M).align(Align::Start);
                 both.narrow = NARROW;
                 blocks.push(both.into());
             }

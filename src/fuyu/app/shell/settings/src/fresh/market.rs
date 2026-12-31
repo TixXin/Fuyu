@@ -1,6 +1,6 @@
-mod glimpse;
 mod notes;
 mod offer;
+mod peek;
 mod shown;
 
 use std::{collections::HashSet, sync::Arc};

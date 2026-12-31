@@ -99,6 +99,9 @@ impl Package {
 
 impl Shared {
     pub fn is_needed(&self, package: &Package) -> bool {
+        if !lock(&self.book).has_head(&package.manifest) {
+            return false;
+        }
         package.wanted_here(|key| match self.settings_of(&package.id) {
             Ok(set) => set.get(key).and_then(Value::as_str).is_some_and(|chosen| !chosen.trim().is_empty()),
             Err(_) => true,

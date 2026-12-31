@@ -18,7 +18,7 @@ use app_shell_core::{
     wing::WingSettings,
 };
 use futures::FutureExt;
-use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, Task, div};
+use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, Task, div};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -216,13 +216,21 @@ fn load(path: &PathBuf) -> Result<Sheet, Word> {
     let mut cleaned = Parts::new();
     for (part, value) in std::mem::take(&mut sheet.parts) {
         let Some(spec) = PARTS.iter().find(|spec| spec.name == part) else { continue };
-        if let Some(value) = (spec.clean)(&value) {
-            cleaned.insert(part, value);
+        if let Some(mut tidied) = (spec.clean)(&value) {
+            only_what_was_said(&mut tidied, &value, default_part(&part, true));
+            cleaned.insert(part, tidied);
         }
     }
     sheet.parts = cleaned;
     sheet.file = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     if sheet.parts.is_empty() { Err(Word::CarryNothing) } else { Ok(sheet) }
+}
+
+fn only_what_was_said(tidied: &mut Value, raw: &Value, usual: Option<Value>) {
+    let (Value::Object(tidied), Value::Object(raw)) = (tidied, raw) else {
+        return;
+    };
+    tidied.retain(|key, value| raw.contains_key(key) || usual.as_ref().and_then(|usual| usual.get(key)) != Some(value));
 }
 
 fn take_back(current: Option<&Value>, was: Option<&Value>, wrote: Option<&Value>) -> Option<Value> {
@@ -261,8 +269,11 @@ fn put(kept: &Preferences, swaps: Vec<Swap>, is_undo: bool) -> Result<Vec<Swap>,
                 }
                 back
             } else {
-                let Some(cleaned) = wrote.as_ref().and_then(spec.clean) else { continue };
-                Some((spec.merge)(current.as_ref(), &cleaned))
+                let Some(said) = wrote.as_ref() else { continue };
+                let Some(cleaned) = (spec.clean)(said) else { continue };
+                let mut merged = (spec.merge)(current.as_ref(), &cleaned);
+                only_what_was_said(&mut merged, said, default_part(&part, true));
+                Some(merged)
             };
             if next == current {
                 continue;
@@ -383,11 +394,12 @@ impl FreshSettings {
                             this.cannot_undo(UndoOf::Carry);
                             this.say_carry(Word::CarryUndone, Tone::Good, cx);
                         } else {
+                            let word = if old.is_empty() { Word::CarrySame } else { Word::CarryApplied };
                             this.carry.before = if old.is_empty() { previous } else { Some(old) };
                             if this.carry.before.is_some() {
                                 this.can_undo(UndoOf::Carry);
                             }
-                            this.say_carry(Word::CarryApplied, Tone::Good, cx);
+                            this.say_carry(word, Tone::Good, cx);
                         }
                     }
                     Err(why) => {
@@ -435,24 +447,30 @@ impl FreshSettings {
         let import = Button::new("import", Word::CarryIn.shared(lang)).icon("download").on_press(move |_, cx| {
             let _ = load.update(cx, |this, cx| this.carry_in(cx));
         });
-        let undo = self.carry.before.is_some().then(|| Button::undo("undo-carry", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Carry, cx)).disabled(self.carry.is_saving).on_press(move |_, cx| {
-            let _ = back.update(cx, |this, cx| {
-                if let Some(before) = this.carry.before.clone() {
-                    this.swap_parts(before, true, cx);
-                }
+        let line = |word: Word, tone: Tone| {
+            div().flex_1().min_w_0().child(Text::plain("said", word.shared(lang)).size(Size::S).paint(tone))
+        };
+        let row = || div().w_full().flex().items_center().gap(theme.space(Size::M));
+        let undo = self.carry.before.is_some().then(|| {
+            let button = Button::undo("undo-carry", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Carry, cx)).disabled(self.carry.is_saving).on_press(move |_, cx| {
+                let _ = back.update(cx, |this, cx| {
+                    if let Some(before) = this.carry.before.clone() {
+                        this.swap_parts(before, true, cx);
+                    }
+                });
             });
-        }));
-        let said = self.carry.said.map(|(word, tone)| {
-            div().w_full().flex().items_center().gap(theme.space(Size::M))
-                .child(div().flex_1().min_w_0().child(Text::plain("said", word.shared(lang)).size(Size::S).paint(tone)))
-                .children(undo)
+            row().id("carry-applied").child(line(Word::CarryApplied, Tone::Good)).child(button)
         });
+        let said = self.carry.said
+            .filter(|(word, _)| undo.is_none() || *word != Word::CarryApplied)
+            .map(|(word, tone)| row().id("carry-said").child(line(word, tone)));
         let head = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::L))
             .child(div().flex_1().min_w(unit(220.0)).child(Text::plain("help", Word::CarryHelp.shared(lang)).size(Size::S).paint(Tone::Dim)))
             .child(div().flex_none().flex().gap(theme.space(Size::S)).child(export).child(import));
         let card = Stack::new("carry").fill(Fill::Card).padded(Size::L).gap(Size::M).child(head)
             .children(self.carry.pending.as_ref().map(|sheet| self.carry_pending(sheet, theme, cx)))
-            .children(said);
+            .children(said)
+            .children(undo);
         headed(SharedString::from(Word::CarryTitle.text(lang)), card, theme)
     }
 }
@@ -518,6 +536,20 @@ mod tests {
         let island = kept.get::<Value>("island").unwrap().unwrap();
         assert_eq!(island["future_top"], true);
         assert_eq!(island["panel"]["future_panel"], 7);
+    }
+
+    #[test]
+    fn importing_does_not_turn_untouched_settings_into_chosen_ones() {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        let path = folder.path().join("sparse.json");
+        let sheet = json!({"fuyu_settings": 1, "version": "1.0.0", "parts": {"look": {}, "island": {"form": "auto"}, "wings": {"left": {"on": true}}}});
+        std::fs::write(&path, sheet.to_string()).unwrap();
+        let loaded = load(&path).unwrap();
+        put(&kept, loaded.parts.into_iter().map(|(part, value)| (part, None, Some(value))).collect(), false).unwrap();
+        assert_eq!(kept.get::<Value>("look").unwrap().unwrap(), json!({}));
+        assert_eq!(kept.get::<Value>("island").unwrap().unwrap(), json!({"form": "auto"}));
+        assert_eq!(kept.get::<Value>("wings").unwrap().unwrap().as_object().unwrap().keys().collect::<Vec<_>>(), ["left"]);
     }
 
     #[test]

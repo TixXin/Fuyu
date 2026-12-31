@@ -7,7 +7,7 @@ use super::{
 pub struct Shape {
     pub width: f64,
     pub height: f64,
-    pub radius: f64,
+    pub radii: [f64; 4],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,7 +27,7 @@ struct Leg<const N: usize> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Morph {
-    shell: Leg<3>,
+    shell: Leg<6>,
     layers: Leg<2>,
 }
 
@@ -47,8 +47,9 @@ fn progress(elapsed: f64, track: Track) -> f64 {
 }
 
 impl Shape {
-    fn sides(self) -> [f64; 3] {
-        [self.width, self.height, self.radius]
+    fn sides(self) -> [f64; 6] {
+        let [top_left, top_right, bottom_right, bottom_left] = self.radii;
+        [self.width, self.height, top_left, top_right, bottom_right, bottom_left]
     }
 }
 
@@ -152,7 +153,7 @@ impl Morph {
     }
 
     pub fn turn(&mut self, to: Frame, timing: Timing, direction: Direction, now: f64) {
-        let shell = [timing.width, timing.height, timing.radius];
+        let shell = [timing.width, timing.height, timing.radius, timing.radius, timing.radius, timing.radius];
         self.shell.turn(to.shape.sides(), shell, now);
         let layers = layer_tracks(timing, direction);
         self.layers.turn([to.collapsed, to.expanded], layers, now);
@@ -172,13 +173,13 @@ impl Morph {
     }
 
     pub fn at(&self, now: f64) -> Frame {
-        let [width, height, radius] = self.shell.at(now).map(|side| side.max(0.0));
+        let [width, height, top_left, top_right, bottom_right, bottom_left] = self.shell.at(now).map(|side| side.max(0.0));
         let [collapsed, expanded] = self.layers.at(now);
         Frame {
             shape: Shape {
                 width,
                 height,
-                radius,
+                radii: [top_left, top_right, bottom_right, bottom_left],
             },
             collapsed,
             expanded,

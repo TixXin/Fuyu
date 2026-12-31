@@ -69,6 +69,7 @@ pub fn detail_card(agents: &Agents, entry: &Entry, env: &Env) -> Node {
     ];
 
     let mut chips: Vec<Node> = vec![badge(shown_agent(entry, env)).into()];
+    chips.extend(entry.session.facts.iter().map(|fact| badge(short(fact, 40)).into()));
     if entry.session.remote {
         chips.push(badge(env.t("row.remote")).tone(Tone::Info).into());
     }

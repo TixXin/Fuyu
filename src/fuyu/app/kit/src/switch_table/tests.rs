@@ -1,7 +1,7 @@
 use gpui::TestAppContext;
 
 use super::*;
-use crate::{testing::{Seen, show}, words::Lang};
+use crate::{testing::{Seen, show}, theme::Spec, words::Lang};
 
 fn spec() -> SwitchTableSpec {
     let ways = vec![Way::new("bar", "收起的岛", "rectangle-horizontal"), Way::new("pages", "展开的页面", "app-window"), Way::new("desk", "桌面组件", "layout-grid")];
@@ -69,16 +69,32 @@ fn a_long_table_draws_what_is_in_sight_and_keys_still_reach_the_end(cx: &mut Tes
         cx.nodes().iter().filter(|node| node.role() == Role::Row).filter_map(|node| node.position_in_set()).collect()
     };
     let first = rows(cx);
-    assert!(first.contains(&1) && first.len() < 30, "{first:?}");
+    assert!(first.contains(&0) && first.len() < 30, "{first:?}");
     cx.update(|window, cx| table.update(cx, |table, cx| table.focus_first(window, cx)));
     for _ in 0..60 {
         cx.keys("pagedown");
     }
     let last = rows(cx);
-    assert!(last.contains(&500) && !last.contains(&2) && last.len() < 30, "{last:?}");
+    assert!(last.contains(&499) && !last.contains(&1) && last.len() < 30, "{last:?}");
     let (at, is_focused) = cx.update(|window, cx| {
         let table = table.read(cx);
         (table.index(), table.at.as_ref().and_then(|spot| table.handles.get(spot)).is_some_and(|handle| handle.is_focused(window) && handle.is_rendered(window)))
     });
     assert_eq!((at, is_focused), (Some((499, 0)), true));
+}
+
+#[gpui::test]
+fn larger_text_widens_the_column_heads(cx: &mut TestAppContext) {
+    let made = RefCell::new(None);
+    let cx = show(cx, move |_, cx| {
+        let table = made.borrow_mut().get_or_insert_with(|| cx.new(|cx| SwitchTable::new(spec(), cx))).clone();
+        div().size_full().child(table)
+    });
+    cx.update(|_, cx| Theme::new(&Spec { font_scale: 1.25, ..Spec::default() }).install(cx));
+    cx.simulate_resize(gpui::size(px(900.0), px(400.0)));
+    cx.redraw();
+    let head = cx.need(Role::ColumnHeader, "收起的岛").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let wide = (head.x1 - head.x0) / scale;
+    assert!((wide - 130.0).abs() < 1.0, "{wide}");
 }

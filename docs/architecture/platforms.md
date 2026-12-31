@@ -5,6 +5,8 @@ last_reviewed: 2026-12-15
 
 # 各功能的平台支持
 
+> 本表只管正式版 Fuyu（`src/desktop/`、`plugins/v3/`）。纯 Rust 新版 Fuyu Next 的插件能放在哪、哪个系统不支持，见 [v4-everything](plugins/v4-everything.md)。
+
 每个功能在 Windows 和 macOS 上的支持情况，以本表为准。README 的系统要求、插件文档和设置里的说明都引用这里，不在别处另写一份。
 
 ## 维护规则

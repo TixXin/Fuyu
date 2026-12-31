@@ -216,6 +216,7 @@ impl Bridge {
             }
         }
         self.views.borrow_mut().remove(at);
+        self.refresh.borrow_mut().forget(at);
         self.failed.borrow_mut().remove(at);
         self.drawn.borrow_mut().remove(at);
         self.escaped.borrow_mut().remove(at);

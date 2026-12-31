@@ -6,6 +6,7 @@ mod chosen;
 mod copy;
 mod diagnostics;
 mod discovery;
+mod family;
 mod files;
 pub mod home;
 mod hub;

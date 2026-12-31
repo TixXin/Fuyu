@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex, OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex, OnceLock},
+};
 
 use app_system_base::{Error, OsResultExt, Result, main_thread::MainThread, path::from_slash};
 use fuyu_system_integration::notify::{Access, Post, Quiet};
@@ -33,7 +36,7 @@ const ID: &str = match option_env!("FUYU_RELEASE_NAME") {
 pub(super) struct System {
     click: Click,
     apartment: OnceLock<bool>,
-    kept: Arc<Mutex<std::collections::HashMap<String, ToastNotification>>>,
+    kept: Arc<Mutex<HashMap<String, ToastNotification>>>,
 }
 
 impl System {
@@ -246,5 +249,15 @@ impl Native for System {
                 &HSTRING::from(ID),
             )
             .os()
+    }
+
+    fn present(&self) -> Result<HashSet<String>> {
+        let shown = ToastNotificationManager::History()
+            .os()?
+            .GetHistoryWithId(&HSTRING::from(ID))
+            .os()?;
+        (0..shown.Size().os()?)
+            .map(|index| Ok(shown.GetAt(index).os()?.Tag().os()?.to_string()))
+            .collect()
     }
 }

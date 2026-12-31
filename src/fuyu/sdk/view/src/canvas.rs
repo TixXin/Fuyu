@@ -62,6 +62,8 @@ pub enum CanvasPhase {
     Start,
     Drag,
     End,
+    /// 拖动被 Esc 或窗口失焦打断：没有 `end` 了，丢掉这一笔。
+    Cancel,
 }
 
 pub fn canvas(name: impl Into<String>, width: u16, height: u16, ops: impl IntoIterator<Item = CanvasOp>) -> Canvas {

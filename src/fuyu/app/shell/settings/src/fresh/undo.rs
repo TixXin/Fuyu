@@ -155,7 +155,6 @@ impl FreshSettings {
                 self.undo_tabs(window, cx);
             }
             Some(UndoOf::Theme) => {
-                self.stage.compare = false;
                 self.take_off(window, cx);
             }
             Some(UndoOf::Dress) => self.undo_dress(window, cx),

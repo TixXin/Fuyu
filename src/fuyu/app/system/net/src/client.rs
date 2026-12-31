@@ -25,6 +25,7 @@ use crate::{
     proxy::{Os, Proxies, ProxySettings, SystemSource, explicit, without_account},
     receive::Cutter,
     redirect as redirects, secret,
+    unpack::Unpack,
 };
 
 const CONNECT: Duration = Duration::from_secs(15);
@@ -616,18 +617,22 @@ async fn run(
         )
         .await?;
         send(head(&response))?;
+        let encoding = response.headers().get(header::CONTENT_ENCODING);
+        let mut unpack = Unpack::new(request.receive, encoding.map(|value| value.as_bytes()));
         let mut cutter = Cutter::new(request.receive);
         let mut bytes = 0;
+        let mut cut = |data: &[u8]| {
+            bytes += data.len() as u64;
+            cutter.push(data)?.into_iter().try_for_each(&mut send)
+        };
         while let Some(data) = timeout(idle, response.chunk())
             .await
             .map_err(|_| silent())?
             .map_err(failure)?
         {
-            bytes += data.len() as u64;
-            for chunk in cutter.push(&data)? {
-                send(chunk)?;
-            }
+            unpack.push(&data, &mut cut)?;
         }
+        unpack.finish(&mut cut)?;
         if let Some(chunk) = cutter.finish() {
             send(chunk)?;
         }

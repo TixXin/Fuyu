@@ -27,7 +27,7 @@ const AIR: (f32, f32) = (56.0, 20.0);
 pub(super) struct Picture {
     size: (f32, f32),
     saved_bar_items: Option<Vec<Placement>>,
-    saved_corners: Option<Corners>,
+    saved_corners: Option<Rounding>,
     saved_motion: Option<MotionSettings>,
     saved_size: Option<Box<IslandSettings>>,
     saved_trail: Option<Vec<TrailEntry>>,
@@ -89,14 +89,18 @@ impl Host for Quiet {
     fn told(&self, _: Deed, _: &mut App) {}
 }
 
-type Corners = [f64; 3];
+type Rounding = ([f64; 3], [app_shell_core::settings::Corners; 3]);
 
-fn corners(settings: &IslandSettings) -> Corners {
-    [settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing]
+fn corners(settings: &IslandSettings) -> Rounding {
+    (
+        [settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing],
+        [settings.panel_corners, settings.bar_corners, settings.peek_corners],
+    )
 }
 
-fn wear_corners(settings: &mut IslandSettings, [panel, bar, smoothing]: Corners) {
+fn wear_corners(settings: &mut IslandSettings, ([panel, bar, smoothing], split): Rounding) {
     (settings.corner_radius, settings.bar_corner_radius, settings.corner_smoothing) = (panel, bar, smoothing);
+    [settings.panel_corners, settings.bar_corners, settings.peek_corners] = split;
 }
 
 fn stays_put(settings: &IslandSettings) -> IslandSettings {

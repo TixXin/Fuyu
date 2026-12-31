@@ -165,12 +165,12 @@ impl EditOrigin {
 
     pub fn is_current(&self, kernel: &Kernel, plugin: &str) -> bool {
         let shared = &kernel.0;
-        let Ok(book) = shared.book.try_lock() else { return false };
+        let book = lock(&shared.book);
         let Some(unit) = book.units.get(plugin) else { return false };
         let Some(entry) = book.roster.plugins.get(plugin) else { return false };
         let Some(package) = book.packages.get(plugin) else { return false };
-        let Ok(status) = unit.status.try_lock() else { return false };
-        let Ok(launched) = shared.launched.try_lock() else { return false };
+        let status = lock(&unit.status);
+        let launched = lock(&shared.launched);
         let Some(run) = launched.get(plugin) else { return false };
         self.0.ptr_eq(&Arc::downgrade(run))
             && run.unit.ptr_eq(&Arc::downgrade(&unit.status))

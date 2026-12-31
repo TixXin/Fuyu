@@ -197,8 +197,10 @@ impl Island {
         });
         let rim = ring.map(|(tone, opacity)| {
             div().absolute().top_0().left_0().size_full()
-                .rounded_t(px(shape.circled(shape.top_radius)))
-                .rounded_b(px(shape.circled(shape.bottom_radius)))
+                .rounded_tl(px(shape.circled(shape.radii[0])))
+                .rounded_tr(px(shape.circled(shape.radii[1])))
+                .rounded_br(px(shape.circled(shape.radii[2])))
+                .rounded_bl(px(shape.circled(shape.radii[3])))
                 .border_2().border_color(theme.tone(tone).opacity(opacity))
                 .into_any_element()
         });

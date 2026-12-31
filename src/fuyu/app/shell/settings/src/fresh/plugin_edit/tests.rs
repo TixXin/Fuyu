@@ -305,6 +305,7 @@ fn invalid_field_marks_only_that_row_without_locking_the_page(cx: &mut TestAppCo
     });
     assert!(source.take().is_empty());
     view.update_in(cx, |view, window, cx| {
+        view.fill(window, cx);
         view.plugin_event(&FormEvent::Change { key: key("on"), value: Value::Flag(true) }, window, cx);
         view.plugin_event(&FormEvent::Change { key: key("site"), value: Value::Text("https://example.com".into()) }, window, cx);
     });

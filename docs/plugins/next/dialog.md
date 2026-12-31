@@ -15,6 +15,7 @@
 
 建议文件名必填。只传一个名字，可带扩展名。不要传目录、盘符、空白名字、`.`、`..`、斜杠、反斜杠、冒号或控制字符。用户可以改名。插件要用返回值。
 
+<!-- only:rust -->
 ## Rust 插件
 
 依赖 `fuyu-plugin` 和 `fuyu-system-integration`。在 `act` 里把结果交给自己的动作。这里的 `Act::FilesChosen` 接收 `Result<Option<Vec<String>>, Failure>`。
@@ -30,7 +31,9 @@ cx.run(async move {
 ```
 
 `Ok(Some(paths))` 表示已选好，`Ok(None)` 表示用户取消。用 `Err(error) if error.is("busy")` 单独处理忙。调用者由主程序填写，插件不用自己标记。完整例子见 [Rust 入口](../../../src/fuyu/sdk/examples/dialog/src/lib.rs)。
+<!-- /only -->
 
+<!-- only:node -->
 ## Node 插件
 
 从 `@fuyu-app/plugin` 导入 `DialogV1`。在 `act` 里调用同一个系统服务。`cx.run` 的两个回调把结果变成插件自己的动作。
@@ -47,6 +50,7 @@ cx.run(
 ```
 
 成功返回字符串数组，用户取消返回 `null`。目录和保存位置成功时返回单个字符串。失败时看错误的 `code`。完整例子见 [Node 入口](../../../src/fuyu/sdk/examples/dialog/src/index.ts)。
+<!-- /only -->
 
 ## 返回值和失败
 
@@ -73,6 +77,10 @@ Rust 丢弃等待中的调用，或 Node 中止传入的 `AbortSignal`，都会�
 
 ## 用假选择框开发
 
-[Rust 用例](../../../src/fuyu/sdk/examples/dialog/src/tests.rs) 用 `FakeDialog::push` 排入成功、取消和失败。直接调用时，`FakeDialog::default()` 检查 `Caller.by_user`。插件测试用的假主程序不填这个字段，用 `FakeDialog::for_clicks()` 模拟点击。没有排入答复时返回 `not-ready`。
+<!-- only:rust -->
+[Rust 用例](../../../src/fuyu/sdk/examples/dialog/src/tests.rs) 用 `FakeDialog::push` 排入成功、取消和失败。直接调用时，`FakeDialog::default()` 检查 `Caller.by_user`。插件测试用的假主程序不填这个字段，用 `FakeDialog::for_clicks()` 模拟点击。没有排入答复时返回 `not-ready`。不需要打开真实窗口。
+<!-- /only -->
 
-[Node 用例](../../../src/fuyu/sdk/examples/dialog/test.mjs) 用 `fake(plugin).serve(DialogV1, ...)` 控制结果。返回路径表示确认，返回 `null` 表示取消，抛出带 `code` 的错误表示失败。两种例子都不需要打开真实窗口。
+<!-- only:node -->
+[Node 用例](../../../src/fuyu/sdk/examples/dialog/test.mjs) 用 `fake(plugin).serve(DialogV1, ...)` 控制结果。返回路径表示确认，返回 `null` 表示取消，抛出带 `code` 的错误表示失败。不需要打开真实窗口。
+<!-- /only -->

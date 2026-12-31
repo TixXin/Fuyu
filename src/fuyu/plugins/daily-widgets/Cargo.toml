@@ -30,7 +30,7 @@ uses = ["legacy/v1", "timer/v1"]
 points = [
   { kind = "widget/v2", id = "today", title = { zh = "今日", en = "Today" }, icon = "sun", sizes = ["l"] },
   { kind = "widget/v2", id = "streak", title = { zh = "打卡", en = "Check-in" }, icon = "flame", sizes = ["s"] },
-  { kind = "widget/v2", id = "habits", title = { zh = "习惯", en = "Habits" }, icon = "repeat", sizes = ["m"] },
+  { kind = "widget/v2", id = "habits", title = { zh = "习惯", en = "Habits" }, icon = "repeat", sizes = ["m", "w"] },
   { kind = "widget/v2", id = "water", title = { zh = "喝水", en = "Water" }, icon = "droplets", sizes = ["s"] },
   { kind = "widget/v2", id = "note", title = { zh = "便签", en = "Note" }, icon = "sticky-note", sizes = ["m", "l"] },
   { kind = "widget/v2", id = "sun", title = { zh = "日出日落", en = "Sunrise & sunset" }, icon = "sunrise", sizes = ["s"] },

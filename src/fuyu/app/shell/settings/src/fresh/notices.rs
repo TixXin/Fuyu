@@ -294,6 +294,12 @@ impl Page {
         self.revision += 1;
         self.refresh_undo(snapshot);
         let readable = snapshot.problem().is_none();
+        self.attempts.retain(|_, attempt| {
+            let replaced = attempt.result == Some(Ok(NoticeReceipt::Written(Ok(()))))
+                && snapshot.check(&attempt.change).is_ok()
+                && !attempt.change.applied(snapshot);
+            !(readable && replaced)
+        });
         for (key, attempt) in &mut self.attempts {
             if attempt.result == Some(Err(Issue::SelectionChanged))
                 && let Err(reason) = snapshot.check(&attempt.change)

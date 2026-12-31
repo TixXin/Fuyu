@@ -162,6 +162,15 @@ fn cancel_latest(button: Entity<Pressing>, window: &mut Window, cx: &mut App) {
     cx.stop_propagation();
 }
 
+pub fn cancel_latest_confirmation(window: &mut Window, cx: &mut App) -> bool {
+    let Some(button) = within(window, cx, |room| room.latest(cx)).flatten() else {
+        return false;
+    };
+    within(window, cx, |room| room.asking.pop());
+    button.update(cx, Pressing::cancel);
+    true
+}
+
 pub(crate) fn try_cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
         return false;
@@ -593,11 +602,29 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
     if target.is_none() {
         return false;
     }
-    if repeated || window.has_pending_keystrokes() {
+    if repeated {
         return true;
     }
-    let (bindings, pending) = cx.key_bindings().borrow().bindings_for_input(std::slice::from_ref(pressed), contexts);
-    pending || bindings.iter().any(|binding| window.is_action_available(binding.action(), cx))
+    let held_back = window.has_pending_keystrokes() || {
+        let (bindings, pending) = cx.key_bindings().borrow().bindings_for_input(std::slice::from_ref(pressed), contexts);
+        pending || bindings.iter().any(|binding| window.is_action_available(binding.action(), cx))
+    };
+    if held_back {
+        window.defer(cx, fire_pending);
+    }
+    held_back
+}
+
+fn fire_pending(window: &mut Window, cx: &mut App) {
+    if let Some((_, button)) = within(window, cx, |room| room.pending.take()).flatten() {
+        fire(&button, window, cx);
+    }
+}
+
+fn fire(button: &WeakEntity<Pressing>, window: &mut Window, cx: &mut App) {
+    if let Some(button) = button.upgrade() && clock(cx) >= button.read(cx).keys_from && let Some(press) = button.read(cx).press.clone() {
+        press(window, cx);
+    }
 }
 
 pub(crate) fn key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
@@ -608,11 +635,8 @@ pub(crate) fn key_down(event: &KeyDownEvent, window: &mut Window, cx: &mut App) 
         return;
     }
     cx.stop_propagation();
-    if event.is_held {
-        return;
-    }
-    if let Some(button) = button.upgrade() && let Some(press) = button.read(cx).press.clone() {
-        press(window, cx);
+    if !event.is_held {
+        fire(&button, window, cx);
     }
 }
 

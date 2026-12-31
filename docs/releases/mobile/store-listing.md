@@ -13,7 +13,7 @@
 
 1. **Apple App Store Connect 规则**：所有上架 App Store 的应用默认自动适用 Apple 的 [Standard Licensed Application End User License Agreement (Standard EULA)](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/)，开发者无需另行撰写自定义协议。
 2. **App Store Review Guidelines 3.1.2(c)**：仅当应用提供**自动续期订阅（Auto-renewable Subscriptions）**时，苹果才要求在应用描述或元数据中放一个可点击的使用条款（EULA）链接（且即便有订阅，未自定义时也可直接链接到 Apple Standard EULA）。
-3. **本版本实际情况**：依据 [mobile-app-launch-plan.md](../../architecture/mobile-app-launch-plan.md)「已定的做法」，首次上线完全免费、无内购、无订阅、无账号注册。隐私政策页（`https://fuyu.ing/privacy`）已注明 iOS 版适用 Apple Standard EULA、源码遵循 AGPL-3.0 开源协议，因此无需多写一页自定义用户协议。
+3. **本版本实际情况**：依据 [mobile-app-launch-plan.md](../../architecture/history/mobile-app-launch-plan.md)「已定的做法」，首次上线完全免费、无内购、无订阅、无账号注册。隐私政策页（`https://fuyu.ing/privacy`）已注明 iOS 版适用 Apple Standard EULA、源码遵循 AGPL-3.0 开源协议，因此无需多写一页自定义用户协议。
 
 ---
 

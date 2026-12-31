@@ -53,6 +53,7 @@ export function ExpandSettingsSection({
             { value: "click", label: expand.click, hint: expand.clickHint, art: <IslandGlyph state="collapsed" pointer="click" /> },
             { value: "hover", label: expand.hover, hint: expand.hoverHint, art: <IslandGlyph state="expanded" pointer /> },
             { value: "preview", label: expand.preview, hint: expand.previewHint, art: <IslandGlyph state="collapsed" pointer /> },
+            { value: "edgePush", label: expand.edgePush, hint: expand.edgePushHint, art: <IslandGlyph state="tucked" pointer /> },
           ]}
           onChange={(expandTrigger) => {
             const collapseMode = collapseModeForTrigger(settings.collapseMode, settings.expandTrigger, expandTrigger);

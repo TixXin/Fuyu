@@ -2,7 +2,7 @@ use app_kit::Lang;
 use gpui::SharedString;
 
 use super::{Review, Setting, attention, field, keep::Problem, pending};
-use crate::{AtLogin, SaveIssue, SaveOutcome, SaveTarget, Word, spec::text};
+use crate::{AtLogin, SaveIssue, SaveOutcome, SaveTarget, Word, fresh::topics::wheel, spec::text};
 
 pub(super) struct Summary {
     pub count: u64,
@@ -84,6 +84,19 @@ impl Review {
             };
             let hint = text(lang, "请到对应插件核对。", "Check this plugin directly.");
             return Words { title, values, status, hint };
+        }
+        if let Some(key) = super::wheel_key(&entry.target) {
+            let status = if entry.outcome == Some(SaveOutcome::NotWritten) {
+                Word::NotApplied.shared(lang)
+            } else {
+                text(lang, "结果待核对", "Check the result")
+            };
+            return Words {
+                title: wheel::title(key, lang),
+                values: text(lang, "滚轮翻页设置", "Wheel paging setting"),
+                status,
+                hint: text(lang, "请到手势页核对。", "Check it on the gestures page."),
+            };
         }
         let login = entry.target == SaveTarget::AtLogin;
         let proposed = if login {

@@ -364,6 +364,10 @@ impl Source for Desk {
         self.facts_with(|kernel, plugins| crate::store::read_entries(plugins, &self.art, |id| kernel.settings(id)))
     }
 
+    fn news(&self) -> Option<crate::News> {
+        self.updater().map(|updater| updater.news())
+    }
+
     fn fresh_facts(&self) -> crate::FreshFacts {
         plugin_patch::read(self)
     }
@@ -466,8 +470,11 @@ impl Source for Desk {
         if let Ok(seller) = self.seller() { seller.cancel_put(plugin); }
     }
 
-    fn good_picture(&self, picture: &crate::GoodPicture) -> Option<crate::Picturing> {
-        self.seller().ok()?.picture(picture)
+    fn picture(&self, plugin: &str, sha256: &str, longest: u32) -> crate::PictureTask {
+        match self.seller() {
+            Ok(seller) => seller.picture(plugin, sha256, longest),
+            Err(_) => Box::pin(async { None }),
+        }
     }
 
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {

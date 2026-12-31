@@ -123,7 +123,7 @@ fn the_shoulders_end_where_the_camera_begins() {
         let shape = Shape {
             width,
             height: NOTCH.height,
-            radius: 10.0,
+            radii: [10.0; 4],
         };
         behind(NOTCH, outline(shape, (0.0, 0.0), true, 4.0)).shoulder
     };

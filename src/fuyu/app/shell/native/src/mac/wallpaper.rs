@@ -1,6 +1,6 @@
 use std::{ffi::c_void, os::unix::ffi::OsStrExt, path::{Path, PathBuf}, ptr::null};
 
-use objc2::{AnyThread, MainThreadMarker, rc::Retained, runtime::AnyObject};
+use objc2::{AnyThread, MainThreadMarker, rc::{Retained, autoreleasepool}, runtime::AnyObject};
 use objc2_app_kit::{NSScreen, NSWorkspace};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
@@ -8,16 +8,22 @@ use objc2_foundation::{
     NSString, NSUserDefaults, ns_string,
 };
 
-use crate::{rules::sky::{Sun, latest, nearest}, wallpaper::Picture};
+use crate::{rules::sky::{Sun, latest, nearest}, wallpaper::{Fit, Picture}};
 
 const FIRST_ALPHA_LITTLE_ENDIAN: u32 = 2 | (2 << 12);
+const FIRST_TURNED: f64 = 5.0;
 
 #[link(name = "ImageIO", kind = "framework")]
 unsafe extern "C" {
     static kCGImageSourceCreateThumbnailFromImageAlways: &'static NSString;
     static kCGImageSourceCreateThumbnailWithTransform: &'static NSString;
     static kCGImageSourceThumbnailMaxPixelSize: &'static NSString;
+    static kCGImageSourceShouldCache: &'static NSString;
+    static kCGImagePropertyPixelWidth: &'static NSString;
+    static kCGImagePropertyPixelHeight: &'static NSString;
+    static kCGImagePropertyOrientation: &'static NSString;
     fn CGImageSourceCreateWithURL(url: *const c_void, options: *const c_void) -> *const c_void;
+    fn CGImageSourceCopyPropertiesAtIndex(source: *const c_void, index: usize, options: *const c_void) -> *const c_void;
     fn CGImageSourceCopyMetadataAtIndex(source: *const c_void, index: usize, options: *const c_void) -> *const c_void;
     fn CGImageSourceCreateThumbnailAtIndex(source: *const c_void, index: usize, options: *const c_void) -> *const c_void;
 }
@@ -66,9 +72,12 @@ pub fn wallpaper_file() -> Option<PathBuf> {
 fn opened(file: &Path) -> Option<Held> {
     let path = file.as_os_str().as_bytes();
     let length = isize::try_from(path.len()).ok()?;
+    let no = NSNumber::new_bool(false);
+    let values: [&AnyObject; 1] = [&no];
     unsafe {
         let url = Held::new(CFURLCreateFromFileSystemRepresentation(null(), path.as_ptr(), length, false))?;
-        Held::new(CGImageSourceCreateWithURL(url.0, null()))
+        let options = NSDictionary::from_slices(&[kCGImageSourceShouldCache], &values);
+        Held::new(CGImageSourceCreateWithURL(url.0, std::ptr::from_ref(&*options).cast()))
     }
 }
 
@@ -132,32 +141,57 @@ fn frame_of(source: &Held) -> Option<usize> {
     number(&looks, if style.is_some() { "d" } else { "l" }).map(|at| at as usize)
 }
 
-pub fn wallpaper_frame(file: &Path) -> usize {
-    opened(file).and_then(|source| frame_of(&source)).unwrap_or(0)
+fn size_of(source: &Held, frame: usize) -> Option<(u32, u32)> {
+    let read = unsafe { Held::new(CGImageSourceCopyPropertiesAtIndex(source.0, frame, null()))? };
+    let read = unsafe { &*read.0.cast::<Told>() };
+    let (wide, tall, turn) = unsafe { (kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight, kCGImagePropertyOrientation) };
+    let side = |name: &NSString| number(read, &name.to_string()).map(|side| side as u32).filter(|side| *side > 0);
+    let (width, height) = (side(wide)?, side(tall)?);
+    let is_turned = number(read, &turn.to_string()).is_some_and(|turn| turn >= FIRST_TURNED);
+    Some(if is_turned { (height, width) } else { (width, height) })
 }
 
-pub fn wallpaper_picture(file: &Path, longest: u32) -> Option<Picture> {
-    let source = opened(file)?;
-    let frame = frame_of(&source).unwrap_or(0);
-    let (yes, most) = (NSNumber::new_bool(true), NSNumber::new_u32(longest));
-    let keys = unsafe { [kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize] };
-    let values: [&AnyObject; 3] = [&yes, &yes, &most];
+fn thumbnail(source: &Held, frame: usize, longest: u32) -> Option<Held> {
+    let (yes, no, most) = (NSNumber::new_bool(true), NSNumber::new_bool(false), NSNumber::new_u32(longest));
+    let keys = unsafe {
+        [kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize, kCGImageSourceShouldCache]
+    };
+    let values: [&AnyObject; 4] = [&yes, &yes, &most, &no];
     let options = NSDictionary::from_slices(&keys, &values);
     let options = std::ptr::from_ref(&*options).cast::<c_void>();
-    let (image, space) = unsafe {
-        let image = CGImageSourceCreateThumbnailAtIndex(source.0, frame, options);
-        let image = Held::new(image).or_else(|| Held::new(CGImageSourceCreateThumbnailAtIndex(source.0, 0, options)))?;
-        (image, Held::new(CGColorSpaceCreateWithName(kCGColorSpaceSRGB))?)
-    };
-    let (width, height) = unsafe { (CGImageGetWidth(image.0), CGImageGetHeight(image.0)) };
-    if width == 0 || height == 0 {
+    unsafe {
+        Held::new(CGImageSourceCreateThumbnailAtIndex(source.0, frame, options))
+            .or_else(|| Held::new(CGImageSourceCreateThumbnailAtIndex(source.0, 0, options)))
+    }
+}
+
+fn drawn(file: &Path, fit: Fit) -> Option<Picture> {
+    let source = opened(file)?;
+    let frame = frame_of(&source).unwrap_or(0);
+    let longest = fit.longest(size_of(&source, frame).unwrap_or((u32::MAX, u32::MAX)));
+    let image = thumbnail(&source, frame, longest)?;
+    let space = unsafe { Held::new(CGColorSpaceCreateWithName(kCGColorSpaceSRGB))? };
+    let (full_width, full_height) = unsafe { (CGImageGetWidth(image.0), CGImageGetHeight(image.0)) };
+    if full_width == 0 || full_height == 0 {
         return None;
     }
-    let mut bgra = vec![0_u8; width * height * 4];
-    let whole = CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: width as f64, height: height as f64 } };
+    let full = (u32::try_from(full_width).ok()?, u32::try_from(full_height).ok()?);
+    let (width, height) = fit.kept(full);
+    let (wide, tall) = (width as usize, height as usize);
+    let mut bgra = vec![0_u8; wide * tall * 4];
+    let origin = CGPoint { x: -f64::from((full.0 - width) / 2), y: -f64::from((full.1 - height) / 2) };
+    let whole = CGRect { origin, size: CGSize { width: f64::from(full.0), height: f64::from(full.1) } };
     unsafe {
-        let context = Held::new(CGBitmapContextCreate(bgra.as_mut_ptr().cast(), width, height, 8, width * 4, space.0, FIRST_ALPHA_LITTLE_ENDIAN))?;
+        let context = Held::new(CGBitmapContextCreate(bgra.as_mut_ptr().cast(), wide, tall, 8, wide * 4, space.0, FIRST_ALPHA_LITTLE_ENDIAN))?;
         CGContextDrawImage(context.0, whole, image.0);
     }
-    Some(Picture { width: u32::try_from(width).ok()?, height: u32::try_from(height).ok()?, bgra })
+    Some(Picture { width, height, whole: full.0.max(full.1), bgra })
+}
+
+pub fn wallpaper_frame(file: &Path) -> usize {
+    autoreleasepool(|_| opened(file).and_then(|source| frame_of(&source)).unwrap_or(0))
+}
+
+pub fn wallpaper_picture(file: &Path, fit: Fit) -> Option<Picture> {
+    autoreleasepool(|_| drawn(file, fit))
 }

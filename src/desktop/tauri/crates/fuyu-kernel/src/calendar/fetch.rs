@@ -24,14 +24,49 @@ pub async fn fetch_ics(link: &str) -> Result<String, UserError> {
         .map_err(|error| sanitize_user_error(error.redact(&shown).redact(link.trim()), &[&shown, link.trim()]))
 }
 
+fn is_public_holiday_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str().is_some_and(super::snapshot::is_holiday_host)
+        && url.path().starts_with("/holidays/")
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
+fn should_retry_direct(url: &reqwest::Url, error: &UserError) -> bool {
+    is_public_holiday_url(url)
+        && matches!(
+            error.code(),
+            "calendar.unreachable" | "calendar.read" | "http.client" | "calendar.status" | "calendar.linkExpired"
+        )
+}
+
 async fn download(url: reqwest::Url) -> Result<String, UserError> {
+    let error = match fetch_ics_once(&url, false, Duration::from_secs(15)).await {
+        Ok(text) => return Ok(text),
+        Err(error) => error,
+    };
+    let host = url.host_str().unwrap_or_default();
+    let port = url.port_or_known_default().unwrap_or(443);
+    if should_retry_direct(&url, &error) && crate::system::proxy::should_use_proxy_for(host, port) {
+        if let Ok(text) = fetch_ics_once(&url, true, Duration::from_secs(10)).await {
+            return Ok(text);
+        }
+    }
+    Err(error)
+}
+
+async fn fetch_ics_once(url: &reqwest::Url, direct: bool, timeout: Duration) -> Result<String, UserError> {
     let builder = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
+        .timeout(timeout)
         .user_agent(concat!("Fuyu/", env!("CARGO_PKG_VERSION")));
-    let client = super::host::apply_proxy(builder)?
-        .build()
-        .map_err(|error| http_error(UserError::new("http.client", "Could not set up the connection."), error))?;
-    let response = client.get(url).send().await.map_err(|error| http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
+    let client = (if direct {
+        Ok(builder.no_proxy())
+    } else {
+        super::host::apply_proxy(builder)
+    })?
+    .build()
+    .map_err(|error| http_error(UserError::new("http.client", "Could not set up the connection."), error))?;
+    let response = client.get(url.clone()).send().await.map_err(|error| http_error(UserError::new("calendar.unreachable", "Could not reach the calendar."), error))?;
     match response.status().as_u16() {
         401 | 403 | 404 => return Err(UserError::new("calendar.linkExpired", "The subscription link has expired, or does not allow access.")),
         429 => return Err(UserError::new("calendar.rateLimited", "The calendar service is rate-limiting requests; try again later.")),

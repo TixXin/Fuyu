@@ -82,8 +82,10 @@ impl Refresh {
     ) {
         let page = self.tick();
         match &owner {
-            Some(owner) => { self.shown.insert(at.clone(), (source, owner.clone())); }
-            None => { self.shown.remove(at); }
+            Some(owner) if at.surface.point != Point::Banner => {
+                self.shown.insert(at.clone(), (source, owner.clone()));
+            }
+            _ => { self.shown.remove(at); }
         }
         let desktop = desktop.filter(|_| owner.is_some()).map(|desktop| {
             let prior = self.versions.get(at).and_then(|versions| versions.desktop.as_ref())

@@ -198,7 +198,7 @@ fn block_field(entry: &Entry, block: &SettingsBlock, lang: Lang) -> Field {
         },
         BlockKind::View | BlockKind::Preview => Control::Embed {
             revision: entry.revision(&block.watch),
-            height: block.height.unwrap_or(160).clamp(80, 360),
+            height: block.height.or((block.kind == BlockKind::Preview).then_some(160)).map(|height| height.clamp(80, 360)),
             fallback: block.fallback.as_ref().map(|w| said(w, lang))
                 .unwrap_or_else(|| text(lang, "暂时无法显示插件内容", "Plugin content is unavailable")),
         },

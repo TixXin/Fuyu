@@ -33,7 +33,7 @@ categories = ["productivity", "utilities"]
 keywords = ["提词器", "讲稿", "演讲", "提词", "字幕", "滚动", "录屏", "开会", "直播", "teleprompter", "prompter", "script", "speech", "cue", "presentation", "recording"]
 uses = ["fs/v1", "island/v1", "legacy/v1", "timer/v1"]
 points = [
-  { kind = "island.page/v2", id = "main", title = { zh = "提词器", en = "Teleprompter" }, height = 360 },
+  { kind = "island.page/v2", id = "main", title = { zh = "提词器", en = "Teleprompter" }, height = 400 },
   { kind = "island.collapsed/v2", id = "bar", title = { zh = "提词器进度", en = "Teleprompter progress" } },
   { kind = "plugin-window/v1", id = "prompter", title = { zh = "提词器", en = "Teleprompter" }, window = "small", width = 560, height = 300 },
   { kind = "settings.page/v2", id = "scripts", title = { zh = "讲稿管理", en = "Scripts" } },

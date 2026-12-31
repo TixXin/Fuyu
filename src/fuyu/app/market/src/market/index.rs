@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::{
     author::{AuthorKey, author},
-    picture::Shot,
+    pictures::{self, Picture},
     seal::{Document, Head},
     sign::Signature,
 };
@@ -57,6 +57,8 @@ pub struct Release {
     #[serde(default)]
     pub needs: Vec<String>,
     #[serde(default)]
+    pub part_of: Option<String>,
+    #[serde(default)]
     pub provides: Vec<String>,
     #[serde(default)]
     pub systems: Vec<String>,
@@ -79,8 +81,8 @@ pub struct Release {
     pub license: String,
     #[serde(default)]
     pub notes: Words,
-    #[serde(skip)]
-    pub shot: Option<Shot>,
+    #[serde(default, deserialize_with = "pictures::listed")]
+    pub pictures: Vec<Picture>,
 }
 
 const fn nothing() -> Version {
@@ -148,10 +150,8 @@ impl Release {
 
     fn read(value: Value, id: &str, official: bool, hosts: Hosts) -> Result<Self, String> {
         let legacy_signature = value.get("runtime").is_none();
-        let shot = Shot::first(&value, hosts);
         let mut release: Self = serde_json::from_value(value).map_err(|error| error.to_string())?;
         release.legacy_signature = legacy_signature;
-        release.shot = shot;
         release.version = Version::parse(&release.text).map_err(|error| error.to_string())?;
         let scope = id.trim_start_matches('@').split('/').next().unwrap_or_default();
         let owner = owner(&release.repository).ok_or("its repository is not one on GitHub")?;
@@ -177,6 +177,7 @@ impl Release {
         if said.iter().any(|words| words.zh.len().max(words.en.len()) > WORDS_MOST) {
             return Err("it says too much about itself".into());
         }
+        pictures::usable(&mut release.pictures, hosts);
         Ok(release)
     }
 }

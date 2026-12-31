@@ -256,12 +256,13 @@ impl FreshSettings {
         if change.from.current(&self.known) != Some(change.from) || change.target().is_none() {
             return false;
         }
-        if batch.is_some() && (key == startup::KEY || self.general.reading.contains(key)) {
+        if batch.is_some() && (self.general.reading.contains(key) || self.general.saving(key)) {
             return false;
         }
         if key == startup::KEY && (self.general.login.is_some() || self.source.login_saves().is_some()) {
-            self.submit_login(change, retry, change.undo || retry.is_some(), window, cx);
-            return false;
+            let checked = batch.is_some() || change.undo || retry.is_some();
+            let sent = self.submit_login(change, retry, batch, checked, window, cx);
+            return batch.is_some() && sent;
         }
         if change.from == change.to || self.general.saving(key) {
             return false;
