@@ -64,13 +64,13 @@ export function channelProblems(version, { stable, beta }) {
   return problems;
 }
 
-export function darwinProblems(version, { stable, beta }) {
+export function darwinProblems(version, { stable, beta }, { intel = false } = {}) {
   const problems = [];
   for (const [name, manifest] of [["stable", stable], ["beta", beta]]) {
     if (manifest?.version !== version) continue;
-    for (const key of ["darwin-aarch64", "darwin-aarch64-app"]) {
+    for (const [key, arch] of [["darwin-aarch64", "aarch64"], ["darwin-aarch64-app", "aarch64"], ...(intel ? [["darwin-x86_64", "x64"], ["darwin-x86_64-app", "x64"]] : [])]) {
       const entry = manifest.platforms?.[key];
-      if (!entry?.signature || !entry.url?.includes(`/Fuyu_${version}_aarch64.app.tar.gz`)) problems.push(`The ${name} channel's ${version} manifest has no usable ${key} entry, so Mac users would not be offered the update.`);
+      if (!entry?.signature || !entry.url?.includes(`/Fuyu_${version}_${arch}.app.tar.gz`)) problems.push(`The ${name} channel's ${version} manifest has no usable ${key} entry, so Mac users would not be offered the update.`);
     }
   }
   return problems;

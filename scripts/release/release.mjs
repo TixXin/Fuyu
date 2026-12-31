@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { basename, dirname, join } from "node:path";
 import { commandLine } from "./command-line.mjs";
 import { isPrerelease } from "./channel.mjs";
-import { downloadLinks, DRAFT_MARKER } from "./notes-draft.mjs";
+import { downloadLinks, DRAFT_MARKER, intelNotes } from "./notes-draft.mjs";
 import { releaseArgsProblem, RELEASE_USAGE } from "./release-args.mjs";
 import { readVersion, VERSION_FILES } from "./versions.mjs";
 import { msiNames, msiVersion } from "./msi-version.mjs";
@@ -12,6 +12,7 @@ import { loadSigningEnvironment } from "./release-signing.mjs";
 import { smokePlan, smokeTest, startMacSmoke } from "./smoke-test.mjs";
 import { GIVE_UP_ENV, SHORTAGE_LIMIT_MS } from "./ci-build.mjs";
 import { macFiles } from "./mac-build.mjs";
+import { addIntel, intelCommand } from "./intel.mjs";
 import { buildMacHere, localMacProblem } from "./mac-local.mjs";
 import { stageWindowsMsix, windowsFiles, writeWindowsMsix, writeWindowsPortable } from "./windows-build.mjs";
 import { checkExe } from "./comctl32-check.mjs";
@@ -54,7 +55,7 @@ const local = args.includes("--local");
 const windowsRemote = local && process.platform === "darwin";
 const macHere = args.includes("--mac-local") || windowsRemote;
 const withMac = (upload || macHere) && !args.includes("--no-mac");
-const withIntel = withMac && !args.includes("--no-intel");
+const withIntel = upload && withMac && !args.includes("--no-intel");
 const shareImage = !args.includes("--no-share-image");
 const usePrebuild = !args.includes("--no-prebuild");
 const toSite = !args.includes("--no-site");
@@ -193,7 +194,9 @@ async function buildLocally() {
   await writeWindowsMsix(RELEASE_DIR, version);
 }
 
-const latestArgs = ["scripts/release/make-latest-json.mjs", "--notes-file", notesFile, "--release-dir", RELEASE_DIR];
+const publishedNotes = built.intel ? join(RELEASE_DIR, "release-notes.md") : notesFile;
+if (built.intel) writeFileSync(publishedNotes, intelNotes(notesText, version));
+const latestArgs = ["scripts/release/make-latest-json.mjs", "--notes-file", publishedNotes, "--release-dir", RELEASE_DIR];
 if (macBuild) latestArgs.push("--mac-dir", MAC_DIR);
 if (built.intel) latestArgs.push("--mac-intel-dir", INTEL_DIR);
 if (baseUrl) latestArgs.push("--base-url", baseUrl);
@@ -232,7 +235,7 @@ const prerelease = isPrerelease(version);
 run("gh", [
   "release", "create", tag, "--repo", REPO, "--target", revision, "--draft",
   ...(prerelease ? ["--prerelease"] : []),
-  "--title", tag, "--notes-file", notesFile, ...assets,
+  "--title", tag, "--notes-file", publishedNotes, ...assets,
 ]);
 const releaseId = run("gh", ["release", "view", tag, "--repo", REPO, "--json", "databaseId", "--jq", ".databaseId"], { capture: true }).stdout.trim();
 const remote = JSON.parse(run("gh", ["api", `repos/${REPO}/releases/${releaseId}`], { capture: true }).stdout);
@@ -266,7 +269,7 @@ if (smokeSteps.macAfter) console.log(startMacSmoke(run, tag, REPO));
 
 forgetPrebuild();
 forgetPrefetch();
-const steps = { run, fail, notify, version, tag, prerelease, withMac: Boolean(mac) };
+const steps = { run, fail, notify, version, tag, prerelease, withMac: Boolean(mac), withIntel: built.intel };
 const siteImport = toSite ? publishToSite({ main: mainCheckout(), tag, version }) : Promise.resolve([]);
 installLocally(steps);
 const stagedMsix = stageWindowsMsix(RELEASE_DIR, version, targetDir(mainCheckout(), "msix"));
@@ -286,4 +289,19 @@ if (siteProblems.length > 0) {
   console.error(`\n✗ ${tag} is on GitHub, but the official site is behind:\n${siteProblems.join("\n")}`);
   process.exitCode = 1;
 }
-
+if (built.intelLater) {
+  let problems;
+  delete process.env[GIVE_UP_ENV];
+  try {
+    problems = await addIntel(run, { version, repo: REPO, site: toSite && siteProblems.length === 0, dir: INTEL_DIR });
+  } catch (error) {
+    problems = [error.message];
+  }
+  if (problems.length === 0) releaseClock.done("Intel macOS", `${tag} now has the Intel Mac version too.`);
+  else {
+    const message = `${tag} is published, but its Intel Mac version is not complete: ${problems.join("; ")}\nAdd it later with ${intelCommand(version)}.`;
+    console.error(`\n✗ ${message}`);
+    notify?.problem(message);
+    process.exitCode = 1;
+  }
+}

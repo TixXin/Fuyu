@@ -11,13 +11,13 @@ export function siteCheckout(main, env = process.env) {
   return env.FUYU_SITE_DIR || join(dirname(main), "fuyu-desktop");
 }
 
-export const siteImportCommand = (dir, tag) => `cd ${dir} && pnpm releases:import ${tag}`;
+export const siteImportCommand = (dir, tag, add = false) => `cd ${dir} && pnpm releases:import ${add ? "--add " : ""}${tag}`;
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function importOnce(dir, tag) {
+function importOnce(dir, tag, add = false) {
   const windows = process.platform === "win32";
-  const args = ["releases:import", tag];
+  const args = ["releases:import", ...(add ? ["--add"] : []), tag];
   return new Promise((resolve) => {
     const child = spawn(windows ? commandLine("pnpm", args) : "pnpm", windows ? [] : args, { cwd: dir, stdio: "inherit", shell: windows, windowsHide: true });
     child.on("error", () => resolve(false));
@@ -75,4 +75,27 @@ export async function publishToSite({ main, tag, version }) {
     if (problems.length === 0) break;
   }
   return problems.map((problem) => `${SITE_ORIGIN}: ${problem}`);
+}
+
+async function siteOffersIntel(version, fetchImpl) {
+  for (const channel of ["stable", "beta"]) {
+    try {
+      const response = await fetchImpl(`${SITE_ORIGIN}/api/update/${channel}/latest.json`, { cache: "no-store" });
+      const manifest = await response.json();
+      if (manifest.version === version && !manifest.platforms?.["darwin-x86_64"]?.signature) return `${SITE_ORIGIN}: the ${channel} channel's ${version} has no Intel Mac entry`;
+    } catch (error) {
+      return `${SITE_ORIGIN}: could not read the ${channel} channel (${error.message})`;
+    }
+  }
+  return null;
+}
+
+export async function addToSite({ main, tag, version, fetchImpl = fetch, importer = importOnce }) {
+  const dir = siteCheckout(main);
+  const manual = siteImportCommand(dir, tag, true);
+  if (!existsSync(join(dir, "scripts", "import-release.mjs"))) return [`The site checkout is not at ${dir} (set FUYU_SITE_DIR); add the Intel files by hand: ${manual}`];
+  if (!(await importer(dir, tag, true))) return [`Could not add the Intel files of ${tag} to ${SITE_ORIGIN}; Intel Macs still get this version from GitHub. Add them by hand: ${manual}`];
+  const problem = await siteOffersIntel(version, fetchImpl);
+  if (!problem) console.log(`✓ ${SITE_ORIGIN} has the Intel Mac version of ${tag}.`);
+  return problem ? [problem] : [];
 }
