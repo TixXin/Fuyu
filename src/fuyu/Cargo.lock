@@ -408,6 +408,7 @@ name = "calendar"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "fuyu-contracts-island",
  "fuyu-contracts-planner",
  "fuyu-contracts-plugins",
  "fuyu-plugin",

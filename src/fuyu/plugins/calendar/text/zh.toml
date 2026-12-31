@@ -170,3 +170,9 @@ status = "服务器返回 {detail}。"
 syncing = "正在同步"
 tooLarge = "日历太大了，没有读。"
 tooMany = "最多 8 个来源。"
+
+[widget]
+open = "打开日历"
+more = "还有 {n} 项"
+name = "日程"
+none = "在日历页里订阅一个日历"

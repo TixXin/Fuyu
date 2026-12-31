@@ -170,3 +170,9 @@ status = "The server answered {detail}."
 syncing = "Syncing"
 tooLarge = "The calendar is too large to read."
 tooMany = "At most 8 sources."
+
+[widget]
+open = "Open Calendar"
+more = "{n} more"
+name = "Agenda"
+none = "Subscribe to a calendar on its page"
