@@ -2,7 +2,7 @@ use std::{cell::RefCell, collections::VecDeque, rc::Rc, time::Duration};
 
 use app_kit::{Theme, Tone, edge_light::{LASTS_MS, TALL, glow, strip}};
 use app_shell_core::arbiter::banner::Room;
-use app_shell_native::{Kind, Panel, Pixels as Area, Point as Spot, nearest};
+use app_shell_native::{Kind, Outline, Panel, Pixels as Area, Point as Spot, nearest};
 use gpui::{
     Animation, AnimationExt, AppContext, Bounds, Context, IntoElement, ParentElement, Render, Styled, Window,
     WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, point, px, size,
@@ -11,7 +11,6 @@ use gpui::{
 use super::{Island, now, tags::{Key, key_of}};
 use crate::host::Notice;
 
-pub const WORKS_HERE: bool = cfg!(target_os = "macos");
 const AGAIN_MS: f64 = 60_000.0;
 const APART_MS: f64 = 10_000.0;
 const KEPT: usize = 32;
@@ -61,7 +60,7 @@ fn lasts() -> Duration {
 
 impl Island {
     pub(super) fn wants_edge_light(&self) -> bool {
-        WORKS_HERE && self.reminders.settings.edge && self.picture.is_none()
+        self.reminders.settings.edge && self.picture.is_none()
     }
 
     pub(super) fn light_edge(&mut self, notice: &Notice, cx: &mut Context<Self>) {
@@ -113,6 +112,7 @@ impl Island {
                 panel.soon(move |panel| {
                     panel.pass_through(true);
                     panel.fit(area);
+                    panel.outline(&[Outline { width: area.width() as f32 / panel.scale(), height: TALL, ..Outline::default() }]);
                     panel.show(true);
                 });
             }

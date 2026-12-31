@@ -55,3 +55,5 @@
 ## 两个系统
 
 `win.rs`、`mac.rs` 和同名文件夹只在自己的系统上编得到，本机编过只算一半。汇报里写明哪一半没编过；推手推上去后 CI 的 `next-app` 编 Windows，`next-app-macos` 编 Mac，红了自己修。只有一个系统用到的 `use` 和函数也要带 `#[cfg]`，不然另一边当没用到的代码报错。
+
+**Windows 照 `Panel::outline` 给的可点区域裁画面，Mac 不裁**，所以在 Mac 上看着好的动画，到 Windows 会缺一块。东西滑动或缩小时，区域要同时包住起点和终点，停下再收，写法照 `shell/ui/src/island/drops.rs` 的 `slides`。只用来看、点不到的小窗也要给区域，不给会被系统加上圆角和一圈边。

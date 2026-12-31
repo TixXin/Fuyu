@@ -18,6 +18,7 @@ const BETWEEN: f32 = 10.0;
 const WIDE: f32 = 220.0;
 const EDGE: f32 = 8.0;
 const SEEN_THROUGH: f32 = 0.6;
+const SETTLES_MS: f64 = 40.0;
 
 struct Drop {
     key: Key,
@@ -34,6 +35,7 @@ struct Drop {
 pub(super) struct Drops {
     list: Vec<Drop>,
     over: Option<Key>,
+    slides: Option<(f64, (f32, f32))>,
 }
 
 impl Drops {
@@ -45,19 +47,27 @@ impl Drops {
     }
 
     pub(super) fn due_at(&self) -> Option<f64> {
-        self.list.iter().filter_map(|drop| drop.back).map(|back| back + RETURNS_MS).min_by(f64::total_cmp)
+        let backs = self.list.iter().filter_map(|drop| drop.back).map(|back| back + RETURNS_MS);
+        backs.chain(self.slides.map(|(until, _)| until)).min_by(f64::total_cmp)
     }
 
-    fn lay_out(&mut self, cx: &Context<Island>) {
+    fn lay_out(&mut self, at: f64, cx: &Context<Island>) {
+        self.slides.take_if(|(until, _)| at >= *until);
+        let before = self.reach();
         let over = self.over.clone();
         let wide = |drop: &Drop| if over.as_ref() == Some(&drop.key) { WIDE } else { ACROSS };
         let whole = self.list.iter().map(wide).sum::<f32>() + BETWEEN * self.list.len().saturating_sub(1) as f32;
         let mut left = -whole / 2.0;
+        let mut slides = false;
         for drop in &mut self.list {
             let width = wide(drop);
+            slides |= (drop.middle.target(), drop.wide.target()) != (left + width / 2.0, width);
             drop.middle.aim(left + width / 2.0, cx);
             drop.wide.aim(width, cx);
             left += width + BETWEEN;
+        }
+        if let Some(before) = before.filter(|_| slides) {
+            self.slides = Some((at + Theme::of(cx).motion.slide.as_secs_f64() * 1_000.0 + SETTLES_MS, before));
         }
     }
 
@@ -66,7 +76,8 @@ impl Drops {
             let (middle, half) = (drop.middle.target(), drop.wide.target() / 2.0);
             (middle - half, middle + half)
         };
-        self.list.iter().map(sides).reduce(|one, two| (one.0.min(two.0), one.1.max(two.1)))
+        let still_there = self.slides.map(|(_, reach)| reach).filter(|_| !self.list.is_empty());
+        self.list.iter().map(sides).chain(still_there).reduce(|one, two| (one.0.min(two.0), one.1.max(two.1)))
     }
 }
 
@@ -98,7 +109,7 @@ impl Island {
                 continue;
             }
             let since = if still { at - FALLS_MS } else { at };
-            let last = self.drops.reach().map_or(0.0, |(_, right)| right + BETWEEN + ACROSS / 2.0);
+            let last = self.drops.list.last().map_or(0.0, |drop| drop.middle.target() + (drop.wide.target() + ACROSS) / 2.0 + BETWEEN);
             self.drops.list.push(Drop {
                 key, label, icon, tone, since, back: None, middle: Tween::new(last), wide: Tween::new(ACROSS),
             });
@@ -107,7 +118,7 @@ impl Island {
         let mut over = self.drops.over.take();
         over.take_if(here);
         self.drops.over = over.filter(|_| shown);
-        self.drops.lay_out(cx);
+        self.drops.lay_out(at, cx);
     }
 
     pub(super) fn hold_drop(&mut self, at: f64) {

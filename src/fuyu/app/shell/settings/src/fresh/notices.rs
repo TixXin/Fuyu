@@ -231,11 +231,9 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     style.fields.push(Field::new(TIDE, Word::NoticeTide.shared(lang), Control::Toggle(values.tide))
         .default(Value::Flag(defaults.tide))
         .help(Word::NoticeTideHint.shared(lang)));
-    if app_shell_ui::edge::WORKS_HERE {
-        style.fields.push(Field::new(EDGE, Word::NoticeEdge.shared(lang), Control::Toggle(values.edge))
-            .default(Value::Flag(defaults.edge))
-            .help(Word::NoticeEdgeHint.shared(lang)));
-    }
+    style.fields.push(Field::new(EDGE, Word::NoticeEdge.shared(lang), Control::Toggle(values.edge))
+        .default(Value::Flag(defaults.edge))
+        .help(Word::NoticeEdgeHint.shared(lang)));
     let worn = Preset::of(&snapshot.closed, values);
     let preset = Field::new(PRESET, Word::NoticePreset.shared(lang), Control::Choice {
         options: PRESETS.into_iter().map(|(_, id, word)| option((id, word))).collect(),

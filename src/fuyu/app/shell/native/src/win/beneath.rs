@@ -29,5 +29,10 @@ pub(super) fn sit_over(window: HWND, id: u64) {
         return;
     }
     let after = before.filter(|before| !order::is_topmost(*before) || order::is_topmost(handle(id))).unwrap_or(HWND_TOP);
-    drop(unsafe { SetWindowPos(window, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) });
+    let put = |after: HWND| drop(unsafe { SetWindowPos(window, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) });
+    put(after);
+    if after == HWND_TOP && unsafe { GetWindow(window, GW_HWNDNEXT) }.ok() != Some(handle(id)) {
+        put(HWND_TOPMOST);
+        put(HWND_NOTOPMOST);
+    }
 }
