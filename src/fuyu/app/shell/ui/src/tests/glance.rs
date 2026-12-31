@@ -6,7 +6,7 @@ use app_shell_core::{
     open::collapse::Trigger,
     settings::IslandSettings,
 };
-use gpui::{SharedString, TestAppContext};
+use gpui::TestAppContext;
 
 use super::{AWAY, BAR, Bench, bench_with, notice, plain, question_like};
 use crate::{Deed, Face, Notice};
@@ -35,11 +35,15 @@ fn tell(bench: &mut Bench<'_>, notice: Notice) {
     bench.wait(700);
 }
 
-fn closed(bench: &Bench<'_>, id: &str) -> Vec<Closed> {
-    bench.deeds().iter().filter_map(|deed| match deed {
-        Deed::BannerClosed { id: one, why, .. } if one == id => Some(*why),
+fn all_closed(bench: &Bench<'_>) -> Vec<(String, Closed)> {
+    bench.deeds().into_iter().filter_map(|deed| match deed {
+        Deed::BannerClosed { id, why, .. } => Some((id, why)),
         _ => None,
     }).collect()
+}
+
+fn closed(bench: &Bench<'_>, id: &str) -> Vec<Closed> {
+    all_closed(bench).into_iter().filter(|(one, _)| one == id).map(|(_, why)| why).collect()
 }
 
 fn look(bench: &mut Bench<'_>) {
@@ -114,11 +118,13 @@ fn alerts_from_one_source_join_the_one_on_screen(cx: &mut TestAppContext) {
     tell(&mut bench, chat("one"));
     tell(&mut bench, chat("two"));
     tell(&mut bench, chat("three"));
-    assert!(bench.shows("3 条新提醒") || bench.shows("3 new alerts"));
+    assert!(bench.says("3 条新提醒"));
     bench.ask(|island, window, cx| island.withdraw("b", "three", window, cx));
     assert_eq!(closed(&bench, "three"), [Closed::Withdrawn]);
     bench.wait(8_000);
-    assert_eq!((closed(&bench, "one"), closed(&bench, "two")), (vec![Closed::Expired], vec![Closed::Expired]));
+    let mut gone = all_closed(&bench);
+    gone.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(gone, [("one".to_owned(), Closed::Expired), ("two".to_owned(), Closed::Expired)]);
 }
 
 #[gpui::test]
@@ -138,6 +144,5 @@ fn coming_back_brings_one_card_and_a_question_does_not_wait_for_it(cx: &mut Test
     bench.wait(2_100);
     bench.wait(700);
     assert_eq!(bench.face(), Face::Card);
-    let body: SharedString = "title two · title one".into();
-    assert!(bench.shows(&body));
+    assert!(bench.says("title two · title one"));
 }

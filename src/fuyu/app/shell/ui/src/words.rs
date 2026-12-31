@@ -171,6 +171,7 @@ pub fn close_with(label: &str, lang: Lang) -> SharedString {
 pub fn named(name: &str, text: &str, lang: Lang) -> SharedString {
     match lang {
         _ if name.is_empty() => text.to_owned().into(),
+        _ if text.is_empty() => name.to_owned().into(),
         Lang::Zh => format!("{name}：{text}").into(),
         Lang::En => format!("{name}: {text}").into(),
     }

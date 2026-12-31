@@ -142,6 +142,7 @@ impl Island {
     pub(in crate::island) fn report_glance(&mut self, cx: &mut App) {
         let shows = self.picture.is_none() && !self.is_hidden()
             && (self.wanted_face() == Face::Peek
+                || self.face == Face::Peek
                 || self.big == Face::Peek && self.morph.as_ref().is_some_and(|morph| !morph.done(now(cx))));
         let seen = self.own_page().filter(|_| shows);
         if seen != self.peek.own_seen {

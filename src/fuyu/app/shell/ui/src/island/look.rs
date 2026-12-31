@@ -234,7 +234,6 @@ impl Render for Island {
         #[cfg(test)]
         self.draws.set(self.draws.get() + 1);
         self.check_trail_layer(window, cx);
-        self.report_glance(cx);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
         #[cfg(target_os = "macos")]
@@ -251,6 +250,7 @@ impl Render for Island {
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, card, more) = self.frame(window, cx);
+        self.report_glance(cx);
         let (_, opacity) = self.see_through(window, cx);
         let shape = self.place_outline(frame, more.as_ref(), window);
         let (seen, under) = self.glaze(shape, frame.expanded, opacity, window, cx);

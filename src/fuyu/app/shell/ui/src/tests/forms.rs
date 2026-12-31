@@ -99,6 +99,7 @@ fn a_peek_slides_out_under_the_bar_and_what_was_missed_waits_in_the_glance(cx: &
     assert!(bench.shows("title one") && bench.shows("trail clock：09:41 and a bit"));
     bench.wait(5_500);
     assert_eq!(bench.face(), Face::Bar);
+    bench.ask(|island, _, cx| island.set_trail(Vec::new(), cx));
     bench.move_to(BAR);
     bench.wait(1_500);
     assert_eq!(bench.face(), Face::Peek);

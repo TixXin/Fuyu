@@ -505,6 +505,10 @@ impl Bench<'_> {
         self.nodes().iter().any(|node| node.label() == Some(label))
     }
 
+    pub fn says(&mut self, part: &str) -> bool {
+        self.nodes().iter().any(|node| node.label().is_some_and(|label| label.contains(part)))
+    }
+
     pub fn press(&mut self, label: &str) {
         let nodes = self.nodes();
         let node = nodes

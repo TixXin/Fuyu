@@ -34,7 +34,9 @@ pub(super) struct Missing {
 
 impl Missing {
     pub(super) fn stopped(&mut self, plugin: &str) {
+        let before = self.list.len();
         self.list.retain(|one| one.plugin != plugin);
+        self.fresh |= self.list.len() != before;
     }
 
     fn forget(&mut self, keys: &[SharedString]) {
