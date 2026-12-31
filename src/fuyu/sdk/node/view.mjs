@@ -85,7 +85,7 @@ function check(value, rows) {
     if (selectable || r.on || r.on_double || r.children?.length || r.inside?.length) {
       required(r.title.some(s => s.text.trim()), 'Unnamed row')
     }
-    for (const child of [r.lead, ...(r.meta ?? []), r.extra, ...(r.trail ?? []), ...(r.children ?? []), ...(r.inside ?? [])]) {
+    for (const child of [r.lead, ...(r.meta ?? []), r.extra, ...(r.trail ?? []), ...(r.below ?? []), ...(r.children ?? []), ...(r.inside ?? [])]) {
       walk(child, depth + 1, true)
     }
     r.buttons?.forEach(button)

@@ -20,7 +20,7 @@ pub(super) fn tag_menu(groups: &mut [MenuGroup], prefix: &str) {
 
 pub(super) fn while_cached(mut row: Row, held: &Rc<Held>) -> Row {
     for draw in row.lead.iter_mut().chain(&mut row.meta).chain(&mut row.extra)
-        .chain(&mut row.trail).chain(&mut row.buttons).chain(&mut row.inside)
+        .chain(&mut row.trail).chain(&mut row.below).chain(&mut row.buttons).chain(&mut row.inside)
     {
         let cached = Rc::downgrade(held);
         let original = Rc::clone(draw);

@@ -147,7 +147,7 @@ impl PagePicture {
             row.menu = None;
             row.files.clear();
             let slots = [row.lead.as_deref_mut(), row.extra.as_deref_mut()];
-            for node in slots.into_iter().flatten().chain(&mut row.meta).chain(&mut row.trail).chain(&mut row.children) {
+            for node in slots.into_iter().flatten().chain(&mut row.meta).chain(&mut row.trail).chain(&mut row.below).chain(&mut row.children) {
                 self.prepare(node);
             }
             list.rows.push(row);

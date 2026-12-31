@@ -559,7 +559,7 @@ List::of("todos", self.todos.iter().map(|todo| {
 ```
 
 - 第一个参数是列表的 id，行的第一个参数是行的 id，都要唯一且不随顺序变。
-- 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.button`（移上去才出现）、`.on`（点整行）。
+- 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.below`（右边第二行）、`.button`（移上去才出现）、`.on`（点整行）。`.card(Tone::Plain)` 把这一行画成一张卡；要人处理的那几行换个语气，例如 `.card(Tone::Warn)`，边和底会带上颜色。
 - 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。组头标题后面默认写行数；要写别的接 `.group_badge(组 id, "50+")`，空字符串什么都不写。
 - 行多时只报总数。用 `list("log", self.log.len() as u32)`，实现 `rows`，每次最多 60 行。总行数和页头都没变时，动作里调用 `cx.only_rows_changed(&surface, "log")`。可以更新几个列表，其他页不会跟着重画。旧的 `rows_changed` 仍允许自动重画。一次处理里同一页同时要求整页和列表时，只发整页请求。
 - `.selection(Selection::Multi, Act::Picked)` 多选（`Selection::Single` 是单选）。选中一变就发这个动作，`cx.value()` 是选中的行 id 数组。

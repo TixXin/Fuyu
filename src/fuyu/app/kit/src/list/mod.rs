@@ -40,6 +40,8 @@ pub struct Row {
     pub meta: Vec<Draw>,
     pub extra: Option<Draw>,
     pub trail: Vec<Draw>,
+    pub below: Vec<Draw>,
+    pub card: Option<Tone>,
     pub buttons: Vec<Draw>,
     pub presses: bool,
     pub doubles: bool,
@@ -139,6 +141,9 @@ impl Focusable for List {
 }
 
 const SPARE: f32 = 300.0;
+const CARD_APART: f32 = 6.0;
+const CARD_WASH: f32 = 0.10;
+const CARD_LINE: f32 = 0.45;
 
 impl List {
     pub fn new(spec: ListSpec, cx: &mut Context<Self>) -> Self {
@@ -446,6 +451,7 @@ impl List {
                 .into_any_element();
         };
         let here = item == self.at;
+        let card = row.card;
         let id = row.id.clone();
         let picked = if self.ways.many { self.picks.ids.contains(&row.id) } else { self.picked.as_ref() == Some(&row.id) };
         let open = self.opened.contains(&row.id);
@@ -460,6 +466,7 @@ impl List {
         let meta: Vec<_> = row.meta.iter().map(&mut draw).collect();
         let extra = row.extra.as_ref().map(&mut draw);
         let trail: Vec<_> = row.trail.iter().map(&mut draw).collect();
+        let below: Vec<_> = row.below.iter().map(&mut draw).collect();
         let buttons: Vec<_> = row.buttons.iter().map(&mut draw).collect();
         let inside = row.inside.as_ref().filter(|_| open).map(&mut draw);
         let ground = over(colors.hover, over(colors.card, colors.base));
@@ -527,7 +534,13 @@ impl List {
             .children(tick)
             .children(lead.map(|lead| div().flex_none().child(lead)))
             .child(middle)
-            .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().whitespace_nowrap().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit)))))
+            .when(!trail.is_empty() || !below.is_empty() || digit.is_some(), |made| {
+                let across = || div().flex().items_center().justify_end().gap(theme.space(Size::S));
+                let first = across().children(trail);
+                let beside = if below.is_empty() { first } else { div().flex().flex_col().gap(unit(2.0)).child(first).child(across().children(below)) };
+                let digit = digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit));
+                made.child(across().flex_none().whitespace_nowrap().sized(theme, Size::S).text_color(colors.dim).child(beside).children(digit))
+            })
             .when(folds, |made| {
                 let this = cx.entity().downgrade();
                 let id = row.id.clone();
@@ -541,7 +554,7 @@ impl List {
                 }))
             })
             .children(over_row);
-        div()
+        let made = div()
             .id(SharedString::from(format!("row-{}", row.id)))
             .role(Role::ListItem)
             .aria_label(name.clone())
@@ -594,6 +607,11 @@ impl List {
                 }))
             })
             .children(line_at.map(|line| stroke(&line, theme)))
+            .when_some(card, |made, tone| {
+                let quiet = matches!(tone, Tone::Plain | Tone::Dim);
+                let (ground, line) = if quiet { (colors.card, colors.line) } else { (theme.wash_more(tone, CARD_WASH), theme.thin(theme.tone(tone), CARD_LINE)) };
+                made.bg(ground).outlined(line)
+            })
             .ring_when(shown && !led, theme)
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
             .when(led && !picked, |made| made.bg(colors.hover))
@@ -612,8 +630,8 @@ impl List {
                         }
                     }
                 }))
-            })
-            .into_any_element()
+            });
+        if card.is_some() { div().w_full().py(unit(CARD_APART / 2.0)).child(made).into_any_element() } else { made.into_any_element() }
     }
 
     fn ask_later(&mut self, cx: &mut Context<Self>) {

@@ -201,6 +201,7 @@ fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
     let at = At { row: Some((list.clone(), made.id.clone().into())), ..top.clone() };
     let meta = draw::names("meta:", &made.meta).into_iter().enumerate().map(|(place, id)| part(made, &at, id, move |row| row.meta.get(place)));
     let trail = draw::names("trail:", &made.trail).into_iter().enumerate().map(|(place, id)| trailing(made, &at, id, move |row| row.trail.get(place)));
+    let below = draw::names("below:", &made.below).into_iter().enumerate().map(|(place, id)| trailing(made, &at, id, move |row| row.below.get(place)));
     let buttons = draw::button_names("row:", &made.buttons).into_iter().enumerate().map(|(place, id)| {
         let (row, at) = (Rc::clone(made), at.clone());
         let draw: Draw = Rc::new(move |_, _| {
@@ -215,6 +216,8 @@ fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
         meta: meta.collect(),
         extra: made.extra.is_some().then(|| part(made, &at, "extra".into(), |row| row.extra.as_deref())),
         trail: trail.collect(),
+        below: below.collect(),
+        card: made.card.map(convert::tone),
         buttons: buttons.collect(),
         presses: !made.on.is_empty(),
         doubles: !made.on_double.is_empty(),

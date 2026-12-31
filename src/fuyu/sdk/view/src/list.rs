@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Node;
-use crate::base::{Action, Size, is_default};
+use crate::base::{Action, Size, Tone, is_default};
 use crate::button::Button;
 use crate::menu::Menu;
 use crate::text::Span;
@@ -24,6 +24,13 @@ pub struct Row {
     pub extra: Option<Box<Node>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trail: Vec<Node>,
+    /// 右边第二行，在 `trail` 下面，小字。宫格里不画。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub below: Vec<Node>,
+    /// 画成一张卡：自己的底和边，和上下的行隔开。边的颜色照语气，[`Tone::Plain`] 是普通的线。
+    /// 宫格里不画。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<Tone>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buttons: Vec<Button>,
     /// 点整行。
@@ -82,6 +89,18 @@ impl Row {
 
     pub fn trail(mut self, node: impl Into<Node>) -> Self {
         self.trail.push(node.into());
+        self
+    }
+
+    /// 右边第二行，见 [`Row::below`](Row#structfield.below)。
+    pub fn below(mut self, node: impl Into<Node>) -> Self {
+        self.below.push(node.into());
+        self
+    }
+
+    /// 画成一张卡，见 [`Row::card`](Row#structfield.card)。
+    pub fn card(mut self, tone: Tone) -> Self {
+        self.card = Some(tone);
         self
     }
 
