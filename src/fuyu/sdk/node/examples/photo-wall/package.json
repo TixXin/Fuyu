@@ -1,0 +1,26 @@
+{
+  "name": "@sample/photo-wall",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu-app/plugin": "file:../..",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "照片墙", "en": "Photo wall" },
+    "summary": { "zh": "自己的配色、依次进场和瀑布流", "en": "Own colors, staggered entrance and a waterfall" },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "own_look": true,
+    "uses": ["island/v1"],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "照片墙", "en": "Photo wall" } },
+      { "kind": "plugin-window/v1", "id": "wall", "title": { "zh": "照片墙", "en": "Photo wall" } }
+    ]
+  }
+}
