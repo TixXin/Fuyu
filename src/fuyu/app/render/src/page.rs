@@ -93,6 +93,10 @@ impl Page {
         self
     }
 
+    pub fn is_plain(&self) -> bool {
+        self.shared.is_plain.get()
+    }
+
     pub fn set_plain(&mut self, plain: bool, cx: &mut Context<Self>) {
         if self.shared.is_plain.replace(plain) != plain {
             cx.notify();
