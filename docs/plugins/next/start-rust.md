@@ -5,7 +5,7 @@
 ## 准备
 
 - [Rust](https://rustup.rs) 1.88 或更新。
-- 装好的 [Fuyu Next](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)，并且开着。
+- 装好的 [Fuyu Next](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.1)，并且开着。
 
 装编译目标和命令行：
 
