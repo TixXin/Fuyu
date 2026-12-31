@@ -29,6 +29,3 @@ skipped = "Let through"
 low = "AI: low risk"
 noAi = "No AI answer, let through"
 unanswered = "No answer, denied"
-
-[sessions]
-context = "Context {percent}%"

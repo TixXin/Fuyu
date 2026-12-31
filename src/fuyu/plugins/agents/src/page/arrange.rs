@@ -9,6 +9,7 @@ use crate::{book, jump};
 
 const ACTIVITY_LIMIT: usize = 140;
 const TITLE_LIMIT: usize = 120;
+const LAYOUT: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,50 +52,20 @@ impl Sort {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GroupBy {
-    #[default]
     Computer,
     Project,
+    #[default]
     Status,
     None,
 }
 
 impl GroupBy {
     pub const ALL: [(Self, &'static str); 4] = [
-        (Self::Computer, "computer"),
-        (Self::Project, "project"),
         (Self::Status, "status"),
+        (Self::Project, "project"),
+        (Self::Computer, "computer"),
         (Self::None, "none"),
     ];
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum FilterTab {
-    #[default]
-    All,
-    Need,
-    Run,
-    Done,
-}
-
-impl FilterTab {
-    pub fn from_id(id: &str) -> Self {
-        match id {
-            "need" => Self::Need,
-            "run" => Self::Run,
-            "done" => Self::Done,
-            _ => Self::All,
-        }
-    }
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Need => "need",
-            Self::Run => "run",
-            Self::Done => "done",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,9 +111,9 @@ impl Light {
 
     pub fn tone(self, unseen: bool) -> Tone {
         match self {
-            Self::Waiting | Self::Stale => Tone::Warn,
+            Self::Waiting | Self::YourTurn | Self::Stale => Tone::Warn,
             Self::Failed => Tone::Danger,
-            Self::Working | Self::YourTurn => Tone::Accent,
+            Self::Working => Tone::Accent,
             Self::Done if unseen => Tone::Good,
             Self::Done | Self::Idle | Self::Ended => Tone::Dim,
         }
@@ -183,20 +154,28 @@ pub struct Store {
     pub group: GroupBy,
     pub hide_finished: bool,
     pub muted_folders: Vec<String>,
+    layout: u8,
 }
 
 impl Store {
+    pub fn renew(&mut self) {
+        if self.layout < LAYOUT && self.group == GroupBy::Computer {
+            self.group = GroupBy::Status;
+        }
+        self.layout = LAYOUT;
+    }
+
     pub fn is_default_arrange(&self) -> bool {
         self.view == ViewMode::Focused
             && self.sort == Sort::Status
-            && self.group == GroupBy::Computer
+            && self.group == GroupBy::Status
             && !self.hide_finished
     }
 
     pub fn reset_arrange(&mut self) {
         self.view = ViewMode::Focused;
         self.sort = Sort::Status;
-        self.group = GroupBy::Computer;
+        self.group = GroupBy::Status;
         self.hide_finished = false;
     }
 
@@ -263,7 +242,7 @@ pub struct Arranged {
     pub counts: [usize; 4],
     pub total_listed: usize,
     pub hidden_finished: usize,
-    pub hide_project_in_row: bool,
+    pub names_folder: bool,
 }
 
 pub fn one_line(raw: &str, most: usize) -> String {
@@ -323,6 +302,10 @@ fn first_seen_ms(session: &Session) -> u64 {
 }
 
 impl Entry {
+    pub fn is_big(&self) -> bool {
+        status_bucket(&self.session) < 2
+    }
+
     pub fn from_session(session: Session) -> Self {
         let id = book::name(&session);
         let key = Key::new(session.agent.clone(), session.id.clone());
@@ -395,15 +378,6 @@ fn matches_query(entry: &Entry, words: &[String], env: &Env) -> bool {
             || status.contains(word.as_str())
             || light.contains(word.as_str())
     })
-}
-
-fn matches_tab(entry: &Entry, tab: FilterTab) -> bool {
-    match tab {
-        FilterTab::All => true,
-        FilterTab::Need => is_urgent(&entry.session),
-        FilterTab::Run => is_running(&entry.session),
-        FilterTab::Done => !is_urgent(&entry.session) && !is_running(&entry.session),
-    }
 }
 
 fn sort_entries(entries: &mut [&Entry], sort: Sort) {
@@ -482,11 +456,13 @@ fn group_by_projects(
 }
 
 fn group_by_status(sorted: Vec<Entry>, env: &Env) -> (Vec<Entry>, Vec<GroupSpec>) {
-    let mut buckets: [Vec<Entry>; 4] = Default::default();
+    let mut buckets: [Vec<Entry>; 5] = Default::default();
     for entry in sorted {
-        buckets[status_bucket(&entry.session)].push(entry);
+        let at = if entry.session.pinned { 0 } else { status_bucket(&entry.session) + 1 };
+        buckets[at].push(entry);
     }
     let labels = [
+        ("status-pinned", "row.pinned"),
         ("status-need", "section.need"),
         ("status-run", "section.run"),
         ("status-review", "section.review"),
@@ -548,7 +524,6 @@ fn group_by_computer(sorted: Vec<Entry>, env: &Env) -> (Vec<Entry>, Vec<GroupSpe
 pub fn arrange(
     entries: &[Entry],
     store: &Store,
-    filter: FilterTab,
     query: &str,
     env: &Env,
 ) -> Arranged {
@@ -588,10 +563,7 @@ pub fn arrange(
     let done_count = all_count.saturating_sub(need_count + run_count);
     let counts = [all_count, need_count, run_count, done_count];
 
-    let mut found: Vec<&Entry> = searched
-        .into_iter()
-        .filter(|entry| matches_tab(entry, filter))
-        .collect();
+    let mut found = searched;
     sort_entries(&mut found, store.sort);
     let sessions: Vec<&Session> = found.iter().map(|entry| &entry.session).collect();
     let parents = nest::parents(&sessions, &vec![true; sessions.len()]);
@@ -610,7 +582,8 @@ pub fn arrange(
         GroupBy::None => (filtered, Vec::new()),
     };
 
-    let hide_project_in_row = matches!(effective_group, GroupBy::Project) && !groups.is_empty();
+    let by_project = matches!(effective_group, GroupBy::Project) && !groups.is_empty();
+    let names_folder = !by_project && rows.iter().any(|row| row.folder != rows[0].folder);
 
     Arranged {
         rows,
@@ -618,7 +591,7 @@ pub fn arrange(
         counts,
         total_listed,
         hidden_finished,
-        hide_project_in_row,
+        names_folder,
     }
 }
 

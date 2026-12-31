@@ -42,11 +42,8 @@ fn window(model: &str) -> Option<u64> {
     Some(if long { LONG_WINDOW } else { STANDARD_WINDOW })
 }
 
-fn percent(usage: &Value, model: &str) -> Option<u8> {
-    let count = |key: &str| usage[key].as_u64().unwrap_or(0);
-    let used = count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens");
-    let window = window(model)?;
-    (used > 0 && used <= window).then(|| u8::try_from((used * 100 + window / 2) / window).unwrap_or(100))
+fn used(usage: &Value) -> u64 {
+    ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].iter().filter_map(|key| usage[*key].as_u64()).sum()
 }
 
 pub fn parse(text: &str) -> Known {
@@ -67,8 +64,12 @@ pub fn parse(text: &str) -> Known {
             Some("assistant") if line["isSidechain"] != true => {
                 let message = &line["message"];
                 let Some(model) = message["model"].as_str().filter(|model| !model.starts_with('<')) else { continue };
-                known.model = model_name(model);
-                known.context = percent(&message["usage"], model);
+                known.model = match line["effort"].as_str().filter(|effort| !effort.is_empty()) {
+                    Some(effort) => format!("{} · {effort}", model_name(model)),
+                    None => model_name(model),
+                };
+                known.context_used = used(&message["usage"]);
+                known.context_window = window(model).unwrap_or_default();
             }
             _ => {}
         }
@@ -107,17 +108,17 @@ mod tests {
 {"type":"custom-title","customTitle":"[修复] 会话标题"}
 {"type":"ai-title","aiTitle":"Fix the title"}
 {"type":"assistant","isSidechain":true,"message":{"model":"claude-haiku-4-5","usage":{"input_tokens":5}}}
-{"type":"assistant","message":{"model":"claude-opus-5-6","usage":{"input_tokens":2,"cache_creation_input_tokens":14998,"cache_read_input_tokens":577000}}}
+{"type":"assistant","effort":"high","message":{"model":"claude-opus-5-6","usage":{"input_tokens":2,"cache_creation_input_tokens":14998,"cache_read_input_tokens":577000}}}
 {"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0}}}"#;
         let known = parse(text);
-        assert_eq!((known.title.as_str(), known.model.as_str(), known.context), ("[修复] 会话标题", "Opus 5.6", Some(59)));
+        assert_eq!((known.title.as_str(), known.model.as_str()), ("[修复] 会话标题", "Opus 5.6 · high"));
+        assert_eq!((known.context_used, known.context_window), (592_000, 1_000_000));
         assert_eq!(parse(r#"{"type":"ai-title","aiTitle":"Fix the title"}"#).title, "Fix the title");
         assert_eq!(parse("not json"), Known::default());
     }
 
     #[test]
-    fn an_unknown_window_gives_no_percent() {
-        let usage = serde_json::json!({ "input_tokens": 250_000 });
-        assert_eq!((percent(&usage, "glm-4.6"), percent(&usage, "claude-haiku-4-5"), percent(&usage, "claude-opus-5-6")), (None, None, Some(25)));
+    fn only_a_known_model_has_a_window() {
+        assert_eq!(["glm-4.6", "claude-haiku-4-5", "claude-sonnet-4-5[1m]"].map(window), [None, Some(STANDARD_WINDOW), Some(LONG_WINDOW)]);
     }
 }

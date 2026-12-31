@@ -24,7 +24,7 @@ use crate::serve::Server;
 use crate::{Act, Agents, book};
 
 pub use crate::page::arrange::Store;
-use crate::page::arrange::{FilterTab, GroupBy, Sort, ViewMode, arrange as arrange_list, next_waiting, prepare};
+use crate::page::arrange::{GroupBy, Sort, ViewMode, arrange as arrange_list, next_waiting, prepare};
 use crate::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
 
 pub const LIST: &str = "sessions";
@@ -71,7 +71,6 @@ pub struct Screen {
     visible: bool,
     boxes: u64,
     query: String,
-    filter: FilterTab,
     selected: Option<String>,
     detail_open: bool,
     peek: Option<String>,
@@ -90,8 +89,6 @@ pub enum PageAct {
     Search,
     SubmitSearch,
     ClearSearch,
-    Filter,
-    ShowAllFilter,
     Picked,
     Peek,
     SelectRow(Key),
@@ -359,7 +356,7 @@ impl Agents {
             self.screen.query = typed;
         }
         let entries = prepare(self.sent.as_deref().unwrap_or_default());
-        let arranged = arrange_list(&entries, &self.page, self.screen.filter, &self.screen.query, cx);
+        let arranged = arrange_list(&entries, &self.page, &self.screen.query, cx);
         let selected = self.screen.selected.as_deref();
         let chosen = selected
             .and_then(|id| arranged.rows.iter().find(|entry| entry.id == id))
@@ -422,12 +419,6 @@ impl Agents {
                     cx.edit(&surface, SEARCH_INPUT, Edit::Clear);
                 }
             }
-            PageAct::Filter => {
-                let id: String = cx.value().unwrap_or_default();
-                self.screen.filter = FilterTab::from_id(&id);
-                self.screen.detail_open = false;
-            }
-            PageAct::ShowAllFilter => self.screen.filter = FilterTab::All,
             PageAct::Picked => {
                 let picked: Vec<String> = cx.value().unwrap_or_default();
                 self.screen.selected = picked.into_iter().next();

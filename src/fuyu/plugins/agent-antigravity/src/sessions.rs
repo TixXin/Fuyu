@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::model::{QUESTION_TOOL, clean_workspace_path};
 use crate::transcript::{
     Annotation, Enrichment, HeadKind, Product, ReplyMark, StatuslineSnap, antigravity_window, brain_root,
-    context_percent, model_and_effort, product_of_transcript,
+    model_and_effort, product_of_transcript,
 };
 
 pub const AGENT: &str = "antigravity";
@@ -52,7 +52,8 @@ pub struct SessionExtra {
     pub raw_model: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
-    pub context_percent: Option<u8>,
+    pub context_used: u64,
+    pub context_window: u64,
     pub product: Option<Product>,
     pub brain_dir: Option<String>,
     pub transcript_path: Option<String>,
@@ -64,6 +65,13 @@ pub struct SessionExtra {
     pub headless: bool,
     pub bg_waiting_since: Option<u64>,
     pub question_waiting: bool,
+    pub turn_over: bool,
+}
+
+impl SessionExtra {
+    pub fn fills(&mut self, used: u64, window: u64) {
+        (self.context_used, self.context_window) = (used, window);
+    }
 }
 
 fn unseen_char(ch: char) -> bool {
@@ -424,6 +432,7 @@ pub fn apply_hook(
         session.ended = false;
     }
 
+    extra.turn_over = false;
     let happened = match payload.phase.as_str() {
         "SessionStart" => {
             session.status = Status::Idle;
@@ -513,6 +522,7 @@ pub fn apply_hook(
                     session.status = Status::Waiting;
                     extra.bg_waiting_since = None;
                     extra.question_waiting = true;
+                    extra.turn_over = true;
                     Happened::Waiting
                 } else {
                     session.status = Status::Done;
@@ -609,6 +619,7 @@ pub fn apply_enrichment(
                     session.status = Status::Waiting;
                     extra.bg_waiting_since = None;
                     extra.question_waiting = true;
+                    extra.turn_over = true;
                     if changed {
                         adjusted = Some(Happened::Waiting);
                     }
@@ -618,6 +629,7 @@ pub fn apply_enrichment(
                     session.status = Status::Waiting;
                     extra.bg_waiting_since = None;
                     extra.question_waiting = true;
+                    extra.turn_over = true;
                     if changed {
                         adjusted = Some(Happened::Waiting);
                     }
@@ -644,11 +656,9 @@ pub fn apply_enrichment(
                     .or(extra.raw_model.as_deref())
                     .and_then(antigravity_window)
             });
-        extra.context_percent = tokens.zip(window).and_then(|(t, w)| context_percent(t, w));
+        extra.fills(tokens.unwrap_or_default(), window.unwrap_or_default());
     } else if let Some(snap) = statuslines.get(&session.id) {
-        extra.context_percent = snap
-            .current_tokens
-            .and_then(|t| context_percent(t, snap.window_size));
+        extra.fills(snap.current_tokens.unwrap_or_default(), snap.window_size);
     }
     Some(adjusted.unwrap_or(Happened::Nothing))
 }

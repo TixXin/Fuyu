@@ -1,9 +1,9 @@
 use fuyu_contracts_agents::{
-    Session,
+    Session, Status,
     approvals::{self, Approval, Decide},
     harness::{About, Answered, Hooks, Joined, Setup, Wish},
 };
-use fuyu_plugin::{Cx, Env, api::Caller};
+use fuyu_plugin::{Cx, api::Caller};
 use serde_json::{Map, Value};
 
 use crate::cards::{ApprovalCard, Verdict};
@@ -42,15 +42,14 @@ fn approval(card: &ApprovalCard) -> Approval {
         .with_deadline_ms(card.until_ms)
 }
 
-fn facts(extra: Option<&SessionExtra>, env: &Env) -> Vec<String> {
+fn facts(extra: Option<&SessionExtra>) -> Vec<String> {
     let Some(extra) = extra else { return Vec::new() };
     let named = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
     let model = named(&extra.model).map(|model| match named(&extra.effort) {
         Some(effort) => format!("{model} · {effort}"),
         None => model,
     });
-    let context = extra.context_percent.map(|percent| env.tf("sessions.context", &[("percent", &percent)]));
-    model.into_iter().chain(context).collect()
+    model.into_iter().collect()
 }
 
 impl Antigravity {
@@ -89,12 +88,24 @@ impl Antigravity {
         visible
             .map(|one| {
                 let extra = self.extras.get(&one.id);
-                one.clone()
+                let carded = self.queue.has_session(&one.id);
+                let mut told = one.clone();
+                if one.status == Status::Waiting && !carded && extra.is_some_and(|extra| extra.turn_over) {
+                    told.status = Status::Done;
+                    told.your_turn = true;
+                }
+                if told.status == Status::Done {
+                    let asked = self.replies.get(&one.id).filter(|_| told.your_turn).and_then(|reply| reply.lines().rfind(|line| !line.trim().is_empty()));
+                    told.last_reply = asked.map_or_else(|| one.detail.clone(), |line| line.trim().to_owned());
+                }
+                told
                     .with_quiet_done(quiet_done)
                     .with_quiet_waiting(quiet_waiting)
-                    .with_carded(self.queue.has_session(&one.id))
+                    .with_carded(carded)
                     .with_reply_end(self.replies.get(&one.id).cloned().unwrap_or_default())
-                    .with_facts(facts(extra, cx))
+                    .with_facts(facts(extra))
+                    .with_context_used(extra.map_or(0, |extra| extra.context_used))
+                    .with_context_window(extra.map_or(0, |extra| extra.context_window))
                     .with_apps(apps_for_product(extra.and_then(|extra| extra.product)))
             })
             .collect()

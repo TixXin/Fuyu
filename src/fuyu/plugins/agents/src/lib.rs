@@ -236,6 +236,7 @@ impl Plugin for Agents {
 
     fn start(&mut self, cx: &mut Cx<Act>) {
         self.book.start(cx.now_ms());
+        self.page.renew();
         let server = Arc::new(Server {
             shared: self.shared.clone(),
             terminals: cx.service::<TerminalsV1>(),

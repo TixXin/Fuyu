@@ -3,8 +3,9 @@ mod common;
 use agents::Act;
 use agents::page::PageAct;
 use agents::page::arrange::{GroupBy, ViewMode};
-use common::{CLAUDE, NOW, World, session};
+use common::{CLAUDE, NOW, World, maps, session};
 use fuyu_contracts_agents::{Session, Status, agents::Key};
+use fuyu_plugin::api::Surface;
 use serde_json::json;
 
 fn key(id: &str) -> Key {
@@ -41,12 +42,8 @@ fn what_waits_comes_first_and_a_pinned_one_before_it() {
 }
 
 #[test]
-fn tabs_search_and_hiding_the_finished_narrow_the_list() {
+fn search_and_hiding_the_finished_narrow_the_list() {
     let mut world = world(&[("asks", Status::Waiting), ("runs", Status::Working), ("done", Status::Done)]);
-    world.act_with(&Act::Page(PageAct::Filter), json!("run"));
-    let page = world.page();
-    assert!(page.contains("task runs") && !page.contains("task asks"), "{page}");
-    page_act(&mut world, PageAct::ShowAllFilter);
     world.act_with(&Act::Page(PageAct::Search), json!("asks"));
     let page = world.page();
     assert!(page.contains("task asks") && !page.contains("task runs"), "{page}");
@@ -143,10 +140,8 @@ fn a_reply_that_hands_the_turn_back_needs_the_user() {
     let back = session("claudeCode", "a", Status::Done, NOW + 2).with_your_turn(true);
     world.put(CLAUDE, vec![back, session("claudeCode", "b", Status::Done, NOW + 1)]);
     world.show(true);
-    assert!(world.page().contains("轮到你"));
-    world.act_with(&Act::Page(PageAct::Filter), json!("need"));
     let page = world.page();
-    assert!(page.contains("task a") && !page.contains("task b"), "{page}");
+    assert!(page.contains("等你回复") && page.contains("1 个等你"), "{page}");
     world.command("next-waiting");
     assert_eq!(world.terminals.jumped().len(), 1);
 }
@@ -172,4 +167,32 @@ fn a_row_says_in_words_what_runs_and_the_answer_once_it_is_done() {
     let page = world.page();
     assert!(page.contains("运行命令 · 看提交记录") && page.contains("读文件 · lib.rs"), "{page}");
     assert!(page.contains("都修好了") && !page.contains("Bash"), "{page}");
+}
+
+#[test]
+fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() {
+    let mut world = World::new();
+    let made = |id: &str, status: Status| session("claudeCode", id, status, NOW).with_folder("E:/work/app".into()).with_unseen(false);
+    let asks = made("asks", Status::Done).with_your_turn(true).with_last_reply("用 A 还是 B？".into());
+    let runs = made("runs", Status::Working)
+        .with_facts(vec!["Opus 5.6 · high".into()])
+        .with_context_used(267_400)
+        .with_context_window(1_000_000);
+    let done = made("done", Status::Done).with_last_reply("都修好了".into());
+    world.put(CLAUDE, vec![done, runs, asks]);
+    world.show(true);
+    world.act_on_row(&Act::Page(PageAct::MenuSeen), "claudeCode/done");
+    let page = world.page();
+    let tree = world.tree(Surface::page("main"));
+    let row = |id: &str| {
+        let id = format!("claudeCode/{id}");
+        maps(&tree).into_iter().find(|one| one["id"] == id.as_str() && one.get("lead").is_some()).expect("row").clone()
+    };
+    assert!(order(&page, "task asks", "task runs") && order(&page, "task runs", "task done"), "{page}");
+    let words = |id: &str| serde_json::to_string(&row(id)).unwrap();
+    assert!(row("asks")["card"] == "warn" && words("asks").contains("等你回复"), "{page}");
+    assert!(row("runs")["card"] == "plain" && row("done").get("card").is_none() && words("done").contains("都修好了"), "{page}");
+    assert!(page.contains("Opus 5.6 · high") && page.contains("27%") && page.contains("267K tok"), "{page}");
+    assert!(page.contains("assets/agents/claudeCode.png") && !page.contains("\"app\""), "{page}");
+    assert!(page.contains("3 个会话") && page.contains("1 个等你") && page.contains("1 个已完成"), "{page}");
 }

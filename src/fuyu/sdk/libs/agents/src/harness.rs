@@ -58,8 +58,10 @@ pub struct Known {
     pub title: String,
     /// What people call its model.
     pub model: String,
-    /// How full its context is, in percent.
-    pub context: Option<u8>,
+    /// The tokens its context holds; 0 when not known.
+    pub context_used: u64,
+    /// The tokens its context has room for; 0 when not known.
+    pub context_window: u64,
 }
 
 /// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.

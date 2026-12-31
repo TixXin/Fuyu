@@ -130,14 +130,6 @@ pub fn antigravity_window(raw_model: &str) -> Option<u64> {
     }
 }
 
-pub fn context_percent(tokens: u64, window: u64) -> Option<u8> {
-    if window == 0 {
-        return None;
-    }
-    let pct = (tokens.saturating_mul(100) + window / 2) / window;
-    Some(u8::try_from(pct.min(100)).unwrap_or(100))
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Annotation {
     pub present: bool,
@@ -333,15 +325,20 @@ pub struct ReplyEnding {
     pub asks: bool,
 }
 
+const OFFER_LENGTH: usize = 40;
 const OFFERS: [&str; 10] = [
     "有什么我可以帮", "有什么可以帮", "有什么能帮", "还有什么", "还有其他", "随时告诉我",
     "how can i help", "what can i help", "anything else", "what would you like to work on",
 ];
 
+fn offers_help(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    line.chars().count() <= OFFER_LENGTH && OFFERS.iter().any(|offer| lower.contains(offer))
+}
+
 fn question_like(line: &str) -> bool {
     let trimmed = line.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    if OFFERS.iter().any(|offer| lower.contains(offer)) {
+    if offers_help(trimmed) {
         return false;
     }
     trimmed.ends_with('?')
@@ -375,6 +372,8 @@ pub fn parse_reply_ending(raw: &str) -> ReplyEnding {
         lines.pop();
     }
     let body = lines.join("\n").trim().to_owned();
+    let offers = lines.last().is_some_and(|last| offers_help(last));
+    let marker = if offers && marker == Some(ReplyMark::YourTurn) { Some(ReplyMark::Done) } else { marker };
     let asks = marker.is_none()
         && lines
             .last()
@@ -697,5 +696,7 @@ mod tests {
         ] {
             assert_eq!(parse_reply_ending(reply).asks, asks, "{reply}");
         }
+        assert_eq!(parse_reply_ending("你好！有什么我可以帮你的？\n\n↩").marker, Some(ReplyMark::Done));
+        assert_eq!(parse_reply_ending("用 A 还是 B？\n\n↩").marker, Some(ReplyMark::YourTurn));
     }
 }

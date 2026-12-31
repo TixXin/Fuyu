@@ -313,7 +313,7 @@ impl<H: Harness> Plugin for Desk<H> {
             }
             Act::Known { id, known } => {
                 map::take(&mut self.learning, &id);
-                self.learned(&id, &known, cx);
+                self.learned(&id, &known);
             }
             Act::Due(due) => {
                 if due.id == upkeep::ALARM {
@@ -585,14 +585,15 @@ impl<H: Harness> Desk<H> {
         cx.run(H::known(fs, record), move |known| Act::Known { id, known });
     }
 
-    fn learned(&mut self, id: &str, known: &Known, cx: &Cx<Act>) {
-        let context = known.context.map(|percent| cx.tf("session.context", &[("percent", &percent)]));
+    fn learned(&mut self, id: &str, known: &Known) {
         let Some(session) = self.sessions.iter_mut().find(|one| one.id == id) else { return };
         if !known.title.trim().is_empty() {
             session.title = first_line(&known.title, sessions::TITLE);
         }
         if !known.model.is_empty() {
-            session.facts = std::iter::once(known.model.clone()).chain(context).collect();
+            session.facts = vec![known.model.clone()];
+            session.context_used = known.context_used;
+            session.context_window = known.context_window;
         }
     }
 
