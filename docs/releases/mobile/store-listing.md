@@ -13,7 +13,7 @@
 
 1. **Apple App Store Connect 规则**：所有上架 App Store 的应用默认自动适用 Apple 的 [Standard Licensed Application End User License Agreement (Standard EULA)](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/)，开发者无需另行撰写自定义协议。
 2. **App Store Review Guidelines 3.1.2(c)**：仅当应用提供**自动续期订阅（Auto-renewable Subscriptions）**时，苹果才要求在应用描述或元数据中放一个可点击的使用条款（EULA）链接（且即便有订阅，未自定义时也可直接链接到 Apple Standard EULA）。
-3. **本版本实际情况**：依据 [mobile-app-launch-plan.md](../../architecture/history/mobile-app-launch-plan.md)「已定的做法」，首次上线完全免费、无内购、无订阅、无账号注册。隐私政策页（`https://fuyu.ing/privacy`）已注明 iOS 版适用 Apple Standard EULA、源码遵循 AGPL-3.0 开源协议，因此无需多写一页自定义用户协议。
+3. **本版本实际情况**：依据 [mobile-app-launch-plan.md](../../architecture/history/mobile-app-launch-plan.md)「已定的做法」，首次上线完全免费、无内购、无订阅、无账号注册。隐私政策页（`https://fuyu.tix.xin/privacy`）已注明 iOS 版适用 Apple Standard EULA、源码遵循 AGPL-3.0 开源协议，因此无需多写一页自定义用户协议。
 
 ---
 
@@ -29,8 +29,8 @@
 | 关键词（Keywords） | 100 字符 | — | 49 字符 | `远程控制,AI代理,审批,待办,剪贴板,文件中转,开发工具,效率,端到端加密,局域网,自托管,开源` |
 | 宣传文本（Promotional Text） | 170 字符 | — | 71 字符 | `离开工位也能随时跟进电脑上的 AI 会话与操作审批。局域网直连或自建中继全程端到端加密，内置离线演示模式，无需连接电脑即可先体验全部主要界面。` |
 | 支持网址（Support URL） | 必填 | 选填 | — | `https://github.com/TixXin/fuyu/issues` |
-| 营销网址（Marketing URL） | 选填 | — | — | `https://fuyu.ing` |
-| 隐私政策网址（Privacy Policy URL） | 必填 | 必填 | — | `https://fuyu.ing/privacy` |
+| 营销网址（Marketing URL） | 选填 | — | — | `https://fuyu.tix.xin` |
+| 隐私政策网址（Privacy Policy URL） | 必填 | 必填 | — | `https://fuyu.tix.xin/privacy` |
 | 建议分类 | — | — | — | 主分类：效率（Productivity）；副分类：开发者工具（Developer Tools） |
 | 建议年龄分级 | — | — | — | 4+（无受限内容） |
 
@@ -80,8 +80,8 @@
 | Keywords | 100 chars | — | 97 chars | `remote,companion,coding,agent,approval,todo,clipboard,file transfer,lan,self-hosted,encrypted,oss` |
 | Promotional Text | 170 chars | — | 163 chars | `Follow your computer's AI sessions and handle approvals from anywhere. End-to-end encrypted over local Wi-Fi or your own relay, with an offline demo mode built in.` |
 | Support URL | Required | Optional | — | `https://github.com/TixXin/fuyu/issues` |
-| Marketing URL | Optional | — | — | `https://fuyu.ing` |
-| Privacy Policy URL | Required | Required | — | `https://fuyu.ing/privacy` |
+| Marketing URL | Optional | — | — | `https://fuyu.tix.xin` |
+| Privacy Policy URL | Required | Required | — | `https://fuyu.tix.xin/privacy` |
 | Suggested Categories | — | — | — | Primary: Productivity; Secondary: Developer Tools |
 | Suggested Age Rating | — | — | — | 4+ |
 
@@ -127,7 +127,7 @@ Initial release of the Fuyu mobile companion:
 | 不出现误导性第三方商标用法 | 名称、副标题、关键词与描述中均未将 Claude、ChatGPT、Cursor、Codex、Apple、Google 等第三方商标用作本应用名称或暗示官方合作；仅泛称「本地编程助手 / AI coding sessions」 |
 | 不含外部付费引导文案 | 零收费、零外链付费引导，符合 App Store 审核指南 3.1.1 |
 | 无占位符或「即将推出」文案 | 已核实无「Coming soon / 即将推出」表述（与走查 L-31 对齐） |
-| 支持与隐私链接均不暴露个人邮箱/姓名 | 统一使用 `https://fuyu.ing/privacy`、`https://fuyu.ing`、`https://github.com/TixXin/fuyu/issues` |
+| 支持与隐私链接均不暴露个人邮箱/姓名 | 统一使用 `https://fuyu.tix.xin/privacy`、`https://fuyu.tix.xin`、`https://github.com/TixXin/fuyu/issues` |
 | 首版设备支持与商店截图 | 首版 iOS 仅支持 iPhone（`src/mobile/app.config.ts` 中 `ios.supportsTablet: false`，竖屏，iPad 上以 iPhone 兼容方式运行），只需准备 iPhone 商店截图，**无需准备或上传 iPad 截图** |
 
 ---

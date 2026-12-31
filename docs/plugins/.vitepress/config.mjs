@@ -39,7 +39,7 @@ export default {
       { text: "服务和插槽", link: "/services-and-slots" },
       { text: "命令行", link: "/cli" },
       { text: "插件市场", link: "https://github.com/TixXin/fuyu-plugins" },
-      { text: "Fuyu Next 插件文档", link: "https://fuyu.ing/zh/docs/next/" },
+      { text: "Fuyu Next 插件文档", link: "https://fuyu.tix.xin/zh/docs/next/" },
     ],
     sidebar: [
       { text: "开始", items: [page("Fuyu 插件概览", ""), page("从零做一个插件", "first-plugin")] },

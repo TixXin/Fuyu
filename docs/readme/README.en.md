@@ -1,6 +1,6 @@
 <div align="center">
   <a name="readme-top"></a>
-  <a href="https://fuyu.ing"><img src="../assets/readme/island-en.svg" alt="A small island hanging from the top of the page, with a little jellyfish on the left, labelled Fuyu 浮屿, that opens now and then to read “Free · Your island up top”; the website address https://fuyu.ing is handwritten in script below it, with a small arrow pointing at the island" width="540" height="100"></a>
+  <a href="https://fuyu.tix.xin"><img src="../assets/readme/island-en.svg" alt="A small island hanging from the top of the page, with a little jellyfish on the left, labelled Fuyu 浮屿, that opens now and then to read “Free · Your island up top”; the website address https://fuyu.ing is handwritten in script below it, with a small arrow pointing at the island" width="540" height="100"></a>
 
   <h1>Fuyu</h1>
 
@@ -21,7 +21,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Download for macOS (Apple silicon)" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac install guide: about 3 minutes, step by step" width="114" height="22"></a>
+    <a href="https://fuyu.tix.xin/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac install guide: about 3 minutes, step by step" width="114" height="22"></a>
   </p>
 
   <p>
@@ -63,9 +63,9 @@
   <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-21.</sub></p>
 
   <p>
-    <a href="https://fuyu.ing">Website</a>
+    <a href="https://fuyu.tix.xin">Website</a>
     ·
-    <a href="https://fuyu.ing/plugins/">Plugin market</a>
+    <a href="https://fuyu.tix.xin/plugins/">Plugin market</a>
     ·
     <a href="../plugins/README.md">Write a plugin</a>
     ·
@@ -107,37 +107,37 @@ Fuyu (浮屿, "floating islet") is a lightweight, borderless, always-on-top floa
 <details open>
 <summary><b>01 · Tasks and notes</b></summary>
 <p>Today's tasks, the one you are focused on, a daily note and past archives.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/todo-en.webp" alt="The expanded island showing today's tasks, with the finished ones struck through below" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/todo-en.webp" alt="The expanded island showing today's tasks, with the finished ones struck through below" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>02 · Music</b></summary>
 <p>Control what is playing, with a live audio waveform and synced lyrics.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/music-en.webp" alt="The music page on the island: cover art, synced lyrics, a progress bar and playback controls" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/music-en.webp" alt="The music page on the island: cover art, synced lyrics, a progress bar and playback controls" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>03 · Messages</b></summary>
 <p>New messages from Telegram, Discord, WhatsApp, QQ, WeChat, WeCom, TIM, Feishu and DingTalk pop up on the island and open the app in one click; plus several mailboxes, with mail you can read and answer on the island.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/messages-en.webp" alt="New messages dropping down from the island: a mail, a WeChat message and a QQ message" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/messages-en.webp" alt="New messages dropping down from the island: a mail, a WeChat message and a QQ message" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>04 · Clipboard and file shelf</b></summary>
 <p>Text and image clipboard history; drop files on the island and drag them into another app later.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/clipboard-en.webp" alt="Clipboard history on the island: a command, a link, a line of text and an image, each with the app it came from" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/clipboard-en.webp" alt="Clipboard history on the island: a command, a link, a line of text and an image, each with the app it came from" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>05 · Quick translation</b></summary>
 <p>One shortcut away, with a choice of LLM translation services.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/translate-en.webp" alt="The translation page on the island: the source text on the left, the translation on the right" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/translate-en.webp" alt="The translation page on the island: the source text on the left, the translation on the right" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>06 · AI agents</b></summary>
 <p>Supports 21 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and keep following and approving from the Fuyu phone app while you are away (see item 12 below), or get alerts on Telegram, Discord, Feishu or Bark.</p>
-<p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="An approval request from Claude Code on the island: the command it wants to run, with Deny and Allow buttons" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#agent"><img src="../assets/readme/agents-en.webp" alt="An approval request from Claude Code on the island: the command it wants to run, with Deny and Allow buttons" width="800" height="450"></a></p>
 </details>
 
 <details>
@@ -189,7 +189,7 @@ How it was measured, with the numbers: [idle-usage.md](../investigations/perform
 1. **Download and install**: get the installer from [Releases](https://github.com/TixXin/fuyu/releases/latest).
    - **Windows**: install from [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (signed and updated by the Store, or via `winget install --id 9NBVDB94KX37 --source msstore`), or download the `_x64-setup.exe` installer. Standalone installers are not yet code-signed; if SmartScreen warns, choose "More info → Run anyway". See the [Code Signing Policy](../CODE_SIGNING_POLICY.md) for the signing roadmap, approval roles, and network/privacy disclosures.
    - **Windows, portable**: rather not install? Get the `_x64-portable.zip`, unzip it somewhere you can write to (another drive, a USB stick) and run `fuyu.exe`; data stays in the `data` folder next to it. The portable version does not update itself; see the "便携模式" section of [data-home.md](../features/data-home.md) (in Chinese).
-   - **macOS**: requires macOS 15 or later (Apple silicon). Get the `_aarch64.dmg` and drag Fuyu into Applications; releases are signed with an Apple Developer ID and notarized, so clicking Open on first launch is all it takes (older 0.3.17 and earlier builds required manual Gatekeeper approval). Intel Macs can try the `_x64.dmg` on the release page, an experimental build not tested on real hardware that some releases may lack. You can also install it from the official Homebrew tap ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. See the [Mac install guide](https://fuyu.ing/#mac-install) or [macos-install.md](../features/macos-install.md) (in Chinese) for step-by-step setup, permissions and uninstall notes.
+   - **macOS**: requires macOS 15 or later (Apple silicon). Get the `_aarch64.dmg` and drag Fuyu into Applications; releases are signed with an Apple Developer ID and notarized, so clicking Open on first launch is all it takes (older 0.3.17 and earlier builds required manual Gatekeeper approval). Intel Macs can try the `_x64.dmg` on the release page, an experimental build not tested on real hardware that some releases may lack. You can also install it from the official Homebrew tap ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. See the [Mac install guide](https://fuyu.tix.xin/#mac-install) or [macos-install.md](../features/macos-install.md) (in Chinese) for step-by-step setup, permissions and uninstall notes.
    - **Phone app** (optional): on an iPhone, install it from the [App Store](https://apps.apple.com/app/id6848802657); on Android, download the APK from the [phone app's release page](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0) and allow installing unknown apps when Android asks. Then install the Phone remote plugin from Settings → Plugin market on the computer and scan the code with the phone.
 2. **Open the island**: move the pointer onto the island at the top of the screen to expand it; the gear button or the tray icon (the menu bar icon on a Mac) opens Settings. On a Mac, the welcome guide walks you through the system permissions for the features you enable (**Accessibility** for clipboard auto-paste, selection translation, chat app badge counts and desktop control; **Screen Recording** for screenshots, pins and screen recording, which takes effect after restarting Fuyu; **Automation** for jumping to terminal tabs from AI sessions and fallback media controls; Microphone, Bluetooth, Local Network and Keychain are asked only when you use those features), and you can grant or review them anytime under Settings → General → System permissions.
 3. **Feature docs**: see [mail](../features/mail.md), [AI agents](../features/agent-status-hooks.md), [clipboard](../features/clipboard.md), [music and lyrics](../features/music-and-lyrics.md), [screenshots](../features/screenshot.md), [cross-device sync](../features/sync.md), [system hints](../features/system-alerts.md), [voice input](../features/voice-input.md) and [phone alerts](../features/cc-connect.md) (in Chinese).
@@ -205,7 +205,7 @@ If the island is missing something, add it yourself. Plugins are written in Type
 npm create fuyu-plugin@latest
 ```
 
-- **Install one**: from Settings → Plugin market on the island, or browse the [plugin market on the website](https://fuyu.ing/plugins/) first.
+- **Install one**: from Settings → Plugin market on the island, or browse the [plugin market on the website](https://fuyu.tix.xin/plugins/) first.
 - **Write one**: generate a project with the command above, then run `npm run dev` in it to load it into the running island and rebuild on every change; the [plugin docs](../plugins/README.md) and the [command line](../plugins/cli.md) cover the rest (both in Chinese).
 - **Share one**: hand a commit to the [plugin market](https://github.com/TixXin/fuyu-plugins), which builds it from source and reviews every version before it goes live; or pack a `.fuyu` file and send it yourself. See [publishing](../plugins/publish.md) (in Chinese).
 

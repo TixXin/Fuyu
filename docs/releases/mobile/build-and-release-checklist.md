@@ -22,14 +22,14 @@
    - 若希望命令行自动上传 TestFlight：在 App Store Connect → Users and Access → Integrations → App Store Connect API 创建一把 API Key（`.p8`，角色 App Manager），记下 Issuer ID 与 Key ID 存在本机安全目录。
 4. **【需用户本人操作】在 App Store Connect 创建 App 记录**：
    - 平台：iOS；主语言：简体中文或英文；Bundle ID 选 `com.tixxin.fuyu.mobile`；SKU 填 `fuyu-mobile`（任意唯一标识）。
-   - 填入隐私政策网址 `https://fuyu.ing/privacy`（须先部署官网并确认返回 HTTP 200）、支持网址 `https://github.com/TixXin/fuyu/issues`、商店文案（见 [store-listing.md](store-listing.md)）。
+   - 填入隐私政策网址 `https://fuyu.tix.xin/privacy`（须先部署官网并确认返回 HTTP 200）、支持网址 `https://github.com/TixXin/fuyu/issues`、商店文案（见 [store-listing.md](store-listing.md)）。
 
 ### 阶段 B：出包前代码与配置核对
 
 5. **核对版本号与构建号**：
    - `src/mobile/app.config.ts` 中 `version` 为展示版本号（如 `0.1.0`）；**每次上传 TestFlight 必须递增 iOS `buildNumber`（`CFBundleVersion`）**，且主 App 与扩展 `FuyuNotify.appex` 的 `CFBundleShortVersionString` 和 `CFBundleVersion` **必须完全一致**，否则苹果校验会直接拒收。
 6. **核对送审阻塞项**：
-   - 确认 `https://fuyu.ing/privacy` 在公网可正常打开（中英文均可切换）。
+   - 确认 `https://fuyu.tix.xin/privacy` 在公网可正常打开（中英文均可切换）。
    - 确认 `src/mobile/app.config.ts` 中的 `ios.supportsTablet` 保持 `false` 且 `orientation: "portrait"`（首版仅面向 iPhone，iPad 上以 iPhone 兼容方式运行，无需 iPad 截图；出包脚本会自动核对 `UIDeviceFamily` 不含 iPad）。
    - `NSFaceIDUsageDescription` / `expo-local-authentication`：已接通（设置里可选打开「批准前用面容 ID / 指纹确认」，代码在 `src/mobile/src/core/biometricAuth.ts`），权限说明和实际用途一致；真机面容 ID 还没测。
    - 确认 `src/mobile/src/ui/settings/licenses.generated.ts` 已随最新依赖重新生成（`node scripts/mobile/gen-licenses.mjs`）。
@@ -125,7 +125,7 @@
    - 首次上传 AAB 时启用 Google Play App Signing（你的本地 keystore 作为 Upload Key，Google 保管实际分发签名密钥）。
    - 若使用了 FCM，将 Play Console → Setup → App signing 中的 **App signing key certificate SHA-256** 补填到 Firebase 项目设置里。
 10. **【需用户本人操作】填写商店信息与合规表单**：
-    - 填写中英文商店文案（见 [store-listing.md](store-listing.md)）、隐私政策网址 `https://fuyu.ing/privacy`。
+    - 填写中英文商店文案（见 [store-listing.md](store-listing.md)）、隐私政策网址 `https://fuyu.tix.xin/privacy`。
     - 填写 Data Safety 数据安全表与前台服务权限说明（见 [privacy-and-compliance.md](privacy-and-compliance.md) 第三节）。
     - 个人账号须先在 **Closed testing（封闭测试）** 轨道邀请至少 12 名测试者连续测试满 14 天后，再申请开放 Production（正式版）发布（详见 [mobile-app-accounts-and-costs.md](../../research/platform/mobile-app-accounts-and-costs.md)）。
 
@@ -160,5 +160,5 @@
 
 | 优先级 | 事项 | 说明 |
 |---|---|---|
-| **P1** | **上架前联网自检脚本（`release-preflight.mjs`）** | 可选补一条命令自动检查 `https://fuyu.ing/privacy` 返回 200、`licenses.generated.ts` 无差异、`NSFaceIDUsageDescription` 与 `supportsTablet === false` 状态。 |
+| **P1** | **上架前联网自检脚本（`release-preflight.mjs`）** | 可选补一条命令自动检查 `https://fuyu.tix.xin/privacy` 返回 200、`licenses.generated.ts` 无差异、`NSFaceIDUsageDescription` 与 `supportsTablet === false` 状态。 |
 | **P2** | **EAS 配置（`src/mobile/eas.json`）** | 仅当未来改用 Expo 云构建替代本机 Xcode / winrel Gradle 时再补。 |

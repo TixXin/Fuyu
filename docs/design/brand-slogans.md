@@ -108,4 +108,4 @@
 - **写新文案**时先选一个场景。首页用主口号和副标题，项目介绍可以讲完整故事，操作界面保留明确的功能名。面向用户的新界面文案要同时提供中英文，并检查窄屏显示。
 - **核对产品事实**时，以当前版本的功能和[平台支持情况](../architecture/platforms.md)为准。插件数量、版本号和平台要求会变，引用前重新确认。
 - **更新定稿**时，同步检查[中文 README](../../README.md)、[英文 README](../readme/README.en.md)、其他语言版本和[首屏预览组件](../../src/website/src/components/HeroStage.tsx)，并更新本文对应段落。
-- **更新正式官网**时，文案在独立仓库 [TixXin/fuyu-desktop 的 classic/src/i18n.ts](https://github.com/TixXin/fuyu-desktop/blob/main/classic/src/i18n.ts) 的 `hero` 字段，排版在 [Hero.astro](https://github.com/TixXin/fuyu-desktop/blob/main/classic/src/components/Hero.astro)。本仓库的 `src/website/` 仅供预览。发布后分别核对[中文首页](https://fuyu.ing/zh/)和[英文首页](https://fuyu.ing/)。
+- **更新正式官网**时，文案在独立仓库 [TixXin/fuyu-desktop 的 classic/src/i18n.ts](https://github.com/TixXin/fuyu-desktop/blob/main/classic/src/i18n.ts) 的 `hero` 字段，排版在 [Hero.astro](https://github.com/TixXin/fuyu-desktop/blob/main/classic/src/components/Hero.astro)。本仓库的 `src/website/` 仅供预览。发布后分别核对[中文首页](https://fuyu.tix.xin/zh/)和[英文首页](https://fuyu.tix.xin/)。

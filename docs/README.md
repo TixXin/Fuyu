@@ -23,7 +23,7 @@
 | [features/](features/) | 功能说明：怎么用、怎么接入、怎么配置（面向用户和维护者） | 设计取舍、排查过程 |
 | [architecture/](architecture/) | 整体架构、对外契约、开发流程和还在做的大方案，逐份见[下面](#architecture-里有什么) | 单个功能的说明 |
 | [design/](design/) | [界面设计约定](design/README.md)，按区域分文件；[品牌文案与 Slogan](design/brand-slogans.md) 收录中英文定稿、README 导语和场景用语 | 还没定的方案 |
-| [plugins/](plugins/) | 给插件作者的对外文档，也显示在官网 fuyu.ing/docs/。Fuyu 从 [plugins/README.md](plugins/README.md) 读起，Fuyu Next 从 [plugins/next/README.md](plugins/next/README.md) 读起 | 浮屿内部实现 |
+| [plugins/](plugins/) | 给插件作者的对外文档，也显示在官网 fuyu.tix.xin/docs/。Fuyu 从 [plugins/README.md](plugins/README.md) 读起，Fuyu Next 从 [plugins/next/README.md](plugins/next/README.md) 读起 | 浮屿内部实现 |
 | [investigations/](investigations/README.md) | 对**我们自己的应用**做的排查、技术验证、实测和验收，按主题分子文件夹 | 外部资料 |
 | [research/](research/) | 对**外部**的调研：联网搜索、GitHub 项目、竞品和参考软件，按领域分子文件夹，规则见 [research/README.md](research/README.md) | 我们自己应用的实测 |
 | [releases/](releases/) | 每个版本的发布说明，写法见 [releases/README.md](releases/README.md)；还没发的草稿用 `draft-` 开头；手机 App 上架材料在 [releases/mobile/](releases/mobile/README.md)，上线状态看 [launch-status](releases/mobile/launch-status.md) | |

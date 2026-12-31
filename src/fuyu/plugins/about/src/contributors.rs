@@ -295,9 +295,9 @@ pub fn bundled_dataset() -> &'static ContributorsDataset {
 
 pub fn website_community_url(locale: &str) -> &'static str {
     if is_zh(locale) {
-        "https://fuyu.ing/community/"
+        "https://fuyu.tix.xin/community/"
     } else {
-        "https://fuyu.ing/en/community/"
+        "https://fuyu.tix.xin/en/community/"
     }
 }
 

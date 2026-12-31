@@ -1,6 +1,6 @@
 <div align="center">
   <a name="readme-top"></a>
-  <a href="https://fuyu.ing/zh/"><img src="../assets/readme/island-zh.svg" alt="掛在頁面頂端的一座小島，左邊是一隻小水母，寫著「浮嶼 Fuyu」，不時會展開，寫著「開源 · 螢幕頂端的效率小島」；右下方用連筆手寫著官網網址 https://fuyu.ing，一個小箭頭指向小島" width="540" height="100"></a>
+  <a href="https://fuyu.tix.xin/zh/"><img src="../assets/readme/island-zh.svg" alt="掛在頁面頂端的一座小島，左邊是一隻小水母，寫著「浮嶼 Fuyu」，不時會展開，寫著「開源 · 螢幕頂端的效率小島」；右下方用連筆手寫著官網網址 https://fuyu.ing，一個小箭頭指向小島" width="540" height="100"></a>
 
   <h1>浮嶼 Fuyu</h1>
 
@@ -21,7 +21,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="下載 macOS 版（Apple 晶片）" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/zh/#mac-install"><img src="../assets/readme/mac-guide-zh.svg" alt="Mac 安裝教學：照著做大約 3 分鐘" width="94" height="22"></a>
+    <a href="https://fuyu.tix.xin/zh/#mac-install"><img src="../assets/readme/mac-guide-zh.svg" alt="Mac 安裝教學：照著做大約 3 分鐘" width="94" height="22"></a>
   </p>
 
   <p>
@@ -62,9 +62,9 @@
   <p><sub>本文譯自 2026-12-21 的<a href="../../README.md">簡體中文 README</a>，內容可能稍有落後，歡迎以繁體中文為母語的朋友協助修正。</sub></p>
 
   <p>
-    <a href="https://fuyu.ing/zh/">官網</a>
+    <a href="https://fuyu.tix.xin/zh/">官網</a>
     ·
-    <a href="https://fuyu.ing/zh/plugins/">外掛市集</a>
+    <a href="https://fuyu.tix.xin/zh/plugins/">外掛市集</a>
     ·
     <a href="../plugins/README.md">開發外掛</a>
     ·
@@ -97,37 +97,37 @@
 <details open>
 <summary><b>01 · 待辦與筆記</b></summary>
 <p>每天的任務、目前專注的事項、每日筆記和歷史封存。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="../assets/readme/todo-zh.webp" alt="展開的島上是今天的待辦，已完成的劃掉並收在下方" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="../assets/readme/todo-zh.webp" alt="展開的島上是今天的待辦，已完成的劃掉並收在下方" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>02 · 音樂</b></summary>
 <p>控制正在播放的媒體，顯示音訊波形和同步歌詞。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="../assets/readme/music-zh.webp" alt="島上的音樂頁：封面、同步歌詞、進度條和播放控制" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="../assets/readme/music-zh.webp" alt="島上的音樂頁：封面、同步歌詞、進度條和播放控制" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>03 · 訊息</b></summary>
 <p>QQ、微信、企業微信、TIM、Telegram、Discord、WhatsApp、飛書、釘釘有新訊息，島上都會提醒，點一下打開對應的 App；還有多個信箱，郵件可以直接在島上閱讀和回覆。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="../assets/readme/messages-zh.webp" alt="島下方跳出的新訊息：一封郵件、一則微信和一則 QQ" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="../assets/readme/messages-zh.webp" alt="島下方跳出的新訊息：一封郵件、一則微信和一則 QQ" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>04 · 剪貼簿與檔案中轉</b></summary>
 <p>圖文剪貼簿紀錄；先把檔案拖到島上暫放，再拖到其他程式。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="../assets/readme/clipboard-zh.webp" alt="島上的剪貼簿紀錄：指令、連結、一段文字和一張圖片，各自標示來源" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="../assets/readme/clipboard-zh.webp" alt="島上的剪貼簿紀錄：指令、連結、一段文字和一張圖片，各自標示來源" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>05 · 快速翻譯</b></summary>
 <p>一個快速鍵就能開啟，支援多家大型語言模型翻譯服務。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="../assets/readme/translate-zh.webp" alt="島上的翻譯頁：左邊是原文，右邊是譯文" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="../assets/readme/translate-zh.webp" alt="島上的翻譯頁：左邊是原文，右邊是譯文" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>06 · AI Agent</b></summary>
 <p>支援 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI 等 21 家主流 AI 代理：在島上檢視執行狀態、工作階段清單與額度用量，需要確認時直接在島上核准，點一下切到對應終端機或編輯器，支援 SSH 遠端主機監控；離開電腦時用浮嶼手機 App 接著看、接著核准（見下面第 12 項），也可以透過 Telegram、Discord、飛書機器人或 iPhone Bark 推播到手機。</p>
-<p><a href="https://fuyu.ing/zh/#agent"><img src="../assets/readme/agents-zh.webp" alt="島上跳出 Claude Code 的審核請求：要執行的指令，以及拒絕和允許兩個按鈕" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#agent"><img src="../assets/readme/agents-zh.webp" alt="島上跳出 Claude Code 的審核請求：要執行的指令，以及拒絕和允許兩個按鈕" width="800" height="450"></a></p>
 </details>
 
 <details>
@@ -179,7 +179,7 @@
 1. **下載安裝**：從 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下載安裝檔並安裝。
    - **Windows**：可直接從 [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) 取得（由 Microsoft Store 簽章與更新，也支援 `winget install --id 9NBVDB94KX37 --source msstore`），或下載 `_x64-setup.exe`。獨立安裝檔尚未啟用程式碼簽章，SmartScreen 跳出提示時點「其他資訊 → 仍要執行」。
    - **Windows 可攜版**：不想安裝就下載 `_x64-portable.zip`，解壓縮到可寫入的位置（其他磁碟、隨身碟）後雙擊 `fuyu.exe`，資料存在旁邊的 `data` 資料夾。可攜版不會自動更新，說明請見[家目錄](../features/data-home.md)「便携模式」。
-   - **macOS**：支援 macOS 15 以上（Apple 晶片）。下載 `_aarch64.dmg`，把 Fuyu 拖進「應用程式」；安裝包已由蘋果 Developer ID 簽章並公證，第一次開啟時點「打開」即可。也可以透過官方 Homebrew 來源（[TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)）安裝：`brew install --cask tixxin/fuyu/fuyu`。逐步說明請見 [Mac 安裝教學](https://fuyu.ing/zh/#mac-install)。
+   - **macOS**：支援 macOS 15 以上（Apple 晶片）。下載 `_aarch64.dmg`，把 Fuyu 拖進「應用程式」；安裝包已由蘋果 Developer ID 簽章並公證，第一次開啟時點「打開」即可。也可以透過官方 Homebrew 來源（[TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)）安裝：`brew install --cask tixxin/fuyu/fuyu`。逐步說明請見 [Mac 安裝教學](https://fuyu.tix.xin/zh/#mac-install)。
    - **手機 App**（選用）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安裝；Android 從[手機 App 的發布頁](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0)下載安裝檔，第一次安裝要在系統裡允許「安裝未知來源的應用程式」。然後在電腦的「設定 → 外掛市集」裡安裝「手機遠控」，用手機掃碼配對。
 2. **展開小島**：把滑鼠移到螢幕頂端的島上就會展開，點齒輪或系統匣圖示（Mac 上是選單列圖示）開啟設定。在 Mac 上，新手導覽會帶你開啟需要用到的系統權限。
 3. **功能文件**：信箱、翻譯、AI Agent、同步等功能的設定請見各自的說明：[信箱](../features/mail.md)、[AI Agent](../features/agent-status-hooks.md)、[剪貼簿](../features/clipboard.md)、[音樂與歌詞](../features/music-and-lyrics.md)、[截圖與錄影](../features/screenshot.md)、[跨裝置同步](../features/sync.md)、[系統提示](../features/system-alerts.md)、[語音輸入](../features/voice-input.md)、[手機推播](../features/cc-connect.md)。
@@ -195,7 +195,7 @@
 npm create fuyu-plugin@latest
 ```
 
-- **安裝現成的**：在島嶼的「設定 → 外掛市集」裡安裝，也可以先到[官網的外掛市集](https://fuyu.ing/zh/plugins/)看看有哪些。
+- **安裝現成的**：在島嶼的「設定 → 外掛市集」裡安裝，也可以先到[官網的外掛市集](https://fuyu.tix.xin/zh/plugins/)看看有哪些。
 - **自己寫**：用上面的指令產生一個專案，在專案裡執行 `npm run dev` 就會把它裝進正在執行的島嶼，修改後自動重新建置；完整說明請見[外掛文件](../plugins/README.md)和[命令列](../plugins/cli.md)。
 - **分享給別人**：把提交號碼交給[外掛市集](https://github.com/TixXin/fuyu-plugins)，市集會從原始碼建置，每個版本審核後上架；或者打包成 `.fuyu` 檔案自己傳給別人。步驟請見[發佈](../plugins/publish.md)。
 

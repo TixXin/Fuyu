@@ -46,7 +46,7 @@ export const pairingZh = {
   step3Title: "回到这里扫一下",
   step3Body: "扫过一次，以后自动重连",
   stepsTrust: "端到端加密 · 密钥只留在你的设备里",
-  stepsShareText: "在电脑上下载浮屿：https://fuyu.ing",
+  stepsShareText: "在电脑上下载浮屿：https://fuyu.tix.xin",
   homeLinkedVia: "已连接 · {link}",
   homeConnecting: "正在连接…",
   linkLan: "局域网",

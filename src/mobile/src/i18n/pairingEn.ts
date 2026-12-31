@@ -46,7 +46,7 @@ export const pairingEn = {
   step3Title: "Come back and scan",
   step3Body: "Scan once; it reconnects by itself",
   stepsTrust: "End-to-end encrypted · keys stay on your devices",
-  stepsShareText: "Get Fuyu for your computer: https://fuyu.ing",
+  stepsShareText: "Get Fuyu for your computer: https://fuyu.tix.xin",
   homeLinkedVia: "LINKED · {link}",
   homeConnecting: "Connecting…",
   linkLan: "LAN",

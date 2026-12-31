@@ -117,7 +117,7 @@ export function renderCask({ version, sha256, repo = DEFAULT_REPO, allowPrerelea
     `      verified: "github.com/${validRepo}/"`,
     '  name "Fuyu"',
     '  desc "Floating desktop island for tasks, clipboard, messages, music and AI agents"',
-    '  homepage "https://fuyu.ing/"',
+    '  homepage "https://fuyu.tix.xin/"',
     "",
     "  livecheck do",
     "    url :url",
