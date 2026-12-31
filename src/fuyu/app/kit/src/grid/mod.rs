@@ -5,7 +5,7 @@ mod places;
 
 use std::{collections::HashSet, rc::Rc};
 
-use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, prelude::FluentBuilder, px};
 
 use crate::{reach::Reached, badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks, Tap}, rows::Held, takes_files}, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
@@ -55,6 +55,7 @@ pub struct Grid {
     ways: Ways,
     lines: Vec<Line>,
     fall: Fall,
+    fall_top: usize,
     fall_gap: Pixels,
     columns: usize,
     width: Pixels,
@@ -95,7 +96,7 @@ impl Grid {
         let lines = if columns == 0 || is_fall { Vec::new() } else { lines(spec.total, &spec.groups, &closed, columns) };
         let state = ListState::new(lines.len(), ListAlignment::Top, px(if is_fall { fall::HIGHEST } else { SPARE }));
         let at = first_spot(&lines);
-        Self { spec, ways: Ways::default(), lines, fall: Fall::default(), fall_gap: px(0.0), columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, here: None, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { spec, ways: Ways::default(), lines, fall: Fall::default(), fall_top: 0, fall_gap: px(0.0), columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, here: None, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
     }
 
     pub fn respec(&mut self, spec: GridSpec, cx: &mut Context<Self>) {
@@ -649,7 +650,8 @@ impl Grid {
                 div().w_full().grid().grid_cols(u16::try_from(self.columns).unwrap_or(u16::MAX)).gap(gap).children(cells).into_any_element()
             }
             Some(Line::Band(cells)) => {
-                let cells: Vec<_> = cells.into_iter().map(|at| (at, self.cell(at, theme, window, cx))).collect();
+                let hanging = if line == self.fall_top { self.fall.hanging(line) } else { Vec::new() };
+                let cells: Vec<_> = hanging.into_iter().chain(cells).map(|at| (at, self.cell(at, theme, window, cx))).collect();
                 return self.fall.band(line, cells);
             }
             None => div().into_any_element(),
@@ -677,6 +679,7 @@ impl Render for Grid {
         let theme = Theme::of(cx);
         let inner = self.handle.contains_focused(window, cx);
         self.carry_on(window, cx);
+        self.fall_top = self.state.logical_scroll_top().item_ix;
         if !inner {
             self.space_gone(cx);
         }
@@ -707,6 +710,16 @@ impl Render for Grid {
             })
             .child(watch_width(move |width, window, cx| {
                 let _ = this.update(cx, |this, cx| this.widen(width, window, cx));
+            }))
+            .children(self.falls().then(|| {
+                let this = cx.entity().downgrade();
+                canvas(move |_, _, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        if this.state.logical_scroll_top().item_ix != this.fall_top {
+                            notify_later(cx);
+                        }
+                    });
+                }, |_, (), _, _| {}).absolute().size_0()
             }))
             .child(bar(&theme, &self.state))
             .children(self.menu())

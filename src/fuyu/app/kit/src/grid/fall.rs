@@ -48,6 +48,13 @@ impl Fall {
         bands.into_iter().map(Line::Band).collect()
     }
 
+    pub fn hanging(&self, line: usize) -> Vec<usize> {
+        let above = line as f32 * BAND;
+        let first = ((above - HIGHEST).max(0.0) / BAND) as usize;
+        let is_hanging = |piece: &Piece| piece.top < above && (piece.top / BAND) as usize >= first && piece.top + piece.height > above;
+        self.pieces.iter().enumerate().filter(|(_, piece)| is_hanging(piece)).map(|(at, _)| at).collect()
+    }
+
     pub fn offset(&self, at: usize) -> Option<(f32, f32)> {
         self.pieces.get(at).map(|piece| (piece.top % BAND, piece.height))
     }
@@ -108,6 +115,15 @@ mod tests {
         let mut seen: Vec<usize> = fall.lines().into_iter().flat_map(|line| if let Line::Band(cells) = line { cells } else { Vec::new() }).collect();
         seen.sort_unstable();
         assert_eq!(seen, (0..200).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_piece_that_hangs_into_a_band_is_known_there_while_it_starts_above() {
+        let fall = Fall::new(4, &[0.5, 2.0, 2.0, 2.0], 2, 610.0, 10.0);
+        assert_eq!(fall.pieces[0].height, 600.0);
+        assert_eq!(fall.hanging(0), Vec::<usize>::new());
+        assert_eq!(fall.hanging(1), [0, 2]);
+        assert_eq!(fall.hanging(2), [0]);
     }
 
     #[test]
