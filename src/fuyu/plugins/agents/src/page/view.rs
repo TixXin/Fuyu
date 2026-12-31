@@ -294,7 +294,7 @@ fn draw_row(
         let rest = words.map(|words| Span::new(format!(" · {words}")).tone(problem.unwrap_or(Tone::Dim)));
         line = line
             .extra(Text::rich(std::iter::once(status).chain(rest)).size(Size::S).lines(1))
-            .card(if entry.light == Light::Working { Tone::Plain } else { tone });
+            .card(tone);
         line = context(entry, env).into_iter().fold(line, Row::below);
     }
 
