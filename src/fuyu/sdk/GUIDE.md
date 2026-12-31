@@ -254,6 +254,34 @@ series("心率", self.beats.iter().copied()).color(Color::new(0xff5a5f))
 - 能表达「好、坏、提醒」的仍写语气，用户换主题时跟着变。
 - 老主程序不认识颜色，按 `tone` 画，不用另写退路。真要分两种画法就查 `env.supports_feature("color")`，Node 用 `env.supports('color')`。
 
+### 整块的底和整页配色
+
+```rust
+column([…]).backdrop(Backdrop::new(Color::new(0x1e1b4b)).fading(Color::new(0x7c3aed)).border(Color::new(0xa78bfa)))
+column([…]).colors(Colors::new().base(Color::pair(0xfff7ed, 0x2b1a10)).accent(Color::new(0xc2410c)))
+```
+
+- `.backdrop(…)` 给一块铺纯色或双色渐变，可以加边框和圆角。里面的字、按钮、输入框按这个底重新配，不用自己算深浅。
+- `.colors(…)` 换强调色、底色、文字色，写在最外面那层就是整页换。只填要换的。
+- 横幅、托盘卡、页头和收起条正中和别的插件挨着，那里只认强调色。
+- 有自己的配色就在清单里写 `own_look = true`。设置里会给用户一个「用插件自己的配色」开关。用户关掉、或者开着高对比度时，`color`、`backdrop`、`colors` 都不生效，按 `tone` 和 `card` 画，所以语气和 `.card()` 照样写上。
+
+### 进场、离场和呼吸
+
+```rust
+column(cards).motion(Motion::enter(Pose::hidden().shifted(0.0, 12.0)).stagger(40))
+column([…]).key("tip").motion(Motion::enter(Pose::hidden()).leave(Pose::hidden().shifted(24.0, 0.0)))
+row([…]).motion(Motion::new().pulse(0.4, 1600))
+```
+
+- 只有 `column` 和 `row` 能写。插件说从哪到哪，每一帧由浮屿画，插件不会被叫醒。能改的是透明度和位置，不能整块缩放、旋转。
+- `.stagger(40)` 让里面的东西一个接一个进场，外面这层自己不动。
+- `.leave(…)` 要写 `key`。那一块从界面里拿掉以后，浮屿把它原样多留一会儿，点不了；里面的列表和输入框这时是空的。播完它占的地方才收起来。
+- `.millis(…)` 最长 600，延迟加错开最长 400，超了按上限算。曲线有 `Out`（默认）、`InOut`、`Linear` 和 `Curve::Bezier((x1, y1, x2, y2))`。
+- 同一块留着不动就不会重播。想重播换一个 `key`。
+- 一个画面最多 40 块同时动，多的直接到位。列表的行里不动。首页组件、桌面卡片、横幅和托盘卡里 `pulse` 不动。
+- 用户开了减少动态效果就直接到终点，别把要紧的信息只放在动画里。
+
 ### 整块没内容
 
 ```rust
@@ -739,6 +767,7 @@ canvas("日出", 300, 120, [
 - `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
 - `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
 - 自己的颜色用 `.colored(Color::new(0x6a11cb), [指令…])`，接着画的这几条都用它。渐变用 `.washed(从, 到, [指令…])`。Node 写 `tints: [{ from: 0, until: 2, color: view.color('#6a11cb') }]`，数的是第几条指令，不含 `until`。
+- 只让几条动，用 `.moving(CanvasMove { … }, [指令…])`，最多 32 段，`key` 各不相同。Node 写 `parts: [{ from: 0, until: 2, motion: { key, from, to, millis } }]`。
 - `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
 - `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`；按 Esc 或窗口失焦打断时，没有 `end`，改发一次 `cancel`，插件丢掉这一笔。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
 
@@ -3293,6 +3322,7 @@ for locale in LOCALES {
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
 | `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节。`settings.page/v2` 的声明和取行见[自画设置块](#自画设置块)。命令里的 `mac_menu_item` 和 `mac_menu_anchor` 见[点 Mac 菜单栏项目打开弹窗](#点-mac-菜单栏项目打开弹窗) |
+| `own_look` | 写 `true` 表示插件有自己的配色，设置里给用户一个关掉它的开关。见[整块的底和整页配色](#整块的底和整页配色) |
 | `part_of` | 这个插件是谁的子插件，写主插件的完整 ID，例如 `"@fuyu/agents"`。见[给别的插件写子插件](#给别的插件写子插件) |
 | `parts` | 从市场装这个插件时一起装的子插件，最多 32 个完整 ID。只带同一个作者的 |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |

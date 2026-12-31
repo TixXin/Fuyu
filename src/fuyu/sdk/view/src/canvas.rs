@@ -4,6 +4,7 @@ use crate::{Color, Action, Broken, Tone, base::is_default};
 
 /// 一帧最多 512 条指令，所有路径合计最多 4096 个点。
 pub const CANVAS_OPS: usize = 512;
+const CANVAS_PARTS: usize = 32;
 pub const CANVAS_POINTS: usize = 4096;
 pub const CANVAS_SIDE: u16 = 4096;
 
@@ -54,6 +55,23 @@ impl CanvasTint {
     }
 }
 
+/// 让一段指令自己平移，别的不动。老主程序不认识它，直接画在原位。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct CanvasPart {
+    /// 从第几条指令起，从 0 数。
+    pub from: u32,
+    /// 到第几条为止，不含这一条。
+    pub until: u32,
+    pub motion: CanvasMove,
+}
+
+impl CanvasPart {
+    pub const fn new(from: u32, until: u32, motion: CanvasMove) -> Self {
+        Self { from, until, motion }
+    }
+}
+
 /// 一帧画面。窗口变窄时等比缩小，事件仍用原坐标。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Canvas {
@@ -64,6 +82,9 @@ pub struct Canvas {
     /// 哪几条指令用自己的颜色。几段重叠时听后面的。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tints: Vec<CanvasTint>,
+    /// 哪几条指令自己动，最多 32 段，`key` 各不相同。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<CanvasPart>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<CanvasMove>,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -90,7 +111,7 @@ pub enum CanvasPhase {
 }
 
 pub fn canvas(name: impl Into<String>, width: u16, height: u16, ops: impl IntoIterator<Item = CanvasOp>) -> Canvas {
-    Canvas { name: name.into(), width, height, ops: ops.into_iter().collect(), tints: Vec::new(), motion: None, on: Action::default() }
+    Canvas { name: name.into(), width, height, ops: ops.into_iter().collect(), tints: Vec::new(), parts: Vec::new(), motion: None, on: Action::default() }
 }
 
 fn point((x, y): (f32, f32)) -> bool {
@@ -121,6 +142,14 @@ impl Canvas {
         self.tinted(color, Some(to), ops)
     }
 
+    /// 接着画这几条，它们自己按 `motion` 平移。
+    pub fn moving(mut self, motion: CanvasMove, ops: impl IntoIterator<Item = CanvasOp>) -> Self {
+        let from = self.ops.len() as u32;
+        self.ops.extend(ops);
+        self.parts.push(CanvasPart { from, until: self.ops.len() as u32, motion });
+        self
+    }
+
     fn tinted(mut self, color: Color, to: Option<Color>, ops: impl IntoIterator<Item = CanvasOp>) -> Self {
         let from = self.ops.len() as u32;
         self.ops.extend(ops);
@@ -144,6 +173,14 @@ impl Canvas {
             return Err(Broken::InvalidCanvas);
         }
         if self.tints.iter().any(|tint| tint.from > tint.until || tint.until as usize > self.ops.len()) {
+            return Err(Broken::InvalidCanvas);
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        if self.parts.len() > CANVAS_PARTS || self.parts.iter().any(|part| {
+            let motion = &part.motion;
+            part.from > part.until || part.until as usize > self.ops.len() || motion.millis == 0
+                || !point(motion.from) || !point(motion.to) || !keys.insert(motion.key.as_str())
+        }) {
             return Err(Broken::InvalidCanvas);
         }
         let (mut clips, mut count, mut images) = (0, 0, 0);

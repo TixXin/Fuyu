@@ -62,6 +62,20 @@ The SDK exports all three builders below. Each requires a nonblank `name`. The `
 
 Set `color: view.color('#b3261e', '#ff6b6b')` on text, icons, badges, metrics, progress and chart series. The second value is for the dark look and may be left out. Fuyu adjusts lightness when the color is too close to the background. Older hosts ignore it and use `tone`. Check with `env.supports('color')`.
 
+`view.column` 和 `view.row` 还能填三样：
+
+```ts
+view.column(cards, {
+  colors: { base: view.color('#fff7ed', '#2b1a10'), accent: view.color('#c2410c') },
+  backdrop: { color: view.color('#1e1b4b'), to: view.color('#7c3aed'), radius: 'medium' },
+  motion: { enter: { opacity: 0, y: 12 }, stagger: 40, millis: 240 }
+})
+```
+
+`backdrop` 铺自己的底，`colors` 换里面的整套配色，字的深浅由浮屿调。有自己的配色就在清单的 `fuyu` 里写 `"own_look": true`，用户能在设置里关掉。`motion` 写从哪进场，离场写 `leave` 并填 `key`，一直明暗交替写 `pulse: { lowest: 0.4, millis: 1600 }`。上限和在哪里不生效见[Rust 指南的同名几节](../GUIDE.md#整块的底和整页配色)，两边一样。
+
+`backdrop` paints a block's own ground and `colors` recolors everything inside; Fuyu keeps the text readable. Set `"own_look": true` under `fuyu` in the manifest so people can switch it off in settings. `motion.enter` is where a block comes from. `leave` needs a `key`. `pulse` breathes. Motion is at most 600 ms, delay plus stagger at most 400 ms, and it ends at once with reduced motion.
+
 按清单读设置时，从 `@fuyu-app/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
 
 按钮和 `view.action` 只收可保存的 JSON 值。服务返回的 `bigint` 编号要先转十进制字符串，例如 `view.button('打开', { id: String(id) })`。处理动作时用 `BigInt(event.id)` 还原。列表宫格用 `cells.columns.count` 指定 1 到 32 列，或用 `cells.columns.least` 指定有限的正列宽。
