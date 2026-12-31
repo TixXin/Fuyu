@@ -152,6 +152,8 @@ column(cards).motion(Motion::enter(Pose::hidden().shifted(0.0, 12.0)).millis(240
 
 **12 月 31 日用现在的 GPUI 重测**：普通页面的网页进程合计，Mac 32–44 MB，Windows 154–163 MB；500 张图滚动后分别是 136 MB 和 232 MB。关掉都能退干净，开关 20 次不越积越多。一处超了标准：Mac 主进程用过一次网页后多停约 8 MB，原定不超过 5 MB，只多这一次。
 
+**同一天也试了用 NSH 代替网页**：普通页面 Mac 多约 10 MB，Windows 多约 27 MB，网页窗口是约 52 MB 和 165 MB。代价是用不了现成的网页库，见[记录](../../investigations/performance/nsh-window-spike.md)。选哪个还没定，下面仍按网页窗口写。
+
 **限制**
 
 | 项 | 规定 |
@@ -193,6 +195,7 @@ column(cards).motion(Motion::enter(Pose::hidden().shifted(0.0, 12.0)).millis(240
 | 5 | 瀑布流 | 已写 |
 | 6 | 画布分组动画 | 已写 |
 | 7 | 网页窗口小样和实测 | 两个系统都测了，[记录](../../investigations/performance/web-window-spike.md)。键盘和读屏没测 |
+| 7.1 | 换成 NSH 行不行 | 两个系统都测了，[记录](../../investigations/performance/nsh-window-spike.md)。开着省很多，建议用它、放单独进程，等用户定 |
 | 8 | 网页窗口正式做，两个系统加市场标注，估计 1,800–2,800 行 | 7 过关，用户点头 |
 
 **Mac 真岛上验过的**（2026-12-31，照片墙样例，隔离开的开发版）：依次进场、滑入滑出、离场后让出地方、键盘翻到第 500 张、关掉再打开配色。翻页时 137 MB，停下 5 秒回到 80 MB，静置 CPU 0.1%。开发版的绝对值偏大，只看回不回落。真机上查出并修好三处：格子开头滚出屏幕后，剩下的部分跟着消失；插件窗口四周和底下露出浮屿的黑底；配色开关只在插件设置页里，详情抽屉里没有。
