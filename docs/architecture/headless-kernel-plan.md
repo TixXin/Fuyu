@@ -6,7 +6,7 @@ last_reviewed: 2026-12-13
 
 # 后台逻辑搬出岛窗口：分步计划
 
-> [GPUI 版方案](gpui-shell-plan.md)的阶段 1，分两条线：`E113.11`（后台搬出岛，[#2013](https://github.com/TixXin/fuyu/issues/2013)）和 `E123`（内核抽成共享包）。2026-12-13 按当时的源码盘点后拆成下面的子任务。
+> [GPUI 版方案](history/gpui-shell-plan.md)的阶段 1，分两条线：`E113.11`（后台搬出岛，[#2013](https://github.com/TixXin/fuyu/issues/2013)）和 `E123`（内核抽成共享包）。2026-12-13 按当时的源码盘点后拆成下面的子任务。
 
 ## 一页结论
 

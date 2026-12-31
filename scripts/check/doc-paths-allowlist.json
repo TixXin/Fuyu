@@ -13,12 +13,6 @@
     "docs/architecture/contracts/plugins.md": {
       "docs/plugins/api.md": "第 2 版插件的旧文件，已删除，这一条是当时的记录"
     },
-    "docs/architecture/gpui-shell-plan.md": {
-      "src/desktop/gpui": "GPUI 版动工时才建的目录",
-      "src/desktop/crates": "GPUI 版动工时才建的目录",
-      "docs/decisions/0001": "参考项目 notchling 仓库里的文件",
-      "docs/notes/ui.md": "参考项目 notchling 仓库里的文件"
-    },
     "docs/architecture/native-bridge-and-multishell-prd.md": {
       "src/desktop/tauri/src/win32/ui_automation.rs": "方案里打算新建的文件",
       "plugins/v3/official/native-agent-adapters": "方案里打算新建的插件"

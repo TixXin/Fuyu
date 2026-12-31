@@ -1,6 +1,6 @@
 # 同类产品近 60 天更新扫描与任务池候选（2026-12）
 
-> 日期：2026-12-07。问题：扫描近 60 天（2026-10 至 2026-12）四类同类产品更新，挑出浮屿尚未实现、用户价值高、两天内可完成第一版的 10–15 项候选用作两台机器任务池补充。范围：GitHub Releases 一手接口（`boring.notch`、`Atoll`、`PowerToys`、`ZTools`、`FluentFlyout`、`WinLand`、`OpenPixel`、`DynotchFlow`、`CodexBar`、`AgentDeck`、`CC Switch`）及官网更新日志搜索（NotchNook、DynamicLake、Alcove、Raycast、uTools、Vibe Island）。去重基准：`docs/architecture/platforms.md`、`docs/architecture/roadmap-plan.md`、`docs/tasks/`（含 `0-archive/`）、`gh issue list --state open` 与当前源码。相关调研：[competitive-landscape.md](competitive-landscape.md)。
+> 日期：2026-12-07。问题：扫描近 60 天（2026-10 至 2026-12）四类同类产品更新，挑出浮屿尚未实现、用户价值高、两天内可完成第一版的 10–15 项候选用作两台机器任务池补充。范围：GitHub Releases 一手接口（`boring.notch`、`Atoll`、`PowerToys`、`ZTools`、`FluentFlyout`、`WinLand`、`OpenPixel`、`DynotchFlow`、`CodexBar`、`AgentDeck`、`CC Switch`）及官网更新日志搜索（NotchNook、DynamicLake、Alcove、Raycast、uTools、Vibe Island）。去重基准：`docs/architecture/platforms.md`、`docs/architecture/history/roadmap-plan.md`、`docs/tasks/`（含 `0-archive/`）、`gh issue list --state open` 与当前源码。相关调研：[competitive-landscape.md](competitive-landscape.md)。
 
 ## 结论
 

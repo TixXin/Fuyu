@@ -6,11 +6,11 @@ last_reviewed: 2026-12-12
 
 # 浮屿 GPUI 版：完整方案
 
-> 状态：**已拍板，阶段 0 已完成，可以进入阶段 1**，见[实测报告](../investigations/performance/gpui-spike.md)。用户 2026-12-12 定用 GPUI，6 个问题全部按推荐定，见「已拍板的决定」。这份方案讲做成什么样、分几步、每步怎么算完成。任务：阶段 0 是 `E121`，阶段 1 是 `E113.11` 和 `E123`，已拆成子任务，见[分步计划](headless-kernel-plan.md)。仓库里还没有 GPUI 代码，也没创建 `src/desktop/gpui/`。
+> 状态：**已拍板，阶段 0 已完成，可以进入阶段 1**，见[实测报告](../../investigations/performance/gpui-spike.md)。用户 2026-12-12 定用 GPUI，6 个问题全部按推荐定，见「已拍板的决定」。这份方案讲做成什么样、分几步、每步怎么算完成。任务：阶段 0 是 `E121`，阶段 1 是 `E113.11` 和 `E123`，已拆成子任务，见[分步计划](../headless-kernel-plan.md)。仓库里还没有 GPUI 代码，也没创建 `src/desktop/gpui/`。
 >
-> 依据：[GPUI 外壳评估](../research/platform/gpui-desktop.md)、[GPUI 和 Slint 对比](../research/platform/gpui-vs-slint.md)、[631 个灵动岛的技术栈](../research/product/dynamic-island-desktop-projects.md)，加上这次新读的两个 GPUI 岛的源码。标「估计」的数字还没有在完整的岛上核实。
+> 依据：[GPUI 外壳评估](../../research/platform/gpui-desktop.md)、[GPUI 和 Slint 对比](../../research/platform/gpui-vs-slint.md)、[631 个灵动岛的技术栈](../../research/product/dynamic-island-desktop-projects.md)，加上这次新读的两个 GPUI 岛的源码。标「估计」的数字还没有在完整的岛上核实。
 
-> **2026-12-23 起由[纯 Rust 版 PRD](rust-rewrite/prd.md) 接手（2026-12-23 已点头）。** 用户定：旧版一行不动，在 `src/` 下新开目录从头做；完全用 Rust，不留 Node；功能都做成插件。所以文中这几处作废：两版引用同一份内核、插件宿主（Node）、旧插件开网页窗口、设置窗口先留网页版、「插件：万物皆插件怎么做」一节。窗口、动效和 GPUI 的做法、实测仍然有效，[外壳怎么做](rust-rewrite/shell-framework.md)接着用。
+> **2026-12-23 起由[纯 Rust 版 PRD](../rust-rewrite/prd.md) 接手（2026-12-23 已点头）。** 用户定：旧版一行不动，在 `src/` 下新开目录从头做；完全用 Rust，不留 Node；功能都做成插件。所以文中这几处作废：两版引用同一份内核、插件宿主（Node）、旧插件开网页窗口、设置窗口先留网页版、「插件：万物皆插件怎么做」一节。窗口、动效和 GPUI 的做法、实测仍然有效，[外壳怎么做](../rust-rewrite/shell-framework.md)接着用。
 
 几个词先说明：
 
@@ -120,7 +120,7 @@ src/desktop/
 |---|---|
 | 33 个功能的后台协调代码写在岛的网页里 | 分三处：高频的（媒体、音量、计时）进 Rust；业务协调进插件宿主，原来就是 TypeScript，大多能直接搬；只和展开、悬停有关的进 GPUI 界面 |
 | 115 个 `fuyu-*` 设置以网页的 `localStorage` 为准 | 改成由内核保存，`localStorage` 只当缓存。**必须先在 Tauri 版发布出去**，否则用户换到 GPUI 版会丢设置 |
-| 41 个模块互相引用成一团 | 先把共用类型往下搬到 `fuyu-platform`，再一个个拆。模块清单见[评估报告](../research/platform/gpui-desktop.md#模块清单) |
+| 41 个模块互相引用成一团 | 先把共用类型往下搬到 `fuyu-platform`，再一个个拆。模块清单见[评估报告](../../research/platform/gpui-desktop.md#模块清单) |
 
 每抽一步，Tauri 版都照常构建和发布。
 
@@ -143,7 +143,7 @@ src/desktop/
 3. **Mac**：GPUI 开的窗口会被系统压在菜单栏下面，要在打开后改成无边框，再设一次位置，并重新指定接收键盘的视图。输入中文前要临时激活浮屿，穿透要按鼠标位置切换。
 4. **平时不接键盘，输入时才接。** 输入完把焦点还给原来的程序。
 5. **不动就不重画。** 闲置时的重画次数写进测试。
-6. **Windows 上还有三处默认行为要改**：点击时 GPUI 会主动激活窗口、没焦点的窗口被限到约 30 帧、输入框为空时候选框会跑偏。做法见[实测报告](../investigations/performance/gpui-spike.md#写正式代码时必须照做的)。
+6. **Windows 上还有三处默认行为要改**：点击时 GPUI 会主动激活窗口、没焦点的窗口被限到约 30 帧、输入框为空时候选框会跑偏。做法见[实测报告](../../investigations/performance/gpui-spike.md#写正式代码时必须照做的)。
 
 ### 界面
 
@@ -195,7 +195,7 @@ export function TodoRing({ done, total, onAdd }) {
 
 ### 协议
 
-以现有的[命令视图](plugins/command-views.md)和[手机卡片](plugins/mobile-surface.md)为底，扩成一套通用组件，暂名 `fuyu-view/v1`：
+以现有的[命令视图](../plugins/command-views.md)和[手机卡片](../plugins/mobile-surface.md)为底，扩成一套通用组件，暂名 `fuyu-view/v1`：
 
 | 项 | 定法 |
 |---|---|
@@ -250,7 +250,7 @@ export function TodoRing({ done, total, onAdd }) {
 
 ### 阶段 1：剥内核
 
-已拆成两条线、19 个子任务，做法、顺序和验收见[后台逻辑搬出岛窗口：分步计划](headless-kernel-plan.md)：
+已拆成两条线、19 个子任务，做法、顺序和验收见[后台逻辑搬出岛窗口：分步计划](../headless-kernel-plan.md)：
 
 1. 把后台协调代码搬出岛窗口（PRD 的 M1.3，`E113.11`）。
 2. 设置改由内核保存，先在 Tauri 版发布一个版本（`E113.11.2`）。
@@ -268,7 +268,7 @@ export function TodoRing({ done, total, onAdd }) {
 
 按使用频率排：AI 会话和审批 → 剪贴板 → 消息 → 日历 → 搜索 → 侧边翼 → 桌面组件 → 其余。每个功能单独立任务，多会话可以并行。
 
-完成标准：对照 [platforms.md](platforms.md) 的功能清单逐项勾完；没有任何常驻 WebView。
+完成标准：对照 [platforms.md](../platforms.md) 的功能清单逐项勾完；没有任何常驻 WebView。
 
 ### 阶段 4：换代
 
@@ -335,5 +335,5 @@ export function TodoRing({ done, total, onAdd }) {
 
 - 本地源码（2026-12-12 克隆）：GPUI `5a8fc77` 和 crates.io 的 0.3.0、gpui-kit 0.13.0、GPUIX、[notchling](https://github.com/dtthaison/notchling) `3149f61`（`docs/decisions/0001`、`0005`、`0013`，`spike/RESULTS.md`，`docs/notes/ui.md`）、[codenotch-windows](https://github.com/MakFly/codenotch-windows) `8387d64`（`crates/ui-notch/src/notch.rs`、`win32.rs`，`crates/ui-kit/src/window.rs`）
 - [cargo-packager 的更新器说明](https://github.com/crabnebula-dev/cargo-packager/tree/main/crates/updater)
-- 现状数字：[内存优化计划](../investigations/performance/memory-optimization-plan.md)、[GPUI 外壳评估](../research/platform/gpui-desktop.md)
-- 既有约定：[下一代架构 PRD](native-bridge-and-multishell-prd.md)、[对外契约](contracts.md)、[服务的契约](plugins/v3-services.md)
+- 现状数字：[内存优化计划](../../investigations/performance/memory-optimization-plan.md)、[GPUI 外壳评估](../../research/platform/gpui-desktop.md)
+- 既有约定：[下一代架构 PRD](../native-bridge-and-multishell-prd.md)、[对外契约](../contracts.md)、[服务的契约](../plugins/v3-services.md)

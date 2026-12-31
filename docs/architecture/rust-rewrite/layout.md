@@ -249,7 +249,7 @@ plugins/todos/
 | `scripts/heavy/gate.mjs:110`、`scripts/heavy/resources.mjs:39`，还有上一行的 `queue.mjs`（161） | 不认 `fuyu plugin build` 和 `fuyu plugin dev`：直接跑不拦；经 `pnpm heavy` 跑，只当成 2 个核的轻活，派到没有编译缓存的那几份检出（实测） | 都当成 `cargo build` 来拦、排队、算核数。`dev` 一直开着，会一直占着名额，会话只用 `build`。`gate.mjs` 283 行的提示也补上新版的目录 |
 | `scripts/build/prune-build-cache.mjs:10`（86、87、210） | 写死 8 个旧包名，只清一个目录 | 包名从清单读，三个目录都清 |
 | `scripts/regression/test-changed.mjs:76`（258、290、291）、`scripts/mq/land-check.mjs:12`（202、203） | 只认旧目录 | 改到哪个包就测哪个；改了 `sdk`，连带测用到它的 |
-| `rust-toolchain.toml:4` | 没写 wasm 目标 | 加 `targets = ["wasm32-wasip1"]`：标准库的取时间、随机数、打印在它上面会变成几个导入函数，插件进程接住就能用。小样用的是 `wasm32-wasip2`，最后用哪个由 [M0 第 8 样](m0-spikes.md)定。旧版的 CI 缓存会重存一次 |
+| `rust-toolchain.toml:4` | 没写 wasm 目标 | 加 `targets = ["wasm32-wasip1"]`：标准库的取时间、随机数、打印在它上面会变成几个导入函数，插件进程接住就能用。小样用的是 `wasm32-wasip2`，最后用哪个由 [M0 第 8 样](../history/rust-rewrite-m0-spikes.md)定。旧版的 CI 缓存会重存一次 |
 | `scripts/ci/scope.mjs`、`.github/workflows/ci.yml` | 没有新版的任务 | 见下一节 |
 | `scripts/gate/rules.mjs:45` | — | 加两条：改 `src/fuyu/` 前先读 `src/fuyu/AGENTS.md`，改 `src/fuyu/app/` 前再读 `src/fuyu/app/AGENTS.md`。子目录的规则不会自动加载，没这两条就没人读 |
 | `scripts/check/check-doc-paths.mjs:8`（10） | 不查 `src/fuyu/` 下的路径 | 加上。**只有它要和骨架放同一个提交**，不然文档里写的 `src/fuyu/` 路径会报不存在 |
@@ -325,7 +325,7 @@ plugins/todos/
 | 离线插件包 | 没有单独的一份 | 全部官方插件的 `.fuyu` 打成一份，跟每次发版一起出，单独下载，从文件装 |
 | 给更新包签名 | 本机跑 `tauri signer sign` | 照旧。它只是发版电脑上的工具，不进产品 |
 
-[小样](../../investigations/performance/gpui-spike.md)验过：Tauri 的打包工具能直接打 GPUI 程序，旧更新器能升上来，Windows 3 秒、Mac 2 秒，也能退回去。**没验过的**：用的是另一个应用名、默认模板、临时签名；浮屿自己的模板、正式签名、公证都没走过。这一步别留到最后，[M0 第 11 样](m0-spikes.md)就拿空岛走一遍，exe、MSI、便携版在 Windows 那台，dmg 在 GitHub 的 Mac 机器上。
+[小样](../../investigations/performance/gpui-spike.md)验过：Tauri 的打包工具能直接打 GPUI 程序，旧更新器能升上来，Windows 3 秒、Mac 2 秒，也能退回去。**没验过的**：用的是另一个应用名、默认模板、临时签名；浮屿自己的模板、正式签名、公证都没走过。这一步别留到最后，[M0 第 11 样](../history/rust-rewrite-m0-spikes.md)就拿空岛走一遍，exe、MSI、便携版在 Windows 那台，dmg 在 GitHub 的 Mac 机器上。
 
 打包工具不用 Node 也有：crates.io 上的 `tauri-cli`（12-13 是 2.13.1）。
 

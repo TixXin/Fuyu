@@ -1,6 +1,6 @@
 # 手机 App 上线前独立用户体验复审（E113.19.14）
 
-复审日期：2026-12-17 · 基线提交：`ee732729d` · 前一轮走查：[launch-audit.md](launch-audit.md)（L-xx） · 第二阶段问题单：[phase2-issues.md](phase2-issues.md)（Q-xx） · 安全部分：[security-review-followup.md](security-review-followup.md) · 总纲：[mobile-app-launch-plan.md](../../architecture/mobile-app-launch-plan.md) · 总议题：#2058
+复审日期：2026-12-17 · 基线提交：`ee732729d` · 前一轮走查：[launch-audit.md](launch-audit.md)（L-xx） · 第二阶段问题单：[phase2-issues.md](phase2-issues.md)（Q-xx） · 安全部分：[security-review-followup.md](security-review-followup.md) · 总纲：[mobile-app-launch-plan.md](../../architecture/history/mobile-app-launch-plan.md) · 总议题：#2058
 
 按第一次用浮屿的普通用户的视角，从代码走读 `src/mobile/app/` 下各个页面和 `src/mobile/src/ui/`：首次打开和配对、首页、会话页（回复、附件、语音、审批、插话、本次编辑）、待办、电脑页、通知设置、设置和诊断，以及断网、锁屏、电脑版本旧、演示模式这些异常情况。
 

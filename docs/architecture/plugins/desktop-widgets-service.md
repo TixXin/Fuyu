@@ -7,7 +7,7 @@ last_reviewed: 2026-12-20
 
 > 状态：**实施中**（E125.6 / issue [#2087](https://github.com/TixXin/fuyu/issues/2087)，「极简主体改造」阶段 1 第 6 步）。
 >
-> 相关文档：[极简主体改造计划](../micro-shell-plan.md)（阶段 1.6、决策 2B / 3C）、[极简主体与基础插件调研](../../research/plugin/micro-shell-and-foundation-plugins.md)（第 3.2、3.4、4.1–4.5 节）、[桌面组件容器设计](desktop-widget-container.md)（E116）、[无头内核计划](../headless-kernel-plan.md)（E113.11）。
+> 相关文档：[极简主体改造计划](../history/micro-shell-plan.md)（阶段 1.6、决策 2B / 3C）、[极简主体与基础插件调研](../../research/plugin/micro-shell-and-foundation-plugins.md)（第 3.2、3.4、4.1–4.5 节）、[桌面组件容器设计](desktop-widget-container.md)（E116）、[无头内核计划](../headless-kernel-plan.md)（E113.11）。
 
 ## 一、现状与职责边界（决策 2B）
 

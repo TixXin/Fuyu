@@ -23,7 +23,7 @@ last_reviewed: 2026-12-15
 | E113.19.24 | 剪贴板发图片、收藏和删除 | P1 | 手机剪贴板页、手机桥 | agy Gemini |
 | E113.19.25 | 多电脑筛选、待办切换条、诊断复制、热更新评估 | P2 | `src/mobile/`、`docs/research/platform/` | agy Gemini |
 
-同类产品调研见 [mobile-remote-agent-apps.md](../research/product/mobile-remote-agent-apps.md)，从中加的任务：
+同类产品调研见 [mobile-remote-agent-apps.md](../../research/product/mobile-remote-agent-apps.md)，从中加的任务：
 
 | 编号 | 内容 | 级别 | 谁做 |
 |---|---|---|---|
@@ -56,6 +56,6 @@ E113.19.28 的范围 2026-12-15 扩成：普通终端里的代理、Antigravity 
 ## 规矩
 
 - 每路在独立克隆 `~/.fuyu-dispatch/clones/` 里做，验过用 `pnpm mq:bring` 搬回本地 `main`；只提交不推，推送归推手。
-- 开发中发现的、不在自己任务范围里的问题，写进各自报告的「发现的问题」一节，由统筹汇总到 [phase2-issues.md](../investigations/mobile/phase2-issues.md)，不顺手改别人的文件。
+- 开发中发现的、不在自己任务范围里的问题，写进各自报告的「发现的问题」一节，由统筹汇总到 [phase2-issues.md](../../investigations/mobile/phase2-issues.md)，不顺手改别人的文件。
 - agy 说做完不算数：统筹核对提交和验收；模拟器里没看过的写「没在模拟器里看」，不标完成。
 - 交接文件：`~/.fuyu-dispatch/handoff-mobile-phase2.md`。

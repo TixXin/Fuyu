@@ -6,7 +6,7 @@
 >
 > 范围：通读 `src/desktop/ui/features/`（36 个目录加 `builtins.json`，共 37 项）、`src/desktop/ui/windows/`（13 个）、`src/desktop/tauri/src/` 和 `crates/`、`packages/plugin-*`、`plugins/v3/official/`；用现有正式构建产物量体积；联网查 Apple、Microsoft、VS Code、Raycast、Seelen UI、Obsidian 的文档（来源在文末）。只读调研，没改业务代码。
 >
-> 已有文档只引用，不重复：[同权审查](everything-plugin-parity-audit.md)、[差距分析](plugin-developer-gap-analysis.md)、[桌面组件 SDK](desktop-widget-sdk-and-market.md)、[GPUI 版方案](../../architecture/gpui-shell-plan.md)、[按需加载](../../architecture/plugins/lazy-activation.md)。
+> 已有文档只引用，不重复：[同权审查](everything-plugin-parity-audit.md)、[差距分析](plugin-developer-gap-analysis.md)、[桌面组件 SDK](desktop-widget-sdk-and-market.md)、[GPUI 版方案](../../architecture/history/gpui-shell-plan.md)、[按需加载](../../architecture/plugins/lazy-activation.md)。
 
 标注说明：**实测**是这次量的或仓库里记着测法的数；**估计**是由实测推出来的，没有真拆过；**未核实**是没找到可靠依据的。
 
@@ -19,7 +19,7 @@
 > 5. **A**：新用户首启是空岛加市场。
 > 6. **B**：macOS 做一个通用小组件扩展，先花 1 周验证。
 >
-> 由此要多处理的风险：1A + 5A 下断网首启和老用户升级都依赖网络，迁移必须「新插件装好并跑起来之前不删旧的」；3C 要把约 500 个内部命令逐个设计成公开接口并过安全审查；4C 和刚完成的 E123 内核搬迁、GPUI 方案相冲，改写要按模块逐个做、保留 Rust 测试对照。分步计划见 [micro-shell-plan.md](../../architecture/micro-shell-plan.md)。
+> 由此要多处理的风险：1A + 5A 下断网首启和老用户升级都依赖网络，迁移必须「新插件装好并跑起来之前不删旧的」；3C 要把约 500 个内部命令逐个设计成公开接口并过安全审查；4C 和刚完成的 E123 内核搬迁、GPUI 方案相冲，改写要按模块逐个做、保留 Rust 测试对照。分步计划见 [micro-shell-plan.md](../../architecture/history/micro-shell-plan.md)。
 
 ---
 
@@ -36,7 +36,7 @@
 | 复用 `surface-card/v1` | 这个协议不存在，只在旧方案里当过暂名。落地的是 `fuyu-view/v1`（`packages/plugin-view/`），而且已经定义了 `desktop-card` 这个表面，只是还没有渲染器 | WidgetKit 直接接 `fuyu-view/v1` |
 | 依赖基座要做自动连带安装 | 市场安装器已经会按 `fuyu.requires` 连带安装（`src/desktop/ui/features/updater/host/marketDependencies.mjs:12`）。只是市场 31 个插件里**没有一个用过** | 缺的是卸载提示、软依赖和真实验证 |
 | Rust 模块都在 `src/desktop/tauri/src/` | 12-13 的 E123.4 已把大部分业务搬进 `crates/fuyu-kernel`（约 12.9 万行，含内联测试），不依赖 Tauri | 「下沉到 Node」要和刚做完的这件事一起算账 |
-| 桌面画布长期是 WebView | 12-12 已拍板：岛、剪贴板、侧边翼、桌面组件都换成 GPUI，网页写的界面不再直接放在岛上（`docs/architecture/gpui-shell-plan.md`「已拍板的决定」） | **影响最大**：照现在的 React 画布做基座，到 GPUI 阶段 3 要重写一遍 |
+| 桌面画布长期是 WebView | 12-12 已拍板：岛、剪贴板、侧边翼、桌面组件都换成 GPUI，网页写的界面不再直接放在岛上（`docs/architecture/history/gpui-shell-plan.md`「已拍板的决定」） | **影响最大**：照现在的 React 画布做基座，到 GPUI 阶段 3 要重写一遍 |
 
 ### 直接回答四个问题
 

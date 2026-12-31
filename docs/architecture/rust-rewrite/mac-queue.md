@@ -50,8 +50,8 @@ last_reviewed: 2026-12-23
 
 ## 不用占你的 Mac
 
-这些在 GitHub 的 Mac 机器上就能做，不进清单：编译、代码检查（clippy）、测试、出包、签名和公证；插件进程在 Mac 上跑不跑得起来；从旧版的网页存储里读数据；AI 钩子那条 `fuyu relay` 命令。界面截图比对也放在那边，出不出得了图还没试，[M0](m0-spikes.md#同时要做的)里先试。
+这些在 GitHub 的 Mac 机器上就能做，不进清单：编译、代码检查（clippy）、测试、出包、签名和公证；插件进程在 Mac 上跑不跑得起来；从旧版的网页存储里读数据；AI 钩子那条 `fuyu relay` 命令。界面截图比对也放在那边，出不出得了图还没试，[M0](../history/rust-rewrite-m0-spikes.md#同时要做的)里先试。
 
 ## 从哪收来的
 
-[M0 的十二样](m0-spikes.md)、[外壳第八节](shell-framework.md#八只有真机才能验的)、[目录结构](layout.md)、[系统能力](system-capabilities.md)第 10 节，还有 12-12 的 [GPUI 小样](../../investigations/performance/gpui-spike.md)留下的两条（真键盘打中文、鼠标移进移出时切换穿透）。Mac-13 是照系统能力里要用到硬件的几组补的。
+[M0 的十二样](../history/rust-rewrite-m0-spikes.md)、[外壳第八节](shell-framework.md#八只有真机才能验的)、[目录结构](layout.md)、[系统能力](system-capabilities.md)第 10 节，还有 12-12 的 [GPUI 小样](../../investigations/performance/gpui-spike.md)留下的两条（真键盘打中文、鼠标移进移出时切换穿透）。Mac-13 是照系统能力里要用到硬件的几组补的。
