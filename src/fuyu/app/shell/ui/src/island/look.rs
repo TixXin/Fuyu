@@ -16,7 +16,7 @@ use crate::{
     drag::hand,
     host::{Notice, PageEntry},
     outline::{behind, ground, outline},
-    panel::{Panel, SIDE},
+    panel::Panel,
     words::Word,
 };
 
@@ -55,14 +55,12 @@ impl Island {
             .notice()
             .filter(|_| self.desk.banners().shown().is_some());
         let order = self.book().header();
-        let panel = Panel {
+        let mut panel = Panel {
             width: size.width as f32,
             height: size.height as f32,
             pages: order.iter().filter_map(|key| self.entry(key)).collect(),
             active: self.active_entry(),
-            card: notice.as_ref().map(|notice| {
-                self.card(notice, size.width as f32 - 2.0 * SIDE * self.picture_share(), true)
-            }),
+            card: None,
             headers: self.draw_headers(window, cx),
             beside: self.beside(),
             near: self.near_arrow(),
@@ -80,6 +78,9 @@ impl Island {
             update_cue: self.update_cue(),
             glass: self.panel_material() == Material::Liquid,
         };
+        let rem = window.rem_size() * panel.scale;
+        let room = panel.width - 2.0 * panel.inset(&theme, rem);
+        panel.card = notice.as_ref().map(|notice| self.card(notice, room, true));
         let glass = panel.glass;
         let (drawn, body) = panel.draw(self.host.as_ref(), &theme, window, cx);
         (scope(theme, drawn).glass(glass).into_any_element(), body)

@@ -26,7 +26,6 @@ use crate::{
     words::{Word, turn_to},
 };
 
-pub const SIDE: f32 = 20.0;
 const INSETS: (f32, f32) = (6.0, 14.0);
 const GAP: f32 = 14.0;
 pub(crate) const BETWEEN: f32 = 6.0;
@@ -101,7 +100,7 @@ impl Island {
 }
 
 impl Panel<'_> {
-    fn inset(&self, theme: &Theme, rem: Pixels) -> f32 {
+    pub(crate) fn inset(&self, theme: &Theme, rem: Pixels) -> f32 {
         let circle = f32::from(theme.control_height(Size::M).to_pixels(rem));
         let radius = self.radius.min(self.height / 2.0).min(self.width / 2.0);
         header_inset(radius, circle, self.scale)
@@ -155,13 +154,13 @@ impl Panel<'_> {
         let left = available - card.as_ref().map_or(0.0, |card| card.height + gap);
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
-        let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
+        let body = (!alone).then(|| self.body(host, theme, (left, inset), &focus, window, cx));
         let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, self.update_cue, inset, cx));
         let drawn = panel
             .relative()
             .w(px(self.width))
             .h(px(self.height))
-            .px(px(SIDE * self.share))
+            .px(px(inset))
             .pb(px(bottom))
             .flex()
             .flex_col()
@@ -174,7 +173,7 @@ impl Panel<'_> {
         (drawn, !alone)
     }
 
-    fn arrow(&self, forward: bool, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
+    fn arrow(&self, forward: bool, side: f32, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
         let page = self.beside?[usize::from(forward)];
         let (id, icon) = if forward {
             ("next", "chevron-right")
@@ -209,7 +208,6 @@ impl Panel<'_> {
             theme.colors.focus,
             theme.colors.edge_over,
         );
-        let side = SIDE * self.share;
         let capsule = div()
             .w(px(CAPSULE.width * self.share))
             .h(px(CAPSULE.height * self.share))
@@ -302,7 +300,6 @@ impl Panel<'_> {
         }
         let row = div()
             .w(px(self.width - 2.0 * inset))
-            .mx(px(inset - SIDE * self.share))
             .h(px(height))
             .pt(px(top))
             .flex()
@@ -337,7 +334,7 @@ impl Panel<'_> {
         &self,
         host: &dyn Host,
         theme: &Theme,
-        height: f32,
+        (height, inset): (f32, f32),
         focus: &FocusHandle,
         window: &mut Window,
         cx: &mut Context<Island>,
@@ -346,7 +343,7 @@ impl Panel<'_> {
             return VacantPanel { island: cx.entity(), height }.into_any_element();
         };
         let initial = size(
-            px(self.width - 2.0 * SIDE * self.share),
+            px(self.width - 2.0 * inset),
             px(height.max(0.0)),
         );
         let bounds = window.use_keyed_state(
@@ -427,8 +424,8 @@ impl Panel<'_> {
             .min_h_0()
             .child(measure)
             .child(shown)
-            .children(self.arrow(false, theme, cx))
-            .children(self.arrow(true, theme, cx))
+            .children(self.arrow(false, inset, theme, cx))
+            .children(self.arrow(true, inset, theme, cx))
             .on_children_prepainted({
                 let island = cx.weak_entity();
                 move |body, _, cx| {

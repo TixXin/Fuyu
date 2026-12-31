@@ -25,6 +25,17 @@ pub struct Page {
     pub(crate) tallest: f32,
     pub(crate) autofocus: Autofocus,
     frames: picture::Frames,
+    edgeless: bool,
+}
+
+fn without_edges(tree: Node) -> Node {
+    match tree {
+        Node::Stack(mut root) if root.padded && root.fill == fuyu_view::Fill::None && root.colors.is_none() => {
+            root.padded = false;
+            Node::Stack(root)
+        }
+        other => other,
+    }
 }
 
 impl Page {
@@ -54,7 +65,7 @@ impl Page {
         };
         Self {
             shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST,
-            autofocus: Autofocus::default(), frames: picture::Frames::default(),
+            autofocus: Autofocus::default(), frames: picture::Frames::default(), edgeless: false,
         }
     }
 
@@ -75,6 +86,11 @@ impl Page {
 
     pub fn unread(self) -> Self {
         self.shared.set_read(false);
+        self
+    }
+
+    pub fn edgeless(mut self, edgeless: bool) -> Self {
+        self.edgeless = edgeless;
         self
     }
 
@@ -136,6 +152,7 @@ impl Page {
     }
 
     pub fn set(&mut self, tree: Node, window: &mut Window, cx: &mut Context<Self>) {
+        let tree = if self.edgeless { without_edges(tree) } else { tree };
         if !self.shared.still {
             self.shared.resolved.take();
         }

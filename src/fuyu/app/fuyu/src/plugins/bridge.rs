@@ -368,7 +368,7 @@ impl Bridge {
                     _ => 0,
                 };
                 drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
-            }).svgs(assets).pictures(pictures).keeps(keeper).shared_place(is_shared).calm(is_shared || at.surface.point == Point::Widget).plain(is_plain);
+            }).svgs(assets).pictures(pictures).keeps(keeper).edgeless(at.surface.point == Point::IslandPage).shared_place(is_shared).calm(is_shared || at.surface.point == Point::Widget).plain(is_plain);
             if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
         })
     }

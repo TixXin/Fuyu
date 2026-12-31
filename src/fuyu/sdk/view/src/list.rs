@@ -28,9 +28,12 @@ pub struct Row {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub below: Vec<Node>,
     /// 画成一张卡：自己的底和边，和上下的行隔开。边的颜色照语气，[`Tone::Plain`] 是普通的线。
-    /// 宫格里不画。
+    /// [`Tone::Dim`] 只在液态玻璃材质下画。液态玻璃下的卡是玻璃的。宫格里不画。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<Tone>,
+    /// 鼠标移上来时 `trail` 留下前几样，其余的让位给 `buttons` 和「更多」。空着时按钮盖在右边。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps: Option<u8>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buttons: Vec<Button>,
     /// 点整行。
@@ -101,6 +104,12 @@ impl Row {
     /// 画成一张卡，见 [`Row::card`](Row#structfield.card)。
     pub fn card(mut self, tone: Tone) -> Self {
         self.card = Some(tone);
+        self
+    }
+
+    /// 移上来时右边留几样，见 [`Row::keeps`](Row#structfield.keeps)。
+    pub fn keeps(mut self, count: u8) -> Self {
+        self.keeps = Some(count);
         self
     }
 

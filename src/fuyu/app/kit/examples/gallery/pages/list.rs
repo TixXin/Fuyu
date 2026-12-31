@@ -28,6 +28,7 @@ fn issue(at: usize, start: u64, cx: &App) -> Row {
         extra: (at == 1).then(|| draw(move |_, _| Progress::new("p", working.clone(), Amount::Value(0.6)).size(Size::Xs).into_any_element())),
         trail: vec![draw(move |_, _| Badge::new(BadgeKind::Count(u32::try_from(at * 3 + 1).unwrap_or(1))).into_any_element())],
         below: if at == 1 || at == 2 { vec![draw(move |_, _| Text::plain("below", "267K").into_any_element())] } else { Vec::new() },
+        keeps: (at == 1 || at == 2).then_some(0),
         card: match at { 1 => Some(Tone::Warn), 2 => Some(Tone::Plain), _ => None },
         buttons: vec![draw(move |_, _| Button::icon_only("close", "check", close.clone()).size(Size::Xs).into_any_element())],
         presses: true,

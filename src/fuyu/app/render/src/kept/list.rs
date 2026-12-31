@@ -218,6 +218,7 @@ fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
         trail: trail.collect(),
         below: below.collect(),
         card: made.card.map(convert::tone),
+        keeps: made.keeps.map(usize::from),
         buttons: buttons.collect(),
         presses: !made.on.is_empty(),
         doubles: !made.on_double.is_empty(),
