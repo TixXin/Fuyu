@@ -1,5 +1,5 @@
 use app_kit::{
-    Amount, Live, Tone,
+    Amount, Live, Paint, Tone,
     button::ButtonStyle,
     icon::IconSource,
     text::Span,
@@ -234,8 +234,9 @@ pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Optio
 }
 
 fn span(span: &view::Span) -> Span {
-    let own = (span.tone != view::Tone::Plain).then(|| tone(span.tone));
-    Span { text: span.text.clone().into(), bold: span.bold, mark: span.mark, link: span.link.clone().into(), tone: own }
+    let own = span.color.map(|color| color.dark.map_or(Paint::Custom(color.light), |dark| Paint::Pair { light: color.light, dark }));
+    let own = own.or_else(|| (span.tone != view::Tone::Plain).then(|| tone(span.tone).into()));
+    Span { text: span.text.clone().into(), bold: span.bold, mark: span.mark, link: span.link.clone().into(), paint: own }
 }
 
 pub fn line(plugin: &str, id: &str, line: &view::Line, page: Option<SharedString>, assets: Assets) -> LineEntry {

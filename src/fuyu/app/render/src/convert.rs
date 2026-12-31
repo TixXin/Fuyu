@@ -20,6 +20,14 @@ pub(crate) fn paint(given: view::Tone) -> Option<Paint> {
     (given != view::Tone::Plain).then(|| tone(given).into())
 }
 
+pub(crate) fn own(color: view::Color) -> Paint {
+    color.dark.map_or(Paint::Custom(color.light), |dark| Paint::Pair { light: color.light, dark })
+}
+
+pub(crate) fn ink(tone: view::Tone, color: Option<view::Color>) -> Option<Paint> {
+    color.map(own).or_else(|| paint(tone))
+}
+
 pub(crate) fn week_start(start: view::WeekStart) -> WeekStart {
     match start {
         view::WeekStart::Monday => WeekStart::Monday,
@@ -92,7 +100,7 @@ pub(crate) fn span(span: &view::Span) -> Span {
         bold: span.bold,
         mark: span.mark,
         link: span.link.clone().into(),
-        tone: (span.tone != view::Tone::Plain).then(|| tone(span.tone)),
+        paint: ink(span.tone, span.color),
     }
 }
 

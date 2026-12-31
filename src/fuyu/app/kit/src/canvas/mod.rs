@@ -1,11 +1,11 @@
 mod paint;
 
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
 use gpui::{App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, fill, point, prelude::FluentBuilder, px, size};
 
 use crate::{reach::Reached, 
-    Choose, Lang, Theme, Tone, control::{Ring, by_keyboard, plain_key},
+    Choose, Lang, Paint, Theme, Tone, control::{Ring, by_keyboard, plain_key},
     image::{Got, Seen, Wanted, picture}, live::{now_ms, wake_in},
     theme::{lively, unit},
 };
@@ -27,6 +27,13 @@ pub enum Op {
     Restore,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tint {
+    pub ops: Range<usize>,
+    pub from: Paint,
+    pub to: Paint,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Click,
@@ -42,6 +49,7 @@ pub struct Canvas {
     name: SharedString,
     extent: Spot,
     ops: Vec<Op>,
+    tints: Vec<Tint>,
     motion: Option<(SharedString, Spot, Spot, u16)>,
     hint: Option<SharedString>,
     value: Option<SharedString>,
@@ -52,11 +60,16 @@ pub struct Canvas {
 impl Canvas {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, width: u16, height: u16, ops: Vec<Op>) -> Self {
         let extent = (f32::from(width.clamp(1, 4096)), f32::from(height.clamp(1, 4096)));
-        Self { id: id.into(), name: name.into(), extent, ops, motion: None, hint: None, value: None, on_key: None, send: None }
+        Self { id: id.into(), name: name.into(), extent, ops, tints: Vec::new(), motion: None, hint: None, value: None, on_key: None, send: None }
     }
 
     pub fn motion(mut self, key: impl Into<SharedString>, from: Spot, to: Spot, millis: u16) -> Self {
         self.motion = Some((key.into(), from, to, millis.max(1)));
+        self
+    }
+
+    pub fn tints(mut self, tints: impl IntoIterator<Item = Tint>) -> Self {
+        self.tints = tints.into_iter().collect();
         self
     }
 
@@ -231,7 +244,7 @@ impl RenderOnce for Canvas {
             move |bounds, _, cx| state.update(cx, |board, _| board.bounds = bounds),
             move |bounds, (), window, cx| {
                 let scale = f32::from(bounds.size.width) / w;
-                let sheet = paint::Sheet { bounds, scale, theme: &colors, offset };
+                let sheet = paint::Sheet { bounds, scale, theme: &colors, offset, tints: &self.tints };
                 sheet.draw(&self.ops, &images, window, cx);
                 if let Some(hand) = listen {
                     hand.listen(window);

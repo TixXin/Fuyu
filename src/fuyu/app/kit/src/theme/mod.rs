@@ -59,6 +59,7 @@ impl Tone {
 pub enum Paint {
     Tone(Tone),
     Custom(u32),
+    Pair { light: u32, dark: u32 },
 }
 
 impl Default for Paint {
@@ -163,6 +164,19 @@ impl Theme {
             Paint::Tone(tone) => self.tone(tone),
             Paint::Custom(color) if self.contrast => strong::custom(hex(color), &self.colors),
             Paint::Custom(color) => legible(hex(color), self.colors.surface, 4.5),
+            Paint::Pair { light, dark } => self.paint(Paint::Custom(self.pick(light, dark))),
+        }
+    }
+
+    fn pick(&self, light: u32, dark: u32) -> u32 {
+        if self.look == Look::Dark { dark } else { light }
+    }
+
+    pub fn exact(&self, paint: Paint) -> Hsla {
+        match paint {
+            Paint::Tone(tone) => self.tone(tone),
+            Paint::Custom(color) => hex(color),
+            Paint::Pair { light, dark } => hex(self.pick(light, dark)),
         }
     }
 

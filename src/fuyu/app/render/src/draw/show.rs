@@ -17,8 +17,8 @@ pub(super) fn text(made: &view::Text, id: SharedString, at: &At) -> AnyElement {
         .selectable(made.selectable)
         .grow(made.grow)
         .on_link(move |url, _, _| at.link(&url));
-    if made.tone != view::Tone::Plain {
-        text = text.paint(convert::tone(made.tone));
+    if let Some(paint) = convert::ink(made.tone, made.color) {
+        text = text.paint(paint);
     }
     if made.size != view::Size::M {
         text = text.size(convert::size(made.size));
@@ -28,8 +28,8 @@ pub(super) fn text(made: &view::Text, id: SharedString, at: &At) -> AnyElement {
 
 pub(super) fn time_text(made: &view::TimeText, id: SharedString) -> AnyElement {
     let mut time = TimeText::new(id, convert::clock(&made.clock));
-    if made.tone != view::Tone::Plain {
-        time = time.paint(convert::tone(made.tone));
+    if let Some(paint) = convert::ink(made.tone, made.color) {
+        time = time.paint(paint);
     }
     if made.size != view::Size::M {
         time = time.size(convert::size(made.size));
@@ -39,8 +39,8 @@ pub(super) fn time_text(made: &view::TimeText, id: SharedString) -> AnyElement {
 
 pub(super) fn icon(made: &view::Icon, id: SharedString, at: &At) -> AnyElement {
     let mut icon = Icon::new(convert::icon(&made.source, at)).size(convert::size(made.size)).spin(made.spin).name(made.name.clone());
-    if made.tone != view::Tone::Plain {
-        icon = icon.paint(convert::tone(made.tone));
+    if let Some(paint) = convert::ink(made.tone, made.color) {
+        icon = icon.paint(paint);
     }
     if let Some(badge) = &made.badge {
         icon = icon.badge(convert::badge(badge));
@@ -89,7 +89,7 @@ pub(super) fn viewer(made: &view::Viewer, at: &At) -> AnyElement {
 }
 
 pub(super) fn badge(made: &view::Badge) -> AnyElement {
-    Badge::new(convert::badge(&made.kind)).paint(convert::tone(made.tone)).blink(made.blink).into_any_element()
+    Badge::new(convert::badge(&made.kind)).paint(made.color.map_or_else(|| convert::tone(made.tone).into(), convert::own)).blink(made.blink).into_any_element()
 }
 
 pub(super) fn empty(made: &view::Empty, id: SharedString, at: &At) -> AnyElement {
@@ -122,7 +122,7 @@ pub(super) fn metric(made: &view::Metric, id: SharedString, at: &At) -> AnyEleme
         .unit(made.unit.clone())
         .caption(made.caption.clone())
         .size(convert::size(made.size))
-        .paint(convert::tone(made.tone));
+        .paint(made.color.map_or_else(|| convert::tone(made.tone).into(), convert::own));
     if let Some(delta) = &made.delta {
         metric = metric.delta(delta.text.clone(), convert::tone(delta.tone));
     }
@@ -145,8 +145,8 @@ pub(super) fn progress(made: &view::Progress, id: SharedString, at: &At, cx: &Ap
         })
         .size(convert::size(made.size))
         .steps(made.steps.iter().map(|(from, tone)| (*from, convert::tone(*tone))));
-    if made.tone != view::Tone::Plain {
-        progress = progress.paint(convert::tone(made.tone));
+    if let Some(paint) = convert::ink(made.tone, made.color) {
+        progress = progress.paint(paint);
     }
     match &made.center {
         Some(view::Figure::Text(text)) => progress = progress.center(SharedString::from(text.clone())),
