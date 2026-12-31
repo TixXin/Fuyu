@@ -26,7 +26,7 @@ fn node_template_uses_the_sdk_locally_and_tracks_dependency_changes() {
     let own = json!({ "zh": "clicker", "en": "clicker" });
     assert_eq!(pkg["fuyu"]["title"], own);
     assert_eq!(pkg["fuyu"]["points"][0]["title"], own);
-    assert!(fs::read_to_string(dir.join("README.md")).unwrap().starts_with("# clicker\n"));
+    assert_eq!(fs::read_to_string(dir.join("README.md")).unwrap().lines().next(), Some("# clicker"));
     assert!(node::scaffold(&dir, "another", None).is_err());
     let before = stamp(&dir);
     fs::write(dir.join("package-lock.json"), "{}").unwrap();
