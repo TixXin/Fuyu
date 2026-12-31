@@ -97,9 +97,10 @@ mod tests {
         let mut ghosts = Vec::new();
         replaced(&mut ghosts, Some(&column([card("a"), card("b")]).into()), &column([card("b")]).into(), now);
         assert_eq!(ghosts.iter().map(|ghost| (ghost.name.as_ref(), ghost.index)).collect::<Vec<_>>(), [("stack:a#1", 0)]);
-        forget_gone(&mut ghosts, now + Duration::from_millis(199));
+        let ends = now + ghosts[0].course.lasts();
+        forget_gone(&mut ghosts, now);
         assert_eq!(ghosts.len(), 1);
-        forget_gone(&mut ghosts, now + Duration::from_millis(200));
+        forget_gone(&mut ghosts, ends);
         assert!(ghosts.is_empty());
     }
 
