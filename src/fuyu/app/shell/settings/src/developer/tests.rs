@@ -163,3 +163,36 @@ fn the_command_names_the_tool_beside_the_program() {
     assert!(before.contains(&format!("\"{}\" plugin dev ", tool.display())));
     assert_eq!(after, format!(" --app \"{}\"", folder.path().join("Fuyu Next.app").display()));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn what_the_user_loads_is_turned_on_but_a_rebuild_leaves_it_off() {
+    let world = World::new();
+    let developer = world.developer();
+    let installed = world.package("old", TIMER, "1.0.0");
+    world.kernel.install_off(installed, false, Patience::User).await.unwrap();
+    let mine = world.package("mine", TIMER, "2.0.0");
+    developer.load(mine.clone()).await.unwrap();
+    let clash = world.now().clashes.remove(0);
+    developer.replace(&clash).await.unwrap();
+    assert!(world.now().local[0].is_on);
+    world.kernel.turn_off(TIMER, Why::User).await.unwrap();
+    assert_eq!(developer.take(&Package::read(&mine).unwrap(), false).await, Ok(Taken::Loaded));
+    assert!(!world.now().local[0].is_on);
+    developer.load(mine).await.unwrap();
+    assert!(world.now().local[0].is_on);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn the_list_is_steady_and_tells_when_each_was_loaded_last() {
+    let world = World::new();
+    let developer = world.developer();
+    for (folder, id) in [("timer", TIMER), ("clock", CLOCK)] {
+        developer.load(world.package(folder, id, "1.0.0")).await.unwrap();
+    }
+    let before = world.now().local;
+    assert_eq!(before.iter().map(|local| local.id.as_str()).collect::<Vec<_>>(), [CLOCK, TIMER]);
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    developer.reload(&before[1]).await.unwrap();
+    let after = world.now().local;
+    assert!(after[1].loaded_at > before[1].loaded_at && after[0].loaded_at == before[0].loaded_at);
+}

@@ -187,8 +187,10 @@ impl FreshSettings {
         }
         if is_on {
             let (this, shown) = (cx.weak_entity(), local.clone());
-            entry = entry.after(TimeText::new("at", Clock::Ago(local.since)).size(Size::S).paint(Tone::Dim))
-                .after(self.plugin_deed("reload", RELOAD, &title, lang).on_press(move |_, cx| {
+            if let Some(at) = local.loaded_at {
+                entry = entry.after(TimeText::new("at", Clock::Ago(at)).size(Size::S).paint(Tone::Dim));
+            }
+            entry = entry.after(self.plugin_deed("reload", RELOAD, &title, lang).on_press(move |_, cx| {
                     let shown = shown.clone();
                     this.try_update(cx, |this, cx| {
                         this.work_on_plugins(async move |developer| developer.reload(&shown).await, |this, result, _| this.plainly(result), cx);

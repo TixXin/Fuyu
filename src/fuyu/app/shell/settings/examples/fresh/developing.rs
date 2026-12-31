@@ -13,7 +13,7 @@ fn local(id: &str, title: (&str, &str), folder: &str, hours: u64) -> Local {
         id: id.into(),
         title: Words::new(title.0.into(), title.1.into()),
         folder: format!("/Users/me/plugins/target/fuyu/{folder}"),
-        since: now() - hours * HOUR,
+        loaded_at: Some(now() - hours * HOUR),
         is_on: true,
         failure: None,
     }

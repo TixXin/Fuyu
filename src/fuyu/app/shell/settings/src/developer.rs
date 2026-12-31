@@ -19,7 +19,7 @@ pub struct Local {
     pub id: String,
     pub title: Words,
     pub folder: String,
-    pub since: u64,
+    pub loaded_at: Option<u64>,
     pub is_on: bool,
     pub failure: Option<String>,
 }
@@ -35,7 +35,7 @@ pub struct Clash {
 
 impl PartialEq for Clash {
     fn eq(&self, other: &Self) -> bool {
-        self.id == other.id && self.folder == other.folder && self.version == other.version && self.was.since == other.was.since
+        self.id == other.id && self.folder == other.folder && self.version == other.version && self.was.since == other.was.since && self.was.version == other.was.version
     }
 }
 
@@ -115,6 +115,11 @@ pub struct Developer {
     notes: Notes,
 }
 
+fn loaded_at(plugin: &Plugin) -> Option<u64> {
+    let changed = std::fs::metadata(&plugin.folder).ok()?.modified().ok()?;
+    changed.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis().try_into().ok()
+}
+
 fn folder_of(plugin: &Plugin) -> Option<&str> {
     match &plugin.source {
         Source::Developer(folder) => Some(folder),
@@ -182,12 +187,17 @@ impl Developer {
             });
             (book.failures.clone(), book.clashes.values().cloned().collect())
         });
-        let local = plugins.iter().filter_map(|plugin| {
+        let mut mine: Vec<&Plugin> = plugins.iter().filter(|plugin| folder_of(plugin).is_some()).collect();
+        mine.sort_by_cached_key(|plugin| {
+            let head = plugin.manifest.as_ref().and_then(|manifest| manifest.part_of()).map(str::to_owned);
+            (head.clone().unwrap_or_else(|| plugin.id.to_string()), head.is_some(), plugin.id.to_string())
+        });
+        let local = mine.into_iter().filter_map(|plugin| {
             let folder = folder_of(plugin)?.to_owned();
             let id = plugin.id.to_string();
             let title = plugin.manifest.as_ref().map_or_else(|| Words::new(id.clone(), id.clone()), |manifest| manifest.title.clone());
             let failure = failures.get(&id).cloned();
-            Some(Local { id, title, folder, since: plugin.since, is_on: !matches!(plugin.status, Status::Off { .. }), failure })
+            Some(Local { id, title, folder, loaded_at: loaded_at(plugin), is_on: !matches!(plugin.status, Status::Off { .. }), failure })
         }).collect();
         let command = std::env::current_exe().map(|program| command(&program)).unwrap_or_default();
         Developing { is_on: self.is_on(), local, clashes, command }
@@ -210,7 +220,10 @@ impl Developer {
         };
         let title = package.manifest.title.clone();
         match self.take(&package, false).await {
-            Ok(Taken::Loaded) => loaded.done.push(title),
+            Ok(Taken::Loaded) => match self.wake(&package.id).await {
+                Ok(()) => loaded.done.push(title),
+                Err(why) => loaded.failed.push((package.id.to_string(), why)),
+            },
             Ok(Taken::Clashes { .. }) => loaded.clashes += 1,
             Err(why) => loaded.failed.push((package.id.to_string(), why)),
         }
@@ -227,8 +240,13 @@ impl Developer {
             };
             return Ok(Taken::Clashes { is_new: self.notes.clash(clash) });
         }
+        let takes_over = kernel.plugins().iter().any(|plugin| plugin.id == package.id && folder_of(plugin).is_none());
         let result = kernel.develop(package.folder.clone()).await;
-        self.keep(&package.id, result.map(drop)).map(|()| Taken::Loaded)
+        self.keep(&package.id, result.map(drop))?;
+        if takes_over {
+            self.wake(&package.id).await?;
+        }
+        Ok(Taken::Loaded)
     }
 
     fn keep(&self, id: &str, result: Result<(), String>) -> Result<(), String> {
@@ -246,7 +264,16 @@ impl Developer {
             InstallError::Changed => CHANGED.to_owned(),
             InstallError::Failed(why) | InstallError::Refused(why) => why,
         });
-        self.keep(&clash.id, result)
+        self.keep(&clash.id, result)?;
+        self.wake(&clash.id).await
+    }
+
+    async fn wake(&self, id: &str) -> Result<(), String> {
+        let kernel = self.kernel()?;
+        if kernel.status(id) != Some(Status::Off { why: Some(Why::User) }) {
+            return Ok(());
+        }
+        kernel.turn_on(id).await
     }
 
     pub fn leave(&self, clash: &Clash) {
