@@ -1,2 +1,4 @@
 open = "打开便签板"
 notes = "存了 {n} 张便签"
+write = "写一张便签"
+remove = "撕掉"

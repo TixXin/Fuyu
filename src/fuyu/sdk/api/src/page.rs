@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use serde_json::Value;
 
 use crate::{Manifest, Point, PointEntry};
 
@@ -23,6 +24,13 @@ impl PointEntry {
         }
         Ok(Some(path))
     }
+
+    /// 这扇网页窗口是不是由用户选。清单里写 `page_by_choice = true`。
+    ///
+    /// 写了就先由浮屿画插件的界面，用户在插件设置里换成网页以后才放网页。
+    pub fn page_by_choice(&self) -> bool {
+        self.extra.get("page_by_choice").and_then(Value::as_bool).unwrap_or_default()
+    }
 }
 
 impl Manifest {
@@ -31,11 +39,21 @@ impl Manifest {
         self.points.iter().any(|point| matches!(point.web_page(), Ok(Some(_))))
     }
 
+    /// 插件是不是带着两套界面，让用户在设置里选。
+    pub fn has_page_choice(&self) -> bool {
+        self.points.iter().any(|point| point.page_by_choice() && matches!(point.web_page(), Ok(Some(_))))
+    }
+
     /// 网页窗口写得不对的地方。`dir` 是包的文件夹。
     pub fn page_problems(&self, dir: &Path) -> Vec<String> {
         let mut found = Vec::new();
         let mut pages = 0;
         for (index, point) in self.points.iter().enumerate() {
+            if let Some(choice) = point.extra.get("page_by_choice")
+                && (!choice.is_boolean() || !point.extra.contains_key("page"))
+            {
+                found.push(format!("points[{index}].page_by_choice 要和 page 一起写，值是 true 或 false / page_by_choice needs page and a boolean"));
+            }
             match point.web_page() {
                 Ok(None) => {}
                 Ok(Some(path)) => {
@@ -81,5 +99,13 @@ mod tests {
         ] {
             assert!(point(&bad).web_page().is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_page_is_a_choice_only_when_the_window_says_so() {
+        let choice = |extra| point(&extra).page_by_choice();
+        assert!(choice(json!({ "page": "assets/page/index.html", "page_by_choice": true })));
+        assert!(!choice(json!({ "page": "assets/page/index.html" })));
+        assert!(!choice(json!({ "page": "assets/page/index.html", "page_by_choice": "yes" })));
     }
 }

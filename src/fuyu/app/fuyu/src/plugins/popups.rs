@@ -235,8 +235,9 @@ struct Inside {
     ready: Cell<bool>,
     opening: RefCell<Option<OpenTarget>>,
     pending: RefCell<Vec<Answer<()>>>,
-    page: Option<web::PageFile>,
+    page: RefCell<Option<web::PageFile>>,
     pane: RefCell<Option<Entity<web::WebPane>>>,
+    readers: RefCell<Option<web::Readers>>,
 }
 
 impl Inside {
@@ -285,6 +286,7 @@ impl Inside {
                 if let Some(pane) = self.pane.take() {
                     pane.update(cx, |pane, _| pane.shut());
                 }
+                self.readers.take();
                 bridge.views.borrow_mut().remove(&self.at);
                 bridge.rooms.borrow_mut().remove(&self.at);
             }
@@ -345,10 +347,11 @@ impl StripHost for Inside {
 
 impl PopupHost for Inside {
     fn content(&self, window: &mut Window, cx: &mut App) -> AnyElement {
-        if let Some(page) = &self.page {
-            return self.web_content(page, window, cx);
+        let page = self.page.borrow().clone();
+        match page {
+            Some(page) => self.web_content(&page, window, cx),
+            None => self.popup_content(cx),
         }
-        self.popup_content(cx)
     }
 
     fn escape(&self, _: &mut App) -> bool {
@@ -572,7 +575,7 @@ impl Bridge {
         };
         let page = self.page_file(at, point)?;
         let host = Rc::new(Inside {
-            page, pane: RefCell::default(),
+            page: RefCell::new(page), pane: RefCell::default(), readers: RefCell::default(),
             bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),

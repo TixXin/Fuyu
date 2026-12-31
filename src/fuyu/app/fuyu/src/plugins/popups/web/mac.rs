@@ -16,25 +16,37 @@ impl HasWindowHandle for Parent {
     }
 }
 
-pub fn hide_from_readers(view: &WebView) {
-    let page = view.webview();
-    unsafe {
-        let window: Option<Retained<AnyObject>> = msg_send![&*page, window];
-        let Some(window) = window else { return };
-        let () = msg_send![&*window, setAccessibilityChildren: None::<&AnyObject>];
-        let () = msg_send![&*page, setAccessibilityParent: None::<&AnyObject>];
+pub struct Readers {
+    window: Retained<AnyObject>,
+    before: Retained<AnyObject>,
+}
+
+impl Readers {
+    pub fn show(view: &WebView) -> Option<Self> {
+        let page = view.webview();
+        unsafe {
+            let window: Option<Retained<AnyObject>> = msg_send![&*page, window];
+            let window = window?;
+            let before: Option<Retained<AnyObject>> = msg_send![&*window, accessibilityChildren];
+            let before = before?;
+            let all: Retained<AnyObject> = msg_send![&*before, arrayByAddingObject: &*page];
+            let () = msg_send![&*page, setAccessibilityParent: &*window];
+            let () = msg_send![&*window, setAccessibilityChildren: &*all];
+            Some(Self { window, before })
+        }
+    }
+
+    pub fn put_back(&self) {
+        unsafe {
+            let () = msg_send![&*self.window, setAccessibilityChildren: &*self.before];
+        }
     }
 }
 
-pub fn show_to_readers(view: &WebView) {
-    let page = view.webview();
-    unsafe {
-        let window: Option<Retained<AnyObject>> = msg_send![&*page, window];
-        let Some(window) = window else { return };
-        let there: Option<Retained<AnyObject>> = msg_send![&*window, accessibilityChildren];
-        let Some(there) = there else { return };
-        let all: Retained<AnyObject> = msg_send![&*there, arrayByAddingObject: &*page];
-        let () = msg_send![&*page, setAccessibilityParent: &*window];
-        let () = msg_send![&*window, setAccessibilityChildren: &*all];
+impl Drop for Readers {
+    fn drop(&mut self) {
+        unsafe {
+            let () = msg_send![&*self.window, setAccessibilityChildren: None::<&AnyObject>];
+        }
     }
 }

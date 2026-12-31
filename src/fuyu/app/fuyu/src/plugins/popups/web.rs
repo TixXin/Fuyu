@@ -9,6 +9,7 @@ mod win;
 use win as system;
 
 use std::{
+    collections::BTreeSet,
     path::PathBuf,
     rc::{Rc, Weak},
     time::{Duration, Instant},
@@ -32,6 +33,8 @@ use wry::{
 
 use super::{Inside, missing, unsupported};
 use crate::plugins::bridge::{At, Bridge};
+
+pub(super) use system::Readers;
 
 const SCHEME: &str = "fuyu-page";
 const SCRIPT: &str = include_str!("web/bridge.js");
@@ -73,6 +76,7 @@ pub(super) struct WebPane {
     bridge: Weak<Bridge>,
     host: Weak<Inside>,
     view: Option<WebView>,
+    readers: Option<Readers>,
     trouble: Option<Trouble>,
     is_ready: bool,
     waiting: Vec<String>,
@@ -211,7 +215,7 @@ impl WebPane {
             let started = look.clone();
             let made = cx.spawn_in(window, async move |this, cx| Self::make(this, page, plugin, data, started, cx).await);
             Self {
-                bridge, host: weak, view: None, trouble: None, is_ready: false, waiting: Vec::new(), look,
+                bridge, host: weak, view: None, readers: None, trouble: None, is_ready: false, waiting: Vec::new(), look,
                 bounds: Bounds::default(), placed: Bounds::default(), linked: None, _made: made,
             }
         })
@@ -239,9 +243,10 @@ impl WebPane {
                 return;
             }
         };
-        system::show_to_readers(&view);
+        let readers = system::Readers::show(&view);
         if this.update(cx, |this, cx| {
             this.view = Some(view);
+            this.readers = readers;
             this.place();
             cx.notify();
         }).is_err() {
@@ -287,9 +292,14 @@ impl WebPane {
         self._made = Task::ready(());
         self.is_ready = false;
         self.waiting.clear();
-        if let Some(view) = self.view.take() {
-            system::hide_from_readers(&view);
-        }
+        self.view.take();
+        self.readers.take();
+    }
+
+    fn turn_away(&mut self) -> Option<Readers> {
+        let readers = self.readers.take();
+        self.shut();
+        readers
     }
 
     fn run(&self, script: &str) {
@@ -376,12 +386,55 @@ impl Inside {
 
 impl Bridge {
     pub(in crate::plugins) fn is_web_window(&self, at: &At) -> bool {
-        self.popups.borrow().get(at).is_some_and(|held| held.host.page.is_some())
+        self.popups.borrow().get(at).is_some_and(|held| held.host.page.borrow().is_some())
+    }
+
+    pub fn set_paged(&self, paged: BTreeSet<String>, cx: &mut App) {
+        if *self.paged.borrow() == paged {
+            return;
+        }
+        self.paged.replace(paged);
+        let hosts: Vec<_> = self.popups.borrow().values().map(|held| Rc::clone(&held.host)).collect();
+        for host in hosts {
+            self.turn_page(&host, cx);
+        }
+    }
+
+    fn turn_page(&self, host: &Inside, cx: &mut App) {
+        let at = &host.at;
+        let Some(kernel) = self.kernel() else { return };
+        let Some(manifest) = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).and_then(|plugin| plugin.manifest) else { return };
+        let id = at.surface.id.split('#').next().unwrap_or_default();
+        let Some(point) = manifest.points.iter().find(|point| point.kind == Point::Window && point.id == id && point.page_by_choice()) else { return };
+        if host.page.borrow().is_some() == self.paged.borrow().contains(at.plugin.as_ref()) {
+            return;
+        }
+        let page = self.page_file(at, point).unwrap_or_else(|why| {
+            log::info!("plugins: the window of {} stays as it was drawn: {why}", at.plugin);
+            None
+        });
+        if let Some(pane) = host.pane.take() {
+            let readers = pane.update(cx, |pane, _| pane.turn_away());
+            host.readers.take();
+            if let Some(readers) = &readers {
+                readers.put_back();
+            }
+            host.readers.replace(readers);
+        }
+        host.page.replace(page);
+        self.views.borrow_mut().remove(at);
+        self.rooms.borrow_mut().remove(at);
+        if let Some(window) = host.window.get() {
+            cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
+        }
     }
 
     pub(super) fn page_file(&self, at: &At, point: &PointEntry) -> Result<Option<PageFile>, Failure> {
         let Some(path) = point.web_page().map_err(|why| Failure::new(Failure::BAD_PARAMS, why))? else { return Ok(None) };
-        let open: Vec<_> = self.popups.borrow().iter().filter(|(_, held)| held.host.page.is_some()).map(|(open, _)| open.plugin == at.plugin).collect();
+        if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
+            return Ok(None);
+        }
+        let open: Vec<_> = self.popups.borrow().iter().filter(|(_, held)| held.host.page.borrow().is_some()).map(|(open, _)| open.plugin == at.plugin).collect();
         if open.iter().filter(|own| **own).count() >= PER_PLUGIN {
             return Err(Failure::new("busy", "a plugin may have one web page window open"));
         }
@@ -398,7 +451,7 @@ impl Bridge {
             return Err(Failure::new("too-large", "a page message may have 256 KB"));
         }
         let host = self.popups.borrow().get(&At::new(plugin, Point::Window, &message.window)).map(|held| Rc::clone(&held.host)).ok_or_else(missing)?;
-        if host.page.is_none() {
+        if host.page.borrow().is_none() {
             return Err(unsupported());
         }
         let pane = host.pane.borrow().clone().ok_or_else(|| Failure::new(Failure::NOT_READY, "the page is not shown"))?;

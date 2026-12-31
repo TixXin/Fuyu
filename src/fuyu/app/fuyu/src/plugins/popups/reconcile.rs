@@ -113,9 +113,14 @@ impl Inside {
         declared.as_ref().is_ok_and(|(_, edge)| edge.as_ref() == self.edge.as_ref().map(|dock| &dock.declared))
     }
 
+    fn page_moved(&self, owner: Option<&Plugin>) -> bool {
+        self.page.borrow().as_ref().is_some_and(|page| !owner.is_some_and(|owner| page.folder.starts_with(&owner.folder)))
+    }
+
     fn stale(&self, plugins: &[Plugin]) -> bool {
         let owner = plugins.iter().find(|plugin| plugin.id == self.at.plugin);
-        self.replaced_while_opening(owner) || (!owner.is_some_and(changing) && !self.matches(&declaration(owner, &self.at)))
+        self.replaced_while_opening(owner)
+            || (!owner.is_some_and(changing) && (self.page_moved(owner) || !self.matches(&declaration(owner, &self.at))))
     }
 
     pub(super) fn confirm_popup(&self, bridge: &Bridge, cx: &mut App) -> bool {

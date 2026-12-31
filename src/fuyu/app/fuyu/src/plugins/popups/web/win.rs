@@ -14,6 +14,12 @@ impl HasWindowHandle for Parent {
     }
 }
 
-pub fn show_to_readers(_: &wry::WebView) {}
+pub struct Readers;
 
-pub fn hide_from_readers(_: &wry::WebView) {}
+impl Readers {
+    pub fn show(_: &wry::WebView) -> Option<Self> {
+        Some(Self)
+    }
+
+    pub fn put_back(&self) {}
+}

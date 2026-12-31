@@ -67,6 +67,7 @@ pub struct Card {
     pub part_of: Option<String>,
     pub head_off: bool,
     pub own_look: Option<bool>,
+    pub web_page: Option<bool>,
     pub web_window: bool,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
@@ -198,6 +199,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_own_look(&self, _plugin: &str, _on: bool) -> Result<(), String> {
         Err("plugin looks unavailable".to_owned())
+    }
+
+    fn set_web_page(&self, _plugin: &str, _on: bool) -> Result<(), String> {
+        Err("plugin pages unavailable".to_owned())
     }
 
     fn set_notices(&self, _notices: &Notices) -> Result<Option<PathBuf>, String> {
