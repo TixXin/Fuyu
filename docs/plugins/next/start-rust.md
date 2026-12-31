@@ -5,7 +5,7 @@
 ## 准备
 
 - [Rust](https://rustup.rs) 1.88 或更新。
-- 装好的 [Fuyu Next](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)，并且开着。
+- 装好的 [Fuyu Next](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.2)，并且开着。
 
 装编译目标和命令行：
 
@@ -84,11 +84,27 @@ fuyu plugin build rust-count --out out/rust-count
 fuyu plugin pack out/rust-count --out out/rust-count.fuyu
 ```
 
-第一次编译要下载依赖，会慢一些。
+第一次编译要下载依赖，通常一分钟以内，之后几秒。
 
 ## 4. 装上看效果
 
-双击 `out/rust-count.fuyu`，用 Fuyu Next 打开。岛上弹出确认，核对名字后点「装上」。展开岛，打开 `rust-count` 那一页，点「加一」。
+用 Fuyu Next 打开安装包。Windows（PowerShell）：
+
+```powershell
+& "$env:LOCALAPPDATA\Fuyu Next\fuyu-next.exe" "$PWD\out\rust-count.fuyu"
+```
+
+Mac：
+
+```bash
+open -a "Fuyu Next" out/rust-count.fuyu
+```
+
+> 只装了 Fuyu Next 的，直接双击也行。两个版本都装着时别双击：系统会交给正式版 Fuyu，而它装不了这个包。「打开方式」里两个都叫 Fuyu，也容易选错。
+
+刚装好 Fuyu Next、首页还是欢迎卡片时，也可以直接点上面的「从文件安装」。
+
+岛上会问「安装「rust-count」？」，核对名字和 id 后点「装上」。点一下岛把它展开，页头多了一个加号图标，就是这个插件的页。打开它，点「加一」，数字变大。退出浮屿再开，数字还在。
 
 提示里会写「本地文件未审核」，因为它没经过市场。自己写的包可以放心装，别人发来的先确认来源。
 
@@ -104,7 +120,7 @@ fuyu plugin build rust-count --out out/rust-count
 fuyu plugin pack out/rust-count --out out/rust-count-2.fuyu
 ```
 
-打开新的包，确认替换。`pack` 不覆盖已有文件，所以换了个文件名。
+照第 4 步打开新的包，确认替换。`pack` 不覆盖已有文件，所以换了个文件名。
 
 ## 想边改边看
 

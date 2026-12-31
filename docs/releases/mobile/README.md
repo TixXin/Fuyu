@@ -2,7 +2,7 @@
 
 本目录存放浮屿手机 App（`src/mobile`，包名 `com.tixxin.fuyu.mobile`）面向 App Store、TestFlight 与 Android 商店（Google Play / GitHub Releases 独立安装包）的上架文案、隐私合规依据、维护者操作手册、出包清单与更新方案。
 
-总上线计划见 [docs/architecture/mobile-app-launch-plan.md](../../architecture/mobile-app-launch-plan.md)，账号与资质调研见 [docs/research/platform/mobile-app-accounts-and-costs.md](../../research/platform/mobile-app-accounts-and-costs.md)。
+总上线计划见 [docs/architecture/history/mobile-app-launch-plan.md](../../architecture/history/mobile-app-launch-plan.md)，账号与资质调研见 [docs/research/platform/mobile-app-accounts-and-costs.md](../../research/platform/mobile-app-accounts-and-costs.md)。
 
 ## 文档清单
 

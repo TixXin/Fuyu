@@ -12,7 +12,7 @@ last_reviewed: 2026-12-23
 ## 用户定的
 
 - 开发、编译、测试全在 Windows 这台。用户的 Mac 不开写代码的会话，也不编译。
-- 离不开 Mac 的事记进 [Mac 清单](mac-queue.md)，**用户问的时候才列**，不催。M1、M2 做完各集中看一次，时间由他挑。
+- 离不开 Mac 的事记进 [Mac 清单](../rust-rewrite/mac-queue.md)，**用户问的时候才列**，不催。M1、M2 做完各集中看一次，时间由他挑。
 - 会话开在 Claude 桌面版左侧栏，统一 high。写代码用 Sonnet 5.6；五块地基用 Opus 5.6：契约底座和内核、插件进程、界面渲染、搬数据和退回、AI 审批。
 - 总管常驻。组长有大事才开，做完归档，同时最多两个。
 - 推代码也搬到 Windows，怎么换见[下面](#推代码)。
@@ -60,12 +60,12 @@ last_reviewed: 2026-12-23
 
 ## M0 四路
 
-每一路先读 [M0 十二样](m0-spikes.md)的「规矩」和自己那几行，「怎样算过」以那边为准。
+每一路先读 [M0 十二样](rust-rewrite-m0-spikes.md)的「规矩」和自己那几行，「怎样算过」以那边为准。
 
 ### 1. `[调研] M0 画面小样`，Opus
 
 - **做**：第 1、2、3、4 样，按这个顺序。
-- **再读**：[外壳](shell-framework.md)第六节、[界面组件](view-components.md)、[12 月的 GPUI 小样](../../investigations/performance/gpui-spike.md)。
+- **再读**：[外壳](../rust-rewrite/shell-framework.md)第六节、[界面组件](../rust-rewrite/view-components.md)、[12 月的 GPUI 小样](../../investigations/performance/gpui-spike.md)。
 - **注意**：第 1 样没找到做法就马上告诉总管，后面三路跟着停不停由总管定。第 3 样先用实体屏加虚拟屏。
 
 ### 2. `[调研] M0 快慢和内存`，Opus
@@ -77,23 +77,23 @@ last_reviewed: 2026-12-23
 ### 3. `[调研] M0 旧数据和升级`，Sonnet
 
 - **做**：第 9、10、11、12 样里 Windows 那一半。
-- **再读**：[旧数据和契约](data-and-contracts.md)、[目录结构](layout.md)的「发版」。
+- **再读**：[旧数据和契约](../rust-rewrite/data-and-contracts.md)、[目录结构](../rust-rewrite/layout.md)的「发版」。
 - **注意**：第 12 样只读自己造的假条目，不碰用户真实的密码。第 10 样要把程序交给杀毒软件的在线检测，先不做，写进结论等用户点头。第 11 样的安装测试只在单独的目录或测试账户里做，不覆盖用户装着的那份。
 
 ### 4. `[开发] M0 工具和骨架`，Sonnet
 
-- **做**：[目录结构](layout.md)「要改的工具和检查」「CI」两节里的改动，然后建骨架，带一个真插件 `system-indicators`。再试 GitHub 的 Mac 机器顶不顶得住，做法见十二样的「同时要做的」第 3 件。
+- **做**：[目录结构](../rust-rewrite/layout.md)「要改的工具和检查」「CI」两节里的改动，然后建骨架，带一个真插件 `system-indicators`。再试 GitHub 的 Mac 机器顶不顶得住，做法见十二样的「同时要做的」第 3 件。
 - **再读**：目录结构全文、[合入流程](../workflow/land.md)。
 - **注意**：改 `AGENTS.md` 前先加载 `fuyu-skill-writing`。`.github`、`scripts/mq`、`scripts/heavy`、`scripts/gate` 是受保护的，改完由总管看过才能推。改完在旧版上跑一遍 `pnpm test:changed`，不能让旧版变慢或变红。
 
-第 1 批里没有行为清单的功能，等四路里最先空出来的那一路补，GitHub 问题最先，名单在[功能拆分表](features.md#行为清单)。
+第 1 批里没有行为清单的功能，等四路里最先空出来的那一路补，GitHub 问题最先，名单在[功能拆分表](../rust-rewrite/features.md#行为清单)。
 
 ## 总管做什么
 
 1. 把四路开起来，标题照上面写。已经在跑的不重复开。
 2. 每一路交了结论，先对照「怎样算过」自己核一遍数字和原始输出，再派一个没参与的会话挑错，然后才算过。
 3. 盯额度和时限，按上面那张表收。
-4. 离不开 Mac 的记进 [Mac 清单](mac-queue.md)，标「欠着」，不挡 Windows 往下走。
+4. 离不开 Mac 的记进 [Mac 清单](../rust-rewrite/mac-queue.md)，标「欠着」，不挡 Windows 往下走。
 5. 十二样都有结论，或者碰到十二样里写的「停下来的条件」，就写一页给用户：过了几样、哪几样要改计划、M1 的时限和额度。**他点头之前不做 M1。**
 
 ## 和旧版怎么分这台机器

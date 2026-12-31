@@ -139,7 +139,7 @@
 
 ## 2026-12-05 补充：2025–2026 年的新功能
 
-为第五版计划（[screenshot-v5-plan.md](/docs/architecture/screenshot-v5-plan.md)）补查，只列上面没写、浮屿也还没有的。Snipaste 没查到 2025–2026 年的新功能（未核实）。
+为第五版计划（[screenshot-v5-plan.md](/docs/architecture/history/screenshot-v5-plan.md)）补查，只列上面没写、浮屿也还没有的。Snipaste 没查到 2025–2026 年的新功能（未核实）。
 
 | 功能 | 谁有 | 来源 |
 |---|---|---|

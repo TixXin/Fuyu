@@ -5,9 +5,9 @@ last_reviewed: 2026-12-21
 
 # 浮屿下一阶段路线图（2026-12 至 2027-05）
 
-> 历史文档：2026-11-27 基于 v0.3.15-beta.1 起草的阶段性路线图，文中「Mac 版还没正式发」「手机原生 App 暂不做」「Microsoft Store 尚未上架」等前提已被后续版本超越（0.3.19 正式版、公证 Mac 版、Microsoft Store、iOS / Android 手机 App 均已上线）；后续演进方向与现行状态见 [platforms.md](platforms.md)、[native-bridge-and-multishell-prd.md](native-bridge-and-multishell-prd.md)、[gpui-shell-plan.md](gpui-shell-plan.md) 与 [micro-shell-plan.md](micro-shell-plan.md)。
+> 历史文档：2026-11-27 基于 v0.3.15-beta.1 起草的阶段性路线图，文中「Mac 版还没正式发」「手机原生 App 暂不做」「Microsoft Store 尚未上架」等前提已被后续版本超越（0.3.19 正式版、公证 Mac 版、Microsoft Store、iOS / Android 手机 App 均已上线）；后续演进方向与现行状态见 [platforms.md](../platforms.md)、[native-bridge-and-multishell-prd.md](../native-bridge-and-multishell-prd.md)、[gpui-shell-plan.md](gpui-shell-plan.md) 与 [micro-shell-plan.md](micro-shell-plan.md)。
 
-> 日期：2026-11-27，基于 v0.3.15-beta.1。依据：[competitive-landscape.md](../research/product/competitive-landscape.md)（四路竞品调研）、[platforms.md](platforms.md)、`pnpm tasks` 现有任务、浮汐群反馈 FB-1 至 FB-35、GitHub issue。
+> 日期：2026-11-27，基于 v0.3.15-beta.1。依据：[competitive-landscape.md](../../research/product/competitive-landscape.md)（四路竞品调研）、[platforms.md](../platforms.md)、`pnpm tasks` 现有任务、浮汐群反馈 FB-1 至 FB-35、GitHub issue。
 >
 > 状态（2026-12-08 核对）：「等你定的事」五项里第 1、5 项已定（2026-11-30），其余三项还等用户定。阶段 1（B100）2026-12-01 完成；阶段 2（C190）、阶段 3（C191）的开发子任务都已完成，只剩真机补测 C190.5、C191.6；阶段 4.1「动作」（E84）2026-12-01 完成；其余阶段还没建任务。定了以后按阶段用 `pnpm tasks add` 建任务（有 issue 的先 `gh issue create`），本文只留阶段、目标和任务编号，进度记在各任务文件里。全部阶段做完后移到 `history/`。
 
@@ -39,7 +39,7 @@ last_reviewed: 2026-12-21
 2. **处理完，不只是看到**：新功能优先做「在岛上把事情做完」（审批、审阅、作答、回复），其次才是「多显示一种信息」。
 3. **AI 一律默认关**：按次授权，岛上标明本地还是云端。常驻对话、长期记忆、屏幕感知暂不做，开门条件见下面的「不做清单」。
 4. **永远不锁功能、不限插件数**：商业化只走自愿支持和增值服务。
-5. **岛只放「一眼 + 一下」的东西**：长列表、工作台类内容分到侧边翼（[side-docks-plan.md](history/side-docks-plan.md)），不把主岛塞爆。
+5. **岛只放「一眼 + 一下」的东西**：长列表、工作台类内容分到侧边翼（[side-docks-plan.md](side-docks-plan.md)），不把主岛塞爆。
 6. **开放优先**：新能力先想「能不能做成接口 / 插件槽，让别人也能用」，再做内置。
 7. **能卸掉专门的那个，才算「有了」**（2026-12-06）：每类工具点名一个要替代的软件（截图对 PixPin，剪贴板对 Ditto，启动和搜索对 uTools、Everything），验收标准是用户自己卸掉它用两周。一次只攻一类，从正在做的截图开始。
 8. **全面靠插件市场，轻靠核心**（2026-12-06）：「什么都有」指市场里什么都有，不是装完什么都开着。首次启动让用户勾要哪些，没勾的不加载、不占资源。
@@ -83,9 +83,9 @@ last_reviewed: 2026-12-21
 
 | 项 | 内容 | 对应 |
 |---|---|---|
-| 0.1 实测交给 AI | 用户定了（2026-11-27）：所有测试由 AI 做。43 条按机器分组，Mac 用 computer-use，Windows 经 Tailscale SSH 加桌面会话脚本，结果写回各任务文件；只有密码、代发消息、付款、办账号这几步请用户。分组与顺序见 [ai-manual-test-runbook.md](../investigations/testing/ai-manual-test-runbook.md) | B47 扩展、A6–A19、C1xx、D5、E64.3、E66.14、G1.x |
+| 0.1 实测交给 AI | 用户定了（2026-11-27）：所有测试由 AI 做。43 条按机器分组，Mac 用 computer-use，Windows 经 Tailscale SSH 加桌面会话脚本，结果写回各任务文件；只有密码、代发消息、付款、办账号这几步请用户。分组与顺序见 [ai-manual-test-runbook.md](../../investigations/testing/ai-manual-test-runbook.md) | B47 扩展、A6–A19、C1xx、D5、E64.3、E66.14、G1.x |
 | 0.2 测试自动化 | 把 AI 实测里能脚本化的部分（安装卸载、CPU 采样、钩子、日志断言）沉淀成可重跑的脚本，下个版本直接跑，不再逐条手测 | 新任务（D 组） |
-| 0.3 性能 | D86 主进程 CPU 热点；#746 GPU 私有内存；D47 8 小时长测。每个版本在 [idle-usage.md](../investigations/performance/idle-usage.md) 记一次，退步就挡发版 | D86、D47、D56.1 |
+| 0.3 性能 | D86 主进程 CPU 热点；#746 GPU 私有内存；D47 8 小时长测。每个版本在 [idle-usage.md](../../investigations/performance/idle-usage.md) 记一次，退步就挡发版 | D86、D47、D56.1 |
 | 0.4 群反馈待处理 | FB-19 卡片跳不到窗口、FB-22 文字模糊、FB-25 回弹失败、FB-31 面板尺寸上限、FB-6 布局导入导出（并入阶段 4 的分享） | 新任务（C / D 组） |
 | 0.5 D122 | 系统文本缩放不是 100% 时内容被裁 | D122 |
 | 0.6 发 0.4.0 正式版 | 插件平台第 3 版、侧边翼、液态玻璃（C135 验收过的部分）一起转正；没验过的项留在 beta 开关后面 | `fuyu-release` |
@@ -106,7 +106,7 @@ last_reviewed: 2026-12-21
 | 1.4 上下文与进度 | B100.4 | 待办进度（`todo_list.rs`）和子代理（`AgentSubagents`）已有；statusline 只读额度，没读上下文 | Claude Code 从 statusline 或 JSONL usage 取上下文占用，Codex 从 rollout token 事件取；卡片加细进度条 | claude-hud | 中 / 低 |
 | 1.5 花费与预算 | B100.5 | 用量环只有额度百分比，没有花费 | ccusage 算法估 5 小时窗口和当天花费（内置可更新的价格表）；日 / 周预算告警复用 `quotaAlerts.ts`；New API、OpenRouter 余额作为额度来源，密钥存凭据库 | ccusage、Atoll | 中 / 低～中 |
 | 1.6 跑完之后 | B100.6 | `agent_status` 里没有 git / gh 检测 | 会话完成时查没推的提交、PR、CI；卡片出「开 PR」「看 CI」，没装 `gh`、非仓库、SSH 会话都不显示；「开 PR」默认只打开网页；查询要节流 | Conductor、Claude 桌面版 | 中 / 中 |
-| 1.7 更多家能作答 | B100.7 | 能在岛上作答的基本只有 Claude Code | 按 [agent-harnesses.md](../research/agent/agent-harnesses.md) 逐家升级，先列各家现状表再按用户量排；Antigravity `PreToolUse` 能回 allow / deny / ask；TRAE 手动确认模式下只能可靠拒绝 | 竞品普遍只有 3 家能答 | 高 / 中～高 |
+| 1.7 更多家能作答 | B100.7 | 能在岛上作答的基本只有 Claude Code | 按 [agent-harnesses.md](../../research/agent/agent-harnesses.md) 逐家升级，先列各家现状表再按用户量排；Antigravity `PreToolUse` 能回 allow / deny / ask；TRAE 手动确认模式下只能可靠拒绝 | 竞品普遍只有 3 家能答 | 高 / 中～高 |
 
 **建议顺序**：
 
@@ -119,7 +119,7 @@ last_reviewed: 2026-12-21
 
 阶段 2 的 MCP `ask_user` 卡片和 1.1、1.2 的卡片应共用一套组件，可以从第 3 周开始一起设计。
 
-**贯穿各项要注意**：岛窗口只加载核心文案，新卡片文案放核心文案里；新的钩子返回格式、localStorage 键、Tauri 命令写进 [contracts.md](contracts.md)；每张新卡片都要有回归页和 mock；新卡片单独成文件，不往快到 400 行的文件里加。
+**贯穿各项要注意**：岛窗口只加载核心文案，新卡片文案放核心文案里；新的钩子返回格式、localStorage 键、Tauri 命令写进 [contracts.md](../contracts.md)；每张新卡片都要有回归页和 mock；新卡片单独成文件，不往快到 400 行的文件里加。
 
 **完成标准**：Claude Code、Codex 两家在 Windows 和 Mac 上走通「计划 → 审批 → 提问 → 完成 → 开 PR」全流程，不碰终端（Codex 计划确认做不了的在 B100.1 写明）；任何情况下审批超时都不会自动允许，有测试守着；回归页覆盖新卡片；出一条宣传短片（D33）。
 
@@ -135,7 +135,7 @@ last_reviewed: 2026-12-21
 | 2.2 命令行与插件 API（C190.2） | `fuyu activity start / update / end` 小命令（随安装包）；插件 `ctx.activities`；文档给 GitHub Actions、`aria2`、`cargo` 三个示例 | WinLand `winisland://notify` |
 | 2.3 浮屿 MCP 服务（C190.3；`ask_user` 拆到 C190.4） | 本机 MCP（stdio + HTTP）：`notify`、`activity`、`add_todo`、`append_note`、`ask_user`（岛上弹确认 / 选项，等用户答完返回）、只读剪贴板（默认关）；插件可注册自己的 MCP 工具。设置里一键写入 Claude Code、Codex、Cursor 的 MCP 配置（复用钩子安装器，卸载只删自己的） | Raycast 2.13、uTools、ZTools 2.3 |
 | 2.4 任意应用通知上岛（C57） | C57：Windows 用现有 `toast_notifications` 监听，用户勾选应用；Mac 评估 boring.notch 的辅助功能读横幅做法 | boring.notch、NotchNook |
-| 2.5 契约 | 新接口、MCP 工具名、事件名写进 [contracts.md](contracts.md)；`local-api.md` 加章节 | AGENTS.md「对外契约」 |
+| 2.5 契约 | 新接口、MCP 工具名、事件名写进 [contracts.md](../contracts.md)；`local-api.md` 加章节 | AGENTS.md「对外契约」 |
 
 **完成标准**：用 `curl` 和 MCP 各跑通一个「带进度 + 按钮」的活动；Claude Code 通过 MCP 让用户在岛上二选一并拿到结果；C57 在 Windows 上默认关、可勾选。
 
@@ -178,7 +178,7 @@ last_reviewed: 2026-12-21
 
 **建议排期**：第 1 周 3.6 + 3.1 骨架；第 2 周 3.2 + 3.4；第 3 周 3.3；3.5 在第 2–4 周单独一条线并行；第 4 周补隐私说明、回归页、两平台实测和「AI 全关时资源占用不变」的对比测量。
 
-**完成标准**：三个入口（快问、划词、统一搜索）在两个平台可用，全部默认关；隐私说明写进 [privacy.md](../privacy.md)；不开任何 AI 功能时内存和 CPU 不变（记进 [idle-usage.md](../investigations/performance/idle-usage.md)）。
+**完成标准**：三个入口（快问、划词、统一搜索）在两个平台可用，全部默认关；隐私说明写进 [privacy.md](../../privacy.md)；不开任何 AI 功能时内存和 CPU 不变（记进 [idle-usage.md](../../investigations/performance/idle-usage.md)）。
 
 **不做**：常驻扫屏、屏幕感知、长期记忆、主动建议、模型自主调用工具、会议全程录音（留到阶段 5 评估）。
 
@@ -188,11 +188,11 @@ last_reviewed: 2026-12-21
 
 | 项 | 内容 | 依据 |
 |---|---|---|
-| 4.1 「动作」格式（E84） | 不写代码的配置文件：一串步骤（打开网址、运行命令、发 HTTP、文本变换、调 AI、调插件命令、写待办），出现在统一搜索、划词动作条、剪贴板 `Ctrl+K`、岛上按钮。市场里轻审核（静态检查 + 人工看一眼），比插件快。方案见 [plugins/actions.md](plugins/actions.md) | Quicker 动作、Alfred Workflows、Raycast 脚本命令 |
+| 4.1 「动作」格式（E84） | 不写代码的配置文件：一串步骤（打开网址、运行命令、发 HTTP、文本变换、调 AI、调插件命令、写待办），出现在统一搜索、划词动作条、剪贴板 `Ctrl+K`、岛上按钮。市场里轻审核（静态检查 + 人工看一眼），比插件快。方案见 [plugins/actions.md](../plugins/actions.md) | Quicker 动作、Alfred Workflows、Raycast 脚本命令 |
 | 4.2 分享与导入 | 布局、主题、动作打包成一个文件或 `fuyu://` 链接，一键导入（回应 FB-6）；主题市场同样走这条路 | 群反馈 |
 | 4.3 插件市场运营 | E60 / E77 收尾；每月精选；「新手友好」任务清单（缺哪些插件、谁来写）；`npm create fuyu-plugin` 加 AI skill 生成草稿，仍走源码构建和审核 | Raycast 冷启动 |
 | 4.4 官方样板 | 把高频小功能（防休眠、Wi‑Fi / 蓝牙开关、文件架转格式和压缩、汇率）做成开源官方插件当样板，而不是内置 | Atoll、NotchNook、Droppy |
-| 4.5 开发者入口 | 英文文档、tauri-cordis 外发帖（[tauri-cordis-outreach.md](plugins/tauri-cordis-outreach.md)）、Discord / Telegram 频道 | |
+| 4.5 开发者入口 | 英文文档、tauri-cordis 外发帖（[tauri-cordis-outreach.md](../plugins/tauri-cordis-outreach.md)）、Discord / Telegram 频道 | |
 
 **完成标准**：市场上第三方插件 + 动作 ≥ 30；至少 3 个来自非项目成员。
 
@@ -223,7 +223,7 @@ last_reviewed: 2026-12-21
 ## 五、贯穿所有阶段
 
 - **质量**：每次发版前测一次闲置 CPU 和内存，退步挡发版；回归页随新卡片同步；崩溃和前端错误日志（D112）每月看一次。
-- **增长**：每个阶段出一条功能短片（D33 起）；按 [promotion-channels.md](../research/product/promotion-channels.md) 发帖；英文 README 同步。重点讲「Windows 也有、免费开源、能在岛上审完」。
+- **增长**：每个阶段出一条功能短片（D33 起）；按 [promotion-channels.md](../../research/product/promotion-channels.md) 发帖；英文 README 同步。重点讲「Windows 也有、免费开源、能在岛上审完」。
 - **可持续**：D114「支持」页（收款方式、打赏名单、签名经费收支）；Apple 账号、商店费用公开记账。不做买断、不锁功能。
 - **社区**：群反馈每周用 `fuxi-fb` 过一遍，高频诉求进当期阶段。
 
@@ -235,7 +235,7 @@ last_reviewed: 2026-12-21
 | 2 | 手机伴侣先做 PWA 还是直接原生 | 先 PWA | 不需要商店审核和推送服务器；用量起来再做原生 |
 | 3 | Apple 开发者账号（99 美元 / 年）现在办吗 | 12 月内办 | Mac 正式版和后面的实时活动都卡在它上面 |
 | 4 | 商业化 | 全免费 + 自愿支持 | 开源免费是对 NotchNook、Vibe Island 最强的差异；授权服务器是别人差评的来源 |
-| 5 | 兼容 uTools / Raycast 插件，还是只做自己的「动作」格式 | 只做自己的动作格式。**已定（2026-11-30）**，方案见 [plugins/actions.md](plugins/actions.md) | 兼容层要跟着别人的 API 变，维护成本高；动作格式更轻、更贴合岛 |
+| 5 | 兼容 uTools / Raycast 插件，还是只做自己的「动作」格式 | 只做自己的动作格式。**已定（2026-11-30）**，方案见 [plugins/actions.md](../plugins/actions.md) | 兼容层要跟着别人的 API 变，维护成本高；动作格式更轻、更贴合岛 |
 
 ## 七、风险
 
@@ -246,4 +246,4 @@ last_reviewed: 2026-12-21
 | 主岛越来越挤 | 新功能先问「能不能放侧边翼 / 做成插件」；主岛页数设上限 |
 | 真机验收跟不上 | 测试全部交给 AI（Mac computer-use、Windows 远程），能脚本化的沉淀成脚本；每阶段开头先清积压 |
 | AI 功能惹反感或耗资源 | 默认关、按次授权、不开不占资源，写进完成标准 |
-| 本机接口和 MCP 被滥用 | 令牌 + 分项授权 + 首次调用确认；插件权限沿用 [plugin-security.md](../research/plugin/plugin-security.md) 的结论 |
+| 本机接口和 MCP 被滥用 | 令牌 + 分项授权 + 首次调用确认；插件权限沿用 [plugin-security.md](../../research/plugin/plugin-security.md) 的结论 |

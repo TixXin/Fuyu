@@ -5,6 +5,8 @@ last_reviewed: 2026-12-08
 
 # 对外契约清单
 
+> 本文只讲正式版 Fuyu（`src/desktop/`）。纯 Rust 新版 Fuyu Next 的契约是代码：插件服务在 `src/fuyu/sdk/contracts/` 和 `src/fuyu/sdk/system/`，标识、更新地址和文件关联在[打包说明](../../src/fuyu/app/packaging/README.md)。
+
 纯重构中下列标识不得改变，规则见根目录 [AGENTS.md](../../AGENTS.md#对外契约不得随意变更)。这份只是索引，内容按主题分在 [contracts/](contracts/) 下，用到哪份读哪份；新增契约时写进对应的分册，都不合适就新建一份并在下面加一行。
 
 找某个标识或条目：`grep -rn '<标识或条目名>' docs/architecture/contracts/`。别处写的「contracts.md 某节」按下面的节和表找文件。条目里的「见上表」「见上面」「见下面」指向的内容不在本分册时，同样按名字搜。

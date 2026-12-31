@@ -1,6 +1,6 @@
 # 插件平台第 3 版：开发计划和进度
 
-> 历史记录（E36 已于 2026-12-14 结项）：第 3 版插件平台已默认开启、第 2 版已下线删除。本文保留各阶段结论、实测与决定索引；后续插件平台与极简主体改造见 [roadmap.md](roadmap.md) 与 [micro-shell-plan.md](../micro-shell-plan.md)，对外开发者文档见 [docs/plugins/README.md](../../plugins/README.md)。
+> 历史记录（E36 已于 2026-12-14 结项）：第 3 版插件平台已默认开启、第 2 版已下线删除。本文保留各阶段结论、实测与决定索引；后续插件平台与极简主体改造见 [roadmap.md](roadmap.md) 与 [micro-shell-plan.md](../history/micro-shell-plan.md)，对外开发者文档见 [docs/plugins/README.md](../../plugins/README.md)。
 
 做第 3 版的会话，开工先读这份。它只记「做到哪了、实测结果、下一步」；做什么和为什么在 [方案](v3-everything-plugin.md)，怎么协作在 [流程](v3-workflow.md)。阶段表、实测数字、验收清单和决定记录分在 [v3-progress/](v3-progress/) 下，用到哪份读哪份，见下面「各节在哪」。
 

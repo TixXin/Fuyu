@@ -5,6 +5,8 @@ last_reviewed: 2026-12-26
 
 # 浮屿设置菜单
 
+> 这是动工前的设计稿。设置窗口已经做好并随 Fuyu Next 发布，代码在 `src/fuyu/app/shell/settings/src/fresh/`，页面和入口以代码为准，东西在哪看[旧设置窗移除](settings-old-window-removal.md)。
+
 [打开离线原型](../../design/settings-next/index.html) · [旧版批注与硬要求](../../investigations/settings/settings-paico-brief.md) · [旧版行为](shell.md) · [外壳分工](shell-framework.md)
 
 先把设置窗口、插件表单和开发工具做通。下文的页面和交互是提案。标了文件和行号的才是本次读到的实现。原型用示例状态，只改内存，不安装、不联网、不读取电脑配置。刷新还原。产品冷启动进首页，原型先展示外观，方便直接看岛。

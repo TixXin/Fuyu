@@ -1,10 +1,10 @@
 # 同类产品全景与浮屿的位置
 
-> 日期：2026-11-27（价格、star 数、版本号都是这天查的）。问题：用户让「全网调研同类产品、开源项目」，给浮屿下一阶段的功能扩展和完善定方向。范围：分四路查——① Mac 刘海岛与 Windows 灵动岛（商业 + 开源，近半年新功能、定价、用户评价）；② AI 编码代理的桌面伴侣、编排工具、手机远程；③ 启动器与效率工具箱（uTools、Quicker、Raycast、PowerToys 等）及插件生态冷启动；④ 桌面 AI 助手和 Windows / macOS 2026 年新系统能力。来源是官网、GitHub releases、更新日志、Hacker News、Product Hunt、少数派、V2EX、linux.do；Reddit 拒绝抓取，凡只从 Reddit 搜索摘要得来的写「未核实」。相关计划：[roadmap-plan.md](../../architecture/roadmap-plan.md)。
+> 日期：2026-11-27（价格、star 数、版本号都是这天查的）。问题：用户让「全网调研同类产品、开源项目」，给浮屿下一阶段的功能扩展和完善定方向。范围：分四路查——① Mac 刘海岛与 Windows 灵动岛（商业 + 开源，近半年新功能、定价、用户评价）；② AI 编码代理的桌面伴侣、编排工具、手机远程；③ 启动器与效率工具箱（uTools、Quicker、Raycast、PowerToys 等）及插件生态冷启动；④ 桌面 AI 助手和 Windows / macOS 2026 年新系统能力。来源是官网、GitHub releases、更新日志、Hacker News、Product Hunt、少数派、V2EX、linux.do；Reddit 拒绝抓取，凡只从 Reddit 搜索摘要得来的写「未核实」。相关计划：[roadmap-plan.md](../../architecture/history/roadmap-plan.md)。
 >
 > 之前的清单式调研不重复：开源灵动岛名单见 [dynamic-island-desktop-projects.md](dynamic-island-desktop-projects.md)，Mac 刘海应用格局见 [macos-notch-apps.md](../macos/macos-notch-apps.md)，eIsland 见 [eisland.md](eisland.md)，剪贴板见 [clipboard-apps.md](../features/clipboard-apps.md)，截图见 [screenshot-tools.md](../features/screenshot-tools.md)，各家代理接入见 [agent-harnesses.md](../agent/agent-harnesses.md)。
 
-> 2026-12-06 更新：文末「不做」里的「常驻扫屏 / 屏幕感知 / 长期记忆」，用户定为「暂不做，满足条件再开」；产品目标也定为「全面」。以 [roadmap-plan.md](../../architecture/roadmap-plan.md) 第二节的「不做清单」为准。
+> 2026-12-06 更新：文末「不做」里的「常驻扫屏 / 屏幕感知 / 长期记忆」，用户定为「暂不做，满足条件再开」；产品目标也定为「全面」。以 [roadmap-plan.md](../../architecture/history/roadmap-plan.md) 第二节的「不做清单」为准。
 
 ## 结论
 

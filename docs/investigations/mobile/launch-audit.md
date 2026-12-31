@@ -1,6 +1,6 @@
 # 手机 App 上线走查（E113.19.2）
 
-2026-12-13 做的。上线标准见 [mobile-app-launch-plan.md](../../architecture/mobile-app-launch-plan.md)，总 issue #2058。
+2026-12-13 做的。上线标准见 [mobile-app-launch-plan.md](../../architecture/history/mobile-app-launch-plan.md)，总 issue #2058。
 
 ## 结论
 

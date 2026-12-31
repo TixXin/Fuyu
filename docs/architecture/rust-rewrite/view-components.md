@@ -1,11 +1,11 @@
 ---
 status: accepted
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-30
 ---
 
 # 界面组件清单：插件能用的 41 个组件
 
-> 状态：2026-12-23 用户已点头，是 [PRD](prd.md) 的细节。只读代码得出，新版没有编译、没有跑过；写「实测」的数字来自以前的两个小样。
+> 状态：2026-12-23 定稿，已照它动工，细节以 `src/fuyu/app/` 的代码为准；里程碑 M0 到 M6 的排期没有照走，见 [PRD「定稿以后变了什么」](prd.md#定稿以后变了什么)。只读代码得出，新版没有编译、没有跑过；写「实测」的数字来自以前的两个小样。
 >
 > 对着 2026-12-23 的 `1493e86c2` 核过。每个功能用哪些组件，看各份细稿最后的接口表；窗口和岛的框架看 [shell-framework.md](shell-framework.md)，系统能力看 [system-capabilities.md](system-capabilities.md)。
 
@@ -273,7 +273,7 @@ AI 会话和待办的行最复杂，各有十来个部件。归成这几块，�
 
 | 里程碑 | 新做的组件 | 合计 |
 |---|---|---|
-| M0 | 只做小样：[十二样](m0-spikes.md)里的第 1 样（界面树画在真岛上）和第 3 样（多屏框选、用 CPU 画标注），见 9.3 | 0 |
+| M0 | 只做小样：[十二样](../history/rust-rewrite-m0-spikes.md)里的第 1 样（界面树画在真岛上）和第 3 样（多屏框选、用 CPU 画标注），见 9.3 | 0 |
 | M1，17 个 | stack、text、time-text、icon、badge、empty、button、toggle、choice、select、slider、input、form、list、tabs、metric、progress | 17 |
 | M2，11 个 | image、textarea、context-menu、popover、toast、image-viewer、markdown、code、diff、screen-pick、image-annotate | 28 |
 | M3，8 个 | grid、table、timeline、chart、calendar-month、timed-text、waveform、preview | 36 |
@@ -306,7 +306,7 @@ M1、M2 都没有设置窗口（M3 才做），插件的设置用同一份声明
 
 别的组件都在 9.1 写的那一步做完整。例外是几个小属性，跟着用它的功能补：9.2 第四列写的那些、`image` 的二维码（M4，手机配对）、`stack` 的自动滚动和它的三个开关（M4，提词器）、`chart` 的热力格（M4，花费）。
 
-- **M0 最先做的是第 1 样。**「真用 GPUI 画插件给的树」还从没测过。不好用，先改 `sdk/view`，不往下铺。怎样算过、过不了怎么办，看 [m0-spikes.md](m0-spikes.md)。
+- **M0 最先做的是第 1 样。**「真用 GPUI 画插件给的树」还从没测过。不好用，先改 `sdk/view`，不往下铺。怎样算过、过不了怎么办，看 [m0-spikes.md](../history/rust-rewrite-m0-spikes.md)。
 - `image-annotate` 最难，M0 小样一过就单独派一个会话做，不等 M1。
 - M3 里谁先要：待办要 `form` 的日期行；日历要 calendar-month、timeline；音乐和歌词要 waveform、timed-text；搜索、截图历史、文件中转、首页组件面板要 grid；设置窗口要 preview、table，插件管理页要 chart。
 - M4 里谁先要：快问要 chat；邮件要 rich-html；日常组件要 canvas；中心图案要 sprite；录屏要 video。额度的「表格」布局用 M3 做好的 table。

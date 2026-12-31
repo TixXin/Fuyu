@@ -1,16 +1,16 @@
 ---
 status: accepted
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-30
 ---
 
 # 插件平台第 4 版：纯 Rust 的万物皆插件（方案）
 
 > **2026-12-26 决定**　Rust 插件和 Node 插件都正式支持，先做基座、设置和插件工具。下文「没有 Node」「只收纯 Rust」和旧插件一律改写的安排作废，见 [Node 插件接入方案](v4-node-plugins.md)。
-> 状态：**2026-12-23 已点头，可以做 M0。** 六件事都定了，你 12-15 定过的两条也有了结论，见[下面](#12-15-定过的两条)。
+> 状态（2026-12-30）：**已实现，Fuyu Next 在用。** 正文是 12-23 的设计稿，标着「建议」「M0 定」的地方以代码和 [SDK 说明](../../../src/fuyu/sdk/GUIDE.md)为准；插件现在能放在哪，看 [v4-everything](v4-everything.md)。
 >
 > 这份只讲插件系统怎么设计。做成什么产品、分几步，看 [PRD](../rust-rewrite/prd.md)；代码放哪，看[目录结构](../rust-rewrite/layout.md)；每个功能怎么拆，看[功能拆分](../rust-rewrite/features.md)。
 >
-> 依据：[调研](../../research/plugin/rust-everything-plugin-systems.md)、[小样实测](../../investigations/plugins/rust-plugin-kernel-spike.md)。现在在用的是[第 3 版](v3-everything-plugin.md)，它跟着旧版浮屿走，不动。
+> 依据：[调研](../../research/plugin/rust-everything-plugin-systems.md)、[小样实测](../../investigations/plugins/rust-plugin-kernel-spike.md)。[第 3 版](v3-everything-plugin.md)跟着旧版浮屿走，不动。
 
 几个词先说明：
 
@@ -53,10 +53,10 @@ last_reviewed: 2026-12-23
 
 | 旧决定 | 出处 | 现在 |
 |---|---|---|
-| 插件后台跑在 Node 里，Node 常驻，首次启动时下载 | 第 3 版决定 4、12、16，[GPUI 版方案](../gpui-shell-plan.md) | 没有 Node |
+| 插件后台跑在 Node 里，Node 常驻，首次启动时下载 | 第 3 版决定 4、12、16，[GPUI 版方案](../history/gpui-shell-plan.md) | 没有 Node |
 | Rust 层不插件化 | 第 3 版决定 4 | 反过来：功能都是 Rust 插件 |
 | 内核用 Cordis | [第 3 版方案](v3-everything-plugin.md)决定 3 | 自己写，概念沿用 |
-| 业务代码从 Rust 改写进 Node | [极简主体计划](../micro-shell-plan.md)决策 4C | 反过来，这一条作废 |
+| 业务代码从 Rust 改写进 Node | [极简主体计划](../history/micro-shell-plan.md)决策 4C | 反过来，这一条作废 |
 | 新旧两版引用同一份内核代码，不拷贝 | GPUI 版方案「一页结论」第 2 条 | 新目录从头写。旧代码当参考，能用的复制过来，不引用 |
 | 没改的旧插件在网页窗口里打开 | GPUI 版方案「已拍板的决定」第 4 条 | 不做，旧插件都要重写 |
 | 设置窗口先留网页版 | 同上，第 1 条 | 新版没有网页，设置也是原生 |
@@ -643,7 +643,7 @@ water-1.0.0.fuyu        （内容是 zip）
 
 ## 怎么做成产品
 
-里程碑、第一次启动、老用户升级、数据导入，都在 [PRD](../rust-rewrite/prd.md)。没把握的先在 M0 试完，一共[十二样](../rust-rewrite/m0-spikes.md)，和插件系统有关的是四样：
+里程碑、第一次启动、老用户升级、数据导入，都在 [PRD](../rust-rewrite/prd.md)。没把握的先在 M0 试完，一共[十二样](../history/rust-rewrite-m0-spikes.md)，和插件系统有关的是四样：
 
 - **第 1 样，界面树真的画在岛上，关掉插件能收干净。** 两份小样从没接在一起：内核小样没有界面，GPUI 小样没有插件。窗口只能在界面线程关，插件的清理却在后台线程跑。
 - **第 6 样，40 个假插件一起开，占多少内存。**

@@ -57,7 +57,7 @@ const shared = [
   { slug: "network", group: "system", title: "联网", summary: "发请求、下载、开本机小服务、WebSocket 和局域网发现。", parts: { rust: [{ from: RUST, at: "联网" }], node: [...own("network-node.md"), ...node("本机小服务和网页钩子", "查看本机监听端口", "WebSocket 与局域网设备发现")] } },
   { slug: "desktop", group: "system", title: "窗口和输入", summary: "别的程序的窗口、选中的文字、粘贴、打字、鼠标热区。", parts: { rust: rust("别的程序的窗口 WindowsV1", "前台程序和焦点控件 AppsV1、AccessibilityV1", "带文件打开，唤起收进托盘的软件", "查看一个程序的信息", "选中的文字 SelectionV1", "粘贴、向指定窗口粘贴和打断 PasteV1", "逐字打字和发按键 KeyboardV1", "鼠标热区 PointerMonitorV1", "全局快捷键 HotkeyV1"), node: node("别的程序的窗口、带文件打开和唤起", "鼠标热区和划词", "打字、按键和向指定窗口粘贴") } },
   { slug: "machine", group: "system", title: "声音和电脑状态", summary: "音量、截图、外设电量、运行程序、锁屏睡眠、处理器和内存。", parts: { rust: rust("音量和声音 AudioV1", "显示器、亮度、截图 ScreenV1", "单个窗口和识别语言", "摄像头麦克风、大写键 DeviceV1", "一直开着的程序 ProcessV1", "睡眠、锁屏、键鼠空闲和电源 PowerV1", "处理器、内存、显卡、网速 SysinfoV1"), node: node("放声音和 Windows N / KN 版", "列出和切换音频输出设备", "单个窗口截图和识别语言", "启动外部程序", "键鼠空闲与锁屏睡眠", "蓝牙外设电量与电池剩余时间") } },
-  { slug: "agents", group: "system", title: "AI 会话", summary: "读会话的实时内容和工具输出，新建会话。", parts: { rust: rust("AI 会话流、工具输出和新建会话"), node: node("带参信号与 AI 会话实时流") } },
+  { slug: "agents", group: "system", title: "AI 会话", summary: "读会话的实时内容和工具输出，新建会话，接入一家新的 AI 代理。", parts: { rust: rust("AI 会话流、工具输出和新建会话", "接一家 AI 代理"), node: node("带参信号与 AI 会话实时流") } },
   { slug: "shared", group: "system", title: "计时、日程和消息", summary: "用浮屿里已有的计时器、番茄钟、倒数日、消息和通知。", parts: { rust: rust("计时、番茄钟、倒数日和世界时钟", "通知和消息"), node: node("计时、番茄钟、倒数日与世界时钟") } },
 
   { slug: "test", group: "tools", title: "写测试", summary: "用假主程序跑插件：点按钮、拨时间、假装联网，不用开浮屿。", parts: { rust: [{ from: RUST, at: "测试" }], node: [{ from: NODE, at: "测试和打包" }] } },

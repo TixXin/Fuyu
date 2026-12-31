@@ -2,7 +2,7 @@
 
 > 日期：2026-12-12。问题：如果浮屿改用 Rust 原生界面，GPUI 和 Slint 选哪个。范围：两边当天的源码、更新日志、问题单、许可证，加上公开的实测和产品。**没有写小样，也没有实测；内存数字都来自别人。** 前情：[GPUI 外壳评估](gpui-desktop.md)、[框架总对比](desktop-frameworks.md)。
 >
-> 2026-12-12 更新：用户已定用 GPUI，实施方案见 [gpui-shell-plan.md](../../architecture/gpui-shell-plan.md)。
+> 2026-12-12 更新：用户已定用 GPUI，实施方案见 [gpui-shell-plan.md](../../architecture/history/gpui-shell-plan.md)。
 >
 > 标注：「已核实」指读过源码或原文，「自述」指作者自己说的，「推断」指由前两者推出来的。
 

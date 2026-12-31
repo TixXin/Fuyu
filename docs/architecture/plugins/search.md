@@ -1,6 +1,6 @@
 # 统一搜索与「搜索来源」接缝
 
-> 日期：2026-11-30，同日按此实现。任务 C191.5（#1339），对应 [路线图](../roadmap-plan.md) 阶段 3.5。和「动作」格式（[actions.md](actions.md)）第四节 `keyword`、第六节 `search` 入口对齐。
+> 日期：2026-11-30，同日按此实现。任务 C191.5（#1339），对应 [路线图](../history/roadmap-plan.md) 阶段 3.5。和「动作」格式（[actions.md](actions.md)）第四节 `keyword`、第六节 `search` 入口对齐。
 
 ## 一、要做什么
 

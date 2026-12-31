@@ -1,6 +1,6 @@
 # 截图第五版：真机验收欠账（C204.1）
 
-2026-12-05，shot-v5-accept 会话。清单来自 [screenshot-v5-plan.md](../../architecture/screenshot-v5-plan.md)「二、验收欠账」，测法按 [ai-manual-test-runbook.md](ai-manual-test-runbook.md)：Windows 测试机经 `ssh winrel` + 计划任务进桌面会话 1，UIA 读写界面、`keybd_event` / `mouse_event` 注入键鼠、GDI 截屏；Mac 用 computer-use。只测已发布的版本，不用主工作区没提交的代码。
+2026-12-05，shot-v5-accept 会话。清单来自 [screenshot-v5-plan.md](../../architecture/history/screenshot-v5-plan.md)「二、验收欠账」，测法按 [ai-manual-test-runbook.md](ai-manual-test-runbook.md)：Windows 测试机经 `ssh winrel` + 计划任务进桌面会话 1，UIA 读写界面、`keybd_event` / `mouse_event` 注入键鼠、GDI 截屏；Mac 用 computer-use。只测已发布的版本，不用主工作区没提交的代码。
 
 ## 环境
 
