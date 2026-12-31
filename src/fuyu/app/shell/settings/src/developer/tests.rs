@@ -191,7 +191,7 @@ async fn the_list_is_steady_and_tells_when_each_was_loaded_last() {
     }
     let before = world.now().local;
     assert_eq!(before.iter().map(|local| local.id.as_str()).collect::<Vec<_>>(), [CLOCK, TIMER]);
-    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    tokio::time::sleep(std::time::Duration::from_secs(1) / 32).await;
     developer.reload(&before[1]).await.unwrap();
     let after = world.now().local;
     assert!(after[1].loaded_at > before[1].loaded_at && after[0].loaded_at == before[0].loaded_at);
