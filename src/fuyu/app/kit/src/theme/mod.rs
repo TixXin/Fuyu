@@ -164,9 +164,7 @@ impl Theme {
             Paint::Picked { light, dark, .. } => Some(self.pick(light, dark)),
         };
         let (accent, base, ink) = (dress.accent.and_then(picked), dress.base.and_then(picked), dress.ink.and_then(picked));
-        if accent.or(base).or(ink).is_none() {
-            return None;
-        }
+        accent.or(base).or(ink)?;
         let mut made = self.clone();
         made.source.accent = accent.or(made.source.accent);
         made.source.ink = ink.or(made.source.ink);
