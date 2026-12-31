@@ -67,6 +67,7 @@ pub struct Card {
     pub part_of: Option<String>,
     pub head_off: bool,
     pub own_look: Option<bool>,
+    pub web_window: bool,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
 }

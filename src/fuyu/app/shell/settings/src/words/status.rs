@@ -303,6 +303,8 @@ macro_rules! with_status_words {
             ShopInstalled: "装好了", "Installed";
             ShopOfficial: "官方", "Official";
             ShopNotes: "这一版改了什么", "What is new";
+            WebWindow: "有网页窗口，开着时会多占内存，从几十 MB 到几百 MB，关掉就还回去", "Has a web page window. While open it uses tens to hundreds of MB more, given back when closed";
+            WebWindowMeasured: "有网页窗口，开着时大约多占 {} MB 内存，关掉就还回去", "Has a web page window. While open it uses about {} MB more, given back when closed";
             OwnLook: "用插件自己的配色", "Use the plugin's own colors";
             OwnLookHelp: "关掉就跟着浮屿的主题走", "Turn off to follow Fuyu's theme";
             Abilities: "这个插件会用到", "What this plugin uses";

@@ -47,6 +47,14 @@ fn on_its_way(good: &Good, lang: Lang) -> Option<AnyElement> {
     })
 }
 
+pub(in crate::fresh) fn web_note(mb: Option<u32>, lang: Lang) -> AnyElement {
+    let words = match mb {
+        Some(mb) => Word::WebWindowMeasured.text(lang).replace("{}", &mb.to_string()).into(),
+        None => Word::WebWindow.shared(lang),
+    };
+    Text::plain("web-window", words).size(Size::S).paint(Tone::Dim).lines(3).into_any_element()
+}
+
 impl FreshSettings {
     pub(in crate::fresh) fn good_notices(good: &Good, lang: Lang) -> Vec<AnyElement> {
         let runtime = (!app_kernel::supports_runtime(good.runtime)).then(|| {
@@ -62,6 +70,7 @@ impl FreshSettings {
             .chain(on_its_way(good, lang))
             .chain(good.moved.map(|moved| hitch(&Hitch::Moved(moved), lang)))
             .chain(barred)
+            .chain(good.web_window.map(|window| web_note(window.mb, lang)))
             .chain(good.hitch.as_ref().filter(|_| good.moved.is_none()).map(|why| hitch(why, lang)))
             .collect()
     }

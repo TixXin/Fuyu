@@ -51,6 +51,7 @@ pub fn good(id: &str, installed: Option<&str>) -> Good {
         size: 700_000,
         needs: Vec::new(),
         part_of: None,
+        web_window: None,
         installed: installed.map(str::to_owned),
         can_update: installed.is_some_and(|version| version != "2.0.0"),
         moved: None,

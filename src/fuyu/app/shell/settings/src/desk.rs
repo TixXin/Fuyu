@@ -225,6 +225,7 @@ fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet
         settings,
         head_off: part_of.as_deref().is_some_and(|head| !on.contains(head)),
         part_of,
+        web_window: manifest.is_some_and(|manifest| manifest.has_web_window()),
         own_look: manifest.filter(|manifest| manifest.has_own_look()).map(|_| !plain.contains(plugin.id.as_ref())),
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),

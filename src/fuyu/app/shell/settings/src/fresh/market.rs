@@ -3,6 +3,8 @@ mod offer;
 mod peek;
 mod shown;
 
+pub(super) use notes::web_note;
+
 use std::{collections::HashSet, sync::Arc};
 
 use serde::{Deserialize, Serialize};

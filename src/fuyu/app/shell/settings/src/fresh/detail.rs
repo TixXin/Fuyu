@@ -13,7 +13,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::{FreshSettings, abilities, body::headed, pages, plugin_trail, plugins::{switch::Switch, views::{Category, say}}};
+use super::{FreshSettings, abilities, body::headed, market::web_note, pages, plugin_trail, plugins::{switch::Switch, views::{Category, say}}};
 use crate::{Card, Good, Word, card_state::{did, state}, spec::said};
 
 const WIDE: f32 = 400.0;
@@ -280,6 +280,7 @@ impl FreshSettings {
             .child(Text::plain("summary", shown.summary(lang)).size(Size::S))
             .children(self.head_link(&shown.id(), shown.part_of(), theme, cx))
             .child(Facts::new(shown.facts(lang)))
+            .children(shown.card.filter(|card| card.web_window && shown.good.is_none_or(|good| good.web_window.is_none())).map(|_| web_note(None, lang)))
             .children(shown.card.and_then(|card| self.plugin_look(card, theme, cx)))
             .children(self.family(&shown.id(), theme, cx))
             .children(notes)
@@ -340,6 +341,7 @@ mod tests {
             size: 100,
             needs: Vec::new(),
             part_of: None,
+            web_window: None,
             installed: Some("1.0.0".into()),
             can_update: true,
             moved: None,
