@@ -12,7 +12,7 @@ use fuyu_system_integration::shell::{Open as ShellOpen, ShellIntegrationV1};
 use fuyu_system_legacy::LegacyV1;
 
 use crate::detect::{
-    AlertKinds, Detected, StartedMode, answered, clearly_in_front, has_seen, parse_key, remember_seen,
+    AlertKind, AlertKinds, Detected, StartedMode, answered, clearly_in_front, has_seen, parse_key, remember_seen,
     seen_token, session_key, session_title,
 };
 use crate::settings::{PreviewEvent, preview_switched_off, sample_detected};
@@ -25,7 +25,7 @@ use crate::stack::{
 };
 use crate::view::build_banner;
 use crate::{
-    Act, AgentNotices, BANNER_SLOT, FRONT_CHECK_MS, TEST_BANNER_SLOT, TIMER_DWELL, TIMER_IDLE,
+    Act, AgentNotices, BANNER_SLOT, DONE_SLOT, FAILED_SLOT, FRONT_CHECK_MS, TEST_BANNER_SLOT, TIMER_DWELL, TIMER_IDLE,
     TIMER_REMIND, TIMER_TEST, old, packs,
 };
 
@@ -65,7 +65,15 @@ pub(crate) fn unseen_in(seen: &[(String, u64)], session: &Session) -> bool {
 }
 
 fn has_card(item: &Detected) -> bool {
-    item.session.carded && item.kind == crate::detect::AlertKind::Waiting
+    item.session.carded && item.kind == AlertKind::Waiting
+}
+
+fn slot_of(kind: AlertKind) -> &'static str {
+    match kind {
+        AlertKind::Waiting => BANNER_SLOT,
+        AlertKind::Failed => FAILED_SLOT,
+        AlertKind::Started | AlertKind::Completed => DONE_SLOT,
+    }
 }
 
 impl AgentNotices {
@@ -287,11 +295,15 @@ impl AgentNotices {
     }
 
     pub(crate) fn sync_banners_and_timers(&mut self, cx: &mut Cx<Act>) {
-        let banner = build_banner(&self.stack, cx, false);
+        let banner = self.stack.first().map(|top| slot_of(top.kind)).zip(build_banner(&self.stack, cx, false));
         if banner != self.shown_banner {
-            match &banner {
-                Some(next) => cx.banner(BANNER_SLOT, next),
-                None => cx.hide_banner(BANNER_SLOT),
+            if let Some((before, _)) = &self.shown_banner
+                && banner.as_ref().is_none_or(|(slot, _)| slot != before)
+            {
+                cx.hide_banner(before);
+            }
+            if let Some((slot, next)) = &banner {
+                cx.banner(slot, next);
             }
             self.shown_banner = banner;
         }

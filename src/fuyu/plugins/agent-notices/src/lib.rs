@@ -36,6 +36,8 @@ use crate::turn::set_or_cancel_timer;
 use crate::view::{jump_message, view_surface};
 
 pub const BANNER_SLOT: &str = "notice";
+pub const DONE_SLOT: &str = "done";
+pub const FAILED_SLOT: &str = "failed";
 pub const TEST_BANNER_SLOT: &str = "test";
 pub const RECENT_PAGE: &str = "recent";
 pub const PREVIEW_PAGE: &str = "preview";
@@ -91,7 +93,7 @@ pub struct AgentNotices {
     #[serde(skip)]
     pub(crate) test_seq: u64,
     #[serde(skip)]
-    pub(crate) shown_banner: Option<Banner>,
+    pub(crate) shown_banner: Option<(&'static str, Banner)>,
     #[serde(skip)]
     pub(crate) shown_test_banner: Option<Banner>,
     #[serde(skip)]
@@ -215,7 +217,7 @@ impl Plugin for AgentNotices {
             set_or_cancel_timer(TIMER_TEST, None, cx);
             return;
         }
-        if id != BANNER_SLOT {
+        if self.shown_banner.as_ref().is_none_or(|(slot, _)| *slot != id) {
             return;
         }
         self.shown_banner = None;
