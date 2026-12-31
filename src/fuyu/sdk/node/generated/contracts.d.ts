@@ -143,6 +143,7 @@ export type IslandWindowsUpdateWindow = { id?: string; title?: string | null; bo
 export type IslandWindowsWindowBounds = { x: number; y: number; width: number; height: number }
 export type IslandWindowsWindowInfo = { id: string; kind: IslandWindowsWindowKind; title: string; bounds: IslandWindowsWindowBounds; topmost: boolean; click_through: boolean; visible: boolean; closed: boolean; hide_from_capture?: boolean }
 export type IslandWindowsWindowKind = "normal" | "popup" | "small" | "taskbar" | "side"
+export type IslandPagePageMessage = { window: string; data: import('../service.js').Json }
 export type IslandDesktopWidget = { instance?: string; widget?: string; configured?: boolean; hide_from_capture_failed?: boolean }
 export type IslandAddWidget = { widget: string }
 export type IslandRemoveWidget = { instance: string }

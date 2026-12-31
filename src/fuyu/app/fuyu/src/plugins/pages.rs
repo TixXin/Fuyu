@@ -41,7 +41,7 @@ pub(super) fn is_dark(cx: &App) -> bool {
     Theme::of(cx).look == Look::Dark
 }
 
-fn opens(url: &str) -> bool {
+pub(super) fn opens(url: &str) -> bool {
     ["https://", "http://", "mailto:"].iter().any(|start| url.starts_with(start))
 }
 
@@ -245,6 +245,9 @@ impl Bridge {
     }
 
     pub(super) fn render_page(&self, at: At, manual: bool, cx: &mut App) {
+        if self.is_web_window(&at) {
+            return;
+        }
         let measured = self.rooms.borrow().get(&at).copied();
         let (width, height) = match at.surface.point {
             Point::Header => (measured.map_or(640, |room| room.0), headers::ROW),

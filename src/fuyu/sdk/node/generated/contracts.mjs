@@ -144,6 +144,7 @@ export default {
   "contracts.island.windows.WindowBounds": ["object",{"x":"i32","y":"i32","width":"u32","height":"u32"}],
   "contracts.island.windows.WindowInfo": ["object",{"id":"String","kind":"contracts.island.windows.WindowKind","title":"String","bounds":"contracts.island.windows.WindowBounds","topmost":"bool","click_through":"bool","visible":"bool","closed":"bool","hide_from_capture?":"bool"}],
   "contracts.island.windows.WindowKind": ["enum",{"normal":null,"popup":null,"small":null,"taskbar":null,"side":null},null],
+  "contracts.island.page.PageMessage": ["object",{"window":"String","data":"json"}],
   "contracts.island.DesktopWidget": ["object",{"instance?":"String","widget?":"String","configured?":"bool","hide_from_capture_failed?":"bool"}],
   "contracts.island.AddWidget": ["object",{"widget":"String"}],
   "contracts.island.RemoveWidget": ["object",{"instance":"String"}],

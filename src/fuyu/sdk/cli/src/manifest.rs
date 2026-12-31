@@ -104,6 +104,7 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
     found.extend(manifest.delivery_problems());
     found.extend(manifest.action_extensions().problems);
     found.extend(manifest.family_problems());
+    found.extend(manifest.page_problems(dir));
     menu::check(manifest, &mut found);
     for command in &manifest.commands {
         for link in &command.opens_links {
