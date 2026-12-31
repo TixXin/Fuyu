@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuyu Next · 收起的岛、浮笺和通知</title>
+<style>
+:root{--bg:#eef0f4;--card:#fff;--text:#1a1d23;--dim:#5f6673;--line:#e3e6ec;--accent:#2f66e0;--soft:#e8eefc}
+@media (prefers-color-scheme:dark){:root{--bg:#101216;--card:#1a1d23;--text:#eceef2;--dim:#9aa2b1;--line:#2a2f38;--accent:#7ba4ff;--soft:#222c42}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:28px 20px 56px}
+h1{margin:0;font-size:23px}
+h2{margin:0 0 4px;font-size:17px}
+h3{margin:0 0 8px;font-size:13px;font-weight:600}
+p{margin:0}
+.sub{color:var(--dim);margin:4px 0 18px;max-width:760px}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:16px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.stage{overflow:hidden}
+.tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+.seg{display:inline-flex;background:var(--bg);border-radius:9px;padding:3px;gap:2px}
+.seg.full{display:flex}
+.seg.full button{flex:1}
+.seg button{border:0;background:transparent;color:var(--dim);font-size:13px;padding:4px 10px;border-radius:7px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.16);font-weight:600}
+.seg button:disabled{opacity:.4;cursor:default}
+.btn{border:1px solid var(--line);background:transparent;border-radius:9px;padding:6px 12px;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.btn svg{width:15px;height:15px}
+.push{margin-left:auto}
+.desk{position:relative;height:350px;overflow:hidden;background:linear-gradient(140deg,#28406f,#6a5a92 55%,#b98078)}
+.desk.light{background:linear-gradient(140deg,#dfe6f3,#f3ece6)}
+.menubar{position:absolute;inset:0 0 auto;height:30px;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-size:12px;color:#fff;background:rgba(0,0,0,.18)}
+.desk.light .menubar{color:#2b2f38;background:rgba(255,255,255,.5)}
+.menubar span+span{margin-left:14px}
+.app{position:absolute;left:7%;right:7%;top:74px;bottom:-20px;border-radius:12px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.16)}
+.desk.light .app{background:rgba(255,255,255,.6)}
+.app::before{content:"";position:absolute;left:14px;top:13px;width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.35);box-shadow:16px 0 rgba(255,255,255,.35),32px 0 rgba(255,255,255,.35)}
+.hang{position:absolute;top:0;left:50%;transform:translateX(-50%) scale(var(--fit,1));transform-origin:top center;z-index:2}
+
+.isle,.banner{--ink:#f8f6f0;--faint:rgba(248,246,240,.68);--veil:rgba(248,246,240,.09);--amber:#ffd166;--red:#ff7a7a;--blue:#74d6ff;--green:#3ae489;font-size:12.5px;line-height:1.35}
+.isle{position:relative;margin:0 auto;background:#030303;color:var(--ink);border-radius:0 0 18px 18px;transition:width .34s cubic-bezier(.2,.9,.25,1),height .34s cubic-bezier(.2,.9,.25,1),box-shadow .3s;cursor:default;user-select:none}
+.isle::before,.isle::after{content:"";position:absolute;top:0;width:10px;height:10px;background:radial-gradient(circle at 0 100%,transparent 9.5px,#030303 10px)}
+.isle::before{right:100%}
+.isle::after{left:100%;transform:scaleX(-1)}
+.isle svg,.banner svg{width:15px;height:15px;flex:none}
+.isle.glow-amber{box-shadow:0 1px 0 1px var(--amber),0 4px 16px rgba(255,209,102,.55)}
+.isle.glow-red{box-shadow:0 1px 0 1px var(--red),0 4px 16px rgba(255,122,122,.55)}
+.isle.glow-blue{box-shadow:0 1px 0 1px var(--blue),0 4px 16px rgba(116,214,255,.5)}
+.bar{position:absolute;inset:0 0 auto;height:36px;overflow:hidden}
+.bar.drop{height:64px}
+.items,.words{position:absolute;left:0;right:0;top:0;height:36px;display:flex;align-items:center;justify-content:center;gap:14px;padding:0 26px;white-space:nowrap;transition:transform .3s cubic-bezier(.2,.9,.25,1),opacity .2s}
+.items.split{justify-content:space-between;padding:0 19px}
+.items.split>div{display:flex;gap:12px}
+.item{display:inline-flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.item svg{color:var(--faint)}
+.words{transform:translateY(100%);opacity:0;gap:7px;font-weight:600}
+.words b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.lined .items{transform:translateY(-100%);opacity:0}
+.lined .words{transform:none;opacity:1}
+.drop .items{transform:none;opacity:1}
+.drop .words{height:26px;top:33px;transform:none;opacity:1;padding:0 14px}
+.mark{position:absolute;right:11px;top:15px;width:7px;height:7px;border-radius:50%;opacity:0;transform:scale(.2);transition:opacity .2s,transform .3s}
+.split-mark{right:5px;top:14px}
+.mark.on{opacity:1;transform:none}
+.t-amber{color:var(--amber)}.t-red{color:var(--red)}.t-blue{color:var(--blue)}.t-green{color:var(--green)}
+.b-amber{background:var(--amber)}.b-red{background:var(--red)}.b-blue{background:var(--blue)}
+
+.body{position:absolute;top:36px;left:0;right:0;bottom:0;overflow:hidden;border-radius:0 0 18px 18px;opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s}
+.body.on{opacity:1;visibility:visible;transition-delay:.08s}
+.track{display:flex;transition:transform .32s cubic-bezier(.2,.9,.25,1)}
+.leaf{flex:none;width:456px;padding:4px 12px 0}
+.grid{display:grid;grid-template-columns:repeat(4,102px);gap:8px;grid-auto-rows:102px}
+.now{display:grid;gap:8px}
+.cell{position:relative;background:var(--veil);border-radius:14px;padding:10px 11px;overflow:hidden;min-width:0}
+.cell .cap{display:flex;align-items:center;gap:5px;color:var(--faint);font-size:11.5px}
+.cell .cap svg{width:13px;height:13px}
+.cell .big{font-size:24px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums;margin-top:9px}
+.cell .small{color:var(--faint);font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lines{margin-top:7px;display:grid;gap:5px}
+.lines div{display:flex;gap:8px;white-space:nowrap;overflow:hidden}
+.lines i{font-style:normal;color:var(--faint);font-variant-numeric:tabular-nums}
+.hours{display:flex;justify-content:space-between;margin-top:10px;text-align:center;font-size:11.5px}
+.hours i{display:block;font-style:normal;color:var(--faint)}
+.hours svg{display:block;margin:4px auto}
+.meter{height:5px;border-radius:3px;background:rgba(248,246,240,.18);margin-top:9px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--blue);border-radius:3px}
+.gauges{display:grid;grid-template-columns:42px 1fr 34px;gap:6px 8px;align-items:center;margin-top:8px;font-size:11.5px}
+.gauges .meter{margin:0}
+.gauges span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+.song{display:flex;gap:10px;align-items:center;height:100%}
+.cover{width:58px;height:58px;border-radius:10px;background:linear-gradient(135deg,#f0a36c,#8a4fa8 60%,#33408c);flex:none}
+.song .keys{display:flex;gap:12px;margin-top:8px}
+.editing .cell{cursor:grab;outline:1px dashed rgba(248,246,240,.4);outline-offset:-1px}
+.cell .tool{position:absolute;top:4px;width:24px;height:24px;border:0;border-radius:50%;background:#3a3a3d;color:#fff;display:grid;place-items:center;padding:0}
+.cell .tool svg{width:13px;height:13px}
+.tool.kill{right:4px}
+.tool.grow{right:32px}
+.dots{position:absolute;left:0;right:0;bottom:1px;height:22px;display:flex;justify-content:center;align-items:center}
+.dots button{border:0;background:none;width:20px;height:22px;padding:0;display:grid;place-items:center}
+.dots button::after{content:"";width:6px;height:6px;border-radius:3px;background:rgba(248,246,240,.34);transition:width .2s,background .2s}
+.dots button[aria-current=true]::after{width:16px;background:var(--ink)}
+.dots button.urgent::after{background:var(--amber)}
+.isle :focus-visible{outline-color:var(--blue)}
+
+.thing{display:flex;align-items:center;gap:10px;background:var(--veil);border-radius:12px;padding:0 10px;min-width:0;height:100%}
+.thing .face{width:28px;height:28px;border-radius:8px;background:rgba(248,246,240,.1);display:grid;place-items:center;flex:none}
+.thing .say{flex:1;min-width:0}
+.thing .say b,.thing .say span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thing .say b{font-weight:600}
+.thing .say span{color:var(--faint);font-size:11.5px}
+.thing.slim{gap:8px}
+.thing.slim .face{width:15px;background:none}
+.more-left{display:grid;place-items:center;color:var(--faint);background:var(--veil);border-radius:12px}
+.act{border:0;border-radius:8px;background:rgba(248,246,240,.14);color:var(--ink);font-size:12px;padding:5px 10px;white-space:nowrap}
+.act:hover{background:rgba(248,246,240,.24)}
+.act.main{background:var(--ink);color:#111}
+.act.bare{padding:5px;display:grid;place-items:center}
+.tag{font-size:11px;color:var(--faint);white-space:nowrap}
+.blank{display:grid;place-content:center;justify-items:center;gap:4px;color:var(--faint);height:100%;text-align:center}
+.banner{position:absolute;top:0;left:50%;width:400px;margin-left:-200px;background:#030303;border-radius:18px;padding:10px;height:68px;color:#f8f6f0;opacity:0;visibility:hidden;transform:translateY(-14px) scale(.96);transition:opacity .2s,transform .3s cubic-bezier(.2,.9,.25,1),visibility .2s;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+.banner.on{opacity:1;visibility:visible;transform:none}
+.banner .thing,.pane .thing{background:none;padding:0 4px}
+.pane{height:64px;padding:2px 10px}
+
+.fire{padding:12px 14px 14px;border-top:1px solid var(--line)}
+.fire .row{display:flex;flex-wrap:wrap;gap:8px}
+.log{margin-top:12px;color:var(--dim);min-height:22px}
+.log b{color:var(--text)}
+.side{padding:16px}
+.block{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.block:last-child{border:0;margin:0;padding:0}
+.hint{font-size:12.5px;color:var(--dim);margin-top:7px}
+.lab{display:block;font-size:12.5px;color:var(--dim);margin:12px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips .btn{padding:4px 9px}
+.route{display:grid;grid-template-columns:1fr 156px;align-items:center;gap:8px;margin:7px 0}
+select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 7px;font-size:13px}
+.check{display:flex;gap:8px;align-items:center;margin-top:11px}
+.check input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+section.more{margin-top:32px}
+section.near{margin-top:22px}
+.left{min-width:0}
+.trio{display:grid;gap:12px;margin-top:12px}
+.trio .card{overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 250px}
+.trio .desk{height:auto;min-height:104px}
+.trio .menubar{padding:0 10px}
+.trio .text{padding:12px 14px 14px}
+.trio .text p{color:var(--dim);margin:2px 0 10px}
+.trio .card.picked{border-color:var(--accent)}
+.asks{margin-top:14px;width:100%;border-collapse:collapse}
+.asks th,.asks td{text-align:left;padding:10px 14px;border-top:1px solid var(--line);vertical-align:top}
+.asks tr:first-child th{border-top:0}
+.asks th{font-size:12.5px;color:var(--dim);font-weight:600}
+.scroll{overflow-x:auto}
+#probe{position:absolute;visibility:hidden;left:-9999px;top:0;white-space:nowrap}
+@media (max-width:980px){.top{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.trio .card{grid-template-columns:minmax(0,1fr)}.desk .menubar div{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;transition-delay:0s!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>收起的岛、浮笺和通知</h1>
+<p class="sub">把鼠标停到岛上看浮笺，滚轮或左右拖动翻页。点下面的按钮，看同一件事在不同设置下出现在哪。这只是预览，应用还没改，内容都是示例。</p>
+
+<div class="top">
+<div class="left">
+<div class="card stage">
+<div class="tools">
+<div class="seg" data-group="screen" aria-label="屏幕"><button data-v="plain">普通屏幕</button><button data-v="notch">刘海屏</button></div>
+<div class="seg" data-group="ground" aria-label="背景"><button data-v="color">深色桌面</button><button data-v="light">浅色桌面</button></div>
+<button class="btn push" id="pin" aria-pressed="false">浮笺一直开着</button>
+</div>
+<div class="desk" id="desk">
+<div class="menubar"><div><span>文件</span><span>编辑</span><span>显示</span></div><div><span>Wi-Fi</span><span>电池</span></div></div>
+<div class="app"></div>
+<div class="hang" id="live"><div class="banner" id="banner" role="status"></div></div>
+</div>
+<div class="fire">
+<h3>让它发生</h3>
+<div class="row" id="events"></div>
+<p class="log" id="log" aria-live="polite"></p>
+</div>
+</div>
+<section class="more near">
+<h2>三种收起方式，同一件事</h2>
+<p class="sub" style="margin-bottom:0">每按一次上面的按钮，三个岛一起反应。先点「会话等你回答」，差别最明显。</p>
+<div class="trio" id="trio"></div>
+</section>
+</div>
+
+<aside class="card side" id="side">
+<div class="block">
+<h3>一键预设</h3>
+<div class="seg full" data-group="preset"><button data-v="quiet">安静</button><button data-v="balanced">平衡</button><button data-v="timely">及时</button></div>
+<p class="hint" id="presetHint"></p>
+</div>
+<div class="block">
+<h3>收起的岛</h3>
+<div class="seg full" data-group="mode"><button data-v="auto">自动</button><button data-v="fixed">固定</button><button data-v="borrow">固定，急事借用</button></div>
+<span class="lab">平时放什么</span>
+<div class="chips" id="fixed"></div>
+<div id="markBox"><span class="lab">有事没处理时</span>
+<div class="seg full" data-group="mark"><button data-v="dot">小色点</button><button data-v="glow">边缘发光</button><button data-v="none">不提示</button></div></div>
+<div id="borrowBox"><span class="lab">借用多久</span>
+<div class="seg full" data-group="borrow"><button data-v="3">3 秒</button><button data-v="5">5 秒</button><button data-v="8">8 秒</button></div></div>
+</div>
+<div class="block">
+<h3>浮笺</h3>
+<div class="seg full" data-group="rows"><button data-v="1">一行格子</button><button data-v="2">两行格子</button></div>
+<p class="hint" id="rowsHint"></p>
+<div class="chips" style="margin-top:10px"><button class="btn" id="edit" aria-pressed="false">编辑布局</button><button class="btn" id="addPage">加一页</button><button class="btn" id="dropPage">删掉这页</button></div>
+<div id="tray" hidden><span class="lab">点一下放进这一页，拖动格子换位置</span><div class="chips" id="widgets"></div></div>
+</div>
+<div class="block">
+<h3>通知去哪</h3>
+<div id="routes"></div>
+<label class="check"><input type="checkbox" id="paused">暂停提醒，什么都不弹</label>
+</div>
+</aside>
+</div>
+
+<section class="more">
+<h2>想请你定的</h2>
+<div class="card scroll" style="margin-top:14px"><table class="asks" style="margin:0">
+<tr><th>问题</th><th>我的建议</th><th>为什么</th></tr>
+<tr><td>新用户默认用哪个预设</td><td>平衡</td><td>岛上内容稳定，要你处理的事也不会漏。老用户保持现在的样子。</td></tr>
+<tr><td>固定时怎么提示有事</td><td>小色点</td><td>位置一直留着，亮不亮都不改变岛的宽度。边缘发光更显眼，但桌面亮时不好看清。</td></tr>
+<tr><td>浮笺多高</td><td>一行格子</td><td>现在约 90，一行约 166，两行约 276。两行已经接近展开面板，留给想多放的人。</td></tr>
+<tr><td>错过的通知怎么消失</td><td>看过就清</td><td>在「现在」页停一下再移开就算看过。等你处理的事不会被清掉。</td></tr>
+</table></div>
+</section>
+</main>
+<div id="probe" class="isle"></div>
+<script>
+const ICONS = {"clock":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>",
+"cloud-sun":"<path d=\"M12 2v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"M20 12h2\"/><path d=\"m19.07 4.93-1.41 1.41\"/><path d=\"M15.947 12.65a4 4 0 0 0-5.925-4.128\"/><path d=\"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z\"/>",
+"memory-stick":"<path d=\"M12 12v-2\"/><path d=\"M12 18v-2\"/><path d=\"M16 12v-2\"/><path d=\"M16 18v-2\"/><path d=\"M2 11h1.5\"/><path d=\"M20 18v-2\"/><path d=\"M20.5 11H22\"/><path d=\"M4 18v-2\"/><path d=\"M8 12v-2\"/><path d=\"M8 18v-2\"/><rect x=\"2\" y=\"6\" width=\"20\" height=\"10\" rx=\"2\"/>",
+"cpu":"<path d=\"M12 20v2\"/><path d=\"M12 2v2\"/><path d=\"M17 20v2\"/><path d=\"M17 2v2\"/><path d=\"M2 12h2\"/><path d=\"M2 17h2\"/><path d=\"M2 7h2\"/><path d=\"M20 12h2\"/><path d=\"M20 17h2\"/><path d=\"M20 7h2\"/><path d=\"M7 20v2\"/><path d=\"M7 2v2\"/><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><rect x=\"8\" y=\"8\" width=\"8\" height=\"8\" rx=\"1\"/>",
+"arrow-down-up":"<path d=\"m3 16 4 4 4-4\"/><path d=\"M7 20V4\"/><path d=\"m21 8-4-4-4 4\"/><path d=\"M17 4v16\"/>",
+"battery-medium":"<path d=\"M10 14v-4\"/><path d=\"M22 14v-4\"/><path d=\"M6 14v-4\"/><rect x=\"2\" y=\"6\" width=\"16\" height=\"12\" rx=\"2\"/>",
+"calendar":"<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/>",
+"hand":"<path d=\"M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2\"/><path d=\"M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2\"/><path d=\"M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8\"/><path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\"/>",
+"shield-alert":"<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"M12 8v4\"/><path d=\"M12 16h.01\"/>",
+"message-circle":"<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\"/>",
+"music":"<path d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>",
+"cloud-rain":"<path d=\"M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242\"/><path d=\"M16 14v6\"/><path d=\"M8 14v6\"/><path d=\"M12 16v6\"/>",
+"alarm-clock":"<circle cx=\"12\" cy=\"13\" r=\"8\"/><path d=\"M12 9v4l2 2\"/><path d=\"M5 3 2 6\"/><path d=\"m22 6-3-3\"/><path d=\"M6.38 18.7 4 21\"/><path d=\"M17.64 18.67 20 21\"/>",
+"x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>",
+"plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>",
+"pause":"<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/>",
+"play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>",
+"skip-forward":"<path d=\"M21 4v16\"/><path d=\"M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z\"/>",
+"skip-back":"<path d=\"M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z\"/><path d=\"M3 20V4\"/>",
+"list-todo":"<path d=\"M13 5h8\"/><path d=\"M13 12h8\"/><path d=\"M13 19h8\"/><path d=\"m3 17 2 2 4-4\"/><rect x=\"3\" y=\"4\" width=\"6\" height=\"6\" rx=\"1\"/>",
+"droplets":"<path d=\"M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z\"/><path d=\"M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97\"/>",
+"scaling":"<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M14 15H9v-5\"/><path d=\"M16 3h5v5\"/><path d=\"M21 3 9 15\"/>",
+"circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>",
+"party-popper":"<path d=\"M5.8 11.3 2 22l10.7-3.79\"/><path d=\"M4 3h.01\"/><path d=\"M22 8h.01\"/><path d=\"M15 2h.01\"/><path d=\"M22 20h.01\"/><path d=\"m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10\"/><path d=\"m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11c-.11.7-.72 1.22-1.43 1.22H17\"/><path d=\"m11 2 .33.82c.34.86-.2 1.82-1.11 1.98C9.52 4.9 9 5.52 9 6.23V7\"/><path d=\"M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z\"/>",
+"activity":"<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\"/>"};
+const icon = (name, tone = '') => `<svg class="${tone}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+const $ = id => document.getElementById(id);
+const LEAF = 456, CELL = 102, GAP = 8, BAR = 36, NOTCH = 190;
+
+const ITEMS = {
+  clock: ['时间', 'clock', () => clock()],
+  weather: ['天气', 'cloud-sun', () => '3°'],
+  memory: ['内存', 'memory-stick', () => '62%'],
+  cpu: ['处理器', 'cpu', () => '18%'],
+  net: ['网速', 'arrow-down-up', () => '1.2 MB/s'],
+  battery: ['电量', 'battery-medium', () => '74%'],
+  agenda: ['下个日程', 'calendar', () => '10:30 周会'],
+};
+const EVENTS = {
+  waiting: { name: '会话等你回答', icon: 'hand', tone: 'amber', rank: 3, title: 'General Greeting', body: 'Claude Code 在等你回答', acts: ['去看看'], stays: true },
+  approval: { name: '请求批准', icon: 'shield-alert', tone: 'red', rank: 4, title: '想运行一条命令', body: 'pnpm build，在 Fuyu 里', acts: ['允许', '拒绝'], stays: true, must: true },
+  message: { name: '新消息', icon: 'message-circle', tone: 'blue', rank: 1, title: '小林', body: '晚上八点还开会吗？', acts: ['打开'] },
+  rain: { name: '快下雨了', icon: 'cloud-rain', tone: 'blue', rank: 1, title: '20 分钟后有雨', body: '大约下到 18:00', acts: [] },
+  timer: { name: '计时器到点', icon: 'alarm-clock', tone: 'amber', rank: 2, title: '番茄钟到点了', body: '专注了 25 分钟', acts: ['休息 5 分钟'], must: true },
+  song: { name: '开始放歌', icon: 'music', tone: 'green', rank: 0, title: '夜航', body: '示例歌手', acts: ['暂停'], stays: true },
+};
+const ROUTES = { banner: '弹横幅', panel: '自动展开', line: '收起的岛上一行', glance: '只进浮笺', none: '不提醒' };
+const MODES = {
+  auto: ['自动', '和现在一样，谁急显示谁，宽度跟着变。'],
+  fixed: ['固定', '只显示你选的，宽度不变。有事只亮一个记号，停上去就能看到。'],
+  borrow: ['固定，急事借用', '平时固定，有事等你时换几秒再换回来，之后留一个记号。'],
+};
+const PRESETS = {
+  quiet: { hint: '岛上固定，事情都进浮笺。批准和计时器照常弹。', mode: 'fixed', routes: { waiting: 'glance', approval: 'banner', message: 'glance', rain: 'glance', timer: 'banner' } },
+  balanced: { hint: '岛上固定，等你的事借用几秒，消息弹横幅。', mode: 'borrow', routes: { waiting: 'line', approval: 'banner', message: 'banner', rain: 'banner', timer: 'banner' } },
+  timely: { hint: '岛上谁急显示谁，消息直接展开。', mode: 'auto', routes: { waiting: 'banner', approval: 'panel', message: 'panel', rain: 'banner', timer: 'banner' } },
+};
+const list = rows => `<div class="lines">${rows.map(([a, b]) => `<div><i>${a}</i>${b}</div>`).join('')}</div>`;
+const cap = (name, words) => `<div class="cap">${icon(name)}${words}</div>`;
+const WIDGETS = {
+  weather: ['天气', 'cloud-sun', 'sm', s => cap('cloud-sun', '天气') + (s === 's' ? '<div class="big">3°</div><div class="small">多云</div>' : `<div class="hours">${[['现在', 'cloud-sun', '3°'], ['15 时', 'cloud-sun', '4°'], ['17 时', 'cloud-rain', '2°'], ['19 时', 'cloud-rain', '1°']].map(([a, b, c]) => `<span><i>${a}</i>${icon(b)}${c}</span>`).join('')}</div>`)],
+  clock: ['时间', 'clock', 's', () => cap('clock', today().split(' ')[1]) + `<div class="big">${clock()}</div><div class="small">${today().split(' ')[0]}</div>`],
+  memory: ['内存', 'memory-stick', 's', () => cap('memory-stick', '内存') + '<div class="big">62%</div><div class="meter"><i style="width:62%"></i></div>'],
+  system: ['系统状态', 'activity', 'm', () => cap('activity', '系统状态') + `<div class="gauges">${[['处理器', 18], ['内存', 62], ['磁盘', 47]].map(([a, b]) => `<span>${a}</span><div class="meter"><i style="width:${b}%"></i></div><span>${b}%</span>`).join('')}</div>`],
+  agenda: ['日程', 'calendar', 'ml', s => cap('calendar', '今天的日程') + list([['10:30', '周会'], ['14:00', '看设计稿'], ['16:00', '取快递'], ['18:30', '和朋友吃饭'], ['22:00', '跨年直播']].slice(0, s === 'l' ? 5 : 2))],
+  todos: ['待办', 'list-todo', 'ml', s => cap('list-todo', '待办') + list([['○', '整理发布说明'], ['○', '回复群反馈'], ['○', '看一眼构建结果'], ['○', '买年货'], ['○', '备份照片']].slice(0, s === 'l' ? 5 : 2))],
+  music: ['正在播放', 'music', 'm', () => `<div class="song"><div class="cover"></div><div><b>夜航</b><div class="small">示例歌手</div><div class="keys">${icon('skip-back')}${icon('pause')}${icon('skip-forward')}</div></div></div>`],
+  water: ['喝水', 'droplets', 's', () => cap('droplets', '喝水') + '<div class="big">5 / 8</div><div class="small">还差 3 杯</div>'],
+  countdown: ['倒数日', 'party-popper', 's', () => cap('party-popper', '春节') + '<div class="big">37 天</div><div class="small">2 月 6 日</div>'],
+};
+
+const S = {
+  screen: 'plain', ground: 'color', mark: 'dot', borrow: 5, rows: 1, paused: false,
+  mode: 'borrow', routes: { ...PRESETS.balanced.routes }, fixed: ['clock', 'weather', 'memory'],
+  pages: [[['weather', 'm'], ['clock', 's'], ['memory', 's']], [['agenda', 'm'], ['todos', 'm']], [['music', 'm'], ['water', 's'], ['countdown', 's']]],
+  page: 1, last: 1, entries: [], queue: [], alert: null, flash: null, open: false, pinned: false, edit: false, seenAt: 0, note: '现在什么事都没有。',
+};
+let serial = 0, alertTimer, flashTimer, hoverTimer, alertHeld = false;
+
+const pad = n => String(n).padStart(2, '0');
+function clock() { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function today() { const d = new Date(); return `${d.getMonth() + 1}月${d.getDate()}日 周${'日一二三四五六'[d.getDay()]}`; }
+const routeOf = src => S.routes[src] === 'line' && S.mode === 'fixed' ? 'glance' : S.routes[src];
+const glanceOn = () => (S.open || S.pinned || S.edit) && !S.alert;
+const sorted = () => [...S.entries].sort((a, b) => EVENTS[b.src].rank - EVENTS[a.src].rank || b.id - a.id);
+const pending = () => sorted().filter(e => e.src !== 'song');
+
+const COLS = { s: 1, m: 2, l: 2 };
+const fitSize = size => size === 'l' && S.rows === 1 ? 'm' : size;
+function pack(items) {
+  const taken = new Set(), placed = [], over = [];
+  items.forEach((item, index) => {
+    const size = fitSize(item[1]), w = COLS[size], h = size === 'l' ? 2 : 1;
+    for (let r = 0; r + h <= S.rows; r++) for (let c = 0; c + w <= 4; c++) {
+      const cells = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push(`${r + y}.${c + x}`);
+      if (cells.some(k => taken.has(k))) continue;
+      cells.forEach(k => taken.add(k));
+      placed.push({ item, index, size, r, c, w, h });
+      return;
+    }
+    over.push(item);
+  });
+  return { placed, over };
+}
+function reflow() {
+  for (let i = 0; i < S.pages.length; i++) {
+    const { placed, over } = pack(S.pages[i]);
+    if (!over.length) continue;
+    S.pages[i] = placed.map(p => p.item);
+    if (S.pages[i + 1]) S.pages[i + 1].unshift(...over); else S.pages.push(over);
+  }
+}
+
+function lineFor(mode) {
+  const flash = S.flash && EVENTS[S.flash];
+  if (mode === 'fixed') return null;
+  if (mode === 'borrow') return flash || null;
+  if (flash) return flash;
+  const top = sorted().find(e => EVENTS[e.src].stays);
+  return top ? EVENTS[top.src] : null;
+}
+function markFor(mode) {
+  const shown = lineFor(mode);
+  const left = pending().filter(e => EVENTS[e.src] !== shown);
+  return left.length ? EVENTS[left[0].src].tone : null;
+}
+function itemsHtml() {
+  const made = S.fixed.map(id => `<span class="item">${icon(ITEMS[id][1])}${ITEMS[id][2]()}</span>`);
+  if (S.screen !== 'notch') return made.join('');
+  const half = Math.ceil(made.length / 2);
+  return `<div>${made.slice(0, half).join('')}</div><div>${made.slice(half).join('')}</div>`;
+}
+function measure(html, gap) {
+  $('probe').innerHTML = `<div style="display:inline-flex;gap:${gap}px;font-weight:inherit">${html}</div>`;
+  return Math.ceil($('probe').firstChild.getBoundingClientRect().width);
+}
+const wordsHtml = event => event ? `${icon(event.icon, 't-' + event.tone)}<b class="t-${event.tone}">${event.title}</b>` : '';
+
+class Isle {
+  constructor(host) {
+    this.root = document.createElement('div');
+    this.root.className = 'isle';
+    this.root.innerHTML = '<div class="bar"><div class="items"></div><div class="words"></div><i class="mark"></i></div><div class="body"></div>';
+    host.append(this.root);
+    [this.bar, this.items, this.words, this.mark, this.body] = ['.bar', '.items', '.words', '.mark', '.body'].map(q => this.root.querySelector(q));
+  }
+  draw(mode, face) {
+    const notch = S.screen === 'notch', line = lineFor(mode), html = itemsHtml();
+    if (this.items.innerHTML !== html) this.items.innerHTML = html;
+    if (line) this.words.innerHTML = wordsHtml(line);
+    this.items.classList.toggle('split', notch);
+    this.root.classList.toggle('lined', !!line && !notch);
+    this.bar.classList.toggle('drop', !!line && notch);
+    this.words.style.display = notch && !line ? 'none' : '';
+    let width, height = BAR;
+    if (notch) {
+      const half = Math.ceil(S.fixed.length / 2);
+      const side = ids => ids.length ? measure(ids.map(id => `<span class="item">${icon(ITEMS[id][1])}${ITEMS[id][2]()}</span>`).join(''), 12) : 0;
+      width = NOTCH + 2 * (Math.max(side(S.fixed.slice(0, half)), side(S.fixed.slice(half)), 24) + 31);
+      if (line) height += 26;
+    } else {
+      const own = measure(html, 14) + 52;
+      width = mode === 'auto' ? (line ? Math.min(340, measure(wordsHtml(line), 7) + 66) : Math.max(120, own)) : Math.max(mode === 'borrow' ? 230 : 130, own);
+    }
+    const tone = markFor(mode), dot = tone && S.mark === 'dot';
+    this.mark.className = `mark${dot ? ' on' : ''}${notch ? ' split-mark' : ''} b-${tone || 'blue'}`;
+    this.root.classList.remove('glow-amber', 'glow-red', 'glow-blue');
+    if (tone && S.mark === 'glow') this.root.classList.add('glow-' + tone);
+    if (face) { width = Math.max(width, face.width); height = BAR + face.height; }
+    this.root.style.width = width + 'px';
+    this.root.style.height = height + 'px';
+    this.height = height;
+  }
+}
+
+function thing(entry, most, slim = false) {
+  const event = EVENTS[entry.src];
+  const acts = event.acts.slice(0, most).map((label, i) => `<button class="act${i === 0 && event.must ? ' main' : ''}" data-act="${label}" data-id="${entry.id}">${label}</button>`).join('');
+  const close = event.stays || (slim && event.acts.length) ? '' : `<button class="act bare" data-act="关掉" data-id="${entry.id}" aria-label="关掉">${icon('x')}</button>`;
+  return `<div class="thing${slim ? ' slim' : ''}"><div class="face">${icon(event.icon, 't-' + event.tone)}</div><div class="say"><b>${event.title}</b><span>${event.body}</span></div>${entry.missed && !slim ? '<span class="tag">刚才</span>' : ''}${acts}${close}</div>`;
+}
+function nowHtml(height) {
+  const all = sorted();
+  if (!all.length) return `<div class="blank" style="height:${height}px">${icon('circle-check')}现在没有事</div>`;
+  const slots = S.rows * 2, wide = all.length <= slots;
+  const size = e => wide || e.src === 'approval' ? 2 : 1;
+  const total = all.reduce((sum, e) => sum + size(e), 0), shown = [];
+  let used = 0;
+  for (const e of all) {
+    if (total > slots * 2 && used + size(e) > slots * 2 - 1) break;
+    used += size(e);
+    shown.push(e);
+  }
+  const left = all.length - shown.length, rows = Math.min(slots, Math.ceil((used + (left ? 1 : 0)) / 2));
+  const row = Math.min(64, (height - GAP * (rows - 1)) / rows);
+  const cards = shown.map(e => `<div style="grid-column:span ${size(e)};min-width:0">${thing(e, size(e), size(e) === 1)}</div>`).join('');
+  return `<div class="now" style="height:${height}px;align-content:center;grid-template-columns:1fr 1fr;grid-auto-rows:${row}px">${cards}${left ? `<div class="more-left">还有 ${left} 件</div>` : ''}</div>`;
+}
+function pageHtml(items, at) {
+  const cells = pack(items).placed.map(({ item, index, size, r, c, w, h }) => {
+    const [name, , sizes, draw] = WIDGETS[item[0]];
+    const canGrow = sizes.length > 1 && !(sizes === 'ml' && S.rows === 1);
+    const tools = S.edit ? `${canGrow ? `<button class="tool grow" data-grow="${index}" aria-label="换大小：${name}">${icon('scaling')}</button>` : ''}<button class="tool kill" data-kill="${index}" aria-label="移走：${name}">${icon('x')}</button>` : '';
+    return `<div class="cell" data-cell="${index}" draggable="${S.edit}" style="grid-area:${r + 1}/${c + 1}/span ${h}/span ${w}">${draw(size)}${tools}</div>`;
+  });
+  const empty = `<div class="blank" style="grid-column:1/-1">这一页还空着<br>点「编辑布局」放东西进来</div>`;
+  return `<div class="grid" data-page="${at}">${cells.join('') || empty}</div>`;
+}
+
+const live = new Isle($('live'));
+live.root.tabIndex = 0;
+live.root.setAttribute('role', 'group');
+live.root.setAttribute('aria-label', '岛，按回车看浮笺');
+live.body.innerHTML = '<div class="track"></div><div class="pane"></div><div class="dots"></div>';
+const [track, pane, dots] = live.body.children;
+$('live').append($('banner'));
+
+const trio = Object.entries(MODES).map(([mode, [name, words]]) => {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<div class="desk"><div class="menubar"><span>文件</span><span>电池</span></div><div class="hang"></div></div><div class="text"><h3 style="margin:0">${name}</h3><p>${words}</p><button class="btn">用这种</button></div>`;
+  card.querySelector('.btn').onclick = () => { S.mode = mode; render(); };
+  $('trio').append(card);
+  return { mode, card, isle: new Isle(card.querySelector('.hang')) };
+});
+
+const put = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
+const pressed = (el, on) => el.setAttribute('aria-pressed', String(on));
+const presetNow = () => Object.keys(PRESETS).find(k => PRESETS[k].mode === S.mode && Object.entries(PRESETS[k].routes).every(([a, b]) => S.routes[a] === b));
+
+function render() {
+  const area = S.rows * CELL + (S.rows - 1) * GAP;
+  const on = glanceOn(), panel = S.alert?.kind === 'panel';
+  S.page = Math.max(0, Math.min(S.page, S.pages.length));
+  if (!panel) put(track, `<div class="leaf">${nowHtml(area)}</div>` + S.pages.map((items, i) => `<div class="leaf">${pageHtml(items, i)}</div>`).join(''));
+  [...track.children].forEach((leaf, i) => { leaf.inert = i !== S.page; });
+  track.style.transform = `translateX(${-S.page * LEAF}px)`;
+  track.style.display = dots.style.display = panel ? 'none' : '';
+  pane.style.display = panel ? '' : 'none';
+  if (panel) put(pane, thing(S.alert, 2));
+  put(dots, ['现在', ...S.pages.map((_, i) => `第 ${i + 1} 页`)].map((name, i) => `<button data-to="${i}" aria-label="${name}"${i === S.page ? ' aria-current="true"' : ''}${i === 0 && pending().length && S.page !== 0 ? ' class="urgent"' : ''}></button>`).join(''));
+  live.body.classList.toggle('on', on || panel);
+  live.body.classList.toggle('editing', S.edit);
+  live.draw(S.mode, panel ? { width: 400, height: 72 } : on ? { width: LEAF, height: area + 28 } : null);
+  if (on || panel) { live.root.classList.remove('lined'); live.mark.classList.remove('on'); live.bar.classList.remove('drop'); if (S.screen === 'notch') live.words.style.display = 'none'; }
+  const banner = S.alert?.kind === 'banner';
+  if (banner) put($('banner'), thing(S.alert, 2));
+  $('banner').classList.toggle('on', banner);
+  $('banner').style.top = live.height + 8 + 'px';
+  trio.forEach(({ mode, card, isle }) => {
+    isle.draw(mode);
+    card.classList.toggle('picked', S.mode === mode);
+    const button = card.querySelector('.btn');
+    pressed(button, S.mode === mode);
+    button.textContent = S.mode === mode ? '正在用' : '用这种';
+  });
+  const values = { screen: S.screen, ground: S.ground, mode: S.mode, mark: S.mark, borrow: S.borrow, rows: S.rows, preset: presetNow() };
+  document.querySelectorAll('.seg button').forEach(b => pressed(b, String(values[b.parentNode.dataset.group]) === b.dataset.v));
+  document.querySelectorAll('.desk').forEach(d => d.classList.toggle('light', S.ground === 'light'));
+  $('presetHint').textContent = presetNow() ? PRESETS[presetNow()].hint : '已经改成你自己的搭配。';
+  $('rowsHint').textContent = `打开时高 ${BAR + area + 28}，现在的浮笺约 90。`;
+  $('borrowBox').hidden = S.mode !== 'borrow';
+  $('tray').hidden = !S.edit;
+  $('edit').textContent = S.edit ? '编辑好了' : '编辑布局';
+  pressed($('edit'), S.edit);
+  pressed($('pin'), S.pinned);
+  $('dropPage').disabled = S.pages.length < 2 || S.page === 0;
+  $('paused').checked = S.paused;
+  document.querySelectorAll('#fixed .btn').forEach(b => pressed(b, S.fixed.includes(b.dataset.id)));
+  document.querySelectorAll('#routes select').forEach(s => { s.querySelector('[value=line]')?.toggleAttribute('disabled', S.mode === 'fixed'); s.value = routeOf(s.dataset.src); });
+  const playing = S.entries.some(e => e.src === 'song');
+  $('events').querySelector('[data-src=song] span').textContent = playing ? '停止放歌' : '开始放歌';
+  $('log').innerHTML = S.note;
+}
+
+const say = (name, words) => { S.note = `<b>${name}</b>：${words}`; };
+function add(src, missed) {
+  if (EVENTS[src].stays) S.entries = S.entries.filter(e => e.src !== src);
+  S.entries.push({ id: ++serial, src, missed });
+}
+function flash(src) {
+  clearTimeout(flashTimer);
+  S.flash = src;
+  flashTimer = setTimeout(() => { S.flash = null; render(); }, S.borrow * 1000);
+}
+function nextAlert() {
+  clearTimeout(alertTimer);
+  S.alert = S.queue.shift() || null;
+  if (S.alert) waitAlert();
+}
+function waitAlert() {
+  clearTimeout(alertTimer);
+  const current = S.alert;
+  if (!current || current.src === 'approval' || alertHeld) return;
+  alertTimer = setTimeout(() => {
+    const event = EVENTS[current.src];
+    if (!event.stays) add(current.src, true);
+    say(event.name, '没点它，已收进浮笺第一页「现在」。');
+    nextAlert();
+    render();
+  }, current.kind === 'panel' ? 8000 : 6000);
+}
+function fire(src) {
+  const event = EVENTS[src];
+  if (src === 'song') {
+    if (S.entries.some(e => e.src === 'song')) { S.entries = S.entries.filter(e => e.src !== 'song'); say('停止放歌', '从浮笺里拿掉。'); }
+    else { add('song'); say(event.name, S.mode === 'auto' ? '不算通知。岛上那行没别的事时显示歌名，浮笺「现在」里也有。' : '不算通知，不动收起的岛，只在浮笺「现在」里出现。'); }
+    return render();
+  }
+  const route = S.paused ? 'glance' : routeOf(src);
+  if (route === 'none') { say(event.name, '设成了不提醒，只在插件自己的页面里看得到。'); return render(); }
+  if (glanceOn()) {
+    add(src, !event.stays);
+    S.page = 0;
+    say(event.name, '浮笺正开着，直接翻到「现在」，不再另外弹。');
+    return render();
+  }
+  if (event.stays) add(src);
+  if (!S.paused && (route === 'line' || event.stays)) flash(src);
+  if (route === 'banner' || route === 'panel') {
+    if (!(S.alert?.src === src || S.queue.some(q => q.src === src))) S.queue.push({ id: S.entries.find(e => e.src === src)?.id ?? ++serial, src, kind: route });
+    say(event.name, src === 'approval' ? `${ROUTES[route]}，一直留到你回答。` : `${ROUTES[route]}。不管它，过几秒会收进浮笺「现在」。`);
+    if (!S.alert) nextAlert();
+  } else {
+    if (!event.stays) add(src, true);
+    const mark = S.mark === 'none' ? '岛上不提示' : S.mark === 'dot' ? '岛上亮小色点' : '岛的边缘发光';
+    say(event.name, S.paused ? `提醒暂停中，只进浮笺「现在」，${mark}。` : route === 'line' ? `在岛上显示${S.mode === 'borrow' ? ` ${S.borrow} 秒再换回来` : '一行'}，同时进浮笺「现在」。` : `只进浮笺「现在」。${S.mode === 'auto' && event.stays ? '自动方式下岛上那行也会显示。' : mark + '。'}`);
+  }
+  render();
+}
+function answer(id, label) {
+  const at = S.alert?.id === id ? S.alert : S.entries.find(e => e.id === id);
+  if (!at) return;
+  S.entries = S.entries.filter(e => e.id !== id);
+  if (S.flash === at.src) S.flash = null;
+  if (S.alert?.id === id) { alertHeld = false; nextAlert(); }
+  say(EVENTS[at.src].name, `你点了「${label}」，处理完就从所有地方消失。`);
+  render();
+}
+
+function openGlance() {
+  if (S.alert || S.open) return;
+  S.open = true;
+  if (!S.pinned && !S.edit) S.page = pending().length ? 0 : S.last;
+  S.seenAt = S.page === 0 ? Date.now() : 0;
+  render();
+}
+function closeGlance() {
+  if (!S.open) return;
+  S.open = false;
+  if (S.seenAt && Date.now() - S.seenAt > 800 && !S.pinned && S.entries.some(e => e.missed)) {
+    S.entries = S.entries.filter(e => !e.missed);
+    S.note = '错过的通知看过了，已经清掉。';
+  }
+  render();
+}
+function turn(to) {
+  const next = Math.max(0, Math.min(S.pages.length, to));
+  if (next === S.page) return;
+  if (S.page === 0 && Date.now() - S.seenAt < 800) S.seenAt = 0;
+  S.page = next;
+  if (next) S.last = next; else S.seenAt = Date.now();
+  render();
+}
+
+live.root.addEventListener('mouseenter', () => { clearTimeout(hoverTimer); hoverTimer = setTimeout(openGlance, 120); });
+live.root.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); hoverTimer = setTimeout(closeGlance, 260); });
+live.root.addEventListener('keydown', e => {
+  if (e.target !== live.root && !(e.key === 'Escape' || e.key.startsWith('Arrow'))) return;
+  if (e.key === 'Enter') openGlance();
+  else if (e.key === 'Escape') closeGlance();
+  else if (glanceOn() && e.key === 'ArrowRight') turn(S.page + 1);
+  else if (glanceOn() && e.key === 'ArrowLeft') turn(S.page - 1);
+  else return;
+  e.preventDefault();
+});
+let wheelAt = 0;
+live.root.addEventListener('wheel', e => {
+  if (!glanceOn()) return;
+  e.preventDefault();
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (Math.abs(delta) < 4 || Date.now() - wheelAt < 260) return;
+  wheelAt = Date.now();
+  turn(S.page + Math.sign(delta));
+}, { passive: false });
+let swipe = null;
+live.root.addEventListener('pointerdown', e => { swipe = S.edit || e.target.closest('button') ? null : e.clientX; });
+addEventListener('pointerup', e => { if (swipe !== null && glanceOn() && Math.abs(e.clientX - swipe) > 40) turn(S.page + (e.clientX < swipe ? 1 : -1)); swipe = null; });
+
+$('live').addEventListener('click', e => {
+  const button = e.target.closest('button');
+  if (!button) { if (e.target.closest('.isle')) openGlance(); return; }
+  const { act, id, to, kill, grow } = button.dataset, items = S.pages[S.page - 1];
+  if (act) answer(Number(id), act);
+  else if (to !== undefined) turn(Number(to));
+  else if (kill !== undefined) { items.splice(Number(kill), 1); render(); }
+  else if (grow !== undefined) {
+    const item = items[Number(grow)], sizes = WIDGETS[item[0]][2], next = sizes[(sizes.indexOf(item[1]) + 1) % sizes.length];
+    const before = item[1];
+    item[1] = next;
+    if (pack(items).over.length) { item[1] = before; S.note = '这一页放不下更大的了，先移走一个。'; }
+    render();
+  }
+});
+[$('banner'), live.root].forEach(el => {
+  el.addEventListener('mouseenter', () => { alertHeld = true; clearTimeout(alertTimer); });
+  el.addEventListener('mouseleave', () => { alertHeld = false; waitAlert(); });
+});
+let dragged = null;
+track.addEventListener('dragstart', e => { const cell = e.target.closest('.cell'); dragged = S.edit && cell ? Number(cell.dataset.cell) : null; e.dataTransfer.setData('text/plain', 'cell'); });
+track.addEventListener('dragover', e => { if (dragged !== null) e.preventDefault(); });
+track.addEventListener('drop', e => {
+  e.preventDefault();
+  const cell = e.target.closest('.cell');
+  if (dragged === null || !cell) return;
+  const items = S.pages[S.page - 1], [moved] = items.splice(dragged, 1);
+  items.splice(Number(cell.dataset.cell), 0, moved);
+  dragged = null;
+  reflow();
+  render();
+});
+
+document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
+  const value = e.target.closest('button')?.dataset.v, group = seg.dataset.group;
+  if (!value) return;
+  if (group === 'preset') { S.mode = PRESETS[value].mode; S.routes = { ...PRESETS[value].routes }; }
+  else S[group] = group === 'rows' || group === 'borrow' ? Number(value) : value;
+  if (group === 'rows') reflow();
+  render();
+}));
+$('events').innerHTML = Object.entries(EVENTS).map(([src, e]) => `<button class="btn" data-src="${src}">${icon(e.icon)}<span>${e.name}</span></button>`).join('') + '<button class="btn" id="clear">全部清空</button>';
+$('events').addEventListener('click', e => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  if (button.id === 'clear') { clearTimeout(alertTimer); Object.assign(S, { entries: [], queue: [], alert: null, flash: null, note: '现在什么事都没有。' }); render(); }
+  else fire(button.dataset.src);
+});
+$('fixed').innerHTML = Object.entries(ITEMS).map(([id, [name]]) => `<button class="btn" data-id="${id}">${name}</button>`).join('');
+$('fixed').addEventListener('click', e => {
+  const id = e.target.closest('button')?.dataset.id;
+  if (!id) return;
+  if (S.fixed.includes(id)) { if (S.fixed.length > 1) S.fixed = S.fixed.filter(x => x !== id); }
+  else if (S.fixed.length < 4) S.fixed = [...S.fixed, id];
+  else S.note = '最多放四样，再多就挡住菜单栏了。';
+  render();
+});
+$('routes').innerHTML = Object.entries(EVENTS).filter(([src]) => src !== 'song').map(([src, e]) => `<label class="route"><span>${e.name}</span><select data-src="${src}">${Object.entries(ROUTES).filter(([k]) => !e.must || k === 'banner' || k === 'panel').map(([k, name]) => `<option value="${k}">${name}</option>`).join('')}</select></label>`).join('') + '<p class="hint">批准和计时器只能选弹横幅或自动展开，免得漏掉。</p>';
+$('routes').addEventListener('change', e => { S.routes[e.target.dataset.src] = e.target.value; render(); });
+$('paused').onchange = e => { S.paused = e.target.checked; render(); };
+$('pin').onclick = () => { S.pinned = !S.pinned; render(); };
+$('edit').onclick = () => { S.edit = !S.edit; if (S.edit) { S.page = S.page || S.last; S.alert = null; S.queue = []; clearTimeout(alertTimer); } render(); };
+$('addPage').onclick = () => { S.pages.push([]); S.page = S.last = S.pages.length; S.edit = true; S.alert = null; render(); };
+$('dropPage').onclick = () => { S.pages.splice(S.page - 1, 1); S.page = S.last = Math.max(1, S.page - 1); render(); };
+$('widgets').innerHTML = Object.entries(WIDGETS).map(([id, [name, mark]]) => `<button class="btn" data-id="${id}">${icon(mark)}${name}</button>`).join('');
+$('widgets').addEventListener('click', e => {
+  const id = e.target.closest('button')?.dataset.id;
+  if (!id) return;
+  if (S.page === 0) { S.note = '第一页「现在」是自动排的，翻到后面的页再放。'; return render(); }
+  const items = S.pages[S.page - 1], made = [id, WIDGETS[id][2][0]];
+  if (pack([...items, made]).over.length) S.note = '这一页放满了。点「加一页」，或先移走一个。';
+  else items.push(made);
+  render();
+});
+const fit = () => document.querySelectorAll('.hang').forEach(el => el.style.setProperty('--fit', Math.min(1, el.parentNode.clientWidth / 480)));
+addEventListener('resize', fit);
+setInterval(render, 15000);
+fit();
+render();
+</script>
+</body>
+</html>

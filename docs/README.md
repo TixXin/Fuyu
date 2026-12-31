@@ -14,7 +14,7 @@
 | 插件 | 第 3 版：[写插件](plugins/README.md)、[平台设计](architecture/plugins/v3-progress.md) | 第 4 版：[写插件](plugins/next/README.md)、[能放在哪](architecture/plugins/v4-everything.md) |
 | 发布说明 | `releases/v<版本>.md` | `releases/next/v<版本>.md` |
 
-`features/`、`design/`、`architecture/contracts/`、`architecture/data-storage.md` 和 `architecture/platforms.md` 讲的都是 Fuyu。例外都在 `design/` 里：[岛的锁定](design/island-lock.md)、[版本更新和关于页](design/updates-and-about.md)、`design/plugins-next/` 和 `design/settings-next/` 是 Fuyu Next 的。
+`features/`、`design/`、`architecture/contracts/`、`architecture/data-storage.md` 和 `architecture/platforms.md` 讲的都是 Fuyu。例外都在 `design/` 里：[岛的锁定](design/island-lock.md)、[版本更新和关于页](design/updates-and-about.md)、`design/plugins-next/`、`design/settings-next/` 和 `design/island-notices/` 是 Fuyu Next 的。
 
 ## 目录
 
