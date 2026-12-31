@@ -38,6 +38,8 @@ pub const PAGE: &str = "main";
 pub const WINDOW: &str = "window";
 pub const HEADER: &str = "button";
 pub const PEEK: &str = "peek";
+pub const RESULT: &str = "result";
+const POINTER: &str = "pointer";
 const SERVICES: &str = "@fuyu/ai-services";
 const JUST_OPENED_MS: u64 = 500;
 
@@ -322,7 +324,7 @@ impl Plugin for Translation {
     }
 
     fn banner_closed(&mut self, id: &str, why: Closed, _cx: &mut Cx<Act>) {
-        if id == PEEK && why != Closed::Withdrawn {
+        if matches!(id, PEEK | RESULT) && why != Closed::Withdrawn {
             self.peek.shown = false;
         }
     }

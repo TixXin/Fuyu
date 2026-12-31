@@ -1,5 +1,5 @@
 use fuyu_contracts_clipboard::Kind;
-use fuyu_plugin::view::{IconSource, Tone, Trail};
+use fuyu_plugin::view::{Banner, IconSource, Tone, Trail};
 use fuyu_plugin::Cx;
 use fuyu_system_input::paste::Pasted;
 
@@ -11,10 +11,27 @@ use crate::{Act, CARD};
 const CARD_BYTES: usize = 120;
 const BLOCKED_SECONDS: u32 = 8;
 
-fn show(text: String, tone: Tone, seconds: u32, cx: &mut Cx<Act>) {
+pub fn hide(cx: &mut Cx<Act>) {
+    cx.hide_trail(CARD);
+    cx.hide_banner(CARD);
+}
+
+fn show(book: &Book, text: String, tone: Tone, seconds: u32, cx: &mut Cx<Act>) {
     if seconds == 0 {
         return;
     }
+    if book.rules.card_by_pointer {
+        let banner = Banner::new()
+            .with_icon(Some(IconSource::Name("clipboard".to_owned())))
+            .with_title(text)
+            .with_tone(tone)
+            .with_ttl_ms(u64::from(seconds) * 1000)
+            .with_near_pointer(true);
+        cx.hide_trail(CARD);
+        cx.banner(CARD, &banner);
+        return;
+    }
+    cx.hide_banner(CARD);
     let trail = Trail::new()
         .with_icon(Some(IconSource::Name("clipboard".to_owned())))
         .with_text(text)
@@ -27,7 +44,7 @@ fn show(text: String, tone: Tone, seconds: u32, cx: &mut Cx<Act>) {
 pub fn recorded(book: &Book, id: &str, cx: &mut Cx<Act>) {
     let preview = book.find(id).map(|item| head(&item.preview, CARD_BYTES).to_owned()).unwrap_or_default();
     let shown = if book.rules.card_content { preview } else { cx.t("card.copiedOne").to_owned() };
-    show(shown, Tone::default(), book.rules.card_seconds, cx);
+    show(book, shown, Tone::default(), book.rules.card_seconds, cx);
 }
 
 fn words(item: &Item, pasted: bool, content: bool, cx: &Cx<Act>) -> String {
@@ -71,10 +88,10 @@ pub fn copied(book: &Book, put: &Put, cx: &mut Cx<Act>) {
         _ => Some("card.failed"),
     };
     match blocked {
-        Some(key) => show(cx.t(key).to_owned(), Tone::Warn, seconds.max(BLOCKED_SECONDS), cx),
+        Some(key) => show(book, cx.t(key).to_owned(), Tone::Warn, seconds.max(BLOCKED_SECONDS), cx),
         None => {
             let pasted = matches!(put.pasted, Some(Ok(Pasted::Sent)));
-            show(words(item, pasted, book.rules.card_content, cx), Tone::default(), seconds, cx);
+            show(book, words(item, pasted, book.rules.card_content, cx), Tone::default(), seconds, cx);
         }
     }
 }

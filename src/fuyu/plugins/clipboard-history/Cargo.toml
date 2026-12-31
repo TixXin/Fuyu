@@ -40,6 +40,7 @@ points = [
   { kind = "island.page/v2", id = "main", title = { zh = "剪贴板", en = "Clipboard" }, height = 420 },
   { kind = "plugin-window/v1", id = "popup", title = { zh = "剪贴板历史", en = "Clipboard history" }, window = "popup", at_setting = "popupPosition" },
   { kind = "island.collapsed/v2", id = "copied", title = { zh = "刚复制的", en = "Just copied" } },
+  { kind = "island.banner/v2", id = "copied", title = { zh = "鼠标旁边的复制提示", en = "Copied, by the pointer" } },
   { kind = "widget/v2", id = "recent", title = { zh = "最近复制的", en = "Recently copied" }, sizes = ["m", "l"] },
 ]
 commands = [
@@ -93,13 +94,17 @@ settings = [
   { key = "excludedApps", kind = "list", title = { zh = "不记录这些程序复制的内容", en = "Never record from these programs" }, default = [], help = { zh = "写程序的名字，例如 keepass.exe 或 1Password.app，不写后面的 .exe、.app 也行", en = "Names of programs, such as keepass.exe or 1Password.app; .exe and .app can be left out" } },
   { key = "recordRemote", kind = "toggle", title = { zh = "记录从别的设备复制来的内容", en = "Record what was copied on another device" }, default = true, systems = ["macos"] },
   { key = "forgetCleared", kind = "toggle", title = { zh = "别的程序清空剪贴板时，删掉刚记下的那条", en = "Drop the latest entry when a program clears the clipboard" }, default = true },
-  { key = "copyCardSeconds", kind = "choice", title = { zh = "复制后在收起的岛上闪一下", en = "Flash what was copied on the closed island" }, default = 3, options = [
+  { key = "copyCardSeconds", kind = "choice", title = { zh = "复制后说一声", en = "Say what was copied" }, default = 3, options = [
     { value = 0, zh = "不闪", en = "Off" },
     { value = 3, zh = "3 秒", en = "3 seconds" },
     { value = 5, zh = "5 秒", en = "5 seconds" },
     { value = 8, zh = "8 秒", en = "8 seconds" },
     { value = 15, zh = "15 秒", en = "15 seconds" },
     { value = 30, zh = "30 秒", en = "30 seconds" },
+  ] },
+  { key = "copyCardPlace", kind = "choice", title = { zh = "在哪说", en = "Where" }, default = "bar", options = [
+    { value = "bar", zh = "收起的岛上", en = "On the closed island" },
+    { value = "pointer", zh = "鼠标旁边", en = "By the pointer" },
   ] },
   { key = "copyCardContent", kind = "toggle", title = { zh = "小卡上显示复制的内容", en = "Show what was copied on that card" }, default = false, help = { zh = "关掉时只写「复制了一条」", en = "Off: it only says that something was copied" } },
   { key = "pinFavorites", kind = "toggle", title = { zh = "收藏的排在最上面", en = "Favorites on top" }, default = true },

@@ -7,7 +7,7 @@ use fuyu_system_capture::pick::{Picked, ScreenPickV1, Then, What};
 use fuyu_system_image::Error;
 use fuyu_system_input::clipboard::Content;
 use fuyu_system_input::selection::Selection;
-use translation::{PEEK, Translation, surface};
+use translation::{PEEK, RESULT, Translation, surface};
 
 fn line_text(fake: &Fake<Translation>) -> String {
     fake.line(PEEK)
@@ -277,4 +277,18 @@ fn without_the_permission_it_says_where_to_give_it_and_leaves_the_clipboard_alon
         assert_eq!(failed(&fake), said);
         assert!(desk.asked().is_empty());
     }
+}
+
+#[test]
+fn the_translation_can_come_up_by_the_pointer_and_still_opens_in_full() {
+    let desk = Desk::new();
+    desk.translator.answer(&["first line\n\n  second"]);
+    let mut fake = desk.fake().setting("resultIn", "pointer").start();
+    select(&mut fake, "原文");
+    assert!(fake.line(PEEK).is_none());
+    let said = fake.banner(RESULT).expect("a banner");
+    assert_eq!((said.title.as_str(), said.near_pointer), ("first line second", true));
+    fake.act(&Surface::new(Point::Banner, RESULT), UserAct::new(said.on));
+    assert_eq!(desk.island.asked(), [Some("main".to_owned())]);
+    assert!(fake.banner(RESULT).is_none());
 }
