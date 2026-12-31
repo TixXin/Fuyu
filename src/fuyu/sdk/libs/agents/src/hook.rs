@@ -3,6 +3,7 @@ use serde_json::{Map, Value};
 
 const LONG_SPACES: &str = "        ";
 const INJECTED: [&str; 4] = ["task-notification", "system-reminder", "side-sessions-event", "ci-monitor-event"];
+const RELAYED: [&str; 2] = ["<cross-session-message", "Another Claude session sent a message"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplyMarker {
@@ -100,7 +101,8 @@ pub fn renamed(text: &str, names: &[(&str, &str)]) -> Option<Map<String, Value>>
 }
 
 pub fn typed(prompt: &str) -> String {
-    INJECTED.iter().fold(prompt.to_owned(), |text, tag| without(&text, tag))
+    let typed = INJECTED.iter().fold(prompt.to_owned(), |text, tag| without(&text, tag));
+    if RELAYED.iter().any(|start| typed.trim_start().starts_with(start)) { String::new() } else { typed }
 }
 
 fn without(text: &str, tag: &str) -> String {
@@ -119,6 +121,21 @@ fn without(text: &str, tag: &str) -> String {
     }
     kept.push_str(rest);
     kept
+}
+
+fn plain(line: &str) -> String {
+    line.trim().trim_start_matches(['#', '>', '-', '*', ' ']).replace("**", "").replace('`', "")
+}
+
+/// What an answer comes down to: its last line when it ends by asking the user, else its first.
+pub fn gist(reply: &str) -> String {
+    let lines: Vec<&str> = reply.lines().filter(|line| !line.trim().is_empty()).collect();
+    let line = match lines.as_slice() {
+        [.., asks, _] if reply_marker(reply) == Some(ReplyMarker::YourTurn) => asks,
+        [first, ..] => first,
+        [] => "",
+    };
+    plain(line)
 }
 
 pub fn one_line(text: &str) -> String {

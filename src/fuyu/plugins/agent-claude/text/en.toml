@@ -3,3 +3,5 @@ oldNote = "After taking over, Claude Code status and approvals come here; the ol
 keptNote = "The old Fuyu's hooks are kept here: disconnect it or switch this plugin off to write them back. The whole file from before is settings.json.before-fuyu-next (taking over again never replaces it: later ones end in -2, -3): you can also quit Claude Code and rename it back to settings.json, which also undoes later changes."
 failed = "The hooks were not changed: {reason}"
 changed = "Another program kept changing the settings file, so nothing was written. Try again in a moment."
+[session]
+context = "{percent}% context"

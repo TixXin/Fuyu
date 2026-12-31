@@ -160,3 +160,16 @@ fn the_session_in_the_front_window_counts_as_seen() {
     world.emit("windows/v1 front", &json!({ "id": 7, "title": "claude" }));
     assert!(!world.sessions()[0].unseen);
 }
+
+#[test]
+fn a_row_says_in_words_what_runs_and_the_answer_once_it_is_done() {
+    let mut world = World::new();
+    let runs = session("claudeCode", "runs", Status::Working, NOW).with_detail("Bash 看提交记录".into());
+    let reads = session("claudeCode", "reads", Status::Working, NOW).with_detail("Read E:/work/app/lib.rs".into());
+    let done = session("claudeCode", "done", Status::Done, NOW).with_detail("Bash ls".into()).with_last_reply("都修好了".into());
+    world.put(CLAUDE, vec![runs, reads, done]);
+    world.show(true);
+    let page = world.page();
+    assert!(page.contains("运行命令 · 看提交记录") && page.contains("读文件 · lib.rs"), "{page}");
+    assert!(page.contains("都修好了") && !page.contains("Bash"), "{page}");
+}

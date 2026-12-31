@@ -1,10 +1,11 @@
 mod desktop;
 mod files;
+mod known;
 mod setup;
 
 use std::{future::Future, sync::Arc};
 
-use fuyu_libs_agents::{Desk, Desktop, Found, Harness, config_file};
+use fuyu_libs_agents::{Desk, Desktop, Found, Harness, Known, config_file};
 use fuyu_plugin::{Movable, Texts};
 use fuyu_system_data::fs::Fs;
 
@@ -32,6 +33,7 @@ impl Harness for ClaudeCode {
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
     const LINKS: bool = true;
     const SUBAGENTS: bool = true;
+    const KNOWS: bool = true;
 
     fn name(_agent: &str) -> &'static str {
         "Claude Code"
@@ -43,6 +45,10 @@ impl Harness for ClaudeCode {
 
     fn desktop(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = Desktop> + Movable + 'static {
         desktop::lookup(fs, session, since_ms)
+    }
+
+    fn known(fs: Arc<dyn Fs>, record: String) -> impl Future<Output = Known> + Movable + 'static {
+        known::read(fs, record)
     }
 
     fn path(configured: &str, from_env: &str, home: &str) -> String {

@@ -256,3 +256,13 @@ noneHint = "装上一家代理的适配插件，它的会话就会出现在这�
 absent = "这台电脑上没找到：{names}"
 comma = "、"
 more = "接别家的代理：到设置的插件市场里搜它的名字"
+
+[do]
+run = "运行命令"
+read = "读文件"
+edit = "改文件"
+search = "搜索"
+web = "上网查"
+agent = "派子代理"
+plan = "更新计划"
+skill = "用技能"

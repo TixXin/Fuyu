@@ -12,7 +12,7 @@ use fuyu_system_integration::shell::{Open as ShellOpen, ShellIntegrationV1};
 use fuyu_system_legacy::LegacyV1;
 
 use crate::detect::{
-    AlertKinds, Detected, StartedMode, clearly_in_front, has_seen, parse_key, remember_seen,
+    AlertKinds, Detected, StartedMode, answered, clearly_in_front, has_seen, parse_key, remember_seen,
     seen_token, session_key, session_title,
 };
 use crate::settings::{PreviewEvent, preview_switched_off, sample_detected};
@@ -35,7 +35,7 @@ fn goto_of(session: &Session) -> Goto {
         .with_session(session.id.clone())
         .with_folder(session.folder.clone())
         .with_title(session_title(session))
-        .with_reply(session.detail.clone())
+        .with_reply(if session.reply_end.is_empty() { session.detail.clone() } else { session.reply_end.clone() })
         .with_host(if session.remote {
             Default::default()
         } else {
@@ -130,6 +130,7 @@ impl AgentNotices {
     }
 
     pub(crate) fn receive_sessions(&mut self, sessions: Vec<Session>, cx: &mut Cx<Act>) {
+        let sessions: Vec<Session> = sessions.into_iter().map(answered).collect();
         self.loaded = true;
         self.agents_error = None;
         let boot = std::mem::replace(&mut self.boot_scan, false);

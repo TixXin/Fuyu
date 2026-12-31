@@ -1,4 +1,4 @@
-use fuyu_contracts_agents::Session;
+use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::view::{
     Align, Button, Clock, Columns, EmptyKind, List, Look, Menu, Node, ROWS_PER_ASK, Selection,
     SendWhen, Size, Span, Tab, Tone, badge, button, column, empty, icon, input, list, menu,
@@ -181,9 +181,29 @@ fn activity_text(entry: &Entry, env: &Env) -> Option<String> {
     }
     if entry.activity_is_prompt {
         Some(env.tf("row.prompt", &[("text", &entry.activity)]))
-    } else {
+    } else if entry.session.status == Status::Done {
         Some(entry.activity.clone())
+    } else {
+        Some(doing(&entry.activity, env))
     }
+}
+
+fn doing(activity: &str, env: &Env) -> String {
+    let (tool, rest) = activity.split_once(' ').unwrap_or((activity, ""));
+    let (key, is_path) = match tool {
+        "Bash" | "PowerShell" | "Shell" | "run_command" | "exec_command" => ("do.run", false),
+        "Read" | "read_file" | "view_file" => ("do.read", true),
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" | "write_to_file" | "replace_file_content" => ("do.edit", true),
+        "Grep" | "Glob" | "grep_search" | "find_by_name" => ("do.search", false),
+        "WebFetch" | "WebSearch" | "search_web" => ("do.web", false),
+        "Agent" | "Task" => ("do.agent", false),
+        "TodoWrite" | "update_plan" => ("do.plan", false),
+        "Skill" => ("do.skill", false),
+        _ => return activity.to_owned(),
+    };
+    let rest = if is_path { crate::rules::folder_name(rest) } else { rest };
+    let does = env.t(key);
+    if rest.trim().is_empty() { does.to_owned() } else { format!("{does} · {rest}") }
 }
 
 fn should_show_status_badge(view: ViewMode, entry: &Entry) -> bool {

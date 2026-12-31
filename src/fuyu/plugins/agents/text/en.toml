@@ -256,3 +256,13 @@ noneHint = "Install the plugin of an agent and its sessions show up here"
 absent = "Not found on this computer: {names}"
 comma = ", "
 more = "For another agent, search its name in the plugin market in Settings"
+
+[do]
+run = "Running"
+read = "Reading"
+edit = "Editing"
+search = "Searching"
+web = "Browsing"
+agent = "Subagent"
+plan = "Updating the plan"
+skill = "Using a skill"

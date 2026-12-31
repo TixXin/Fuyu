@@ -215,6 +215,18 @@ pub fn reply_marker(detail: &str) -> Option<ReplyEnd> {
     }
 }
 
+pub fn answered(mut session: Session) -> Session {
+    if session.status == Status::Done && !session.last_reply.trim().is_empty() {
+        let mark = match reply_marker(&session.reply_end) {
+            _ if session.your_turn => " ↩",
+            Some(ReplyEnd::Background) => " ⋯",
+            _ => "",
+        };
+        session.detail = format!("{}{mark}", session.last_reply.trim());
+    }
+    session
+}
+
 pub fn strip_question_tool(detail: &str) -> Option<&str> {
     let trimmed = detail.trim_start();
     for tool in QUESTION_TOOLS {
