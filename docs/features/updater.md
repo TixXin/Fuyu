@@ -287,6 +287,8 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 7. **核对**：发布页上 dmg 和 `.app.tar.gz` 的 SHA-256 和第 2 步验过的文件一致；读回两个 GitHub 通道和官网 `https://fuyu.tix.xin/api/update/{beta,stable}/latest.json`，该有的通道都有 `darwin-aarch64`、签名和 `.sig` 一致、下载地址能打开；另一个通道的版本没变。
 8. 把仓库里的 `docs/releases/v<版本号>.md` 改回带 Mac 链接的内容并提交，免得和线上不一致。
 
+**补 Intel 包**（0.4.5-beta.3 第一次这样补，2026-12-31）：步骤相同，第 1 步加 `-f arch=x64`，第 2 步用 `finishIntelBuild`，文件名是 `Fuyu_<版本>_x64.*`，清单加 `darwin-x86_64` 和 `darwin-x86_64-app`。跳过第 6 步：官网每个版本只能存一个 dmg 和一个更新包，放不下 Intel 的；官网清单里没有 Intel 条目时，客户端改用 GitHub 的清单。本机编 Mac 版（`--mac-local`、`--local` 或排不到机器自动改本机编）时没有 Intel 包，要这样补。
+
 ### 在本机编 Mac 版
 
 GitHub 的 Apple 芯片 runner 不够时（v0.3.17-beta.4 复盘：7 次 Mac 任务里 6 次排了 15 分钟没排上被取消），在 Apple 芯片的 Mac 发版机上可以直接本机编 Mac 版（`scripts/release/mac-local.mjs`）：
