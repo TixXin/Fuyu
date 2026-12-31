@@ -72,7 +72,7 @@ impl Island {
     }
 
     pub(super) fn note_missed(&mut self, notice: &Notice, why: Closed) {
-        let seen = self.closed.touched || self.is_open();
+        let seen = self.closed.touched || self.is_open() || self.is_read(&notice.banner);
         if self.reminders.settings.missed && why == Closed::Expired && !seen && !notice.banner.stays() {
             self.keep_missed(notice);
         }

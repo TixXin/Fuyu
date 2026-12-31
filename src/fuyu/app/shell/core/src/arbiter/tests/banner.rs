@@ -272,14 +272,14 @@ fn a_parked_question_lets_others_through_and_comes_back_when_asked_for() {
     let mut queue = Queue::default();
     put(&mut queue, question("a", "ask"), 0.0);
     assert!(put(&mut queue, banner("b", "chat"), 1.0).is_empty());
-    assert_eq!(said(&queue.park("a", "ask", &[], 2.0)), ["shown chat"]);
+    assert_eq!(said(&queue.park("a", "ask", None, &[], 2.0)), ["shown chat"]);
     assert_eq!(queue.parked().map(|banner| banner.id.as_str()).collect::<Vec<_>>(), ["ask"]);
     assert_eq!((shown(&queue), queue.more()), (Some("chat"), 0));
     assert_eq!(said(&queue.tick(&[], 2.0 + USUAL_MS)), ["expired chat"]);
     assert_eq!(shown(&queue), None);
     assert_eq!(said(&queue.ask_for("a", "ask", &[], 9_000.0)), ["shown ask"]);
     assert_eq!(queue.parked().count(), 0);
-    assert!(queue.park("a", "ask", &[], 9_100.0).is_empty());
+    assert!(queue.park("a", "ask", None, &[], 9_100.0).is_empty());
     assert!(put(&mut queue, Banner { title: "changed".into(), ..question("a", "ask") }, 9_200.0).is_empty());
     assert_eq!(queue.parked().count(), 1);
     assert_eq!(said(&queue.take("a", "ask", Closed::Acted, &[], 9_300.0)), ["acted ask"]);
@@ -289,7 +289,7 @@ fn a_parked_question_lets_others_through_and_comes_back_when_asked_for() {
 fn only_what_waits_for_the_user_can_be_parked() {
     let mut queue = Queue::default();
     put(&mut queue, banner("a", "chat"), 0.0);
-    assert!(queue.park("a", "chat", &[], 1.0).is_empty());
+    assert!(queue.park("a", "chat", None, &[], 1.0).is_empty());
     assert_eq!((shown(&queue), queue.parked().count()), (Some("chat"), 0));
 }
 
@@ -300,8 +300,32 @@ fn the_soonest_deadline_counts_even_while_its_question_is_parked() {
     put(&mut queue, Banner { expires_at: Some(90_000.0), ..question("a", "late") }, 0.0);
     put(&mut queue, Banner { expires_at: Some(60_000.0), ..question("a", "soon") }, 1.0);
     put(&mut queue, Banner { expires_at: Some(10_000.0), ..banner("b", "chat") }, 2.0);
-    queue.park("a", "soon", &[], 3.0);
+    queue.park("a", "soon", None, &[], 3.0);
     assert_eq!(queue.next_deadline(), Some(60_000.0));
     queue.take("a", "soon", Closed::Acted, &[], 4.0);
     assert_eq!(queue.next_deadline(), Some(90_000.0));
+}
+
+#[test]
+fn an_ordinary_alert_hangs_for_its_time_and_longer_while_it_is_looked_at() {
+    let mut queue = Queue::default();
+    put(&mut queue, banner("a", "one"), 0.0);
+    put(&mut queue, banner("a", "two"), 1.0);
+    queue.park("a", "one", Some(8_000.0), &[], 2.0);
+    queue.park("a", "two", Some(8_500.0), &[], 3.0);
+    assert_eq!((shown(&queue), queue.parked().count(), queue.due_at()), (None, 2, Some(8_000.0)));
+    queue.hold_parked("a", "one", 9_500.0);
+    assert!(queue.tick(&[], 8_000.0).is_empty());
+    assert_eq!(said(&queue.tick(&[], 8_500.0)), ["expired two"]);
+    assert_eq!(said(&queue.tick(&[], 9_500.0)), ["expired one"]);
+    assert_eq!(queue.due_at(), None);
+}
+
+#[test]
+fn a_hanging_alert_that_is_opened_runs_on_the_card_clock() {
+    let mut queue = Queue::default();
+    put(&mut queue, banner("a", "one"), 0.0);
+    queue.park("a", "one", Some(8_000.0), &[], 1.0);
+    assert_eq!(said(&queue.ask_for("a", "one", &[], 7_000.0)), ["shown one"]);
+    assert_eq!(queue.due_at(), Some(7_000.0 + USUAL_MS));
 }

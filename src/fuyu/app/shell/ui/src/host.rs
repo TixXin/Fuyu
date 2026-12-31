@@ -245,6 +245,8 @@ pub trait Host {
         false
     }
 
+    fn go_to_window(&self, _id: u64, _cx: &mut App) {}
+
     fn glance_page(&self, _page: usize, _room: Size<f32>, _window: &mut Window, _cx: &mut App) -> AnyElement {
         div().into_any_element()
     }

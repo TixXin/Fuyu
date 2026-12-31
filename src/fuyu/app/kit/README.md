@@ -95,6 +95,8 @@
 | `Smooth` | `src/smooth.rs` | 圆角块和圆角框，边能停在半个像素上。普通方块会对齐到整像素，几个点的小动画会一格一格跳，这种就用它画 |
 | `paint_fade` | `src/fade.rs` | 一块形状里从上往下换好几种颜色和透明度。GPUI 的渐变只有两头，这里切成几条一条条画，给（0 到 1 的位置，颜色）和画形状的回调 |
 | `ripple::rings` | `src/ripple.rs` | 荡开的三圈光：给过了多少毫秒，回每圈离边多远、多亮，一秒半以后全没了。画线由用的人来，照自己的形状往外扩 |
+| `droplet::pose` | `src/droplet.rs` | 从一条边上落下一颗水滴：给过了多少毫秒、往回收了多少毫秒，回圆心多深、颈有多粗。落定前用 `Pose::paint` 画，`is_resting` 以后换成普通的圆；减少动画时直接给落定的样子 |
+| `edge_light::{glow, strip}` | `src/edge_light.rs` | 屏幕顶边亮一次的光：`strip` 是一条往下淡掉的色带，`glow` 按走到几成给亮度 |
 | `paint_rim` | `src/rim.rs` | 液态玻璃的边：底边一道细亮线，往里淡掉，顺着圆角往上消失；两侧只有外面一道细暗边。数值照 macOS 真玻璃的截图量的，岛和材质卡片共用 |
 | `glass` | `src/glass.rs` | 液态玻璃的按钮和选中胶囊：半透明底、上下两道高光。给一块界面套 `scope(..).glass(true)`，里面实底和强调色的 `Button` 自己换成玻璃，弹层不跟着换；自己画的胶囊用 `.glassed(theme, glass::pane(theme))` |
 | `Pointer`、`paint_pointer` | `src/pointer.rs` | 演示用的假鼠标：给（横、竖各占多少）和点了几下，自己滑过去、点的时候出一圈，`.says(..)` 在底下说一句正在演什么；`paint_pointer` 只画一个不动的。盖在别的东西上面，不接鼠标 |

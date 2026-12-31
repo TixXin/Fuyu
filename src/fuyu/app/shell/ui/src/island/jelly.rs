@@ -50,7 +50,9 @@ impl Island {
             && self.mode_of(banner) == Mode::Jelly && !self.reminders.is_revealed(banner)
     }
 
-    pub(super) fn sync_jelly(&mut self, cx: &Context<Self>) {
+    pub(super) fn sync_jelly(&mut self, cx: &mut Context<Self>) {
+        self.sync_drops(cx);
+        self.sync_labels(cx);
         let at = now(cx);
         let still = self.stands_still(cx);
         self.jelly.0.take_if(|visit| visit.back.is_some_and(|back| still || at - back >= LEAVES_MS));
@@ -89,7 +91,7 @@ impl Island {
         }
         let above = self.put.stage().is_anchored_below();
         let height = WIDE * TALL * ROOM;
-        let tags = self.tags_area(shape).map_or(0.0, |area| area.height + GAP);
+        let tags = [self.tags_area(shape), self.drops_area(shape)].into_iter().flatten().map(|area| area.height + GAP).sum::<f32>();
         Some(Outline {
             left: shape.left + (shape.width - WIDE) / 2.0,
             top: if above { shape.top - tags - GAP - height } else { shape.top + shape.height + tags + GAP },

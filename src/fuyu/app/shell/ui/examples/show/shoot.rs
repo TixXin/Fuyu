@@ -81,6 +81,45 @@ fn ebbing(island: &mut Island, fake: &Rc<Fake>, seconds: f64, mode: Mode, window
     island.notify_user(asks, window, cx);
 }
 
+fn dripping(island: &mut Island, fake: &Rc<Fake>, window: &mut Window, cx: &mut Context<Island>) {
+    fixed(island, Content::Borrow, Mode::Drop, window, cx);
+    for (id, icon, tone) in [("a", "message-circle", app_kit::Tone::Info), ("b", "check", app_kit::Tone::Good), ("c", "mail", app_kit::Tone::Accent)] {
+        let mut one = fake.chat();
+        (one.banner.id, one.icon, one.tone) = (id.into(), Some(icon.into()), tone);
+        island.notify_user(one, window, cx);
+    }
+}
+
+async fn alone<V: gpui::Render>(shot: Shot, folder: &Path, size: gpui::Size<gpui::Pixels>, view: V, cx: &mut AsyncApp) -> Done<()> {
+    let opening = cx.update(|cx| cx.open_window(hidden(size), move |_, cx| cx.new(|_| view)));
+    let window = opening.await?;
+    let rest = cx.update(|cx| Theme::of(cx).motion.fast);
+    cx.background_executor().timer(rest).await;
+    let file = folder.join(format!("{}-{}.png", shot.style, shot.name));
+    cx.update(|cx| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })?;
+        let image = window.update(cx, |_, window, _| window.render_to_image())??;
+        window.update(cx, |_, window, _| window.remove_window())?;
+        save(image, &file)
+    })
+}
+
+async fn falling(shot: Shot, folder: &Path, island: &WindowHandle<Island>, cx: &mut AsyncApp) -> Done<()> {
+    let frame = cx.update(|cx| Theme::of(cx).motion.fast) / 3;
+    for step in 0..16 {
+        let file = folder.join(format!("{}-{}-{step:02}.png", shot.style, shot.name));
+        cx.update(|cx| {
+            draw(island, cx)?;
+            save(picture(island, cx)?, &file)
+        })?;
+        cx.background_executor().timer(frame).await;
+    }
+    Ok(())
+}
+
 async fn bubble(shot: Shot, folder: &Path, cx: &mut AsyncApp) -> Done<()> {
     let corner = shot.name == "pointer-corner";
     let lang = shot.spec().lang;
@@ -345,6 +384,18 @@ pub const STATES: &[(&str, Set)] = &[
         done.icon = Some("check".into());
         island.notify_user(done, window, cx);
     }),
+    ("drops-fall", |island, fake, window, cx| {
+        fixed(island, Content::Borrow, Mode::Drop, window, cx);
+        island.notify_user(fake.chat(), window, cx);
+    }),
+    ("drops", |island, fake, window, cx| dripping(island, fake, window, cx)),
+    ("drops-open", |island, fake, window, cx| dripping(island, fake, window, cx)),
+    ("drops-notch", |island, fake, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        dripping(island, fake, window, cx);
+    }),
+    ("sign", |_, _, _, _| {}),
+    ("edge-light", |_, _, _, _| {}),
     ("tide-tag", |island, fake, window, cx| ebbing(island, fake, 80.0, Mode::Tag, window, cx)),
     ("tide-last", |island, fake, window, cx| ebbing(island, fake, 20.0, Mode::Tag, window, cx)),
     ("tide-card", |island, fake, window, cx| ebbing(island, fake, 50.0, Mode::Banner, window, cx)),
@@ -483,6 +534,7 @@ fn prepare(shot: Shot, island: &WindowHandle<Island>, round: usize, cx: &mut App
     draw(island, cx)?;
     match shot.scene {
         Scene::Original(_) if shot.name == "panel-pointed" => point_at(island, (842.0, 190.0), cx)?,
+        Scene::Original(_) if shot.name == "drops-open" => point_at(island, (450.0, 60.0), cx)?,
         Scene::Original(_) if shot.name == "panel-near" => point_at(island, (800.0, 190.0), cx)?,
         Scene::Original(_) if shot.name == "approval-read" => {
             island.update(cx, |island, _, cx| {
@@ -538,11 +590,21 @@ async fn take(shot: Shot, folder: &Path, now: u64, cx: &mut AsyncApp) -> Done<()
     let spec = shot.spec();
     let lang = spec.lang;
     cx.update(|cx| {
-        cx.set_reduce_motion(!matches!(shot.name, "bar-sung" | "ripple" | "jelly" | "tide-tag" | "tide-last" | "tide-card"));
+        cx.set_reduce_motion(!matches!(shot.name, "bar-sung" | "drops-fall" | "ripple" | "jelly" | "tide-tag" | "tide-last" | "tide-card"));
         Theme::new(&spec).install(cx);
     });
     if matches!(shot.scene, Scene::Popup) {
         return crate::popup::shoot(folder, lang, shot.style, cx).await;
+    }
+    if shot.name == "sign" {
+        let title = if lang == app_kit::Lang::Zh { "fuyu 等你批准：Bash cargo build" } else { "fuyu wants to run cargo build" };
+        let said = app_shell_ui::stuck::Said { title: title.into(), label: title.into(), icon: Some("bot".into()), others: 1 };
+        let room = size(px(app_shell_ui::stuck::WIDE), px(app_shell_ui::stuck::TALL));
+        return alone(shot, folder, room, app_shell_ui::stuck::Sign::picture(said), cx).await;
+    }
+    if shot.name == "edge-light" {
+        let room = size(px(900.0), px(40.0));
+        return alone(shot, folder, room, app_shell_ui::edge::EdgeLight::new(app_kit::Tone::Warn), cx).await;
     }
     if shot.name.starts_with("pointer") {
         return bubble(shot, folder, cx).await;
@@ -569,6 +631,9 @@ async fn take(shot: Shot, folder: &Path, now: u64, cx: &mut AsyncApp) -> Done<()
     });
     let rest = cx.update(|cx| Theme::of(cx).motion.fast);
     let island = opening.await?;
+    if shot.name == "drops-fall" {
+        falling(shot, folder, &island, cx).await?;
+    }
     for round in 0..3 {
         cx.update(|cx| prepare(shot, &island, round, cx))?;
         if shot.name == "fixed-flip" && round == 0 {

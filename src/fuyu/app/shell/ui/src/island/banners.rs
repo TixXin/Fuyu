@@ -39,7 +39,7 @@ enum BannerOpen {
     Host,
 }
 
-fn waits_for_answer(banner: &Banner) -> bool {
+pub(super) fn waits_for_answer(banner: &Banner) -> bool {
     banner.is_request()
         || banner.cause == Cause::NeedsAnswer
         || banner.buttons.iter().any(|button| !button.travels())
@@ -64,6 +64,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Reply {
+        self.light_edge(&notice, cx);
         if let Some(reply) = self.say_at_pointer(&notice, cx) {
             return reply;
         }

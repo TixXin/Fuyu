@@ -9,6 +9,8 @@ pub const BRIEF_MS: f64 = 8_000.0;
 pub const BRIEF_LINES: usize = 5;
 pub const TAGS_MOST: usize = 4;
 pub const JELLY_SECONDS: u8 = 8;
+pub const DROP_MS: f64 = 8_000.0;
+pub const DROP_HELD_MS: f64 = 1_500.0;
 pub const POINTER_MS: f64 = 4_000.0;
 pub const POINTER_MOST_MS: f64 = 8_000.0;
 const JUST_NOW_MS: f64 = 10_000.0;
@@ -25,18 +27,20 @@ pub fn mode_of(settings: &Notices, banner: &Banner, place: Place) -> Mode {
     let chosen = settings.route(&banner.plugin, &banner.id).mode;
     let wanted = chosen.unwrap_or(if banner.near_pointer { Mode::Pointer } else { settings.mode });
     let fits = |mode| match mode {
-        Mode::Peek | Mode::Tag | Mode::Jelly if place.upright => Mode::Banner,
+        Mode::Window if banner.window.is_some() => Mode::Window,
+        Mode::Peek | Mode::Tag | Mode::Jelly | Mode::Drop | Mode::Window if place.upright => Mode::Banner,
+        Mode::Window => Mode::Tag,
         Mode::Flip if !place.flips && place.upright => Mode::Banner,
         Mode::Flip if !place.flips => Mode::Peek,
         Mode::Line if place.content == Content::Fixed => Mode::Glance,
         mode => mode,
     };
     if banner.stays() || banner.sealed || banner.cause == Cause::NeedsAnswer {
-        return fits(chosen.filter(|mode| matches!(mode, Mode::Peek | Mode::Tag)).unwrap_or(Mode::Banner));
+        return fits(chosen.filter(|mode| matches!(mode, Mode::Peek | Mode::Tag | Mode::Drop | Mode::Window)).unwrap_or(Mode::Banner));
     }
     let by_hand = place.just_acted || matches!(banner.cause, Cause::UserEvent { .. });
     let wanted = match wanted {
-        Mode::Tag => Mode::Peek,
+        Mode::Tag | Mode::Window => Mode::Peek,
         Mode::Pointer if !by_hand || banner.has_view || !banner.buttons.is_empty() => fits_or_peek(chosen, settings.mode),
         wanted => wanted,
     };
@@ -45,7 +49,7 @@ pub fn mode_of(settings: &Notices, banner: &Banner, place: Place) -> Mode {
     }
     if banner.cause == Cause::Timer {
         return fits(match wanted {
-            Mode::Jelly => Mode::Jelly,
+            Mode::Jelly | Mode::Drop => wanted,
             Mode::Peek | Mode::Flip | Mode::Glance | Mode::Ripple | Mode::Pointer => Mode::Peek,
             _ => Mode::Banner,
         });

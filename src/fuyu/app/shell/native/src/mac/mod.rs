@@ -1,3 +1,4 @@
+mod beneath;
 mod comfort;
 mod front;
 mod fullscreen;
@@ -15,6 +16,7 @@ mod taskbar;
 mod wallpaper;
 mod window;
 
+pub use beneath::window_at;
 pub use comfort::comfort;
 pub use front::{front, open_apps};
 pub use fullscreen::{covered, desks};

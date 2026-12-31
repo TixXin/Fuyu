@@ -176,6 +176,10 @@ pub struct Banner {
     /// 只对没有按钮和内容的横幅有用；用户刚才没在操作，或给这类提醒另选了样子时，照选的样子出来。
     #[serde(default, skip_serializing_if = "is_default")]
     pub near_pointer: bool,
+    /// 这件事在哪个窗口里等着用户：`windows/v1` 的窗口编号，0 是没有或认不准。
+    /// 用户给这类提醒选了「贴在窗口上」时，提醒贴到那个窗口上，点了就过去。只对一直等着用户的横幅有用。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub window: u64,
 }
 
 impl Banner {
@@ -196,6 +200,7 @@ crate::setters!(Banner {
     with_ttl_ms => ttl_ms: u64,
     with_expires_ms => expires_ms: u64,
     with_near_pointer => near_pointer: bool,
+    with_window => window: u64,
 });
 
 /// 悬停卡：鼠标停在收起的岛上时，岛往下长出的一张小卡。

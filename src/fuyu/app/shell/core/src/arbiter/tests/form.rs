@@ -39,7 +39,7 @@ fn a_question_stays_a_full_card_unless_its_own_source_asks_for_a_peek() {
         assert_eq!(mode_of(&usual(mode), &ask, TOP), Mode::Banner);
     }
     let mut settings = usual(Mode::Glance);
-    for (own, shown) in [(Mode::Peek, Mode::Peek), (Mode::Tag, Mode::Tag), (Mode::Flip, Mode::Banner), (Mode::Glance, Mode::Banner)] {
+    for (own, shown) in [(Mode::Peek, Mode::Peek), (Mode::Tag, Mode::Tag), (Mode::Drop, Mode::Drop), (Mode::Flip, Mode::Banner), (Mode::Glance, Mode::Banner)] {
         settings.routes.insert("a#ask".into(), Route { mode: Some(own), ..Route::default() });
         assert_eq!(mode_of(&settings, &ask, TOP), shown);
     }
@@ -50,8 +50,8 @@ fn an_alert_with_its_own_view_keeps_to_the_card_where_it_always_did() {
     let rich = Banner { has_view: true, ..banner("a", "done") };
     let shown = Mode::ALL.map(|mode| mode_of(&usual(mode), &rich, TOP));
     assert_eq!(shown, [
-        Mode::Peek, Mode::Banner, Mode::Banner, Mode::Flip, Mode::Banner,
-        Mode::Jelly, Mode::Ripple, Mode::Peek, Mode::Peek, Mode::Glance,
+        Mode::Peek, Mode::Banner, Mode::Banner, Mode::Flip, Mode::Banner, Mode::Drop,
+        Mode::Jelly, Mode::Ripple, Mode::Peek, Mode::Peek, Mode::Peek, Mode::Glance,
     ]);
 }
 
@@ -59,7 +59,7 @@ fn an_alert_with_its_own_view_keeps_to_the_card_where_it_always_did() {
 fn an_alarm_is_never_reduced_to_something_easy_to_miss() {
     for mode in Mode::ALL {
         let shown = mode_of(&usual(mode), &alarm(), TOP);
-        assert!(matches!(shown, Mode::Banner | Mode::Peek | Mode::Jelly), "{mode:?} became {shown:?}");
+        assert!(matches!(shown, Mode::Banner | Mode::Peek | Mode::Jelly | Mode::Drop), "{mode:?} became {shown:?}");
     }
 }
 
@@ -69,6 +69,7 @@ fn a_form_the_place_cannot_draw_becomes_the_nearest_one() {
     let side = Place { upright: true, flips: false, ..TOP };
     assert_eq!(mode_of(&usual(Mode::Peek), &chat, side), Mode::Banner);
     assert_eq!(mode_of(&usual(Mode::Jelly), &chat, side), Mode::Banner);
+    assert_eq!(mode_of(&usual(Mode::Drop), &chat, side), Mode::Banner);
     assert_eq!(mode_of(&usual(Mode::Flip), &chat, side), Mode::Banner);
     assert_eq!(mode_of(&usual(Mode::Flip), &chat, Place { flips: false, ..TOP }), Mode::Peek);
     let fixed = Place { content: Content::Fixed, ..TOP };
@@ -92,6 +93,17 @@ fn only_what_the_user_just_did_comes_up_at_the_pointer() {
     assert_eq!(mode_of(&settings, &copied, TOP), Mode::Peek);
     let rich = Banner { has_view: true, ..copied };
     assert_eq!(mode_of(&settings, &rich, acting), Mode::Peek);
+}
+
+#[test]
+fn a_question_goes_to_its_window_and_hangs_under_the_island_when_that_is_not_known() {
+    let mut settings = usual(Mode::Peek);
+    settings.routes.insert("a#ask".into(), Route { mode: Some(Mode::Window), ..Route::default() });
+    let lost = question("a", "ask");
+    let known = Banner { window: Some(7), ..lost.clone() };
+    let side = Place { upright: true, flips: false, ..TOP };
+    assert_eq!((mode_of(&settings, &known, TOP), mode_of(&settings, &known, side)), (Mode::Window, Mode::Window));
+    assert_eq!((mode_of(&settings, &lost, TOP), mode_of(&settings, &lost, side)), (Mode::Tag, Mode::Banner));
 }
 
 #[test]

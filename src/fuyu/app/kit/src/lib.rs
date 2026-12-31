@@ -14,6 +14,8 @@ pub mod curve_pad;
 pub mod desk_card;
 pub mod diff;
 pub mod drawer;
+pub mod droplet;
+pub mod edge_light;
 pub mod empty;
 pub mod entry;
 pub mod facts;

@@ -31,6 +31,7 @@ pub struct NoticeEdit {
     pub merges: Option<bool>,
     pub brief: Option<bool>,
     pub tide: Option<bool>,
+    pub edge: Option<bool>,
     pub sources: BTreeMap<(String, String), NoticeSourceEdit>,
     pub switches: BTreeMap<String, NoticeSwitchEdit>,
     pub order: Option<Vec<String>>,

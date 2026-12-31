@@ -129,7 +129,8 @@ impl<'a> Patch<'a> {
         self.set(&["missed"], usual.missed, edit.missed)?;
         self.set(&["merges"], usual.merges, edit.merges)?;
         self.set(&["brief"], usual.brief, edit.brief)?;
-        self.set(&["tide"], usual.tide, edit.tide)
+        self.set(&["tide"], usual.tide, edit.tide)?;
+        self.set(&["edge"], usual.edge, edit.edge)
     }
 
     fn routes(&mut self, edit: &NoticeEdit) -> Result<(), NoticeSaveError> {

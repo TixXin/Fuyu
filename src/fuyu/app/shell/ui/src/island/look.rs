@@ -421,6 +421,7 @@ impl Render for Island {
             .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
         let color = seen.stops(color, self.put.stage().attached_edge == Some(Edge::Bottom));
+        let drops = self.draw_drops(&closed_theme, shape, &color, window, cx);
         let tags = self.draw_tags(&closed_theme, shape, cx);
         let jelly = self.draw_jelly(&closed_theme, shape, cx);
         let ripple = self.draw_ripple(&closed_theme, shape, cx);
@@ -543,6 +544,7 @@ impl Render for Island {
             }))
             .child(hand(cx))
             .children(jelly)
+            .children(drops)
             .children(ripple)
             .children(under)
             .child(ground(shape, color))

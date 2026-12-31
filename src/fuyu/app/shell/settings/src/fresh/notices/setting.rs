@@ -17,6 +17,7 @@ pub(in crate::fresh) const MISSED: &str = "notices/missed";
 pub(in crate::fresh) const MERGES: &str = "notices/merges";
 pub(in crate::fresh) const BRIEF: &str = "notices/brief";
 pub(in crate::fresh) const TIDE: &str = "notices/tide";
+pub(in crate::fresh) const EDGE: &str = "notices/edge";
 pub(in crate::fresh) const FORM: &str = "notices/form/";
 
 pub(super) const FOLLOWS: &str = "default";
@@ -40,6 +41,8 @@ pub(super) fn mode_option(mode: Mode) -> (&'static str, Word) {
         Mode::Jelly => ("jelly", Word::NoticeJelly),
         Mode::Ripple => ("ripple", Word::NoticeRipple),
         Mode::Pointer => ("pointer", Word::NoticePointer),
+        Mode::Drop => ("drop", Word::NoticeDroplet),
+        Mode::Window => ("window", Word::NoticeWindow),
     }
 }
 
@@ -74,6 +77,7 @@ pub(super) enum Setting {
     Merges(bool),
     Brief(bool),
     Tide(bool),
+    Edge(bool),
     Form((String, String), Option<Mode>),
     Seconds(u8),
     Source((String, String), Option<bool>),
@@ -89,6 +93,7 @@ impl Setting {
             (MERGES, Value::Flag(on)) => Some(Self::Merges(*on)),
             (BRIEF, Value::Flag(on)) => Some(Self::Brief(*on)),
             (TIDE, Value::Flag(on)) => Some(Self::Tide(*on)),
+            (EDGE, Value::Flag(on)) => Some(Self::Edge(*on)),
             (MODE, Value::Text(pick)) => Mode::ALL.into_iter()
                 .find(|mode| pick == mode_option(*mode).0)
                 .map(Self::Mode),
@@ -122,6 +127,7 @@ impl Setting {
             Self::Merges(on) => *on == values.merges,
             Self::Brief(on) => *on == values.brief,
             Self::Tide(on) => *on == values.tide,
+            Self::Edge(on) => *on == values.edge,
             Self::Form((plugin, id), mode) => *mode == values.route(plugin, id).mode,
             Self::Seconds(seconds) => *seconds == values.panel_seconds,
             Self::Source(pair, on) => *on == enabled(values, pair),
@@ -138,6 +144,7 @@ impl Setting {
             Self::Merges(_) => Self::Merges(values.merges),
             Self::Brief(_) => Self::Brief(values.brief),
             Self::Tide(_) => Self::Tide(values.tide),
+            Self::Edge(_) => Self::Edge(values.edge),
             Self::Form(pair, _) => Self::Form(pair.clone(), values.route(&pair.0, &pair.1).mode),
             Self::Seconds(_) => Self::Seconds(values.panel_seconds),
             Self::Source(pair, _) => Self::Source(pair.clone(), enabled(values, pair)),
@@ -154,6 +161,7 @@ impl Setting {
             Self::Merges(_) => Word::NoticeMerges.shared(lang),
             Self::Brief(_) => Word::NoticeBrief.shared(lang),
             Self::Tide(_) => Word::NoticeTide.shared(lang),
+            Self::Edge(_) => Word::NoticeEdge.shared(lang),
             Self::Seconds(_) => Word::NoticeDuration.shared(lang),
             Self::Source((plugin, id), _) | Self::Form((plugin, id), _) => {
                 if let Some(label) = snapshot.source_label(plugin, id, lang) {
@@ -173,7 +181,7 @@ impl Setting {
         match self {
             Self::Paused(true) => Word::NoticeSuspended.shared(lang),
             Self::Paused(false) => Word::NoticeActive.shared(lang),
-            Self::Bell(on) | Self::Waits(on) | Self::Missed(on) | Self::Merges(on) | Self::Brief(on) | Self::Tide(on) => state_option(Some(*on)).1.shared(lang),
+            Self::Bell(on) | Self::Waits(on) | Self::Missed(on) | Self::Merges(on) | Self::Brief(on) | Self::Tide(on) | Self::Edge(on) => state_option(Some(*on)).1.shared(lang),
             Self::Mode(mode) => mode_option(*mode).1.shared(lang),
             Self::Form(_, mode) => mode.map_or(Word::NoticeDefault, |mode| mode_option(mode).1).shared(lang),
             Self::Seconds(n) => format!("{n}{}", Word::NoticeSeconds.text(lang)).into(),
@@ -192,6 +200,7 @@ impl Setting {
             Self::Merges(on) => edit.merges = Some(*on),
             Self::Brief(on) => edit.brief = Some(*on),
             Self::Tide(on) => edit.tide = Some(*on),
+            Self::Edge(on) => edit.edge = Some(*on),
             Self::Form(pair, mode) => {
                 edit.sources.insert(pair.clone(), NoticeSourceEdit {
                     mode: Some(*mode),

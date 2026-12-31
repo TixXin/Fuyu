@@ -364,8 +364,12 @@ impl Desk {
         self.take(plugin, id, Closed::Withdrawn, now)
     }
 
-    pub fn park(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
-        let told = self.banners.park(plugin, id, &self.wishes.order, now);
+    pub fn hold_parked(&mut self, plugin: &str, id: &str, least: f64) {
+        self.banners.hold_parked(plugin, id, least);
+    }
+
+    pub fn park(&mut self, plugin: &str, id: &str, leaves_at: Option<f64>, now: f64) -> Vec<Told> {
+        let told = self.banners.park(plugin, id, leaves_at, &self.wishes.order, now);
         self.outlet.heard(&told);
         told
     }

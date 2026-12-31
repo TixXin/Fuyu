@@ -265,3 +265,17 @@ fn a_strip_sits_on_its_bar_and_can_leave_it() {
     panel.sit_on(None);
     assert_eq!(owner(), None);
 }
+
+#[test]
+fn a_label_sits_right_above_its_window_and_never_on_top_of_everything() {
+    let (target, other, label) = (Window::open(), Window::open(), Window::open());
+    let panel = Panel::adopt_raw(label.0, Kind::Label, heard().1).unwrap();
+    pump();
+    let lift = |window: HWND| drop(unsafe { SetWindowPos(window, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) });
+    for front in [other.0, target.0] {
+        lift(front);
+        panel.sit_over(target.0.0 as usize as u64);
+        assert_eq!(unsafe { GetWindow(target.0, GW_HWNDPREV) }.unwrap(), label.0);
+        assert!(!order::is_topmost(label.0));
+    }
+}

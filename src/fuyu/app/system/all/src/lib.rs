@@ -42,7 +42,7 @@ pub use clipboard::clipboard;
 pub use crypto::crypto;
 pub use data::data;
 pub use app_system_desktop::windows::Covering;
-pub use desktop::{desktop, desktop_with};
+pub use desktop::{desktop, desktop_with, go_to_window};
 pub use drag::drag;
 pub use fs::{fs, fs_within};
 pub use http_server::http_server;

@@ -240,7 +240,7 @@ fn a_jellyfish_waits_eight_seconds_and_a_press_opens_its_letter(cx: &mut TestApp
 #[gpui::test]
 fn once_it_has_played_nothing_is_drawn_any_more(cx: &mut TestAppContext) {
     let mut bench = bench_with(cx, picked(Content::Fixed));
-    for mode in [Mode::Ripple, Mode::Jelly] {
+    for mode in [Mode::Ripple, Mode::Jelly, Mode::Drop] {
         use_mode(&mut bench, mode);
         bench.ask(|island, window, cx| island.notify_user(chat(&format!("{mode:?}")), window, cx));
         for _ in 0..12 {
@@ -267,4 +267,51 @@ fn the_water_is_drawn_again_only_when_it_rises(cx: &mut TestAppContext) {
     bench.cx.run_until_parked();
     let drawn = bench.ask(|island, _, _| island.draws()) - before;
     assert!((5..=12).contains(&drawn), "{drawn}");
+}
+
+#[gpui::test]
+fn every_alert_is_a_drop_of_its_own_and_goes_to_the_glance_after_eight_seconds(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, picked(Content::Fixed));
+    configure(&mut bench, Notices { mode: Mode::Drop, missed: true, merges: true, ..Notices::default() });
+    for id in ["one", "two"] {
+        bench.ask(|island, window, cx| island.notify_user(chat(id), window, cx));
+    }
+    bench.wait(1_500);
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(bench.says("title one") && bench.says("title two"));
+    bench.wait(7_000);
+    bench.wait(500);
+    assert!(!bench.says("title one") && !bench.says("title two"));
+    let expired = |id: &str| Deed::BannerClosed { plugin: "b".into(), id: id.into(), why: Closed::Expired };
+    let deeds = bench.deeds();
+    assert!(deeds.contains(&expired("one")) && deeds.contains(&expired("two")));
+    bench.move_to(BAR);
+    bench.wait(1_500);
+    assert!(bench.says("title two"));
+}
+
+#[gpui::test]
+fn a_fifth_drop_goes_straight_to_the_glance(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, picked(Content::Fixed));
+    use_mode(&mut bench, Mode::Drop);
+    for id in ["one", "two", "three", "four", "five"] {
+        bench.ask(|island, window, cx| island.notify_user(chat(id), window, cx));
+    }
+    bench.wait(1_000);
+    let shown = ["one", "two", "three", "four", "five"].into_iter().filter(|id| bench.says(&format!("title {id}"))).count();
+    assert_eq!(shown, 4);
+}
+
+#[gpui::test]
+fn a_question_on_an_unknown_window_hangs_under_the_island(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, plain());
+    let mut settings = Notices::default();
+    settings.routes.entry("b#ask".to_owned()).or_default().mode = Some(Mode::Window);
+    configure(&mut bench, settings);
+    let mut ask = question_like("b", "ask");
+    ask.banner.window = Some(7);
+    bench.ask(|island, window, cx| island.notify_user(ask, window, cx));
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(bench.says("title ask"));
 }

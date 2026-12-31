@@ -2,6 +2,7 @@ use app_shell_core::arbiter::{
     banner::{Banner, Closed},
     desk::Reply,
     form::is_ordinary,
+    notices::Mode,
 };
 use app_kit::Theme;
 use gpui::{Context, Window};
@@ -90,6 +91,7 @@ impl Island {
             return Err(notice);
         }
         if !self.reminders.settings.merges || self.picture.is_some() || !is_plain(banner) || self.is_open()
+            || self.mode_of(banner) == Mode::Drop
             || self.desk.is_quiet() || !self.desk.switches(&banner.plugin).interrupts
             || self.desk.wishes_off(&banner.plugin, &banner.id)
             || self.desk.banners().position(&banner.plugin, &banner.id).is_some()

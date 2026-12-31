@@ -83,7 +83,7 @@ export default {
   "view.Sung": ["object",{"line":"view.TimedLine","playhead":"view.Playhead","fill?":"view.TimedFill","look?":"view.SungLook"}],
   "view.Trail": ["object",{"icon?":["option","view.IconSource"],"text?":"String","sung?":["option","view.Sung"],"time?":["option","view.Clock"],"progress?":["option","view.Amount"],"tone?":"view.Tone","level?":"view.Level","side?":"view.Side","center?":"bool","on?":"view.Action","name":"String","ttl_ms?":"u64"}],
   "view.Line": ["object",{"spans":["array","view.Span"],"icon?":["option","view.IconSource"],"level?":"view.Level","on?":"view.Action","ttl_ms?":"u64"}],
-  "view.Banner": ["object",{"title":"String","body?":"String","icon?":["option","view.IconSource"],"tone?":"view.Tone","level?":"view.Level","buttons?":["array","view.Button"],"content?":["option","view.Node"],"on?":"view.Action","ttl_ms?":"u64","expires_ms?":"u64","near_pointer?":"bool"}],
+  "view.Banner": ["object",{"title":"String","body?":"String","icon?":["option","view.IconSource"],"tone?":"view.Tone","level?":"view.Level","buttons?":["array","view.Button"],"content?":["option","view.Node"],"on?":"view.Action","ttl_ms?":"u64","expires_ms?":"u64","near_pointer?":"bool","window?":"u64"}],
   "view.Hover": ["object",{"title":"String","body?":"String","badge?":"String","cover?":"String","icon?":["option","view.IconSource"],"tone?":"view.Tone","level?":"view.Level","buttons?":["array","view.Button"],"on?":"view.Action","urgent_ms?":"u64"}],
   "view.SpriteFrame": ["object",{"column":"u16","row":"u16","millis":"u16"}],
   "view.Sprite": ["object",{"name":"String","atlas":"String","cell":["tuple","u16","u16"],"action":"String","frames":["array","view.SpriteFrame"],"height?":"u16"}],

@@ -17,6 +17,7 @@ impl Island {
             self.closed.due_at(),
             self.waiting.due_at(),
             self.tags.due_at(),
+            self.drops.due_at(),
             self.jelly.due_at(),
             self.ripple.due_at(),
             self.pointed.due_at(),

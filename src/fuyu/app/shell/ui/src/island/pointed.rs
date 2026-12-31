@@ -80,23 +80,26 @@ impl Bubble {
     }
 
     fn measured(&self) -> impl IntoElement + use<> {
-        let (panel, cut) = (Rc::clone(&self.panel), Rc::clone(&self.cut));
-        canvas(|_, _, _| (), move |bounds, (), _, _| {
-            if cut.replace(Some(bounds)) == Some(bounds) {
-                return;
-            }
-            let area = Outline {
-                left: bounds.left().into(),
-                top: bounds.top().into(),
-                width: bounds.size.width.into(),
-                height: bounds.size.height.into(),
-                ..Outline::default()
-            };
-            if let Some(panel) = panel.borrow().as_ref() {
-                panel.soon(move |panel| panel.outline(&[area]));
-            }
-        }).absolute().top_0().left_0().size_full()
+        measured(Rc::clone(&self.panel), Rc::clone(&self.cut))
     }
+}
+
+pub(super) fn measured(panel: Rc<RefCell<Option<Panel>>>, cut: Rc<Cell<Option<Bounds<gpui::Pixels>>>>) -> impl IntoElement {
+    canvas(|_, _, _| (), move |bounds, (), _, _| {
+        if cut.replace(Some(bounds)) == Some(bounds) {
+            return;
+        }
+        let area = Outline {
+            left: bounds.left().into(),
+            top: bounds.top().into(),
+            width: bounds.size.width.into(),
+            height: bounds.size.height.into(),
+            ..Outline::default()
+        };
+        if let Some(panel) = panel.borrow().as_ref() {
+            panel.soon(move |panel| panel.outline(&[area]));
+        }
+    }).absolute().top_0().left_0().size_full()
 }
 
 impl Render for Bubble {

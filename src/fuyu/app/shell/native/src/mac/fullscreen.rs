@@ -1,6 +1,6 @@
 use std::{collections::HashMap, ptr::NonNull};
 
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 
 use super::{
     front::{process as front_process, program},
@@ -20,6 +20,7 @@ use crate::{
 };
 
 const ON_SCREEN_ONLY: u32 = 1;
+const JUST_THIS_ONE: u32 = 1 << 3;
 const WITHOUT_THE_DESKTOP: u32 = 1 << 4;
 
 type Facts = CFDictionary<CFString, CFType>;
@@ -42,6 +43,13 @@ fn area(facts: &Facts) -> Option<Pixels> {
     let bounds: CFRetained<Facts> = unsafe { CFRetained::cast_unchecked(bounds) };
     let side = |key| number(&bounds, key).map(|value| value.round() as i32);
     Some(Pixels::new(side("X")?, side("Y")?, side("Width")?, side("Height")?))
+}
+
+pub(super) fn one_window(id: u32) -> Option<Pixels> {
+    let list = unsafe { CFRetained::from_raw(CGWindowListCopyWindowInfo(JUST_THIS_ONE, id)?) };
+    let facts = list.iter().next()?;
+    let shown = facts.get(&CFString::from_str("kCGWindowIsOnscreen"))?.downcast_ref::<CFBoolean>()?.as_bool();
+    if shown { area(&facts) } else { None }
 }
 
 fn windows(never: &[String]) -> Vec<Shown> {

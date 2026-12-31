@@ -311,6 +311,10 @@ impl Host for Desktop {
         app_system_machine::power::is_locked().unwrap_or(false)
     }
 
+    fn go_to_window(&self, id: u64, cx: &mut App) {
+        cx.background_executor().spawn(async move { app_system_all::go_to_window(id) }).detach();
+    }
+
     fn glance_page(&self, page: usize, room: Size<f32>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.glance_page(page, room, window, cx)
     }

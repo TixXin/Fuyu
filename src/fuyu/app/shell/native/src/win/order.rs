@@ -59,6 +59,10 @@ pub(super) fn set_topmost(window: HWND, on: bool) -> bool {
     }
 }
 
+pub(super) fn never_topmost(window: HWND) {
+    drop(unsafe { SetWindowPos(window, Some(HWND_NOTOPMOST), 0, 0, 0, 0, STILL) });
+}
+
 fn above(window: HWND) -> Vec<HWND> {
     std::iter::successors(Some(window), |at| unsafe { GetWindow(*at, GW_HWNDPREV) }.ok().filter(|found| !found.is_invalid())).skip(1).take(LOOK_ABOVE).collect()
 }

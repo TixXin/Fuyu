@@ -164,6 +164,7 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<Shared
             lasts_ms: (banner.ttl_ms > 0).then_some(banner.ttl_ms as f64),
             expires_at: (banner.expires_ms > 0).then_some(banner.expires_ms as f64),
             near_pointer: banner.near_pointer,
+            window: (banner.window > 0).then_some(banner.window),
             ..banner_base(banner, arrival.by_user.then_some(arrival.at))
         },
         icon: banner.icon.as_ref().and_then(|source| icon(source, assets)),

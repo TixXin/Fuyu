@@ -9,6 +9,8 @@ mod brief;
 mod closed;
 mod column;
 mod dim;
+mod drops;
+pub mod edge;
 mod events;
 mod face;
 pub use face::{Face, Room};
@@ -44,6 +46,7 @@ mod reading;
 mod ripple;
 mod resize;
 mod said;
+pub mod stuck;
 pub(crate) mod trail;
 mod update;
 pub use update::UpdateCue;
@@ -120,6 +123,9 @@ pub struct Island {
     merging: merging::Merging,
     brief: brief::Brief,
     tags: tags::Tags,
+    drops: drops::Drops,
+    stuck: stuck::Stuck,
+    edge: edge::Edge,
     jelly: jelly::Jelly,
     ripple: ripple::Ripple,
     pointed: pointed::Pointed,
@@ -153,7 +159,7 @@ pub struct Island {
     bare_width: f64,
     drawn: Option<Outline>,
     cut: Option<Outline>,
-    cut_around: [Option<Outline>; 4],
+    cut_around: [Option<Outline>; 5],
     pointer_was_in_window: bool,
     keyboard: Keyboard,
     mount_focus: mount_focus::MountFocus,
@@ -232,6 +238,9 @@ impl Island {
             merging: merging::Merging::default(),
             brief: brief::Brief::default(),
             tags: tags::Tags::default(),
+            drops: Default::default(),
+            stuck: Default::default(),
+            edge: Default::default(),
             jelly: jelly::Jelly::default(),
             ripple: ripple::Ripple::default(),
             pointed: pointed::Pointed::default(),
@@ -265,7 +274,7 @@ impl Island {
             bare_width: 0.0,
             drawn: None,
             cut: None,
-            cut_around: [None; 4],
+            cut_around: [None; 5],
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
             mount_focus: Default::default(),
@@ -549,6 +558,7 @@ impl Island {
         mac_moves
             || self.lines.is_fading()
             || self.dim.is_fading()
+            || self.drops.is_moving(now)
             || self.jelly.is_moving(now)
             || self.ripple.is_moving(now)
             || self.is_turning(now, Self::theme(cx).motion.slide.as_secs_f64() * 1_000.0)
@@ -727,7 +737,9 @@ impl Island {
             height: (bottom - top) as f32,
             ..drawn
         };
-        let around = [self.around(drawn), self.tags_area(drawn), self.jelly_area(drawn), self.ripple_area(drawn)];
+        let around = [
+            self.around(drawn), self.tags_area(drawn), self.drops_area(drawn), self.jelly_area(drawn), self.ripple_area(drawn),
+        ];
         self.share_rim();
         if self.cut == Some(outline) && self.cut_around == around && self.away.passed == self.lets_through() {
             return;

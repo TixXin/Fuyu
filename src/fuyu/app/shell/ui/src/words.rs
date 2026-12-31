@@ -95,6 +95,10 @@ words! {
     ArrangeGlance: "调整浮笺", "Arrange the glance";
     Tags: "等你处理的", "Waiting for you";
     TagHint: "点开看全文，往上推稍后处理", "Open to read it all, push up to put it off";
+    Drops: "刚到的提醒", "New alerts";
+    DropHint: "点开看全文", "Open to read it all";
+    GoToWindow: "去那个窗口", "Go to that window";
+    PutOff: "先放一边", "Put it off";
     TodaySummary: "今日一切就绪 · 点击展开", "All clear today - click to open";
 }
 

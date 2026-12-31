@@ -53,6 +53,10 @@ macro_rules! with_status_words {
             NoticeJelly: "水母送信", "Jellyfish mail";
             NoticeRipple: "涟漪（不出字）", "Ripples, no words";
             NoticePointer: "鼠标旁边（你刚动手的）", "By the pointer (what you just did)";
+            NoticeDroplet: "水滴（一件事一颗）", "Drops, one per thing";
+            NoticeWindow: "贴在窗口上（要你处理的）", "On its window (needs you)";
+            NoticeEdge: "全屏时屏幕顶边亮一下", "Light the top edge in full screen";
+            NoticeEdgeHint: "全屏勿扰时，有事要你处理就亮一次，不出字。共享屏幕时别人也看得到", "In full-screen Do Not Disturb the edge lights up once when something needs you. Others see it if you share the screen";
             NoticeTide: "快到期时涨水", "Water rises near a deadline";
             NoticeTideHint: "等你批准的事只剩两分钟时，岛里的水慢慢涨满，最后变红", "In the last two minutes of an approval the island fills up and turns red";
             NoticeMerges: "同一个插件的攒成一句", "Combine alerts from one plugin";

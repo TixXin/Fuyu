@@ -3,8 +3,7 @@ use std::{collections::BTreeSet, rc::Rc};
 use app_kit::{Size, Theme, Tip, Tone, icon::Icon, icon::IconSource, lively, unit};
 use app_shell_core::arbiter::{
     banner::Banner,
-    form::TAGS_MOST,
-    lane::Lane,
+    form::{DROP_MS, TAGS_MOST},
     notices::Mode,
 };
 use app_shell_native::Outline;
@@ -26,7 +25,7 @@ const EDGE: f32 = 8.0;
 const PULL: f32 = 12.0;
 const LEAST_STAY_MS: f64 = 800.0;
 
-type Key = (String, String);
+pub(super) type Key = (String, String);
 
 #[derive(Default)]
 pub(super) struct Tags {
@@ -35,6 +34,8 @@ pub(super) struct Tags {
     fold_at: Option<f64>,
     pressed: Option<(Key, f32)>,
     known: Vec<Key>,
+    read: Option<Key>,
+    as_card: BTreeSet<Key>,
 }
 
 struct Row {
@@ -43,7 +44,7 @@ struct Row {
     above: bool,
 }
 
-fn key_of(banner: &Banner) -> Key {
+pub(super) fn key_of(banner: &Banner) -> Key {
     (banner.plugin.clone(), banner.id.clone())
 }
 
@@ -67,9 +68,11 @@ impl Tags {
 
 impl Island {
     pub(super) fn settle_tags(&mut self, cx: &mut Context<Self>) {
+        self.finish_reading(cx);
         let queue = self.desk.banners();
         let gone = |(plugin, id): &Key| queue.banner(plugin, id).is_none();
         self.tags.later.retain(|key| !gone(key));
+        self.tags.as_card.retain(|key| !gone(key));
         self.tags.pulled.take_if(|key| gone(key));
         if self.tags.pulled.is_none() {
             self.tags.fold_at = None;
@@ -77,14 +80,20 @@ impl Island {
         if self.is_open() || self.is_hidden() || self.desk.is_quiet() || self.picture.is_some() || self.said.is_some() {
             return;
         }
+        if self.is_tucked() {
+            let drops = self.notices.iter().filter(|notice| self.mode_of(&notice.banner) == Mode::Drop);
+            let as_card: Vec<Key> = drops.map(|notice| key_of(&notice.banner)).collect();
+            self.tags.as_card.extend(as_card);
+        }
+        let queue = self.desk.banners();
         let parked: Vec<Key> = queue.parked().map(key_of).collect();
         let wanted: Vec<Banner> = self.notices.iter()
             .filter_map(|notice| queue.banner(&notice.banner.plugin, &notice.banner.id))
-            .filter(|banner| !self.tags.is_pulled(banner) && self.mode_of(banner) == Mode::Tag)
+            .filter(|banner| !self.tags.is_pulled(banner) && self.hangs(banner))
             .filter(|banner| !parked.contains(&key_of(banner)))
             .cloned().collect();
         let misplaced: Vec<Key> = queue.parked()
-            .filter(|banner| self.mode_of(banner) != Mode::Tag)
+            .filter(|banner| !self.hangs(banner))
             .map(key_of).collect();
         let at = now(cx);
         for banner in wanted {
@@ -95,9 +104,10 @@ impl Island {
                 }
                 self.start_lights(&banner, at, cx);
             }
-            let told = self.desk.park(&banner.plugin, &banner.id, at);
+            let told = self.desk.park(&banner.plugin, &banner.id, Some(at + DROP_MS), at);
             self.hear(told, cx);
         }
+        self.fold_what_has_no_room(cx);
         for (plugin, id) in misplaced {
             let told = self.desk.asked_for(&plugin, &id, at);
             self.hear(told, cx);
@@ -109,10 +119,63 @@ impl Island {
         }
     }
 
+    fn hangs(&self, banner: &Banner) -> bool {
+        match self.mode_of(banner) {
+            Mode::Tag | Mode::Window => true,
+            Mode::Drop => !self.tags.as_card.contains(&key_of(banner)),
+            _ => false,
+        }
+    }
+
+    fn finish_reading(&mut self, cx: &mut Context<Self>) {
+        let Some((plugin, id)) = self.tags.read.take() else { return };
+        let ordinary = self.desk.banners().banner(&plugin, &id).is_some_and(|banner| !banner.stays());
+        if ordinary && self.desk.banners().shown().is_some_and(|banner| banner.is(&plugin, &id)) {
+            self.closed.touched = true;
+            let told = self.desk.looked_away(now(cx));
+            self.hear(told, cx);
+        }
+    }
+
+    fn fold_what_has_no_room(&mut self, cx: &mut Context<Self>) {
+        let hanging = self.hanging();
+        let extra: Vec<Key> = self.desk.banners().parked()
+            .filter(|banner| !banner.stays()).map(key_of)
+            .filter(|key| !hanging.contains(key)).collect();
+        for (plugin, id) in extra {
+            let told = self.desk.fold_in(&plugin, &id, now(cx));
+            self.hear(told, cx);
+        }
+    }
+
     fn hanging(&self) -> Vec<Key> {
         self.desk.banners().parked().map(key_of)
-            .filter(|key| !self.tags.later.contains(key))
+            .filter(|key| !self.tags.later.contains(key) && !self.stuck.holds(key))
             .take(TAGS_MOST).collect()
+    }
+
+    fn hanging_as(&self, drops: bool) -> Vec<Key> {
+        let is_drop = |key: &Key| {
+            self.desk.banners().banner(&key.0, &key.1).is_some_and(|banner| self.mode_of(banner) == Mode::Drop)
+        };
+        self.hanging().into_iter().filter(|key| is_drop(key) == drops).collect()
+    }
+
+    pub(super) fn dripping(&self) -> Vec<Key> {
+        self.hanging_as(true)
+    }
+
+    pub(super) fn put_off(&self, key: &Key) -> bool {
+        self.tags.later.contains(key)
+    }
+
+    pub(super) fn is_read(&self, banner: &Banner) -> bool {
+        self.tags.is_pulled(banner)
+    }
+
+    pub(super) fn hangs_things(&self) -> bool {
+        let rests = matches!(self.face, Face::Bar | Face::Strip) && self.wanted_face() == self.face;
+        rests && self.picture.is_none() && !self.is_hidden() && !self.lets_through() && !self.flashing() && !self.shows_column()
     }
 
     pub(super) fn has_put_off(&self) -> bool {
@@ -129,8 +192,8 @@ impl Island {
                 title: banner.title.clone().into(),
                 body: banner.body.clone().into(),
                 icon: notice.and_then(|one| one.icon.clone()).or_else(|| Some(IconSource::Name("message-circle-question-mark".into()))),
-                tone: Tone::Warn,
-                lane: Lane::NeedsYou,
+                tone: if banner.stays() { Tone::Warn } else { notice.map(|one| one.tone).unwrap_or_default() },
+                lane: banner.lane,
                 ..HoverEntry::default()
             }
         }).collect()
@@ -144,7 +207,7 @@ impl Island {
         }
     }
 
-    fn pull_tag(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pull_tag(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_hidden() || !self.desk.banners().parked().any(|banner| banner.is(&key.0, &key.1)) {
             return;
         }
@@ -154,7 +217,7 @@ impl Island {
         self.bring_up(&key.0, &key.1, window, cx);
     }
 
-    fn put_off_tag(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn put_off_tag(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
         if self.tags.later.insert(key) {
             self.sync_hover_entries(cx);
             self.changed(window, cx);
@@ -168,12 +231,13 @@ impl Island {
     pub(super) fn fold_tag(&mut self) {
         let sent = self.desk.banners().shown().is_some_and(|banner| self.sent.queued(banner));
         if !sent {
-            self.tags.pulled = None;
+            self.tags.read = self.tags.pulled.take();
             self.tags.fold_at = None;
         }
     }
 
     pub(super) fn fold_tag_in_time(&mut self, at: f64, window: &mut Window, cx: &mut Context<Self>) {
+        self.hold_drop(at);
         if self.tags.fold_at.is_none_or(|due| at < due) {
             return;
         }
@@ -190,11 +254,10 @@ impl Island {
     }
 
     fn tag_row(&self, shape: Outline) -> Option<Row> {
-        let rests = matches!(self.face, Face::Bar | Face::Strip) && self.wanted_face() == self.face;
-        if !rests || self.picture.is_some() || self.is_hidden() || self.lets_through() || self.flashing() || self.shows_column() {
+        if !self.hangs_things() {
             return None;
         }
-        let tags = self.hanging();
+        let tags = self.hanging_as(false);
         if tags.is_empty() {
             return None;
         }

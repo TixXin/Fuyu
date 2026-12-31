@@ -21,7 +21,7 @@ use app_kit::{
 use app_shell_core::{arbiter::{form::Preset, notices::{Mode, Notices}}, bar::closed::ClosedBar};
 use gpui::{Context, SharedString, Window};
 
-pub(super) use self::setting::{BELL, BRIEF, FORM, MERGES, MISSED, MODE, PAUSED, PRESET, SECONDS, SOURCE, TIDE, WAITS};
+pub(super) use self::setting::{BELL, BRIEF, EDGE, FORM, MERGES, MISSED, MODE, PAUSED, PRESET, SECONDS, SOURCE, TIDE, WAITS};
 use self::receipt::{Issue, Outcome};
 use self::setting::{FOLLOWS, PRESETS, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::{FreshSettings, pages};
@@ -231,6 +231,11 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     style.fields.push(Field::new(TIDE, Word::NoticeTide.shared(lang), Control::Toggle(values.tide))
         .default(Value::Flag(defaults.tide))
         .help(Word::NoticeTideHint.shared(lang)));
+    if app_shell_ui::edge::WORKS_HERE {
+        style.fields.push(Field::new(EDGE, Word::NoticeEdge.shared(lang), Control::Toggle(values.edge))
+            .default(Value::Flag(defaults.edge))
+            .help(Word::NoticeEdgeHint.shared(lang)));
+    }
     let worn = Preset::of(&snapshot.closed, values);
     let preset = Field::new(PRESET, Word::NoticePreset.shared(lang), Control::Choice {
         options: PRESETS.into_iter().map(|(_, id, word)| option((id, word))).collect(),
