@@ -9,7 +9,7 @@ use app_shell_ui::{
 };
 use gpui::{AnyElement, App, AppContext, Context, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div, px, size};
 
-use super::{Bridge, Msg, save};
+use super::{Bridge, HOME, Msg, save};
 use crate::plugins::faces::{Place, in_glance};
 
 pub(in crate::plugins) const GLANCE: &str = "fuyu#glance";
@@ -210,8 +210,12 @@ impl Bridge {
         self.book(island, cx);
     }
 
-    pub(in crate::plugins) fn glance_escape(&self, cx: &mut App) -> bool {
-        let board = self.glance_board().filter(|board| board.read(cx).is_editing());
+    pub(in crate::plugins) fn stops_editing(&self, page: &str, cx: &mut App) -> bool {
+        let board = match page {
+            HOME => self.board(),
+            GLANCE => self.glance_board(),
+            _ => None,
+        }.filter(|board| board.read(cx).is_editing());
         if let Some(board) = &board {
             board.update(cx, |board, cx| board.edit(false, cx));
         }

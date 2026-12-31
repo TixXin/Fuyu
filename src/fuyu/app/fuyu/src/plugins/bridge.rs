@@ -639,14 +639,7 @@ impl Host for Bridge {
     }
 
     fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
-        if page.as_ref() == home::HOME && let Some(board) = self.board() && board.read(cx).is_editing() {
-            board.update(cx, |board, cx| board.edit(false, cx));
-            return true;
-        }
-        if page.as_ref() == home::glance::GLANCE {
-            return self.glance_escape(cx);
-        }
-        At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
+        self.stops_editing(page, cx) || At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {

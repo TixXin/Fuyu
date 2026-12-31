@@ -457,9 +457,7 @@ impl Front {
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
             Event::ArrangeGlance => self.plugins.arrange_glance(),
-            Event::PageOrder => cx.update(|cx| self.settings.show(Target::Field {
-                page: "panel", plugin: None, key: "island/layout.pages".into(),
-            }, cx)),
+            Event::PageOrder => cx.update(|cx| self.settings.show(Target::page_order(), cx)),
             Event::CardKey(target, pressed_at) => {
                 drop(self.island().update(cx, |island, window, cx| island.press_card_hit(&target, pressed_at, window, cx)));
             }

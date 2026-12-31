@@ -10,3 +10,9 @@ pub enum Target {
         key: String,
     },
 }
+
+impl Target {
+    pub fn page_order() -> Self {
+        Self::Field { page: "panel", plugin: None, key: "island/layout.pages".into() }
+    }
+}
