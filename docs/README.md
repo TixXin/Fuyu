@@ -106,7 +106,7 @@
 | 旧版的功能去了哪个插件 | [features](architecture/rust-rewrite/features.md)，细稿在 [features/](architecture/rust-rewrite/features/) |
 | 旧版行为逐条对照 | [shell](architecture/rust-rewrite/shell.md)、[productivity](architecture/rust-rewrite/productivity.md)、[agents-and-messages](architecture/rust-rewrite/agents-and-messages.md)、[capture-ai-media](architecture/rust-rewrite/capture-ai-media.md)、[data-and-contracts](architecture/rust-rewrite/data-and-contracts.md)，单个插件的在 [checklists/](architecture/rust-rewrite/checklists/) |
 | 外壳、组件、系统能力 | [shell-framework](architecture/rust-rewrite/shell-framework.md)、[view-components](architecture/rust-rewrite/view-components.md)、[system-capabilities](architecture/rust-rewrite/system-capabilities.md)、[os-permission](architecture/rust-rewrite/os-permission.md)、[island-materials](architecture/rust-rewrite/island-materials.md) |
-| 收起的岛、浮笺和通知形式 | [notice-forms](architecture/rust-rewrite/notice-forms.md)，第 1、2 批已写，后两批是方案 |
+| 收起的岛、浮笺和通知形式 | [notice-forms](architecture/rust-rewrite/notice-forms.md)，前三批已写，第 4 批是方案 |
 | 设置窗口 | [settings-old-window-removal](architecture/rust-rewrite/settings-old-window-removal.md)（代码现在在哪）、[settings-behavior](architecture/rust-rewrite/settings-behavior.md)；[settings-menu](architecture/rust-rewrite/settings-menu.md) 和 [plugin-gui](architecture/rust-rewrite/plugin-gui.md) 是动工前的设计稿 |
 | 插件界面能自定义到什么程度 | [plugin-ui-layers](architecture/rust-rewrite/plugin-ui-layers.md)，前两层已写，网页窗口和 NSH 两个系统都试过 |
 | AI 会话和子插件 | [agent-suite](architecture/rust-rewrite/agent-suite.md) |
