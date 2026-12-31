@@ -403,7 +403,12 @@ impl Panel<'_> {
             .track_focus(focus)
             .role(Role::TabPanel)
             .aria_label(page.title.clone())
-            .size_full()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-inset))
+            .right(px(-inset))
+            .px(px(inset))
             .overflow_y_scroll()
             .track_scroll(self.scroll)
             .child(inside);
