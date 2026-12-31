@@ -152,7 +152,7 @@ column(cards).motion(Motion::enter(Pose::hidden().shifted(0.0, 12.0)).millis(240
 
 **12 月 31 日用现在的 GPUI 重测**：普通页面的网页进程合计，Mac 32–44 MB，Windows 154–163 MB；500 张图滚动后分别是 136 MB 和 232 MB。关掉都能退干净，开关 20 次不越积越多。一处超了标准：Mac 主进程用过一次网页后多停约 8 MB，原定不超过 5 MB，只多这一次。
 
-**同一天也试了用 NSH 代替网页**：普通页面 Mac 多约 10 MB，Windows 多约 27 MB，网页窗口是约 52 MB 和 165 MB。代价是用不了现成的网页库，见[记录](../../investigations/performance/nsh-window-spike.md)。网页窗口已经写完；要不要再加 NSH、或者换成它，等用户定。
+**同一天也试了用 NSH 代替网页**：普通页面 Mac 多约 10 MB，Windows 多约 27 MB，网页窗口是约 52 MB 和 165 MB。代价是用不了现成的网页库，见[记录](../../investigations/performance/nsh-window-spike.md)。用户看过数字后定：先留网页窗口，NSH 先不做。
 
 **限制**
 
@@ -195,7 +195,7 @@ column(cards).motion(Motion::enter(Pose::hidden().shifted(0.0, 12.0)).millis(240
 | 5 | 瀑布流 | 已写 |
 | 6 | 画布分组动画 | 已写 |
 | 7 | 网页窗口小样和实测 | 两个系统都测了，[记录](../../investigations/performance/web-window-spike.md)。键盘和读屏没测 |
-| 7.1 | 换成 NSH 行不行 | 两个系统都测了，[记录](../../investigations/performance/nsh-window-spike.md)。开着省很多，建议用它、放单独进程，等用户定 |
+| 7.1 | 换成 NSH 行不行 | 两个系统都测了，[记录](../../investigations/performance/nsh-window-spike.md)。开着省很多，用户定：先不做，留网页窗口 |
 | 8 | 网页窗口正式做，两个系统加市场标注，估计 1,800–2,800 行 | 已写，两个系统的真机都验过 |
 | 9 | 一个插件带两套界面，用户在设置里切换 | 已写，两个系统都验过 |
 | 10 | 中文输入候选框、Tab、Esc、读屏在两个系统上过一遍 | 都过了。读屏查的是系统辅助功能接口，没有真开旁白和讲述人听 |
