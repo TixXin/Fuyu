@@ -108,7 +108,7 @@
 | 外壳、组件、系统能力 | [shell-framework](architecture/rust-rewrite/shell-framework.md)、[view-components](architecture/rust-rewrite/view-components.md)、[system-capabilities](architecture/rust-rewrite/system-capabilities.md)、[os-permission](architecture/rust-rewrite/os-permission.md)、[island-materials](architecture/rust-rewrite/island-materials.md) |
 | 收起的岛、浮笺和通知形式 | [notice-forms](architecture/rust-rewrite/notice-forms.md)，前三批已写，第 4 批是方案 |
 | 设置窗口 | [settings-old-window-removal](architecture/rust-rewrite/settings-old-window-removal.md)（代码现在在哪）、[settings-behavior](architecture/rust-rewrite/settings-behavior.md)；[settings-menu](architecture/rust-rewrite/settings-menu.md) 和 [plugin-gui](architecture/rust-rewrite/plugin-gui.md) 是动工前的设计稿 |
-| 插件界面能自定义到什么程度 | [plugin-ui-layers](architecture/rust-rewrite/plugin-ui-layers.md)，前两层已写，网页窗口和 NSH 两个系统都试过 |
+| 插件界面能自定义到什么程度 | [plugin-ui-layers](architecture/rust-rewrite/plugin-ui-layers.md)，前两层和网页窗口已写；NSH 怎么接见 [plugin-native-page](architecture/rust-rewrite/plugin-native-page.md)，是方案 |
 | AI 会话和子插件 | [agent-suite](architecture/rust-rewrite/agent-suite.md) |
 | 市场上架 | [market-publishing](architecture/rust-rewrite/market-publishing.md)（官方插件）、[market-third-party](architecture/rust-rewrite/market-third-party.md)（别人的插件） |
 | 内存 | [memory](architecture/rust-rewrite/memory.md) |
