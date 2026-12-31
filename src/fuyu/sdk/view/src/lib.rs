@@ -56,7 +56,7 @@ pub use calendar::{Calendar, DayMark, DayNote, WeekStart, calendar, day_note};
 pub use canvas::{CANVAS_OPS, CANVAS_POINTS, CANVAS_SIDE, Canvas, CanvasMove, CanvasOp, CanvasPart, CanvasPhase, CanvasPoint, CanvasTint, canvas};
 pub use chart::{Chart, ChartKind, RefLine, Series, chart, ref_line, series};
 pub use chat::{Chat, ChatAppend, ChatBlock, ChatTurn, chat};
-pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, MENU_LIMIT, NODE_LIMIT, ROWS_PER_ASK, TABLE_LIMIT, check, check_rows};
+pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, MENU_LIMIT, NODE_LIMIT, ROWS_PER_ASK, TABLE_LIMIT, WATERFALL_LIMIT, check, check_rows};
 pub use code::{Code, Diff, DiffRow, Markdown, code, diff, diff_rows, markdown};
 pub use control::{Choice, Runs, Select, Slider, Tab, Tabs, Toggle, choice, select, slider, tabs, toggle};
 pub use data::{Amount, Delta, Figure, Metric, Progress, ProgressStyle, metric, progress};
@@ -84,7 +84,7 @@ pub use waveform::{Sound, WaveStyle, Waveform, waveform};
 use serde::{Deserialize, Serialize};
 
 /// 主程序启动插件时公布的界面特性。节点名之外，后来加的字段在这里报名。老主程序不认识的字段会忽略。
-pub const FEATURES: &[&str] = &["color", "colors", "backdrop", "motion", "canvas-parts"];
+pub const FEATURES: &[&str] = &["color", "colors", "backdrop", "motion", "canvas-parts", "waterfall"];
 
 /// 界面树上的一个节点。
 macro_rules! nodes {

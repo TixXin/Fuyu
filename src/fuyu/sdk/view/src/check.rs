@@ -17,6 +17,8 @@ pub const ROWS_PER_ASK: u32 = 60;
 pub const MENU_LIMIT: usize = 100;
 
 const FORM_ITEMS: usize = 100;
+/// 瀑布流最多多少格。
+pub const WATERFALL_LIMIT: usize = 5_000;
 const GRID_COLUMNS: u32 = 32;
 const CHART_SERIES: usize = 32;
 const CHART_POINTS: usize = 16_384;
@@ -38,6 +40,7 @@ pub enum Broken {
     TooManyItems,
     TooManyFormItems,
     InvalidColumns,
+    InvalidWaterfall,
     ChartTooLarge,
     InvalidTime,
     InvalidCanvas,
@@ -63,6 +66,7 @@ impl std::fmt::Display for Broken {
             Broken::TooManyItems => write!(f, "菜单超过 {MENU_LIMIT} 项"),
             Broken::TooManyFormItems => write!(f, "表单小列表超过 {FORM_ITEMS} 项"),
             Broken::InvalidColumns => write!(f, "宫格须设置 1 到 {GRID_COLUMNS} 列，或指定有限的正列宽"),
+            Broken::InvalidWaterfall => write!(f, "瀑布流最多 {WATERFALL_LIMIT} 格，不能分组"),
             Broken::ChartTooLarge => write!(f, "图表最多 {CHART_SERIES} 组，每组最多 {CHART_POINTS} 点，组数乘最长点数不能超过 {CHART_CELLS}"),
             Broken::InvalidImage => write!(f, "图片网址或二维码内容不合要求"),
             Broken::InvalidSprite => write!(f, "雪碧图的图集、格子或动作帧不合要求"),
@@ -250,6 +254,11 @@ impl Walk {
         self.id(&list.id)?;
         if list.total > LIST_LIMIT {
             return Err(Broken::TooManyRows);
+        }
+        if list.ratios.len() > WATERFALL_LIMIT
+            || list.cells.is_some_and(|cells| cells.look == crate::Look::Waterfall) && (list.total as usize > WATERFALL_LIMIT || !list.groups.is_empty())
+        {
+            return Err(Broken::InvalidWaterfall);
         }
         if let Some(cells) = list.cells {
             match cells.columns {

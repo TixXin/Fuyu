@@ -161,6 +161,7 @@ function check(value, rows) {
       case 'list':
         required(p.total <= 100000, 'Too many rows')
         columns(p.cells?.columns)
+        required((p.ratios?.length ?? 0) <= 5000 && (p.cells?.look !== 'waterfall' || p.total <= 5000 && !p.groups?.length), 'Invalid waterfall')
         required(!p.groups?.some(g => !g.title.trim()), 'Unnamed list group')
         unique(p.groups)
         unique(p.rows)

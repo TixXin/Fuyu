@@ -261,7 +261,7 @@ column([…]).backdrop(Backdrop::new(Color::new(0x1e1b4b)).fading(Color::new(0x7
 column([…]).colors(Colors::new().base(Color::pair(0xfff7ed, 0x2b1a10)).accent(Color::new(0xc2410c)))
 ```
 
-- `.backdrop(…)` 给一块铺纯色或双色渐变，可以加边框和圆角。里面的字、按钮、输入框按这个底重新配，不用自己算深浅。
+- `.backdrop(…)` 给一块铺纯色或双色渐变，可以加边框和圆角。里面的字、按钮、输入框按这个底重新配，不用自己算深浅。渐变按 `color` 那一头配，另一头别差太远。
 - `.colors(…)` 换强调色、底色、文字色，写在最外面那层就是整页换。只填要换的。
 - 横幅、托盘卡、页头和收起条正中和别的插件挨着，那里只认强调色。
 - 有自己的配色就在清单里写 `own_look = true`。设置里会给用户一个「用插件自己的配色」开关。用户关掉、或者开着高对比度时，`color`、`backdrop`、`colors` 都不生效，按 `tone` 和 `card` 画，所以语气和 `.card()` 照样写上。
@@ -609,6 +609,19 @@ list("shots", total).grid(Columns::Least(140.0)).look(Look::Picture).gap(Size::S
 ```
 
 `Columns::Count(4)` 固定几列，`Columns::Least(140.0)` 是一格至少多宽、能放几列放几列。`Look::Picture`（默认）把 `.lead` 当图铺满、标题在下面；`Look::Tile` 是图标加名字的格子。分组、选中、拖动、收文件、行菜单和按行要数据都照列表的；宫格里没有就地改名、展开子内容和组头的自定义计数。
+
+**瀑布流**：一样宽、高低错落。
+
+```rust
+list("photos", self.photos.len() as u32).waterfall(Columns::Least(160.0), self.photos.iter().map(|photo| photo.width / photo.height))
+```
+
+- 第二个参数是每一行图片的宽除以高，要一次给齐，浮屿靠它先算出总高。图还是照 `rows` 按需给，`.lead(image(…))` 铺满整格。Node 写 `cells: { look: 'waterfall', columns: { least: 160 } }` 和 `ratios: [1.5, 0.7, …]`。
+- 总放进当时最矮的那一列。比例在 0.34 到 3 之间，超出的按边界算，图会裁掉一点。
+- 标题、第二行、第三行不画，标题仍要写，读屏念它。右上角的 `.trail`、按钮、多选、行菜单、拖出文件照常。
+- 最多 5000 格，不能分组，不能拖动排序。
+- 上下键沿着这一列走，左右键按顺序走。
+- 老主程序画成普通宫格。`env.supports_feature("waterfall")` 能查。
 
 ### 菜单
 
