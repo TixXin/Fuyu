@@ -20,7 +20,7 @@ use fuyu_api::{Failure, Json, Point, PointEntry};
 use fuyu_contracts_island::{PAGE_MESSAGE_BYTES, PageMessage};
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
-    AnyElement, App, AppContext, AsyncWindowContext, Bounds, Context, Entity, Hsla, IntoElement, ParentElement, Pixels, Render, Rgba, Styled, Task, WeakEntity,
+    AnyElement, App, AppContext, AsyncWindowContext, Bounds, Context, Entity, Hsla, IntoElement, ParentElement, Pixels, Render, Rgba, Styled, Subscription, Task, WeakEntity,
     Window, canvas, div,
 };
 use serde::Deserialize;
@@ -75,7 +75,7 @@ enum Trouble {
 pub(super) struct WebPane {
     bridge: Weak<Bridge>,
     host: Weak<Inside>,
-    view: Option<WebView>,
+    view: Option<Rc<WebView>>,
     readers: Option<Readers>,
     trouble: Option<Trouble>,
     is_ready: bool,
@@ -85,6 +85,7 @@ pub(super) struct WebPane {
     placed: Bounds<Pixels>,
     linked: Option<Instant>,
     _made: Task<()>,
+    _fronted: Subscription,
 }
 
 fn color(color: Hsla) -> String {
@@ -158,7 +159,7 @@ fn build(plan: Plan, parent: &system::Parent) -> wry::Result<WebView> {
         .with_bounds(rect(bounds))
         .with_incognito(true)
         .with_devtools(cfg!(debug_assertions))
-        .with_focused(true)
+        .with_focused(false)
         .with_hotkeys_zoom(false)
         .with_autoplay(false)
         .with_general_autofill_enabled(false)
@@ -207,16 +208,21 @@ fn build(plan: Plan, parent: &system::Parent) -> wry::Result<WebView> {
 }
 
 impl WebPane {
-    pub fn new(host: &Rc<Inside>, page: PageFile, window: &Window, cx: &mut App) -> Entity<Self> {
+    pub fn new(host: &Rc<Inside>, page: PageFile, window: &mut Window, cx: &mut App) -> Entity<Self> {
         let (bridge, weak, plugin) = (host.bridge.clone(), Rc::downgrade(host), host.at.plugin.to_string());
         let data = bridge.upgrade().and_then(|bridge| bridge.data.borrow().clone()).unwrap_or_else(std::env::temp_dir).join(".web");
         let look = look(&Theme::of(cx));
         cx.new(|cx| {
             let started = look.clone();
+            let fronted = cx.observe_window_activation(window, |_: &mut Self, window, cx| {
+                if window.is_window_active() {
+                    Self::give_keyboard(cx);
+                }
+            });
             let made = cx.spawn_in(window, async move |this, cx| Self::make(this, page, plugin, data, started, cx).await);
             Self {
                 bridge, host: weak, view: None, readers: None, trouble: None, is_ready: false, waiting: Vec::new(), look,
-                bounds: Bounds::default(), placed: Bounds::default(), linked: None, _made: made,
+                bounds: Bounds::default(), placed: Bounds::default(), linked: None, _made: made, _fronted: fronted,
             }
         })
     }
@@ -244,10 +250,13 @@ impl WebPane {
             }
         };
         let readers = system::Readers::show(&view);
-        if this.update(cx, |this, cx| {
-            this.view = Some(view);
+        if this.update_in(cx, |this, window, cx| {
+            this.view = Some(Rc::new(view));
             this.readers = readers;
             this.place();
+            if window.is_window_active() {
+                Self::give_keyboard(cx);
+            }
             cx.notify();
         }).is_err() {
             return;
@@ -257,6 +266,16 @@ impl WebPane {
                 return;
             }
         }
+    }
+
+    fn give_keyboard(cx: &Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            if let Ok(Some(view)) = this.read_with(cx, |this, _| this.view.clone())
+                && let Err(error) = view.focus()
+            {
+                log::info!("plugins: a page did not get the keyboard: {error}");
+            }
+        }).detach();
     }
 
     fn stuck(&mut self, trouble: Trouble, cx: &mut Context<Self>) {
@@ -372,7 +391,7 @@ const PER_PLUGIN: usize = 1;
 const TOTAL: usize = 3;
 
 impl Inside {
-    pub(super) fn web_content(&self, page: &PageFile, window: &Window, cx: &mut App) -> AnyElement {
+    pub(super) fn web_content(&self, page: &PageFile, window: &mut Window, cx: &mut App) -> AnyElement {
         let there = self.pane.borrow().clone();
         let pane = there.or_else(|| {
             let host = self.bridge()?.popups.borrow().get(&self.at).map(|held| Rc::clone(&held.host))?;
