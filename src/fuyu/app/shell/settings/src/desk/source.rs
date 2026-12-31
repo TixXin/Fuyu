@@ -55,6 +55,10 @@ impl Source for Desk {
 
     fn review_desk(&self) -> Option<&Desk> { Some(self) }
 
+    fn developer(&self) -> Option<crate::developer::Developer> {
+        Some(self.developer_tools())
+    }
+
     fn backups(&self) -> Option<crate::backups::Backups> {
         Some(crate::backups::Backups::new(self.plugin_kernel()))
     }

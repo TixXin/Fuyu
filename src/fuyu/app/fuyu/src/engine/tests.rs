@@ -25,6 +25,7 @@ fn setup(folder: &std::path::Path, safe: Option<Level>) -> Setup {
         stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
         pins: crate::pins::wire().0,
         kept: Preferences::open(folder.join("settings.json")).0,
+        notes: Default::default(),
         changed: Arc::new(|| {}),
         not_free: Arc::new(|_| {}),
         events: futures::channel::mpsc::unbounded().0,
@@ -231,4 +232,24 @@ fn the_market_knows_every_name_the_main_program_offers() {
     let missing: Vec<_> = offered.difference(&listed).collect();
     let extra: Vec<_> = listed.difference(&offered).collect();
     assert!(missing.is_empty() && extra.is_empty(), "app/packaging/offers.json is out of date\nmissing from it: {missing:?}\nno longer offered: {extra:?}");
+}
+
+#[test]
+fn a_release_takes_local_plugins_only_in_developer_mode() {
+    let folder = tempfile::tempdir().unwrap();
+    let (kept, _) = Preferences::open(folder.path().join("settings.json"));
+    let developer = Developer::new(None, kept.clone(), Notes::default());
+    assert!(takes_local(true, &developer) && !takes_local(false, &developer));
+    kept.set("developer_mode", &true).unwrap();
+    assert!(takes_local(false, &developer));
+}
+
+#[test]
+fn a_failed_build_names_its_plugin_first() {
+    let folder = tempfile::tempdir().unwrap();
+    let note = folder.path().join("note.txt");
+    std::fs::write(&note, "@me/clock\nerror: one\nerror: two").unwrap();
+    assert_eq!(failure_in(&note).unwrap(), Some(("@me/clock".into(), "error: one\nerror: two".into())));
+    std::fs::write(&note, "nothing").unwrap();
+    assert_eq!(failure_in(&note).unwrap(), None);
 }

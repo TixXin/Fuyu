@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeSet,
-    io,
-    path::PathBuf,
+    io::{self, Read},
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
@@ -14,6 +14,7 @@ use app_kernel::{Kernel, Limits, News, Options, Package, Patience, Preferences, 
 use app_market::market::{Key, Market, Stuck};
 use app_sandbox::Sandbox;
 use app_shell_native::{Pixels, covered};
+use app_shell_settings::developer::{Developer, Notes, Taken};
 use app_shell_settings::{Level, NoKeys, NotFree, Proxy, Reopen, island_keys};
 use app_system_all::{self as system, Phones, Relay, RelaySetup};
 use app_system_base::Code;
@@ -52,6 +53,7 @@ const APPROVAL: Duration = Duration::from_secs(120);
 const UNCLAIMED: Duration = Duration::from_secs(20);
 const HANDING_BACK: Duration = Duration::from_secs(1);
 const SERVER_PORT: u16 = if cfg!(debug_assertions) { 47_841 } else { 47_840 };
+const LONGEST_FAILURE: u64 = 256 * 1024;
 const PARTING: Duration = Duration::from_secs(3);
 const AGENT: &str = concat!("fuyu/", env!("CARGO_PKG_VERSION"));
 
@@ -69,6 +71,7 @@ pub struct Setup {
     pub stage: Arc<dyn system::Stage>,
     pub pins: pins::Pins,
     pub kept: Preferences,
+    pub notes: Notes,
     pub changed: Arc<dyn Fn() + Send + Sync>,
     pub not_free: Arc<dyn Fn(Vec<NotFree>) + Send + Sync>,
     pub events: UnboundedSender<Event>,
@@ -93,7 +96,21 @@ pub struct Engine {
     runtime: Mutex<Option<Runtime>>,
     closed: AtomicBool,
     teller: Teller,
+    developer: Developer,
+    changed: Arc<dyn Fn() + Send + Sync>,
+    events: UnboundedSender<Event>,
+    refused: AtomicBool,
     safe: bool,
+}
+
+fn takes_local(for_development: bool, developer: &Developer) -> bool {
+    for_development || developer.is_on()
+}
+
+fn failure_in(note: &Path) -> io::Result<Option<(String, String)>> {
+    let mut said = String::new();
+    std::fs::File::open(note)?.take(LONGEST_FAILURE).read_to_string(&mut said)?;
+    Ok(said.split_once('\n').map(|(plugin, said)| (plugin.trim().to_owned(), said.to_owned())))
 }
 
 fn utc_offset() -> i32 {
@@ -407,6 +424,8 @@ impl Engine {
         let market_events = setup.events.clone();
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();
+        let developer = Developer::new(Some(Arc::clone(&kernel)), setup.kept.clone(), setup.notes);
+        let (told_changes, told_events) = (Arc::clone(&setup.changed), setup.events.clone());
         std::thread::Builder::new().name("news".into()).spawn({
             let (teller, card_keys, changed, not_free, events) = (setup.teller, setup.card_keys, setup.changed, setup.not_free, setup.events);
             move || follow(&news, &teller, &me, shortcuts.as_ref(), &card_keys, (&*changed, &*not_free), &events)
@@ -436,7 +455,7 @@ impl Engine {
             }
         });
         let rollback = backup::Return::start(&setup.places, runtime.handle());
-        let engine = Self { rollback, market, speaks, kernel, shell, timer, relay, phones, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
+        let engine = Self { rollback, market, speaks, kernel, shell, timer, relay, phones, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, developer, changed: told_changes, events: told_events, refused: AtomicBool::new(false), safe: setup.safe.is_some() };
         if !engine.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -526,34 +545,49 @@ impl Engine {
     }
 
     pub fn develop(&self, asks: &Asks) {
-        if !cfg!(debug_assertions) || self.safe {
+        if self.safe || asks.dev.is_empty() && asks.dev_failed.is_empty() {
+            return;
+        }
+        if !takes_local(cfg!(debug_assertions), &self.developer) {
+            if !self.refused.swap(true, Ordering::SeqCst) {
+                drop(self.events.unbounded_send(Event::Offer(Told::NotDeveloping)));
+            }
             return;
         }
         for note in &asks.dev_failed {
-            match std::fs::read_to_string(note) {
-                Ok(said) => {
-                    if let Some((plugin, said)) = said.split_once('\n') {
-                        self.teller.built(plugin.trim(), Some(said.to_owned()));
-                    }
+            match failure_in(Path::new(note)) {
+                Ok(Some((plugin, said))) => {
+                    self.developer.built(&plugin, &said);
+                    self.teller.built(&plugin, Some(said));
                 }
+                Ok(None) => {}
                 Err(error) => log::warn!("the build failure at {note} could not be read: {error}"),
             }
         }
+        (self.changed)();
         let runtime = self.runtime.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(runtime) = &*runtime else { return };
         for folder in &asks.dev {
-            let (kernel, teller, folder) = (Arc::clone(&self.kernel), self.teller.clone(), PathBuf::from(folder));
+            let (developer, teller, folder) = (self.developer.clone(), self.teller.clone(), PathBuf::from(folder));
+            let (changed, events) = (Arc::clone(&self.changed), self.events.clone());
             runtime.spawn(async move {
-                let named = Package::read(&folder).map(|package| package.id);
-                match kernel.develop(folder.clone()).await {
-                    Ok(id) => teller.built(&id, None),
+                let package = match Package::read(&folder) {
+                    Ok(package) => package,
+                    Err(error) => return log::warn!("{} was not installed: {error}", folder.display()),
+                };
+                match developer.take(&package, cfg!(debug_assertions)).await {
+                    Ok(Taken::Loaded) => teller.built(&package.id, None),
+                    Ok(Taken::Clashes { is_new: true }) => {
+                        let title = package.manifest.title.clone();
+                        drop(events.unbounded_send(Event::Offer(Told::Clashes { title })));
+                    }
+                    Ok(Taken::Clashes { is_new: false }) => {}
                     Err(error) => {
                         log::warn!("{} was not installed: {error}", folder.display());
-                        if let Ok(id) = named {
-                            teller.built(&id, Some(error));
-                        }
+                        teller.built(&package.id, Some(error));
                     }
                 }
+                changed();
             });
         }
     }

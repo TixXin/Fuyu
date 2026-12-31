@@ -126,7 +126,7 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
             DEV_PLUGIN | DEV_FAILED => {
                 let named = words.next().map(|(_, value)| from.join(value).to_string_lossy().into_owned());
                 let into = if word == DEV_PLUGIN { &mut asks.dev } else { &mut asks.dev_failed };
-                if cfg!(debug_assertions) && into.len() < MOST_FILES {
+                if into.len() < MOST_FILES {
                     into.extend(named);
                 }
             }

@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, backup, pages};
-use crate::pages::{GENERAL, LAYOUT, MARKET, TROUBLE};
+use crate::pages::{DEVELOPER, GENERAL, LAYOUT, MARKET, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 920.0;
 
@@ -100,6 +100,7 @@ impl FreshSettings {
             MARKET => Self::market_missing(theme.lang),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
+            DEVELOPER => self.developer_page(theme, cx),
             pages::ABOUT_ID => self.about_head(theme, cx),
             _ => return None,
         })

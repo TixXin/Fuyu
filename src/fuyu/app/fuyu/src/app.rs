@@ -516,6 +516,8 @@ impl Front {
                     engine.put_in(offer, self.events.clone());
                 }
             }
+            Told::NotDeveloping => self.show_host_notice(offer::not_developing(self.lang.get()), cx),
+            Told::Clashes { title } => self.show_host_notice(offer::clashes(&title, self.lang.get()), cx),
             Told::Installed { title, well, off } => {
                 if well {
                     self.first.plugins();
@@ -610,7 +612,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
         sandbox: Arc::clone(&sandbox), teller, slips: Some(Arc::clone(&slips)),
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime, card_keys: Arc::clone(&card_keys), stage: pick::stage(events.clone()),
-        pins: pins.clone(), kept: tastes.kept(),
+        pins: pins.clone(), kept: tastes.kept(), notes: settings.desk().developer_notes(),
         changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
         not_free: {
             let desk = settings.desk();

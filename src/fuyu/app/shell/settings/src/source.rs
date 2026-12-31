@@ -93,6 +93,7 @@ pub struct Facts {
     pub shop: Option<Shop>,
     pub updates: Option<News>,
     pub roster: Roster,
+    pub developing: crate::developer::Developing,
 }
 
 impl Card {
@@ -105,6 +106,14 @@ impl Card {
 }
 
 impl Facts {
+    pub fn maker_of(&self, card: &Card) -> crate::Word {
+        match (self.developing.has(&card.plugin), card.official) {
+            (true, _) => crate::Word::InDevelopment,
+            (false, true) => crate::Word::ShopOfficial,
+            (false, false) => crate::Word::ShownCommunity,
+        }
+    }
+
     pub fn head_of(&self, card: &Card) -> Option<&Card> {
         self.card(card.part_of.as_deref()?).filter(|head| head.part_of.is_none())
     }
@@ -167,6 +176,10 @@ pub trait Source: Send + Sync + 'static {
     }
 
     fn review_desk(&self) -> Option<&crate::Desk> {
+        None
+    }
+
+    fn developer(&self) -> Option<crate::developer::Developer> {
         None
     }
 

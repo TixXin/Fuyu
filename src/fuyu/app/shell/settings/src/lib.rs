@@ -6,6 +6,7 @@ mod commands;
 mod deputy;
 mod desk;
 mod desktop;
+pub mod developer;
 mod fresh;
 mod island;
 pub mod island_keys;

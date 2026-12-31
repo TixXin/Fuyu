@@ -22,6 +22,8 @@ pub(super) struct Row {
     runtime: Word,
     brief: &'static str,
     official: bool,
+    developing: bool,
+    maker: Word,
     summary: SharedString,
     twin: Option<SharedString>,
     icon: IconSource,
@@ -38,6 +40,8 @@ impl Row {
             runtime: Word::runtime(card.runtime),
             brief: Word::runtime_brief(card.runtime),
             official: card.official,
+            developing: view.known.facts.developing.has(&card.plugin),
+            maker: view.known.facts.maker_of(card),
             summary: said(&card.summary, lang),
             twin: view.known.facts.told_apart(card, lang),
             icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
@@ -94,7 +98,7 @@ impl Row {
             (1, Lang::En) => format!("1 part · {note}"),
             (count, Lang::En) => format!("{count} parts · {note}"),
         };
-        let source = if self.official { Word::ShopOfficial } else { Word::ShownCommunity };
+        let source = self.maker;
         let origin = format!("{} · {} · {}", self.runtime.text(lang), source.text(lang), self.plugin);
         let tip = format!("{}\n{origin}\n{}\n{note}", self.title, self.switch.description);
         let brief = self.label();
@@ -103,7 +107,7 @@ impl Row {
             Word::StateOff if self.switch.saved != Some(false) => say(lang, ("未运行", "Not running")),
             _ => brief.shared(lang),
         };
-        let source = if self.official { String::new() } else { format!(" · {}", Word::ShownCommunity.text(lang)) };
+        let source = if self.official { String::new() } else { format!(" · {}", self.maker.text(lang)) };
         let name = if view == View::Split {
             format!("{} · {origin} · {}", self.title, self.switch.description)
         } else {
@@ -129,8 +133,8 @@ impl Row {
                 let (open, split) = (open.clone(), view == View::Split);
                 move |window, cx| if split { open(window, cx) } else { peek(window, cx) }
             });
-        if !self.official && view == View::List && room == Room::Wide {
-            entry = entry.badge(Word::ShownCommunity.shared(lang), Tone::Accent);
+        if !self.official && view == View::List && room == Room::Wide || self.developing && view != View::Split {
+            entry = entry.badge(self.maker.shared(lang), Tone::Accent);
         }
         if view == View::Compact {
             entry = entry.badge(self.runtime.shared(lang), Tone::Dim);
@@ -184,6 +188,7 @@ impl FreshSettings {
             .gap(Size::M)
             .child(Badge::text(row.runtime.shared(lang)).paint(Tone::Dim))
             .when(card.official, |made| made.child(Badge::text(Word::ShopOfficial.shared(lang)).paint(Tone::Dim)))
+            .when(row.developing, |made| made.child(Badge::text(Word::InDevelopment.shared(lang)).paint(Tone::Accent)))
             .child(Text::plain("id", row.plugin.clone()).size(Size::S).paint(Tone::Dim).selectable(true))
             .when(!card.version.is_empty(), |made| {
                 made.child(Text::plain("version", card.version.clone()).size(Size::S).paint(Tone::Dim))

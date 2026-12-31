@@ -102,6 +102,10 @@ words! {
     Installed: "「{}」装好了", "“{}” is installed";
     InstalledOff: "安全模式下已停用。要单独排查，可在设置里手动启用。", "Disabled in safe mode. You can turn it on in Settings to test it separately.";
     NotInstalled: "「{}」没装上", "“{}” was not installed";
+    DeveloperOff: "有插件想加载进来", "A plugin wants to load";
+    DeveloperOffHelp: "先在设置的「开发者」页打开开发者模式。", "Turn on developer mode in Settings, Developer first.";
+    DeveloperClash: "「{}」已经装过了", "“{}” is already installed";
+    DeveloperClashHelp: "要换成开发中的这一份，去设置的「开发者」页。", "To replace it with the one in development, open Settings, Developer.";
     NotAPlugin: "这个文件装不了", "This file cannot be installed";
     Restored: "数据已经换回备份那时的样子", "Your data is back as it was in the backup";
     NotRestored: "备份没有恢复，现在的数据没动", "The backup was not restored. Your data is as it was";

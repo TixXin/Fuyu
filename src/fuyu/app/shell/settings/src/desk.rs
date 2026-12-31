@@ -81,6 +81,7 @@ pub struct Desk {
     seller: Mutex<Option<RegisteredSeller>>,
     updates: updates::UpdateSlot,
     art: Art,
+    notes: crate::developer::Notes,
 }
 
 impl Desk {
@@ -102,6 +103,7 @@ impl Desk {
             seller: Mutex::new(None),
             updates: Default::default(),
             art: Default::default(),
+            notes: Default::default(),
         }
     }
 
@@ -174,6 +176,14 @@ impl Desk {
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
         *self.kernel.lock().unwrap_or_else(PoisonError::into_inner) = Some(kernel);
+    }
+
+    pub fn developer_notes(&self) -> crate::developer::Notes {
+        self.notes.clone()
+    }
+
+    fn developer_tools(&self) -> crate::developer::Developer {
+        crate::developer::Developer::new(self.plugin_kernel(), self.kept.clone(), self.notes.clone())
     }
 
     pub fn plugin_kernel(&self) -> Option<Arc<Kernel>> {

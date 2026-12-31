@@ -54,6 +54,7 @@ pub struct Demo {
     pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
     pub fresh_bar: Option<(Arc<Desk>, Vec<Offer>)>,
     pub places: Option<[Vec<Offer>; 4]>,
+    pub developing: app_shell_settings::developer::Developing,
     notices: notices::Sample,
     appearance: appearance::Sample,
     plugin_edit: plugin_edit::Sample,
@@ -66,7 +67,7 @@ impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
         Self {
             held: Held::default(), empty, fresh,
-            fresh_plugins: None, fresh_bar: None, places: None,
+            fresh_plugins: None, fresh_bar: None, places: None, developing: Default::default(),
             notices: notices::Sample::new(empty),
             appearance: appearance::Sample::default(),
             plugin_edit: plugin_edit::Sample::default(), secrets: more::Secrets::default(),
@@ -653,6 +654,7 @@ impl Source for Demo {
         if self.empty {
             let mut facts = Facts::default();
             facts.trouble.is_running = self.fresh;
+            facts.developing = self.developing.clone();
             return facts;
         }
         let history = "demo/clipboard-history";
@@ -666,6 +668,7 @@ impl Source for Demo {
             widgets: self.places.as_ref().map_or_else(|| self.tray_cards().into_iter().map(|card| Offer { key: format!("{}#card", card.key), ..card }).collect(), |places| places[2].clone()),
             waiting_cards: 2,
             roster: Default::default(),
+            developing: self.developing.clone(),
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(self.held.at_login.read(|| AtLogin::Blocked).0),
@@ -679,7 +682,7 @@ impl Source for Demo {
                 Vec::new()
             },
             trouble: Trouble {
-                safe: Some(Safe {
+                safe: (!self.developing.is_on).then_some(Safe {
                     level: Level::Official,
                     crashed: true,
                 }),

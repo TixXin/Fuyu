@@ -9,7 +9,7 @@
     "sheet": null
   },
   "menu": ["home", "general", "notices", "shortcuts", "plugin-list", "market"],
-  "more": ["layout", "wings", "desktop", "tray", "network", "providers", "permissions", "backup", "trouble"],
+  "more": ["layout", "wings", "desktop", "tray", "network", "providers", "permissions", "backup", "trouble", "developer"],
   "labels": {
     "more": ["更多", "More"],
     "empty": ["暂无选项", "No options yet"]

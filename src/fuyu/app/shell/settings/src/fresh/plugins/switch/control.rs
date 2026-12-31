@@ -61,7 +61,7 @@ impl Switch {
         if let Some(extra) = extra {
             description.push_str(&format!(" · {extra}"));
         }
-        let maker = if card.official { Word::ShopOfficial } else { Word::ShownCommunity };
+        let maker = view.known.facts.maker_of(card);
         let version = if card.version.is_empty() { String::new() } else { format!(" · {}", card.version) };
         let source = format!("{} · {} · {}{version} · {}", card.plugin, Word::runtime(card.runtime).text(lang), maker.text(lang), said(&card.title, lang));
         Self {

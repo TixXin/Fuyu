@@ -41,6 +41,7 @@ pub(super) const NICKNAMES: &[(&str, &[&str])] = &[
     ("network", &["vpn", "梯子", "翻墙", "连不上", "上网", "联网", "没网", "密码", "offline", "internet"]),
     ("backup", &["换电脑", "新电脑", "迁移", "导出", "导入", "还原", "同步", "重装", "备份", "new computer", "transfer", "migrate", "export", "import", "sync"]),
     ("trouble", &["崩溃", "闪退", "日志", "打不开", "没反应", "出错", "修复", "诊断", "安全模式", "不工作", "crash", "log", "broken", "not working", "repair"]),
+    ("developer", &["写插件", "本地插件", "加载插件", "插件文件夹", "开发插件", "调试", "sideload", "local plugin", "load plugin", "debug", "dev mode"]),
     ("permissions", &["录屏", "辅助功能", "授权", "隐私", "privacy", "allow access"]),
     ("providers", &["配对", "手机审批", "手机允许", "代答", "默认应用", "phone", "approve"]),
     ("about", &["官网", "反馈", "提意见", "报告问题", "升级", "更新", "检查更新", "源代码", "开源", "客服", "帮助", "website", "feedback", "upgrade", "check for updates", "github", "help"]),

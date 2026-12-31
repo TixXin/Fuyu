@@ -29,7 +29,7 @@ impl FreshSettings {
             .note(note)
             .on_press(self.goes_to(&card.plugin, cx));
         if !card.official {
-            entry = entry.badge(Word::ShownCommunity.shared(lang), Tone::Accent);
+            entry = entry.badge(self.known.facts.maker_of(card).shared(lang), Tone::Accent);
         }
         if !quiet {
             entry = entry.badge(word.shared(lang), tone);
