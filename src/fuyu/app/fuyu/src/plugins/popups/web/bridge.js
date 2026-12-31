@@ -49,6 +49,8 @@
   look = __LOOK__
   dress(look)
   document.addEventListener('DOMContentLoaded', () => { dress(look); say({ ready: null }) })
+  let composed = -Infinity
+  window.addEventListener('compositionend', event => { composed = event.timeStamp }, true)
   window.addEventListener('keydown', event => {
     const closes = event.key.toLowerCase() === 'w' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
     if (closes) {
@@ -57,6 +59,7 @@
     }
   }, true)
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !event.repeat) say({ close: null })
+    const isTyping = event.isComposing || event.keyCode === 229 || event.timeStamp - composed < 100
+    if (event.key === 'Escape' && !event.defaultPrevented && !isTyping && !event.repeat) say({ close: null })
   })
 })()
