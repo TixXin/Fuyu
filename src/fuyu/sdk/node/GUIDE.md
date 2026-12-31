@@ -690,6 +690,49 @@ export default definePlugin<{ status: string }, Act>({
 
 示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开抢焦点的窗、恢复显示和开启点穿需要用户操作，后台开小窗见下一段。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
 
+#### 用自己的网页画窗口
+
+现成组件、动效和画布都画不出来的界面（富文本编辑器、现成的网页组件库），可以让一扇普通窗口直接显示包里的网页。代价是内存：开着时多占几十到几百 MB，市场和设置里会标「有网页窗口」。能用界面树画的先用界面树。
+
+```json
+{ "kind": "plugin-window/v1", "id": "page", "title": { "zh": "便签板", "en": "Notes" }, "page": "assets/page/index.html" }
+```
+
+- 只有普通窗口能写 `page`，一个插件最多一扇，不能同时写 `hide_from_capture` 和 `click_through`。写错 `fuyu plugin check` 会报。
+- 路径写成 `assets/<文件夹>/<名字>.html`。页面只读得到这个文件夹里的文件，单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.`。
+- 用 `open_window` 打开，要在用户操作里调；后台打开报 `unsupported`。所有插件的网页窗口合起来最多 3 扇，满了报 `busy`。
+- 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留。要留的东西发给插件存。
+- 带网页窗口的插件在 `min_fuyu` 写明支持它的主程序版本。旧主程序不认识 `page`，会照旧画你的 `view`。
+
+页面里有一个 `window.fuyu`：
+
+| 写法 | 作用 |
+|---|---|
+| `fuyu.send(值)` | 发给插件，能转成 JSON 就行，一条不超过 256 KB |
+| `fuyu.on(值 => {})` | 收插件发来的，返回退订函数。订阅之前到的先攒着，最多 64 条 |
+| `fuyu.onLook(外观 => {})`、`fuyu.look` | 深浅、对比度、语言、颜色、字体，换了会再叫 |
+
+颜色直接用 CSS 变量，换配色时自动跟着变：`--fuyu-base`、`--fuyu-text`、`--fuyu-accent` 这些，加上 `--fuyu-font`。`<html>` 上还有 `data-look="dark"` 或 `"light"`。
+
+插件这边在 `start` 里收，用 `send_to_page` 回。`window` 是收到的那条里的编号：
+
+```ts
+cx.watch(IslandV1.events.page_message, null, message => ({ page: message.data, window: message.window }))
+
+cx.run(cx.service(IslandV1).send_to_page({ window: action.window, data: { notes: state.notes } }), () => 'done')
+```
+
+完整例子见 [web-page](examples/web-page/README.md)。
+
+- 页面发来的消息不算用户操作。要用户操作才能做的事（开窗、抢焦点），放在界面树的按钮上。
+- 页面不能联网：外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，再发给页面。库打包进文件夹。
+- 摄像头、麦克风、定位和下载一律拒绝，没有开关，要用就走插件的系统能力。外部链接交给系统浏览器打开，不弹新窗口。
+- Esc 和 Cmd / Ctrl+W 关窗。页面自己要用 Esc（比如关菜单）就在处理时调 `event.preventDefault()`。
+- 按钮、输入框用真的 `<button>`、`<input>`，写好名字，读屏才念得出来。
+- Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
+
+A normal window can show an HTML page from your package. Set `page` on the point, talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
+
 #### 不让截屏、录屏和投屏拍到
 
 放密码、验证码的窗口或桌面卡，在 `points` 的那一项上加 `"hide_from_capture": true`（只对 `plugin-window/v1` 和 `widget/v2` 有效）。已经开着的窗也能改：
