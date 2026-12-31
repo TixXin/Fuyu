@@ -70,7 +70,21 @@ fuyu plugin pack ../out/node-count --out ../out/node-count.fuyu
 
 ## 4. 装上看效果
 
-双击 `node-count.fuyu`，用 Fuyu Next 打开。岛上弹出确认，核对名字后点「装上」。第一次装 Node 插件时，浮屿要先联网下载 Node。装好后展开岛，打开 `node-count` 那一页，点按钮。
+用 Fuyu Next 打开安装包。Windows（PowerShell）：
+
+```powershell
+& "$env:LOCALAPPDATA\Fuyu Next\fuyu-next.exe" "$PWD\..\out\node-count.fuyu"
+```
+
+Mac：
+
+```bash
+open -a "Fuyu Next" ../out/node-count.fuyu
+```
+
+> 只装了 Fuyu Next 的，直接双击也行。两个版本都装着时别双击：系统会交给正式版 Fuyu，而它装不了这个包。「打开方式」里两个都叫 Fuyu，也容易选错。
+
+岛上弹出确认，核对名字后点「装上」。第一次装 Node 插件时，浮屿要先联网下载 Node。装好后展开岛，打开 `node-count` 那一页，点按钮。
 
 提示里会写「本地文件未审核」，因为它没经过市场。自己写的包可以放心装，别人发来的先确认来源。
 

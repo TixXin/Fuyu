@@ -39,7 +39,9 @@ fuyu plugin pack out/water --out out/water.fuyu
 - `assets/`：图标和资源。
 - 可选的 `README.md`、`CHANGELOG.md`、`LICENSE`、`THIRD_PARTY_NOTICES`。
 
-发给别人之前，找一台没装过这个插件的电脑装一次，再拿上一版的数据试一次更新。
+发给别人时说清要用 Fuyu Next 打开：对方两个版本都装着的话，双击会交给正式版 Fuyu。
+
+发出去之前，找一台没装过这个插件的电脑装一次，再拿上一版的数据试一次更新。
 
 ## 打包失败怎么办
 

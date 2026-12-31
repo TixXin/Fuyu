@@ -22,7 +22,7 @@
 fuyu plugin new water --author me --template command
 ```
 
-- `--template` 选起点：`page`（默认，计数页）、`basic`、`settings`、`service`、`command`。
+- `--template` 选起点：`page`（默认，计数页）、`basic`、`settings`、`service`、`command`、`agent`（接入一家 AI 代理）。
 <!-- /only -->
 
 <!-- only:node -->
