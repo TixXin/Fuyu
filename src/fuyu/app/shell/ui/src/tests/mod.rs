@@ -6,6 +6,7 @@ mod dim;
 mod drag;
 mod escape;
 mod files;
+mod forms;
 mod gestures;
 mod header;
 mod hover;
@@ -93,6 +94,7 @@ pub struct Told {
     pub takers: RefCell<Vec<&'static str>>,
     pub pulled: carry::Pulled,
     pub takes_escape: Cell<bool>,
+    pub idle_ms: Cell<Option<f64>>,
     pub refused_trail: Cell<Option<bool>>,
     pub escapes: RefCell<Vec<SharedString>>,
     pub kept: Cell<Option<Position>>,
@@ -108,6 +110,10 @@ pub struct Told {
 }
 
 impl Host for Told {
+    fn input_idle_ms(&self) -> Option<f64> {
+        self.idle_ms.get()
+    }
+
     fn utc_offset_minutes(&self) -> i32 {
         480
     }
@@ -358,6 +364,13 @@ pub fn notice(plugin: &str, id: &str) -> Notice {
         },
         ..Notice::default()
     }
+}
+
+pub fn question_like(plugin: &str, id: &str) -> Notice {
+    let mut made = notice(plugin, id);
+    made.banner.lane = Lane::NeedsYou;
+    made.banner.cause = app_shell_core::arbiter::attention::Cause::NeedsAnswer;
+    made
 }
 
 pub struct Bench<'a> {

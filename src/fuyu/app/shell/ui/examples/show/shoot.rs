@@ -6,8 +6,8 @@ use std::{
 
 use app_kit::Theme;
 use app_shell_core::{
-    arbiter::desk::{Desk, Wishes},
-    bar::peek::PeekLayout,
+    arbiter::{desk::{Desk, Wishes}, notices::{Mode, Notices}},
+    bar::{closed::{ClosedBar, Content}, peek::PeekLayout},
     open::{collapse::Trigger, session::OpenedBy},
     place::{Notch, TuckStyle},
     settings::IslandSettings,
@@ -33,6 +33,14 @@ pub const ROOM: Room = Room {
 const CAMERA: Notch = Notch::real(200.0, 34.0);
 
 pub type Set = fn(&mut Island, &Rc<Fake>, &mut Window, &mut Context<Island>);
+
+fn fixed(island: &mut Island, content: Content, mode: Mode, window: &mut Window, cx: &mut Context<Island>) {
+    let items = ["timer/trail", "issues/trail"].map(str::to_owned).to_vec();
+    let closed = ClosedBar { content, items, ..ClosedBar::default() };
+    island.set_settings(IslandSettings { closed, bar_fixed_width: 260.0, ..IslandSettings::default() }, cx);
+    let notices = Notices { mode, missed: true, ..Notices::default() };
+    island.configure_notices(notices, Default::default(), window, cx);
+}
 
 pub const STATES: &[(&str, Set)] = &[
     ("bar-empty", |island, _, _, cx| {
@@ -159,6 +167,34 @@ pub const STATES: &[(&str, Set)] = &[
     ("notch-banner-line", |island, fake, window, cx| {
         island.set_notch(Some(CAMERA), cx);
         island.notify_user(fake.caps_banner(), window, cx);
+    }),
+    ("fixed-mark", |island, fake, window, cx| {
+        fixed(island, Content::Fixed, Mode::Peek, window, cx);
+        island.set_trail(fake.waiting_trail(), cx);
+    }),
+    ("fixed-borrow", |island, fake, window, cx| {
+        fixed(island, Content::Borrow, Mode::Peek, window, cx);
+        island.set_trail(fake.waiting_trail(), cx);
+    }),
+    ("fixed-peek", |island, fake, window, cx| {
+        fixed(island, Content::Fixed, Mode::Peek, window, cx);
+        island.set_trail(fake.waiting_trail(), cx);
+        island.notify_user(fake.chat(), window, cx);
+    }),
+    ("fixed-flip", |island, fake, window, cx| {
+        fixed(island, Content::Fixed, Mode::Flip, window, cx);
+        island.set_trail(fake.trail(false), cx);
+    }),
+    ("notch-borrow", |island, fake, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        fixed(island, Content::Borrow, Mode::Peek, window, cx);
+        island.set_trail(fake.waiting_trail(), cx);
+    }),
+    ("notch-peek", |island, fake, window, cx| {
+        island.set_notch(Some(CAMERA), cx);
+        fixed(island, Content::Fixed, Mode::Peek, window, cx);
+        island.set_trail(fake.waiting_trail(), cx);
+        island.notify_user(fake.chat(), window, cx);
     }),
     ("notch-panel", |island, _, window, cx| {
         island.set_notch(Some(CAMERA), cx);
@@ -377,6 +413,10 @@ async fn take(shot: Shot, folder: &Path, now: u64, cx: &mut AsyncApp) -> Done<()
     let island = opening.await?;
     for round in 0..3 {
         cx.update(|cx| prepare(shot, &island, round, cx))?;
+        if shot.name == "fixed-flip" && round == 0 {
+            let fake = fake.clone();
+            island.update(cx, |island, window, cx| island.notify_user(fake.chat(), window, cx))?;
+        }
         cx.background_executor().timer(rest).await;
     }
     let file = folder.join(format!("{}-{}.png", shot.style, shot.name));

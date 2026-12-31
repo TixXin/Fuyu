@@ -410,7 +410,7 @@ impl Island {
 
     pub(super) fn shows_card(&self) -> bool {
         self.desk.banners().shown().is_some_and(|banner| {
-            !self.flashing() && !self.previews(banner) && (!self.is_tucked() || banner.stays() || self.settings.tuck.shows_messages)
+            !self.flashing() && !self.previews(banner) && !self.flips(banner) && (!self.is_tucked() || banner.stays() || self.settings.tuck.shows_messages)
         })
     }
 

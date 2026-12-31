@@ -303,6 +303,10 @@ impl Desktop {
 }
 
 impl Host for Desktop {
+    fn input_idle_ms(&self) -> Option<f64> {
+        app_system_machine::power::idle_millis().ok().map(|idle| idle as f64)
+    }
+
     fn read_notices_paused(&self, cx: &mut App) -> gpui::Task<Option<bool>> {
         let desk = Arc::clone(&self.notices);
         cx.background_executor().spawn(async move { pause::read(&desk) })

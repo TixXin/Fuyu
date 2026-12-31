@@ -152,7 +152,7 @@ fn idle_millis_between(last_input: u32, now: u32) -> u64 {
     u64::from(now.wrapping_sub(last_input))
 }
 
-fn idle_millis() -> Result<u64> {
+pub fn idle_millis() -> Result<u64> {
     let mut info = LASTINPUTINFO {
         cbSize: size_of::<LASTINPUTINFO>() as u32,
         dwTime: 0,

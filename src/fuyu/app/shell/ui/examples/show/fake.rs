@@ -347,6 +347,34 @@ impl Fake {
         ]
     }
 
+    pub fn waiting_trail(&self) -> Vec<TrailEntry> {
+        let mut all = self.trail(false);
+        let mut asks = all[1].clone();
+        asks.key = "agent/trail".into();
+        asks.plugin = "agent".into();
+        asks.name = self.say("AI 会话", "AI sessions").into();
+        asks.icon = Some(IconSource::Name("hand".into()));
+        asks.text = self.say("会话标题等你回答", "A session asks you").into();
+        (asks.tone, asks.lane) = (Tone::Warn, Lane::NeedsYou);
+        all.push(asks);
+        all
+    }
+
+    pub fn chat(&self) -> Notice {
+        Notice {
+            banner: Banner {
+                plugin: "issues".to_owned(),
+                id: "chat".to_owned(),
+                title: self.say("小林", "Lin").to_owned(),
+                body: self.say("晚上八点还开会吗？", "Is the meeting still on at eight?").to_owned(),
+                ..Banner::default()
+            },
+            icon: Some(IconSource::Name("message-circle".into())),
+            tone: Tone::Info,
+            ..Notice::default()
+        }
+    }
+
     pub fn reminder(&self, id: &str) -> Notice {
         Notice {
             banner: Banner {

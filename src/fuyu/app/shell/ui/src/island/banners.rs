@@ -64,6 +64,18 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Reply {
+        match self.hold_back(&notice, window, cx) {
+            Some(reply) => reply,
+            None => self.deliver(notice, window, cx),
+        }
+    }
+
+    pub(super) fn deliver(
+        &mut self,
+        notice: Notice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
         let display = crate::banner::for_display(notice);
         let cleaned = crate::banner::actions(&display);
         let banner = cleaned.banner.clone();
@@ -119,6 +131,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.take_waiting(plugin, id, cx);
         let told = self.desk.withdraw(plugin, id, now(cx));
         self.hear(told, cx);
         self.changed(window, cx);
@@ -353,6 +366,7 @@ impl Island {
                         self.leaving = None;
                     }
                     self.listing = false;
+                    self.card_changed();
                     self.tell(Deed::BannerShown {
                         plugin: banner.plugin,
                         id: banner.id,
@@ -382,6 +396,7 @@ impl Island {
         let mut gone = at.map(|at| self.notices.remove(at));
         if let Some(notice) = &gone {
             self.reminders.closed(&crate::banner::actions(notice), now(cx));
+            self.note_missed(notice, why);
         }
         if self.shown.is_card(&banner) && self.face != super::Face::Bar {
             if card.is_some() && let Some(notice) = &mut gone {

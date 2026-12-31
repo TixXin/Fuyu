@@ -65,6 +65,8 @@ impl Island {
         }
         self.tuck_tick(window, cx);
         self.finish_flash(at, cx);
+        self.end_borrowing(at);
+        self.let_waiting_out(window, cx);
         let told = self.desk.tick(at);
         self.hear(told, cx);
         if self
@@ -101,6 +103,7 @@ impl Island {
         self.track_pause(window, cx);
         self.look_where(cx);
         self.present_notice(window, cx);
+        self.sync_turning(now(cx));
         self.lights.tick(&self.desk, &self.reminders.settings, now(cx));
         self.send_toasts(cx);
         self.give_way(window, cx);
@@ -111,6 +114,7 @@ impl Island {
         self.watch_quiet(now(cx));
         self.report_page(cx);
         self.report_hovers(cx);
+        self.follow_missed(cx);
         self.report_keys(cx);
         self.schedule(window, cx);
     }
@@ -523,6 +527,7 @@ impl Island {
         self.session.hover(inside, rules, at);
         self.peek_hover(inside, at);
         self.desk.hover_banner(inside, at);
+        self.touch_card(inside);
         let dwells = inside && !quiet && self.settings.hover_takes_keyboard;
         self.dwells_since = dwells.then_some(at);
         if !inside {
@@ -728,6 +733,8 @@ impl Island {
         self.lights.signals.stop(plugin);
         self.banner_notes.retain(|((owner, _), _)| owner != plugin);
         self.trail.retain(|entry| entry.plugin != plugin);
+        self.closed.stopped(plugin);
+        self.waiting.stopped(plugin);
         self.recheck_trail();
         self.drop_headers(plugin);
         self.drop_center(plugin, cx);

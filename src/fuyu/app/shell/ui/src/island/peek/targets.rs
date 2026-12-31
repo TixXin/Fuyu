@@ -231,7 +231,9 @@ impl Island {
             return;
         };
         self.close_peek(true);
-        if entry.key.is_empty() {
+        if entry.key == super::super::closed::MISSED {
+            self.open_missed(window, cx);
+        } else if entry.key.is_empty() {
             self.unfold(OpenedBy::Click, window, cx);
         } else if let Some(deed) = entry.body_press() {
             self.tell(deed, cx);

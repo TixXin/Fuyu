@@ -39,7 +39,7 @@ impl Island {
             more: self.desk.banners().more(),
             width,
             inside_panel,
-            notch: self.lines.notch().filter(|_| !inside_panel),
+            notch: self.card_notch(inside_panel),
             scroll: &self.shown.scroll,
             has_more: self.shown.has_more,
             is_read: self.shown.is_read(),
@@ -149,7 +149,8 @@ impl Island {
         let measured = if self.desk.banners().shown().is_some_and(|banner| self.previews(banner)) {
             self.lines.measured(&theme, window, cx)
         } else {
-            space_measured.or_else(|| self.lines.measured(&theme, window, cx))
+            let own = self.lines.measured(&theme, window, cx).filter(|_| !self.settings.closed.is_fixed());
+            space_measured.or(own)
         };
         let line = measured.as_ref().map(|(measure, natural)| LineSize {
             measure,
@@ -167,6 +168,8 @@ impl Island {
         self.plan.width *= scale;
         self.plan.line *= scale;
         self.bare_width = plans.bare_width * scale;
+        self.closed.widths = plans.widths;
+        self.step_turning(cx);
         if self.flashing() {
             let notch = self.lines.notch().map_or(0.0, |notch| notch.width);
             let width = (notch + WIDTH * scale).min((self.room.width - 32.0).max(0.0));
@@ -177,6 +180,7 @@ impl Island {
         let width = WIDTH.max(self.bare_width) as f32;
         let standalone = self.wanted_face() == Face::Card || self.big == Face::Card;
         let notice = standalone.then(|| self.notice()).flatten();
+        self.settle_card_place(notice.as_ref());
         let more = notice.is_none().then(|| self.prepare_more(window, cx)).flatten();
         let (card, card_height) = if let Some(notice) = notice {
             let card = self.card(&notice, width, false);
@@ -271,9 +275,14 @@ impl Render for Island {
                 let inside = dressed(&theme, scaled(self.settings.collapsed_scale, inside));
                 return layer(self.plan.width as f32, frame.collapsed, inside);
             }
+            if let Some(inside) = self.draw_cover(&theme, cx) {
+                let inside = dressed(&theme, scaled(self.settings.collapsed_scale, inside));
+                return layer(self.plan.width as f32, frame.collapsed, inside);
+            }
             if self.shows_column() {
                 let column = self.draw_column(&theme, cx);
                 let column = self.with_lock(column, &theme, cx);
+                let column = self.with_mark(column, &theme);
                 let inside = dressed(&theme, scaled(self.settings.collapsed_scale, column));
                 return layer(self.bar_size().0 as f32, frame.collapsed, inside);
             }
@@ -284,8 +293,10 @@ impl Render for Island {
             let space_line = space_line.filter(|_| !self.desk.banners().shown().is_some_and(|banner| self.previews(banner)));
             let show_line = self.face != Face::Peek || self.lines.notch().is_none();
             let middle = self.plan.held.and_then(|_| self.draw_center(window, cx));
+            let turn = self.turned_item(&theme, cx).into();
             let bar = Bar {
                 middle,
+                turn,
                 trail: &self.trail,
                 plan: &self.plan,
                 settings: &self.settings,
@@ -299,6 +310,7 @@ impl Render for Island {
                 routes: self.trail_routes(),
             };
             let drawn = bar.draw(&theme, cx);
+            let drawn = self.with_mark(drawn, &theme);
             let drawn = self.with_update_badge(drawn, &theme, cx);
             let drawn = self.with_lock(drawn, &theme, cx);
             let inside = dressed(&theme, scaled(self.settings.collapsed_scale, drawn));

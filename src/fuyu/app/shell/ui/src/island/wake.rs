@@ -14,6 +14,8 @@ impl Island {
             self.desk.due_at(),
             self.reminders.panel_due(),
             self.lights.due_at(),
+            self.closed.due_at(),
+            self.waiting.due_at(),
             self.retry.due_at(),
             self.away.tuck.due_at(),
             self.away.idle.due_at(),

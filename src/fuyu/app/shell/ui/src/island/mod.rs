@@ -1,9 +1,11 @@
+mod aim;
 mod aiming;
 mod answer_flow;
 mod away;
 mod banners;
 mod beside;
 mod center;
+mod closed;
 mod column;
 mod dim;
 mod events;
@@ -39,18 +41,18 @@ mod said;
 pub(crate) mod trail;
 mod update;
 pub use update::UpdateCue;
+mod waiting;
 mod wake;
 pub(crate) use aiming::Buttons;
 
 use std::{cell::Cell, collections::VecDeque, rc::Rc};
 
-use app_kit::{Motion, Theme};
+use app_kit::Theme;
 use app_shell_core::{
     arbiter::desk::Desk,
     bar::{plan::Plan, room::max_expanded_width},
     motion::{
-        preset::Direction,
-        shape::{Frame, Morph, Shape},
+        shape::Morph,
     },
     open::{
         blank::Presses,
@@ -76,7 +78,6 @@ use crate::{
     follow::Follow,
     host::{Deed, Host, Notice, PageEntry, TrailEntry},
     panel::Pulse,
-    timing,
 };
 
 pub(crate) struct Seat {
@@ -105,6 +106,8 @@ pub struct Island {
     reminders: notices::Reminders,
     sent: answer_flow::Sent,
     lights: lights::Lights,
+    closed: closed::Closed,
+    waiting: waiting::Waiting,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
     leaving: Option<Notice>,
@@ -208,6 +211,8 @@ impl Island {
             reminders: notices::Reminders::default(),
             sent: Default::default(),
             lights: lights::Lights::default(),
+            closed: closed::Closed::default(),
+            waiting: waiting::Waiting::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),
             leaving: None,
@@ -286,7 +291,11 @@ impl Island {
         if self.settings.wishes != settings.wishes {
             self.set_wishes(settings.wishes.clone());
         }
+        let refit = self.settings.closed != settings.closed;
         self.settings = settings.cleaned();
+        if refit {
+            self.refit_bar(cx);
+        }
         self.sync_home_motion(cx);
         self.reset_page_layout(now(cx));
         self.label_pages();
@@ -497,95 +506,6 @@ impl Island {
         }
     }
 
-    fn aim(
-        &mut self,
-        card_height: Option<f64>,
-        lengths: &Motion,
-        reduced: bool,
-        now: f64,
-    ) -> Frame {
-        let face = self.wanted_face();
-        let radii = match face {
-            Face::Panel => self.settings.panel_radii().map(|radius| radius * self.panel_scale()),
-            Face::Peek => self.settings.peek_radii().map(|radius| radius * self.settings.collapsed_scale),
-            _ => self.settings.bar_radii().map(|radius| radius * self.settings.collapsed_scale),
-        };
-        let bar_height = self.bar_height();
-        let (width, height) = self.bar_size();
-        let bar = Shape {
-            width,
-            height,
-            radii: match self.lines.notch() {
-                Some(notch) => [notch.bottom_radius(false); 4],
-                None => self.settings.bar_radii().map(|radius| (radius * self.settings.collapsed_scale).min(bar_height / 2.0)),
-            },
-        };
-        let target = match face {
-            Face::Strip => Frame::bare(self.strip(radii)),
-            Face::Bar => Frame::collapsed(bar),
-            Face::Peek => {
-                let (peek_width, peek_height) = self.peek_size();
-                Frame::peek(Shape {
-                    width: peek_width,
-                    height: peek_height,
-                    radii,
-                })
-            }
-            Face::Card => Frame::expanded(Shape {
-                width: crate::banner::WIDTH.max(self.bare_width),
-                height: card_height.unwrap_or(bar_height),
-                radii,
-            }),
-            Face::Panel => {
-                let panel = self.panel_size();
-                Frame::expanded(Shape {
-                    width: panel.width,
-                    height: panel.height,
-                    radii,
-                })
-            }
-        };
-        let mut motion = self.settings.motion;
-        motion.reduced |= reduced || self.power() == app_shell_core::settings::PowerMode::Saver;
-        let slides = matches!(
-            (self.face, face),
-            (Face::Bar, Face::Strip) | (Face::Strip, Face::Bar)
-        );
-        let grows = self.lines.grew(self.row_height() > 0.0);
-        let direction = match (self.face, face) {
-            (Face::Bar, Face::Bar) if grows => Direction::Open,
-            (Face::Bar, Face::Strip) => Direction::Open,
-            (_, Face::Bar | Face::Strip)
-            | (Face::Panel, Face::Card | Face::Peek)
-            | (Face::Card, Face::Peek) => Direction::Close,
-            _ => Direction::Open,
-        };
-        let settles = motion.reduced && (self.face, face) == (Face::Bar, Face::Bar);
-        let timing = if settles {
-            lines::at_once()
-        } else if slides || (self.face == face && face == Face::Strip) {
-            timing::slide(&motion, lengths)
-        } else {
-            timing::turn(&motion, lengths, direction)
-        };
-        if self.resizing() {
-            self.morph = None;
-        }
-        let morph = self.morph.get_or_insert_with(|| Morph::still(target));
-        let big = matches!(face, Face::Peek | Face::Card | Face::Panel);
-        let full = matches!(face, Face::Card | Face::Panel);
-        let shows_other = full && face != self.big && morph.at(now).expanded > 0.0;
-        morph.turn(target, timing, direction, now);
-        if shows_other {
-            morph.swap_expanded(timing::turn(&motion, lengths, Direction::Open), now);
-        }
-        self.face = face;
-        if big {
-            self.big = face;
-        }
-        morph.at(now)
-    }
-
     pub(crate) fn end_at_rest(&mut self) {
         if matches!(self.face, Face::Card | Face::Panel) {
             self.morph = None;
@@ -603,6 +523,7 @@ impl Island {
         mac_moves
             || self.lines.is_fading()
             || self.dim.is_fading()
+            || self.is_turning(now, Self::theme(cx).motion.slide.as_secs_f64() * 1_000.0)
             || self.morph.as_ref().is_some_and(|morph| !morph.done(now))
     }
 

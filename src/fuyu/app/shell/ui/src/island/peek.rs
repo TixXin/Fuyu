@@ -92,8 +92,9 @@ impl Island {
         self.sync_hover_entries(cx);
     }
 
-    fn sync_hover_entries(&mut self, cx: &mut Context<Self>) {
-        let mut hovers = Vec::with_capacity(self.peek.host_entries.len() + self.peek.plugin_entries.len());
+    pub(super) fn sync_hover_entries(&mut self, cx: &mut Context<Self>) {
+        let mut hovers = Vec::with_capacity(self.peek.host_entries.len() + self.peek.plugin_entries.len() + 1);
+        hovers.extend(self.missed_card());
         hovers.extend(self.peek.host_entries.iter().cloned());
         hovers.extend(self.peek.plugin_entries.iter().cloned());
         let at = now(cx);

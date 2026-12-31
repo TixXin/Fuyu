@@ -237,6 +237,10 @@ pub enum SizeChange {
 pub trait Host {
     fn visit_ended(&self) {}
 
+    fn input_idle_ms(&self) -> Option<f64> {
+        None
+    }
+
     fn resized(&self, _change: SizeChange, _cx: &mut App) {}
 
     fn show_menu(&self, rows: Vec<app_shell_native::Row>, window: &mut Window, cx: &mut App) {
