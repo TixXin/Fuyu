@@ -87,6 +87,8 @@ struct Hand {
     before: Option<Position>,
 }
 
+const PICTURE_GAP: f64 = 8.0;
+
 #[derive(Default)]
 pub(crate) struct Put {
     ground: Option<Ground>,
@@ -156,7 +158,8 @@ impl Put {
     }
 
     pub fn picture_of(&mut self, stage: &Stage) {
-        self.stage.attached_edge = stage.attached_edge.or(Some(app_shell_core::place::Edge::Top));
+        self.stage.attached_edge = stage.attached_edge;
+        self.stage.align.anchor_y = if stage.attached_edge.is_none() { PICTURE_GAP } else { 0.0 };
         self.stage.position = stage.side().map(|edge| Position {
             edge: Some(edge),
             along: stage.placed_position().and_then(|position| position.along),
