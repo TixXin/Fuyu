@@ -1,4 +1,5 @@
 mod origin;
+mod save_first;
 
 use std::{cell::OnceCell, collections::HashMap, rc::Rc};
 
@@ -9,7 +10,7 @@ use app_kit::{
     input::{EditorFocus, editor_focus},
 };
 use fuyu_api::{BlockKind, Command, SettingKind, SettingsBlock};
-use gpui::{AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window, div};
+use gpui::{AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window, div};
 
 use origin::{Installations, Origin};
 use super::{FreshSettings, Source, Word, pages, spec};
@@ -24,6 +25,8 @@ struct Action {
 }
 
 enum State {
+    Saving(save_first::Waiting),
+    NotRun,
     Running,
     Responded,
     Failed,
@@ -39,6 +42,7 @@ struct Request {
 #[derive(Default)]
 pub(in crate::fresh) struct Actions {
     next: u64,
+    editing: Option<save_first::Editing>,
     requests: HashMap<SharedString, Request>,
     ready: HashMap<SharedString, Entity<Origin>>,
 }
@@ -90,6 +94,7 @@ impl Action {
 
 impl Actions {
     pub(in crate::fresh) fn reloaded(&mut self, facts: &Facts) {
+        self.cancel_waits(|_| true);
         self.requests.retain(|key, request| {
             !matches!(request.state, State::Unavailable)
                 && Action::declared(facts, key).as_ref() == Some(&request.action)
@@ -99,10 +104,12 @@ impl Actions {
 
 impl FreshSettings {
     pub(super) fn show_actions(&mut self, made: &mut FormSpec, lang: Lang, cx: &mut Context<Self>) {
+        self.watch_action_inputs(made, cx);
+        let states = OnceCell::new();
+        self.check_waits(made, &states, cx);
         let mut previous = std::mem::take(&mut self.actions.ready);
         if pages::plugin_of(&self.at).is_none() { return; }
         let facts = &self.known.facts;
-        let states = OnceCell::new();
         let unavailable = || spec::text(lang, "暂时不能执行，请重新读取插件设置", "Action unavailable. Reload plugin settings.");
         for row in made.sections.iter_mut().flat_map(|section| &mut section.fields) {
             let Some((plugin, name)) = spec::parts(&row.key) else { continue };
@@ -130,6 +137,8 @@ impl FreshSettings {
             };
             let state = self.actions.requests.get(&row.key).filter(|request| request.action == action).map(|request| &request.state);
             match state {
+                Some(State::Saving(_)) => row.blocked = spec::text(lang, "等待设置保存", "Waiting for settings to save"),
+                Some(State::NotRun) => row.help = save_first::not_run(lang),
                 Some(State::Running) => row.blocked = spec::text(lang, "等待插件响应", "Waiting for a response"),
                 Some(State::Responded) => row.help = spec::text(lang, "已响应", "Responded"),
                 Some(State::Failed) => row.help = spec::text(lang, "未确认成功，请核对后再试", "Couldn’t confirm success. Check before retrying."),
@@ -167,11 +176,17 @@ fn button(
         block.busy_text.as_ref().map(|text| spec::said(text, lang)).unwrap_or_else(|| spec::text(lang, "执行中", "Running"))
     } else { label };
     let title = row.title.clone();
-    let id = target.as_ref().map_or_else(|| ("run-off", view.entity_id()), |origin| ("run", origin.entity_id()));
+    let name = if matches!(state, Some(State::Saving(_) | State::Running)) {
+        format!("{label} · {title} · {}", row.blocked)
+    } else {
+        format!("{label} · {title}")
+    };
+    let id = target.as_ref().map_or_else(|| gpui::ElementId::from(format!("run-off-{}", row.key)),
+        |origin| ("run", origin.entity_id()).into());
     row.beside = true;
     row.control = Control::Custom(Rc::new(move |_, _| {
-        let mut run = Button::new(id, label.clone()).tone(tone).disabled(target.is_none())
-            .name(format!("{label} · {title}"));
+        let mut run = Button::new(id.clone(), label.clone()).tone(tone).disabled(target.is_none())
+            .name(name.clone());
         if let Some(words) = &confirm {
             run = run.confirm(words.clone()).confirm_name(format!("{words} · {title}"));
         }
@@ -185,7 +200,16 @@ fn button(
                 });
             });
         }
-        div().w_full().flex().justify_end().child(run).into_any_element()
+        let view = view.clone();
+        div().w_full().flex().justify_end()
+            .capture_any_mouse_down(move |_, window, cx| {
+                if editor_focus(window, cx) == EditorFocus::Composing {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    view.try_update(cx, |this, cx| this.action_incomplete(cx));
+                }
+            })
+            .child(run).into_any_element()
     }));
 }
 
@@ -196,37 +220,59 @@ impl FreshSettings {
         if self.window != window.window_handle() || self.actions.ready.get(key) != Some(target) {
             return;
         }
-        let action = &origin.action;
-        let lang = app_kit::Theme::of(cx).lang;
-        let Some(kernel) = self.plugin_form.kernel.clone() else {
-            self.say_problem(Word::NotDone, Word::PluginsNotRunning.text(lang), cx);
-            return;
-        };
-        if self.actions.requests.get(key).is_some_and(|request| request.action == *action && matches!(request.state, State::Running)) {
+        if self.actions.requests.get(key).is_some_and(|request| request.action == origin.action
+            && matches!(request.state, State::Running | State::Saving(_))) {
             return;
         }
-        let states = Installations::read(self.source.as_ref(), &kernel);
-        let Some(expected) = states.as_ref().and_then(|states| origin.checked(self, states)) else {
+        if self.save_before_action(target, window, cx) {
+            self.dispatch_action(target, window, cx);
+        }
+    }
+
+    fn dispatch_action(&mut self, target: &Entity<Origin>, window: &mut Window, cx: &mut Context<Self>) {
+        let origin = target.read(cx);
+        let key = &origin.key;
+        let action = &origin.action;
+        let Some((serial, true)) = self.action_progress(&action.plugin, cx) else {
+            self.action_incomplete(cx);
             self.fill(window, cx);
             return;
         };
-        let dispatch = kernel.settings_action_for(&action.plugin, expected, &action.block, &action.command);
+        let read = self.reading.get();
+        let target = target.clone();
         let action = action.clone();
         self.actions.next += 1;
         let (number, key) = (self.actions.next, key.clone());
         self.actions.requests.insert(key.clone(), Request { action: action.clone(), number, state: State::Running });
         self.fill(window, cx);
-        let source = self.source.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let sent = action.available_now(source.as_ref(), &kernel) == Some(true);
-            let ok = sent && dispatch.await.is_ok();
+            let dispatch = this.try_update_in(cx, |this, window, cx| {
+                let request = this.actions.requests.get(&key)?;
+                if request.number != number || request.action != action || this.window != window.window_handle()
+                    || this.reading.get() != read || this.actions.unchecked(&action.plugin)
+                    || this.action_progress(&action.plugin, cx) != Some((serial, true))
+                    || window.has_active_prompt() || editor_focus(window, cx) == EditorFocus::Composing {
+                    return None;
+                }
+                let kernel = this.plugin_form.kernel.as_deref()?;
+                let states = Installations::read(this.source.as_ref(), kernel)?;
+                let expected = target.read(cx).checked(this, &states)?;
+                if !this.action_snapshot(&action.plugin)?.matches_state(expected) { return None; }
+                Some(kernel.settings_action_for(&action.plugin, expected, &action.block, &action.command))
+            }).flatten();
+            let sent = dispatch.is_some();
+            let ok = match dispatch {
+                Some(dispatch) => dispatch.await.is_ok(),
+                None => false,
+            };
             this.try_update_in(cx, |this, window, cx| {
                 let Some(request) = this.actions.requests.get_mut(&key) else { return };
                 if request.number != number || request.action != action { return; }
                 let active = this.plugin_form.kernel.as_ref()
                     .and_then(|kernel| action.available_now(this.source.as_ref(), kernel));
                 request.state = match (sent, active) {
-                    (false, _) | (_, None) => State::Unavailable,
+                    (false, _) => State::NotRun,
+                    (true, None) => State::Unavailable,
                     (true, Some(true)) if ok => State::Responded,
                     (true, Some(_)) => State::Failed,
                 };

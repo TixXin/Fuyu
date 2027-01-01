@@ -215,6 +215,7 @@ impl FreshSettings {
         if self.at == old::NETWORK {
             self.note_topic_typed(event);
         } else if pages::plugin_of(&self.at).is_some() {
+            let canceled = event.value.is_some() && self.accept_action_input(&event.key, window, cx);
             let before = self.plugin_edit.has_input(&event.key);
             if !self.table_typed(form, event, cx) {
                 match &event.value {
@@ -225,7 +226,7 @@ impl FreshSettings {
             } else {
                 self.plugin_form.table_drafts = self.plugin_edit.preview_tables(&self.known.facts.entries);
             }
-            if before != self.plugin_edit.has_input(&event.key) && self.options_watch(&event.key) {
+            if canceled || before != self.plugin_edit.has_input(&event.key) && self.options_watch(&event.key) {
                 self.fill(window, cx);
             }
         }
