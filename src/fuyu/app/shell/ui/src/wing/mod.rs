@@ -20,7 +20,7 @@ use app_shell_native::{Fullscreen, Moment, Panel, Reason};
 use gpui::{AnyElement, AnyWindowHandle, App, Context, Pixels, SharedString, Size, Task, Window};
 
 use crate::{NotBack, back, host::PageEntry};
-use arrival::{Arrival, Target};
+use arrival::{Arrival, Loan, Target};
 use drawer::Drawer;
 use handle::Handle;
 use placement::Placement;
@@ -154,7 +154,7 @@ pub struct SideWing {
     seen_window: Option<AnyWindowHandle>,
     seen_retired: bool,
     arrival: Option<Arrival>,
-    loan: Option<Rc<Target>>,
+    loan: Option<Rc<Loan>>,
     openings: usize,
     file_visit: u64,
     wants_keyboard: bool,
@@ -357,7 +357,7 @@ impl SideWing {
     }
 
     fn show_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
-        self.cancel_arrival();
+        self.cancel_page_request();
         self.select_page(page, cx);
     }
 
@@ -405,8 +405,11 @@ impl SideWing {
     }
 
     fn files_over(&mut self, cx: &mut Context<Self>) {
-        if self.settings.takes_files && !self.view.is_open() {
-            self.press(cx);
+        if !self.settings.takes_files {
+            cx.stop_propagation();
+            self.pointer(false, cx);
+        } else if !self.view.is_open() {
+            self.open_from_handle(cx);
         }
     }
 
@@ -448,8 +451,7 @@ impl SideWing {
     }
 
     pub fn hand_back(&mut self, cx: &mut Context<Self>) -> Task<Result<(), NotBack>> {
-        self.loan = None;
-        self.wants_keyboard = false;
+        self.cancel_keyboard();
         let held = [&self.drawer, &self.handle]
             .into_iter()
             .filter_map(|pane| pane.made.as_ref()?.panel.clone())
@@ -466,9 +468,13 @@ impl SideWing {
     }
 
     fn press(&mut self, cx: &mut Context<Self>) {
+        self.wants_keyboard = true;
+        self.open_from_handle(cx);
+    }
+
+    fn open_from_handle(&mut self, cx: &mut Context<Self>) {
         self.drawer.failed = false;
         self.view.press(&self.rules());
-        self.wants_keyboard = true;
         self.sync(cx);
     }
 
@@ -560,7 +566,7 @@ impl SideWing {
 
     fn touched(&mut self, _: &mut Context<Self>) {
         if !self.has_keyboard() {
-            self.borrow_keyboard(None);
+            self.borrow_keyboard(Loan::Touch);
         }
     }
 
@@ -678,6 +684,7 @@ impl SideWing {
             }
             Moment::AskedToClose if which == Which::Drawer && self.is_open() => self.close(cx),
             Moment::Deactivated if which == Which::Drawer && self.drawer.visible() => {
+                self.cancel_keyboard();
                 self.view.lost_keyboard(&self.rules());
                 self.sync(cx);
             }
@@ -742,7 +749,6 @@ impl SideWing {
         self.drop_pane(which, cx);
         self.pane_mut(which).failed = true;
         if which == Which::Drawer && self.is_open() {
-            self.wants_keyboard = false;
             self.view.forget_pointer();
             if !self.settings.side(self.edge).pinned {
                 self.view.close_at(self.visible() && self.over_handle());
