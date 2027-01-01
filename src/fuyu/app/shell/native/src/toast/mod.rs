@@ -77,7 +77,7 @@ pub enum ToastTold {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BackendEvent {
-    Pressed { tag: String, action: Option<String> },
+    Pressed { tag: String, turn: u64, action: Option<String> },
     Shown { tag: String, turn: u64 },
     Refused { tag: String, turn: u64 },
 }
@@ -185,8 +185,8 @@ fn run_worker(
     let table_for_events = Arc::clone(&table);
     let told_for_close = Arc::clone(&told);
     let emit: EventSink = Arc::new(move |event| match event {
-        BackendEvent::Pressed { tag, action } => {
-            let id = lock(&table_for_events).lookup(&tag);
+        BackendEvent::Pressed { tag, turn, action } => {
+            let id = lock(&table_for_events).lookup_press(&tag, turn);
             if let Some(id) = id {
                 told(ToastTold::Pressed { id, action });
             }
@@ -319,6 +319,7 @@ impl Toasts {
         let worker = {
             let mut state = lock(&self.state);
             state.finished = true;
+            lock(&state.table).stop_presses();
             state.worker.take()
         };
         let Some(mut worker) = worker else {
