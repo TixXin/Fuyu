@@ -4,6 +4,7 @@ mod keep;
 mod notice;
 mod panel;
 mod refresh;
+mod turn;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -30,6 +31,7 @@ fn field(target: &SaveTarget) -> Option<&'static str> {
         SaveTarget::Language { .. } => Some(language::KEY),
         SaveTarget::IslandShown { .. } => Some(SHOW),
         SaveTarget::AtLogin => Some(startup::KEY),
+        SaveTarget::Turn(change) => Some(change.field.key()),
         _ => None,
     }
 }
@@ -49,7 +51,7 @@ fn pending(shown: &SaveSnapshot, key: &str) -> bool {
 }
 
 fn attention(entry: &&SaveIssue) -> bool {
-    entry.outcome.map_or_else(|| entry.notice().is_some(), SaveOutcome::needs_attention)
+    entry.outcome.map_or_else(|| entry.notice().is_some() || entry.turn().is_some(), SaveOutcome::needs_attention)
 }
 
 pub(super) struct Review {
@@ -58,6 +60,7 @@ pub(super) struct Review {
     shown: Arc<SaveSnapshot>,
     completed: u64,
     refreshing: Option<Task<()>>,
+    turns: turn::Readings,
     local: HashMap<&'static str, (SaveId, Change)>,
     pub(super) login_warning: Option<(SaveId, Option<Setting>, Word)>,
     changed: HashSet<u64>,
@@ -208,25 +211,31 @@ impl FreshSettings {
         let owner = log.window();
         let (initial, mut changes) = log.subscribe();
         let shown = changes.view();
-        let completed = changes.completed_revision();
+        let (completed, _) = changes.other_revisions();
         let watch = cx.spawn_in(window, async move |this, cx| {
             let mut revision = initial.revision;
             while let Some(snapshot) = changes.changed().await {
                 if snapshot.revision <= revision {
                     continue;
                 }
+                let previous = revision;
                 revision = snapshot.revision;
                 let shown = changes.view();
-                let completed = changes.completed_revision();
-                let reload = changes.reload_revision();
+                let (completed, reload) = changes.other_revisions();
                 if this.update_in(cx, |this, window, cx| {
                     let Some(review) = &mut this.issues else { return };
                     let refresh = review.refresh_with_notices(&shown, completed, reload, &this.at);
+                    let incoming = review.incoming_turn(&shown, previous);
+                    let other_changes = review.shown.entries.iter().filter(|entry| entry.turn().is_none())
+                        .ne(shown.entries.iter().filter(|entry| entry.turn().is_none()));
                     review.completed = completed;
                     review.update(shown, !matches!(refresh, refresh::Refresh::None), window, cx);
-                    this.general.outstanding = review.waiting();
+                    let waiting = review.waiting();
+                    let update_general = other_changes || this.general.outstanding != waiting;
+                    this.general.outstanding = waiting;
+                    this.turn_list_changed(incoming, window, cx);
                     this.refresh_saves(refresh, window, cx);
-                    if this.at == GENERAL {
+                    if this.at == GENERAL && update_general {
                         this.fill(window, cx);
                     }
                     cx.notify();
@@ -248,6 +257,7 @@ impl FreshSettings {
             shown,
             completed,
             refreshing: None,
+            turns: turn::Readings::default(),
             local: HashMap::new(),
             login_warning: None,
             changed: HashSet::new(),
@@ -278,6 +288,7 @@ impl FreshSettings {
             review.open = false;
             review.done = false;
             review.start = 0;
+            review.turns = turn::Readings::default();
             review.cancel_keep();
             cx.notify();
         }
