@@ -20,6 +20,7 @@ pub struct Start {
     pub title: String,
     pub width: f64,
     pub height: f64,
+    pub place: Option<[i32; 2]>,
     pub look: Look,
 }
 
@@ -28,6 +29,9 @@ pub struct Start {
 pub enum Told {
     Start(Box<Start>),
     Data(Value),
+    Look(Box<Look>),
+    Frame([i32; 4]),
+    Title(String),
     Front(()),
     Quit(()),
 }
@@ -38,12 +42,17 @@ pub enum Said {
     Ready(()),
     Send(Value),
     Frame([i32; 4]),
+    Log(String),
+    Closed(()),
 }
 
 #[derive(Debug)]
 pub enum Order {
     Show,
     Front,
+    Look(Box<Look>),
+    Frame([i32; 4]),
+    Title(String),
     Close,
 }
 
@@ -56,10 +65,14 @@ fn line(said: &Said) -> Option<String> {
     (text.len() <= MESSAGE_BYTES + 64).then_some(text)
 }
 
+pub fn leave() -> ! {
+    say(&Said::Closed(()));
+    std::process::exit(0)
+}
+
 pub fn say(said: &Said) {
     let Some(text) = line(said) else {
-        log::warn!("a message over 256 KB was not sent");
-        return;
+        return say(&Said::Log("a message over 256 KB was not sent".to_owned()));
     };
     let mut out = std::io::stdout().lock();
     if writeln!(out, "{text}").and_then(|()| out.flush()).is_err() {
@@ -76,12 +89,13 @@ mod tests {
     #[test]
     fn fuyu_says_one_known_thing_a_line() {
         let start = json!({ "start": {
-            "folder": "/p", "file": "main.js", "title": "t", "width": 760.0, "height": 540.0,
+            "folder": "/p", "file": "main.js", "title": "t", "width": 760.0, "height": 540.0, "place": [-40, 30],
             "look": { "dark": true, "base": [1, 2, 3], "theme": {}, "seen": { "dark": true } },
         } });
-        assert!(matches!(read(&start.to_string()), Some(Told::Start(start)) if start.look.base == [1, 2, 3]));
+        assert!(matches!(read(&start.to_string()), Some(Told::Start(start)) if start.look.base == [1, 2, 3] && start.place == Some([-40, 30])));
         assert_eq!(read(r#"{"data":{"a":1}}"#), Some(Told::Data(json!({ "a": 1 }))));
         assert_eq!(read(r#"{"quit":null}"#), Some(Told::Quit(())));
+        assert_eq!(read(r#"{"frame":[1,2,300,400]}"#), Some(Told::Frame([1, 2, 300, 400])));
         for wrong in ["", "{}", "quit", r#"{"open":"x"}"#] {
             assert_eq!(read(wrong), None, "{wrong}");
         }
