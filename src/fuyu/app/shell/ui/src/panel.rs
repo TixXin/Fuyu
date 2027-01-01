@@ -130,6 +130,8 @@ impl Panel<'_> {
         let row = f32::from(theme.control_height(Size::M).to_pixels(rem));
         let must_read = self.card.as_ref().is_some_and(|card| card.notice.banner.buttons.iter().any(|button| button.after_reading));
         let is_tight = self.card.is_some() && height < 6.0 * row;
+        let foot = self.active.filter(|page| page.standing == Standing::Ready).and_then(|page| host.page_foot(page, window, cx));
+        let clear = if foot.is_some() { f32::from(theme.space(Size::S).to_pixels(rem)) } else { 0.0 };
         let (gap, bottom) = if is_tight {
             (
                 f32::from(theme.space(Size::S).to_pixels(rem)),
@@ -138,7 +140,7 @@ impl Panel<'_> {
         } else if must_read {
             (GAP * self.share, inset + f32::from(theme.space(Size::Xl).to_pixels(rem)))
         } else {
-            (GAP * self.share, inset + row)
+            (GAP * self.share, inset + row + clear)
         };
         let available = (height - gap - bottom).max(0.0);
         let floor = row + f32::from(theme.space(Size::L).to_pixels(rem));
@@ -157,7 +159,6 @@ impl Panel<'_> {
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, (left, inset), &focus, window, cx));
-        let foot = self.active.filter(|page| page.standing == Standing::Ready).and_then(|page| host.page_foot(page, window, cx));
         let has_footer = !is_tight && !must_read;
         let foot = foot.filter(|_| has_footer && !alone).map(|foot| self.foot(theme, foot, inset, row, cx));
         let footer = has_footer.then(|| footer(theme, self.locked, self.update_cue, inset, cx));
