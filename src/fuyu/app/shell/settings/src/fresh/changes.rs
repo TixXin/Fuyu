@@ -103,8 +103,6 @@ impl FreshSettings {
             });
             if drawn {
                 self.start(plugin, cx);
-            } else {
-                self.run_block(key, window, cx);
             }
         } else if let Some(command) = self.command_of(plugin, name) {
             self.point_command(plugin, &command, window, cx);
@@ -268,7 +266,6 @@ impl FreshSettings {
                 .flat_map(|section| &section.fields)
                 .filter(|field| !matches!(field.control, app_kit::form::Control::Group { .. }) && !field.key.starts_with(' '))
                 .count() > 16;
-            self.actions.show(&mut made, &self.known.facts, &self.form, lang);
         } else if pages::is_notices(&self.at) {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
             made.sections = notices::on_page(self.notices.sections(&self.known.notices, lang), &self.at, lang);
@@ -276,6 +273,7 @@ impl FreshSettings {
             made = spec;
             self.show_worn_colors(&mut made.sections, cx);
         }
+        self.show_actions(&mut made, lang, cx);
         self.keep_seconds(&mut made, window, cx);
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
