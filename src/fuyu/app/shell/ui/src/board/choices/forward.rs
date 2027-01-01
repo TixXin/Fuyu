@@ -1,6 +1,6 @@
 use gpui::{Context, Window};
 
-use super::{Board, BoardDeed, Source, super::WidgetKind};
+use super::{Board, HomeSettingsVisit, Source, super::WidgetKind};
 
 pub(super) fn settings(
     id: String,
@@ -9,30 +9,10 @@ pub(super) fn settings(
     window: &Window,
     cx: &mut Context<Board>,
 ) {
-    let original = cx.weak_entity();
-    let bound = window.window_handle();
-    let plugin = kind.plugin.clone();
-    let widget = kind.widget.clone();
+    let visit = HomeSettingsVisit::new(cx.weak_entity(), window.window_handle(), id, kind, source);
     cx.defer(move |cx| {
-        let Some(board) = original.upgrade() else { return };
-        let host = cx.with_window(board.entity_id(), |window, cx| {
-            let board = board.read(cx);
-            if window.window_handle() != bound
-                || !board.is_shown
-                || board.is_picture()
-                || !board.focus.is_rendered(window)
-            {
-                return None;
-            }
-            let kind = board.kind_of(&id)?;
-            (kind.plugin == plugin
-                && kind.widget == widget
-                && kind.settings
-                && source.current_for(board, &plugin, &widget))
-                .then(|| board.host.clone())
-        });
-        if let Some(host) = host.flatten() {
-            host.told(BoardDeed::Settings { id: id.into() }, cx);
+        if let Some(host) = visit.current_host(cx) {
+            host.widget_settings(visit, cx);
         }
     });
 }

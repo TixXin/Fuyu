@@ -42,7 +42,7 @@ use gpui::{
     Subscription, Window, size,
 };
 
-pub use host::{BoardDeed, BoardHost, Piece, WidgetKind, WidgetSource};
+pub use host::{BoardDeed, BoardHost, HomeSettingsCheck, HomeSettingsVisit, Piece, WidgetKind, WidgetSource};
 pub const EDIT_TOOLS: f32 = TOOLS as f32;
 pub use words::Word;
 

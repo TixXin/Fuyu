@@ -48,6 +48,10 @@ pub(super) struct Source {
 }
 
 impl Source {
+    pub(super) fn has_check(&self) -> bool {
+        self.check.is_some()
+    }
+
     pub(super) fn current(&self, board: &Board, target: &Target) -> bool {
         let Some(item) = board.layout.items.get(target.index()) else {
             return false;
