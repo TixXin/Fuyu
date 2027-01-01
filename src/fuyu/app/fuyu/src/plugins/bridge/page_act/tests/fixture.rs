@@ -200,7 +200,7 @@ impl Rig {
     }
 
     pub fn click(&self, at: &At, event: Event) -> Input {
-        self.bridge.tell_page(at, self.page(at).entity_id(), event);
+        self.bridge.tell_page_action(at, self.page(at).entity_id(), event);
         self.input().expect("当前画面的动作应进入界面队列")
     }
 

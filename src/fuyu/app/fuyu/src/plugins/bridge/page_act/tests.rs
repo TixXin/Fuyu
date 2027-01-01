@@ -46,7 +46,7 @@ fn two_docks_a_normal_window_and_two_cards_keep_distinct_sources(cx: &mut TestAp
         let [one, two] = pieces.each_ref().map(home);
         for (at, other) in [(&left, &right), (&right, &normal), (&normal, &left), (&one, &two), (&two, &one)] {
             let page = rig.page(at);
-            rig.bridge.tell_page(other, page.entity_id(), sealed());
+            rig.bridge.tell_page_action(other, page.entity_id(), sealed());
             assert!(rig.input().is_none());
             let before = Instant::now();
             row(&page, cx);
@@ -97,9 +97,9 @@ fn a_new_render_request_cannot_claim_the_old_visible_tree_or_its_inbox(cx: &mut 
         let mut waiting = Vec::new();
         for at in both {
             assert!(rig.bridge.refresh.borrow().loading(at));
-            rig.bridge.tell_page(at, rig.page(at).entity_id(), retry());
+            rig.bridge.tell_page_action(at, rig.page(at).entity_id(), retry());
             if let Some(input) = rig.input() { rig.send(Msg::PageAct(input), cx); }
-            rig.bridge.tell_page(at, rig.page(at).entity_id(), sealed());
+            rig.bridge.tell_page_action(at, rig.page(at).entity_id(), sealed());
             waiting.extend(rig.input());
         }
         assert!(rig.acts().is_empty());

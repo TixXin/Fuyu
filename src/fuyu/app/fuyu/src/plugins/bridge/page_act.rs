@@ -80,7 +80,7 @@ impl Bridge {
         installed.same_page(&self.kernel()?, source, self.failed.borrow().contains(at)).then_some(installed)
     }
 
-    pub(in crate::plugins) fn tell_page(&self, at: &At, source: EntityId, event: Event) {
+    pub(in crate::plugins) fn tell_page_action(&self, at: &At, source: EntityId, event: Event) {
         let pressed = Instant::now();
         let Some(installed) = self.current_page(at, source) else { return };
         let (act, seal) = match event {

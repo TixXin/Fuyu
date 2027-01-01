@@ -362,7 +362,7 @@ impl Bridge {
                     return;
                 }
                 if page_act::handles(&told, &event) {
-                    if let Some(bridge) = host.upgrade() { bridge.tell_page(&told, source, event); }
+                    if let Some(bridge) = host.upgrade() { bridge.tell_page_action(&told, source, event); }
                     return;
                 }
                 if page_act::guarded(&told, &event) {

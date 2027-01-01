@@ -156,7 +156,7 @@ impl Bridge {
         if *action == Action::of(&AGAIN) {
             if matches!(at.surface.point, Point::Window | Point::Widget) {
                 if let Some((page, _)) = self.face(at) {
-                    self.tell_page(at, page.entity_id(), app_render::Event::Act(fuyu_api::UserAct::new(action.clone())));
+                    self.tell_page_action(at, page.entity_id(), app_render::Event::Act(fuyu_api::UserAct::new(action.clone())));
                 }
             } else {
                 drop(self.inbox.unbounded_send(Msg::RetryView(at.clone())));
