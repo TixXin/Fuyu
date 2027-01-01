@@ -513,9 +513,10 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
 
     let hidden = known.iter().filter(|session| session.archived).count();
     let mut foot: Vec<Node> = Vec::new();
-    for (key, count, tone) in [("foot.need", arranged.counts[1], Tone::Warn), ("foot.run", arranged.counts[2], Tone::Accent), ("foot.done", arranged.counts[3], Tone::Dim)] {
+    for (key, count, light) in [("foot.need", arranged.counts[1], Light::Waiting), ("foot.run", arranged.counts[2], Light::Working), ("foot.done", arranged.counts[3], Light::Done)] {
         if count > 0 {
-            foot.push(text(env.tf(key, &[("n", &count)])).tone(tone).size(Size::S).into());
+            let words = text(env.tf(key, &[("n", &count)])).size(Size::S);
+            foot.push(row([Node::from(icon(light.icon()).tone(light.tone(true)).size(Size::S)), words.into()]).gap(Size::Xs).align(Align::Center).into());
         }
     }
     foot.push(more_menu(agents, hidden, env).into());
