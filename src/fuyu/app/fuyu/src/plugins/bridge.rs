@@ -512,6 +512,7 @@ impl Host for Bridge {
                 self.measured(at, (f32::from(size.width) as u32, f32::from(size.height) as u32), cx);
             }
         }
+        if let Some(view) = at.as_ref().and_then(|at| self.element(at)) { view.update(cx, |page, _| page.set_room(size.height)); }
         self.page_body(at.as_ref(), size, cx)
     }
 
