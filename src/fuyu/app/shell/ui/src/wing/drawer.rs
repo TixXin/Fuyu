@@ -27,6 +27,7 @@ use gpui::{
 };
 
 use super::{SideWing, WingDeed, strip::strip, words::wing_name};
+use super::source::Source;
 use crate::{
     host::{PageEntry, Standing},
     letters::lettered,
@@ -99,7 +100,7 @@ impl Drawer {
         drop(self.wing.update(cx, work));
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, source: &Source, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(wing) = self.wing.upgrade() else {
             return;
         };
@@ -131,7 +132,9 @@ impl Drawer {
         }
         if pressed.key == "escape" && !modifiers.modified() || closes_a_window(&pressed) {
             cx.stop_propagation();
-            wing.update(cx, |wing, cx| wing.escape(event.is_held, cx));
+            if !event.is_held {
+                wing.update(cx, |wing, cx| source.escape(wing, window, cx));
+            }
             return;
         }
         if modifiers.secondary(cx) && pressed.key == "," && !event.is_held {
@@ -290,6 +293,7 @@ impl Render for Drawer {
         let (edge, opening, host) = (wing.edge, wing.openings, Rc::clone(&wing.host));
         let radius = px(wing.settings.radius as f32);
         let drawn = wing.view.view() == View::Drawer;
+        let source = Source::new(wing, window);
         let page = wing.active().cloned();
         let beside = wing.beside();
         let header = self.header(
@@ -365,7 +369,9 @@ impl Render for Drawer {
             .children(drawer.map(|drawer| put(pieces.drawer).child(drawer)));
         div()
             .size_full()
-            .on_key_down(cx.listener(Self::key_down))
+            .on_key_down(cx.listener(move |drawer, event, window, cx| {
+                drawer.key_down(&source, event, window, cx);
+            }))
             .child(stage(theme, whole))
             .into_any_element()
     }
