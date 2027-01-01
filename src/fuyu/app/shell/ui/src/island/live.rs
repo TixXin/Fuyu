@@ -26,6 +26,7 @@ pub(super) struct Painted {
     pub line: Option<DrawnLine>,
     pub opening: Option<Rc<Opening>>,
     pub peeked: bool,
+    drawer: Option<Bounds<Pixels>>,
     pub cards: Vec<Option<Card>>,
 }
 
@@ -72,6 +73,32 @@ pub(super) struct Drawer {
 }
 
 impl Drawer {
+    fn hit_marker(&self, frame_width: f32, live: Live, native: bool) -> AnyElement {
+        canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                let mut drawn = live.borrow_mut();
+                if drawn.window != Some(window.window_handle())
+                    || !app_kit::lively(cx)
+                    || (native && !window.is_visible())
+                {
+                    return;
+                }
+                let clip = window.content_mask().bounds.intersect(&window.fully_visible_bounds());
+                let area = bounds.intersect(&clip);
+                if !area.to_device_pixels(window.scale_factor()).is_empty() {
+                    drawn.drawer = Some(area);
+                }
+            },
+        )
+        .absolute()
+        .left(px((frame_width - self.width) / 2.0))
+        .top(px(self.top))
+        .w(px(self.width))
+        .h(px((self.height - self.top).max(0.0)))
+        .into_any_element()
+    }
+
     fn visible(
         mut self,
         bounds: Bounds<Pixels>,
@@ -105,21 +132,34 @@ impl Island {
         (frame.window == here && self.window.get() == here).then_some(frame)
     }
 
+    pub(super) fn painted_drawer(&self) -> Option<Bounds<Pixels>> {
+        let owner = self.window.get()?;
+        if self.picture.is_some() || self.relay == Some(owner) || self.is_hidden() || self.drawn.is_none() {
+            return None;
+        }
+        let frame = self.live.borrow();
+        frame.drawer.filter(|_| frame.window == Some(owner))
+    }
+
     pub(super) fn live_frame(
         &self,
         frame: Frame,
         opacity: f32,
         drawer: Option<Drawer>,
-    ) -> Option<AnyElement> {
+    ) -> impl Iterator<Item = AnyElement> + use<> {
         if self.picture.is_some() {
-            return None;
+            return [None, None].into_iter().flatten();
         }
         let live = Rc::clone(&self.live);
         let visible = !self.is_hidden() && self.face != Face::Strip && opacity > 0.0;
         let bar = frame.collapsed as f32 > 0.0 && !self.flashing();
         let panel = self.face == Face::Panel && frame.collapsed == 0.0;
         let opening = self.face == Face::Panel && self.is_open() && !self.turned;
-        Some(canvas(
+        let marker = drawer
+            .as_ref()
+            .filter(|_| visible && self.face == Face::Peek && frame.expanded as f32 > 0.0)
+            .map(|drawer| drawer.hit_marker(frame.shape.width as f32, Rc::clone(&live), self.has_panel()));
+        let record = canvas(
             |_, _, _| (),
             move |bounds, (), window, cx| {
                 let mut drawn = live.borrow_mut();
@@ -141,11 +181,13 @@ impl Island {
                     bar: shown && bar,
                     line_mount: None,
                     peeked,
+                    drawer: None,
                     cards,
                     line: None,
                     opening,
                 };
             },
-        ).absolute().top_0().left_0().size_full().into_any_element())
+        ).absolute().top_0().left_0().size_full().into_any_element();
+        [Some(record), marker].into_iter().flatten()
     }
 }
