@@ -52,14 +52,16 @@ context = "Context {percent}%"
 read = "Read {title}"
 pinned = "Pinned"
 helper = "Subagent"
+helpers = "{n} subagents running"
+moreHelpers = "{n} more"
 untitled = "Untitled session"
 unknownAgent = "Unknown agent"
-unseen = "Unread"
 remote = "Remote"
 archive = "Archive \"{title}\""
 prompt = "You: {text}"
 
 [arrange]
+archiveFinished = "Archive finished ({n})"
 label = "Layout and arrange"
 view = "View"
 sort = "Sort"
@@ -68,11 +70,9 @@ clearMuted = "Restore hidden folders ({n})"
 reset = "Reset layout"
 
 [view]
-focused = "Focused"
-split = "Split workbench"
-bento = "Bento grid"
-projects = "Projects"
-minimal = "Minimal list"
+focused = "List"
+projects = "By project"
+minimal = "Compact"
 
 [sort]
 status = "Status first"
@@ -85,14 +85,6 @@ projectActive = "{total} · {active} active"
 
 [detail]
 back = "Back to list"
-choose = "Pick a session to inspect its details"
-folder = "Folder"
-sessionId = "Session ID"
-latestPrompt = "Latest prompt"
-latestActivity = "Latest activity"
-noActivity = "No recent activity"
-started = "Started"
-updated = "Updated"
 
 [menu]
 read = "Read"
@@ -135,6 +127,7 @@ mutedFolders = "{n} sessions are in hidden folders"
 noneInHours = "No sessions in the last {hours}h"
 
 [bar]
+waitingAndWorking = "{n} waiting · {m} running"
 waitingOne = "{title} is waiting for you"
 waiting = "{n} sessions waiting for you"
 failedOne = "{title} failed"

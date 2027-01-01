@@ -52,6 +52,7 @@ impl Server {
         let mut mirror = lock(&self.shared);
         let other = mirror
             .cards
+            .entries()
             .iter()
             .any(|(by, cards)| by != plugin && cards.iter().any(|card| card.id == answered.id));
         if other {
@@ -70,7 +71,7 @@ impl Server {
     }
 
     fn waits(&self) -> Vec<Approval> {
-        let mut all: Vec<Approval> = lock(&self.shared).cards.values().flatten().cloned().collect();
+        let mut all: Vec<Approval> = lock(&self.shared).cards.entries().iter().flat_map(|(_, cards)| cards).cloned().collect();
         sort_few(&mut all, |a, b| (a.at_ms, &a.id).cmp(&(b.at_ms, &b.id)));
         all
     }
@@ -89,7 +90,7 @@ impl Server {
         }
         {
             let mut mirror = lock(&self.shared);
-            if mirror.waiting.contains_key(&id) {
+            if mirror.waiting.get(&id).is_some() {
                 return Err(refused(code::SETTLED));
             }
             mirror.waiting.insert(id.clone(), Waiting { verdict: decide.verdict, result: None });

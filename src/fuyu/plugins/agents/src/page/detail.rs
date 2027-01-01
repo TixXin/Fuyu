@@ -1,13 +1,11 @@
 use fuyu_plugin::Env;
 use fuyu_plugin::view::{
-    Button, Clock, Level, Node, Size, Tone, Trail, badge, button, column, icon, row, text, time_text,
+    Level, Node, Size, Tone, Trail, badge, column, icon, row, text,
 };
 
 use fuyu_contracts_agents::Status;
 use crate::page::arrange::{Entry, Light, one_line};
-use crate::page::view::{context_chip, doing, short, shown_agent, shown_title, status_icon};
-use crate::page::PageAct;
-use crate::{Act, Agents};
+use crate::page::view::{doing, short, shown_title};
 
 const TRAIL_TITLE: usize = 28;
 
@@ -53,164 +51,33 @@ pub fn peek_card(entry: &Entry, env: &Env) -> Node {
     column(lines).gap(Size::Xs).card().into()
 }
 
-pub fn detail_card(agents: &Agents, entry: &Entry, env: &Env) -> Node {
-    let title = shown_title(entry, env);
-    let mut blocks: Vec<Node> = vec![
-        row([
-            status_icon(entry, env),
-            text(title).bold().size(Size::L).grow().into(),
-            badge(env.t(entry.light.status_key()))
-                .tone(entry.light.tone(entry.session.unseen))
-                .into(),
-        ])
-        .gap(Size::S)
-        .wrap()
-        .into(),
-    ];
-
-    let mut chips: Vec<Node> = vec![badge(shown_agent(entry, env)).into()];
-    chips.extend(entry.session.facts.iter().map(|fact| badge(short(fact, 40)).into()));
-    chips.extend(context_chip(entry, env).map(|chip| badge(chip).into()));
-    if entry.session.remote {
-        chips.push(badge(env.t("row.remote")).tone(Tone::Info).into());
-    }
-    if entry.session.unseen {
-        chips.push(badge(env.t("row.unseen")).tone(Tone::Accent).into());
-    }
-    if entry.session.started_ms > 0 {
-        chips.push(text(env.t("detail.started")).dim().size(Size::S).into());
-        chips.push(
-            time_text(Clock::Ago(entry.session.started_ms))
-                .size(Size::S)
-                .tone(Tone::Dim)
-                .into(),
-        );
-    }
-    if entry.session.updated_ms > 0 {
-        chips.push(text(env.t("detail.updated")).dim().size(Size::S).into());
-        chips.push(
-            time_text(Clock::Ago(entry.session.updated_ms))
-                .size(Size::S)
-                .tone(Tone::Dim)
-                .into(),
-        );
-    }
-    blocks.push(row(chips).gap(Size::Xs).wrap().into());
-
-    if !entry.session.folder.is_empty() {
-        blocks.push(
-            column([
-                Node::from(text(env.t("detail.folder")).dim().size(Size::S)),
-                text(entry.session.folder.as_str()).size(Size::S).lines(2).into(),
-            ])
-            .gap(Size::Xs)
-            .into(),
-        );
-    }
-
-    blocks.push(
-        column([
-            Node::from(text(env.t("detail.sessionId")).dim().size(Size::S)),
-            text(entry.session.id.as_str()).size(Size::S).lines(1).into(),
-        ])
-        .gap(Size::Xs)
-        .into(),
-    );
-
-    if let Some((problem, tone)) = agents.row_problem(&entry.key) {
-        blocks.push(text(problem).tone(tone).size(Size::S).into());
-    }
-
-    let prompt = one_line(&entry.session.last_prompt, 200);
-    if !prompt.is_empty() {
-        blocks.push(
-            column([
-                Node::from(text(env.t("detail.latestPrompt")).dim().size(Size::S)),
-                text(prompt.as_str()).size(Size::S).lines(3).into(),
-            ])
-            .gap(Size::Xs)
-            .into(),
-        );
-    }
-
-    let detail = doing(&one_line(&entry.session.detail, 200), &entry.session.last_prompt, env);
-    if !detail.is_empty() {
-        blocks.push(
-            column([
-                Node::from(text(env.t("detail.latestActivity")).dim().size(Size::S)),
-                text(detail).size(Size::S).lines(3).into(),
-            ])
-            .gap(Size::Xs)
-            .into(),
-        );
-    } else if prompt.is_empty() {
-        blocks.push(text(env.t("detail.noActivity")).dim().size(Size::S).into());
-    }
-
-    let mut actions: Vec<Node> = vec![
-        button(env.t("menu.focus"))
-            .icon("app-window")
-            .primary()
-            .on(Act::Jump(entry.key.clone()))
-            .into(),
-        button(env.t("menu.read"))
-            .icon("message-square-text")
-            .on(Act::Open(entry.key.clone()))
-            .into(),
-    ];
-    if !entry.session.folder.trim().is_empty() {
-        if !entry.session.remote {
-            actions.push(
-                button(env.t("menu.reveal"))
-                    .icon("folder-open")
-                    .on(Act::Page(PageAct::RevealOne(entry.key.clone())))
-                    .into(),
-            );
-        }
-        actions.push(
-            Button::icon_only("copy", env.t("menu.copyPath"))
-                .on(Act::Page(PageAct::CopyPathOne(entry.key.clone())))
-                .into(),
-        );
-    }
-    actions.push(
-        Button::icon_only("hash", env.t("menu.copyId"))
-            .on(Act::Page(PageAct::CopyIdOne(entry.key.clone())))
-            .into(),
-    );
-    actions.push(
-        button(env.t("menu.archive"))
-            .icon("archive")
-            .ghost()
-            .on(Act::Page(PageAct::ArchiveOne(entry.key.clone())))
-            .into(),
-    );
-    blocks.push(row(actions).gap(Size::S).wrap().into());
-
-    column(blocks).gap(Size::S).into()
-}
-
 pub fn trail(entries: &[Entry], env: &Env) -> Option<Trail> {
-    let waiting: Vec<&Entry> = entries
-        .iter()
-        .filter(|one| !one.session.ended && one.light == Light::Waiting)
-        .collect();
+    let waiting: Vec<&Entry> = entries.iter().filter(|one| matches!(one.light, Light::Waiting | Light::YourTurn)).collect();
+    let at_work = entries.iter().filter(|one| one.light == Light::Working).count();
     if !waiting.is_empty() {
         let count = waiting.len();
         let first = short(shown_title(waiting[0], env), TRAIL_TITLE);
-        let (words, name) = if count == 1 {
-            let name = env.tf("bar.waitingOne", &[("title", &first)]);
-            (first, name)
-        } else {
-            let text = env.tf("bar.waiting", &[("n", &count)]);
-            (text.clone(), text)
+        let (words, name) = match (count, at_work) {
+            (1, 0) => {
+                let name = env.tf("bar.waitingOne", &[("title", &first)]);
+                (first, name)
+            }
+            (_, 0) => {
+                let text = env.tf("bar.waiting", &[("n", &count)]);
+                (text.clone(), text)
+            }
+            _ => {
+                let text = env.tf("bar.waitingAndWorking", &[("n", &count), ("m", &at_work)]);
+                (text.clone(), text)
+            }
         };
+        let asks_now = waiting.iter().any(|one| one.light == Light::Waiting);
         return Some(Trail::new()
             .with_icon(Some(icon("hand").source))
             .with_text(words)
             .with_name(name)
             .with_tone(Tone::Warn)
-            .with_level(Level::Urgent));
+            .with_level(if asks_now { Level::Urgent } else { Level::Active }));
     }
 
     let failed: Vec<&Entry> = entries

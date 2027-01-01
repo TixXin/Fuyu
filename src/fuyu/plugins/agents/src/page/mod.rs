@@ -24,7 +24,7 @@ use crate::serve::Server;
 use crate::{Act, Agents, book};
 
 pub use crate::page::arrange::Store;
-use crate::page::arrange::{Sort, ViewMode, next_waiting, prepare};
+use crate::page::arrange::{Entry, Sort, ViewMode, next_waiting, prepare};
 use crate::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
 
 pub const LIST: &str = "sessions";
@@ -69,8 +69,7 @@ pub struct Screen {
     archived: bool,
     visible: bool,
     boxes: u64,
-    selected: Option<String>,
-    detail_open: bool,
+    opened: u64,
     peek: Option<String>,
     problem: Option<(String, Tone)>,
     row_problem: Option<(Key, String, Tone)>,
@@ -84,14 +83,9 @@ pub struct Screen {
 
 #[derive(Serialize, Deserialize)]
 pub enum PageAct {
-    Picked,
     Peek,
-    SelectRow(Key),
-    CloseDetail,
     ArchiveOne(Key),
-    RevealOne(Key),
-    CopyPathOne(Key),
-    CopyIdOne(Key),
+    ArchiveFinished,
     MenuRead,
     MenuPin,
     MenuFocus,
@@ -115,6 +109,10 @@ pub enum PageAct {
 pub enum BgAct {
     Copied(Result<(), Failure>),
     Revealed(Result<(), Failure>),
+}
+
+pub(crate) fn can_clear(entry: &Entry) -> bool {
+    entry.is_finished() && !entry.session.pinned
 }
 
 fn open_page(cx: &mut Cx<Act>) {
@@ -171,8 +169,9 @@ impl Agents {
     }
 
     pub(crate) fn page_visible(&mut self, visible: bool, cx: &mut Cx<Act>) {
-        self.screen.visible = visible;
+        let was = std::mem::replace(&mut self.screen.visible, visible);
         if visible {
+            self.screen.opened += u64::from(!was);
             self.follow(cx);
             return;
         }
@@ -258,7 +257,7 @@ impl Agents {
         if command != NEXT_WAITING {
             return;
         }
-        let entries = prepare(self.sent.as_deref().unwrap_or_default());
+        let entries = prepare(self.known(), cx.now_ms());
         let Some(next) = next_waiting(&entries, self.screen.last_waiting.as_deref()) else {
             self.screen.last_waiting = None;
             show_banner(cx.t("jump.noneWaiting").to_owned(), Tone::Plain, cx);
@@ -270,7 +269,7 @@ impl Agents {
     }
 
     pub(crate) fn place_bar(&self, cx: &mut Cx<Act>) {
-        let entries = prepare(self.sent.as_deref().unwrap_or_default());
+        let entries = prepare(self.known(), cx.now_ms());
         match detail::trail(&entries, cx) {
             Some(trail) => cx.trail(BAR, &trail),
             None => cx.hide_trail(BAR),
@@ -292,11 +291,12 @@ impl Agents {
         if archived.is_empty() {
             return;
         }
-        let gone = |selected: &str| archived.iter().any(|key| format!("{}/{}", key.agent, key.id) == selected);
-        if self.screen.selected.as_deref().is_some_and(gone) {
-            self.screen.detail_open = false;
-        }
         self.offer_undo(UndoKind::Archived { keys: archived, title: first_title }, cx);
+    }
+
+    fn archive_finished(&mut self, cx: &mut Cx<Act>) {
+        let entries = prepare(self.known(), cx.now_ms());
+        self.archive_keys(entries.into_iter().filter(can_clear).map(|entry| entry.key).collect(), cx);
     }
 
     fn offer_undo(&mut self, kind: UndoKind, cx: &mut Cx<Act>) {
@@ -386,23 +386,12 @@ impl Agents {
 
     pub(crate) fn page_act(&mut self, act: PageAct, cx: &mut Cx<Act>) {
         match act {
-            PageAct::Picked => {
-                let picked: Vec<String> = cx.value().unwrap_or_default();
-                self.screen.selected = picked.into_iter().next();
-            }
             PageAct::Peek => {
                 let on = cx.value::<bool>().unwrap_or(false);
                 self.screen.peek = cx.row().filter(|_| on).map(str::to_owned);
             }
-            PageAct::SelectRow(key) => {
-                self.screen.selected = Some(format!("{}/{}", key.agent, key.id));
-                self.screen.detail_open = true;
-            }
-            PageAct::CloseDetail => self.screen.detail_open = false,
             PageAct::ArchiveOne(key) => self.archive_keys(vec![key], cx),
-            PageAct::RevealOne(key) => self.reveal_key(&key, cx),
-            PageAct::CopyPathOne(key) => self.copy_folder(&key, cx),
-            PageAct::CopyIdOne(key) => self.copy_text(key.id, cx),
+            PageAct::ArchiveFinished => self.archive_finished(cx),
             PageAct::MenuRead
             | PageAct::MenuPin
             | PageAct::MenuFocus
@@ -414,7 +403,6 @@ impl Agents {
             | PageAct::MenuArchive => self.menu_act(act, cx),
             PageAct::SetView(view) => {
                 self.page.view = view;
-                self.screen.detail_open = false;
                 self.screen.peek = None;
             }
             PageAct::SetSort(sort) => self.page.sort = sort,
@@ -425,10 +413,7 @@ impl Agents {
                 self.page.muted_folders.clear();
                 self.refresh(cx);
             }
-            PageAct::ResetArrange => {
-                self.page.reset_arrange();
-                self.screen.detail_open = false;
-            }
+            PageAct::ResetArrange => self.page.reset_arrange(),
             PageAct::Undo => self.undo(cx),
             PageAct::UndoGone => {
                 let id = cx.value::<String>();
