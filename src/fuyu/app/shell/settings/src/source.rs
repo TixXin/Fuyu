@@ -70,6 +70,7 @@ pub struct Card {
     pub web_page: Option<bool>,
     pub native_page: Option<bool>,
     pub web_window: bool,
+    pub has_native_page: bool,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
 }

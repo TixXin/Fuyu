@@ -4,10 +4,47 @@ use serde_json::Value;
 
 use crate::{Manifest, Point, PointEntry};
 
+/// 这一版浮屿画原生页面用的 NSH。插件打包用的 NSH 不能比它新。
+pub const PAGE_NSH: &str = "0.12.0";
+
+/// 还能打开的最旧的 NSH 版本。用更旧的版本打包的原生页面要重新打包。
+pub const OLDEST_PAGE_NSH: &str = "0.12.0";
+
+const NOT_PAGE_FOLDERS: [&str; 5] = ["assets", "dist", "node_modules", "target", "text"];
+
+/// 原生页面打包用的 NSH 和这一版浮屿对不上。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PageMisfit {
+    /// 页面太旧，或者没写是哪个版本，插件要重新打包。
+    TooOld,
+    /// 页面比浮屿新，浮屿要更新。
+    TooNew,
+}
+
+fn is_plain(path: &str) -> bool {
+    path.split('/').all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', ':', '?', '#', '%']))
+}
+
 fn is_in_own_folder(path: &str, ending: &str) -> bool {
-    let parts: Vec<_> = path.split('/').collect();
-    let plain = parts.iter().all(|part| !matches!(*part, "" | "." | "..") && !part.contains(['\\', ':', '?', '#', '%']));
-    plain && parts.len() >= 3 && parts[0] == "assets" && path.ends_with(ending)
+    is_plain(path) && path.starts_with("assets/") && path.split('/').count() >= 3 && path.ends_with(ending)
+}
+
+fn release(text: &str) -> Option<[u32; 3]> {
+    let mut parts = text.split('.').map(|part| part.parse().ok());
+    let read = [parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(read)
+}
+
+/// 用 `version` 这版 NSH 打包的页面，这一版浮屿能不能打开。
+///
+/// NSH 保证旧版打包的页面在新版上照常跑，所以只看是不是太旧或者更新。
+pub fn page_nsh_fits(version: &str) -> Result<(), PageMisfit> {
+    let found = release(version).ok_or(PageMisfit::TooOld)?;
+    if release(PAGE_NSH).is_none_or(|ours| found > ours) {
+        return Err(PageMisfit::TooNew);
+    }
+    if release(OLDEST_PAGE_NSH).is_none_or(|oldest| found < oldest) { Err(PageMisfit::TooOld) } else { Ok(()) }
 }
 
 impl PointEntry {
@@ -29,11 +66,39 @@ impl PointEntry {
         Ok(Some(path))
     }
 
-    /// 这扇窗口放的是原生页面时，编好的脚本在包里的路径。清单里写 `native_page = "assets/board/main.js"`。
+    /// 这扇窗口放的是原生页面时，编好的脚本在包里的路径。
     ///
-    /// 页面用 TSX 写，由 NSH 用系统控件画，跑在单独的小进程里。只有普通窗口能放，不能和 `page` 一起写。
-    /// 还在试用：正式版不认它，照旧画插件的界面。
+    /// 作者在清单里写 TSX 源码的路径，例如 `native_page = "page/main.tsx"`；`fuyu plugin build` 编好后，
+    /// 在包里换成脚本的路径，旁边的 `nsh` 写明用的版本。
+    /// 页面由 NSH 用系统控件画，跑在单独的小进程里。只有普通窗口能放，不能和 `page` 一起写。
+    /// 还在试用：只有官方插件和正在开发的插件能用，别的照旧画插件的界面。
     pub fn native_page(&self) -> Result<Option<&str>, &'static str> {
+        let Some(path) = self.native_page_path()? else { return Ok(None) };
+        if !is_in_own_folder(path, ".js") {
+            return Err("这里要写编好的脚本，用 fuyu plugin build 打包 / this must be the built script, package it with fuyu plugin build");
+        }
+        Ok(Some(path))
+    }
+
+    /// 清单里写的是 TSX 源码时，源码的路径。包里的清单写的是编好的脚本，没有源码。
+    pub fn native_page_source(&self) -> Result<Option<&str>, &'static str> {
+        let Some(path) = self.native_page_path()? else { return Ok(None) };
+        if self.extra.contains_key("nsh") && is_in_own_folder(path, ".js") {
+            return Ok(None);
+        }
+        let folder = path.split('/').next().unwrap_or_default();
+        if !is_plain(path) || !path.contains('/') || !path.ends_with(".tsx") || NOT_PAGE_FOLDERS.contains(&folder) {
+            return Err("写 TSX 源码的路径，单独放一个文件夹，例如 page/main.tsx / write the path of the TSX source in its own folder, like page/main.tsx");
+        }
+        Ok(Some(path))
+    }
+
+    /// 包里的原生页面能不能由这一版浮屿打开。
+    pub fn native_page_fits(&self) -> Result<(), PageMisfit> {
+        page_nsh_fits(self.extra.get("nsh").and_then(Value::as_str).unwrap_or_default())
+    }
+
+    fn native_page_path(&self) -> Result<Option<&str>, &'static str> {
         let Some(value) = self.extra.get("native_page").filter(|_| self.kind == Point::Window) else { return Ok(None) };
         let path = value.as_str().ok_or("native_page 要写成路径 / native_page must be a path")?;
         if self.extra.contains_key("page") {
@@ -44,9 +109,6 @@ impl PointEntry {
         }
         if ["hide_from_capture", "click_through", "topmost"].iter().any(|key| self.extra.contains_key(*key)) {
             return Err("原生页面不支持防截屏、点穿和置顶 / native_page cannot be used with hide_from_capture, click_through or topmost");
-        }
-        if !is_in_own_folder(path, ".js") {
-            return Err("把页面单独放一个文件夹，例如 assets/board/main.js / put the page in its own folder, like assets/board/main.js");
         }
         Ok(Some(path))
     }
@@ -65,14 +127,14 @@ impl Manifest {
         self.points.iter().any(|point| matches!(point.web_page(), Ok(Some(_))))
     }
 
+    /// 插件的原生页面窗口，没有就是 `None`。市场和设置靠它提醒用户多占的内存。
+    pub fn native_page_window(&self) -> Option<&PointEntry> {
+        self.points.iter().find(|point| matches!(point.native_page(), Ok(Some(_))))
+    }
+
     /// 插件是不是带着两套界面，让用户在设置里选。
     pub fn has_page_choice(&self) -> bool {
         self.points.iter().any(|point| point.page_by_choice() && matches!(point.web_page(), Ok(Some(_))))
-    }
-
-    /// 插件是不是带着浮屿画的和原生页面两套界面，让用户在设置里选。
-    pub fn has_native_page_choice(&self) -> bool {
-        self.points.iter().any(|point| point.page_by_choice() && matches!(point.native_page(), Ok(Some(_))))
     }
 
     /// 网页窗口写得不对的地方。`dir` 是包的文件夹。
@@ -85,7 +147,8 @@ impl Manifest {
             {
                 found.push(format!("points[{index}].page_by_choice 要和 page 或 native_page 一起写，值是 true 或 false / page_by_choice needs page or native_page and a boolean"));
             }
-            for (key, page) in [("page", point.web_page()), ("native_page", point.native_page())] {
+            let native = point.native_page_source().and_then(|source| if source.is_some() { Ok(source) } else { point.native_page() });
+            for (key, page) in [("page", point.web_page()), ("native_page", native)] {
                 match page {
                     Ok(None) => {}
                     Ok(Some(path)) => {
@@ -141,11 +204,32 @@ mod tests {
         assert_eq!(point(&json!({ "native_page": "assets/board/main.js" })).web_page(), Ok(None));
         for bad in [
             json!({ "native_page": "assets/main.js" }), json!({ "native_page": "assets/board/index.html" }), json!({ "native_page": "assets/../a/b.js" }),
-            json!({ "native_page": 1 }), json!({ "native_page": "assets/board/main.js", "window": "small" }),
+            json!({ "native_page": 1 }), json!({ "native_page": "page/main.tsx" }), json!({ "native_page": "assets/board/main.js", "window": "small" }),
             json!({ "native_page": "assets/board/main.js", "page": "assets/page/index.html" }), json!({ "native_page": "assets/board/main.js", "topmost": true }),
         ] {
             assert!(point(&bad).native_page().is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn an_author_names_the_source_and_the_package_names_the_script() {
+        let source = |extra| point(&extra).native_page_source().map(|path| path.map(str::to_owned));
+        assert_eq!(source(json!({})), Ok(None));
+        assert_eq!(source(json!({ "native_page": "page/main.tsx" })), Ok(Some("page/main.tsx".to_owned())));
+        assert_eq!(source(json!({ "native_page": "assets/native-page/main.js", "nsh": PAGE_NSH })), Ok(None));
+        for bad in ["main.tsx", "assets/page/main.tsx", "../page/main.tsx", "page/main.ts", "assets/board/main.js", "target/page/main.tsx"] {
+            assert!(source(json!({ "native_page": bad })).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_page_opens_when_its_nsh_is_neither_newer_nor_too_old() {
+        assert_eq!(page_nsh_fits(PAGE_NSH), Ok(()));
+        assert_eq!(page_nsh_fits(OLDEST_PAGE_NSH), Ok(()));
+        assert_eq!(page_nsh_fits("0.1.0"), Err(PageMisfit::TooOld));
+        assert_eq!(page_nsh_fits("99.0.0"), Err(PageMisfit::TooNew));
+        assert_eq!(page_nsh_fits("nightly"), Err(PageMisfit::TooOld));
+        assert_eq!(point(&json!({ "native_page": "assets/board/main.js" })).native_page_fits(), Err(PageMisfit::TooOld));
     }
 
     #[test]

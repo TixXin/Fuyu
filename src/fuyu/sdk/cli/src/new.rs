@@ -107,7 +107,7 @@ pub fn scaffold_with(dir: &Path, author: &str, sdk: &Sdk, choice: &str) -> Resul
         ("CHECKLIST.md", include_str!("../template/CHECKLIST.md.tmpl")),
         ("GUIDE.md", include_str!("../../GUIDE.md")),
         ("AGENTS.md", include_str!("../template/agents.md.tmpl")),
-        (".gitignore", "target/\n"),
+        (".gitignore", "target/\n.nsh/\n"),
     ];
     for (path, text) in files {
         let path = dir.join(path);

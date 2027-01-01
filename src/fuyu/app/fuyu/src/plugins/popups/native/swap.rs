@@ -3,7 +3,7 @@ use std::{rc::Rc, time::{Duration, Instant}};
 use app_kit::{Lang, Theme, button::{Button, ButtonStyle}, empty::{Empty, EmptyKind}};
 use app_shell_core::popup::Anchor;
 use app_shell_ui::Popup;
-use fuyu_api::{Failure, PointEntry};
+use fuyu_api::{Failure, PageMisfit, PointEntry};
 use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div};
 
 use super::{
@@ -18,6 +18,11 @@ const FALLS_WITHIN: Duration = Duration::from_secs(60);
 pub(in super::super) enum Trouble {
     Fell { was_shown: bool, can_retry: bool },
     NoProgram,
+    Misfit(PageMisfit),
+}
+
+fn centred(notice: Empty, theme: &Theme) -> AnyElement {
+    div().size_full().flex().items_center().justify_center().bg(theme.colors.base).child(notice).into_any_element()
 }
 
 impl Bridge {
@@ -133,9 +138,20 @@ impl Bridge {
 
 impl Inside {
     pub(in super::super) fn explain(&self, trouble: Trouble, cx: &App) -> AnyElement {
-        let Trouble::Fell { was_shown, can_retry } = trouble else { return self.tells_of_program(cx) };
         let theme = Theme::of(cx);
         let say = |zh: &'static str, en: &'static str| if theme.lang == Lang::Zh { zh } else { en };
+        let (was_shown, can_retry) = match trouble {
+            Trouble::Fell { was_shown, can_retry } => (was_shown, can_retry),
+            Trouble::NoProgram => return self.tells_of_program(cx),
+            Trouble::Misfit(why) => {
+                let (title, hint) = if why == PageMisfit::TooNew {
+                    (say("浮屿要更新", "Fuyu needs an update"), say("这个插件的页面是给更新的浮屿做的，更新后再打开", "This plugin's page was made for a newer Fuyu. Update Fuyu and open it again"))
+                } else {
+                    (say("这个插件要更新", "This plugin needs an update"), say("它的页面是给旧版浮屿做的，现在打不开了", "Its page was made for an older Fuyu and can no longer be opened"))
+                };
+                return centred(Empty::new("page", EmptyKind::Failed, title).hint(hint), &theme);
+            }
+        };
         let title = if was_shown { say("页面意外关闭了", "The page closed unexpectedly") } else { say("页面没打开", "The page did not open") };
         let hint = if can_retry {
             say("浮屿和插件都没受影响，没发出去的字可能丢了", "Fuyu and the plugin are fine. What you had not sent may be lost")
@@ -156,6 +172,6 @@ impl Inside {
                 });
             }));
         }
-        div().size_full().flex().items_center().justify_center().bg(theme.colors.base).child(empty).into_any_element()
+        centred(empty, &theme)
     }
 }

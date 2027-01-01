@@ -4,6 +4,7 @@ mod dev;
 mod docs;
 mod failed;
 mod manifest;
+mod native_page;
 mod new;
 pub mod node;
 mod pack;

@@ -16,7 +16,7 @@ use std::{
 };
 
 use app_kit::{Lang, Look, Theme, button::{Button, ButtonStyle}, empty::{Empty, EmptyKind}};
-use fuyu_api::{Failure, Json, Point, PointEntry};
+use fuyu_api::{Failure, Json, PageMisfit, Point, PointEntry};
 use fuyu_contracts_island::{PAGE_MESSAGE_BYTES, PageMessage};
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
@@ -48,12 +48,13 @@ pub(super) struct PageFile {
     pub folder: PathBuf,
     pub name: String,
     pub is_native: bool,
+    pub misfit: Option<PageMisfit>,
 }
 
 impl PageFile {
     pub fn new(package: &std::path::Path, path: &str) -> Option<Self> {
         let (folder, name) = path.rsplit_once('/')?;
-        Some(Self { folder: package.join(folder), name: name.to_owned(), is_native: false })
+        Some(Self { folder: package.join(folder), name: name.to_owned(), is_native: false, misfit: None })
     }
 }
 
@@ -466,6 +467,13 @@ impl Bridge {
         if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
             return Ok(None);
         }
+        let misfit = is_native.then(|| point.native_page_fits().err()).flatten();
+        if let Some(why) = misfit {
+            log::info!("plugins: the page of {} was made with another NSH: {why:?}", at.plugin);
+            if point.page_by_choice() {
+                return Ok(None);
+            }
+        }
         let open: Vec<_> = self.popups.borrow().iter().filter(|(open, held)| *open != at && (held.host.page.borrow().is_some() || held.host.trouble.get().is_some())).map(|(open, _)| open.plugin == at.plugin).collect();
         if open.iter().filter(|own| **own).count() >= PER_PLUGIN {
             return Err(Failure::new("busy", "a plugin may have one web page window open"));
@@ -473,7 +481,7 @@ impl Bridge {
         if open.len() >= TOTAL {
             return Err(Failure::new("busy", "at most 3 web page windows may be open"));
         }
-        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, ..page })).ok_or_else(missing)
+        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, misfit, ..page })).ok_or_else(missing)
     }
 
     pub(super) fn tell_page(&self, plugin: &str, message: &PageMessage, cx: &mut App) -> Result<(), Failure> {

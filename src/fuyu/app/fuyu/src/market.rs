@@ -7,7 +7,7 @@ use std::{path::Path, sync::Arc};
 
 use app_kernel::{Kernel, Patience};
 use app_market::market::{Agreed, Doing as At, Item, Market, Moved as Was, Offer, Place, Setup, State, Stuck};
-use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Picture, PictureTask, Seller, Shop, ShopReader, Stock, WebWindow, good_icon};
+use app_shell_settings::{Doing, Going, Good, Hitch, Moved, Picture, PictureTask, Seller, Shop, ShopReader, Stock, PageMemory, good_icon};
 use app_system_net::Net;
 use futures::channel::mpsc::UnboundedSender;
 use tokio::runtime::Handle;
@@ -107,7 +107,8 @@ fn good(item: Item) -> Good {
         size: item.size,
         needs: item.needs,
         part_of: item.part_of,
-        web_window: item.web_window.map(|window| WebWindow { mb: window.here() }),
+        web_window: item.web_window.map(|window| PageMemory { mb: window.here() }),
+        native_page: item.native_page.filter(|_| item.official).map(|page| PageMemory { mb: page.here() }),
         installed: item.installed,
         can_update: item.can_update,
         beta: item.beta,

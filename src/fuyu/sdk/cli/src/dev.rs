@@ -42,6 +42,9 @@ fn snapshot(dir: &Path) -> Snapshot {
     if let Some(path) = crate::node::extra_source(dir) {
         visit(path, &mut seen);
     }
+    if let Some(folder) = crate::native_page::watched(dir) {
+        visit(folder, &mut seen);
+    }
     seen
 }
 
@@ -49,7 +52,7 @@ fn visit(path: PathBuf, seen: &mut Snapshot) {
     let Ok(metadata) = std::fs::symlink_metadata(&path) else { return };
     if metadata.is_dir() {
         if let Ok(entries) = std::fs::read_dir(path) {
-            for entry in entries.flatten() {
+            for entry in entries.flatten().filter(|entry| !crate::native_page::is_made_by_nsh(&entry.path())) {
                 visit(entry.path(), seen);
             }
         }

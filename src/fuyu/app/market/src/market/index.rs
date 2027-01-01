@@ -41,12 +41,12 @@ pub struct Listing {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct WebWindow {
+pub struct PageMemory {
     pub windows_mb: Option<u32>,
     pub mac_mb: Option<u32>,
 }
 
-impl WebWindow {
+impl PageMemory {
     pub const fn here(self) -> Option<u32> {
         if cfg!(windows) { self.windows_mb } else { self.mac_mb }
     }
@@ -72,7 +72,9 @@ pub struct Release {
     #[serde(default)]
     pub part_of: Option<String>,
     #[serde(default)]
-    pub web_window: Option<WebWindow>,
+    pub web_window: Option<PageMemory>,
+    #[serde(default)]
+    pub native_page: Option<PageMemory>,
     #[serde(default)]
     pub provides: Vec<String>,
     #[serde(default)]

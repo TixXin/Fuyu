@@ -238,6 +238,8 @@ struct Picks {
 fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet<Arc<str>>, picks: &Picks) -> Card {
     let manifest = plugin.manifest.as_deref();
     let part_of = manifest.and_then(|manifest| manifest.part_of()).map(str::to_owned);
+    let page = manifest.and_then(|manifest| manifest.native_page_window())
+        .filter(|page| page.native_page_fits().is_ok() && picks.page_program.as_ref().is_some_and(|program| program.lets(&plugin)));
     Card {
         runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
@@ -248,9 +250,10 @@ fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet
         head_off: part_of.as_deref().is_some_and(|head| !on.contains(head)),
         part_of,
         web_window: manifest.is_some_and(|manifest| manifest.has_web_window()),
+        has_native_page: page.is_some(),
         own_look: manifest.filter(|manifest| manifest.has_own_look()).map(|_| !picks.plain.contains(plugin.id.as_ref())),
         web_page: manifest.filter(|manifest| manifest.has_page_choice()).map(|_| picks.paged.contains(plugin.id.as_ref())),
-        native_page: manifest.filter(|manifest| manifest.has_native_page_choice() && picks.page_program.as_ref().is_some_and(|program| program.lets(&plugin))).map(|_| picks.paged.contains(plugin.id.as_ref())),
+        native_page: page.filter(|page| page.page_by_choice()).map(|_| picks.paged.contains(plugin.id.as_ref())),
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),

@@ -22,6 +22,7 @@ pub use contract::{
     BoxFuture, Caller, Click, Client, Confirmation, Contract, Failure, Give, Out, Parts, Shared, Signal,
     SignalKind, Wire, decode, decode_result, encode, encode_request, method_budget_ms,
 };
+pub use page::{OLDEST_PAGE_NSH, PAGE_NSH, PageMisfit, page_nsh_fits};
 pub use manifest::{Command, Manifest, PluginRuntime, PointEntry, Setting, SettingKind, Words};
 pub use message::{
     Closed, DeliveryState, Edit, Inbound, Outbound, PROTOCOL, LiveValue, Ready, Start, Unknown, UserAct, raw, read_batch,

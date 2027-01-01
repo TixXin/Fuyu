@@ -47,12 +47,20 @@ fn on_its_way(good: &Good, lang: Lang) -> Option<AnyElement> {
     })
 }
 
+pub(in crate::fresh) fn measured(mb: Option<u32>, known: Word, unknown: Word, lang: Lang) -> SharedString {
+    mb.map_or_else(|| unknown.shared(lang), |mb| known.text(lang).replace("{}", &mb.to_string()).into())
+}
+
 pub(in crate::fresh) fn web_note(mb: Option<u32>, lang: Lang) -> AnyElement {
-    let words = match mb {
-        Some(mb) => Word::WebWindowMeasured.text(lang).replace("{}", &mb.to_string()).into(),
-        None => Word::WebWindow.shared(lang),
-    };
-    Text::plain("web-window", words).size(Size::S).paint(Tone::Dim).lines(3).into_any_element()
+    page_note("web-window", measured(mb, Word::WebWindowMeasured, Word::WebWindow, lang))
+}
+
+pub(in crate::fresh) fn native_note(mb: Option<u32>, lang: Lang) -> AnyElement {
+    page_note("native-page", measured(mb, Word::NativePageWindowMeasured, Word::NativePageWindow, lang))
+}
+
+fn page_note(id: &'static str, words: SharedString) -> AnyElement {
+    Text::plain(id, words).size(Size::S).paint(Tone::Dim).lines(3).into_any_element()
 }
 
 impl FreshSettings {
@@ -71,6 +79,7 @@ impl FreshSettings {
             .chain(good.moved.map(|moved| hitch(&Hitch::Moved(moved), lang)))
             .chain(barred)
             .chain(good.web_window.map(|window| web_note(window.mb, lang)))
+            .chain(good.native_page.map(|page| native_note(page.mb, lang)))
             .chain(good.hitch.as_ref().filter(|_| good.moved.is_none()).map(|why| hitch(why, lang)))
             .collect()
     }

@@ -10,7 +10,7 @@ import { signDigest, signatureFileFor } from "../../packages/plugin-manifest/src
 import { createZip } from "../../packages/plugin-manifest/src/zip.mjs";
 import { publicKeyOf, signText } from "../../packages/plugin-market/src/keys.mjs";
 import { parseToml } from "../check/toml.mjs";
-import { needsOf, strangersIn, webWindowIn } from "./market-needs.mjs";
+import { nativePageIn, needsOf, strangersIn, webWindowIn } from "./market-needs.mjs";
 import { picturesOf } from "./market-pictures.mjs";
 
 const HERE = fileURLToPath(import.meta.url);
@@ -121,6 +121,7 @@ export function releaseOf({ bytes, manifest, icon, pictures = [] }, { packagesUr
     needs: needsOf(manifest),
     ...(manifest.part_of ? { partOf: manifest.part_of } : {}),
     ...(webWindowIn(manifest) ? { webWindow: about.webWindow ?? {} } : {}),
+    ...(nativePageIn(manifest) ? { nativePage: about.nativePage ?? {} } : {}),
     provides: [...new Set(manifest.provides ?? [])].sort(),
     systems: about.systems ?? manifest.systems ?? [],
     url: `${base}/${file}`,

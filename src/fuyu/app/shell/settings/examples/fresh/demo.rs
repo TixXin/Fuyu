@@ -130,6 +130,7 @@ fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
         web_page: None,
         native_page: None,
         web_window: false,
+        has_native_page: false,
         official: !plugin.contains("weather"),
         slowed: false,
         services: Vec::new(),

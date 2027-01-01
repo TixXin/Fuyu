@@ -40,7 +40,7 @@ mount(() => (
   </Scroll>
 ))
 
-fuyu.on(said => {
+fuyu.on<{ notes: string[], most: number }>(said => {
   notes.set(said.notes)
   most.set(said.most)
 })

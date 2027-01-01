@@ -22,8 +22,12 @@ export function needsOf(manifest) {
   return [...new Set([...uses, ...kindsOf(manifest)])].sort();
 }
 
-export const webWindowIn = (manifest) =>
-  (manifest.points ?? []).some((point) => point.kind === "plugin-window/v1" && typeof point.page === "string");
+const hasWindowWith = (manifest, key) =>
+  (manifest.points ?? []).some((point) => point.kind === "plugin-window/v1" && typeof point[key] === "string");
+
+export const webWindowIn = (manifest) => hasWindowWith(manifest, "page");
+
+export const nativePageIn = (manifest) => hasWindowWith(manifest, "native_page");
 
 export function strangersIn(manifest) {
   const names = new Set([...(manifest.uses ?? []), ...kindsOf(manifest)]);
