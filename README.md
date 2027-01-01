@@ -79,11 +79,15 @@
 
 ## 两个版本，下载哪个
 
-| | Fuyu（功能最全） | Fuyu Next（纯 Rust） |
+| | Fuyu（Tauri） | Fuyu Next（纯 Rust） |
 |---|---|---|
 | 装到电脑上的名字 | Fuyu | Fuyu Next |
-| 适合 | 日常使用，功能齐全 | 喜欢原生、想按需装功能的人，以及写新版插件 |
-| 功能 | 内置功能加插件市场 | 功能都是插件，要什么装什么；第一批是 AI 会话和终端，其余陆续上架 |
+| 适合 | 日常使用，要全套功能 | 喜欢原生，想自己挑功能 |
+| 功能 | 最全，装好就能用，另有插件市场 | 都是插件，按需装；第一批是 AI 会话和终端，其余陆续上架 |
+| 界面 | 用网页画（Tauri 2 + React） | 原生绘制（GPUI） |
+| 内存 | 带着网页进程，占得多 | 平时没有网页进程，占得少 |
+| 写插件 | React，见[插件文档](docs/plugins/README.md) | Rust 或 Node，见[插件文档](docs/plugins/next/README.md)；两边的插件不通用 |
+| 手机 App | 可以配对 | 暂时不支持 |
 | 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)） |
 
 两个版本可以同时装，程序、数据和自动更新各管各的。同时开着时屏幕顶上会有两座岛。本页其余内容说的是 Fuyu。
