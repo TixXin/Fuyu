@@ -50,7 +50,12 @@ impl FreshSettings {
             self.undos.entries.remove(0);
         }
         let stamp = self.next_undo_stamp();
-        self.undos.entries.push((stamp, what));
+        if what == UndoOf::Restore && let Some(field) = self.pending_field_stamp() {
+            let at = self.undos.entries.partition_point(|(other, _)| *other < field);
+            self.undos.entries.insert(at, (field, what));
+        } else {
+            self.undos.entries.push((stamp, what));
+        }
     }
 
     pub(super) fn undid(&mut self, what: UndoOf) {
@@ -122,6 +127,16 @@ impl FreshSettings {
         }
         let last = self.undos.entries.iter().rev().copied()
             .find(|(_, one)| (*one != UndoOf::Restore || show_restore) && self.waits(*one));
+        if let Some(plugin) = pages::plugin_of(&self.at) {
+            if matches!(last, Some((_, UndoOf::Restore))) && self.field_unsettled(plugin) {
+                return None;
+            }
+            if let Some((stamp, ready)) = self.field_shortcut()
+                && last.is_none_or(|(other, _)| stamp >= other)
+            {
+                return ready.then_some(UndoOf::Topic);
+            }
+        }
         if self.waits(UndoOf::Notice)
             && let Some(stamp) = self.notices.undo_stamp()
             && last.is_none_or(|(other, _)| stamp > other)
@@ -135,7 +150,10 @@ impl FreshSettings {
 
     pub(super) fn undo_keys(&self, what: UndoOf, cx: &App) -> &'static str {
         let side = self.sides.read(cx);
-        let last = if pages::is_notices(&self.at) && side.is_drawer_open() {
+        let last = if pages::plugin_of(&self.at).is_some() {
+            self.last_undo(side.is_open())
+                .filter(|kind| *kind == UndoOf::Restore || !side.is_drawer_open())
+        } else if pages::is_notices(&self.at) && side.is_drawer_open() {
             (self.undos.contains(&UndoOf::Restore) && self.panels.is_restoring()).then_some(UndoOf::Restore)
         } else {
             self.last_undo(!pages::is_notices(&self.at) || side.is_open())

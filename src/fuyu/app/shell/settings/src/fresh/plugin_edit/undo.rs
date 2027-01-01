@@ -6,6 +6,7 @@ use app_kit::{
     Theme,
     button::Button,
     form::{FormAction, FormMoved},
+    input::{EditorFocus, editor_focus},
 };
 use gpui::{AnyElement, App, IntoElement, RenderOnce, Task, div};
 
@@ -13,13 +14,14 @@ use super::{
     Context, Entity, EntityId, Entry, Error, Form, FormTyped, FreshSettings, Owner, Patch, Setting,
     SharedString, Stage, Ticket, Value, Window, Word, condition::Condition, options, pages, spec,
 };
-use crate::fresh::{body, undo::{KEYS, UndoOf}};
+use crate::fresh::{body, undo::UndoOf};
 
 use write::{Change, Check};
 pub(super) use write::{Receipt, installed};
 
 pub(super) struct Notice {
     ticket: Ticket,
+    stamp: u64,
     form: EntityId,
     title: SharedString,
     outcome: Outcome,
@@ -81,6 +83,29 @@ impl super::State {
 }
 
 impl FreshSettings {
+    pub(in crate::fresh) fn field_unsettled(&self, plugin: &str) -> bool {
+        let state = &self.plugin_edit;
+        state.has_plugin_draft(plugin) || !state.pending.is_empty() || state.picker.is_some()
+            || state.invalid.keys().any(|key| spec::parts(key).is_some_and(|(id, _)| id == plugin))
+            || self.known.plugins.get(plugin).and_then(|owner| owner.as_ref().ok())
+                .is_some_and(|owner| !owner.writing.is_empty())
+    }
+
+    pub(in crate::fresh) fn pending_field_stamp(&self) -> Option<u64> {
+        let notice = self.plugin_edit.notice.as_ref()?;
+        (matches!(notice.outcome, Outcome::Writing) && notice.here(self)).then_some(notice.stamp)
+    }
+
+    pub(in crate::fresh) fn field_shortcut(&self) -> Option<(u64, bool)> {
+        let notice = self.plugin_edit.notice.as_ref()?;
+        let ready = match &notice.outcome {
+            Outcome::Undone => return None,
+            Outcome::Writing | Outcome::Saved(None) => false,
+            Outcome::Saved(Some(change)) => notice.ready(self) && notice.target(self, change).is_some(),
+        };
+        Some((notice.stamp, ready))
+    }
+
     pub(super) fn plugin_activity(&mut self, form: Entity<Form>, event: &FormAction, cx: &mut Context<Self>) {
         if form == self.form && !matches!(event, FormAction::Load { .. }) {
             self.dismiss_plugin_notice(cx);
@@ -121,8 +146,9 @@ impl FreshSettings {
             return;
         }
         let title = self.plugin_title(ticket, title);
+        let stamp = if self.pending_detail(ticket.serial) { self.undo_stamp } else { self.next_undo_stamp() };
         self.plugin_edit.notice = Some(Notice {
-            ticket: ticket.clone(), form: self.form.entity_id(), title: title.clone(), outcome: Outcome::Writing, expiry: None,
+            ticket: ticket.clone(), stamp, form: self.form.entity_id(), title: title.clone(), outcome: Outcome::Writing, expiry: None,
         });
         if self.has_topic_note() || !self.plugin_edit.pending.contains_key(&ticket.key) {
             self.remember_as(ticket.key.clone(), title, None, Stage::Saving(ticket.serial), cx);
@@ -151,7 +177,7 @@ impl FreshSettings {
     }
 
     pub(super) fn failed_plugin_notice(&mut self, plugin: &str, serial: u64, reverting: bool, error: Error, cx: &mut Context<Self>) {
-        let notice = self.plugin_edit.notice.take_if(|notice| notice.ticket.plugin == plugin);
+        let notice = self.plugin_edit.notice.take_if(|notice| notice.ticket.plugin == plugin && notice.ticket.serial == serial);
         if !reverting || self.plugin_edit.failed.contains_key(plugin) {
             return;
         }
@@ -159,7 +185,7 @@ impl FreshSettings {
             self.known.plugins.insert(plugin.to_owned(), Err(error));
             return;
         }
-        if let Some(notice) = notice.filter(|notice| notice.ticket.serial == serial && notice.form == self.form.entity_id()) {
+        if let Some(notice) = notice.filter(|notice| notice.form == self.form.entity_id()) {
             self.say_problem_of(&notice.title, Word::UndoFailed, Word::PluginUndoCheck.text(self.plugin_edit.lang), cx);
         }
         self.reload(cx);
@@ -253,7 +279,15 @@ impl RenderOnce for TopicStatus {
         };
         let this = view.downgrade();
         let (word, button) = if notice.target(settings, change).is_some() {
-            let keys = if settings.undo_keys(UndoOf::Restore, cx).is_empty() && !settings.sides.read(cx).is_drawer_open() { KEYS } else { "" };
+            let bind = match editor_focus(window, cx) {
+                EditorFocus::Floor => true,
+                EditorFocus::Control => settings.panels.is_in_list(window, cx)
+                    || !window.context_stack().iter().any(|part| part.contains("SideShellPages") || part.contains("FormShortcut")),
+                _ => false,
+            };
+            let keys = if bind && !app_kit::has_open_popup(cx) {
+                settings.undo_keys(UndoOf::Topic, cx)
+            } else { "" };
             let action = Word::UndoSetting;
             let undo = Button::undo(format!("plugin-undo-{serial}"), action.shared(lang), keys)
                 .name(format!("{} · {title}", action.text(lang)))
