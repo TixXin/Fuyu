@@ -1,3 +1,5 @@
+mod drop;
+
 use std::rc::Rc;
 
 use app_kit::{
@@ -19,7 +21,7 @@ use app_shell_core::{
     wing::{HeaderLook, View, WingSettings},
 };
 use gpui::{
-    AnimationExt, AnyElement, Context, Div, Entity, ExternalPaths, InteractiveElement, IntoElement,
+    AnimationExt, AnyElement, Context, Div, Entity, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, ScrollDelta, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px, size,
 };
@@ -51,6 +53,7 @@ pub(super) fn page_size(at: Area) -> gpui::Size<gpui::Pixels> {
 
 pub struct Drawer {
     wing: WeakEntity<SideWing>,
+    files: drop::Files,
 }
 
 fn put(at: Area) -> Div {
@@ -75,7 +78,8 @@ fn centered(inside: impl IntoElement) -> AnyElement {
 impl Drawer {
     pub fn new(wing: &Entity<SideWing>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(wing, |_, _, cx| cx.notify()).detach();
-        cx.observe_window_visibility(window, |_, _, window, cx| {
+        cx.observe_window_visibility(window, |drawer, _, window, cx| {
+            drawer.files.clear();
             if window.is_visible() {
                 cx.notify();
             }
@@ -83,6 +87,7 @@ impl Drawer {
         .detach();
         Self {
             wing: wing.downgrade(),
+            files: drop::Files::default(),
         }
     }
 
@@ -270,6 +275,7 @@ impl Drawer {
 impl Render for Drawer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
+        self.files.begin_frame();
         let Some(entity) = self.wing.upgrade() else {
             return div().into_any_element();
         };
@@ -296,6 +302,7 @@ impl Render for Drawer {
         let strip = pieces.strip.map(|at| (at, strip(wing, &theme)));
         let frame = wing.page_frame(&self.wing, window);
         let waiting = wing.arrival.is_some() && frame.is_none();
+        let files = self.files.frame(wing, window, waiting);
         let strip = strip.map(|(at, strip)| put(at).child(strip(cx)));
         let drawer = drawn.then(|| {
             let at = pieces.drawer;
@@ -308,13 +315,18 @@ impl Render for Drawer {
             };
             let key = page.map(|page| page.key).unwrap_or_default();
             let body = div()
-                .when_some(frame.as_ref(), |body, frame| frame.measure(body))
+                .map(|body| match &frame {
+                    Some(frame) => frame.measure(body),
+                    None => files.measure(body),
+                })
                 .id(SharedString::from(format!("side-page-{key}")))
                 .role(Role::TabPanel)
                 .w(room.width)
                 .h(room.height)
                 .mx(px(SIDE))
                 .child(inside);
+            let paint = files.clone();
+            let arriving = frame.as_ref().map(|_| self.wing.clone());
             let body = body.with_animation(
                 SharedString::from(format!("side-turn-{opening}-{key}")),
                 theme.motion.enter(),
@@ -322,6 +334,7 @@ impl Render for Drawer {
                     let visible = frame.as_ref().filter(|_| share > 0.0);
                     body.opacity(share)
                         .when_some(visible, |body, frame| body.child(frame.finish()))
+                        .when(share > 0.0, |body| body.child(paint.finish(arriving.clone())))
                 },
             );
             lettered(&theme)
@@ -347,10 +360,7 @@ impl Render for Drawer {
                 drawer.ask(cx, SideWing::touched);
             }))
             .on_scroll(cx.listener(Self::scrolled))
-            .on_drop(cx.listener(|drawer, paths: &ExternalPaths, _, cx| {
-                let paths = paths.paths().to_vec();
-                drawer.ask(cx, |wing, cx| wing.files_dropped(paths, cx));
-            }))
+            .map(|whole| files.listen(whole, cx))
             .children(strip)
             .children(drawer.map(|drawer| put(pieces.drawer).child(drawer)));
         div()

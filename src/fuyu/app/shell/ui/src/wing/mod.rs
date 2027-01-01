@@ -140,6 +140,7 @@ pub struct SideWing {
     arrival: Option<Arrival>,
     loan: Option<Rc<Target>>,
     openings: usize,
+    file_visit: u64,
     wants_keyboard: bool,
     full: Fullscreen,
     handle: Pane,
@@ -197,6 +198,7 @@ impl SideWing {
             arrival: None,
             loan: None,
             openings: 0,
+            file_visit: 0,
             wants_keyboard: false,
             full: Fullscreen::default(),
             handle: Pane::default(),
@@ -399,10 +401,14 @@ impl SideWing {
         }
     }
 
+    fn file_target(&self) -> Option<Target> {
+        let (page, _) = self.showing()?;
+        (self.settings.takes_files && !self.seen_retired && self.seen.as_ref() == Some(&page))
+            .then_some(page)
+    }
+
     fn files_dropped(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        let page = self.showing().map(|(page, _)| page)
-            .filter(|page| self.settings.takes_files && self.seen.as_ref() == Some(page));
-        if let Some(page) = page.filter(|page| self.host.takes_files(&page.key, cx)) {
+        if let Some(page) = self.file_target().filter(|page| self.host.takes_files(&page.key, cx)) {
             self.host.files_dropped(&page.key, paths, cx);
         }
     }
@@ -592,11 +598,12 @@ impl SideWing {
             && size.height > gpui::px(0.0)).then_some((target, size))
     }
 
-    fn report_page(&self, cx: &mut Context<Self>) {
+    fn report_page(&mut self, cx: &mut Context<Self>) {
         let Some(handle) = self.drawer.window() else { return };
         if !self.seen_retired && self.showing().map(|(page, _)| page) == self.seen {
             return;
         }
+        self.file_visit = self.file_visit.wrapping_add(1);
         let (wing, host) = (cx.weak_entity(), self.host.clone());
         cx.defer(move |cx| {
             let result = handle.update(cx, |_, window, cx| {
