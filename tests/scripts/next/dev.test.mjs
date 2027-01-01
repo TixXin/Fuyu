@@ -50,6 +50,8 @@ test("only a person at the keyboard gets a build that may change their own files
   assert.equal(environment({ FUYU_NEXT_HOME: "D:\\test" }, own).FUYU_USER_HOME, undefined);
   assert.equal(environment({ FUYU_USER_HOME: "D:\\test" }, own).FUYU_USER_HOME, "D:\\test");
   assert.equal(environment({}, undefined).FUYU_USER_HOME, undefined);
+  assert.equal(environment({}, own).FUYU_NEXT_PAGE, undefined);
+  assert.equal(environment({ CLAUDECODE: "1" }, own, "D:\\page.exe").FUYU_NEXT_PAGE, "D:\\page.exe");
 });
 
 test("a Mac builds what it is about to open, and only --win hands the build to Windows", () => {

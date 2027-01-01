@@ -1,0 +1,75 @@
+use std::time::Instant;
+
+use app_kernel::Kernel;
+use app_kit::{Spec, install};
+use fuyu_api::{Inbound, Point};
+use fuyu_contracts_island::OpenInstance;
+use gpui::TestAppContext;
+use tokio::runtime::{Builder, Runtime};
+
+use super::*;
+use crate::{offer::fake::{World, plain}, plugins::bridge::At};
+
+const ID: &str = "@a/board";
+const POINTS: &str = r#"points = [{ kind = "plugin-window/v1", id = "board", title = { zh = "板", en = "Board" }, native_page = "assets/board/main.js" }]"#;
+
+fn setup(cx: &mut TestAppContext) -> (Runtime, World, Rc<Bridge>) {
+    cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+    let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+    let world = runtime.block_on(async {
+        let world = World::new();
+        world.fakes.script("views", || plain(&[], |message, out| {
+            if let Inbound::Command { id, .. } = message { out.done(*id, json!(null)); }
+            Ok(())
+        }));
+        world.install(ID, "views", POINTS).await;
+        world.up(ID).await;
+        world
+    });
+    let (bridge, _) = Bridge::new(false);
+    bridge.kernel.replace(Some(world.kernel.clone()));
+    (runtime, world, bridge)
+}
+
+fn close(runtime: &Runtime, kernel: &Kernel) {
+    runtime.block_on(kernel.close());
+}
+
+#[gpui::test]
+fn without_the_page_program_the_plugin_draws_its_own_window(cx: &mut TestAppContext) {
+    let (runtime, world, bridge) = setup(cx);
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    assert!(host.page.borrow().is_none());
+    assert!(bridge.popup(&At::new(ID, Point::Window, "board")).is_some());
+    cx.update(|cx| bridge.close_popup(ID, "board", cx));
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn a_page_program_that_does_not_start_leaves_no_window_behind(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    bridge.runs_native_pages_with(Some(std::env::temp_dir().join("no-such-page-program")));
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    assert!(host.page.borrow().as_ref().is_some_and(|page| page.is_native));
+    let start = Instant::now();
+    while !bridge.popups.borrow().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(10), "the window stayed");
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+    assert!(host.info.borrow().closed);
+    close(&runtime, &world.kernel);
+}
+
+#[test]
+fn the_first_look_has_what_the_page_program_reads() {
+    let look = dress(&Theme::new(&Spec::default()));
+    assert!(look["dark"].is_boolean() && look["seen"]["colors"]["accent"].is_string());
+    assert_eq!(look["base"].as_array().unwrap().len(), 3);
+    for shade in ["light", "dark"] {
+        assert!(look["theme"]["cssVars"][shade]["primary"].as_str().unwrap().starts_with("rgb("));
+    }
+}

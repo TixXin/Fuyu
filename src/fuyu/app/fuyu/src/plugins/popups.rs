@@ -1,6 +1,7 @@
 mod edge;
 mod inside;
 mod menu_anchor;
+mod native;
 mod quiet;
 mod reconcile;
 mod web;
@@ -8,6 +9,7 @@ mod web;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
+    path::PathBuf,
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -57,6 +59,7 @@ pub(super) struct Places {
     said: PerPlugin<PageMessage>,
     pub(super) connected: Cell<bool>,
     gate: RefCell<Option<quiet::Gate>>,
+    page_program: RefCell<Option<PathBuf>>,
     opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
 }
 
@@ -350,6 +353,12 @@ impl Bridge {
                     self.remove_window(&at, cx);
                 }
             }
+            Native::Page(page) => {
+                if let Err(error) = page.open(&host, cx) {
+                    self.remove_window(&at, cx);
+                    return Err(error);
+                }
+            }
             Native::Strip(_) if press && host.ready.get() && !hidden => self.remove_window(&at, cx),
             Native::Strip(strip) => {
                 strip.update(cx, |strip, cx| strip.hide(false, cx));
@@ -384,13 +393,16 @@ impl Bridge {
             None
         };
         let page = self.page_file(at, point)?;
+        let is_native = page.as_ref().is_some_and(|page| page.is_native);
         let host = Rc::new(Inside {
             page: RefCell::new(page), pane: RefCell::default(), readers: RefCell::default(),
             bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
         });
-        let native = if strip {
+        let native = if is_native {
+            Native::Page(Rc::default())
+        } else if strip {
             Native::Strip(taskbar::create(point, host.clone(), cx)?)
         } else {
             Native::Popup(plan.make(self, &host, parent, cx)?)
@@ -443,6 +455,7 @@ impl Bridge {
             held.native.hide_from_capture(next.hide_from_capture, cx)?;
         }
         match held.native {
+            Native::Page(page) => page.change(&host, &request, cx)?,
             Native::Popup(popup) => host.update_popup(popup, &request, &current, &next, target, cx)?,
             Native::Strip(strip) => strip.update(cx, |strip, cx| {
                 taskbar::update(strip, &next, &request, cx);

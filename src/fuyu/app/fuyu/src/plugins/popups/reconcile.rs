@@ -76,6 +76,7 @@ impl Native {
         let done = match self {
             Self::Popup(popup) => popup.update(cx, |popup, _| popup.hide_from_capture(on)),
             Self::Strip(strip) => strip.update(cx, |strip, _| strip.hide_from_capture(on)),
+            Self::Page(_) => false,
         };
         done.then_some(()).ok_or_else(super::unsupported)
     }
@@ -207,6 +208,9 @@ impl Bridge {
         self.close_previews(at, cx);
         let host = held.host;
         let opening = host.opening.borrow().is_some();
+        if let Native::Page(page) = &held.native {
+            page.stop(cx);
+        }
         if let Native::Popup(popup) = held.native {
             if !opening && host.stays == Stays::UntilClosedWhereItWasPut && popup.read(cx).is_open()
                 && let Some(frame) = popup.read(cx).frame_on_screen()
