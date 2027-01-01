@@ -2,6 +2,7 @@ pub(super) mod confirm;
 pub(super) mod docks;
 pub(super) mod gestures;
 pub(super) mod order;
+pub(super) mod turn;
 pub(super) mod wheel;
 mod batch;
 mod change;
@@ -78,6 +79,7 @@ pub(super) struct Topics {
     pub(super) visibility: super::places::bar::State,
     docks: docks::State,
     gestures: gestures::State,
+    turn: turn::State,
     batch: u64,
     batches: u64,
     wheel: wheel::State,
@@ -97,6 +99,7 @@ impl FreshSettings {
             self.forget_topic();
         }
         self.topics.gestures.leave();
+        self.topics.turn.leave();
         self.topics.wheel.leave();
         self.topics.docks.leave();
         self.topics.watching = None;
@@ -110,6 +113,7 @@ impl FreshSettings {
         self.turn_stage(window, cx);
         if self.at == pages::GESTURES {
             self.watch_wheel(window, cx);
+            self.watch_turns(window, cx);
         }
         if self.at == old::TROUBLE {
             self.read_report(window, cx);
@@ -173,7 +177,8 @@ impl FreshSettings {
     }
 
     pub(super) fn tab_writing(&self) -> bool {
-        self.topics.wheel.busy() || self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Writing(_)))
+        self.topics.wheel.busy() || self.at == pages::GESTURES && self.topics.turn.busy()
+            || self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Writing(_)))
     }
 
     pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -264,6 +269,9 @@ impl FreshSettings {
             }
             FormEvent::Change { key, value } if docks::handles(key) => self.choose_dock(key, value, window, cx),
             FormEvent::Change { key, value } if wheel::handles(key) => self.choose_wheel(key, value, window, cx),
+            FormEvent::Change { key, value } if crate::TurnField::from_key(key).is_some() => {
+                self.choose_turn(key, value, window, cx);
+            }
             FormEvent::Change { key, value } => {
                 let lang = Theme::of(cx).lang;
                 if self.intercept_confirm(key, value, window, cx) {
@@ -633,7 +641,7 @@ impl FreshSettings {
         if let Some(Before::Visibility(saved)) = next.and_then(|done| done.from.as_ref()) {
             return self.undo_visibility(Arc::clone(saved), window, cx);
         }
-        if self.undo_batch(window, cx) {
+        if self.undo_turn(window, cx) || self.undo_batch(window, cx) {
             return;
         }
         if self.undo_dock(window, cx) || self.undo_gesture(window, cx) || self.undo_wheel(window, cx) {
@@ -671,7 +679,7 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
-        if self.seat_waiting() { return false; }
+        if self.seat_waiting() || self.turn_blocks_undo() { return false; }
         let next = self.topics.done.as_ref().filter(|done| !done.undone && !done.status_only()).or_else(|| self.topics.older.last());
         if let Some(Before::Seat(Some(_))) = next.and_then(|done| done.from.as_ref())
             && !self.plugin_edit.has_read(self.reading.get())
@@ -738,7 +746,8 @@ impl FreshSettings {
         let undo = can_undo.then(|| {
             let label = if done.undone { Word::UndoMore } else { Word::UndoSetting };
             let table = self.table_button();
-            let stamp = (detail || self.at == old::LAYOUT).then_some((self.undo_stamp, self.changes, self.reading.get()));
+            let stamp = (detail || self.at == old::LAYOUT || self.next_turn().is_some())
+                .then_some((self.undo_stamp, self.changes, self.reading.get()));
             let id = match (table, stamp) {
                 (Some((serial, stamp, change)), _) => format!("undo-table-{serial}-{stamp}-{change}"),
                 (_, Some((stamp, change, read))) => format!("undo-topic-{stamp}-{change}-{read}"),

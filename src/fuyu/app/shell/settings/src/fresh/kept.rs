@@ -99,7 +99,7 @@ impl Known {
 
     pub(super) fn keep(&mut self, key: &str, value: &Value) -> Option<Write> {
         if super::topics::gestures::handles(key) || super::topics::docks::handles(key)
-            || super::topics::wheel::handles(key)
+            || super::topics::wheel::handles(key) || crate::TurnField::from_key(key).is_some()
         {
             return None;
         }
@@ -461,7 +461,7 @@ mod tests {
     fn keep_reuses_facts_arc_without_cloning() {
         let mut known = Known::default();
         let before = Arc::clone(&known.facts);
-        let _write = known.keep("island/arrows", &Value::Flag(true)).unwrap();
+        let _write = known.keep("island/shows_text", &Value::Flag(true)).unwrap();
         assert!(Arc::ptr_eq(&known.facts, &before));
         assert!(Arc::strong_count(&known.facts) >= 3);
     }
@@ -488,7 +488,12 @@ mod tests {
             })
             .unwrap();
         let mut known = Known::default();
-        known.keep("island/arrows", &Value::Flag(true)).unwrap()(&desk).unwrap();
+        assert!(known.keep("island/arrows", &Value::Flag(true)).is_none());
+        let owner = desk.save_issues().unwrap().window();
+        let edit = crate::desk::island_edit::turn::TurnEdit::begin(
+            &owner, &desk.island_snapshot(), crate::TurnField::Arrows, crate::TurnAction::Change(true),
+        ).unwrap();
+        assert_eq!(edit.save(&desk).id.turn_receipt(), Some(crate::TurnReceipt::Written));
         known.seat_page("demo#p", true, Dock::Right)(&desk).unwrap();
         known.keep("wings/radius", &Value::Number(12.0)).unwrap()(&desk).unwrap();
         known.keep_bar(vec![Placement {

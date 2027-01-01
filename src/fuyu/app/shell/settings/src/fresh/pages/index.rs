@@ -521,7 +521,7 @@ impl Index {
 
     pub(in crate::fresh) fn on_page_only(id: &str) -> bool {
         match (super::page_of(id), super::field_of(id)) {
-            (super::GESTURES, Some(key)) if wheel::handles(key) => true,
+            (super::GESTURES, Some(key)) if wheel::handles(key) || crate::TurnField::from_key(key).is_some() => true,
             (old::DESKTOP, Some(key)) => crate::desktop::is_card(key),
             (crate::fresh::open_apps::PAGE, Some("island/scenes.apps" | "island/scenes.never_fullscreen")) => true,
             _ => false,
