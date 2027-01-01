@@ -173,6 +173,14 @@ impl Market {
         self.peeking = false;
     }
 
+    pub(super) fn detail_view(&self, width: f32) -> Option<(View, Option<String>)> {
+        if self.splits(width) {
+            return Some((View::Split, self.opened.clone()));
+        }
+        let view = if self.view == View::Split { View::Compact } else { self.view };
+        self.peeking.then(|| (view, self.opened.clone()))
+    }
+
     pub(super) fn line(&self) -> (usize, f32) {
         self.listing.roll.place()
     }

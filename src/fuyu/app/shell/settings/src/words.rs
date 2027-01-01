@@ -35,6 +35,16 @@ macro_rules! with_place_words {
             MarketUnavailable: "暂不可用", "Unavailable";
             MarketUnsupported: "不支持", "Unsupported";
             MarketMismatch: "安装信息不符", "Install mismatch";
+            DetailCurrent: "已安装", "Installed";
+            DetailUpdate: "可更新至", "Update to";
+            DetailListing: "市场版本", "Market version";
+            DetailPublisher: "发布者 {}", "by {}";
+            DetailUnknown: "发布者未知", "Publisher unknown";
+            DetailRefresh: "无法核对安装包，请刷新市场后再试。", "Package unavailable. Refresh the market and try again.";
+            DetailMismatch: "市场记录与已装版本不符，请刷新后再试。", "The installed version differs from the market record. Refresh and try again.";
+            DetailRuntimeChanged: "运行方式有变，暂不能更新。请刷新后核对。", "Runtime changed. Update blocked. Refresh to review.";
+            DetailDuplicate: "同一编号有多条记录，请刷新后再试。", "More than one entry has this ID. Refresh and try again.";
+            DetailUses: "市场版本会用到的能力", "What the market version can access";
             MarketRefresh: "包或来源已更新，请核对后再操作。", "The package or its source changed. Review the listing before trying again.";
             MarketNoReader: "只能查看市场，暂时不能安装或更新。", "The market is read only. Installation and updates are unavailable.";
             MarketMissing: "这个包已不在市场，请查看最新列表。", "This package is no longer available. Check the latest listing.";
