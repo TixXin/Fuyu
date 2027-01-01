@@ -108,7 +108,7 @@ impl NativePage {
         } });
         drop(info);
         let (told, mut heard) = mpsc::channel(HEARD);
-        let process = Process::start(program, path, page.folder, start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
+        let process = Process::start(program, path, page.folder, host.at.plugin.clone(), start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
         self.process.replace(Some(process));
         self.look.replace(look);
         self.greeted.set(false);

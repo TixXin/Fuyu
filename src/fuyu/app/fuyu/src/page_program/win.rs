@@ -18,8 +18,9 @@ fn prefix() -> String {
     format!("{}.page.", places::NAME)
 }
 
-pub fn fence_of(folder: &Path) -> HSTRING {
-    let stamp = folder.as_os_str().encode_wide().fold(0xcbf2_9ce4_8422_2325_u64, |sum, unit| (sum ^ u64::from(unit)).wrapping_mul(0x0100_0000_01b3));
+pub fn fence_of(folder: &Path, plugin: &str) -> HSTRING {
+    let kept_in = folder.parent().unwrap_or(folder).as_os_str().encode_wide();
+    let stamp = kept_in.chain([0]).chain(plugin.encode_utf16()).fold(0xcbf2_9ce4_8422_2325_u64, |sum, unit| (sum ^ u64::from(unit)).wrapping_mul(0x0100_0000_01b3));
     HSTRING::from(format!("{}{stamp:016x}", prefix()))
 }
 
@@ -38,7 +39,7 @@ fn name_at(key: HKEY, at: u32) -> Option<String> {
     Some(name.trim_end_matches('\0').to_owned())
 }
 
-fn left() -> Vec<String> {
+pub fn left() -> Vec<String> {
     let mut key = HKEY::default();
     if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(KNOWN), None, KEY_READ, &mut key) } != ERROR_SUCCESS {
         return Vec::new();
@@ -63,9 +64,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fence_belongs_to_this_edition_and_one_folder() {
-        let (one, two) = (fence_of(Path::new(r"C:\a")), fence_of(Path::new(r"C:\b")));
-        assert!(one != two && one == fence_of(Path::new(r"C:\a")));
+    fn a_fence_belongs_to_this_edition_and_one_plugin_whatever_its_version() {
+        let fence = |folder: &str, plugin: &str| fence_of(Path::new(folder), plugin);
+        let one = fence(r"C:\a\@me\board\1.0.0-1", "@me/board");
+        assert_eq!(one, fence(r"C:\a\@me\board\1.0.1-2", "@me/board"));
+        assert_ne!(one, fence(r"C:\b\@me\board\1.0.0-1", "@me/board"));
+        assert_ne!(one, fence(r"C:\a\@me\board\1.0.0-1", "@me/other"));
         assert!(one.to_string().starts_with(&prefix()) && one.len() <= 64);
     }
 }
