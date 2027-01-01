@@ -16,9 +16,10 @@ use app_shell_native::Comfort;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 
 use self::feedback::{Attempt, Notice, Outcome};
+pub(super) use reset::side_override;
 use self::values::Intent;
 use app_shell_core::settings::Side;
-use super::{FreshSettings, pages::{is_look, is_tab}, try_update::TryUpdate, undo::MOST};
+use super::{FreshSettings, pages::{is_look, is_tab}, themes::side, try_update::TryUpdate, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
     writes::Write,
@@ -178,6 +179,8 @@ pub(super) struct Page {
     reading: Cell<bool>,
     rechecking: bool,
     registered: HashMap<SharedString, Arc<LookSnapshot>>,
+    pub(super) sides: side::State,
+    side_slide: Option<(SharedString, f64)>,
     seconds: seconds::Seconds,
     pending: HashSet<SharedString>,
     reveal: Option<u64>,
@@ -200,6 +203,9 @@ impl Page {
     }
 
     pub(super) fn leave(&mut self) {
+        self.sides.visit += 1;
+        self.sides.original = None;
+        self.side_slide = None;
         self.reveal = None;
         self.registered.clear();
         self.seconds.leave();
@@ -269,14 +275,27 @@ impl Page {
 
     pub(super) fn sidebar_busy(&self, key: &str) -> bool {
         self.reading.get() || self.pending_change(key) || self.moving.contains_key(key)
+            || self.sides.busy() && side::apart(key)
+            || self.moving.keys().any(|row| side::field_key(row) == key)
             || self.seconds.busy() && matches!(key, IDLE | SECONDS)
             || self.pending.iter().chain(self.moving.keys()).any(|child| prerequisite(child) == Some(key))
     }
 
     fn editable(&self, key: &str, look: &Snapshot) -> bool {
         let Ok(snapshot) = &look.raw else { return false };
-        !self.reading.get() && !self.pending_change(key) && snapshot.value(key).is_ok()
+        !self.reading.get() && !self.pending_change(key) && !(self.sides.busy() && side::apart(key))
+            && snapshot.value(key).is_ok()
             && (key != FONT || self.fonts.is_some()) && enabled(snapshot, key)
+    }
+
+    pub(super) fn side_ready(&self, side: Side, reading_for_other: bool) -> bool {
+        !self.sides.waits(side) && !self.pending.iter().any(|key| side::apart(key))
+            && (!self.reading.get() || reading_for_other)
+    }
+
+    pub(super) fn side_opacity(&self) -> Option<(&'static str, f64)> {
+        let (key, amount) = self.side_slide.as_ref()?;
+        self.moving.contains_key(key).then_some(("look/opacity", *amount))
     }
 
     pub(super) fn rest(&mut self, look: &Snapshot) -> Option<Write> {
@@ -396,9 +415,16 @@ impl FreshSettings {
     }
 
     pub(super) fn look_moved(&mut self, form: Entity<Form>, event: &FormMoved, cx: &mut Context<Self>) {
-        if form == self.form && is_look(&self.at) {
+        if form == self.form && is_look(&self.at) && self.rows.contains(&event.key) {
             if !self.appearance.moving.contains_key(&event.key) {
                 self.begin_look_slide(&event.key, None);
+            }
+            if side::field_key(&event.key) == "look/opacity" && event.key != "look/opacity" {
+                if self.appearance.moving.contains_key(&event.key) {
+                    self.appearance.side_slide = Some((event.key.clone(), event.value));
+                    cx.notify();
+                }
+                return;
             }
             let key = match event.key.as_ref() {
                 "look/island_opacity" => Some("look/island_opacity"),
@@ -433,6 +459,9 @@ impl FreshSettings {
     }
 
     pub(super) fn appearance_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let FormEvent::Change { key, .. } = event && side::field_key(key) != key.as_ref() && !self.rows.contains(key) {
+            return;
+        }
         if let FormEvent::Change { key, value } = event && key == SECONDS
             && self.appearance.seconds.draft().and_then(|edit| edit.value.as_ref()) != Some(value)
         {

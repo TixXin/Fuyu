@@ -1,6 +1,8 @@
+#[expect(dead_code, reason = "旧的 apply_side 和 reject_side 尚在整组还原模块中")]
 mod change;
 mod receipt;
 mod reveal;
+pub(super) mod side;
 
 use std::rc::Rc;
 
@@ -135,7 +137,9 @@ impl FreshSettings {
     }
 
     fn shown_look(&self) -> &LookSettings {
-        if pages::is_look(&self.at) && self.at != pages::TEXT && self.stage.pending_edits == 0 {
+        if pages::is_look(&self.at) && self.at != pages::TEXT
+            && self.stage.pending_edits == 0 && self.side_shown() == Side::Open
+        {
             &self.known.theme.shown
         } else {
             &self.known.look.shown
@@ -144,7 +148,8 @@ impl FreshSettings {
 
     pub(super) fn picture_look(&self) -> LookSettings {
         let mut look = self.shown_look().clone();
-        if let Some((key, amount)) = self.stage.opacity {
+        self.preview_side(&mut look);
+        if let Some((key, amount)) = self.stage.opacity.or_else(|| self.appearance.side_opacity()) {
             if key == "look/opacity" {
                 look.change(self.side_shown(), |own| { crate::look::store(own, key, &Value::Number(amount)); });
             } else {
@@ -196,9 +201,14 @@ impl FreshSettings {
         {
             wall = reveal_row(wall, index, PRESETS.len(), across, theme, window);
         }
+        let form = (!self.bare).then(|| if self.side_shown() == Side::Open {
+            self.form.clone().into_any_element()
+        } else {
+            app_kit::form::Form::in_scroll(&self.form, &self.scroll).into_any_element()
+        });
         let columns = div().w_full().flex().items_start().gap(theme.space(Size::L))
             .child(div().flex_none().w(relative(0.45)).child(super::body::headed(Word::Themes.shared(theme.lang), wall, theme)))
-            .child(div().flex_1().min_w_0().children((!self.bare).then(|| self.form.clone())));
+            .child(div().flex_1().min_w_0().children(form));
         Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
             .children((self.side_shown() == Side::Open).then(|| color_tip(theme.lang)))
             .child(columns)
@@ -216,6 +226,7 @@ impl FreshSettings {
                 _ => continue,
             };
         }
+        self.bind_side_fields(sections, cx);
     }
 
     fn theme_reload(&self, word: Word, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -237,6 +248,9 @@ impl FreshSettings {
 
     pub(super) fn theme_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         self.refresh_theme(cx);
+        if let Some(feedback) = self.side_feedback(theme, cx) {
+            return Some(feedback);
+        }
         let lang = theme.lang;
         let status = div().id("theme-status").role(Role::Status);
         if let Some(word) = self.theme_pending() {
@@ -267,7 +281,7 @@ impl FreshSettings {
         let cards = shown.into_iter().map(|(at, preset)| {
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
             let dress = Dress::Colors(preset);
-            let mut card = LookCard::new(preset.id, say(preset.name, theme.lang), colors).picked(worn == Some(at));
+            let mut card = LookCard::new(self.dress_id(preset.id), say(preset.name, theme.lang), colors).picked(worn == Some(at));
             if self.side_shown() == Side::Open && let Some((face, radius)) = dress.style() {
                 card = card.radius(radius as f32).family(face.family(&self.known.facts.fonts)).note(Word::ThemeIncludes.shared(theme.lang));
             }
@@ -330,10 +344,13 @@ impl FreshSettings {
         let (this, tried) = (cx.weak_entity(), cx.weak_entity());
         let side = self.side_shown();
         let page = self.at.clone();
-        let pressed_on = page.clone();
+        let shown = self.dress_target();
+        let (visit, stamp) = (shown.visit, shown.stamp);
         card.on_hover(move |over, window, cx| {
             let _ = tried.update(cx, |this, cx| {
-                if this.at != page || this.side_shown() != side {
+                if this.at != page || this.side_shown() != side || this.appearance.sides.visit != visit
+                    || this.known.stamp != stamp
+                {
                     return;
                 }
                 if over && window.last_input_was_keyboard() {
@@ -343,9 +360,7 @@ impl FreshSettings {
             });
         }).on_press(move |window, cx| {
             let _ = this.update(cx, |this, cx| {
-                if this.at == pressed_on && this.side_shown() == side {
-                    this.choose_dress(dress, window, cx);
-                }
+                this.press_dress(&shown, dress, window, cx);
             });
         })
     }
@@ -372,7 +387,7 @@ impl FreshSettings {
             });
             let pane = Pane { wall: self.stage.backdrop_picture(), behind: self.stage.backdrop_mist(seen.material), opacity: 1.0, rim: false, fade };
             let id = format!("fade-{}", preset.id());
-            self.dressing(LookCard::new(id, dress.name(theme.lang), colors).note(tip.clone()).picked(self.wears(dress, look)).pane(pane), dress, cx)
+            self.dressing(LookCard::new(self.dress_id(&id), dress.name(theme.lang), colors).note(tip.clone()).picked(self.wears(dress, look)).pane(pane), dress, cx)
         });
         LookWall::new("fade-cards", Word::TabFade.shared(theme.lang), walled(self.room(window, cx))).cards(cards)
     }
@@ -384,7 +399,7 @@ impl FreshSettings {
         let is_light = !look.is_dark(theme.look == Look::Dark);
         let cards = Material::ALL.into_iter().map(|material| {
             let dress = Dress::Material(material);
-            let card = LookCard::new(material.id(), dress.name(lang), colors).picked(self.wears(dress, &look)).pane(Pane {
+            let card = LookCard::new(self.dress_id(material.id()), dress.name(lang), colors).picked(self.wears(dress, &look)).pane(Pane {
                 wall: self.stage.backdrop_picture(),
                 behind: self.stage.backdrop_mist(material),
                 opacity: material.readable_ground(material.usual_opacity(), is_light) as f32,
@@ -414,7 +429,12 @@ impl FreshSettings {
         pill.on_pick(move |picked, window, cx| {
             let found = SIDES.into_iter().find(|(_, id, _)| picked.as_ref() == *id);
             if let Some((side, ..)) = found {
-                let _ = this.update(cx, |this, cx| this.change_side(side, window, cx));
+                let _ = this.update(cx, |this, cx| {
+                    if this.side_shown() != side {
+                        this.appearance.sides.visit += 1;
+                        this.change_side(side, window, cx);
+                    }
+                });
             }
         }).into_any_element()
     }
