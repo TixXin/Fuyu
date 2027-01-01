@@ -581,6 +581,7 @@ impl Unit {
         }
         if !self.is_closing() {
             self.revoke_edits();
+            self.shared.board.defer_line_refresh(&self.id);
             self.show(Status::Updating);
         }
         if still || cut {
@@ -666,6 +667,7 @@ impl Unit {
             }
             self.tell_saved();
         }
+        self.finish_line_refresh();
     }
 
     pub(super) async fn go_back(
@@ -676,6 +678,7 @@ impl Unit {
         done: Told<()>,
     ) {
         self.end_run(false).await;
+        self.finish_line_refresh();
         if let Some(memory) = self.memory_before.take() {
             self.remember(memory);
         }

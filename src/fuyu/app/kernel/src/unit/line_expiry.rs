@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::{Queued, Status, Unit};
-use crate::{board::{LineExpiry, LinePublisher}, lock};
+use crate::{News, board::{LineExpiry, LinePublisher}, lock};
 
 #[cfg(test)]
 mod tests;
@@ -44,6 +44,12 @@ impl Unit {
 
     pub(super) fn discard_line_expiries(&mut self) {
         self.queue.retain(|queued| !matches!(queued, Queued::LineExpired(_)));
+    }
+
+    pub(super) fn finish_line_refresh(&self) {
+        for surface in self.shared.board.finish_line_refresh(&self.id) {
+            self.shared.tell(News::Placed { plugin: self.id.clone(), surface });
+        }
     }
 
     pub(super) fn recheck_lines(&self, texts: &mut Vec<String>, expiries: Vec<(usize, LineExpiry)>) {

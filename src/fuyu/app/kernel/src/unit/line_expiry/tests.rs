@@ -11,6 +11,8 @@ use crate::{
     unit::{Msg, Phase, Unit, pump::tests::setup},
 };
 
+mod slots;
+
 #[derive(Default)]
 struct Recorder(Mutex<Vec<Inbound>>);
 
@@ -71,10 +73,14 @@ async fn only_the_selected_instance_and_revision_close_once_without_taking_a_req
         assert!(mail.is_empty());
         assert!(k.close_line(&u.id, b.clone(), revision, Closed::Expired));
         assert!(!k.close_line(&u.id, b.clone(), revision, Closed::Expired));
+        let left = k.placed(Point::Line);
+        assert_eq!(left.len(), 1);
+        assert_eq!((&left[0].surface, left[0].revision), (&a, old));
         assert_eq!(mail.len(), 1);
         u.hear(mail.try_recv().unwrap()).await;
         assert_eq!(u.queue.len(), 1);
         u.obey(Outbound::Remove { surface: a });
+        assert!(!k.0.board.holds(&u.id));
         u.pump();
         assert!(matches!(&lock(&runner.0)[..], [message] if expired(message, &b)));
         assert_eq!((u.next, u.user_at, u.unopened), (0, None, true));
@@ -200,6 +206,7 @@ async fn a_new_run_with_the_same_number_cannot_claim_an_old_publication() {
     let new = Run::new(u.package.clone().unwrap(), &u.status, u.run);
     let old = lock(&k.0.launched).insert(u.id.clone(), Arc::new(new)).unwrap();
     assert!(!k.close_line(&u.id, surface, revision, Closed::Expired));
+    assert!(k.placed(Point::Line).is_empty() && !k.0.board.holds(&u.id));
     assert!(mail.is_empty() && u.queue.is_empty() && lock(&runner.0).is_empty());
     drop(old);
 }

@@ -1,4 +1,6 @@
 mod fake;
+#[path = "line_expiry/rotation.rs"]
+mod rotation;
 
 use std::{
     fs,
@@ -16,6 +18,7 @@ use fuyu_api::{
 const ID: &str = "@sample/line";
 const POINTS: &str = r#"points = [
     { kind = "island.line/v2", id = "progress", title = { zh = "进度", en = "Progress" } },
+    { kind = "island.line/v2", id = "count", title = { zh = "计数", en = "Count" } },
     { kind = "island.page/v2", id = "main", title = { zh = "主页", en = "Home" } },
 ]
 commands = [{ id = "sync", title = { zh = "同步", en = "Sync" } }]"#;
@@ -94,6 +97,13 @@ async fn sync(kernel: &Kernel) {
     kernel.command(ID, "sync", None).await.unwrap();
 }
 
+fn placements(world: &World) -> Vec<Surface> {
+    lock(&world.news).iter().filter_map(|news| match news {
+        News::Placed { plugin, surface } if &**plugin == ID => Some(surface.clone()),
+        _ => None,
+    }).collect()
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_due_line_between_stop_and_trial_or_just_before_start_cannot_reach_the_candidate() {
     for (from, to) in [(Rust, Rust), (Node, Node), (Rust, Node), (Node, Rust)] {
@@ -109,6 +119,7 @@ async fn a_due_line_between_stop_and_trial_or_just_before_start_cannot_reach_the
             let due = move || {
                 let kernel = weak.upgrade().unwrap();
                 let result = (kernel.status(ID), line(&kernel).revision, expire(&kernel, revision));
+                assert!(kernel.placed(Point::Line).is_empty());
                 record.set(result).unwrap();
             };
             let log = received.clone();
@@ -203,6 +214,7 @@ async fn a_failed_trial_preserves_the_old_line_but_cannot_renew_its_run() {
         assert_eq!(world.heard(ID, "{\"render\":"), 1);
         assert_eq!(line(k).revision, original.revision);
         assert!(!expire(k, original.revision));
+        assert!(k.placed(Point::Line).is_empty());
         k.command(ID, "sync", Some(true.into())).await.unwrap();
         let fresh = line(k);
         assert!(fresh.revision > original.revision && lock(&received).is_empty());
@@ -220,7 +232,12 @@ async fn an_idle_expiry_does_not_launch_a_copy_or_wait_for_the_next_one() {
     let revision = line(k).revision;
     world.until(|w| w.kernel.status(ID) == Some(Status::Idle)).await;
     let launches = world.fakes.launches.load(Ordering::SeqCst);
+    lock(&world.news).clear();
     assert!(!expire(k, revision));
+    assert!(k.placed(Point::Line).is_empty());
+    assert!(!expire(k, revision));
+    assert_eq!(placements(&world), [surface()]);
+    assert_eq!(world.fakes.launches.load(Ordering::SeqCst), launches);
     assert_eq!(k.status(ID), Some(Status::Idle));
     sync(k).await;
     assert_eq!(world.fakes.launches.load(Ordering::SeqCst), launches + 1);
@@ -236,6 +253,7 @@ async fn a_resource_only_install_does_not_save_the_old_expiry_for_the_next_plugi
     let observed = Arc::new(OnceLock::new());
     let record = observed.clone();
     let weak = Arc::downgrade(k);
+    lock(&world.news).clear();
     *lock(&world.fakes.stopping) = Some(Box::pin(async move {
         record.set(expire(&weak.upgrade().unwrap(), revision)).unwrap();
     }));
@@ -244,6 +262,8 @@ async fn a_resource_only_install_does_not_save_the_old_expiry_for_the_next_plugi
     k.install(folder, false, Patience::User).await.unwrap();
     assert_eq!(observed.get(), Some(&false));
     assert_eq!(k.status(ID), Some(Status::Idle));
+    assert!(k.placed(Point::Line).is_empty());
+    assert_eq!(placements(&world), [surface()]);
     assert!(!expire(k, revision));
     let log = received.clone();
     world.fakes.script("b", move || script("b", &log, true));
