@@ -11,7 +11,7 @@ use crate::{IslandSnapshot, Word, fresh::{changes::Problem, known::Known}};
 use position::{input, target};
 pub(in crate::fresh) use position::{Row, label};
 
-pub(super) const PREFIX: &str = "island/wing_page/";
+pub(in crate::fresh) const PREFIX: &str = "island/wing_page/";
 
 pub(in crate::fresh) type Rows = Rc<HashMap<SharedString, Row>>;
 

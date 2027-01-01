@@ -129,8 +129,25 @@ impl Row {
         self.before
     }
 
-    fn page(&self) -> &str {
+    pub(in crate::fresh) fn page(&self) -> &str {
         &self.key[PREFIX.len()..]
+    }
+
+    pub(in crate::fresh) fn installation(&self) -> Result<Option<SwitchSnapshot>, Failure> {
+        self.owner.as_ref().map(|owner| {
+            owner.installation.clone().filter(|original| !original.hunted()).ok_or(Failure::Page)
+        }).transpose()
+    }
+
+    pub(in crate::fresh) fn check_source(&self, facts: &Facts, switches: &PluginSwitches) -> Result<(), Failure> {
+        self.check_owner(facts, switches)?;
+        if let Some(original) = self.installation()?
+            && (facts.owner(self.page()) != original.id()
+                || !switches.current_for(&original).is_ok_and(|now| !now.hunted()))
+        {
+            return Err(Failure::Page);
+        }
+        Ok(())
     }
 
     fn check_owner(&self, facts: &Facts, switches: &PluginSwitches) -> Result<(), Failure> {
@@ -158,17 +175,28 @@ impl Row {
         }
     }
 
-    fn check_position(&self, snapshot: &IslandSnapshot, expected: Dock) -> Result<(), Failure> {
+    pub(in crate::fresh) fn check_position(&self, snapshot: &IslandSnapshot, expected: Dock) -> Result<(), Failure> {
         let now = position(snapshot, self.page())?;
         if now == expected { Ok(()) } else { Err(Failure::Moved(now)) }
     }
 
     pub(in crate::fresh) fn plan(&self, known: &Known, to: Dock) -> Result<IslandEdit, Failure> {
+        self.checked_plan(known, to, false)
+    }
+
+    pub(in crate::fresh) fn seat_sides(&self, now: &WingSettings, to: Dock, visibility_only: bool) -> Result<(), Failure> {
+        if visibility_only && to == self.before && sides(now) == self.sides {
+            return Ok(());
+        }
+        self.check_sides(now, to)
+    }
+
+    pub(in crate::fresh) fn checked_plan(&self, known: &Known, to: Dock, visibility_only: bool) -> Result<IslandEdit, Failure> {
         self.check_owner(&known.facts, &known.switches)?;
         if known.wings_unread {
             return Err(Failure::Unread);
         }
-        self.check_sides(&known.wings, to)?;
+        self.seat_sides(&known.wings, to, visibility_only)?;
         self.check_position(known.gestures.as_deref().ok_or(Failure::Unread)?, self.before)?;
         let shown = &self.snapshot.shown;
         let mut proposed = shown.clone();
@@ -183,7 +211,7 @@ impl Row {
             .map_err(|_| Failure::Unread)
     }
 
-    pub(super) fn saved(mut self, snapshot: Arc<IslandSnapshot>, to: Dock) -> Self {
+    pub(in crate::fresh) fn saved(mut self, snapshot: Arc<IslandSnapshot>, to: Dock) -> Self {
         self.before = to;
         self.snapshot = snapshot;
         self
