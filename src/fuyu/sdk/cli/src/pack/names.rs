@@ -43,7 +43,7 @@ pub(super) fn asset(name: &str, directory: bool) -> Result<(), &'static str> {
         "bat" | "cmd" | "command" | "hta" | "ps1" | "psm1" | "reg" | "sh" | "vbe" | "vbs" | "wsf"
         | "appimage" | "class" | "com" | "cpl" | "deb" | "dll" | "dmg" | "dylib" | "elf" | "exe"
         | "jar" | "lnk" | "msi" | "msix" | "node" | "pkg" | "rpm" | "scr" | "so" | "sys"
-        | "mjs" | "wasm" | "cjs" | "js" | "ts" | "mts" | "rs" => {
+        | "mjs" | "wasm" | "cjs" | "ts" | "mts" | "rs" => {
             Err("资源里不能放程序或脚本 / program or script in assets")
         }
         "sig" | "asc" => Err("本地包不带签名 / remove signatures from local packages"),

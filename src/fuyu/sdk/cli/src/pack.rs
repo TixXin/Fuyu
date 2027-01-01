@@ -104,6 +104,7 @@ fn validate(dir: &Path, files: &Files, text: &str, mut errors: Vec<String>) -> R
             manifest.icon
         ));
     }
+    errors.extend(scripts_outside_pages(&manifest, files));
     if let Err(why) = entry(&manifest, files) {
         errors.push(why);
     }
@@ -111,6 +112,18 @@ fn validate(dir: &Path, files: &Files, text: &str, mut errors: Vec<String>) -> R
         return Err(Failed(errors.join("\n")));
     }
     Ok((manifest, warnings))
+}
+
+fn scripts_outside_pages(manifest: &Manifest, files: &Files) -> Vec<String> {
+    let pages: Vec<_> = manifest.points.iter()
+        .flat_map(|point| [point.web_page(), point.native_page()])
+        .filter_map(|page| page.ok().flatten()?.rsplit_once('/'))
+        .map(|(folder, _)| format!("{folder}/"))
+        .collect();
+    files.keys()
+        .filter(|name| name.to_lowercase().ends_with(".js") && !pages.iter().any(|folder| name.starts_with(folder)))
+        .map(|name| format!("{name}: 脚本只能放在页面的文件夹里 / scripts belong in the folder of a page\n  移出构建目录后重试 / move it out of the build directory"))
+        .collect()
 }
 
 fn entry(manifest: &Manifest, files: &Files) -> Result<(), String> {
