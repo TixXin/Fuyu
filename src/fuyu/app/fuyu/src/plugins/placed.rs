@@ -4,7 +4,7 @@ use app_kernel::{Kernel, Placed, Plugin};
 use app_shell_core::bar::{line::pieces, text::text_units};
 use app_shell_ui::{Island, LineEntry};
 use fuyu_api::{Closed, DeliveryState, Point, Surface};
-use fuyu_view::{BYTE_LIMIT, Banner, Broken, Line, Node, Trail, check};
+use fuyu_view::{BYTE_LIMIT, Banner, Broken, Line, Node, Trail};
 use gpui::{App, Context, SharedString, Window};
 use serde::de::DeserializeOwned;
 
@@ -20,11 +20,18 @@ use super::{
 
 mod presses;
 mod refresh;
+mod root;
 pub(super) use presses::{LinePress, Presses};
 
 const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
 
 pub(super) trait Reply: DeserializeOwned {
+    fn checked(parsed: serde_json::Result<Self>) -> Result<Self, String> {
+        let value = parsed.map_err(|error| error.to_string())?;
+        value.validate()?;
+        Ok(value)
+    }
+
     fn validate(&self) -> Result<(), String> {
         Ok(())
     }
@@ -32,12 +39,6 @@ pub(super) trait Reply: DeserializeOwned {
 
 fn invalid(error: Broken) -> String {
     error.to_string()
-}
-
-impl Reply for Node {
-    fn validate(&self) -> Result<(), String> {
-        check(self).map_err(invalid)
-    }
 }
 
 impl Reply for fuyu_view::Rows {
@@ -92,9 +93,7 @@ pub(super) fn decode<T: Reply>(bytes: &[u8]) -> Result<T, String> {
     if bytes.len() > BYTE_LIMIT {
         return Err(format!("view exceeds {BYTE_LIMIT} bytes"));
     }
-    let value: T = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-    value.validate()?;
-    Ok(value)
+    T::checked(serde_json::from_slice(bytes))
 }
 
 fn read<T: Reply>(placed: &Placed) -> Option<T> {

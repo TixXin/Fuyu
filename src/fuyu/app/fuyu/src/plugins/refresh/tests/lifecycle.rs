@@ -1,5 +1,6 @@
 mod desktop;
 mod ownership;
+mod root;
 
 use std::{path::PathBuf, pin::pin, rc::Rc, sync::{atomic::Ordering, mpsc}};
 
