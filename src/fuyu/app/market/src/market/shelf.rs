@@ -102,10 +102,11 @@ impl Market {
             };
             let known = now.known.get(id);
             let pin = known.map(|known| &known.pin).filter(|pin| !pin.repository.is_empty());
+            let failure = now.node_failures.get(id);
             let node = if now.using_node.contains(id) {
                 Some(self.node_status())
             } else {
-                now.node_failures.get(id).cloned().map(crate::node::State::Broken)
+                failure.map(|failure| crate::node::State::Broken(failure.why.clone()))
             };
             let startup = plugin.filter(|plugin| plugin.runtime == PluginRuntime::Node).map(|plugin| &plugin.status);
             let starting = matches!(startup, Some(Status::Starting)).then_some(Doing::Installing);
@@ -136,7 +137,7 @@ impl Market {
                 has_beta: listing.releases.iter().any(|release| !release.version.pre.is_empty()),
                 doing: now.doing.get(id).copied().or(starting),
                 stuck: now.stuck.get(id).cloned().or(failed),
-                retrying: now.retrying.contains(id),
+                retrying: now.retrying.contains(id) || failure.is_some_and(|failure| failure.retrying()),
                 node,
             };
             if let Some(items) = offers.as_mut() {
