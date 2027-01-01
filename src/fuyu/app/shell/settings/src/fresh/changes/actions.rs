@@ -107,7 +107,13 @@ impl FreshSettings {
         for row in made.sections.iter_mut().flat_map(|section| &mut section.fields) {
             let Some((plugin, name)) = spec::parts(&row.key) else { continue };
             if name.starts_with("result ") && matches!(row.control, Control::Status { .. }) {
-                row.title = spec::text(lang, "当前值", "Current value");
+                if pages::plugin_of(&self.at) != Some(plugin) && let Some(card) = facts.card(plugin) {
+                    let runtime = Word::runtime(card.runtime).text(lang);
+                    row.title = match facts.told_apart(card, lang) {
+                        Some(apart) => format!("{} · {runtime} · {apart}", row.title),
+                        None => format!("{} · {runtime}", row.title),
+                    }.into();
+                }
                 continue;
             }
             let Some(id) = name.strip_prefix(spec::BLOCK) else { continue };
