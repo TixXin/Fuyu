@@ -34,6 +34,9 @@ categories = ["productivity"]
 keywords = ["pin", "screenshot", "sticky", "reference", "贴图", "钉图", "置顶", "截图"]
 provides = ["pins/v1"]
 uses = ["pin-window/v1", "image/v1", "ocr/v1", "clipboard/v1", "fs/v1", "blob/v1", "screen/v1", "screenshot.actions/v1", "screenshots/v1"]
+better_with = [
+  { service = "screenshot.actions/v1", zh = "截完图直接贴住", en = "Pin a screenshot right after taking it" },
+]
 points = [
   { kind = "island.banner/v2", id = "notice", title = { zh = "贴图提示", en = "Pin notices" } },
 ]

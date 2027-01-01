@@ -42,6 +42,11 @@ uses = [
   "agents/v1", "agents.approvals/v1", "agents.control/v1", "agents.transcript/v1", "blob/v1", "clipboard/v1", "crypto/v1", "fs/v1", "image/v1",
   "keep-awake/v1", "lan/v1", "legacy/v1", "links/v1", "power/v1", "relay/v1", "secrets/v1", "timer/v1", "todos/v1",
 ]
+requires = ["agents/v1"]
+better_with = [
+  { service = "todos/v1", zh = "在手机上看和改待办", en = "See and change tasks on your phone" },
+  { service = "keep-awake/v1", zh = "连着手机时不让电脑睡", en = "Keep the computer awake while the phone is connected" },
+]
 points = [
   { kind = "settings.page/v2", id = "phone", title = { zh = "手机远控", en = "Phone remote" } },
   { kind = "island.banner/v2", id = "pair", title = { zh = "手机请求配对", en = "A phone asks to pair" } },

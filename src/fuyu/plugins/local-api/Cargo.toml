@@ -58,6 +58,11 @@ uses = [
   "clipboard-history/v1",
   "agents.harness/v1",
 ]
+better_with = [
+  { service = "todos/v1", zh = "让脚本读写待办", en = "Let scripts read and write tasks" },
+  { service = "notes/v1", zh = "让脚本读写每日笔记", en = "Let scripts read and write daily notes" },
+  { service = "clipboard-history/v1", zh = "让脚本读剪贴板历史", en = "Let scripts read the clipboard history" },
+]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "本机接口", en = "Local API" }, height = 440 },
   { kind = "settings.page/v2", id = "manage", title = { zh = "连接、MCP 与来源管理", en = "Connection, MCP & sources" } },

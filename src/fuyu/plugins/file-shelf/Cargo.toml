@@ -48,6 +48,9 @@ uses = [
   "screenshot.actions/v1",
   "legacy/v1",
 ]
+better_with = [
+  { service = "screenshot.actions/v1", zh = "截图直接放进文件中转", en = "Put a screenshot on the file shelf" },
+]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "文件中转", en = "File shelf" }, height = 400, takes_files = true },
   { kind = "island.collapsed/v2", id = "count", title = { zh = "文件数量", en = "File count" } },

@@ -31,6 +31,11 @@ icon = "assets/icon.svg"
 categories = ["productivity", "ai"]
 keywords = ["text-actions", "selection-ask", "selection", "explain", "summarize", "rewrite", "translate", "划词", "划词动作", "选中文字", "选中文字问 AI", "解释", "总结", "改写"]
 uses = ["ai/v1", "ask/v1", "translator/v1", "todos/v1", "search/v1", "commands/v1", "clipboard/v1", "island/v1", "shell-integration/v1"]
+requires = ["ai/v1"]
+better_with = [
+  { service = "todos/v1", zh = "选中的字存成待办", en = "Save the selected text as a task" },
+  { service = "ask/v1", zh = "接着追问 AI", en = "Ask the AI more about it" },
+]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "划词", en = "Text actions" }, icon = "text-cursor-input", height = 420 },
 ]

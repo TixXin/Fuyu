@@ -35,6 +35,11 @@ categories = ["productivity"]
 keywords = ["notes", "daily", "journal", "笔记", "便签", "日记"]
 provides = ["notes/v1"]
 uses = ["blob/v1", "db/v1", "fs/v1", "image/v1", "legacy/v1", "timer/v1", "search.source/v1", "ai/v1", "screenshot.actions/v1", "sync.data/v1"]
+better_with = [
+  { service = "ai/v1", zh = "让 AI 给笔记起标题", en = "Let AI name a note" },
+  { service = "screenshot.actions/v1", zh = "截图直接放进今天的笔记", en = "Put a screenshot into the note of today" },
+  { service = "sync.data/v1", zh = "在几台电脑之间同步笔记", en = "Sync notes between computers" },
+]
 
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "笔记", en = "Notes" }, height = 420 },

@@ -37,6 +37,7 @@ categories = ["productivity", "ai"]
 keywords = ["translate", "translation", "language", "selection", "ocr", "翻译", "划词", "译文", "截图翻译"]
 provides = ["translation/v1"]
 uses = ["translator/v1", "clipboard/v1", "blob/v1", "ocr/v1", "screen-pick/v1", "apps/v1", "timer/v1", "island/v1", "legacy/v1"]
+requires = ["translator/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "翻译", en = "Translate" }, height = 420 },
   { kind = "plugin-window/v1", id = "window", title = { zh = "翻译", en = "Translate" }, window = "small", at = "center", width = 480, height = 600 },

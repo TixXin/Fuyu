@@ -56,6 +56,11 @@ uses = [
   "timer/v1",
   "todos/v1",
 ]
+better_with = [
+  { service = "todos/v1", zh = "同步待办", en = "Sync tasks" },
+  { service = "notes/v1", zh = "同步每日笔记", en = "Sync daily notes" },
+  { service = "snippets/v1", zh = "同步短语和书签", en = "Sync snippets and bookmarks" },
+]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "同步", en = "Sync" }, height = 440 },
   { kind = "settings.page/v2", id = "settings", title = { zh = "跨设备同步", en = "Cross-device sync" } },

@@ -34,6 +34,9 @@ icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["antigravity", "agy", "gemini", "agent", "approval", "审批", "会话"]
 uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "ai/v1", "legacy/v1"]
+better_with = [
+  { service = "ai/v1", zh = "自动放过低风险的命令，少问你几次", en = "Let low-risk commands pass so that it asks less" },
+]
 hooks = ["antigravity"]
 start_if = ["~/.gemini", "setting:configDir"]
 

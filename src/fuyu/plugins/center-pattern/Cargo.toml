@@ -36,6 +36,10 @@ icon = "assets/icon.svg"
 categories = ["media"]
 keywords = ["center pattern", "pet", "mascot", "jellyfish", "mood", "中心图案", "宠物", "水母", "心情"]
 uses = ["agents/v1", "media/v1", "commands/v1", "fs/v1", "image/v1", "blob/v1", "timer/v1", "legacy/v1"]
+better_with = [
+  { service = "agents/v1", zh = "图案跟着 AI 代理变样子", en = "The pattern follows your AI agents" },
+  { service = "media/v1", zh = "图案跟着音乐动", en = "The pattern moves with the music" },
+]
 points = [
   { kind = "island.center/v2", id = "center", title = { zh = "中心图案", en = "Center pattern" } },
   { kind = "settings.page/v2", id = "manage", title = { zh = "中心图案和宠物", en = "Center pattern and pets" } },
