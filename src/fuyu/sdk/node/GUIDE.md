@@ -715,18 +715,29 @@ export default definePlugin<{ status: string }, Act>({
 
 #### 用自己的网页画窗口
 
-现成组件、动效和画布都画不出来的界面（富文本编辑器、现成的网页组件库），可以让一扇普通窗口直接显示包里的网页。代价是内存：开着时多占几十到几百 MB，市场和设置里会标「有网页窗口」。能用界面树画的先用界面树。
+一扇普通窗口直接显示包里的 HTML，React、Vue、编辑器库都能用。代价是内存：普通页面开着时，Mac 约多占 52 MB，Windows 约 165 MB，关掉就还回去。组件画得出来的先用组件。Fuyu Next 0.1.4 起支持。
+
+##### 写清单
 
 ```json
-{ "kind": "plugin-window/v1", "id": "page", "title": { "zh": "便签板", "en": "Notes" }, "page": "assets/page/index.html" }
+{
+  "kind": "plugin-window/v1",
+  "id": "page",
+  "title": { "zh": "便签板", "en": "Notes" },
+  "page": "assets/page/index.html",
+  "page_by_choice": true
+}
 ```
 
-- 只有普通窗口能写 `page`，一个插件最多一扇，不能同时写 `hide_from_capture` 和 `click_through`。写错 `fuyu plugin check` 会报。
-- 路径写成 `assets/<文件夹>/<名字>.html`。页面只读得到这个文件夹里的文件，单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.`。
-- 想两套都给，加 `"page_by_choice": true`：默认照旧画你的 `view`，用户在插件设置里打开「用网页界面」才换成网页，开着的窗口当场换。插件不会收到换的通知；没换成网页时 `send_to_page` 报 `unsupported`。两套界面共用插件里的同一份数据。
-- 用 `open_window` 打开，要在用户操作里调；后台打开报 `unsupported`。所有插件的网页窗口合起来最多 3 扇，满了报 `busy`。
-- 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留。要留的东西发给插件存。
-- 带网页窗口的插件在 `min_fuyu` 写明支持它的主程序版本。旧主程序不认识 `page`，会照旧画你的 `view`。
+| 键 | 写什么 |
+|---|---|
+| `page` | `assets/<文件夹>/<名字>.html`。页面只读得到这个文件夹里的文件 |
+| `page_by_choice` | 写 `true` 就带两套界面：默认画你的 `view`，用户在插件设置里打开「用网页界面」才换。不写就只有网页 |
+| `min_fuyu` | 写 `"0.1.4"`。更早的版本不认识 `page`，会照旧画你的 `view` |
+
+再用 `open_window` 在用户操作里打开。后台打开报 `unsupported`。
+
+##### 页面里能用的
 
 页面里有一个 `window.fuyu`：
 
@@ -736,9 +747,11 @@ export default definePlugin<{ status: string }, Act>({
 | `fuyu.on(值 => {})` | 收插件发来的，返回退订函数。订阅之前到的先攒着，最多 64 条 |
 | `fuyu.onLook(外观 => {})`、`fuyu.look` | 深浅、对比度、语言、颜色、字体，换了会再叫 |
 
-颜色直接用 CSS 变量，换配色时自动跟着变：`--fuyu-base`、`--fuyu-text`、`--fuyu-accent` 这些，加上 `--fuyu-font`。`<html>` 上还有 `data-look="dark"` 或 `"light"`。
+颜色用 CSS 变量，换配色时自动跟着变：`--fuyu-base`、`--fuyu-card`、`--fuyu-text`、`--fuyu-dim`、`--fuyu-accent`，字体是 `--fuyu-font`。`<html>` 上还有 `data-look="dark"` 或 `"light"`。
 
-插件这边在 `start` 里收，用 `send_to_page` 回。`window` 是收到的那条里的编号：
+##### 插件这边
+
+在 `start` 里收，用 `send_to_page` 回。`window` 是收到的那条里的编号。两套界面共用插件里的同一份数据。
 
 ```ts
 cx.watch(IslandV1.events.page_message, null, message => ({ page: message.data, window: message.window }))
@@ -748,30 +761,74 @@ cx.run(cx.service(IslandV1).send_to_page({ window: action.window, data: { notes:
 
 完整例子见 [web-page](examples/web-page/README.md)。
 
-- 页面发来的消息不算用户操作。要用户操作才能做的事（开窗、抢焦点），放在界面树的按钮上。
-- 页面不能联网：外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，再发给页面。库打包进文件夹。
-- 摄像头、麦克风、定位和下载一律拒绝，没有开关，要用就走插件的系统能力。外部链接交给系统浏览器打开，不弹新窗口。
-- 窗口到最前时键盘自动交给页面，要直接能打字就给输入框写 `autofocus`。
-- Esc 和 Cmd / Ctrl+W 关窗，正在用输入法组字时 Esc 只取消组字。页面自己要用 Esc（比如关菜单）就在处理时调 `event.preventDefault()`。
+- 页面发来的消息不算用户操作。开窗、抢焦点这类事，放在组件的按钮上。
+- 换两套界面时插件不会收到通知。没换成网页时 `send_to_page` 报 `unsupported`。
+
+##### 键盘和读屏
+
+- 窗口到最前时键盘自动交给页面。要直接能打字，就给输入框写 `autofocus`。
+- Esc 和 Cmd / Ctrl+W 关窗，输入法正在组字时 Esc 只取消组字。页面自己要用 Esc，就在处理时调 `event.preventDefault()`。
 - 按钮、输入框用真的 `<button>`、`<input>`，写好名字，读屏才念得出来。
-- Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
+
+##### 限制
+
+| 项 | 限制 |
+|---|---|
+| 放在哪 | 只有普通窗口。不能同时写 `hide_from_capture` 和 `click_through` |
+| 几扇 | 一个插件 1 扇，所有插件合起来 3 扇，满了报 `busy` |
+| 联网 | 外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，库打包进文件夹 |
+| 设备 | 摄像头、麦克风、定位和下载一律拒绝。外部链接交给系统浏览器 |
+| 存数据 | 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留 |
+| 文件 | 单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.` |
+
+写错 `fuyu plugin check` 会报。Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
 
 A normal window can show an HTML page from your package. Set `page` on the point (add `page_by_choice` to keep your `view` as the default and let the user switch), talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
 
 #### 用原生页面画窗口
 
-要自己的布局和交互，又不想为一个浏览器付内存，就用原生页面：用 TSX 写，由 [NSH](https://nsh.dev) 换成系统控件画。普通的列表页开着时，Mac 约多占 27 MB，Windows 约 69 MB，是网页窗口的一半左右。**用得上现成网页库就选上一节的网页，其余选原生页面。**
+要自己的布局和交互，又不想为一个浏览器付内存，就用原生页面：用 TSX 写，由 [NSH](https://nsh.dev) 换成系统控件画。普通的列表页开着时，Mac 约多占 27 MB，Windows 约 69 MB，是网页窗口的一半左右。**用得上现成网页库就选网页，其余选原生页面。**
 
 **还在试用**：只有官方插件和用开发者模式加载的插件能用，从市场或文件装的照旧画 `view`，所以两套界面都要给。带着页面小程序的 Fuyu Next 还没发布，现在只能在浮屿仓库里用 `pnpm dev:next --page` 看效果。
 
-```json
-{ "kind": "plugin-window/v1", "id": "board", "title": { "zh": "便签板", "en": "Notes" }, "native_page": "page/main.tsx", "page_by_choice": true }
+##### 准备
+
+装 NSH 的命令行，版本要用 0.12.0，装了更新的会报「太新」。
+
+macOS：
+
+```bash
+curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.12.0 sh
 ```
 
-1. 装 NSH 的命令行，版本要对：浮屿现在用 0.12.0，装了更新的会报「太新」。macOS 用 `curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.12.0 sh`，Windows 用 `$env:NSH_VERSION='v0.12.0'; irm https://nsh.dev/install.ps1 | iex`。装在别处就把程序的路径写进环境变量 `FUYU_NSH`。
-2. 建文件夹 `page/`，在里面写 `main.tsx`。
-3. 跑 `fuyu plugin check`。它补上 `page/` 里缺的 `fuyu.ts`、`nsh.json`、`tsconfig.json`，编辑器从这时起认得类型；再检查类型，试编一遍。检查类型用你装好的那份 TypeScript。
-4. 跑 `fuyu plugin build`。编好的脚本放进包里的 `assets/native-page/`，清单里的路径自动换掉，用的 NSH 版本也写进去。`fuyu plugin dev` 会盯着 `page/`。
+Windows（PowerShell）：
+
+```powershell
+$env:NSH_VERSION='v0.12.0'; irm https://nsh.dev/install.ps1 | iex
+```
+
+装在别处，就把程序的路径写进环境变量 `FUYU_NSH`。
+
+##### 写清单
+
+```json
+{
+  "kind": "plugin-window/v1",
+  "id": "board",
+  "title": { "zh": "便签板", "en": "Notes" },
+  "native_page": "page/main.tsx",
+  "page_by_choice": true
+}
+```
+
+| 键 | 写什么 |
+|---|---|
+| `native_page` | TSX 源码的路径，单独放一个文件夹。不能和 `page` 一起写 |
+| `page_by_choice` | 写 `true` 就带两套界面：默认画你的 `view`，用户在插件设置里打开「用原生页面」才换 |
+
+##### 写页面
+
+`page/main.tsx`：
 
 ```tsx
 import { mount, signal, Text, View } from 'nsh'
@@ -788,7 +845,15 @@ function add() {
 
 mount(() => (
   <View class="bg-background" style={{ flex: 1, padding: 20, gap: 12 }}>
-    <Input autoFocus accessibilityLabel="写一张便签" value={draft()} onChange={({ value }) => draft.set(value)} onSubmit={add} submitBehavior="submit" class="bg-card text-foreground" />
+    <Input
+      autoFocus
+      accessibilityLabel="写一张便签"
+      class="bg-card text-foreground"
+      value={draft()}
+      onChange={({ value }) => draft.set(value)}
+      onSubmit={add}
+      submitBehavior="submit"
+    />
     <Each of={notes()}>{note => <Text class="text-foreground">{note()}</Text>}</Each>
   </View>
 ))
@@ -797,25 +862,42 @@ fuyu.on<{ notes: string[] }>(said => notes.set(said.notes))
 fuyu.send({ hello: true })
 ```
 
-`page/fuyu.ts` 是页面和插件说话的小模块，打包时会换成最新的，不要改。`.nsh/` 是 NSH 自己生成的，别提交。
+- 先跑一次 `fuyu plugin check`：它补上 `page/` 里缺的 `fuyu.ts`、`nsh.json`、`tsconfig.json`，编辑器从这时起认得类型，再检查类型、试编一遍。检查类型用你装好的那份 TypeScript。
+- `fuyu plugin build` 把页面编进包里，清单里的路径自动换掉。`fuyu plugin dev` 会盯着 `page/`。
+- `page/fuyu.ts` 打包时会换成最新的，不要改。`.nsh/` 是 NSH 自己生成的，别提交。
+
+##### 页面里能用的
 
 | 写法 | 作用 |
 |---|---|
 | `fuyu.send(值)` | 发给插件，能转成 JSON 就行，一条不超过 256 KB，超了不发 |
 | `fuyu.on(值 => {})` | 收插件发来的，返回退订函数。订阅之前到的先攒着，最多 256 条 |
-| `fuyu.look`、`fuyu.onLook(外观 => {})` | 深浅、对比度、语言、颜色、字体。`look` 会变，要在界面里直接读，先存进常量就不跟着变了 |
+| `fuyu.look`、`fuyu.onLook(外观 => {})` | 深浅、对比度、语言、颜色、字体。`look` 会变，要在界面里直接读 |
 | `fuyu.close()` | 关掉这扇窗口 |
 
-插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见上一节[用自己的网页画窗口](#用自己的网页画窗口)。窗口数量、`page_by_choice`、在用户操作里开窗、关掉就销毁，也和网页一样；两种窗口合着算名额，一个插件只能有其中一扇。
+插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见[用自己的网页画窗口](#用自己的网页画窗口)。
+
+##### 颜色、图片和输入
 
 - **颜色**用类名，换配色时自动跟着变：`bg-background`、`bg-card`、`bg-primary`、`bg-secondary`、`text-foreground`、`text-muted-foreground`、`text-primary-foreground`、`border-border`。写错的类名 `check` 会提醒。
 - **图片**放在 `page/` 里 `import` 进来，用 `<Image src={图} />`。单色图标要写 `tintColor`，不写就是黑的，深色下看不见。
 - **输入框**按回车默认会失去焦点，要接着打就写 `submitBehavior="submit"`。
 - **读屏**的名字写 `accessibilityLabel`，图片、输入框和只有图标的按钮都要写。
-- 只能用 `nsh` 和 `nsh/base`，别的模块 `check` 会拦。富文本和代码编辑器、终端、图表也用不了。
-- 页面不能联网、读写文件、打开链接，要用就让插件去做，再发给页面。脚本最多 2 MiB，内存 64 MB，一次算超过 2 秒会被停掉。
-- 不能写 `hide_from_capture`、`click_through`、`topmost`。
-- NSH 保证旧页面在新版上照常跑，所以浮屿升级后一般不用重新打包。页面比浮屿新，或者旧到不再支持时，带两套界面的退回你的 `view`，只有原生页面的会在窗口里写明该更新谁。
+
+##### 限制
+
+| 项 | 限制 |
+|---|---|
+| 放在哪 | 只有普通窗口。不能写 `hide_from_capture`、`click_through`、`topmost` |
+| 几扇 | 和网页窗口合着算：一个插件 1 扇，所有插件合起来 3 扇 |
+| 能用的模块 | 只有 `nsh` 和 `nsh/base`。富文本和代码编辑器、终端、图表用不了 |
+| 系统能力 | 不能联网、读写文件、打开链接，要用就让插件去做，再发给页面 |
+| 大小 | 脚本最多 2 MiB，内存 64 MB，一次算超过 2 秒会被停掉 |
+| 存数据 | 关掉、隐藏窗口页面就销毁，要留的东西发给插件存 |
+
+##### 版本对不上时
+
+NSH 保证旧页面在新版上照常跑，所以浮屿升级后一般不用重新打包。页面比浮屿新，或者旧到不再支持时，带两套界面的退回你的 `view`，只有原生页面的会在窗口里写明该更新谁。
 
 完整例子见 [native-page](examples/native-page/README.md)。
 

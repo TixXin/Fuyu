@@ -6,6 +6,7 @@ import { buildDocs } from "../../../scripts/plugin-docs/pages/build.mjs";
 import { oneLanguage } from "../../../scripts/plugin-docs/pages/language.mjs";
 import { eachLine, headingsOf } from "../../../scripts/plugin-docs/pages/markdown.mjs";
 import { checkServices } from "../../../scripts/plugin-docs/pages/next-reference.mjs";
+import { CONTENTS, NODES } from "../../../scripts/plugin-docs/pages/next-words.mjs";
 import { checkV3Services } from "../../../scripts/plugin-docs/pages/v3-reference.mjs";
 
 const { pages, missing } = buildDocs();
@@ -59,4 +60,22 @@ test("text written for both languages is cut down to one, and what two plugins m
 test("a guide written in Chinese and English keeps its Chinese half, code and tables included", () => {
   const text = "## 1. 声明入口 / Declare the entry\n\n运行 `new`。\n\nRun `new` in the project and keep the lockfile.\n\n| 项目 / Field | 约定 / Rule |\n|---|---|\n| `name` | 用 `@作者/名字`。 / Use `@author/name`. |\n\n```ts\nconst value = await service.read()\n```";
   assert.equal(chineseOnly(text).replace(/ *\| */g, "|"), "## 1. 声明入口\n\n运行 `new`。\n\n|项目|约定|\n|---|---|\n|`name`|用 `@作者/名字`。|\n\n```ts\nconst value = await service.read()\n```");
+});
+
+test("the component reference tells every kind of component, with words of its own, in both languages", () => {
+  for (const lang of ["rust", "node"]) {
+    const { body } = bySlug.get(`next/${lang}/ref-view`);
+    const kinds = headingsOf(body).filter((heading) => heading.depth === 3);
+    assert.equal(kinds.length, Object.keys(NODES).length + Object.keys(CONTENTS).length, lang);
+    assert.doesNotMatch(body, /undefined|```(?:rust|ts)\n\n```|#\[serde/, lang);
+  }
+  assert.match(bySlug.get("next/rust/ref-view").body, /\.confirm\(label: &str\)/);
+  assert.match(bySlug.get("next/node/ref-view").body, /confirm\?: string +\/\/ 填了就要点两次/);
+});
+
+test("a link to a page of Fuyu Next's docs stays in the language being read", () => {
+  for (const lang of ["rust", "node"]) {
+    const { body } = bySlug.get(`next/${lang}/ui-ways`);
+    assert.ok(body.includes(`](/docs/next/${lang}/ref-view/)`) && !body.includes("fuyu.tix.xin"), lang);
+  }
 });

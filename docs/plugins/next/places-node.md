@@ -24,7 +24,7 @@
 | 首页和桌面组件 | `widget/v2` | `view` 返回 | 8 种 |
 | 侧边翼按钮 | `side-dock.action/v2` | 清单里写 `command` | 4 个 |
 | 托盘卡 | `tray.card/v2` | `view` 返回 | 1 张 |
-| 独立窗口 | `plugin-window/v1` | `view` 返回 | 8 种 |
+| 独立窗口 | `plugin-window/v1` | `view` 返回，普通窗口还能放[网页或原生页面](drawing.md) | 8 种 |
 | 自画的设置块 | `settings.page/v2` | `view` 返回 | 4 块 |
 | 引导步骤 | `onboarding.step/v1` | `view` 返回 | 2 步 |
 
