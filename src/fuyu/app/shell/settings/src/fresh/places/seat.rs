@@ -67,8 +67,8 @@ impl Seats {
     }
 
     fn bind(
-        &mut self, source: &Arc<dyn Source>, known: &Known, plugin: &SharedString, page: &str, control: ControlKind,
-        id: &mut SharedString, title: SharedString,
+        &mut self, source: &Arc<dyn Source>, known: &Known, plugin: &SharedString,
+        (page, control): (&str, ControlKind), id: &mut SharedString, title: SharedString,
     ) -> Result<(), Failure> {
         let key = format!("{}{page}", docks::PREFIX).into();
         let row = Row::read(known, key, title.clone())?;
@@ -126,7 +126,7 @@ impl Seats {
                     };
                     let title = known.facts.pages.iter().find(|one| one.key == page)
                         .map_or_else(|| row.title.clone(), |offer| offer.name(lang));
-                    if let Err(why) = self.bind(source, known, &row.id, page, control, id, title) {
+                    if let Err(why) = self.bind(source, known, &row.id, (page, control), id, title) {
                         *blocked = why.message(lang);
                     } else if self.pending.contains_key(page) {
                         *blocked = Word::SavingSetting.shared(lang);
@@ -155,7 +155,7 @@ impl Seats {
                 _ => return true,
             };
             if !ids.insert(key.clone()) { return false; }
-            if let Err(why) = self.bind(source, known, &plugin, page, control, &mut field.key, field.title.clone()) {
+            if let Err(why) = self.bind(source, known, &plugin, (page, control), &mut field.key, field.title.clone()) {
                 field.blocked = why.message(lang);
                 field.default = None;
             } else if self.pending.contains_key(page) {

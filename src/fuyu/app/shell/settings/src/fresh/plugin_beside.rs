@@ -179,12 +179,12 @@ impl FreshSettings {
             let owner = owner.to_owned();
             return self.change_seat(&owner, way, key, value, window, cx);
         }
-        if let Some((way, switch)) = key.strip_prefix(PLACE).and_then(|place| place.split_once('/')) {
-            if way != rows::BAR && let Value::Flag(on) = value
-                && let Some(field) = self.placed_fields(owner, Theme::of(cx).lang, cx).into_iter().find(|field|
-                    field.key == *key && field.blocked.is_empty() && field.control.value().as_ref() != Some(value)) {
-                self.place(way, switch, *on, Some((field.key, field.title)), window, cx);
-            }
+        if let Some((way, switch)) = key.strip_prefix(PLACE).and_then(|place| place.split_once('/'))
+            && way != rows::BAR && let Value::Flag(on) = value
+            && let Some(field) = self.placed_fields(owner, Theme::of(cx).lang, cx).into_iter().find(|field|
+                field.key == *key && field.blocked.is_empty() && field.control.value().as_ref() != Some(value))
+        {
+            self.place(way, switch, *on, Some((field.key, field.title)), window, cx);
         }
         self.show_beside(window, cx);
     }
