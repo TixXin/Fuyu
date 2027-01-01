@@ -3,6 +3,7 @@ mod drawer;
 mod eyes;
 mod handle;
 mod placement;
+mod source;
 mod strip;
 mod window;
 mod words;
@@ -72,11 +73,25 @@ pub trait WingHost {
         false
     }
 
+    fn escape_from(&self, page: &SharedString, _window: AnyWindowHandle, cx: &mut App) -> Option<bool> {
+        Some(self.escape(page, cx))
+    }
+
     fn takes_files(&self, _page: &SharedString, _cx: &App) -> bool {
         false
     }
 
     fn files_dropped(&self, _page: &SharedString, _paths: Vec<PathBuf>, _cx: &mut App) {}
+
+    fn files_dropped_from(
+        &self,
+        page: &SharedString,
+        _window: AnyWindowHandle,
+        paths: Vec<PathBuf>,
+        cx: &mut App,
+    ) {
+        self.files_dropped(page, paths, cx);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +151,7 @@ pub struct SideWing {
     page: Option<SharedString>,
     fallback: Option<SharedString>,
     seen: Option<Target>,
+    seen_window: Option<AnyWindowHandle>,
     seen_retired: bool,
     arrival: Option<Arrival>,
     loan: Option<Rc<Target>>,
@@ -194,6 +210,7 @@ impl SideWing {
             page: None,
             fallback: None,
             seen: None,
+            seen_window: None,
             seen_retired: false,
             arrival: None,
             loan: None,
@@ -387,14 +404,6 @@ impl SideWing {
         }
     }
 
-    fn escape(&mut self, held: bool, cx: &mut Context<Self>) {
-        let page = self.seen.clone();
-        let taken = held || page.is_some_and(|page| self.host.escape(&page.key, cx));
-        if !taken {
-            self.close(cx);
-        }
-    }
-
     fn files_over(&mut self, cx: &mut Context<Self>) {
         if self.settings.takes_files && !self.view.is_open() {
             self.press(cx);
@@ -405,12 +414,6 @@ impl SideWing {
         let (page, _) = self.showing()?;
         (self.settings.takes_files && !self.seen_retired && self.seen.as_ref() == Some(&page))
             .then_some(page)
-    }
-
-    fn files_dropped(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        if let Some(page) = self.file_target().filter(|page| self.host.takes_files(&page.key, cx)) {
-            self.host.files_dropped(&page.key, paths, cx);
-        }
     }
 
     fn change(&mut self, settings: WingSettings, cx: &mut Context<Self>) {
@@ -617,6 +620,7 @@ impl SideWing {
                         return None;
                     }
                     wing.seen_retired = false;
+                    wing.seen_window = page.as_ref().map(|_| window.window_handle());
                     Some((std::mem::replace(&mut wing.seen, page), showing))
                 });
                 let Ok(Some((before, showing))) = change else { return };
@@ -760,7 +764,12 @@ impl SideWing {
         let pane = std::mem::take(self.pane_mut(which));
         let Some(made) = pane.made else { return };
         made.invalidate();
-        let seen = if which == Which::Drawer { self.seen.take() } else { None };
+        let seen = if which == Which::Drawer {
+            self.seen_window = None;
+            self.seen.take()
+        } else {
+            None
+        };
         let host = self.host.clone();
         cx.defer(move |cx| {
             if let Some(panel) = made.panel.as_ref().filter(|panel| panel.alive() && panel.in_front()) {
