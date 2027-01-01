@@ -1,12 +1,12 @@
 use std::{cell::Cell, ops::{Deref, DerefMut}, rc::Rc};
 
-use app_kit::{Lang, Theme, side_nav::{NavSection, NavState}};
+use app_kit::{Lang, side_nav::{NavSection, NavState}};
 use gpui::{App, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, SharedString, WeakEntity, Window};
 
 use super::{FreshSettings, Known, Panel, Word, docks, gestures, pages, plugin_restore, restore_scope};
 use crate::{
     AtLogin, SaveId, SaveOutcome,
-    fresh::{general::{Change, Setting, SHOW}, panels::Panels, try_update::TryUpdate, undo::UndoOf},
+    fresh::{general::{Change, Setting, SHOW}, panels::Panels, undo::UndoOf},
     language, pages::GENERAL, startup,
 };
 use app_kit::input::EditorFocus;
@@ -242,9 +242,8 @@ impl FreshSettings {
         } else {
             self.restore(revision, other, window, cx);
         }
-        if !changes.is_empty() && self.panels.list.restore.busy() {
-            self.panels.list.general.pending = changes;
-            self.wait_for_plugins(revision as u64, self.reading.get(), window, cx);
+        if let Some(waiting) = self.panels.restore.waiting_general() {
+            *waiting = changes;
         } else {
             for change in changes {
                 self.queue_sidebar(change, window, cx);
@@ -253,31 +252,19 @@ impl FreshSettings {
         cx.notify();
     }
 
-    fn wait_for_plugins(&self, number: u64, read: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let writing = self.writing.clone();
-        let frame = Theme::of(cx).motion.frame;
-        cx.spawn_in(window, async move |this, cx| {
-            writing.await;
-            cx.background_executor().timer(frame).await;
-            this.try_update_in(cx, |view, window, cx| {
-                let list = &mut view.panels.list;
-                if list.panel != Panel::Changed || list.general.number != number {
-                    return;
-                }
-                if list.restore.busy() {
-                    view.wait_for_plugins(number, read, window, cx);
-                    return;
-                }
-                for change in std::mem::take(&mut list.general.pending) {
-                    if read != view.reading.get() || change.from.current(&view.known) != Some(change.from) {
-                        view.panels.list.general.miss(change.to, Word::GeneralListChanged, &view.known);
-                    } else {
-                        view.queue_sidebar(change, window, cx);
-                    }
-                }
-                cx.notify();
-            });
-        }).detach();
+    pub(super) fn resume_sidebar_general(
+        &mut self, read: u64, changes: Vec<Change>, window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        for change in changes {
+            if self.panels.panel != Panel::Changed || self.window != window.window_handle() || self.asking_quit
+                || !self.loaded || read != self.reading.get() || !self.plugin_edit.has_read(read)
+                || change.from.current(&self.known) != Some(change.from)
+            {
+                self.panels.list.general.miss(change.to, Word::GeneralListChanged, &self.known);
+            } else {
+                self.queue_sidebar(change, window, cx);
+            }
+        }
     }
 
     fn queue_sidebar(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {

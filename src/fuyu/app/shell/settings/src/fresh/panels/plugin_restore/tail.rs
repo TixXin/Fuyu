@@ -83,7 +83,12 @@ impl Panels {
             restore.report.summary(lang)
         };
         let issues = &restore.report.issues;
+        let compact = issues.iter().any(|issue| super::desktop::handles(&issue.id))
+            && window.viewport_size().height <= unit(crate::fresh::LEAST.1 * theme.font_scale).to_pixels(window.rem_size());
         let details: Vec<_> = issues.iter().filter(|issue| plugin(&issue.id).is_none()).map(|issue| {
+            if super::desktop::handles(&issue.id) {
+                return (issue.id.clone(), super::desktop::problem(issue.reason, lang));
+            }
             (issue.id.clone(), format!("{} · {}", source(&issue.id), issue.reason.text(lang)))
         }).collect();
         let has_problems = !busy && !details.is_empty();
@@ -118,7 +123,8 @@ impl Panels {
             ]
                 .into_iter().filter(|(_, n)| *n != 0).map(|(word, n)| count(word, n, lang))
                 .collect::<Vec<_>>().join(" · ");
-            let status = div().id("restore-news").max_h(theme.line_height(Size::S) * 5.0).overflow_y_scroll().px(theme.space(Size::S))
+            let lines = if compact { 2.0 } else { 5.0 };
+            let status = div().id("restore-news").max_h(theme.line_height(Size::S) * lines).overflow_y_scroll().px(theme.space(Size::S))
                 .children((!summary.is_empty()).then(|| {
                     div().id("restore-counts").role(Role::Status).aria_label(summary.clone())
                         .child(Text::plain("summary", summary.clone()).size(Size::S).bold(true))
@@ -170,7 +176,8 @@ impl Panels {
                 None if show_details => format!("{} · {words}", Word::UndoSetting.text(lang)),
                 None => Word::UndoSetting.text(lang).to_owned(),
             };
-            div().flex_none().w_full().px(unit(8.0)).py(theme.space(Size::M)).flex().flex_col().gap(theme.space(Size::S))
+            let (pad, gap) = if compact { (Size::Xs, Size::Xs) } else { (Size::M, Size::S) };
+            div().flex_none().w_full().px(unit(8.0)).py(theme.space(pad)).flex().flex_col().gap(theme.space(gap))
                 .children((!summary.is_empty() || excluded + skipped + gestures + docks > 0).then_some(status))
                 .children((undo > 0 && show_details).then(|| {
                     let label = single.as_ref().map_or_else(|| words.clone(), |(_, field, _)| {
