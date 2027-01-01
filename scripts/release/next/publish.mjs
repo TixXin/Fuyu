@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isPrerelease } from "../channel.mjs";
@@ -10,6 +9,7 @@ import { downloadCiBuild, signUpdate, startCiBuild } from "../ci-build.mjs";
 import { macArchiveProblem } from "../mac-build.mjs";
 import { loadSigningEnvironment } from "../release-signing.mjs";
 import { signatureFileProblem } from "../signed-version.mjs";
+import { publishRelease, sumsOf } from "./assets.mjs";
 import { BETA_CHANNEL, NOT_LATEST, REPO, STABLE_CHANNEL, WORKFLOW, assetNames, channelsFor, downloadUrl, manifest, notesPath, tagOf, versionIn } from "./plan.mjs";
 
 const root = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -113,7 +113,7 @@ for (const key of ["setup", "archive"]) {
 const date = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 writeFileSync(path("latest.json"), `${JSON.stringify(manifest({ version, notes, signatures, date }), null, 2)}\n`);
 writeFileSync(path("notes.md"), `${notes}\n`);
-writeFileSync(path("SHA256SUMS.txt"), `${downloads.map((name) => `${createHash("sha256").update(readFileSync(path(name))).digest("hex")}  ${name}`).join("\n")}\n`);
+writeFileSync(path("SHA256SUMS.txt"), sumsOf(downloads.map(path)));
 
 if (values["no-publish"]) {
   console.log(`\nBuilt and signed in ${dir}. Nothing was published (--no-publish).`);
@@ -121,16 +121,8 @@ if (values["no-publish"]) {
 }
 
 const assets = [...downloads, `${names.setup}.sig`, `${names.archive}.sig`, "latest.json", "SHA256SUMS.txt"].map(path);
-run("gh", ["release", "create", tag, "--repo", REPO, "--target", revision, "--draft", ...NOT_LATEST, "--title", `Fuyu Next v${version}`, "--notes-file", path("notes.md"), ...assets]);
-const releaseId = run("gh", ["release", "view", tag, "--repo", REPO, "--json", "databaseId", "--jq", ".databaseId"], { capture: true }).stdout.trim();
-const remote = JSON.parse(run("gh", ["api", `repos/${REPO}/releases/${releaseId}`], { capture: true }).stdout);
-for (const file of assets) {
-  const asset = remote.assets.find((entry) => entry.name === basename(file));
-  if (!asset || asset.state !== "uploaded" || asset.digest !== `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`) {
-    fail(`${basename(file)} was not uploaded intact; ${tag} stays a draft`);
-  }
-}
-run("gh", ["release", "edit", tag, "--repo", REPO, "--draft=false", ...NOT_LATEST]);
+const broken = publishRelease(run, { tag, revision, title: `Fuyu Next v${version}`, notesFile: path("notes.md"), files: assets });
+if (broken) fail(broken);
 
 for (const channel of channels) {
   if (run("gh", ["release", "view", channel, "--repo", REPO], { capture: true, allowFailure: true }).status !== 0) {

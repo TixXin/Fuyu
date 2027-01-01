@@ -16,16 +16,22 @@ export function notaryArgs(env) {
   return ["--key", env.APPLE_API_KEY_PATH, "--key-id", env.APPLE_API_KEY, "--issuer", env.APPLE_API_ISSUER];
 }
 
-export function notarizeDmg(run, dmg, { identity, env }) {
-  const signed = run("codesign", ["--force", "--sign", identity, "--timestamp", dmg], { capture: true, allowFailure: true });
-  if (signed.status !== 0) return `codesign could not sign ${dmg}: ${`${signed.stderr ?? ""}`.trim()}`;
-  const submitted = run("xcrun", ["notarytool", "submit", dmg, ...notaryArgs(env), "--wait", "--timeout", "45m", "--output-format", "json"], { capture: true, allowFailure: true });
+export function notarizedProblem(run, file, env) {
+  const submitted = run("xcrun", ["notarytool", "submit", file, ...notaryArgs(env), "--wait", "--timeout", "45m", "--output-format", "json"], { capture: true, allowFailure: true });
   let verdict = {};
   try {
     verdict = JSON.parse(submitted.stdout || "{}");
   } catch {
   }
-  if (verdict.status !== "Accepted") return `Apple did not accept ${dmg} (status: ${verdict.status ?? "unknown"}${verdict.id ? `, submission ${verdict.id}; see xcrun notarytool log ${verdict.id}` : ""})`;
+  if (verdict.status !== "Accepted") return `Apple did not accept ${file} (status: ${verdict.status ?? "unknown"}${verdict.id ? `, submission ${verdict.id}; see xcrun notarytool log ${verdict.id}` : ""})`;
+  return null;
+}
+
+export function notarizeDmg(run, dmg, { identity, env }) {
+  const signed = run("codesign", ["--force", "--sign", identity, "--timestamp", dmg], { capture: true, allowFailure: true });
+  if (signed.status !== 0) return `codesign could not sign ${dmg}: ${`${signed.stderr ?? ""}`.trim()}`;
+  const refused = notarizedProblem(run, dmg, env);
+  if (refused) return refused;
   const stapled = run("xcrun", ["stapler", "staple", dmg], { capture: true, allowFailure: true });
   return stapled.status === 0 ? null : `stapler could not staple ${dmg}: ${`${stapled.stderr ?? ""}`.trim()}`;
 }

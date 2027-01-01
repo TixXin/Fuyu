@@ -16,6 +16,7 @@
     "release": "node scripts/release/release.mjs",
     "release:intel": "node scripts/release/intel.mjs",
     "release:next": "node scripts/release/next/publish.mjs",
+    "release:next-page": "node scripts/release/next-page/publish.mjs",
     "release:version": "node scripts/release/bump.mjs",
     "release:prebuild": "node scripts/release/prebuild.mjs",
     "release:open": "node scripts/release/open-pr.mjs",

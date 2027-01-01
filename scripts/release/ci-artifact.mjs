@@ -8,6 +8,7 @@ export const CI_WORKFLOW_NAMES = {
   "release-windows.yml": "Release Windows build",
   "release-macos.yml": "Release macOS build",
   "release-next.yml": "Release Fuyu Next build",
+  "release-next-page.yml": "Release Fuyu Next page program build",
 };
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
