@@ -1,13 +1,16 @@
 use std::{fs, sync::Arc, time::Duration};
 
 use app_kernel::{Hears, Kernel, Launch, Launching, News, Options, Patience, Preferences, Runner, Running, Status};
-use app_kit::{Spec, install};
+use app_kit::{Lang, Spec, install};
 use fuyu_api::{Inbound, Outbound, PluginRuntime, Ready, raw, read_batch};
-use gpui::TestAppContext;
+use gpui::{TestAppContext, VisualTestContext};
 use tokio::{runtime::Runtime, sync::Notify, time::timeout};
 
 use super::*;
-use crate::{Desk, OpenFresh, Source, fresh::pages, island_keys, tests::{lock, source::Told}};
+use crate::{
+    Desk, NoKeys, NotFree, OpenFresh, Source, Target, fresh::pages, island_keys, pages::SHORTCUTS,
+    tests::{lock, screen::{nodes, open_on, wait}, source::Told},
+};
 
 const PLUGIN: &str = "@one/receipt";
 const OPEN: &str = "open";
@@ -266,5 +269,26 @@ fn an_unconfirmed_save_is_a_note_and_only_builtins_can_use_the_unchecked_source(
     });
     cx.run_until_parked();
     assert_eq!(told.take(), [Said::Key(island_keys::OWNER.into(), island_keys::OPEN.into(), Some("F9".into()))]);
+    f.runtime.block_on(f.kernel.close());
+}
+
+#[gpui::test]
+fn the_words_go_away_once_the_keys_are_free(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let f = Fixture::new();
+    f.add(PluginRuntime::Rust);
+    let key = f.read(OPEN).row().key.clone();
+    f.desk.keys_not_free(vec![NotFree { plugin: PLUGIN.into(), command: OPEN.into(), key, why: NoKeys::Taken }]);
+    let target = Target::Field { page: SHORTCUTS, plugin: Some(PLUGIN.into()), key: OPEN.into() };
+    let (shown, cx) = open_on(cx, f.desk.clone(), target, 760.0);
+    let said = |cx: &mut VisualTestContext| {
+        let word = Word::KeysTaken.text(Lang::En);
+        nodes(cx).iter().any(|node| node.description() == Some(word))
+    };
+    assert!(said(cx));
+    f.desk.keys_not_free(Vec::new());
+    shown.update_in(cx, |shown, _, cx| shown.reload(cx));
+    wait(cx);
+    assert!(!said(cx));
     f.runtime.block_on(f.kernel.close());
 }

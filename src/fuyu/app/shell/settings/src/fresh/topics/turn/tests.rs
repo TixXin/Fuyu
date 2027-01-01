@@ -12,6 +12,8 @@ use crate::{
     tests::screen::{has, open_on, press, wait},
 };
 
+const UNDO: &str = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
+
 fn open(raw: Value) -> (tempfile::TempDir, Arc<Desk>, Preferences) {
     let folder = tempfile::tempdir().unwrap();
     let kept = Preferences::open(folder.path().join("settings.json")).0;
@@ -52,7 +54,7 @@ fn reset_clears_the_explicit_default_and_manual_selection_stores_it(cx: &mut Tes
     wait(cx);
     assert_eq!(raw(), json!({"layout":{"extra":1}}));
     assert!(!has(cx, reset));
-    cx.simulate_keystrokes("ctrl-z");
+    cx.simulate_keystrokes(UNDO);
     wait(cx);
     assert_eq!(raw(), json!({"swipe":true,"layout":{"extra":1}}));
     for on in [false, true] {
@@ -61,10 +63,10 @@ fn reset_clears_the_explicit_default_and_manual_selection_stores_it(cx: &mut Tes
         assert_eq!(raw().get("arrows"), Some(&Value::Bool(on)));
     }
     assert!(has(cx, "Reset Page arrows beside the panel"));
-    cx.simulate_keystrokes("ctrl-z");
+    cx.simulate_keystrokes(UNDO);
     wait(cx);
     assert_eq!(raw()["arrows"], false);
-    cx.simulate_keystrokes("ctrl-z");
+    cx.simulate_keystrokes(UNDO);
     wait(cx);
     assert!(raw().get("arrows").is_none());
 }
@@ -89,7 +91,7 @@ fn no_history_while_pending_and_undo_never_overwrites_an_external_edit(cx: &mut 
     assert_eq!(log.view().entries[0].id.turn_receipt(), Some(TurnReceipt::Written));
     assert!(view.read_with(cx, |view, _| view.has_topic_undo()));
     kept.set("island", &json!({"arrows":true})).unwrap();
-    cx.simulate_keystrokes("ctrl-z");
+    cx.simulate_keystrokes(UNDO);
     wait(cx);
     assert_eq!(log.view().entries.last().unwrap().id.turn_receipt(), Some(TurnReceipt::Rejected));
     assert_eq!(kept.get::<Value>("island").unwrap().unwrap(), json!({"arrows":true}));

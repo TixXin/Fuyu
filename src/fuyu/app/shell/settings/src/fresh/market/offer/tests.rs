@@ -293,15 +293,21 @@ fn two_windows_choose_independently_and_a_closed_windows_reply_is_ignored(app: &
 }
 
 #[gpui::test]
-fn a_cancelled_request_cannot_clear_a_later_request_or_report_success_for_its_replacement(app: &mut TestAppContext) {
+fn a_cancelled_request_holds_its_row_until_the_reply_and_a_replacement_hears_no_success(app: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let stand = Stand::new(vec![(good("demo/item", None), Some(1))]);
     let (view, cx) = open(desk(&stand, &dir), &dir, "prefs.json", app);
     click(cx, "Install", "demo/item");
     click(cx, "demo/item", "Cancel");
     wait(cx);
-    click(cx, "Install", "demo/item");
+    let held = buttons(cx, "Install", "demo/item");
+    press(cx, Role::Button, held[0].label().unwrap());
+    stand.expect(&[("demo/item", 1, false)]);
+    assert!(view.read_with(cx, |v, _| v.market.is_putting("demo/item")));
     stand.reply(0, Err(PutError::WriteFailed("old".into())), cx);
+    assert!(view.read_with(cx, |v, _| !v.market.is_putting("demo/item") && v.problem.is_some()));
+    wait(cx);
+    click(cx, "Install", "demo/item");
     assert!(view.read_with(cx, |v, _| v.market.is_putting("demo/item") && v.problem.is_none()));
     lock(&stand.log).rows[0].1 = Some(2);
     refresh(&view, cx);
