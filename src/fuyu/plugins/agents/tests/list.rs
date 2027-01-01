@@ -191,7 +191,7 @@ fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() 
     assert!(row("runs")["card"] == "accent" && row("done")["card"] == "dim" && words("done").contains("都修好了"), "{page}");
     assert!(page.contains("Opus 5.6 · high") && page.contains("27%") && page.contains("21 tok/s") && !page.contains("267K"), "{page}");
     assert!(page.contains("assets/agents/claudeCode.png") && !page.contains("\"app\""), "{page}");
-    assert!(page.contains("3 个会话") && page.contains("1 个等你") && page.contains("1 个已完成"), "{page}");
+    assert!(!page.contains("3 个会话") && page.contains("1 个等你") && page.contains("1 个已完成"), "{page}");
 }
 
 #[test]

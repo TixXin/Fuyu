@@ -513,17 +513,13 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
 
     let hidden = known.iter().filter(|session| session.archived).count();
     let mut foot: Vec<Node> = Vec::new();
-    if arranged.counts[0] > 0 {
-        foot.push(text(env.tf("foot.all", &[("n", &arranged.counts[0])])).dim().size(Size::S).into());
-    }
-    foot.push(text("").grow().into());
     for (key, count, tone) in [("foot.need", arranged.counts[1], Tone::Warn), ("foot.run", arranged.counts[2], Tone::Accent), ("foot.done", arranged.counts[3], Tone::Dim)] {
         if count > 0 {
             foot.push(text(env.tf(key, &[("n", &count)])).tone(tone).size(Size::S).into());
         }
     }
     foot.push(more_menu(agents, hidden, env).into());
-    blocks.push(row(foot).gap(Size::M).into());
+    blocks.push(row(foot).gap(Size::M).align(Align::Center).foot().into());
 
     column(blocks).gap(Size::S).padded().into()
 }
