@@ -205,6 +205,15 @@ impl Patch {
         Ok(Self { fields: draft.fields, behavior: None })
     }
 
+    pub(super) fn turn(name: &str, before: Option<bool>, after: Option<bool>) -> Self {
+        let field = Field {
+            path: vec![name.into()],
+            before: before.map(Value::Bool),
+            after: after.map(Value::Bool),
+        };
+        Self { fields: vec![field], behavior: None }
+    }
+
     pub(super) fn gesture(name: &str, before: Option<&str>, after: Option<&str>) -> Self {
         let field = Field {
             path: vec!["gestures".into(), name.into()],

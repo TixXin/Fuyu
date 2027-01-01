@@ -19,6 +19,7 @@ pub(super) enum Before {
     Beside(std::rc::Rc<super::topics::order::BesideStep>),
     Value(Value),
     Gesture(Option<SharedString>),
+    Turn(super::topics::turn::Saved),
     Bar(Vec<Placement>),
     Visibility(Arc<super::places::bar::Saved>),
     Preview(Box<(IslandSettings, IslandSettings)>),
@@ -40,6 +41,9 @@ pub(super) fn put_tray_back(cards: Vec<String>) -> Write {
 
 impl FreshSettings {
     pub(super) fn before(&self, key: &str, value: Option<Value>) -> Option<Before> {
+        if crate::TurnField::from_key(key).is_some() {
+            return None;
+        }
         let known = &self.known;
         if pages::is_on_bar(key) {
             Some(Before::Bar(known.island.bar_items.clone()))
@@ -89,7 +93,7 @@ impl FreshSettings {
         let write: Write = match before {
             Before::Value(value) if spec::parts(key).is_some_and(|(plugin, _)| pages::plugin_of(&self.at) == Some(plugin)) => return self.return_plugin(key, value, window, cx),
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
-            Before::Table(_) | Before::Field(_) | Before::Beside(_) | Before::Gesture(_) => return false,
+            Before::Table(_) | Before::Field(_) | Before::Beside(_) | Before::Gesture(_) | Before::Turn(_) => return false,
             Before::Market { beta_of, on } => {
                 let shop = Arc::make_mut(&mut known.facts).shop.as_mut();
                 match &beta_of {
