@@ -6,7 +6,7 @@
 
 - [Node](https://nodejs.org) 22.12 或更新。
 - [Rust](https://rustup.rs)，只用来装命令行。写插件本身用不到。
-- 装好的 [Fuyu Next](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)，并且开着。
+- 装好的 [Fuyu Next](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)，并且开着。
 
 装命令行：
 

@@ -78,7 +78,7 @@
   </p>
 </div>
 
-> **另有純 Rust 的 Fuyu Next**（可與 Fuyu 並存，功能都是外掛，目前還不多，陸續上架）：[下載與說明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
+> **另有純 Rust 的 Fuyu Next**（可與 Fuyu 並存，功能都是外掛，目前還不多，陸續上架）：[下載與說明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)
 
 ## 這是什麼
 
@@ -169,7 +169,7 @@
 | | 實測 |
 |---|---|
 | CPU | 約佔單核心的 **10%**（20 核心電腦上約佔總量的 0.5%） |
-| 記憶體 | 浮嶼本身約 **16 MB** |
+| 記憶體 | Windows 約 **430 MB**，Mac 約 **410 MB**，主程式、網頁程序和外掛引擎都算在內 |
 | Agent 頁每秒重新整理一次工作階段清單 | 單核心的 **0.1%** |
 
 量測方法和數據請見 [idle-usage.md](../investigations/performance/idle-usage.md)。

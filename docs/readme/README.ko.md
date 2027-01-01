@@ -78,7 +78,7 @@
   </p>
 </div>
 
-> **순수 Rust로 다시 만든 Fuyu Next도 있습니다**(Fuyu와 함께 설치할 수 있습니다. 모든 기능은 플러그인이며, 아직 수는 적지만 계속 추가됩니다): [다운로드 및 안내](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
+> **순수 Rust로 다시 만든 Fuyu Next도 있습니다**(Fuyu와 함께 설치할 수 있습니다. 모든 기능은 플러그인이며, 아직 수는 적지만 계속 추가됩니다): [다운로드 및 안내](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)
 
 ## 무엇인가요
 
@@ -169,7 +169,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 | | 실측 |
 |---|---|
 | CPU | 코어 하나의 약 **10%**(20코어 컴퓨터 전체 기준 약 0.5%) |
-| 메모리 | Fuyu 자체 약 **16 MB** |
+| 메모리 | Windows 약 **430 MB**, Mac 약 **410 MB**(본체, 웹 프로세스, 플러그인 엔진 모두 포함) |
 | 에이전트 페이지가 1초마다 세션 목록을 새로 고칠 때 | 코어 하나의 **0.1%** |
 
 측정 방법과 데이터는 [idle-usage.md](../investigations/performance/idle-usage.md)(중국어)를 참고하세요.

@@ -5,7 +5,7 @@ last_reviewed: 2027-01-01
 
 # 接入 NSH：插件的原生页面窗口
 
-> 用户 2026-12-31 改了决定：NSH 要加入。这份是方案和进度。[三件事](#已经定的)用户当天都按推荐定了，[五道关](#五道关的结果)也过了。**四步都已写，两台机器都试过。小程序还没公开发布，所以现在只有开发版能用**，见[做到哪了](#做到哪了)。只讲 Fuyu Next（`src/fuyu/`）。内存、按键、输入法的实测在 [nsh-window-spike](../../investigations/performance/nsh-window-spike.md)，三层怎么分在 [plugin-ui-layers](plugin-ui-layers.md)。
+> 用户 2026-12-31 改了决定：NSH 要加入。这份是方案和进度。[三件事](#已经定的)用户当天都按推荐定了，[五道关](#五道关的结果)也过了。**四步都已写，小程序 0.1.0 在 2027-01-01 公开，Fuyu Next 0.1.5 起能用，还在试用**，见[做到哪了](#做到哪了)。只讲 Fuyu Next（`src/fuyu/`）。内存、按键、输入法的实测在 [nsh-window-spike](../../investigations/performance/nsh-window-spike.md)，三层怎么分在 [plugin-ui-layers](plugin-ui-layers.md)。
 
 ## 一页结论
 
@@ -142,7 +142,7 @@ NSH 从 0.7 到 0.12 只用了五周。写第 4 步时查到，它[从 0.9 起�
 | 0 | 五道关 | 已过，结果在上面 | 没进仓库 |
 | 1 | 搬代码；`fuyu-page` 小程序；主程序能开、能收发消息、能关 | 已写。开发版里有一份单独的原生便签板样例 | 约 1,100 行 |
 | 2 | 系统沙箱、大小位置、外观、崩溃、换两套界面、读屏 | 已写。用起来和网页窗口一样完整 | 约 700 行 |
-| 3 | 下载、校验、退回、删除；小程序的打包和发版流水线 | 已写。第一次点开就自己下好；还没公开发布 | 约 1,800 行，含脚本和测试 |
+| 3 | 下载、校验、退回、删除；小程序的打包和发版流水线 | 已写，2027-01-01 公开。第一次点开就自己下好 | 约 1,800 行，含脚本和测试 |
 | 4 | `fuyu plugin build` 和 `check`、开发包小模块、开发指南、市场标注「有原生页面」和实测内存 | 已写。作者照文档能写出来 | 约 600 行，含测试 |
 
 - 第一次发 `next-page-v…` 是公开发布，要用户点头。发之前正式版不露出这个功能，清单写了 `native_page` 也当没写。
@@ -150,7 +150,7 @@ NSH 从 0.7 到 0.12 只用了五周。写第 4 步时查到，它[从 0.9 起�
 
 ## 做到哪了
 
-**第 1 步**（2026-12-31）。用 `pnpm dev:next --page` 起开发版，清单里的 `native_page` 才生效；正式版和不带这个参数时，照旧画插件自己的界面。样例在 `src/fuyu/sdk/node/examples/native-page/`，带两套界面，在插件详情里打开「用原生页面」才换。
+**第 1 步**（2026-12-31）。用 `pnpm dev:next --page` 起开发版，清单里的 `native_page` 才生效；当时正式版和不带这个参数时，照旧画插件自己的界面。样例在 `src/fuyu/sdk/node/examples/native-page/`，带两套界面，在插件详情里打开「用原生页面」才换。
 
 Mac 上用隔离开的开发版试过，插件是一个临时写的 Rust 插件，页面用的就是样例那份脚本：
 
@@ -223,6 +223,12 @@ Mac 上用隔离开的开发版试过，插件是一个临时写的 Rust 插件�
 - 顺手修了一处：`fuyu plugin pack` 原来不收任何 `.js`，网页窗口的插件也打不成安装包。现在页面文件夹里的收，别处的照旧拦。
 - Node 插件检查类型用自己装的 TypeScript；Rust 插件没有，NSH 第一次会从 npm 下一份，约 10 MB。
 - **没试的**：在 Mac 上跑打包命令；Windows 上打开第 4 步打的包；选了原生页面以后版本才变得对不上；新写的测试没跑，等 CI。
+
+**公开发布**（2027-01-01）。[next-page-v0.1.0](https://github.com/TixXin/fuyu/releases/tag/next-page-v0.1.0) 由 GitHub 上的流水线编出来，从合并提交 `9f59f5f727` 编：
+
+- 从 GitHub 重新下了两个包，大小和 SHA-256 都和清单一致。Mac 的程序签名有效，已公证。Mac 的包从四条加速线路也都下完，校验码一样。
+- Mac 上用带这份清单的开发版，不设 `FUYU_NEXT_PAGE`，它自己下载、校验、打开页面，约 8 秒；第二次 1.7 秒，不再下载。
+- **没试的**：Windows 上由浮屿自己从公网下载；用 0.1.5 的正式安装包打开页面。
 
 **代码在哪**：打包是 `src/fuyu/sdk/cli/src/native_page.rs`，页面用的小模块是 `src/fuyu/sdk/node/examples/native-page/page/fuyu.ts`，样例和打包命令用的是同一份。下载是 `src/fuyu/app/market/src/page.rs` 和 `program/`，主程序用它的那层是 `src/fuyu/app/fuyu/src/page_program/`，下载中的画面是 `popups/native/fetch.rs`。小程序是 `src/fuyu/page/`，开窗那头是 `src/fuyu/app/fuyu/src/plugins/popups/native.rs` 和旁边的 `native/`（`swap.rs` 管互换和崩溃提示，`win.rs` 管 Windows 沙箱，Mac 沙箱在小程序的 `mac.rs` 里），清单检查和网页窗口同在 `src/fuyu/sdk/api/src/page.rs`。
 

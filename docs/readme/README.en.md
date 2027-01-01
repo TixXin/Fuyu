@@ -87,10 +87,10 @@
 | Good for | Everyday use with everything included | A native app with only the features you pick |
 | Features | The full set, ready to use, plus the plugin market | Every feature is a plugin you choose; AI sessions and terminals came first, with more on the way |
 | Interface | A web page (Tauri 2 + React) | Drawn natively (GPUI) |
-| Memory | Uses more, for its web processes | Uses less, usually without web processes |
+| Memory while closed | About 430 MB on Windows, 410 MB on a Mac, mostly web processes | About 93 MB on Windows, 78 MB on a Mac, usually without web processes |
 | Writing plugins | React, see the [plugin docs](../plugins/README.md) | Rust or Node, see the [plugin docs](../plugins/next/README.md); the two don't share plugins |
 | Phone app | Pairs with it | Not yet |
-| Download | [Latest release](https://github.com/TixXin/fuyu/releases/latest) | [Windows installer](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-setup.exe) · [portable](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_aarch64.dmg) ([release notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)) |
+| Download | [Latest release](https://github.com/TixXin/fuyu/releases/latest) | [Windows installer](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_x64-setup.exe) · [portable](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_aarch64.dmg) ([release notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)) |
 
 Both can be installed side by side; each keeps its own app, data and updates. With both running you will see two islands. The rest of this page is about Fuyu.
 
@@ -183,7 +183,7 @@ Collapsed and idle with no music playing (default settings, no third-party plugi
 | | Measured |
 |---|---|
 | CPU | About **10%** of one core (about 0.5% of a 20-core machine in total) |
-| Memory | About **16 MB** for Fuyu itself |
+| Memory | About **430 MB** on Windows and **410 MB** on a Mac, counting the app, its web processes and the plugin engine |
 | The Agent page reading the session list once a second | **0.1%** of one core |
 
 How it was measured, with the numbers: [idle-usage.md](../investigations/performance/idle-usage.md) (in Chinese).

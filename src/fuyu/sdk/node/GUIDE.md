@@ -789,7 +789,7 @@ A normal window can show an HTML page from your package. Set `page` on the point
 
 要自己的布局和交互，又不想为一个浏览器付内存，就用原生页面：用 TSX 写，由 [NSH](https://nsh.dev) 换成系统控件画。普通的列表页开着时，Mac 约多占 27 MB，Windows 约 69 MB，是网页窗口的一半左右。**用得上现成网页库就选网页，其余选原生页面。**
 
-**还在试用**：只有官方插件和用开发者模式加载的插件能用，从市场或文件装的照旧画 `view`，所以两套界面都要给。带着页面小程序的 Fuyu Next 还没发布，现在只能在浮屿仓库里用 `pnpm dev:next --page` 看效果。
+**还在试用**：只有官方插件和用开发者模式加载的插件能用，从市场或文件装的照旧画 `view`，所以两套界面都要给。Fuyu Next 0.1.5 起支持：在「设置 → 更多 → 开发者」打开「开发者模式」，再用 `fuyu plugin dev` 加载插件就能看到。用户第一次打开页面时，浮屿会下载一个小程序，Mac 约 8 MB，Windows 约 13 MB，只下这一次。
 
 ##### 准备
 
@@ -825,6 +825,7 @@ $env:NSH_VERSION='v0.12.0'; irm https://nsh.dev/install.ps1 | iex
 |---|---|
 | `native_page` | TSX 源码的路径，单独放一个文件夹。不能和 `page` 一起写 |
 | `page_by_choice` | 写 `true` 就带两套界面：默认画你的 `view`，用户在插件设置里打开「用原生页面」才换 |
+| `min_fuyu` | 写 `"0.1.5"`。更早的版本不认识 `native_page`，会照旧画你的 `view` |
 
 ##### 写页面
 
@@ -901,7 +902,7 @@ NSH 保证旧页面在新版上照常跑，所以浮屿升级后一般不用重�
 
 完整例子见 [native-page](examples/native-page/README.md)。
 
-A normal window can show a page written in TSX and drawn with system controls by [NSH](https://nsh.dev), at about half the memory of a web page. Install the `nsh` command, version 0.12.0, point `native_page` at the source, and `fuyu plugin build` checks and packages it. Talk with `fuyu.send` and `fuyu.on` from the generated `page/fuyu.ts`, and use classes such as `bg-card` for colors. It is on trial: only official plugins and ones loaded in developer mode get it, others draw their `view`.
+A normal window can show a page written in TSX and drawn with system controls by [NSH](https://nsh.dev), at about half the memory of a web page. Install the `nsh` command, version 0.12.0, point `native_page` at the source, and `fuyu plugin build` checks and packages it. Talk with `fuyu.send` and `fuyu.on` from the generated `page/fuyu.ts`, and use classes such as `bg-card` for colors. Fuyu Next has it from 0.1.5, on trial: only official plugins and ones loaded in developer mode get it, others draw their `view`.
 
 #### 不让截屏、录屏和投屏拍到
 

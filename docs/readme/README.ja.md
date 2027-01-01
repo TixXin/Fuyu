@@ -79,7 +79,7 @@
   </p>
 </div>
 
-> **Rust だけで書き直した Fuyu Next もあります**（Fuyu と併用できます。機能はすべてプラグインで、まだ数は少なく、順次追加します）：[ダウンロードと説明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
+> **Rust だけで書き直した Fuyu Next もあります**（Fuyu と併用できます。機能はすべてプラグインで、まだ数は少なく、順次追加します）：[ダウンロードと説明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)
 
 ## これは何？
 
@@ -170,7 +170,7 @@ Fuyu（浮屿）は、軽量でフチのない、常に最前面に表示され�
 | | 実測値 |
 |---|---|
 | CPU | 1 コアの約 **10%**（20 コアの PC では全体の約 0.5%） |
-| メモリ | Fuyu 本体で約 **16 MB** |
+| メモリ | Windows で約 **430 MB**、Mac で約 **410 MB**（本体、Web プロセス、プラグインエンジンの合計） |
 | エージェントページが毎秒セッション一覧を更新 | 1 コアの **0.1%** |
 
 測定方法とデータは [idle-usage.md](../investigations/performance/idle-usage.md)（中国語）をご覧ください。

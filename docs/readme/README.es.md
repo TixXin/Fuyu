@@ -79,7 +79,7 @@
   </p>
 </div>
 
-> **También está Fuyu Next, reescrito en Rust puro** (convive con Fuyu; cada función es un plugin, por ahora hay pocos y llegarán más): [descarga y notas](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
+> **También está Fuyu Next, reescrito en Rust puro** (convive con Fuyu; cada función es un plugin, por ahora hay pocos y llegarán más): [descarga y notas](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)
 
 ## ¿Qué es esto?
 
@@ -170,7 +170,7 @@ Recogida, en reposo y sin música (configuración predeterminada, sin plugins de
 | | Medido |
 |---|---|
 | CPU | Cerca del **10%** de un núcleo (cerca del 0.5% del total en un equipo de 20 núcleos) |
-| Memoria | Cerca de **16 MB** para Fuyu en sí |
+| Memoria | Cerca de **430 MB** en Windows y **410 MB** en Mac, con los procesos web y el motor de plugins incluidos |
 | La página de Agentes actualizando la lista de sesiones cada segundo | **0.1%** de un núcleo |
 
 Cómo se midió y los datos completos: [idle-usage.md](../investigations/performance/idle-usage.md) (en chino).

@@ -85,10 +85,10 @@
 | 适合 | 日常使用，要全套功能 | 喜欢原生，想自己挑功能 |
 | 功能 | 最全，装好就能用，另有插件市场 | 都是插件，按需装；第一批是 AI 会话和终端，其余陆续上架 |
 | 界面 | 用网页画（Tauri 2 + React） | 原生绘制（GPUI） |
-| 内存 | 带着网页进程，占得多 | 平时没有网页进程，占得少 |
+| 收起时的内存 | Windows 约 430 MB，Mac 约 410 MB，大头是网页进程 | Windows 约 93 MB，Mac 约 78 MB，平时没有网页进程 |
 | 写插件 | React，见[插件文档](docs/plugins/README.md) | Rust 或 Node，见[插件文档](docs/plugins/next/README.md)；两边的插件不通用 |
 | 手机 App | 可以配对 | 暂时不支持 |
-| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)） |
+| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)） |
 
 两个版本可以同时装，程序、数据和自动更新各管各的。同时开着时屏幕顶上会有两座岛。本页其余内容说的是 Fuyu。
 
@@ -181,7 +181,7 @@
 | | 实测 |
 |---|---|
 | CPU | 约占单核的 **10%**（20 核电脑上约占总量的 0.5%） |
-| 内存 | 浮屿本身约 **16 MB** |
+| 内存 | Windows 约 **430 MB**，Mac 约 **410 MB**，主程序、网页进程和插件引擎都算上 |
 | Agent 页每秒刷新一次会话列表 | 单核的 **0.1%** |
 
 测量方法和数据见 [idle-usage.md](docs/investigations/performance/idle-usage.md)。
