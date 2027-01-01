@@ -298,10 +298,13 @@ fn the_list_starts_at_its_top_each_time_the_page_opens() {
 fn a_command_is_told_by_what_it_does() {
     let mut world = World::new();
     let said = [
-        ("Bash cd /Users/u/work/Fuyu; (cd src/app; wc -l a.rs)", "运行命令 · wc -l a.rs)"),
-        ("Bash S=/tmp/x; git status --short | head", "运行命令 · git status --short"),
+        ("Bash cd /Users/u/work/Fuyu; (cd src/app; wc -l a.rs)", "运行命令 · wc a.rs)"),
+        ("Bash S=/tmp/x; git status --short | head", "运行命令 · git status"),
         ("Bash FOO=1 node a.mjs && echo", "运行命令 · node a.mjs"),
-        ("Bash python3 - <<'E'; import re", "运行命令 · python3 -"),
+        ("Bash python3 - <<'E'; import re", "运行命令 · python3"),
+        ("Bash grep -n \"a b\\|c\" -A3 src/app/start.rs", "运行命令 · grep start.rs"),
+        ("Bash node scripts/mq/mq.mjs bring", "运行命令 · node mq.mjs bring"),
+        ("Bash Look at the other views, then go back", "运行命令 · Look at the other views, then go back"),
         ("Bash 看提交记录", "运行命令 · 看提交记录"),
     ];
     let rows = said.iter().enumerate().map(|(at, (detail, _))| session("claudeCode", &format!("s{at}"), Status::Working, NOW).with_detail((*detail).into()));
@@ -342,4 +345,48 @@ fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() 
     assert!(page.contains("Opus 5.6 · high") && page.contains("27%") && page.contains("21 tok/s") && !page.contains("267K"), "{page}");
     assert!(page.contains("assets/agents/claudeCode.png") && !page.contains("\"app\""), "{page}");
     assert!(!page.contains("3 个会话") && page.contains("1 等你") && page.contains("1 已完成"), "{page}");
+}
+
+#[test]
+fn the_finished_follow_each_other_by_time_whether_seen_or_not() {
+    let mut world = world(&[("new", Status::Done), ("middle", Status::Done), ("old", Status::Done)]);
+    world.act_on_row(&Act::Page(PageAct::MenuSeen), "claudeCode/new");
+    assert_eq!(row_ids(&mut world), ["claudeCode/new", "claudeCode/middle", "claudeCode/old"]);
+}
+
+#[test]
+fn finished_helpers_are_told_in_one_line_and_running_ones_each_on_theirs() {
+    let mut world = World::new();
+    let top = session("claudeCode", "top", Status::Working, NOW);
+    let over = |id: &str, title: &str| helper(id, "top", Status::Done).with_title(title.into()).with_detail("Bash 查一下".into());
+    world.put(CLAUDE, vec![top, over("a", "核对数据"), over("b", "核对文件"), over("c", "核对文件"), helper("d", "top", Status::Working).with_title("复核".into())]);
+    world.show(true);
+    let page = world.page();
+    assert!(page.contains("3 个已做完  核对数据、核对文件\"") && page.contains("复核"), "{page}");
+    assert!(!page.contains("查一下") && !page.contains("circle-off"), "{page}");
+}
+
+#[test]
+fn the_pace_shows_only_while_it_works() {
+    let mut world = World::new();
+    let made = |id: &str, status: Status| session("claudeCode", id, status, NOW).with_speed(21).with_context_used(10).with_context_window(100);
+    world.put(CLAUDE, vec![made("asks", Status::Waiting)]);
+    world.show(true);
+    assert!(!world.page().contains("tok/s") && world.page().contains("10%"));
+    world.put(CLAUDE, vec![made("asks", Status::Working)]);
+    assert!(world.page().contains("21 tok/s"));
+}
+
+#[test]
+fn one_project_needs_no_view_by_project_and_the_compact_view_has_no_cards() {
+    let mut world = World::new();
+    let made = |id: &str, folder: &str| session("claudeCode", id, Status::Working, NOW).with_folder(folder.into());
+    world.put(CLAUDE, vec![made("a", "E:/work/app"), made("b", "E:/work/app")]);
+    world.show(true);
+    assert!(!world.page().contains("按项目"));
+    page_act(&mut world, PageAct::SetView(ViewMode::Minimal));
+    let tree = world.tree(Surface::page("main"));
+    assert!(maps(&tree).iter().filter(|one| one.get("lead").is_some()).all(|one| one.get("card").is_none()), "{tree}");
+    world.put(CLAUDE, vec![made("a", "E:/work/app"), made("b", "E:/work/other")]);
+    assert!(world.page().contains("按项目"));
 }

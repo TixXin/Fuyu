@@ -211,6 +211,7 @@ pub struct Arranged {
     pub total_listed: usize,
     pub hidden_finished: usize,
     pub names_folder: bool,
+    pub projects: usize,
 }
 
 pub fn one_line(raw: &str, most: usize) -> String {
@@ -240,12 +241,10 @@ pub(crate) fn status_rank(session: &Session) -> u8 {
         2
     } else if is_running(session) {
         3
-    } else if session.unseen && !session.ended {
-        4
     } else if !session.ended {
-        5
+        4
     } else {
-        6
+        5
     }
 }
 
@@ -478,6 +477,8 @@ pub fn arrange(
 
     let (rows, groups) = if store.view == ViewMode::Projects { group_by_projects(filtered, env) } else { (filtered, Vec::new()) };
 
+    let projects = rows.iter().enumerate().filter(|(at, row)| rows[..*at].iter().all(|known| known.folder != row.folder)).count();
+    let groups = if projects > 1 { groups } else { Vec::new() };
     let names_folder = groups.is_empty() && rows.iter().any(|row| row.folder != rows[0].folder);
 
     Arranged {
@@ -487,6 +488,7 @@ pub fn arrange(
         total_listed,
         hidden_finished,
         names_folder,
+        projects,
     }
 }
 
