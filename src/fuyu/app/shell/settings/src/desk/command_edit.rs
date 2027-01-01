@@ -8,6 +8,7 @@ use KeyError::{Busy, Conflict, Unavailable};
 use super::{Desk, named, plugin_switch};
 use crate::{Card, Command, FreshFacts, NotFree, PluginSwitches, island_keys};
 
+mod receipt;
 #[cfg(test)]
 mod tests;
 
@@ -18,10 +19,17 @@ enum Origin {
     Blocked(KeyError),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct CommandKey {
     row: Command,
     origin: Origin,
+    written_from: Option<KeySnapshot>,
+}
+
+impl PartialEq for CommandKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.origin == other.origin && self.row == other.row
+    }
 }
 
 impl CommandKey {
@@ -51,7 +59,7 @@ impl CommandKey {
             key.held_by(),
             refused,
         );
-        Self { row, origin: Origin::Plugin(owner.clone(), key.clone()) }
+        Self { row, origin: Origin::Plugin(owner.clone(), key.clone()), written_from: None }
     }
 }
 
@@ -67,7 +75,10 @@ pub struct CommandKeys {
 impl CommandKeys {
     pub(crate) fn read_only(commands: &[Command]) -> Self {
         let rows = commands.iter().cloned()
-            .map(|row| CommandKey { row, origin: Origin::Blocked(Unavailable) })
+            .map(|row| {
+                let origin = if row.plugin == island_keys::OWNER { Origin::Builtin } else { Origin::Blocked(Unavailable) };
+                CommandKey { row, origin, written_from: None }
+            })
             .collect();
         Self { rows, owners: None }
     }
@@ -181,7 +192,7 @@ fn pair(
             island_keys::OWNER => Origin::Builtin,
             plugin => Origin::Blocked(owner(&owners, plugin).err().unwrap_or(Unavailable)),
         };
-        CommandKey { row: row.clone(), origin }
+        CommandKey { row: row.clone(), origin, written_from: None }
     }).collect();
     CommandKeys { rows, owners: Some(owners) }
 }
