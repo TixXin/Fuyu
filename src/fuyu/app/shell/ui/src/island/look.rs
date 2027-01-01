@@ -249,6 +249,7 @@ impl Render for Island {
             self.watch_window_edge(window, cx);
         }
         self.turn_to_card(window, cx);
+        self.observe_card_input(window, cx);
         let theme = Self::theme(cx);
         let (frame, card, more) = self.frame(window, cx);
         self.report_glance(cx);

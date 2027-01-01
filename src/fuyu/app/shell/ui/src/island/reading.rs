@@ -13,6 +13,7 @@ use super::{Island, now};
 use crate::{CardKeyTarget, banner::{AnswerKey, AnswerSlot, CardScroll}};
 
 mod keys;
+mod layer;
 mod press;
 mod tail;
 use keys::Published;
@@ -29,6 +30,7 @@ pub(super) struct Shown {
     tail: Tail,
     page_step: f64,
     published: Published,
+    layer: layer::CardInput,
     shown_at: Option<Instant>,
     read_at: Option<Instant>,
     ignore_through: Option<Instant>,
@@ -182,6 +184,9 @@ impl Island {
             return false;
         }
         let slot = AnswerSlot::new(banner, self.shown.scroll.serial, index, button);
+        if self.observe_card_input(window, cx) {
+            return false;
+        }
         self.press_card_button(slot, Some(pressed_at), window, cx)
     }
 
