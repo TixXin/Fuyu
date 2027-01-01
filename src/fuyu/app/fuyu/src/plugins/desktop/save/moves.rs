@@ -1,12 +1,12 @@
 mod commit;
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::{Arc, Weak}};
 
 use app_kernel::{Kernel, PluginState, PluginStates};
 use app_shell_core::desktop::{MOST, cards::Card, frame::Frame, ground::Home, settings::Saved};
 use app_shell_settings::Source;
 
-use super::{configuration::{installed, same_card, same_config, unique}, drag::Origin};
+use super::{configuration::{Instances, installed, same_card, same_config, unique}, drag::Origin};
 
 #[derive(PartialEq)]
 struct Geometry(Home, Frame);
@@ -29,7 +29,7 @@ impl Geometry {
 enum Owner {
     Drag(Origin),
     Rejected,
-    Observed(PluginState),
+    Observed(PluginState, Weak<Kernel>, Weak<()>),
 }
 
 struct Move {
@@ -40,15 +40,16 @@ struct Move {
 
 impl Move {
     fn dragged(&self) -> bool {
-        !matches!(self.owner, Owner::Observed(_))
+        !matches!(self.owner, Owner::Observed(..))
     }
 
     fn still_owned(&self, kernel: &Kernel, states: &PluginStates, card: &Card) -> bool {
         match &self.owner {
             Owner::Drag(origin) => origin.permits(kernel, states, card),
             Owner::Rejected => false,
-            Owner::Observed(owner) => installed(states, card).is_some_and(|now| {
-                owner.same_package(now) == Some(true)
+            Owner::Observed(owner, original, instance) => installed(states, card).is_some_and(|now| {
+                std::ptr::eq(original.as_ptr(), kernel) && instance.strong_count() != 0
+                    && owner.same_package(now) == Some(true)
                     && owner.runtime == now.runtime && owner.since == now.since
             }),
         }
@@ -63,23 +64,22 @@ pub(super) fn continuing(before: &Card, now: &Card) -> bool {
 }
 
 impl Moves {
-    pub(super) fn land(&mut self, id: &str, from: (Home, Frame), to: (Home, Frame), origin: Origin) {
+    pub(super) fn land(
+        &mut self,
+        id: &str,
+        from: (Home, Frame),
+        to: (Home, Frame),
+        origin: Origin,
+        awaiting_layout: bool,
+    ) {
         let mut before = Geometry(from.0, from.1);
         let after = Geometry(to.0, to.1);
         if let Some(prior) = self.0.remove(id) && prior.after == before {
             before = prior.before;
         }
-        if before != after {
+        if before != after || awaiting_layout {
             self.0.insert(id.to_owned(), Move { before, after, owner: Owner::Drag(origin) });
         }
-    }
-
-    pub(super) fn take_layout(&mut self, recovered: bool) -> Self {
-        let mut pending = std::mem::take(self);
-        if !recovered {
-            pending.0.retain(|_, movement| movement.dragged());
-        }
-        pending
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -98,7 +98,7 @@ impl Moves {
         previous: &Saved,
         visible: &Saved,
         source: &dyn Source,
-        kernel: Option<&Kernel>,
+        owners: Option<(&Arc<Kernel>, &Instances)>,
         track_recovery: bool,
     ) {
         let track = track_recovery && !confirmed.settings.locked && !previous.settings.locked
@@ -139,7 +139,8 @@ impl Moves {
             {
                 continue;
             }
-            let Some(kernel) = kernel else { continue };
+            let Some((kernel, instances)) = owners else { continue };
+            let Some(instance) = instances.bind(id) else { continue };
             let current = states.get_or_insert_with(|| kernel.plugin_states());
             let (raw, trouble) = snapshot.get_or_insert_with(|| source.desktop_before_cleanup());
             let Some(owner) = installed(current, base) else { continue };
@@ -154,7 +155,8 @@ impl Moves {
                 _ => continue,
             };
             if !start.matches(after) {
-                self.0.insert(id.clone(), Move { before: start, after: Geometry::of(after), owner: Owner::Observed(owner.clone()) });
+                let owner = Owner::Observed(owner.clone(), Arc::downgrade(kernel), instance);
+                self.0.insert(id.clone(), Move { before: start, after: Geometry::of(after), owner });
             }
         }
     }

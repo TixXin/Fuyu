@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     path::PathBuf,
     sync::{Mutex, Weak, atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst}, mpsc},
     time::Duration,
@@ -41,6 +42,34 @@ struct Store {
     fail_layout: AtomicBool,
 }
 
+impl Store {
+    fn layout<T>(
+        &self,
+        original: &Saved,
+        proposed: &Saved,
+        write: impl FnOnce() -> Result<(DesktopSave, T), String>,
+    ) -> Result<(DesktopSave, T), String> {
+        for card in &proposed.cards.items {
+            if let Some(old) = original.cards.get(&card.id) {
+                assert_eq!((&card.settings, card.revision), (&old.settings, old.revision));
+            } else {
+                assert!(card.settings.is_empty() && card.revision == 0);
+            }
+        }
+        if let Some(entered) = fake::lock(&self.entered).take() {
+            entered.send((original.clone(), proposed.clone())).unwrap();
+        }
+        let result = if self.fail_layout.swap(false, SeqCst) {
+            Err("disk full".into())
+        } else {
+            write()
+        };
+        let receipt = result.as_ref().map(|(saved, _)| *saved).map_err(Clone::clone);
+        fake::lock(&self.calls).push((Call::Layout, receipt));
+        result
+    }
+}
+
 impl Source for Store {
     fn desktop(&self) -> (Saved, Option<String>) {
         let read = self.reads.fetch_add(1, SeqCst);
@@ -58,20 +87,17 @@ impl Source for Store {
     }
 
     fn set_desktop_from(&self, original: &Saved, proposed: &Saved) -> Result<DesktopSave, String> {
-        for card in &proposed.cards.items {
-            if let Some(old) = original.cards.get(&card.id) {
-                assert_eq!((&card.settings, card.revision), (&old.settings, old.revision));
-            } else {
-                assert!(card.settings.is_empty() && card.revision == 0);
-            }
-        }
-        let result = if self.fail_layout.swap(false, SeqCst) {
-            Err("disk full".into())
-        } else {
-            self.desk.set_desktop_from(original, proposed)
-        };
-        fake::lock(&self.calls).push((Call::Layout, result.clone()));
-        result
+        self.layout(original, proposed, || self.desk.set_desktop_from(original, proposed).map(|saved| (saved, ())))
+            .map(|(saved, ())| saved)
+    }
+
+    fn set_desktop_moves_checked(
+        &self,
+        original: &Saved,
+        proposed: &Saved,
+        guard: &dyn Fn(&Kernel, &str, &mut dyn FnMut() -> bool) -> bool,
+    ) -> Result<(DesktopSave, BTreeSet<String>), String> {
+        self.layout(original, proposed, || self.desk.set_desktop_moves_checked(original, proposed, guard))
     }
 
     fn set_desktop_card_checked(
@@ -198,6 +224,10 @@ impl Host {
     }
 
     pub(super) fn install_widget(&self, script: &str, widget: &str) {
+        self.install_as(PLUGIN, script, widget);
+    }
+
+    fn package(&self, id: &str, script: &str, widget: &str) -> PathBuf {
         self.world.fakes.script(script, || fake::plain(&[], |message, out| {
             if let Inbound::Command { id, input: Some(input), .. } = message {
                 let (instance, expected_revision, name): (String, u64, String) = serde_json::from_value(input.clone()).unwrap();
@@ -212,16 +242,32 @@ impl Host {
         }));
         let manifest = format!(r#"runtime = "{}"
 points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "城市", en = "City" }} }}]"#, self.kind.as_str());
-        let folder = self.world.package(PLUGIN, "1.0.0", script, &manifest);
+        let folder = self.world.package(id, "1.0.0", script, &manifest);
         if self.kind == Node {
             std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
         }
+        folder
+    }
+
+    pub(super) fn install_as(&self, id: &str, script: &str, widget: &str) {
+        let folder = self.package(id, script, widget);
         self.runtime.block_on(self.world.kernel.install(folder, false, Patience::User)).unwrap();
+        self.runtime.block_on(self.world.up(id));
+    }
+
+    pub(super) fn failed_trial(&self) {
+        let folder = self.package(PLUGIN, "trial", "clock");
+        fake::lock(&self.world.fakes.refuse).push(app_kernel::Refusal::Failed("trial".into()));
+        assert!(self.runtime.block_on(self.world.kernel.install(folder, false, Patience::User)).is_err());
         self.runtime.block_on(self.world.up(PLUGIN));
     }
 
     pub(super) fn owner(&self) -> PluginState {
-        let PluginRecord::Installed(owner) = self.world.kernel.plugin_states().remove(PLUGIN).unwrap() else {
+        self.owner_of(PLUGIN)
+    }
+
+    pub(super) fn owner_of(&self, id: &str) -> PluginState {
+        let PluginRecord::Installed(owner) = self.world.kernel.plugin_states().remove(id).unwrap() else {
             panic!("missing test package")
         };
         assert_eq!(owner.runtime, self.kind);
@@ -246,6 +292,10 @@ points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "城市", en =
 
     pub(super) fn busy(&self, run: impl FnOnce()) {
         self.world.kernel.try_with_installed_providers([PLUGIN].into(), run).unwrap();
+    }
+
+    pub(super) fn rebind_kernel(&self) {
+        self.store.desk.ready(Arc::new(self.world.kernel.downgrade().upgrade().unwrap()));
     }
 
     pub(super) fn patch(&self, id: u64, revision: u64, name: &str, cx: &mut App) {
@@ -282,6 +332,14 @@ points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "城市", en =
             .observe(visible, self.store.as_ref(), Some(&self.world.kernel)).unwrap();
         let (bridge, store) = (self.bridge.clone(), self.store.clone());
         move |cx| bridge.dispatch_desktop(&desktop, job, store, cx)
+    }
+
+    pub(super) fn hold_layout(&self, cx: &App) -> Job {
+        let visible = self.visible(cx);
+        let job = self.bridge.desktop.borrow_mut().as_mut().unwrap().state
+            .observe(visible, self.store.as_ref(), Some(&self.world.kernel)).unwrap();
+        assert!(matches!(job.edit, super::Edit::Layout(..)));
+        job
     }
 
     pub(super) fn hold_card(&self, cx: &mut App, submit: impl FnOnce(&mut App)) -> Job {
@@ -380,6 +438,7 @@ points = [{{ kind = "widget/v2", id = "{widget}", title = {{ zh = "城市", en =
     pub(super) fn stored(&self, calls: &[Receipt], writes: usize, expected: &Saved) {
         assert_eq!(std::mem::take(&mut *fake::lock(&self.store.calls)), calls);
         assert_eq!(self.store.writes.swap(0, SeqCst), writes);
+        assert_eq!(self.store.desk.desktop(), (expected.clone(), None));
         let again = Preferences::open(self.world.home.path().join("settings.json")).0;
         assert_eq!(Desk::new(again).desktop(), (expected.clone(), None));
     }
