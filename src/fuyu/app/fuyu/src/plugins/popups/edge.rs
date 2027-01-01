@@ -3,6 +3,9 @@ mod preference;
 mod update;
 mod work;
 
+#[cfg(test)]
+mod reveal;
+
 pub(super) use monitor::{Dock, Target};
 pub(super) use preference::Declaration;
 
@@ -95,7 +98,7 @@ impl Plan {
             if self.auto_hide || self.resizable {
                 let check = owner(Arc::clone(&kernel), host.at.clone(), dock.declared.clone());
                 if self.auto_hide {
-                    popup = popup.auto_hide_edge(check.clone());
+                    popup = popup.auto_hide_edge(check.clone()).share_edge_reveal(&bridge.edge_reveals);
                 }
                 if self.resizable {
                     popup = popup.resizable_edge(check);
