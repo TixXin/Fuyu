@@ -4,6 +4,7 @@ mod form;
 mod input;
 mod list;
 mod menu;
+mod row_drafts;
 mod table;
 mod timeline;
 mod toast;
@@ -30,6 +31,7 @@ use viewer::{ViewerKept, ViewerKey};
 pub(crate) struct Kept {
     chats: HashMap<String, chat::ChatKept>,
     page_ids: HashSet<String>,
+    row_drafts: row_drafts::RowDrafts,
     pub inputs: HashMap<String, InputKept>,
     pub forms: HashMap<FormKey, FormKept>,
     pub lists: HashMap<String, ListKept>,
@@ -139,7 +141,7 @@ impl Page {
                 Found::Menu => has_menus = true,
                 Found::Input(input) => {
                     inputs.insert(input.key.clone());
-                    self.keep_input(input, at, new, window, cx);
+                    self.keep_input(input, at, new.then_some(renew), window, cx);
                 }
                 Found::Form(form, _) => {
                     let ordinal = counted.entry((row.clone(), form.on.0.clone())).or_default();
@@ -177,7 +179,7 @@ impl Page {
         }
         self.kept.chats.retain(|key, _| chats.contains(key));
         self.keep_toasts(&toasts, cx);
-        self.kept.inputs.retain(|key, _| inputs.contains(key));
+        self.release_inputs(renew, &inputs, cx);
         self.feed_lists(cx);
         self.shared.typed.borrow_mut().retain(|one| forms.contains(&one.form));
         self.kept.areas.retain(|key, _| areas.contains(key));

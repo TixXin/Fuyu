@@ -292,6 +292,14 @@ impl ListKept {
         self.positions.get(id).copied().filter(|place| self.fresh.contains(place))
     }
 
+    pub(super) fn current_slot(&self, id: &SharedString) -> Option<(u64, usize)> {
+        Some((self.revision, self.fresh_place(id)?))
+    }
+
+    pub(super) fn awaiting(&self, id: &SharedString, revision: u64) -> bool {
+        self.revision == revision && self.fresh.len() < self.spec.total && !self.positions.contains_key(id)
+    }
+
     fn invalidate_file_targets(&mut self) {
         if let Some(revision) = &mut self.ways.file_target_revision {
             *revision += 1;
@@ -352,6 +360,7 @@ impl ListKept {
 
 impl Page {
     pub(crate) fn keep_lists(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.kept.row_drafts.clear();
         let top = At::top(&self.shared);
         let tree = self.tree.clone();
         let mut lists = Vec::new();
@@ -499,6 +508,7 @@ impl Page {
         let Some(kept) = self.kept.lists.get_mut(list) else {
             return false;
         };
+        self.kept.row_drafts.forget(list);
         kept.stale();
         kept.arm(&At::top(&self.shared), cx);
         kept.entity.respec(kept.spec.clone(), kept.cells, &kept.ratios, cx);

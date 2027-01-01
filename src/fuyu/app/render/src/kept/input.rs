@@ -5,11 +5,13 @@ use fuyu_view as view;
 use gpui::{AppContext, Context, Entity, IntoElement, SharedString, Subscription, Window, div};
 use serde_json::Value;
 
+use super::{Renew, row_drafts::RowSlot};
 use crate::{at::{At, Shared}, draw, page::Page};
 
 pub(crate) struct InputKept {
     pub entity: Entity<Input>,
-    submit: view::Action,
+    pub(super) submit: view::Action,
+    pub(super) slot: Option<RowSlot>,
     _heard: [Subscription; 2],
 }
 
@@ -41,6 +43,14 @@ impl Typing {
 
     pub(crate) fn known(&self) -> &SharedString {
         self.told.as_ref().unwrap_or(&self.first)
+    }
+
+    pub(super) fn draft(&self, input: &Input, cx: &Context<Page>) -> Option<SharedString> {
+        if self.kind != view::InputKind::Text {
+            return None;
+        }
+        let settled = input.settled(cx).unwrap_or_else(|| self.now.clone());
+        (settled != *self.known()).then_some(settled)
     }
 
     fn pending(&self) -> bool {
@@ -134,35 +144,58 @@ fn spec(made: &view::Input, at: &At) -> InputSpec {
 }
 
 impl Page {
-    pub(super) fn keep_input(&mut self, made: &view::Input, at: At, new: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn keep_input(&mut self, made: &view::Input, at: At, renew: Option<&Renew>, window: &mut Window, cx: &mut Context<Self>) {
+        if renew.is_none() && self.kept.inputs.contains_key(&made.key) {
+            return;
+        }
+        if let Some((list, _)) = &at.row
+            && self.kept.lists.contains_key(list.as_ref())
+            && let Some(field) = self.shared.typing.borrow().get(&made.key)
+            && field.kind != made.kind && (field.kind == view::InputKind::Text || made.kind == view::InputKind::Text)
+        {
+            self.kept.inputs.remove(&made.key);
+        }
+        let mut given = spec(made, &at);
+        let slot = RowSlot::current(&self.kept, &at, made.kind, &given.value);
+        let restored = match renew {
+            Some(Renew::Rows(..)) => self.moving_input(made, &at, slot.as_ref(), cx),
+            _ => None,
+        };
         if let Some(kept) = self.kept.inputs.get_mut(&made.key) {
-            if new {
-                let spec = spec(made, &at);
-                kept.entity.update(cx, |input, cx| input.respec(spec, window, cx));
-                kept.submit = made.submit.clone();
-                if let Some(typing) = self.shared.typing.borrow_mut().get_mut(&made.key) {
-                    typing.on = made.on.clone();
-                    typing.send = made.send;
-                    typing.kind = made.kind;
-                    typing.row = at.row;
-                }
+            kept.entity.update(cx, |input, cx| input.respec(given, window, cx));
+            kept.submit = made.submit.clone();
+            kept.slot = slot;
+            if let Some(typing) = self.shared.typing.borrow_mut().get_mut(&made.key) {
+                typing.on = made.on.clone();
+                typing.send = made.send;
+                typing.kind = made.kind;
+                typing.row = at.row;
             }
             return;
         }
-        let given = spec(made, &at);
-        let first: SharedString = given.value.clone();
+        let mut typing = Typing::new(at.row, made.on.clone(), made.send, made.kind, given.value.clone());
+        if let Some((known, draft)) = restored {
+            typing.first = known;
+            typing.now = draft.clone();
+            given.value = draft;
+        }
         let entity = cx.new(|cx| Input::new(given, window, cx).with_autofocus(self.autofocus.clone()));
         let key = made.key.clone();
-        let heard = cx.subscribe(&entity, move |page, _, sent: &InputSent, _| page.hear_input(&key, sent));
+        let heard = cx.subscribe(&entity, move |page, input, sent: &InputSent, _| {
+            if page.kept.inputs.get(&key).is_some_and(|kept| kept.entity == input) {
+                page.hear_input(&key, sent);
+            }
+        });
         let key = made.key.clone();
         let seen = cx.observe(&entity, move |page, input, cx| {
-            if let Some(text) = input.read(cx).settled(cx) {
+            if page.kept.inputs.get(&key).is_some_and(|kept| kept.entity == input)
+                && let Some(text) = input.read(cx).settled(cx)
+            {
                 page.watch_input(&key, text);
             }
         });
-        let typing = Typing::new(at.row, made.on.clone(), made.send, made.kind, first);
         self.shared.typing.borrow_mut().insert(made.key.clone(), typing);
-        let kept = InputKept { entity, submit: made.submit.clone(), _heard: [heard, seen] };
+        let kept = InputKept { entity, submit: made.submit.clone(), slot, _heard: [heard, seen] };
         self.kept.inputs.insert(made.key.clone(), kept);
     }
 
@@ -177,9 +210,13 @@ impl Page {
     }
 
     fn hear_input(&mut self, key: &str, sent: &InputSent) {
-        let Some(submit) = self.kept.inputs.get(key).map(|kept| kept.submit.clone()) else {
+        let Some(kept) = self.kept.inputs.get(key) else { return };
+        if kept.slot.is_some() && (matches!(sent, InputSent::Text(_)) || kept.submit.is_empty())
+            && self.shared.typing.borrow().get(key).is_some_and(|field| field.on.is_empty())
+        {
             return;
-        };
+        }
+        let submit = kept.submit.clone();
         match sent {
             InputSent::Text(text) => self.hear_typed(key, text, false, &submit),
             InputSent::Entered(text) => self.hear_typed(key, text, true, &submit),
