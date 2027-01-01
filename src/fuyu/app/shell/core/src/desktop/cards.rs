@@ -1,9 +1,11 @@
-use std::collections::BTreeSet;
+mod number;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{MOST, frame::Frame, ground::Home};
 use crate::board::layout::{Maybe, Settings, zero};
+
+pub(super) const MAX_NUMBER: u64 = u64::MAX / 2;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Card {
@@ -49,23 +51,13 @@ impl Cards {
         self.items
             .retain(|card| !card.plugin.is_empty() && !card.widget.is_empty());
         self.items.truncate(MOST);
-        self.made = self.made.min(u64::MAX / 2);
-        let known = self.items.iter().filter_map(|card| card.id.parse().ok());
-        self.made = known
-            .filter(|number| *number < u64::MAX / 2)
-            .fold(self.made, u64::max);
-        let mut seen = BTreeSet::new();
+        self.repair_numbers();
         for card in &mut self.items {
             card.frame = if card.frame.is_good() {
                 card.frame.sized()
             } else {
                 Frame::default()
             };
-            if card.id.is_empty() || !seen.insert(card.id.clone()) {
-                self.made += 1;
-                card.id = self.made.to_string();
-                seen.insert(card.id.clone());
-            }
         }
         self
     }
@@ -80,14 +72,14 @@ impl Cards {
     }
 
     pub fn is_full(&self) -> bool {
-        self.items.len() >= MOST
+        self.next_number().is_none()
     }
 
     pub fn add(&mut self, plugin: &str, widget: &str, home: Home, frame: Frame) -> Option<String> {
-        if plugin.is_empty() || widget.is_empty() || self.is_full() {
+        if plugin.is_empty() || widget.is_empty() {
             return None;
         }
-        self.made += 1;
+        self.made = self.next_number()?;
         let id = self.made.to_string();
         self.items.push(Card {
             id: id.clone(),
