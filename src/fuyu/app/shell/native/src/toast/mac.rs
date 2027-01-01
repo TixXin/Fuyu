@@ -1,3 +1,5 @@
+mod press;
+
 use std::{
     collections::{HashSet, VecDeque},
     ptr::NonNull,
@@ -21,6 +23,7 @@ use objc2_user_notifications::{
     UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 
+use press::PressSource;
 use super::{
     Answer, BackendEvent, EventSink, ToastBackend, ToastButton, ToastIdentity, ToastPermission,
     text::{PreparedToast, TAG_PREFIX, category_key, decode_action_arg, encode_action_arg},
@@ -34,6 +37,7 @@ type Other = Retained<ProtocolObject<dyn UNUserNotificationCenterDelegate>>;
 
 struct DelegateIvars {
     emit: EventSink,
+    presses: PressSource,
     previous: Mutex<Option<Other>>,
 }
 
@@ -81,7 +85,8 @@ define_class!(
             response: &UNNotificationResponse,
             completion_handler: &DynBlock<dyn Fn()>,
         ) {
-            let tag = response.notification().request().identifier().to_string();
+            let request = response.notification().request();
+            let tag = request.identifier().to_string();
             let asked = sel!(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:);
             if let Some(other) = self.guest(&tag, asked) {
                 other.userNotificationCenter_didReceiveNotificationResponse_withCompletionHandler(center, response, completion_handler);
@@ -93,16 +98,23 @@ define_class!(
             if tag.is_empty() || raw == dismiss {
                 return;
             }
+            let Some(turn) = self.ivars().presses.turn(&request) else {
+                return;
+            };
             let default = unsafe { UNNotificationDefaultActionIdentifier }.to_string();
             let action = if raw == default { None } else { decode_action_arg(&raw) };
-            (self.ivars().emit)(BackendEvent::Pressed { tag, action });
+            (self.ivars().emit)(BackendEvent::Pressed { tag, turn, action });
         }
     }
 );
 
 impl ToastDelegate {
-    fn new(emit: EventSink) -> Retained<Self> {
-        let this = Self::alloc().set_ivars(DelegateIvars { emit, previous: Mutex::default() });
+    fn new(shared: &Shared) -> Retained<Self> {
+        let this = Self::alloc().set_ivars(DelegateIvars {
+            emit: Arc::clone(&shared.emit),
+            presses: shared.presses,
+            previous: Mutex::default(),
+        });
         unsafe { msg_send![super(this), init] }
     }
 
@@ -165,6 +177,7 @@ enum PendingAuth {
 struct Shared {
     pending: Mutex<PendingAuth>,
     categories: Mutex<HashSet<String>>,
+    presses: PressSource,
     emit: EventSink,
 }
 
@@ -283,7 +296,7 @@ fn post(center: &UNUserNotificationCenter, shared: &Shared, toast: &PreparedToas
     if toast.passive && available!(macos = 12.0) {
         content.setInterruptionLevel(UNNotificationInterruptionLevel::Passive);
     }
-    let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&toast.tag), &content, None);
+    let request = shared.presses.request(toast, &content);
     let (tx, rx) = mpsc::channel();
     let (tag, turn, emit) = (toast.tag.clone(), toast.turn, Arc::clone(&shared.emit));
     let handler = RcBlock::new(move |error: *mut NSError| {
@@ -413,6 +426,7 @@ impl MacBackend {
             shared: Arc::new(Shared {
                 pending: Mutex::new(PendingAuth::Idle),
                 categories: Mutex::new(HashSet::new()),
+                presses: PressSource::new(),
                 emit,
             }),
         }
@@ -422,7 +436,7 @@ impl MacBackend {
         if self.delegate.is_some() {
             return;
         }
-        let delegate = ToastDelegate::new(Arc::clone(&self.shared.emit));
+        let delegate = ToastDelegate::new(&self.shared);
         *lock(&delegate.ivars().previous) = center.delegate();
         center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         self.delegate = Some(delegate);
