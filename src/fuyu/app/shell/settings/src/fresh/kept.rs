@@ -98,7 +98,7 @@ impl Known {
     }
 
     pub(super) fn keep(&mut self, key: &str, value: &Value) -> Option<Write> {
-        if super::topics::gestures::handles(key) || super::topics::docks::handles(key)
+        if super::open_apps::List::from_key(key).is_some() || super::topics::gestures::handles(key) || super::topics::docks::handles(key)
             || super::topics::wheel::handles(key) || crate::TurnField::from_key(key).is_some()
         {
             return None;

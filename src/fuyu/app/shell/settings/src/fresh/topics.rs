@@ -7,6 +7,8 @@ pub(super) mod wheel;
 mod batch;
 mod change;
 mod sections;
+#[path = "open_apps/undo.rs"]
+mod app_undo;
 
 use std::{path::PathBuf, sync::Arc};
 use std::{collections::HashMap, time::Duration};
@@ -160,6 +162,7 @@ impl FreshSettings {
     }
 
     fn finish_write(&mut self, serial: u64, saved: bool, cx: &mut Context<Self>) {
+        if saved { self.refresh_app_lists(cx); }
         let stage = Stage::Writing(serial);
         let topics = &mut self.topics;
         if saved {
@@ -177,11 +180,14 @@ impl FreshSettings {
     }
 
     pub(super) fn tab_writing(&self) -> bool {
-        self.topics.wheel.busy() || self.at == pages::GESTURES && self.topics.turn.busy()
+        self.apps_busy() || self.topics.wheel.busy() || self.at == pages::GESTURES && self.topics.turn.busy()
             || self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Writing(_)))
     }
 
     pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let FormEvent::Change { key, value } = event && let Some(list) = super::open_apps::List::from_key(key) {
+            return self.edit_apps(list, |snapshot, key| crate::AppListEdit::change(snapshot, key, value), window, cx);
+        }
         if let FormEvent::Change { key, value } = event && key.as_ref() == ways::ADD_PAGE {
             if let Some((key, value)) = ways::added(value, self.known.island.collapse) {
                 self.topic_event(&FormEvent::Change { key, value }, window, cx);
@@ -641,7 +647,7 @@ impl FreshSettings {
         if let Some(Before::Visibility(saved)) = next.and_then(|done| done.from.as_ref()) {
             return self.undo_visibility(Arc::clone(saved), window, cx);
         }
-        if self.undo_turn(window, cx) || self.undo_batch(window, cx) {
+        if self.undo_app_list(window, cx) || self.undo_turn(window, cx) || self.undo_batch(window, cx) {
             return;
         }
         if self.undo_dock(window, cx) || self.undo_gesture(window, cx) || self.undo_wheel(window, cx) {
@@ -679,7 +685,7 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
-        if self.seat_waiting() || self.turn_blocks_undo() { return false; }
+        if self.apps_block_undo() || self.seat_waiting() || self.turn_blocks_undo() { return false; }
         let next = self.topics.done.as_ref().filter(|done| !done.undone && !done.status_only()).or_else(|| self.topics.older.last());
         if let Some(Before::Seat(Some(_))) = next.and_then(|done| done.from.as_ref())
             && !self.plugin_edit.has_read(self.reading.get())
