@@ -518,6 +518,7 @@ impl FreshSettings {
         let view = if self.shelf.view == View::Split && !splits { View::Compact } else { self.shelf.view };
         let shape = (view, view.columns(self.list_width.now()));
         self.arrange_shelf(shape, cx);
+        let returning = self.returning_from_draft();
         let facts = &self.known.facts;
         let empty = if !facts.trouble.is_running && facts.cards.is_empty() {
             let this = cx.entity().downgrade();
@@ -535,6 +536,11 @@ impl FreshSettings {
             None
         };
         let is_bare = empty.is_some();
+        if returning && is_bare && self.shelf.search.read(cx).is_focused(window, cx)
+            && (self.hidden || window.is_window_active())
+        {
+            window.focus(&self.shelf.empty_focus, cx);
+        }
         let list = if let Some(empty) = empty {
             let focus = self.shelf.empty_focus.clone();
             if focus.is_focused(window) {
@@ -574,7 +580,7 @@ impl FreshSettings {
             .px(unit(SideShell::INSET))
             .pt(unit(super::body::TOP))
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
-            .children(self.draft_entries(lang, is_bare, self.shelf.filter.maker, cx))
+            .children(self.draft_entries(lang, is_bare, self.shelf.filter.maker, window, cx))
             .children((!is_bare).then(|| self.plugin_bar(lang, cx)))
             .children(self.switch_feedback(None, lang, cx))
             .child(self.plugin_options(lang, &Theme::of(cx), cx))
