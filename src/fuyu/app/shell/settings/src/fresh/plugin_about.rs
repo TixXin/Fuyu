@@ -19,21 +19,24 @@ use crate::{Card, Word, spec::said};
 impl FreshSettings {
     fn plugin_update(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
-        let good = self.known.facts.shop.as_ref()?.goods.iter().find(|good| good.id == card.plugin && good.can_update)?;
+        let target = super::detail::Target::read(self, &card.plugin);
+        let Some(good) = target.update_for(card) else {
+            return target.issue.filter(|word| *word == Word::DetailDuplicate)
+                .map(|word| Text::plain("update-conflict", word.shared(lang)).size(Size::S).paint(Tone::Warn).into_any_element());
+        };
         let notes = said(&good.notes, lang);
         let notices = Self::good_notices(good, lang);
         let words = div().flex_1().min_w_0().flex().flex_col().gap(theme.space(Size::Xs))
             .child(div().flex().flex_wrap().items_center().gap(theme.space(Size::S))
                 .child(Text::plain("new", Word::PluginNew.text(lang).replace("{}", &good.version)).bold(true))
-                .child(Badge::text(Word::runtime(good.runtime).shared(lang)).paint(Tone::Dim))
-                .children((good.moved.is_some() && !good.publisher.is_empty()).then(|| {
-                    Text::plain("publisher", good.publisher.clone()).size(Size::S).paint(Tone::Dim)
-                })))
+                .child(Badge::text(Word::runtime(good.runtime).shared(lang)).paint(Tone::Dim)))
+            .child(target.comparison(theme, false))
             .children(notices)
             .children((!notes.is_empty()).then(|| Text::plain("notes", notes).size(Size::S).paint(Tone::Dim).lines(4)));
         let line = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::L))
-            .child(Icon::new("arrow-up-from-line").size(Size::L).paint(Tone::Accent)).child(words).children(self.put_button(good, lang, cx));
-        Some(Stack::new("update").fill(Fill::Card).padded(Size::L).child(line).into_any_element())
+            .child(Icon::new("arrow-up-from-line").size(Size::L).paint(Tone::Accent)).child(words)
+            .children(target.actionable().and_then(|good| self.put_button(good, lang, cx)));
+        Some(Stack::new("update").fill(Fill::Card).padded(Size::L).child(target.bind("inline-offer", line, cx)).into_any_element())
     }
 
     pub(super) fn plugin_services(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
