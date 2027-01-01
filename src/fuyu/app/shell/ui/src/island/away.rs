@@ -10,7 +10,7 @@ use app_shell_core::{
     },
     place::TUCKED_HOT_ZONE_HEIGHT,
 };
-use app_shell_native::Fullscreen;
+use app_shell_native::{Fullscreen, SceneSample};
 use gpui::{App, Context, SharedString, Window};
 
 use super::{Face, Island, now};
@@ -126,7 +126,21 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let entered = self.update_scene(front);
+        let entered = self.update_scene(front, None);
+        self.finish_look(entered, window, cx);
+    }
+
+    pub(crate) fn look_around_with(
+        &mut self,
+        sample: SceneSample,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entered = self.update_sample(sample);
+        self.finish_look(entered, window, cx);
+    }
+
+    fn finish_look(&mut self, entered: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.look_where(cx);
         if entered && self.session.close() {
             self.closed(window, cx);
@@ -171,11 +185,11 @@ impl Island {
 
     pub(crate) fn scene_on_show(
         &mut self,
-        front: Option<&Front>,
+        sample: SceneSample,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let entered = self.update_scene(front);
+        let entered = self.update_sample(sample);
         let asked = matches!(self.session.opened_by(), Some(OpenedBy::Click | OpenedBy::Shortcut));
         if self.is_open() && (asked || self.keyboard.holds()) {
             if self.away.yielding.tuck {
@@ -186,15 +200,28 @@ impl Island {
         }
     }
 
-    fn update_scene(&mut self, front: Option<&Front>) -> bool {
+    fn update_sample(&mut self, sample: SceneSample) -> bool {
+        self.fullscreen = sample.fullscreen;
+        self.front_app = sample.front;
+        let front = self.front_app.as_ref().map(|app| Front {
+            process: app.process.clone(),
+            here: app.here,
+            maximized: app.maximized,
+            browser: app.browser,
+        });
+        self.update_scene(front.as_ref(), sample.front_full)
+    }
+
+    fn update_scene(&mut self, front: Option<&Front>, front_full: Option<bool>) -> bool {
         let filled = Filled {
             somewhere: self.fullscreen.somewhere,
             here: self.fullscreen.here,
         };
-        let mut seen = self
-            .settings
-            .scenes
-            .yielding(filled, front, Busy::default());
+        let scenes = &self.settings.scenes;
+        let mut seen = match front_full {
+            Some(full) => scenes.yielding_on_front(filled, front, full, Busy::default()),
+            None => scenes.yielding(filled, front, Busy::default()),
+        };
         let before = std::mem::take(&mut self.away.yielding);
         seen.lets_through |= seen.quiet && before.lets_through;
         if before != seen {

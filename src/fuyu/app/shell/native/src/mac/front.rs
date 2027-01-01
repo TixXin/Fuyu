@@ -40,7 +40,15 @@ pub(super) fn program(process: i32) -> Option<String> {
 }
 
 pub(super) fn app(island: Pixels, before: Option<FrontApp>) -> Option<FrontApp> {
-    let process = process()?;
+    app_at(process(), before, |pid| fullscreen::front(island, pid))
+}
+
+pub(super) fn app_at(
+    pid: Option<i32>,
+    before: Option<FrontApp>,
+    locate: impl FnOnce(i64) -> Option<(bool, bool)>,
+) -> Option<FrontApp> {
+    let process = pid?;
     if u32::try_from(process).is_ok_and(|process| process == std::process::id()) {
         return before;
     }
@@ -49,7 +57,7 @@ pub(super) fn app(island: Pixels, before: Option<FrontApp>) -> Option<FrontApp> 
     if name.is_empty() {
         return None;
     }
-    let (here, maximized) = fullscreen::front(island, i64::from(process));
+    let (here, maximized) = locate(i64::from(process)).unwrap_or((true, false));
     Some(FrontApp { process: name.to_owned(), here, maximized, browser: is_mac_browser(&path) })
 }
 

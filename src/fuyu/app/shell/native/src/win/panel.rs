@@ -392,6 +392,15 @@ impl Panel {
         if self.alive() { front::app(self.0.0.window, before) } else { before }
     }
 
+    #[must_use]
+    pub fn scene(&self, never: &[String], before: Fullscreen, previous: Option<FrontApp>) -> crate::SceneSample {
+        crate::SceneSample {
+            fullscreen: self.fullscreen(never, before),
+            front: self.front_app(previous),
+            front_full: None,
+        }
+    }
+
     pub fn hold_top(&self, rest: bool, over_top_bar: bool, at: Duration) -> Option<Note> {
         let rest = rest || self.0.0.kind != Kind::Island || !self.alive() || !self.visible();
         let (now, cover) = if rest {
