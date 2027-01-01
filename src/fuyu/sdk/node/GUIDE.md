@@ -1083,6 +1083,19 @@ if (!installed.length && addable) await cx.service(OcrV1).open_language_settings
 
 ### 放声音和 Windows N / KN 版
 
+到点提醒用 `TimerV1`，在 `fuyu.uses` 写入 `timer/v1`。下面这条提醒一分钟后响。它循环播放，20 秒内从静音连续升到原音量的 35%。下一遍接着升，不动设备总音量。
+
+```ts
+await cx.service(TimerV1).after({
+  id: 'tea', millis: 60000n,
+  notice: { title: '茶泡好了', sound: 'complete', volume: 0.35, fadeInMs: 20000, repeat: 0 }
+})
+```
+
+不填 `sound` 就不播放。省略 `volume` 用原音量，写 0 静音。只传 0 到 1 的有限数，不传 `null`。`fadeInMs` 是非负整数毫秒，省略或写 0 就直接按目标音量播放。`repeat` 写 1 响一遍，写 0 循环到提醒结束，最多 5 分钟。
+
+直接用 `cx.service(AudioV1).play(…)` 播放时，也能传 `volume` 和 `fadeInMs`，循环用 `looping: true`。
+
 Windows N / KN 版没装「媒体功能包」时，`AudioV1` 的 `play` 只能放 PCM 的 WAV（浮屿自带提示音就是这种）；放 mp3 这类别的格式回 `unsupported`。要在所有机器上都响，音频文件用 16 位 PCM 的 WAV。
 
 ### 本机小服务和网页钩子

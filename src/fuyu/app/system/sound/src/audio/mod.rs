@@ -52,6 +52,24 @@ pub type Report = Box<dyn FnMut(Volume) + Send>;
 pub type OutputsReport = Box<dyn FnMut(Vec<Output>) + Send>;
 pub type Finished = Box<dyn FnOnce() + Send>;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Playback {
+    pub volume: f32,
+    pub fade_in_ms: u32,
+    pub looping: bool,
+    pub limit: Option<Duration>,
+}
+
+impl Playback {
+    fn plain(volume: f32, looping: bool) -> Self {
+        Self { volume: volume.clamp(0.0, 1.0), fade_in_ms: 0, looping, limit: None }
+    }
+
+    fn initial(self) -> f32 {
+        if self.fade_in_ms == 0 { self.volume } else { 0.0 }
+    }
+}
+
 pub trait Device: Send + Sync {
     fn read(&self) -> Result<Volume>;
     fn set_level(&self, level: f32) -> Result<()>;
@@ -73,6 +91,17 @@ pub trait Device: Send + Sync {
         looping: bool,
         finished: Finished,
     ) -> Result<Subscription>;
+    fn play_with(
+        &self,
+        path: &Path,
+        playback: Playback,
+        finished: Finished,
+    ) -> Result<Subscription> {
+        if playback.fade_in_ms != 0 || playback.limit.is_some() {
+            return Err(Error::unsupported("this player cannot fade or limit a sound"));
+        }
+        self.play(path, playback.volume, playback.looping, finished)
+    }
 }
 
 pub trait SoundLibrary: Send + Sync {
@@ -124,7 +153,7 @@ impl Audio {
 
     pub fn wav_duration(bytes: &[u8]) -> Option<Duration> {
         let pcm = wav::Pcm::parse(bytes)?;
-        let rate = u64::from(pcm.sample_rate) * u64::from(pcm.block());
+        let rate = u64::from(pcm.sample_rate).checked_mul(u64::from(pcm.block()))?;
         (rate > 0).then(|| Duration::from_secs_f64(pcm.data.len() as f64 / rate as f64))
     }
 
@@ -186,6 +215,16 @@ impl Audio {
     }
 
     pub fn play(&self, owner: &str, request: Play) -> Result<()> {
+        self.play_for(owner, request, None, Box::new(|| {}))
+    }
+
+    pub fn play_for(
+        &self,
+        owner: &str,
+        request: Play,
+        limit: Option<Duration>,
+        ended: Finished,
+    ) -> Result<()> {
         if request.id.is_empty() || request.id.len() > MAX_ID {
             return Err(Error::invalid("the sound id is empty or too long"));
         }
@@ -204,13 +243,22 @@ impl Audio {
             _sound: None,
         };
         self.playing.insert(owner, &request.id, placeholder);
-        let playing = Arc::clone(&self.playing);
+        let playing = Arc::downgrade(&self.playing);
         let (finished_owner, finished_id) = (owner.to_owned(), request.id.clone());
         let finished: Finished = Box::new(move || {
-            forget(&playing, &finished_owner, &finished_id, generation);
+            if let Some(playing) = playing.upgrade()
+                && forget(&playing, &finished_owner, &finished_id, generation)
+            {
+                ended();
+            }
         });
-        let volume = request.volume.clamp(0.0, 1.0);
-        match self.device.play(&path, volume, request.looping, finished) {
+        let playback = Playback {
+            volume: request.volume.clamp(0.0, 1.0),
+            fade_in_ms: request.fade_in_ms,
+            looping: request.looping,
+            limit,
+        };
+        match self.device.play_with(&path, playback, finished) {
             Ok(sound) => {
                 let mut sound = Some(sound);
                 self.playing.with(owner, &request.id, |entry| {
@@ -270,9 +318,9 @@ fn published(volume: Volume) -> Volume {
     volume.with_level(level)
 }
 
-fn forget(playing: &Owned<Playing>, owner: &str, id: &str, generation: u64) {
+fn forget(playing: &Owned<Playing>, owner: &str, id: &str, generation: u64) -> bool {
     let done = playing.remove_if(owner, id, |entry| entry.generation == generation);
-    drop(done);
+    done.is_some()
 }
 
 #[cfg(test)]

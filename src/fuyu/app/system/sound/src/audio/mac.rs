@@ -27,7 +27,7 @@ use objc2_core_audio::{
 };
 use objc2_foundation::NSString;
 
-use super::{Device, Finished, OutputsReport, Report, outputs};
+use super::{Device, Finished, OutputsReport, Playback, Report, outputs};
 
 #[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
@@ -610,19 +610,24 @@ fn load(path: &Path) -> Result<Retained<AnyObject>> {
 }
 
 impl Sound {
-    fn start(path: &Path, volume: f32, looping: bool) -> Result<Self> {
-        let gain = if volume.is_finite() {
-            volume.clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
+    fn start(path: &Path, playback: Playback) -> Result<Self> {
+        if !playback.volume.is_finite() {
+            return Err(Error::invalid("the volume is not a number"));
+        }
         autoreleasepool(|_| {
             let player = load(path)?;
-            let loops: isize = if looping { -1 } else { 0 };
-            let _: () = unsafe { msg_send![&*player, setVolume: gain] };
+            let loops: isize = if playback.looping { -1 } else { 0 };
+            let initial = playback.initial();
+            let _: () = unsafe { msg_send![&*player, setVolume: initial] };
             let _: () = unsafe { msg_send![&*player, setNumberOfLoops: loops] };
             let started: bool = unsafe { msg_send![&*player, play] };
             if started {
+                if initial != playback.volume {
+                    let seconds = f64::from(playback.fade_in_ms) / 1000.0;
+                    let _: () = unsafe {
+                        msg_send![&*player, setVolume: playback.volume, fadeDuration: seconds]
+                    };
+                }
                 Ok(Self(Some(player)))
             } else {
                 Err(Error::failed("the sound did not start"))
@@ -734,24 +739,31 @@ impl Device for System {
         outputs::mac::watch_outputs(report)
     }
 
-    fn play(
+    fn play(&self, path: &Path, volume: f32, looping: bool, finished: Finished) -> Result<Subscription> {
+        self.play_with(path, Playback::plain(volume, looping), finished)
+    }
+
+    fn play_with(
         &self,
         path: &Path,
-        volume: f32,
-        looping: bool,
+        playback: Playback,
         finished: Finished,
     ) -> Result<Subscription> {
-        let mut sound = Sound::start(path, volume, looping)?;
+        let mut sound = Sound::start(path, playback)?;
+        let started = std::time::Instant::now();
         let (stop, stopped) = mpsc::channel::<()>();
         let thread = thread::Builder::new()
             .name("fuyu-sound".into())
             .spawn(move || {
                 loop {
-                    match stopped.recv_timeout(PLAYING_CHECK) {
-                        Err(RecvTimeoutError::Timeout) if sound.playing() => {}
+                    let remaining = playback.limit.map(|limit| limit.saturating_sub(started.elapsed()));
+                    let wait = remaining.map_or(PLAYING_CHECK, |left| left.min(PLAYING_CHECK));
+                    match stopped.recv_timeout(wait) {
                         Err(RecvTimeoutError::Timeout) => {
-                            sound.stop();
-                            break finished();
+                            if !sound.playing() || playback.limit.is_some_and(|limit| started.elapsed() >= limit) {
+                                sound.stop();
+                                break finished();
+                            }
                         }
                         Ok(()) | Err(RecvTimeoutError::Disconnected) => break sound.stop(),
                     }

@@ -11,7 +11,7 @@ const FORMAT_EXTENSIBLE: u16 = 0xFFFE;
 
 impl Pcm {
     pub fn block(&self) -> u16 {
-        self.channels * (self.bits / 8)
+        self.channels.checked_mul(self.bits / 8).unwrap_or(0)
     }
 
     pub fn parse(wav: &[u8]) -> Option<Self> {
@@ -44,7 +44,7 @@ impl Pcm {
         if !supported {
             return None;
         }
-        let block = usize::from(channels) * usize::from(bits / 8);
+        let block = usize::from(channels.checked_mul(bits / 8)?);
         let data = data?;
         let whole = data.len() - data.len() % block;
         (whole > 0).then(|| Self {
@@ -62,19 +62,24 @@ impl Pcm {
         } else {
             1.0
         };
-        if gain >= 0.999 {
+        Self::scale_samples(self.bits, &mut self.data, gain);
+    }
+
+    #[cfg(any(windows, test))]
+    pub fn scale_samples(bits: u16, samples: &mut [u8], gain: f32) {
+        if gain >= 1.0 {
             return;
         }
-        match self.bits {
+        match bits {
             8 => {
-                for sample in &mut self.data {
+                for sample in samples {
                     let level = f32::from(*sample) - 128.0;
                     *sample = (level * gain + 128.0).round() as u8;
                 }
             }
             bits => {
                 let width = usize::from(bits / 8);
-                for sample in self.data.chunks_exact_mut(width) {
+                for sample in samples.chunks_exact_mut(width) {
                     let mut bytes = [0u8; 4];
                     bytes[4 - width..].copy_from_slice(sample);
                     let scaled = (f64::from(i32::from_le_bytes(bytes)) * f64::from(gain)) as i32;

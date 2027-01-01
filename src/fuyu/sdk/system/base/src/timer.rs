@@ -52,7 +52,7 @@ impl Action {
 }
 
 /// What the main program shows and plays when a timer rings, even if the plugin is not running.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -69,6 +69,11 @@ pub struct Notice {
     /// `"question"`, `"quota-low"`, `"quota-reset"`, and `"start"`. Constants for these names live
     /// in `fuyu_system_sound::audio::chime`. An unrecognized name falls back to `"complete"`.
     pub sound: Option<String>,
+    /// 只调这一声。省略时用原音量，0 静音，最大为 1。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f32>,
+    /// 从静音升到目标音量的毫秒数。默认 0，循环时接着升。
+    pub fade_in_ms: u32,
     /// How many times the sound plays; 0 means until a button is pressed.
     pub repeat: u32,
     /// Whether the notice offers to ring again later.
@@ -81,19 +86,62 @@ impl Notice {
     pub fn new(title: String) -> Self {
         Self { title, ..Self::default() }
     }
+
+    /// 传入的音量必须是 0 到 1 之间的有限数。
+    pub fn valid_volume(&self) -> bool {
+        self.volume.is_none_or(|level| (0.0..=1.0).contains(&level))
+    }
+}
+
+impl<'de> Deserialize<'de> for Notice {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        fn level<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<f32>, D::Error> {
+            f32::deserialize(input).map(Some)
+        }
+
+        #[derive(Default, Deserialize)]
+        #[serde(default, rename_all = "camelCase")]
+        struct Fields {
+            title: String,
+            body: String,
+            actions: Vec<Action>,
+            sound: Option<String>,
+            #[serde(deserialize_with = "level")]
+            volume: Option<f32>,
+            fade_in_ms: u32,
+            repeat: u32,
+            snooze: bool,
+            expires_after_ms: Option<u64>,
+        }
+
+        let fields = Fields::deserialize(input)?;
+        Ok(Self {
+            title: fields.title,
+            body: fields.body,
+            actions: fields.actions,
+            sound: fields.sound,
+            volume: fields.volume,
+            fade_in_ms: fields.fade_in_ms,
+            repeat: fields.repeat,
+            snooze: fields.snooze,
+            expires_after_ms: fields.expires_after_ms,
+        })
+    }
 }
 
 fuyu_api::setters!(Notice {
     with_body => body: String,
     with_actions => actions: Vec<Action>,
     with_sound => sound: Option<String>,
+    with_volume => volume: Option<f32>,
+    with_fade_in_ms => fade_in_ms: u32,
     with_repeat => repeat: u32,
     with_snooze => snooze: bool,
     with_expires_after_ms => expires_after_ms: Option<u64>,
 });
 
 /// Ring at a wall clock instant.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct At {
@@ -115,7 +163,7 @@ impl At {
 fuyu_api::setters!(At { with_at_ms => at_ms: i64, with_notice => notice: Option<Notice> });
 
 /// Ring after a duration. Time asleep counts, and setting the clock back does not delay it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct After {
@@ -337,7 +385,7 @@ impl Pace {
 /// over at once.
 #[derive(Default)]
 pub struct FakeTimer {
-    set: Mutex<Vec<String>>,
+    set: Mutex<Vec<(String, Option<Notice>)>>,
     waits: Mutex<Vec<u64>>,
     lasting: Mutex<Vec<(String, u64)>>,
     now: Mutex<Option<Now>>,
@@ -349,7 +397,15 @@ impl FakeTimer {
         self.set
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+            .iter()
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// 这条定时当前带着的提醒。
+    pub fn notice(&self, id: &str) -> Option<Notice> {
+        self.set.lock().unwrap_or_else(PoisonError::into_inner)
+            .iter().find(|(known, _)| known == id)?.1.clone()
     }
 
     /// The waits asked for so far, in milliseconds.
@@ -379,7 +435,10 @@ impl FakeTimer {
         *self.now.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
     }
 
-    fn keep(&self, id: String) -> Result<(), Failure> {
+    fn keep(&self, id: String, notice: Option<Notice>) -> Result<(), Failure> {
+        if notice.as_ref().is_some_and(|notice| !notice.valid_volume()) {
+            return Err(Failure::new(Failure::BAD_PARAMS, "invalid timer volume"));
+        }
         if id.is_empty() || id.len() > MAX_ID {
             return Err(Failure::new(
                 Failure::BAD_PARAMS,
@@ -387,27 +446,29 @@ impl FakeTimer {
             ));
         }
         let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
-        set.retain(|known| known != &id);
-        set.push(id);
+        set.retain(|(known, _)| known != &id);
+        set.push((id, notice));
         Ok(())
     }
 }
 
 impl Timer for FakeTimer {
     fn at(&self, _caller: Caller, request: At) -> BoxFuture<'_, Result<(), Failure>> {
-        Box::pin(async move { self.keep(request.id) })
+        Box::pin(async move { self.keep(request.id, request.notice) })
     }
 
     fn after(&self, _caller: Caller, request: After) -> BoxFuture<'_, Result<(), Failure>> {
-        self.lasts(&request.id, request.millis);
-        Box::pin(async move { self.keep(request.id) })
+        if request.notice.as_ref().is_none_or(Notice::valid_volume) {
+            self.lasts(&request.id, request.millis);
+        }
+        Box::pin(async move { self.keep(request.id, request.notice) })
     }
 
     fn ensure(&self, _caller: Caller, request: After) -> BoxFuture<'_, Result<bool, Failure>> {
         Box::pin(async move {
             let set = self.set_ids().contains(&request.id);
             if !set {
-                self.keep(request.id)?;
+                self.keep(request.id, request.notice)?;
             }
             Ok(!set)
         })
@@ -415,14 +476,14 @@ impl Timer for FakeTimer {
 
     fn every(&self, _caller: Caller, request: Every) -> BoxFuture<'_, Result<(), Failure>> {
         self.lasts(&request.id, request.millis);
-        Box::pin(async move { self.keep(request.id) })
+        Box::pin(async move { self.keep(request.id, None) })
     }
 
     fn cancel(&self, _caller: Caller, request: Cancel) -> BoxFuture<'_, Result<bool, Failure>> {
         Box::pin(async move {
             let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
             let before = set.len();
-            set.retain(|known| known != &request.id);
+            set.retain(|(known, _)| known != &request.id);
             Ok(before != set.len())
         })
     }

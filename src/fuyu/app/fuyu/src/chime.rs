@@ -8,6 +8,7 @@ use std::{
 
 use app_system_all::Audio;
 use app_system_base::{Error, Result, path::to_slash};
+use fuyu_system_base::timer::Notice;
 use fuyu_system_sound::audio::{Play, Stop, chime};
 
 use crate::ring::FUYU;
@@ -26,14 +27,16 @@ const SOUNDS: [(&str, &[u8]); 10] = [
 ];
 const LONGEST: Duration = Duration::from_secs(5 * 60);
 
+type Finished = Box<dyn FnOnce() + Send>;
+
 trait Speaker: Send + Sync {
-    fn play(&self, request: Play) -> Result<()>;
+    fn play(&self, request: Play, limit: Option<Duration>, finished: Finished) -> Result<()>;
     fn stop(&self, request: &Stop);
 }
 
 impl Speaker for Audio {
-    fn play(&self, request: Play) -> Result<()> {
-        Audio::play(self, FUYU, request)
+    fn play(&self, request: Play, limit: Option<Duration>, finished: Finished) -> Result<()> {
+        self.play_for(FUYU, request, limit, finished)
     }
 
     fn stop(&self, request: &Stop) {
@@ -84,6 +87,12 @@ struct Playing {
     now: HashMap<String, String>,
 }
 
+#[derive(Clone)]
+pub(crate) struct Ringing {
+    key: String,
+    mark: String,
+}
+
 pub fn lookup(name: &str) -> Option<(&'static str, &'static [u8])> {
     SOUNDS.iter().copied().find(|(known, _)| *known == name)
 }
@@ -117,8 +126,40 @@ impl Chime {
         self.playing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn ring(&self, id: &str, sound: &str, repeat: u32) {
+    pub(crate) fn reserve(&self, key: &str) -> Ringing {
+        let (mark, previous) = {
+            let mut playing = self.playing();
+            playing.last += 1;
+            let mark = format!("ring {}", playing.last);
+            let previous = playing.now.insert(key.to_owned(), mark.clone());
+            (mark, previous)
+        };
+        if let (Some(audio), Some(id)) = (self.audio.get(), previous) {
+            audio.stop(&Stop::new(id));
+        }
+        Ringing { key: key.to_owned(), mark }
+    }
+
+    fn current(&self, ring: &Ringing) -> bool {
+        self.playing().now.get(&ring.key) == Some(&ring.mark)
+    }
+
+    fn finished(&self, ring: &Ringing) {
+        let mut playing = self.playing();
+        if playing.now.get(&ring.key) == Some(&ring.mark) {
+            playing.now.remove(&ring.key);
+        }
+    }
+
+    pub(crate) fn ring_notice(self: &Arc<Self>, ring: Ringing, notice: Notice) {
+        if !self.current(&ring) {
+            return;
+        }
+        let Some(sound) = notice.sound.as_deref().filter(|_| notice.valid_volume()) else {
+            return self.finished(&ring);
+        };
         let Some(audio) = self.audio.get() else {
+            self.finished(&ring);
             return log::warn!("the sound {sound} cannot be played");
         };
         let (name, wav) = match lookup(sound) {
@@ -130,26 +171,33 @@ impl Chime {
         };
         let path = match self.library.ensure(name, wav) {
             Ok(path) => to_slash(&path),
-            Err(error) => return log::warn!("{}", error.message),
+            Err(error) => {
+                self.finished(&ring);
+                return log::warn!("{}", error.message);
+            }
         };
-        self.hush(id);
-        let mark = {
-            let mut playing = self.playing();
-            playing.last += 1;
-            let mark = format!("ring {}", playing.last);
-            playing.now.insert(id.to_owned(), mark.clone());
-            mark
-        };
-        let until = rings_for(length(wav), repeat);
-        if let Err(error) = audio.play(Play::new(mark.clone(), path).with_volume(1.0).with_looping(until.is_some())) {
+        let until = rings_for(length(wav), notice.repeat);
+        let mut request = Play::new(ring.mark.clone(), path)
+            .with_fade_in_ms(notice.fade_in_ms)
+            .with_looping(until.is_some());
+        if let Some(volume) = notice.volume {
+            request = request.with_volume(volume);
+        }
+        let (owner, ended) = (Arc::downgrade(self), ring.clone());
+        let finished: Finished = Box::new(move || {
+            if let Some(chime) = owner.upgrade() {
+                chime.finished(&ended);
+            }
+        });
+        if !self.current(&ring) {
+            return;
+        }
+        if let Err(error) = audio.play(request, until, finished) {
+            self.finished(&ring);
             return log::warn!("the sound {name} did not play: {}", error.message);
         }
-        if let Some(until) = until {
-            let audio = Arc::clone(audio);
-            drop(std::thread::Builder::new().name("chime".into()).spawn(move || {
-                std::thread::sleep(until);
-                audio.stop(&Stop::new(mark));
-            }));
+        if !self.current(&ring) {
+            audio.stop(&Stop::new(ring.mark));
         }
     }
 
@@ -165,6 +213,9 @@ impl Chime {
 type Heard<T> = Arc<Mutex<Vec<T>>>;
 
 #[cfg(test)]
+mod race;
+
+#[cfg(test)]
 impl Chime {
     pub(crate) fn test_recorded(folder: PathBuf) -> (Arc<Self>, Heard<Play>, Heard<String>) {
         #[derive(Default)]
@@ -173,7 +224,7 @@ impl Chime {
             stopped: Arc<Mutex<Vec<String>>>,
         }
         impl Speaker for Recorded {
-            fn play(&self, request: Play) -> Result<()> {
+            fn play(&self, request: Play, _: Option<Duration>, _: Finished) -> Result<()> {
                 self.played.lock().unwrap().push(request);
                 Ok(())
             }
@@ -203,7 +254,7 @@ mod tests {
     }
 
     impl Speaker for FakeSpeaker {
-        fn play(&self, request: Play) -> Result<()> {
+        fn play(&self, request: Play, _: Option<Duration>, _: Finished) -> Result<()> {
             self.played.lock().unwrap().push(request);
             Ok(())
         }
@@ -267,17 +318,19 @@ mod tests {
     #[test]
     fn unknown_timer_sound_falls_back_to_complete_and_hush_stops_ringing() {
         let folder = tempfile::tempdir().unwrap();
-        let chime = Chime::new(folder.path().join("sounds"));
+        let chime = Arc::new(Chime::new(folder.path().join("sounds")));
         let speaker = Arc::new(FakeSpeaker::default());
         drop(chime.audio.set(speaker.clone()));
 
-        chime.ring("t1", chime::QUESTION, 1);
-        chime.ring("t2", "not-a-real-chime", 1);
-        chime.ring("t3", chime::COMPLETE, 0);
+        for (key, name, repeat) in [("t1", chime::QUESTION, 1), ("t2", "not-a-real-chime", 1), ("t3", chime::COMPLETE, 0)] {
+            let notice = Notice::new("tea".into()).with_sound(Some(name.into())).with_repeat(repeat);
+            chime.ring_notice(chime.reserve(key), notice);
+        }
         chime.hush("t3");
 
         let played = speaker.played.lock().unwrap();
         assert_eq!(played.len(), 3);
+        assert_eq!((played[0].volume, played[0].fade_in_ms), (1.0, 0));
         assert!(played[0].path.ends_with("/question.wav") && !played[0].looping);
         assert!(played[1].path.ends_with("/complete.wav") && !played[1].looping);
         assert!(played[2].path.ends_with("/complete.wav") && played[2].looping);
