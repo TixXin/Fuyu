@@ -12,6 +12,7 @@ use super::{Event, Front, moments::look_above};
 use crate::beside;
 
 mod bar_visibility;
+mod bar_width;
 
 impl Front {
     pub(super) fn island(&self) -> WindowHandle<Island> {
@@ -99,6 +100,12 @@ async fn save_sizes(
     let desk = Desk::new(kept.clone());
     while let Some(change) = changes.next().await {
         let result = match change {
+            SizeChange::BarWidth { mode, fixed, extra, percent, target } => {
+                let original = bar_width::Width { mode, fixed, extra, percent };
+                bar_width::save(&kept, &events, Some(original), target)
+            }
+            SizeChange::Bar(width) => bar_width::save(&kept, &events, None, Some(width)),
+            SizeChange::BarFits => bar_width::save(&kept, &events, None, None),
             SizeChange::BarVisibility { id, original, offered, proposed } => {
                 report(bar_visibility::save(&desk, &events, &id, &original, &offered, &proposed));
                 continue;
@@ -112,15 +119,6 @@ async fn save_sizes(
             }),
             SizeChange::Panel(size) => edit(&kept, |fields| {
                 fields.insert("panel".to_owned(), json!(size));
-                Ok(())
-            }),
-            SizeChange::Bar(width) => edit(&kept, |fields| {
-                fields.insert("bar_mode".to_owned(), json!("fixed"));
-                fields.insert("bar_fixed_width".to_owned(), json!(width));
-                Ok(())
-            }),
-            SizeChange::BarFits => edit(&kept, |fields| {
-                fields.insert("bar_mode".to_owned(), json!("auto"));
                 Ok(())
             }),
         };
