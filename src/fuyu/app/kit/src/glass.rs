@@ -1,33 +1,11 @@
-use gpui::{App, BoxShadow, Hsla, Rgba, Styled, black, px, white};
+use gpui::{App, Hsla, ParentElement, Rgba, Styled, black, white};
 
-use crate::{control::Edged, theme::{Look, Theme, Tone, glassy}};
+use crate::{control::Edged, glint::{Light, glint}, theme::{Look, Radius, Theme, Tone, glassy}};
 
-pub(crate) const SLAB_RADIUS: f32 = 16.0;
-const SIDE: f32 = 0.24;
+pub(crate) const SLAB_RADIUS: f32 = 15.0;
 
 pub fn pane(theme: &Theme) -> Hsla {
     white().opacity(if theme.look == Look::Dark { 0.16 } else { 0.5 })
-}
-
-pub fn gloss(theme: &Theme) -> Vec<BoxShadow> {
-    let dark = theme.look == Look::Dark;
-    let mut made = rim(dark, if dark { 0.24 } else { 0.5 }, if dark { [0.3, 0.06] } else { [0.5, 0.4] });
-    if dark {
-        made.extend([1.0, -1.0].map(|x| BoxShadow::new(px(x), px(0.0), black().opacity(0.5)).inset()));
-    } else {
-        made.push(BoxShadow::new(px(0.0), px(0.0), black().opacity(0.08)).spread_radius(px(1.0)).inset());
-    }
-    made
-}
-
-fn rim(dark: bool, glow: f32, [far, near]: [f32; 2]) -> Vec<BoxShadow> {
-    let inset = |x: f32, y: f32, color: Hsla| BoxShadow::new(px(x), px(y), color).inset();
-    let glow = |y: f32| inset(0.0, y, white().opacity(glow)).blur_radius(px(2.4)).spread_radius(px(-y.abs()));
-    let side = black().opacity(if dark { 0.6 } else { 0.1 });
-    let line = |y: f32, share: f32| inset(0.0, y, white().opacity(share));
-    let sides = if dark { vec![inset(0.5, 0.0, side), inset(-0.5, 0.0, side)] } else { vec![inset(0.0, 0.0, side).spread_radius(px(0.5))] };
-    let lit = [glow(6.0), glow(-6.0), line(1.0, far), line(-1.0, far), line(0.5, near), line(-0.5, near)];
-    sides.into_iter().chain(lit).collect()
 }
 
 fn laid(top: Hsla, under: Hsla) -> Hsla {
@@ -72,30 +50,22 @@ pub(crate) fn lens(theme: &Theme) -> Hsla {
     }
 }
 
-pub(crate) fn slab_rim(theme: &Theme) -> Vec<BoxShadow> {
-    let dark = theme.look == Look::Dark;
-    let mut made = rim(dark, if dark { 0.31 } else { 0.5 }, if dark { [0.27, 0.26] } else { [0.5, 0.6] });
-    if dark {
-        made.extend([1.0, -1.0].map(|x| BoxShadow::new(px(x), px(0.0), white().opacity(SIDE)).inset()));
-    }
-    made
-}
-
-pub fn plate<E: Styled>(made: E, theme: &Theme, cx: &App) -> E {
+pub fn plate<E: ParentElement + Styled>(made: E, theme: &Theme, cx: &App) -> E {
     if glassy(cx) && !theme.contrast {
-        made.glassed(theme, pane(theme))
+        made.rounded_full().glassed(theme, pane(theme))
     } else {
-        made.bg(theme.colors.hover).edged(theme.colors.edge)
+        made.rounded_full().bg(theme.colors.hover).edged(theme.colors.edge)
     }
 }
 
-pub trait Glassed: Styled + Sized {
+pub trait Glassed: ParentElement + Styled + Sized {
     fn glassed(self, theme: &Theme, tint: Hsla) -> Self {
-        self.bg(tint).shadow(gloss(theme))
+        let radius = theme.radius(Radius::Pill);
+        self.rounded(radius).bg(tint).child(glint(radius, Light::pane(theme)))
     }
 }
 
-impl<E: Styled> Glassed for E {}
+impl<E: ParentElement + Styled> Glassed for E {}
 
 #[cfg(test)]
 mod tests {
@@ -123,17 +93,6 @@ mod tests {
         let theme = Theme::new(&Spec { look: Look::Dark, ..Spec::default() });
         for (tone, ground, seen) in [(Tone::Dim, 0x1c_1a24, 0x24_232a), (Tone::Dim, 0x2d_2d3d, 0x2c_2c37), (Tone::Accent, 0x21_202a, 0x27_303d)] {
             assert!(apart(&theme, tone, ground, seen) <= 9.0, "{ground:06x} {}", apart(&theme, tone, ground, seen));
-        }
-    }
-
-    #[test]
-    fn a_slab_is_lit_on_all_four_sides() {
-        for look in [Look::Dark, Look::Light] {
-            let rims = slab_rim(&Theme::new(&Spec { look, ..Spec::default() }));
-            let lit = |side: fn(&BoxShadow) -> bool| rims.iter().any(|one| side(one) && one.color.a > 0.05);
-            assert!(lit(|one| one.offset.y > px(0.0)) && lit(|one| one.offset.y < px(0.0)));
-            assert!(lit(|one| one.offset.x > px(0.0) || one.spread_radius > px(0.0)));
-            assert!(lit(|one| one.offset.x < px(0.0) || one.spread_radius > px(0.0)));
         }
     }
 

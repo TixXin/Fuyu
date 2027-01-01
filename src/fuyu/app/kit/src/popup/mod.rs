@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{glass, reach::Reached, control::{Choose, Cut, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, glassy, layer, pressed_layer, scope, unit}};
+use crate::{glass, glint::{Light, glint}, reach::Reached, control::{Choose, Cut, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, glassy, layer, pressed_layer, scope, unit}};
 
 pub(crate) use mirror::{Drawn, Mirror, mirror};
 pub(crate) use within::placed;
@@ -101,7 +101,7 @@ fn glazed(theme: &Theme, sheet: Div, cx: &App) -> Div {
     }
     let radius = theme.around(Radius::Small, unit(CORNER));
     let under = div().absolute().top_0().left_0().size_full().rounded(radius).shadow(vec![lifted(theme)]);
-    div().relative().child(under).child(clearing(radius, theme)).child(sheet.rounded(radius).border_color(transparent_black()).bg(glass::sheet(theme)).shadow(glass::slab_rim(theme)))
+    div().relative().child(under).child(clearing(radius, theme)).child(sheet.rounded(radius).border_color(transparent_black()).bg(glass::sheet(theme)).shadow(Vec::new())).child(glint(radius, Light::slab(theme)))
 }
 
 pub(crate) fn raise(theme: &Rc<Theme>, place: impl ParentElement + IntoElement, shell: Div, cx: &App) -> Deferred {

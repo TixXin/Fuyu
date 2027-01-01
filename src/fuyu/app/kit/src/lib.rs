@@ -22,6 +22,7 @@ pub mod facts;
 pub mod fade;
 pub mod form;
 pub mod glass;
+mod glint;
 pub mod grid;
 pub mod group_order;
 pub mod icon;

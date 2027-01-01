@@ -25,7 +25,7 @@ impl RenderOnce for Capsule {
         let tall = theme.control_height(Size::M);
         let words = self.0.into_iter().map(|word| div().h(tall).flex().flex_none().items_center().whitespace_nowrap().child(word));
         let line = div().h(tall).min_w_0().flex().flex_wrap().content_start().justify_center().gap_x(theme.space(Size::M)).overflow_hidden().children(words);
-        plate(div().min_w_0().h(tall).px(theme.space(Size::M)).rounded_full(), &theme, cx).child(line)
+        plate(div().min_w_0().h(tall).px(theme.space(Size::M)), &theme, cx).child(line)
     }
 }
 

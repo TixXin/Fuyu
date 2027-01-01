@@ -6,7 +6,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, accesskit::Live, div, prelude::FluentBuilder, relative};
 
-use crate::{reach::Reached, badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, glassy, lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, glint::{Light, glint_over_ring}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, glassy, lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -369,7 +369,7 @@ impl RenderOnce for Button {
             }
         };
         let (back, over, down) = (tint(back, 1.0), tint(over, 1.7), tint(down, 2.2));
-        let gloss = if glass { crate::glass::gloss(&theme) } else { Vec::new() };
+        let corner = theme.radius(if circle { Radius::Pill } else { Radius::Medium });
 
         let label = if asking {
             self.confirm.clone().filter(|label| !label.is_empty()).unwrap_or_else(|| Word::Confirm.shared(theme.lang))
@@ -419,9 +419,9 @@ impl RenderOnce for Button {
             .max_w(relative(1.0))
             .map(|made| if bare { made.w(height) } else { made.px(unit(if self.size == Size::Xs { 6.0 } else { 10.0 })) })
             .when(self.wide, |made| made.w_full())
-            .rounded(theme.radius(if circle { Radius::Pill } else { Radius::Medium }))
+            .rounded(corner)
             .ring(&theme)
-            .map(|made| if glass { made.shadow(gloss.clone()) } else { made.edged(rest) })
+            .map(|made| if glass { made.child(glint_over_ring(corner, Light::pane(&theme))) } else { made.edged(rest) })
             .bg(back)
             .text_color(front)
             .sized(&theme, letters)
@@ -441,7 +441,7 @@ impl RenderOnce for Button {
             .when(holds, |made| made.on_activate(|_, _, cx| cx.stop_propagation()))
             .when_some(pressed, |made, pressed| {
                 made.cursor_pointer()
-                    .hover(move |style| if glass { style.bg(over).shadow(gloss) } else { style.bg(over).edged(rim) })
+                    .hover(move |style| if glass { style.bg(over) } else { style.bg(over).edged(rim) })
                     .active(move |style| style.bg(down).lined(3.0, held))
                     .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
