@@ -61,6 +61,7 @@ pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
 pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
+pub use desk::save_issues::{TurnAction, TurnBusy, TurnChange, TurnField, TurnReceipt, TurnRequest, TurnValue};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt, worn_ground};
 pub use mac::MacSettings;
 pub use pages::{

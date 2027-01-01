@@ -1,6 +1,7 @@
 mod notice;
 mod plugin;
 mod target;
+mod turn;
 #[cfg(test)]
 mod tests;
 
@@ -17,11 +18,13 @@ pub use super::notice_edit::NoticeValue;
 pub use notice::{NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest};
 pub use plugin::{PluginCompletion, PluginRequest, PluginSaveRecord};
 pub use target::{LookField, PluginLocation, SaveTarget};
+pub use turn::{TurnAction, TurnBusy, TurnChange, TurnField, TurnReceipt, TurnRequest, TurnValue};
 
 #[derive(Debug)]
 struct Completion {
     revision: u64,
     outcome: SaveOutcome,
+    turn: Option<TurnReceipt>,
     notice: Option<NoticeCompletion>,
     plugin: Option<PluginCompletion>,
 }
@@ -110,7 +113,7 @@ impl SaveSnapshot {
         for entry in &mut self.entries {
             if target.same_field(&entry.target) {
                 entry.id.0.superseded.store(true, Ordering::Relaxed);
-                if entry.outcome == Some(SaveOutcome::NotWritten) {
+                if entry.outcome == Some(SaveOutcome::NotWritten) && !matches!(target, SaveTarget::Turn(_)) {
                     entry.outcome = Some(SaveOutcome::NeedsCheck);
                 }
             }
@@ -145,7 +148,7 @@ impl SaveSnapshot {
         };
         let superseded = id.superseded();
         current.outcome = Some(match outcome {
-            SaveOutcome::Saved | SaveOutcome::NotWritten if superseded => SaveOutcome::NeedsCheck,
+            SaveOutcome::Saved | SaveOutcome::NotWritten if superseded && current.turn().is_none() => SaveOutcome::NeedsCheck,
             other => other,
         });
         if outcome != SaveOutcome::Cancelled && !superseded {
@@ -154,7 +157,8 @@ impl SaveSnapshot {
                 entry.outcome.is_none()
                     || entry.id.number() >= id.number()
                     || !target.same_field(&entry.target)
-                    || target == SaveTarget::AtLogin && entry.outcome.is_some_and(SaveOutcome::needs_attention)
+                    || matches!(target, SaveTarget::AtLogin | SaveTarget::Turn(_))
+                        && entry.outcome.is_some_and(SaveOutcome::needs_attention)
             });
         }
     }
@@ -165,6 +169,8 @@ struct View {
     snapshot: Arc<SaveSnapshot>,
     completed_revision: u64,
     reload_revision: u64,
+    other_completed: u64,
+    other_reload: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -230,6 +236,7 @@ impl State {
         outcome: SaveOutcome,
         notice: Option<NoticeCompletion>,
         plugin: Option<PluginCompletion>,
+        turn: Option<TurnReceipt>,
     ) {
         self.revise().finish(id, outcome);
         let revision = self.view.snapshot.revision;
@@ -244,7 +251,13 @@ impl State {
                 retry.reload_revision = revision;
             }
         }
-        let _ = id.0.completion.set(Completion { revision, outcome, notice, plugin });
+        if turn.is_none() {
+            self.view.other_completed = revision;
+            if outcome.needs_reload() {
+                self.view.other_reload = revision;
+            }
+        }
+        let _ = id.0.completion.set(Completion { revision, outcome, notice, plugin, turn });
     }
 }
 
@@ -317,10 +330,14 @@ impl SaveIssues {
     }
 
     pub fn acknowledge(&self, id: &SaveId) -> bool {
-        id.0.plugin.is_none() && self.acknowledge_locked(self.0.lock(), id)
+        id.0.plugin.is_none() && id.0.completion.get().is_some_and(|done| done.turn.is_none())
+            && self.acknowledge_locked(self.0.lock(), id)
     }
 
     pub fn acknowledge_shown(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> bool {
+        if id.turn_receipt().is_some() {
+            return self.acknowledge_turn(shown, id);
+        }
         self.0.lock_shown(shown).is_some_and(|state| self.acknowledge_locked(state, id))
     }
 
@@ -496,8 +513,9 @@ impl SaveWindow {
             superseded: AtomicBool::new(false),
             completion: OnceLock::new(),
         }));
+        let turn = matches!(target, SaveTarget::Turn(_)).then_some(TurnReceipt::Unknown);
         state.revise().begin(id.clone(), target);
-        let request = SaveRequest { issues: Some(self.issues.clone()), id };
+        let request = SaveRequest { issues: Some(self.issues.clone()), id, turn };
         self.issues.0.publish(state);
         request
     }
@@ -507,6 +525,7 @@ impl SaveWindow {
 pub struct SaveRequest {
     issues: Option<SaveIssues>,
     id: SaveId,
+    turn: Option<TurnReceipt>,
 }
 
 impl SaveRequest {
@@ -515,7 +534,10 @@ impl SaveRequest {
     }
 
     pub fn finish(mut self, outcome: SaveOutcome) {
-        self.complete(outcome, None);
+        if self.turn.is_some() && outcome == SaveOutcome::Cancelled {
+            self.turn = Some(TurnReceipt::Cancelled);
+        }
+        self.complete(self.turn.map_or(outcome, TurnReceipt::outcome), None);
     }
 
     fn complete(&mut self, outcome: SaveOutcome, notice: Option<NoticeCompletion>) {
@@ -525,7 +547,7 @@ impl SaveRequest {
     fn settle(&mut self, outcome: SaveOutcome, notice: Option<NoticeCompletion>, plugin: Option<PluginCompletion>) {
         if let Some(issues) = self.issues.take() {
             let mut state = issues.0.lock();
-            state.finish(&self.id, outcome, notice, plugin);
+            state.finish(&self.id, outcome, notice, plugin, self.turn);
             issues.0.publish(state);
         }
     }
