@@ -81,7 +81,7 @@ pub(super) struct Patch {
 fn dependencies(path: &str) -> &'static [&'static str] {
     match path {
         "open_delay_ms" | "peek_auto_expand_ms" | "peek.layout" | "peek.rotates"
-        | "peek.follows_item" | "peek.empty" => &["trigger"],
+        | "peek.follows_item" | "peek.empty" | "peek.rows" => &["trigger"],
         "close_delay_ms" => &["collapse"],
         "fixed_page" => &["start"],
         "hover_switch_delay_ms" => &["hover_switch"],
@@ -251,6 +251,15 @@ impl Patch {
             draft.field(&["layout", "docks", page], true, false)?;
             if proposed.layout.clone().cleaned().docks != proposed.layout.docks {
                 return Err(Invalid);
+            }
+        } else if let Some((face @ ("panel_corners" | "bar_corners" | "peek_corners"), leaf)) = path.split_once('.') {
+            draft.field(&[face], true, false)?;
+            if leaf == "split" {
+                match face {
+                    "panel_corners" => draft.named("corner_radius", true)?,
+                    "bar_corners" => draft.named("bar_corner_radius", true)?,
+                    _ => {}
+                }
             }
         } else {
             match path {

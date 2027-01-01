@@ -138,6 +138,7 @@ jobs:
           esac
           folder="${dmg%.dmg}"
           COPYFILE_DISABLE=1 tar -czf "out/Fuyu_${VERSION}_aarch64.app.tar.gz" -C "$folder" "Fuyu Next.app"
+          node scripts/release/mac-build.mjs verify-archive "out/Fuyu_${VERSION}_aarch64.app.tar.gz" "Fuyu Next.app" "Contents/MacOS/fuyu-next"
           cp "$dmg" "out/Fuyu_${VERSION}_aarch64.dmg"
           tar -xzf "out/Fuyu_${VERSION}_aarch64.app.tar.gz" -C "$RUNNER_TEMP"
           codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/Fuyu Next.app"

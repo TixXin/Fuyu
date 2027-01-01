@@ -103,6 +103,8 @@ impl Outlet {
         });
         self.sent
             .retain(|(plugin, id), _| queue.position(plugin, id).is_some());
+        self.taken_back
+            .retain(|(plugin, id), _| queue.position(plugin, id).is_some());
     }
 
     pub(crate) fn refused(&mut self, plugin: &str, id: &str) {

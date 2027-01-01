@@ -1,5 +1,7 @@
 mod focus;
 
+use std::{cell::Cell, rc::Rc};
+
 use app_kit::{
     Size, Theme, Tone,
     button::{Button, ButtonStyle},
@@ -24,7 +26,6 @@ use crate::{
     words::{Word, turn_to},
 };
 
-pub const SIDE: f32 = 20.0;
 const INSETS: (f32, f32) = (6.0, 14.0);
 const GAP: f32 = 14.0;
 pub(crate) const BETWEEN: f32 = 6.0;
@@ -99,7 +100,7 @@ impl Island {
 }
 
 impl Panel<'_> {
-    fn inset(&self, theme: &Theme, rem: Pixels) -> f32 {
+    pub(crate) fn inset(&self, theme: &Theme, rem: Pixels) -> f32 {
         let circle = f32::from(theme.control_height(Size::M).to_pixels(rem));
         let radius = self.radius.min(self.height / 2.0).min(self.width / 2.0);
         header_inset(radius, circle, self.scale)
@@ -153,13 +154,13 @@ impl Panel<'_> {
         let left = available - card.as_ref().map_or(0.0, |card| card.height + gap);
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
-        let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
+        let body = (!alone).then(|| self.body(host, theme, (left, inset), &focus, window, cx));
         let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, self.update_cue, inset, cx));
         let drawn = panel
             .relative()
             .w(px(self.width))
             .h(px(self.height))
-            .px(px(SIDE * self.share))
+            .px(px(inset))
             .pb(px(bottom))
             .flex()
             .flex_col()
@@ -172,7 +173,7 @@ impl Panel<'_> {
         (drawn, !alone)
     }
 
-    fn arrow(&self, forward: bool, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
+    fn arrow(&self, forward: bool, side: f32, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
         let page = self.beside?[usize::from(forward)];
         let (id, icon) = if forward {
             ("next", "chevron-right")
@@ -207,7 +208,6 @@ impl Panel<'_> {
             theme.colors.focus,
             theme.colors.edge_over,
         );
-        let side = SIDE * self.share;
         let capsule = div()
             .w(px(CAPSULE.width * self.share))
             .h(px(CAPSULE.height * self.share))
@@ -300,7 +300,6 @@ impl Panel<'_> {
         }
         let row = div()
             .w(px(self.width - 2.0 * inset))
-            .mx(px(inset - SIDE * self.share))
             .h(px(height))
             .pt(px(top))
             .flex()
@@ -335,7 +334,7 @@ impl Panel<'_> {
         &self,
         host: &dyn Host,
         theme: &Theme,
-        height: f32,
+        (height, inset): (f32, f32),
         focus: &FocusHandle,
         window: &mut Window,
         cx: &mut Context<Island>,
@@ -344,7 +343,7 @@ impl Panel<'_> {
             return VacantPanel { island: cx.entity(), height }.into_any_element();
         };
         let initial = size(
-            px(self.width - 2.0 * SIDE * self.share),
+            px(self.width - 2.0 * inset),
             px(height.max(0.0)),
         );
         let bounds = window.use_keyed_state(
@@ -354,6 +353,8 @@ impl Panel<'_> {
         let room = if wanted == initial { measured } else { initial };
         let ready = (page.standing == Standing::Ready && !self.turned)
             .then(|| (cx.weak_entity(), page.key.clone()));
+        let filled = Rc::new(Cell::new(false));
+        let drawn = Rc::clone(&filled);
         let measure = canvas(move |area, _, cx| {
             if *bounds.read(cx) != (initial, area.size) && area.size.height > px(0.0) {
                 bounds.update(cx, |known, _| *known = (initial, area.size));
@@ -362,12 +363,16 @@ impl Panel<'_> {
                 }
             }
         }, move |area, (), window, cx| {
-            if let Some((weak, key)) = ready && let Some(island) = weak.upgrade() {
+            if drawn.get() && let Some((weak, key)) = ready && let Some(island) = weak.upgrade() {
                 island.read(cx).line_body_painted(&key, area, window);
             }
         }).absolute().size_full();
         let inside = match page.standing {
-            Standing::Ready => host.page(page, room, window, cx),
+            Standing::Ready => {
+                let (element, body) = host.page_with_body(page, room, window, cx);
+                filled.set(body);
+                element
+            }
             Standing::Starting => centered(Empty::new(
                 "starting",
                 EmptyKind::Loading,
@@ -398,7 +403,12 @@ impl Panel<'_> {
             .track_focus(focus)
             .role(Role::TabPanel)
             .aria_label(page.title.clone())
-            .size_full()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-inset))
+            .right(px(-inset))
+            .px(px(inset))
             .overflow_y_scroll()
             .track_scroll(self.scroll)
             .child(inside);
@@ -419,8 +429,8 @@ impl Panel<'_> {
             .min_h_0()
             .child(measure)
             .child(shown)
-            .children(self.arrow(false, theme, cx))
-            .children(self.arrow(true, theme, cx))
+            .children(self.arrow(false, inset, theme, cx))
+            .children(self.arrow(true, inset, theme, cx))
             .on_children_prepainted({
                 let island = cx.weak_entity();
                 move |body, _, cx| {

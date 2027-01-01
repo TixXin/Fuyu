@@ -127,14 +127,14 @@ impl Choice {
                     && items.entries.get(id.as_str()).is_some_and(|entry| source.matches(island, entry))
             }
             Self::Fix { width, previous, extra } => {
-                island.bar_pulls() && settings.bar_mode == WidthMode::Auto && width.is_finite()
+                island.bar_resizable() && settings.bar_mode == WidthMode::Auto && width.is_finite()
                     && settings.bar_fixed_width == *previous && settings.bar_width_extra == *extra
             }
             Self::FitFromFixed(width) => {
-                island.bar_pulls() && settings.bar_mode == WidthMode::Fixed && settings.bar_fixed_width == *width
+                island.bar_resizable() && settings.bar_mode == WidthMode::Fixed && settings.bar_fixed_width == *width
             }
             Self::FitFromStrip(percent) => {
-                island.bar_pulls() && settings.bar_mode == WidthMode::Strip && settings.bar_strip_percent == *percent
+                island.bar_resizable() && settings.bar_mode == WidthMode::Strip && settings.bar_strip_percent == *percent
             }
             Self::Arrange | Self::Settings => true,
         }

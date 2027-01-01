@@ -3,6 +3,7 @@ pub(super) mod docks;
 pub(super) mod gestures;
 pub(super) mod order;
 pub(super) mod wheel;
+mod batch;
 mod change;
 mod sections;
 
@@ -54,6 +55,7 @@ struct Done {
     dock: Option<docks::Saved>,
     undone: bool,
     stage: Stage,
+    batch: u64,
 }
 
 impl Done {
@@ -75,6 +77,8 @@ pub(super) struct Topics {
     pub(super) visibility: super::places::bar::State,
     docks: docks::State,
     gestures: gestures::State,
+    batch: u64,
+    batches: u64,
     wheel: wheel::State,
     pub(in crate::fresh) confirm: Option<confirm::ConfirmAction>,
     done: Option<Done>,
@@ -238,6 +242,11 @@ impl FreshSettings {
                         );
                     }
                     Err(why) => self.say_problem(Word::NotSaved, why.text(lang), cx),
+                }
+            }
+            FormEvent::Press(key) if key.as_ref() == crate::island::ARRANGE_GLANCE => {
+                if !self.source.arrange_glance() {
+                    self.say_problem(Word::NotDone, Word::ArrangeUnavailable.text(Theme::of(cx).lang), cx);
                 }
             }
             FormEvent::Press(key) => {
@@ -494,7 +503,7 @@ impl FreshSettings {
         if pages::is_on_bar(&key) {
             self.forget_bar_undo();
         }
-        let done = Done { stamp: 0, page: self.at.clone(), key, title, from, gesture: None, wheel: None, dock: None, undone: false, stage };
+        let done = Done { stamp: 0, page: self.at.clone(), key, title, from, gesture: None, wheel: None, dock: None, undone: false, stage, batch: self.topics.batch };
         self.topics.visibility.show_previous = false;
         if self.topics.visibility.busy() {
             self.topics.visibility.newer += 1;
@@ -568,6 +577,9 @@ impl FreshSettings {
         let next = self.topics.done.as_ref().filter(|done| !done.undone && !done.status_only()).or_else(|| self.topics.older.last());
         if let Some(Before::Visibility(saved)) = next.and_then(|done| done.from.as_ref()) {
             return self.undo_visibility(Arc::clone(saved), window, cx);
+        }
+        if self.undo_batch(window, cx) {
+            return;
         }
         if self.undo_dock(window, cx) || self.undo_gesture(window, cx) || self.undo_wheel(window, cx) {
             return;

@@ -2,7 +2,7 @@
 name: fuyu-skill-writing
 description: >
   ALWAYS invoke BEFORE writing or editing a Fuyu agent instruction file: any SKILL.md under
-  .claude/skills/, or AGENTS.md, src/desktop/ui/AGENTS.md, src/desktop/tauri/AGENTS.md, including a small edit to an
+  .claude/skills/, or AGENTS.md, src/desktop/ui/AGENTS.md, src/desktop/tauri/AGENTS.md, src/fuyu/**/AGENTS.md, including a small edit to an
   existing one (adding one rule, fixing one line, tweaking a description). Do NOT create or change a
   skill without loading this skill first. Do NOT invoke for ordinary docs, research, task files or README.
   触发：写个 skill、加个 skill、改一下 skill、把这个流程做成 skill、沉淀成 skill、调 description、
@@ -11,7 +11,7 @@ description: >
 
 # 写或改 skill 和规则文件
 
-管 `.claude/skills/*/SKILL.md` 和三份 `AGENTS.md`（根、`src/desktop/ui/`、`src/desktop/tauri/`）。做完的标准：一个没见过这次对话的会话只带这份文件就能做对；删掉其中任何一句，它都会少知道一件影响做法的事。
+管 `.claude/skills/*/SKILL.md` 和六份 `AGENTS.md`（根、`src/desktop/ui/`、`src/desktop/tauri/`、`src/fuyu/`、`src/fuyu/app/`、`src/fuyu/sdk/`）。做完的标准：一个没见过这次对话的会话只带这份文件就能做对；删掉其中任何一句，它都会少知道一件影响做法的事。
 
 ## 顺序
 

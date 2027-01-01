@@ -5,9 +5,9 @@ use fuyu_contracts_agents::agents::{Agents as _, AgentsV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::timer::{After, At, Cancel, TimerV1, retry_after};
-use fuyu_system_data::fs::FsV1;
 use fuyu_system_legacy::{Legacy as _, LegacyV1};
 
+use crate::services::FsV1;
 use crate::day;
 use crate::model::{Settings, merge_record, record_from_session};
 use crate::old::Old;

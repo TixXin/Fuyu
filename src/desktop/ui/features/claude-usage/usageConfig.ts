@@ -11,7 +11,9 @@ import {
   needsHoverOnlyGauge,
   shownHoverProviders,
   shownUsageProviders,
+  showsWorkbuddyItem,
   usageItemId,
+  WORKBUDDY_ITEM_ID,
   type AllUsageProviderId,
 } from "./usageRing.ts";
 
@@ -83,6 +85,7 @@ export function storedValue(key: UsageConfigKey, value: boolean | number | strin
 
 export function activeUsageGaugeIds(raw: Readonly<Record<string, unknown>>): string[] {
   const ids = shownUsageProviders(raw).map((provider) => usageItemId(provider));
+  if (showsWorkbuddyItem(raw)) ids.push(WORKBUDDY_ITEM_ID);
   if (needsHoverOnlyGauge(raw)) ids.push(HOVER_ONLY_ITEM_ID);
   if (normalizeCollapsedUsageBarMode(raw.collapsedBar) !== "off") ids.push(COMPACT_USAGE_BAR_ITEM_ID);
   return ids;

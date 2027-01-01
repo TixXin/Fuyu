@@ -55,7 +55,11 @@ pub(crate) enum Shown {
     Grid(Entity<Grid>),
 }
 
-fn grid_spec(spec: ListSpec, cells: view::Cells) -> GridSpec {
+fn falls(cells: Option<view::Cells>) -> bool {
+    cells.is_some_and(|cells| cells.look == view::Look::Waterfall)
+}
+
+fn grid_spec(spec: ListSpec, cells: view::Cells, ratios: &[f32]) -> GridSpec {
     GridSpec {
         name: spec.name,
         total: spec.total,
@@ -68,9 +72,11 @@ fn grid_spec(spec: ListSpec, cells: view::Cells) -> GridSpec {
         look: match cells.look {
             view::Look::Picture => Look::Picture,
             view::Look::Tile => Look::Tile,
+            view::Look::Waterfall => Look::Waterfall,
             _ => Look::Picture,
         },
         gap: convert::size(cells.gap),
+        ratios: ratios.into(),
         picks: spec.picks,
         tallest: spec.tallest,
         empty: spec.empty,
@@ -99,10 +105,10 @@ impl Shown {
         }
     }
 
-    fn respec(&self, spec: ListSpec, cells: Option<view::Cells>, cx: &mut Context<Page>) {
+    fn respec(&self, spec: ListSpec, cells: Option<view::Cells>, ratios: &[f32], cx: &mut Context<Page>) {
         match self {
             Self::List(list) => list.update(cx, |list, cx| list.respec(spec, cx)),
-            Self::Grid(grid) => grid.update(cx, |grid, cx| grid.respec(grid_spec(spec, cells.unwrap_or_default()), cx)),
+            Self::Grid(grid) => grid.update(cx, |grid, cx| grid.respec(grid_spec(spec, cells.unwrap_or_default(), ratios), cx)),
         }
     }
 
@@ -138,6 +144,7 @@ fn hear<T: EventEmitter<ListEvent> + EventEmitter<ListDone> + 'static>(entity: &
 pub(crate) struct ListKept {
     pub entity: Shown,
     cells: Option<view::Cells>,
+    ratios: Vec<f32>,
     pub rows: BTreeMap<usize, Rc<Held>>,
     positions: HashMap<SharedString, usize>,
     revision: u64,
@@ -194,6 +201,7 @@ fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
     let at = At { row: Some((list.clone(), made.id.clone().into())), ..top.clone() };
     let meta = draw::names("meta:", &made.meta).into_iter().enumerate().map(|(place, id)| part(made, &at, id, move |row| row.meta.get(place)));
     let trail = draw::names("trail:", &made.trail).into_iter().enumerate().map(|(place, id)| trailing(made, &at, id, move |row| row.trail.get(place)));
+    let below = draw::names("below:", &made.below).into_iter().enumerate().map(|(place, id)| trailing(made, &at, id, move |row| row.below.get(place)));
     let buttons = draw::button_names("row:", &made.buttons).into_iter().enumerate().map(|(place, id)| {
         let (row, at) = (Rc::clone(made), at.clone());
         let draw: Draw = Rc::new(move |_, _| {
@@ -208,6 +216,9 @@ fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
         meta: meta.collect(),
         extra: made.extra.is_some().then(|| part(made, &at, "extra".into(), |row| row.extra.as_deref())),
         trail: trail.collect(),
+        below: below.collect(),
+        card: made.card.map(convert::tone),
+        keeps: made.keeps.map(usize::from),
         buttons: buttons.collect(),
         presses: !made.on.is_empty(),
         doubles: !made.on_double.is_empty(),
@@ -402,7 +413,7 @@ impl Page {
             let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone(), files: made.on_files.clone(), dragged: made.on_dragged.clone() };
             let cells = made.cells;
             let taken = claimed.get(&name).map(Vec::as_slice).unwrap_or_default();
-            if self.kept.lists.get(&made.id).is_some_and(|kept| kept.cells.is_some() != cells.is_some() || kept.clashes(made, taken)) {
+            if self.kept.lists.get(&made.id).is_some_and(|kept| kept.cells.is_some() != cells.is_some() || falls(kept.cells) != falls(cells) || kept.clashes(made, taken)) {
                 self.kept.lists.remove(&made.id);
             }
             if let Some(kept) = self.kept.lists.get_mut(&made.id) {
@@ -414,15 +425,16 @@ impl Page {
                 kept.ways = Ways { file_target_revision: kept.ways.file_target_revision, ..ways };
                 kept.stale();
                 kept.cells = cells;
+                kept.ratios = made.ratios.clone();
                 kept.keys_from = made.keys_from.clone();
-                kept.entity.respec(spec, cells, cx);
+                kept.entity.respec(spec, cells, &made.ratios, cx);
                 kept.entity.set_badges(badges, cx);
                 kept.arm(&top, cx);
             } else {
                 let given = spec.clone();
                 let (entity, heard) = match cells {
                     Some(cells) => {
-                        let entity = cx.new(|cx| Grid::new(grid_spec(given, cells), cx));
+                        let entity = cx.new(|cx| Grid::new(grid_spec(given, cells, &made.ratios), cx));
                         let heard = hear(&entity, &name, window, cx);
                         (Shown::Grid(entity), heard)
                     }
@@ -435,7 +447,7 @@ impl Page {
                 entity.set_ways(ways.clone(), cx);
                 entity.set_badges(badges, cx);
                 let kept = ListKept {
-                    entity, cells, rows: BTreeMap::new(), positions: HashMap::new(), revision: 0, fresh: HashSet::new(), controls_changed: false,
+                    entity, cells, ratios: made.ratios.clone(), rows: BTreeMap::new(), positions: HashMap::new(), revision: 0, fresh: HashSet::new(), controls_changed: false,
                     empty, spec, wants, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false,
                     keys_from: made.keys_from.clone(), _heard: heard,
                 };
@@ -489,7 +501,7 @@ impl Page {
         };
         kept.stale();
         kept.arm(&At::top(&self.shared), cx);
-        kept.entity.respec(kept.spec.clone(), kept.cells, cx);
+        kept.entity.respec(kept.spec.clone(), kept.cells, &kept.ratios, cx);
         true
     }
 

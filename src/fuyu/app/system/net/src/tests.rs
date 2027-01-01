@@ -10,6 +10,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
+use flate2::{Compression, write::GzEncoder};
+
 use app_system_base::{
     Code, Result,
     blob::Blobs,
@@ -586,3 +589,29 @@ fn every_host_a_request_reaches_is_noted_once_a_hop() {
 }
 
 mod transfer;
+
+#[test]
+fn a_packed_text_answer_is_unpacked_and_bytes_stay_as_sent() {
+    let plain = "BEGIN:VCALENDAR\nSUMMARY:元旦\nEND:VCALENDAR\n".repeat(2000);
+    let mut packer = GzEncoder::new(Vec::new(), Compression::default());
+    packer.write_all(plain.as_bytes()).unwrap();
+    let packed = packer.finish().unwrap();
+    let sent = packed.clone();
+    let url = serve(move |_, socket| reply(socket, "200 OK", "Content-Encoding: gzip\r\n", &sent));
+    let dir = TestDir::new("net-packed");
+    let net = net(&dir);
+    let (result, chunks) = ask(&net, get(url.clone()));
+    result.unwrap();
+    assert_eq!(body(&chunks), plain);
+    let (result, chunks) = ask(&net, get(url).with_receive(Receive::Base64));
+    result.unwrap();
+    let raw: Vec<u8> = chunks
+        .iter()
+        .filter_map(|chunk| match chunk {
+            Chunk::Bytes { data, .. } => Some(STANDARD.decode(data).unwrap()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(raw, packed);
+}

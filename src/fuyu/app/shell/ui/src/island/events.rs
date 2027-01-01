@@ -5,7 +5,7 @@ mod outside;
 pub(super) use header_blank::HeaderPress;
 pub(super) use outside::OutsidePresses;
 
-use std::rc::Rc;
+use std::{ops::ControlFlow, rc::Rc};
 
 use app_kit::DragOut;
 use app_shell_core::{
@@ -65,6 +65,11 @@ impl Island {
         }
         self.tuck_tick(window, cx);
         self.finish_flash(at, cx);
+        self.end_borrowing(at);
+        self.let_waiting_out(window, cx);
+        self.fold_tag_in_time(at, window, cx);
+        self.end_pointed_in_time(at, cx);
+        self.ripple.finish(at);
         let told = self.desk.tick(at);
         self.hear(told, cx);
         if self
@@ -88,6 +93,11 @@ impl Island {
     }
 
     pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.catch_up(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn catch_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.away.redraw_hidden) && self.relay != Some(window.window_handle()) {
             self.release_keyboard(window, cx);
             self.interrupt_page_gestures(now(cx));
@@ -95,20 +105,23 @@ impl Island {
         }
         self.track_pause(window, cx);
         self.look_where(cx);
+        self.settle_tags(cx);
         self.present_notice(window, cx);
+        self.sync_turning(now(cx));
+        self.sync_jelly(cx);
         self.lights.tick(&self.desk, &self.reminders.settings, now(cx));
         self.send_toasts(cx);
         self.give_way(window, cx);
         self.peek_sync(now(cx));
         self.note_tuck(cx);
         self.check_trail_layer(window, cx);
-        self.turn_lines(cx);
+        self.settle_lines(cx);
         self.watch_quiet(now(cx));
         self.report_page(cx);
         self.report_hovers(cx);
+        self.follow_missed(cx);
         self.report_keys(cx);
         self.schedule(window, cx);
-        cx.notify();
     }
 
     fn live_page(&self, window: &Window, cx: &Context<Self>) -> Option<SharedString> {
@@ -519,6 +532,8 @@ impl Island {
         self.session.hover(inside, rules, at);
         self.peek_hover(inside, at);
         self.desk.hover_banner(inside, at);
+        self.touch_card(inside);
+        self.tags.hover(inside, self.settings.close_delay_ms, at);
         let dwells = inside && !quiet && self.settings.hover_takes_keyboard;
         self.dwells_since = dwells.then_some(at);
         if !inside {
@@ -543,7 +558,7 @@ impl Island {
     }
 
     fn ask_keyboard(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_hidden() || self.waiting_for_mount() {
+        if self.is_hidden() || self.waiting_for_mount() || (self.keyboard.is_away() && ask == Ask::First(Reason::Hover)) {
             return;
         }
         let Some(seat) = &self.seat else {
@@ -631,6 +646,7 @@ impl Island {
         }
         self.listing = false;
         self.close_peek(false);
+        self.fold_tag();
         let told = self.desk.looked_away(now(cx));
         self.hear(told, cx);
         self.changed(window, cx);
@@ -674,13 +690,17 @@ impl Island {
                 self.tell(Deed::TrailPressed { key: drawn.key.clone() }, cx);
                 drawn.page.as_ref()
             }
-            TrailRoute::Bound(target) => match self.host.try_trail(target, cx) {
-                TrailReply::Rejected => return,
-                TrailReply::Accepted => {
+            TrailRoute::Bound(target) if self.sent.holds_trail(target) => return,
+            TrailRoute::Bound(target) => match self.host.submit_trail(target, cx) {
+                ControlFlow::Continue(receipt) => {
+                    return self.await_trail(drawn.clone(), target.clone(), receipt, keyboard, window, cx);
+                }
+                ControlFlow::Break(TrailReply::Rejected) => return,
+                ControlFlow::Break(TrailReply::Accepted) => {
                     restore = keyboard;
                     None
                 }
-                TrailReply::Open(page) => {
+                ControlFlow::Break(TrailReply::Open(page)) => {
                     if target.page() != Some(&page) || !self.current_trail(drawn, window, cx) {
                         return;
                     }
@@ -720,6 +740,8 @@ impl Island {
         self.lights.signals.stop(plugin);
         self.banner_notes.retain(|((owner, _), _)| owner != plugin);
         self.trail.retain(|entry| entry.plugin != plugin);
+        self.closed.stopped(plugin);
+        self.drop_alerts(plugin, cx);
         self.recheck_trail();
         self.drop_headers(plugin);
         self.drop_center(plugin, cx);

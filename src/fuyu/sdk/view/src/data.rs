@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::base::{Size, Tone, is_default};
+use crate::base::{Color, Size, Tone, is_default};
 use crate::text::Clock;
 
 /// 大数字显示什么。
@@ -43,6 +43,9 @@ pub struct Metric {
     pub size: Size,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+    /// 自己的颜色，填了就不看 `tone`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 impl Metric {
@@ -54,6 +57,7 @@ impl Metric {
             delta: None,
             size: Default::default(),
             tone: Default::default(),
+            color: None,
         }
     }
 }
@@ -66,7 +70,13 @@ pub fn metric(value: impl ToString) -> Metric {
 
 impl Metric {
     pub fn of(value: Figure) -> Self {
-        Self { value, unit: String::new(), caption: String::new(), delta: None, size: Size::default(), tone: Tone::default() }
+        Self { value, unit: String::new(), caption: String::new(), delta: None, size: Size::default(), tone: Tone::default(), color: None }
+    }
+
+    /// 自己的颜色，填了就不看语气。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
     }
 
     pub fn unit(mut self, unit: impl Into<String>) -> Self {
@@ -128,6 +138,9 @@ pub struct Progress {
     pub style: ProgressStyle,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+    /// 自己的颜色，填了就不看 `tone`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
     /// 到多少（0 到 1）换成哪种语气，从小到大写。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<(f64, Tone)>,
@@ -147,6 +160,7 @@ impl Progress {
             name,
             style: Default::default(),
             tone: Default::default(),
+            color: None,
             steps: Default::default(),
             size: Default::default(),
             center: None,
@@ -157,10 +171,16 @@ impl Progress {
 crate::setters!(Progress { with_style => style: ProgressStyle, with_steps => steps: Vec<(f64, Tone)> });
 
 pub fn progress(name: impl Into<String>, amount: Amount) -> Progress {
-    Progress { amount, name: name.into(), style: ProgressStyle::default(), tone: Tone::default(), steps: Vec::new(), size: Size::default(), center: None }
+    Progress { amount, name: name.into(), style: ProgressStyle::default(), tone: Tone::default(), color: None, steps: Vec::new(), size: Size::default(), center: None }
 }
 
 impl Progress {
+    /// 自己的颜色，填了就不看语气。
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
     pub fn ring(mut self) -> Self {
         self.style = ProgressStyle::Ring;
         self

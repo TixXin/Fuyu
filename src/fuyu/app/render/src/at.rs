@@ -30,6 +30,11 @@ pub(crate) struct Shared {
     pub typing: RefCell<BTreeMap<String, Typing>>,
     pub typed: RefCell<Vec<Typed>>,
     pub unread: Cell<bool>,
+    pub is_shared_place: Cell<bool>,
+    pub is_plain: Cell<bool>,
+    pub is_calm: Cell<bool>,
+    pub moving: Cell<usize>,
+    pub ghosts: RefCell<Vec<crate::leaving::Ghost>>,
 }
 
 #[derive(Default)]
@@ -74,11 +79,12 @@ pub(crate) struct At {
     pub row: Option<(SharedString, SharedString)>,
     pub menu_cell: Option<SharedString>,
     pub still: bool,
+    pub path: Option<SharedString>,
 }
 
 impl At {
     pub fn top(shared: &Rc<Shared>) -> Self {
-        Self { shared: Rc::clone(shared), row: None, menu_cell: None, still: shared.still }
+        Self { shared: Rc::clone(shared), row: None, menu_cell: None, still: shared.still, path: (!shared.ghosts.borrow().is_empty()).then(|| "root".into()) }
     }
 
     fn place(&self) -> (Option<String>, Option<String>) {

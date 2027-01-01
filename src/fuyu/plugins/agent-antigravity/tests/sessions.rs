@@ -3,10 +3,8 @@ mod support;
 use fuyu_contracts_agents::{
     Status,
     harness::HarnessV1,
-    jump::{Landed, Reach, Why},
 };
 use fuyu_system_base::timer::{Due, TimerV1};
-use fuyu_system_desktop::windows::{Bounds, Window, WindowsV1};
 use fuyu_system_relay::{RelayV1, Told};
 use serde_json::json;
 use support::{GEMINI, NOW, World};
@@ -24,8 +22,8 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
             "modelName": "gemini-3.8-flash-high"
         }),
     );
-    assert_eq!(world.harness.latest().len(), 1);
-    assert_eq!(world.harness.latest()[0].status, Status::Idle);
+    assert_eq!(world.sessions().len(), 1);
+    assert_eq!(world.sessions()[0].status, Status::Idle);
 
     world.told_status(
         "running",
@@ -36,13 +34,9 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
             "modelName": "gemini-3.8-flash-high"
         }),
     );
-    assert_eq!(
-        world.fake.trail("status").expect("trail").text,
-        "Antigravity 工作中 1"
-    );
-    let rows = world.rows().join(" | ");
-    assert!(rows.contains("修复登录按钮样式"), "{rows}");
-    assert!(rows.contains("Gemini 3.8 Flash · high"), "{rows}");
+    let session = world.session("conv-1");
+    assert_eq!((session.status.clone(), session.title.as_str()), (Status::Working, "修复登录按钮样式"), "{session:?}");
+    assert!(session.facts.iter().any(|fact| fact == "Gemini 3.8 Flash · high"), "{session:?}");
 
     world.told_status(
         "ask",
@@ -55,10 +49,7 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
             }
         }),
     );
-    assert_eq!(
-        world.fake.trail("status").expect("trail").text,
-        "Antigravity 等你回答"
-    );
+    assert_eq!(world.session("conv-1").status, Status::Waiting);
 
     world.told_status(
         "answered",
@@ -68,7 +59,7 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
             "toolCall": { "name": "ask_question", "args": {} }
         }),
     );
-    assert_eq!(world.harness.latest()[0].status, Status::Working);
+    assert_eq!(world.sessions()[0].status, Status::Working);
 
     world.told_status(
         "stop",
@@ -78,8 +69,7 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
             "last_assistant_message": "已经修好了。\n✓"
         }),
     );
-    assert!(world.fake.trail("status").is_none());
-    assert_eq!(world.harness.latest()[0].status, Status::Done);
+    assert_eq!(world.sessions()[0].status, Status::Done);
 
     world.told_status(
         "stop",
@@ -88,7 +78,7 @@ fn hooks_track_session_phases_models_prompts_and_notices() {
             "hookEventName": "StopFailure"
         }),
     );
-    assert_eq!(world.harness.latest()[0].status, Status::Failed);
+    assert_eq!(world.sessions()[0].status, Status::Failed);
 }
 
 #[test]
@@ -133,19 +123,19 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
         }),
     );
 
-    let s = &world.harness.latest()[0];
+    let s = &world.sessions()[0];
     assert_eq!(s.title, "中文 Title");
     assert_eq!(s.status, Status::Working, "background ⋯ marker keeps Working");
     assert_eq!(s.turn_ms, 1_799_999_970_000);
-    let rows = world.rows().join(" | ");
-    assert!(rows.contains("上下文 25%"), "{rows}");
+    let session = world.session("s-ann");
+    assert_eq!(session.context_used * 4, session.context_window, "{session:?}");
 
     world.fake.pass(11 * 60_000);
     world.fake.emit(
         TimerV1::due(),
         &Due::new("stale".to_owned(), 1, 0, 0).with_missed(false),
     );
-    assert_eq!(world.harness.latest()[0].status, Status::Done);
+    assert_eq!(world.sessions()[0].status, Status::Done);
 
     world.fs.put(
         &format!("{GEMINI}/antigravity/annotations/s-arch.pbtxt"),
@@ -159,7 +149,7 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
             "transcriptPath": format!("{GEMINI}/antigravity/brain/s-arch/logs/transcript.jsonl")
         }),
     );
-    assert!(!world.harness.latest().iter().any(|x| x.id == "s-arch"));
+    assert!(!world.sessions().iter().any(|x| x.id == "s-arch"));
 
     let sub_tp = format!("{GEMINI}/antigravity/brain/s-sub/logs/transcript.jsonl");
     world.fs.put(&sub_tp, "{\"type\":\"SYSTEM_MESSAGE\",\"content\":\"subagent\"}\n");
@@ -171,7 +161,7 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
             "transcriptPath": sub_tp
         }),
     );
-    assert!(!world.harness.latest().iter().any(|x| x.id == "s-sub"));
+    assert!(!world.sessions().iter().any(|x| x.id == "s-sub"));
 
     world.told_status(
         "start",
@@ -180,7 +170,7 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
             "transcriptPath": format!("{GEMINI}/antigravity-cli/brain/s-headless/logs/transcript.jsonl")
         }),
     );
-    assert!(!world.harness.latest().iter().any(|x| x.id == "s-headless"));
+    assert!(!world.sessions().iter().any(|x| x.id == "s-headless"));
 
     world.told_statusline(json!({
         "conversation_id": "s-ann",
@@ -192,11 +182,12 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
             }
         }
     }));
-    assert!(world.rows().join(" | ").contains("上下文 88%"));
+    let session = world.session("s-ann");
+    assert_eq!((session.context_used, session.context_window), (880_000, 1_000_000));
 }
 
 #[test]
-fn five_thousand_session_updates_stay_bounded_and_virtual_list_paginates() {
+fn five_thousand_session_updates_stay_bounded_and_are_put_again_when_wanted() {
     let mut world = World::new();
     for i in 0..5_000 {
         let told = Told::new()
@@ -211,9 +202,7 @@ fn five_thousand_session_updates_stay_bounded_and_virtual_list_paginates() {
             .with_arrived_ms(0);
         world.fake.emit(RelayV1::told(), &told);
     }
-    let page = world.page();
-    assert_eq!(world.fake.rows(&page, "sessions", 0, 10).len(), 10);
-    assert_eq!(world.fake.rows(&page, "sessions", 20, 35).len(), 15);
+    assert_eq!(world.sessions().len(), 45);
 
     let puts_before = world.harness.puts.lock().expect("puts").len();
     world.fake.emit(HarnessV1::wanted(), &());
@@ -221,7 +210,7 @@ fn five_thousand_session_updates_stay_bounded_and_virtual_list_paginates() {
 }
 
 #[test]
-fn jump_prefers_desktop_app_for_desktop_transcripts_and_front_window_clears_unseen() {
+fn a_desktop_transcript_names_its_app_and_an_hour_old_wait_in_orca_is_stale() {
     let mut world = World::new();
     world.told_status(
         "stop",
@@ -234,39 +223,8 @@ fn jump_prefers_desktop_app_for_desktop_transcripts_and_front_window_clears_unse
             "transcriptPath": format!("{GEMINI}/antigravity/brain/desk-1/logs/transcript.jsonl")
         }),
     );
-    assert!(world.rows().join(" | ").contains("没看"));
-
-    world.terminals.answer(Landed::new().with_reach(Reach::Window).with_why(None).with_extension(String::new()));
-    world.click("跳过去");
-
-    let jumped = world.terminals.jumped();
-    assert_eq!(jumped.len(), 1);
-    assert_eq!(jumped[0].apps[0], "antigravity");
-    assert_eq!(jumped[0].reply, "All set");
-    assert!(!world.rows().join(" | ").contains("没看"));
-    assert_eq!(world.harness.seen_ids(), vec!["desk-1".to_owned()]);
-    assert!(world.shows("已切到窗口"));
-
-    world.told_status(
-        "stop",
-        json!({
-            "conversationId": "desk-1",
-            "hookEventName": "Stop",
-            "last_assistant_message": "Need input?"
-        }),
-    );
-    assert!(world.fake.plugin().unseen.contains("desk-1"));
-
-    world.terminals.set_front(vec!["desk-1".to_owned()]);
-    world.fake.emit(
-        WindowsV1::front(),
-        &Some(Window::new(42, String::new(), 100, Bounds::default(), false, false).with_app(None)),
-    );
-    assert!(!world.fake.plugin().unseen.contains("desk-1"));
-
-    world.terminals.answer(Landed::new().with_reach(Reach::Nowhere).with_why(Some(Why::NotRunning)).with_extension(String::new()));
-    world.click("跳过去");
-    assert!(world.shows("应用没开着"));
+    let session = world.session("desk-1");
+    assert_eq!((session.apps.first().map(String::as_str), session.reply_end.as_str()), (Some("antigravity"), "All set"), "{session:?}");
 
     let mut orca = World::new();
     let mut env = std::collections::BTreeMap::new();
@@ -278,11 +236,11 @@ fn jump_prefers_desktop_app_for_desktop_transcripts_and_front_window_clears_unse
         .with_arrived_ms(NOW)
         .with_env(env);
     orca.fake.emit(RelayV1::told(), &told);
-    assert!(!orca.harness.latest()[0].stale);
+    assert!(!orca.sessions()[0].stale);
     orca.fake.pass(60 * 60_000);
     orca.fake.emit(
         TimerV1::due(),
         &Due::new("stale".to_owned(), 2, 0, 0).with_missed(false),
     );
-    assert!(orca.harness.latest()[0].stale);
+    assert!(orca.sessions()[0].stale);
 }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { latestNotesVersion, parseReleaseNotes } from "./share-card-notes.mjs";
-import { BOT_INBOX_ENV, FUXI_ENV, pushToBot, pushToWechat, wechatPushLine } from "./share-push.mjs";
+import { BOT_INBOX_ENV, FUXI_ENV, pushToBot, pushToWechat, shareName, wechatPushLine } from "./share-push.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NOTES_DIR = join(ROOT, "docs/releases");
@@ -25,11 +25,13 @@ const LABELS = {
   zh: { updated: "浮屿已更新", notes: "更新说明", update: "在 设置 → 关于 里更新", fixes: "修复", section: "更新内容" },
   en: { updated: "Fuyu updated", notes: "Release notes", update: "Update from Settings → About", fixes: "Fixes", section: "What's new" },
 };
+const NEXT_UPDATED = { zh: "Fuyu Next 已更新", en: "Fuyu Next updated" };
 
 function usage() {
   return [
-    "Usage: pnpm release:share [<version>] [--lang zh|en] [--scale <n>] [--out <dir>] [--no-copy] [--no-open] [--push]",
+    "Usage: pnpm release:share [<version>] [--next] [--lang zh|en] [--scale <n>] [--out <dir>] [--no-copy] [--no-open] [--push]",
     "  <version>   0.3.12-beta.2 or v0.3.12-beta.2; defaults to the newest docs/releases/v*.md",
+    "  --next      Fuyu Next: notes from docs/releases/next, links to next-v<version>",
     "  --lang      only one language (default: both)",
     "  --scale     pixel ratio of the PNG (default 2, i.e. 2160px wide)",
     "  --out       output folder (default src/desktop/tauri/target/release-share/v<version>)",
@@ -40,7 +42,7 @@ function usage() {
 }
 
 export function parseArgs(argv) {
-  const options = { version: null, langs: ["zh", "en"], scale: 2, out: null, open: true, copy: true, push: false };
+  const options = { version: null, langs: ["zh", "en"], scale: 2, out: null, open: true, copy: true, push: false, next: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const value = () => {
@@ -55,6 +57,7 @@ export function parseArgs(argv) {
     else if (arg === "--no-open") options.open = false;
     else if (arg === "--no-copy") options.copy = false;
     else if (arg === "--push") options.push = true;
+    else if (arg === "--next") options.next = true;
     else if (!arg.startsWith("-") && !options.version) options.version = arg.replace(/^v/, "");
     else throw new Error(`Unknown argument ${arg}.\n${usage()}`);
   }
@@ -69,8 +72,8 @@ function findBrowser() {
   return browser;
 }
 
-function releaseDate(version) {
-  const tagged = spawnSync("git", ["log", "-1", "--format=%cs", `v${version}`, "--"], { cwd: ROOT, encoding: "utf8" });
+function releaseDate(version, next) {
+  const tagged = spawnSync("git", ["log", "-1", "--format=%cs", `${next ? "next-" : ""}v${version}`, "--"], { cwd: ROOT, encoding: "utf8" });
   const date = tagged.status === 0 ? tagged.stdout.trim() : "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
   const now = new Date();
@@ -139,17 +142,19 @@ async function main() {
     console.log(usage());
     return;
   }
-  const version = options.version ?? latestNotesVersion(readdirSync(NOTES_DIR));
-  if (!version) throw new Error("No release notes found in docs/releases.");
-  const notesPath = join(NOTES_DIR, `v${version}.md`);
-  if (!existsSync(notesPath)) throw new Error(`No release notes at docs/releases/v${version}.md.`);
+  const { next } = options;
+  const notesDir = next ? join(NOTES_DIR, "next") : NOTES_DIR;
+  const version = options.version ?? latestNotesVersion(readdirSync(notesDir));
+  if (!version) throw new Error(`No release notes found in ${notesDir}.`);
+  const notesPath = join(notesDir, `v${version}.md`);
+  if (!existsSync(notesPath)) throw new Error(`No release notes at ${notesPath}.`);
   const markdown = readFileSync(notesPath, "utf8");
   if (markdown.includes("<!-- release-notes-draft -->")) console.warn(`v${version} is still a draft; the image shows it as it is now.`);
   const notes = parseReleaseNotes(markdown);
-  const date = releaseDate(version);
+  const date = releaseDate(version, next);
   const icon = readFileSync(ICON, "utf8").replace(/<\?xml[^>]*>\s*/, "").replace(/<svg\b[^>]*>/, (tag) => tag.replace(/\s(width|height)="\d+"/g, ""));
   const template = readFileSync(TEMPLATE, "utf8");
-  const outDir = resolve(options.out ?? join(OUT_ROOT, `v${version}`));
+  const outDir = resolve(options.out ?? join(OUT_ROOT, `${next ? "next-" : ""}v${version}`));
   mkdirSync(outDir, { recursive: true });
   const browser = findBrowser();
   let chinese = null;
@@ -161,13 +166,13 @@ async function main() {
         console.warn(`v${version} has no ${lang === "zh" ? "更新内容" : "What's New"} items; skipped ${lang}.`);
         continue;
       }
-      const data = { version, date, labels: LABELS[lang], sections };
+      const data = { version, date, labels: next ? { ...LABELS[lang], updated: NEXT_UPDATED[lang] } : LABELS[lang], sections };
       const html = template
         .replace("__DATA__", () => JSON.stringify(data).replace(/</g, "\\u003c"))
         .replace("__ICON__", () => JSON.stringify(icon).replace(/</g, "\\u003c"));
       const htmlPath = join(work, `card-${lang}.html`);
       writeFileSync(htmlPath, html);
-      const pngPath = join(outDir, `fuyu-v${version}-${lang}.png`);
+      const pngPath = join(outDir, `${shareName(version, next)}-${lang}.png`);
       const height = await render(browser, htmlPath, pngPath, options.scale, join(work, `profile-${lang}`));
       if (lang === "zh") chinese = pngPath;
       console.log(`${pngPath}  (${WIDTH * options.scale}×${height * options.scale})`);
@@ -179,18 +184,18 @@ async function main() {
   if (options.open) openFolder(outDir);
   if (options.push) {
     if (!chinese) throw new Error("No Chinese image to push.");
-    pushEverywhere(chinese, version);
+    pushEverywhere(chinese, version, next);
   }
 }
 
-function pushEverywhere(pngPath, version) {
+function pushEverywhere(pngPath, version, next) {
   const targets = [
     [BOT_INBOX_ENV, () => {
-      pushToBot(pngPath, version);
+      pushToBot(pngPath, version, undefined, next);
       console.log(`Uploaded to the QQ bot inbox: ${pngPath}`);
     }],
     [FUXI_ENV, () => {
-      console.log(wechatPushLine(pushToWechat(pngPath, version)));
+      console.log(wechatPushLine(pushToWechat(pngPath, version, undefined, undefined, next)));
     }],
   ].filter(([env]) => process.env[env]);
   if (!targets.length) throw new Error(`Set ${BOT_INBOX_ENV} (QQ bot) or ${FUXI_ENV} (WeChat through Fuxi) to push.`);

@@ -1,4 +1,5 @@
 mod center;
+mod closed;
 mod column;
 mod fit;
 mod gestures;

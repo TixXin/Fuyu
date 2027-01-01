@@ -219,15 +219,18 @@ impl Island {
     }
 }
 
-pub(super) fn ring(theme: &Theme, (width, height): (f32, f32), radius: f32) -> Div {
-    let radius = (radius - INSET).max(0.0);
+pub(super) fn ring(theme: &Theme, (width, height): (f32, f32), radii: [f32; 4]) -> Div {
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(|radius| (radius - INSET).max(0.0));
     div()
         .absolute()
         .top(px(INSET))
         .left(px(INSET))
         .w(px((width - 2.0 * INSET).max(0.0)))
         .h(px((height - 2.0 * INSET).max(0.0)))
-        .rounded(px(radius))
+        .rounded_tl(px(top_left))
+        .rounded_tr(px(top_right))
+        .rounded_br(px(bottom_right))
+        .rounded_bl(px(bottom_left))
         .border_2()
         .border_color(theme.colors.accent)
 }

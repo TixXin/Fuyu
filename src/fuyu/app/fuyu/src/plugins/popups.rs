@@ -2,6 +2,7 @@ mod edge;
 mod menu_anchor;
 mod quiet;
 mod reconcile;
+mod web;
 
 use std::{
     cell::{Cell, RefCell},
@@ -21,7 +22,7 @@ use app_shell_ui::{NotBack, Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip,
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
-    CloseWindow, OpenInstance, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
+    CloseWindow, OpenInstance, PageMessage, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
 };
 use futures::{StreamExt, channel::{mpsc, oneshot}};
 use gpui::{
@@ -49,6 +50,7 @@ pub(super) struct Places {
     keep: RefCell<Option<Keep>>,
     taskbar: RefCell<TaskbarSettings>,
     changes: PerPlugin<WindowInfo>,
+    said: PerPlugin<PageMessage>,
     pub(super) connected: Cell<bool>,
     gate: RefCell<Option<quiet::Gate>>,
     opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
@@ -57,6 +59,7 @@ pub(super) struct Places {
 pub(super) struct Orders {
     sender: mpsc::UnboundedSender<Order>,
     changes: PerPlugin<WindowInfo>,
+    said: PerPlugin<PageMessage>,
 }
 
 fn missing() -> Failure {
@@ -132,6 +135,17 @@ impl WindowHost for Orders {
             windows.sort_by(|a, b| a.id.cmp(&b.id));
             _ = send.send(Ok(windows));
         })
+    }
+
+    fn send_to_page(&self, caller: Caller, message: PageMessage) -> BoxFuture<'_, Result<(), Failure>> {
+        self.ask(caller, move |bridge, plugin, cx, send| _ = send.send(bridge.tell_page(plugin, &message, cx)))
+    }
+
+    fn page_message(&self, caller: Caller, out: Out<PageMessage>) -> BoxFuture<'static, Result<(), Failure>> {
+        match caller.plugin() {
+            Some(plugin) => self.said.listen(plugin, out),
+            None => Box::pin(async { Err(missing()) }),
+        }
     }
 
     fn window_changed(&self, caller: Caller, out: Out<WindowInfo>) -> BoxFuture<'static, Result<(), Failure>> {
@@ -221,6 +235,9 @@ struct Inside {
     ready: Cell<bool>,
     opening: RefCell<Option<OpenTarget>>,
     pending: RefCell<Vec<Answer<()>>>,
+    page: RefCell<Option<web::PageFile>>,
+    pane: RefCell<Option<Entity<web::WebPane>>>,
+    readers: RefCell<Option<web::Readers>>,
 }
 
 impl Inside {
@@ -266,6 +283,10 @@ impl Inside {
         if changed {
             bridge.surface_seen(&self.at, seen, cx);
             if !seen {
+                if let Some(pane) = self.pane.take() {
+                    pane.update(cx, |pane, _| pane.shut());
+                }
+                self.readers.take();
                 bridge.views.borrow_mut().remove(&self.at);
                 bridge.rooms.borrow_mut().remove(&self.at);
             }
@@ -325,8 +346,12 @@ impl StripHost for Inside {
 }
 
 impl PopupHost for Inside {
-    fn content(&self, _: &mut Window, cx: &mut App) -> AnyElement {
-        self.popup_content(cx)
+    fn content(&self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let page = self.page.borrow().clone();
+        match page {
+            Some(page) => self.web_content(&page, window, cx),
+            None => self.popup_content(cx),
+        }
     }
 
     fn escape(&self, _: &mut App) -> bool {
@@ -381,7 +406,7 @@ impl Bridge {
                 cx.update(|cx| order(&bridge, cx));
             }
         }).detach();
-        Arc::new(Orders { sender, changes: self.places.changes.clone() })
+        Arc::new(Orders { sender, changes: self.places.changes.clone(), said: self.places.said.clone() })
     }
 
     pub fn set_taskbar(&self, settings: TaskbarSettings, cx: &mut App) {
@@ -548,7 +573,9 @@ impl Bridge {
         } else {
             None
         };
+        let page = self.page_file(at, point)?;
         let host = Rc::new(Inside {
+            page: RefCell::new(page), pane: RefCell::default(), readers: RefCell::default(),
             bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),

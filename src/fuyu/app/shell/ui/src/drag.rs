@@ -87,6 +87,8 @@ struct Hand {
     before: Option<Position>,
 }
 
+const PICTURE_GAP: f64 = 8.0;
+
 #[derive(Default)]
 pub(crate) struct Put {
     ground: Option<Ground>,
@@ -113,8 +115,16 @@ impl Put {
         Some(Layout::of((ground.screens)()))
     }
 
+    pub(crate) fn ground(&self) -> Option<&Ground> {
+        self.ground.as_ref()
+    }
+
     pub fn cursor(&self) -> Option<Spot> {
         (self.ground.as_ref()?.cursor)()
+    }
+
+    pub fn waits_for_a_draw(&self) -> bool {
+        self.waiting.is_some()
     }
 
     pub fn is_dragging(&self) -> bool {
@@ -152,7 +162,8 @@ impl Put {
     }
 
     pub fn picture_of(&mut self, stage: &Stage) {
-        self.stage.attached_edge = stage.attached_edge.or(Some(app_shell_core::place::Edge::Top));
+        self.stage.attached_edge = stage.attached_edge;
+        self.stage.align.anchor_y = if stage.attached_edge.is_none() { PICTURE_GAP } else { 0.0 };
         self.stage.position = stage.side().map(|edge| Position {
             edge: Some(edge),
             along: stage.placed_position().and_then(|position| position.along),

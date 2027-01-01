@@ -81,6 +81,8 @@ The code in `gate.rs` was rewritten in Rust and changed (address cache, restorin
 
 - Used in: the Onyx UI style (`data-skin="onyx"`): its colour, rim-shadow, corner-radius and state-colour values, and the dot-grain pattern behind a thinking session card, are taken from the Windows renderer of QuotaView (`windows/renderer/app.css`, `native-ui.css`, `glass/material.css` in `quotaview-windows`). Logos, fonts and images from QuotaView are not used. See `docs/design/onyx-theme.md`.
 - 用于：曜石界面风格（`data-skin="onyx"`）：颜色、玻璃边阴影、圆角、状态色的数值，以及思考中会话卡背后的点阵颗粒，取自 QuotaView Windows 渲染层（`quotaview-windows` 的 `windows/renderer/app.css`、`native-ui.css`、`glass/material.css`）。没有使用 QuotaView 的 logo、字体和图片。见 `docs/design/onyx-theme.md`。
+- Also used in: the glass cards of the session list in Fuyu Next (`src/fuyu/app/kit/src/glass.rs`). Its colours were measured from a screenshot of the Mac version; no code was copied.
+- 另用于：Fuyu Next 会话列表的玻璃卡片（`src/fuyu/app/kit/src/glass.rs`）。颜色是从 Mac 版截图上量的，没有抄代码。
 - License: MIT (`quotaview-windows`; the same files in the main QuotaView repository are GPL-3.0-only, which GPLv3 section 13 allows to be combined with this AGPL-3.0 project). Source: https://github.com/Duoasa/quotaview-windows , https://github.com/Duoasa/QuotaView
 
 ```text

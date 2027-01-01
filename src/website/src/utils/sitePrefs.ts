@@ -70,5 +70,5 @@ export function detectVisitorOs(): VisitorOs {
 
 export function getSiteUrl(lang: Lang, path: string): string {
   const clean = path.startsWith("/") ? path : `/${path}`;
-  return lang === "zh" ? `https://fuyu.ing/zh${clean}` : `https://fuyu.ing${clean}`;
+  return lang === "zh" ? `https://fuyu.tix.xin/zh${clean}` : `https://fuyu.tix.xin${clean}`;
 }

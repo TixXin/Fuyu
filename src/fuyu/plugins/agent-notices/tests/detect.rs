@@ -1,7 +1,7 @@
 use agent_notices::detect::{
     AlertKind, AlertKinds, Looks, MAX_KNOWN, MAX_SEEN, Phase, ReplyEnd, StartedMode, WaitingKind,
-    WaitingReminders, alert_kind, clean_detail, clearly_in_front, has_seen, project_of,
-    remember_seen, seen_token, session_key,
+    WaitingReminders, alert_kind, answered, clean_detail, clearly_in_front, has_seen, project_of,
+    remember_seen, seen_token, session_key, waiting_kind,
 };
 use fuyu_contracts_agents::{Session, Status};
 
@@ -331,4 +331,24 @@ fn project_name_and_front_uniqueness_follow_rules() {
     assert_eq!(clearly_in_front(&["a".to_owned()], &targets), ["a"]);
     assert!(clearly_in_front(&["a".to_owned(), "b".to_owned()], &targets).is_empty());
     assert!(clearly_in_front(&[], &targets).is_empty());
+}
+
+#[test]
+fn a_turn_that_ended_with_a_question_waits_and_shows_the_question_not_the_last_tool() {
+    let ended = |reply: &str, end: &str, asks: bool| {
+        let session = session("s", Status::Done).with_detail("mcp__ccd_turn__wrap_up {\"actions\":[]}".to_owned());
+        answered(session.with_last_reply(reply.to_owned()).with_reply_end(end.to_owned()).with_your_turn(asks))
+    };
+    let asks = ended("要接着测吗？", "要接着测吗？\n\n↩", true);
+    assert_eq!(waiting_kind(&asks), Some(WaitingKind::YourTurn));
+    assert_eq!(clean_detail(&asks.detail, waiting_kind(&asks)), "要接着测吗？");
+    let mut looks = Looks::default();
+    let working = session("s", Status::Working).with_updated_ms(NOW - 10);
+    run_step(&mut looks, &[working], &all_kinds(), false, NOW - 10);
+    let told = looks.detect(std::slice::from_ref(&asks), &all_kinds(), |one| one.unseen, false, NOW);
+    assert_eq!(told.iter().map(|one| one.kind).collect::<Vec<_>>(), [AlertKind::Waiting]);
+    let done = ended("都修好了", "都修好了\n\n✓", false);
+    assert_eq!((waiting_kind(&done), done.detail.as_str()), (None, "都修好了"));
+    let working = answered(session("s", Status::Working).with_detail("Bash ls".to_owned()).with_last_reply("上一轮".to_owned()));
+    assert_eq!(working.detail, "Bash ls");
 }

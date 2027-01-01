@@ -9,7 +9,7 @@ use gpui::{
 use super::{RELEASES_URL, section_block};
 use crate::{Stage, Target, fresh::{FreshSettings, update_words::UpdateWord}, pages::TROUBLE};
 
-const COMMUNITY_URL: &str = "https://fuyu.ing/community/";
+const COMMUNITY_URL: &str = "https://fuyu.tix.xin/community/";
 const CONTRIBUTORS_URL: &str = "https://github.com/TixXin/fuyu/graphs/contributors";
 const LICENSE_URL: &str = "https://github.com/TixXin/fuyu/blob/main/LICENSE";
 const THIRD_PARTY_URL: &str = "https://github.com/TixXin/fuyu/blob/main/docs/THIRD_PARTY_NOTICES.md";
@@ -20,7 +20,7 @@ type AboutLink = (&'static str, &'static str, UpdateWord, UpdateWord, &'static s
 const LINK_ROWS: [[AboutLink; 2]; 2] = [
     [
         ("history", "history", UpdateWord::LinkHistory, UpdateWord::LinkHistorySub, RELEASES_URL),
-        ("site", "globe", UpdateWord::LinkSite, UpdateWord::LinkSiteSub, "https://fuyu.ing"),
+        ("site", "globe", UpdateWord::LinkSite, UpdateWord::LinkSiteSub, "https://fuyu.tix.xin"),
     ],
     [
         ("report", "bug", UpdateWord::LinkReport, UpdateWord::LinkReportSub, "https://github.com/TixXin/fuyu/issues/new"),

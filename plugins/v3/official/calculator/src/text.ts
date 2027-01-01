@@ -5,6 +5,7 @@ const en = {
   title: "Calculator",
   tabs: {
     calc: "Calculate",
+    paper: "Scratch paper",
     currency: "Currency",
     length: "Length",
     area: "Area",
@@ -26,7 +27,7 @@ const en = {
     energy: "Energy",
     power: "Power",
   } satisfies Record<Tab, string>,
-  nav: { calc: "Calc", currency: "FX", temperature: "Temp.", tax: "Tax", loan: "Loan", upper: "Words", radix: "Base", kinship: "Kin", data: "Data", pressure: "Press." } as Partial<Record<Tab, string>>,
+  nav: { calc: "Calc", paper: "Paper", currency: "FX", temperature: "Temp.", tax: "Tax", loan: "Loan", upper: "Words", radix: "Base", kinship: "Kin", data: "Data", pressure: "Press." } as Partial<Record<Tab, string>>,
   useAsBase: "Use as the starting value",
   copy: "Click to copy",
   copied: "Copied",
@@ -40,6 +41,10 @@ const en = {
     error: "Can't work that out yet",
     history: "History",
     clear: "Clear",
+  },
+  paper: {
+    placeholder: "10+12-2*3/1\n(1200+350)*12%\nans/2",
+    hint: "One sum per line, worked out as you type. Click a result to copy it; ans is the result above.",
   },
   currency: {
     from: "From",
@@ -172,6 +177,7 @@ const zhCN: typeof en = {
   title: "全能计算器",
   tabs: {
     calc: "计算",
+    paper: "计算稿纸",
     currency: "汇率",
     length: "长度",
     area: "面积",
@@ -193,7 +199,7 @@ const zhCN: typeof en = {
     energy: "能量",
     power: "功率",
   },
-  nav: { upper: "大写" },
+  nav: { paper: "稿纸", upper: "大写" },
   useAsBase: "以这个结果为准",
   copy: "点击复制",
   copied: "已复制",
@@ -207,6 +213,10 @@ const zhCN: typeof en = {
     error: "还算不出来",
     history: "历史",
     clear: "清空",
+  },
+  paper: {
+    placeholder: "10+12-2*3/1\n(1200+350)*12%\nans/2",
+    hint: "一行一条算式，边写边算。点结果就复制，ans 是上面一行的结果。",
   },
   currency: {
     from: "换算",

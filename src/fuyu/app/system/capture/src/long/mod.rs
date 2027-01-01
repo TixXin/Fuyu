@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use app_system_image::{Scroller, Step};
 
-use crate::screen::Picture;
+use crate::screen::{Picture, Rgba};
 
 #[cfg(test)]
 mod tests;
@@ -61,7 +61,7 @@ pub struct Roll {
     width: u32,
     height: u32,
     stitcher: Scroller,
-    previous: Vec<u8>,
+    previous: Rgba,
     tried: bool,
     notches: i32,
     wheeled: Option<Duration>,
@@ -102,12 +102,11 @@ impl Roll {
         if !fits(&first) || first.height > length {
             return None;
         }
-        let pixels = first.rgba.to_vec();
         Some(Self {
             width: first.width,
             height: first.height,
-            stitcher: Scroller::new(first.width, first.height, pixels.clone()),
-            previous: pixels,
+            stitcher: Scroller::new(first.width, first.height, first.rgba.to_vec()),
+            previous: first.rgba,
             tried: true,
             notches: START_NOTCHES,
             wheeled: None,
@@ -169,7 +168,7 @@ impl Roll {
         self.stitcher = if self.sideways {
             Scroller::new(height, width, transposed(width, height, &self.previous))
         } else {
-            Scroller::new(width, height, self.previous.clone())
+            Scroller::new(width, height, self.previous.to_vec())
         };
         self.notches = START_NOTCHES;
         if length == limit(across) {
@@ -194,8 +193,8 @@ impl Roll {
         if self.full() || (frame.width, frame.height) != (self.width, self.height) || !fits(&frame) {
             return Tick::default();
         }
-        if *frame.rgba != *self.previous.as_slice() {
-            self.previous = frame.rgba.to_vec();
+        if frame.rgba != self.previous {
+            self.previous = frame.rgba;
             self.tried = false;
             return Tick::default();
         }
@@ -227,7 +226,7 @@ impl Roll {
 
     fn take(&mut self) -> Tick {
         let length = limit(if self.sideways { self.height } else { self.width });
-        let pixels = if self.sideways { transposed(self.width, self.height, &self.previous) } else { self.previous.clone() };
+        let pixels = if self.sideways { transposed(self.width, self.height, &self.previous) } else { self.previous.to_vec() };
         let Ok(step) = self.stitcher.try_push(pixels, Some(length)) else {
             self.stop_at_limit();
             return Tick { wheel: None, progress: Some(self.progress(false)) };
@@ -261,13 +260,12 @@ impl Roll {
     }
 
     pub fn finish(self) -> Picture {
-        let across = if self.sideways { self.height } else { self.width };
+        drop(self.previous);
         let (length, rgba) = self.stitcher.finish();
-        let (width, height, rgba) = if self.sideways { (length, across, transposed(across, length, &rgba)) } else { (across, length, rgba) };
-        let mut picture = Picture::blank(width, height);
-        if picture.rgba.len() == rgba.len() {
-            picture.rgba.copy_from_slice(&rgba);
+        if self.sideways {
+            Picture { width: length, height: self.height, rgba: transposed(self.height, length, &rgba).into() }
+        } else {
+            Picture { width: self.width, height: length, rgba: rgba.into() }
         }
-        picture
     }
 }

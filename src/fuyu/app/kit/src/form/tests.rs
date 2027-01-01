@@ -640,7 +640,7 @@ fn embed_shows_loading_until_load_fails(cx: &mut TestAppContext) {
     let logged = Rc::clone(&requests);
     let cx = show(cx, move |_, cx| {
         let form = kept.borrow_mut().get_or_insert_with(|| {
-            let fields = vec![Field::new("view", "预览", Control::Embed { revision: 1, height: 120, fallback: "加载失败".into() })];
+            let fields = vec![Field::new("view", "预览", Control::Embed { revision: 1, height: Some(120), fallback: "加载失败".into() })];
             let form = cx.new(|cx| Form::new(FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }, cx));
             let logged = Rc::clone(&logged);
             cx.subscribe(&form, move |_, event: &FormAction, _| {
@@ -662,6 +662,35 @@ fn embed_shows_loading_until_load_fails(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(cx.node(Role::Status, "加载中").is_none());
     cx.need(Role::Button, "重试");
+}
+
+#[gpui::test]
+fn an_embed_without_a_set_height_grows_to_what_it_draws(cx: &mut TestAppContext) {
+    let (form, _, cx) = form_of(cx, || {
+        let fields = vec![
+            Field::new("view", "预览", Control::Embed { revision: 1, height: None, fallback: "加载失败".into() }),
+            Field::new("after", "后面", Control::Toggle(false)),
+        ];
+        FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }
+    });
+    let requests = Rc::new(RefCell::new(Vec::new()));
+    let logged = Rc::clone(&requests);
+    cx.update(|_, cx| {
+        cx.subscribe(&form, move |_, event: &FormAction, _| {
+            if let FormAction::Load { key, request } = event { logged.borrow_mut().push((key.clone(), *request)); }
+        }).detach();
+    });
+    cx.simulate_resize(gpui::size(gpui::px(420.0), gpui::px(900.0)));
+    cx.update(|_, cx| form.update(cx, |form, cx| form.retry("view", cx)));
+    cx.run_until_parked();
+    let (key, request) = requests.borrow().last().cloned().expect("load requested");
+    let draw: crate::Draw = Rc::new(|_, _| gpui::div().h(gpui::px(500.0)).into_any_element());
+    cx.update(|_, cx| form.update(cx, |form, cx| form.loaded(&key, request, Some(draw), cx)));
+    cx.run_until_parked();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let after = cx.need(Role::Switch, "后面").bounds().unwrap();
+    assert!(after.y0 / scale > 500.0, "{}", after.y0 / scale);
+    assert_eq!(requests.borrow().len(), 1);
 }
 
 #[gpui::test]

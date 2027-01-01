@@ -82,6 +82,18 @@ fn timers_enforce_duration_limit_and_caller_ownership_over_wire() {
 }
 
 #[test]
+fn a_countdown_that_came_due_while_setting_the_clock_is_reported_once() {
+    let fake = FakeTimers::default();
+    let countdown = now(fake.start(Caller::default(), Start::countdown(2_000))).unwrap();
+    fake.set_now_ms(5_000);
+    let listed = now(fake.list(Caller::default(), ())).unwrap();
+    assert!(listed.timers[0].alerted);
+    let due: Vec<_> = fake.advance_ms(0).into_iter().map(|timer| timer.id).collect();
+    assert_eq!(due, [countdown.id]);
+    assert!(fake.advance_ms(0).is_empty());
+}
+
+#[test]
 fn timers_extend_adopt_and_cap_at_twelve() {
     let fake = FakeTimers::default();
     fake.set_now_ms(5_000);

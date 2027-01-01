@@ -8,7 +8,6 @@ use crate::{Word, desk::theme_edit::Dress, fresh::{FreshSettings, pages, undo::U
 impl FreshSettings {
     fn save_dress(&mut self, before: LookSettings, after: LookSettings, clear_defaults: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.pending_edits += 1;
-        self.stage.compare = false;
         self.save(move |source| {
             if before != after {
                 source.change_look(&before, &after)?;
@@ -64,17 +63,7 @@ impl FreshSettings {
         cx.notify();
     }
 
-    pub(in crate::fresh) fn reset_dress(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        const STYLE_KEYS: [&str; 18] = [
-            "look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink",
-            "look/material", "look/opacity", "look/island_opacity",
-            "look/fade", "look/fade_start", "look/fade_end", "look/fade_floor",
-            "look/fade_curve", "look/fade_toward", "look/fade_color",
-            "look/idle_dim", "look/idle_dim_seconds", "look/idle_dim_opacity",
-        ];
-        if !self.loaded || self.worn.busy() || self.stage.pending_edits > 0 {
-            return;
-        }
+    fn usual_dress(&self) -> LookSettings {
         let mut next = LookSettings::default();
         let current = &self.known.look.shown;
         next.face = current.face;
@@ -88,6 +77,25 @@ impl FreshSettings {
                 }
             }
         }
+        next
+    }
+
+    pub(in crate::fresh) fn dress_changed(&self) -> bool {
+        self.usual_dress() != self.known.look.shown
+    }
+
+    pub(in crate::fresh) fn reset_dress(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        const STYLE_KEYS: [&str; 18] = [
+            "look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink",
+            "look/material", "look/opacity", "look/island_opacity",
+            "look/fade", "look/fade_start", "look/fade_end", "look/fade_floor",
+            "look/fade_curve", "look/fade_toward", "look/fade_color",
+            "look/idle_dim", "look/idle_dim_seconds", "look/idle_dim_opacity",
+        ];
+        if !self.loaded || self.worn.busy() || self.stage.pending_edits > 0 {
+            return;
+        }
+        let next = self.usual_dress();
         let clear_defaults = self.known.look.explicit_defaults(&STYLE_KEYS);
         self.appearance.set_all_aside();
         self.show_tried(None, cx);
@@ -102,7 +110,6 @@ impl FreshSettings {
         if self.wears(dress, &self.shown_look().on(side)) {
             return;
         }
-        self.stage.compare = false;
         self.problem = None;
         if side == Side::Open {
             self.put_on(dress, window, cx);

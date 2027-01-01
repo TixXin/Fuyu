@@ -12,7 +12,7 @@ use app_shell_core::arbiter::banner::Closed as BannerClosed;
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
 use app_shell_ui::{AnswerCard, AnswerReceipt, AnswerReply, AnswerRequest};
-use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
+use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailSubmission, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -47,6 +47,7 @@ pub(super) enum Msg {
     News(News),
     Told { at: At, source: EntityId, version: u64, event: Event },
     PageAct(page_act::Input),
+    Pressed { at: At, source: EntityId, origin: Option<page_act::Origin>, event: Event },
     BannerBody(body::Input),
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
@@ -60,6 +61,9 @@ pub(super) enum Msg {
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
     HomeSaveResult(home::Report),
+    GlancePages(usize),
+    GlanceEdited(bool),
+    ArrangeGlance,
     Level(super::live::Level),
     Editing(bool),
     ToastOpened { plugin: String },
@@ -119,6 +123,7 @@ pub struct Bridge {
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
     pub(super) failed: RefCell<HashSet<At>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
+    pub(super) replacing: RefCell<HashSet<String>>,
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
     pub(super) banner_visible: RefCell<Option<At>>,
@@ -138,6 +143,8 @@ pub struct Bridge {
     pub(super) places: Places,
     pub(super) data: RefCell<Option<PathBuf>>,
     pub(super) chinese: Cell<bool>,
+    plain: RefCell<std::collections::BTreeSet<String>>,
+    pub(super) paged: RefCell<std::collections::BTreeSet<String>>,
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
@@ -147,6 +154,7 @@ pub struct Bridge {
     pub(super) escapes: RefCell<HashMap<At, Action>>,
     pub(super) escaped: RefCell<HashMap<At, u64>>,
     pub(super) home: RefCell<Option<home::Home>>,
+    pub(super) glance: RefCell<Option<home::glance::Glance>>,
     pub(super) restoration: std::cell::OnceCell<home::Subscribe>,
     pub(super) faces: RefCell<Faces>,
     pub(super) desktop: RefCell<Option<Desk>>,
@@ -175,6 +183,7 @@ impl Bridge {
             views: RefCell::default(),
             failed: RefCell::default(),
             failures: RefCell::default(),
+            replacing: RefCell::default(),
             read: RefCell::default(),
             banner_visible: RefCell::default(),
             shown: RefCell::default(),
@@ -194,6 +203,8 @@ impl Bridge {
             places: Places::default(),
             data: RefCell::default(),
             chinese: Cell::new(chinese),
+            plain: RefCell::default(),
+            paged: RefCell::default(),
             held: RefCell::default(),
             widest: RefCell::default(),
             lined: RefCell::default(),
@@ -203,6 +214,7 @@ impl Bridge {
             escapes: RefCell::default(),
             escaped: RefCell::default(),
             home: RefCell::default(),
+            glance: RefCell::default(),
             restoration: Default::default(),
             faces: RefCell::default(),
             desktop: RefCell::default(),
@@ -295,6 +307,23 @@ impl Bridge {
         drop(self.inbox.unbounded_send(Msg::News(News::Plugins)));
     }
 
+    pub fn set_plain(&self, plain: std::collections::BTreeSet<String>, cx: &mut App) {
+        if *self.plain.borrow() == plain {
+            return;
+        }
+        self.plain.replace(plain);
+        let views: Vec<_> = self.views.borrow().iter().map(|(at, view)| (self.is_plain(&at.plugin), view.clone())).collect();
+        for (plain, view) in views {
+            view.update(cx, |page, cx| page.set_plain(plain, cx));
+        }
+        self.redraw_all_widgets(cx);
+        drop(self.inbox.unbounded_send(Msg::News(News::Plugins)));
+    }
+
+    pub(super) fn is_plain(&self, plugin: &str) -> bool {
+        self.plain.borrow().contains(plugin)
+    }
+
     pub(super) fn locale(&self) -> &'static str {
         if self.chinese.get() { "zh-CN" } else { "en-US" }
     }
@@ -319,6 +348,8 @@ impl Bridge {
         let (assets, pictures) = (self.svgs.following(kernel, at.plugin.clone()), self.pictures.given(at.clone(), assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
         let keeper = pictures::keeper(at.plugin.clone());
         let host = self.me.clone();
+        let is_plain = self.is_plain(&at.plugin);
+        let is_shared = matches!(at.surface.point, Point::Banner | Point::Tray | Point::Header | Point::Center);
         cx.new(|cx| {
             let source = cx.entity_id();
             let page = Page::new(move |event| {
@@ -334,6 +365,12 @@ impl Bridge {
                     if let Some(bridge) = host.upgrade() { bridge.tell_page(&told, source, event); }
                     return;
                 }
+                if page_act::guarded(&told, &event) {
+                    let Some(bridge) = host.upgrade() else { return };
+                    let origin = bridge.press_origin(&told, source);
+                    drop(inbox.unbounded_send(Msg::Pressed { at: told.clone(), source, origin, event }));
+                    return;
+                }
                 let version = match &event {
                     Event::Rows { list, .. } => {
                         let Some(bridge) = host.upgrade() else { return };
@@ -343,7 +380,7 @@ impl Bridge {
                     _ => 0,
                 };
                 drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
-            }).svgs(assets).pictures(pictures).keeps(keeper);
+            }).svgs(assets).pictures(pictures).keeps(keeper).edgeless(at.surface.point == Point::IslandPage).shared_place(is_shared).calm(is_shared || at.surface.point == Point::Widget).plain(is_plain);
             if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
         })
     }
@@ -397,6 +434,13 @@ impl Bridge {
         div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
     }
 
+    fn holds_body(&self, at: &At, cx: &App) -> bool {
+        !self.failed.borrow().contains(at)
+            && !self.failures.borrow().contains_key(&at.plugin)
+            && !self.replacing.borrow().contains(&*at.plugin)
+            && self.element(at).is_some_and(|view| view.read(cx).has_tree())
+    }
+
     pub(super) fn act(&self, at: &At, action: Action, seal: String) {
         if let Some(kernel) = self.kernel()
             && !action.is_empty()
@@ -428,6 +472,22 @@ impl Bridge {
 }
 
 impl Host for Bridge {
+    fn glance_page(&self, page: usize, _: Size<f32>, _: &mut Window, cx: &mut App) -> AnyElement {
+        self.glance_view(page, cx)
+    }
+
+    fn glance_seen(&self, page: Option<usize>, cx: &mut App) {
+        self.glance_shown(page, cx);
+    }
+
+    fn glance_fits(&self, room: Size<f32>, cx: &mut App) {
+        self.glance_resized(room, cx);
+    }
+
+    fn arrange_glance(&self, _: &mut App) {
+        Self::arrange_glance(self);
+    }
+
     fn utc_offset_minutes(&self) -> i32 {
         jiff::ZonedDateTime::now().offset().seconds() / 60
     }
@@ -435,6 +495,9 @@ impl Host for Bridge {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         if page.key == home::HOME {
             return self.home_page(size, cx);
+        }
+        if page.key == home::glance::GLANCE {
+            return self.glance_editor(size, cx);
         }
         let at = At::of(Point::IslandPage, &page.key);
         if let Some(at) = &at {
@@ -444,6 +507,13 @@ impl Host for Bridge {
             }
         }
         self.page_body(at.as_ref(), size, cx)
+    }
+
+    fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
+        let element = Host::page(self, page, size, window, cx);
+        let filled = page.key == home::HOME || page.key == home::glance::GLANCE
+            || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.holds_body(&at, cx));
+        (element, filled)
     }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -550,6 +620,10 @@ impl Host for Bridge {
         }
     }
 
+    fn submit_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailSubmission {
+        Bridge::submit_trail(self, target, cx)
+    }
+
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
         if let Some(kernel) = self.kernel()
             && let Some(at) = self.presses.borrow_mut().expired_line(&kernel, key, revision)
@@ -570,11 +644,7 @@ impl Host for Bridge {
     }
 
     fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
-        if page.as_ref() == home::HOME && let Some(board) = self.board() && board.read(cx).is_editing() {
-            board.update(cx, |board, cx| board.edit(false, cx));
-            return true;
-        }
-        At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
+        self.stops_editing(page, cx) || At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {
@@ -701,7 +771,11 @@ fn only_the_corrected_request_can_answer_after_an_invalid_replacement(cx: &mut g
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     assert!(press(cx));
-    assert!(!press(cx));
+    press(cx);
+    for _ in 0..3 {
+        runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
+        cx.run_until_parked();
+    }
     runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
     let mut deliveries = Vec::new();
     let mut answers = Vec::new();

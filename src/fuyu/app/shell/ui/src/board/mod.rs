@@ -43,6 +43,7 @@ use gpui::{
 };
 
 pub use host::{BoardDeed, BoardHost, Piece, WidgetKind, WidgetSource};
+pub const EDIT_TOOLS: f32 = TOOLS as f32;
 pub use words::Word;
 
 use crate::host::Standing;
@@ -77,11 +78,13 @@ pub struct Board {
     host: Rc<dyn BoardHost>,
     layout: Layout,
     kinds: Vec<WidgetKind>,
+    absent: Absent,
     menu_sources: menu_source::Sources,
     is_ready: bool,
     room: Room,
     is_shown: bool,
     is_editing: bool,
+    is_glance: bool,
     page: usize,
     down: f64,
     rests_until: f64,
@@ -102,6 +105,12 @@ pub struct Board {
     origin: Point<Pixels>,
     wheel: Wheel,
     showing: Vec<Piece>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Absent {
+    pub names: BTreeMap<(String, String), SharedString>,
+    pub unnamed: SharedString,
 }
 
 impl Focusable for Board {
@@ -131,11 +140,13 @@ impl Board {
             host,
             layout,
             kinds: Vec::new(),
+            absent: Absent::default(),
             menu_sources: menu_source::Sources::default(),
             is_ready: false,
             room: Room::default(),
             is_shown: matches!(mode, Mode::Island { .. }),
             is_editing: false,
+            is_glance: false,
             page: 0,
             down: 0.0,
             rests_until: 0.0,
@@ -411,13 +422,28 @@ impl Board {
         cx.defer(move |cx| host.told(deed, cx));
     }
 
+    pub fn for_glance(&mut self) {
+        self.is_glance = true;
+    }
+
+    fn stands_still(&self) -> bool {
+        self.is_glance && !self.is_editing
+    }
+
+    pub(super) fn title(&self) -> Word {
+        if self.is_glance { Word::Glance } else { Word::Board }
+    }
+
     fn whole_grid(&self) -> Grid {
-        Grid::of(self.room, &self.layout)
+        let room = if self.is_glance && self.is_editing { self.room.less(TOOLS) } else { self.room };
+        Grid::of(room, &self.layout)
     }
 
     fn below(&self) -> f64 {
         if self.is_editing {
             TOOLS
+        } else if self.is_glance {
+            0.0
         } else if Plan::of(&self.layout, self.whole_grid()).pages() > 1 {
             DOTS
         } else {
@@ -508,9 +534,22 @@ impl Board {
     }
 
     fn name_of(&self, id: &str) -> SharedString {
-        let name = self.kind_of(id).map(|kind| kind.title.clone());
-        name.or_else(|| Some(self.layout.item(id)?.widget.clone().into()))
-            .unwrap_or_default()
+        if let Some(kind) = self.kind_of(id) {
+            return kind.title.clone();
+        }
+        let Some(item) = self.layout.item(id) else { return SharedString::default() };
+        let known = self.absent.names.get(&(item.plugin.to_string(), item.widget.to_string()));
+        known.cloned().unwrap_or_else(|| match &self.absent.unnamed {
+            unnamed if unnamed.is_empty() => item.widget.to_string().into(),
+            unnamed => unnamed.clone(),
+        })
+    }
+
+    pub fn set_absent(&mut self, absent: Absent, cx: &mut Context<Self>) {
+        if self.absent != absent {
+            self.absent = absent;
+            cx.notify();
+        }
     }
 
     fn piece(&self, id: &str) -> Option<Piece> {

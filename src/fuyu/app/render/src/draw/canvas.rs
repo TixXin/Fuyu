@@ -1,8 +1,8 @@
-use app_kit::canvas::{Canvas, Op, Phase};
+use app_kit::canvas::{Canvas, Op, Part, Phase, Tint};
 use fuyu_view::{self as view, CanvasOp, CanvasPhase, CanvasPoint};
 use gpui::{AnyElement, IntoElement, SharedString};
 
-use crate::{at::At, convert::tone};
+use crate::{at::At, convert::{own, tone}};
 
 pub(super) fn canvas(made: &view::Canvas, id: SharedString, at: &At) -> AnyElement {
     if made.check().is_err() {
@@ -19,7 +19,15 @@ pub(super) fn canvas(made: &view::Canvas, id: SharedString, at: &At) -> AnyEleme
         CanvasOp::Clip { area } => Op::Clip(*area),
         CanvasOp::Restore => Op::Restore,
     }).collect();
-    let mut board = Canvas::new(id, made.name.clone(), made.width, made.height, ops);
+    let mut board = Canvas::new(id, made.name.clone(), made.width, made.height, ops).tints(made.tints.iter().map(|tint| {
+        let own = |color| own(color, fuyu_view::Tone::Plain);
+        let from = own(tint.color);
+        Tint { ops: tint.from as usize..tint.until as usize, from, to: tint.to.map_or(from, own) }
+    }));
+    board = board.parts(made.parts.iter().map(|part| Part {
+        ops: part.from as usize..part.until as usize, key: part.motion.key.clone().into(),
+        from: part.motion.from, to: part.motion.to, millis: part.motion.millis,
+    }));
     if let Some(motion) = &made.motion {
         board = board.motion(motion.key.clone(), motion.from, motion.to, motion.millis);
     }
@@ -31,7 +39,7 @@ pub(super) fn canvas(made: &view::Canvas, id: SharedString, at: &At) -> AnyEleme
                 Phase::Start => CanvasPhase::Start,
                 Phase::Drag => CanvasPhase::Drag,
                 Phase::End => CanvasPhase::End,
-                Phase::Cancel => return,
+                Phase::Cancel => CanvasPhase::Cancel,
             };
             let value = serde_json::to_value(CanvasPoint { phase, x, y }).ok();
             if phase == CanvasPhase::Drag {

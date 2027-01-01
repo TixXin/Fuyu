@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use super::{APART, GAP, NavItem, NavSection, ROUND, ROW, SIDE};
-use crate::{control::{Choose, Ring, Tip, plain_key, step_index}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{reach::Reached, control::{Choose, Ring, Tip, plain_key, step_index}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 type Open = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -74,22 +74,14 @@ fn spot(id: ElementId, icon: Option<IconSource>, name: SharedString, picked: boo
 }
 
 fn row(item: &NavItem, picked: bool, on_pick: Option<&Choose<SharedString>>, focus: &FocusHandle, tab_stop: bool, theme: &Rc<Theme>) -> impl IntoElement + use<> {
-    let (id, key_id, pick, key_pick) = (item.id.clone(), item.id.clone(), on_pick.cloned(), on_pick.cloned());
+    let (id, pick) = (item.id.clone(), on_pick.cloned());
     let name = item.mark.as_ref().map_or_else(|| item.label.clone(), |mark| format!("{} · {}", item.label, mark.says).into());
     spot(ElementId::from(item.id.clone()), item.icon.clone(), name, picked, focus, tab_stop, theme)
         .role(Role::Tab)
         .aria_selected(picked)
-        .on_click(move |_, window, cx| {
+        .on_activate(move |_, window, cx| {
             if let Some(pick) = &pick {
                 pick(id.clone(), window, cx);
-            }
-        })
-        .on_key_down(move |event: &KeyDownEvent, window, cx| {
-            if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
-                cx.stop_propagation();
-                if let Some(pick) = &key_pick {
-                    pick(key_id.clone(), window, cx);
-                }
             }
         })
         .children(item.mark.as_ref().map(|mark| {
@@ -114,22 +106,14 @@ impl RenderOnce for NavRail {
         let mut list = div().w_full().px(unit(SIDE)).pb(unit(SIDE)).flex().flex_col();
         for (at, section) in sections.into_iter().enumerate() {
             let title = (!section.title.is_empty()).then(|| {
-                let (open, key_open) = (on_group.clone(), on_group.clone());
+                let open = on_group.clone();
                 let handle = &handles[cursor];
                 cursor += 1;
                 spot(ElementId::from(("group", at)), section.icon.clone(), section.title.clone(), false, handle, live, &theme)
                     .role(Role::Button)
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         if let Some(open) = &open {
                             open(window, cx);
-                        }
-                    })
-                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                        if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
-                            cx.stop_propagation();
-                            if let Some(open) = &key_open {
-                                open(window, cx);
-                            }
                         }
                     })
             });

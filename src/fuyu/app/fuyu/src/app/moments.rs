@@ -43,7 +43,8 @@ impl Front {
             Moment::SpaceChanged => self.space_changed(cx),
             #[cfg(not(target_os = "macos"))]
             Moment::SpaceChanged => {}
-            Moment::AskedToClose | Moment::SessionOver | Moment::Activated | Moment::Deactivated => {}
+            Moment::Activated | Moment::Deactivated => drop(self.island().update(cx, |island, _, _| island.keyboard_moved(moment == Moment::Activated))),
+            Moment::AskedToClose | Moment::SessionOver => {}
         }
     }
 }

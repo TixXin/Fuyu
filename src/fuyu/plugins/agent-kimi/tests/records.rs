@@ -1,5 +1,6 @@
 mod support;
 
+use fuyu_contracts_agents::Status;
 use serde_json::{Value, json};
 use support::{CONFIG, FOLDER, NOW, World, ended, fakes, prompt, record};
 
@@ -21,10 +22,10 @@ fn sessions_on_disk_are_listed_with_what_they_are_doing() {
     record(&fs, "session_a", state("登录问题"), &[prompt(60_000, "看看日志"), reading(), helper]);
     let index = json!({ "sessionId": "session_a", "sessionDir": "C:\\home\\.kimi-code\\sessions\\ws\\session_a", "workDir": "C:/work/app" });
     fs.put(&format!("{FOLDER}/session_index.jsonl"), format!("{index}\nnot json\n"));
-    let mut world = World::on(relay, fs, None);
-    assert!(world.has("登录问题") && world.has("工作中") && world.has("app"), "{:?}", world.rows());
-    assert!(world.has("Read a.log"), "{:?}", world.rows());
-    assert_eq!(world.strip(), "Kimi Code 工作中 1");
+    let world = World::on(relay, fs, None);
+    let found = world.session("session_a");
+    assert_eq!((found.title.as_str(), found.status.clone(), found.folder.as_str()), ("登录问题", Status::Working, "C:/work/app"), "{found:?}");
+    assert_eq!(found.detail, "Read a.log");
 }
 
 #[test]
@@ -39,8 +40,8 @@ fn archived_child_and_old_sessions_are_left_out() {
     let mut old = state("前天的");
     old["updatedAt"] = json!(NOW - 48 * 3_600_000);
     record(&fs, "session_c", old, &[]);
-    let mut world = World::on(relay, fs, None);
-    assert!(world.shows("还没有会话"), "{:?}", world.texts());
+    let world = World::on(relay, fs, None);
+    assert!(world.sessions().is_empty(), "{:?}", world.sessions());
 }
 
 #[test]
@@ -48,12 +49,12 @@ fn a_change_on_disk_is_read_again_after_a_moment() {
     let (relay, fs) = fakes(None);
     record(&fs, "session_a", state("登录问题"), &[prompt(60_000, "看看日志"), ended(50_000, "completed")]);
     let mut world = World::on(relay, fs, None);
-    assert!(world.has("做完了") && world.strip().is_empty(), "{:?}", world.rows());
+    assert_eq!(world.session("session_a").status, Status::Done);
     let again = [prompt(60_000, "看看日志"), ended(50_000, "completed"), prompt(1_000, "再看")];
     record(&world.fs, "session_a", state("登录问题"), &again);
     assert_eq!(world.disk_changed(), 1);
     assert_eq!(world.timer.waits(), [2_000]);
-    assert_eq!(world.strip(), "Kimi Code 工作中 1");
+    assert_eq!(world.session("session_a").status, Status::Working);
 }
 
 #[test]
@@ -62,29 +63,16 @@ fn what_a_hook_said_later_is_not_overwritten_by_the_record() {
     record(&fs, "session_a", state("登录问题"), &[prompt(60_000, "看看日志")]);
     let mut world = World::on(relay, fs, None);
     world.says_of("session_a", "Stop", json!({}));
-    assert!(world.has("做完了"));
+    assert_eq!(world.session("session_a").status, Status::Done);
     record(&world.fs, "session_a", state("登录问题"), &[prompt(60_000, "看看日志"), reading()]);
     assert_eq!(world.disk_changed(), 1);
-    assert!(world.has("做完了") && world.strip().is_empty(), "{:?}", world.rows());
-}
-
-#[test]
-fn cleared_sessions_stay_cleared_after_a_restart() {
-    let (relay, fs) = fakes(None);
-    record(&fs, "session_a", state("登录问题"), &[prompt(60_000, "看看日志"), ended(50_000, "completed")]);
-    let mut world = World::on(relay.clone(), fs.clone(), None);
-    world.says_of("session_a", "SessionEnd", json!({ "reason": "exit" }));
-    world.click("清掉已结束的");
-    assert!(world.shows("还没有会话"));
-    let state = world.fake.stop();
-    let mut world = World::on(relay, fs, Some(state));
-    assert!(world.shows("还没有会话"), "{:?}", world.rows());
+    assert_eq!(world.session("session_a").status, Status::Done);
 }
 
 #[test]
 fn without_records_nothing_is_watched() {
     let mut world = World::new(Some("default_model = \"k2\"\n"));
-    assert!(world.shows("还没有会话"));
+    assert!(world.sessions().is_empty());
     assert_eq!(world.disk_changed(), 0);
     assert!(world.fs.file(CONFIG).is_some());
 }

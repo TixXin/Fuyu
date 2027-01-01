@@ -31,6 +31,10 @@ impl Island {
         }
     }
 
+    pub fn keyboard_moved(&mut self, here: bool) {
+        self.keyboard.moved(self.seat().map_or(here, |seat| seat.panel.in_front()));
+    }
+
     fn mount_target(&self) -> Option<(SharedString, SharedString)> {
         self.active_entry().map(|page| (page.plugin.clone(), page.key.clone()))
     }

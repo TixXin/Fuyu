@@ -191,8 +191,7 @@ impl Popup {
                     panel.outline(&[Outline {
                         width: room.width,
                         height: room.height,
-                        top_radius: radius.into(),
-                        bottom_radius: radius.into(),
+                        radii: [radius.into(); 4],
                         ..Outline::default()
                     }]);
                 }));

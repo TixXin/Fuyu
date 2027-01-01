@@ -1,4 +1,15 @@
+#[cfg(target_os = "macos")]
+use std::time::Duration;
+
+#[cfg(target_os = "macos")]
+use gpui::{Context, Task};
+
+#[cfg(target_os = "macos")]
+use super::Island;
+
 const UNEVEN_MS: f64 = 25.0;
+#[cfg(target_os = "macos")]
+const AT_REST: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 pub(super) struct Pace {
@@ -8,6 +19,21 @@ pub(super) struct Pace {
     frames: u32,
     longest: f64,
     before: u32,
+    #[cfg(target_os = "macos")]
+    rest: Option<Task<()>>,
+}
+
+#[cfg(target_os = "macos")]
+impl Island {
+    pub(super) fn give_back_canvases_at_rest(&mut self, cx: &mut Context<Self>) {
+        self.pace.rest = self.seat().map(|seat| {
+            let panel = seat.panel.clone();
+            cx.spawn(async move |_, cx| {
+                cx.background_executor().timer(AT_REST).await;
+                panel.soon(app_shell_native::Panel::give_back_canvases);
+            })
+        });
+    }
 }
 
 impl Pace {

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     bar::{
+        closed::ClosedBar,
         gestures::BarGestures,
         items::Placement,
         peek::PeekSettings,
@@ -112,6 +113,46 @@ pub enum BarTextAlign {
     Center,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CornerSplit {
+    Follow,
+    #[default]
+    All,
+    Pair,
+    Each,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Corners {
+    pub split: CornerSplit,
+    pub top_left: f64,
+    pub top_right: f64,
+    pub bottom_right: f64,
+    pub bottom_left: f64,
+}
+
+impl Corners {
+    pub fn radii(&self, all: f64) -> [f64; 4] {
+        match self.split {
+            CornerSplit::Follow | CornerSplit::All => [all; 4],
+            CornerSplit::Pair => [self.top_left, self.top_left, self.bottom_left, self.bottom_left],
+            CornerSplit::Each => [self.top_left, self.top_right, self.bottom_right, self.bottom_left],
+        }
+    }
+
+    pub fn set(&mut self, [top_left, top_right, bottom_right, bottom_left]: [f64; 4]) {
+        (self.top_left, self.top_right, self.bottom_right, self.bottom_left) = (top_left, top_right, bottom_right, bottom_left);
+    }
+
+    fn cleaned(mut self, usual: f64, most: f64) -> Self {
+        let radii = [self.top_left, self.top_right, self.bottom_right, self.bottom_left];
+        self.set(radii.map(|radius| within(radius, usual, 0.0, most)));
+        self
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IslandSettings {
@@ -130,6 +171,9 @@ pub struct IslandSettings {
     pub corner_radius: f64,
     pub bar_corner_radius: f64,
     pub corner_smoothing: f64,
+    pub panel_corners: Corners,
+    pub bar_corners: Corners,
+    pub peek_corners: Corners,
     pub bar_height: f64,
     pub collapsed_scale: f64,
     pub expanded_scale: f64,
@@ -140,6 +184,7 @@ pub struct IslandSettings {
     pub bar_fixed_width: f64,
     pub bar_strip_percent: f64,
     pub bar_items: Vec<Placement>,
+    pub closed: ClosedBar,
     pub gestures: BarGestures,
     pub shows_more: bool,
     pub shows_name: bool,
@@ -190,6 +235,9 @@ impl Default for IslandSettings {
             corner_radius: 24.0,
             bar_corner_radius: MAX_BAR_CORNER_RADIUS,
             corner_smoothing: 100.0,
+            panel_corners: Corners::default(),
+            bar_corners: Corners::default(),
+            peek_corners: Corners { split: CornerSplit::Follow, ..Corners::default() },
             bar_height: BAR_HEIGHT,
             collapsed_scale: 1.0,
             expanded_scale: 1.0,
@@ -200,6 +248,7 @@ impl Default for IslandSettings {
             bar_fixed_width: 220.0,
             bar_strip_percent: 85.0,
             bar_items: Vec::new(),
+            closed: ClosedBar::default(),
             gestures: BarGestures::default(),
             shows_more: true,
             shows_name: false,
@@ -241,6 +290,22 @@ fn within(value: f64, usual: f64, least: f64, most: f64) -> f64 {
 
 impl IslandSettings {
     #[must_use]
+    pub fn panel_radii(&self) -> [f64; 4] {
+        self.panel_corners.radii(self.corner_radius)
+    }
+
+    pub fn bar_radii(&self) -> [f64; 4] {
+        self.bar_corners.radii(self.bar_corner_radius)
+    }
+
+    pub fn peek_radii(&self) -> [f64; 4] {
+        match self.peek_corners.split {
+            CornerSplit::Follow => self.bar_radii(),
+            CornerSplit::All => [self.peek_corners.top_left; 4],
+            CornerSplit::Pair | CornerSplit::Each => self.peek_corners.radii(self.bar_corner_radius),
+        }
+    }
+
     pub fn corner_exponent(&self) -> f32 {
         (1.0 + self.corner_smoothing as f32 / 100.0).exp2()
     }
@@ -282,6 +347,9 @@ impl IslandSettings {
             ),
             bar_corner_radius: within(self.bar_corner_radius, usual.bar_corner_radius, 0.0, MAX_BAR_CORNER_RADIUS),
             corner_smoothing: within(self.corner_smoothing, usual.corner_smoothing, 0.0, 100.0),
+            panel_corners: self.panel_corners.cleaned(usual.corner_radius, MAX_CORNER_RADIUS),
+            bar_corners: self.bar_corners.cleaned(usual.bar_corner_radius, MAX_BAR_CORNER_RADIUS),
+            peek_corners: self.peek_corners.cleaned(usual.bar_corner_radius, MAX_CORNER_RADIUS),
             collapsed_scale: within(self.collapsed_scale, 1.0, 0.75, 1.4),
             expanded_scale: within(self.expanded_scale, 1.0, 0.75, 1.4),
             side_height: match self.side_height {
@@ -313,6 +381,7 @@ impl IslandSettings {
                 BAR_STRIP_RANGE.0,
                 BAR_STRIP_RANGE.1,
             ),
+            closed: self.closed.cleaned(),
             tuck: self.tuck.cleaned(),
             scenes: self.scenes.cleaned(),
             layout: self.layout.cleaned(),

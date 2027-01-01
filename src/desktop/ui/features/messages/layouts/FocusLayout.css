@@ -235,6 +235,24 @@
   min-height: 0;
 }
 
+.focus-queue .feed-head {
+  gap: var(--space-xs);
+}
+
+.focus-queue .feed-icon-button {
+  width: 24px;
+  height: 24px;
+}
+
+.focus-queue .island-view-pill {
+  padding: 0 6px;
+  gap: 3px;
+}
+
+.focus-queue .island-view-pill__label {
+  display: none;
+}
+
 .focus-queue__list {
   display: flex;
   flex: 1;

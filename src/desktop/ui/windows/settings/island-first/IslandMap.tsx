@@ -18,7 +18,7 @@ export function IslandMap({ settings, region, unread, onRegion }: {
     panel: `${panelSizeForSettings(settings).width} px`,
     display: settings.showCollapsedText ? text.on : text.off,
     place: `${settings.marginY} px`,
-    motion: { click: s.expand.click, hover: s.expand.hover, preview: s.expand.preview }[settings.expandTrigger],
+    motion: { click: s.expand.click, hover: s.expand.hover, preview: s.expand.preview, edgePush: s.expand.edgePush }[settings.expandTrigger],
     look: `${material} · ${settings.opacity}%`,
   };
   const tag = (id: IslandRegion) => (

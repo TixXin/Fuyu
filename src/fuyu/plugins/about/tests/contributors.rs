@@ -225,7 +225,7 @@ fn filtering_searching_and_opening_profile_and_website_links() {
             ISSUES_NEW_URL,
         ]
     );
-    assert_eq!(website_community_url("en"), "https://fuyu.ing/en/community/");
+    assert_eq!(website_community_url("en"), "https://fuyu.tix.xin/en/community/");
 }
 
 #[test]

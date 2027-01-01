@@ -15,6 +15,9 @@ use crate::{Facts, IslandEdit, IslandError, IslandSnapshot, Word, fresh::known::
 
 pub(in crate::fresh) use editor::changed_rows;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Default)]
 pub(super) struct State {
     revision: Cell<u64>,
@@ -54,6 +57,7 @@ struct Request {
     change: Change,
     serial: u64,
     visit: u64,
+    batch: u64,
 }
 
 #[derive(Clone)]
@@ -88,9 +92,6 @@ pub(in crate::fresh) fn in_sidebar(id: &str) -> bool {
 }
 
 fn raw(snapshot: &IslandSnapshot) -> Result<&Json, IslandError> {
-    if snapshot.trouble.is_some() {
-        return Err(IslandError::Unavailable);
-    }
     let raw = snapshot.raw.as_ref().map_err(Clone::clone)?;
     if !raw.is_object() || raw.get("gestures").is_some_and(|part| !part.is_object()) {
         return Err(IslandError::Invalid);
@@ -166,6 +167,17 @@ impl FreshSettings {
         self.send_gesture(row.key.clone(), &row.snapshot, change, window, cx);
     }
 
+    pub(in crate::fresh) fn restore_gesture(
+        &mut self, key: SharedString, usual: &Value, window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        let (Value::Text(target), true) = (usual, self.shows_gesture(&key)) else { return };
+        let change = Change::Set(target.clone());
+        let Some(snapshot) = self.known.gestures.clone() else {
+            return self.gesture_problem(&key, &change, IslandError::Unavailable, cx);
+        };
+        self.send_gesture(key, &snapshot, change, window, cx);
+    }
+
     fn send_gesture(
         &mut self, key: SharedString, snapshot: &IslandSnapshot, change: Change,
         window: &mut Window, cx: &mut Context<Self>,
@@ -197,7 +209,7 @@ impl FreshSettings {
         let serial = self.changes;
         let visit = self.topics.gestures.visit;
         self.topics.gestures.pending.insert(key.clone(), serial);
-        let request = Request { key, before, change, serial, visit };
+        let request = Request { key, before, change, serial, visit, batch: self.topics.batch };
         self.problem = None;
         self.fill(window, cx);
         cx.notify();
@@ -221,7 +233,7 @@ impl FreshSettings {
         &mut self, request: Request, result: Result<(), IslandError>, snapshot: IslandSnapshot,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
-        let Request { key, change, before, serial, visit } = request;
+        let Request { key, change, before, serial, visit, batch } = request;
         let state = &mut self.topics.gestures;
         if state.pending.get(&key) != Some(&serial) {
             return;
@@ -249,6 +261,7 @@ impl FreshSettings {
                 self.remember(key, title, Some(Before::Gesture(before)), cx);
                 if let Some(done) = &mut self.topics.done {
                     done.gesture = Some(Saved { request: serial, after: target });
+                    done.batch = batch;
                 }
             }
         }
@@ -276,6 +289,19 @@ impl FreshSettings {
         let change = Change::Undo(saved.clone(), original.clone());
         self.send_gesture(done.key.clone(), &snapshot, change, window, cx);
         true
+    }
+
+    pub(super) fn undo_gesture_to(
+        &mut self, key: SharedString, saved: Saved, original: Option<SharedString>,
+        window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        if !self.shows_gesture(&key) {
+            return;
+        }
+        let Some(snapshot) = self.known.gestures.clone() else {
+            return self.say_problem(Word::UndoFailed, Word::GestureUnread.text(Theme::of(cx).lang), cx);
+        };
+        self.send_gesture(key, &snapshot, Change::Undo(saved, original), window, cx);
     }
 
     fn gesture_undone(&mut self, key: &str, original: u64, target: Option<SharedString>) {

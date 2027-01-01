@@ -87,6 +87,12 @@ impl Refresh {
         instance: impl FnOnce() -> Option<Weak<()>>,
     ) {
         let page = self.tick();
+        match &owner {
+            Some(owner) if at.surface.point != Point::Banner => {
+                self.shown.insert(at.clone(), (source, owner.clone()));
+            }
+            _ => { self.shown.remove(at); }
+        }
         let desktop = desktop.filter(|_| owner.is_some()).map(|desktop| {
             let prior = self.versions.get(at).and_then(|versions| versions.desktop.as_ref())
                 .filter(|old| old.desktop == desktop)
@@ -96,6 +102,10 @@ impl Refresh {
         });
         let tree = owner.map(|owner| Tree { source, owner, banner_revision: None, pending: HashMap::new() });
         self.versions.insert(at.clone(), Versions { page, tree, input, desktop, lists: HashMap::new() });
+    }
+
+    pub(in crate::plugins) fn shown_owner(&self, at: &At, source: EntityId) -> Option<&PluginState> {
+        self.shown.get(at).filter(|(shown, _)| *shown == source).map(|(_, owner)| &**owner)
     }
 
     pub(in crate::plugins) fn has_installed_tree(&self, at: &At) -> bool {

@@ -2,7 +2,7 @@ use terminals::editor::{extension_among, focus_link};
 use terminals::host::{app_of_path, apps_of_env, display_name};
 use terminals::matching::{
     Candidate, Hints, bare_segment, best_window, is_ambiguous_terminal, only_tab_titled, preferred_window,
-    window_of_processes,
+    sure_window, window_of_processes,
 };
 use terminals::orca;
 use terminals::panes::{is_tty_path, mac_script, wezterm_cli, wezterm_pane};
@@ -268,4 +268,22 @@ fn only_the_very_conversation_of_the_desktop_app_matches() {
         assert!(!conversation_url_matches(url, "abc"), "{url}");
     }
     assert!(!conversation_url_matches("/c/a/b", "a/b"));
+}
+
+#[test]
+fn a_window_is_only_named_when_no_other_could_be_meant() {
+    let windows = candidates(&[
+        ("ghostty", "", 5),
+        ("orca", "orca", 10),
+        ("orca", "", 10),
+        ("code", "main.rs - other - Visual Studio Code", 20),
+        ("code", "lib.rs - fuyu - Visual Studio Code", 20),
+        ("explorer", "Program Manager", 1),
+    ]);
+    let folder = hints("E:/fuyu", "", "claudeCode");
+    assert_eq!(sure_window(&windows, &[100, 5], &folder), Some(0));
+    assert_eq!(sure_window(&windows, &[100, 10], &folder), Some(1));
+    assert_eq!(sure_window(&windows, &[100, 20], &folder), Some(4));
+    assert_eq!(sure_window(&windows, &[100, 20], &hints("E:/elsewhere", "", "claudeCode")), None);
+    assert_eq!(sure_window(&windows, &[100, 1], &folder), None);
 }

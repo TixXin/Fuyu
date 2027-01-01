@@ -69,7 +69,7 @@ impl RenderOnce for Badge {
             } else {
                 let wash = match self.paint {
                     Paint::Tone(tone) => theme.wash(tone),
-                    Paint::Custom(_) => color.opacity(0.16),
+                    Paint::Custom(_) | Paint::Picked { .. } => color.opacity(0.16),
                 };
                 (color, wash, color)
             };
@@ -92,7 +92,7 @@ impl RenderOnce for Badge {
         let label = |text: SharedString| {
             let back = if self.solid { color } else { match self.paint {
                 Paint::Tone(tone) => theme.wash(tone),
-                Paint::Custom(_) => color.opacity(0.16),
+                Paint::Custom(_) | Paint::Picked { .. } => color.opacity(0.16),
             } };
             let front = if self.solid { best_on(color) } else if plain { theme.colors.dim } else { color };
             div()

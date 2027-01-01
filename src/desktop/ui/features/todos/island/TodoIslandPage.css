@@ -53,73 +53,60 @@
 }
 
 .todo-island__header {
-  min-width: 0;
-  min-height: 28px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  min-width: 0; min-height: 29px; display: flex; align-items: center; gap: 6px;
+  border-bottom: 1px solid rgba(var(--todo-ink), 0.09); overflow-x: auto; scrollbar-width: none;
 }
-
-.todo-island__header::-webkit-scrollbar {
-  display: none;
+.todo-island__header::-webkit-scrollbar, .todo-island__header .todo-island__tabs::-webkit-scrollbar { display: none; }
+.todo-island__header .todo-island__tabs {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px;
+  overflow-x: auto; scrollbar-width: none;
 }
-
-.todo-island__tab {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.todo-island__header .todo-island__tabs .todo-island__tab {
+  position: relative; flex: none; height: 28px; display: inline-flex; align-items: center; gap: 5px;
+  padding: 0 8px; color: var(--text-2); background: transparent; border: 0;
+  border-radius: var(--radius-sm); font-size: 12.5px; font-weight: 500;
 }
-
+.todo-island__header .todo-island__tabs .todo-island__tab:hover {
+  color: var(--text-1); background: rgba(var(--todo-ink), 0.06);
+}
+.todo-island__header .todo-island__tabs .todo-island__tab[aria-pressed="true"] {
+  color: var(--text-1); font-weight: 600; background: transparent;
+}
+.todo-island__header .todo-island__tabs .todo-island__tab[aria-pressed="true"]::after {
+  content: ""; position: absolute; left: 7px; right: 7px; bottom: 0; height: 2px;
+  background: rgb(var(--todo-accent-rgb)); border-radius: var(--radius-pill); pointer-events: none;
+}
+.todo-island__header .todo-island__tabs .todo-island__tab:focus-visible { outline-offset: -2px; }
 .todo-island__tab-count {
-  min-width: 16px;
-  height: 16px;
-  display: inline-grid;
-  place-items: center;
-  padding: 0 5px;
-  color: var(--text-2);
-  background: rgba(var(--todo-ink), 0.1);
-  border-radius: var(--radius-pill);
-  font-size: 10.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  min-width: 16px; height: 16px; display: inline-grid; place-items: center; padding: 0 5px;
+  color: var(--text-2); background: rgba(var(--todo-ink), 0.1); border-radius: var(--radius-pill);
+  font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-
 .todo-island__tab[aria-pressed="true"] .todo-island__tab-count {
-  color: #04202c;
-  background: rgb(var(--todo-accent-rgb));
+  color: #04202c; background: rgb(var(--todo-accent-rgb));
 }
-
+.island-light .todo-island__tab[aria-pressed="true"] .todo-island__tab-count {
+  color: var(--color-on-accent);
+}
 .todo-island__progress {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 4px 0 auto;
-  color: var(--text-3);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  flex: none; display: inline-flex; align-items: center; gap: 6px; margin: 0 2px 0 auto;
+  color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-
 .todo-island__progress-track {
-  width: 44px;
-  height: 4px;
-  overflow: hidden;
-  background: rgba(var(--todo-ink), 0.12);
-  border-radius: var(--radius-pill);
+  width: 44px; height: 4px; overflow: hidden; background: rgba(var(--todo-ink), 0.12); border-radius: var(--radius-pill);
 }
-
 .todo-island__progress-track span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--color-light-working);
-  border-radius: inherit;
-  transform-origin: left center;
-  transition: transform var(--motion-medium) var(--motion-ease);
+  display: block; width: 100%; height: 100%; background: var(--color-light-working);
+  border-radius: inherit; transform-origin: left center; transition: transform var(--motion-medium) var(--motion-ease);
+}
+@container (max-width: 440px) {
+  .todo-island__header { gap: 4px; }
+  .todo-island__header .todo-island__tabs .todo-island__tab { padding: 0 5px; font-size: 12px; gap: 4px; }
+  .todo-island__header .todo-island__tabs .todo-island__tab[aria-pressed="true"]::after { left: 5px; right: 5px; }
+  .todo-island__progress-track { display: none; }
+}
+@container (max-width: 360px) {
+  .todo-island__progress { display: none; }
 }
 
 .todo-island__save--saved {

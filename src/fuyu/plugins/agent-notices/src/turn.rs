@@ -12,7 +12,7 @@ use fuyu_system_integration::shell::{Open as ShellOpen, ShellIntegrationV1};
 use fuyu_system_legacy::LegacyV1;
 
 use crate::detect::{
-    AlertKinds, Detected, StartedMode, clearly_in_front, has_seen, parse_key, remember_seen,
+    AlertKind, AlertKinds, Detected, StartedMode, answered, clearly_in_front, has_seen, parse_key, remember_seen,
     seen_token, session_key, session_title,
 };
 use crate::settings::{PreviewEvent, preview_switched_off, sample_detected};
@@ -25,7 +25,7 @@ use crate::stack::{
 };
 use crate::view::build_banner;
 use crate::{
-    Act, AgentNotices, BANNER_SLOT, FRONT_CHECK_MS, TEST_BANNER_SLOT, TIMER_DWELL, TIMER_IDLE,
+    Act, AgentNotices, BANNER_SLOT, DONE_SLOT, FAILED_SLOT, FRONT_CHECK_MS, TEST_BANNER_SLOT, TIMER_DWELL, TIMER_IDLE,
     TIMER_REMIND, TIMER_TEST, old, packs,
 };
 
@@ -35,7 +35,7 @@ fn goto_of(session: &Session) -> Goto {
         .with_session(session.id.clone())
         .with_folder(session.folder.clone())
         .with_title(session_title(session))
-        .with_reply(session.detail.clone())
+        .with_reply(if session.reply_end.is_empty() { session.detail.clone() } else { session.reply_end.clone() })
         .with_host(if session.remote {
             Default::default()
         } else {
@@ -65,7 +65,15 @@ pub(crate) fn unseen_in(seen: &[(String, u64)], session: &Session) -> bool {
 }
 
 fn has_card(item: &Detected) -> bool {
-    item.session.carded && item.kind == crate::detect::AlertKind::Waiting
+    item.session.carded && item.kind == AlertKind::Waiting
+}
+
+fn slot_of(kind: AlertKind) -> &'static str {
+    match kind {
+        AlertKind::Waiting => BANNER_SLOT,
+        AlertKind::Failed => FAILED_SLOT,
+        AlertKind::Started | AlertKind::Completed => DONE_SLOT,
+    }
 }
 
 impl AgentNotices {
@@ -130,6 +138,7 @@ impl AgentNotices {
     }
 
     pub(crate) fn receive_sessions(&mut self, sessions: Vec<Session>, cx: &mut Cx<Act>) {
+        let sessions: Vec<Session> = sessions.into_iter().map(answered).collect();
         self.loaded = true;
         self.agents_error = None;
         let boot = std::mem::replace(&mut self.boot_scan, false);
@@ -286,11 +295,17 @@ impl AgentNotices {
     }
 
     pub(crate) fn sync_banners_and_timers(&mut self, cx: &mut Cx<Act>) {
-        let banner = build_banner(&self.stack, cx, false);
+        self.seek_window(cx);
+        let built = build_banner(&self.stack, cx, false).map(|banner| banner.with_window(self.window));
+        let banner = self.stack.first().map(|top| slot_of(top.kind)).zip(built);
         if banner != self.shown_banner {
-            match &banner {
-                Some(next) => cx.banner(BANNER_SLOT, next),
-                None => cx.hide_banner(BANNER_SLOT),
+            if let Some((before, _)) = &self.shown_banner
+                && banner.as_ref().is_none_or(|(slot, _)| slot != before)
+            {
+                cx.hide_banner(before);
+            }
+            if let Some((slot, next)) = &banner {
+                cx.banner(slot, next);
             }
             self.shown_banner = banner;
         }
@@ -317,6 +332,21 @@ impl AgentNotices {
         );
         set_or_cancel_timer(TIMER_IDLE, self.idle.next_due_ms(), cx);
         set_or_cancel_timer(TIMER_TEST, next_deadline(&self.test_stack, 0), cx);
+    }
+
+    fn seek_window(&mut self, cx: &mut Cx<Act>) {
+        let waiting = self.stack.first().filter(|top| top.kind == AlertKind::Waiting && !top.session.remote);
+        let key = waiting.map(|top| top.key.clone()).unwrap_or_default();
+        if key == self.sought {
+            return;
+        }
+        (self.window, self.sought) = (0, key.clone());
+        let Some(goto) = waiting.map(|top| goto_of(&top.session)) else { return };
+        let terminals = cx.service::<TerminalsV1>();
+        cx.run(
+            async move { terminals.window(Caller::default(), goto).await.ok().flatten() },
+            move |window| Act::InWindow(key, window),
+        );
     }
 
     pub(crate) fn jump_to_key(&mut self, key_str: &str, cx: &mut Cx<Act>) {

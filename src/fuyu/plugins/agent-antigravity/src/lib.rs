@@ -12,20 +12,20 @@ pub mod services;
 pub mod sessions;
 pub mod shell;
 pub mod subcommands;
+mod told;
 pub mod transcript;
 pub mod triage;
 pub mod view;
 
 use std::collections::BTreeMap;
 
-use fuyu_contracts_agents::{Session, jump::Landed};
-use fuyu_contracts_ai::ai::{Status as AiStatus, Which};
-use fuyu_contracts_island::Settings as IslandSettings;
-use fuyu_plugin::{
-    Closed, Cx, Env, Failure, Node, Plugin, Row, Surface, Texts, Watch,
-    api::Caller,
-    view::Trail,
+use fuyu_contracts_agents::{
+    Session,
+    approvals::{Approval, Decide},
+    harness::{About, Rules, Setup},
 };
+use fuyu_contracts_ai::ai::{Status as AiStatus, Which};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts, api::Caller};
 use fuyu_system_base::timer::Due;
 use fuyu_system_relay::{Asked, Gone, Listen, Told, code};
 use serde::{Deserialize, Serialize};
@@ -33,17 +33,14 @@ use serde_json::Value;
 
 use crate::cards::{ApprovalQueue, Verdict};
 use crate::hooks::{Found, HookSpec, fuyu_home_of_program, gemini_dir};
-use crate::list::{Set, Table};
+use crate::list::Table;
 use crate::model::{AiInfo, Config, Mode, NoAnswer, ParsedCall, RecentCall, normalize_prefix_lines};
 use crate::old::ImportOutcome;
-use crate::presence::visible_session_by_id;
-use crate::services::{AiV1, FsV1, HarnessV1, IslandV1, LegacyV1, RelayV1, TimerV1};
-use crate::sessions::{AGENT, Happened, SessionExtra, apply_enrichment};
+use crate::services::{AiV1, FsV1, HarnessV1, LegacyV1, RelayV1, TimerV1};
+use crate::sessions::{AGENT, SessionExtra, apply_enrichment};
 use crate::transcript::{Enrichment, StatuslineSnap};
-use crate::view::Said;
 
 const CHANNELS: [&str; 3] = ["approval", "status", "statusline"];
-const SLOTS: [&str; 2] = ["approval", "approval-next"];
 
 #[derive(Debug, Clone)]
 pub struct ScreeningJob {
@@ -86,7 +83,6 @@ pub struct Antigravity {
     pub sessions: Vec<Session>,
     pub extras: Table<SessionExtra>,
     pub replies: Table<String>,
-    pub unseen: Set,
     pub statuslines: Table<StatuslineSnap>,
     #[serde(skip)]
     pub queue: ApprovalQueue,
@@ -109,21 +105,17 @@ pub struct Antigravity {
     #[serde(skip)]
     pub ai_info: AiInfo,
     #[serde(skip)]
-    pub(crate) banner: Option<String>,
+    pub(crate) approve: Option<bool>,
     #[serde(skip)]
-    pub(crate) showing: String,
+    pub(crate) listed: bool,
     #[serde(skip)]
-    pub(crate) slot: usize,
+    pub(crate) late: Vec<Decide>,
     #[serde(skip)]
-    pub(crate) trail: Option<Trail>,
+    pub(crate) later: Option<Setup>,
     #[serde(skip)]
-    pub(crate) watching_front: Option<Watch>,
+    pub(crate) sent_about: Option<About>,
     #[serde(skip)]
-    pub(crate) front_window: Option<u64>,
-    #[serde(skip)]
-    pub said: Option<Said>,
-    #[serde(skip)]
-    pub(crate) said_count: u64,
+    pub(crate) sent_cards: Option<Vec<Approval>>,
     #[serde(skip)]
     pub(crate) sent_sessions: Option<Vec<Session>>,
     #[serde(skip)]
@@ -145,19 +137,18 @@ pub enum Act {
     AiChecked(Option<(bool, bool)>),
     AiChanged,
     Checked(Found),
-    Refresh,
-    Install,
+    #[serde(skip)]
+    Rules(Rules),
+    #[serde(skip)]
+    Setup(Setup),
+    #[serde(skip)]
+    Chosen(Decide),
     Installed(Result<Vec<String>, String>),
-    Uninstall,
     Uninstalled(Result<(), String>),
     SwitchedDir,
     Screened {
         id: String,
         outcome: ScreenOutcome,
-    },
-    Decide {
-        id: String,
-        verdict: Verdict,
     },
     Decided {
         id: String,
@@ -165,37 +156,17 @@ pub enum Act {
         command: String,
         failure: Option<String>,
     },
-    Feedback {
-        id: String,
-    },
     Enriched {
         was_stop: bool,
-        live_notice: bool,
         #[serde(skip)]
         data: Option<Enrichment>,
     },
-    ClearEnded,
     ClearRecent,
-    OpenSettings,
     Trouble(String),
     Taken,
     Listened(bool),
     Due(Due),
     Wanted,
-    Jump {
-        id: String,
-    },
-    Jumped {
-        id: String,
-        banner: bool,
-        asked: bool,
-        landed: Option<Landed>,
-    },
-    SaidGone,
-    Front(Option<u64>),
-    Looked {
-        front: Option<String>,
-    },
 }
 
 fn hooks_listen() -> Listen {
@@ -224,17 +195,15 @@ impl Plugin for Antigravity {
         view::page(self, &cfg, env)
     }
 
-    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
-        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
-        view::rows(self, list, from, to, env)
-    }
-
     fn start(&mut self, cx: &mut Cx<Act>) {
         cx.watch(RelayV1::asked(), (), Act::Asked);
         cx.watch(RelayV1::told(), (), Act::Told);
         cx.watch(RelayV1::gone(), (), Act::Gone);
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(HarnessV1::wanted(), (), |()| Act::Wanted);
+        cx.watch(HarnessV1::decide(), (), Act::Chosen);
+        cx.watch(HarnessV1::setup(), (), Act::Setup);
+        cx.watch(HarnessV1::rules(), (), Act::Rules);
         cx.watch(AiV1::changed(), (), |()| Act::AiChanged);
 
         let relay = cx.service::<RelayV1>();
@@ -251,7 +220,6 @@ impl Plugin for Antigravity {
         );
 
         self.resume = true;
-        self.watch_front(cx);
         self.locate(cx);
         self.refresh_ai(cx);
         if !self.imported {
@@ -275,21 +243,9 @@ impl Plugin for Antigravity {
         self.show(cx);
     }
 
-    fn banner_closed(&mut self, id: &str, why: Closed, cx: &mut Cx<Act>) {
-        if matches!(why, Closed::Dismissed | Closed::HandedBack) && self.banner.is_some() && id == SLOTS[self.slot] {
-            self.give_back_shown(cx);
-        }
-    }
-
     fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
         if visible {
-            self.check_hooks(cx);
             self.refresh_ai(cx);
-            let relay = cx.service::<RelayV1>();
-            cx.run(
-                async move { relay.listen(Caller::default(), hooks_listen()).await },
-                |res| Act::Listened(res.is_err_and(|f| f.code == code::TAKEN)),
-            );
         }
     }
 
@@ -331,6 +287,7 @@ impl Plugin for Antigravity {
                 for asked in list {
                     self.handle_asked(asked, cx);
                 }
+                self.now_listed(cx);
             }
             Act::Told(told) => self.handle_told(told, cx),
             Act::Gone(gone) => self.handle_gone(&gone.id, cx),
@@ -338,8 +295,15 @@ impl Plugin for Antigravity {
                 self.home = home;
                 self.program = program;
                 self.sync_or_check_hooks(cx);
+                if let Some(setup) = self.later.take() {
+                    self.set_up(&setup, cx);
+                }
             }
-            Act::Placed(Err(err)) | Act::Trouble(err) => self.trouble = err,
+            Act::Placed(Err(err)) => self.trouble = err,
+            Act::Trouble(err) => {
+                self.trouble = err;
+                self.now_listed(cx);
+            }
             Act::Imported(Some(outcome)) => self.finish_import(outcome, cx),
             Act::Imported(None) => {}
             Act::AiChecked(Some((ready, local))) => {
@@ -347,7 +311,10 @@ impl Plugin for Antigravity {
             }
             Act::AiChecked(None) => {}
             Act::AiChanged => self.refresh_ai(cx),
-            Act::Taken => self.taken = true,
+            Act::Taken => {
+                self.taken = true;
+                self.now_listed(cx);
+            }
             Act::Listened(taken) => self.taken = taken,
             Act::Checked(found) => {
                 self.hooks = found;
@@ -358,8 +325,14 @@ impl Plugin for Antigravity {
                     self.install_hooks(cx);
                 }
             }
-            Act::Refresh => self.locate(cx),
-            Act::Install => self.install_hooks(cx),
+            Act::Rules(rules) => {
+                self.approve = Some(rules.approve);
+                if !rules.approve {
+                    self.hand_back_all_waiting(cx);
+                }
+            }
+            Act::Setup(setup) => self.set_up(&setup, cx),
+            Act::Chosen(decide) => self.chosen(decide, cx),
             Act::Installed(done) => {
                 self.busy = false;
                 let spec = self.hook_spec(cx);
@@ -378,7 +351,6 @@ impl Plugin for Antigravity {
                 }
                 self.check_hooks(cx);
             }
-            Act::Uninstall => self.uninstall_hooks(cx),
             Act::Uninstalled(done) => {
                 self.busy = false;
                 match done {
@@ -401,27 +373,21 @@ impl Plugin for Antigravity {
                 self.check_hooks(cx);
             }
             Act::Screened { id, outcome } => self.finish_screen(&id, outcome, cx),
-            Act::Decide { id, verdict } => self.decide(&id, verdict, cx),
             Act::Decided {
                 id,
                 verdict,
                 command,
                 failure,
-            } => self.decided(&id, verdict, &command, failure, cx),
-            Act::Feedback { id } => {
-                let text: String = cx.value().unwrap_or_default();
-                if let Some(card) = self.queue.active_mut(&id) {
-                    card.feedback = text;
-                }
+            } => {
+                self.answered(id.clone(), failure.clone(), cx);
+                self.decided(&id, verdict, &command, failure, cx);
             }
             Act::Enriched {
                 was_stop,
-                live_notice,
                 data: Some(enrichment),
             } => {
                 let now = cx.now_ms();
-                let session_id = enrichment.session_id.clone();
-                if let Some(adjusted) = apply_enrichment(
+                apply_enrichment(
                     &mut self.sessions,
                     &mut self.extras,
                     &mut self.replies,
@@ -429,50 +395,12 @@ impl Plugin for Antigravity {
                     enrichment,
                     was_stop,
                     now,
-                ) && adjusted != Happened::Nothing
-                    && live_notice
-                {
-                    if visible_session_by_id(&self.sessions, &self.extras, &session_id) {
-                        self.unseen.insert(session_id.clone());
-                    }
-                    self.notify(adjusted, &session_id, cx);
-                }
+                );
             }
             Act::Enriched { data: None, .. } => {}
-            Act::ClearEnded => {
-                let ended_ids: Vec<String> = self
-                    .sessions
-                    .iter()
-                    .filter(|s| s.ended)
-                    .map(|s| s.id.clone())
-                    .collect();
-                self.sessions.retain(|s| !s.ended);
-                for id in ended_ids {
-                    self.extras.remove(&id);
-                    self.replies.remove(&id);
-                    self.unseen.remove(&id);
-                }
-            }
             Act::ClearRecent => self.recent.clear(),
-            Act::OpenSettings => {
-                let island = cx.service::<IslandV1>();
-                cx.send(async move {
-                    let _ = island.settings(Caller::default(), IslandSettings::default()).await;
-                    Ok(())
-                });
-            }
             Act::Due(due) => self.handle_due(due, cx),
-            Act::Wanted => self.sent_sessions = None,
-            Act::Jump { id } => self.jump(&id, true, cx),
-            Act::Jumped {
-                id,
-                banner,
-                asked,
-                landed,
-            } => self.jumped(&id, banner, asked, landed, cx),
-            Act::SaidGone => self.said = None,
-            Act::Front(win) => self.front_changed(win, cx),
-            Act::Looked { front } => self.looked(front, cx),
+            Act::Wanted => self.report_again(),
         }
         self.show(cx);
     }
@@ -652,38 +580,7 @@ impl Antigravity {
     pub(crate) fn show(&mut self, cx: &mut Cx<Act>) {
         self.upkeep(cx);
         self.prune();
-        self.watch_front(cx);
-        self.report_sessions(cx);
-
-        let next_trail = view::trail(self, cx);
-        if next_trail != self.trail {
-            match &next_trail {
-                Some(tr) => cx.trail("status", tr),
-                None => cx.hide_trail("status"),
-            }
-            self.trail = next_trail;
-        }
-
-        let Some((card_id, next_banner)) = view::banner(self, cx) else {
-            if self.banner.take().is_some() {
-                cx.hide_banner(SLOTS[self.slot]);
-            }
-            return;
-        };
-        if card_id != self.showing {
-            if !self.showing.is_empty() {
-                if self.banner.take().is_some() {
-                    cx.hide_banner(SLOTS[self.slot]);
-                }
-                self.slot = 1 - self.slot;
-            }
-            self.showing = card_id;
-        }
-        let drawn = serde_json::to_string(&next_banner).unwrap_or_default();
-        if self.banner.as_ref() != Some(&drawn) {
-            cx.banner(SLOTS[self.slot], &next_banner);
-            self.banner = Some(drawn);
-        }
+        self.report(cx);
     }
 }
 

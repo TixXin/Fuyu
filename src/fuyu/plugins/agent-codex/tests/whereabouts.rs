@@ -2,7 +2,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use fuyu_contracts_agents::{Session, Status};
+use fuyu_contracts_agents::{Session, Status, harness::Hooks};
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_relay::{Ancestor, RelayV1, Told};
 use serde_json::{Value, json};
@@ -59,7 +59,7 @@ fn a_waiting_card_never_counts_as_left_behind() {
 fn a_moved_codex_folder_is_read_from_the_hooks() {
     let mut world = World::new(None);
     hook(&mut world, "SessionStart", json!({ "source": "startup" }), &[("CODEX_HOME", "D:\\moved")]);
-    world.click("安装钩子");
+    world.install();
     let written = world.fs.file("D:/moved/config.toml").expect("written where Codex looks");
     assert!(String::from_utf8(written).expect("utf-8").contains("relay approval codex"));
     assert!(world.fs.file(support::CONFIG).is_none());
@@ -68,16 +68,16 @@ fn a_moved_codex_folder_is_read_from_the_hooks() {
 #[test]
 fn a_one_off_codex_folder_from_a_hook_does_not_stick_after_it_is_gone() {
     let mut world = World::new(None);
-    world.click("安装钩子");
-    assert!(world.shows("已接上"));
+    world.install();
+    assert_eq!(world.hooks(), Hooks::Ours);
     hook(&mut world, "SessionStart", json!({ "source": "startup" }), &[("CODEX_HOME", "relative-codex")]);
-    assert!(world.shows("已接上"));
+    assert_eq!(world.hooks(), Hooks::Ours);
     hook(&mut world, "SessionStart", json!({ "source": "startup" }), &[("CODEX_HOME", "D:\\temp-once")]);
-    assert!(world.shows("还没接上"));
+    assert_eq!(world.hooks(), Hooks::Missing);
     let saved = world.fake.stop();
     let restarted = World::on(world.relay.clone(), world.fs.clone(), Some(saved));
     assert!(restarted.fs.file("D:/temp-once/config.toml").is_none());
     let mut world = restarted;
     hook(&mut world, "SessionStart", json!({ "source": "startup" }), &[]);
-    assert!(world.shows("已接上"));
+    assert_eq!(world.hooks(), Hooks::Ours);
 }

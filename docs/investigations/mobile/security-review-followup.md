@@ -1,6 +1,6 @@
 # 手机 App 上线前安全复审回归与补充审查（E113.19.14）
 
-复审日期：2026-12-17 · 基线提交：`ee732729d` · 上一轮：[security-review.md](security-review.md)（基线 `8874891b7`） · 总纲：[mobile-app-launch-plan.md](../../architecture/mobile-app-launch-plan.md) · 总议题：#2058
+复审日期：2026-12-17 · 基线提交：`ee732729d` · 上一轮：[security-review.md](security-review.md)（基线 `8874891b7`） · 总纲：[mobile-app-launch-plan.md](../../architecture/history/mobile-app-launch-plan.md) · 总议题：#2058
 
 本轮只读代码，不改产品代码，没跑测试，没起模拟器，没碰真机和线上中继。分两部分：一是把 12-13 那份报告里的 S-01 到 S-14 在当前代码里逐条核对；二是对 12-13 之后新加的面补一遍审查（会话附件、推送分类与静音、用量与失败原因、保持唤醒与叫醒地址、「现在插话」和「停下并发送」、「本次编辑」、深链、新协议方法的授权）。
 

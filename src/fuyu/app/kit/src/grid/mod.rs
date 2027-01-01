@@ -1,18 +1,20 @@
 mod acts;
 mod carry;
+mod fall;
 mod places;
 mod visibility;
 
 use std::{collections::HashSet, rc::Rc};
 
-use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, ClickEvent, Context, DragMoveEvent, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks, Tap}, rows::Held, takes_files}, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, mark}, drag_out::hand_over, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, list::{Group, ListDone, ListEvent, Row, Ways, carry::{Carried, Ghost}, heading, outside, pick::{How, Picks, Tap}, rows::Held, takes_files}, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use gpui_base::input::Escape;
 
 use acts::Acts;
 use carry::{Carry, Side};
+use fall::Fall;
 use places::{Line, Spot, Way, column_of, first_spot, line_of, lines, step};
 use crate::list::visibility::{Sample, TailView, Watch};
 
@@ -27,6 +29,7 @@ pub enum Look {
     #[default]
     Picture,
     Tile,
+    Waterfall,
 }
 
 #[derive(Clone)]
@@ -37,6 +40,7 @@ pub struct GridSpec {
     pub columns: Columns,
     pub look: Look,
     pub gap: Size,
+    pub ratios: Rc<[f32]>,
     pub picks: bool,
     pub tallest: Option<f32>,
     pub empty: Option<Draw>,
@@ -44,7 +48,7 @@ pub struct GridSpec {
 
 impl Default for GridSpec {
     fn default() -> Self {
-        Self { name: SharedString::default(), total: 0, groups: Vec::new(), columns: Columns::Least(140.0), look: Look::Picture, gap: Size::S, picks: false, tallest: None, empty: None }
+        Self { name: SharedString::default(), total: 0, groups: Vec::new(), columns: Columns::Least(140.0), look: Look::Picture, gap: Size::S, ratios: Rc::default(), picks: false, tallest: None, empty: None }
     }
 }
 
@@ -52,6 +56,9 @@ pub struct Grid {
     spec: GridSpec,
     ways: Ways,
     lines: Vec<Line>,
+    fall: Fall,
+    fall_top: usize,
+    fall_gap: Pixels,
     columns: usize,
     width: Pixels,
     held: Held,
@@ -88,10 +95,11 @@ impl Grid {
     pub fn new(spec: GridSpec, cx: &mut Context<Self>) -> Self {
         let closed = spec.groups.iter().filter(|group| group.collapsed).map(|group| group.id.clone()).collect();
         let columns = if let Columns::Count(count) = spec.columns { count.clamp(1, MAX_COLUMNS) } else { 0 };
-        let lines = if columns == 0 { Vec::new() } else { lines(spec.total, &spec.groups, &closed, columns) };
-        let state = ListState::new(lines.len(), ListAlignment::Top, px(SPARE));
+        let is_fall = spec.look == Look::Waterfall;
+        let lines = if columns == 0 || is_fall { Vec::new() } else { lines(spec.total, &spec.groups, &closed, columns) };
+        let state = ListState::new(lines.len(), ListAlignment::Top, px(if is_fall { fall::HIGHEST } else { SPARE }));
         let at = first_spot(&lines);
-        Self { tail: Watch::new(spec.total), spec, ways: Ways::default(), lines, columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, here: None, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { tail: Watch::new(spec.total), spec, ways: Ways::default(), lines, fall: Fall::default(), fall_top: 0, fall_gap: px(0.0), columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, here: None, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
     }
 
     pub fn respec(&mut self, spec: GridSpec, cx: &mut Context<Self>) {
@@ -129,7 +137,9 @@ impl Grid {
         }
         self.held.put(from, rows, self.spec.total);
         self.follow();
-        if self.spec.groups.is_empty() && self.columns > 0 {
+        if self.falls() {
+            cx.notify();
+        } else if self.spec.groups.is_empty() && self.columns > 0 {
             let last = end.div_ceil(self.columns).min(self.lines.len());
             let first = from / self.columns;
             if first < last {
@@ -207,8 +217,32 @@ impl Grid {
         if settles {
             self.column = column_of(&self.lines, spot).unwrap_or(self.column);
         }
-        self.state.scroll_to_reveal_item(line);
+        if self.falls() {
+            self.reveal_in_fall(spot, line);
+        } else {
+            self.state.scroll_to_reveal_item(line);
+        }
         cx.notify();
+    }
+
+    fn falls(&self) -> bool {
+        self.spec.look == Look::Waterfall
+    }
+
+    fn reveal_in_fall(&self, spot: Spot, line: usize) {
+        let Spot::Cell(at) = spot else { return };
+        let Some((offset, _)) = self.fall.offset(at) else { return };
+        if !self.state.bounds_for_item(line).is_some_and(|band| self.fall.is_shown(at, band.top(), self.state.viewport_bounds())) {
+            self.state.scroll_to(ListOffset { item_ix: line, offset_in_item: px(offset) });
+        }
+    }
+
+    fn pour(&mut self) -> Vec<Line> {
+        if self.width <= px(0.0) {
+            return Vec::new();
+        }
+        self.fall = Fall::new(self.spec.total, &self.spec.ratios, self.columns, self.width.into(), self.fall_gap.into());
+        self.fall.lines()
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
@@ -218,7 +252,7 @@ impl Grid {
             Columns::Least(_) if self.width <= px(0.0) => 0,
             Columns::Least(_) => self.columns.clamp(1, MAX_COLUMNS),
         };
-        let new = if self.columns == 0 { Vec::new() } else { lines(self.spec.total, &self.spec.groups, &self.closed, self.columns) };
+        let new = if self.columns == 0 { Vec::new() } else if self.falls() { self.pour() } else { lines(self.spec.total, &self.spec.groups, &self.closed, self.columns) };
         let same = self.lines.iter().zip(&new).take_while(|(old, new)| old == new).count();
         self.state.splice(same..self.lines.len(), new.len() - same);
         self.lines = new;
@@ -236,28 +270,35 @@ impl Grid {
     }
 
     fn widen(&mut self, width: Pixels, window: &Window, cx: &mut Context<Self>) {
+        let theme = Theme::of(cx);
+        let rem = window.rem_size();
+        let gap = theme.space(self.spec.gap).to_pixels(rem);
+        let is_poured = !self.falls() || (self.width == width && self.fall_gap == gap && !self.lines.is_empty());
+        self.fall_gap = gap;
         self.width = width;
         if width <= px(0.0) {
             return;
         }
         let Columns::Least(least) = self.spec.columns else {
+            if !is_poured {
+                self.arrange(cx);
+                notify_later(cx);
+            }
             return;
         };
-        let theme = Theme::of(cx);
-        let rem = window.rem_size();
-        let gap = theme.space(self.spec.gap).to_pixels(rem);
         let columns = if least.is_finite() && least > 0.0 {
             let pitch = (unit(least).to_pixels(rem) + gap).max(px(1.0));
             (((width + gap) / pitch).floor() as usize).clamp(1, MAX_COLUMNS)
         } else {
             1
         };
-        if columns == self.columns {
+        if columns == self.columns && is_poured {
             return;
         }
         let top = self.lines.get(self.state.logical_scroll_top().item_ix).map(|line| match line {
             Line::Head(group) => Spot::Head(*group),
             Line::Cells(range) => Spot::Cell(range.start),
+            Line::Band(cells) => Spot::Cell(cells.first().copied().unwrap_or_default()),
         });
         self.columns = columns;
         self.arrange(cx);
@@ -358,7 +399,7 @@ impl Grid {
             self.ask_later(cx);
             return true;
         }
-        if held.alt && !held.control && !held.platform && self.ways.sorts && matches!(key, "up" | "down" | "left" | "right") {
+        if held.alt && !held.control && !held.platform && self.ways.sorts && !self.falls() && matches!(key, "up" | "down" | "left" | "right") {
             self.nudge(matches!(key, "down" | "right"), matches!(key, "up" | "down"), cx);
             return true;
         }
@@ -409,7 +450,11 @@ impl Grid {
             }
             _ => return false,
         };
-        let Some(next) = step(&self.lines, self.at, way, self.column) else {
+        let next = match self.at {
+            Spot::Cell(at) if self.falls() => Some(Spot::Cell(self.fall.step(at, way))),
+            _ => step(&self.lines, self.at, way, self.column),
+        };
+        let Some(next) = next else {
             return true;
         };
         self.go(next, !matches!(way, Way::Up(_) | Way::Down(_)), cx);
@@ -426,7 +471,11 @@ impl Grid {
     fn cell(&mut self, at: usize, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme.colors;
         let tile = self.spec.look == Look::Tile;
+        let falls = self.falls();
         let Some(row) = self.held.row(at).cloned() else {
+            if falls {
+                return div().size_full().rounded(theme.radius(Radius::Medium)).bg(colors.card).into_any_element();
+            }
             let blank = div().w_full().min_w_0().flex().flex_col().gap(theme.space(Size::S)).p(theme.space(Size::S));
             return if tile { blank.items_center().child(bone(theme, 0.4, 24.0)).child(bone(theme, 0.7, 9.0)) } else { blank.child(bone(theme, 1.0, 64.0)).child(bone(theme, [0.7, 0.5, 0.6][at % 3], 9.0)) }.into_any_element();
         };
@@ -465,7 +514,7 @@ impl Grid {
                 .role(Role::CheckBox)
                 .aria_label(name.clone())
                 .aria_toggled(Toggled::from(picked))
-                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                .on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     if let Some(at) = this.clicked(&id, window, cx) {
                         let how = How::from(event.modifiers(), cx);
@@ -473,7 +522,13 @@ impl Grid {
                     }
                 }));
             let place = div().absolute().top(theme.space(Size::M)).left(theme.space(Size::M)).child(box_of);
-            if picked || shown || !self.picks.ids.is_empty() { place } else { place.invisible().group_hover("cell", |style| style.visible()) }
+            if picked || shown || !self.picks.ids.is_empty() {
+                place
+            } else if window.is_a11y_active() {
+                place.opacity(0.0).group_hover("cell", |style| style.opacity(1.0))
+            } else {
+                place.invisible().group_hover("cell", |style| style.visible())
+            }
         });
         let corner = (!trail.is_empty() || digit.is_some()).then(|| div().absolute().top(theme.space(Size::M)).right(theme.space(Size::M)).flex().items_center().gap(theme.space(Size::Xs)).sized(theme, Size::S).children(trail).children(digit));
         let tools = (!buttons.is_empty() || more.is_some()).then(|| {
@@ -484,7 +539,7 @@ impl Grid {
         let still = field.is_none();
         let title = match field {
             Some(field) => Some(div().w_full().min_w_0().child(field)),
-            None => (!name.is_empty()).then(|| div().max_w_full().min_w_0().child(Text::new("title", row.title.clone()).lines(if tile { 2 } else { 1 }).expands(false))),
+            None => (!name.is_empty() && !falls).then(|| div().max_w_full().min_w_0().child(Text::new("title", row.title.clone()).lines(if tile { 2 } else { 1 }).expands(false))),
         };
         let inside = div()
             .w_full()
@@ -493,12 +548,13 @@ impl Grid {
             .flex()
             .flex_col()
             .gap(theme.space(Size::Xs))
-            .p(theme.space(Size::S))
+            .when(!falls, |made| made.p(theme.space(Size::S)))
+            .when(falls, |made| made.overflow_hidden().rounded(theme.radius(Radius::Medium)))
             .when(tile, |made| made.items_center().justify_center().text_center().py(theme.space(Size::M)))
-            .children(lead.map(|lead| div().when(!tile, |made| made.w_full()).min_w_0().pb(theme.space(Size::Xs)).child(lead)))
+            .children(lead.map(|lead| div().when(!tile, |made| made.w_full()).when(falls, |made| made.h_full()).min_w_0().when(!falls, |made| made.pb(theme.space(Size::Xs))).child(lead)))
             .children(title)
-            .when(!meta.is_empty(), |made| made.child(div().min_w_0().max_w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(meta).when(tile, |line| line.justify_center())))
-            .children(extra.map(|extra| div().w_full().min_w_0().child(extra)));
+            .when(!meta.is_empty() && !falls, |made| made.child(div().min_w_0().max_w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(meta).when(tile, |line| line.justify_center())))
+            .children(extra.filter(|_| !falls).map(|extra| div().w_full().min_w_0().child(extra)));
         let side = self.side(at);
         let id = row.id.clone();
         div()
@@ -512,6 +568,7 @@ impl Grid {
             .when(here, |made| made.aria_active_descendant())
             .relative()
             .min_w_0()
+            .when(falls, |made| made.size_full())
             .flex()
             .flex_col()
             .rounded(theme.radius(Radius::Medium))
@@ -528,7 +585,7 @@ impl Grid {
                     }
                 }))
             })
-            .when(still && (self.ways.sorts || self.ways.files.is_some()), |made| {
+            .when(still && (self.ways.sorts && !falls || self.ways.files.is_some()), |made| {
                 let (carried, theme) = (Carried { list: cx.entity_id(), id: row.id.clone(), name }, Rc::clone(theme));
                 let made = made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx));
                 match self.ways.files.clone() {
@@ -564,7 +621,7 @@ impl Grid {
                 if side == Side::Before { line.left(unit(-3.0)) } else { line.right(unit(-3.0)) }
             }))
             .when(acts && still, |made| {
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if let Some(at) = this.clicked(&id, window, cx) {
                         let how = How::from(event.modifiers(), cx);
                         match this.picks.tap(&id, event.click_count()) {
@@ -588,7 +645,7 @@ impl Grid {
                     .when(here, |made| made.aria_active_descendant())
                     .ring_when(here && self.keyboard, theme)
                     .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_activate(cx.listener(move |this, _, _, cx| {
                         if let Some(group) = this.spec.groups.iter().position(|group| group.id == id) {
                             this.act(Spot::Head(group), How::Plain, cx);
                         }
@@ -598,6 +655,11 @@ impl Grid {
             Some(Line::Cells(range)) => {
                 let cells: Vec<_> = range.map(|at| sample.mark(at, self.cell(at, theme, window, cx))).collect();
                 div().w_full().grid().grid_cols(u16::try_from(self.columns).unwrap_or(u16::MAX)).gap(gap).children(cells).into_any_element()
+            }
+            Some(Line::Band(cells)) => {
+                let hanging = if line == self.fall_top { self.fall.hanging(line) } else { Vec::new() };
+                let cells: Vec<_> = hanging.into_iter().chain(cells).map(|at| (at, sample.mark(at, self.cell(at, theme, window, cx)))).collect();
+                return self.fall.band(line, cells);
             }
             None => div().into_any_element(),
         };
@@ -624,6 +686,7 @@ impl Render for Grid {
         let theme = Theme::of(cx);
         let inner = self.handle.contains_focused(window, cx);
         self.carry_on(window, cx);
+        self.fall_top = self.state.logical_scroll_top().item_ix;
         if !inner {
             self.space_gone(cx);
         }
@@ -656,6 +719,16 @@ impl Render for Grid {
             .child(finish)
             .child(watch_width(move |width, window, cx| {
                 let _ = this.update(cx, |this, cx| this.widen(width, window, cx));
+            }))
+            .children(self.falls().then(|| {
+                let this = cx.entity().downgrade();
+                canvas(move |_, _, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        if this.state.logical_scroll_top().item_ix != this.fall_top {
+                            notify_later(cx);
+                        }
+                    });
+                }, |_, (), _, _| {}).absolute().size_0()
             }))
             .child(bar(&theme, &self.state))
             .children(self.menu())

@@ -36,6 +36,9 @@ pub fn scaffold(dir: &Path, author: &str, sdk: Option<&str>) -> Result<(), Faile
     }
     let mut package: Value = serde_json::from_str(EXAMPLE)?;
     package["name"] = format!("@{author}/{name}").into();
+    let title = json!({ "zh": name, "en": name });
+    package["fuyu"]["points"][0]["title"] = title.clone();
+    package["fuyu"]["title"] = title;
     let dependency = if let Some(root) = sdk {
         let root = Path::new(root);
         let node = if root.join("node/package.json").is_file() { root.join("node") } else { root.to_owned() };
@@ -54,6 +57,7 @@ pub fn scaffold(dir: &Path, author: &str, sdk: Option<&str>) -> Result<(), Faile
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;
         }
+        let text = if *file == "README.md" { text.replacen("计数器 / Counter", name, 1) } else { (*text).to_owned() };
         fs::OpenOptions::new().write(true).create_new(true).open(dest)?.write_all(text.as_bytes())?;
     }
     fs::write(dir.join("package.json"), serde_json::to_string_pretty(&package)? + "\n")?;

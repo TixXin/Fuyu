@@ -142,6 +142,10 @@ pub fn is_test_session(session: &Session) -> bool {
     session.id.starts_with(TEST_SESSION_PREFIX)
 }
 
+pub fn agent_label(session: &Session) -> &str {
+    if session.agent_name.is_empty() { provider_label(&session.agent) } else { &session.agent_name }
+}
+
 pub fn provider_label(agent: &str) -> &str {
     match agent {
         "claudeCode" => "Claude Code",
@@ -199,7 +203,7 @@ pub fn session_title(session: &Session) -> String {
     if !title.is_empty() {
         return title.to_owned();
     }
-    project_of(&session.folder).unwrap_or_else(|| provider_label(&session.agent).to_owned())
+    project_of(&session.folder).unwrap_or_else(|| agent_label(session).to_owned())
 }
 
 pub fn reply_marker(detail: &str) -> Option<ReplyEnd> {
@@ -209,6 +213,18 @@ pub fn reply_marker(detail: &str) -> Option<ReplyEnd> {
         '✓' => Some(ReplyEnd::Done),
         _ => None,
     }
+}
+
+pub fn answered(mut session: Session) -> Session {
+    if session.status == Status::Done && !session.last_reply.trim().is_empty() {
+        let mark = match reply_marker(&session.reply_end) {
+            _ if session.your_turn => " ↩",
+            Some(ReplyEnd::Background) => " ⋯",
+            _ => "",
+        };
+        session.detail = format!("{}{mark}", session.last_reply.trim());
+    }
+    session
 }
 
 pub fn strip_question_tool(detail: &str) -> Option<&str> {

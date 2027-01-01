@@ -140,6 +140,10 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
         view.update(cx, |view, window, cx| view.set_stage_open(shot.page == "home-open", window, cx))?;
         return draw(view, cx);
     }
+    if shot.page == "home-glance" {
+        view.update(cx, |view, window, cx| view.set_stage_glance(window, cx))?;
+        return draw(view, cx);
+    }
     let wrap = narrow && shot.side.ends_with("-open") && shot.lang == Lang::En;
     if let Some(scene) = shot.page.strip_prefix("home-island-") {
         return island(view, scene, cx);
@@ -190,7 +194,7 @@ pub(super) async fn prepare(view: View, shot: Shot, kept: Preferences, cx: &mut 
     if shot.page.starts_with("home-pull") {
         return pull(view, shot.page == "home-pull-undo", cx).await;
     }
-    if shot.page.starts_with("home-") && shot.page != "home-open" {
+    if shot.page.starts_with("home-") && !matches!(shot.page, "home-open" | "home-glance") {
         fold(view, cx).await?;
     }
     match shot.page {
@@ -224,7 +228,7 @@ pub(super) async fn prepare(view: View, shot: Shot, kept: Preferences, cx: &mut 
                 changed.set("island", &serde_json::json!({"bar_items":[timer]}))
             }).await?;
         }
-        "home-open" | "home-drag" | "home-cancel" | "home-drop" | "home-move" | "home-undo"
+        "home-open" | "home-glance" | "home-drag" | "home-cancel" | "home-drop" | "home-move" | "home-undo"
         | "home-menu" | "home-hide" | "home-failed" => {}
         page if page.starts_with("home-island-") => {}
         _ => return Ok(()),

@@ -1,6 +1,6 @@
 ---
 name: fuyu-memory
-description: ALWAYS invoke BEFORE adding something to Fuyu that stays resident - a new WebView window or one that is kept hidden instead of destroyed, a background thread or poll loop, a setInterval that keeps running while its window is hidden, a high-frequency emit, a long-lived child process, or a cache with no cap - including a small change to how an existing window is hidden or destroyed. Also ALWAYS invoke BEFORE measuring or explaining Fuyu's memory use or judging whether a number is normal. Do NOT invoke for CPU-only tuning of a one-off action, promo videos, or the website. 触发：内存占用高、内存涨、吃内存、占用多少正常、量一下内存、内存监控里的数、WebView2 进程太多、新加个窗口、窗口隐藏还是销毁、空闲销毁、预热窗口、常驻、加个轮询、加个定时器、后台线程、起个子进程、插件宿主内存、泄漏。
+description: For the Tauri version in src/desktop/ (the pure Rust src/fuyu/ uses fuyu-next-memory). ALWAYS invoke BEFORE adding something to Fuyu that stays resident - a new WebView window or one that is kept hidden instead of destroyed, a background thread or poll loop, a setInterval that keeps running while its window is hidden, a high-frequency emit, a long-lived child process, or a cache with no cap - including a small change to how an existing window is hidden or destroyed. Also ALWAYS invoke BEFORE measuring or explaining Fuyu's memory use or judging whether a number is normal. Do NOT invoke for CPU-only tuning of a one-off action, promo videos, or the website. 触发：内存占用高、内存涨、吃内存、占用多少正常、量一下内存、内存监控里的数、WebView2 进程太多、新加个窗口、窗口隐藏还是销毁、空闲销毁、预热窗口、常驻、加个轮询、加个定时器、后台线程、起个子进程、插件宿主内存、泄漏。
 ---
 
 # 让浮屿少占内存

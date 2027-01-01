@@ -1,11 +1,13 @@
 mod author;
 mod batch;
 mod choose;
+mod family;
 mod fetch;
 mod index;
 mod kept;
 mod keeping;
 mod offer;
+mod pictures;
 mod place;
 mod putting;
 mod revoked;
@@ -30,6 +32,7 @@ pub use batch::{BatchItem, BatchMode, Outcome, Skipped};
 pub use index::Hosts;
 pub use kept::{Chosen, FOLDER};
 pub use offer::{Offer, OfferError, OfferedShelf};
+pub use pictures::Picture;
 pub use place::Place;
 pub use putting::Agreed;
 pub use putting::ticket::{OfferOutcome, OfferStop, OfferTicket, StopStatus};
@@ -133,6 +136,7 @@ pub struct Market {
     now: Mutex<Now>,
     again: Notify,
     queue: tokio::sync::Mutex<()>,
+    pictures: tokio::sync::Semaphore,
     me: Weak<Self>,
 }
 
@@ -195,6 +199,7 @@ impl Market {
             }),
             again: Notify::new(),
             queue: tokio::sync::Mutex::new(()),
+            pictures: tokio::sync::Semaphore::new(2),
             kept,
         });
         market.note_present();

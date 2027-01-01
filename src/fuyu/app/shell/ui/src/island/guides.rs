@@ -215,7 +215,7 @@ impl Mark {
         let (left, right) = (self.area.left(), self.area.right());
         let (top, bottom) = (self.area.top(), self.area.bottom());
         let most = self.area.size.width.min(self.area.size.height) / 2.0;
-        let (above, below) = (px(island.top_radius).min(most), px(island.bottom_radius).min(most));
+        let [top_left, top_right, bottom_right, bottom_left] = island.radii.map(|radius| px(radius).min(most));
         let color = accent.opacity(if self.on { 1.0 } else { DASHED * self.strength });
         let line = |draw: &dyn Fn(&mut PathBuilder), window: &mut Window| {
             let mut path = PathBuilder::stroke(px(LINE));
@@ -229,7 +229,7 @@ impl Mark {
         };
         match self.shape {
             Shape::Sides { left: on_left, right: on_right } => {
-                for (shown, x) in [(on_left, left), (on_right, right)] {
+                for (shown, x, above, below) in [(on_left, left, top_left, bottom_left), (on_right, right, top_right, bottom_right)] {
                     if shown {
                         line(&|path| {
                             path.move_to(point(x, top + above));
@@ -239,23 +239,23 @@ impl Mark {
                 }
             }
             Shape::Level { above: at_top } => {
-                let (y, inset) = if at_top { (top, above) } else { (bottom, below) };
+                let (y, near, far) = if at_top { (top, top_left, top_right) } else { (bottom, bottom_left, bottom_right) };
                 line(&|path| {
-                    path.move_to(point(left + inset, y));
-                    path.line_to(point(right - inset, y));
+                    path.move_to(point(left + near, y));
+                    path.line_to(point(right - far, y));
                 }, window);
             }
             Shape::Whole => line(&|path| {
-                path.move_to(point(left, top + above));
-                path.line_to(point(left, bottom - below));
-                turn(path, point(left, bottom - below), point(left, bottom), point(left + below, bottom), island.exponent);
-                path.line_to(point(right - below, bottom));
-                turn(path, point(right - below, bottom), point(right, bottom), point(right, bottom - below), island.exponent);
-                path.line_to(point(right, top + above));
-                if above > px(0.0) {
-                    turn(path, point(right, top + above), point(right, top), point(right - above, top), island.exponent);
-                    path.line_to(point(left + above, top));
-                    turn(path, point(left + above, top), point(left, top), point(left, top + above), island.exponent);
+                path.move_to(point(left, top + top_left));
+                path.line_to(point(left, bottom - bottom_left));
+                turn(path, point(left, bottom - bottom_left), point(left, bottom), point(left + bottom_left, bottom), island.exponent);
+                path.line_to(point(right - bottom_right, bottom));
+                turn(path, point(right - bottom_right, bottom), point(right, bottom), point(right, bottom - bottom_right), island.exponent);
+                path.line_to(point(right, top + top_right));
+                if !island.flush {
+                    turn(path, point(right, top + top_right), point(right, top), point(right - top_right, top), island.exponent);
+                    path.line_to(point(left + top_left, top));
+                    turn(path, point(left + top_left, top), point(left, top), point(left, top + top_left), island.exponent);
                 }
             }, window),
         }

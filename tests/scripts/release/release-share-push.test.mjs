@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fuxiTarget, pushToWechat, wechatAnnouncement, wechatPushLine } from "../../../scripts/release/share-push.mjs";
+import { fuxiTarget, pushToWechat, shareManifest, wechatAnnouncement, wechatPushLine } from "../../../scripts/release/share-push.mjs";
 
 test("wechatAnnouncement keys on the version and marks betas", () => {
   const stable = wechatAnnouncement("0.4.0", "aW1n");
@@ -12,6 +12,14 @@ test("wechatAnnouncement keys on the version and marks betas", () => {
   assert.equal(stable.text, "浮屿 v0.4.0 已更新\n在 设置 → 关于 里更新\n更新说明：https://github.com/TixXin/fuyu/releases/tag/v0.4.0");
   assert.equal(stable.image_base64, "aW1n");
   assert.match(wechatAnnouncement("0.4.1-beta.2", "").text, /^浮屿 v0\.4\.1-beta\.2 已更新（测试版）\n/);
+});
+
+test("Fuyu Next is announced under its own name, key and tag", () => {
+  const next = wechatAnnouncement("0.1.1", "aW1n", true);
+  assert.equal(next.key, "fuyu-next-v0.1.1");
+  assert.equal(next.image_name, "fuyu-next-v0.1.1.png");
+  assert.equal(next.text, "Fuyu Next（Rust 新版）v0.1.1 已更新\n在 设置 → 关于 里更新\n更新说明：https://github.com/TixXin/fuyu/releases/tag/next-v0.1.1");
+  assert.equal(shareManifest("0.1.1", "x.png", true).url, "https://github.com/TixXin/fuyu/releases/tag/next-v0.1.1");
 });
 
 test("fuxiTarget needs a host and a directory", () => {

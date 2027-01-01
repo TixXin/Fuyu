@@ -39,7 +39,7 @@ pub enum Control {
     Credential { kept: Option<bool>, placeholder: SharedString, revision: u64 },
     Files { paths: Vec<SharedString>, multiple: bool, folder: bool },
     Refresh { revision: u64 },
-    Embed { revision: u64, height: u32, fallback: SharedString },
+    Embed { revision: u64, height: Option<u32>, fallback: SharedString },
     Run { label: SharedString, tone: Tone, confirm: Option<SharedString> },
     Note(Tone),
     AutoColor { value: SharedString },

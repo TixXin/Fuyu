@@ -1,6 +1,6 @@
 # 纯 Rust 版 M0：十二样小样的结论
 
-试什么、怎样算过见 [M0 十二样](../../architecture/rust-rewrite/m0-spikes.md)，谁来做见[开工说明](../../architecture/rust-rewrite/kickoff.md)。一样一份 `m0-<两位数编号>.md`，原始输出放同一个文件夹。
+试什么、怎样算过见 [M0 十二样](../../architecture/history/rust-rewrite-m0-spikes.md)，谁来做见[开工说明](../../architecture/history/rust-rewrite-kickoff.md)。一样一份 `m0-<两位数编号>.md`，原始输出放同一个文件夹。
 
 这张表只由 `[总管] 新版` 改。核过数字和原始输出，又有没参与的会话挑过错，才写「过」。
 

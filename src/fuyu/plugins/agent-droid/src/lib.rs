@@ -66,6 +66,10 @@ impl Harness for FactoryDroid {
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
     const RECORDS: &'static str = "sessions";
 
+    fn name(_agent: &str) -> &'static str {
+        "Droid"
+    }
+
     fn body(text: &str) -> Option<Body> {
         let Value::Object(mut object) = serde_json::from_str(text).ok()? else { return None };
         if let Some(title) = object.get("session_title").and_then(Value::as_str) {

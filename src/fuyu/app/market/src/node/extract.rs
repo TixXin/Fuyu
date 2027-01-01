@@ -1,6 +1,6 @@
 use std::{
     fs::File,
-    io::{Read, Seek, SeekFrom, Write},
+    io::{Read, Seek, SeekFrom},
     path::Path,
 };
 
@@ -16,13 +16,19 @@ mod entries {
 const FILES_LIMIT: usize = 65_534;
 pub(super) const PROGRAM_LIMIT: u64 = 256 << 20;
 
+impl From<Refused> for Failure {
+    fn from(_: Refused) -> Self {
+        Self::Archive
+    }
+}
+
 fn zip(package: &Package, archive: &Path, into: &mut File) -> Result<(), Failure> {
     let mut bytes = Vec::new();
     File::open(archive)?.take(package.size + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 != package.size || files::sum_of(&bytes) != package.sha256 {
         return Err(Failure::ArchiveHash);
     }
-    let zip = entries::Archive::read(&bytes).map_err(|_| Failure::Archive)?;
+    let zip = entries::Archive::read(&bytes)?;
     let mut wanted = None;
     let member = package.member();
     for entry in &zip.entries {
@@ -37,9 +43,7 @@ fn zip(package: &Package, archive: &Path, into: &mut File) -> Result<(), Failure
             wanted = Some(entry);
         }
     }
-    let data = zip.content(wanted.ok_or(Failure::Archive)?).map_err(|_| Failure::Archive)?;
-    into.write_all(&data)?;
-    Ok(())
+    zip.pour(wanted.ok_or(Failure::Archive)?, into)
 }
 
 pub(super) fn unpack(package: &Package, archive: &Path, path: &Path) -> Result<(), Failure> {

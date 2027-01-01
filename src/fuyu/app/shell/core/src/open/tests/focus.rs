@@ -127,3 +127,28 @@ fn an_answer_that_comes_after_the_island_let_go_does_not_count() {
     assert!(keyboard.answer(refused, false));
     assert!(!keyboard.release());
 }
+
+#[test]
+fn a_keyboard_that_went_to_another_window_can_be_asked_for_again() {
+    let mut keyboard = Keyboard::default();
+    keyboard.moved(true);
+    assert!(!keyboard.holds());
+
+    let first = keyboard.ask().expect("it is free");
+    keyboard.moved(false);
+    assert!(keyboard.answer(first, true));
+    assert_eq!(keyboard.ask(), None);
+
+    keyboard.moved(false);
+    assert!(keyboard.is_away() && keyboard.holds());
+    let again = keyboard.ask().expect("another window has it");
+    assert!(keyboard.answer(again, true));
+    assert!(!keyboard.is_away());
+
+    keyboard.moved(false);
+    keyboard.moved(true);
+    assert_eq!(keyboard.ask(), None);
+    keyboard.moved(false);
+    assert!(keyboard.release());
+    assert!(!keyboard.is_away() && !keyboard.release());
+}

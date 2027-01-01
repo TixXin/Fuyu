@@ -1,4 +1,5 @@
 pub mod center;
+pub mod closed;
 pub mod column;
 pub mod fit;
 pub mod gestures;

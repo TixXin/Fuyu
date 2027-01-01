@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::{
     author::{AuthorKey, author},
+    pictures::{self, Picture},
     seal::{Document, Head},
     sign::Signature,
 };
@@ -38,6 +39,19 @@ pub struct Listing {
     pub releases: Vec<Release>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WebWindow {
+    pub windows_mb: Option<u32>,
+    pub mac_mb: Option<u32>,
+}
+
+impl WebWindow {
+    pub const fn here(self) -> Option<u32> {
+        if cfg!(windows) { self.windows_mb } else { self.mac_mb }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
@@ -55,6 +69,10 @@ pub struct Release {
     pub min_fuyu: Option<Version>,
     #[serde(default)]
     pub needs: Vec<String>,
+    #[serde(default)]
+    pub part_of: Option<String>,
+    #[serde(default)]
+    pub web_window: Option<WebWindow>,
     #[serde(default)]
     pub provides: Vec<String>,
     #[serde(default)]
@@ -78,6 +96,8 @@ pub struct Release {
     pub license: String,
     #[serde(default)]
     pub notes: Words,
+    #[serde(default, deserialize_with = "pictures::listed")]
+    pub pictures: Vec<Picture>,
 }
 
 const fn nothing() -> Version {
@@ -134,7 +154,7 @@ fn owner(repository: &str) -> Option<&str> {
     (plain(owner) && plain(name)).then_some(owner)
 }
 
-fn is_hex(text: &str, length: usize) -> bool {
+pub(super) fn is_hex(text: &str, length: usize) -> bool {
     text.len() == length && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
@@ -172,6 +192,7 @@ impl Release {
         if said.iter().any(|words| words.zh.len().max(words.en.len()) > WORDS_MOST) {
             return Err("it says too much about itself".into());
         }
+        pictures::usable(&mut release.pictures, hosts);
         Ok(release)
     }
 }

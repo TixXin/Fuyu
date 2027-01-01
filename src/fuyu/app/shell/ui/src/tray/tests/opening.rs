@@ -101,6 +101,21 @@ fn a_closed_card_is_gone_after_two_minutes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_card_made_ahead_is_gone_after_two_minutes_unless_it_was_opened(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.warm();
+    bench.wait(119_000);
+    assert!(bench.window().is_some());
+    bench.wait(2_000);
+    assert!(bench.window().is_none());
+    bench.warm();
+    bench.wait(60_000);
+    bench.click();
+    bench.wait(120_000);
+    assert!(bench.open() && bench.window().is_some());
+}
+
+#[gpui::test]
 fn going_elsewhere_closes_the_card(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.click();

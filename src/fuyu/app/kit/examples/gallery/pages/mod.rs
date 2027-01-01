@@ -21,11 +21,14 @@ mod image;
 mod image_annotate;
 mod image_viewer;
 mod input;
+mod jellyfish;
 mod list;
 mod look_card;
 pub use list::clip;
 mod markdown;
 mod metric;
+mod moving;
+mod peek;
 mod popover;
 mod preview;
 mod progress;
@@ -117,6 +120,9 @@ pub const ALL: &[Page] = &[
     page("side_nav", side_nav::states, &["tab", "down"]),
     page("side_shell", side_shell::states, &[]),
     page("metric", metric::states, &[]),
+    page("jellyfish", jellyfish::states, &[]),
+    page("moving", moving::states, &[]),
+    page("peek", peek::states, &[]),
     page("preview", preview::states, &[]),
     page("form_picks", form::picks, &["tab"]),
     page("form_tables", form::tables, &[]),

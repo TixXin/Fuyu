@@ -1,0 +1,23 @@
+.island--collapsed.island--indicator-slim {
+  --island-shell-width: calc(112px * var(--island-scale, 1));
+  --island-shell-height: calc(6px * var(--island-scale, 1));
+  --island-shell-top-corner: 0px;
+  --island-shell-bottom-corner: 999px;
+  box-shadow: inset 0 0 0 1px rgba(var(--overlay-rgb, 255, 255, 255), 0.16);
+}
+
+:root[data-island-edge="bottom"] .island--collapsed.island--indicator-slim {
+  --island-shell-top-corner: 999px;
+  --island-shell-bottom-corner: 0px;
+}
+
+.island--collapsed.island--indicator-slim::before,
+.island--collapsed.island--indicator-slim::after {
+  opacity: 0;
+}
+
+.island--collapsed.island--indicator-slim .island__collapsed {
+  opacity: 0;
+  pointer-events: none;
+  transition-delay: 0s;
+}

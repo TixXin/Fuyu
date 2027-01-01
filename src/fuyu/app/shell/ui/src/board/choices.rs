@@ -205,7 +205,7 @@ impl Board {
         }
         let actions = owner.actions.clone();
         let lang = Theme::of(cx).lang;
-        let spec = self.menu_spec(Word::Board.shared(lang), actions, lang);
+        let spec = self.menu_spec(self.title().shared(lang), actions, lang);
         menu.update(cx, |menu, cx| menu.respec(spec, cx));
         cx.notify();
     }
@@ -293,7 +293,7 @@ impl Board {
             self.menu_for = Some(owner);
             spec
         } else {
-            self.menu_spec(Word::Board.shared(lang), Vec::new(), lang)
+            self.menu_spec(self.title().shared(lang), Vec::new(), lang)
         };
         menu.update(cx, |menu, cx| menu.open(spec, anchor, window, cx));
         if !valid {

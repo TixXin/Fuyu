@@ -14,7 +14,7 @@ use app_kit::{Lang, Size, Theme, Tone, button::Button, text::Text};
 use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div};
 
 use super::{FreshSettings, views::say};
-use crate::{Card, Word, fresh::{known::Known, try_update::TryUpdate}};
+use crate::{Card, Word, fresh::{known::Known, pages, try_update::TryUpdate}};
 
 pub(super) use message::UNKNOWN;
 pub(in crate::fresh) use control::Switch;
@@ -151,8 +151,12 @@ impl Report {
             }
         }
         let (words, tone) = message::receipt(self.result, lang)?;
-        Some((format!("{} · {words}", self.target).into(), tone))
+        Some((format!("{} · {words}", name_of(known, &self.target, lang)).into(), tone))
     }
+}
+
+fn name_of(known: &Known, id: &str, lang: Lang) -> SharedString {
+    known.facts.card(id).map_or_else(|| id.to_owned().into(), |card| crate::spec::said(&card.title, lang))
 }
 
 impl FreshSettings {
@@ -195,8 +199,19 @@ impl FreshSettings {
                 }
                 this.shelf.switching.pending.remove(&id);
                 this.busy.remove(&id);
-                if request.place == Place::of(this) && this.shelf.switching.next == number {
-                    this.shelf.switching.report = Some(Report::received(number, request, result, &this.known));
+                let here = request.place == Place::of(this) && this.shelf.switching.next == number;
+                if !here && let Err(why) = result {
+                    let lang = Theme::of(cx).lang;
+                    let name = name_of(&this.known, &id, lang);
+                    this.say_problem_of(&name, Word::NotDone, &say(lang, message::error(why)), cx);
+                }
+                if here {
+                    let report = Report::received(number, request, result, &this.known);
+                    if let Err(why) = report.result && pages::plugin_of(&this.at).is_some() {
+                        let lang = Theme::of(cx).lang;
+                        this.say_problem(Word::NotDone, &say(lang, message::error(why)), cx);
+                    }
+                    this.shelf.switching.report = Some(report);
                 }
                 cx.notify();
             });
@@ -229,13 +244,13 @@ impl FreshSettings {
             .child(close).into_any_element())
     }
 
-    pub(in crate::fresh) fn turn(&mut self, _plugin: String, _on: bool, cx: &mut Context<Self>) {
+    pub(in crate::fresh) fn start(&mut self, plugin: &str, cx: &mut Context<Self>) {
         let lang = Theme::of(cx).lang;
+        let request = self.known.facts.card(plugin).and_then(|card| Switch::new(self, card, lang).start());
+        if let Some(request) = request {
+            return self.apply_switch(request, cx);
+        }
         let hint = say(lang, ("请在插件列表里确认来源，再用卡片上的开关。", "Check the source in Plugins and use the switch on its card."));
         self.say_problem(Word::NotDone, &hint, cx);
-    }
-
-    pub(in crate::fresh) fn retry_plugin(&mut self, plugin: String, cx: &mut Context<Self>) {
-        self.turn(plugin, true, cx);
     }
 }

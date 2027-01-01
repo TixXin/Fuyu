@@ -28,3 +28,7 @@ pub fn provider_label(provider: &str) -> &str {
         .find(|(id, _)| *id == provider)
         .map_or(provider, |(_, name)| *name)
 }
+
+pub fn record_label(record: &crate::model::Record) -> &str {
+    if record.provider_name.is_empty() { provider_label(&record.provider) } else { &record.provider_name }
+}

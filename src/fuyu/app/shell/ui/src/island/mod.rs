@@ -1,10 +1,16 @@
+mod aim;
 mod aiming;
+mod answer_flow;
 mod away;
 mod banners;
 mod beside;
 mod center;
+mod brief;
+mod closed;
 mod column;
 mod dim;
+mod drops;
+pub mod edge;
 mod events;
 mod face;
 pub use face::{Face, Room};
@@ -14,6 +20,7 @@ mod guides;
 mod headers;
 mod home_motion;
 mod input;
+mod jelly;
 mod layer;
 mod lights;
 mod lines;
@@ -28,29 +35,35 @@ mod notices;
 mod nearby;
 mod pace;
 mod page_return;
+mod merging;
+mod missed;
 mod peek;
 mod paging;
 mod picture;
+pub mod pointed;
 pub use picture::{Backing, PictureSize, PictureSpots, material_picture, wear_size};
 mod reading;
+mod ripple;
 mod resize;
 mod said;
+pub mod stuck;
 pub(crate) mod trail;
 mod update;
 pub use update::UpdateCue;
+mod tags;
+mod tide;
+mod waiting;
 mod wake;
-
 pub(crate) use aiming::Buttons;
 
 use std::{cell::Cell, collections::VecDeque, rc::Rc};
 
-use app_kit::{Motion, Theme};
+use app_kit::Theme;
 use app_shell_core::{
     arbiter::desk::Desk,
     bar::{plan::Plan, room::max_expanded_width},
     motion::{
-        preset::Direction,
-        shape::{Frame, Morph, Shape},
+        shape::Morph,
     },
     open::{
         blank::Presses,
@@ -76,7 +89,6 @@ use crate::{
     follow::Follow,
     host::{Deed, Host, Notice, PageEntry, TrailEntry},
     panel::Pulse,
-    timing,
 };
 
 pub(crate) struct Seat {
@@ -103,7 +115,20 @@ pub struct Island {
     trail_bindings: Option<trail::Bindings>,
     desk: Desk,
     reminders: notices::Reminders,
+    sent: answer_flow::Sent,
     lights: lights::Lights,
+    closed: closed::Closed,
+    waiting: waiting::Waiting,
+    missing: missed::Missing,
+    merging: merging::Merging,
+    brief: brief::Brief,
+    tags: tags::Tags,
+    drops: drops::Drops,
+    stuck: stuck::Stuck,
+    edge: edge::Edge,
+    jelly: jelly::Jelly,
+    ripple: ripple::Ripple,
+    pointed: pointed::Pointed,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
     leaving: Option<Notice>,
@@ -134,7 +159,7 @@ pub struct Island {
     bare_width: f64,
     drawn: Option<Outline>,
     cut: Option<Outline>,
-    cut_around: Option<Outline>,
+    cut_around: [Option<Outline>; 5],
     pointer_was_in_window: bool,
     keyboard: Keyboard,
     mount_focus: mount_focus::MountFocus,
@@ -205,7 +230,20 @@ impl Island {
             trail_bindings: None,
             desk,
             reminders: notices::Reminders::default(),
+            sent: Default::default(),
             lights: lights::Lights::default(),
+            closed: closed::Closed::default(),
+            waiting: waiting::Waiting::default(),
+            missing: missed::Missing::default(),
+            merging: merging::Merging::default(),
+            brief: brief::Brief::default(),
+            tags: tags::Tags::default(),
+            drops: Default::default(),
+            stuck: Default::default(),
+            edge: Default::default(),
+            jelly: jelly::Jelly::default(),
+            ripple: ripple::Ripple::default(),
+            pointed: pointed::Pointed::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),
             leaving: None,
@@ -236,7 +274,7 @@ impl Island {
             bare_width: 0.0,
             drawn: None,
             cut: None,
-            cut_around: None,
+            cut_around: [None; 5],
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
             mount_focus: Default::default(),
@@ -284,7 +322,15 @@ impl Island {
         if self.settings.wishes != settings.wishes {
             self.set_wishes(settings.wishes.clone());
         }
+        let refit = self.settings.closed != settings.closed;
+        let rows = self.settings.peek.rows;
         self.settings = settings.cleaned();
+        if rows != self.settings.peek.rows {
+            self.host.glance_fits(self.glance_room(), cx);
+        }
+        if refit {
+            self.refit_bar(cx);
+        }
         self.sync_home_motion(cx);
         self.reset_page_layout(now(cx));
         self.label_pages();
@@ -495,95 +541,6 @@ impl Island {
         }
     }
 
-    fn aim(
-        &mut self,
-        card_height: Option<f64>,
-        lengths: &Motion,
-        reduced: bool,
-        now: f64,
-    ) -> Frame {
-        let face = self.wanted_face();
-        let radius = if face == Face::Panel {
-            self.settings.corner_radius * self.panel_scale()
-        } else {
-            self.settings.bar_corner_radius * self.settings.collapsed_scale
-        };
-        let bar_height = self.bar_height();
-        let (width, height) = self.bar_size();
-        let bar = Shape {
-            width,
-            height,
-            radius: match self.lines.notch() {
-                Some(notch) => notch.bottom_radius(false),
-                None => radius.min(bar_height / 2.0),
-            },
-        };
-        let target = match face {
-            Face::Strip => Frame::bare(self.strip(radius)),
-            Face::Bar => Frame::collapsed(bar),
-            Face::Peek => {
-                let (peek_width, peek_height) = self.peek_size();
-                Frame::peek(Shape {
-                    width: peek_width,
-                    height: peek_height,
-                    radius,
-                })
-            }
-            Face::Card => Frame::expanded(Shape {
-                width: crate::banner::WIDTH.max(self.bare_width),
-                height: card_height.unwrap_or(bar_height),
-                radius,
-            }),
-            Face::Panel => {
-                let panel = self.panel_size();
-                Frame::expanded(Shape {
-                    width: panel.width,
-                    height: panel.height,
-                    radius,
-                })
-            }
-        };
-        let mut motion = self.settings.motion;
-        motion.reduced |= reduced || self.power() == app_shell_core::settings::PowerMode::Saver;
-        let slides = matches!(
-            (self.face, face),
-            (Face::Bar, Face::Strip) | (Face::Strip, Face::Bar)
-        );
-        let grows = self.lines.grew(self.row_height() > 0.0);
-        let direction = match (self.face, face) {
-            (Face::Bar, Face::Bar) if grows => Direction::Open,
-            (Face::Bar, Face::Strip) => Direction::Open,
-            (_, Face::Bar | Face::Strip)
-            | (Face::Panel, Face::Card | Face::Peek)
-            | (Face::Card, Face::Peek) => Direction::Close,
-            _ => Direction::Open,
-        };
-        let settles = motion.reduced && (self.face, face) == (Face::Bar, Face::Bar);
-        let timing = if settles {
-            lines::at_once()
-        } else if slides || (self.face == face && face == Face::Strip) {
-            timing::slide(&motion, lengths)
-        } else {
-            timing::turn(&motion, lengths, direction)
-        };
-        if self.resizing() {
-            self.morph = None;
-        }
-        let morph = self.morph.get_or_insert_with(|| Morph::still(target));
-        let big = matches!(face, Face::Peek | Face::Card | Face::Panel);
-        let full = matches!(face, Face::Card | Face::Panel);
-        let shows_other = full && face != self.big && morph.at(now).expanded > 0.0;
-        morph.turn(target, timing, direction, now);
-        if shows_other {
-            morph.swap_expanded(timing::turn(&motion, lengths, Direction::Open), now);
-        }
-        self.face = face;
-        if big {
-            self.big = face;
-        }
-        morph.at(now)
-    }
-
     pub(crate) fn end_at_rest(&mut self) {
         if matches!(self.face, Face::Card | Face::Panel) {
             self.morph = None;
@@ -601,6 +558,10 @@ impl Island {
         mac_moves
             || self.lines.is_fading()
             || self.dim.is_fading()
+            || self.drops.is_moving(now)
+            || self.jelly.is_moving(now)
+            || self.ripple.is_moving(now)
+            || self.is_turning(now, Self::theme(cx).motion.slide.as_secs_f64() * 1_000.0)
             || self.morph.as_ref().is_some_and(|morph| !morph.done(now))
     }
 
@@ -776,7 +737,9 @@ impl Island {
             height: (bottom - top) as f32,
             ..drawn
         };
-        let around = self.around(drawn);
+        let around = [
+            self.around(drawn), self.tags_area(drawn), self.drops_area(drawn), self.jelly_area(drawn), self.ripple_area(drawn),
+        ];
         self.share_rim();
         if self.cut == Some(outline) && self.cut_around == around && self.away.passed == self.lets_through() {
             return;
@@ -788,10 +751,8 @@ impl Island {
             self.pass_clicks(through);
         }
         if let Some(seat) = &self.seat {
-            seat.panel.soon(move |panel| match around {
-                Some(around) => panel.outline(&[outline, around]),
-                None => panel.outline(&[outline]),
-            });
+            let outlines: Vec<_> = std::iter::once(outline).chain(around.into_iter().flatten()).collect();
+            seat.panel.soon(move |panel| panel.outline(&outlines));
         }
         self.away.passed = through;
     }

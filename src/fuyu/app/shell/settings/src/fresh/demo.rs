@@ -142,56 +142,6 @@ impl FreshSettings {
         moves.chain(Shown::ALL.into_iter().map(Act::Show)).collect()
     }
 
-    fn demo_controls(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        use app_kit::button::Button as Action;
-        use super::pages;
-        let lang = theme.lang;
-        let (pause, play, link, stop) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
-        let active = self.playing_now();
-        let paused = active.is_some_and(|(_, paused)| paused);
-        let pause = Action::new("pause-demo", say(if paused { ("从本段重播", "Restart scene") } else { ("暂停轮播", "Pause playback") }, lang))
-            .size(Size::S).disabled(active.is_none() || self.quiet_preview(cx)).on_press(move |window, cx| {
-                let _ = pause.update(cx, |this, cx| this.pause_demo(window, cx));
-            });
-        let replay = Action::new("replay-demo", say(("重新演示", "Replay"), lang)).size(Size::S)
-            .disabled(!self.stage.can_play(cx)).on_press(move |window, cx| {
-                let _ = play.update(cx, |this, cx| {
-                    let act = this.playing_now().map_or(Act::Show(Shown::Notice), |(act, _)| act);
-                    if this.stage.touring().is_some() {
-                        this.replay_in_tour(act, window, cx);
-                    } else {
-                        this.act_again(act, window, cx);
-                    }
-                });
-            });
-        let stop = Action::new("end-demo", say(("结束单项演示", "End solo preview"), lang)).size(Size::S)
-            .disabled(active.is_none() || self.stage.touring().is_some()).on_press(move |window, cx| {
-                let _ = stop.update(cx, |this, cx| {
-                    this.end_act(window, cx);
-                    this.tour(window, cx);
-                });
-            });
-        let to = match active.map(|(act, _)| act) {
-            Some(Act::Tuck(_)) => pages::TUCK,
-            Some(Act::Open(_)) => pages::OPENING,
-            Some(Act::Show(Shown::Notice | Shown::Alarm | Shown::Ask) | Act::Burst) => crate::pages::NOTICES,
-            Some(Act::Show(_)) => pages::HOME,
-            _ => pages::GESTURES,
-        };
-        let title = pages::title(to, &[], lang, &self.panels.layout);
-        let link = Action::new("demo-settings", format!("{} · {title}", say(("调整", "Edit"), lang))).size(Size::S)
-            .on_press(move |window, cx| {
-                let _ = link.update(cx, |this, cx| {
-                    this.enter(to.into(), window, cx);
-                    if to == pages::HOME {
-                        this.show_stage(false, window, cx);
-                    }
-                });
-            });
-        div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
-            .child(pause).child(replay).child(stop).child(link).into_any_element()
-    }
-
     pub(super) fn demo(&self, narrow: bool, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let colors = island_colors(&self.known.look.shown, theme);
@@ -238,7 +188,6 @@ impl FreshSettings {
         let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), fewer(MOVES, narrow)).cards(moves);
         let states = LookWall::new("demo-states", say(("岛上会出现什么", "What the island shows"), lang), fewer(COLUMNS, narrow)).cards(states);
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
-            .child(self.demo_controls(theme, cx))
             .children(reason.map(|message| Text::plain("demo-reason", say(message, lang)).size(Size::S).paint(Tone::Dim)))
             .child(part("demo-moves-head", ("怎么操作", "What you can do"), Some(all.into_any_element()), moves))
             .child(part("demo-states-head", ("岛上会出现什么", "What the island shows"), None, states))

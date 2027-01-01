@@ -1,9 +1,10 @@
 use objc2::{MainThreadMarker, msg_send, runtime::AnyObject, sel};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationOptions, NSColorSpace, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowLevel,
+    NSApplication, NSApplicationActivationOptions, NSColorSpace, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSNormalWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowLevel,
     NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_quartz_core::CATransaction;
 
 use super::{keyboard::Keyboard, space};
 use crate::{
@@ -26,6 +27,7 @@ pub(super) fn level_of(kind: Kind) -> isize {
     match kind {
         Kind::Island => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR,
         Kind::Popup => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR + 1,
+        Kind::Label => NSNormalWindowLevel,
         Kind::Pin | Kind::Taskbar => NSFloatingWindowLevel,
         Kind::Desktop => DESKTOP_ICONS + 1,
     }
@@ -37,6 +39,10 @@ pub(super) fn spaces_of(kind: Kind) -> NSWindowCollectionBehavior {
         | NSWindowCollectionBehavior::IgnoresCycle;
     match kind {
         Kind::Desktop => everywhere | NSWindowCollectionBehavior::FullScreenNone,
+        Kind::Label => NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Transient
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | NSWindowCollectionBehavior::FullScreenAuxiliary,
         _ => everywhere | NSWindowCollectionBehavior::FullScreenAuxiliary,
     }
 }
@@ -66,6 +72,24 @@ pub(super) fn draw_in_srgb(view: &NSView) {
     if takes_one {
         let _: () = unsafe { msg_send![&*layer, setColorspace: Some(&*srgb)] };
     }
+}
+
+pub(super) fn give_back_canvases(view: &NSView) {
+    let Some(layer) = view.layer() else { return };
+    let draws_with_metal: bool = unsafe { msg_send![&*layer, respondsToSelector: sel!(setDrawableSize:)] };
+    if !draws_with_metal {
+        return;
+    }
+    let size: NSSize = unsafe { msg_send![&*layer, drawableSize] };
+    if size.width <= 1.0 || size.height <= 1.0 {
+        return;
+    }
+    CATransaction::begin();
+    CATransaction::setDisableActions(true);
+    for size in [NSSize::new(1.0, 1.0), size] {
+        let _: () = unsafe { msg_send![&*layer, setDrawableSize: size] };
+    }
+    CATransaction::commit();
 }
 
 pub(super) fn take_off_the_title_bar(window: &NSWindow, view: &NSView) {

@@ -15,6 +15,7 @@ pub struct Env {
     pub(crate) data_dir: String,
     pub(crate) system: String,
     pub(crate) view_nodes: Vec<String>,
+    pub(crate) view_features: Vec<String>,
     pub(crate) texts: SmallMap<String, String>,
     pub(crate) frames: SmallMap<Surface, (u64, ViewFrame)>,
     pub(crate) frame_order: u64,
@@ -27,6 +28,11 @@ impl Env {
     /// 主程序明确支持这个节点。节点名见 fuyu_view::Node::KINDS。
     pub fn supports_node(&self, kind: &str) -> bool {
         self.view_nodes.iter().any(|known| known == kind)
+    }
+
+    /// 主程序明确支持这个界面特性，例如 `color`。名字见 fuyu_view::FEATURES。
+    pub fn supports_feature(&self, name: &str) -> bool {
+        self.view_features.iter().any(|known| known == name)
     }
 
     /// 老主程序不能画这个节点时，改画备用内容。

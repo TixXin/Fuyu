@@ -1,8 +1,7 @@
 pub mod arrange;
 mod detail;
 mod reading;
-mod services;
-mod view;
+pub(crate) mod view;
 
 use std::sync::Arc;
 
@@ -11,7 +10,7 @@ use fuyu_contracts_agents::{
     agents::Key,
     jump::{Landed, Reach, TerminalsV1},
 };
-use fuyu_plugin::api::{Caller, Edit};
+use fuyu_plugin::api::Caller;
 use fuyu_contracts_island::Open as OpenIsland;
 use fuyu_plugin::view::{Banner, Level, Tone, icon};
 use fuyu_plugin::{Cx, Env, Failure, Node, Row};
@@ -25,8 +24,8 @@ use crate::serve::Server;
 use crate::{Act, Agents, book};
 
 pub use crate::page::arrange::Store;
-use crate::page::arrange::{FilterTab, GroupBy, Sort, ViewMode, arrange as arrange_list, next_waiting, prepare};
-use crate::page::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
+use crate::page::arrange::{Sort, ViewMode, next_waiting, prepare};
+use crate::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
 
 pub const LIST: &str = "sessions";
 pub const BAR: &str = "status";
@@ -34,7 +33,6 @@ pub const JUMP_BANNER: &str = "jump";
 pub const NEXT_WAITING: &str = "next-waiting";
 const PAGE: &str = "main";
 const BANNER_TTL_MS: u64 = 4_000;
-pub const SEARCH_INPUT: &str = "search";
 const UNDO_MS: u64 = 5_000;
 const UNDO_SECONDS: u32 = 5;
 
@@ -67,11 +65,10 @@ impl UndoState {
 pub struct Screen {
     pub server: Option<Arc<Server>>,
     open: Option<reading::Open>,
+    joined: bool,
     archived: bool,
     visible: bool,
     boxes: u64,
-    query: String,
-    filter: FilterTab,
     selected: Option<String>,
     detail_open: bool,
     peek: Option<String>,
@@ -82,15 +79,11 @@ pub struct Screen {
     seq: u64,
     last_waiting: Option<String>,
     asked_by_command: Option<Key>,
+    handed_back: Option<Key>,
 }
 
 #[derive(Serialize, Deserialize)]
 pub enum PageAct {
-    Search,
-    SubmitSearch,
-    ClearSearch,
-    Filter,
-    ShowAllFilter,
     Picked,
     Peek,
     SelectRow(Key),
@@ -110,7 +103,6 @@ pub enum PageAct {
     MenuArchive,
     SetView(ViewMode),
     SetSort(Sort),
-    SetGroup(GroupBy),
     ToggleHideFinished,
     ClearMutedFolders,
     ResetArrange,
@@ -156,9 +148,22 @@ impl Agents {
 
     pub(crate) fn view_page(&self, env: &Env) -> Node {
         match &self.screen.open {
+            _ if self.screen.joined => self.joined_page(env),
             Some(open) => self.view_session(open, env),
             None => view::page(self, env),
         }
+    }
+
+    pub(crate) fn screen_joined(&mut self, on: bool) {
+        self.screen.joined = on;
+    }
+
+    pub(crate) fn screen_problem(&mut self, words: String, tone: Tone) {
+        self.screen.problem = Some((words, tone));
+    }
+
+    pub(crate) fn said_by_phone(&self, phone: &str, tool: &str, cx: &mut Cx<Act>) {
+        show_banner(cx.tf("card.byPhone", &[("phone", &phone), ("tool", &tool)]), Tone::Accent, cx);
     }
 
     pub(crate) fn view_rows(&self, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
@@ -192,7 +197,7 @@ impl Agents {
         self.screen.undo.as_ref().filter(|undo| now_ms.saturating_sub(undo.at_ms) <= UNDO_MS)
     }
 
-    fn row_problem(&self, key: &Key) -> Option<(&str, Tone)> {
+    pub(crate) fn row_problem(&self, key: &Key) -> Option<(&str, Tone)> {
         let found = self.screen.row_problem.as_ref().filter(|(known, _, _)| known == key);
         found.map(|(_, words, tone)| (words.as_str(), *tone))
     }
@@ -214,7 +219,15 @@ impl Agents {
         self.refresh(cx);
     }
 
+    pub(crate) fn jump_after_handing_back(&mut self, key: Key, cx: &mut Cx<Act>) {
+        self.screen.handed_back = Some(key.clone());
+        self.jump_to(key, cx);
+    }
+
     pub(crate) fn jumped(&mut self, key: Key, landed: Result<Landed, Failure>, cx: &mut Cx<Act>) {
+        if self.screen.handed_back.take_if(|asked| *asked == key).is_some() && landed.is_err() {
+            return;
+        }
         let by_command = self.screen.asked_by_command.take_if(|asked| *asked == key).is_some();
         let nowhere = !matches!(&landed, Ok(landed) if landed.reach != Reach::Nowhere);
         let said = match landed {
@@ -271,7 +284,7 @@ impl Agents {
             let Some(session) = self.session_of(&key) else { continue };
             if first_title.is_empty() {
                 let raw = jump::shown_title(session).trim();
-                first_title = if raw.is_empty() { crate::label(&session.agent) } else { raw }.to_owned();
+                first_title = if raw.is_empty() { jump::agent_name(session) } else { raw }.to_owned();
             }
             self.book.archive(&key);
             archived.push(key);
@@ -332,22 +345,6 @@ impl Agents {
         self.offer_undo(UndoKind::MutedFolder { key: muted, label }, cx);
     }
 
-    fn submit_search(&mut self, cx: &mut Cx<Act>) {
-        if let Some(typed) = cx.value::<String>() {
-            self.screen.query = typed;
-        }
-        let entries = prepare(self.sent.as_deref().unwrap_or_default());
-        let arranged = arrange_list(&entries, &self.page, self.screen.filter, &self.screen.query, cx);
-        let selected = self.screen.selected.as_deref();
-        let chosen = selected
-            .and_then(|id| arranged.rows.iter().find(|entry| entry.id == id))
-            .or_else(|| arranged.rows.first())
-            .map(|entry| entry.key.clone());
-        if let Some(key) = chosen {
-            self.jump_to(key, cx);
-        }
-    }
-
     fn undo(&mut self, cx: &mut Cx<Act>) {
         let now = cx.now_ms();
         let Some(undo) = self.screen.undo.take() else { return };
@@ -389,23 +386,6 @@ impl Agents {
 
     pub(crate) fn page_act(&mut self, act: PageAct, cx: &mut Cx<Act>) {
         match act {
-            PageAct::Search => {
-                self.screen.query = cx.value().unwrap_or_default();
-                self.screen.detail_open = false;
-            }
-            PageAct::SubmitSearch => self.submit_search(cx),
-            PageAct::ClearSearch => {
-                self.screen.query.clear();
-                if let Some(surface) = cx.surface().cloned() {
-                    cx.edit(&surface, SEARCH_INPUT, Edit::Clear);
-                }
-            }
-            PageAct::Filter => {
-                let id: String = cx.value().unwrap_or_default();
-                self.screen.filter = FilterTab::from_id(&id);
-                self.screen.detail_open = false;
-            }
-            PageAct::ShowAllFilter => self.screen.filter = FilterTab::All,
             PageAct::Picked => {
                 let picked: Vec<String> = cx.value().unwrap_or_default();
                 self.screen.selected = picked.into_iter().next();
@@ -438,7 +418,6 @@ impl Agents {
                 self.screen.peek = None;
             }
             PageAct::SetSort(sort) => self.page.sort = sort,
-            PageAct::SetGroup(group) => self.page.group = group,
             PageAct::ToggleHideFinished => {
                 self.page.hide_finished = cx.value::<bool>().unwrap_or(!self.page.hide_finished);
             }

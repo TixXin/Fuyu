@@ -59,18 +59,15 @@ fn address(piece: &Piece) -> At {
 impl Cards {
     pub(super) fn showing(&self, bridge: &Bridge, pieces: &[Piece], cx: &App) {
         let mut cards = self.0.borrow_mut();
+        let board = bridge.board();
         cards.retain(|id, card| {
             let Some(piece) = pieces.iter().find(|piece| piece.id == *id) else { return false };
-            if card.piece.scale != piece.scale {
-                card.piece.scale = piece.scale;
-                card.painted = None;
-            }
-            card.piece == *piece
+            board.as_ref().is_some_and(|board| card.follow(piece, board.read(cx).layout()))
         });
         if pieces.is_empty() {
             return;
         }
-        let (Some(board), Some(kernel)) = (bridge.board(), bridge.kernel()) else {
+        let (Some(board), Some(kernel)) = (board, bridge.kernel()) else {
             cards.clear();
             return;
         };
@@ -100,6 +97,22 @@ impl Cards {
 }
 
 impl Card {
+    fn follow(&mut self, piece: &Piece, layout: &Layout) -> bool {
+        if self.piece == *piece {
+            return true;
+        }
+        if self.piece.plugin != piece.plugin || self.piece.widget != piece.widget {
+            return false;
+        }
+        if self.piece.widget_size != piece.widget_size {
+            let Some(revision) = revision(layout, piece) else { return false };
+            self.revision = revision;
+        }
+        self.piece = piece.clone();
+        self.painted = None;
+        true
+    }
+
     fn paint(&mut self, piece: &Piece, window: &Window, cx: &App, read: impl FnOnce() -> Option<Frame>) {
         if !window.is_visible() || preview::in_settings(window) || self.piece != *piece {
             self.painted = None;

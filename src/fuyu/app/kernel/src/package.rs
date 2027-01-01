@@ -211,6 +211,7 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
         found.push(format!("{name} is provided twice"));
     }
     found.extend(needed::problems(manifest));
+    found.extend(manifest.family_problems());
     found
 }
 

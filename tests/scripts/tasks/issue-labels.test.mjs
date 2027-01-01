@@ -134,13 +134,18 @@ test("sync edits each issue once with the computed labels, and --dry-run edits n
   ]);
 });
 
-test("--keep-claims never moves a claimed issue back to todo or triage, but still moves it forward", () => {
+test("--keep-claims never moves a claimed or review-ready issue back, but still moves it forward", () => {
   const claimed = issue(1, [PROGRESS.doing, MODE.mac, MODE.autopilot]);
   const stale = desired(claimed, [task("F1")]);
   assert.deepEqual(keepClaim(claimed, stale), { ...stale, progress: PROGRESS.doing, modes: [MODE.mac] });
   assert.deepEqual(labelChanges(claimed, keepClaim(claimed, stale)), { add: [], remove: [] });
   const done = desired(claimed, [task("F1", { status: "已完成" })]);
   assert.equal(keepClaim(claimed, done).progress, PROGRESS.review);
+  const review = issue(3, [PROGRESS.review]);
+  assert.deepEqual(keepClaim(review, desired(review, [task("F3")])), { progress: PROGRESS.review, modes: [], warnings: [] });
+  assert.deepEqual(keepClaim(review, desired(review, [task("F3", { status: "进行中", host: "tixxindeair" })])), { progress: PROGRESS.review, modes: [], warnings: [] });
+  const finished = [task("F3", { status: "已完成" })];
+  assert.equal(keepClaim(review, desired(review, finished, finished, () => true)).progress, PROGRESS.merged);
   const fresh = issue(2, [PROGRESS.todo]);
   assert.equal(keepClaim(fresh, desired(fresh, [task("F2")])).progress, PROGRESS.todo);
 });

@@ -122,7 +122,7 @@ impl World {
             assert_eq!(slot.window.window_id(), window.window_handle().window_id());
             let caption = draft.map_or(Json::Null, |draft| {
                 assert_eq!(draft.len(), 1);
-                draft["caption"].clone()
+                draft.get("caption").or_else(|| draft.get("hosts")).expect("drafted field").clone()
             });
             log.borrow_mut().push((slot.window.window_id(), caption));
             Some(Rc::new(|_, _| div().into_any_element()))

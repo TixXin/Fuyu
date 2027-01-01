@@ -61,6 +61,7 @@ pub(super) struct Refresh {
     clock: u64,
     flights: HashMap<At, Flight>,
     versions: HashMap<At, rows::Versions>,
+    shown: HashMap<At, (EntityId, Arc<PluginState>)>,
     resume: resume::Resume,
 }
 
@@ -108,10 +109,15 @@ impl Refresh {
         self.versions.remove(at);
     }
 
+    pub fn forget(&mut self, at: &At) {
+        self.shown.remove(at);
+    }
+
     pub fn stop(&mut self, plugin: &str) {
         self.resume.stop(plugin);
         self.flights.retain(|at, _| &*at.plugin != plugin);
         self.versions.retain(|at, _| &*at.plugin != plugin);
+        self.shown.retain(|at, _| &*at.plugin != plugin);
     }
 
     fn schedule(&mut self, at: &At, job: Queued) -> Option<(u64, Queued, oneshot::Receiver<()>)> {

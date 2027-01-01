@@ -36,6 +36,9 @@ pub struct Banner {
     pub has_view: bool,
     pub sealed: bool,
     pub lasts_ms: Option<f64>,
+    pub expires_at: Option<f64>,
+    pub near_pointer: bool,
+    pub window: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -72,6 +75,14 @@ struct Waiting {
     banner: Banner,
     arrived: f64,
     asked: bool,
+    parked: bool,
+    leaves_at: Option<f64>,
+}
+
+impl Waiting {
+    fn may_show(&self, room: Room) -> bool {
+        !self.parked && self.banner.on_island(room)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -194,8 +205,8 @@ impl Queue {
         };
         self.waiting
             .iter()
+            .filter(|waiting| waiting.may_show(self.room))
             .map(|waiting| &waiting.banner)
-            .filter(|banner| banner.on_island(self.room))
             .filter(|banner| banner.is(&shown.plugin, &shown.id) || banner.stacks_with(shown))
             .collect()
     }
@@ -207,7 +218,7 @@ impl Queue {
         let on_island = self
             .waiting
             .iter()
-            .filter(|waiting| waiting.banner.on_island(self.room))
+            .filter(|waiting| waiting.may_show(self.room))
             .count();
         on_island.saturating_sub(self.stack().len())
     }
@@ -266,6 +277,9 @@ impl Queue {
                         self.shown = None;
                     }
                 }
+                let kept = &mut self.waiting[index];
+                kept.leaves_at = kept.leaves_at.filter(|_| !banner.stays());
+                kept.parked &= banner.stays() || kept.leaves_at.is_some();
                 self.waiting[index].banner = banner;
             }
             None => {
@@ -274,6 +288,8 @@ impl Queue {
                     banner,
                     arrived: self.arrivals,
                     asked: false,
+                    parked: false,
+                    leaves_at: None,
                 });
             }
         }
@@ -288,8 +304,62 @@ impl Queue {
         }
         for waiting in &mut self.waiting {
             waiting.asked = waiting.banner.is(plugin, id);
+            waiting.parked &= !waiting.asked;
+            waiting.leaves_at = waiting.leaves_at.filter(|_| waiting.parked);
         }
         self.settle(order, now)
+    }
+
+    pub fn park(&mut self, plugin: &str, id: &str, leaves_at: Option<f64>, order: &[String], now: f64) -> Vec<Told> {
+        let Some(at) = self.position(plugin, id) else { return Vec::new() };
+        let leaves_at = leaves_at.filter(|_| !self.waiting[at].banner.stays());
+        if leaves_at.is_none() && !self.waiting[at].banner.stays() {
+            return Vec::new();
+        }
+        self.waiting[at].parked = true;
+        self.waiting[at].leaves_at = leaves_at;
+        self.waiting[at].asked = false;
+        self.settle(order, now)
+    }
+
+    pub fn next_deadline(&self) -> Option<f64> {
+        if self.quiet || self.room != Room::Open {
+            return None;
+        }
+        self.waiting.iter()
+            .filter(|waiting| waiting.banner.stays())
+            .filter_map(|waiting| waiting.banner.expires_at)
+            .min_by(f64::total_cmp)
+    }
+
+    pub fn hold_parked(&mut self, plugin: &str, id: &str, least: f64) {
+        if let Some(at) = self.position(plugin, id)
+            && let Some(leaves) = &mut self.waiting[at].leaves_at
+        {
+            *leaves = leaves.max(least);
+        }
+    }
+
+    fn leaves_next(&self) -> Option<f64> {
+        if self.quiet || self.room != Room::Open {
+            return None;
+        }
+        self.waiting.iter().filter_map(|waiting| waiting.leaves_at).min_by(f64::total_cmp)
+    }
+
+    fn let_parked_go(&mut self, now: f64) -> Vec<Told> {
+        let mut told = Vec::new();
+        while self.leaves_next().is_some_and(|due| now >= due) {
+            let due = |waiting: &Waiting| waiting.leaves_at.is_some_and(|leaves| now >= leaves);
+            let Some(at) = self.waiting.iter().position(due) else { break };
+            told.push(Told::Closed(self.remove(at), Closed::Expired));
+        }
+        told
+    }
+
+    pub fn parked(&self) -> impl Iterator<Item = &Banner> {
+        let away = self.quiet || self.room != Room::Open;
+        self.waiting.iter().filter(move |waiting| waiting.parked && !away).map(|waiting| &waiting.banner)
     }
 
     pub fn take(
@@ -437,6 +507,10 @@ impl Queue {
     }
 
     pub fn due_at(&self) -> Option<f64> {
+        self.shown_until().into_iter().chain(self.leaves_next()).min_by(f64::total_cmp)
+    }
+
+    fn shown_until(&self) -> Option<f64> {
         let clock = self.shown.as_ref()?.clock;
         let until = clock.until?;
         Some(match clock.hovered_since {
@@ -446,6 +520,12 @@ impl Queue {
     }
 
     pub fn tick(&mut self, order: &[String], now: f64) -> Vec<Told> {
+        let mut told = self.let_parked_go(now);
+        told.extend(self.tick_shown(order, now));
+        told
+    }
+
+    fn tick_shown(&mut self, order: &[String], now: f64) -> Vec<Told> {
         let Some(shown) = self
             .shown
             .as_ref()
@@ -565,7 +645,7 @@ impl Queue {
         let weight = |waiting: &Waiting| (waiting.asked, waiting.banner.lane);
         if let Some(current) = &self.shown {
             if let Some(at) = self.position(&current.plugin, &current.id)
-                && self.waiting[at].banner.on_island(self.room)
+                && self.waiting[at].may_show(self.room)
             {
                 if at != 0 {
                     let kept = self.waiting.remove(at);
@@ -574,7 +654,7 @@ impl Queue {
                 self.waiting[1..].sort_by(first);
                 let shown = weight(&self.waiting[0]);
                 let preempted = self.waiting[1..].iter().any(|waiting| {
-                    waiting.banner.on_island(self.room) && weight(waiting) > shown
+                    waiting.may_show(self.room) && weight(waiting) > shown
                 });
                 if !preempted {
                     return Vec::new();
@@ -587,7 +667,7 @@ impl Queue {
         let Some(at) = self
             .waiting
             .iter()
-            .position(|waiting| waiting.banner.on_island(self.room))
+            .position(|waiting| waiting.may_show(self.room))
         else {
             self.shown = None;
             return Vec::new();

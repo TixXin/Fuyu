@@ -37,7 +37,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 ### 选一个起点
 
-下面五个模板只生成 Rust 插件。每个模板都带中英文案、图标和一个测试。省略 `--template` 就用计数器。
+下面六个模板只生成 Rust 插件。每个模板都带中英文案、图标和一个测试。省略 `--template` 就用计数器。
 
 要写 Node 插件，用 `FUYU plugin new <文件夹> --runtime node --sdk <sdk>`，别带 `--template`。检查和打包见 [Node 开发指南](node/GUIDE.md)。
 
@@ -48,6 +48,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 | `settings` | 在设置里切换敬语，页面跟着变 |
 | `service` | 调用 `timer/v1` 读时区，用假定时器测试 |
 | `command` | 登记一条加一命令，执行时打开页面 |
+| `agent` | 把一家 AI 代理接进「AI 会话」，见[接一家 AI 代理](#接一家-ai-代理) |
 
 注意，`service` 模板里如果写着 `timer.now(Caller::default())`，要补成 `timer.now(Caller::default(), ())`。时间服务的请求是空元组。
 
@@ -65,9 +66,9 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 ### 边改边看
 
-先启动浮屿调试版，退出安全模式。用 `FUYU plugin dev <插件文件夹> --app <主程序路径>`，也可以把路径放进 `FUYU_APP`。Mac 可以给 `.app` 目录。没给路径时只编译打包。
+先打开浮屿，退出安全模式。装好的 Fuyu Next（0.1.2 之后的版本）就行，在「设置 → 更多 → 开发者」里打开「开发者模式」；那一页有带好路径的命令可以复制，也能直接「加载文件夹」。自己编的调试版不用打开这个开关。用 `FUYU plugin dev <插件文件夹> --app <主程序路径>`，也可以把路径放进 `FUYU_APP`。Mac 可以给 `.app` 目录。没给路径时只编译打包。
 
-第一次先打包，之后盯着 `src/`、`Cargo.toml`、`build.rs`、`plugin.toml`、`text/`、`assets/` 和随包分发的说明文件。编译失败时看终端里的 Cargo 报错和源码位置。能认出插件时，调试版也会显示错误，上一份包仍可用。修好保存就重试。按 Ctrl+C 停止监听并清理临时错误文件，保留打好的包。
+第一次先打包，之后盯着 `src/`、`Cargo.toml`、`build.rs`、`plugin.toml`、`text/`、`assets/` 和随包分发的说明文件。编译失败时看终端里的 Cargo 报错和源码位置。能认出插件时，浮屿也会显示错误，上一份包仍可用。已经从市场或文件装过同名插件时不会直接换掉，要在「开发者」页点「换成这一份」；调试版直接换。修好保存就重试。按 Ctrl+C 停止监听并清理临时错误文件，保留打好的包。
 
 也可以用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动开发版。这里填绝对路径。
 
@@ -209,7 +210,7 @@ pub enum Act {
 
 Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu-app/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
 
-颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
+颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。要用自己的颜色，看[自己的颜色](#自己的颜色)。
 
 **`column` 和 `row` 里放不同种类的节点时**，第一个写 `Node::from(…)`，后面的写 `.into()`，否则编不过。同一种的直接放。
 
@@ -238,6 +239,48 @@ Badge::of(BadgeKind::Count(12))
 - 几点几分（`At`、`Now`，时间线左边的时间也是）按系统的 12 / 24 小时制和时区画，系统里改了约 10 秒内跟着变，插件不用管。自己用 `format!` 拼的时间不会跟着变，而且插件读不到系统的时制，所以要显示时刻就用 `time_text`。
 - 带链接、加粗混排用 `Text::rich([Span::new("看"), Span::new("这里").link("https://…")])`。
 - 图标名是 [Lucide](https://lucide.dev/icons/) 的名字。写错了不报错，只是画不出来。要放自己的图或 `IconSource` 的其他来源，用 `Icon::of(IconSource::Asset("blob:7".into()))`，按钮、菜单项、提示条、选项上接 `.icon_of(…)`：`IconSource::Asset` 里没有前缀、以 `.svg` 结尾的是包里的 SVG，跟着文字颜色走；其余的（包里的 png/jpg/webp/gif/bmp、`"data:…"`、`"blob:7"`）当图片画，用它自己的颜色，动图只画第一帧。
+
+### 自己的颜色
+
+```rust
+text("工作").color(Color::new(0xe04f9b))
+badge("录制中").color(Color::pair(0xb3261e, 0xff6b6b))
+series("心率", self.beats.iter().copied()).color(Color::new(0xff5a5f))
+```
+
+- `Color::new(0xRRGGBB)` 深浅两种外观共用，`Color::pair(浅色用的, 深色用的)` 各写一个。Node 写 `view.color('#b3261e', '#ff6b6b')`，填在 `color` 里。
+- 能填的有 `text` 和里面的 `Span`、`time_text`、`icon`、`badge`、`metric`、`progress`、图表的每组数据。填了就不看 `tone`。`progress` 写了 `steps`，到了那一档仍用那一档的语气。
+- 颜色和底色太近时，浮屿保住色相、调深浅，保证看得清。画布里的颜色照原样画，自己看深浅。
+- 能表达「好、坏、提醒」的仍写语气，用户换主题时跟着变。
+- 老主程序不认识颜色，按 `tone` 画，不用另写退路。真要分两种画法就查 `env.supports_feature("color")`，Node 用 `env.supports('color')`。
+
+### 整块的底和整页配色
+
+```rust
+column([…]).backdrop(Backdrop::new(Color::new(0x1e1b4b)).fading(Color::new(0x7c3aed)).border(Color::new(0xa78bfa)))
+column([…]).colors(Colors::new().base(Color::pair(0xfff7ed, 0x2b1a10)).accent(Color::new(0xc2410c)))
+```
+
+- `.backdrop(…)` 给一块铺纯色或双色渐变，可以加边框和圆角。里面的字、按钮、输入框按这个底重新配，不用自己算深浅。渐变按 `color` 那一头配，另一头别差太远。
+- `.colors(…)` 换强调色、底色、文字色，写在最外面那层就是整页换。只填要换的。
+- 横幅、托盘卡、页头和收起条正中和别的插件挨着，那里只认强调色。
+- 有自己的配色就在清单里写 `own_look = true`。设置里会给用户一个「用插件自己的配色」开关。用户关掉、或者开着高对比度时，`color`、`backdrop`、`colors` 都不生效，按 `tone` 和 `card` 画，所以语气和 `.card()` 照样写上。
+
+### 进场、离场和呼吸
+
+```rust
+column(cards).motion(Motion::enter(Pose::hidden().shifted(0.0, 12.0)).stagger(40))
+column([…]).key("tip").motion(Motion::enter(Pose::hidden()).leave(Pose::hidden().shifted(24.0, 0.0)))
+row([…]).motion(Motion::new().pulse(0.4, 1600))
+```
+
+- 只有 `column` 和 `row` 能写。插件说从哪到哪，每一帧由浮屿画，插件不会被叫醒。能改的是透明度和位置，不能整块缩放、旋转。
+- `.stagger(40)` 让里面的东西一个接一个进场，外面这层自己不动。
+- `.leave(…)` 要写 `key`。那一块从界面里拿掉以后，浮屿把它原样多留一会儿，点不了；里面的列表和输入框这时是空的。播完它占的地方才收起来。
+- `.millis(…)` 最长 600，延迟加错开最长 400，超了按上限算。曲线有 `Out`（默认）、`InOut`、`Linear` 和 `Curve::Bezier((x1, y1, x2, y2))`。
+- 同一块留着不动就不会重播。想重播换一个 `key`。
+- 一个画面最多 40 块同时动，多的直接到位。列表的行里不动。首页组件、桌面卡片、横幅和托盘卡里 `pulse` 不动。
+- 用户开了减少动态效果就直接到终点，别把要紧的信息只放在动画里。
 
 ### 整块没内容
 
@@ -516,7 +559,7 @@ List::of("todos", self.todos.iter().map(|todo| {
 ```
 
 - 第一个参数是列表的 id，行的第一个参数是行的 id，都要唯一且不随顺序变。
-- 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.button`（移上去才出现）、`.on`（点整行）。
+- 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.below`（右边第二行）、`.button`（移上去才出现）、`.on`（点整行）。`.card(Tone::Plain)` 把这一行画成一张卡；要人处理的那几行换个语气，例如 `.card(Tone::Warn)`，边和底会带上颜色。
 - 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。组头标题后面默认写行数；要写别的接 `.group_badge(组 id, "50+")`，空字符串什么都不写。
 - 行多时只报总数。用 `list("log", self.log.len() as u32)`，实现 `rows`，每次最多 60 行。总行数和页头都没变时，动作里调用 `cx.only_rows_changed(&surface, "log")`。可以更新几个列表，其他页不会跟着重画。旧的 `rows_changed` 仍允许自动重画。一次处理里同一页同时要求整页和列表时，只发整页请求。
 - `.selection(Selection::Multi, Act::Picked)` 多选（`Selection::Single` 是单选）。选中一变就发这个动作，`cx.value()` 是选中的行 id 数组。
@@ -566,6 +609,19 @@ list("shots", total).grid(Columns::Least(140.0)).look(Look::Picture).gap(Size::S
 ```
 
 `Columns::Count(4)` 固定几列，`Columns::Least(140.0)` 是一格至少多宽、能放几列放几列。`Look::Picture`（默认）把 `.lead` 当图铺满、标题在下面；`Look::Tile` 是图标加名字的格子。分组、选中、拖动、收文件、行菜单和按行要数据都照列表的；宫格里没有就地改名、展开子内容和组头的自定义计数。
+
+**瀑布流**：一样宽、高低错落。
+
+```rust
+list("photos", self.photos.len() as u32).waterfall(Columns::Least(160.0), self.photos.iter().map(|photo| photo.width / photo.height))
+```
+
+- 第二个参数是每一行图片的宽除以高，要一次给齐，浮屿靠它先算出总高。图还是照 `rows` 按需给，`.lead(image(…))` 铺满整格。Node 写 `cells: { look: 'waterfall', columns: { least: 160 } }` 和 `ratios: [1.5, 0.7, …]`。
+- 总放进当时最矮的那一列。比例在 0.34 到 3 之间，超出的按边界算，图会裁掉一点。
+- 标题、第二行、第三行不画，标题仍要写，读屏念它。右上角的 `.trail`、按钮、多选、行菜单、拖出文件照常。
+- 最多 5000 格，不能分组，不能拖动排序。
+- 上下键沿着这一列走，左右键按顺序走。
+- 老主程序画成普通宫格。`env.supports_feature("waterfall")` 能查。
 
 ### 菜单
 
@@ -723,8 +779,10 @@ canvas("日出", 300, 120, [
 - 左上角是原点。宽高各 1 到 4096，最多 512 条指令。窄窗口等比缩小。每次交完整一帧，重画前连交几次只画最后一帧。
 - `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
 - `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
+- 自己的颜色用 `.colored(Color::new(0x6a11cb), [指令…])`，接着画的这几条都用它。渐变用 `.washed(从, 到, [指令…])`。Node 写 `tints: [{ from: 0, until: 2, color: view.color('#6a11cb') }]`，数的是第几条指令，不含 `until`。
+- 只让几条动，用 `.moving(CanvasMove { … }, [指令…])`，最多 32 段，`key` 各不相同。Node 写 `parts: [{ from: 0, until: 2, motion: { key, from, to, millis } }]`。
 - `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
-- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
+- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`；按 Esc 或窗口失焦打断时，没有 `end`，改发一次 `cancel`，插件丢掉这一笔。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
 
 ### 图表
 
@@ -867,6 +925,9 @@ cx.banner("remind", &banner);
 ```
 
 - 同一个 `id` 再放一次就是改它。`ttl_ms` 是多久后自己收走，0 用默认。用户点了按钮要撤掉就调 `cx.hide_banner(id)`。
+- 有期限的事写 `with_expires_ms(时间戳)`：用户开了「快到期时涨水」，最后两分钟岛里的水慢慢涨满。只对等用户处理的（`Urgent` 又能回答的）有用，到期后要做什么还是插件自己管。
+- 用户刚动手的结果（译文、复制好了）写 `with_near_pointer(true)`，会直接出现在鼠标旁边，4 秒，给了 `ttl_ms` 就照它，最多 8 秒。不占岛、不计打断次数。带按钮或 `content` 的、用户 10 秒没碰键盘鼠标的、用户给这类提醒另选了样子的，照平常的样子出来。先给用户一个选项，别默认打开。
+- 等用户处理的事知道在哪个窗口里，写 `with_window(编号)`，编号是 `windows/v1` 的 `Window::id`。用户给这类提醒选了「贴在窗口上」时，它会贴到那个窗口上。认不准就不写，会改成挂在岛下。会话在哪个窗口用 `terminals/v1` 的 `window` 问；先放横幅，问到了再用同一个 `id` 放一次。
 - `content: Some(Box::new(节点))` 可以放一根滑条或进度条；要更新内容就重新 `cx.banner`。
 - 点横幅本身：写了 `on` 就把这个动作交回来，没写就打开插件的第一页，没有页的点不动。点完横幅收走，`why` 是 `Acted`；等用户回答的只打开，不收走，也不算回答：`Urgent` 又带按钮的，或者有按钮标了危险、要等一会或要读完才能按的。点按钮和 `content` 里的控件不算点横幅。
 - 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。
@@ -1200,6 +1261,59 @@ points = [
 - 目标窗口已经开着时直接成功，位置和焦点都不动。用 `update_window` 隐藏过的窗报 `unsupported`，关掉再开。
 - Windows 和 macOS 同一套规则。macOS 上的焦点行为还没有真机核对。
 - 假主程序默认不加限制。测试里先调 `FakeIsland::limit_background()` 看同时一扇，`hush(true)` 模拟勿扰；种类和次数限制它不检查。
+
+#### 用自己的网页画窗口
+
+现成组件、动效和画布都画不出来的界面（富文本编辑器、现成的网页组件库），可以让一扇普通窗口直接显示包里的网页。代价是内存：开着时多占几十到几百 MB，市场和设置里会标「有网页窗口」。能用界面树画的先用界面树。
+
+```toml
+points = [
+  { kind = "plugin-window/v1", id = "page", title = { zh = "便签板", en = "Notes" }, page = "assets/page/index.html" },
+]
+```
+
+- 只有普通窗口能写 `page`，一个插件最多一扇，不能同时写 `hide_from_capture` 和 `click_through`。写错 `FUYU plugin check` 会报。
+- 路径写成 `assets/<文件夹>/<名字>.html`。页面只读得到这个文件夹里的文件，单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.`。
+- 想两套都给，加 `page_by_choice = true`：默认照旧画你的 `view`，用户在插件设置里打开「用网页界面」才换成网页，开着的窗口当场换。插件不会收到换的通知；没换成网页时 `send_to_page` 报 `unsupported`。两套界面共用插件里的同一份数据。
+- 用 `open_window` 打开，要在用户操作里调；后台打开报 `unsupported`。所有插件的网页窗口合起来最多 3 扇，满了报 `busy`。
+- 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留。要留的东西发给插件存。
+- 带网页窗口的插件在 `min_fuyu` 写明支持它的主程序版本。旧主程序不认识 `page`，会照旧画你的 `view`。
+
+页面里有一个 `window.fuyu`：
+
+| 写法 | 作用 |
+|---|---|
+| `fuyu.send(值)` | 发给插件，能转成 JSON 就行，一条不超过 256 KB |
+| `fuyu.on(值 => {})` | 收插件发来的，返回退订函数。订阅之前到的先攒着，最多 64 条 |
+| `fuyu.onLook(外观 => {})`、`fuyu.look` | 深浅、对比度、语言、颜色、字体，换了会再叫 |
+
+颜色直接用 CSS 变量，换配色时自动跟着变：`--fuyu-base`、`--fuyu-text`、`--fuyu-accent` 这些，加上 `--fuyu-font`。`<html>` 上还有 `data-look="dark"` 或 `"light"`。
+
+插件这边在 `start` 里收，用 `send_to_page` 回。`window` 是收到的那条里的编号：
+
+```rust
+use fuyu_contracts_island::{IslandV1, PageMessage};
+use fuyu_plugin::api::Caller;
+
+cx.watch(IslandV1::page_message(), (), Act::Page);
+
+let island = cx.service::<IslandV1>();
+cx.send(async move {
+    island.send_to_page(Caller::default(), PageMessage { window: said.window, data }).await
+});
+```
+
+测试里用 `FakeIsland::sent_to_pages()` 看发了什么。Node 写法和完整例子见 [web-page](node/examples/web-page/README.md)。
+
+- 页面发来的消息不算用户操作。要用户操作才能做的事（开窗、抢焦点），放在界面树的按钮上。
+- 页面不能联网：外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，再发给页面。库打包进文件夹。
+- 摄像头、麦克风、定位和下载一律拒绝，没有开关，要用就走插件的系统能力。外部链接交给系统浏览器打开，不弹新窗口。
+- 窗口到最前时键盘自动交给页面，要直接能打字就给输入框写 `autofocus`。
+- Esc 和 Cmd / Ctrl+W 关窗，正在用输入法组字时 Esc 只取消组字。页面自己要用 Esc（比如关菜单）就在处理时调 `event.preventDefault()`。
+- 按钮、输入框用真的 `<button>`、`<input>`，写好名字，读屏才念得出来。
+- Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
+
+A normal window can show an HTML page from your package. Set `page` on the point (add `page_by_choice` to keep your `view` as the default and let the user switch), talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
 
 #### 不让截屏、录屏和投屏拍到
 
@@ -1613,7 +1727,7 @@ settings_blocks = [
 ```
 
 - **只画一块**时，上例只留 `points` 就能声明入口。设置窗自动补一个 `kind = "view"` 的块，`id` 和 `view_id` 都是 `sample`。插件仍要实现 `view`。旧清单没写 `runtime` 也按 Rust 插件读。
-- **指定位置**时，保留分组，把上例的 `settings_blocks` 换成 `settings_blocks = [{ id = "swatch", kind = "view", view_id = "sample", section = "labels", order = 1 }]`。`section` 指向组 id。组内普通项和块按 `order` 从小到大排，默认 0。`height` 是 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时中英文都要有字。
+- **指定位置**时，保留分组，把上例的 `settings_blocks` 换成 `settings_blocks = [{ id = "swatch", kind = "view", view_id = "sample", section = "labels", order = 1 }]`。`section` 指向组 id。组内普通项和块按 `order` 从小到大排，默认 0。`height` 是 80 到 360 之间的整数逻辑像素，超出的部分在框里滚动。`view` 不写就按内容高，`env.frame().height` 给 160；`preview` 不写是 160。`fallback` 可省，写时中英文都要有字。
 - **要看普通表单的草稿**时，按上例用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也可以用 `watch` 跟踪变化，但没有下面的文字替换。
 
 普通表单负责校验和保存 `caption`。插件从 `env` 读到已生效的值，收到设置变更时走 `settings_changed`。**草稿不会传给插件**。自画块没有写回普通设置或丢弃表单草稿的接口。
@@ -1946,6 +2060,35 @@ fuyu_plugin::service! {
 
 `changed` 带 `revision` 和可能变化的 `names`。空列表、跳号或漏事件时重取整个快照。旧快照晚到就丢掉。查询不会唤醒目标。真正调用时仍要处理 `not-ready`、目标离开和方法缺失，主页面照常打开。
 
+### 给别的插件写子插件
+
+清单里写 `part_of = "@作者/主插件"`，这个插件就成了它的子插件。谁都能写，主插件不用先登记。
+
+- 设置和市场把子插件收在主插件名下，不单独占一行。每个子插件仍有自己的开关、设置和版本。
+- 主插件没装或关着时子插件不启动，主插件再打开时接着跑。子插件改过别的程序的配置，会随主插件关掉一起还原。
+- 只有一层：写了 `part_of` 的插件不能再写 `parts`。
+- 主插件和子插件之间照常走服务和事件，没有别的通道。主插件在自己的契约里说清子插件要交什么。`commands/v1` 的 `plugins` 会给出每个插件的 `part_of`，主插件据此知道装了哪些。
+
+### 接一家 AI 代理
+
+`FUYU plugin new <文件夹> --template agent` 生成一个能编的适配插件。它是 `@fuyu/agents`（AI 会话）的子插件，不画任何界面：会话清单、审批卡、提问、提醒、历史和「接上」「断开」按钮都由「AI 会话」画。
+
+适配插件只实现 `fuyu-libs-agents` 的 `Harness`：
+
+| 要写的 | 说明 |
+|---|---|
+| `AGENT`、`name` | 代理的代号和显示的名字。代号还要写进清单的 `hooks` |
+| `CHANNELS` | 钩子走哪几路：`status` 报状态，`approval` 等审批，`ask` 等回答 |
+| `path` | 钩子写进哪个配置文件，依次看用户选的文件夹、环境变量、用户目录 |
+| `check`、`install`、`uninstall` | 看、写、撤钩子。JSON 配置用 `hookfile::Shape`，它保留用户自己的钩子，撤掉时原样还回去 |
+| `body` | 把钩子发来的内容换成 Claude Code 的叫法。格式一样的不用写 |
+| `answer` | 审批结果怎么写给代理。读法和 Claude Code 一样的用 `like_claude`；不支持审批的把 `APPROVES` 写成 `false` |
+| `chats`、`record` | 钩子说得不够时，从代理存在磁盘上的记录补标题和状态 |
+
+`Desk<你的类型>` 就是整个插件。用户在卡上点「允许」时由主程序核对，适配插件自己放行不了。
+
+代理没有钩子、要自己连服务的，直接调 `agents.harness/v1`：`describe` 报名字（`hooks` 给 `Hooks::Unneeded`），`put` 交会话，`approvals` 交等着的请求，收到 `decide` 就答复并回 `answered`，收到 `wanted` 时全部重交一遍。Node 插件也走这条。Node 目前没有画好的审批作答通道，只交会话。
+
 ### AI 会话流、工具输出和新建会话
 
 AI 会话契约在 `fuyu-contracts-agents`（清单写 `agents.transcript/v1`、`agents.control/v1`），Windows 和 macOS 共用同一套契约，没有平台不支持的项。运行期由会话插件提供：提供方未启用时回 `not-ready`，旧提供方还没实现某个新方法时回 `unsupported`。
@@ -1957,7 +2100,7 @@ AI 会话契约在 `fuyu-contracts-agents`（清单写 `agents.transcript/v1`、
 
 ### 计时、番茄钟、倒数日和世界时钟
 
-四个共享契约都在 `fuyu-contracts-planner`（`Cargo.toml` 加 `fuyu-contracts-planner = { path = "<sdk>/contracts/planner" }`，清单 `uses` 按需写服务名）。Windows 和 macOS 共用同一套契约，没有不支持的平台；运行期需装有并启用提供对应服务的插件，否则调用回 `not-ready`。
+四个共享契约都在 `fuyu-contracts-planner`（`Cargo.toml` 加 `fuyu-contracts-planner = { path = "<sdk>/contracts/planner" }`，清单 `uses` 按需写服务名）。Windows 和 macOS 共用同一套契约，没有不支持的平台；运行期需装有并启用提供对应服务的插件，否则调用回 `not-ready`。**目前还没有任何插件提供这四个服务**：契约和假实现可以用来写代码和测试，装到主程序里调用只会一直回 `not-ready`。
 
 | 服务 | 模块与契约 | 调用与事件 | 假实现 |
 |---|---|---|---|
@@ -3242,12 +3385,15 @@ for locale in LOCALES {
 | `runtime` | `"rust"` 表示 Rust 插件，`"node"` 表示 Node 插件。省略按 `"rust"` 处理 |
 | `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。`uses` 打包时自动补。见第 9 节 |
 | `title`、`summary` | `{ zh, en }`，必填 |
-| `icon` | 图标文件，例如 `assets/icon.svg`，必填 |
+| `icon` | 图标文件，例如 `assets/icon.svg`，必填。用没有底色的单色线条：岛上只取形状、按文字颜色画，带底色块的会变成一个实心方块 |
 | `categories` | 至少一个，例如 `["tools"]` |
 | `keywords` | 搜索词 |
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
 | `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节。`settings.page/v2` 的声明和取行见[自画设置块](#自画设置块)。命令里的 `mac_menu_item` 和 `mac_menu_anchor` 见[点 Mac 菜单栏项目打开弹窗](#点-mac-菜单栏项目打开弹窗) |
+| `own_look` | 写 `true` 表示插件有自己的配色，设置里给用户一个关掉它的开关。见[整块的底和整页配色](#整块的底和整页配色) |
+| `part_of` | 这个插件是谁的子插件，写主插件的完整 ID，例如 `"@fuyu/agents"`。见[给别的插件写子插件](#给别的插件写子插件) |
+| `parts` | 从市场装这个插件时一起装的子插件，最多 32 个完整 ID。只带同一个作者的 |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
 | `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
 

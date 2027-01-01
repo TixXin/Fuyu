@@ -69,6 +69,7 @@ pub struct Told {
     pub plugins: Mutex<Option<BTreeSet<String>>>,
     pub secrets: Mutex<BTreeMap<String, String>>,
     pub locked: Mutex<Option<crate::SecretError>>,
+    pub installed: Mutex<Option<Arc<crate::Desk>>>,
 }
 
 struct Listening(Arc<Mutex<Option<Tell>>>);
@@ -117,6 +118,11 @@ pub fn card(plugin: &str, status: Status) -> Card {
         icon: None,
         categories: Vec::new(),
         status,
+        part_of: None,
+        head_off: false,
+        own_look: None,
+        web_page: None,
+        web_window: false,
         official: true,
         slowed: false,
         settings: true,
@@ -315,6 +321,33 @@ impl Source for Told {
 
     fn facts(&self) -> Facts {
         lock(&self.facts).clone()
+    }
+
+    fn fresh_facts_with_switches(&self) -> (crate::FreshFacts, crate::PluginSwitches) {
+        let desk = lock(&self.installed).clone();
+        let switches = desk.map(|desk| desk.fresh_facts_with_switches().1).unwrap_or_default();
+        (self.fresh_facts(), switches)
+    }
+
+    fn apply_plugin_switch(
+        &self, expected: &app_kernel::SwitchSnapshot, action: app_kernel::SwitchAction,
+    ) -> crate::SwitchTask {
+        match lock(&self.installed).clone() {
+            Some(desk) => desk.apply_plugin_switch(expected, action),
+            None => Box::pin(async { Err(app_kernel::SwitchError::Unavailable) }),
+        }
+    }
+
+    fn uninstall_checked(&self, expected: &app_kernel::SwitchSnapshot, keep_data: bool) -> crate::UninstallTask {
+        match lock(&self.installed).clone() {
+            Some(desk) => {
+                let mut facts = lock(&self.facts);
+                facts.cards.retain(|card| card.plugin != expected.id());
+                facts.entries.retain(|entry| entry.plugin != expected.id());
+                desk.uninstall_checked(expected, keep_data)
+            }
+            None => Box::pin(async { Err(app_kernel::SwitchError::Unavailable) }),
+        }
     }
 
     fn fresh_facts(&self) -> crate::FreshFacts {

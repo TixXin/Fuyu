@@ -103,6 +103,8 @@ export function TodoIslandRow({
   onDeleteSubtask,
   onUpdateTodoNote,
   onDragStart,
+  onRowPointerDown,
+  consumeSuppressedTitleClick,
   onDragMove,
   onDragEnd,
   onDragCancel,
@@ -138,6 +140,8 @@ export function TodoIslandRow({
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
   onUpdateTodoNote?: (todoId: string, note: string, from?: string) => void;
   onDragStart: (event: ReactPointerEvent<HTMLButtonElement>, todoId: string) => void;
+  onRowPointerDown?: (event: ReactPointerEvent<HTMLElement>, todoId: string) => void;
+  consumeSuppressedTitleClick?: (todoId: string) => boolean;
   onDragMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onDragEnd: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onDragCancel: () => void;
@@ -185,7 +189,14 @@ export function TodoIslandRow({
   ].filter(Boolean).join(" ");
 
   const titleNode = editable ? (
-    <button className="todo-island-row__title todo-island-row__title--editable" type="button" onClick={() => onStartEdit(todo)}>
+    <button
+      className="todo-island-row__title todo-island-row__title--editable"
+      type="button"
+      onClick={() => {
+        if (consumeSuppressedTitleClick?.(todo.id)) return;
+        onStartEdit(todo);
+      }}
+    >
       {showProject && todo.project && <span className="todo-project-tag">{todo.project}</span>}
       {todo.title}
     </button>
@@ -203,11 +214,13 @@ export function TodoIslandRow({
       data-todo-id={todo.id}
       data-priority={todo.priority}
       data-alert={!todo.completed && alertState ? alertState.stage : undefined}
+      onPointerDown={editable && canReorder && !isEditing && onRowPointerDown ? (event) => onRowPointerDown(event, todo.id) : undefined}
     >
       {canReorder && (
         <button
           className="todo-island-row__grip"
           type="button"
+          data-window-drag="false"
           aria-label={t.todo.reorderTask(todo.title)}
           disabled={isEditing}
           onPointerDown={(event) => onDragStart(event, todo.id)}

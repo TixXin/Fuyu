@@ -230,6 +230,8 @@ fn ready(view: &mut VisualTestContext) {
     view.run_until_parked();
     view.executor().advance_clock(Duration::from_secs(1));
     redraw(view);
+    view.executor().advance_clock(Duration::from_secs(1));
+    redraw(view);
 }
 
 fn redraw(view: &mut VisualTestContext) {
@@ -245,7 +247,7 @@ fn bounds(view: &mut VisualTestContext, index: usize, inside: bool) -> gpui::Bou
             if inside {
                 node.role() == Role::List && node.label() == Some(CARDS[index - 1].2)
             } else {
-                node.role() == Role::ListItem && node.position_in_set() == Some(index)
+                node.role() == Role::ListItem && node.position_in_set() == Some(index - 1)
                     && node.label().is_some_and(|label| label.starts_with("收件"))
             }
         }).unwrap();
@@ -280,7 +282,7 @@ fn margins(shell: &Shell, view: &mut VisualTestContext) {
     drag(view, inner, || {});
     shell.mail.expect(&[], &[], &[("2", "l2")]);
     let first = bounds(view, 1, false);
-    let second = bounds(view, 2, false);
+    let second = bounds(view, 3, false);
     assert!(first.right() < second.left() && first.center().y == second.center().y);
     let gap = point((first.right() + second.left()) * 0.5, first.center().y);
     drag(view, gap, || {});

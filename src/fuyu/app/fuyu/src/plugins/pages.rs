@@ -41,7 +41,7 @@ pub(super) fn is_dark(cx: &App) -> bool {
     Theme::of(cx).look == Look::Dark
 }
 
-fn opens(url: &str) -> bool {
+pub(super) fn opens(url: &str) -> bool {
     ["https://", "http://", "mailto:"].iter().any(|start| url.starts_with(start))
 }
 
@@ -64,6 +64,7 @@ impl Bridge {
             Msg::Told { ref at, ref event, .. } if page_act::handles(at, event) => {}
             Msg::Told { at, source, version, event } => self.heard(at, source, version, event, cx),
             Msg::PageAct(input) => self.receive_page(input, cx),
+            Msg::Pressed { at, source, origin, event } => self.page_pressed(at, source, origin, event),
             Msg::BannerBody(input) => { self.receive_body(input, island, window, cx); }
             Msg::Seen { key, seen } => {
                 if At::of(Point::IslandPage, &key).is_none_or(|at| self.wings.window_of(&at).is_none()) {
@@ -74,6 +75,9 @@ impl Bridge {
             Msg::Center { key } => self.center_now(key.as_ref(), cx),
             Msg::TrayCards { plugins } => self.tray_cards_now(&plugins, cx),
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
+            Msg::GlancePages(own) => island.set_own_pages(own, window, cx),
+            Msg::GlanceEdited(editing) => self.glance_edited(editing, island, window, cx),
+            Msg::ArrangeGlance => self.begin_arranging(island, window, cx),
             Msg::HomeSaveResult(report) => self.home_save_result(report, island, window, cx),
             Msg::Level(level) => self.level(level, cx),
             Msg::Editing(editing) => {
@@ -260,6 +264,7 @@ impl Bridge {
     }
 
     pub(super) fn page_request(&self, at: &At, cx: &mut App) -> Option<Request> {
+        if self.is_web_window(at) { return None; }
         let measured = self.rooms.borrow().get(at).copied();
         let (width, height) = match at.surface.point {
             Point::Header => (measured.map_or(640, |room| room.0), headers::ROW),
@@ -302,6 +307,9 @@ impl Bridge {
         if key == HOME {
             return self.home_seen(seen, cx);
         }
+        if key == super::home::glance::GLANCE {
+            return self.arranging_seen(seen, cx);
+        }
         if let Some(at) = At::of(Point::IslandPage, key) {
             self.surface_seen(&at, seen, cx);
             if let Some(view) = self.element(&at).filter(|_| seen) {
@@ -335,6 +343,11 @@ impl Bridge {
         let assets = self.svgs.of(plugin);
         let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
         let drawn = |id: &str| self.views.borrow().contains_key(&At::new(&plugin.id, Point::IslandPage, id));
+        if replaced {
+            self.replacing.borrow_mut().insert(plugin.id.to_string());
+        } else {
+            self.replacing.borrow_mut().remove(&*plugin.id.to_string());
+        }
         manifest
             .points
             .iter()

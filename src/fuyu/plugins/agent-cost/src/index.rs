@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    sync::Arc,
+};
 
 use serde_json::{Value, json};
 
@@ -6,7 +9,7 @@ use crate::{
     day::{Periods, cutoff_date_key, is_valid_date, local_date_key},
     entries::{
         AgentSource, ClaudeState, CodexState, CodexTotals, CostEntry, Tokens, claude_entry,
-        codex_entry,
+        codex_entry, fnv1a_64,
     },
     history::{
         DayTokens, KEEP_DAYS, MAX_FILE_ENTRIES, MAX_HISTORY_BYTES, TokenCounts, TokenHistoryDay,
@@ -50,6 +53,11 @@ pub fn day_tokens_from_val(val: &Value) -> Option<DayTokens> {
     })
 }
 
+fn key_from_val(val: &Value) -> Option<u64> {
+    val.as_u64()
+        .or_else(|| val.as_str().map(|text| fnv1a_64(text.as_bytes())))
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TrackedFile {
     pub source: AgentSource,
@@ -58,7 +66,7 @@ pub struct TrackedFile {
     pub mtime_ms: i64,
     pub claude: ClaudeState,
     pub codex: CodexState,
-    pub seen_keys: BTreeSet<String>,
+    pub seen_keys: VecDeque<u64>,
     pub days: BTreeMap<String, TokenCounts>,
     pub recent: Vec<CostEntry>,
 }
@@ -76,8 +84,8 @@ impl TrackedFile {
             .map(|entry| {
                 json!({
                     "atMs": entry.at_ms,
-                    "model": entry.model,
-                    "cwd": entry.cwd,
+                    "model": &*entry.model,
+                    "cwd": entry.cwd.as_deref(),
                     "tokens": {
                         "input": entry.tokens.input,
                         "output": entry.tokens.output,
@@ -99,7 +107,6 @@ impl TrackedFile {
                 "output": t.output
             })
         });
-        let seen: Vec<&str> = self.seen_keys.iter().map(String::as_str).collect();
         json!({
             "source": self.source.as_str(),
             "offset": self.offset,
@@ -111,7 +118,7 @@ impl TrackedFile {
                 "cwd": self.codex.cwd,
                 "totals": codex_totals
             },
-            "seenKeys": seen,
+            "seenKeys": self.seen_keys,
             "days": days,
             "recent": recent
         })
@@ -127,35 +134,10 @@ impl TrackedFile {
                 days.insert(date.clone(), counts_from_val(raw_counts));
             }
         }
-        let mut seen_keys = BTreeSet::new();
-        if let Some(arr) = val["seenKeys"].as_array() {
-            for item in arr {
-                if let Some(s) = item.as_str() {
-                    seen_keys.insert(s.to_owned());
-                }
-            }
-        }
-        let mut recent = Vec::new();
-        if let Some(arr) = val["recent"].as_array() {
-            for item in arr {
-                let tok = &item["tokens"];
-                recent.push(CostEntry {
-                    at_ms: item["atMs"].as_i64().unwrap_or(0),
-                    model: item["model"].as_str().unwrap_or_default().to_owned(),
-                    cwd: item["cwd"].as_str().map(str::to_owned),
-                    tokens: Tokens {
-                        input: tok["input"].as_u64().unwrap_or(0),
-                        output: tok["output"].as_u64().unwrap_or(0),
-                        cache_write: tok["cacheWrite"].as_u64().unwrap_or(0),
-                        cache_write_hour: tok["cacheWriteHour"].as_u64().unwrap_or(0),
-                        cache_read: tok["cacheRead"].as_u64().unwrap_or(0),
-                    },
-                    fast: item["fast"].as_bool().unwrap_or(false),
-                    cost_usd: item["costUsd"].as_f64(),
-                    key: item["key"].as_str().map(str::to_owned),
-                });
-            }
-        }
+        let seen_keys = val["seenKeys"]
+            .as_array()
+            .map(|arr| arr.iter().filter_map(key_from_val).collect())
+            .unwrap_or_default();
         let codex_obj = &val["codex"];
         let totals = codex_obj["totals"].as_object().map(|t| CodexTotals {
             input: t.get("input").and_then(Value::as_u64).unwrap_or(0),
@@ -178,8 +160,28 @@ impl TrackedFile {
             },
             seen_keys,
             days,
-            recent,
+            recent: Vec::new(),
         };
+        if let Some(arr) = val["recent"].as_array() {
+            for item in arr {
+                let tok = &item["tokens"];
+                out.push_recent(CostEntry {
+                    at_ms: item["atMs"].as_i64().unwrap_or(0),
+                    model: item["model"].as_str().unwrap_or_default().into(),
+                    cwd: item["cwd"].as_str().map(Into::into),
+                    tokens: Tokens {
+                        input: tok["input"].as_u64().unwrap_or(0),
+                        output: tok["output"].as_u64().unwrap_or(0),
+                        cache_write: tok["cacheWrite"].as_u64().unwrap_or(0),
+                        cache_write_hour: tok["cacheWriteHour"].as_u64().unwrap_or(0),
+                        cache_read: tok["cacheRead"].as_u64().unwrap_or(0),
+                    },
+                    fast: item["fast"].as_bool().unwrap_or(false),
+                    cost_usd: item["costUsd"].as_f64(),
+                    key: key_from_val(&item["key"]),
+                });
+            }
+        }
         out.sanitize();
         Some(out)
     }
@@ -187,6 +189,19 @@ impl TrackedFile {
     pub fn sanitize(&mut self) {
         self.days
             .retain(|date, counts| is_valid_date(date) && !counts.is_empty());
+        self.recent.shrink_to_fit();
+    }
+
+    fn push_recent(&mut self, mut entry: CostEntry) {
+        if let Some(last) = self.recent.last() {
+            if entry.model == last.model {
+                entry.model = Arc::clone(&last.model);
+            }
+            if entry.cwd == last.cwd {
+                entry.cwd = last.cwd.clone();
+            }
+        }
+        self.recent.push(entry);
     }
 
     pub fn feed_line(
@@ -203,19 +218,13 @@ impl TrackedFile {
         let Some(entry) = entry else {
             return;
         };
-        if let Some(key) = &entry.key {
-            if !self.seen_keys.insert(key.clone()) {
+        if let Some(key) = entry.key {
+            if self.seen_keys.contains(&key) {
                 return;
             }
-            if self.seen_keys.len() > MAX_SEEN_KEYS_PER_FILE {
-                let keep: BTreeSet<String> = self
-                    .recent
-                    .iter()
-                    .filter_map(|item| item.key.clone())
-                    .chain(std::iter::once(key.clone()))
-                    .collect();
-                self.seen_keys = keep;
-            }
+            self.seen_keys.push_back(key);
+            let excess = self.seen_keys.len().saturating_sub(MAX_SEEN_KEYS_PER_FILE);
+            self.seen_keys.drain(..excess);
         }
         let date = local_date_key(entry.at_ms, offset_min);
         if date.as_str() >= cutoff_date {
@@ -233,7 +242,7 @@ impl TrackedFile {
             }
         }
         if entry.at_ms >= keep_recent_after_ms {
-            self.recent.push(entry);
+            self.push_recent(entry);
         }
     }
 }
@@ -243,7 +252,7 @@ pub struct Index {
     pub updated_at: i64,
     pub days: BTreeMap<String, DayTokens>,
     pub frozen: BTreeMap<String, DayTokens>,
-    pub files: BTreeMap<String, TrackedFile>,
+    pub files: BTreeMap<String, Arc<TrackedFile>>,
     pub prices: PriceTable,
     pub prices_updated_at: Option<i64>,
     pub imported: bool,
@@ -258,7 +267,7 @@ impl Index {
         self.frozen
             .retain(|date, counts| is_valid_date(date) && !counts.is_empty());
         for file in self.files.values_mut() {
-            file.sanitize();
+            Arc::make_mut(file).sanitize();
         }
         self.rebuild_days();
     }
@@ -286,7 +295,7 @@ impl Index {
 
     pub fn upsert_file(&mut self, key: String, mut tracked: TrackedFile) {
         tracked.sanitize();
-        self.files.insert(key, tracked);
+        self.files.insert(key, Arc::new(tracked));
     }
 
     pub fn remove_missing_files(&mut self, active: &BTreeSet<String>, today: &str) -> bool {
@@ -301,12 +310,12 @@ impl Index {
         }
         for key in missing {
             if let Some(removed) = self.files.remove(&key) {
-                for (date, counts) in removed.days {
+                for (date, counts) in &removed.days {
                     if date.as_str() < today && !counts.is_empty() {
                         self.frozen
-                            .entry(date)
+                            .entry(date.clone())
                             .or_default()
-                            .add_source(removed.source, counts);
+                            .add_source(removed.source, *counts);
                     }
                 }
             }
@@ -326,12 +335,12 @@ impl Index {
         order.sort();
         for (_, key) in order.into_iter().take(count) {
             if let Some(removed) = self.files.remove(&key) {
-                for (date, counts) in removed.days {
+                for (date, counts) in &removed.days {
                     if !counts.is_empty() && cutoff.is_none_or(|min| date.as_str() >= min) {
                         self.frozen
-                            .entry(date)
+                            .entry(date.clone())
                             .or_default()
-                            .add_source(removed.source, counts);
+                            .add_source(removed.source, *counts);
                     }
                 }
             }
@@ -351,11 +360,18 @@ impl Index {
         let cutoff = cutoff_date_key(today, KEEP_DAYS);
         self.frozen
             .retain(|date, counts| date.as_str() >= cutoff.as_str() && !counts.is_empty());
+        let kept_day = |date: &str, counts: &TokenCounts| date >= cutoff.as_str() && !counts.is_empty();
+        let kept_entry = |entry: &CostEntry| entry.at_ms >= keep_recent_after_ms;
         for file in self.files.values_mut() {
-            file.days
-                .retain(|date, counts| date.as_str() >= cutoff.as_str() && !counts.is_empty());
-            file.recent
-                .retain(|entry| entry.at_ms >= keep_recent_after_ms);
+            if file.days.iter().all(|(date, counts)| kept_day(date, counts))
+                && file.recent.iter().all(kept_entry)
+            {
+                continue;
+            }
+            let file = Arc::make_mut(file);
+            file.days.retain(|date, counts| kept_day(date, counts));
+            file.recent.retain(kept_entry);
+            file.recent.shrink_to_fit();
         }
         if self.files.len() > max_files {
             let excess = self.files.len() - max_files;

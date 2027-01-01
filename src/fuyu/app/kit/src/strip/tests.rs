@@ -40,7 +40,7 @@ fn the_window_buttons_fill_the_right_corner_and_push_the_rest_aside(cx: &mut Tes
     };
     for (name, from_right) in [("最小化", 3.0), ("最大化", 2.0), ("关闭窗口", 1.0)] {
         let left = wide - 46.0 * from_right;
-        let wanted = [left, 0.0, left + 46.0, 32.0];
+        let wanted = [left, 0.0, left + 46.0, f64::from(Strip::HEIGHT)];
         assert!(place(name).iter().zip(wanted).all(|(side, wanted)| (side - wanted).abs() < 0.6), "{name}");
     }
     assert!(place("提醒")[2] <= wide - 46.0 * 3.0);

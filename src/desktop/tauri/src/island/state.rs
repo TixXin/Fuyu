@@ -8,7 +8,8 @@ use tauri::PhysicalPosition;
 use super::geometry::{
     COLLAPSED_ISLAND_HEIGHT, COLLAPSED_ISLAND_WIDTH, COLLAPSED_RADIUS, DEFAULT_COLLAPSED_SCALE,
     DEFAULT_EXPANDED_ISLAND_HEIGHT, DEFAULT_EXPANDED_SCALE, DEFAULT_MARGIN_Y,
-    EXPANDED_ISLAND_WIDTH, EXPANDED_RADIUS, MIN_PREVIEW_ISLAND_WIDTH, PREVIEW_ISLAND_HEIGHT, PREVIEW_RADIUS,
+    EXPANDED_ISLAND_WIDTH, EXPANDED_RADIUS, INDICATOR_BAR_HIT_HEIGHT, INDICATOR_BAR_WIDTH,
+    MIN_PREVIEW_ISLAND_WIDTH, PREVIEW_ISLAND_HEIGHT, PREVIEW_RADIUS,
     SIDE_COLUMN_MIN_HEIGHT, SIDE_COLUMN_WIDTH, SIDE_HANDLE_HEIGHT, SIDE_HANDLE_RADIUS, SIDE_HANDLE_WIDTH,
     STAGE_WINDOW_HEIGHT,
 };
@@ -146,6 +147,7 @@ pub(crate) struct IslandWindowState {
     pub(super) tuck_style: TuckStyle,
     pub(super) tuck_lip_height: Option<f64>,
     pub(super) tuck_lip_width: Option<f64>,
+    pub(super) indicator_slim: bool,
     pub(super) collapsed_scale: f64,
     pub(super) expanded_scale: f64,
     pub(super) margin_y: f64,
@@ -269,6 +271,8 @@ impl IslandWindowState {
             super::notch::collapsed_size(self.collapsed_width, self.collapsed_scale, notch, self.is_tucked, self.notch_drop, self.notch_ring_extra)
         } else if matches!(self.mode, IslandMode::Preview) {
             (self.preview_width, self.preview_height)
+        } else if matches!(self.mode, IslandMode::Collapsed) && !self.is_tucked && self.indicator_slim {
+            (INDICATOR_BAR_WIDTH, INDICATOR_BAR_HIT_HEIGHT)
         } else if matches!(self.mode, IslandMode::Collapsed) && !self.is_tucked {
             (self.collapsed_width, self.collapsed_height)
         } else if let (IslandMode::Collapsed, Some(width)) = (self.mode, self.tuck_lip_width) {
@@ -409,6 +413,7 @@ impl Default for IslandWindowState {
             tuck_style: TuckStyle::Edge,
             tuck_lip_height: None,
             tuck_lip_width: None,
+            indicator_slim: false,
             collapsed_scale: DEFAULT_COLLAPSED_SCALE,
             expanded_scale: DEFAULT_EXPANDED_SCALE,
             margin_y: DEFAULT_MARGIN_Y,

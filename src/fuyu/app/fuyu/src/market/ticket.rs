@@ -55,10 +55,14 @@ pub(super) fn reader(stall: Arc<Stall>) -> ShopReader {
         move |offer, ticket| {
             let market = Arc::clone(&stall.market);
             let task = stall.runtime.spawn(async move {
-                match ticket {
+                let put = match ticket {
                     Some(ticket) => market.put_offer_checked(&offer, ticket).await,
                     None => market.put_offer(&offer).await.map(OfferOutcome::Installed),
+                };
+                if matches!(put, Ok(OfferOutcome::Installed(_))) {
+                    super::bring_parts(&market, offer.id().to_owned());
                 }
+                put
             });
             Box::pin(result(task))
         },

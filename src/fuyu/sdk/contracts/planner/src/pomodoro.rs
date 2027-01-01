@@ -1,5 +1,6 @@
-//! `pomodoro/v1`: current focus or break phase and today's completed rounds, provided by the
-//! pomodoro or timer plugin.
+//! `pomodoro/v1`: current focus or break phase and today's completed rounds, meant for the
+//! pomodoro or timer plugin to provide. No plugin provides it yet, so outside tests every call fails
+//! with `not-ready`.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

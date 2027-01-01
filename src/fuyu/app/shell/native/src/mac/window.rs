@@ -13,7 +13,7 @@ use tray_icon::menu::{ContextMenu, Menu};
 
 use super::{
     keyboard::{Keyboard, key_holder},
-    order::{draw_in_srgb, external_front, hand_over},
+    order::{self, draw_in_srgb, external_front, hand_over},
     signals::Watch,
 };
 use crate::rules::{
@@ -86,6 +86,13 @@ pub fn in_dock(on: bool) {
     let outside = OUTSIDE.take().and_then(|outside| outside.process.get());
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     keyboard.leave_when_closed(move |before_closing| leave(&app, before_closing, outside));
+}
+
+pub fn give_back_canvases(window: &impl HasWindowHandle) {
+    let Ok(RawWindowHandle::AppKit(handle)) = window.window_handle().map(|handle| handle.as_raw()) else { return };
+    if MainThreadMarker::new().is_some() {
+        order::give_back_canvases(unsafe { handle.ns_view.cast::<NSView>().as_ref() });
+    }
 }
 
 pub fn to_front(window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce()>> {

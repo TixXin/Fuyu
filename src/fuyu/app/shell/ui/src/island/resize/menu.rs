@@ -1,7 +1,7 @@
 use app_kit::{Radius, Size, Theme, button::Button, unit};
 use app_shell_core::{pages::size::PanelSize, place::resize::panel_presets};
 use gpui::{
-    AnyElement, AnyWindowHandle, Context, FocusHandle, InteractiveElement, IntoElement, MouseButton,
+    AnyElement, AnyWindowHandle, App, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     ParentElement, SharedString, Styled, WeakFocusHandle, Window, div,
 };
 
@@ -66,6 +66,20 @@ impl Resize {
 }
 
 impl Island {
+    pub(in crate::island) fn size_menu_holds(&mut self, event: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) -> bool {
+        let key = event.keystroke.key.as_str();
+        let outside = self.resize.menu
+            && self.resize.owner.as_ref().is_some_and(|menu| !menu.focus.contains_focused(window, cx));
+        if !outside || key == "tab" {
+            return false;
+        }
+        if key == "escape" && !event.is_held {
+            self.resize.close_menu();
+            cx.notify();
+        }
+        true
+    }
+
     pub(super) fn open_size_menu(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.face != Face::Panel || self.painted(window).is_none() {
             return;
@@ -143,7 +157,7 @@ impl Island {
         });
         let close = cx.weak_entity();
         let focus = menu.focus.clone();
-        let dismiss = move |window: &mut Window, cx: &mut gpui::App| {
+        let dismiss = move |window: &mut Window, cx: &mut App| {
             cx.stop_propagation();
             drop(close.update(cx, |island, cx| island.take_size_menu(&focus, window, cx)));
         };

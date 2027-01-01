@@ -94,7 +94,15 @@ pub fn window(now: DateTime<Local>) -> (DateTime<Utc>, DateTime<Utc>) {
     (midnight(start).with_timezone(&Utc), midnight(end).with_timezone(&Utc))
 }
 
-const HOLIDAY_HOST: &str = "calendars.icloud.com";
+pub const HOLIDAY_HOST: &str = "calendars.icloud.com";
+
+pub fn is_holiday_host(host: &str) -> bool {
+    host.eq_ignore_ascii_case(HOLIDAY_HOST)
+}
+
+pub fn is_holiday_source(source: &CalendarSource) -> bool {
+    source.kind == SourceKind::Ics && is_holiday_host(&source.host)
+}
 
 pub fn holiday_window(now: DateTime<Local>) -> (DateTime<Utc>, DateTime<Utc>) {
     let year_start = |year: i32| {
@@ -108,7 +116,7 @@ pub fn holiday_window(now: DateTime<Local>) -> (DateTime<Utc>, DateTime<Utc>) {
 }
 
 pub fn window_for(source: &CalendarSource, now: DateTime<Local>) -> (DateTime<Utc>, DateTime<Utc>) {
-    if source.kind == SourceKind::Ics && source.host.eq_ignore_ascii_case(HOLIDAY_HOST) {
+    if is_holiday_source(source) {
         let (from, to) = window(now);
         let (year_from, year_to) = holiday_window(now);
         return (from.min(year_from), to.max(year_to));

@@ -36,7 +36,8 @@ pub(super) struct Menu {
 impl Menu {
     fn current(&self, island: &Island, cx: &App) -> bool {
         cx.background_executor().now() < self.expires
-            && island.accepts_bar_menu(self.window)
+            && island.window.get() == Some(self.window)
+            && island.relay != Some(self.window)
     }
 
     fn refresh(island: &mut Island, cx: &App) {
@@ -44,9 +45,11 @@ impl Menu {
         if !menu.current(island, cx) {
             return;
         }
-        let items = Items::new(island);
-        for command in menu.commands.values_mut() {
-            command.take_if(|choice| !choice.current(island, items.as_ref()));
+        if island.accepts_bar_menu(menu.window) {
+            let items = Items::new(island);
+            for command in menu.commands.values_mut() {
+                command.take_if(|choice| !choice.current(island, items.as_ref()));
+            }
         }
         island.resize.bar_menu = Some(menu);
     }
@@ -66,11 +69,13 @@ fn upright(x: f32, top: f32, bottom: f32, width: f32) -> Bounds<Pixels> {
 
 impl Island {
     pub(super) fn bar_pulls(&self) -> bool {
+        self.face == Face::Bar && !self.grips_blocked() && self.bar_resizable()
+    }
+
+    fn bar_resizable(&self) -> bool {
         let stage = self.put.stage();
-        self.face == Face::Bar
-            && !self.is_open()
+        !self.is_open()
             && self.settings.bar_resize != BarResize::Off
-            && !self.grips_blocked()
             && stage.side().is_none()
             && !stage.wants_taskbar()
             && self.lines.notch().is_none()
@@ -134,7 +139,7 @@ impl Island {
             let shape = self.drawn?;
             let more = LABEL_AWAY + LABEL_HEIGHT;
             let up = if self.put.stage().is_anchored_below() { more } else { 0.0 };
-            return Some(Outline { top: shape.top - up, height: shape.height + more, top_radius: 0.0, bottom_radius: 0.0, shoulder: 0.0, ..shape });
+            return Some(Outline { top: shape.top - up, height: shape.height + more, radii: [0.0; 4], flush: true, shoulder: 0.0, ..shape });
         }
         self.bar_rim().filter(|_| self.resize.ready(self.resize.hover).is_some())
     }

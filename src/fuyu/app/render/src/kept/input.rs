@@ -39,7 +39,7 @@ impl Typing {
         Self { row, on, send, kind, now: first.clone(), first, told: None, behind: None }
     }
 
-    fn known(&self) -> &SharedString {
+    pub(crate) fn known(&self) -> &SharedString {
         self.told.as_ref().unwrap_or(&self.first)
     }
 
@@ -67,6 +67,13 @@ impl Shared {
         };
         let (list, row) = row.map(|(list, row)| (list.to_string(), row.to_string())).unzip();
         self.act(action.unwrap_or(&on), list, row, Some(Value::String(text.to_string())));
+    }
+
+    pub(crate) fn hand_over_box(&self, key: &str) {
+        let text = self.typing.borrow().get(key).filter(|typing| typing.pending()).map(|typing| typing.now.clone());
+        if let Some(text) = text {
+            self.say(key, None, text);
+        }
     }
 
     pub(crate) fn hand_over(&self) {

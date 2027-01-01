@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use crate::{control::{Choose, Outlined, Ring, Tip, by_keyboard, plain_key}, icon::Icon, strip::RESTING, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{reach::Reached, control::{Choose, Outlined, Ring, Tip, by_keyboard, plain_key}, icon::Icon, strip::RESTING, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const DOT: f32 = 34.0;
 const APART: f32 = 4.0;
@@ -116,7 +116,7 @@ impl RenderOnce for Capsule {
                     .cursor_pointer()
                     .when(!is_picked, |made| made.hover(move |style| style.bg(colors.hover)))
                     .active(|style| style.opacity(0.5))
-                    .when_some(pick, |made, pick| made.on_click(move |_, window, cx| pick(id.clone(), window, cx)))
+                    .when_some(pick, |made, pick| made.on_activate(move |_, window, cx| pick(id.clone(), window, cx)))
                     .tip(option.name, &theme)
                     .child(Icon::new(option.icon).size(Size::M).paint(if is_picked { Tone::Plain } else { RESTING }))
             }))

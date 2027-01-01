@@ -138,6 +138,10 @@ impl Island {
         self.dim.quiet.watch(after.filter(|_| self.may_dim(at)), at);
     }
 
+    pub(super) fn is_long_quiet(&self, at: f64) -> bool {
+        self.dim.quiet.is_long(at)
+    }
+
     pub(super) fn see_through(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (f32, f32) {
         let at = now(cx);
         self.watch_quiet(at);

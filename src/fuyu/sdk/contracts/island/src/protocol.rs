@@ -3,7 +3,7 @@ use std::sync::Arc;
 use fuyu_api::{BoxFuture, Caller, Contract, Failure, Out, Shared, Signal, Wire, service};
 
 use crate::{
-    AddWidget, CloseWindow, DesktopWidget, Hold, Open, OpenInstance, OpenWindow, RemoveWidget, Settings, Stay,
+    AddWidget, CloseWindow, DesktopWidget, Hold, Open, OpenInstance, OpenWindow, PageMessage, RemoveWidget, Settings, Stay,
     UpdateWindow, WindowInfo,
 };
 
@@ -20,10 +20,12 @@ service! {
         async fn stay(Stay) -> ();
         async fn update_window(UpdateWindow) -> ();
         async fn windows(()) -> Vec<WindowInfo>;
+        async fn send_to_page(PageMessage) -> ();
         async fn list_widgets(()) -> Vec<DesktopWidget>;
         async fn add_widget(AddWidget) -> DesktopWidget;
         async fn remove_widget(RemoveWidget) -> ();
         event window_changed -> WindowInfo;
+        event page_message -> PageMessage;
     }
 }
 
@@ -39,6 +41,14 @@ pub trait WindowHost: Shared + 'static {
     fn windows(&self, caller: Caller, request: ()) -> Answer<'_, Vec<WindowInfo>>;
     /// 按调用者分别发送窗口状态。
     fn window_changed(&self, caller: Caller, out: Out<WindowInfo>) -> Answer<'static>;
+    /// 给自己的网页窗口发一条消息。
+    fn send_to_page(&self, _: Caller, _: PageMessage) -> Answer<'_> {
+        unsupported()
+    }
+    /// 按调用者分别送页面发来的消息。
+    fn page_message(&self, _: Caller, _: Out<PageMessage>) -> Answer<'static> {
+        unsupported()
+    }
     /// 主程序提供的桌面组件管理器。
     fn widget_host(&self) -> Option<&dyn WidgetHost> {
         None
@@ -95,6 +105,11 @@ pub trait Island: Shared + 'static {
         self.window_host().map_or_else(unsupported, |host| host.windows(caller, request))
     }
 
+    /// 给自己的网页窗口发一条消息。页面还没载好时先排着，窗口没开回 `not-found`。
+    fn send_to_page(&self, caller: Caller, request: PageMessage) -> Answer<'_> {
+        self.window_host().map_or_else(unsupported, |host| host.send_to_page(caller, request))
+    }
+
     /// 只列自己的桌面组件卡。
     fn list_widgets(&self, caller: Caller, request: ()) -> Answer<'_, Vec<DesktopWidget>> {
         let host = self.window_host().and_then(WindowHost::widget_host);
@@ -125,6 +140,11 @@ impl IslandV1 {
     /// 自己的窗口移动、缩放、显隐或关闭。
     pub const fn window_changed() -> Signal<(), WindowInfo> {
         Messages::window_changed()
+    }
+
+    /// 自己的网页窗口里，页面用 `fuyu.send` 发来的消息。
+    pub const fn page_message() -> Signal<(), PageMessage> {
+        Messages::page_message()
     }
 }
 
@@ -165,6 +185,7 @@ macro_rules! shared {
             stay(Stay) -> ();
             update_window(UpdateWindow) -> ();
             windows(()) -> Vec<WindowInfo>;
+            send_to_page(PageMessage) -> ();
             list_widgets(()) -> Vec<DesktopWidget>;
             add_widget(AddWidget) -> DesktopWidget;
             remove_widget(RemoveWidget) -> ();

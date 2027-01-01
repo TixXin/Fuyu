@@ -42,6 +42,7 @@ use crate::{
     trail::{Did, Trail},
 };
 use pace::Pace;
+pub use page_press::PagePress;
 pub(crate) use render_owner::RenderOwner;
 pub(crate) use settings_action::SettingsAction;
 
@@ -541,6 +542,9 @@ impl Unit {
                 if self.owns_press(&surface, &origin) {
                     self.user(surface, act, seal, Some(origin));
                 }
+            }
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_unbound_page(&surface) => {
+                self.hear_page(surface, act, seal, origin);
             }
             Msg::Act { surface, act, seal, origin } => {
                 self.user_at = Some(Instant::now());

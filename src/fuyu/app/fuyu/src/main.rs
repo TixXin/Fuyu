@@ -18,6 +18,9 @@ mod engine;
 mod goodbye;
 mod greeting;
 mod handed;
+#[cfg(target_os = "macos")]
+#[path = "heap/mac.rs"]
+mod heap;
 mod helper;
 mod journal;
 mod lost;
@@ -74,6 +77,10 @@ use crate::{
     waiting::Waiting,
     words::{Lang, Word},
 };
+
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static HEAP: heap::Heap = heap::Heap;
 
 const PATIENCE: Duration = Duration::from_secs(5);
 const DISKS_COME_UP: Duration = Duration::from_secs(20);

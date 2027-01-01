@@ -1,6 +1,7 @@
 import type { Service, Method, Signal } from '../service.js'
 export declare const points: {"IslandPage":"island.page/v2","Header":"island.header/v2","Collapsed":"island.collapsed/v2","Center":"island.center/v2","Line":"island.line/v2","Hover":"island.hover/v2","Banner":"island.banner/v2","Widget":"widget/v2","SideDock":"side-dock.action/v2","Tray":"tray.card/v2","Window":"plugin-window/v1","Settings":"settings.page/v2","Onboarding":"onboarding.step/v1"}
 export declare const nodes: {"stack":"stack","text":"text","timeText":"time-text","icon":"icon","badge":"badge","empty":"empty","button":"button","toggle":"toggle","choice":"choice","select":"select","slider":"slider","input":"input","form":"form","list":"list","tabs":"tabs","metric":"metric","progress":"progress","image":"image","menu":"menu","popover":"popover","toast":"toast","textarea":"textarea","viewer":"viewer","code":"code","diff":"diff","markdown":"markdown","table":"table","timeline":"timeline","calendar":"calendar","canvas":"canvas","chat":"chat","sprite":"sprite","chart":"chart","waveform":"waveform","timedText":"timed-text","preview":"preview"}
+export declare const features: ["color","colors","backdrop","motion","canvas-parts","waterfall"]
 export declare const protocol: 1
 export declare const AgentsV1: Service<"agents/v1",
   { sessions: Method<null, Array<import('./contracts.js').AgentsSession>, false>; open: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsJumpLanded, false> },
@@ -15,11 +16,11 @@ export declare const ControlV1: Service<"agents.control/v1",
   {  },
   {  }>
 export declare const HarnessV1: Service<"agents.harness/v1",
-  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
-  {  },
-  { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; wanted: Signal<null, null, "event"> }>
+  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false>; describe: Method<import('./contracts.js').AgentsHarnessAbout, null, false> },
+  { rules: Signal<null, import('./contracts.js').AgentsHarnessRules, "state"> },
+  { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; setup: Signal<null, import('./contracts.js').AgentsHarnessSetup, "event">; wanted: Signal<null, null, "event"> }>
 export declare const TerminalsV1: Service<"terminals/v1",
-  { jump: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLanded, false>; in_front: Method<import('./contracts.js').AgentsJumpSessions, Array<string>, false>; line: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLine, false>; type_words: Method<import('./contracts.js').AgentsJumpWords, import('./contracts.js').AgentsJumpWire | null, false>; escape: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpWire | null, false> },
+  { jump: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLanded, false>; in_front: Method<import('./contracts.js').AgentsJumpSessions, Array<string>, false>; window: Method<import('./contracts.js').AgentsJumpGoto, bigint | null, false>; line: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpLine, false>; type_words: Method<import('./contracts.js').AgentsJumpWords, import('./contracts.js').AgentsJumpWire | null, false>; escape: Method<import('./contracts.js').AgentsJumpGoto, import('./contracts.js').AgentsJumpWire | null, false> },
   {  },
   {  }>
 export declare const KeepAwakeV1: Service<"keep-awake/v1",
@@ -79,9 +80,9 @@ export declare const SnippetsV1: Service<"snippets/v1",
   {  },
   { changed: Signal<null, import('./contracts.js').ClipboardSnippetsChanged, "event"> }>
 export declare const IslandV1: Service<"island/v1",
-  { open: Method<import('./contracts.js').IslandOpen, null, false>; close: Method<null, null, false>; settings: Method<import('./contracts.js').IslandSettings, null, false>; open_window: Method<import('./contracts.js').IslandWindowsOpenInstance, null, false>; close_window: Method<import('./contracts.js').IslandCloseWindow, null, false>; hold: Method<import('./contracts.js').IslandHold, null, false>; stay: Method<import('./contracts.js').IslandStay, null, false>; update_window: Method<import('./contracts.js').IslandWindowsUpdateWindow, null, false>; windows: Method<null, Array<import('./contracts.js').IslandWindowsWindowInfo>, false>; list_widgets: Method<null, Array<import('./contracts.js').IslandDesktopWidget>, false>; add_widget: Method<import('./contracts.js').IslandAddWidget, import('./contracts.js').IslandDesktopWidget, false>; remove_widget: Method<import('./contracts.js').IslandRemoveWidget, null, false> },
+  { open: Method<import('./contracts.js').IslandOpen, null, false>; close: Method<null, null, false>; settings: Method<import('./contracts.js').IslandSettings, null, false>; open_window: Method<import('./contracts.js').IslandWindowsOpenInstance, null, false>; close_window: Method<import('./contracts.js').IslandCloseWindow, null, false>; hold: Method<import('./contracts.js').IslandHold, null, false>; stay: Method<import('./contracts.js').IslandStay, null, false>; update_window: Method<import('./contracts.js').IslandWindowsUpdateWindow, null, false>; windows: Method<null, Array<import('./contracts.js').IslandWindowsWindowInfo>, false>; send_to_page: Method<import('./contracts.js').IslandPagePageMessage, null, false>; list_widgets: Method<null, Array<import('./contracts.js').IslandDesktopWidget>, false>; add_widget: Method<import('./contracts.js').IslandAddWidget, import('./contracts.js').IslandDesktopWidget, false>; remove_widget: Method<import('./contracts.js').IslandRemoveWidget, null, false> },
   {  },
-  { window_changed: Signal<null, import('./contracts.js').IslandWindowsWindowInfo, "event"> }>
+  { window_changed: Signal<null, import('./contracts.js').IslandWindowsWindowInfo, "event">; page_message: Signal<null, import('./contracts.js').IslandPagePageMessage, "event"> }>
 export declare const LyricsV1: Service<"lyrics/v1",
   { lookup: Method<import('./contracts.js').MediaLyricsLookup, import('./contracts.js').MediaLyricsLyrics | null, false>; sources: Method<null, Array<import('./contracts.js').MediaLyricsSource>, false> },
   { now: Signal<null, import('./contracts.js').MediaLyricsLyrics | null, "state"> },
@@ -343,7 +344,7 @@ export declare const TlsV1: Service<"tls/v1",
   {  },
   {  }>
 export declare const RelayV1: Service<"relay/v1",
-  { listen: Method<import('./system.js').RelayListen, null, false>; pending: Method<null, Array<import('./system.js').RelayAsked>, false>; respond: Method<import('./system.js').RelayRespond, null, false>; hook_line: Method<import('./system.js').RelayHookLine, import('./system.js').RelayHookCommand, false>; program: Method<null, import('./system.js').RelayProgram, false>; vouch: Method<import('./system.js').RelayVouch, boolean, false>; holds: Method<import('./system.js').RelayVouch, boolean, false>; phones: Method<Array<import('./system.js').RelayPhone>, null, false>; number: Method<import('./system.js').RelayShown, bigint, false>; is_phone: Method<null, boolean, false>; by_phone: Method<import('./system.js').RelayShown, string, false> },
+  { listen: Method<import('./system.js').RelayListen, null, false>; pending: Method<null, Array<import('./system.js').RelayAsked>, false>; respond: Method<import('./system.js').RelayRespond, null, false>; hook_line: Method<import('./system.js').RelayHookLine, import('./system.js').RelayHookCommand, false>; program: Method<null, import('./system.js').RelayProgram, false>; vouch: Method<import('./system.js').RelayVouch, boolean, false>; holds: Method<import('./system.js').RelayVouch, boolean, false>; phones: Method<Array<import('./system.js').RelayPhone>, null, false>; number: Method<import('./system.js').RelayShown, bigint, false>; is_phone: Method<null, boolean, false>; by_phone: Method<import('./system.js').RelayShown, string, false>; by_press: Method<import('./system.js').RelayShown, null, false> },
   {  },
   { asked: Signal<null, import('./system.js').RelayAsked, "event">; told: Signal<null, import('./system.js').RelayTold, "event">; gone: Signal<null, import('./system.js').RelayGone, "event">; holders: Signal<null, null, "event"> }>
 export declare const AudioV1: Service<"audio/v1",

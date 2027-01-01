@@ -144,7 +144,61 @@ fn each_window_uses_its_latest_content_height_when_reusing_the_page(cx: &mut Tes
         check(&bridge, &normal, &mut main, room, (room as f32 - 140.0).max(100.0))
     };
     assert_eq!(resize(240.0), resize(600.0));
+    let page = bridge.element(&a).unwrap();
+    for is_plain in [true, false] {
+        let plain = is_plain.then(|| PLUGIN.to_owned()).into_iter().collect();
+        cx.update(|cx| bridge.set_plain(plain, cx));
+        assert_eq!((bridge.is_plain(PLUGIN), cx.read(|cx| page.read(cx).is_plain())), (is_plain, is_plain));
+        assert_eq!(bridge.element(&a).unwrap().entity_id(), page.entity_id());
+    }
     cx.update(|cx| bridge.popups_gone(&a.plugin, cx));
+    cx.run_until_parked();
+    runtime.block_on(world.kernel.close());
+}
+
+#[gpui::test]
+fn a_window_with_two_faces_turns_when_the_user_picks_the_other(cx: &mut TestAppContext) {
+    const TWO: &str = r#"points = [
+        { kind = "plugin-window/v1", id = "main", title = { zh = "窗口", en = "Window" }, page = "assets/page/index.html", page_by_choice = true }
+    ]"#;
+    cx.executor().allow_parking();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let world = runtime.block_on(async {
+        let world = fake::World::new();
+        world.fakes.script("drawing", drawing);
+        world.install(PLUGIN, "drawing", TWO).await;
+        world.up(PLUGIN).await;
+        world
+    });
+    let (bridge, teller) = Bridge::new(true);
+    cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+    let owner = bridge.clone();
+    let island = cx.add_window(move |_, _| Island::new(owner, IslandSettings::default(), Desk::new(Wishes::default(), []), Room { width: 1000.0, height: 700.0 }));
+    let host = cx.update(|cx| {
+        bridge.feed(island, cx);
+        let host = bridge.window_host(cx);
+        bridge.places.connected.set(false);
+        host
+    });
+    teller.ready(world.kernel.clone());
+    cx.run_until_parked();
+    let (at, _view) = open(&*host, "main", "a", cx);
+    let windows = cx.windows().len();
+    assert!(!bridge.is_web_window(&at) && bridge.element(&at).is_some());
+    for picked in [true, false] {
+        let paged = picked.then(|| PLUGIN.to_owned()).into_iter().collect();
+        cx.update(|cx| bridge.set_paged(paged, cx));
+        cx.run_until_parked();
+        assert_eq!(bridge.is_web_window(&at), picked);
+        assert_eq!(cx.windows().len(), windows);
+    }
+    let start = Instant::now();
+    while bridge.element(&at).is_none() {
+        assert!(start.elapsed() < Duration::from_secs(15), "换回来以后没有画插件的界面");
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+    cx.update(|cx| bridge.popups_gone(&at.plugin, cx));
     cx.run_until_parked();
     runtime.block_on(world.kernel.close());
 }

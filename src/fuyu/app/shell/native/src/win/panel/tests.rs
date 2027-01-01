@@ -91,8 +91,8 @@ fn the_window_is_cut_to_the_outline_and_the_gaps_let_clicks_through() {
     let window = Window::open();
     let panel = Panel::adopt_raw(window.0, Kind::Island, heard().1).unwrap();
     let scale = panel.scale();
-    let bar = Outline { left: 20.0 / scale, width: 100.0 / scale, height: 30.0 / scale, bottom_radius: 15.0 / scale, ..Outline::default() };
-    panel.outline(&[bar, Outline { top: 50.0 / scale, height: 10.0 / scale, bottom_radius: 0.0, ..bar }]);
+    let bar = Outline { left: 20.0 / scale, width: 100.0 / scale, height: 30.0 / scale, radii: [0.0, 0.0, 15.0 / scale, 15.0 / scale], ..Outline::default() };
+    panel.outline(&[bar, Outline { top: 50.0 / scale, height: 10.0 / scale, radii: [0.0; 4], ..bar }]);
     assert!(window.cut_at(21, 0) && window.cut_at(118, 0) && window.cut_at(70, 55));
     assert!(!window.cut_at(18, 0) && !window.cut_at(21, 28) && !window.cut_at(70, 40));
     panel.outline(&[]);
@@ -264,4 +264,18 @@ fn a_strip_sits_on_its_bar_and_can_leave_it() {
     assert!(order::style(strip.0).contains(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW));
     panel.sit_on(None);
     assert_eq!(owner(), None);
+}
+
+#[test]
+fn a_label_sits_right_above_its_window_and_never_on_top_of_everything() {
+    let (target, other, label) = (Window::open(), Window::open(), Window::open());
+    let panel = Panel::adopt_raw(label.0, Kind::Label, heard().1).unwrap();
+    pump();
+    let lift = |window: HWND| drop(unsafe { SetWindowPos(window, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) });
+    for front in [other.0, target.0] {
+        lift(front);
+        panel.sit_over(target.0.0 as usize as u64);
+        assert_eq!(unsafe { GetWindow(target.0, GW_HWNDPREV) }.unwrap(), label.0);
+        assert!(!order::is_topmost(label.0));
+    }
 }

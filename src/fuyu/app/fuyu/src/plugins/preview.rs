@@ -31,7 +31,7 @@ impl Bridge {
         if matches!(status, Status::Running | Status::Idle) {
             return;
         }
-        self.faces.borrow_mut().forget_previews(plugin, cx);
+        self.faces.borrow_mut().forget_previews(plugin, matches!(status, Status::Starting), cx);
         for (at, page) in self.views.borrow().iter() {
             if at.plugin == *plugin && matches!(at.surface.point, Point::IslandPage | Point::Header) {
                 page.update(cx, Page::forget_picture);
@@ -54,6 +54,9 @@ impl Bridge {
         if page.key == HOME {
             let board = self.board().map(|real| Board::picture_of(&real, size.map(f32::from), window, cx));
             return frame.h(size.height).children(board).into_any_element();
+        }
+        if page.key == super::home::glance::GLANCE {
+            return frame.child(missing()).into_any_element();
         }
         let inside = if page.standing == Standing::Ready {
             self.preview_content(Point::IslandPage, &page.key, &page.plugin, window, cx)

@@ -1,6 +1,6 @@
 # 手机 App 上线前独立安全复审（E113.19.14）
 
-复审日期：2026-12-13 · 基线提交：`8874891b7` · 总纲：[mobile-app-launch-plan.md](../../architecture/mobile-app-launch-plan.md) · 总议题：#2058
+复审日期：2026-12-13 · 基线提交：`8874891b7` · 总纲：[mobile-app-launch-plan.md](../../architecture/history/mobile-app-launch-plan.md) · 总议题：#2058
 
 本报告对浮屿手机端（`src/mobile/`）、配对与加密协议层（`packages/mobile-client/`）、桌面端手机桥插件与宿主内核（`plugins/v3/official/mobile-bridge/`、`fuyu-kernel`）以及盲中继/推送网关（`packages/mobile-relay/`）进行独立对抗式安全复审。复审全程只查不改产品代码，所有临时复现脚本仅在本地回路与内存实例上运行，未连接任何线上服务器，未触碰系统钥匙串、真机、模拟器或用户浮屿数据目录。
 

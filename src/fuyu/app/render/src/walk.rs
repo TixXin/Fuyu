@@ -145,7 +145,7 @@ pub(crate) fn pop(found: &Found, out: &mut Vec<Popped>) {
 
 pub(crate) fn walk_row<'a>(row: &'a Row, found: &mut impl FnMut(Found<'a>)) {
     let slots = [row.lead.as_deref(), row.extra.as_deref()];
-    slots.into_iter().flatten().chain(&row.meta).chain(&row.trail).chain(&row.children).for_each(|node| walk(node, found));
+    slots.into_iter().flatten().chain(&row.meta).chain(&row.trail).chain(&row.below).chain(&row.children).for_each(|node| walk(node, found));
 }
 
 pub(crate) fn walk_moment<'a>(moment: &'a Moment, found: &mut impl FnMut(Found<'a>)) {

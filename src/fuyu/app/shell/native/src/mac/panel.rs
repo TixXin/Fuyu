@@ -15,7 +15,7 @@ use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSProces
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
-    front as program_in_front, fullscreen,
+    beneath, front as program_in_front, fullscreen,
     glass::{Glass, reduce_transparency},
     keyboard::Keyboard,
     order,
@@ -329,6 +329,13 @@ impl Panel {
         } else {
             self.0.inner.keyboard.passing_it_on(|| self.0.inner.window.orderOut(None));
             self.0.inner.catch_afresh();
+            self.give_back_canvases();
+        }
+    }
+
+    pub fn give_back_canvases(&self) {
+        if self.alive() {
+            order::give_back_canvases(&self.0.inner.view);
         }
     }
 
@@ -375,6 +382,12 @@ impl Panel {
         self.0.inner.ensure_pointer_ears();
         self.0.inner.sync_glass();
         self.0.inner.follow_pointer();
+    }
+
+    pub fn sit_over(&self, window: u64) {
+        if self.alive() {
+            beneath::sit_over(&self.0.inner.window, window);
+        }
     }
 
     pub fn nearby(&self, area: Option<Outline>) {

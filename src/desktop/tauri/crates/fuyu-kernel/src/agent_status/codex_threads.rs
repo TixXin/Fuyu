@@ -27,6 +27,7 @@ pub struct Thread {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub originator: Option<String>,
+    pub source: Option<String>,
 }
 
 type Stamp = (u64, Option<SystemTime>, u64, Option<SystemTime>);
@@ -187,13 +188,14 @@ fn read_threads(db: &Path, since: i64) -> rusqlite::Result<Option<Vec<Thread>>> 
     }
     let order = if has_updated_ms { updated } else { "updated_at" };
     let sql = format!(
-        "SELECT id, rollout_path, {updated}, {}, {}, {}, {}, {}, {} FROM threads WHERE {} ORDER BY {order} DESC LIMIT 200",
+        "SELECT id, rollout_path, {updated}, {}, {}, {}, {}, {}, {}, {} FROM threads WHERE {} ORDER BY {order} DESC LIMIT 200",
         column(&columns, "cwd"),
         column(&columns, "name"),
         column(&columns, "first_user_message"),
         column(&columns, "model"),
         column(&columns, "reasoning_effort"),
         column(&columns, "originator"),
+        column(&columns, "source"),
         filters.join(" AND "),
     );
     let mut statement = conn.prepare(&sql)?;
@@ -208,6 +210,7 @@ fn read_threads(db: &Path, since: i64) -> rusqlite::Result<Option<Vec<Thread>>> 
             model: text(row.get(6)?),
             effort: text(row.get(7)?),
             originator: text(row.get(8)?),
+            source: text(row.get(9)?),
         })
     })?;
     rows.collect::<rusqlite::Result<Vec<_>>>().map(Some)

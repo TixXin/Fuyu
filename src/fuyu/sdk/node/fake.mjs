@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { setImmediate } from 'node:timers/promises'
 import { decode, encode, error, failure, messageLimit, size, stringifyWire } from './codec.mjs'
-import { IntentsV1, NotificationsV1, OwnSettingsV1, ServicesV1, points, protocol } from './generated/services.mjs'
+import { IntentsV1, NotificationsV1, OwnSettingsV1, ServicesV1, points, protocol, features } from './generated/services.mjs'
 import { controls, frameEvent } from './fake-controls.mjs'
 import { FakeIntents } from './fake-intents.mjs'
 import { Services } from './service.mjs'
@@ -14,7 +14,7 @@ export class Fake {
   #now = 1800000000000n
   #points
   #provides
-  #start = { protocol, settings: {}, locale: 'zh-CN', utc_offset_min: 480, data_dir: '', system: 'windows' }
+  #start = { protocol, settings: {}, locale: 'zh-CN', utc_offset_min: 480, data_dir: '', system: 'windows', view_features: features }
   #runtime
   #host
   #queue = []

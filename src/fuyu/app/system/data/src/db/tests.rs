@@ -410,6 +410,33 @@ fn a_cancelled_statement_is_interrupted_and_the_database_stays_usable() {
 }
 
 #[test]
+fn a_database_that_rests_keeps_every_row() {
+    let dir = TestDir::new("db-rest");
+    let file = files::within(dir.path(), Path::new("notes.db")).unwrap();
+    for path in [None, Some(file.as_path())] {
+        let mut store = connection::open(path, Access::Own).unwrap();
+        for sql in [
+            "CREATE TABLE notes(text)",
+            "CREATE TEMP TABLE drafts(text)",
+            "INSERT INTO notes VALUES ('note')",
+            "INSERT INTO drafts VALUES ('draft')",
+        ] {
+            store.execute(&statement(sql, vec![])).unwrap();
+        }
+        store.rest();
+        let both = statement("SELECT notes.text, drafts.text FROM notes, drafts", vec![]);
+        let mut rows = Vec::new();
+        store
+            .query(&both, 10, |page| {
+                rows.extend(page.rows);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(rows, [[text("note"), text("draft")]], "{path:?}");
+    }
+}
+
+#[test]
 fn the_contract_passes_values_through_as_json() {
     use fuyu_system_base::{Caller, Contract, Parts};
     use fuyu_system_data::db::DbV1;

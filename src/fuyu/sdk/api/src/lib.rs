@@ -3,6 +3,8 @@
 mod compat;
 mod contract;
 pub mod extensions;
+mod family;
+mod page;
 mod inbound;
 mod macros;
 mod manifest;

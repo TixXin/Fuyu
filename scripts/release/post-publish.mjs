@@ -62,7 +62,7 @@ export function updateBetaChannel(target, { run, version, tag }) {
   releaseClock.done("beta channel", `Beta channel now offers ${tag}.`);
 }
 
-export function verifyChannels({ run, fail, version, tag, prerelease, withMac = false }) {
+export function verifyChannels({ run, fail, version, tag, prerelease, withMac = false, withIntel = false }) {
   const read = (name, tagArgs) => {
     const dir = join(CHECK_DIR, name);
     mkdirSync(dir, { recursive: true });
@@ -74,7 +74,7 @@ export function verifyChannels({ run, fail, version, tag, prerelease, withMac = 
     if (attempt > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
     const manifests = { stable: read("stable", []), beta: read("beta", [BETA_CHANNEL_TAG]) };
     problems = channelProblems(version, { stable: manifests.stable?.version ?? null, beta: manifests.beta?.version ?? null });
-    if (withMac) problems.push(...darwinProblems(version, manifests));
+    if (withMac) problems.push(...darwinProblems(version, manifests, { intel: withIntel }));
     if (problems.length === 0) break;
   }
   if (problems.length > 0) {

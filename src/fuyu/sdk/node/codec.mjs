@@ -191,3 +191,20 @@ function convert(type, value, writing, path = '$') {
 
 export const encode = (spec, value) => convert(spec, value, true)
 export const decode = (spec, value) => convert(spec, value, false)
+
+export function frames(messages) {
+  const batches = []
+  let current = [], used = 2
+  for (const item of messages) {
+    const length = size(stringifyWire(item))
+    if (used + length + Number(current.length > 0) > messageLimit) {
+      batches.push(current)
+      current = []
+      used = 2
+    }
+    used += length + Number(current.length > 0)
+    current.push(item)
+  }
+  batches.push(current)
+  return batches
+}

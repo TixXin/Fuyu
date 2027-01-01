@@ -2,7 +2,7 @@ use app_kit::{Lang, Word as KitWord};
 use gpui::{SharedString, px};
 
 use super::{Answer, Card, labels};
-use crate::words::{Word, close_with};
+use crate::{host::AnswerOutcome, words::{Word, close_with}};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Hovered {
@@ -96,5 +96,19 @@ impl Card<'_> {
         let all_wait = reason == Reason::Wait && hints.len() == buttons.len()
             && hints.iter().all(|(_, why)| *why == reason);
         Some(((!all_wait).then_some(index), reason))
+    }
+}
+
+pub(crate) fn answer_words(outcome: Option<AnswerOutcome>, lang: Lang) -> &'static str {
+    let (zh, en) = match outcome {
+        None => ("正在送出…", "Sending…"),
+        Some(AnswerOutcome::NotQueued) => ("没送出，可以再点一次", "Not sent. Try again"),
+        Some(AnswerOutcome::Unknown) => ("结果不明，点按钮查询", "Unknown. Press to check"),
+        Some(AnswerOutcome::Queued) => ("答复已排队", "Reply queued"),
+        Some(AnswerOutcome::Stale) => ("这次答复已失效", "This reply expired"),
+    };
+    match lang {
+        Lang::Zh => zh,
+        Lang::En => en,
     }
 }

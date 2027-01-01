@@ -350,11 +350,16 @@ impl Shared {
         let _ = unit.tx.send(Msg::Act { surface, act, seal, origin: Some(origin) });
     }
 
-    pub fn send_answer(&self, plugin: &str, pending: crate::board::PendingAnswer) {
-        let tx = self.book.try_lock().ok()
-            .and_then(|book| book.units.get(plugin).map(|unit| unit.tx.clone()));
-        if let Some(tx) = tx {
-            let _ = tx.send(Msg::BannerAnswer(pending));
+    pub fn send_answer(self: &Arc<Self>, plugin: &str, pending: crate::board::PendingAnswer) {
+        let Ok(book) = self.book.try_lock() else {
+            let (shared, plugin) = (self.clone(), plugin.to_owned());
+            self.runtime.spawn(async move {
+                shared.send(&plugin, Msg::BannerAnswer(pending));
+            });
+            return;
+        };
+        if let Some(unit) = book.units.get(plugin) {
+            let _ = unit.tx.send(Msg::BannerAnswer(pending));
         }
     }
 

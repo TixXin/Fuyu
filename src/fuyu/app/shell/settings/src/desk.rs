@@ -13,6 +13,7 @@ pub(crate) mod plugin_patch;
 pub(crate) mod plugin_switch;
 #[cfg(test)]
 mod plugin_state;
+pub(crate) mod preset;
 pub(crate) mod save_issues;
 mod secrets;
 mod source;
@@ -30,13 +31,14 @@ pub(crate) use look_edit::side as side_edit;
 pub use notice_edit::{NoticeReceipt, NoticeSeconds, NoticeSnapshot, NoticeSourceState};
 pub use secrets::{PluginSecrets, SecretError};
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{collections::{BTreeSet, HashSet}, sync::{Arc, Mutex, PoisonError}};
 
 use app_kernel::{Kernel, Plugin, Preferences, Status};
 use app_shell_core::arbiter::{attention::Demotion, notices::{DEMOTIONS, NOTICES}};
 use app_shell_ui::restoration::Subscription;
 use fuyu_api::Words;
 use fuyu_system_desktop::permission::State;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use offers::{home, offers, pages};
@@ -48,6 +50,8 @@ use crate::{
     proxy::ProxyPassword,
 };
 
+pub const PLAIN_PLUGINS: &str = "plain_plugins";
+pub const PAGE_PLUGINS: &str = "page_plugins";
 const ISLAND: &str = "island";
 const ISLAND_DEMOTIONS: &str = "island_demotions";
 const LOOK: &str = "look";
@@ -80,6 +84,7 @@ pub struct Desk {
     seller: Mutex<Option<RegisteredSeller>>,
     updates: updates::UpdateSlot,
     art: Art,
+    notes: crate::developer::Notes,
 }
 
 impl Desk {
@@ -101,6 +106,7 @@ impl Desk {
             seller: Mutex::new(None),
             updates: Default::default(),
             art: Default::default(),
+            notes: Default::default(),
         }
     }
 
@@ -175,6 +181,14 @@ impl Desk {
         *self.kernel.lock().unwrap_or_else(PoisonError::into_inner) = Some(kernel);
     }
 
+    pub fn developer_notes(&self) -> crate::developer::Notes {
+        self.notes.clone()
+    }
+
+    fn developer_tools(&self) -> crate::developer::Developer {
+        crate::developer::Developer::new(self.plugin_kernel(), self.kept.clone(), self.notes.clone())
+    }
+
     pub fn plugin_kernel(&self) -> Option<Arc<Kernel>> {
         self.kernel().ok()
     }
@@ -201,8 +215,14 @@ fn named(id: &str) -> Words {
     Words::new(id.to_owned(), id.to_owned())
 }
 
-fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool) -> Card {
+struct Picks {
+    plain: BTreeSet<String>,
+    paged: BTreeSet<String>,
+}
+
+fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet<Arc<str>>, picks: &Picks) -> Card {
     let manifest = plugin.manifest.as_deref();
+    let part_of = manifest.and_then(|manifest| manifest.part_of()).map(str::to_owned);
     Card {
         runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
@@ -210,6 +230,11 @@ fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool) -> Card {
         icon: manifest.and_then(|manifest| art.icon(&plugin, manifest)),
         categories: manifest.map_or_else(Vec::new, |manifest| manifest.categories.clone()),
         settings,
+        head_off: part_of.as_deref().is_some_and(|head| !on.contains(head)),
+        part_of,
+        web_window: manifest.is_some_and(|manifest| manifest.has_web_window()),
+        own_look: manifest.filter(|manifest| manifest.has_own_look()).map(|_| !picks.plain.contains(plugin.id.as_ref())),
+        web_page: manifest.filter(|manifest| manifest.has_page_choice()).map(|_| picks.paged.contains(plugin.id.as_ref())),
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),
@@ -233,6 +258,18 @@ fn demotion_records(parts: &mut Map<String, Value>) -> Result<&mut Map<String, V
 }
 
 impl Desk {
+    fn note_plugin(&self, part: &str, plugin: &str, is_in: bool) -> Result<(), String> {
+        self.kept.edit(|parts| {
+            let mut listed = match parts.get(part) {
+                Some(saved) => BTreeSet::<String>::deserialize(saved).map_err(|error| error.to_string())?,
+                None => BTreeSet::new(),
+            };
+            if is_in { listed.insert(plugin.to_owned()) } else { listed.remove(plugin) };
+            parts.insert(part.to_owned(), serde_json::json!(listed));
+            Ok(())
+        })
+    }
+
     pub fn remember_demotion(&self, plugin: &str, demotion: Demotion) -> Result<(), String> {
         self.kept.edit(|parts| {
             let records = demotion_records(parts)?;

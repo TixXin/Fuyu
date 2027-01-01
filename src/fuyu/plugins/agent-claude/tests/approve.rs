@@ -24,7 +24,7 @@ const WANTED: [(&str, &str, &str, u64, bool); 15] = [
 #[test]
 fn the_hooks_are_exactly_these_and_the_switch_does_not_touch_them() {
     let mut world = World::new(None);
-    world.click("安装钩子");
+    world.install();
     let installed = world.fs.file(SETTINGS).expect("settings");
     let written: Value = serde_json::from_slice(&installed).expect("json");
     let mut found = Vec::new();
@@ -50,8 +50,7 @@ fn the_hooks_are_exactly_these_and_the_switch_does_not_touch_them() {
         let hit = found.iter().any(|(at, on, hook)| at == event && on == matcher && *hook == wanted);
         assert!(hit, "{event} {matcher}: {written}");
     }
-    let page = world.page();
-    world.fake.toggle(&page, "在岛上批准", false);
-    world.fake.toggle(&page, "在岛上批准", true);
+    world.rules(false);
+    world.rules(true);
     assert_eq!(world.fs.file(SETTINGS).expect("settings"), installed);
 }

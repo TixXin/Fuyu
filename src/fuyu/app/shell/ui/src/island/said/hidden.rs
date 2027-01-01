@@ -68,12 +68,13 @@ impl Island {
             is_read: false,
             asking: None,
             can_open: false,
+            answered: None,
         };
         let placed = card.place(self.room.height as f32, 0.0, self.host.as_ref(), &theme, window, cx);
         let frame = Frame::expanded(Shape {
             width,
             height: f64::from(placed.height),
-            radius: self.settings.bar_corner_radius * self.settings.collapsed_scale,
+            radii: self.settings.bar_radii().map(|radius| radius * self.settings.collapsed_scale),
         });
         let shape = self.place_outline(frame, None, window);
         self.glaze(shape, 1.0, 1.0, window, cx);

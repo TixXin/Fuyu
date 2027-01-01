@@ -1,8 +1,6 @@
-use fuyu_plugin::sort_few;
 use fuyu_contracts_agents::{Session, Status};
-use serde::{Deserialize, Serialize};
 
-use crate::hook::{Body, first_line, one_line, tool_text, typed};
+use crate::hook::{Body, first_line, gist, one_line, tool_text, typed};
 use crate::mask::mask;
 
 const KEPT: usize = 50;
@@ -10,12 +8,12 @@ pub const TITLE: usize = 60;
 pub const DETAIL: usize = 100;
 pub const PROMPT: usize = 200;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Happened {
-    Nothing,
-    Done,
-    Failed,
-    Waiting,
+const REPLY_END: usize = 200;
+
+pub fn ending(reply: &str) -> String {
+    let reply = reply.trim_end();
+    let skip = reply.chars().count().saturating_sub(REPLY_END);
+    reply.chars().skip(skip).collect()
 }
 
 pub fn find<'a>(sessions: &'a mut Vec<Session>, id: &str, now: u64) -> &'a mut Session {
@@ -40,10 +38,22 @@ fn subagent_id(sessions: &[Session], parent_id: &str, agent_id: &str) -> String 
     }
 }
 
+const TELLING: [&str; 9] = ["description", "intro", "title", "recap", "summary", "prompt", "question", "skill", "message"];
+
 fn tool_detail(body: &Body) -> String {
-    let text = tool_text(&body.tool_name, &body.tool_input);
-    let text = if matches!(body.tool_name.as_str(), "Bash" | "PowerShell") { one_line(&text) } else { text };
-    first_line(&format!("{} {text}", body.tool_name), DETAIL)
+    let field = |key: &str| body.tool_input[key].as_str().filter(|text| !text.trim().is_empty());
+    let shell = matches!(body.tool_name.as_str(), "Bash" | "PowerShell");
+    let text = match field("description").filter(|_| shell) {
+        Some(said) => said.to_owned(),
+        None => tool_text(&body.tool_name, &body.tool_input),
+    };
+    let text = match text.starts_with('{') && !shell {
+        true => TELLING.iter().find_map(|key| field(key)).unwrap_or_default().to_owned(),
+        false if shell => one_line(&text),
+        false => text,
+    };
+    let name = body.tool_name.strip_prefix("mcp__").and_then(|rest| rest.rsplit("__").next()).unwrap_or(&body.tool_name);
+    first_line(&format!("{name} {text}"), DETAIL)
 }
 
 fn apply_subagent(
@@ -52,7 +62,7 @@ fn apply_subagent(
     agent_id: &str,
     now: u64,
     late_results: bool,
-) -> (String, Happened) {
+) -> String {
     let id = subagent_id(sessions, &body.session_id, agent_id);
     let event = body.hook_event_name.as_str();
     let late = matches!(
@@ -60,7 +70,7 @@ fn apply_subagent(
         "SessionEnd" | "Interrupt" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "SubagentStop"
     );
     if late && !sessions.iter().any(|one| one.id == id && one.parent_id == body.session_id) {
-        return (id, Happened::Nothing);
+        return id;
     }
     let parent_folder = sessions
         .iter()
@@ -116,7 +126,7 @@ fn apply_subagent(
         _ => {}
     }
     trim(sessions);
-    (id, Happened::Nothing)
+    id
 }
 
 pub fn apply(
@@ -125,9 +135,9 @@ pub fn apply(
     now: u64,
     late_results: bool,
     subagents: bool,
-) -> (String, Happened) {
+) -> String {
     if body.session_id.is_empty() {
-        return (String::new(), Happened::Nothing);
+        return String::new();
     }
     if subagents
         && let Some(agent_id) = body.agent_id.as_deref().map(str::trim)
@@ -149,7 +159,7 @@ pub fn apply(
             | "SubagentStop"
     );
     if late && !sessions.iter().any(|one| one.id == body.session_id) {
-        return (body.session_id.clone(), Happened::Nothing);
+        return body.session_id.clone();
     }
     let session = find(sessions, &body.session_id, now);
     session.updated_ms = now;
@@ -165,13 +175,12 @@ pub fn apply(
     if !body.given_title.trim().is_empty() {
         session.title = first_line(&body.given_title, TITLE);
     }
-    let happened = match event {
+    match event {
         "SessionStart" => {
             if body.source != "compact" {
                 session.status = Status::Idle;
                 session.your_turn = false;
             }
-            Happened::Nothing
         }
         "SessionEnd" => {
             session.ended = true;
@@ -179,7 +188,6 @@ pub fn apply(
             if matches!(session.status, Status::Working | Status::Waiting) {
                 session.status = Status::Idle;
             }
-            Happened::Nothing
         }
         "UserPromptSubmit" => {
             session.status = Status::Working;
@@ -193,65 +201,56 @@ pub fn apply(
                 if session.title.is_empty() {
                     session.title = first_line(&prompt, TITLE);
                 }
+            } else if !body.prompt.trim().is_empty() {
+                session.last_prompt.clear();
+                session.detail.clear();
             }
-            Happened::Nothing
         }
         "PreToolUse" => {
             session.status = Status::Working;
             session.your_turn = false;
             session.detail = tool_detail(body);
-            Happened::Nothing
         }
         "PermissionRequest" => {
-            let before = session.status.clone();
             session.status = Status::Waiting;
             session.detail = tool_detail(body);
-            if before == Status::Waiting { Happened::Nothing } else { Happened::Waiting }
         }
         "PermissionResult" => {
             if session.status == Status::Waiting {
                 session.status = Status::Working;
             }
-            Happened::Nothing
         }
-        "PostToolUse" if late_results && matches!(session.status, Status::Idle | Status::Done | Status::Failed) => Happened::Nothing,
+        "PostToolUse" if late_results && matches!(session.status, Status::Idle | Status::Done | Status::Failed) => {}
         "Interrupt" => {
             if matches!(session.status, Status::Working | Status::Waiting) {
                 session.status = Status::Idle;
                 session.your_turn = false;
             }
-            Happened::Nothing
         }
         "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "PreCompact" | "PostCompact" => {
             session.status = Status::Working;
             session.your_turn = false;
-            Happened::Nothing
         }
         "Notification" => {
-            let before = session.status.clone();
             session.status = Status::Waiting;
             session.your_turn = false;
             session.detail = first_line(&body.message, DETAIL);
-            if before == Status::Waiting { Happened::Nothing } else { Happened::Waiting }
         }
         "Stop" if body.waits_for_itself() => {
             session.status = Status::Working;
             session.your_turn = false;
-            Happened::Nothing
         }
         "Stop" => {
-            session.last_reply = mask(&first_line(&body.last_assistant_message, PROMPT));
+            session.last_reply = mask(&first_line(&gist(&body.last_assistant_message), PROMPT));
             session.status = Status::Done;
             session.your_turn = body.your_turn();
-            Happened::Done
         }
         "StopFailure" => {
             session.status = Status::Failed;
             session.your_turn = false;
-            Happened::Failed
         }
-        _ => Happened::Nothing,
-    };
+        _ => {}
+    }
     if event == "SessionEnd" && !subagent {
         for child in sessions.iter_mut() {
             if child.parent_id == body.session_id && child.turn_ms == 0 {
@@ -263,7 +262,7 @@ pub fn apply(
         }
     }
     trim(sessions);
-    (body.session_id.clone(), happened)
+    body.session_id.clone()
 }
 
 pub fn set(sessions: &mut Vec<Session>, id: &str, status: Status, now: u64) {
@@ -281,17 +280,4 @@ pub fn trim(sessions: &mut Vec<Session>) {
         let Some(at) = oldest else { return };
         sessions.remove(at);
     }
-}
-
-pub fn ordered(sessions: &[Session]) -> Vec<&Session> {
-    let rank = |one: &Session| match one.status {
-        _ if one.ended => 4,
-        Status::Waiting => 0,
-        Status::Done if one.your_turn => 1,
-        Status::Working => 2,
-        _ => 3,
-    };
-    let mut ordered: Vec<&Session> = sessions.iter().collect();
-    sort_few(&mut ordered, |a, b| (rank(a), b.updated_ms).cmp(&(rank(b), a.updated_ms)));
-    ordered
 }

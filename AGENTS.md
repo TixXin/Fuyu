@@ -2,7 +2,7 @@
 
 本文件是仓库总规则，面向 AI 编程代理与协作者。规则按目录就近生效（冲突时以子目录为准）：
 
-- 修改 `src/fuyu/`（纯 Rust 新版）先读 [src/fuyu/AGENTS.md](src/fuyu/AGENTS.md)，改 `src/fuyu/app/` 再读 [src/fuyu/app/AGENTS.md](src/fuyu/app/AGENTS.md)。
+- 修改 `src/fuyu/`（纯 Rust 新版）先加载 `fuyu-next` skill、读 [src/fuyu/AGENTS.md](src/fuyu/AGENTS.md)，改 `src/fuyu/app/` 再读 [src/fuyu/app/AGENTS.md](src/fuyu/app/AGENTS.md)。
 - 修改 `src/desktop/ui/` 先读 [src/desktop/ui/AGENTS.md](src/desktop/ui/AGENTS.md)；修改 `src/desktop/tauri/` 先读 [src/desktop/tauri/AGENTS.md](src/desktop/tauri/AGENTS.md)。`src/website/`（官网）、`src/mobile/`（手机 App）、`src/video/`（宣传视频）、`src/bot/`（QQ 机器人插件）是独立应用，只守本文件；颜色、动效、多语言、无障碍检查不扫它们（`scripts/check/app-dirs.mjs`）。
 - 目标架构、窗口清单与目录细节见 [docs/architecture/overview.md](docs/architecture/overview.md)。
 - 做 `docs/tasks` 任务或处理 issue：先读 [docs/tasks/README.md](docs/tasks/README.md) 并加载 `fuyu-task` skill。
@@ -100,14 +100,18 @@
 
 ## 项目概览
 
-浮屿 / Fuyu（仓库 `TixXin/fuyu`）是 Windows 优先、适配 macOS 的 Tauri 2 悬浮岛效率工具。技术栈：React 19、TypeScript（strict）、Vite 7、lucide-react、dompurify、Rust 2021（`windows` crate）、pnpm、`node:test`。岛、设置、剪贴板、侧边翼、桌面组件、截图、插件窗口等都由 `?window=` 分发；灵动岛可以在设置里关掉，后台在 `fuyu-kernel` 里照常运行。详见 `docs/architecture/overview.md`。
+浮屿 / Fuyu（仓库 `TixXin/fuyu`）是 Windows 优先、适配 macOS 的悬浮岛效率工具，有两个并行发布、互不影响的桌面版：正式版 Fuyu（`src/desktop/`，Tauri 2）和纯 Rust 新版 Fuyu Next（`src/fuyu/`，GPUI，功能全是第 4 版插件）。文档没写明时讲的是正式版，哪份讲哪个版本见 `docs/README.md`。
+
+正式版技术栈：React 19、TypeScript（strict）、Vite 7、lucide-react、dompurify、Rust 2021（`windows` crate）、pnpm、`node:test`。岛、设置、剪贴板、侧边翼、桌面组件、截图、插件窗口等都由 `?window=` 分发；灵动岛可以在设置里关掉，后台在 `fuyu-kernel` 里照常运行。详见 `docs/architecture/overview.md`。
 
 ## 目录总览
 
 ```text
-src/desktop/ui/     # 桌面端 React 界面（src/desktop/ui/AGENTS.md）
-src/desktop/tauri/  # 桌面端 Tauri / Rust（src/desktop/tauri/AGENTS.md）：src/、crates/、examples/、capabilities/、tauri.conf.json
+src/fuyu/           # 纯 Rust 新版 Fuyu Next（src/fuyu/AGENTS.md）：app/ 主程序、sdk/ 插件开发包、plugins/ 官方插件
+src/desktop/ui/     # 正式版 React 界面（src/desktop/ui/AGENTS.md）
+src/desktop/tauri/  # 正式版 Tauri / Rust（src/desktop/tauri/AGENTS.md）：src/、crates/、examples/、capabilities/、tauri.conf.json
 src/website/        # 官网（独立 Vite 项目，不在 workspace，不进发布产物）
+src/mobile/         # 手机 App（React Native + Expo，不在 workspace）
 src/video/ src/bot/ # 宣传视频与 QQ 机器人插件，不进发布产物
 tests/          # unit/、scripts/（node:test *.test.mjs）；regression/（*.html + *.tsx）
 vendor/         # 第三方代码（cordis/），豁免行数与无注释规则

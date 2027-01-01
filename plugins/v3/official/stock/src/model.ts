@@ -40,8 +40,14 @@ export interface TrendSeries {
   id: string;
   preClose: number | null;
   points: number[];
+  minutes: number[];
+  span: number;
+  volumes: number[];
+  moves: VolumeMove[];
   updatedAt: number;
 }
+
+export type VolumeMove = -1 | 0 | 1;
 
 export type FeedStatus = "idle" | "live" | "closed" | "holiday" | "offline";
 
@@ -64,6 +70,7 @@ export const BAR_SECONDS_OPTIONS = [3, 5, 8, 10] as const;
 export const LAYOUT_OPTIONS: readonly LayoutMode[] = ["split", "tiles", "dual", "table", "cards"] as const;
 export const MAX_STOCKS = 20;
 export const SOFT_REFRESH_MS = 10_000;
+export const VOLUME_BAR_MINUTES = 5;
 
 export function sampleStocks(zh: boolean): StockItem[] {
   if (zh) {
@@ -228,6 +235,26 @@ export function formatChange(value: number | null, price: number | null): string
   if (value === null || !Number.isFinite(value)) return "--";
   const sign = value > 0 ? "+" : value < 0 ? "−" : "";
   return `${sign}${Math.abs(value).toFixed(decimalsFor(Math.abs(price ?? value)))}`;
+}
+
+function shortCount(value: number): string {
+  return value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2);
+}
+
+export function formatCount(value: number, zh: boolean): string {
+  const steps: readonly (readonly [number, string])[] = zh
+    ? [[1e8, "亿"], [1e4, "万"]]
+    : [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  for (const [size, unit] of steps) if (value >= size) return `${shortCount(value / size)}${unit}`;
+  return String(Math.round(value));
+}
+
+export function tradedVolume(series: TrendSeries | undefined): number {
+  return series ? series.volumes.reduce((total, volume) => total + volume, 0) : 0;
+}
+
+export function volumeBarIndex(minute: number, count: number): number {
+  return Math.min(count - 1, Math.max(0, Math.ceil(minute / VOLUME_BAR_MINUTES) - 1));
 }
 
 export function cnExchange(id: string): "sh" | "sz" | "bj" {

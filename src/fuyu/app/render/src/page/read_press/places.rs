@@ -195,7 +195,7 @@ impl Walk<'_> {
             let Some(held) = kept.rows.get(&index) else { continue };
             self.cached = !changed.contains(&index);
             let row = &held.row;
-            if row.lead.is_none() && row.extra.is_none() && row.meta.is_empty() && row.trail.is_empty()
+            if row.lead.is_none() && row.extra.is_none() && row.meta.is_empty() && row.trail.is_empty() && row.below.is_empty()
                 && row.children.is_empty() && !row.buttons.iter().any(|button| button.after_reading)
             {
                 continue;
@@ -207,9 +207,11 @@ impl Walk<'_> {
                     self.child(Step::Part(part), node);
                 }
             }
-            self.path.push(Step::Part("trail"));
-            self.children(&row.trail);
-            self.path.pop();
+            for (part, children) in [("trail", &row.trail), ("below", &row.below)] {
+                self.path.push(Step::Part(part));
+                self.children(children);
+                self.path.pop();
+            }
             self.parts(&row.meta, &row.children, &row.buttons);
             self.path.pop();
         }

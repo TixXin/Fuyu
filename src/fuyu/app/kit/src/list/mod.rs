@@ -1,4 +1,5 @@
 pub(crate) mod carry;
+mod card;
 mod drop_target;
 mod fed;
 mod glide;
@@ -14,7 +15,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitte
 
 use gpui_base::input::Escape;
 
-use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::bone, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, button::Button, control::{Cut, Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::hand_over, fit::{Tall, fitted}, empty::bone, glass::{SLAB_RADIUS, slab}, icon::Icon, stack::bar, text::{Span, Text}, theme::{glassy, lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
 
 use carry::{Carried, Carry, Ghost, stroke};
 use fed::Fed;
@@ -43,6 +44,9 @@ pub struct Row {
     pub meta: Vec<Draw>,
     pub extra: Option<Draw>,
     pub trail: Vec<Draw>,
+    pub below: Vec<Draw>,
+    pub card: Option<Tone>,
+    pub keeps: Option<usize>,
     pub buttons: Vec<Draw>,
     pub presses: bool,
     pub doubles: bool,
@@ -127,6 +131,7 @@ pub struct List {
     tall: Tall,
     handle: FocusHandle,
     keyboard: bool,
+    claims: bool,
     asking: bool,
     fed: Option<Fed>,
 }
@@ -142,6 +147,9 @@ impl Focusable for List {
 }
 
 const SPARE: f32 = 300.0;
+const CARD_APART: f32 = 6.0;
+const SLAB_APART: f32 = 8.0;
+const ACTIONS_WIDE: f32 = 56.0;
 
 impl List {
     pub fn new(spec: ListSpec, cx: &mut Context<Self>) -> Self {
@@ -149,7 +157,7 @@ impl List {
         let items = items(spec.total, &spec.groups, &closed);
         let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
         state.set_scroll_handler(cx.listener(|this, _, _, _| this.reveal = None));
-        Self { tail: Watch::new(spec.total), spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, reveal: None, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false, fed: None }
+        Self { tail: Watch::new(spec.total), spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, reveal: None, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, claims: false, asking: false, fed: None }
     }
 
     pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
@@ -196,22 +204,6 @@ impl List {
             self.badges = badges;
             cx.notify();
         }
-    }
-
-    pub fn put_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
-        if self.fed.as_ref().is_some_and(|fed| fed.waiting) {
-            return;
-        }
-        self.tail.received(from, rows.len());
-        if !self.hold_rows(from, &rows, cx) {
-            self.take_rows(from, rows, cx);
-        }
-    }
-
-    pub fn rows_failed(&mut self, from: usize, cx: &mut Context<Self>) {
-        self.tail.failed(from);
-        self.held.failed(from);
-        self.finish_picks(cx);
     }
 
     fn take_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
@@ -427,10 +419,10 @@ impl List {
     fn heading(&self, item: usize, group: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let Group { id, title, count, .. } = self.spec.groups[group].clone();
         heading(&id, title, self.badge(&id, count), !self.closed.contains(&id), theme)
-            .when(item == self.at, |made| made.aria_active_descendant())
+            .when(self.claims && item == self.at, |made| made.aria_active_descendant())
             .ring_when(self.keyboard && item == self.at, theme)
             .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_activate(cx.listener(move |this, _, _, cx| {
                 if let Some(group) = this.spec.groups.iter().position(|group| group.id == id)
                     && let Some(item) = this.items.iter().position(|item| *item == Item::Head(group))
                 {
@@ -455,6 +447,9 @@ impl List {
                 .into_any_element();
         };
         let here = item == self.at;
+        let glass = glassy(cx) && !theme.contrast;
+        let card = row.card.filter(|tone| glass || *tone != Tone::Dim);
+        let over_slab = card.filter(|_| glass).map(|tone| slab(theme, tone, true));
         let id = row.id.clone();
         let picked = if self.ways.many { self.picks.ids.contains(&row.id) } else { self.picked.as_ref() == Some(&row.id) };
         let open = self.opened.contains(&row.id);
@@ -469,10 +464,12 @@ impl List {
         let meta: Vec<_> = row.meta.iter().map(&mut draw).collect();
         let extra = row.extra.as_ref().map(&mut draw);
         let trail: Vec<_> = row.trail.iter().map(&mut draw).collect();
+        let below: Vec<_> = row.below.iter().map(&mut draw).collect();
         let buttons: Vec<_> = row.buttons.iter().map(&mut draw).collect();
         let inside = row.inside.as_ref().filter(|_| open).map(&mut draw);
         let ground = over(colors.hover, over(colors.card, colors.base));
         let shown = here && self.keyboard;
+        let led = shown && !theme.contrast && self.is_fed(window);
         let tick = self.ways.many.then(|| self.tick(row.id.clone(), picked, &name, theme, cx));
         let digit = self.ways.digits.and_then(|first| at.checked_sub(first)).filter(|step| *step < 9).map(|step| Badge::new(BadgeKind::Key((step + 1).to_string().into())));
         let line_at = self.line(at);
@@ -498,11 +495,18 @@ impl List {
                 .bottom_0()
                 .flex()
                 .items_center()
-                .child(div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.around(Radius::Medium, unit(2.0))).bg(ground).children(buttons).children(more));
-            let made = if digit.is_some() { made.right_full().mr(theme.space(Size::S)) } else { made.right(if folds { theme.space(Size::M) + theme.control_height(Size::Xs) } else { theme.space(Size::S) }) };
+                .child(match row.keeps {
+                    Some(_) => div().flex().items_center().gap(unit(2.0)).children(more).children(buttons),
+                    None => div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.around(Radius::Medium, unit(2.0))).bg(ground).children(buttons).children(more),
+                });
+            let made = if row.keeps.is_some() { made.right_0() } else if digit.is_some() { made.right_full().mr(theme.space(Size::S)) } else { made.right(if folds { theme.space(Size::M) + theme.control_height(Size::Xs) } else { theme.space(Size::S) }) };
             if shown { made } else { made.invisible().group_hover("row", |style| style.visible()) }
         });
-        let (over_digit, over_row) = if digit.is_some() { (hover, None) } else { (None, hover) };
+        let (over_trail, over_digit, over_row) = match (row.keeps, digit.is_some()) {
+            (Some(_), _) => (hover, None, None),
+            (None, true) => (None, hover, None),
+            (None, false) => (None, None, hover),
+        };
 
         let middle = div()
             .flex_1()
@@ -535,7 +539,22 @@ impl List {
             .children(tick)
             .children(lead.map(|lead| div().flex_none().child(lead)))
             .child(middle)
-            .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().whitespace_nowrap().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit)))))
+            .when(!trail.is_empty() || !below.is_empty() || digit.is_some() || over_trail.is_some(), |made| {
+                let across = || div().flex().items_center().justify_end().gap(theme.space(Size::S));
+                let first = match row.keeps {
+                    None => across().children(trail),
+                    Some(keeps) => {
+                        let mut kept = trail;
+                        let yields = kept.split_off(keeps.min(kept.len()));
+                        let room = across().min_w(unit(ACTIONS_WIDE)).min_h(theme.control_height(Size::Xs)).children(yields);
+                        let room = if shown { room.invisible() } else { room.group_hover("row", |style| style.invisible()) };
+                        across().children(kept).child(div().relative().child(room).children(over_trail))
+                    }
+                };
+                let beside = if below.is_empty() { first } else { div().flex().flex_col().gap(unit(2.0)).child(first).child(across().children(below)) };
+                let digit = digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit));
+                made.child(across().flex_none().whitespace_nowrap().sized(theme, Size::S).text_color(colors.dim).child(beside).children(digit))
+            })
             .when(folds, |made| {
                 let this = cx.entity().downgrade();
                 let id = row.id.clone();
@@ -549,7 +568,7 @@ impl List {
                 }))
             })
             .children(over_row);
-        div()
+        let made = div()
             .id(SharedString::from(format!("row-{}", row.id)))
             .role(Role::ListItem)
             .aria_label(name.clone())
@@ -557,12 +576,16 @@ impl List {
             .aria_size_of_set(total)
             .when(self.spec.picks || self.ways.many, |made| made.aria_selected(picked))
             .when(folds, |made| made.aria_expanded(open))
-            .when(here, |made| made.aria_active_descendant())
+            .when(here && self.claims, |made| made.aria_active_descendant())
             .relative()
             .w_full()
             .flex()
             .flex_col()
-            .rounded(theme.radius(Radius::Medium))
+            .map(|made| match card {
+                Some(_) if glass => made.rounded(unit(SLAB_RADIUS)),
+                Some(_) => made.rounded(theme.radius(Radius::Large)),
+                None => made.rounded(theme.radius(Radius::Medium)),
+            })
             .when(faded, |made| made.opacity(FADED))
             .when(off != px(0.0), |made| made.top(off))
             .when_some(self.ways.file_target(&self.held, at, &row.id), |made, target| {
@@ -602,14 +625,16 @@ impl List {
                 }))
             })
             .children(line_at.map(|line| stroke(&line, theme)))
-            .ring_when(shown, theme)
+            .when_some(card, |made, tone| card::dressed(made, tone, glass, theme))
+            .ring_when(shown && !led, theme)
             .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
-            .chosen(picked, theme)
+            .when(led && !picked && card.is_none(), |made| made.bg(colors.hover))
+            .chosen(picked || led, theme)
             .child(line)
             .children(inside.map(|inside| div().w_full().px(theme.space(Size::M)).pb(theme.space(Size::M)).child(inside)))
             .when(acts && renaming.is_none(), |made| {
                 let id = row.id;
-                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| match (card, over_slab) { (_, Some(slab)) => style.bg(slab), (Some(_), None) => style.border_color(colors.edge_over), (None, None) => style.bg(colors.hover).edged(colors.edge_over) })).on_activate(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if let Some(item) = this.clicked(&id, window, cx) {
                         let how = How::from(event.modifiers(), cx);
                         match this.picks.tap(&id, event.click_count()) {
@@ -619,8 +644,8 @@ impl List {
                         }
                     }
                 }))
-            })
-            .into_any_element()
+            });
+        if card.is_some() { div().w_full().py(unit(if glass { SLAB_APART } else { CARD_APART } / 2.0)).child(made).into_any_element() } else { made.into_any_element() }
     }
 
     fn ask_later(&mut self, cx: &mut Context<Self>) {
@@ -703,6 +728,7 @@ impl Render for List {
             self.space_gone(cx);
         }
         self.keyboard = fed || inner && window.last_input_was_keyboard();
+        self.claims = fed || self.handle.is_focused(window);
         let (sample, finish) = self.tail.sample(self.source(), &self.state, cx);
         let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0().when(self.ways.takes, |made| takes_files(made, &theme, cx.listener(|_, paths: &ExternalPaths, _, cx| cx.emit(ListDone::Files(paths.paths().to_vec())))));
         if self.spec.total == 0 && self.spec.groups.is_empty() {

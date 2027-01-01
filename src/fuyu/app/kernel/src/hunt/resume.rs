@@ -6,6 +6,7 @@ use std::{
 
 use tokio::{
     sync::mpsc::{UnboundedSender, WeakUnboundedSender},
+    task::JoinHandle,
     time::timeout,
 };
 
@@ -22,6 +23,8 @@ use crate::{
 
 #[cfg(test)]
 mod tests;
+
+type Receipt = JoinHandle<Result<Result<(), String>, String>>;
 
 pub(super) fn restored(path: &Path, hunt: &Hunt) -> BTreeMap<String, Entry> {
     let roster = path.with_file_name("roster.json");
@@ -69,6 +72,17 @@ impl Book {
             tx: unit.tx.downgrade(),
         };
         self.hunting.pauses.insert(Arc::clone(id), Arc::new(pause));
+    }
+
+    pub(crate) fn follow_update(&mut self, id: &Arc<str>) {
+        if let Some(entry) = self.roster.plugins.get(&**id)
+            && let Some(restored) = self.hunting.restored.get_mut(&**id)
+        {
+            restored.clone_from(entry);
+        }
+        if self.hunting.pauses.contains_key(id) {
+            self.remember_pause(id);
+        }
     }
 
     pub(super) fn prepare_resumes(&mut self) {
@@ -132,18 +146,46 @@ impl Shared {
             })
     }
 
-    pub(super) async fn resume_hunt_pause(&self, pause: &Arc<Pause>) -> Result<(), String> {
+    pub(super) async fn resume_hunt_pause(self: &Arc<Self>, pause: &Arc<Pause>) -> Result<(), String> {
         let id = &pause.id;
         let Some(gate) = pause.gate.upgrade() else { return Ok(()) };
         let _one_at_a_time = timeout(self.limits.update_wait, gate.serial.lock()).await
             .map_err(|_| format!("{id} 仍在忙，请重试 / {id} is still busy, try again"))?;
+        let Some(pause) = lock(&self.book).hunting.pauses.get(id).cloned() else { return Ok(()) };
+        let pause = &pause;
         if !self.can_resume(&lock(&self.book), pause) {
             return Ok(());
         }
-        match timeout(self.limits.ask, self.ask_unit(id, Msg::Released)).await {
-            Ok(receipt) => receipt??,
-            Err(_) => return Err(format!("{id} 的清理尚未完成 / Cleanup for {id} is still pending")),
+        let (shared, name) = (Arc::clone(self), Arc::clone(id));
+        let mut receipt = self.runtime.spawn(async move { shared.ask_unit(&name, Msg::Released).await });
+        match timeout(self.limits.ask, &mut receipt).await {
+            Ok(done) => done.map_err(|error| error.to_string())???,
+            Err(_) => {
+                self.resume_when_released(pause, receipt);
+                return Err(format!("{id} 的清理尚未完成 / Cleanup for {id} is still pending"));
+            }
         }
+        self.finish_resume(pause)
+    }
+
+    fn resume_when_released(self: &Arc<Self>, pause: &Arc<Pause>, receipt: Receipt) {
+        let (shared, pause) = (Arc::clone(self), Arc::clone(pause));
+        self.runtime.spawn(async move {
+            if !matches!(receipt.await, Ok(Ok(Ok(())))) {
+                return;
+            }
+            let _hunt = shared.hunting.lock().await;
+            let Some(gate) = pause.gate.upgrade() else { return };
+            let _current = gate.serial.lock().await;
+            if let Err(error) = shared.finish_resume(&pause) {
+                shared.trouble(Some(&pause.id), error);
+            }
+            shared.tell(News::Plugins);
+        });
+    }
+
+    fn finish_resume(&self, pause: &Arc<Pause>) -> Result<(), String> {
+        let id = &pause.id;
         {
             let mut book = lock(&self.book);
             if !self.can_resume(&book, pause) {

@@ -16,7 +16,7 @@ use crate::{
     drag::hand,
     host::{Notice, PageEntry},
     outline::{behind, ground, outline},
-    panel::{Panel, SIDE},
+    panel::Panel,
     words::Word,
 };
 
@@ -39,12 +39,13 @@ impl Island {
             more: self.desk.banners().more(),
             width,
             inside_panel,
-            notch: self.lines.notch().filter(|_| !inside_panel),
+            notch: self.card_notch(inside_panel),
             scroll: &self.shown.scroll,
             has_more: self.shown.has_more,
             is_read: self.shown.is_read(),
             asking: self.shown.asking.as_ref(),
             can_open: self.can_open_notice(notice),
+            answered: self.sent.phase(&notice.banner),
         }
     }
 
@@ -54,14 +55,12 @@ impl Island {
             .notice()
             .filter(|_| self.desk.banners().shown().is_some());
         let order = self.book().header();
-        let panel = Panel {
+        let mut panel = Panel {
             width: size.width as f32,
             height: size.height as f32,
             pages: order.iter().filter_map(|key| self.entry(key)).collect(),
             active: self.active_entry(),
-            card: notice.as_ref().map(|notice| {
-                self.card(notice, size.width as f32 - 2.0 * SIDE * self.picture_share(), true)
-            }),
+            card: None,
             headers: self.draw_headers(window, cx),
             beside: self.beside(),
             near: self.near_arrow(),
@@ -71,11 +70,17 @@ impl Island {
             notch: self.lines.notch(),
             share: self.picture_share(),
             scale: self.panel_scale() as f32,
-            radius: (self.settings.corner_radius * self.panel_scale()) as f32,
+            radius: {
+                let [top_left, top_right, ..] = self.settings.panel_radii();
+                (top_left.max(top_right) * self.panel_scale()) as f32
+            },
             locked: self.is_locked(),
             update_cue: self.update_cue(),
             glass: self.panel_material() == Material::Liquid,
         };
+        let rem = window.rem_size() * panel.scale;
+        let room = panel.width - 2.0 * panel.inset(&theme, rem);
+        panel.card = notice.as_ref().map(|notice| self.card(notice, room, true));
         let glass = panel.glass;
         let (drawn, body) = panel.draw(self.host.as_ref(), &theme, window, cx);
         (scope(theme, drawn).glass(glass).into_any_element(), body)
@@ -145,7 +150,8 @@ impl Island {
         let measured = if self.desk.banners().shown().is_some_and(|banner| self.previews(banner)) {
             self.lines.measured(&theme, window, cx)
         } else {
-            space_measured.or_else(|| self.lines.measured(&theme, window, cx))
+            let own = self.lines.measured(&theme, window, cx).filter(|_| !self.settings.closed.is_fixed());
+            space_measured.or(own)
         };
         let line = measured.as_ref().map(|(measure, natural)| LineSize {
             measure,
@@ -163,6 +169,8 @@ impl Island {
         self.plan.width *= scale;
         self.plan.line *= scale;
         self.bare_width = plans.bare_width * scale;
+        self.closed.widths = plans.widths;
+        self.step_turning(cx);
         if self.flashing() {
             let notch = self.lines.notch().map_or(0.0, |notch| notch.width);
             let width = (notch + WIDTH * scale).min((self.room.width - 32.0).max(0.0));
@@ -173,6 +181,7 @@ impl Island {
         let width = WIDTH.max(self.bare_width) as f32;
         let standalone = self.wanted_face() == Face::Card || self.big == Face::Card;
         let notice = standalone.then(|| self.notice()).flatten();
+        self.settle_card_place(notice.as_ref());
         let more = notice.is_none().then(|| self.prepare_more(window, cx)).flatten();
         let (card, card_height) = if let Some(notice) = notice {
             let card = self.card(&notice, width, false);
@@ -227,6 +236,10 @@ impl Render for Island {
         self.check_trail_layer(window, cx);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
+        #[cfg(target_os = "macos")]
+        if self.picture.is_none() {
+            self.give_back_canvases_at_rest(cx);
+        }
         if self.is_hidden() && self.picture.is_none() {
             self.panel_drawn(window, None);
             return self.draw_hidden(window, cx);
@@ -238,6 +251,7 @@ impl Render for Island {
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, card, more) = self.frame(window, cx);
+        self.report_glance(cx);
         let (_, opacity) = self.see_through(window, cx);
         let shape = self.place_outline(frame, more.as_ref(), window);
         let (seen, under) = self.glaze(shape, frame.expanded, opacity, window, cx);
@@ -264,9 +278,14 @@ impl Render for Island {
                 let inside = dressed(&theme, scaled(self.settings.collapsed_scale, inside));
                 return layer(self.plan.width as f32, frame.collapsed, inside);
             }
+            if let Some(inside) = self.draw_cover(&theme, cx) {
+                let inside = dressed(&theme, scaled(self.settings.collapsed_scale, inside));
+                return layer(self.plan.width as f32, frame.collapsed, inside);
+            }
             if self.shows_column() {
                 let column = self.draw_column(&theme, cx);
                 let column = self.with_lock(column, &theme, cx);
+                let column = self.with_mark(column, &theme);
                 let inside = dressed(&theme, scaled(self.settings.collapsed_scale, column));
                 return layer(self.bar_size().0 as f32, frame.collapsed, inside);
             }
@@ -277,8 +296,10 @@ impl Render for Island {
             let space_line = space_line.filter(|_| !self.desk.banners().shown().is_some_and(|banner| self.previews(banner)));
             let show_line = self.face != Face::Peek || self.lines.notch().is_none();
             let middle = self.plan.held.and_then(|_| self.draw_center(window, cx));
+            let turn = self.turned_item(&theme, cx).into();
             let bar = Bar {
                 middle,
+                turn,
                 trail: &self.trail,
                 plan: &self.plan,
                 settings: &self.settings,
@@ -292,6 +313,7 @@ impl Render for Island {
                 routes: self.trail_routes(),
             };
             let drawn = bar.draw(&theme, cx);
+            let drawn = self.with_mark(drawn, &theme);
             let drawn = self.with_update_badge(drawn, &theme, cx);
             let drawn = self.with_lock(drawn, &theme, cx);
             let inside = dressed(&theme, scaled(self.settings.collapsed_scale, drawn));
@@ -302,7 +324,7 @@ impl Render for Island {
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
                 Face::Peek => {
-                    let (inside, cards) = self.draw_peek(&open_theme, cx);
+                    let (inside, cards) = self.draw_peek(&open_theme, window, cx);
                     let width = cards.width;
                     drawer = Some(cards);
                     Some(layer(width, frame.expanded, dressed(&open_theme, inside)))
@@ -361,8 +383,9 @@ impl Render for Island {
                         .left_0()
                         .w_full()
                         .h(height)
-                        .rounded_t(px(shape.circled(shape.top_radius)))
-                        .when(!bar_only, |made| made.rounded_b(px(shape.circled(shape.bottom_radius))))
+                        .rounded_tl(px(shape.circled(shape.radii[0])))
+                        .rounded_tr(px(shape.circled(shape.radii[1])))
+                        .when(!bar_only, |made| made.rounded_br(px(shape.circled(shape.radii[2]))).rounded_bl(px(shape.circled(shape.radii[3]))))
                         .border_1()
                         .border_color(transparent_black())
                         .focus_visible(move |style| style.border_color(ring))
@@ -386,7 +409,7 @@ impl Render for Island {
                 made.child(ring(
                     &theme,
                     (shape.width, shape.height),
-                    shape.circled(shape.bottom_radius),
+                    shape.radii.map(|radius| shape.circled(radius)),
                 ))
             })
             .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {
@@ -399,6 +422,11 @@ impl Render for Island {
             .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
         let color = seen.stops(color, self.put.stage().attached_edge == Some(Edge::Bottom));
+        let drops = self.draw_drops(&closed_theme, shape, &color, window, cx);
+        let tags = self.draw_tags(&closed_theme, shape, cx);
+        let jelly = self.draw_jelly(&closed_theme, shape, cx);
+        let ripple = self.draw_ripple(&closed_theme, shape, cx);
+        let tide = self.draw_tide(&closed_theme, shape, cx);
         let guides = self.size_guides(&theme, shape).or_else(|| self.bar_guides(&theme, shape, window, cx));
         let island = div()
             .absolute()
@@ -424,7 +452,10 @@ impl Render for Island {
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
             .capture_key_down(cx.listener(move |island, event: &KeyDownEvent, window, cx| {
-                if island.is_hidden() || down.blocks(island, event, window, cx) {
+                if island.is_hidden()
+                    || island.size_menu_holds(event, window, cx)
+                    || down.blocks(island, event, window, cx)
+                {
                     cx.stop_propagation();
                     return;
                 }
@@ -511,10 +542,15 @@ impl Render for Island {
             }))
             .child(Self::file_events(cx))
             .child(hand(cx))
+            .children(jelly)
+            .children(drops)
+            .children(ripple)
             .children(under)
             .child(ground(shape, color))
+            .children(tide)
             .child(island)
             .children(guides)
+            .children(tags)
             .into_any_element()
     }
 }

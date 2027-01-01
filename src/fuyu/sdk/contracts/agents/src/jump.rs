@@ -268,6 +268,10 @@ service! {
         async fn jump(Goto) -> Landed;
         /// The ids of those sessions whose window is in front right now.
         async fn in_front(Sessions) -> Vec<String>, items;
+        /// The number, as `windows/v1` counts, of the window the session runs in; none when it is not
+        /// certain, such as one of several alike terminal windows, a remote session or an ended one.
+        /// Nothing comes forward.
+        async fn window(Goto) -> Option<u64>;
         /// Whether words can be typed where the session runs.
         async fn line(Goto) -> Line;
         /// Type the words there and press Enter. Answers the way they took, none when they did
@@ -313,6 +317,7 @@ struct Held {
     jumped: Vec<Goto>,
     answer: Landed,
     front: Vec<String>,
+    window: Option<u64>,
     line: Line,
     typed: Vec<Words>,
     escaped: Vec<Goto>,
@@ -333,6 +338,11 @@ impl FakeTerminals {
     /// The sessions that are in front from here on.
     pub fn set_front(&self, sessions: Vec<String>) {
         self.lock().front = sessions;
+    }
+
+    /// The window every session is in from here on.
+    pub fn set_window(&self, window: Option<u64>) {
+        self.lock().window = window;
     }
 
     /// What [`Terminals::line`] answers from here on; typing and Escape take its way.
@@ -373,6 +383,11 @@ impl Terminals for FakeTerminals {
         let asked = request.sessions.into_iter().map(|one| one.session);
         let answer: Vec<String> = asked.filter(|id| front.contains(id)).collect();
         Box::pin(async move { Ok(answer) })
+    }
+
+    fn window(&self, _caller: Caller, _request: Goto) -> BoxFuture<'_, Result<Option<u64>, Failure>> {
+        let window = self.lock().window;
+        Box::pin(async move { Ok(window) })
     }
 
     fn line(&self, _caller: Caller, _request: Goto) -> BoxFuture<'_, Result<Line, Failure>> {

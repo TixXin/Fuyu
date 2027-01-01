@@ -61,7 +61,7 @@ impl Switch {
         if let Some(extra) = extra {
             description.push_str(&format!(" · {extra}"));
         }
-        let maker = if card.official { Word::ShopOfficial } else { Word::ShownCommunity };
+        let maker = view.known.facts.maker_of(card);
         let version = if card.version.is_empty() { String::new() } else { format!(" · {}", card.version) };
         let source = format!("{} · {} · {}{version} · {}", card.plugin, Word::runtime(card.runtime).text(lang), maker.text(lang), said(&card.title, lang));
         Self {
@@ -78,6 +78,12 @@ impl Switch {
             place: self.place.clone(),
             service: None,
         })
+    }
+
+    pub(super) fn start(&self) -> Option<Request> {
+        let expected = self.expected.as_ref().ok()?;
+        let action = if expected.saved_on() && !expected.paused() { SwitchAction::Retry } else { SwitchAction::Enable };
+        self.request(action)
     }
 
     fn name(&self, label: &str) -> SharedString {

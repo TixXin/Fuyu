@@ -1,3 +1,4 @@
+mod beneath;
 mod comfort;
 mod front;
 mod fullscreen;
@@ -15,6 +16,7 @@ mod taskbar;
 mod wallpaper;
 mod window;
 
+pub use beneath::window_at;
 pub use comfort::comfort;
 pub use front::{front, open_apps};
 pub use fullscreen::{covered, desks};
@@ -24,4 +26,4 @@ pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;
 pub use taskbar::taskbars;
 pub use wallpaper::{wallpaper_file, wallpaper_frame, wallpaper_picture};
-pub use window::{in_dock, pop_up_menu, to_front};
+pub use window::{give_back_canvases, in_dock, pop_up_menu, to_front};

@@ -63,6 +63,7 @@ impl Island {
             notch: None,
             line: None,
             middle: None,
+            turn: Default::default(),
             buttons: &self.aiming.buttons,
             items: &self.peek.item_spots,
             routes: self.trail_routes(),

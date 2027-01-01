@@ -3,7 +3,7 @@ use fuyu_plugin::view::{
 };
 use fuyu_plugin::{Env, Node, Row};
 
-use crate::agents::provider_label;
+use crate::agents::record_label;
 use crate::day;
 use crate::model::{Record, Settings, folder_name, group_by_day};
 use crate::{Act, AgentHistory, LIST, Note, SEARCH_INPUT};
@@ -44,11 +44,11 @@ fn search_box(state: &AgentHistory, env: &Env) -> Node {
     }
 }
 
-fn agent_select(providers: &[String], active: &str, env: &Env) -> Node {
+fn agent_select(providers: &[String], active: &str, names: &dyn Fn(&str) -> String, env: &Env) -> Node {
     let mut options = Vec::with_capacity(providers.len() + 1);
     options.push(Opt::new("", env.t("page.allAgents")));
     for provider in providers {
-        options.push(Opt::new(provider.as_str(), provider_label(provider)));
+        options.push(Opt::new(provider.as_str(), names(provider)));
     }
     select(env.t("page.agentFilter"), options)
         .value(active)
@@ -65,11 +65,11 @@ fn toolbar(state: &AgentHistory, providers: &[String], active: &str, env: &Env) 
         let top = row([search_box(state, env), settings_btn.into()])
             .gap(Size::S)
             .align(Align::Center);
-        column([Node::from(top), agent_select(providers, active, env)])
+        column([Node::from(top), agent_select(providers, active, &|provider| state.name_of(provider), env)])
             .gap(Size::S)
             .into()
     } else {
-        row([search_box(state, env), agent_select(providers, active, env), settings_btn.into()])
+        row([search_box(state, env), agent_select(providers, active, &|provider| state.name_of(provider), env), settings_btn.into()])
             .gap(Size::S)
             .align(Align::Center)
             .into()
@@ -167,7 +167,7 @@ fn make_row(record: &Record, offset: i32, env: &Env) -> Row {
         .unwrap_or_else(|| env.t("row.untitled"));
     let row_id = format!("{}:{}", record.day, record.key);
     let mut item = row_item(row_id, title)
-        .meta(badge(provider_label(&record.provider)))
+        .meta(badge(record_label(record)))
         .trail(text(day::clock_hm(record.updated_at, offset)).dim().size(Size::S))
         .on(Act::Focus(record.day.clone(), record.key.clone()));
     if let Some(host) = record.remote_host.as_deref().filter(|host| !host.is_empty()) {

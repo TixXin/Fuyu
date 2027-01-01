@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "../build/build-dirs.mjs";
 import { ciRunTitle } from "./ci-artifact.mjs";
 import { findCiRun } from "./ci-build.mjs";
-import { MAC_WORKFLOW, startMacBuild } from "./mac-build.mjs";
+import { MAC_WORKFLOW, startIntelBuild, startMacBuild } from "./mac-build.mjs";
 import { keepPrefetched, startPrefetch } from "./prefetch.mjs";
 import { readVersion, VERSION_FILES } from "./versions.mjs";
 import { startWindowsBuild, WINDOWS_WORKFLOW } from "./windows-build.mjs";
@@ -110,6 +110,8 @@ function prebuild({ download }) {
     record[key] = found.databaseId;
     console.log(`✓ ${workflow}: ${found.url}`);
   }
+  const intel = startIntelBuild(gh, { repo: REPO, revision, version });
+  console.log(intel.problem ? `! The Intel Mac build did not start; pnpm release starts it again: ${intel.problem}` : "✓ release-macos.yml for Intel Macs");
   mkdirSync(dirname(PREBUILD_FILE), { recursive: true });
   writeFileSync(PREBUILD_FILE, `${JSON.stringify(record, null, 2)}\n`);
   console.log(`\n✓ Prebuilding v${version} at ${revision.slice(0, 8)}. Once the PR is merged, pnpm release uses these runs if main has the same files.`);

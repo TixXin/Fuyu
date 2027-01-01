@@ -594,8 +594,10 @@ impl Popup {
         let unplaced = self.style.is_some() && self.at.is_none() && self.is_open();
         if self.needs_panel && (self.panel.is_none() || unplaced) {
             self.failed(cx);
-        } else {
+        } else if self.is_open() {
             self.appear(cx);
+        } else {
+            self.leave_later(cx);
         }
     }
 

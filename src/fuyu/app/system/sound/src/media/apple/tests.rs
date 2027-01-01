@@ -53,12 +53,15 @@ fn a_change_names_what_to_read_again() {
     assert_eq!(tell(r#"{"playing":false}"#), Some(Signal::Playing(9)));
     assert_eq!(tell(r#"{"artworkData":"BAUG"}"#), Some(Signal::Song(9)));
     assert_eq!(tell(r#"{"title":"Next"}"#), Some(Signal::Song(9)));
+    assert_eq!(tell(r#"{"artworkData":" BA\nUG\n"}"#), Some(Signal::Song(9)));
     assert_eq!(
         tell(r#"{"bundleIdentifier":"com.example.other"}"#),
         Some(Signal::Sessions)
     );
     assert_eq!(tell(r#"{"title":null}"#), Some(Signal::Sessions));
     assert_eq!(tell("7"), None);
+    assert_eq!(front.picture(), Some(vec![4, 5, 6]), "line breaks inside are passed over");
+    assert!(front.song().artwork);
     assert_eq!(front.hear("not json", 1, || 11), None);
     let empty = r#"{"type":"data","diff":false,"payload":{}}"#;
     at_ms(&mut front, empty, 2);

@@ -1,3 +1,4 @@
+mod look;
 mod uninstall;
 
 pub(super) use uninstall::{PageArrival, Uninstalls};
@@ -48,7 +49,10 @@ impl FreshSettings {
                 return None;
             }
             let partner = service.provider.as_deref().and_then(|id| self.known.facts.card(id));
-            let name = partner.map_or_else(|| service.name.clone(), |card| said(&card.title, lang).to_string());
+            let name = abilities::partner_name(&service.name, partner.map(|card| said(&card.title, lang)), lang)?;
+            if partner.is_none() && !told.insert(name.to_string()) {
+                return None;
+            }
             let (word, tone) = match service.phase {
                 ServicePhase::Ready | ServicePhase::Starting => (Word::StateStarting, Tone::Info),
                 ServicePhase::Missing => (Word::PartnerNone, Tone::Dim),
@@ -57,11 +61,10 @@ impl FreshSettings {
             };
             let switch = partner.map(|partner| Switch::new(self, partner, lang));
             let start = switch.as_ref().and_then(|switch| switch.partner(self, card, service, &cx.weak_entity()));
-            let description = match (partner, &switch, &service.provider) {
-                (Some(partner), Some(switch), _) => {
+            let description = match (partner, &switch) {
+                (Some(partner), Some(switch)) => {
                     format!("{} · {} · {}", partner.plugin, Word::runtime(partner.runtime).text(lang), switch.description).into()
                 }
-                (_, _, Some(id)) => format!("{id} · {}", word.text(lang)).into(),
                 _ => word.shared(lang),
             };
             let open = partner.map(|partner| {
@@ -80,6 +83,7 @@ impl FreshSettings {
 
     pub(super) fn plugin_about(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
+            .children(self.plugin_look(card, theme, cx))
             .children(self.plugin_services(card, theme, cx))
             .children(abilities::listed(card.services.iter().map(|service| service.name.as_str()), card.runtime, theme.lang)
                 .map(|lines| headed(Word::Abilities.shared(theme.lang), lines, theme)))

@@ -109,7 +109,7 @@ impl Island {
         let mut hidden = false;
         if entry.key.starts_with("notice ") {
             self.lines.preview.as_ref()?;
-            revision = self.desk.banners().shown()?.revision;
+            revision = self.desk.banners().shown().map_or(0, |banner| banner.revision);
         } else if let Some(page) = entry.page.as_ref() {
             hidden = self.settings.layout.is_hidden(page);
             if page.is_empty() || !self.book().is_enabled(page) || (hidden && entry.lane != Lane::NeedsYou) {
@@ -253,7 +253,7 @@ impl Island {
         let page = target.page.clone();
         self.cancel_line();
         if key.starts_with("notice ") {
-            return self.press_preview(&key, window, cx);
+            return self.press_cover(&key, window, cx);
         }
         self.host.line_pressed(&key, cx);
         if let Some(page) = page {

@@ -1,6 +1,6 @@
 <div align="center">
   <a name="readme-top"></a>
-  <a href="https://fuyu.ing/"><img src="../assets/readme/island-en.svg" alt="Uma pequena ilha pendurada no topo da página, com uma pequena água-viva à esquerda e o nome Fuyu 浮屿, que de vez em quando se abre e mostra “Free · Your island up top”; embaixo, escrito à mão em letra cursiva, o endereço do site https://fuyu.ing, com uma setinha apontando para a ilha" width="540" height="100"></a>
+  <a href="https://fuyu.tix.xin/"><img src="../assets/readme/island-en.svg" alt="Uma pequena ilha pendurada no topo da página, com uma pequena água-viva à esquerda e o nome Fuyu 浮屿, que de vez em quando se abre e mostra “Free · Your island up top”; embaixo, escrito à mão em letra cursiva, o endereço do site https://fuyu.ing, com uma setinha apontando para a ilha" width="540" height="100"></a>
 
   <h1>Fuyu</h1>
 
@@ -21,7 +21,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Baixar para macOS (Apple silicon)" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Guia de instalação no Mac: cerca de 3 minutos seguindo os passos" width="114" height="22"></a>
+    <a href="https://fuyu.tix.xin/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Guia de instalação no Mac: cerca de 3 minutos seguindo os passos" width="114" height="22"></a>
   </p>
 
   <p>
@@ -63,9 +63,9 @@
   <p><sub>Traduzido do <a href="../../README.md">README em chinês simplificado</a> como estava em 2026-12-21; pode estar desatualizado. Correções de falantes nativos são bem-vindas.</sub></p>
 
   <p>
-    <a href="https://fuyu.ing/">Site</a>
+    <a href="https://fuyu.tix.xin/">Site</a>
     ·
-    <a href="https://fuyu.ing/plugins/">Loja de plugins</a>
+    <a href="https://fuyu.tix.xin/plugins/">Loja de plugins</a>
     ·
     <a href="../plugins/README.md">Criar um plugin</a>
     ·
@@ -79,7 +79,7 @@
   </p>
 </div>
 
-> **Já dá para experimentar a reescrita em Rust puro** (é instalada como Fuyu Next e convive com a versão atual; tudo vem como plugin e o mercado de plugins ainda está vazio): [download e notas](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)
+> **Já dá para experimentar a reescrita em Rust puro** (é instalada como Fuyu Next e convive com a versão atual; tudo vem como plugin e o mercado de plugins ainda está vazio): [download e notas](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.3)
 
 ## O que é isto?
 
@@ -98,37 +98,37 @@ Fuyu (浮屿, «ilhota flutuante») é uma ilha flutuante leve, sem bordas e sem
 <details open>
 <summary><b>01 · Tarefas e notas</b></summary>
 <p>As tarefas do dia, aquela em que você está focado, uma nota diária e o arquivo dos dias anteriores.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/todo-en.webp" alt="A ilha aberta com as tarefas de hoje; as concluídas aparecem riscadas embaixo" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/todo-en.webp" alt="A ilha aberta com as tarefas de hoje; as concluídas aparecem riscadas embaixo" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>02 · Música</b></summary>
 <p>Controle o que está tocando, com forma de onda de áudio e letra sincronizada.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/music-en.webp" alt="A página de música da ilha: capa, letra sincronizada, barra de progresso e controles de reprodução" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/music-en.webp" alt="A página de música da ilha: capa, letra sincronizada, barra de progresso e controles de reprodução" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>03 · Mensagens</b></summary>
 <p>Mensagens novas de Telegram, Discord, WhatsApp, QQ, WeChat, WeCom, TIM, Feishu e DingTalk aparecem na ilha e abrem o app com um clique; além de várias contas de e-mail; você pode ler e responder e-mails direto na ilha.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/messages-en.webp" alt="Mensagens novas descendo da ilha: um e-mail, uma mensagem do WeChat e uma do QQ" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/messages-en.webp" alt="Mensagens novas descendo da ilha: um e-mail, uma mensagem do WeChat e uma do QQ" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>04 · Área de transferência e bandeja de arquivos</b></summary>
 <p>Histórico da área de transferência com texto e imagens; solte arquivos na ilha e depois arraste-os para outro app.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/clipboard-en.webp" alt="O histórico da área de transferência na ilha: um comando, um link, um texto e uma imagem, cada um com o app de onde veio" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/clipboard-en.webp" alt="O histórico da área de transferência na ilha: um comando, um link, um texto e uma imagem, cada um com o app de onde veio" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>05 · Tradução rápida</b></summary>
 <p>Abre com um atalho de teclado e aceita vários serviços de tradução baseados em LLM.</p>
-<p><a href="https://fuyu.ing/#day"><img src="../assets/readme/translate-en.webp" alt="A página de tradução da ilha: o texto original à esquerda e a tradução à direita" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#day"><img src="../assets/readme/translate-en.webp" alt="A página de tradução da ilha: o texto original à esquerda e a tradução à direita" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>06 · Agentes de IA</b></summary>
 <p>Compatível com 21 agentes de IA como Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code e Copilot CLI: veja o status e o uso das sessões na ilha, aprove pedidos direto na ilha, pule para a janela com um clique, monitore hosts SSH e, longe do computador, continue acompanhando e aprovando pelo app do Fuyu para celular (veja o item 12 abaixo) ou receba alertas no Telegram, Discord, Feishu ou Bark.</p>
-<p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Um pedido de aprovação do Claude Code na ilha: o comando que ele quer executar e os botões Recusar e Permitir" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/#agent"><img src="../assets/readme/agents-en.webp" alt="Um pedido de aprovação do Claude Code na ilha: o comando que ele quer executar e os botões Recusar e Permitir" width="800" height="450"></a></p>
 </details>
 
 <details>
@@ -180,7 +180,7 @@ Como foi medido e os dados completos: [idle-usage.md](../investigations/performa
 1. **Baixe e instale**: baixe o instalador em [Releases](https://github.com/TixXin/fuyu/releases/latest).
    - **Windows**: instale pela [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (assinado e atualizado pela loja, ou via `winget install --id 9NBVDB94KX37 --source msstore`) ou baixe o `_x64-setup.exe`. Os instaladores avulsos ainda não têm assinatura de código; se o SmartScreen mostrar um aviso, escolha «Mais informações → Executar assim mesmo».
    - **Windows, portátil**: prefere não instalar? Baixe o `_x64-portable.zip`, descompacte num lugar onde você possa gravar (outro disco, um pendrive) e dê dois cliques em `fuyu.exe`; os dados ficam na pasta `data` ao lado. A versão portátil não se atualiza sozinha; veja a seção «便携模式» (modo portátil) de [data-home.md](../features/data-home.md) (em chinês).
-   - **macOS**: requer macOS 15 ou posterior (Apple silicon). Baixe o `_aarch64.dmg` e arraste o Fuyu para Aplicativos; as versões são assinadas com Apple Developer ID e notarizadas, então na primeira vez basta clicar em «Abrir». Você também pode instalar pelo tap oficial do Homebrew ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. O passo a passo está no [guia de instalação no Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: requer macOS 15 ou posterior (Apple silicon). Baixe o `_aarch64.dmg` e arraste o Fuyu para Aplicativos; as versões são assinadas com Apple Developer ID e notarizadas, então na primeira vez basta clicar em «Abrir». Você também pode instalar pelo tap oficial do Homebrew ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. O passo a passo está no [guia de instalação no Mac](https://fuyu.tix.xin/#mac-install).
    - **App para celular** (opcional): no iPhone, instale pela [App Store](https://apps.apple.com/app/id6848802657); no Android, baixe o APK na [página da versão do app](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0) e permita instalar apps desconhecidos quando o Android pedir. Depois instale o plugin «Phone remote» em Configurações → Loja de plugins no computador e escaneie o código com o celular.
 2. **Abra a ilha**: passe o ponteiro sobre a ilha no topo da tela para abri-la; o botão de engrenagem ou o ícone na bandeja do sistema (no Mac, o ícone na barra de menus) abre as Configurações. No Mac, o guia de boas-vindas ajuda você a ativar as permissões do sistema necessárias.
 3. **Documentação dos recursos**: como configurar e-mail, tradução, agentes de IA, sincronização e mais está no guia de cada um: [e-mail](../features/mail.md), [agentes de IA](../features/agent-status-hooks.md), [área de transferência](../features/clipboard.md), [música e letras](../features/music-and-lyrics.md), [capturas e gravação de tela](../features/screenshot.md), [sincronização entre dispositivos](../features/sync.md), [avisos do sistema](../features/system-alerts.md), [entrada por voz](../features/voice-input.md) e [alertas no celular](../features/cc-connect.md) (em chinês).
@@ -196,7 +196,7 @@ Se falta algo na ilha, você mesmo pode adicionar. Os plugins são escritos em T
 npm create fuyu-plugin@latest
 ```
 
-- **Instale um pronto**: em Configurações → Loja de plugins na ilha, ou dê antes uma olhada na [loja de plugins do site](https://fuyu.ing/plugins/).
+- **Instale um pronto**: em Configurações → Loja de plugins na ilha, ou dê antes uma olhada na [loja de plugins do site](https://fuyu.tix.xin/plugins/).
 - **Crie o seu**: gere um projeto com o comando acima e rode `npm run dev` dentro dele para carregá-lo na ilha em execução e reconstruí-lo a cada mudança; a [documentação de plugins](../plugins/README.md) e a [linha de comando](../plugins/cli.md) cobrem o resto (em chinês).
 - **Compartilhe**: entregue um commit à [loja de plugins](https://github.com/TixXin/fuyu-plugins), que o constrói a partir do código-fonte e revisa cada versão antes de publicá-la; ou empacote um arquivo `.fuyu` e envie você mesmo. Os passos estão em [publicar](../plugins/publish.md) (em chinês).
 

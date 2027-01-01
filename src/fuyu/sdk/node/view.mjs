@@ -5,9 +5,16 @@ import { encode, error, json, size, stringifyWire } from './codec.mjs'
 export const page = (id = 'main') => ({ point: points.IslandPage, id })
 export const surface = (point, id, instance) => instance == null ? { point, id } : { point, id, instance }
 export const action = value => stringifyWire(json(value, false))
+const shade = value => {
+  const digits = typeof value === 'string' ? /^#?([0-9a-f]{6})$/i.exec(value)?.[1] : undefined
+  if (digits) return Number.parseInt(digits, 16)
+  if (Number.isInteger(value) && value >= 0 && value <= 0xffffff) return value
+  throw TypeError('Write a color as #rrggbb')
+}
 export const view = {
   ...Object.fromEntries(Object.entries(nodes).map(([name, key]) => [name, props => ({ [key]: props })])),
   action,
+  color: (light, dark) => dark == null ? { light: shade(light) } : { light: shade(light), dark: shade(dark) },
   qr: (text, name, props) => ({ image: { ...props, name, asset: 'qr:' + text, fit: 'contain', ratio: 1, radius: 'small' } }),
   column: (children, props) => ({ stack: { ...props, children } }),
   row: (children, props) => ({ stack: { ...props, across: true, children } }),
@@ -78,7 +85,7 @@ function check(value, rows) {
     if (selectable || r.on || r.on_double || r.children?.length || r.inside?.length) {
       required(r.title.some(s => s.text.trim()), 'Unnamed row')
     }
-    for (const child of [r.lead, ...(r.meta ?? []), r.extra, ...(r.trail ?? []), ...(r.children ?? []), ...(r.inside ?? [])]) {
+    for (const child of [r.lead, ...(r.meta ?? []), r.extra, ...(r.trail ?? []), ...(r.below ?? []), ...(r.children ?? []), ...(r.inside ?? [])]) {
       walk(child, depth + 1, true)
     }
     r.buttons?.forEach(button)
@@ -154,6 +161,7 @@ function check(value, rows) {
       case 'list':
         required(p.total <= 100000, 'Too many rows')
         columns(p.cells?.columns)
+        required((p.ratios?.length ?? 0) <= 5000 && (p.cells?.look !== 'waterfall' || p.total <= 5000 && !p.groups?.length), 'Invalid waterfall')
         required(!p.groups?.some(g => !g.title.trim()), 'Unnamed list group')
         unique(p.groups)
         unique(p.rows)

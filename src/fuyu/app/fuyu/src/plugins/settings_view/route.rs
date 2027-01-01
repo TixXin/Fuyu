@@ -70,7 +70,7 @@ impl Bridge {
                 });
                 return Some(msg);
             }
-            Msg::Told { source, event, .. } if self.is_card_page(source) => {
+            Msg::Told { source, event, .. } | Msg::Pressed { source, event, .. } if self.is_card_page(source) => {
                 cx.update(|cx| self.card_told(source, event, cx));
             }
             Msg::Told { at, source, version, event } if at.surface.point == Point::Settings => {

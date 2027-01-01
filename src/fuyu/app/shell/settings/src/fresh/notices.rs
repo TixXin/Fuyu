@@ -18,12 +18,12 @@ use app_kit::{
     form::{Control, Field, FormEvent, Section, Value},
     input::Limits,
 };
-use app_shell_core::arbiter::notices::{Mode, Notices};
+use app_shell_core::{arbiter::{form::Preset, notices::{Mode, Notices}}, bar::closed::ClosedBar};
 use gpui::{Context, SharedString, Window};
 
-pub(super) use self::setting::{BELL, MODE, PAUSED, SECONDS, SOURCE};
+pub(super) use self::setting::{BELL, BRIEF, EDGE, FORM, MERGES, MISSED, MODE, PAUSED, PRESET, SECONDS, SOURCE, TIDE, WAITS};
 use self::receipt::{Issue, Outcome};
-use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
+use self::setting::{FOLLOWS, PRESETS, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::{FreshSettings, pages};
 use crate::{NoticeReceipt, NoticeSaveError, NoticeSeconds, NoticeSnapshot, NoticeSourceState, NoticeValue,
     Offer, Source, Word};
@@ -36,6 +36,7 @@ pub(super) struct Snapshot {
     values: Notices,
     error: Option<String>,
     sources: Vec<Offer>,
+    closed: ClosedBar,
     raw: Option<Arc<NoticeSnapshot>>,
 }
 
@@ -44,7 +45,7 @@ impl Snapshot {
         let Some(raw) = source.notice_snapshot() else { return Self::default() };
         let (values, error) = raw.notices();
         let sources = sources::available(raw.sources().unwrap_or_default().to_vec());
-        Self { values, error, sources, raw: Some(Arc::new(raw)) }
+        Self { values, error, sources, closed: source.island().0.closed, raw: Some(Arc::new(raw)) }
     }
 
     pub(super) fn index_sections(&self, lang: Lang) -> Vec<Section> {
@@ -94,7 +95,7 @@ impl Snapshot {
             return Err(reason);
         }
         let current = self.raw.as_ref().ok_or(Word::NoticeSnapshotMissing)?;
-        if let Setting::Source((plugin, id), _) = &change.target {
+        if let Setting::Source((plugin, id), _) | Setting::Form((plugin, id), _) = &change.target {
             match current.source_state(plugin, id) {
                 NoticeSourceState::Missing => return Err(Word::NoticeGone),
                 NoticeSourceState::Unknown | NoticeSourceState::NoKernel => return Err(Word::NoticeCatalogMissing),
@@ -133,7 +134,7 @@ pub(super) fn on_page(mut sections: Vec<Section>, page: &str, lang: Lang) -> Vec
     let title = Word::NoticeSources.shared(lang);
     sections.retain(|section| {
         let is_reload = section.fields.len() == 1 && section.fields[0].key == RELOAD;
-        let of_sources = section.title == title || section.fields.first().is_some_and(|field| field.key.contains(SOURCE));
+        let of_sources = section.title == title || section.fields.first().is_some_and(|field| field.key.contains(SOURCE) || field.key.contains(FORM));
         is_reload || of_sources == (page == pages::SOURCES)
     });
     for section in sections.iter_mut().filter(|section| section.title == title) {
@@ -190,7 +191,7 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
         fields: vec![select(
             MODE,
             Word::NoticeMode.shared(lang),
-            MODES.into_iter().map(mode_option).map(option).collect(),
+            Mode::ALL.into_iter().filter(|mode| mode.suits_everything()).map(mode_option).map(option).collect(),
             mode_option(values.mode).0,
             mode_option(defaults.mode).0,
         )],
@@ -215,6 +216,37 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
         style.fields.push(seconds);
     }
 
+    style.fields.push(Field::new(WAITS, Word::NoticeWaits.shared(lang), Control::Toggle(values.waits))
+        .default(Value::Flag(defaults.waits))
+        .help(Word::NoticeWaitsHint.shared(lang)));
+    style.fields.push(Field::new(MISSED, Word::NoticeMissed.shared(lang), Control::Toggle(values.missed))
+        .default(Value::Flag(defaults.missed))
+        .help(Word::NoticeMissedHint.shared(lang)));
+    style.fields.push(Field::new(MERGES, Word::NoticeMerges.shared(lang), Control::Toggle(values.merges))
+        .default(Value::Flag(defaults.merges))
+        .help(Word::NoticeMergesHint.shared(lang)));
+    style.fields.push(Field::new(BRIEF, Word::NoticeBrief.shared(lang), Control::Toggle(values.brief))
+        .default(Value::Flag(defaults.brief))
+        .help(Word::NoticeBriefHint.shared(lang)));
+    style.fields.push(Field::new(TIDE, Word::NoticeTide.shared(lang), Control::Toggle(values.tide))
+        .default(Value::Flag(defaults.tide))
+        .help(Word::NoticeTideHint.shared(lang)));
+    style.fields.push(Field::new(EDGE, Word::NoticeEdge.shared(lang), Control::Toggle(values.edge))
+        .default(Value::Flag(defaults.edge))
+        .help(Word::NoticeEdgeHint.shared(lang)));
+    let worn = Preset::of(&snapshot.closed, values);
+    let preset = Field::new(PRESET, Word::NoticePreset.shared(lang), Control::Choice {
+        options: PRESETS.into_iter().map(|(_, id, word)| option((id, word))).collect(),
+        value: PRESETS.into_iter().find(|(one, ..)| Some(*one) == worn).map_or("", |(_, id, _)| id).into(),
+        cards: false,
+    }).help(match worn {
+        Some(Preset::Quiet) => Word::PresetQuietHint,
+        Some(Preset::Balanced) => Word::PresetBalancedHint,
+        Some(Preset::Timely) => Word::PresetTimelyHint,
+        Some(Preset::Playful) => Word::PresetPlayfulHint,
+        None => Word::PresetOwnHint,
+    }.shared(lang));
+
     let mut by_source = Section { title: Word::NoticeSources.shared(lang), ..Section::default() };
     let labels = sources::labels(&snapshot.sources, lang);
     for (offer, mut label) in snapshot.sources.iter().zip(labels) {
@@ -226,12 +258,23 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
             }
         }
         let on = enabled(values, &(plugin.to_owned(), id.to_owned()));
+        let label_of_form = label.clone();
         by_source.fields.push(select(
             format!("{SOURCE}{}", offer.key),
             label,
             STATES.into_iter().map(state_option).map(option).collect(),
             state_option(on).0,
             state_option(None).0,
+        ));
+        let form = values.route(plugin, id).mode;
+        let mut forms = vec![option((FOLLOWS, Word::NoticeDefault))];
+        forms.extend(Mode::ALL.into_iter().map(mode_option).map(option));
+        by_source.fields.push(select(
+            format!("{FORM}{}", offer.key),
+            Word::NoticeFormOf.text(lang).replace("{}", &label_of_form).into(),
+            forms,
+            form.map_or(FOLLOWS, |mode| mode_option(mode).0),
+            FOLLOWS,
         ));
     }
     if by_source.fields.is_empty() {
@@ -243,7 +286,7 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     } else if !for_index {
         by_source.hint = Word::NoticeDefaultHint.shared(lang);
     }
-    vec![Section { fields: vec![pause, bell], ..Section::default() }, style, by_source]
+    vec![Section { fields: vec![preset, pause, bell], ..Section::default() }, style, by_source]
 }
 
 #[derive(Clone)]
@@ -294,6 +337,12 @@ impl Page {
         self.revision += 1;
         self.refresh_undo(snapshot);
         let readable = snapshot.problem().is_none();
+        self.attempts.retain(|_, attempt| {
+            let replaced = attempt.result == Some(Ok(NoticeReceipt::Written(Ok(()))))
+                && snapshot.check(&attempt.change).is_ok()
+                && !attempt.change.applied(snapshot);
+            !(readable && replaced)
+        });
         for (key, attempt) in &mut self.attempts {
             if attempt.result == Some(Err(Issue::SelectionChanged))
                 && let Err(reason) = snapshot.check(&attempt.change)
@@ -360,6 +409,11 @@ impl FreshSettings {
                 self.fill(window, cx);
                 self.reload(cx);
             }
+            FormEvent::Change { key, value: Value::Text(pick) } if key == PRESET && self.rows.contains(key) => {
+                if let Some((preset, ..)) = PRESETS.into_iter().find(|(_, id, _)| pick == id) {
+                    self.wear_preset(preset, window, cx);
+                }
+            }
             FormEvent::Change { key, value } if self.rows.contains(key) => {
                 let current = &self.known.notices;
                 if let Some(from) = &current.raw && let Some(target) = Setting::from_field(key, value, current) {
@@ -370,6 +424,22 @@ impl FreshSettings {
             }
             _ => {}
         }
+    }
+
+    fn wear_preset(&mut self, preset: Preset, window: &mut Window, cx: &mut Context<Self>) {
+        self.changes += 1;
+        self.save(
+            move |source| source.wear_preset(preset),
+            |this, result, _, cx| {
+                if let Err(error) = result {
+                    log::warn!("the alert preset was not kept: {error}");
+                    this.say_note(Word::NoticePreset.shared(app_kit::Theme::of(cx).lang), Word::NoticeNotWritten, cx);
+                }
+                this.reload(cx);
+            },
+            window,
+            cx,
+        );
     }
 
     fn start_notice(
@@ -390,7 +460,7 @@ impl FreshSettings {
             self.fill(window, cx);
             return;
         }
-        if matches!(change.target, Setting::Mode(_) | Setting::Source(..)) {
+        if matches!(change.target, Setting::Mode(_) | Setting::Source(..) | Setting::Form(..)) {
             let original = change.original();
             if (original == change.target || !original.matches(&known.values)) && known.check(&change).is_ok() {
                 self.notices.focus.cancel();

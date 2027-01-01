@@ -159,6 +159,22 @@ pub fn window_of_processes(candidates: &[Candidate], processes: &[u32], hints: &
     })
 }
 
+pub fn sure_window(candidates: &[Candidate], processes: &[u32], hints: &Hints) -> Option<usize> {
+    let owned = processes.iter().find_map(|pid| {
+        let of_pid = |at: &usize| {
+            let one: &Candidate = &candidates[*at];
+            one.pid == *pid && !NOT_SESSION_HOSTS.contains(&one.app.as_str())
+        };
+        Some((0..candidates.len()).filter(of_pid).collect::<Vec<_>>()).filter(|found| !found.is_empty())
+    })?;
+    let only = |found: Vec<usize>| if let [one] = found[..] { Some(one) } else { None };
+    let matching = |at: &usize| best_window(std::slice::from_ref(&candidates[*at]), hints).is_some();
+    let named = |at: &usize| !candidates[*at].title.trim().is_empty();
+    only(owned.clone())
+        .or_else(|| only(owned.iter().copied().filter(matching).collect()))
+        .or_else(|| only(owned.into_iter().filter(named).collect()))
+}
+
 pub fn is_ambiguous_terminal(candidates: &[Candidate], index: usize, hints: &Hints) -> bool {
     let Some(chosen) = candidates.get(index).filter(|chosen| chosen.app == WINDOWS_TERMINAL) else {
         return false;

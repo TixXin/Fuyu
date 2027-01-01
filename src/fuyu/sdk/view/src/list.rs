@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Node;
-use crate::base::{Action, Size, is_default};
+use crate::base::{Action, Size, Tone, is_default};
 use crate::button::Button;
 use crate::menu::Menu;
 use crate::text::Span;
@@ -24,6 +24,16 @@ pub struct Row {
     pub extra: Option<Box<Node>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trail: Vec<Node>,
+    /// 右边第二行，在 `trail` 下面，小字。宫格里不画。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub below: Vec<Node>,
+    /// 画成一张卡：自己的底和边，和上下的行隔开。边的颜色照语气，[`Tone::Plain`] 是普通的线。
+    /// [`Tone::Dim`] 只在液态玻璃材质下画。液态玻璃下的卡是玻璃的。宫格里不画。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<Tone>,
+    /// 鼠标移上来时 `trail` 留下前几样，其余的让位给 `buttons` 和「更多」。空着时按钮盖在右边。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps: Option<u8>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buttons: Vec<Button>,
     /// 点整行。
@@ -82,6 +92,24 @@ impl Row {
 
     pub fn trail(mut self, node: impl Into<Node>) -> Self {
         self.trail.push(node.into());
+        self
+    }
+
+    /// 右边第二行，见 [`Row::below`](Row#structfield.below)。
+    pub fn below(mut self, node: impl Into<Node>) -> Self {
+        self.below.push(node.into());
+        self
+    }
+
+    /// 画成一张卡，见 [`Row::card`](Row#structfield.card)。
+    pub fn card(mut self, tone: Tone) -> Self {
+        self.card = Some(tone);
+        self
+    }
+
+    /// 移上来时右边留几样，见 [`Row::keeps`](Row#structfield.keeps)。
+    pub fn keeps(mut self, count: u8) -> Self {
+        self.keeps = Some(count);
         self
     }
 
@@ -181,6 +209,8 @@ pub enum Look {
     Picture,
     /// 图标、按键：居中的小卡片。
     Tile,
+    /// 瀑布流：同样宽，高度照 [`List::ratios`]，`lead` 铺满整格。
+    Waterfall,
     #[serde(other)]
     Unknown,
 }
@@ -279,6 +309,9 @@ pub struct List {
     /// 填了就画成一格一格。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cells: Option<Cells>,
+    /// 瀑布流里每格的宽除以高，从第 0 行数，缺的当正方形。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ratios: Vec<f32>,
     /// `total` 是 0 时显示什么。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<Node>>,
@@ -381,6 +414,14 @@ impl List {
     pub fn look(mut self, look: Look) -> Self {
         self.cells.get_or_insert_default().look = look;
         self
+    }
+
+    /// 画成瀑布流，`ratios` 是每一行图片的宽除以高，要一次给齐。
+    ///
+    /// 最多 5000 格，不能分组，也不能拖动排序。标题不画出来，只给读屏。老主程序画成普通宫格。
+    pub fn waterfall(mut self, columns: Columns, ratios: impl IntoIterator<Item = f32>) -> Self {
+        self.ratios = ratios.into_iter().collect();
+        self.grid(columns).look(Look::Waterfall)
     }
 
     /// 格子之间的间距。

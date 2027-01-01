@@ -19,7 +19,7 @@ use fuyu_api::PluginRuntime;
 use gpui::{App, AppContext, Application, AsyncApp, BgraImage, InputEvent, KeyUpEvent, QuitMode, WindowHandle, px, size};
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 
-use crate::{demo::Demo, items, sixty};
+use crate::{developing, demo::Demo, items, sixty};
 use plan::Shot;
 
 type Done<T> = Result<T, Box<dyn std::error::Error>>;
@@ -120,6 +120,15 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     if shot.page.starts_with("layout") {
         return Ok("layout".to_owned());
     }
+    if shot.page == "developer-list" {
+        return Ok("plugin-list".to_owned());
+    }
+    if shot.page.starts_with("developer") {
+        return Ok("developer".to_owned());
+    }
+    if shot.page == "family" {
+        return Ok("plugin:demo/agents".to_owned());
+    }
     if shot.page == "secrets" {
         return Ok("plugin:demo/more-10".to_owned());
     }
@@ -134,6 +143,9 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     }
     if let Some((page, _)) = opened(shot.page) {
         return Ok(page.to_owned());
+    }
+    if shot.page.starts_with("market-peek") {
+        return Ok("market".to_owned());
     }
     let runtime = match shot.page {
         "node" => PluginRuntime::Node,
@@ -170,6 +182,9 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     } else {
         Demo::new(shot.page == "layout-empty", shot.page != "node")
     };
+    if shot.page.starts_with("developer") {
+        source.developing = developing::sample(shot.page);
+    }
     if !shot.sixty && shot.page.starts_with("layout") && shot.page != "layout-empty" {
         source.places = Some(sixty::places(&source.facts().cards));
     }
@@ -182,7 +197,11 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     };
     if let Some(id) = shot.page.strip_prefix("look-") {
         let mut look = source.look().0;
-        match Material::ALL.into_iter().find(|one| one.id() == id) {
+        let on_light = id.strip_suffix("-light");
+        if on_light.is_some() {
+            look.shade = app_shell_core::settings::Shade::Light;
+        }
+        match Material::ALL.into_iter().find(|one| one.id() == on_light.unwrap_or(id)) {
             Some(material) => look.put_on(material),
             None => look.fade_like(FadePreset::Airy),
         }
@@ -271,6 +290,17 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             cx.update(|cx| home::pointer(shown, event, cx))?;
             cx.background_executor().timer(frame).await;
         }
+        for _ in 0..5 {
+            cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
+    }
+    if let Some((x, y)) = rested(shot) {
+        let position = gpui::point(px(x), px(y));
+        let event = gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position, ..Default::default() });
+        cx.update(|cx| home::pointer(shown, event, cx))?;
+        let rest = cx.update(|cx| Theme::of(cx).motion.rest);
+        cx.background_executor().timer(rest).await;
         for _ in 0..5 {
             cx.update(|cx| draw(shown, cx))?;
             cx.background_executor().timer(frame).await;
@@ -388,6 +418,15 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
         pictures.push((shot, picture));
         Done::Ok(pictures)
     })
+}
+
+fn rested(shot: Shot) -> Option<(f32, f32)> {
+    let narrow = shot.size.0 < 800;
+    match shot.page {
+        "market-peek" => Some(if narrow { (300.0, 300.0) } else { (683.0, 322.0) }),
+        "market-peek-low" => Some(if narrow { (300.0, 390.0) } else { (410.0, 645.0) }),
+        _ => None,
+    }
 }
 
 fn layout_keys(page: &str) -> Option<&'static [&'static str]> {

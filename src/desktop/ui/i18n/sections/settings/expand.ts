@@ -11,6 +11,7 @@ export type SettingsExpandText = {
   click: string;
   hover: string;
   preview: string;
+  edgePush: string;
   previewAutoExpand: string;
   previewAutoExpandHint: string;
   previewAutoExpandOff: string;
@@ -142,6 +143,7 @@ export type SettingsExpandText = {
   clickHint: string;
   hoverHint: string;
   previewHint: string;
+  edgePushHint: string;
   instant: string;
   pageKeys: string;
   pageKeysHint: string;
@@ -181,6 +183,7 @@ export const zhCN: SettingsExpandText = {
   click: "点击",
   hover: "鼠标悬停",
   preview: "悬停预览",
+  edgePush: "推屏幕边缘",
   previewAutoExpand: "预览时继续停留自动展开",
   previewAutoExpandHint: "默认关闭；开启后，鼠标继续停在预览卡上满设定时间后自动展开完整面板",
   previewAutoExpandOff: "关闭",
@@ -361,6 +364,7 @@ export const zhCN: SettingsExpandText = {
   clickHint: "点一下岛才展开",
   hoverHint: "鼠标移上去就展开，移开收起",
   previewHint: "悬停先出轻量预览卡，点击或向下滚动再展开",
+  edgePushHint: "抵住屏幕顶/底边持续推挤或轻碰两次才展开，避免误触标签栏；仍可直接点击",
   instant: "立即",
   pageKeys: "页面切换快捷键",
   pageKeysHint: "数字键切页、上一页和下一页，在「快捷键 › 岛上」里改。",
@@ -434,6 +438,7 @@ export const en: SettingsExpandText = {
   click: "Click",
   hover: "Hover",
   preview: "Hover preview",
+  edgePush: "Push screen edge",
   previewAutoExpand: "Auto-open while hovering preview",
   previewAutoExpandHint: "Off by default; when enabled, resting on the preview card expands the full panel after the chosen time",
   previewAutoExpandOff: "Off",
@@ -614,6 +619,7 @@ export const en: SettingsExpandText = {
   clickHint: "Opens only when you click the island",
   hoverHint: "Opens under the pointer, closes when it leaves",
   previewHint: "Shows a compact preview card on hover; click or scroll down to open",
+  edgePushHint: "Opens when pushed against the top or bottom screen edge or tapped twice; avoids browser tab mis-triggers",
   instant: "At once",
   pageKeys: "Page switching keys",
   pageKeysHint: "Number keys, next page and previous page are set under Shortcuts › On the island.",

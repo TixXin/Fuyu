@@ -8,6 +8,7 @@ pub(crate) use labels::{actions, for_display};
 
 use std::rc::Rc;
 
+pub(crate) use intent::answer_words;
 use intent::{Hovered, Reason, close_name};
 use layout::Layout;
 use app_kit::{
@@ -28,7 +29,7 @@ use gpui::{
 };
 
 use crate::{
-    host::{Host, Notice},
+    host::{AnswerOutcome, Host, Notice},
     island::{Island, now},
     letters::lettered,
     words::{Word, more_banners, named},
@@ -112,6 +113,10 @@ impl AnswerSlot {
         }
     }
 
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
     pub fn matches(&self, banner: &Banner, serial: u64) -> bool {
         self.serial == serial && self.revision == banner.revision
             && banner.is(&self.plugin, &self.id)
@@ -131,9 +136,14 @@ pub struct Card<'a> {
     pub is_read: bool,
     pub asking: Option<&'a Rc<AnswerSlot>>,
     pub can_open: bool,
+    pub answered: Option<Option<AnswerOutcome>>,
 }
 
 impl Card<'_> {
+    fn is_answered(&self) -> bool {
+        matches!(self.answered, Some(None | Some(AnswerOutcome::Queued | AnswerOutcome::Stale)))
+    }
+
     fn next_page(&self, theme: &Theme, icon_only: bool, cx: &mut Context<Island>) -> AnyElement {
         let banner = &self.notice.banner;
         let serial = self.scroll.serial;
@@ -304,7 +314,7 @@ impl Card<'_> {
                 let offered = AnswerSlot::new(banner, serial, index, button);
                 let action = button.action.clone();
                 let first = !one_is_primary && index == 0 && !button.danger;
-                let locked = button.disabled || (button.after_reading && !self.is_read)
+                let locked = self.is_answered() || button.disabled || (button.after_reading && !self.is_read)
                     || !self.scroll.is_ready(button, at);
                 let question = self.asking.cloned();
                 let asking = question.as_deref() == Some(&offered);
@@ -365,6 +375,8 @@ impl Card<'_> {
                 Some(detail) => detail.draw(theme),
                 None => Layout::caption("", close_label.clone(), theme),
             })
+        } else if let Some(outcome) = self.answered {
+            Some(Layout::caption("", answer_words(outcome, theme.lang).into(), theme))
         } else if let Some(detail) = preview.filter(|_| hints.iter().all(|(_, why)| why.is_shortcut())) {
             Some(detail.draw(theme))
         } else {
@@ -519,7 +531,10 @@ impl Card<'_> {
             .a11y_synthetic_children(move |tree| tree.parent_node().set_live(live))
             .w(px(self.width))
             .flex_none()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .on_scroll(cx.listener(|island, event, window, cx| {
+                cx.stop_propagation();
+                island.card_scrolled(event, window, cx);
+            }))
             .when(self.inside_panel, |made| {
                 made.px(theme.space(if layout.compact { Size::M } else { Size::L }))
                     .py(theme.space(if layout.compact { Size::Xs } else { Size::L }))

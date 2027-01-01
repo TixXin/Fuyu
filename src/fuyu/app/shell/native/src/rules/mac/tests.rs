@@ -56,7 +56,7 @@ fn notch_is_measured_from_auxiliary_top_areas_and_clears_half_points() {
 #[test]
 fn pointer_passthrough_follows_the_rounded_shape_and_shoulders_not_the_bounding_box() {
     let frame = Pixels::new(100, 0, 1200, 760);
-    let shape = Outline { left: 400.0, top: 0.0, width: 400.0, height: 40.0, bottom_radius: 20.0, shoulder: 10.0, top_radius: 0.0, exponent: 2.0 };
+    let shape = Outline { left: 400.0, top: 0.0, width: 400.0, height: 40.0, radii: [0.0, 0.0, 20.0, 20.0], flush: true, shoulder: 10.0, exponent: 2.0 };
     let ask = |at: Option<Point>, was: Option<bool>, down: bool| {
         should_ignore_pointer(true, false, Some(std::slice::from_ref(&shape)), frame, at, was, down)
     };
@@ -94,7 +94,7 @@ fn under_a_panel(shape: &Outline, at: (i32, i32), left_down: bool) -> Sight<'_> 
 
 #[test]
 fn only_a_press_that_began_on_the_island_keeps_it_catching_outside_its_shape() {
-    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, bottom_radius: 24.0, shoulder: 12.0, top_radius: 0.0, exponent: 2.0 };
+    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, radii: [0.0, 0.0, 24.0, 24.0], flush: true, shoulder: 12.0, exponent: 2.0 };
     let (on_it, beside_it) = ((700, 200), (1100, 200));
     let drag = |ours: bool| {
         let mut catch = Catch::default();
@@ -137,8 +137,8 @@ fn walk_out(shape: &Outline, (across, down): (f64, f64), step: (f64, f64)) -> bo
 
 #[test]
 fn every_way_off_the_island_is_told_even_through_a_rounded_corner() {
-    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, bottom_radius: 24.0, shoulder: 12.0, top_radius: 0.0, exponent: 2.0 };
-    let bar = Outline { left: 450.0, top: 0.0, width: 300.0, height: 38.0, bottom_radius: 19.0, shoulder: 12.0, top_radius: 0.0, exponent: 2.0 };
+    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, radii: [0.0, 0.0, 24.0, 24.0], flush: true, shoulder: 12.0, exponent: 2.0 };
+    let bar = Outline { left: 450.0, top: 0.0, width: 300.0, height: 38.0, radii: [0.0, 0.0, 19.0, 19.0], flush: true, shoulder: 12.0, exponent: 2.0 };
     for (shape, from) in [(&panel, (600.0, 300.0)), (&bar, (600.0, 10.0)), (&panel, (860.0, 420.0)), (&bar, (720.0, 10.0))] {
         for degrees in 1..180 {
             for speed in 1..=12 {
@@ -284,7 +284,7 @@ fn mac_browsers_are_the_known_ones_and_not_whatever_opens_a_link() {
 
 #[test]
 fn glass_frame_flips_with_superview_and_keeps_full_docked_bottom_radius() {
-    let docked = Outline { left: 400.0, top: 0.0, width: 320.0, height: 36.0, top_radius: 0.0, bottom_radius: 32.0, shoulder: 12.0, exponent: 2.0 };
+    let docked = Outline { left: 400.0, top: 0.0, width: 320.0, height: 36.0, flush: true, radii: [0.0, 0.0, 32.0, 32.0], shoulder: 12.0, exponent: 2.0 };
     assert_eq!(
         glass_frame(&docked, 760.0, false),
         Some(GlassBox { x: 400.0, y: 724.0, width: 320.0, height: 36.0, radius: 32.0, all_corners: false })
@@ -294,7 +294,7 @@ fn glass_frame_flips_with_superview_and_keeps_full_docked_bottom_radius() {
         Some(GlassBox { x: 400.0, y: 0.0, width: 320.0, height: 36.0, radius: 32.0, all_corners: false })
     );
 
-    let floating = Outline { top: 10.0, top_radius: 32.0, ..docked };
+    let floating = Outline { top: 10.0, radii: [32.0; 4], flush: false, ..docked };
     assert_eq!(
         glass_frame(&floating, 760.0, false),
         Some(GlassBox { x: 400.0, y: 714.0, width: 320.0, height: 36.0, radius: 18.0, all_corners: true })
@@ -303,7 +303,7 @@ fn glass_frame_flips_with_superview_and_keeps_full_docked_bottom_radius() {
     assert_eq!(glass_frame(&Outline { width: f32::NAN, ..docked }, 760.0, false), None);
     assert_eq!(glass_frame(&Outline { left: f32::INFINITY, ..docked }, 760.0, false), None);
     assert_eq!(
-        glass_frame(&Outline { bottom_radius: f32::NAN, top_radius: f32::NAN, ..docked }, f64::NAN, false),
+        glass_frame(&Outline { radii: [f32::NAN; 4], ..docked }, f64::NAN, false),
         Some(GlassBox { x: 400.0, y: 0.0, width: 320.0, height: 36.0, radius: 0.0, all_corners: false })
     );
 }

@@ -43,11 +43,15 @@ fn the_sidebar_hides_and_a_hidden_one_opens_on_the_side_it_moves_to(cx: &mut Tes
 fn a_shortcut_in_the_sidebar_works_once_while_it_changes_sides(cx: &mut TestAppContext) {
     let log = Log::default();
     let heard = log.clone();
+    let painted = Log::default();
+    let painting = painted.clone();
     let sides = cx.update(|cx| cx.new(|cx| Sides::new(true, false, cx)));
     let given = sides.clone();
     let cx = show(cx, move |_, _| {
         let heard = heard.clone();
+        let painting = painting.clone();
         SideShell::new(&given, Ground::SoftDark).sidebar("页面", move |on_right, _, _| {
+            painting.add(on_right);
             let heard = heard.clone();
             Button::undo("undo", "撤销", "Ctrl+Z").on_press(move |_, _| heard.add(on_right))
         })
@@ -58,9 +62,10 @@ fn a_shortcut_in_the_sidebar_works_once_while_it_changes_sides(cx: &mut TestAppC
     for on_right in [true, false] {
         cx.update(|_, cx| sides.update(cx, |sides, cx| sides.put(on_right, cx)));
         cx.wait(40);
+        painted.take();
         cx.redraw();
-        let (left, right) = cx.update(|window, cx| sides.read(cx).shown(window, cx));
-        assert!(left > 0.0 && right > 0.0, "{left} {right}");
+        let drawn = painted.take();
+        assert!(drawn.contains(&false) && drawn.contains(&true), "{drawn:?}");
         cx.keys("secondary-z");
         assert_eq!(log.take(), [on_right]);
         cx.wait(1000);

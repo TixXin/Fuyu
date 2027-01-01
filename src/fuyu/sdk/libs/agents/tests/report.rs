@@ -12,6 +12,10 @@ impl Harness for Demo {
     const TEXT: Texts = Texts::NONE;
     const APPROVES: bool = false;
 
+    fn name(_: &str) -> &'static str {
+        "Demo"
+    }
+
     fn path(_: &str, _: &str, _: &str) -> String {
         String::new()
     }
@@ -98,6 +102,10 @@ impl Harness for OwnDemo {
     const TEXT: Texts = Texts { zh: OWN_WORDS, en: OWN_WORDS };
     const OWN_ANSWERS: bool = true;
 
+    fn name(_: &str) -> &'static str {
+        "OwnDemo"
+    }
+
     fn path(_: &str, _: &str, _: &str) -> String {
         String::new()
     }
@@ -120,7 +128,7 @@ fn own_answers_allow_from_phone_uses_relay_allow_and_respects_phone_body_limit()
     use std::sync::Arc;
     use fuyu_contracts_agents::{
         approvals::{Approval, Decide, Verdict},
-        harness::Answered,
+        harness::{Answered, Rules},
     };
     use fuyu_system_data::fs::{FakeFs, FsV1};
     use fuyu_system_legacy::{FakeLegacy, LegacyV1};
@@ -134,6 +142,7 @@ fn own_answers_allow_from_phone_uses_relay_allow_and_respects_phone_body_limit()
         .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .start();
 
+    assert_eq!(host.emit(HarnessV1::rules(), &Rules::new(true)), 1);
     let ask = |host: &mut Fake<Desk<OwnDemo>>, id: &str, agent: &str, body: String| {
         let asked = Asked::new()
             .with_id(id.to_owned())
@@ -181,6 +190,7 @@ fn own_answers_allow_from_phone_uses_relay_allow_and_respects_phone_body_limit()
 #[test]
 fn out_of_order_approval_snapshots_resend_latest_empty_list() {
     use std::sync::Arc;
+    use fuyu_contracts_agents::harness::Rules;
     use fuyu_system_data::fs::{FakeFs, FsV1};
     use fuyu_system_legacy::{FakeLegacy, LegacyV1};
     use fuyu_system_relay::{Asked, FakeRelay, Gone, RelayV1};
@@ -191,6 +201,7 @@ fn out_of_order_approval_snapshots_resend_latest_empty_list() {
         .serve::<FsV1>(Arc::new(FakeFs::default()))
         .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .start();
+    assert_eq!(host.emit(HarnessV1::rules(), &Rules::new(true)), 1);
     let initial: Vec<u64> = host.calls().iter().filter(|c| c.method == "approvals").map(|c| c.id).collect();
     for id in initial {
         host.reply(id, &());

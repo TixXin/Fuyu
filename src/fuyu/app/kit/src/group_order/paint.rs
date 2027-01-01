@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px};
 
-use crate::{
+use crate::{reach::Reached, 
     Lang, Radius, Size, Theme, Tone, Word,
     control::{Cut, Edged, FADED, Lettered, Ring, Tip, by_keyboard},
     icon::Icon,
@@ -76,7 +76,7 @@ impl GroupOrder {
         let focused = here && by_keyboard(&self.handle, window) && self.drag.is_none();
         let colors = theme.colors;
         div().id("empty").role(Role::ListItem).aria_label(format!("{} · {label}", column.title))
-            .when(here, |made| made.aria_active_descendant())
+            .when(here && self.handle.is_focused(window), |made| made.aria_active_descendant())
             .relative().w_full().flex_none().flex().items_center().justify_center().gap(theme.space(Size::S))
             .h(theme.control_height(Size::Xl)).rounded(theme.radius(Radius::Medium))
             .ring_when(focused, theme).bg(colors.sunken).edged(colors.edge)
@@ -154,7 +154,7 @@ impl GroupOrder {
                 let id = id.clone();
                 made.cursor_pointer()
                     .hover(move |style| style.bg(colors.press).edged(colors.edge_over).text_color(colors.text))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_activate(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.open_menu(id.clone(), lang, window, cx);
                     }))
@@ -164,7 +164,7 @@ impl GroupOrder {
         let fade = lifted || (disabled && !theme.contrast);
         div().id(SharedString::from(format!("row-{id}"))).role(Role::ListItem)
             .aria_label(where_now).aria_position_in_set(position).aria_size_of_set(column.count).aria_disabled(disabled)
-            .when(here, |made| made.aria_active_descendant())
+            .when(here && self.handle.is_focused(window), |made| made.aria_active_descendant())
             .relative().min_w_0().w_full().flex_none().flex().items_center().gap(theme.space(Size::Xs))
             .h(height).px(theme.space(Size::Xs)).rounded(theme.radius(Radius::Medium))
             .ring_when(focused, theme)

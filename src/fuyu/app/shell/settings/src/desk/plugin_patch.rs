@@ -94,6 +94,7 @@ impl Desk {
                 waiting_cards,
                 shop,
                 updates,
+                developing: self.developer_tools().read(&[]),
                 ..Facts::default()
             };
         };
@@ -101,7 +102,11 @@ impl Desk {
         self.art.keep(&plugins);
         let entries = read(&kernel, &plugins);
         let settings = store::settings_pages(&entries);
+        let picked = |part| self.kept.get(part).ok().flatten().unwrap_or_default();
+        let picks = super::Picks { plain: picked(super::PLAIN_PLUGINS), paged: picked(super::PAGE_PLUGINS) };
+        let on = plugins.iter().filter(|plugin| !matches!(plugin.status, Status::Off { .. })).map(|plugin| Arc::clone(&plugin.id)).collect();
         Facts {
+            developing: self.developer_tools().read(&plugins),
             entries,
             deputy: store::deputy(&kernel, &plugins),
             hooks: store::hooks(&kernel, &plugins),
@@ -118,7 +123,7 @@ impl Desk {
                 .into_iter()
                 .map(|plugin| {
                     let listed = settings.contains(plugin.id.as_ref());
-                    card(&kernel, &self.art, plugin, listed)
+                    card(&kernel, &self.art, plugin, listed, &on, &picks)
                 })
                 .collect(),
             fonts: Vec::new(),

@@ -368,6 +368,7 @@ impl Arrival {
             Welcome::Fresh { tour: None } => {
                 card.title = text("欢迎使用浮屿", "Welcome to Fuyu");
                 line("插件市场刚开张，插件会陆续上架。", "The plugin market has just opened. Plugins will arrive over time.");
+                line("现在是早期版本，想要全部功能请先留着原来的浮屿。", "This is an early version. Keep the original Fuyu for everything it does today.");
                 card.button(Action::Tour, text("看看用法", "Take a tour"));
                 card.button(Action::Market, market);
                 card.button(Action::File, file);
@@ -487,6 +488,7 @@ impl Arrival {
                         card.icon = Some(("grid-2x2-plus", Tone::Accent));
                         card.title = text("给浮屿装几个插件", "Add plugins to Fuyu");
                         line("功能以插件形式按需安装。市场上架后就能装。", "Features come as plugins. Install them as they reach the market.");
+                        line("现在还很早，原来的浮屿可以先留着一起用。", "It is still early. Keep the original Fuyu alongside for now.");
                         card.button(Action::Market, market);
                         if !self.chosen {
                             card.button(Action::Guide, guide);

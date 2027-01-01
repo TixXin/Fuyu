@@ -1,5 +1,7 @@
 # Cursor
 
+是「AI 会话」（`@fuyu/agents`）的子插件：会话清单、审批卡、提醒和「接上」「断开」按钮都在那里，这里只管接入。它关着时本插件不启动。
+
 在岛上看 Cursor 里代理会话的状态。页面和提醒开关与 Claude Code 插件同一套（`sdk/libs/agents`），这里只写不一样的地方。
 
 - 只报状态，没有审批卡。
@@ -8,6 +10,6 @@
 
 ## 钩子
 
-只有点「安装钩子」才写 `hooks.json`（在设置里的文件夹或 `~/.cursor` 下）。事件见 `src/lib.rs` 的 `WANTED`，命令用 `relay/v1` 给的那一条。Cursor 的事件名在 `translated` 里换成共用部分认得的名字。
+只有点「接上」才写 `hooks.json`（在设置里的文件夹或 `~/.cursor` 下）。事件见 `src/lib.rs` 的 `WANTED`，命令用 `relay/v1` 给的那一条。Cursor 的事件名在 `translated` 里换成共用部分认得的名字。
 
-旧版浮屿的钩子在时按钮是「接管」：换掉它的条目（含早先残留的审批钩子），原文件另存为 `hooks.json.before-fuyu-next`。点「移除钩子」、停用或卸载插件时放回。
+旧版浮屿的钩子在时按钮是「接管」：换掉它的条目（含早先残留的审批钩子），原文件另存为 `hooks.json.before-fuyu-next`。点「断开」、停用或卸载插件时放回。

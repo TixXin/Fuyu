@@ -35,6 +35,7 @@ mod input;
 mod list;
 mod look;
 mod menu;
+mod motion;
 mod popover;
 mod preview;
 mod slot;
@@ -49,13 +50,13 @@ mod toast;
 mod viewer;
 mod waveform;
 
-pub use base::{Action, Opt, Size, Tone};
+pub use base::{Action, Color, Opt, Size, Tone};
 pub use button::{Button, ButtonStyle, button};
 pub use calendar::{Calendar, DayMark, DayNote, WeekStart, calendar, day_note};
-pub use canvas::{CANVAS_OPS, CANVAS_POINTS, CANVAS_SIDE, Canvas, CanvasMove, CanvasOp, CanvasPhase, CanvasPoint, canvas};
+pub use canvas::{CANVAS_OPS, CANVAS_POINTS, CANVAS_SIDE, Canvas, CanvasMove, CanvasOp, CanvasPart, CanvasPhase, CanvasPoint, CanvasTint, canvas};
 pub use chart::{Chart, ChartKind, RefLine, Series, chart, ref_line, series};
 pub use chat::{Chat, ChatAppend, ChatBlock, ChatTurn, chat};
-pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, MENU_LIMIT, NODE_LIMIT, ROWS_PER_ASK, TABLE_LIMIT, check, check_rows};
+pub use check::{Broken, BYTE_LIMIT, DEPTH_LIMIT, LIST_LIMIT, MENU_LIMIT, NODE_LIMIT, ROWS_PER_ASK, TABLE_LIMIT, WATERFALL_LIMIT, check, check_rows};
 pub use code::{Code, Diff, DiffRow, Markdown, code, diff, diff_rows, markdown};
 pub use control::{Choice, Runs, Select, Slider, Tab, Tabs, Toggle, choice, select, slider, tabs, toggle};
 pub use data::{Amount, Delta, Figure, Metric, Progress, ProgressStyle, metric, progress};
@@ -65,11 +66,12 @@ pub use input::{Input, InputKind, SendWhen, input};
 pub use list::{Cells, Columns, Group, List, Look, Moved, Row, Rows, Selection, list, row_item};
 pub use look::{Badge, BadgeKind, Empty, EmptyKind, Icon, IconSource, badge, empty, icon};
 pub use menu::{Menu, MenuGroup, MenuItem, menu, menu_item};
+pub use motion::{Curve, MOTION_MILLIS, MOTION_WAIT, Motion, Pose, Pulse};
 pub use popover::{OpenOn, Popover, popover};
 pub use preview::{Preview, preview};
 pub use slot::{Banner, Hover, Level, Line, Side, Sung, Trail};
 pub use sprite::{Sprite, SpriteFrame, sprite};
-pub use stack::{Align, Fill, Stack, column, row};
+pub use stack::{Align, Backdrop, Colors, Fill, Stack, column, row};
 pub use table::{ColumnSide, ColumnWidth, Resized, Sort, Table, TableCell, TableColumn, TableRow, table, table_cell, table_column, table_row};
 pub use text::{Clock, Span, Text, TimeText, text, time_text};
 pub use textarea::{Textarea, textarea};
@@ -80,6 +82,9 @@ pub use viewer::{Overlay, Viewer, viewer};
 pub use waveform::{Sound, WaveStyle, Waveform, waveform};
 
 use serde::{Deserialize, Serialize};
+
+/// 主程序启动插件时公布的界面特性。节点名之外，后来加的字段在这里报名。老主程序不认识的字段会忽略。
+pub const FEATURES: &[&str] = &["color", "colors", "backdrop", "motion", "canvas-parts", "waterfall"];
 
 /// 界面树上的一个节点。
 macro_rules! nodes {

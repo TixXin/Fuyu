@@ -30,6 +30,10 @@ pub fn ask(title: &str, text: &str, _: Lang) -> bool {
     show(title, text, MB_YESNO) == IDYES
 }
 
+pub fn ask_overwrite(title: &str, text: &str, _: Lang) -> bool {
+    show(title, text, MB_YESNO | MB_DEFBUTTON2) == IDYES
+}
+
 unsafe extern "system" fn answer_no(window: HWND, _: LPARAM) -> BOOL {
     let mut class = [0u16; 16];
     let length = unsafe { GetClassNameW(window, &mut class) };

@@ -6,6 +6,8 @@ mod dim;
 mod drag;
 mod escape;
 mod files;
+mod forms;
+mod glance;
 mod gestures;
 mod header;
 mod hover;
@@ -21,13 +23,16 @@ mod pages;
 mod peek;
 mod popup;
 mod said;
+mod size_menu;
 mod stage;
 mod sung;
 mod timing;
 mod toasts;
+mod trail_press;
 mod tuck;
 mod walk;
 
+use std::ops::ControlFlow;
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -90,12 +95,17 @@ pub struct Told {
     pub takers: RefCell<Vec<&'static str>>,
     pub pulled: carry::Pulled,
     pub takes_escape: Cell<bool>,
+    pub idle_ms: Cell<Option<f64>>,
+    pub locked: Cell<bool>,
+    pub glances: RefCell<Vec<Option<usize>>>,
+    pub refused_trail: Cell<Option<bool>>,
     pub escapes: RefCell<Vec<SharedString>>,
     pub kept: Cell<Option<Position>>,
     pub visits_ended: Cell<u32>,
     pub positions: RefCell<Vec<Option<Position>>>,
     pub sizes: RefCell<Vec<crate::SizeChange>>,
     pub menus: RefCell<Vec<Vec<app_shell_native::Row>>>,
+    pub board: RefCell<Option<Entity<crate::board::Board>>>,
     search: RefCell<Option<Entity<Input>>>,
     answer: RefCell<Option<Entity<Input>>>,
     shelf: RefCell<Option<Entity<List>>>,
@@ -103,6 +113,23 @@ pub struct Told {
 }
 
 impl Host for Told {
+    fn input_idle_ms(&self) -> Option<f64> {
+        self.idle_ms.get()
+    }
+
+    fn is_screen_locked(&self) -> bool {
+        self.locked.get()
+    }
+
+    fn glance_page(&self, page: usize, _: gpui::Size<f32>, _: &mut Window, _: &mut App) -> AnyElement {
+        let name = SharedString::from(format!("own page {page}"));
+        div().id("own-page").role(Role::Group).aria_label(name).size_full().into_any_element()
+    }
+
+    fn glance_seen(&self, page: Option<usize>, _: &mut App) {
+        self.glances.borrow_mut().push(page);
+    }
+
     fn utc_offset_minutes(&self) -> i32 {
         480
     }
@@ -114,6 +141,11 @@ impl Host for Told {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
+        if page.key == "board"
+            && let Some(board) = self.board.borrow().clone()
+        {
+            return board.into_any_element();
+        }
         if page.key == "box" {
             let made = || {
                 let spec = InputSpec {
@@ -232,6 +264,15 @@ impl Host for Told {
         self.line_over.borrow_mut().push((key.clone(), revision));
     }
 
+    fn submit_trail(&self, _: &crate::TrailTarget, _: &mut App) -> crate::TrailSubmission {
+        let refused = crate::AnswerOutcome::NotQueued;
+        match self.refused_trail.get() {
+            Some(true) => ControlFlow::Continue(Ok(Box::pin(std::future::ready(refused)))),
+            Some(false) => ControlFlow::Continue(Err(refused)),
+            None => ControlFlow::Break(crate::TrailReply::Rejected),
+        }
+    }
+
     fn told(&self, deed: Deed, _: &mut App) {
         self.deeds.borrow_mut().push(deed);
     }
@@ -339,6 +380,13 @@ pub fn notice(plugin: &str, id: &str) -> Notice {
         },
         ..Notice::default()
     }
+}
+
+pub fn question_like(plugin: &str, id: &str) -> Notice {
+    let mut made = notice(plugin, id);
+    made.banner.lane = Lane::NeedsYou;
+    made.banner.cause = app_shell_core::arbiter::attention::Cause::NeedsAnswer;
+    made
 }
 
 pub struct Bench<'a> {
@@ -455,6 +503,10 @@ impl Bench<'_> {
 
     pub fn shows(&mut self, label: &str) -> bool {
         self.nodes().iter().any(|node| node.label() == Some(label))
+    }
+
+    pub fn says(&mut self, part: &str) -> bool {
+        self.nodes().iter().any(|node| node.label().is_some_and(|label| label.contains(part)))
     }
 
     pub fn press(&mut self, label: &str) {

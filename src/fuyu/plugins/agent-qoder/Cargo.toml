@@ -28,10 +28,11 @@ fuyu-system-base.workspace = true
 id = "@fuyu/agent-qoder"
 title = { zh = "Qoder、CodeBuddy、Qwen Code", en = "Qoder, CodeBuddy, Qwen Code" }
 summary = { zh = "在岛上看 Qoder、CodeBuddy、Qwen Code 的会话、答它们的审批", en = "See Qoder, CodeBuddy and Qwen Code sessions on the island and answer their approvals" }
+part_of = "@fuyu/agents"
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["qoder", "codebuddy", "qwen", "agent", "approval", "审批", "会话"]
-uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1", "legacy/v1"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1"]
 hooks = ["qoder", "codebuddy", "qwen"]
 start_if = [
   "~/.qoder",
@@ -46,14 +47,6 @@ start_if = [
   "setting:qoderCnDir",
   "setting:codebuddyDir",
   "setting:qwenDir",
-]
-
-points = [
-  { kind = "island.page/v2", id = "sessions", title = { zh = "Qoder", en = "Qoder" } },
-  { kind = "island.collapsed/v2", id = "status", title = { zh = "Qoder 状态", en = "Qoder status" } },
-  { kind = "island.banner/v2", id = "approval", title = { zh = "审批", en = "Approvals" } },
-  { kind = "island.banner/v2", id = "approval-next", title = { zh = "下一张审批", en = "Next approval" } },
-  { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
 ]
 
 settings = [

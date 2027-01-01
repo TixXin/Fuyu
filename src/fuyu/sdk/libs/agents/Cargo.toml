@@ -1,11 +1,10 @@
 [package]
 name = "fuyu-libs-agents"
-description = "The part the plugins for AI coding agents share: sessions, cards, banners and the page"
+description = "The part the plugins for AI coding agents share: sessions, requests that wait and the hooks"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
 repository.workspace = true
-publish = false
 
 [dependencies]
 fuyu-contracts-agents.workspace = true
@@ -13,7 +12,6 @@ fuyu-libs-edits.workspace = true
 fuyu-plugin.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-data.workspace = true
-fuyu-system-desktop.workspace = true
 fuyu-system-legacy.workspace = true
 fuyu-system-relay.workspace = true
 serde.workspace = true

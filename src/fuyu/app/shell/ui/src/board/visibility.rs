@@ -36,6 +36,7 @@ pub(super) struct Selection {
     widget: String,
     size: WidgetSize,
     spot: super::Spot,
+    face: bool,
     row: usize,
     rows: Cell<Vec<Rect>>,
     painted: Cell<Option<Area>>,
@@ -152,6 +153,7 @@ impl Board {
         cx: &App,
     ) -> Option<Rc<Selection>> {
         let menu_open = self.menu().is_some_and(|menu| menu.read(cx).is_open());
+        let face = self.at.as_deref().and_then(|id| self.piece(id)).is_some_and(|piece| self.host.face_drawn(&piece, cx));
         let visibility = self.visibility.as_mut()?;
         visibility.last = None;
         if scene.float.is_some() || menu_open {
@@ -175,6 +177,7 @@ impl Board {
             widget: item.widget.clone(),
             size: item.size,
             spot: *self.spots.get(id)?,
+            face,
             row,
             rows: Cell::default(),
             painted: Cell::default(),
@@ -198,6 +201,11 @@ impl Board {
         } else {
             window.on_next_frame(move |_, _| pending.set(false));
         }
+    }
+
+    pub(super) fn face_seen(&self) -> bool {
+        let last = self.visibility.as_ref().and_then(|visibility| visibility.last.as_ref());
+        last.is_some_and(|watch| watch.face && watch.painted.get().is_some())
     }
 
     pub(super) fn selection_visible(

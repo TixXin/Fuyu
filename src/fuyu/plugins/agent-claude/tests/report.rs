@@ -2,8 +2,8 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use fuyu_contracts_agents::{Session, Status, harness::HarnessV1};
-use fuyu_system_relay::{Gone, RelayV1};
+use fuyu_contracts_agents::{Session, Status, approvals::Verdict, harness::HarnessV1};
+use fuyu_system_relay::{Gone, RelayV1, Shown};
 use serde_json::{Value, json};
 use support::{World, tool};
 
@@ -61,7 +61,7 @@ fn the_whole_list_is_handed_over_when_it_changes_or_is_asked_for() {
     assert!(puts(&world).pop().is_some_and(|(_, sessions)| sessions.is_empty()));
     world.says("UserPromptSubmit", json!({ "prompt": "做" }));
     let session = reported(&world);
-    assert_eq!((session.agent.as_str(), session.title.as_str(), session.status), ("claudeCode", "做", Status::Working));
+    assert_eq!((session.agent.as_str(), session.title.as_str(), session.status.clone()), ("claudeCode", "做", Status::Working));
     assert!(!session.listed && !session.unseen);
     let before = puts(&world).len();
     world.fake.change_settings(BTreeMap::new());
@@ -69,8 +69,7 @@ fn the_whole_list_is_handed_over_when_it_changes_or_is_asked_for() {
     assert_eq!(world.fake.emit(HarnessV1::wanted(), &()), 1);
     assert_eq!(puts(&world).len(), before + 1);
     world.says("SessionEnd", json!({}));
-    world.click("清掉已结束的");
-    assert!(puts(&world).pop().is_some_and(|(_, sessions)| sessions.is_empty()));
+    assert!(reported(&world).ended);
 }
 
 #[test]
@@ -95,24 +94,29 @@ fn a_session_says_which_notices_are_off_and_whether_a_card_is_up() {
 fn nothing_is_said_when_nobody_takes_the_list() {
     let mut world = World::new(None);
     world.says("UserPromptSubmit", json!({ "prompt": "做" }));
-    let texts = world.texts();
     for (id, _) in puts(&world) {
         world.fake.fail(id, "unavailable", "no AI sessions plugin");
     }
-    assert_eq!(world.texts(), texts);
     world.says("Stop", json!({}));
     assert_eq!(reported(&world).status, Status::Done);
 }
 
 #[test]
 fn a_session_with_a_card_is_handed_over_as_waiting_until_the_card_is_answered() {
-    for (channel, answer) in [("approval", "允许"), ("ask", "好")] {
+    for channel in ["approval", "ask"] {
         let mut world = World::new(None);
         world.says("UserPromptSubmit", json!({ "prompt": "做" }));
         asks(&mut world, "1", channel);
         waits(&world, "asked");
         noise(&mut world);
-        world.click(answer);
+        if channel == "approval" {
+            world.decide("1", Verdict::Allow);
+        } else {
+            world.relay.press(Shown::new("1".into(), "digest-1".into()));
+            world.decide_with("1", Verdict::Answers, |said| {
+                said.answers.insert("好吗？".into(), "好".into());
+            });
+        }
         assert_eq!(reported(&world).status, Status::Working, "{channel}");
     }
 }
@@ -122,9 +126,9 @@ fn a_card_that_is_given_back_or_runs_out_lets_the_hooks_say_again() {
     let mut handed = World::new(None);
     asks(&mut handed, "1", "approval");
     asks(&mut handed, "2", "approval");
-    handed.click("回终端处理");
+    handed.decide("1", Verdict::HandBack);
     noise(&mut handed);
-    handed.click("回终端处理");
+    handed.decide("2", Verdict::HandBack);
     waits(&handed, "given back");
     handed.says("PreToolUse", json!({ "tool_name": "Read", "tool_input": {} }));
     assert_eq!(reported(&handed).status, Status::Working);
@@ -135,20 +139,6 @@ fn a_card_that_is_given_back_or_runs_out_lets_the_hooks_say_again() {
     late.says("SessionEnd", json!({}));
     let ended = reported(&late);
     assert!(ended.ended && ended.status == Status::Idle, "{ended:?}");
-}
-
-#[test]
-fn answering_on_the_island_tells_the_session_list_it_was_seen() {
-    let mut world = World::new(None);
-    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
-    asks(&mut world, "1", "approval");
-    let marked = |world: &World| {
-        let calls = world.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == "seen");
-        calls.map(|call| call.body["keys"].clone()).collect::<Vec<_>>()
-    };
-    assert!(marked(&world).is_empty());
-    world.press("允许");
-    assert_eq!(marked(&world), [json!([{ "agent": "claudeCode", "id": "s" }])]);
 }
 
 #[test]
@@ -183,7 +173,6 @@ fn subagent_hooks_report_a_child_session_under_its_parent() {
         ("s", "Explore", Status::Working, false)
     );
     assert_eq!(child.detail, "Read src/lib.rs");
-    assert_eq!(world.fake.trail("status").expect("trail").text, "Claude 工作中 1");
 
     world.says("SubagentStop", json!({ "agent_id": "sub-1" }));
     let (_, list) = puts(&world).pop().expect("sessions");

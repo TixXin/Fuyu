@@ -2,12 +2,13 @@ use std::collections::BTreeMap;
 
 use fuyu_contracts_agents::{Session, Status, jump::Landed};
 use fuyu_contracts_search::source::{
-    Change, Item, Items, MAX_ITEMS, Ran, Run, STALE, SearchSourceV1, Source,
+    Change, Item, Items, MAX_ITEMS, Ran, Run, STALE, Source,
 };
 use fuyu_plugin::{Cx, Env, Failure};
 
 use crate::jump::{self, Said};
 use crate::rules::folder_name;
+use crate::services::SearchSourceV1;
 use crate::{Act, Agents, book, serve};
 
 pub const SOURCE: &str = "sessions";
@@ -77,7 +78,7 @@ fn item(env: &Env, session: &Session) -> Option<Item> {
     if id.chars().count() > ID {
         return None;
     }
-    let agent = label(&session.agent);
+    let agent = jump::agent_name(session);
     let folder = folder_name(&session.folder);
     let title = Some(jump::shown_title(session))
         .filter(|title| !title.is_empty())

@@ -1,12 +1,12 @@
 import { rmSync } from "node:fs";
-import { finishIntelBuild, finishMacBuild, startIntelBuild, startMacBuild } from "./mac-build.mjs";
+import { findIntelRun, finishIntelBuild, finishMacBuild, startIntelBuild, startMacBuild } from "./mac-build.mjs";
 import { buildWindowsRemote, windowsRemoteProblem } from "./windows-remote.mjs";
 import { finishWindowsBuild, startWindowsBuild } from "./windows-build.mjs";
 import { changedFiles, dropRun, matchingPrebuild, OUTSIDE_INSTALLER, readPrebuild, rememberBuild, reusedRuns } from "./prebuild.mjs";
 import { builtRevision, PLATFORMS, prefetchSummary, readyPrefetch, takePrefetched } from "./prefetch.mjs";
 import { releaseClock } from "./timing.mjs";
 
-export const GITHUB = { startMacBuild, finishMacBuild, startIntelBuild, finishIntelBuild, startWindowsBuild, finishWindowsBuild, readyPrefetch };
+export const GITHUB = { startMacBuild, finishMacBuild, startIntelBuild, findIntelRun, finishIntelBuild, startWindowsBuild, finishWindowsBuild, readyPrefetch };
 
 export function startBuilds({ run, fail, version, repo, options, macLocal, gh = GITHUB, paths = {} }) {
   const { withMac, macHere, local, windowsRemote, usePrebuild, withIntel } = options;
@@ -39,19 +39,18 @@ export function startBuilds({ run, fail, version, repo, options, macLocal, gh = 
       macBuild = reused.mac ? { ...reused.mac, revision: builtRevision(record, "mac") } : { ...gh.startMacBuild(run, { repo, revision, version }), revision };
       if (macBuild.problem) fail(`${macBuild.problem}\nPass --no-mac to release Windows only.`);
     }
-    if (withMac && !macHere && withIntel) {
-      intelBuild = { ...gh.startIntelBuild(run, { repo, revision: macBuild.revision, version }), revision: macBuild.revision };
-      if (intelBuild.problem) {
-        console.error(`  No Intel Mac version this time: ${intelBuild.problem}`);
-        intelBuild = null;
-      }
-    }
     if (!local) {
       windowsBuild = reused.windows ? { ...reused.windows, revision: builtRevision(record, "windows") } : { ...gh.startWindowsBuild(run, { repo, revision, version }), revision };
       if (windowsBuild.problem) fail(`${windowsBuild.problem}\nPass --local to build Windows on this machine.`);
     }
-    const started = [windowsBuild?.since && "Windows", macBuild?.since && "macOS", intelBuild?.since && "Intel macOS (experimental)"].filter(Boolean);
+    const started = [windowsBuild?.since && "Windows", macBuild?.since && "macOS"].filter(Boolean);
     if (started.length) console.log(`Started on GitHub Actions: ${started.join(" and ")} build.`);
+  }
+  if (withMac && withIntel) {
+    const revision = macBuild.revision ?? run("git", ["rev-parse", "HEAD"], { capture: true }).stdout.trim();
+    intelBuild = { ...gh.startIntelBuild(run, { repo, revision, version }), revision };
+    if (intelBuild.problem) console.error(`  The Intel Mac build did not start, it is tried again after publishing: ${intelBuild.problem}`);
+    else console.log(intelBuild.runId ? `Using the Intel Mac build that already ran or is running for this commit: https://github.com/${repo}/actions/runs/${intelBuild.runId}` : "Started on GitHub Actions: Intel macOS build.");
   }
   return { macBuild, intelBuild, windowsBuild, prebuilt, record };
 }
@@ -120,8 +119,14 @@ export async function finishBuilds(started, { run, fail, version, repo, options,
   if (macBuild && !macBuild.here && record.built?.includes("mac")) keepBuild("mac", record.mac, macAhead ? null : macDir);
 
   if (intelDir) rmSync(intelDir, { recursive: true, force: true });
-  if (!intelBuild) return { intel: false };
-  const problem = gh.finishIntelBuild(run, { repo, version, revision: intelBuild.revision, since: intelBuild.since, dir: intelDir });
-  if (problem) console.error(`\n! Releasing without the Intel Mac version: ${problem}`);
-  return { intel: !problem };
+  if (!intelBuild) return { intel: false, intelLater: false };
+  const { revision } = intelBuild;
+  const ready = gh.findIntelRun(run, { repo, revision, version });
+  if (ready?.conclusion !== "success") {
+    console.log("The Intel Mac build is not ready; publishing without waiting for it and adding it afterwards.");
+    return { intel: false, intelLater: true };
+  }
+  const problem = gh.finishIntelBuild(run, { repo, version, revision, runId: ready.databaseId, dir: intelDir });
+  if (problem) console.error(`\n! The Intel Mac version is added after publishing: ${problem}`);
+  return { intel: !problem, intelLater: Boolean(problem) };
 }

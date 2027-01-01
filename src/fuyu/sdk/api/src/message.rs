@@ -37,6 +37,9 @@ pub struct Start {
     /// 支持的节点。老主程序没报时为空，必需的控件要在清单里声明 min_fuyu。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub view_nodes: Vec<String>,
+    /// 支持的界面特性，见 fuyu_view::FEATURES。老主程序没报时为空。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub view_features: Vec<String>,
 }
 
 impl Start {
@@ -52,6 +55,7 @@ impl Start {
             data_dir: Default::default(),
             system: Default::default(),
             view_nodes: crate::view::Node::KINDS.iter().copied().map(str::to_owned).collect(),
+            view_features: crate::view::FEATURES.iter().copied().map(str::to_owned).collect(),
         }
     }
 }
@@ -66,6 +70,7 @@ crate::setters!(Start {
     with_data_dir => data_dir: String,
     with_system => system: String,
     with_view_nodes => view_nodes: Vec<String>,
+    with_view_features => view_features: Vec<String>,
 });
 
 /// 用户在某一块上做了什么。

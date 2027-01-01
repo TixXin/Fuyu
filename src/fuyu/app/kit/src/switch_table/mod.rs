@@ -8,7 +8,7 @@ use gpui::{
     Toggled, Window, div, prelude::FluentBuilder, px,
 };
 
-use crate::{
+use crate::{reach::Reached, 
     context_menu::{Menu, MenuGroup, MenuItem, MenuPicked, MenuSpec},
     control::{Cut, Edged, FADED, Lettered, Ring, Tip, even_digits, plain_key},
     empty::{Empty, EmptyKind},
@@ -50,6 +50,10 @@ pub struct SwitchTable {
 }
 
 impl EventEmitter<SwitchEvent> for SwitchTable {}
+
+fn way_width(font_scale: f32) -> f32 {
+    WAY * font_scale.max(1.0)
+}
 
 struct Drawn {
     theme: Rc<Theme>,
@@ -207,7 +211,7 @@ impl SwitchTable {
             .id(SharedString::from(format!("{id}#{column}")))
             .ring(&drawn.theme)
             .when(drawn.lively, |made| {
-                made.track_focus(&handle.tab_stop(stop)).cursor_pointer().on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                made.track_focus(&handle.tab_stop(stop)).cursor_pointer().on_activate(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     this.press(&id, column, window, cx);
                 }))
@@ -301,7 +305,7 @@ impl SwitchTable {
     fn cell(&mut self, at: usize, way: usize, drawn: &Drawn, cx: &mut Context<Self>) -> AnyElement {
         let theme = &drawn.theme;
         let line = &self.spec.rows[at];
-        let place = div().id(("cell", way)).role(Role::GridCell).w(unit(WAY)).flex_none().flex().justify_center().items_center();
+        let place = div().id(("cell", way)).role(Role::GridCell).w(unit(way_width(theme.font_scale))).flex_none().flex().justify_center().items_center();
         if line.switches(way).is_empty() {
             let label = said(&self.spec, line, way, theme.lang);
             let dash = div().w(unit(DASH)).h(unit(2.0)).rounded_full().bg(theme.colors.line_strong);
@@ -350,7 +354,7 @@ impl SwitchTable {
                 .id(("way", at))
                 .role(Role::ColumnHeader)
                 .aria_label(way.title.clone())
-                .w(unit(WAY))
+                .w(unit(way_width(theme.font_scale)))
                 .flex_none()
                 .flex()
                 .justify_center()

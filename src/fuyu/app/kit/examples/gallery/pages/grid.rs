@@ -47,12 +47,31 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     let rows = ["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−"].iter().map(|key| Row { presses: true, ..Row::new(*key, *key) }).collect();
     keys.update(cx, |grid, cx| grid.put_rows(0, rows, cx));
     let waiting = cx.new(|cx| Grid::new(GridSpec { name: say(cx, "还没到", "Waiting"), total: 3, columns: Columns::Count(3), tallest: Some(130.0), ..GridSpec::default() }, cx));
+    let shapes = [1.6, 0.7, 1.0, 0.56, 1.33, 2.2, 0.8, 1.0, 0.62, 1.78, 0.75, 1.2];
+    let fall = cx.new(|cx| Grid::new(GridSpec { name: say(cx, "照片", "Photos"), total: 12, columns: Columns::Least(100.0), look: Look::Waterfall, ratios: shapes.as_slice().into(), tallest: Some(420.0), ..GridSpec::default() }, cx));
+    let rows = shapes.iter().take(11).enumerate().map(|(at, ratio)| {
+        let (ratio, name) = (*ratio, say(cx, "照片", "Photo"));
+        let words = name.clone();
+        Row {
+            id: format!("photo-{at}").into(),
+            lead: Some(draw(move |_, _| Image::new("picture", Source::Key("desk".into()), words.clone()).ratio(ratio).into_any_element())),
+            title: vec![Span::new(name)],
+            presses: true,
+            ..Row::default()
+        }
+    }).collect();
+    fall.update(cx, |grid, cx| {
+        grid.set_ways(Ways { many: true, ..Ways::default() }, cx);
+        grid.put_rows(0, rows, cx);
+        grid.choose(vec!["photo-1".into()], cx);
+    });
     let none = cx.new(|cx| Grid::new(GridSpec { name: say(cx, "空的", "Empty"), ..GridSpec::default() }, cx));
     vec![
         state("pictures, groups, one picked", move |_, _| shots.clone()),
         state("tiles as wide as they need, digits", move |_, _| tiles.clone()),
         state("four columns", move |_, _| div().max_w(px(260.0)).child(keys.clone())),
         state("cells on their way", move |_, _| waiting.clone()),
+        state("waterfall, one picked, one on its way", move |_, _| fall.clone()),
         state("nothing", move |_, _| div().child(none.clone()).child(Text::plain("under", ""))),
     ]
 }

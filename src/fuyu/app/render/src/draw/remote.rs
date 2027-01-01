@@ -1,9 +1,10 @@
 use std::{io::Cursor, net::IpAddr, rc::Rc, sync::{Arc, OnceLock}, time::Duration};
 
 use app_kit::image::{Decoded, Frame, LoadPicture, Trouble};
+use gpui::Global;
 use image::{ImageFormat, ImageReader, Limits};
 use reqwest::{Client, Url, dns::{Addrs, Name, Resolve, Resolving}, header, redirect};
-use tokio::{runtime::Runtime, sync::Semaphore};
+use tokio::{runtime::Runtime, sync::Semaphore, task::JoinSet};
 
 const LIMIT: usize = 4 << 20;
 const SIDE: u32 = 4096;
@@ -66,9 +67,7 @@ fn add(bytes: &mut Vec<u8>, chunk: &[u8]) -> Result<(), Trouble> {
     Ok(())
 }
 
-async fn fetch(url: Url) -> Result<(ImageFormat, Vec<u8>), Trouble> {
-    let client = Client::builder().no_proxy().redirect(redirect::Policy::none()).dns_resolver(Arc::new(Names))
-        .connect_timeout(Duration::from_secs(4)).timeout(Duration::from_secs(12)).build().map_err(|_| Trouble::Missing)?;
+async fn fetch(client: Client, url: Url) -> Result<(ImageFormat, Vec<u8>), Trouble> {
     let mut reply = client.get(url).send().await.map_err(|_| Trouble::Missing)?;
     if !reply.status().is_success() {
         return Err(Trouble::Missing);
@@ -109,27 +108,42 @@ fn decode(kind: ImageFormat, bytes: Vec<u8>) -> Result<Decoded, Trouble> {
     Ok(Decoded { width, height, frames: vec![frame] })
 }
 
-struct Worker(Option<Runtime>);
+struct Worker(Option<(Runtime, Client)>);
+
+impl Worker {
+    fn start() -> Option<(Runtime, Client)> {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().ok()?;
+        let client = Client::builder().no_proxy().redirect(redirect::Policy::none()).dns_resolver(Arc::new(Names))
+            .connect_timeout(Duration::from_secs(4)).timeout(Duration::from_secs(12)).build().ok()?;
+        Some((runtime, client))
+    }
+}
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        if let Some(runtime) = self.0.take() {
+        if let Some((runtime, _)) = self.0.take() {
             runtime.shutdown_background();
         }
     }
 }
 
+#[derive(Default)]
+struct Downloads(Arc<OnceLock<Worker>>);
+
+impl Global for Downloads {}
+
 pub(crate) fn remote_loader() -> LoadPicture {
-    let worker = Arc::new(OnceLock::new());
     let slots = Arc::new(Semaphore::new(3));
     Rc::new(move |wanted, cx| {
-        let (worker, slots) = (worker.clone(), slots.clone());
+        let (worker, slots) = (cx.default_global::<Downloads>().0.clone(), slots.clone());
         cx.background_executor().spawn(async move {
             let url = address(&wanted.key)?;
             let _slot = slots.acquire().await.map_err(|_| Trouble::NoRoom)?;
-            let worker = worker.get_or_init(|| Worker(tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().ok()));
-            let runtime = worker.0.as_ref().ok_or(Trouble::NoRoom)?;
-            let (kind, bytes) = runtime.spawn(fetch(url)).await.map_err(|_| Trouble::Missing)??;
+            let worker = worker.get_or_init(|| Worker(Worker::start()));
+            let (runtime, client) = worker.0.as_ref().ok_or(Trouble::NoRoom)?;
+            let mut fetching = JoinSet::new();
+            fetching.spawn_on(fetch(client.clone(), url), runtime.handle());
+            let (kind, bytes) = fetching.join_next().await.and_then(Result::ok).ok_or(Trouble::Missing)??;
             decode(kind, bytes)
         })
     })

@@ -1,6 +1,6 @@
 # 从旧版插件迁移
 
-> **提纲。** 2026-11 之前的旧版插件（清单是 `fuyu-plugin.json`、用 `fuyu-plugin` 1.x 开发的那一套）已经随 E36.6 下线，宿主和 SDK 都从浮屿里删了。旧接口到现在的服务的对照表还没写，缺的列在[待补](#待补)。旧版的作者文档只留在 git 历史里：[删除前的最后一版](https://github.com/TixXin/fuyu/tree/82c16e4027/docs/plugins)。
+> **提纲。** 2026-11 之前的旧版插件（清单是 `fuyu-plugin.json`、用 `fuyu-plugin` 1.x 开发的那一套）已经下线，宿主和 SDK 都从浮屿里删了。旧接口到现在的服务的对照表还没写，缺的列在[待补](#待补)。旧版的作者文档只留在 git 历史里：[删除前的最后一版](https://github.com/TixXin/fuyu/tree/82c16e4027/docs/plugins)。
 
 ## 先知道的
 

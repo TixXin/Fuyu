@@ -268,6 +268,7 @@ mod tests {
         let old = home.path().join("settings.json");
         let bytes = document.to_bytes().unwrap();
         std::fs::write(&old, &bytes).unwrap();
+        std::fs::create_dir_all(places.engine()).unwrap();
         std::fs::write(places.settings(), "{}").unwrap();
         let backups = Backups::new(&places.data, &os::room);
         let name = backups.make(VERSION, Reason::Asked, None).unwrap();

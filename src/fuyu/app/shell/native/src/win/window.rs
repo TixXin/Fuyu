@@ -9,6 +9,8 @@ use super::order;
 
 pub fn in_dock(_: bool) {}
 
+pub fn give_back_canvases(_: &impl HasWindowHandle) {}
+
 fn raise(window: HWND) {
     unsafe {
         if !IsWindow(Some(window)).as_bool() {

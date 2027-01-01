@@ -1,13 +1,13 @@
 mod paint;
 
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
 use gpui::{App, Bounds, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, fill, point, prelude::FluentBuilder, px, size};
 
-use crate::{
-    Choose, Lang, Theme, Tone, control::{Ring, by_keyboard, plain_key},
+use crate::{reach::Reached, 
+    Choose, Lang, Paint, Theme, Tone, control::{Ring, by_keyboard, plain_key},
     image::{Got, Seen, Wanted, picture}, live::{now_ms, wake_in},
-    shortcut::{EditorFocus, editor_focus}, theme::{lively, unit},
+    theme::{lively, unit},
 };
 
 pub type Spot = (f32, f32);
@@ -27,6 +27,22 @@ pub enum Op {
     Restore,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tint {
+    pub ops: Range<usize>,
+    pub from: Paint,
+    pub to: Paint,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub ops: Range<usize>,
+    pub key: SharedString,
+    pub from: Spot,
+    pub to: Spot,
+    pub millis: u16,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Click,
@@ -42,6 +58,8 @@ pub struct Canvas {
     name: SharedString,
     extent: Spot,
     ops: Vec<Op>,
+    tints: Vec<Tint>,
+    parts: Vec<Part>,
     motion: Option<(SharedString, Spot, Spot, u16)>,
     hint: Option<SharedString>,
     value: Option<SharedString>,
@@ -52,11 +70,21 @@ pub struct Canvas {
 impl Canvas {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, width: u16, height: u16, ops: Vec<Op>) -> Self {
         let extent = (f32::from(width.clamp(1, 4096)), f32::from(height.clamp(1, 4096)));
-        Self { id: id.into(), name: name.into(), extent, ops, motion: None, hint: None, value: None, on_key: None, send: None }
+        Self { id: id.into(), name: name.into(), extent, ops, tints: Vec::new(), parts: Vec::new(), motion: None, hint: None, value: None, on_key: None, send: None }
     }
 
     pub fn motion(mut self, key: impl Into<SharedString>, from: Spot, to: Spot, millis: u16) -> Self {
         self.motion = Some((key.into(), from, to, millis.max(1)));
+        self
+    }
+
+    pub fn tints(mut self, tints: impl IntoIterator<Item = Tint>) -> Self {
+        self.tints = tints.into_iter().collect();
+        self
+    }
+
+    pub fn parts(mut self, parts: impl IntoIterator<Item = Part>) -> Self {
+        self.parts = parts.into_iter().collect();
         self
     }
 
@@ -83,6 +111,7 @@ impl Canvas {
 
 #[derive(Default)]
 struct Board {
+    parts: Vec<(SharedString, u64)>,
     bounds: Bounds<Pixels>,
     cursor: Option<Spot>,
     down: Option<Spot>,
@@ -128,10 +157,6 @@ impl Hand {
     }
 
     fn follow(&self, pos: Point<Pixels>, up: bool, window: &mut Window, cx: &mut App) {
-        if !window.is_window_active() {
-            self.cancel(window, cx);
-            return;
-        }
         let Some(start) = self.state.read(cx).down else { return };
         let here = local(self.state.read(cx).bounds, pos, self.extent);
         let (first, drag) = self.state.update(cx, |board, cx| {
@@ -164,17 +189,6 @@ impl Hand {
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase.capture() && event.button == MouseButton::Left {
                 upper.follow(event.position, true, window, cx);
-            }
-        });
-        window.on_key_event(move |event: &KeyDownEvent, phase, window, cx| {
-            if phase.capture()
-                && event.keystroke.key == "escape"
-                && !event.keystroke.modifiers.modified()
-                && !event.is_held
-                && editor_focus(window, cx) != EditorFocus::Composing
-                && self.cancel(window, cx)
-            {
-                cx.stop_propagation();
             }
         });
     }
@@ -224,15 +238,32 @@ impl RenderOnce for Canvas {
         }).collect();
         let now = now_ms(cx);
         let still = cx.reduce_motion() || !lively(cx);
-        let (offset, moving) = state.update(cx, |board, _| {
-            let Some((key, from, to, ms)) = self.motion else {
-                board.began = None;
-                return ((0.0, 0.0), false);
+        let share = |began: u64, ms: u16| if still { 1.0 } else { (now.saturating_sub(began) as f32 / f32::from(ms.max(1))).min(1.0) };
+        let (offset, shifts, moving) = state.update(cx, |board, _| {
+            let mut moving = false;
+            let offset = match self.motion {
+                None => {
+                    board.began = None;
+                    (0.0, 0.0)
+                }
+                Some((key, from, to, ms)) => {
+                    let began = board.began.as_ref().filter(|(old, _)| old == &key).map_or(now, |(_, at)| *at);
+                    board.began = Some((key, began));
+                    let t = share(began, ms);
+                    moving |= t < 1.0;
+                    travel(from, to, t)
+                }
             };
-            let began = board.began.as_ref().filter(|(old, _)| old == &key).map_or(now, |(_, at)| *at);
-            board.began = Some((key, began));
-            let t = if still { 1.0 } else { (now.saturating_sub(began) as f32 / f32::from(ms)).min(1.0) };
-            (travel(from, to, t), t < 1.0)
+            let started: Vec<_> = self.parts.iter().map(|part| {
+                (part.key.clone(), board.parts.iter().find(|(old, _)| *old == part.key).map_or(now, |(_, at)| *at))
+            }).collect();
+            let shifts: Vec<_> = self.parts.iter().zip(&started).map(|(part, (_, began))| {
+                let t = share(*began, part.millis);
+                moving |= t < 1.0;
+                (part.ops.clone(), travel(part.from, part.to, t))
+            }).collect();
+            board.parts = started;
+            (offset, shifts, moving)
         });
         wake_in((self.id.clone(), "slide"), moving.then_some(theme.motion.frame), window, cx);
         let (w, h) = self.extent;
@@ -246,7 +277,7 @@ impl RenderOnce for Canvas {
             move |bounds, _, cx| state.update(cx, |board, _| board.bounds = bounds),
             move |bounds, (), window, cx| {
                 let scale = f32::from(bounds.size.width) / w;
-                let sheet = paint::Sheet { bounds, scale, theme: &colors, offset };
+                let sheet = paint::Sheet { bounds, scale, theme: &colors, offset, tints: &self.tints, shifts: &shifts };
                 sheet.draw(&self.ops, &images, window, cx);
                 if let Some(hand) = listen {
                     hand.listen(window);
@@ -274,7 +305,7 @@ impl RenderOnce for Canvas {
                     .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                         window.focus(&focus, cx);
                         cx.stop_propagation();
-                        let activation_hand = down.clone();
+                        let (extent, send) = (down.extent, down.send.clone());
                         down.state.update(cx, |board, cx| {
                             board.down = Some(local(board.bounds, event.position, down.extent));
                             board.cursor = board.down;
@@ -287,9 +318,9 @@ impl RenderOnce for Canvas {
                                     let dragging = std::mem::take(&mut board.dragging);
                                     if had || dragging {
                                         board.canceled = true;
-                                        let at = board.cursor.unwrap_or((activation_hand.extent.0 / 2.0, activation_hand.extent.1 / 2.0));
+                                        let at = board.cursor.unwrap_or((extent.0 / 2.0, extent.1 / 2.0));
                                         if dragging {
-                                            let send = activation_hand.send.clone();
+                                            let send = send.clone();
                                             window.defer(cx, move |window, cx| send((Phase::Cancel, at), window, cx));
                                         }
                                         cx.notify();
@@ -299,13 +330,23 @@ impl RenderOnce for Canvas {
                         });
                     })
                     .on_key_down(move |event, window, cx| {
+                        if plain_key(event) == Some("escape") && !event.is_held && keyboard.cancel(window, cx) {
+                            cx.stop_propagation();
+                            return;
+                        }
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            keyboard.state.update(cx, |board, _| board.canceled &= board.down.is_some());
+                        }
                         if let Some(custom_key) = &custom_key && custom_key(event, window, cx) {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                keyboard.state.update(cx, |board, _| board.canceled = true);
+                            }
                             cx.stop_propagation();
                             return;
                         }
                         keyboard.key(event, window, cx);
                     })
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         let (skip, at) = hand.state.update(cx, |board, _| {
                             let canceled = std::mem::take(&mut board.canceled);

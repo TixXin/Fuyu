@@ -121,6 +121,13 @@ impl Layout {
         made
     }
 
+    pub fn within_rows(mut self, rows: usize) -> Self {
+        for item in self.items.iter_mut().filter(|item| item.size.rows() > rows) {
+            item.size = WidgetSize::M;
+        }
+        self
+    }
+
     pub fn is_full(&self) -> bool {
         self.items.len() >= ITEMS_MOST
     }

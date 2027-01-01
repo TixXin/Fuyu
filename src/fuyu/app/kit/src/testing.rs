@@ -1,10 +1,33 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::{Rc, Weak}};
 
-use gpui::{AnyElement, App, Context, Entity, Hsla, IntoElement, KeyUpEvent, Keystroke, Modifiers, Render, Role, TestAppContext, VisualTestContext, Window, accesskit, point, px, size};
+use gpui::{AnyElement, App, Context, Entity, Global, Hsla, IntoElement, KeyUpEvent, Keystroke, Modifiers, Pixels, Point, Render, Role, TestAppContext, VisualTestContext, Window, accesskit, point, px, size};
 
-use crate::{Spec, Theme, install, stage};
+use crate::{Press, Spec, Theme, install, stage};
 
 type Draw = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+type Read = dyn Fn(&mut Window, &mut App);
+
+#[derive(Default)]
+pub struct Readers(HashMap<(i32, i32), Weak<Read>>);
+
+impl Global for Readers {}
+
+impl Readers {
+    fn key(at: Point<Pixels>) -> (i32, i32) {
+        (f32::from(at.x).round() as i32, f32::from(at.y).round() as i32)
+    }
+
+    pub fn note(at: Point<Pixels>, read: Press, cx: &mut App) {
+        cx.default_global::<Self>().0.insert(Self::key(at), Rc::downgrade(&read));
+    }
+
+    fn at(at: Point<Pixels>, cx: &App) -> Option<Press> {
+        let (x, y) = Self::key(at);
+        let held = cx.try_global::<Self>()?;
+        (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy))).find_map(|near| held.0.get(&near).and_then(Weak::upgrade))
+    }
+}
 
 pub struct Shown {
     draw: Draw,
@@ -65,6 +88,7 @@ pub trait Seen {
     fn nodes(&mut self) -> Vec<accesskit::Node>;
     fn node(&mut self, role: Role, label: &str) -> Option<accesskit::Node>;
     fn press(&mut self, role: Role, label: &str);
+    fn reader_press(&mut self, role: Role, label: &str);
     fn wait(&mut self, millis: u64);
     fn keys(&mut self, keys: &'static str);
     fn edges(&mut self, role: Role, label: &str) -> Vec<Hsla>;
@@ -99,6 +123,17 @@ impl Seen for VisualTestContext {
         let scale = self.update(|window, _| f64::from(window.scale_factor()));
         let middle = point(px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32));
         self.simulate_click(middle, Modifiers::default());
+        self.run_until_parked();
+    }
+
+    fn reader_press(&mut self, role: Role, label: &str) {
+        let bounds = self.need(role, label).bounds().expect("a drawn node has bounds");
+        let scale = self.update(|window, _| f64::from(window.scale_factor()));
+        let middle = point(px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32));
+        match self.update(|_, cx| Readers::at(middle, cx)) {
+            Some(read) => self.update(|window, cx| read(window, cx)),
+            None => self.simulate_click(middle, Modifiers::default()),
+        }
         self.run_until_parked();
     }
 

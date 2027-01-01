@@ -17,7 +17,7 @@ use app_shell_core::{
     place::Position,
 };
 use app_shell_ui::{
-    CenterEntry, Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply,
+    CenterEntry, Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply, TrailSubmission,
     TrailTarget,
 };
 use app_shell_ui::{PauseReply, PauseRequest};
@@ -303,6 +303,34 @@ impl Desktop {
 }
 
 impl Host for Desktop {
+    fn input_idle_ms(&self) -> Option<f64> {
+        app_system_machine::power::idle_millis().ok().map(|idle| idle as f64)
+    }
+
+    fn is_screen_locked(&self) -> bool {
+        app_system_machine::power::is_locked().unwrap_or(false)
+    }
+
+    fn go_to_window(&self, id: u64, cx: &mut App) {
+        cx.background_executor().spawn(async move { app_system_all::go_to_window(id) }).detach();
+    }
+
+    fn glance_page(&self, page: usize, room: Size<f32>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.plugins.glance_page(page, room, window, cx)
+    }
+
+    fn glance_seen(&self, page: Option<usize>, cx: &mut App) {
+        self.plugins.glance_seen(page, cx);
+    }
+
+    fn glance_fits(&self, room: Size<f32>, cx: &mut App) {
+        self.plugins.glance_fits(room, cx);
+    }
+
+    fn arrange_glance(&self, cx: &mut App) {
+        self.plugins.arrange_glance(cx);
+    }
+
     fn read_notices_paused(&self, cx: &mut App) -> gpui::Task<Option<bool>> {
         let desk = Arc::clone(&self.notices);
         cx.background_executor().spawn(async move { pause::read(&desk) })
@@ -332,6 +360,10 @@ impl Host for Desktop {
 
     fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.page(page, size, window, cx)
+    }
+
+    fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
+        self.plugins.page_with_body(page, size, window, cx)
     }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -424,6 +456,10 @@ impl Host for Desktop {
 
     fn try_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailReply {
         self.plugins.try_trail(target, cx)
+    }
+
+    fn submit_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailSubmission {
+        self.plugins.submit_trail(target, cx)
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, cx: &mut App) {

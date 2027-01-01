@@ -39,7 +39,7 @@ enum BannerOpen {
     Host,
 }
 
-fn waits_for_answer(banner: &Banner) -> bool {
+pub(super) fn waits_for_answer(banner: &Banner) -> bool {
     banner.is_request()
         || banner.cause == Cause::NeedsAnswer
         || banner.buttons.iter().any(|button| !button.travels())
@@ -59,6 +59,29 @@ impl Island {
     }
 
     pub fn notify_user(
+        &mut self,
+        notice: Notice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
+        self.light_edge(&notice, cx);
+        if let Some(reply) = self.say_at_pointer(&notice, cx) {
+            return reply;
+        }
+        if let Some(reply) = self.keep_for_later(&notice, window, cx) {
+            return reply;
+        }
+        let notice = match self.merge_in(notice, window, cx) {
+            Ok(reply) => return reply,
+            Err(notice) => notice,
+        };
+        match self.hold_back(&notice, window, cx) {
+            Some(reply) => reply,
+            None => self.deliver(notice, window, cx),
+        }
+    }
+
+    pub(super) fn deliver(
         &mut self,
         notice: Notice,
         window: &mut Window,
@@ -119,6 +142,10 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.take_pointed(plugin, id, cx) || self.take_merged(plugin, id, window, cx) {
+            return;
+        }
+        self.take_waiting(plugin, id, cx);
         let told = self.desk.withdraw(plugin, id, now(cx));
         self.hear(told, cx);
         self.changed(window, cx);
@@ -155,20 +182,14 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.desk.banners().banner(plugin, id).is_some_and(|banner| {
-            banner.buttons.iter().any(|button| button.action == action)
-        }) {
-            return;
+        let index = self.desk.banners().banner(plugin, id).and_then(|banner| {
+            let named = |button: &app_shell_core::arbiter::banner::Button| button.action == action;
+            banner.buttons.iter().position(|button| named(button) && !button.disabled && !button.busy)
+                .or_else(|| banner.buttons.iter().position(named))
+        });
+        if let Some(index) = index {
+            self.answer_at(plugin, id, index, action, window, cx);
         }
-        let deed = Deed::BannerPressed {
-            plugin: plugin.to_owned(),
-            id: id.to_owned(),
-            action: action.to_owned(),
-        };
-        self.tell(deed, cx);
-        let told = self.desk.act(plugin, id, now(cx));
-        self.hear(told, cx);
-        self.changed(window, cx);
     }
 
     fn note_of(&self, plugin: &str, id: &str) -> Option<BannerNote> {
@@ -184,6 +205,9 @@ impl Island {
     fn what_opens(&self, plugin: &str, note: Option<&BannerNote>) -> Option<BannerOpen> {
         if let Some(on) = note.map(|note| &note.on).filter(|on| !on.is_empty()) {
             return Some(BannerOpen::Act(on.clone()));
+        }
+        if note.is_some_and(|note| note.page.as_deref() == Some(super::brief::NOW_PAGE)) {
+            return Some(BannerOpen::Host);
         }
         let page = note
             .and_then(|note| note.page.clone())
@@ -265,6 +289,11 @@ impl Island {
         let Some(banner) = self.desk.banners().shown().filter(|banner| banner.is(plugin, id)) else {
             return;
         };
+        if self.is_brief(banner) && self.picture.is_none() {
+            let told = self.desk.act(plugin, id, now(cx));
+            self.hear(told, cx);
+            return self.open_now(window, cx);
+        }
         let waits = waits_for_answer(banner);
         if self.picture.is_some() || (waits && self.measured_card().is_none()) {
             return;
@@ -359,6 +388,7 @@ impl Island {
                         self.leaving = None;
                     }
                     self.listing = false;
+                    self.card_changed();
                     self.tell(Deed::BannerShown {
                         plugin: banner.plugin,
                         id: banner.id,
@@ -370,7 +400,8 @@ impl Island {
     }
 
     fn close_banner(&mut self, banner: Banner, why: Closed, cx: &mut Context<Self>) {
-        let card = if why == Closed::Acted || self.picture.is_some() {
+        let unsent = why == Closed::Acted && !self.sent.queued(&banner);
+        let card = if unsent || self.picture.is_some() {
             None
         } else {
             AnswerCard::new(self.host.as_ref(), &banner)
@@ -382,10 +413,13 @@ impl Island {
         {
             return;
         }
+        self.sent.forget(&banner.plugin, &banner.id);
+        self.end_bundle(&banner.plugin, &banner.id, why, cx);
         self.lights.close(&banner, why);
         let mut gone = at.map(|at| self.notices.remove(at));
         if let Some(notice) = &gone {
             self.reminders.closed(&crate::banner::actions(notice), now(cx));
+            self.note_missed(notice, why);
         }
         if self.shown.is_card(&banner) && self.face != super::Face::Bar {
             if card.is_some() && let Some(notice) = &mut gone {

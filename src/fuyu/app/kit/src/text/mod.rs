@@ -3,7 +3,7 @@ use std::{ops::Range, rc::Rc};
 use gpui::{App, FontWeight, HighlightStyle, InteractiveElement, InteractiveText, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, Window, canvas, div, prelude::FluentBuilder, px};
 use gpui_base::SelectableText;
 
-use crate::{control::{Choose, Cut, Lettered, Ring}, theme::{lively, Paint, Size, Theme, Tone, over, unit}, words::Word};
+use crate::{reach::Reached, control::{Choose, Cut, Lettered, Ring}, theme::{lively, Paint, Size, Theme, Tone, over, unit}, words::Word};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Span {
@@ -11,7 +11,7 @@ pub struct Span {
     pub bold: bool,
     pub mark: bool,
     pub link: SharedString,
-    pub tone: Option<Tone>,
+    pub paint: Option<Paint>,
 }
 
 impl Span {
@@ -35,7 +35,7 @@ impl Span {
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {
-        self.tone = Some(tone);
+        self.paint = Some(tone.into());
         self
     }
 }
@@ -77,8 +77,8 @@ pub(crate) fn lay(spans: &[Span], theme: &Theme) -> Laid {
         if link {
             links.push((range.clone(), span.link.clone()));
         }
-        let color = match span.tone {
-            Some(tone) => Some(over(theme.tone(tone), theme.colors.surface)),
+        let color = match span.paint {
+            Some(paint) => Some(over(theme.paint(paint), theme.colors.surface)),
             None => link.then_some(theme.colors.accent),
         };
         let style = HighlightStyle {
@@ -247,7 +247,7 @@ impl RenderOnce for Text {
                         })
                         .ring(&theme)
                         .child(label)
-                        .on_click(move |_, window, cx| open(target.clone(), window, cx))
+                        .on_activate(move |_, window, cx| open(target.clone(), window, cx))
                 })
                 .collect(),
             _ => Vec::new(),
@@ -269,7 +269,7 @@ impl RenderOnce for Text {
                 .sized(&theme, Size::S)
                 .text_color(theme.colors.accent)
                 .child(if open { Word::Less } else { Word::More }.shared(theme.lang))
-                .on_click(move |_, _, cx| {
+                .on_activate(move |_, _, cx| {
                     cx.stop_propagation();
                     folding.update(cx, |folding, cx| {
                         folding.open = !folding.open;

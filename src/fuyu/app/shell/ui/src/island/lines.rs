@@ -92,7 +92,7 @@ fn cleaned(entry: LineEntry) -> LineEntry {
     LineEntry { spans, ..entry }
 }
 
-fn icon(entry: &LineEntry) -> Option<Icon> {
+pub(super) fn icon(entry: &LineEntry) -> Option<Icon> {
     let tone = if entry.lane == Lane::NeedsYou {
         Tone::Warn
     } else {
@@ -102,7 +102,7 @@ fn icon(entry: &LineEntry) -> Option<Icon> {
     Some(Icon::new(icon).size(Size::S).paint(tone))
 }
 
-fn row(theme: &Theme) -> gpui::Div {
+pub(super) fn row(theme: &Theme) -> gpui::Div {
     lettered(theme)
         .flex()
         .items_center()
@@ -127,6 +127,10 @@ impl Lines {
     pub(super) fn grew(&mut self, has_row: bool) -> bool {
         let had_row = std::mem::replace(&mut self.has_row, has_row);
         has_row && !had_row
+    }
+
+    pub(super) fn showing(&self) -> (Option<&SharedString>, bool) {
+        (self.preview.as_ref().or_else(|| self.front()).map(|entry| &entry.key), self.retired)
     }
 
     fn front(&self) -> Option<&LineEntry> {
@@ -202,6 +206,7 @@ impl Island {
             .map(cleaned)
             .filter(|entry| !entry.spans.is_empty() && known.insert(entry.key.clone()))
             .collect();
+        let entries = self.sift_lines(entries);
         let asked = entries.iter().map(|entry| Line {
             key: entry.key.to_string(),
             plugin: entry.plugin.to_string(),
@@ -220,16 +225,29 @@ impl Island {
         cx.notify();
     }
 
+    pub(super) fn lines_shown(&self) -> Vec<LineEntry> {
+        self.lines.entries.clone()
+    }
+
     pub(super) fn drop_lines(&mut self, plugin: &str, cx: &mut Context<Self>) {
         self.forget_opened_plugin(plugin);
-        let kept = self.lines.entries.iter();
-        let kept = kept.filter(|entry| entry.plugin != plugin).cloned();
-        self.set_lines(kept.collect(), cx);
+        let mut kept = self.all_lines();
+        kept.retain(|entry| entry.plugin != plugin);
+        self.set_lines(kept, cx);
     }
 
     pub(super) fn turn_lines(&mut self, cx: &mut Context<Self>) {
+        self.settle_lines(cx);
+        cx.notify();
+    }
+
+    pub(super) fn settle_lines(&mut self, cx: &mut Context<Self>) {
         let at = now(cx);
-        self.lines.preview = self.notice_preview();
+        self.lines.preview = if !self.settings.closed.is_fixed() {
+            self.notice_preview()
+        } else {
+            self.cover().filter(|_| self.lines.notch.is_some())
+        };
         let visible = !self.is_hidden() && self.wanted_face() == Face::Bar && !self.flashing() && self.lines.preview.is_none();
         let desk = &self.desk;
         let lane_of = |plugin: &str, lane| desk.lane(plugin, lane);
@@ -267,7 +285,6 @@ impl Island {
         for over in ended {
             self.host.line_over(&over.key.into(), over.revision, cx);
         }
-        cx.notify();
     }
 
     pub(super) fn line_acts_without_page(&self) -> bool {

@@ -1,6 +1,6 @@
 <div align="center">
   <a name="readme-top"></a>
-  <a href="https://fuyu.ing/zh/"><img src="docs/assets/readme/island-zh.svg" alt="挂在页面顶上的一座小岛，左边是一只小水母，写着「浮屿 Fuyu」，它会不时展开，写着「开源 · 屏幕顶上的效率小岛」；右下方用连笔手写着官网地址 https://fuyu.ing，一条小箭头指向小岛" width="540" height="100"></a>
+  <a href="https://fuyu.tix.xin/zh/"><img src="docs/assets/readme/island-zh.svg" alt="挂在页面顶上的一座小岛，左边是一只小水母，写着「浮屿 Fuyu」，它会不时展开，写着「开源 · 屏幕顶上的效率小岛」；右下方用连笔手写着官网地址 https://fuyu.ing，一条小箭头指向小岛" width="540" height="100"></a>
 
   <h1>浮屿 Fuyu</h1>
 
@@ -21,7 +21,7 @@
     &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="docs/assets/readme/download-macos.svg" alt="下载 macOS 版（Apple 芯片）" width="156" height="38"></a>
     <br>
-    <a href="https://fuyu.ing/zh/#mac-install"><img src="docs/assets/readme/mac-guide-zh.svg" alt="Mac 安装教程：照着做约 3 分钟" width="94" height="22"></a>
+    <a href="https://fuyu.tix.xin/zh/#mac-install"><img src="docs/assets/readme/mac-guide-zh.svg" alt="Mac 安装教程：照着做约 3 分钟" width="94" height="22"></a>
   </p>
 
   <p>
@@ -61,9 +61,9 @@
   </p>
 
   <p>
-    <a href="https://fuyu.ing/zh/">官网</a>
+    <a href="https://fuyu.tix.xin/zh/">官网</a>
     ·
-    <a href="https://fuyu.ing/zh/plugins/">插件市场</a>
+    <a href="https://fuyu.tix.xin/zh/plugins/">插件市场</a>
     ·
     <a href="docs/plugins/README.md">写插件</a>
     ·
@@ -84,7 +84,7 @@
 | 装到电脑上的名字 | Fuyu | Fuyu Next |
 | 适合 | 日常使用，功能齐全 | 尝鲜、写新版插件 |
 | 功能 | 内置功能加插件市场 | 功能都由插件提供；插件市场刚开张，现在还是空的 |
-| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.0/Fuyu_0.1.0_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.0)） |
+| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.3)） |
 
 两个版本可以同时装，程序、数据和自动更新各管各的。同时开着时屏幕顶上会有两座岛。本页其余内容说的是正式版。
 
@@ -105,37 +105,37 @@
 <details open>
 <summary><b>01 · 待办与笔记</b></summary>
 <p>每天的任务、当前专注的事项、每日笔记和历史归档。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="docs/assets/readme/todo-zh.webp" alt="展开的岛上是今天的待办，已完成的划掉收在下面" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="docs/assets/readme/todo-zh.webp" alt="展开的岛上是今天的待办，已完成的划掉收在下面" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>02 · 音乐</b></summary>
 <p>控制正在播放的媒体，显示音频波形和同步歌词。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="docs/assets/readme/music-zh.webp" alt="岛上的音乐页：封面、同步歌词、进度条和播放控制" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="docs/assets/readme/music-zh.webp" alt="岛上的音乐页：封面、同步歌词、进度条和播放控制" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>03 · 消息</b></summary>
 <p>QQ、微信、企业微信、TIM、Telegram、Discord、WhatsApp、飞书、钉钉来了新消息，岛上都会提醒，点一下打开对应应用；还有多个邮箱，邮件可以直接在岛上阅读和回复。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="docs/assets/readme/messages-zh.webp" alt="岛下弹出的新消息：一封邮件、一条微信和一条 QQ" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="docs/assets/readme/messages-zh.webp" alt="岛下弹出的新消息：一封邮件、一条微信和一条 QQ" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>04 · 剪贴板与文件中转</b></summary>
 <p>图文剪贴板历史；把文件先拖到岛上暂存，再拖去别的程序。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="docs/assets/readme/clipboard-zh.webp" alt="岛上的剪贴板历史：命令、链接、一段文字和一张图片，各自标着来源" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="docs/assets/readme/clipboard-zh.webp" alt="岛上的剪贴板历史：命令、链接、一段文字和一张图片，各自标着来源" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>05 · 快捷翻译</b></summary>
 <p>一个快捷键打开，支持多家大模型翻译服务。</p>
-<p><a href="https://fuyu.ing/zh/#day"><img src="docs/assets/readme/translate-zh.webp" alt="岛上的翻译页：左边原文，右边译文" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#day"><img src="docs/assets/readme/translate-zh.webp" alt="岛上的翻译页：左边原文，右边译文" width="800" height="450"></a></p>
 </details>
 
 <details>
 <summary><b>06 · AI Agent</b></summary>
 <p>支持 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI 等 21 家主流 AI 代理：在岛上查看运行状态、会话列表与额度用量，需要确认时直接在岛上批准，点一下切到对应终端或编辑器，支持 SSH 远程主机监控；离开电脑时用浮屿手机 App 接着看、接着批（见下面第 12 项），也可以通过 Telegram、Discord、飞书机器人或 iPhone Bark 推送到手机，在聊天里接着指挥 Agent。</p>
-<p><a href="https://fuyu.ing/zh/#agent"><img src="docs/assets/readme/agents-zh.webp" alt="岛上弹出 Claude Code 的审批请求：要运行的命令，以及拒绝和允许两个按钮" width="800" height="450"></a></p>
+<p><a href="https://fuyu.tix.xin/zh/#agent"><img src="docs/assets/readme/agents-zh.webp" alt="岛上弹出 Claude Code 的审批请求：要运行的命令，以及拒绝和允许两个按钮" width="800" height="450"></a></p>
 </details>
 
 <details>
@@ -187,7 +187,7 @@
 1. **下载安装**：从 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下载安装包并安装。
    - **Windows**：可直接从 [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) 获取（由微软商店签名与更新，也支持 `winget install --id 9NBVDB94KX37 --source msstore`），或下载 `_x64-setup.exe` 安装。当前独立安装包尚未启用代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」；签名计划、审批机制与联网隐私披露见[代码签名政策](docs/CODE_SIGNING_POLICY.md)。
    - **Windows 便携版**：不想安装就下载 `_x64-portable.zip`，解压到可写的地方（别的盘、U 盘）双击 `fuyu.exe`，数据存在旁边的 `data` 文件夹。便携版不自动更新，说明见[家目录](docs/features/data-home.md)「便携模式」。
-   - **macOS**：支持 macOS 15 以上（Apple 芯片）。下载 `_aarch64.dmg`，把 Fuyu 拖进「应用程序」；安装包已由苹果 Developer ID 签名并公证，第一次打开按提示点「打开」即可（0.3.17 及更早的旧版需手动放行）。Intel Mac 可下载发布页里的 `_x64.dmg`，这是没经过真机测试的实验版，有的版本可能没有。也可以用官方 Homebrew 源（[TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)）安装：`brew install --cask tixxin/fuyu/fuyu`。一步步的安装、权限与卸载说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install) 或仓库内文档 [macos-install.md](docs/features/macos-install.md)。
+   - **macOS**：支持 macOS 15 以上（Apple 芯片）。下载 `_aarch64.dmg`，把 Fuyu 拖进「应用程序」；安装包已由苹果 Developer ID 签名并公证，第一次打开按提示点「打开」即可（0.3.17 及更早的旧版需手动放行）。Intel Mac 可下载发布页里的 `_x64.dmg`，这是没经过真机测试的实验版，有的版本可能没有。也可以用官方 Homebrew 源（[TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)）安装：`brew install --cask tixxin/fuyu/fuyu`。一步步的安装、权限与卸载说明见 [Mac 安装教程](https://fuyu.tix.xin/zh/#mac-install) 或仓库内文档 [macos-install.md](docs/features/macos-install.md)。
    - **手机 App**（可选）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安装；Android 从[手机 App 的发布页](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.2.0)下载安装包，第一次安装要在系统里允许「安装未知来源应用」。然后在电脑的「设置 → 插件市场」里装「手机远控」，用手机扫码配对。
 2. **展开小岛**：鼠标移到屏幕顶部的岛上即可展开，点齿轮或托盘图标（Mac 上是菜单栏图标）打开设置。Mac 上首次打开时，新手引导会按你启用的功能带你打开系统权限（**辅助功能**用于剪贴板贴回、划词翻译、聊天软件角标未读数与桌面操控；**屏幕录制**用于截图、贴图与录屏，授权后需重开一次浮屿；**自动化**用于点击 AI 会话跳到终端标签页及媒体控制兜底；麦克风、蓝牙、本地网络与钥匙串在用到对应功能时按需询问），也可以稍后在「设置 → 通用 → 系统权限」随时补开。
 3. **功能文档**：邮箱、翻译、AI Agent、同步等功能的配置见各自说明：[邮箱](docs/features/mail.md)、[AI Agent](docs/features/agent-status-hooks.md)、[剪贴板](docs/features/clipboard.md)、[音乐与歌词](docs/features/music-and-lyrics.md)、[截图与录屏](docs/features/screenshot.md)、[跨设备同步](docs/features/sync.md)、[系统提示](docs/features/system-alerts.md)、[语音输入](docs/features/voice-input.md)、[手机推送](docs/features/cc-connect.md)。
@@ -203,7 +203,7 @@
 npm create fuyu-plugin@latest
 ```
 
-- **装现成的**：在岛屿的「设置 → 插件市场」里安装，也可以先在[官网的插件市场](https://fuyu.ing/zh/plugins/)看看有哪些。
+- **装现成的**：在岛屿的「设置 → 插件市场」里安装，也可以先在[官网的插件市场](https://fuyu.tix.xin/zh/plugins/)看看有哪些。
 - **自己写**：用上面的命令生成一个项目，在项目里 `npm run dev` 就把它装进正在运行的岛屿，改了自动重新构建；完整说明见[插件文档](docs/plugins/README.md)和[命令行](docs/plugins/cli.md)。
 - **分享给别人**：把提交号交给[插件市场](https://github.com/TixXin/fuyu-plugins)，市场从源码构建、每个版本审核后上架；或者打成 `.fuyu` 文件自己发给别人。步骤见[发布](docs/plugins/publish.md)。
 

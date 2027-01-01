@@ -29,6 +29,7 @@ serde_json.workspace = true
 id = "@fuyu/agent-notices"
 title = { zh = "会话提醒", en = "Agent notices" }
 summary = { zh = "AI 会话做完、出错或等你确认和回答时，在岛上弹提醒、出声，也能回看刚收起的提醒", en = "Banners, sounds and a recent list when an AI session finishes, fails or waits for your approval or answer" }
+part_of = "@fuyu/agents"
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["agent", "notice", "alert", "sound", "claude", "codex", "会话", "提醒", "通知", "音效"]
@@ -36,7 +37,9 @@ uses = ["agents/v1", "terminals/v1", "island/v1", "audio/v1", "fs/v1", "timer/v1
 
 points = [
   { kind = "island.page/v2", id = "recent", title = { zh = "最近提醒", en = "Recent notices" }, height = 380 },
-  { kind = "island.banner/v2", id = "notice", title = { zh = "会话提醒", en = "Session notices" } },
+  { kind = "island.banner/v2", id = "notice", title = { zh = "会话等你", en = "Session waiting for you" } },
+  { kind = "island.banner/v2", id = "done", title = { zh = "会话做完", en = "Session finished" } },
+  { kind = "island.banner/v2", id = "failed", title = { zh = "会话出错", en = "Session failed" } },
   { kind = "island.banner/v2", id = "test", title = { zh = "测试提醒", en = "Test notice" } },
   { kind = "settings.page/v2", id = "preview", title = { zh = "提醒预览与试一下", en = "Notice preview & tryout" } },
   { kind = "settings.page/v2", id = "sounds", title = { zh = "音效试听与音效包", en = "Sound preview & sound packs" } },

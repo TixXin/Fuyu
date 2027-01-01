@@ -1,6 +1,6 @@
 import type { IslandForm } from "./types";
 
-export const ISLAND_FORMS = ["auto", "top", "pill", "notch"] as const satisfies readonly IslandForm[];
+export const ISLAND_FORMS = ["auto", "top", "pill", "notch", "indicator"] as const satisfies readonly IslandForm[];
 
 type StoredForm = { islandForm?: unknown; menuBarPlacement?: unknown } | null | undefined;
 

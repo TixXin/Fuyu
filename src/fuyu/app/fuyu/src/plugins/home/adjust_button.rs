@@ -102,7 +102,7 @@ impl Rig {
         for plugin in [RUST, NODE] {
             layout.add(plugin, "meter", WidgetSize::S).unwrap();
         }
-        let kept = Kept { layout: Some(layout), old: None, done: Default::default(), store: self.store.clone() };
+        let kept = Kept { glance: None, layout: Some(layout), old: None, done: Default::default(), store: self.store.clone() };
         self.view.update(|window, cx| self.island.update(cx, |island, cx| {
             self.bridge.begin_home(|_| {}, island, window, cx);
             self.bridge.kept(kept, island, window, cx);
@@ -290,7 +290,7 @@ fn loading_storage_and_leaving_home_each_block_an_already_drawn_button(cx: &mut 
             let mut home = rig.bridge.home.borrow_mut();
             let home = home.as_mut().unwrap();
             assert!(home.seen && home.save.ready());
-            home.save = save::State::new(board.entity_id());
+            home.save = save::State::new(board.entity_id(), super::PART);
         });
         rig.click("调整布局");
         rig.expect(false);

@@ -550,11 +550,18 @@ pub fn exceeds_failure_threshold(health: &IntegrationHealth, now_ms: i64) -> boo
 
 pub fn failure_notice_signature(source_key: &str, health: &IntegrationHealth) -> String {
     format!(
-        "{source_key}|{}|{}|{}",
+        "{source_key}|{}|{}",
         health_status_key(health.status),
-        health.error_code.as_deref().unwrap_or(""),
-        health.first_failure_at.unwrap_or(0)
+        health.error_code.as_deref().unwrap_or("")
     )
+}
+
+pub fn suppresses_health_notice(is_holiday: bool, health: &IntegrationHealth) -> bool {
+    is_holiday
+        && matches!(
+            health.status,
+            IntegrationHealthStatus::NetworkFailed | IntegrationHealthStatus::RateLimited
+        )
 }
 
 pub fn evaluate_health_notices(

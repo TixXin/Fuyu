@@ -48,12 +48,10 @@ version = "0.1.0"
 dependencies = [
  "fuyu-contracts-agents",
  "fuyu-contracts-ai",
- "fuyu-contracts-island",
  "fuyu-libs-edits",
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
- "fuyu-system-desktop",
  "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde",
@@ -265,6 +263,7 @@ dependencies = [
  "fuyu-system-data",
  "fuyu-system-input",
  "fuyu-system-integration",
+ "fuyu-system-legacy",
  "fuyu-system-machine",
  "fuyu-system-relay",
  "serde",
@@ -409,6 +408,7 @@ name = "calendar"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "fuyu-contracts-island",
  "fuyu-contracts-planner",
  "fuyu-contracts-plugins",
  "fuyu-plugin",
@@ -1019,7 +1019,6 @@ dependencies = [
  "fuyu-plugin",
  "fuyu-system-base",
  "fuyu-system-data",
- "fuyu-system-desktop",
  "fuyu-system-legacy",
  "fuyu-system-relay",
  "serde",

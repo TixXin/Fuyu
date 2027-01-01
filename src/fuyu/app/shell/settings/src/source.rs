@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::PathBuf, pin::Pin};
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, icon::IconSource};
 use app_shell_core::{
-    arbiter::notices::{Demotions, Notices},
+    arbiter::{form::Preset, notices::{Demotions, Notices}},
     bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
@@ -64,6 +64,11 @@ pub struct Card {
     pub slowed: bool,
     pub official: bool,
     pub settings: bool,
+    pub part_of: Option<String>,
+    pub head_off: bool,
+    pub own_look: Option<bool>,
+    pub web_page: Option<bool>,
+    pub web_window: bool,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
 }
@@ -90,6 +95,7 @@ pub struct Facts {
     pub shop: Option<Shop>,
     pub updates: Option<News>,
     pub roster: Roster,
+    pub developing: crate::developer::Developing,
 }
 
 impl Card {
@@ -102,6 +108,22 @@ impl Card {
 }
 
 impl Facts {
+    pub fn maker_of(&self, card: &Card) -> crate::Word {
+        match (self.developing.has(&card.plugin), card.official) {
+            (true, _) => crate::Word::InDevelopment,
+            (false, true) => crate::Word::ShopOfficial,
+            (false, false) => crate::Word::ShownCommunity,
+        }
+    }
+
+    pub fn head_of(&self, card: &Card) -> Option<&Card> {
+        self.card(card.part_of.as_deref()?).filter(|head| head.part_of.is_none())
+    }
+
+    pub fn parts_of(&self, head: &str) -> impl Iterator<Item = &Card> {
+        self.cards.iter().filter(move |card| card.part_of.as_deref() == Some(head))
+    }
+
     pub fn has_plugin(&self, id: &str) -> bool {
         self.card(id).is_some() || self.entries.iter().any(|entry| entry.plugin == id)
     }
@@ -159,6 +181,10 @@ pub trait Source: Send + Sync + 'static {
         None
     }
 
+    fn developer(&self) -> Option<crate::developer::Developer> {
+        None
+    }
+
     fn backups(&self) -> Option<crate::backups::Backups> {
         None
     }
@@ -171,7 +197,19 @@ pub trait Source: Send + Sync + 'static {
         (Notices::default(), None)
     }
 
+    fn set_own_look(&self, _plugin: &str, _on: bool) -> Result<(), String> {
+        Err("plugin looks unavailable".to_owned())
+    }
+
+    fn set_web_page(&self, _plugin: &str, _on: bool) -> Result<(), String> {
+        Err("plugin pages unavailable".to_owned())
+    }
+
     fn set_notices(&self, _notices: &Notices) -> Result<Option<PathBuf>, String> {
+        Err("notice settings unavailable".to_owned())
+    }
+
+    fn wear_preset(&self, _preset: Preset) -> Result<(), String> {
         Err("notice settings unavailable".to_owned())
     }
 
@@ -457,6 +495,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn facts(&self) -> Facts;
 
+    fn news(&self) -> Option<News> {
+        self.facts().updates
+    }
+
     fn fresh_facts(&self) -> crate::FreshFacts {
         crate::FreshFacts::read_only(self.facts())
     }
@@ -533,6 +575,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn cancel_put(&self, _plugin: &str) {}
 
+    fn picture(&self, _plugin: &str, _sha256: &str, _longest: u32) -> crate::PictureTask {
+        Box::pin(async { None })
+    }
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         None
     }
@@ -574,6 +620,10 @@ pub trait Source: Send + Sync + 'static {
     fn copy_unrecorded(&self, text: &str) -> bool;
 
     fn request_quit(&self) -> bool {
+        false
+    }
+
+    fn arrange_glance(&self) -> bool {
         false
     }
 

@@ -587,6 +587,19 @@ fn a_word_from_the_system_that_comes_after_the_notification_was_taken_back_prove
 }
 
 #[test]
+fn a_seen_notification_that_was_taken_back_leaves_nothing_behind() {
+    let mut desk = desk();
+    desk.set_room(Room::Gone, 0.0);
+    desk.banner(message("chat", "m1"), 0.0);
+    assert_eq!(desk.errands(1.0).len(), 1);
+    desk.toast_shown("chat", "m1");
+    assert_eq!(said(&desk.set_room(Room::Open, 2.0)), ["expired m1"]);
+    assert_eq!(desk.errands(2.0).len(), 1);
+    assert!(desk.errands(3.0).is_empty());
+    assert!(!format!("{desk:?}").contains("m1"));
+}
+
+#[test]
 fn only_the_words_the_system_showed_count_as_seen() {
     let mut desk = desk();
     desk.set_room(Room::Gone, 0.0);

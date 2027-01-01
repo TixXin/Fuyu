@@ -7,6 +7,7 @@ use fuyu_plugin::{Failure, Movable, api::Caller, each};
 use serde_json::{Value, json};
 
 use crate::{
+    entries::fnv1a_64,
     index::{Index, TrackedFile, day_tokens_from_val, day_tokens_to_val},
     prices::{encode_tsv, parse_table, parse_tsv},
     services::StoreDb,
@@ -50,7 +51,7 @@ fn stmt(sql: &'static str, params: Vec<Value>) -> Stmt {
 
 #[derive(Clone, Debug, Default)]
 pub struct Saved {
-    files: BTreeMap<String, (i64, String)>,
+    files: BTreeMap<String, (i64, u64)>,
     frozen: BTreeMap<String, String>,
     meta: BTreeMap<&'static str, String>,
 }
@@ -88,18 +89,18 @@ impl Saved {
         let mut next_files = BTreeMap::new();
         for (path, file) in &index.files {
             let data = file.to_json();
-            let pair = (file.mtime_ms, data);
-            if self.files.get(path) != Some(&pair) {
+            let mark = (file.mtime_ms, fnv1a_64(data.as_bytes()));
+            if self.files.get(path) != Some(&mark) {
                 statements.push(stmt(
                     PUT_FILE,
                     vec![
                         Value::from(path.as_str()),
-                        Value::from(pair.0),
-                        Value::from(pair.1.as_str()),
+                        Value::from(mark.0),
+                        Value::from(data),
                     ],
                 ));
             }
-            next_files.insert(path.clone(), pair);
+            next_files.insert(path.clone(), mark);
         }
         for old_path in self.files.keys() {
             if !next_files.contains_key(old_path) {
@@ -226,8 +227,8 @@ impl Reader {
         };
         self.saved
             .files
-            .insert(path.to_owned(), (mtime, data.to_owned()));
-        self.index.files.insert(path.to_owned(), tracked);
+            .insert(path.to_owned(), (mtime, fnv1a_64(data.as_bytes())));
+        self.index.files.insert(path.to_owned(), Arc::new(tracked));
     }
 
     fn take_frozen(&mut self, row: &[Value]) {

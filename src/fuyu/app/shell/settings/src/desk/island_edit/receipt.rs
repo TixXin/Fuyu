@@ -53,12 +53,12 @@ impl IslandAfter {
     }
 
     pub fn check(&self, latest: &IslandSnapshot) -> Result<(), IslandError> {
-        if latest.trouble.is_some() {
-            return Err(Unavailable);
-        }
         let raw = latest.raw.as_ref().map_err(Clone::clone)?;
         let matches = match self {
             Self::Dock { page, after, .. } => {
+                if latest.trouble.is_some() {
+                    return Err(Unavailable);
+                }
                 dock(fields::at(raw, &["layout", "docks", page])?)? == *after
                     && latest.shown.layout.docks.get(page) == after.as_ref()
             }

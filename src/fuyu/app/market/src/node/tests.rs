@@ -353,6 +353,9 @@ async fn untrusted_members_wrong_machine_and_wrong_executable_digest_never_publi
     let central = link.windows(4).position(|window| window == b"PK\x01\x02").unwrap();
     link[central + 5] = 3;
     link[central + 40..central + 42].copy_from_slice(&0o120_777_u16.to_le_bytes());
+    let mut damaged = bytes.clone();
+    damaged[14] ^= 1;
+    damaged[central + 16] ^= 1;
     let mut escape = packed(&[("ok/escape", b"never"), (&name, &executable())]);
     for at in 0..escape.len() - 9 {
         if &escape[at..at + 9] == b"ok/escape" {
@@ -362,6 +365,7 @@ async fn untrusted_members_wrong_machine_and_wrong_executable_digest_never_publi
     for (archive, program, why) in [
         (escape, executable(), Failure::BadPath),
         (link, executable(), Failure::Archive),
+        (damaged, executable(), Failure::Archive),
         (vec![0; 64], executable(), Failure::Archive),
         (packed(&[("node-v2.0.0-win-x64/node.exe", &executable())]), executable(), Failure::Archive),
         (packed(&[(&name, &arm)]), arm, Failure::Program),

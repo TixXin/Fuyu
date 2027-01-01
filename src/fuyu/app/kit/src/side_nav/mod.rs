@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Ring, Tip, by_keyboard, clipped, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}, words::Word};
+use crate::{reach::Reached, badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Ring, Tip, by_keyboard, clipped, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}, words::Word};
 
 pub use rail::NavRail;
 pub use state::{NavPicked, NavState};
@@ -164,7 +164,7 @@ fn act(item: &NavItem, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>)
         .cursor_pointer()
         .hover(move |style| style.bg(colors.press).text_color(colors.text))
         .tip(name, theme)
-        .on_click(move |_, window, cx| {
+        .on_activate(move |_, window, cx| {
             cx.stop_propagation();
             choose(id.clone(), window, cx);
         })
@@ -209,7 +209,7 @@ fn row(item: &NavItem, picked: bool, live: bool, around: &Around, window: &mut W
                 .tip(tip, theme)
                 .cursor_pointer()
                 .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
-                .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
+                .on_activate(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
         })
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
         .child(words.flex_1().sized(theme, Size::M))
@@ -277,7 +277,7 @@ impl RenderOnce for SideNav {
                     .cursor_pointer()
                     .text_color(colors.text)
                     .hover(move |style| style.bg(colors.hover.opacity(0.5)))
-                    .on_click(move |_, _, cx| {
+                    .on_activate(move |_, _, cx| {
                         cx.stop_propagation();
                         press.update(cx, |state, cx| state.press_title(&title_key, id.as_ref(), cx));
                     })
@@ -305,7 +305,7 @@ impl RenderOnce for SideNav {
                             .rounded(unit(6.0))
                             .ring(&theme)
                             .hover(move |style| style.bg(colors.hover))
-                            .on_click(move |_, _, cx| {
+                            .on_activate(move |_, _, cx| {
                                 cx.stop_propagation();
                                 fold.update(cx, |state, cx| state.expand(&arrow_key, None, cx));
                             })

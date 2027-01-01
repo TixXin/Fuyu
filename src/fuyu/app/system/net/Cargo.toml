@@ -11,6 +11,7 @@ app-system-base.workspace = true
 base64.workspace = true
 bytes.workspace = true
 encoding_rs.workspace = true
+flate2.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-net.workspace = true
 futures-util.workspace = true

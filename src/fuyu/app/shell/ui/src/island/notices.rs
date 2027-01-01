@@ -6,6 +6,7 @@ use app_shell_core::{
         attention::{Cause, Interrupt},
         banner::{Banner, Button, LONGEST_MS},
         lane::Lane,
+        form::{Place, mode_of},
         limits::{LINE_MAX, cut},
         notices::{Demotions, Mode, Notices},
     },
@@ -47,13 +48,6 @@ impl Brief {
             buttons: banner.buttons.clone(),
         })
     }
-}
-
-fn mode(settings: &Notices, banner: &Banner) -> Mode {
-    if banner.stays() || banner.has_view || banner.sealed || banner.cause.must_reach_user() {
-        return Mode::Banner;
-    }
-    settings.route(&banner.plugin, &banner.id).mode.unwrap_or(settings.mode)
 }
 
 pub(super) const QUIET: &str = "fuyu#pause-notices";
@@ -192,6 +186,14 @@ impl Reminders {
         self.seen.retain(|(owner, _)| owner != plugin);
     }
 
+    pub(super) fn first_seen(&mut self, banner: &Banner) -> bool {
+        self.seen.insert((banner.plugin.clone(), banner.id.clone()))
+    }
+
+    pub(super) fn is_revealed(&self, banner: &Banner) -> bool {
+        self.revealed.as_ref().is_some_and(|(plugin, id)| banner.is(plugin, id))
+    }
+
     pub(super) fn panel_due(&self) -> Option<f64> {
         self.automatic.as_ref().map(|(_, until)| *until)
     }
@@ -204,9 +206,22 @@ impl Reminders {
 impl Island {
     pub(super) fn previews(&self, banner: &Banner) -> bool {
         !self.is_open() && !self.is_tucked()
-            && !self.flashing() && mode(&self.reminders.settings, banner) == Mode::Line
+            && !self.flashing() && self.mode_of(banner) == Mode::Line
             && !(banner.title.is_empty() && banner.body.is_empty())
-            && !self.reminders.revealed.as_ref().is_some_and(|(plugin, id)| banner.is(plugin, id))
+            && !self.reminders.is_revealed(banner)
+    }
+
+    pub(super) fn mode_of(&self, banner: &Banner) -> Mode {
+        if self.is_brief(banner) {
+            return if self.shows_column() { Mode::Banner } else { Mode::Peek };
+        }
+        let place = Place {
+            content: self.settings.closed.acts_as(),
+            upright: self.shows_column(),
+            flips: self.turns_an_item(),
+            just_acted: self.just_acted(),
+        };
+        mode_of(&self.reminders.settings, banner, place)
     }
 
     pub(super) fn notice_preview(&self) -> Option<LineEntry> {
@@ -231,14 +246,23 @@ impl Island {
         }
         let Some(banner) = self.desk.banners().shown() else { return };
         let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
-        if banner.buttons.is_empty()
+        self.reveal_or_open(plugin, id, window, cx);
+    }
+
+    pub(super) fn reveal_or_open(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let has_buttons = self.desk.banners().banner(&plugin, &id).is_none_or(|banner| !banner.buttons.is_empty());
+        if !has_buttons
             && self.notices.iter().any(|one| one.banner.is(&plugin, &id) && self.can_open_notice(one))
         {
             self.open_banner(&plugin, &id, window, cx);
         } else {
-            self.reminders.revealed = Some((plugin, id));
-            self.changed(window, cx);
+            self.reveal(plugin, id, window, cx);
         }
+    }
+
+    pub(super) fn reveal(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.reminders.revealed = Some((plugin, id));
+        self.changed(window, cx);
     }
 
     pub(super) fn take_over_panel(&mut self) {
@@ -284,14 +308,24 @@ impl Island {
         if self.desk.is_quiet() || self.is_hidden() {
             return;
         }
-        let Some(banner) = self.desk.banners().shown() else { return };
-        let key = (banner.plugin.clone(), banner.id.clone());
-        if !self.reminders.seen.insert(key.clone()) {
-            return;
-        }
-        let banner = banner.clone();
-        self.start_lights(&banner, at, cx);
-        let target = mode(&self.reminders.settings, &banner);
+        let (banner, target, key) = loop {
+            let Some(banner) = self.desk.banners().shown() else { return };
+            let key = (banner.plugin.clone(), banner.id.clone());
+            if !self.reminders.seen.insert(key.clone()) {
+                return;
+            }
+            let banner = banner.clone();
+            self.start_lights(&banner, at, cx);
+            let target = self.mode_of(&banner);
+            if !matches!(target, Mode::Glance | Mode::Ripple) {
+                break (banner, target, key);
+            }
+            if target == Mode::Ripple {
+                self.start_ripple(&key.0, &key.1, at, cx);
+            }
+            let told = self.desk.looked_away(at);
+            self.hear(told, cx);
+        };
         if !self.flashing() && target == Mode::Panel && !self.is_open() && !self.locked
             && let Some(page) = self.page_of(&banner.plugin)
             && self.book().order().into_iter().any(|key| page == key)

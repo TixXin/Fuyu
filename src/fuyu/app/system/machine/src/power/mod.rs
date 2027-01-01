@@ -51,6 +51,13 @@ pub fn is_locked() -> Result<bool> {
     return Ok(mac::session_locked());
 }
 
+pub fn idle_millis() -> Result<u64> {
+    #[cfg(windows)]
+    return win::idle_millis();
+    #[cfg(target_os = "macos")]
+    return mac::idle_millis();
+}
+
 pub type Report = Box<dyn Fn(Change) + Send + Sync>;
 
 pub trait Session: Send + Sync {

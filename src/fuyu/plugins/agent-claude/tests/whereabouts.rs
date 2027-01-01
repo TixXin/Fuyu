@@ -63,7 +63,7 @@ fn a_wait_left_in_orca_for_an_hour_no_longer_counts() {
     let mut world = World::new(None);
     hook(&mut world, "Notification", json!({ "message": "needs you" }), &ORCA, &[]);
     let at = session(&world).updated_ms + HOUR_MS;
-    let armed = world.fake.calls().iter().find(|call| call.service == "timer/v1").expect("timer");
+    let armed = world.fake.calls().iter().find(|call| call.service == "timer/v1" && call.method == "at").expect("timer");
     assert_eq!((armed.method.as_str(), armed.body["atMs"].as_u64()), ("at", Some(at)));
     world.fake.pass(HOUR_MS - 1);
     ring(&mut world);

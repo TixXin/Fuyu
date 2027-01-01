@@ -52,7 +52,7 @@ fn lit(title: &str, words: &[String]) -> Vec<Span> {
         let on = marks[from];
         let to = marks[from..].iter().position(|mark| *mark != on).map_or(title.len(), |more| from + more);
         let span = Span::new(title[from..to].to_owned());
-        spans.push(if on { Span { tone: Some(Tone::Accent), ..span.bold() } } else { span });
+        spans.push(if on { span.bold().tone(Tone::Accent) } else { span });
         from = to;
     }
     spans

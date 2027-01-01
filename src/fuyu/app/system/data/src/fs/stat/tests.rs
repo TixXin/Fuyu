@@ -1,4 +1,6 @@
 use std::{
+    cell::Cell,
+    collections::HashSet,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -415,4 +417,53 @@ fn a_hung_file_on_a_live_disk_is_not_probed_twice_or_allowed_to_block_its_neighb
     assert_eq!(found[1].state, State::Present);
     assert_eq!(count.load(Ordering::SeqCst), 1);
     drop(release);
+}
+
+#[test]
+fn a_folder_is_judged_once_for_a_whole_batch() {
+    let [root, _] = paths().map(|path| volume_root(&path));
+    let below = root.join("out/a/b/c/d/e/f");
+    let paths: Vec<PathBuf> = (0..1_000)
+        .map(|at| below.join(format!("folder{}/file{at}.txt", at / 10)))
+        .collect();
+    let places: HashSet<&Path> = paths.iter().flat_map(|path| path.ancestors()).collect();
+    let (asked, read) = (Cell::new(0), Cell::new(0));
+    let count = |of: &Cell<usize>| of.set(of.get() + 1);
+    let ways = Ways {
+        remote: &|_| {
+            count(&asked);
+            false
+        },
+        link: &|_| {
+            count(&read);
+            None
+        },
+        shortcut: &|_| Vec::new(),
+    };
+    let mut plain = Plain::new();
+    for path in &paths {
+        assert!(!ways.follow(path, &mut plain).remote);
+    }
+    assert!(read.get() <= places.len() && asked.get() <= places.len(), "{asked:?} {read:?}");
+}
+
+#[test]
+fn many_who_ask_at_once_are_all_told() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("settings.json");
+    std::fs::write(&file, "{}").unwrap();
+    let disks = Disks::default();
+    let look: Look = Arc::new(|path| {
+        thread::sleep(Duration::from_millis(5));
+        super::look(path)
+    });
+    let asking: Vec<_> = (0..12)
+        .map(|_| {
+            let (disks, look, file) = (disks.clone(), look.clone(), file.clone());
+            thread::spawn(move || disks.ask(&[file], LONG, look, Arc::new(|_| true), nowhere())[0].state)
+        })
+        .collect();
+    for one in asking {
+        assert_eq!(one.join().unwrap(), State::Present);
+    }
 }

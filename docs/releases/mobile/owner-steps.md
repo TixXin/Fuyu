@@ -19,7 +19,7 @@
 | 1. 苹果开发者账号与 App ID | **已完成** | 不用做 |
 | 2. 苹果推送密钥 `.p8` | **下一步**：约定目录、证书文件夹、「下载」和桌面里都没找到，只有 Mac 公证用的那把 | 照第 2 步做 |
 | 3. Firebase 安卓推送 | 可选，没做 | 先跳过 |
-| 4. 隐私政策页 | **已完成**：中英文都已上线；`fuyu.ing` 经常打不开的问题 12-13 晚修好，修后连开 85 次全通 | 不用做，送审前再打开确认一次 |
+| 4. 隐私政策页 | **已完成**：中英文都已上线，地址是 `https://fuyu.tix.xin/privacy` | 不用做，送审前再打开确认一次 |
 | 真 iPhone 验收 | 没做；锁屏推送那部分要等第 2 步 | 见上面第 2 条 |
 | 5–7. App Store Connect、隐私问卷、TestFlight | 没有开始的记录 | 等真机验收过了再做 |
 | 8. 安卓正式签名库 | 没有建过的记录 | 要发安卓正式包时再做 |
@@ -105,7 +105,7 @@
 1. **部署官网隐私政策页**：
    - 已在 2026-12-13 晚上线：英文 `/privacy/`，中文 `/zh/privacy/`，`/privacy` 会按浏览器语言转过去。
    - **不要把本仓库的 `src/website/dist/` 部署到线上**：那是改版试验，不是线上官网，传上去会把整个官网（下载、更新、插件市场、社区）换掉。线上官网在旁边的 `fuyu-desktop` 仓库，改隐私政策就改那里的 `classic/src/data/privacyZh.ts`、`privacyEn.ts`，提交后运行 `GITHUB_TOKEN=$(gh auth token) pnpm site:deploy`；出问题用 `pnpm site:deploy --rollback` 退回。
-   - **送审前必须稳定打得开**（苹果审核必查，打不开会拒审）：`fuyu.ing` 由 Cloudflare 上的 Worker `fuyu-proxy` 转到 `fuyu.tix.xin`，从 12-12 起这一段经常连不上（522）。12-13 晚换了新代码：读网页会自动重试，不行就用上次的副本，再不行跳到 `fuyu.tix.xin`。代码和退回办法在 `fuyu-desktop` 仓库的 `.claude/skills/deploy/SKILL.md`「fuyu.ing」。又变差时，隐私链接可以改用 `https://fuyu.tix.xin/privacy`，是同一个网站。
+   - **送审前必须稳定打得开**（苹果审核必查，打不开会拒审）：隐私链接写 `https://fuyu.tix.xin/privacy`。从海外打开它有时连不上（522，EdgeOne 的海外节点连不到服务器），送审前用海外网络多开几次确认。已上架的 0.2.0 和它的商店页写的还是 `https://fuyu.ing/privacy`，所以 `fuyu.ing` 不能停。原因在 `fuyu-desktop` 仓库的 `.claude/skills/deploy/SKILL.md`「fuyu.ing」。
 2. **若启用官方托管中继 / 推送网关**：按 [hosted-relay-checklist.md](hosted-relay-checklist.md) 完成服务器部署与健康检查；若首版暂不对外开放官方中继，保留 `OFFICIAL_RELAY_URL` 为空即可。
 
 ---
@@ -123,7 +123,7 @@
 3. **填入商店信息**：
    - 左侧 **App Information**：主分类选 **Productivity（效率）**，副分类选 **Developer Tools（开发者工具）**；确认 **License Agreement** 保持默认 **Apple's Standard EULA**（无需自定义协议）。
    - 左侧 **Pricing and Availability**：价格选 **Free（免费）**；**Availability（上架地区）**按已定路线，在工信部 App 备案拿到前**取消勾选 China mainland（中国大陆）**，保留其余目标地区。
-   - 左侧 **iOS App 0.1.0**：分别切到 **简体中文** 与 **English (U.S.)**，从 [store-listing.md](store-listing.md) 逐项复制名称、副标题、宣传文本、关键词、完整描述、支持网址（`https://github.com/TixXin/fuyu/issues`）与营销网址（`https://fuyu.ing`）。
+   - 左侧 **iOS App 0.1.0**：分别切到 **简体中文** 与 **English (U.S.)**，从 [store-listing.md](store-listing.md) 逐项复制名称、副标题、宣传文本、关键词、完整描述、支持网址（`https://github.com/TixXin/fuyu/issues`）与营销网址（`https://fuyu.tix.xin`）。
    - 上传 iPhone 商店截图（iPhone 6.9" / 6.7" / 6.5"；首版已在 `src/mobile/app.config.ts` 设置 `ios.supportsTablet: false`，iPad 上以 iPhone 兼容方式运行，**无需上传 iPad 截图**）。
    - 在 **App Review Information** 中**取消勾选 Sign-in required**，将 [store-listing.md](store-listing.md) 第五节的英文审核备注粘贴进 **Notes**。
 
@@ -132,7 +132,7 @@
 ## 第 6 步：填写 App Store 隐私问卷（App Privacy）
 
 1. **去哪里**：App Store Connect 左侧 **App Privacy**。
-2. **Privacy Policy URL**：填 **`https://fuyu.ing/privacy`** → 保存。
+2. **Privacy Policy URL**：填 **`https://fuyu.tix.xin/privacy`** → 保存。
 3. **点 Get Started，按下面勾选**（已与 `src/mobile/app.config.ts` 中的 `NSPrivacyCollectedDataTypes` 对齐，逐条代码依据见 [privacy-and-compliance.md](privacy-and-compliance.md)）：
    - **Do you or your third-party partners collect data from this app?** → 选 **Yes**（若首版完全未开放官方中继和官方推送网关，且已同步调整 `NSPrivacyCollectedDataTypes`，才选 No）。
    - 数据类型列表里**只勾选这一项**：**Identifiers → Device ID**；其余所有类别全部留空不勾。
@@ -205,7 +205,7 @@
    - 上传后进入 **Setup → App signing**，复制 **App signing key certificate SHA-256**，回到第 3 步的 Firebase Console 补填进去并重新下载 `google-services.json`。
 4. **填写商店与合规表单**：
    - **Store listing**：从 [store-listing.md](store-listing.md) 复制中英文名称、简短说明、完整描述与截图。
-   - **App content → Privacy policy**：填 `https://fuyu.ing/privacy`。
+   - **App content → Privacy policy**：填 `https://fuyu.tix.xin/privacy`。
    - **App content → Data safety**：按 [privacy-and-compliance.md](privacy-and-compliance.md) 第三节勾选。
    - **App content → Foreground service permissions**：对 `FOREGROUND_SERVICE_CONNECTED_DEVICE` 勾选对应说明，写明「保持连接开关（2026-12-17 起新装（含从没存过提醒设置的老用户）默认开，设置里可随时关，配对电脑且 App 在前台后启动并常驻一条通知），用于无谷歌服务设备或需要实时提醒时维持与自己电脑的加密连接」，按提示附一段简短录屏。
 5. **完成个人账号 14 天封闭测试**：

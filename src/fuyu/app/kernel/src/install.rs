@@ -201,6 +201,7 @@ impl Shared {
         }
         self.listen_ahead();
         self.commands_changed();
+        self.move_parts();
     }
 
     pub fn commands_changed(&self) {
@@ -598,6 +599,7 @@ impl Shared {
             book.roster.missing_runtime.remove(&**id);
         }
         book.packages.insert(Arc::clone(id), Arc::clone(&target.package));
+        book.follow_update(id);
         Ok(forgiven)
     }
 

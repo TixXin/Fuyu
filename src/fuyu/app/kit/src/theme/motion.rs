@@ -94,7 +94,7 @@ fn bezier(first: f32, second: f32, at: f32) -> f32 {
     3.0 * rest * rest * at * first + 3.0 * rest * at * at * second + at * at * at
 }
 
-fn curve([first_x, first_y, second_x, second_y]: [f32; 4], time: f32) -> f32 {
+pub fn curve([first_x, first_y, second_x, second_y]: [f32; 4], time: f32) -> f32 {
     if time <= 0.0 || time >= 1.0 {
         return time.clamp(0.0, 1.0);
     }

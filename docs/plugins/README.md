@@ -1,8 +1,6 @@
-# 浮屿插件
+# Fuyu 插件概览
 
-> 写新版（第 4 版）插件，从[十分钟写出第一个 Rust 或 Node 插件](next/README.md)开始。下面讲的是第 3 版。
-
-> 插件从 2026-11-18（E54）起默认开启，设环境变量 `FUYU_PLUGINS_V3=0` 可以关掉。[服务、接缝与插槽](services-and-slots.md)、清单和包的格式已经转正，之后只增不改。浮屿能从市场或 `.fuyu` 文件装第三方插件，官方市场 [`TixXin/fuyu-plugins`](https://github.com/TixXin/fuyu-plugins) 上已经有官方插件和第三方插件，全部列在官网的[插件页](https://fuyu.ing/zh/plugins/)。2026-11 之前的旧版插件（清单是 `fuyu-plugin.json` 的那一套）已经下线，旧插件要重写，见[从旧版插件迁移](migrate-from-v2.md)。
+> 这一套文档只讲 **Fuyu**（正式版，Tauri + WebView）的第 3 版插件，用 TypeScript 和 React 写。给 **Fuyu Next**（纯 Rust + GPUI）写第 4 版插件，看[另一套文档](next/README.md)。两边的插件不通用。
 
 ## 插件是什么样的
 
@@ -22,6 +20,18 @@ npm create fuyu-plugin@latest
 ```
 
 脚手架（npm 上的 `create-fuyu-plugin`）从五个模板里选一个（岛上页面、统一搜索里的命令视图、搜索来源、剪贴板动作、桌面组件）生成 TypeScript 项目，命令行 `fuyu-plugin`（npm 上的 `fuyu-plugin`）负责开发联调、构建、打包、检查和签名。开发时在插件文件夹里跑 `fuyu-plugin dev`，它把插件登记进正在运行的浮屿，改了自动重新构建，见[命令行](cli.md)。第一次写，跟着[从零做一个插件](first-plugin.md)做一遍；想让 AI 代写，浮屿 设置 → 关于 → 插件系统 里能复制一段提示词。
+
+## 想做什么
+
+| 想做什么 | 看哪一篇 |
+|---|---|
+| 在岛上加一页，或在收起条上放一个读数 | [服务、接缝与插槽参考](services-and-slots.md#插件的岛页面islandpagev1) |
+| 让用户改设置 | [设置表单](services-and-slots.md#四打开自己的设置ctxsettingsopen) |
+| 记住数据、存密钥 | [存密钥](services-and-slots.md#存密钥secretsv1) |
+| 读待办、剪贴板、AI 会话 | [公开服务](services-and-slots.md) |
+| 往搜索、翻译、歌词里加一个来源 | [扩展接缝](services-and-slots.md#二9-个扩展接缝seam多加一个来源--引擎--动作) |
+| 插件没启动、点了没反应 | [调试插件](debugging.md) |
+| 发给别人用 | [发布](publish.md) |
 
 ## 读哪一篇
 
@@ -50,7 +60,7 @@ npm create fuyu-plugin@latest
 
 还没有的：从类型声明生成的参考。
 
-这套文档也是一个网站：<https://tixxin.github.io/Fuyu/>（VitePress）。`main` 上 `docs/plugins/` 一有改动，工作流 [`plugin-docs.yml`](../../.github/workflows/plugin-docs.yml) 就重新构建并发到 GitHub Pages。在浮屿仓库里运行 `node scripts/plugin-docs/site.mjs dev` 边改边看，`build` 生成到 `docs/plugins/.vitepress/dist/`，`preview` 看生成的结果。指向仓库里别处的链接在网站上换成 GitHub 地址。
+这套文档也在官网上：<https://fuyu.tix.xin/zh/docs/>，先选 Fuyu 还是 Fuyu Next。官网的页面由 `scripts/plugin-docs/pages/build.mjs` 从这里、两份 SDK 指南和服务契约生成，做法见[插件开发文档怎么组织](../research/plugin/plugin-developer-docs.md)。另有一个只放第 3 版的网站：<https://tixxin.github.io/Fuyu/>（VitePress）。`main` 上 `docs/plugins/` 一有改动，工作流 [`plugin-docs.yml`](../../.github/workflows/plugin-docs.yml) 就重新构建并发到 GitHub Pages。在浮屿仓库里运行 `node scripts/plugin-docs/site.mjs dev` 边改边看，`build` 生成到 `docs/plugins/.vitepress/dist/`，`preview` 看生成的结果。指向仓库里别处的链接在网站上换成 GitHub 地址。
 
 ## 想了解内部设计
 

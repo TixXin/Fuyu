@@ -9,7 +9,7 @@ use fuyu_plugin::view::{
 };
 use fuyu_plugin::{Env, Node, Surface};
 
-use crate::detect::{AlertKind, WaitingKind, clean_detail, provider_label, session_title};
+use crate::detect::{AlertKind, WaitingKind, clean_detail, agent_label, session_title};
 use crate::settings::{preview_page, sounds_page};
 use crate::stack::{NoticeEntry, NoticeStay, RecentNotice};
 use crate::{Act, AgentNotices, PREVIEW_PAGE, SOUNDS_PAGE};
@@ -91,7 +91,7 @@ pub(crate) fn banner_heading(
     stack_mode: &str,
     env: &Env,
 ) -> String {
-    let agent = provider_label(&entry.session.agent);
+    let agent = agent_label(&entry.session);
     let title = decorated_title(&entry.session, env);
     let mut head = if let Some(waited_ms) = entry.reminded_ms {
         let minutes = waited_ms / 60_000;
@@ -302,7 +302,7 @@ fn active_section(state: &AgentNotices, env: &Env) -> Node {
     let mut items = vec![Node::from(head)];
     for entry in state.stack.iter().take(6) {
         let tone = entry_tone(entry.kind);
-        let agent = provider_label(&entry.session.agent);
+        let agent = agent_label(&entry.session);
         let title = decorated_title(&entry.session, env);
         let header = row([
             Node::from(icon(entry_icon(entry.kind, entry.waiting)).tone(tone)),
@@ -355,7 +355,7 @@ fn active_section(state: &AgentNotices, env: &Env) -> Node {
 
 fn recent_detail_card(item: &RecentNotice, narrow: bool, env: &Env) -> Node {
     let tone = entry_tone(item.kind);
-    let agent = provider_label(&item.session.agent);
+    let agent = agent_label(&item.session);
     let title = decorated_title(&item.session, env);
     let mut parts = Vec::new();
     if narrow {
@@ -418,13 +418,13 @@ fn recent_list_node(state: &AgentNotices, env: &Env) -> Node {
         let meta_line = if snippet.is_empty() {
             format!(
                 "{} · {}",
-                provider_label(&item.session.agent),
+                agent_label(&item.session),
                 state_label(item.kind, item.waiting, env)
             )
         } else {
             format!(
                 "{} · {}",
-                provider_label(&item.session.agent),
+                agent_label(&item.session),
                 truncate_chars(&snippet, 60)
             )
         };

@@ -184,6 +184,9 @@ impl RenderOnce for Drawer {
             })
             .on_action(move |_: &Escape, window, cx| {
                 if editor_focus(window, cx) == EditorFocus::Composing || has_active_confirmation(window, cx) {
+                    if editor_focus(window, cx) != EditorFocus::Composing {
+                        cx.propagate();
+                    }
                     return;
                 }
                 cx.stop_propagation();

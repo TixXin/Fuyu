@@ -49,6 +49,7 @@ pub(super) enum Action {
 
 pub(super) struct Notice {
     serial: u64,
+    pub(super) batch: u64,
     pub(super) key: SharedString,
     titles: [SharedString; 2],
     pub(super) intent: Intent,
@@ -66,7 +67,7 @@ impl Notice {
             look.field(key, lang).map_or_else(|| Word::TabLook.shared(lang), |field| field.title)
         });
         Self {
-            serial, key: key.to_owned().into(), titles, intent: Intent::default(),
+            serial, batch: 0, key: key.to_owned().into(), titles, intent: Intent::default(),
             attempt: Attempt::Skipped, target_row: None,
             last_known: None, retrying: false, raw_difference: false, outcome: Outcome::Unconfirmed,
         }
@@ -315,9 +316,12 @@ impl FreshSettings {
                     page.notices.remove(index);
                     page.older.remove(at)
                 };
-                if let Outcome::Saved(undo) = notice.outcome {
-                    self.undid(UndoOf::Page);
-                    self.save_look(Request::Undo(undo, notice.intent.undo()), window, cx);
+                let rest = page.take_batch(notice.batch);
+                for notice in std::iter::once(notice).chain(rest) {
+                    if let Outcome::Saved(undo) = notice.outcome {
+                        self.undid(UndoOf::Page);
+                        self.save_look(Request::Undo(undo, notice.intent.undo()), window, cx);
+                    }
                 }
             }
             Action::Retry => {

@@ -8,6 +8,7 @@ use crate::list::{Group, rows::span};
 pub(super) enum Line {
     Head(usize),
     Cells(Range<usize>),
+    Band(Vec<usize>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +48,7 @@ pub(super) fn line_of(lines: &[Line], spot: Spot) -> Option<usize> {
     lines.iter().position(|line| match (line, spot) {
         (Line::Head(group), Spot::Head(at)) => *group == at,
         (Line::Cells(range), Spot::Cell(at)) => range.contains(&at),
+        (Line::Band(cells), Spot::Cell(at)) => cells.contains(&at),
         _ => false,
     })
 }
@@ -62,6 +64,7 @@ fn spot_in(line: &Line, column: usize) -> Spot {
     match line {
         Line::Head(group) => Spot::Head(*group),
         Line::Cells(range) => Spot::Cell(range.start.saturating_add(column).min(range.end - 1)),
+        Line::Band(cells) => Spot::Cell(cells.first().copied().unwrap_or_default()),
     }
 }
 

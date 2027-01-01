@@ -88,6 +88,7 @@ pub struct DeskCard {
     picked: SharedString,
     on_pick: Option<Choose<SharedString>>,
     corner: Option<Corner>,
+    lead: Option<AnyElement>,
 }
 
 impl DeskCard {
@@ -96,7 +97,7 @@ impl DeskCard {
     pub const ABOVE: f32 = 30.0;
 
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
-        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, above: None, hint: None, back: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None, corner: None }
+        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, above: None, hint: None, back: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None, corner: None, lead: None }
     }
 
     pub fn wall(mut self, wall: Wall) -> Self {
@@ -147,6 +148,11 @@ impl DeskCard {
 
     pub fn above(mut self, child: impl IntoElement) -> Self {
         self.above = Some(child.into_any_element());
+        self
+    }
+
+    pub fn lead(mut self, child: Option<AnyElement>) -> Self {
+        self.lead = child;
         self
     }
 
@@ -212,7 +218,7 @@ fn with_arrow_entry(child: impl IntoElement, handles: &[FocusHandle]) -> AnyElem
 
 impl RenderOnce for DeskCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, back, glow, options, picked, on_pick, corner } = self;
+        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, back, glow, options, picked, on_pick, corner, lead } = self;
         let around = Theme::of(cx);
         let seen = window.use_keyed_state((id.clone(), "size"), cx, |_, _| None::<Size<Pixels>>);
         let size = *seen.read(cx);
@@ -303,6 +309,7 @@ impl RenderOnce for DeskCard {
             .children(dock)
             .children(size.filter(|_| foot.is_some() || above.is_some() || hint.is_some() || back.is_some()).map(|size| Foot { wide: size.width, foot, above, hint, back }))
             .children(corner)
+            .children(lead.map(corner::leading))
     }
 }
 

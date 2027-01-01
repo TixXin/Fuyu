@@ -54,7 +54,7 @@ impl Names {
                     }
                 }
             }
-            (old::NOTICES, key) if let Some(id) = key.strip_prefix(notices::SOURCE) => {
+            (old::NOTICES, key) if let Some(id) = key.strip_prefix(notices::SOURCE).or_else(|| key.strip_prefix(notices::FORM)) => {
                 aliases.push([id.to_owned().into(), SharedString::default()]);
             }
             _ => {}

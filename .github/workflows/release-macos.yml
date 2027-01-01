@@ -164,7 +164,7 @@ jobs:
         run: |
           bundle=src/desktop/tauri/target/release/bundle
           mkdir -p out
-          tar -czf "out/Fuyu_${VERSION}_${ARCH}.app.tar.gz" -C "$bundle/macos" Fuyu.app
+          COPYFILE_DISABLE=1 tar -czf "out/Fuyu_${VERSION}_${ARCH}.app.tar.gz" -C "$bundle/macos" Fuyu.app
           dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
           cp "$dmg" "out/Fuyu_${VERSION}_${ARCH}.dmg"
           ls -l out
@@ -173,7 +173,7 @@ jobs:
         run: |
           bundle=src/desktop/tauri/target/release/bundle
           app="$bundle/macos/Fuyu.app"
-          node scripts/release/mac-build.mjs verify "$app"
+          node scripts/release/mac-build.mjs verify "$app" "out/Fuyu_${VERSION}_${ARCH}.app.tar.gz"
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | grep -E "Authority|Signature|Identifier|TeamIdentifier|flags"
           if [ "${FUYU_DEVELOPER_ID:-}" = 1 ]; then

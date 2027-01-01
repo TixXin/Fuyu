@@ -11,6 +11,7 @@ mod carry;
 mod changes;
 mod command_keys;
 mod demo;
+mod family;
 mod frame;
 mod general;
 mod granted;
@@ -34,6 +35,7 @@ mod places;
 mod reading;
 mod recent;
 mod detail;
+mod developer;
 mod plugin_about;
 mod plugin_beside;
 mod plugin_trail;
@@ -132,6 +134,7 @@ pub struct FreshSettings {
     node: toolbar::NodePanel,
     helping: trouble::Helping,
     safe: backup::Safe,
+    workshop: developer::Workshop,
     carry: carry::Carry,
     reading: Cell<u64>,
     reads: reading::Reads,
@@ -171,8 +174,6 @@ pub struct FreshSettings {
     touched: Entity<Table>,
     worn: themes::History,
     dresses: Vec<themes::Worn>,
-    original_radius: f64,
-    comparing: bool,
     tried: Option<themes::Dress>,
     open_apps: open_apps::OpenApps,
     busy: HashMap<String, bool>,
@@ -191,6 +192,8 @@ pub struct FreshSettings {
     sizes: Sizes,
     heading: Option<Heading>,
     glider: Option<app_shell_native::Glider>,
+    #[cfg(target_os = "macos")]
+    resting: Option<Task<()>>,
     window: AnyWindowHandle,
     _heard: Vec<Subscription>,
 }
@@ -293,6 +296,7 @@ impl FreshSettings {
             node: toolbar::NodePanel::default(),
             helping: trouble::Helping::default(),
             safe: backup::Safe::default(),
+            workshop: developer::Workshop::default(),
             carry: carry::Carry::default(),
             reading: Cell::new(0),
             reads: reading::Reads::default(),
@@ -332,8 +336,6 @@ impl FreshSettings {
             touched: cx.new(|cx| Table::new(TableSpec { sort: plugin_trail::sorted_first(), ..TableSpec::default() }, cx)),
             worn: themes::History::default(),
             dresses: Vec::new(),
-            original_radius: 0.0,
-            comparing: false,
             tried: None,
             open_apps: open_apps::OpenApps::default(),
             busy: HashMap::new(),
@@ -354,6 +356,8 @@ impl FreshSettings {
             sizes,
             heading: None,
             glider: None,
+            #[cfg(target_os = "macos")]
+            resting: None,
             _heard: heard,
         };
         if !hidden {

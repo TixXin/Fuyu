@@ -2,6 +2,7 @@ mod adjust;
 #[cfg(test)]
 mod adjust_button;
 mod drop_files;
+pub(super) mod glance;
 mod menu_source;
 #[cfg(test)]
 mod motion_tests;
@@ -21,7 +22,7 @@ use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
 use app_shell_settings::widget_target::Place as WidgetPlace;
 use app_shell_ui::{
     HeaderEntry, Island, PageEntry, Standing,
-    board::{Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
+    board::{Absent, Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
     restoration::Subscription,
 };
 use fuyu_api::{Point, PointEntry};
@@ -82,6 +83,7 @@ pub(super) type Subscribe = Box<dyn Fn(sync::Weak<()>) -> Option<Subscription>>;
 
 pub struct Kept {
     layout: Option<Layout>,
+    glance: Option<Layout>,
     old: Option<String>,
     done: BTreeSet<String>,
     store: Preferences,
@@ -136,6 +138,10 @@ impl BoardHost for Shelf {
         div().size_full().overflow_hidden().children(inside).into_any_element()
     }
 
+    fn face_drawn(&self, piece: &Piece, _: &App) -> bool {
+        self.bridge.upgrade().is_some_and(|bridge| bridge.face_drawn(&piece.id))
+    }
+
     fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, cx: &mut App) {
         if !paths.is_empty() && let Some(bridge) = self.bridge.upgrade()
             && self.accepts(&bridge, piece, cx)
@@ -170,9 +176,10 @@ pub(super) fn keep(file: PathBuf, old: OldLayout, inbox: UnboundedSender<Msg>, c
             log::warn!("plugins: the home board could not be read in full");
         }
         let layout = store.get::<Layout>(PART).inspect_err(|_| log::warn!("plugins: invalid home layout")).ok().flatten();
+        let glance = store.get::<Layout>(glance::PART).inspect_err(|_| log::warn!("plugins: invalid glance layout")).ok().flatten();
         let old = if layout.is_none() { old() } else { None };
         let done = store.get(onboarding::PART).inspect_err(|_| log::warn!("plugins: invalid finished setup steps")).ok().flatten().unwrap_or_default();
-        if inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, old, done, store }))).is_err() {
+        if inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, glance, old, done, store }))).is_err() {
             log::debug!("plugins: the home host closed while loading");
         }
     })
@@ -224,7 +231,7 @@ impl Bridge {
             board.set_shown(false, cx);
             board
         });
-        let save = save::State::new(board.entity_id());
+        let save = save::State::new(board.entity_id(), PART);
         Home { board, _owner: owner, save, old: None, chosen: false, seen: false, may_open_welcome: false, steps: None }
     }
 
@@ -253,7 +260,8 @@ impl Bridge {
     }
 
     pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let Kept { layout, old, done, store } = kept;
+        let Kept { layout, glance, old, done, store } = kept;
+        self.begin_glance(glance, store.clone(), island.glance_room(), window, cx);
         let mut home = self.home.take().unwrap_or_else(|| self.new_home(window, cx));
         island.bind_home_motion(&home.board, cx);
         if !home.chosen && (!home.save.ready() || !home.board.read(cx).is_editing()) {
@@ -296,6 +304,18 @@ impl Bridge {
         kinds
     }
 
+    fn absent(&self, plugins: &[Plugin]) -> Absent {
+        let locale = self.locale();
+        let mut names = std::collections::BTreeMap::new();
+        for plugin in plugins.iter().filter(|plugin| standing(&plugin.status).is_none()) {
+            let Some(manifest) = &plugin.manifest else { continue };
+            for point in manifest.points.iter().filter(|point| point.kind == Point::Widget) {
+                names.insert((plugin.id.to_string(), point.id.clone()), point.title.get(locale).to_owned().into());
+            }
+        }
+        Absent { names, unnamed: if self.chinese.get() { "组件" } else { "Widget" }.into() }
+    }
+
     pub(super) fn furnish(&self, kernel: &Arc<Kernel>, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
         let kinds = self.kinds(kernel, plugins);
         self.note_hidden_widgets(plugins);
@@ -304,6 +324,8 @@ impl Bridge {
         let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.ready()));
         let Some((board, chosen, old, ready)) = found else { return };
         pages.push(self.home_entry());
+        pages.extend(self.glance_entry());
+        self.furnish_glance(&kinds, cx);
         if !ready {
             return;
         }
@@ -311,6 +333,7 @@ impl Bridge {
         let check = menu_source::check(&self.me, board.entity_id(), kernel, plugins);
         board.update(cx, |board, cx| {
             board.inventory(inventory(plugins), chosen, cx);
+            board.set_absent(self.absent(plugins), cx);
             board.set_kinds_checked(kinds, check, cx);
             if let Some(first) = first.filter(|_| !board.is_editing()) {
                 board.set_layout(first, cx);

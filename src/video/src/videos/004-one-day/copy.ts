@@ -6,7 +6,7 @@ const zh = {
   labels: { morning: "待办", meeting: "日历", noon: "消息", afternoon: "AI Agent", copy: "剪贴板", translate: "翻译", night: "音乐" },
   end: {
     name: "浮屿", latin: "Fuyu", tagline: "Windows 上的桌面灵动岛",
-    facts: ["开源", "免费", "插件市场"], url: "官网:https://fuyu.ing",
+    facts: ["开源", "免费", "插件市场"], url: "官网:https://fuyu.tix.xin",
   },
   todos: ["写完发布说明", "回复 issue #44", "给插件市场加搜索", "订周五的会议室"],
   events: [
@@ -23,7 +23,7 @@ const en: typeof zh = {
   labels: { morning: "Todos", meeting: "Calendar", noon: "Messages", afternoon: "AI agents", copy: "Clipboard", translate: "Translate", night: "Music" },
   end: {
     name: "浮屿", latin: "Fuyu", tagline: "A dynamic island for the Windows desktop",
-    facts: ["Open source", "Free", "Plugin market"], url: "Website: https://fuyu.ing",
+    facts: ["Open source", "Free", "Plugin market"], url: "Website: https://fuyu.tix.xin",
   },
   todos: ["Finish the release notes", "Reply to issue #44", "Add search to the plugin market", "Book a room for Friday"],
   events: [

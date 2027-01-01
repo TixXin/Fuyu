@@ -66,7 +66,7 @@ pub(super) fn chart(made: &view::Chart, id: SharedString, at: &At) -> AnyElement
     };
     let series = made.series.iter().map(|one| {
         let series = Series::new(one.name.clone(), one.values.iter().copied());
-        match convert::paint(one.tone) {
+        match convert::ink(one.tone, one.color) {
             Some(paint) => series.paint(paint),
             None => series,
         }

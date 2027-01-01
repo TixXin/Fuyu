@@ -1,12 +1,8 @@
-#[cfg(test)]
-use fuyu_contracts_agents::agents;
-use fuyu_contracts_agents::{Session, jump};
+use fuyu_contracts_agents::{approvals, harness};
 use fuyu_contracts_ai::ai;
-use fuyu_contracts_island as island;
 use fuyu_plugin::api::service;
 use fuyu_system_base::timer;
 use fuyu_system_data::fs;
-use fuyu_system_desktop::windows;
 use fuyu_system_legacy as legacy;
 use fuyu_system_relay as relay;
 use serde_json::Value;
@@ -46,29 +42,15 @@ service! {
 }
 
 service! {
-    pub trait Windows as WindowsV1 = "windows/v1" {
-        state front -> Option<windows::Window>;
-    }
-}
-
-service! {
-    pub trait Agents as AgentsV1 = "agents/v1" {
-        async fn sessions(()) -> Vec<Session>, items;
-    }
-}
-
-service! {
     pub trait Harness as HarnessV1 = "agents.harness/v1" {
-        async fn put(fuyu_contracts_agents::harness::Put) -> ();
-        async fn seen(fuyu_contracts_agents::harness::Seen) -> ();
+        async fn put(harness::Put) -> ();
+        async fn approvals(harness::Approvals) -> ();
+        async fn answered(harness::Answered) -> ();
+        async fn describe(harness::About) -> ();
+        event decide -> approvals::Decide;
+        event setup -> harness::Setup;
         event wanted -> ();
-    }
-}
-
-service! {
-    pub trait Terminals as TerminalsV1 = "terminals/v1" {
-        async fn jump(jump::Goto) -> jump::Landed;
-        async fn in_front(jump::Sessions) -> Vec<String>;
+        state rules -> harness::Rules;
     }
 }
 
@@ -87,15 +69,8 @@ service! {
     }
 }
 
-service! {
-    pub trait Island as IslandV1 = "island/v1" {
-        async fn settings(island::Settings) -> ();
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use fuyu_contracts_agents::harness;
     use fuyu_plugin::api::Contract;
 
     fn part_of<Slim: Contract, Whole: Contract>() {
@@ -118,12 +93,8 @@ mod tests {
         part_of::<super::FsV1, super::fs::FsV1>();
         part_of::<super::RelayV1, super::relay::RelayV1>();
         part_of::<super::TimerV1, super::timer::TimerV1>();
-        part_of::<super::WindowsV1, super::windows::WindowsV1>();
-        part_of::<super::AgentsV1, super::agents::AgentsV1>();
-        part_of::<super::HarnessV1, harness::HarnessV1>();
-        part_of::<super::TerminalsV1, super::jump::TerminalsV1>();
+        part_of::<super::HarnessV1, super::harness::HarnessV1>();
         part_of::<super::AiV1, super::ai::AiV1>();
         part_of::<super::LegacyV1, super::legacy::LegacyV1>();
-        part_of::<super::IslandV1, super::island::IslandV1>();
     }
 }

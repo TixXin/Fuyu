@@ -25,7 +25,6 @@ impl FreshSettings {
             self.send_typed(window, cx);
             self.stage.opacity = None;
             self.stage.dimmed = false;
-            self.stage.compare = false;
             if !pages::is_look(&to) {
                 self.stage.backdrop = 0;
             }

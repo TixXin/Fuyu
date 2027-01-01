@@ -1,16 +1,19 @@
+mod choose;
 mod expand;
+mod pages;
 mod targets;
+mod turns;
 
 use std::collections::HashMap;
 
-use app_kit::{Tone, icon::IconSource};
 use app_shell_core::{
     arbiter::{lane::Lane, limits::Part},
-    bar::peek::{self, Peek, PeekLayout, WhenEmpty, day_clock},
+    bar::peek::{self, Peek, WhenEmpty, day_clock},
     open::{collapse::Trigger, heading::HoverWait, session::OpenedBy},
+    pages::wheel::Wheel,
 };
 use gpui::{
-    AnyWindowHandle, Context, ModifiersChangedEvent, MouseButton, MouseDownEvent, ScrollEvent,
+    AnyWindowHandle, Context, ModifiersChangedEvent, MouseButton, MouseDownEvent,
     SharedString, Window,
 };
 
@@ -18,18 +21,14 @@ use super::{Face, Island, now};
 use crate::{
     bar::ItemSpots,
     host::HoverEntry,
-    peek::Dot,
-    words::{Word, date_text},
 };
-
-const WHEEL_STEP: f64 = 4.0;
 
 pub(super) struct PeekState {
     entries: Vec<HoverEntry>,
     plugin_entries: Vec<HoverEntry>,
     host_entries: Vec<HoverEntry>,
     since: HashMap<SharedString, (bool, f64)>,
-    seen: Vec<SharedString>,
+    pub(super) seen: Vec<SharedString>,
     targets: targets::Targets,
     pub(super) item_spots: ItemSpots,
     pub(super) pressed_item: Option<(AnyWindowHandle, SharedString)>,
@@ -45,6 +44,10 @@ pub(super) struct PeekState {
     rotate_from: f64,
     paused_elapsed: Option<f64>,
     manual_turn: Option<usize>,
+    pages: peek::Pages,
+    own_seen: Option<usize>,
+    wheel: Wheel,
+    asked: bool,
 }
 
 impl Default for PeekState {
@@ -70,15 +73,12 @@ impl Default for PeekState {
             rotate_from: 0.0,
             paused_elapsed: None,
             manual_turn: None,
+            pages: peek::Pages::default(),
+            own_seen: None,
+            wheel: Wheel::default(),
+            asked: false,
         }
     }
-}
-
-struct Chosen<'a> {
-    ordered: Vec<Peek>,
-    dots: Vec<Dot>,
-    entries: Vec<&'a HoverEntry>,
-    matched: bool,
 }
 
 impl Island {
@@ -92,8 +92,10 @@ impl Island {
         self.sync_hover_entries(cx);
     }
 
-    fn sync_hover_entries(&mut self, cx: &mut Context<Self>) {
-        let mut hovers = Vec::with_capacity(self.peek.host_entries.len() + self.peek.plugin_entries.len());
+    pub(super) fn sync_hover_entries(&mut self, cx: &mut Context<Self>) {
+        let mut hovers = Vec::with_capacity(self.peek.host_entries.len() + self.peek.plugin_entries.len() + 1);
+        hovers.extend(self.tag_cards());
+        hovers.extend(self.missed_cards());
         hovers.extend(self.peek.host_entries.iter().cloned());
         hovers.extend(self.peek.plugin_entries.iter().cloned());
         let at = now(cx);
@@ -149,7 +151,7 @@ impl Island {
     }
 
     fn can_peek_now(&self) -> bool {
-        self.settings.trigger == Trigger::Preview
+        (self.settings.trigger == Trigger::Preview || self.peek.asked)
             && !self.is_open()
             && !self.locked
             && !self.away.hidden
@@ -174,7 +176,8 @@ impl Island {
 
     fn has_peek_content(&self, at: f64) -> bool {
         let candidates = self.peek_candidates(at);
-        !peek::ordered(&candidates, &self.settings.peek).is_empty()
+        self.peek.pages.is_paged()
+            || !peek::ordered(&candidates, &self.settings.peek).is_empty()
             || self.settings.peek.empty != WhenEmpty::Hide
     }
 
@@ -221,6 +224,7 @@ impl Island {
                     .map(|trail| trail.key.to_string())
                     .collect();
                 Peek {
+                    lead: super::missed::is_missed(&entry.key),
                     plugin: entry.plugin.to_string(),
                     urgent: self.is_entry_urgent(entry, at).0,
                     items,
@@ -233,126 +237,6 @@ impl Island {
         self.peek
             .paused_elapsed
             .unwrap_or_else(|| (at - self.peek.rotate_from).max(0.0))
-    }
-
-    fn choose_peeks(&self, at: f64, lang: app_kit::Lang) -> Chosen<'_> {
-        let candidates = self.peek_candidates(at);
-        let ordered: Vec<Peek> = peek::ordered(&candidates, &self.settings.peek)
-            .into_iter()
-            .cloned()
-            .collect();
-        let together = match self.settings.peek.layout {
-            PeekLayout::Single => 1,
-            PeekLayout::Dual => 2,
-        };
-        let turns = ordered.len().div_ceil(together).max(1);
-        let matched = self
-            .peek
-            .hovered_item
-            .as_deref()
-            .and_then(|item| peek::for_item(&candidates, item, &self.settings.peek))
-            .cloned();
-
-        let has_match = matched.is_some();
-        let (shown, active_turn) = if let Some(first) = matched {
-            let index = ordered
-                .iter()
-                .position(|card| card.plugin == first.plugin)
-                .unwrap_or(0);
-            let mut picked = vec![first];
-            if together > 1
-                && let Some(second) = ordered
-                    .iter()
-                    .find(|card| card.plugin != picked[0].plugin)
-                    .cloned()
-            {
-                picked.push(second);
-            }
-            (picked, index / together)
-        } else if let Some(turn) = self.peek.manual_turn.filter(|_| !ordered.is_empty()) {
-            let turn = turn % turns;
-            let picked = ordered
-                .iter()
-                .skip(turn * together)
-                .take(together)
-                .cloned()
-                .collect();
-            (picked, turn)
-        } else {
-            let refs: Vec<&Peek> = ordered.iter().collect();
-            let picked: Vec<Peek> = peek::shown(&refs, &self.settings.peek, self.since_peek_ms(at))
-                .into_iter()
-                .cloned()
-                .collect();
-            let turn = picked
-                .first()
-                .and_then(|first| ordered.iter().position(|card| card.plugin == first.plugin))
-                .map_or(0, |index| index / together);
-            (picked, turn)
-        };
-
-        let find_entry = |plugin: &str| {
-            self.peek
-                .entries
-                .iter()
-                .find(|entry| entry.plugin.as_ref() == plugin)
-        };
-        let entries: Vec<&HoverEntry> = shown
-            .iter()
-            .filter_map(|card| find_entry(&card.plugin))
-            .collect();
-        let dots = if turns > 1 {
-            (0..turns)
-                .map(|turn| {
-                    let lead = &ordered[turn * together];
-                    let title = find_entry(&lead.plugin)
-                        .filter(|entry| !entry.title.is_empty())
-                        .map(|entry| entry.title.clone())
-                        .unwrap_or_else(|| {
-                            if lead.plugin.is_empty() {
-                                Word::HoverPreview.shared(lang)
-                            } else {
-                                lead.plugin.clone().into()
-                            }
-                        });
-                    Dot {
-                        turn,
-                        title,
-                        active: turn == active_turn,
-                    }
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        Chosen {
-            ordered,
-            dots,
-            entries,
-            matched: has_match,
-        }
-    }
-
-    fn empty_card(&self, at: f64, lang: app_kit::Lang) -> Option<HoverEntry> {
-        let clock = day_clock(at, self.host.utc_offset_minutes() * 60);
-        let date = date_text(clock.month, clock.day, clock.weekday, lang);
-        match self.settings.peek.empty {
-            WhenEmpty::Hide => None,
-            WhenEmpty::Summary => Some(HoverEntry {
-                title: date,
-                body: Word::TodaySummary.shared(lang),
-                icon: Some(IconSource::Name("sparkles".into())),
-                tone: Tone::Accent,
-                ..HoverEntry::default()
-            }),
-            WhenEmpty::Clock => Some(HoverEntry {
-                title: format!("{:02}:{:02}", clock.hour, clock.minute).into(),
-                body: date,
-                icon: Some(IconSource::Name("clock".into())),
-                tone: Tone::Plain,
-                ..HoverEntry::default()
-            }),
-        }
     }
 
     pub(super) fn peek_live_pages(&self) -> Vec<Option<&str>> {
@@ -381,13 +265,18 @@ impl Island {
         let max_height = (self.room.height - 32.0)
             .max(peek::DRAWER)
             .min(self.room.height);
-        let (width, height) = self.settings.peek.size(bar_width, bar_height, panel.width);
+        let (width, height) = if self.peek.pages.is_paged() {
+            self.settings.peek.paged_size(bar_width, bar_height, panel.width)
+        } else {
+            self.settings.peek.size(bar_width, bar_height, panel.width)
+        };
         (width.min(max_width), height.min(max_height))
     }
 
     fn open_peek_now(&mut self, at: f64) {
         self.peek.opening = None;
         self.peek.close_at = None;
+        self.open_glance_page();
         self.peek.open = true;
         self.peek.rotate_from = at;
         self.peek.paused_elapsed = None;
@@ -400,6 +289,7 @@ impl Island {
         self.peek.targets.clear();
         self.peek.pressed_item = None;
         self.peek.open = false;
+        self.peek.asked = false;
         self.peek.opening = None;
         self.peek.close_at = None;
         self.peek.expand_at = None;
@@ -627,13 +517,12 @@ impl Island {
             .min_by(f64::total_cmp);
         let rotate_due = self.shows_peek().then(|| {
             let chosen = self.choose_peeks(at, app_kit::Lang::En);
-            let together = match self.settings.peek.layout {
-                PeekLayout::Single => 1,
-                PeekLayout::Dual => 2,
-            };
+            let together = self.cards_together();
             let turns = chosen.ordered.len().div_ceil(together);
             let urgent = chosen.ordered.first().is_some_and(|card| card.urgent);
-            if chosen.ordered.is_empty() {
+            if self.peek.pages.is_paged() {
+                None
+            } else if chosen.ordered.is_empty() {
                 (self.settings.peek.empty != WhenEmpty::Hide)
                     .then(|| day_clock(at, self.host.utc_offset_minutes() * 60).next_minute_ms)
             } else if turns > 1
@@ -660,82 +549,5 @@ impl Island {
         .into_iter()
         .flatten()
         .min_by(f64::total_cmp)
-    }
-
-    pub(crate) fn select_peek(&mut self, turn: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.picture.is_some() || self.wanted_face() != Face::Peek {
-            return;
-        }
-        let at = now(cx);
-        let chosen = self.choose_peeks(at, app_kit::Lang::En);
-        let together = match self.settings.peek.layout {
-            PeekLayout::Single => 1,
-            PeekLayout::Dual => 2,
-        };
-        let turns = chosen.ordered.len().div_ceil(together).max(1);
-        let turn = turn % turns;
-        let urgent = chosen.ordered.first().is_some_and(|card| card.urgent);
-        self.peek.hovered_item = None;
-        let offset = turn as f64 * peek::ROTATE_MS;
-        self.peek.rotate_from = at - offset;
-        if self.peek.card_hovered {
-            self.peek.paused_elapsed = Some(offset);
-        }
-        self.peek.manual_turn = (!self.settings.peek.rotates || urgent).then_some(turn);
-        self.changed(window, cx);
-    }
-
-    pub(super) fn step_peek(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let at = now(cx);
-        let chosen = self.choose_peeks(at, app_kit::Lang::En);
-        let together = match self.settings.peek.layout {
-            PeekLayout::Single => 1,
-            PeekLayout::Dual => 2,
-        };
-        let turns = chosen.ordered.len().div_ceil(together);
-        if turns <= 1 {
-            return;
-        }
-        let current = chosen
-            .dots
-            .iter()
-            .find(|dot| dot.active)
-            .map_or(0, |dot| dot.turn);
-        let next = if forward {
-            (current + 1) % turns
-        } else {
-            (current + turns - 1) % turns
-        };
-        self.select_peek(next, window, cx);
-    }
-
-    pub(super) fn peek_scrolled(
-        &mut self,
-        event: &ScrollEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if self.face != Face::Peek {
-            return false;
-        }
-        let moved = event.delta.pixel_delta(window.line_height());
-        let down = -f64::from(f32::from(moved.y));
-        let mut sideways = -f64::from(f32::from(moved.x));
-        if event.modifiers.shift && sideways.abs() <= f64::EPSILON {
-            sideways = down;
-        }
-        if sideways.abs() > down.abs() && sideways.abs() >= WHEEL_STEP {
-            self.step_peek(sideways > 0.0, window, cx);
-            true
-        } else if down >= WHEEL_STEP {
-            self.close_peek(true);
-            self.unfold(OpenedBy::Click, window, cx);
-            true
-        } else if down <= -WHEEL_STEP {
-            self.dismiss_peek(window, cx);
-            true
-        } else {
-            false
-        }
     }
 }

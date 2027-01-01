@@ -25,7 +25,7 @@ const page = (text, file) => ({ text, link: `/${file}` });
 export default {
   lang: "zh-CN",
   title: "浮屿插件",
-  description: "给浮屿写插件：教程、命令行、服务和插槽参考、上架规则",
+  description: "给浮屿写插件（Fuyu 正式版，Tauri + WebView）：教程、命令行、服务和插槽参考、上架规则",
   base: process.env.FUYU_PLUGIN_DOCS_BASE ?? "/",
   cleanUrls: true,
   lastUpdated: false,
@@ -39,9 +39,10 @@ export default {
       { text: "服务和插槽", link: "/services-and-slots" },
       { text: "命令行", link: "/cli" },
       { text: "插件市场", link: "https://github.com/TixXin/fuyu-plugins" },
+      { text: "Fuyu Next 插件文档", link: "https://fuyu.tix.xin/zh/docs/next/" },
     ],
     sidebar: [
-      { text: "开始", items: [page("插件是什么", ""), page("从零做一个插件", "first-plugin")] },
+      { text: "开始", items: [page("Fuyu 插件概览", ""), page("从零做一个插件", "first-plugin")] },
       { text: "参考", items: [page("清单和安装包", "package"), page("文件处理器", "file-handlers"), page("命令行", "cli"), page("报错编号", "errors"), page("调试插件", "debugging"), page("测试插件", "testing"), page("服务、接缝与插槽", "services-and-slots"), page("声明式表面协议", "view-protocol"), page("截图、封面和示例数据", "screenshots")] },
       { text: "上架", items: [page("发布", "publish"), page("自动检查和代码规则", "ci"), page("市场规则", "market-rules"), page("审核看什么", "review"), page("官方插件标准", "official-quality"), page("上架一个动作", "actions"), page("团队源", "team-source")] },
       { text: "其他", items: [page("想要的插件", "ideas"), page("从旧版插件迁移", "migrate-from-v2"), page("SDK 更新日志", "changelog")] },

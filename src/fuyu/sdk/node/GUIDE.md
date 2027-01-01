@@ -13,7 +13,7 @@ Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. 
 | `version`、`license`、`repository` | 前两项必填。发布前写源码地址。 / Version and license are required. Add the source URL before publishing. |
 | `fuyu.runtime` | 明写 `"node"`。 / Set `"node"` explicitly. |
 | `fuyu.title`、`fuyu.summary` | 各写 `zh` 和 `en`。 / Supply `zh` and `en` for both. |
-| `fuyu.icon`、`fuyu.categories` | 图标放 `assets/`。至少写一个分类。 / Put the icon under `assets/`. Provide at least one category. |
+| `fuyu.icon`、`fuyu.categories` | 图标放 `assets/`，用没有底色的单色线条：岛上只取形状、按文字颜色画，带底色块的会变成实心方块。至少写一个分类。 / Put the icon under `assets/`. Draw it as plain single-colour lines: the island keeps only its shape, so a filled background becomes a solid square. Provide at least one category. |
 | `fuyu.points` | 例如 `{"kind":"island.page/v2","id":"main","title":{"zh":"计数","en":"Count"}}`。 / Register each surface with its kind, id and title. |
 | `fuyu.commands`、`fuyu.settings` | 用 Rust 清单的键名，例如 `opens_files`、`show_if`。 / Keep the Rust manifest spelling. |
 | `fuyu.settings_groups`、`fuyu.settings_blocks` | 和 `fuyu.points` 一起声明[自画设置块](#自画设置块)。 / Use with `fuyu.points` for custom settings blocks. |
@@ -57,6 +57,24 @@ The SDK exports all three builders below. Each requires a nonblank `name`. The `
 | `view.chat` | 给非空且唯一的 `id`，最多 200 轮。不能放在列表行、表格单元格或预览内容里。 / Use a unique, nonblank `id` and up to 200 turns. Keep it outside list rows, table cells and previews. |
 | `view.sprite` | `atlas` 用本地图片，填 `cell` 和非空的 `action`。`frames` 给 1 到 256 帧，每帧至少 20 毫秒。 / Supply a local atlas, cell size, nonblank action and 1–256 frames of at least 20 ms each. |
 | `view.canvas` | `width` 和 `height` 各为 1 到 4096，`ops` 最多 512 条，`clip` 要配对 `restore`。 / Use dimensions of 1–4096 and at most 512 operations. Balance clips with restores. |
+
+文字、图标、角标、数字、进度和图表的每组数据都能填 `color: view.color('#b3261e', '#ff6b6b')`，第二个是深色外观用的，可省。和底色太近时浮屿会调深浅。老主程序忽略它，按 `tone` 画。`env.supports('color')` 查主程序认不认识。
+
+Set `color: view.color('#b3261e', '#ff6b6b')` on text, icons, badges, metrics, progress and chart series. The second value is for the dark look and may be left out. Fuyu adjusts lightness when the color is too close to the background. Older hosts ignore it and use `tone`. Check with `env.supports('color')`.
+
+`view.column` 和 `view.row` 还能填三样：
+
+```ts
+view.column(cards, {
+  colors: { base: view.color('#fff7ed', '#2b1a10'), accent: view.color('#c2410c') },
+  backdrop: { color: view.color('#1e1b4b'), to: view.color('#7c3aed'), radius: 'medium' },
+  motion: { enter: { opacity: 0, y: 12 }, stagger: 40, millis: 240 }
+})
+```
+
+`backdrop` 铺自己的底，`colors` 换里面的整套配色，字的深浅由浮屿调。有自己的配色就在清单的 `fuyu` 里写 `"own_look": true`，用户能在设置里关掉。`motion` 写从哪进场，离场写 `leave` 并填 `key`，一直明暗交替写 `pulse: { lowest: 0.4, millis: 1600 }`。上限和在哪里不生效见[Rust 指南的同名几节](../GUIDE.md#整块的底和整页配色)，两边一样。
+
+`backdrop` paints a block's own ground and `colors` recolors everything inside; Fuyu keeps the text readable. Set `"own_look": true` under `fuyu` in the manifest so people can switch it off in settings. `motion.enter` is where a block comes from. `leave` needs a `key`. `pulse` breathes. Motion is at most 600 ms, delay plus stagger at most 400 ms, and it ends at once with reduced motion.
 
 按清单读设置时，从 `@fuyu-app/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
 
@@ -301,10 +319,10 @@ Open Label preview from the plugin list in the settings window. Edit the text in
 ```
 
 - 只加 `points` 时，设置窗自动补一个 `id` 和 `view_id` 都为 `sample` 的 `view` 块。仍要写 `view` 回调。Node 插件始终写 `"runtime": "node"`。
-- 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
+- 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，超出的部分在框里滚动。`view` 不写就按内容高，插件读到的框高是 160；`preview` 不写是 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
 - 要显示普通表单里正在改的文字，用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也能用 `watch` 跟踪变化，但没有文字替换。
 
-A point alone gives you a `view` block with both ids set to `sample`. Provide a `view` callback and keep `"runtime": "node"`. Set `section` to a group id and `order` to an integer (ascending, default 0). Height is 80–360 logical pixels, default 160. Optional `fallback` needs both languages. Both kinds can watch local non-password keys. Only `preview` substitutes draft text.
+A point alone gives you a `view` block with both ids set to `sample`. Provide a `view` callback and keep `"runtime": "node"`. Set `section` to a group id and `order` to an integer (ascending, default 0). Height is 80–360 logical pixels and taller content scrolls. A `view` without it grows to its content (the frame height it reads is 160); a `preview` without it is 160. Optional `fallback` needs both languages. Both kinds can watch local non-password keys. Only `preview` substitutes draft text.
 
 #### 画面、输入和离页 / View, input and cleanup
 
@@ -389,6 +407,20 @@ Return up to 60 rows in `[from, to)`, in order. Use `onlyRowsChanged` for row co
 
 Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up to four distinct settings points. Use each local point at most once. Avoid collisions with setting keys and implicit blocks. Check visibility conditions, plugin status and tree validation before retrying. Windows and macOS share this API. Verify native behavior and hot reload separately from the offscreen example.
 
+### 滑条松手 / Slider release
+
+没绑通道的滑条只用 `on`：默认停下来交一次，`act` 里读 `cx.value`。要边拖边响应，又要知道松手那一下，就给滑条写 `bind: '名字'`，用 `cx.livePut(名字, 递增的 seq, 值)` 送当前值（没送过值的滑条拖不动），再实现 `drive`。`finalValue` 是 `true` 的那次就是松手；只有这次做完会重画和存状态。松手时 `on` 不是 `""` 的话还会再交一次。
+
+A bound slider calls `drive` while it moves, and once with `finalValue` set to `true` on release. Push a value with `cx.livePut` first, or the slider cannot be dragged.
+
+```js
+start(state, cx) { cx.livePut('level', 1n, state.level) },
+view: state => view.slider({ name: 'Level', min: 0, max: 100, step: 1, value: state.level, bind: 'level', on: '' }),
+drive(state, name, value, finalValue) {
+  if (name === 'level' && finalValue) state.level = value
+}
+```
+
 ## 3. 调用和订阅 / Calls and subscriptions
 
 打包时从源码认出 `cx.service`、`cx.watch` 和 `cx.patchSettings` 用到的服务，补进打包的清单。手写的保留，只补不删。服务名是运行时拼出来的，或订阅写在依赖包里，就要自己写进 `fuyu.uses`。主程序拒绝调用和订阅清单外的服务，错误码是 `undeclared`，说明里写着该补哪个名字。自己 `provides` 的服务、`own-settings/v1` 和 `services/v1` 不用声明。这不是权限，没有弹窗。
@@ -472,7 +504,7 @@ cx.run(cx.service(TranscriptV1).tool_output({ ...key, callId: 'call-1', maxBytes
 
 ### 计时、番茄钟、倒数日与世界时钟 / Timers, pomodoro, countdowns and world clocks
 
-从 `@fuyu-app/plugin` 导入 `TimersV1`（`timers/v1`）、`PomodoroV1`（`pomodoro/v1`）、`CountdownsV1`（`countdowns/v1`）、`WorldClocksV1`（`world-clocks/v1`），按需写进 `fuyu.uses`。Windows 和 macOS 完全一致，没有不支持的平台；运行期需启用对应的提供方插件，未装或未启用时回 `not-ready`。
+从 `@fuyu-app/plugin` 导入 `TimersV1`（`timers/v1`）、`PomodoroV1`（`pomodoro/v1`）、`CountdownsV1`（`countdowns/v1`）、`WorldClocksV1`（`world-clocks/v1`），按需写进 `fuyu.uses`。Windows 和 macOS 完全一致，没有不支持的平台；运行期需启用对应的提供方插件，未装或未启用时回 `not-ready`。**目前还没有任何插件提供这四个服务**：可以照着写代码和测试，装到主程序里调用只会一直回 `not-ready`。
 
 - **共享计时 `TimersV1`**：`list()`、`start({ kind: 'countdown', durationMs: 1500000n, hidden: true })`（秒表传 `{ kind: 'stopwatch' }`）、`pause({ id })`、`resume({ id })`、`extend({ id, byMs })`、`remove({ id })`、`dismiss_ringing()`、`adopt({ timers })`，事件 `TimersV1.events.changed` 与 `TimersV1.events.due`。毫秒和时间戳都是 `bigint`。最多 12 条（超限回 `limit`），时长 1 秒到 24 小时（越界回 `bad-duration`）；插件只能操作自己建的计时，动别人的回 `not-found`（`remove` 回 `false`）。
 - **只读聚合 `PomodoroV1`、`CountdownsV1`、`WorldClocksV1`**：分别调 `status()` / `today()`、`list()` / `primary()`、`cities()` / `focused()`，并订阅各自的 `events.changed`（状态、日期或城市变化时才推，不每秒广播）。测试用 `host.serve(PomodoroV1, { status: () => snap, today: () => day })` 等模拟调用，用 `host.emit(PomodoroV1.events.changed, snap)` 推事件。
@@ -658,6 +690,51 @@ export default definePlugin<{ status: string }, Act>({
 
 示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开抢焦点的窗、恢复显示和开启点穿需要用户操作，后台开小窗见下一段。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
 
+#### 用自己的网页画窗口
+
+现成组件、动效和画布都画不出来的界面（富文本编辑器、现成的网页组件库），可以让一扇普通窗口直接显示包里的网页。代价是内存：开着时多占几十到几百 MB，市场和设置里会标「有网页窗口」。能用界面树画的先用界面树。
+
+```json
+{ "kind": "plugin-window/v1", "id": "page", "title": { "zh": "便签板", "en": "Notes" }, "page": "assets/page/index.html" }
+```
+
+- 只有普通窗口能写 `page`，一个插件最多一扇，不能同时写 `hide_from_capture` 和 `click_through`。写错 `fuyu plugin check` 会报。
+- 路径写成 `assets/<文件夹>/<名字>.html`。页面只读得到这个文件夹里的文件，单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.`。
+- 想两套都给，加 `"page_by_choice": true`：默认照旧画你的 `view`，用户在插件设置里打开「用网页界面」才换成网页，开着的窗口当场换。插件不会收到换的通知；没换成网页时 `send_to_page` 报 `unsupported`。两套界面共用插件里的同一份数据。
+- 用 `open_window` 打开，要在用户操作里调；后台打开报 `unsupported`。所有插件的网页窗口合起来最多 3 扇，满了报 `busy`。
+- 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留。要留的东西发给插件存。
+- 带网页窗口的插件在 `min_fuyu` 写明支持它的主程序版本。旧主程序不认识 `page`，会照旧画你的 `view`。
+
+页面里有一个 `window.fuyu`：
+
+| 写法 | 作用 |
+|---|---|
+| `fuyu.send(值)` | 发给插件，能转成 JSON 就行，一条不超过 256 KB |
+| `fuyu.on(值 => {})` | 收插件发来的，返回退订函数。订阅之前到的先攒着，最多 64 条 |
+| `fuyu.onLook(外观 => {})`、`fuyu.look` | 深浅、对比度、语言、颜色、字体，换了会再叫 |
+
+颜色直接用 CSS 变量，换配色时自动跟着变：`--fuyu-base`、`--fuyu-text`、`--fuyu-accent` 这些，加上 `--fuyu-font`。`<html>` 上还有 `data-look="dark"` 或 `"light"`。
+
+插件这边在 `start` 里收，用 `send_to_page` 回。`window` 是收到的那条里的编号：
+
+```ts
+cx.watch(IslandV1.events.page_message, null, message => ({ page: message.data, window: message.window }))
+
+cx.run(cx.service(IslandV1).send_to_page({ window: action.window, data: { notes: state.notes } }), () => 'done')
+```
+
+完整例子见 [web-page](examples/web-page/README.md)。
+
+- 页面发来的消息不算用户操作。要用户操作才能做的事（开窗、抢焦点），放在界面树的按钮上。
+- 页面不能联网：外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，再发给页面。库打包进文件夹。
+- 摄像头、麦克风、定位和下载一律拒绝，没有开关，要用就走插件的系统能力。外部链接交给系统浏览器打开，不弹新窗口。
+- 窗口到最前时键盘自动交给页面，要直接能打字就给输入框写 `autofocus`。
+- Esc 和 Cmd / Ctrl+W 关窗，正在用输入法组字时 Esc 只取消组字。页面自己要用 Esc（比如关菜单）就在处理时调 `event.preventDefault()`。
+- 按钮、输入框用真的 `<button>`、`<input>`，写好名字，读屏才念得出来。
+- Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
+
+A normal window can show an HTML page from your package. Set `page` on the point (add `page_by_choice` to keep your `view` as the default and let the user switch), talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
+
 #### 不让截屏、录屏和投屏拍到
 
 放密码、验证码的窗口或桌面卡，在 `points` 的那一项上加 `"hide_from_capture": true`（只对 `plugin-window/v1` 和 `widget/v2` 有效）。已经开着的窗也能改：
@@ -790,6 +867,7 @@ Set `settings = true` and `card_settings = true` on a `widget/v2` point to give 
 - 要把改好的文字拿回来：接收方给命令写 `answers: true`（可加 `max_chars`，超过这么多字就不列出），在 `command` 里叫一次 `cx.answer(字符串或 Promise)`，别给它配快捷键（别处按到时最多等 10 秒）。发起方先 `cx.service(IntentsV1).answering({ text })`，选中后 `call({ target, payload: { text } })`，拿到 `{ plugin, command, text }`。最多等 120 秒：超时回 `timeout`，对方停用或不见了回 `peer-gone` 等，没给结果回 `unsupported`。浮屿不替你粘贴。测试用 `bus.setAnswering([...])` 和 `await host.commandAnswer(name, { text })`。Windows 和 Mac 一样。
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
 - 先订阅 `ServicesV1.events.changed`，再用 `cx.service(ServicesV1).resolve(names)` 取快照。只对 `ready` 开按钮。收到空名字列表、修订号跳过或 `eventsMissed` 时重新取全量。
+- 横幅可以写 `expires_ms`（到期时间戳，最后两分钟岛里涨水）、`near_pointer: true`（用户刚动手的结果，出现在鼠标旁边）和 `window`（事情在哪个窗口里，`windows/v1` 的窗口编号，认不准就不写）。什么时候有用见 Rust 指南「横幅」。
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
 - 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu-app/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
 - 锁屏时系统通知照常送达，回 `shown`，插件不用改。浮屿按系统锁屏设置遮住内容（Mac 一律遮住），拿掉按钮，确认解锁后静默换回；判断不出是否锁屏时按锁着处理。锁着时 `acted` 只收点正文。测试里设 `bus.locked = true`。
@@ -1151,7 +1229,7 @@ test('count', () => {
 
 ### 在主程序里调试
 
-`fuyu plugin dev` 监听改动并重编。用 `--app` 或 `FUYU_APP` 指向调试版主程序，没指定时只重编。安全模式下不会加载开发包。
+`fuyu plugin dev` 监听改动并重编。用 `--app` 或 `FUYU_APP` 指向主程序，没指定时只重编。装好的 Fuyu Next 要先在「设置 → 更多 → 开发者」打开「开发者模式」。安全模式下不会加载开发包。
 
 主程序的 Worker 会调用默认导出的 `createRuntime`，优先用 `turnJson` 处理消息。上面的模拟宿主可以测插件逻辑。开窗、点穿和多屏位置要在主程序里确认。
 

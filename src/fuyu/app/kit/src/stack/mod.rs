@@ -1,9 +1,13 @@
+mod dressed;
+
 use std::rc::Rc;
+
+pub use dressed::{Backdrop, Dressed};
 
 use gpui::{AnimationExt, AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative};
 use gpui_base::{Scrollbar, ScrollbarMode};
 
-use crate::{control::{Choose, Cut, Edged, Lettered, Ring, Tip}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{reach::Reached, control::{Choose, Cut, Edged, Lettered, Ring, Tip}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -245,7 +249,7 @@ impl RenderOnce for Stack {
                 .ring(&theme)
                 .hover(move |style| style.text_color(colors.text))
                 .child(Icon::new(if open { "chevron-down" } else { "chevron-right" }).size(Size::Xs).paint(Tone::Dim))
-                .on_click(move |_, window, cx| {
+                .on_activate(move |_, window, cx| {
                     cx.stop_propagation();
                     kept.update(cx, |kept, cx| {
                         kept.open = !open;
@@ -305,7 +309,7 @@ impl RenderOnce for Stack {
                     .rounded(theme.radius(Radius::Large))
                     .ring(&theme)
                     .hover(move |style| style.bg(colors.hover).edged(colors.edge_over))
-                    .on_click(move |_, window, cx| {
+                    .on_activate(move |_, window, cx| {
                         cx.stop_propagation();
                         press((), window, cx);
                     })

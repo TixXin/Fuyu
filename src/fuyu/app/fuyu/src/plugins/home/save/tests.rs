@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
 
 use super::*;
-use crate::{offer::fake, plugins::{Teller, home::Kept}};
+use crate::{offer::fake, plugins::{Teller, home::{Kept, PART}}};
 
 const WEATHER: &str = "@a/weather";
 
@@ -58,7 +58,7 @@ fn warning(island: WindowHandle<Island>, cx: &mut TestAppContext) -> Option<Bann
 #[test]
 fn the_home_warning_is_a_short_host_message_without_actions_or_an_approval() {
     for (chinese, words) in [(true, "尚未保存"), (false, "not saved")] {
-        let message = notice(chinese, 123.0);
+        let message = notice(true, chinese, 123.0);
         let banner = message.banner;
         assert!(banner.title.contains(words));
         assert!(banner.is("fuyu", UNSAVED));
@@ -85,7 +85,7 @@ fn only_the_latest_attempt_of_this_board_can_settle_its_changes(cx: &mut TestApp
     let folder = tempfile::tempdir().unwrap();
     let (bridge, _, island) = host(cx);
     let store = Preferences::open(folder.path().join("board.json")).0;
-    let kept = Kept { store, layout: None, old: None, done: Default::default() };
+    let kept = Kept { store, glance: None, layout: None, old: None, done: Default::default() };
     island.update(cx, |island, window, cx| bridge.kept(kept, island, window, cx)).unwrap();
     let owner = bridge.board().unwrap().entity_id();
     let other = cx.new(|_| ());
@@ -155,7 +155,7 @@ fn edits_before_loading_and_undo_are_written_in_order_including_the_last_removal
     cx.run_until_parked();
     assert!(bridge.home_save_pending());
     assert!(writes.try_recv().is_err());
-    let kept = Kept { store, layout: Some(original), old: None, done: Default::default() };
+    let kept = Kept { store, glance: None, layout: Some(original), old: None, done: Default::default() };
     island.update(cx, |island, window, cx| bridge.kept(kept, island, window, cx)).unwrap();
     cx.run_until_parked();
     let order: Vec<_> = writes.try_iter().map(|layout| {
@@ -560,7 +560,7 @@ fn shutdown_drains_accepted_edits_even_after_the_inbox_is_gone(cx: &mut TestAppC
     let store = Preferences::open(file.clone()).0;
     let owner = cx.new(|_| ()).entity_id();
     let (inbox, messages) = unbounded();
-    let mut state = State::new(owner);
+    let mut state = State::new(owner, PART);
     let latest = Layout { made: 2, ..Layout::default() };
     let drain = cx.update(|cx| {
         state.listen(store, &inbox, cx);

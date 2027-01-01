@@ -5,6 +5,7 @@ use std::{
 
 use app_kernel::{About, Kernel, Verdict, Why};
 use app_shell_core::{
+    arbiter::form::Preset,
     arbiter::notices::{DEMOTIONS, Demotions, NOTICES, Notices},
     bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
@@ -54,6 +55,10 @@ impl Source for Desk {
 
     fn review_desk(&self) -> Option<&Desk> { Some(self) }
 
+    fn developer(&self) -> Option<crate::developer::Developer> {
+        Some(self.developer_tools())
+    }
+
     fn backups(&self) -> Option<crate::backups::Backups> {
         Some(crate::backups::Backups::new(self.plugin_kernel()))
     }
@@ -62,12 +67,24 @@ impl Source for Desk {
         Some(&self.widget_targets)
     }
 
+    fn set_own_look(&self, plugin: &str, on: bool) -> Result<(), String> {
+        self.note_plugin(super::PLAIN_PLUGINS, plugin, !on)
+    }
+
+    fn set_web_page(&self, plugin: &str, on: bool) -> Result<(), String> {
+        self.note_plugin(super::PAGE_PLUGINS, plugin, on)
+    }
+
     fn notices(&self) -> (Notices, Option<String>) {
         notice_edit::notices(&self.kept)
     }
 
     fn set_notices(&self, notices: &Notices) -> Result<Option<PathBuf>, String> {
-        self.kept.replace(NOTICES, &notices.clone().cleaned())
+        self.kept.replace(NOTICES, &notices.clone().cleaned().stored())
+    }
+
+    fn wear_preset(&self, preset: Preset) -> Result<(), String> {
+        super::preset::wear(&self.kept, preset)
     }
 
     fn edit_notices(
@@ -364,6 +381,10 @@ impl Source for Desk {
         self.facts_with(|kernel, plugins| crate::store::read_entries(plugins, &self.art, |id| kernel.settings(id)))
     }
 
+    fn news(&self) -> Option<crate::News> {
+        self.updater().map(|updater| updater.news())
+    }
+
     fn fresh_facts(&self) -> crate::FreshFacts {
         plugin_patch::read(self)
     }
@@ -466,6 +487,13 @@ impl Source for Desk {
         if let Ok(seller) = self.seller() { seller.cancel_put(plugin); }
     }
 
+    fn picture(&self, plugin: &str, sha256: &str, longest: u32) -> crate::PictureTask {
+        match self.seller() {
+            Ok(seller) => seller.picture(plugin, sha256, longest),
+            Err(_) => Box::pin(async { None }),
+        }
+    }
+
     fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
         let reader = self.seller.lock().unwrap_or_else(PoisonError::into_inner).as_ref()?.reader.clone()?;
         Some(reader.read())
@@ -533,6 +561,10 @@ impl Source for Desk {
     fn copy_unrecorded(&self, text: &str) -> bool {
         self.helper()
             .is_some_and(|helper| helper.copy_unrecorded(text))
+    }
+
+    fn arrange_glance(&self) -> bool {
+        self.helper().is_some_and(|helper| helper.arrange_glance())
     }
 
     fn request_quit(&self) -> bool {

@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use fuyu_command::{Diagnostic, Failed, Options, Report, Sdk, Signing, build, check, dev, docs, keygen, node, scaffold_with, sign};
 
 const USAGE: &str = "用法 / usage:
-  fuyu plugin new <文件夹 dir> [--runtime rust] [--template basic|page|settings|service|command] [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
+  fuyu plugin new <文件夹 dir> [--runtime rust] [--template basic|page|settings|service|command|agent] [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
   fuyu plugin new <文件夹 dir> --runtime node [--author <名字 name>] [--sdk <开发包目录 sdk dir>]
   fuyu plugin check <文件夹 dir> [--json] [--target-dir <dir>] [--out <dir>]
   fuyu plugin check [--json]  (Node 插件目录内 / in a Node plugin directory)

@@ -1,5 +1,6 @@
 mod support;
 
+use fuyu_contracts_agents::Status;
 use fuyu_plugin::fake::Fake;
 use fuyu_system_data::fs::FakeFs;
 use serde_json::{Value, json};
@@ -28,9 +29,10 @@ fn sessions_on_disk_are_listed_with_what_they_are_doing() {
         helper,
     ];
     session(&fs, "a", "cwd: 'C:/work/app'\nsummary: \"登录问题\"\n", &events);
-    let mut world = World::on(relay, fs, Fake::new());
-    assert!(world.has("登录问题") && world.has("工作中") && world.has("app"), "{:?}", world.rows());
-    assert!(world.has("view a.log"), "{:?}", world.rows());
+    let world = World::on(relay, fs, Fake::new());
+    let found = world.session("a");
+    assert_eq!((found.title.as_str(), found.status.clone(), found.folder.as_str()), ("登录问题", Status::Working, "C:/work/app"), "{found:?}");
+    assert_eq!(found.detail, "view a.log");
 }
 
 #[test]
@@ -38,6 +40,6 @@ fn a_session_nobody_typed_into_is_left_out_and_so_are_hidden_folders() {
     let (relay, fs) = fakes(None);
     session(&fs, "a", "cwd: C:/work/app\n", &[event("session.start", json!({}))]);
     session(&fs, ".trash", "summary: 删掉的\n", &[event("user.message", json!({ "content": "旧的" }))]);
-    let mut world = World::on(relay, fs, Fake::new());
-    assert!(world.shows("还没有会话"), "{:?}", world.rows());
+    let world = World::on(relay, fs, Fake::new());
+    assert!(world.sessions().is_empty(), "{:?}", world.sessions());
 }

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.4.0
+
+- 新增「稿纸」分类：一行写一条算式（如 `10+12-2*3/1`），右边实时出结果，点结果就复制；`ans` 是上面一行的结果，行尾写不写 `=` 都行。写过的内容会留着，原来的「计算」页不变。
+
+- Added a Paper category: write one sum per line (such as `10+12-2*3/1`) and the results appear next to them as you type; click a result to copy it. `ans` is the result above, and a trailing `=` is fine. What you wrote is kept, and the Calc page is unchanged.
+
 ## 1.3.8
 
 - 修复：文件一时读不出或损坏时，你的计算记录会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。

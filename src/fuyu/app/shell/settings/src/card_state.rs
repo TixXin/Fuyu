@@ -11,6 +11,7 @@ pub(crate) fn state(card: &Card) -> (Word, Tone, Option<&str>) {
             Some(Why::Faults { detail }) => (Word::StateFaults, Tone::Danger, Some(detail)),
             Some(Why::Revoked { detail }) => (Word::StateRevoked, Tone::Danger, Some(detail)),
         },
+        Status::NotNeeded if card.head_off => (Word::StateHeadOff, Tone::Dim, None),
         Status::NotNeeded => (Word::StateNotNeeded, Tone::Dim, None),
         Status::Running | Status::Idle if card.slowed => (Word::StateSlowed, Tone::Warn, None),
         Status::Idle => (Word::StateIdle, Tone::Good, None),

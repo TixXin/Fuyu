@@ -34,7 +34,9 @@ fn duplicate_names_use_only_the_selected_pair_even_after_reordering() {
     snapshot.values.set_source("@south/clock", "ring", Some(true));
     let key = "notices/source/@north/clock#ring";
     for (pick, on) in [("off", Some(false)), ("default", None), ("on", Some(true))] {
-        let fields = sections(&snapshot, Lang::En).pop().unwrap().fields;
+        let mut fields = sections(&snapshot, Lang::En).pop().unwrap().fields;
+        assert_eq!(fields.len(), 4);
+        fields.retain(|field| field.key.starts_with(SOURCE));
         assert_eq!(fields.len(), 2);
         let north = fields.iter().find(|field| field.key == key).unwrap();
         assert!(north.title.contains("@north"));
@@ -54,6 +56,26 @@ fn duplicate_names_use_only_the_selected_pair_even_after_reordering() {
     snapshot.sources.clear();
     assert!(Setting::from_field(key, &Value::Text("off".into()), &snapshot).is_none());
     assert!(sections(&snapshot, Lang::Zh).last().unwrap().fields.is_empty());
+}
+
+#[test]
+fn a_source_can_have_its_own_style_and_go_back_to_the_default() {
+    let mut snapshot = Snapshot { sources: vec![offer("@north/clock#ring")], ..Snapshot::default() };
+    let key = "notices/form/@north/clock#ring";
+    let pair = ("@north/clock".to_owned(), "ring".to_owned());
+    for (pick, mode) in [("flip", Some(Mode::Flip)), ("default", None)] {
+        let target = Setting::from_field(key, &Value::Text(pick.into()), &snapshot).unwrap();
+        assert_eq!(target.edit(), NoticeEdit {
+            sources: [(pair.clone(), NoticeSourceEdit { mode: Some(mode), ..NoticeSourceEdit::default() })].into(),
+            ..NoticeEdit::default()
+        });
+        snapshot.values.routes.entry("@north/clock#ring".into()).or_default().mode = mode;
+        assert!(target.matches(&snapshot.values));
+        let fields = sections(&snapshot, Lang::Zh).pop().unwrap().fields;
+        let shown = fields.iter().find(|field| field.key == key).unwrap();
+        assert_eq!(shown.control.value(), Some(Value::Text(pick.into())));
+    }
+    assert!(Setting::from_field(key, &Value::Text("odd".into()), &snapshot).is_none());
 }
 
 #[test]
@@ -157,6 +179,32 @@ fn only_a_reload_is_available_without_a_readable_snapshot() {
     assert_eq!(rows[0].fields.len(), 1);
     assert!(matches!(rows[0].fields[0].control, Control::Button { .. }));
     assert_eq!(rows[0].fields[0].key, RELOAD);
+}
+
+#[gpui::test]
+fn a_saved_pause_changed_from_the_island_is_not_reported_as_a_failed_save(cx: &mut TestAppContext) {
+    let home = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(home.path().join("settings.json")).0;
+    let source = Arc::new(Desk::new(kept.clone()));
+    let opened = OpenFresh { source: source.clone(), kept, island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| view.go(NOTICES.into(), window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        view.notice_event(&FormEvent::Change { key: PAUSED.into(), value: Value::Flag(true) }, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(source.notices().0.paused);
+
+    source.toggle_notices().unwrap();
+    view.update_in(cx, |view, _, cx| view.reload(cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, _, cx| {
+        assert!(!view.notices.attempts.contains_key(PAUSED));
+        assert_eq!(view.form.read(cx).value(PAUSED), Some(Value::Flag(false)));
+    });
 }
 
 #[gpui::test]
@@ -575,6 +623,6 @@ fn notice_undo_history_is_capped_at_most_and_source_titles_are_localized() {
         ..Snapshot::default()
     };
     let target = Setting::Source(("@north/clock".into(), "ring".into()), Some(true));
-    assert_eq!(target.title(&snapshot, &raw, Lang::Zh).as_ref(), "闹铃");
-    assert_eq!(target.title(&snapshot, &raw, Lang::En).as_ref(), "Alarm");
+    assert_eq!(target.title(&snapshot, &raw, Lang::Zh).as_ref(), "时钟 · 闹铃");
+    assert_eq!(target.title(&snapshot, &raw, Lang::En).as_ref(), "Clock · Alarm");
 }

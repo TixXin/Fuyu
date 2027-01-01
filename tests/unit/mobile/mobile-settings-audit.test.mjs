@@ -81,8 +81,8 @@ test("todo deadlines format by language instead of raw ISO strings (L-32)", () =
 });
 
 test("about links and generated open-source licenses stay in sync with mobile dependencies (L-16)", () => {
-  assert.equal(OFFICIAL_WEBSITE_URL, "https://fuyu.ing");
-  assert.ok(PRIVACY_POLICY_URL.startsWith("https://fuyu.ing/"));
+  assert.equal(OFFICIAL_WEBSITE_URL, "https://fuyu.tix.xin");
+  assert.ok(PRIVACY_POLICY_URL.startsWith("https://fuyu.tix.xin/"));
   assert.ok(GITHUB_ISSUES_URL.startsWith("https://github.com/TixXin/fuyu/issues"));
 
   const pkg = JSON.parse(readFileSync("src/mobile/package.json", "utf8"));

@@ -35,7 +35,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
     };
     add("look", "shade accent_from_system accent base ink font font_scale
         material fade fade_start fade_end fade_floor fade_curve fade_toward fade_color opacity island_opacity idle_dim idle_dim_seconds idle_dim_opacity");
-    add("island", "panel.width panel.height same_size_everywhere corner_radius corner_smoothing layout.pages
+    add("island", "panel.width panel.height same_size_everywhere corner_radius corner_smoothing panel_corners.split bar_corners.split peek_corners.split layout.pages
         trigger open_delay_ms opens_for_files start collapse close_delay_ms
         collapse_by_page.first#a collapse_by_page.first#b collapse_by_page.second#c
         motion.reduced motion.preset motion.speed motion.close_speed motion.open_pace motion.close_pace motion.open_bend motion.close_bend scenes.when scenes.tucks_in
@@ -57,7 +57,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         WidthMode::Strip => "bar_strip_percent",
     });
     if mode != WidthMode::Auto {
-        add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty peek.wider peek.taller
+        add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty peek.rows peek.arrange peek.wider peek.taller
             peek_auto_expand_ms motion.bounce tuck.idle_seconds tuck.waits tuck.lip_width
             scenes.apps.action.editor scenes.apps.filled.editor
             hover_switch_delay_ms");

@@ -25,11 +25,25 @@ use super::{
 };
 
 const DESKTOP: &str = "desktop/";
+pub(super) const GLANCE: &str = "glance/";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Place {
     Home,
+    Glance,
     Desktop,
+}
+
+impl Place {
+    pub(super) fn of(id: &str) -> (Self, &str) {
+        if let Some(card) = id.strip_prefix(DESKTOP) {
+            (Self::Desktop, card)
+        } else if let Some(item) = id.strip_prefix(GLANCE) {
+            (Self::Glance, item)
+        } else {
+            (Self::Home, id)
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,6 +70,7 @@ struct Last {
 pub(super) struct Faces {
     faces: HashMap<SharedString, Face>,
     home: Vec<Piece>,
+    glance: Vec<Piece>,
     desktop: Vec<Piece>,
     reported_desktop: Option<gpui::EntityId>,
     last: HashMap<At, Last>,
@@ -81,7 +96,7 @@ impl Faces {
     }
 
     pub(super) fn showing(&self) -> impl Iterator<Item = &Piece> {
-        self.home.iter().chain(&self.desktop)
+        self.home.iter().chain(&self.glance).chain(&self.desktop)
     }
 
     fn surfaces(&self) -> HashSet<At> {
@@ -92,8 +107,8 @@ impl Faces {
         self.last.clear();
     }
 
-    pub(super) fn forget_previews(&mut self, plugin: &str, cx: &mut App) {
-        self.last.retain(|at, _| &*at.plugin != plugin);
+    pub(super) fn forget_previews(&mut self, plugin: &str, keep_last: bool, cx: &mut App) {
+        self.last.retain(|at, _| keep_last || &*at.plugin != plugin);
         self.requested.retain(|at, _| &*at.plugin != plugin);
         for face in self.faces.values().filter(|face| face.own.is_none() && &*face.at.plugin == plugin) {
             face.page.update(cx, Page::forget_picture);
@@ -128,7 +143,7 @@ pub(super) fn surface_of(piece: &Piece) -> At {
 
 fn revision(layout: &Layout, at: &At, size: WidgetSize) -> Option<u64> {
     let id = at.surface.instance.as_deref()?;
-    if id.starts_with(DESKTOP) || at.surface.point != Point::Widget {
+    if Place::of(id).0 != Place::Home || at.surface.point != Point::Widget {
         return None;
     }
     let item = layout.item(id)?;
@@ -142,6 +157,10 @@ fn matches_piece(at: &At, piece: &Piece) -> bool {
 
 fn same_room(one: &Piece, other: &Piece) -> bool {
     one.id == other.id && one.plugin == other.plugin && one.widget == other.widget && one.room == other.room && one.widget_size == other.widget_size
+}
+
+pub(super) fn in_glance(item: &str) -> SharedString {
+    format!("{GLANCE}{item}").into()
 }
 
 pub(super) fn on_desktop(card: &str) -> SharedString {
@@ -180,7 +199,7 @@ impl Bridge {
 
     pub(super) fn widget_picture(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
         let at = surface_of(piece);
-        if piece.id.starts_with(DESKTOP) || !self.preview_ready(&at) {
+        if Place::of(&piece.id).0 != Place::Home || !self.preview_ready(&at) {
             return None;
         }
         let board = self.board()?;
@@ -193,17 +212,19 @@ impl Bridge {
         self.faces.borrow().faces.get(piece).map(|face| face.page.clone())
     }
 
+    pub(super) fn face_drawn(&self, piece: &str) -> bool {
+        let at = self.face_at(piece);
+        at.is_some_and(|at| !self.failed.borrow().contains(&at))
+    }
+
     pub(super) fn face_at(&self, piece: &str) -> Option<At> {
         self.faces.borrow().faces.get(piece).map(|face| face.at.clone())
     }
 
     pub(super) fn keep_faces(&self, place: Place, is_there: impl Fn(&str) -> bool) {
         self.faces.borrow_mut().faces.retain(|id, face| {
-            let keep = match (place, id.strip_prefix(DESKTOP)) {
-                (Place::Home, None) => is_there(id),
-                (Place::Desktop, Some(card)) => is_there(card),
-                _ => true,
-            };
+            let (own, item) = Place::of(id);
+            let keep = own != place || is_there(item);
             if !keep { self.refresh.borrow_mut().cancel(&face.at); }
             keep
         });
@@ -216,6 +237,7 @@ impl Bridge {
             let old = faces.surfaces();
             let showing = match place {
                 Place::Home => &mut faces.home,
+                Place::Glance => &mut faces.glance,
                 Place::Desktop => {
                     faces.reported_desktop = self.desktop().map(|desk| desk.entity_id());
                     &mut faces.desktop
@@ -261,7 +283,7 @@ impl Bridge {
 
     fn piece_request(&self, at: &At, piece: Piece, cx: &mut App) -> Request {
         let widget = self.context_for(&piece, cx);
-        if !piece.id.starts_with(DESKTOP) {
+        if Place::of(&piece.id).0 == Place::Home {
             self.faces.borrow_mut().requested.insert(at.clone(), (piece.widget_size, widget.revision));
         }
         let frame = Frame::new(piece.room.width as u32, piece.room.height as u32, is_dark(cx));
@@ -302,7 +324,7 @@ impl Bridge {
         } else {
             (None, None)
         };
-        let revision = if card.is_none() {
+        let revision = if Place::of(&piece.id).0 == Place::Home {
             self.board().and_then(|board| self.faces.borrow_mut().drawn_revision(board.read(cx).layout(), &at, piece.widget_size))
         } else {
             None
@@ -326,7 +348,9 @@ impl Bridge {
         let takes = Takes::of(&tree);
         self.in_face(&at, own, window, cx, |window, cx| {
             self.pictures.renew(&at, None, cx);
+            let is_plain = self.is_plain(&at.plugin);
             page.update(cx, |view, cx| {
+                view.set_plain(is_plain, cx);
                 view.set(tree, window, cx);
                 self.installed_page(&at, page.entity_id(), owner, failed, desktop);
             });

@@ -169,7 +169,7 @@ impl Board {
     fn empty(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let can_add = !self.kinds.is_empty();
         let hint = if can_add {
-            Word::EmptyHint
+            if self.is_glance { Word::GlanceHint } else { Word::EmptyHint }
         } else {
             Word::NoneHint
         };
@@ -266,7 +266,7 @@ impl Board {
             .when_some(watch.as_ref(), |page, watch| watch.measure(page))
             .id("widgets")
             .role(Role::List)
-            .aria_label(Word::Board.text(lang))
+            .aria_label(self.title().text(lang))
             .when(is_cut, |page| {
                 page.a11y_synthetic_children(|tree| tree.parent_node().set_clips_children())
             })
@@ -298,7 +298,7 @@ impl Board {
             let (role, label) = if self.is_editing {
                 (Role::Toolbar, Word::Edit)
             } else {
-                (Role::Group, Word::Board)
+                (Role::Group, self.title())
             };
             div()
                 .id("board-bar")
@@ -314,7 +314,7 @@ impl Board {
         let board = lettered(&theme)
             .id("board")
             .role(Role::Group)
-            .aria_label(Word::Board.text(lang))
+            .aria_label(self.title().text(lang))
             .when(self.is_editing, |made| {
                 made.aria_description(keys(lang))
             })
@@ -322,6 +322,9 @@ impl Board {
             .w(px(self.room.width as f32))
             .h(px(self.room.height as f32))
             .when(interactive, |made| {
+                if self.stands_still() {
+                    return made.track_focus(&self.focus).child(self.eyes(cx));
+                }
                 made.track_focus(&self.focus)
                     .tab_index(0)
                     .on_key_down(cx.listener(Self::key_down))
@@ -360,7 +363,7 @@ impl Render for Board {
             return self.draw(window, cx);
         }
         let board = cx.entity();
-        let name = Word::Board.text(Theme::of(cx).lang);
+        let name = self.title().text(Theme::of(cx).lang);
         let (width, height) = (self.room.width as f32, self.room.height as f32);
         let scale = f32::from(unit(1.0).to_pixels(window.rem_size()));
         let preview = Preview::new("board-preview", name, (width / scale, height / scale), move |window, cx| {

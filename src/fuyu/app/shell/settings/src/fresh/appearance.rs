@@ -206,6 +206,17 @@ impl Page {
         self.moving.clear();
     }
 
+    fn take_batch(&mut self, batch: u64) -> Vec<Notice> {
+        if batch == 0 {
+            return Vec::new();
+        }
+        let same = |notice: &mut Notice| notice.batch == batch && notice.is_saved();
+        let mut taken: Vec<_> = self.older.extract_if(.., same).collect();
+        taken.extend(self.notices.extract_if(.., same));
+        taken.reverse();
+        taken
+    }
+
     pub(super) fn clear_undo(&mut self) {
         self.older.clear();
         self.notices.retain(|notice| notice.outcome.problem());
@@ -396,7 +407,6 @@ impl FreshSettings {
                 _ => None,
             };
             if let Some(key) = key {
-                self.stage.compare = false;
                 self.stage.dimmed = key == TARGET;
                 self.stage.opacity = Some((key, event.value));
                 cx.notify();
@@ -431,7 +441,6 @@ impl FreshSettings {
         let clear_dim = self.stage.opacity.is_some_and(|(key, _)| key == TARGET)
             || matches!(event, FormEvent::Change { key, .. } if key.as_ref() == TARGET);
         self.stage.opacity = None;
-        self.stage.compare = false;
         if clear_dim {
             self.stage.dimmed = false;
         }
@@ -467,6 +476,7 @@ impl FreshSettings {
             Notice::new(serial, key, &self.known.look)
         };
         notice.retrying = matches!(request, Request::Retry(_));
+        notice.batch = self.topics.batch();
         if let Request::Undo(undo, intent) = &mut request {
             notice.target_row = undo.restored_row().map(Box::new);
             notice.intent = std::mem::take(intent);

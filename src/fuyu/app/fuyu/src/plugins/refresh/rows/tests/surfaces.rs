@@ -16,6 +16,7 @@ use crate::plugins::{faces::Place, recovery::{Problem, Recorder}};
 
 fn open(rig: &Rig, name: &str, cx: &mut TestAppContext) -> At {
     let host = cx.update(|cx| rig.bridge.window_host(cx));
+    rig.bridge.places.connected.set(false);
     let request = OpenInstance { window: "doc".into(), instance: Some(name.into()), at: None };
     let at = At::new(ID, Point::Window, &request.id());
     let mut opened = host.open_window(Caller::of(&at.plugin).with_by_user(true), request);
@@ -60,8 +61,11 @@ fn two_windows_with_the_same_list_do_not_exchange_rows_on_reopen(cx: &mut TestAp
         let queued = rig.event(&one, ITEMS, 80, 120);
         let first = rig.reply(&one, ITEMS, 40, 80, cx);
         let second = rig.reply(&two, ITEMS, 40, 80, cx);
+        assert!(rig.bridge.refresh.borrow().shown.contains_key(&one));
         cx.update(|cx| rig.bridge.close_popup(ID, &one.surface.id, cx));
         assert!(rig.bridge.face(&one).is_none());
+        assert!(!rig.bridge.refresh.borrow().shown.contains_key(&one));
+        assert!(rig.bridge.refresh.borrow().shown.contains_key(&two));
         assert_eq!(open(&rig, "one", cx), one);
         let new = rig.page(&one);
         assert_ne!(old.entity_id(), new.entity_id());

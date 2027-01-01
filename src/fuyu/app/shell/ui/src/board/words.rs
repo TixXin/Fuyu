@@ -3,6 +3,8 @@ use gpui::SharedString;
 
 words! {
     Board: "首页组件", "Home widgets";
+    Glance: "浮笺组件", "Glance widgets";
+    GlanceHint: "加上几个，指着岛就能翻到", "Add a few to flip to them when you point at the island";
     Edit: "调整布局", "Edit layout";
     Done: "完成", "Done";
     FinishEditing: "完成调整", "Finish editing layout";
@@ -93,6 +95,13 @@ pub fn removed(name: &str, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => format!("拿掉了「{name}」").into(),
         Lang::En => format!("Removed {name}").into(),
+    }
+}
+
+pub fn unseen(name: &str, at: usize, count: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("「{name}」第 {at} 个（共 {count} 个）内容没出来，按回车从菜单拿掉").into(),
+        Lang::En => format!("{name}, {at} of {count}, not loaded. Press Enter to remove it").into(),
     }
 }
 

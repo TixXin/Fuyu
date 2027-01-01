@@ -466,10 +466,10 @@ fn page_down_scrolls_the_real_plugin_page_and_up_returns_to_its_start(cx: &mut T
     let mut rig = Rig::with(cx, tall_page, &[("@a/one", &points)], |_| {});
     rig.ready(cx);
     rig.open(cx, "@a/one#main");
-    rig.see(cx, "the plugin list", |frame, _| frame.contains("row-0-760"));
+    rig.see(cx, "the plugin list", |frame, _| frame.contains("row-0-780"));
     let position = |rig: &mut Rig| rig.window.update(|window, _| {
         let tree = window.last_a11y_tree_update()?;
-        tree.nodes.iter().find(|(_, node)| node.label() == Some("row-0-760"))?.1.bounds().map(|bounds| bounds.y0)
+        tree.nodes.iter().find(|(_, node)| node.label() == Some("row-0-780"))?.1.bounds().map(|bounds| bounds.y0)
     });
     let top = position(&mut rig).expect("the first row is visible");
     rig.window.simulate_keystrokes("pagedown");
@@ -488,13 +488,13 @@ fn a_width_change_repaints_the_active_page_without_a_plugin_change(cx: &mut Test
     let mut rig = Rig::with(cx, tall_page, &[("@a/one", &points)], |_| {});
     rig.ready(cx);
     rig.open(cx, "@a/one#main");
-    rig.see(cx, "the initial content width", |frame, _| frame.contains("row-0-760"));
+    rig.see(cx, "the initial content width", |frame, _| frame.contains("row-0-780"));
     rig.island.update(cx, |island, _, cx| {
         let mut settings = IslandSettings::default();
         settings.panel.width = 600.0;
         island.set_settings(settings, cx);
     }).unwrap();
-    rig.see(cx, "the new content width", |frame, _| frame.contains("row-0-560"));
+    rig.see(cx, "the new content width", |frame, _| frame.contains("row-0-580"));
     rig.close(cx);
 }
 

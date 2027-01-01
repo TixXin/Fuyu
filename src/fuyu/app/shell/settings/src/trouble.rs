@@ -57,6 +57,10 @@ pub trait Helper: Send + Sync + 'static {
         false
     }
 
+    fn arrange_glance(&self) -> bool {
+        false
+    }
+
     fn reopen(&self, how: Reopen);
 
     fn copy_unrecorded(&self, text: &str) -> bool;

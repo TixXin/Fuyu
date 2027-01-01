@@ -54,7 +54,7 @@ update_words! {
     LinkHistory: "更新记录", "Release notes";
     LinkHistorySub: "查看本版与过往版本变化", "See what changed across versions";
     LinkSite: "官方网站", "Website";
-    LinkSiteSub: "fuyu.ing · 文档与插件市场", "fuyu.ing · Docs & Plugin Market";
+    LinkSiteSub: "fuyu.tix.xin · 文档与插件市场", "fuyu.tix.xin · Docs & Plugin Market";
     LinkReport: "问题反馈", "Report an issue";
     LinkReportSub: "提交 Bug 或功能建议", "File bugs or feature ideas";
     LinkSource: "开源仓库", "Source code";
@@ -86,4 +86,10 @@ update_words! {
     AllReleases: "全部历史版本", "All releases";
     Recheck: "重新检查更新", "Check again";
     Done: "知道了", "Got it";
+    NotChecked: "没查到更新", "Updates could not be checked";
+    NotDownloaded: "新版本没下好", "The new version was not downloaded";
+    NotStarted: "没能开始更新", "The update could not start";
+    ReasonOffline: "现在没有联网，连上后再试。", "You are offline. Try again once you are connected.";
+    ReasonMissing: "更新服务器上暂时找不到这一项，请稍后再试。", "The update server does not have it right now. Try again later.";
+    ReasonAnswer: "更新服务器没有正常回应（{}），请稍后再试。", "The update server did not answer properly ({}). Try again later.";
 }

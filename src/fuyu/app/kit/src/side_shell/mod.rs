@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px};
 
-use crate::{glow::Glows, strip::{SideDrag, Strip, StripButton, WIDE}, theme::{Ground, Theme, scope, unit}, tween::Tween, words::Word};
+use crate::{reach::Reached, glow::Glows, strip::{SideDrag, Strip, StripButton, WIDE}, theme::{Ground, Theme, scope, unit}, tween::Tween, words::Word};
 
 pub use icon::SideIcon;
 pub use sides::{Sides, SidesChanged};
@@ -288,7 +288,7 @@ impl RenderOnce for SideShell {
             let inside = sidebar.as_ref().map(|draw| draw(at_right, window, cx));
             let away = unit(gap - (Self::SIDE + gap * 5.0) * (1.0 - slid));
             let scrim = div().id("scrim").absolute().inset_0().occlude().bg(gpui::black().opacity(SCRIM * slid))
-                .on_click(move |_, _, cx| {
+                .on_activate(move |_, _, cx| {
                     close.update(cx, |sides, cx| sides.close_drawer(cx));
                 });
             let panel = div()

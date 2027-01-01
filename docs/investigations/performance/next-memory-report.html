@@ -1,0 +1,59 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>Fuyu Next 内存优化报告</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1080px;margin:0 auto;padding:48px 44px 40px;background:#f7f7f5;color:#1c1c1a;font:25px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+h1{font-size:46px;line-height:1.25;font-weight:700}
+.lead{margin-top:14px;font-size:27px;color:#4b4b47}
+section{margin-top:28px;background:#fff;border-radius:22px;padding:30px 34px}
+h2{font-size:30px;margin-bottom:18px}
+.row{margin-top:20px}.row:first-of-type{margin-top:0}
+.name{display:flex;justify-content:space-between;font-size:26px;font-weight:600}
+.name span{color:#0b6b57}
+.bar{display:flex;align-items:center;gap:14px;margin-top:8px;font-size:23px;font-variant-numeric:tabular-nums}
+.bar em{font-style:normal;width:58px;color:#6b6b66;flex:none}
+.bar i{display:block;height:28px;border-radius:6px;flex:none}
+.old{background:#c9c8c2}.new{background:#15967a}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:22px;color:#6b6b66;font-weight:500;padding:0 12px 10px 0}
+td{padding:13px 12px 13px 0;border-top:1px solid #ebeae6;vertical-align:top}
+td:not(:first-child),th:not(:first-child){text-align:right;white-space:nowrap}
+.left td,.left th{text-align:left!important;white-space:normal!important}
+ul{padding-left:28px}li{margin-top:9px}li:first-child{margin-top:0}
+small{display:block;margin-top:16px;font-size:21px;color:#6b6b66;line-height:1.5}
+.ask b{color:#9a4a00}
+footer{margin-top:24px;font-size:20px;color:#6b6b66}
+.g{display:grid;grid-template-columns:250px 1fr;gap:16px;align-items:center;padding:13px 0;border-top:1px solid #ebeae6}.g:first-of-type{border-top:0}.g b{font-weight:600}.g .bar{margin-top:4px}.g .bar:first-child{margin-top:0}.g .bar i{height:22px}.tag{display:block;font-size:20px;color:#6b6b66;font-weight:400}
+</style>
+<h1>Fuyu Next 内存实测</h1>
+<p class="lead">Mac 各种状态都降到旧版的四成左右或更低，反复开关设置也不再越攒越多。Windows 平时持平，峰值少了四分之一。</p>
+<section><h2>Mac</h2><small><i style="display:inline-block;width:22px;height:14px;border-radius:3px;background:#c9c8c2"></i> 旧版 0.1.0　<i style="display:inline-block;width:22px;height:14px;border-radius:3px;background:#15967a"></i> 新版　单位 MB</small>
+<div class="g"><b>收起<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:141px"></i>123–142</div><div class="bar"><i class="new" style="width:53px"></i>49–54</div></div></div>
+<div class="g"><b>展开面板<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:144px"></i>144–145</div><div class="bar"><i class="new" style="width:57px"></i>56–58</div></div></div>
+<div class="g"><b>打开设置<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:441px"></i>432–444</div><div class="bar"><i class="new" style="width:151px"></i>125–152</div></div></div>
+<div class="g"><b>展开 + 设置<span class="tag">组合</span></b><div><div class="bar"><i class="old" style="width:440px"></i>432–443</div><div class="bar"><i class="new" style="width:151px"></i>126–152</div></div></div>
+<div class="g"><b>展开后再收起<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:144px"></i>144–145</div><div class="bar"><i class="new" style="width:58px"></i>56–59</div></div></div>
+<div class="g"><b>两个都关掉<span class="tag">组合</span></b><div><div class="bar"><i class="old" style="width:314px"></i>314–317</div><div class="bar"><i class="new" style="width:72px"></i>68–73</div></div></div>
+<div class="g"><b>展开收起 10 次后<span class="tag">反复</span></b><div><div class="bar"><i class="old" style="width:314px"></i>316–317</div><div class="bar"><i class="new" style="width:73px"></i>66–74</div></div></div>
+<div class="g"><b>开关设置 5 次后<span class="tag">反复</span></b><div><div class="bar"><i class="old" style="width:470px"></i>406–473</div><div class="bar"><i class="new" style="width:85px"></i>68–86</div></div></div>
+<div class="g"><b>指针停在岛上<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:437px"></i>440</div><div class="bar"><i class="new" style="width:85px"></i>86</div></div></div>
+<small>最高到过：旧版 555–630 MB，新版 299–314 MB。「指针停在岛上」是接着前面的步骤测的，旧版那时已经攒了很多。</small></section>
+<section><h2>Windows</h2><small><i style="display:inline-block;width:22px;height:14px;border-radius:3px;background:#c9c8c2"></i> 旧版 0.1.0　<i style="display:inline-block;width:22px;height:14px;border-radius:3px;background:#15967a"></i> 新版　单位 MB</small>
+<div class="g"><b>收起<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:76px"></i>77</div><div class="bar"><i class="new" style="width:76px"></i>77</div></div></div>
+<div class="g"><b>展开面板<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:81px"></i>82</div><div class="bar"><i class="new" style="width:80px"></i>81</div></div></div>
+<div class="g"><b>打开设置<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:143px"></i>144</div><div class="bar"><i class="new" style="width:142px"></i>143</div></div></div>
+<div class="g"><b>展开 + 设置<span class="tag">组合</span></b><div><div class="bar"><i class="old" style="width:144px"></i>145</div><div class="bar"><i class="new" style="width:140px"></i>141</div></div></div>
+<div class="g"><b>展开后再收起<span class="tag">单项</span></b><div><div class="bar"><i class="old" style="width:80px"></i>81</div><div class="bar"><i class="new" style="width:80px"></i>81</div></div></div>
+<div class="g"><b>两个都关掉<span class="tag">组合</span></b><div><div class="bar"><i class="old" style="width:82px"></i>83</div><div class="bar"><i class="new" style="width:84px"></i>85</div></div></div>
+<div class="g"><b>展开收起 10 次后<span class="tag">反复</span></b><div><div class="bar"><i class="old" style="width:82px"></i>83</div><div class="bar"><i class="new" style="width:84px"></i>85</div></div></div>
+<div class="g"><b>开关设置 5 次后<span class="tag">反复</span></b><div><div class="bar"><i class="old" style="width:82px"></i>83</div><div class="bar"><i class="new" style="width:85px"></i>86</div></div></div>
+<div class="g"><b>中途最高<span class="tag">峰值</span></b><div><div class="bar"><i class="old" style="width:220px"></i>222</div><div class="bar"><i class="new" style="width:167px"></i>169</div></div></div>
+</section>
+<section><h2>这次测出来并修好的</h2><ul>
+<li>Mac 每开关一次设置就多占一块内存，一直不退。旧版每次 30–40 MB，开关 5 次后停在 400 多 MB</li>
+<li>鼠标指针停在岛上时，岛会一直重画，多占约 65 MB</li></ul>
+<small>已发布的 0.1.1 不带这两处修复，要等下一版。</small></section>
+<section><h2>怎么测的</h2><ul>
+<li>两台机器都用安装包，数是主进程加插件进程，没装插件</li>
+<li>每个状态静置约 16 秒以上，连读 6 到 8 次取中间值，并截图核对</li>
+<li>Mac 旧版、新版各两轮，写成范围，指针那项只有一轮；Windows 各一轮</li>
+<li>设置窗口停在带壁纸预览的外观页</li></ul></section>
+<footer>2026-12-30　新版是本机打的包（提交 902adb741e），两台机器都已装上</footer></html>

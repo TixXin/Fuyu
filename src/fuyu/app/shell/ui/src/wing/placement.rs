@@ -390,8 +390,8 @@ impl SideWing {
             top: at.top as f32,
             width: at.width as f32,
             height: at.height as f32,
-            top_radius: radius,
-            bottom_radius: radius,
+            radii: [radius; 4],
+            flush: false,
             shoulder: 0.0,
             exponent: 2.0,
         })

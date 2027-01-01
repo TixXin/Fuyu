@@ -5,6 +5,7 @@ use fuyu_system_data::fs::Fs;
 use fuyu_system_relay::Relay;
 
 use crate::{
+    card::Verdict,
     files::Found,
     hook::Body,
     scan::{Chat, Recorded},
@@ -50,6 +51,21 @@ impl Uninstall {
     }
 }
 
+/// What the record of a conversation says of it; what is empty is not known.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Known {
+    /// The name the user or the agent gave it.
+    pub title: String,
+    /// What people call its model.
+    pub model: String,
+    /// The tokens its context holds; 0 when not known.
+    pub context_used: u64,
+    /// The tokens its context has room for; 0 when not known.
+    pub context_window: u64,
+    /// How many tokens a second its latest answers came at; 0 when not known.
+    pub speed: u32,
+}
+
 /// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.
 pub trait Harness: Default + 'static {
     /// The agent's name in `relay/v1` and in the manifest's `hooks`.
@@ -66,7 +82,7 @@ pub trait Harness: Default + 'static {
     const TRUST_NOTE: bool = false;
     /// A tool result can arrive after the turn ended and must not reopen it.
     const LATE_RESULTS: bool = false;
-    /// A card also shows the reason the agent gives for the request.
+    /// The request says in its `description` why the agent asks.
     const SHOWS_REASON: bool = false;
     /// The agent rewrites the file with the hooks itself: look at it again when a session starts.
     const REWRITES_CONFIG: bool = false;
@@ -74,8 +90,9 @@ pub trait Harness: Default + 'static {
     const LINKS: bool = false;
     /// Hooks carry an `agent_id` for subagents that run under the parent session.
     const SUBAGENTS: bool = false;
-    /// Its permission requests are answered on a card. Without it the page and the strip only say
-    /// that a session waits.
+    /// Its record says more of a conversation than its hooks: [`Harness::known`] is asked for it.
+    const KNOWS: bool = false;
+    /// Its permission requests are answered on a card. Without it a session only says that it waits.
     const APPROVES: bool = true;
     /// The folder under [`Harness::folder`] that holds what it records of its conversations; empty
     /// reads none.
@@ -92,10 +109,21 @@ pub trait Harness: Default + 'static {
     /// `{"reply":"once"|"reject","message"?}` or `{"answers":[[…]]}`.
     const OWN_ANSWERS: bool = false;
 
-    /// What one of [`Harness::AGENTS`] is called; the words get it as `{name}`.
-    fn name(agent: &str) -> &'static str {
-        let _ = agent;
-        ""
+    /// What people call one of [`Harness::AGENTS`], or [`Harness::AGENT`].
+    fn name(agent: &str) -> &'static str;
+
+    /// What the record of a conversation says of it: its name, model and how full its context is.
+    fn known(fs: Arc<dyn Fs>, record: String) -> impl Future<Output = Known> + Movable + 'static {
+        drop((fs, record));
+        std::future::ready(Known::default())
+    }
+
+    /// What the hook prints for this answer, for an agent Fuyu does not know how to answer; its own
+    /// way is used when this gives nothing. [`like_claude`](crate::like_claude) writes it for the
+    /// agents that read what Claude Code reads.
+    fn answer(body: &Body, verdict: Verdict, message: &str) -> Option<String> {
+        let _ = (body, verdict, message);
+        None
     }
 
     /// What one hook call said, in the names Claude Code uses.

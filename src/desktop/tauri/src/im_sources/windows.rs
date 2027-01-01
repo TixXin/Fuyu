@@ -293,21 +293,28 @@ fn try_activate_candidate(candidate: &CandidateWindow, display_name: &str) -> Op
     if candidate.minimized {
         win32::window::restore_minimized(candidate.handle);
     }
-    if is_interactive_window(candidate.handle) {
-        Some(activate_existing_window(candidate.handle, display_name))
-    } else {
-        None
+    if !is_interactive_window(candidate.handle) {
+        return None;
     }
+    if win32::window::force_foreground(candidate.handle) {
+        return Some(Ok(()));
+    }
+    Some(activate_existing_window(candidate.handle, display_name))
 }
 
 fn wait_and_activate_main_window(spec: &ImSourceSpec, timeout: Duration) -> Result<bool, String> {
     let deadline = Instant::now() + timeout;
+    let mut refused: Option<HWND> = None;
     while Instant::now() < deadline {
         let scan = scan_source_windows(spec.executables)?;
-        if let Some(best) = best_candidate(&scan.candidates, win32::window::foreground_window()) {
-            if let Some(result) = try_activate_candidate(best, spec.display_name) {
-                result?;
-                return Ok(true);
+        let foreground = win32::window::foreground_window();
+        if let Some(best) = best_candidate(&scan.candidates, foreground) {
+            if refused != Some(best.handle) || best.handle == foreground {
+                match try_activate_candidate(best, spec.display_name) {
+                    Some(Ok(())) => return Ok(true),
+                    Some(Err(_)) => refused = Some(best.handle),
+                    None => {}
+                }
             }
         }
         thread::sleep(RESTORE_POLL_SLICE);
@@ -320,14 +327,18 @@ pub(super) fn open_source(
     last_packaged_aumid: Option<String>,
 ) -> Result<(), String> {
     let scan = scan_source_windows(spec.executables)?;
-    if let Some(best) = best_candidate(&scan.candidates, win32::window::foreground_window()) {
-        if let Some(result) = try_activate_candidate(best, spec.display_name) {
-            return result;
-        }
-    }
+    let attempt = best_candidate(&scan.candidates, win32::window::foreground_window())
+        .and_then(|best| try_activate_candidate(best, spec.display_name));
+    let refusal = match attempt {
+        Some(Ok(())) => return Ok(()),
+        Some(Err(error)) => Some(error),
+        None => None,
+    };
 
     if spec.id == messages_plugin::TIM {
-        return Err(if scan.running {
+        return Err(if let Some(error) = refusal {
+            error
+        } else if scan.running {
             "TIM 已在运行，但主窗口已收进托盘，请从系统托盘打开 TIM。".into()
         } else {
             "未找到正在运行的 TIM 窗口，请先打开并登录桌面版 TIM。".into()
@@ -359,13 +370,17 @@ pub(super) fn open_source(
         if !scan.running && process::running_executable(spec.executables).is_some() {
             return Ok(());
         }
-        return Err(format!(
-            "{} 未能恢复可交互的主窗口，请从系统托盘打开 {}。",
-            spec.display_name, spec.display_name
-        ));
+        return Err(refusal.unwrap_or_else(|| {
+            format!(
+                "{} 未能恢复可交互的主窗口，请从系统托盘打开 {}。",
+                spec.display_name, spec.display_name
+            )
+        }));
     }
 
-    Err(if scan.running {
+    Err(if let Some(error) = refusal {
+        error
+    } else if scan.running {
         format!(
             "{} 已在运行，但主窗口已收起且未检测到可用唤回协议，请从系统托盘打开 {}。",
             spec.display_name, spec.display_name

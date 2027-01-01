@@ -14,7 +14,7 @@ use super::known::Known;
 use crate::{
     Card, Facts, Word, look,
     pages::{
-        DESKTOP, GENERAL, LAYOUT, LOOK, MARKET, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
+        DESKTOP, DEVELOPER, GENERAL, LAYOUT, LOOK, MARKET, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
         PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE, UPDATES, WINGS,
     },
     spec::said,
@@ -42,7 +42,7 @@ pub(super) const WINDOW_KEYS: &str = "window-keys";
 const PLUGIN: &str = "plugin:";
 pub(super) const PLUGIN_LIST: &str = "plugin-list";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
-pub(super) const PAGES: [Page; 15] = [
+pub(super) const PAGES: [Page; 16] = [
     (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
@@ -58,6 +58,7 @@ pub(super) const PAGES: [Page; 15] = [
     (PERMISSIONS, "shield-check", Word::TabPermissions, &[PERMISSIONS]),
     (super::backup::PAGE, "archive", Word::TabBackup, &[]),
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE]),
+    (DEVELOPER, "code", Word::TabDeveloper, &[DEVELOPER]),
 ];
 
 pub(super) const INSIDE: [(&str, Page); 20] = [
@@ -209,7 +210,9 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
     let field = key.strip_prefix(crate::row::PREFIX)?;
     Some(match field {
         "corner_radius" | "corner_smoothing" => OPEN_PANEL,
+        _ if field.starts_with("panel_corners.") => OPEN_PANEL,
         "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
+        _ if field.starts_with("closed.") => HOME,
         "trigger" | "collapse" | "scenes.when" => BEHAVIOR,
         "screen" | "form" | "margin_y" | "menu_bar_placement" => PLACE,
         "open_delay_ms" | "opens_for_files" | "start" | "fixed_page" | "peek_auto_expand_ms" => OPENING,
@@ -239,7 +242,7 @@ pub(super) fn is_same_place(one: &str, other: &str) -> bool {
 pub(super) fn stays(page: &str, key: &str) -> bool {
     let of_a_plugin = crate::commands::parts(key).is_some_and(|(plugin, _)| plugin != crate::island_keys::OWNER);
     of_a_plugin == (page == PLUGIN_KEYS)
-        && key.starts_with(super::notices::SOURCE) == (page == SOURCES)
+        && (key.starts_with(super::notices::SOURCE) || key.starts_with(super::notices::FORM)) == (page == SOURCES)
 }
 
 pub(super) const OPEN_PANEL: &str = "panel";

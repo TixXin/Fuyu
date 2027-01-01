@@ -1,5 +1,5 @@
 use app_kit::{
-    Amount, Live, Tone,
+    Amount, Live, Paint, Tone,
     button::ButtonStyle,
     icon::IconSource,
     text::Span,
@@ -162,6 +162,9 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<Shared
             body: banner.body.clone(),
             buttons,
             lasts_ms: (banner.ttl_ms > 0).then_some(banner.ttl_ms as f64),
+            expires_at: (banner.expires_ms > 0).then_some(banner.expires_ms as f64),
+            near_pointer: banner.near_pointer,
+            window: (banner.window > 0).then_some(banner.window),
             ..banner_base(banner, arrival.by_user.then_some(arrival.at))
         },
         icon: banner.icon.as_ref().and_then(|source| icon(source, assets)),
@@ -234,8 +237,9 @@ pub fn entry(plugin: &str, id: &str, trail: &view::Trail, rank: u32, page: Optio
 }
 
 fn span(span: &view::Span) -> Span {
-    let own = (span.tone != view::Tone::Plain).then(|| tone(span.tone));
-    Span { text: span.text.clone().into(), bold: span.bold, mark: span.mark, link: span.link.clone().into(), tone: own }
+    let own = span.color.map(|color| Paint::Picked { light: color.light, dark: color.dark.unwrap_or(color.light), instead: tone(span.tone) });
+    let own = own.or_else(|| (span.tone != view::Tone::Plain).then(|| tone(span.tone).into()));
+    Span { text: span.text.clone().into(), bold: span.bold, mark: span.mark, link: span.link.clone().into(), paint: own }
 }
 
 pub fn line(plugin: &str, id: &str, line: &view::Line, page: Option<SharedString>, assets: Assets) -> LineEntry {
@@ -462,7 +466,7 @@ mod tests {
         let page = Some(SharedString::from("@a/b#p"));
         let plain = view::Line::new().with_spans(vec![view::Span::new("words").bold()]);
         let made = line("@a/b", "c", &plain, page.clone(), NONE);
-        assert_eq!((made.lasts_ms, made.page, made.spans[0].bold, made.spans[0].tone), (None, page.clone(), true, None));
+        assert_eq!((made.lasts_ms, made.page, made.spans[0].bold, made.spans[0].paint), (None, page.clone(), true, None));
         let pressed = plain.with_on(view::Action::new("1".into())).with_ttl_ms(1500);
         let made = line("@a/b", "c", &pressed, page, NONE);
         assert_eq!((made.lasts_ms, made.page), (Some(1500.0), None));
