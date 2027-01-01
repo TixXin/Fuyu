@@ -17,6 +17,8 @@ fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<
         size: 640_000,
         needs: Vec::new(),
         part_of: None,
+        company: Default::default(),
+        bundle: None,
         web_window: None,
         native_page: None,
         installed: installed.map(str::to_owned),
@@ -44,10 +46,20 @@ pub(super) fn shop() -> Shop {
         publisher: "ann".into(),
         ..good("agent-goose", "bot", words("Goose", "Goose"), words("把 Goose 的会话接进来", "Brings in the sessions of Goose"), None)
     };
+    let mate = |good: &Good, because| Mate { id: good.id.clone(), title: good.title.clone(), size: good.size, publisher: good.publisher.clone(), official: good.official, because };
+    let ai = good("ai", "sparkles", words("AI 服务", "AI services"), words("模型和密钥放在一处", "Models and keys in one place"), None);
+    let mail = good("mail", "mail", words("邮件", "Mail"), words("在岛上收信、回信", "Read and answer mail"), None);
+    let mut rules = Good { part_of: Some(mail.id.clone()), ..good("mail-rules", "filter", words("邮件规则", "Mail rules"), words("来信自动归类", "Sorts mail as it comes"), None) };
+    let codes = Good { part_of: Some(mail.id.clone()), ..good("mail-codes", "key-round", words("验证码", "Codes"), words("来信里的验证码直接复制", "Copies codes out of mail"), None) };
+    let mut mail = mail;
+    mail.company = Company { after: vec![mate(&rules, Because::Part), mate(&codes, Because::Part)], better: vec![Better { why: words("用 AI 写回信草稿", "Drafts answers with AI"), from: Some((ai.id.clone(), ai.title.clone())), here: false }], ..Company::default() };
+    rules.company = Company { before: vec![mate(&mail, Because::Head)], after: vec![mate(&codes, Because::Part)], ..Company::default() };
+    let lyrics = Good { company: Company { before: vec![mate(&going, Because::Needed)], ..Company::default() }, ..good("lyrics", "mic-vocal", words("歌词", "Lyrics"), words("跟着歌走的歌词", "Lyrics that follow the song"), None) };
+    let coming = Good { bundle: Some((5, 13)), ..good("sync", "refresh-cw", words("跨设备同步", "Sync"), words("几台电脑之间合并待办和笔记", "Merges tasks and notes between computers"), Some("1.2.0")) };
     let notes = Good { native_page: Some(app_shell_settings::PageMemory { mb: Some(27) }), ..good("notes", "file-text", words("便签", "Notes"), words("随手记", "Jot things down"), Some("1.2.0")) };
     Shop {
         stock: Stock::Ready,
-        goods: vec![weather, going, stuck, moved, timer, notes, goose],
+        goods: vec![weather, going, stuck, moved, timer, notes, goose, ai, mail, rules, codes, lyrics, coming],
         by_itself: true,
         is_checking: false,
         checked: None,

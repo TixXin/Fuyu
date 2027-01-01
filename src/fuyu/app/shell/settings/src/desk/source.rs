@@ -483,6 +483,10 @@ impl Source for Desk {
         })
     }
 
+    fn fill_up(&self, plugin: &str) {
+        if let Ok(seller) = self.seller() { seller.fill_up(plugin); }
+    }
+
     fn cancel_put(&self, plugin: &str) {
         if let Ok(seller) = self.seller() { seller.cancel_put(plugin); }
     }

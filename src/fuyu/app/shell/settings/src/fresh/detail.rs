@@ -27,7 +27,6 @@ pub(super) use target::Target;
 const WIDE: f32 = 400.0;
 const ICON: f32 = 48.0;
 const TRAIL_SHOWN: usize = 3;
-const MEGABYTE: f64 = 1024.0 * 1024.0;
 
 pub(super) struct Sheet {
     pub(super) title: SharedString,
@@ -334,7 +333,7 @@ impl FreshSettings {
             }
             let facts = vec![
                 (say(lang, ("版本", "Version")), if good.can_update && target.issue.is_none() { shown.version() } else { good.version.clone() }.into()),
-                (say(lang, ("大小", "Size")), format!("{:.1} MB", (good.size as f64 / MEGABYTE).max(0.1)).into()),
+                (say(lang, ("大小", "Size")), super::market::whole_size(good, lang)),
                 (say(lang, ("分类", "Category")), Category::of(&good.categories).name(lang)),
             ];
             let beta = target.actionable().and_then(|good| self.beta_toggle(good, lang, cx));
@@ -344,6 +343,8 @@ impl FreshSettings {
                 .children(notices)
                 .children((offer && !summary.is_empty()).then(|| Text::plain("summary", summary).size(Size::S)))
                 .child(Facts::new(facts))
+                .children(self.comes_along(good, theme, cx))
+                .children(self.goes_well_with(good, theme, cx))
                 .children(uses.map(|lines| headed(ability.shared(lang), lines, theme)))
                 .children((!notes.is_empty()).then(|| {
                     headed(heading.into(), Stack::new("notes").fill(Fill::Sunken).padded(Size::L)
@@ -414,6 +415,8 @@ mod tests {
             size: 100,
             needs: Vec::new(),
             part_of: None,
+            company: Default::default(),
+            bundle: None,
             web_window: None,
             native_page: None,
             installed: Some("1.0.0".into()),

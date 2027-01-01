@@ -52,6 +52,13 @@ impl PageMemory {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Helper {
+    pub service: String,
+    #[serde(flatten)]
+    pub why: Words,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
@@ -71,6 +78,12 @@ pub struct Release {
     pub needs: Vec<String>,
     #[serde(default)]
     pub part_of: Option<String>,
+    #[serde(default)]
+    pub parts: Option<Vec<String>>,
+    #[serde(default)]
+    pub requires: Vec<String>,
+    #[serde(default)]
+    pub better_with: Vec<Helper>,
     #[serde(default)]
     pub web_window: Option<PageMemory>,
     #[serde(default)]

@@ -54,6 +54,7 @@ impl FreshSettings {
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .children(card.and_then(|card| Self::plugin_off(card, theme)).filter(|_| !self.bare))
                     .children(card.and_then(|card| self.head_link(&card.plugin, card.part_of.as_deref(), theme, cx)))
+                    .children(card.map(|card| self.company_of(&card.plugin, theme, cx)).unwrap_or_default())
                     .children(settings)
                     .children(card.and_then(|card| self.family(&card.plugin, theme, cx)))
                     .children(self.plugin_beside())

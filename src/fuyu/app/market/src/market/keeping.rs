@@ -267,7 +267,10 @@ impl Market {
                 continue;
             }
             match self.put(&plugin.id, Patience::Background, Agreed::OnlyByItself).await {
-                Ok(version) => log::info!("{} {} is now {version}", plugin.id, plugin.version),
+                Ok(version) => {
+                    log::info!("{} {} is now {version}", plugin.id, plugin.version);
+                    self.put_after(&plugin.id, &self.company(&plugin.id)).await;
+                }
                 Err(Stuck::NothingNewer | Stuck::Busy) => {}
                 Err(Stuck::Expired) => return,
                 Err(why) => log::warn!("{} was not updated: {why}", plugin.id),

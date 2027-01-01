@@ -1,7 +1,7 @@
 use app_kit::{Amount, Lang, Size, Tone, progress::Progress, stack::Stack, text::Text};
 use gpui::{AnyElement, IntoElement, ParentElement, SharedString};
 
-use crate::{Word, fresh::{FreshSettings, plugins::views::say}, shop::{Going, Good, Hitch, Moved}};
+use crate::{Word, fresh::{FreshSettings, plugins::views::say}, shop::{Going, Good, Hitch, Moved}, spec::said};
 
 pub(super) const fn moved_to(moved: Moved) -> Word {
     match moved {
@@ -11,6 +11,13 @@ pub(super) const fn moved_to(moved: Moved) -> Word {
 }
 
 pub(super) fn hitch_text(hitch: &Hitch, lang: Lang) -> SharedString {
+    if let Hitch::Before(title, why) = hitch {
+        let (title, why) = (said(title, lang), hitch_text(why, lang));
+        return match lang {
+            Lang::Zh => format!("要先装「{title}」，它没装上：{why}"),
+            Lang::En => format!("{title} has to be there first and was not installed: {why}"),
+        }.into();
+    }
     let (word, detail) = match hitch {
         Hitch::Offline => (Word::HitchOffline, None),
         Hitch::NotTrusted => (Word::HitchNotTrusted, None),
@@ -19,6 +26,7 @@ pub(super) fn hitch_text(hitch: &Hitch, lang: Lang) -> SharedString {
         Hitch::Damaged => (Word::HitchDamaged, None),
         Hitch::Moved(moved) => (moved_to(*moved), None),
         Hitch::Withdrawn(why) => (Word::StateRevoked, Some(why)),
+        Hitch::Before(..) => (Word::NotDone, None),
         Hitch::Other(why) => (Word::NotDone, Some(why)),
     };
     detail.map_or_else(|| word.shared(lang), |detail| format!("{}: {detail}", word.text(lang)).into())
@@ -76,6 +84,8 @@ impl FreshSettings {
         runtime
             .into_iter()
             .chain(on_its_way(good, lang))
+            .chain(super::company::bundle_line(good, lang))
+            .chain(super::company::still_missing(good, lang).map(|words| Text::plain("missing", words).size(Size::S).paint(Tone::Warn).lines(2).into_any_element()))
             .chain(good.moved.map(|moved| hitch(&Hitch::Moved(moved), lang)))
             .chain(barred)
             .chain(good.web_window.map(|window| web_note(window.mb, lang)))

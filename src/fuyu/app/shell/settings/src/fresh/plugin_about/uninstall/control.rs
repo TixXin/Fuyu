@@ -37,6 +37,27 @@ impl FreshSettings {
         }
     }
 
+    /// Whose work stops when the plugin goes: its parts, and whoever asks it for something.
+    fn left_behind(&self, card: &Card, lang: Lang) -> Vec<AnyElement> {
+        let facts = &self.known.facts;
+        let parts = facts.parts_of(&card.plugin).count();
+        let others: Vec<_> = facts.cards.iter()
+            .filter(|other| other.plugin != card.plugin && other.part_of.as_deref() != Some(&*card.plugin))
+            .filter(|other| other.services.iter().any(|service| service.provider.as_deref() == Some(&*card.plugin)))
+            .map(|other| said(&other.title, lang).to_string()).collect();
+        let stops = (parts > 0).then(|| match lang {
+            Lang::Zh => format!("它的 {parts} 个子插件会跟着停用，装回来就恢复"),
+            Lang::En => format!("Its {parts} parts stop too and come back when it is installed again"),
+        });
+        let asks = (!others.is_empty()).then(|| match lang {
+            Lang::Zh => format!("{} 在用它，卸载后会少一些功能", others.join("、")),
+            Lang::En => format!("{} uses it and will do less without it", others.join(", ")),
+        });
+        stops.into_iter().chain(asks).enumerate()
+            .map(|(at, words)| Text::plain(("left-behind", at), words).size(Size::S).paint(Tone::Warn).lines(3).into_any_element())
+            .collect()
+    }
+
     pub(in crate::fresh::plugin_about) fn plugin_away(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let actions = div().w_full().flex().flex_wrap().gap(theme.space(Size::S))
@@ -44,6 +65,7 @@ impl FreshSettings {
             .child(self.away_button(card, false, lang, cx));
         div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
             .child(Text::plain("uninstall-target", target(card, lang)).size(Size::S).bold(true))
+            .children(self.left_behind(card, lang))
             .child(Text::plain("uninstall-loss", Word::UninstallLoss.shared(lang)).size(Size::S).paint(Tone::Dim))
             .child(actions)
             .into_any_element()

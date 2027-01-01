@@ -71,6 +71,8 @@ fn item(id: &str, runtime: PluginRuntime) -> Item {
         size: 1234,
         needs: vec!["time/v1".into()],
         part_of: None,
+        company: Default::default(),
+        bundle: None,
         web_window: None,
         native_page: None,
         installed: None,

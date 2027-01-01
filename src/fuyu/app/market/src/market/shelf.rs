@@ -27,6 +27,8 @@ pub struct Item {
     pub size: u64,
     pub needs: Vec<String>,
     pub part_of: Option<String>,
+    pub company: super::Company,
+    pub bundle: Option<super::Progress>,
     pub web_window: Option<super::index::PageMemory>,
     pub native_page: Option<super::index::PageMemory>,
     pub installed: Option<String>,
@@ -86,7 +88,8 @@ impl Market {
             trouble: now.trouble.clone(),
         };
         let Ok((index, revoked)) = usable else { return shelf };
-        for listing in &index.listings {
+        let there: Vec<_> = plugins.iter().map(|(plugin, _)| plugin.clone()).collect();
+        self.on_scene(&index, &revoked, &there, &now.known, |scene| for listing in &index.listings {
             let id = &listing.id;
             let found = plugins.iter().find(|(plugin, _)| *plugin.id == **id);
             let plugin = found.map(|(plugin, _)| plugin);
@@ -130,6 +133,8 @@ impl Market {
                 size: shown.size,
                 needs: shown.needs.clone(),
                 part_of: shown.part_of.clone(),
+                company: scene.company(listing, shown),
+                bundle: now.bundles.get(id).copied(),
                 web_window: shown.web_window,
                 native_page: shown.native_page,
                 can_update: choice.update.is_some(),
@@ -151,7 +156,7 @@ impl Market {
             } else {
                 shelf.items.push(item);
             }
-        }
+        });
         shelf
     }
 }

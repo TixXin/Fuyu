@@ -126,6 +126,21 @@ test("needs holds only what the main program offers, and a name nobody knows is 
   assert.match(strangers[0], /@fuyu\/tea .*nett\/v1/);
 });
 
+test("what a plugin belongs to, brings along and wants from others is copied into the list", (t) => {
+  const all = bench(t);
+  all.plugin("1.0.0");
+  const manifest = join(all.base, "plugins", "tea", "plugin.toml");
+  const plain = readFileSync(manifest, "utf8");
+  const bare = all.run(NOW).plugins[0].versions[0];
+  for (const key of ["partOf", "parts", "requires", "betterWith"]) assert.equal(bare[key], undefined);
+  const wants = '[[better_with]]\nservice = "ai/v1"\nzh = "推荐茶叶"\nen = "Suggests a tea"\n';
+  writeFileSync(manifest, `parts = ["@fuyu/cup"]\nrequires = ["media/v1"]\n${plain.replace('version = "1.0.0"', 'version = "1.1.0"')}${wants}`);
+  const [release] = all.run(NOW).plugins[0].versions;
+  assert.deepEqual(release.parts, ["@fuyu/cup"]);
+  assert.deepEqual(release.requires, ["media/v1"]);
+  assert.deepEqual(release.betterWith, [{ service: "ai/v1", zh: "推荐茶叶", en: "Suggests a tea" }]);
+});
+
 test("a window with a page of its own is told, with the memory someone measured", (t) => {
   const all = bench(t);
   all.plugin("1.0.0");
