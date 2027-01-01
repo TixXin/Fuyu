@@ -89,6 +89,7 @@ pub enum SaveTarget {
     WheelModifier,
     Turn(super::TurnChange),
     Dock(super::dock::DockChange),
+    Gesture(super::gesture::GestureChange),
 }
 
 impl SaveTarget {
@@ -138,6 +139,7 @@ impl SaveTarget {
         match (self, other) {
             (Self::Turn(a), Self::Turn(b)) => a.field == b.field,
             (Self::Dock(a), Self::Dock(b)) => a.same_page(b),
+            (Self::Gesture(a), Self::Gesture(b)) => a.field == b.field,
             (Self::Language { .. }, Self::Language { .. })
             | (Self::IslandShown { .. }, Self::IslandShown { .. }) => true,
             (Self::PluginSwitch(_) | Self::PluginSetting(_) | Self::NoticeSource(_), _) => false,

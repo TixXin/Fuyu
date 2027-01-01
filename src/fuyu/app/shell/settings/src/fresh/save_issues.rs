@@ -1,6 +1,7 @@
 mod copy;
 mod dock;
 mod focus;
+mod gesture;
 mod keep;
 mod notice;
 mod panel;
@@ -33,6 +34,7 @@ fn field(target: &SaveTarget) -> Option<&'static str> {
         SaveTarget::IslandShown { .. } => Some(SHOW),
         SaveTarget::AtLogin => Some(startup::KEY),
         SaveTarget::Turn(change) => Some(change.field.key()),
+        SaveTarget::Gesture(change) => Some(change.field.key()),
         _ => None,
     }
 }
@@ -52,7 +54,9 @@ fn pending(shown: &SaveSnapshot, key: &str) -> bool {
 }
 
 fn attention(entry: &&SaveIssue) -> bool {
-    entry.outcome.map_or_else(|| entry.notice().is_some() || entry.turn().is_some() || entry.dock().is_some(), SaveOutcome::needs_attention)
+    entry.outcome.map_or_else(|| {
+        entry.notice().is_some() || entry.turn().is_some() || entry.dock().is_some() || entry.gesture().is_some()
+    }, SaveOutcome::needs_attention)
 }
 
 pub(super) struct Review {
@@ -63,6 +67,7 @@ pub(super) struct Review {
     refreshing: Option<Task<()>>,
     turns: turn::Readings,
     docks: dock::Readings,
+    gestures: gesture::Readings,
     local: HashMap<&'static str, (SaveId, Change)>,
     pub(super) login_warning: Option<(SaveId, Option<Setting>, Word)>,
     changed: HashSet<u64>,
@@ -228,11 +233,12 @@ impl FreshSettings {
                     let Some(review) = &mut this.issues else { return };
                     let refresh = review.refresh_with_notices(&shown, completed, reload, &this.at);
                     let incoming = review.incoming_turn(&shown, previous);
+                    let gesture_arrived = review.incoming_gesture(&shown, previous);
                     let dock_arrived = this.at == crate::WINGS && shown.entries.iter().any(|entry| {
                         entry.dock().is_some() && entry.id.window() != review.owner.generation()
                             && entry.id.completion().is_some_and(|(revision, _)| revision > previous)
                     });
-                    let ordinary = |entry: &&SaveIssue| entry.turn().is_none() && entry.dock().is_none();
+                    let ordinary = |entry: &&SaveIssue| entry.turn().is_none() && entry.dock().is_none() && entry.gesture().is_none();
                     let other_changes = review.shown.entries.iter().filter(ordinary)
                         .ne(shown.entries.iter().filter(ordinary));
                     review.completed = completed;
@@ -248,6 +254,7 @@ impl FreshSettings {
                         this.reload(cx);
                     }
                     this.read_docks(None, window, cx);
+                    this.gesture_list_changed(gesture_arrived, window, cx);
                     if this.at == GENERAL && update_general {
                         this.fill(window, cx);
                     }
@@ -272,6 +279,7 @@ impl FreshSettings {
             refreshing: None,
             turns: turn::Readings::default(),
             docks: dock::Readings::default(),
+            gestures: gesture::Readings::default(),
             local: HashMap::new(),
             login_warning: None,
             changed: HashSet::new(),
@@ -304,6 +312,7 @@ impl FreshSettings {
             review.start = 0;
             review.turns = turn::Readings::default();
             review.docks = dock::Readings::default();
+            review.gestures = gesture::Readings::default();
             review.cancel_keep();
             cx.notify();
         }
