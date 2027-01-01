@@ -30,7 +30,7 @@ pub use hook::{Body, renamed};
 
 /// Text from an agent, made safe to show.
 pub mod text {
-    pub use crate::hook::{cut, first_line, folder_name, replaces, shown, tool_text};
+    pub use crate::hook::{cut, first_line, folder_name, gist, plain, replaces, root_of, shown, tool_text, typed};
 }
 pub use scan::{Chat, Recorded, Stamp, TAIL, base_name, files, folders, head, lines, look, said, tail, timestamp, tool_line};
 pub use toml_lines::{Quote, heading};

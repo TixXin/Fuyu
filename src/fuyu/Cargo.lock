@@ -48,6 +48,7 @@ version = "0.1.0"
 dependencies = [
  "fuyu-contracts-agents",
  "fuyu-contracts-ai",
+ "fuyu-libs-agents",
  "fuyu-libs-edits",
  "fuyu-plugin",
  "fuyu-system-base",

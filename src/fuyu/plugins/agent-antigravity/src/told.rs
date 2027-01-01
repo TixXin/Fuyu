@@ -3,18 +3,20 @@ use fuyu_contracts_agents::{
     approvals::{self, Approval, Decide},
     harness::{About, Answered, Hooks, Joined, Setup, Wish},
 };
+use fuyu_libs_agents::text::{first_line, plain};
 use fuyu_plugin::{Cx, api::Caller};
 use serde_json::{Map, Value};
 
 use crate::cards::{ApprovalCard, Verdict};
 use crate::hooks::Found;
 use crate::services::{HarnessV1, RelayV1};
-use crate::sessions::{AGENT, SessionExtra, visible_session};
+use crate::sessions::{AGENT, SessionExtra, TITLE_LIMIT, visible_session};
 use crate::transcript::apps_for_product;
 use crate::{Act, Antigravity, hooks_listen};
 
 const NAME: &str = "Antigravity";
 const MOST_INPUT: usize = 64 * 1024;
+const GREETINGS: [&str; 6] = ["Casual Greeting", "General Greeting", "Simple Greeting", "Initial Greeting", "Friendly Greeting", "Greeting"];
 const QUIET: [&str; 6] = ["CommandLine", "command", "Cwd", "cwd", "WaitMsBeforeAsync", "toolSummary"];
 
 fn approval(card: &ApprovalCard) -> Approval {
@@ -100,7 +102,10 @@ impl Antigravity {
                 }
                 if told.status == Status::Done {
                     let asked = self.replies.get(&one.id).filter(|_| told.your_turn).and_then(|reply| reply.lines().rfind(|line| !line.trim().is_empty()));
-                    told.last_reply = asked.map_or_else(|| one.detail.clone(), |line| line.trim().to_owned());
+                    told.last_reply = plain(asked.unwrap_or(&one.detail));
+                }
+                if GREETINGS.contains(&told.title.trim()) && !told.last_prompt.trim().is_empty() {
+                    told.title = first_line(&told.last_prompt, TITLE_LIMIT);
                 }
                 told
                     .with_quiet_done(quiet_done)

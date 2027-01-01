@@ -123,8 +123,46 @@ fn without(text: &str, tag: &str) -> String {
     kept
 }
 
-fn plain(line: &str) -> String {
-    line.trim().trim_start_matches(['#', '>', '-', '*', ' ']).replace("**", "").replace('`', "")
+/// A line of Markdown as people read it: no marks, and of a link only its words.
+pub fn plain(line: &str) -> String {
+    unlinked(line.trim().trim_start_matches(['#', '>', '-', '*', ' '])).replace("**", "").replace('`', "")
+}
+
+fn unlinked(line: &str) -> String {
+    let mut told = String::new();
+    let mut rest = line;
+    while let Some(middle) = rest.find("](") {
+        let (Some(start), Some(end)) = (rest[..middle].rfind('['), rest[middle..].find(')')) else {
+            told.push_str(&rest[..middle + 2]);
+            rest = &rest[middle + 2..];
+            continue;
+        };
+        told.push_str(rest[..start].trim_end_matches('!'));
+        told.push_str(&rest[start + 1..middle]);
+        rest = &rest[middle + end + 1..];
+    }
+    told.push_str(rest);
+    told
+}
+
+/// The folder a conversation belongs to. Claude Code names the folder of a record after the
+/// project, so a `cd` into a folder below it, or away from it, does not move the conversation.
+pub fn root_of(cwd: &str, record: &str, known: &str) -> String {
+    let named = |path: &str| path.chars().map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' }).collect::<String>();
+    let Some(project) = record.rsplit(['/', '\\']).nth(1).filter(|name| !name.is_empty()) else { return cwd.to_owned() };
+    if !known.is_empty() && named(known) == project {
+        return known.to_owned();
+    }
+    let mut folder = cwd.trim_end_matches(['/', '\\']);
+    loop {
+        if named(folder) == project {
+            return folder.to_owned();
+        }
+        match folder.rfind(['/', '\\']) {
+            Some(at) if at > 0 => folder = &folder[..at],
+            _ => return cwd.to_owned(),
+        }
+    }
 }
 
 /// What an answer comes down to: its last line when it ends by asking the user, else its first.
@@ -230,6 +268,24 @@ pub fn tool_text(tool: &str, input: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_of_markdown_reads_as_words() {
+        let told = "**有，而且不是猜测，Tibo（[@thsottiaux](https://x.com/thsottiaux)）说 `1pm`**";
+        assert_eq!(plain(told), "有，而且不是猜测，Tibo（@thsottiaux）说 1pm");
+        assert_eq!(plain("- ![图](a.png) 和 [一个没写完的](链接"), "图 和 [一个没写完的](链接");
+        assert_eq!(plain("a](b [c](d) e]("), "a](b c e](");
+    }
+
+    #[test]
+    fn a_conversation_stays_in_its_project_wherever_the_shell_goes() {
+        let record = "/Users/me/.claude/projects/-Users-me-my-app/1.jsonl";
+        assert_eq!(root_of("/Users/me/my_app/src/ui", record, ""), "/Users/me/my_app");
+        assert_eq!(root_of("/tmp", record, "/Users/me/my_app"), "/Users/me/my_app");
+        assert_eq!(root_of("/tmp", record, ""), "/tmp");
+        assert_eq!(root_of("C:\\work\\app\\src", "C:/u/projects/C--work-app/1.jsonl", ""), "C:\\work\\app");
+        assert_eq!(root_of("/work/app", "", "/work"), "/work/app");
+    }
 
     #[test]
     fn recognizes_only_a_standalone_trailing_reply_marker() {
