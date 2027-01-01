@@ -258,7 +258,7 @@ mod tests {
         });
         bench.redraw();
         let (bottom_enter, upper_blank) = (point(px(500.0), px(682.0)), point(px(500.0), px(628.0)));
-        hold(&mut bench, bottom_enter, 1_250, Face::Peek);
+        hold(&mut bench, bottom_enter, 750, Face::Peek);
         bench.press("暂停");
         assert_eq!(bench.face(), Face::Peek);
         hold(&mut bench, upper_blank, 700, Face::Peek);
