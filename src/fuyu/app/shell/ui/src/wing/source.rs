@@ -32,13 +32,14 @@ impl Source {
         {
             return;
         }
-        if self.view == View::Drawer && let Some((page, Standing::Ready)) = &self.page {
-            if wing.seen_retired || wing.seen.as_ref() != Some(page)
+        if self.view == View::Drawer
+            && let Some((page, Standing::Ready)) = &self.page
+            && (wing.seen_retired
+                || wing.seen.as_ref() != Some(page)
                 || wing.seen_window != Some(self.window)
-                || wing.host.escape_from(&page.key, self.window, cx) != Some(false)
-            {
-                return;
-            }
+                || wing.host.escape_from(&page.key, self.window, cx) != Some(false))
+        {
+            return;
         }
         wing.close(cx);
     }
