@@ -1,3 +1,5 @@
+mod lost;
+
 use std::{
     fs,
     sync::{
@@ -51,8 +53,12 @@ async fn receive(rx: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {
 }
 
 async fn install(world: &World, runtime: PluginRuntime) {
+    install_as(world, runtime, ID).await;
+}
+
+async fn install_as(world: &World, runtime: PluginRuntime, id: &str) {
     let more = format!("runtime = \"{}\"", runtime.as_str());
-    let folder = world.package(ID, "1.0.0", "quiet", &more);
+    let folder = world.package(id, "1.0.0", "quiet", &more);
     if runtime == Node {
         fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
     }
@@ -86,7 +92,10 @@ async fn pending_disable(world: &World, rx: &mut mpsc::UnboundedReceiver<Msg>) -
 
 impl Rig {
     async fn start(runtime: PluginRuntime) -> Self {
-        let world = World::new();
+        Self::with_world(World::new(), runtime).await
+    }
+
+    async fn with_world(world: World, runtime: PluginRuntime) -> Self {
         let (unit, rx) = controlled(&world, ID);
         world.fakes.node.store(true, SeqCst);
         world.fakes.script("quiet", quiet);
