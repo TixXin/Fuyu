@@ -441,7 +441,7 @@ fn narrow_window_switches_layout_and_empty_and_error_states_render() {
             START_MS + 2_000,
         )],
     );
-    fake.close_banner(BANNER_SLOT, Closed::Expired);
+    fake.close_banner(DONE_SLOT, Closed::Expired);
     let wide_node = fake.render(&page);
     assert_eq!(check(&wide_node), Ok(()));
     assert!(has_list(&wide_node));
@@ -494,7 +494,7 @@ fn narrow_window_switches_layout_and_empty_and_error_states_render() {
     answer_stub_calls(&mut rt, sig_outs, &done_list);
 
     let close_outs = rt.turn(vec![Ok(Inbound::Closed {
-        surface: Surface::new(Point::Banner, BANNER_SLOT),
+        surface: Surface::new(Point::Banner, DONE_SLOT),
         why: Closed::Expired,
     })]);
     answer_stub_calls(&mut rt, close_outs, &done_list);
