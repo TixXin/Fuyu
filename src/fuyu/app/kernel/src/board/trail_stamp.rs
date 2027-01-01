@@ -3,7 +3,7 @@ use std::sync::Arc;
 use fuyu_api::{Point, Surface, view::{self, Action}};
 use serde_json::value::RawValue;
 
-use super::{Board, Kernel, Placed, Table, lock};
+use super::{Board, Kernel, Placed, Table, lock, trail_time::TrailTime};
 
 #[derive(Clone, Debug)]
 pub struct TrailStamp {
@@ -38,9 +38,30 @@ impl TrailStamp {
 pub(super) struct StoredTrail {
     on: Option<Action>,
     stamp: TrailStamp,
+    pub(super) time: Option<TrailTime>,
 }
 
-pub(super) fn action(content: &RawValue) -> Option<Action> {
+pub(super) enum Publication {
+    Valid(Action, u64),
+    Unreadable { timed: bool },
+}
+
+pub(super) fn decode(content: &RawValue) -> Publication {
+    #[derive(serde::Deserialize)]
+    struct Timed {
+        #[serde(rename = "ttl_ms")]
+        _ttl: serde::de::IgnoredAny,
+    }
+
+    if let Some((on, ttl_ms)) = read(content) {
+        Publication::Valid(on, ttl_ms)
+    } else {
+        let timed = content.get().len() <= view::BYTE_LIMIT && serde_json::from_str::<Timed>(content.get()).is_ok();
+        Publication::Unreadable { timed }
+    }
+}
+
+fn read(content: &RawValue) -> Option<(Action, u64)> {
     if content.get().len() > view::BYTE_LIMIT {
         return None;
     }
@@ -52,7 +73,7 @@ pub(super) fn action(content: &RawValue) -> Option<Action> {
     if !trail.on.is_empty() {
         trail.on.read::<serde::de::IgnoredAny>()?;
     }
-    Some(trail.on)
+    Some((trail.on, trail.ttl_ms))
 }
 
 impl Table {
@@ -67,9 +88,14 @@ impl Table {
     pub(super) fn place_trail(
         &mut self,
         key: &(Arc<str>, Surface),
-        on: Option<Action>,
+        post: Publication,
     ) -> Box<StoredTrail> {
+        let (on, time) = match post {
+            Publication::Valid(on, ttl_ms) => (Some(on), TrailTime::start(ttl_ms)),
+            Publication::Unreadable { .. } => (None, None),
+        };
         if let Some(mut trail) = self.all.get_mut(key).and_then(|stored| stored.trail.take()) {
+            trail.time = time;
             if trail.on != on {
                 trail.on = on;
                 if trail.stamp.is_unique() {
@@ -84,7 +110,7 @@ impl Table {
         } else {
             TrailStamp::start(on.as_ref())
         };
-        Box::new(StoredTrail { on, stamp })
+        Box::new(StoredTrail { on, stamp, time })
     }
 
     pub(super) fn trail_removed(&mut self, plugin: &str, surface: &Surface) {
@@ -101,7 +127,11 @@ impl Table {
 impl Board {
     fn placed_trails(&self) -> Vec<(Placed, TrailStamp)> {
         let table = lock(&self.0);
+        let now = tokio::time::Instant::now();
         table.all.iter().filter_map(|((plugin, surface), stored)| {
+            if stored.trail_expired(now) {
+                return None;
+            }
             let trail = stored.trail.as_ref()?;
             Some((stored.placed(plugin, surface), trail.stamp.clone()))
         }).collect()

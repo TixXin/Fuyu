@@ -56,6 +56,10 @@ impl Held {
     pub(super) fn messages(self) -> impl Iterator<Item = Outbound> {
         self.items.into_iter().map(|(message, _)| message)
     }
+
+    pub(super) fn posts(&self, at: &fuyu_api::Surface) -> bool {
+        self.items.iter().any(|(message, _)| matches!(message, Outbound::Put { surface, .. } if surface == at))
+    }
 }
 
 fn bytes_of(body: Box<RawValue>) -> Vec<u8> {
@@ -187,7 +191,7 @@ impl Unit {
             Outbound::Put { surface, content } => {
                 let by_user = self.user_at.is_some_and(is_fresh);
                 let board = &self.shared.board;
-                let placed = if surface.point == fuyu_api::Point::Banner {
+                let placed = if matches!(surface.point, fuyu_api::Point::Banner | fuyu_api::Point::Collapsed) {
                     let owner = self.package.as_ref().map(Arc::downgrade).unwrap_or_default();
                     board.put_from(&self.id, &surface, content.into(), self.run, by_user, owner)
                 } else if surface.point == fuyu_api::Point::Line {
@@ -197,6 +201,7 @@ impl Unit {
                 };
                 match placed {
                     Ok(before) => {
+                        self.trail_changed(&surface);
                         if let Some(revision) = before {
                             self.banner_unavailable(&surface, revision);
                         }
@@ -210,6 +215,7 @@ impl Unit {
             }
             Outbound::Remove { surface } => {
                 if let Some((revision, delivered)) = self.shared.board.remove(&self.id, &surface) {
+                    self.trail_changed(&surface);
                     if surface.point == fuyu_api::Point::Banner {
                         if !delivered {
                             self.banner_unavailable(&surface, revision);
