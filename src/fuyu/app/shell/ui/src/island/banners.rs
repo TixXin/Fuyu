@@ -71,14 +71,7 @@ impl Island {
         if let Some(reply) = self.keep_for_later(&notice, window, cx) {
             return reply;
         }
-        let notice = match self.merge_in(notice, window, cx) {
-            Ok(reply) => return reply,
-            Err(notice) => notice,
-        };
-        match self.hold_back(&notice, window, cx) {
-            Some(reply) => reply,
-            None => self.deliver(notice, window, cx),
-        }
+        self.merge_or_deliver(notice, window, cx)
     }
 
     pub(super) fn deliver(

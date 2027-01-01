@@ -70,25 +70,30 @@ impl Merging {
 }
 
 impl Island {
-    pub(super) fn merge_in(&mut self, notice: Notice, window: &mut Window, cx: &mut Context<Self>) -> Result<Reply, Notice> {
+    pub(super) fn merge_or_deliver(
+        &mut self,
+        notice: Notice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
         let banner = &notice.banner;
         if let Some((at, index)) = self.merging.place(&banner.plugin, &banner.id) {
             if is_plain(banner) {
                 self.merging.bundles[at].others[index] = notice;
-                return Ok(self.say_bundle(at, window, cx));
+                return self.say_bundle(at, window, cx);
             }
             self.merging.bundles[at].others.remove(index);
             self.say_bundle(at, window, cx);
-            return Err(notice);
+            return self.hold_or_deliver(notice, window, cx);
         }
         if let Some(at) = self.merging.bundles.iter().position(|bundle| bundle.holds(banner)) {
             if is_plain(banner) {
                 self.merging.bundles[at].first = notice;
-                return Ok(self.say_bundle(at, window, cx));
+                return self.say_bundle(at, window, cx);
             }
             let gone = self.merging.bundles.remove(at);
             self.tell_others(gone, Closed::Withdrawn, cx);
-            return Err(notice);
+            return self.hold_or_deliver(notice, window, cx);
         }
         if !self.reminders.settings.merges || self.picture.is_some() || !is_plain(banner) || self.is_open()
             || self.mode_of(banner) == Mode::Drop
@@ -97,13 +102,15 @@ impl Island {
             || self.desk.banners().position(&banner.plugin, &banner.id).is_some()
             || self.waiting.held(&banner.plugin, &banner.id).is_some()
         {
-            return Err(notice);
+            return self.hold_or_deliver(notice, window, cx);
         }
         let target = self.waiting.of_plugin(&banner.plugin)
             .chain(self.notices.iter().filter(|one| one.banner.plugin == banner.plugin))
             .find(|one| is_plain(&one.banner) && self.mode_of(&one.banner) == self.mode_of(banner))
             .cloned();
-        let Some(first) = target else { return Err(notice) };
+        let Some(first) = target else {
+            return self.hold_or_deliver(notice, window, cx);
+        };
         let at = match self.merging.bundles.iter().position(|bundle| bundle.holds(&first.banner)) {
             Some(at) => at,
             None => {
@@ -116,14 +123,18 @@ impl Island {
             others.remove(0);
         }
         others.push(notice);
-        Ok(self.say_bundle(at, window, cx))
+        self.say_bundle(at, window, cx)
     }
 
     fn say_bundle(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) -> Reply {
         let said = self.merging.bundles[at].said(Theme::of(cx).lang);
-        match self.hold_back(&said, window, cx) {
+        self.hold_or_deliver(said, window, cx)
+    }
+
+    fn hold_or_deliver(&mut self, notice: Notice, window: &mut Window, cx: &mut Context<Self>) -> Reply {
+        match self.hold_back(&notice, window, cx) {
             Some(reply) => reply,
-            None => self.deliver(said, window, cx),
+            None => self.deliver(notice, window, cx),
         }
     }
 
