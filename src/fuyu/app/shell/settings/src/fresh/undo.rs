@@ -1,9 +1,9 @@
 use app_kit::form::FormEvent;
-use app_shell_core::settings::{APART, Side};
+use app_shell_core::settings::Side;
 use gpui::{App, Context, Window};
 
-use super::{FreshSettings, backup, pages};
-use crate::{look, pages::GENERAL};
+use super::{FreshSettings, backup, pages, themes::side};
+use crate::pages::GENERAL;
 
 pub(super) const KEYS: &str = "Ctrl+Z";
 pub(super) const MOST: usize = 50;
@@ -28,6 +28,10 @@ pub(super) struct History {
 }
 
 impl History {
+    pub(super) fn dress_stamp(&self) -> Option<u64> {
+        self.entries.iter().rev().find(|(_, kind)| *kind == UndoOf::Dress).map(|(stamp, _)| *stamp)
+    }
+
     pub(super) fn contains(&self, what: &UndoOf) -> bool {
         self.entries.iter().any(|(_, kind)| kind == what)
     }
@@ -65,8 +69,8 @@ impl FreshSettings {
         if self.at != GENERAL && !pages::is_look(&self.at) {
             return;
         }
-        if pages::is_look(&self.at) && self.side_shown() != Side::Open
-            && key.strip_prefix(look::PREFIX).is_some_and(|name| APART.contains(&name))
+        if pages::is_look(&self.at) && side::apart(side::field_key(key))
+            && (self.side_shown() != Side::Open || side::field_key(key) != key.as_ref() || self.appearance.sides.busy())
         {
             return;
         }
@@ -80,6 +84,7 @@ impl FreshSettings {
     }
 
     pub(super) fn left_page(&mut self) {
+        self.appearance.sides.leave_stack();
         self.dresses.clear();
         self.notices.leave();
         self.undos.entries.retain(|(_, one)| !matches!(one, UndoOf::Page | UndoOf::Theme | UndoOf::Dress));
@@ -94,7 +99,7 @@ impl FreshSettings {
             UndoOf::Carry => self.at == backup::PAGE && self.carry.has_undo(),
             UndoOf::Restore => self.panels.is_restoring(),
             UndoOf::Theme => is_tab && self.theme_waits(),
-            UndoOf::Dress => is_tab && !self.dresses.is_empty(),
+            UndoOf::Dress => is_tab && !self.dresses.is_empty() && self.dress_eligible(),
             UndoOf::Topic => self.has_topic_undo(),
             UndoOf::Page => self.page_waits(),
             UndoOf::Notice => self.loaded && !self.bare && pages::is_notices(&self.at),
@@ -157,7 +162,7 @@ impl FreshSettings {
             Some(UndoOf::Theme) => {
                 self.take_off(window, cx);
             }
-            Some(UndoOf::Dress) => self.undo_dress(window, cx),
+            Some(UndoOf::Dress) => self.undo_confirmed_dress(window, cx),
             Some(UndoOf::Page) => self.undo_look(window, cx),
             Some(UndoOf::Topic) => self.undo_topic(window, cx),
             _ => {}
