@@ -601,7 +601,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
-    beside::windows(&bridge, &tastes);
+    beside::windows(&bridge, &tastes, &settings.desk());
     beside::picks(&bridge, &tastes, cx);
     let reload_wings = settings.clone();
     let wing_saves = beside::wings(&bridge, &tastes, events.clone(), move |cx| reload_wings.reload(cx), cx);

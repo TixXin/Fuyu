@@ -406,7 +406,7 @@ impl Inside {
 
 impl Bridge {
     pub(in crate::plugins) fn is_web_window(&self, at: &At) -> bool {
-        self.popups.borrow().get(at).is_some_and(|held| held.host.page.borrow().is_some())
+        self.popups.borrow().get(at).is_some_and(|held| held.host.page.borrow().is_some() || held.host.trouble.get().is_some())
     }
 
     pub fn set_paged(&self, paged: BTreeSet<String>, cx: &mut App) {
@@ -420,17 +420,17 @@ impl Bridge {
         }
     }
 
-    fn turn_page(&self, host: &Inside, cx: &mut App) {
+    fn turn_page(&self, host: &Rc<Inside>, cx: &mut App) {
         let at = &host.at;
         let Some(kernel) = self.kernel() else { return };
         let Some(manifest) = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).and_then(|plugin| plugin.manifest) else { return };
         let id = at.surface.id.split('#').next().unwrap_or_default();
         let Some(point) = manifest.points.iter().find(|point| point.kind == Point::Window && point.id == id && point.page_by_choice()) else { return };
-        if host.page.borrow().is_some() == self.paged.borrow().contains(at.plugin.as_ref()) {
+        if self.is_web_window(at) == self.paged.borrow().contains(at.plugin.as_ref()) {
             return;
         }
         if host.page.borrow().as_ref().is_some_and(|page| page.is_native) || self.is_native(point) {
-            return self.remove_window(at, cx);
+            return self.turn_native(host, cx);
         }
         let page = self.page_file(at, point).unwrap_or_else(|why| {
             log::info!("plugins: the window of {} stays as it was drawn: {why}", at.plugin);

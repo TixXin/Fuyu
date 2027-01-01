@@ -1,7 +1,6 @@
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, Stdio},
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc::{Receiver, SyncSender, sync_channel}},
     time::{Duration, Instant},
 };
@@ -12,10 +11,13 @@ use futures::channel::mpsc;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::system::{Running, start};
+
 const WAITING: usize = 64;
 const LINE_BYTES: u64 = PAGE_MESSAGE_BYTES as u64 + 128;
 const LEAVES_WITHIN: Duration = Duration::from_secs(1);
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
+const MOST_FILES: usize = 5_000;
 
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -23,11 +25,13 @@ pub(super) enum Said {
     Ready(()),
     Send(Json),
     Frame([i32; 4]),
+    Log(String),
+    Closed(()),
 }
 
-type Shared = Arc<Mutex<Option<Child>>>;
+type Shared = Arc<Mutex<Option<Running>>>;
 
-fn lock(child: &Shared) -> MutexGuard<'_, Option<Child>> {
+fn lock(child: &Shared) -> MutexGuard<'_, Option<Running>> {
     child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -37,15 +41,30 @@ pub(super) struct Process {
 }
 
 fn lets_come_up(child: &Shared) {
-    #[cfg(windows)]
     if let Some(child) = lock(child).as_ref() {
-        super::win::lets_come_up(child.id());
+        child.lets_come_up();
     }
-    #[cfg(not(windows))]
-    let _ = child;
 }
 
-fn write(mut to: ChildStdin, lines: &Receiver<String>) {
+fn is_plain(folder: &Path) -> io::Result<()> {
+    let mut left = vec![folder.to_owned()];
+    let mut seen = 0;
+    while let Some(next) = left.pop() {
+        let kind = next.symlink_metadata()?.file_type();
+        seen += 1;
+        if seen > MOST_FILES || !(kind.is_dir() || kind.is_file()) {
+            return Err(io::Error::other(format!("the page's folder has a link or too much in it: {}", next.display())));
+        }
+        if kind.is_dir() {
+            for entry in next.read_dir()? {
+                left.push(entry?.path());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write(mut to: impl Write, lines: &Receiver<String>) {
     while let Ok(line) = lines.recv() {
         if writeln!(to, "{line}").is_err() {
             return;
@@ -74,12 +93,11 @@ fn read(from: impl Read, mut told: mpsc::Sender<Said>) -> io::Result<()> {
     }
 }
 
-fn run(program: &Path, lines: Receiver<String>, told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
-    let mut child = Command::new(program).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
-    let (input, output) = (child.stdin.take(), child.stdout.take());
+fn run(program: &Path, folder: &Path, lines: Receiver<String>, told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
+    is_plain(folder)?;
+    let (child, input, output) = start(program, folder)?;
     lock(shared).replace(child);
     lets_come_up(shared);
-    let (Some(input), Some(output)) = (input, output) else { return Err(io::Error::other("no pipes")) };
     std::thread::Builder::new().name("page-tell".into()).spawn(move || write(input, &lines))?;
     read(output, told)
 }
@@ -88,14 +106,13 @@ fn end(child: &Shared, by: Instant) {
     loop {
         let mut held = lock(child);
         let Some(running) = held.as_mut() else { return };
-        if !matches!(running.try_wait(), Ok(None)) {
+        if running.is_over() {
             held.take();
             return;
         }
         if Instant::now() >= by {
             log::info!("plugins: a page program did not leave and was ended");
-            _ = running.kill();
-            _ = running.wait();
+            running.end();
             held.take();
             return;
         }
@@ -105,13 +122,13 @@ fn end(child: &Shared, by: Instant) {
 }
 
 impl Process {
-    pub(super) fn start(program: PathBuf, first: String, told: mpsc::Sender<Said>) -> io::Result<Self> {
+    pub(super) fn start(program: PathBuf, folder: PathBuf, first: String, told: mpsc::Sender<Said>) -> io::Result<Self> {
         let (lines, waiting) = sync_channel(WAITING);
         _ = lines.try_send(first);
         let child = Shared::default();
         let shared = Arc::clone(&child);
         std::thread::Builder::new().name("page-hear".into()).spawn(move || {
-            if let Err(error) = run(&program, waiting, told, &shared) {
+            if let Err(error) = run(&program, &folder, waiting, told, &shared) {
                 log::warn!("plugins: a page program failed: {error}");
             }
             end(&shared, Instant::now() + LEAVES_WITHIN);
@@ -151,6 +168,21 @@ mod tests {
         let (result, said) = heard(b"{\"ready\":null}\nnot json\n{\"open\":1}\n{\"frame\":[1,2,3,4]}\n{\"send\":{\"a\":1}}\n");
         assert!(result.is_ok());
         assert_eq!(said, [Said::Ready(()), Said::Frame([1, 2, 3, 4]), Said::Send(json!({ "a": 1 }))]);
+    }
+
+    #[test]
+    fn a_folder_with_a_link_in_it_is_not_a_page() {
+        let home = tempfile::tempdir().unwrap();
+        let page = home.path().join("page");
+        std::fs::create_dir_all(page.join("pictures")).unwrap();
+        std::fs::write(page.join("main.js"), "").unwrap();
+        assert!(is_plain(&page).is_ok());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(home.path(), page.join("pictures").join("out")).unwrap();
+            assert!(is_plain(&page).is_err());
+        }
+        assert!(is_plain(&home.path().join("none")).is_err());
     }
 
     #[test]

@@ -1,5 +1,7 @@
 use std::{
     cell::RefCell,
+    io,
+    path::Path,
     process::ExitCode,
     rc::Rc,
     sync::{Mutex, PoisonError, atomic::{AtomicIsize, Ordering}},
@@ -9,19 +11,27 @@ use nsh_engine::{App, Bundle, HostChannel};
 use nsh_platform_windows::{AppOptions, AppView, Appearance, AssetBase};
 use windows::{
     Win32::{
-        Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Foundation::{COLORREF, CloseHandle, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
             Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
-            Gdi::{CreateSolidBrush, FillRect, GetMonitorInfoW, HBRUSH, HDC, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint},
+            Gdi::{
+                CreateSolidBrush, DeleteObject, FillRect, GetMonitorInfoW, HBRUSH, HDC, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
+                MonitorFromPoint,
+            },
         },
-        System::{LibraryLoader::GetModuleHandleW, Ole::OleInitialize, Threading::GetCurrentThreadId},
+        Security::{GetTokenInformation, TOKEN_QUERY, TokenIsAppContainer},
+        System::{
+            LibraryLoader::GetModuleHandleW,
+            Ole::OleInitialize,
+            Threading::{GetCurrentProcess, GetCurrentThreadId, OpenProcessToken},
+        },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext},
             Input::KeyboardAndMouse::{GetFocus, GetKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_MENU, VK_SHIFT, VK_W},
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DispatchMessageW, EnumThreadWindows, GW_OWNER, GetClientRect, GetCursorPos, GetMessageW, GetWindow, GetWindowRect,
                 IDC_ARROW, IsIconic, IsWindowVisible, LoadCursorW, MSG, MoveWindow, PostMessageW, RegisterClassW, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
-                SetForegroundWindow, SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_ACTIVATE, WM_APP, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND,
+                SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_ACTIVATE, WM_APP, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND,
                 WM_KEYDOWN, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
             },
         },
@@ -29,7 +39,7 @@ use windows::{
     core::{BOOL, HSTRING, w},
 };
 
-use crate::talk::{Look, Order, Said, Start, say};
+use crate::talk::{Look, Order, Said, Start, leave, say};
 
 const STACK_BYTES: usize = 8 << 20;
 const USUAL_DPI: f64 = 96.0;
@@ -68,7 +78,18 @@ pub fn order(order: Order) {
     knock();
 }
 
-fn obey(order: &Order, own: HWND) {
+pub fn fence(_: &Path) -> io::Result<()> {
+    let (mut token, mut is_fenced, mut size) = (HANDLE::default(), 0u32, 0u32);
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
+        let read = GetTokenInformation(token, TokenIsAppContainer, Some((&raw mut is_fenced).cast()), size_of::<u32>() as u32, &mut size);
+        _ = CloseHandle(token);
+        read?;
+    }
+    if is_fenced == 0 { Err(io::Error::other("not in an app container")) } else { Ok(()) }
+}
+
+fn obey(order: Order, own: HWND) {
     unsafe {
         match order {
             Order::Show if IsWindowVisible(own).as_bool() => {}
@@ -83,6 +104,14 @@ fn obey(order: &Order, own: HWND) {
                 }
                 _ = SetForegroundWindow(own);
             }
+            Order::Look(look) => {
+                if let Some(shown) = shown() {
+                    dress(own, &shown.view, &look);
+                    _ = InvalidateRect(Some(own), None, true);
+                }
+            }
+            Order::Title(title) => _ = SetWindowTextW(own, &HSTRING::from(title)),
+            Order::Frame([left, top, width, height]) => set_frame(own, Some([left, top]), f64::from(width), f64::from(height)),
             Order::Close => _ = PostMessageW(Some(own), WM_CLOSE, WPARAM(0), LPARAM(0)),
         }
     }
@@ -97,7 +126,8 @@ fn placed(own: HWND) {
             _ = MoveWindow(shown.view.hwnd(), 0, 0, inner.right, inner.bottom, true);
         }
         if IsWindowVisible(own).as_bool() && !IsIconic(own).as_bool() {
-            say(&Said::Frame([outer.left, outer.top, outer.right - outer.left, outer.bottom - outer.top]));
+            let side = |length: i32| (f64::from(length) / scale(own)).round() as i32;
+            say(&Said::Frame([outer.left, outer.top, side(outer.right - outer.left), side(outer.bottom - outer.top)]));
         }
     }
 }
@@ -124,7 +154,7 @@ unsafe extern "system" fn hear(own: HWND, message: u32, w: WPARAM, l: LPARAM) ->
     match message {
         WM_APP => {
             let orders = std::mem::take(&mut *ORDERS.lock().unwrap_or_else(PoisonError::into_inner));
-            orders.iter().for_each(|order| obey(order, own));
+            orders.into_iter().for_each(|order| obey(order, own));
         }
         WM_ERASEBKGND => {
             if let Some(shown) = shown() {
@@ -142,7 +172,7 @@ unsafe extern "system" fn hear(own: HWND, message: u32, w: WPARAM, l: LPARAM) ->
             let to = &*(l.0 as *const RECT);
             _ = SetWindowPos(own, None, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE);
         },
-        WM_CLOSE => std::process::exit(0),
+        WM_CLOSE => leave(),
         _ => return unsafe { DefWindowProcW(own, message, w, l) },
     }
     LRESULT(0)
@@ -178,21 +208,40 @@ fn dress(own: HWND, view: &AppView, look: &Look) {
         log::warn!("the colours were not taken: {error}");
     }
     let dark = BOOL::from(look.dark);
-    _ = unsafe { DwmSetWindowAttribute(own, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const dark).cast(), size_of::<BOOL>() as u32) };
+    let [red, green, blue] = look.base.map(u32::from);
+    unsafe {
+        _ = DwmSetWindowAttribute(own, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const dark).cast(), size_of::<BOOL>() as u32);
+        let ground = CreateSolidBrush(COLORREF(red | green << 8 | blue << 16));
+        let old = SHOWN.with_borrow_mut(|shown| shown.as_mut().map(|shown| std::mem::replace(&mut shown.ground, ground)));
+        if let Some(old) = old {
+            _ = DeleteObject(old.into());
+        }
+    }
 }
 
-fn center(own: HWND, width: f64, height: f64) {
+fn scale(own: HWND) -> f64 {
+    f64::from(unsafe { GetDpiForWindow(own) }) / USUAL_DPI
+}
+
+fn set_frame(own: HWND, place: Option<[i32; 2]>, width: f64, height: f64) {
     unsafe {
-        let mut pointer = POINT::default();
-        _ = GetCursorPos(&mut pointer);
+        let mut near = place.map_or_else(POINT::default, |[x, y]| POINT { x, y });
+        if place.is_none() {
+            _ = GetCursorPos(&mut near);
+        }
         let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        _ = GetMonitorInfoW(MonitorFromPoint(pointer, MONITOR_DEFAULTTOPRIMARY), &mut screen);
+        _ = GetMonitorInfoW(MonitorFromPoint(near, if place.is_some() { MONITOR_DEFAULTTONEAREST } else { MONITOR_DEFAULTTOPRIMARY }), &mut screen);
         let room = screen.rcWork;
-        _ = SetWindowPos(own, None, room.left, room.top, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE);
-        let scale = f64::from(GetDpiForWindow(own)) / USUAL_DPI;
-        let side = |wanted: f64, most: i32| ((wanted * scale).round() as i32).min(most);
+        if !IsWindowVisible(own).as_bool() {
+            _ = SetWindowPos(own, None, room.left, room.top, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        let side = |wanted: f64, most: i32| ((wanted * scale(own)).round() as i32).min(most);
         let (width, height) = (side(width, room.right - room.left), side(height, room.bottom - room.top));
-        let (left, top) = (room.left + (room.right - room.left - width) / 2, room.top + (room.bottom - room.top - height) / 2);
+        let inside = |at: i32, length: i32, from: i32, to: i32| at.min(to - length).max(from);
+        let (left, top) = match place {
+            Some([left, top]) => (inside(left, width, room.left, room.right), inside(top, height, room.top, room.bottom)),
+            None => (room.left + (room.right - room.left - width) / 2, room.top + (room.bottom - room.top - height) / 2),
+        };
         _ = SetWindowPos(own, None, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
     }
 }
@@ -217,11 +266,9 @@ fn show(start: Start, bundle: Bundle, host: HostChannel) -> windows::core::Resul
         };
         options.limits.memory_bytes = crate::SCRIPT_BYTES;
         let view = AppView::new(Some(own), options)?;
+        SHOWN.replace(Some(Shown { view: view.clone(), ground: HBRUSH::default(), focused: HWND::default() }));
         dress(own, &view, &start.look);
-        let [red, green, blue] = start.look.base.map(u32::from);
-        let ground = CreateSolidBrush(COLORREF(red | green << 8 | blue << 16));
-        SHOWN.replace(Some(Shown { view: view.clone(), ground, focused: HWND::default() }));
-        center(own, start.width, start.height);
+        set_frame(own, start.place, start.width, start.height);
         WINDOW.store(own.0 as isize, Ordering::Release);
         view.load(App::Js(bundle));
         knock();

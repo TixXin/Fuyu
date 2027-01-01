@@ -19,7 +19,7 @@
     "uses": ["island/v1"],
     "points": [
       { "kind": "island.page/v2", "id": "main", "title": { "zh": "原生页面", "en": "Native page window" } },
-      { "kind": "plugin-window/v1", "id": "board", "title": { "zh": "便签板", "en": "Note board" }, "native_page": "assets/board/main.js" }
+      { "kind": "plugin-window/v1", "id": "board", "title": { "zh": "便签板", "en": "Note board" }, "native_page": "assets/board/main.js", "page_by_choice": true }
     ]
   }
 }

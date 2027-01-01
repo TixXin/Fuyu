@@ -42,16 +42,18 @@ pub fn forgetful() -> Arc<dyn StorageBackend> {
     Arc::new(Forgetful)
 }
 
-struct ToStderr;
+const LOG_BYTES: usize = 500;
 
-impl log::Log for ToStderr {
+struct ToFuyu;
+
+impl log::Log for ToFuyu {
     fn enabled(&self, about: &log::Metadata) -> bool {
         about.level() <= log::Level::Warn
     }
 
     fn log(&self, record: &log::Record) {
         if self.enabled(record.metadata()) {
-            eprintln!("fuyu-page: {}", record.args());
+            say(&Said::Log(record.args().to_string().chars().take(LOG_BYTES).collect()));
         }
     }
 
@@ -78,6 +80,12 @@ fn listen(lines: impl BufRead, channel: &HostChannel) {
     for line in lines.lines().map_while(Result::ok) {
         match talk::read(&line) {
             Some(Told::Data(data)) => drop(channel.send("message", data)),
+            Some(Told::Look(look)) => {
+                drop(channel.send("look", look.seen.clone()));
+                system::order(Order::Look(look));
+            }
+            Some(Told::Frame(frame)) => system::order(Order::Frame(frame)),
+            Some(Told::Title(title)) => system::order(Order::Title(title)),
             Some(Told::Front(())) => system::order(Order::Front),
             Some(Told::Quit(())) => return,
             Some(Told::Start(_)) | None => log::warn!("a line from Fuyu was not understood"),
@@ -86,7 +94,7 @@ fn listen(lines: impl BufRead, channel: &HostChannel) {
 }
 
 fn main() -> ExitCode {
-    if log::set_boxed_logger(Box::new(ToStderr)).is_ok() {
+    if log::set_boxed_logger(Box::new(ToFuyu)).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
     }
     let mut lines = BufReader::new(std::io::stdin());
@@ -98,6 +106,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Err(error) = system::fence(Path::new(&start.folder)) {
+        log::error!("the page is not opened without its fence: {error}");
+        return ExitCode::FAILURE;
+    }
     let bundle = match bundle(&start) {
         Ok(bundle) => bundle,
         Err(error) => {

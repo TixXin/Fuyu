@@ -47,20 +47,24 @@ fn without_the_page_program_the_plugin_draws_its_own_window(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn a_page_program_that_does_not_start_leaves_no_window_behind(cx: &mut TestAppContext) {
+fn a_page_program_that_does_not_start_leaves_a_window_that_says_so(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let (runtime, world, bridge) = setup(cx);
     bridge.runs_native_pages_with(Some(std::env::temp_dir().join("no-such-page-program")));
     let request = OpenInstance { window: "board".into(), ..Default::default() };
     let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
-    assert!(host.page.borrow().as_ref().is_some_and(|page| page.is_native));
+    let at = At::new(ID, Point::Window, "board");
+    assert!(bridge.runs_page(&at) && bridge.is_web_window(&at));
     let start = Instant::now();
-    while !bridge.popups.borrow().is_empty() {
-        assert!(start.elapsed() < Duration::from_secs(10), "the window stayed");
+    while host.trouble.get().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(10), "nothing was said");
         std::thread::sleep(Duration::from_millis(5));
         cx.run_until_parked();
     }
-    assert!(host.info.borrow().closed);
+    assert!(!bridge.runs_page(&at) && bridge.popup(&at).is_some() && bridge.is_web_window(&at));
+    assert!(host.page.borrow().is_none() && !host.info.borrow().closed);
+    cx.update(|cx| bridge.close_popup(ID, "board", cx));
+    assert!(bridge.popups.borrow().is_empty());
     close(&runtime, &world.kernel);
 }
 

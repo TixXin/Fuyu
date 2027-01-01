@@ -60,6 +60,7 @@ pub(super) struct Places {
     pub(super) connected: Cell<bool>,
     gate: RefCell<Option<quiet::Gate>>,
     page_program: RefCell<Option<PathBuf>>,
+    page_falls: RefCell<BTreeMap<String, VecDeque<Instant>>>,
     opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
 }
 
@@ -354,7 +355,7 @@ impl Bridge {
                 }
             }
             Native::Page(page) => {
-                if let Err(error) = page.open(&host, cx) {
+                if let Err(error) = page.open(&host, asked.is_none(), cx) {
                     self.remove_window(&at, cx);
                     return Err(error);
                 }
@@ -395,7 +396,7 @@ impl Bridge {
         let page = self.page_file(at, point)?;
         let is_native = page.as_ref().is_some_and(|page| page.is_native);
         let host = Rc::new(Inside {
-            page: RefCell::new(page), pane: RefCell::default(), readers: RefCell::default(),
+            page: RefCell::new(page), pane: RefCell::default(), readers: RefCell::default(), trouble: Cell::default(),
             bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
@@ -454,8 +455,8 @@ impl Bridge {
         if next.hide_from_capture != current.hide_from_capture {
             held.native.hide_from_capture(next.hide_from_capture, cx)?;
         }
-        match held.native {
-            Native::Page(page) => page.change(&host, &request, cx)?,
+        match held.native.clone() {
+            Native::Page(page) => page.change(&request, cx)?,
             Native::Popup(popup) => host.update_popup(popup, &request, &current, &next, target, cx)?,
             Native::Strip(strip) => strip.update(cx, |strip, cx| {
                 taskbar::update(strip, &next, &request, cx);
@@ -471,6 +472,9 @@ impl Bridge {
         if let Some(visible) = request.visible {
             host.hidden.set(!visible);
             self.hold_parent(&host, cx);
+        }
+        if show && let Native::Page(page) = held.native {
+            page.open(&host, true, cx)?;
         }
         if hide {
             host.answered(Err(Failure::new(Failure::CANCELLED, "window hidden")));

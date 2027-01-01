@@ -1,6 +1,6 @@
 use std::{cell::{Cell, RefCell}, rc::Rc};
 
-use gpui::{AnyElement, App, Bounds, Element, ElementId, EntityId, Global, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Point, Window};
+use gpui::{AnyElement, App, Bounds, Element, ElementId, EntityId, Global, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Point, Subscription, Window};
 
 use super::{Spec, Theme};
 
@@ -77,6 +77,10 @@ pub(super) fn install(theme: Rc<Theme>, cx: &mut App) {
     let (inner, pressed) = cx.try_global::<Installed>().map(|installed| (Rc::clone(&installed.inner), Rc::clone(&installed.pressed))).unwrap_or_default();
     cx.set_global(Installed { app: theme, inner, pressed });
     cx.refresh_windows();
+}
+
+pub fn on_theme(cx: &mut App, hear: impl FnMut(&mut App) + 'static) -> Subscription {
+    cx.observe_global::<Installed>(hear)
 }
 
 pub(super) fn current(cx: &App) -> Rc<Theme> {
