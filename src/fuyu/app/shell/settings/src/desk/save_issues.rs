@@ -1,3 +1,4 @@
+pub(crate) mod dock;
 mod notice;
 mod plugin;
 mod target;
@@ -25,6 +26,7 @@ struct Completion {
     revision: u64,
     outcome: SaveOutcome,
     turn: Option<TurnReceipt>,
+    dock: Option<dock::DockRecord>,
     notice: Option<NoticeCompletion>,
     plugin: Option<PluginCompletion>,
 }
@@ -113,7 +115,7 @@ impl SaveSnapshot {
         for entry in &mut self.entries {
             if target.same_field(&entry.target) {
                 entry.id.0.superseded.store(true, Ordering::Relaxed);
-                if entry.outcome == Some(SaveOutcome::NotWritten) && !matches!(target, SaveTarget::Turn(_)) {
+                if entry.outcome == Some(SaveOutcome::NotWritten) && !matches!(target, SaveTarget::Turn(_) | SaveTarget::Dock(_)) {
                     entry.outcome = Some(SaveOutcome::NeedsCheck);
                 }
             }
@@ -148,6 +150,7 @@ impl SaveSnapshot {
         };
         let superseded = id.superseded();
         current.outcome = Some(match outcome {
+            SaveOutcome::NotWritten if current.dock().is_some() => outcome,
             SaveOutcome::Saved | SaveOutcome::NotWritten if superseded && current.turn().is_none() => SaveOutcome::NeedsCheck,
             other => other,
         });
@@ -157,7 +160,7 @@ impl SaveSnapshot {
                 entry.outcome.is_none()
                     || entry.id.number() >= id.number()
                     || !target.same_field(&entry.target)
-                    || matches!(target, SaveTarget::AtLogin | SaveTarget::Turn(_))
+                    || matches!(target, SaveTarget::AtLogin | SaveTarget::Turn(_) | SaveTarget::Dock(_))
                         && entry.outcome.is_some_and(SaveOutcome::needs_attention)
             });
         }
@@ -237,6 +240,7 @@ impl State {
         notice: Option<NoticeCompletion>,
         plugin: Option<PluginCompletion>,
         turn: Option<TurnReceipt>,
+        dock: Option<dock::DockRecord>,
     ) {
         self.revise().finish(id, outcome);
         let revision = self.view.snapshot.revision;
@@ -251,13 +255,13 @@ impl State {
                 retry.reload_revision = revision;
             }
         }
-        if turn.is_none() {
+        if turn.is_none() && dock.is_none() {
             self.view.other_completed = revision;
             if outcome.needs_reload() {
                 self.view.other_reload = revision;
             }
         }
-        let _ = id.0.completion.set(Completion { revision, outcome, notice, plugin, turn });
+        let _ = id.0.completion.set(Completion { revision, outcome, notice, plugin, turn, dock });
     }
 }
 
@@ -330,11 +334,14 @@ impl SaveIssues {
     }
 
     pub fn acknowledge(&self, id: &SaveId) -> bool {
-        id.0.plugin.is_none() && id.0.completion.get().is_some_and(|done| done.turn.is_none())
+        id.0.plugin.is_none() && id.0.completion.get().is_some_and(|done| done.turn.is_none() && done.dock.is_none())
             && self.acknowledge_locked(self.0.lock(), id)
     }
 
     pub fn acknowledge_shown(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> bool {
+        if id.0.completion.get().is_some_and(|done| done.dock.is_some()) {
+            return self.acknowledge_dock(shown, id);
+        }
         if id.turn_receipt().is_some() {
             return self.acknowledge_turn(shown, id);
         }
@@ -514,8 +521,11 @@ impl SaveWindow {
             completion: OnceLock::new(),
         }));
         let turn = matches!(target, SaveTarget::Turn(_)).then_some(TurnReceipt::Unknown);
+        let dock = matches!(target, SaveTarget::Dock(_)).then_some(dock::DockRecord {
+            receipt: dock::DockReceipt::Unknown, owner: None,
+        });
         state.revise().begin(id.clone(), target);
-        let request = SaveRequest { issues: Some(self.issues.clone()), id, turn };
+        let request = SaveRequest { issues: Some(self.issues.clone()), id, turn, dock };
         self.issues.0.publish(state);
         request
     }
@@ -524,6 +534,7 @@ impl SaveWindow {
 #[must_use]
 pub struct SaveRequest {
     issues: Option<SaveIssues>,
+    dock: Option<dock::DockRecord>,
     id: SaveId,
     turn: Option<TurnReceipt>,
 }
@@ -537,6 +548,7 @@ impl SaveRequest {
         if self.turn.is_some() && outcome == SaveOutcome::Cancelled {
             self.turn = Some(TurnReceipt::Cancelled);
         }
+        let outcome = self.dock.as_ref().map_or(outcome, |record| record.receipt.outcome());
         self.complete(self.turn.map_or(outcome, TurnReceipt::outcome), None);
     }
 
@@ -547,7 +559,7 @@ impl SaveRequest {
     fn settle(&mut self, outcome: SaveOutcome, notice: Option<NoticeCompletion>, plugin: Option<PluginCompletion>) {
         if let Some(issues) = self.issues.take() {
             let mut state = issues.0.lock();
-            state.finish(&self.id, outcome, notice, plugin, self.turn);
+            state.finish(&self.id, outcome, notice, plugin, self.turn, self.dock.take());
             issues.0.publish(state);
         }
     }
