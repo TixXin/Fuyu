@@ -11,12 +11,24 @@ use serde_json::{Value, json};
 
 use crate::{Event, Page};
 
+mod receiver;
+
+#[derive(Default)]
+struct Events {
+    actions: Vec<Value>,
+    requests: Vec<(String, u32, u32)>,
+}
+
 #[derive(Clone, Default)]
-struct Log(Rc<RefCell<Vec<Value>>>);
+struct Log(Rc<RefCell<Events>>);
 
 impl Log {
     fn take(&self) -> Vec<Value> {
-        std::mem::take(&mut self.0.borrow_mut())
+        std::mem::take(&mut self.0.borrow_mut().actions)
+    }
+
+    fn requests(&self) -> Vec<(String, u32, u32)> {
+        std::mem::take(&mut self.0.borrow_mut().requests)
     }
 }
 
@@ -35,7 +47,7 @@ impl Render for Outer {
             Some(self.page.clone().into_any_element())
         };
         let outer = div().id("outer").size_full().on_drop(move |_: &ExternalPaths, _, _| {
-            log.0.borrow_mut().push(json!("outer"));
+            log.0.borrow_mut().actions.push(json!("outer"));
         });
         stage(Theme::of(cx), outer.children(inner))
     }
@@ -47,8 +59,10 @@ fn show(cx: &mut TestAppContext, tree: impl Into<Node>, picture: bool) -> (Entit
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
     let (root, cx) = cx.add_window_view(|_, cx| {
         let page = cx.new(|_| Page::new(move |event| {
-            if let Event::Act(act) = event {
-                sent.0.borrow_mut().push(serde_json::to_value(act).unwrap());
+            match event {
+                Event::Act(act) => sent.0.borrow_mut().actions.push(serde_json::to_value(act).unwrap()),
+                Event::Rows { list, from, to } => sent.0.borrow_mut().requests.push((list, from, to)),
+                _ => {}
             }
         }));
         Outer { page, picture, log: outer }
