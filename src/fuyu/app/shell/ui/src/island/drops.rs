@@ -162,7 +162,7 @@ impl Island {
         let room = self.room.width as f32;
         let made: Vec<_> = self.drops.list.iter().map(|drop| {
             let x = (middle + drop.middle.now(window, cx)).clamp(EDGE + ACROSS / 2.0, room - EDGE - ACROSS / 2.0);
-            self.draw_drop(drop, (x, edge, above), (at, flows), body, theme, window, cx)
+            Self::draw_drop(drop, (x, edge, above), (at, flows), body, theme, window, cx)
         }).collect();
         Some(lettered(theme)
             .id("drops")
@@ -174,7 +174,7 @@ impl Island {
     }
 
     fn draw_drop(
-        &self, drop: &Drop, (x, edge, above): (f32, f32, bool), (at, flows): (f64, bool), body: Hsla,
+        drop: &Drop, (x, edge, above): (f32, f32, bool), (at, flows): (f64, bool), body: Hsla,
         theme: &Theme, window: &Window, cx: &mut Context<Self>,
     ) -> [Option<AnyElement>; 2] {
         let pose = pose(at - drop.since, drop.back.map(|back| at - back));

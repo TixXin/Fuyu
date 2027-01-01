@@ -125,16 +125,11 @@ impl Island {
             },
             ScrollDelta::Lines(delta) => Scroll::Lines { x: -f64::from(delta.x), y: -f64::from(delta.y) },
         };
-        match self.peek.wheel.feed(scroll, f64::from(window.scale_factor()), now(cx)) {
-            Some(Step::Forward) => {
-                self.step_glance(true, window, cx);
+        if let Some(step) = self.peek.wheel.feed(scroll, f64::from(window.scale_factor()), now(cx)) {
+            let moved = self.step_glance(step == Step::Forward, window, cx);
+            if !moved && step == Step::Back && scroll.is_down_or_up() {
+                self.dismiss_peek(window, cx);
             }
-            Some(Step::Back) => {
-                if !self.step_glance(false, window, cx) && scroll.is_down_or_up() {
-                    self.dismiss_peek(window, cx);
-                }
-            }
-            None => {}
         }
         true
     }
