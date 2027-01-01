@@ -13,7 +13,7 @@ use app_shell_core::board::{
 use gpui::{App, Bounds, Context, Focusable, Pixels, SharedString, TruncateFrom, Window, font};
 
 use super::{
-    Board, BoardDeed, Mode,
+    Board, HomeSettingsVisit, Mode,
     menu_source::Source,
     visibility::Target,
     words::{Word, removal_position, size},

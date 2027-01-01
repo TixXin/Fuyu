@@ -1,8 +1,11 @@
+mod visit;
+
 use app_kit::icon::IconSource;
 use app_shell_core::board::{layout::Layout, size::WidgetSize};
 use gpui::{AnyElement, App, SharedString, Size, Window};
 
 use crate::host::Standing;
+pub use visit::{HomeSettingsCheck, HomeSettingsVisit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidgetSource {
@@ -57,6 +60,10 @@ pub trait BoardHost {
     }
 
     fn told(&self, _deed: BoardDeed, _cx: &mut App) {}
+
+    fn widget_settings(&self, visit: HomeSettingsVisit, cx: &mut App) {
+        self.told(BoardDeed::Settings { id: visit.into_id() }, cx);
+    }
 
     fn step(&self, _key: &SharedString, _window: &mut Window, _cx: &mut App) -> AnyElement {
         gpui::IntoElement::into_any_element(gpui::div())
