@@ -5,6 +5,7 @@ mod escape_press;
 mod heard;
 mod hover_press;
 mod line_expiry;
+mod option_commit;
 mod option_wait;
 mod pace;
 mod page_press;
@@ -46,6 +47,7 @@ use crate::{
     trail::{Did, Trail},
 };
 pub(crate) use banner_close::BannerRecipient;
+pub(crate) use option_commit::{BoundOptions, OptionCommits};
 pub(crate) use option_wait::{OptionCaller, OptionRequest};
 use pace::Pace;
 pub use page_press::PagePress;
@@ -95,7 +97,7 @@ pub(crate) enum Question {
         to: u32,
     },
     SettingsAction(Arc<SettingsAction>),
-    SettingsOptions(Arc<OptionRequest>),
+    SettingsOptions(Arc<BoundOptions>),
     Command {
         command: String,
         input: Option<Value>,
@@ -274,7 +276,7 @@ enum Waiting {
     Ask {
         ticket: u64,
         reply: Told<Result<Vec<u8>, Failure>>,
-        options: Option<Arc<OptionRequest>>,
+        options: Option<Arc<BoundOptions>>,
     },
 }
 
