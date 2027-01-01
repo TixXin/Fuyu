@@ -54,7 +54,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 ### 先检查，再打包
 
-`FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码（打包时补的 `uses` 见第 9 节）。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
+`FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo；写了 `native_page` 时会用 NSH 真编一遍页面。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码（打包时补的 `uses` 见第 9 节）。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
 
 加 `--json` 后，标准输出只有一个对象。`errors` 和 `warnings` 都是数组，每项有 `file`、`line`、`message` 和 `fix`。`wasm_bytes` 是已有包的字节数，没量到是 `null`。有错误退出码为 1，只有提醒或全部通过为 0。
 
@@ -68,7 +68,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 先打开浮屿，退出安全模式。装好的 Fuyu Next（0.1.2 之后的版本）就行，在「设置 → 更多 → 开发者」里打开「开发者模式」；那一页有带好路径的命令可以复制，也能直接「加载文件夹」。自己编的调试版不用打开这个开关。用 `FUYU plugin dev <插件文件夹> --app <主程序路径>`，也可以把路径放进 `FUYU_APP`。Mac 可以给 `.app` 目录。没给路径时只编译打包。
 
-第一次先打包，之后盯着 `src/`、`Cargo.toml`、`build.rs`、`plugin.toml`、`text/`、`assets/` 和随包分发的说明文件。编译失败时看终端里的 Cargo 报错和源码位置。能认出插件时，浮屿也会显示错误，上一份包仍可用。已经从市场或文件装过同名插件时不会直接换掉，要在「开发者」页点「换成这一份」；调试版直接换。修好保存就重试。按 Ctrl+C 停止监听并清理临时错误文件，保留打好的包。
+第一次先打包，之后盯着 `src/`、`Cargo.toml`、`build.rs`、`plugin.toml`、`text/`、`assets/`、原生页面的文件夹和随包分发的说明文件。编译失败时看终端里的 Cargo 报错和源码位置。能认出插件时，浮屿也会显示错误，上一份包仍可用。已经从市场或文件装过同名插件时不会直接换掉，要在「开发者」页点「换成这一份」；调试版直接换。修好保存就重试。按 Ctrl+C 停止监听并清理临时错误文件，保留打好的包。
 
 也可以用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动开发版。这里填绝对路径。
 
@@ -1328,6 +1328,71 @@ cx.send(async move {
 - Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
 
 A normal window can show an HTML page from your package. Set `page` on the point (add `page_by_choice` to keep your `view` as the default and let the user switch), talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
+
+#### 用原生页面画窗口
+
+要自己的布局和交互，又不想为一个浏览器付内存，就用原生页面：用 TSX 写，由 [NSH](https://nsh.dev) 换成系统控件画。普通的列表页开着时，Mac 约多占 27 MB，Windows 约 69 MB，是网页窗口的一半左右。**用得上现成网页库就选上一节的网页，其余选原生页面。**
+
+**还在试用**：只有官方插件和用开发者模式加载的插件能用，从市场或文件装的照旧画 `view`，所以两套界面都要给。带着页面小程序的 Fuyu Next 还没发布，现在只能在浮屿仓库里用 `pnpm dev:next --page` 看效果。
+
+```toml
+points = [
+  { kind = "plugin-window/v1", id = "board", title = { zh = "便签板", en = "Notes" }, native_page = "page/main.tsx", page_by_choice = true },
+]
+```
+
+1. 装 NSH 的命令行，版本要对：浮屿现在用 0.12.0，装了更新的会报「太新」。macOS 用 `curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.12.0 sh`，Windows 用 `$env:NSH_VERSION='v0.12.0'; irm https://nsh.dev/install.ps1 | iex`。装在别处就把程序的路径写进环境变量 `FUYU_NSH`。
+2. 建文件夹 `page/`，在里面写 `main.tsx`。
+3. 跑 `FUYU plugin check`。它补上 `page/` 里缺的 `fuyu.ts`、`nsh.json`、`tsconfig.json`，编辑器从这时起认得类型；再检查类型，试编一遍。检查类型要用 TypeScript，第一次会自己下一份，约 10 MB。
+4. 跑 `FUYU plugin build`。编好的脚本放进包里的 `assets/native-page/`，清单里的路径自动换掉，用的 NSH 版本也写进去。`FUYU plugin dev` 会盯着 `page/`。
+
+```tsx
+import { mount, signal, Text, View } from 'nsh'
+import { Input } from 'nsh/base'
+import { fuyu } from './fuyu'
+
+const notes = signal<string[]>([])
+const draft = signal('')
+
+function add() {
+  fuyu.send({ add: draft() })
+  draft.set('')
+}
+
+mount(() => (
+  <View class="bg-background" style={{ flex: 1, padding: 20, gap: 12 }}>
+    <Input autoFocus accessibilityLabel="写一张便签" value={draft()} onChange={({ value }) => draft.set(value)} onSubmit={add} submitBehavior="submit" class="bg-card text-foreground" />
+    <Each of={notes()}>{note => <Text class="text-foreground">{note()}</Text>}</Each>
+  </View>
+))
+
+fuyu.on<{ notes: string[] }>(said => notes.set(said.notes))
+fuyu.send({ hello: true })
+```
+
+`page/fuyu.ts` 是页面和插件说话的小模块，打包时会换成最新的，不要改。`.nsh/` 是 NSH 自己生成的，别提交。
+
+| 写法 | 作用 |
+|---|---|
+| `fuyu.send(值)` | 发给插件，能转成 JSON 就行，一条不超过 256 KB，超了不发 |
+| `fuyu.on(值 => {})` | 收插件发来的，返回退订函数。订阅之前到的先攒着，最多 256 条 |
+| `fuyu.look`、`fuyu.onLook(外观 => {})` | 深浅、对比度、语言、颜色、字体。`look` 会变，要在界面里直接读，先存进常量就不跟着变了 |
+| `fuyu.close()` | 关掉这扇窗口 |
+
+插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见上一节[用自己的网页画窗口](#用自己的网页画窗口)。窗口数量、`page_by_choice`、在用户操作里开窗、关掉就销毁，也和网页一样；两种窗口合着算名额，一个插件只能有其中一扇。
+
+- **颜色**用类名，换配色时自动跟着变：`bg-background`、`bg-card`、`bg-primary`、`bg-secondary`、`text-foreground`、`text-muted-foreground`、`text-primary-foreground`、`border-border`。写错的类名 `check` 会提醒。
+- **图片**放在 `page/` 里 `import` 进来，用 `<Image src={图} />`。单色图标要写 `tintColor`，不写就是黑的，深色下看不见。
+- **输入框**按回车默认会失去焦点，要接着打就写 `submitBehavior="submit"`。
+- **读屏**的名字写 `accessibilityLabel`，图片、输入框和只有图标的按钮都要写。
+- 只能用 `nsh` 和 `nsh/base`，别的模块 `check` 会拦。富文本和代码编辑器、终端、图表也用不了。
+- 页面不能联网、读写文件、打开链接，要用就让插件去做，再发给页面。脚本最多 2 MiB，内存 64 MB，一次算超过 2 秒会被停掉。
+- 不能写 `hide_from_capture`、`click_through`、`topmost`。
+- NSH 保证旧页面在新版上照常跑，所以浮屿升级后一般不用重新打包。页面比浮屿新，或者旧到不再支持时，带两套界面的退回你的 `view`，只有原生页面的会在窗口里写明该更新谁。
+
+完整例子见 [native-page](node/examples/native-page/README.md)。
+
+A normal window can show a page written in TSX and drawn with system controls by [NSH](https://nsh.dev), at about half the memory of a web page. Install the `nsh` command, version 0.12.0, point `native_page` at the source, and `FUYU plugin build` checks and packages it. Talk with `fuyu.send` and `fuyu.on` from the generated `page/fuyu.ts`, and use classes such as `bg-card` for colors. It is on trial: only official plugins and ones loaded in developer mode get it, others draw their `view`.
 
 #### 不让截屏、录屏和投屏拍到
 
@@ -3494,6 +3559,7 @@ cx.run(async move {
 | `listed twice` | 接入点、命令、设置的 id 重复 |
 | `show_if of setting …` | 条件里的键不存在、绕成了圈，或者 `is` 是那一项不会有的值 |
 | `no wasm; add the cdylib crate type` | `[lib]` 的 `crate-type` 被删了 |
+| `nsh was not found` / `NSH … too new` | 编原生页面要的命令行没装，或版本不对，照提示里的命令装。见[用原生页面画窗口](#用原生页面画窗口) |
 
 ### 测试
 

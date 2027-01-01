@@ -32,7 +32,7 @@ pnpm heavy -- cargo test --manifest-path src/fuyu/app/Cargo.toml -p <包名>
 pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- plugin build <插件的文件夹>
 ```
 
-- 依次是测插件和 `sdk`、测主程序、编插件。改 `page/` 写 `--manifest-path src/fuyu/page/Cargo.toml`，看效果用 `pnpm dev:next --page`；它单独发版，改了消息格式要加 `PROTOCOL`，见 `app/packaging/README.md`「发原生页面的小程序」。clippy 带 `--all-targets -- -D warnings`。
+- 依次是测插件和 `sdk`、测主程序、编插件。改 `page/` 写 `--manifest-path src/fuyu/page/Cargo.toml`，看效果用 `pnpm dev:next --page`；它单独发版，改了消息格式或换了 NSH 都要加 `PROTOCOL`，见 `app/packaging/README.md`「发原生页面的小程序」。clippy 带 `--all-targets -- -D warnings`。
 - 只编改到的包：编整个工作区占的核多一倍。测试开发中不跑，推 PR 时由 CI 跑（根 `AGENTS.md`「验证」）。
 - **完工前读 `dev:next` 编译日志**（用户定）：`pnpm dev:next` 每次编译都会把最新结果写到 `src/fuyu/app/target/dev/last-build.log`（含 `status: building|ok|failed` 和去色后的完整编译输出）。改完 `src/fuyu/` 准备提交前，若存在该日志且同目录 `watch.pid` 存活（说明用户正开着 `pnpm dev:next`），读取它确认自己改过的文件没有编译错误或新警告：若 `status` 仍是 `building` 或 `started` 早于自己最后一次保存，等它落盘再看；只修落在自己文件上的问题，不要顺手改其他会话未提交文件的报错（在汇报中说明即可）。不要自己另起 `cargo` 抢核。
 - 构建目录是 `src/fuyu/target/agents` 和 `src/fuyu/app/target/agents`，`pnpm heavy` 按 `--manifest-path` 选，不手设。

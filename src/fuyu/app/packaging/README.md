@@ -123,7 +123,7 @@ pnpm release:next --plan
 pnpm release:next-page --plan
 ```
 
-1. 改 `src/fuyu/page/Cargo.toml` 的版本号，合进 `main`。管道里的消息改得两边不兼容时，`src/fuyu/page/src/talk.rs` 和 `src/fuyu/app/market/src/page.rs` 里的 `PROTOCOL` 一起加一，对不上脚本不发。
+1. 改 `src/fuyu/page/Cargo.toml` 的版本号，合进 `main`。管道里的消息改得两边不兼容，或者换了 NSH 的版本时，`src/fuyu/page/src/talk.rs` 和 `src/fuyu/app/market/src/page.rs` 里的 `PROTOCOL` 一起加一，对不上脚本不发。
 2. 不带参数跑：`release-next-page.yml` 在 GitHub 上编两个系统的包，Mac 的签名并公证；拿回来查格式、大小和 SHA-256；发成 `next-page-v<版本>`，标成预发布。`--no-publish` 停在发布前，`--revision`、`--run` 同上，`--from <文件夹>` 用现成的包。
 3. 脚本把新版的大小和 SHA-256 写进 `src/fuyu/app/market/src/page/pins.json`，上一版留着给人退回。提交它，**下一个 Fuyu Next 版本才会去下这一版**。
 
