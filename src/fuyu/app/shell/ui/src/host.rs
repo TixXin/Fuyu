@@ -174,6 +174,7 @@ pub struct Notice {
     pub tone: Tone,
     pub on: String,
     pub page: Option<SharedString>,
+    pub head: Option<SharedString>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

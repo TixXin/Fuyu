@@ -28,6 +28,7 @@ use crate::{SizeChange, drag::Layout};
 const LIFT_GAP: f64 = 10.0;
 const MARK_INSET: f32 = 5.0;
 const MARK_TAIL: f32 = 4.0;
+const SIDE_MARK: f32 = 64.0;
 
 #[derive(Default)]
 pub(super) struct Resize {
@@ -631,6 +632,16 @@ impl Island {
         self.settings.motion.reduced || cx.reduce_motion() || self.power() == PowerMode::Saver
     }
 
+    fn side_mark(&self, x: f32, at: f32, room: f32, middle: f32) -> Bounds<Pixels> {
+        let long = SIDE_MARK.min(room.max(0.0));
+        let reach = (room - long).max(0.0) / 2.0;
+        let mark = |y: f32| Bounds::centered_at(point(px(x), px(y)), size(px(2.0), px(long)));
+        let y = at.clamp(middle - reach, middle + reach);
+        let Some(control) = self.resize.controls.iter().find(|control| mark(y).intersects(control)) else { return mark(y) };
+        let (above, below) = (f32::from(control.top()) - long / 2.0, f32::from(control.bottom()) + long / 2.0);
+        mark(if y < f32::from(control.center().y) { above } else { below })
+    }
+
     fn paint_grips(&mut self, shape: Outline, window: &mut Window, cx: &mut Context<Self>) {
         let Some(grips @ Grips::Panel { .. }) = self.resize_grips(false) else {
             self.resize.clear_hover();
@@ -690,29 +701,13 @@ impl Island {
             } else if active == Some(handle) && handle.is_corner() {
                 paint_corner(handle, handle.lifts() || grips.flipped(), shape, accent, window);
             } else if active == Some(handle) && handle.waits() {
-                let line = if matches!(handle, Handle::Free | Handle::Top) {
-                    size(px(area.width as f32), px(2.0))
+                let mark = if matches!(handle, Handle::Left | Handle::Right) {
+                    let at = self.resize.at.map_or(f32::from(center.y), |(_, y)| y as f32);
+                    self.side_mark(f32::from(center.x), at, area.height as f32 - 40.0, f32::from(center.y))
                 } else {
-                    size(px(2.0), px((area.height as f32 - 40.0).max(0.0)))
+                    Bounds::centered_at(center, size(px(area.width as f32), px(2.0)))
                 };
-                let mut mark = Bounds::centered_at(center, line);
-                let upright = matches!(handle, Handle::Left | Handle::Right);
-                for control in self.resize.controls.iter().filter(|_| upright) {
-                    if !mark.intersects(control) {
-                        continue;
-                    }
-                    if control.top() > mark.top() {
-                        let mut before = mark;
-                        before.size.height = control.top() - mark.top();
-                        window.paint_quad(fill(before, accent).corner_radii(px(1.0)));
-                    }
-                    let bottom = mark.bottom();
-                    mark.origin.y = control.bottom();
-                    mark.size.height = (bottom - mark.top()).max(px(0.0));
-                }
-                if mark.size.height > px(0.0) {
-                    window.paint_quad(fill(mark, accent).corner_radii(px(1.0)));
-                }
+                window.paint_quad(fill(mark, accent).corner_radii(px(1.0)));
             }
         }
     }

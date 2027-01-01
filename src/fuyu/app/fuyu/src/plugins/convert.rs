@@ -171,6 +171,7 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<Shared
         tone: tone(banner.tone),
         on: packed(&banner.on, ""),
         page: page.filter(|_| banner.on.is_empty()),
+        head: None,
     }
 }
 
