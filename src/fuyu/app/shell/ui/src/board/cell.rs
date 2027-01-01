@@ -1,3 +1,7 @@
+mod release;
+
+use std::rc::Rc;
+
 use app_kit::{
     Lang, Radius, Size, Theme, Tone,
     button::{Button, ButtonStyle},
@@ -117,8 +121,9 @@ impl Board {
                 }
             }))
             .when(strips, |made| {
-                made.child(self.top_strip(id, &name, theme, cx))
-                    .child(self.low_strip(id, drawn, scene, theme, cx))
+                let buttons = release::Buttons::new(self, id, window, cx);
+                made.child(self.top_strip(id, &name, theme, &buttons, cx))
+                    .child(self.low_strip(id, drawn, scene, theme, &buttons, cx))
             })
             .when(is_here && is_walked, |made| {
                 let ring = div()
@@ -299,15 +304,16 @@ impl Board {
     }
 
     fn act(
-        &self,
-        id: &str,
-        cx: &mut Context<Self>,
+        buttons: &Rc<release::Buttons>,
         act: impl Fn(&mut Self, &str, &mut Context<Self>) + 'static,
     ) -> impl Fn(&mut Window, &mut App) + 'static {
-        let (board, id) = (cx.entity().downgrade(), id.to_owned());
+        let buttons = buttons.clone();
         move |window, cx| {
-            drop(board.update(cx, |board, cx| {
-                act(board, &id, cx);
+            drop(buttons.board.update(cx, |board, cx| {
+                let Some(id) = buttons.accept(board, window, cx) else {
+                    return;
+                };
+                act(board, id, cx);
                 window.focus(&board.focus, cx);
             }));
         }
@@ -331,11 +337,12 @@ impl Board {
         id: &str,
         name: &SharedString,
         theme: &Theme,
+        buttons: &Rc<release::Buttons>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let remove = Button::icon_only("remove", "x", about(Word::Remove, name, theme.lang))
             .size(Size::Xs)
-            .on_press(self.act(id, cx, |board, id, cx| board.remove(id, cx)));
+            .on_press(Self::act(buttons, Board::remove));
         let words = self.pill(id, theme, cx)
             .flex_1()
             .h(theme.control_height(Size::Xs))
@@ -353,7 +360,7 @@ impl Board {
             .justify_between()
             .gap(theme.space(Size::Xs))
             .child(words)
-            .child(self.pill(id, theme, cx).flex_none().child(remove))
+            .child(buttons.track(self.pill(id, theme, cx)).flex_none().child(remove))
             .into_any_element()
     }
 
@@ -363,6 +370,7 @@ impl Board {
         drawn: &Drawn,
         scene: &Scene,
         theme: &Theme,
+        buttons: &Rc<release::Buttons>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let lang = theme.lang;
@@ -374,7 +382,7 @@ impl Board {
             .unwrap_or_default();
         let can_resize = size.next(&self.sizes_of(id)).is_some();
         let label = size_words((size.columns(), size.rows()));
-        let step = |forward: bool, cx: &mut Context<Self>| {
+        let step = |forward: bool| {
             let (key, icon, word, is_last) = if forward {
                 (
                     "later",
@@ -388,20 +396,20 @@ impl Board {
             Button::icon_only(key, icon, about(word, &name, lang))
                 .size(Size::Xs)
                 .disabled(is_last)
-                .on_press(self.act(id, cx, move |board, id, cx| board.nudge(id, forward, cx)))
+                .on_press(Self::act(buttons, move |board, id, cx| board.nudge(id, forward, cx)))
         };
         let resize = Button::new("size", label)
             .name(about(Word::Size, &name, lang))
             .style(ButtonStyle::Ghost)
             .size(Size::Xs)
             .disabled(!can_resize)
-            .on_press(self.act(id, cx, |board, id, cx| board.next_size(id, cx)));
-        let strip = self.pill(id, theme, cx)
+            .on_press(Self::act(buttons, Board::next_size));
+        let strip = buttons.track(self.pill(id, theme, cx))
             .flex_1()
             .justify_between()
-            .child(step(false, cx))
+            .child(step(false))
             .child(resize)
-            .child(step(true, cx));
+            .child(step(true));
         div()
             .absolute()
             .bottom(theme.space(Size::Xs))
