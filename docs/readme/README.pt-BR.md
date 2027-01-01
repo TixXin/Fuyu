@@ -170,7 +170,7 @@ Recolhida, ociosa e sem música (configuração padrão, sem plugins de terceiro
 | | Medido |
 |---|---|
 | CPU | Cerca de **10%** de um núcleo (cerca de 0,5% do total num computador de 20 núcleos) |
-| Memória | Cerca de **16 MB** para o Fuyu em si |
+| Memória | Cerca de **430 MB** no Windows e **410 MB** no Mac, com os processos web e o motor de plugins incluídos |
 | A página de Agentes atualizando a lista de sessões a cada segundo | **0,1%** de um núcleo |
 
 Como foi medido e os dados completos: [idle-usage.md](../investigations/performance/idle-usage.md) (em chinês).

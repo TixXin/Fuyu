@@ -170,7 +170,7 @@ Repliée, au repos et sans musique (réglages par défaut, sans plugins tiers) 
 | | Mesuré |
 |---|---|
 | CPU | Environ **10 %** d'un cœur (environ 0,5 % du total sur une machine à 20 cœurs) |
-| Mémoire | Environ **16 Mo** pour Fuyu lui-même |
+| Mémoire | Environ **430 Mo** sous Windows et **410 Mo** sur Mac, processus web et moteur de plugins compris |
 | La page Agents qui actualise la liste des sessions chaque seconde | **0,1 %** d'un cœur |
 
 Méthode de mesure et données complètes : [idle-usage.md](../investigations/performance/idle-usage.md) (en chinois).

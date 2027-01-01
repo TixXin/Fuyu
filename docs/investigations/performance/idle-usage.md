@@ -270,3 +270,27 @@ Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 
 | 同上，再打开网速、电量、磁盘 | 78 → 35 | 1.32 → 0.53–0.65 秒 |
 
 单次 CPU：`osascript` 104 ms、`ps` 99 ms、`ioreg` 28 ms、`pmset` 10 ms、`netstat` 5 ms、`vm_stat` 2.5 ms。所以省的主要是磁盘格每 30 秒一次的 `osascript` 和后台的 `ioreg`。
+
+## 0.4.5 正式包的整套内存（2027-01-01）
+
+README 和官网的内存数字用的是这一次。以前写的「浮屿本身约 16 MB」是 11-06 那次的主进程，没算网页进程，和整套差二十多倍，已换掉。
+
+- **包**：0.4.5 正式包。Mac 是 `/Applications/Fuyu.app`，Windows 是官方便携包（winrel，校验和核过）。
+- **数据**：全新的空数据、默认设置、只有自带插件。先开一次过掉首次启动，关掉后第二次打开才开始量。
+- **状态**：岛收起、设置窗口没开、不操作，每 30 秒读一次。Windows 读私有内存，整棵进程树加起来；Mac 读 `phys_footprint`，主进程、WebKit 进程、插件宿主和媒体适配器加起来。
+
+单位 MB，取稳定后的值（Windows 第 1–5 分钟，Mac 第 2–5 分钟）：
+
+| | Windows | Mac |
+|---|---|---|
+| 主进程 | 32–35 | 72–73 |
+| 网页进程 | 330–335（GPU 149、页面 118–120、浏览器 43–44、其他 21） | 277–283（页面 245–251、GPU 24–27、网络 8） |
+| 插件宿主 `node` | 60–61 | 50–51 |
+| 其他 | 1 | 7 |
+| **合计** | **426–430** | **407–416** |
+
+- 刚启动的头一两分钟会高一些：Windows 到过 467 MB，Mac 到过 483 MB。
+- CPU 这次没量，README 里的 10% 仍是 11-06 的数。
+- 同一天量的 Fuyu Next 0.1.4（`pnpm next:memory --state collapsed`，收起闲置）：Windows 93 MB，Mac 78 MB。这是两台机器上日常开着的那份，已经开了几个小时、用的是自己的设置，不是空数据。口径是主进程加插件进程，Windows 的显存 36.5 MB 另算。
+
+**隔开数据量正式包的做法**：设 `FUYU_HOME` 指到临时文件夹，它就不会改各家代理的钩子。网页存储不跟着 `FUYU_HOME` 走：Windows 另设 `WEBVIEW2_USER_DATA_FOLDER`；Mac 先把 `~/Library/WebKit/com.tixxin.fuyu` 挪开，量完挪回来。Windows 上启动时会把 `fuyu://` 链接（`HKCU\Software\Classes\fuyu\shell\open\command`）改指到这一份，量完要改回安装版。

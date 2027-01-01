@@ -170,7 +170,7 @@ Eingeklappt, im Leerlauf und ohne Musik (Standardeinstellungen, keine Plugins vo
 | | Gemessen |
 |---|---|
 | CPU | Etwa **10 %** eines Kerns (etwa 0,5 % insgesamt auf einem Rechner mit 20 Kernen) |
-| Arbeitsspeicher | Etwa **16 MB** für Fuyu selbst |
+| Arbeitsspeicher | Etwa **430 MB** unter Windows, **410 MB** auf dem Mac, mit allen Web-Prozessen und der Plugin-Engine |
 | Agenten-Seite, die die Sitzungsliste jede Sekunde aktualisiert | **0,1 %** eines Kerns |
 
 Wie gemessen wurde und alle Daten: [idle-usage.md](../investigations/performance/idle-usage.md) (auf Chinesisch).
