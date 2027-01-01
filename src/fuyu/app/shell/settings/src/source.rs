@@ -139,6 +139,7 @@ pub enum Act {
 }
 
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+pub type DesktopMoveGuard<'a> = &'a dyn Fn(&app_kernel::Kernel, &str, &mut dyn FnMut() -> bool) -> bool;
 
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -382,7 +383,7 @@ pub trait Source: Send + Sync + 'static {
         &self,
         original: &Saved,
         proposed: &Saved,
-        guard: &dyn Fn(&app_kernel::Kernel, &str, &mut dyn FnMut() -> bool) -> bool,
+        guard: DesktopMoveGuard<'_>,
     ) -> Result<(crate::DesktopSave, std::collections::BTreeSet<String>), String> {
         let desk = self.review_desk().ok_or("checked desktop moves unavailable")?;
         desk.save_desktop_moves_checked(original, proposed, guard)

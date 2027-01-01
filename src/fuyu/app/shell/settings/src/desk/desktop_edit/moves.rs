@@ -2,10 +2,12 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
+#[cfg(test)]
+use super::Kernel;
 use super::{
-    BTreeSet, Card, DESKTOP, DesktopSave, Frame, Kernel, Saved, Value, items, merge, read_layout, same_instance, write_layout,
+    BTreeSet, Card, DESKTOP, DesktopSave, Frame, Saved, Value, items, merge, read_layout, same_instance, write_layout,
 };
-use crate::Desk;
+use crate::{Desk, source::DesktopMoveGuard};
 
 fn numbered_once<'a>(list: &'a [Value], id: &str) -> Option<&'a Value> {
     let mut found = list.iter().filter(|item| item["id"] == id);
@@ -48,7 +50,7 @@ impl Desk {
         &self,
         original: &Saved,
         proposed: &Saved,
-        guard: &dyn Fn(&Kernel, &str, &mut dyn FnMut() -> bool) -> bool,
+        guard: DesktopMoveGuard<'_>,
     ) -> Result<(DesktopSave, BTreeSet<String>), String> {
         let mut stationary = proposed.clone();
         let mut moves = Vec::new();
