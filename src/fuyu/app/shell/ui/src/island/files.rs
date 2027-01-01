@@ -75,6 +75,11 @@ impl Island {
     }
 
     fn file_page(&self) -> Option<SharedString> {
+        if self.showing_page().is_some_and(|page| {
+            page.key == "fuyu#home" && page.plugin.is_empty() && self.holds.holds(Some(&page.key))
+        }) {
+            return None;
+        }
         let order = self.book().order();
         let mut pages = order.into_iter().filter_map(|key| self.entry(key));
         pages
