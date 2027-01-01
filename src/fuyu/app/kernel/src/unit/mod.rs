@@ -37,7 +37,6 @@ use crate::{
     InstallError,
     cause::{Cause, Causes},
     hub::{Key, Receipt},
-    lock,
     news::News,
     package::Package,
     roster::Why,
@@ -506,12 +505,7 @@ impl Unit {
     }
 
     fn show(&self, status: Status) {
-        let changed = {
-            let mut now = lock(&self.status);
-            let changed = *now != status;
-            now.clone_from(&status);
-            changed
-        };
+        let changed = self.shared.publish_status(&self.id, &self.status, &status);
         if changed {
             if let Some(package) = &self.package {
                 self.shared.services_changed(&package.manifest.provides);

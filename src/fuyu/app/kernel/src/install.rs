@@ -67,6 +67,7 @@ impl crate::Kernel {
 }
 
 pub(crate) struct Gate {
+    pub(crate) incident: crate::turn_on::Incident,
     pub(crate) serial: Arc<tokio::sync::Mutex<()>>,
     pub(crate) options: crate::unit::OptionCommits,
     interrupt: watch::Sender<()>,
@@ -76,6 +77,7 @@ impl Default for Gate {
     fn default() -> Self {
         Self {
             serial: Arc::default(),
+            incident: Default::default(),
             options: Default::default(),
             interrupt: watch::channel(()).0,
         }

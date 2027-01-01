@@ -7,7 +7,7 @@ use std::{
 use fuyu_api::PluginRuntime;
 use tokio::sync::mpsc::WeakUnboundedSender;
 
-use super::{SwitchAction, SwitchError};
+use super::{SwitchAction, SwitchError, incident::Stamp};
 use crate::{
     Kernel, Package, Plugin, Source, Status, Why,
     install::Gate,
@@ -37,6 +37,7 @@ struct Snapshot {
     updating: bool,
     runtime_blocked: bool,
     failed: bool,
+    incident: Option<Stamp>,
 }
 
 struct Installation {
@@ -117,19 +118,8 @@ impl Kernel {
         self.plugins_in(&book)
             .into_iter()
             .map(|plugin| {
-                let id = &plugin.id;
-                let entry = &book.roster.plugins[&**id];
-                let runtime_blocked = book.roster.missing_runtime.contains(&**id);
-                let snapshot = Snapshot {
-                    installation: Installation::capture(&book, id, entry),
-                    off: entry.off.clone(),
-                    paused: book.roster.paused.contains(&**id),
-                    hunted: hunted(&book, id),
-                    updating: entry.updating.is_some() || matches!(plugin.status, Status::Updating),
-                    runtime_blocked,
-                    failed: failed(&plugin.status, runtime_blocked),
-                };
-                (plugin, SwitchSnapshot(Arc::new(snapshot)))
+                let snapshot = SwitchSnapshot::capture(&book, &plugin.id, &plugin.status);
+                (plugin, snapshot)
             })
             .collect()
     }
@@ -153,11 +143,32 @@ impl PartialEq for SwitchSnapshot {
                 && self.hunted() == other.hunted()
                 && self.update_pending() == other.update_pending()
                 && self.runtime_blocked() == other.runtime_blocked()
-                && self.0.failed == other.0.failed)
+                && self.0.failed == other.0.failed
+                && self.0.incident == other.0.incident)
     }
 }
 
 impl SwitchSnapshot {
+    pub(super) fn capture(book: &Book, id: &Arc<str>, status: &Status) -> Self {
+        let entry = &book.roster.plugins[&**id];
+        let runtime_blocked = book.roster.missing_runtime.contains(&**id);
+        let failed = failed(status, runtime_blocked);
+        Self(Arc::new(Snapshot {
+            installation: Installation::capture(book, id, entry),
+            off: entry.off.clone(),
+            paused: book.roster.paused.contains(&**id),
+            hunted: hunted(book, id),
+            updating: entry.updating.is_some() || matches!(status, Status::Updating),
+            runtime_blocked,
+            failed,
+            incident: book.units.get(id).filter(|_| failed).map(|unit| unit.gate.incident.stamp()),
+        }))
+    }
+
+    pub(super) fn same_incident(&self, unit: &UnitHandle) -> bool {
+        self.0.incident.as_ref().is_some_and(|stamp| stamp.current(unit))
+    }
+
     pub fn id(&self) -> &str {
         &self.0.installation.id
     }
@@ -276,7 +287,8 @@ impl SwitchSnapshot {
         self.check_package_status(status)?;
         if action == SwitchAction::Retry
             && (self.runtime_blocked() != book.roster.missing_runtime.contains(self.id())
-                || self.0.failed != failed(status, self.runtime_blocked()))
+                || self.0.failed != failed(status, self.runtime_blocked())
+                || (self.0.failed && !self.same_incident(&book.units[self.id()])))
         {
             return Err(SwitchError::Conflict);
         }
