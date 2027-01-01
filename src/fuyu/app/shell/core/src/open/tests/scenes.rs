@@ -130,13 +130,14 @@ fn the_list_and_the_full_screen_rules_add_up() {
     assert_eq!(sees(&settings, HERE, &front("game.exe")), HUSHED);
 }
 
+fn waits(action: AppAction) -> SceneSettings {
+    let mut settings = listed("slides.exe", action);
+    settings.apps[0].only_when_filled = true;
+    settings
+}
+
 #[test]
 fn an_app_that_waits_until_it_fills_the_screen_leaves_a_windowed_island_alone() {
-    let waits = |action| {
-        let mut settings = listed("slides.exe", action);
-        settings.apps[0].only_when_filled = true;
-        settings
-    };
     let windowed = front("slides.exe");
     let maximized = Front {
         maximized: true,
@@ -154,6 +155,79 @@ fn an_app_that_waits_until_it_fills_the_screen_leaves_a_windowed_island_alone() 
     assert!(sees(&both, ELSEWHERE, &away).quiet);
     assert_eq!(sees(&waits(AppAction::Tuck), NOWHERE, &windowed), NOTHING);
     assert_eq!(sees(&waits(AppAction::Quiet), NOWHERE, &windowed), HUSHED);
+}
+
+const QUIET_AWAY: Yielding = Yielding {
+    quiet: true,
+    ..NOTHING
+};
+
+#[test]
+fn two_screens_away_from_the_island_can_have_different_fullscreen_states() {
+    let settings = waits(AppAction::Both);
+    let away = Front {
+        here: false,
+        ..front("slides.exe")
+    };
+    let sampled = |filled, full| settings.yielding_on_front(filled, Some(&away), full, Busy::default());
+
+    assert_eq!(sees(&settings, ELSEWHERE, &away), QUIET_AWAY);
+    assert_eq!(sampled(ELSEWHERE, false), NOTHING);
+    assert_eq!(sampled(ELSEWHERE, true), QUIET_AWAY);
+
+    assert_eq!(sees(&settings, HERE, &away), NOTHING);
+    assert_eq!(sampled(HERE, true), QUIET_AWAY);
+    assert_eq!(sampled(HERE, false), NOTHING);
+    assert_eq!(sampled(NOWHERE, false), NOTHING);
+}
+
+#[test]
+fn the_list_follows_the_current_front_app_and_its_screen() {
+    let settings = waits(AppAction::Both);
+    let slides = front("slides.exe");
+    let other = front("notes.exe");
+    let sampled = |filled, app: &Front, full| {
+        settings.yielding_on_front(filled, Some(app), full, Busy::default())
+    };
+    assert_eq!(sampled(NOWHERE, &slides, false), NOTHING);
+    assert_eq!(sampled(HERE, &slides, true), FULL);
+    assert_eq!(sampled(HERE, &other, true), NOTHING);
+    assert_eq!(settings.yielding(ELSEWHERE, None, Busy::default()), NOTHING);
+    assert_eq!(sampled(ELSEWHERE, &slides, false), NOTHING);
+    assert_eq!(sampled(NOWHERE, &slides, true), NOTHING);
+}
+
+#[test]
+fn a_windowed_front_screen_still_allows_maximization_and_independent_rules() {
+    let slides = front("slides.exe");
+    let maximized = Front {
+        maximized: true,
+        ..slides.clone()
+    };
+    let away = Front {
+        here: false,
+        ..slides.clone()
+    };
+    let maximized_away = Front {
+        here: false,
+        ..maximized.clone()
+    };
+    let sampled = |settings: &SceneSettings, filled, app: &Front| {
+        settings.yielding_on_front(filled, Some(app), false, Busy::default())
+    };
+    let mut both = waits(AppAction::Both);
+    assert_eq!(sampled(&both, NOWHERE, &maximized), FULL);
+    assert_eq!(sampled(&both, ELSEWHERE, &maximized_away), QUIET_AWAY);
+    assert_eq!(sampled(&waits(AppAction::Quiet), NOWHERE, &slides), HUSHED);
+    assert_eq!(sampled(&waits(AppAction::Tuck), NOWHERE, &slides), NOTHING);
+    assert_eq!(sampled(&listed("slides.exe", AppAction::Both), NOWHERE, &slides), FULL);
+
+    both.quiet_in_fullscreen = true;
+    assert_eq!(sampled(&both, ELSEWHERE, &away), QUIET_AWAY);
+    assert_eq!(sampled(&both, HERE, &away), HUSHED);
+    both.tucks_in.insert(Scene::Fullscreen);
+    assert_eq!(sampled(&both, HERE, &away), FULL);
+    assert_eq!(sampled(&both, ELSEWHERE, &away), QUIET_AWAY);
 }
 
 #[test]

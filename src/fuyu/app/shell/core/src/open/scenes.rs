@@ -113,16 +113,26 @@ impl SceneSettings {
             || self.tucks_in.contains(&Scene::Browser)
     }
 
-    fn rule(&self, filled: Filled, front: Option<&Front>) -> Option<&AppRule> {
+    fn rule(&self, front: Option<&Front>, front_full: bool) -> Option<&AppRule> {
         let front = front?;
         let rule = apps::find(&self.apps, &front.process)?;
-        let is_filled = front.maximized || (filled.somewhere && filled.here == front.here);
-        (!rule.waits_until_filled() || is_filled).then_some(rule)
+        (!rule.waits_until_filled() || front.maximized || front_full).then_some(rule)
     }
 
     pub fn yielding(&self, filled: Filled, front: Option<&Front>, busy: Busy) -> Yielding {
+        let inferred = front.is_some_and(|app| app.here == filled.here);
+        self.yielding_on_front(filled, front, inferred, busy)
+    }
+
+    pub fn yielding_on_front(
+        &self,
+        filled: Filled,
+        front: Option<&Front>,
+        front_full: bool,
+        busy: Busy,
+    ) -> Yielding {
         let here = front.filter(|front| front.here);
-        let rule = self.rule(filled, front);
+        let rule = self.rule(front, filled.somewhere && front_full);
         let rule_here = rule.filter(|_| here.is_some());
         let filled_here = filled.somewhere && filled.here;
         let quiets = |rule: Option<&AppRule>| rule.is_some_and(|rule| rule.action.quiets());
