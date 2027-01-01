@@ -41,6 +41,8 @@ impl Kind {
 struct Selection {
     active: String,
     previous: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refused: Option<String>,
 }
 
 #[derive(Default)]
@@ -198,10 +200,10 @@ impl Inner {
         })
     }
 
-    fn choose(&self, program: &Program, previous: Option<String>) -> Result<(), Failure> {
+    fn choose(&self, program: &Program, previous: Option<String>, refused: Option<String>) -> Result<(), Failure> {
         let active = program.version.clone();
         if previous.as_ref() != Some(&active) {
-            files::write(&self.home.join(self.kind.active()), &Selection { active, previous })?;
+            files::write(&self.home.join(self.kind.active()), &Selection { active, previous, refused })?;
         }
         Ok(())
     }
@@ -279,7 +281,7 @@ impl Inner {
         };
         report.interested()?;
         if selection.is_none() && *action != Action::Update {
-            self.choose(&ready, None)?;
+            self.choose(&ready, None, None)?;
         }
         if local != Some(&part) {
             let _ = files::remove(&part);
@@ -293,6 +295,7 @@ impl Inner {
             return Err(Failure::Busy);
         }
         let selected = self.selection()?;
+        let goes_back = candidate.is_none();
         let ready = match candidate {
             Some(candidate) => {
                 let ready = self.verified(&self.pins[0])?;
@@ -311,10 +314,46 @@ impl Inner {
             return Err(Failure::Busy);
         }
         let previous = selected.map(|value| value.active).filter(|old| self.pin(old).is_ok());
-        self.choose(&ready, previous)?;
+        let refused = previous.clone().filter(|_| goes_back);
+        self.choose(&ready, previous, refused)?;
         let answer = Ok(ready);
         self.show(&answer);
         answer
+    }
+
+    pub(super) fn turned_down(&self, version: &str) -> Result<bool, Failure> {
+        Ok(self.selection()?.is_some_and(|selected| selected.refused.as_deref() == Some(version)))
+    }
+
+    pub(super) fn drop_old(&self) -> Result<(), Failure> {
+        let _lock = self.exclusive(None)?;
+        if (self.usage)().running || self.job().is_some() {
+            return Err(Failure::Busy);
+        }
+        let Some(selected) = self.selection()? else { return Ok(()) };
+        let kept: Vec<_> = std::iter::once(&selected.active).chain(&selected.previous)
+            .filter_map(|version| self.pin(version).ok()).map(|package| self.home.join(package.folder())).collect();
+        let cache = self.cache()?;
+        for part in cache.parts {
+            files::remove(&part)?;
+        }
+        for (folder, program) in cache.programs.into_iter().filter(|(folder, _)| !kept.contains(folder)) {
+            self.clear(&folder, &program)?;
+        }
+        Ok(())
+    }
+
+    fn clear(&self, folder: &Path, program: &str) -> Result<(), Failure> {
+        files::remove(&folder.join(program))?;
+        let bin = folder.join("bin");
+        if program.starts_with("bin/") && directory(&bin)? && fs::read_dir(&bin)?.next().is_none() {
+            fs::remove_dir(bin)?;
+        }
+        files::remove(&folder.join(self.kind.mark()))?;
+        if fs::read_dir(folder)?.next().is_none() {
+            fs::remove_dir(folder)?;
+        }
+        Ok(())
     }
 
     fn cache(&self) -> Result<Cache, Failure> {
@@ -388,15 +427,7 @@ impl Inner {
             files::remove(&part)?;
         }
         for (folder, program) in cache.programs {
-            files::remove(&folder.join(&program))?;
-            let bin = folder.join("bin");
-            if program.starts_with("bin/") && directory(&bin)? && fs::read_dir(&bin)?.next().is_none() {
-                fs::remove_dir(bin)?;
-            }
-            files::remove(&folder.join(self.kind.mark()))?;
-            if fs::read_dir(&folder)?.next().is_none() {
-                fs::remove_dir(folder)?;
-            }
+            self.clear(&folder, &program)?;
         }
         files::remove(&self.home.join(self.kind.active()))?;
         files::remove(&marker)?;

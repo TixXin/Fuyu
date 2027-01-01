@@ -14,6 +14,7 @@ mod language;
 mod look;
 mod mac;
 pub mod option_load;
+mod page_program;
 mod pages;
 mod permissions;
 mod phones;
@@ -64,6 +65,7 @@ pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
 pub use desk::save_issues::{TurnAction, TurnBusy, TurnChange, TurnField, TurnReceipt, TurnRequest, TurnValue};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt, worn_ground};
 pub use mac::MacSettings;
+pub use page_program::{PageFiles, PageProgram};
 pub use pages::{
     DEVELOPER, GENERAL, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
     WINGS, ids as pages,

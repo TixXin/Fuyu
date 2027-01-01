@@ -9,7 +9,6 @@ mod web;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
-    path::PathBuf,
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -59,7 +58,8 @@ pub(super) struct Places {
     said: PerPlugin<PageMessage>,
     pub(super) connected: Cell<bool>,
     gate: RefCell<Option<quiet::Gate>>,
-    page_program: RefCell<Option<PathBuf>>,
+    page_program: RefCell<crate::page_program::Slot>,
+    getting: RefCell<Option<native::Getting>>,
     page_falls: RefCell<BTreeMap<String, VecDeque<Instant>>>,
     opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
 }

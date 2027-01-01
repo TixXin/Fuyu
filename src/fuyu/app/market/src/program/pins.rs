@@ -11,6 +11,7 @@ pub(crate) struct Kind {
     pub targets: &'static [&'static str],
     pub most: u64,
     pub redirects: bool,
+    pub protocol: Option<u32>,
     pub tag: &'static str,
 }
 
@@ -70,7 +71,7 @@ fn digest(text: &str) -> bool {
         && text.bytes().any(|c| c != b'0')
 }
 
-pub(super) fn for_platform(kind: &'static Kind, table: &str, os: &str, arch: &str) -> Result<Vec<Package>, Failure> {
+pub(crate) fn for_platform(kind: &'static Kind, table: &str, os: &str, arch: &str) -> Result<Vec<Package>, Failure> {
     let target = match (os, arch) {
         ("windows", "x86_64") => "win-x64",
         ("windows", "aarch64") => "win-arm64",
@@ -92,6 +93,9 @@ pub(super) fn for_platform(kind: &'static Kind, table: &str, os: &str, arch: &st
             return Err(Failure::InvalidTable);
         }
         previous = Some(parsed);
+        if kind.protocol.is_some_and(|spoken| spoken != protocol) {
+            continue;
+        }
         let mut matches = packages.into_iter().filter(|package| package.target == target);
         let archive = matches.next().ok_or(Failure::InvalidTable)?;
         if matches.next().is_some() || archive.size > kind.most {

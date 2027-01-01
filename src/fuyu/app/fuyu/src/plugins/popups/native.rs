@@ -5,16 +5,17 @@ mod system;
 #[path = "native/win.rs"]
 mod system;
 
+mod fetch;
 mod process;
 mod swap;
 
 use std::{
     cell::{Cell, RefCell},
-    path::PathBuf,
     rc::{Rc, Weak},
     time::Duration,
 };
 
+use app_kernel::Plugin;
 use app_kit::{Look, Theme, on_theme};
 use app_shell_core::place::Rect;
 use app_shell_ui::Stays;
@@ -26,19 +27,20 @@ use serde_json::json;
 
 use super::{Bridge, Inside, unsupported, web::{color, look}};
 use process::{Process, Said};
+use crate::page_program::Slot;
 
-pub(super) use swap::Trouble;
+pub(super) use {fetch::Getting, swap::Trouble};
 
 const HEARD: usize = 256;
 const SHOWS_WITHIN: Duration = Duration::from_secs(15);
 
 impl Bridge {
-    pub fn runs_native_pages_with(&self, program: Option<PathBuf>) {
+    pub fn runs_native_pages_with(&self, program: Slot) {
         self.places.page_program.replace(program);
     }
 
-    pub(super) fn is_native(&self, point: &PointEntry) -> bool {
-        point.extra.contains_key("native_page") && self.places.page_program.borrow().is_some()
+    pub(super) fn is_native(&self, plugin: &Plugin, point: &PointEntry) -> bool {
+        point.extra.contains_key("native_page") && self.places.page_program.borrow().get().is_some_and(|program| program.lets(plugin))
     }
 }
 
@@ -71,6 +73,7 @@ pub(super) struct NativePage {
     dresses: RefCell<Option<Subscription>>,
     look: RefCell<Json>,
     round: Cell<u64>,
+    greeted: Cell<bool>,
 }
 
 impl NativePage {
@@ -79,9 +82,13 @@ impl NativePage {
             process.come_up();
             return Ok(());
         }
-        let page = host.page.borrow().clone().ok_or_else(unsupported)?;
         let bridge = host.bridge().ok_or_else(unsupported)?;
-        let program = bridge.places.page_program.borrow().clone().ok_or_else(unsupported)?;
+        let program = bridge.places.page_program.borrow().get().cloned().ok_or_else(unsupported)?;
+        let Some(path) = program.ready() else {
+            bridge.waits_for_program(host, cx);
+            return Ok(());
+        };
+        let page = host.page.borrow().clone().ok_or_else(unsupported)?;
         let look = dress(&Theme::of(cx));
         let info = host.info.borrow();
         let place = if host.ready.get() {
@@ -95,16 +102,18 @@ impl NativePage {
         } });
         drop(info);
         let (told, mut heard) = mpsc::channel(HEARD);
-        let process = Process::start(program, page.folder, start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
+        let process = Process::start(program, path, page.folder, start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
         self.process.replace(Some(process));
         self.look.replace(look);
+        self.greeted.set(false);
         let round = self.round.get() + 1;
         self.round.set(round);
         let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
         let hears = cx.spawn(async move |cx| {
             while let Some(said) = heard.next().await {
                 let Some(host) = weak.upgrade() else { return };
-                cx.update(|cx| host.hear_page(said, cx));
+                let Some(page) = own.upgrade() else { return };
+                cx.update(|cx| host.hear_page(&page, said, cx));
             }
             cx.update(|cx| Self::fell(&own, &weak, round, cx));
         });
@@ -137,7 +146,7 @@ impl NativePage {
     fn fell(own: &Weak<Self>, host: &Weak<Inside>, round: u64, cx: &mut App) {
         let (Some(own), Some(host)) = (own.upgrade(), host.upgrade()) else { return };
         if own.round.get() == round && let Some(bridge) = host.callback(cx) {
-            bridge.page_fell(&host, cx);
+            bridge.page_fell(&host, own.greeted.get(), cx);
         }
     }
 
@@ -177,9 +186,15 @@ impl NativePage {
 }
 
 impl Inside {
-    fn hear_page(&self, said: Said, cx: &mut App) {
+    fn hear_page(self: &Rc<Self>, page: &NativePage, said: Said, cx: &mut App) {
         let Some(bridge) = self.callback(cx) else { return };
         match said {
+            Said::Hello { version, protocol } => {
+                log::info!("plugins: the page of {} runs in {version}, protocol {protocol}", self.at.plugin);
+                page.greeted.set(true);
+            }
+            Said::Unfit => page.greeted.set(true),
+            Said::Damaged => bridge.waits_for_program(self, cx),
             Said::Ready(()) => {
                 if !self.hidden.get() && self.confirm_popup(&bridge, cx) {
                     self.shown(&bridge, true, cx);

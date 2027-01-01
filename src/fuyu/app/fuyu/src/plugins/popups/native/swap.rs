@@ -15,9 +15,9 @@ const FALLS: usize = 3;
 const FALLS_WITHIN: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in super::super) struct Trouble {
-    was_shown: bool,
-    can_retry: bool,
+pub(in super::super) enum Trouble {
+    Fell { was_shown: bool, can_retry: bool },
+    NoProgram,
 }
 
 impl Bridge {
@@ -36,11 +36,23 @@ impl Bridge {
         times.len() < FALLS
     }
 
-    pub(super) fn page_fell(&self, host: &Rc<Inside>, cx: &mut App) {
+    pub(super) fn page_fell(&self, host: &Rc<Inside>, greeted: bool, cx: &mut App) {
         let can_retry = self.may_fall_again(&host.at.plugin, cx.background_executor().now());
         let was_shown = host.info.borrow().visible;
         log::warn!("plugins: the page of {} {}", host.at.plugin, if was_shown { "closed unexpectedly" } else { "did not open" });
-        self.draws_itself(host, Some(Trouble { was_shown, can_retry }), cx);
+        let trouble = Trouble::Fell { was_shown, can_retry };
+        self.draws_itself(host, Some(trouble), cx);
+        let program = self.places.page_program.borrow().get().cloned();
+        if let Some(program) = program.filter(|_| !greeted) {
+            let (me, host) = (self.me.clone(), Rc::downgrade(host));
+            cx.spawn(async move |cx| {
+                let went_back = program.goes_back().await.is_ok();
+                let (Some(bridge), Some(host)) = (me.upgrade(), host.upgrade()) else { return };
+                if went_back && host.trouble.get() == Some(trouble) {
+                    cx.update(|cx| bridge.tries_page(&host, cx));
+                }
+            }).detach();
+        }
     }
 
     pub(in super::super) fn turn_native(&self, host: &Rc<Inside>, cx: &mut App) {
@@ -50,7 +62,7 @@ impl Bridge {
         self.tries_page(host, cx);
     }
 
-    fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) {
+    pub(super) fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) {
         match self.declared_point(&host.at).and_then(|point| self.page_file(&host.at, &point)) {
             Ok(Some(page)) => self.turns_to_page(host, page, cx),
             Ok(None) => self.draws_itself(host, None, cx),
@@ -81,7 +93,12 @@ impl Bridge {
         }
     }
 
-    fn draws_itself(&self, host: &Rc<Inside>, trouble: Option<Trouble>, cx: &mut App) {
+    pub(super) fn draws_itself(&self, host: &Rc<Inside>, trouble: Option<Trouble>, cx: &mut App) {
+        if !self.runs_page(&host.at) {
+            host.page.take();
+            host.trouble.set(trouble);
+            return self.draws_again(host, cx);
+        }
         let plan = self.declared_point(&host.at).and_then(|point| {
             let kernel = self.kernel().ok_or_else(missing)?;
             edge::Plan::new(&point, None, |stays| anchor(&kernel, &host.at.plugin, &point, stays))
@@ -106,16 +123,17 @@ impl Bridge {
 
 impl Inside {
     pub(in super::super) fn explain(&self, trouble: Trouble, cx: &App) -> AnyElement {
+        let Trouble::Fell { was_shown, can_retry } = trouble else { return self.tells_of_program(cx) };
         let theme = Theme::of(cx);
         let say = |zh: &'static str, en: &'static str| if theme.lang == Lang::Zh { zh } else { en };
-        let title = if trouble.was_shown { say("页面意外关闭了", "The page closed unexpectedly") } else { say("页面没打开", "The page did not open") };
-        let hint = if trouble.can_retry {
+        let title = if was_shown { say("页面意外关闭了", "The page closed unexpectedly") } else { say("页面没打开", "The page did not open") };
+        let hint = if can_retry {
             say("浮屿和插件都没受影响，没发出去的字可能丢了", "Fuyu and the plugin are fine. What you had not sent may be lost")
         } else {
             say("一分钟里出了三次问题，先关掉窗口。过一会儿还是这样，就告诉插件作者", "It failed three times in a minute. Close the window, and tell the plugin's author if it keeps happening")
         };
         let mut empty = Empty::new("page", EmptyKind::Failed, title).hint(hint);
-        if trouble.can_retry {
+        if can_retry {
             let (bridge, at) = (self.bridge.clone(), self.at.clone());
             empty = empty.action(Button::new("again", say("重新打开", "Open again")).style(ButtonStyle::Primary).on_press(move |_, cx| {
                 let (bridge, at) = (bridge.clone(), at.clone());

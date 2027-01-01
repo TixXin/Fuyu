@@ -26,6 +26,7 @@ fn setup(folder: &std::path::Path, safe: Option<Level>) -> Setup {
         pins: crate::pins::wire().0,
         kept: Preferences::open(folder.join("settings.json")).0,
         notes: Default::default(),
+        pages: Default::default(),
         changed: Arc::new(|| {}),
         not_free: Arc::new(|_| {}),
         events: futures::channel::mpsc::unbounded().0,

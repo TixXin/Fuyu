@@ -103,7 +103,7 @@ impl Desk {
         let entries = read(&kernel, &plugins);
         let settings = store::settings_pages(&entries);
         let picked = |part| self.kept.get(part).ok().flatten().unwrap_or_default();
-        let picks = super::Picks { plain: picked(super::PLAIN_PLUGINS), paged: picked(super::PAGE_PLUGINS), native_pages: self.native_pages.load(std::sync::atomic::Ordering::Relaxed) };
+        let picks = super::Picks { plain: picked(super::PLAIN_PLUGINS), paged: picked(super::PAGE_PLUGINS), page_program: self.page_program.get().cloned() };
         let on = plugins.iter().filter(|plugin| !matches!(plugin.status, Status::Off { .. })).map(|plugin| Arc::clone(&plugin.id)).collect();
         Facts {
             developing: self.developer_tools().read(&plugins),

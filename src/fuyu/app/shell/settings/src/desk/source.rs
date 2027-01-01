@@ -503,6 +503,10 @@ impl Source for Desk {
         self.seller().ok()?.node_manager()
     }
 
+    fn page_program(&self) -> Option<Arc<dyn crate::PageProgram>> {
+        self.page_program.get().cloned()
+    }
+
     fn check_market(&self) -> Doing {
         let seller = self.seller();
         Box::pin(async move { seller?.check().await })

@@ -21,6 +21,8 @@ use tokio::sync::watch;
 
 pub use pins::Package;
 pub(crate) use pins::Kind;
+#[cfg(test)]
+pub(crate) use pins::for_platform as listed;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
@@ -189,7 +191,7 @@ impl Runtime {
         Self::new(data, net, usage, pins, sources)
     }
 
-    pub(crate) async fn refresh(&self) -> Result<(), Failure> {
+    pub async fn refresh(&self) -> Result<(), Failure> {
         let inner = Arc::clone(&self.0);
         blocking(move || {
             if let Err(why) = inner.retry_removal() {
@@ -228,7 +230,7 @@ impl Runtime {
         self.0.active.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    pub(crate) fn verify_launch(&self, path: &Path) -> Answer {
+    pub fn verify_launch(&self, path: &Path) -> Answer {
         let current = self.0.current()?;
         if current.path != path || self.active().as_ref() != Some(&current) {
             return Err(Failure::Program);
@@ -275,9 +277,27 @@ impl Runtime {
         blocking(move || inner.switch(None)).await
     }
 
+    pub async fn keep_up(&self) -> Result<(), Failure> {
+        let (inner, newest) = (Arc::clone(&self.0), self.package().clone());
+        let active = self.active().ok_or(Failure::Missing)?;
+        if active.version != newest.version && !blocking({
+            let (inner, version) = (Arc::clone(&inner), newest.version.clone());
+            move || inner.turned_down(&version)
+        }).await? {
+            let candidate = self.prefetch().await?;
+            self.activate(&candidate, &newest.version, newest.protocol).await?;
+        }
+        blocking(move || inner.drop_old()).await
+    }
+
     pub async fn remove(&self) -> Result<(), Failure> {
         let inner = Arc::clone(&self.0);
         blocking(move || inner.remove()).await
+    }
+
+    pub async fn usage(&self) -> Result<Usage, Failure> {
+        let inner = Arc::clone(&self.0);
+        blocking(move || Ok((inner.usage)())).await
     }
 
     pub async fn cached_bytes(&self) -> Result<u64, Failure> {

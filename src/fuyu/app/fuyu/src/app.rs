@@ -601,7 +601,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
-    beside::windows(&bridge, &tastes, &settings.desk());
+    let pages = beside::windows(&bridge, &tastes, &settings.desk());
     beside::picks(&bridge, &tastes, cx);
     let reload_wings = settings.clone();
     let wing_saves = beside::wings(&bridge, &tastes, events.clone(), move |cx| reload_wings.reload(cx), cx);
@@ -615,7 +615,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
         sandbox: Arc::clone(&sandbox), teller, slips: Some(Arc::clone(&slips)),
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime, card_keys: Arc::clone(&card_keys), stage: pick::stage(events.clone()),
-        pins: pins.clone(), kept: tastes.kept(), notes: settings.desk().developer_notes(),
+        pins: pins.clone(), kept: tastes.kept(), notes: settings.desk().developer_notes(), pages,
         changed: Arc::new(move || drop(changes.unbounded_send(Event::Plugins))),
         not_free: {
             let desk = settings.desk();

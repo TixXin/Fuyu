@@ -611,6 +611,10 @@ pub trait Source: Send + Sync + 'static {
         None
     }
 
+    fn page_program(&self) -> Option<std::sync::Arc<dyn crate::PageProgram>> {
+        None
+    }
+
     fn check_market(&self) -> Doing {
         Box::pin(async { Ok(()) })
     }

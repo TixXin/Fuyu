@@ -18,6 +18,7 @@ pub(crate) const NODE: Kind = Kind {
     targets: &["win-x64", "win-arm64", "darwin-x64", "darwin-arm64"],
     most: 200 << 20,
     redirects: false,
+    protocol: None,
     tag: "v",
 };
 

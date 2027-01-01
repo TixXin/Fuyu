@@ -1,5 +1,8 @@
 #[path = "../src/plugins/mod.rs"]
 mod plugins;
+#[allow(dead_code)]
+#[path = "../src/page_program/mod.rs"]
+mod page_program;
 #[path = "../../kernel/tests/fake/mod.rs"]
 pub(crate) mod fake;
 #[path = "bridge/asks.rs"]
@@ -29,6 +32,20 @@ mod wings;
 
 mod offer {
     pub(crate) use crate::fake;
+}
+
+mod places {
+    #[cfg(windows)]
+    pub const NAME: &str = "com.tixxin.fuyu-next.test";
+    pub const BESIDE_THE_INSTALLED: bool = true;
+}
+
+mod market {
+    pub mod node {
+        pub fn failure(_: app_market::program::Failure) -> app_shell_settings::NodeFailure {
+            app_shell_settings::NodeFailure::Worker
+        }
+    }
 }
 
 mod dialog {

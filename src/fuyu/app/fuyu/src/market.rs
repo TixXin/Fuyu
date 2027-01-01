@@ -1,4 +1,4 @@
-mod node;
+pub(crate) mod node;
 #[cfg_attr(not(test), expect(dead_code))]
 mod offers;
 mod ticket;

@@ -423,13 +423,14 @@ impl Bridge {
     fn turn_page(&self, host: &Rc<Inside>, cx: &mut App) {
         let at = &host.at;
         let Some(kernel) = self.kernel() else { return };
-        let Some(manifest) = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).and_then(|plugin| plugin.manifest) else { return };
+        let Some(plugin) = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin) else { return };
+        let Some(manifest) = &plugin.manifest else { return };
         let id = at.surface.id.split('#').next().unwrap_or_default();
         let Some(point) = manifest.points.iter().find(|point| point.kind == Point::Window && point.id == id && point.page_by_choice()) else { return };
         if self.is_web_window(at) == self.paged.borrow().contains(at.plugin.as_ref()) {
             return;
         }
-        if host.page.borrow().as_ref().is_some_and(|page| page.is_native) || self.is_native(point) {
+        if host.page.borrow().as_ref().is_some_and(|page| page.is_native) || self.is_native(&plugin, point) {
             return self.turn_native(host, cx);
         }
         let page = self.page_file(at, point).unwrap_or_else(|why| {
@@ -445,8 +446,12 @@ impl Bridge {
             host.readers.replace(readers);
         }
         host.page.replace(page);
-        self.views.borrow_mut().remove(at);
-        self.rooms.borrow_mut().remove(at);
+        self.draws_again(host, cx);
+    }
+
+    pub(super) fn draws_again(&self, host: &Inside, cx: &mut App) {
+        self.views.borrow_mut().remove(&host.at);
+        self.rooms.borrow_mut().remove(&host.at);
         if let Some(window) = host.window.get() {
             cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
         }
@@ -454,21 +459,21 @@ impl Bridge {
 
     pub(super) fn page_file(&self, at: &At, point: &PointEntry) -> Result<Option<PageFile>, Failure> {
         let bad = |why| Failure::new(Failure::BAD_PARAMS, why);
-        let is_native = self.is_native(point);
+        let kernel = self.kernel().ok_or_else(missing)?;
+        let plugin = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?;
+        let is_native = self.is_native(&plugin, point);
         let Some(path) = (if is_native { point.native_page() } else { point.web_page() }).map_err(bad)? else { return Ok(None) };
         if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
             return Ok(None);
         }
-        let open: Vec<_> = self.popups.borrow().iter().filter(|(_, held)| held.host.page.borrow().is_some()).map(|(open, _)| open.plugin == at.plugin).collect();
+        let open: Vec<_> = self.popups.borrow().iter().filter(|(open, held)| *open != at && (held.host.page.borrow().is_some() || held.host.trouble.get().is_some())).map(|(open, _)| open.plugin == at.plugin).collect();
         if open.iter().filter(|own| **own).count() >= PER_PLUGIN {
             return Err(Failure::new("busy", "a plugin may have one web page window open"));
         }
         if open.len() >= TOTAL {
             return Err(Failure::new("busy", "at most 3 web page windows may be open"));
         }
-        let kernel = self.kernel().ok_or_else(missing)?;
-        let package = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?.folder;
-        PageFile::new(&package, path).map(|page| Some(PageFile { is_native, ..page })).ok_or_else(missing)
+        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, ..page })).ok_or_else(missing)
     }
 
     pub(super) fn tell_page(&self, plugin: &str, message: &PageMessage, cx: &mut App) -> Result<(), Failure> {

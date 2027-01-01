@@ -3,6 +3,7 @@ use std::io::Write;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub const PROTOCOL: u32 = 1;
 const MESSAGE_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, PartialEq, Deserialize)]
@@ -39,6 +40,7 @@ pub enum Told {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Said {
+    Hello { version: &'static str, protocol: u32 },
     Ready(()),
     Send(Value),
     Frame([i32; 4]),
@@ -103,6 +105,7 @@ mod tests {
 
     #[test]
     fn what_the_page_says_stays_on_one_line_and_under_the_limit() {
+        assert_eq!(line(&Said::Hello { version: "1.0.0", protocol: 1 }).unwrap(), r#"{"hello":{"version":"1.0.0","protocol":1}}"#);
         assert_eq!(line(&Said::Ready(())).unwrap(), r#"{"ready":null}"#);
         assert!(!line(&Said::Send(json!("a\nb"))).unwrap().contains('\n'));
         assert!(line(&Said::Send(json!("a".repeat(MESSAGE_BYTES - 2)))).is_some());

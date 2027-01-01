@@ -175,6 +175,8 @@ fn run_system(delete_data: bool, deadline: Instant) {
     };
     execute(env);
     #[cfg(windows)]
+    crate::page_program::win::take_down_all();
+    #[cfg(windows)]
     if places::TAKES_OVER && !places::BESIDE_THE_INSTALLED {
         crate::register::forget_this_program();
     }

@@ -1,10 +1,7 @@
 use std::{
     fs::File,
     io,
-    os::windows::{
-        ffi::OsStrExt,
-        io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    },
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::Path,
 };
 
@@ -17,7 +14,7 @@ use windows::{
                 EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_W,
             },
             CreateWellKnownSid, DACL_SECURITY_INFORMATION, FreeSid,
-            Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName},
+            Isolation::{CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName},
             PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, SUB_CONTAINERS_AND_OBJECTS_INHERIT, WinBuiltinAnyPackageSid,
         },
         Storage::FileSystem::{FILE_GENERIC_EXECUTE, FILE_GENERIC_READ},
@@ -35,6 +32,8 @@ use windows::{
     core::{HSTRING, PWSTR, w},
 };
 
+use crate::page_program::win::{fence_of, take_down};
+
 const SID_BYTES: usize = 68;
 const NO_CHILDREN: u32 = 1;
 const END_MS: u32 = 1_000;
@@ -48,8 +47,7 @@ unsafe impl Send for Container {}
 
 impl Container {
     fn of(folder: &Path) -> io::Result<Self> {
-        let stamp = folder.as_os_str().encode_wide().fold(0xcbf2_9ce4_8422_2325_u64, |sum, unit| (sum ^ u64::from(unit)).wrapping_mul(0x0100_0000_01b3));
-        let name = HSTRING::from(format!("fuyu.page.{stamp:016x}"));
+        let name = fence_of(folder);
         let sid = unsafe {
             CreateAppContainerProfile(&name, w!("Fuyu page"), w!("A plugin page of Fuyu"), None).or_else(|_| DeriveAppContainerSidFromAppContainerName(&name))?
         };
@@ -59,12 +57,10 @@ impl Container {
 
 impl Drop for Container {
     fn drop(&mut self) {
-        unsafe {
-            if let Err(error) = DeleteAppContainerProfile(&self.name) {
-                log::info!("plugins: the fence of a page was not taken down: {error}");
-            }
-            FreeSid(self.sid);
+        if let Err(error) = take_down(&self.name) {
+            log::info!("plugins: the fence of a page was not taken down: {error}");
         }
+        unsafe { FreeSid(self.sid) };
     }
 }
 

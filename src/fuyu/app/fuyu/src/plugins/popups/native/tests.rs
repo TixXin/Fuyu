@@ -8,7 +8,7 @@ use gpui::TestAppContext;
 use tokio::runtime::{Builder, Runtime};
 
 use super::*;
-use crate::{offer::fake::{World, plain}, plugins::bridge::At};
+use crate::{page_program::PageProgram, offer::fake::{World, plain}, plugins::bridge::At};
 
 const ID: &str = "@a/board";
 const POINTS: &str = r#"points = [{ kind = "plugin-window/v1", id = "board", title = { zh = "板", en = "Board" }, native_page = "assets/board/main.js" }]"#;
@@ -50,7 +50,8 @@ fn without_the_page_program_the_plugin_draws_its_own_window(cx: &mut TestAppCont
 fn a_page_program_that_does_not_start_leaves_a_window_that_says_so(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let (runtime, world, bridge) = setup(cx);
-    bridge.runs_native_pages_with(Some(std::env::temp_dir().join("no-such-page-program")));
+    let program = PageProgram::given(std::env::temp_dir().join("no-such-page-program"));
+    bridge.runs_native_pages_with(std::sync::Arc::new(program.into()));
     let request = OpenInstance { window: "board".into(), ..Default::default() };
     let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
     let at = At::new(ID, Point::Window, "board");

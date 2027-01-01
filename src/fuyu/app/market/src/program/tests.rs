@@ -592,5 +592,36 @@ async fn an_unpinned_previous_selection_recovers_on_prepare_and_offline_import()
     assert_eq!(setup.at(&new, &empty).program().await.unwrap(), prepared);
 }
 
+#[tokio::test]
+async fn a_newer_version_is_taken_when_nothing_runs_and_one_that_was_given_up_is_not_taken_again() {
+    let setup = Setup::new();
+    let (first, first_bytes) = sample("1.0.0");
+    let (second, second_bytes) = sample("2.0.0");
+    let (third, third_bytes) = sample("3.0.0");
+    let server = Server::new([Reply::body(&second_bytes), Reply::body(&third_bytes)]);
+    setup.at(&first, &server).import(&setup.local(&first_bytes)).await.unwrap();
+    setup.usage.lock().unwrap().installed = 1;
+    let runtime = setup.runtime(vec![second.clone(), first.clone()], net(None), vec![server.url()]);
+    assert_eq!(runtime.keep_up().await, Err(Failure::Missing));
+    runtime.refresh().await.unwrap();
+    setup.usage.lock().unwrap().running = true;
+    assert_eq!(runtime.keep_up().await, Err(Failure::Busy));
+    assert_eq!(runtime.active().unwrap().version, "1.0.0");
+    setup.usage.lock().unwrap().running = false;
+    runtime.keep_up().await.unwrap();
+    assert_eq!(runtime.active().unwrap().version, "2.0.0");
+    assert_eq!(runtime.rollback().await.unwrap().version, "1.0.0");
+    runtime.keep_up().await.unwrap();
+    assert_eq!(runtime.active().unwrap().version, "1.0.0");
+    assert_eq!(server.requests().len(), 1);
+
+    let runtime = setup.runtime(vec![third, second.clone(), first.clone()], net(None), vec![server.url()]);
+    runtime.refresh().await.unwrap();
+    runtime.keep_up().await.unwrap();
+    assert_eq!(runtime.active().unwrap().version, "3.0.0");
+    let home = setup.data.path().join("runtime");
+    assert!(home.join(first.folder()).exists() && !home.join(second.folder()).exists());
+}
+
 #[cfg(target_os = "macos")]
 mod mac;

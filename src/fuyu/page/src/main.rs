@@ -21,7 +21,7 @@ use std::{
 
 use nsh_core::storage::{StorageBackend, StorageChange};
 use nsh_engine::{Bundle, HostChannel, Policy, parse_capabilities};
-use talk::{Order, Said, Start, Told, say};
+use talk::{Order, PROTOCOL, Said, Start, Told, say};
 
 const CALLS: &str = r#"{"host":["send","ready","close"]}"#;
 pub const SCRIPT_BYTES: usize = 64 << 20;
@@ -110,6 +110,7 @@ fn main() -> ExitCode {
         log::error!("the page is not opened without its fence: {error}");
         return ExitCode::FAILURE;
     }
+    say(&Said::Hello { version: env!("CARGO_PKG_VERSION"), protocol: PROTOCOL });
     let bundle = match bundle(&start) {
         Ok(bundle) => bundle,
         Err(error) => {

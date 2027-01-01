@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::system::{Running, start};
+use crate::page_program::{InUse, PageProgram};
 
 const WAITING: usize = 64;
 const LINE_BYTES: u64 = PAGE_MESSAGE_BYTES as u64 + 128;
@@ -22,16 +23,21 @@ const MOST_FILES: usize = 5_000;
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(super) enum Said {
+    Hello { version: String, protocol: u32 },
     Ready(()),
     Send(Json),
     Frame([i32; 4]),
     Log(String),
     Closed(()),
+    #[serde(skip)]
+    Unfit,
+    #[serde(skip)]
+    Damaged,
 }
 
-type Shared = Arc<Mutex<Option<Running>>>;
+type Shared = Arc<Mutex<Option<(Running, InUse)>>>;
 
-fn lock(child: &Shared) -> MutexGuard<'_, Option<Running>> {
+fn lock(child: &Shared) -> MutexGuard<'_, Option<(Running, InUse)>> {
     child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -41,7 +47,7 @@ pub(super) struct Process {
 }
 
 fn lets_come_up(child: &Shared) {
-    if let Some(child) = lock(child).as_ref() {
+    if let Some((child, _)) = lock(child).as_ref() {
         child.lets_come_up();
     }
 }
@@ -93,10 +99,11 @@ fn read(from: impl Read, mut told: mpsc::Sender<Said>) -> io::Result<()> {
     }
 }
 
-fn run(program: &Path, folder: &Path, lines: Receiver<String>, told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
-    is_plain(folder)?;
-    let (child, input, output) = start(program, folder)?;
-    lock(shared).replace(child);
+fn run(program: &PageProgram, path: &Path, folder: &Path, lines: Receiver<String>, mut told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
+    is_plain(folder).inspect_err(|_| _ = told.try_send(Said::Unfit))?;
+    let held = program.take(path).inspect_err(|_| _ = told.try_send(Said::Damaged))?;
+    let (child, input, output) = start(path, folder)?;
+    lock(shared).replace((child, held));
     lets_come_up(shared);
     std::thread::Builder::new().name("page-tell".into()).spawn(move || write(input, &lines))?;
     read(output, told)
@@ -105,7 +112,7 @@ fn run(program: &Path, folder: &Path, lines: Receiver<String>, told: mpsc::Sende
 fn end(child: &Shared, by: Instant) {
     loop {
         let mut held = lock(child);
-        let Some(running) = held.as_mut() else { return };
+        let Some((running, _)) = held.as_mut() else { return };
         if running.is_over() {
             held.take();
             return;
@@ -122,13 +129,13 @@ fn end(child: &Shared, by: Instant) {
 }
 
 impl Process {
-    pub(super) fn start(program: PathBuf, folder: PathBuf, first: String, told: mpsc::Sender<Said>) -> io::Result<Self> {
+    pub(super) fn start(program: PageProgram, path: PathBuf, folder: PathBuf, first: String, told: mpsc::Sender<Said>) -> io::Result<Self> {
         let (lines, waiting) = sync_channel(WAITING);
         _ = lines.try_send(first);
         let child = Shared::default();
         let shared = Arc::clone(&child);
         std::thread::Builder::new().name("page-hear".into()).spawn(move || {
-            if let Err(error) = run(&program, &folder, waiting, told, &shared) {
+            if let Err(error) = run(&program, &path, &folder, waiting, told, &shared) {
                 log::warn!("plugins: a page program failed: {error}");
             }
             end(&shared, Instant::now() + LEAVES_WITHIN);
@@ -165,9 +172,9 @@ mod tests {
 
     #[test]
     fn known_lines_are_heard_and_unknown_ones_skipped() {
-        let (result, said) = heard(b"{\"ready\":null}\nnot json\n{\"open\":1}\n{\"frame\":[1,2,3,4]}\n{\"send\":{\"a\":1}}\n");
+        let (result, said) = heard(b"{\"hello\":{\"version\":\"1.0.0\",\"protocol\":1}}\n{\"ready\":null}\nnot json\n{\"open\":1}\n{\"frame\":[1,2,3,4]}\n{\"send\":{\"a\":1}}\n");
         assert!(result.is_ok());
-        assert_eq!(said, [Said::Ready(()), Said::Frame([1, 2, 3, 4]), Said::Send(json!({ "a": 1 }))]);
+        assert_eq!(said, [Said::Hello { version: "1.0.0".into(), protocol: 1 }, Said::Ready(()), Said::Frame([1, 2, 3, 4]), Said::Send(json!({ "a": 1 }))]);
     }
 
     #[test]
