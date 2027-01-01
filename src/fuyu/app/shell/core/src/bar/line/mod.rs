@@ -107,7 +107,7 @@ impl Held {
             if until > now {
                 until
             } else {
-                turn.unwrap_or(until + PATIENCE_MS)
+                until + PATIENCE_MS
             }
         });
         turn.into_iter().chain(end).min_by(f64::total_cmp)
@@ -152,6 +152,16 @@ impl Lines {
         lane_of: impl Fn(&str, Lane) -> Lane,
         now: f64,
     ) -> Vec<Over> {
+        self.turn_when(|_| visible, order, lane_of, now)
+    }
+
+    pub fn turn_when(
+        &mut self,
+        visible: impl Fn(&Line) -> bool,
+        order: &[String],
+        lane_of: impl Fn(&str, Lane) -> Lane,
+        now: f64,
+    ) -> Vec<Over> {
         let mut ended = Vec::new();
         for held in &mut self.held {
             if !held.over && held.is_over(now) {
@@ -165,7 +175,7 @@ impl Lines {
         }
         self.front = self.choose(order, lane_of, now);
         for held in &mut self.held {
-            if visible && self.front.as_ref() == Some(&held.line.key) {
+            if self.front.as_ref() == Some(&held.line.key) && visible(&held.line) {
                 held.start_turn(now);
             } else {
                 held.stop_turn(now);
