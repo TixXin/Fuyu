@@ -28,6 +28,7 @@ pub const DESKTOP: &str = "desktop";
 pub const PROXY: &str = "proxy";
 pub const WINGS: &str = "wings";
 pub const PLAIN_PLUGINS: &str = app_shell_settings::PLAIN_PLUGINS;
+pub const PAGE_PLUGINS: &str = app_shell_settings::PAGE_PLUGINS;
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
 const WINDOWS: &str = "windows";
@@ -76,6 +77,7 @@ impl Tastes {
                 "island_off" => Event::IslandPreference,
                 LOOK => Event::Look,
                 PLAIN_PLUGINS => Event::PlainPlugins,
+                PAGE_PLUGINS => Event::PagePlugins,
                 LANGUAGE => Event::Language,
                 TRAY => Event::TraySettings,
                 WINGS => Event::Wings,
@@ -100,6 +102,10 @@ impl Tastes {
 
     pub fn plain_plugins(&self) -> std::collections::BTreeSet<String> {
         self.0.read(PLAIN_PLUGINS).0
+    }
+
+    pub fn page_plugins(&self) -> std::collections::BTreeSet<String> {
+        self.0.read(PAGE_PLUGINS).0
     }
 
     pub fn demotions(&self) -> Noted<std::collections::BTreeMap<String, app_shell_core::arbiter::attention::Demotion>> {

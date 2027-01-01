@@ -127,8 +127,8 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
     assert_eq!(s.title, "中文 Title");
     assert_eq!(s.status, Status::Working, "background ⋯ marker keeps Working");
     assert_eq!(s.turn_ms, 1_799_999_970_000);
-    let facts = world.session("s-ann").facts;
-    assert!(facts.iter().any(|fact| fact == "上下文 25%"), "{facts:?}");
+    let session = world.session("s-ann");
+    assert_eq!(session.context_used * 4, session.context_window, "{session:?}");
 
     world.fake.pass(11 * 60_000);
     world.fake.emit(
@@ -182,7 +182,8 @@ fn annotations_subagents_headless_cli_and_five_megabyte_transcript_tail_work() {
             }
         }
     }));
-    assert!(world.session("s-ann").facts.iter().any(|fact| fact == "上下文 88%"));
+    let session = world.session("s-ann");
+    assert_eq!((session.context_used, session.context_window), (880_000, 1_000_000));
 }
 
 #[test]

@@ -15,7 +15,7 @@ fn accepts_press(status: &Status) -> bool {
 }
 
 impl Book {
-    fn press_candidate(&self, plugin: &str) -> Option<(&Arc<Package>, &UnitHandle)> {
+    pub(super) fn press_candidate(&self, plugin: &str) -> Option<(&Arc<Package>, &UnitHandle)> {
         let package = self.packages.get(plugin)?;
         let unit = self.units.get(plugin)?;
         if !self.roster.on(plugin) || self.roster.plugins.get(plugin)?.updating.is_some() || package.code.is_none() {
@@ -30,17 +30,27 @@ impl Book {
 }
 
 impl ActOrigin {
+    pub(super) fn is_bound_press(&self, surface: &Surface) -> bool {
+        self.is_escape() || self.is_page() || self.is_trail_or_settings(surface)
+    }
+
     pub(super) fn is_trail_or_settings(&self, surface: &Surface) -> bool {
         self.window.is_none() && (surface.point == Point::Collapsed || is_settings_block(surface))
     }
 
-    fn matches(&self, package: Option<&Arc<Package>>) -> bool {
+    pub(super) fn matches(&self, package: Option<&Arc<Package>>) -> bool {
         package.is_some_and(|now| self.owner.ptr_eq(&Arc::downgrade(now)))
     }
 }
 
 impl Unit {
     pub(super) fn owns_press(&self, surface: &Surface, origin: &ActOrigin) -> bool {
+        if origin.is_escape() {
+            return self.owns_escape(surface, origin, &lock(&self.shared.book));
+        }
+        if origin.is_page() {
+            return self.owns_page(surface, origin, &lock(&self.shared.book));
+        }
         if !origin.is_trail_or_settings(surface) {
             return origin.matches(self.package.as_ref());
         }
@@ -67,7 +77,7 @@ impl Unit {
     pub(super) fn discard_replaced_trails(&mut self) {
         self.queue.retain(|queued| {
             let Queued::User(surface, _, _, Some(origin)) = queued else { return true };
-            !origin.is_trail_or_settings(surface) || origin.matches(self.package.as_ref())
+            !origin.is_bound_press(surface) || origin.matches(self.package.as_ref())
         });
     }
 }

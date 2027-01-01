@@ -21,13 +21,14 @@ fn a_message_of_another_session_names_nothing_and_the_record_gives_the_name() {
     assert_eq!((session.title.as_str(), session.last_prompt.as_str(), session.detail.as_str()), ("", "", ""));
     let record = [
         json!({ "type": "custom-title", "customTitle": "[设计] 会话总插件" }),
-        json!({ "type": "assistant", "message": { "model": "claude-opus-5-6", "usage": { "input_tokens": 10, "cache_read_input_tokens": 399_990 } } }),
+        json!({ "type": "assistant", "effort": "high", "message": { "model": "claude-opus-5-6", "usage": { "input_tokens": 10, "cache_read_input_tokens": 399_990 } } }),
     ];
     world.fs.put(RECORD, record.map(|line| line.to_string()).join("\n"));
     world.says("UserPromptSubmit", json!({ "prompt": PEER, "transcript_path": RECORD }));
     let session = world.session("s");
     assert_eq!(session.title, "[设计] 会话总插件");
-    assert_eq!(session.facts, ["Opus 5.6", "上下文 40%"]);
+    assert_eq!(session.facts, ["Opus 5.6 · high"]);
+    assert_eq!((session.context_used, session.context_window), (400_000, 1_000_000));
 }
 
 #[test]
@@ -52,5 +53,8 @@ fn a_tool_is_told_in_words_and_never_as_json() {
     assert_eq!(detail("Bash", json!({ "command": "cd /a\ngit log" })), "Bash cd /a; git log");
     assert_eq!(detail("mcp__ccd_turn__update_plan", json!({ "intro": "先看代码", "items": [] })), "update_plan 先看代码");
     assert_eq!(detail("mcp__ccd_turn__update_plan", json!({ "advance": true })), "update_plan");
+    assert_eq!(detail("mcp__ccd_turn__wrap_up", json!({ "recap": "**已定**：见 [方案](a.md)" })), "已定：见 方案");
+    assert_eq!(detail("SendMessage", json!({ "to": "a", "message": "编好了" })), "编好了");
+    assert_eq!(detail("Agent", json!({ "description": "查资料", "prompt": "…" })), "Agent 查资料");
     assert_eq!(detail("Read", json!({ "file_path": "/a/b.rs" })), "Read /a/b.rs");
 }

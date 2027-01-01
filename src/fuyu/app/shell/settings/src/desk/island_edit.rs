@@ -2,6 +2,8 @@ mod apps;
 mod fields;
 mod gesture;
 mod receipt;
+mod seat;
+pub(crate) mod turn;
 #[cfg(test)]
 mod tests;
 
@@ -77,6 +79,7 @@ pub struct IslandEdit {
 
 enum Operation {
     Fields(fields::Patch),
+    Seat(Box<seat::Seat>),
     General(fields::Patch),
     Rule(Box<apps::Rule>),
     List(apps::List),
@@ -143,6 +146,7 @@ impl IslandEdit {
 
     pub(crate) fn apply(&self, raw: &mut Value) -> Result<(), IslandError> {
         match &self.op {
+            Operation::Seat(seat) => seat.apply(raw),
             Operation::Fields(patch) | Operation::General(patch) => patch.apply(raw),
             Operation::Rule(rule) => rule.apply(raw),
             Operation::List(list) => list.apply(raw),
@@ -158,6 +162,7 @@ impl IslandEdit {
 
     pub(crate) fn current(&self, raw: &Value) -> bool {
         match &self.op {
+            Operation::Seat(seat) => seat.current(raw),
             Operation::Fields(patch) | Operation::General(patch) => patch.current(raw),
             Operation::Rule(rule) => rule.current(raw),
             Operation::List(list) => list.current(raw),
@@ -234,6 +239,12 @@ fn behavior_error(error: BehaviorError) -> IslandError {
 
 pub(super) fn save(desk: &Desk, edit: &IslandEdit) -> Result<Option<PathBuf>, IslandError> {
     match &edit.op {
+        Operation::Seat(seat) => {
+            return seat.guarded(desk, || {
+                edit.write(desk, |_, _| Ok(()))?.ok_or(Conflict)?;
+                Ok(None)
+            });
+        }
         Operation::Bar { before, after, reset } => {
             let result = match reset {
                 Some(id) => desk.reset_bar_item(before, id),

@@ -253,23 +253,46 @@ if (act === 'pull' && cx.value?.phase === 'start') {
 
 ### 插件改自己的设置 / Change your own settings
 
-`cx.patchSettings({ unit: 'cup', goal: null })` 把 `unit` 写成 `cup`，`goal` 恢复默认值。打包时会自动在 `uses` 记上 `own-settings/v1`。
+`cx.patchSettings({ unit: 'cup', goal: null })` 把 `unit` 写成 `cup`，`goal` 恢复默认值。打包时会自动在 `uses` 记上 `own-settings/v1`。下例从 `@fuyu-app/plugin` 导入类型 `Failure`。
 
 ```ts
 cx.run(cx.patchSettings({ unit: 'cup' }), () => ({ saved: true }), error => ({ failed: (error as Failure).code }))
 ```
 
-- 规则和 [Rust 写法](../GUIDE.md#插件改自己的设置)一样：只能改自己的，整批写或整批不写，`password` 项和没声明的键是 `bad-params`。
-- 以调用时 `cx.env.settings` 里的值为准。用户这期间改过就是 `conflict`，不盖掉。
-- 成功后照常走 `settingsChanged`。假主程序配上 `new FakeBus(host)` 就能真的写进去，`host.applySettings(...)` 可以直接模拟一次写入。
+- 和 [Rust 写法](../GUIDE.md#插件改自己的设置)一样，只能改自己的普通设置。整批写或整批不写。`password` 项和没声明的键是 `bad-params`。
+- `cx.patchSettings` 从调用时的 `cx.env.settings` 取出要改的每一项的旧值。有一项和主程序读到的有效值对不上，整批回 `conflict`。
+- 测试时可用 `new FakeBus(host)` 或 `host.applySettings(...)` 模拟写入。假主程序连重复清除也会发消息。
 
-`cx.patchSettings` writes or resets (`null`) this plugin's own ordinary settings. It rejects with `conflict` if a value changed since the plugin last saw it, and with `bad-params` for passwords and undeclared keys. The whole batch is written or nothing is.
+`cx.patchSettings` 返回 `Promise<void>`。**收到 `cx.run` 转来的成功动作就结束这笔等待，不用再等 `settingsChanged`。** 启动后，每次收到设置消息，开发包先替换 `cx.env.settings` 快照，再调 `settingsChanged(state, cx)`。回执本身不更新快照。
+
+按[双 Dock 的清单](../examples/dual-dock/node/package.json#L26-L47)推演，乙是 `bar#b`。共用的 `screen` 默认是 `'primary'`，乙的 `b_screen` 没有默认值。
+
+1. `cx.patchSettings({ b_screen: 'primary' })` 让乙跟随系统主屏，哪怕 `screen` 选了副屏。`cx.patchSettings({ b_screen: null })` 清掉覆盖，乙才跟随 `screen`。
+2. 盘上已经没有 `b_screen` 时，用仍是 `'primary'` 的旧快照再清会回 `conflict`。快照里这一项是 `null` 时，再单独清一次，校验通过就成功，不写盘，也不发设置消息。
+3. 清掉显式存成 `'primary'` 的 `screen`，写盘成功后主程序会发设置消息，`screen` 仍是 `'primary'`。像[示例](../examples/dual-dock/node/src/index.ts#L132-L142)那样，在 `settingsChanged` 里逐项比较这次和上次的选屏。有效值没变就不用换屏。
+
+同一项建议一次只发一笔。清除期间用户又选了主屏，就把新选择单独留着。
+
+- 设置消息不带请求编号。消息先到就按变化刷新，继续等回执。回执先到就结束本笔，消息晚到也照常刷新。两者都别盖掉新选择，也别在回调里无条件再写。
+- 失败也结束本笔，显示原因。遇到 `conflict` 别重发旧请求。用当前 `cx` 核对快照和用户选择，再决定要不要调用 `cx.patchSettings`。
+
+设置写成功，窗口还可能没移到位。见[自己的窗口](#自己的窗口)。看 `bar#b` 的 `window_changed`，漏了就用 `island.windows()` 重查 `bounds`。实际落位要在 Windows 和 Mac 上分别核对。
+
+`cx.patchSettings` writes or resets (`null`) your plugin’s ordinary settings as one batch. Passwords and undeclared keys give `bad-params`. **Stop waiting when the promise settles.** Report failures. On `conflict`, check the current snapshot and any newer choice before deciding whether to write again.
+
+Set `b_screen` to `'primary'` to make `bar#b` follow the system’s primary display. Clear it to inherit `screen`. Once the override is gone, clearing it again with a stale `'primary'` gives `conflict`. With `null` in the snapshot, the same reset succeeds without writing to disk or triggering `settingsChanged`.
+
+A settings message updates `cx.env.settings` just before `settingsChanged`. Whether it arrives before or after the reply, preserve pending edits and compare both settings. Clearing an explicit default can leave both values unchanged. Check the actual window position separately on Windows and Mac.
 
 #### 下拉打字联想 / Type-ahead choices
 
 项上写了 `options_from` 和 `searchable: true` 时，用户打字后 `settingsOptions` 会再被问一次，`query.query` 是打的字。为空给整份候选，并把 `cx.env.settings` 里现在选中的值放进去；不为空只给匹配项，浮屿把它们并进现有候选。
 
 For a `searchable` setting with `options_from`, `settingsOptions` is asked again while the user types, with `query.query` set. Return the full list (including the current value) when it is empty, and only the matches otherwise.
+
+### 放进面板底栏的一行
+
+岛上的页最外层 `view.column` 的最后一个子项写 `view.row([...], { foot: true })`，就画到面板底栏的左边，和锁、设置并排。放不下时，字、时间、图标和标签从后往前收起，按钮和菜单留着。侧边翼和旧版浮屿里照旧画在页的末尾。
 
 ### 双击一行
 
@@ -690,6 +713,51 @@ export default definePlugin<{ status: string }, Act>({
 
 示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开抢焦点的窗、恢复显示和开启点穿需要用户操作，后台开小窗见下一段。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
 
+#### 用自己的网页画窗口
+
+现成组件、动效和画布都画不出来的界面（富文本编辑器、现成的网页组件库），可以让一扇普通窗口直接显示包里的网页。代价是内存：开着时多占几十到几百 MB，市场和设置里会标「有网页窗口」。能用界面树画的先用界面树。
+
+```json
+{ "kind": "plugin-window/v1", "id": "page", "title": { "zh": "便签板", "en": "Notes" }, "page": "assets/page/index.html" }
+```
+
+- 只有普通窗口能写 `page`，一个插件最多一扇，不能同时写 `hide_from_capture` 和 `click_through`。写错 `fuyu plugin check` 会报。
+- 路径写成 `assets/<文件夹>/<名字>.html`。页面只读得到这个文件夹里的文件，单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.`。
+- 想两套都给，加 `"page_by_choice": true`：默认照旧画你的 `view`，用户在插件设置里打开「用网页界面」才换成网页，开着的窗口当场换。插件不会收到换的通知；没换成网页时 `send_to_page` 报 `unsupported`。两套界面共用插件里的同一份数据。
+- 用 `open_window` 打开，要在用户操作里调；后台打开报 `unsupported`。所有插件的网页窗口合起来最多 3 扇，满了报 `busy`。
+- 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留。要留的东西发给插件存。
+- 带网页窗口的插件在 `min_fuyu` 写明支持它的主程序版本。旧主程序不认识 `page`，会照旧画你的 `view`。
+
+页面里有一个 `window.fuyu`：
+
+| 写法 | 作用 |
+|---|---|
+| `fuyu.send(值)` | 发给插件，能转成 JSON 就行，一条不超过 256 KB |
+| `fuyu.on(值 => {})` | 收插件发来的，返回退订函数。订阅之前到的先攒着，最多 64 条 |
+| `fuyu.onLook(外观 => {})`、`fuyu.look` | 深浅、对比度、语言、颜色、字体，换了会再叫 |
+
+颜色直接用 CSS 变量，换配色时自动跟着变：`--fuyu-base`、`--fuyu-text`、`--fuyu-accent` 这些，加上 `--fuyu-font`。`<html>` 上还有 `data-look="dark"` 或 `"light"`。
+
+插件这边在 `start` 里收，用 `send_to_page` 回。`window` 是收到的那条里的编号：
+
+```ts
+cx.watch(IslandV1.events.page_message, null, message => ({ page: message.data, window: message.window }))
+
+cx.run(cx.service(IslandV1).send_to_page({ window: action.window, data: { notes: state.notes } }), () => 'done')
+```
+
+完整例子见 [web-page](examples/web-page/README.md)。
+
+- 页面发来的消息不算用户操作。要用户操作才能做的事（开窗、抢焦点），放在界面树的按钮上。
+- 页面不能联网：外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，再发给页面。库打包进文件夹。
+- 摄像头、麦克风、定位和下载一律拒绝，没有开关，要用就走插件的系统能力。外部链接交给系统浏览器打开，不弹新窗口。
+- 窗口到最前时键盘自动交给页面，要直接能打字就给输入框写 `autofocus`。
+- Esc 和 Cmd / Ctrl+W 关窗，正在用输入法组字时 Esc 只取消组字。页面自己要用 Esc（比如关菜单）就在处理时调 `event.preventDefault()`。
+- 按钮、输入框用真的 `<button>`、`<input>`，写好名字，读屏才念得出来。
+- Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
+
+A normal window can show an HTML page from your package. Set `page` on the point (add `page_by_choice` to keep your `view` as the default and let the user switch), talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
+
 #### 不让截屏、录屏和投屏拍到
 
 放密码、验证码的窗口或桌面卡，在 `points` 的那一项上加 `"hide_from_capture": true`（只对 `plugin-window/v1` 和 `widget/v2` 有效）。已经开着的窗也能改：
@@ -822,6 +890,7 @@ Set `settings = true` and `card_settings = true` on a `widget/v2` point to give 
 - 要把改好的文字拿回来：接收方给命令写 `answers: true`（可加 `max_chars`，超过这么多字就不列出），在 `command` 里叫一次 `cx.answer(字符串或 Promise)`，别给它配快捷键（别处按到时最多等 10 秒）。发起方先 `cx.service(IntentsV1).answering({ text })`，选中后 `call({ target, payload: { text } })`，拿到 `{ plugin, command, text }`。最多等 120 秒：超时回 `timeout`，对方停用或不见了回 `peer-gone` 等，没给结果回 `unsupported`。浮屿不替你粘贴。测试用 `bus.setAnswering([...])` 和 `await host.commandAnswer(name, { text })`。Windows 和 Mac 一样。
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
 - 先订阅 `ServicesV1.events.changed`，再用 `cx.service(ServicesV1).resolve(names)` 取快照。只对 `ready` 开按钮。收到空名字列表、修订号跳过或 `eventsMissed` 时重新取全量。
+- 横幅可以写 `expires_ms`（到期时间戳，最后两分钟岛里涨水）、`near_pointer: true`（用户刚动手的结果，出现在鼠标旁边）和 `window`（事情在哪个窗口里，`windows/v1` 的窗口编号，认不准就不写）。什么时候有用见 Rust 指南「横幅」。
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
 - 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu-app/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
 - 锁屏时系统通知照常送达，回 `shown`，插件不用改。浮屿按系统锁屏设置遮住内容（Mac 一律遮住），拿掉按钮，确认解锁后静默换回；判断不出是否锁屏时按锁着处理。锁着时 `acted` 只收点正文。测试里设 `bus.locked = true`。
@@ -1036,6 +1105,19 @@ if (!installed.length && addable) await cx.service(OcrV1).open_language_settings
 - 假主程序用 `host.serve(OcrV1, { languages: () => ({ installed: [], addable: true }), open_language_settings: () => null })` 接管。
 
 ### 放声音和 Windows N / KN 版
+
+到点提醒用 `TimerV1`，在 `fuyu.uses` 写入 `timer/v1`。下面这条提醒一分钟后响。它循环播放，20 秒内从静音连续升到原音量的 35%。下一遍接着升，不动设备总音量。
+
+```ts
+await cx.service(TimerV1).after({
+  id: 'tea', millis: 60000n,
+  notice: { title: '茶泡好了', sound: 'complete', volume: 0.35, fadeInMs: 20000, repeat: 0 }
+})
+```
+
+不填 `sound` 就不播放。省略 `volume` 用原音量，写 0 静音。只传 0 到 1 的有限数，不传 `null`。`fadeInMs` 是非负整数毫秒，省略或写 0 就直接按目标音量播放。`repeat` 写 1 响一遍，写 0 循环到提醒结束，最多 5 分钟。
+
+直接用 `cx.service(AudioV1).play(…)` 播放时，也能传 `volume` 和 `fadeInMs`，循环用 `looping: true`。
 
 Windows N / KN 版没装「媒体功能包」时，`AudioV1` 的 `play` 只能放 PCM 的 WAV（浮屿自带提示音就是这种）；放 mp3 这类别的格式回 `unsupported`。要在所有机器上都响，音频文件用 16 位 PCM 的 WAV。
 

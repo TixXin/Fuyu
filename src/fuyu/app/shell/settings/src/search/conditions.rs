@@ -72,7 +72,7 @@ pub(super) fn plugins(now: &Now, spells: &Spells) -> Vec<Line> {
 
 fn parent(path: &str, now: &Now) -> Option<&'static str> {
     Some(match path {
-        "open_delay_ms" | "peek.layout" | "peek.rotates" | "peek.follows_item" | "peek.empty" => "trigger",
+        "open_delay_ms" | "peek.layout" | "peek.rotates" | "peek.follows_item" | "peek.empty" | "peek.rows" | "peek.arrange" => "trigger",
         "close_delay_ms" => "collapse",
         "shows_name" | "text_align" => "shows_text",
         "bar_width_extra" | "bar_fixed_width" | "bar_strip_percent" => "bar_mode",

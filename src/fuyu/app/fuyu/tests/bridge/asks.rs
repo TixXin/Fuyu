@@ -21,6 +21,7 @@ use crate::{fake, plugins};
 #[path = "asks/inspect.rs"]
 mod inspect;
 #[path = "asks/scoped.rs"] mod scoped;
+#[path = "asks/live_run.rs"] mod live_run;
 
 pub struct Rig {
     pub runtime: tokio::runtime::Runtime,
@@ -466,10 +467,10 @@ fn page_down_scrolls_the_real_plugin_page_and_up_returns_to_its_start(cx: &mut T
     let mut rig = Rig::with(cx, tall_page, &[("@a/one", &points)], |_| {});
     rig.ready(cx);
     rig.open(cx, "@a/one#main");
-    rig.see(cx, "the plugin list", |frame, _| frame.contains("row-0-760"));
+    rig.see(cx, "the plugin list", |frame, _| frame.contains("row-0-780"));
     let position = |rig: &mut Rig| rig.window.update(|window, _| {
         let tree = window.last_a11y_tree_update()?;
-        tree.nodes.iter().find(|(_, node)| node.label() == Some("row-0-760"))?.1.bounds().map(|bounds| bounds.y0)
+        tree.nodes.iter().find(|(_, node)| node.label() == Some("row-0-780"))?.1.bounds().map(|bounds| bounds.y0)
     });
     let top = position(&mut rig).expect("the first row is visible");
     rig.window.simulate_keystrokes("pagedown");
@@ -488,19 +489,24 @@ fn a_width_change_repaints_the_active_page_without_a_plugin_change(cx: &mut Test
     let mut rig = Rig::with(cx, tall_page, &[("@a/one", &points)], |_| {});
     rig.ready(cx);
     rig.open(cx, "@a/one#main");
-    rig.see(cx, "the initial content width", |frame, _| frame.contains("row-0-760"));
+    rig.see(cx, "the initial content width", |frame, _| frame.contains("row-0-780"));
     rig.island.update(cx, |island, _, cx| {
         let mut settings = IslandSettings::default();
         settings.panel.width = 600.0;
         island.set_settings(settings, cx);
     }).unwrap();
-    rig.see(cx, "the new content width", |frame, _| frame.contains("row-0-560"));
+    rig.see(cx, "the new content width", |frame, _| frame.contains("row-0-580"));
     rig.close(cx);
 }
 
 fn reading_price() -> fake::Act {
     let mut usual = drawing();
     Box::new(move |message, out| {
+        if let Inbound::Command { id, input: Some(batch), .. } = message {
+            out.said.extend(serde_json::from_value::<Vec<fuyu_api::Outbound>>(batch.clone()).unwrap());
+            out.done(*id, json!(null));
+            return Ok(());
+        }
         if let Inbound::Render { id, .. } = message {
             let metric = fuyu_view::Metric::of(fuyu_view::Figure::Live("price".into())).caption("Price");
             out.done(*id, serde_json::to_value(fuyu_view::Node::from(metric)).unwrap());
@@ -513,22 +519,19 @@ fn reading_price() -> fake::Act {
 #[gpui::test]
 fn live_values_follow_visibility_and_owner_without_asking_for_a_new_tree(cx: &mut TestAppContext) {
     let points = [point("island.page/v2", "main", "")];
-    let mut rig = Rig::with(cx, reading_price, &[("@a/one", &points)], |_| {});
-    let price = |plugin: &str, seq, value| News::Live {
-        plugin: plugin.into(), name: "price".into(), seq, value: fuyu_api::LiveValue::Number(value),
-    };
+    let mut rig = Rig::with(cx, reading_price, &[("@a/one", &points), ("@a/two", &points)], |_| {});
     rig.ready(cx);
     rig.open(cx, "@a/one#main");
     rig.see(cx, "the bound metric", |frame, _| frame.contains("Price"));
     let renders = rig.world.heard("@a/one", "render");
-    rig.told(cx, price("@a/one", 2, 34.0));
-    rig.told(cx, price("@a/one", 1, 21.0));
-    rig.told(cx, price("@a/two", 3, 65.0));
+    live_run::publish(&rig, "@a/one", [(2, 34.0), (1, 21.0)]);
+    live_run::publish(&rig, "@a/two", [(3, 65.0)]);
     rig.see(cx, "the current price", |frame, _| frame.contains("Price 34"));
     assert_eq!(rig.world.heard("@a/one", "render"), renders);
     rig.fold(cx);
     rig.frame(cx);
-    rig.told(cx, price("@a/one", 4, 55.0));
+    live_run::publish(&rig, "@a/one", [(4, 55.0)]);
+    rig.frame(cx);
     rig.open(cx, "@a/one#main");
     rig.see(cx, "the price that arrived while hidden", |frame, _| frame.contains("Price 55"));
     rig.close(cx);

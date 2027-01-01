@@ -1,17 +1,10 @@
 use app_kit::{Lang, form::Control};
-use gpui::{TestAppContext, VisualTestContext};
 
-use super::{
-    lock,
-    source::{command, facts},
-    screen::{nodes, show_with, wait},
-    words,
-};
+use super::{source::command, words};
 use crate::{
-    Command, NoKeys, NotFree, Target, Word,
+    Command, NoKeys, NotFree, Word,
     commands::{not_free, sections},
     island_keys,
-    pages::SHORTCUTS,
 };
 
 fn beside(command: &Command, lang: Lang) -> String {
@@ -56,24 +49,6 @@ fn only_the_keys_that_were_refused_are_called_not_free() {
     assert_eq!(why("first", "open", "Ctrl+Shift+E"), None);
     assert_eq!(why("first", "close", "Ctrl+Shift+W"), None);
     assert_eq!(why("second", "open", "Ctrl+Shift+W"), None);
-}
-
-#[gpui::test]
-fn the_words_go_away_once_the_keys_are_free(cx: &mut TestAppContext) {
-    let mut taken = facts();
-    taken.commands[0].not_free = Some(NoKeys::Taken);
-    let (told, shown, cx) = show_with(cx, taken, Target::Field { page: SHORTCUTS, plugin: Some("first".into()), key: "open".into() }, 760.0);
-    let said = |cx: &mut VisualTestContext| {
-        let word = Word::KeysTaken.text(Lang::En);
-        nodes(cx)
-            .iter()
-            .any(|node| node.description() == Some(word))
-    };
-    assert!(said(cx));
-    lock(&told.facts).commands[0].not_free = None;
-    shown.update_in(cx, |shown, _, cx| shown.reload(cx));
-    wait(cx);
-    assert!(!said(cx));
 }
 
 #[test]

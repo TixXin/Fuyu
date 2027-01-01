@@ -1,6 +1,6 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::{BTreeMap, HashMap}, sync::Arc};
 
-use app_kernel::Listening;
+use app_kernel::{Listening, LiveOrigin};
 use app_kit::{Live, slider::SlideId};
 use app_render::{DriveValue, Page};
 use fuyu_api::{Caller, LiveValue, Point};
@@ -12,6 +12,7 @@ use super::bridge::{At, Bridge, Msg};
 
 mod owner;
 mod queue;
+mod reading;
 #[cfg(test)]
 mod tests;
 
@@ -105,7 +106,8 @@ impl Source {
 
 #[derive(Default)]
 pub(super) struct Bindings {
-    channels: HashMap<Key, Source>,
+    channels: BTreeMap<Key, Source>,
+    reading_runs: HashMap<Arc<str>, LiveOrigin>,
     owners: Owners,
     clock: u64,
     pending: HashMap<Key, Pending>,
@@ -169,6 +171,7 @@ impl Bridge {
         let names = page.read(cx).channels();
         let mut bindings = self.bindings.borrow_mut();
         if active {
+            bindings.expire(&at.plugin, Some(&kernel), cx);
             bindings.retain(at, &names);
         }
         let captured = std::cell::OnceCell::new();
@@ -225,39 +228,19 @@ impl Bridge {
     pub(super) fn reset_sources(&self, plugin: &Arc<str>, cx: &mut App) {
         let mut bindings = self.bindings.borrow_mut();
         bindings.forget_inputs(plugin);
-        bindings.channels.retain(|(owner, name), source| {
-            if owner != plugin {
-                return true;
-            }
-            source.seq = None;
-            source.now = None;
-            source.show(name, cx);
-            !source.watchers.is_empty()
-        });
+        bindings.expire(plugin, self.kernel().as_deref(), cx);
     }
 
-    pub(super) fn stop_live(&self, plugin: &Arc<str>, _: &mut App) {
+    pub(super) fn stop_live(&self, plugin: &Arc<str>, cx: &mut App) {
         let mut bindings = self.bindings.borrow_mut();
+        bindings.expire(plugin, self.kernel().as_deref(), cx);
+        let current = bindings.reading_runs.contains_key(plugin);
         bindings.channels.retain(|(owner, _), source| {
+            if owner == plugin && current { return true; }
             source.watchers.retain(|at, _| at.plugin != *plugin);
             owner != plugin && (!owner.is_empty() || !source.watchers.is_empty())
         });
         bindings.forget_inputs(plugin);
-    }
-
-    pub(super) fn live_put(&self, plugin: Arc<str>, name: String, seq: u64, value: LiveValue, cx: &mut App) {
-        if name.is_empty() || name.len() > 256 || matches!(name.as_str(), AUDIO | SCREEN) {
-            return;
-        }
-        let mut bindings = self.bindings.borrow_mut();
-        let channel = key(&plugin, &name);
-        if !bindings.channels.contains_key(&channel) && bindings.channels.keys().filter(|(owner, _)| owner == &plugin).count() >= 256 {
-            return;
-        }
-        let source = bindings.channels.entry(channel.clone()).or_default();
-        if source.put(seq, value) {
-            bindings.changed(&channel, false, cx);
-        }
     }
 
     pub(super) fn level(&self, level: Level, cx: &mut App) {

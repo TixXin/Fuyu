@@ -24,3 +24,11 @@ fn controls_keep_their_wire_keys_and_new_controls_are_local() {
     let unknown: Control = serde_json::from_value(json!({"picker":{"id":5}})).unwrap();
     assert!(matches!(unknown, Control::Unknown(_)));
 }
+
+#[test]
+fn a_line_for_the_bar_of_the_panel_is_an_ordinary_row_to_who_does_not_know_it() {
+    let page = column([fuyu_view::row([text("3 个等你")]).foot()]);
+    let wire = serde_json::to_value(Node::from(page)).unwrap();
+    assert_eq!(wire["stack"]["children"][0]["stack"]["foot"], json!(true));
+    assert!(serde_json::to_value(Node::from(column([text("a")]))).unwrap()["stack"].get("foot").is_none());
+}

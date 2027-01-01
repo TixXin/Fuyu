@@ -23,18 +23,9 @@ stopped = "Pressed Esc"
 noStop = "Cannot interrupt: {why}"
 title = "AI sessions"
 list = "Session list"
-search = "Search sessions"
-searchHint = "Search titles, folders, agents or recent activity…"
-filters = "Filter by status"
 peekPrompt = "Latest prompt: {text}"
 peekDetail = "Latest activity: {text}"
 peekFolder = "Folder: {path}"
-
-[filter]
-all = "All"
-need = "Needs you"
-run = "Running"
-done = "Done"
 
 [status]
 yourTurn = "Your turn"
@@ -57,6 +48,7 @@ failed = "Failed"
 ended = "Closed"
 
 [row]
+context = "Context {percent}%"
 read = "Read {title}"
 pinned = "Pinned"
 untitled = "Untitled session"
@@ -70,7 +62,6 @@ prompt = "You: {text}"
 label = "Layout and arrange"
 view = "View"
 sort = "Sort"
-group = "Group"
 hideFinished = "Hide finished"
 clearMuted = "Restore hidden folders ({n})"
 reset = "Reset layout"
@@ -87,20 +78,8 @@ status = "Status first"
 recent = "Recent activity"
 firstSeen = "First seen"
 
-[group]
-computer = "By computer"
-project = "By project"
-status = "By status"
-none = "No grouping"
-
 [section]
-thisComputer = "This computer"
-remote = "Remote computers"
 noProject = "No project"
-need = "Waiting on you"
-run = "Running"
-review = "To review"
-done = "Completed"
 projectActive = "{total} · {active} active"
 
 [detail]
@@ -129,8 +108,6 @@ archive = "Archive"
 
 [action]
 restore = "Unarchive"
-clearSearch = "Clear search"
-showAll = "Show all"
 showFinished = "Show finished"
 clearMutedFolders = "Restore hidden folders"
 dismiss = "Dismiss"
@@ -151,9 +128,6 @@ sleepTitle = "All quiet"
 notJoined = "No agent connected yet"
 notJoinedHint = "Connect one and its sessions and approvals show up here"
 sleepHint = "Start a conversation in any AI agent and it will show up here"
-noMatch = "No matching sessions"
-noMatchHint = "Try another keyword or clear the search box"
-filterEmpty = "No sessions in this filter"
 noActive = "No active sessions"
 hiddenFinished = "{n} finished sessions are hidden"
 mutedFolders = "{n} sessions are in hidden folders"
@@ -266,3 +240,12 @@ web = "Browsing"
 agent = "Subagent"
 plan = "Updating the plan"
 skill = "Using a skill"
+
+[foot]
+all = "{n} sessions"
+need = "{n} waiting"
+run = "{n} running"
+done = "{n} done"
+
+[widget]
+open = "Open AI sessions"

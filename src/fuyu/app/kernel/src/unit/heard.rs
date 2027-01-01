@@ -6,8 +6,9 @@ use tokio::time::{Duration, Instant};
 
 use super::{Afresh, Msg, Outgoing, Phase, Unit, Waiting, is_fresh};
 use crate::{
+    board::LineAcceptance,
     hub::Publish,
-    news::{EditOrigin, News},
+    news::{EditOrigin, LiveOrigin, News},
     shared::{STATE, Shared},
 };
 
@@ -55,6 +56,10 @@ impl Held {
 
     pub(super) fn messages(self) -> impl Iterator<Item = Outbound> {
         self.items.into_iter().map(|(message, _)| message)
+    }
+
+    pub(super) fn posts(&self, at: &fuyu_api::Surface) -> bool {
+        self.items.iter().any(|(message, _)| matches!(message, Outbound::Put { surface, .. } if surface == at))
     }
 }
 
@@ -112,6 +117,10 @@ impl Unit {
     }
 
     pub(super) fn obey(&mut self, message: Outbound) {
+        self.obey_with_lines(message, None);
+    }
+
+    pub(super) fn obey_with_lines(&mut self, message: Outbound, lines: Option<&mut LineAcceptance>) {
         match message {
             Outbound::Done { .. } | Outbound::Failed { .. } => unreachable!(),
             Outbound::Part { id, body } => {
@@ -166,7 +175,10 @@ impl Unit {
                 self.publishes(&service, &signal, param, kind, body, during);
             }
             Outbound::LivePut { name, seq, value } => {
-                self.shared.tell(News::Live { plugin: self.id.clone(), name, seq, value });
+                if !self.open() || self.is_closing() { return; }
+                let Some(package) = &self.package else { return };
+                let Some(origin) = LiveOrigin::capture(&self.shared, package, &self.status, self.run) else { return };
+                self.shared.tell(News::Live { plugin: self.id.clone(), origin, name, seq, value });
             }
             Outbound::WidgetUpdate { instance, expected_revision, patch } => {
                 let Some(package) = &self.package else { return };
@@ -187,16 +199,21 @@ impl Unit {
             Outbound::Put { surface, content } => {
                 let by_user = self.user_at.is_some_and(is_fresh);
                 let board = &self.shared.board;
-                let placed = if surface.point == fuyu_api::Point::Banner {
+                let placed = if matches!(surface.point, fuyu_api::Point::Banner | fuyu_api::Point::Collapsed) {
                     let owner = self.package.as_ref().map(Arc::downgrade).unwrap_or_default();
                     board.put_from(&self.id, &surface, content.into(), self.run, by_user, owner)
                 } else if surface.point == fuyu_api::Point::Line {
-                    board.put_line(&self.id, &surface, content.into(), self.run, by_user, self.line_publisher())
+                    let publisher = self.line_publisher();
+                    match lines {
+                        Some(lines) => lines.put(board, &surface, content.into(), by_user, publisher),
+                        None => board.put_line(&self.id, &surface, content.into(), self.run, by_user, publisher),
+                    }
                 } else {
                     board.put(&self.id, &surface, content.into(), self.run, by_user)
                 };
                 match placed {
                     Ok(before) => {
+                        self.trail_changed(&surface);
                         if let Some(revision) = before {
                             self.banner_unavailable(&surface, revision);
                         }
@@ -209,7 +226,10 @@ impl Unit {
                 }
             }
             Outbound::Remove { surface } => {
-                if let Some((revision, delivered)) = self.shared.board.remove(&self.id, &surface) {
+                let removed = self.shared.board.remove(&self.id, &surface)
+                    .or_else(|| lines?.withdraw(&surface).map(|revision| (revision, false)));
+                if let Some((revision, delivered)) = removed {
+                    self.trail_changed(&surface);
                     if surface.point == fuyu_api::Point::Banner {
                         if !delivered {
                             self.banner_unavailable(&surface, revision);

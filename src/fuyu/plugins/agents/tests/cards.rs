@@ -110,7 +110,7 @@ fn a_tool_card_shows_the_command_on_the_page_and_the_banner() {
     let mut world = holding(&[bash("1", "cd app\ncargo test").with_always(vec!["Bash(cargo test:*)".into()])]);
     let shown = banner(&world);
     assert_eq!(shown.title, "Claude Code 想运行 Bash · app");
-    assert_eq!(shown.body, "cd app");
+    assert_eq!((shown.body.as_str(), shown.expires_ms), ("cd app", NOW + 600_000));
     let keys: Vec<(&str, &str)> = shown.buttons.iter().map(|one| (one.label.as_str(), one.shortcut.as_str())).collect();
     assert_eq!(keys, [("拒绝", "Ctrl+Alt+N"), ("总是允许", ""), ("允许", "Ctrl+Alt+Y"), ("回终端处理", "Ctrl+Alt+E")]);
     let answering = shown.buttons.iter().filter(|button| button.label != "回终端处理");

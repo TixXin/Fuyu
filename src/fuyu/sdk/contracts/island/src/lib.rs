@@ -6,9 +6,11 @@ use fuyu_api::{BoxFuture, Caller, Failure};
 use serde::{Deserialize, Serialize};
 
 mod edge;
+mod page;
 mod protocol;
 mod windows;
 pub use edge::{EdgeSide, EdgeWindow};
+pub use page::{PAGE_MESSAGE_BYTES, PageMessage};
 pub use protocol::{Island, IslandV1, WidgetHost, WindowHost};
 pub use windows::{OpenInstance, UpdateWindow, WindowBounds, WindowInfo, WindowKind};
 
@@ -244,6 +246,7 @@ struct Asked {
     made: u64,
     keeps_widgets: bool,
     cannot_hide: bool,
+    said_to_pages: Vec<PageMessage>,
 }
 
 impl FakeIsland {
@@ -260,6 +263,12 @@ impl FakeIsland {
     /// The windows asked to be opened, in order.
     pub fn windows_asked(&self) -> Vec<OpenWindow> {
         self.lock().windows.clone()
+    }
+
+    /// What was sent to web pages, in order. Send what a page says with `emit` on
+    /// `IslandV1::page_message()`.
+    pub fn sent_to_pages(&self) -> Vec<PageMessage> {
+        self.lock().said_to_pages.clone()
     }
 
     /// The windows asked to be closed, in order.
@@ -398,6 +407,18 @@ impl Island for FakeIsland {
             info.visible = request.visible.unwrap_or(info.visible);
             Ok(())
         })
+    }
+
+    fn send_to_page(&self, caller: Caller, message: PageMessage) -> BoxFuture<'_, Result<(), Failure>> {
+        let key = (caller.plugin().unwrap_or_default().to_owned(), message.window.clone());
+        let mut asked = self.lock();
+        let answer = if asked.live.contains_key(&key) {
+            asked.said_to_pages.push(message);
+            Ok(())
+        } else {
+            Err(Failure::new(Failure::NOT_FOUND, "window not found"))
+        };
+        Box::pin(std::future::ready(answer))
     }
 
     fn windows(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<Vec<WindowInfo>, Failure>> {

@@ -13,7 +13,7 @@ use app_shell_core::board::{
 use gpui::{App, Bounds, Context, Focusable, Pixels, SharedString, TruncateFrom, Window, font};
 
 use super::{
-    Board, BoardDeed, Mode,
+    Board, HomeSettingsVisit, Mode,
     menu_source::Source,
     visibility::Target,
     words::{Word, removal_position, size},
@@ -52,9 +52,9 @@ fn ids(key: &str) -> Option<(&str, &str)> {
 }
 
 impl Board {
-    fn addable(&self) -> MenuGroup {
+    pub(super) fn prepare_adding(&mut self) {
         let kinds = self.kinds.iter();
-        MenuGroup::new(
+        let group = MenuGroup::new(
             kinds
                 .map(|kind| {
                     let id = format!("add:{}:{}{}", kind.plugin.len(), kind.plugin, kind.widget);
@@ -64,7 +64,8 @@ impl Board {
                         .disabled(self.layout.is_full())
                 })
                 .collect(),
-        )
+        );
+        self.menu_sources.offer(group);
     }
 
     fn removal_detail(
@@ -177,8 +178,8 @@ impl Board {
 
     fn menu_spec(&self, name: SharedString, mut groups: Vec<MenuGroup>, lang: Lang) -> MenuSpec {
         let mut whole = Vec::new();
-        if !self.kinds.is_empty() {
-            whole.push(item("add", "plus", Word::Add, lang).inside(vec![self.addable()]));
+        if let Some(adding) = &self.menu_sources.adding {
+            whole.push(item("add", "plus", Word::Add, lang).inside(vec![adding.group.clone()]));
         }
         whole.push(if self.is_editing {
             item("done", "check", Word::Done, lang)
@@ -205,7 +206,7 @@ impl Board {
         }
         let actions = owner.actions.clone();
         let lang = Theme::of(cx).lang;
-        let spec = self.menu_spec(Word::Board.shared(lang), actions, lang);
+        let spec = self.menu_spec(self.title().shared(lang), actions, lang);
         menu.update(cx, |menu, cx| menu.respec(spec, cx));
         cx.notify();
     }
@@ -293,7 +294,7 @@ impl Board {
             self.menu_for = Some(owner);
             spec
         } else {
-            self.menu_spec(Word::Board.shared(lang), Vec::new(), lang)
+            self.menu_spec(self.title().shared(lang), Vec::new(), lang)
         };
         menu.update(cx, |menu, cx| menu.open(spec, anchor, window, cx));
         if !valid {
@@ -310,8 +311,9 @@ impl Board {
         let Some(menu) = self.start_menu(true, window, cx) else {
             return;
         };
-        let mut spec = MenuSpec::new(Word::Add.shared(Theme::of(cx).lang), vec![self.addable()]);
-        spec.search = self.kinds.len() >= SEARCH_FROM;
+        let Some(adding) = &self.menu_sources.adding else { return };
+        let mut spec = MenuSpec::new(Word::Add.shared(Theme::of(cx).lang), vec![adding.group.clone()]);
+        spec.search = adding.group.items.len() >= SEARCH_FROM;
         menu.update(cx, |menu, cx| menu.toggle(spec, place, window, cx));
     }
 
@@ -328,11 +330,15 @@ impl Board {
             return;
         }
         let owner = self.menu_for.take();
+        let adding = self.menu_sources.adding.take();
         if !self.is_shown || !self.focus.is_rendered(window) {
             return;
         }
         if let Some((plugin, widget)) = picked.strip_prefix("add:").and_then(ids) {
-            if !self.layout.is_full() && self.kind(plugin, widget).is_some() {
+            if !self.layout.is_full()
+                && let Some(source) = adding.as_ref().and_then(|adding| adding.offered(picked))
+                && source.current_for(self, plugin, widget)
+            {
                 self.edit(true, cx);
                 if self.is_editing {
                     self.add(plugin, widget, None, cx);

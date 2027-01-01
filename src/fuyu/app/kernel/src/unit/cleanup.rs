@@ -10,8 +10,11 @@ impl Unit {
     pub(super) async fn end_run(&mut self, by_itself: bool) {
         if let Some(package) = &self.package {
             let mut launched = lock(&self.shared.launched);
-            if launched.get(&self.id).is_some_and(|run| run.matches(&self.status, self.run, package)) {
-                launched.remove(&self.id);
+            if launched.get(&self.id).is_some_and(|run| run.matches(&self.status, self.run, package))
+                && let Some(run) = launched.remove(&self.id)
+            {
+                drop(launched);
+                self.shared.board.end_line_run(&run);
             }
         }
         self.run += 1;
@@ -50,7 +53,7 @@ impl Unit {
             }
         }
         self.queue
-            .retain(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_)));
+            .retain(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)));
         if let Some(copy) = copy {
             copy.stopped().await;
             self.shared.runner.wait_stopped(&self.id).await;
@@ -107,6 +110,7 @@ impl Unit {
             queued.refuse(&not_ready(&self.id, "is off"));
         }
         self.clear_board(u64::MAX, &|_| false);
+        self.finish_line_refresh();
         self.shared.record_hunt_stop(&self.id, &self.tx, why.as_ref());
         let result = self.release(why.clone()).await;
         self.shared.put_back_soon(&self.id, Undo::after(why.as_ref()));

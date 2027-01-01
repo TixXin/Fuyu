@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     bar::{
+        closed::ClosedBar,
         gestures::BarGestures,
         items::Placement,
         peek::PeekSettings,
@@ -183,6 +184,7 @@ pub struct IslandSettings {
     pub bar_fixed_width: f64,
     pub bar_strip_percent: f64,
     pub bar_items: Vec<Placement>,
+    pub closed: ClosedBar,
     pub gestures: BarGestures,
     pub shows_more: bool,
     pub shows_name: bool,
@@ -246,6 +248,7 @@ impl Default for IslandSettings {
             bar_fixed_width: 220.0,
             bar_strip_percent: 85.0,
             bar_items: Vec::new(),
+            closed: ClosedBar::default(),
             gestures: BarGestures::default(),
             shows_more: true,
             shows_name: false,
@@ -378,6 +381,7 @@ impl IslandSettings {
                 BAR_STRIP_RANGE.0,
                 BAR_STRIP_RANGE.1,
             ),
+            closed: self.closed.cleaned(),
             tuck: self.tuck.cleaned(),
             scenes: self.scenes.cleaned(),
             layout: self.layout.cleaned(),

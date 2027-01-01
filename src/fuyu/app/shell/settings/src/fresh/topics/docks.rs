@@ -1,4 +1,5 @@
 mod position;
+mod review;
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
@@ -7,11 +8,15 @@ use app_shell_core::pages::layout::Dock;
 use gpui::{AnyElement, Context, SharedString, Window};
 
 use super::{Before, Done, FreshSettings, HOME_PAGE, UndoOf, old, pages, said};
-use crate::{IslandSnapshot, Word, fresh::{changes::Problem, known::Known}};
+use crate::{
+    IslandSnapshot, SaveId, SaveOutcome, SaveTarget, Word,
+    desk::save_issues::dock::{DockAction, DockChange, DockReceipt, installation},
+    fresh::known::Known,
+};
 use position::{input, target};
-pub(in crate::fresh) use position::{Row, label};
+pub(in crate::fresh) use position::{Row, label, original_page, position};
 
-pub(super) const PREFIX: &str = "island/wing_page/";
+pub(in crate::fresh) const PREFIX: &str = "island/wing_page/";
 
 pub(in crate::fresh) type Rows = Rc<HashMap<SharedString, Row>>;
 
@@ -45,9 +50,10 @@ pub(in crate::fresh) enum Failure {
     Moved(Dock),
     Changed,
     Write,
+    Review(DockReceipt, Option<Dock>),
 }
 
-fn place(dock: Dock, lang: Lang) -> &'static str {
+pub(in crate::fresh) fn place(dock: Dock, lang: Lang) -> &'static str {
     match dock {
         Dock::Top => Word::DockIsland,
         Dock::Left => Word::PlacesLeft,
@@ -67,6 +73,7 @@ impl Failure {
             Self::Moved(dock) => Word::DockMoved.text(lang).replace("{}", place(*dock, lang)).into(),
             Self::Changed => Word::WhyChanged.shared(lang),
             Self::Write => Word::DockWriteFailed.shared(lang),
+            Self::Review(receipt, _) => receipt.status(lang),
         }
     }
 }
@@ -98,6 +105,8 @@ struct Request {
     row: Row,
     to: Dock,
     undo: Option<u64>,
+    action: DockAction,
+    id: Option<SaveId>,
     serial: u64,
     visit: u64,
 }
@@ -126,10 +135,12 @@ impl FreshSettings {
         }
         let row = self.topics.docks.shown.get_mut().get(key).cloned();
         if let (Some(row), Some(to)) = (row, target(value)) {
-            self.send_dock(row, to, None, window, cx);
+            let action = if to == Dock::Top { DockAction::Restore } else { DockAction::Save };
+            self.send_dock(row, to, action, None, window, cx);
         } else {
             self.fill(window, cx);
-            self.dock_problem(Word::TabWings.text(Theme::of(cx).lang), false, Failure::Unread, cx);
+            self.say_problem(Word::NotSaved, Word::DockUnread.text(Theme::of(cx).lang), cx);
+            self.reload(cx);
         }
     }
 
@@ -142,11 +153,11 @@ impl FreshSettings {
             let scroll = self.scroll.clone();
             self.form.update(cx, |form, cx| form.point(row.key.clone(), Some(scroll), cx));
         }
-        self.send_dock(row, Dock::Top, None, window, cx);
+        self.send_dock(row, Dock::Top, DockAction::Restore, None, window, cx);
     }
 
     pub(super) fn undo_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(done) = self.topics.done.as_ref().filter(|done| !done.undone).or_else(|| self.topics.older.last()) else {
+        let Some(done) = self.topics.done.as_ref().filter(|done| !done.undone && !done.status_only()).or_else(|| self.topics.older.last()) else {
             return false;
         };
         if !handles(&done.key) {
@@ -155,35 +166,48 @@ impl FreshSettings {
         if let (Some(saved), Some(Before::Value(value))) = (&done.dock, &done.from)
             && self.at == old::WINGS && done.key == saved.row.key && let Some(to) = target(value)
         {
-            self.send_dock(saved.row.clone(), to, Some(saved.serial), window, cx);
+            self.send_dock(saved.row.clone(), to, DockAction::Undo, Some(saved.serial), window, cx);
         } else {
             self.say_problem(Word::UndoFailed, Word::DockUnread.text(Theme::of(cx).lang), cx);
         }
         true
     }
 
-    fn send_dock(&mut self, row: Row, to: Dock, undo: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
+    fn send_dock(
+        &mut self, row: Row, to: Dock, action: DockAction, undo: Option<u64>, window: &mut Window, cx: &mut Context<Self>,
+    ) {
         if self.topics.docks.pending.contains_key(&row.key) || row.before == to {
             self.fill(window, cx);
             return;
         }
-        let edit = match row.plan(&self.known, to) {
-            Ok(edit) => edit,
-            Err(why) => {
-                self.fill(window, cx);
-                return self.dock_problem(&row.title, undo.is_some(), why, cx);
-            }
-        };
+        let edit = row.plan(&self.known, to);
+        let save = self.issues.as_ref().map(|review| {
+            let change = DockChange::new(row.page(), row.runtime(), row.before, to, action);
+            review.dock_owner().begin(SaveTarget::Dock(change))
+        });
+        let id = save.as_ref().map(|request| request.id());
         self.changes += 1;
         let serial = self.changes;
         let state = &mut self.topics.docks;
         state.pending.insert(row.key.clone(), (serial, row.title.clone()));
-        let request = Request { row: row.clone(), to, undo, serial, visit: state.visit };
+        let request = Request { row: row.clone(), to, undo, action, id, serial, visit: state.visit };
         self.problem = None;
         self.fill(window, cx);
         cx.notify();
         self.save(
-            move |source| row.write(source, &edit, to),
+            move |source| {
+                let write = || edit.and_then(|edit| row.write(source, &edit, to));
+                let Some(save) = save else { return write() };
+                if !save.dock_source(source) {
+                    save.finish_dock(DockReceipt::Rejected, None);
+                    return Err(Failure::Page);
+                }
+                let owner = row.installation().ok().flatten().and_then(|expected| installation(source, &expected));
+                let result = if save.id().superseded() { Err(Failure::Changed) } else { write() };
+                let receipt = result.as_ref().err().map_or(DockReceipt::Saved, Failure::receipt);
+                save.finish_dock(receipt, owner);
+                result
+            },
             move |this, result, window, cx| this.dock_reply(request, result, window, cx),
             window, cx,
         );
@@ -193,21 +217,33 @@ impl FreshSettings {
         &mut self, request: Request, result: Result<IslandSnapshot, Failure>,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
-        let Request { row, to, undo, serial, visit } = request;
+        let Request { row, to, undo, action, id, serial, visit } = request;
         let state = &mut self.topics.docks;
         if state.pending.get(&row.key).is_none_or(|(id, _)| *id != serial) {
             return;
         }
         state.pending.remove(&row.key);
         let latest = self.changes == serial;
-        if self.at != old::WINGS || visit != state.visit || (!latest && result.is_err()) {
+        let stale = id.as_ref().is_some_and(|id| self.issues.as_ref().is_none_or(|review| !review.owns_dock(id)));
+        if stale || self.at != old::WINGS || visit != state.visit || (!latest && result.is_err()) {
             self.reload(cx);
             cx.notify();
             return;
         }
         let snapshot = match result {
             Ok(snapshot) => Arc::new(snapshot),
-            Err(why) => return self.dock_problem(&row.title, undo.is_some(), why, cx),
+            Err(why) => {
+                if matches!(why, Failure::Both) {
+                    self.scroll.set_offset(Default::default());
+                }
+                if let Some(original) = undo && matches!(why.receipt().outcome(), SaveOutcome::NeedsCheck | SaveOutcome::Unknown) {
+                    self.finish_dock_undo(&row.key, original, None);
+                }
+                self.problem = Some(why.problem(&row.title, action, to, Theme::of(cx).lang));
+                self.reload(cx);
+                cx.notify();
+                return;
+            }
         };
         self.known.island.layout.docks.clone_from(&snapshot.shown.layout.docks);
         self.known.island.gestures.clone_from(&snapshot.shown.gestures);
@@ -216,7 +252,7 @@ impl FreshSettings {
         self.panels.look_again(cx);
         let title = format!("{} · {}", row.title, place(to, Theme::of(cx).lang)).into();
         if let Some(original) = undo {
-            self.dock_undone(&row.key, original, title);
+            self.finish_dock_undo(&row.key, original, Some(title));
         } else if latest || self.topics.docks.waiting() {
             self.remember(row.key.clone(), title, Some(Before::Value(input(row.before))), cx);
             if let Some(done) = &mut self.topics.done {
@@ -226,7 +262,7 @@ impl FreshSettings {
         cx.notify();
     }
 
-    fn dock_undone(&mut self, key: &str, original: u64, title: SharedString) {
+    fn finish_dock_undo(&mut self, key: &str, original: u64, verified: Option<SharedString>) {
         let matches = |done: &Done| done.key == key && done.dock.as_ref().is_some_and(|saved| saved.serial == original);
         let done = if self.topics.done.as_ref().is_some_and(matches) {
             self.topics.done.take()
@@ -235,20 +271,13 @@ impl FreshSettings {
         };
         let Some(done) = done else { return };
         self.undid(UndoOf::Topic);
-        if self.topics.done.as_ref().is_none_or(|latest| latest.undone) {
-            self.topics.done = Some(Done { title, undone: true, from: None, dock: None, ..done });
+        if let Some(title) = verified {
+            if self.topics.done.as_ref().is_none_or(|latest| latest.undone) {
+                self.topics.done = Some(Done { title, undone: true, from: None, dock: None, ..done });
+            }
+        } else if self.topics.done.is_none() {
+            self.topics.done = self.topics.older.pop();
         }
-    }
-
-    fn dock_problem(&mut self, title: &str, undo: bool, why: Failure, cx: &mut Context<Self>) {
-        if matches!(why, Failure::Both) {
-            self.scroll.set_offset(Default::default());
-        }
-        let lang = Theme::of(cx).lang;
-        let what = if undo { Word::UndoFailed } else { Word::NotSaved };
-        self.problem = Some(Problem { what: format!("{title} · {}", what.text(lang)).into(), why: why.message(lang), is_note: false });
-        self.reload(cx);
-        cx.notify();
     }
 
     pub(super) fn dock_feedback(&self, theme: &Theme) -> Option<AnyElement> {

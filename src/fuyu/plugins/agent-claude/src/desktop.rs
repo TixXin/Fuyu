@@ -27,6 +27,8 @@ struct Record {
     session_id: String,
     cli_session_id: String,
     spawned_from: SpawnedFrom,
+    title: String,
+    is_archived: bool,
 }
 
 struct Candidate {
@@ -60,18 +62,24 @@ async fn app_folders(fs: &dyn Fs) -> Vec<String> {
     found
 }
 
-async fn candidates(fs: &dyn Fs) -> Vec<Candidate> {
+async fn accounts(fs: &dyn Fs) -> Vec<String> {
     let mut found = Vec::new();
     for app in app_folders(fs).await {
         for organization in folders(fs, &format!("{app}/claude-code-sessions"), "").await {
-            for account in folders(fs, &organization, "").await {
-                for file in entries(fs, &account).await {
-                    let named = file.name.starts_with("local_") && file.name.ends_with(".json");
-                    if named && file.kind == Kind::File {
-                        let path = format!("{account}/{}", file.name);
-                        found.push(Candidate { modified_ms: file.modified_ms, name: file.name, path });
-                    }
-                }
+            found.extend(folders(fs, &organization, "").await);
+        }
+    }
+    found
+}
+
+async fn candidates(fs: &dyn Fs) -> Vec<Candidate> {
+    let mut found = Vec::new();
+    for account in accounts(fs).await {
+        for file in entries(fs, &account).await {
+            let named = file.name.starts_with("local_") && file.name.ends_with(".json");
+            if named && file.kind == Kind::File {
+                let path = format!("{account}/{}", file.name);
+                found.push(Candidate { modified_ms: file.modified_ms, name: file.name, path });
             }
         }
     }
@@ -95,6 +103,34 @@ fn note_local(by_local: &mut BTreeMap<String, String>, parsed: &Record) {
     if !local_id.is_empty() && !cli_id.is_empty() {
         by_local.insert(local_id.to_owned(), cli_id.to_owned());
     }
+}
+
+/// The files the app keeps since `oldest_ms`, by the id of the conversation in the CLI.
+pub async fn kept(fs: &dyn Fs, oldest_ms: i64) -> BTreeMap<String, String> {
+    let recent = candidates(fs).await.into_iter().filter(|one| one.modified_ms.is_none_or(|at| at >= oldest_ms));
+    let mut found = BTreeMap::new();
+    for one in recent.take(MOST_READ) {
+        let Some(parsed) = record(fs, &one.path).await else { continue };
+        if !parsed.cli_session_id.trim().is_empty() {
+            found.entry(parsed.cli_session_id.trim().to_owned()).or_insert(one.path);
+        }
+    }
+    found
+}
+
+/// What the app calls the conversation in this file, and whether it is archived there.
+pub async fn about(fs: &dyn Fs, path: &str) -> Option<(String, bool)> {
+    record(fs, path).await.map(|one| (one.title, one.is_archived))
+}
+
+pub async fn called(fs: Arc<dyn Fs>, link: String) -> String {
+    let Some(name) = link.rsplit('/').next().filter(|name| name.starts_with("local_")) else { return String::new() };
+    for account in accounts(&*fs).await {
+        if let Some(found) = record(&*fs, &format!("{account}/{name}.json")).await {
+            return found.title;
+        }
+    }
+    String::new()
 }
 
 pub async fn lookup(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> Desktop {
@@ -128,7 +164,7 @@ pub async fn lookup(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> Desktop 
     let link = claude_desktop_link(target.session_id.trim()).unwrap_or_default();
     let wanted_parent = target.spawned_from.session_id.trim();
     if wanted_parent.is_empty() || wanted_parent == target.session_id.trim() {
-        return Desktop { link, parent_id: String::new() };
+        return Desktop { link, title: target.title, ..Desktop::default() };
     }
 
     if !by_local.contains_key(wanted_parent) {
@@ -158,7 +194,7 @@ pub async fn lookup(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> Desktop 
         .filter(|parent| parent.as_str() != session)
         .cloned()
         .unwrap_or_default();
-    Desktop { link, parent_id }
+    Desktop { link, parent_id, title: target.title }
 }
 
 pub async fn link(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> String {

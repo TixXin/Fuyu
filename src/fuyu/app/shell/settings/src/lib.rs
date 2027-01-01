@@ -38,7 +38,7 @@ mod writes;
 pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
-pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave, PLAIN_PLUGINS};
+pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave, PAGE_PLUGINS, PLAIN_PLUGINS};
 pub use desk::command_edit::{CommandKey, CommandKeys};
 pub use desk::island_edit::{IslandEdit, IslandError, IslandSnapshot};
 pub use desk::island_edit::{IslandAfter, IslandReceipt};
@@ -51,6 +51,7 @@ pub use desk::{NoticeReceipt, NoticeSeconds};
 pub use desk::{PluginSecrets, SecretError};
 pub use desk::plugin_patch::{FreshFacts, PluginEdits, PluginPatchError, PluginSnapshot};
 pub use desk::plugin_switch::{PluginSwitches, SwitchTask};
+pub use desk::preset::{FIRST_PRESET, wear as wear_preset};
 pub use desk::plugin_switch::UninstallTask;
 pub use desk::save_issues::{
     LookField, PluginLocation, SaveChanges, SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest,
@@ -60,6 +61,7 @@ pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
 pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
+pub use desk::save_issues::{TurnAction, TurnBusy, TurnChange, TurnField, TurnReceipt, TurnRequest, TurnValue};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, UpdateDialog, open_fresh, open_update_dialog, quit_prompt, worn_ground};
 pub use mac::MacSettings;
 pub use pages::{
@@ -69,7 +71,7 @@ pub use pages::{
 pub use permissions::{Grants, Tell, Watching};
 pub use phones::{Phone, Phones};
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
-pub use shop::{Going, Good, Hitch, Moved, Picture, PictureTask, Seller, Shop, Stock, good_icon};
+pub use shop::{Going, Good, Hitch, Moved, Picture, PictureTask, Seller, Shop, Stock, WebWindow, good_icon};
 pub use shop::node::{NodeCache, NodeFailure, NodeManager, NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask};
 pub use shop::offer::{OfferedShop, PutError, PutTask, ShopListing, ShopOffer, ShopReader, ShopRow};
 pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source, Standing};

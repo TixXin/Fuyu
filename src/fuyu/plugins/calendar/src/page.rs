@@ -29,19 +29,19 @@ pub fn week_start(written: &str, locale: &str) -> WeekStart {
     }
 }
 
-struct Page<'a> {
-    calendar: &'a Calendar,
-    env: &'a Env,
-    now: i64,
-    today: i64,
-    selected: i64,
-    shown: Vec<Shown>,
-    marks: std::collections::BTreeMap<i64, Special>,
-    shift: i64,
+pub(crate) struct Page<'a> {
+    pub(crate) calendar: &'a Calendar,
+    pub(crate) env: &'a Env,
+    pub(crate) now: i64,
+    pub(crate) today: i64,
+    pub(crate) selected: i64,
+    pub(crate) shown: Vec<Shown>,
+    pub(crate) marks: std::collections::BTreeMap<i64, Special>,
+    pub(crate) shift: i64,
 }
 
 impl Page<'_> {
-    fn t(&self, key: &str) -> String {
+    pub(crate) fn t(&self, key: &str) -> String {
         self.env.t(key).to_owned()
     }
 
@@ -49,7 +49,7 @@ impl Page<'_> {
         day_of(at + self.shift)
     }
 
-    fn on_day(&self, day: i64) -> Vec<&Shown> {
+    pub(crate) fn on_day(&self, day: i64) -> Vec<&Shown> {
         self.shown
             .iter()
             .filter(|shown| {
@@ -61,11 +61,11 @@ impl Page<'_> {
             .collect()
     }
 
-    fn title_of(&self, shown: &Shown) -> String {
+    pub(crate) fn title_of(&self, shown: &Shown) -> String {
         if shown.event.title.is_empty() { self.t("event.untitled") } else { shown.event.title.clone() }
     }
 
-    fn day_name(&self, day: i64) -> String {
+    pub(crate) fn day_name(&self, day: i64) -> String {
         let (_, month, date) = civil_from_days(day);
         let week = self.t(&format!("week.{}", weekday(day)));
         let plain = self.env.tf("day.name", &[("month", &month), ("day", &date), ("week", &week)]);
@@ -102,7 +102,7 @@ impl Page<'_> {
         (!parts.is_empty()).then(|| parts.join(" · "))
     }
 
-    fn when(&self, shown: &Shown) -> String {
+    pub(crate) fn when(&self, shown: &Shown) -> String {
         if shown.event.all_day {
             self.t(if shown.todo { "event.todo" } else { "event.all_day" })
         } else {
@@ -139,7 +139,7 @@ impl Page<'_> {
         row(parts).key(format!("{}:{}:{key}", event.uid, event.start_ms)).into()
     }
 
-    fn empty_day(&self, day: i64) -> String {
+    pub(crate) fn empty_day(&self, day: i64) -> String {
         let window = read_window(self.now, self.calendar.offset(), "");
         let read = (window.from..window.to).contains(&(day * DAY_MS - self.shift + DAY_MS / 2));
         if self.calendar.reading() {
@@ -398,14 +398,11 @@ fn welcome(calendar: &Calendar, env: &Env) -> Node {
     column(nodes).into()
 }
 
-pub fn page(calendar: &Calendar, env: &Env) -> Node {
-    if calendar.ui.managing {
-        return manage::view(calendar, env);
-    }
+pub(crate) fn look<'a>(calendar: &'a Calendar, env: &'a Env) -> Page<'a> {
     let now = env.now_ms() as i64;
     let shift = i64::from(calendar.offset()) * MINUTE_MS;
     let today = day_of(now + shift);
-    let view = Page {
+    Page {
         calendar,
         env,
         now,
@@ -414,7 +411,15 @@ pub fn page(calendar: &Calendar, env: &Env) -> Node {
         marks: calendar.marks(),
         shown: calendar.agenda(env.t("todo.calendar")),
         shift,
-    };
+    }
+}
+
+pub fn page(calendar: &Calendar, env: &Env) -> Node {
+    if calendar.ui.managing {
+        return manage::view(calendar, env);
+    }
+    let view = look(calendar, env);
+    let today = view.today;
     let none = calendar.source_count() == 0;
     let mut nodes: Vec<Node> = if none { vec![welcome(calendar, env)] } else { vec![view.status()] };
     if !none {

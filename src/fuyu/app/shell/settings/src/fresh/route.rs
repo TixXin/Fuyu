@@ -9,6 +9,10 @@ use crate::{
     search::redirect,
 };
 
+mod visit;
+
+pub(super) use visit::Later;
+
 struct Stop {
     page: String,
     key: Option<SharedString>,
@@ -68,7 +72,7 @@ impl FreshSettings {
         self.land(window, cx);
         let is_missing = needs_plugin(&target).is_some_and(|plugin| !self.loaded || !self.known.facts.has_plugin(plugin));
         if is_missing {
-            self.later = Some(target);
+            self.later = Some(Later::Plain(target));
         } else {
             self.turn_to(&target, window, cx);
         }
@@ -100,15 +104,16 @@ impl FreshSettings {
     }
 
     pub(super) fn arrive_at_target(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(target) = self.later.take() else {
-            self.point_wanted(window, cx);
-            return;
+        let target = match self.later.take() {
+            None => return self.point_wanted(window, cx),
+            Some(Later::Checked(visit)) => return self.arrive_checked(*visit, window, cx),
+            Some(Later::Plain(target)) => target,
         };
         if needs_plugin(&target).is_none_or(|plugin| self.known.facts.has_plugin(plugin)) {
             self.turn_to(&target, window, cx);
             self.point_wanted(window, cx);
         } else if !self.known.facts.trouble.is_running || self.plugin_form.kernel.is_none() && self.known.facts.cards.is_empty() {
-            self.later = Some(target);
+            self.later = Some(Later::Plain(target));
         } else {
             self.offer_plugin(needs_plugin(&target).unwrap_or_default(), window, cx);
         }

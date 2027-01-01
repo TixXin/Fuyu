@@ -15,11 +15,11 @@ use objc2_foundation::{NSNotificationCenter, NSOperationQueue, NSPoint, NSProces
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::{
-    front as program_in_front, fullscreen,
+    beneath, front as program_in_front, fullscreen,
     glass::{Glass, reduce_transparency},
     keyboard::Keyboard,
     order,
-    screens::{cursor, from_system, ground, left_button_down, point_from_system, screens},
+    screens::{cursor, from_system, ground, left_button_down, point_from_system, screens, screens_with_ground},
     signals::{Ears, Watch, moved_to},
     space::TopSpace,
     taskbar,
@@ -29,7 +29,7 @@ use crate::{
     rules::{
         focus::{Borrowed, Reason},
         front::FrontApp,
-        fullscreen::Fullscreen,
+        fullscreen::{Fullscreen, SceneSample},
         mac::{Catch, LeftButton, Sight, back_over_its_screen, plan_topmost},
         topmost::Note,
     },
@@ -384,6 +384,12 @@ impl Panel {
         self.0.inner.follow_pointer();
     }
 
+    pub fn sit_over(&self, window: u64) {
+        if self.alive() {
+            beneath::sit_over(&self.0.inner.window, window);
+        }
+    }
+
     pub fn nearby(&self, area: Option<Outline>) {
         self.0.inner.brink.set(area);
         if self.alive() {
@@ -435,6 +441,17 @@ impl Panel {
     #[must_use]
     pub fn front_app(&self, before: Option<FrontApp>) -> Option<FrontApp> {
         if self.alive() { program_in_front::app(self.frame(), before) } else { before }
+    }
+
+    #[must_use]
+    pub fn scene(&self, never: &[String], before: Fullscreen, previous: Option<FrontApp>) -> SceneSample {
+        if !self.alive() {
+            return SceneSample { fullscreen: before, front: previous, front_full: None };
+        }
+        let inner = &self.0.inner;
+        let (screens, ground) = screens_with_ground(inner.marker);
+        let island = from_system(inner.window.frame(), ground);
+        fullscreen::scene(island, &screens, never, before, previous)
     }
 
     pub fn hold_top(&self, rest: bool, _over_top_bar: bool, _at: Duration) -> Option<Note> {

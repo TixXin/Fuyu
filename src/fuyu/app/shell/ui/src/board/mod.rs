@@ -42,7 +42,8 @@ use gpui::{
     Subscription, Window, size,
 };
 
-pub use host::{BoardDeed, BoardHost, Piece, WidgetKind, WidgetSource};
+pub use host::{BoardDeed, BoardHost, HomeSettingsCheck, HomeSettingsVisit, Piece, WidgetKind, WidgetSource};
+pub const EDIT_TOOLS: f32 = TOOLS as f32;
 pub use words::Word;
 
 use crate::host::Standing;
@@ -83,6 +84,7 @@ pub struct Board {
     room: Room,
     is_shown: bool,
     is_editing: bool,
+    is_glance: bool,
     page: usize,
     down: f64,
     rests_until: f64,
@@ -144,6 +146,7 @@ impl Board {
             room: Room::default(),
             is_shown: matches!(mode, Mode::Island { .. }),
             is_editing: false,
+            is_glance: false,
             page: 0,
             down: 0.0,
             rests_until: 0.0,
@@ -219,6 +222,7 @@ impl Board {
             return None;
         }
         self.menu_for = None;
+        self.menu_sources.adding = None;
         *picked = None;
         cx.notify();
         if menu.read(cx).is_open() {
@@ -233,7 +237,9 @@ impl Board {
                 board.picked(id, window, cx);
             }
         }));
-        Some(menu.clone())
+        let menu = menu.clone();
+        self.prepare_adding();
+        Some(menu)
     }
 
     fn dismiss_menu(&mut self, cx: &mut Context<Self>) {
@@ -241,6 +247,7 @@ impl Board {
             return;
         };
         self.menu_for = None;
+        self.menu_sources.adding = None;
         *picked = None;
         if menu.read(cx).is_open() {
             let old = std::mem::replace(menu, cx.new(Menu::new));
@@ -419,13 +426,28 @@ impl Board {
         cx.defer(move |cx| host.told(deed, cx));
     }
 
+    pub fn for_glance(&mut self) {
+        self.is_glance = true;
+    }
+
+    fn stands_still(&self) -> bool {
+        self.is_glance && !self.is_editing
+    }
+
+    pub(super) fn title(&self) -> Word {
+        if self.is_glance { Word::Glance } else { Word::Board }
+    }
+
     fn whole_grid(&self) -> Grid {
-        Grid::of(self.room, &self.layout)
+        let room = if self.is_glance && self.is_editing { self.room.less(TOOLS) } else { self.room };
+        Grid::of(room, &self.layout)
     }
 
     fn below(&self) -> f64 {
         if self.is_editing {
             TOOLS
+        } else if self.is_glance {
+            0.0
         } else if Plan::of(&self.layout, self.whole_grid()).pages() > 1 {
             DOTS
         } else {

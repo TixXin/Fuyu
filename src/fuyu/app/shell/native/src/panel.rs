@@ -6,6 +6,7 @@ use crate::screen::Point;
 pub enum Kind {
     Island,
     Popup,
+    Label,
     Pin,
     Taskbar,
     Desktop,

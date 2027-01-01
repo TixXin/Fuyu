@@ -17,10 +17,7 @@ use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
 use fuyu_view::{Action, Node, Rows};
-use futures::{
-    StreamExt,
-    channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
-};
+use futures::{StreamExt, channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded}};
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
 
 use super::{
@@ -34,8 +31,9 @@ use super::{
 
 pub(super) mod answer;
 mod body;
-mod page_act;
+pub(super) mod page_act;
 mod trail;
+pub(super) mod waiting_rows;
 
 type Keeping = (PathBuf, home::OldLayout);
 type OpenSettings = Box<dyn Fn(super::widget_target::Pick)>;
@@ -46,12 +44,14 @@ pub(super) enum Msg {
     Ready(Arc<Kernel>),
     News(News),
     Told { at: At, source: EntityId, version: u64, event: Event },
+    PageAct(page_act::Input),
     Pressed { at: At, source: EntityId, origin: Option<page_act::Origin>, event: Event },
     BannerBody(body::Input),
+    BannerRows { at: At, list: String, through: u64 },
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     Center { key: Option<SharedString> },
-    TrayCards { plugins: Vec<SharedString> },
+    TrayCards,
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
     Recovery(super::recovery::Reply),
     RetryView(At),
@@ -60,6 +60,9 @@ pub(super) enum Msg {
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
     HomeSaveResult(home::Report),
+    GlancePages(usize),
+    GlanceEdited(bool),
+    ArrangeGlance,
     Level(super::live::Level),
     Editing(bool),
     ToastOpened { plugin: String },
@@ -89,6 +92,7 @@ impl At {
 #[derive(Clone)]
 pub struct Teller {
     inbox: UnboundedSender<Msg>,
+    banner_clock: waiting_rows::Clock,
     pub windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
 }
 
@@ -103,7 +107,7 @@ impl Teller {
     }
 
     pub fn news(&self, news: News) {
-        drop(self.inbox.unbounded_send(Msg::News(news)));
+        drop(self.inbox.unbounded_send(self.banner_clock.message(news)));
     }
 
     pub fn built(&self, plugin: &str, failure: Option<String>) {
@@ -123,6 +127,7 @@ pub struct Bridge {
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
     pub(super) banner_visible: RefCell<Option<At>>,
+    banner_clock: waiting_rows::Clock,
     pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
     pub(super) bodies: RefCell<HashMap<At, Arc<body::Installed>>>,
     pub(super) pending_banners: RefCell<HashMap<At, u64>>,
@@ -136,19 +141,22 @@ pub struct Bridge {
     pub(super) bindings: RefCell<Bindings>,
     pub(super) owners: RefCell<HashMap<At, AnyWindowHandle>>,
     pub(super) popups: RefCell<HashMap<At, Held>>,
+    pub(super) edge_reveals: Rc<app_shell_core::popup::EdgeReveals>,
     pub(super) places: Places,
     pub(super) data: RefCell<Option<PathBuf>>,
     pub(super) chinese: Cell<bool>,
     plain: RefCell<std::collections::BTreeSet<String>>,
+    pub(super) paged: RefCell<std::collections::BTreeSet<String>>,
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
     pub(super) hovered: RefCell<super::hovers::Hovers>,
     pub(super) takes: RefCell<HashMap<At, Takes>>,
     pub(super) dropped: RefCell<HashMap<At, Vec<PathBuf>>>,
-    pub(super) escapes: RefCell<HashMap<At, Action>>,
+    pub(super) escapes: RefCell<super::escape::Escapes>,
     pub(super) escaped: RefCell<HashMap<At, u64>>,
     pub(super) home: RefCell<Option<home::Home>>,
+    pub(super) glance: RefCell<Option<home::glance::Glance>>,
     pub(super) restoration: std::cell::OnceCell<home::Subscribe>,
     pub(super) faces: RefCell<Faces>,
     pub(super) desktop: RefCell<Option<Desk>>,
@@ -158,6 +166,7 @@ pub struct Bridge {
     pub(super) wanted: RefCell<Option<Box<dyn Fn()>>>,
     pub(super) tray_card: RefCell<Option<Entity<TrayCard>>>,
     pub(super) tray_window: Cell<Option<AnyWindowHandle>>,
+    pub(super) tray_contents: RefCell<super::tray_cards::Contents>,
     pub(super) tray_layout: RefCell<PageLayout>,
     pub(super) tray_deed: RefCell<Option<OnTrayDeed>>,
     pub(super) tray_menu: RefCell<Option<OnTrayMenu>>,
@@ -168,7 +177,7 @@ pub struct Bridge {
 impl Bridge {
     pub fn new(chinese: bool) -> (Rc<Self>, Teller) {
         let (inbox, messages) = unbounded();
-        let teller = Teller { inbox: inbox.clone(), windows: Arc::default() };
+        let teller = Teller { inbox: inbox.clone(), windows: Arc::default(), banner_clock: Default::default() };
         let bridge = Rc::new_cyclic(|me| Self {
             kernel: RefCell::default(),
             inbox,
@@ -180,6 +189,7 @@ impl Bridge {
             replacing: RefCell::default(),
             read: RefCell::default(),
             banner_visible: RefCell::default(),
+            banner_clock: teller.banner_clock.clone(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
             bodies: RefCell::default(),
@@ -194,10 +204,12 @@ impl Bridge {
             bindings: RefCell::default(),
             owners: RefCell::default(),
             popups: RefCell::default(),
+            edge_reveals: Rc::default(),
             places: Places::default(),
             data: RefCell::default(),
             chinese: Cell::new(chinese),
             plain: RefCell::default(),
+            paged: RefCell::default(),
             held: RefCell::default(),
             widest: RefCell::default(),
             lined: RefCell::default(),
@@ -207,6 +219,7 @@ impl Bridge {
             escapes: RefCell::default(),
             escaped: RefCell::default(),
             home: RefCell::default(),
+            glance: RefCell::default(),
             restoration: Default::default(),
             faces: RefCell::default(),
             desktop: RefCell::default(),
@@ -216,6 +229,7 @@ impl Bridge {
             wanted: RefCell::default(),
             tray_card: RefCell::default(),
             tray_window: Cell::default(),
+            tray_contents: RefCell::default(),
             tray_layout: RefCell::default(),
             tray_deed: RefCell::default(),
             tray_menu: RefCell::default(),
@@ -353,6 +367,10 @@ impl Bridge {
                     if let Some(bridge) = host.upgrade() { bridge.tell_body(&told, source, event); }
                     return;
                 }
+                if page_act::handles(&told, &event) {
+                    if let Some(bridge) = host.upgrade() { bridge.tell_page_action(&told, source, event); }
+                    return;
+                }
                 if page_act::guarded(&told, &event) {
                     let Some(bridge) = host.upgrade() else { return };
                     let origin = bridge.press_origin(&told, source);
@@ -368,7 +386,7 @@ impl Bridge {
                     _ => 0,
                 };
                 drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
-            }).svgs(assets).pictures(pictures).keeps(keeper).shared_place(is_shared).calm(is_shared || at.surface.point == Point::Widget).plain(is_plain);
+            }).svgs(assets).pictures(pictures).keeps(keeper).edgeless(at.surface.point == Point::IslandPage).shared_place(is_shared).calm(is_shared || at.surface.point == Point::Widget).plain(is_plain);
             if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
         })
     }
@@ -460,6 +478,22 @@ impl Bridge {
 }
 
 impl Host for Bridge {
+    fn glance_page(&self, page: usize, _: Size<f32>, _: &mut Window, cx: &mut App) -> AnyElement {
+        self.glance_view(page, cx)
+    }
+
+    fn glance_seen(&self, page: Option<usize>, cx: &mut App) {
+        self.glance_shown(page, cx);
+    }
+
+    fn glance_fits(&self, room: Size<f32>, cx: &mut App) {
+        self.glance_resized(room, cx);
+    }
+
+    fn arrange_glance(&self, _: &mut App) {
+        Self::arrange_glance(self);
+    }
+
     fn utc_offset_minutes(&self) -> i32 {
         jiff::ZonedDateTime::now().offset().seconds() / 60
     }
@@ -468,6 +502,9 @@ impl Host for Bridge {
         if page.key == home::HOME {
             return self.home_page(size, cx);
         }
+        if page.key == home::glance::GLANCE {
+            return self.glance_editor(size, cx);
+        }
         let at = At::of(Point::IslandPage, &page.key);
         if let Some(at) = &at {
             self.bind_window(at, window.window_handle(), cx);
@@ -475,15 +512,18 @@ impl Host for Bridge {
                 self.measured(at, (f32::from(size.width) as u32, f32::from(size.height) as u32), cx);
             }
         }
+        self.fit_page(at.as_ref(), size.height, cx);
         self.page_body(at.as_ref(), size, cx)
     }
 
     fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
         let element = Host::page(self, page, size, window, cx);
-        let filled = page.key == home::HOME
+        let filled = page.key == home::HOME || page.key == home::glance::GLANCE
             || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.holds_body(&at, cx));
         (element, filled)
     }
+
+    fn page_foot(&self, page: &PageEntry, window: &mut Window, cx: &mut App) -> Option<AnyElement> { self.lifted_foot(page, window, cx) }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.preview(page, size, window, cx)
@@ -515,16 +555,7 @@ impl Host for Bridge {
     }
 
     fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
-        let at = visible.map(|(plugin, id)| At::new(plugin, Point::Banner, id));
-        if *self.banner_visible.borrow() == at {
-            return;
-        }
-        if let Some(before) = self.banner_visible.replace(at.clone()) {
-            self.unbind(&before, cx);
-        }
-        if let Some(at) = at && let Some(view) = self.element(&at) {
-            self.bind(&at, &view, cx);
-        }
+        self.show_banner(visible, cx);
     }
 
     fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {
@@ -613,11 +644,7 @@ impl Host for Bridge {
     }
 
     fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
-        if page.as_ref() == home::HOME && let Some(board) = self.board() && board.read(cx).is_editing() {
-            board.update(cx, |board, cx| board.edit(false, cx));
-            return true;
-        }
-        At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
+        self.stops_editing(page, cx) || self.capture_page_escape(page).is_some_and(|press| press())
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {

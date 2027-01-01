@@ -242,6 +242,7 @@ impl Walk {
         self.all(&row.meta, depth + 1, true)?;
         self.maybe(row.extra.as_deref(), depth + 1, true)?;
         self.all(&row.trail, depth + 1, true)?;
+        self.all(&row.below, depth + 1, true)?;
         row.buttons.iter().try_for_each(|button| self.button(button))?;
         row.menu.as_deref().map_or(Ok(()), menu)?;
         self.all(&row.children, depth + 1, true)

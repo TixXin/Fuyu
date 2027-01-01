@@ -49,7 +49,7 @@ fn mode(value: &Value) -> bool {
 
 impl Fields {
     pub(super) fn legacy(original: &Notices) -> Self {
-        Self { data: json!(original), origin: Origin::Legacy, bad: Vec::new() }
+        Self { data: json!(original.clone().stored()), origin: Origin::Legacy, bad: Vec::new() }
     }
 
     pub(super) fn exact(&self) -> bool {
@@ -87,7 +87,9 @@ impl Fields {
                 continue;
             }
             put(&mut self.data, &path, json!({}));
-            self.field(route, &["routes", key, "mode"], |v| v.is_null() || mode(v));
+            for name in ["mode", "form"] {
+                self.field(route, &["routes", key, name], |v| v.is_null() || mode(v));
+            }
             for flag in ["glow", "tint", "flash"] {
                 self.field(route, &["routes", key, flag], Value::is_boolean);
             }
@@ -127,8 +129,9 @@ impl Fields {
                 return fields;
             }
             fields.field(raw, &["mode"], mode);
+            fields.field(raw, &["form"], |v| v.is_null() || mode(v));
             fields.field(raw, &["panel_seconds"], |v| u8::deserialize(v).is_ok());
-            for flag in ["paused", "quiet_button", "pulse"] {
+            for flag in ["paused", "quiet_button", "pulse", "waits", "missed", "merges", "brief", "tide", "edge"] {
                 fields.field(raw, &[flag], Value::is_boolean);
             }
             fields.routes(raw);
@@ -163,7 +166,12 @@ impl Fields {
     }
 
     pub(super) fn mode(&self) -> NoticeValue<Mode> {
-        self.global("mode", Notices::default().mode)
+        let form = self.get(&["form"]).ok().flatten().and_then(|form| Mode::deserialize(form).ok());
+        match self.global("mode", Notices::default().mode) {
+            NoticeValue::Stored(mode) => NoticeValue::Stored(mode.joined(form)),
+            NoticeValue::Defaulted(mode) if mode.joined(form) != mode => NoticeValue::Stored(mode.joined(form)),
+            value => value,
+        }
     }
 
     pub(super) fn panel_seconds(&self) -> NoticeSeconds {

@@ -9,7 +9,7 @@ use gpui::{
     Subscription, WeakEntity, Window,
 };
 
-use super::{Face, Island, more::Rows, notices::{PauseFrame, QUIET}};
+use super::{Face, Island, now, more::Rows, notices::{PauseFrame, QUIET}};
 use crate::{TrailEntry, TrailId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -192,10 +192,14 @@ impl Island {
             }
             trail.push(entry);
         }
-        self.trail = trail;
+        let borrows = self.offer_trail(trail, now(cx));
         self.trail_bindings = Some(Bindings { routes: Rc::new(routes), pause: None });
         self.quiet_button(cx);
         self.recheck_trail();
+        if borrows {
+            self.turn_lines(cx);
+            self.refresh_waits(cx);
+        }
         cx.notify();
     }
 
@@ -264,6 +268,7 @@ impl Island {
             _ => matches!(self.face, Face::Bar | Face::Peek)
                 && self.wanted_face() == self.face
                 && !self.flashing()
+                && !self.covers_bar()
                 && self.shows_column() == matches!(slot, Slot::Column(_)),
         }
     }

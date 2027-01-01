@@ -1,6 +1,6 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use fuyu_api::{Failure, Inbound, SettingsQuery, UserAct, view};
+use fuyu_api::{Failure, Inbound, UserAct, view};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
@@ -193,44 +193,18 @@ impl Unit {
                 return;
             }
         }
-        if let Question::SettingsOptions { package, query } = &ask.question {
+        if let Question::SettingsOptions(request) = &ask.question {
             if ask.reply.is_closed() {
                 return;
             }
-            if self.closing || !self.package.as_ref().is_some_and(|now| Arc::ptr_eq(now, package)) {
-                let _ = ask.reply.send(Err(not_ready(&self.id, "is not available")));
+            if let Err(failure) = self.admit_committed_options(request) {
+                let _ = ask.reply.send(Err(failure));
                 return;
             }
-            if query.values.iter().any(|(k, v)| self.settings.get(k) != Some(v)) {
-                let _ = ask.reply.send(Err(Failure::new(Failure::CANCELLED, "settings changed")));
-                return;
-            }
-            self.cancel_options(|old| old.key == query.key);
         }
         match self.refusal() {
             Some(failure) => drop(ask.reply.send(Err(failure))),
             None => self.queue.push_back(Queued::Ask(ask)),
-        }
-    }
-
-    pub(super) fn cancel_options(&mut self, stale: impl Fn(&SettingsQuery) -> bool) {
-        let cancelled = || Failure::new(Failure::CANCELLED, "settings query superseded");
-        for queued in std::mem::take(&mut self.queue) {
-            if matches!(&queued, Queued::Ask(Ask { question: Question::SettingsOptions { query, .. }, .. }) if stale(query)) {
-                queued.refuse(&cancelled());
-            } else {
-                self.queue.push_back(queued);
-            }
-        }
-        let sent: Vec<_> = self.waiting.iter().filter_map(|(&id, waiting)| match waiting {
-            Waiting::Ask { options: Some(query), .. } if stale(query) => Some(id),
-            _ => None,
-        }).collect();
-        for id in sent {
-            if let Some(Waiting::Ask { reply, .. }) = self.waiting.remove(&id) {
-                let _ = reply.send(Err(cancelled()));
-                self.say(&Inbound::Cancel { id });
-            }
         }
     }
 
@@ -347,9 +321,10 @@ impl Unit {
         let open = self.open();
         let by_user = self.for_the_user();
         let mut texts: Vec<String> = Vec::new();
-        let mut expiries = Vec::new();
-        let mut actions = Vec::new();
-        let mut bodies = Vec::new();
+        let (mut expiries, mut notices) = (Vec::new(), Vec::new());
+        let (mut actions, mut bodies, mut pages) = (Vec::new(), Vec::new(), Vec::new());
+        let mut escapes = Vec::new();
+        let mut options = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
         if open && std::mem::take(&mut self.news) {
@@ -358,12 +333,13 @@ impl Unit {
         let mut kept = std::collections::VecDeque::new();
         let isolated = turn.events.first().is_some_and(|receipt| receipt.retry);
         while let Some(queued) = self.queue.pop_front() {
+            if matches!(&queued, Queued::BannerNotice(n) if !self.owns_banner_notice(n)) { continue; }
             if isolated || texts.len() >= MESSAGES || size >= BATCH {
                 kept.push_back(queued);
                 break;
             }
             if !open && matches!(queued, Queued::LineExpired(_)) { continue; }
-            if !open && !matches!(queued, Queued::Raw(_)) {
+            if !open && !matches!(queued, Queued::Raw(_) | Queued::BannerNotice(_)) {
                 kept.push_back(queued);
                 continue;
             }
@@ -396,7 +372,9 @@ impl Unit {
                     if hover && !self.taking_hover() {
                         continue;
                     }
-                    let seq = self.number();
+                    let page = origin.as_ref().is_some_and(ActOrigin::is_page);
+                    let escape = origin.as_ref().is_some_and(ActOrigin::is_escape);
+                    let seq = if page || escape { self.next + 1 } else { self.number() };
                     let bound = match origin {
                         Some(mut origin) => {
                             origin.pressed.get_or_insert_with(Instant::now);
@@ -421,15 +399,25 @@ impl Unit {
                             kept.push_back(Queued::User(surface, act, Press::Other(seal), Some(origin)));
                             break;
                         }
-                        if trail_or_settings || hover {
-                            self.user_at = self.user_at.max(origin.pressed);
-                            self.unopened = false;
+                        if escape {
+                            let Inbound::Act { surface, .. } = message else { unreachable!() };
+                            self.next = seq;
+                            escapes.push((texts.len(), seq, surface, origin));
+                        } else if page {
+                            let Inbound::Act { surface, .. } = message else { unreachable!() };
+                            self.next = seq;
+                            pages.push((texts.len(), seq, surface, origin, seal));
+                        } else {
+                            if trail_or_settings || hover {
+                                self.user_at = self.user_at.max(origin.pressed);
+                                self.unopened = false;
+                            }
+                            self.causes.remember(seq, Cause {
+                                by_user: origin.pressed,
+                                window: origin.native_window(),
+                                ..Cause::by_a_press(seal)
+                            });
                         }
-                        self.causes.remember(seq, Cause {
-                            by_user: origin.pressed,
-                            window: origin.window,
-                            ..Cause::by_a_press(seal)
-                        });
                     }
                     (text, None, None)
                 }
@@ -455,9 +443,14 @@ impl Unit {
             }
             if let Some((_, Queued::LineExpired(expiry))) = request {
                 expiries.push((texts.len(), expiry));
+            } else if let Some((_, Queued::BannerNotice(notice))) = request {
+                notices.push((texts.len(), notice));
             } else if let Some((id, Queued::Ask(ask @ Ask { question: Question::SettingsAction(_), .. }))) = request {
                 self.next = id;
                 actions.push((texts.len(), id, ask));
+            } else if let Some((id, Queued::Ask(ask @ Ask { question: Question::SettingsOptions(_), .. }))) = request {
+                self.next = id;
+                options.push((texts.len(), id, ask));
             } else if let Some((id, request)) = request {
                 if let Err(failure) = self.prepare_intent(&request) {
                     request.refuse(&failure);
@@ -476,18 +469,18 @@ impl Unit {
         if open && !by_user { self.count_wake(); }
         let (views, removed) = self.commit_settings_actions(&mut texts, actions);
         let bodies_removed = self.commit_bodies(&mut texts, bodies);
-        self.recheck_lines(&mut texts, expiries);
-        if removed || bodies_removed { texts.retain(|text| !text.is_empty()); }
-        if texts.is_empty() { return; }
-        self.turn = Some(turn);
-        let messages = texts.len() as u32;
-        let mut batch = String::with_capacity(texts.iter().map(|text| text.len() + 1).sum::<usize>() + 1);
-        for text in texts {
-            batch.push(if batch.is_empty() { '[' } else { ',' });
-            batch.push_str(&text);
+        let pages_removed = self.commit_pages(&mut texts, pages);
+        let notices_removed = self.recheck_banner_notices(&mut texts, notices);
+        let escapes_removed = self.commit_escapes(&mut texts, escapes);
+        if options.is_empty() {
+            self.recheck_lines(&mut texts, expiries);
+            if removed || bodies_removed || pages_removed || notices_removed || escapes_removed { texts.retain(|text| !text.is_empty()); }
+        } else {
+            for (index, expiry) in expiries {
+                if !self.owns_line(&expiry) { texts[index].clear(); }
+            }
         }
-        batch.push(']');
-        copy.turn(messages, batch.into_bytes());
+        self.deliver_batch(copy, turn, texts, options);
         self.open_settings_actions(views);
     }
 
@@ -569,7 +562,7 @@ impl Unit {
             Queued::Ask(ask) => {
                 let options = match ask.question {
                     Question::Command { cause, .. } => { self.causes.remember(id, cause); None }
-                    Question::SettingsOptions { query, .. } => Some(query),
+                    Question::SettingsOptions(request) => Some(request),
                     _ => None,
                 };
                 Waiting::Ask { ticket: ask.ticket, reply: ask.reply, options }
@@ -585,6 +578,7 @@ impl Queued {
         let message = match self {
             Self::LineExpired(expiry) if unit.owns_line(expiry) => expiry.message(),
             Self::LineExpired(_) => return Ok(None),
+            Self::BannerNotice(notice) => notice.message(),
             Self::Call(incoming) => {
                 if incoming.reply.is_closed() {
                     return Ok(None);
@@ -621,12 +615,7 @@ impl Queued {
                         id, surface, list, from, to,
                     },
                     Question::SettingsAction(action) => action.encode(id, unit, ask)?,
-                    Question::SettingsOptions { package, query } => {
-                        if !active.is_some_and(|now| Arc::ptr_eq(now, &package)) {
-                            return Err(Failure::new(Failure::PEER_GONE, "the plugin was replaced"));
-                        }
-                        Inbound::settings_options(id, &query)?
-                    }
+                    Question::SettingsOptions(request) => request.encode(id, unit)?,
                     Question::Command { command, input, .. } => Inbound::Command { id, command, input },
                 }
             }

@@ -3,6 +3,8 @@ use gpui::SharedString;
 
 words! {
     Board: "首页组件", "Home widgets";
+    Glance: "浮笺组件", "Glance widgets";
+    GlanceHint: "加上几个，指着岛就能翻到", "Add a few to flip to them when you point at the island";
     Edit: "调整布局", "Edit layout";
     Done: "完成", "Done";
     FinishEditing: "完成调整", "Finish editing layout";

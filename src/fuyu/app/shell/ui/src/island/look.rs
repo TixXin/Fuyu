@@ -16,7 +16,7 @@ use crate::{
     drag::hand,
     host::{Notice, PageEntry},
     outline::{behind, ground, outline},
-    panel::{Panel, SIDE},
+    panel::Panel,
     words::Word,
 };
 
@@ -39,7 +39,7 @@ impl Island {
             more: self.desk.banners().more(),
             width,
             inside_panel,
-            notch: self.lines.notch().filter(|_| !inside_panel),
+            notch: self.card_notch(inside_panel),
             scroll: &self.shown.scroll,
             has_more: self.shown.has_more,
             is_read: self.shown.is_read(),
@@ -55,14 +55,12 @@ impl Island {
             .notice()
             .filter(|_| self.desk.banners().shown().is_some());
         let order = self.book().header();
-        let panel = Panel {
+        let mut panel = Panel {
             width: size.width as f32,
             height: size.height as f32,
             pages: order.iter().filter_map(|key| self.entry(key)).collect(),
             active: self.active_entry(),
-            card: notice.as_ref().map(|notice| {
-                self.card(notice, size.width as f32 - 2.0 * SIDE * self.picture_share(), true)
-            }),
+            card: None,
             headers: self.draw_headers(window, cx),
             beside: self.beside(),
             near: self.near_arrow(),
@@ -80,6 +78,9 @@ impl Island {
             update_cue: self.update_cue(),
             glass: self.panel_material() == Material::Liquid,
         };
+        let rem = window.rem_size() * panel.scale;
+        let room = panel.width - 2.0 * panel.inset(&theme, rem);
+        panel.card = notice.as_ref().map(|notice| self.card(notice, room, true));
         let glass = panel.glass;
         let (drawn, body) = panel.draw(self.host.as_ref(), &theme, window, cx);
         (scope(theme, drawn).glass(glass).into_any_element(), body)
@@ -149,7 +150,8 @@ impl Island {
         let measured = if self.desk.banners().shown().is_some_and(|banner| self.previews(banner)) {
             self.lines.measured(&theme, window, cx)
         } else {
-            space_measured.or_else(|| self.lines.measured(&theme, window, cx))
+            let own = self.lines.measured(&theme, window, cx).filter(|_| !self.settings.closed.is_fixed());
+            space_measured.or(own)
         };
         let line = measured.as_ref().map(|(measure, natural)| LineSize {
             measure,
@@ -167,6 +169,8 @@ impl Island {
         self.plan.width *= scale;
         self.plan.line *= scale;
         self.bare_width = plans.bare_width * scale;
+        self.closed.widths = plans.widths;
+        self.step_turning(cx);
         if self.flashing() {
             let notch = self.lines.notch().map_or(0.0, |notch| notch.width);
             let width = (notch + WIDTH * scale).min((self.room.width - 32.0).max(0.0));
@@ -177,6 +181,7 @@ impl Island {
         let width = WIDTH.max(self.bare_width) as f32;
         let standalone = self.wanted_face() == Face::Card || self.big == Face::Card;
         let notice = standalone.then(|| self.notice()).flatten();
+        self.settle_card_place(notice.as_ref());
         let more = notice.is_none().then(|| self.prepare_more(window, cx)).flatten();
         let (card, card_height) = if let Some(notice) = notice {
             let card = self.card(&notice, width, false);
@@ -240,11 +245,14 @@ impl Render for Island {
             return self.draw_hidden(window, cx);
         }
         if self.picture.is_none() {
+            self.check_file_window(window, cx);
             self.watch_window_edge(window, cx);
         }
         self.turn_to_card(window, cx);
+        self.observe_card_input(window, cx);
         let theme = Self::theme(cx);
         let (frame, card, more) = self.frame(window, cx);
+        self.report_glance(cx);
         let (_, opacity) = self.see_through(window, cx);
         let shape = self.place_outline(frame, more.as_ref(), window);
         let (seen, under) = self.glaze(shape, frame.expanded, opacity, window, cx);
@@ -271,9 +279,14 @@ impl Render for Island {
                 let inside = dressed(&theme, scaled(self.settings.collapsed_scale, inside));
                 return layer(self.plan.width as f32, frame.collapsed, inside);
             }
+            if let Some(inside) = self.draw_cover(&theme, cx) {
+                let inside = dressed(&theme, scaled(self.settings.collapsed_scale, inside));
+                return layer(self.plan.width as f32, frame.collapsed, inside);
+            }
             if self.shows_column() {
                 let column = self.draw_column(&theme, cx);
                 let column = self.with_lock(column, &theme, cx);
+                let column = self.with_mark(column, &theme);
                 let inside = dressed(&theme, scaled(self.settings.collapsed_scale, column));
                 return layer(self.bar_size().0 as f32, frame.collapsed, inside);
             }
@@ -284,8 +297,10 @@ impl Render for Island {
             let space_line = space_line.filter(|_| !self.desk.banners().shown().is_some_and(|banner| self.previews(banner)));
             let show_line = self.face != Face::Peek || self.lines.notch().is_none();
             let middle = self.plan.held.and_then(|_| self.draw_center(window, cx));
+            let turn = self.turned_item(&theme, cx).into();
             let bar = Bar {
                 middle,
+                turn,
                 trail: &self.trail,
                 plan: &self.plan,
                 settings: &self.settings,
@@ -299,6 +314,7 @@ impl Render for Island {
                 routes: self.trail_routes(),
             };
             let drawn = bar.draw(&theme, cx);
+            let drawn = self.with_mark(drawn, &theme);
             let drawn = self.with_update_badge(drawn, &theme, cx);
             let drawn = self.with_lock(drawn, &theme, cx);
             let inside = dressed(&theme, scaled(self.settings.collapsed_scale, drawn));
@@ -309,7 +325,7 @@ impl Render for Island {
         let expanded = (frame.expanded > 0.0)
             .then(|| match self.big {
                 Face::Peek => {
-                    let (inside, cards) = self.draw_peek(&open_theme, cx);
+                    let (inside, cards) = self.draw_peek(&open_theme, window, cx);
                     let width = cards.width;
                     drawer = Some(cards);
                     Some(layer(width, frame.expanded, dressed(&open_theme, inside)))
@@ -407,6 +423,11 @@ impl Render for Island {
             .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
         let color = seen.stops(color, self.put.stage().attached_edge == Some(Edge::Bottom));
+        let drops = self.draw_drops(&closed_theme, shape, &color, window, cx);
+        let tags = self.draw_tags(&closed_theme, shape, cx);
+        let jelly = self.draw_jelly(&closed_theme, shape, cx);
+        let ripple = self.draw_ripple(&closed_theme, shape, cx);
+        let tide = self.draw_tide(&closed_theme, shape, cx);
         let guides = self.size_guides(&theme, shape).or_else(|| self.bar_guides(&theme, shape, window, cx));
         let island = div()
             .absolute()
@@ -485,7 +506,6 @@ impl Render for Island {
                         island.finish_peek_press(window, cx);
                     });
                 }
-                island.files_let_go(window, cx);
                 island.pressing(false, window, cx);
             }))
             .on_modifiers_changed(cx.listener(|island, event, window, cx| {
@@ -506,12 +526,10 @@ impl Render for Island {
             .on_key_down(cx.listener(move |island, event, window, cx| keys.dispatch(island, event, window, cx)))
             .on_drag_move(cx.listener(
                 |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {
-                    if !island.is_hidden() {
-                        island.files_moved(spot(&moved.event), window, cx);
-                    }
+                    let payload = std::ptr::from_ref(moved.drag(cx));
+                    island.files_moved(spot(&moved.event), payload, window, cx);
                 },
             ))
-            .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
                 if island.is_hidden() {
                     return;
@@ -523,11 +541,17 @@ impl Render for Island {
                     island.pointer_seen(Some(spot(event)), window, cx);
                 }
             }))
+            .child(Self::file_events(cx))
             .child(hand(cx))
+            .children(jelly)
+            .children(drops)
+            .children(ripple)
             .children(under)
             .child(ground(shape, color))
+            .children(tide)
             .child(island)
             .children(guides)
+            .children(tags)
             .into_any_element()
     }
 }

@@ -1,8 +1,26 @@
 use std::{collections::{BTreeSet, HashMap, HashSet}, ops::Range};
 
-use gpui::SharedString;
+use gpui::{Context, SharedString};
 
-use super::{Group, ListDone, Row};
+use super::{Group, List, ListDone, Row};
+
+impl List {
+    pub fn put_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
+        if self.fed.as_ref().is_some_and(|fed| fed.waiting) {
+            return;
+        }
+        self.tail.received(from, rows.len());
+        if !self.hold_rows(from, &rows, cx) {
+            self.take_rows(from, rows, cx);
+        }
+    }
+
+    pub fn rows_failed(&mut self, from: usize, cx: &mut Context<Self>) {
+        self.tail.failed(from);
+        self.held.failed(from);
+        self.finish_picks(cx);
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Item {

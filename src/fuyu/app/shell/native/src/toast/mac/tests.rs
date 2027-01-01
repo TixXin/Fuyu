@@ -2,16 +2,17 @@ use std::cell::RefCell;
 
 use super::*;
 
-fn toast(tag: &str) -> PreparedToast {
+pub(super) fn toast(tag: &str) -> PreparedToast {
     PreparedToast { tag: tag.to_owned(), title: tag.to_owned(), body: String::new(), buttons: Vec::new(), silent: true, passive: false, turn: 0 }
 }
 
-fn waiting(tags: &[&str]) -> (Arc<Shared>, mpsc::Receiver<BackendEvent>) {
+pub(super) fn waiting(tags: &[&str]) -> (Arc<Shared>, mpsc::Receiver<BackendEvent>) {
     let (tx, told) = mpsc::channel();
     let tx = Mutex::new(tx);
     let shared = Shared {
         pending: Mutex::new(PendingAuth::Asking(Waiting { queue: tags.iter().map(|tag| toast(tag)).collect(), going: None })),
         categories: Mutex::new(HashSet::new()),
+        presses: PressSource::new(),
         emit: Arc::new(move |event| lock(&tx).send(event).unwrap()),
     };
     (Arc::new(shared), told)

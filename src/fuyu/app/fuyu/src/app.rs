@@ -64,7 +64,6 @@ mod slips;
 mod tray;
 #[path = "plugins/widget_target/host.rs"]
 mod widget_settings;
-
 use leaving::{goodbye, say_goodbye};
 
 const SAYS_WHO: Duration = Duration::from_secs(8);
@@ -98,6 +97,7 @@ pub enum Event {
     Notices,
     Look,
     PlainPlugins,
+    PagePlugins,
     Language,
     #[cfg(target_os = "macos")]
     Mac,
@@ -124,11 +124,13 @@ pub enum Event {
     Overview,
     FreshSettings,
     PageOrder,
+    ArrangeGlance,
     Trouble,
     Reopen(Reopen),
     CardKey(app_shell_ui::CardKeyTarget, Instant),
     IslandKey(String),
     Popup { plugin: String, id: String },
+    GesturePopup { plugin: String, target: app_kernel::OpenTarget },
     Leave { plugin: String, by_user: bool, answer: oneshot::Sender<bool> },
     Drag { files: Vec<std::path::PathBuf>, answer: oneshot::Sender<fuyu_system_input::drag::DragOutcome> },
     Work(Box<dyn FnOnce() + Send>),
@@ -454,14 +456,14 @@ impl Front {
             Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, request, cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
-            Event::PageOrder => cx.update(|cx| self.settings.show(Target::Field {
-                page: "panel", plugin: None, key: "island/layout.pages".into(),
-            }, cx)),
+            Event::ArrangeGlance => self.plugins.arrange_glance(),
+            Event::PageOrder => cx.update(|cx| self.settings.show(Target::page_order(), cx)),
             Event::CardKey(target, pressed_at) => {
                 drop(self.island().update(cx, |island, window, cx| island.press_card_hit(&target, pressed_at, window, cx)));
             }
             Event::IslandKey(command) => self.island_key(&command, cx),
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
+            Event::GesturePopup { plugin, target } => cx.update(|cx| self.plugins.gesture_popup(&plugin, target, cx)),
             Event::Drag { files, answer } => cx.update(|cx| carry_out(files, answer, cx)),
             Event::Leave { plugin, by_user, answer } => {
                 let island = |cx: &mut App| {
@@ -479,6 +481,7 @@ impl Front {
                 self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
             }
             Event::PlainPlugins => cx.update(|cx| self.plugins.set_plain(self.tastes.plain_plugins(), cx)),
+            Event::PagePlugins => cx.update(|cx| self.plugins.set_paged(self.tastes.page_plugins(), cx)),
             Event::WindowGone | Event::Reopen(_) => {}
             Event::Work(work) => work(),
         }
@@ -599,7 +602,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
     beside::windows(&bridge, &tastes);
-    cx.update(|cx| bridge.set_plain(tastes.plain_plugins(), cx));
+    beside::picks(&bridge, &tastes, cx);
     let reload_wings = settings.clone();
     let wing_saves = beside::wings(&bridge, &tastes, events.clone(), move |cx| reload_wings.reload(cx), cx);
     let last_page = tastes.last_page();

@@ -354,6 +354,7 @@ impl Auditor {
             self.audit_node(&format!("{where_} 附加块"), n);
         }
         self.audit_nodes(&where_, "右侧", &row.trail);
+        self.audit_nodes(&where_, "右侧第二行", &row.below);
         for (i, b) in row.buttons.iter().enumerate() {
             self.audit_button(&format!("{where_} 悬停按钮#{i}"), b);
         }

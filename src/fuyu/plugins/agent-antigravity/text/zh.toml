@@ -29,6 +29,3 @@ skipped = "没打扰"
 low = "AI：低风险"
 noAi = "AI 没答，未拦"
 unanswered = "没人处理，已拒绝"
-
-[sessions]
-context = "上下文 {percent}%"

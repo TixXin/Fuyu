@@ -1,16 +1,17 @@
 use fuyu_contracts_ai::translation::Show;
 use fuyu_contracts_ai::translator::MAX_CHARS;
 use fuyu_plugin::Cx;
-use fuyu_plugin::view::{Action, IconSource, Level, Line, Span, Tone};
+use fuyu_plugin::view::{Action, Banner, IconSource, Level, Line, Span, Tone};
 use fuyu_system_desktop::apps::AppsV1;
 use fuyu_system_input::selection::Selection;
 
 use crate::draft::halt;
 use crate::intake::Found;
-use crate::{Act, Answer, PEEK, Running, Translation, Trouble};
+use crate::{Act, Answer, PEEK, POINTER, RESULT, Running, Translation, Trouble};
 
 pub const SHOWN_MS: u64 = 8_000;
 const MAX_LINE: usize = 64;
+const MAX_NOTE: usize = 160;
 
 #[derive(Default)]
 pub struct Peek {
@@ -46,7 +47,7 @@ impl Translation {
     pub(crate) fn begin(&mut self, from_screen: bool, cx: &mut Cx<Act>) {
         halt(&mut self.peek.running);
         if self.peek.shown {
-            cx.remove_line(PEEK);
+            Self::hide(cx);
         }
         self.peek = Peek { from_screen, ..Peek::default() };
     }
@@ -131,8 +132,12 @@ impl Translation {
 
     fn finish(&mut self, translated: String, cx: &mut Cx<Act>) {
         let line = Line::new().with_spans(vec![Span::new(one_line(&translated, MAX_LINE))]).with_level(Level::Active);
+        let note = Self::by_pointer(cx).then(|| one_line(&translated, MAX_NOTE));
         self.peek.output = translated;
-        self.show(line, cx);
+        match note {
+            Some(note) => self.note(note, Tone::Accent, cx),
+            None => self.show(line, cx),
+        }
     }
 
     pub(crate) fn show_for_others(&mut self, show: Show, cx: &mut Cx<Act>) {
@@ -151,6 +156,9 @@ impl Translation {
             Trouble::Text("off") if self.peek.from_screen => cx.t("say.offForScreen").to_owned(),
             trouble => trouble.say(cx),
         };
+        if Self::by_pointer(cx) {
+            return self.note(said, Tone::Warn, cx);
+        }
         let line = Line::new()
             .with_spans(vec![Span::new(one_line(&said, MAX_LINE)).tone(Tone::Warn)])
             .with_level(Level::Urgent);
@@ -173,7 +181,30 @@ impl Translation {
             self.load(source, output, cx);
         }
         if std::mem::take(&mut self.peek.shown) {
-            cx.remove_line(PEEK);
+            Self::hide(cx);
         }
+    }
+
+    fn hide(cx: &mut Cx<Act>) {
+        cx.remove_line(PEEK);
+        cx.hide_banner(RESULT);
+    }
+
+    fn note(&mut self, words: String, tone: Tone, cx: &mut Cx<Act>) {
+        let mut banner = Banner::new()
+            .with_title(words)
+            .with_icon(Some(IconSource::Name("languages".to_owned())))
+            .with_tone(tone)
+            .with_ttl_ms(SHOWN_MS)
+            .with_near_pointer(true);
+        if self.peek.has_text() {
+            banner.on = Action::of(&Act::Take);
+        }
+        self.peek.shown = true;
+        cx.banner(RESULT, &banner);
+    }
+
+    fn by_pointer(cx: &Cx<Act>) -> bool {
+        cx.setting::<String>("resultIn") == POINTER
     }
 }

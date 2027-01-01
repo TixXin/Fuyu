@@ -237,6 +237,26 @@ pub enum SizeChange {
 pub trait Host {
     fn visit_ended(&self) {}
 
+    fn input_idle_ms(&self) -> Option<f64> {
+        None
+    }
+
+    fn is_screen_locked(&self) -> bool {
+        false
+    }
+
+    fn go_to_window(&self, _id: u64, _cx: &mut App) {}
+
+    fn glance_page(&self, _page: usize, _room: Size<f32>, _window: &mut Window, _cx: &mut App) -> AnyElement {
+        div().into_any_element()
+    }
+
+    fn glance_seen(&self, _page: Option<usize>, _cx: &mut App) {}
+
+    fn glance_fits(&self, _room: Size<f32>, _cx: &mut App) {}
+
+    fn arrange_glance(&self, _cx: &mut App) {}
+
     fn resized(&self, _change: SizeChange, _cx: &mut App) {}
 
     fn show_menu(&self, rows: Vec<app_shell_native::Row>, window: &mut Window, cx: &mut App) {
@@ -253,6 +273,10 @@ pub trait Host {
 
     fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
         (self.page(page, size, window, cx), true)
+    }
+
+    fn page_foot(&self, _page: &PageEntry, _window: &mut Window, _cx: &mut App) -> Option<AnyElement> {
+        None
     }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {

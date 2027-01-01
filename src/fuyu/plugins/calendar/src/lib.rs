@@ -11,6 +11,7 @@ mod page;
 pub mod recur;
 pub mod serve;
 mod sync;
+pub mod widget;
 pub mod zone;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -22,7 +23,7 @@ use fuyu_contracts_planner::holidays::HolidaysV1;
 use fuyu_contracts_planner::todos::{Add, Changed, List, Listing, TodosV1};
 use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_plugin::api::{Caller, Failure};
-use fuyu_plugin::{Closed, Cx, Env, Node, Plugin, Surface, Texts};
+use fuyu_plugin::{Closed, Cx, Env, Node, Plugin, Point, Surface, Texts};
 use fuyu_system_base::timer::{Due, Now, TimerV1};
 use fuyu_system_integration::shell::{Open, ShellIntegrationV1};
 use fuyu_system_machine::power::PowerV1;
@@ -114,6 +115,7 @@ pub enum Act {
     Submit,
     Subscribe,
     NewTodo,
+    OpenPage,
     #[serde(skip)]
     Due(Due),
     #[serde(skip)]
@@ -219,7 +221,10 @@ impl Plugin for Calendar {
 
     const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
 
-    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point == Point::Widget {
+            return widget::widget(self, env.frame().height, env);
+        }
         page::page(self, env)
     }
 
@@ -257,10 +262,12 @@ impl Plugin for Calendar {
         self.settle(cx);
     }
 
-    fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
+    fn visible(&mut self, surface: &Surface, visible: bool, cx: &mut Cx<Act>) {
         if visible {
-            self.ui.selected = None;
-            self.ui.month.clear();
+            if surface.point == Point::IslandPage {
+                self.ui.selected = None;
+                self.ui.month.clear();
+            }
             self.round(false, cx);
             self.read_todos(cx);
             self.settle(cx);
@@ -309,6 +316,7 @@ impl Plugin for Calendar {
             Act::Submit => self.submit(cx),
             Act::Subscribe => self.subscribe(cx),
             Act::NewTodo => self.new_todo(cx),
+            Act::OpenPage => widget::open_page(cx),
             Act::Due(due) => match due.id.as_str() {
                 serve::REFRESH_TIMER => self.round(true, cx),
                 serve::INBOX_TIMER => self.take_inbox(cx),

@@ -157,11 +157,14 @@ fn the_command_names_the_tool_beside_the_program() {
     fs::create_dir_all(&inside).unwrap();
     let program = inside.join("fuyu-next");
     assert_eq!(command(&program)[0], "fuyu plugin dev ");
-    let tool = inside.join(if cfg!(windows) { "fuyu-cli.exe" } else { "fuyu-cli" });
-    fs::write(&tool, "").unwrap();
-    let [before, after] = command(&program);
-    assert!(before.contains(&format!("\"{}\" plugin dev ", tool.display())));
-    assert_eq!(after, format!(" --app \"{}\"", folder.path().join("Fuyu Next.app").display()));
+    let ending = std::env::consts::EXE_SUFFIX;
+    fs::create_dir(inside.join("bin")).unwrap();
+    for tool in [inside.join("bin").join(format!("fuyu{ending}")), inside.join(format!("fuyu-cli{ending}"))] {
+        fs::write(&tool, "").unwrap();
+        let [before, after] = command(&program);
+        assert!(before.ends_with(&format!("\"{}\" plugin dev ", tool.display())), "{before}");
+        assert_eq!(after, format!(" --app \"{}\"", folder.path().join("Fuyu Next.app").display()));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

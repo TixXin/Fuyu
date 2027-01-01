@@ -2,11 +2,11 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use app_shell_core::{
     arbiter::desk::Desk,
-    open::scenes::{Front, Scene},
+    open::scenes::Scene,
     place::{Edge, Stage, blocks_push, chosen_screen, place_sized, settle},
     settings::IslandSettings,
 };
-use app_shell_native::{Fullscreen, Kind, Panel, Point as Spot, Press, Screen, Signals, Told, nearest};
+use app_shell_native::{Fullscreen, Kind, Panel, Point as Spot, Press, SceneSample, Screen, Signals, Told, nearest};
 use gpui::{
     AppContext, AsyncApp, Bounds, Context, Keystroke, Modifiers, Window,
     WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px,
@@ -348,11 +348,8 @@ impl Island {
         if (fullscreen || self.watches_front()) && !self.on_target_screen(&seat.panel) {
             return;
         }
-        if fullscreen {
-            self.fullscreen = self.read_fullscreen(&seat.panel);
-        }
-        let front = self.read_front();
-        self.scene_on_show(front.as_ref(), window, cx);
+        let sample = self.read_scene(fullscreen);
+        self.scene_on_show(sample, window, cx);
     }
 
     pub fn close_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -384,11 +381,29 @@ impl Island {
         panel.fullscreen(&self.never_fullscreen(), self.fullscreen)
     }
 
+    fn read_scene(&self, fullscreen: bool) -> SceneSample {
+        let mut sample = SceneSample { fullscreen: self.fullscreen, ..SceneSample::default() };
+        let Some(seat) = self.seat() else { return sample };
+        let panel = &seat.panel;
+        match (fullscreen, self.watches_front()) {
+            (true, true) => return panel.scene(&self.never_fullscreen(), self.fullscreen, self.front_app.clone()),
+            (true, false) => sample.fullscreen = self.read_fullscreen(panel),
+            (false, true) => sample.front = panel.front_app(self.front_app.clone()),
+            (false, false) => {}
+        }
+        sample
+    }
+
     pub fn hold_top(&mut self, at: Duration) {
         let Some(seat) = self.seat().filter(|seat| seat.panel.visible()) else {
             return;
         };
         let full = self.read_fullscreen(&seat.panel);
+        self.keep_top(seat, full, at);
+        self.fullscreen = full;
+    }
+
+    fn keep_top(&self, seat: &Seat, full: Fullscreen, at: Duration) {
         let rests = full.here || self.is_behind();
         let stage = self.put.stage();
         let above = stage.attached_edge == Some(Edge::Top) && !stage.under_menu_bar
@@ -410,29 +425,16 @@ impl Island {
                 log::info!("staying on top: {note:?}");
             }
         });
-        self.fullscreen = full;
     }
 
     pub fn look_above(&mut self, at: Duration, window: &mut Window, cx: &mut Context<Self>) {
         self.sample_low_power(app_shell_native::low_power(), cx);
-        self.hold_top(at);
-        let front = self.read_front();
-        self.look_around(front.as_ref(), window, cx);
-    }
-
-    fn read_front(&mut self) -> Option<Front> {
-        let app = self
-            .seat()
-            .filter(|_| self.watches_front())
-            .and_then(|seat| seat.panel.front_app(self.front_app.clone()));
-        let front = app.clone().map(|app| Front {
-            process: app.process,
-            here: app.here,
-            maximized: app.maximized,
-            browser: app.browser,
-        });
-        self.front_app = app;
-        front
+        let visible = self.seat().filter(|seat| seat.panel.visible());
+        let sample = self.read_scene(visible.is_some());
+        if let Some(seat) = visible {
+            self.keep_top(seat, sample.fullscreen, at);
+        }
+        self.look_around_with(sample, window, cx);
     }
 
     pub fn pressed(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {

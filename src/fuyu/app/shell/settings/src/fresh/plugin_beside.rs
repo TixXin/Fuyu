@@ -144,8 +144,11 @@ impl FreshSettings {
         };
         let lang = Theme::of(cx).lang;
         let (fields, keys) = self.key_fields(plugin, lang);
+        let mut places = self.placed_fields(plugin, lang, cx);
+        places.extend(self.wing_fields(plugin, lang));
+        self.topics.seats.detail(&self.source, &self.known, plugin, &mut places, lang);
         let sections: Vec<_> = [
-            (Word::PluginPlaces, self.placed_fields(plugin, lang, cx).into_iter().chain(self.wing_fields(plugin, lang)).collect()),
+            (Word::PluginPlaces, places),
             (Word::TabShortcuts, fields),
         ].into_iter().filter(|(_, fields)| !fields.is_empty())
             .map(|(title, fields)| Section { title: title.shared(lang), fields, ..Section::default() })
@@ -171,17 +174,17 @@ impl FreshSettings {
         if !self.loaded || !self.plugin_edit.has_read(self.reading.get()) || self.beside_writing(key) {
             return self.show_beside(window, cx);
         }
-        if let Some((way, switch)) = key.strip_prefix(PLACE).and_then(|place| place.split_once('/')) {
-            if way != rows::BAR && let Value::Flag(on) = value
-                && let Some(field) = self.placed_fields(owner, Theme::of(cx).lang, cx).into_iter().find(|field|
-                    field.key == *key && field.blocked.is_empty() && field.control.value().as_ref() != Some(value)) {
-                self.place(way, switch, *on, Some((field.key, field.title)), window, cx);
-            }
-        } else if let (Some(page), Value::Text(side)) = (key.strip_prefix(WING), value)
-            && let Some(field) = self.wing_fields(owner, Theme::of(cx).lang).into_iter().find(|field|
+        if key.starts_with("seat/") {
+            let way = if matches!(value, Value::Flag(_)) { "pages" } else { "wings" };
+            let owner = owner.to_owned();
+            return self.change_seat(&owner, way, key, value, window, cx);
+        }
+        if let Some((way, switch)) = key.strip_prefix(PLACE).and_then(|place| place.split_once('/'))
+            && way != rows::BAR && let Value::Flag(on) = value
+            && let Some(field) = self.placed_fields(owner, Theme::of(cx).lang, cx).into_iter().find(|field|
                 field.key == *key && field.blocked.is_empty() && field.control.value().as_ref() != Some(value))
         {
-            self.seat(page, side, (field.key, field.title), window, cx);
+            self.place(way, switch, *on, Some((field.key, field.title)), window, cx);
         }
         self.show_beside(window, cx);
     }

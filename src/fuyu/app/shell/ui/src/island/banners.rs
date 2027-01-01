@@ -39,7 +39,7 @@ enum BannerOpen {
     Host,
 }
 
-fn waits_for_answer(banner: &Banner) -> bool {
+pub(super) fn waits_for_answer(banner: &Banner) -> bool {
     banner.is_request()
         || banner.cause == Cause::NeedsAnswer
         || banner.buttons.iter().any(|button| !button.travels())
@@ -59,6 +59,22 @@ impl Island {
     }
 
     pub fn notify_user(
+        &mut self,
+        notice: Notice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
+        self.light_edge(&notice, cx);
+        if let Some(reply) = self.say_at_pointer(&notice, cx) {
+            return reply;
+        }
+        if let Some(reply) = self.keep_for_later(&notice, window, cx) {
+            return reply;
+        }
+        self.merge_or_deliver(notice, window, cx)
+    }
+
+    pub(super) fn deliver(
         &mut self,
         notice: Notice,
         window: &mut Window,
@@ -119,6 +135,10 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.take_pointed(plugin, id, cx) || self.take_merged(plugin, id, window, cx) {
+            return;
+        }
+        self.take_waiting(plugin, id, cx);
         let told = self.desk.withdraw(plugin, id, now(cx));
         self.hear(told, cx);
         self.changed(window, cx);
@@ -178,6 +198,9 @@ impl Island {
     fn what_opens(&self, plugin: &str, note: Option<&BannerNote>) -> Option<BannerOpen> {
         if let Some(on) = note.map(|note| &note.on).filter(|on| !on.is_empty()) {
             return Some(BannerOpen::Act(on.clone()));
+        }
+        if note.is_some_and(|note| note.page.as_deref() == Some(super::brief::NOW_PAGE)) {
+            return Some(BannerOpen::Host);
         }
         let page = note
             .and_then(|note| note.page.clone())
@@ -259,6 +282,11 @@ impl Island {
         let Some(banner) = self.desk.banners().shown().filter(|banner| banner.is(plugin, id)) else {
             return;
         };
+        if self.is_brief(banner) && self.picture.is_none() {
+            let told = self.desk.act(plugin, id, now(cx));
+            self.hear(told, cx);
+            return self.open_now(window, cx);
+        }
         let waits = waits_for_answer(banner);
         if self.picture.is_some() || (waits && self.measured_card().is_none()) {
             return;
@@ -353,6 +381,7 @@ impl Island {
                         self.leaving = None;
                     }
                     self.listing = false;
+                    self.card_changed();
                     self.tell(Deed::BannerShown {
                         plugin: banner.plugin,
                         id: banner.id,
@@ -378,10 +407,12 @@ impl Island {
             return;
         }
         self.sent.forget(&banner.plugin, &banner.id);
+        self.end_bundle(&banner.plugin, &banner.id, why, cx);
         self.lights.close(&banner, why);
         let mut gone = at.map(|at| self.notices.remove(at));
         if let Some(notice) = &gone {
             self.reminders.closed(&crate::banner::actions(notice), now(cx));
+            self.note_missed(notice, why);
         }
         if self.shown.is_card(&banner) && self.face != super::Face::Bar {
             if card.is_some() && let Some(notice) = &mut gone {

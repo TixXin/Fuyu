@@ -42,7 +42,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         tuck.style tuck.lip_height tuck.narrow tuck.touched tuck.touch_delay_ms
         tuck.shows_messages tuck.retracts tuck.retract_delay_ms
         scenes.quiet_in_fullscreen scenes.never_fullscreen scenes.apps
-        bar_items.first#bar shows_more shows_text shows_name text_align bar_mode bar_height bar_corner_radius
+        closed.content bar_items.first#bar shows_more shows_text shows_name text_align bar_mode bar_height bar_corner_radius
         gestures.double_click gestures.middle_click gestures.wheel_up gestures.wheel_down screen form margin_y
         arrows arrow_keys hover_takes_keyboard swipe digits next previous
         hover_switch wheel_switch wheel_modifier collapsed_scale expanded_scale bar_resize side_height power_mode
@@ -57,7 +57,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         WidthMode::Strip => "bar_strip_percent",
     });
     if mode != WidthMode::Auto {
-        add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty peek.wider peek.taller
+        add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty peek.rows peek.arrange peek.wider peek.taller
             peek_auto_expand_ms motion.bounce tuck.idle_seconds tuck.waits tuck.lip_width
             scenes.apps.action.editor scenes.apps.filled.editor
             hover_switch_delay_ms");

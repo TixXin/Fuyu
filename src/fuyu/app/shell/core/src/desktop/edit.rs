@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::{
     MOST,
-    cards::{Card, Cards},
+    cards::{Card, Cards, MAX_NUMBER},
     frame::Frame,
     settings::Saved,
 };
@@ -15,7 +15,7 @@ pub struct Merged {
 }
 
 fn validate(cards: &Cards) -> Result<(), String> {
-    if cards.items.len() > MOST || cards.made > u64::MAX / 2 {
+    if cards.items.len() > MOST || cards.made > MAX_NUMBER {
         return Err("invalid desktop card count".to_owned());
     }
     let mut seen = BTreeSet::new();
@@ -108,6 +108,7 @@ fn reorder(original: &Cards, next: &mut Cards, proposed: &Cards, conflict: &mut 
 }
 
 fn insert(original: &Cards, next: &mut Cards, proposed: &Cards, conflict: &mut bool) {
+    let last = next.last_number().max(original.last_number());
     let mut added = false;
     let mut rejected = false;
     for (i, card) in proposed.items.iter().enumerate() {
@@ -118,8 +119,8 @@ fn insert(original: &Cards, next: &mut Cards, proposed: &Cards, conflict: &mut b
             rejected |= current != card;
             continue;
         }
-        if next.is_full() || next.made < original.made
-            || card.id.parse::<u64>().is_ok_and(|id| id <= next.made || id > proposed.made)
+        if next.items.len() >= MOST || next.made < original.made
+            || card.id.parse::<u64>().is_ok_and(|id| id <= last || id > proposed.made)
         {
             rejected = true;
             continue;

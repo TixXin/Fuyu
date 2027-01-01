@@ -1,4 +1,5 @@
 mod fault;
+mod lines;
 mod relaunch;
 
 use std::sync::{Arc, atomic::Ordering};
@@ -34,7 +35,7 @@ impl Unit {
         if !matches!(self.phase, Phase::Off) || self.retry.is_some() {
             return;
         }
-        self.settings = package.settings(&self.stored_settings());
+        self.settings = self.load_settings(&package);
         self.package = Some(package);
         self.state = self.stored_state();
         self.faults.clear();
@@ -48,16 +49,6 @@ impl Unit {
         } else {
             self.show(Status::Idle);
         }
-    }
-
-    fn stored_settings(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
-        self.shared.settings_of(&self.id).unwrap_or_else(|error| {
-            self.shared.trouble(
-                Some(&self.id),
-                format!("its settings could not be read, so the defaults are used: {error}"),
-            );
-            std::collections::BTreeMap::new()
-        })
     }
 
     fn stored_state(&self) -> Option<Box<RawValue>> {
@@ -364,8 +355,13 @@ impl Unit {
         self.tell_saved();
     }
 
-    pub(super) fn clear_board(&self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
-        for surface in self.shared.board.drop_older(&self.id, run, keep) {
+    pub(super) fn clear_board(&mut self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
+        self.report_removals(self.shared.board.drop_older(&self.id, run, keep));
+    }
+
+    fn report_removals(&mut self, gone: Vec<Surface>) {
+        for surface in gone {
+            self.trail_changed(&surface);
             self.shared.tell(News::Placed {
                 plugin: Arc::clone(&self.id),
                 surface,
@@ -550,7 +546,7 @@ impl Unit {
             || self
                 .queue
                 .iter()
-                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_)))
+                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)))
     }
 
     pub(super) fn rest(&mut self, patience: Option<Duration>, done: Told<Option<Box<RawValue>>>) {
@@ -580,6 +576,7 @@ impl Unit {
         }
         if !self.is_closing() {
             self.revoke_edits();
+            self.shared.board.defer_line_refresh(&self.id);
             self.show(Status::Updating);
         }
         if still || cut {
@@ -607,7 +604,7 @@ impl Unit {
             self.phase = Phase::Resting;
             self.show(Status::Updating);
         }
-        self.settings = package.settings(&self.stored_settings());
+        self.settings = self.load_settings(&package);
         let runs = package.code.is_some();
         self.package = Some(package);
         self.state = state;
@@ -628,12 +625,15 @@ impl Unit {
     pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
         self.discard_line_expiries();
+        self.queue.retain(|queued| !matches!(queued, Queued::User(at, ..) if at.point == Point::Line));
+        self.discard_banner_notices();
         self.discard_replaced_answers();
         self.discard_replaced_trails();
         self.memory_before = None;
         self.faults.clear();
         self.releases = None;
         self.failed_launches = 0;
+        self.replace_trails(self.copy.as_ref().map(|_| &held));
         if self.copy.is_none() {
             self.phase = Phase::Idle;
             self.show(Status::Idle);
@@ -641,18 +641,7 @@ impl Unit {
             if let Some(state) = self.state.clone() {
                 self.keep_state(state);
             }
-            let mut seen_lines = std::collections::BTreeSet::new();
-            for message in held.messages() {
-                let first_line_put = matches!(&message, Outbound::Put { surface, .. }
-                    if surface.point == Point::Line && seen_lines.insert(surface.clone()));
-                if first_line_put || !self.shows_it_already(&message) {
-                    self.obey(message);
-                }
-            }
-            let declared = self.declared_banners();
-            self.clear_board(self.run, &|surface| {
-                surface.point == Point::Banner && declared.contains(&surface.id)
-            });
+            self.replay_accepted(held);
             self.settled();
             for surface in self.visible.clone() {
                 self.shared.tell(News::Changed {
@@ -663,6 +652,7 @@ impl Unit {
             }
             self.tell_saved();
         }
+        self.finish_line_refresh();
     }
 
     pub(super) async fn go_back(
@@ -673,13 +663,14 @@ impl Unit {
         done: Told<()>,
     ) {
         self.end_run(false).await;
+        self.finish_line_refresh();
         if let Some(memory) = self.memory_before.take() {
             self.remember(memory);
         }
         if let Some(status) = restore {
             self.settings = package
                 .as_ref()
-                .map(|pkg| pkg.settings(&self.stored_settings()))
+                .map(|pkg| self.load_settings(pkg))
                 .unwrap_or_default();
             self.package = package;
             self.state = state;
@@ -698,7 +689,7 @@ impl Unit {
             let _ = done.send(());
             return;
         };
-        self.settings = package.settings(&self.stored_settings());
+        self.settings = self.load_settings(&package);
         self.package = Some(package);
         self.state = state;
         self.phase = Phase::Idle;
@@ -711,6 +702,7 @@ impl Unit {
 
     pub(super) async fn tick(&mut self) {
         let now = Instant::now();
+        self.expire_trails(now);
         self.refuse_late(now);
         self.speed_up(now);
         self.try_to_rest().await;
@@ -784,7 +776,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => drop(incoming.reply.send(Err(failure.clone()))),
             Self::Ask(ask) => drop(ask.reply.send(Err(failure.clone()))),
-            Self::User(..) | Self::LineExpired(_) | Self::Raw(_) => {}
+            Self::User(..) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => {}
         }
     }
 }

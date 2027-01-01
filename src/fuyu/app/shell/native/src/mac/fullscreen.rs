@@ -1,17 +1,18 @@
 use std::{collections::HashMap, ptr::NonNull};
 
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 
 use super::{
-    front::{process as front_process, program},
+    front::{app_at, process as front_process, program},
     screens::screens,
     space,
 };
 use crate::{
     desktop::{Desk, Seen, hides},
     rules::{
+        front::FrontApp,
         fullscreen::{
-            Fullscreen,
+            Fullscreen, SceneSample,
             mac::{Display, Shown, covered_all, front_of, front_window as pick_front_window, is_full_space, is_listed, nearest},
         },
         mac::bundle_stem,
@@ -20,6 +21,7 @@ use crate::{
 };
 
 const ON_SCREEN_ONLY: u32 = 1;
+const JUST_THIS_ONE: u32 = 1 << 3;
 const WITHOUT_THE_DESKTOP: u32 = 1 << 4;
 
 type Facts = CFDictionary<CFString, CFType>;
@@ -42,6 +44,13 @@ fn area(facts: &Facts) -> Option<Pixels> {
     let bounds: CFRetained<Facts> = unsafe { CFRetained::cast_unchecked(bounds) };
     let side = |key| number(&bounds, key).map(|value| value.round() as i32);
     Some(Pixels::new(side("X")?, side("Y")?, side("Width")?, side("Height")?))
+}
+
+pub(super) fn one_window(id: u32) -> Option<Pixels> {
+    let list = unsafe { CFRetained::from_raw(CGWindowListCopyWindowInfo(JUST_THIS_ONE, id)?) };
+    let facts = list.iter().next()?;
+    let shown = facts.get(&CFString::from_str("kCGWindowIsOnscreen"))?.downcast_ref::<CFBoolean>()?.as_bool();
+    if shown { area(&facts) } else { None }
 }
 
 fn windows(never: &[String]) -> Vec<Shown> {
@@ -81,12 +90,17 @@ fn displays(screens: &[Screen]) -> Vec<Display> {
         .collect()
 }
 
-pub(super) fn front(island: Pixels, process: i64) -> (bool, bool) {
+fn locate(process: i64, shown: &[Shown], displays: &[Display], screens: &[Screen]) -> Option<(usize, bool)> {
+    let works = screens.iter().map(|screen| screen.work).collect::<Vec<_>>();
+    front_of(process, shown, displays, &works)
+}
+
+pub(super) fn front(island: Pixels, process: i64) -> Option<(bool, bool)> {
     let screens = screens();
     let displays = screens.iter().map(|screen| Display { area: screen.area, full_space: false }).collect::<Vec<_>>();
-    let works = screens.iter().map(|screen| screen.work).collect::<Vec<_>>();
-    let home = nearest(island, &displays);
-    front_of(process, &windows(&[]), &displays, &works).map_or((true, false), |(at, filled)| (Some(at) == home, filled))
+    let home = nearest(island, &displays)?;
+    let (at, maximized) = locate(process, &windows(&[]), &displays, &screens)?;
+    Some((at == home, maximized))
 }
 
 pub(super) fn front_window() -> Option<Pixels> {
@@ -124,14 +138,37 @@ pub fn covered() -> Vec<Pixels> {
     taken.into_iter().map(|at| displays[at].area).collect()
 }
 
+fn fullscreen_on(home: usize, taken: &[usize]) -> Fullscreen {
+    Fullscreen { somewhere: !taken.is_empty(), here: taken.contains(&home) }
+}
+
 pub(super) fn look(island: Pixels, never: &[String], before: Fullscreen) -> Fullscreen {
     let displays = displays(&screens());
-    if displays.is_empty() {
-        return before;
-    }
-    let taken = covered_all(&windows(never), &displays);
-    let home = nearest(island, &displays);
-    Fullscreen { somewhere: !taken.is_empty(), here: home.is_some_and(|at| taken.contains(&at)) }
+    let Some(home) = nearest(island, &displays) else { return before };
+    fullscreen_on(home, &covered_all(&windows(never), &displays))
+}
+
+pub(super) fn scene(
+    island: Pixels,
+    screens: &[Screen],
+    never: &[String],
+    before: Fullscreen,
+    previous: Option<FrontApp>,
+) -> SceneSample {
+    let displays = displays(screens);
+    let pid = front_process();
+    let Some(home) = nearest(island, &displays) else {
+        return SceneSample { fullscreen: before, front: app_at(pid, previous, |_| None), front_full: None };
+    };
+    let shown = windows(never);
+    let taken = covered_all(&shown, &displays);
+    let mut front_full = None;
+    let front = app_at(pid, previous, |process| {
+        let (at, maximized) = locate(process, &shown, &displays, screens)?;
+        front_full = Some(taken.contains(&at));
+        Some((at == home, maximized))
+    });
+    SceneSample { fullscreen: fullscreen_on(home, &taken), front, front_full }
 }
 
 #[cfg(test)]

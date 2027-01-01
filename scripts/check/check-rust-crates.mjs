@@ -120,6 +120,7 @@ export function lockProblems(sdkNames, upper, app) {
   return problems;
 }
 
+const NEWER_THAN_THE_OLDEST_MAC = [{ call: /\.CGDirectDisplayID\(\)|sel!\(CGDirectDisplayID\)|msg_send!\[[^\]]*\bCGDirectDisplayID\]/, since: "26", instead: "deviceDescription 里的 NSScreenNumber" }];
 const INCLUDED = /(?:include_str|include_bytes|include)!\s*\(\s*"([^"]+)"|#\[path\s*=\s*"([^"]+)"|env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*"([^"]+)"/g;
 
 export function sourceProblems(file, text, { packageDir, plugins }) {
@@ -137,6 +138,9 @@ export function sourceProblems(file, text, { packageDir, plugins }) {
   if (rel.startsWith("plugins/") && /\bunsafe\b/.test(text)) problems.push(`${file}: 插件不许写 unsafe`);
   if (rel.startsWith("app/") && !UNSAFE_ALLOWED.test(file) && UNSAFE.test(text) !== UNSAFE_LEFT.includes(rel)) {
     problems.push(UNSAFE_LEFT.includes(rel) ? `${file}: 已经没有 unsafe，把它从 UNSAFE_LEFT 里删掉` : `${file}: unsafe 只许写在 win.rs、mac.rs 或同名文件夹里`);
+  }
+  for (const { call, since, instead } of NEWER_THAN_THE_OLDEST_MAC) {
+    if (call.test(text)) problems.push(`${file}: 这个接口 macOS ${since} 才有，在 macOS 15 上一调用就崩，改用 ${instead}`);
   }
   if (UI_WITHOUT_LITERALS.some((dir) => rel.startsWith(`${dir}/`))) {
     if (/\b(?:rgb|rgba|hsla)\s*\(\s*(?:0x|\d)|"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?"/.test(text)) problems.push(`${file}: 颜色值只写在 kit 里`);

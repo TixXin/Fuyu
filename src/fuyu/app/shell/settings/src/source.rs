@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::PathBuf, pin::Pin};
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, icon::IconSource};
 use app_shell_core::{
-    arbiter::notices::{Demotions, Notices},
+    arbiter::{form::Preset, notices::{Demotions, Notices}},
     bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
@@ -67,6 +67,8 @@ pub struct Card {
     pub part_of: Option<String>,
     pub head_off: bool,
     pub own_look: Option<bool>,
+    pub web_page: Option<bool>,
+    pub web_window: bool,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
 }
@@ -137,6 +139,7 @@ pub enum Act {
 }
 
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+pub type DesktopMoveGuard<'a> = &'a dyn Fn(&app_kernel::Kernel, &str, &mut dyn FnMut() -> bool) -> bool;
 
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,7 +202,15 @@ pub trait Source: Send + Sync + 'static {
         Err("plugin looks unavailable".to_owned())
     }
 
+    fn set_web_page(&self, _plugin: &str, _on: bool) -> Result<(), String> {
+        Err("plugin pages unavailable".to_owned())
+    }
+
     fn set_notices(&self, _notices: &Notices) -> Result<Option<PathBuf>, String> {
+        Err("notice settings unavailable".to_owned())
+    }
+
+    fn wear_preset(&self, _preset: Preset) -> Result<(), String> {
         Err("notice settings unavailable".to_owned())
     }
 
@@ -366,6 +377,16 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_desktop_from(&self, _original: &Saved, _proposed: &Saved) -> Result<crate::DesktopSave, String> {
         Err("desktop editing unavailable".to_owned())
+    }
+
+    fn set_desktop_moves_checked(
+        &self,
+        original: &Saved,
+        proposed: &Saved,
+        guard: DesktopMoveGuard<'_>,
+    ) -> Result<(crate::DesktopSave, std::collections::BTreeSet<String>), String> {
+        let desk = self.review_desk().ok_or("checked desktop moves unavailable")?;
+        desk.save_desktop_moves_checked(original, proposed, guard)
     }
 
     fn desktop_before_cleanup(&self) -> (Saved, Option<String>) {
@@ -561,6 +582,18 @@ pub trait Source: Send + Sync + 'static {
         Err(app_kernel::KeyError::Unavailable)
     }
 
+    fn set_command_key_with_receipt(
+        &self,
+        original: &crate::CommandKey,
+        key: Option<&str>,
+    ) -> Result<(app_kernel::KeyOutcome, Option<crate::CommandKey>), app_kernel::KeyError> {
+        original.snapshot()?;
+        if let Some(desk) = self.review_desk() {
+            return desk.write_command_key(original, key);
+        }
+        self.set_command_key(original, key).map(|outcome| (outcome, None))
+    }
+
     fn act(&self, plugin: &str, act: Act) -> Doing;
 
     fn cancel_put(&self, _plugin: &str) {}
@@ -610,6 +643,10 @@ pub trait Source: Send + Sync + 'static {
     fn copy_unrecorded(&self, text: &str) -> bool;
 
     fn request_quit(&self) -> bool {
+        false
+    }
+
+    fn arrange_glance(&self) -> bool {
         false
     }
 

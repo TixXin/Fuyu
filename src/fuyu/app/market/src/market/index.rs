@@ -39,6 +39,19 @@ pub struct Listing {
     pub releases: Vec<Release>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WebWindow {
+    pub windows_mb: Option<u32>,
+    pub mac_mb: Option<u32>,
+}
+
+impl WebWindow {
+    pub const fn here(self) -> Option<u32> {
+        if cfg!(windows) { self.windows_mb } else { self.mac_mb }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
@@ -58,6 +71,8 @@ pub struct Release {
     pub needs: Vec<String>,
     #[serde(default)]
     pub part_of: Option<String>,
+    #[serde(default)]
+    pub web_window: Option<WebWindow>,
     #[serde(default)]
     pub provides: Vec<String>,
     #[serde(default)]

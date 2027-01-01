@@ -152,6 +152,9 @@ pub struct Stack {
     /// 按 Esc 先做什么，见 [`Stack::on_escape`]。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_escape: Action,
+    /// 这一行放进面板的底栏，见 [`Stack::foot`]。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub foot: bool,
     /// 里面的整套配色。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Box<Colors>>,
@@ -267,6 +270,14 @@ impl Stack {
     /// 写了几个时用套得最里面的，一样深用后面的。列表行、弹层和预览里面的不算。
     pub fn on_escape<T: Serialize>(mut self, act: T) -> Self {
         self.on_escape = Action::of(&act);
+        self
+    }
+
+    /// 这一行放进面板最底下那条栏的左边，和锁、设置按钮并排。写在岛上的页最外层 `column` 的直接子项上，只认最后一个。
+    ///
+    /// 放不下时，字、时间、图标和标签从后往前收起，按钮和菜单排在它们后面，一直留着。页放在侧边翼里，或浮屿旧到不认识它时，照旧画在原来的位置。
+    pub fn foot(mut self) -> Self {
+        self.foot = true;
         self
     }
 

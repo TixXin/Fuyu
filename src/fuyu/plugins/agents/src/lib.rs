@@ -13,6 +13,7 @@ mod search;
 mod serve;
 mod services;
 mod vouch;
+pub mod widget;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -87,6 +88,8 @@ pub enum Act {
     #[serde(skip)]
     Pressed(Decide, Option<String>),
     #[serde(skip)]
+    InWindow(String, Option<u64>),
+    #[serde(skip)]
     CardAnswered(Answered),
     #[serde(skip)]
     ByPhone(String, String),
@@ -105,6 +108,7 @@ pub enum Act {
     Send,
     Stop,
     Jump(Key),
+    OpenPage,
     #[serde(skip)]
     Cards(String, Vec<Approval>),
     #[serde(skip)]
@@ -194,6 +198,10 @@ impl Agents {
         self.follow(cx);
     }
 
+    pub(crate) fn known(&self) -> &[Session] {
+        self.sent.as_deref().unwrap_or_default()
+    }
+
     fn ask_plugins(&self, cx: &mut Cx<Act>) {
         let asked = self.book.asking();
         let commands = cx.service::<CommandsV1>();
@@ -213,7 +221,11 @@ impl Plugin for Agents {
     };
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
-        if surface.point == Point::Settings { self.joined_settings(env) } else { self.view_page(env) }
+        match surface.point {
+            Point::Settings => self.joined_settings(env),
+            Point::Widget => widget::widget(self, env.frame().height, env),
+            _ => self.view_page(env),
+        }
     }
 
     fn banner_closed(&mut self, id: &str, why: Closed, cx: &mut Cx<Act>) {
@@ -304,6 +316,7 @@ impl Plugin for Agents {
             Act::Send => self.send(cx),
             Act::Stop => self.stop(cx),
             Act::Jump(key) => self.jump_to(key, cx),
+            Act::OpenPage => widget::open_page(cx),
             Act::Read(key, before, page) => self.got_page(&key, before, page),
             Act::Cards(plugin, cards) => {
                 self.deck.put(&plugin, &cards);
@@ -313,6 +326,7 @@ impl Plugin for Agents {
             Act::Card(act) => self.card_act(act, cx),
             Act::Joined(act) => self.joined_act(act, cx),
             Act::Pressed(decide, failure) => self.pressed(&decide, failure, cx),
+            Act::InWindow(card, window) => self.in_window(&card, window, cx),
             Act::CardAnswered(answered) => self.card_answered(&answered.id, answered.failure, cx),
             Act::ByPhone(phone, tool) => self.said_by_phone(&phone, &tool, cx),
             Act::About(plugin, about) => self.described(plugin, about, cx),

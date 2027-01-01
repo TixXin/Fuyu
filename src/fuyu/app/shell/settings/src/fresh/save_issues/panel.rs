@@ -33,6 +33,9 @@ impl FreshSettings {
             return (summary.waiting > 0 && (self.at != GENERAL || review.shown.omitted_pending > 0))
                 .then(|| holder.child(Text::plain("saving", summary.label).size(Size::S).paint(Tone::Dim)).into_any_element());
         }
+        let holder = holder.when(review.shown.entries.iter().filter(attention).any(|entry| entry.dock().is_some()), |holder| {
+            holder.pb(theme.space(Size::S))
+        });
         let this = cx.weak_entity();
         let show = this.clone();
         let icon = if summary.count > 0 { "triangle-alert" } else if summary.waiting > 0 { "clock" } else { "check" };
@@ -50,7 +53,7 @@ impl FreshSettings {
         .width(536.0)
         .name(summary.label)
         .open(review.open)
-        .on_open(move |open, _, cx| {
+        .on_open(move |open, window, cx| {
             let _ = this.update(cx, |this, cx| {
                 let Some(review) = &mut this.issues else { return };
                 if open && review.done && review.last.is_some_and(|at| at.elapsed() < Theme::of(cx).motion.hold) {
@@ -61,8 +64,7 @@ impl FreshSettings {
                     return;
                 }
                 review.open = true;
-                review.recheck();
-                this.reload(cx);
+                this.recheck_review(window, cx);
                 cx.notify();
             });
         });
@@ -97,6 +99,35 @@ impl FreshSettings {
         let Some(row) = review.rows.iter().skip(review.start).take(PER_PAGE).find(|row| row.id == *id)
         else { return };
         let Some(entry) = shown.entries.iter().find(|entry| entry.id == *id) else { return };
+        if entry.dock().is_some() {
+            if !review.dock_ready(entry) || !matches!(action, Action::Locate | Action::Acknowledge)
+                || matches!(action, Action::Locate) && !review.dock_locatable(entry)
+            {
+                return;
+            }
+            review.last = Some(Instant::now());
+            window.focus(&row.focus, cx);
+            self.read_docks(Some((id.clone(), matches!(action, Action::Locate))), window, cx);
+            cx.notify();
+            return;
+        }
+        if let Some(change) = entry.turn() {
+            if !matches!(action, Action::Locate | Action::Acknowledge) || !review.turn_ready(entry) {
+                return;
+            }
+            review.last = Some(Instant::now());
+            window.focus(&row.focus, cx);
+            if matches!(action, Action::Acknowledge) {
+                self.read_turns(Some((id.clone(), change.field)), [false; 2], window, cx);
+            } else {
+                self.close_review(cx);
+                self.visit(crate::Target::Field {
+                    page: crate::SHORTCUTS, plugin: None, key: change.field.key().into(),
+                }, window, cx);
+            }
+            cx.notify();
+            return;
+        }
         if let Some(key) = notice::key(&entry.target) {
             if !matches!(action, Action::Locate | Action::Acknowledge)
                 || !review.notice_ready(entry)
@@ -157,7 +188,7 @@ impl FreshSettings {
 impl Review {
     fn live(&self, generation: u64, shown: &Arc<SaveSnapshot>) -> bool {
         self.open && generation == self.generation && Arc::ptr_eq(shown, &self.shown)
-            && Arc::ptr_eq(shown, &self.log.view())
+            && self.log.showing(shown)
     }
 
     fn panel(&self, known: &Known, theme: &Theme, view: &WeakEntity<FreshSettings>) -> AnyElement {
@@ -209,8 +240,7 @@ impl Review {
                     let Some(review) = &mut this.issues else { return };
                     if review.live(generation, &shown) && !review.checking {
                         window.focus(&review.heading, cx);
-                        review.recheck();
-                        this.reload(cx);
+                        this.recheck_review(window, cx);
                         cx.notify();
                     }
                 });
@@ -279,11 +309,19 @@ impl Review {
         let lang = theme.lang;
         let now = self.value(entry, known);
         let notice = entry.notice();
-        let words = match notice {
-            Some(record) => self.notice_words(entry, record, known, lang),
-            None => self.words(entry, now, lang),
+        let turn = entry.turn();
+        let dock = entry.dock();
+        let words = match (notice, turn) {
+            _ if let Some(change) = dock => self.dock_words(entry, change, lang),
+            (_, Some(change)) => self.turn_words(entry, change, lang),
+            (Some(record), _) => self.notice_words(entry, record, known, lang),
+            _ => self.words(entry, now, lang),
         };
-        let available = if notice.is_some() {
+        let available = if dock.is_some() {
+            self.dock_ready(entry)
+        } else if turn.is_some() {
+            self.turn_ready(entry)
+        } else if notice.is_some() {
             self.notice_ready(entry)
         } else if wheel_key(&entry.target).is_some() {
             !self.checking
@@ -309,10 +347,13 @@ impl Review {
         });
         let keep = now.map(|value| button("keep", Word::KeepSetting.shared(lang), Action::Keep(value)));
         let wheel = wheel_key(&entry.target).is_some();
-        let locate = (field(&entry.target).is_some() || notice.is_some() || wheel)
+        let locate = (field(&entry.target).is_some() || notice.is_some() || wheel || dock.is_some() && self.dock_locatable(entry))
             .then(|| button("locate", text(lang, "去设置", "Go to setting"), Action::Locate));
-        let acknowledge = (wheel || notice.is_some_and(|record| record.completion.is_some())).then_some(())
-            .map(|_| button("ack-notice", text(lang, "已阅", "Mark as read"), Action::Acknowledge));
+        let acknowledge = (wheel || notice.is_some_and(|record| record.completion.is_some())
+            || (turn.is_some() || dock.is_some()) && entry.outcome.is_some()).then(|| {
+                let key = if dock.is_some() { "ack-dock" } else if turn.is_some() { "ack-turn" } else { "ack-notice" };
+                button(key, text(lang, "已阅", "Mark as read"), Action::Acknowledge)
+            });
         let actions = div().flex().flex_wrap().gap(theme.space(Size::S))
             .children(retry).children(keep).children(locate).children(acknowledge);
         let heading = div().flex().items_center().flex_wrap().gap(theme.space(Size::M))
@@ -332,7 +373,7 @@ impl Review {
             .child(heading)
             .child(Text::plain("values", words.values))
             .child(Text::plain("hint", words.hint).size(Size::S).paint(Tone::Dim))
-            .when(field(&entry.target).is_some() || notice.is_some() || wheel, |row| row.child(actions))
+            .when(field(&entry.target).is_some() || notice.is_some() || wheel || dock.is_some(), |row| row.child(actions))
             .into_any_element()
     }
 }

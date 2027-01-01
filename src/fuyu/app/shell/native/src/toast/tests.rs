@@ -1,3 +1,5 @@
+mod press;
+
 use std::{
     sync::{
         Arc, Condvar, Mutex,
@@ -336,14 +338,13 @@ fn show_runs_on_toasts_thread_replaces_same_id_and_maps_clicks() {
     let shown = lock(&record.shown);
     assert_eq!(shown[0].tag, shown[1].tag);
     assert_eq!(shown[1].title, "第二次顶替");
-    let tag = shown[1].tag.clone();
     drop(shown);
     for _ in 0..2 {
         assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Shown { id: long_id.clone() });
     }
 
-    record.emit(BackendEvent::Pressed { tag: tag.clone(), action: None });
-    record.emit(BackendEvent::Pressed { tag: tag.clone(), action: decode_action_arg(&encode_action_arg(action)) });
+    record.press(1, None);
+    record.press(1, decode_action_arg(&encode_action_arg(action)));
     assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), ToastTold::Pressed { id: long_id.clone(), action: None });
     assert_eq!(
         rx.recv_timeout(Duration::from_secs(1)).unwrap(),
@@ -379,7 +380,7 @@ fn refused_sync_and_async_do_not_leave_entries_in_table() {
     assert_eq!(toasts.table_len(), 0);
     assert_eq!(toasts.lookup_tag(&tag_of("async-refused")), None);
 
-    record.emit(BackendEvent::Pressed { tag: tag_of("async-refused"), action: None });
+    record.press(1, None);
     assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
 
     toasts.finish(Duration::from_secs(1));
@@ -469,8 +470,8 @@ fn close_and_clear_drop_known_ids_so_late_clicks_are_ignored() {
     record.wait_cleared(2);
     assert_eq!(toasts.table_len(), 0);
 
-    record.emit(BackendEvent::Pressed { tag: tag_of("first"), action: None });
-    record.emit(BackendEvent::Pressed { tag: tag_of("second"), action: None });
+    record.press(0, None);
+    record.press(1, None);
     assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
     toasts.finish(Duration::from_secs(1));
 }

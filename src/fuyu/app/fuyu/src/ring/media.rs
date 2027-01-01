@@ -47,7 +47,7 @@ impl Queue {
         let Some(engine) = engine else {
             return log::warn!("bar gesture {gesture:?} skipped because the engine is not ready");
         };
-        route(gesture, |plugin, command| engine.press(plugin, command), |action| {
+        route(gesture, |plugin, command| engine.bar_gesture(plugin, command), |action| {
             let worker = self.0.get_or_init(|| {
                 let (sender, receiver) = mpsc::channel(CAPACITY);
                 let kernel = engine.kernel();

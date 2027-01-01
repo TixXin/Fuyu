@@ -1,7 +1,4 @@
-use std::{
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{rc::Rc, time::Instant};
 
 use app_shell_core::{
     arbiter::banner::{Banner, Button},
@@ -9,10 +6,11 @@ use app_shell_core::{
 };
 use gpui::{Bounds, Context, Pixels, Task, Window, point, px};
 
-use super::{Island, now};
+use super::Island;
 use crate::{CardKeyTarget, banner::{AnswerKey, AnswerSlot, CardScroll}};
 
 mod keys;
+mod layer;
 mod press;
 mod tail;
 use keys::Published;
@@ -29,7 +27,7 @@ pub(super) struct Shown {
     tail: Tail,
     page_step: f64,
     published: Published,
-    shown_at: Option<Instant>,
+    layer: layer::CardInput,
     read_at: Option<Instant>,
     ignore_through: Option<Instant>,
     pub has_more: bool,
@@ -37,7 +35,7 @@ pub(super) struct Shown {
     asked_at: Option<Instant>,
     held: Option<press::Held>,
     forget: Option<Task<()>>,
-    unlock: Option<(f64, Task<()>)>,
+    unlock: Option<(Instant, Task<()>)>,
 }
 
 impl Shown {
@@ -94,10 +92,8 @@ impl Shown {
         if button.after_reading && !self.is_read() {
             return true;
         }
-        let start = if button.after_reading { self.read_at } else { self.shown_at };
-        start.is_some_and(|start| {
-            pressed_at > start && pressed_at - start >= Duration::from_millis(button.delay_ms.into())
-        })
+        let start = if button.after_reading { self.read_at } else { self.scroll.shown_at };
+        start.is_some_and(|start| pressed_at > start)
     }
 
     fn view(&self) -> View {
@@ -182,6 +178,9 @@ impl Island {
             return false;
         }
         let slot = AnswerSlot::new(banner, self.shown.scroll.serial, index, button);
+        if self.observe_card_input(window, cx) {
+            return false;
+        }
         self.press_card_button(slot, Some(pressed_at), window, cx)
     }
 
@@ -228,18 +227,18 @@ impl Island {
     ) -> bool {
         let Some(banner) = self.measured_card() else { return false };
         let button = &slot.button;
+        let at = cx.background_executor().now();
+        let pressed = pressed_at.unwrap_or(at);
         if self.picture.is_some() || !self.shown.published.measured
             || !self.shown.same_request(banner) || !slot.matches(banner, self.shown.scroll.serial)
             || (button.after_reading && !self.shown.is_read())
-            || button.disabled || button.busy || !self.shown.scroll.is_ready(button, now(cx))
+            || button.disabled || button.busy || !self.shown.scroll.is_ready(button, pressed)
         {
             return false;
         }
         if !button.confirm.is_empty() {
             let motion = app_kit::Theme::of(cx).motion;
             let patience = motion.confirm;
-            let at = cx.background_executor().now();
-            let pressed = pressed_at.unwrap_or(at);
             if self.shown.asking.as_deref() == Some(slot)
                 && let Some(start) = self.shown.asked_at
                 && pressed.saturating_duration_since(start) < patience
@@ -315,18 +314,18 @@ impl Island {
             self.shown.asking = None;
             self.shown.forget = None;
         }
-        self.shown.end_confirmation(cx.background_executor().now());
-        let at = now(cx);
+        let at = cx.background_executor().now();
+        self.shown.end_confirmation(at);
         let next = banner.buttons.iter()
             .filter_map(|button| self.shown.scroll.ready_at(button))
             .filter(|until| *until > at)
-            .min_by(f64::total_cmp);
+            .min();
         if self.shown.unlock.as_ref().map(|(until, _)| *until) != next {
             let serial = self.shown.scroll.serial;
             self.shown.unlock = next.map(|until| {
-                let delay = Duration::from_millis((until - at).ceil() as u64);
+                let timer = cx.background_executor().timer(until - at);
                 let wake = cx.spawn(async move |island, cx| {
-                    cx.background_executor().timer(delay).await;
+                    timer.await;
                     drop(island.update(cx, |island, cx| {
                         if island.shown.scroll.serial == serial {
                             island.shown.unlock = None;
@@ -373,10 +372,8 @@ impl Island {
         };
         self.shown.page_step = visible_height - line.min(visible_height * 0.5);
         let first = self.shown.scroll.shown_at.is_none();
-        let at = now(cx);
-        self.shown.scroll.shown_at.get_or_insert(at);
         let measured = cx.background_executor().now();
-        self.shown.shown_at.get_or_insert(measured);
+        self.shown.scroll.shown_at.get_or_insert(measured);
         if !self.shown.published.measured {
             self.shown.published.measured = true;
             self.shown.ignore_through = Some(measured);
@@ -387,8 +384,8 @@ impl Island {
             && self.shown.can_finish() && !self.shown.reading.is_done()
             && self.shown.reading.look(view)
         {
-            self.shown.scroll.read_at = Some(at);
             self.shown.read_at = Some(measured);
+            self.shown.scroll.read_at = self.shown.read_at;
             self.report_reading(true, cx);
             cx.notify();
         } else if first || changed {

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use app_kit::{
     Lang, Opt, Tone,
@@ -15,6 +15,7 @@ use serde_json::{Number, Value as Json};
 
 use crate::{Entry, Word};
 
+mod action_value;
 mod dynamic;
 pub(crate) mod table;
 
@@ -82,13 +83,20 @@ pub fn sections(entries: &[Entry], lang: Lang) -> Vec<(String, Section)> {
 
 type Ordered = (bool, i32, Vec<Field>);
 
+fn visible_settings(entry: &Entry) -> Cow<'_, [Setting]> {
+    let mut visible = Cow::Borrowed(entry.settings.as_slice());
+    for (index, field) in entry.settings.iter().enumerate() {
+        if !field.systems.is_empty() && !shown(field) {
+            visible.to_mut()[index].extra.insert("hidden".into(), Json::Bool(true));
+        }
+    }
+    visible
+}
+
 fn grouped(entry: &Entry, entries: &[Entry], lang: Lang) -> Vec<Field> {
     let mut groups: BTreeMap<String, Vec<Ordered>> = BTreeMap::new();
     let now = |s: &Setting| entry.now(s).clone();
-    let mut visible = entry.settings.clone();
-    for field in &mut visible {
-        if !shown(field) { field.extra.insert("hidden".into(), Json::Bool(true)); }
-    }
+    let visible = visible_settings(entry);
     for s in &entry.settings {
         if !shown(s) { continue; }
         let bad = !s.condition_problems(&entry.settings).is_empty();
@@ -129,16 +137,22 @@ fn grouped(entry: &Entry, entries: &[Entry], lang: Lang) -> Vec<Field> {
             if requested.is_some() && other.is_none() {
                 row.help = text(lang, "目标页不可用，暂时显示在这里", "The target page is unavailable. Shown here for now.");
             }
-            let action_result = (block.kind == BlockKind::Action && !block.result_from.is_empty()).then(|| {
-                owner.settings.iter().find(|s| s.key == block.result_from && !matches!(s.kind, Kind::Password | Kind::File | Kind::Folder))
-                    .map(|s| Field::new(key(&owner.plugin, &format!("result {}", block.id)), text(lang, "结果", "Result"),
-                        Control::Status { text: id(owner.now(s)).into(), tone: Tone::Dim }))
-            }).flatten();
-            if owner.plugin != entry.plugin {
-                row.title = format!("{} · {}", said(&owner.title, lang), row.title).into();
-                attached.push((said(&owner.title, lang).to_string(), &owner.plugin, block.order, &block.id, row));
+            let attached_to_page = owner.plugin != entry.plugin;
+            let source = attached_to_page.then(|| {
+                if block.kind == BlockKind::Action {
+                    action_value::source(owner, entries, lang)
+                } else { said(&owner.title, lang) }
+            });
+            let value = if block.kind == BlockKind::Action && !missing && !block.result_from.is_empty() {
+                action_value::row(owner, entries, block, source.as_deref(), lang)
+            } else { None };
+            if let Some(source) = source {
+                row.title = format!("{source} · {}", row.title).into();
+            }
+            let rows = std::iter::once(row).chain(value).collect::<Vec<_>>();
+            if attached_to_page {
+                attached.push((said(&owner.title, lang), &owner.plugin, block.order, &block.id, rows));
             } else {
-                let rows = std::iter::once(row).chain(action_result).collect();
                 groups.entry(block.section.clone()).or_default().push((true, block.order, rows));
             }
         }
@@ -174,7 +188,7 @@ fn grouped(entry: &Entry, entries: &[Entry], lang: Lang) -> Vec<Field> {
     if !attached.is_empty() {
         fields.push(Field::new(key(&entry.plugin, "other plugins"), text(lang, "其他插件", "Other plugins"),
             Control::Group { collapsed: false }));
-        fields.extend(attached.into_iter().map(|(_, _, _, _, field)| field));
+        fields.extend(attached.into_iter().flat_map(|(_, _, _, _, rows)| rows));
     }
     fields
 }
@@ -186,12 +200,14 @@ fn block_field(entry: &Entry, block: &SettingsBlock, lang: Lang) -> Field {
         "danger" => Tone::Danger, "info" => Tone::Info, "dim" => Tone::Dim, _ => Tone::Plain,
     };
     let busy = entry.values.busy.contains_key(&block.id);
-    let result = entry.settings.iter().find(|s| s.key == block.result_from
-        && !matches!(s.kind, Kind::Password | Kind::File | Kind::Folder))
-        .map(|s| id(entry.now(s))).unwrap_or_default();
     let control = match block.kind {
         BlockKind::Note => Control::Note(tone),
-        BlockKind::Status => Control::Status { text: result.into(), tone },
+        BlockKind::Status => {
+            let result = entry.settings.iter().find(|s| s.key == block.result_from
+                && !matches!(s.kind, Kind::Password | Kind::File | Kind::Folder))
+                .map(|s| id(entry.now(s))).unwrap_or_default();
+            Control::Status { text: result.into(), tone }
+        }
         BlockKind::Action => Control::Run {
             label: if busy { block.busy_text.as_ref().map(|w| said(w, lang)).unwrap_or_else(|| text(lang, "执行中", "Running")) } else { text(lang, "执行", "Run") },
             tone, confirm: block.confirm.as_ref().map(|w| said(w, lang)),

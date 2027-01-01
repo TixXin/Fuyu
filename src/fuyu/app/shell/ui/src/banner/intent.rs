@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use app_kit::{Lang, Word as KitWord};
 use gpui::{SharedString, px};
 
@@ -63,7 +65,7 @@ impl Reason {
 }
 
 impl Card<'_> {
-    pub(super) fn reason(&self, button: &Answer, at: f64, asking: bool) -> Option<Reason> {
+    pub(super) fn reason(&self, button: &Answer, at: Instant, asking: bool) -> Option<Reason> {
         if button.busy {
             return Some(Reason::Busy);
         }

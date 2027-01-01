@@ -53,6 +53,7 @@ pub const PARTS: &[Part] = &[
         ],
     },
     super::peek::PART,
+    super::peek::PAGES,
     Part {
         title: ("打开以后", "Once open"),
         items: &[

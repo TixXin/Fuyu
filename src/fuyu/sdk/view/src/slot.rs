@@ -168,6 +168,18 @@ pub struct Banner {
     /// 多少毫秒后自己收走，0 用默认。
     #[serde(default, skip_serializing_if = "is_default")]
     pub ttl_ms: u64,
+    /// 这件事什么时候到期，毫秒时间戳，0 是没有期限。只给一直等着用户的横幅用：
+    /// 最后两分钟岛里的水位会慢慢涨上来。到期后要做什么仍由插件自己管。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub expires_ms: u64,
+    /// 这是用户刚动手的结果（译文、复制好了），想直接出现在鼠标旁边。
+    /// 只对没有按钮和内容的横幅有用；用户刚才没在操作，或给这类提醒另选了样子时，照选的样子出来。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub near_pointer: bool,
+    /// 这件事在哪个窗口里等着用户：`windows/v1` 的窗口编号，0 是没有或认不准。
+    /// 用户给这类提醒选了「贴在窗口上」时，提醒贴到那个窗口上，点了就过去。只对一直等着用户的横幅有用。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub window: u64,
 }
 
 impl Banner {
@@ -186,6 +198,9 @@ crate::setters!(Banner {
     with_content => content: Option<Box<Node>>,
     with_on => on: Action,
     with_ttl_ms => ttl_ms: u64,
+    with_expires_ms => expires_ms: u64,
+    with_near_pointer => near_pointer: bool,
+    with_window => window: u64,
 });
 
 /// 悬停卡：鼠标停在收起的岛上时，岛往下长出的一张小卡。

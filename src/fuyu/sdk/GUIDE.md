@@ -559,7 +559,8 @@ List::of("todos", self.todos.iter().map(|todo| {
 ```
 
 - 第一个参数是列表的 id，行的第一个参数是行的 id，都要唯一且不随顺序变。
-- 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.button`（移上去才出现）、`.on`（点整行）。
+- 岛上的页里只有一个列表，并且它直接放在最外层的 `column` 里时，列表长到面板剩下的高度，再多就在列表里滚，别的内容一直看得见。其他情形最高 360。
+- 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.below`（右边第二行）、`.button`（移上去才出现）、`.on`（点整行）。`.card(Tone::Plain)` 把这一行画成一张卡；要人处理的那几行换个语气，例如 `.card(Tone::Warn)`，边和底会带上颜色。
 - 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。组头标题后面默认写行数；要写别的接 `.group_badge(组 id, "50+")`，空字符串什么都不写。
 - 行多时只报总数。用 `list("log", self.log.len() as u32)`，实现 `rows`，每次最多 60 行。总行数和页头都没变时，动作里调用 `cx.only_rows_changed(&surface, "log")`。可以更新几个列表，其他页不会跟着重画。旧的 `rows_changed` 仍允许自动重画。一次处理里同一页同时要求整页和列表时，只发整页请求。
 - `.selection(Selection::Multi, Act::Picked)` 多选（`Selection::Single` 是单选）。选中一变就发这个动作，`cx.value()` 是选中的行 id 数组。
@@ -684,6 +685,19 @@ if self.answer.is_some() { page.on_escape(Act::Clear) } else { page }
 - 画一次只收一次。收了以后没画出新的样子，再按一次照样收起岛，所以插件留不住用户。
 - 写了几个时用套得最里面的，一样深用后面的。列表行、弹层、预览里面写了不算；首页组件和横幅里写了没有用。
 - 点岛外面、点收起、用快捷键收岛都不问插件。
+
+### 放进面板底栏的一行
+
+```rust
+column([list, row([text("3 个等你"), text("9 个已完成")]).foot()])
+```
+
+面板最底下那条栏右边是锁和设置，左边空着。岛上的页把总数、状态这类一行说完的东西写成最外层 `column` 的最后一个子项，加 `.foot()`，就和那两个按钮并排，不另占一行。
+
+- 先写要紧的。左边最多到正中的拖动条为止，放不下时，字、时间、图标和标签从后往前收起，按钮和菜单排在它们后面，一直留着。
+- 横幅把面板挤得很矮时，整条底栏先不画，连同这一行。别把唯一的入口放在这里。
+- 页放在侧边翼里、或者浮屿旧到不认识它时，这一行照旧画在页的末尾，不用另写一份。
+- 只认最外层 `column` 的直接子项，写了几个用最后一个。首页组件、小窗和设置里写了没有用。
 
 ### 提示条
 
@@ -925,6 +939,9 @@ cx.banner("remind", &banner);
 ```
 
 - 同一个 `id` 再放一次就是改它。`ttl_ms` 是多久后自己收走，0 用默认。用户点了按钮要撤掉就调 `cx.hide_banner(id)`。
+- 有期限的事写 `with_expires_ms(时间戳)`：用户开了「快到期时涨水」，最后两分钟岛里的水慢慢涨满。只对等用户处理的（`Urgent` 又能回答的）有用，到期后要做什么还是插件自己管。
+- 用户刚动手的结果（译文、复制好了）写 `with_near_pointer(true)`，会直接出现在鼠标旁边，4 秒，给了 `ttl_ms` 就照它，最多 8 秒。不占岛、不计打断次数。带按钮或 `content` 的、用户 10 秒没碰键盘鼠标的、用户给这类提醒另选了样子的，照平常的样子出来。先给用户一个选项，别默认打开。
+- 等用户处理的事知道在哪个窗口里，写 `with_window(编号)`，编号是 `windows/v1` 的 `Window::id`。用户给这类提醒选了「贴在窗口上」时，它会贴到那个窗口上。认不准就不写，会改成挂在岛下。会话在哪个窗口用 `terminals/v1` 的 `window` 问；先放横幅，问到了再用同一个 `id` 放一次。
 - `content: Some(Box::new(节点))` 可以放一根滑条或进度条；要更新内容就重新 `cx.banner`。
 - 点横幅本身：写了 `on` 就把这个动作交回来，没写就打开插件的第一页，没有页的点不动。点完横幅收走，`why` 是 `Acted`；等用户回答的只打开，不收走，也不算回答：`Urgent` 又带按钮的，或者有按钮标了危险、要等一会或要读完才能按的。点按钮和 `content` 里的控件不算点横幅。
 - 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。
@@ -1258,6 +1275,59 @@ points = [
 - 目标窗口已经开着时直接成功，位置和焦点都不动。用 `update_window` 隐藏过的窗报 `unsupported`，关掉再开。
 - Windows 和 macOS 同一套规则。macOS 上的焦点行为还没有真机核对。
 - 假主程序默认不加限制。测试里先调 `FakeIsland::limit_background()` 看同时一扇，`hush(true)` 模拟勿扰；种类和次数限制它不检查。
+
+#### 用自己的网页画窗口
+
+现成组件、动效和画布都画不出来的界面（富文本编辑器、现成的网页组件库），可以让一扇普通窗口直接显示包里的网页。代价是内存：开着时多占几十到几百 MB，市场和设置里会标「有网页窗口」。能用界面树画的先用界面树。
+
+```toml
+points = [
+  { kind = "plugin-window/v1", id = "page", title = { zh = "便签板", en = "Notes" }, page = "assets/page/index.html" },
+]
+```
+
+- 只有普通窗口能写 `page`，一个插件最多一扇，不能同时写 `hide_from_capture` 和 `click_through`。写错 `FUYU plugin check` 会报。
+- 路径写成 `assets/<文件夹>/<名字>.html`。页面只读得到这个文件夹里的文件，单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.`。
+- 想两套都给，加 `page_by_choice = true`：默认照旧画你的 `view`，用户在插件设置里打开「用网页界面」才换成网页，开着的窗口当场换。插件不会收到换的通知；没换成网页时 `send_to_page` 报 `unsupported`。两套界面共用插件里的同一份数据。
+- 用 `open_window` 打开，要在用户操作里调；后台打开报 `unsupported`。所有插件的网页窗口合起来最多 3 扇，满了报 `busy`。
+- 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留。要留的东西发给插件存。
+- 带网页窗口的插件在 `min_fuyu` 写明支持它的主程序版本。旧主程序不认识 `page`，会照旧画你的 `view`。
+
+页面里有一个 `window.fuyu`：
+
+| 写法 | 作用 |
+|---|---|
+| `fuyu.send(值)` | 发给插件，能转成 JSON 就行，一条不超过 256 KB |
+| `fuyu.on(值 => {})` | 收插件发来的，返回退订函数。订阅之前到的先攒着，最多 64 条 |
+| `fuyu.onLook(外观 => {})`、`fuyu.look` | 深浅、对比度、语言、颜色、字体，换了会再叫 |
+
+颜色直接用 CSS 变量，换配色时自动跟着变：`--fuyu-base`、`--fuyu-text`、`--fuyu-accent` 这些，加上 `--fuyu-font`。`<html>` 上还有 `data-look="dark"` 或 `"light"`。
+
+插件这边在 `start` 里收，用 `send_to_page` 回。`window` 是收到的那条里的编号：
+
+```rust
+use fuyu_contracts_island::{IslandV1, PageMessage};
+use fuyu_plugin::api::Caller;
+
+cx.watch(IslandV1::page_message(), (), Act::Page);
+
+let island = cx.service::<IslandV1>();
+cx.send(async move {
+    island.send_to_page(Caller::default(), PageMessage { window: said.window, data }).await
+});
+```
+
+测试里用 `FakeIsland::sent_to_pages()` 看发了什么。Node 写法和完整例子见 [web-page](node/examples/web-page/README.md)。
+
+- 页面发来的消息不算用户操作。要用户操作才能做的事（开窗、抢焦点），放在界面树的按钮上。
+- 页面不能联网：外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，再发给页面。库打包进文件夹。
+- 摄像头、麦克风、定位和下载一律拒绝，没有开关，要用就走插件的系统能力。外部链接交给系统浏览器打开，不弹新窗口。
+- 窗口到最前时键盘自动交给页面，要直接能打字就给输入框写 `autofocus`。
+- Esc 和 Cmd / Ctrl+W 关窗，正在用输入法组字时 Esc 只取消组字。页面自己要用 Esc（比如关菜单）就在处理时调 `event.preventDefault()`。
+- 按钮、输入框用真的 `<button>`、`<input>`，写好名字，读屏才念得出来。
+- Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
+
+A normal window can show an HTML page from your package. Set `page` on the point (add `page_by_choice` to keep your `view` as the default and let the user switch), talk with `fuyu.send` and `fuyu.on`, and use the `--fuyu-*` variables for colors. The page has no network, camera, microphone, location or downloads, and it is destroyed when the window closes, so keep data in the plugin.
 
 #### 不让截屏、录屏和投屏拍到
 
@@ -1618,6 +1688,8 @@ settings = [
 
 导入备份、撤销一次改错、在自己画的页面里改选项，都用 `own-settings/v1`。在 `uses` 加 `"own-settings/v1"`，依赖 `fuyu-contracts-plugins`。
 
+下例还要导入 `fuyu_plugin::api::Caller`，给 `Act` 加 `Saved(Result<(), fuyu_plugin::Failure>)`。
+
 ```rust
 use fuyu_contracts_plugins::own_settings::{OwnSettingsV1, Patch};
 
@@ -1630,11 +1702,25 @@ cx.run(async move { own.patch(Caller::default(), patch).await }, Act::Saved);
 
 - 只能改调用者自己的设置。整批一起写，有一项不对就什么都不写。
 - 校验和设置窗口一样。`password` 项和清单里没有的键回 `bad-params`。文件和文件夹项还要过路径检查。密钥仍放 `password` 项，别写进普通设置。
-- `put` 和 `reset` 会记下你改之前看到的值。用户这期间改过那一项，整批回 `conflict`，不盖掉。重新读 `cx.settings()` 再决定要不要改。
-- 成功后照常收到 `settings_changed`，自己写的也一样，别在里面无条件再写。要接着改同一项，等上一次回来再改。
+- `put` 和 `reset` 会带上 `cx.settings()` 里这一项的值。和主程序读到的有效值对不上，整批回 `conflict`。
 - 正在备份或插件正在更新时回 `not-ready`，读写文件失败回 `io`。
 - 开着的设置窗口不一定当场刷新。用户在旧值上接着改会按冲突拒掉，不会盖掉你写的值。
 - 测试用 `FakeOwnSettings`：`set_current` 模拟用户刚改过，`patches()` 查写了什么。它不认清单，恢复默认值在假实现里就是删掉。
+
+**收到 `Act::Saved(Ok(()))` 就结束这笔等待，不用再等 `settings_changed`。** `cx.settings()` 只读快照。启动后，每次收到设置消息，开发包先换快照，再调 `settings_changed`。回执本身不更新快照。
+
+按[双 Dock 的清单](examples/dual-dock/rust/Cargo.toml#L34-L55)推演，乙是 `bar#b`。共用的 `screen` 默认是 `"primary"`，乙的 `b_screen` 没有默认值。
+
+1. 给 `b_screen` 写 `"primary"`，乙就跟随系统主屏，哪怕 `screen` 选了副屏。用 `Patch::new().reset(cx.settings(), "b_screen")` 清掉覆盖，乙才跟随 `screen`。
+2. 盘上已经没有 `b_screen` 时，用仍是 `"primary"` 的旧快照再清会回 `conflict`。快照里这一项是 `null` 时，再单独清一次，校验通过就回 `Ok(())`，不写盘，也不发设置消息。
+3. 清掉显式存成 `"primary"` 的 `screen`，写盘成功后主程序会发设置消息。有效值仍是 `"primary"`，[回调](examples/dual-dock/rust/src/lib.rs#L175-L183)里 `cx.setting_changed("screen")` 为 `false`，不用为它换屏。
+
+同一项建议一次只发一笔。清除期间用户又选了主屏，就把新选择单独留着。
+
+- 设置消息不带请求编号。消息先到就按变化刷新，继续等回执。回执先到就结束本笔，消息晚到也照常刷新。两者都别盖掉新选择，也别在回调里无条件再写。
+- 收到 `Err` 也结束本笔，显示原因。遇到 `conflict` 别重发旧请求。核对最新快照和用户选择，确实还要写才重新构造 `Patch`。
+
+设置写成功，窗口还可能没移到位。见[只改第二扇窗](#只改第二扇窗)。看 `bar#b` 的 `window_changed`，漏了就用 `windows` 重查 `bounds`。实际落位要在 Windows 和 Mac 上分别核对。
 
 Node 写法见 [node/GUIDE.md](node/GUIDE.md#插件改自己的设置--change-your-own-settings)。
 
@@ -1872,15 +1958,24 @@ fn starts_over_after_midnight() {
 
 ### 让主程序替你弹提醒
 
-`notice: Some(Notice { … })` 到点时主程序自己弹一条横幅，插件不用在跑：
+给 `At` 或 `After` 加上 `.with_notice(Some(notice))`，到点时主程序自己弹一条横幅，插件不用在跑。
 
 ```rust
 let notice = Notice::new(cx.t("remind.title").to_owned())
     .with_actions(vec![Action::new("done".into(), cx.t("remind.done").to_owned())])
+    .with_sound(Some("complete".into()))
+    .with_volume(Some(0.35))
+    .with_fade_in_ms(20_000)
+    .with_repeat(0)
     .with_snooze(true);
 ```
 
-`Notice` 和 `Action` 在 `fuyu_system_base::timer` 里，字段有 `title`、`body`、`actions`（最多 4 个）、`snooze`（多一个“稍后”按钮，5 分钟后再响）、`expires_after_ms`、`sound`、`repeat`。`sound` 填浮屿自带提示音的名字（常量在 `fuyu_system_sound::audio::chime`，例如 `Some(chime::COMPLETE.into())`，认不出的名字退回 `complete`，`None` 静音）；`repeat` 是响几遍（`0` 一直响到点按钮，最长 5 分钟）。用户点了按钮来 `acted` 事件（`Acted { id, action }`），`cx.watch(TimerV1::acted(), (), Act::Acted)`；点“稍后”时 `action` 是 `snooze`。
+`Notice` 和 `Action` 在 `fuyu_system_base::timer` 里。上例让 `complete` 循环播放，从静音连续升到原音量的 35%，用时 20 秒。下一遍接着升，不从头算。只调这一声，不动设备总音量。
+
+- `sound` 填内置提示音名，常量在 `fuyu_system_sound::audio::chime` 里。认不出的名字用 `complete`。不填就不播放。
+- `volume` 省略时用原音量，`Some(0.0)` 静音。只收 0 到 1 的有限数。`fade_in_ms` 省略或为 0 时直接按目标音量播放。
+- `repeat` 是响几遍，1 只响一遍，0 循环到提醒结束，最多 5 分钟。`expires_after_ms` 限制过了多久就不再显示。
+- `title` 和 `body` 是标题和正文。`actions` 最多 4 个按钮。用 `cx.watch(TimerV1::acted(), (), Act::Acted)` 接收 `Acted { id, action }`。`snooze` 加一个“稍后”按钮，点它时 `action` 是 `snooze`，5 分钟后按原设置再响。
 
 只是想等一小会儿，比如等用户停下打字，用 `timer.wait(Caller::default(), Wait::new(millis)).await`。到点就返回，最多一小时，不写盘，丢掉那次调用就不等了。测试用 `FakeTimer::waits()` 看等过多久。
 
@@ -2430,9 +2525,11 @@ async fn added(scan: Arc<dyn Scan>, offsets: BTreeMap<String, u64>) -> Result<Ve
 
 ### 音量和声音 `AudioV1`
 
+直接播放时可以在 `Play` 上连用 `.with_volume(0.35).with_fade_in_ms(20_000).with_looping(true)`。渐强从这次播放的第一帧开始，停止后结束。
+
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `play` | `Play { id: String, path: String, volume: f32, looping: bool }`：`path` 填正斜杠的完整路径，或用 `chime::own(…)` 放浮屿自带提示音（`fuyu:<名字>`）；`volume` 0 到 1；同一个 `id` 再放就是换掉 | `()` |
+| `play` | 用 `Play::new(id, path)`。路径写正斜杠的完整路径，也可用 `chime::own(…)` 选内置提示音。`volume` 取 0 到 1，`fade_in_ms` 默认 0，`looping` 默认关闭。同一个 `id` 再放会替换上一声 | `()` |
 | `stop` | `Stop { id: String }` | `()` |
 | `volume` | `()` | `Volume { level: f32, muted: bool }` |
 | `set_volume` | `SetVolume { level: f32, from: Option<f32> }`：`from` 只在拖滑条时填拖之前的值，平时 `None` | `()` |

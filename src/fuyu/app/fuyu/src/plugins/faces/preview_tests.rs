@@ -14,6 +14,8 @@ use gpui::{AppContext, Context, Render, Role, TestAppContext, VisualTestContext,
 use super::*;
 use crate::plugins::bridge::Msg;
 
+mod installation;
+
 fn piece() -> Piece {
     Piece {
         id: "1".into(),
@@ -26,11 +28,14 @@ fn piece() -> Piece {
 }
 
 fn home(cx: &mut TestAppContext) -> (Rc<Bridge>, WindowHandle<Island>) {
+    let (bridge, owner) = home_for(cx, "one", 1);
+    cx.update(|cx| bridge.watch_previews(cx));
+    (bridge, owner)
+}
+
+fn home_for(cx: &mut TestAppContext, plugin: &'static str, count: usize) -> (Rc<Bridge>, WindowHandle<Island>) {
     let (bridge, _) = Bridge::new(true);
-    cx.update(|cx| {
-        app_kit::install(Theme::new(&Spec::default()), cx);
-        bridge.watch_previews(cx);
-    });
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
     let host = bridge.clone();
     let owner = cx.add_window(move |_, _| {
         Island::new(host, Default::default(), Desk::default(), Room { width: 1000.0, height: 700.0 })
@@ -38,14 +43,16 @@ fn home(cx: &mut TestAppContext) -> (Rc<Bridge>, WindowHandle<Island>) {
     owner.update(cx, |island, window, cx| {
         bridge.begin_home(|_| {}, island, window, cx);
         let mut layout = Layout::default();
-        layout.add("one", "meter", WidgetSize::S).unwrap();
+        for _ in 0..count {
+            layout.add(plugin, "meter", WidgetSize::S).unwrap();
+        }
         bridge.board().unwrap().update(cx, |board, cx| {
             board.set_layout(layout, cx);
             board.set_room(size(620.0, 280.0), cx);
             board.inventory(Inventory::Active, true, cx);
             board.welcome(Welcome::Idle, cx);
             board.set_kinds(vec![WidgetKind {
-                plugin: "one".into(),
+                plugin: plugin.into(),
                 widget: "meter".into(),
                 title: "水位".into(),
                 maker: "one".into(),
@@ -73,7 +80,7 @@ fn show(bridge: &Bridge, piece: &Piece, reading: f64, window: &mut Window, cx: &
     let face = Face {
         at: surface_of(piece),
         size: piece.widget_size,
-        revision: (!desktop).then_some(0),
+        preview: (!desktop).then(|| Source::example(0)),
         page,
         own: desktop.then(|| window.window_handle()),
     };
@@ -104,13 +111,16 @@ fn labels(cx: &mut VisualTestContext) -> Vec<String> {
     cx.run_until_parked();
     cx.update(|window, _| {
         let tree = window.last_a11y_tree_update().unwrap();
-        let cell = tree.nodes.iter().find(|(_, node)| node.role() == Role::ListItem).unwrap().1.bounds().unwrap();
+        let cells: Vec<_> = tree.nodes.iter().filter(|(_, node)| node.role() == Role::ListItem)
+            .map(|(_, node)| node.bounds().unwrap()).collect();
+        assert!(!cells.is_empty());
         for (_, node) in &tree.nodes {
             if matches!(node.label(), Some("上次画面" | "Last preview")) {
                 assert_eq!(node.role(), Role::Label);
                 let rect = node.bounds().unwrap();
-                assert!(rect.x0 >= cell.x0 && rect.x1 <= cell.x1 && rect.y0 >= cell.y0 && rect.y1 <= cell.y1);
-                assert!(rect.y1 > rect.y0 && rect.y1 - rect.y0 < (cell.y1 - cell.y0) / 2.0);
+                assert!(cells.iter().any(|cell| rect.x0 >= cell.x0 && rect.x1 <= cell.x1
+                    && rect.y0 >= cell.y0 && rect.y1 <= cell.y1 && rect.y1 > rect.y0
+                    && rect.y1 - rect.y0 < (cell.y1 - cell.y0) / 2.0));
             }
         }
         tree.nodes.iter()
@@ -171,12 +181,13 @@ fn a_saved_picture_cannot_cross_widgets_places_revisions_or_reused_ids(cx: &mut 
     owner.update(cx, |_, window, cx| {
         show(&bridge, &piece(), 46.0, window, cx);
         hide(&bridge, cx);
-        let saved = |piece: &Piece, revision| bridge.faces.borrow().preview(piece, &surface_of(piece), revision);
+        let saved = |piece: &Piece, revision| bridge.faces.borrow().preview(piece, &surface_of(piece), revision, None);
         assert!(matches!(saved(&piece(), 0), Some(Preview::Last(_))));
         for other in [
             Piece { plugin: "two".into(), ..piece() },
             Piece { widget: "other".into(), ..piece() },
             Piece { id: "2".into(), ..piece() },
+            Piece { id: in_glance("1"), ..piece() },
             Piece { id: on_desktop("1"), ..piece() },
             Piece { widget_size: WidgetSize::M, ..piece() },
         ] {
@@ -208,20 +219,27 @@ fn invalidation_rejects_failed_frames_and_late_replies_from_the_previous_run(cx:
         bridge.failed.borrow_mut().remove(&at);
         assert!(bridge.faces.borrow().last.is_empty());
         let layout = bridge.board().unwrap().read(cx).layout().clone();
-        for status in [Status::Updating, Status::Off { why: None }, Status::NotNeeded] {
+        let request = |size, revision| Requested { size, revision, kernel: Default::default() };
+        for status in [Status::Updating, Status::Starting, Status::Off { why: None }, Status::NotNeeded] {
+            let restarting = matches!(status, Status::Starting);
             show(&bridge, &piece(), 46.0, window, cx);
             hide(&bridge, cx);
             assert!(bridge.faces.borrow().last.contains_key(&at));
-            bridge.faces.borrow_mut().requested.insert(at.clone(), (WidgetSize::S, 0));
+            bridge.faces.borrow_mut().requested.insert(at.clone(), request(WidgetSize::S, 0));
             bridge.invalidate_previews(&Msg::News(News::Status { plugin: at.plugin.clone(), status }), cx);
             let mut faces = bridge.faces.borrow_mut();
-            assert!(faces.preview(&piece(), &at, 0).is_none());
-            assert_eq!(faces.drawn_revision(&layout, &at, WidgetSize::S), None);
+            let preview = faces.preview(&piece(), &at, 0, None);
+            if restarting {
+                assert!(matches!(preview, Some(Preview::Last(_))));
+            } else {
+                assert!(preview.is_none());
+            }
+            assert!(faces.drawn_request(&layout, &at, WidgetSize::S).is_none());
         }
         let mut faces = bridge.faces.borrow_mut();
         for (size, revision, expected) in [(WidgetSize::S, 0, Some(0)), (WidgetSize::M, 0, None), (WidgetSize::S, 1, None)] {
-            faces.requested.insert(at.clone(), (size, revision));
-            assert_eq!(faces.drawn_revision(&layout, &at, WidgetSize::S), expected);
+            faces.requested.insert(at.clone(), request(size, revision));
+            assert_eq!(faces.drawn_request(&layout, &at, WidgetSize::S).map(|r| r.revision), expected);
         }
     }).unwrap();
 }

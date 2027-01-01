@@ -138,8 +138,15 @@ pub enum Act {
         link: String,
         #[serde(default)]
         parent_id: String,
+        #[serde(default)]
+        title: String,
     },
-    Known { id: String, known: Known },
+    Known {
+        id: String,
+        known: Known,
+        #[serde(default)]
+        link: String,
+    },
     Due(Due),
     Wanted,
     #[serde(skip)]
@@ -300,7 +307,7 @@ impl<H: Harness> Plugin for Desk<H> {
             }
             Act::Decided { id, verdict, failure } => self.landed(&id, verdict, failure, cx),
             Act::Remote(decide) => self.remote(decide, cx),
-            Act::Linked { id, link, parent_id } => {
+            Act::Linked { id, link, parent_id, title } => {
                 map::take(&mut self.looking, &id);
                 if let Some(session) = self.sessions.iter_mut().find(|one| one.id == id) {
                     if !link.is_empty() {
@@ -309,11 +316,15 @@ impl<H: Harness> Plugin for Desk<H> {
                     if !parent_id.is_empty() && parent_id != id {
                         session.parent_id = parent_id;
                     }
+                    if !title.trim().is_empty() {
+                        session.title = first_line(&title, sessions::TITLE);
+                    }
                 }
+                self.learn(&id, cx);
             }
-            Act::Known { id, known } => {
+            Act::Known { id, known, link } => {
                 map::take(&mut self.learning, &id);
-                self.learned(&id, &known, cx);
+                self.learned(&id, &known, &link);
             }
             Act::Due(due) => {
                 if due.id == upkeep::ALARM {
@@ -418,10 +429,14 @@ impl<H: Harness> Desk<H> {
 
     fn scanned(&mut self, scanned: Scanned, cx: &mut Cx<Act>) {
         self.scanning = false;
-        self.follow(scanned.present.then(|| format!("{}/{}", scanned.folder, H::RECORDS)), cx);
+        self.follow((scanned.present && H::FOLLOWS).then(|| format!("{}/{}", scanned.folder, H::RECORDS)), cx);
         self.stamps = scanned.stamps;
         let now = cx.now_ms();
+        let found: Vec<String> = scanned.found.iter().map(|one| one.id.clone()).collect();
         scan::merge(&mut self.sessions, scanned.found, now);
+        if H::LINKS {
+            found.iter().for_each(|id| self.find_link(id, cx));
+        }
         for card in &self.cards {
             sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         }
@@ -573,26 +588,39 @@ impl<H: Harness> Desk<H> {
             id,
             link: desktop.link,
             parent_id: desktop.parent_id,
+            title: desktop.title,
         });
     }
 
     fn learn(&mut self, id: &str, cx: &mut Cx<Act>) {
-        let record = self.sessions.iter().find(|one| one.id == id).map(|one| one.record.clone()).unwrap_or_default();
+        let about = self.sessions.iter().find(|one| one.id == id).map(|one| (one.record.clone(), one.link.clone()));
+        let (record, link) = about.unwrap_or_default();
         if !H::KNOWS || record.is_empty() || !map::add(&mut self.learning, id) {
             return;
         }
         let (fs, id) = (cx.service::<FsV1>(), id.to_owned());
-        cx.run(H::known(fs, record), move |known| Act::Known { id, known });
+        let asked = link.clone();
+        let read = async move {
+            let mut known = H::known(fs.clone(), record).await;
+            let called = if asked.is_empty() { String::new() } else { H::called(fs, asked).await };
+            if !called.trim().is_empty() {
+                known.title = called;
+            }
+            known
+        };
+        cx.run(read, move |known| Act::Known { id, known, link });
     }
 
-    fn learned(&mut self, id: &str, known: &Known, cx: &Cx<Act>) {
-        let context = known.context.map(|percent| cx.tf("session.context", &[("percent", &percent)]));
+    fn learned(&mut self, id: &str, known: &Known, link: &str) {
         let Some(session) = self.sessions.iter_mut().find(|one| one.id == id) else { return };
-        if !known.title.trim().is_empty() {
+        if !known.title.trim().is_empty() && session.link == link {
             session.title = first_line(&known.title, sessions::TITLE);
         }
         if !known.model.is_empty() {
-            session.facts = std::iter::once(known.model.clone()).chain(context).collect();
+            session.facts = vec![known.model.clone()];
+            session.context_used = known.context_used;
+            session.context_window = known.context_window;
+            session.speed = known.speed;
         }
     }
 

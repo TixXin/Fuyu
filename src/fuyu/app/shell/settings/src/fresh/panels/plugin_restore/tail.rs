@@ -1,9 +1,15 @@
+mod details;
+mod label;
+
+pub(super) use details::Details;
+pub(super) use label::Label;
+
 use app_kit::{
     Lang, Size, Theme, Tone, button::{Button, ButtonStyle}, input::{EditorFocus, editor_focus},
-    text::{Span, Text}, unit,
+    popover::Popover, text::{Span, Text}, unit,
 };
 use gpui::{
-    AnyElement, App, InteractiveElement, IntoElement, ParentElement, Role,
+    AnyElement, App, AppContext, InteractiveElement, IntoElement, ParentElement, Role,
     StatefulInteractiveElement, Styled, WeakFocusHandle, Window, div,
 };
 
@@ -77,14 +83,21 @@ impl Panels {
             restore.report.summary(lang)
         };
         let issues = &restore.report.issues;
-        let has_problems = !busy && !issues.is_empty();
-        let details: Vec<_> = issues.iter().map(|(id, reason)| {
-            let label = self.changes.iter().flat_map(|group| &group.items)
-                .find(|row| &row.id == id)
-                .and_then(|row| Some(format!("{} › {}", plugin(id)?, row.label)))
-                .unwrap_or_else(|| source(id));
-            (id.clone(), format!("{label} · {}", reason.text(lang)))
+        let details: Vec<_> = issues.iter().filter(|issue| plugin(&issue.id).is_none()).map(|issue| {
+            (issue.id.clone(), format!("{} · {}", source(&issue.id), issue.reason.text(lang)))
         }).collect();
+        let has_problems = !busy && !details.is_empty();
+        let plugins = restore.past.plugins.len();
+        let show_details = !busy && (plugins > 0 || issues.len() > details.len());
+        let single = if undo == 1 && let [target] = restore.past.plugins.as_slice() {
+            target.label.as_ref().map(|label| {
+                let id = &target.row.id;
+                (label.origin(id, lang), label.title(id, lang, true), label.title(id, lang, false))
+            })
+        } else { None };
+        let opened = restore.details.clone();
+        let active = opened.as_ref().map(|details| details.entity_id());
+        let operation = restore.operation;
         let selected = selected.map(|(id, title)| {
             let why = restore.blocked(&id);
             let label = if plugin(&id).is_some() { format!("{} · {title}", source(&id)) } else { title.to_string() };
@@ -94,7 +107,7 @@ impl Panels {
             return None;
         }
         let back = self.back.clone();
-        let keys = self.restore_keys(window, cx);
+        let keys = if opened.is_none() { self.restore_keys(window, cx) } else { "" };
         Some(move |_: &App| {
             let (all, one, chosen, link) = (back.clone(), back.clone(), back.clone(), back.clone());
             let ids = ids.clone();
@@ -118,9 +131,6 @@ impl Panels {
                     Text::new("issues", spans).size(Size::S).on_link(move |id, window, cx| {
                         let _ = link.update(cx, |view, cx| {
                             let page = pages::page_of(&id);
-                            if plugin(&id).is_some_and(|id| !view.known.facts.entries.iter().any(|e| e.plugin == id)) {
-                                return;
-                            }
                             view.land(window, cx);
                             view.go(page.to_owned().into(), window, cx);
                             view.point_field(super::Panel::Changed, &id, window, cx);
@@ -128,15 +138,64 @@ impl Panels {
                     })
                 }))
                 .children((!more.is_empty()).then(|| Text::plain("skipped", more).size(Size::S).paint(Tone::Dim)));
+            let review = show_details.then(|| {
+                let back = back.clone();
+                let open = opened.clone();
+                let showing = active.is_some();
+                let name = Word::RestoreResults.shared(lang);
+                let trigger = Button::new(("restore-details", operation), Word::PluginDetails.shared(lang))
+                    .size(Size::S).name(format!("{name} · {summary}"));
+                Popover::button(("restore-popover", operation), trigger, move |_, _| {
+                    open.clone().map_or_else(|| div().into_any_element(), |body| body.into_any_element())
+                }).in_the_middle().own_shortcuts().width(520.0).name(name).open(showing)
+                    .on_open(move |want, _, cx| {
+                        let _ = back.update(cx, |view, cx| {
+                            if view.panels.restore.operation != operation || view.panels.list.busy()
+                                || view.panels.panel != super::Panel::Changed || want == showing
+                                || view.panels.restore.details.as_ref().map(|body| body.entity_id()) != active
+                                || want && (view.panels.restore.revision != revision || !view.sides.read(cx).is_open())
+                            {
+                                return;
+                            }
+                            let owner = cx.weak_entity();
+                            view.panels.bound_tail = None;
+                            view.panels.restore.details = want.then(|| cx.new(|cx| Details::new(owner, cx)));
+                            cx.notify();
+                        });
+                    })
+            });
+            let words = count(Word::SidebarUndo, undo, lang);
+            let undo_name = match &single {
+                Some((origin, _, field)) => format!("{} · {origin} · {field}", Word::UndoSetting.text(lang)),
+                None if show_details => format!("{} · {words}", Word::UndoSetting.text(lang)),
+                None => Word::UndoSetting.text(lang).to_owned(),
+            };
             div().flex_none().w_full().px(unit(8.0)).py(theme.space(Size::M)).flex().flex_col().gap(theme.space(Size::S))
                 .children((!summary.is_empty() || excluded + skipped + gestures + docks > 0).then_some(status))
-                .children((undo > 0).then(|| {
-                    let words = count(Word::SidebarUndo, undo, lang);
-                    div().w_full().flex().items_center().gap(theme.space(Size::S))
-                        .child(div().flex_1().min_w_0().pl(theme.space(Size::S))
-                            .child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim)))
-                        .child(Button::undo(("undo-restore", revision), Word::UndoSetting.shared(lang), keys).on_press(move |window, cx| {
-                            let _ = one.update(cx, |this, cx| this.undo_restore(revision, window, cx));
+                .children((undo > 0 && show_details).then(|| {
+                    let label = single.as_ref().map_or_else(|| words.clone(), |(_, field, _)| {
+                        format!("{} · {field}", Word::RestoreAvailable.text(lang))
+                    });
+                    div().w_full().px(theme.space(Size::S)).flex().flex_col()
+                        .child(Text::plain("undo-field", label).size(Size::S).lines(2))
+                        .children(single.as_ref().map(|(origin, _, _)| {
+                            Text::plain("undo-source", origin.clone()).size(Size::S).paint(Tone::Dim).lines(2)
+                        }))
+                }))
+                .children((undo > 0 || show_details).then(|| {
+                    div().w_full().flex().flex_wrap().justify_between().items_center().gap(theme.space(Size::Xs))
+                        .children(review)
+                        .children((!show_details).then(|| div().flex_1().min_w_0().pl(theme.space(Size::S))
+                            .child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim))))
+                        .children((undo > 0).then(|| {
+                            Button::undo(("undo-restore", revision), Word::UndoSetting.shared(lang), keys)
+                                .name(undo_name).on_press(move |window, cx| {
+                                    let _ = one.update(cx, |this, cx| {
+                                        if active.is_none() && this.panels.restore.details.is_none() {
+                                            this.undo_restore(revision, window, cx);
+                                        }
+                                    });
+                                })
                         }))
                 }))
                 .children(selected.clone().filter(|_| !busy).map(|(id, name, why)| {

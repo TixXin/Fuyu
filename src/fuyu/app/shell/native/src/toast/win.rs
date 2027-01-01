@@ -168,7 +168,7 @@ impl WinBackend {
         if toast.passive {
             notification.SetSuppressPopup(true)?;
         }
-        let tag_for_click = toast.tag.clone();
+        let (tag_for_click, turn) = (toast.tag.clone(), toast.turn);
         let emit_for_click = Arc::clone(&self.emit);
         notification.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
             move |_sender: Ref<ToastNotification>, args: Ref<IInspectable>| {
@@ -179,11 +179,11 @@ impl WinBackend {
                     .map(|arguments| arguments.to_string())
                     .unwrap_or_default();
                 let action = decode_action_arg(&arguments);
-                emit_for_click(BackendEvent::Pressed { tag: tag_for_click.clone(), action });
+                emit_for_click(BackendEvent::Pressed { tag: tag_for_click.clone(), turn, action });
                 Ok(())
             },
         ))?;
-        let (tag_for_fail, turn) = (toast.tag.clone(), toast.turn);
+        let tag_for_fail = toast.tag.clone();
         let emit_for_fail = Arc::clone(&self.emit);
         notification.Failed(&TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(
             move |_sender: Ref<ToastNotification>, _args: Ref<ToastFailedEventArgs>| {

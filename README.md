@@ -84,7 +84,7 @@
 | 装到电脑上的名字 | Fuyu | Fuyu Next |
 | 适合 | 日常使用，功能齐全 | 尝鲜、写新版插件 |
 | 功能 | 内置功能加插件市场 | 功能都由插件提供；插件市场刚开张，现在还是空的 |
-| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.2/Fuyu_0.1.2_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.2/Fuyu_0.1.2_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.2/Fuyu_0.1.2_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.2)） |
+| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.3)） |
 
 两个版本可以同时装，程序、数据和自动更新各管各的。同时开着时屏幕顶上会有两座岛。本页其余内容说的是正式版。
 

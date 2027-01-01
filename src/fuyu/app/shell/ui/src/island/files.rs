@@ -1,4 +1,4 @@
-use std::{path::PathBuf, time::Duration};
+use std::{rc::Rc, time::Duration};
 
 use app_kit::{DragOut, Theme};
 use app_shell_core::open::{
@@ -6,9 +6,14 @@ use app_shell_core::open::{
     tuck::{RETRACT_MS, TuckedBy},
 };
 use app_shell_native::left_button_down;
-use gpui::{App, Context, Div, ExternalPaths, SharedString, Styled, Task, Window, div, px};
+use gpui::{
+    AnyWindowHandle, App, Context, Div, ExternalPaths, SharedString, Styled, Subscription, Task,
+    Window, div, px,
+};
 
 use super::Island;
+
+mod finish;
 
 const RELEASE_LOOKS_PER_SECOND: u32 = 10;
 const INSET: f32 = 3.0;
@@ -18,12 +23,22 @@ struct Before {
     open: bool,
     page: Option<SharedString>,
     tucked: Option<TuckedBy>,
+    ringed: bool,
+}
+
+struct Incoming {
+    window: AnyWindowHandle,
+    payload: *const ExternalPaths,
+    release: Option<Rc<()>>,
+    passing: bool,
+    _activation: Subscription,
+    _visibility: Subscription,
 }
 
 #[derive(Default)]
 pub(super) struct Files {
+    incoming: Option<Incoming>,
     held: Option<Before>,
-    ringed: bool,
     aside: Option<Task<()>>,
     pub(super) beside: bool,
     pub(super) outside: bool,
@@ -36,7 +51,7 @@ impl Files {
     }
 
     pub fn is_ringed(&self) -> bool {
-        self.is_over() && self.ringed
+        self.held.as_ref().is_some_and(|before| before.ringed)
     }
 
     pub fn take_seen(&mut self) -> bool {
@@ -44,11 +59,19 @@ impl Files {
     }
 
     pub fn stands_aside(&self) -> bool {
-        self.aside.is_some()
+        self.aside.is_some() || self.incoming.as_ref().is_some_and(|drag| drag.passing)
     }
 }
 
 impl Island {
+    fn file_window(&self, window: &Window) -> bool {
+        let owner = Some(window.window_handle());
+        self.window.get() == owner
+            && self.relay != owner
+            && !self.is_hidden()
+            && self.picture.is_none()
+    }
+
     fn file_page(&self) -> Option<SharedString> {
         let order = self.book().order();
         let mut pages = order.into_iter().filter_map(|key| self.entry(key));
@@ -65,19 +88,29 @@ impl Island {
     pub(super) fn files_moved(
         &mut self,
         spot: (f64, f64),
+        payload: *const ExternalPaths,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.file_window(window) {
+            return;
+        }
+        let outgoing = DragOut::is_on(cx);
+        if !outgoing {
+            self.track_files(payload, window, cx);
+        } else if self.files.incoming.is_some() {
+            self.finish_files(window, cx);
+        }
         self.files.seen = true;
         let before = self.spot.replace(spot);
         let inside = self.pointer_is_inside();
         self.makes_way_beside(!inside, window, cx);
-        if DragOut::is_on(cx) {
+        if outgoing {
             self.spot = before;
             return;
         }
         if !inside {
-            self.files_left(window, cx);
+            self.restore_after_files(window, cx);
             return;
         }
         if self.files.is_over() {
@@ -90,11 +123,14 @@ impl Island {
             self.stand_aside(window, cx);
             return;
         }
-        self.files.ringed = !stays;
+        if self.files.stands_aside() {
+            self.stops_standing_aside();
+        }
         self.files.held = Some(Before {
             open: self.is_open(),
             page: self.active.clone(),
             tucked: self.away.tuck.by().filter(|_| self.away.is_away()),
+            ringed: !stays,
         });
         if let Some(page) = &page {
             self.open_at(Some(page), OpenedBy::Hover, window, cx);
@@ -102,7 +138,7 @@ impl Island {
         cx.notify();
     }
 
-    pub(super) fn files_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn restore_after_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(before) = self.files.held.take() else {
             return;
         };
@@ -124,35 +160,23 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.files.held.take().is_none() {
+        let Some(drag) = self.current_drag(window) else {
+            return;
+        };
+        if !self.files.is_over() || drag.release.is_none() || !std::ptr::eq(drag.payload, paths) {
             return;
         }
-        let paths: Vec<PathBuf> = paths.paths().to_vec();
-        if let Some(page) = self.active.clone().filter(|_| !paths.is_empty()) {
-            self.host.files_dropped(&page, paths, cx);
+        if let Some(page) = self.active.as_ref().filter(|_| !paths.paths().is_empty()) {
+            self.host.files_dropped(page, paths.paths().to_vec(), cx);
         }
-        self.files_landed(window, cx);
-    }
-
-    pub(super) fn files_let_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.files.is_over() {
-            return;
-        }
-        cx.defer_in(window, |island, window, cx| {
-            if island.files.held.take().is_some() {
-                island.files_landed(window, cx);
-            }
-        });
-    }
-
-    fn files_landed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let spot = self.spot;
-        self.pointer_moved(spot, window, cx);
-        self.changed(window, cx);
+        self.finish_files(window, cx);
     }
 
     pub(super) fn stops_standing_aside(&mut self) {
         self.files.aside = None;
+        if let Some(drag) = &mut self.files.incoming {
+            drag.passing = false;
+        }
         self.files.beside = false;
         self.pass_clicks(self.lets_through());
     }
@@ -162,6 +186,10 @@ impl Island {
             return;
         }
         self.pass_clicks(true);
+        if let Some(drag) = &mut self.files.incoming {
+            drag.passing = true;
+            return;
+        }
         self.files.aside = Some(cx.spawn_in(window, async move |island, cx| {
             loop {
                 let wait = Duration::from_secs(1) / RELEASE_LOOKS_PER_SECOND;

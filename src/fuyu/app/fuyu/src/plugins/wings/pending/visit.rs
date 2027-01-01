@@ -31,6 +31,25 @@ impl Waiting {
 }
 
 impl Bridge {
+    pub(crate) fn refresh_tray_visits(&self, island_on: bool, cx: &mut App) {
+        let Some(tray) = self.tray_card.borrow().clone() else { return };
+        let sides = self.wings.sides.borrow();
+        for (edge, choice) in self.wings.selections.borrow_mut().iter_mut() {
+            let Some(waiting) = choice.waiting.as_mut() else { continue };
+            let Some(visit) = waiting.visit.as_mut() else { continue };
+            if visit.turn.strong_count() == 0
+                || sides.get(edge).is_none_or(|wing| wing.entity_id() != choice.instance)
+            {
+                continue;
+            }
+            visit.island_on = island_on;
+            if !tray.read(cx).offers_page(&waiting.page, &visit.binding, island_on) {
+                choice.waiting = None;
+                cx.notify(choice.instance);
+            }
+        }
+    }
+
     pub(in crate::plugins) fn open_tray_wing(
         &self,
         dock: Dock,

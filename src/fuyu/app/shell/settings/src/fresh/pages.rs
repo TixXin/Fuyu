@@ -212,6 +212,7 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
         "corner_radius" | "corner_smoothing" => OPEN_PANEL,
         _ if field.starts_with("panel_corners.") => OPEN_PANEL,
         "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
+        _ if field.starts_with("closed.") => HOME,
         "trigger" | "collapse" | "scenes.when" => BEHAVIOR,
         "screen" | "form" | "margin_y" | "menu_bar_placement" => PLACE,
         "open_delay_ms" | "opens_for_files" | "start" | "fixed_page" | "peek_auto_expand_ms" => OPENING,
@@ -241,7 +242,7 @@ pub(super) fn is_same_place(one: &str, other: &str) -> bool {
 pub(super) fn stays(page: &str, key: &str) -> bool {
     let of_a_plugin = crate::commands::parts(key).is_some_and(|(plugin, _)| plugin != crate::island_keys::OWNER);
     of_a_plugin == (page == PLUGIN_KEYS)
-        && key.starts_with(super::notices::SOURCE) == (page == SOURCES)
+        && (key.starts_with(super::notices::SOURCE) || key.starts_with(super::notices::FORM)) == (page == SOURCES)
 }
 
 pub(super) const OPEN_PANEL: &str = "panel";

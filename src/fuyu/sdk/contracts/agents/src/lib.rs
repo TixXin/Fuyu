@@ -101,8 +101,14 @@ pub struct Session {
     pub reply_end: String,
     /// What people call the agent, such as `Claude Code`. Filled like [`Session::listed`].
     pub agent_name: String,
-    /// Short facts to show beside it, such as its model or how full its context is.
+    /// Short facts to show beside it, such as its model.
     pub facts: Vec<String>,
+    /// The tokens its context holds; 0 when not known.
+    pub context_used: u64,
+    /// The tokens its context has room for; 0 when not known.
+    pub context_window: u64,
+    /// How many tokens a second its latest answers came at; 0 when not known.
+    pub speed: u32,
     /// The programs the agent's desktop app runs as; see [`jump::Goto::apps`].
     pub apps: Vec<String>,
 }
@@ -142,5 +148,8 @@ fuyu_api::setters!(Session {
     with_reply_end => reply_end: String,
     with_agent_name => agent_name: String,
     with_facts => facts: Vec<String>,
+    with_context_used => context_used: u64,
+    with_context_window => context_window: u64,
+    with_speed => speed: u32,
     with_apps => apps: Vec<String>,
 });

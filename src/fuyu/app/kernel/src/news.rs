@@ -11,6 +11,9 @@ use tokio::time::Instant;
 
 use crate::{Kernel, Package, Plugin, Status, cause::recent, copy::Run, lock, shared::Shared};
 
+mod live;
+pub use live::LiveOrigin;
+
 #[derive(Clone, Copy, Debug)]
 pub struct UserAction(Instant);
 
@@ -30,12 +33,19 @@ pub struct OpenGuard {
     _changing: OwnedRwLockReadGuard<()>,
 }
 
+#[derive(Clone)]
+struct GestureOrigin {
+    since: u64,
+    channel: tokio::sync::mpsc::WeakUnboundedSender<crate::unit::Msg>,
+}
+
 fn guard_point(
     kernel: &Kernel,
     owner: &Weak<Package>,
     plugin: &str,
     kind: Point,
     id: &str,
+    gesture: Option<&GestureOrigin>,
 ) -> Option<OpenGuard> {
     let shared = &kernel.0;
     let changing = Arc::clone(&shared.changes).try_read_owned().ok()?;
@@ -45,6 +55,12 @@ fn guard_point(
     let entry = book.roster.plugins.get(plugin)?;
     let package = book.packages.get(plugin)?;
     let manifest = &package.manifest;
+    if let Some(gesture) = gesture
+        && (entry.since != gesture.since || !unit.tx.same_channel(&gesture.channel.upgrade()?)
+            || package.code.is_none())
+    {
+        return None;
+    }
     let usable = match *unit.status.try_lock().ok()? {
         Status::Running | Status::Idle => true,
         Status::Starting => matches!(kind, Point::Window | Point::IslandPage),
@@ -73,11 +89,26 @@ pub struct OpenTarget {
     id: String,
     origin: Option<(Weak<Package>, Point)>,
     action: Option<UserAction>,
+    gesture: Option<GestureOrigin>,
 }
 
 impl OpenTarget {
     pub(crate) fn received(package: &Arc<Package>, kind: Point, id: String) -> Self {
-        Self { id, origin: Some((Arc::downgrade(package), kind)), action: None }
+        Self { id, origin: Some((Arc::downgrade(package), kind)), action: None, gesture: None }
+    }
+
+    pub(crate) fn gesture(
+        owner: Weak<Package>, kind: Point, id: String, pressed: Instant, since: u64,
+        channel: tokio::sync::mpsc::WeakUnboundedSender<crate::unit::Msg>,
+    ) -> Self {
+        Self {
+            id, origin: Some((owner, kind)), action: Some(UserAction(pressed)),
+            gesture: Some(GestureOrigin { since, channel }),
+        }
+    }
+
+    pub fn is_gesture_window(&self) -> bool {
+        self.gesture.is_some() && matches!(self.origin, Some((_, Point::Window)))
     }
 
     pub fn action_expired(&self) -> bool {
@@ -94,10 +125,10 @@ impl OpenTarget {
 
     pub fn try_enter(&self, kernel: &Kernel, plugin: &str, kind: Point) -> Option<OpenGuard> {
         let (owner, expected) = self.origin.as_ref()?;
-        if *expected != kind {
+        if *expected != kind || (self.gesture.is_some() && !self.action.is_some_and(|action| action.is_recent())) {
             return None;
         }
-        guard_point(kernel, owner, plugin, kind, &self.id)
+        guard_point(kernel, owner, plugin, kind, &self.id, self.gesture.as_ref())
     }
 
     pub fn belongs_to(&self, plugin: &Plugin) -> bool {
@@ -111,7 +142,7 @@ impl OpenTarget {
 
 impl From<String> for OpenTarget {
     fn from(id: String) -> Self {
-        Self { id, origin: None, action: None }
+        Self { id, origin: None, action: None, gesture: None }
     }
 }
 
@@ -200,7 +231,7 @@ impl WidgetOwner {
         widget: &str,
         apply: impl FnOnce() -> T,
     ) -> Option<T> {
-        let _guard = guard_point(kernel, &self.0, plugin, Point::Widget, widget)?;
+        let _guard = guard_point(kernel, &self.0, plugin, Point::Widget, widget, None)?;
         Some(apply())
     }
 }
@@ -287,7 +318,7 @@ pub enum News {
         key: String,
         edit: Edit,
     },
-    Live { plugin: Arc<str>, name: String, seq: u64, value: fuyu_api::LiveValue },
+    Live { plugin: Arc<str>, origin: LiveOrigin, name: String, seq: u64, value: fuyu_api::LiveValue },
     WidgetUpdate { plugin: Arc<str>, instance: String, expected_revision: u64, patch: WidgetPatch },
     Log {
         plugin: Arc<str>,

@@ -62,6 +62,7 @@ pub fn banner(deck: &Deck, env: &Env, names: Names<'_>) -> Option<(String, Banne
         .with_tone(Tone::Warn)
         .with_level(Level::Urgent)
         .with_buttons(buttons)
+        .with_expires_ms(card.asked.deadline_ms)
         .with_content(Some(Box::new(column(lines).gap(Size::Xs).into())));
     Some((card.asked.id.clone(), banner))
 }

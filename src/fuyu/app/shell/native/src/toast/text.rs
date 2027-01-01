@@ -168,11 +168,12 @@ pub(crate) fn toast_xml(toast: &PreparedToast) -> String {
 #[derive(Debug, Default)]
 pub(crate) struct TagTable {
     entries: VecDeque<(String, String, u64)>,
+    presses_stopped: bool,
 }
 
 impl TagTable {
     pub(crate) const fn new() -> Self {
-        Self { entries: VecDeque::new() }
+        Self { entries: VecDeque::new(), presses_stopped: false }
     }
 
     pub(crate) fn remember(&mut self, tag: &str, id: &str, turn: u64) {
@@ -183,12 +184,24 @@ impl TagTable {
         self.entries.push_back((tag.to_owned(), id.to_owned(), turn));
     }
 
+    #[cfg(test)]
     pub(crate) fn lookup(&self, tag: &str) -> Option<String> {
         self.entries.iter().find(|(kept, ..)| kept == tag).map(|(_, id, _)| id.clone())
     }
 
     pub(crate) fn lookup_turn(&self, tag: &str, turn: u64) -> Option<String> {
         self.entries.iter().find(|(kept, _, latest)| kept == tag && *latest == turn).map(|(_, id, _)| id.clone())
+    }
+
+    pub(super) fn lookup_press(&self, tag: &str, turn: u64) -> Option<String> {
+        if self.presses_stopped {
+            return None;
+        }
+        self.lookup_turn(tag, turn)
+    }
+
+    pub(super) fn stop_presses(&mut self) {
+        self.presses_stopped = true;
     }
 
     pub(crate) fn forget_turn(&mut self, tag: &str, turn: u64) -> Option<String> {

@@ -97,20 +97,21 @@ impl Popup {
 
     pub(super) fn aim_edge_on(&mut self, screen: &Screen) {
         let Some(edge) = &mut self.edge else { return };
-        let Some(work) = screen.area.overlap(&screen.work) else { return };
+        let work = screen.area.overlap(&screen.work).map(rect);
         let scale = f64::from(screen.scale);
         let bar = edge.current();
         let frame = if let Some(auto) = &mut edge.auto {
-            let region = EdgeRegion::new(bar, rect(screen.area), rect(work), scale);
-            auto.layout(region.map(|region| (region, screen.scale)));
+            let region = work.filter(|_| !self.hiding.get() && self.panel.as_ref().is_none_or(|panel| panel.alive()))
+                .and_then(|work| EdgeRegion::new(bar, rect(screen.area), work, scale));
+            auto.layout(region.map(|region| (screen.id.as_str(), region, screen.scale)));
             region.map(|region| region.frame)
         } else {
-            edge_frame(bar, rect(work), scale)
+            work.and_then(|work| edge_frame(bar, work, scale))
         };
+        self.at = frame;
         let Some(frame) = frame else { return };
         let room = logical(frame, screen.scale);
         self.spec.size = size(room.width as f32, room.height as f32);
-        self.at = Some(frame);
     }
 
     pub(super) fn realign(&mut self, cx: &mut Context<Self>) {

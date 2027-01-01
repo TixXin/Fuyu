@@ -121,6 +121,12 @@ impl Island {
             return;
         }
         if !self.is_open() {
+            if escape_closes(&press, false) && self.has_pulled_tag() {
+                cx.stop_propagation();
+                self.fold_tag();
+                self.changed(window, cx);
+                return;
+            }
             if self.listing {
                 return;
             }
@@ -202,13 +208,18 @@ impl Island {
 
     pub(super) fn dismiss_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.popups.dismiss(window, cx) {
+            self.observe_card_input(window, cx);
             return true;
         }
-        if std::mem::take(&mut self.resize.menu) || self.shown.asking.take().is_some() {
-            cx.notify();
-            return true;
+        if self.resize.menu {
+            self.observe_card_input(window, cx);
+            self.resize.close_menu();
+            self.observe_card_input(window, cx);
+        } else if self.shown.asking.take().is_none() {
+            return false;
         }
-        false
+        cx.notify();
+        true
     }
 
     pub(super) fn back_from_page(&self, cx: &mut Context<Self>) -> bool {

@@ -4,6 +4,8 @@ use crate::place::Rect;
 
 use super::{EdgeBar, edge_frame, scaled};
 
+pub(super) mod share;
+
 const SYSTEM_GAP: f64 = 2.0;
 const REACH: u32 = 6;
 

@@ -2,6 +2,7 @@ mod acts;
 mod carry;
 mod fall;
 mod places;
+mod visibility;
 
 use std::{collections::HashSet, rc::Rc};
 
@@ -15,6 +16,7 @@ use acts::Acts;
 use carry::{Carry, Side};
 use fall::Fall;
 use places::{Line, Spot, Way, column_of, first_spot, line_of, lines, step};
+use crate::list::visibility::{Sample, TailView, Watch};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Columns {
@@ -60,6 +62,7 @@ pub struct Grid {
     columns: usize,
     width: Pixels,
     held: Held,
+    tail: Watch,
     closed: HashSet<SharedString>,
     picked: Option<SharedString>,
     picks: Picks,
@@ -96,10 +99,11 @@ impl Grid {
         let lines = if columns == 0 || is_fall { Vec::new() } else { lines(spec.total, &spec.groups, &closed, columns) };
         let state = ListState::new(lines.len(), ListAlignment::Top, px(if is_fall { fall::HIGHEST } else { SPARE }));
         let at = first_spot(&lines);
-        Self { spec, ways: Ways::default(), lines, fall: Fall::default(), fall_top: 0, fall_gap: px(0.0), columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, here: None, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
+        Self { tail: Watch::new(spec.total), spec, ways: Ways::default(), lines, fall: Fall::default(), fall_top: 0, fall_gap: px(0.0), columns, width: px(0.0), held: Held::default(), closed, picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), at, here: None, column: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false }
     }
 
     pub fn respec(&mut self, spec: GridSpec, cx: &mut Context<Self>) {
+        self.tail.restart(spec.total);
         for group in &spec.groups {
             let before = self.spec.groups.iter().find(|old| old.id == group.id);
             if before.is_none_or(|old| old.collapsed != group.collapsed) {
@@ -125,6 +129,7 @@ impl Grid {
     }
 
     pub fn put_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
+        self.tail.received(from, rows.len());
         let end = from + rows.len();
         self.remember();
         if !self.held.same(from, &rows) {
@@ -151,6 +156,7 @@ impl Grid {
     }
 
     pub fn rows_failed(&mut self, from: usize, cx: &mut Context<Self>) {
+        self.tail.failed(from);
         self.held.failed(from);
         self.finish_picks(cx);
     }
@@ -240,6 +246,7 @@ impl Grid {
     }
 
     fn arrange(&mut self, cx: &mut Context<Self>) {
+        self.tail.invalidate();
         self.columns = match self.spec.columns {
             Columns::Count(count) => count.clamp(1, MAX_COLUMNS),
             Columns::Least(_) if self.width <= px(0.0) => 0,
@@ -628,7 +635,7 @@ impl Grid {
             .into_any_element()
     }
 
-    fn line(&mut self, line: usize, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn line(&mut self, line: usize, theme: &Rc<Theme>, sample: &Sample, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let gap = theme.space(self.spec.gap);
         let made = match self.lines.get(line).cloned() {
             Some(Line::Head(group)) => {
@@ -646,12 +653,12 @@ impl Grid {
                     .into_any_element()
             }
             Some(Line::Cells(range)) => {
-                let cells: Vec<_> = range.map(|at| self.cell(at, theme, window, cx)).collect();
+                let cells: Vec<_> = range.map(|at| sample.mark(at, self.cell(at, theme, window, cx))).collect();
                 div().w_full().grid().grid_cols(u16::try_from(self.columns).unwrap_or(u16::MAX)).gap(gap).children(cells).into_any_element()
             }
             Some(Line::Band(cells)) => {
                 let hanging = if line == self.fall_top { self.fall.hanging(line) } else { Vec::new() };
-                let cells: Vec<_> = hanging.into_iter().chain(cells).map(|at| (at, self.cell(at, theme, window, cx))).collect();
+                let cells: Vec<_> = hanging.into_iter().chain(cells).map(|at| (at, sample.mark(at, self.cell(at, theme, window, cx)))).collect();
                 return self.fall.band(line, cells);
             }
             None => div().into_any_element(),
@@ -684,19 +691,20 @@ impl Render for Grid {
             self.space_gone(cx);
         }
         self.keyboard = inner && window.last_input_was_keyboard();
+        let (sample, finish) = self.tail.sample(self.source(), &self.state, cx);
         let whole = div().id(("grid", cx.entity_id())).role(Role::Grid).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0().when(self.ways.takes, |made| takes_files(made, &theme, cx.listener(|_, paths: &ExternalPaths, _, cx| cx.emit(ListDone::Files(paths.paths().to_vec())))));
         if self.spec.total == 0 && self.spec.groups.is_empty() {
             let empty = match &self.spec.empty {
                 Some(empty) => empty(window, cx),
                 None => Empty::new("empty", EmptyKind::Nothing, Word::Nothing.shared(theme.lang)).into_any_element(),
             };
-            return whole.child(empty);
+            return whole.child(empty).child(finish);
         }
         let this = cx.entity().downgrade();
         let given = Rc::clone(&theme);
         let rows = gpui::list(self.state.clone(), move |line, window, cx| {
             this.update(cx, |this, cx| {
-                let made = this.line(line, &given, window, cx);
+                let made = this.line(line, &given, &sample, window, cx);
                 this.ask_later(cx);
                 made
             })
@@ -708,6 +716,7 @@ impl Render for Grid {
                 None => made.h_full().child(rows.size_full()),
                 Some(tallest) => made.child(fitted(&self.state, rows, tallest, &self.tall)),
             })
+            .child(finish)
             .child(watch_width(move |width, window, cx| {
                 let _ = this.update(cx, |this, cx| this.widen(width, window, cx));
             }))

@@ -90,7 +90,7 @@ use self::{
     home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{Heading, LEAST, Sizes}, spelling::Spelling,
     width::ListWidth,
 };
-use crate::{Source, Target, Word, search::text::Spells, writes::Writes};
+use crate::{Source, Word, search::text::Spells, writes::Writes};
 
 type FlushCallback = Box<dyn FnOnce(Shared<Task<()>>, &mut App)>;
 type PendingScroll = (f32, (usize, f32), (usize, f32));
@@ -170,7 +170,7 @@ pub struct FreshSettings {
     pending_scroll: Option<PendingScroll>,
     wanted: Option<SharedString>,
     pointed_card: Option<(SharedString, Task<()>)>,
-    later: Option<Target>,
+    later: Option<route::Later>,
     touched: Entity<Table>,
     worn: themes::History,
     dresses: Vec<themes::Worn>,

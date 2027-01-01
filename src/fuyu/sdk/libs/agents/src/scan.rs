@@ -15,7 +15,8 @@ use serde_json::Value;
 use crate::map::Map;
 use crate::{
     harness::Harness,
-    hook::{Body, first_line},
+    hook::{Body, first_line, gist},
+    mask::mask,
     sessions::{self, DETAIL, PROMPT, TITLE},
 };
 
@@ -24,6 +25,7 @@ pub const WINDOW_MS: u64 = 24 * 3_600_000;
 /// The most bytes read from the end of a file.
 pub const TAIL: u64 = 256 << 10;
 const STALE_MS: u64 = 30 * 60_000;
+const QUIET_MS: u64 = 60_000;
 const LIMIT: usize = 50;
 const TELLING: [&str; 8] = ["command", "file_path", "target_file", "path", "pattern", "url", "query", "description"];
 
@@ -64,6 +66,8 @@ pub struct Recorded {
     pub turn_ms: u64,
     /// Not to be listed: archived, or a conversation of a sub agent.
     pub hidden: bool,
+    /// The file that holds it, for an agent whose [`Harness::known`] reads it.
+    pub record: String,
     /// Which of [`Harness::AGENTS`] it is of; empty for a plugin of one agent.
     pub agent: String,
 }
@@ -255,7 +259,12 @@ pub(crate) fn merge(list: &mut Vec<Session>, found: Vec<Recorded>, now: u64) {
         if session.folder.is_empty() {
             session.folder = one.folder;
         }
-        if !newer {
+        if session.record.is_empty() {
+            session.record = one.record;
+        }
+        let over = matches!(one.status, Some(Status::Done | Status::Failed | Status::Idle));
+        let missed = over && session.status == Status::Working && one.at_ms >= session.turn_ms && now.saturating_sub(session.updated_ms) >= QUIET_MS;
+        if !newer && !missed {
             continue;
         }
         let ending = Body { last_assistant_message: one.reply.clone(), ..Body::default() };
@@ -274,6 +283,10 @@ pub(crate) fn merge(list: &mut Vec<Session>, found: Vec<Recorded>, now: u64) {
             && !session.ended
         {
             session.status = status;
+        }
+        session.your_turn = session.status == Status::Done && ending.your_turn();
+        if session.status == Status::Done && !one.reply.trim().is_empty() {
+            session.last_reply = mask(&first_line(&gist(&one.reply), PROMPT));
         }
         session.updated_ms = one.at_ms;
         if !one.prompt.is_empty() {

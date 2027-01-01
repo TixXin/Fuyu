@@ -27,6 +27,7 @@ pub struct Item {
     pub size: u64,
     pub needs: Vec<String>,
     pub part_of: Option<String>,
+    pub web_window: Option<super::index::WebWindow>,
     pub installed: Option<String>,
     pub can_update: bool,
     pub moved: Option<Moved>,
@@ -101,10 +102,11 @@ impl Market {
             };
             let known = now.known.get(id);
             let pin = known.map(|known| &known.pin).filter(|pin| !pin.repository.is_empty());
+            let failure = now.node_failures.get(id);
             let node = if now.using_node.contains(id) {
                 Some(self.node_status())
             } else {
-                now.node_failures.get(id).cloned().map(crate::node::State::Broken)
+                failure.map(|failure| crate::node::State::Broken(failure.why.clone()))
             };
             let startup = plugin.filter(|plugin| plugin.runtime == PluginRuntime::Node).map(|plugin| &plugin.status);
             let starting = matches!(startup, Some(Status::Starting)).then_some(Doing::Installing);
@@ -127,6 +129,7 @@ impl Market {
                 size: shown.size,
                 needs: shown.needs.clone(),
                 part_of: shown.part_of.clone(),
+                web_window: shown.web_window,
                 can_update: choice.update.is_some(),
                 moved: choice.update.and_then(|release| author::moved(listing, release, pin)),
                 installed,
@@ -134,7 +137,7 @@ impl Market {
                 has_beta: listing.releases.iter().any(|release| !release.version.pre.is_empty()),
                 doing: now.doing.get(id).copied().or(starting),
                 stuck: now.stuck.get(id).cloned().or(failed),
-                retrying: now.retrying.contains(id),
+                retrying: now.retrying.contains(id) || failure.is_some_and(|failure| failure.retrying()),
                 node,
             };
             if let Some(items) = offers.as_mut() {

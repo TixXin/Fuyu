@@ -24,6 +24,7 @@ use gpui::{
 use super::{Face, Island, now};
 use crate::{host::LineEntry, letters::lettered, words::named};
 
+mod airtime;
 mod opened;
 mod press;
 
@@ -40,6 +41,7 @@ struct Fade {
 #[derive(Default)]
 pub(super) struct Lines {
     input: press::Input,
+    airtime: Option<airtime::Showing>,
     entries: Vec<LineEntry>,
     preview: Option<LineEntry>,
     book: Book,
@@ -51,7 +53,7 @@ pub(super) struct Lines {
     seen: Option<SharedString>,
     notch: Option<Notch>,
     has_row: bool,
-    wake: Option<Task<()>>,
+    wake: Option<(f64, Task<()>)>,
 }
 
 impl Fade {
@@ -92,7 +94,7 @@ fn cleaned(entry: LineEntry) -> LineEntry {
     LineEntry { spans, ..entry }
 }
 
-fn icon(entry: &LineEntry) -> Option<Icon> {
+pub(super) fn icon(entry: &LineEntry) -> Option<Icon> {
     let tone = if entry.lane == Lane::NeedsYou {
         Tone::Warn
     } else {
@@ -102,7 +104,7 @@ fn icon(entry: &LineEntry) -> Option<Icon> {
     Some(Icon::new(icon).size(Size::S).paint(tone))
 }
 
-fn row(theme: &Theme) -> gpui::Div {
+pub(super) fn row(theme: &Theme) -> gpui::Div {
     lettered(theme)
         .flex()
         .items_center()
@@ -206,6 +208,7 @@ impl Island {
             .map(cleaned)
             .filter(|entry| !entry.spans.is_empty() && known.insert(entry.key.clone()))
             .collect();
+        let entries = self.sift_lines(entries);
         let asked = entries.iter().map(|entry| Line {
             key: entry.key.to_string(),
             plugin: entry.plugin.to_string(),
@@ -224,11 +227,15 @@ impl Island {
         cx.notify();
     }
 
+    pub(super) fn lines_shown(&self) -> Vec<LineEntry> {
+        self.lines.entries.clone()
+    }
+
     pub(super) fn drop_lines(&mut self, plugin: &str, cx: &mut Context<Self>) {
         self.forget_opened_plugin(plugin);
-        let kept = self.lines.entries.iter();
-        let kept = kept.filter(|entry| entry.plugin != plugin).cloned();
-        self.set_lines(kept.collect(), cx);
+        let mut kept = self.all_lines();
+        kept.retain(|entry| entry.plugin != plugin);
+        self.set_lines(kept, cx);
     }
 
     pub(super) fn turn_lines(&mut self, cx: &mut Context<Self>) {
@@ -238,11 +245,17 @@ impl Island {
 
     pub(super) fn settle_lines(&mut self, cx: &mut Context<Self>) {
         let at = now(cx);
-        self.lines.preview = self.notice_preview();
-        let visible = !self.is_hidden() && self.wanted_face() == Face::Bar && !self.flashing() && self.lines.preview.is_none();
+        self.lines.preview = if !self.settings.closed.is_fixed() {
+            self.notice_preview()
+        } else {
+            self.cover().filter(|_| self.lines.notch.is_some())
+        };
+        let showing = self.lines.airtime.take().filter(|shown| self.still_showing(shown));
         let desk = &self.desk;
         let lane_of = |plugin: &str, lane| desk.lane(plugin, lane);
-        let ended = self.lines.book.turn(visible, desk.order(), lane_of, at);
+        let visible = |line: &Line| showing.as_ref().is_some_and(|shown| shown.matches(line));
+        let ended = self.lines.book.turn_when(visible, desk.order(), lane_of, at);
+        self.lines.airtime = showing.filter(|shown| self.lines.book.front() == Some(shown.key.as_ref()));
         let valid = |key: &SharedString, plugin: &SharedString, page: Option<&SharedString>| {
             let matches = |line: &LineEntry| line.key == *key && line.plugin == *plugin && line.page.as_ref() == page;
             if key.starts_with("notice ") {
@@ -260,15 +273,8 @@ impl Island {
         });
         self.check_opened_line(&ended);
         self.recheck_line(cx);
-        self.lines.wake = self.lines.book.due_at(at).map(|due| {
-            let wait = Duration::from_secs_f64((due - at).max(0.0) / 1000.0);
-            cx.spawn(async move |island, cx| {
-                cx.background_executor().timer(wait).await;
-                drop(island.update(cx, Self::turn_lines));
-            })
-        });
-        let seen = self.lines.front().filter(|_| visible);
-        let seen = seen.map(|entry| entry.key.clone());
+        self.schedule_lines(at, cx);
+        let seen = self.lines.airtime.as_ref().map(|shown| shown.key.clone());
         if seen != self.lines.seen {
             self.host.line_seen(seen.as_ref(), cx);
             self.lines.seen = seen;
@@ -276,6 +282,24 @@ impl Island {
         for over in ended {
             self.host.line_over(&over.key.into(), over.revision, cx);
         }
+    }
+
+    fn schedule_lines(&mut self, at: f64, cx: &mut Context<Self>) {
+        let due = self.lines.book.due_at(at);
+        if self.lines.wake.as_ref().map(|(at, _)| *at) == due {
+            return;
+        }
+        self.lines.wake = due.map(|due| {
+            let wait = Duration::from_secs_f64((due - at).max(0.0) / 1000.0);
+            let task = cx.spawn(async move |island, cx| {
+                cx.background_executor().timer(wait).await;
+                drop(island.update(cx, |island, cx| {
+                    island.lines.wake = None;
+                    island.turn_lines(cx);
+                }));
+            });
+            (due, task)
+        });
     }
 
     pub(super) fn line_acts_without_page(&self) -> bool {
@@ -291,7 +315,7 @@ impl Island {
         self.line_showing().is_some_and(|line| line.page.is_none())
     }
 
-    fn line_marker(&self, entry: &LineEntry) -> Option<AnyElement> {
+    fn line_marker(&self, entry: &LineEntry, stamp: press::Stamp) -> Option<AnyElement> {
         if self.picture.is_some() || self.lines.retired || self.lines.opacity as f32 <= 0.0
             || (self.lines.notch.is_none() && self.plan.line <= 0.0)
         {
@@ -309,8 +333,12 @@ impl Island {
             |_, _, _| (),
             move |bounds, (), window, _| {
                 let mut frame = live.borrow_mut();
-                if frame.bar && !bounds.intersect(&window.content_mask().bounds).is_empty() {
-                    painted.set(true);
+                let clip = bounds.intersect(&window.content_mask().bounds);
+                if frame.bar && !clip.is_empty() {
+                    let bounds = clip.intersect(&window.fully_visible_bounds());
+                    if !bounds.is_empty() {
+                        painted.set(Some(press::LineHit { stamp, bounds }));
+                    }
                     if let Some(source) = source {
                         frame.line = Some(source);
                     }
@@ -378,7 +406,8 @@ impl Island {
             text.lines(1).size(Size::S).into_any_element()
         });
         let focus = theme.colors.focus;
-        let made = self.line_button(row(theme), entry, window, cx)
+        let stamp = self.line_stamp(window);
+        let made = self.line_button(row(theme), entry, stamp, window, cx)
             .role(Role::Button)
             .aria_label(named(&entry.name, &written(entry), theme.lang))
             .focus_visible(move |style| style.bg(focus.opacity(0.25)))
@@ -388,13 +417,15 @@ impl Island {
             .cursor_pointer()
             .opacity(self.lines.opacity as f32)
             .children(icon(entry))
-            .children(self.line_marker(entry))
+            .children(self.line_marker(entry, stamp))
             .when_some(width, |made, width| made.w(width))
             .child(
                 div()
+                    .relative()
                     .min_w_0()
                     .overflow_hidden()
                     .when(width.is_some(), |made| made.flex_1())
+                    .children(self.airtime_marker(entry, window, cx))
                     .child(inside),
             );
         Some(made.into_any_element())

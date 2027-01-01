@@ -1,5 +1,5 @@
 export default {
-  "contracts.agents.Session": ["object",{"quietDone?":"bool","quietWaiting?":"bool","carded?":"bool","id?":"String","title?":"String","folder?":"String","status?":"contracts.agents.Status","detail?":"String","startedMs?":"u64","updatedMs?":"u64","ended?":"bool","agent?":"String","host?":"contracts.agents.jump.Host","remote?":"bool","link?":"String","stale?":"bool","turnMs?":"u64","lastPrompt?":"String","lastReply?":"String","listed?":"bool","unseen?":"bool","record?":"String","archived?":"bool","pinned?":"bool","parentId?":"String","yourTurn?":"bool","replyEnd?":"String","agentName?":"String","facts?":["array","String"],"apps?":["array","String"]}],
+  "contracts.agents.Session": ["object",{"quietDone?":"bool","quietWaiting?":"bool","carded?":"bool","id?":"String","title?":"String","folder?":"String","status?":"contracts.agents.Status","detail?":"String","startedMs?":"u64","updatedMs?":"u64","ended?":"bool","agent?":"String","host?":"contracts.agents.jump.Host","remote?":"bool","link?":"String","stale?":"bool","turnMs?":"u64","lastPrompt?":"String","lastReply?":"String","listed?":"bool","unseen?":"bool","record?":"String","archived?":"bool","pinned?":"bool","parentId?":"String","yourTurn?":"bool","replyEnd?":"String","agentName?":"String","facts?":["array","String"],"contextUsed?":"u64","contextWindow?":"u64","speed?":"u32","apps?":["array","String"]}],
   "contracts.agents.Status": ["enum",{"idle":null,"working":null,"waiting":null,"done":null,"failed":null},null],
   "contracts.agents.jump.Host": ["object",{"processes?":["known","contracts.agents.jump.Proc"],"env?":["map","String"]}],
   "contracts.agents.jump.Proc": ["object",{"pid?":"u32","name?":"String","started?":["option","u64"]}],
@@ -144,6 +144,7 @@ export default {
   "contracts.island.windows.WindowBounds": ["object",{"x":"i32","y":"i32","width":"u32","height":"u32"}],
   "contracts.island.windows.WindowInfo": ["object",{"id":"String","kind":"contracts.island.windows.WindowKind","title":"String","bounds":"contracts.island.windows.WindowBounds","topmost":"bool","click_through":"bool","visible":"bool","closed":"bool","hide_from_capture?":"bool"}],
   "contracts.island.windows.WindowKind": ["enum",{"normal":null,"popup":null,"small":null,"taskbar":null,"side":null},null],
+  "contracts.island.page.PageMessage": ["object",{"window":"String","data":"json"}],
   "contracts.island.DesktopWidget": ["object",{"instance?":"String","widget?":"String","configured?":"bool","hide_from_capture_failed?":"bool"}],
   "contracts.island.AddWidget": ["object",{"widget":"String"}],
   "contracts.island.RemoveWidget": ["object",{"instance":"String"}],

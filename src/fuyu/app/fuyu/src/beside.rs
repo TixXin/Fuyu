@@ -151,6 +151,13 @@ impl WingSaves {
     }
 }
 
+pub fn picks(bridge: &Bridge, tastes: &Tastes, cx: &AsyncApp) {
+    cx.update(|cx| {
+        bridge.set_plain(tastes.plain_plugins(), cx);
+        bridge.set_paged(tastes.page_plugins(), cx);
+    });
+}
+
 pub fn windows(bridge: &Bridge, tastes: &Tastes) {
     let windows = tastes.windows();
     bridge.keeps_windows(windows.read().unwrap_or_default(), move |put, cx| {

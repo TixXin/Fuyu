@@ -95,14 +95,18 @@ impl Bridge {
 
     pub(in crate::plugins) fn without_island(&self, msg: Msg, cx: &mut App) {
         match msg {
-            Msg::Ready(kernel) => *self.kernel.borrow_mut() = Some(kernel),
+            Msg::Ready(kernel) => {
+                self.readings_ready(&kernel, cx);
+                *self.kernel.borrow_mut() = Some(kernel);
+            }
             Msg::Stores { blobs, data } => {
                 pictures::lend(blobs);
                 *self.data.borrow_mut() = Some(data);
             }
             Msg::Level(level) => self.level(level, cx),
-            Msg::News(News::Live { plugin, name, seq, value }) => self.live_put(plugin, name, seq, value, cx),
-            Msg::News(News::Status { plugin, status }) if !matches!(status, Status::Running) => {
+            Msg::News(News::Live { plugin, origin, name, seq, value }) => self.live_reading(plugin, origin, name, seq, value, cx),
+            Msg::News(News::Status { plugin, status: Status::Running }) => self.expire_readings(&plugin, cx),
+            Msg::News(News::Status { plugin, .. }) => {
                 self.stop_live(&plugin, cx);
                 self.svgs.forget(&plugin);
             }

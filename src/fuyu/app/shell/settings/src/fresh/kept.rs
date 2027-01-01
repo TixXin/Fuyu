@@ -7,14 +7,14 @@ use app_kit::form::Value;
 use app_shell_core::{
     bar::items::Placement,
     desktop::{cards::Card, settings::Saved},
-    pages::layout::{Dock, PageLayout},
     settings::{IslandSettings, LookSettings},
     tray::TraySettings,
     wing::WingSettings,
 };
 
 use super::{FreshSettings, known::Known};
-use self::patch::{edit_bar_items, edit_page_seat, edit_part};
+use self::patch::{edit_bar_items, edit_part};
+use app_shell_core::pages::layout::Dock;
 use crate::{
     DesktopSave, Facts, Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray,
     writes::Write, wings,
@@ -88,26 +88,18 @@ pub(super) fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> 
 }
 
 impl Known {
-    pub(super) fn seat_page(&mut self, page: &str, hidden: bool, dock: Dock) -> Write {
-        let seat = move |layout: &mut PageLayout, page: &str| {
-            layout.set_hidden(page, hidden);
-            layout.set_dock(page, dock);
-        };
-        seat(&mut self.island.layout, page);
+    #[cfg_attr(not(test), expect(dead_code))]
+    fn seat_page(&mut self, page: &str, hidden: bool, dock: Dock) -> Write {
         let page = page.to_owned();
-        Box::new(move |source: &dyn Source| {
-            if let Some(desk) = source.review_desk() {
-                return edit_page_seat(&desk.kept, &page, hidden, dock);
-            }
-            let mut now = read(source.island())?;
-            seat(&mut now.layout, &page);
-            source.set_island(&now)
+        Box::new(move |source| {
+            let desk = source.review_desk().ok_or("unavailable")?;
+            patch::edit_page_seat(&desk.kept, &page, hidden, dock)
         })
     }
 
     pub(super) fn keep(&mut self, key: &str, value: &Value) -> Option<Write> {
         if super::topics::gestures::handles(key) || super::topics::docks::handles(key)
-            || super::topics::wheel::handles(key)
+            || super::topics::wheel::handles(key) || crate::TurnField::from_key(key).is_some()
         {
             return None;
         }
@@ -469,7 +461,7 @@ mod tests {
     fn keep_reuses_facts_arc_without_cloning() {
         let mut known = Known::default();
         let before = Arc::clone(&known.facts);
-        let _write = known.keep("island/arrows", &Value::Flag(true)).unwrap();
+        let _write = known.keep("island/shows_text", &Value::Flag(true)).unwrap();
         assert!(Arc::ptr_eq(&known.facts, &before));
         assert!(Arc::strong_count(&known.facts) >= 3);
     }
@@ -496,7 +488,12 @@ mod tests {
             })
             .unwrap();
         let mut known = Known::default();
-        known.keep("island/arrows", &Value::Flag(true)).unwrap()(&desk).unwrap();
+        assert!(known.keep("island/arrows", &Value::Flag(true)).is_none());
+        let owner = desk.save_issues().unwrap().window();
+        let edit = crate::desk::island_edit::turn::TurnEdit::begin(
+            &owner, &desk.island_snapshot(), crate::TurnField::Arrows, crate::TurnAction::Change(true),
+        ).unwrap();
+        assert_eq!(edit.save(&desk).id.turn_receipt(), Some(crate::TurnReceipt::Written));
         known.seat_page("demo#p", true, Dock::Right)(&desk).unwrap();
         known.keep("wings/radius", &Value::Number(12.0)).unwrap()(&desk).unwrap();
         known.keep_bar(vec![Placement {

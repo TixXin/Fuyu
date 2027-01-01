@@ -71,6 +71,6 @@ pub(super) fn walk_row<'a>(list: &'a str, row: &'a Row, see: &mut dyn FnMut(Foun
     see(Found::Row(list, row));
     let at = Some((list, row.id.as_str()));
     let blocks = row.lead.iter().chain(row.extra.iter()).map(Box::as_ref);
-    blocks.chain(&row.meta).chain(&row.trail).chain(&row.children).for_each(|child| walk(child, at, see));
+    blocks.chain(&row.meta).chain(&row.trail).chain(&row.below).chain(&row.children).for_each(|child| walk(child, at, see));
     row.buttons.iter().for_each(|button| see(Found::Button(button, at)));
 }

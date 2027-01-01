@@ -1,5 +1,5 @@
 use app_shell_core::bar::peek;
-use gpui::{Pixels, Point, SharedString};
+use gpui::{Pixels, Point, SharedString, point, px};
 
 use super::{Face, Island};
 
@@ -109,20 +109,13 @@ impl Island {
     }
 
     pub(crate) fn in_peek_drawer(&self, at: Point<Pixels>) -> bool {
-        self.in_peek_drawer_spot((f64::from(f32::from(at.x)), f64::from(f32::from(at.y))))
+        self.face == Face::Peek
+            && self.wanted_face() == Face::Peek
+            && self.painted_drawer().is_some_and(|area| area.contains(&at))
     }
 
     pub(in crate::island) fn in_peek_drawer_spot(&self, (x, y): (f64, f64)) -> bool {
-        if !self.shows_peek() || self.drawn.is_none() {
-            return false;
-        }
-        let (peek_width, peek_height) = self.peek_size();
-        let (left, top) = self.put.spot_of((peek_width, peek_height));
-        let drawer_height = self.settings.peek.drawer().min(peek_height);
-        let right = left + peek_width;
-        let drawer_top = top + (peek_height - drawer_height).max(0.0);
-        let bottom = top + peek_height;
-        (left..=right).contains(&x) && (drawer_top..=bottom).contains(&y)
+        self.in_peek_drawer(point(px(x as f32), px(y as f32)))
     }
 }
 
@@ -265,7 +258,7 @@ mod tests {
         });
         bench.redraw();
         let (bottom_enter, upper_blank) = (point(px(500.0), px(682.0)), point(px(500.0), px(628.0)));
-        hold(&mut bench, bottom_enter, 1_250, Face::Peek);
+        hold(&mut bench, bottom_enter, 750, Face::Peek);
         bench.press("暂停");
         assert_eq!(bench.face(), Face::Peek);
         hold(&mut bench, upper_blank, 700, Face::Peek);

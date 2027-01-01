@@ -49,6 +49,7 @@ fn good(id: &str, runtime: PluginRuntime) -> Good {
         size: 20,
         needs: Vec::new(),
         part_of: None,
+        web_window: None,
         installed: None,
         can_update: false,
         moved: None,

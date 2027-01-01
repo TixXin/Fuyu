@@ -2,6 +2,7 @@ mod adjust;
 #[cfg(test)]
 mod adjust_button;
 mod drop_files;
+pub(super) mod glance;
 mod menu_source;
 #[cfg(test)]
 mod motion_tests;
@@ -82,6 +83,7 @@ pub(super) type Subscribe = Box<dyn Fn(sync::Weak<()>) -> Option<Subscription>>;
 
 pub struct Kept {
     layout: Option<Layout>,
+    glance: Option<Layout>,
     old: Option<String>,
     done: BTreeSet<String>,
     store: Preferences,
@@ -174,9 +176,10 @@ pub(super) fn keep(file: PathBuf, old: OldLayout, inbox: UnboundedSender<Msg>, c
             log::warn!("plugins: the home board could not be read in full");
         }
         let layout = store.get::<Layout>(PART).inspect_err(|_| log::warn!("plugins: invalid home layout")).ok().flatten();
+        let glance = store.get::<Layout>(glance::PART).inspect_err(|_| log::warn!("plugins: invalid glance layout")).ok().flatten();
         let old = if layout.is_none() { old() } else { None };
         let done = store.get(onboarding::PART).inspect_err(|_| log::warn!("plugins: invalid finished setup steps")).ok().flatten().unwrap_or_default();
-        if inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, old, done, store }))).is_err() {
+        if inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, glance, old, done, store }))).is_err() {
             log::debug!("plugins: the home host closed while loading");
         }
     })
@@ -228,7 +231,7 @@ impl Bridge {
             board.set_shown(false, cx);
             board
         });
-        let save = save::State::new(board.entity_id());
+        let save = save::State::new(board.entity_id(), PART);
         Home { board, _owner: owner, save, old: None, chosen: false, seen: false, may_open_welcome: false, steps: None }
     }
 
@@ -257,7 +260,8 @@ impl Bridge {
     }
 
     pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let Kept { layout, old, done, store } = kept;
+        let Kept { layout, glance, old, done, store } = kept;
+        self.begin_glance(glance, store.clone(), island.glance_room(), window, cx);
         let mut home = self.home.take().unwrap_or_else(|| self.new_home(window, cx));
         island.bind_home_motion(&home.board, cx);
         if !home.chosen && (!home.save.ready() || !home.board.read(cx).is_editing()) {
@@ -320,6 +324,8 @@ impl Bridge {
         let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.ready()));
         let Some((board, chosen, old, ready)) = found else { return };
         pages.push(self.home_entry());
+        pages.extend(self.glance_entry());
+        self.furnish_glance(&kinds, cx);
         if !ready {
             return;
         }

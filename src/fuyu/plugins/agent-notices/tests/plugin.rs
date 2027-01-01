@@ -6,7 +6,7 @@ use agent_notices::packs::resolve_sound_file;
 use agent_notices::detect::muted;
 use agent_notices::sounds::SoundEvent;
 use agent_notices::{
-    Act, AgentNotices, BANNER_SLOT, PREVIEW_PAGE, RECENT_PAGE, SOUNDS_PAGE, TEST_BANNER_SLOT,
+    Act, AgentNotices, BANNER_SLOT, DONE_SLOT, FAILED_SLOT, PREVIEW_PAGE, RECENT_PAGE, SOUNDS_PAGE, TEST_BANNER_SLOT,
 };
 use fuyu_contracts_agents::{
     Session, Status,
@@ -16,8 +16,8 @@ use fuyu_contracts_agents::{
 use fuyu_plugin::api::{
     Frame, Inbound, Outbound, Point, Start, UserAct, raw,
 };
-use fuyu_plugin::fake::assert_texts;
-use fuyu_plugin::view::{Action, Node, check};
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::view::{Action, Banner, Node, check};
 use fuyu_plugin::{Closed, Failure, Plugin, Runtime, Surface};
 use fuyu_system_base::timer::{Due, Now, TURN_BYTES, TimerV1};
 use fuyu_system_desktop::windows::{Bounds, Window, WindowsV1};
@@ -84,6 +84,22 @@ fn answer_stub_calls(rt: &mut Runtime<AgentNotices>, outs: Vec<Outbound>, init_s
     }
 }
 
+fn slot(fake: &Fake<AgentNotices>) -> Option<&'static str> {
+    let mut shown = [BANNER_SLOT, DONE_SLOT, FAILED_SLOT].into_iter().filter(|slot| fake.banner(slot).is_some());
+    let first = shown.next();
+    assert!(shown.next().is_none(), "two session banners at once");
+    first
+}
+
+fn notice(fake: &Fake<AgentNotices>) -> Option<Banner> {
+    fake.banner(slot(fake)?)
+}
+
+fn close_notice(fake: &mut Fake<AgentNotices>) {
+    let slot = slot(fake).expect("a session banner");
+    fake.close_banner(slot, Closed::Dismissed);
+}
+
 #[test]
 fn texts_match_and_both_locales_render_all_surfaces() {
     assert_texts(AgentNotices::TEXT);
@@ -117,8 +133,7 @@ fn startup_is_silent_marks_existing_known_and_restarting_never_realerts_old_sess
         .setting("agentAlertStarted", "newSession")
         .start();
     assert!(world.audio.playing().is_empty());
-    let banner = fake
-        .banner(BANNER_SLOT)
+    let banner = notice(&fake)
         .expect("waiting session announced on first start");
     assert!(banner.title.contains("等你确认"));
     assert!(banner.body.contains("Task wait"));
@@ -129,7 +144,7 @@ fn startup_is_silent_marks_existing_known_and_restarting_never_realerts_old_sess
         .setting("agentAlertStarted", "newSession")
         .state(saved)
         .start();
-    assert!(reloaded.banner(BANNER_SLOT).is_none());
+    assert!(notice(&reloaded).is_none());
     assert!(world.audio.playing().is_empty());
 
     world.push_sessions(
@@ -140,7 +155,7 @@ fn startup_is_silent_marks_existing_known_and_restarting_never_realerts_old_sess
             waiting,
         ],
     );
-    assert!(reloaded.banner(BANNER_SLOT).is_none());
+    assert!(notice(&reloaded).is_none());
     assert_eq!(world.audio.playing(), ["agent-ack"]);
 }
 
@@ -167,7 +182,8 @@ fn completed_failed_approval_and_question_have_separate_switches_and_question_he
             session("d", Status::Working, "", START_MS),
         ],
     );
-    let banner = fake.banner(BANNER_SLOT).expect("question banner");
+    let banner = notice(&fake).expect("question banner");
+    assert_eq!(slot(&fake), Some(BANNER_SLOT));
     assert_eq!(banner.title, "Claude Code · 等你回答");
     assert!(banner.body.contains("预览放顶部还是侧栏？"));
     assert!(!banner.body.contains("AskUserQuestion"));
@@ -182,7 +198,7 @@ fn completed_failed_approval_and_question_have_separate_switches_and_question_he
             session("d", Status::Failed, "Error: build failed", START_MS + 2_000),
         ],
     );
-    let failed_banner = fake.banner(BANNER_SLOT).expect("failed banner");
+    let failed_banner = notice(&fake).expect("failed banner");
     assert_eq!(failed_banner.title, "Claude Code · 出错了");
 
     world.push_sessions(
@@ -193,7 +209,8 @@ fn completed_failed_approval_and_question_have_separate_switches_and_question_he
             session("d", Status::Failed, "Error: build failed", START_MS + 2_000),
         ],
     );
-    let stacked = fake.banner(BANNER_SLOT).expect("stacked banner");
+    assert_eq!(slot(&fake), Some(FAILED_SLOT));
+    let stacked = notice(&fake).expect("stacked banner");
     assert_eq!(stacked.title, "Claude Code · 出错了（1/2）");
 }
 
@@ -219,18 +236,18 @@ fn an_agent_whose_notices_are_off_and_a_session_with_its_own_card_stay_silent() 
         at("loud", Status::Working, "", START_MS),
     ];
     world.push_sessions(&mut fake, ended.clone());
-    assert!(fake.banner(BANNER_SLOT).is_none());
+    assert!(notice(&fake).is_none());
     assert_eq!(world.audio.playing(), ["agent-approval"], "a card takes the banner over, not the sound");
 
     let mut now = ended;
     now[4] = at("loud", Status::Waiting, "Bash cargo build", START_MS + 2_000);
     world.push_sessions(&mut fake, now.clone());
-    let banner = fake.banner(BANNER_SLOT).expect("the other one still speaks");
+    let banner = notice(&fake).expect("the other one still speaks");
     assert!(banner.body.contains("cargo build"), "{}", banner.body);
 
     now[4].carded = true;
     world.push_sessions(&mut fake, now);
-    assert!(fake.banner(BANNER_SLOT).is_none(), "its card took over");
+    assert!(notice(&fake).is_none(), "its card took over");
 }
 
 #[test]
@@ -270,7 +287,7 @@ fn front_session_is_suppressed_unless_shared_and_switching_window_clears_until_s
             session("b", Status::Working, "", START_MS),
         ],
     );
-    assert!(fake.banner(BANNER_SLOT).is_none());
+    assert!(notice(&fake).is_none());
     assert!(world.audio.playing().is_empty());
 
     world
@@ -288,13 +305,13 @@ fn front_session_is_suppressed_unless_shared_and_switching_window_clears_until_s
             ),
         ],
     );
-    assert!(fake.banner(BANNER_SLOT).is_some());
+    assert!(notice(&fake).is_some());
 
     fake.pass(3_000);
     world.terminals.set_front(vec!["b".to_owned()]);
     let win = Window::new(42, "Terminal".to_owned(), 100, Bounds::default(), false, false).with_app(None);
     fake.emit(WindowsV1::front(), &Some(win));
-    assert!(fake.banner(BANNER_SLOT).is_none());
+    assert!(notice(&fake).is_none());
 }
 
 #[test]
@@ -309,10 +326,10 @@ fn clicking_banner_commands_and_recent_notices_recall_without_readding() {
         &mut fake,
         vec![session("s1", Status::Done, "Summary ready", START_MS + 1_000)],
     );
-    assert!(fake.banner(BANNER_SLOT).is_some());
+    assert_eq!(slot(&fake), Some(DONE_SLOT));
 
     fake.command("dismiss");
-    assert!(fake.banner(BANNER_SLOT).is_none());
+    assert!(notice(&fake).is_none());
     fake.command("recent");
     assert_eq!(world.island.asked(), [Some(RECENT_PAGE.to_owned())]);
 
@@ -331,14 +348,14 @@ fn clicking_banner_commands_and_recent_notices_recall_without_readding() {
         [Key::new("claudeCode".to_owned(), "s1".to_owned())]
     );
     assert!(fake.plugin().recent.is_empty());
-    assert!(fake.banner(BANNER_SLOT).is_some());
+    assert!(notice(&fake).is_some());
     assert!(
         fake.texts(&recent_page)
             .iter()
             .any(|t| t.contains("没找到正在运行的桌面应用"))
     );
 
-    fake.close_banner(BANNER_SLOT, Closed::Dismissed);
+    close_notice(&mut fake);
     assert!(fake.plugin().recent.is_empty());
 
     world.push_sessions(
@@ -347,7 +364,7 @@ fn clicking_banner_commands_and_recent_notices_recall_without_readding() {
     );
     let banner_surface = Surface::new(Point::Banner, BANNER_SLOT);
     fake.click(&banner_surface, "查看会话");
-    assert!(fake.banner(BANNER_SLOT).is_none());
+    assert!(notice(&fake).is_none());
     assert_eq!(world.agents.opened().len(), 2);
 }
 
@@ -367,16 +384,16 @@ fn repeat_waiting_reminder_and_five_minute_idle_sound_fire_on_due_timers() {
             session("fin", Status::Done, "Completed work", START_MS + 1_000),
         ],
     );
-    fake.close_banner(BANNER_SLOT, Closed::Dismissed);
-    fake.close_banner(BANNER_SLOT, Closed::Dismissed);
-    assert!(fake.banner(BANNER_SLOT).is_none());
+    close_notice(&mut fake);
+    close_notice(&mut fake);
+    assert!(notice(&fake).is_none());
 
     fake.pass(60_000);
     fake.emit(
         TimerV1::due(),
         &Due::new("remind".to_owned(), 1, 0, 0).with_missed(false),
     );
-    let reminded = fake.banner(BANNER_SLOT).expect("reminded banner");
+    let reminded = notice(&fake).expect("reminded banner");
     assert!(reminded.title.contains("还在等你，已经 1 分钟"));
 
     fake.pass(4 * 60_000 + 1_000);
@@ -424,7 +441,7 @@ fn narrow_window_switches_layout_and_empty_and_error_states_render() {
             START_MS + 2_000,
         )],
     );
-    fake.close_banner(BANNER_SLOT, Closed::Expired);
+    fake.close_banner(DONE_SLOT, Closed::Expired);
     let wide_node = fake.render(&page);
     assert_eq!(check(&wide_node), Ok(()));
     assert!(has_list(&wide_node));
@@ -477,7 +494,7 @@ fn narrow_window_switches_layout_and_empty_and_error_states_render() {
     answer_stub_calls(&mut rt, sig_outs, &done_list);
 
     let close_outs = rt.turn(vec![Ok(Inbound::Closed {
-        surface: Surface::new(Point::Banner, BANNER_SLOT),
+        surface: Surface::new(Point::Banner, DONE_SLOT),
         why: Closed::Expired,
     })]);
     answer_stub_calls(&mut rt, close_outs, &done_list);

@@ -48,55 +48,6 @@ impl Sort {
     ];
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GroupBy {
-    #[default]
-    Computer,
-    Project,
-    Status,
-    None,
-}
-
-impl GroupBy {
-    pub const ALL: [(Self, &'static str); 4] = [
-        (Self::Computer, "computer"),
-        (Self::Project, "project"),
-        (Self::Status, "status"),
-        (Self::None, "none"),
-    ];
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum FilterTab {
-    #[default]
-    All,
-    Need,
-    Run,
-    Done,
-}
-
-impl FilterTab {
-    pub fn from_id(id: &str) -> Self {
-        match id {
-            "need" => Self::Need,
-            "run" => Self::Run,
-            "done" => Self::Done,
-            _ => Self::All,
-        }
-    }
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Need => "need",
-            Self::Run => "run",
-            Self::Done => "done",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Light {
     Waiting,
@@ -140,9 +91,9 @@ impl Light {
 
     pub fn tone(self, unseen: bool) -> Tone {
         match self {
-            Self::Waiting | Self::Stale => Tone::Warn,
+            Self::Waiting | Self::YourTurn | Self::Stale => Tone::Warn,
             Self::Failed => Tone::Danger,
-            Self::Working | Self::YourTurn => Tone::Accent,
+            Self::Working => Tone::Accent,
             Self::Done if unseen => Tone::Good,
             Self::Done | Self::Idle | Self::Ended => Tone::Dim,
         }
@@ -180,7 +131,6 @@ impl Light {
 pub struct Store {
     pub view: ViewMode,
     pub sort: Sort,
-    pub group: GroupBy,
     pub hide_finished: bool,
     pub muted_folders: Vec<String>,
 }
@@ -189,14 +139,12 @@ impl Store {
     pub fn is_default_arrange(&self) -> bool {
         self.view == ViewMode::Focused
             && self.sort == Sort::Status
-            && self.group == GroupBy::Computer
             && !self.hide_finished
     }
 
     pub fn reset_arrange(&mut self) {
         self.view = ViewMode::Focused;
         self.sort = Sort::Status;
-        self.group = GroupBy::Computer;
         self.hide_finished = false;
     }
 
@@ -246,7 +194,6 @@ pub struct Entry {
     pub activity: String,
     pub activity_is_prompt: bool,
     pub light: Light,
-    pub search_text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -263,7 +210,7 @@ pub struct Arranged {
     pub counts: [usize; 4],
     pub total_listed: usize,
     pub hidden_finished: usize,
-    pub hide_project_in_row: bool,
+    pub names_folder: bool,
 }
 
 pub fn one_line(raw: &str, most: usize) -> String {
@@ -284,7 +231,7 @@ pub fn is_active_or_unseen(session: &Session) -> bool {
     is_urgent(session) || is_running(session) || session.unseen
 }
 
-fn status_rank(session: &Session) -> u8 {
+pub(crate) fn status_rank(session: &Session) -> u8 {
     if !session.ended && session.status == Status::Waiting {
         0
     } else if is_urgent(session) {
@@ -323,6 +270,10 @@ fn first_seen_ms(session: &Session) -> u64 {
 }
 
 impl Entry {
+    pub fn is_big(&self) -> bool {
+        status_bucket(&self.session) < 2
+    }
+
     pub fn from_session(session: Session) -> Self {
         let id = book::name(&session);
         let key = Key::new(session.agent.clone(), session.id.clone());
@@ -346,19 +297,6 @@ impl Entry {
             (prompt, has_prompt)
         };
         let light = Light::of(&session);
-        let search_text = [
-            title.as_str(),
-            session.folder.as_str(),
-            folder.as_str(),
-            agent_label.as_str(),
-            session.agent.as_str(),
-            session.id.as_str(),
-            session.detail.as_str(),
-            session.last_prompt.as_str(),
-            session.last_reply.as_str(),
-        ]
-        .join(" ")
-        .to_lowercase();
         Self {
             id,
             key,
@@ -369,7 +307,6 @@ impl Entry {
             activity,
             activity_is_prompt,
             light,
-            search_text,
         }
     }
 
@@ -382,28 +319,6 @@ pub fn prepare(sessions: &[Session]) -> Vec<Entry> {
         .cloned()
         .map(Entry::from_session)
         .collect()
-}
-
-fn matches_query(entry: &Entry, words: &[String], env: &Env) -> bool {
-    if words.is_empty() {
-        return true;
-    }
-    let status = env.t(entry.light.status_key()).to_lowercase();
-    let light = env.t(entry.light.light_key()).to_lowercase();
-    words.iter().all(|word| {
-        entry.search_text.contains(word.as_str())
-            || status.contains(word.as_str())
-            || light.contains(word.as_str())
-    })
-}
-
-fn matches_tab(entry: &Entry, tab: FilterTab) -> bool {
-    match tab {
-        FilterTab::All => true,
-        FilterTab::Need => is_urgent(&entry.session),
-        FilterTab::Run => is_running(&entry.session),
-        FilterTab::Done => !is_urgent(&entry.session) && !is_running(&entry.session),
-    }
 }
 
 fn sort_entries(entries: &mut [&Entry], sort: Sort) {
@@ -430,7 +345,6 @@ fn to_u32(count: usize) -> u32 {
 
 fn group_by_projects(
     sorted: Vec<Entry>,
-    with_active_badge: bool,
     env: &Env,
 ) -> (Vec<Entry>, Vec<GroupSpec>) {
     let mut buckets: Vec<(String, String, Vec<Entry>)> = Vec::new();
@@ -464,7 +378,7 @@ fn group_by_projects(
             .iter()
             .filter(|one| is_urgent(&one.session) || is_running(&one.session))
             .count();
-        let badge = (with_active_badge && active > 0).then(|| {
+        let badge = (active > 0).then(|| {
             env.tf(
                 "section.projectActive",
                 &[("total", &total), ("active", &active)],
@@ -481,80 +395,14 @@ fn group_by_projects(
     (rows, groups)
 }
 
-fn group_by_status(sorted: Vec<Entry>, env: &Env) -> (Vec<Entry>, Vec<GroupSpec>) {
-    let mut buckets: [Vec<Entry>; 4] = Default::default();
-    for entry in sorted {
-        buckets[status_bucket(&entry.session)].push(entry);
-    }
-    let labels = [
-        ("status-need", "section.need"),
-        ("status-run", "section.run"),
-        ("status-review", "section.review"),
-        ("status-done", "section.done"),
-    ];
-    let mut rows = Vec::new();
-    let mut groups = Vec::new();
-    for (bucket, (id, key)) in buckets.into_iter().zip(labels) {
-        if bucket.is_empty() {
-            continue;
-        }
-        groups.push(GroupSpec {
-            id: id.to_owned(),
-            title: env.t(key).to_owned(),
-            count: to_u32(bucket.len()),
-            badge: None,
-        });
-        rows.extend(bucket);
-    }
-    (rows, groups)
-}
-
-fn group_by_computer(sorted: Vec<Entry>, env: &Env) -> (Vec<Entry>, Vec<GroupSpec>) {
-    let has_remote = sorted.iter().any(|entry| entry.session.remote);
-    if !has_remote {
-        return (sorted, Vec::new());
-    }
-    let (mut local, mut remote) = (Vec::new(), Vec::new());
-    for entry in sorted {
-        if entry.session.remote {
-            remote.push(entry);
-        } else {
-            local.push(entry);
-        }
-    }
-    let mut rows = Vec::with_capacity(local.len() + remote.len());
-    let mut groups = Vec::new();
-    if !local.is_empty() {
-        groups.push(GroupSpec {
-            id: "comp-local".to_owned(),
-            title: env.t("section.thisComputer").to_owned(),
-            count: to_u32(local.len()),
-            badge: None,
-        });
-        rows.extend(local);
-    }
-    if !remote.is_empty() {
-        groups.push(GroupSpec {
-            id: "comp-remote".to_owned(),
-            title: env.t("section.remote").to_owned(),
-            count: to_u32(remote.len()),
-            badge: None,
-        });
-        rows.extend(remote);
-    }
-    (rows, groups)
-}
-
 pub fn arrange(
     entries: &[Entry],
     store: &Store,
-    filter: FilterTab,
-    query: &str,
     env: &Env,
 ) -> Arranged {
     let total_listed = entries.len();
     let mut hidden_finished = 0;
-    let visible: Vec<&Entry> = entries
+    let mut found: Vec<&Entry> = entries
         .iter()
         .filter(|entry| {
             if store.hide_finished && !is_active_or_unseen(&entry.session) {
@@ -565,52 +413,30 @@ pub fn arrange(
         })
         .collect();
 
-    let words: Vec<String> = query
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .filter(|word| !word.is_empty())
-        .collect();
-
-    let searched: Vec<&Entry> = visible
-        .into_iter()
-        .filter(|entry| matches_query(entry, &words, env))
-        .collect();
-
-    let need_count = searched
+    let need_count = found
         .iter()
         .filter(|entry| is_urgent(&entry.session))
         .count();
-    let run_count = searched
+    let run_count = found
         .iter()
         .filter(|entry| is_running(&entry.session))
         .count();
-    let all_count = searched.len();
+    let all_count = found.len();
     let done_count = all_count.saturating_sub(need_count + run_count);
     let counts = [all_count, need_count, run_count, done_count];
 
-    let mut found: Vec<&Entry> = searched
-        .into_iter()
-        .filter(|entry| matches_tab(entry, filter))
-        .collect();
     sort_entries(&mut found, store.sort);
     let sessions: Vec<&Session> = found.iter().map(|entry| &entry.session).collect();
-    let parents = nest::parents(&sessions, &vec![true; sessions.len()]);
+    let parents: Vec<Option<usize>> = nest::parents(&sessions, &vec![true; sessions.len()])
+        .into_iter()
+        .enumerate()
+        .map(|(at, parent)| parent.filter(|&parent| store.sort != Sort::Status || status_rank(sessions[at]) >= status_rank(sessions[parent])))
+        .collect();
     let filtered: Vec<Entry> = nest::order(&parents).into_iter().map(|at| found[at].clone()).collect();
 
-    let effective_group = if store.view == ViewMode::Projects {
-        GroupBy::Project
-    } else {
-        store.group
-    };
+    let (rows, groups) = if store.view == ViewMode::Projects { group_by_projects(filtered, env) } else { (filtered, Vec::new()) };
 
-    let (rows, groups) = match effective_group {
-        GroupBy::Project => group_by_projects(filtered, store.view == ViewMode::Projects, env),
-        GroupBy::Status => group_by_status(filtered, env),
-        GroupBy::Computer => group_by_computer(filtered, env),
-        GroupBy::None => (filtered, Vec::new()),
-    };
-
-    let hide_project_in_row = matches!(effective_group, GroupBy::Project) && !groups.is_empty();
+    let names_folder = groups.is_empty() && rows.iter().any(|row| row.folder != rows[0].folder);
 
     Arranged {
         rows,
@@ -618,7 +444,7 @@ pub fn arrange(
         counts,
         total_listed,
         hidden_finished,
-        hide_project_in_row,
+        names_folder,
     }
 }
 

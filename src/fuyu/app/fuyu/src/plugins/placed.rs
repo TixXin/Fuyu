@@ -4,7 +4,7 @@ use app_kernel::{Kernel, Placed, Plugin};
 use app_shell_core::bar::{line::pieces, text::text_units};
 use app_shell_ui::{Island, LineEntry};
 use fuyu_api::{Closed, DeliveryState, Point, Surface};
-use fuyu_view::{BYTE_LIMIT, Banner, Broken, Line, Node, Trail, check};
+use fuyu_view::{BYTE_LIMIT, Banner, Broken, Line, Node, Trail};
 use gpui::{App, Context, SharedString, Window};
 use serde::de::DeserializeOwned;
 
@@ -20,11 +20,18 @@ use super::{
 
 mod presses;
 mod refresh;
+mod root;
 pub(super) use presses::{LinePress, Presses};
 
 const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
 
 pub(super) trait Reply: DeserializeOwned {
+    fn checked(parsed: serde_json::Result<Self>) -> Result<Self, String> {
+        let value = parsed.map_err(|error| error.to_string())?;
+        value.validate()?;
+        Ok(value)
+    }
+
     fn validate(&self) -> Result<(), String> {
         Ok(())
     }
@@ -32,12 +39,6 @@ pub(super) trait Reply: DeserializeOwned {
 
 fn invalid(error: Broken) -> String {
     error.to_string()
-}
-
-impl Reply for Node {
-    fn validate(&self) -> Result<(), String> {
-        check(self).map_err(invalid)
-    }
 }
 
 impl Reply for fuyu_view::Rows {
@@ -92,9 +93,7 @@ pub(super) fn decode<T: Reply>(bytes: &[u8]) -> Result<T, String> {
     if bytes.len() > BYTE_LIMIT {
         return Err(format!("view exceeds {BYTE_LIMIT} bytes"));
     }
-    let value: T = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-    value.validate()?;
-    Ok(value)
+    T::checked(serde_json::from_slice(bytes))
 }
 
 fn read<T: Reply>(placed: &Placed) -> Option<T> {
@@ -309,6 +308,7 @@ impl Bridge {
                                     bridge.refresh.borrow_mut().installed_banner_rows(&kernel, &at, source, revision);
                                 }
                             });
+                            bridge.track_banner_rows(&kernel, &at, revision, cx);
                         } else {
                             bridge.bodies.borrow_mut().remove(&at);
                         }
@@ -347,8 +347,13 @@ impl Bridge {
         island.open_page_of(plugin, window, cx);
     }
 
+    #[cfg(test)]
     pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {
-        self.install(at, tree, window, cx, |_| {});
+        let escape = self.kernel().and_then(|kernel| {
+            let app_kernel::PluginRecord::Installed(owner) = kernel.plugin_states().remove(&*at.plugin)? else { return None };
+            self.prepare_escape(at, &tree, window, self.escaped(at), &Arc::new(owner))
+        });
+        self.install(at, tree, window, cx, |source| self.install_escape(at, source, escape));
     }
 
     pub(super) fn install(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App, installed: impl FnOnce(gpui::EntityId)) {
@@ -356,11 +361,14 @@ impl Bridge {
         let is_new_page = at.surface.point == Point::IslandPage && (self.element(at).is_none() || self.first_install(at).is_some());
         if at.surface.point == Point::Banner {
             self.bodies.borrow_mut().remove(at);
+            if let Some(card) = self.drawn.borrow_mut().get_mut(at) {
+                card.rows = None;
+            }
         } else {
             self.pictures.renew(at, None, cx);
         }
         let view = self.view(&kernel, at, cx);
-        let (takes, escape) = (Takes::of(&tree), tree.escape().cloned());
+        let takes = Takes::of(&tree);
         view.update(cx, |page, cx| {
             page.set(tree, window, cx);
             installed(view.entity_id());
@@ -370,7 +378,6 @@ impl Bridge {
         });
         self.bind(at, &view, cx);
         self.takes_now(at, takes);
-        self.escape_now(at, escape);
     }
 
     pub(super) fn trails(&self, updates: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {

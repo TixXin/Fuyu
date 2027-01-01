@@ -5,6 +5,7 @@ use std::{
 
 use app_kernel::{About, Kernel, Verdict, Why};
 use app_shell_core::{
+    arbiter::form::Preset,
     arbiter::notices::{DEMOTIONS, Demotions, NOTICES, Notices},
     bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
@@ -15,7 +16,6 @@ use app_shell_core::{
 use app_shell_ui::restoration::Subscription;
 use fuyu_api::Point;
 use fuyu_system_desktop::permission::State;
-use serde::Deserialize;
 use serde_json::Value;
 
 use super::{
@@ -68,15 +68,11 @@ impl Source for Desk {
     }
 
     fn set_own_look(&self, plugin: &str, on: bool) -> Result<(), String> {
-        self.kept.edit(|parts| {
-            let mut plain = match parts.get(super::PLAIN_PLUGINS) {
-                Some(saved) => std::collections::BTreeSet::<String>::deserialize(saved).map_err(|error| error.to_string())?,
-                None => Default::default(),
-            };
-            if on { plain.remove(plugin) } else { plain.insert(plugin.to_owned()) };
-            parts.insert(super::PLAIN_PLUGINS.to_owned(), serde_json::json!(plain));
-            Ok(())
-        })
+        self.note_plugin(super::PLAIN_PLUGINS, plugin, !on)
+    }
+
+    fn set_web_page(&self, plugin: &str, on: bool) -> Result<(), String> {
+        self.note_plugin(super::PAGE_PLUGINS, plugin, on)
     }
 
     fn notices(&self) -> (Notices, Option<String>) {
@@ -84,7 +80,11 @@ impl Source for Desk {
     }
 
     fn set_notices(&self, notices: &Notices) -> Result<Option<PathBuf>, String> {
-        self.kept.replace(NOTICES, &notices.clone().cleaned())
+        self.kept.replace(NOTICES, &notices.clone().cleaned().stored())
+    }
+
+    fn wear_preset(&self, preset: Preset) -> Result<(), String> {
+        super::preset::wear(&self.kept, preset)
     }
 
     fn edit_notices(
@@ -561,6 +561,10 @@ impl Source for Desk {
     fn copy_unrecorded(&self, text: &str) -> bool {
         self.helper()
             .is_some_and(|helper| helper.copy_unrecorded(text))
+    }
+
+    fn arrange_glance(&self) -> bool {
+        self.helper().is_some_and(|helper| helper.arrange_glance())
     }
 
     fn request_quit(&self) -> bool {

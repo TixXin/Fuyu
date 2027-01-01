@@ -441,7 +441,7 @@ fn idle_millis_from_seconds(seconds: f64) -> Result<u64> {
     }
 }
 
-fn idle_millis() -> Result<u64> {
+pub fn idle_millis() -> Result<u64> {
     let seconds = unsafe {
         CGEventSourceSecondsSinceLastEventType(COMBINED_SESSION_STATE, ANY_INPUT_EVENT)
     };

@@ -36,6 +36,8 @@ use crate::turn::set_or_cancel_timer;
 use crate::view::{jump_message, view_surface};
 
 pub const BANNER_SLOT: &str = "notice";
+pub const DONE_SLOT: &str = "done";
+pub const FAILED_SLOT: &str = "failed";
 pub const TEST_BANNER_SLOT: &str = "test";
 pub const RECENT_PAGE: &str = "recent";
 pub const PREVIEW_PAGE: &str = "preview";
@@ -67,6 +69,10 @@ pub struct AgentNotices {
     #[serde(skip)]
     pub stack: Vec<NoticeEntry>,
     #[serde(skip)]
+    pub(crate) sought: String,
+    #[serde(skip)]
+    pub(crate) window: u64,
+    #[serde(skip)]
     pub test_stack: Vec<NoticeEntry>,
     #[serde(skip)]
     pub recent: Vec<RecentNotice>,
@@ -91,7 +97,7 @@ pub struct AgentNotices {
     #[serde(skip)]
     pub(crate) test_seq: u64,
     #[serde(skip)]
-    pub(crate) shown_banner: Option<Banner>,
+    pub(crate) shown_banner: Option<(&'static str, Banner)>,
     #[serde(skip)]
     pub(crate) shown_test_banner: Option<Banner>,
     #[serde(skip)]
@@ -135,6 +141,8 @@ pub enum Act {
     FrontWindow(Option<u64>),
     #[serde(skip)]
     FrontChecked(Vec<String>),
+    #[serde(skip)]
+    InWindow(String, Option<u64>),
     #[serde(skip)]
     Jumped(Result<Landed, Failure>),
     #[serde(skip)]
@@ -215,7 +223,7 @@ impl Plugin for AgentNotices {
             set_or_cancel_timer(TIMER_TEST, None, cx);
             return;
         }
-        if id != BANNER_SLOT {
+        if self.shown_banner.as_ref().is_none_or(|(slot, _)| *slot != id) {
             return;
         }
         self.shown_banner = None;
@@ -411,6 +419,12 @@ impl Plugin for AgentNotices {
                     dwell.hover_max_ms,
                 );
                 self.sync_banners_and_timers(cx);
+            }
+            Act::InWindow(key, window) => {
+                if self.sought == key && let Some(window) = window {
+                    self.window = window;
+                    self.sync_banners_and_timers(cx);
+                }
             }
             Act::Jumped(Ok(landed)) => self.jump_note = jump_message(&landed, cx),
             Act::Jumped(Err(failure)) => self.jump_note = Some((failure.message, Tone::Danger)),

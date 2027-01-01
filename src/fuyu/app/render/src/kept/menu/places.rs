@@ -137,7 +137,7 @@ impl<'a> Walk<'a, '_> {
                     self.child(Step::Part(part), node, &at, source);
                 }
             }
-            for (part, children) in [("meta", &row.meta), ("trail", &row.trail), ("inside", &row.children)] {
+            for (part, children) in [("meta", &row.meta), ("trail", &row.trail), ("below", &row.below), ("inside", &row.children)] {
                 self.path.push(Step::Part(part));
                 self.children(children, &at, source);
                 self.path.pop();

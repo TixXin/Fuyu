@@ -150,10 +150,12 @@ pub fn packages_in(folder: &Path) -> Result<Vec<PathBuf>, NoPackage> {
 }
 
 fn command(program: &Path) -> [String; 2] {
-    let beside = program.with_file_name(if cfg!(windows) { "fuyu-cli.exe" } else { "fuyu-cli" });
+    let ending = std::env::consts::EXE_SUFFIX;
+    let shipped = [format!("fuyu-cli{ending}"), format!("bin/fuyu{ending}")].map(|name| name.split('/').fold(program.with_file_name(""), |path, part| path.join(part)));
+    let found = shipped.iter().find(|path| path.is_file());
     let app = program.ancestors().find(|path| path.extension().is_some_and(|ending| ending == "app")).unwrap_or(program);
     let call = if cfg!(windows) { "& " } else { "" };
-    let tool = if beside.is_file() { format!("{call}\"{}\"", beside.display()) } else { "fuyu".to_owned() };
+    let tool = found.map_or_else(|| "fuyu".to_owned(), |path| format!("{call}\"{}\"", path.display()));
     [format!("{tool} plugin dev "), format!(" --app \"{}\"", app.display())]
 }
 

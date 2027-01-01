@@ -9,6 +9,8 @@ use serde_json::json;
 use super::super::{At, Shown, row_files, row_menu};
 use crate::{Event, Page};
 
+mod drafts;
+
 type Actions = Rc<RefCell<Vec<UserAct>>>;
 
 fn open(cx: &mut TestAppContext) -> (Entity<Page>, Actions, &mut VisualTestContext) {

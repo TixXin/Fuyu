@@ -5,7 +5,7 @@ use fuyu_plugin::view::{
 
 use fuyu_contracts_agents::Status;
 use crate::page::arrange::{Entry, Light, one_line};
-use crate::page::view::{short, shown_agent, shown_title, status_icon};
+use crate::page::view::{context_chip, short, shown_agent, shown_title, status_icon};
 use crate::page::PageAct;
 use crate::{Act, Agents};
 
@@ -70,6 +70,7 @@ pub fn detail_card(agents: &Agents, entry: &Entry, env: &Env) -> Node {
 
     let mut chips: Vec<Node> = vec![badge(shown_agent(entry, env)).into()];
     chips.extend(entry.session.facts.iter().map(|fact| badge(short(fact, 40)).into()));
+    chips.extend(context_chip(entry, env).map(|chip| badge(chip).into()));
     if entry.session.remote {
         chips.push(badge(env.t("row.remote")).tone(Tone::Info).into());
     }

@@ -5,7 +5,7 @@ pub(super) use rows::Load;
 
 use std::{collections::HashMap, sync::{Arc, Weak}};
 
-use app_kernel::{Kernel, PluginRecord, PluginState};
+use app_kernel::{Kernel, PluginRecord, PluginState, Status};
 use app_shell_ui::board::Piece;
 use futures::{FutureExt, channel::oneshot, select_biased};
 use fuyu_api::{Frame, Point, WidgetContext};
@@ -101,7 +101,9 @@ impl Refresh {
 
     pub fn cancel(&mut self, at: &At) {
         self.resume.cancel(at);
-        if let Some(flight) = self.flights.get_mut(at) {
+        if at.surface.point == Point::Tray {
+            self.flights.remove(at);
+        } else if let Some(flight) = self.flights.get_mut(at) {
             flight.pending = None;
             flight.installing = None;
             flight.cancelled = true;
@@ -218,6 +220,28 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         if self.recovery.closed() { return; }
         let Some(job) = Queued::capture(&kernel, &at, request, manual) else { return };
+        self.request_draw(kernel, at, job, cx);
+    }
+
+    pub(super) fn retry_page(&self, at: At, expected: &PluginState, cx: &mut App) {
+        let Some(kernel) = self.kernel() else { return };
+        let Some(owner) = matching_install(&kernel, &at, expected) else { return };
+        if owner.since != expected.since || owner.update_pending
+            || !matches!(owner.status, Some(Status::Running | Status::Idle | Status::Starting))
+        {
+            return;
+        }
+        let request = match at.surface.point {
+            Point::Window => self.page_request(&at, cx),
+            Point::Widget => self.retry_piece(&at, cx),
+            _ => None,
+        };
+        if let Some(request) = request {
+            self.request_draw(kernel, at, Queued { owner: Arc::new(owner), request, manual: false }, cx);
+        }
+    }
+
+    fn request_draw(&self, kernel: Arc<Kernel>, at: At, job: Queued, cx: &mut App) {
         if job.request.widget.is_some() && self.refresh.borrow_mut().defer_redraw(&at, &job.owner) {
             return;
         }
@@ -225,6 +249,9 @@ impl Bridge {
     }
 
     fn schedule_draw(&self, kernel: Arc<Kernel>, at: At, job: Queued, cx: &mut App) {
+        if at.surface.point == Point::Tray && !self.tray_accepts(&at, &job.owner, cx) {
+            return;
+        }
         let Some((serial, job, stopped)) = self.refresh.borrow_mut().schedule(&at, job) else { return };
         let first = self.first_install(&at);
         let inbox = self.inbox.clone();
@@ -248,7 +275,10 @@ impl Bridge {
             return None;
         }
         if flight.cancelled { return None; }
-        matching_install(&kernel, at, &flight.owner)?;
+        let current = matching_install(&kernel, at, &flight.owner)?;
+        if at.surface.point == Point::Tray && (flight.owner.since != current.since || !self.tray_accepts(at, &current, cx)) {
+            return None;
+        }
         Some((flight.manual, flight.owner))
     }
 

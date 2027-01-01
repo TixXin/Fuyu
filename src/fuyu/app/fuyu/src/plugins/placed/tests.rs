@@ -1,7 +1,7 @@
 use std::{rc::Rc, sync::atomic::Ordering};
 
 use app_kernel::{Patience, Why};
-use app_kit::{Spec, Theme};
+use app_kit::{Motion, Spec, Theme};
 use app_shell_core::{
     arbiter::desk::Desk,
     bar::items::{Placement, Zone, ids_in_more, ids_in_zone},
@@ -123,6 +123,15 @@ impl Rig {
         }).unwrap();
         cx.run_until_parked();
         self.island.update(cx, |island, _, _| island.bar_layout()).unwrap()
+    }
+
+    fn paint_line(&self, cx: &mut TestAppContext) {
+        self.draw(cx);
+        cx.executor().advance_clock(Motion::STANDARD.base);
+        for _ in 0..2 {
+            self.island.update(cx, |_, window, _| window.refresh()).unwrap();
+            cx.run_until_parked();
+        }
     }
 
     fn held(&self, cx: &mut TestAppContext, key: &str) -> TrailTarget {
@@ -520,6 +529,9 @@ mod continuity;
 #[path = "tests/body.rs"]
 mod body;
 
+#[path = "tests/waiting_rows.rs"]
+mod waiting_rows;
+
 #[gpui::test]
 fn a_stable_trail_returns_while_the_other_plugin_outpaces_every_decode(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
@@ -693,12 +705,12 @@ fn line_visibility_and_expiry_follow_the_complete_surface_even_when_the_key_stay
     let key = SharedString::from(MULTI);
     let revision = || rig.world.kernel.placed(Point::Line)[0].revision;
     rig.change(NODE, &a, view(Point::Line, "one", "go"));
-    rig.draw(cx);
+    rig.paint_line(cx);
     let before = revision();
     rig.change(NODE, &b, view(Point::Line, "two", "go"));
     cx.update(|cx| rig.bridge.line_over(&key, before, cx));
     rig.change(NODE, &a, Value::Null);
-    rig.draw(cx);
+    rig.paint_line(cx);
     cx.update(|cx| {
         rig.bridge.line_over(&key, before, cx);
         rig.bridge.line_over(&key, revision(), cx);

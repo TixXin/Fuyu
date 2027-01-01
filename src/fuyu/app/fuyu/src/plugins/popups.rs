@@ -1,12 +1,14 @@
 mod edge;
+mod inside;
 mod menu_anchor;
 mod quiet;
 mod reconcile;
+mod web;
 
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
-    rc::{Rc, Weak},
+    rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -17,20 +19,23 @@ use app_shell_core::{
     popup::{Anchor, Refusal, admit},
     taskbar::{SLOT_WIDTH_RANGE, State, TaskbarSettings},
 };
-use app_shell_ui::{NotBack, Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHost, StripSpec}};
+use app_shell_ui::{NotBack, Popup, Stays, taskbar::{Strip, StripHost, StripSpec}};
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
-    CloseWindow, OpenInstance, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
+    CloseWindow, OpenInstance, PageMessage, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
 };
 use futures::{StreamExt, channel::{mpsc, oneshot}};
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, ParentElement, Styled,
-    Task, Window, div,
+    AnyElement, AnyWindowHandle, App, AppContext, Entity,
+    Task, Window,
 };
 use serde_json::Value;
 
 use super::bridge::{At, Bridge};
+use inside::{Inside, Native};
+
+pub(super) use inside::Held;
 
 const USUAL: (f32, f32) = (380.0, 559.0);
 const LEAST: f32 = 240.0;
@@ -49,6 +54,7 @@ pub(super) struct Places {
     keep: RefCell<Option<Keep>>,
     taskbar: RefCell<TaskbarSettings>,
     changes: PerPlugin<WindowInfo>,
+    said: PerPlugin<PageMessage>,
     pub(super) connected: Cell<bool>,
     gate: RefCell<Option<quiet::Gate>>,
     opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
@@ -57,6 +63,7 @@ pub(super) struct Places {
 pub(super) struct Orders {
     sender: mpsc::UnboundedSender<Order>,
     changes: PerPlugin<WindowInfo>,
+    said: PerPlugin<PageMessage>,
 }
 
 fn missing() -> Failure {
@@ -134,31 +141,21 @@ impl WindowHost for Orders {
         })
     }
 
+    fn send_to_page(&self, caller: Caller, message: PageMessage) -> BoxFuture<'_, Result<(), Failure>> {
+        self.ask(caller, move |bridge, plugin, cx, send| _ = send.send(bridge.tell_page(plugin, &message, cx)))
+    }
+
+    fn page_message(&self, caller: Caller, out: Out<PageMessage>) -> BoxFuture<'static, Result<(), Failure>> {
+        match caller.plugin() {
+            Some(plugin) => self.said.listen(plugin, out),
+            None => Box::pin(async { Err(missing()) }),
+        }
+    }
+
     fn window_changed(&self, caller: Caller, out: Out<WindowInfo>) -> BoxFuture<'static, Result<(), Failure>> {
         match caller.plugin() {
             Some(plugin) => self.changes.listen(plugin, out),
             None => Box::pin(async { Err(missing()) }),
-        }
-    }
-}
-
-#[derive(Clone)]
-enum Native {
-    Popup(Entity<Popup>),
-    Strip(Entity<Strip>),
-}
-
-#[derive(Clone)]
-pub(super) struct Held {
-    native: Native,
-    host: Rc<Inside>,
-}
-
-impl Held {
-    fn popup(&self) -> Option<Entity<Popup>> {
-        match &self.native {
-            Native::Popup(popup) => Some(popup.clone()),
-            Native::Strip(_) => None,
         }
     }
 }
@@ -208,168 +205,6 @@ fn requested_frame(update: &UpdateWindow) -> Option<Rect> {
 
 mod taskbar;
 
-struct Inside {
-    bridge: Weak<Bridge>,
-    at: At,
-    edge: Option<edge::Dock>,
-    window: Cell<Option<AnyWindowHandle>>,
-    stays: Stays,
-    parent: Option<At>,
-    info: RefCell<WindowInfo>,
-    hidden: Cell<bool>,
-    quiet: Cell<bool>,
-    ready: Cell<bool>,
-    opening: RefCell<Option<OpenTarget>>,
-    pending: RefCell<Vec<Answer<()>>>,
-}
-
-impl Inside {
-    fn answer_when_shown(&self, send: Answer<()>) {
-        if self.info.borrow().closed {
-            _ = send.send(Err(reconcile::closed()));
-        } else if self.info.borrow().visible {
-            _ = send.send(Ok(()));
-        } else {
-            self.pending.borrow_mut().push(send);
-        }
-    }
-
-    fn answered(&self, result: Result<(), Failure>) {
-        if self.info.borrow().closed && let Some(dock) = &self.edge {
-            dock.stop();
-        }
-        for send in self.pending.take() {
-            _ = send.send(result.clone());
-        }
-    }
-
-    fn fail(&self, error: Failure, cx: &mut App) {
-        let Some(bridge) = self.callback(cx) else { return };
-        self.reject(&bridge, error, cx);
-    }
-
-    fn reject(&self, bridge: &Bridge, error: Failure, cx: &mut App) {
-        self.opening.take();
-        self.answered(Err(error.clone()));
-        bridge.refused(&self.at, error);
-        bridge.remove_window(&self.at, cx);
-    }
-
-    fn seen(&self, bridge: &Bridge, own: Option<AnyWindowHandle>, cx: &mut App) {
-        let seen = own.is_some();
-        if seen {
-            self.opening.take();
-        }
-        self.window.set(own);
-        let changed = self.info.borrow().visible != seen;
-        self.info.borrow_mut().visible = seen;
-        if changed {
-            bridge.surface_seen(&self.at, seen, cx);
-            if !seen {
-                bridge.views.borrow_mut().remove(&self.at);
-                bridge.rooms.borrow_mut().remove(&self.at);
-            }
-            self.publish(bridge);
-        }
-        if seen {
-            self.ready.set(true);
-            self.answered(Ok(()));
-        }
-    }
-
-    fn publish(&self, bridge: &Bridge) {
-        bridge.places.changes.send(&self.at.plugin, &self.info.borrow());
-    }
-
-    fn frame(&self, bridge: &Bridge, frame: Rect, through: bool, cx: &mut App) {
-        let now = bounds(frame);
-        let mut info = self.info.borrow_mut();
-        if info.bounds == now && info.click_through == through {
-            return;
-        }
-        info.bounds = now;
-        info.click_through = through;
-        drop(info);
-        if self.ready.get() {
-            self.publish(bridge);
-        }
-        bridge.follow_previews(&self.at, cx);
-    }
-}
-
-impl StripHost for Inside {
-    fn content(&self, _: &mut Window, _: &mut App) -> AnyElement {
-        let inside = self.bridge().and_then(|bridge| bridge.element(&self.at));
-        div().size_full().overflow_hidden().children(inside).into_any_element()
-    }
-
-    fn placed(&self, state: State, shown: Option<(AnyWindowHandle, Rect)>, cx: &mut App) {
-        let Some(bridge) = self.callback(cx) else { return };
-        if let Some((window, frame)) = shown.filter(|_| !self.hidden.get()) {
-            self.frame(&bridge, frame, false, cx);
-            bridge.measured(&self.at, (frame.width as u32, frame.height as u32), cx);
-            self.seen(&bridge, Some(window), cx);
-            drop(window.update(cx, |_, window, _| window.refresh()));
-        } else if !self.ready.get() && !self.hidden.get() {
-            let why = if matches!(state, State::Upright | State::NoBar) { unsupported() } else { busy() };
-            self.reject(&bridge, why, cx);
-        } else {
-            self.answered(Err(busy()));
-            self.seen(&bridge, None, cx);
-        }
-    }
-
-    fn failed(&self, cx: &mut App) {
-        self.fail(unsupported(), cx);
-    }
-}
-
-impl PopupHost for Inside {
-    fn content(&self, _: &mut Window, cx: &mut App) -> AnyElement {
-        self.popup_content(cx)
-    }
-
-    fn escape(&self, _: &mut App) -> bool {
-        self.bridge().is_some_and(|bridge| bridge.takes_escape(&self.at))
-    }
-
-    fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
-        let Some(bridge) = self.callback(cx) else { return };
-        match deed {
-            PopupDeed::Pinned(place) if self.stays != Stays::UntilClosed => bridge.put_down(&self.at, place, cx),
-            PopupDeed::Pinned(_) => {}
-            PopupDeed::Seen(true) if !self.hidden.get() && self.confirm_popup(&bridge, cx) => {
-                self.seen(&bridge, Some(window.window_handle()), cx);
-            }
-            PopupDeed::Seen(true) => {}
-            PopupDeed::Seen(false) => {
-                if bridge.popup(&self.at).is_some_and(|popup| popup.read(cx).is_open()) {
-                    return;
-                }
-                if self.hidden.get() {
-                    self.seen(&bridge, None, cx);
-                } else {
-                    bridge.remove_window(&self.at, cx);
-                }
-            }
-        }
-        window.refresh();
-    }
-
-    fn changed(&self, frame: Rect, through: bool, cx: &mut App) {
-        if !self.hidden.get() && let Some(bridge) = self.bridge() {
-            self.frame(&bridge, frame, through, cx);
-            if bridge.is_edge(&self.at, cx) {
-                bridge.measured(&self.at, (frame.width as u32, frame.height as u32), cx);
-            }
-        }
-    }
-
-    fn failed(&self, cx: &mut App) {
-        self.fail(unsupported(), cx);
-    }
-}
-
 impl Bridge {
     pub fn window_host(&self, cx: &mut App) -> Arc<dyn WindowHost> {
         self.places.connected.set(true);
@@ -381,7 +216,7 @@ impl Bridge {
                 cx.update(|cx| order(&bridge, cx));
             }
         }).detach();
-        Arc::new(Orders { sender, changes: self.places.changes.clone() })
+        Arc::new(Orders { sender, changes: self.places.changes.clone(), said: self.places.said.clone() })
     }
 
     pub fn set_taskbar(&self, settings: TaskbarSettings, cx: &mut App) {
@@ -548,7 +383,9 @@ impl Bridge {
         } else {
             None
         };
+        let page = self.page_file(at, point)?;
         let host = Rc::new(Inside {
+            page: RefCell::new(page), pane: RefCell::default(), readers: RefCell::default(),
             bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),

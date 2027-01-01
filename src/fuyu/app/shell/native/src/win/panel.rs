@@ -17,7 +17,7 @@ use windows::Win32::{
     },
 };
 
-use super::{desktop, front, fullscreen, glass::Glass, order, screens::PLAIN_DPI, taskbar};
+use super::{beneath, desktop, front, fullscreen, glass::Glass, order, screens::PLAIN_DPI, taskbar};
 use crate::{
     panel::{Kind, Moment, Glazing, Told},
     rules::{
@@ -258,10 +258,10 @@ impl Panel {
         let panel = Self(Rc::new(Held(inner)));
         panel.soon(move |_| {
             drop(unsafe { SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) });
-            if kind == Kind::Desktop {
-                desktop::sit(window);
-            } else {
-                order::set_topmost(window, true);
+            match kind {
+                Kind::Desktop => desktop::sit(window),
+                Kind::Label => order::never_topmost(window),
+                _ => _ = order::set_topmost(window, true),
             }
         });
         Ok(panel)
@@ -354,6 +354,12 @@ impl Panel {
         self.0.0.cut();
     }
 
+    pub fn sit_over(&self, window: u64) {
+        if self.alive() {
+            beneath::sit_over(self.0.0.window, window);
+        }
+    }
+
     pub fn nearby(&self, area: Option<Outline>) {
         self.0.0.brink.set(area);
         self.0.0.cut();
@@ -384,6 +390,15 @@ impl Panel {
     #[must_use]
     pub fn front_app(&self, before: Option<FrontApp>) -> Option<FrontApp> {
         if self.alive() { front::app(self.0.0.window, before) } else { before }
+    }
+
+    #[must_use]
+    pub fn scene(&self, never: &[String], before: Fullscreen, previous: Option<FrontApp>) -> crate::SceneSample {
+        crate::SceneSample {
+            fullscreen: self.fullscreen(never, before),
+            front: self.front_app(previous),
+            front_full: None,
+        }
     }
 
     pub fn hold_top(&self, rest: bool, over_top_bar: bool, at: Duration) -> Option<Note> {

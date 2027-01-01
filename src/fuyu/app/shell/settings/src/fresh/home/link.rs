@@ -117,6 +117,13 @@ impl FreshSettings {
         }, |_, (), _, _| {}).absolute().inset_0()
     }
 
+    pub fn set_stage_glance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.side = app_shell_core::settings::Side::Peek;
+        self.stage_to(false, window, cx);
+        self.show_stage_peek(window, cx);
+        self.fill(window, cx);
+    }
+
     pub fn set_stage_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.show_stage(open, window, cx);
     }

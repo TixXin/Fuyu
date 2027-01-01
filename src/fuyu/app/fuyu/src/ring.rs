@@ -3,7 +3,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
     rc::Rc,
-    sync::{Arc, Mutex, PoisonError},
+    sync::Arc,
 };
 
 use app_shell_core::{
@@ -64,7 +64,7 @@ pub struct Queued {
     active: Rc<RefCell<HashSet<String>>>,
     media: Rc<media::Queue>,
     chime: Option<Arc<Chime>>,
-    ringing: Arc<Mutex<(u64, HashMap<String, u64>)>>,
+    ringing: Rc<RefCell<HashSet<String>>>,
 }
 
 impl Queued {
@@ -103,30 +103,18 @@ impl Queued {
         self.presentations.borrow_mut().remove(key);
     }
 
-    fn sound(&self, key: &str, sound: &str, repeat: u32, slips: &Slips, cx: &App) {
+    fn sound(&self, key: &str, notice: Notice, slips: &Slips, cx: &App) {
         slips.sounds_by_itself(FUYU, key, true);
-        let token = {
-            let mut state = self.ringing.lock().unwrap_or_else(PoisonError::into_inner);
-            state.0 += 1;
-            let token = state.0;
-            state.1.insert(key.to_owned(), token);
-            token
-        };
+        self.ringing.borrow_mut().insert(key.to_owned());
         let Some(chime) = self.chime.clone() else { return };
-        let (ringing, key, sound) = (Arc::clone(&self.ringing), key.to_owned(), sound.to_owned());
+        let ring = chime.reserve(key);
         cx.background_executor().spawn(async move {
-            if ringing.lock().unwrap_or_else(PoisonError::into_inner).1.get(&key) != Some(&token) {
-                return;
-            }
-            chime.ring(&key, &sound, repeat);
-            if ringing.lock().unwrap_or_else(PoisonError::into_inner).1.get(&key) != Some(&token) {
-                chime.hush(&key);
-            }
+            chime.ring_notice(ring, notice);
         }).detach();
     }
 
     pub fn hush(&self, key: &str, slips: &Slips) {
-        self.ringing.lock().unwrap_or_else(PoisonError::into_inner).1.remove(key);
+        self.ringing.borrow_mut().remove(key);
         slips.sounds_by_itself(FUYU, key, false);
         if let Some(chime) = &self.chime {
             chime.hush(key);
@@ -134,14 +122,7 @@ impl Queued {
     }
 
     pub fn hush_all(&self, slips: &Slips) {
-        let keys: Vec<String> = self
-            .ringing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .1
-            .drain()
-            .map(|(key, _)| key)
-            .collect();
+        let keys = self.ringing.take();
         for key in keys {
             slips.sounds_by_itself(FUYU, &key, false);
             if let Some(chime) = &self.chime {
@@ -180,11 +161,12 @@ pub fn deliver(
                 let shown = banner(&owner, &id, &notice, lang);
                 let answer = island.notify_user(shown, window, cx);
                 log::info!("a timer of {owner} rang: {answer:?}");
-                match (answer, may_chime, notice.sound.as_deref()) {
-                    (Reply::Shown | Reply::Queued { .. }, true, Some(sound)) => {
-                        queued.sound(&key, sound, notice.repeat, slips, cx);
+                match answer {
+                    Reply::Shown | Reply::Queued { .. } if may_chime => {
+                        queued.sound(&key, notice, slips, cx);
                     }
-                    (Reply::Nowhere | Reply::Refused(_), _, _) => queued.hush(&key, slips),
+                    Reply::Shown | Reply::Queued { .. } if first => queued.hush(&key, slips),
+                    Reply::Nowhere | Reply::Refused(_) => queued.hush(&key, slips),
                     _ => {}
                 }
                 answer
@@ -303,6 +285,34 @@ impl Desktop {
 }
 
 impl Host for Desktop {
+    fn input_idle_ms(&self) -> Option<f64> {
+        app_system_machine::power::idle_millis().ok().map(|idle| idle as f64)
+    }
+
+    fn is_screen_locked(&self) -> bool {
+        app_system_machine::power::is_locked().unwrap_or(false)
+    }
+
+    fn go_to_window(&self, id: u64, cx: &mut App) {
+        cx.background_executor().spawn(async move { app_system_all::go_to_window(id) }).detach();
+    }
+
+    fn glance_page(&self, page: usize, room: Size<f32>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.plugins.glance_page(page, room, window, cx)
+    }
+
+    fn glance_seen(&self, page: Option<usize>, cx: &mut App) {
+        self.plugins.glance_seen(page, cx);
+    }
+
+    fn glance_fits(&self, room: Size<f32>, cx: &mut App) {
+        self.plugins.glance_fits(room, cx);
+    }
+
+    fn arrange_glance(&self, cx: &mut App) {
+        self.plugins.arrange_glance(cx);
+    }
+
     fn read_notices_paused(&self, cx: &mut App) -> gpui::Task<Option<bool>> {
         let desk = Arc::clone(&self.notices);
         cx.background_executor().spawn(async move { pause::read(&desk) })
@@ -336,6 +346,10 @@ impl Host for Desktop {
 
     fn page_with_body(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> (AnyElement, bool) {
         self.plugins.page_with_body(page, size, window, cx)
+    }
+
+    fn page_foot(&self, page: &PageEntry, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        self.plugins.page_foot(page, window, cx)
     }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {

@@ -486,7 +486,7 @@ impl History {
         match id {
             FORGET_TIMER if std::mem::take(&mut self.cleared) => {
                 if lock(&self.book).forget_cleared(at) {
-                    cx.hide_trail(CARD);
+                    card::hide(cx);
                     self.settle(cx);
                 }
             }
@@ -642,7 +642,7 @@ impl Plugin for History {
             Act::Clear => {
                 lock(&self.book).clear();
                 self.screen.open = None;
-                cx.hide_trail(CARD);
+                card::hide(cx);
                 self.settle(cx);
             }
             Act::Show(id) => self.show(id, false),
@@ -752,7 +752,7 @@ impl Plugin for History {
             (book.rules.enabled, book.loaded)
         };
         if !enabled {
-            cx.hide_trail(CARD);
+            card::hide(cx);
         }
         if loaded {
             self.settle(cx);

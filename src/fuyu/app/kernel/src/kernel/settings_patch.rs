@@ -407,7 +407,7 @@ impl Kernel {
         tokio::task::spawn_blocking(move || {
             let (current, recipient) = self.settings_target(&plugin)?;
             expected.check_owner(&current)?;
-            if !unit.tx.same_channel(&recipient.tx) {
+            if !unit.tx.same_channel(&recipient.tx) || !Arc::ptr_eq(&unit.gate, &recipient.gate) {
                 return Err(SettingsError::Conflict);
             }
             let (saved, changed) =
@@ -509,7 +509,7 @@ impl Kernel {
                 limit: SETTINGS_LIMIT,
             });
         }
-        paper.save(&bytes).map_err(|_| SettingsError::SaveFailed)?;
+        recipient.save_settings(package, &raw, || paper.save(&bytes)).map_err(|_| SettingsError::SaveFailed)?;
         let saved = snapshot(package, &raw, FileVersion::present(&path));
         recipient.settings_changed(saved.values().clone());
         Ok((saved, changed))
@@ -539,7 +539,9 @@ impl Kernel {
             .try_lock()
             .map_err(|_| format!("{plugin} is busy"))?;
         let (current, recipient) = self.settings_target(plugin).map_err(target_error)?;
-        if !Arc::ptr_eq(&package, &current) || !unit.tx.same_channel(&recipient.tx) {
+        if !Arc::ptr_eq(&package, &current) || !unit.tx.same_channel(&recipient.tx)
+            || !Arc::ptr_eq(&unit.gate, &recipient.gate)
+        {
             return Err(format!("{plugin} changed"));
         }
         if !current.manifest.settings.iter().any(|s| s.key == key) {
@@ -580,7 +582,7 @@ impl Kernel {
                     bytes.len()
                 ));
             }
-            paper.save(&bytes).map_err(|error| error.to_string())?;
+            recipient.save_settings(&current, &set, || paper.save(&bytes)).map_err(|error| error.to_string())?;
             recipient.settings_changed(current.settings(&set));
         }
         drop((gate, changing));

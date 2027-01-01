@@ -8,7 +8,7 @@ use crate::services::{FsV1, TimerV1};
 use crate::sessions::{
     AGENT, BG_STALE_MS, ORCA_WAITING_STALE_MS, apply_hook, find_or_insert, in_orca, parse_hook_payload, place_host,
 };
-use crate::transcript::{context_percent, enrich_session, parse_statusline_snapshot};
+use crate::transcript::{enrich_session, parse_statusline_snapshot};
 use crate::{Act, Antigravity};
 
 impl Antigravity {
@@ -16,11 +16,8 @@ impl Antigravity {
         let now = cx.now_ms();
         if told.channel == "statusline" {
             if let Some(snap) = parse_statusline_snapshot(&told.body) {
-                let pct = snap
-                    .current_tokens
-                    .and_then(|toks| context_percent(toks, snap.window_size));
-                if let Some(pct) = pct {
-                    self.extras.or_default(snap.session_id.clone()).context_percent = Some(pct);
+                if let Some(tokens) = snap.current_tokens {
+                    self.extras.or_default(snap.session_id.clone()).fills(tokens, snap.window_size);
                 }
                 self.statuslines.insert(snap.session_id.clone(), snap);
             }

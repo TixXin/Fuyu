@@ -86,7 +86,7 @@
 | Installed as | Fuyu | Fuyu Next |
 | For | Daily use, every feature | Trying it out, writing new-style plugins |
 | Features | Built-ins plus the plugin market | Everything comes as a plugin; the market has just opened and is still empty |
-| Download | [Latest release](https://github.com/TixXin/fuyu/releases/latest) | [Windows installer](https://github.com/TixXin/fuyu/releases/download/next-v0.1.2/Fuyu_0.1.2_x64-setup.exe) · [portable](https://github.com/TixXin/fuyu/releases/download/next-v0.1.2/Fuyu_0.1.2_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.2/Fuyu_0.1.2_aarch64.dmg) ([release notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.2)) |
+| Download | [Latest release](https://github.com/TixXin/fuyu/releases/latest) | [Windows installer](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_x64-setup.exe) · [portable](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.3/Fuyu_0.1.3_aarch64.dmg) ([release notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.3)) |
 
 Both can be installed side by side; each keeps its own app, data and updates. With both running you will see two islands. The rest of this page is about the current Fuyu.
 

@@ -1,8 +1,12 @@
+mod banner_close;
 mod body_press;
 mod cleanup;
+mod escape_press;
 mod heard;
 mod hover_press;
 mod line_expiry;
+mod option_commit;
+mod option_wait;
 mod pace;
 mod page_press;
 mod parts;
@@ -12,6 +16,7 @@ mod render_owner;
 mod settings_action;
 mod settings_press;
 mod trail_press;
+mod trail_time;
 mod visibility;
 
 use std::{
@@ -41,6 +46,9 @@ use crate::{
     system::Steps,
     trail::{Did, Trail},
 };
+pub(crate) use banner_close::BannerRecipient;
+pub(crate) use option_commit::{BoundOptions, OptionCommits};
+pub(crate) use option_wait::{OptionCaller, OptionRequest};
 use pace::Pace;
 pub use page_press::PagePress;
 pub(crate) use render_owner::RenderOwner;
@@ -89,10 +97,7 @@ pub(crate) enum Question {
         to: u32,
     },
     SettingsAction(Arc<SettingsAction>),
-    SettingsOptions {
-        package: Arc<Package>,
-        query: Arc<fuyu_api::SettingsQuery>,
-    },
+    SettingsOptions(Arc<BoundOptions>),
     Command {
         command: String,
         input: Option<Value>,
@@ -126,6 +131,7 @@ pub(crate) enum Msg {
     HoverPress(hover_press::HoverPress, Told<crate::AnswerOutcome>),
     BodyPress(body_press::BodyPress, UserAct),
     BannerAnswer(crate::board::PendingAnswer),
+    BannerNotice(banner_close::BannerNotice),
     LineExpired(crate::board::LineExpiry),
     Visible {
         surface: Surface,
@@ -214,12 +220,18 @@ pub(crate) enum Msg {
 pub(crate) struct ActOrigin {
     owner: Weak<Package>,
     pressed: Option<Instant>,
-    window: Option<crate::WindowSource>,
+    window: Option<WindowBinding>,
+}
+
+enum WindowBinding {
+    Native(crate::WindowSource),
+    Page(Weak<page_press::Source>),
+    Escape(Arc<escape_press::Source>),
 }
 
 impl ActOrigin {
     pub fn window(owner: &Arc<Package>, source: crate::WindowSource) -> Self {
-        Self { owner: Arc::downgrade(owner), pressed: None, window: Some(source) }
+        Self { owner: Arc::downgrade(owner), pressed: None, window: Some(WindowBinding::Native(source)) }
     }
 }
 
@@ -227,6 +239,7 @@ enum Queued {
     Call(Incoming),
     Ask(Ask),
     User(Surface, UserAct, body_press::Press, Option<ActOrigin>),
+    BannerNotice(banner_close::BannerNotice),
     LineExpired(crate::board::LineExpiry),
     Raw((String, Option<parts::Space>)),
 }
@@ -263,7 +276,7 @@ enum Waiting {
     Ask {
         ticket: u64,
         reply: Told<Result<Vec<u8>, Failure>>,
-        options: Option<Arc<fuyu_api::SettingsQuery>>,
+        options: Option<Arc<BoundOptions>>,
     },
 }
 
@@ -339,6 +352,7 @@ pub(crate) struct Unit {
     afresh: Afresh,
     language: String,
     reword: Option<Instant>,
+    trail_deadline: Option<crate::board::TrailDeadline>,
 }
 
 #[derive(Default)]
@@ -435,6 +449,7 @@ impl Unit {
     }
 
     fn new(seed: &UnitSeed) -> Self {
+        seed.shared.board.connect_banners(&seed.shared);
         Self {
             id: Arc::clone(&seed.id),
             shared: Arc::clone(&seed.shared),
@@ -480,6 +495,7 @@ impl Unit {
             afresh: Afresh::Unasked,
             language: String::new(),
             reword: None,
+            trail_deadline: None,
         }
     }
 
@@ -533,12 +549,12 @@ impl Unit {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
                 }
             }
-            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_trail_or_settings(&surface) => {
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_bound_press(&surface) => {
                 if self.owns_press(&surface, &origin) {
                     self.user(surface, act, seal, Some(origin));
                 }
             }
-            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_page(&surface) => {
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_unbound_page(&surface) => {
                 self.hear_page(surface, act, seal, origin);
             }
             Msg::Act { surface, act, seal, origin } => {
@@ -567,6 +583,7 @@ impl Unit {
                 }
             }
             Msg::LineExpired(expiry) => self.enqueue_line_expiry(expiry),
+            Msg::BannerNotice(notice) => self.enqueue_banner_notice(notice),
             Msg::Closed { surface, why: fuyu_api::Closed::Expired } if surface.point == fuyu_api::Point::Line => {}
             Msg::Closed { surface, why } => {
                 let message = fuyu_api::Inbound::Closed { surface, why };
@@ -587,7 +604,7 @@ impl Unit {
             }
             Msg::VisibleFor(change, reply) => self.receive_visibility(change, reply),
             Msg::Settings(settings) => {
-                self.cancel_options(|query| query.values.iter().any(|(k, v)| settings.get(k) != Some(v)));
+                self.cancel_options(|request| request.dependencies_changed(&settings));
                 self.settings.clone_from(&settings);
                 if self.copy.is_some() {
                     self.say(&fuyu_api::Inbound::Settings { values: settings });
@@ -658,6 +675,7 @@ impl Unit {
                     if committed.is_ok() {
                         self.discard_replaced_renders();
                         self.discard_replaced_settings_actions();
+                        self.discard_replaced_options();
                         self.discard_replaced_hovers();
                         self.accept();
                     }
@@ -723,6 +741,7 @@ impl Unit {
             self.look_by,
             self.held_back(),
             self.pace.until(),
+            self.trail_deadline.as_ref().map(|due| due.at),
         ]
         .into_iter()
         .flatten()
@@ -735,7 +754,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => Some(incoming.since),
             Self::Ask(ask) => Some(ask.since),
-            Self::User(..) | Self::LineExpired(_) | Self::Raw(_) => None,
+            Self::User(..) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => None,
         }
     }
 }
@@ -758,7 +777,12 @@ impl UnitSeed {
                 None => Some(rx.recv().await),
             };
             match msg {
-                Some(Some(Msg::Quit)) | Some(None) => return unit.end_run(false).await,
+                Some(Some(Msg::Quit)) | Some(None) => {
+                    if unit.is_closing() {
+                        unit.replace_trails(None);
+                    }
+                    return unit.end_run(false).await;
+                }
                 Some(Some(msg)) => unit.hear(msg).await,
                 None => {}
             }

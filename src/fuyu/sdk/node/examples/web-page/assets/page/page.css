@@ -1,0 +1,11 @@
+* { box-sizing: border-box; }
+body { margin: 0; padding: 20px; background: var(--fuyu-base); color: var(--fuyu-text); font: 14px/1.5 var(--fuyu-font); }
+form { display: flex; gap: 8px; }
+input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--fuyu-line); border-radius: 8px; background: var(--fuyu-card); color: inherit; font: inherit; }
+button { padding: 8px 14px; border: 0; border-radius: 8px; background: var(--fuyu-accent); color: var(--fuyu-on-accent); font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--fuyu-accent); outline-offset: 2px; }
+ol { margin: 20px 0 0; padding: 0; list-style: none; columns: 220px; column-gap: 12px; }
+li { break-inside: avoid; margin-bottom: 12px; padding: 14px; border-radius: 12px; background: var(--fuyu-card); overflow-wrap: anywhere; animation: arrive .24s ease-out; }
+li button { display: block; margin-top: 8px; padding: 2px 8px; background: var(--fuyu-hover); color: var(--fuyu-dim); }
+@keyframes arrive { from { opacity: 0; transform: scale(.92) rotate(-1.5deg); } }
+@media (prefers-reduced-motion: reduce) { li { animation: none; } }

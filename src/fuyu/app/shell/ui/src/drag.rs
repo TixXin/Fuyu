@@ -115,6 +115,10 @@ impl Put {
         Some(Layout::of((ground.screens)()))
     }
 
+    pub(crate) fn ground(&self) -> Option<&Ground> {
+        self.ground.as_ref()
+    }
+
     pub fn cursor(&self) -> Option<Spot> {
         (self.ground.as_ref()?.cursor)()
     }

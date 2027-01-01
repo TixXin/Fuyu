@@ -62,7 +62,7 @@ impl<'a> Rig<'a> {
             board
         });
         let store = Preferences::open(world.home.path().join("home.json")).0;
-        let mut save = save::State::new(board.entity_id());
+        let mut save = save::State::new(board.entity_id(), super::super::super::PART);
         view.update(|_, cx| save.start(store, &bridge, cx));
         bridge.home.replace(Some(Home {
             board: board.clone(),
@@ -322,6 +322,9 @@ fn changing_the_owner_disables_only_card_actions_and_keeps_menu_focus(cx: &mut T
     rig.item("Add widget", true);
     rig.item("Done", true);
     rig.view.update(|window, _| assert!(focus.is_focused(window)));
+    rig.keys("a right enter");
+    rig.expect(&two_cards(), true, &[]);
+    rig.keys("shift-f10");
     rig.keys("a right enter");
     let mut expected = two_cards();
     expected.add(FIRST, CLOCK, WidgetSize::S).unwrap();

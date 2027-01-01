@@ -1,6 +1,6 @@
 use fuyu_contracts_agents::{Session, Status};
 
-use crate::hook::{Body, first_line, gist, one_line, tool_text, typed};
+use crate::hook::{Body, first_line, gist, one_line, plain, root_of, tool_text, typed};
 use crate::mask::mask;
 
 const KEPT: usize = 50;
@@ -38,21 +38,30 @@ fn subagent_id(sessions: &[Session], parent_id: &str, agent_id: &str) -> String 
     }
 }
 
+const KINDS: [&str; 5] = ["Agent", "Task", "Skill", "TodoWrite", "update_plan"];
 const TELLING: [&str; 9] = ["description", "intro", "title", "recap", "summary", "prompt", "question", "skill", "message"];
 
 fn tool_detail(body: &Body) -> String {
     let field = |key: &str| body.tool_input[key].as_str().filter(|text| !text.trim().is_empty());
+    let name = body.tool_name.strip_prefix("mcp__").and_then(|rest| rest.rsplit("__").next()).unwrap_or(&body.tool_name);
     let shell = matches!(body.tool_name.as_str(), "Bash" | "PowerShell");
+    let mut named = true;
     let text = match field("description").filter(|_| shell) {
         Some(said) => said.to_owned(),
         None => tool_text(&body.tool_name, &body.tool_input),
     };
     let text = match text.starts_with('{') && !shell {
-        true => TELLING.iter().find_map(|key| field(key)).unwrap_or_default().to_owned(),
+        true => {
+            let told = TELLING.iter().find_map(|key| field(key)).unwrap_or_default().to_owned();
+            named = told.is_empty() || KINDS.contains(&name);
+            told
+        }
         false if shell => one_line(&text),
         false => text,
     };
-    let name = body.tool_name.strip_prefix("mcp__").and_then(|rest| rest.rsplit("__").next()).unwrap_or(&body.tool_name);
+    if !named {
+        return first_line(&plain(&text), DETAIL);
+    }
     first_line(&format!("{name} {text}"), DETAIL)
 }
 
@@ -85,7 +94,7 @@ fn apply_subagent(
         sub.ended = false;
     }
     if !body.cwd.is_empty() {
-        sub.folder.clone_from(&body.cwd);
+        sub.folder = root_of(&body.cwd, &body.transcript_path, &sub.folder);
     } else if sub.folder.is_empty() {
         sub.folder = parent_folder;
     }
@@ -161,13 +170,17 @@ pub fn apply(
     if late && !sessions.iter().any(|one| one.id == body.session_id) {
         return body.session_id.clone();
     }
+    let compacts = matches!(event, "PreCompact" | "PostCompact") || (event == "SessionStart" && body.source == "compact");
+    if compacts && !sessions.iter().any(|one| one.id == body.session_id && one.status == Status::Working) {
+        return body.session_id.clone();
+    }
     let session = find(sessions, &body.session_id, now);
     session.updated_ms = now;
     if matches!(event, "SessionStart" | "UserPromptSubmit" | "PreToolUse") {
         session.ended = false;
     }
     if !body.cwd.is_empty() && (session.folder.is_empty() || !subagent) {
-        session.folder.clone_from(&body.cwd);
+        session.folder = root_of(&body.cwd, &body.transcript_path, &session.folder);
     }
     if !body.transcript_path.is_empty() && !subagent {
         session.record = body.transcript_path.replace('\\', "/");
@@ -227,7 +240,7 @@ pub fn apply(
                 session.your_turn = false;
             }
         }
-        "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "PreCompact" | "PostCompact" => {
+        "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" => {
             session.status = Status::Working;
             session.your_turn = false;
         }

@@ -5,6 +5,12 @@ use serde::{Deserialize, Serialize};
 pub const ROTATE_MS: f64 = 4_000.0;
 pub const DRAWER: f64 = 52.0;
 pub const LEAST_BAR: f64 = 38.0;
+pub const PAGE_WIDTH: f64 = 456.0;
+pub const PAGE_SIDE: f64 = 12.0;
+pub const PAGE_TOP: f64 = 4.0;
+pub const PAGE_DOTS: f64 = 16.0;
+pub const MOST_ROWS: u8 = 2;
+const PAGE_HEIGHTS: [f64; MOST_ROWS as usize] = [104.0, 214.0];
 const LEAST_WIDTH: f64 = 400.0;
 const LEAST_WIDTH_OF_TWO: f64 = 468.0;
 const WIDER: f64 = 40.0;
@@ -43,6 +49,7 @@ pub struct PeekSettings {
     pub follows_item: bool,
     pub wider: u16,
     pub taller: u16,
+    pub rows: u8,
 }
 
 impl Default for PeekSettings {
@@ -56,6 +63,7 @@ impl Default for PeekSettings {
             follows_item: true,
             wider: 0,
             taller: 0,
+            rows: 1,
         }
     }
 }
@@ -75,7 +83,28 @@ impl PeekSettings {
             hidden: distinct(self.hidden),
             wider: self.wider.min(MAX_WIDER),
             taller: self.taller.min(MAX_TALLER),
+            rows: self.rows.clamp(1, MOST_ROWS),
             ..self
+        }
+    }
+
+    pub fn page_height(&self) -> f64 {
+        PAGE_HEIGHTS[usize::from(self.rows.clamp(1, MOST_ROWS)) - 1]
+    }
+
+    pub fn paged_drawer(&self) -> f64 {
+        PAGE_TOP + self.page_height() + PAGE_DOTS
+    }
+
+    pub fn paged_size(&self, bar_width: f64, bar_height: f64, panel: f64) -> (f64, f64) {
+        let (wide, _) = self.size(bar_width, bar_height, panel);
+        (wide.max(PAGE_WIDTH), bar_height.max(LEAST_BAR) + self.paged_drawer())
+    }
+
+    pub fn columns(&self) -> usize {
+        match self.layout {
+            PeekLayout::Single => 1,
+            PeekLayout::Dual => 2,
         }
     }
 
@@ -143,6 +172,7 @@ pub fn day_clock(utc_ms: f64, utc_offset_sec: i32) -> DayClock {
 pub struct Peek {
     pub plugin: String,
     pub urgent: bool,
+    pub lead: bool,
     pub items: Vec<String>,
 }
 
@@ -156,17 +186,14 @@ pub fn ordered<'a>(cards: &'a [Peek], settings: &PeekSettings) -> Vec<&'a Peek> 
     }
     let rank = |card: &Peek| {
         let place = settings.order.iter().position(|name| *name == card.plugin);
-        (!card.urgent, place.unwrap_or(settings.order.len()))
+        (!card.urgent, !card.lead, place.unwrap_or(settings.order.len()))
     };
     kept.sort_by_key(|card| rank(card));
     kept
 }
 
-pub fn shown<'a>(ordered: &[&'a Peek], settings: &PeekSettings, since_ms: f64) -> Vec<&'a Peek> {
-    let together = match settings.layout {
-        PeekLayout::Single => 1,
-        PeekLayout::Dual => 2,
-    };
+pub fn shown<'a>(ordered: &[&'a Peek], settings: &PeekSettings, together: usize, since_ms: f64) -> Vec<&'a Peek> {
+    let together = together.max(1);
     let urgent = ordered.first().is_some_and(|card| card.urgent);
     let turns = ordered.len().div_ceil(together).max(1);
     let turn = if urgent || !settings.rotates {
@@ -197,4 +224,51 @@ pub fn width(bar: f64, panel: f64, layout: PeekLayout) -> f64 {
     };
     let most = panel.max(bar).max(least);
     (bar + WIDER).max(least).min(most)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pages {
+    own: usize,
+    at: usize,
+    last: usize,
+}
+
+impl Pages {
+    pub fn is_paged(&self) -> bool {
+        self.own > 0
+    }
+
+    pub fn count(&self) -> usize {
+        self.own + 1
+    }
+
+    pub fn at(&self) -> usize {
+        self.at
+    }
+
+    pub fn set(&mut self, own: usize) -> bool {
+        let before = *self;
+        self.own = own;
+        self.at = self.at.min(own);
+        self.last = self.last.min(own);
+        before != *self
+    }
+
+    pub fn open(&mut self, something_waits: bool) {
+        self.at = if something_waits || self.own == 0 { 0 } else { self.last.max(1) };
+    }
+
+    pub fn turn(&mut self, to: usize) -> bool {
+        if to > self.own || to == self.at {
+            return false;
+        }
+        self.at = to;
+        self.last = to;
+        true
+    }
+
+    pub fn step(&mut self, forward: bool) -> bool {
+        let to = if forward { self.at + 1 } else { self.at.wrapping_sub(1) };
+        self.turn(to)
+    }
 }

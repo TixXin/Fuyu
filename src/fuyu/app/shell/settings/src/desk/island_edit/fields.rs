@@ -81,7 +81,7 @@ pub(super) struct Patch {
 fn dependencies(path: &str) -> &'static [&'static str] {
     match path {
         "open_delay_ms" | "peek_auto_expand_ms" | "peek.layout" | "peek.rotates"
-        | "peek.follows_item" | "peek.empty" => &["trigger"],
+        | "peek.follows_item" | "peek.empty" | "peek.rows" => &["trigger"],
         "close_delay_ms" => &["collapse"],
         "fixed_page" => &["start"],
         "hover_switch_delay_ms" => &["hover_switch"],
@@ -203,6 +203,15 @@ impl Patch {
             return Err(Invalid);
         }
         Ok(Self { fields: draft.fields, behavior: None })
+    }
+
+    pub(super) fn turn(name: &str, before: Option<bool>, after: Option<bool>) -> Self {
+        let field = Field {
+            path: vec![name.into()],
+            before: before.map(Value::Bool),
+            after: after.map(Value::Bool),
+        };
+        Self { fields: vec![field], behavior: None }
     }
 
     pub(super) fn gesture(name: &str, before: Option<&str>, after: Option<&str>) -> Self {

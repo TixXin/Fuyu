@@ -1,3 +1,4 @@
+mod commit;
 mod drag_origin;
 mod host;
 mod lifetime;

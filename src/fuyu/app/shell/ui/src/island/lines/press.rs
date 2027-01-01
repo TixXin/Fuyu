@@ -8,8 +8,8 @@ use app_shell_core::{
     place::{Edge, Notch, Rect, starts_drag},
 };
 use gpui::{
-    AnyWindowHandle, App, ClickEvent, Context, Div, FocusHandle, InteractiveElement, KeyDownEvent,
-    KeyboardButton, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, SharedString,
+    AnyWindowHandle, App, Bounds, ClickEvent, Context, Div, FocusHandle, InteractiveElement,
+    KeyDownEvent, KeyboardButton, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, SharedString,
     Stateful, StatefulInteractiveElement, Subscription, Window,
 };
 
@@ -34,9 +34,15 @@ struct Target {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-struct Stamp {
+pub(super) struct Stamp {
     turn: u64,
     scale: f32,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct LineHit {
+    pub(super) stamp: Stamp,
+    pub(super) bounds: Bounds<Pixels>,
 }
 
 struct Held {
@@ -51,7 +57,7 @@ struct Held {
 pub(super) struct Input {
     turn: u64,
     shown: Option<Target>,
-    pub(super) painted: Rc<Cell<bool>>,
+    pub(super) painted: Rc<Cell<Option<LineHit>>>,
     held: Option<Held>,
 }
 
@@ -59,7 +65,7 @@ impl Input {
     fn retire(&mut self) {
         self.shown = None;
         self.held = None;
-        self.painted.set(false);
+        self.painted.set(None);
     }
 }
 
@@ -109,7 +115,7 @@ impl Island {
         let mut hidden = false;
         if entry.key.starts_with("notice ") {
             self.lines.preview.as_ref()?;
-            revision = self.desk.banners().shown()?.revision;
+            revision = self.desk.banners().shown().map_or(0, |banner| banner.revision);
         } else if let Some(page) = entry.page.as_ref() {
             hidden = self.settings.layout.is_hidden(page);
             if page.is_empty() || !self.book().is_enabled(page) || (hidden && entry.lane != Lane::NeedsYou) {
@@ -136,7 +142,7 @@ impl Island {
 
     fn line_painted(&self, target: &Target) -> bool {
         let live = self.live.borrow();
-        if !self.lines.input.painted.get() || !live.bar {
+        if self.lines.input.painted.get().is_none() || !live.bar {
             return false;
         }
         target.page_owner.is_none() || live.line.as_ref().is_some_and(|line| {
@@ -162,7 +168,7 @@ impl Island {
             input.shown = target;
             input.held = None;
         }
-        self.lines.input.painted.set(false);
+        self.lines.input.painted.set(None);
     }
 
     fn valid_line(&self, stamp: Stamp, window: &Window, cx: &App) -> Option<&Target> {
@@ -172,6 +178,13 @@ impl Island {
             && target.window == window.window_handle() && target.face == self.face
             && self.line_painted(target) && self.line_target(cx).as_ref() == Some(target))
             .then_some(target)
+    }
+
+    pub(in crate::island) fn peek_line_at(&self, at: Point<Pixels>, window: &Window, cx: &App) -> bool {
+        self.lines.notch().is_none()
+            && self.lines.input.painted.get().is_some_and(|hit| {
+                hit.bounds.contains(&at) && self.valid_line(hit.stamp, window, cx).is_some()
+            })
     }
 
     pub(in crate::island) fn cancel_line(&mut self) {
@@ -253,7 +266,7 @@ impl Island {
         let page = target.page.clone();
         self.cancel_line();
         if key.starts_with("notice ") {
-            return self.press_preview(&key, window, cx);
+            return self.press_cover(&key, window, cx);
         }
         self.host.line_pressed(&key, cx);
         if let Some(page) = page {
@@ -265,15 +278,19 @@ impl Island {
         }
     }
 
+    pub(super) fn line_stamp(&self, window: &Window) -> Stamp {
+        Stamp { turn: self.lines.input.turn, scale: window.scale_factor() }
+    }
+
     pub(super) fn line_button(
         &self,
         row: Div,
         entry: &LineEntry,
+        stamp: Stamp,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let input = &self.lines.input;
-        let stamp = Stamp { turn: input.turn, scale: window.scale_factor() };
         let key = SharedString::from(format!("line {}", entry.key));
         let focus = window.use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_index(0));
         let focus = focus.read(cx).clone().tab_stop(input.shown.is_some());

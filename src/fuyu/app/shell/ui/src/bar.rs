@@ -4,7 +4,7 @@ mod spots;
 
 pub(crate) use spots::ItemSpots;
 
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use app_kit::{
     Amount, Lang, Radius, Size, Theme, Tone,
@@ -219,6 +219,13 @@ impl TrailEntry {
 pub struct Plans {
     pub with_line: Plan,
     pub bare_width: f64,
+    pub widths: Vec<f64>,
+}
+
+pub struct Turn {
+    pub item: SharedString,
+    pub lift: f32,
+    pub face: AnyElement,
 }
 
 pub fn measured_plan(
@@ -297,6 +304,7 @@ pub fn measured_plan(
     let bare = made(None);
     Plans {
         bare_width: bare.width,
+        widths: items.iter().map(|item| item.width).collect(),
         with_line: line.map_or(bare, |line| made(Some(line))),
     }
 }
@@ -309,6 +317,7 @@ pub struct Bar<'a> {
     pub notch: Option<Notch>,
     pub line: Option<AnyElement>,
     pub middle: Option<AnyElement>,
+    pub turn: RefCell<Option<Turn>>,
     pub buttons: &'a Buttons,
     pub items: &'a ItemSpots,
     pub routes: Bindings,
@@ -333,7 +342,7 @@ impl Bar<'_> {
         let item = |(at, index): (usize, &usize)| {
             let entry = &self.trail[*index];
             let target = self.routes.drawn(entry, Slot::Bar(side, at));
-            let made = item_contents(entry, theme, true, self.settings.shows_text)
+            let made = self.turned(entry, item_contents(entry, theme, true, self.settings.shows_text))
                 .id(entry.key.clone())
                 .when(lively(cx), |made| {
                     made.role(Role::Button).aria_label(entry.label(theme.lang))
@@ -362,6 +371,18 @@ impl Bar<'_> {
             .children(name)
             .children((before.len()..).zip(after).map(item))
             .children(last)
+    }
+
+    fn turned(&self, entry: &TrailEntry, contents: gpui::Div) -> gpui::Div {
+        let Some(turn) = self.turn.borrow_mut().take_if(|turn| turn.item == entry.key) else { return contents };
+        let face = div().absolute().left_0().top(unit(ITEM_HEIGHT - turn.lift)).w_full().h(unit(ITEM_HEIGHT)).child(turn.face);
+        div()
+            .relative()
+            .flex_none()
+            .h(unit(ITEM_HEIGHT))
+            .overflow_hidden()
+            .child(contents.top(unit(-turn.lift)))
+            .child(face)
     }
 
     fn around_the_words(

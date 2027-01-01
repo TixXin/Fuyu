@@ -44,6 +44,8 @@ pub struct Fake {
     pub lang: Lang,
     pub now: u64,
     pub home: OnceCell<crate::home::Home>,
+    pub glance: std::cell::OnceCell<crate::home::Glance>,
+    pub locked: std::cell::Cell<bool>,
     pub position: Cell<Option<Position>>,
     pub issues: Entity<List>,
     pub heard: RefCell<Vec<Deed>>,
@@ -78,6 +80,8 @@ impl Fake {
             issues,
             position: Cell::default(),
             home: OnceCell::new(),
+            glance: Default::default(),
+            locked: Default::default(),
             heard: RefCell::default(),
         })
     }
@@ -347,6 +351,34 @@ impl Fake {
         ]
     }
 
+    pub fn waiting_trail(&self) -> Vec<TrailEntry> {
+        let mut all = self.trail(false);
+        let mut asks = all[1].clone();
+        asks.key = "agent/trail".into();
+        asks.plugin = "agent".into();
+        asks.name = self.say("AI 会话", "AI sessions").into();
+        asks.icon = Some(IconSource::Name("hand".into()));
+        asks.text = self.say("会话标题等你回答", "A session asks you").into();
+        (asks.tone, asks.lane) = (Tone::Warn, Lane::NeedsYou);
+        all.push(asks);
+        all
+    }
+
+    pub fn chat(&self) -> Notice {
+        Notice {
+            banner: Banner {
+                plugin: "issues".to_owned(),
+                id: "chat".to_owned(),
+                title: self.say("小林", "Lin").to_owned(),
+                body: self.say("晚上八点还开会吗？", "Is the meeting still on at eight?").to_owned(),
+                ..Banner::default()
+            },
+            icon: Some(IconSource::Name("message-circle".into())),
+            tone: Tone::Info,
+            ..Notice::default()
+        }
+    }
+
     pub fn reminder(&self, id: &str) -> Notice {
         Notice {
             banner: Banner {
@@ -596,6 +628,14 @@ impl Fake {
 }
 
 impl Host for Fake {
+    fn glance_page(&self, page: usize, room: gpui::Size<f32>, _: &mut Window, cx: &mut App) -> AnyElement {
+        self.glance.get().map_or_else(|| div().into_any_element(), |glance| glance.page(page, room, cx))
+    }
+
+    fn is_screen_locked(&self) -> bool {
+        self.locked.get()
+    }
+
     fn position_kept(&self, _: &App) -> Option<Position> {
         self.position.get()
     }
@@ -611,6 +651,9 @@ impl Host for Fake {
         _: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
+        if page.key == "fuyu#glance" && let Some(glance) = self.glance.get() {
+            return glance.editor(size, cx);
+        }
         if let Some(home) = self.home.get() {
             return home.page(size, cx);
         }

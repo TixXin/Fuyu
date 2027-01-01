@@ -1,5 +1,6 @@
 mod card;
 mod group;
+mod moves;
 
 use std::collections::BTreeSet;
 
@@ -31,6 +32,10 @@ fn items(raw: &Value) -> Result<&[Value], String> {
 }
 
 fn read(raw: Option<&Value>) -> Result<Saved, String> {
+    read_layout(raw, false)
+}
+
+fn read_layout(raw: Option<&Value>, allow_ambiguous_ids: bool) -> Result<Saved, String> {
     let Some(raw) = raw else { return Ok(Saved::default()) };
     if !raw.is_object() {
         return Err("invalid desktop settings".to_owned());
@@ -46,7 +51,8 @@ fn read(raw: Option<&Value>) -> Result<Saved, String> {
             || value.get("click_through").is_some_and(|v| !v.is_boolean())
             || value.get("home").is_some_and(|v| !v.is_object())
             || value.get("settings").is_some_and(|v| !v.is_object())
-            || (value.get("id").is_some() && (card.id.trim().is_empty() || !ids.insert(&card.id)))
+            || (!allow_ambiguous_ids && value.get("id").is_some()
+                && (card.id.trim().is_empty() || !ids.insert(&card.id)))
             || (card.frame != Frame::default() && !card.frame.is_good())
         {
             return Err("invalid desktop card".to_owned());
@@ -89,6 +95,15 @@ fn encoded(card: &Card) -> Result<Value, String> {
 }
 
 fn write(parts: &mut Map<String, Value>, current: &Saved, next: &Saved) -> Result<(), String> {
+    write_layout(parts, current, next, false)
+}
+
+fn write_layout(
+    parts: &mut Map<String, Value>,
+    current: &Saved,
+    next: &Saved,
+    allow_ambiguous_ids: bool,
+) -> Result<(), String> {
     let raw = parts.entry(DESKTOP).or_insert_with(|| json!({}));
     if current.settings.on != next.settings.on {
         raw["on"] = Value::Bool(next.settings.on);
@@ -121,7 +136,7 @@ fn write(parts: &mut Map<String, Value>, current: &Saved, next: &Saved) -> Resul
             raw["made"] = Value::from(next.cards.made);
         }
     }
-    if &read(Some(raw))? != next {
+    if &read_layout(Some(raw), allow_ambiguous_ids)? != next {
         return Err("desktop changes cannot be stored without loss".to_owned());
     }
     Ok(())

@@ -22,6 +22,7 @@ struct State {
     started: usize,
     stopped: usize,
     played: Vec<PathBuf>,
+    playback: Vec<Playback>,
     finished: Vec<Finished>,
     refuse_play: bool,
 }
@@ -122,7 +123,11 @@ impl Device for Fake {
         }))
     }
 
-    fn play(&self, path: &Path, _: f32, _: bool, finished: Finished) -> Result<Subscription> {
+    fn play(&self, path: &Path, volume: f32, looping: bool, finished: Finished) -> Result<Subscription> {
+        self.play_with(path, Playback::plain(volume, looping), finished)
+    }
+
+    fn play_with(&self, path: &Path, playback: Playback, finished: Finished) -> Result<Subscription> {
         if path.ends_with("missing.wav") {
             return Err(Error::not_found("no such file"));
         }
@@ -132,6 +137,7 @@ impl Device for Fake {
         }
         state.started += 1;
         state.played.push(path.to_path_buf());
+        state.playback.push(playback);
         state.finished.push(finished);
         let fake = self.clone();
         Ok(Subscription::new(move || fake.state().stopped += 1))
@@ -288,6 +294,37 @@ fn a_finished_sound_frees_its_place_but_not_its_replacement() {
     let new = fake.state().finished.remove(0);
     new();
     assert_eq!(audio.playing("a"), 0);
+}
+
+#[test]
+fn stopping_one_fade_leaves_the_other_owner_and_output_untouched() {
+    let fake = Fake::heard(0.67, false);
+    let audio = Arc::new(audio(&fake));
+    let request = play("tea").with_volume(0.35).with_fade_in_ms(20_000);
+    let limit = Some(Duration::from_secs(300));
+    let expected = Playback { volume: 0.35, fade_in_ms: 20_000, looping: true, limit };
+    assert_eq!(expected.initial(), 0.0);
+    assert_eq!(Playback::plain(0.35, false).initial(), 0.35);
+    audio.play_for("a", request.clone(), limit, Box::new(|| panic!("stopped"))).unwrap();
+    let completed = Arc::clone(&audio);
+    audio.play_for("b", request.clone(), limit, Box::new(move || {
+        assert_eq!(completed.playing("b"), 0);
+    })).unwrap();
+    assert_eq!(fake.state().playback, [expected, expected]);
+    audio.stop("a", &Stop::new("tea".into()));
+    assert_eq!((audio.playing("a"), audio.playing("b")), (0, 1));
+    assert_eq!(fake.state().stopped, 1);
+    audio.play("a", request.with_volume(0.0).with_fade_in_ms(0)).unwrap();
+    let stale = fake.state().finished.remove(0);
+    stale();
+    let done = fake.state().finished.remove(0);
+    done();
+    assert_eq!((audio.playing("a"), audio.playing("b")), (1, 0));
+    assert_eq!(fake.state().stopped, 2);
+    assert_eq!(fake.state().playback[2], Playback::plain(0.0, true));
+    assert_eq!(audio.volume().unwrap(), Volume::new(0.67, false, false));
+    audio.release("a");
+    assert_eq!(fake.state().stopped, 3);
 }
 
 #[test]

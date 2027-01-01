@@ -9,6 +9,8 @@ use futures::poll;
 
 use super::{Arc, AtomicBool, AtomicUsize, Failure, Market, Stuck, Which, World, fake, fs, setup};
 
+mod ownership;
+
 const FIRST: &str = "@a/clock";
 const SECOND: &str = "@b/clock";
 
@@ -49,9 +51,10 @@ fn record(market: &Market, id: &str, why: Failure) -> Stuck {
 
 fn kept(market: &Market, id: &str, why: &Failure, stuck: &Stuck) {
     let now = market.now();
-    assert_eq!(now.node_failures.get(id), Some(why));
+    let failure = now.node_failures.get(id).unwrap();
+    assert_eq!(&failure.why, why);
     assert_eq!(now.stuck.get(id), Some(stuck));
-    assert!(!now.retrying.contains(id));
+    assert!(!failure.retrying() && !now.retrying.contains(id));
 }
 
 #[tokio::test]

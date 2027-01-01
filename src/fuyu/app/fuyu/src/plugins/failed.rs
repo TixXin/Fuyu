@@ -9,7 +9,7 @@ use gpui::{AnyElement, Context, IntoElement, Window};
 
 use super::bridge::{At, Bridge, Msg};
 
-const AGAIN: &str = "retry-view";
+pub(super) const AGAIN: &str = "retry-view";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Issue {
@@ -102,6 +102,10 @@ impl Fallback for Hover {
 impl Bridge {
     pub(super) fn failed_tree(&self, at: &At, issue: Issue) -> Node {
         self.failed.borrow_mut().insert(at.clone());
+        self.failure_node(at, issue)
+    }
+
+    pub(super) fn failure_node(&self, at: &At, issue: Issue) -> Node {
         let chinese = self.chinese.get();
         let again = button(retry(chinese)).on(AGAIN);
         if at.surface.point == Point::Header {
@@ -150,7 +154,13 @@ impl Bridge {
             return false;
         }
         if *action == Action::of(&AGAIN) {
-            drop(self.inbox.unbounded_send(Msg::RetryView(at.clone())));
+            if matches!(at.surface.point, Point::Window | Point::Widget) {
+                if let Some((page, _)) = self.face(at) {
+                    self.tell_page_action(at, page.entity_id(), app_render::Event::Act(fuyu_api::UserAct::new(action.clone())));
+                }
+            } else {
+                drop(self.inbox.unbounded_send(Msg::RetryView(at.clone())));
+            }
         }
         true
     }
@@ -167,7 +177,7 @@ impl Bridge {
                 self.placed(&at, island, window, cx);
             }
             Point::Line | Point::Collapsed | Point::Hover => self.placed(&at, island, window, cx),
-            Point::Widget => self.redraw_widgets(&at, cx),
+            Point::Window | Point::Widget => {}
             Point::IslandPage if self.active(&at) && self.element(&at).is_some() => self.render_page(at, true, cx),
             _ if self.active(&at) => self.render(at, cx),
             _ => {}

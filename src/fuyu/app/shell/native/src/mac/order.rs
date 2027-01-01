@@ -1,6 +1,6 @@
 use objc2::{MainThreadMarker, msg_send, runtime::AnyObject, sel};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationOptions, NSColorSpace, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowLevel,
+    NSApplication, NSApplicationActivationOptions, NSColorSpace, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSNormalWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowLevel,
     NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -27,6 +27,7 @@ pub(super) fn level_of(kind: Kind) -> isize {
     match kind {
         Kind::Island => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR,
         Kind::Popup => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR + 1,
+        Kind::Label => NSNormalWindowLevel,
         Kind::Pin | Kind::Taskbar => NSFloatingWindowLevel,
         Kind::Desktop => DESKTOP_ICONS + 1,
     }
@@ -38,6 +39,10 @@ pub(super) fn spaces_of(kind: Kind) -> NSWindowCollectionBehavior {
         | NSWindowCollectionBehavior::IgnoresCycle;
     match kind {
         Kind::Desktop => everywhere | NSWindowCollectionBehavior::FullScreenNone,
+        Kind::Label => NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Transient
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | NSWindowCollectionBehavior::FullScreenAuxiliary,
         _ => everywhere | NSWindowCollectionBehavior::FullScreenAuxiliary,
     }
 }

@@ -11,11 +11,14 @@ use crate::{Kernel, Package, lock, shared::Shared, unit::Msg};
 
 mod banner_rows;
 mod body;
+mod close;
 mod line;
 mod trail_stamp;
+mod trail_time;
 pub(crate) use body::BodyCard;
-pub(crate) use line::{LineExpiry, LinePublisher};
+pub(crate) use line::{LineAcceptance, LineExpiry, LinePublisher};
 pub use trail_stamp::TrailStamp;
+pub(crate) use trail_time::TrailDeadline;
 
 #[derive(Debug, Clone)]
 pub struct Placed {
@@ -31,6 +34,7 @@ struct Stored {
     acted: bool,
     pending: Weak<Reservation>,
     answer_owner: Weak<Package>,
+    recipient: Option<crate::unit::BannerRecipient>,
     has_body: bool,
     line: Option<Box<LinePublisher>>,
     presses: Box<[(Action, String)]>,
@@ -42,14 +46,22 @@ struct Stored {
 }
 
 #[derive(Default)]
+struct Publisher<'a> {
+    answer_owner: Weak<Package>,
+    line: Option<Box<LinePublisher>>,
+    accepting: Option<&'a mut LineAcceptance>,
+}
+
+#[derive(Default)]
 struct Table {
     revision: u64,
     notices: BTreeMap<(Arc<str>, Surface), u64>,
+    lines: line::LineState,
     all: BTreeMap<(Arc<str>, Surface), Stored>,
 }
 
 #[derive(Default)]
-pub(crate) struct Board(Mutex<Table>);
+pub(crate) struct Board(Mutex<Table>, OnceLock<Weak<Shared>>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnswerOutcome {
@@ -300,7 +312,7 @@ impl Board {
         by_user: bool,
         answer_owner: Weak<Package>,
     ) -> Result<Option<u64>, (u64, String)> {
-        self.store(plugin, surface, content, run, by_user, (answer_owner, None))
+        self.store(plugin, surface, content, run, by_user, Publisher { answer_owner, ..Default::default() })
     }
 
     fn store(
@@ -310,10 +322,11 @@ impl Board {
         content: Arc<RawValue>,
         run: u64,
         by_user: bool,
-        (answer_owner, line): (Weak<Package>, Option<Box<LinePublisher>>),
+        Publisher { answer_owner, line, accepting }: Publisher<'_>,
     ) -> Result<Option<u64>, (u64, String)> {
         let (presses, has_body) = banner_presses(surface, &content);
-        let trail = (surface.point == Point::Collapsed).then(|| trail_stamp::action(&content));
+        let recipient = self.banner_recipient(plugin, surface, &answer_owner);
+        let trail = (surface.point == Point::Collapsed).then(|| trail_stamp::decode(&content));
         let mut table = lock(&self.0);
         let key = (Arc::clone(plugin), surface.clone());
         if surface.point == Point::Banner && !by_user
@@ -328,6 +341,11 @@ impl Board {
         if table.notices.contains_key(&key) {
             return Err((revision, "this notification is already on the system".into()));
         }
+        let expired = if let Some(decoded) = &trail {
+            table.before_trail(&key, decoded, revision)?
+        } else {
+            Vec::new()
+        };
         if !table.all.contains_key(&key) {
             let there = table
                 .all
@@ -335,7 +353,7 @@ impl Board {
                 .filter(|(owner, other)| owner == plugin && other.point == surface.point)
                 .count();
             let most = most(surface.point);
-            if there >= most {
+            if there >= most && !accepting.is_some_and(|lines| lines.make_room(&mut table, &key, run)) {
                 return Err((revision, format!(
                     "{} takes {most} at most, so {} is left out",
                     surface.point.name(),
@@ -343,7 +361,8 @@ impl Board {
                 )));
             }
         }
-        let trail = trail.map(|on| table.place_trail(&key, on));
+        let trail = trail.map(|post| table.place_trail(&key, post));
+        table.lines.published(plugin, surface);
         let before = table.all.insert(
             key,
             Stored {
@@ -351,6 +370,7 @@ impl Board {
                 acted: false,
                 pending: Weak::new(),
                 answer_owner,
+                recipient,
                 has_body,
                 line,
                 presses,
@@ -361,6 +381,8 @@ impl Board {
                 by_user,
             },
         );
+        drop(table);
+        self.notify_expired(plugin, expired);
         Ok(before.filter(|stored| stored.delivery.is_none()).map(|stored| stored.revision))
     }
 
@@ -383,6 +405,7 @@ impl Board {
 
     pub fn remove(&self, plugin: &Arc<str>, surface: &Surface) -> Option<(u64, bool)> {
         let mut table = lock(&self.0);
+        table.lines.revoke(plugin, surface);
         let item = table.all.remove(&(Arc::clone(plugin), surface.clone()))?;
         table.trail_removed(plugin, surface);
         Some((item.revision, item.delivery.is_some()))
@@ -390,7 +413,8 @@ impl Board {
 
     pub fn holds(&self, plugin: &str) -> bool {
         let table = lock(&self.0);
-        table.all.keys().any(|(owner, _)| **owner == *plugin)
+        let now = Instant::now();
+        table.all.iter().any(|((owner, _), item)| **owner == *plugin && !item.trail_expired(now))
     }
 
     pub fn still(
@@ -404,7 +428,8 @@ impl Board {
         let mut table = lock(&self.0);
         let there = table.all.get_mut(&(Arc::clone(plugin), surface.clone()));
         let same = there.filter(|stored| {
-            stored.content.get() == content.get()
+            stored.trail_time().is_none()
+                && stored.content.get() == content.get()
                 && ((!stored.has_body && stored.presses.is_empty())
                     || package.is_some_and(|now| stored.answer_owner.ptr_eq(&Arc::downgrade(now))))
         });
@@ -417,10 +442,19 @@ impl Board {
         run: u64,
         keep: &dyn Fn(&Surface) -> bool,
     ) -> Vec<Surface> {
+        self.drop_older_unless(plugin, run, |surface, _| keep(surface))
+    }
+
+    fn drop_older_unless(
+        &self,
+        plugin: &str,
+        run: u64,
+        keep: impl Fn(&Surface, &Stored) -> bool,
+    ) -> Vec<Surface> {
         let mut gone = Vec::new();
         let mut table = lock(&self.0);
         table.all.retain(|(owner, surface), stored| {
-            let stays = **owner != *plugin || stored.run >= run || keep(surface);
+            let stays = **owner != *plugin || stored.run >= run || keep(surface, stored);
             if !stays {
                 gone.push(surface.clone());
             }
@@ -434,10 +468,11 @@ impl Board {
 
     pub fn at(&self, point: Point) -> Vec<Placed> {
         let table = lock(&self.0);
+        let now = Instant::now();
         let here = table
             .all
             .iter()
-            .filter(|((_, surface), _)| surface.point == point);
+            .filter(|((_, surface), item)| surface.point == point && !item.trail_expired(now));
         here.map(|((plugin, surface), stored)| stored.placed(plugin, surface)).collect()
     }
 }
@@ -512,13 +547,7 @@ impl Kernel {
 
     pub fn finish_banner(&self, plugin: &str, id: &str, revision: u64, why: Closed) {
         let Some(removed) = self.0.board.close_banner(plugin, id, revision, why == Closed::Acted) else { return };
-        let surface = Surface::new(Point::Banner, id);
-        if removed.delivery.is_none() {
-            self.0.send(plugin, Msg::Delivery {
-                surface: surface.clone(), revision, state: DeliveryState::Unavailable,
-            });
-        }
-        self.closed(plugin, surface, why);
+        removed.notify_close(&self.0, plugin, id, why);
     }
 
     pub fn retire_banner(&self, plugin: &str, id: &str, revision: u64) {

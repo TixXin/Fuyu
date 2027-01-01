@@ -2,17 +2,21 @@ mod intent;
 mod keys;
 mod labels;
 mod layout;
+mod spoken;
 
 pub(crate) use keys::{AnswerKey, local_keys};
 pub(crate) use labels::{actions, for_display};
 
-use std::rc::Rc;
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 pub(crate) use intent::answer_words;
 use intent::{Hovered, Reason, close_name};
 use layout::Layout;
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    Radius, Size, Theme, Tip, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
     unit,
@@ -30,9 +34,9 @@ use gpui::{
 
 use crate::{
     host::{AnswerOutcome, Host, Notice},
-    island::{Island, now},
+    island::Island,
     letters::lettered,
-    words::{Word, more_banners, named},
+    words::{Word, more_banners},
 };
 
 pub const WIDTH: f64 = 420.0;
@@ -76,17 +80,17 @@ pub(crate) struct CardScroll {
     pub handle: ScrollHandle,
     pub serial: u64,
     pub keys: Vec<AnswerKey>,
-    pub shown_at: Option<f64>,
-    pub read_at: Option<f64>,
+    pub shown_at: Option<Instant>,
+    pub read_at: Option<Instant>,
 }
 
 impl CardScroll {
-    pub fn ready_at(&self, button: &Answer) -> Option<f64> {
+    pub fn ready_at(&self, button: &Answer) -> Option<Instant> {
         let start = if button.after_reading { self.read_at } else { self.shown_at };
-        Some(start? + f64::from(button.delay_ms))
+        start?.checked_add(Duration::from_millis(button.delay_ms.into()))
     }
 
-    pub fn is_ready(&self, button: &Answer, at: f64) -> bool {
+    pub fn is_ready(&self, button: &Answer, at: Instant) -> bool {
         self.ready_at(button).is_some_and(|until| at >= until)
     }
 }
@@ -216,7 +220,7 @@ impl Card<'_> {
         let banner = &self.notice.banner;
         let revision = banner.revision;
         let serial = self.scroll.serial;
-        let at = now(cx);
+        let at = cx.background_executor().now();
         let tone = self.notice.tone;
         let words = if banner.body.is_empty() {
             SharedString::from(banner.title.clone())
@@ -340,10 +344,8 @@ impl Card<'_> {
                     focus
                 });
                 let label = if asking && !choice.question_above { &button.confirm } else { &choice.label };
-                let spoken = if asking { &button.confirm } else { &choice.name };
                 let shortcut = self.scroll.keys.get(index);
                 let answer = answer_button((name, index), button, label, shortcut)
-                    .name(spoken.clone())
                     .wide(choice.width.is_some())
                     .style(style)
                     .tone(tone)
@@ -353,6 +355,12 @@ impl Card<'_> {
                 if let Some(reason) = reason {
                     hints.push((index, reason));
                 }
+                let spoken = spoken::answer(&layout.answers, &banner.buttons, index, asking, reason, theme.lang);
+                let original = if asking { &button.confirm } else { &choice.name };
+                let separate_tip = spoken.name.as_ref() != original.as_str() || spoken.description.is_some();
+                let answer = answer.name(spoken.name)
+                    .when_some(spoken.description, Button::explain)
+                    .when(separate_tip, Button::without_tooltip);
                 div()
                     .id(("answer-hint", index))
                     .flex()
@@ -360,10 +368,11 @@ impl Card<'_> {
                     .max_w_full()
                     .when_some(focus.as_ref(), |item, focus| item.track_focus(focus))
                     .when_some(choice.width, |item, width| item.w(px(width)))
-                    .when_some(reason.filter(|why| *why != Reason::Busy), |item, reason| {
-                        item.role(Role::Group)
-                            .when(asking, |group| group.aria_label(choice.name.clone()))
-                            .aria_description(named(spoken, reason.text(theme.lang), theme.lang))
+                    .when_some(spoken.group, |item, hint| {
+                        item.role(Role::Group).aria_description(hint)
+                    })
+                    .when(separate_tip && original != label && app_kit::lively(cx), |item| {
+                        item.tip(original.clone().into(), &Theme::of(cx))
                     })
                     .on_hover(track(Hovered::Answer(index)))
                     .map(|item| Island::bind_answer(item, answer, offered, question, cx))
@@ -531,7 +540,10 @@ impl Card<'_> {
             .a11y_synthetic_children(move |tree| tree.parent_node().set_live(live))
             .w(px(self.width))
             .flex_none()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .on_scroll(cx.listener(|island, event, window, cx| {
+                cx.stop_propagation();
+                island.card_scrolled(event, window, cx);
+            }))
             .when(self.inside_panel, |made| {
                 made.px(theme.space(if layout.compact { Size::M } else { Size::L }))
                     .py(theme.space(if layout.compact { Size::Xs } else { Size::L }))

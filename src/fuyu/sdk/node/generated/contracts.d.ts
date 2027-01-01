@@ -1,4 +1,4 @@
-export type AgentsSession = { quietDone?: boolean; quietWaiting?: boolean; carded?: boolean; id?: string; title?: string; folder?: string; status?: AgentsStatus; detail?: string; startedMs?: bigint; updatedMs?: bigint; ended?: boolean; agent?: string; host?: AgentsJumpHost; remote?: boolean; link?: string; stale?: boolean; turnMs?: bigint; lastPrompt?: string; lastReply?: string; listed?: boolean; unseen?: boolean; record?: string; archived?: boolean; pinned?: boolean; parentId?: string; yourTurn?: boolean; replyEnd?: string; agentName?: string; facts?: Array<string>; apps?: Array<string> }
+export type AgentsSession = { quietDone?: boolean; quietWaiting?: boolean; carded?: boolean; id?: string; title?: string; folder?: string; status?: AgentsStatus; detail?: string; startedMs?: bigint; updatedMs?: bigint; ended?: boolean; agent?: string; host?: AgentsJumpHost; remote?: boolean; link?: string; stale?: boolean; turnMs?: bigint; lastPrompt?: string; lastReply?: string; listed?: boolean; unseen?: boolean; record?: string; archived?: boolean; pinned?: boolean; parentId?: string; yourTurn?: boolean; replyEnd?: string; agentName?: string; facts?: Array<string>; contextUsed?: bigint; contextWindow?: bigint; speed?: number; apps?: Array<string> }
 export type AgentsStatus = "idle" | "working" | "waiting" | "done" | "failed"
 export type AgentsJumpHost = { processes?: Array<AgentsJumpProc>; env?: Record<string, string> }
 export type AgentsJumpProc = { pid?: number; name?: string; started?: bigint | null }
@@ -143,6 +143,7 @@ export type IslandWindowsUpdateWindow = { id?: string; title?: string | null; bo
 export type IslandWindowsWindowBounds = { x: number; y: number; width: number; height: number }
 export type IslandWindowsWindowInfo = { id: string; kind: IslandWindowsWindowKind; title: string; bounds: IslandWindowsWindowBounds; topmost: boolean; click_through: boolean; visible: boolean; closed: boolean; hide_from_capture?: boolean }
 export type IslandWindowsWindowKind = "normal" | "popup" | "small" | "taskbar" | "side"
+export type IslandPagePageMessage = { window: string; data: import('../service.js').Json }
 export type IslandDesktopWidget = { instance?: string; widget?: string; configured?: boolean; hide_from_capture_failed?: boolean }
 export type IslandAddWidget = { widget: string }
 export type IslandRemoveWidget = { instance: string }

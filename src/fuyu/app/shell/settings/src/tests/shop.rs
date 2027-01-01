@@ -51,6 +51,7 @@ pub fn good(id: &str, installed: Option<&str>) -> Good {
         size: 700_000,
         needs: Vec::new(),
         part_of: None,
+        web_window: None,
         installed: installed.map(str::to_owned),
         can_update: installed.is_some_and(|version| version != "2.0.0"),
         moved: None,
@@ -119,9 +120,19 @@ fn a_plugin_is_installed_and_updated_from_the_market(cx: &mut TestAppContext) {
     assert_eq!(*lock(&puts), [("fresh".to_owned(), false), ("old".to_owned(), false)]);
 }
 
+fn with_one_installed(mut goods: Vec<Good>) -> (Arc<MarketSource>, Installed) {
+    goods.insert(0, Good { version: "1.0.0".into(), can_update: false, ..good(FIRST, Some("1.0.0")) });
+    let (source, _) = offering(goods);
+    lock(&source.inner.facts).cards = vec![local(FIRST, Status::Running)];
+    let installed = Installed::new(&source.inner, &[(FIRST, true)]);
+    (source, installed)
+}
+
 #[gpui::test]
 fn the_switches_and_the_button_reach_the_market(cx: &mut TestAppContext) {
-    let (told, _, cx) = show_with(cx, stocked(vec![good("have", Some("2.0.0"))]), Target::Page(MARKET), 980.0);
+    cx.executor().allow_parking();
+    let (source, _installed) = with_one_installed(Vec::new());
+    let (_, cx) = open_on(cx, source.clone() as Arc<dyn Source>, Target::Page(MARKET), 980.0);
     press(cx, Role::Button, "Market settings");
     wait(cx);
     press(cx, Role::Switch, "Update plugins automatically");
@@ -129,11 +140,12 @@ fn the_switches_and_the_button_reach_the_market(cx: &mut TestAppContext) {
     press(cx, Role::Button, "Close");
     wait(cx);
     press(cx, Role::Tab, "List");
-    press(cx, Role::Button, "have: Details");
+    press(cx, Role::Button, "@demo/first: Details");
     wait(cx);
     assert!(has(cx, "Mended") && has(cx, "Close"));
     press(cx, Role::Switch, "Betas as well");
-    assert_eq!(told.take(), [Said::ByItself(false), Said::Check, Said::Betas("have".into(), true)]);
+    assert_eq!(source.checks.load(Ordering::SeqCst), 1);
+    assert_eq!(source.inner.take(), [Said::ByItself(false), Said::Betas(FIRST.into(), true)]);
 }
 
 #[gpui::test]
@@ -285,6 +297,9 @@ impl Source for MarketSource {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.facts()
     }
+    fn fresh_facts_with_switches(&self) -> (crate::FreshFacts, crate::PluginSwitches) {
+        (self.fresh_facts(), self.inner.fresh_facts_with_switches().1)
+    }
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> { self.inner.set(plugin, key, value) }
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> { self.inner.choose_deputy(plugin) }
     fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> { self.inner.choose_hooks(agent, plugin) }
@@ -367,7 +382,8 @@ fn market_install_uses_offers_reports_errors_cancels_and_guards_check_reentry(cx
     press_starting(cx, Role::Button, "Install · fresh ·");
     assert!(has(cx, "fresh · fresh · Rust plugin · ann · 2.0.0 · It did not work. The package or its source changed. Review the listing before trying again."));
     press(cx, Role::Button, "big: Cancel");
-    assert_eq!(*lock(&cancelled), ["big"]);
+    assert!(lock(&cancelled).is_empty());
+    assert!(nodes(cx).iter().any(|n| n.label().is_some_and(|label| label.contains("This window can’t identify that download"))));
     press(cx, Role::Button, "Market settings");
     wait(cx);
     press(cx, Role::Button, "Look for new ones");
@@ -472,7 +488,8 @@ fn detail_drawer_shows_settings_button_only_with_settings_or_beside(cx: &mut Tes
     let facts = Facts { cards: vec![plain, with_cmd], commands: vec![cmd], ..Facts::default() };
     let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
     let count = |cx: &mut gpui::VisualTestContext| {
-        nodes(cx).into_iter().filter(|n| n.role() == Role::Button && n.label() == Some("Plugin settings")).count()
+        let named = |name: &str| name == "Plugin settings" || name == "Plugin settings · with-cmd · with-cmd";
+        nodes(cx).into_iter().filter(|n| n.role() == Role::Button && n.label().is_some_and(named)).count()
     };
     press(cx, Role::Button, "plain · Rust plugin · About it · Running");
     wait(cx);
@@ -508,9 +525,11 @@ fn uninstalling_clears_peeked_drawer_and_plugin_list_shows_undo_bar(cx: &mut Tes
 
 #[gpui::test]
 fn market_split_narrowing_skips_drawer_and_list_uses_drawer_without_leaking(cx: &mut TestAppContext) {
-    let (_, _, cx) = show_with(cx, stocked(vec![good("have", Some("2.0.0")), good("fresh", None)]), Target::Page(MARKET), 980.0);
+    cx.executor().allow_parking();
+    let (source, _installed) = with_one_installed(vec![good("fresh", None)]);
+    let (_, cx) = open_on(cx, source as Arc<dyn Source>, Target::Page(MARKET), 980.0);
     press(cx, Role::Tab, "Split");
-    press(cx, Role::Button, "have");
+    press(cx, Role::Button, FIRST);
     press(cx, Role::Switch, "Betas as well");
     assert!(has(cx, "Undo"));
     cx.simulate_resize(size(px(520.0), px(900.0)));
@@ -518,7 +537,7 @@ fn market_split_narrowing_skips_drawer_and_list_uses_drawer_without_leaking(cx: 
     let _ = nodes(cx);
     assert!(!has(cx, "Close"));
     press(cx, Role::Tab, "List");
-    press(cx, Role::Button, "have: Details");
+    press(cx, Role::Button, "@demo/first: Details");
     wait(cx);
     assert!(has(cx, "Mended") && has(cx, "Close"));
     press(cx, Role::Button, "Close");

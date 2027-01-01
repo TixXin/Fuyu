@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use fuyu_libs_agents::{Known, TAIL, lines, tail};
+use fuyu_libs_agents::{Known, TAIL, lines, tail, timestamp};
 use fuyu_system_data::fs::Fs;
 use serde_json::Value;
 
 const STANDARD_WINDOW: u64 = 200_000;
 const LONG_WINDOW: u64 = 1_000_000;
+const PACED: usize = 5;
 
 fn numbers<'a>(parts: impl Iterator<Item = &'a str>) -> Vec<u32> {
     parts.map_while(|part| part.parse().ok().filter(|_| part.len() <= 2)).collect()
@@ -42,17 +43,54 @@ fn window(model: &str) -> Option<u64> {
     Some(if long { LONG_WINDOW } else { STANDARD_WINDOW })
 }
 
-fn percent(usage: &Value, model: &str) -> Option<u8> {
-    let count = |key: &str| usage[key].as_u64().unwrap_or(0);
-    let used = count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens");
-    let window = window(model)?;
-    (used > 0 && used <= window).then(|| u8::try_from((used * 100 + window / 2) / window).unwrap_or(100))
+fn used(usage: &Value) -> u64 {
+    ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].iter().filter_map(|key| usage[*key].as_u64()).sum()
+}
+
+#[derive(Default)]
+struct Pace {
+    heard_ms: u64,
+    answers: Vec<Answer>,
+}
+
+struct Answer {
+    id: String,
+    from_ms: u64,
+    until_ms: u64,
+    tokens: u64,
+}
+
+impl Pace {
+    fn heard(&mut self, line: &Value) {
+        let Some(at) = timestamp(&line["timestamp"]) else { return };
+        let message = &line["message"];
+        let (Some("assistant"), Some(id)) = (line["type"].as_str(), message["id"].as_str()) else {
+            self.heard_ms = self.heard_ms.max(at);
+            return;
+        };
+        let tokens = message["usage"]["output_tokens"].as_u64().unwrap_or(0);
+        match self.answers.last_mut().filter(|last| last.id == id) {
+            Some(last) => (last.until_ms, last.tokens) = (last.until_ms.max(at), tokens.max(last.tokens)),
+            None => self.answers.push(Answer { id: id.to_owned(), from_ms: self.heard_ms, until_ms: at, tokens }),
+        }
+        self.heard_ms = self.heard_ms.max(at);
+    }
+
+    fn speed(&self) -> u32 {
+        let latest = self.answers.iter().rev().filter(|one| one.from_ms > 0 && one.until_ms > one.from_ms && one.tokens > 0).take(PACED);
+        let (tokens, ms) = latest.fold((0, 0), |(tokens, ms), one| (tokens + one.tokens, ms + one.until_ms - one.from_ms));
+        (tokens * 1_000 + ms / 2).checked_div(ms).and_then(|speed| u32::try_from(speed).ok()).unwrap_or(0)
+    }
 }
 
 pub fn parse(text: &str) -> Known {
+    let mut pace = Pace::default();
     let mut known = Known::default();
     let mut made = String::new();
     for line in lines(text) {
+        if line["isSidechain"] != true {
+            pace.heard(&line);
+        }
         match line["type"].as_str() {
             Some("custom-title") => {
                 if let Some(title) = line["customTitle"].as_str() {
@@ -67,8 +105,12 @@ pub fn parse(text: &str) -> Known {
             Some("assistant") if line["isSidechain"] != true => {
                 let message = &line["message"];
                 let Some(model) = message["model"].as_str().filter(|model| !model.starts_with('<')) else { continue };
-                known.model = model_name(model);
-                known.context = percent(&message["usage"], model);
+                known.model = match line["effort"].as_str().filter(|effort| !effort.is_empty()) {
+                    Some(effort) => format!("{} · {effort}", model_name(model)),
+                    None => model_name(model),
+                };
+                known.context_used = used(&message["usage"]);
+                known.context_window = window(model).unwrap_or_default();
             }
             _ => {}
         }
@@ -76,6 +118,7 @@ pub fn parse(text: &str) -> Known {
     if known.title.trim().is_empty() {
         known.title = made;
     }
+    known.speed = pace.speed();
     known
 }
 
@@ -107,17 +150,30 @@ mod tests {
 {"type":"custom-title","customTitle":"[修复] 会话标题"}
 {"type":"ai-title","aiTitle":"Fix the title"}
 {"type":"assistant","isSidechain":true,"message":{"model":"claude-haiku-4-5","usage":{"input_tokens":5}}}
-{"type":"assistant","message":{"model":"claude-opus-5-6","usage":{"input_tokens":2,"cache_creation_input_tokens":14998,"cache_read_input_tokens":577000}}}
+{"type":"assistant","effort":"high","message":{"model":"claude-opus-5-6","usage":{"input_tokens":2,"cache_creation_input_tokens":14998,"cache_read_input_tokens":577000}}}
 {"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0}}}"#;
         let known = parse(text);
-        assert_eq!((known.title.as_str(), known.model.as_str(), known.context), ("[修复] 会话标题", "Opus 5.6", Some(59)));
+        assert_eq!((known.title.as_str(), known.model.as_str()), ("[修复] 会话标题", "Opus 5.6 · high"));
+        assert_eq!((known.context_used, known.context_window), (592_000, 1_000_000));
         assert_eq!(parse(r#"{"type":"ai-title","aiTitle":"Fix the title"}"#).title, "Fix the title");
         assert_eq!(parse("not json"), Known::default());
     }
 
     #[test]
-    fn an_unknown_window_gives_no_percent() {
-        let usage = serde_json::json!({ "input_tokens": 250_000 });
-        assert_eq!((percent(&usage, "glm-4.6"), percent(&usage, "claude-haiku-4-5"), percent(&usage, "claude-opus-5-6")), (None, None, Some(25)));
+    fn the_pace_is_that_of_the_answers_without_the_tools_between_them() {
+        let said = |kind: &str, at: &str, id: &str, tokens: u64| {
+            serde_json::json!({ "type": kind, "timestamp": format!("2026-12-31T09:{at}Z"), "message": { "id": id, "model": "claude-opus-5-6", "usage": { "output_tokens": tokens } } }).to_string()
+        };
+        let text = [
+            said("user", "00:00.000", "", 0), said("assistant", "00:06.000", "a", 100), said("assistant", "00:10.000", "a", 400),
+            said("user", "05:00.000", "", 0), said("assistant", "05:10.000", "b", 600),
+        ];
+        assert_eq!(parse(&text.join("\n")).speed, 50);
+        assert_eq!(parse(&text[1]).speed, 0);
+    }
+
+    #[test]
+    fn only_a_known_model_has_a_window() {
+        assert_eq!(["glm-4.6", "claude-haiku-4-5", "claude-sonnet-4-5[1m]"].map(window), [None, Some(STANDARD_WINDOW), Some(LONG_WINDOW)]);
     }
 }

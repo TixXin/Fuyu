@@ -43,6 +43,7 @@ points = [
   { kind = "island.header/v2", id = "button", title = { zh = "翻译", en = "Translate" } },
   { kind = "widget/v2", id = "translate", title = { zh = "翻译", en = "Translate" }, sizes = ["m"], settings = true },
   { kind = "island.line/v2", id = "peek", title = { zh = "译文", en = "Translation" } },
+  { kind = "island.banner/v2", id = "result", title = { zh = "鼠标旁边的译文", en = "Translation by the pointer" } },
 ]
 commands = [
   { id = "open", title = { zh = "打开翻译", en = "Open translation" }, icon = "languages", key = "Ctrl+Shift+F", opens_island = true, view = "main", view_setting = "openIn", in_tray = true },
@@ -54,6 +55,10 @@ settings = [
     { value = "main", zh = "岛上", en = "On the island" },
     { value = "window", zh = "独立窗口", en = "In its own window" },
   ], help = { zh = "独立窗口留在你放的地方，按 Esc 或再按一次快捷键才关", en = "Its own window stays where you put it until you press Escape or the shortcut again" } },
+  { key = "resultIn", kind = "choice", title = { zh = "划词和截图的译文出现在", en = "Translations of a selection show" }, default = "line", options = [
+    { value = "line", zh = "岛下面一行", en = "On a line under the island" },
+    { value = "pointer", zh = "鼠标旁边", en = "By the pointer" },
+  ], help = { zh = "点一下译文能打开翻译页看全文", en = "Press the translation to open it in full" } },
   { key = "pasteClipboardOnOpen", kind = "toggle", title = { zh = "打开时填入剪贴板", en = "Fill from the clipboard on open" }, default = true, help = { zh = "原文为空时，用剪贴板里的文字填上，是图就先识字。已有内容不会被覆盖", en = "When the source is empty, uses the copied text, or the text in a copied picture. Nothing you typed is replaced" } },
   { key = "autoTranslate", kind = "toggle", title = { zh = "停稳后自动翻译", en = "Translate after you pause" }, default = false, help = { zh = "停止输入约半秒后自动翻译。未配置密钥时不发送", en = "About half a second after you stop typing. Nothing is sent without a key" } },
   { key = "keepOpenWithContent", kind = "toggle", title = { zh = "有翻译内容时不自动收起", en = "Keep island open with content" }, default = false, help = { zh = "开启后，岛上翻译页只要还有原文或译文，鼠标移开或点岛外都不会自动收起；清空后恢复按「展开」里的收起规则生效。", en = "While the island translation page has source text or a translation, moving the pointer away or clicking outside will not close it; clearing restores the normal closing rule." } },

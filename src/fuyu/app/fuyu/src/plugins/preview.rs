@@ -55,6 +55,9 @@ impl Bridge {
             let board = self.board().map(|real| Board::picture_of(&real, size.map(f32::from), window, cx));
             return frame.h(size.height).children(board).into_any_element();
         }
+        if page.key == super::home::glance::GLANCE {
+            return frame.child(missing()).into_any_element();
+        }
         let inside = if page.standing == Standing::Ready {
             self.preview_content(Point::IslandPage, &page.key, &page.plugin, window, cx)
         } else {

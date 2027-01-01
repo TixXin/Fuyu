@@ -11,7 +11,7 @@ use gpui::{App, AppContext, Context, EntityId, SharedString, Window};
 use super::pictures;
 use super::{
     centers, convert, headers,
-    bridge::{At, Bridge, Msg},
+    bridge::{At, Bridge, Msg, page_act},
     home::HOME,
     onboarding,
     refresh::{Range, Request},
@@ -41,7 +41,7 @@ pub(super) fn is_dark(cx: &App) -> bool {
     Theme::of(cx).look == Look::Dark
 }
 
-fn opens(url: &str) -> bool {
+pub(super) fn opens(url: &str) -> bool {
     ["https://", "http://", "mailto:"].iter().any(|start| url.starts_with(start))
 }
 
@@ -53,6 +53,12 @@ impl Bridge {
                 *self.data.borrow_mut() = Some(data);
             }
             Msg::Ready(kernel) => {
+                if self.kernel().is_some_and(|old| !Arc::ptr_eq(&old, &kernel)) {
+                    self.reset_tray(cx);
+                    self.forget_banner_rows();
+                    self.escapes.take();
+                }
+                self.readings_ready(&kernel, cx);
                 *self.kernel.borrow_mut() = Some(kernel);
                 self.book(island, cx);
                 self.read_all(Point::Collapsed, Self::trails, cx);
@@ -61,9 +67,12 @@ impl Bridge {
                 self.banners(island, window, cx);
             }
             Msg::News(news) => self.news(news, island, window, cx),
+            Msg::Told { ref at, ref event, .. } if page_act::handles(at, event) => {}
             Msg::Told { at, source, version, event } => self.heard(at, source, version, event, cx),
+            Msg::PageAct(input) => self.receive_page(input, cx),
             Msg::Pressed { at, source, origin, event } => self.page_pressed(at, source, origin, event),
             Msg::BannerBody(input) => { self.receive_body(input, island, window, cx); }
+            Msg::BannerRows { at, list, through } => self.change_banner_rows(&at, &list, through, cx),
             Msg::Seen { key, seen } => {
                 if At::of(Point::IslandPage, &key).is_none_or(|at| self.wings.window_of(&at).is_none()) {
                     self.seen(&key, seen, cx);
@@ -71,8 +80,14 @@ impl Bridge {
             }
             Msg::Headers { keys } => self.headers_now(&keys, cx),
             Msg::Center { key } => self.center_now(key.as_ref(), cx),
-            Msg::TrayCards { plugins } => self.tray_cards_now(&plugins, cx),
+            Msg::TrayCards => {
+                self.sync_tray(cx);
+                self.attach_tray_cards(window, cx);
+            }
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
+            Msg::GlancePages(own) => island.set_own_pages(own, window, cx),
+            Msg::GlanceEdited(editing) => self.glance_edited(editing, island, window, cx),
+            Msg::ArrangeGlance => self.begin_arranging(island, window, cx),
             Msg::HomeSaveResult(report) => self.home_save_result(report, island, window, cx),
             Msg::Level(level) => self.level(level, cx),
             Msg::Editing(editing) => {
@@ -99,20 +114,30 @@ impl Bridge {
                 };
                 let retry = tree.as_ref().is_err_and(|issue| issue.automatic());
                 let Some((request, owner)) = self.completed(&at, serial, *request, retry, cx) else { return };
-                let owner = tree.is_ok().then_some(owner);
-                self.failed.borrow_mut().remove(&at);
-                let tree = tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)));
-                if let Some((piece, _)) = request.widget {
-                    self.drew_widget(&piece, *tree, owner, window, cx);
+                if at.surface.point == Point::Tray {
+                    self.tray_drawn(at, owner, tree, window, cx);
+                } else if let Some((piece, _)) = request.widget {
+                    if super::faces::surface_of(&piece) != at { return; }
+                    self.install_widget(&piece, tree.map(|tree| *tree), Some(owner), window, cx);
                 } else {
+                    let failed = tree.is_err();
+                    let tree = if at.surface.point == Point::Window {
+                        tree.unwrap_or_else(|issue| Box::new(self.failure_node(&at, issue)))
+                    } else {
+                        self.failed.borrow_mut().remove(&at);
+                        tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)))
+                    };
                     self.in_window(&at, window, cx, |window, cx| {
+                        let escape = self.prepare_escape(&at, &tree, window, request.escaped, &owner);
                         self.install(&at, *tree, window, cx, |source| {
-                            self.refresh.borrow_mut().installed_rows(&at, source, owner);
+                            if at.surface.point == Point::Window {
+                                self.installed_page(&at, source, Some(owner), failed, None);
+                            } else {
+                                self.refresh.borrow_mut().installed_rows(&at, source, (!failed).then_some(owner));
+                            }
+                            self.install_escape(&at, source, escape);
                         });
                     });
-                    if request.escaped != self.escaped(&at) {
-                        self.escape_forgotten(&at);
-                    }
                 }
                 cx.notify();
             }
@@ -130,16 +155,17 @@ impl Bridge {
             News::Changed { plugin, surface, list } => {
                 let at = At { plugin, surface };
                 if let Some(list) = list {
-                    if let Some((target, view, _)) = self.target(&at)
+                    if at.surface.point != Point::Banner
+                        && let Some((target, view, _)) = self.target(&at)
                         && self.active(&target)
                         && (view.read(cx).list(&list).is_some() || view.read(cx).grid(&list).is_some())
                     {
-                        self.refresh.borrow_mut().change(&target, Some(&list));
-                        self.pictures.invalidate(&target, cx);
-                        cx.update_entity(&view, |page, cx| page.rows_changed(&list, cx));
+                        self.invalidate_rows(&target, &view, &list, cx);
                     }
                 } else if at.surface.point == Point::Widget {
                     self.redraw_widgets(&at, cx);
+                } else if at.surface.point == Point::Tray {
+                    self.tray_changed(at, cx);
                 } else if self.shown.borrow().contains(&at) {
                     self.render(at, cx);
                 }
@@ -153,20 +179,27 @@ impl Bridge {
                     });
                 }
             }
-            News::Live { plugin, name, seq, value } => self.live_put(plugin, name, seq, value, cx),
+            News::Live { plugin, origin, name, seq, value } => self.live_reading(plugin, origin, name, seq, value, cx),
             News::WidgetUpdate { plugin, instance, expected_revision, patch } => self.receive_widget_update(&plugin, &instance, expected_revision, patch, cx),
             News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),
             News::Stay { plugin, on } => island.set_busy(&plugin, on, window, cx),
-            News::Plugins => self.book(island, cx),
+            News::Plugins => {
+                self.prune_banner_rows();
+                self.book(island, cx);
+            }
             News::Status { plugin, status } => {
                 if matches!(status, Status::Starting | Status::Idle) {
                     self.reset_sources(&plugin, cx);
+                } else if matches!(status, Status::Running | Status::Updating | Status::Waiting { .. }) {
+                    self.expire_readings(&plugin, cx);
                 }
                 if matches!(status, Status::Updating) {
                     self.svgs.forget(&plugin);
                 }
                 if matches!(status, Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded) {
+                    self.forget_tray_plugin(&plugin, cx);
                     self.refresh.borrow_mut().stop(&plugin);
+                    self.escapes.borrow_mut().stop(&plugin);
                     self.recovery.forget(&plugin);
                     self.failed.borrow_mut().retain(|at| at.plugin != plugin);
                     self.failures.borrow_mut().remove(&plugin);
@@ -207,6 +240,12 @@ impl Bridge {
         }
     }
 
+    pub(super) fn invalidate_rows(&self, at: &At, view: &gpui::Entity<app_render::Page>, list: &str, cx: &mut App) {
+        self.refresh.borrow_mut().change(at, Some(list));
+        self.pictures.invalidate(at, cx);
+        cx.update_entity(view, |page, cx| page.rows_changed(list, cx));
+    }
+
     pub(super) fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {
         if at.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
             return;
@@ -245,24 +284,27 @@ impl Bridge {
     }
 
     pub(super) fn render_page(&self, at: At, manual: bool, cx: &mut App) {
-        let measured = self.rooms.borrow().get(&at).copied();
+        let Some(request) = self.page_request(&at, cx) else { return };
+        self.request_from(at, request, manual, cx);
+    }
+
+    pub(super) fn page_request(&self, at: &At, cx: &mut App) -> Option<Request> {
+        if self.is_web_window(at) { return None; }
+        let measured = self.rooms.borrow().get(at).copied();
         let (width, height) = match at.surface.point {
             Point::Header => (measured.map_or(640, |room| room.0), headers::ROW),
             Point::Center => centers::FRAME,
             Point::Onboarding => (self.board().map_or(560, |board| board.read(cx).step_width() as u32), onboarding::HEIGHT),
             Point::Tray => app_shell_ui::tray::CARD_ROOM,
-            _ => {
-                let Some(room) = self.wings.room_of(&at).or(measured) else { return };
-                room
-            }
+            _ => self.wings.room_of(at).or(measured)?,
         };
         let dark = match at.surface.point {
-            Point::Window if self.active(&at) => self.taskbar_dark(&at, cx),
+            Point::Window if self.active(at) => self.taskbar_dark(at, cx),
             _ => None,
         };
         let frame = Frame::new(width, height, dark.unwrap_or_else(|| is_dark(cx)));
-        let escaped = self.escaped(&at);
-        self.request_from(at, Request { frame, escaped, widget: None, retry: false }, manual, cx);
+        let escaped = self.escaped(at);
+        Some(Request { frame, escaped, widget: None, retry: false })
     }
 
     fn built(&self, plugin: Arc<str>, failure: Option<String>, window: &mut Window, cx: &mut Context<Island>) {
@@ -282,6 +324,7 @@ impl Bridge {
         if !seen && let Some(at) = At::of(Point::IslandPage, &key) && self.wings.window_of(&at).is_none() {
             self.refresh.borrow_mut().cancel(&at);
             self.dropped.borrow_mut().remove(&at);
+            self.escape_forgotten(&at);
         }
         drop(self.inbox.unbounded_send(Msg::Seen { key, seen }));
     }
@@ -289,6 +332,9 @@ impl Bridge {
     pub(super) fn seen(&self, key: &str, seen: bool, cx: &mut App) {
         if key == HOME {
             return self.home_seen(seen, cx);
+        }
+        if key == super::home::glance::GLANCE {
+            return self.arranging_seen(seen, cx);
         }
         if let Some(at) = At::of(Point::IslandPage, key) {
             self.surface_seen(&at, seen, cx);
@@ -303,18 +349,25 @@ impl Bridge {
         kernel.visible(&at.plugin, at.surface.clone(), seen);
         if seen {
             self.shown.borrow_mut().insert(at.clone());
+            if at.surface.point == Point::Tray && self.tray_saved(at) {
+                return;
+            }
             if let Some(page) = self.element(at) {
                 self.bind(at, &page, cx);
             }
             self.render(at.clone(), cx);
         } else {
-            self.shown.borrow_mut().remove(at);
-            self.dropped.borrow_mut().remove(at);
-            self.refresh.borrow_mut().cancel(at);
-            self.pictures.forget(at, cx);
-            self.unbind(at, cx);
-            self.escape_forgotten(at);
+            self.forget_surface(at, cx);
         }
+    }
+
+    pub(super) fn forget_surface(&self, at: &At, cx: &mut App) {
+        self.shown.borrow_mut().remove(at);
+        self.dropped.borrow_mut().remove(at);
+        self.refresh.borrow_mut().cancel(at);
+        self.pictures.forget(at, cx);
+        self.unbind(at, cx);
+        self.escape_forgotten(at);
     }
 
     pub(super) fn entries(&self, _kernel: &Kernel, plugin: &Plugin) -> Vec<PageEntry> {

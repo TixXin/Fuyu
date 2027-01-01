@@ -4,7 +4,10 @@ use fuyu_api::{
     BoxFuture, Failure, Inbound, Manifest, Setting, SettingKind, SettingsOptions, SettingsQuery,
 };
 
-use crate::{Kernel, Package, Status, lock, unit::Question};
+use crate::{
+    Kernel, Package, Status, lock, shared::UnitHandle,
+    unit::{BoundOptions, OptionCaller, OptionRequest, Question},
+};
 
 impl Kernel {
     pub fn settings_options(
@@ -25,19 +28,34 @@ impl Kernel {
         manifest: Arc<Manifest>,
         query: SettingsQuery,
     ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
+        self.ask_settings_options(manifest, query, OptionCaller::Direct)
+    }
+
+    pub fn load_settings_options(
+        &self,
+        manifest: Arc<Manifest>,
+        query: SettingsQuery,
+    ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
+        self.ask_settings_options(manifest, query, OptionCaller::Loader)
+    }
+
+    fn ask_settings_options(
+        &self,
+        manifest: Arc<Manifest>,
+        query: SettingsQuery,
+        caller: OptionCaller,
+    ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
         let kernel = Kernel(Arc::clone(&self.0));
         Box::pin(async move {
-            let package = kernel.options_target(&manifest)?;
+            let (package, unit) = kernel.options_target(&manifest)?;
             check_query(&package.manifest.settings, &query)?;
-            let key = query.key.clone();
-            let question = Question::SettingsOptions {
-                package: Arc::clone(&package),
-                query: Arc::new(query),
-            };
+            let request = Arc::new(BoundOptions::new(&unit, OptionRequest { package, query, caller }));
+            request.check_committed(&unit)?;
+            drop(unit);
+            let question = Question::SettingsOptions(request.clone());
             let answer = kernel.question(&manifest.id, question).await;
-            if !Arc::ptr_eq(&package, &kernel.options_target(&manifest)?) {
-                return Err(Failure::new(Failure::PEER_GONE, "the plugin was replaced"));
-            }
+            let (current, recipient) = kernel.options_target(&manifest)?;
+            request.check_target(&current, &recipient)?;
             let answer = answer.map_err(|failure| {
                 if failure.is(Failure::NOT_READY) && failure.message == Inbound::SETTINGS_SERVICE {
                     Failure::new(Failure::UNSUPPORTED, "settings.options")
@@ -45,27 +63,26 @@ impl Kernel {
                     failure
                 }
             })?;
-            read_options(&key, &answer)
+            let options = read_options(&request.query.key, &answer)?;
+            request.check_committed(&recipient)?;
+            Ok(options)
         })
     }
 
-    fn options_target(&self, manifest: &Arc<Manifest>) -> Result<Arc<Package>, Failure> {
+    fn options_target(&self, manifest: &Arc<Manifest>) -> Result<(Arc<Package>, UnitHandle), Failure> {
         let book = lock(&self.0.book);
         let plugin = manifest.id.as_str();
         let package = book.packages.get(plugin)
             .filter(|p| Arc::ptr_eq(&p.manifest, manifest))
             .ok_or_else(|| Failure::new(Failure::PEER_GONE, "the plugin was replaced"))?;
-        if !book.roster.on(plugin)
-            || !book.units.get(plugin).is_some_and(|unit| {
-                matches!(*lock(&unit.status), Status::Running | Status::Idle | Status::Starting)
-            })
-        {
-            return Err(Failure::new(Failure::NOT_READY, "plugin not available"));
-        }
+        let unit = book.units.get(plugin).filter(|unit| {
+            book.roster.on(plugin) && !unit.tx.is_closed()
+                && matches!(*lock(&unit.status), Status::Running | Status::Idle | Status::Starting)
+        }).ok_or_else(|| Failure::new(Failure::NOT_READY, "plugin not available"))?;
         if package.code.is_none() {
             return Err(Failure::new(Failure::UNSUPPORTED, "settings.options"));
         }
-        Ok(Arc::clone(package))
+        Ok((Arc::clone(package), unit.clone()))
     }
 }
 

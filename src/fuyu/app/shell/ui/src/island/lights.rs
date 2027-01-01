@@ -195,6 +195,7 @@ impl Island {
             let period = (theme.motion.blink.as_secs_f64() * 1000.0).max(1.0);
             glow.map(|tone| (kit(tone), if still { 0.75 } else { 0.25 + 0.65 * wave(at / period) }))
         });
+        let ring = ring.or_else(|| self.glowing_mark().map(|tone| (tone, 0.75)));
         let rim = ring.map(|(tone, opacity)| {
             div().absolute().top_0().left_0().size_full()
                 .rounded_tl(px(shape.circled(shape.radii[0])))

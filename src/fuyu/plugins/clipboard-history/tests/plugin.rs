@@ -775,3 +775,14 @@ fn a_program_is_left_out_with_or_without_the_ending_of_its_name() {
         assert_eq!(titles(&mut fake).is_empty(), left_out, "{written} / {path}");
     }
 }
+
+#[test]
+fn what_was_copied_can_be_said_by_the_pointer_instead() {
+    let mut world = World::new();
+    let mut fake = world.fake().setting("copyCardPlace", "pointer").start();
+    world.text(&mut fake, "hello");
+    assert_eq!(fake.trail("copied"), None);
+    let said = fake.banner("copied").expect("a banner");
+    assert!(said.near_pointer && said.buttons.is_empty() && !said.title.is_empty());
+    assert_eq!(said.ttl_ms, 3_000);
+}

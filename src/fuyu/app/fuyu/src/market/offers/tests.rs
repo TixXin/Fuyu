@@ -71,6 +71,7 @@ fn item(id: &str, runtime: PluginRuntime) -> Item {
         size: 1234,
         needs: vec!["time/v1".into()],
         part_of: None,
+        web_window: None,
         installed: None,
         can_update: false,
         moved: None,
