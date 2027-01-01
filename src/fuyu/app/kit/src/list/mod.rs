@@ -756,7 +756,7 @@ impl Render for List {
             })
             .child(finish)
             .children(reveal)
-            .child(bar(&theme, &self.state))
+            .child(bar(&theme, &self.state, cx))
             .children(self.menu())
             .on_hover(cx.listener(|this, inside: &bool, _, cx| this.pointer(*inside, cx)))
             .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| {

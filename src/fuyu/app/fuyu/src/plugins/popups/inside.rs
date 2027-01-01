@@ -10,12 +10,13 @@ use fuyu_api::Failure;
 use fuyu_contracts_island::WindowInfo;
 use gpui::{AnyElement, AnyWindowHandle, App, Entity, IntoElement, ParentElement, Styled, Window, div};
 
-use super::{Answer, At, Bridge, bounds, busy, edge, reconcile, unsupported, web};
+use super::{Answer, At, Bridge, bounds, busy, edge, native::NativePage, reconcile, unsupported, web};
 
 #[derive(Clone)]
 pub(super) enum Native {
     Popup(Entity<Popup>),
     Strip(Entity<Strip>),
+    Page(Rc<NativePage>),
 }
 
 #[derive(Clone)]
@@ -28,7 +29,7 @@ impl Held {
     pub(super) fn popup(&self) -> Option<Entity<Popup>> {
         match &self.native {
             Native::Popup(popup) => Some(popup.clone()),
-            Native::Strip(_) => None,
+            Native::Strip(_) | Native::Page(_) => None,
         }
     }
 }
@@ -84,11 +85,14 @@ impl Inside {
     }
 
     pub(super) fn seen(&self, bridge: &Bridge, own: Option<AnyWindowHandle>, cx: &mut App) {
-        let seen = own.is_some();
+        self.window.set(own);
+        self.shown(bridge, own.is_some(), cx);
+    }
+
+    pub(super) fn shown(&self, bridge: &Bridge, seen: bool, cx: &mut App) {
         if seen {
             self.opening.take();
         }
-        self.window.set(own);
         let changed = self.info.borrow().visible != seen;
         self.info.borrow_mut().visible = seen;
         if changed {

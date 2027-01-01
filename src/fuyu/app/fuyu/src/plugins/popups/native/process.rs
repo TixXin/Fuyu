@@ -1,0 +1,161 @@
+use std::{
+    io::{self, BufRead, BufReader, Read, Write},
+    path::{Path, PathBuf},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc::{Receiver, SyncSender, sync_channel}},
+    time::{Duration, Instant},
+};
+
+use fuyu_api::Json;
+use fuyu_contracts_island::PAGE_MESSAGE_BYTES;
+use futures::channel::mpsc;
+use serde::Deserialize;
+use serde_json::json;
+
+const WAITING: usize = 64;
+const LINE_BYTES: u64 = PAGE_MESSAGE_BYTES as u64 + 128;
+const LEAVES_WITHIN: Duration = Duration::from_secs(1);
+const LOOK_AGAIN: Duration = Duration::from_millis(20);
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum Said {
+    Ready(()),
+    Send(Json),
+    Frame([i32; 4]),
+}
+
+type Shared = Arc<Mutex<Option<Child>>>;
+
+fn lock(child: &Shared) -> MutexGuard<'_, Option<Child>> {
+    child.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(super) struct Process {
+    lines: SyncSender<String>,
+    child: Shared,
+}
+
+fn lets_come_up(child: &Shared) {
+    #[cfg(windows)]
+    if let Some(child) = lock(child).as_ref() {
+        super::win::lets_come_up(child.id());
+    }
+    #[cfg(not(windows))]
+    let _ = child;
+}
+
+fn write(mut to: ChildStdin, lines: &Receiver<String>) {
+    while let Ok(line) = lines.recv() {
+        if writeln!(to, "{line}").is_err() {
+            return;
+        }
+    }
+}
+
+fn read(from: impl Read, mut told: mpsc::Sender<Said>) -> io::Result<()> {
+    let mut from = BufReader::new(from);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if (&mut from).take(LINE_BYTES).read_until(b'\n', &mut line)? == 0 {
+            return Ok(());
+        }
+        if line.last() != Some(&b'\n') {
+            return Err(io::Error::other("a line over 256 KB"));
+        }
+        let Ok(said) = serde_json::from_slice(&line) else {
+            log::warn!("plugins: a page program said something unknown");
+            continue;
+        };
+        if told.try_send(said).is_err_and(|error| !error.is_disconnected()) {
+            log::warn!("plugins: a page speaks faster than it is heard");
+        }
+    }
+}
+
+fn run(program: &Path, lines: Receiver<String>, told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
+    let mut child = Command::new(program).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let (input, output) = (child.stdin.take(), child.stdout.take());
+    lock(shared).replace(child);
+    lets_come_up(shared);
+    let (Some(input), Some(output)) = (input, output) else { return Err(io::Error::other("no pipes")) };
+    std::thread::Builder::new().name("page-tell".into()).spawn(move || write(input, &lines))?;
+    read(output, told)
+}
+
+fn end(child: &Shared, by: Instant) {
+    loop {
+        let mut held = lock(child);
+        let Some(running) = held.as_mut() else { return };
+        if !matches!(running.try_wait(), Ok(None)) {
+            held.take();
+            return;
+        }
+        if Instant::now() >= by {
+            log::info!("plugins: a page program did not leave and was ended");
+            _ = running.kill();
+            _ = running.wait();
+            held.take();
+            return;
+        }
+        drop(held);
+        std::thread::sleep(LOOK_AGAIN);
+    }
+}
+
+impl Process {
+    pub(super) fn start(program: PathBuf, first: String, told: mpsc::Sender<Said>) -> io::Result<Self> {
+        let (lines, waiting) = sync_channel(WAITING);
+        _ = lines.try_send(first);
+        let child = Shared::default();
+        let shared = Arc::clone(&child);
+        std::thread::Builder::new().name("page-hear".into()).spawn(move || {
+            if let Err(error) = run(&program, waiting, told, &shared) {
+                log::warn!("plugins: a page program failed: {error}");
+            }
+            end(&shared, Instant::now() + LEAVES_WITHIN);
+        })?;
+        Ok(Self { lines, child })
+    }
+
+    pub(super) fn say(&self, what: &Json) -> bool {
+        self.lines.try_send(what.to_string()).is_ok()
+    }
+
+    pub(super) fn come_up(&self) {
+        lets_come_up(&self.child);
+        self.say(&json!({ "front": null }));
+    }
+
+    pub(super) fn leave(self) -> impl Future<Output = ()> + Send + 'static {
+        let Self { lines, child } = self;
+        _ = lines.try_send(json!({ "quit": null }).to_string());
+        drop(lines);
+        async move { end(&child, Instant::now() + LEAVES_WITHIN) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn heard(text: &[u8]) -> (io::Result<()>, Vec<Said>) {
+        let (told, mut hears) = mpsc::channel(8);
+        let result = read(text, told);
+        (result, std::iter::from_fn(|| hears.try_recv().ok()).collect())
+    }
+
+    #[test]
+    fn known_lines_are_heard_and_unknown_ones_skipped() {
+        let (result, said) = heard(b"{\"ready\":null}\nnot json\n{\"open\":1}\n{\"frame\":[1,2,3,4]}\n{\"send\":{\"a\":1}}\n");
+        assert!(result.is_ok());
+        assert_eq!(said, [Said::Ready(()), Said::Frame([1, 2, 3, 4]), Said::Send(json!({ "a": 1 }))]);
+    }
+
+    #[test]
+    fn a_line_without_an_end_stops_the_page() {
+        let (result, said) = heard(&vec![b'a'; LINE_BYTES as usize + 1]);
+        assert!(result.is_err() && said.is_empty());
+    }
+}

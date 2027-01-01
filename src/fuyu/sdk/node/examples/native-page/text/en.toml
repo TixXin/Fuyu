@@ -1,0 +1,4 @@
+open = "Open the note board"
+notes = "{n} notes kept"
+write = "Write a note"
+remove = "Tear off"

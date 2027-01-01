@@ -62,6 +62,7 @@ struct Here {
     still: bool,
     circles: bool,
     glass: bool,
+    no_bars: bool,
 }
 
 struct Installed {
@@ -110,6 +111,10 @@ pub(crate) fn circles(cx: &App) -> bool {
     here(cx).is_some_and(|here| here.circles)
 }
 
+pub(crate) fn has_bars(cx: &App) -> bool {
+    here(cx).is_none_or(|here| !here.no_bars)
+}
+
 pub fn glassy(cx: &App) -> bool {
     here(cx).is_some_and(|here| here.glass)
 }
@@ -119,7 +124,7 @@ pub(crate) fn pressed_layer(cx: &App) -> Rc<Cell<u32>> {
 }
 
 pub fn scope(theme: Rc<Theme>, child: impl IntoElement) -> Scope {
-    Scope { theme, area: None, popups: None, shortcut_layer: None, raised: false, still: false, circles: false, glass: false, child: child.into_any_element() }
+    Scope { theme, area: None, popups: None, shortcut_layer: None, raised: false, still: false, circles: false, glass: false, no_bars: false, child: child.into_any_element() }
 }
 
 pub struct Scope {
@@ -131,6 +136,7 @@ pub struct Scope {
     still: bool,
     circles: bool,
     glass: bool,
+    no_bars: bool,
     child: AnyElement,
 }
 
@@ -159,6 +165,11 @@ impl Scope {
         self
     }
 
+    pub fn without_bars(mut self) -> Self {
+        self.no_bars = true;
+        self
+    }
+
     pub(crate) fn inside(mut self, area: Area) -> Self {
         self.area = Some(area);
         self
@@ -184,10 +195,11 @@ impl Scope {
         let still = self.still || outer.as_ref().is_some_and(|outer| outer.still);
         let circles = self.circles || !self.raised && outer.as_ref().is_some_and(|outer| outer.circles);
         let glass = self.glass || !self.raised && outer.as_ref().is_some_and(|outer| outer.glass);
+        let no_bars = self.no_bars || !self.raised && outer.as_ref().is_some_and(|outer| outer.no_bars);
         let popups = self.popups.clone().or_else(|| outer.as_ref()?.popups.clone());
         let shortcut_layer = self.shortcut_layer.or_else(|| outer.as_ref()?.shortcut_layer);
         let layer = outer.map_or(0, |outer| outer.layer) + u32::from(self.raised);
-        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer, shortcut_layer, popups, still, circles, glass });
+        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer, shortcut_layer, popups, still, circles, glass, no_bars });
         let made = work(&mut self.child, cx);
         inner.borrow_mut().pop();
         made

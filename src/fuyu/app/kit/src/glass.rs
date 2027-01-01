@@ -1,29 +1,32 @@
-use gpui::{Background, BoxShadow, Hsla, Rgba, Styled, black, linear_color_stop, linear_gradient, px, white};
+use gpui::{App, BoxShadow, Hsla, Rgba, Styled, black, px, white};
 
-use crate::theme::{Look, Theme, Tone};
+use crate::{control::Edged, theme::{Look, Theme, Tone, glassy}};
 
 pub(crate) const SLAB_RADIUS: f32 = 16.0;
 
 pub fn pane(theme: &Theme) -> Hsla {
-    white().opacity(if theme.look == Look::Dark { 0.11 } else { 0.42 })
-}
-
-pub fn shade(theme: &Theme) -> Hsla {
-    if theme.look == Look::Dark { black().opacity(0.4) } else { white().opacity(0.55) }
-}
-
-pub fn fill(tint: Hsla) -> Background {
-    let lit = Hsla { l: (tint.l + 0.08).min(1.0), a: (tint.a * 1.25).min(1.0), ..tint };
-    let deep = Hsla { a: tint.a * 0.7, ..tint };
-    linear_gradient(180.0, linear_color_stop(lit, 0.0), linear_color_stop(deep, 1.0))
+    white().opacity(if theme.look == Look::Dark { 0.16 } else { 0.5 })
 }
 
 pub fn gloss(theme: &Theme) -> Vec<BoxShadow> {
-    let shine = if theme.look == Look::Dark { 1.0 } else { 1.8 };
-    let light = |y: f32, blur: f32, spread: f32, alpha: f32| {
-        BoxShadow::new(px(0.0), px(y), white().opacity((alpha * shine).min(1.0))).blur_radius(px(blur)).spread_radius(px(spread)).inset()
-    };
-    vec![light(0.0, 0.0, 0.6, 0.14), light(1.0, 0.5, 0.0, 0.34), light(-1.0, 1.0, 0.0, 0.18), light(0.0, 7.0, 0.0, 0.07)]
+    let dark = theme.look == Look::Dark;
+    let mut made = rim(dark, if dark { 0.24 } else { 0.5 }, if dark { [0.3, 0.06] } else { [0.5, 0.4] });
+    if dark {
+        made.extend([1.0, -1.0].map(|x| BoxShadow::new(px(x), px(0.0), black().opacity(0.5)).inset()));
+    } else {
+        made.push(BoxShadow::new(px(0.0), px(0.0), black().opacity(0.08)).spread_radius(px(1.0)).inset());
+    }
+    made
+}
+
+fn rim(dark: bool, glow: f32, [far, near]: [f32; 2]) -> Vec<BoxShadow> {
+    let inset = |x: f32, y: f32, color: Hsla| BoxShadow::new(px(x), px(y), color).inset();
+    let glow = |y: f32| inset(0.0, y, white().opacity(glow)).blur_radius(px(2.4)).spread_radius(px(-y.abs()));
+    let side = black().opacity(if dark { 0.6 } else { 0.1 });
+    let line = |y: f32, share: f32| inset(0.0, y, white().opacity(share));
+    let sides = if dark { vec![inset(0.5, 0.0, side), inset(-0.5, 0.0, side)] } else { vec![inset(0.0, 0.0, side).spread_radius(px(0.5))] };
+    let lit = [glow(6.0), glow(-6.0), line(1.0, far), line(-1.0, far), line(0.5, near), line(-0.5, near)];
+    sides.into_iter().chain(lit).collect()
 }
 
 fn laid(top: Hsla, under: Hsla) -> Hsla {
@@ -56,19 +59,20 @@ pub(crate) fn slab(theme: &Theme, tone: Tone, over: bool) -> Hsla {
 
 pub(crate) fn slab_rim(theme: &Theme) -> Vec<BoxShadow> {
     let dark = theme.look == Look::Dark;
-    let inset = |x: f32, y: f32, color: Hsla| BoxShadow::new(px(x), px(y), color).inset();
-    let glow = |y: f32| inset(0.0, y, white().opacity(if dark { 0.31 } else { 0.5 })).blur_radius(px(2.4)).spread_radius(px(-y.abs()));
-    let side = black().opacity(if dark { 0.6 } else { 0.1 });
-    let (near, far) = if dark { (0.26, 0.27) } else { (0.6, 0.5) };
-    let line = |y: f32, share: f32| inset(0.0, y, white().opacity(share));
-    let sides = if dark { vec![inset(0.5, 0.0, side), inset(-0.5, 0.0, side)] } else { vec![inset(0.0, 0.0, side).spread_radius(px(0.5))] };
-    let lit = [glow(6.0), glow(-6.0), line(1.0, far), line(-1.0, far), line(0.5, near), line(-0.5, near)];
-    sides.into_iter().chain(lit).collect()
+    rim(dark, if dark { 0.31 } else { 0.5 }, if dark { [0.27, 0.26] } else { [0.5, 0.6] })
+}
+
+pub fn plate<E: Styled>(made: E, theme: &Theme, cx: &App) -> E {
+    if glassy(cx) && !theme.contrast {
+        made.glassed(theme, pane(theme))
+    } else {
+        made.bg(theme.colors.hover).edged(theme.colors.edge)
+    }
 }
 
 pub trait Glassed: Styled + Sized {
     fn glassed(self, theme: &Theme, tint: Hsla) -> Self {
-        self.bg(fill(tint)).shadow(gloss(theme))
+        self.bg(tint).shadow(gloss(theme))
     }
 }
 
@@ -84,6 +88,15 @@ mod tests {
     fn apart(theme: &Theme, tone: Tone, ground: u32, seen: u32) -> f32 {
         let (made, seen) = (Rgba::from(over(slab(theme, tone, false), rgb(ground).into())), rgb(seen));
         [made.r - seen.r, made.g - seen.g, made.b - seen.b].into_iter().map(f32::abs).fold(0.0, f32::max) * 255.0
+    }
+
+    #[test]
+    fn a_button_is_the_even_grey_measured_on_black() {
+        let theme = Theme::new(&Spec { look: Look::Dark, ..Spec::default() });
+        let made = Rgba::from(laid(pane(&theme), black()));
+        for part in [made.r, made.g, made.b] {
+            assert!((part * 255.0 - 41.0).abs() < 1.5, "{made:?}");
+        }
     }
 
     #[test]

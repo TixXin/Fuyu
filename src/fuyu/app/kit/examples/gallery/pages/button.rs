@@ -1,5 +1,7 @@
-use app_kit::{Keys, Size, Tone, button::{Button, ButtonStyle}, stack::{Fill, Stack}, text::Text};
-use gpui::{App, ParentElement, Window};
+use std::rc::Rc;
+
+use app_kit::{Keys, Look, Size, Theme, Tone, button::{Button, ButtonStyle}, glass::{Glassed, pane}, scope, stack::{Fill, Stack}, text::Text};
+use gpui::{App, ParentElement, Styled, Window, div, px};
 
 use super::{State, say, state};
 
@@ -12,6 +14,18 @@ const STYLES: [(&str, ButtonStyle); 3] = [("plain", ButtonStyle::Plain), ("prima
 pub fn states(_: &mut Window, _: &mut App) -> Vec<State> {
     vec![
         state("styles", |_, cx| row(STYLES.map(|(id, style)| Button::new(id, say(cx, "开始", "Start")).style(style)))),
+        state("glass", |_, cx| {
+            let theme = Theme::of(cx);
+            let ground = if theme.look == Look::Dark { [0x00_0000, 0x36_383c] } else { [0xff_ffff, 0xc8_ccd8] }.map(gpui::rgb);
+            div().flex().children(ground.into_iter().enumerate().map(|(at, ground)| {
+                let gear = Button::icon_only(("gear", at), "settings", say(cx, "设置", "Settings"));
+                let on = Button::icon_only(("lock", at), "lock", say(cx, "锁住", "Lock")).style(ButtonStyle::Primary);
+                let words = div().h(theme.control_height(Size::M)).px(theme.space(Size::M)).rounded_full().flex().items_center();
+                let words = words.glassed(&theme, pane(&theme)).child(Text::plain(("words", at), say(cx, "3 等你", "3 waiting")).size(Size::S));
+                let line = div().p(px(12.0)).bg(ground).flex().gap(px(6.0)).child(words).child(gear).child(on);
+                scope(Rc::clone(&theme), line).circles().glass(true)
+            }))
+        }),
         state("danger", |_, cx| row(STYLES.map(|(id, style)| Button::new(id, say(cx, "删除", "Delete")).style(style).tone(Tone::Danger)))),
         state("tones", |_, cx| row(Tone::ALL.into_iter().enumerate().map(|(at, tone)| Button::new(("t", at), say(cx, "看看", "Look")).tone(tone)))),
         state("sizes", |_, cx| row([Size::Xs, Size::S, Size::M, Size::L, Size::Xl].into_iter().enumerate().map(|(at, size)| Button::new(("b", at), say(cx, "暂停", "Pause")).icon("pause").size(size)))),

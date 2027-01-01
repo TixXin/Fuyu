@@ -133,7 +133,7 @@ impl Bridge {
     pub(in super::super) fn taskbar_dark(&self, at: &At, cx: &App) -> Option<bool> {
         match &self.popups.borrow().get(at)?.native {
             Native::Strip(strip) => Some(strip.read(cx).dark()),
-            Native::Popup(_) => None,
+            Native::Popup(_) | Native::Page(_) => None,
         }
     }
 }

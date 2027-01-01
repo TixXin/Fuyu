@@ -31,7 +31,7 @@ use wry::{
     http::Response,
 };
 
-use super::{Inside, missing, unsupported};
+use super::{Inside, Native, missing, unsupported};
 use crate::plugins::bridge::{At, Bridge};
 
 pub(super) use system::Readers;
@@ -47,12 +47,13 @@ const BETWEEN_LINKS: Duration = Duration::from_secs(1);
 pub(super) struct PageFile {
     pub folder: PathBuf,
     pub name: String,
+    pub is_native: bool,
 }
 
 impl PageFile {
     pub fn new(package: &std::path::Path, path: &str) -> Option<Self> {
         let (folder, name) = path.rsplit_once('/')?;
-        Some(Self { folder: package.join(folder), name: name.to_owned() })
+        Some(Self { folder: package.join(folder), name: name.to_owned(), is_native: false })
     }
 }
 
@@ -88,13 +89,13 @@ pub(super) struct WebPane {
     _fronted: Subscription,
 }
 
-fn color(color: Hsla) -> String {
+pub(super) fn color(color: Hsla) -> String {
     let Rgba { r, g, b, a } = color.into();
     let part = |part: f32| (part * 255.0).round() as u8;
     format!("rgb({} {} {} / {a:.3})", part(r), part(g), part(b))
 }
 
-fn look(theme: &Theme) -> String {
+pub(super) fn look(theme: &Theme) -> Json {
     let colors = theme.colors;
     json!({
         "dark": theme.look == Look::Dark,
@@ -107,7 +108,7 @@ fn look(theme: &Theme) -> String {
             "accent": color(colors.accent), "on-accent": color(colors.on_accent),
             "good": color(colors.good), "warn": color(colors.warn), "danger": color(colors.danger), "info": color(colors.info),
         },
-    }).to_string()
+    })
 }
 
 fn rect(bounds: Bounds<Pixels>) -> Rect {
@@ -211,7 +212,7 @@ impl WebPane {
     pub fn new(host: &Rc<Inside>, page: PageFile, window: &mut Window, cx: &mut App) -> Entity<Self> {
         let (bridge, weak, plugin) = (host.bridge.clone(), Rc::downgrade(host), host.at.plugin.to_string());
         let data = bridge.upgrade().and_then(|bridge| bridge.data.borrow().clone()).unwrap_or_else(std::env::temp_dir).join(".web");
-        let look = look(&Theme::of(cx));
+        let look = look(&Theme::of(cx)).to_string();
         cx.new(|cx| {
             let started = look.clone();
             let fronted = cx.observe_window_activation(window, |_: &mut Self, window, cx| {
@@ -351,7 +352,7 @@ impl WebPane {
     }
 
     fn dress(&mut self, theme: &Theme) {
-        let next = look(theme);
+        let next = look(theme).to_string();
         if self.look != next {
             let message = format!(r#"{{"look":{next}}}"#);
             self.look = next;
@@ -428,6 +429,9 @@ impl Bridge {
         if host.page.borrow().is_some() == self.paged.borrow().contains(at.plugin.as_ref()) {
             return;
         }
+        if host.page.borrow().as_ref().is_some_and(|page| page.is_native) || self.is_native(point) {
+            return self.remove_window(at, cx);
+        }
         let page = self.page_file(at, point).unwrap_or_else(|why| {
             log::info!("plugins: the window of {} stays as it was drawn: {why}", at.plugin);
             None
@@ -449,7 +453,9 @@ impl Bridge {
     }
 
     pub(super) fn page_file(&self, at: &At, point: &PointEntry) -> Result<Option<PageFile>, Failure> {
-        let Some(path) = point.web_page().map_err(|why| Failure::new(Failure::BAD_PARAMS, why))? else { return Ok(None) };
+        let bad = |why| Failure::new(Failure::BAD_PARAMS, why);
+        let is_native = self.is_native(point);
+        let Some(path) = (if is_native { point.native_page() } else { point.web_page() }).map_err(bad)? else { return Ok(None) };
         if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
             return Ok(None);
         }
@@ -462,14 +468,18 @@ impl Bridge {
         }
         let kernel = self.kernel().ok_or_else(missing)?;
         let package = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?.folder;
-        PageFile::new(&package, path).map(Some).ok_or_else(missing)
+        PageFile::new(&package, path).map(|page| Some(PageFile { is_native, ..page })).ok_or_else(missing)
     }
 
     pub(super) fn tell_page(&self, plugin: &str, message: &PageMessage, cx: &mut App) -> Result<(), Failure> {
         if message.data.to_string().len() > PAGE_MESSAGE_BYTES {
             return Err(Failure::new("too-large", "a page message may have 256 KB"));
         }
-        let host = self.popups.borrow().get(&At::new(plugin, Point::Window, &message.window)).map(|held| Rc::clone(&held.host)).ok_or_else(missing)?;
+        let held = self.popups.borrow().get(&At::new(plugin, Point::Window, &message.window)).cloned().ok_or_else(missing)?;
+        let host = held.host;
+        if let Native::Page(page) = held.native {
+            return page.tell(&message.data);
+        }
         if host.page.borrow().is_none() {
             return Err(unsupported());
         }

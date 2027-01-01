@@ -137,7 +137,7 @@ fn a_reply_that_hands_the_turn_back_needs_the_user() {
     world.put(CLAUDE, vec![back, session("claudeCode", "b", Status::Done, NOW + 1)]);
     world.show(true);
     let page = world.page();
-    assert!(page.contains("等你回复") && page.contains("1 个等你"), "{page}");
+    assert!(page.contains("等你回复") && page.contains("1 等你"), "{page}");
     world.command("next-waiting");
     assert_eq!(world.terminals.jumped().len(), 1);
 }
@@ -166,6 +166,45 @@ fn a_row_says_in_words_what_runs_and_the_answer_once_it_is_done() {
 }
 
 #[test]
+fn no_row_shows_the_inner_name_of_a_tool() {
+    let mut world = World::new();
+    let said = [
+        ("request_access", "使用工具"),
+        ("ListAgents", "使用工具"),
+        ("ToolSearch select:SendMessage", "使用工具"),
+        ("list_apps Fuyu", "Fuyu"),
+        ("SendMessage 编好了", "发消息 · 编好了"),
+        ("Claude needs your permission to use AskUserQuestion", "提问"),
+        ("做完了吗", "做完了吗"),
+    ];
+    let rows = said.iter().enumerate().map(|(at, (detail, _))| session("claudeCode", &format!("s{at}"), Status::Working, NOW).with_detail((*detail).into()));
+    let over = session("claudeCode", "over", Status::Done, NOW).with_detail("Bash 看编译日志".into());
+    let typed = session("claudeCode", "typed", Status::Working, NOW).with_detail("fix_it".into()).with_last_prompt("fix_it please".into());
+    world.put(CLAUDE, rows.chain([over, typed]).collect());
+    world.show(true);
+    let page = world.page();
+    for (_, words) in said {
+        assert!(page.contains(words), "{words}: {page}");
+    }
+    for name in ["request_access", "ListAgents", "ToolSearch", "list_apps", "SendMessage", "AskUserQuestion", "Bash"] {
+        assert!(!page.contains(name), "{name}: {page}");
+    }
+    assert!(page.contains("运行命令 · 看编译日志") && page.contains("fix_it"), "{page}");
+}
+
+#[test]
+fn a_helper_without_a_name_of_its_own_is_called_what_it_is() {
+    let mut world = World::new();
+    let child = |id: &str, title: &str| session("claudeCode", id, Status::Working, NOW).with_title(title.into()).with_parent_id("top".into());
+    let top = session("claudeCode", "top", Status::Working, NOW).with_title("fork".into());
+    world.put(CLAUDE, vec![top, child("a", "workflow-subagent"), child("b", "code-reviewer")]);
+    world.show(true);
+    let page = world.page();
+    assert!(page.contains("子代理") && page.contains("code-reviewer") && page.contains("fork"), "{page}");
+    assert!(!page.contains("workflow-subagent"), "{page}");
+}
+
+#[test]
 fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() {
     let mut world = World::new();
     let made = |id: &str, status: Status| session("claudeCode", id, status, NOW).with_folder("E:/work/app".into()).with_unseen(false);
@@ -191,7 +230,7 @@ fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() 
     assert!(row("runs")["card"] == "accent" && row("done")["card"] == "dim" && words("done").contains("都修好了"), "{page}");
     assert!(page.contains("Opus 5.6 · high") && page.contains("27%") && page.contains("21 tok/s") && !page.contains("267K"), "{page}");
     assert!(page.contains("assets/agents/claudeCode.png") && !page.contains("\"app\""), "{page}");
-    assert!(!page.contains("3 个会话") && page.contains("1 个等你") && page.contains("1 个已完成"), "{page}");
+    assert!(!page.contains("3 个会话") && page.contains("1 等你") && page.contains("1 已完成"), "{page}");
 }
 
 #[test]
