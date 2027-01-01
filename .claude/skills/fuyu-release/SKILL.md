@@ -78,6 +78,7 @@ description: >
    - **别删 `next-channel`、`next-beta-channel` 两个 Release**：它们只有一个 `latest.json`，看着像空版本，却是所有已装用户检查更新的地址，删了就报 404。刚更新完读回旧版本是 GitHub 的缓存，等几分钟再读。
    - 发布完成看到 `Published next-v<版本号>` 后再推一条 Bark 告知用户 Release 链接与通道回读结果。
    - **正式版公开后改下载链接**：README 里的安装包是写死版本的直链，不会自己跟上。`git grep -l 'next-v<上一版>' -- README.md docs/readme docs/plugins/next` 列出文件，把标签和 `Fuyu_<版本>_` 文件名一起换成新版本，单独提交。公开前别改，链接会 404。
+   - **正式版公开后让官网跟上**：`cd ../fuyu-desktop && pnpm next:import <版本>`，它核对校验和后把安装包放到官网服务器，下载按钮 5 分钟内换成新版，不用部署。不跑的话官网一直给旧版。别用 `releases:import`：那份清单也管 Fuyu 的自动更新，会把老用户升成 Fuyu Next。测试版不导入。
 
 ## 出问题
 

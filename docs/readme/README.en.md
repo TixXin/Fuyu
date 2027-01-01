@@ -81,14 +81,14 @@
 
 ## Two editions: which one to download
 
-| | Fuyu (current) | Fuyu pure-Rust rewrite (early access) |
+| | Fuyu (full-featured) | Fuyu Next (pure Rust) |
 |---|---|---|
 | Installed as | Fuyu | Fuyu Next |
-| For | Daily use, every feature | Trying it out, writing new-style plugins |
-| Features | Built-ins plus the plugin market | Everything comes as a plugin; the market has just opened and is still empty |
+| For | Daily use, every feature | A native app with only the features you add, and writing new-style plugins |
+| Features | Built-ins plus the plugin market | Every feature is a plugin you choose; AI sessions and terminals came first, with more on the way |
 | Download | [Latest release](https://github.com/TixXin/fuyu/releases/latest) | [Windows installer](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-setup.exe) · [portable](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_aarch64.dmg) ([release notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)) |
 
-Both can be installed side by side; each keeps its own app, data and updates. With both running you will see two islands. The rest of this page is about the current Fuyu.
+Both can be installed side by side; each keeps its own app, data and updates. With both running you will see two islands. The rest of this page is about Fuyu.
 
 ## What is this?
 
