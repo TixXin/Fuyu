@@ -1,9 +1,11 @@
+mod keys;
 mod tail;
 
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     rc::Rc,
+    sync::Arc,
 };
 
 use app_kit::{Lang, form::Value, side_nav::NavSection};
@@ -28,6 +30,7 @@ pub(super) struct Restore {
     details: Option<gpui::Entity<tail::Details>>,
     held: BTreeMap<String, Word>,
     rows: HashMap<SharedString, Result<Rc<Row>, Word>>,
+    keys: keys::Rows,
     run: Option<Batch>,
     past: Past,
     report: Report,
@@ -37,15 +40,17 @@ pub(super) struct Restore {
 struct Past {
     host: Vec<(SharedString, Before)>,
     plugins: Vec<Target>,
+    keys: Vec<keys::Request>,
     latest: Latest,
 }
 
 impl Past {
     fn count(&self) -> usize {
-        self.plugins.len() + self.host.len()
+        self.plugins.len() + self.host.len() + self.keys.len()
     }
 
     fn check(&mut self, known: &Known, read: u64, report: &mut Report) {
+        self.keys.retain(|request| request.check_saved(known, report));
         self.plugins.retain(|target| {
             let row = &target.row;
             let valid = self.latest.get(row.plugin()).is_some_and(|latest| row.current(known, read, latest));
@@ -106,9 +111,27 @@ impl Report {
 }
 
 #[derive(Default)]
+struct Queue {
+    fields: VecDeque<Target>,
+    keys: Vec<keys::Request>,
+}
+
+impl Queue {
+    fn len(&self) -> usize {
+        self.fields.len() + self.keys.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.fields.is_empty() && self.keys.is_empty()
+    }
+}
+
+#[derive(Default)]
 struct Batch {
     read: u64,
-    queue: VecDeque<Target>,
+    queue: Queue,
+    general_turn: Option<usize>,
+    active: Arc<()>,
     sending: bool,
     host: Vec<(SharedString, Vec<Change>)>,
     back: Vec<(SharedString, Before)>,
@@ -138,6 +161,7 @@ impl Restore {
         self.revision += 1;
         self.past.check(known, self.read, &mut self.report);
         self.rows.clear();
+        self.keys.rebuild(groups, index, known, lang);
         for group in groups {
             let Some(id) = group.items.first().and_then(|item| plugin(&item.id)) else { continue };
             let title = known.facts.card(id).map(|card| {
@@ -169,6 +193,9 @@ impl Restore {
     }
 
     pub(super) fn blocked(&self, id: &str) -> Option<Word> {
+        if keys::handles(id) {
+            return self.keys.get(id).err();
+        }
         let owner = plugin(id)?;
         if let Some(why) = self.held.get(owner) { return Some(*why); }
         match self.rows.get(id) {
@@ -187,7 +214,7 @@ impl Restore {
     }
 
     pub(super) fn busy(&self) -> bool {
-        self.run.is_some()
+        self.run.as_ref().is_some_and(|batch| batch.general_turn != Some(self.revision))
     }
 
     pub(super) fn leave(&mut self) {
@@ -239,7 +266,7 @@ impl FreshSettings {
             self.check_sidebar(row, latest, undo)
         };
         match checked {
-            Ok(()) => batch.queue.push_back(target),
+            Ok(()) => batch.queue.fields.push_back(target),
             Err(why) => batch.miss(target, Trouble::Skip(why)),
         }
     }
@@ -254,6 +281,11 @@ impl FreshSettings {
             if gestures::in_sidebar(&id) || docks::in_sidebar(&id) { continue; }
             if revision != restore.revision || !self.panels.listed(&id) {
                 batch.report.miss(id, Trouble::Skip(Word::SidebarChanged));
+            } else if keys::handles(&id) {
+                match restore.keys.get(&id) {
+                    Ok(request) => batch.queue.keys.push(request.clone()),
+                    Err(reason) => batch.report.miss(id, Trouble::Skip(reason)),
+                }
             } else if plugin(&id).is_some() {
                 match restore.rows.get(&id) {
                     Some(Ok(row)) => {
@@ -275,7 +307,7 @@ impl FreshSettings {
 
     fn undo_restore(&mut self, revision: usize, window: &mut Window, cx: &mut Context<Self>) {
         if revision != self.panels.restore.revision || !self.panels.is_restoring() { return; }
-        let Past { host, plugins, latest } = std::mem::take(&mut self.panels.restore.past);
+        let Past { host, plugins, keys, latest } = std::mem::take(&mut self.panels.restore.past);
         let mut batch = Batch {
             read: self.panels.restore.read, back: host, saved: Past { latest, ..Past::default() },
             report: Report { undo: true, ..Report::default() }, ..Batch::default()
@@ -283,6 +315,7 @@ impl FreshSettings {
         for row in plugins.into_iter().rev() {
             self.collect_sidebar(&mut batch, row);
         }
+        batch.queue.keys.extend(keys.into_iter().rev());
         self.cannot_undo(UndoOf::Restore);
         self.start_restore(batch, window, cx);
     }
@@ -315,8 +348,11 @@ impl FreshSettings {
     fn wait_to_restore(&self, window: &mut Window, cx: &mut Context<Self>) {
         let operation = self.panels.restore.operation;
         let (writing, looking) = (self.writing.clone(), self.panels.reindexing());
+        let give_way = self.panels.restore.run.as_ref().is_some_and(|batch| batch.general_turn.is_some());
+        let frame = app_kit::Theme::of(cx).motion.frame;
         cx.spawn_in(window, async move |this, cx| {
             writing.await;
+            if give_way { cx.background_executor().timer(frame).await; }
             if let Some(looking) = looking {
                 looking.await;
             }
@@ -334,7 +370,7 @@ impl FreshSettings {
             return;
         }
         let Some(mut batch) = self.panels.restore.run.take() else { return };
-        while let Some(target) = batch.queue.pop_front() {
+        while let Some(target) = batch.queue.fields.pop_front() {
             let row = &target.row;
             let undo = batch.report.undo;
             if !undo && !self.panels.listed(&row.id) {
@@ -373,7 +409,16 @@ impl FreshSettings {
                 }
             }
         }
-        self.finish_restore(batch, window, cx);
+        if batch.queue.keys.is_empty() {
+            self.finish_restore(batch, window, cx);
+        } else if self.panels.list.busy() {
+            batch.general_turn = Some(self.panels.restore.revision);
+            self.panels.restore.run = Some(batch);
+            self.wait_to_restore(window, cx);
+        } else {
+            batch.general_turn = None;
+            self.send_sidebar_keys(batch, window, cx);
+        }
     }
 
     pub(in crate::fresh) fn restore_show(&mut self, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -444,6 +489,7 @@ impl FreshSettings {
         batch.saved.check(&self.known, self.panels.restore.read, &mut batch.report);
         if batch.report.undo {
             batch.saved.plugins.reverse();
+            batch.saved.keys.reverse();
         }
         if batch.saved.count() > 0 {
             self.panels.restore.past = batch.saved;
