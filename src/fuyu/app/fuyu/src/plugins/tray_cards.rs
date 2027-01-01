@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use app_kernel::{Kernel, Plugin, PluginRecord, Status, SwitchSnapshot};
 use app_shell_core::{
     open::session::OpenedBy,
@@ -19,9 +17,11 @@ use super::{
     pages::standing,
 };
 
+mod empty;
 mod retry;
 mod visit;
 
+pub(super) use empty::Contents;
 use retry::TrayRetry;
 
 fn binding(entry: &PageEntry, plugins: &[Plugin], previous: &[TrayPage]) -> Option<PageBinding> {
@@ -56,6 +56,18 @@ fn bound_install(kernel: &Kernel, plugins: &[Plugin], entry: &PageEntry, binding
 
 impl Bridge {
     pub fn set_tray(&self, card: Entity<TrayCard>, cx: &mut App) {
+        let id = card.entity_id();
+        let bridge = self.me.clone();
+        card.update(cx, |card, _| card.on_card_selection(move |selected, cx| {
+            if let Some(bridge) = bridge.upgrade()
+                && bridge.tray_card.borrow().as_ref().is_some_and(|tray| tray.entity_id() == id)
+            {
+                bridge.tray_selection_changed(selected, cx);
+            }
+        }));
+        if self.tray_card.borrow().as_ref().is_some_and(|old| old.entity_id() != id) {
+            self.reset_tray(cx);
+        }
         *self.tray_card.borrow_mut() = Some(card);
         self.sync_tray(cx);
     }
@@ -118,21 +130,17 @@ impl Bridge {
         Some(Dock::Top)
     }
 
-    fn tray_at(&self, plugin: &str) -> Option<At> {
-        let plugins = self.kernel()?.plugins();
-        let found = plugins.iter().find(|one| *one.id == *plugin && !matches!(one.status, Status::Off { .. }))?;
-        let point = found.manifest.as_ref()?.points.iter().find(|point| point.kind == Point::Tray)?;
-        Some(At::new(plugin, Point::Tray, &point.id))
-    }
-
-    fn tray_cards(&self, plugins: &[(Plugin, SwitchSnapshot)]) -> Vec<(Card, Option<TrayRetry>)> {
+    fn tray_cards(&self, plugins: &[(Plugin, SwitchSnapshot)], cx: &mut App) -> Vec<(Card, Option<TrayRetry>)> {
         let locale = self.locale();
         let mut cards = Vec::new();
+        let mut contents = Contents::default();
         for (plugin, target) in plugins {
             let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { continue };
             let Some(point) = manifest.points.iter().find(|point| point.kind == Point::Tray) else { continue };
             let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
-            let drawn = self.views.borrow().contains_key(&At::new(&plugin.id, Point::Tray, &point.id));
+            let at = At::new(&plugin.id, Point::Tray, &point.id);
+            let empty = contents.offer(self, &at, plugin, target, manifest, point);
+            let drawn = self.views.borrow().contains_key(&at);
             let from: SharedString = manifest.title.get(locale).to_owned().into();
             let title = point.title.get(locale);
             let title = if title.is_empty() { from.clone() } else { title.to_owned().into() };
@@ -141,10 +149,11 @@ impl Bridge {
                 from,
                 title,
                 standing: if replaced && drawn { Standing::Ready } else { standing },
-                empty: false,
+                empty,
             };
             cards.push((card, TrayRetry::new(plugin, &point.id, target)));
         }
+        self.replace_tray_contents(contents, cx);
         cards
     }
 
@@ -183,7 +192,7 @@ impl Bridge {
     pub(super) fn sync_tray(&self, cx: &mut App) {
         let (Some(kernel), Some(tray)) = (self.kernel(), self.tray_card.borrow().clone()) else { return };
         let paired = kernel.plugins_with_switches();
-        let cards = self.tray_cards(&paired);
+        let cards = self.tray_cards(&paired, cx);
         let plugins: Vec<_> = paired.into_iter().map(|(plugin, _)| plugin).collect();
         let pages = self.tray_pages(&kernel, &plugins, &tray.read(cx).state().pages);
         let commands = self.tray_commands(&kernel);
@@ -199,17 +208,7 @@ impl Bridge {
                 cx,
             );
         });
-    }
-
-    pub(super) fn tray_cards_now(&self, plugins: &[SharedString], cx: &mut App) {
-        let now: HashSet<At> = plugins.iter().filter_map(|plugin| self.tray_at(plugin)).collect();
-        let before: HashSet<At> = self.shown.borrow().iter().filter(|at| at.surface.point == Point::Tray).cloned().collect();
-        for gone in before.difference(&now) {
-            self.surface_seen(gone, false, cx);
-        }
-        for come in now.difference(&before) {
-            self.surface_seen(come, true, cx);
-        }
+        self.tray_cards_now(cx);
     }
 }
 
@@ -224,8 +223,7 @@ impl TrayHost for Bridge {
     }
 
     fn card(&self, plugin: &str, window: &mut Window, cx: &mut App) -> AnyElement {
-        self.tray_window.set(Some(window.window_handle()));
-        let at = self.tray_at(plugin);
+        let at = self.tray_body(plugin, window, cx);
         let failure = self.failures.borrow().get(plugin).cloned();
         let inside = at.as_ref().and_then(|at| self.element(at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
@@ -239,8 +237,8 @@ impl TrayHost for Bridge {
             .into_any_element()
     }
 
-    fn cards_seen(&self, plugins: &[SharedString], _: &mut App) {
-        drop(self.inbox.unbounded_send(Msg::TrayCards { plugins: plugins.to_vec() }));
+    fn cards_seen(&self, _: &[SharedString], _: &mut App) {
+        drop(self.inbox.unbounded_send(Msg::TrayCards));
     }
 
     fn menu_wanted(&self, cx: &mut App) {

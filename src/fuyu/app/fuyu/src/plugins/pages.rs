@@ -53,6 +53,9 @@ impl Bridge {
                 *self.data.borrow_mut() = Some(data);
             }
             Msg::Ready(kernel) => {
+                if self.kernel().is_some_and(|old| !Arc::ptr_eq(&old, &kernel)) {
+                    self.reset_tray(cx);
+                }
                 *self.kernel.borrow_mut() = Some(kernel);
                 self.book(island, cx);
                 self.read_all(Point::Collapsed, Self::trails, cx);
@@ -72,7 +75,10 @@ impl Bridge {
             }
             Msg::Headers { keys } => self.headers_now(&keys, cx),
             Msg::Center { key } => self.center_now(key.as_ref(), cx),
-            Msg::TrayCards { plugins } => self.tray_cards_now(&plugins, cx),
+            Msg::TrayCards => {
+                self.sync_tray(cx);
+                self.attach_tray_cards(window, cx);
+            }
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
             Msg::HomeSaveResult(report) => self.home_save_result(report, island, window, cx),
             Msg::Level(level) => self.level(level, cx),
@@ -100,7 +106,9 @@ impl Bridge {
                 };
                 let retry = tree.as_ref().is_err_and(|issue| issue.automatic());
                 let Some((request, owner)) = self.completed(&at, serial, *request, retry, cx) else { return };
-                if let Some((piece, _)) = request.widget {
+                if at.surface.point == Point::Tray {
+                    self.tray_drawn(at, owner, tree, window, cx);
+                } else if let Some((piece, _)) = request.widget {
                     if super::faces::surface_of(&piece) != at { return; }
                     self.install_widget(&piece, tree.map(|tree| *tree), Some(owner), window, cx);
                 } else {
@@ -150,6 +158,8 @@ impl Bridge {
                     }
                 } else if at.surface.point == Point::Widget {
                     self.redraw_widgets(&at, cx);
+                } else if at.surface.point == Point::Tray {
+                    self.tray_changed(at, cx);
                 } else if self.shown.borrow().contains(&at) {
                     self.render(at, cx);
                 }
@@ -176,6 +186,7 @@ impl Bridge {
                     self.svgs.forget(&plugin);
                 }
                 if matches!(status, Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded) {
+                    self.forget_tray_plugin(&plugin, cx);
                     self.refresh.borrow_mut().stop(&plugin);
                     self.recovery.forget(&plugin);
                     self.failed.borrow_mut().retain(|at| at.plugin != plugin);
@@ -315,18 +326,25 @@ impl Bridge {
         kernel.visible(&at.plugin, at.surface.clone(), seen);
         if seen {
             self.shown.borrow_mut().insert(at.clone());
+            if at.surface.point == Point::Tray && self.tray_saved(at) {
+                return;
+            }
             if let Some(page) = self.element(at) {
                 self.bind(at, &page, cx);
             }
             self.render(at.clone(), cx);
         } else {
-            self.shown.borrow_mut().remove(at);
-            self.dropped.borrow_mut().remove(at);
-            self.refresh.borrow_mut().cancel(at);
-            self.pictures.forget(at, cx);
-            self.unbind(at, cx);
-            self.escape_forgotten(at);
+            self.forget_surface(at, cx);
         }
+    }
+
+    pub(super) fn forget_surface(&self, at: &At, cx: &mut App) {
+        self.shown.borrow_mut().remove(at);
+        self.dropped.borrow_mut().remove(at);
+        self.refresh.borrow_mut().cancel(at);
+        self.pictures.forget(at, cx);
+        self.unbind(at, cx);
+        self.escape_forgotten(at);
     }
 
     pub(super) fn entries(&self, _kernel: &Kernel, plugin: &Plugin) -> Vec<PageEntry> {

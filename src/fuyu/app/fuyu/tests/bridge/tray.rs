@@ -29,6 +29,8 @@ use crate::{
     lined::seen,
 };
 
+#[path = "tray/empty.rs"]
+mod empty;
 #[path = "tray/visit.rs"]
 mod visit;
 

@@ -100,7 +100,9 @@ impl Refresh {
 
     pub fn cancel(&mut self, at: &At) {
         self.resume.cancel(at);
-        if let Some(flight) = self.flights.get_mut(at) {
+        if at.surface.point == Point::Tray {
+            self.flights.remove(at);
+        } else if let Some(flight) = self.flights.get_mut(at) {
             flight.pending = None;
             flight.installing = None;
             flight.cancelled = true;
@@ -241,6 +243,9 @@ impl Bridge {
     }
 
     fn schedule_draw(&self, kernel: Arc<Kernel>, at: At, job: Queued, cx: &mut App) {
+        if at.surface.point == Point::Tray && !self.tray_accepts(&at, &job.owner, cx) {
+            return;
+        }
         let Some((serial, job, stopped)) = self.refresh.borrow_mut().schedule(&at, job) else { return };
         let first = self.first_install(&at);
         let inbox = self.inbox.clone();
@@ -264,7 +269,10 @@ impl Bridge {
             return None;
         }
         if flight.cancelled { return None; }
-        matching_install(&kernel, at, &flight.owner)?;
+        let current = matching_install(&kernel, at, &flight.owner)?;
+        if at.surface.point == Point::Tray && (flight.owner.since != current.since || !self.tray_accepts(at, &current, cx)) {
+            return None;
+        }
         Some((flight.manual, flight.owner))
     }
 
