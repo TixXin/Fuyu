@@ -15,6 +15,7 @@ pub(super) struct Versions {
     tree: Option<Tree>,
     input: Option<Arc<Installed>>,
     desktop: Option<Attached>,
+    drive: Option<(EntityId, Arc<app_kernel::DriveSource>)>,
 }
 
 struct Attached {
@@ -24,6 +25,7 @@ struct Attached {
 }
 
 struct Tree {
+    bind_drive: bool,
     source: EntityId,
     owner: Arc<PluginState>,
     banner_revision: Option<u64>,
@@ -100,8 +102,26 @@ impl Refresh {
                 .filter(|bound| bound.strong_count() != 0);
             Attached { desktop, source, instance: prior.cloned().or_else(instance) }
         });
-        let tree = owner.map(|owner| Tree { source, owner, banner_revision: None, pending: HashMap::new() });
-        self.versions.insert(at.clone(), Versions { page, tree, input, desktop, lists: HashMap::new() });
+        let drive = self.versions.get_mut(at).and_then(|old| old.drive.take()).filter(|(id, _)| *id == source && owner.is_some());
+        let tree = owner.map(|owner| Tree { source, owner, bind_drive: true, banner_revision: None, pending: HashMap::new() });
+        self.versions.insert(at.clone(), Versions { page, tree, input, desktop, drive, lists: HashMap::new() });
+    }
+
+    pub(in crate::plugins) fn drive_source(
+        &mut self, kernel: &Kernel, at: &At, source: EntityId,
+    ) -> Option<Weak<app_kernel::DriveSource>> {
+        let versions = self.versions.get_mut(at)?;
+        if let Some(tree) = versions.tree.as_mut().filter(|tree| tree.source == source)
+            && std::mem::take(&mut tree.bind_drive)
+        {
+            let instance = versions.desktop.as_ref().and_then(|desktop| desktop.instance.clone());
+            let next = kernel.bind_drive(&at.plugin, &tree.owner, at.surface.clone(), instance);
+            if !versions.drive.as_ref().zip(next.as_ref()).is_some_and(|((_, old), new)| old.same_target(new)) {
+                versions.drive = next.map(|drive| (source, drive));
+            }
+        }
+        let (id, drive) = versions.drive.as_ref()?;
+        (*id == source).then(|| Arc::downgrade(drive))
     }
 
     pub(in crate::plugins) fn shown_owner(&self, at: &At, source: EntityId) -> Option<&PluginState> {

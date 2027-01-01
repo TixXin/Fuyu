@@ -10,6 +10,7 @@ use gpui::{App, Entity, WeakEntity};
 
 use super::bridge::{At, Bridge, Msg};
 
+pub(super) mod drive;
 mod owner;
 mod queue;
 mod reading;
@@ -61,6 +62,7 @@ struct Watcher {
     binding: u64,
     owner: Option<Owner>,
     slides: HashMap<SlideId, Slide>,
+    controls: drive::Controls,
 }
 
 #[derive(Default)]
@@ -78,7 +80,7 @@ impl Source {
             watcher.owner = owner;
             return false;
         }
-        self.watchers.insert(at.clone(), Watcher { page: page.downgrade(), binding, owner, slides: HashMap::new() });
+        self.watchers.insert(at.clone(), Watcher { page: page.downgrade(), binding, owner, slides: HashMap::new(), controls: Default::default() });
         true
     }
 
@@ -96,10 +98,14 @@ impl Source {
         true
     }
 
-    fn show(&self, name: &str, cx: &mut App) {
+    fn show(&mut self, name: &str, cx: &mut App) {
         let live = self.now.clone().unwrap_or_else(unknown);
-        for watcher in self.watchers.values() {
+        let writable = self.writable().is_some();
+        for watcher in self.watchers.values_mut() {
             let _ = watcher.page.update(cx, |page, cx| page.set_live(name, live.clone(), cx));
+            if watcher.controls.changed(writable) && let Some(page) = watcher.page.upgrade() {
+                watcher.controls.sync(&page, name, writable, cx);
+            }
         }
     }
 }
@@ -126,15 +132,17 @@ impl Bindings {
         });
     }
 
-    fn forget_inputs(&mut self, plugin: &Arc<str>) {
+    fn forget_inputs(&mut self, plugin: &Arc<str>, keep: impl Fn(&At, &drive::Stamp) -> bool) {
         for source in self.channels.values_mut() {
             for (at, watcher) in &mut source.watchers {
                 if at.plugin == *plugin {
-                    watcher.slides.clear();
+                    watcher.slides.retain(|_, slide| slide.stamp.as_ref().is_some_and(|stamp| keep(at, stamp)));
                 }
             }
         }
-        self.pending.retain(|_, queue| queue.retain(|input| input.at.plugin != *plugin));
+        self.pending.retain(|_, queue| queue.retain(|input| {
+            input.at.plugin != *plugin || input.stamp.as_ref().is_some_and(|stamp| keep(&input.at, stamp))
+        }));
     }
 
     fn changed(&mut self, channel: &Key, was_writable: bool, cx: &mut App) {
@@ -169,6 +177,9 @@ impl Bridge {
         let Some(kernel) = self.kernel() else { return };
         let active = self.active(at);
         let names = page.read(cx).channels();
+        let installed = drive::supported(at).then(|| {
+            self.refresh.borrow_mut().drive_source(&kernel, at, page.entity_id())
+        }).flatten();
         let mut bindings = self.bindings.borrow_mut();
         if active {
             bindings.expire(&at.plugin, Some(&kernel), cx);
@@ -187,7 +198,14 @@ impl Bridge {
             bindings.clock += 1;
             let generation = bindings.clock;
             let source = bindings.channels.entry(channel).or_default();
-            let rebound = source.watch(at, page, generation, owner);
+            let mut rebound = source.watch(at, page, generation, owner);
+            if !system && let Some(watcher) = source.watchers.get_mut(at)
+                && watcher.controls.replace(installed.clone())
+            {
+                watcher.binding = generation;
+                watcher.slides.clear();
+                rebound = true;
+            }
             if let Some(watcher) = source.watchers.get_mut(at) && !watcher.slides.is_empty() {
                 let writers = page.read(cx).writers();
                 watcher.slides.retain(|_, slide| writers.accepts(&slide.writer));
@@ -209,7 +227,11 @@ impl Bridge {
                 }.ok();
             }
             let live = source.now.clone().unwrap_or_else(unknown);
+            let writable = source.writable().is_some();
             page.update(cx, |page, cx| page.bind_live(&name, live, rebound, cx));
+            if !system && let Some(watcher) = source.watchers.get_mut(at) {
+                watcher.controls.sync(page, &name, writable, cx);
+            }
             if system && source.writable().is_some() {
                 bindings.owners.remember(page, &name, cx);
             }
@@ -227,7 +249,7 @@ impl Bridge {
 
     pub(super) fn reset_sources(&self, plugin: &Arc<str>, cx: &mut App) {
         let mut bindings = self.bindings.borrow_mut();
-        bindings.forget_inputs(plugin);
+        bindings.forget_inputs(plugin, |at, stamp| stamp.current(self, at));
         bindings.expire(plugin, self.kernel().as_deref(), cx);
     }
 
@@ -240,7 +262,7 @@ impl Bridge {
             source.watchers.retain(|at, _| at.plugin != *plugin);
             owner != plugin && (!owner.is_empty() || !source.watchers.is_empty())
         });
-        bindings.forget_inputs(plugin);
+        bindings.forget_inputs(plugin, |_, _| false);
     }
 
     pub(super) fn level(&self, level: Level, cx: &mut App) {
@@ -262,19 +284,19 @@ impl Bridge {
     pub(super) fn drive(&self, at: &At, writer: Arc<str>, value: DriveValue, final_value: bool, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let channel = key(&at.plugin, &writer);
+        if drive::supported(at) && !channel.0.is_empty() { return; }
         let Some(input) = self.input(at, &channel, writer, value, final_value, cx) else { return };
         if channel.0.is_empty() {
             self.queue(channel, input, cx, write);
         } else if input.finished {
-            self.bindings.borrow_mut().pending.remove(&channel);
+            let mut bindings = self.bindings.borrow_mut();
+            if bindings.pending.get_mut(&channel).is_some_and(|queue| !queue.retain(|other| other.stamp.is_some())) {
+                bindings.pending.remove(&channel);
+            }
+            drop(bindings);
             kernel.drive(&at.plugin, channel.1, input.value, true);
         } else {
-            let kernel = Arc::downgrade(&kernel);
-            self.queue(channel, input, cx, async move |channel: &Key, input: Input| {
-                let Some(kernel) = kernel.upgrade() else { return false };
-                kernel.drive(&channel.0, channel.1.clone(), input.value, input.finished);
-                true
-            });
+            self.queue_custom(channel, input, cx);
         }
     }
 }
