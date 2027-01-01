@@ -266,6 +266,7 @@ impl Bridge {
 
     fn feed_route(self: &Rc<Self>, route: Option<IslandRoute>, cx: &mut App) {
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
+        self.watch_hover_shutdown(cx);
         if route.is_some() && self.places.connected.get() {
             self.windows.get_or_init(|| self.window_host(cx));
         }
@@ -278,6 +279,7 @@ impl Bridge {
         cx.spawn(async move |cx| {
             while let Some(msg) = messages.next().await {
                 let Some(msg) = bridge.route_settings(msg, cx) else { continue };
+                let refresh_hovers = bridge.observe_hovers(&msg);
                 let Some(route) = &route else {
                     cx.update(|cx| bridge.undelivered(msg, cx));
                     continue;
@@ -286,7 +288,7 @@ impl Bridge {
                 let mut deliver = |island: &mut app_shell_ui::Island, window: &mut Window, cx: &mut gpui::Context<app_shell_ui::Island>| {
                     if let Some(msg) = pending.take() {
                         bridge.invalidate_previews(&msg, cx);
-                        bridge.refresh_hovers(&msg, cx);
+                        if refresh_hovers { bridge.read_all(Point::Hover, Self::hovers, cx); }
                         if let Msg::News(news) = &msg {
                             bridge.refresh_trails(news, cx);
                         }
@@ -656,7 +658,7 @@ impl Host for Bridge {
             Deed::PageSeen { key, seen } => self.page_seen(key, seen),
             Deed::TrailPressed { .. } => {}
             Deed::HoverSeen { keys } => self.hovers_seen(&keys),
-            Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
+            Deed::HoverPressed { key, action } => self.hover_pressed(&key, action, cx),
             Deed::BannerPressed { plugin, id, action } => {
                 let at = At::new(&plugin, Point::Banner, &id);
                 let revision = self.legacy_press_revision(&at);
