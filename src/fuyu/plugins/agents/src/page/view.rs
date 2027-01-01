@@ -14,6 +14,7 @@ use crate::page::{LIST, PageAct, UNDO_SECONDS};
 use crate::joined::JoinedAct;
 use crate::{Act, Agents};
 
+const PLAIN_HELPERS: [&str; 4] = ["workflow-subagent", "fork", "general-purpose", "claude"];
 const INLINE_ROWS: usize = 20;
 const SPLIT_WIDE: u32 = 520;
 const SPLIT_NARROW: u32 = 480;
@@ -36,6 +37,8 @@ pub(crate) fn short(raw: &str, most: usize) -> String {
 pub(crate) fn shown_title<'a>(entry: &'a Entry, env: &'a Env) -> &'a str {
     if entry.title.is_empty() {
         env.t("row.untitled")
+    } else if !entry.session.parent_id.is_empty() && PLAIN_HELPERS.contains(&entry.title.as_str()) {
+        env.t("row.helper")
     } else {
         entry.title.as_str()
     }

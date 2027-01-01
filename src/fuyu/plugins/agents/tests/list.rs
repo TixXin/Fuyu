@@ -193,6 +193,18 @@ fn no_row_shows_the_inner_name_of_a_tool() {
 }
 
 #[test]
+fn a_helper_without_a_name_of_its_own_is_called_what_it_is() {
+    let mut world = World::new();
+    let child = |id: &str, title: &str| session("claudeCode", id, Status::Working, NOW).with_title(title.into()).with_parent_id("top".into());
+    let top = session("claudeCode", "top", Status::Working, NOW).with_title("fork".into());
+    world.put(CLAUDE, vec![top, child("a", "workflow-subagent"), child("b", "code-reviewer")]);
+    world.show(true);
+    let page = world.page();
+    assert!(page.contains("子代理") && page.contains("code-reviewer") && page.contains("fork"), "{page}");
+    assert!(!page.contains("workflow-subagent"), "{page}");
+}
+
+#[test]
 fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() {
     let mut world = World::new();
     let made = |id: &str, status: Status| session("claudeCode", id, status, NOW).with_folder("E:/work/app".into()).with_unseen(false);
