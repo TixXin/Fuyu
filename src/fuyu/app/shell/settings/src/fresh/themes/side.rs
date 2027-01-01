@@ -114,7 +114,7 @@ impl Pending {
 }
 
 enum Work {
-    Apply(SidePlan),
+    Apply(Box<SidePlan>),
     Undo(SideUndo),
 }
 
@@ -252,7 +252,7 @@ impl FreshSettings {
                     self.worn.reveal.set(Some(dress));
                 }
                 let basis = Basis::Apply(Box::new(original.settings().clone()));
-                self.save_side(target, basis, Work::Apply(plan), window, cx);
+                self.save_side(target, basis, Work::Apply(Box::new(plan)), window, cx);
             }
             Err(error) => {
                 let lang = Theme::of(cx).lang;

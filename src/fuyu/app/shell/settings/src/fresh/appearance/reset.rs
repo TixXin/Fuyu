@@ -120,13 +120,13 @@ impl FreshSettings {
                 self.fill(window, cx);
                 return;
             };
-            if let Some(original) = original {
-                if !super::slide::same_side(side, field, name, original, &shown) {
-                    let lang = app_kit::Theme::of(cx).lang;
-                    self.say_problem(Word::NotSaved, Word::ThemeChanged.text(lang), cx);
-                    self.fill(window, cx);
-                    return;
-                }
+            if let Some(original) = original
+                && !super::slide::same_side(side, field, name, original, &shown)
+            {
+                let lang = app_kit::Theme::of(cx).lang;
+                self.say_problem(Word::NotSaved, Word::ThemeChanged.text(lang), cx);
+                self.fill(window, cx);
+                return;
             }
             if value.is_none() && !side_override(shown.settings(), side, name) {
                 self.fill(window, cx);
