@@ -3,6 +3,7 @@ mod drag_origin;
 mod host;
 mod lifetime;
 mod menu;
+mod origin;
 mod recovery;
 
 use app_shell_core::{

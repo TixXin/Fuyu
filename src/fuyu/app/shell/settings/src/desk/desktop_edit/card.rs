@@ -9,6 +9,7 @@ use super::{
     Saved, items, merge, numbered, read, same_instance, write,
 };
 use crate::Desk;
+use crate::desk::card_origin::CardOrigin;
 
 #[derive(Clone, Copy)]
 enum Change {
@@ -80,7 +81,7 @@ pub(in crate::desk) fn save_card(
     id: &str,
     expected: &PluginStates,
 ) -> Result<DesktopSave, String> {
-    save_if(desk, original, proposed, id, expected, |_| true)
+    save_if(desk, original, proposed, id, expected, |_, _| true)
 }
 
 pub(in crate::desk) fn save_card_checked(
@@ -92,11 +93,40 @@ pub(in crate::desk) fn save_card_checked(
     origin: &Weak<Kernel>,
     instance: &Weak<()>,
 ) -> Result<DesktopSave, String> {
-    save_if(desk, original, proposed, id, expected, |kernel| {
+    save_if(desk, original, proposed, id, expected, |kernel, _| {
         std::ptr::eq(origin.as_ptr(), Arc::as_ptr(kernel))
             && desk.plugin_kernel().is_some_and(|current| Arc::ptr_eq(kernel, &current))
             && instance.strong_count() != 0
     })
+}
+
+impl Desk {
+    pub(in crate::desk) fn numbered_desktop(&self) -> Option<Saved> {
+        let raw = self.kept.get::<serde_json::Value>(DESKTOP).ok()??;
+        let saved = read(Some(&raw)).ok()?;
+        items(&raw).ok()?.iter().zip(&saved.cards.items)
+            .all(|(value, card)| value["id"] == card.id).then_some(saved)
+    }
+
+    pub(in crate::desk) fn continues(before: &Card, now: &Card) -> bool {
+        same_instance(before, now)
+    }
+
+    pub fn set_desktop_through_at(&self, origin: &CardOrigin, expected: bool, through: bool) -> Result<DesktopSave, String> {
+        let mut original = Saved::default();
+        let mut card = origin.card().clone();
+        card.click_through = expected;
+        let id = &origin.card().id;
+        original.cards.items.push(card);
+        let mut proposed = original.clone();
+        if !proposed.cards.set_click_through(id, through) {
+            return Ok(Conflict);
+        }
+        save_if(self, &original, &proposed, id, origin.owners(), |kernel, current| {
+            current.cards.get(id).is_some_and(|now| now.click_through == expected)
+                && origin.valid(self, kernel)
+        })
+    }
 }
 
 fn save_if(
@@ -105,7 +135,7 @@ fn save_if(
     proposed: &Saved,
     id: &str,
     expected: &PluginStates,
-    valid: impl FnOnce(&Arc<Kernel>) -> bool,
+    valid: impl FnOnce(&Arc<Kernel>, &Saved) -> bool,
 ) -> Result<DesktopSave, String> {
     let Some((before, change)) = Change::between(original, proposed, id) else {
         return Ok(Conflict);
@@ -137,7 +167,7 @@ fn save_if(
         }
         let merged = merge(original, &current, proposed)?;
         let unchanged = merged.desktop == current;
-        if merged.conflict || !valid(&kernel) {
+        if merged.conflict || !valid(&kernel, &current) {
             return Ok(Conflict);
         }
         if unchanged {

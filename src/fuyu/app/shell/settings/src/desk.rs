@@ -1,5 +1,6 @@
 mod bar_items;
 mod behavior_edit;
+pub(crate) mod card_origin;
 pub(crate) mod command_edit;
 mod desktop_edit;
 mod general_edit;
@@ -73,6 +74,7 @@ pub struct Desk {
     save_issues: crate::SaveIssues,
     widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
+    desktop_instances: card_origin::Registration,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
     secrets: Mutex<Option<Arc<dyn PluginSecrets>>>,
     phones: Mutex<Option<Arc<dyn Phones>>>,
@@ -95,6 +97,7 @@ impl Desk {
             save_issues: Default::default(),
             widget_targets: Default::default(),
             kernel: Mutex::new(None),
+            desktop_instances: Default::default(),
             password: Mutex::new(None),
             secrets: Mutex::new(None),
             phones: Mutex::new(None),
@@ -178,7 +181,11 @@ impl Desk {
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
-        *self.kernel.lock().unwrap_or_else(PoisonError::into_inner) = Some(kernel);
+        let mut current = self.kernel.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.as_ref().is_some_and(|old| !Arc::ptr_eq(old, &kernel)) {
+            self.desktop_instances.clear();
+        }
+        *current = Some(kernel);
     }
 
     pub fn developer_notes(&self) -> crate::developer::Notes {
