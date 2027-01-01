@@ -30,6 +30,10 @@ impl Book {
 }
 
 impl ActOrigin {
+    pub(super) fn is_bound_press(&self, surface: &Surface) -> bool {
+        self.is_escape() || self.is_page() || self.is_trail_or_settings(surface)
+    }
+
     pub(super) fn is_trail_or_settings(&self, surface: &Surface) -> bool {
         self.window.is_none() && (surface.point == Point::Collapsed || is_settings_block(surface))
     }
@@ -41,6 +45,9 @@ impl ActOrigin {
 
 impl Unit {
     pub(super) fn owns_press(&self, surface: &Surface, origin: &ActOrigin) -> bool {
+        if origin.is_escape() {
+            return self.owns_escape(surface, origin, &lock(&self.shared.book));
+        }
         if origin.is_page() {
             return self.owns_page(surface, origin, &lock(&self.shared.book));
         }
@@ -70,7 +77,7 @@ impl Unit {
     pub(super) fn discard_replaced_trails(&mut self) {
         self.queue.retain(|queued| {
             let Queued::User(surface, _, _, Some(origin)) = queued else { return true };
-            !(origin.is_page() || origin.is_trail_or_settings(surface)) || origin.matches(self.package.as_ref())
+            !origin.is_bound_press(surface) || origin.matches(self.package.as_ref())
         });
     }
 }

@@ -158,6 +158,7 @@ impl Bridge {
             recording.stop();
         }
         self.recovery.waiting.borrow_mut().clear();
+        self.escapes.take();
     }
 
     pub(super) fn first_install(&self, at: &At) -> Option<Recording> {
@@ -250,7 +251,7 @@ impl Bridge {
                 if !self.can_install_in(&ticket, window) { return; }
                 let tree = self.failed_tree(at, issue.into());
                 self.refresh.borrow_mut().change(at, None);
-                self.draw(at, tree, window, cx);
+                self.install(at, tree, window, cx, |_| self.escape_forgotten(at));
             });
         }
         self.finish_request(at, ticket.serial, cx);
@@ -267,17 +268,16 @@ impl Bridge {
             self.in_window(at, window, cx, |window, cx| {
                 if !self.can_install_in(&ticket, window) { return; }
                 self.failed.borrow_mut().remove(at);
+                let escape = self.prepare_escape(at, &tree, window, escaped, &ticket.owner);
                 self.install(at, *tree, window, cx, |source| {
                     self.refresh.borrow_mut().installed_rows(at, source, Some(ticket.owner.clone()));
+                    self.install_escape(at, source, escape);
                     installed = true;
                     let page = Installed { source, serial: ticket.serial, owner: ticket.owner.clone() };
                     self.recovery.installed.borrow_mut().insert(at.clone(), page);
                     let done = Ticket { source: Some(source), ..ticket.clone() };
                     recording.end(done, Some(source), self.inbox.clone());
                 });
-                if escaped != self.escaped(at) {
-                    self.escape_forgotten(at);
-                }
             });
         }
         if !installed {

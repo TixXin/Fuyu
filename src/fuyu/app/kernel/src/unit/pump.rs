@@ -323,6 +323,7 @@ impl Unit {
         let mut texts: Vec<String> = Vec::new();
         let (mut expiries, mut notices) = (Vec::new(), Vec::new());
         let (mut actions, mut bodies, mut pages) = (Vec::new(), Vec::new(), Vec::new());
+        let mut escapes = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
         if open && std::mem::take(&mut self.news) {
@@ -371,7 +372,8 @@ impl Unit {
                         continue;
                     }
                     let page = origin.as_ref().is_some_and(ActOrigin::is_page);
-                    let seq = if page { self.next + 1 } else { self.number() };
+                    let escape = origin.as_ref().is_some_and(ActOrigin::is_escape);
+                    let seq = if page || escape { self.next + 1 } else { self.number() };
                     let bound = match origin {
                         Some(mut origin) => {
                             origin.pressed.get_or_insert_with(Instant::now);
@@ -396,7 +398,11 @@ impl Unit {
                             kept.push_back(Queued::User(surface, act, Press::Other(seal), Some(origin)));
                             break;
                         }
-                        if page {
+                        if escape {
+                            let Inbound::Act { surface, .. } = message else { unreachable!() };
+                            self.next = seq;
+                            escapes.push((texts.len(), seq, surface, origin));
+                        } else if page {
                             let Inbound::Act { surface, .. } = message else { unreachable!() };
                             self.next = seq;
                             pages.push((texts.len(), seq, surface, origin, seal));
@@ -461,8 +467,9 @@ impl Unit {
         let bodies_removed = self.commit_bodies(&mut texts, bodies);
         let pages_removed = self.commit_pages(&mut texts, pages);
         let notices_removed = self.recheck_banner_notices(&mut texts, notices);
+        let escapes_removed = self.commit_escapes(&mut texts, escapes);
         self.recheck_lines(&mut texts, expiries);
-        if removed || bodies_removed || pages_removed || notices_removed { texts.retain(|text| !text.is_empty()); }
+        if removed || bodies_removed || pages_removed || notices_removed || escapes_removed { texts.retain(|text| !text.is_empty()); }
         if texts.is_empty() { return; }
         self.turn = Some(turn);
         let messages = texts.len() as u32;

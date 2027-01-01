@@ -1,6 +1,7 @@
 mod banner_close;
 mod body_press;
 mod cleanup;
+mod escape_press;
 mod heard;
 mod hover_press;
 mod line_expiry;
@@ -223,6 +224,7 @@ pub(crate) struct ActOrigin {
 enum WindowBinding {
     Native(crate::WindowSource),
     Page(Weak<page_press::Source>),
+    Escape(Arc<escape_press::Source>),
 }
 
 impl ActOrigin {
@@ -545,7 +547,7 @@ impl Unit {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
                 }
             }
-            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_page() || origin.is_trail_or_settings(&surface) => {
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_bound_press(&surface) => {
                 if self.owns_press(&surface, &origin) {
                     self.user(surface, act, seal, Some(origin));
                 }
