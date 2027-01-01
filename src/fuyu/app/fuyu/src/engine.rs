@@ -1,3 +1,5 @@
+mod gesture;
+
 use std::{
     collections::BTreeSet,
     io::{self, Read},

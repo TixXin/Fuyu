@@ -64,7 +64,6 @@ mod slips;
 mod tray;
 #[path = "plugins/widget_target/host.rs"]
 mod widget_settings;
-
 use leaving::{goodbye, say_goodbye};
 
 const SAYS_WHO: Duration = Duration::from_secs(8);
@@ -131,6 +130,7 @@ pub enum Event {
     CardKey(app_shell_ui::CardKeyTarget, Instant),
     IslandKey(String),
     Popup { plugin: String, id: String },
+    GesturePopup { plugin: String, target: app_kernel::OpenTarget },
     Leave { plugin: String, by_user: bool, answer: oneshot::Sender<bool> },
     Drag { files: Vec<std::path::PathBuf>, answer: oneshot::Sender<fuyu_system_input::drag::DragOutcome> },
     Work(Box<dyn FnOnce() + Send>),
@@ -463,6 +463,7 @@ impl Front {
             }
             Event::IslandKey(command) => self.island_key(&command, cx),
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
+            Event::GesturePopup { plugin, target } => cx.update(|cx| self.plugins.gesture_popup(&plugin, target, cx)),
             Event::Drag { files, answer } => cx.update(|cx| carry_out(files, answer, cx)),
             Event::Leave { plugin, by_user, answer } => {
                 let island = |cx: &mut App| {

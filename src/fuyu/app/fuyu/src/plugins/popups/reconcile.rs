@@ -133,6 +133,12 @@ impl Inside {
 }
 
 impl Bridge {
+    pub(crate) fn gesture_popup(&self, plugin: &str, target: OpenTarget, cx: &mut App) {
+        if target.is_gesture_window() && !target.action_expired() {
+            self.request_window(plugin, target, None, true, cx);
+        }
+    }
+
     pub fn sync_windows(&self, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         self.set_taskbar(self.places.taskbar.take(), cx);
@@ -229,6 +235,8 @@ impl Bridge {
     }
 }
 
+#[cfg(test)]
+mod gesture;
 #[cfg(test)]
 mod tests;
 

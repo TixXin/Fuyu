@@ -9,14 +9,20 @@ use crate::{
     shared::{Book, Shared, UnitHandle},
 };
 
+mod gesture;
 #[cfg(test)]
 mod tests;
+
+enum Source {
+    Settings { block: String },
+    Gesture(gesture::Gesture),
+}
 
 pub(crate) struct SettingsAction {
     owner: Weak<Package>,
     channel: mpsc::WeakUnboundedSender<Msg>,
     since: u64,
-    block: String,
+    source: Source,
     command: String,
     pressed: Instant,
 }
@@ -69,7 +75,7 @@ impl SettingsAction {
             owner: Arc::downgrade(package),
             channel: unit.tx.downgrade(),
             since: expected.since,
-            block: block.id.clone(),
+            source: Source::Settings { block: block.id.clone() },
             command: command.id.clone(),
             pressed,
         };
@@ -81,22 +87,37 @@ impl SettingsAction {
         package.is_some_and(|now| self.owner.ptr_eq(&Arc::downgrade(now)))
     }
 
-    fn current<'a>(&self, shared: &Shared, book: &'a Book, plugin: &str) -> Result<&'a UnitHandle, Failure> {
+    fn installed<'a>(
+        shared: &Shared, book: &'a Book, plugin: &str,
+    ) -> Result<(&'a Arc<Package>, &'a UnitHandle, u64), Failure> {
         let entry = book.roster.plugins.get(plugin).ok_or_else(Self::stale)?;
         let package = book.packages.get(plugin).ok_or_else(Self::stale)?;
         let unit = book.units.get(plugin).ok_or_else(Self::stale)?;
         let manifest = &package.manifest;
-        if !self.matches(Some(package)) || package.id.as_ref() != plugin || manifest.id != plugin
-            || entry.since != self.since || manifest.version != entry.version || manifest.runtime != entry.runtime
+        if package.id.as_ref() != plugin || manifest.id != plugin
+            || manifest.version != entry.version || manifest.runtime != entry.runtime
             || package.folder != shared.packages().join(&entry.folder)
-            || unit.tx.is_closed() || !unit.tx.same_channel(&self.channel.upgrade().ok_or_else(Self::stale)?)
+            || unit.tx.is_closed()
+        {
+            return Err(Self::stale());
+        }
+        Ok((package, unit, entry.since))
+    }
+
+    fn current<'a>(&self, shared: &Shared, book: &'a Book, plugin: &str) -> Result<&'a UnitHandle, Failure> {
+        let (package, unit, since) = Self::installed(shared, book, plugin)?;
+        if !self.matches(Some(package)) || since != self.since
+            || !unit.tx.same_channel(&self.channel.upgrade().ok_or_else(Self::stale)?)
         {
             return Err(Self::stale());
         }
         if shared.closing.load(Ordering::SeqCst) || book.press_target(plugin).is_none() {
             return Err(not_ready(plugin, "is not available"));
         }
-        declaration(manifest, &self.block, &self.command)?;
+        match &self.source {
+            Source::Settings { block } => { declaration(&package.manifest, block, &self.command)?; }
+            Source::Gesture(gesture) => { gesture.command(&package.manifest, &self.command)?; }
+        }
         Ok(unit)
     }
 
@@ -124,6 +145,9 @@ impl SettingsAction {
     }
 
     pub(super) fn encode(&self, id: u64, unit: &Unit, ask: &Ask) -> Result<Inbound, Failure> {
+        if let Source::Gesture(gesture) = &self.source && !gesture.delivers_command() {
+            return Err(Self::stale());
+        }
         self.check(unit, &lock(&unit.shared.book), ask)?;
         Ok(Inbound::Command { id, command: self.command.clone(), input: None })
     }
@@ -132,7 +156,11 @@ impl SettingsAction {
 impl Unit {
     pub(super) fn check_settings_action(&self, ask: &Ask) -> Result<(), Failure> {
         let Question::SettingsAction(action) = &ask.question else { return Ok(()) };
-        action.check(self, &lock(&self.shared.book), ask)
+        action.check(self, &lock(&self.shared.book), ask)?;
+        if let Source::Gesture(gesture) = &action.source {
+            gesture.admit(self, action)?;
+        }
+        Ok(())
     }
 
     pub(super) fn commit_settings_actions(
@@ -167,8 +195,14 @@ impl Unit {
         let Some(package) = &self.package else { return };
         for action in views {
             let pressed = Some(action.pressed);
-            if action.current(&self.shared, &lock(&self.shared.book), &self.id).is_ok() && recent(pressed) {
-                Kernel(self.shared.clone()).open_intent(package, &action.command, &self.settings, pressed);
+            let current = action.current(&self.shared, &lock(&self.shared.book), &self.id).is_ok();
+            if current && recent(pressed) {
+                match &action.source {
+                    Source::Settings { .. } => {
+                        Kernel(self.shared.clone()).open_intent(package, &action.command, &self.settings, pressed);
+                    }
+                    Source::Gesture(gesture) => gesture.open_page(self, &action),
+                }
             }
         }
     }
