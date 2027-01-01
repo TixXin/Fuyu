@@ -107,6 +107,14 @@ macro_rules! with_place_words {
             RestoreSetConfirmOne: "确认恢复 1 项默认值", "Confirm restoring 1 item to its default";
             RestoreSetSkip: "跳过的项目不受影响", "Skipped items stay unchanged";
             RestoreSetReview: "清单已变，请重新确认", "List changed. Confirm again.";
+            RestoreResults: "插件恢复明细", "Plugin restore details";
+            RestoreAvailable: "可撤销", "Can undo";
+            RestoreExpired: "已过期", "Expired";
+            RestoreUnconfirmed: "未确认", "Unconfirmed";
+            RestoreMissed: "已跳过", "Skipped";
+            RestoreMissing: "原插件或设置项已不在列表中", "The original plugin or setting is no longer listed.";
+            RestoreUnmatched: "无法确认还是原来的插件和设置项", "Could not verify the original plugin and setting.";
+            RestoreLocate: "查看设置项", "Show setting";
             SizeSlot: "第 {} 档", "Slot {}";
             SizeCopy: "重复", "Duplicate";
         }
