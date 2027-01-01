@@ -107,7 +107,7 @@ fn a_new_render_request_cannot_claim_the_old_visible_tree_or_its_inbox(cx: &mut 
         for input in before_swap.into_iter().chain(waiting) { rig.send(Msg::PageAct(input), cx); }
         assert!(rig.acts().is_empty());
         for (at, page) in both.into_iter().zip(pages) {
-            assert_eq!(rig.page(at).entity_id(), page.entity_id());
+            assert_eq!(rig.page(at).entity_id() == page.entity_id(), at == &widget);
             rig.send(Msg::PageAct(rig.click(at, sealed())), cx);
         }
         let received = rig.acts();

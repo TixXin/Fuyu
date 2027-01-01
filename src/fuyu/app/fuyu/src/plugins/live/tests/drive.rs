@@ -159,6 +159,7 @@ fn restart_and_failed_first_look_require_a_new_tree_and_a_new_gesture(cx: &mut T
                 rig.bridge.receive_slider(queued, cx);
                 rig.bridge.unbind(&at, cx);
                 rig.bridge.bind(&at, &rig.bridge.element(&at).unwrap(), cx);
+                rig.bridge.live_put(ID.into(), NAME.into(), 1, LiveValue::Number(0.25), cx);
             });
             rig.drag(&at, 2, None, cx).send(SlidePhase::Commit, 0.6, cx);
             assert!(host.received().is_empty());

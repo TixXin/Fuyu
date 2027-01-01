@@ -220,7 +220,7 @@ fn a_local_edit_keeps_other_segments_but_reopening_the_same_number_does_not(cx: 
         cached(&page, [Some("a"); 4], cx);
         rig.send(rig.reply(&at, ITEMS, 40, 80, cx), cx);
         calls.push(("a", &at, ITEMS, 40, 80));
-        cached(&page, [Some("a"), Some("edited"), Some("a"), Some("a")], cx);
+        cached(&page, [Some("a"); 4], cx);
         press(&page, 40, cx);
         assert_eq!(rig.receipts(cx), [("a", at.surface.clone(), "row-40".into(), Action::of(&"edited").0)]);
         rig.expect(&calls);

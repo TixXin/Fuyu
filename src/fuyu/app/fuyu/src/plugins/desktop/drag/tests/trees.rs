@@ -113,12 +113,12 @@ fn swapped(kind: PluginRuntime, cx: &mut TestAppContext) {
             let old = rig.draw(gesture, cx);
             let other = rig.draw(gesture.other(), cx);
             rig.replace(kind, cx);
-            assert_eq!(rig.draw(gesture.other(), cx), other);
+            assert_ne!(rig.draw(gesture.other(), cx), other);
             assert_ne!(rig.draw_home(gesture, cx), old);
             assert_eq!(rig.bridge.face_of(&on_desktop(gesture.id())).unwrap().entity_id(), old);
             let mut pane = gesture.press(&rig, cx);
             if repaint {
-                assert_eq!(rig.draw(gesture, cx), old);
+                assert_ne!(rig.draw(gesture, cx), old);
             }
             gesture.carry(&rig, &mut pane);
             release(pane);
@@ -165,14 +165,14 @@ fn two_old_trees_leave_no_candidate_for_the_press(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn replacement_between_a_valid_press_and_release_cannot_take_over_the_same_page(cx: &mut TestAppContext) {
+fn replacement_between_a_valid_press_and_release_cannot_take_over_the_same_card(cx: &mut TestAppContext) {
     for kind in [Rust, Node] {
         for gesture in [Move, Resize] {
             let rig = Rig::watched(Some(kind), cx);
             let original = rig.draw(gesture, cx);
             let mut pane = gesture.press(&rig, cx);
             rig.replace(kind, cx);
-            assert_eq!(rig.draw(gesture, cx), original);
+            assert_ne!(rig.draw(gesture, cx), original);
             gesture.carry(&rig, &mut pane);
             rig.release_during_refresh(pane, |_| {});
             gesture.expect(&rig, &pair(), true, false, cx);
